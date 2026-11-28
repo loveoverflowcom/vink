@@ -602,7 +602,7 @@ export async function tagRecovery(page, { args, check }, standing) {
   const session = await page.eval("fetch('/api/v1/auth/session').then(response => response.json()).then(session => session.state)");
   check(session === standing, 'tag capture uses the requested local session: ' + standing);
   await page.waitFor("document.querySelector('.vk-empty-state__art')?.naturalWidth === 512", 'c049 true empty tag retains artwork');
-  for (const [width,height,scale,theme] of [[390,844,100,'light'],[320,540,150,'light'],[320,540,200,'dark'],[1440,900,100,'dark']]) {
+  for (const [width,height,scale,theme] of [[390,844,100,'light'],[390,844,100,'dark'],[320,540,150,'light'],[320,540,200,'dark'],[1440,900,100,'dark']]) {
     await page.viewport(width,height);
     await page.eval(`document.documentElement.dataset.theme=${JSON.stringify(theme)}; document.documentElement.style.fontSize='${scale}%'; document.fonts.ready`);
     check(await page.eval(`(() => {
@@ -617,6 +617,11 @@ export async function tagRecovery(page, { args, check }, standing) {
     })()`), 'c049 parent, separate heading, native search and sole recovery '+[width,scale,theme]);
     await page.capture('603-c049-'+[standing,width,scale,theme].join('-'), {scenario:'tag-empty',boundary:'Product SSR + hydrated Chrome · '+standing,requestedScene:{width,height,scale,theme}});
   }
+  const up = await collectElementAccessibility(page, '.vk-ui-back-link');
+  const search = await collectElementAccessibility(page, '#public-query');
+  check(!up.ax.ignored && up.ax.role === 'link' && up.ax.name === 'Về Khám phá' &&
+    !search.ax.ignored && search.ax.role === 'searchbox' && search.ax.name === 'Tìm trong thẻ',
+    'tag navigation and search expose their native accessible names');
   await goto(poetry+'?q=muc-603');
   check(await page.eval(`new URL(document.querySelector('#clear-public-tags').href).searchParams.get('q')==='muc-603' &&
     document.querySelector('#clear-public-search').getAttribute('href')===${JSON.stringify(poetry)}`), 'tag page clear-filter retains q and clear-query retains tag');
