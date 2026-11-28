@@ -447,11 +447,14 @@ impl Package {
         Ok(())
     }
 
+    /// `static_digests` (#491) moves relative `url(<group>/…)` references to the group's
+    /// content-addressed namespace, matching the URLs the bundle renders.
     pub fn tailwind_css(
         &mut self,
         root: &Path,
         release: bool,
         node_version: &str,
+        static_digests: Option<&str>,
     ) -> Result<(), String> {
         let start = Instant::now();
         tailwind::validate_web_entry(root)?;
@@ -460,9 +463,25 @@ impl Package {
             WebArtifactId::TailwindCss,
             "vink.css",
             start,
-            || tailwind_inputs(root, &bin, release, node_version),
+            || {
+                let inputs = tailwind_inputs(root, &bin, release, node_version)?;
+                let Some(digests) = static_digests else {
+                    return Ok(inputs);
+                };
+                inputs
+                    .map(|(_, mut parts)| {
+                        parts.insert("static_digests".into(), digests.to_owned());
+                        Ok((combine_parts(&parts)?, parts))
+                    })
+                    .transpose()
+            },
             |out| {
                 tailwind::compile(root, &root.join(tailwind::WEB_ENTRY), out, release)?;
+                if let Some(digests) = static_digests {
+                    let css = fs::read_to_string(out).map_err(|e| path_error(out, e))?;
+                    let css = content_addressed_css(&css, digests)?;
+                    fs::write(out, css).map_err(|e| path_error(out, e))?;
+                }
                 Ok(true)
             },
         )
@@ -1069,6 +1088,57 @@ fn walk_tree_digest(root: &Path, dir: &Path) -> Result<Option<Inventory>, String
     }
 }
 
+/// Digest of a static group: SHA-256 over `sha256sum`-style lines (`<sha256>  <name>\n`) of the
+/// selected regular files, sorted by name. `infra/cloudflare/production/artifacts.py` computes
+/// the same value from a release inventory; both are pinned by the same test vector.
+pub fn group_digest(dir: &Path, include: fn(&str) -> bool) -> Result<String, String> {
+    let mut lines = BTreeMap::new();
+    for entry in entries(dir)? {
+        let name = entry.file_name();
+        let Some(name) = name.to_str().filter(|name| include(name)) else {
+            continue;
+        };
+        lines.insert(name.to_owned(), digest(&entry.path())?);
+    }
+    if lines.is_empty() {
+        return Err(format!("static group {} has no files", dir.display()));
+    }
+    Ok(listing_digest(&lines))
+}
+
+fn listing_digest(files: &BTreeMap<String, String>) -> String {
+    let listing: String = files
+        .iter()
+        .map(|(name, sha)| format!("{sha}  {name}\n"))
+        .collect();
+    checks::sha256_hex(listing.as_bytes())
+}
+
+/// Rewrites `url(<group>/…)` (any quoting) to `url(/_h/<digest>/<group>/…)` and refuses CSS
+/// that would still load a static group through the release namespace.
+fn content_addressed_css(css: &str, digests: &str) -> Result<String, String> {
+    let mut out = css.to_owned();
+    for pair in digests.split_ascii_whitespace() {
+        let (group, digest) = pair
+            .split_once('=')
+            .ok_or_else(|| format!("invalid static digest entry {pair}"))?;
+        for quote in ["\"", "'", ""] {
+            out = out.replace(
+                &format!("url({quote}{group}/"),
+                &format!("url({quote}/_h/{digest}/{group}/"),
+            );
+        }
+        for quote in ["\"", "'", ""] {
+            for relative in ["./", "../"] {
+                if out.contains(&format!("url({quote}{relative}{group}/")) {
+                    return Err(format!("vink.css loads {group} through a relative path"));
+                }
+            }
+        }
+    }
+    Ok(out)
+}
+
 fn combine_parts(parts: &BTreeMap<String, String>) -> Result<String, String> {
     let encoded = serde_json::to_vec(parts).map_err(|e| e.to_string())?;
     Ok(checks::sha256_hex(&encoded))
@@ -1652,6 +1722,35 @@ mod tests {
                 assert!(!backup.exists());
             }
         }
+    }
+
+    #[test]
+    fn group_digest_matches_the_packager_vector() {
+        // Same vector as infra/cloudflare/production/test_release.py (ContentAddressed).
+        let fixture = Fixture::new();
+        let dir = fixture.0.join("fonts");
+        fs::create_dir(&dir).unwrap();
+        fs::write(dir.join("be-vietnam-pro-400.woff2"), b"font").unwrap();
+        fs::write(dir.join("OFL-Literata.txt"), b"license").unwrap();
+        fs::write(dir.join("README.md"), b"not shipped").unwrap();
+        let shipped = |name: &str| name.ends_with(".woff2") || name.starts_with("OFL");
+        assert_eq!(
+            group_digest(&dir, shipped).unwrap(),
+            "f80a7505f14d85b58ca50abc39dd6fad9faf6e553b3e71bff0ac1d4e2e3f208f"
+        );
+        assert!(group_digest(&dir, |_| false).is_err());
+    }
+
+    #[test]
+    fn stylesheet_loads_static_groups_from_their_content_namespace() {
+        let css = r#"@font-face{src:url(fonts/a.woff2)}.b{background:url("brand/l.svg")}.c{mask:url('brand/m.svg')}.d{background:url(data:x)}"#;
+        let out = content_addressed_css(css, "brand=bb fonts=ff").unwrap();
+        assert_eq!(
+            out,
+            r#"@font-face{src:url(/_h/ff/fonts/a.woff2)}.b{background:url("/_h/bb/brand/l.svg")}.c{mask:url('/_h/bb/brand/m.svg')}.d{background:url(data:x)}"#
+        );
+        assert!(content_addressed_css("x{src:url(./fonts/a.woff2)}", "fonts=ff").is_err());
+        assert!(content_addressed_css("x", "fonts").is_err());
     }
 
     #[test]

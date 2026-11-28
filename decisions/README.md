@@ -174,6 +174,9 @@ Proposal còn `PENDING` đến khi có signoff đúng revision theo
 [#487](https://github.com/loveoverflowcom/vink/issues/487): Worker production bỏ `no-transform` cho
 asset `/_v/<sha>/pkg/` nén được để zone Cloudflare nén Brotli/gzip, giữ `no-transform` cho font,
 ảnh và READ-01. Tiền nén lúc build (B) chuyển sang #491. Proposal đang `PENDING`.
+[VDR-EDGE-ASSET-CACHE@r1](proposals/VDR-EDGE-ASSET-CACHE.r1.toml) ghi `CHOICE-01` của
+[#491](https://github.com/loveoverflowcom/vink/issues/491): nhóm tĩnh `brand`, `empty`, `fonts` ở
+`/_h/<digest nhóm>/` (A) và bản Brotli q11 do packager tạo ở `/_z/<sha256>.br` (C). Proposal đang `PENDING`.
 
 ## Frontend Web trên Cloudflare
 

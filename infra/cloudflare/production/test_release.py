@@ -3,6 +3,7 @@ import io
 import json
 import os
 import shutil
+import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -31,7 +32,18 @@ def package(archives, rev, extra=()):
         file.write_bytes((rev + name).encode())
     receipt = art.record(pkg, spec(rev))
     (pkg.parent / "manifest.json").write_bytes(art.encode(receipt))
+    for path, name in art.content_paths(receipt["assets"]).items():
+        CONTENT[path] = (rev + name).encode()
     return receipt
+
+
+CONTENT = {}  # /_h/ path -> bytes of the static group file written by package()
+
+
+def content_asset(url):
+    """Fake Pages response for a content-addressed static group path (#491)."""
+    path = "/_h/" + url.split("/_h/", 1)[1]
+    return "200", art.TYPES[Path(path).suffix], path.split("/")[2], "inventory/r26", CONTENT[path]
 
 
 class Packages(unittest.TestCase):
@@ -239,6 +251,103 @@ class Packages(unittest.TestCase):
             retirement.validate(inventory)
 
 
+class ContentAddressed(unittest.TestCase):
+    """#491: static groups at /_h/<digest>/, Brotli q11 variants at /_z/<sha256>.br."""
+
+    def site(self, root, rev, font=b"font", wasm=b""):
+        site = root / rev
+        pkg = site / "_v" / rev / "pkg"
+        for name in art.REQUIRED:
+            file = pkg / name
+            file.parent.mkdir(parents=True, exist_ok=True)
+            static = name.split("/")[0] in art.CONTENT_GROUPS
+            file.write_bytes(font if name.endswith(".woff2") else name.encode() if static else (rev + name).encode())
+        # A release-bound WebAssembly large enough to be precompressed.
+        (pkg / "vink_bg.wasm").write_bytes(rev.encode() * 64 + wasm)
+        entries = art.inventory(pkg)
+        paths = art.content_paths(entries)
+        brand = next(p for p in paths if "/brand/" in p).rsplit("/", 1)[0]
+        fonts = next(p for p in paths if "/fonts/" in p).rsplit("/", 1)[0]
+        (site / "index.html").write_text(
+            f'<link rel="icon" href="{brand}/vpen-r1-favicon.svg"><script src="/_v/{rev}/pkg/vink.js"></script>')
+        (pkg / "vink.css").write_text(f'@font-face{{src:url({fonts}/literata-variable.woff2)}}' + "x" * 2048)
+        return site
+
+    def worker_index(self, out):
+        source = (out / "_worker.js").read_text()
+        return json.loads(source.split("const releases = ", 1)[1].split(";\n", 1)[0])
+
+    def test_group_digest_matches_the_xtask_vector(self):
+        # Same vector as xtask web_assets::tests::group_digest_matches_the_packager_vector.
+        files = {"be-vietnam-pro-400.woff2": art.sha(b"font"), "OFL-Literata.txt": art.sha(b"license")}
+        self.assertEqual(art.group_digest(files), "f80a7505f14d85b58ca50abc39dd6fad9faf6e553b3e71bff0ac1d4e2e3f208f")
+
+    def test_unchanged_groups_share_one_path_and_text_gains_a_verified_brotli_variant(self):
+        root = Path(self.enterContext(TemporaryDirectory()))
+        a, b = self.site(root, A), self.site(root, B)
+        out = root / "pages"
+        art.stage_spa(b, [a], out)
+        index = self.worker_index(out)
+        content = sorted(p for p in index if p.startswith("/_h/"))
+        # Both releases have identical static bytes: one copy, one URL per file.
+        self.assertEqual(len(content), sum(1 for n in art.REQUIRED if n.split("/")[0] in art.CONTENT_GROUPS))
+        for path in content:
+            self.assertEqual(art.sha((out / path[1:]).read_bytes()), index[path]["sha256"])
+            if index[path]["type"] == "font/woff2":
+                self.assertNotIn("br", index[path])
+        for rev in (A, B):
+            wasm = index[f"/_v/{rev}/pkg/vink_bg.wasm"]
+            variant = (out / "_z" / f"{wasm['sha256']}.br").read_bytes()
+            self.assertEqual((len(variant), art.sha(variant)), (wasm["br"]["bytes"], wasm["br"]["sha256"]))
+            self.assertLess(len(variant), wasm["bytes"])
+        # Small files stay with zone compression.
+        self.assertNotIn("br", index[f"/_v/{B}/pkg/vink.js"])
+        self.assertEqual({p.name for p in (out / "_z").iterdir()},
+                         {e["sha256"] + ".br" for e in index.values() if "br" in e})
+
+    def test_changed_group_gets_a_new_path_and_old_tabs_keep_theirs(self):
+        root = Path(self.enterContext(TemporaryDirectory()))
+        a, b = self.site(root, A), self.site(root, B, font=b"new font")
+        out = root / "pages"
+        art.stage_spa(b, [a], out)
+        fonts = {p.split("/")[2] for p in self.worker_index(out) if "/fonts/" in p and p.startswith("/_h/")}
+        self.assertEqual(len(fonts), 2)
+
+    def test_reference_to_an_unpublished_content_path_stops_packaging(self):
+        root = Path(self.enterContext(TemporaryDirectory()))
+        b = self.site(root, B)
+        (b / "index.html").write_text(f'<link href="/_h/{"0" * 64}/brand/a.svg"><script src="/_v/{B}/pkg/vink.js">')
+        with self.assertRaisesRegex(ValueError, "references unpublished"):
+            art.stage_spa(b, [], root / "pages")
+        self.assertFalse((root / "pages").exists())
+
+
+    def test_controller_decodes_the_br_answer_before_promotion(self):
+        data = b"wasm" * 512
+        entry = {"bytes": len(data), "sha256": art.sha(data), "type": "application/wasm"}
+        br = subprocess.run(["node", "-e", "process.stdout.write(require('node:zlib')"
+                             ".brotliCompressSync(require('node:fs').readFileSync(0)))"],
+                            input=data, capture_output=True, check=True).stdout
+        identity = ("200", "application/wasm", B, "inventory/r26", data)
+
+        def verify(answer):
+            with patch.object(release, "read_asset", return_value=identity), \
+                    patch.object(release, "read_brotli", return_value=answer) as read:
+                release.verify_asset("https://r.pages.dev", B, "vink_bg.wasm", entry, variant=True)
+            read.assert_called_once_with(f"https://r.pages.dev/_v/{B}/pkg/vink_bg.wasm")
+
+        verify(("200", "br", br))
+        verify(("200", "", data))
+        # Decoded bytes still labelled br, another coding or a failed read stop the release.
+        for answer in [("200", "br", data), ("200", "gzip", data), ("404", "", data), ("200", "br", br[:-4])]:
+            with self.assertRaises(ValueError):
+                verify(answer)
+        # Small files and fonts keep the identity check only.
+        with patch.object(release, "read_brotli", side_effect=AssertionError):
+            release.verify_variant("https://r.pages.dev/x", {**entry, "bytes": 1023})
+            release.verify_variant("https://r.pages.dev/x", {**entry, "type": "font/woff2"})
+
+
 class Recovery(unittest.TestCase):
     def test_browser_launcher_selects_correct_smoke_case(self):
         reader = "33333333-3333-4333-8333-333333333333"
@@ -299,6 +408,8 @@ class Recovery(unittest.TestCase):
                 if url == catalog:
                     calls.append("catalog")
                     return listing
+                if "/_h/" in url:
+                    return content_asset(url)
                 host, asset = url.split("/_v/")
                 rev, name = asset.split("/pkg/")
                 asset_hosts.add(host)
@@ -655,6 +766,8 @@ class Recovery(unittest.TestCase):
                 return B if "rev-parse" in argv else ""
 
             def fetch(url):
+                if "/_h/" in url:
+                    return content_asset(url)
                 host, asset = url.split("/_v/")
                 rev, name = asset.split("/pkg/")
                 if host == long_alias or (host == spec(B)["public_origin"] and apex_body is None):

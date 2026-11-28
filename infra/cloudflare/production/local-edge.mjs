@@ -45,7 +45,12 @@ const server = createServer(async (req, res) => {
       method:req.method, headers:{...req.headers, host:'vink.forum', 'cf-connecting-ip':'192.0.2.2'},
       body:['GET','HEAD'].includes(req.method) ? undefined : Readable.toWeb(req), duplex:'half', redirect:'manual',
     });
-    for (const [name,value] of r.headers) if (name !== 'set-cookie') res.setHeader(name,value);
+    // Miniflare decodes a Worker's manual Content-Encoding (Brotli variants, #491) and reports it as
+    // mf-content-encoding with the encoded length, so the loopback answer is identity.
+    const decoded = r.headers.has('mf-content-encoding');
+    for (const [name,value] of r.headers) {
+      if (name !== 'set-cookie' && !(decoded && /^(mf-content-encoding|content-length)$/.test(name))) res.setHeader(name,value);
+    }
     const cookies = r.headers.getSetCookie();
     if (cookies.length) res.setHeader('set-cookie', cookies);
     res.statusCode=r.status;

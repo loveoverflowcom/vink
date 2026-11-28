@@ -78,7 +78,7 @@ fetch() {
     case "$(header CF-Cache-Status)" in
       ''|BYPASS|DYNAMIC) ;;
       HIT|MISS|EXPIRED|REVALIDATED)
-        case "$path" in /_v/*/pkg/*) ;; *) fail 'shared cache on dynamic route';; esac ;;
+        case "$path" in /_v/*/pkg/*|/_h/*) ;; *) fail 'shared cache on dynamic route';; esac ;;
       *) fail "unexpected CF-Cache-Status: $(header CF-Cache-Status)" ;;
     esac
   else
@@ -196,15 +196,17 @@ for asset in 'vink.js text/javascript' 'vink.css text/css' 'vink_bg.wasm applica
   printf 'encoding %s %s\n' "$path" "$(header Content-Encoding)"
   [ "$mode" = edge ] && [ -n "$release" ] || continue
   # Versioned text and WebAssembly are compressed by the zone; fonts keep exact bytes (#487).
+  # br is the packager's Brotli q11 variant, marked no-transform so the zone passes it as is (#491).
   compressed=1 asset_cache='public, max-age=31536000, immutable'
   case "$type" in font/*) compressed= asset_cache="$asset_cache, no-transform" ;; esac
   for encoding in identity gzip br; do
     fetch "$apex" https "/_v/$release/pkg/$name" 200 "$type" --header "Accept-Encoding: $encoding"
-    expected=
+    expected= expected_cache=$asset_cache
     if [ -n "$compressed" ] && [ "$encoding" != identity ]; then expected=$encoding; fi
+    if [ -n "$compressed" ] && [ "$encoding" = br ]; then expected_cache="$asset_cache, no-transform"; fi
     [ "$(header Content-Encoding)" = "$expected" ] ||
       fail "Content-Encoding '$(header Content-Encoding)' for $encoding, expected '$expected'"
-    [ "$(header Cache-Control)" = "$asset_cache" ] || fail "unexpected Cache-Control for $encoding"
+    [ "$(header Cache-Control)" = "$expected_cache" ] || fail "unexpected Cache-Control for $encoding"
     if [ -n "$compressed" ]; then
       header Vary | grep -qi 'accept-encoding' || fail "missing Vary: Accept-Encoding for $encoding"
     fi
@@ -218,3 +220,25 @@ for asset in 'vink.js text/javascript' 'vink.css text/css' 'vink_bg.wasm applica
     [ ! -s "$tmp/body" ] || fail '304 has a body'
   done
 done
+
+if [ "$mode" = edge ] && [ -n "$release" ]; then
+  # Static groups load from /_h/<group digest>/ and survive releases (#491). The release stylesheet
+  # names every font in both SSR and standalone SPA; SSR documents also preload two of them.
+  fetch "$apex" https / 200 text/html
+  grep -Eo '/_h/[0-9a-f]{64}/fonts/[A-Za-z0-9._-]+[.]woff2' "$tmp/body" > "$tmp/fonts" || :
+  fetch "$apex" https "/_v/$release/pkg/vink.css" 200 text/css
+  grep -Eo '/_h/[0-9a-f]{64}/fonts/[A-Za-z0-9._-]+[.]woff2' "$tmp/body" >> "$tmp/fonts" || :
+  content=$(sort -u "$tmp/fonts")
+  [ -n "$content" ] || fail 'release stylesheet names no content-addressed font'
+  for name in $content; do
+    fetch "$apex" https "$name" 200 font/woff2 --header 'Accept-Encoding: br, gzip'
+    [ -z "$(header Content-Encoding)" ] || fail 'content-addressed font was re-encoded'
+    [ "$(header Cache-Control)" = 'public, max-age=31536000, immutable, no-transform' ] ||
+      fail 'unexpected Cache-Control for content-addressed font'
+    group=${name#/_h/}
+    [ "$(header X-Vink-Asset-Revision)" = "${group%%/*}" ] || fail 'content digest header differs from path'
+    digest=$(openssl dgst -sha256 -r "$tmp/body")
+    [ "$(header ETag)" = "\"${digest%% *}\"" ] || fail 'content-addressed ETag differs from body'
+    printf 'content %s %s\n' "$name" "${digest%% *}"
+  done
+fi

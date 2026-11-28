@@ -106,8 +106,14 @@ pub fn spa(release: bool, scratch: bool) -> Result<(), String> {
             _ => return Err(format!("{key} must be enabled or disabled")),
         }
     }
+    let digests = static_digests(&root)?;
+    let brand = digests
+        .split_ascii_whitespace()
+        .find_map(|pair| pair.strip_prefix("brand="))
+        .ok_or("static brand digest missing")?;
     let index = include_str!("../../apps/vink-web/index.html")
         .replace("{{PREFIX}}", &prefix)
+        .replace("{{BRAND}}", &format!("/_h/{brand}/brand"))
         .replace("{{FEATURES}}", &features)
         .replace(
             "{{APPEARANCE}}",
@@ -123,6 +129,7 @@ pub fn spa(release: bool, scratch: bool) -> Result<(), String> {
         Err(e) => return Err(format!("clear {}: {e}", entry.display())),
     }
     bundle_at(release, "csr", &pkg, Some(&prefix))?;
+    link_static_namespaces(&site, &pkg, &digests)?;
     let index_started = Instant::now();
     let pending = site.join("index.tmp");
     // Unlink a pending entry left by an interrupted run (including a symlink).
@@ -143,6 +150,30 @@ pub fn spa(release: bool, scratch: bool) -> Result<(), String> {
         index_started.elapsed().as_millis(),
         &index_digest[..12]
     );
+    Ok(())
+}
+
+/// Local hosts serve the site tree as is, so mirror each static group at its `/_h/` path.
+/// Pages packaging derives the same paths from the release inventory instead.
+fn link_static_namespaces(site: &Path, pkg: &Path, digests: &str) -> Result<(), String> {
+    for pair in digests.split_ascii_whitespace() {
+        let (group, digest) = pair.split_once('=').ok_or("invalid static digest")?;
+        let source = pkg.join(group);
+        let target = site.join("_h").join(digest).join(group);
+        crate::web_assets::require_local_path(&root(), &target)?;
+        if target.is_dir() {
+            continue;
+        }
+        let pending = target.with_extension("tmp");
+        let _ = std::fs::remove_dir_all(&pending);
+        std::fs::create_dir_all(&pending).map_err(|e| e.to_string())?;
+        for entry in std::fs::read_dir(&source).map_err(|e| e.to_string())? {
+            let entry = entry.map_err(|e| e.to_string())?;
+            std::fs::copy(entry.path(), pending.join(entry.file_name()))
+                .map_err(|e| e.to_string())?;
+        }
+        std::fs::rename(&pending, &target).map_err(|e| e.to_string())?;
+    }
     Ok(())
 }
 
@@ -178,10 +209,19 @@ fn bundle_at(release: bool, feature: &str, pkg: &Path, prefix: Option<&str>) -> 
         "routes and five Cargo graphs checked".into(),
     );
 
+    // Release namespaces also address unchanged static groups by content (#491).
+    let static_digests = effective_prefix
+        .is_some()
+        .then(|| static_digests(&root))
+        .transpose()?;
     let mut wasm = cargo(&root);
     if let Some(prefix) = prefix {
         wasm.env("VINK_ASSET_PREFIX", prefix);
     }
+    match &static_digests {
+        Some(digests) => wasm.env(STATIC_DIGESTS_ENV, digests),
+        None => wasm.env_remove(STATIC_DIGESTS_ENV),
+    };
     wasm.args([
         "build",
         "--locked",
@@ -207,50 +247,21 @@ fn bundle_at(release: bool, feature: &str, pkg: &Path, prefix: Option<&str>) -> 
     let raw = package.record_rust_wasm(&root, &wasm_file, freshness, compile)?;
     package.bindgen(&wasm_file, raw, release)?;
     package.editor_js(&root, &node_version)?;
-    package.tailwind_css(&root, release, &node_version)?;
+    package.tailwind_css(&root, release, &node_version, static_digests.as_deref())?;
 
-    package.static_files(
-        WebArtifactId::StaticFonts,
-        "fonts",
-        &root.join(checks::FONTS_DIR),
-        |path| {
-            path.file_name()
-                .and_then(|name| name.to_str())
-                .is_some_and(|name| name.ends_with(".woff2") || name.starts_with("OFL"))
-        },
-    )?;
     let mut problems = Vec::new();
     checks::brand(&root, &mut problems);
     if !problems.is_empty() {
         return Err(problems.join("\n"));
     }
-    package.static_files(
-        WebArtifactId::StaticBrand,
-        "brand",
-        &root.join(checks::BRAND_DIR),
-        |path| {
-            matches!(
-                path.extension().and_then(|ext| ext.to_str()),
-                Some("png" | "svg" | "webmanifest")
-            )
-        },
-    )?;
     check_empty_artwork(&root)?;
-    package.static_files(
-        WebArtifactId::StaticEmpty,
-        "empty",
-        &root.join("apps/vink-web/assets/empty"),
-        |path| {
-            matches!(
-                path.file_name().and_then(|n| n.to_str()),
-                Some(
-                    "vink-empty-no-results.webp"
-                        | "vink-empty-no-public-works.webp"
-                        | "vink-empty-first-draft.webp"
-                )
-            )
-        },
-    )?;
+    for group in &STATIC_GROUPS {
+        package.static_files(group.id, group.name, &root.join(group.dir), |path| {
+            path.file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(group.include)
+        })?;
+    }
     package.publish()
 }
 
@@ -261,10 +272,75 @@ fn bundle_at(release: bool, feature: &str, pkg: &Path, prefix: Option<&str>) -> 
 pub fn legacy(env: &env::Env, release: bool) -> Result<(), String> {
     let _ = env;
     bundle(release, false)?;
+    // SSR must render the same static URLs as the hydrated bundle.
+    let static_digests = std::env::var_os("VINK_ASSET_PREFIX")
+        .map(|_| static_digests(&root()))
+        .transpose()?;
     for artifact in [Artifact::App, Artifact::Worker, Artifact::Identity] {
-        binary(artifact, release)?;
+        let mut command = binary_command(artifact, release)?;
+        match &static_digests {
+            Some(digests) => command.env(STATIC_DIGESTS_ENV, digests),
+            None => command.env_remove(STATIC_DIGESTS_ENV),
+        };
+        process::run(&mut command, &format!("build {artifact:?}"))?;
     }
     Ok(())
+}
+
+/// Compile-time map `group=<sha256> …` read by `vink_web::asset_url`.
+pub const STATIC_DIGESTS_ENV: &str = "VINK_STATIC_DIGESTS";
+
+/// Public files that rarely change between releases. A release-prefixed build serves them at
+/// `/_h/<group digest>/<group>/<file>`; the digest covers exactly the copied files, so an
+/// unchanged group keeps its URL and browser cache across releases, and relative references
+/// inside a group (Web manifest icons, the theme favicon swap) keep resolving.
+pub struct StaticGroup {
+    id: WebArtifactId,
+    pub name: &'static str,
+    dir: &'static str,
+    include: fn(&str) -> bool,
+}
+
+pub const STATIC_GROUPS: [StaticGroup; 3] = [
+    StaticGroup {
+        id: WebArtifactId::StaticBrand,
+        name: "brand",
+        dir: checks::BRAND_DIR,
+        include: |name| {
+            [".png", ".svg", ".webmanifest"]
+                .iter()
+                .any(|ext| name.ends_with(ext))
+        },
+    },
+    StaticGroup {
+        id: WebArtifactId::StaticEmpty,
+        name: "empty",
+        dir: "apps/vink-web/assets/empty",
+        include: |name| {
+            matches!(
+                name,
+                "vink-empty-no-results.webp"
+                    | "vink-empty-no-public-works.webp"
+                    | "vink-empty-first-draft.webp"
+            )
+        },
+    },
+    StaticGroup {
+        id: WebArtifactId::StaticFonts,
+        name: "fonts",
+        dir: checks::FONTS_DIR,
+        include: |name| name.ends_with(".woff2") || name.starts_with("OFL"),
+    },
+];
+
+/// `brand=<sha256> empty=<sha256> fonts=<sha256>` for the current sources.
+pub fn static_digests(root: &Path) -> Result<String, String> {
+    let mut out = Vec::new();
+    for group in &STATIC_GROUPS {
+        let digest = crate::web_assets::group_digest(&root.join(group.dir), group.include)?;
+        out.push(format!("{}={digest}", group.name));
+    }
+    Ok(out.join(" "))
 }
 
 /// Only verified runtime derivatives enter /pkg; sources, boards and scripts stay out.
