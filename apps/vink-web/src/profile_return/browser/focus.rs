@@ -50,9 +50,10 @@ pub(crate) fn focus_relationship_return(cursor: &str) {
     });
 }
 fn verified_anchor(entry: &Locator) -> Option<Element> {
-    document()
-        .get_element_by_id(&entry.id)
-        .filter(|node| node.get_attribute("href").as_ref() == Some(&entry.href))
+    document().get_element_by_id(&entry.id).filter(|node| {
+        node.matches("a[data-profile-return]").unwrap_or(false)
+            && node.get_attribute("href").as_ref() == Some(&entry.href)
+    })
 }
 #[derive(Clone)]
 pub(super) struct FocusRequest {
