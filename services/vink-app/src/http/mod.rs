@@ -448,9 +448,17 @@ mod tests {
 
         let (status, body) = get(&router, "/?q=%C4%90%20%26%20100%25").await;
         assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
-        assert!(body.contains("Tạm thời chưa đọc được"), "{body}");
-        assert!(!body.contains("Chưa có tác phẩm nào"), "{body}");
-        assert!(!body.contains("Không có tác phẩm khớp"), "{body}");
+        let stream = body
+            .split_once(r#"id="community-stream""#)
+            .and_then(|(_, rest)| rest.split_once("</section>"))
+            .map(|(region, _)| region)
+            .expect("SSR renders the Explore results landmark");
+        assert!(stream.contains(r#"data-testid="public-unavailable""#));
+        assert!(stream.contains(r#"role="alert""#));
+        assert!(stream.contains("Chưa tải được tác phẩm"));
+        assert!(stream.contains(r#"href="/?q=%C4%90%20%26%20100%25""#));
+        assert!(!stream.contains(r#"aria-busy="true""#));
+        assert!(!stream.contains(r#"data-testid="public-no-results""#));
         assert!(body.contains("value=\"Đ &amp; 100%\""), "{body}");
         let canonical = body
             .split("<link")
