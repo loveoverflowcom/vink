@@ -766,7 +766,12 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   await page.click(notificationTab);
   await page.waitFor(`${openInbox} && ${q(notificationTab)}?.getAttribute('aria-current') === 'page'`, '#608 valid session selects Inbox');
   await page.click('#bottom-navigation a[href="/toi"]');
-  await page.waitFor(q('#sign-out'), 'Account is ready after leaving Inbox');
+  // The account shell mounts Logout before the profile and verified email reads
+  // finish. Measure the same settled settings layout on both sides of dispatch.
+  await page.waitFor(`${DARK_LARGE_COMPACT} && ${q('#sign-out')} && ${q('#page-appearance')} &&
+    ${q('#account-email .vk-account-setting-value')} &&
+    (${q('#view-profile-link')} || ${q('.vk-account-profile-note[role=status]')})`,
+    'member preferences, public address and verified email have settled after leaving Inbox');
   const logoutPath = '/api/v1/auth/session';
   const logoutRequests = captureRequest(page, 'DELETE', logoutPath);
   const logoutResponse = await holdAnswer(page, 'DELETE', logoutPath);
