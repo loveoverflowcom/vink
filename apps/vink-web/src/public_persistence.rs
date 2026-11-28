@@ -2,6 +2,10 @@
 use crate::contract::{Publication, WorkList};
 use crate::public_reads::{PublicKey, Snapshot};
 use serde::{Deserialize, Serialize};
+#[cfg(feature = "browser")]
+mod idb;
+#[cfg(any(test, feature = "browser"))]
+mod state;
 
 /// POLICY-01/02 are OPEN. No production read/write or offline display until exact signoff.
 pub const ENABLED: bool = false;
@@ -47,8 +51,22 @@ impl Envelope {
         validated_at_ms: u64,
     ) -> Option<Self> {
         let payload = match snapshot {
-            Snapshot::Works(v) => Payload::Works(v.clone()),
-            Snapshot::Publication(v) => Payload::Published(v.clone()),
+            Snapshot::Works(v) => {
+                let mut page = v.clone();
+                // V1 stores the original public card projection. New network fields require
+                // explicit storage admission, independently of their network visibility.
+                for row in &mut page.works {
+                    row.author = None;
+                    row.excerpt = None;
+                    row.first_published_at = None;
+                }
+                Payload::Works(page)
+            }
+            Snapshot::Publication(v) => {
+                let mut publication = v.clone();
+                publication.author = None;
+                Payload::Published(publication)
+            }
             Snapshot::Control(_) => return None,
         };
         let envelope = Self {
@@ -76,7 +94,11 @@ impl Envelope {
         match (&self.key, &self.payload) {
             (PublicKey::Reader(id), Payload::Published(p)) => {
                 // The closed document DTO accepts only formats the Reader supports.
-                !id.is_empty() && id == &p.work_id && !p.revision_id.is_empty()
+                !id.is_empty()
+                    && id == &p.work_id
+                    && !p.revision_id.is_empty()
+                    && p.author.is_none()
+                    && p.tags.iter().all(|tag| !tag.tag_id.is_empty())
             }
             (PublicKey::Works(q), Payload::Works(p)) => {
                 let canonical = crate::discovery::ExploreQuery::new(
@@ -86,6 +108,18 @@ impl Envelope {
                 );
                 let mut ids = std::collections::BTreeSet::new();
                 q == &canonical
+                    && p.filters.tags.iter().all(|f| {
+                        f.tag.as_ref().is_none_or(|t| {
+                            !t.tag_id.is_empty()
+                                && t.successor.as_ref().is_none_or(|s| !s.tag_id.is_empty())
+                        })
+                    })
+                    && p.works.iter().all(|w| {
+                        w.excerpt.is_none()
+                            && w.author.is_none()
+                            && w.first_published_at.is_none()
+                            && w.tags.iter().all(|tag| !tag.tag_id.is_empty())
+                    })
                     && p.works.len() <= 100
                     && p.works
                         .iter()
@@ -106,15 +140,27 @@ impl Envelope {
     /// Storage is untrusted. Roundtrip equality also rejects unknown or omitted nested fields
     /// in the network DTOs without changing the network consumer's compatibility rules.
     pub fn decode(json: &str, origin: &str, key: &PublicKey) -> Option<Self> {
+        Self::decode_at_origin(json, origin).filter(|value| &value.key == key)
+    }
+    fn decode_at_origin(json: &str, origin: &str) -> Option<Self> {
         if json.len() > MAX_RECORD_BYTES {
             return None;
         }
-        let raw: serde_json::Value = serde_json::from_str(json).ok()?;
+        let mut raw: serde_json::Value = serde_json::from_str(json).ok()?;
         let value: Self = serde_json::from_str(json).ok()?;
-        (value.valid()
-            && value.origin == origin
-            && &value.key == key
-            && serde_json::to_value(&value).ok()? == raw)
+        // Older v1 page rows predate the optional card excerpt. The public storage
+        // allowlist excludes attributed projections and nonempty excerpts.
+        if let Some(works) = raw
+            .pointer_mut("/payload/data/works")
+            .and_then(|v| v.as_array_mut())
+        {
+            for card in works {
+                card.as_object_mut()?
+                    .entry("excerpt")
+                    .or_insert(serde_json::Value::Null);
+            }
+        }
+        (value.valid() && value.origin == origin && serde_json::to_value(&value).ok()? == raw)
             .then_some(value)
     }
 
@@ -142,44 +188,33 @@ pub mod browser {
     use super::*;
     use wasm_bindgen::prelude::*;
 
-    #[wasm_bindgen(module = "/public-cache/indexeddb.js")]
-    extern "C" {
-        #[wasm_bindgen(js_name = listen)]
-        fn js_listen(callback: &js_sys::Function);
-        #[wasm_bindgen(catch, js_name = capture)]
-        async fn js_capture() -> Result<JsValue, JsValue>;
-        #[wasm_bindgen(catch, js_name = restore)]
-        async fn js_read(ticket: &JsValue, key: &str) -> Result<JsValue, JsValue>;
-        #[wasm_bindgen(catch, js_name = write)]
-        async fn js_write(ticket: &JsValue, envelope: &str) -> Result<JsValue, JsValue>;
-        #[wasm_bindgen(catch, js_name = current)]
-        async fn js_current(ticket: &JsValue) -> Result<JsValue, JsValue>;
-        #[wasm_bindgen(catch, js_name = barrier)]
-        async fn js_barrier(work_id: Option<String>) -> Result<JsValue, JsValue>;
-    }
-
+    use serde_json::json;
     /// Installed by the existing tab owner once; broadcasts only trigger durable rechecks.
     pub fn listen(callback: impl FnMut() + 'static) {
         if !ENABLED {
             return;
         }
         let callback = Closure::<dyn FnMut()>::new(callback);
-        js_listen(callback.as_ref().unchecked_ref());
+        idb::js_listen(callback.as_ref().unchecked_ref());
         callback.forget(); // one listener for the tab lifetime, like the read event owner
     }
 
     /// Captured before request/restore, never obtained lazily when a delayed response arrives.
     #[derive(Clone)]
-    pub struct Lease(JsValue);
+    pub struct Lease(state::Meta);
     pub async fn capture() -> Option<Lease> {
         if !ENABLED {
             return None;
         }
-        let token = js_capture().await.ok()?;
-        (!token.is_null() && !token.is_undefined()).then_some(Lease(token))
+        let token = idb::run(json!({"kind":"capture"})).await?;
+        serde_json::from_str(&js_sys::JSON::stringify(&token).ok()?.as_string()?)
+            .ok()
+            .map(Lease)
     }
     pub async fn current(lease: &Lease) -> Option<bool> {
-        js_current(&lease.0).await.ok().and_then(|v| v.as_bool())
+        idb::run(json!({"kind":"current","ticket":lease.0}))
+            .await
+            .and_then(|v| v.as_bool())
     }
     /// Expired is deliberately distinct from missing/unavailable; its UX is a later slice.
     pub enum RestoreRead {
@@ -200,10 +235,9 @@ pub mod browser {
         let Ok(key_json) = serde_json::to_string(key) else {
             return RestoreRead::Miss;
         };
-        let Some(text) = js_read(&lease.0, &key_json)
+        let Some(text) = idb::run(json!({"kind":"restore","ticket":lease.0,"key":key_json}))
             .await
-            .ok()
-            .and_then(|v| v.as_string())
+            .and_then(|v| js_sys::JSON::stringify(&v).ok()?.as_string())
         else {
             return RestoreRead::Unavailable;
         };
@@ -218,24 +252,20 @@ pub mod browser {
     }
     /// True only for IDB transaction.oncomplete. Failure has no effect on the active RAM data.
     pub async fn write(lease: &Lease, envelope: &Envelope) -> bool {
-        let Some(text) = envelope.encode() else {
-            return false;
-        };
-        js_write(&lease.0, &text)
-            .await
-            .ok()
-            .and_then(|v| v.as_bool())
-            .unwrap_or(false)
+        idb::write(lease.0.clone(), envelope).await
     }
     pub async fn barrier(work_id: Option<String>) -> bool {
         if !ENABLED {
             return false;
         }
-        js_barrier(work_id)
+        let committed = idb::run(json!({"kind":"barrier","work":work_id}))
             .await
-            .ok()
             .and_then(|v| v.as_bool())
-            .unwrap_or(false)
+            == Some(true);
+        if committed {
+            idb::announce();
+        }
+        committed
     }
 }
 

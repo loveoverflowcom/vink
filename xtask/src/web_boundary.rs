@@ -1,4 +1,5 @@
 //! Admission of Web product routes, the resolved normal dependency graph and generated files.
+mod scripts;
 use crate::process::cargo;
 use std::{collections::BTreeSet, path::Path};
 
@@ -31,6 +32,7 @@ pub fn check(root: &Path) -> Result<(), String> {
     routes(&source)?;
     // Cargo resolves aliases, feature-activated edges and transitive normal dependencies.
     // Preview workspace members and lawful build/test dependencies are outside these trees.
+    let mut web_owners = BTreeSet::new();
     for (label, args) in [
         (
             "Web SSR",
@@ -85,10 +87,17 @@ pub fn check(root: &Path) -> Result<(), String> {
         {
             return Err("API-only normal graph contains a frontend dependency".into());
         }
+        if label.starts_with("Web ") {
+            scripts::roots(
+                root,
+                &String::from_utf8_lossy(&output.stdout),
+                &mut web_owners,
+            );
+        }
         graph(root, &String::from_utf8_lossy(&output.stdout))
             .map_err(|error| format!("{label}: {error}"))?;
     }
-    Ok(())
+    scripts::check(root, &web_owners)
 }
 
 fn routes(source: &str) -> Result<(), String> {
@@ -175,13 +184,14 @@ pub fn artifacts(pkg: &Path) -> Result<(), String> {
 fn forbidden_artifact(name: &str) -> bool {
     let name = name.replace('\\', "/");
     let parts: Vec<_> = name.split('/').collect();
-    parts.iter().any(|part| {
-        matches!(*part, "expressions" | "preview" | "fixtures")
-            || part.starts_with("vink-ui-preview-")
-            || part.starts_with("vink-preview")
-            || part.starts_with("vink_ui_preview")
-            || part.starts_with("expression_hydration")
-    })
+    !scripts::shipped(&name)
+        || parts.iter().any(|part| {
+            matches!(*part, "expressions" | "preview" | "fixtures")
+                || part.starts_with("vink-ui-preview-")
+                || part.starts_with("vink-preview")
+                || part.starts_with("vink_ui_preview")
+                || part.starts_with("expression_hydration")
+        })
 }
 
 #[cfg(test)]

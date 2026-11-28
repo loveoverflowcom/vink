@@ -1264,6 +1264,19 @@ export async function standalone(page, {args, check, openPage}) {
   await page.goto(base + '/toi');
   await page.waitFor(q('#use-registration'), 'anonymous password form');
   await expectDefaultAppearance(page, check, 'CSR guest after mount');
+  const guestViewport = await page.eval('({width:innerWidth,height:innerHeight})');
+  await page.eval("window.resizeLogin = document.getElementById('password-login-username'); resizeLogin.focus()");
+  for (const [width, rail, expanded] of [[759, 0, false], [760, 96, false], [1099, 96, false], [1100, 220, true]]) {
+    await page.viewport(width, guestViewport.height);
+    await page.waitFor(`Math.round(document.getElementById('navigation').getBoundingClientRect().width) === ${rail}
+      && document.getElementById('navigation-toggle').getAttribute('aria-expanded') === '${expanded}'
+      && document.getElementById('navigation-toggle').getAttribute('aria-label') === '${expanded ? "Thu gọn điều hướng" : "Mở rộng điều hướng"}'`,
+      `CSR mounted rail agrees with its toggle at ${width}px`);
+    check(await page.eval("resizeLogin === document.getElementById('password-login-username') && document.activeElement === resizeLogin"),
+      `CSR resize at ${width}px preserves the login input and focus`);
+  }
+  await page.viewport(guestViewport.width, guestViewport.height);
+  await page.eval('delete window.resizeLogin');
   await checkAuthR31(page, check, 'standalone /toi');
   await checkModeSwitches(page, check, 'standalone /toi');
   await page.click('#use-registration');

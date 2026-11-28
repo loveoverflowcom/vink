@@ -205,6 +205,8 @@ The following boundaries guide work within the selected scope:
   decision on a revision beats a late evaluator result, and no real provider or admin channel is
   enabled. The only auto-approval is the #536 scripted mock bootstrap; MOD-06 still gates real AI.
 
+Product Web keeps history, focus and public storage policy in Rust. Review any JS or inline script against the [runtime inventory](docs/development/web-preview-boundary.md#script-trong-product-web).
+
 Production routes, normal dependencies and packaged assets need a real product caller.
 Showcases and spikes run in Preview; verification fixtures use their test lane. Use the
 [Web/Preview boundary and ownership inventory](docs/development/web-preview-boundary.md)

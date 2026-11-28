@@ -3,9 +3,33 @@ export async function setup(page, args) {
   await page.goto(`${args.base}/`);
   await page.waitFor(`document.documentElement.dataset.hydrated === 'true'`, 'storage test hydration');
   await page.eval(String.raw`(async () => {
-    const bundle = await (await fetch('/pkg/vink.js')).text();
-    const path = bundle.match(/['"](\.\/snippets\/[^'"]+\/public-cache\/indexeddb.js)['"]/)[1];
-    window.pc = await import(new URL(path, location.origin + '/pkg/vink.js'));
+    const wasm = await import('/pkg/vink.js');
+    await wasm.default();
+    const limits = JSON.parse(wasm.storage_limits());
+    class MemoryStorage {
+      constructor() {
+        this.meta = { incarnation:crypto.randomUUID(), epoch:0, sequence:0, seen_at_ms:Date.now() };
+        this.rows = [];
+      }
+      async run(op) {
+        const next = JSON.parse(wasm.storage_transition(JSON.stringify(this.meta), JSON.stringify(this.rows), JSON.stringify(op), Date.now(), location.origin));
+        this.meta = next.meta; this.rows = this instanceof NoOpStorage ? [] : next.rows;
+        return op.kind === 'write' ? false : next.result;
+      }
+    }
+    class NoOpStorage extends MemoryStorage {}
+    window.pc = {
+      DATABASE:'vink-public-snapshots', VERSION:2, LIMITS:limits,
+      MemoryStorage, NoOpStorage, IndexedDbStorage:wasm.StorageProbe,
+      keyOf:key => JSON.stringify(key),
+      decode:text => wasm.storage_decode(text, location.origin) ? JSON.parse(text) : null,
+      age:(e, now) => wasm.storage_age(JSON.stringify(e),location.origin,now) ?? null,
+      WriteQueue:class {
+        constructor(storage) { this.queue = new wasm.QueueProbe(op => storage.run(op)); }
+        get pending() { return {size:this.queue.size()}; }
+        write(ticket,text) { return this.queue.write(JSON.stringify(ticket),text); }
+      }
+    };
     window.fixture = (id = 'synthetic-public', cursor = null, length = 20) => JSON.stringify({
       schema: 1, origin: location.origin, policy: 'public-snapshot-v1', key: { Reader: id },
       provenance: 'origin_response', validated_at_ms: Date.now(), payload: { kind: 'published', data: {
@@ -183,7 +207,7 @@ export async function publicStorage(page, { args, check, openPage }) {
     for(let i=0;i<30;i++) jobs.push(q.write(ticket, fixture('queue-'+i)));
     if(q.pending.size !== pc.LIMITS.queue) return false;
     const duplicate = q.write(ticket, fixture('queue-1')); jobs.push(duplicate);
-    while(newer.length || q.pending.size) { newer.shift()?.(true); await Promise.resolve(); await Promise.resolve(); }
+    while(newer.length || q.pending.size) { newer.shift()?.(true); await new Promise(resolve => setTimeout(resolve, 0)); }
     const outcomes = await Promise.all(jobs);
     if (outcomes.filter(Boolean).length !== pc.LIMITS.queue + 1) return false;
     const e = JSON.parse(fixture()); const date = e.validated_at_ms;

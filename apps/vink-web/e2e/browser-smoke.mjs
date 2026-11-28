@@ -2739,6 +2739,15 @@ async function mediumRail(page) {
   await page.click(modal);
   await page.waitFor(`!${RAIL_MODAL_OPEN} && document.activeElement?.id === 'navigation-toggle'`, 'explicit Medium collapse restores the base toggle');
   check(await page.eval(storedRail) === preference, 'transient Medium expansion preserves saved member preferences');
+  await page.click(toggle);
+  await page.waitFor(RAIL_MODAL_OPEN, 'open Medium rail before route selection');
+  await page.eval('window.oldMainFocused = false; document.getElementById("noi-dung").addEventListener("focus", () => { if (location.pathname === "/") window.oldMainFocused = true; }, {once:true})');
+  await page.click('#navigation-expanded a[href="/ban-viet"]');
+  await page.waitFor("location.pathname === '/ban-viet' && !document.querySelector('#navigation-modal[open]')", 'selected Desk route owns focus after Medium rail navigation');
+  check(await page.eval('window.oldMainFocused === false'), 'Navigate does not refocus the departing main');
+  await page.eval('history.back()');
+  await page.waitFor("location.pathname === '/' && document.querySelector('#explore-mode-works')", 'restore Explore after rail navigation');
+
 }
 
 async function adaptiveShell(page) {
@@ -3132,13 +3141,13 @@ async function appearanceFirstPaint(page) {
     localStorage.setItem('vink.ui.text', '200')`);
   await page.send('Network.setBlockedURLs', { urls: [`${args.base}/pkg/vink.js*`, `${args.base}/pkg/vink_bg.wasm*`] });
   try {
-    for (const [width, rail, theme] of [[1440, 220, 'light'], [768, 96, 'dark'], [320, 0, 'dark']]) {
+    for (const [width, rail, theme] of [[1100, 220, 'light'], [1099, 96, 'dark'], [760, 96, 'light'], [759, 0, 'dark'], [1440, 220, 'light'], [768, 96, 'dark'], [320, 0, 'dark']]) {
       await page.viewport(width, 900);
       await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
       await page.goto(args.base + '/toi');
       check(await page.eval(`document.documentElement.dataset.hydrated !== 'true' && ${defaults}
         && Math.abs(${RAIL_WIDTH} - ${rail}) <= 1`), `${width}px SSR before hydration ignores legacy storage and lays out contextual navigation`);
-      if (width === 768) {
+      if (width >= 760 && width < 1100) {
         check(await page.eval(`(() => {
           const toggle = document.querySelector('#navigation-toggle');
           return toggle.getAttribute('aria-expanded') === 'false' &&
@@ -3155,9 +3164,9 @@ async function appearanceFirstPaint(page) {
     }
   } finally {
     await page.send('Network.setBlockedURLs', { urls: [] });
-    for (const deadline = Date.now() + 5000; page.errors.length < errorsBefore + 3 && Date.now() < deadline;) await sleep(50);
+    for (const deadline = Date.now() + 5000; page.errors.length < errorsBefore + 7 && Date.now() < deadline;) await sleep(50);
     const blocked = page.errors.splice(errorsBefore);
-    check(blocked.length === 3 && blocked.every(error => error === `TypeError: Failed to fetch dynamically imported module: ${args.base}/pkg/vink.js`),
+    check(blocked.length === 7 && blocked.every(error => error === `TypeError: Failed to fetch dynamically imported module: ${args.base}/pkg/vink.js`),
       'pre-hydration coverage incurred only the expected blocked module requests');
   }
   await page.reload();

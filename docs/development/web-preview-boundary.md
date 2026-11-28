@@ -18,7 +18,7 @@ còn `PENDING`; việc di chuyển không đổi trạng thái đó.
 | PRODUCT | `/toi`, `/toi/chinh-ho-so`, `/toi/dia-chi` | Account/Profile/Handle và compatibility thuộc owner Profile. Giữ cho #488. |
 | PRODUCT | `/:author` và hai danh sách `nguoi-theo-doi`, `dang-theo-doi` | Public author/follow resolver kiểm tên, quyền danh sách, alias và tombstone. Giữ. |
 | PRODUCT | `/:author/da-luu` | [Đã lưu](saved-works.md#hồ-sơ-web-389) có caller Reader và chủ hồ sơ sau khi xác minh phiên. SSR dùng trang 404 chung. |
-| PRODUCT | `vink-app → vink-web/ssr`, `vink-web/hydrate`, shared UI/patterns/Markdown, npm editor, profile navigation, cache và `vink.css` | App và UX thật. Giữ edge và font, empty/brand, snippet có caller trong Web build, OCI và Pages. |
+| PRODUCT | `vink-app → vink-web/ssr`, `vink-web/hydrate`, shared UI/patterns/Markdown, npm editor, điều hướng Rust, cache và `vink.css` | App và UX thật. Giữ edge và font, empty/brand, snippet có caller trong Web build, OCI và Pages. |
 | PREVIEW_ONLY | EMO-01A, CSS pilot, npm dotLottie, JS/WASM, poster và NOTICE | `vink-ui-preview` trong `apps/vink-preview/leptos`. `/expressions.html` có HTML tĩnh và hydrate, link từ gallery. URL Web cũ qua NotFound. |
 | PREVIEW_ONLY | `state.playground`, catalog/hash, inspector và mẫu màn hình | App Preview (Leptos, CMP Desktop) và specimen `:diagnostics`. Giữ CSS/Tailwind source riêng. |
 | TEST_ONLY | Media/Notice hydration, sample WebP, captures | Fixture owner Preview (`apps/vink-preview/leptos/examples`), output `target/ui-preview/leptos`. Giữ. |
@@ -31,6 +31,17 @@ Nguồn: [router](../../apps/vink-web/src/lib.rs), [App Cargo](../../services/vi
 [app Preview](../../apps/vink-preview/README.md),
 [Web CSS](../../packages/ui-system/leptos/tailwind/web.css), [Preview CSS](../../packages/ui-system/leptos/tailwind/preview.css)
 và [server identity](../../services/vink-app/src/identity/mod.rs).
+
+## Script trong Product Web
+
+Leptos sở hữu state và lifecycle. [History/focus](../../apps/vink-web/src/profile_return.rs) giữ locator theo entry và scope. NavigationGuard xử lý leave/overlay; read_events báo hint để route đọc lại. [Guard](../../xtask/src/web_boundary/scripts.rs) duyệt normal graph của Web, script trong Rust/HTML và snippet trong package.
+
+| Ngoại lệ | Caller và ranh giới |
+| --- | --- |
+| CodeMirror/Lezer, editor bridge | Document và Comment dùng buffer, IME, undo và incremental decoration của editor. Rust sở hữu Markdown/title. Comment tải editor khi chọn Định dạng. |
+| Appearance, CSR entry và rail parser-time | Đồng bộ favicon/manifest theo OS, khởi động standalone, hoặc chiếu ARIA trước WASM. Rust cung cấp breakpoint và expanded từ WindowClass/NavLayout. |
+| Timestamp inline | Shared pattern gọi Intl/Date để lấy timezone và format theo môi trường của người đọc. |
+| IndexedDB | JS giữ transaction và báo complete/abort. [Rust](../../apps/vink-web/src/public_persistence/state.rs) kiểm dữ liệu, phiên bản ghi và ngân sách ngay trong callback đồng bộ. |
 
 ## App Preview vật lý (#552)
 

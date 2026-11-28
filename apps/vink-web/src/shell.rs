@@ -10,7 +10,7 @@ use vink_ui::{
     NavLayout, NavigationRail, NotificationBadge, OverlayLayer, WindowClass,
 };
 
-use crate::appearance::{AccountAvatar, Appearance, RAIL_BOOTSTRAP};
+use crate::appearance::{AccountAvatar, Appearance, rail_bootstrap};
 use crate::navigation::use_navigation_guard;
 use crate::notifications::{BELL, INBOX_PATH, InboxPopover, Notifications, POPOVER, RailBell};
 
@@ -256,7 +256,7 @@ pub(crate) fn AdaptiveShell(children: Children) -> impl IntoView {
                         <AccountLink guest=guest.into() current=active(Destination::Me) />
                     }
                 />
-                <script inner_html=RAIL_BOOTSTRAP></script>
+                <script inner_html=rail_bootstrap(context.get_untracked())></script>
             }
             bar=move || view! {
                 <BottomNavigation
@@ -493,9 +493,8 @@ fn close_dialog(
             .filter(|node| node.get_bounding_client_rect().width() > 0.0);
         let target = match closed.reason.focus_return(trigger.is_some()) {
             vink_ui::FocusReturn::Trigger => trigger,
-            vink_ui::FocusReturn::Main | vink_ui::FocusReturn::Leave => {
-                document().get_element_by_id("noi-dung")
-            }
+            vink_ui::FocusReturn::Leave => return true,
+            vink_ui::FocusReturn::Main => document().get_element_by_id("noi-dung"),
         };
         focus_without_scroll(target);
         restore_scroll(page_scroll);

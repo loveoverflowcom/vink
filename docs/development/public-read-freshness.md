@@ -405,10 +405,10 @@ base `f22815ec387bc02792a3cac44899152ff9f1f031` (đã có #202/#201). Không đ�
 `Snapshot::Works(WorkList)` hoặc `Snapshot::Publication(Publication)` đã được origin chấp nhận.
 `Control(Hidden/ReviewWithdrawn)`, SSR seed, private DTO, auth/capability, discussion, nháp, own,
 pending/rejected và moderation không có đường persist. Field envelope đóng, nested DTO được kiểm
-roundtrip; JS kiểm strict allowlist đệ quy trước write và khi đọc. Record tự khai provenance không
+roundtrip trong Rust trước khi ghi và khi đọc, gồm các trường lồng nhau. Record tự khai provenance không
 chứng thực authority: mọi restore chỉ có thể là `CachedUnverified`.
 
-[`indexeddb.js`](../../apps/vink-web/public-cache/indexeddb.js) chứa I/O và bounded queue; không fetch,
+[`indexeddb.js`](../../apps/vink-web/public-cache/indexeddb.js) chỉ giữ callback IndexedDB và BroadcastChannel. [Reducer Rust](../../apps/vink-web/src/public_persistence/state.rs) sở hữu fence, eviction và bounded queue; bridge không fetch,
 không quyết retry, không quản ETag. HTTP cache vẫn là owner validator duy nhất. API async
 `capture → read/restore/write/current` và `barrier(work | null)` độc lập với seam đồng bộ
 `SnapshotCache`; không giả `put()` là lưu bền. `restore` trả `hit`, `expired`, `miss`, `unavailable`;
@@ -485,7 +485,7 @@ Không chạy hai lần khi chọn cả `main` và `storage`. Fixture toàn bộ
 | AC-06 | Corpus 40 public envelopes; logical bytes/rows; queue overflow/coalesce; whole-page deletion | **PASS** Chrome `storage`: corpus nhỏ còn **32 row**; corpus lớn còn **18 row / 4.059.846 byte logical UTF-8**, dưới 4 MiB; queue tối đa 8 pending + 1 executing |
 | AC-07 | V1→V2 discard; abort upgrade rollback; blocked old connection; V3 làm old app đóng và fallback; sentinel namespace khác giữ nguyên | **PASS** Chrome `storage`; không downgrade/reset DB version mới hoặc xóa storage riêng |
 | AC-08 | Proposal 24h/tín hiệu expired đã ghi; POLICY-02 OPEN; ENABLED false, display policy None | **OPEN rollout**; chưa signoff revision, chưa UX expiry/logout |
-| AC-09 | Shared JS transitions Memory/NoOp/IndexedDB; Rust owner suite Memory/NoOp + browser IDB + build hydrate | **PASS** tại boundary adapter/owner; chưa bật composition persistent offline UI, chưa SW/cold launch |
+| AC-09 | Shared transitions Memory/NoOp/IndexedDB tại SHA lịch sử của #203; Rust owner suite Memory/NoOp + browser IDB + build hydrate | **PASS** tại boundary adapter/owner; chưa bật composition persistent offline UI, chưa SW/cold launch |
 
 Không đổi visual/interaction UI; không thêm LayoutSpec hoặc CTA. Bằng chứng main là regression
 UI hiện hữu; không coi ảnh source baseline là approved reference. Không chạy GitHub CI.

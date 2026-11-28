@@ -678,7 +678,10 @@ impl Plan {
                 Artifact::Spa => "csr",
                 Artifact::Bundle
                     if self.scenarios.iter().any(|s| {
-                        matches!(s, Scenario::PerfBaseline | Scenario::ReturnPosition)
+                        matches!(
+                            s,
+                            Scenario::PerfBaseline | Scenario::ReturnPosition | Scenario::Storage
+                        )
                     }) =>
                 {
                     "perf-probe"

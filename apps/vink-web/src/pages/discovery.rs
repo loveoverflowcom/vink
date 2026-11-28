@@ -118,7 +118,9 @@ fn is_narrow_viewport() -> bool {
         .inner_width()
         .ok()
         .and_then(|width| width.as_f64())
-        .is_some_and(|width| width < 760.0)
+        .is_some_and(|width| {
+            vink_ui::WindowClass::from_css_px(width) == vink_ui::WindowClass::Compact
+        })
 }
 
 #[cfg(feature = "browser")]
