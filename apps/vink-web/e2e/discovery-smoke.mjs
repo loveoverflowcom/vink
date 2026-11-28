@@ -621,6 +621,12 @@ export async function tagRecovery(page, { args, check }, standing) {
   await goto(poetry);
   const session = await page.eval("fetch('/api/v1/auth/session').then(response => response.json()).then(session => session.state)");
   check(session === standing, 'tag capture uses the requested local session: ' + standing);
+  const response = await fetch(args.base + '/api/v1/works?tag=' + encodeURIComponent('thơ'));
+  check(response.ok, 'c049 public works fixture responds: HTTP ' + response.status);
+  const { works, filters, next_cursor } = await response.json();
+  check(filters.tags.length === 1 && filters.tags[0].resolution === 'canonical' &&
+    filters.tags[0].tag.slug === 'thơ' && works.length === 0 && next_cursor === null,
+    'c049 requires an empty canonical Thơ tag for ' + standing + ': ' + works.length + ' works on page');
   await page.waitFor("document.querySelector('.vk-empty-state__art')?.naturalWidth === 512", 'c049 true empty tag retains artwork');
   for (const [width,height,scale,theme] of [[390,844,100,'light'],[390,844,100,'dark'],[320,540,150,'light'],[320,540,200,'dark'],[1440,900,100,'dark']]) {
     await page.viewport(width,height);
