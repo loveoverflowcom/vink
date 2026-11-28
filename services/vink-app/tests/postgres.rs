@@ -106,6 +106,8 @@ mod publication_state_budget;
 mod reputation_outbox;
 #[path = "postgres/reputation_projection.rs"]
 mod reputation_projection;
+#[path = "postgres/reputation_statistics.rs"]
+mod reputation_statistics;
 #[path = "postgres/saved_works.rs"]
 mod saved_works;
 #[path = "postgres/social_retirement.rs"]

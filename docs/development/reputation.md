@@ -10,7 +10,7 @@ REP-01..14. Đặc tả: [miền](../architecture/reputation.md), [SR-01](reputa
 | --- | --- |
 | Sản phẩm | [VDR-REPUTATION@r1](../../decisions/proposals/VDR-REPUTATION.r1.toml) Q01..Q44 `PRODUCT_CONFIRMED` — [signoff](../../decisions/signoffs/VDR-REPUTATION.r1.toml) ngày 28/11/2026, SHA-256 `2c009b7ca218269251edc6bf363914e5c1d4123cbfd49c18f4820231ba0cc3ee`. |
 | Kiến trúc | [VDR-REPUTATION-CONTRACT@r1](../../decisions/proposals/VDR-REPUTATION-CONTRACT.r1.toml) K1..K9 `Provisional` — [signoff](../../decisions/signoffs/VDR-REPUTATION-CONTRACT.r1.toml), SHA-256 `7d60f8ae7ed146e033ce8ed352feaf6ac1798fd041693692500a2277231b0963`. Mỗi lát chứng minh lựa chọn của mình; chưa `Accepted`. |
-| Triển khai | `core` từ #644: `services/vink-app/src/domain/reputation` (công thức fixed-point, entitlement/anchor, máy Q41, lịch, maturity, gate bảng). Outbox nguồn (#645): migration `20261208000000_reputation_outbox`, producer Thấm/Ưng, trigger marker, `vink-app reputation status|activate|deactivate`. Projection (#646): consumer `vink-worker`, entitlement/ledger/profile, maturity, `vink-app reputation backfill|reconcile|correct`. Thống kê kỳ, route: `NOT_IMPLEMENTED`. |
+| Triển khai | `core` từ #644: `services/vink-app/src/domain/reputation` (công thức fixed-point, entitlement/anchor, máy Q41, lịch, maturity, gate bảng). Outbox nguồn (#645): migration `20261208000000_reputation_outbox`, producer Thấm/Ưng, trigger marker, `vink-app reputation status|activate|deactivate`. Projection (#646): consumer `vink-worker`, entitlement/ledger/profile, maturity, `vink-app reputation backfill|reconcile|correct`. Thống kê kỳ (#647): worker dựng snapshot và dọn lịch sử. API đọc thuộc #648. |
 | Bằng chứng | SR-01 tổng hợp; unit + golden + Quint replay + Kani cho pure core (mục 4). PostgreSQL, HTTP, benchmark: `NOT_RUN`. |
 
 <!-- vdr: active VDR-REPUTATION@r1 -->
@@ -127,6 +127,19 @@ as-of chính xác; dựng lại toàn bộ từ nguồn (giữ lịch sử credi
 | --- | --- | --- |
 | `cargo clippy -p vink-app --lib --bins --tests -- -D warnings`, `cargo check -p vink-app --tests` | PASS | compile/lint |
 | `cargo xtask verify postgres` (gồm `tests/postgres/reputation_projection.rs`, 6 test), `verify quick` | NOT_RUN: dừng theo yêu cầu chủ sản phẩm, chờ verify lại | PostgreSQL |
+
+## 4d. Thống kê kỳ S05 (#647)
+
+Worker thử dựng bảng mỗi 30 giây. Kỳ mở lấy điểm hiện hành từ projection và credit từ ledger.
+Sau 5 phút hoặc khi quyền thay đổi, worker tạo generation mới. Kỳ đóng chờ 10 phút sau ranh
+giới và chờ xử lý các event, maturity trước ranh giới đó. Log delta có thời điểm accepted
+cho phép trừ ngược I/C của toàn quần thể về cuối kỳ. Với DB đã backfill trước migration
+S05, kỳ đủ coverage bắt đầu từ ranh giới tuần/tháng đầu tiên sau khi cài migration.
+
+Worker lưu 100 hạng và 50 dự phòng. Đình chỉ, gỡ đình chỉ, thay đổi trạng thái hồ sơ, xóa
+người nhận hoặc correction làm hết hiệu lực generation cũ ngay trong transaction nguồn.
+Worker dựng lại cả quần thể theo quyền hiện hành. Hết hạn theo lịch Việt Nam sau 52 tuần
+hoặc 12 tháng đã đóng. Mỗi lượt dọn có giới hạn số dòng.
 
 ## 5. Acceptance của epic theo lát
 

@@ -38,7 +38,7 @@ use crate::domain::reputation::entitlement::{
 use crate::domain::reputation::formula::{ComponentCount, CurrentDelta, FormulaVersion, score_v1};
 
 /// Seed of the advisory lock that serializes consumer batches, backfill and operator commands.
-const PROJECTION_LOCK: i64 = 6_000_646;
+pub(super) const PROJECTION_LOCK: i64 = 6_000_646;
 /// Held actors matured per batch by the scan.
 const MATURITY_BATCH: i64 = 100;
 
@@ -65,21 +65,28 @@ pub struct Readiness {
     pub ready_at: OffsetDateTime,
     pub week_start: PeriodIndex,
     pub month_start: PeriodIndex,
+    // Retention is measured by the database clock of the consuming transaction.
+    processing_at: OffsetDateTime,
 }
 
 async fn readiness(tx: &mut Transaction<'_, Postgres>) -> Result<Option<Readiness>, StoreError> {
-    let row: (Option<OffsetDateTime>, Option<i64>, Option<i64>) =
-        sqlx::query_as("SELECT ready_at, week_start, month_start FROM reputation_readiness")
-            .fetch_one(&mut **tx)
-            .await
-            .map_err(classify)?;
+    let row: (
+        Option<OffsetDateTime>,
+        Option<i64>,
+        Option<i64>,
+        OffsetDateTime,
+    ) = sqlx::query_as("SELECT ready_at, week_start, month_start, now() FROM reputation_readiness")
+        .fetch_one(&mut **tx)
+        .await
+        .map_err(classify)?;
     Ok(match row {
-        (Some(ready_at), Some(week), Some(month)) => Some(Readiness {
+        (Some(ready_at), Some(week), Some(month), processing_at) => Some(Readiness {
             ready_at,
             week_start: PeriodIndex::new(week),
             month_start: PeriodIndex::new(month),
+            processing_at,
         }),
-        (None, None, None) => None,
+        (None, None, None, _) => None,
         _ => return Err(integrity("partial reputation readiness", "readiness")),
     })
 }
@@ -267,11 +274,46 @@ async fn change(
     .await
     .map_err(classify)?;
     bump_profile(tx, recipient, key.component, applied.current).await?;
+    if applied.current != CurrentDelta::None {
+        // #647: the change log that rebuilds any retained period's rating as of its end.
+        sqlx::query(
+            "INSERT INTO reputation_current_log
+                    (recipient_id, component, actor_id, target_id, delta, accepted_at)
+             VALUES ($1, $2, $3, $4, $5, $6)",
+        )
+        .bind(recipient)
+        .bind(key.component.as_str())
+        .bind(key.actor)
+        .bind(key.target)
+        .bind(
+            i16::try_from(applied.current.get())
+                .map_err(|_| integrity("current delta", key.target))?,
+        )
+        .bind(at)
+        .execute(&mut **tx)
+        .await
+        .map_err(classify)?;
+    }
+    if applied.current != CurrentDelta::None || applied.week.delta != 0 || applied.month.delta != 0
+    {
+        // A late event changes a period that is already closed: its boards are rebuilt.
+        sqlx::query(
+            "UPDATE reputation_periods SET stale = true
+              WHERE closed_at IS NOT NULL AND ends_at > $1 AND NOT stale",
+        )
+        .bind(at)
+        .execute(&mut **tx)
+        .await
+        .map_err(classify)?;
+    }
     for (calendar, step) in [
         (Calendar::Week, applied.week),
         (Calendar::Month, applied.month),
     ] {
-        ledger(tx, calendar, step, key, recipient).await?;
+        let oldest = period_of(calendar, ready.processing_at).get() - calendar.retained();
+        if step.period.is_some_and(|period| period.get() >= oldest) {
+            ledger(tx, calendar, step, key, recipient).await?;
+        }
     }
     Ok(())
 }
@@ -668,6 +710,8 @@ async fn apply_event(
             if deleted && !was_deleted {
                 retire_deleted(tx, principal, at, ready).await?;
             }
+            // Includes reinstatement of a recipient outside the former reserve.
+            mark_closed_stale(tx).await?;
             Ok(())
         }
         other => Err(integrity("unknown reputation event kind", other)),
@@ -685,11 +729,17 @@ async fn retire_deleted(
     for (key, recipient, work) in entitlements_where(tx, "actor_id = $1", principal).await? {
         change(tx, key, recipient, work, Cause::Terminal, at, ready, None).await?;
     }
-    sqlx::query("DELETE FROM reputation_ledger WHERE recipient_id = $1")
-        .bind(principal)
-        .execute(&mut **tx)
-        .await
-        .map_err(classify)?;
+    for statement in [
+        "DELETE FROM reputation_ledger WHERE recipient_id = $1",
+        "DELETE FROM reputation_current_log WHERE recipient_id = $1",
+        "DELETE FROM reputation_board_entries WHERE principal_id = $1",
+    ] {
+        sqlx::query(statement)
+            .bind(principal)
+            .execute(&mut **tx)
+            .await
+            .map_err(classify)?;
+    }
     sqlx::query(
         "UPDATE reputation_entitlements SET terminal = true, effective = false
           WHERE recipient_id = $1",
@@ -700,6 +750,15 @@ async fn retire_deleted(
     .map_err(classify)?;
     sqlx::query("DELETE FROM reputation_profiles WHERE principal_id = $1")
         .bind(principal)
+        .execute(&mut **tx)
+        .await
+        .map_err(classify)?;
+    Ok(())
+}
+
+/// Every retained closed period is rebuilt from the whole population on the next refresh.
+async fn mark_closed_stale(tx: &mut Transaction<'_, Postgres>) -> Result<(), StoreError> {
+    sqlx::query("UPDATE reputation_periods SET stale = true WHERE closed_at IS NOT NULL")
         .execute(&mut **tx)
         .await
         .map_err(classify)?;
@@ -843,6 +902,7 @@ pub async fn backfill(
         .map_err(classify)?;
     let ready = Readiness {
         ready_at,
+        processing_at: ready_at,
         week_start: first_full_period(Calendar::Week, ready_at),
         month_start: first_full_period(Calendar::Month, ready_at),
     };
@@ -1220,16 +1280,22 @@ pub async fn correct(
             None,
         )
         .await?;
-        sqlx::query(
+        // Restate history: the corrected entitlement never counted, in any retained period.
+        for statement in [
             "DELETE FROM reputation_ledger WHERE component = $1 AND actor_id = $2 AND target_id = $3",
-        )
-        .bind(key.component.as_str())
-        .bind(key.actor)
-        .bind(key.target)
-        .execute(&mut *tx)
-        .await
-        .map_err(classify)?;
+            "DELETE FROM reputation_current_log
+              WHERE component = $1 AND actor_id = $2 AND target_id = $3",
+        ] {
+            sqlx::query(statement)
+                .bind(key.component.as_str())
+                .bind(key.actor)
+                .bind(key.target)
+                .execute(&mut *tx)
+                .await
+                .map_err(classify)?;
+        }
     }
+    mark_closed_stale(&mut tx).await?;
     sqlx::query(
         "INSERT INTO reputation_corrections (idempotency_key, scope, note, entitlements, ledger_rows)
          VALUES ($1, $2, $3, $4, $5)",

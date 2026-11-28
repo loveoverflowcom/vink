@@ -361,3 +361,62 @@ async fn reconcile_reports_and_fixes_drift(pool: PgPool) {
             .is_empty()
     );
 }
+
+#[sqlx::test(migrations = "./migrations")]
+async fn accepted_time_replay_preserves_independent_week_and_month_credit(pool: PgPool) {
+    use vink_app::domain::reputation::calendar::{
+        Calendar, PeriodIndex, first_full_period, period_of, period_start,
+    };
+    let _app = setup(&pool, 1).await;
+    let actor = reader_id(1);
+    // Four successive Mondays all in the same calendar month in Vietnam.
+    let now = sqlx::query_scalar("SELECT now()")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let previous_month = PeriodIndex::new(period_of(Calendar::Month, now).get() - 1);
+    let month_start = period_start(Calendar::Month, previous_month).unwrap();
+    let first = period_start(
+        Calendar::Week,
+        first_full_period(Calendar::Week, month_start),
+    )
+    .unwrap();
+    sqlx::query("UPDATE principals SET created_at=$1 WHERE id=$2")
+        .bind(first - time::Duration::days(14))
+        .bind(actor)
+        .execute(&pool)
+        .await
+        .unwrap();
+    ready(&pool).await;
+    let week = period_of(Calendar::Week, first).get();
+    let month = period_of(Calendar::Month, first).get();
+    sqlx::query("UPDATE reputation_readiness SET ready_at=$1,week_start=$2,month_start=$3")
+        .bind(first - time::Duration::days(1))
+        .bind(week)
+        .bind(month)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let recipient = owner(&pool).await;
+    for offset in 0..4i64 {
+        let version = offset + 2;
+        let insert = || {
+            sqlx::query("INSERT INTO reputation_events
+            (kind,activation_epoch,accepted_at,actor_id,recipient_id,work_id,revision_id,selected,version,accepted_order,work_public)
+            VALUES ('tham',1,$1,$2,$3,$4,$5,$6,$7,$7,true)")
+            .bind(first+time::Duration::weeks(offset)).bind(actor).bind(recipient)
+            .bind(dev_seed::SAMPLE_WORK).bind(R1).bind(version%2==0).bind(version)
+        };
+        let mut rolled_back = pool.begin().await.unwrap();
+        insert().execute(&mut *rolled_back).await.unwrap();
+        rolled_back.rollback().await.unwrap();
+        insert().execute(&pool).await.unwrap();
+        insert().execute(&pool).await.unwrap();
+        drain(&pool).await;
+    }
+    assert_eq!(
+        ledger(&pool).await,
+        vec![("week".into(), week, 1), ("week".into(), week + 1, -1)]
+    );
+    assert_eq!(profile(&pool, recipient).await.unwrap().0, 0);
+}
