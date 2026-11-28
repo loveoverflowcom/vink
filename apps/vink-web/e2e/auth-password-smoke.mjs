@@ -3,11 +3,11 @@
 // a refusal; no synthetic success is used. Don't log request bodies, credentials or cookies.
 
 import { checkAuthR31, checkModeSwitches, snapshotAuthAction, checkAuthPending } from './auth-r3-smoke.mjs';
-import { accountDeletionFixtureSql } from './author-fixtures.mjs';
+import { accountDeletionFixtureSql, standaloneFixtureSql } from './author-fixtures.mjs';
 import { randomUUID } from 'node:crypto';
 import { wakeDesk } from './desk-lifecycle.mjs';
 import { followingFeed } from './following-feed-smoke.mjs';
-import { authorFollows } from './author-follow-smoke.mjs';
+import { authorFollows, checkPrivateRelationship } from './author-follow-smoke.mjs';
 import { authorHandles } from './author-handle-smoke.mjs';
 import { authorProfiles } from './author-profile-smoke.mjs';
 import { EDITOR_READY, HYDRATED, STANDING, account, cookies, fabricate, fill, mailedCode, openAccount, q, registrationProof, signIn, signOut } from './auth-smoke.mjs';
@@ -1400,18 +1400,40 @@ export async function standalone(page, {args, check, openPage}) {
     'the second account can open the public author profile');
   check(!await page.eval("document.body.textContent.includes('Bản thảo trên Vink')"),
     'a pending work stays off the public author profile');
-  await page.goto(base + followingPath);
-  await page.waitFor(q('#relationship-private'), 'CSR second member cannot open the owner’s private Following');
-  check(await page.eval(`!${q('#relationship-count, #relationship-empty, #rel-other-direction')}`),
-    'CSR denied list does not expose a count, empty illustration or alternative direction');
+  const followersPath = authorPath + '/nguoi-theo-doi';
+  const ownerId = author.data.principal_id;
+  // Scope the second private direction to the disposable standalone fixture.
+  standaloneFixtureSql(`UPDATE author_profiles SET policies = policies ||
+    '{"followers_list":"self","followers_count":"self"}'::jsonb WHERE principal_id = '${ownerId}'`);
+  for (const route of [followersPath, followingPath]) {
+    await page.goto(base + route);
+    await checkPrivateRelationship(page, authorPath, check, 'CSR second member ' + route);
+    await page.eval("document.getElementById('relationship-title').focus()");
+    await page.key('Tab');
+    await page.waitFor("document.activeElement?.id === 'rel-back-profile'", 'CSR Tab reaches the private guard Back link');
+    await page.key('Enter');
+    await page.waitFor(`location.pathname === ${JSON.stringify(authorPath)} &&
+      document.activeElement?.id === 'author-profile-heading'`, 'CSR guard Back focuses the canonical profile');
+  }
   const { browserContextId } = await page.cdp.send('Target.createBrowserContext');
   try {
     const owner = await openPage(browserContextId);
+    for (const route of [followersPath, followingPath]) {
+      await owner.goto(base + route);
+      await checkPrivateRelationship(owner, authorPath, check, 'CSR guest ' + route);
+    }
     await owner.goto(base + '/toi');
     await owner.waitFor(q(LOGIN + '-username'), 'native author sign-in');
     await credentials(owner, LOGIN, username, SECRET_A);
     await owner.click(LOGIN + '-submit');
     await owner.waitFor(`${STANDING} === 'active'`, 'independent native author session');
+    for (const route of [followersPath, followingPath]) {
+      await owner.goto(base + route);
+      await owner.waitFor(q('#relationship-empty'), 'CSR owner can open its own private direction ' + route);
+    }
+    standaloneFixtureSql(`UPDATE author_profiles SET policies = policies ||
+      '{"followers_list":"everyone","followers_count":"everyone"}'::jsonb WHERE principal_id = '${ownerId}'`);
+
     await page.send('Page.bringToFront');
     await nativeAuthorMetrics(owner, page, {base, check});
   } finally {

@@ -8,13 +8,14 @@ use vink_ui::{
     IconName, IconSize, Link as UiLink, LinkVariant, TypeRole,
 };
 
-use crate::ui::empty_state::{EmptyArtwork, EmptyState};
+use crate::ui::empty_state::{EmptyArtwork, EmptyState, ExploreRecovery, NotFoundContent};
 use crate::ui::patterns::{Author as BylineAuthor, AuthorIdentity, ProfileLink};
 
 use crate::account::Session;
 use crate::contract::PublicAuthorRef;
 use crate::contract::follow::{
     AuthorRelationshipsLoad, FollowDirection, OwnRelationshipsSummary, PublicRelationships,
+    valid_canonical_handle,
 };
 use crate::follow_state::{format_vi_count, safe_profile_return};
 use crate::session::Standing;
@@ -511,9 +512,6 @@ fn RelationshipListProjection(
     }
 }
 
-const RELATIONSHIP_PAGE_CLASS: &str =
-    "vk-rel-page grid gap-vk-3 [max-inline-size:var(--vk-measure)] mx-auto py-vk-4";
-
 #[component]
 fn RelationshipResults(
     handle: String,
@@ -824,6 +822,27 @@ fn RelationshipDirections(
     }
 }
 
+#[component]
+fn RelationshipState(
+    icon: IconName,
+    title: &'static str,
+    message: &'static str,
+    #[prop(optional)] state_id: Option<&'static str>,
+    #[prop(optional)] alert: bool,
+    children: Children,
+) -> impl IntoView {
+    view! {
+        <section id="relationship-list" class="vk-state-page [--vk-type-title-font:var(--vk-font-ui)]"
+            aria-labelledby="relationship-title">
+            <div id=state_id class="vk-state-slot">
+                <EmptyState icon heading=HeadingLevel::H1 title title_id="relationship-title" message alert>
+                    {children()}
+                </EmptyState>
+            </div>
+        </section>
+    }
+}
+
 fn render_list_status(
     state: LiveListState,
     status: &super::ResponseStatus,
@@ -850,29 +869,30 @@ fn render_list_status(
             let list_url = format!("/@{}/{}", author.handle, direction.web_segment());
             view! {
                 <Title text="Danh sách theo dõi · Vink" />
-                <section id="relationship-list" class=RELATIONSHIP_PAGE_CLASS aria-labelledby="relationship-title">
-                    <Heading id="relationship-title" level=HeadingLevel::H1 attr:tabindex="-1">
-                        "Danh sách đã thay đổi"
-                    </Heading>
-                    <p role="alert">"Vị trí trang không còn khớp với danh sách hiện tại."</p>
-                    <UiLink variant=LinkVariant::Standalone href=list_url>"Về trang đầu"</UiLink>
-                </section>
+                <RelationshipState icon=IconName::Refresh title="Danh sách đã thay đổi"
+                    message="Vị trí trang không còn khớp với danh sách hiện tại." alert=true>
+                    <UiLink variant=LinkVariant::Standalone href=list_url attr:id="rel-first-page"
+                        attr:data-profile-return="true">"Về trang đầu"</UiLink>
+                </RelationshipState>
             }
             .into_any()
         }
         LiveListState::Private => {
             status.set(403);
-            let back_href = safe_profile_return(&format!("/@{name}")).unwrap_or_else(|| "/".into());
+            let profile_href = valid_canonical_handle(name).then(|| format!("/@{name}"));
             view! {
                 <Title text="Danh sách riêng tư · Vink" />
                 <Meta name="robots" content="noindex" />
-                <section id="relationship-list" class=RELATIONSHIP_PAGE_CLASS aria-labelledby="relationship-title">
-                    <Heading id="relationship-title" level=HeadingLevel::H1 attr:tabindex="-1">
-                        "Danh sách ở chế độ Chỉ mình tôi"
-                    </Heading>
-                    <p id="relationship-private">"Tác giả đang đặt danh sách này ở chế độ riêng tư."</p>
-                    <UiLink variant=LinkVariant::Standalone href=back_href>"Về trang hồ sơ"</UiLink>
-                </section>
+                <RelationshipState icon=IconName::Lock title="Danh sách riêng tư"
+                    message="Chỉ tác giả có thể xem danh sách này." state_id="relationship-private">
+                    {match profile_href {
+                        Some(href) => view! {
+                            <BackLink href label="hồ sơ" show_destination=true
+                                attr:id="rel-back-profile" attr:data-profile-return="true" />
+                        }.into_any(),
+                        None => view! { <ExploreRecovery /> }.into_any(),
+                    }}
+                </RelationshipState>
             }
             .into_any()
         }
@@ -880,36 +900,62 @@ fn render_list_status(
             status.set(410);
             view! {
                 <Title text="Hồ sơ không còn trên Vink" />
-                <section id="relationship-list" class=RELATIONSHIP_PAGE_CLASS aria-labelledby="relationship-title">
-                    <Heading id="relationship-title" level=HeadingLevel::H1 attr:tabindex="-1">
-                        "Hồ sơ không còn trên Vink"
-                    </Heading>
-                    <p>"Tài khoản của tác giả đã được xóa."</p>
-                    <UiLink variant=LinkVariant::Standalone href="/">"Khám phá"</UiLink>
-                </section>
+                <RelationshipState icon=IconName::PersonRemove title="Hồ sơ không còn trên Vink"
+                    message="Tài khoản của tác giả đã được xóa.">
+                    <ExploreRecovery />
+                </RelationshipState>
             }
             .into_any()
         }
         LiveListState::Missing => {
             status.set(404);
-            view! { <crate::ui::empty_state::NotFoundContent heading_id="relationship-title" /> }
-                .into_any()
+            view! { <NotFoundContent heading_id="relationship-title" /> }.into_any()
         }
         LiveListState::Unavailable => {
             status.set(503);
             let path = format!("/@{name}/{}", direction.web_segment());
             view! {
                 <Title text="Chưa tải được danh sách · Vink" />
-                <section id="relationship-list" class=RELATIONSHIP_PAGE_CLASS aria-labelledby="relationship-title">
-                    <Heading id="relationship-title" level=HeadingLevel::H1 attr:tabindex="-1">
-                        "Chưa tải được danh sách"
-                    </Heading>
-                    <p>"Hãy kiểm tra kết nối rồi thử lại."</p>
+                <RelationshipState icon=IconName::Error title="Chưa tải được danh sách"
+                    message="Hãy kiểm tra kết nối rồi thử lại.">
                     <super::handle::RetryRead id="rel-retry" path cursor
                         on_retry=Callback::new(move |()| retry_initial()) />
-                </section>
+                </RelationshipState>
             }
             .into_any()
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn private_list_uses_one_safe_return_with_the_destination_icon() {
+        for (handle, href, icon, label) in [
+            ("ben-song", "/@ben-song", "arrow-back", "Về hồ sơ"),
+            ("ben-song/../", "/", "explore", "Về Khám phá"),
+            ("ben-song/dang-theo-doi", "/", "explore", "Về Khám phá"),
+        ] {
+            let html = Owner::new().with(|| {
+                leptos_meta::provide_meta_context();
+                render_list_status(
+                    LiveListState::Private,
+                    &super::super::ResponseStatus::capture(),
+                    handle,
+                    FollowDirection::Followers,
+                    None,
+                    || {},
+                )
+                .to_html()
+            });
+            let actions = html.split_once("vk-empty-state__actions").unwrap().1;
+            assert_eq!(actions.matches("<a ").count(), 1);
+            assert!(actions.contains(&format!("href=\"{href}\"")));
+            let (glyph, text) = actions.split_once("</svg>").unwrap();
+            assert!(glyph.contains(&format!("data-icon=\"{icon}\"")));
+            assert!(glyph.contains("aria-hidden=\"true\"") && text.contains(label));
         }
     }
 }

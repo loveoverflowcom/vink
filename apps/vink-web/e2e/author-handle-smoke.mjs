@@ -268,9 +268,12 @@ export async function authorHandles(page, { base, openPage, check, holdAnswer, t
     '#521 View profile opens the canonical author route');
   await visit(initial, 'mua-ngo');
   await visit('dem-mua', 'mua-ngo');
-  const aliasList = await fetch(`${base}/@${initial}/nguoi-theo-doi?cursor=tiep`, {redirect: 'manual'});
-  check(aliasList.status === 301 && aliasList.headers.get('location') === '/@mua-ngo/nguoi-theo-doi',
-    'relationship list alias keeps its direction and resolves to the canonical handle');
+  for (const segment of ['nguoi-theo-doi', 'dang-theo-doi']) {
+    const aliasList = await fetch(`${base}/@${initial}/${segment}?cursor=tiep`, {redirect: 'manual'});
+    check(aliasList.status === 301 && aliasList.headers.get('location') === '/@mua-ngo/' + segment &&
+      aliasList.headers.get('cache-control') === 'no-store',
+      segment + ' alias keeps its direction and resolves to the canonical handle without the old cursor');
+  }
   for (const method of ['GET', 'HEAD']) {
     for (const alias of [initial, 'dem-mua']) {
       const result = await fetch(`${base}/@${alias}?next=elsewhere`, {method, redirect: 'manual'});
@@ -329,11 +332,15 @@ export async function authorHandles(page, { base, openPage, check, holdAnswer, t
     "UPDATE author_profiles SET current_handle=NULL,version=version+1 WHERE current_handle='mua-ngo' RETURNING 1;",
   );
   check(retired === '1', 'retired exactly the scenario profile');
-  const retiredList = await fetch(`${base}/@${initial}/nguoi-theo-doi`, {redirect: 'manual'});
-  const retiredListHtml = await retiredList.text();
-  check(retiredList.status === 410 && !retiredList.headers.has('location') &&
-    !retiredListHtml.includes(formerName) && !retiredListHtml.includes('id="relationship-count"') &&
-    !retiredListHtml.includes('id="relationship-empty"'), 'retired list returns Gone and omits relationship data');
+  for (const segment of ['nguoi-theo-doi', 'dang-theo-doi']) {
+    const retiredList = await fetch(`${base}/@${initial}/${segment}`, {redirect: 'manual'});
+    const html = await retiredList.text();
+    check(retiredList.status === 410 && !retiredList.headers.has('location') &&
+      retiredList.headers.get('cache-control') === 'no-store' && !html.includes(formerName) &&
+      !html.includes('id="relationship-count"') && !html.includes('id="relationship-empty"') &&
+      html.includes('data-icon="explore"') && html.includes('Về Khám phá'),
+      segment + ' retired list returns Gone with Explore and omits relationship data');
+  }
   await guest.eval('history.back()');
   await guest.waitFor(
     "document.querySelector('main h1')?.textContent==='Hồ sơ không còn trên Vink'",
@@ -367,6 +374,10 @@ export async function authorHandles(page, { base, openPage, check, holdAnswer, t
     await guest.capture('profile-gone-390-light-100', {scenario: 'profile-gone', textScale: 100, boundary: 'real SSR; scratch profile retired; JS disabled'});
     await guest.key('Enter', 0, {settle:false});
     await guest.waitFor("location.pathname === '/'", '410 recovery link opens Khám phá by keyboard');
+    await guest.goto(base + '/@' + initial + '/dang-theo-doi');
+    await guest.capture('r5-relationship-gone', {
+      scenario: '#610 retired Following', textScale: 100, requiredTargets: ['#relationship-list a[href="/"]'],
+    });
   } finally {
     await guest.send('Emulation.setScriptExecutionDisabled', {value:false});
   }

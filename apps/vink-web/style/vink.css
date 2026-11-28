@@ -764,6 +764,14 @@ a {
   color: var(--vk-on-surface-variant);
 }
 .vk-empty-state__icon > .vk-ui-icon { inline-size: 32px; block-size: 32px; }
+#relationship-private .vk-empty-state__icon {
+  inline-size: var(--vk-size-hit-target);
+  block-size: var(--vk-size-hit-target);
+  border-radius: var(--vk-radius-full);
+  background: var(--vk-secondary-container);
+  color: var(--vk-on-secondary-container);
+}
+#relationship-private .vk-ui-back-link:active { background: var(--vk-state-pressed); }
 .vk-read-failure .vk-empty-state__icon,
 .vk-desk-list-error .vk-empty-state__icon {
   background: var(--vk-error-container);
@@ -2112,13 +2120,13 @@ html:has(.vk-discovery:not(.vk-discovery--tag), .vk-desk--index, .vk-me) { scrol
 .vk-main:has(.vk-empty-state:not(.vk-empty-state--compact, .vk-empty-state--region), .vk-desk-loading),
 .vk-main:has(.vk-empty-state:not(.vk-empty-state--compact, .vk-empty-state--region), .vk-desk-loading) :is(.vk-desk--index, .vk-drafts-region, .vk-desk-works, .vk-draft-list,
   .vk-discovery, #community-stream, #public-collection, #public-results,
-  .vk-rel-wrapper:has(.vk-rel-empty), .vk-state-page, .vk-state-page > .vk-state-slot) {
+  .vk-rel-wrapper:has(> .vk-state-page), .vk-state-page, .vk-state-page > .vk-state-slot) {
   display: flex;
   flex-direction: column;
 }
 .vk-main:has(.vk-empty-state:not(.vk-empty-state--compact, .vk-empty-state--region), .vk-desk-loading) :is(.vk-desk--index, .vk-drafts-region, .vk-desk-works, .vk-draft-list,
   .vk-discovery, #community-stream, #public-collection, #public-results,
-  .vk-rel-wrapper:has(.vk-rel-empty), .vk-state-page, .vk-state-page > .vk-state-slot) {
+  .vk-rel-wrapper:has(> .vk-state-page), .vk-state-page, .vk-state-page > .vk-state-slot) {
   flex: 1 0 auto;
 }
 /* Initial results occupy the free stream space; overlays and subsections stay in flow. */
