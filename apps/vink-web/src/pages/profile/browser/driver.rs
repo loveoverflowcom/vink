@@ -72,14 +72,7 @@ impl Driver {
     }
 
     fn refresh_if_due(&self) {
-        let start = self.state.try_update(|e| {
-            if !e.refresh_due || e.refreshing || e.flight.is_some() {
-                return false;
-            }
-            e.refresh_due = false;
-            e.refreshing = true;
-            true
-        });
+        let start = self.state.try_update(Editor::begin_refresh);
         if start != Some(true) {
             return;
         }
