@@ -77,12 +77,13 @@ impl Endorsements {
     /// Seeds counts from a server-rendered read before anything renders them, identically on
     /// the server and during hydration (untracked: nothing already rendered depends on them).
     pub(crate) fn seed(&self, targets: Vec<TargetKey>, summaries: Option<&EndorsementSummaries>) {
+        // A streamed SSR read may complete after its Reader owner was cleaned up.
         self.controller
-            .update_untracked(|c| c.seed(targets, summaries));
+            .try_update_untracked(|c| c.seed(targets, summaries));
     }
 
     fn facts(&self, target: &TargetKey) -> Option<vink_patterns::EndorsementFacts> {
-        self.controller.with(|c| c.facts(target))
+        self.controller.try_with(|c| c.facts(target)).flatten()
     }
 
     /// The slot `DiscussionThread` renders for each comment.
@@ -253,9 +254,12 @@ pub(crate) fn WorkEndorsement(
     let Some(endorsements) = Endorsements::current() else {
         return ().into_any();
     };
-    let work_id = endorsements
+    let Some(work_id) = endorsements
         .controller
-        .with_untracked(|owner| owner.scope().work_id.clone());
+        .try_with_untracked(|owner| owner.scope().work_id.clone())
+    else {
+        return ().into_any();
+    };
     let save_work = work_id.clone();
     let target = TargetKey::Work {
         revision_id: revision_id.clone(),
@@ -352,6 +356,34 @@ mod tests {
             });
             view! { <WorkEndorsement revision_id="r1".to_string() summaries=summary /> }.to_html()
         })
+    }
+
+    #[cfg(not(feature = "browser"))]
+    #[test]
+    fn late_ssr_endorsements_after_reader_disposal_do_not_reach_the_next_reader() {
+        let request = Owner::new();
+        let owner = request.child();
+        let stale = owner.with(|| Endorsements::provide("w".into(), Callback::new(|()| {})));
+        owner.cleanup();
+        let target = TargetKey::Work {
+            revision_id: "r1".into(),
+        };
+        request.child().with(|| {
+            let current = Endorsements::provide("w".into(), Callback::new(|()| {}));
+            current.seed(vec![target.clone()], Some(&summaries("r1", 3)));
+            stale.seed(vec![target.clone()], Some(&summaries("r1", 99)));
+            assert!(stale.facts(&target).is_none());
+            assert_eq!(
+                current.facts(&target).unwrap().count,
+                vink_ui::CountFact::Known(3)
+            );
+        });
+        request.child().with(|| {
+            provide_context(stale);
+            let html =
+                view! { <WorkEndorsement revision_id="r1".to_string() summaries=None /> }.to_html();
+            assert!(!html.contains("id=\"endorse-work\""), "{html}");
+        });
     }
 
     #[test]

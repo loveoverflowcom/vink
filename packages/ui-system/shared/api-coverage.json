@@ -334,6 +334,18 @@
     },
     {
       "renderer": "leptos",
+      "source": "packages/vink-patterns/leptos/src/timestamp.rs",
+      "symbol": "TimeList",
+      "entry": "screen.desk"
+    },
+    {
+      "renderer": "leptos",
+      "source": "packages/vink-patterns/leptos/src/timestamp.rs",
+      "symbol": "Timestamp",
+      "entry": "screen.desk"
+    },
+    {
+      "renderer": "leptos",
       "source": "packages/vink-patterns/leptos/src/lib.rs",
       "symbol": "DraftRow",
       "entry": "screen.desk"

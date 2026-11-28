@@ -27,7 +27,7 @@ export async function readerBeforeHydration(page, { args, check }) {
   const bootstrap = message => {
     if (message.sessionId === page.sessionId && message.method === 'Fetch.requestPaused') held.add(message.params.requestId);
   };
-  const flush = () => writeFileSync(join(dirname(args.state), 'reader-ssr-boundary.json'), JSON.stringify(raw, null, 2));
+  const flush = () => writeFileSync(join(dirname(args.state), 'reader-ssr-boundary.json'), JSON.stringify({ ...raw, current_phase: phase }, null, 2));
   const noMutation = label => check(!raw.transport.some(r => r.phase === phase && /^(POST|PUT|PATCH|DELETE)$/.test(r.method)), label);
   const assertUnavailable = async () => check(await page.eval(`!(${READY}) &&
     document.querySelector('.vk-document')?.textContent.includes(${JSON.stringify(TEXT)}) &&
@@ -119,60 +119,61 @@ export async function readerBeforeHydration(page, { args, check }) {
         return fetch.call(this, input, ...rest);
       };
     })()` });
-    try {
-      for (const holdMs of [200, 1000, null]) {
-        phase = holdMs === null ? 'wasm-only-503' : 'wasm-only-hold-' + holdMs;
-        await page.goto('about:blank');
-        await page.send('Network.clearBrowserCache');
-        await page.send('Fetch.enable', { patterns: [{ urlPattern: assets[1], requestStage: 'Request' }] });
-        const errorsAtStart = page.errors.length;
-        await page.send('Page.navigate', { url: args.base + PATH });
-        await page.waitFor('!!window.__vinkWasmInitStarted && !!document.querySelector("#reader-paper")',
-          'loaded JS module enters the WASM loader');
-        check(held.size > 0 && raw.transport.some(r => r.phase === phase && r.path === '/pkg/vink.js' &&
-          r.response_status === 200 && r.finished_s != null), 'JS loads successfully while only WASM is paused');
-        await assertUnavailable();
-        await page.click('#root-composer-send');
-        if (holdMs === null) {
-          for (const requestId of held) {
-            await page.send('Fetch.fulfillRequest', { requestId, responseCode: 503,
-              responseHeaders: [{ name: 'Content-Type', value: 'application/wasm' }, { name: 'Cache-Control', value: 'no-store' }],
-              body: '' });
-          }
-          for (const deadline = Date.now() + 5000; page.errors.length === errorsAtStart && Date.now() < deadline;) await sleep(20);
-          const errors = page.errors.slice(errorsAtStart);
-          check(errors.length === 1 && errors[0].includes('failed to fetch Wasm: 503') &&
-            errors[0].includes(args.base + '/pkg/vink_bg.wasm'), 'only the expected wasm-bindgen 503 reaches Runtime.exceptionThrown');
-          page.errors.splice(errorsAtStart, 1);
-          await assertUnavailable();
-          noMutation('WASM init failure leaves native HTML and submits no mutation');
-          assertNoHydrationRead(raw.transport, phase, 'reader');
-          raw.phases.push({ phase, wasm_status: 503, js_loaded: true, loader_entered: true, hydrated: false,
-            main_text: 'PASS', mutation: 'none', fresh_reader_gets: 0 });
-          await page.send('Fetch.disable');
-        } else {
-          await sleep(holdMs);
-          await assertUnavailable();
-          noMutation('WASM hold submits no mutation');
-          await page.send('Fetch.disable');
-          await page.waitFor(READY + " && document.querySelector('#comments-mode')?.getAttribute('aria-busy')==='false' && !document.querySelector('#discussion-refresh')",
-            'release of WASM hydrates the discussion', 120000);
-          await sleep(300);
-          noMutation('WASM recovery does not replay pre-hydration clicks');
-          assertNoHydrationRead(raw.transport, phase, 'reader');
-          raw.phases.push({ phase, injected_hold_ms: holdMs, js_loaded: true, loader_entered: true,
-            hydrated: true, mutation_replay: 'none', fresh_reader_gets: 0, observation_after_hydration_ms: 300 });
+    for (const holdMs of [200, 1000, null]) {
+      phase = holdMs === null ? 'wasm-only-503' : 'wasm-only-hold-' + holdMs;
+      flush();
+      await page.goto('about:blank');
+      await page.send('Network.clearBrowserCache');
+      await page.send('Fetch.enable', { patterns: [{ urlPattern: assets[1], requestStage: 'Request' }] });
+      const errorsAtStart = page.errors.length;
+      await page.send('Page.navigate', { url: args.base + PATH });
+      await page.waitFor('!!window.__vinkWasmInitStarted && !!document.querySelector("#reader-paper")',
+        'loaded JS module enters the WASM loader');
+      check(held.size > 0 && raw.transport.some(r => r.phase === phase && r.path === '/pkg/vink.js' &&
+        r.response_status === 200 && r.finished_s != null), 'JS loads successfully while only WASM is paused');
+      await assertUnavailable();
+      await page.click('#root-composer-send');
+      if (holdMs === null) {
+        for (const requestId of held) {
+          await page.send('Fetch.fulfillRequest', { requestId, responseCode: 503,
+            responseHeaders: [{ name: 'Content-Type', value: 'application/wasm' }, { name: 'Cache-Control', value: 'no-store' }],
+            body: '' });
         }
-        held.clear();
-        flush();
+        for (const deadline = Date.now() + 5000; page.errors.length === errorsAtStart && Date.now() < deadline;) await sleep(20);
+        const errors = page.errors.slice(errorsAtStart);
+        check(errors.length === 1 && errors[0].includes('failed to fetch Wasm: 503') &&
+          errors[0].includes(args.base + '/pkg/vink_bg.wasm'), 'only the expected wasm-bindgen 503 reaches Runtime.exceptionThrown');
+        page.errors.splice(errorsAtStart, 1);
+        await assertUnavailable();
+        noMutation('WASM init failure leaves native HTML and submits no mutation');
+        assertNoHydrationRead(raw.transport, phase, 'reader');
+        raw.phases.push({ phase, wasm_status: 503, js_loaded: true, loader_entered: true, hydrated: false,
+          main_text: 'PASS', mutation: 'none', fresh_reader_gets: 0 });
+        await page.send('Fetch.disable');
+      } else {
+        await sleep(holdMs);
+        await assertUnavailable();
+        noMutation('WASM hold submits no mutation');
+        await page.send('Fetch.disable');
+        await page.waitFor(READY + " && document.querySelector('#comments-mode')?.getAttribute('aria-busy')==='false' && !document.querySelector('#discussion-refresh')",
+          'release of WASM hydrates the discussion', 120000);
+        await sleep(300);
+        noMutation('WASM recovery does not replay pre-hydration clicks');
+        assertNoHydrationRead(raw.transport, phase, 'reader');
+        raw.phases.push({ phase, injected_hold_ms: holdMs, js_loaded: true, loader_entered: true,
+          hydrated: true, mutation_replay: 'none', fresh_reader_gets: 0, observation_after_hydration_ms: 300 });
       }
-    } finally {
-      await page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: observer.identifier });
+      held.clear();
+      flush();
     }
+    await page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: observer.identifier });
     raw.status = 'PASS';
+  } catch (error) {
+    raw.failure = { phase, message: error.message };
+    throw error;
   } finally {
-    await page.send('Network.setBlockedURLs', { urls: [] });
-    await page.send('Fetch.disable');
+    // The caller owns this isolated browser context. A stalled target must not replace
+    // the first failure or prevent its transport ledger from being written.
     ledger.stop();
     page.cdp.listeners = page.cdp.listeners.filter(listener => listener !== bootstrap);
     flush();

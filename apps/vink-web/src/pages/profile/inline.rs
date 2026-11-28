@@ -45,6 +45,7 @@ impl Policy {
     }
 }
 impl Field {
+    #[cfg(feature = "browser")]
     pub(super) fn id(self) -> &'static str {
         match self {
             Self::Name => "profile-pen-name",
@@ -59,6 +60,7 @@ impl Field {
             },
         }
     }
+    #[cfg(feature = "browser")]
     pub(super) fn label(self) -> &'static str {
         match self {
             Self::Name => "Bút danh",
@@ -169,6 +171,14 @@ impl Editor {
             .get(&field)
             .and_then(|e| e.raw.clone())
             .unwrap_or_else(|| field.stored(&self.acked).display())
+    }
+    pub fn begin_refresh(&mut self) -> bool {
+        if !self.refresh_due || self.refreshing || self.flight.is_some() {
+            return false;
+        }
+        self.refresh_due = false;
+        self.refreshing = true;
+        true
     }
     pub fn stored_text(&self, field: Field) -> String {
         field.stored(&self.acked).display()
@@ -555,19 +565,59 @@ mod tests {
         latest.bio = None;
         e.observe(latest.clone());
         assert!(e.refresh_due);
+        assert!(!e.begin_refresh());
         assert!(e.flight.is_some());
         assert_eq!(e.acked.profile_version, command.expected_version);
         e.settle(receipt, true);
-        assert!(e.refresh_due);
+        assert!(e.begin_refresh());
+        assert!(!e.begin_refresh());
         e.observe(latest);
         assert_eq!(e.acked.bio, None);
         assert!(e.start().is_none());
+    }
+    #[test]
+    fn refusing_a_visibility_change_preserves_only_the_selected_intent_for_retry() {
+        let mut profile = initial();
+        profile.policies = Policies {
+            avatar: Visibility::Everyone,
+            bio: Visibility::Everyone,
+            followers_list: Visibility::Everyone,
+            followers_count: Visibility::Everyone,
+            following_list: Visibility::Everyone,
+            following_count: Visibility::Everyone,
+            ..profile.policies
+        };
+        for policy in Policy::ALL {
+            let mut editor = Editor::new(profile.clone());
+            let field = Field::Policy(policy);
+            editor.narrow(policy);
+            let request = editor.start().unwrap();
+            assert_eq!(request.field, field);
+            editor.refused();
+            assert_eq!(editor.status(field), Status::Retry);
+            assert!(editor.start().is_none());
+            assert_eq!(editor.acked.policies, profile.policies);
+            editor.resolve(field, true);
+            let retry = editor.start().unwrap();
+            assert_eq!(retry.command, request.command);
+            for other in Policy::ALL {
+                let expected = if other == policy {
+                    Visibility::Owner
+                } else {
+                    Visibility::Everyone
+                };
+                assert_eq!(other.visibility(retry.command.policies), expected);
+            }
+        }
     }
     #[test]
     fn bounds_normalization_empty_bio_and_validation_are_field_specific() {
         let mut e = Editor::new(initial());
         commit(&mut e, Name, &"ế".repeat(81));
         assert_eq!(e.status(Name), Status::Invalid);
+        assert!(e.invalid(Name));
+        assert!(e.unsaved());
+        assert_eq!(e.stored_text(Name), initial().pen_name);
         commit(&mut e, Bio, &"ồ".repeat(501));
         assert_eq!(e.status(Bio), Status::Invalid);
         assert!(e.start().is_none());

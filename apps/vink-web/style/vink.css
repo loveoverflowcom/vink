@@ -2376,7 +2376,7 @@ html:has(.vk-discovery:not(.vk-discovery--tag), .vk-desk--index, .vk-me) { scrol
   inline-size: 64px;
   block-size: 64px;
   margin: 0;
-  font: var(--vk-type-title-weight) min(var(--vk-text-profile-monogram), 28px)/1 var(--vk-type-title-font);
+  font: var(--vk-type-title-weight) min(var(--vk-text-profile-monogram), var(--vk-text-profile-monogram-max))/1 var(--vk-type-title-font);
   white-space: nowrap;
 }
 .vk-author-public header { grid-area: name; min-inline-size: 0; overflow-wrap: anywhere; }

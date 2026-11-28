@@ -407,7 +407,11 @@ async fn first_public_keyset_live_revocation_cursor_and_no_store(pool: PgPool) {
     let (_, _, _, guest_ssr) = get_with_headers(&router, "/?mode=following", None, &[]).await;
     for html in [&ssr, &guest_ssr] {
         assert!(html.contains("data-feed-state=\"checking\""));
-        assert!(html.contains("explore-mode-following"));
+        // SSR has not confirmed a principal for either request. The browser
+        // exposes Following only after it confirms the active profile (#621).
+        assert!(html.contains(r#"id="explore-mode-works""#));
+        assert!(html.contains(r#"id="explore-mode-authors""#));
+        assert!(!html.contains(r#"id="explore-mode-following""#));
         assert!(!html.contains("Tác phẩm trước Follow"));
         assert!(!html.contains(&viewer.as_uuid().to_string()));
     }

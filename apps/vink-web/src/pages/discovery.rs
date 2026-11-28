@@ -838,9 +838,11 @@ fn WorkResults(
                 })
             }}
         </Suspense>
-        <section node_ref=stream id="community-stream" aria-label="Tác phẩm khám phá" tabindex="-1"
-            aria-busy=move || works.with(Option::is_none).to_string()>
-            <Suspense fallback=|| view! { <crate::ui::PendingRead label="Đang tải kết quả…" attr:data-testid="discovery-loading" /> }>
+        <section node_ref=stream id="community-stream" aria-label="Tác phẩm khám phá" tabindex="-1">
+            <Suspense fallback=|| view! {
+                <crate::ui::PendingRead label="Đang tải kết quả…"
+                    attr:aria-busy="true" attr:data-testid="discovery-loading" />
+            }>
                 {move || {
                     let context = context.clone();
                     Suspend::new(async move {

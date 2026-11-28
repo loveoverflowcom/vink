@@ -514,6 +514,26 @@ export async function discoveryReading(page, { args, check, textContrast }) {
   await page.send('Network.setBlockedURLs', { urls:[args.base+'/pkg/vink.js*',args.base+'/pkg/vink_bg.wasm*',args.base+'/pkg/empty/*'] });
   await page.send('Emulation.setScriptExecutionDisabled', { value:true });
   try {
+    await page.goto(args.base + route);
+    const tagEntry = await page.send('Page.getNavigationHistory');
+    const query = 'nhịp tìm 623';
+    await page.eval("document.querySelector('#public-query').focus()");
+    await page.send('Input.insertText', { text: query });
+    await page.key('Enter', 0, { settle: false });
+    const submitted = `location.pathname === ${JSON.stringify(route)} &&
+      new URL(location.href).searchParams.get('q') === ${JSON.stringify(query)} &&
+      document.querySelector('#clear-public-search')?.getAttribute('href') === ${JSON.stringify(route)} &&
+      document.querySelector('#clear-public-tags') &&
+      new URL(document.querySelector('#clear-public-tags').href).searchParams.get('q') === ${JSON.stringify(query)}`;
+    await page.waitFor(submitted, 'native tag form retains the tag and exposes distinct recoveries');
+    check(await page.eval("document.documentElement.dataset.hydrated !== 'true' && !new URL(location.href).searchParams.has('cursor')"),
+      '#623 Enter submits the dedicated tag GET with scripting disabled and no stale cursor');
+    const resultEntry = await page.send('Page.getNavigationHistory');
+    await page.send('Page.navigateToHistoryEntry', { entryId: tagEntry.entries[tagEntry.currentIndex].id });
+    await page.waitFor(`location.pathname === ${JSON.stringify(route)} && !location.search`, 'Back restores the unfiltered tag');
+    await page.send('Page.navigateToHistoryEntry', { entryId: resultEntry.entries[resultEntry.currentIndex].id });
+    await page.waitFor(submitted, 'Forward restores the submitted tag and both recoveries');
+
     await page.goto(args.base + '/?q=mua');
     check(await page.eval("[...document.querySelectorAll('#dock-tag-form a')].length>0 && [...document.querySelectorAll('#dock-tag-form a')].every(a=>new URL(a.href).searchParams.getAll('tag').length===1 && new URL(a.href).searchParams.get('q')==='mua')"), '#603 SSR exposes one-tag destinations retaining q');
     check(await page.eval("document.querySelector('.vk-public-row__link').href.includes('?q=mua')"), 'no-JS SSR supplies contextual reader links');
@@ -601,8 +621,14 @@ export async function tagRecovery(page, { args, check }, standing) {
   await goto(poetry);
   const session = await page.eval("fetch('/api/v1/auth/session').then(response => response.json()).then(session => session.state)");
   check(session === standing, 'tag capture uses the requested local session: ' + standing);
+  const response = await fetch(args.base + '/api/v1/works?tag=' + encodeURIComponent('thơ'));
+  check(response.ok, 'c049 public works fixture responds: HTTP ' + response.status);
+  const { works, filters, next_cursor } = await response.json();
+  check(filters.tags.length === 1 && filters.tags[0].resolution === 'canonical' &&
+    filters.tags[0].tag.slug === 'thơ' && works.length === 0 && next_cursor === null,
+    'c049 requires an empty canonical Thơ tag for ' + standing + ': ' + works.length + ' works on page');
   await page.waitFor("document.querySelector('.vk-empty-state__art')?.naturalWidth === 512", 'c049 true empty tag retains artwork');
-  for (const [width,height,scale,theme] of [[390,844,100,'light'],[320,540,150,'light'],[320,540,200,'dark'],[1440,900,100,'dark']]) {
+  for (const [width,height,scale,theme] of [[390,844,100,'light'],[390,844,100,'dark'],[320,540,150,'light'],[320,540,200,'dark'],[1440,900,100,'dark']]) {
     await page.viewport(width,height);
     await page.eval(`document.documentElement.dataset.theme=${JSON.stringify(theme)}; document.documentElement.style.fontSize='${scale}%'; document.fonts.ready`);
     check(await page.eval(`(() => {
@@ -617,6 +643,11 @@ export async function tagRecovery(page, { args, check }, standing) {
     })()`), 'c049 parent, separate heading, native search and sole recovery '+[width,scale,theme]);
     await page.capture('603-c049-'+[standing,width,scale,theme].join('-'), {scenario:'tag-empty',boundary:'Product SSR + hydrated Chrome · '+standing,requestedScene:{width,height,scale,theme}});
   }
+  const up = await collectElementAccessibility(page, '.vk-ui-back-link');
+  const search = await collectElementAccessibility(page, '#public-query');
+  check(!up.ax.ignored && up.ax.role === 'link' && up.ax.name === 'Về Khám phá' &&
+    !search.ax.ignored && search.ax.role === 'searchbox' && search.ax.name === 'Tìm trong thẻ',
+    'tag navigation and search expose their native accessible names');
   await goto(poetry+'?q=muc-603');
   check(await page.eval(`new URL(document.querySelector('#clear-public-tags').href).searchParams.get('q')==='muc-603' &&
     document.querySelector('#clear-public-search').getAttribute('href')===${JSON.stringify(poetry)}`), 'tag page clear-filter retains q and clear-query retains tag');

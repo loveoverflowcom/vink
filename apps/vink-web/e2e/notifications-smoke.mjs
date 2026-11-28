@@ -1,6 +1,7 @@
 // Runs the real routes and hydrated state owner. Only the API responses under test are
 // controlled by CDP so an old count/receipt can be delivered in a reproducible order.
 import assert from 'node:assert/strict';
+import { collectElementAccessibility } from './visual-evidence.mjs';
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
@@ -339,7 +340,9 @@ async function inboxSessionStates(page, { args, check }, controlled) {
     check(response.status === 404 && (await response.text()).includes('data-icon="explore"'), 'SSR exposes the existing 404 for '+scene);
     await page.goto(args.base + path);
     await page.waitFor(`document.documentElement.dataset.hydrated === 'true' && document.querySelector('${explore}')`, 'hydrated '+scene);
-    for (const [width, height, theme, scale] of [[390,844,'dark',100],[390,844,'light',150],[390,844,'dark',200],
+    const {ax} = await collectElementAccessibility(page, explore);
+    check(!ax.ignored && ax.role === 'link' && ax.name === 'Về Khám phá', 'named recovery link in the accessibility tree: ' + scene);
+    for (const [width, height, theme, scale] of [[390,844,'dark',100],[390,844,'light',100],[390,844,'light',150],[390,844,'dark',200],
       [320,540,'light',100],[320,540,'light',150],[320,540,'dark',200],[1440,900,'light',100]]) {
       await preferences(page,width,theme,scale,height);
       await page.eval(`document.documentElement.dataset.theme=${JSON.stringify(theme)}`);
@@ -355,7 +358,7 @@ async function inboxSessionStates(page, { args, check }, controlled) {
         const link = document.querySelector('${explore}');
         const rect = link.getBoundingClientRect();
         const icon = link.querySelector('svg[data-icon=explore][aria-hidden=true]');
-        const text = [...link.childNodes].find(node => node.nodeType === Node.TEXT_NODE && node.textContent.trim());
+        const label = link.querySelector('.vk-ui-button__label');
         const title = document.querySelector('${notFound} h1');
         const probe = document.createElement('span');
         probe.style.color = 'var(--vk-on-surface)';
@@ -363,12 +366,10 @@ async function inboxSessionStates(page, { args, check }, controlled) {
         const titleColor = getComputedStyle(title).color === getComputedStyle(probe).color;
         probe.remove();
         const bar = document.getElementById('bottom-navigation').getBoundingClientRect();
-        const label = document.createRange();
-        if (text) label.selectNodeContents(text);
         const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
         return {
           focus: link.matches(':focus-visible') && document.activeElement === link,
-          label: link.textContent.trim(), leading: !!icon && !!text && icon.getBoundingClientRect().right <= label.getBoundingClientRect().left + 1,
+          label: link.textContent.trim(), leading: !!icon && label?.textContent.trim() === 'Về Khám phá' && icon.getBoundingClientRect().right <= label.getBoundingClientRect().left + 1,
           visible: link.contains(hit), hit: hit?.tagName + '.' + hit?.getAttribute('class'),
           titleColor, bottomLimit: bar.height ? bar.top : innerHeight, rect: rect.toJSON(), viewport: innerWidth, overflow: document.documentElement.scrollWidth - innerWidth,
         };

@@ -1273,6 +1273,24 @@ fn run_web_checks(
                 return false;
             }
         };
+        let guest_reader_phase = |phase: &str| {
+            let guest = server.as_guest_on(free_port()?);
+            let guest_origin = format!("http://127.0.0.1:{}", guest.port);
+            let mut guest_guard = guest.start(root)?;
+            let result = smoke(
+                root,
+                &["--phase", phase, "--author-base", origin],
+                chrome,
+                &guest_origin,
+                &scenario_state(state, phase),
+            );
+            let stopped = guest_guard.terminate(Duration::from_secs(15))?;
+            result?;
+            stopped
+                .success()
+                .then_some(())
+                .ok_or_else(|| format!("guest App exited with {stopped}"))
+        };
         for scenario in selected {
             let Some(phase) = scenario.primary_phase() else {
                 continue;
@@ -1291,28 +1309,20 @@ fn run_web_checks(
             }) {
                 return false;
             }
+            // Capture the guest empty tag before Discovery publishes its corpus in this DB.
+            // The work-view intake phase still runs after the primary phases.
+            if *scenario == Scenario::Reader
+                && !report.step("guest Reader: empty tag recovery", || {
+                    guest_reader_phase("reader-tag-guest")
+                })
+            {
+                return false;
+            }
         }
         if selected.contains(&Scenario::Reader)
             && !report.step(
                 "work views intake: threshold, pause/resume, retry, E-37 and author readback (#343)",
-                || {
-                    let guest = server.as_guest_on(free_port()?);
-                    let guest_origin = format!("http://127.0.0.1:{}", guest.port);
-                    let mut guest_guard = guest.start(root)?;
-                    let result = smoke(
-                        root,
-                        &["--phase", "reader-views", "--author-base", origin],
-                        chrome,
-                        &guest_origin,
-                        &scenario_state(state, "reader-views"),
-                    );
-                    let stopped = guest_guard.terminate(Duration::from_secs(15))?;
-                    result?;
-                    stopped
-                        .success()
-                        .then_some(())
-                        .ok_or_else(|| format!("guest App exited with {stopped}"))
-                },
+                || guest_reader_phase("reader-views"),
             )
         {
             return false;

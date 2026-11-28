@@ -97,6 +97,10 @@ export async function workViewsE2E(_rootPage, { cdp, openPage, args, check }) {
     initialReader.status === 200 && Boolean(initialEtag) && !initialReader.headers.get('set-cookie'),
     'public /reader carries strong ETag and sets no guest cookie',
   );
+  // Discovery may have pushed this publication beyond Explore's first page.
+  const publication = await initialReader.json();
+  check(publication.work_id === SAMPLE_WORK && Boolean(publication.title), 'public Reader identifies the sample for Explore search');
+  const search = '?' + new URLSearchParams({ q: publication.title });
   // Earlier Desk paging can add 250 drafts and Reader privacy can edit this draft's title.
   const draft = await fetch(`${authorBase}/api/v1/drafts/${SAMPLE_WORK}`);
   if (!draft.ok) throw new Error(`GET sample draft returned ${draft.status}`);
@@ -158,8 +162,8 @@ export async function workViewsE2E(_rootPage, { cdp, openPage, args, check }) {
       check(ledger.rows.length === 0, 'staying < 5s emits zero POST /views');
       check((await readViews()).count === startCount, '< 5s stay keeps count unchanged');
 
-      // Full stay (>= 5s).
-      await guest1.goto(`${guestBase}${readerPath}`);
+      // Full stay (>= 5s) with the public search context for the return link.
+      await guest1.goto(guestBase + readerPath + search);
       await guest1.waitFor(`document.documentElement.dataset.hydrated==='true'`, 'guest1 full visit ready');
       await sleep(5200);
       await waitForCount(() => ledger.rows.length === 1 && ledger.rows[0].status === 204 && ledger.rows[0].extraInfoReceived, 4000, 'guest1 first counted view');
@@ -188,7 +192,7 @@ export async function workViewsE2E(_rootPage, { cdp, openPage, args, check }) {
       const shared = await openPage(browserContextId);
       const sharedLedger = attachViewLedger(shared, guestBase);
       try {
-        await navigationChecks(shared, {base:guestBase, ledger:sharedLedger, check,
+        await navigationChecks(shared, {base:guestBase, search, ledger:sharedLedger, check,
           readCount:async () => (await readViews()).count, expected:startCount + 1});
       } finally {
         sharedLedger.stop();
@@ -442,7 +446,7 @@ export async function workViewsE2E(_rootPage, { cdp, openPage, args, check }) {
       await guest5.send('Fetch.enable', {
         patterns: [{ urlPattern: `${guestBase}/api/v1/works/${SAMPLE_WORK}/reader*`, requestStage: 'Request' }],
       });
-      await guest5.goto(`${guestBase}/`);
+      await guest5.goto(guestBase + '/' + search);
       await guest5.waitFor(
         `document.documentElement.dataset.hydrated==='true' && Boolean(document.querySelector('a[href^="${readerPath}"]'))`,
         'Explore hydrated before hidden Reader open',

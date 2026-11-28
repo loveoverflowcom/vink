@@ -1580,6 +1580,14 @@ pub mod dim {
         compact: None,
         web: WebUnit::Rem,
     };
+    pub const TEXT_PROFILE_MONOGRAM_MAX: Dimension = Dimension {
+        token: "text.profile-monogram-max",
+        css_var: "--vk-text-profile-monogram-max",
+        value: 28.0,
+        max: None,
+        compact: None,
+        web: WebUnit::Px,
+    };
     pub const TEXT_PROFILE_MONOGRAM_WIDE: Dimension = Dimension {
         token: "text.profile-monogram-wide",
         css_var: "--vk-text-profile-monogram-wide",
@@ -1621,7 +1629,7 @@ pub mod dim {
         web: WebUnit::Rem,
     };
 
-    pub const ALL: [Dimension; 68] = [
+    pub const ALL: [Dimension; 69] = [
         DENSITY_CONTROL_HEIGHT,
         DENSITY_CONTROL_PADDING,
         DENSITY_STACK_GAP,
@@ -1685,6 +1693,7 @@ pub mod dim {
         TEXT_PROFILE_EDIT_HEADING,
         TEXT_PROFILE_INPUT,
         TEXT_PROFILE_MONOGRAM,
+        TEXT_PROFILE_MONOGRAM_MAX,
         TEXT_PROFILE_MONOGRAM_WIDE,
         TEXT_PROFILE_NAME,
         TEXT_PROFILE_NAME_WIDE,

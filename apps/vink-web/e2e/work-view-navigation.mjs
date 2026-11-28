@@ -68,14 +68,14 @@ export async function tap(page, selector) {
 
 // Reuse the already-counted guest's cookie jar, as when a reader opens a shared URL in a
 // second tab. Each eligible open must submit a new candidate, still inside the same 24h window.
-export async function navigationChecks(page, {base, ledger, check, readCount, expected}) {
+export async function navigationChecks(page, {base, search, ledger, check, readCount, expected}) {
   await observeVisit(page);
   const settled = async (n, label) => {
     const end = Date.now() + 10000;
     while (ledger.rows[n-1]?.status !== 204 && Date.now() < end) await sleep(100);
     check(ledger.rows.length === n && ledger.rows[n-1]?.status === 204, label + ' sends one candidate');
   };
-  await page.goto(base + path);
+  await page.goto(base + path + search);
   await page.waitFor(`window.workViewTextMs && ${body}`, 'first frame of the shared publication');
   await settled(1, 'shared URL in a new tab');
   const timing = await page.eval(`({

@@ -3394,7 +3394,21 @@ async function selectChevron(page) {
   await page.viewport(1280);
 }
 
-async function timestampPresentation(page) {
+async function timestampPresentation(parent) {
+  // This probe holds autosave and leaves an unsaved edit. Keep its clock and
+  // beforeunload guard in a disposable session, away from the pagination browser.
+  const { browserContextId } = await parent.cdp.send('Target.createBrowserContext');
+  try {
+    const page = await openPage(parent.cdp, browserContextId);
+    await checkTimestampPresentation(page);
+    check(page.errors.length === 0, 'timestamp context has no console errors');
+  } finally {
+    await parent.cdp.send('Target.disposeBrowserContext', { browserContextId });
+    await parent.send('Page.bringToFront');
+  }
+}
+
+async function checkTimestampPresentation(page) {
   const path = `${args.base}/tac-pham/${SAMPLE_WORK}`;
   const selected = ".vk-work-byline__date time";
   const html = await (await fetch(path)).text();
@@ -3514,10 +3528,8 @@ async function timestampPresentation(page) {
     check(body.endsWith(' Nhịp phút') && await page.body()===body && (await page.draft(SAMPLE_WORK)).version===version &&
       await page.eval('activeEditor===document.activeElement && activeEditor.isConnected && scrollY===beforeY && minuteTimers.size===1'),
       'minute tick preserves editor text, version, focus and scroll');
-    // Restore through the editor before the next scenario navigates away.
-    await page.key('z', page.mod);
-    await page.eval('window.__restoreEditorClock?.()');
   } finally {
+    await page.eval('window.__restoreEditorClock?.()');
     await page.send('Page.removeScriptToEvaluateOnNewDocument',{identifier:setup.identifier});
     await page.send('Emulation.setTimezoneOverride',{timezoneId:''});
   }
@@ -7244,8 +7256,8 @@ try {
     await readerRendering(page);
     check(await page.eval(`import('/pkg/vink-editor.js').then(runtime => typeof runtime.createEditor === 'function')`), 'the published editor module loads');
   }
+  else if (args.phase === 'reader-tag-guest') await tagRecovery(page, { args, check }, 'anonymous');
   else if (args.phase === 'reader-views') {
-    await tagRecovery(page, { args, check }, 'anonymous');
     await workViewsE2E(page, { cdp, openPage: (isolated) => openPage(cdp, isolated), args, check });
   }
   else if (args.phase === 'discussion') await discussionPhase(page);
