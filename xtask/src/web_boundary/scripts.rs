@@ -3,7 +3,6 @@ use quote::ToTokens;
 use std::{
     collections::BTreeSet,
     path::{Path, PathBuf},
-    process::Command,
 };
 
 const MODULES: &[&str] = &[
@@ -42,51 +41,63 @@ fn tooling(path: &Path) -> bool {
 }
 
 pub(super) fn check(root: &Path, owners: &BTreeSet<PathBuf>) -> Result<(), String> {
-    let listed = Command::new("git")
-        .current_dir(root)
-        .args([
-            "ls-files",
-            "--cached",
-            "--others",
-            "--exclude-standard",
-            "-z",
-            "--",
-        ])
-        .args(owners)
-        .output()
-        .map_err(|e| e.to_string())?;
-    if !listed.status.success() || owners.is_empty() {
+    if owners.is_empty() {
         return Err("cannot enumerate Product runtime sources".into());
     }
     let mut modules = BTreeSet::new();
-    for name in std::str::from_utf8(&listed.stdout)
-        .map_err(|e| e.to_string())?
-        .split('\0')
-        .filter(|s| !s.is_empty())
-    {
-        let path = Path::new(name);
-        if tooling(path) || !root.join(path).exists() {
-            continue;
-        }
-        match path.extension().and_then(|x| x.to_str()) {
-            Some("js" | "ts" | "mjs" | "cjs" | "tsx" | "jsx") => {
-                if !MODULES.contains(&name) {
-                    return Err(format!("unreviewed Product script {name}"));
-                }
-                modules.insert(name);
-            }
-            Some("html" | "rs") => {
-                let source =
-                    std::fs::read_to_string(root.join(path)).map_err(|e| format!("{name}: {e}"))?;
-                inline(name, &source)?;
-            }
-            _ => {}
-        }
+    for owner in owners {
+        walk(root, owner, &mut modules)?;
     }
-    if modules != MODULES.iter().copied().collect() {
+    if modules != MODULES.iter().map(|s| s.to_string()).collect() {
         return Err("missing admitted Product script".into());
     }
     Ok(())
+}
+
+// Build contexts can omit .git. Inspect the files Cargo/packaging actually sees,
+// including new sources in the working tree; never descend into a dependency cache.
+fn walk(root: &Path, dir: &Path, modules: &mut BTreeSet<String>) -> Result<(), String> {
+    for entry in std::fs::read_dir(root.join(dir)).map_err(|e| format!("{}: {e}", dir.display()))? {
+        let entry = entry.map_err(|e| e.to_string())?;
+        let file = entry.file_name();
+        let path = dir.join(&file);
+        if tooling(&path) || matches!(file.to_str(), Some("node_modules" | "target" | ".git")) {
+            continue;
+        }
+        let kind = entry.file_type().map_err(|e| e.to_string())?;
+        if kind.is_dir() {
+            walk(root, &path, modules)?;
+            continue;
+        }
+        let name = path.to_str().ok_or("non-UTF8 Product source name")?;
+        let ext = path.extension().and_then(|s| s.to_str());
+        if !matches!(
+            ext,
+            Some("js" | "mjs" | "cjs" | "jsx" | "tsx" | "ts" | "html" | "rs")
+        ) {
+            continue;
+        }
+        if !kind.is_file() {
+            return Err(format!("unexpected Product source type {name}"));
+        }
+        if matches!(ext, Some("rs" | "html")) {
+            let source =
+                std::fs::read_to_string(entry.path()).map_err(|e| format!("{name}: {e}"))?;
+            inline(name, &source)?;
+        } else {
+            admit_module(name)?;
+            modules.insert(name.to_owned());
+        }
+    }
+    Ok(())
+}
+
+fn admit_module(name: &str) -> Result<(), String> {
+    if MODULES.contains(&name) {
+        Ok(())
+    } else {
+        Err(format!("unreviewed Product script {name}"))
+    }
 }
 
 fn compact(text: &str) -> String {
@@ -158,7 +169,8 @@ mod tests {
     use super::*;
     #[test]
     fn unlisted_runtime_and_inline_snippets_are_rejected() {
-        assert!(!MODULES.contains(&"apps/vink-web/profile/extra.js"));
+        assert!(admit_module("apps/vink-web/profile/extra.js").is_err());
+        assert!(admit_module("apps/vink-web/public-cache/indexeddb.js").is_ok());
         assert!(!tooling(Path::new(
             "packages/vink-patterns/leptos/policy.ts"
         )));

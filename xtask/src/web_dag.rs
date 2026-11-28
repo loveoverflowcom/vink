@@ -136,6 +136,8 @@ const WEB_BOUNDARY_SPEC: WebArtifactSpec = WebArtifactSpec {
         "services/vink-identity/Cargo.toml",
         "services/vink-notifications/Cargo.toml",
         "xtask/Cargo.toml",
+        "xtask/src/web_boundary.rs",
+        "xtask/src/web_boundary/scripts.rs",
     ],
     input_dirs: &[],
     relevant_env: &["DYLD_FALLBACK_LIBRARY_PATH", "LD_LIBRARY_PATH"],
@@ -143,8 +145,8 @@ const WEB_BOUNDARY_SPEC: WebArtifactSpec = WebArtifactSpec {
     profile_sensitive: false,
     feature_sensitive: false,
     prefix_sensitive: false,
-    outputs: &["route-and-normal-graph-admission"],
-    reuse_strategy: "routes-and-cargo-trees-every-run",
+    outputs: &["route-normal-graph-and-script-admission"],
+    reuse_strategy: "routes-normal-graphs-and-runtime-scripts-every-run",
 };
 
 pub(crate) const RUST_WASM_SPEC: WebArtifactSpec = WebArtifactSpec {
