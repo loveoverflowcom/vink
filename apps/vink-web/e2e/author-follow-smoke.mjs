@@ -978,6 +978,10 @@ export async function authorFollows(page, other, { base, openPage, check, holdAn
     !${q('#rel-other-direction')} && ${q('#relationship-list')}.textContent.includes('Người theo dõi')`),
     'one permitted direction reads as a label and the private count and direction are absent');
 
+  await guest.eval("history.replaceState({...history.state, unrelated:'kept', vinkProfileReturn:{source:location.pathname, cursor:'old'}}, '')");
+  await guest.reload();
+  await guest.waitFor("document.documentElement.dataset.hydrated === 'true' && document.querySelectorAll('.vk-rel-item').length === 12 && history.state.unrelated === 'kept'", 'relationship list reads page one when a legacy entry lacks an id');
+
   const firstPerson = '.vk-rel-item a[id^="rel-person-"]';
   await guest.eval(`${q(firstPerson)}.focus()`);
   await guest.key('Enter');

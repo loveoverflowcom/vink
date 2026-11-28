@@ -158,7 +158,6 @@ pub(crate) const RUST_WASM_SPEC: WebArtifactSpec = WebArtifactSpec {
         "apps/vink-web/Cargo.toml",
         "apps/vink-web/appearance.js",
         "apps/vink-web/editor/bridge.js",
-        "apps/vink-web/profile/navigation.js",
         "apps/vink-web/public-cache/indexeddb.js",
         "packages/ui-system/leptos/Cargo.toml",
         "packages/vink-patterns/leptos/Cargo.toml",

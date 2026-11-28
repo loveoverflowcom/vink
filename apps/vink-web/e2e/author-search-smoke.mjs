@@ -730,6 +730,11 @@ export async function authorSearch(page, { args, check, openPage, textContrast }
     await page.send('Network.setBlockedURLs', { urls: [] });
   }
 
+  await page.goto(base + MODE);
+  await page.waitFor(HYDRATED, 'hydrate Author search before legacy history check');
+  await page.eval("history.replaceState({...history.state, unrelated:'kept', vinkProfileReturn:{source:location.pathname + location.search, id:42, cursor:'old'}}, '')");
+  await page.reload();
+  await page.waitFor(`${HYDRATED} && ${q(INPUT)} && history.state.unrelated === 'kept'`, 'Author search accepts an older malformed locator and keeps sibling history');
   await searchR5(page, {base, check, textContrast});
   await discoveryModeStability(page, base, check);
   const { browserContextId } = await page.cdp.send('Target.createBrowserContext');

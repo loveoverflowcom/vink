@@ -96,9 +96,12 @@ pub fn artifacts(plan: &Plan) -> Result<(), String> {
             }
             Artifact::Bundle => build::bundle(
                 plan.request.release,
-                plan.scenarios
-                    .iter()
-                    .any(|s| matches!(s, Scenario::PerfBaseline | Scenario::ReturnPosition)),
+                plan.scenarios.iter().any(|s| {
+                    matches!(
+                        s,
+                        Scenario::PerfBaseline | Scenario::ReturnPosition | Scenario::Storage
+                    )
+                }),
             )?,
             Artifact::Preview => return Err("preview build belongs to its adapter".into()),
             other => build::binary(*other, plan.request.release)?,

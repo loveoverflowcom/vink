@@ -38,10 +38,10 @@ gloo-net = { version = "0.7.0", optional = true, default-features = false, featu
 web-sys = { version = "0.3.106", optional = true, features = [
     "Window", "Location", "Document", "Element", "HtmlElement", "HtmlAnchorElement",
     "HtmlDialogElement", "HtmlInputElement", "BeforeUnloadEvent", "PageTransitionEvent", "Event", "EventTarget",
-    "MouseEvent", "KeyboardEvent", "AddEventListenerOptions", "History", "Url",
+    "MouseEvent", "KeyboardEvent", "AddEventListenerOptions", "History", "Url", "UrlSearchParams",
     "FocusOptions", "Storage", "DomRect", "CssStyleDeclaration", "MediaQueryList",
     "ResizeObserver", "HtmlDetailsElement", "NodeList", "Crypto", "AbortController", "AbortSignal",
-    "Performance", "VisibilityState", "RequestCache", "BroadcastChannel", "MessageEvent",
+    "MutationObserver", "MutationObserverInit", "ScrollIntoViewOptions", "ScrollLogicalPosition", "ScrollBehavior", "ScrollToOptions", "Performance", "VisibilityState", "RequestCache", "BroadcastChannel", "MessageEvent",
     "Navigator", "Clipboard", "HtmlTextAreaElement",
 ] }
 js-sys = { version = "0.3.106", optional = true }
@@ -54,7 +54,7 @@ http = { version = "1.4.0", optional = true }
 
 
 [features]
-# Counts only, for the two opt-in browser qualification scenarios.
+# Browser qualification only: counters plus synthetic public storage adapter probes.
 perf-probe = ["hydrate"]
 csr = ["leptos/csr", "browser"]
 hydrate = ["leptos/hydrate", "browser"]

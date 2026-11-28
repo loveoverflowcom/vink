@@ -10,11 +10,7 @@ use crate::contract::follow::{MembershipItem, ViewerRelationship};
 use crate::follow_state::{FollowController, FollowEffect, FollowPhase, FollowScope};
 use crate::read_lifecycle::{Intent, PageChain, ReadOwner};
 
-#[wasm_bindgen::prelude::wasm_bindgen(module = "/profile/navigation.js")]
-extern "C" {
-    #[wasm_bindgen(js_name = authorSearchReturnCursor)]
-    fn author_search_return_cursor() -> Option<String>;
-}
+use crate::profile_return::author_search_return_cursor;
 
 pub(super) fn observe(
     cursor: RwSignal<Option<String>>,

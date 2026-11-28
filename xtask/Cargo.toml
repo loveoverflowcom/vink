@@ -11,6 +11,8 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+quote = "1"
+syn = {version="2", features=["full"]}
 memchr = "2"
 base64 = "0.22.1"
 pulldown-cmark = { version = "0.13.6", default-features = false }

@@ -359,11 +359,7 @@ pub(super) fn redirect_alias(status: &super::ResponseStatus, source_path: &str, 
 }
 
 #[cfg(feature = "browser")]
-#[wasm_bindgen::prelude::wasm_bindgen(module = "/profile/navigation.js")]
-extern "C" {
-    #[wasm_bindgen(js_name = replaceProfileAlias)]
-    fn replace_profile_alias(source_path: &str, href: &str);
-}
+use crate::profile_return::replace_profile_alias;
 
 /// Public author header: seal, pen name H1 and handle, then the social row supplied by the
 /// caller (relationship facts before the Follow action, in visual and tab order). The row's

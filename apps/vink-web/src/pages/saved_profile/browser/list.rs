@@ -4,7 +4,7 @@ use leptos::{prelude::*, task::spawn_local};
 use vink_ui::{
     ActionState, ActionSurface, Button, ButtonVariant, Icon, IconButton, IconName, Skeleton,
 };
-use wasm_bindgen::{JsCast, prelude::*};
+use wasm_bindgen::JsCast;
 
 use crate::{
     account::Session,
@@ -19,15 +19,7 @@ use super::VerifiedOwner;
 const HEADING: &str = "saved-heading";
 const MAX_PAGES: usize = 500;
 
-#[wasm_bindgen(module = "/profile/navigation.js")]
-extern "C" {
-    #[wasm_bindgen(js_name = rememberSavedReturn)]
-    fn remember_return(path: &str, scope: &str, work: &str, pages: usize);
-    #[wasm_bindgen(js_name = savedReturnPages)]
-    fn return_pages(path: &str, scope: &str) -> usize;
-    #[wasm_bindgen(js_name = focusSavedReturn)]
-    fn focus_return(path: &str, scope: Option<String>);
-}
+use crate::profile_return::{focus_return, remember_return, return_pages};
 
 pub(super) fn focus_denied_return(path: &str) {
     focus_return(path, None);

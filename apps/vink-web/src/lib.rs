@@ -21,6 +21,8 @@ pub mod freshness;
 pub mod navigation;
 mod notifications;
 mod pages;
+#[cfg(any(feature = "browser", test))]
+mod profile_return;
 pub mod public_list;
 pub mod public_persistence;
 pub mod public_reads;
@@ -156,12 +158,7 @@ fn Chrome() -> impl IntoView {
     navigation::use_navigation_guard().connect_router();
     #[cfg(feature = "browser")]
     {
-        use wasm_bindgen::prelude::*;
-        #[wasm_bindgen(module = "/profile/navigation.js")]
-        extern "C" {
-            #[wasm_bindgen(js_name = mountProfileNavigation)]
-            fn mount_profile_navigation();
-        }
+        use crate::profile_return::mount_profile_navigation;
         Effect::new(move |_| mount_profile_navigation());
     }
     view! {
@@ -226,13 +223,7 @@ fn mark_hydrated() {
 #[cfg(feature = "hydrate")]
 #[wasm_bindgen::prelude::wasm_bindgen]
 pub fn hydrate() {
-    use wasm_bindgen::prelude::*;
-
-    #[wasm_bindgen(module = "/profile/navigation.js")]
-    extern "C" {
-        #[wasm_bindgen(js_name = canHydrateCurrentEntry)]
-        fn can_hydrate_current_entry(fingerprint: &str) -> bool;
-    }
+    use crate::profile_return::can_hydrate_current_entry;
 
     let location = window().location();
     if let (Ok(path), Ok(query)) = (location.pathname(), location.search())

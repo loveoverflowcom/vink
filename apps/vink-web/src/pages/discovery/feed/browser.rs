@@ -18,13 +18,7 @@ use crate::{
 
 const CHECK_LIMIT: usize = 48;
 
-#[wasm_bindgen::prelude::wasm_bindgen(module = "/profile/navigation.js")]
-extern "C" {
-    #[wasm_bindgen(js_name = rememberFeedReturn, catch)]
-    fn remember_feed_return(work: &str, scope: &str) -> Result<(), wasm_bindgen::JsValue>;
-    #[wasm_bindgen(js_name = feedReturnScope)]
-    fn feed_return_scope(work: &str) -> Option<String>;
-}
+use crate::profile_return::{feed_return_scope, remember_feed_return};
 
 #[derive(Clone, Copy)]
 pub(in crate::pages::discovery) struct ReturnScope(Signal<Option<String>>);

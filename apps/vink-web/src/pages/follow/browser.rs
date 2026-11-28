@@ -502,13 +502,7 @@ pub(super) fn ActiveFollowRegion(
     }
 }
 
-#[wasm_bindgen::prelude::wasm_bindgen(module = "/profile/navigation.js")]
-extern "C" {
-    #[wasm_bindgen(js_name = relationshipReturnCursor)]
-    fn relationship_return_cursor(path: &str) -> Option<String>;
-    #[wasm_bindgen(js_name = focusRelationshipReturn)]
-    fn focus_relationship_return(cursor: &str);
-}
+use crate::profile_return::{focus_relationship_return, relationship_return_cursor};
 
 #[component]
 pub(super) fn ListSyncHost(

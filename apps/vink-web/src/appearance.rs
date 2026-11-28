@@ -14,18 +14,26 @@ pub(crate) const BOOTSTRAP: &str = include_str!("../appearance.js");
 
 // This parser-time script updates only the toggle's attributes. The two icon shapes already
 // exist in the SSR markup and CSS selects the visible one from aria-expanded.
-pub(crate) const RAIL_BOOTSTRAP: &str = r#"(()=>{
-    const toggle=document.getElementById('navigation-toggle');
-    const desktop=matchMedia('(min-width: 1100px)').matches;
-    const medium=!desktop&&matchMedia('(min-width: 760px)').matches;
-    const expanded=desktop&&!toggle.closest('#shell').hasAttribute('data-compact-rail');
-    toggle.setAttribute('aria-expanded',String(expanded));
-    toggle.setAttribute('aria-label',expanded?toggle.dataset.collapseLabel:toggle.dataset.expandLabel);
-    if(medium){
-        toggle.setAttribute('aria-controls','navigation-modal');
-        toggle.setAttribute('aria-haspopup','dialog');
-    }
-})()"#;
+pub(crate) fn rail_bootstrap(context: vink_ui::NavContext) -> String {
+    let (medium, desktop) = vink_ui::WindowClass::CSS_PX;
+    let expanded =
+        vink_ui::NavLayout::resolve(vink_ui::WindowClass::Expanded, context, None).rail_expanded();
+    format!(
+        r#"(()=>{{
+        const toggle=document.getElementById('navigation-toggle');
+        if(!toggle) return;
+        const desktop=matchMedia('(min-width: {desktop}px)').matches;
+        const medium=!desktop&&matchMedia('(min-width: {medium}px)').matches;
+        const expanded=desktop&&{expanded};
+        toggle.setAttribute('aria-expanded',String(expanded));
+        toggle.setAttribute('aria-label',expanded?toggle.dataset.collapseLabel:toggle.dataset.expandLabel);
+        if(medium){{
+            toggle.setAttribute('aria-controls','navigation-modal');
+            toggle.setAttribute('aria-haspopup','dialog');
+        }}
+    }})()"#
+    )
+}
 
 pub(crate) use vink_ui::{RailPreference as Rail, ThemePreference as Theme};
 

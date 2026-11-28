@@ -460,17 +460,9 @@ fn focus_recovery(id: impl Into<String>) {
 }
 
 #[cfg(feature = "browser")]
-#[wasm_bindgen::prelude::wasm_bindgen(module = "/profile/navigation.js")]
-extern "C" {
-    #[wasm_bindgen(js_name = hasProfileReturn)]
-    fn has_profile_return() -> bool;
-    #[wasm_bindgen(js_name = clearProfileReturn)]
-    fn clear_profile_return();
-    #[wasm_bindgen(js_name = profileReturnWork)]
-    fn profile_return_work() -> Option<String>;
-    #[wasm_bindgen(js_name = profileReturnHref)]
-    fn profile_return_href() -> Option<String>;
-}
+use crate::profile_return::{
+    clear_profile_return, has_profile_return, profile_return_href, profile_return_work,
+};
 
 #[cfg(feature = "browser")]
 fn is_primary_link_click(event: &web_sys::MouseEvent) -> bool {
