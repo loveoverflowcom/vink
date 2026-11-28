@@ -3514,10 +3514,17 @@ async function timestampPresentation(page) {
     check(body.endsWith(' Nhịp phút') && await page.body()===body && (await page.draft(SAMPLE_WORK)).version===version &&
       await page.eval('activeEditor===document.activeElement && activeEditor.isConnected && scrollY===beforeY && minuteTimers.size===1'),
       'minute tick preserves editor text, version, focus and scroll');
-    // Restore through the editor before the next scenario navigates away.
-    await page.key('z', page.mod);
-    await page.eval('window.__restoreEditorClock?.()');
+    // The timestamp probe deliberately holds autosave. Leave through the product's guard
+    // so a native beforeunload prompt cannot block the next scenario's Page.navigate.
+    await page.click('.vk-editor-heading__back');
+    await page.waitFor("document.querySelector('#leave-editor')?.open", 'timestamp fixture has an unsaved edit');
+    await page.click('#leave-discard');
+    await page.waitFor("document.activeElement?.id === 'discard-back'", 'confirm discarding the timestamp fixture edit');
+    await page.click('#discard-confirm');
+    await page.waitFor("location.pathname === '/ban-viet' && document.querySelector('#create-draft')", 'timestamp fixture returned to Desk');
+    check((await page.draft(SAMPLE_WORK)).version === version, 'discarded timestamp probe leaves the stored draft unchanged');
   } finally {
+    await page.eval('window.__restoreEditorClock?.()');
     await page.send('Page.removeScriptToEvaluateOnNewDocument',{identifier:setup.identifier});
     await page.send('Emulation.setTimezoneOverride',{timezoneId:''});
   }
