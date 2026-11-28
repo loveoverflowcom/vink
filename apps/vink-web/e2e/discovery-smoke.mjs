@@ -514,6 +514,26 @@ export async function discoveryReading(page, { args, check, textContrast }) {
   await page.send('Network.setBlockedURLs', { urls:[args.base+'/pkg/vink.js*',args.base+'/pkg/vink_bg.wasm*',args.base+'/pkg/empty/*'] });
   await page.send('Emulation.setScriptExecutionDisabled', { value:true });
   try {
+    await page.goto(args.base + route);
+    const tagEntry = await page.send('Page.getNavigationHistory');
+    const query = 'nhịp tìm 623';
+    await page.eval("document.querySelector('#public-query').focus()");
+    await page.send('Input.insertText', { text: query });
+    await page.key('Enter', 0, { settle: false });
+    const submitted = `location.pathname === ${JSON.stringify(route)} &&
+      new URL(location.href).searchParams.get('q') === ${JSON.stringify(query)} &&
+      document.querySelector('#clear-public-search')?.getAttribute('href') === ${JSON.stringify(route)} &&
+      document.querySelector('#clear-public-tags') &&
+      new URL(document.querySelector('#clear-public-tags').href).searchParams.get('q') === ${JSON.stringify(query)}`;
+    await page.waitFor(submitted, 'native tag form retains the tag and exposes distinct recoveries');
+    check(await page.eval("document.documentElement.dataset.hydrated !== 'true' && !new URL(location.href).searchParams.has('cursor')"),
+      '#623 Enter submits the dedicated tag GET with scripting disabled and no stale cursor');
+    const resultEntry = await page.send('Page.getNavigationHistory');
+    await page.send('Page.navigateToHistoryEntry', { entryId: tagEntry.entries[tagEntry.currentIndex].id });
+    await page.waitFor(`location.pathname === ${JSON.stringify(route)} && !location.search`, 'Back restores the unfiltered tag');
+    await page.send('Page.navigateToHistoryEntry', { entryId: resultEntry.entries[resultEntry.currentIndex].id });
+    await page.waitFor(submitted, 'Forward restores the submitted tag and both recoveries');
+
     await page.goto(args.base + '/?q=mua');
     check(await page.eval("[...document.querySelectorAll('#dock-tag-form a')].length>0 && [...document.querySelectorAll('#dock-tag-form a')].every(a=>new URL(a.href).searchParams.getAll('tag').length===1 && new URL(a.href).searchParams.get('q')==='mua')"), '#603 SSR exposes one-tag destinations retaining q');
     check(await page.eval("document.querySelector('.vk-public-row__link').href.includes('?q=mua')"), 'no-JS SSR supplies contextual reader links');
