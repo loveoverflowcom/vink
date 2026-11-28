@@ -10,6 +10,133 @@ const ownFollowing = '/api/v1/me/relationships/following';
 const sessionCookie = '__Host-vink_session';
 const ownProfile = (p) => p.eval("fetch('/api/v1/me/profile').then(r => r.json())");
 
+const privateState = '#relationship-private';
+const privateBack = privateState + ' a';
+const privateHeading = 'relationship-title';
+
+export async function checkPrivateRelationship(page, profilePath, check, label) {
+  await page.waitFor(q(privateState), label + ' renders the privacy guard');
+  const facts = await page.eval(`(() => {
+    const panel = ${q(privateState)}, h1 = ${q('#' + privateHeading)}, back = ${q(privateBack)};
+    return {
+      heading: h1?.tagName === 'H1' && h1.textContent === 'Danh sách riêng tư',
+      message: panel.querySelector('p')?.textContent,
+      lock: panel.querySelector('[data-icon=lock]')?.getAttribute('aria-hidden'),
+      links: panel.querySelectorAll('a').length,
+      href: back?.getAttribute('href'),
+      label: back?.textContent.trim(),
+      backName: back?.getAttribute('aria-label'),
+      icon: back?.firstElementChild?.getAttribute('data-icon'),
+      noList: !${q('#relationship-count, #relationship-empty, #rel-other-direction, .vk-rel-item, #rel-retry')},
+    };
+  })()`);
+  check(facts.heading && facts.message === 'Chỉ tác giả có thể xem danh sách này.' &&
+    facts.lock === 'true' && facts.links === 1 && facts.href === profilePath &&
+    facts.label === 'Về hồ sơ' && facts.backName === facts.label &&
+    facts.icon === 'arrow-back' && facts.noList, label + ': private copy, one named Back and no relationship data');
+}
+
+async function privateRelationshipLayouts(guest, nonOwner, base, handle, { check, textContrast }) {
+  const profile = '/@' + handle;
+  const matrix = [
+    [390, 900, 'light', 100], [390, 900, 'dark', 100],
+    [320, 320, 'light', 150], [320, 320, 'dark', 200],
+    [834, 900, 'dark', 150], [1440, 900, 'light', 200], [1440, 900, 'dark', 100],
+  ];
+  await guest.send('Page.bringToFront');
+  try {
+    for (const segment of ['nguoi-theo-doi', 'dang-theo-doi']) {
+      const route = profile + '/' + segment, url = base + route;
+      for (const method of ['GET', 'HEAD']) {
+        const response = await fetch(url, {method, redirect: 'manual'});
+        check(response.status === 403 && response.headers.get('cache-control') === 'no-store' &&
+          !response.headers.has('location'), method + ' ' + segment + ' is private, no-store and has no redirect');
+      }
+      await nonOwner.goto(url);
+      await checkPrivateRelationship(nonOwner, profile, check, 'Signed-in non-owner ' + segment);
+
+      await guest.send('Emulation.setScriptExecutionDisabled', {value: true});
+      try {
+        await guest.viewport(390, 900);
+        await guest.goto(url);
+        await checkPrivateRelationship(guest, profile, check, 'SSR without JS ' + segment);
+        check(await guest.eval(`!document.documentElement.dataset.hydrated &&
+          document.title === 'Danh sách riêng tư · Vink' && ${q('meta[name=robots][content=noindex]')}`),
+          segment + ' preserves the SSR title and noindex');
+        await guest.eval(`document.getElementById('${privateHeading}').focus()`);
+        await guest.key('Tab', 0, {settle: false});
+        await guest.waitFor(`document.activeElement === ${q(privateBack)}`, 'native Tab reaches Back');
+        await guest.key('Enter', 0, {settle: false});
+        await guest.waitFor('location.pathname === ' + JSON.stringify(profile), 'native Back returns to the right profile');
+      } finally {
+        await guest.send('Emulation.setScriptExecutionDisabled', {value: false});
+      }
+
+      for (const [width, height, theme, scale] of matrix) {
+        const label = `guest ${segment} ${width}x${height} ${theme} ${scale}%`;
+        await guest.viewport(width, height);
+        await guest.send('Emulation.setEmulatedMedia', {features: [{name: 'prefers-color-scheme', value: theme}]});
+        await guest.goto(url);
+        await guest.waitFor("document.documentElement.dataset.hydrated === 'true'", label + ' hydrates');
+        await checkPrivateRelationship(guest, profile, check, label);
+        const geometry = await guest.eval(`(async () => {
+          const root = document.documentElement;
+          root.dataset.text = '${scale}';
+          await document.fonts.ready;
+          scrollTo(0, 0);
+          await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+          const section = ${q('#relationship-list')}, panel = section.querySelector('.vk-empty-state');
+          const heading = document.getElementById('${privateHeading}'), back = ${q(privateBack)};
+          const frame = section.getBoundingClientRect(), group = panel.getBoundingClientRect();
+          const action = back.getBoundingClientRect(), label = back.querySelector('span').getBoundingClientRect();
+          return {
+            overflow: root.scrollWidth - innerWidth,
+            centered: Math.abs(group.top + group.bottom - frame.top - frame.bottom) <= 2 &&
+              Math.abs(group.left + group.right - frame.left - frame.right) <= 2,
+            filled: frame.height > innerHeight * .7,
+            sans: !getComputedStyle(heading).fontFamily.includes('Literata'),
+            size: parseFloat(getComputedStyle(heading).fontSize) / (parseFloat(getComputedStyle(root).fontSize) / 16),
+            fits: action.width >= 48 && action.height >= 48 && label.width > 0 &&
+              label.left >= action.left && label.right <= action.right && action.left >= 0 && action.right <= innerWidth,
+          };
+        })()`);
+        check(geometry.overflow <= 1 && geometry.fits && geometry.sans && geometry.size >= 20 && geometry.size <= 24 &&
+          (height < 900 || (geometry.centered && geometry.filled)), label + ' geometry ' + JSON.stringify(geometry));
+        await guest.eval(`document.getElementById('${privateHeading}').focus()`);
+        await guest.key('Tab');
+        await guest.waitFor(`(() => {
+          const back = ${q(privateBack)}, box = back.getBoundingClientRect();
+          const bar = document.getElementById('bottom-navigation')?.getBoundingClientRect();
+          const style = getComputedStyle(back);
+          return document.activeElement === back && style.outlineStyle !== 'none' &&
+            (box.bottom + 2 <= (bar?.height ? bar.top : innerHeight)) && box.top >= 0;
+        })()`, label + ' keyboard focus is visible above the bottom bar');
+        if (width === 390) await textContrast(guest, theme, label, ['#' + privateHeading, privateState + ' p', privateBack]);
+        await guest.capture(`r5-private-${segment}-${width}-${theme}-${scale}`, {
+          scenario: '#610 guest ' + segment, textScale: scale, requiredTargets: [privateBack],
+        });
+        if (width === 390 && theme === 'light') {
+          const {root} = await guest.send('DOM.getDocument');
+          const {nodeId} = await guest.send('DOM.querySelector', {nodeId: root.nodeId, selector: privateBack});
+          const {nodes} = await guest.send('Accessibility.getPartialAXTree', {nodeId, fetchRelatives: false});
+          check(nodes.some(node => node.role?.value === 'link' && node.name?.value === 'Về hồ sơ'),
+            segment + ' exposes the correct accessible link name');
+          const documentStart = await guest.eval('performance.timeOrigin');
+          await guest.key('Enter');
+          await guest.waitFor('location.pathname === ' + JSON.stringify(profile) +
+            " && document.activeElement?.id === 'author-profile-heading' && performance.timeOrigin === " + documentStart,
+            segment + ' app Back opens the canonical profile and focuses H1 in the same document');
+          await guest.eval('history.back()');
+          await guest.waitFor(`document.activeElement === ${q(privateBack)}`, segment + ' history restores the guard Back link');
+        }
+      }
+    }
+  } finally {
+    await guest.send('Emulation.setEmulatedMedia', {features: []});
+    await guest.viewport(1280);
+  }
+}
+
 async function checkLayoutAndA11y(page, check, textContrast, url, contrastSelectors, label) {
   // Audits switch between the guest and signed-in targets. Focus emulation lets
   // DOM checks run in a background tab, but PNG capture needs its compositor surface.
@@ -362,6 +489,39 @@ async function profileRecovery(guest, base, handle, { check, textContrast }) {
       await guest.capture(`r5-relationship-read-error-${apiDirection}`, {
         textScale: 100, requiredTargets: ['#relationship-title', '#rel-retry'],
       });
+    }
+
+    const firstPage = '/@' + handle + '/nguoi-theo-doi';
+    const continuedList = base + firstPage + '?cursor=tiep';
+    await guest.send('Emulation.setScriptExecutionDisabled', {value: true});
+    try {
+      await guest.viewport(390);
+      await guest.goto(continuedList);
+      check(await guest.eval(`${q('#rel-retry')}?.form.getAttribute('action') === ${JSON.stringify(firstPage)} &&
+        ${q('#rel-retry')}?.form.elements.cursor.value === 'tiep'`), 'relationship SSR retry uses a native GET with the same cursor');
+      authorFixtureSql("UPDATE author_handle_rollout SET ready=true WHERE singleton");
+      await guest.eval(`${q('#rel-retry')}.focus()`);
+      await guest.key('Enter', 0, {settle: false});
+      await guest.waitFor(`document.readyState === 'complete' &&
+        ${q('#rel-first-page')}?.getAttribute('href') === ${JSON.stringify(firstPage)} &&
+        location.href === ${JSON.stringify(continuedList)} &&
+        ${q('#relationship-title')}?.textContent === 'Danh sách đã thay đổi'`,
+        'native retry reaches Restart at the original cursor');
+      await guest.capture('r5-relationship-restart', {
+        scenario: '#610 Restart after native retry', textScale: 100, requiredTargets: ['#rel-first-page'],
+      });
+      await guest.eval(`${q('#rel-first-page')}.focus()`);
+      await guest.key('Enter', 0, {settle: false});
+      // Earlier Follow assertions deactivate all fixture edges before running this recovery.
+      await guest.waitFor(`location.href === ${JSON.stringify(base + firstPage)} &&
+        ${q('#relationship-empty img')} && ${q('#relationship-count')}?.textContent === '0' &&
+        ${q('link[rel=canonical]')}?.href === ${JSON.stringify(base + firstPage)} &&
+        !${q('#rel-first-page')}`, 'native Restart opens the canonical empty first page and drops the cursor');
+      check(await guest.eval("!document.documentElement.dataset.hydrated"),
+        'relationship 503 → Restart → first page completes without JavaScript');
+    } finally {
+      await guest.send('Emulation.setScriptExecutionDisabled', {value: false});
+      authorFixtureSql("UPDATE author_handle_rollout SET ready=false WHERE singleton");
     }
     await checkLayoutAndA11y(guest, check, textContrast, lookup, [retry], 'profile-read-unavailable');
 
@@ -953,7 +1113,12 @@ export async function authorFollows(page, other, { base, openPage, check, holdAn
   await guest.send('Page.bringToFront');
   await guest.viewport(390);
   await guest.capture('r5-relationship-denied', {textScale: 100, requiredTargets: ['#relationship-title', '#relationship-private']});
-  await guest.viewport(1280);
+  await privateRelationshipLayouts(guest, page, base, handleB, {check, textContrast});
+  await other.goto(base + '/@' + handleB + '/nguoi-theo-doi');
+  await other.waitFor(q('.vk-rel-item'), 'owner opens own private Followers');
+  await other.goto(base + '/@' + handleB + '/dang-theo-doi');
+  await other.waitFor(q('#relationship-empty'), 'owner opens own private Following and gets the true empty state');
+  await guest.send('Page.bringToFront');
 
   await guest.goto(`${base}/@${handleB}`);
   await guest.waitFor(q('#profile-followers-count'), 'profile renders count span when list=self and count=everyone');

@@ -48,7 +48,7 @@ tiếp tục theo phiên và điều hướng R5.
 | Vùng | Owner |
 | --- | --- |
 | Tài khoản, Chỉnh hồ sơ, Handle inline | [AccountHub](../../apps/vink-web/src/account.rs), [EditProfile](../../apps/vink-web/src/pages/profile.rs), [form](../../apps/vink-web/src/pages/profile/browser.rs) và [handle](../../apps/vink-web/src/pages/profile/browser/handle.rs) nhận delta R5. |
-| Hồ sơ công khai, người theo dõi, đang theo dõi | [follow.rs](../../apps/vink-web/src/pages/follow.rs) sở hữu đường dẫn, focus và saved position. BackLink dẫn tới hồ sơ chuẩn và dùng nhãn **Hồ sơ** theo [#605](https://github.com/loveoverflowcom/vink/issues/605). |
+| Hồ sơ công khai, người theo dõi, đang theo dõi | [follow.rs](../../apps/vink-web/src/pages/follow.rs) sở hữu đường dẫn, focus và saved position. BackLink dẫn tới hồ sơ chuẩn và dùng nhãn **Hồ sơ** theo [#605](https://github.com/loveoverflowcom/vink/issues/605). [Guard quyền riêng tư](social-relationship-r5.md#quyền-riêng-tư-và-phục-hồi-610) luôn hiện **Về hồ sơ** cùng icon trên mọi cỡ màn hình. |
 | Bàn viết, Reader, Thông báo, Khám phá | Back có guard, overlay, history hoặc khôi phục vị trí theo từng hành trình. |
 | Auth, editor format, Desk, discovery filters | Các control dùng variant hiện hành. Giao diện giữ RadioGroup, theme/text/rail và storage scope theo thành viên. |
 | Microcopy | [PR #586](https://github.com/loveoverflowcom/vink/pull/586) là draft khi bắt đầu. Copy Bút danh, Giới thiệu, Thiết lập và Lưu trong các vùng R5 tương thích với PR đó. Auth và Following theo PR #586. |
