@@ -172,7 +172,9 @@ pub fn App() -> impl IntoView {
     };
     provide_context(EventLog(Callback::new(record)));
     // Loops stop while the tab is hidden; the preview is the host that injects activity.
-    vink_ui::provide_motion_activity(vink_ui::document_visibility());
+    let visible = vink_ui::document_visibility();
+    vink_ui::provide_motion_activity(visible);
+    vink_patterns::provide_display_clock(visible);
 
     // Bumped when the system colour scheme or motion setting changes, so `System` re-reads.
     let media = RwSignal::new(0u32);

@@ -1945,6 +1945,15 @@ async function literarySpecimens(page) {
     })()`), 'screen.desk/long shows sample rows and labels their boundary');
     await page.eval("document.getElementById('specimen-scope').scrollIntoView()");
     await page.capture('screen.desk--long--light--1440x900', { fullPage: false });
+    const disclosure = '#specimen-scope .vk-time-list-toggle';
+    await page.click(disclosure);
+    await page.waitFor(`document.querySelector('${disclosure}').getAttribute('aria-pressed') === 'true' &&
+      [...document.querySelectorAll('#specimen-scope time')].length >= 2 &&
+      [...document.querySelectorAll('#specimen-scope time')].every(t => t.textContent === t.title)`,
+      'sample Desk rows disclose their exact time');
+    await page.key('Escape');
+    await page.waitFor(`document.activeElement === document.querySelector('${disclosure}') &&
+      document.activeElement.getAttribute('aria-pressed') === 'false'`, 'sample Desk returns to short time with focus retained');
 
     await page.viewport(390, 844);
     await page.choose('theme', 'Tối');

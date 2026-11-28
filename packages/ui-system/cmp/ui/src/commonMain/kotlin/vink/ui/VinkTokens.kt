@@ -327,6 +327,7 @@ object VinkDimens {
     val TextProfileEditHeading = 28.dp
     val TextProfileInput = 17.dp
     val TextProfileMonogram = 26.dp
+    val TextProfileMonogramMax = 28.dp
     val TextProfileMonogramWide = 30.dp
     val TextProfileName = 20.dp
     val TextProfileNameWide = 22.dp
