@@ -6,6 +6,13 @@ const origin = "https://origin-prod.vink.forum";
 // Fonts and images are already compressed and keep no-transform, so their bytes stay exact.
 const encodable = new Set(["text/javascript", "text/css", "application/wasm", "image/svg+xml",
   "application/manifest+json", "application/json", "text/plain"]);
+// /_v/<sha>/pkg/ holds release-bound outputs, /_h/<group digest>/ unchanged static groups (#491)
+// and /_z/<sha256>.br the packager's Brotli q11 variants. Only inventory paths are served.
+const assetSpace = /^\/(?:pkg|_v|_h|_z)(?:\/|$)/;
+const acceptsBrotli = header => (header || "").split(",").some(range => {
+  const [coding, ...params] = range.toLowerCase().split(";").map(part => part.trim());
+  return coding === "br" && !params.some(param => /^q\s*=\s*0(?:\.0*)?$/.test(param));
+});
 const textError = (status, message) => new Response(message, {
   status, headers: { "cache-control": "no-store", "content-type": "text/plain; charset=utf-8",
     "x-robots-tag": "noindex", "x-content-type-options": "nosniff" },
@@ -14,7 +21,7 @@ const textError = (status, message) => new Response(message, {
 // Reserve API, probes and asset-like paths even when opened in the address bar.
 export function spaRoute(path, method, accept) {
   if (/^\/api\/v1(?:\/|$)/.test(path) || /^\/health\/(live|ready)$/.test(path)) return "api";
-  if (/^\/(api|health|pkg|_v)(?:\/|$)/.test(path) || /\.[^/]+\/?$/.test(path)) return "missing";
+  if (/^\/(api|health|pkg|_v|_h|_z)(?:\/|$)/.test(path) || /\.[^/]+\/?$/.test(path)) return "missing";
   if (method !== "GET" && method !== "HEAD") return "method";
   const acceptsHtml = accept?.split(",").some(range => {
     const [type, ...params] = range.toLowerCase().split(";").map(part => part.trim());
@@ -37,8 +44,7 @@ export function handler(inventory, originFetch = fetch, assetFetch = fetch) {
       return Response.redirect(url.href, request.url.startsWith("http:") ? 308 : 301);
     }
     const preview = url.hostname !== publicHost;
-    if (url.pathname === "/pkg" || url.pathname.startsWith("/pkg/") ||
-        url.pathname === "/_v" || url.pathname.startsWith("/_v/")) {
+    if (assetSpace.test(url.pathname)) {
       if (!["GET", "HEAD"].includes(request.method)) return textError(405, "Read-only assets");
       const entry = Object.hasOwn(inventory, url.pathname) && inventory[url.pathname];
       if (!entry) {
@@ -67,13 +73,18 @@ export function handler(inventory, originFetch = fetch, assetFetch = fetch) {
         const target = new URL(request.url);
         target.search = "";
         if (entry.path) target.pathname = entry.path;
+        // A verified Brotli q11 variant replaces zone compression for clients that accept br.
+        const brotli = Boolean(entry.br) && acceptsBrotli(request.headers.get("accept-encoding"));
+        if (brotli) target.pathname = `/_z/${entry.sha256}.br`;
         const response = await env.ASSETS.fetch(new Request(target, { method: request.method }));
         if (response.status !== 200 || response.headers.get("content-type")?.includes("text/html")) {
           return textError(502, "Published asset unavailable");
         }
         const encoded = encodable.has(entry.type);
-        const headers = new Headers({ "Content-Type": entry.type, ETag: '"' + entry.sha256 + '"',
-          "Cache-Control": entry.path ? "no-cache" : "public, max-age=31536000, immutable" + (encoded ? "" : ", no-transform"),
+        const tag = '"' + entry.sha256 + '"';
+        const headers = new Headers({ "Content-Type": entry.type, ETag: brotli ? "W/" + tag : tag,
+          "Cache-Control": entry.path ? "no-cache" + (brotli ? ", no-transform" : "")
+            : "public, max-age=31536000, immutable" + (encoded && !brotli ? "" : ", no-transform"),
           "X-Vink-Asset-Revision": (entry.path || url.pathname).split("/")[2],
           "X-Vink-Asset-Route": "inventory/r26",
           "X-Content-Type-Options": "nosniff" });
@@ -81,10 +92,12 @@ export function handler(inventory, originFetch = fetch, assetFetch = fetch) {
         if (preview) headers.set("X-Robots-Tag", "noindex, nofollow");
         // A compressed edge response carries W/"sha256"; If-None-Match uses weak comparison.
         const conditions = (request.headers.get("if-none-match") || "").split(",").map(x => x.trim().replace(/^W\//, ""));
-        const unchanged = conditions.includes("*") || conditions.includes(headers.get("ETag"));
+        const unchanged = conditions.includes("*") || conditions.includes(tag);
         if (unchanged || request.method === "HEAD") await response.body?.cancel();
+        if (brotli && !unchanged) headers.set("Content-Encoding", "br");
+        // "manual": the body already is the Brotli stream, so the runtime must not encode it again.
         return new Response(unchanged || request.method === "HEAD" ? null : response.body, {
-          status: unchanged ? 304 : 200, headers,
+          status: unchanged ? 304 : 200, headers, ...(brotli && { encodeBody: "manual" }),
         });
       } catch { return textError(502, "Asset storage unavailable"); }
     }

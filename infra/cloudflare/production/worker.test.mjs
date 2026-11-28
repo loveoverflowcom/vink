@@ -239,3 +239,66 @@ test('standalone documents work with the API offline and only API/probes reach o
   assert.equal((await send(serve, '/health/ready', {}, bindings)).status, 502);
   assert.deepEqual(apiCalls, ['/api/v1/not-found', '/health/ready']);
 });
+
+test('static groups stay at their content path and precompressed variants replace zone Brotli', async () => {
+  const digest = 'c'.repeat(64), font = `/_h/${digest}/fonts/literata-variable.woff2`;
+  const wasm = `/_v/${rev}/pkg/vink_bg.wasm`, sha = 'd'.repeat(64);
+  const inventory = {
+    [font]: { sha256: 'e'.repeat(64), type: 'font/woff2', bytes: 4 },
+    [wasm]: { sha256: sha, type: 'application/wasm', bytes: 9, br: { bytes: 3, sha256: 'f'.repeat(64) } },
+    [`/pkg/vink_bg.wasm`]: { sha256: sha, type: 'application/wasm', bytes: 9, path: wasm, br: { bytes: 3, sha256: 'f'.repeat(64) } },
+  };
+  const seen = [];
+  const bindings = { ASSETS: { fetch(request) {
+    assert.equal(request.headers.has('accept-encoding'), false);
+    seen.push(new URL(request.url).pathname);
+    return new Response(new URL(request.url).pathname.endsWith('.br') ? 'br!' : 'identity');
+  } } };
+  const serve = handler(inventory, assert.fail, assert.fail);
+
+  const woff = await send(serve, font, {}, bindings);
+  assert.equal(woff.status, 200);
+  assert.equal(woff.headers.get('cache-control'), 'public, max-age=31536000, immutable, no-transform');
+  assert.equal(woff.headers.get('x-vink-asset-revision'), digest);
+  assert.equal(woff.headers.get('etag'), '"' + 'e'.repeat(64) + '"');
+  // A content path unknown to this Worker is never guessed from a release alias.
+  assert.equal((await send(serve, `/_h/${'9'.repeat(64)}/fonts/literata-variable.woff2`, {}, bindings)).status, 404);
+  // Variant storage is internal: /_z/ answers 404 even for a stored file.
+  assert.equal((await send(serve, `/_z/${sha}.br`, {}, bindings)).status, 404);
+
+  const br = await send(serve, wasm, { headers: { 'accept-encoding': 'gzip, deflate, br, zstd' } }, bindings);
+  assert.equal(seen.at(-1), `/_z/${sha}.br`);
+  assert.equal(br.headers.get('content-encoding'), 'br');
+  assert.equal(br.headers.get('etag'), `W/"${sha}"`);
+  assert.equal(br.headers.get('vary'), 'Accept-Encoding');
+  assert.equal(br.headers.get('cache-control'), 'public, max-age=31536000, immutable, no-transform');
+  assert.equal(await br.text(), 'br!');
+  const head = await send(serve, wasm, { method: 'HEAD', headers: { 'accept-encoding': 'br' } }, bindings);
+  assert.equal(head.headers.get('content-encoding'), 'br');
+  assert.equal(head.body, null);
+  for (const etag of [br.headers.get('etag'), `"${sha}"`]) {
+    const fresh = await send(serve, wasm, { headers: { 'accept-encoding': 'br', 'if-none-match': etag } }, bindings);
+    assert.equal(fresh.status, 304);
+    assert.equal(fresh.headers.get('content-encoding'), null);
+  }
+
+  // Without br (or with q=0) the identity bytes go out and the zone may still gzip them.
+  for (const accept of [undefined, 'gzip', 'br;q=0, gzip', 'br; q=0.0']) {
+    const plain = await send(serve, wasm, { headers: accept ? { 'accept-encoding': accept } : {} }, bindings);
+    assert.equal(seen.at(-1), wasm);
+    assert.equal(plain.headers.get('content-encoding'), null);
+    assert.equal(plain.headers.get('cache-control'), 'public, max-age=31536000, immutable');
+    assert.equal(plain.headers.get('etag'), `"${sha}"`);
+    assert.equal(await plain.text(), 'identity');
+  }
+  // The bootstrap alias revalidates and shares the variant of the bytes it points at.
+  const alias = await send(serve, '/pkg/vink_bg.wasm', { headers: { 'accept-encoding': 'br' } }, bindings);
+  assert.equal(seen.at(-1), `/_z/${sha}.br`);
+  assert.equal(alias.headers.get('cache-control'), 'no-cache, no-transform');
+  assert.equal(alias.headers.get('content-encoding'), 'br');
+});
+
+test('reserved asset spaces never become documents', async () => {
+  const { spaRoute } = await import('./worker.mjs');
+  for (const path of ['/_h/x', '/_z', '/_z/a.br', '/_h']) assert.equal(spaRoute(path, 'GET', 'text/html'), 'missing');
+});

@@ -240,7 +240,9 @@ const TAILWIND_CSS_SPEC: WebArtifactSpec = WebArtifactSpec {
     tools: &["node", "npm", "@tailwindcss/cli"],
     profile_sensitive: true,
     feature_sensitive: false,
-    prefix_sensitive: false,
+    // A release prefix rewrites url(<group>/…) to the static group digests, which the
+    // receipt records as its `static_digests` part (#491).
+    prefix_sensitive: true,
     outputs: &["vink.css"],
     reuse_strategy: "per-artifact-receipt",
 };

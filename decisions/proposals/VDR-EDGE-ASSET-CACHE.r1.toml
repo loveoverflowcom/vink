@@ -1,0 +1,19 @@
+version = 1
+id = "VDR-EDGE-ASSET-CACHE"
+revision = 1
+
+[content]
+kind = "architecture"
+domain = "platform"
+title = "Asset tĩnh theo nội dung và tiền nén Brotli q11 cho Web trên Cloudflare Pages"
+resolution = """
+CHOICE-01 A + C (#491).
+A. Ba nhóm tĩnh brand, empty và fonts nằm ở /_h/<digest nhóm>/<nhóm>/<file>. Digest nhóm là SHA-256 của các dòng "<sha256>  <tên>" đã sắp theo tên, tính trên đúng các file được đóng gói; xtask (build.rs STATIC_GROUPS, web_assets::group_digest) và packager (artifacts.py group_digest) dùng chung một test vector. Build có namespace release nhúng digest vào SSR và bundle hydrate (VINK_STATIC_DIGESTS), vink.css và index.html. JS, CSS, WASM và lazy import vẫn ở /_v/<sha>/pkg/. Packager dựng /_h/ từ inventory SHA-256 của từng release giữ lại, không thêm trường vào receipt, dùng chung file khi digest trùng, dừng khi cùng path có byte khác nhau và khi index.html hoặc vink.css trỏ tới /_h/ chưa có trong inventory. Worker chỉ phục vụ path /_h/ có trong inventory với public, max-age=31536000, immutable, MIME và ETag bằng SHA-256; path lạ trả 404, không đi qua fallback r26.
+C. Packager tạo bản Brotli q11 (cửa sổ 16 MiB) bằng Node cho asset nén được từ 1 KiB, lưu một lần theo nội dung ở /_z/<sha256>.br, chỉ ghi khi giải nén lại đúng SHA-256 gốc và nhỏ hơn bản gốc, rồi ghi br: {bytes, sha256} vào inventory. Client nhận br (q khác 0) được phục vụ file này với Content-Encoding: br, ETag W/"<sha256 gốc>", Vary: Accept-Encoding và no-transform; client khác nhận byte gốc và zone vẫn nén như #487. /_z/ không phục vụ trực tiếp. Packager đếm cả /_h/ và /_z/ vào trần 20.000 file của Pages.
+Không chọn B (giữ namespace release, revalidate bằng ETag): thêm round trip và không giảm byte lần đầu sau phát hành.
+"""
+rationale = "Lab 29/11/2026 theo phương pháp after_release của #487: hai SPA release thật A→B, Worker và Pages bundle chạy trong workerd, zone stand-in Brotli q4 cửa sổ 128 KiB, Chrome 158, 10 Mbps/60 ms, n=5, trung vị. Lần đầu sau phát hành: 2.222.566 → 1.379.446 byte, 15 → 7 asset tải lại, sẵn sàng 1.940 → 1.636 ms (desktop CPU 1×) và 2.225 → 1.899 ms (mobile CPU 4×). Cold: 2.222.566 → 1.758.056 byte. WASM 6.931.421 byte: zone khoảng 1.776.947 byte, q11 1.326.479 byte. Reload và mở lại không đổi. A chỉ đổi URL của file hiếm khi đổi, giữ cầu nối A+B, rollback và retention vì mỗi release vẫn ở /_v/; C giảm byte của file thật sự đổi mà không cần dịch vụ hay dependency mới (Node đã có trong toolchain). Đánh đổi: stage chậm hơn khoảng 19 giây cho hai release SPA; trong lúc Pages lan truyền, một PoP còn Worker cũ có thể trả 404 cho digest /_h/ vừa đổi; rollback lần đầu về tree trước #491 bằng packager cũ không dựng /_h/. Lab loopback chưa phải Cloudflare thật: AC-01 trên live cần đo sau deploy. Proposal PENDING cho tới khi chủ sản phẩm signoff đúng revision/SHA-256; chưa deploy production."
+requires = [
+    "VDR-DECISION-SIGNOFF@r1",
+    "VDR-EDGE-ASSET-COMPRESSION@r1",
+]

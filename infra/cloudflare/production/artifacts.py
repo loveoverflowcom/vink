@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import re
 import shutil
+import subprocess
 import tempfile
 
 SHA = re.compile(r"[0-9a-f]{40}")
@@ -22,6 +23,14 @@ FILES = re.compile(
     r"empty/vink-empty-[\w-]+\.webp|expressions/(?:build\.json|pilot\.js|NOTICE\.txt|"
     r"LICENSE-(?:STATIC|DOTLOTTIE|THIRD-PARTY)\.txt|LICENSE-ANIMATED\.md|"
     r"assets/noto-[\w-]+\.(?:svg|json)|runtime/dotlottie-[\w-]+\.(?:wasm|js))", re.ASCII)
+# Static groups served at /_h/<group digest>/<group>/<file> (#491). Same groups and digest as
+# xtask/src/build.rs STATIC_GROUPS: SHA-256 over sorted "<sha256>  <name>\n" lines of the group.
+CONTENT_GROUPS = ("brand", "empty", "fonts")
+CONTENT_REF = re.compile(rb"/_h/[0-9a-f]{64}/[A-Za-z0-9._/-]+")
+# Same set as worker.mjs `encodable`; smaller files are left to zone compression.
+PRECOMPRESS = {"text/javascript", "text/css", "application/wasm", "image/svg+xml",
+               "application/manifest+json", "application/json", "text/plain"}
+PRECOMPRESS_MIN = 1024
 REQUIRED = {"vink.js", "vink.css", "vink_bg.wasm", "vink-editor.js",
             "fonts/be-vietnam-pro-400.woff2", "fonts/literata-variable.woff2",
             "brand/vpen-r1-favicon.svg", "empty/vink-empty-first-draft.webp"}
@@ -95,25 +104,85 @@ def read_archive(archive):
     return pkg, receipt
 
 
+def group_digest(files):
+    """Digest of one static group from {name: sha256}."""
+    return sha("".join(f"{digest}  {name}\n" for name, digest in sorted(files.items())).encode())
+
+
+def content_paths(entries):
+    """Map /_h/<digest>/<group>/<file> to the release asset name for every static group."""
+    groups = {}
+    for name, entry in entries.items():
+        group, _, file = name.partition("/")
+        if group in CONTENT_GROUPS and file and "/" not in file:
+            groups.setdefault(group, {})[file] = entry["sha256"]
+    return {f"/_h/{group_digest(files)}/{group}/{file}": f"{group}/{file}"
+            for group, files in groups.items() for file in files}
+
+
+def add_release(build, index, version, pkg, entries):
+    """Copy one immutable release and its content-addressed static groups into the stage."""
+    prefix = f"_v/{version}/pkg"
+    shutil.copytree(pkg, build / prefix)
+    for name, entry in entries.items():
+        index[f"/{prefix}/{name}"] = dict(entry)
+    for path, name in content_paths(entries).items():
+        if path in index:
+            require(index[path] == entries[name], f"different bytes for content path {path}")
+            continue
+        (build / path[1:]).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(pkg / name, build / path[1:])
+        index[path] = dict(entries[name])
+
+
+def require_references(build, index, documents):
+    """Every /_h/ URL in a release stylesheet or entry document must be in this inventory."""
+    for document in documents:
+        for ref in CONTENT_REF.findall((build / document.lstrip("/")).read_bytes()):
+            require(ref.decode() in index, f"{document} references unpublished {ref.decode()}")
+
+
+def precompress(build, index):
+    """Attach verified Brotli q11 variants, stored once per content at /_z/<sha256>.br."""
+    jobs = {}
+    for path, entry in index.items():
+        if entry.get("type") in PRECOMPRESS and entry.get("bytes", 0) >= PRECOMPRESS_MIN:
+            jobs.setdefault(entry["sha256"], str(build / (entry.get("path") or path).lstrip("/")))
+    if not jobs:
+        return
+    node = shutil.which("node")
+    require(node, "Node 22+ is required to precompress assets")
+    variants = json.loads(subprocess.run(
+        [node, str(Path(__file__).with_name("precompress.mjs")), str(build / "_z")],
+        input=json.dumps(jobs).encode(), stdout=subprocess.PIPE, check=True).stdout)
+    for path, entry in index.items():
+        variant = variants.get(entry.get("sha256"))
+        if variant and entry.get("type") in PRECOMPRESS:
+            data = (build / "_z" / f"{entry['sha256']}.br").read_bytes()
+            require(len(data) == variant["bytes"] and sha(data) == variant["sha256"], f"Brotli drift: {path}")
+            entry["br"] = variant
+
+
 def stage(archives, target, output, legacy=None):
     """Rebuild the edge inventory from retained immutable packages, including on rollback."""
     index = {}
     require(not output.exists(), "staging directory exists")
     for archive in sorted(archives.iterdir()):
         pkg, receipt = read_archive(archive)
-        prefix = f"_v/{archive.name}/pkg"
-        shutil.copytree(pkg, output / prefix)
-        for name, item in receipt["assets"].items():
-            path = f"/{prefix}/{name}"
-            index[path] = item
-            if archive.name == (legacy or target):
-                index[f"/pkg/{name}"] = {**item, "path": path}
+        add_release(output, index, archive.name, pkg, receipt["assets"])
+        if archive.name == (legacy or target):
+            for name, item in receipt["assets"].items():
+                index[f"/pkg/{name}"] = {**item, "path": f"/_v/{archive.name}/pkg/{name}"}
     require(f"/_v/{target}/pkg/vink.js" in index, "release missing")
+    require_references(output, index, [p for p in index if p.startswith("/_v/") and p.endswith("/pkg/vink.css")])
+    precompress(output, index)
     return write_worker(output, index)
 
 
 def write_worker(output, index):
-    require(len(index) + 4 <= 20000, "Pages file limit; review retention before proceeding")
+    files = len(index) - sum(1 for entry in index.values() if "path" in entry)
+    files += len({entry["sha256"] for entry in index.values() if "br" in entry})
+    require(files + 4 <= 20000, "Pages file limit; review retention before proceeding")
     template = Path(__file__).with_name("worker.mjs").read_text()
     require(template.count("/*VINK_ASSETS*/ {}") == 1, "worker template drift")
     worker = template.replace("/*VINK_ASSETS*/ {}", encode(index).decode().strip())
@@ -155,11 +224,10 @@ def stage_spa(active, retained, output):
     with tempfile.TemporaryDirectory(dir=output.parent) as temp:
         build = Path(temp) / "stage"
         for version, (pkg, entries) in packages.items():
-            prefix = f"_v/{version}/pkg"
-            shutil.copytree(pkg, build / prefix)
-            for name, entry in entries.items():
-                index[f"/{prefix}/{name}"] = entry
+            add_release(build, index, version, pkg, entries)
         (build / "index.html").write_bytes(shell)
+        require_references(build, index, ["/index.html"] + [f"/_v/{v}/pkg/vink.css" for v in packages])
+        precompress(build, index)
         digest = write_worker(build, index)
         build.rename(output)
     return digest

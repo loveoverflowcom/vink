@@ -41,7 +41,7 @@ createServer(async (req, res) => {
     return;
   }
   if (!['GET', 'HEAD'].includes(req.method)) return fail(405, 'Read-only');
-  const asset = /^\/_v\/[0-9a-f]{40}\/pkg\/(?:[a-zA-Z0-9_-]+\/)*[\w.-]+$/.test(url.pathname);
+  const asset = /^\/(?:_v\/[0-9a-f]{40}\/pkg|_h\/[0-9a-f]{64})\/(?:[a-zA-Z0-9_-]+\/)*[\w.-]+$/.test(url.pathname);
   if (!asset && route !== 'document') return fail(404, 'Not found');
   const file = resolve(site, asset ? '.' + url.pathname : 'index.html');
   try {

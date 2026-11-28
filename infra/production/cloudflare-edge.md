@@ -108,6 +108,69 @@ thể `identity`, `gzip`, `br` của `vink.js`, `vink.css` và `vink_bg.wasm`: `
 lệnh này. Muốn quay lại hành vi cũ, phát hành lại tree trước theo [rollback](#cutover-và-khôi-phục).
 Bản cache cũ ở trình duyệt vẫn dùng được vì URL và byte giải nén không đổi.
 
+### Asset theo nội dung và tiền nén ([#491](https://github.com/loveoverflowcom/vink/issues/491))
+
+Ba nhóm tĩnh `brand`, `empty` và `fonts` nằm ở `/_h/<digest nhóm>/<nhóm>/<file>`. Digest là
+SHA-256 của các dòng `<sha256>  <tên>` đã sắp theo tên, tính trên đúng các file được đóng gói.
+Build có namespace release (`build spa`, image OCI) nhúng digest vào SSR, bundle hydrate, `vink.css`
+và `index.html`. Nhóm nào không đổi giữa hai bản thì giữ URL, nên trình duyệt dùng lại cache sau phát
+hành. Các file trong cùng nhóm dùng chung thư mục, nên icon tương đối trong Web manifest và đổi
+favicon theo theme vẫn đúng. JS, CSS, WASM và lazy import vẫn ở `/_v/<sha>/pkg/`. Packager dựng
+`/_h/` từ inventory SHA-256 của từng release, không cần thêm trường vào receipt. Hai release có cùng
+digest dùng chung một file, và packager dừng nếu cùng một path có byte khác nhau. Packager cũng dừng
+khi `index.html` hoặc `vink.css` của một release trỏ tới `/_h/` chưa có trong inventory. Worker chỉ
+phục vụ path `/_h/` có trong inventory, với `public, max-age=31536000, immutable`, MIME,
+`X-Vink-Asset-Revision` bằng digest nhóm và ETag bằng SHA-256. Font, PNG và WebP giữ `no-transform`.
+Path `/_h/` lạ trả 404 và không đi qua fallback `r26`.
+
+Packager tạo bản Brotli q11, cửa sổ 16 MiB, bằng Node cho mọi asset nén được từ 1 KiB trở lên. File
+lưu một lần theo nội dung ở `/_z/<sha256 bản gốc>.br`. Node chỉ ghi bản nén khi giải nén lại cho đúng
+SHA-256 bản gốc và bản nén nhỏ hơn. Packager kiểm lại số byte và SHA-256 của file rồi ghi
+`br: {bytes, sha256}` vào inventory. Client gửi `Accept-Encoding` có `br` (q khác 0) nhận đúng file
+này với `Content-Encoding: br`, `ETag: W/"<sha256 bản gốc>"`, `Vary: Accept-Encoding` và thêm
+`no-transform` để zone không nén lại. Worker trả body với `encodeBody: "manual"`. Client không nhận
+`br` nhận byte gốc, và zone vẫn nén gzip như #487. `/_z/` không phục vụ trực tiếp. Pages tính mỗi path
+`/_h/` và `/_z/` là một file. Packager đếm cả hai loại khi kiểm trần 20.000 file.
+
+`release.py` kiểm `/_h/` của candidate trên URL deployment, alias preview, canonical và apex sau khi
+promote. Với mỗi asset nén được từ 1 KiB, controller còn gửi `Accept-Encoding: br`, giải nén câu trả
+lời bằng Node và đối chiếu SHA-256 với inventory, nên lỗi biến thể `br` dừng phát hành trước promote.
+Trước promote, Worker tiền nhiệm chưa biết các path và biến thể này, nên controller chỉ kiểm `/_v/`
+identity qua apex. `smoke-edge.sh edge --release <sha>` đọc font `/_h/` từ HTML trang chủ và `vink.css` của
+release rồi kiểm MIME, `Cache-Control`, digest, ETag và việc giữ nguyên byte. Shared cache
+(`CF-Cache-Status` HIT/MISS) được chấp nhận cho `/_v/<sha>/pkg/` và `/_h/`. Với `vink.js`, `vink.css` và `vink_bg.wasm`,
+biến thể `br` phải có `no-transform`.
+
+Đo ngày 29/11/2026 trong lab: hai SPA release thật A→B, dựng từ develop `14859513` (trước) và từ nhánh #491 (sau).
+Phép đo dùng cách `after_release` của #487: Worker và Pages bundle thật chạy trong workerd, zone stand-in
+Brotli q4 cửa sổ 128 KiB, Chrome 158, 10 Mbps/60 ms, n=5, trung vị. "Sẵn sàng" là lúc shell CSR đã
+mount. Lab loopback chưa phải Cloudflare thật.
+
+| Lần tải | Byte qua mạng trước → sau | Asset tải lại | Sẵn sàng desktop CPU 1× (ms) | Sẵn sàng mobile CPU 4× (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| Lần đầu sau phát hành | 2.222.566 → 1.379.446 | 15 → 7 | 1.940 → 1.636 | 2.225 → 1.899 |
+| Cold | 2.222.566 → 1.758.056 | 15 → 15 | 1.954 → 1.673 | 2.236 → 1.939 |
+| Reload, mở lại tab/trình duyệt | khoảng 1,7 KB, 100% từ cache | 0 → 0 | không đổi | không đổi |
+
+WASM 6.931.421 byte: zone khoảng 1.776.947 byte, q11 1.326.479 byte. Sau phát hành chỉ còn tải lại
+`vink.js`, `vink.css`, `vink_bg.wasm` và bốn snippet JS. Bốn font (khoảng 372 KB), manifest và SVG
+brand vẫn lấy từ cache.
+
+Giới hạn đã biết:
+
+- Nếu một PoP còn chạy Worker cũ trong lúc Pages lan truyền, HTML mới có thể trỏ tới digest `/_h/`
+  mà Worker đó chưa có. Request khi đó trả 404. Font chuyển sang font dự phòng, ảnh empty-state không
+  hiện. Lỗi chỉ xảy ra khi nhóm tĩnh vừa đổi. Từ lần phát hành thứ hai trở đi, các digest không đổi
+  vẫn được phục vụ.
+- Khi rollback lần đầu về một tree **trước #491**, packager cũ không dựng `/_h/`. Tab đang mở của bản
+  #491 mất font và ảnh tĩnh cho tới khi tải lại; JS, CSS và WASM vẫn ở `/_v/`. Với SPA (#504),
+  packager hiện hành đóng gói rollback, nên không gặp giới hạn này.
+- Bước stage nén Brotli q11 cho mọi release giữ lại. Với hai release SPA (WASM khoảng 6,9 MB mỗi bản),
+  stage mất khoảng 19 giây trên máy kiểm, so với dưới 1 giây trước đây.
+- Miniflare/workerd ở loopback giải nén và nén lại phản hồi theo `Accept-Encoding` của client, rồi báo
+  bằng `mf-content-encoding`. Vì vậy `local-edge.mjs` trả byte gốc cho trình duyệt. Chỉ edge thật
+  mới kiểm được việc truyền nguyên byte `/_z/`, bằng `smoke-edge.sh` sau khi deploy.
+
 SSR/API dùng fetch bypass cache. Phản hồi riêng tư, có session hoặc có Set-Cookie dùng
 `no-store`. Chỉ các route READ-01 có `private, no-cache` từ App mới giữ revalidation.
 Worker thêm `no-transform` vào các phản hồi này để Pages giữ strong ETag khi trình duyệt

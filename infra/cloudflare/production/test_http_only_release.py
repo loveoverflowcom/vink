@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 import artifacts as art
 import release
-from test_release import B, ACCOUNT, package, spec
+from test_release import B, ACCOUNT, content_asset, package, spec
 
 
 APEX = "https://vink.forum"
@@ -86,6 +86,8 @@ class HttpOnlyRelease(unittest.TestCase):
             return "200", "application/json", "", "", art.encode(self.catalog)
         if url == f"{APEX}/api/v1/works/{READER}/reader":
             return "200", "application/json", "", "", art.encode({"status": "published", "work_id": READER})
+        if "/_h/" in url:
+            return content_asset(url)
         host, asset = url.split("/_v/")
         rev, name = asset.split("/pkg/")
         self.calls.append(("asset", host, rev))

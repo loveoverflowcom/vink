@@ -52,8 +52,25 @@ use pages::{DeskIndex, DraftEditor, Home, NotFound, Reader, TagDetail};
 use shell::AdaptiveShell;
 
 // The OCI build pins SSR and hydrated views to the same public asset namespace.
+// Static groups (`/pkg/<group>/…`) use their content-addressed namespace instead (#491).
 fn asset_url(path: &str) -> String {
-    format!("{}{path}", option_env!("VINK_ASSET_PREFIX").unwrap_or(""))
+    content_url(
+        option_env!("VINK_ASSET_PREFIX").unwrap_or(""),
+        option_env!("VINK_STATIC_DIGESTS").unwrap_or(""),
+        path,
+    )
+}
+
+fn content_url(prefix: &str, digests: &str, path: &str) -> String {
+    if let Some(rest) = path.strip_prefix("/pkg/")
+        && let Some((group, _)) = rest.split_once('/')
+        && let Some(digest) = digests
+            .split_ascii_whitespace()
+            .find_map(|pair| pair.strip_prefix(group)?.strip_prefix('='))
+    {
+        return format!("/_h/{digest}/{rest}");
+    }
+    format!("{prefix}{path}")
 }
 
 // An SSR document can be at an earlier history entry when hydration starts.
@@ -244,4 +261,37 @@ pub fn hydrate() {
 pub fn mount() {
     console_error_panic_hook::set_once();
     leptos::mount::mount_to_body(App);
+}
+
+#[cfg(test)]
+mod asset_url_tests {
+    use super::content_url;
+
+    #[test]
+    fn static_groups_leave_the_release_namespace_only_when_their_digest_is_known() {
+        let digests = "brand=aa empty=bb fonts=cc";
+        let prefix = "/_v/0123";
+        assert_eq!(
+            content_url(prefix, digests, "/pkg/fonts/literata-variable.woff2"),
+            "/_h/cc/fonts/literata-variable.woff2"
+        );
+        assert_eq!(
+            content_url(prefix, digests, "/pkg/brand/vpen-r1-favicon.svg"),
+            "/_h/aa/brand/vpen-r1-favicon.svg"
+        );
+        // Release-bound outputs and unknown groups keep the release namespace.
+        assert_eq!(
+            content_url(prefix, digests, "/pkg/vink.css?brand=vpen-r1"),
+            "/_v/0123/pkg/vink.css?brand=vpen-r1"
+        );
+        assert_eq!(
+            content_url(prefix, "brandx=dd", "/pkg/brand/a.svg"),
+            "/_v/0123/pkg/brand/a.svg"
+        );
+        // Development builds have neither map nor prefix.
+        assert_eq!(
+            content_url("", "", "/pkg/empty/a.webp"),
+            "/pkg/empty/a.webp"
+        );
+    }
 }

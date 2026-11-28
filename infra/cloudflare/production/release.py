@@ -12,7 +12,8 @@ import tempfile
 import time
 from urllib.request import Request, urlopen
 
-from artifacts import MAX_FILE, PROJECT, encode, record, require, sha, stage, validate
+from artifacts import (MAX_FILE, PRECOMPRESS, PRECOMPRESS_MIN, PROJECT, content_paths, encode, record,
+                       require, sha, stage, validate)
 from browser_runner import RemoteBrowser
 import maintenance
 
@@ -133,7 +134,40 @@ def read_asset(url):
     return status, mime.split(";", 1)[0].lower(), revision, route, body
 
 
-def verify_asset(host, rev, name, entry, *, serving_edge=False):
+def read_brotli(url):
+    """Status, Content-Encoding and the undecoded body of a request that accepts only br (#491)."""
+    output = subprocess.check_output([
+        "curl", "-q", "--proto", "=https", "--silent", "--show-error", "--max-time", "90",
+        "--max-filesize", str(MAX_FILE), "--header", "Accept-Encoding: br",
+        "--write-out", "\n%{http_code}\t%header{content-encoding}", url,
+    ])
+    body, _, metadata = output.rpartition(b"\n")
+    status, encoding = metadata.decode("ascii").split("\t")
+    return status, encoding.strip().lower(), body
+
+
+def decoded_sha(encoding, body):
+    """SHA-256 after removing Content-Encoding; Node is already required by the packager."""
+    if not encoding:
+        return sha(body)
+    require(encoding == "br", f"unexpected Content-Encoding {encoding}")
+    script = ("const {createHash}=require('node:crypto'),{brotliDecompressSync}=require('node:zlib');"
+              "process.stdout.write(createHash('sha256').update("
+              "brotliDecompressSync(require('node:fs').readFileSync(0))).digest('hex'))")
+    decoded = subprocess.run(["node", "-e", script], input=body, capture_output=True)
+    require(decoded.returncode == 0, "br body does not decode")
+    return decoded.stdout.decode()
+
+
+def verify_variant(url, entry):
+    """The br answer (packager q11 variant or zone Brotli) must decode to the inventory bytes."""
+    if entry["type"] in PRECOMPRESS and entry["bytes"] >= PRECOMPRESS_MIN:
+        status, encoding, body = read_brotli(url)
+        require(status == "200" and decoded_sha(encoding, body) == entry["sha256"],
+                f"Pages br variant mismatch: {url} (HTTP {status})")
+
+
+def verify_asset(host, rev, name, entry, *, serving_edge=False, variant=False):
     url = f"{host}/_v/{rev}/pkg/{name}"
     status, mime, revision, route, body = read_asset(url)
     require(status == "200" and mime == entry["type"] and revision == rev and sha(body) == entry["sha256"],
@@ -141,11 +175,22 @@ def verify_asset(host, rev, name, entry, *, serving_edge=False):
     if serving_edge:
         require(route in {"inventory/r26", "fallback/r26"},
                 f"serving Worker has no verified short-alias route for {url}")
+    if variant:
+        verify_variant(url, entry)
 
 
-def verify_assets(host, rev, manifest, *, serving_edge=False):
+def verify_assets(host, rev, manifest, *, serving_edge=False, content=True):
+    """`content=False` only before promotion: the predecessor Worker knows neither the new /_h/
+    paths nor the Brotli variants of this stage."""
     for name, entry in manifest["assets"].items():
-        verify_asset(host, rev, name, entry, serving_edge=serving_edge)
+        verify_asset(host, rev, name, entry, serving_edge=serving_edge, variant=content)
+    for path, name in content_paths(manifest["assets"]).items() if content else ():
+        entry = manifest["assets"][name]
+        status, mime, digest, route, body = read_asset(host + path)
+        require(status == "200" and mime == entry["type"] and digest == path.split("/")[2]
+                and sha(body) == entry["sha256"] and route == "inventory/r26",
+                f"Pages content asset mismatch: {host}{path} (HTTP {status})")
+        verify_variant(host + path, entry)
 
 
 def schema_action(old, new, review, releases=Path("/opt/vink-prod/releases"), *, window=False):
@@ -745,7 +790,7 @@ def main():
                     previous_manifest = json.loads((archive / a.previous_origin / "manifest.json").read_bytes())
                     verify_asset(host, a.previous_origin, "vink.js", previous_manifest["assets"]["vink.js"],
                                  serving_edge=True)
-                    verify_assets(spec["public_origin"], rev, manifest, serving_edge=True)
+                    verify_assets(spec["public_origin"], rev, manifest, serving_edge=True, content=False)
                     if a.maintenance:
                         result["fallback_proof"] = fallback_proof(a.fallback_proof, result, manifest)
                 if a.empty_catalog or browser_coverage:
