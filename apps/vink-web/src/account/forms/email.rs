@@ -106,7 +106,7 @@ pub(super) fn EmailSettings(epoch: u64) -> impl IntoView {
             <span class="vk-account-setting-label min-w-0">"Email"
                 {move || match value.get() {
                     None => view! { <crate::ui::PendingRead label="Đang tải…" /> }.into_any(),
-                    Some(Ok(email)) => view! { <span class="block wrap-anywhere">{email}</span><span class="vk-ui-visually-hidden">"Đã xác minh"</span> }.into_any(),
+                    Some(Ok(email)) => view! { <span class="vk-account-setting-value block wrap-anywhere">{email}</span><span class="vk-ui-visually-hidden">"Đã xác minh"</span> }.into_any(),
                     Some(Err(_)) => view! { <span role="status">"Chưa tải được email."</span>
                         <Button variant=ButtonVariant::Text on_press=move |_| read()>"Thử lại"</Button> }.into_any(),
                 }}

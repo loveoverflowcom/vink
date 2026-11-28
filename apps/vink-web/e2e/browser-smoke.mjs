@@ -838,6 +838,7 @@ class Page {
           const region = surface.querySelector('.vk-appearance-region');
           const rows = [...region.querySelectorAll('.vk-appearance-row')];
           return { prefix, surface: bounds('#me'),
+            accountMeasure: getComputedStyle(root).getPropertyValue('--vk-measure').trim(),
             preferences: {
               surface: bounds(preferenceSurface),
               padding: ['Top', 'Right', 'Bottom', 'Left'].map(side => parseFloat(surfaceStyle['padding' + side])),
@@ -851,8 +852,10 @@ class Page {
                 const heading = bounds(selector + '-title');
                 const group = bounds(selector);
                 const selected = fieldset.querySelector('label:has(:checked)');
+                const inline = group.x >= heading.x + heading.width;
                 return {
-                  heading, group, gap: group.y - heading.y - heading.height,
+                  heading, group, inline,
+                  gap: inline ? group.x - heading.x - heading.width : group.y - heading.y - heading.height,
                   before: index ? row.getBoundingClientRect().top - rows[index - 1].getBoundingClientRect().bottom : null,
                   inset: parseFloat(getComputedStyle(row).paddingBlockStart),
                   divider: parseFloat(getComputedStyle(row).borderBlockStartWidth),
@@ -2166,8 +2169,13 @@ function accountLayoutGeometry(context, scenario) {
   const m = context.mePanel, near = (a, b) => Math.abs(a - b) <= 1;
   check(Boolean(m), `${scenario}: appearance geometry is present`);
   if (m.prefix === 'page') {
-    check([m.account, m.identity].every(r => r && near(r.x, m.surface.contentLeft) && near(r.width, m.surface.contentWidth)),
-      `${scenario}: appearance uses the available surface width`);
+    const measure = parseFloat(m.accountMeasure) * parseFloat(context.fontSize);
+    const width = Math.min(m.surface.contentWidth, measure);
+    check([m.account, m.identity].every(r => r && near(r.x, m.surface.contentLeft) && near(r.width, width)),
+      `${scenario}: account and identity share the surface axis and column measure`);
+    const inline = m.account.width >= 35 * parseFloat(context.fontSize);
+    check(m.preferences.rows.every(row => row.inline === inline),
+      `${scenario}: preference labels reflow for the column and text size`);
     check(m.heading && m.accountLabel && near(m.heading.x, m.accountLabel.x) && near(m.heading.y, m.accountLabel.y) &&
       near(m.identity.y, m.account.y) && near(m.account.y, m.surface.contentTop),
       `${scenario}: the title is inside the first account card`);
@@ -2192,8 +2200,9 @@ function accountLayoutGeometry(context, scenario) {
     `${scenario}: all preference controls fit the inner rect (1px tolerance) without row dividers`);
   if (context.fontSize === '16px') {
     check(near(p.rowGap, 16) &&
-      p.rows.every(row => near(row.gap, 4) && near(row.choiceGap, 4) && (row.before === null || near(row.before, 16))),
-      `${scenario}: 16px group gap and 4px label and segment gaps at 100%`);
+      p.rows.every(row => near(row.gap, row.inline ? 12 : 4) && near(row.choiceGap, 4) &&
+        (row.before === null || near(row.before, 16))),
+      `${scenario}: group, label and segment gaps fit the active layout at 100%`);
   }
 }
 
@@ -2209,7 +2218,9 @@ function appearanceRows(page, prefix = 'page') {
     return rows.length === choices.length && rows.every((row, index) => {
       const heading = row.querySelector('h4'), group = row.querySelector('fieldset');
       const labels = [...group.querySelectorAll('label')];
+      const widths = labels.map(label => label.getBoundingClientRect().width);
       return heading.textContent === group.querySelector('legend').textContent &&
+        Math.max(...widths) - Math.min(...widths) <= 1 &&
         labels.map(el => el.textContent).join('|') === choices[index].join('|') &&
         labels.filter(el => el.querySelector(':checked')).length === 1 && labels.every(el => {
           const style = getComputedStyle(el), label = el.querySelector('.vk-ui-choice__label');

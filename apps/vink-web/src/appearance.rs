@@ -228,10 +228,11 @@ pub(crate) fn AccountAvatar(#[prop(optional)] navigation: bool) -> impl IntoView
 #[component]
 pub(crate) fn AppearanceTitle(id: &'static str) -> impl IntoView {
     view! {
-        <h3 id=id class="vk-account-setting-row">
+        <vink_ui::Heading id=id level=vink_ui::HeadingLevel::H3 role=vink_ui::TypeRole::Title
+            class:vk-account-setting-row=true>
             <span aria-hidden="true"><span data-appearance-icon="palette"></span></span>
             "Giao diện"
-        </h3>
+        </vink_ui::Heading>
     }
 }
 

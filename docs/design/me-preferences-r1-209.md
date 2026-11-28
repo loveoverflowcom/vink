@@ -29,14 +29,16 @@ trong storage và bỏ qua. Một giá trị cỡ chữ `200` có scope hợp l�
 Sau lỗi đọc phiên hoặc tín hiệu đổi cookie, tùy chọn mặc định được áp dụng cho tới khi
 có xác nhận mới. Nếu storage bị chặn, lựa chọn vẫn áp dụng trong tài liệu đang mở.
 
-[#602](https://github.com/loveoverflowcom/vink/issues/602) dùng biểu tượng bảng màu trần và nhãn
-nhóm nhỏ hơn trong Cài đặt. Ba `RadioGroup` dùng hàng phân đoạn có thể xuống dòng, vùng chạm
-≥48 CSS px, màu trung tính mặc định và Lavender kèm dấu tick khi chọn. Nhãn/Arrow/Tab theo
-radio native. Trợ giúp rail nằm trong mô tả truy cập của nhóm, giữ ba lựa chọn hiện có.
+[#602](https://github.com/loveoverflowcom/vink/issues/602) dùng biểu tượng bảng màu trần và cùng kiểu chữ tiêu đề với Cài đặt.
+Ba `RadioGroup` chia đều các ô trong từng hàng, vùng chạm ≥48 CSS px, màu trung tính mặc định
+và Lavender kèm dấu tick khi chọn. Tên nhóm nằm cạnh dãy ô khi cột Cài đặt có ít nhất 35 rem.
+Khi hẹp hơn hoặc chữ lớn, tên nhóm nằm trên dãy ô. Ở cột rất hẹp, các ô xếp dọc
+và dùng hết chiều rộng để giữ nguyên từ trong nhãn tiếng Việt.
+Nhãn/Arrow/Tab theo radio native. Trợ giúp rail nằm trong mô tả truy cập của nhóm.
 
 ## Kiểm chứng Web hiện hành
 
-Kiểm radio native tại `/toi` ở 320/390/1440 CSS px, sáng/tối, dùng Tab, Arrow và kiểm AX.
+Kiểm radio native tại `/toi` ở 320/390/834/1440 CSS px, sáng/tối, dùng Tab, Arrow và kiểm AX.
 Kiểm tài liệu trước hydration, sau xác nhận thành viên, khi thoát, khi đọc phiên thất bại và
 khi đổi giữa hai principal. Kiểm rail nhấn tạm thời và điều hướng Bàn viết qua guard hiện có.
 Ca stress cỡ chữ gốc 200% có metadata `dom-override-geometry-only` và tách khỏi browser zoom.

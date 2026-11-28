@@ -106,15 +106,24 @@ a {
   display: grid;
   gap: var(--vk-space-4);
   min-inline-size: 0;
-  padding-inline: var(--vk-space-3);
+  padding-inline: var(--vk-account-setting-inset);
 }
-.vk-appearance-row { display: grid; gap: var(--vk-space-1); min-inline-size: 0; }
+.vk-appearance-row {
+  display: grid;
+  align-items: center;
+  gap: var(--vk-space-1) var(--vk-space-3);
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+@container vk-account-settings (min-width: 35rem) {
+  .vk-appearance-row { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+}
 .vk-appearance-row h4 {
   margin: 0;
   color: var(--vk-on-surface-variant);
   font: var(--vk-type-label-weight) var(--vk-type-label-size)/var(--vk-type-label-line-height) var(--vk-font-ui);
 }
-.vk-appearance-region .vk-ui-group { flex-flow: row wrap; gap: var(--vk-space-1); }
+.vk-appearance-region .vk-ui-group { flex-direction: row; gap: var(--vk-space-1); }
 .vk-appearance-region .vk-ui-group > :is(legend, .vk-ui-field__help) {
   position: absolute; inline-size: 1px; block-size: 1px; margin: -1px;
   padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
@@ -122,6 +131,7 @@ a {
 .vk-appearance-region .vk-ui-choice__target {
   position: relative;
   display: inline-flex;
+  flex: 1 1 0;
   justify-content: center;
   align-items: center;
   gap: var(--vk-space-1);
@@ -157,8 +167,8 @@ a {
   mask-size: contain;
 }
 [data-appearance-icon="palette"] {
-  inline-size: var(--vk-size-icon-sm);
-  block-size: var(--vk-size-icon-sm);
+  inline-size: var(--vk-size-icon);
+  block-size: var(--vk-size-icon);
   color: var(--vk-on-surface-variant);
 }
 .vk-appearance-row label::after {
@@ -169,6 +179,34 @@ a {
 }
 [data-appearance-icon="palette"] { mask-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M12%203a9%209%200%201%200%200%2018c1.2%200%202-.8%202-1.8%200-.8-.5-1.2-.5-2%200-1.1.9-2%202-2H17a4%204%200%200%200%204-4c0-4.4-4-8.2-9-8.2ZM7.5%2011h.1m2.4-3h.1m4.2-.5h.1m3.4%202.4h.1%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E"); }
 .vk-appearance-row label::after { mask-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22m5%2012%204%204L19%206%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E"); }
+
+@container vk-account-settings (max-width: 16rem) {
+  .vk-appearance-region .vk-ui-choice__target {
+    flex-direction: column;
+    padding-inline: var(--vk-space-1);
+  }
+}
+/* Give each word its full measure at narrow widths with larger text. */
+@container vk-account-settings (max-width: 12rem) {
+  .vk-appearance-region .vk-ui-group { flex-direction: column; }
+  .vk-appearance-region .vk-ui-choice__target {
+    flex: none;
+    flex-direction: row;
+    /* The shared label utility sets inline-size: fit-content. */
+    min-inline-size: max(48px, 100%);
+  }
+  .vk-appearance-region .vk-ui-choice__target:is(:first-of-type, :last-of-type) {
+    border-radius: var(--vk-radius-sm);
+  }
+  .vk-appearance-region .vk-ui-choice__target:first-of-type {
+    border-start-start-radius: var(--vk-radius-lg);
+    border-start-end-radius: var(--vk-radius-lg);
+  }
+  .vk-appearance-region .vk-ui-choice__target:last-of-type {
+    border-end-start-radius: var(--vk-radius-lg);
+    border-end-end-radius: var(--vk-radius-lg);
+  }
+}
 
 .vk-appearance-region label:has(:checked) { background: var(--vk-primary-container); color: var(--vk-on-primary-container); }
 .vk-appearance-region label:has(:checked)::after { opacity: 1; }
@@ -209,6 +247,18 @@ a {
 .vk-account-link--primary { background: var(--vk-primary-container); color: var(--vk-on-primary-container); }
 .vk-account-link:hover { text-decoration: underline; }
 .vk-account-link .vk-ui-icon { flex: none; }
+#page-account:has(.vk-account-settings) { max-inline-size: var(--vk-measure); }
+.vk-account-settings {
+  container: vk-account-settings / inline-size;
+  --vk-account-setting-inset: calc(var(--vk-space-3) + 1px);
+}
+.vk-account-settings > h2 { padding-inline: var(--vk-account-setting-inset); }
+.vk-account-settings > :is(.vk-appearance-card, .vk-account-settings__session) {
+  margin-block-start: var(--vk-space-2);
+  padding-block-start: var(--vk-space-2);
+  border-block-start: 1px solid var(--vk-outline-variant);
+}
+.vk-account-settings__session { display: grid; gap: var(--vk-space-2); min-inline-size: 0; }
 .vk-account-setting { min-inline-size: 0; }
 .vk-account-setting-row,
 .vk-account-setting-action > .vk-ui-button {
@@ -222,29 +272,30 @@ a {
   padding: var(--vk-space-1) var(--vk-space-3);
   border-radius: var(--vk-radius-md);
   color: var(--vk-on-surface);
-  font: var(--vk-type-label-weight) var(--vk-type-label-size)/var(--vk-type-label-line-height) var(--vk-font-ui);
   text-align: start;
   overflow-wrap: anywhere;
+}
+.vk-account-setting-row:not(.vk-ui-heading),
+.vk-account-setting-action > .vk-ui-button {
+  font: var(--vk-type-label-weight) var(--vk-type-label-size)/var(--vk-type-label-line-height) var(--vk-type-label-font);
 }
 .vk-account-setting-row {
   border: 1px solid transparent; /* Align the icon with the shared Button border box. */
 }
-#page-appearance-title {
-  font-size: var(--vk-type-body-size);
-  line-height: var(--vk-type-body-line-height);
-}
-.vk-account-setting-link .vk-ui-icon,
-.vk-account-setting-action .vk-ui-icon,
-.vk-account-setting-row > .vk-ui-icon {
-  flex: none;
-  inline-size: var(--vk-size-icon-sm);
-  block-size: var(--vk-size-icon-sm);
+:is(.vk-account-setting-row, .vk-account-setting-action > .vk-ui-button) > :is(.vk-ui-action__leading, .vk-ui-icon),
+:is(.vk-account-setting-row, .vk-account-setting-action > .vk-ui-button) > .vk-ui-action__leading > .vk-ui-icon {
+  inline-size: var(--vk-size-icon);
+  block-size: var(--vk-size-icon);
   margin: 0;
-  color: var(--vk-on-surface-variant);
 }
+.vk-account-setting-row .vk-ui-icon,
+.vk-account-setting-action .vk-ui-icon,
+.vk-account-setting-value { color: var(--vk-on-surface-variant); }
 .vk-account-setting-link { text-decoration: none; }
 .vk-account-setting-link:hover { background: var(--vk-state-hover); text-decoration: none; }
 .vk-account-setting-link:active { background: var(--vk-state-pressed); }
+.vk-account-setting-link--danger,
+.vk-account-setting-link--danger .vk-ui-icon { color: var(--vk-error); }
 .vk-account-setting-link:focus-visible { outline: 2px solid var(--vk-focus-ring); outline-offset: -2px; }
 .vk-account-setting-action { inline-size: 100%; }
 .vk-account-setting-label,
@@ -255,7 +306,6 @@ a {
 #password-credential[aria-expanded="true"] .vk-account-setting-chevron { rotate: 180deg; }
 .vk-account-setting-action > .vk-ui-button[data-state="disabled"] { color: var(--vk-disabled-content); }
 .vk-account-setting-action > .vk-ui-button[data-state="disabled"] .vk-ui-icon { color: inherit; }
-.vk-account-setting-email__body { display: grid; gap: var(--vk-space-2); padding-inline: var(--vk-space-3); }
 .vk-account-setting .vk-account-form { margin-block-start: var(--vk-space-2); }
 .vk-account-settings :is(h2, h3) { margin: 0; }
 /* Centre the 32px avatar on the shared icon axis, including in the expanded rail. */

@@ -888,8 +888,7 @@ pub(super) fn SignedInSettings(epoch: u64, fixture: bool) -> impl IntoView {
             <Heading id="account-settings-title" level=HeadingLevel::H2 role=vink_ui::TypeRole::Title>"Cài đặt"</Heading>
             <Show when=move || session.profile_scope.with(Option::is_some)>
                 <Link attr:id="profile-privacy-link" attr:data-profile-return="true" attr:class="vk-account-setting-row vk-account-setting-link"
-                    variant=LinkVariant::Standalone href=crate::pages::profile::PRIVACY_PATH>
-                    <Icon name=IconName::VerifiedUser size=vink_ui::IconSize::Small />
+                    variant=LinkVariant::Standalone leading=IconName::VerifiedUser href=crate::pages::profile::PRIVACY_PATH>
                     <span class="vk-account-setting-label">"Quyền riêng tư"</span>
                     <span class="vk-account-setting-chevron"><Icon name=IconName::ExpandMore size=vink_ui::IconSize::Small /></span>
                 </Link>
@@ -925,15 +924,18 @@ pub(super) fn SignedInSettings(epoch: u64, fixture: bool) -> impl IntoView {
                 <super::AccountAppearance />
             </Show>
             {(!fixture).then(|| view! {
-                <div class="vk-account-setting">
+                <div class="vk-account-settings__session">
                     <SignOut epoch in_settings=true before=move |_| {
                         opened.set(false);
                         loaded.set(false);
                     } />
-                </div>
-                <div class="vk-account-setting">
-                    <Link attr:id="account-deletion-settings-link" variant=LinkVariant::Standalone
-                        href=super::ACCOUNT_DELETION_HREF>"Xóa tài khoản"</Link>
+                    <Link attr:id="account-deletion-settings-link"
+                        attr:class="vk-account-setting-row vk-account-setting-link vk-account-setting-link--danger"
+                        variant=LinkVariant::Standalone leading=IconName::PersonRemove
+                        href=super::ACCOUNT_DELETION_HREF>
+                        <span class="vk-account-setting-label">"Xóa tài khoản"</span>
+                        <span class="vk-account-setting-chevron"><Icon name=IconName::ExpandMore size=vink_ui::IconSize::Small /></span>
+                    </Link>
                 </div>
             })}
         </section>
