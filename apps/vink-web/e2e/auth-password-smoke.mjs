@@ -433,6 +433,77 @@ async function memberAppearance(page, { base, check, openPage, other, userA, pri
   }
 }
 
+async function accountSettingsGeometry(page) {
+  return page.eval(`(() => {
+    const region = document.querySelector('.vk-account-settings');
+    const account = document.querySelector('#page-account');
+    const edge = region.getBoundingClientRect();
+    const rows = [
+      '#profile-privacy-link', '#password-credential', '#account-email',
+      '#page-appearance-title', '#sign-out', '#account-deletion-settings-link',
+    ].map(selector => region.querySelector(selector));
+    const heading = region.querySelector('h2');
+    const headingStyle = getComputedStyle(heading);
+    const headingAxis = heading.getBoundingClientRect().left + parseFloat(headingStyle.paddingInlineStart);
+    const icons = rows.map(row => row.querySelector('svg, [data-appearance-icon]').getBoundingClientRect());
+    const axisDelta = Math.max(...icons.map(icon => Math.abs(icon.left - headingAxis)));
+    const transparent = 'rgba(0, 0, 0, 0)';
+    const settingsFit = rows.every((row, index) => {
+      const rect = row.getBoundingClientRect(), style = getComputedStyle(row);
+      return rect.height >= 48 && rect.left >= edge.left && rect.right <= edge.right + 1 &&
+        row.scrollWidth <= row.clientWidth + 1 && style.backgroundColor === transparent &&
+        style.borderTopColor === transparent && style.textDecorationLine === 'none' &&
+        (index === 0 || rows[index - 1].getBoundingClientRect().bottom <= rect.top);
+    });
+    const rootStyle = getComputedStyle(document.documentElement);
+    const canvas = document.createElement('canvas').getContext('2d');
+    const color = value => { canvas.fillStyle = value; return canvas.fillStyle; };
+    const palette = color(rootStyle.getPropertyValue('--vk-primary-container').trim());
+    const deletion = rows.at(-1);
+    const dangerLink = color(getComputedStyle(deletion).color) === color(rootStyle.getPropertyValue('--vk-error').trim()) &&
+      deletion.getBoundingClientRect().width === rows.at(-2).getBoundingClientRect().width;
+    const fullWidthDividers = [...region.querySelectorAll(':scope > .vk-appearance-card, :scope > .vk-account-settings__session')]
+      .filter(group => getComputedStyle(group).borderTopWidth === '1px' &&
+        Math.abs(group.getBoundingClientRect().width - edge.width) <= 1).length === 2;
+    const groups = [...region.querySelectorAll('fieldset[role=radiogroup]')];
+    const choicesFit = groups.length === 3 && groups.every(group => {
+      const options = [...group.querySelectorAll('label')];
+      const widths = options.map(option => option.getBoundingClientRect().width);
+      return Math.max(...widths) - Math.min(...widths) <= 1 &&
+        group.querySelectorAll('input:checked').length === 1 && options.every(option => {
+          const rect = option.getBoundingClientRect(), selected = Boolean(option.querySelector(':checked'));
+          return rect.width >= 48 && rect.height >= 48 && rect.left >= edge.left && rect.right <= edge.right + 1 &&
+            option.scrollWidth <= option.clientWidth + 1 &&
+            (color(getComputedStyle(option).backgroundColor) === palette) === selected &&
+            (getComputedStyle(option, '::after').opacity === '1') === selected;
+        });
+    });
+    const inlineGroups = groups.filter(group => {
+      const label = group.previousElementSibling.getBoundingClientRect();
+      return group.getBoundingClientRect().left >= label.right;
+    }).length;
+    const measure = rootStyle.getPropertyValue('--vk-measure').trim();
+    const capped = getComputedStyle(account).maxInlineSize ===
+      (parseFloat(measure) * parseFloat(rootStyle.fontSize)) + 'px' &&
+      edge.width <= parseFloat(getComputedStyle(account).maxInlineSize) + 1;
+    const matchingTitle = getComputedStyle(rows[3]).fontSize === headingStyle.fontSize &&
+      getComputedStyle(rows[3]).fontFamily === headingStyle.fontFamily;
+    return {
+      settingsFit, axisDelta, icons24: icons.every(icon => icon.width === 24 && icon.height === 24),
+      matchingTitle, choicesFit, inlineGroups, dangerLink, fullWidthDividers, capped,
+      overflow: Math.max(0, document.documentElement.scrollWidth - innerWidth),
+    };
+  })()`);
+}
+
+async function checkAccountSettingsGeometry(page, check, inline, context) {
+  const geometry = await accountSettingsGeometry(page);
+  check(geometry.settingsFit && geometry.axisDelta <= 1 && geometry.icons24 && geometry.matchingTitle &&
+    geometry.choicesFit && geometry.inlineGroups === (inline ? 3 : 0) && geometry.dangerLink &&
+    geometry.fullWidthDividers && geometry.capped && geometry.overflow <= 1,
+    `#602 ${context}: aligned settings and equal native segments fit (${JSON.stringify(geometry)})`);
+}
+
 export async function passwordAuth(page, { args, check, openPage, textContrast }) {
   const { base } = args;
   const ctx = { args, seen: new Set() };
@@ -617,10 +688,10 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   await chooseAppearance(page, 'text', 150);
   await chooseAppearance(page, 'rail', 'compact');
   await page.waitFor(DARK_LARGE_COMPACT, 'real A account applies theme, text and rail from Tôi');
-  const accountSettings = '.vk-account-settings';
   await page.waitFor(`${q('#profile-privacy-link')} && ${q('#account-email')}`, '#602 real account settings and email state');
-  for (const [width, scale] of [[320, 200], [390, 100], [390, 150], [834, 150], [1440, 100]]) {
-    await page.viewport(width, width === 390 ? 844 : 900);
+  for (const [width, scale] of [[320, 200], [390, 100], [390, 150], [834, 100], [834, 150], [1440, 100]]) {
+    const height = width === 834 && scale === 100 ? 1112 : width === 390 ? 844 : 900;
+    await page.viewport(width, height);
     for (const theme of ['light', 'dark']) {
       await chooseAppearance(page, 'theme', theme);
       await chooseAppearance(page, 'text', scale === 150 ? 150 : 100);
@@ -629,40 +700,14 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
         getComputedStyle(document.documentElement).fontSize === '${16 * scale / 100}px' &&
         ${APPEARANCE_SETTLED}`, 'member appearance matrix');
       await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
-      const settings = await page.eval(`(() => {
-        const region = document.querySelector('${accountSettings}'), edge = region.getBoundingClientRect();
-        const rows = ['#profile-privacy-link', '#password-credential', '#account-email', '#page-appearance-title', '#sign-out']
-          .map(selector => region.querySelector(selector));
-        const axes = rows.map(row => row.querySelector('svg, [data-appearance-icon]').getBoundingClientRect().left);
-        const transparent = 'rgba(0, 0, 0, 0)';
-        const settingsFit = rows.every((row, index) => {
-          const rect = row.getBoundingClientRect(), style = getComputedStyle(row);
-          return rect.height >= 48 && rect.left >= edge.left && rect.right <= edge.right + 1 &&
-            row.scrollWidth <= row.clientWidth + 1 && style.backgroundColor === transparent &&
-            style.borderTopColor === transparent &&
-            (index === 0 ? style.textDecorationLine === 'none' : rows[index - 1].getBoundingClientRect().bottom <= rect.top);
-        });
-        const palette = getComputedStyle(document.documentElement).getPropertyValue('--vk-primary-container').trim();
-        const colors = document.createElement('canvas').getContext('2d');
-        const color = value => { colors.fillStyle = value; return colors.fillStyle; };
-        const choicesFit = [...region.querySelectorAll('fieldset[role=radiogroup]')].every(group => {
-          const options = [...group.querySelectorAll('label')];
-          return group.querySelectorAll('input:checked').length === 1 && options.every(option => {
-            const rect = option.getBoundingClientRect();
-            const selected = Boolean(option.querySelector(':checked'));
-            return rect.width >= 48 && rect.height >= 48 && rect.left >= edge.left && rect.right <= edge.right + 1 &&
-              option.scrollWidth <= option.clientWidth + 1 &&
-              (color(getComputedStyle(option).backgroundColor) === color(palette)) === selected &&
-              (getComputedStyle(option, '::after').opacity === '1') === selected;
-          });
-        });
-        return { settingsFit, axisDelta: Math.max(...axes) - Math.min(...axes),
-          choicesFit, overflow: Math.max(0, document.documentElement.scrollWidth - innerWidth) };
-      })()`);
-      check(settings.settingsFit && settings.axisDelta <= 1 && settings.choicesFit && settings.overflow <= 1,
-        `#602 ${width}px/${scale}% ${theme}: flat settings and native segmented targets fit (${JSON.stringify(settings)})`);
+      await checkAccountSettingsGeometry(page, check, width >= 834 && scale === 100,
+        `${width}px/${scale}% ${theme}`);
       const capture = { textScale: scale, textScaleLane: scale === 200
         ? 'dom-override-geometry-only' : scale === 150 ? 'app-appearance-control' : 'default-100' };
+      if (width === 834 && scale === 100) {
+        await page.eval("window.scrollTo({top: 0, behavior: 'instant'})");
+        await page.capture(`account-tablet-ssr-${theme}-100`, { ...capture, requiredTargets: ['#me'] });
+      }
       for (const [region, selector] of [['settings', '#account-settings-title'], ['appearance', '#page-appearance-title']]) {
         await page.eval(`document.querySelector('${selector}').scrollIntoView({block:'start', behavior:'instant'})`);
         await page.capture(`account-${region}-ssr-${width}-${theme}-${scale}`, { ...capture, requiredTargets: [selector] });
@@ -671,11 +716,12 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   }
   await page.eval("document.documentElement.style.fontSize = ''");
   const { nodes } = await page.send('Accessibility.getFullAXTree');
-  check(nodes.some(node => node.role?.value === 'link' && node.name?.value === 'Quyền riêng tư') &&
+  check(['Quyền riêng tư', 'Xóa tài khoản'].every(name =>
+    nodes.some(node => node.role?.value === 'link' && node.name?.value === name)) &&
     ['Chế độ màu', 'Cỡ chữ', 'Thanh điều hướng'].every(name => nodes.some(node =>
       node.role?.value === 'radiogroup' && node.name?.value === name &&
         (name !== 'Thanh điều hướng' || node.description?.value?.includes('Trên màn hình vừa')))),
-    '#602 AX exposes the privacy link and each named radio group, including the rail description');
+    '#602 AX exposes both settings links and each named radio group, including the rail description');
   await page.eval("document.querySelector('#account-settings-title').setAttribute('tabindex', '-1'); document.querySelector('#account-settings-title').focus()");
   await page.key('Tab');
   check(await page.eval("document.activeElement?.id === 'profile-privacy-link' && getComputedStyle(document.activeElement).outlineStyle === 'solid'"),
@@ -1241,6 +1287,15 @@ export async function standalone(page, {args, check, openPage}) {
   await page.goto(base + '/toi');
   await page.waitFor(`${STANDING} === 'active'`, 'CSR account confirmation');
   await page.waitFor(q('#page-appearance'), 'CSR native member settings');
+  const memberViewport = await page.eval('({ width: innerWidth, height: innerHeight })');
+  await page.viewport(834, 1112);
+  await chooseAppearance(page, 'theme', 'light');
+  await page.waitFor("document.documentElement.dataset.theme === 'light' && " + APPEARANCE_SETTLED,
+    'CSR member settings tablet layout is settled');
+  await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
+  await checkAccountSettingsGeometry(page, check, true, 'CSR 834px/100% light');
+  await page.capture('account-tablet-csr-light-100', { requiredTargets: ['#me', '#account-settings-title'] });
+  await page.viewport(memberViewport.width, memberViewport.height);
   await chooseAppearance(page, 'theme', 'dark');
   await chooseAppearance(page, 'text', 150);
   await page.waitFor(`document.documentElement.dataset.theme === 'dark' &&
