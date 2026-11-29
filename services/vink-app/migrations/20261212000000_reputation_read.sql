@@ -51,3 +51,13 @@ UPDATE reputation_periods p SET open_snapshot_at=(SELECT max(g.as_of) FROM reput
 -- Invalidate generations also when the worker applies a marker. A generation built
 -- before migration has no such guarantee and must be refreshed before exposure.
 UPDATE reputation_statistics_state SET visibility = visibility + 1;
+
+-- Share the current handle and the same standing/deletion rule with both readers.
+CREATE VIEW reputation_visible_handles AS
+    SELECT a.principal_id, a.current_handle FROM author_profiles a
+    WHERE a.current_handle IS NOT NULL
+      AND NOT EXISTS (SELECT FROM principal_suspensions s
+                       WHERE s.principal_id = a.principal_id AND s.lifted_at IS NULL)
+      AND NOT EXISTS (SELECT FROM account_deletions d WHERE d.principal_id = a.principal_id);
+CREATE OR REPLACE VIEW reputation_visible_recipients AS
+    SELECT principal_id FROM reputation_visible_handles;

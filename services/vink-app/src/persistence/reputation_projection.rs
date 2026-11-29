@@ -31,7 +31,7 @@ use crate::application::ports::StoreError;
 use crate::domain::reputation::calendar::{
     Calendar, PeriodIndex, first_full_period, is_mature, maturity_threshold, period_of,
 };
-use crate::domain::reputation::credit::{CreditRecord, CreditState, CreditStep};
+use crate::domain::reputation::credit::{CreditRecord, CreditState};
 use crate::domain::reputation::entitlement::{
     Cause, Component, EntitlementFacts, EntitlementRecord, Periods, apply,
 };
@@ -316,12 +316,20 @@ async fn change(
         .map_err(classify)?;
     }
     bump_profile(tx, recipient, key.component, applied.current).await?;
-    if applied.current != CurrentDelta::None {
-        // #647: the change log that rebuilds any retained period's rating as of its end.
+    if applied.current != CurrentDelta::None || applied.week.delta != 0 || applied.month.delta != 0
+    {
+        // Keep the exact as-of journal and invalidate the periods affected by this transition
+        // in the same statement. A credit-only transition has no current journal entry.
         sqlx::query(
-            "INSERT INTO reputation_current_log
+            "WITH journal AS (
+                INSERT INTO reputation_current_log
                     (recipient_id, component, actor_id, target_id, delta, accepted_at)
-             VALUES ($1, $2, $3, $4, $5, $6)",
+                SELECT $1,$2,$3,$4,$5,$6 WHERE $5::smallint <> 0
+             )
+             UPDATE reputation_periods SET stale=true
+              WHERE NOT stale AND ((closed_at IS NOT NULL AND ends_at > $6)
+                OR (closed_at IS NULL AND open_snapshot_at IS NOT NULL AND
+                    (open_snapshot_at >= $6 OR $7)))",
         )
         .bind(recipient)
         .bind(key.component.as_str())
@@ -332,25 +340,14 @@ async fn change(
                 .map_err(|_| integrity("current delta", key.target))?,
         )
         .bind(at)
-        .execute(&mut **tx)
-        .await
-        .map_err(classify)?;
-    }
-    if applied.current != CurrentDelta::None || applied.week.delta != 0 || applied.month.delta != 0
-    {
-        // A late event changes a period that is already closed: its boards are rebuilt.
-        sqlx::query(
-            "UPDATE reputation_periods SET stale = true
-              WHERE NOT stale AND ((closed_at IS NOT NULL AND ends_at > $1)
-                OR (closed_at IS NULL AND open_snapshot_at IS NOT NULL AND
-                    (open_snapshot_at >= $1 OR $2)))",
-        )
-        .bind(at)
         .bind(matches!(cause, Cause::Neutral | Cause::Terminal))
         .execute(&mut **tx)
         .await
         .map_err(classify)?;
     }
+    let mut calendars = Vec::with_capacity(2);
+    let mut periods = Vec::with_capacity(2);
+    let mut deltas = Vec::with_capacity(2);
     for (calendar, step) in [
         (Calendar::Week, applied.week),
         (Calendar::Month, applied.month),
@@ -388,44 +385,26 @@ async fn change(
                     .await
                     .map_err(classify)?;
             }
-        } else if accepted == period && period.get() >= oldest {
-            ledger(tx, calendar, step, key, recipient).await?;
+        } else if accepted == period && period.get() >= oldest && step.delta != 0 {
+            calendars.push(calendar.as_str());
+            periods.push(period.get());
+            deltas.push(
+                i16::try_from(step.delta).map_err(|_| integrity("credit delta", step.delta))?,
+            );
         }
     }
-    Ok(())
-}
-
-async fn ledger(
-    tx: &mut Transaction<'_, Postgres>,
-    calendar: Calendar,
-    step: CreditStep,
-    key: Key,
-    recipient: Uuid,
-) -> Result<(), StoreError> {
-    let Some(period) = step.period else {
-        return Ok(());
-    };
-    if step.delta == 0 {
-        return Ok(());
+    if !calendars.is_empty() {
+        // At most two independently qualified rows, in week/month order.
+        sqlx::query(
+            "INSERT INTO reputation_ledger (calendar,period,component,actor_id,target_id,recipient_id,net)
+             SELECT c,p,$4,$5,$6,$7,d FROM unnest($1::text[],$2::bigint[],$3::smallint[]) AS v(c,p,d)
+             ON CONFLICT (calendar,period,component,actor_id,target_id)
+             DO UPDATE SET net=reputation_ledger.net + EXCLUDED.net",
+        )
+        .bind(calendars).bind(periods).bind(deltas)
+        .bind(key.component.as_str()).bind(key.actor).bind(key.target).bind(recipient)
+        .execute(&mut **tx).await.map_err(classify)?;
     }
-    let delta = i16::try_from(step.delta).map_err(|_| integrity("credit delta", step.delta))?;
-    sqlx::query(
-        "INSERT INTO reputation_ledger
-                (calendar, period, component, actor_id, target_id, recipient_id, net)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)
-         ON CONFLICT (calendar, period, component, actor_id, target_id)
-         DO UPDATE SET net = reputation_ledger.net + EXCLUDED.net",
-    )
-    .bind(calendar.as_str())
-    .bind(period.get())
-    .bind(key.component.as_str())
-    .bind(key.actor)
-    .bind(key.target)
-    .bind(recipient)
-    .bind(delta)
-    .execute(&mut **tx)
-    .await
-    .map_err(classify)?;
     Ok(())
 }
 
@@ -588,7 +567,9 @@ async fn set_work_facts(
             "INSERT INTO reputation_work_facts (work_id, work_public, hidden_revision_id)
              VALUES ($1, $2, $3)
              ON CONFLICT (work_id) DO UPDATE SET work_public = EXCLUDED.work_public,
-                    hidden_revision_id = EXCLUDED.hidden_revision_id",
+                    hidden_revision_id = EXCLUDED.hidden_revision_id
+              WHERE (reputation_work_facts.work_public,reputation_work_facts.hidden_revision_id)
+                  IS DISTINCT FROM (EXCLUDED.work_public,EXCLUDED.hidden_revision_id)",
         )
         .bind(work)
         .bind(public)
@@ -596,7 +577,8 @@ async fn set_work_facts(
         // An Ưng event knows the work's visibility, not its hidden revision.
         None => sqlx::query(
             "INSERT INTO reputation_work_facts (work_id, work_public) VALUES ($1, $2)
-             ON CONFLICT (work_id) DO UPDATE SET work_public = EXCLUDED.work_public",
+             ON CONFLICT (work_id) DO UPDATE SET work_public = EXCLUDED.work_public
+              WHERE reputation_work_facts.work_public IS DISTINCT FROM EXCLUDED.work_public",
         )
         .bind(work)
         .bind(public),

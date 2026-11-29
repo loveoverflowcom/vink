@@ -74,9 +74,8 @@ fn display(score: i64) -> Result<i64, ReadError> {
 
 pub const ENTRIES_SQL: &str =
     "SELECT visible.current_handle,e.score FROM reputation_board_entries e
-    CROSS JOIN LATERAL (SELECT a.current_handle FROM author_profiles a
-        JOIN reputation_visible_recipients v USING(principal_id)
-        WHERE a.principal_id=e.principal_id LIMIT 1) visible
+    CROSS JOIN LATERAL (SELECT v.current_handle FROM reputation_visible_handles v
+        WHERE v.principal_id=e.principal_id LIMIT 1) visible
     WHERE e.calendar=$1 AND e.period=$2 AND e.board=$3 AND e.generation=$4
     ORDER BY e.rank LIMIT $5";
 
@@ -90,6 +89,7 @@ struct Generation {
     stale: bool,
     version: i32,
     correction_revision: i64,
+    pending_at_snapshot: bool,
 }
 
 impl PgStore {
@@ -187,8 +187,11 @@ impl PgStore {
         }
         let name = board.as_str();
         let g:Generation=sqlx::query_as("SELECT g.generation,g.as_of,g.closed,g.candidates,g.visibility,p.stale,p.version,
-            coalesce((SELECT id FROM reputation_corrections ORDER BY id DESC LIMIT 1),0) AS correction_revision
+            coalesce((SELECT id FROM reputation_corrections ORDER BY id DESC LIMIT 1),0) AS correction_revision,
+            EXISTS(SELECT FROM reputation_events WHERE accepted_at < cutoff.boundary)
+              OR EXISTS(SELECT FROM reputation_entitlements WHERE maturity_due_at < cutoff.boundary) AS pending_at_snapshot
             FROM reputation_periods p JOIN reputation_board_generations g USING(calendar,period)
+            CROSS JOIN LATERAL (SELECT CASE WHEN g.closed THEN g.as_of ELSE g.as_of + interval '1 microsecond' END AS boundary) cutoff
             WHERE p.calendar=$1 AND p.period=$2 AND g.board=$3 ORDER BY g.generation DESC LIMIT 1")
             .bind(cal).bind(period).bind(name).fetch_optional(&mut *tx).await.map_err(classify)?.ok_or(ReadError::Unavailable)?;
         if g.visibility != state.visibility
@@ -200,20 +203,7 @@ impl PgStore {
         }
         // A source transaction may commit after snapshot creation with an earlier accepted clock.
         // Closed periods exclude their end. An open snapshot includes changes at its as_of.
-        let boundary = if g.closed {
-            g.as_of
-        } else {
-            g.as_of + time::Duration::microseconds(1)
-        };
-        let debt: bool = sqlx::query_scalar(
-            "SELECT EXISTS(SELECT FROM reputation_events WHERE accepted_at<$1)
-            OR EXISTS(SELECT FROM reputation_entitlements WHERE maturity_due_at<$1)",
-        )
-        .bind(boundary)
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(classify)?;
-        if debt {
+        if g.pending_at_snapshot {
             return Err(ReadError::Unavailable);
         }
         let scope = format!(

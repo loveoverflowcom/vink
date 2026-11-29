@@ -1,3 +1,10 @@
+CREATE OR REPLACE VIEW reputation_visible_recipients AS
+    SELECT a.principal_id FROM author_profiles a
+    WHERE a.current_handle IS NOT NULL
+      AND NOT EXISTS (SELECT FROM principal_suspensions s
+                       WHERE s.principal_id = a.principal_id AND s.lifted_at IS NULL)
+      AND NOT EXISTS (SELECT FROM account_deletions d WHERE d.principal_id = a.principal_id);
+DROP VIEW reputation_visible_handles;
 UPDATE reputation_periods SET stale=false WHERE closed_at IS NULL AND stale;
 ALTER TABLE reputation_periods DROP COLUMN open_snapshot_at,
     ADD CONSTRAINT reputation_periods_stale_closed CHECK(NOT stale OR closed_at IS NOT NULL);
