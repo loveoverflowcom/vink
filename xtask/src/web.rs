@@ -361,6 +361,7 @@ enum IdentityPhase {
     Standalone,
     /// Author discovery with separate public and session-scoped projections.
     AuthorSearch,
+    Reputation,
     /// PUB-AUTHOR-WEB-01: the author's whole publication path with a second, granted moderator.
     EvaluatorMessage,
     PublicationAuthor,
@@ -448,6 +449,7 @@ fn auth_web(
                 IdentityPhase::PasswordAuth
                 | IdentityPhase::AccountDeletion
                 | IdentityPhase::AuthorSearch
+                | IdentityPhase::Reputation
                 | IdentityPhase::Standalone => "native",
                 _ => "email-code",
             },
@@ -500,6 +502,10 @@ fn auth_web(
             ),
             ("VINK_NOTIFICATIONS_SERVER_UID".into(), uid.to_string()),
         ]);
+    }
+    if matches!(phase, IdentityPhase::Reputation) {
+        app.env
+            .push(("VINK_REPUTATION_READS".into(), "enabled".into()));
     }
     let mut frontend = None;
     let origin = if matches!(phase, IdentityPhase::Standalone) {
@@ -559,6 +565,21 @@ fn auth_web(
     )?;
     let outbox = outbox.display().to_string();
     let result = match phase {
+        IdentityPhase::Reputation => {
+            let db = app
+                .env
+                .iter()
+                .find(|(key, _)| key == "DATABASE_URL")
+                .ok_or("missing reputation scratch")?;
+            smoke_with_env(
+                root,
+                &["--phase", "reputation", "--outbox", &outbox],
+                chrome,
+                &origin,
+                state,
+                &[("VINK_HANDLE_SCRATCH".into(), db.1.clone())],
+            )
+        }
         IdentityPhase::Standalone => {
             let scratch = app
                 .env
@@ -716,6 +737,31 @@ fn native_auth_scratch(
                 "provision public handles in standalone scratch",
             )?;
         }
+        let _worker = if matches!(phase, IdentityPhase::Reputation) {
+            crate::process::run(
+                &mut app.command(root, &["reputation", "activate", "678 scratch"]),
+                "activate scratch reputation",
+            )?;
+            crate::process::run(
+                &mut app.command(root, &["reputation", "backfill", "apply"]),
+                "backfill scratch reputation",
+            )?;
+            crate::identity::sql(
+                &with_database(admin_url, PASSWORD_AUTH_DATABASE)?,
+                include_str!("../../apps/vink-web/e2e/fixtures/reputation.sql"),
+            )?;
+            let mut command = Command::new(app.binary(root, "vink-worker"));
+            crate::env::clear_capabilities(&mut command);
+            command.current_dir(root).envs(
+                app.env
+                    .iter()
+                    .filter(|(k, _)| k == "DATABASE_URL" || k == "VINK_PROFILE")
+                    .cloned(),
+            );
+            Some(Guard(Some(command.spawn().map_err(|e| e.to_string())?)))
+        } else {
+            None
+        };
         auth_web(root, &app, admin_url, chrome, state, phase)
     })();
     let _ = crate::identity::sql(admin_url, &drop);
@@ -896,20 +942,22 @@ pub fn verify_selected(report: &mut Report, env: &Env, plan: &Plan) -> bool {
                         &state,
                         IdentityPhase::Standalone,
                     ),
-                    Scenario::Password | Scenario::AccountDeletion | Scenario::AuthorSearch => {
-                        native_auth_scratch(
-                            &root,
-                            &server,
-                            &url,
-                            &chrome,
-                            &state,
-                            match scenario {
-                                Scenario::AuthorSearch => IdentityPhase::AuthorSearch,
-                                Scenario::AccountDeletion => IdentityPhase::AccountDeletion,
-                                _ => IdentityPhase::PasswordAuth,
-                            },
-                        )
-                    }
+                    Scenario::Password
+                    | Scenario::AccountDeletion
+                    | Scenario::AuthorSearch
+                    | Scenario::Reputation => native_auth_scratch(
+                        &root,
+                        &server,
+                        &url,
+                        &chrome,
+                        &state,
+                        match scenario {
+                            Scenario::Reputation => IdentityPhase::Reputation,
+                            Scenario::AuthorSearch => IdentityPhase::AuthorSearch,
+                            Scenario::AccountDeletion => IdentityPhase::AccountDeletion,
+                            _ => IdentityPhase::PasswordAuth,
+                        },
+                    ),
                     Scenario::Publication | Scenario::EvaluatorMessage => {
                         let phase = if *scenario == Scenario::Publication {
                             IdentityPhase::PublicationAuthor
@@ -940,6 +988,7 @@ pub fn verify_selected(report: &mut Report, env: &Env, plan: &Plan) -> bool {
             Scenario::Password
                 | Scenario::AccountDeletion
                 | Scenario::AuthorSearch
+                | Scenario::Reputation
                 | Scenario::Standalone
         )
     }) {

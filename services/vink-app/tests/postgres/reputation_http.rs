@@ -244,13 +244,22 @@ async fn profile_board_privacy_status_pagination_and_visibility(pool: PgPool) {
     let mut expected = json(include_str!(
         "../../contracts/http/v1/fixtures/reputation-rating.json"
     ));
-    for key in ["snapshot", "period", "as_of", "next_cursor"] {
+    for key in [
+        "snapshot",
+        "period",
+        "as_of",
+        "next_cursor",
+        "period_ends_at",
+    ] {
         expected[key] = one[key].clone();
     }
     assert_eq!(one, expected);
     let entries = first["entries"].as_array().unwrap();
     assert_eq!(entries.len(), 20);
-    assert_eq!(entries[0], json!({"handle":fixture_handle(1),"score":1010}));
+    assert_eq!(
+        entries[0],
+        json!({"handle":fixture_handle(1),"pen_name":"Tác giả 1","score":1010})
+    );
     let cursor = first["next_cursor"].as_str().unwrap();
     let next = format!("{WEEK}?limit=100&cursor={cursor}");
     let rest = read(&app, &next, None, StatusCode::OK).await;
@@ -399,9 +408,89 @@ async fn growth_contract_both_calendars(pool: PgPool) {
         let mut fixture = json(include_str!(
             "../../contracts/http/v1/fixtures/reputation-growth.json"
         ));
-        for key in ["snapshot", "calendar", "period", "as_of"] {
+        for key in ["snapshot", "calendar", "period", "as_of", "period_ends_at"] {
             fixture[key] = page[key].clone();
         }
         assert_eq!(page, fixture);
     }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn growth_score_follows_its_generation_outside_rating_reserve(pool: PgPool) {
+    authors(&pool, 152).await;
+    reputation::set_activation(&pool, true, "678 snapshot")
+        .await
+        .unwrap();
+    let (week, _) = historical(&pool).await;
+    project(&pool, 152).await;
+    for period in [week, week - 2] {
+        sqlx::query("INSERT INTO reputation_ledger(calendar,period,component,actor_id,target_id,recipient_id,net)
+            SELECT 'week',$1,'impact',lpad(to_hex(actor),32,'0')::uuid,gen_random_uuid(),lpad(to_hex(recipient),32,'0')::uuid,1
+            FROM generate_series(151,152) recipient CROSS JOIN generate_series(1,3) actor")
+            .bind(period).execute(&pool).await.unwrap();
+    }
+    refresh(&pool, true).await.unwrap();
+    let app = public_router(&pool, true);
+    let path = "/api/v1/reputation/boards/growth/week";
+    let first = read(&app, &format!("{path}?limit=1"), None, StatusCode::OK).await;
+    assert_eq!(first["entries"][0]["handle"], fixture_handle(151));
+    let next = format!("{path}?cursor={}", first["next_cursor"].as_str().unwrap());
+    let outside: bool = sqlx::query_scalar(
+        "SELECT NOT EXISTS(SELECT FROM reputation_board_entries
+        WHERE calendar='week' AND period=$1 AND board='rating' AND principal_id=$2)",
+    )
+    .bind(week)
+    .bind(Uuid::from_u128(152))
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(outside);
+    // A later ordinary projection write does not replace the published generation.
+    sqlx::query(
+        "UPDATE reputation_profiles SET impact=0,score_micros=1000000000 WHERE principal_id=$1",
+    )
+    .bind(Uuid::from_u128(152))
+    .execute(&pool)
+    .await
+    .unwrap();
+    let second = read(&app, &next, None, StatusCode::OK).await;
+    assert_eq!(second["snapshot"], first["snapshot"]);
+    assert_eq!(second["entries"][0]["handle"], fixture_handle(152));
+    assert_eq!(second["entries"][0]["score"], 1010);
+    // Simulate the NULL left by an additive migration, including in a later page.
+    sqlx::query(
+        "UPDATE reputation_board_entries SET rating_micros=NULL WHERE calendar='week'
+        AND period=$1 AND board='growth' AND principal_id=$2",
+    )
+    .bind(week)
+    .bind(Uuid::from_u128(152))
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        read(
+            &app,
+            &format!("{path}?limit=1"),
+            None,
+            StatusCode::SERVICE_UNAVAILABLE
+        )
+        .await,
+        json!({"state":"unavailable"})
+    );
+    refresh(&pool, true).await.unwrap();
+    assert_eq!(
+        read(&app, &next, None, StatusCode::CONFLICT).await,
+        json!({"state":"stale_cursor"})
+    );
+    let current = read(&app, path, None, StatusCode::OK).await;
+    assert_eq!(current["entries"][1]["score"], 1000);
+    let closed = read(
+        &app,
+        &format!("{path}?period={}", week - 2),
+        None,
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(closed["entries"][1]["growth_tenths"], 72);
+    assert!(closed["entries"][1].get("score").is_none());
 }

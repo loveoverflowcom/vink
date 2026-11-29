@@ -38,6 +38,9 @@ Tất cả ví dụ chạy ở repo root. Dùng `cargo xtask --help` để xem c
 `build` nhận `api|spa|web|worker|identity|preview`; `--release` áp dụng cho mọi target trừ
 preview. `build web` tạo browser bundle và App.
 
+`cargo xtask verify web --scenario reputation` kiểm hồ sơ và ba bảng tác giả
+với App, Identity native, worker và PostgreSQL scratch riêng của lane.
+
 ## Static, compile, unit và PostgreSQL
 
 - `verify static [docs|tokens|assets|visual|perf|fmt|repo|all]` mặc định là `all`. `docs`

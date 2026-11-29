@@ -1221,6 +1221,9 @@ pub(crate) async fn set_saved_work(
 }
 
 #[cfg(feature = "browser")]
+pub(crate) use http::reputation_get;
+
+#[cfg(feature = "browser")]
 mod http {
     use gloo_net::http::{Request, Response};
     use serde::Serialize;
@@ -1422,6 +1425,34 @@ mod http {
         }
         let response = builder.send().await.map_err(|_| ApiError::Network)?;
         decode(path, response).await
+    }
+
+    pub(crate) async fn reputation_get<T: DeserializeOwned>(
+        path: &str,
+    ) -> Result<T, crate::contract::reputation::Fault> {
+        use crate::contract::reputation::Fault;
+        #[derive(serde::Deserialize)]
+        struct Withheld {
+            state: String,
+        }
+
+        let deadline = Deadline::new().map_err(|_| Fault::Network)?;
+        let response = Request::get(path)
+            .abort_signal(Some(&deadline.controller.signal()))
+            .cache(web_sys::RequestCache::NoStore)
+            .header("accept", "application/json")
+            .send()
+            .await
+            .map_err(|_| Fault::Network)?;
+        if response.status() == 200 {
+            return response.json().await.map_err(|_| Fault::Unavailable);
+        }
+        let status = response.status();
+        let body = response.json::<Withheld>().await.ok();
+        Err(Fault::from_response(
+            status,
+            body.as_ref().map_or("", |body| &body.state),
+        ))
     }
 
     pub async fn get<T: DeserializeOwned>(path: &str) -> Result<T, ApiError> {

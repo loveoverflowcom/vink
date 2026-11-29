@@ -283,6 +283,7 @@ pub const BROWSER_MODULES: &[(&str, &[Scenario], &[&str])] = {
         ("apps/vink-web/e2e/reader-auth-smoke.mjs", &[S::Auth], &[]),
         ("apps/vink-web/e2e/reader-containment.mjs", &[], &["reader-containment"]),
         ("apps/vink-web/e2e/reader-intent-cost.mjs", &[], &["reader-intent-cost"]),
+        ("apps/vink-web/e2e/reputation-smoke.mjs", &[S::Reputation], &[]),
         ("apps/vink-web/e2e/reader-ssr-boundary.mjs", &[S::Reader], &["reader-guest-history"]),
         ("apps/vink-web/e2e/reader-startup.mjs", &[], &["reader-startup"]),
         ("apps/vink-web/e2e/review-withdrawn-smoke.mjs", &[S::Review], &[]),

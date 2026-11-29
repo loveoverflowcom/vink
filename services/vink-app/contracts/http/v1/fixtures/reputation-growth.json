@@ -14,8 +14,11 @@
   "entries": [
     {
       "handle": "test-00000000000000000000000000000005",
-      "growth_tenths": 72
+      "growth_tenths": 72,
+      "pen_name": "Tác giả 5",
+      "score": 1000
     }
   ],
-  "next_cursor": null
+  "next_cursor": null,
+  "period_ends_at": "2026-11-29T17:00:00Z"
 }

@@ -14,8 +14,10 @@
   "entries": [
     {
       "handle": "test-00000000000000000000000000000001",
-      "score": 1010
+      "score": 1010,
+      "pen_name": "Tác giả 1"
     }
   ],
-  "next_cursor": "6489f2d58ac36d47dd0957777cba2f621c71d7375143bcb2749dfe34180538d8~1"
+  "next_cursor": "6489f2d58ac36d47dd0957777cba2f621c71d7375143bcb2749dfe34180538d8~1",
+  "period_ends_at": "2026-11-29T17:00:00Z"
 }

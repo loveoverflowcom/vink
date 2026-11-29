@@ -50,6 +50,8 @@ pub struct BoardPage {
     pub correction_revision: i64,
     #[serde(with = "time::serde::rfc3339")]
     pub as_of: OffsetDateTime,
+    #[serde(with = "time::serde::rfc3339")]
+    pub period_ends_at: OffsetDateTime,
     pub coverage: &'static str,
     pub entries: Vec<Entry>,
     pub next_cursor: Option<String>,
@@ -57,12 +59,19 @@ pub struct BoardPage {
 #[derive(Serialize)]
 pub struct Entry {
     pub handle: String,
+    pub pen_name: String,
     #[serde(flatten)]
     pub value: BoardValue,
 }
 #[derive(Serialize)]
-#[serde(rename_all = "snake_case")]
+#[serde(untagged)]
 pub enum BoardValue {
-    Score(i64),
-    GrowthTenths(i64),
+    Rating {
+        score: i64,
+    },
+    Growth {
+        growth_tenths: i64,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        score: Option<i64>,
+    },
 }

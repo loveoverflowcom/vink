@@ -248,6 +248,7 @@ pub enum Scenario {
     Password,
     AccountDeletion,
     AuthorSearch,
+    Reputation,
     Publication,
     EvaluatorMessage,
     Notifications,
@@ -278,7 +279,8 @@ impl Scenario {
         Self::Publication,
         Self::Notifications,
     ];
-    const OPT_IN: [Self; 5] = [
+    const OPT_IN: [Self; 6] = [
+        Self::Reputation,
         Self::EvaluatorMessage,
         Self::PerfBaseline,
         Self::ReturnPosition,
@@ -328,6 +330,7 @@ impl Scenario {
             Self::Password => "password",
             Self::AccountDeletion => "account-deletion",
             Self::AuthorSearch => "author-search",
+            Self::Reputation => "reputation",
             Self::EvaluatorMessage => "evaluator-message",
             Self::Publication => "publication",
             Self::Notifications => "notifications",
@@ -349,6 +352,7 @@ impl Scenario {
                 | Self::Password
                 | Self::AccountDeletion
                 | Self::AuthorSearch
+                | Self::Reputation
                 | Self::EvaluatorMessage
                 | Self::Publication
                 | Self::Standalone
@@ -426,6 +430,9 @@ impl Scenario {
             }
             Self::Auth => {
                 "sample App scratch + separate real Identity scratch/local outbox; also sign-in-disabled guest"
+            }
+            Self::Reputation => {
+                "open author boards/profile with App, Reputation worker and native Identity in scratch"
             }
             Self::Password | Self::AccountDeletion | Self::AuthorSearch => {
                 "separate fresh App and real Identity scratch; native credentials and local mail outbox"
@@ -539,6 +546,11 @@ impl Plan {
             plan.databases.push("VINK_TEST_DATABASE_URL");
             plan.migrations.push("App scratch");
             plan.services.push(S::App);
+            if plan.scenarios.contains(&Scenario::Reputation) {
+                plan.artifacts.push(A::Worker);
+                plan.services.push(S::Worker);
+                plan.tools.push(P::Psql);
+            }
             if plan.scenarios.contains(&Scenario::EvaluatorMessage) {
                 plan.artifacts.extend([A::Worker, A::Notifications]);
                 plan.services.extend([S::Worker, S::Notifications]);

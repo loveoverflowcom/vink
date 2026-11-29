@@ -7258,6 +7258,10 @@ try {
   else if (args.phase === 'reader-intent-cost') await readerIntentCost(page, { args, check });
   else if (args.phase === 'perf-baseline') await webPerfBaseline(page, { args, check });
   else if (args.phase === 'reader-containment') await readerContainment(page, { args, check });
+  else if (args.phase === 'reputation') {
+    const { reputation } = await import('./reputation-smoke.mjs');
+    await reputation(page, { args, check });
+  }
   else if (args.phase === 'return-position') await discoveryReturnPosition(page, { args, check });
   else if (args.phase === 'select-chevron') await selectChevron(page);
   else if (args.phase === 'editor-chrome') await editorChrome(page);

@@ -73,8 +73,9 @@ fn display(score: i64) -> Result<i64, ReadError> {
 }
 
 pub const ENTRIES_SQL: &str =
-    "SELECT visible.current_handle,e.score FROM reputation_board_entries e
-    CROSS JOIN LATERAL (SELECT v.current_handle FROM reputation_visible_handles v
+    "SELECT visible.current_handle,visible.display_name,e.score,e.rating_micros FROM reputation_board_entries e
+    CROSS JOIN LATERAL (SELECT v.current_handle,p.display_name FROM reputation_visible_handles v
+        JOIN principals p ON p.id=v.principal_id
         WHERE v.principal_id=e.principal_id LIMIT 1) visible
     WHERE e.calendar=$1 AND e.period=$2 AND e.board=$3 AND e.generation=$4
     ORDER BY e.rank LIMIT $5";
@@ -84,6 +85,7 @@ struct Generation {
     generation: i64,
     as_of: OffsetDateTime,
     closed: bool,
+    ends_at: OffsetDateTime,
     candidates: i32,
     visibility: i64,
     stale: bool,
@@ -186,7 +188,7 @@ impl PgStore {
             return Err(ReadError::Unavailable);
         }
         let name = board.as_str();
-        let g:Generation=sqlx::query_as("SELECT g.generation,g.as_of,g.closed,g.candidates,g.visibility,p.stale,p.version,
+        let g:Generation=sqlx::query_as("SELECT g.generation,g.as_of,g.closed,p.ends_at,g.candidates,g.visibility,p.stale,p.version,
             coalesce((SELECT id FROM reputation_corrections ORDER BY id DESC LIMIT 1),0) AS correction_revision,
             EXISTS(SELECT FROM reputation_events WHERE accepted_at < cutoff.boundary)
               OR EXISTS(SELECT FROM reputation_entitlements WHERE maturity_due_at < cutoff.boundary) AS pending_at_snapshot
@@ -223,7 +225,7 @@ impl PgStore {
                 .filter(|&n| n > 0 && n < BOARD_SIZE)
                 .ok_or(ReadError::StaleCursor)?,
         };
-        let rows: Vec<(String, i64)> = sqlx::query_as(ENTRIES_SQL)
+        let rows: Vec<(String, String, i64, Option<i64>)> = sqlx::query_as(ENTRIES_SQL)
             .bind(cal)
             .bind(period)
             .bind(name)
@@ -235,6 +237,10 @@ impl PgStore {
         if rows.len() != BOARD_SIZE.min(g.candidates as usize) {
             return Err(ReadError::Incomplete);
         }
+        // Qualify the whole visible cut before serving even the first page of a legacy snapshot.
+        if board == Board::Growth && !g.closed && rows.iter().any(|row| row.3.is_none()) {
+            return Err(ReadError::Unavailable);
+        }
         if start != 0 && start >= rows.len() {
             return Err(ReadError::StaleCursor);
         }
@@ -244,12 +250,21 @@ impl PgStore {
             .into_iter()
             .skip(start)
             .take(limit)
-            .map(|(handle, raw)| {
+            .map(|(handle, pen_name, raw, rating)| {
                 let value = match board {
-                    Board::Rating => BoardValue::Score(display(raw)?),
-                    Board::Growth => BoardValue::GrowthTenths(raw),
+                    Board::Rating => BoardValue::Rating {
+                        score: display(raw)?,
+                    },
+                    Board::Growth => BoardValue::Growth {
+                        growth_tenths: raw,
+                        score: rating.map(display).transpose()?,
+                    },
                 };
-                Ok(Entry { handle, value })
+                Ok(Entry {
+                    handle,
+                    pen_name,
+                    value,
+                })
             })
             .collect::<Result<_, ReadError>>()?;
         tx.commit().await.map_err(classify)?;
@@ -265,6 +280,7 @@ impl PgStore {
             metric_version: 1,
             correction_revision: g.correction_revision,
             as_of: g.as_of,
+            period_ends_at: g.ends_at,
             coverage: "complete",
             entries,
             next_cursor,

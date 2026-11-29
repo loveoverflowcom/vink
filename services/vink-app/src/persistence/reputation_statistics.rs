@@ -31,7 +31,7 @@ use crate::domain::reputation::board::{
 use crate::domain::reputation::calendar::{
     Calendar, PeriodIndex, first_full_period, period_end, period_of, period_start,
 };
-use crate::domain::reputation::formula::{ComponentCount, GrowthTenths, score_v1};
+use crate::domain::reputation::formula::{ComponentCount, GrowthTenths, ScoreMicros, score_v1};
 
 use super::reputation_projection::PROJECTION_LOCK;
 /// A period closes this long after its end, for transactions that started before it.
@@ -212,8 +212,11 @@ async fn write_generation(
     let scores: Vec<i64> = built.entries.iter().map(|(_, s)| *s).collect();
     sqlx::query(
         "INSERT INTO reputation_board_entries
-                (calendar, period, board, generation, rank, principal_id, score)
-         SELECT $1, $2, $3, $4, r, p, s FROM unnest($5::int[], $6::uuid[], $7::bigint[]) AS t(r, p, s)",
+                (calendar, period, board, generation, rank, principal_id, score, rating_micros)
+         SELECT $1, $2, $3, $4, r, p, s,
+                CASE WHEN $8 THEN coalesce((SELECT profile.score_micros FROM reputation_profiles profile
+                                             WHERE profile.principal_id=t.p), $9::bigint) END
+           FROM unnest($5::int[], $6::uuid[], $7::bigint[]) AS t(r, p, s)",
     )
     .bind(calendar.as_str())
     .bind(period.get())
@@ -222,6 +225,8 @@ async fn write_generation(
     .bind(&ranks)
     .bind(&principals)
     .bind(&scores)
+    .bind(board == Board::Growth && !closed)
+    .bind(ScoreMicros::BASELINE.get())
     .execute(&mut **tx)
     .await
     .map_err(classify)?;

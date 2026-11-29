@@ -1,0 +1,24 @@
+-- Isolated browser scenario. Seed projected facts and historical coverage; the real worker
+-- must build and qualify both open calendars before the browser can see any board.
+BEGIN;
+CREATE TEMP TABLE rep_people ON COMMIT DROP AS
+SELECT n, md5('vink-678-' || n)::uuid AS id, 'rep-' || n AS handle FROM generate_series(1,105) n;
+INSERT INTO principals(id,display_name)
+SELECT id, CASE WHEN n=1 THEN 'Bút danh rất dài của người viết về những ngày mưa trên phố' ELSE 'Tác giả ' || n END FROM rep_people;
+INSERT INTO principal_bindings(principal_id,authority,subject_id) SELECT id,'fixture',id::text FROM rep_people;
+INSERT INTO author_handle_names(handle,principal_id) SELECT handle,id FROM rep_people;
+INSERT INTO author_handle_names(handle,principal_id) SELECT 'rep-ten-cu',id FROM rep_people WHERE n=1;
+INSERT INTO author_profiles(principal_id,current_handle) SELECT id,handle FROM rep_people;
+UPDATE author_handle_rollout SET ready=true;
+UPDATE reputation_readiness SET ready_at=now()-interval '100 days',
+    week_start=(((now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date - DATE '1970-01-05') / 7),
+    month_start=extract(year FROM now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::bigint * 12
+        + extract(month FROM now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::bigint - 1;
+UPDATE reputation_statistics_state SET history_from=now()-interval '100 days';
+INSERT INTO reputation_profiles(principal_id,impact,contribution,score_micros,formula_version)
+SELECT id,1,0,1009539383,1 FROM rep_people WHERE n<=104;
+INSERT INTO reputation_ledger(calendar,period,component,actor_id,target_id,recipient_id,net)
+SELECT cal.name,cal.period,'impact',actor.id,gen_random_uuid(),recipient.id,1
+FROM reputation_readiness r CROSS JOIN LATERAL (VALUES ('week',r.week_start),('month',r.month_start)) cal(name,period)
+CROSS JOIN rep_people actor CROSS JOIN rep_people recipient WHERE actor.n BETWEEN 101 AND 103 AND recipient.n BETWEEN 1 AND 100;
+COMMIT;

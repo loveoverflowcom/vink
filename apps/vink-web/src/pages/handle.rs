@@ -112,6 +112,9 @@ fn render_profile(
                             own_relationships
                         />
                     </ProfileIdentity>
+                    {crate::api::reputation_reads_enabled().then(|| view! {
+                        <super::reputation::ProfileScore handle=author.handle.clone() />
+                    })}
                     {bio.map(|text| view! { <p class="vk-author-bio">{text}</p> })}
                     <section aria-labelledby="author-works-heading"
                         class="mt-vk-8 [&>.vk-ui-link]:inline-block [&>.vk-ui-link]:[margin-inline-end:var(--vk-space-3)]">

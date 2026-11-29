@@ -5,7 +5,8 @@
 [LayoutSpec Search và Xếp hạng](../discovery/search-reputation-r1.md) ghi P1=B,
 P2=A và gate mặc định tắt. PR 01 (#676/#677) sở hữu Search và điều hướng. PR 02
 ([#678](https://github.com/loveoverflowcom/vink/issues/678)) sở hữu điểm hồ sơ,
-bảng và điểm hiển thị additive trong cùng generation Growth. Trạng thái hiện
+bảng và điểm hiển thị additive trong cùng generation Growth. Worker lưu thêm
+`rating_micros` cho ứng viên Growth kỳ mở. Kỳ đóng giữ biểu diễn lịch sử. Trạng thái hiện
 hành của hợp đồng đọc và gate hiệu năng giữ theo registry bên dưới.
 
 Epic [#600](https://github.com/loveoverflowcom/vink/issues/600). Yêu cầu: [PRD §19](../../product/requirements.md#19-điểm-vink-reputation-v1)
