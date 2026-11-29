@@ -422,7 +422,10 @@ async fn recovery_rebuilds_ung_from_approved_comment_and_both_credit_machines(po
         vink.set_comment_endorsement(principal(actor), set_ung(1, true))
             .await,
     );
-    activate(&pool).await;
+    assert!(
+        matches!(reputation::set_activation(&pool,true,"resume").await.unwrap(),
+        ActivationChange::Changed(next) if next.active() && next.epoch()==2)
+    );
     assert!(matches!(
         recover(&pool, true).await.unwrap(),
         Recovery::Checkpoint {
