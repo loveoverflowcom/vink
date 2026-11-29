@@ -78,10 +78,18 @@ impl ReputationWorker {
                 break;
             }
             if tokio::time::Instant::now() >= refresh_at {
-                if let Err(error) =
-                    crate::persistence::reputation_statistics::refresh(&self.pool, false).await
-                {
-                    tracing::error!(%error, "reputation statistics refresh failed");
+                let started = tokio::time::Instant::now();
+                match crate::persistence::reputation_statistics::refresh(&self.pool, false).await {
+                    Ok(Some(report)) if report != Default::default() => tracing::info!(
+                        elapsed_ms = started.elapsed().as_millis() as u64,
+                        closed = report.closed,
+                        rebuilt = report.rebuilt,
+                        snapshots = report.snapshots,
+                        purged_periods = report.purged_periods,
+                        "reputation statistics refreshed"
+                    ),
+                    Err(error) => tracing::error!(%error, "reputation statistics refresh failed"),
+                    _ => {}
                 }
                 refresh_at = tokio::time::Instant::now() + Duration::from_secs(30);
             }

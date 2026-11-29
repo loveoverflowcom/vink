@@ -84,36 +84,193 @@ async fn full_population_rebuild_and_immutable_snapshots(pool: PgPool) {
         .unwrap();
     assert!(refresh(&pool, false).await.unwrap().unwrap().rebuilt >= 1);
     assert_eq!(board().await.unwrap()[0], Uuid::from_u128(2));
-}
 
-#[sqlx::test(migrations = "./migrations")]
-#[ignore = "explicit synthetic statistics benchmark"]
-async fn measure_statistics_refresh(pool: PgPool) {
-    let count: i32 = std::env::var("VINK_REPUTATION_BENCH_SIZE")
-        .unwrap_or_else(|_| "10000".into())
-        .parse()
-        .unwrap();
-    population(&pool, count).await;
-    let now = OffsetDateTime::now_utc();
-    sqlx::query("UPDATE reputation_readiness SET ready_at=$1, week_start=$2, month_start=$3")
-        .bind(now - time::Duration::weeks(3))
-        .bind(period_of(Calendar::Week, now).get() - 2)
-        .bind(period_of(Calendar::Month, now).get())
+    // Reconcile repairs this visible recipient's artificial profile drift. The previous closed
+    // result must cease to be current as soon as the repair commits.
+    sqlx::query("DELETE FROM reputation_current_log")
         .execute(&pool)
         .await
         .unwrap();
-    let start = Instant::now();
-    let initial = refresh(&pool, false).await.unwrap().unwrap();
-    let initial_ms = start.elapsed().as_millis();
-    let start = Instant::now();
-    let open = refresh(&pool, true).await.unwrap().unwrap();
-    println!(
-        "recipients={count} closed={} initial_open={} initial_ms={initial_ms} open={} open_ms={}",
-        initial.closed,
-        initial.snapshots,
-        open.snapshots,
-        start.elapsed().as_millis()
-    );
+    let drift = vink_app::persistence::reputation_projection::reconcile(&pool, true)
+        .await
+        .unwrap();
+    assert_eq!(drift.len(), 212);
+    assert!(refresh(&pool, false).await.unwrap().unwrap().rebuilt >= 1);
+    assert!(board().await.unwrap().is_empty());
+}
+
+/// Real worker process, default scheduler and no forced snapshots. Run explicitly on a scratch
+/// cluster. Seed the observed read-model cardinalities directly, outside the measured interval.
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "observes at least five minutes of real worker time"]
+async fn measure_statistics_worker(pool: PgPool) {
+    use sqlx::ConnectOptions;
+    use vink_app::domain::reputation::formula::{ComponentCount, score_v1};
+
+    let count = 10_000;
+    population(&pool, count).await;
+    sqlx::query("UPDATE principals SET created_at=now()-interval '60 days'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    vink_app::persistence::reputation::set_activation(
+        &pool,
+        true,
+        "synthetic worker qualification",
+    )
+    .await
+    .unwrap();
+    let now: OffsetDateTime = sqlx::query_scalar("SELECT now()")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let week = period_of(Calendar::Week, now).get();
+    let month = period_of(Calendar::Month, now).get();
+    let prior = week - 2;
+    let score = score_v1(ComponentCount::new(4).unwrap(), ComponentCount::ZERO).get();
+    sqlx::query("UPDATE reputation_profiles SET impact=4, score_micros=$1")
+        .bind(score)
+        .execute(&pool)
+        .await
+        .unwrap();
+    // Each recipient has one older impact and three distinct positive actors this week/month.
+    sqlx::query(
+        "INSERT INTO reputation_current_log
+            (recipient_id,component,actor_id,target_id,delta,accepted_at)
+        SELECT lpad(to_hex(r),32,'0')::uuid,'impact',
+               lpad(to_hex(1+(r+a-1)%$1),32,'0')::uuid,
+               lpad(to_hex(r),32,'0')::uuid,1,$2
+          FROM generate_series(1,$1) r CROSS JOIN generate_series(1,3) a",
+    )
+    .bind(count)
+    .bind(now)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO reputation_ledger(calendar,period,component,actor_id,target_id,recipient_id,net)
+        SELECT c.calendar,c.period,l.component,l.actor_id,l.target_id,l.recipient_id,1
+          FROM reputation_current_log l CROSS JOIN (VALUES ('week',$1::bigint),('month',$2::bigint)) c(calendar,period)")
+        .bind(week).bind(month).execute(&pool).await.unwrap();
+    sqlx::query("UPDATE reputation_readiness SET ready_at=$1,week_start=$2,month_start=$3")
+        .bind(now - time::Duration::weeks(3))
+        .bind(prior)
+        .bind(month)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let marker = Uuid::new_v4();
+    let accepted: OffsetDateTime = sqlx::query_scalar(
+        "INSERT INTO reputation_events
+        (kind,activation_epoch,accepted_at,work_id,work_public) VALUES ('work',1,now(),$1,true)
+        RETURNING accepted_at",
+    )
+    .bind(marker)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    // Even on a failed assertion, terminate only the worker launched for this test.
+    struct Worker(std::process::Child);
+    impl Drop for Worker {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+    let mut worker = Worker(super::outbox::spawn_worker(
+        pool.connect_options().to_url_lossy().as_str(),
+        "local",
+    ));
+    let started = Instant::now();
+    let mut applied = false;
+    let mut rebuilt = false;
+    loop {
+        assert!(worker.0.try_wait().unwrap().is_none(), "worker exited");
+        if !applied {
+            let seen: Option<OffsetDateTime> = sqlx::query_scalar(
+                "SELECT clock_timestamp() FROM reputation_work_facts WHERE work_id=$1 AND work_public")
+                .bind(marker).fetch_optional(&pool).await.unwrap();
+            if let Some(at) = seen {
+                println!(
+                    "marker_accepted={accepted} applied_observed={at} startup_close_lag_upper_ms={}",
+                    (at - accepted).whole_milliseconds()
+                );
+                // The worker runs refresh before consume_batch on startup. Request an exact
+                // closed rebuild without invalidating the open snapshots' normal schedule.
+                assert_eq!(
+                    sqlx::query(
+                        "UPDATE reputation_periods SET stale=true
+                    WHERE calendar='week' AND period=$1 AND closed_at IS NOT NULL"
+                    )
+                    .bind(prior)
+                    .execute(&pool)
+                    .await
+                    .unwrap()
+                    .rows_affected(),
+                    1
+                );
+                applied = true;
+            }
+        }
+        if applied && !rebuilt {
+            rebuilt = sqlx::query_scalar(
+                "SELECT version>=2 AND NOT stale FROM reputation_periods
+                WHERE calendar='week' AND period=$1",
+            )
+            .bind(prior)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            if rebuilt {
+                println!(
+                    "closed_rebuild_observed_ms={}",
+                    started.elapsed().as_millis()
+                );
+            }
+        }
+        let generations: Vec<(i64,OffsetDateTime,i32,i64)> = sqlx::query_as(
+            "SELECT g.generation,g.as_of,g.candidates,count(e.rank) FROM reputation_board_generations g
+             JOIN reputation_board_entries e USING(calendar,period,board,generation)
+             WHERE g.calendar='week' AND g.period=$1 AND g.board='growth' AND NOT g.closed
+             GROUP BY g.calendar,g.period,g.board,g.generation ORDER BY g.generation")
+            .bind(week).fetch_all(&pool).await.unwrap();
+        if generations.len() >= 2 {
+            assert!(applied && rebuilt);
+            let (first, second) = (generations[0], generations[1]);
+            assert_eq!(
+                (first.0, second.0, first.2, second.2, first.3, second.3),
+                (1, 2, count, count, 150, 150)
+            );
+            println!(
+                "profiles={count} current_log=30000 ledger=60000 week={week} month={month} generations={generations:?} cadence_ms={}",
+                (second.1 - first.1).whole_milliseconds()
+            );
+            break;
+        }
+        assert!(
+            started.elapsed() < Duration::from_secs(750),
+            "two worker generations not observed"
+        );
+        tokio::time::sleep(if applied {
+            Duration::from_secs(1)
+        } else {
+            Duration::from_millis(25)
+        })
+        .await;
+    }
+    let _ = std::process::Command::new("kill")
+        .args(["-TERM", &worker.0.id().to_string()])
+        .status()
+        .unwrap();
+    assert!(worker.0.wait().unwrap().success());
+    let mut logs = String::new();
+    std::io::Read::read_to_string(&mut worker.0.stderr.take().unwrap(), &mut logs).unwrap();
+    for line in logs
+        .lines()
+        .filter(|line| line.contains("reputation statistics refreshed"))
+    {
+        println!("{line}");
+    }
 }
 
 #[sqlx::test(migrations = "./migrations")]
@@ -154,6 +311,50 @@ async fn growth_actor_gate_generation_and_expiry(pool: PgPool) {
     .await
     .unwrap();
     assert_eq!(entries, vec![(2, 96)]);
+    let digest = || {
+        sqlx::query_scalar::<_,String>(
+        "SELECT md5(row_to_json(g)::text || row_to_json(e)::text)
+         FROM reputation_board_generations g JOIN reputation_board_entries e USING(calendar, period, board, generation)
+         WHERE g.calendar='week' AND g.board='growth' AND g.period=$1 AND g.generation=2").bind(week).fetch_one(&pool)
+    };
+    let issued = digest().await.unwrap();
+    // Exactly three distinct actors qualified. DEL-05 immediately invalidates visibility, then
+    // the next generation withholds the recipient without debiting the historical ledger.
+    sqlx::query(
+        "INSERT INTO account_deletions(account_id,operation_id,accepted_at,principal_id)
+                 VALUES(gen_random_uuid(),gen_random_uuid(),now(),$1)",
+    )
+    .bind(Uuid::from_u128(3))
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert!(sqlx::query_scalar::<_,bool>(
+        "SELECT g.visibility <> s.visibility FROM reputation_board_generations g CROSS JOIN reputation_statistics_state s
+         WHERE g.calendar='week' AND g.board='growth' AND g.period=$1 AND g.generation=2")
+        .bind(week).fetch_one(&pool).await.unwrap());
+    refresh(&pool, false).await.unwrap();
+    assert_eq!(digest().await.unwrap(), issued);
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM reputation_board_entries
+        WHERE calendar='week' AND period=$1 AND board='growth' AND generation=3"
+        )
+        .bind(week)
+        .fetch_one(&pool)
+        .await
+        .unwrap(),
+        0
+    );
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>(
+            "SELECT sum(net) FROM reputation_ledger WHERE calendar='week' AND period=$1"
+        )
+        .bind(week)
+        .fetch_one(&pool)
+        .await
+        .unwrap(),
+        4
+    );
     assert_eq!(
         sqlx::query_scalar::<_, i64>("SELECT count(*) FROM reputation_ledger WHERE period=$1")
             .bind(week - 53)
@@ -166,4 +367,175 @@ async fn growth_actor_gate_generation_and_expiry(pool: PgPool) {
         refresh(&pool, false).await.unwrap().unwrap().purged_periods,
         0
     );
+}
+
+#[sqlx::test(migrations = false)]
+async fn upgraded_s04_database_starts_at_separate_full_boundaries(pool: PgPool) {
+    use vink_app::domain::reputation::calendar::first_full_period;
+    use vink_app::persistence::{MIGRATOR, migrate};
+    let before = MIGRATOR
+        .migrations
+        .iter()
+        .filter(|m| m.version < REPUTATION_STATISTICS_MIGRATION)
+        .cloned()
+        .collect();
+    vink_store_postgres::migrate(&pool, &sqlx::migrate::Migrator::with_migrations(before))
+        .await
+        .unwrap();
+    population(&pool, 4).await;
+    sqlx::query("UPDATE reputation_readiness SET ready_at=now()-interval '2 months',week_start=0,month_start=0")
+        .execute(&pool).await.unwrap();
+    assert_eq!(
+        migrate(&pool).await.unwrap().applied,
+        [
+            REPUTATION_STATISTICS_MIGRATION,
+            REPUTATION_COVERAGE_MIGRATION
+        ]
+    );
+    let from: OffsetDateTime =
+        sqlx::query_scalar("SELECT history_from FROM reputation_statistics_coverage")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    for cal in Calendar::ALL {
+        assert!(first_full_period(cal, from) > period_of(cal, from));
+    }
+    assert_eq!(refresh(&pool, true).await.unwrap().unwrap().snapshots, 0);
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM reputation_periods")
+            .fetch_one(&pool)
+            .await
+            .unwrap(),
+        0
+    );
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM reputation_profiles")
+            .fetch_one(&pool)
+            .await
+            .unwrap(),
+        4
+    );
+    assert!(migrate(&pool).await.unwrap().applied.is_empty());
+    sqlx::raw_sql(include_str!(
+        "../../migrations-rollback/20261210010000_reputation_coverage.down.sql"
+    ))
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::raw_sql(include_str!(
+        "../../migrations-rollback/20261210000000_reputation_statistics.down.sql"
+    ))
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        migrate(&pool).await.unwrap().applied,
+        [
+            REPUTATION_STATISTICS_MIGRATION,
+            REPUTATION_COVERAGE_MIGRATION
+        ]
+    );
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn coverage_stops_when_producers_stop_even_after_reactivation(pool: PgPool) {
+    use vink_app::persistence::reputation::set_activation;
+    population(&pool, 1).await;
+    set_activation(&pool, true, "test coverage start")
+        .await
+        .unwrap();
+    let now = OffsetDateTime::now_utc();
+    let week = period_of(Calendar::Week, now).get();
+    sqlx::query("UPDATE reputation_readiness SET ready_at=$1,week_start=$2,month_start=$3")
+        .bind(now - time::Duration::weeks(3))
+        .bind(week - 2)
+        .bind(period_of(Calendar::Month, now).get())
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(refresh(&pool, false).await.unwrap().unwrap().snapshots, 2);
+    set_activation(&pool, false, "test coverage gap")
+        .await
+        .unwrap();
+    set_activation(&pool, true, "test new producer epoch")
+        .await
+        .unwrap();
+    let next = refresh(&pool, true).await.unwrap().unwrap();
+    assert_eq!(next.snapshots, 0);
+    assert!(next.rebuilt >= 1);
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM reputation_board_generations g
+        JOIN reputation_statistics_state s USING(visibility) WHERE NOT closed"
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap(),
+        0
+    );
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn correction_restates_closed_rating_after_actor_retirement(pool: PgPool) {
+    use vink_app::persistence::reputation_projection::{
+        CorrectionOutcome, CorrectionScope, correct,
+    };
+    population(&pool, 4).await;
+    let now = OffsetDateTime::now_utc();
+    let week = period_of(Calendar::Week, now).get();
+    let prior = week - 2;
+    let end = period_start(Calendar::Week, PeriodIndex::new(prior + 1)).unwrap();
+    let actor = Uuid::from_u128(1);
+    let recipient = Uuid::from_u128(4);
+    let target = Uuid::new_v4();
+    sqlx::query("UPDATE reputation_readiness SET ready_at=$1,week_start=$2,month_start=$3")
+        .bind(end - time::Duration::weeks(1))
+        .bind(prior)
+        .bind(period_of(Calendar::Month, now).get())
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "UPDATE reputation_profiles SET impact=0,score_micros=1000000000 WHERE principal_id=$1",
+    )
+    .bind(recipient)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO reputation_entitlements
+        (component,actor_id,target_id,work_id,recipient_id,effective,terminal,week_state,month_state)
+        VALUES('impact',$1,$2,$2,$3,false,true,'burned','burned')")
+        .bind(actor).bind(target).bind(recipient).execute(&pool).await.unwrap();
+    sqlx::query("INSERT INTO reputation_current_log (component,actor_id,target_id,recipient_id,delta,accepted_at)
+        VALUES('impact',$1,$2,$3,1,$4),('impact',$1,$2,$3,-1,$5)")
+        .bind(actor).bind(target).bind(recipient).bind(end-time::Duration::days(1)).bind(end).execute(&pool).await.unwrap();
+    sqlx::query("INSERT INTO reputation_ledger (component,actor_id,target_id,recipient_id,calendar,period,net)
+        VALUES('impact',$1,$2,$3,'week',$4,1)")
+        .bind(actor).bind(target).bind(recipient).bind(prior).execute(&pool).await.unwrap();
+    let visible = || {
+        sqlx::query_scalar::<_,bool>("SELECT EXISTS (SELECT FROM reputation_board_entries e
+        JOIN reputation_periods p USING(calendar,period) WHERE calendar='week' AND period=$1 AND e.board='rating'
+        AND e.generation=p.version AND e.principal_id=$2 AND e.score=1009539383)")
+        .bind(prior).bind(recipient).fetch_one(&pool)
+    };
+    refresh(&pool, false).await.unwrap();
+    assert!(visible().await.unwrap());
+    let scope = CorrectionScope::Pair { actor, recipient };
+    assert_eq!(
+        correct(&pool, "retired", scope, "fixture approved correction", true)
+            .await
+            .unwrap(),
+        CorrectionOutcome::Applied {
+            entitlements: 1,
+            ledger_rows: 1
+        }
+    );
+    assert_eq!(
+        correct(&pool, "retired", scope, "fixture approved correction", true)
+            .await
+            .unwrap(),
+        CorrectionOutcome::AlreadyApplied
+    );
+    assert!(refresh(&pool, false).await.unwrap().unwrap().rebuilt >= 1);
+    assert!(!visible().await.unwrap());
 }

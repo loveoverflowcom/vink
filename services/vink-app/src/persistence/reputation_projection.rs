@@ -310,8 +310,32 @@ async fn change(
         (Calendar::Week, applied.week),
         (Calendar::Month, applied.month),
     ] {
-        let oldest = period_of(calendar, ready.processing_at).get() - calendar.retained();
-        if step.period.is_some_and(|period| period.get() >= oldest) {
+        let open = period_of(calendar, ready.processing_at).get();
+        let oldest = open - calendar.retained();
+        let accepted = period_of(calendar, at);
+        let Some(period) = step.period else { continue };
+        if accepted < period && (step.delta != 0 || applied.current != CurrentDelta::None) {
+            // The authority order progressed but its transaction clock crossed a boundary
+            // backwards. The core keeps its monotone state for subsequent inputs. There is no
+            // provable distribution of this change across the intervening period ends.
+            let added = sqlx::query(
+                "INSERT INTO reputation_period_gaps(calendar,period)
+                SELECT $1,n FROM generate_series($2::bigint,$3::bigint) n ON CONFLICT DO NOTHING",
+            )
+            .bind(calendar.as_str())
+            .bind(accepted.get().max(oldest))
+            .bind(period.get().min(open))
+            .execute(&mut **tx)
+            .await
+            .map_err(classify)?
+            .rows_affected();
+            if added != 0 {
+                sqlx::query("UPDATE reputation_statistics_state SET visibility=visibility+1")
+                    .execute(&mut **tx)
+                    .await
+                    .map_err(classify)?;
+            }
+        } else if accepted == period && period.get() >= oldest {
             ledger(tx, calendar, step, key, recipient).await?;
         }
     }
@@ -574,9 +598,7 @@ async fn apply_event(
             let selected = required(event.selected, "event selection", id)?;
             let order = required(event.accepted_order, "event order", id)?;
             let public = required(event.work_public, "event work context", id)?;
-            ensure_mature(tx, actor, at, ready).await?;
             if event.kind == "tham" {
-                set_work_facts(tx, work, public, Some(event.hidden_revision_id)).await?;
                 let revision = required(event.revision_id, "event revision", id)?;
                 let stored: Option<i64> = sqlx::query_scalar(
                     "SELECT accepted_order FROM reputation_anchors
@@ -591,6 +613,8 @@ async fn apply_event(
                 if stored.is_some_and(|stored| stored >= order) {
                     return Ok(()); // Already reflected (backfill or replay).
                 }
+                ensure_mature(tx, actor, at, ready).await?;
+                set_work_facts(tx, work, public, Some(event.hidden_revision_id)).await?;
                 sqlx::query(
                     "INSERT INTO reputation_anchors
                             (actor_id, work_id, revision_id, selected, accepted_order)
@@ -613,20 +637,8 @@ async fn apply_event(
                 };
                 change(tx, key, recipient, work, Cause::Community, at, ready, None).await
             } else {
-                set_work_facts(tx, work, public, None).await?;
                 let comment = required(event.comment_id, "event comment", id)?;
                 let comment_public = required(event.comment_public, "event comment context", id)?;
-                sqlx::query(
-                    "INSERT INTO reputation_comment_facts (comment_id, work_id, comment_public)
-                     VALUES ($1, $2, $3)
-                     ON CONFLICT (comment_id) DO UPDATE SET comment_public = EXCLUDED.comment_public",
-                )
-                .bind(comment)
-                .bind(work)
-                .bind(comment_public)
-                .execute(&mut **tx)
-                .await
-                .map_err(classify)?;
                 let key = Key {
                     component: Component::Contribution,
                     actor,
@@ -638,6 +650,19 @@ async fn apply_event(
                 {
                     return Ok(());
                 }
+                ensure_mature(tx, actor, at, ready).await?;
+                set_work_facts(tx, work, public, None).await?;
+                sqlx::query(
+                    "INSERT INTO reputation_comment_facts (comment_id, work_id, comment_public)
+                     VALUES ($1, $2, $3)
+                     ON CONFLICT (comment_id) DO UPDATE SET comment_public = EXCLUDED.comment_public",
+                )
+                .bind(comment)
+                .bind(work)
+                .bind(comment_public)
+                .execute(&mut **tx)
+                .await
+                .map_err(classify)?;
                 change(
                     tx,
                     key,
@@ -1107,6 +1132,13 @@ pub async fn reconcile(pool: &PgPool, fix: bool) -> Result<Vec<Drift>, StoreErro
             });
         }
     }
+    if fix && !drift.is_empty() {
+        // Closed ratings also use current counts to reconstruct the score at the boundary.
+        sqlx::query("UPDATE reputation_statistics_state SET visibility = visibility + 1")
+            .execute(&mut *tx)
+            .await
+            .map_err(classify)?;
+    }
     tx.commit().await.map_err(classify)?;
     Ok(drift)
 }
@@ -1208,23 +1240,23 @@ pub async fn correct(
             CorrectionOutcome::KeyReused
         });
     }
-    let targets: Vec<(String, Uuid, Uuid, Uuid, Uuid)> = match scope {
+    let targets: Vec<(String, Uuid, Uuid, Uuid, Uuid, bool)> = match scope {
         CorrectionScope::Entitlement {
             component,
             actor,
             target,
         } => sqlx::query_as(
-            "SELECT component, actor_id, target_id, recipient_id, work_id
+            "SELECT component, actor_id, target_id, recipient_id, work_id, terminal
                FROM reputation_entitlements
-              WHERE component = $1 AND actor_id = $2 AND target_id = $3 AND NOT terminal",
+              WHERE component = $1 AND actor_id = $2 AND target_id = $3",
         )
         .bind(component.as_str())
         .bind(actor)
         .bind(target),
         CorrectionScope::Pair { actor, recipient } => sqlx::query_as(
-            "SELECT component, actor_id, target_id, recipient_id, work_id
+            "SELECT component, actor_id, target_id, recipient_id, work_id, terminal
                FROM reputation_entitlements
-              WHERE actor_id = $1 AND recipient_id = $2 AND NOT terminal
+              WHERE actor_id = $1 AND recipient_id = $2
               ORDER BY component, target_id",
         )
         .bind(actor)
@@ -1235,7 +1267,7 @@ pub async fn correct(
     .map_err(classify)?;
     let mut ledger_rows = 0i64;
     let mut keys = Vec::with_capacity(targets.len());
-    for (component, actor, target, recipient, work) in &targets {
+    for (component, actor, target, recipient, work, terminal) in &targets {
         let rows: i64 = sqlx::query_scalar(
             "SELECT count(*) FROM reputation_ledger
               WHERE component = $1 AND actor_id = $2 AND target_id = $3",
@@ -1246,6 +1278,21 @@ pub async fn correct(
         .fetch_one(&mut *tx)
         .await
         .map_err(classify)?;
+        if *terminal && rows == 0 {
+            let has_history: bool = sqlx::query_scalar(
+                "SELECT EXISTS (SELECT FROM reputation_current_log
+                    WHERE component=$1 AND actor_id=$2 AND target_id=$3)",
+            )
+            .bind(component)
+            .bind(actor)
+            .bind(target)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(classify)?;
+            if !has_history {
+                continue;
+            }
+        }
         ledger_rows += rows;
         keys.push((
             Key {

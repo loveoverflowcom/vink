@@ -26,7 +26,7 @@ use super::postgres::classify;
 use crate::application::ports::StoreError;
 use crate::domain::ids::PrincipalId;
 use crate::domain::reputation::board::{
-    BOARD_SIZE, CLOSED_RESERVE, GrowthKey, RatingKey, qualify_growth, rating_admits,
+    BOARD_SIZE, CLOSED_RESERVE, GrowthKey, GrowthQualification, RatingKey, rating_admits,
 };
 use crate::domain::reputation::calendar::{
     Calendar, PeriodIndex, first_full_period, period_end, period_of, period_start,
@@ -147,8 +147,10 @@ async fn growth(
     calendar: Calendar,
     period: PeriodIndex,
 ) -> Result<Built, StoreError> {
-    let rows: Vec<(Uuid, Uuid, i64, i64)> = sqlx::query_as(
-        "SELECT l.recipient_id, l.actor_id,
+    let rows: Vec<(Uuid, bool, i64, i64)> = sqlx::query_as(
+        "SELECT l.recipient_id,
+                NOT EXISTS (SELECT FROM account_deletions d WHERE d.principal_id = l.actor_id)
+                AND NOT EXISTS (SELECT FROM reputation_principal_facts f WHERE f.principal_id = l.actor_id AND f.deleted),
                 coalesce(sum(l.net) FILTER (WHERE l.component = 'impact'), 0)::bigint,
                 coalesce(sum(l.net) FILTER (WHERE l.component = 'contribution'), 0)::bigint
            FROM reputation_ledger l
@@ -161,19 +163,18 @@ async fn growth(
     .fetch_all(&mut **tx)
     .await
     .map_err(classify)?;
-    let mut per_recipient: BTreeMap<Uuid, Vec<(PrincipalId, GrowthTenths)>> = BTreeMap::new();
-    for (recipient, actor, impact, contribution) in rows {
+    let mut per_recipient: BTreeMap<Uuid, GrowthQualification> = BTreeMap::new();
+    for (recipient, eligible, impact, contribution) in rows {
         let net = GrowthTenths::of(impact, contribution)
             .map_err(|_| integrity("growth overflow", recipient))?;
         per_recipient
             .entry(recipient)
-            .or_default()
-            .push((PrincipalId::from_uuid(actor), net));
+            .or_insert(GrowthQualification::EMPTY)
+            .add_actor(net, eligible)
+            .map_err(|_| integrity("growth overflow", recipient))?;
     }
     let mut keys = Vec::new();
-    for (recipient, nets) in per_recipient {
-        let qualification =
-            qualify_growth(nets).map_err(|_| integrity("growth overflow", recipient))?;
+    for (recipient, qualification) in per_recipient {
         if qualification.admits() {
             keys.push(GrowthKey {
                 growth: qualification.total,
@@ -282,12 +283,12 @@ pub async fn refresh(
     if !locked {
         return Ok(None);
     }
-    let starts: (Option<i64>, Option<i64>, Option<OffsetDateTime>) =
-        sqlx::query_as("SELECT week_start, month_start, history_from FROM reputation_readiness CROSS JOIN reputation_statistics_state")
+    let coverage: (Option<i64>, Option<i64>, Option<OffsetDateTime>, Option<OffsetDateTime>) =
+        sqlx::query_as("SELECT week_start, month_start, history_from, history_until FROM reputation_statistics_coverage")
             .fetch_one(&mut *tx)
             .await
             .map_err(classify)?;
-    let (Some(week_start), Some(month_start), history_from) = starts else {
+    let (Some(week_start), Some(month_start), history_from, history_until) = coverage else {
         return Ok(None);
     };
     let now: OffsetDateTime = sqlx::query_scalar("SELECT now()")
@@ -304,8 +305,11 @@ pub async fn refresh(
         let open = period_of(calendar, now);
         let oldest = PeriodIndex::new(open.get() - calendar.retained());
         let first = if start > oldest { start } else { oldest };
+        let last_covered = history_until.map_or(open, |gap| {
+            PeriodIndex::new(period_of(calendar, gap).get() - 1)
+        });
         let mut p = first;
-        while p <= open {
+        while p <= open.min(last_covered) {
             let (Some(starts_at), Some(ends_at)) =
                 (period_start(calendar, p), period_end(calendar, p))
             else {
@@ -329,7 +333,8 @@ pub async fn refresh(
         }
         let due: Vec<(i64, OffsetDateTime, bool)> = sqlx::query_as(
             "SELECT period, ends_at, closed_at IS NOT NULL FROM reputation_periods p
-              WHERE calendar = $1 AND period < $2 AND period >= $5
+              WHERE calendar = $1 AND period < $2 AND period BETWEEN $5 AND $6
+                AND NOT EXISTS (SELECT FROM reputation_period_gaps x WHERE x.calendar=p.calendar AND x.period=p.period)
                 AND ((closed_at IS NULL AND ends_at <= $3) OR stale OR EXISTS (
                     SELECT FROM reputation_board_generations g CROSS JOIN reputation_statistics_state s
                      WHERE g.calendar=p.calendar AND g.period=p.period AND g.board='rating'
@@ -341,6 +346,7 @@ pub async fn refresh(
         .bind(now - GRACE)
         .bind(REBUILDS_PER_REFRESH)
         .bind(first.get())
+        .bind(last_covered.get())
         .fetch_all(&mut *tx)
         .await
         .map_err(classify)?;
@@ -379,9 +385,10 @@ pub async fn refresh(
                 report.closed += 1;
             }
         }
-        if open >= start {
-            let last: Option<OffsetDateTime> = sqlx::query_scalar(
-                "SELECT max(as_of) FROM reputation_board_generations
+        if open >= start && open <= last_covered {
+            let (last, gap): (Option<OffsetDateTime>, bool) = sqlx::query_as(
+                "SELECT max(as_of), EXISTS (SELECT FROM reputation_period_gaps WHERE calendar=$1 AND period=$2)
+                 FROM reputation_board_generations
                   WHERE calendar = $1 AND period = $2 AND NOT closed
                     AND visibility = (SELECT visibility FROM reputation_statistics_state)",
             )
@@ -390,7 +397,7 @@ pub async fn refresh(
             .fetch_one(&mut *tx)
             .await
             .map_err(classify)?;
-            if force_snapshot || last.is_none_or(|last| now - last >= SNAPSHOT_EVERY) {
+            if !gap && (force_snapshot || last.is_none_or(|last| now - last >= SNAPSHOT_EVERY)) {
                 let rating = current_rating(&mut tx).await?;
                 write_generation(&mut tx, calendar, open, Board::Rating, now, false, rating)
                     .await?;
@@ -402,6 +409,7 @@ pub async fn refresh(
         }
         // Retention (Q15): nothing older than the retained closed periods is served or kept.
         for statement in [
+            "DELETE FROM reputation_period_gaps WHERE ctid IN (SELECT ctid FROM reputation_period_gaps WHERE calendar=$1 AND period<$2 LIMIT 64)",
             "DELETE FROM reputation_board_generations WHERE ctid IN (SELECT ctid FROM reputation_board_generations WHERE calendar = $1 AND period < $2 LIMIT 32)",
             "DELETE FROM reputation_ledger WHERE ctid IN (SELECT ctid FROM reputation_ledger WHERE calendar = $1 AND period < $2 LIMIT 2000)",
         ] {
