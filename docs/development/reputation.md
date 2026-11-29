@@ -268,6 +268,19 @@ Mỗi ô có 2.000 lượt ghi. Trước tối ưu, cùng ma trận đo +21,16% 
 
 Trace 10k dùng lại đúng lịch phát trước/sau tối ưu. Sau tối ưu, p95 thời gian từ lúc gửi đến nhận xong response tăng 4,75% khi gộp mẫu. Bốn trong năm cặp block vượt +5%. Ở 100k, replay đo 1.524 → 1.892 µs (+24,15%) và cả năm cặp đều vượt +5%. Tải phát thực khác nhau dù mỗi cell hoàn tất đủ 400 ghi và 600 đọc. Tại 10k, trace đặt 1.888 ghi/s, trung vị thực phát OFF/đầy đủ là 1.779/1.564 ghi/s. p50/p95 phát trễ là 8,414/28,150 ms và 22,508/44,311 ms. p95 từ lịch tới nhận xong là 28,898/45,197 ms. Tại 100k, mục tiêu 1.873 ghi/s, thực phát 1.842/1.540 ghi/s. p50/p95 phát trễ là 3,649/7,712 ms và 24,182/46,711 ms. p95 từ lịch tới nhận xong là 8,494/47,565 ms. Khi tắt instrumentation SQL/I/O và chạy lại đúng harness cũ, p95 producer riêng tăng 2,36%, còn mixed tăng 32,48% ở 10k và 31,24% ở 100k. Gate tải hỗn hợp còn mở. Bước kỹ thuật tiếp theo là đo thời gian chờ lấy connection, thời gian gửi/nhận từng câu SQL trong một request và chi phí scan roster theo trang trước khi quyết định gộp thêm các bước đọc hoặc thay đổi cách áp batch.
 
+### Thời gian lấy kết nối và từng câu SQL ở request ghi
+
+Trên PostgreSQL scratch 17, chạy lại cùng ma trận 10k, bốn luồng Tokio, lịch liên tục. Đặt `VINK_BENCH_WRITE_TIMING=1` cho một lượt riêng để ghi thời gian SQLx vào bộ nhớ trong từng PUT đo. Xuất dữ liệu sau khi worker đã xử lý xong. Chạy lại cùng lệnh khi bỏ biến môi trường để đo p95 của đường ghi bình thường.
+
+```sh
+VINK_BENCH_WRITE_TIMING=1 python3 services/vink-app/bench/reputation-http/matrix.py --authors 10000 --runtime multi --schedule closed --output ../evidence/trace10
+python3 -B services/vink-app/bench/reputation-http/write_report.py ../evidence/trace10
+```
+
+Trên runtime `b5e23e27`, mỗi cấu hình có 2.000 PUT. p95 acquire (gồm cả kiểm tra kết nối của SQLx) từ 73,5 µs ở OFF lên 80,1 µs khi chạy đủ producer, worker và API đọc. Pool App dùng tối đa 7/10 kết nối, mọi PUT ở hai cấu hình bắt đầu khi còn kết nối rảnh. p95 tổng thời gian các câu SQL trong cùng PUT từ 1.333,3 lên 1.661,9 µs. Trong 20 PUT chậm nhất mỗi cell, thời gian HTTP trung bình tăng 435,1 µs, gồm 11,6 µs acquire, 333,1 µs SQL, 69,9 µs còn lại ở server và 20,5 µs ở ngoài middleware. Trong phần SQL, INSERT outbox tăng 89,8 µs. Subscriber của tiến trình nhận sự kiện SQLx, chỉ ghi số liệu cho PUT có mã ghép mẫu. Thời gian SQLx gồm thời gian PostgreSQL thực thi, truyền và đợi executor. Mẫu này chưa tách được ba phần đó.
+
+Ở lượt đối chứng tắt probe, p95 ghi OFF/đầy đủ là 1.716/1.894 µs (+10,37%), từng cặp block lần lượt +22,10%, +19,20%, +22,29%, −15,18%, +22,18%. Trung vị tốc độ phát thực là 1.896/1.535 lượt ghi/s. Một thử nghiệm chỉ chuyển trang yêu cầu từ PostgreSQL về App sau khi vẫn kiểm toàn bộ roster đã giảm p95 HTTP bảng từ 1.212 xuống 1.111 µs. Trong cùng thử nghiệm, p95 ghi OFF/đầy đủ là 1.580/1.882 µs (+19,11%), cả năm cặp vượt +5%, tốc độ thực 1.835/1.589 lượt ghi/s. Mỗi 200 lần đọc roster vẫn chạm khoảng 60.800 buffer cache, thời gian thực thi SQL trung bình mỗi cell từ 29,36 lên 30,28 ms. Đã bỏ thử nghiệm này. Lượt 100k mới là `NOT_RUN`. Bằng chứng 100k ở lượt trước và quyết định AC-07 vẫn giữ theo SHA đã đo. Hướng cần chủ sở hữu quyết định là giảm số lượt SQL trong giao dịch nguồn hoặc thiết kế lại cách áp batch của worker với phép đo đồng thời chi phí nguồn, độ trễ và recovery.
+
 ## 5. Acceptance của epic theo lát
 
 | AC (#600) | Lát chịu trách nhiệm |

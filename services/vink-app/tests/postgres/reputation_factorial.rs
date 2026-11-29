@@ -43,6 +43,9 @@ impl Arm {
     }
 }
 
+#[path = "write_timing.rs"]
+mod write_timing;
+
 async fn streams(
     addr: SocketAddr,
     arm: Arm,
@@ -50,6 +53,7 @@ async fn streams(
     count: usize,
     schedule: &[Vec<u64>],
 ) -> Vec<Value> {
+    let profile_writes = order == 21 && std::env::var_os("VINK_BENCH_WRITE_TIMING").is_some();
     let barrier = Arc::new(tokio::sync::Barrier::new(6));
     let origin = Arc::new(std::sync::OnceLock::<Instant>::new());
     let mut tasks = Vec::new();
@@ -71,7 +75,11 @@ async fn streams(
                         tokio::time::sleep_until(due.into()).await;
                     }
                 }
-                let req = traffic_request(kind, (i + 1) as u128, order, j);
+                let mut req = traffic_request(kind, (i + 1) as u128, order, j);
+                if profile_writes && kind == "write" {
+                    req.headers_mut()
+                        .insert("x-bench-write", (i * count + j).into());
+                }
                 let sent = Instant::now();
                 let resp = send.send_request(req).await.unwrap();
                 let status = resp.status();
@@ -167,11 +175,32 @@ async fn window(pool: PgPool, size: i32, arm: Arm) {
             vink_store_postgres::PoolSettings::serving(name),
         )
     };
-    let app_db = serving("648 app").await.unwrap();
+    let probe = std::env::var_os("VINK_BENCH_WRITE_TIMING").map(|_| write_timing::Probe::default());
+    let app_db = if probe.is_some() {
+        let settings = vink_store_postgres::PoolSettings::serving("648 app");
+        let options = pool
+            .connect_options()
+            .as_ref()
+            .clone()
+            .application_name(settings.application_name);
+        PgPoolOptions::new()
+            .max_connections(settings.max_connections)
+            .acquire_timeout(settings.acquire_timeout)
+            .acquire_time_level("debug".parse().unwrap())
+            .connect_with(options)
+            .await
+            .unwrap()
+    } else {
+        serving("648 app").await.unwrap()
+    };
     let worker_db = serving("648 worker").await.unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let router = public_router(&app_db, true);
+    let router = match &probe {
+        Some(probe) => probe.router(router, app_db.clone()),
+        None => router,
+    };
     let server = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
     // Each arm begins after identical warm source commands and with zero outstanding debt.
     // Leave the OFF producer in its original, never-activated epoch.
@@ -246,6 +275,9 @@ async fn window(pool: PgPool, size: i32, arm: Arm) {
         "wal_bytes":wal,"before":before,"after":after,"cpu_s":cpu,"max_sampled_age_ms":age,
         "sampled_states":waits,"samples":samples,"applied":n,"remaining":remaining,"streams":requests})
     );
+    if let Some(probe) = probe {
+        probe.report();
+    }
     statement_profile(&pool).await;
     server.abort();
     let _ = server.await;
