@@ -738,3 +738,6 @@ async fn stop_with_older_transaction_clock_fences_a_committed_backfill(pool: PgP
 
 #[path = "reputation_recovery.rs"]
 mod recovery;
+
+#[path = "reputation_batch.rs"]
+mod batch;

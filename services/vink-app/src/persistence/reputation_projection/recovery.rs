@@ -73,6 +73,7 @@ async fn replay_witnessed_starts(
                  WHERE (s.actor_id,s.comment_id)=(ev.actor_id,ev.comment_id) AND s.selected
                    AND s.version=2 AND s.accepted_order>=ev.accepted_order)))
           ORDER BY ev.kind,ev.actor_id,ev.work_id,ev.comment_id,ev.id) first_on ORDER BY id").bind(epoch).execute(&mut **tx).await.map_err(classify)?;
+    let mut batch = ProjectionBatch::new(ready);
     let mut replayed = 0;
     loop {
         let events: Vec<EventRow> = sqlx::query_as("FETCH FORWARD 128 FROM witnessed_starts")
@@ -83,10 +84,11 @@ async fn replay_witnessed_starts(
             break;
         }
         for event in events {
-            apply_event(tx, &event, ready, None).await?;
+            apply_event(tx, &event, &mut batch, None).await?;
             replayed += 1;
         }
     }
+    batch.finish(tx).await?;
     Ok(replayed)
 }
 
