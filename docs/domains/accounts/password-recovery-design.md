@@ -30,10 +30,12 @@ Screen #page-account — giữ trang Tôi, Giao diện và điều hướng
   Region #account-email — email đã xác minh, chỉ đọc trong đúng phiên
 ```
 
-**Hierarchy/sizing.** Giữ baseline của Auth: một nhiệm vụ chính/bước, form tối đa 28rem, label
-hiển thị độc lập placeholder; không lồng card/pill hoặc thêm border idle. Shared FloatingTonal,
-Button, notice và password reveal hiện có; không tạo primitive bằng tên suy đoán. Không hỏi
-username hoặc bút danh trong reset. Không hiện “không tìm thấy tài khoản”.
+**Hierarchy/sizing.** Giữ cột Auth R5 tối đa 24rem ở cả Tài khoản và Reader. Dùng khoảng cách
+`space-6` giữa tiêu đề và nội dung, với nút chính rộng bằng trường và cao ít nhất 48 px.
+Trường `AuthTonal` giữ nhãn độc lập với placeholder và nút hiện mật khẩu. Lỗi định dạng hoặc
+mã bị từ chối hiện một lần tại trường, liên kết qua `aria-describedby` và có thông báo live riêng.
+Lỗi ở cấp form vẫn hiển thị cạnh các thao tác. Recovery dùng lại Button và text action hiện có.
+Không hỏi username hoặc bút danh trong reset. Không hiện “không tìm thấy tài khoản”.
 
 **Responsive/theme/scroll.** 320/390/834/1440 CSS px × sáng/tối × chữ100/200; một cột co theo vùng
 chứa, nút xuống hàng, không thu font. Cuộn trang chính, không cuộn lồng hoặc sticky CTA;

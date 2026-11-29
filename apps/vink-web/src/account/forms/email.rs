@@ -46,7 +46,12 @@ pub(super) fn RegistrationForm(
     };
     move || {
         let problem = move || {
-            error.get().map(|e| view! { <p role="alert" class="vk-account-error">{action_error(Operation::RegistrationChallenge, &e)}</p> })
+            error.get().map(|e| {
+                let field = issued.with(Option::is_none) && e == AuthError::InvalidEmail;
+                view! { <p class=if field { "vk-ui-visually-hidden" } else { "vk-account-error" } role="alert">
+                    {action_error(Operation::RegistrationChallenge, &e)}
+                </p> }
+            })
         };
         match issued.get() {
             Some(proof) => view! {
