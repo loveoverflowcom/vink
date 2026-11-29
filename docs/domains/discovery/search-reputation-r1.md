@@ -85,7 +85,7 @@ Hồ sơ
   render 1.000 nếu API trả điểm đó. Khi lỗi tạm thời, bỏ số cũ, giữ khối và retry.
   Hồ sơ có thể hiển thị `as_of` khi API trả. Quy tắc bỏ giờ áp dụng với bảng.
 
-## Handoff #678
+## Đọc dữ liệu #678
 
 - Dùng một route mặc định cho Rating, `/api/v1/reputation/boards/rating/week`.
   Hai lịch chịu cùng readiness, authority, coverage và generation guard trong
@@ -96,11 +96,14 @@ Hồ sơ
 - Growth dùng `growth/week` và `growth/month` tương ứng. Cả ba view chỉ gửi
   cursor opaque và giữ scope metric/lịch/generation. UI không gửi `period`
   lịch sử. API backend giữ cả bốn tổ hợp.
-- [Hợp đồng đọc](../../../services/vink-app/contracts/http/v1/reputation.md)
-  và `BoardValue::GrowthTenths` ở read owner hiện chỉ trả handle và Growth.
-  #678 cần thêm điểm hiển thị vào cùng open Growth generation/cut, giữ thứ tự,
-  tương thích historical payload chưa có bằng chứng as-of và kiểm privacy trước
-  limit. Không ghép từ Rating, tính lại trên FE, gọi điểm từng hàng hay cache bền.
+- Worker chụp điểm của chính ứng viên Growth trong transaction repeatable-read dựng
+  generation mở. Điểm absent của generation mở cũ trả unavailable cho đến lượt
+  refresh. Kỳ đóng chỉ trả điểm có bằng chứng tại thời điểm chụp. Adapter đọc danh
+  tính công khai qua join hữu hạn cùng truy vấn kiểm standing, deletion và handle.
+  [Hợp đồng đọc](../../../services/vink-app/contracts/http/v1/reputation.md).
+- Shell SSR trả HTML no-store. Sau hydrate hoặc mount CSR, vùng đang mở đọc riêng
+  API no-store. Endpoint trả biên cuối kỳ để trình duyệt làm mới khi qua biên;
+  cursor chỉ tiếp nối generation đã đọc. Retry của hồ sơ chỉ đọc điểm.
 - `VINK_REPUTATION_READS` mặc định tắt. SSR chuyển cờ đọc qua context. Shell CSR
   tĩnh chỉ hiện link khi nhận hint triển khai `VINK_SPA_REPUTATION_READS=enabled`.
   Cả cấu hình build và API mặc định tắt. [Gate #648](https://github.com/loveoverflowcom/vink/issues/648)

@@ -1269,6 +1269,7 @@ pub struct ProfileWork {
 
 pub mod follow;
 pub mod profile;
+pub(crate) mod reputation;
 
 #[cfg(test)]
 mod tests {

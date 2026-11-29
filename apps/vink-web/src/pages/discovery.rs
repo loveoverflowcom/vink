@@ -597,6 +597,10 @@ fn RankingNavigation() -> impl IntoView {
                     aria-current=move || month.get().then_some("page")>"Tháng này"</a>
             </nav>
         </Show>
+        <For each=move || [if !growth.get() { ("rating","week") } else if month.get() { ("growth","month") } else { ("growth","week") }]
+            key=Clone::clone children=|(metric, calendar)| view! {
+                <super::reputation::RankingBoard metric calendar />
+            } />
     }
 }
 

@@ -41,6 +41,7 @@ web-sys = { version = "0.3.106", optional = true, features = [
     "HtmlDialogElement", "HtmlInputElement", "BeforeUnloadEvent", "PageTransitionEvent", "Event", "EventTarget",
     "MouseEvent", "KeyboardEvent", "AddEventListenerOptions", "History", "Url", "UrlSearchParams",
     "FocusOptions", "Storage", "DomRect", "CssStyleDeclaration", "MediaQueryList",
+    "IntersectionObserver", "IntersectionObserverEntry", "IntersectionObserverInit",
     "ResizeObserver", "HtmlDetailsElement", "NodeList", "Crypto", "AbortController", "AbortSignal",
     "MutationObserver", "MutationObserverInit", "ScrollIntoViewOptions", "ScrollLogicalPosition", "ScrollBehavior", "ScrollToOptions", "Performance", "VisibilityState", "RequestCache", "BroadcastChannel", "MessageEvent",
     "Navigator", "Clipboard", "HtmlTextAreaElement",

@@ -426,7 +426,8 @@ async fn upgraded_s04_database_starts_at_separate_full_boundaries(pool: PgPool) 
             REPUTATION_STATISTICS_MIGRATION,
             REPUTATION_COVERAGE_MIGRATION,
             REPUTATION_RECOVERY_MIGRATION,
-            REPUTATION_READ_MIGRATION
+            REPUTATION_READ_MIGRATION,
+            REPUTATION_GROWTH_SCORE_MIGRATION,
         ]
     );
     let from: OffsetDateTime =
@@ -467,6 +468,12 @@ async fn upgraded_s04_database_starts_at_separate_full_boundaries(pool: PgPool) 
         .await
         .unwrap();
     sqlx::raw_sql(include_str!(
+        "../../migrations-rollback/20261213000000_reputation_growth_score.down.sql"
+    ))
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::raw_sql(include_str!(
         "../../migrations-rollback/20261212000000_reputation_read.down.sql"
     ))
     .execute(&pool)
@@ -491,7 +498,8 @@ async fn upgraded_s04_database_starts_at_separate_full_boundaries(pool: PgPool) 
             REPUTATION_STATISTICS_MIGRATION,
             REPUTATION_COVERAGE_MIGRATION,
             REPUTATION_RECOVERY_MIGRATION,
-            REPUTATION_READ_MIGRATION
+            REPUTATION_READ_MIGRATION,
+            REPUTATION_GROWTH_SCORE_MIGRATION,
         ]
     );
 }
@@ -631,8 +639,14 @@ async fn equal_growth_from_three_and_four_actors_has_the_same_score_payload(pool
     assert_eq!(
         rows,
         vec![
-            (Uuid::from_u128(5), json!({"score":96})),
-            (Uuid::from_u128(6), json!({"score":96}))
+            (
+                Uuid::from_u128(5),
+                json!({"score":96,"rating_micros":1009539383_i64})
+            ),
+            (
+                Uuid::from_u128(6),
+                json!({"score":96,"rating_micros":1009539383_i64})
+            )
         ]
     );
     let app = crate::reputation_http::public_router(&pool, true);
@@ -646,8 +660,8 @@ async fn equal_growth_from_three_and_four_actors_has_the_same_score_payload(pool
     assert_eq!(
         page["entries"],
         json!([
-            {"handle":format!("t-{:032x}",5),"growth_tenths":96},
-            {"handle":format!("t-{:032x}",6),"growth_tenths":96}
+            {"handle":format!("t-{:032x}",5),"pen_name":"Tác giả 5","growth_tenths":96,"score":1010},
+            {"handle":format!("t-{:032x}",6),"pen_name":"Tác giả 6","growth_tenths":96,"score":1010}
         ])
     );
 }
