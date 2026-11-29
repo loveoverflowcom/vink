@@ -242,6 +242,32 @@ Qualification dùng PostgreSQL scratch và dữ liệu tổng hợp trên loopba
 
 Trên Mac mini tại `81cd5994`, p95 ghi Thấm (µs) ở đối chứng riêng là 1.193 → 1.216 (+1,93%). Khi worker và API đọc cùng chạy, ở 10k là 1.991 → 2.596 (+30,39%), ở 100k là 1.986 → 2.528 (+27,29%). Cả hai tải hỗn hợp đều vượt ngân sách +5%. Một marker thu hồi tác phẩm có 2.000 entitlement hiệu lực mất 848 ms xử lý, lượt ghi đồng thời mất 2.747 µs và marker kế tiếp được quan sát sau 826 ms. Giữ gate hiệu năng mở. Các số đo dùng fixture cục bộ và cỡ mẫu mô tả ở trên.
 
+### Chẩn đoán p95 theo producer, worker và API đọc
+
+[Runner đối chứng](../../services/vink-app/bench/reputation-http/matrix.py) cấp database SQLx mới cho từng phép đo. Đặt `VINK_TEST_DATABASE_URL` trỏ tới PostgreSQL 17 scratch trên loopback, bật `shared_preload_libraries=pg_stat_statements`, `track_io_timing=on` và `track_wal_io_timing=on`. Chạy từ checkout. Thư mục cha của output phải tồn tại. Mỗi lệnh tạo một thư mục con mới ngoài checkout.
+
+```sh
+python3 services/vink-app/bench/reputation-http/matrix.py --authors 10000 --runtime multi --schedule closed --output ../evidence/closed10
+python3 services/vink-app/bench/reputation-http/matrix.py --authors 10000 --runtime multi --schedule replay --output ../evidence/replay10
+```
+
+Thay `10000` bằng `100000` để xác nhận ở quy mô lớn hơn. `single` dùng executor một luồng của SQLx. `multi` dùng bốn luồng trong cùng tiến trình thử. App và worker triển khai dùng hai tiến trình riêng. Với `replay`, runner lưu thời điểm gửi từng request của một lượt OFF vào `arrivals.json`. Dùng `--arrivals <file>` để phát lại chính trace đó ở revision sau.
+
+Mỗi block có OFF, chỉ producer, producer + worker, producer + đọc và cả ba. Năm block xoay mỗi cấu hình qua năm vị trí. Mỗi cell có hai actor ghi Thấm vào cùng tác phẩm và ba luồng đọc qua TCP. Mỗi luồng hoàn tất 20 request warmup rồi 200 request đo, mỗi luồng chỉ có một request đang chờ. Các lượt có producer bắt đầu đo sau khi đã áp hết 40 event warmup. Khi bật đọc, hai trong ba luồng hồ sơ chuyển sang điểm và bảng. Worker dùng batch 64 và khoảng nghỉ 20 ms như benchmark hỗn hợp ban đầu.
+
+Log lưu thời điểm gửi và thời gian chờ response cho từng request. Với replay, so cả thời điểm gửi thực tế lẫn thời điểm hoàn tất với lịch dự kiến. Khi một request kéo dài, request kế tiếp của cùng actor phải đợi. Theo dõi p95 từng block và p95 gộp, CPU, WAL, số call/thời gian/block I/O theo SQL, trạng thái chờ lấy mẫu và thời gian áp hết event. Cell tắt worker để lại đúng 400 event khi producer bật. Cell bật worker phải áp đủ cả 400.
+
+Tại runtime `a71681c7`, bảng sau ghi p95 của thao tác Thấm qua năm block tải liên tục (µs).
+
+| Tác giả | OFF | Producer | Producer + worker | Producer + đọc | Cả ba | Cả ba so với OFF |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 10k | 1.586 | 1.702 | 1.836 | 1.837 | 1.901 | +19,86% |
+| 100k | 1.608 | 1.640 | 1.826 | 1.891 | 1.974 | +22,76% |
+
+Mỗi ô có 2.000 lượt ghi. Trước tối ưu, cùng ma trận đo +21,16% ở 10k và +24,73% ở 100k. Tại 100k với cả ba thành phần, trung vị số lượt SQL giảm 15.794 → 14.788, WAL 1.288.272 → 1.236.032 byte, CPU lấy mẫu của tiến trình thử và backend kết nối 1,08 → 1,00 s. p95 của riêng lượt ghi khi bật là 1.952 → 1.974 µs. Các thống kê cho thấy phần việc SQL giảm. Nguồn của phần trễ còn lại vẫn cần đo thêm ở từng request. Tất cả cell bật worker đã áp đủ 400 event. Cell 100k đầy đủ sau tối ưu mất tối đa 246 ms từ khi tải gửi kết thúc tới lúc worker xác nhận hết event.
+
+Trace 10k dùng lại đúng lịch phát trước/sau tối ưu. Sau tối ưu, p95 thời gian từ lúc gửi đến nhận xong response tăng 4,75% khi gộp mẫu. Bốn trong năm cặp block vượt +5%. Ở 100k, replay đo 1.524 → 1.892 µs (+24,15%) và cả năm cặp đều vượt +5%. Các log có cả độ trễ phát so với lịch. Khi tắt instrumentation SQL/I/O và chạy lại đúng harness cũ, p95 producer riêng tăng 2,36%, còn mixed tăng 32,48% ở 10k và 31,24% ở 100k. Gate tải hỗn hợp còn mở. Bước kỹ thuật tiếp theo là đo thời gian chờ lấy connection, thời gian gửi/nhận từng câu SQL trong một request và chi phí scan roster theo trang trước khi quyết định gộp thêm các bước đọc hoặc thay đổi cách áp batch.
+
 ## 5. Acceptance của epic theo lát
 
 | AC (#600) | Lát chịu trách nhiệm |
