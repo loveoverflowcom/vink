@@ -1,0 +1,27 @@
+version = 1
+id = "O-11"
+revision = 3
+
+[base]
+revision = 2
+sha256 = "af0838ef8909a38ebebfd2c459c693ae9b08dabd965e27b790e442c1d1515500"
+
+[content]
+kind = "product"
+domain = "account"
+title = "Đặt lại mật khẩu của cùng tài khoản và xử lý phiên"
+resolution = """
+Chủ sản phẩm đã xác nhận khôi phục qua email trong luồng riêng tại #181. Theo #607, mọi tài khoản chưa retired có đúng một email đã xác minh từ khi tạo. Điều kiện đó thay thế đề xuất gắn email tùy chọn trong r2. Mã đăng nhập và mã thêm mật khẩu không cấp quyền đặt lại.
+
+Đề xuất chờ duyệt: khi OTP riêng và handle hợp lệ, đổi mật khẩu theo O-12 trên cùng account và subject. Giữ nguyên principal, bút danh, dữ liệu, quyền và standing. Trong cùng transaction thu hồi toàn bộ phiên, vô hiệu proof cũ và ghi receipt để đối soát khi mất phản hồi. Người dùng đăng nhập lại bằng thao tác tường minh. Luồng reset không cấp phiên mới. Chỉ mở hành vi này sau khi chính sách phiên được chủ sản phẩm duyệt và các gate phát hành hiện hành được đáp ứng.
+"""
+rationale = "Thu hồi mọi phiên giúp chấm dứt các phiên có thể đã lộ nhưng buộc người dùng đăng nhập lại trên thiết bị khác. Giữ phiên hiện tại hoặc cấp phiên từ recovery giảm gián đoạn nhưng đòi một quy tắc tin cậy khác. #607 không chốt lựa chọn này. Bằng chứng PostgreSQL trên fixture kiểm phương án đề xuất; merge mã hoặc đặc tả không phải signoff."
+requires = [
+    "O-12@r2",
+    "USER-08@r2",
+    "VDR-AUTH-VERIFIED-EMAIL@r1",
+]
+related_ids = [
+    "ACC-03",
+    "D-05",
+]

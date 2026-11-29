@@ -485,3 +485,285 @@ async fn recovery_issues_only_bound_mail_and_supersedes_only_the_presented_handl
             .is_ok()
     );
 }
+
+#[sqlx::test(migrator = "vink_identity::persistence::MIGRATOR")]
+async fn recovery_has_one_commit_revokes_sessions_and_reconciles_without_replaying(pool: PgPool) {
+    let rig = Rig::new(&pool);
+    let address = EmailAddress::parse(EMAIL).unwrap();
+    let username = Username::parse("recovery_fixture").unwrap();
+    let original = Password::parse(PASSWORD).unwrap();
+    let (proof, otp) = proof(&pool, &rig.store, &address).await;
+    let session = rig
+        .store
+        .register_password(&address, &proof, &otp, &username, &original)
+        .await
+        .unwrap()
+        .unwrap();
+    let second = rig
+        .store
+        .sign_in_password(&username, PASSWORD)
+        .await
+        .unwrap()
+        .unwrap();
+    let (login, login_code) = rig.sign_in_proof(EMAIL).await;
+    let ChallengeOutcome::Issued { handle, .. } = rig
+        .store
+        .start_password_recovery(&address, None)
+        .await
+        .unwrap()
+    else {
+        panic!("fixture issuance")
+    };
+    let code = rig.code(&handle, "reset_password").await;
+    let new_password = Password::parse("fixture-password-after").unwrap();
+    let first_op = Uuid::now_v7();
+    let second_op = Uuid::now_v7();
+    assert_eq!(
+        rig.store
+            .password_recovery_status(&handle, first_op)
+            .await
+            .unwrap(),
+        Some(false)
+    );
+    let (first, second_result) = tokio::join!(
+        rig.store
+            .complete_password_recovery(&handle, &code, new_password.clone(), first_op),
+        rig.store
+            .complete_password_recovery(&handle, &code, new_password.clone(), second_op)
+    );
+    let success = first.unwrap().is_ok();
+    assert_ne!(success, second_result.unwrap().is_ok());
+    // A dropped success response is reconciled with a read bound to the same handle and operation.
+    assert_eq!(
+        rig.store
+            .password_recovery_status(&handle, first_op)
+            .await
+            .unwrap(),
+        Some(success)
+    );
+    assert_eq!(
+        rig.store
+            .password_recovery_status(&handle, second_op)
+            .await
+            .unwrap(),
+        Some(!success)
+    );
+    assert_eq!(
+        rig.store
+            .password_recovery_status(&ChallengeHandle::generate(handle.id).unwrap(), first_op)
+            .await
+            .unwrap(),
+        None
+    );
+    let versions: (i32,i64,i64) = sqlx::query_as("SELECT p.version,
+        (SELECT count(*) FROM sessions WHERE account_id=p.account_id),
+        (SELECT count(*) FROM sessions WHERE account_id=p.account_id AND revoked_reason='password_reset')
+        FROM account_passwords p WHERE p.account_id=$1")
+        .bind(session.account_id).fetch_one(&pool).await.unwrap();
+    assert_eq!(versions, (2, 2, 2));
+    for prior in [session.credential, second.credential] {
+        assert!(rig.store.verify(&prior.encode()).await.unwrap().is_err());
+    }
+    assert!(matches!(
+        rig.store
+            .complete_sign_in(&login, &login_code)
+            .await
+            .unwrap(),
+        vink_identity::outcome::SignInOutcome::Rejected(_)
+    ));
+    assert!(
+        rig.store
+            .sign_in_password(&username, PASSWORD)
+            .await
+            .unwrap()
+            .is_err()
+    );
+    assert_eq!(
+        rig.store
+            .sign_in_password(&username, new_password.expose())
+            .await
+            .unwrap()
+            .unwrap()
+            .account_id,
+        session.account_id
+    );
+}
+
+#[sqlx::test(migrator = "vink_identity::persistence::MIGRATOR")]
+async fn recovery_expiry_and_failed_commit_preserve_credentials_and_sessions(pool: PgPool) {
+    let rig = Rig::new(&pool);
+    let address = EmailAddress::parse(EMAIL).unwrap();
+    let (registration, otp) = proof(&pool, &rig.store, &address).await;
+    let session = rig
+        .store
+        .register_password(
+            &address,
+            &registration,
+            &otp,
+            &Username::parse("fixture").unwrap(),
+            &Password::parse(PASSWORD).unwrap(),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    let ChallengeOutcome::Issued { handle, .. } = rig
+        .store
+        .start_password_recovery(&address, None)
+        .await
+        .unwrap()
+    else {
+        panic!("fixture issuance")
+    };
+    let code = rig.code(&handle, "reset_password").await;
+    let operation = Uuid::now_v7();
+    sqlx::query("ALTER TABLE email_challenges ADD CONSTRAINT fixture_reject_receipt CHECK (reset_operation_id IS NULL)")
+        .execute(&pool).await.unwrap();
+    let reset = || {
+        rig.store.complete_password_recovery(
+            &handle,
+            &code,
+            Password::parse("valid-fixture-password").unwrap(),
+            operation,
+        )
+    };
+    assert!(reset().await.is_err());
+    assert_eq!(
+        rig.store
+            .password_recovery_status(&handle, operation)
+            .await
+            .unwrap(),
+        Some(false)
+    );
+    assert!(
+        rig.store
+            .verify(&session.credential.encode())
+            .await
+            .unwrap()
+            .is_ok()
+    );
+    let unchanged: (i32, bool) = sqlx::query_as(
+        "SELECT p.version,c.consumed_at IS NULL FROM account_passwords p
+        JOIN email_challenges c ON c.account_id=p.account_id WHERE c.id=$1",
+    )
+    .bind(handle.id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(unchanged, (1, true));
+    sqlx::query("ALTER TABLE email_challenges DROP CONSTRAINT fixture_reject_receipt")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE email_challenges SET created_at=now()-interval '2 hours',expires_at=now()-interval '1 hour' WHERE id=$1")
+        .bind(handle.id).execute(&pool).await.unwrap();
+    assert!(reset().await.unwrap().is_err());
+    assert_eq!(
+        rig.store
+            .password_recovery_status(&handle, operation)
+            .await
+            .unwrap(),
+        None
+    );
+    assert!(
+        rig.store
+            .verify(&session.credential.encode())
+            .await
+            .unwrap()
+            .is_ok()
+    );
+}
+
+#[sqlx::test(migrator = "vink_identity::persistence::MIGRATOR")]
+async fn recovery_rejects_an_earlier_mailbox_generation_and_other_challenges_after_commit(
+    pool: PgPool,
+) {
+    let rig = Rig::new(&pool);
+    let address = EmailAddress::parse(EMAIL).unwrap();
+    let username = Username::parse("owner").unwrap();
+    let password = Password::parse(PASSWORD).unwrap();
+    let (registration, otp) = proof(&pool, &rig.store, &address).await;
+    let session = rig
+        .store
+        .register_password(&address, &registration, &otp, &username, &password)
+        .await
+        .unwrap()
+        .unwrap();
+    let store = AccountStore::new(
+        pool.clone(),
+        Policy {
+            max_challenges_per_window: 20,
+            ..Policy::default()
+        },
+        Arc::new(Notify::new()),
+    );
+    async fn request(
+        store: &AccountStore,
+        rig: &Rig,
+        address: &EmailAddress,
+    ) -> (ChallengeHandle, Code) {
+        let ChallengeOutcome::Issued { handle, .. } =
+            store.start_password_recovery(address, None).await.unwrap()
+        else {
+            panic!("fixture issuance")
+        };
+        let otp = rig.code(&handle, "reset_password").await;
+        (handle, otp)
+    }
+    let (stale, otp) = request(&store, &rig, &address).await;
+    for target in [
+        EmailAddress::parse("new@example.test").unwrap(),
+        address.clone(),
+    ] {
+        let credential = session.credential.encode();
+        let vink_identity::outcome::EmailChangeStart::Issued(ChallengeOutcome::Issued {
+            handle,
+            ..
+        }) = store
+            .start_email_change(&credential, &target)
+            .await
+            .unwrap()
+        else {
+            panic!("fixture email change")
+        };
+        let proof = rig.code(&handle, "change_email").await;
+        assert!(matches!(
+            store
+                .complete_email_change(&credential, &handle, &proof)
+                .await
+                .unwrap(),
+            vink_identity::outcome::EmailChangeOutcome::Changed
+        ));
+    }
+    assert!(
+        store
+            .complete_password_recovery(&stale, &otp, password.clone(), Uuid::now_v7())
+            .await
+            .unwrap()
+            .is_err()
+    );
+    let (a, first) = request(&store, &rig, &address).await;
+    let (b, second) = request(&store, &rig, &address).await;
+    let (ra, rb) = tokio::join!(
+        store.complete_password_recovery(
+            &a,
+            &first,
+            Password::parse("first-fixture-password").unwrap(),
+            Uuid::now_v7()
+        ),
+        store.complete_password_recovery(
+            &b,
+            &second,
+            Password::parse("second-fixture-password").unwrap(),
+            Uuid::now_v7()
+        )
+    );
+    assert_ne!(ra.unwrap().is_ok(), rb.unwrap().is_ok());
+    assert_eq!(
+        sqlx::query_scalar::<_, i32>("SELECT version FROM account_passwords WHERE account_id=$1")
+            .bind(session.account_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap(),
+        2
+    );
+}

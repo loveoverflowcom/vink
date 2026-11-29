@@ -33,7 +33,8 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền T�
 | [D-05 §11 C4 fence đình chỉ principal dùng chung tại commit](https://github.com/loveoverflowcom/vink/blob/630e80a9a1b2790eb4f3c663afb7ad627163d3cb/docs/architecture/auth-authority.md#L288) · `D-05-C4@r1` | Kiến trúc | PROVISIONAL | Hiệu lực · mới nhất |
 | [D-05 §11 C5 retention, dọn dẹp định kỳ và phục hồi dữ liệu tạm auth](https://github.com/loveoverflowcom/vink/blob/630e80a9a1b2790eb4f3c663afb7ad627163d3cb/docs/architecture/auth-authority.md#L300) · `D-05-C5@r1` | Kiến trúc | PROVISIONAL | Hiệu lực · mới nhất |
 | [Khôi phục tài khoản khi dùng username + password](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L87) · `O-11@r1` | Sản phẩm | OPEN | Hiệu lực |
-| [Khôi phục mật khẩu bằng email trong luồng riêng](../../../docs/decisions/proposals/account/O-11.r2.toml) · `O-11@r2` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
+| [Khôi phục mật khẩu bằng email trong luồng riêng](../../../docs/decisions/proposals/account/O-11.r2.toml) · `O-11@r2` | Sản phẩm | PENDING | Lịch sử |
+| [Đặt lại mật khẩu của cùng tài khoản và xử lý phiên](../../../docs/decisions/proposals/account/O-11.r3.toml) · `O-11@r3` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
 | [Quy tắc username và mật khẩu](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L88) · `O-12@r1` | Sản phẩm | OPEN | Lịch sử |
 | [Quy tắc username và mật khẩu](../../../docs/decisions/proposals/account/O-12.r2.toml) · `O-12@r2` | Sản phẩm | [PRODUCT_CONFIRMED](../../../docs/decisions/signoffs/account/O-12.r2.toml) | Hiệu lực · mới nhất |
 | [Chưa xử lý nhóm tuổi](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L34) · `USER-01@r1` | Sản phẩm | DEFERRED | Hiệu lực |
@@ -74,7 +75,7 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền T�
 - **Ưu tiên** — Must — Pilot (10/11/2026)
 - **Phạm vi của mức ưu tiên** — Xem [§14.6](../../product/requirements.md#146-tài-khoản-acc-03) và mức triển khai trong phần đầu §14
 - **Nghiệm thu** — Đăng nhập bằng username + mật khẩu tạo cùng loại phiên như hiện nay; bút danh đổi không đổi username; lỗi đăng nhập không tiết lộ username có tồn tại
-- **Đề xuất UX và dữ liệu** — Username: ASCII thường `a–z 0–9 _ .`, 3–30 ký tự, duy nhất không phân biệt hoa thường, không hiển thị công khai. Mật khẩu: ≥ 10 ký tự, không luật ký tự bắt buộc, Argon2id. **11/11/2026 (`O-12@r2`, `PRODUCT_CONFIRMED`):** chuẩn hóa NFKC rồi đếm 10–128 ký tự, mỗi Unicode code point là một ký tự; `Password::parse` đã theo (trước đó kiểm 10–128 byte UTF-8). Ngày 13/11/2026 chủ sản phẩm xác nhận khôi phục qua email trong luồng riêng (#181); chi tiết [O-11@r2](../../decisions/proposals/account/O-11.r2.toml) còn `PENDING`, hiệu lực kho vẫn `O-11@r1 OPEN`
+- **Đề xuất UX và dữ liệu** — Username: ASCII thường `a–z 0–9 _ .`, 3–30 ký tự, duy nhất không phân biệt hoa thường, không hiển thị công khai. Mật khẩu: ≥ 10 ký tự, không luật ký tự bắt buộc, Argon2id. **11/11/2026 (`O-12@r2`, `PRODUCT_CONFIRMED`):** chuẩn hóa NFKC rồi đếm 10–128 ký tự, mỗi Unicode code point là một ký tự; `Password::parse` đã theo (trước đó kiểm 10–128 byte UTF-8). Ngày 13/11/2026 chủ sản phẩm xác nhận khôi phục qua email trong luồng riêng (#181); phiên sau reset theo [O-11@r3](../../decisions/proposals/account/O-11.r3.toml) còn `PENDING`, hiệu lực kho vẫn `O-11@r1 OPEN`
 
 ## 14.7. Xóa tài khoản
 
