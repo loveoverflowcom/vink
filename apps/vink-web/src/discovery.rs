@@ -105,39 +105,66 @@ pub enum ExploreMode {
     #[default]
     Works,
     Following,
-    Authors,
+    Ranking,
 }
 
 impl ExploreMode {
     pub const FOLLOWING_HREF: &str = "/?mode=following";
-    pub const AUTHORS_HREF: &str = "/?mode=authors";
+    pub const RANKING_HREF: &str = "/?mode=ranking";
 
     pub fn from_param(value: Option<&str>) -> Self {
         match value {
             Some("following") => Self::Following,
-            Some("authors") => Self::Authors,
+            Some("ranking") => Self::Ranking,
             _ => Self::Works,
         }
     }
 }
 
+/// Search scope is independent of the outer Explore mode. Old author URLs
+/// enter the Authors scope; old work URLs retain their original results.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SearchScope {
+    All,
+    Works,
+    Authors,
+}
+
+impl SearchScope {
+    pub(crate) const fn param(self) -> &'static str {
+        match self {
+            Self::All => "all",
+            Self::Works => "works",
+            Self::Authors => "authors",
+        }
+    }
+
+    pub(crate) fn from_params(search: Option<&str>, mode: Option<&str>) -> Option<Self> {
+        match search {
+            Some("all") => Some(Self::All),
+            Some("works") => Some(Self::Works),
+            Some("authors") => Some(Self::Authors),
+            _ if mode == Some("authors") => Some(Self::Authors),
+            _ => None,
+        }
+    }
+}
+
 pub(crate) fn author_search_href(q: &str, cursor: Option<&str>) -> String {
-    let mut href = ExploreMode::AUTHORS_HREF.to_owned();
-    if !q.trim().is_empty() {
-        href.push_str("&q=");
-        href.push_str(&encode(q));
+    ExploreContext {
+        scope: Some(SearchScope::Authors),
+        query: ExploreQuery::new(q.into(), Vec::new(), cursor.map(str::to_owned)),
+        ..Default::default()
     }
-    if let Some(cursor) = cursor {
-        href.push_str("&cursor=");
-        href.push_str(&encode(cursor));
-    }
-    href
+    .href(None)
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ExploreContext {
     #[serde(default)]
     pub mode: ExploreMode,
+    #[serde(default)]
+    pub scope: Option<SearchScope>,
     pub query: ExploreQuery,
     pub tag_page: Option<String>,
 }
@@ -154,10 +181,10 @@ impl ExploreContext {
             }
             None => "/".into(),
         };
-        let mut href = match self.mode {
-            ExploreMode::Works => format!("{base}{}", query.search()),
-            ExploreMode::Following => ExploreMode::FOLLOWING_HREF.to_owned(),
-            ExploreMode::Authors => author_search_href(&query.q, query.cursor.as_deref()),
+        let mut href = match (self.mode, self.scope) {
+            (ExploreMode::Following, None) => ExploreMode::FOLLOWING_HREF.to_owned(),
+            (ExploreMode::Ranking, None) => ExploreMode::RANKING_HREF.to_owned(),
+            _ => format!("{base}{}", self.route_query(&query)),
         };
         if let Some(work) = work {
             href.push('#');
@@ -165,17 +192,37 @@ impl ExploreContext {
         }
         href
     }
-    /// Only the supported mode and its public URL fields carry over to Reader.
+    /// Carry the public work search back to its own results and anchor.
     pub fn reader_href(&self, id: &str) -> String {
-        if self.mode == ExploreMode::Following {
+        if self.mode == ExploreMode::Following && self.scope.is_none() {
             return format!("/tac-pham/{}?mode=following", encode(id));
         }
-        let mut query = self.query.search();
+        let mut query = self.route_query(&self.query);
         if let Some(slug) = &self.tag_page {
-            query.push(if query.is_empty() { '?' } else { '&' });
-            query.push_str(&format!("from_tag={}", encode(slug)));
+            push_param(&mut query, &format!("from_tag={}", encode(slug)));
         }
         format!("/tac-pham/{}{query}", encode(id))
+    }
+
+    fn route_query(&self, query: &ExploreQuery) -> String {
+        let mut params = query.search();
+        if let Some(scope) = self.scope {
+            push_param(&mut params, &format!("search={}", scope.param()));
+            match self.mode {
+                ExploreMode::Following => push_param(&mut params, "mode=following"),
+                ExploreMode::Ranking => push_param(&mut params, "mode=ranking"),
+                ExploreMode::Works => (),
+            }
+        }
+        params
+    }
+
+    pub(crate) fn search_in(&self, scope: SearchScope) -> Self {
+        Self {
+            scope: Some(scope),
+            query: self.query.first(),
+            ..self.clone()
+        }
     }
     pub fn canonical(&self, list: &WorkList) -> Self {
         let tag_page = self.tag_page.as_ref().map(|slug| {
@@ -190,10 +237,16 @@ impl ExploreContext {
         });
         Self {
             mode: self.mode,
+            scope: self.scope,
             query: self.query.canonical(list),
             tag_page,
         }
     }
+}
+
+fn push_param(query: &mut String, pair: &str) {
+    query.push(if query.is_empty() { '?' } else { '&' });
+    query.push_str(pair);
 }
 
 pub fn tag_href(slug: &str) -> String {
@@ -207,6 +260,7 @@ mod tests {
     fn url_context_encodes_once_preserves_all_filters_and_page_and_stays_local() {
         let context = ExploreContext {
             mode: ExploreMode::Works,
+            scope: None,
             query: ExploreQuery::new(
                 "Đ & 100% + #".into(),
                 vec!["ky-uc".into(), "tho".into()],
@@ -233,9 +287,38 @@ mod tests {
         assert_eq!(hostile.query.without_tag("tho").tags, ["ky-uc"]);
     }
     #[test]
+    fn search_scope_is_independent_of_mode_and_cursor() {
+        let context = ExploreContext {
+            mode: ExploreMode::Following,
+            scope: Some(SearchScope::Works),
+            query: ExploreQuery::new("Mưa & nắng".into(), vec!["tho".into()], Some("w+".into())),
+            tag_page: None,
+        };
+        assert_eq!(
+            context.search_in(SearchScope::Authors).href(None),
+            "/?q=M%C6%B0a%20%26%20n%E1%BA%AFng&tag=tho&search=authors&mode=following"
+        );
+        assert!(
+            context
+                .reader_href("id")
+                .contains("cursor=w%2B&search=works")
+        );
+        assert_eq!(
+            SearchScope::from_params(None, Some("authors")),
+            Some(SearchScope::Authors)
+        );
+        assert_eq!(
+            SearchScope::from_params(Some("all"), Some("authors")),
+            Some(SearchScope::All)
+        );
+        assert_eq!(ExploreMode::from_param(Some("authors")), ExploreMode::Works);
+    }
+
+    #[test]
     fn following_mode_round_trips_without_public_query_or_private_cursor() {
         let context = ExploreContext {
             mode: ExploreMode::from_param(Some("following")),
+            scope: None,
             query: ExploreQuery::new("mưa".into(), vec!["tho".into()], Some("opaque".into())),
             tag_page: Some("tho".into()),
         };
@@ -306,6 +389,7 @@ mod tests {
         let raw: String = "THƠ".nfd().collect();
         let context = ExploreContext {
             mode: ExploreMode::Works,
+            scope: None,
             query: ExploreQuery::new(String::new(), vec![raw.clone()], None),
             tag_page: Some(raw.clone()),
         };

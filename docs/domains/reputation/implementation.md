@@ -1,5 +1,13 @@
 # Điểm Vink (Reputation V1) — registry triển khai và bàn giao
 
+## Bàn giao Web R1 (29/11/2026)
+
+[LayoutSpec Search và Xếp hạng](../discovery/search-reputation-r1.md) ghi P1=B,
+P2=A và gate mặc định tắt. PR 01 (#676/#677) sở hữu Search và điều hướng. PR 02
+([#678](https://github.com/loveoverflowcom/vink/issues/678)) sở hữu điểm hồ sơ,
+bảng và điểm hiển thị additive trong cùng generation Growth. Trạng thái hiện
+hành của hợp đồng đọc và gate hiệu năng giữ theo registry bên dưới.
+
 Epic [#600](https://github.com/loveoverflowcom/vink/issues/600). Yêu cầu: [PRD §19](../../product/requirements.md#19-điểm-vink-reputation-v1)
 REP-01..14. Đặc tả: [miền](specification.md), [SR-01](scoring-research.md),
 [Hợp đồng API](../../../services/vink-app/contracts/http/v1/reputation.md).

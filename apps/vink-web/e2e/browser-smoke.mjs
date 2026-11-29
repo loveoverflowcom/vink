@@ -3115,7 +3115,7 @@ async function adaptiveShell(page) {
   check(await page.eval(`document.activeElement.matches('#open-public-search:focus-visible') && getComputedStyle(document.activeElement).outlineStyle === 'solid'`), 'at 320px / 150% Lớn text, Tab reaches the search icon with a visible focus ring');
   await page.key('Tab');
   check(await page.eval(`document.activeElement.matches('.vk-brand:focus-visible') && getComputedStyle(document.activeElement).outlineStyle === 'solid'`), 'Tab reaches the Explore brand after search');
-  await page.eval("document.querySelector('#explore-mode-authors').focus()");
+  await page.eval("document.querySelector('.vk-explore-modes a:last-of-type').focus()");
   await page.key('Tab');
   check(await page.eval(`document.activeElement.matches('#open-tag-filters:focus-visible') && getComputedStyle(document.activeElement).outlineStyle === 'solid'`), 'Tab reaches the filter after the final mode');
   await page.click('.vk-ui-bottom-nav a[href="/toi"]');
@@ -7349,7 +7349,7 @@ try {
   else if (args.phase === 'author-search') await authorSearch(page, {
     args, check, textContrast, openPage: isolated => openPage(cdp, isolated),
   });
-  else if (args.phase === 'discovery-corpus') await discoveryCorpus(page, { args, check });
+  else if (args.phase === 'discovery-corpus') await discoveryCorpus(page, { args, check, textContrast });
   else if (args.phase === 'discovery-chip-geometry') await discoveryChipGeometry(page, { args, check });
   else if (args.phase === 'public-search') await publicReading(page);
   else if (args.phase === 'public-cache') await tracePublicReadLifecycle(page);

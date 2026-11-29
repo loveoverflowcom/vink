@@ -86,3 +86,7 @@ pub struct PasswordRecoveryOpen(pub bool);
 /// Deployment flag shared by the Explore shell and its private endpoint.
 #[derive(Clone, Copy)]
 pub struct FollowingFeedEnabled(pub bool);
+
+/// Presentation gate for the author ranking navigation. The API owns enforcement.
+#[derive(Clone, Copy)]
+pub struct ReputationReadsEnabled(pub bool);

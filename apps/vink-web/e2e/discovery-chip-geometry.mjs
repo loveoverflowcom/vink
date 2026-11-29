@@ -113,7 +113,7 @@ export async function discoveryChipGeometry(page, { args, check }) {
   for (const theme of ['light', 'dark']) {
     await page.eval(`document.documentElement.dataset.theme=${JSON.stringify(theme)}`);
     await settle();
-    await page.eval(`document.querySelector('#explore-mode-authors').focus()`);
+    await page.eval(`document.querySelector('.vk-explore-modes a:last-of-type').focus()`);
     await page.key('Tab');
     await page.waitFor(`document.activeElement?.id==='open-tag-filters'`, 'Tab reaches Lọc thẻ');
     await page.key('Enter');

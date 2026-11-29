@@ -6,7 +6,7 @@ import { captureRequest } from './auth-browser-network.mjs';
 
 const API = '/api/v1/me/following-feed';
 const FEED = '/?mode=following';
-const AUTHORS = '/?mode=authors';
+const AUTHORS = '/?search=authors';
 const POINTER_TIME = '2026-11-19T18:00:00Z';
 const HEADING = '#following-feed-heading';
 const EMPTY_HEADING = '#following-feed-empty-heading';
@@ -143,8 +143,8 @@ async function noFollowsLayout(page, check, textContrast) {
         const name = `feed-355-r1-after-${width}-${theme}-${text}`;
         await setFeedAppearance(page, theme, text);
         const got = await page.eval(measure);
-        check(got.tabs.map(([id]) => id).join(',') === 'explore-mode-works,explore-mode-following,explore-mode-authors' &&
-          got.tabs.every(([, fits, reachable]) => fits && reachable), `${name}: three persistent tabs fit (${JSON.stringify(got.tabs)})`);
+        check(got.tabs.map(([id]) => id).join(',') === 'explore-mode-works,explore-mode-following' &&
+          got.tabs.every(([, fits, reachable]) => fits && reachable), `${name}: two eligible modes fit (${JSON.stringify(got.tabs)})`);
         check(got.checked && got.overflow === 0 && got.centerDelta <= 1 && got.height >= 48 &&
           got.radius === '14px' && got.decoration === 'none' && got.title === 'Chưa theo dõi tác giả nào' &&
           got.link === 'Khám phá tác giả', `${name}: centered empty state and tonal link (${JSON.stringify(got)})`);
@@ -226,7 +226,7 @@ async function layout(page, check, textContrast) {
           : !nav.mobile && nav.rail > 0 && nav.railAccount && nav.railTargets.join(',') === '/,/ban-viet',
           `#355 shell destinations and icon alignment ${width}/${theme}/${scaleLabel} (${JSON.stringify(nav)})`);
         if ([320, 390].includes(width) || (text === 100 && [834, 1440].includes(width))) {
-          const modeTargets = ['#explore-mode-works', '#explore-mode-following', '#explore-mode-authors'];
+          const modeTargets = ['#explore-mode-works', '#explore-mode-following'];
           await textContrast(page, theme, 'following-feed', [
             ...modeTargets, '.vk-feed-date',
             '.vk-public-row__title', '.vk-public-row__excerpt', '.vk-public-row__byline .vk-ui-byline__name',
@@ -280,7 +280,7 @@ export async function followingFeed(control, other, {base, openPage, check, hold
   await page.key('Space');
   check(await page.eval(`location.search === '${FEED.slice(1)}'`), 'Space does not activate the native link');
   await page.key('Enter');
-  const authorsReady = `location.search === '${AUTHORS.slice(1)}' && ${q('#explore-mode-authors')}?.getAttribute('aria-current') === 'page' && ${q('#explore')}?.dataset.search === 'closed'`;
+  const authorsReady = `location.search === '${AUTHORS.slice(1)}' && ${q('#search-scope-authors')}?.getAttribute('aria-current') === 'page' && ${q('#explore')}?.dataset.search === 'open'`;
   await page.waitFor(authorsReady, 'Enter opens the real author-search mode');
   await page.eval('history.back()');
   await page.waitFor(`location.search === '${FEED.slice(1)}' && ${q(DISCOVER_AUTHORS)}`,
@@ -302,7 +302,7 @@ export async function followingFeed(control, other, {base, openPage, check, hold
   await page.waitFor(`${q('#follow-action')}?.getAttribute('aria-pressed') === 'true'`,
     'profile reconciles the real Follow receipt');
   await page.eval('history.back()');
-  await page.waitFor(`location.search.includes('mode=authors') && ${q('#explore-mode-following')}`,
+  await page.waitFor(`location.search.includes('search=authors') && ${q('#explore-mode-following')}`,
     'Back preserves author search');
   await page.click('#explore-mode-following');
   await page.waitFor(state('no-works'), 'the newly followed author has no eligible work');
@@ -373,7 +373,7 @@ export async function followingFeed(control, other, {base, openPage, check, hold
   const firstTitle = '#following-cards > li:first-child .vk-public-row__link';
   const firstAuthor = '#following-cards > li:first-child .vk-ui-byline__identity';
   await page.eval(`${q('#explore-mode-works')}.focus()`);
-  for (const selector of ['#explore-mode-following', '#explore-mode-authors', firstTitle, firstAuthor]) {
+  for (const selector of ['#explore-mode-following', firstTitle, firstAuthor]) {
     await page.key('Tab');
     check(await page.eval(`document.activeElement === ${q(selector)}`), `Tab reaches ${selector} once`);
   }

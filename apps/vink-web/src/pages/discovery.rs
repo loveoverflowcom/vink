@@ -4,7 +4,8 @@ use crate::account::Session;
 use crate::api::{self, LoadError};
 use crate::contract::{PublicTagDto, TagDto, TagList, WorkCard, WorkList};
 use crate::discovery::{
-    ExploreContext, ExploreMode, ExploreQuery, author_search_href, requested_slug, tag_href,
+    ExploreContext, ExploreMode, ExploreQuery, SearchScope, author_search_href, requested_slug,
+    tag_href,
 };
 use crate::public_reads;
 use crate::ui::search_dock::{SearchDockBack, SearchDockLauncher};
@@ -39,15 +40,20 @@ fn query_from(params: &leptos_router::params::ParamsMap) -> ExploreQuery {
 }
 
 /// A submit owns one focus intent, not subsequent typing or an async read completion.
-fn focus_submitted_results(data: &leptos::web_sys::FormData) {
+fn focus_submitted_results(data: &leptos::web_sys::FormData, scope: SearchScope) {
     #[cfg(feature = "browser")]
     {
         use wasm_bindgen::JsCast;
+        let (input_id, target_id) = match scope {
+            SearchScope::Authors => ("author-search-query", "author-search-results-heading"),
+            SearchScope::All => ("public-query", "work-search-results-heading"),
+            SearchScope::Works => ("public-query", "community-stream"),
+        };
         let path = window().location().pathname().ok();
         let query = data.get("q").as_string().unwrap_or_default();
         let origin = document().active_element();
         let Some(input) = document()
-            .get_element_by_id("public-query")
+            .get_element_by_id(input_id)
             .and_then(|input| input.dyn_into::<web_sys::HtmlInputElement>().ok())
         else {
             return;
@@ -55,7 +61,7 @@ fn focus_submitted_results(data: &leptos::web_sys::FormData) {
         let caret = (input.selection_start().ok(), input.selection_end().ok());
         request_animation_frame(move || {
             let Some(input) = document()
-                .get_element_by_id("public-query")
+                .get_element_by_id(input_id)
                 .and_then(|input| input.dyn_into::<web_sys::HtmlInputElement>().ok())
             else {
                 return;
@@ -64,7 +70,7 @@ fn focus_submitted_results(data: &leptos::web_sys::FormData) {
             let moved_focus = active.as_ref().is_some_and(|element| {
                 Some(element) != origin.as_ref()
                     && element.tag_name() != "BODY"
-                    && element.id() != "community-stream"
+                    && element.id() != target_id
             });
             let moved_caret = origin
                 .as_ref()
@@ -74,8 +80,7 @@ fn focus_submitted_results(data: &leptos::web_sys::FormData) {
                 && input.value().trim() == query.trim()
                 && !moved_focus
                 && !moved_caret
-                && let Ok(Some(target)) =
-                    document().query_selector("#community-stream[aria-label='Tác phẩm khám phá']")
+                && let Some(target) = document().get_element_by_id(target_id)
                 && let Ok(target) = target.dyn_into::<web_sys::HtmlElement>()
             {
                 let _ = target.focus();
@@ -83,7 +88,7 @@ fn focus_submitted_results(data: &leptos::web_sys::FormData) {
         });
     }
     #[cfg(not(feature = "browser"))]
-    let _ = data;
+    let _ = (data, scope);
 }
 
 fn mode_from(params: &leptos_router::params::ParamsMap) -> ExploreMode {
@@ -93,16 +98,20 @@ fn mode_from(params: &leptos_router::params::ParamsMap) -> ExploreMode {
 pub(super) fn reader_context() -> Memo<ExploreContext> {
     let params = use_query_map();
     let feed_enabled = api::following_feed_enabled();
+    let ranking_enabled = api::reputation_reads_enabled();
     Memo::new(move |_| {
         let params = params.read();
-        let mode = if feed_enabled && mode_from(&params) == ExploreMode::Following {
-            ExploreMode::Following
-        } else {
-            ExploreMode::Works
+        let scope = SearchScope::from_params(params.get("search").as_deref(), None)
+            .filter(|scope| *scope != SearchScope::Authors);
+        let mode = match mode_from(&params) {
+            ExploreMode::Following if feed_enabled => ExploreMode::Following,
+            ExploreMode::Ranking if ranking_enabled && scope.is_some() => ExploreMode::Ranking,
+            _ => ExploreMode::Works,
         };
         ExploreContext {
             mode,
-            query: if mode == ExploreMode::Works {
+            scope,
+            query: if scope.is_some() || mode == ExploreMode::Works {
                 query_from(&params)
             } else {
                 ExploreQuery::default()
@@ -208,30 +217,41 @@ pub fn TagDetail() -> impl IntoView {
 fn DiscoveryPage(#[prop(optional)] tag_page: Option<Memo<String>>) -> AnyView {
     ResponseStatus::capture().set_no_store();
     let params = use_query_map();
+    let ranking_enabled = api::reputation_reads_enabled();
     let context = Memo::new(move |_| {
         let params = params.read();
         let tag_page = tag_page.map(|slug| slug.get());
-        let mode = if tag_page.is_none() {
-            mode_from(&params)
-        } else {
-            ExploreMode::Works
+        let mode = match (tag_page.is_none(), mode_from(&params)) {
+            (true, ExploreMode::Following) => ExploreMode::Following,
+            (true, ExploreMode::Ranking) if ranking_enabled => ExploreMode::Ranking,
+            _ => ExploreMode::Works,
         };
-        let mut query = match mode {
-            ExploreMode::Works => query_from(&params),
-            ExploreMode::Following => ExploreQuery::default(),
-            ExploreMode::Authors => ExploreQuery::new(
-                params.get("q").unwrap_or_default(),
-                Vec::new(),
-                params.get("cursor"),
-            ),
+        let scope = tag_page
+            .is_none()
+            .then(|| {
+                SearchScope::from_params(
+                    params.get("search").as_deref(),
+                    params.get("mode").as_deref(),
+                )
+            })
+            .flatten();
+        let mut query = if scope.is_some() || mode == ExploreMode::Works {
+            query_from(&params)
+        } else {
+            ExploreQuery::default()
         };
         if let Some(slug) = &tag_page {
             query.tags.push(slug.clone());
             query.tags.sort();
             query.tags.dedup();
         }
+        // Summary views never accept a cursor from either provider.
+        if scope == Some(SearchScope::All) {
+            query.cursor = None;
+        }
         ExploreContext {
             mode,
+            scope,
             query,
             tag_page,
         }
@@ -249,49 +269,58 @@ fn DiscoveryPage(#[prop(optional)] tag_page: Option<Memo<String>>) -> AnyView {
 #[component]
 fn DiscoverShell(context: Memo<ExploreContext>) -> impl IntoView {
     let mode = Memo::new(move |_| context.with(|context| context.mode));
-    let authors = Memo::new(move |_| mode.get() == ExploreMode::Authors);
-    let dock_open = RwSignal::new(false);
-    let browse_scroll_y = RwSignal::new(None::<f64>);
-    let author_refresh = RwSignal::new(0u64);
+    let authored =
+        Memo::new(move |_| context.with(|context| context.scope == Some(SearchScope::Authors)));
     let location = leptos_router::hooks::use_location();
     let search_open = Memo::new(move |_| {
-        dock_open.get()
-            || context.with(|context| !context.query.q.is_empty())
+        context.with(|context| context.scope.is_some() || !context.query.q.is_empty())
             || location.hash.get() == "#tim-kiem"
     });
     let enhanced = RwSignal::new(false);
     Effect::new(move |_| enhanced.set(true));
     let composing = StoredValue::new(false);
-    let search_input_id = move || {
-        if authors.get_untracked() {
-            "author-search-query"
-        } else {
-            "public-query"
-        }
-    };
+    let browse_scroll_y = RwSignal::new(None::<f64>);
+    let author_refresh = RwSignal::new(0u64);
+    let navigate = leptos_router::hooks::use_navigate();
+    let query = Memo::new(move |_| context.with(|context| context.query.q.clone()));
+    let buffer = RwSignal::new(query.get_untracked());
+    Effect::watch(
+        move || query.get(),
+        move |q, _, _| buffer.set(q.clone()),
+        false,
+    );
+    Effect::watch(
+        move || search_open.get(),
+        move |open, _, _| {
+            if !open {
+                buffer.set(query.get_untracked());
+            }
+        },
+        false,
+    );
 
     #[cfg(feature = "browser")]
     {
         let guard = expect_context::<crate::navigation::NavigationGuard>();
-        // The tag picker gets the first chance to close on Back.
         let registration = guard.set_overlay(move |reason| {
             if reason == vink_ui::CloseReason::Navigate {
-                dock_open.set(false);
                 browse_scroll_y.set(None);
-                return false;
             }
             if reason == vink_ui::CloseReason::Back
+                && search_open.get_untracked()
                 && let Ok(href) = window().location().href()
                 && let Ok(next) = url::Url::parse(&href)
+                && next.path() == "/"
             {
-                let following = next
+                let params = next
                     .query_pairs()
-                    .any(|(k, v)| k == "mode" && v == "following");
-                let search = next.fragment() == Some("tim-kiem")
-                    || (!following && next.query_pairs().any(|(k, v)| k == "q" && !v.is_empty()));
-                let was_search = search_open.get_untracked();
-                dock_open.set(next.path() == "/" && search);
-                if was_search && !search && next.path() == "/" && is_narrow_viewport() {
+                    .collect::<std::collections::HashMap<_, _>>();
+                let value = |key: &str| params.get(key).map(|value| value.as_ref());
+                let search = SearchScope::from_params(value("search"), value("mode")).is_some()
+                    || next.fragment() == Some("tim-kiem")
+                    || (value("mode") != Some("following")
+                        && value("q").is_some_and(|q| !q.is_empty()));
+                if !search {
                     restore_browse(browse_scroll_y);
                 }
             }
@@ -300,86 +329,83 @@ fn DiscoverShell(context: Memo<ExploreContext>) -> impl IntoView {
         on_cleanup(move || guard.clear_overlay(registration));
     }
 
-    let navigate = leptos_router::hooks::use_navigate();
-    #[cfg(not(feature = "browser"))]
-    let _ = search_input_id;
     let open_search = Callback::new({
-        #[cfg(feature = "browser")]
         let navigate = navigate.clone();
         move |()| {
             #[cfg(feature = "browser")]
             {
-                let input = search_input_id();
                 if !search_open.get_untracked() {
-                    dock_open.set(true);
-                    if is_narrow_viewport() {
-                        browse_scroll_y.set(Some(window().scroll_y().unwrap_or_default()));
-                        navigate(
-                            &format!("{}#tim-kiem", context.get_untracked().href(None)),
-                            leptos_router::NavigateOptions {
-                                scroll: false,
-                                ..Default::default()
-                            },
-                        );
-                        window().scroll_to_with_x_and_y(0.0, 0.0);
-                    }
+                    let narrow = is_narrow_viewport();
+                    browse_scroll_y.set(narrow.then(|| window().scroll_y().unwrap_or_default()));
+                    let href = context
+                        .with_untracked(|context| context.search_in(SearchScope::All).href(None));
+                    navigate(
+                        &href,
+                        leptos_router::NavigateOptions {
+                            scroll: narrow,
+                            ..Default::default()
+                        },
+                    );
                 }
                 request_animation_frame(move || {
-                    if search_open.try_get_untracked() == Some(true) && search_input_id() == input {
-                        focus_no_scroll(input);
+                    if search_open.try_get_untracked() == Some(true) {
+                        focus_no_scroll(if authored.get_untracked() {
+                            "author-search-query"
+                        } else {
+                            "public-query"
+                        });
                     }
                 });
             }
+            #[cfg(not(feature = "browser"))]
+            let _ = &navigate;
         }
     });
     let close_search = Callback::new({
         let navigate = navigate.clone();
         move |()| {
-            #[cfg(feature = "browser")]
-            if browse_scroll_y.get_untracked().is_some()
-                && location.hash.get_untracked() == "#tim-kiem"
-                && let Ok(history) = window().history()
-                && history.back().is_ok()
-            {
-                return;
-            }
-            dock_open.set(false);
             let mut next = context.get_untracked();
-            if !next.query.q.is_empty() || location.hash.get_untracked() == "#tim-kiem" {
-                next.query.q.clear();
-                next.query.cursor = None;
-                navigate(
-                    &next.href(None),
-                    leptos_router::NavigateOptions {
-                        replace: true,
-                        scroll: false,
-                        ..Default::default()
-                    },
-                );
-            }
+            next.scope = None;
+            next.query.q.clear();
+            next.query.cursor = None;
+            navigate(
+                &next.href(None),
+                leptos_router::NavigateOptions {
+                    replace: true,
+                    scroll: false,
+                    ..Default::default()
+                },
+            );
             #[cfg(feature = "browser")]
             restore_browse(browse_scroll_y);
         }
     });
-    let clear_author_search = Callback::new({
+    let clear_search = Callback::new({
         let navigate = navigate.clone();
         move |()| {
-            dock_open.set(true);
-            if context.with_untracked(|context| {
-                !context.query.q.is_empty() || context.query.cursor.is_some()
-            }) {
+            let mut next = context.get_untracked();
+            next.scope = Some(next.scope.unwrap_or(SearchScope::Works));
+            let unchanged = next.query.q.is_empty() && next.query.cursor.is_none();
+            next.query.q.clear();
+            next.query.cursor = None;
+            buffer.set(String::new());
+            if !unchanged {
                 navigate(
-                    ExploreMode::AUTHORS_HREF,
+                    &next.href(None),
                     leptos_router::NavigateOptions {
                         replace: is_mobile_search(),
                         scroll: false,
                         ..Default::default()
                     },
                 );
-            } else {
+            } else if next.scope == Some(SearchScope::Authors) {
                 author_refresh.update(|generation| *generation += 1);
             }
-            focus_recovery("author-search-query");
+            focus_recovery(if next.scope == Some(SearchScope::Authors) {
+                "author-search-query"
+            } else {
+                "public-query"
+            });
         }
     });
 
@@ -403,18 +429,30 @@ fn DiscoverShell(context: Memo<ExploreContext>) -> impl IntoView {
         });
         on_cleanup(move || shortcut.remove());
     }
+    // An empty All dock over the work feed retains the mounted browse list.
+    // Opening, typing and cancelling does not refetch that list or fetch authors.
+    let content = Memo::new(move |_| {
+        let mut page = context.get();
+        if page.mode == ExploreMode::Works
+            && page.scope == Some(SearchScope::All)
+            && page.query.q.trim().is_empty()
+        {
+            page.scope = None;
+            page.query.q.clear();
+        }
+        page
+    });
     let search_dock = SearchDock {
         close: close_search,
-        clear_authors: clear_author_search,
+        clear: clear_search,
         author_refresh,
-        manually_open: dock_open,
-        open: search_open,
-        browse_scroll_y,
+        buffer,
         composing,
+        browse_scroll_y,
     };
     view! {
         <div id="explore" class="vk-explore vk-discovery"
-            class:vk-discovery--following=move || mode.get() == ExploreMode::Following
+            class:vk-discovery--following=move || mode.get() == ExploreMode::Following && !search_open.get()
             on:compositionstart=move |_| composing.set_value(true)
             on:compositionend=move |_| composing.set_value(false)
             on:keydown=move |event: leptos::ev::KeyboardEvent| {
@@ -437,48 +475,127 @@ fn DiscoverShell(context: Memo<ExploreContext>) -> impl IntoView {
                     <h1 class="vk-ui-heading vk-ui-type-page-title">"Khám phá"</h1>
                 </div>
                 <div class=DISCOVERY_TOOLBAR_CLASS>
-                    {move || view! {
-                        <SearchDockLauncher id="open-public-search"
-                            label=if authors.get() { "Tìm tác giả" } else { "Tìm tác phẩm" }
-                            expanded=Signal::from(search_open) on_press=open_search />
-                    }}
+                    <SearchDockLauncher id="open-public-search"
+                        label="Tìm tác phẩm hoặc tác giả" expanded=Signal::from(search_open) on_press=open_search />
                     <ExploreBrand />
                 </div>
             </header>
             <div class="vk-discovery-mode-row">
-                <ExploreModes mode context />
-                <For each=move || [context.get()].into_iter().filter(|ctx| ctx.mode == ExploreMode::Works)
-                    key=|ctx| ctx.href(None) children=move |ctx| view! {
-                        <DiscoveryFilters context=ctx search_open />
-                    } />
+                <ExploreModes mode />
+                <For each=move || [content.get()].into_iter().filter(|ctx| {
+                        ctx.mode == ExploreMode::Works && ctx.scope != Some(SearchScope::Authors)
+                    })
+                    key=|ctx| ctx.href(None) children=move |ctx| view! { <DiscoveryFilters context=ctx search_open /> } />
             </div>
             <div id="discovery-search-dock">
-                <For each=move || [authors.get()] key=Clone::clone
-                    children=move |authors| view! {
-                        <DiscoverySearch context authors dock=search_dock />
-                    } />
+                <For each=move || [authored.get()] key=Clone::clone
+                    children=move |authors| view! { <DiscoverySearch context authors dock=search_dock /> } />
+                <SearchScopes context search_open />
             </div>
-            // Each URL owns its results before I/O starts. Dropping it removes even a suspended
-            // panel, so a late response cannot replace the active mode or move the header.
-            <For each=move || [context.get()] key=|context| context.href(None)
-                children=move |context| match context.mode {
-                    ExploreMode::Following => view! { <feed::FollowingFeed context /> }.into_any(),
-                    ExploreMode::Authors => view! {
-                        <super::author_discovery::AuthorSearch q=context.query.q cursor=context.query.cursor
-                            clear=clear_author_search refresh=author_refresh />
-                    }.into_any(),
-                    ExploreMode::Works => {
-                        let works = works_for(&context);
-                        let heading = work_header(context.clone(), works);
-                        view! {
-                            <Suspense fallback=|| ()>
-                                {heading}
-                            </Suspense>
-                            <WorkResults context works />
-                        }.into_any()
-                    }
-                } />
+            // Each URL owns its independent reads. A result from a dropped URL
+            // has no mounted panel or focus intent to update.
+            <For each=move || [content.get()] key=|context| context.href(None)
+                children=move |context| view! { <DiscoveryContent context clear=clear_search author_refresh /> } />
         </div>
+    }
+}
+
+#[component]
+fn DiscoveryContent(
+    context: ExploreContext,
+    clear: Callback<()>,
+    author_refresh: RwSignal<u64>,
+) -> AnyView {
+    let combined = context.scope == Some(SearchScope::All);
+    let query_empty = context.query.q.trim().is_empty();
+    if context.scope.is_none() {
+        match context.mode {
+            ExploreMode::Following => {
+                return view! { <feed::FollowingFeed context /> }.into_any();
+            }
+            ExploreMode::Ranking => return view! { <RankingNavigation /> }.into_any(),
+            ExploreMode::Works => (),
+        }
+    }
+    let works =
+        matches!(context.scope, None | Some(SearchScope::Works)) || combined && !query_empty;
+    let authors = context.scope == Some(SearchScope::Authors) || combined && !query_empty;
+    let author_context = context.clone();
+    view! {
+        {combined.then(|| view! { <Title text="Tìm kiếm · Vink" /> })}
+        {works.then(|| {
+            let works = works_for(&context);
+            let header = (!combined).then(|| work_header(context.clone(), works));
+            let scope_href = context.search_in(SearchScope::Works).href(None);
+            view! {
+                {header.map(|heading| view! { <Suspense fallback=|| ()>{heading}</Suspense> })}
+                {combined.then(|| view! {
+                    <div class="vk-search-group-heading">
+                        <Heading id="work-search-results-heading" level=HeadingLevel::H2 role=TypeRole::Title attr:tabindex="-1">"Tác phẩm"</Heading>
+                        <a class="vk-ui-link" href=scope_href aria-label="Xem tất cả tác phẩm">"Xem tất cả"</a>
+                    </div>
+                })}
+                <WorkResults context works />
+            }
+        })}
+        {authors.then(|| view! {
+            <super::author_discovery::AuthorSearch context=author_context clear refresh=author_refresh />
+        })}
+    }.into_any()
+}
+
+#[component]
+fn SearchScopes(context: Memo<ExploreContext>, search_open: Memo<bool>) -> impl IntoView {
+    let links = [
+        (SearchScope::All, "Tất cả"),
+        (SearchScope::Works, "Tác phẩm"),
+        (SearchScope::Authors, "Tác giả"),
+    ];
+    view! {
+        <nav class="vk-search-scopes" aria-label="Phạm vi tìm kiếm">
+            {links.into_iter().map(|(scope, label)| view! {
+                <a class=ButtonVariant::Tonal.classes() id=format!("search-scope-{}", scope.param())
+                    href=move || context.with(|context| context.search_in(scope).href(None))
+                    aria-current=move || {
+                        let active = context.with(|context| context.scope.unwrap_or(
+                            if search_open.get() { SearchScope::Works } else { SearchScope::All }
+                        ));
+                        (active == scope).then_some("page")
+                    }>
+                    {label}
+                </a>
+            }).collect_view()}
+        </nav>
+    }
+}
+
+#[component]
+fn RankingNavigation() -> impl IntoView {
+    let params = use_query_map();
+    let growth = Memo::new(move |_| params.read().get("board").as_deref() == Some("growth"));
+    let month = Memo::new(move |_| params.read().get("calendar").as_deref() == Some("month"));
+    view! {
+        <Title text="Xếp hạng tác giả · Vink" />
+        <nav class="vk-search-scopes vk-ranking-metrics" aria-label="Bảng xếp hạng tác giả">
+            <a class=ButtonVariant::Tonal.classes() href=ExploreMode::RANKING_HREF
+                aria-current=move || (!growth.get()).then_some("page")>
+                <Icon name=IconName::PenFlight />"Đánh giá cao"
+            </a>
+            <a class=ButtonVariant::Tonal.classes() href="/?mode=ranking&board=growth"
+                aria-current=move || growth.get().then_some("page")>
+                <Icon name=IconName::ArrowBack />"Đang lên"
+            </a>
+            <vink_ui::TooltipIconButton id="author-ranking-help" icon=IconName::Info
+                label="Xếp hạng theo điểm được cộng đồng ghi nhận" />
+        </nav>
+        <Show when=move || growth.get()>
+            <nav class="vk-search-scopes" aria-label="Kỳ tăng trưởng">
+                <a class=ButtonVariant::Tonal.classes() href="/?mode=ranking&board=growth"
+                    aria-current=move || (!month.get()).then_some("page")>"Tuần này"</a>
+                <a class=ButtonVariant::Tonal.classes() href="/?mode=ranking&board=growth&calendar=month"
+                    aria-current=move || month.get().then_some("page")>"Tháng này"</a>
+            </nav>
+        </Show>
     }
 }
 
@@ -547,8 +664,9 @@ fn ExploreBrand() -> impl IntoView {
 
 /// These are URL destinations, with native link and history behavior before and after hydration.
 #[component]
-fn ExploreModes(mode: Memo<ExploreMode>, context: Memo<ExploreContext>) -> impl IntoView {
+fn ExploreModes(mode: Memo<ExploreMode>) -> impl IntoView {
     let enabled = api::following_feed_enabled();
+    let ranking_enabled = api::reputation_reads_enabled();
     let session = Session::current();
     view! {
         <nav class="vk-explore-modes" aria-label="Chế độ Khám phá">
@@ -562,11 +680,12 @@ fn ExploreModes(mode: Memo<ExploreMode>, context: Memo<ExploreContext>) -> impl 
                     "Đang theo dõi"
                 </a>
             </Show>
-            <a id="explore-mode-authors"
-                aria-current=move || (mode.get() == ExploreMode::Authors).then_some("page")
-                href=move || context.with(|context| author_search_href(&context.query.q, None))>
-                "Tác giả"
-            </a>
+            {ranking_enabled.then(|| view! {
+                <a id="explore-mode-ranking" href=ExploreMode::RANKING_HREF
+                    aria-current=move || (mode.get() == ExploreMode::Ranking).then_some("page")>
+                    "Xếp hạng"
+                </a>
+            })}
         </nav>
     }
 }
@@ -574,12 +693,11 @@ fn ExploreModes(mode: Memo<ExploreMode>, context: Memo<ExploreContext>) -> impl 
 #[derive(Clone, Copy)]
 struct SearchDock {
     close: Callback<()>,
-    clear_authors: Callback<()>,
+    clear: Callback<()>,
     author_refresh: RwSignal<u64>,
-    manually_open: RwSignal<bool>,
-    open: Memo<bool>,
-    browse_scroll_y: RwSignal<Option<f64>>,
+    buffer: RwSignal<String>,
     composing: StoredValue<bool>,
+    browse_scroll_y: RwSignal<Option<f64>>,
 }
 
 #[component]
@@ -589,31 +707,31 @@ fn DiscoverySearch(
     #[prop(optional)] dock: Option<SearchDock>,
 ) -> impl IntoView {
     let is_tag = context.with_untracked(|context| context.tag_page.is_some());
-    let initial =
-        Memo::new(move |_| context.with(|context| (context.mode, context.query.q.clone())));
-    let buffer = RwSignal::new(initial.get_untracked().1);
-    Effect::watch(
-        move || initial.get(),
-        move |(_, q), _, _| buffer.set(q.clone()),
-        false,
-    );
-    if let Some(dock) = dock {
-        Effect::watch(
-            move || dock.open.get(),
-            move |open, _, _| {
-                if !open {
-                    buffer.set(initial.get_untracked().1);
-                }
-            },
-            false,
-        );
-    }
+    let buffer = dock.map(|dock| dock.buffer).unwrap_or_else(|| {
+        RwSignal::new(context.with_untracked(|context| context.query.q.clone()))
+    });
     let action = context.with_untracked(|context| {
         context
             .tag_page
             .as_deref()
             .map(tag_href)
             .unwrap_or_else(|| "/".into())
+    });
+    let mode = Memo::new(move |_| {
+        context.with(|context| match context.mode {
+            ExploreMode::Works => "",
+            ExploreMode::Following => "following",
+            ExploreMode::Ranking => "ranking",
+        })
+    });
+    let scope = Memo::new(move |_| {
+        context.with(|context| {
+            context.scope.unwrap_or(if context.query.q.is_empty() {
+                SearchScope::All
+            } else {
+                SearchScope::Works
+            })
+        })
     });
     let hidden_tags = Memo::new(move |_| {
         context.with(|context| {
@@ -630,28 +748,21 @@ fn DiscoverySearch(
         let mut next = context.get();
         next.query.q.clear();
         next.query.cursor = None;
+        if !is_tag {
+            next.scope = Some(scope.get());
+        }
         next.href(None)
     });
     let navigate = leptos_router::hooks::use_navigate();
     let clear = {
         let navigate = navigate.clone();
         move |()| {
-            if let Some(dock) = dock.filter(|_| authors) {
-                dock.clear_authors.run(());
-                return;
-            }
             if let Some(dock) = dock {
-                dock.manually_open.set(true);
+                dock.clear.run(());
+            } else {
+                navigate(&without_query.get_untracked(), Default::default());
+                focus_recovery("public-query");
             }
-            navigate(
-                &without_query.get_untracked(),
-                leptos_router::NavigateOptions {
-                    replace: !is_tag && is_mobile_search(),
-                    scroll: false,
-                    ..Default::default()
-                },
-            );
-            focus_recovery("public-query");
         }
     };
     let submit = move |event: leptos::ev::SubmitEvent| {
@@ -663,52 +774,49 @@ fn DiscoverySearch(
             return;
         }
         let mut next = context.get_untracked();
-        let query = data.get("q").as_string().unwrap_or_default();
-        if !authors {
-            focus_submitted_results(&data);
-        }
-        if authors && next.query.q == query && next.query.cursor.is_none() {
+        let q = data.get("q").as_string().unwrap_or_default();
+        let selected = if is_tag {
+            SearchScope::Works
+        } else {
+            scope.get_untracked()
+        };
+        focus_submitted_results(&data, selected);
+        if authors && next.query.q == q && next.query.cursor.is_none() {
             if let Some(dock) = dock {
                 dock.author_refresh.update(|generation| *generation += 1);
             }
-        } else {
-            let was_following = next.mode == ExploreMode::Following;
-            if was_following {
-                next.mode = ExploreMode::Works;
-            }
-            next.query.q = query;
-            next.query.cursor = None;
-            let mut href = next.href(None);
-            if !is_tag && is_mobile_search() && next.query.q.trim().is_empty() {
-                href.push_str("#tim-kiem");
-            }
-            navigate(
-                &href,
-                leptos_router::NavigateOptions {
-                    replace: !was_following
-                        && is_mobile_search()
-                        && dock.is_some_and(|dock| dock.browse_scroll_y.get_untracked().is_some()),
-                    scroll: false,
-                    ..Default::default()
-                },
-            );
+            return;
         }
-        if authors {
-            focus_recovery("author-search-results-heading");
-        }
+        next.query.q = q;
+        next.query.cursor = None;
+        next.scope = (!is_tag).then_some(selected);
+        navigate(
+            &next.href(None),
+            leptos_router::NavigateOptions {
+                replace: is_mobile_search()
+                    && dock.is_some_and(|dock| dock.browse_scroll_y.get_untracked().is_some()),
+                scroll: false,
+                ..Default::default()
+            },
+        );
     };
     view! {
         <form method="get" action=action on:submit=submit role="search"
             id=if authors { "author-search" } else { "public-search" }
             class="vk-public-search [min-inline-size:0] [max-inline-size:none]">
-            {authors.then(|| view! { <HiddenField name="mode" value=Signal::stored("authors") /> })}
+            {(!is_tag).then(|| view! {
+                <HiddenField name="search" value=Signal::derive(move || scope.get().param().to_owned()) />
+                <Show when=move || !mode.get().is_empty()>
+                    <HiddenField name="mode" value=Signal::derive(move || mode.get().to_owned()) />
+                </Show>
+            })}
             {move || hidden_tags.get().into_iter().map(|tag| view! {
                 <HiddenField name="tag" value=Signal::stored(tag) />
             }).collect_view()}
             <SearchField id=if authors { "author-search-query" } else { "public-query" }
-                label=if authors { "Tìm bút danh hoặc @handle" } else if is_tag { "Tìm trong thẻ" } else { "Tìm theo tên hoặc tác giả" }
+                label=if authors { "Tìm bút danh hoặc @handle" } else if is_tag { "Tìm trong thẻ" } else { "Tìm tác phẩm hoặc tác giả" }
                 placeholder=if authors { "Bút danh hoặc @handle" } else if is_tag { "Tìm trong thẻ" } else { "Tìm tác phẩm hoặc tác giả" }
-                compact_placeholder=if authors { "Tìm tác giả" } else if is_tag { "Tìm trong thẻ" } else { "Tìm tác phẩm" }
+                compact_placeholder=if authors { "Tìm tác giả" } else if is_tag { "Tìm trong thẻ" } else { "Tìm kiếm" }
                 name="q"
                 variant=SearchVariant::Bar
                 value=buffer on_input=move |input: vink_ui::TextInput| buffer.set(input.value)
@@ -716,7 +824,7 @@ fn DiscoverySearch(
                     <SearchDockBack id="close-public-search" label="Đóng tìm kiếm" on_press=dock.close />
                 })
                 clear_href=without_query
-                clear_available=Signal::derive(move || initial.with(|(_, query)| !query.is_empty()))
+                clear_available=Signal::derive(move || context.with(|context| !context.query.q.is_empty()))
                 clear_id=if authors { "author-search-query-clear" } else { "clear-public-search" }
                 on_clear=clear />
         </form>
@@ -827,6 +935,7 @@ fn WorkResults(
     works: Resource<(ExploreQuery, Result<WorkList, LoadError>)>,
 ) -> impl IntoView {
     let stream = NodeRef::<leptos::html::Section>::new();
+    let combined = context.scope == Some(SearchScope::All);
     #[cfg(feature = "browser")]
     super::restore_public_position(stream, Memo::new(move |_| works.with(Option::is_some)));
     let chip_context = context.clone();
@@ -840,7 +949,9 @@ fn WorkResults(
                 })
             }}
         </Suspense>
-        <section node_ref=stream id="community-stream" aria-label="Tác phẩm khám phá" tabindex="-1">
+        <section node_ref=stream id="community-stream"
+            aria-label=(!combined).then_some("Tác phẩm khám phá")
+            aria-labelledby=combined.then_some("work-search-results-heading") tabindex="-1">
             <Suspense fallback=|| view! {
                 <crate::ui::PendingRead label="Đang tải kết quả…"
                     attr:aria-busy="true" attr:data-testid="discovery-loading" />
@@ -891,7 +1002,7 @@ fn DiscoveryHeader(
         }
     };
     let canonical = context.canonical(&list);
-    if canonical.href(None) != context.href(None) {
+    if context.scope.is_none() && canonical.href(None) != context.href(None) {
         status.redirect(&canonical.href(None));
         #[cfg(feature = "browser")]
         {
@@ -1038,7 +1149,12 @@ fn FilterForm(
                             {options.into_iter().map(|tag| {
                                 let slug = tag.slug;
                                 let selected = context.with_value(|ctx| ctx.query.tags.as_slice() == std::slice::from_ref(&slug));
-                                let href = context.with_value(|ctx| format!("/{}", ExploreQuery::new(ctx.query.q.clone(), vec![slug], None).search()));
+                                let href = context.with_value(|ctx| {
+                                    let mut next = ctx.clone();
+                                    next.tag_page = None;
+                                    next.query = ExploreQuery::new(ctx.query.q.clone(), vec![slug], None);
+                                    next.href(None)
+                                });
                                 view! {
                                     <a class="vk-discovery-option" id=format!("{id}-tag-{}", tag.tag_id)
                                         href=href
@@ -1070,7 +1186,16 @@ fn PublicResults(context: ExploreContext, live: public_reads::Live<WorkList>) ->
     let failed = live.failed;
     let rejected = live.rejected;
     let removed = live.removed;
-    let works = Memo::new(move |_| data.with(|list| list.works.clone()));
+    let combined = context.scope == Some(SearchScope::All);
+    let works = Memo::new(move |_| {
+        data.with(|list| {
+            if combined {
+                list.works.iter().take(4).cloned().collect()
+            } else {
+                list.works.clone()
+            }
+        })
+    });
     let empty = Memo::new(move |_| works.with(Vec::is_empty));
     let unavailable_tag = Memo::new(move |_| {
         data.with(|list| {
@@ -1115,7 +1240,7 @@ fn PublicResults(context: ExploreContext, live: public_reads::Live<WorkList>) ->
                             let filtered = has_tags || has_query;
                             // A page tail or unresolved tag never establishes an empty public corpus.
                             let continuation = continuation.get();
-                            let page_empty = empty_context.query.cursor.is_some() || continuation;
+                            let page_empty = !combined && (empty_context.query.cursor.is_some() || continuation);
                             let mut no_tags = empty_context.clone(); no_tags.query.tags.clear(); no_tags.query.cursor = None; no_tags.tag_page = None;
                             let show_clear_tags = has_tags && (empty_context.tag_page.is_none() || has_query || page_empty);
                             if unavailable_tag.get() {
@@ -1129,15 +1254,19 @@ fn PublicResults(context: ExploreContext, live: public_reads::Live<WorkList>) ->
                                 });
                                 let retained = move || cached_unverified.get() || refreshing.get() || failed.get();
                                 if has_query && !page_empty {
-                                    let href = author_search_href(&empty_context.query.q, None);
+                                    let href = if empty_context.tag_page.is_some() {
+                                        author_search_href(&empty_context.query.q, None)
+                                    } else {
+                                        empty_context.search_in(SearchScope::Authors).href(None)
+                                    };
                                     view! { <div data-testid="public-no-results">
                                         <EmptyState artwork=EmptyArtwork::NoResults hook="vk-discovery-query-miss"
                                             heading=HeadingLevel::H2 title="Không tìm thấy tác phẩm" announce=true
                                             message=move || if retained() { "Kết quả này là bản đã tải." } else { "Thử một từ khóa khác." }>
                                             {clear_tags}
-                                            <a id="find-authors-for-query" class=ButtonVariant::Tonal.classes() href=href>
+                                            {(!combined).then(|| view! { <a id="find-authors-for-query" class=ButtonVariant::Tonal.classes() href=href>
                                                 <Icon name=IconName::PersonOutline /><span>"Tìm tác giả"</span>
-                                            </a>
+                                            </a> })}
                                         </EmptyState>
                                     </div> }.into_any()
                                 } else {
@@ -1168,7 +1297,7 @@ fn PublicResults(context: ExploreContext, live: public_reads::Live<WorkList>) ->
                                 </ul></vink_patterns::TimeList>
                             }.into_any()
                         }}
-                        <nav class="vk-public-pagination flex-wrap gap-vk-4 [margin-block:var(--vk-space-6)]" aria-label="Trang kết quả">
+                        {(!combined).then(|| view! { <nav class="vk-public-pagination flex-wrap gap-vk-4 [margin-block:var(--vk-space-6)]" aria-label="Trang kết quả">
                             {
                                 let page_context = page_context.clone();
                                 move || data.with(|list| list.next_cursor.clone()).map(|cursor| {
@@ -1180,7 +1309,7 @@ fn PublicResults(context: ExploreContext, live: public_reads::Live<WorkList>) ->
                                 let mut first = page_context.clone(); first.query.cursor = None;
                                 view! { <a id="public-first" class="vk-ui-link" href=first.href(None)>"Về trang đầu"</a> }
                             })}
-                        </nav>
+                        </nav> })}
                     </div>
                 </div>
             }.into_any()
@@ -1449,6 +1578,7 @@ mod tests {
     fn context(q: &str, cursor: Option<&str>) -> ExploreContext {
         ExploreContext {
             mode: ExploreMode::Works,
+            scope: None,
             query: ExploreQuery::new(q.into(), vec![], cursor.map(str::to_owned)),
             tag_page: None,
         }
@@ -1459,26 +1589,41 @@ mod tests {
             for entry in [
                 ExploreMode::Works,
                 ExploreMode::Following,
-                ExploreMode::Authors,
+                ExploreMode::Ranking,
             ] {
                 let html = Owner::new().with(|| {
                     provide_context(crate::server::FollowingFeedEnabled(enabled));
                     Session::provide();
                     let mode = Memo::new(move |_| entry);
-                    let context = Memo::new(|_| context("mưa", None));
-                    view! { <ExploreModes mode context /> }.to_html()
+                    view! { <ExploreModes mode /> }.to_html()
                 });
                 assert!(html.contains(r#"aria-label="Chế độ Khám phá""#));
-                assert_eq!(html.matches("<a ").count(), 2, "{html}");
+                assert_eq!(html.matches("<a ").count(), 1, "{html}");
                 assert_eq!(
                     html.matches(r#"aria-current="page""#).count(),
-                    usize::from(entry != ExploreMode::Following),
+                    usize::from(entry == ExploreMode::Works),
                     "{html}"
                 );
-                assert!(html.contains(r#"href="/?mode=authors&amp;q=m%C6%B0a""#));
+                assert!(!html.contains("explore-mode-authors"), "{html}");
+                assert!(!html.contains("explore-mode-ranking"), "{html}");
                 assert!(!html.contains("explore-mode-following"), "{html}");
             }
         }
+    }
+
+    #[test]
+    fn ranking_navigation_requires_the_reputation_read_flag() {
+        let html = Owner::new().with(|| {
+            provide_context(crate::server::ReputationReadsEnabled(true));
+            Session::provide();
+            let mode = Memo::new(|_| ExploreMode::Ranking);
+            view! { <ExploreModes mode /> }.to_html()
+        });
+        assert!(
+            html.contains(r#"href="/?mode=ranking" aria-current="page""#),
+            "{html}"
+        );
+        assert!(!html.contains("explore-mode-authors"), "{html}");
     }
 
     #[test]
@@ -1492,12 +1637,11 @@ mod tests {
                     session.profile_scope = Memo::new(move |_| scope.map(str::to_owned));
                     provide_context(session);
                     let mode = Memo::new(|_| ExploreMode::Following);
-                    let context = Memo::new(|_| context("", None));
-                    view! { <ExploreModes mode context /> }.to_html()
+                    view! { <ExploreModes mode /> }.to_html()
                 });
                 let visible = enabled && scope.is_some();
                 assert_eq!(html.contains("explore-mode-following"), visible, "{html}");
-                assert_eq!(html.matches("<a ").count(), 2 + usize::from(visible));
+                assert_eq!(html.matches("<a ").count(), 1 + usize::from(visible));
                 assert_eq!(
                     html.matches(r#"aria-current="page""#).count(),
                     usize::from(visible)
@@ -1558,7 +1702,7 @@ mod tests {
         );
         assert!(!filtered.contains("“mưa”"), "{filtered}");
         assert!(
-            filtered.contains("href=\"/?mode=authors&amp;q=m%C6%B0a\""),
+            filtered.contains("href=\"/?q=m%C6%B0a&amp;search=authors\""),
             "{filtered}"
         );
         assert!(!filtered.contains("Chưa có tác phẩm công khai."));

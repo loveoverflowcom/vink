@@ -99,6 +99,7 @@ val REGISTERED = listOf("foundation.color-roles", "foundation.typography", "foun
     "screen.explore", "screen.reader", "screen.desk", "screen.editor", "screen.me", "composition.feedback",
     "composition.endorsement", "composition.save-pair", "composition.tag-selector", "composition.interaction",
     "composition.notifications",
+    "composition.discovery-reputation",
 )
 
 enum class Frame(val label: String, val width: Dp?) {

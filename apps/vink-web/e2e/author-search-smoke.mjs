@@ -5,7 +5,7 @@ import { searchR5 } from './discovery-smoke.mjs';
 import { fill, HYDRATED, mailedCode, q, registrationProof, STANDING } from './auth-smoke.mjs';
 import { authorFixtureSql } from './author-fixtures.mjs';
 
-const MODE = '/?mode=authors';
+const MODE = '/?search=authors';
 const SEARCH = '/api/v1/authors';
 const INPUT = '#author-search-query';
 const HEADING = '#author-search-results-heading';
@@ -98,146 +98,59 @@ async function intercept(page, pattern, handler) {
 }
 
 async function discoveryModeStability(page, base, check) {
-  const works = '#explore-mode-works';
-  const authors = '#explore-mode-authors';
-  const mode = selector => `${q(selector)}?.getAttribute('aria-current') === 'page'`;
-  const activate = async selector => {
-    // Keep the current scroll position. The click helper centres its target even when visible.
-    await page.eval(`${q(selector)}.focus({preventScroll: true})`);
-    await page.key('Enter');
-  };
+  const works = '#search-scope-works';
+  const authors = '#search-scope-authors';
+  const selected = selector => `${q(selector)}?.getAttribute('aria-current') === 'page'`;
   for (const [width, scale] of [[1280, 100], [390, 100], [390, 150], [320, 150], [320, 200]]) {
     await page.viewport(width, 850);
-    await page.goto(base + '/');
-    await page.waitFor(`${HYDRATED} && ${q(authors)}`, 'shared discovery header');
-    const labelFont = 'parseFloat(getComputedStyle(document.querySelector(".vk-explore-modes a")).fontSize)';
-    const regularLabelFont = await page.eval(labelFont);
-    await page.eval(`(() => {
-      const root = document.documentElement;
-      if (${scale} === 150) root.dataset.text = '150';
-      if (${scale} === 200) root.style.fontSize = '200%';
-    })()`);
+    await page.goto(base + '/?search=all');
+    await page.waitFor(`${HYDRATED} && ${q(authors)}`, 'shared Discovery shell and Search scopes');
+    await page.eval(`document.documentElement.style.fontSize = '${scale}%'; document.fonts.ready`);
     await page.send('Emulation.setEmulatedMedia', { features: [
-      { name: 'prefers-reduced-motion', value: width === 320 ? 'reduce' : 'no-preference' },
+      { name: 'prefers-reduced-motion', value: 'reduce' },
     ] });
-    // The root style can resolve before descendant rem lengths are laid out.
-    await page.waitFor(`Math.abs(${labelFont} - ${regularLabelFont * scale / 100}) < 0.05`,
-      `mode labels reach the ${scale}% text scale before measuring their position`);
-    await page.eval("document.fonts.ready.then(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))");
-    await page.eval(`window.discoverySnapshot = (() => {
-      const selector = 'header.vk-explore__top, #explore-heading h1, .vk-brand__lockup, .vk-explore-modes, .vk-explore-modes a';
-      const nodes = [...document.querySelectorAll(selector)];
-      // History may restore a different scroll offset while the result panel paints.
-      const position = node => {
-        const {top, left, right, height} = node.getBoundingClientRect();
-        return [top + scrollY, left, right, height];
-      };
-      const positions = nodes.map(position);
-      const origin = performance.timeOrigin;
-      return () => {
-        const after = [...document.querySelectorAll(selector)];
-        const shift = Math.max(...after.flatMap((node, index) =>
-          position(node).map((value, edge) => Math.abs(value - positions[index][edge]))));
-        return {
-          shift,
-          scrollY,
-          sameNodes: nodes.length === after.length && nodes.every((node, index) => node === after[index]),
-          sameDocument: performance.timeOrigin === origin,
-          fits: document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1,
-          wordsIntact: [...document.querySelectorAll('.vk-explore-modes a')].every(link => {
-            const text = [...link.childNodes].find(node => node.nodeType === Node.TEXT_NODE);
-            return Boolean(text) && [...text.textContent.matchAll(/\\S+/g)].every(word => {
-              const range = document.createRange();
-              range.setStart(text, word.index);
-              range.setEnd(text, word.index + word[0].length);
-              const lines = [...range.getClientRects()];
-              return lines.every(line => Math.abs(line.top - lines[0].top) <= 1);
-            });
-          }),
-        };
-      };
-    })()`);
-    const scaleLabel = scale === 200 ? 'stress 200% (root font-size override)' : `app CSS ${scale}%`;
-    const stable = async label => {
-      const got = await page.eval('window.discoverySnapshot()');
-      check(got.sameNodes && got.sameDocument && got.fits && got.wordsIntact && got.shift <= 1,
-        `#473 ${width}px / ${scaleLabel} ${label} (${JSON.stringify(got)})`);
-    };
-
+    await page.eval(`window.discoverySnapshot = {
+      header: ${q('#explore > header')}, modes: ${q('.vk-explore-modes')},
+      scopes: ${q('.vk-search-scopes')}, origin: performance.timeOrigin,
+    }`);
+    const stable = async label => check(await page.eval(`(() => {
+      const b = window.discoverySnapshot;
+      return b.header === ${q('#explore > header')} && b.modes === ${q('.vk-explore-modes')}
+        && b.scopes === ${q('.vk-search-scopes')} && b.origin === performance.timeOrigin
+        && document.documentElement.scrollWidth <= innerWidth + 1;
+    })()`), `#677 ${width}px/${scale}% ${label} keeps the shell and scope navigation stable`);
     await page.eval(`${q(works)}.focus()`);
     await page.key('Tab');
-    check(await page.eval(`document.activeElement === ${q(authors)} && ${q(authors)}.matches(':focus-visible') && !${q('#explore-mode-following')}`),
-      `#621 ${width}px guest keyboard goes directly from Tất cả to Tác giả`);
-
+    check(await page.eval(`document.activeElement === ${q(authors)} && ${q(authors)}.matches(':focus-visible')
+      && !${q('#explore-mode-following')}`), '#677 guest keyboard reaches the Authors scope');
     const held = [];
     const release = await intercept(page, base + SEARCH + '*', params => held.push(params.requestId));
     try {
-      await activate(authors);
-      await page.waitFor(`${mode(authors)} && ${q(LOADING)}`, 'Authors selected while its response is pending');
-      const deadline = Date.now() + 5000;
-      while (held.length === 0 && Date.now() < deadline) {
-        await new Promise(resolve => setTimeout(resolve, 25));
-      }
-      check(held.length > 0, '#473 author request held at the browser transport');
+      await page.key('Enter');
+      await page.waitFor(`${selected(authors)} && ${q(LOADING)}`, 'Authors selected while its response is pending');
       await stable('Authors loading');
       if (width === 390) {
-        await page.capture('discover-shell-authors-loading-390', {
+        await page.capture('discover-shell-authors-loading-' + scale, {
           requiredTargets: ['#explore-heading h1', '.vk-brand', authors, LOADING],
         });
       }
-      if (width === 320) {
-        const indicator = await page.eval(`(() => {
-          const current = ${q(authors)};
-          const underline = getComputedStyle(current, '::after');
-          return {
-            reduced: matchMedia('(prefers-reduced-motion: reduce)').matches,
-            thickness: underline.height,
-            previousThickness: getComputedStyle(${q(works)}, '::after').height,
-            moving: current.getAnimations({subtree: true}).some(animation =>
-              animation.effect?.pseudoElement === '::after'),
-          };
-        })()`);
-        check(indicator.reduced && indicator.thickness === '3px'
-          && indicator.previousThickness !== '3px' && !indicator.moving,
-          `#566 reduced motion switches the local underline immediately (${JSON.stringify(indicator)})`);
-      }
-      if (width === 320 && scale === 200) {
-        await page.send('Emulation.setEmulatedMedia', { features: [
-          { name: 'forced-colors', value: 'active' },
-          { name: 'prefers-reduced-motion', value: 'reduce' },
-        ] });
-        check(await page.eval(`(() => {
-          const current = ${q(authors)};
-          const ink = document.createElement('span');
-          ink.style.color = 'Highlight';
-          document.body.append(ink);
-          const selected = getComputedStyle(current, '::after').backgroundColor === getComputedStyle(ink).color;
-          ink.remove();
-          const box = current.getBoundingClientRect();
-          return matchMedia('(forced-colors: active)').matches && selected && current.matches(':focus-visible')
-            && getComputedStyle(current).outlineStyle !== 'none' && box.left >= 0 && box.right <= innerWidth;
-        })()`), '#566 forced colors retain the selected underline and visible focused link');
-        await page.send('Emulation.setEmulatedMedia', { features: [
-          { name: 'prefers-reduced-motion', value: 'reduce' },
-        ] });
-      }
-      await activate(works);
-      await page.waitFor(`${mode(works)} && ${q('#public-results')}`, 'Works selected before Authors resolves');
+      await page.eval(`${q(works)}.focus()`);
+      await page.key('Enter');
+      await page.waitFor(`${selected(works)} && ${q('#public-results')}`, 'Works selected before Authors resolves');
       for (const requestId of held.splice(0)) {
         await page.send('Fetch.continueRequest', { requestId }).catch(() => {});
       }
-      await page.eval('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
-      check(await page.eval(`!${q(HEADING)} && ${mode(works)}`), '#473 late Authors result stays outside Works');
-      await stable('Works after a rapid switch');
+      check(await page.eval(`!${q(HEADING)} && ${selected(works)}`), '#677 late Authors result stays outside Works');
+      await stable('Works after switching while loading');
     } finally {
       for (const requestId of held) await page.send('Fetch.continueRequest', { requestId }).catch(() => {});
       await release();
     }
     await page.eval('history.back()');
-    await page.waitFor(`${mode(authors)} && ${HAS_ROWS} === 12`, 'Back restores the Authors URL and results');
+    await page.waitFor(`${selected(authors)} && ${HAS_ROWS} === 12`, 'Back restores the Authors URL and suggestions');
     await stable('Back to Authors');
     await page.eval('history.forward()');
-    await page.waitFor(mode(works), 'Forward restores Works selection');
+    await page.waitFor(selected(works), 'Forward restores Works scope');
     await stable('Forward to Works');
   }
   await page.send('Emulation.setEmulatedMedia', { features: [] });
@@ -463,7 +376,7 @@ async function emptyPresentation(page, base, presentation) {
   presentation(await page.eval(hasCopy(IN_WORKS, COPY.inWorks)), 'S2 empty success offers Tìm trong tác phẩm');
   if (canSearchWorks) {
     await page.click(IN_WORKS);
-    await waitForPresentation(page, `location.pathname === '/' && ${searchParam('mode')} !== 'authors'
+    await waitForPresentation(page, `location.pathname === '/' && ${searchParam('search')} === 'works'
       && ${searchParam('q')} === ${JSON.stringify(absentQuery)}
       && ${q('#public-query')}?.value === ${JSON.stringify(absentQuery)}`,
       'S2 works search receives the same query', presentation);
@@ -475,7 +388,7 @@ async function emptyPresentation(page, base, presentation) {
   presentation(await page.eval(hasCopy(CLEAR, COPY.clear)), 'S2 empty success offers Xóa tìm kiếm');
   if (canClear) {
     await page.click(CLEAR);
-    await waitForPresentation(page, `location.search === '?mode=authors' && ${hasCopy(HEADING, COPY.suggestions)}
+    await waitForPresentation(page, `location.search === '?search=authors' && ${hasCopy(HEADING, COPY.suggestions)}
       && ${HAS_ROWS} === 12 && ${q(INPUT)}?.value === '' && document.activeElement === ${q(INPUT)}`,
       'S2 clear returns to suggestions and focuses the author search field', presentation);
   }
@@ -711,9 +624,10 @@ export async function authorSearch(page, { args, check, openPage, textContrast }
   await page.send('Emulation.setScriptExecutionDisabled', { value: true });
   try {
     await page.goto(base + '/');
-    check(await page.eval(`!${q('#explore-mode-following')} && document.querySelectorAll('.vk-explore-modes a').length === 2
+    check(await page.eval(`!${q('#explore-mode-following, #explore-mode-ranking')}
+      && document.querySelectorAll('.vk-explore-modes a').length === 1
       && ${q('#explore-mode-works[aria-current="page"]')} && !(${HYDRATED})`),
-      '#621 ordinary guest SSR has only the two public modes');
+      '#677 guest SSR exposes only Tất cả with Reputation disabled');
     await page.goto(base + '/?mode=following');
     check(await page.eval(`location.search === '?mode=following' && !${q('.vk-explore-modes [aria-current]')}
       && ${q('[data-feed-state="checking"]')} && !${q('#feed-sign-in, #following-cards')} && !(${HYDRATED})`),
@@ -745,11 +659,12 @@ export async function authorSearch(page, { args, check, openPage, textContrast }
     await page.cdp.send('Target.disposeBrowserContext', { browserContextId });
   }
   await page.goto(base + '/');
-  const entry = '#explore-mode-authors';
-  await page.waitFor(`${HYDRATED} && ${q(entry)}`, 'author search mode in Khám phá');
-  check(await page.eval(`${q('#explore-mode-works')}.parentElement === ${q(entry)}.parentElement
-    && !${q('#explore-mode-following')}`),
-    'guest Works and Authors share one navigation region');
+  const entry = '#search-scope-authors';
+  await page.waitFor(HYDRATED, 'Khám phá is interactive');
+  await page.click('#open-public-search');
+  await page.waitFor(q(entry), 'Authors is reachable in the Search dock');
+  check(await page.eval(`${q('#explore-mode-works')}.parentElement !== ${q(entry)}.parentElement
+    && !${q('#explore-mode-following')}`), 'guest modes and Search scopes use separate navigation');
   await page.click(entry);
   await page.waitFor(`${HYDRATED} && ${HAS_ROWS} === 12`, 'guest author suggestions');
   presentation(await page.eval(`${hasCopy(HEADING, COPY.suggestions)}
@@ -860,7 +775,7 @@ export async function authorSearch(page, { args, check, openPage, textContrast }
   await page.waitFor(`location.pathname === '/@${secondPageAuthor}' && ${q('#author-profile-heading')}`,
     'profile of second-page author without works');
   await back(page);
-  await page.waitFor(`location.search.includes('mode=authors') && ${q(row(secondPageAuthor))}
+  await page.waitFor(`location.search.includes('search=authors') && ${q(row(secondPageAuthor))}
     && document.activeElement?.id === 'search-author-${secondPageAuthor}'`, 'Back restores mode, query, appended row and keyboard focus');
   check(await page.eval(`new URL(location.href).searchParams.get('q') === ${JSON.stringify(pen)}`),
     'Back keeps exact Vietnamese search query');
@@ -1011,10 +926,10 @@ export async function authorSearch(page, { args, check, openPage, textContrast }
   }, null, 2));
   await page.viewport(1280);
   await page.click('#explore-mode-following');
-  const emptyFeedLink = '[data-feed-state=no-follows] a[href="/?mode=authors"]';
+  const emptyFeedLink = '[data-feed-state=no-follows] a[href="/?search=authors"]';
   await page.waitFor(q(emptyFeedLink), 'empty Following Feed offers author search');
   await page.click(emptyFeedLink);
-  await page.waitFor(`${q(INPUT)} && ${HAS_ROWS} === 12 && location.search === '?mode=authors'`,
+  await page.waitFor(`${q(INPUT)} && ${HAS_ROWS} === 12 && location.search === '?search=authors'`,
     'Feed’s author link opens the public suggestions in the shared route');
 
   // Revisit a native profile document, then traverse again before its WASM can hydrate.
@@ -1057,7 +972,7 @@ export async function authorSearch(page, { args, check, openPage, textContrast }
   await page.goto(base + queryUrl('khong co but danh nay'));
   await page.waitFor(q('#author-search-empty'), 'second search document after the retirement profile is ready');
   await backThroughUnhydratedProfile(page, base, oldPath, '#profile-unavailable', pen);
-  await page.waitFor(`${HYDRATED} && new URL(location.href).searchParams.get('mode') === 'authors'
+  await page.waitFor(`${HYDRATED} && new URL(location.href).searchParams.get('search') === 'authors'
     && !${q('#profile-unavailable')} && ${q('#author-search-list')} && !${q(row(currentAuthor))}
     && document.activeElement?.id === 'author-search-results-heading'`, 'rapid Back from the retired alias restores author results and fallback focus');
   // A forward traversal must still land on the 410 document, with the alias reserved.

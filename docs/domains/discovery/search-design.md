@@ -1,5 +1,8 @@
 # Surface R5.1 — Khám phá và Bàn viết
 
+[LayoutSpec R1](search-reputation-r1.md) sở hữu phạm vi và điều hướng Search Khám phá
+hiện hành. Tài liệu này giữ nguồn R5.1 cho anatomy SearchField và Bàn viết.
+
 Delta của [#90](https://github.com/loveoverflowcom/vink/issues/90), trên
 `develop@6c97917b6a7aa4c51f3b2fe816462c8a0a47fc64` sau PR #93.
 [Ảnh R5.1](https://drive.google.com/file/d/1c27wRtdzE7VBk3_AlnMvZ8Nl9MYgwA7w/view)

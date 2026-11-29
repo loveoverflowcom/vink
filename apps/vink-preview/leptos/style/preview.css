@@ -646,3 +646,77 @@ body:has(.vk-expression-fixture) { background: var(--vk-bg-page); color: var(--v
 @media (max-width: 759.98px) {
   .vk-notif-preview-rail.vk-ui-rail { inline-size: var(--vk-size-rail-compact); }
 }
+
+/* Discovery / Reputation R1. The specimen root is the responsive container. */
+.vk-rep-preview {
+  display: grid;
+  gap: var(--vk-space-3);
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  container-type: inline-size;
+}
+.vk-rep-preview__label {
+  margin: 0;
+  color: var(--vk-on-surface-variant);
+}
+.vk-rep-preview__choices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--vk-space-2);
+}
+.vk-rep-preview__choices button {
+  min-inline-size: 0;
+  white-space: normal;
+}
+.vk-rep-preview__choices button[aria-pressed="true"] {
+  background: var(--vk-primary-container);
+  color: var(--vk-on-primary-container);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.vk-rep-preview__metrics > button {
+  min-block-size: var(--vk-size-hit-target);
+  border-radius: var(--vk-radius-xl);
+}
+.vk-rep-preview__section,
+.vk-rep-preview__board {
+  margin: 0;
+  padding: var(--vk-space-3);
+  background: var(--vk-surface-container-low);
+  border-radius: var(--vk-radius-lg);
+}
+.vk-rep-preview__board { list-style: none; }
+.vk-rep-preview__rank {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--vk-space-2);
+  padding-block: var(--vk-space-2);
+}
+.vk-rep-preview__rank + .vk-rep-preview__rank { border-block-start: 1px solid var(--vk-outline-variant); }
+.vk-rep-preview__rank dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--vk-space-2) var(--vk-space-4);
+  margin: 0;
+}
+.vk-rep-preview__rank dd { margin: 0; font-variant-numeric: tabular-nums; }
+.vk-rep-preview__rank :is(.vk-ui-identity-name, .vk-ui-identity-handle) {
+  display: block;
+  overflow: visible;
+  white-space: normal;
+}
+.vk-rep-preview__growth {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--vk-space-1);
+  color: var(--vk-success);
+}
+.vk-rep-preview__growth svg[data-icon="arrow-back"],
+.vk-rep-preview__metrics svg[data-icon="arrow-back"] { transform: rotate(135deg); }
+@container (max-width: 34rem) {
+  .vk-rep-preview__rank { grid-template-columns: auto minmax(0, 1fr); }
+  .vk-rep-preview__rank dl { grid-column: 2; }
+}

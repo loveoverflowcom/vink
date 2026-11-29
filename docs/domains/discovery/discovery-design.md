@@ -3,13 +3,11 @@
 Người đọc mở `/?q=...`, thêm một thẻ rồi vào Reader. Đường dẫn giữ ngữ cảnh đã áp dụng,
 kể cả khi mở trực tiếp hoặc dùng Back. Chữ đang soạn và lựa chọn chưa áp dụng sống ở giao diện.
 
-1. [DiscoveryPage và DiscoverShell](../../../apps/vink-web/src/pages/discovery.rs) đọc mode,
-   q, tag và cursor từ router. `ExploreModes` giữ một bộ link thật cho Tất cả, Đang theo dõi
-   (theo feature flag) và Tác giả. Link hiện hành mang `aria-current="page"`. Panel kết quả
-   đổi theo URL, còn các node thanh tab và logo sống trong shell chung. `DiscoverySearch`
-   lấy buffer ban đầu từ q. Ở Tất cả, `/?q=…` mở dock dưới thanh tab ngay từ SSR. Context q,
-   hash tìm hoặc trạng thái mở từ nút tìm đều có thể mở dock. Trang `/the/:slug` giữ ô
-   “Tìm trong thẻ” riêng.
+1. [DiscoveryPage và DiscoverShell](../../../apps/vink-web/src/pages/discovery.rs) đọc
+   mode, scope tìm, q, tag và cursor từ router. Thanh chế độ và Search dock giữ
+   hai nhóm link riêng. URL tìm tác giả cũ tiếp tục vào phạm vi Tác giả. Trang
+   `/the/:slug` giữ ô “Tìm trong thẻ” riêng. [LayoutSpec R1](search-reputation-r1.md)
+   sở hữu anatomy và tương tác hiện hành.
 2. [works_resource](../../../apps/vink-web/src/api.rs#L579) ở SSR gọi `SharedPublicReads` trực
    tiếp. [PublicReadsAdapter::works](../../../services/vink-app/src/http/ssr.rs#L152) gọi
    [discover_works](../../../services/vink-app/src/application/discovery.rs#L176) để đọc snapshot

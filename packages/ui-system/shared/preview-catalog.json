@@ -1584,6 +1584,37 @@
       "unsupported": {
         "cmp": "Thông báo v1 triển khai Web trước (#305, P-14A)."
       }
+    },
+    {
+      "id": "composition.discovery-reputation",
+      "family": "composition",
+      "label": "Khám phá và Điểm Vink — Mẫu",
+      "summary": "Search, xếp hạng tác giả và Điểm Vink hồ sơ theo LayoutSpec R1.",
+      "scenarios": [
+        {
+          "id": "default",
+          "label": "Ba bảng tác giả"
+        },
+        {
+          "id": "search",
+          "label": "Search ba phạm vi và lỗi nhóm"
+        },
+        {
+          "id": "board-states",
+          "label": "Trạng thái đọc bảng"
+        },
+        {
+          "id": "profile",
+          "label": "Điểm Vink và Thử lại trên hồ sơ"
+        }
+      ],
+      "status": {
+        "leptos": "implemented-unverified",
+        "cmp": "unsupported"
+      },
+      "unsupported": {
+        "cmp": "LayoutSpec R1 dành cho Web (#676, #677, #678)."
+      }
     }
   ]
 }
