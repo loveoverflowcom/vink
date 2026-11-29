@@ -2740,11 +2740,6 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
 .vk-author-search__row .vk-ui-byline__name:not([data-blank]) {
   font-weight: var(--vk-type-section-weight);
 }
-.vk-author-search__row :is(.vk-ui-identity-name, .vk-ui-identity-handle) {
-  display: block;
-  overflow: visible;
-  white-space: normal;
-}
 .vk-author-search__row .vk-ui-byline__identity {
   inline-size: 100%;
   min-block-size: 68px;

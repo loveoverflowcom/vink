@@ -56,11 +56,12 @@ Hồ sơ
   và desktop giữ shell đang có. Màu sáng/tối dùng token on-surface/primary-container
   cùng dấu hiệu chọn bằng chữ và hình học. Forced colors giữ focus/selection.
 - Trong Search, giữ một q và nguồn dữ liệu độc lập. Tất cả hiển thị tối đa bốn
-  hàng từ đầu mỗi nguồn. Q rỗng ở Tất cả không đọc nguồn tác giả. Trên feed tác
-  phẩm, dock giữ danh sách đang duyệt. Tab Tác giả vẫn
+  hàng từ đầu mỗi nguồn. Khi q rỗng ở phạm vi Tất cả, dock giữ feed tác phẩm
+  hoặc Đang theo dõi đang duyệt và không đọc nguồn tác giả. Tab Tác giả vẫn
   đề xuất khi q rỗng, giữ người chưa có bài và phân biệt người trùng bút danh bằng
-  handle. Search nhận danh tính tối thiểu cùng Follow riêng theo phiên. Hợp đồng
-  tìm tác giả hiện không cấp cờ có tác phẩm, vì vậy dòng ghi chú trong R1 chỉ dùng
+  handle. Hàng tóm tắt giữ bút danh tối đa hai dòng và handle một dòng, với tên
+  truy cập đầy đủ. Search nhận danh tính tối thiểu cùng Follow riêng theo phiên.
+  Hợp đồng tìm tác giả hiện không cấp cờ có tác phẩm, nên dòng ghi chú trong R1 chỉ dùng
   khi nguồn sẵn có, không đọc thêm hồ sơ để suy ra. Search không hiện Điểm Vink.
 - Native GET và điều hướng hydrate cùng dùng URL. `search=all|works|authors`
   ổn định qua reload và Back/Forward. `mode=authors` cũ mở phạm vi Tác giả. URL

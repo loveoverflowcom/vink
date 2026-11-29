@@ -233,13 +233,16 @@ async function followingGuest(page, base, check, textContrast, outbox, openSibli
       }
     }
   }
-  await page.eval("delete document.documentElement.dataset.text");
+  await page.eval(`delete document.documentElement.dataset.text;
+    window.followingBrowseRegion = ${q('#community-stream')}`);
   await page.click('#open-public-search');
   await page.waitFor(`${q('#public-query')}?.getClientRects().length > 0`, 'Following Search Dock opens');
   check(await page.eval(`(() => {
+    const browse = ${q('#community-stream')};
+    if (!browse || browse !== window.followingBrowseRegion) return false;
     const dock = ${q('#discovery-search-dock')}.getBoundingClientRect();
-    const region = ${q('#community-stream')}.getBoundingClientRect();
-    const state = ${q('#community-stream .vk-empty-state')}.getBoundingClientRect();
+    const region = browse.getBoundingClientRect();
+    const state = browse.querySelector('.vk-empty-state').getBoundingClientRect();
     return dock.height > 0 && region.top >= dock.bottom - 1
       && Math.abs((state.top + state.bottom - region.top - region.bottom) / 2) <= 1;
   })()`), '#566 the open search dock is above the centered results region');
@@ -585,6 +588,11 @@ async function longHandleReflow(page, base, args, presentation) {
         boundary: 'Chrome + native Identity + scratch App PG', scenario: 'authors-exact', textScale: scale,
         requiredTargets: [HEADING, row(handle)],
       });
+      await page.eval(`${link}.scrollIntoView({block: 'center'})`);
+      await page.capture('author-search-exact-row-320-dark-200', {
+        boundary: 'Chrome + native Identity + scratch App PG', scenario: 'authors-exact', textScale: scale,
+        requiredTargets: [row(handle)],
+      });
     }
   }
   const { nodes } = await page.send('Accessibility.getFullAXTree');
@@ -836,6 +844,40 @@ export async function authorSearch(page, { args, check, openPage, textContrast }
   await page.waitFor(`${action}?.textContent.trim() === 'Theo dõi'`, 'second real session sees only its own Follow state');
   check((await fetchInPage(page, SEARCH + '?q=' + encodeURIComponent(pen))).body === guest,
     'second viewer gets identical public search bytes after a private Follow');
+
+  await page.viewport(390, 844);
+  await page.goto(base + '/?search=all&q=' + encodeURIComponent('@' + currentAuthor));
+  await page.waitFor(`${HYDRATED} && ${q('#work-search-results-heading')}
+    && ${q('#author-search-results-heading')} && ${action}?.textContent.trim() === 'Theo dõi'`,
+    '#677 signed-in Search All shows both groups and the author action');
+  await page.eval(`document.documentElement.dataset.theme = 'dark';
+    document.documentElement.style.fontSize = '200%'; document.fonts.ready`);
+  await page.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+  try {
+    for (const following of [true, false]) {
+      const point = await page.eval(`(() => {
+        const target = ${action};
+        target.scrollIntoView({block: 'center'});
+        const rect = target.getBoundingClientRect();
+        const x = rect.x + rect.width / 2, y = rect.y + rect.height / 2;
+        return target.contains(document.elementFromPoint(x, y)) ? {x, y, id: 1} : null;
+      })()`);
+      check(Boolean(point), '#677 Search All Follow is a reachable touch target at 390px and 200%');
+      await page.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+      await page.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      const label = following ? 'Bỏ theo dõi' : 'Theo dõi';
+      await page.waitFor(`${action}?.textContent.trim() === ${JSON.stringify(label)}`,
+        '#677 touch updates the Follow action in Search All');
+      const status = await fetchInPage(page, SEARCH + '/' + currentAuthor + '/relationship/me');
+      check(status.status === 200 && JSON.parse(status.body).following === following,
+        '#677 touch writes the expected relationship to Graph');
+    }
+  } finally {
+    await page.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+    await page.viewport(1280, 900);
+  }
+  await page.goto(base + queryUrl(pen));
+  await page.waitFor(`${action}?.textContent.trim() === 'Theo dõi'`, 'Authors scope shows the updated relationship');
   check(await page.eval(`!document.querySelector(${JSON.stringify(row(currentAuthor))}).contains(${action})`),
     'profile link and Follow remain distinct keyboard targets');
   const { nodes } = await page.send('Accessibility.getFullAXTree');

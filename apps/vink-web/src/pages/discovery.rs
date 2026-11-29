@@ -429,11 +429,10 @@ fn DiscoverShell(context: Memo<ExploreContext>) -> impl IntoView {
         });
         on_cleanup(move || shortcut.remove());
     }
-    // An empty All dock over the work feed retains the mounted browse list.
-    // Opening, typing and cancelling does not refetch that list or fetch authors.
+    // Keep the current feed mounted while All has no submitted query.
     let content = Memo::new(move |_| {
         let mut page = context.get();
-        if page.mode == ExploreMode::Works
+        if matches!(page.mode, ExploreMode::Works | ExploreMode::Following)
             && page.scope == Some(SearchScope::All)
             && page.query.q.trim().is_empty()
         {
@@ -452,7 +451,9 @@ fn DiscoverShell(context: Memo<ExploreContext>) -> impl IntoView {
     };
     view! {
         <div id="explore" class="vk-explore vk-discovery"
-            class:vk-discovery--following=move || mode.get() == ExploreMode::Following && !search_open.get()
+            class:vk-discovery--following=move || content.with(|page| {
+                page.mode == ExploreMode::Following && page.scope.is_none()
+            })
             on:compositionstart=move |_| composing.set_value(true)
             on:compositionend=move |_| composing.set_value(false)
             on:keydown=move |event: leptos::ev::KeyboardEvent| {
