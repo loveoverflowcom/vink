@@ -32,6 +32,8 @@ the versions in [the manifest](../../../apps/vink-web/Cargo.toml) and the worksp
 | Canonical document and CodeMirror 6 bridge | `src/document.rs`, `src/document/markdown.rs`, `src/editor.rs` and the TypeScript runtime under `apps/vink-web/editor/` |
 | Styling and shared components | `packages/ui-system/shared/tokens.json`, `vink-ui` and `vink-patterns`. [Component owners](../vink-ui-design/references/source-map.md#owner-map-cho-bàn-giao-code) · [Tailwind syntax, tokens and cascade](references/tailwind.md) |
 
+Use `vink-intl` for RFC 3339 and presentation; obtain the viewer zone and reactive clock in the renderer. Trace DTO and authority back to the feature under the [UI ownership contract](../../../packages/ui-system/README.md#ranh-giới-ui-định-dạng-và-nghiệp-vụ).
+
 ## Place the change
 
 Select the host before editing a route or manifest. Web hosts real reader/writer operations; example fixtures belong to Preview.

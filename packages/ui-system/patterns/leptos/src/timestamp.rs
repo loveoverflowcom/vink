@@ -1,45 +1,12 @@
 //! Deterministic UTC for SSR and first hydration, with device-local display after mount.
 use leptos::prelude::*;
-use time::{OffsetDateTime, UtcOffset, format_description::well_known::Rfc3339};
-
-const INVALID: &str = "Thời gian không hợp lệ";
-
-fn utc_instant(timestamp: &str) -> Option<OffsetDateTime> {
-    let parsed = OffsetDateTime::parse(timestamp, &Rfc3339).ok()?;
-    // HTML global dates require a positive year.
-    if parsed.year() < 1 {
-        return None;
-    }
-    parsed.checked_to_offset(UtcOffset::UTC)
-}
-
-pub fn updated_at_label(timestamp: &str) -> String {
-    utc_instant(timestamp).map_or_else(|| INVALID.into(), utc_label)
-}
-
-fn utc_label(utc: OffsetDateTime) -> String {
-    format!(
-        "{:02}/{:02}/{:04}, {:02}:{:02} UTC",
-        utc.day(),
-        utc.month() as u8,
-        utc.year(),
-        utc.hour(),
-        utc.minute()
-    )
-}
-
-/// Zero-padded calendar date (`dd/mm/yyyy`) in `Asia/Ho_Chi_Minh` (UTC+7, no DST) for work-view
-/// “Tính từ dd/mm/yyyy” labels (`VIEW-09`, `UX-10`).
-pub fn work_view_date_hcm(timestamp: &str) -> Option<String> {
-    let instant = OffsetDateTime::parse(timestamp, &Rfc3339).ok()?;
-    let hcm = instant.checked_to_offset(UtcOffset::from_hms(7, 0, 0).ok()?)?;
-    Some(format!(
-        "{:02}/{:02}/{:04}",
-        hcm.day(),
-        hcm.month() as u8,
-        hcm.year()
-    ))
-}
+use time::OffsetDateTime;
+#[cfg(target_arch = "wasm32")]
+use time::UtcOffset;
+use vink_intl::{
+    INVALID, absolute, calendar_date, exact_utc_label, social, timestamp_millis, utc_instant,
+    utc_label,
+};
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub enum TimeMode {
@@ -47,11 +14,6 @@ pub enum TimeMode {
     Social,
     Date,
     Absolute,
-}
-
-pub fn timestamp_millis(timestamp: &str) -> Option<i64> {
-    let instant = utc_instant(timestamp)?;
-    Some(instant.unix_timestamp_nanos().div_euclid(1_000_000) as i64)
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -135,7 +97,7 @@ pub fn provide_display_clock(visible: Signal<bool>) {
     let _ = visible;
 }
 
-fn group(day: time::Date, today: time::Date) -> &'static str {
+fn day_group(day: time::Date, today: time::Date) -> &'static str {
     match (today - day).whole_days() {
         0 => "Hôm nay",
         1..=6 => "7 ngày qua",
@@ -158,43 +120,7 @@ pub fn inbox_day_group() -> impl Fn(&str) -> &'static str + Copy {
         let Some((today, instant)) = clock.day.get().zip(local_instant(ms)) else {
             return "Thông báo";
         };
-        group(instant.date(), today)
-    }
-}
-
-fn absolute(at: OffsetDateTime) -> String {
-    format!(
-        "{:02}:{:02}, {:02}/{:02}/{:04}",
-        at.hour(),
-        at.minute(),
-        at.day(),
-        u8::from(at.month()),
-        at.year()
-    )
-}
-
-fn calendar_date(at: OffsetDateTime) -> String {
-    format!("{}/{}/{}", at.day(), u8::from(at.month()), at.year())
-}
-
-fn social(at: OffsetDateTime, now_ms: i64, today: time::Date) -> String {
-    let elapsed = i128::from(now_ms) * 1_000_000 - at.unix_timestamp_nanos();
-    if elapsed < 0 {
-        return absolute(at);
-    }
-    let seconds = elapsed / 1_000_000_000;
-    if seconds < 60 {
-        return "Vừa xong".into();
-    }
-    if seconds < 3600 {
-        return format!("{} phút trước", seconds / 60);
-    }
-    match (today - at.date()).whole_days() {
-        0 => format!("{} giờ trước", seconds / 3600),
-        1 => "Hôm qua".into(),
-        days @ 2..=6 => format!("{days} ngày trước"),
-        _ if today.year() == at.year() => format!("{}/{}", at.day(), u8::from(at.month())),
-        _ => calendar_date(at),
+        day_group(instant.date(), today)
     }
 }
 
@@ -236,15 +162,7 @@ pub fn Timestamp(
         return view! { <span class=class id=(!description_id.is_empty()).then_some(description_id)>{INVALID}</span> }.into_any();
     };
     let fallback = utc_label(at);
-    let exact_utc = format!(
-        "{:02}:{:02}:{:02} UTC, {:02}/{:02}/{:04}",
-        at.hour(),
-        at.minute(),
-        at.second(),
-        at.day(),
-        u8::from(at.month()),
-        at.year()
-    );
+    let exact_utc = exact_utc_label(at);
     let clock = use_context::<DisplayClock>();
     let local = Memo::new(move |_| {
         #[cfg(target_arch = "wasm32")]
@@ -320,116 +238,19 @@ mod tests {
     use super::*;
 
     #[test]
-    fn calendar_precedence_boundaries_dst_and_future() {
-        let parse = |s| OffsetDateTime::parse(s, &Rfc3339).unwrap();
-        for (now, event, expected) in [
-            (
-                "2026-11-28T00:10:00+07:00",
-                "2026-11-28T00:09:01+07:00",
-                "Vừa xong",
-            ),
-            (
-                "2026-11-28T00:10:00+07:00",
-                "2026-11-28T00:09:00+07:00",
-                "1 phút trước",
-            ),
-            (
-                "2026-11-28T00:10:00+07:00",
-                "2026-11-27T23:11:00+07:00",
-                "59 phút trước",
-            ),
-            (
-                "2026-11-28T00:10:00+07:00",
-                "2026-11-27T23:10:00+07:00",
-                "Hôm qua",
-            ),
-            (
-                "2026-11-28T15:00:00+07:00",
-                "2026-11-28T01:30:00+07:00",
-                "13 giờ trước",
-            ),
-            (
-                "2026-11-28T00:00:00-08:00",
-                "2026-11-27T10:30:00-08:00",
-                "Hôm qua",
-            ),
-            (
-                "2026-03-09T00:01:00-07:00",
-                "2026-03-08T00:02:00-08:00",
-                "Hôm qua",
-            ),
-            (
-                "2026-11-01T23:59:00-08:00",
-                "2026-11-01T00:00:00-07:00",
-                "24 giờ trước",
-            ),
-            (
-                "2026-11-28T09:00:00Z",
-                "2026-11-22T09:00:00Z",
-                "6 ngày trước",
-            ),
-            ("2026-11-28T09:00:00Z", "2026-11-21T09:00:00Z", "21/11"),
-            ("2027-01-01T09:00:00Z", "2026-12-31T09:00:00Z", "Hôm qua"),
-            ("2027-01-01T09:00:00Z", "2020-12-31T09:00:00Z", "31/12/2020"),
-            (
-                "2024-03-01T10:00:00+09:00",
-                "2024-02-29T22:00:00+09:00",
-                "Hôm qua",
-            ),
-            (
-                "2027-01-01T18:00:00+14:00",
-                "2026-12-31T21:00:00+14:00",
-                "Hôm qua",
-            ),
-            (
-                "2026-11-28T09:00:00Z",
-                "2026-11-28T09:00:00.000001Z",
-                "09:00, 28/11/2026",
-            ),
-            (
-                "2026-11-28T09:00:00Z",
-                "2026-11-28T09:00:01Z",
-                "09:00, 28/11/2026",
-            ),
-        ] {
-            assert_eq!(
-                social(
-                    parse(event),
-                    timestamp_millis(now).unwrap(),
-                    parse(now).date()
-                ),
-                expected,
-                "{event} at {now}"
-            );
-        }
+    fn inbox_groups_by_civil_day_across_dst() {
+        let date = |s| {
+            OffsetDateTime::parse(s, &time::format_description::well_known::Rfc3339)
+                .unwrap()
+                .date()
+        };
         assert_eq!(
-            work_view_date_hcm("2026-11-27T18:30:00Z").as_deref(),
-            Some("28/11/2026")
-        );
-        assert_eq!(
-            group(
-                parse("2026-03-08T00:02:00-08:00").date(),
-                parse("2026-03-09T00:01:00-07:00").date()
+            day_group(
+                date("2026-03-08T00:02:00-08:00"),
+                date("2026-03-09T00:01:00-07:00")
             ),
             "7 ngày qua"
         );
-    }
-
-    #[test]
-    fn utc_fallback_converts_offsets_and_rejects_invalid_dates() {
-        for (source, expected) in [
-            ("2026-11-01T08:30:00Z", "01/11/2026, 08:30 UTC"),
-            ("2026-11-02T00:30:00+07:00", "01/11/2026, 17:30 UTC"),
-            ("2026-11-01T23:30:00-08:00", "02/11/2026, 07:30 UTC"),
-            ("2099-01-01T00:00:00Z", "01/01/2099, 00:00 UTC"),
-            ("2026-02-30T08:30:00Z", INVALID),
-            ("2026-11-01T25:30:00Z", INVALID),
-            ("2026-11-01", INVALID),
-            ("", INVALID),
-            ("ỹỷữợ", INVALID),
-        ] {
-            assert_eq!(updated_at_label(source), expected, "{source}");
-        }
     }
 
     #[test]
@@ -445,20 +266,5 @@ mod tests {
             "{html}"
         );
         assert!(html.contains("01/11/2026, 17:30 UTC"), "{html}");
-    }
-
-    #[test]
-    fn work_view_date_hcm_zero_pads_and_respects_utc_plus_7_boundaries() {
-        for (source, expected) in [
-            ("2026-12-01T01:00:00Z", Some("01/12/2026")),
-            ("2026-11-30T17:00:00Z", Some("01/12/2026")),
-            ("2026-11-30T16:59:59Z", Some("30/11/2026")),
-            ("2026-01-01T00:00:00Z", Some("01/01/2026")),
-            ("2026-12-31T17:00:00Z", Some("01/01/2027")),
-            ("invalid", None),
-            ("", None),
-        ] {
-            assert_eq!(work_view_date_hcm(source).as_deref(), expected, "{source}");
-        }
     }
 }

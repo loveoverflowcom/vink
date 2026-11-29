@@ -107,7 +107,7 @@ fn matrix() -> Vec<Case> {
             false,
         ),
         c(
-            &["packages/vink-patterns/leptos/patterns.css"],
+            &["packages/ui-system/patterns/leptos/patterns.css"],
             &["verify preview", FULL_WEB[0], FULL_WEB[1]],
             &["verify postgres"],
             false,
@@ -258,6 +258,20 @@ fn matrix() -> Vec<Case> {
                 FULL_WEB[1],
             ],
             &["verify quick"],
+            false,
+        ),
+        c(
+            &["packages/vink-intl/src/lib.rs"],
+            &[
+                "verify unit intl",
+                "verify unit patterns",
+                "verify unit web",
+                "verify unit preview",
+                "verify check web --target csr",
+                "verify check web --target hydrate",
+                FULL_WEB[0],
+            ],
+            &["verify quick", "ui-preview cmp verify"],
             false,
         ),
         c(
@@ -438,7 +452,7 @@ fn matrix() -> Vec<Case> {
             false,
         ),
         c(
-            &["packages/vink-patterns/cmp/build.gradle.kts"],
+            &["packages/ui-system/cmp/patterns/build.gradle.kts"],
             &["ui-preview cmp verify"],
             &["verify web"],
             false,
@@ -473,7 +487,7 @@ fn matrix() -> Vec<Case> {
             false,
         ),
         c(
-            &["packages/vink-patterns/leptos/tests/editor_tools.rs"],
+            &["packages/ui-system/patterns/leptos/tests/editor_tools.rs"],
             &[
                 "verify unit patterns --test editor_tools",
                 "verify check patterns --target all-targets",

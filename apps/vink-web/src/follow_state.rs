@@ -573,24 +573,6 @@ pub(crate) fn safe_profile_return_for_owner(
     }
 }
 
-/// Formats a non-negative integer using Vietnamese thousands separators (`1.234`).
-pub fn format_vi_count(count: i64) -> String {
-    let negative = count < 0;
-    let digits = count.unsigned_abs().to_string();
-    let mut out = String::with_capacity(digits.len() + digits.len() / 3 + usize::from(negative));
-    if negative {
-        out.push('-');
-    }
-    for (idx, ch) in digits.chars().enumerate() {
-        let remaining = digits.len() - idx;
-        if idx > 0 && remaining.is_multiple_of(3) {
-            out.push('.');
-        }
-        out.push(ch);
-    }
-    out
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -957,10 +939,6 @@ mod tests {
             assert_eq!(safe_profile_return(bad), None, "{bad}");
         }
 
-        assert_eq!(format_vi_count(0), "0");
-        assert_eq!(format_vi_count(999), "999");
-        assert_eq!(format_vi_count(1000), "1.000");
-        assert_eq!(format_vi_count(1_234_567), "1.234.567");
         let _ = FollowDirection::Followers;
     }
 }

@@ -93,12 +93,12 @@ text/IME khi chờ/đóng bình luận; không dùng việc tác giả sở hữ
 | --- | --- | --- |
 | R1/R2/R3 order | [pages/mod.rs](../../apps/vink-web/src/pages/mod.rs) `PublicationContent` | Giữ article → `WorkEndorsement` → `Discussion` |
 | R2 | [pages/endorsement.rs](../../apps/vink-web/src/pages/endorsement.rs) `WorkEndorsement` | Truyền surface Tonal opt-in tại work caller; không đổi session/request |
-| R2 + Hữu ích | [patterns lib.rs](../../packages/vink-patterns/leptos/src/lib.rs) `EndorsementAction`, `comment_endorsement` | Dùng prop từ #224, comment giữ default Standard; không thêm toggle thay thế |
+| R2 + Hữu ích | [patterns lib.rs](../../packages/ui-system/patterns/leptos/src/lib.rs) `EndorsementAction`, `comment_endorsement` | Dùng prop từ #224, comment giữ default Standard; không thêm toggle thay thế |
 | R3b actions/order | Cùng `lib.rs`: `DiscussionThread`, `discussion_comment` | Trả lời nhận leading reply glyph; giữ capability và flat provider order; không sửa selector Desk/Discovery #225 |
 | R3a/reply composer | `FeedbackComposer` cùng `lib.rs`; [discussion.rs](../../apps/vink-web/src/pages/discussion.rs) | Giữ `tonal=true`, `#root-composer-send`, `#reply-composer-{root}-send`, thu ô/giữ chữ/recovery. Không tạo composer mới |
-| Geometry | [patterns.css](../../packages/vink-patterns/leptos/patterns.css) `.vk-discussion-actions`, `.vk-endorsement`; [vink.css](../../apps/vink-web/style/vink.css) page glue | Ưu tiên shared surface; chỉ sửa wrap/spacing đúng composition nếu capture chứng minh cần |
+| Geometry | [patterns.css](../../packages/ui-system/patterns/leptos/patterns.css) `.vk-discussion-actions`, `.vk-endorsement`; [vink.css](../../apps/vink-web/style/vink.css) page glue | Ưu tiên shared surface; chỉ sửa wrap/spacing đúng composition nếu capture chứng minh cần |
 | Confirmed state | [toggle.rs](../../packages/ui-system/leptos/src/toggle.rs), [endorsement_state.rs](../../apps/vink-web/src/endorsement_state.rs) | Consume, không fork; request key/order/session fence không thuộc thay đổi presentation |
-| CMP counterpart | [Patterns.kt](../../packages/vink-patterns/cmp/src/commonMain/kotlin/vink/patterns/Patterns.kt) | `EndorsementAction` tồn tại độc lập. `DiscussionThread` có reply/remove, **chưa nhận CommentEndorsements như Web**. Ghi seam parity đúng scope; không giả có adapter native hoặc tự mở feature binding mới |
+| CMP counterpart | [Patterns.kt](../../packages/ui-system/cmp/patterns/src/commonMain/kotlin/vink/patterns/Patterns.kt) | `EndorsementAction` tồn tại độc lập. `DiscussionThread` có reply/remove, **chưa nhận CommentEndorsements như Web**. Ghi seam parity đúng scope; không giả có adapter native hoặc tự mở feature binding mới |
 | Preview | [catalog](../../packages/ui-system/shared/preview-catalog.json) `screen.reader`, `composition.feedback` (`discussion-flat`, `discussion-anchor`), `composition.endorsement` | Fixtures diagnostic, không dữ liệu sản phẩm/CMP native |
 
 ## Dependency và cách tiếp tục

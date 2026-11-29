@@ -29,12 +29,14 @@ those registries rather than duplicating long status narratives across skills.
   strong body-hash `ETag`/`304` (`READ-01`) and a browser-tab memory-only cache-first pilot on Web
   (`READ-02`; IndexedDB adapter exists behind a disabled rollout gate; CMP/native not implemented).
   `vink-worker` runs the discussion outbox and hourly retention.
-- **UI System (`packages/ui-system`, `packages/vink-patterns`):** one token source in
+- **UI System (`packages/ui-system`):** one token source in
   `shared/tokens.json` generating CSS/Rust/Kotlin (`cargo xtask ui-tokens`), Leptos `vink-ui`,
   Compose Multiplatform `:ui`, shared primitives/state/navigation vectors (UIS-02..05) and DTO-free
   patterns consumed by Web and the Preview app (`apps/vink-preview`: Leptos `vink-ui-preview` and
   CMP Desktop `:preview`, no services, never in Product). Opt-in Android/iOS/Desktop `:diagnostics` hosts
   and Lossy WebP fixtures exist for qualification only; **no native product app exists**.
+  See the [UI ownership contract](packages/ui-system/README.md#ranh-giới-ui-định-dạng-và-nghiệp-vụ) for composition layers, pure Rust formatting (`vink-intl`) and feature policy.
+
 - **Expressions (`packages/expressions`):** 16-asset Google Noto manifest, pure admission/generation
   policy and lazy dotLottie Software renderer in independent Leptos Preview, Quint (`verify
   expressions`) and Kani (`verify kani`) coverage; CMP is contract/Unicode fallback only

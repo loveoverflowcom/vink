@@ -11,9 +11,10 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-time = { workspace = true, features = ["parsing"] }
+time.workspace = true
+vink-intl = { path = "../../../vink-intl" }
 leptos.workspace = true
-vink-ui = { path = "../../ui-system/leptos" }
+vink-ui = { path = "../../leptos" }
 
 [dev-dependencies]
 leptos = { workspace = true, features = ["ssr"] }

@@ -298,97 +298,97 @@
     },
     {
       "renderer": "leptos",
-      "source": "packages/vink-patterns/leptos/src/lib.rs",
+      "source": "packages/ui-system/patterns/leptos/src/lib.rs",
       "symbol": "AuthorIdentity",
       "entry": "screen.reader"
     },
     {
       "renderer": "leptos",
-      "source": "packages/vink-patterns/leptos/src/lib.rs",
+      "source": "packages/ui-system/patterns/leptos/src/lib.rs",
       "symbol": "WorkByline",
       "entry": "screen.explore"
     },
     {
       "renderer": "leptos",
-      "source": "packages/vink-patterns/leptos/src/lib.rs",
+      "source": "packages/ui-system/patterns/leptos/src/lib.rs",
       "symbol": "WorkCard",
       "entry": "screen.explore"
     },
     {
       "renderer": "leptos",
-      "source": "packages/vink-patterns/leptos/src/lib.rs",
+      "source": "packages/ui-system/patterns/leptos/src/lib.rs",
       "symbol": "ReaderHeader",
       "entry": "screen.reader"
     },
     {
       "renderer": "leptos",
-      "source": "packages/vink-patterns/leptos/src/lib.rs",
+      "source": "packages/ui-system/patterns/leptos/src/lib.rs",
       "symbol": "DraftMetadata",
       "entry": "screen.desk"
     },
     {
       "renderer": "leptos",
-      "source": "packages/vink-patterns/leptos/src/lib.rs",
+      "source": "packages/ui-system/patterns/leptos/src/lib.rs",
       "symbol": "DraftResume",
       "entry": "screen.desk"
     },
     {
       "renderer": "leptos",
-      "source": "packages/vink-patterns/leptos/src/timestamp.rs",
+      "source": "packages/ui-system/patterns/leptos/src/timestamp.rs",
       "symbol": "TimeList",
       "entry": "screen.desk"
     },
     {
       "renderer": "leptos",
-      "source": "packages/vink-patterns/leptos/src/timestamp.rs",
+      "source": "packages/ui-system/patterns/leptos/src/timestamp.rs",
       "symbol": "Timestamp",
       "entry": "screen.desk"
     },
     {
       "renderer": "leptos",
-      "source": "packages/vink-patterns/leptos/src/lib.rs",
+      "source": "packages/ui-system/patterns/leptos/src/lib.rs",
       "symbol": "DraftRow",
       "entry": "screen.desk"
     },
     {
       "renderer": "leptos",
-      "source": "packages/vink-patterns/leptos/src/lib.rs",
+      "source": "packages/ui-system/patterns/leptos/src/lib.rs",
       "symbol": "AuthorWorkRow",
       "entry": "screen.desk"
     },
     {
       "renderer": "leptos",
-      "source": "packages/vink-patterns/leptos/src/lib.rs",
+      "source": "packages/ui-system/patterns/leptos/src/lib.rs",
       "symbol": "EditorToolbar",
       "entry": "screen.editor"
     },
     {
       "renderer": "leptos",
-      "source": "packages/vink-patterns/leptos/src/lib.rs",
+      "source": "packages/ui-system/patterns/leptos/src/lib.rs",
       "symbol": "ParticipantSummary",
       "entry": "composition.feedback"
     },
     {
       "renderer": "leptos",
-      "source": "packages/vink-patterns/leptos/src/lib.rs",
+      "source": "packages/ui-system/patterns/leptos/src/lib.rs",
       "symbol": "FeedbackItem",
       "entry": "composition.feedback"
     },
     {
       "renderer": "leptos",
-      "source": "packages/vink-patterns/leptos/src/lib.rs",
+      "source": "packages/ui-system/patterns/leptos/src/lib.rs",
       "symbol": "FeedbackThread",
       "entry": "composition.feedback"
     },
     {
       "renderer": "leptos",
-      "source": "packages/vink-patterns/leptos/src/lib.rs",
+      "source": "packages/ui-system/patterns/leptos/src/lib.rs",
       "symbol": "FeedbackComposer",
       "entry": "composition.feedback"
     },
     {
       "renderer": "leptos",
-      "source": "packages/vink-patterns/leptos/src/lib.rs",
+      "source": "packages/ui-system/patterns/leptos/src/lib.rs",
       "symbol": "RecentFeedback",
       "entry": "composition.feedback"
     },
@@ -664,115 +664,115 @@
     },
     {
       "renderer": "cmp",
-      "source": "packages/vink-patterns/cmp/src/commonMain/kotlin/vink/patterns/Patterns.kt",
+      "source": "packages/ui-system/cmp/patterns/src/commonMain/kotlin/vink/patterns/Patterns.kt",
       "symbol": "WorkByline",
       "entry": "screen.explore"
     },
     {
       "renderer": "cmp",
-      "source": "packages/vink-patterns/cmp/src/commonMain/kotlin/vink/patterns/Patterns.kt",
+      "source": "packages/ui-system/cmp/patterns/src/commonMain/kotlin/vink/patterns/Patterns.kt",
       "symbol": "WorkCard",
       "entry": "screen.explore"
     },
     {
       "renderer": "cmp",
-      "source": "packages/vink-patterns/cmp/src/commonMain/kotlin/vink/patterns/Patterns.kt",
+      "source": "packages/ui-system/cmp/patterns/src/commonMain/kotlin/vink/patterns/Patterns.kt",
       "symbol": "ReaderHeader",
       "entry": "screen.reader"
     },
     {
       "renderer": "cmp",
-      "source": "packages/vink-patterns/cmp/src/commonMain/kotlin/vink/patterns/Patterns.kt",
+      "source": "packages/ui-system/cmp/patterns/src/commonMain/kotlin/vink/patterns/Patterns.kt",
       "symbol": "DraftResume",
       "entry": "screen.desk"
     },
     {
       "renderer": "cmp",
-      "source": "packages/vink-patterns/cmp/src/commonMain/kotlin/vink/patterns/Patterns.kt",
+      "source": "packages/ui-system/cmp/patterns/src/commonMain/kotlin/vink/patterns/Patterns.kt",
       "symbol": "EditorToolbar",
       "entry": "screen.editor"
     },
     {
       "renderer": "cmp",
-      "source": "packages/vink-patterns/cmp/src/commonMain/kotlin/vink/patterns/Patterns.kt",
+      "source": "packages/ui-system/cmp/patterns/src/commonMain/kotlin/vink/patterns/Patterns.kt",
       "symbol": "ParticipantSummary",
       "entry": "composition.feedback"
     },
     {
       "renderer": "cmp",
-      "source": "packages/vink-patterns/cmp/src/commonMain/kotlin/vink/patterns/Patterns.kt",
+      "source": "packages/ui-system/cmp/patterns/src/commonMain/kotlin/vink/patterns/Patterns.kt",
       "symbol": "FeedbackItem",
       "entry": "composition.feedback"
     },
     {
       "renderer": "cmp",
-      "source": "packages/vink-patterns/cmp/src/commonMain/kotlin/vink/patterns/Patterns.kt",
+      "source": "packages/ui-system/cmp/patterns/src/commonMain/kotlin/vink/patterns/Patterns.kt",
       "symbol": "FeedbackThread",
       "entry": "composition.feedback"
     },
     {
       "renderer": "cmp",
-      "source": "packages/vink-patterns/cmp/src/commonMain/kotlin/vink/patterns/Patterns.kt",
+      "source": "packages/ui-system/cmp/patterns/src/commonMain/kotlin/vink/patterns/Patterns.kt",
       "symbol": "FeedbackComposer",
       "entry": "composition.feedback"
     },
     {
       "renderer": "cmp",
-      "source": "packages/vink-patterns/cmp/src/commonMain/kotlin/vink/patterns/Patterns.kt",
+      "source": "packages/ui-system/cmp/patterns/src/commonMain/kotlin/vink/patterns/Patterns.kt",
       "symbol": "RecentFeedback",
       "entry": "composition.feedback"
     },
     {
       "renderer": "leptos",
-      "source": "packages/vink-patterns/leptos/src/lib.rs",
+      "source": "packages/ui-system/patterns/leptos/src/lib.rs",
       "symbol": "DiscussionThread",
       "entry": "composition.feedback"
     },
     {
       "renderer": "leptos",
-      "source": "packages/vink-patterns/leptos/src/lib.rs",
+      "source": "packages/ui-system/patterns/leptos/src/lib.rs",
       "symbol": "OwnRemoveAction",
       "entry": "composition.feedback"
     },
     {
       "renderer": "leptos",
-      "source": "packages/vink-patterns/leptos/src/lib.rs",
+      "source": "packages/ui-system/patterns/leptos/src/lib.rs",
       "symbol": "EndorsementAction",
       "entry": "composition.endorsement"
     },
     {
       "renderer": "cmp",
-      "source": "packages/vink-patterns/cmp/src/commonMain/kotlin/vink/patterns/Patterns.kt",
+      "source": "packages/ui-system/cmp/patterns/src/commonMain/kotlin/vink/patterns/Patterns.kt",
       "symbol": "DiscussionThread",
       "entry": "composition.feedback"
     },
     {
       "renderer": "cmp",
-      "source": "packages/vink-patterns/cmp/src/commonMain/kotlin/vink/patterns/Patterns.kt",
+      "source": "packages/ui-system/cmp/patterns/src/commonMain/kotlin/vink/patterns/Patterns.kt",
       "symbol": "EndorsementAction",
       "entry": "composition.endorsement"
     },
     {
       "renderer": "leptos",
-      "source": "packages/vink-patterns/leptos/src/lib.rs",
+      "source": "packages/ui-system/patterns/leptos/src/lib.rs",
       "symbol": "SaveAction",
       "entry": "composition.save-pair"
     },
     {
       "renderer": "leptos",
-      "source": "packages/vink-patterns/leptos/src/lib.rs",
+      "source": "packages/ui-system/patterns/leptos/src/lib.rs",
       "symbol": "ActionPair",
       "entry": "composition.save-pair"
     },
     {
       "renderer": "leptos",
-      "source": "packages/vink-patterns/leptos/src/tags.rs",
+      "source": "packages/ui-system/patterns/leptos/src/tags.rs",
       "symbol": "TagChip",
       "entry": "composition.tag-selector"
     },
     {
       "renderer": "leptos",
-      "source": "packages/vink-patterns/leptos/src/tags.rs",
+      "source": "packages/ui-system/patterns/leptos/src/tags.rs",
       "symbol": "TagSelector",
       "entry": "composition.tag-selector"
     },
@@ -790,25 +790,25 @@
     },
     {
       "renderer": "leptos",
-      "source": "packages/vink-patterns/leptos/src/notification.rs",
+      "source": "packages/ui-system/patterns/leptos/src/notification.rs",
       "symbol": "NotificationGroup",
       "entry": "composition.notifications"
     },
     {
       "renderer": "leptos",
-      "source": "packages/vink-patterns/leptos/src/notification.rs",
+      "source": "packages/ui-system/patterns/leptos/src/notification.rs",
       "symbol": "NotificationRow",
       "entry": "composition.notifications"
     },
     {
       "renderer": "cmp",
-      "source": "packages/vink-patterns/cmp/src/commonMain/kotlin/vink/patterns/Tags.kt",
+      "source": "packages/ui-system/cmp/patterns/src/commonMain/kotlin/vink/patterns/Tags.kt",
       "symbol": "TagChip",
       "entry": "composition.tag-selector"
     },
     {
       "renderer": "cmp",
-      "source": "packages/vink-patterns/cmp/src/commonMain/kotlin/vink/patterns/Tags.kt",
+      "source": "packages/ui-system/cmp/patterns/src/commonMain/kotlin/vink/patterns/Tags.kt",
       "symbol": "TagSelector",
       "entry": "composition.tag-selector"
     },
@@ -821,7 +821,7 @@
   ],
   "style_exceptions": [
     {
-      "path": "packages/vink-patterns/leptos/patterns.css",
+      "path": "packages/ui-system/patterns/leptos/patterns.css",
       "declaration": "font-variant-numeric: tabular-nums",
       "owner": "AuthorWorkRow counters (#410, #514)",
       "reason": "Equal-width digits keep Thấm, comment and work-view counts aligned as their values change. The label type scale still comes from shared tokens."

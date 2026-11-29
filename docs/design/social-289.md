@@ -141,7 +141,7 @@ Trạng thái phổ biến theo scope của bảng trên:
 Mỗi vùng dùng sizing, theme, thứ tự focus, overlay và các trạng thái chung ở trên.
 “Hàng mới” và “form mới” chỉ định consumer hoặc biến thể cần ở child; thư viện đã có
 [primitives](../../packages/ui-system/leptos/src/lib.rs) và
-[patterns Leptos](../../packages/vink-patterns/leptos/src/lib.rs).
+[patterns Leptos](../../packages/ui-system/patterns/leptos/src/lib.rs).
 
 <a name="profile"></a>
 

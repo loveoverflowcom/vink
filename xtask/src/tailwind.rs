@@ -18,13 +18,13 @@ pub const PREVIEW_ENTRY: &str = "packages/ui-system/leptos/tailwind/preview.css"
 pub const WEB_SOURCE_ROOTS: &[&str] = &[
     "apps/vink-web/src",
     "packages/ui-system/leptos/src",
-    "packages/vink-patterns/leptos/src",
+    "packages/ui-system/patterns/leptos/src",
 ];
 pub const PREVIEW_SOURCE_ROOTS: &[&str] = &[
     "packages/ui-system/leptos/src",
     "apps/vink-preview/leptos/src",
     "apps/vink-preview/leptos/examples",
-    "packages/vink-patterns/leptos/src",
+    "packages/ui-system/patterns/leptos/src",
 ];
 /// Tailwind v4.1.8 fixed extraction for Leptos `class:` syntax (tailwindlabs/tailwindcss#18093).
 pub const MIN_VERSION: (u32, u32, u32) = (4, 1, 8);
@@ -476,7 +476,7 @@ mod tests {
             WEB_ENTRY,
             &[
                 "packages/ui-system/leptos/src",
-                "packages/vink-patterns/leptos/src",
+                "packages/ui-system/patterns/leptos/src",
             ],
             &mut problems,
         );
@@ -488,10 +488,8 @@ mod tests {
             "{problems:?}"
         );
         assert!(
-            problems
-                .iter()
-                .any(|p| p
-                    .contains("missing required @source root packages/vink-patterns/leptos/src")),
+            problems.iter().any(|p| p
+                .contains("missing required @source root packages/ui-system/patterns/leptos/src")),
             "{problems:?}"
         );
     }

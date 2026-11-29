@@ -807,7 +807,7 @@ fn ui_system(root: &Path, problems: &mut Vec<String>) {
         &mut common,
     );
     kotlin_files(
-        &root.join("packages/vink-patterns/cmp/src/commonMain"),
+        &root.join("packages/ui-system/cmp/patterns/src/commonMain"),
         &mut common,
     );
     for file in common {

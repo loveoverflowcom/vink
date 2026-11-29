@@ -34,6 +34,8 @@ undecided product rule, use [vink-shape](../vink-shape/SKILL.md) to separate own
 decisions from engineering choices; when recording a confirmed decision or updating specs/registries,
 use [vink-specify](../vink-specify/SKILL.md). Continue independent work while a necessary choice is clarified.
 
+Before moving a package, trace its public callers, reverse build edges and platform dependencies. A small wrapper can preserve a semantic composition. Compare compilation units separately from ownership using the [UI ownership contract](../../../packages/ui-system/README.md#ranh-giới-ui-định-dạng-và-nghiệp-vụ).
+
 ## Compare viable alternatives
 
 Use the current implementation or smallest extension as the baseline. Compare alternatives

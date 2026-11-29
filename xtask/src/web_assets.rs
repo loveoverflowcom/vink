@@ -1849,6 +1849,31 @@ mod tests {
     }
 
     #[test]
+    fn intl_source_changes_the_rust_wasm_receipt() {
+        let fixture = Fixture::new();
+        let src = fixture.0.join("packages/vink-intl/src/lib.rs");
+        fs::create_dir_all(src.parent().unwrap()).unwrap();
+        let wasm = fixture.0.join("vink_web.wasm");
+        fs::write(&wasm, b"wasm fixture").unwrap();
+        let receipt = |source| {
+            fs::write(&src, source).unwrap();
+            let mut package = fixture.package(SSR);
+            let compiled = process::CargoFreshness {
+                fresh_units: 0,
+                rebuilt_units: 1,
+                elapsed_ms: 0,
+            };
+            package
+                .record_rust_wasm(&fixture.0, &wasm, compiled, || panic!("already compiled"))
+                .unwrap();
+            package.next_manifest.artifacts[&WebArtifactId::RustWasm].parts["workspace_inputs"]
+                .clone()
+        };
+        let before = receipt("pub const VALUE: i32 = 1;");
+        assert_ne!(before, receipt("pub const VALUE: i32 = 2;"));
+    }
+
+    #[test]
     fn fresh_cargo_output_with_changed_bytes_rebuilds_just_the_damaged_wasm() {
         let fixture = Fixture::new();
         let wasm = fixture.0.join("vink_web.wasm");
@@ -1916,7 +1941,7 @@ mod tests {
             "packages/ui-system/leptos/style/tailwind-theme.css",
             "packages/ui-system/leptos/style/tokens.css",
             "packages/ui-system/leptos/style/vink-ui.css",
-            "packages/vink-patterns/leptos/patterns.css",
+            "packages/ui-system/patterns/leptos/patterns.css",
             "apps/vink-web/style/vink.css",
         ] {
             let dst = fixture.0.join(css);
@@ -1955,7 +1980,9 @@ mod tests {
         assert_eq!(base_key, after_unrelated);
 
         // Untracked file inside allowlisted Rust @source MUST change rust_sources only.
-        let extra_rs = fixture.0.join("apps/vink-web/src/extra_view.rs");
+        let extra_rs = fixture
+            .0
+            .join("packages/ui-system/patterns/leptos/src/extra_view.rs");
         fs::write(&extra_rs, "let cls = \"p-vk-4\";").unwrap();
         let (after_rust, rust_parts) = tailwind_inputs(&fixture.0, &bin, false, "v26.12.0")
             .unwrap()

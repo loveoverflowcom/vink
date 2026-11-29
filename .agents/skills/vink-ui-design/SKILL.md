@@ -61,11 +61,11 @@ Vink's Lavender palette in light/dark (system default, `data-theme` override), t
 radius/space/density/motion scales and contrast pairs. `cargo xtask ui-tokens` generates the
 CSS custom properties (`tokens.css`), Tailwind v4 `@theme inline` adapter (`tailwind-theme.css`),
 Rust and Kotlin accessors; never edit generated files. Web styling has three explicit source owners —
-primitives in `packages/ui-system/leptos`, shared compositions in `packages/vink-patterns/leptos`,
+primitives in `packages/ui-system/leptos`, shared compositions in `packages/ui-system/patterns/leptos`,
 and page glue/CodeMirror in `apps/vink-web` — compiled with pinned Tailwind v4 via
 `packages/ui-system/leptos/tailwind/{web,preview}.css` (see
 [Tailwind v4 + Leptos 0.8](../vink-leptos-web/references/tailwind.md)); the
-[UI system](../../../packages/ui-system/README.md) owns renderers and previews, and the
+[UI system](../../../packages/ui-system/README.md) owns reusable renderers; [Preview](../../../apps/vink-preview/README.md) owns fixtures, and the
 [design baseline](../../../docs/design/README.md) records sources and measured contrast.
 Add a role to `tokens.json` before adding a one-off color. Be Vietnam Pro (UI) and Literata (reading)
 are self-hosted in `apps/vink-web/assets/fonts` with provenance; a new face, weight or

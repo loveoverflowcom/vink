@@ -245,12 +245,8 @@ const EMPTY_ARTWORK_DIR: &str = "apps/vink-web/assets/empty/";
 /// Leptos host of the Preview app (`apps/vink-preview`, #552).
 const PREVIEW_DIR: &str = "apps/vink-preview/leptos/";
 /// Gradle projects of `ui-preview cmp verify` (packages/ui-system/cmp/settings.gradle.kts maps
-/// `:patterns` and the Preview app's `:preview` outside its own directory).
-const CMP_DIRS: [&str; 3] = [
-    "packages/ui-system/cmp/",
-    "packages/vink-patterns/cmp/",
-    "apps/vink-preview/cmp/",
-];
+/// the Preview app's `:preview` outside its own directory).
+const CMP_DIRS: [&str; 2] = ["packages/ui-system/cmp/", "apps/vink-preview/cmp/"];
 const SHARED_UI_DIR: &str = "packages/ui-system/shared/";
 
 /// Browser fixture modules imported by `browser-smoke.mjs`, mapped to the scenarios whose
@@ -1215,7 +1211,7 @@ fn package_lanes(sel: &mut Selection, package: &Package, local: &str, path: &str
         }
         U::Preview => sel.add("verify preview", "Leptos preview browser checks", path),
         U::Xtask => xtask_lanes(sel, local, path),
-        U::Ui | U::Patterns | U::Markdown | U::WorkViews => {}
+        U::Ui | U::Patterns | U::Intl | U::Markdown | U::WorkViews => {}
     }
 }
 

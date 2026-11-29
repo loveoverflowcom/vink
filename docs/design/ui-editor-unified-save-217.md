@@ -10,7 +10,7 @@ Proposal kỹ thuật [VDR-EDITOR-SAVE-PROJECTION@r1](../../decisions/proposals/
 
 - **Phạm vi sản phẩm:** [issue #217](https://github.com/loveoverflowcom/vink/issues/217) yêu cầu hợp nhất trạng thái và thao tác lưu thủ công. Đối chiếu `WR-01`, `WR-02`, `WR-05`, `UX-01` ([PRD](../../prd/requirements.md)) và [`INV-08`](../architecture/decisions.md). Autosave trong `WR-01` và khôi phục cục bộ vẫn chưa triển khai; thay đổi UI không tạo quyết định `PRODUCT_CONFIRMED` mới.
 - **Quyết định kiến trúc:** `D-04@r1` giữ `DESIGN_PROPOSED`; đây là thiết kế UI và projection ở client thuộc phạm vi PR 1/2.
-- **Mức triển khai:** `web` (`apps/vink-web`, `packages/vink-patterns/leptos`, `packages/ui-system/leptos/preview`, `apps/vink-web/editor`). `cmp` chỉ giữ chrome mẫu tương thích tại `Patterns.kt`, chưa có editor thật hay native save runtime.
+- **Mức triển khai:** `web` (`apps/vink-web`, `packages/ui-system/patterns/leptos`, `packages/ui-system/leptos/preview`, `apps/vink-web/editor`). `cmp` chỉ giữ chrome mẫu tương thích tại `Patterns.kt`, chưa có editor thật hay native save runtime.
 - **Bằng chứng kiểm chứng:** Chrome headless CDP (`ui-preview leptos verify`, `verify web` đầy đủ) + PostgreSQL scratch thực + Cargo unit/clippy/UI token checks (`verify quick`); chưa kiểm thiết bị mobile thật, Safari/Firefox, OS IME hay screen reader thật. Không coi preview mẫu là bằng chứng lưu/xác thực.
 
 ## Phạm vi, owner và base
@@ -19,7 +19,7 @@ Proposal kỹ thuật [VDR-EDITOR-SAVE-PROJECTION@r1](../../decisions/proposals/
 - Fidelity tham chiếu: `NO_APPROVED_REFERENCE` (kế thừa R5 Lavender tokens, tự kiểm theo rubric 5 chiều của `ux-quality`).
 - Owners:
   - State & guards: [`DraftSession` / `EditorSession`](../../apps/vink-web/src/desk_state.rs), [`TagSession`](../../apps/vink-web/src/tag_state.rs), [`TagLoad`](../../apps/vink-web/src/pages/work_info.rs)
-  - Pattern & preview: [`EditorToolbar`](../../packages/vink-patterns/leptos/src/lib.rs), [`patterns.css`](../../packages/vink-patterns/leptos/patterns.css), [`screens.rs`](../../apps/vink-preview/leptos/src/screens.rs)
+  - Pattern & preview: [`EditorToolbar`](../../packages/ui-system/patterns/leptos/src/lib.rs), [`patterns.css`](../../packages/ui-system/patterns/leptos/patterns.css), [`screens.rs`](../../apps/vink-preview/leptos/src/screens.rs)
   - Web desk & CSS & CM bridge: [`Editor` / `project_save_slot`](../../apps/vink-web/src/pages/desk.rs), [`vink.css`](../../apps/vink-web/style/vink.css), [`editor.ts`](../../apps/vink-web/editor/src/editor.ts)
 
 ## LayoutSpec và `CHOICE-01 B`

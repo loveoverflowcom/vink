@@ -17,7 +17,8 @@ crate-type = ["cdylib", "rlib"]
 vink-markdown-text = { path = "../../packages/markdown-text" }
 vink-work-view-policy = { path = "../../packages/work-view-policy" }
 serde_json.workspace = true
-vink-patterns = { path = "../../packages/vink-patterns/leptos" }
+vink-intl = { path = "../../packages/vink-intl" }
+vink-patterns = { path = "../../packages/ui-system/patterns/leptos" }
 leptos.workspace = true
 leptos_meta.workspace = true
 leptos_router.workspace = true

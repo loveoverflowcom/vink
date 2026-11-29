@@ -10,7 +10,7 @@ skill khác dẫn về tài liệu này thay vì lặp lại luật compiler, `@
   Leptos, [Tailwind #18093](https://github.com/tailwindlabs/tailwindcss/pull/18093), phát hành ở
   [v4.1.8](https://github.com/tailwindlabs/tailwindcss/releases/tag/v4.1.8), khóa tại `xtask/src/tailwind.rs::MIN_VERSION`).
 - **Ranh giới nền tảng:** Chỉ áp dụng cho Web (`apps/vink-web`, `packages/ui-system/leptos`,
-  `packages/vink-patterns/leptos`, `apps/vink-preview/leptos`). Không đổi Compose
+  `packages/ui-system/patterns/leptos`, `apps/vink-preview/leptos`). Không đổi Compose
   Multiplatform (`packages/ui-system/cmp`), không chuyển sang `cargo-leptos`, không thêm CSS
   runtime hay JS framework.
 
@@ -52,7 +52,7 @@ Cả `web.css` và `preview.css` dùng chung thứ tự layer:
 @import "../style/tailwind-theme.css";
 @import "../style/tokens.css" layer(base);
 @import "../style/vink-ui.css" layer(legacy);
-@import "../../../vink-patterns/leptos/patterns.css" layer(legacy);
+@import "../../patterns/leptos/patterns.css" layer(legacy);
 @import "../../../../apps/vink-web/style/vink.css" layer(legacy); /* hoặc preview.css */
 @import "tailwindcss/utilities.css" layer(utilities) source(none);
 ```
@@ -75,7 +75,7 @@ Cả `web.css` và `preview.css` dùng chung thứ tự layer:
   hoặc flex/gap của `.vk-author-work__status`) sẽ **THUA** utility của component con trong
   `@layer utilities` bất kể specificity! Trước khi xóa rule legacy của một component, hãy grep
   toàn bộ các file CSS nguồn (`packages/ui-system/leptos/style/vink-ui.css`,
-  `packages/vink-patterns/leptos/patterns.css`, `apps/vink-web/style/vink.css`,
+  `packages/ui-system/patterns/leptos/patterns.css`, `apps/vink-web/style/vink.css`,
   `apps/vink-preview/leptos/style/preview.css`) tìm mọi rule cha/modifier đè lên class đó
   và chuyển override sang utility của cha (ví dụ `[&>.vk-ui-notice]:p-0 [&>.vk-ui-notice]:bg-transparent [&>.vk-ui-notice]:text-inherit`)
   hoặc xóa rule xung đột cùng lát.
@@ -90,10 +90,10 @@ Cả `web.css` và `preview.css` dùng chung thứ tự layer:
   `@import "tailwindcss/utilities.css" layer(utilities) source(none);` và chỉ khai báo `@source`
   tới các thư mục nguồn Rust UI hợp lệ:
   - Web (`web.css`): `apps/vink-web/src`, `packages/ui-system/leptos/src`,
-    `packages/vink-patterns/leptos/src`.
+    `packages/ui-system/patterns/leptos/src`.
   - Preview (`preview.css`): `packages/ui-system/leptos/src`,
     `apps/vink-preview/leptos/src`, `apps/vink-preview/leptos/examples`,
-    `packages/vink-patterns/leptos/src`.
+    `packages/ui-system/patterns/leptos/src`.
 - `tailwind::check` trong `verify quick` yêu cầu đúng tập `@source` của từng entry (docs,
   skills, fixtures, SQL, `target/` không bao giờ bị quét vào stylesheet).
 
@@ -123,10 +123,10 @@ Cả `web.css` và `preview.css` dùng chung thứ tự layer:
      `--text-*: initial`, `--font-weight-*: initial`, `--shadow-*: initial`, `--ease-*: initial`).
   2. `xtask/src/ui_qualification.rs` (chạy trong `verify quick`) quét toàn bộ 6 file CSS
      (`apps/vink-web/style/vink.css`, `packages/ui-system/leptos/style/vink-ui.css`,
-     `packages/vink-patterns/leptos/patterns.css`, `apps/vink-preview/leptos/style/preview.css`,
+     `packages/ui-system/patterns/leptos/patterns.css`, `apps/vink-preview/leptos/style/preview.css`,
      `packages/ui-system/leptos/tailwind/{web,preview}.css`) và mọi literal chuỗi / `class:<token>=`
      trong 5 thư mục nguồn Rust UI (`apps/vink-web/src`, `packages/ui-system/leptos/src`,
-     `packages/vink-patterns/leptos/src`, `apps/vink-preview/leptos/{src,examples}`, bỏ qua
+     `packages/ui-system/patterns/leptos/src`, `apps/vink-preview/leptos/{src,examples}`, bỏ qua
      file sinh tự động và thân module `#[cfg(test)]`), **từ chối cứng**:
      - Bảng màu mặc định Tailwind (`bg-red-500`, `text-slate-600`, `bg-white`, `text-black`) và
        màu arbitrary (`bg-[#fff]`, `text-[rgb(...)]`, `hsl(`, `oklch(`).
@@ -165,7 +165,7 @@ Cả `web.css` và `preview.css` dùng chung thứ tự layer:
    >
    ```
    *Mẹo:* dùng cặp loại trừ nhau (`rounded-none=banner` / `rounded-vk-md=!banner`) để tránh phụ
-   thuộc thứ tự khai báo trong `@layer utilities`. Ví dụ từ [DraftResume](../../../../packages/vink-patterns/leptos/src/lib.rs)
+   thuộc thứ tự khai báo trong `@layer utilities`. Ví dụ từ [DraftResume](../../../../packages/ui-system/patterns/leptos/src/lib.rs)
    dùng `class:vk-draft-resume__title=true`. Với utility có variant hoặc arbitrary value như
    `forced-colors:border` và `pt-[0.125em]`, dùng tuple `class=("...", cond)`.
 3. **Tuple `class=("...", cond)` chỉ nhận ĐÚNG MỘT class token:** trong Leptos 0.8, cú pháp tuple
@@ -207,10 +207,10 @@ Cả `web.css` và `preview.css` dùng chung thứ tự layer:
 
 - **Tái sử dụng trước khi lặp utility:**
   - Dùng component chia sẻ của `vink-ui` (`packages/ui-system/leptos`) và composition của
-    `vink-patterns` (`packages/vink-patterns/leptos`) trước khi ghép utility mới trong
+    `vink-patterns` (`packages/ui-system/patterns/leptos`) trước khi ghép utility mới trong
     `apps/vink-web`.
   - Khi cùng một tổ hợp utility lặp ở nhiều vị trí trong cùng crate, gom thành `const` hoặc
-    component/helper (như `DRAFT_META_CLASS` trong `packages/vink-patterns/leptos/src/lib.rs`)
+    component/helper (như `DRAFT_META_CLASS` trong `packages/ui-system/patterns/leptos/src/lib.rs`)
     thay vì sao chép chuỗi dài hay lạm dụng `@apply`.
   - Không dùng `@apply` trừ trường hợp bất khả kháng cho third-party DOM không gắn class Rust được.
 - **Phạm vi CSS nên giữ lại (không ép chuyển sang utility):**

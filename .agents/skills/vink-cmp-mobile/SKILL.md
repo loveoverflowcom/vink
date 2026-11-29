@@ -32,7 +32,7 @@ native editor. Recipes marked `[Mẫu]` remain samples. A task to fix a componen
 does not authorize scaffolding a native product or copying Web/Cantos services.
 
 - Primitive/state/theme/navigation API: `packages/ui-system/cmp/ui`.
-- DTO-free literary compositions: `packages/vink-patterns/cmp`.
+- DTO-free literary compositions: `packages/ui-system/cmp/patterns`.
 - Sample fixtures, replay, inspector and recipes: CMP `:diagnostics`.
 - OS lifecycle, insets, keyboard and launch adapters: the corresponding native host.
 - Browser resources, routes, CodeMirror, DOM and CSS: [vink-leptos-web](../vink-leptos-web/SKILL.md).

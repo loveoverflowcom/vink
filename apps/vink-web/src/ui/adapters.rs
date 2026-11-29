@@ -434,7 +434,7 @@ pub fn author_work_summary(
     work: &crate::contract::author_works::AuthorWorkCard,
 ) -> super::patterns::AuthorWorkSummary {
     use super::patterns::{
-        AuthorWorkLabel, AuthorWorkLabelTone, AuthorWorkPublic, AuthorWorkViews, work_view_date_hcm,
+        AuthorWorkLabel, AuthorWorkLabelTone, AuthorWorkPublic, AuthorWorkViews,
     };
     use crate::contract::author_works::WorkViewsState;
     use crate::contract::publication::{Audience, Decision, Lifecycle};
@@ -567,7 +567,10 @@ pub fn author_work_summary(
             WorkViewsState::Counted => match v.count.filter(|n| *n >= 0) {
                 Some(count) => AuthorWorkViews::Counted {
                     count,
-                    counted_since: v.counted_since.as_deref().and_then(work_view_date_hcm),
+                    counted_since: v
+                        .counted_since
+                        .as_deref()
+                        .and_then(crate::work_view::work_view_date_hcm),
                 },
                 None => AuthorWorkViews::Unavailable,
             },

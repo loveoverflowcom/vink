@@ -139,7 +139,7 @@ fn inline(path: &str, source: &str) -> Result<(), String> {
             vec!["<script>{{APPEARANCE}}</script>", "<scripttype=\"module\">"],
             0,
         ),
-        "packages/vink-patterns/leptos/src/timestamp.rs" => (vec![], 1),
+        "packages/ui-system/patterns/leptos/src/timestamp.rs" => (vec![], 1),
         _ => (vec![], 0),
     };
     if code.to_ascii_lowercase().matches("<script").count() != tags.len()
@@ -172,7 +172,7 @@ mod tests {
         assert!(admit_module("apps/vink-web/profile/extra.js").is_err());
         assert!(admit_module("apps/vink-web/public-cache/indexeddb.js").is_ok());
         assert!(!tooling(Path::new(
-            "packages/vink-patterns/leptos/policy.ts"
+            "packages/ui-system/patterns/leptos/policy.ts"
         )));
         assert!(
             inline(

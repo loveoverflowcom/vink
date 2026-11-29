@@ -50,7 +50,7 @@ preview. `build web` tạo browser bundle và App.
   hiện hữu của owner. `api` dành cho App không feature `legacy-ssr`, `ssr` dành cho
   App/Web, `hydrate` cho Web, `csr` cho Web/Preview. Hai target WASM cần Rust target,
   không cần wasm-bindgen CLI, npm, asset bundle, database hoặc browser.
-- `verify unit OWNER [--test TARGET] [--filter NAME]` nhận `app|identity|store|xtask|web|notifications|ui|patterns|expressions|markdown|preview|work-views`,
+- `verify unit OWNER [--test TARGET] [--filter NAME]` nhận `app|identity|store|xtask|web|notifications|ui|patterns|intl|expressions|markdown|preview|work-views`,
   cùng danh sách owner của `verify check`. `work-view-policy` là tên thay thế cho `work-views`. Chọn lib/bins theo manifest. Unit App có
   graph SSR theo feature mặc định. Unit Web bật rõ `--features ssr` để các test render
   HTML chạy được cả khi chỉ chọn riêng `vink-web`.
@@ -142,7 +142,7 @@ selector đã nằm trong lane rộng hơn đều bị từ chối. Nghĩa vụ 
 
 `verify unit OWNER --test TARGET` chạy một integration target ngoài `postgres`, ví dụ
 `ssr_boundary`, `document_budget` của App, `scoped_cli` của xtask hay `editor_tools` của
-patterns. Owner `work-views` là `vink-work-view-policy`. Hậu tố cũ
+patterns. Owner `intl` chạy parser/formatter Rust thuần. Owner `work-views` là `vink-work-view-policy`. Hậu tố cũ
 `--from-diff BASE_SHA HEAD_SHA committed|worktree` vẫn kiểm một selector với diff hiện tại.
 
 Thêm package, module xtask, module browser hay loại input mới thì cập nhật registry. Test xtask

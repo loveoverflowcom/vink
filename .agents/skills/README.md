@@ -22,6 +22,8 @@ In `SKILL.md`, link another skill by its portable name and relative path, e.g.
 actions. Branch selection and macOS launcher setup are in [AGENTS.md](../../AGENTS.md#work-and-verification);
 branch names, commits and PRs follow [vink-git-workflow](vink-git-workflow/SKILL.md).
 
+For work crossing UI, parsing/formatting and feature policy, use the [owner map](../../packages/ui-system/README.md#ranh-giới-ui-định-dạng-và-nghiệp-vụ).
+
 ## Choose the right skill
 
 | Task | Skill |

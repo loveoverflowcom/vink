@@ -296,6 +296,6 @@ khoản tác giả đã vào runtime ở #550 và gọi xóa số liệu (L-11).
 | Mức triển khai, bản đồ issue, kịch bản xuyên suốt | [Registry phát triển](../development/work-views.md) |
 | Policy ngưỡng dùng chung | `packages/work-view-policy` (`vink-work-view-policy`) |
 | Thiết kế Bàn viết r3 | [LayoutSpec Lượt xem r3](../design/work-views.md) (`DESIGN_PROPOSED`) |
-| Code triển khai | `services/vink-app` (domain, application, PostgreSQL, HTTP intake & author read), `packages/vink-patterns` (`AuthorWorkRow`), `apps/vink-web` (tín hiệu Reader & giao diện Bàn viết `#514`), `services/vink-app/contracts/http/v1` |
+| Code triển khai | `services/vink-app` (domain, application, PostgreSQL, HTTP intake & author read), `packages/ui-system/patterns` (`AuthorWorkRow`), `apps/vink-web` (tín hiệu Reader & giao diện Bàn viết `#514`), `services/vink-app/contracts/http/v1` |
 
 Bằng chứng (kiểm tài liệu, unit, PostgreSQL, browser) ghi ở registry.

@@ -2,6 +2,7 @@
 #![recursion_limit = "256"]
 
 use leptos::prelude::*;
+use vink_intl::format_vi_count;
 use vink_ui::*;
 
 mod notification;
@@ -10,25 +11,13 @@ pub use notification::{
 };
 
 mod timestamp;
-pub use timestamp::{
-    TimeList, TimeMode, Timestamp, inbox_day_group, provide_display_clock, timestamp_millis,
-    updated_at_label, work_view_date_hcm,
-};
+pub use timestamp::{TimeList, TimeMode, Timestamp, inbox_day_group, provide_display_clock};
 
 mod tags;
 pub use tags::{
     CatalogFacts, THEME_LIMIT, TagChip, TagFacts, TagLink, TagOption, TagOptions, TagSelector,
     options_status,
 };
-pub fn display_date(timestamp: &str) -> String {
-    let date = timestamp.get(..10).unwrap_or(timestamp);
-    let mut parts = date.split('-');
-    match (parts.next(), parts.next(), parts.next()) {
-        (Some(y), Some(m), Some(d)) => format!("{d}/{m}/{y}"),
-        _ => timestamp.to_string(),
-    }
-}
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Author {
     pub name: String,
@@ -222,25 +211,6 @@ pub fn DraftRow(draft: DraftSummary) -> impl IntoView {
             </span>
         </Link>
     }
-}
-
-/// Formats a non-negative integer using Vietnamese dot thousands grouping (`1.234`, `1.234.567`),
-/// never abbreviating counts (`VIEW-12`, `UX-04`, `D-04`).
-pub fn format_vi_count(count: i64) -> String {
-    let negative = count < 0;
-    let digits = count.unsigned_abs().to_string();
-    let len = digits.len();
-    let mut out = String::with_capacity(len + len / 3 + usize::from(negative));
-    if negative {
-        out.push('-');
-    }
-    for (idx, ch) in digits.chars().enumerate() {
-        if idx > 0 && (len - idx).is_multiple_of(3) {
-            out.push('.');
-        }
-        out.push(ch);
-    }
-    out
 }
 
 /// Read-only facts supplied by the host; no DTO, request or endorsement command.
@@ -2139,17 +2109,6 @@ mod tests {
                 && html.contains("Kiểm tra lại"),
             "{html}"
         );
-    }
-
-    #[test]
-    fn format_vi_count_uses_vietnamese_dot_grouping() {
-        assert_eq!(format_vi_count(0), "0");
-        assert_eq!(format_vi_count(42), "42");
-        assert_eq!(format_vi_count(999), "999");
-        assert_eq!(format_vi_count(1_000), "1.000");
-        assert_eq!(format_vi_count(1_234), "1.234");
-        assert_eq!(format_vi_count(12_345), "12.345");
-        assert_eq!(format_vi_count(123_456_789), "123.456.789");
     }
 
     #[test]
