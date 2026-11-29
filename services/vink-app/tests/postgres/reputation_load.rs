@@ -12,7 +12,7 @@ use vink_app::persistence::{
     reputation_statistics::refresh,
 };
 
-async fn client(addr: SocketAddr) -> http1::SendRequest<Body> {
+pub(super) async fn client(addr: SocketAddr) -> http1::SendRequest<Body> {
     let socket = tokio::net::TcpStream::connect(addr).await.unwrap();
     socket.set_nodelay(true).unwrap();
     let (send, conn) = http1::handshake(TokioIo::new(socket)).await.unwrap();
@@ -20,30 +20,34 @@ async fn client(addr: SocketAddr) -> http1::SendRequest<Body> {
     send
 }
 
-async fn traffic(addr: SocketAddr, kind: &str, actor: u128, start: i64, count: usize) -> Vec<u128> {
-    let mut send = client(addr).await;
-    let mut times = Vec::with_capacity(count);
-    for i in 0..count {
-        let handle = fixture_handle(100 + i as u128 % 200);
-        let path = match kind {
-            "write" => format!("/api/v1/works/{}/endorsement/me", dev_seed::SAMPLE_WORK),
-            "score" => format!("/api/v1/reputation/authors/{handle}"),
-            "board" => "/api/v1/reputation/boards/rating/week".into(),
-            _ => format!("/api/v1/authors/{handle}"),
-        };
-        let request = if kind == "write" {
-            let order = start + i as i64;
-            Request::put(path).header(header::HOST,"localhost").header(header::ORIGIN,ORIGIN)
+pub(super) fn traffic_request(kind: &str, actor: u128, start: i64, i: usize) -> Request<Body> {
+    let handle = fixture_handle(100 + i as u128 % 200);
+    let path = match kind {
+        "write" => format!("/api/v1/works/{}/endorsement/me", dev_seed::SAMPLE_WORK),
+        "score" => format!("/api/v1/reputation/authors/{handle}"),
+        "board" => "/api/v1/reputation/boards/rating/week".into(),
+        _ => format!("/api/v1/authors/{handle}"),
+    };
+    if kind == "write" {
+        let order = start + i as i64;
+        Request::put(path).header(header::HOST,"localhost").header(header::ORIGIN,ORIGIN)
                 .header("x-test-principal",Uuid::from_u128(actor).to_string())
                 .header(header::CONTENT_TYPE,"application/json").body(Body::from(json!({
                     "command_key":Uuid::now_v7(),"expected_order":order,"endorsed":order%2==1,"revision_id":dev_seed::SAMPLE_REVISION
                 }).to_string())).unwrap()
-        } else {
-            Request::get(path)
-                .header(header::HOST, "localhost")
-                .body(Body::empty())
-                .unwrap()
-        };
+    } else {
+        Request::get(path)
+            .header(header::HOST, "localhost")
+            .body(Body::empty())
+            .unwrap()
+    }
+}
+
+async fn traffic(addr: SocketAddr, kind: &str, actor: u128, start: i64, count: usize) -> Vec<u128> {
+    let mut send = client(addr).await;
+    let mut times = Vec::with_capacity(count);
+    for i in 0..count {
+        let request = traffic_request(kind, actor, start, i);
         let clock = Instant::now();
         let resp = send.send_request(request).await.unwrap();
         let status = resp.status();
@@ -94,7 +98,7 @@ async fn plans(pool: &PgPool, week: i64) {
     );
 }
 
-async fn cpu_sample(pool: &PgPool) -> f64 {
+pub(super) async fn cpu_sample(pool: &PgPool) -> f64 {
     let mut ids: Vec<i32> =
         sqlx::query_scalar("SELECT pid FROM pg_stat_activity WHERE datname=current_database()")
             .fetch_all(pool)
