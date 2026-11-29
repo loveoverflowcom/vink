@@ -6,7 +6,7 @@ use wasm_bindgen::{JsCast, JsValue, closure::Closure};
 use super::{Command, Reply, Session, flow::Operation};
 use crate::api;
 use crate::contract::SessionStateKind as Kind;
-use crate::session::{AuthError, Millis, Observation, SessionOwner, Standing};
+use crate::session::{AuthError, Millis, Observation, SessionOwner, SessionRead, Standing};
 
 const CHANNEL: &str = "vink-session";
 
@@ -76,22 +76,22 @@ fn announce() {
 }
 
 async fn observe() -> Observation {
-    // The cookie can change between the two reads. A profile from another principal is
-    // never combined with the first answer. A second read can establish the new standing.
+    // One read normally settles the check: the answer carries the account (#492). Without it,
+    // the account is a second read and the cookie can change between the two. A profile from
+    // another principal is never combined with the first answer; another round can establish
+    // the new standing.
     for _ in 0..2 {
-        let Ok(state) = api::session_state().await else {
+        let Ok(answer) = api::session_state().await else {
             return Observation::Unavailable;
         };
-        match (state.state, state.principal_id) {
-            (Kind::Anonymous, _) => return Observation::Anonymous,
-            (Kind::NeedsPrincipal, _) => return Observation::NeedsPrincipal,
-            (Kind::Suspended, _) => return Observation::Suspended,
-            (Kind::Active, Some(id)) => match api::current_account().await {
-                Ok(account) if account.principal_id == id => return Observation::Active(account),
-                Ok(_) | Err(AuthError::Unauthenticated) => {}
-                Err(_) => return Observation::Unavailable,
-            },
-            (Kind::Active, None) => return Observation::Unavailable,
+        let id = match SessionRead::from_answer(answer) {
+            SessionRead::Settled(observation) => return observation,
+            SessionRead::ReadAccount(id) => id,
+        };
+        match api::current_account().await {
+            Ok(account) if account.principal_id == id => return Observation::Active(account),
+            Ok(_) | Err(AuthError::Unauthenticated) => {}
+            Err(_) => return Observation::Unavailable,
         }
     }
     Observation::Unavailable

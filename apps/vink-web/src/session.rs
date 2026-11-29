@@ -14,7 +14,7 @@
 //!   on its own, and a blip must not sign the page out or drop what the person is writing.
 //! - Nothing here is stored: no credential, address or code reaches browser storage or SSR.
 
-use crate::contract::CurrentAccount;
+use crate::contract::{CurrentAccount, SessionState, SessionStateKind};
 
 /// What the page may assume about the session.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -39,6 +39,34 @@ pub enum Observation {
     Suspended,
     Active(CurrentAccount),
     Unavailable,
+}
+
+/// What one `GET /auth/session` answer establishes. The answer carries the active account
+/// (#492), so a check is normally one round trip.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SessionRead {
+    Settled(Observation),
+    /// Active without an account (an API before #492, or the account was unreadable): the check
+    /// reads `/auth/session/account` and accepts it only for this principal.
+    ReadAccount(String),
+}
+
+impl SessionRead {
+    pub fn from_answer(answer: SessionState) -> Self {
+        use SessionStateKind as Kind;
+        match (answer.state, answer.principal_id, answer.account) {
+            (Kind::Anonymous, ..) => Self::Settled(Observation::Anonymous),
+            (Kind::NeedsPrincipal, ..) => Self::Settled(Observation::NeedsPrincipal),
+            (Kind::Suspended, ..) => Self::Settled(Observation::Suspended),
+            // Both come from one server resolution; another principal's account is a broken
+            // answer, never a standing.
+            (Kind::Active, Some(id), Some(account)) if account.principal_id == id => {
+                Self::Settled(Observation::Active(account))
+            }
+            (Kind::Active, Some(id), None) => Self::ReadAccount(id),
+            (Kind::Active, ..) => Self::Settled(Observation::Unavailable),
+        }
+    }
 }
 
 /// Identifies one check. Only the newest may settle.
@@ -340,6 +368,46 @@ mod tests {
             notification_scope: None,
             principal_id: id.into(),
             display_name: format!("Bút danh {id}"),
+        }
+    }
+
+    #[test]
+    fn a_session_answer_with_its_account_settles_the_check_in_one_read() {
+        let answer = |state, principal: Option<&str>, account: Option<CurrentAccount>| {
+            SessionRead::from_answer(SessionState {
+                state,
+                principal_id: principal.map(str::to_owned),
+                account,
+            })
+        };
+        assert_eq!(
+            answer(SessionStateKind::Active, Some("a"), Some(account("a"))),
+            SessionRead::Settled(Observation::Active(account("a")))
+        );
+        assert_eq!(
+            answer(SessionStateKind::Active, Some("a"), None),
+            SessionRead::ReadAccount("a".into())
+        );
+        for broken in [
+            answer(SessionStateKind::Active, Some("a"), Some(account("b"))),
+            answer(SessionStateKind::Active, None, Some(account("a"))),
+            answer(SessionStateKind::Active, None, None),
+        ] {
+            assert_eq!(broken, SessionRead::Settled(Observation::Unavailable));
+        }
+        // A standing without a principal never takes an account, even if one were sent.
+        for (state, observation) in [
+            (SessionStateKind::Anonymous, Observation::Anonymous),
+            (
+                SessionStateKind::NeedsPrincipal,
+                Observation::NeedsPrincipal,
+            ),
+            (SessionStateKind::Suspended, Observation::Suspended),
+        ] {
+            assert_eq!(
+                answer(state, Some("a"), Some(account("a"))),
+                SessionRead::Settled(observation)
+            );
         }
     }
 

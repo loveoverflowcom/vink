@@ -3,7 +3,7 @@
 // a refusal; no synthetic success is used. Don't log request bodies, credentials or cookies.
 
 import { checkAuthR31, checkModeSwitches, snapshotAuthAction, checkAuthPending } from './auth-r3-smoke.mjs';
-import { accountDeletionFixtureSql, standaloneFixtureSql } from './author-fixtures.mjs';
+import { accountDeletionFixtureSql, authorFixtureSql, standaloneFixtureSql } from './author-fixtures.mjs';
 import { randomUUID } from 'node:crypto';
 import { wakeDesk } from './desk-lifecycle.mjs';
 import { followingFeed } from './following-feed-smoke.mjs';
@@ -113,6 +113,68 @@ async function expiredDesk(page, {base, check, openPage}) {
   } finally {
     await page.cdp.send('Target.disposeBrowserContext', {browserContextId});
   }
+}
+
+// #492: Bàn viết asks the session once (the answer carries the account), then lists. A session
+// that changes mid-way, a suspended principal and a second tab never show another account's works.
+async function deskSessionChain(page, { base, check, openPage, other, titleA, titleB, principalB }) {
+  console.log('Auth password: Bàn viết session → list chain, mid-way change, suspension, two tabs (#492):');
+  const rows = (title) => `[...document.querySelectorAll('[data-testid=draft-row]')].some(row =>
+    row.textContent.includes(${JSON.stringify(title)}))`;
+  const only = (shown, hidden) => `${rows(shown)} && !${rows(hidden)}`;
+  await page.goto(base + '/ban-viet');
+  await page.waitFor(rows(titleA), 'A’s own list after a document load');
+  const chain = await page.eval(`performance.getEntriesByType('resource')
+    .map(r => ({path: new URL(r.name).pathname, start: r.startTime, end: r.responseEnd}))
+    .filter(r => r.path.startsWith('/api/v1/auth/session') || r.path === '/api/v1/author/works')`);
+  const of = (path) => chain.filter(r => r.path === path);
+  const [session] = of('/api/v1/auth/session');
+  const [works] = of('/api/v1/author/works');
+  check(of('/api/v1/auth/session').length === 1 && of('/api/v1/auth/session/account').length === 0 &&
+    of('/api/v1/author/works').length === 1 && works.start >= session.end,
+    '#492 one session read carries the account; the list starts only after it answered');
+
+  const announce = (target) => target.eval(`(() => {
+    const channel = new BroadcastChannel('vink-session');
+    channel.postMessage('changed');
+    channel.close();
+  })()`);
+  const setSession = (target, cookie) => target.send('Network.setCookie', {name: cookie.name, value: cookie.value,
+    url: base, path: '/', secure: true, httpOnly: true, sameSite: cookie.sameSite});
+  const aCookie = (await cookies(page, base))[sessionCookie];
+  const bCookie = (await cookies(other, base))[sessionCookie];
+  const tab = await openPage();
+  try {
+    await tab.goto(base + '/ban-viet');
+    await tab.waitFor(rows(titleA), 'same-profile second tab lists A’s works');
+    const late = await holdAnswer(tab, 'GET', '/api/v1/auth/session');
+    await tab.eval("window.dispatchEvent(new Event('focus'))");
+    check(await late.held() === 200, '#492 the second tab holds a real Active answer for A');
+    await setSession(page, bCookie);
+    await announce(page);
+    await tab.waitFor(only(titleB, titleA), '#492 the second tab lists B’s works after the change signal');
+    await page.waitFor(only(titleB, titleA), '#492 the first tab lists B’s works after the change signal');
+    await late.finish(false, true);
+    await tab.eval('new Promise(resolve => setTimeout(resolve, 300))');
+    check(await tab.eval(only(titleB, titleA)), '#492 A’s answer delivered after the change never brings A’s works back');
+
+    authorFixtureSql(`INSERT INTO principal_suspensions (id, principal_id, reason)
+      VALUES ('${randomUUID()}', '${principalB}', 'Kiểm thử #492')`);
+    const reads = captureRequest(tab, 'GET', '/api/v1/author/works');
+    await tab.eval("window.dispatchEvent(new Event('focus'))");
+    await tab.waitFor("document.querySelector('.vk-desk-access h2')?.textContent === 'Tài khoản đang bị tạm khóa'",
+      '#492 a suspension found by the session read closes the Desk');
+    check(reads.count() === 0 && await tab.eval(`!${rows(titleB)} && !document.querySelector('#draft-search, #create-draft')`),
+      '#492 the suspended principal keeps no rows or private controls and starts no list read');
+    reads.close();
+    authorFixtureSql(`UPDATE principal_suspensions SET lifted_at = now()
+      WHERE principal_id = '${principalB}' AND lifted_at IS NULL`);
+  } finally {
+    await tab.send('Page.close').catch(() => {});
+  }
+  await setSession(page, aCookie);
+  await announce(page);
+  await page.waitFor(only(titleA, titleB), '#492 A returns to the shared browser with only A’s works');
 }
 
 async function chooseAppearance(page, group, value) {
@@ -857,6 +919,8 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   check([200, 503].includes(wrongAccount.current.status) && wrongAccount.earlier.status === 401 && wrongAccount.earlier.noStore,
     '#608 the real Gateway rejects account A scope under account B cookie');
   const draftB = await createDraft(other, '[Mẫu] Nháp có từ trước khi thêm mật khẩu');
+  await deskSessionChain(page, { base, check, openPage, other, principalB: B.principal_id,
+    titleA: '[Mẫu] Nháp tạo sau đăng ký', titleB: '[Mẫu] Nháp có từ trước khi thêm mật khẩu' });
   await openAccount(other, base, 'active');
   await other.click('#password-credential');
   await other.waitFor(q(ENROLL + '-send'), 'unenrolled status read from server');

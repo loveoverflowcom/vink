@@ -126,8 +126,8 @@ endpoint nào nối trực tiếp tới Notification Service (`K5`).
 | Badge count, trang Inbox, ACK `Seen`, `Read`, `MarkAllRead`, Chi tiết quyết định riêng | Notification Service (dữ liệu nhóm/con trỏ) + App Gateway (authz/hydration) | Bắt buộc phiên thật (`__Host-vink_session` hoặc `Authorization: Bearer`). Server tự giải `PrincipalId`. Khách nhận `401`. Mọi lệnh ghi qua Gateway, kể cả bằng Bearer, đòi `Origin` bằng `VINK_PUBLIC_ORIGIN` và kiểm standing khi ghi. | `Cache-Control: no-store` (mọi phản hồi 2xx và lỗi). Không `ETag`, không dùng chung cache giữa các phiên. |
 | Danh sách người Thấm công khai (`WorkId + RevisionId`) | App / Endorsement (`work_endorsements` + phép chiếu hồ sơ công khai) | Actor-free (không bắt đăng nhập); khách vẫn xem được khi tác phẩm có `publications` đúng `RevisionId` đó. Không có bản công khai hiện hành trả `404`. | `200`/`304`: `Cache-Control: private, no-cache` kèm strong `ETag` trên đúng byte phản hồi (kiểm lại visibility, membership và projection trước `If-None-Match`, giống `READ-01`). Mọi lỗi: `no-store`. |
 
-**Scope Web (#486).** `GET /auth/session/account` có thể trả `notification_scope`, một dấu MAC
-tách mục đích theo principal và credential đã xác nhận. Web gửi `X-Vink-Notification-Scope` trên
+**Scope Web (#486).** `GET /auth/session/account` và `account` trong `GET /auth/session` (#492)
+có thể trả `notification_scope`, một dấu MAC tách mục đích theo principal và credential đã xác nhận. Web gửi `X-Vink-Notification-Scope` trên
 mọi request riêng `/me/notifications…`. Header sai scope trả `401` trước khi đọc/ghi hộp thư, kể
 cả cùng principal dùng cookie mới. Client dùng dấu này cùng generation trong bộ nhớ. Dấu scope
 không xác lập quyền. Client v1 cũ không gửi header tiếp tục dùng xác thực và quy tắc token gốc.

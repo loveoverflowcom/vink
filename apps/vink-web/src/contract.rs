@@ -744,6 +744,9 @@ pub struct SessionState {
     pub state: SessionStateKind,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub principal_id: Option<String>,
+    /// `GET /auth/session`: the active account from the same answer (#492), when readable.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub account: Option<CurrentAccount>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -1458,7 +1461,12 @@ mod tests {
         assert!(needs.principal_id.is_none());
         let active: SessionState = round_trip("auth.session.active.json");
         assert_eq!(active.state, SessionStateKind::Active);
-        assert!(active.principal_id.is_some());
+        assert!(active.principal_id.is_some() && active.account.is_none());
+        let with_account: SessionState = round_trip("auth.session.active_account.json");
+        assert_eq!(
+            with_account.account.map(|account| account.principal_id),
+            with_account.principal_id
+        );
         let _: StartSignInRequest = round_trip("auth.challenge.request.json");
         let sent: ChallengeSent = round_trip("auth.challenge.response.json");
         assert_eq!(sent.expires_at, "2026-11-07T10:10:00Z");

@@ -54,6 +54,41 @@ Năm AC đã được kiểm trên corpus ngắn và corpus 200.000 đoạn. Med
 đã đo normal reload, mở lại tab, mở lại trình duyệt, Back, hard reload và SPA trên release live
 `e9872556`, kèm so sánh với Cantos, phân rã TTFB theo chặng và đối chứng nén cục bộ.
 
+## Bàn viết sau hydration (#492)
+
+Ngày 29/11/2026 đo build release SSR (`cargo xtask build web --release`) với App và PostgreSQL
+scratch, Chrome 158 headless trên Linux. Principal là tác giả mẫu loopback (`VINK_DEV_PRINCIPAL`),
+không qua Identity. CDP `Network.emulateNetworkConditions` thêm 180 ms vào mỗi request, gần median
+một chặng API từ Việt Nam ở #473. Mỗi ô là median của 10 mẫu. **Chờ riêng** là thời điểm hàng nháp
+đầu tiên có trong DOM trừ thời điểm hydrated. Bản trước là develop `9050a219`, bản sau là cùng
+source có thay đổi của #492.
+
+| Latency · CPU | Hành trình | Chờ riêng trước → sau (ms) |
+| --- | --- | ---: |
+| 180 ms · 1× | Tải lại Bàn viết | 571 → 385 |
+| 180 ms · 1× | Mở tab mới, cache ấm | 625 → 438 |
+| 180 ms · 4× | Tải lại Bàn viết | 618 → 427 |
+| 180 ms · 4× | Mở tab mới, cache ấm | 800 → 596 |
+| 0 ms · 1× | Tải lại / tab mới | 40 → 31 / 92 → 77 |
+
+Trước thay đổi, mỗi lần mở có ba request nối tiếp sau hydration: `GET /auth/session`,
+`/auth/session/account`, rồi `/author/works`. Sau thay đổi còn phiên kèm tài khoản rồi danh sách.
+Các mẫu chỉ lệch nhau tối đa 15 ms. Hydrated có ba bậc khoảng 315, 475 và 670 ms theo số lượt
+revalidate asset, không phụ thuộc thay đổi. Lượt A/B xen kẽ cùng bậc hydrated cho mốc danh sách
+tính từ đầu điều hướng 883 → 702 ms khi tải lại và 1.033 → 845 ms khi mở tab mới. SPA vào Bàn viết
+sau khi phiên đã xác nhận chỉ gọi danh sách, 204 → 203 ms.
+
+Chuỗi nối tiếp là yếu tố chi phối, khoảng 3 RTT cộng 30–90 ms CPU. #492 chọn hướng A của
+`CHOICE-01`: câu trả lời phiên mang tài khoản từ cùng một lần xác định principal. Không chọn B vì
+frontend standalone (#504) không có SSR và B đưa standing riêng vào HTML. Không chọn C vì danh sách
+không mang principal, nên client không chặn được nháp của principal khác khi cookie đổi giữa hai
+request nếu không thêm contract và prefetch. Danh sách vẫn chờ một RTT sau phiên.
+
+Chạy lại bằng `browser-smoke.mjs --phase desk-startup --base URL --chrome BIN --state FILE` với
+App đã đăng nhập. Các tham số tùy chọn là `--latency 180`, `--runs 10` và `--cpu 1`. Mỗi dòng
+`DESK_STARTUP` ghi mốc thời gian và path của các API, không ghi query, header, cookie hoặc body.
+Chưa đo phiên production, Identity thật, edge và thiết bị thật.
+
 ## Nhận xét Markdown (#618)
 
 Corpus Reader gồm 4.000 Unicode scalar tiếng Việt và emoji trong 200 dòng. Đo textarea SSR, thời gian từ nhấn Định dạng đến Comment view, input/caret trên trang tác phẩm và kích thước asset thực từ release. Xem hồ sơ cùng máy trước và sau.

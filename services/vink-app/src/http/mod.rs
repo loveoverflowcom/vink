@@ -1266,7 +1266,8 @@ mod identity_tests {
                 }
             }
         }
-        // A bound, active principal acts (the session endpoint needs no database).
+        // A bound, active principal acts (the standing needs no App database). The account
+        // that normally rides along (#492) is unreadable here, so it is left out.
         let (got, _, body) = call(
             &router,
             "GET",
@@ -1276,7 +1277,7 @@ mod identity_tests {
         )
         .await;
         assert_eq!(got, StatusCode::OK);
-        assert!(body.contains(BOUND), "{body}");
+        assert!(body.contains(BOUND) && !body.contains("account"), "{body}");
         // A suspended principal cannot provision itself a fresh principal.
         let (got, _, body) = call(
             &router,

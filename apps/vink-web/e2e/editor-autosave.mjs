@@ -80,7 +80,8 @@ export async function editorAutosave(page, { base, check, openPage, SaveGate, sl
   await page.goto(base + path); await page.waitFor(ready, 'reopen after acknowledged exit');
 
   const other = await openPage();
-  // Open a deep link before the tab has received its first private account scope.
+  // Open a deep link before the tab has received its first private account scope. Since #492
+  // the session answer carries the account, so holding it holds the first scope.
   let holdAccount;
   const accountPaused = new Promise(resolve => { holdAccount = resolve; });
   const interceptAccount = event => {
@@ -89,11 +90,11 @@ export async function editorAutosave(page, { base, check, openPage, SaveGate, sl
     }
   };
   other.cdp.listeners.push(interceptAccount);
-  await other.send('Fetch.enable', {patterns: [{urlPattern: '*/api/v1/auth/session/account'}]});
+  await other.send('Fetch.enable', {patterns: [{urlPattern: '*/api/v1/auth/session'}]});
   try {
     await other.goto(base + path);
     const accountRequest = await Promise.race([
-      accountPaused, sleep(10000).then(() => { throw Error('account read did not start'); }),
+      accountPaused, sleep(10000).then(() => { throw Error('first session read did not start'); }),
     ]);
     await other.waitFor(ready, 'draft may open before first account read completes');
     const version = (await other.draft(id)).version;
