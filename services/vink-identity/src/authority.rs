@@ -327,6 +327,41 @@ impl Authority {
             .await?)
     }
 
+    pub(crate) async fn start_recovery(
+        &self,
+        address: &EmailAddress,
+        previous: Option<&ChallengeHandle>,
+    ) -> Result<ChallengeOutcome, AuthorityError> {
+        Ok(self
+            .native(Method::Enrollment)?
+            .start_password_recovery(address, previous)
+            .await?)
+    }
+
+    pub(crate) async fn complete_recovery(
+        &self,
+        handle: &ChallengeHandle,
+        code: &Code,
+        password: Password,
+        operation: Uuid,
+    ) -> Result<Result<(), crate::contract::ChallengeRejection>, AuthorityError> {
+        Ok(self
+            .native(Method::Enrollment)?
+            .complete_password_recovery(handle, code, password, operation)
+            .await?)
+    }
+
+    pub(crate) async fn recovery_status(
+        &self,
+        handle: &ChallengeHandle,
+        operation: Uuid,
+    ) -> Result<Option<bool>, AuthorityError> {
+        Ok(self
+            .native(Method::Enrollment)?
+            .password_recovery_status(handle, operation)
+            .await?)
+    }
+
     // --- Account deletion ---
 
     pub(crate) async fn start_deletion(

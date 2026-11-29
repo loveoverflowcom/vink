@@ -12,6 +12,7 @@ default-run = "vink-app"
 workspace = true
 
 [features]
+recovery-fixture = []
 default = ["legacy-ssr"]
 legacy-ssr = ["dep:vink-web", "dep:leptos", "dep:leptos_axum", "vink-web/ssr"]
 

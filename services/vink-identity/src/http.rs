@@ -39,6 +39,7 @@ use crate::password::{Password, Username};
 use crate::persistence::{SchemaState, role_is_privileged, schema_state};
 
 mod deletion;
+mod recovery;
 
 /// Server-side bound on one contract call, body upload included.
 pub(crate) const DEADLINE: Duration = Duration::from_secs(2);
@@ -78,6 +79,7 @@ pub struct IdentityState {
 }
 
 struct Inner {
+    recovery_fixture: bool,
     pool: PgPool,
     authority: Authority,
     caller_uid: Option<u32>,
@@ -106,6 +108,7 @@ impl IdentityState {
     ) -> Self {
         Self {
             inner: Arc::new(Inner {
+                recovery_fixture: false,
                 pool,
                 authority,
                 caller_uid,
@@ -114,6 +117,14 @@ impl IdentityState {
                 mail_transport: None,
             }),
         }
+    }
+
+    #[cfg(any(test, feature = "recovery-fixture"))]
+    pub fn for_password_recovery_fixture(mut self) -> Self {
+        Arc::get_mut(&mut self.inner)
+            .expect("configure fixture before sharing")
+            .recovery_fixture = true;
+        self
     }
 
     /// Reports the delivery worker's transport in readiness.
@@ -172,6 +183,15 @@ pub fn router(state: IdentityState) -> Router {
             "/identity/v1/password/register/challenges",
             post(registration_challenge),
         )
+        .route(
+            "/identity/v1/password/reset/challenges",
+            post(recovery::start),
+        )
+        .route(
+            "/identity/v1/password/reset/complete",
+            post(recovery::complete),
+        )
+        .route("/identity/v1/password/reset/status", post(recovery::status))
         .route("/identity/v1/password/register", post(register_password))
         .route("/identity/v1/password/sign-in", post(sign_in_password))
         .route(

@@ -71,6 +71,8 @@ pub enum ApiError {
     },
     /// Wrong code; the same sign-in accepts another attempt.
     CodeRejected,
+    /// A different request now owns this browser's recovery cookie.
+    RecoveryContextChanged,
     /// The sign-in challenge is expired, used, exhausted or missing: request a new code.
     ChallengeClosed,
     /// The mailbox was proven but its Identity account is disabled.
@@ -199,7 +201,7 @@ impl ApiError {
             Self::CodeRejected => StatusCode::UNPROCESSABLE_ENTITY,
             Self::InvalidCredentials => StatusCode::UNAUTHORIZED,
             Self::UsernameTaken => StatusCode::CONFLICT,
-            Self::ChallengeClosed => StatusCode::CONFLICT,
+            Self::RecoveryContextChanged | Self::ChallengeClosed => StatusCode::CONFLICT,
             Self::AccountDisabled | Self::PrincipalSuspended => StatusCode::FORBIDDEN,
             Self::TagConflict { .. } | Self::TagRetired { .. } | Self::FollowConflict { .. } => {
                 StatusCode::CONFLICT
@@ -379,6 +381,9 @@ impl ApiError {
                 "this browser is already signed in; add a password to the signed-in account instead of registering".to_string(),
                 None,
                 None,
+            ),
+            Self::RecoveryContextChanged => (
+                "recovery_context_changed", "the browser challenge has changed".to_string(), None, None,
             ),
             Self::ChallengeClosed => (
                 "challenge_closed",

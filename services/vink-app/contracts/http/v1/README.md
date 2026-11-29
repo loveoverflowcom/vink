@@ -795,3 +795,15 @@ Receipt plain giữ encoding submit.v1, Markdown dùng submit.markdown.v1. Phát
 ### Lời nhắn kiểm duyệt riêng tư cho tác phẩm
 
 `publication/state` và `publication/review` cung cấp `reason_message` và `reason_code` trên revision hoặc decision tương ứng. Giá trị thiếu là null hoặc trường vắng. Hai alias cũ `decision_reason` (state) và `reason` (history) ưu tiên message rồi tới code. Client mới giữ code riêng khi diễn giải việc thiếu lời nhắn. Quyết định do người kiểm duyệt giữ nguyên lý do đã ghi. Cả hai API giữ owner fence và `no-store`.
+
+### Hợp đồng fixture đặt lại mật khẩu (#329)
+
+Gate sản phẩm đóng trong khi O-11@r3 chờ duyệt. Cả ba route trả `501 authority_not_configured` trong App mặc định. Fixture dùng cùng kiểm Origin, giới hạn body, hạn mức mạng và `Cache-Control: no-store` của Auth.
+
+| Phương thức và route dưới `/api/v1/auth/password/reset` | Yêu cầu | Kết quả |
+| --- | --- | --- |
+| POST `/challenges` | `{email, previous_request_id?}`, ID cũ phải khớp cookie khi gửi lại | `202 {request_id, expires_at}` và cookie `__Host-vink_reset` Secure/HttpOnly/Strict/Path=/. Cùng shape cho địa chỉ hợp lệ. |
+| POST `/complete` | `{request_id, operation_id, code, password}` và cookie | `204` khi commit, không cấp session; `422` cho mã/mật khẩu sai, `409` khi proof đóng hoặc context đổi. |
+| GET `/status` | Cookie và hai header `X-Vink-Request-Id`, `X-Vink-Operation-Id` | `200 {completed: boolean}` cho đúng context còn hạn. Cookie lệch form trả `409 recovery_context_changed`. |
+
+Mất phản hồi completion thì đọc status cho đúng operation. Timeout/503 là kết quả chưa rõ. Người dùng quyết định gửi lại. Handle không đi qua JSON công khai, query hoặc URL.

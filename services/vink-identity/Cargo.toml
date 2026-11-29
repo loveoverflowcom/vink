@@ -10,6 +10,10 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+# Only exposes an opt-in state constructor for qualification harnesses. serve never uses it.
+recovery-fixture = []
+
 [dependencies]
 vink-store-postgres = { path = "../../packages/store-postgres" }
 axum.workspace = true

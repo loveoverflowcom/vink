@@ -107,6 +107,7 @@ pub struct AppState {
     /// Whether the sign-in routes may start new sessions (`VINK_AUTH_SIGN_IN`). Logout and the
     /// verification of existing sessions never depend on it.
     pub sign_in_enabled: bool,
+    recovery_fixture: bool,
     pub following_feed_enabled: bool,
     pub reputation_reads: bool,
     /// Rate limits of the sign-in routes; by default the App database.
@@ -161,6 +162,7 @@ impl AppState {
             identity,
             sign_in: None,
             sign_in_enabled: true,
+            recovery_fixture: false,
             following_feed_enabled: true,
             reputation_reads: false,
             trusted_proxies: Arc::default(),
@@ -191,6 +193,12 @@ impl AppState {
 
     pub fn with_sign_in(mut self, client: Option<IdentityClient>) -> Self {
         self.sign_in = client;
+        self
+    }
+
+    #[cfg(any(test, feature = "recovery-fixture"))]
+    pub fn for_password_recovery_fixture(mut self) -> Self {
+        self.recovery_fixture = true;
         self
     }
 
@@ -1085,6 +1093,78 @@ mod identity_tests {
             .iter()
             .map(|v| v.to_str().unwrap().to_string())
             .collect()
+    }
+
+    #[tokio::test]
+    async fn recovery_routes_fail_closed_and_bind_the_operation_to_the_browser_context() {
+        let path = Path::new("/unused-recovery-fixture.sock");
+        let closed = app(path, 1);
+        let fixture = with_peer(
+            state(path, 1).for_password_recovery_fixture(),
+            SocketAddr::from(PEER),
+        );
+        let start = "/api/v1/auth/password/reset/challenges";
+        let complete = "/api/v1/auth/password/reset/complete";
+        let status = "/api/v1/auth/password/reset/status";
+        for (method, path) in [("POST", start), ("POST", complete), ("GET", status)] {
+            let (code, headers, _) = call(&closed, method, path, &[ORIGIN], Some("{}")).await;
+            assert_eq!(code, StatusCode::NOT_IMPLEMENTED);
+            assert_eq!(headers[header::CACHE_CONTROL], "no-store");
+            assert!(!headers.contains_key(header::SET_COOKIE));
+        }
+        let (code, _, _) = call(
+            &fixture,
+            "POST",
+            start,
+            &[("origin", "https://other.example")],
+            Some("{}"),
+        )
+        .await;
+        assert_eq!(code, StatusCode::FORBIDDEN);
+        let request_id = uuid::Uuid::now_v7();
+        let operation = uuid::Uuid::now_v7();
+        let other = uuid::Uuid::now_v7();
+        let cookie = format!(
+            "__Host-vink_reset=vink_c1.{}.{}",
+            other.simple(),
+            "a".repeat(43)
+        );
+        let resend =
+            json!({"email":"fixture@example.test","previous_request_id":request_id}).to_string();
+        let (code, _, _) = call(
+            &fixture,
+            "POST",
+            start,
+            &[ORIGIN, ("cookie", &cookie)],
+            Some(&resend),
+        )
+        .await;
+        assert_eq!(code, StatusCode::CONFLICT);
+        let req=json!({"request_id":request_id,"operation_id":operation,"password":"fixture-password","code":"000000"}).to_string();
+        let (code, _, body) = call(
+            &fixture,
+            "POST",
+            complete,
+            &[ORIGIN, ("cookie", &cookie)],
+            Some(&req),
+        )
+        .await;
+        assert_eq!(code, StatusCode::CONFLICT);
+        assert!(body.contains("recovery_context_changed"));
+        let (code, _, body) = call(
+            &fixture,
+            "GET",
+            status,
+            &[
+                ("cookie", &cookie),
+                ("x-vink-request-id", &request_id.to_string()),
+                ("x-vink-operation-id", &operation.to_string()),
+            ],
+            None,
+        )
+        .await;
+        assert_eq!(code, StatusCode::CONFLICT);
+        assert!(body.contains("recovery_context_changed"));
     }
 
     const ORIGIN: (&str, &str) = ("origin", "http://127.0.0.1:3000");

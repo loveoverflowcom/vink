@@ -20,7 +20,9 @@ use tokio::net::UnixStream;
 use uuid::Uuid;
 
 mod deletion;
+mod recovery;
 pub use deletion::{AccountDeletion, DeletionError};
+pub use recovery::RecoveryError;
 
 /// Below the server's 2 s deadline, so the client gives up first.
 pub const CALL_TIMEOUT: Duration = Duration::from_millis(1500);

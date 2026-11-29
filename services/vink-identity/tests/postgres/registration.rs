@@ -767,3 +767,68 @@ async fn recovery_rejects_an_earlier_mailbox_generation_and_other_challenges_aft
         2
     );
 }
+
+#[cfg(feature = "recovery-fixture")]
+#[sqlx::test(migrator = "vink_identity::persistence::MIGRATOR")]
+async fn recovery_rpc_requires_explicit_fixture_and_returns_no_session(pool: PgPool) {
+    let mut rig = Rig::new(&pool);
+    let path = "/identity/v1/password/reset";
+    let address = EmailAddress::parse(EMAIL).unwrap();
+    let username = Username::parse("rpc_fixture").unwrap();
+    let (registration, otp) = proof(&pool, &rig.store, &address).await;
+    let original = rig
+        .store
+        .register_password(
+            &address,
+            &registration,
+            &otp,
+            &username,
+            &Password::parse(PASSWORD).unwrap(),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    let start = format!("{path}/challenges");
+    assert_eq!(
+        rig.rpc(&start, json!({"email":EMAIL})).await.0,
+        StatusCode::NOT_IMPLEMENTED
+    );
+    let authority = Authority::new_native(
+        rig.store.clone(),
+        MethodCapabilities {
+            email_code: true,
+            password: true,
+        },
+    );
+    rig.http = router(
+        IdentityState::new(pool.clone(), authority, Some(CALLER)).for_password_recovery_fixture(),
+    )
+    .layer(axum::Extension(ConnectInfo(Peer { uid: Some(CALLER) })));
+    let (status, pending) = rig.rpc(&start, json!({"email":EMAIL})).await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    let handle = ChallengeHandle::parse(pending["challenge"].as_str().unwrap()).unwrap();
+    let otp = rig.code(&handle, "reset_password").await;
+    let op = Uuid::now_v7();
+    let request = json!({"challenge":handle.encode(),"operation_id":op,"code":otp.expose(),"password":"fixture-after-recovery"});
+    let complete = format!("{path}/complete");
+    assert_eq!(
+        rig.rpc(&complete, request.clone()).await,
+        (StatusCode::NO_CONTENT, Value::Null)
+    );
+    assert_eq!(
+        rig.rpc(
+            &format!("{path}/status"),
+            json!({"challenge":handle.encode(),"operation_id":op})
+        )
+        .await,
+        (StatusCode::OK, json!(true))
+    );
+    assert_eq!(rig.rpc(&complete, request).await.0, StatusCode::CONFLICT);
+    assert!(
+        rig.store
+            .verify(&original.credential.encode())
+            .await
+            .unwrap()
+            .is_err()
+    );
+}
