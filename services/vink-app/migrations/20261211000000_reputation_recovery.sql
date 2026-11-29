@@ -22,6 +22,15 @@ CREATE TABLE reputation_recoveries (
     reflected_events bigint NOT NULL CHECK (reflected_events >= 0)
 );
 
+CREATE FUNCTION reject_reputation_checkpoint_change() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    RAISE EXCEPTION 'reputation recovery checkpoints are immutable'
+        USING ERRCODE='integrity_constraint_violation';
+END;
+$$;
+CREATE TRIGGER reputation_checkpoint_immutable BEFORE UPDATE OR DELETE OR TRUNCATE ON reputation_recoveries
+    FOR EACH STATEMENT EXECUTE FUNCTION reject_reputation_checkpoint_change();
+
 -- The worker takes the earliest accepted time across the outstanding queue before it matures
 -- unrelated actors. The id prefix alone does not bound timestamps in later batches.
 CREATE INDEX reputation_events_accepted_idx ON reputation_events(accepted_at);

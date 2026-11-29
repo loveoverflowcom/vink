@@ -18,15 +18,16 @@ WITH source AS MATERIALIZED (
                 THEN CASE WHEN e.effective THEN 'burned' ELSE 'unseen' END
                 ELSE coalesce(e.month_state,'unstarted') END AS month_state, e.month_pending, e.month_last,
            coalesce(e.week_uncertain,false) AS old_w, coalesce(e.month_uncertain,false) AS old_m,
-           coalesce(s.maturity <= $1 AND (s.changed OR (s.maturity >= $2 AND (s.selected OR e.effective))),true) AS missed,
+           coalesce(s.maturity <= $1 AND s.changed,true) AS missed,
+           s.maturity BETWEEN $2 AND $1 AND (s.selected OR coalesce(e.effective,false)) AS crossed_maturity,
            coalesce(s.selected,false) OR coalesce(e.effective,false) AS had_selection
       FROM source s FULL JOIN reputation_entitlements e USING(component,actor_id,target_id)
 ), states AS (
     SELECT p.*,
            NOT terminal AND (old_w OR ($3 AND ($5 OR (week_state <> 'burned' AND
-               (missed OR (week_state='unstarted' AND had_selection)))))) AS wu,
+               (missed OR (crossed_maturity AND week_state IN ('unstarted','unseen')) OR (week_state='unstarted' AND had_selection)))))) AS wu,
            NOT terminal AND (old_m OR ($4 AND ($5 OR (month_state <> 'burned' AND
-               (missed OR (month_state='unstarted' AND had_selection)))))) AS mu
+               (missed OR (crossed_maturity AND month_state IN ('unstarted','unseen')) OR (month_state='unstarted' AND had_selection)))))) AS mu
       FROM plan p
 ), saved AS (
     INSERT INTO reputation_entitlements AS e

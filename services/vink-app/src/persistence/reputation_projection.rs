@@ -170,10 +170,11 @@ async fn facts(
     tx: &mut Transaction<'_, Postgres>,
     key: Key,
     anchor_selected: bool,
-) -> Result<EntitlementFacts, StoreError> {
-    let (selected, valid, public, mature): (i64, i64, bool, bool) = match key.component {
-        Component::Impact => sqlx::query_as(
-            "SELECT
+) -> Result<(EntitlementFacts, Option<OffsetDateTime>), StoreError> {
+    let (selected, valid, public, mature): (i64, i64, bool, Option<OffsetDateTime>) =
+        match key.component {
+            Component::Impact => sqlx::query_as(
+                "SELECT
                (SELECT count(*) FROM reputation_anchors a
                  WHERE a.actor_id = $1 AND a.work_id = $2 AND a.selected),
                (SELECT count(*) FROM reputation_anchors a
@@ -181,39 +182,40 @@ async fn facts(
                  WHERE a.actor_id = $1 AND a.work_id = $2 AND a.selected
                    AND a.revision_id IS DISTINCT FROM w.hidden_revision_id),
                coalesce((SELECT work_public FROM reputation_work_facts WHERE work_id = $2), false),
-               coalesce((SELECT matured_at IS NOT NULL FROM reputation_principal_facts
-                          WHERE principal_id = $1), false)",
-        )
-        .bind(key.actor)
-        .bind(key.target)
-        .fetch_one(&mut **tx)
-        .await
-        .map_err(classify)?,
-        Component::Contribution => {
-            let (public, mature): (bool, bool) = sqlx::query_as(
-                "SELECT
-                   coalesce((SELECT w.work_public AND c.comment_public
-                               FROM reputation_comment_facts c
-                               JOIN reputation_work_facts w ON w.work_id = c.work_id
-                              WHERE c.comment_id = $2), false),
-                   coalesce((SELECT matured_at IS NOT NULL FROM reputation_principal_facts
-                              WHERE principal_id = $1), false)",
+               (SELECT matured_at FROM reputation_principal_facts WHERE principal_id = $1)",
             )
             .bind(key.actor)
             .bind(key.target)
             .fetch_one(&mut **tx)
             .await
-            .map_err(classify)?;
-            let n = i64::from(anchor_selected);
-            (n, n, public, mature)
-        }
-    };
-    Ok(EntitlementFacts {
-        selected_anchors: u32::try_from(selected).unwrap_or(u32::MAX),
-        valid_selected_anchors: u32::try_from(valid).unwrap_or(u32::MAX),
-        target_public: public,
-        actor_mature: mature,
-    })
+            .map_err(classify)?,
+            Component::Contribution => {
+                let (public, mature): (bool, Option<OffsetDateTime>) = sqlx::query_as(
+                    "SELECT
+                   coalesce((SELECT w.work_public AND c.comment_public
+                               FROM reputation_comment_facts c
+                               JOIN reputation_work_facts w ON w.work_id = c.work_id
+                              WHERE c.comment_id = $2), false),
+                   (SELECT matured_at FROM reputation_principal_facts WHERE principal_id = $1)",
+                )
+                .bind(key.actor)
+                .bind(key.target)
+                .fetch_one(&mut **tx)
+                .await
+                .map_err(classify)?;
+                let n = i64::from(anchor_selected);
+                (n, n, public, mature)
+            }
+        };
+    Ok((
+        EntitlementFacts {
+            selected_anchors: u32::try_from(selected).unwrap_or(u32::MAX),
+            valid_selected_anchors: u32::try_from(valid).unwrap_or(u32::MAX),
+            target_public: public,
+            actor_mature: mature.is_some(),
+        },
+        mature,
+    ))
 }
 
 /// Applies one change to one entitlement and writes every effect the pure decision returned.
@@ -239,10 +241,21 @@ async fn change(
         (None, Some(row)) => (row.anchor_selected, row.anchor_order),
         (None, None) => (false, 1),
     };
-    let mut facts = facts(tx, key, anchor_selected).await?;
-    if cause == Cause::Maturity {
-        facts.actor_mature = true;
-    }
+    let (facts, matured_at) = facts(tx, key, anchor_selected).await?;
+    // A delayed community action or readability marker can cross a threshold already applied
+    // by the sweep. No current delta can predate eligibility and no held ON can mint growth.
+    let late = matured_at.filter(|threshold| !record.terminal() && *threshold > at);
+    let (cause, at) = if let Some(threshold) = late {
+        recovery::mark_interval(tx, at, threshold, ready.processing_at).await?;
+        let cause = if cause == Cause::Terminal {
+            cause
+        } else {
+            Cause::Maturity
+        };
+        (cause, threshold)
+    } else {
+        (cause, at)
+    };
     let applied = apply(record, cause, facts, periods(at, ready));
     let week = applied.record.week();
     let month = applied.record.month();
@@ -277,6 +290,31 @@ async fn change(
     .execute(&mut **tx)
     .await
     .map_err(classify)?;
+    if late.is_some() && !applied.record.terminal() {
+        sqlx::query(
+            "UPDATE reputation_entitlements SET
+        week_uncertain=week_uncertain OR $4, month_uncertain=month_uncertain OR $5,
+        week_state=CASE WHEN $4 THEN 'burned' ELSE week_state END,
+        month_state=CASE WHEN $5 THEN 'burned' ELSE month_state END,
+        week_pending=CASE WHEN $4 THEN NULL ELSE week_pending END,
+        month_pending=CASE WHEN $5 THEN NULL ELSE month_pending END
+        WHERE component=$1 AND actor_id=$2 AND target_id=$3 AND NOT terminal",
+        )
+        .bind(key.component.as_str())
+        .bind(key.actor)
+        .bind(key.target)
+        .bind(
+            record.week().state() != CreditState::Burned
+                && period_of(Calendar::Week, at) >= ready.week_start,
+        )
+        .bind(
+            record.month().state() != CreditState::Burned
+                && period_of(Calendar::Month, at) >= ready.month_start,
+        )
+        .execute(&mut **tx)
+        .await
+        .map_err(classify)?;
+    }
     bump_profile(tx, recipient, key.component, applied.current).await?;
     if applied.current != CurrentDelta::None {
         // #647: the change log that rebuilds any retained period's rating as of its end.
@@ -494,7 +532,7 @@ async fn ensure_mature(
     actor: Uuid,
     at: OffsetDateTime,
     ready: Readiness,
-) -> Result<Option<OffsetDateTime>, StoreError> {
+) -> Result<(), StoreError> {
     let row: Option<(OffsetDateTime, Option<OffsetDateTime>)> = sqlx::query_as(
         "SELECT p.created_at, f.matured_at FROM principals p
            LEFT JOIN reputation_principal_facts f ON f.principal_id = p.id
@@ -509,7 +547,7 @@ async fn ensure_mature(
     {
         mature(tx, actor, created_at, ready).await?;
     }
-    Ok(row.and_then(|(_, matured)| matured.filter(|threshold| *threshold > at)))
+    Ok(())
 }
 
 #[derive(sqlx::FromRow)]
@@ -593,65 +631,6 @@ async fn entitlements_where(
             ))
         })
         .collect()
-}
-
-#[allow(clippy::too_many_arguments)]
-async fn apply_selection(
-    tx: &mut Transaction<'_, Postgres>,
-    key: Key,
-    recipient: Uuid,
-    work: Uuid,
-    at: OffsetDateTime,
-    ready: Readiness,
-    anchor: Option<(bool, i64)>,
-    late_maturity: Option<OffsetDateTime>,
-) -> Result<(), StoreError> {
-    let Some(threshold) = late_maturity else {
-        return change(
-            tx,
-            key,
-            recipient,
-            work,
-            Cause::Community,
-            at,
-            ready,
-            anchor,
-        )
-        .await;
-    };
-    // This source transaction began before maturity but became visible after the job. Its ON
-    // cannot earn community growth. We can recover current state, not the missing intervening
-    // readability at the threshold. Preserve that uncertainty for subsequent debits/re-likes.
-    recovery::mark_interval(tx, at, threshold, ready.processing_at).await?;
-    change(
-        tx,
-        key,
-        recipient,
-        work,
-        Cause::Maturity,
-        threshold,
-        ready,
-        anchor,
-    )
-    .await?;
-    sqlx::query(
-        "UPDATE reputation_entitlements SET
-        week_uncertain=week_uncertain OR $4, month_uncertain=month_uncertain OR $5,
-        week_state=CASE WHEN $4 THEN 'burned' ELSE week_state END,
-        month_state=CASE WHEN $5 THEN 'burned' ELSE month_state END,
-        week_pending=CASE WHEN $4 THEN NULL ELSE week_pending END,
-        month_pending=CASE WHEN $5 THEN NULL ELSE month_pending END
-        WHERE component=$1 AND actor_id=$2 AND target_id=$3 AND NOT terminal",
-    )
-    .bind(key.component.as_str())
-    .bind(key.actor)
-    .bind(key.target)
-    .bind(period_of(Calendar::Week, threshold) >= ready.week_start)
-    .bind(period_of(Calendar::Month, threshold) >= ready.month_start)
-    .execute(&mut **tx)
-    .await
-    .map_err(classify)?;
-    Ok(())
 }
 
 async fn observe_late(
@@ -755,7 +734,7 @@ async fn apply_event(
                     return Ok(()); // Already reflected (backfill or replay).
                 }
                 observe_late(tx, at, checkpoint, ready).await?;
-                let late = ensure_mature(tx, actor, at, ready).await?;
+                ensure_mature(tx, actor, at, ready).await?;
                 set_work_facts(tx, work, public, Some(event.hidden_revision_id)).await?;
                 sqlx::query(
                     "INSERT INTO reputation_anchors
@@ -777,7 +756,7 @@ async fn apply_event(
                     actor,
                     target: work,
                 };
-                apply_selection(tx, key, recipient, work, at, ready, None, late).await
+                change(tx, key, recipient, work, Cause::Community, at, ready, None).await
             } else {
                 let comment = required(event.comment_id, "event comment", id)?;
                 let comment_public = required(event.comment_public, "event comment context", id)?;
@@ -793,7 +772,7 @@ async fn apply_event(
                     return Ok(());
                 }
                 observe_late(tx, at, checkpoint, ready).await?;
-                let late = ensure_mature(tx, actor, at, ready).await?;
+                ensure_mature(tx, actor, at, ready).await?;
                 set_work_facts(tx, work, public, None).await?;
                 sqlx::query(
                     "INSERT INTO reputation_comment_facts (comment_id, work_id, comment_public)
@@ -806,15 +785,15 @@ async fn apply_event(
                 .execute(&mut **tx)
                 .await
                 .map_err(classify)?;
-                apply_selection(
+                change(
                     tx,
                     key,
                     recipient,
                     work,
+                    Cause::Community,
                     at,
                     ready,
                     Some((selected, order)),
-                    late,
                 )
                 .await
             }

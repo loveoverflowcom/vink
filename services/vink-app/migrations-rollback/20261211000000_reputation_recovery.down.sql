@@ -23,6 +23,7 @@ $$;
 DROP VIEW reputation_recovery_source;
 DROP INDEX reputation_events_accepted_idx;
 DROP TABLE reputation_recoveries;
+DROP FUNCTION reject_reputation_checkpoint_change();
 ALTER TABLE reputation_statistics_state DROP COLUMN stop_epoch;
 ALTER TABLE reputation_entitlements DROP COLUMN week_uncertain, DROP COLUMN month_uncertain;
 DELETE FROM _sqlx_migrations WHERE version=20261211000000;

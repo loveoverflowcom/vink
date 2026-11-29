@@ -252,6 +252,36 @@ async fn recovery_fences_two_workers_rolls_back_and_preserves_qualified_history(
         .await
         .unwrap();
     let p = peers.clone();
+    let interrupted = tokio::spawn(async move { recover(&p, true).await });
+    wait_for_lock(&pool, 66502, 1).await;
+    // Terminate only this SQLx fixture's recovery backend, at the checkpoint trigger after
+    // the source reconciliation and queue deletion. The observer uses another connection.
+    let terminated: bool = sqlx::query_scalar(
+        "SELECT pg_terminate_backend(pid,3000)
+        FROM pg_locks WHERE locktype='advisory' AND objid=66502 AND NOT granted
+          AND database=(SELECT oid FROM pg_database WHERE datname=current_database())",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(terminated);
+    assert!(interrupted.await.unwrap().is_err());
+    assert_eq!(profile(&pool, recipient).await, before_current);
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM reputation_events")
+            .fetch_one(&pool)
+            .await
+            .unwrap(),
+        1
+    );
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM reputation_recoveries")
+            .fetch_one(&pool)
+            .await
+            .unwrap(),
+        0
+    );
+    let p = peers.clone();
     let start = std::time::Instant::now();
     let op = tokio::spawn(async move { recover(&p, true).await });
     wait_for_lock(&pool, 66502, 1).await;
@@ -601,8 +631,69 @@ async fn held_on_committed_after_maturity_sweep_never_mints_growth(pool: PgPool)
         threshold
     );
     assert!(ledger(&pool).await.is_empty());
+    // A readability marker whose clock also predates the applied threshold cancels the
+    // speculative current addition at the threshold rather than moving it into an earlier period.
+    marker(&pool, threshold - Duration::seconds(1), false).await;
+    drain(&pool).await;
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM reputation_current_log WHERE accepted_at < $1"
+        )
+        .bind(threshold)
+        .fetch_one(&pool)
+        .await
+        .unwrap(),
+        0
+    );
     community(&pool, actor, recipient, threshold + Duration::seconds(1), 3).await;
     drain(&pool).await;
     assert_eq!(profile(&pool, recipient).await.unwrap().0, 0);
     assert!(ledger(&pool).await.is_empty());
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn later_covered_period_only_withholds_calendar_with_ambiguous_credit(pool: PgPool) {
+    let vink = setup(&pool, 1).await;
+    let actor = reader_id(1);
+    age(&pool, actor).await;
+    set(&vink, actor, 1, true).await;
+    ready(&pool).await;
+    let now = OffsetDateTime::now_utc();
+    historical_readiness(&pool, now - Duration::days(80)).await;
+    // Restored prior checkpoint fixture: week credit has a witnessed ON, month credit has
+    // an unobserved transition. A later quiet period has complete net until a debit is owed.
+    sqlx::query("UPDATE reputation_entitlements SET week_state='active',month_state='burned',month_uncertain=true WHERE actor_id=$1")
+        .bind(actor).execute(&pool).await.unwrap();
+    sqlx::query(
+        "INSERT INTO reputation_recoveries(epoch,missing_from,recovered_at,reflected_events)
+        VALUES(1,$1::timestamptz-interval '1 hour',$1,0)",
+    )
+    .bind(now - Duration::days(40))
+    .execute(&pool)
+    .await
+    .unwrap();
+    let current = |c: Calendar| period_of(c, now);
+    let initial = coverage(&pool).await.unwrap().unwrap();
+    assert!(
+        initial
+            .periods
+            .iter()
+            .filter(|p| p.period == current(p.calendar))
+            .all(|p| p.covered)
+    );
+    set(&vink, actor, 2, false).await;
+    drain(&pool).await;
+    assert_eq!(
+        ledger(&pool).await,
+        vec![("week".into(), current(Calendar::Week).get(), -1)]
+    );
+    let after = coverage(&pool).await.unwrap().unwrap();
+    for cal in Calendar::ALL {
+        let p = after
+            .periods
+            .iter()
+            .find(|p| p.calendar == cal && p.period == current(cal))
+            .unwrap();
+        assert_eq!(p.covered, cal == Calendar::Week);
+    }
 }
