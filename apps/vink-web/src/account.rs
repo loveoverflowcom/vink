@@ -28,6 +28,9 @@ enum Command {
     Enroll(EnrollPasswordRequest),
     RequestRegistrationCode(String),
     PenName(String),
+    RequestRecovery(String, Option<String>),
+    CompleteRecovery(serde_json::Value),
+    RecoveryStatus(String, String),
     StartDeletion(String),
     ConfirmDeletion(serde_json::Value),
     DeletionStatus(String),
@@ -45,6 +48,9 @@ impl Command {
             Self::Enroll(_) => Operation::Enrollment,
             Self::RequestRegistrationCode(_) => Operation::RegistrationChallenge,
             Self::PenName(_) => Operation::PenName,
+            Self::RequestRecovery(..) => Operation::RecoveryChallenge,
+            Self::CompleteRecovery(_) => Operation::CompleteRecovery,
+            Self::RecoveryStatus(..) => Operation::RecoveryStatus,
             Self::StartDeletion(_) => Operation::DeletionChallenge,
             Self::ConfirmDeletion(_) => Operation::ConfirmDeletion,
             Self::DeletionStatus(_) => Operation::DeletionStatus,
@@ -57,6 +63,8 @@ impl Command {
 enum Reply {
     Done,
     Challenge(Millis),
+    RecoveryChallenge(String, Millis),
+    RecoveryReceipt(bool),
     DeletionChallenge(String),
     Deletion(forms::DeletionStage),
 }

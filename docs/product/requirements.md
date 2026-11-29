@@ -228,7 +228,7 @@ principal, bút danh và quyền với nội dung. Đăng ký mới yêu cầu p
 [ADR D-05 §12](../domains/accounts/authentication-authority.md#12-đổi-hướng-10112026-username--mật-khẩu-là-chính)
 
 Web `/toi` dùng mật khẩu làm lựa chọn đầu, vẫn có mã email và hỗ trợ thêm mật khẩu trên cùng
-tài khoản ([Auth Web](../domains/accounts/web-authentication.md)). CMP và runtime khôi phục còn thiếu. [Đặc tả recovery #181](../domains/accounts/password-recovery.md) và [LayoutSpec](../domains/accounts/password-recovery-design.md) chuẩn bị luồng riêng, cùng account/principal/dữ liệu; #607 đã thay thế đề xuất email tùy chọn. Cách xử lý phiên sau reset vẫn chờ duyệt. `O-11@r1` vẫn `OPEN`, proposal r2 chưa có signoff. Production mặc định `VINK_AUTH_SIGN_IN=disabled` và D-05 vẫn `PROVISIONAL`.
+tài khoản ([Auth Web](../domains/accounts/web-authentication.md)). CMP còn thiếu. Fixture khôi phục đã nối Auth R5, App API, Identity, PostgreSQL và worker email. Bản phát hành vẫn đóng luồng này. [Đặc tả recovery #181](../domains/accounts/password-recovery.md) và [LayoutSpec](../domains/accounts/password-recovery-design.md) chuẩn bị luồng riêng, cùng account/principal/dữ liệu; #607 đã thay thế đề xuất email tùy chọn. Cách xử lý phiên sau reset vẫn chờ duyệt. `O-11@r1` vẫn `OPEN`, proposal r3 chưa có signoff. Production mặc định `VINK_AUTH_SIGN_IN=disabled` và D-05 vẫn `PROVISIONAL`.
 
 ### 14.7. Xóa tài khoản
 

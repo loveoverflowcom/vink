@@ -103,6 +103,7 @@ pub fn shell(options: LeptosOptions) -> impl IntoView {
                 <meta name="viewport" content="width=device-width, initial-scale=1" />
                 <meta name="color-scheme" content="light dark" />
                 {fixture.map(|scope| view! { <meta name="vink-local-discussion-fixture" content=scope /> })}
+                {api::password_recovery_open().then(||view! { <meta name="vink-password-recovery" content="open"/> })}
                 {api::sign_in_open().then(|| view! { <meta name="vink-sign-in" content="open" /> })}
                 {api::following_feed_enabled().then(|| view! { <meta name="vink-following-feed" content="enabled" /> })}
                 <link id="vink-favicon" rel="icon" type="image/svg+xml" href=asset_url("/pkg/brand/vpen-r1-favicon.svg") />

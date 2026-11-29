@@ -4,7 +4,7 @@
 
 ## 1. Phạm vi, trạng thái và nguồn
 
-**Hiện trạng #329.** Identity đã có thao tác cấp proof riêng `reset_password` ở tầng PostgreSQL cho fixture. Chỉ tài khoản đang hoạt động có mật khẩu nhận thư qua outbox. Proof lưu phiên bản mật khẩu, thế hệ email và verifier của handle. Gửi lại với đúng handle đóng yêu cầu cũ và hủy thư chưa gửi. Fixture PostgreSQL đã kiểm thay hash, tăng version, thu hồi mọi phiên và đọc receipt theo operation. Các route sản phẩm chưa mở. [O-11@r3](../../decisions/proposals/account/O-11.r3.toml) đề xuất chính sách phiên này và đang chờ duyệt.
+**Hiện trạng #329.** Identity đã có thao tác cấp proof riêng `reset_password` ở tầng PostgreSQL cho fixture. Chỉ tài khoản đang hoạt động có mật khẩu nhận thư qua outbox. Proof lưu phiên bản mật khẩu, thế hệ email và verifier của handle. Gửi lại với đúng handle đóng yêu cầu cũ và hủy thư chưa gửi. Fixture PostgreSQL đã kiểm thay hash, tăng version, thu hồi mọi phiên và đọc receipt theo operation. Fixture App API có ba thao tác cấp mã, xác nhận và đọc receipt tại `/api/v1/auth/password/reset/{challenges,complete,status}`. Web dùng cùng form Auth R5 tại `/toi` và Reader. App và Identity mặc định đóng các thao tác này. [O-11@r3](../../decisions/proposals/account/O-11.r3.toml) đề xuất chính sách phiên này và đang chờ duyệt.
 
 Phần dưới ghi lại snapshot đặc tả #181. Lát `AUTH-RECOVERY-SPEC-01` chỉ đặc tả Web → App → Identity. Không thêm route, schema, UI hay
 quyền khôi phục trong runtime; không mở production. Chủ sản phẩm xác nhận ngày 13/11/2026:

@@ -1,6 +1,6 @@
 # LayoutSpec · Quên mật khẩu (#181)
 
-**Trạng thái.** Reset vẫn là đề xuất. Email được xác minh khi đăng ký theo [#607](password-authentication-design.md).
+**Trạng thái.** Fixture dùng chung Auth R5 tại Tài khoản và trong dialog/bottom sheet của Reader. Chính sách phiên của O-11@r3 đang chờ duyệt, cả hai điểm vào đều đóng trong bản phát hành. Email được xác minh khi đăng ký theo [#607](password-authentication-design.md).
 Nguồn: [đặc tả recovery](password-recovery.md),
 [Auth Password Web](password-authentication-design.md), `/toi` và component hiện có tại `4c78601`.
 Không có mốc thị giác recovery đã duyệt: `NO_APPROVED_REFERENCE`.

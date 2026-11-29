@@ -3,6 +3,7 @@
 
 mod deletion;
 mod email;
+mod recovery;
 pub(super) use deletion::AccountDeletion;
 pub(crate) use deletion::DeletionStage;
 
@@ -120,6 +121,36 @@ impl InputValue {
     }
 }
 
+fn operation_id() -> Option<String> {
+    #[cfg(feature = "browser")]
+    {
+        let mut bytes = [0; 16];
+        web_sys::window()?
+            .crypto()
+            .ok()?
+            .get_random_values_with_u8_array(&mut bytes)
+            .ok()?;
+        Some(crate::endorsement_state::uuid_v4(bytes))
+    }
+    #[cfg(not(feature = "browser"))]
+    None
+}
+
+fn focus(id: &str) {
+    #[cfg(feature = "browser")]
+    {
+        use wasm_bindgen::JsCast;
+        if let Some(node) = document()
+            .get_element_by_id(id)
+            .and_then(|node| node.dyn_into::<web_sys::HtmlElement>().ok())
+        {
+            let _ = node.focus();
+        }
+    }
+    #[cfg(not(feature = "browser"))]
+    let _ = id;
+}
+
 fn empty_value() -> Signal<String> {
     Signal::stored(String::new())
 }
@@ -205,6 +236,7 @@ fn FormError(
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Mode {
+    Recovery,
     Login,
     Register,
     Email,
@@ -238,6 +270,7 @@ pub(super) fn GuestAuth(epoch: u64) -> impl IntoView {
         (Mode::Register, focus) => {
             view! { <email::RegistrationForm epoch now focus switch /> }.into_any()
         }
+        (Mode::Recovery, _) => view! { <recovery::RecoveryForm epoch now switch /> }.into_any(),
         (Mode::Email, focus) => view! { <EmailSignIn epoch now focus switch /> }.into_any(),
     }
 }
@@ -478,6 +511,9 @@ fn GuestPassword(
                         on_press=move |_| switch.run(Mode::Email)>"Dùng mã email"</Button>
                 })}
             </div>
+            {(!is_register && crate::api::password_recovery_open()).then(|| view! {
+                <Button id="forgot-password" variant=ButtonVariant::Text on_press=move |_| switch.run(Mode::Recovery)>"Quên mật khẩu?"</Button>
+            })}
             <AuthAccountSwitch to_login=is_register switch />
         </form>
     }

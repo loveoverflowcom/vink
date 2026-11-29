@@ -168,6 +168,8 @@ export async function contextualReaderAuth(owner, { args, check, openPage, seen 
     await page.viewport(390, 844);
     await page.click('#save-work');
     await page.waitFor(`${isOpen} && ${active('reader-auth-close')}`, 'Lưu opens the mobile Auth sheet');
+    check(await page.eval("!document.querySelector('#reader-auth #forgot-password, #reader-auth #password-recovery')"),
+      '#329 default Reader deployment keeps recovery closed');
     const saveSheet = await checkAuthR31(page, check, 'Reader save 390/light/100');
     await page.capture('reader-auth-save-390-light-100', { boundary: 'real-reader-save-guest-r5', loginR3: saveSheet });
     await page.click('#reader-auth-close');

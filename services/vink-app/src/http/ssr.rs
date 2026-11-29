@@ -235,11 +235,15 @@ pub fn routes(state: &AppState) -> Router<AppState> {
     let origin = SiteOrigin(state.public_origin.to_string());
     let fixture = state.identity.local_discussion_fixture_scope();
     let feed = FollowingFeedEnabled(state.following_feed_enabled);
+    let recovery = vink_web::server::PasswordRecoveryOpen(
+        state.recovery_fixture && state.sign_in_enabled && state.sign_in.is_some(),
+    );
     let sign_in = SignInOpen(state.sign_in.is_some() && state.sign_in_enabled);
     let context = move || {
         provide_context(reads.clone());
         provide_context(origin.clone());
         provide_context(sign_in);
+        provide_context(recovery);
         provide_context(feed);
         if let Some(scope) = &fixture {
             provide_context(LocalDiscussionFixture(scope.clone()));

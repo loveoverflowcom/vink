@@ -7,36 +7,6 @@ pub(crate) enum DeletionStage {
     Deleted,
 }
 
-fn operation_id() -> Option<String> {
-    #[cfg(feature = "browser")]
-    {
-        let mut bytes = [0; 16];
-        web_sys::window()?
-            .crypto()
-            .ok()?
-            .get_random_values_with_u8_array(&mut bytes)
-            .ok()?;
-        Some(crate::endorsement_state::uuid_v4(bytes))
-    }
-    #[cfg(not(feature = "browser"))]
-    None
-}
-
-fn focus(id: &str) {
-    #[cfg(feature = "browser")]
-    {
-        use wasm_bindgen::JsCast;
-        if let Some(node) = document()
-            .get_element_by_id(id)
-            .and_then(|node| node.dyn_into::<web_sys::HtmlElement>().ok())
-        {
-            let _ = node.focus();
-        }
-    }
-    #[cfg(not(feature = "browser"))]
-    let _ = id;
-}
-
 #[component]
 pub(in crate::account) fn AccountDeletion() -> impl IntoView {
     let session = Session::current();

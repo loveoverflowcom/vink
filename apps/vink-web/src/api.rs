@@ -56,6 +56,26 @@ pub fn sign_in_open() -> bool {
     }
 }
 
+/// Presentation hint only; both server owners enforce the O-11 gate.
+pub(crate) fn password_recovery_open() -> bool {
+    #[cfg(feature = "ssr")]
+    {
+        use_context::<crate::server::PasswordRecoveryOpen>().is_some_and(|open| open.0)
+    }
+    #[cfg(all(feature = "browser", not(feature = "ssr")))]
+    {
+        document()
+            .query_selector("meta[name='vink-password-recovery'][content='open']")
+            .ok()
+            .flatten()
+            .is_some()
+    }
+    #[cfg(not(any(feature = "ssr", feature = "browser")))]
+    {
+        false
+    }
+}
+
 pub(crate) fn following_feed_enabled() -> bool {
     #[cfg(feature = "ssr")]
     {
@@ -143,6 +163,52 @@ pub(crate) async fn login_password(
         "/api/v1/auth/password/login",
         &[200],
         Some(&credentials),
+    )
+    .await
+}
+
+#[cfg(feature = "browser")]
+#[derive(serde::Deserialize)]
+pub(crate) struct RecoveryChallenge {
+    pub request_id: String,
+    pub expires_at: String,
+}
+
+#[cfg(feature = "browser")]
+#[derive(serde::Deserialize)]
+pub(crate) struct RecoveryReceipt {
+    pub completed: bool,
+}
+
+#[cfg(feature = "browser")]
+pub(crate) async fn recovery_post<T: serde::de::DeserializeOwned>(
+    suffix: &str,
+    body: serde_json::Value,
+    expected: u16,
+) -> Result<T, crate::session::AuthError> {
+    http::auth(
+        "POST",
+        &format!("/api/v1/auth/password/reset/{suffix}"),
+        &[expected],
+        Some(&body),
+    )
+    .await
+}
+
+#[cfg(feature = "browser")]
+pub(crate) async fn recovery_status(
+    request: &str,
+    operation: &str,
+) -> Result<RecoveryReceipt, crate::session::AuthError> {
+    http::auth_with_headers(
+        "GET",
+        "/api/v1/auth/password/reset/status",
+        &[200],
+        None::<&()>,
+        &[
+            ("x-vink-request-id", request),
+            ("x-vink-operation-id", operation),
+        ],
     )
     .await
 }
@@ -1219,12 +1285,25 @@ mod http {
         expected: &[u16],
         body: Option<&B>,
     ) -> Result<T, AuthError> {
+        auth_with_headers(method, path, expected, body, &[]).await
+    }
+
+    pub(super) async fn auth_with_headers<B: Serialize, T: DeserializeOwned>(
+        method: &str,
+        path: &str,
+        expected: &[u16],
+        body: Option<&B>,
+        headers: &[(&str, &str)],
+    ) -> Result<T, AuthError> {
         let unexpected = AuthError::Unexpected { status: 0 };
         let deadline = Deadline::new().map_err(|_| AuthError::Network)?;
         let signal = deadline.controller.signal();
         let builder = request(method, path, Some(&signal))
             .ok_or(unexpected.clone())?
             .cache(web_sys::RequestCache::NoStore);
+        let builder = headers.iter().fold(builder, |builder, (name, value)| {
+            builder.header(name, value)
+        });
         let request = match body {
             Some(body) => builder.json(body),
             None => builder.build(),
