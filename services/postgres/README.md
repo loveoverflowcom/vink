@@ -1,8 +1,8 @@
 # PostgreSQL của Vink
 
 Owner của container PostgreSQL và provisioning database/role cho mọi service Vink. Quyết định
-phạm vi và lý do: [ranh giới PostgreSQL và Identity](../../docs/architecture/identity-postgres-boundaries.md).
-Lệnh phát triển chung vẫn nằm ở [docs/development](../../docs/development/README.md).
+phạm vi và lý do: [ranh giới PostgreSQL và Identity](../../docs/architecture/identity-database-boundaries.md).
+Lệnh phát triển chung vẫn nằm ở [docs/engineering](../../docs/engineering/README.md).
 
 | File | Vai trò |
 | --- | --- |

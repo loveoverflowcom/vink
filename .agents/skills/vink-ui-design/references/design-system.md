@@ -8,7 +8,7 @@ Rust và Kotlin bằng `cargo xtask ui-tokens`); chủ primitive Web: `packages/
 `apps/vink-web` (`src/` + `style/vink.css`) giữ page layout và prose. Rule trực tiếp lên DOM CodeMirror nằm ngoài layer ở cuối
 `packages/ui-system/leptos/tailwind/web.css`. Quy ước utility Tailwind v4
 và guard token nằm tại [Tailwind v4 + Leptos 0.8](../../vink-leptos-web/references/tailwind.md). Dùng
-`--vk-*` / utility `*-vk-*` và semantic hook `.vk-*`; không tạo palette thứ hai trong feature hay renderer. [Baseline thiết kế](../../../../docs/design/README.md)
+`--vk-*` / utility `*-vk-*` và semantic hook `.vk-*`; không tạo palette thứ hai trong feature hay renderer. [Baseline thiết kế](../../../../docs/design-system/README.md)
 ghi nguồn, bảng role sáng/tối, cơ chế theme và tương phản đã đo; đọc giá trị hiện hành
 trong CSS thay vì chép lại ở đây. Baseline không phải phê duyệt thương hiệu production.
 

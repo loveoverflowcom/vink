@@ -5,16 +5,16 @@ description: Analyze Vink state transitions, permissions, publication races and 
 
 # Vink stateful behavior
 
-Use [requirements](../../../prd/requirements.md) and
-[the decision log](../../../docs/architecture/decisions.md) to locate the relevant rule,
+Use [requirements](../../../docs/product/requirements.md) and
+[the decision log](../../../docs/architecture/decision-log.md) to locate the relevant rule,
 INV ID and decision status. Resolve migrated IDs through the
-[TOML registry](../../../decisions/README.md). Inspect the real implementation separately. The foundation
+[TOML registry](../../../docs/decisions/README.md). Inspect the real implementation separately. The foundation
 proposes Quint. The scoped two-tier creation model, the comment lifecycle/mode/moderation
 authority model and their generated traces live in `services/vink-app/behavior/discussion`;
 `verify discussion` checks both and replays their inputs through the real Rust decisions. The owner-local literary endorsement model/replay (LVE-PR-01) shares this runner;
-its [registry](../../../docs/development/endorsement-core.md) records separate semantics and gaps. They
+its [registry](../../../docs/domains/literary-endorsement/core.md) records separate semantics and gaps. They
 do not cover auth authority, locking or I/O; the D2T-INV registry and gaps are in
-`docs/development/discussion-core.md`.
+`docs/domains/discussion/core.md`.
 `verify kani` checks single discussion/taxonomy/endorsement decisions over whole input domains; it
 is no sequence or race proof. There is no generic behavior lane.
 `services/vink-app/behavior/target` holds target specifications for the owner's decisions of

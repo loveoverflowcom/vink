@@ -2,13 +2,13 @@
 
 Tiến trình riêng sở hữu **authentication facts** và trạng thái credential/bảo mật. Mặc định chưa
 có authority (`authority_not_configured`). Authority native hỗ trợ mã email và username/mật khẩu
-qua cùng tài khoản và phiên opaque ([ADR D-05, Provisional](../../docs/architecture/auth-authority.md)).
+qua cùng tài khoản và phiên opaque ([ADR D-05, Provisional](../../docs/domains/accounts/authentication-authority.md)).
 Identity lưu địa chỉ đã xác minh, challenge, hash mật khẩu và outbox trong `vink_identity`. Mã được gửi bởi worker của
 `serve` qua Resend HTTPS API hoặc outbox cục bộ khi phát triển. Đường
 mail production đã có code và bằng chứng giao thức, nhưng D-05 vẫn **Provisional** (readiness báo
 `production_authentication: not_accepted` với Resend API, `not_implemented` với outbox cục bộ); vận hành
-xem [runbook](../../docs/development/auth-operations.md). Ranh giới database/process:
-[ranh giới PostgreSQL và Identity](../../docs/architecture/identity-postgres-boundaries.md).
+xem [runbook](../../docs/domains/accounts/authentication-operations.md). Ranh giới database/process:
+[ranh giới PostgreSQL và Identity](../../docs/architecture/identity-database-boundaries.md).
 
 | Thuộc Identity | Thuộc App (`vink-app`) |
 | --- | --- |

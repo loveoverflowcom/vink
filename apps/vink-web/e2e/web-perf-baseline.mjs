@@ -390,7 +390,7 @@ export async function webPerfBaseline(page, { args, check }) {
       history_ssr_unknown_age: 'PASS', stale_manual_offline_late: 'PASS',
       release_profile: args['build-profile'] === 'release' ? 'PASS' : 'NOT_RUN',
     };
-    results.interpretation_owner = 'docs/development/web-perf-baseline.md';
+    results.interpretation_owner = 'docs/engineering/web-performance-baseline.md';
     results.status = 'MEASURED';
     flush();
   } catch (error) {

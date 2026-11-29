@@ -1,6 +1,6 @@
 # Font tự host của Vink Web
 
-Bốn face phục vụ giao diện tiếng Việt đã chọn trong [baseline thiết kế](../../../../docs/design/README.md):
+Bốn face phục vụ giao diện tiếng Việt đã chọn trong [baseline thiết kế](../../../../docs/design-system/README.md):
 
 | File | Family / weight | Vai trò | Bytes |
 | --- | --- | --- | --- |

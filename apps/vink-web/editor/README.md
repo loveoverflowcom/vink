@@ -71,7 +71,7 @@ Chạy corpus bằng `node apps/vink-web/editor/scripts/build.mjs --check`. Vớ
 
 Các lệnh build, dev và verify Web kiểm manifest/lock, typecheck TypeScript và chạy corpus
 Markdown ở mỗi lượt. Khi cần tạo lại `vink-editor.js`, esbuild bundle vào staging. Xem
-[đầu vào và điều kiện tái dùng](../../../docs/development/scoped-workflows.md#build-package-web).
+[đầu vào và điều kiện tái dùng](../../../docs/engineering/scoped-workflows.md#build-package-web).
 Dependency dùng phiên bản pin chính xác. Cập nhật dependency bằng lệnh sau.
 
 ```bash

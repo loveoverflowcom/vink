@@ -105,7 +105,7 @@ impl fmt::Display for ConfigError {
         for problem in &self.problems {
             writeln!(f, "  - {problem}")?;
         }
-        write!(f, "see .env.example and docs/development/README.md")
+        write!(f, "see .env.example and docs/engineering/README.md")
     }
 }
 

@@ -2,7 +2,7 @@
 
 `https://vink.forum` là URL chính thức. Pages Advanced Mode phục vụ asset từ image Web đã qua qualification. Worker gửi SSR, deep link, health và API đến `https://origin-prod.vink.forum`. Caddy chuyển tiếp đến App. Identity, session và các database nghiệp vụ ở VPS. Mỗi đợt phát hành cần một lệnh riêng.
 
-[Runbook SPA #504](../../docs/development/edge-frontend.md) mô tả artifact CSR, đóng gói A+B, diễn tập và rollback frontend độc lập. Controller ghép image/asset dưới đây phục vụ topology trước cutover.
+[Runbook SPA #504](../../docs/engineering/edge-frontend-implementation.md) mô tả artifact CSR, đóng gói A+B, diễn tập và rollback frontend độc lập. Controller ghép image/asset dưới đây phục vụ topology trước cutover.
 
 Chọn chế độ và lệnh cho từng lượt ở [quy trình Early Production](early-production.md). Các mục dưới đây mô tả tham số controller, điều kiện của từng đường và cách phục hồi.
 
@@ -21,7 +21,7 @@ Chọn chế độ và lệnh cho từng lượt ở [quy trình Early Productio
   Chưa có receipt qua controller. URL Preview riêng báo lỗi TLS và alias Pages trả về bị rút
   ngắn so với SHA đầy đủ mà controller đang dùng. Production chưa có tác phẩm công khai để
   chạy kịch bản Reader `200`.
-- App và Identity hiện mở [đăng nhập bằng mật khẩu và mã email](../../docs/development/auth-operations.md#31-production-username-mật-khẩu-và-mã-email).
+- App và Identity hiện mở [đăng nhập bằng mật khẩu và mã email](../../docs/domains/accounts/authentication-operations.md#31-production-username-mật-khẩu-và-mã-email).
   Xem [bàn giao cấu hình production](production-handoff.md) để đọc lại DNS/Pages/VPS, lấy khóa
   phát hành, khôi phục khóa Resend và giữ overlay qua lần đổi image.
 

@@ -58,7 +58,7 @@ pub struct NewComment {
 
 /// The admission selection of this deployment: premoderation only (COM-02, D-08). The candidate
 /// publish-first policy is not even shadowed while no trust authority or observation store exists
-/// (`docs/architecture/discussion-admission.md`).
+/// (`docs/domains/discussion/admission.md`).
 pub const ADMISSION: PolicySelection = PolicySelection::PREMODERATION;
 
 /// What the store did with a submission.

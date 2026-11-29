@@ -1,6 +1,6 @@
 # HTTP v1 · Danh sách Đã lưu của tôi
 
-Hợp đồng đã triển khai ở mức `persistence-api` (#387). Vink App sở hữu quan hệ (PrincipalId, WorkId). Web dùng hai tuyến theo bài từ [Reader](../../../../../apps/vink-web/src/pages/saved_work.rs) và dùng cả tuyến danh sách từ [Hồ sơ Đã lưu](../../../../../apps/vink-web/src/pages/saved_profile.rs). [PRD §18 và bảng vòng đời](../../../../../prd/requirements.md#18-lưu-bài-để-đọc-lại-saved-works) · [phiên, Origin và lỗi v1](README.md) · [registry](../../../../../docs/development/saved-works.md).
+Hợp đồng đã triển khai ở mức `persistence-api` (#387). Vink App sở hữu quan hệ (PrincipalId, WorkId). Web dùng hai tuyến theo bài từ [Reader](../../../../../apps/vink-web/src/pages/saved_work.rs) và dùng cả tuyến danh sách từ [Hồ sơ Đã lưu](../../../../../apps/vink-web/src/pages/saved_profile.rs). [PRD §18 và bảng vòng đời](../../../../../docs/product/requirements.md#18-lưu-bài-để-đọc-lại-saved-works) · [phiên, Origin và lỗi v1](README.md) · [registry](../../../../../docs/domains/saved-works/implementation.md).
 
 ## Tuyến và quyền
 

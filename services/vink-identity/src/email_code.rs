@@ -8,7 +8,7 @@
 //! a password account with email reset, without a password to store or reuse; it is not an
 //! authenticator in the NIST SP 800-63B sense (email "SHALL NOT be used for out-of-band
 //! authentication"). Phishing-resistant factors (passkeys) are a later, separate credential type
-//! on the same account. See `docs/architecture/auth-authority.md`.
+//! on the same account. See `docs/domains/accounts/authentication-authority.md`.
 //!
 //! Secrets never reach `Debug`, logs or error messages: every secret type prints `<redacted>`.
 

@@ -1,5 +1,5 @@
 //! Curated catalog use cases (TAG-PR-03, #97): public lookup of the catalog and operator
-//! governance. Contract, choices and evidence: docs/development/taxonomy-api.md.
+//! governance. Contract, choices and evidence: docs/domains/discovery/taxonomy-api.md.
 //!
 //! **Reads** need no actor and never touch Identity, drafts or audit rows. Each one validates its
 //! raw input through the domain parsers first (invalid input never reaches the store), reads one

@@ -598,7 +598,10 @@ fn altered_import_and_proposal_schema_are_rejected() {
 
     let input = sandbox.write("draft.toml", DRAFT);
     sandbox.propose("VDR-TEST", "new", &input).unwrap();
-    let path = sandbox.0.join(PROPOSALS).join("VDR-TEST.r1.toml");
+    let path = sandbox
+        .0
+        .join(PROPOSALS)
+        .join("publication/VDR-TEST.r1.toml");
     let saved = fs::read_to_string(&path).unwrap();
     fs::write(&path, saved.replace("version = 1", "version = 9")).unwrap();
     assert!(
@@ -650,7 +653,10 @@ fn compare_and_swap_uses_revision_and_payload_and_supports_multiple_digits() {
             .contains("base: expected")
     );
     // Editing an earlier payload invalidates its successor's stored base.
-    let first = sandbox.0.join(PROPOSALS).join("VDR-TEST.r1.toml");
+    let first = sandbox
+        .0
+        .join(PROPOSALS)
+        .join("publication/VDR-TEST.r1.toml");
     let changed = fs::read_to_string(&first)
         .unwrap()
         .replace("Dòng một.", "Dòng đã đổi.");
@@ -711,6 +717,50 @@ fn same_base_writers_do_not_overwrite_and_disjoint_writes_both_land() {
 }
 
 #[test]
+fn domain_directories_preserve_unique_ids_across_writers_and_manual_moves() {
+    let sandbox = Sandbox::new();
+    let first = sandbox.write("first.toml", DRAFT);
+    let other = sandbox.write("other.toml", &DRAFT.replace("publication", "discussion"));
+    let start = Barrier::new(2);
+    let winners = thread::scope(|scope| {
+        let writer = scope.spawn(|| {
+            start.wait();
+            sandbox.propose("VDR-DOMAIN", "new", &first)
+        });
+        start.wait();
+        let second = sandbox.propose("VDR-DOMAIN", "new", &other);
+        usize::from(writer.join().unwrap().is_ok()) + usize::from(second.is_ok())
+    });
+    assert_eq!(winners, 1);
+    let result = sandbox.json(&["query", "VDR-DOMAIN"]);
+    let source = result["result"]["head_record"]["source"]["path"]
+        .as_str()
+        .unwrap();
+    let raw = fs::read_to_string(sandbox.0.join(source)).unwrap();
+    let duplicate = format!("{PROPOSALS}/another/VDR-DOMAIN.r1.toml");
+    sandbox.write(&duplicate, &raw);
+    assert!(
+        sandbox
+            .command(&["validate"])
+            .unwrap_err()
+            .contains("expected domain directory")
+    );
+    let domain = result["result"]["head_record"]["content"]["domain"]
+        .as_str()
+        .unwrap();
+    sandbox.write(
+        &duplicate,
+        &raw.replace(&format!("domain = \"{domain}\""), "domain = \"another\""),
+    );
+    assert!(
+        sandbox
+            .command(&["validate"])
+            .unwrap_err()
+            .contains("duplicate proposal revision")
+    );
+}
+
+#[test]
 fn publication_failure_leaves_original_and_cleans_staged_file() {
     let sandbox = Sandbox::new();
     let path = sandbox.write("stage/final.toml", "winner");
@@ -754,7 +804,10 @@ fn missing_and_cyclic_dependencies_fail_and_never_publish_candidate() {
     sandbox.propose("VDR-ONE", "new", &input).unwrap();
     let input = sandbox.write("draft.toml", &format!("{DRAFT}requires = [\"VDR-ONE@r1\"]"));
     sandbox.propose("VDR-TWO", "new", &input).unwrap();
-    let path = sandbox.0.join(PROPOSALS).join("VDR-ONE.r1.toml");
+    let path = sandbox
+        .0
+        .join(PROPOSALS)
+        .join("publication/VDR-ONE.r1.toml");
     let saved = fs::read_to_string(&path).unwrap();
     fs::write(&path, format!("{saved}\nrequires = [\"VDR-TWO@r1\"]\n")).unwrap();
     assert!(
@@ -776,24 +829,24 @@ fn historical_ref_is_valid_and_active_ref_must_target_current_import() {
     assert_eq!(output["references"].as_array().unwrap().len(), 2);
     assert_eq!(output["semantic_review"], "NOT_CHECKED");
     sandbox.write(
-        "prd/stale.md",
+        "docs/product/stale.md",
         "<!-- vdr: active USER-08@r1 -->\n<!-- vdr: active USER-08@r9 -->\n",
     );
     let error = sandbox.command(&["refs"]).unwrap_err();
-    assert!(error.contains("prd/stale.md:1: stale active reference USER-08@r1"));
-    assert!(error.contains("prd/stale.md:2: unknown VDR reference USER-08@r9"));
+    assert!(error.contains("docs/product/stale.md:1: stale active reference USER-08@r1"));
+    assert!(error.contains("docs/product/stale.md:2: unknown VDR reference USER-08@r9"));
 
     let input = sandbox.write("draft.toml", DRAFT);
     let base = sandbox.head("USER-02");
     sandbox.propose("USER-02", &base, &input).unwrap();
-    sandbox.write("prd/stale.md", "<!-- vdr: active USER-02@r2 -->\n");
+    sandbox.write("docs/product/stale.md", "<!-- vdr: active USER-02@r2 -->\n");
     assert!(
         sandbox
             .command(&["refs"])
             .unwrap_err()
             .contains("pending or rejected proposal")
     );
-    sandbox.write("prd/stale.md", "<!-- vdr: active USER-02@r1 -->\n");
+    sandbox.write("docs/product/stale.md", "<!-- vdr: active USER-02@r1 -->\n");
     sandbox.command(&["validate"]).unwrap();
 }
 
@@ -805,7 +858,7 @@ fn snapshot_and_toml_roundtrip_are_deterministic() {
     let draft_two = second.write("draft.toml", &format!("# scratch note\n{DRAFT}requires = [\"USER-02@r1\", \"O-03@r1\"]\nwork_audiences = [\"private\", \"public\"]"));
     first.propose("VDR-REBUILD", "new", &draft_one).unwrap();
     second.propose("VDR-REBUILD", "new", &draft_two).unwrap();
-    let path = format!("{PROPOSALS}/VDR-REBUILD.r1.toml");
+    let path = format!("{PROPOSALS}/publication/VDR-REBUILD.r1.toml");
     let raw = fs::read_to_string(first.0.join(&path)).unwrap();
     assert_eq!(raw, fs::read_to_string(second.0.join(&path)).unwrap());
     let decoded: super::record::Proposal = super::record::decode(Path::new(&path), &raw).unwrap();
@@ -925,7 +978,7 @@ fn signoff_binds_the_exact_payload_and_only_then_changes_current() {
     );
     assert_eq!(
         current["result"]["record"]["source"]["signoff_path"],
-        format!("{SIGNOFFS}/O-12.r2.toml")
+        format!("{SIGNOFFS}/account/O-12.r2.toml")
     );
     assert!(
         sandbox
@@ -1026,7 +1079,10 @@ fn signoff_binds_the_exact_payload_and_only_then_changes_current() {
     );
 
     // Editing a signed payload, or the digest a signoff names, invalidates the signoff.
-    let path = sandbox.0.join(PROPOSALS).join("VDR-ARCH.r1.toml");
+    let path = sandbox
+        .0
+        .join(PROPOSALS)
+        .join("publication/VDR-ARCH.r1.toml");
     let saved = fs::read_to_string(&path).unwrap();
     fs::write(&path, saved.replace("Dòng một.", "Dòng đã đổi.")).unwrap();
     assert!(
@@ -1036,7 +1092,7 @@ fn signoff_binds_the_exact_payload_and_only_then_changes_current() {
             .contains("VDR-ARCH@r1: sha256: signoff is for payload")
     );
     fs::write(&path, saved).unwrap();
-    let signed = sandbox.0.join(SIGNOFFS).join("VDR-NO.r1.toml");
+    let signed = sandbox.0.join(SIGNOFFS).join("publication/VDR-NO.r1.toml");
     let record = fs::read_to_string(&signed).unwrap();
     fs::write(&signed, record.replace(&declined, &zero)).unwrap();
     assert!(

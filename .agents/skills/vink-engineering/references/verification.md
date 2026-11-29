@@ -1,8 +1,8 @@
 # Verification scope and evidence
 
-[Scoped workflows](../../../../docs/development/scoped-workflows.md) owns the command contract
-and [local resource budget](../../../../docs/development/local-resource-budget.md) owns host
-admission, limits and cleanup. Use the [development guide](../../../../docs/development/README.md)
+[Scoped workflows](../../../../docs/engineering/scoped-workflows.md) owns the command contract
+and [local resource budget](../../../../docs/engineering/local-resource-budget.md) owns host
+admission, limits and cleanup. Use the [development guide](../../../../docs/engineering/README.md)
 for environment setup. On a shared Mac, put supported heavy commands through the launcher
 before Cargo bootstrap. The launcher reports browser, Gradle/CMP and native diagnostics as `UNSUPPORTED`.
 
@@ -20,7 +20,7 @@ owner-local manifests for the expression policy and the App's pure discussion an
 proof lane verifies locking or I/O: PostgreSQL evidence remains in `postgres`, browser in `web`.
 
 Find route-level scenarios and existing assertions in the
-[feature map](../../../../docs/development/feature-map.md), then confirm the relevant source.
+[feature map](../../../../docs/engineering/feature-map.md), then confirm the relevant source.
 The map records coverage, not current PASS results. For requested maintenance of stale maps,
 instructions or repeated checking workflows, use
 [vink-maintain-verification](../../vink-maintain-verification/SKILL.md).
@@ -39,7 +39,7 @@ account for every selected check and each required consumer or target. To execut
 `--expect PLAN_ID` in place of `--plan`. The executor stops on drift. Where earlier results
 cover part of the plan, run the outstanding selectors and cite the original evidence for the rest.
 Only an actual plan execution supplies an overall planner result.
-[Commands and execution limits](../../../../docs/development/scoped-workflows.md#lập-kế-hoạch-theo-diff)
+[Commands and execution limits](../../../../docs/engineering/scoped-workflows.md#lập-kế-hoạch-theo-diff)
 
 If a committed plan cannot inspect a clean checkout of its head, it reports a conservative
 fallback. Record that reason. Trace the committed paths to their owners, run the applicable

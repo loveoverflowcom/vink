@@ -547,10 +547,17 @@ fn hygiene(root: &Path, problems: &mut Vec<String>) {
     problems.extend(hygiene_problems(&files));
 }
 
+pub(crate) fn retired_documentation_root(path: &str) -> bool {
+    matches!(path.split('/').next(), Some("prd" | "decisions"))
+}
+
 fn hygiene_problems(files: &[(String, u64)]) -> Vec<String> {
     let mut problems = Vec::new();
     for (name, bytes) in files {
         let path = Path::new(name);
+        if retired_documentation_root(name) {
+            problems.push(format!("{name}: move shared documentation to docs/"));
+        }
         if *bytes > MAX_TRACKED_BYTES {
             problems.push(format!(
                 "{name}: {bytes} bytes exceeds {MAX_TRACKED_BYTES}; keep raw output in CI artifacts and artwork on Drive"
@@ -1253,17 +1260,21 @@ mod tests {
         ]);
         assert!(hygiene_problems(&lawful).is_empty());
         let problems = hygiene_problems(&files(&[
-            ("docs/development/evidence/run-1/README.md", 10),
+            ("prd/requirements.md", 10),
+            ("decisions/record.toml", 10),
+            ("docs/engineering/evidence/run-1/README.md", 10),
             ("docs/Archive/old.md", 10),
-            ("docs/design/board.PNG", 10),
+            ("docs/design-system/board.PNG", 10),
             ("apps/vink-web/assets/brandx/logo.png", 10),
             ("target-copy/run.log", 10),
             ("apps/vink-web/e2e/huge.mjs", MAX_TRACKED_BYTES + 1),
         ]));
         for expected in [
-            "docs/development/evidence/run-1/README.md: `evidence/`",
+            "prd/requirements.md: move shared documentation",
+            "decisions/record.toml: move shared documentation",
+            "docs/engineering/evidence/run-1/README.md: `evidence/`",
             "docs/Archive/old.md: `Archive/`",
-            "docs/design/board.PNG: `.png`",
+            "docs/design-system/board.PNG: `.png`",
             "apps/vink-web/assets/brandx/logo.png: `.png`",
             "target-copy/run.log: `.log`",
             "apps/vink-web/e2e/huge.mjs: 1048577 bytes",
@@ -1273,7 +1284,7 @@ mod tests {
                 "{expected}: {problems:?}"
             );
         }
-        assert_eq!(problems.len(), 6, "{problems:?}");
+        assert_eq!(problems.len(), 8, "{problems:?}");
     }
 
     #[test]

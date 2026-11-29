@@ -7,10 +7,10 @@ description: Định hình tính năng Vink, phát hiện khoảng trống nghi�
 
 Làm rõ nghiệp vụ trước khi đặc tả hoặc triển khai. Bắt đầu từ một tình huống sử dụng cụ thể:
 **Ai đang làm gì, với đối tượng nào, mong đợi kết quả gì, và điều gì xảy ra khi thao tác không thành công?**
-Tra ID hoặc miền liên quan trong [kho TOML](../../../decisions/README.md). Đối chiếu kết quả
-với code hiện hành, [requirements](../../../prd/requirements.md),
-[decision log](../../../docs/architecture/decisions.md),
-[registry triển khai và bằng chứng](../../../docs/development/product-decisions-registry.md) và
+Tra ID hoặc miền liên quan trong [kho TOML](../../../docs/decisions/README.md). Đối chiếu kết quả
+với code hiện hành, [requirements](../../../docs/product/requirements.md),
+[decision log](../../../docs/architecture/decision-log.md),
+[registry triển khai và bằng chứng](../../../docs/decisions/product-decision-coverage.md) và
 [bản đồ miền Vink](references/domain-lenses.md). Chỉ dùng revision lịch sử để giải thích bối cảnh.
 Với ID đã có, chạy `cargo xtask decision query <ID>` và đọc nội dung revision hiện hành trước
 khi hỏi. Áp dụng phần đã chốt, kể cả khi ID còn `OPEN` một phần. Chỉ hỏi về phần chưa quyết định

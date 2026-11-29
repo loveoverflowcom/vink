@@ -9,21 +9,21 @@ The user's current instructions take precedence over repository conventions.
 For DecisionDelta entries (10/11 USER, scoped CHOICE and O IDs; 11/11 ADM and O-17..19), D-IDs,
 issue-scoped choices (`LVE-PR-01-CHOICE-02`, `TAG-PR-01-CHOICE-01`, `DISC-04-CHOICE-02`), development
 choices (`TAG-PR-02..05`, `D-05-C1..C5`, `READ-01/02`, `DISC-WEB`) and
-`VDR-*` records, resolve the relevant decision through [the TOML registry](decisions/README.md)
+`VDR-*` records, resolve the relevant decision through [the TOML registry](docs/decisions/README.md)
 at the task checkout. Read the PRD and domain owner for detailed rules and acceptance. The
 original DecisionDelta tables, the D-log and the development docs at their import commits preserve historical context. Use `vink-specify` to write
 proposals; a proposal stays `PENDING` until a signoff quotes the owner's own words about that
 exact revision (`VDR-DECISION-SIGNOFF@r1`). The
-[rollout inventory](docs/development/decision-registry-rollout.md) identifies other owners and
+[rollout inventory](docs/decisions/registry-coverage.md) identifies other owners and
 the remaining migration work.
 
 The repository holds product/architecture proposals, agent skills and a modular Rust workspace
-([layout and commands](docs/development/README.md)). Inspect actual files and the owning
-registries in `docs/development/` before claiming a capability; keep slice-by-slice detail in
+([layout and commands](docs/engineering/README.md)). Inspect actual files and the owning
+registries in `docs/domains/` and cross-cutting guides in `docs/engineering/` before claiming a capability; keep slice-by-slice detail in
 those registries rather than duplicating long status narratives across skills.
 
 - **Core app, database and web shell:** `services/vink-app` (domain/application/PostgreSQL/Axum),
-  `apps/vink-web` ([standalone Leptos CSR and pre-cutover SSR/hydration](docs/development/edge-frontend.md), CodeMirror 6 editor in `apps/vink-web/editor`),
+  `apps/vink-web` ([standalone Leptos CSR and pre-cutover SSR/hydration](docs/engineering/edge-frontend-implementation.md), CodeMirror 6 editor in `apps/vink-web/editor`),
   `packages/store-postgres` (shared pool/migrator) and `services/postgres` (App `vink` and
   Identity `vink_identity` databases with split migrator/runtime roles). Public reads support
   strong body-hash `ETag`/`304` (`READ-01`) and a browser-tab memory-only cache-first pilot on Web
@@ -40,25 +40,25 @@ those registries rather than duplicating long status narratives across skills.
 - **Expressions (`packages/expressions`):** 16-asset Google Noto manifest, pure admission/generation
   policy and lazy dotLottie Software renderer in independent Leptos Preview, Quint (`verify
   expressions`) and Kani (`verify kani`) coverage; CMP is contract/Unicode fallback only
-  ([expression scope](docs/development/expressions.md)).
+  ([expression scope](docs/domains/expressions/implementation.md)).
 - **Literary endorsement (`domain::endorsement`, LVE #73):** pure revision/comment endorsement core
   with accepted-order fencing, exact receipts, checked counts, Quint (`verify discussion`) and Kani
-  harnesses ([policy](docs/architecture/literary-endorsement.md),
-  [core registry](docs/development/endorsement-core.md)); PostgreSQL/HTTP API v1 and Web reader
+  harnesses ([policy](docs/domains/literary-endorsement/architecture.md),
+  [core registry](docs/domains/literary-endorsement/core.md)); PostgreSQL/HTTP API v1 and Web reader
   adapter (“Thấm” / “Hữu ích”, Pen Flight R2 A · Mềm, no optimistic state) are implemented
-  ([runtime](docs/development/literary-endorsement-runtime.md)). No native consumer, voter list or
+  ([runtime](docs/domains/literary-endorsement/implementation.md)). No native consumer, voter list or
   live ranking exists.
 - **Work taxonomy and discovery (`domain::taxonomy`, `domain::discovery`, #95–#100):** curated
   Vietnamese form/theme catalog, immutable slug/search-key rules, versioned draft tags, metadata
   snapshots bound to publications, operator CLI `vink-app tag …` with audit, public discovery
   `GET /api/v1/works` (`q`, repeatable `tag`, `cursor`) and Web discovery/editor consumers
-  ([decision](docs/architecture/work-taxonomy.md), [core](docs/development/taxonomy-core.md),
-  [storage](docs/development/taxonomy-postgres.md), [API](docs/development/taxonomy-api.md),
-  [discovery API](docs/development/discovery-api.md), [discovery UI](docs/development/discovery-ui.md),
-  [editor](docs/development/taxonomy-editor.md), [LayoutSpec](docs/design/tag-selector.md)).
+  ([decision](docs/domains/discovery/taxonomy.md), [core](docs/domains/discovery/taxonomy-core.md),
+  [storage](docs/domains/discovery/taxonomy-storage.md), [API](docs/domains/discovery/taxonomy-api.md),
+  [discovery API](docs/domains/discovery/discovery-api.md), [discovery UI](docs/domains/discovery/discovery-interface.md),
+  [editor](docs/domains/discovery/taxonomy-editor.md), [LayoutSpec](docs/domains/discovery/tag-selection-design.md)).
 - **Product decisions of 10/11/2026 (`PRODUCT-DECISIONS-20261110`,
-  [DecisionDelta](docs/architecture/product-decisions-20261110.md),
-  [registry](docs/development/product-decisions-registry.md)):** short posts with personal
+  [DecisionDelta](docs/product/product-decision-history.md),
+  [registry](docs/decisions/product-decision-coverage.md)):** short posts with personal
   collections (chapters, `Tạp Chí` and age policy are `DEFERRED`), two audiences (“Chỉ mình tôi” /
   “Công khai”), AI evaluator as default moderation for works and comments with admin override and
   appeals to admin, author deletion of a public work leaving a tombstone that keeps valid comments,
@@ -66,13 +66,13 @@ those registries rather than duplicating long status narratives across skills.
   password as primary sign-in (PRD §14: `AUD`, `PUB-04/05`, `MOD-07..10`, `COM-09/10`, `COL`,
   `HTG`, `RANK`, `TOP`, `ACC-03`). Runtime implementation is partial:
   - Pure publication/tombstone core + application planning (`#150`, `#157`,
-    [publication-core](docs/development/publication-core.md)) and pure evaluator/admin moderation
-    core + `ScriptedEvaluator` (`#151`, [moderation-core](docs/development/moderation-core.md)).
+    [publication-core](docs/domains/publication/core.md)) and pure evaluator/admin moderation
+    core + `ScriptedEvaluator` (`#151`, [moderation-core](docs/domains/moderation/core.md)).
   - Admin moderation governance (`ADMIN-MODERATION-20261111`, DecisionDelta §7: MOD-09..15,
     PUB-06/07, COM-11): pure core `domain::moderation::{authority, case, appeal, automation,
     investigation}`; `verify discussion` replays 64/64 M1, 53/53 M3, 105/105 M4 governance and 24
     `evaluator-vectors.json` steps. Since `#159`
-    ([moderation-runtime](docs/development/moderation-runtime.md)) work revisions have
+    ([moderation-runtime](docs/domains/moderation/implementation.md)) work revisions have
     persistence-api + worker: admin seats (`vink-app admin`), work/comment grants and groups,
     review cases and pause/enable under `/api/v1/moderation/*`, decision history, and a `vink-worker`
     evaluation consumer (since #536 on by default in every profile, production included, with the
@@ -86,11 +86,11 @@ those registries rather than duplicating long status narratives across skills.
     #555 retired the Product Web case, appeal and automation screens. Investigations, comment cases/hide/restore, comment moderation UI and
     grant/group management UI remain unimplemented.
   - Author publication persistence + HTTP API (`#158`,
-    [publication-runtime](docs/development/publication-runtime.md)) implements snapshot capture,
+    [publication-runtime](docs/domains/publication/implementation.md)) implements snapshot capture,
     `request-public` (queues evaluation or human review according to automation mode), `set-private` and owner state read,
     with pre-#158 pointers backfilled as `legacy_bootstrap`. Bàn viết consumes these routes in its
     “Công khai” region (`PUB-AUTHOR-WEB-01`,
-    [owner](docs/development/publication-author-web.md)): choose audience, save → snapshot →
+    [owner](docs/domains/publication/author-web.md)): choose audience, save → snapshot →
     request-public of exactly the saved version, withdraw, reconcile lost answers; no CMP consumer.
   - Remaining target models (`collections`, `comment_edit`, `discovery` in
     `services/vink-app/behavior/target`) are **model evidence only**; no UI consumer, delete/remove
@@ -98,19 +98,19 @@ those registries rather than duplicating long status narratives across skills.
     runtime. Items marked `DESIGN_PROPOSED` or `OPEN` (`O-01..O-19`, except the registry's current
     `O-17@r2`) are not owner product decisions, even when a safe baseline is coded in pure core.
 - **Authentication and principal standing (D-05 Provisional, not Accepted;
-  [ADR](docs/architecture/auth-authority.md), [runbook](docs/development/auth-operations.md),
-  [Auth Web](docs/development/auth-web.md)):** `services/vink-identity` and `services/vink-app`
+  [ADR](docs/domains/accounts/authentication-authority.md), [runbook](docs/domains/accounts/authentication-operations.md),
+  [Auth Web](docs/domains/accounts/web-authentication.md)):** `services/vink-identity` and `services/vink-app`
   implement native email-code sign-in (with `mail_deliveries` outbox and Web `/toi` consumer) and,
   since `#152`, native **backend** username/password credentials (Argon2id, O-12 policy in
   `services/vink-identity/src/password.rs`, `account_passwords`, throttling and App password
   registration/sign-in with the `__Host-vink_session` cookie). Registration requires proof of exactly one canonical mailbox before creating any account or session (#607). Native accounts with verified
   email can add a password on the same subject using a fresh code and read back enrollment
-  ([App auth contract](services/vink-app/contracts/http/v1/README.md#sign-in-d-05)). [Web Auth](docs/development/auth-web.md)
+  ([App auth contract](services/vink-app/contracts/http/v1/README.md#sign-in-d-05)). [Web Auth](docs/domains/accounts/web-authentication.md)
   offers password registration, sign-in and enrollment alongside email codes. CMP auth, account recovery (`O-11`) and production sign-in unlock (`VINK_AUTH_SIGN_IN`
   defaults to `disabled` in production) remain unimplemented. Every protected App write takes the
   shared standing fence (`principal::require_active`) at commit.
-- **Notifications v1 (#305; [spec](docs/architecture/notifications.md),
-  [registry](docs/development/notifications.md)):** App producers + fenced relay (#346) and, since
+- **Notifications v1 (#305; [spec](docs/domains/notifications/architecture.md),
+  [registry](docs/domains/notifications/implementation.md)):** App producers + fenced relay (#346) and, since
   the first part of #347, `services/vink-notifications`: own binary and database
   `vink_notifications`, two peer-uid Unix sockets (ingest for the `vink-worker` relay, inbox for the
   Gateway), receipts + write-time rollup, Seen/Read and 180-day purge; part 2 adds the recovery
@@ -123,23 +123,22 @@ those registries rather than duplicating long status narratives across skills.
   #365 adds Ưng on comments (`comment.endorsement.ung.changed`: Endorsement producer, `ung_marks`
   rollup, writer-only Gateway rows, no excerpt). #486 adds the R4 bell, popover, inbox and decision
   screens, precise Reader links and the public Thấm dialog/page
-  ([Web evidence](docs/development/notifications.md#11-web-r4-486)). Production OCI/Compose wiring is defined in [the runbook](infra/production/README.md); VPS activation is separate.
+  ([Web evidence](docs/domains/notifications/implementation.md#11-web-r4-486)). Production OCI/Compose wiring is defined in [the runbook](infra/production/README.md); VPS activation is separate.
   `admin.notice.reserved` stays type-only.
 - **Work views (“Lượt xem”, #323, #340–#343, #514).** The Web Reader sends a candidate after the
   shared foreground threshold. The App writes keyed windows and event receipts in PostgreSQL.
   Only the author sees the work total in Bàn viết through `GET /api/v1/author/works`.
   `VDR-WORK-VIEWS@r1` is active and `PRODUCT_CONFIRMED`. The foreground and lifecycle delta in
-  `@r2` awaits signoff. See the [spec](docs/architecture/work-views.md) and the
-  [registry](docs/development/work-views.md) for the four read states, retention and verification.
-- **Điểm Vink / Reputation (#600; [spec](docs/architecture/reputation.md),
-  [registry](docs/development/reputation.md)):** `VDR-REPUTATION@r1` `PRODUCT_CONFIRMED`, contract
-  `Provisional` (28/11/2026). Backend-only slices #601, #644–#648 land in order; check the registry
-  for the implemented level. No public exposure before the #648 privacy/performance gate.
-- **Discussion ([ownership ADR](docs/architecture/discussion-ownership.md),
-  [core](docs/development/discussion-core.md), [admission](docs/architecture/discussion-admission.md),
-  [post-review](docs/development/discussion-post-review.md),
-  [outbox](docs/architecture/discussion-outbox.md), [reads](docs/architecture/discussion-reads.md),
-  [Web reads](docs/development/discussion-web-reads.md)):** Vink owns two-tier discussion in
+  `@r2` awaits signoff. See the [spec](docs/domains/work-views/specification.md) and the
+  [registry](docs/domains/work-views/implementation.md) for the four read states, retention and verification.
+- **Điểm Vink / Reputation (#600; [spec](docs/domains/reputation/specification.md),
+  [registry](docs/domains/reputation/implementation.md)):** `VDR-REPUTATION@r1` `PRODUCT_CONFIRMED`, contract
+  `Provisional` (28/11/2026). Backend S06 (#672) includes the read API, projections and period snapshots. Public reads default off; AC-07 qualification remains open (registry §4f).
+- **Discussion ([ownership ADR](docs/domains/discussion/ownership.md),
+  [core](docs/domains/discussion/core.md), [admission](docs/domains/discussion/admission.md),
+  [post-review](docs/domains/discussion/post-review.md),
+  [outbox](docs/domains/discussion/outbox.md), [reads](docs/domains/discussion/reads.md),
+  [Web reads](docs/domains/discussion/web-reads.md)):** Vink owns two-tier discussion in
   PostgreSQL (root + flat replies). `premoderation.v1` is the only effective admission policy today
   (with moderation authority checked against `ModerationDirectory` across admin seats,
   individual/group `comments` governance grants and inherited `vink-app moderator …` legacy grants,
@@ -151,21 +150,21 @@ those registries rather than duplicating long status narratives across skills.
 
 Keep these **four status dimensions** separate in docs, reviews and handoffs:
 
-1. **Product decision:** `PRODUCT_CONFIRMED`, `DEFERRED`, or `OPEN` ([PRD](prd/vision.md),
-   [requirements](prd/requirements.md), [DecisionDelta](docs/architecture/product-decisions-20261110.md)).
+1. **Product decision:** `PRODUCT_CONFIRMED`, `DEFERRED`, or `OPEN` ([PRD](docs/product/vision.md),
+   [requirements](docs/product/requirements.md), [DecisionDelta](docs/product/product-decision-history.md)).
 2. **Architecture decision:** `DESIGN_PROPOSED`, `Provisional`, or `Accepted`
-   ([decision log](docs/architecture/decisions.md), ADRs). Passing a check or merging code does not
+   ([decision log](docs/architecture/decision-log.md), ADRs). Passing a check or merging code does not
    make a proposal `Accepted`.
 3. **Implementation level:** `NOT_IMPLEMENTED`, `core`, `persistence-api`, `worker-provider`,
-   `web`, or `cmp` (recorded in `docs/development/*` registries). A pure core baseline for an `OPEN`
+   `web`, or `cmp` (recorded in the owning domain registry under `docs/domains/`). A pure core baseline for an `OPEN`
    item (such as `O-04` or `O-18`) does not settle the product rule.
 4. **Verification evidence:** exact command/lane, pinned SHA and boundary (`model`, `unit/kani`,
    `postgres`, `web`, `cmp`).
 
-[Vision](prd/vision.md) and [requirements](prd/requirements.md) own the product spec and requirement IDs.
-[Tech stack](docs/architecture/tech-stack.md): Vink owns literary content and, since 03/11/2026,
+[Vision](docs/product/vision.md) and [requirements](docs/product/requirements.md) own the product spec and requirement IDs.
+[Tech stack](docs/architecture/technology-stack.md): Vink owns literary content and, since 03/11/2026,
 discussion in PostgreSQL; Discourse is a design reference only, never a runtime dependency, comment
-store, auth source or plugin target. The [decision log](docs/architecture/decisions.md) owns
+store, auth source or plugin target. The [decision log](docs/architecture/decision-log.md) owns
 D-01, INV-01–INV-08 and S-01–S-05 and points D-02–D-19 to their registry records (imported with the
 source status); importing documents, passing a check or an owner-confirmed
 product direction does not accept a proposal or implement behavior. A scoped prototype may explore a
@@ -209,11 +208,11 @@ The following boundaries guide work within the selected scope:
   decision on a revision beats a late evaluator result, and no real provider or admin channel is
   enabled. The only auto-approval is the #536 scripted mock bootstrap; MOD-06 still gates real AI.
 
-Product Web keeps history, focus and public storage policy in Rust. Review any JS or inline script against the [runtime inventory](docs/development/web-preview-boundary.md#script-trong-product-web).
+Product Web keeps history, focus and public storage policy in Rust. Review any JS or inline script against the [runtime inventory](docs/engineering/web-preview-boundary.md#script-trong-product-web).
 
 Production routes, normal dependencies and packaged assets need a real product caller.
 Showcases and spikes run in Preview; verification fixtures use their test lane. Use the
-[Web/Preview boundary and ownership inventory](docs/development/web-preview-boundary.md)
+[Web/Preview boundary and ownership inventory](docs/engineering/web-preview-boundary.md)
 before adding a route, moving a prototype or changing an artifact manifest.
 
 Git keeps source, current specs and LayoutSpecs, decisions, tests, fixtures, provenance-pinned
@@ -236,7 +235,7 @@ Use authorization already granted in the conversation; a skill adds no requireme
 Do not infer permission to push, post messages or publish from a local editing task.
 
 On shared macOS development machines, run supported heavy build/test commands via
-[the local resource budget](docs/development/local-resource-budget.md):
+[the local resource budget](docs/engineering/local-resource-budget.md):
 `./tools/local-budget run -- cargo xtask …`. If the shell resolves an older Python, invoke the
 launcher with an installed Python 3.13+ (e.g. `/opt/homebrew/bin/python3 ./tools/local-budget …`).
 `./tools/local-budget plan` inspects the profile without Cargo bootstrap. Raw commands outside
@@ -261,7 +260,7 @@ agent runtimes (Codex, Claude Code, Antigravity) load it without truncation.
 For documentation/skill changes, check the diff, relative links, YAML metadata and referenced
 files. For behavior changes, use the cheapest meaningful regression and then the actual
 boundary needed by the claim: real PostgreSQL for transactions and a browser for hydration/editor interactions. Quint evidence is separate from code/I/O evidence.
-Use the [diff planner](docs/development/scoped-workflows.md#lập-kế-hoạch-theo-diff) before a
+Use the [diff planner](docs/engineering/scoped-workflows.md#lập-kế-hoạch-theo-diff) before a
 large workload. Its default worktree plan reads non-ignored untracked files. For a committed
 PR range, pass `--base BASE_SHA --head HEAD_SHA --plan`. Match the selected checks to each
 claim and reuse applicable evidence at its original SHA.

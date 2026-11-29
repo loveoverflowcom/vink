@@ -1,6 +1,6 @@
 # Benchmark đọc bình luận (DISC-02/03, #120)
 
-Quyết định và bảng kết quả: [discussion-reads §5](../../../../docs/architecture/discussion-reads.md#5-số-đo-postgresql-trước-khi-tối-ưu).
+Quyết định và bảng kết quả: [discussion-reads §5](../../../../docs/domains/discussion/reads.md#5-số-đo-postgresql-trước-khi-tối-ưu).
 Dữ liệu tổng hợp, không có nội dung thật. Chạy trên một cluster PostgreSQL scratch (ví dụ 17.x tại
 `127.0.0.1:55432`, user `vink_test`), **không** trên database chung.
 

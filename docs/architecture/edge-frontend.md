@@ -1,8 +1,8 @@
 # Frontend Web độc lập trên Cloudflare
 
 Ngày 24/11/2026, chủ sản phẩm chọn SPA Leptos CSR cho [#504](https://github.com/loveoverflowcom/vink/issues/504).
-Thiết kế phát hành ở trạng thái `DESIGN_PROPOSED`. [VDR-EDGE-FRONTEND@r2](../../decisions/proposals/VDR-EDGE-FRONTEND.r2.toml)
-đang `PENDING`. [Revision r1](../../decisions/proposals/VDR-EDGE-FRONTEND.r1.toml) lưu đề xuất SSR trước khi đổi hướng.
+Thiết kế phát hành ở trạng thái `DESIGN_PROPOSED`. [VDR-EDGE-FRONTEND@r2](../decisions/proposals/platform/VDR-EDGE-FRONTEND.r2.toml)
+đang `PENDING`. [Revision r1](../decisions/proposals/platform/VDR-EDGE-FRONTEND.r1.toml) lưu đề xuất SSR trước khi đổi hướng.
 
 | Yêu cầu | Owner | Hành vi |
 | --- | --- | --- |
@@ -14,11 +14,11 @@ Thiết kế phát hành ở trạng thái `DESIGN_PROPOSED`. [VDR-EDGE-FRONTEND
 
 ## Đánh đổi của Reader
 
-Index tĩnh có tiêu đề chung và hướng dẫn bật JavaScript. Người đọc cần tải WASM và nhận câu trả lời của API trước khi thấy văn bản. Trình thu thập chỉ đọc HTML ban đầu sẽ thấy preview chung. HTTP status của document mô tả việc tải shell. API trả trạng thái của tác phẩm, kể cả khi quyền đọc thay đổi hoặc backend ngừng phục vụ. Mốc cần đo là **văn bản đầu tiên thật sự hiển thị** bên cạnh TTFB, FCP, LCP và thời điểm tương tác. [PRD §9](../../prd/requirements.md)
+Index tĩnh có tiêu đề chung và hướng dẫn bật JavaScript. Người đọc cần tải WASM và nhận câu trả lời của API trước khi thấy văn bản. Trình thu thập chỉ đọc HTML ban đầu sẽ thấy preview chung. HTTP status của document mô tả việc tải shell. API trả trạng thái của tác phẩm, kể cả khi quyền đọc thay đổi hoặc backend ngừng phục vụ. Mốc cần đo là **văn bản đầu tiên thật sự hiển thị** bên cạnh TTFB, FCP, LCP và thời điểm tương tác. [PRD §9](../product/requirements.md)
 
 ## Phát hành
 
-Giữ Pages hiện hữu và cùng origin để dùng lại hợp đồng private của API. Worker kiểm inventory cả khi phục vụ asset, nên cần đo số invocation, CPU, giới hạn dung lượng và lưu lượng trên account trước cutover. Static hosting khác có thể phục vụ cùng artifact bằng fallback cho document và proxy cùng origin cho API. Gói trả phí và việc đổi production cần quyết định riêng. [Quy trình và trạng thái](../development/edge-frontend.md)
+Giữ Pages hiện hữu và cùng origin để dùng lại hợp đồng private của API. Worker kiểm inventory cả khi phục vụ asset, nên cần đo số invocation, CPU, giới hạn dung lượng và lưu lượng trên account trước cutover. Static hosting khác có thể phục vụ cùng artifact bằng fallback cho document và proxy cùng origin cho API. Gói trả phí và việc đổi production cần quyết định riêng. [Quy trình và trạng thái](../engineering/edge-frontend-implementation.md)
 
 <!-- vdr: active VDR-EARLY-PRODUCTION-RELEASE@r1 -->
 Trước cutover SPA, chính sách Early Production cho phép phát hành nhanh với gián đoạn ngắn và yêu cầu bảo vệ dữ liệu. Các chế độ deploy, điều kiện rollback và thiết kế epoch chuyển tiếp thuộc [runbook production](../../infra/production/early-production.md). Tiêu chí cutover SPA của #504 vẫn xét riêng.

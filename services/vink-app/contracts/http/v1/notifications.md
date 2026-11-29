@@ -2,18 +2,18 @@
 
 **Trạng thái:** Hợp đồng đề xuất r1. §1 phía App/Relay (`#346`) đã triển khai: envelope chuẩn hóa
 (`domain::notification`, hai digest ví dụ ở §3 được kiểm từng byte), outbox và relay ACK có fence
-([registry §6](../../../../../docs/development/notifications.md#6-hiện-trạng-346-producer-outbox-và-relay-phía-app)).
+([registry §6](../../../../../docs/domains/notifications/implementation.md#6-hiện-trạng-346-producer-outbox-và-relay-phía-app)).
 Notification Service (`#347`, phần đầu) đã có socket v1. Route Gateway của `#348` đã triển khai ở
-mức `persistence-api` (§2.8, [registry §8](../../../../../docs/development/notifications.md#8-hiện-trạng-348-gateway-inbox-quyết-định-riêng-và-danh-sách-thấm)):
+mức `persistence-api` (§2.8, [registry §8](../../../../../docs/domains/notifications/implementation.md#8-hiện-trạng-348-gateway-inbox-quyết-định-riêng-và-danh-sách-thấm)):
 count, inbox, `Seen`/`Read`/`MarkAllRead`, chi tiết quyết định riêng, danh sách Thấm công khai và
 trích đoạn bình luận (`#365`). Ví dụ §3 đã được đối chiếu với runtime; số liệu trong ví dụ chỉ minh họa.
 Tài liệu này đặc tả hợp đồng giao sự kiện từ App/Relay (`#346`) tới Notification Service
 (`#347`) và hợp đồng App Gateway (`#348`) cung cấp cho Web và CMP/mobile theo `P-14A`.
 Gateway dùng dịch vụ nội bộ của `#347` để đọc nhóm và ghi ACK.
 
-- **Yêu cầu sản phẩm:** [PRD §16](../../../../../prd/requirements.md#16-thông-báo-cộng-đồng-và-danh-sách-thấm-công-khai-notifications-v1) (`NOTIF-01..10`)
-- **Đặc tả miền, Event Inventory & UX bằng chữ:** [docs/architecture/notifications.md](../../../../../docs/architecture/notifications.md)
-- **Bảng truy vết & điều kiện bàn giao:** [docs/development/notifications.md](../../../../../docs/development/notifications.md)
+- **Yêu cầu sản phẩm:** [PRD §16](../../../../../docs/product/requirements.md#16-thông-báo-cộng-đồng-và-danh-sách-thấm-công-khai-notifications-v1) (`NOTIF-01..10`)
+- **Đặc tả miền, Event Inventory & UX bằng chữ:** [docs/domains/notifications/architecture.md](../../../../../docs/domains/notifications/architecture.md)
+- **Bảng truy vết & điều kiện bàn giao:** [docs/domains/notifications/implementation.md](../../../../../docs/domains/notifications/implementation.md)
 
 > Mọi JSON minh họa dưới đây là **ví dụ hợp đồng độc lập Leptos/DOM/HTML** dùng chung giữa
 > `#346`–`#348` và làm đầu vào dựng fixture/client; không phải fixture đang chạy trên `develop`.

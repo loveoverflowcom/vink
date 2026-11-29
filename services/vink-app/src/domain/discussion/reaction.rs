@@ -2,7 +2,7 @@
 //! them yet; persistence, counts in SQL and the HTTP contract belong to #43/#45.
 //!
 //! Semantics chosen for this core (proposed, pending product confirmation; see
-//! `docs/development/discussion-core.md`):
+//! `docs/domains/discussion/core.md`):
 //!
 //! - **Desired state, never a toggle.** A request names the reaction the actor wants on a comment
 //!   (`Some(kind)`) or none (`None`). Asking for what is already there never removes or flips

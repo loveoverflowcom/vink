@@ -35,7 +35,7 @@ pub struct Policy {
 }
 
 impl Policy {
-    /// v1, provisional: see `docs/development/public-read-freshness.md`.
+    /// v1, provisional: see `docs/domains/public-reading/read-freshness.md`.
     pub const V1: Self = Self {
         stale_after: 120_000.0,
         jitter: 15_000.0,

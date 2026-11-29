@@ -1,6 +1,6 @@
 //! Public discovery use cases (TAG-PR-04, #98): search the whole public library by text and
 //! tags, one bounded page at a time, and read one publication with its public tags. Choices,
-//! contract, plans and evidence: docs/development/discovery-api.md.
+//! contract, plans and evidence: docs/domains/discovery/discovery-api.md.
 //!
 //! No actor is resolved and nothing here reads Identity, a working draft, private draft tags or
 //! an audit row. Raw input is validated through the domain first (invalid input never reaches

@@ -1,5 +1,5 @@
 # CI prepares tools and services, then calls the same `cargo xtask verify <lane>` used locally.
-# Lanes and their scope: docs/development/README.md. Actions are pinned by commit.
+# Lanes and their scope: docs/engineering/README.md. Actions are pinned by commit.
 name: CI
 
 on:

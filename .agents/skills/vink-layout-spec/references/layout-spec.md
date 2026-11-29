@@ -15,7 +15,7 @@ Nguồn hiện hành cần kiểm: [token source](../../../../packages/ui-system
 [Tailwind v4 + Leptos 0.8](../../vink-leptos-web/references/tailwind.md) cùng ba owner styling Web
 (`packages/ui-system/leptos`, `packages/ui-system/patterns/leptos`, `apps/vink-web`),
 [routes/shell](../../../../apps/vink-web/src/lib.rs), phần page liên quan và
-[requirements](../../../../prd/requirements.md). Dùng
+[requirements](../../../../docs/product/requirements.md). Dùng
 [hệ thiết kế](../../vink-ui-design/references/design-system.md) cho tiêu chí thẩm mỹ;
 snapshot trong đó không thay thế việc đọc source ở revision đang làm.
 

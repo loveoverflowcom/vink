@@ -29,10 +29,10 @@ Motion notification. UI giữ một call site specimen qua theme/utility; trư�
 local draft recovery hay backend. Bộ nhập thực dùng public `VinkTextField`/`VinkTextArea`.
 
 Lệnh native, replay, SDK/simulator prerequisites và output:
-[development](../../../docs/development/README.md#host-chẩn-đoán-ui-native).
+[development](../../../docs/engineering/README.md#host-chẩn-đoán-ui-native).
 
 Interaction foundation (motion chip/overlay, field IME/focus, dialog Back/lifetime):
-[contract và findings](../../../docs/design/ui-interaction-foundation.md),
+[contract và findings](../../../docs/design-system/interaction-foundation.md),
 Recipe `composition.interaction` dùng component xuất ra thật; vẫn chỉ là diagnostic, không phải app native.
 
 `commonMain` không import `java.*`, `javax.*`, `android.*`, `platform.*` (kiểm trong `verify quick`);
@@ -76,4 +76,4 @@ dùng alpha WebP chung với Web. `:diagnostics:generateEmptyArtwork` kiểm siz
 canonical `apps/vink-web/assets/empty/asset-manifest.json`, rồi sinh dữ liệu build; không cần
 Drive/network lúc chạy. Closed enum `EmptyArtwork` đi qua adapter riêng, giữ nguyên opaque
 admission của `decodeContentImage` và hai content fixtures Android API24–27.
-[Spec/copy](../../../docs/design/empty-artwork-cmp-261.md).
+[Spec/copy](../../../docs/design-system/native-empty-state-artwork.md).

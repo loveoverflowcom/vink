@@ -1,6 +1,6 @@
 //! The publication region of Bàn viết (PUB-AUTHOR-WEB-01): the adapter between the editor, the
 //! author's publication API and [`crate::publication_state`]. Layout:
-//! [LayoutSpec](../../../../docs/design/publication-author.md).
+//! [LayoutSpec](../../../../docs/domains/publication/author-publication-design.md).
 //!
 //! - It owns no save logic. "Lưu và gửi duyệt" calls the editor's own save and only *watches* the
 //!   editor's [`DraftSession`]; the snapshot is taken for exactly what the server acknowledged.

@@ -6,16 +6,16 @@ description: Investigate why a Vink design or behavior was chosen using decision
 # Vink why
 
 Answer a specific design question with provenance. Read [AGENTS.md](../../../AGENTS.md),
-the relevant [decision log](../../../docs/architecture/decisions.md) entries and the current
+the relevant [decision log](../../../docs/architecture/decision-log.md) entries and the current
 code before reconstructing history. For migrated decisions, query the
-[TOML registry](../../../decisions/README.md) by exact revision or with `--history`. Preserve the
+[TOML registry](../../../docs/decisions/README.md) by exact revision or with `--history`. Preserve the
 legacy source SHA and compare revisions with `decision diff`. Use [vink-how](../vink-how/SKILL.md) when the current
 mechanism itself is unclear; a plausible implementation does not establish its author's intent.
 
 ## Gather the narrow evidence chain
 
 1. Identify the choice, current owner, branch/SHA and what would change if it were revisited.
-   Read nearby comments, tests, the [development guide](../../../docs/development/README.md)
+   Read nearby comments, tests, the [development guide](../../../docs/engineering/README.md)
    and relevant requirement or D/INV/S IDs. Distinguish input constraints, proposals, bootstrap
    assumptions and decisions explicitly made by the user.
 2. Follow only the history needed to locate the introduction or change: `git log -- <path>`,
@@ -38,7 +38,7 @@ mechanism itself is unclear; a plausible implementation does not establish its a
 Vink's foundation imports and Cantos snapshots in
 [sources](../../../docs/references/sources.md) are historical inputs. Their presence or a merged
 bootstrap commit does not accept D-02–D-12, complete S-01–S-05 or prove a production capability.
-The [bootstrap choices](../../../docs/development/README.md) record conditions for revisiting
+The [bootstrap choices](../../../docs/engineering/README.md) record conditions for revisiting
 temporary decisions; compare those conditions to the current task.
 
 ## Return the reason and its limits
@@ -46,7 +46,7 @@ temporary decisions; compare those conditions to the current task.
 Separate **recorded rationale**, **inference from code/history** and **unknown**. For each
 material reason, cite the decision section, commit/path or exact PR/comment that supports it.
 For Web styling / Tailwind v4 architecture questions, cite the owning decision record
-(`VDR-WEB-TAILWIND-FOUNDATION@r1`), [tailwind-web-foundation.md](../../../docs/development/tailwind-web-foundation.md)
+(`VDR-WEB-TAILWIND-FOUNDATION@r1`), [tailwind-web-foundation.md](../../../docs/engineering/tailwind-web-foundation.md)
 and recorded before/after measurements rather than unmeasured productivity or size claims.
 If sources disagree, explain their dates and scopes instead of silently choosing the story
 that best fits the current code. Absence of a recorded reason is not proof that none existed.

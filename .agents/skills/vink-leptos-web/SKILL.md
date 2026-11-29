@@ -5,7 +5,7 @@ description: Build or change Vink Leptos routes, browser state and the writing e
 
 # Vink Leptos web
 
-For a semantic UI change, start with the [Web mapping](../../../docs/development/web-semantics.md). Trace the confirmed fact from its owner to the native control, then test what changes after a real browser action. Keep disclosure, permissions, read failures and pending writes distinct. In a report record boolean or enumerated outcomes instead of raw DOM, AX names or input values.
+For a semantic UI change, start with the [Web mapping](../../../docs/engineering/web-semantics.md). Trace the confirmed fact from its owner to the native control, then test what changes after a real browser action. Keep disclosure, permissions, read failures and pending writes distinct. In a report record boolean or enumerated outcomes instead of raw DOM, AX names or input values.
 
 ## Choose the rendering path
 
@@ -14,8 +14,8 @@ identify how its first document and data arrive.
 
 | Path | Where the route gets its data | What to check |
 | --- | --- | --- |
-| Standalone CSR (`csr`, `mount()`) | A static document boots the router. The browser reads same-origin `/api/v1` from the API-only App. | Direct entry, loading or API failure, then the visible result after mount. Use `cargo xtask build spa` for the bundle and explicitly select the `standalone` browser scenario. [Build, API boundary and rollout](../../../docs/development/edge-frontend.md) |
-| SSR and hydration (`ssr`, then `hydrate`) | Axum provides `PublicReads` and `SiteOrigin`. Public routes using `SsrMode::Async` can set status, content and metadata in the initial HTML. The browser hydrates that DOM and makes later reads over HTTP. | Inspect the first response when changing server status, headers, metadata or no-JS content. Exercise hydration and client navigation for interactive changes. [Build and scenario catalog](../../../docs/development/scoped-workflows.md#scenario-web-và-setup) |
+| Standalone CSR (`csr`, `mount()`) | A static document boots the router. The browser reads same-origin `/api/v1` from the API-only App. | Direct entry, loading or API failure, then the visible result after mount. Use `cargo xtask build spa` for the bundle and explicitly select the `standalone` browser scenario. [Build, API boundary and rollout](../../../docs/engineering/edge-frontend-implementation.md) |
+| SSR and hydration (`ssr`, then `hydrate`) | Axum provides `PublicReads` and `SiteOrigin`. Public routes using `SsrMode::Async` can set status, content and metadata in the initial HTML. The browser hydrates that DOM and makes later reads over HTTP. | Inspect the first response when changing server status, headers, metadata or no-JS content. Exercise hydration and client navigation for interactive changes. [Build and scenario catalog](../../../docs/engineering/scoped-workflows.md#scenario-web-và-setup) |
 
 A shared route, component or browser adapter may affect both paths. Put shared DOM and fetch
 code behind `feature = "browser"`, server code behind `feature = "ssr"`, and mode-specific
@@ -37,7 +37,7 @@ Use `vink-intl` for RFC 3339 and presentation; obtain the viewer zone and reacti
 ## Place the change
 
 Select the host before editing a route or manifest. Web hosts real reader/writer operations; example fixtures belong to Preview.
-See the [Web/Preview boundary](../../../docs/development/web-preview-boundary.md).
+See the [Web/Preview boundary](../../../docs/engineering/web-preview-boundary.md).
 
 For UI changes, consume the selected [LayoutSpec](../vink-layout-spec/SKILL.md).
 If absent, complete the appropriate full/short spec and show it before editing
@@ -89,9 +89,9 @@ cursor to the beginning.
 For a new draft, the author triggers the first “Gửi”. Subsequent text edits can autosave.
 Tags have a separate version and require an explicit save. Use `EditorSession` and read
 the body through `BodySource::snapshot`. Route exits through `NavigationGuard` so the
-author can handle pending edits before leaving. [Editor data and save behavior](../../../docs/development/public-read-freshness.md#luồng-và-lifetime-hiện-hành)
+author can handle pending edits before leaving. [Editor data and save behavior](../../../docs/domains/public-reading/read-freshness.md#luồng-và-lifetime-hiện-hành)
 
-Choose the runtime surface independently of body format. The desk mounts the Document preset; the internal Comment preset shares CommonMark inline decoration and skips title/outline. See [mount options, callback ownership and teardown](../../../apps/vink-web/editor/README.md). Discussion renders a textarea in SSR and loads the Comment preset on explicit formatting. Keep browser policy and listener lifecycle in Rust; consult the [runtime script inventory](../../../docs/development/web-preview-boundary.md#script-trong-product-web) before adding a bridge.
+Choose the runtime surface independently of body format. The desk mounts the Document preset; the internal Comment preset shares CommonMark inline decoration and skips title/outline. See [mount options, callback ownership and teardown](../../../apps/vink-web/editor/README.md). Discussion renders a textarea in SSR and loads the Comment preset on explicit formatting. Keep browser policy and listener lifecycle in Rust; consult the [runtime script inventory](../../../docs/engineering/web-preview-boundary.md#script-trong-product-web) before adding a bridge.
 
 The JS editor bridge owns mount, subscriptions, selection and teardown. Preserve the editor
 instance across ordinary reactive updates; dispose listeners and timers when its owner ends.
@@ -115,7 +115,7 @@ an unkeyed write with an unknown remote result requires reconciliation, not blin
 
 ## Verification and handoff
 
-Find the journey in the [scenario catalog](../../../docs/development/scoped-workflows.md#scenario-web-và-setup).
+Find the journey in the [scenario catalog](../../../docs/engineering/scoped-workflows.md#scenario-web-và-setup).
 Follow the selected phase through [the dispatcher](../../../apps/vink-web/e2e/browser-smoke.mjs)
 to the function that exercises the behavior. Extend that assertion alongside its fixture.
 For example, the `editor` scenario calls [the autosave tests](../../../apps/vink-web/e2e/editor-autosave.mjs),

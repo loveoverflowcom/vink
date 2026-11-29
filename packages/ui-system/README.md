@@ -20,7 +20,7 @@ Enso và Leptos 0.8.
 
 [Crate Rust `vink-intl`](../vink-intl/src/lib.rs) nhận instant RFC 3339, offset, ngày dân sự hoặc thời điểm tham chiếu do caller cấp. Follow và hàng Bàn viết dùng cùng formatter số nguyên có dấu; auth, discovery và handle dùng parser millis. [Timestamp](patterns/leptos/src/timestamp.rs) giữ Leptos clock, visibility/cleanup và JS Intl/Date. CMP có renderer Kotlin riêng; chưa có binding với Rust intl.
 
-Web giữ DTO, điều hướng, quyền, vòng đời request và múi giờ của báo cáo. [Work Views](../../docs/architecture/work-views.md) giữ threshold đã validate và cửa sổ 24 giờ ở crate policy của feature. Reader và giải thích dùng cùng threshold; Web truyền mili giây cho formatter, App áp dụng cửa sổ đếm.
+Web giữ DTO, điều hướng, quyền, vòng đời request và múi giờ của báo cáo. [Work Views](../../docs/domains/work-views/specification.md) giữ threshold đã validate và cửa sổ 24 giờ ở crate policy của feature. Reader và giải thích dùng cùng threshold; Web truyền mili giây cho formatter, App áp dụng cửa sổ đếm.
 
 ## Owner map
 
@@ -37,7 +37,7 @@ Web giữ DTO, điều hướng, quyền, vòng đời request và múi giờ c�
 Một role chỉ có một owner. `apps/vink-web/style/vink.css` không còn khai báo giá trị token: build
 biên dịch `tailwind-theme.css` (`@theme inline`) + `tokens.css` (sinh), CSS legacy theo layer và
 utilities đã allowlist qua `packages/ui-system/leptos/tailwind/{web,preview}.css` thành `/pkg/vink.css`
-(Web) và `vink-preview.css` (app Preview, đọc `style/preview.css` và source của `apps/vink-preview/leptos`). Xem [nền tảng Tailwind Web](../../docs/development/tailwind-web-foundation.md).
+(Web) và `vink-preview.css` (app Preview, đọc `style/preview.css` và source của `apps/vink-preview/leptos`). Xem [nền tảng Tailwind Web](../../docs/engineering/tailwind-web-foundation.md).
 
 ```text
 shared/tokens.json + preview-catalog.json + fixtures/ + icons.json   (không runtime, không backend)
@@ -50,7 +50,7 @@ preview = public API của renderer; không clone component, không DOM chung v�
 
 ## Lệnh
 
-Nguồn lệnh duy nhất vẫn là [docs/development](../../docs/development/README.md); tóm tắt:
+Nguồn lệnh duy nhất vẫn là [docs/engineering](../../docs/engineering/README.md); tóm tắt:
 
 | Lệnh | Việc |
 | --- | --- |
@@ -119,7 +119,7 @@ Tóm tắt khác biệt có chủ đích giữa hai renderer:
 Leptos `SelectVariant::Inset16` là opt-in geometry cho consumer #262: icon 16 CSS px,
 inset inline-end 16px, text reserve 52px; `Standard` giữ 18/12/38px của #135.
 Gallery `field.select` có thêm mẫu định dạng được đánh dấu `[Mẫu]`; nó chỉ phát callback,
-không đại diện capability Markdown của App. Xem [LayoutSpec và ranh giới tích hợp](../../docs/design/editor-format-picker-262.md).
+không đại diện capability Markdown của App. Xem [LayoutSpec và ranh giới tích hợp](../../docs/domains/writing/format-picker-design.md).
 
 ## Shell và điều hướng UIS-04
 
@@ -160,7 +160,7 @@ Contract, LayoutSpec và owner: [shared/navigation.md](shared/navigation.md). Kh
 6. **UIS-06 (#24):** [API admission map](shared/api-coverage.json), scan style/dependency,
    specimens CMP chung và native diagnostic hosts; [hướng dẫn mở rộng](EXTENDING.md),
    [compatibility](shared/compatibility.md). Lệnh native và prerequisites ở
-   [development](../../docs/development/README.md#host-chẩn-đoán-ui-native).
+   [development](../../docs/engineering/README.md#host-chẩn-đoán-ui-native).
    Đổi `version` trong `tokens.json` theo semver khi đổi/xóa role (major), thêm role (minor), sửa
    giá trị không đổi nghĩa (patch); generator in phiên bản vào mọi file sinh ra.
 

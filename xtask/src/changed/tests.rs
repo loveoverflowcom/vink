@@ -65,7 +65,10 @@ fn matrix() -> Vec<Case> {
         // Docs-only: static docs, nothing compiled.
         c(
             &[
-                "docs/development/scoped-workflows.md",
+                "docs/engineering/scoped-workflows.md",
+                "docs/domains/reputation/specification.md",
+                "docs/product/requirements.md",
+                "docs/decisions/proposals/reputation/VDR-REPUTATION.r1.toml",
                 ".agents/skills/vink-engineering/references/verification.md",
                 "packages/ui-system/EXTENDING.md",
             ],
@@ -77,6 +80,12 @@ fn matrix() -> Vec<Case> {
                 "verify quick",
                 "verify check xtask --target all-targets",
             ],
+            false,
+        ),
+        c(
+            &["decisions/proposals/VDR-REPUTATION.r1.toml"],
+            &["verify static repo"],
+            &["verify postgres", "verify web"],
             false,
         ),
         // CSS-only: Tailwind/tokens guards and every Web route; no database lane.
@@ -587,7 +596,7 @@ fn matrix_selects_required_checks_and_keeps_narrow_changes_narrow() {
 fn narrow_inputs_select_exactly_their_owner() {
     for (path, expected) in [
         (
-            "docs/development/feature-map.md",
+            "docs/engineering/feature-map.md",
             &["verify static docs"][..],
         ),
         (

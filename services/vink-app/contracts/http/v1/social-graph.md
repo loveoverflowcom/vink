@@ -3,7 +3,7 @@
 Từ bút danh trên WorkCard, Reader, bình luận hoặc ngữ cảnh trả lời, Web mở `/@handle` từ
 ref công khai của đúng tác giả. Card có đích tác phẩm riêng để hai link đều dùng được bằng
 bàn phím. Người chưa có bài vẫn có Profile. Các ma trận là hợp đồng đích của #288. Hai phần cuối ghi các đường HTTP đã nối.
-Owner và chuyển trạng thái nằm ở [đặc tả liên miền](../../../../../docs/architecture/social-graph.md).
+Owner và chuyển trạng thái nằm ở [đặc tả liên miền](../../../../../docs/domains/social-graph/architecture.md).
 
 ## Ma trận quyền và hành động
 
@@ -255,4 +255,4 @@ trang đầu. Lỗi kho hoặc cổng backfill chưa mở trả `503`. Mọi k�
 Projection lấy hồ sơ còn Handle trong một snapshot. Khách và thành viên nhận cùng
 danh sách, thứ tự và cursor. Client hydrate nút Theo dõi từ API membership riêng của
 Graph #294. Kết quả công khai chỉ chứa `pen_name`, `handle`, `href` và cursor trang
-nếu có. Đặc tả lựa chọn sản phẩm nằm ở [SOC-OPEN-05/06](../../../../../docs/architecture/social-graph.md#lựa-chọn-sản-phẩm-và-phụ-thuộc).
+nếu có. Đặc tả lựa chọn sản phẩm nằm ở [SOC-OPEN-05/06](../../../../../docs/domains/social-graph/architecture.md#lựa-chọn-sản-phẩm-và-phụ-thuộc).

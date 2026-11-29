@@ -1,8 +1,8 @@
 //! Work views ("Lượt xem", #341): the pure write rule of VIEW-01, 03..06, 08, 10 and 11 under
-//! `VDR-WORK-VIEWS@r1` (docs/architecture/work-views.md). The production caller is the
+//! `VDR-WORK-VIEWS@r1` (docs/domains/work-views/specification.md). The production caller is the
 //! `PgStore` transaction (`persistence/work_view.rs`), which loads the facts under locks, calls
 //! [`decide_view`] and applies exactly the decision returned here; runtime status and evidence
-//! live in docs/development/work-views.md. What the author is told from the stored totals (#342)
+//! live in docs/domains/work-views/implementation.md. What the author is told from the stored totals (#342)
 //! is the separate read rule in [`count`].
 //!
 //! **What is decided.** One event is one displayed public body in one tab (#343 emits it). Two

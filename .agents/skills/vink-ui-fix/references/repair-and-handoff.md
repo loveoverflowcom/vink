@@ -37,8 +37,8 @@ sở hữu pure save-state/leave machine; `src/document.rs` và `src/document/ma
 Các owner khác phải được trace từ caller, không đoán từ screenshot.
 
 Vink tại snapshot có các lane và lệnh phạm vi tại
-[scoped workflows](../../../../docs/development/scoped-workflows.md) (`verify web --scenario …`,
-`verify preview`); đọc lại command owner và [local-budget](../../../../docs/development/local-resource-budget.md)
+[scoped workflows](../../../../docs/engineering/scoped-workflows.md) (`verify web --scenario …`,
+`verify preview`); đọc lại command owner và [local-budget](../../../../docs/engineering/local-resource-budget.md)
 trước khi thực thi (lưu ý lane Web/CMP nằm ngoài `local-budget`):
 
 | Thay đổi | Check phù hợp | Không được gọi là chứng minh |

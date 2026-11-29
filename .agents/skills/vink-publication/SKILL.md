@@ -5,15 +5,15 @@ description: Implement or review Vink literary revisions, audiences, moderation 
 
 # Vink publication and moderation
 
-Read [requirements](../../../prd/requirements.md): WR-03, PUB-01–PUB-07, AUD-01/02, MOD-01–MOD-15,
+Read [requirements](../../../docs/product/requirements.md): WR-03, PUB-01–PUB-07, AUD-01/02, MOD-01–MOD-15,
 COM-01–COM-04 and COM-09–COM-11 (`ED-02` magazine curation and `WR-04` multi-chapter works are
-`DEFERRED` since 10/11/2026). Resolve the relevant USER and O IDs in the [TOML registry](../../../decisions/README.md). Read the
-[publication/moderation target](../../../docs/architecture/publication-moderation.md),
-[decision log](../../../docs/architecture/decisions.md) and the owning registries:
-[product-decisions-registry](../../../docs/development/product-decisions-registry.md),
-[publication-core](../../../docs/development/publication-core.md),
-[moderation-core](../../../docs/development/moderation-core.md) and
-[publication-runtime](../../../docs/development/publication-runtime.md).
+`DEFERRED` since 10/11/2026). Resolve the relevant USER and O IDs in the [TOML registry](../../../docs/decisions/README.md). Read the
+[publication/moderation target](../../../docs/domains/moderation/publication-moderation.md),
+[decision log](../../../docs/architecture/decision-log.md) and the owning registries:
+[product-decisions-registry](../../../docs/decisions/product-decision-coverage.md),
+[publication-core](../../../docs/domains/publication/core.md),
+[moderation-core](../../../docs/domains/moderation/core.md) and
+[publication-runtime](../../../docs/domains/publication/implementation.md).
 Use [vink-engineering](../vink-engineering/SKILL.md) for boundaries and verification.
 
 Resolve each decision ID at the task checkout before sending a question to the owner. Use
@@ -71,18 +71,18 @@ the job as retryable or `NeedsAdmin` without publishing (`MOD-08`).
 An author can file a work appeal against an evaluator or moderator rejection through the API.
 The appeal binds the exact revision and decision version. An admin can uphold or reverse it. Recheck
 current publish intent before restoring a pointer. Recording an appeal and delivering a
-notification are separate events. See the [appeals contract and Web flows](../../../docs/development/moderation-runtime.md#6-phản-đối-quyết-định-tác-phẩm-mod-10).
+notification are separate events. See the [appeals contract and Web flows](../../../docs/domains/moderation/implementation.md#6-phản-đối-quyết-định-tác-phẩm-mod-10).
 
 ## Reader and discussion access
 
-Use the work's `WorkAccessPlan` and the [discussion visibility rules](../../../docs/architecture/discussion-ownership.md)
+Use the work's `WorkAccessPlan` and the [discussion visibility rules](../../../docs/domains/discussion/ownership.md)
 together. Check the actor, whether the work was ever public and what happened to its public revision.
 
 - **Author switches a published work to private.** `GET /api/v1/works/{id}/reader` returns
   the `hidden` projection. The old Reader page serves the hidden notice and eligible comments
   (HTTP 200, `no-store`, `noindex` on SSR). Omit the author's name, title, body and tags.
   Comment writers may remove their own comments. Block new comments and replies.
-- **Moderator or admin rejects the public revision.** Apply [O-17@r2](../../../decisions/signoffs/O-17.r2.toml)
+- **Moderator or admin rejects the public revision.** Apply [O-17@r2](../../../docs/decisions/signoffs/publication/O-17.r2.toml)
   (`PRODUCT_CONFIRMED`). The Reader keeps the author's name and eligible comments with the
   review-withdrawn notice. Withhold the rejected text and metadata.
 - **Deletion and removal.** In core, author deletion of a public or author-hidden work
@@ -90,8 +90,8 @@ together. Check the actor, whether the work was ever public and what happened to
   work and deletion of a never-public work make the old URL and thread unavailable (`PUB-05`).
   Preserve comment records across work lifecycle changes.
 
-Check the [runtime contract for the old URL](../../../docs/development/moderation-runtime.md#5-trang-ở-url-cũ-o-17r2)
-for endpoint responses, and [publication core](../../../docs/development/publication-core.md) for
+Check the [runtime contract for the old URL](../../../docs/domains/moderation/implementation.md#5-trang-ở-url-cũ-o-17r2)
+for endpoint responses, and [publication core](../../../docs/domains/publication/core.md) for
 which deletion paths have adapters.
 
 ## Focused acceptance

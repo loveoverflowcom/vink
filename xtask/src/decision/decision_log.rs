@@ -18,7 +18,7 @@ use super::{
 use crate::checks::sha256_hex;
 
 pub(super) const GROUP_ID: &str = "DECISION-LOG-20261111";
-pub(super) const FILE: &str = "decisions/decision-log-20261111.toml";
+pub(super) const FILE: &str = "docs/decisions/decision-log-20261111.toml";
 // develop after #166 merged the TOML registry; the D-log and ADRs below are read at this commit.
 pub(super) const COMMIT: &str = "73ab92f0064674833ec31bc7533b210149b26b79";
 // Independent of the editable TOML. Review changes to this pin and to SPECS together.

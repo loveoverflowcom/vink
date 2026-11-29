@@ -16,18 +16,18 @@ When selectors or their callers change, update the diff mapping and its owner fi
 
 | Information | Owner |
 | --- | --- |
-| User journey, route, preconditions, observable states, check coverage | [Feature map](../../../docs/development/feature-map.md) |
-| Developer environment and setup | [Development guide](../../../docs/development/README.md) |
-| Command syntax, defaults, dependencies and execution scope | [Scoped workflows](../../../docs/development/scoped-workflows.md) |
-| Host admission, resource limits and artifact lifecycle | [Local resource budget](../../../docs/development/local-resource-budget.md) |
+| User journey, route, preconditions, observable states, check coverage | [Feature map](../../../docs/engineering/feature-map.md) |
+| Developer environment and setup | [Development guide](../../../docs/engineering/README.md) |
+| Command syntax, defaults, dependencies and execution scope | [Scoped workflows](../../../docs/engineering/scoped-workflows.md) |
+| Host admission, resource limits and artifact lifecycle | [Local resource budget](../../../docs/engineering/local-resource-budget.md) |
 | Executable commands and process setup | [xtask](../../../xtask/src/main.rs), [web runner](../../../xtask/src/web.rs), [Tailwind compiler](../../../xtask/src/tailwind.rs), [UI token/API guard](../../../xtask/src/ui_qualification.rs), [CI](../../../.github/workflows/ci.yml) |
-| Web CSS/WASM/SSR baseline & Tailwind rollout evidence | [Web perf baseline](../../../docs/development/web-perf-baseline.md), [Tailwind Web foundation](../../../docs/development/tailwind-web-foundation.md), [perf harness](../../../apps/vink-web/e2e/web-perf-baseline.mjs) |
+| Web CSS/WASM/SSR baseline & Tailwind rollout evidence | [Web perf baseline](../../../docs/engineering/web-performance-baseline.md), [Tailwind Web foundation](../../../docs/engineering/tailwind-web-foundation.md), [perf harness](../../../apps/vink-web/e2e/web-perf-baseline.mjs) |
 | Which evidence a claim requires; result vocabulary | [Verification guide](../vink-engineering/references/verification.md) |
-| UI review criteria, visual reference classes, fix-round budget, five-dimension result table | [UX quality](../vink-ui-design/references/ux-quality.md); approved references in the [visual anchor register](../../../docs/design/visual-anchors.md) |
+| UI review criteria, visual reference classes, fix-round budget, five-dimension result table | [UX quality](../vink-ui-design/references/ux-quality.md); approved references in the [visual anchor register](../../../docs/design-system/visual-anchors.md) |
 | UI capture bundle, optional anchor measurements | [Evidence contract](../vink-ui-capture/references/evidence-contract.md); captures on Drive, raw outputs in CI artifacts |
-| Product acceptance, domain specs and decision registries | [Requirements](../../../prd/requirements.md), [decision log](../../../docs/architecture/decisions.md), [product-decisions-registry](../../../docs/development/product-decisions-registry.md) via [vink-specify](../vink-specify/SKILL.md) |
+| Product acceptance, domain specs and decision registries | [Requirements](../../../docs/product/requirements.md), [decision log](../../../docs/architecture/decision-log.md), [product-decisions-registry](../../../docs/decisions/product-decision-coverage.md) via [vink-specify](../vink-specify/SKILL.md) |
 
-Use the [TOML registry](../../../decisions/README.md) for migrated decision status.
+Use the [TOML registry](../../../docs/decisions/README.md) for migrated decision status.
 Reference freshness and semantic/test coverage need their own evidence.
 
 The map is an index into source/tests, not another command manual or a permanent green status
@@ -36,7 +36,7 @@ board. A test's presence is coverage intent; only a run on identified inputs is 
 ## Reconcile a bounded slice
 
 Classify assertions and artifacts by owner. Move assertions with the fixture; retain product checks for removed routes and assets.
-See the [Web/Preview boundary](../../../docs/development/web-preview-boundary.md).
+See the [Web/Preview boundary](../../../docs/engineering/web-preview-boundary.md).
 
 1. Identify the changed feature or unreliable check and pin branch/SHA plus relevant local
    changes. For a general refresh, enumerate current routes, HTTP contracts and command owners

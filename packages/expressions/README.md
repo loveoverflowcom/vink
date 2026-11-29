@@ -2,7 +2,7 @@
 
 Owner của **asset identity và policy phát**, không sở hữu bình luận, reaction hay sticker đã lưu.
 Pilot của [#25](https://github.com/loveoverflowcom/vink/issues/25); tích hợp composer ở #45,
-reference/persistence ở #43. [HOW/WHY, LayoutSpec, registry và giới hạn](../../docs/development/expressions.md).
+reference/persistence ở #43. [HOW/WHY, LayoutSpec, registry và giới hạn](../../docs/domains/expressions/implementation.md).
 
 - `shared/catalog.json`: nguồn duy nhất của 16 asset, Unicode/lookup sequences, nhãn/alias Việt,
   category, kích thước, poster/animation, nguồn/revision/hash, giấy phép và ghi công.
@@ -13,7 +13,7 @@ reference/persistence ở #43. [HOW/WHY, LayoutSpec, registry và giới hạn](
   Admission đồng thời giữ reservation trong một owner; release/cancel/dispose không đếm âm.
 - `behavior/`: Quint canonical, trace replay vào Rust, negative control thiếu guard.
 - `kani/`: manifest độc lập trỏ **đúng thư viện production**, tương thích compiler Kani;
-  không sao chép reducer. Lệnh/version/bounds nằm trong [development guide](../../docs/development/README.md#kani).
+  không sao chép reducer. Lệnh/version/bounds nằm trong [development guide](../../docs/engineering/README.md#kani).
 
 Google hiện phát animation qua CDN `latest`, không công bố commit bất biến trong endpoint đó.
 Revision animation của pilot là **snapshot nội dung**: Last-Modified 16/09/2026, hash từng file và

@@ -26,14 +26,14 @@ update in the prompt's scope.
   Read an issue/PR's current state and head when it is part of the task. Do not infer live
   status from a remembered conversation or an imported research document.
 - Read requirements and D/INV/S IDs nearest the outcome. For migrated decisions, resolve the
-  [TOML registry](../../../decisions/README.md) at the task checkout. Include relevant ID/revision,
+  [TOML registry](../../../docs/decisions/README.md) at the task checkout. Include relevant ID/revision,
   status, source and snapshot in the handoff. Keep user decisions, proposals,
   implemented facts and runtime evidence separate. The foundation's Cantos/Discourse source
   snapshots are research provenance, not the coder's runtime versions; Discourse is not part of
   Vink's runtime since 03/11/2026.
 - Check illustrative paths against the checkout. Select VERIFY commands from
-  [docs/development](../../../docs/development/README.md) or the
-  [scoped workflow guide](../../../docs/development/scoped-workflows.md). If source access is
+  [docs/engineering](../../../docs/engineering/README.md) or the
+  [scoped workflow guide](../../../docs/engineering/scoped-workflows.md). If source access is
   missing, identify the gap and the discovery the receiving agent can do.
 
 ## Choose the prompt shape

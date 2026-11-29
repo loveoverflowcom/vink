@@ -1,6 +1,6 @@
 # Contract component nền (UIS-02)
 
-Action surfaces #224 có proposal kỹ thuật [VDR-ACTION-SURFACES@r1](../../../decisions/proposals/VDR-ACTION-SURFACES.r1.toml) **PENDING**, với căn cứ tại `6e07806`. Primitive đã có ở hai renderer; adoption Web #225 được triển khai sau đó trong #244, giữ trạng thái thiết kế và visual evidence riêng.
+Action surfaces #224 có proposal kỹ thuật [VDR-ACTION-SURFACES@r1](../../../docs/decisions/proposals/ui-system/VDR-ACTION-SURFACES.r1.toml) **PENDING**, với căn cứ tại `6e07806`. Primitive đã có ở hai renderer; adoption Web #225 được triển khai sau đó trong #244, giữ trạng thái thiết kế và visual evidence riêng.
 
 **Trạng thái:** UIS-02/06 ([#20](https://github.com/loveoverflowcom/vink/issues/20)) — đã triển khai ở
 cả hai renderer, đăng ký trong cả hai preview với trạng thái `implemented-unverified`. UIS-05 (#23)
@@ -8,7 +8,7 @@ cả hai renderer, đăng ký trong cả hai preview với trạng thái `implem
 nghĩa dùng chung: Leptos (`vink-ui`) và CMP (`:ui`) giữ **cùng tên, props, sự kiện, owner và trạng
 thái không hỗ trợ**, không cần cùng DOM/cây Compose.
 
-Trên Leptos Web, truy từ các contract này đến caller, tên/trạng thái mà Chrome tính và phép kiểm tại [bản đồ Semantic UI](../../../docs/development/web-semantics.md).
+Trên Leptos Web, truy từ các contract này đến caller, tên/trạng thái mà Chrome tính và phép kiểm tại [bản đồ Semantic UI](../../../docs/engineering/web-semantics.md).
 
 UIS-05 bổ sung seam cho consumer thật, không đổi owner dữ liệu: Web `Link.href` nhận
 `Signal<String>` (chuỗi tĩnh vẫn dùng được), URL không hợp lệ thành anchor không có href;
@@ -25,7 +25,7 @@ focus của host; vẫn một target và chặn activation khi disabled/pending.
 | `NotFoundContent`, `ExploreRecovery` | Product Web. Route cung cấp href. SVG Explore trang trí đứng trước tên đích trong cùng link tonal. |
 | `DiscoveryFilters` | Product Web. Catalog động và link GET một thẻ trong Dialog/Sheet hoặc details trước hydration. |
 
-[LayoutSpec recovery](../../../docs/design/notifications.md) · [LayoutSpec filter](../../../docs/design/redesign-r4/layout-spec.md#4-khám-phá).
+[LayoutSpec recovery](../../../docs/domains/notifications/design.md) · [LayoutSpec filter](../../../docs/design-system/application-layout.md#4-khám-phá).
 
 ## Nguyên tắc chung
 
@@ -108,7 +108,7 @@ Bar là Web-only, chưa tuyên bố parity/native qualification.
 Surface R5.1 (#90) thay phần label của Web Bar: native label visually-hidden, placeholder
 và query cùng một dòng; chỉ kính lúp/input/conditional clear trong shell. Scope ngắn ở
 help ngoài shell. ExternalLabel mặc định và các field khác không đổi. WorkCard/DraftRow
-dùng tonal surface và gap thay rules; ListEnd bỏ pseudo rules. [Delta hiện hành](../../../docs/design/search-r5.md).
+dùng tonal surface và gap thay rules; ListEnd bỏ pseudo rules. [Delta hiện hành](../../../docs/domains/discovery/search-design.md).
 
 Web support API chung: `PlainTooltip { id, text, children }` chứa text thuần; trigger
 giữ tên riêng và tham chiếu ID bằng `aria-describedby`. Hover/focus duy trì (focus tự cuộn được đặt lại vị trí; Escape không tự mở lại), tooltip chỉ nhận pointer sau khi đã đặt đúng vị trí để không chặn click action. Pointer
@@ -139,7 +139,7 @@ không shadow vẽ viền. Nút trailing chỉ vẽ focus của chính nó. Acti
 flush; Outlined vẫn có API riêng. CMP tắt cả bốn indicator Material, một border trên native
 TextField là perimeter duy nhất. Chỉ focus của text control kích hoạt perimeter, không dùng
 focus-within của parent cho trailing action. Forced-colors được thêm stroke hệ thống và giữ
-focus; không có chuyển động nhãn custom. [Auth Web R3](../../../docs/design/auth-password-web.md)
+focus; không có chuyển động nhãn custom. [Auth Web R3](../../../docs/domains/accounts/password-authentication-design.md)
 chọn nền và một nét nhận biết ở trạng thái nghỉ trong form Auth. Recipe mặc định giữ
 nguyên cho TextField, TextArea, Select và SearchField.
 
@@ -225,7 +225,7 @@ chặn/chưa rõ, phát lại đúng trạng thái đang hiện, hoặc uncertai
 Tương quan CHOICE-10: primitive chỉ trình bày hướng A (pending + xác nhận sau ACK/readback). Hướng
 B (optimistic có nhãn pending) cần một phase mới và `toggle-contract-v2`, không giả bằng cách
 truyền `On` trước khi owner xác nhận. Lát adapter Web đã chốt CHOICE-10 **A** cho sản phẩm
-([decision record](../../../docs/architecture/literary-endorsement.md#lát-web-adapter-wp-04-06112026)).
+([decision record](../../../docs/domains/literary-endorsement/architecture.md#lát-web-adapter-wp-04-06112026)).
 
 ## Props, sự kiện và trạng thái
 
@@ -338,7 +338,7 @@ không còn composition, callback của caller nhận action một lần; thiế
 IME chuẩn. Search giữ Search/onSubmit, clear phát empty một lần rồi focus input. Không trim,
 normalize hay round-trip TextFieldValue. FilterChip đổi màu bằng effects token, semantics selected
 và callback cập nhật ngay; reduced/inactive snap, không scale vùng chạm.
-[LayoutSpec, target-specific API và evidence](../../../docs/design/ui-interaction-foundation.md).
+[LayoutSpec, target-specific API và evidence](../../../docs/design-system/interaction-foundation.md).
 
 ## Phân cấp hành động và surface opt-in (#224)
 
@@ -391,6 +391,6 @@ Light/dark ở 100% và text200; text200 là multiplier preview, không phải O
 
 Specimens mới: `action.icon-button/surfaces`, `action.toggle-action/surfaces`,
 `action.toggle-action/tonal-lifecycle`, `action.toggle-action/tonal-long-label` ở cả renderer.
-Icon/toggle app consumer vẫn dùng `ActionSurface::Standard`; [#226](../../../docs/design/action-surfaces-reader-discussion-226.md)
+Icon/toggle app consumer vẫn dùng `ActionSurface::Standard`; [#226](../../../docs/design-system/reader-and-discussion-actions.md)
 chưa opt-in. #225 đã dùng `ButtonVariant::Filled/Tonal`
 và `RefreshAction.tonal` trong #244; không đồng nhất adoption Button với toggle surface mới.

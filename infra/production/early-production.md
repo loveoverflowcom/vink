@@ -1,6 +1,6 @@
 # Chọn cách deploy Vink production
 
-Áp dụng cho website trước cutover SPA, với Pages phục vụ asset và VPS chạy App, Identity, Worker cùng Notifications nếu đã kích hoạt. Mỗi lần phát hành chọn đường đi theo **SHA đang phục vụ** và **SHA trong receipt GHCR**. Quyết định ưu tiên phát hành sớm đã được ghi ở [VDR-EARLY-PRODUCTION-RELEASE@r1](../../decisions/signoffs/VDR-EARLY-PRODUCTION-RELEASE.r1.toml). Tên chế độ dưới đây dùng trong sổ vận hành. Controller hiện dùng các cờ ở cột cuối.
+Áp dụng cho website trước cutover SPA, với Pages phục vụ asset và VPS chạy App, Identity, Worker cùng Notifications nếu đã kích hoạt. Mỗi lần phát hành chọn đường đi theo **SHA đang phục vụ** và **SHA trong receipt GHCR**. Quyết định ưu tiên phát hành sớm đã được ghi ở [VDR-EARLY-PRODUCTION-RELEASE@r1](../../docs/decisions/signoffs/platform/VDR-EARLY-PRODUCTION-RELEASE.r1.toml). Tên chế độ dưới đây dùng trong sổ vận hành. Controller hiện dùng các cờ ở cột cuối.
 
 | Chế độ | Khi nào chọn | Backup và cách chạy hôm nay |
 | --- | --- | --- |

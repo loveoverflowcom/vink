@@ -1,7 +1,7 @@
 # Fixture Lượt xem — #341
 
-[Luật](../../../../../docs/architecture/work-views.md) và
-[hiện trạng, hợp đồng cho #342/#343](../../../../../docs/development/work-views.md#7-đường-ghi-341).
+[Luật](../../../../../docs/domains/work-views/specification.md) và
+[hiện trạng, hợp đồng cho #342/#343](../../../../../docs/domains/work-views/implementation.md#7-đường-ghi-341).
 Dữ liệu kiểm thử của đường ghi; không phải payload HTTP. Thời gian là UTC, ngày của tổng theo
 ngày tính theo `Asia/Ho_Chi_Minh`.
 

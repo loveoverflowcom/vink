@@ -7,8 +7,8 @@ description: Implement or refactor Vink domain logic, Axum APIs, PostgreSQL pers
 
 Read [AGENTS.md](../../../AGENTS.md), the [documentation map](../../../docs/README.md),
 the task's requirement IDs and actual code before editing. The skeleton's layout, commands and
-limits are in [docs/development](../../../docs/development/README.md); the
-[tech stack](../../../docs/architecture/tech-stack.md) remains a conditional recommendation.
+limits are in [docs/engineering](../../../docs/engineering/README.md); the
+[tech stack](../../../docs/architecture/technology-stack.md) remains a conditional recommendation.
 Do not copy Cantos runtime assumptions or create infrastructure to satisfy this skill.
 
 ## Where code lives
@@ -16,15 +16,15 @@ Do not copy Cantos runtime assumptions or create infrastructure to satisfy this 
 | Responsibility | Owner today |
 | --- | --- |
 | Pure rules (canonical document `{format, source}`, format-aware title, draft version, content hash) | `services/vink-app/src/domain/` — no Axum, SQLx, Leptos or tokio imports |
-| Discussion decisions (two tiers, body, lifecycle, comments mode, permissions, visibility, idempotency, paging) | `services/vink-app/src/domain/discussion.rs` + `domain/discussion/`; [ADR](../../../docs/architecture/discussion-ownership.md), [registry](../../../docs/development/discussion-core.md) |
-| Literary endorsement decisions (LVE #73: work revision/root/reply, accepted order, receipts) | `services/vink-app/src/domain/endorsement.rs` + `domain/endorsement/`; [decision record](../../../docs/architecture/literary-endorsement.md), [registry](../../../docs/development/endorsement-core.md); use cases, routes and `PgStore` adapter: [runtime](../../../docs/development/literary-endorsement-runtime.md) |
-| Work taxonomy (#95: Vietnamese label/slug/search key, curated catalog, draft tags, metadata snapshot) | `services/vink-app/src/domain/taxonomy.rs` + `domain/taxonomy/`; [decision record](../../../docs/architecture/work-taxonomy.md), [registry](../../../docs/development/taxonomy-core.md); PostgreSQL adapter: [storage](../../../docs/development/taxonomy-postgres.md) (#96); catalog use cases, HTTP routes, `vink-app tag` and audit: [API](../../../docs/development/taxonomy-api.md) (#97) |
-| Publication, moderation and tombstone decisions (#150, #151, #157, #158; ADMIN-MODERATION-20261111 governance pure core in `domain/moderation/`) | `services/vink-app/src/domain/publication.rs`, `domain/moderation.rs` + `domain/moderation/`; [publication-core](../../../docs/development/publication-core.md), [moderation-core](../../../docs/development/moderation-core.md); persistence/API (#158): [publication-runtime](../../../docs/development/publication-runtime.md) |
+| Discussion decisions (two tiers, body, lifecycle, comments mode, permissions, visibility, idempotency, paging) | `services/vink-app/src/domain/discussion.rs` + `domain/discussion/`; [ADR](../../../docs/domains/discussion/ownership.md), [registry](../../../docs/domains/discussion/core.md) |
+| Literary endorsement decisions (LVE #73: work revision/root/reply, accepted order, receipts) | `services/vink-app/src/domain/endorsement.rs` + `domain/endorsement/`; [decision record](../../../docs/domains/literary-endorsement/architecture.md), [registry](../../../docs/domains/literary-endorsement/core.md); use cases, routes and `PgStore` adapter: [runtime](../../../docs/domains/literary-endorsement/implementation.md) |
+| Work taxonomy (#95: Vietnamese label/slug/search key, curated catalog, draft tags, metadata snapshot) | `services/vink-app/src/domain/taxonomy.rs` + `domain/taxonomy/`; [decision record](../../../docs/domains/discovery/taxonomy.md), [registry](../../../docs/domains/discovery/taxonomy-core.md); PostgreSQL adapter: [storage](../../../docs/domains/discovery/taxonomy-storage.md) (#96); catalog use cases, HTTP routes, `vink-app tag` and audit: [API](../../../docs/domains/discovery/taxonomy-api.md) (#97) |
+| Publication, moderation and tombstone decisions (#150, #151, #157, #158; ADMIN-MODERATION-20261111 governance pure core in `domain/moderation/`) | `services/vink-app/src/domain/publication.rs`, `domain/moderation.rs` + `domain/moderation/`; [publication-core](../../../docs/domains/publication/core.md), [moderation-core](../../../docs/domains/moderation/core.md); persistence/API (#158): [publication-runtime](../../../docs/domains/publication/implementation.md) |
 | Use cases, actor checks, storage ports | `services/vink-app/src/application/` |
 | SQL, transactions, constraint classification | `services/vink-app/src/persistence/` (`postgres.rs`, `discussion.rs`, `publication.rs`, `taxonomy.rs`) and `migrations/` |
 | Pools, migration lifecycle, schema state, connection-error classes | `packages/store-postgres/` (caller supplies its `Migrator`; no business SQL) |
 | PostgreSQL container, owner databases, migrator/runtime roles | `services/postgres/` (`provision.sh`, runbook) |
-| Authentication facts (native email-code + username/password backend #152, password enrollment #168; D-05 Provisional), Identity migrations, private contract | `services/vink-identity/` (`password.rs`, `accounts.rs`) and `contracts/rpc/v1/`; never imported by `vink-app` ([ADR](../../../docs/architecture/auth-authority.md)) |
+| Authentication facts (native email-code + username/password backend #152, password enrollment #168; D-05 Provisional), Identity migrations, private contract | `services/vink-identity/` (`password.rs`, `accounts.rs`) and `contracts/rpc/v1/`; never imported by `vink-app` ([ADR](../../../docs/domains/accounts/authentication-authority.md)) |
 | HTTP API v1, health, Origin check, SSR host | `services/vink-app/src/http/` |
 | Canonical API contract and fixtures | `services/vink-app/contracts/http/v1/` |
 | Principal resolution seam; App's Identity client | `services/vink-app/src/identity/` (async resolver: principal / anonymous / unavailable) |
@@ -75,7 +75,7 @@ For a small change, a sentence is enough. For several durable claims, use a shor
 ## PostgreSQL and external effects
 
 Use the ownership and transaction rules in
-[tech stack](../../../docs/architecture/tech-stack.md), especially content, jobs and discussion.
+[tech stack](../../../docs/architecture/technology-stack.md), especially content, jobs and discussion.
 For a persistent change, identify the constraint or conditional write that enforces it under
 concurrency; a read-then-write check outside a transaction does not provide that guarantee.
 `PgStore::save_draft` is the reference pattern: owner and version sit in the UPDATE predicate,
