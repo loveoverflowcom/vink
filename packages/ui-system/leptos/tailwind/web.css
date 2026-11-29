@@ -17,13 +17,13 @@
 @import "../style/tailwind-theme.css";
 @import "../style/tokens.css" layer(base);
 @import "../style/vink-ui.css" layer(legacy);
-@import "../../../vink-patterns/leptos/patterns.css" layer(legacy);
+@import "../../patterns/leptos/patterns.css" layer(legacy);
 @import "../../../../apps/vink-web/style/vink.css" layer(legacy);
 @import "tailwindcss/utilities.css" layer(utilities) source(none);
 
 @source "../../../../apps/vink-web/src";
 @source "../src";
-@source "../../../vink-patterns/leptos/src";
+@source "../../patterns/leptos/src";
 
 /* Unlayered CodeMirror 6 host overrides: must stay outside `@layer legacy` to outrank CodeMirror's
  * runtime-injected unlayered `style-mod` base theme (e.g. `.cm-editor.cm-focused` dotted outline). */

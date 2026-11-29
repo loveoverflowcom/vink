@@ -28,13 +28,14 @@ pub enum UnitOwner {
     Notifications,
     Ui,
     Patterns,
+    Intl,
     Expressions,
     Markdown,
     Preview,
     WorkViews,
 }
 impl UnitOwner {
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::App,
         Self::Identity,
         Self::Store,
@@ -43,6 +44,7 @@ impl UnitOwner {
         Self::Notifications,
         Self::Ui,
         Self::Patterns,
+        Self::Intl,
         Self::Expressions,
         Self::Markdown,
         Self::Preview,
@@ -59,6 +61,7 @@ impl UnitOwner {
             Self::Notifications => "notifications",
             Self::Ui => "ui",
             Self::Patterns => "patterns",
+            Self::Intl => "intl",
             Self::Expressions => "expressions",
             Self::Markdown => "markdown",
             Self::Preview => "preview",
@@ -94,6 +97,7 @@ impl UnitOwner {
             Self::Notifications => "vink-notifications",
             Self::Ui => "vink-ui",
             Self::Patterns => "vink-patterns",
+            Self::Intl => "vink-intl",
             Self::Expressions => "vink-expressions",
             Self::Markdown => "vink-markdown-text",
             Self::Preview => "vink-ui-preview",

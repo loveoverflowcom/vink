@@ -18,11 +18,9 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "vink-ui-cmp"
-include(":ui", ":preview", ":diagnostics")
+include(":ui", ":patterns", ":preview", ":diagnostics")
 if (providers.gradleProperty("vink.ui.nativeTargets").orNull == "true") {
     include(":androidDiagnostic")
 }
 
-include(":patterns")
-project(":patterns").projectDir = file("../../vink-patterns/cmp")
 project(":preview").projectDir = file("../../../apps/vink-preview/cmp")

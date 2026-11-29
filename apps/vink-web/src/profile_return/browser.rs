@@ -122,6 +122,7 @@ fn reload() {
     let _ = replace(RECHECK, Some(address().into()));
     let _ = window().location().reload();
 }
+#[cfg(feature = "hydrate")]
 pub(crate) fn can_hydrate_current_entry(fingerprint: &str) -> bool {
     if document()
         .document_element()

@@ -1,0 +1,14 @@
+[package]
+name = "vink-intl"
+version = "0.1.0"
+description = "Pure Vietnamese date, time and number presentation"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+time = { workspace = true, features = ["parsing"] }

@@ -70,7 +70,8 @@ export function collectSourceIdentity({
     'apps/vink-web/e2e',
     'packages/ui-system/shared',
     'packages/ui-system/leptos',
-    'packages/vink-patterns/leptos',
+    'packages/ui-system/patterns/leptos',
+    'packages/vink-intl',
   ];
   let statusLines = [];
   try {

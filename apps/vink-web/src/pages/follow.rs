@@ -17,8 +17,9 @@ use crate::contract::follow::{
     AuthorRelationshipsLoad, FollowDirection, OwnRelationshipsSummary, PublicRelationships,
     valid_canonical_handle,
 };
-use crate::follow_state::{format_vi_count, safe_profile_return};
+use crate::follow_state::safe_profile_return;
 use crate::session::Standing;
+use vink_intl::format_vi_count;
 
 #[cfg(feature = "browser")]
 mod browser;

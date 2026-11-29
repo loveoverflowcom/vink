@@ -13,7 +13,7 @@ dự kiến phải tách khỏi tên đã có trong source. Không bịa compone
 
 Nguồn hiện hành cần kiểm: [token source](../../../../packages/ui-system/shared/tokens.json),
 [Tailwind v4 + Leptos 0.8](../../vink-leptos-web/references/tailwind.md) cùng ba owner styling Web
-(`packages/ui-system/leptos`, `packages/vink-patterns/leptos`, `apps/vink-web`),
+(`packages/ui-system/leptos`, `packages/ui-system/patterns/leptos`, `apps/vink-web`),
 [routes/shell](../../../../apps/vink-web/src/lib.rs), phần page liên quan và
 [requirements](../../../../prd/requirements.md). Dùng
 [hệ thiết kế](../../vink-ui-design/references/design-system.md) cho tiêu chí thẩm mỹ;

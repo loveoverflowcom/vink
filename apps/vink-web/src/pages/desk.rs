@@ -963,7 +963,7 @@ fn ViewsExplainerDialog(
                     .as_ref()
                     .filter(|v| v.state == WorkViewsState::Counted)
                     .and_then(|v| v.counted_since.as_deref())
-                    .and_then(crate::ui::patterns::work_view_date_hcm)
+                    .and_then(crate::work_view::work_view_date_hcm)
             })
         })
     });

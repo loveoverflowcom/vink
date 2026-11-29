@@ -3,7 +3,7 @@
 Giá trị do [tokens.json](shared/tokens.json) sở hữu; API/semantics do renderer sở hữu;
 effect/authority do consumer sở hữu. Contract [components](shared/components.md),
 [state](shared/states.md), [navigation](shared/navigation.md) và
-[patterns](../vink-patterns/README.md) vẫn là nguồn anatomy/variants/slots/accessibility.
+[patterns](patterns/README.md) vẫn là nguồn anatomy/variants/slots/accessibility.
 Mapping mọi public component tới entry nằm ở [api-coverage.json](shared/api-coverage.json).
 Đó là admission map, không phải kết quả kiểm chứng.
 

@@ -27,7 +27,7 @@ Screen #reader
 ```
 
 `ReaderHeader`, `FeedbackComposer`, `FeedbackItem`/`FeedbackThread` và pattern
-thảo luận thuộc `packages/vink-patterns`; primitive từ `vink-ui`. App adapter giữ
+thảo luận thuộc `packages/ui-system/patterns`; primitive từ `vink-ui`. App adapter giữ
 DTO, transport, scope và draft. Không tạo account/avatar/feedback intent từ tên hay
 work ID. Provider chưa có feedback intent, root total hay ranking: không dựng số
 tổng, selector “Mới nhất/Nổi bật” hoặc intent của tác giả. Sharing trong mẫu độc lập

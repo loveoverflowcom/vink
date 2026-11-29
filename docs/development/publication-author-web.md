@@ -217,7 +217,7 @@ tả PR):
 | `cargo xtask verify quick` | PASS (gồm `publication_state::tests` 37 test: thêm `an_acknowledged_command_whose_confirming_read_failed…`, và kiểm tra repo/liên kết) |
 | `cargo xtask verify web` | PASS — bảy phase; `main` có kiểm tra IME phím tin cậy mới; `publication-author` 86 kiểm tra, 72 ảnh trong `target/verify-web/screenshots` |
 | `verify postgres`, `discussion`, `kani` | **NOT_RUN** — không đổi backend/domain/persistence |
-| `ui-preview leptos verify`, `ui-preview cmp verify`, host Android/iOS | **NOT_RUN** — không đổi `packages/ui-system` hay `packages/vink-patterns` (CSS đổi nằm ở `apps/vink-web/style/vink.css`); native không thể suy từ Desktop/Web |
+| `ui-preview leptos verify`, `ui-preview cmp verify`, host Android/iOS | **NOT_RUN** — không đổi `packages/ui-system` hay `packages/ui-system/patterns` (CSS đổi nằm ở `apps/vink-web/style/vink.css`); native không thể suy từ Desktop/Web |
 
 **Đối chứng âm** (kiểm tra phải có sức mạnh): tắt guard Enter-lúc-tổ-hợp của `SearchField` →
 kiểm tra mới ở Khám phá thất bại (kiểm tra cũ dùng sự kiện tổng hợp sẽ vẫn qua); bỏ `is_composing`

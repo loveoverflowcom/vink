@@ -9,10 +9,18 @@ UIS-04/06 ([#22](https://github.com/loveoverflowcom/vink/issues/22)) — shell, 
 hai renderer, contract ở [shared/navigation.md](shared/navigation.md). Chuỗi tiếp theo: #23
 patterns/adoption (đã merge #36) → #24 qualification (source/gates và diagnostic hosts; xem readiness từng target bên dưới). Shell Web (`apps/vink-web/src/shell.rs`) đã dùng primitive
 UIS-04; Explore/Reader/Desk/Editor/Me đã dùng các component UIS-02/03, qua
-[composition Vink](../vink-patterns/README.md) và adapter DTO thuộc app. Đây là thư viện renderer, không phải ứng dụng
+[composition Vink](patterns/README.md) và adapter DTO thuộc app. Đây là thư viện renderer, không phải ứng dụng
 thứ hai và không giữ session, API, route hay nghiệp vụ. Tổ chức học từ Cantos UI system (`7649017`) nhưng
 không chép thương hiệu, phiên bản, palette hay build; Vink giữ Lavender, Be Vietnam Pro/Literata,
 Enso và Leptos 0.8.
+
+## Ranh giới UI, định dạng và nghiệp vụ
+
+`ui-system` sở hữu primitive và [composition](patterns/README.md) tái sử dụng. Leptos giữ hai crate: `vink-patterns` dùng `vink-ui` để ghép `AuthorIdentity`/`WorkByline` và các action từ primitive. Người dùng riêng của primitive không cần parser thời gian, formatter hay bridge Intl. CMP giữ cùng chiều `:patterns → :ui`; `:diagnostics` và Preview dùng hai module, fixture ở host. API công khai và scenario được đối chiếu trong [admission map](shared/api-coverage.json).
+
+[Crate Rust `vink-intl`](../vink-intl/src/lib.rs) nhận instant RFC 3339, offset, ngày dân sự hoặc thời điểm tham chiếu do caller cấp. Follow và hàng Bàn viết dùng cùng formatter số nguyên có dấu; auth, discovery và handle dùng parser millis. [Timestamp](patterns/leptos/src/timestamp.rs) giữ Leptos clock, visibility/cleanup và JS Intl/Date. CMP có renderer Kotlin riêng; chưa có binding với Rust intl.
+
+Web giữ DTO, điều hướng, quyền, vòng đời request và múi giờ của báo cáo. [Work Views](../../docs/architecture/work-views.md) giữ threshold đã validate và cửa sổ 24 giờ ở crate policy của feature. Reader và giải thích dùng cùng threshold; Web truyền mili giây cho formatter, App áp dụng cửa sổ đếm.
 
 ## Owner map
 

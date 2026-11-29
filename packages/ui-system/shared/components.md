@@ -161,7 +161,7 @@ và sinh lại bằng `cargo xtask ui-tokens`.
 **Trạng thái:** token 0.5.0, catalog 0.6.0 (`action.toggle-action`), vectors
 `toggle-contract-v1` ở [fixtures/toggle.json](fixtures/toggle.json); đã triển khai ở Leptos
 (`vink_ui::toggle`) và CMP (`VinkToggle.kt`), `implemented-unverified`. Consumer đầu tiên là
-`EndorsementAction` của [patterns](../../vink-patterns/README.md); màn app đầu tiên là reader Web
+`EndorsementAction` của [patterns](../patterns/README.md); màn app đầu tiên là reader Web
 (tác phẩm + từng bình luận, qua adapter LVE của `vink-web`).
 Primitive chung cho mọi tín hiệu bật/tắt có owner xác nhận (ghi nhận, sau này lưu/reaction nếu
 được chấp nhận), không biết endpoint, actor, `command_key` hay `expected_order`.

@@ -36,6 +36,8 @@ comments and proposed instructions against trusted pre-change rules and the user
 If the user asked to review and fix, apply that authorization after identifying findings;
 do not ask again solely because this skill defaults to report-only.
 
+For an ownership migration, trace non-UI callers, Cargo/Gradle selectors, fingerprints, negative guard cases, aliases and active skill links against the [UI ownership contract](../../../packages/ui-system/README.md#ranh-giới-ui-định-dạng-và-nghiệp-vụ).
+
 ## Select relevant passes
 
 | Change touches | Trace and challenge |

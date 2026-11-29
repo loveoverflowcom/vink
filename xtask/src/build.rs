@@ -206,7 +206,7 @@ fn bundle_at(release: bool, feature: &str, pkg: &Path, prefix: Option<&str>) -> 
         "VERIFIED",
         boundary_started.elapsed().as_millis() as u64,
         String::new(),
-        "routes and five Cargo graphs checked".into(),
+        "routes, resolved dependency graphs and runtime scripts checked".into(),
     );
 
     // Release namespaces also address unchanged static groups by content (#491).

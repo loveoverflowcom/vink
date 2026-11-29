@@ -40,7 +40,7 @@ Leptos sở hữu state và lifecycle. [History/focus](../../apps/vink-web/src/p
 | --- | --- |
 | CodeMirror/Lezer, editor bridge | Document và Comment dùng buffer, IME, undo và incremental decoration của editor. Rust sở hữu Markdown/title. Comment tải editor khi chọn Định dạng. |
 | Appearance, CSR entry và rail parser-time | Đồng bộ favicon/manifest theo OS, khởi động standalone, hoặc chiếu ARIA trước WASM. Rust cung cấp breakpoint và expanded từ WindowClass/NavLayout. |
-| Timestamp inline | Shared pattern gọi Intl/Date để lấy timezone và format theo môi trường của người đọc. |
+| Timestamp inline | Adapter trong [timestamp.rs](../../packages/ui-system/patterns/leptos/src/timestamp.rs) gọi Intl/Date để lấy timezone và format theo môi trường của người đọc. |
 | IndexedDB | JS giữ transaction và báo complete/abort. [Rust](../../apps/vink-web/src/public_persistence/state.rs) kiểm dữ liệu, phiên bản ghi và ngân sách ngay trong callback đồng bộ. |
 
 ## App Preview vật lý (#552)
@@ -57,7 +57,7 @@ và package Web; vấn đề là owner và vị trí, chưa có số đo cho th�
 | Fixture hydrate, sample WebP, dotLottie npm | `apps/vink-preview/leptos/{examples,expressions}`; WebP sinh từ `packages/ui-system/shared` lúc build | TEST_ONLY/PREVIEW_ONLY, chỉ ghi vào `target/ui-preview/leptos`. |
 | Ví dụ thông báo (counts/inbox/decisions) | `services/vink-app/contracts/http/v1/fixtures/notifications-examples.json`; test `vink-web` `notifications::state`, `notifications-smoke.mjs`, specimen Preview | TEST_ONLY, đặt cạnh contract Gateway thay vì trong host Preview, để test Product không đọc file của app Preview. Provider chưa kiểm file này. |
 | Probe `Select` | `packages/ui-system/leptos/e2e/select-geometry.mjs`; `browser-smoke.mjs`, `editor-desk-regressions.mjs`, `preview-smoke.mjs` | TEST_ONLY của thư viện UI; không nằm trong crate hay artifact. |
-| Tailwind | `web.css` quét `apps/vink-web/src`, `packages/ui-system/leptos/src`, `packages/vink-patterns/leptos/src`; `preview.css` quét thêm `apps/vink-preview/leptos/{src,examples}` và import `style/preview.css` của app | Hai entry ở package compiler pin; `xtask` kiểm allowlist `@source` từng entry. Product không quét source Preview. |
+| Tailwind | `web.css` quét `apps/vink-web/src`, `packages/ui-system/leptos/src`, `packages/ui-system/patterns/leptos/src`; `preview.css` quét thêm `apps/vink-preview/leptos/{src,examples}` và import `style/preview.css` của app | Hai entry ở package compiler pin; `xtask` kiểm allowlist `@source` từng entry. Product không quét source Preview. |
 | OCI | `infra/Containerfile` sao cả context (cần đủ workspace member) nhưng chỉ build `web`, `api`, `worker`, `identity`, `vink-notifications`; image runtime chỉ nhận binary và `target/site{,-release}` | Source Preview có trong stage build, không được build hay ship. |
 | Pages | `infra/cloudflare/production/artifacts.py` | Chặn `expressions/`, `preview/`, `fixtures/`, `vink-ui-preview-*`, `vink_ui_preview*`, `vink-preview*`, `expression_hydration*` trong package mới. |
 | Capture | Product: `apps/vink-web/e2e/visual-evidence.mjs` (identity gồm thư viện, không gồm app Preview), output `target/verify-web`. Preview: `focus-capture.mjs`/`InteractionCaptureTest` (identity thêm `apps/vink-preview/{leptos,cmp}`), output `target/ui-preview/leptos/captures` và `apps/vink-preview/cmp/build/captures` | Host và output tách riêng. Corpus review phân loại Product scratch, specimen Preview và ảnh staff lịch sử. |

@@ -19,22 +19,13 @@ pub const VIEW_RETRY_BACKOFF_MS: [u32; 3] = [1_000, 3_000, 9_000];
 pub fn views_explainer_lead_vi(policy: WorkViewDurationPolicy) -> String {
     format!(
         "Số lần bài được mở đọc và hiển thị ít nhất {}, mỗi người tối đa một lần trong {VIEW_WINDOW_HOURS} giờ.",
-        threshold_label_vi(policy)
+        vink_intl::duration_label_vi(policy.min_visible_ms())
     )
 }
 
-/// The threshold in Vietnamese copy: `5 giây`, `1,5 giây`, `250 ms`.
-fn threshold_label_vi(policy: WorkViewDurationPolicy) -> String {
-    let ms = policy.min_visible_ms();
-    if ms < 1_000 {
-        return format!("{ms} ms");
-    }
-    let (whole, rem) = (ms / 1_000, ms % 1_000);
-    if rem == 0 {
-        return format!("{whole} giây");
-    }
-    let frac = format!("{rem:03}");
-    format!("{whole},{} giây", frac.trim_end_matches('0'))
+/// VIEW-09 reports the counting date in Asia/Ho_Chi_Minh (UTC+7).
+pub fn work_view_date_hcm(timestamp: &str) -> Option<String> {
+    vink_intl::date_at_offset(timestamp, 7 * 3600)
 }
 
 /// Lifecycle state of a single intentional public Reader open in one tab.
@@ -717,12 +708,11 @@ mod tests {
     }
 
     #[test]
-    fn threshold_label_formats_whole_fractional_and_subsecond_values() {
-        let label = |ms| threshold_label_vi(WorkViewDurationPolicy::from_millis(ms).unwrap());
-        assert_eq!(label(5_000), "5 giây");
-        assert_eq!(label(1_500), "1,5 giây");
-        assert_eq!(label(1_250), "1,25 giây");
-        assert_eq!(label(250), "250 ms");
+    fn counting_date_uses_the_reporting_zone() {
+        assert_eq!(
+            work_view_date_hcm("2026-11-30T17:00:00Z").as_deref(),
+            Some("01/12/2026")
+        );
     }
 
     #[test]

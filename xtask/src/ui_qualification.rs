@@ -68,7 +68,7 @@ pub fn check(root: &Path, problems: &mut Vec<String>) {
             "leptos",
             vec![
                 "packages/ui-system/leptos/src",
-                "packages/vink-patterns/leptos/src",
+                "packages/ui-system/patterns/leptos/src",
             ],
             "rs",
         ),
@@ -76,7 +76,7 @@ pub fn check(root: &Path, problems: &mut Vec<String>) {
             "cmp",
             vec![
                 "packages/ui-system/cmp/ui/src/commonMain",
-                "packages/vink-patterns/cmp/src/commonMain",
+                "packages/ui-system/cmp/patterns/src/commonMain",
             ],
             "kt",
         ),
@@ -144,10 +144,10 @@ pub fn check(root: &Path, problems: &mut Vec<String>) {
     }
     for manifest in [
         "apps/vink-web/Cargo.toml",
-        "packages/vink-patterns/leptos/Cargo.toml",
+        "packages/ui-system/patterns/leptos/Cargo.toml",
         "packages/ui-system/leptos/Cargo.toml",
         "packages/ui-system/cmp/ui/build.gradle.kts",
-        "packages/vink-patterns/cmp/build.gradle.kts",
+        "packages/ui-system/cmp/patterns/build.gradle.kts",
     ] {
         for forbidden in [
             "vink-ui-preview",
@@ -202,7 +202,7 @@ pub fn check(root: &Path, problems: &mut Vec<String>) {
     for path in [
         "apps/vink-web/style/vink.css",
         "packages/ui-system/leptos/style/vink-ui.css",
-        "packages/vink-patterns/leptos/patterns.css",
+        "packages/ui-system/patterns/leptos/patterns.css",
         "apps/vink-preview/leptos/style/preview.css",
         "packages/ui-system/leptos/tailwind/web.css",
         "packages/ui-system/leptos/tailwind/preview.css",
@@ -221,7 +221,7 @@ pub fn check(root: &Path, problems: &mut Vec<String>) {
     for dir in [
         "apps/vink-web/src",
         "packages/ui-system/leptos/src",
-        "packages/vink-patterns/leptos/src",
+        "packages/ui-system/patterns/leptos/src",
         "apps/vink-preview/leptos/src",
         "apps/vink-preview/leptos/examples",
     ] {
@@ -249,7 +249,7 @@ pub fn check(root: &Path, problems: &mut Vec<String>) {
     // Native literal colour/type/motion values; geometry and colour arithmetic have other owners.
     for dir in [
         "packages/ui-system/cmp/ui/src/commonMain",
-        "packages/vink-patterns/cmp/src/commonMain",
+        "packages/ui-system/cmp/patterns/src/commonMain",
     ] {
         for file in files(&root.join(dir), "kt") {
             if file.file_name().is_some_and(|n| n == "VinkTokens.kt") {

@@ -27,7 +27,7 @@
   .vk-draft-row__text { grid-column: 1 / -1; }
   .vk-draft-row__open { display: none; }
 }
-/* .vk-draft-meta migrated to Tailwind utilities in packages/vink-patterns/leptos/src/lib.rs (W01 pilot). */
+/* .vk-draft-meta migrated to Tailwind utilities in packages/ui-system/patterns/leptos/src/lib.rs (W01 pilot). */
 .vk-draft-resume { container: vk-draft-resume / inline-size; }
 .vk-draft-resume > .vk-ui-surface { display: grid; justify-items: start; gap: var(--vk-space-2); min-width: 0; }
 @container vk-draft-resume (max-width: 480px) {

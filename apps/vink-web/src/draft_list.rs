@@ -39,7 +39,7 @@ pub fn display_title(title: &str) -> String {
     }
 }
 
-pub use vink_patterns::updated_at_label;
+pub use vink_intl::updated_at_label;
 
 /// A failed non-idempotent POST must not turn into an automatic replay. Even 503/500 can
 /// follow an uncertain transaction commit. Only explicit pre-write rejections are certain.

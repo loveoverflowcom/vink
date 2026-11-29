@@ -17,7 +17,7 @@ crate-type = ["cdylib", "rlib"]
 # host so workspace clippy/test cover it; `cargo xtask ui-preview leptos build` enables `csr`.
 [dependencies]
 vink-expressions = { path = "../../../packages/expressions" }
-vink-patterns = { path = "../../../packages/vink-patterns/leptos" }
+vink-patterns = { path = "../../../packages/ui-system/patterns/leptos" }
 leptos.workspace = true
 serde_json.workspace = true
 vink-ui = { path = "../../../packages/ui-system/leptos" }

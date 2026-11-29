@@ -762,6 +762,7 @@ fn ui_system(root: &Path, problems: &mut Vec<String>) {
     ];
     for manifest in [
         "packages/ui-system/leptos/Cargo.toml",
+        "packages/ui-system/patterns/leptos/Cargo.toml",
         "apps/vink-preview/leptos/Cargo.toml",
     ] {
         let text = read(&root.join(manifest)).unwrap_or_default();
@@ -775,6 +776,10 @@ fn ui_system(root: &Path, problems: &mut Vec<String>) {
     }
     let mut sources = Vec::new();
     rust_files(&root.join("packages/ui-system/leptos/src"), &mut sources);
+    rust_files(
+        &root.join("packages/ui-system/patterns/leptos/src"),
+        &mut sources,
+    );
     rust_files(&root.join("apps/vink-preview/leptos/src"), &mut sources);
     for file in sources {
         let Some(text) = read(&file) else { continue };
@@ -807,7 +812,7 @@ fn ui_system(root: &Path, problems: &mut Vec<String>) {
         &mut common,
     );
     kotlin_files(
-        &root.join("packages/vink-patterns/cmp/src/commonMain"),
+        &root.join("packages/ui-system/cmp/patterns/src/commonMain"),
         &mut common,
     );
     for file in common {
@@ -1401,6 +1406,14 @@ mod tests {
     fn ui_system_rejects_services_storage_and_platform_imports() {
         let root = std::env::temp_dir().join(format!("vink-ui-check-{}", std::process::id()));
         let src = root.join("packages/ui-system/leptos/src");
+        let patterns = root.join("packages/ui-system/patterns/leptos");
+        std::fs::create_dir_all(patterns.join("src")).unwrap();
+        std::fs::write(
+            patterns.join("Cargo.toml"),
+            "[dependencies]\nvink-app = \"0.1\"\n",
+        )
+        .unwrap();
+        std::fs::write(patterns.join("src/item.rs"), "fn read() { fetch(); }").unwrap();
         let common = root.join("packages/ui-system/cmp/ui/src/commonMain/kotlin/vink/ui");
         std::fs::create_dir_all(&src).unwrap();
         std::fs::create_dir_all(&common).unwrap();
@@ -1422,10 +1435,19 @@ mod tests {
         let mut problems = Vec::new();
         ui_system(&root, &mut problems);
         std::fs::remove_dir_all(&root).unwrap();
-        assert_eq!(problems.len(), 3, "{problems:?}");
-        assert!(problems[0].contains("must not depend on `leptos_router`"));
-        assert!(problems[1].contains("lib.rs:1: `local_storage`"));
-        assert!(problems[2].contains("A.kt:2: `java.`"));
+        assert_eq!(problems.len(), 5, "{problems:?}");
+        for expected in [
+            "must not depend on `leptos_router`",
+            "must not depend on `vink-app`",
+            "lib.rs:1: `local_storage`",
+            "patterns/leptos/src/item.rs:1: `fetch(`",
+            "A.kt:2: `java.`",
+        ] {
+            assert!(
+                problems.iter().any(|p| p.contains(expected)),
+                "{problems:?}"
+            );
+        }
     }
 
     #[test]

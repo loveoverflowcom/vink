@@ -35,6 +35,8 @@ Do not copy Cantos runtime assumptions or create infrastructure to satisfy this 
 `verify quick` enforces the import boundaries for `domain/` and `application/` and that
 `vink-web` does not depend on the service or SQLx. Add a crate only for a real consumer.
 
+Keep durations that govern eligibility, retries or retention in their feature. Pass explicit values to pure formatters under the [UI ownership contract](../../../packages/ui-system/README.md#ranh-giới-ui-định-dạng-và-nghiệp-vụ).
+
 ## Find the owner and the claim
 
 State the observable rule being changed, its owner and the failure it prevents. Trace callers

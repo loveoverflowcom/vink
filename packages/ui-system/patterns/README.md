@@ -1,8 +1,8 @@
 # Composition Vink — UIS-05
 
-Package theo feature cho hai consumer thật: ứng dụng Web và gallery; CMP có thư viện
+Tầng composition của UI system phục vụ ứng dụng Web và Preview; CMP có thư viện
 `patterns` common và consumer mẫu trong preview desktop. Primitive do
-[UI system](../ui-system/README.md) sở hữu. Package này không có API client, DTO nghiệp vụ,
+[UI system](../README.md) sở hữu. Package này không có API client, DTO nghiệp vụ,
 route lookup, session, persistence hoặc fixture production.
 
 ```text
@@ -17,7 +17,7 @@ fixture adapter → :patterns (CMP common) → :ui → semantic tokens
 | `WorkCard`, `WorkByline`, `ReaderHeader` | Tiêu đề, tác giả được cấp, thời gian tuyệt đối (Web: device zone sau hydrate, fallback UTC), đích đọc do host cấp |
 | `AuthorWorkRow` (Web) | Status/counters/title/scope và href do host cấp; không DTO/fetch/mutation; recipe `screen.desk` có specimen mẫu (#214) |
 | `DraftResume`, `DraftRow` (Web), `DraftMetadata` | Tiêu đề/thời điểm từ card; row Web bỏ version nhìn thấy (#213), DraftMetadata/resume specimen giữ version; không tải manuscript |
-| `EditorToolbar` | Thanh lưu Editor R4: slot `#save-slot` với một live readout, optional `save_action` (`ChildrenFn`) / `status_problem`, rồi native `<details id="editor-save-details">` “Chi tiết lưu” chứa `status_detail` bắt buộc. Không container, summary luôn hiển thị cho focus handoff; không sở hữu body hay save state ([#217](../../docs/design/ui-editor-unified-save-217.md), [Editor R4](../../docs/design/editor-r4.md)) |
+| `EditorToolbar` | Thanh lưu Editor R4: slot `#save-slot` với một live readout, optional `save_action` (`ChildrenFn`) / `status_problem`, rồi native `<details id="editor-save-details">` “Chi tiết lưu” chứa `status_detail` bắt buộc. Không container, summary luôn hiển thị cho focus handoff; không sở hữu body hay save state ([#217](../../../docs/design/ui-editor-unified-save-217.md), [Editor R4](../../../docs/design/editor-r4.md)) |
 | `FeedbackComposer` | Giá trị controlled + `field_mode` (`ReadOnly` giữ node/selection khi khóa; đang gửi vẫn gõ được vào cùng ô); intent độc lập với comments mode; bản `tonal` của Reader đặt `Send` icon + vòng tiến trình tại vị trí leading |
 | `FeedbackItem`/`FeedbackThread`, `ParticipantSummary` | Chỉ người được trả về, khử trùng theo key theo thứ tự đầu; không suy tổng số |
 | `DiscussionThread` | Root/neo + một danh sách replies phẳng; desktop `>=1024px` thụt thân/nhánh theo cột tên. Slot Web tùy chọn `CommentEndorsements` render `Ưng` trước `Trả lời` (cụm segmented pill tonal ở root, nút chữ nhỏ ở reply; khi `read_only` ẩn `Trả lời`, hiện nhãn tĩnh `Ưng` không số và giữ Gỡ theo `can_remove`); CMP chưa có các slot R4 này |
@@ -40,7 +40,7 @@ Các intent có tên giữ nhãn ở cả Leptos và CMP. `label()` trả `Optio
 `composition.endorsement` dùng cùng 7 scenario ở hai gallery (tác phẩm, gốc, hai phản hồi phẳng;
 mỗi đích một action). Reader Web có adapter thật (`apps/vink-web/src/pages/endorsement.rs` + reducer
 `endorsement_state.rs` theo session/đích/order, xử lý `409`/replay); production vẫn `401`, chỉ
-LocalFixture ghi cục bộ ([runtime](../../docs/development/literary-endorsement-runtime.md#web-adapter-wp-04)).
+LocalFixture ghi cục bộ ([runtime](../../../docs/development/literary-endorsement-runtime.md#web-adapter-wp-04)).
 `composition.feedback` dùng cùng scenario IDs `sharing-open`, `sharing-closed`, `discussion-flat`,
 `discussion-anchor` ở hai gallery; đây là projection mẫu, không phải proof Rust/Quint hoặc native integration.
 
@@ -51,7 +51,7 @@ specimen, không phải CodeMirror hoặc sản phẩm native có backend.
 
 CSS composition ở [leptos/patterns.css](leptos/patterns.css), được build phục vụ cả app và preview;
 CSS app chỉ giữ bố cục màn, host CodeMirror và hành vi sticky. Lệnh do
-[development guide](../../docs/development/README.md) sở hữu.
+[development guide](../../../docs/development/README.md) sở hữu.
 
 Delta #213: Desk Web và recipe `screen.desk` không mount `DraftResume`; pattern và
 `DraftMetadata` mặc định còn được giữ tương thích, không còn là bố cục Desk hiện hành.
@@ -60,4 +60,4 @@ Row Web dùng thời gian local sau hydrate, fallback UTC ở SSR và không ver
 
 #224 thêm optional `surface: ActionSurface` vào `EndorsementAction` của hai renderer;
 Standard mặc định, chuyển thẳng tới ToggleAction. Không đổi facts, copy, Pen Flight hoặc guard.
-Contract trình bày ở [components](../ui-system/shared/components.md#phân-cấp-hành-động-và-surface-opt-in-224).
+Contract trình bày ở [components](../shared/components.md#phân-cấp-hành-động-và-surface-opt-in-224).

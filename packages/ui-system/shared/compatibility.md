@@ -1,6 +1,8 @@
 # Compatibility và nguồn authoring
 
-Token source hiện hành 0.5.0, catalog 0.8.0, API admission map 0.4.0. Package nội bộ chưa phát
+Các component dùng [ranh giới UI và định dạng](../README.md#ranh-giới-ui-định-dạng-và-nghiệp-vụ). API Kotlin và runtime native có phạm vi kiểm chứng riêng.
+
+Token source hiện hành 0.8.0, catalog 0.9.0, API admission map 0.5.0. Package nội bộ chưa phát
 hành registry.
 
 TAG-PR-05 (#99) thêm entry `composition.tag-selector` (catalog 0.7.0, 9 kịch bản giống nhau ở hai

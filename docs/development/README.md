@@ -141,7 +141,7 @@ apps/vink-web/            crate vink-web: route, view Leptos, DTO consumer, CSS;
 apps/vink-preview/        Preview (Leptos + CMP Desktop): specimen/mock/demo, không service, không ship
                           cùng Product ([ranh giới](web-preview-boundary.md))
 packages/ui-system/       tokens.json, catalog, fixtures; crate vink-ui; Gradle :ui, :diagnostics
-packages/vink-patterns/   composition Vink không DTO cho Web và Preview
+packages/ui-system/patterns/   composition Vink không DTO cho Web và Preview
 packages/expressions/     manifest Noto, policy, Kani manifest
 packages/store-postgres/  pool, vòng đời migration, phân loại lỗi kết nối
 services/vink-app/        composition root, bin vink-app và vink-worker

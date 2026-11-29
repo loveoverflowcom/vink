@@ -12,11 +12,11 @@
 @import "../style/tailwind-theme.css";
 @import "../style/tokens.css" layer(base);
 @import "../style/vink-ui.css" layer(legacy);
-@import "../../../vink-patterns/leptos/patterns.css" layer(legacy);
+@import "../../patterns/leptos/patterns.css" layer(legacy);
 @import "../../../../apps/vink-preview/leptos/style/preview.css" layer(legacy);
 @import "tailwindcss/utilities.css" layer(utilities) source(none);
 
 @source "../src";
 @source "../../../../apps/vink-preview/leptos/src";
 @source "../../../../apps/vink-preview/leptos/examples";
-@source "../../../vink-patterns/leptos/src";
+@source "../../patterns/leptos/src";

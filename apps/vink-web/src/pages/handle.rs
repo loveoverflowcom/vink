@@ -240,7 +240,7 @@ fn ProfileWorkItem(work: ProfileWork) -> impl IntoView {
         tags,
     } = work;
     let primary_tag = tags.into_iter().next().map(|tag| tag.label);
-    let date = first_published_at.filter(|s| vink_patterns::timestamp_millis(s).is_some()).map(|instant| {
+    let date = first_published_at.filter(|s| vink_intl::timestamp_millis(s).is_some()).map(|instant| {
         view! { <vink_patterns::Timestamp class="vk-feed-date" context="Công khai lần đầu" instant mode=vink_patterns::TimeMode::Date /> }
     });
     let separate = primary_tag.is_some() && date.is_some();

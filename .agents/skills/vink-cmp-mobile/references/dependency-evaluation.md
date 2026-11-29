@@ -20,7 +20,7 @@ Trước khi tìm kiếm giải pháp bên ngoài, agent bắt buộc phải rà
      [Preview catalog](../../../../packages/ui-system/shared/preview-catalog.json).
    - Kiểm tra các primitives trong `packages/ui-system/cmp/ui`: `VinkTheme`, `VinkValues`,
      `VinkActions`, `VinkFields`, `VinkNavigation`, `VinkFeedback`, `VinkMedia`.
-   - Kiểm tra các mẫu hình trong `packages/vink-patterns/cmp`.
+   - Kiểm tra các mẫu hình trong `packages/ui-system/cmp/patterns`.
    - Kiểm tra hệ thống token `packages/ui-system/shared/tokens.json` (`VinkTokens`).
    - Nếu năng lực hiện hữu hoặc việc mở rộng nhỏ một component hiện có giải quyết được bài toán:
      **Dừng tại đây, không thêm thư viện mới**.
@@ -47,7 +47,7 @@ Mỗi đề xuất thêm hoặc thay đổi dependency bắt buộc phải lập
 
 1. **Vấn đề cụ thể và Consumer thực tế:**
    - Vấn đề nghiệp vụ hoặc kỹ thuật cần giải quyết là gì?
-   - Thành phần nào trong `packages/ui-system/cmp/ui`, `packages/vink-patterns/cmp` hoặc host nào sẽ
+   - Thành phần nào trong `packages/ui-system/cmp/ui`, `packages/ui-system/cmp/patterns` hoặc host nào sẽ
      trực tiếp tiêu thụ (consumer)? Từ chối thêm dependency "để sẵn đó" hoặc chỉ để làm mẫu minh họa.
 2. **Artifact ID và Phiên bản tương thích với Checkout hiện tại:**
    - Ghi rõ tọa độ Maven (`group:artifact:version`).

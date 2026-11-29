@@ -61,6 +61,7 @@ pub fn check(root: &Path) -> Result<(), String> {
                 "wasm32-unknown-unknown",
             ],
         ),
+        ("Intl", &["-p", "vink-intl", "--target", "all"]),
         ("API only", &["-p", "vink-app", "--no-default-features"]),
         ("App default", &["-p", "vink-app"]),
     ] {
@@ -87,6 +88,9 @@ pub fn check(root: &Path) -> Result<(), String> {
         {
             return Err("API-only normal graph contains a frontend dependency".into());
         }
+        if label == "Intl" {
+            intl_graph(&String::from_utf8_lossy(&output.stdout))?;
+        }
         if label.starts_with("Web ") {
             scripts::roots(
                 root,
@@ -98,6 +102,24 @@ pub fn check(root: &Path) -> Result<(), String> {
             .map_err(|error| format!("{label}: {error}"))?;
     }
     scripts::check(root, &web_owners)
+}
+
+/// Inspect resolved package names so aliases and transitive edges cannot hide a platform dependency.
+fn intl_graph(tree: &str) -> Result<(), String> {
+    for package in tree
+        .lines()
+        .filter_map(|line| line.split_whitespace().next())
+    {
+        if (package.starts_with("vink-") && package != "vink-intl")
+            || matches!(
+                package,
+                "leptos" | "wasm-bindgen" | "js-sys" | "web-sys" | "sqlx" | "axum"
+            )
+        {
+            return Err(format!("vink-intl normal graph contains {package}"));
+        }
+    }
+    Ok(())
 }
 
 fn routes(source: &str) -> Result<(), String> {
@@ -199,6 +221,20 @@ mod tests {
     use super::*;
 
     #[test]
+    fn intl_rejects_renderer_browser_service_and_feature_edges() {
+        assert!(intl_graph("vink-intl v0.1\ntime v0.3").is_ok());
+        for owner in [
+            "leptos",
+            "wasm-bindgen",
+            "vink-app",
+            "vink-work-view-policy",
+            "sqlx",
+        ] {
+            assert!(intl_graph(&format!("vink-intl v0.1\n{owner} v0.1")).is_err());
+        }
+    }
+
+    #[test]
     fn product_routes_require_explicit_admission() {
         let source = APPROVED_ROUTES
             .iter()
@@ -237,7 +273,7 @@ mod tests {
     fn normal_graph_accepts_shared_packages_and_rejects_preview_edges() {
         let lawful = "vink-web v0.1 (/repo/apps/vink-web)\n\
                       vink-ui v0.1 (/repo/packages/ui-system/leptos)\n\
-                      vink-patterns v0.1 (/repo/packages/vink-patterns/leptos)";
+                      vink-patterns v0.1 (/repo/packages/ui-system/patterns/leptos)";
         let root = Path::new("/repo");
         assert!(graph(root, lawful).is_ok());
         for injected in [

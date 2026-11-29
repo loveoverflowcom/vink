@@ -131,7 +131,7 @@ pub(super) fn refresh(session: Session) {
 }
 
 fn challenge_expiry(response: crate::contract::ChallengeSent) -> Result<Reply, AuthError> {
-    vink_patterns::timestamp_millis(&response.expires_at)
+    vink_intl::timestamp_millis(&response.expires_at)
         .map(Reply::Challenge)
         .ok_or(AuthError::Unexpected { status: 202 })
 }

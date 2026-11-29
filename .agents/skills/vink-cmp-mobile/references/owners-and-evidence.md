@@ -8,14 +8,13 @@ claiming implementation or choosing checks; this snapshot is a starting point.
 | Targets, inclusion, dependency pins | [settings](../../../../packages/ui-system/cmp/settings.gradle.kts), [root build](../../../../packages/ui-system/cmp/build.gradle.kts), [UI build](../../../../packages/ui-system/cmp/ui/build.gradle.kts) |
 | Common primitives and generated values | [UI commonMain](../../../../packages/ui-system/cmp/ui/src/commonMain/kotlin/vink/ui) — `VinkTheme.kt`, `VinkValues.kt`, `VinkLayout.kt`, `VinkActions.kt`, `VinkFields.kt`, `VinkIdentity.kt`, `VinkMedia.kt` |
 | State/navigation policy and components | Same directory: `VinkState.kt`, `VinkFeedback.kt`, `VinkNavigation.kt`; shared [states](../../../../packages/ui-system/shared/states.md) and [navigation](../../../../packages/ui-system/shared/navigation.md) |
-| Literary compositions | [patterns CMP](../../../../packages/vink-patterns/cmp), [pattern contract](../../../../packages/vink-patterns/README.md) |
+| Literary compositions | [patterns CMP](../../../../packages/ui-system/cmp/patterns), [pattern contract](../../../../packages/ui-system/patterns/README.md) |
 | One set of diagnostic specimens | [diagnostics commonMain](../../../../packages/ui-system/cmp/diagnostics/src/commonMain/kotlin/vink/ui/preview) — `Workbench.kt`, `Components.kt`, `StateSpecimens.kt`, `NavigationSpecimens.kt`, `ScreenRecipes.kt`, `DiagnosticHost.kt` |
 | Desktop window/fonts and render tests | [Desktop preview](../../../../apps/vink-preview/cmp/src/desktopMain/kotlin/vink/ui/preview), [desktopTest](../../../../apps/vink-preview/cmp/src/desktopTest/kotlin/vink/ui/preview) |
 | Android debug host and instrumentation | [Android host](../../../../packages/ui-system/cmp/androidDiagnostic); `DiagnosticActivity.kt`, `DiagnosticTest.kt`, actual manifest/build |
 | iOS simulator composition and XCTest | [iOS host](../../../../packages/ui-system/cmp/iosDiagnostic); `project.yml`, `Sources/App.swift`, `Tests/DiagnosticTests.swift`; Kotlin controller in diagnostics `iosMain` |
 
-The Gradle root includes `:patterns` from outside the CMP tree. Keep that source
-owner; do not create a second patterns module. Diagnostic dependencies do not
+The Gradle root owns `:patterns` under `cmp/patterns`. It builds on `:ui`. Diagnostic dependencies do not
 belong in a future production consumer. Current `commonMain` import guards reject
 `java.*`, `javax.*`, `android.*`, `platform.*`; platform normalization and image
 decoding use their existing target adapters.

@@ -30,7 +30,7 @@ Tree hiện hành không có asset AVIF. Logo hiện hành: [brand](../../../app
 `WorkCard`/`Publication` chưa có trường ảnh bìa và các pattern Web tương ứng hiển thị
 chữ/byline. Pipeline ảnh bìa production là `NOT_IMPLEMENTED`. Đường HTTP trong
 issue phục vụ fixture tĩnh ở preview loopback. Kiểm chứng Android/iOS thuộc issue
-tiếp theo. [DTO Web](../../../apps/vink-web/src/contract.rs) · [Patterns Web](../../vink-patterns/leptos/src/lib.rs) · [#116](https://github.com/loveoverflowcom/vink/issues/116)
+tiếp theo. [DTO Web](../../../apps/vink-web/src/contract.rs) · [Patterns Web](../patterns/leptos/src/lib.rs) · [#116](https://github.com/loveoverflowcom/vink/issues/116)
 
 ## Fixture và kiểm tra
 

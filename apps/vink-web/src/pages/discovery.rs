@@ -1247,7 +1247,7 @@ fn WorkCardRow(
                 #[cfg(feature = "browser")]
                 let following = context.mode == ExploreMode::Following;
                 let date = work.first_published_at.as_ref()
-                    .filter(|s| vink_patterns::timestamp_millis(s).is_some())
+                    .filter(|s| vink_intl::timestamp_millis(s).is_some())
                     .map(|instant| view! { <vink_patterns::Timestamp class="vk-feed-date" context="Công khai lần đầu"
                         instant=instant.clone() mode=vink_patterns::TimeMode::Date /> });
                 let separate_metadata = primary_tag.is_some() && date.is_some();

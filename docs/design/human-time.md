@@ -1,6 +1,6 @@
 # Ngày giờ trên Product Web
 
-Quy ước trình bày của [#619](https://github.com/loveoverflowcom/vink/issues/619) áp dụng cho tiếng Việt. `Timestamp` nằm trong `packages/vink-patterns/leptos/src/timestamp.rs`. Giá trị đầu vào là instant RFC 3339 có offset. HTML ban đầu và lần hydrate đầu dùng cùng nhãn UTC. Sau mount, Web lấy múi giờ của thiết bị và giữ chuỗi gốc trong `time[datetime]`. Mốc lỗi có nhãn “Thời gian không hợp lệ”. Projection thiếu mốc đầu công khai chỉ hiện metadata còn lại.
+Quy ước trình bày của [#619](https://github.com/loveoverflowcom/vink/issues/619) áp dụng cho tiếng Việt. `Timestamp` nằm trong `packages/ui-system/patterns/leptos/src/timestamp.rs`. [vink-intl](../../packages/vink-intl/src/lib.rs) sở hữu parser và formatter thuần. Giá trị đầu vào là instant RFC 3339 có offset. HTML ban đầu và lần hydrate đầu dùng cùng nhãn UTC. Sau mount, Web lấy múi giờ của thiết bị và giữ chuỗi gốc trong `time[datetime]`. Mốc lỗi có nhãn “Thời gian không hợp lệ”. Projection thiếu mốc đầu công khai chỉ hiện metadata còn lại.
 
 | Vị trí | Dữ kiện | Nhãn thường |
 | --- | --- | --- |
