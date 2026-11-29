@@ -45,7 +45,7 @@ Không công khai runtime trước bằng chứng privacy/performance của S06 
 | REP-S04 | [#646](https://github.com/loveoverflowcom/vink/issues/646) | Consumer `vink-worker`, projection hiện hành, maturity Q42, backfill Q33, correction CLI Q38, rebuild/reconcile | `worker-provider` (projection) |
 | REP-S05 | [#647](https://github.com/loveoverflowcom/vink/issues/647) | Credit tuần/tháng, Top Rating/Top Growth, snapshot/dự phòng/rebuild, retention/expiry | S04 merged |
 | Recovery | [#665](https://github.com/loveoverflowcom/vink/issues/665) | Phục hồi I/C từ nguồn, checkpoint và coverage từng lịch | PostgreSQL scratch, CLI operator |
-| REP-S06 | [#648](https://github.com/loveoverflowcom/vink/issues/648) | HTTP đọc, privacy/cache/cursor, qualification PG + HTTP, benchmark, runbook | S06 trên draft #672, p95 ghi hỗn hợp vượt ngân sách (mục 4f) |
+| REP-S06 | [#648](https://github.com/loveoverflowcom/vink/issues/648) | HTTP đọc, privacy/cache/cursor, qualification PG + HTTP, benchmark, runbook | Backend trong [#672](https://github.com/loveoverflowcom/vink/pull/672), mặc định tắt; gate công khai AC-07 còn mở (mục 4f) |
 
 Phụ thuộc tuần tự S01 → S02 → S03 → S04 → S05 → S06. Design, Leptos Web và CMP thuộc epic khác.
 
@@ -280,6 +280,21 @@ python3 -B services/vink-app/bench/reputation-http/write_report.py ../evidence/t
 Trên runtime `b5e23e27`, mỗi cấu hình có 2.000 PUT. p95 acquire (gồm cả kiểm tra kết nối của SQLx) từ 73,5 µs ở OFF lên 80,1 µs khi chạy đủ producer, worker và API đọc. Pool App dùng tối đa 7/10 kết nối, mọi PUT ở hai cấu hình bắt đầu khi còn kết nối rảnh. p95 tổng thời gian các câu SQL trong cùng PUT từ 1.333,3 lên 1.661,9 µs. Trong 20 PUT chậm nhất mỗi cell, thời gian HTTP trung bình tăng 435,1 µs, gồm 11,6 µs acquire, 333,1 µs SQL, 69,9 µs còn lại ở server và 20,5 µs ở ngoài middleware. Trong phần SQL, INSERT outbox tăng 89,8 µs. Subscriber của tiến trình nhận sự kiện SQLx, chỉ ghi số liệu cho PUT có mã ghép mẫu. Thời gian SQLx gồm thời gian PostgreSQL thực thi, truyền và đợi executor. Mẫu này chưa tách được ba phần đó.
 
 Ở lượt đối chứng tắt probe, p95 ghi OFF/đầy đủ là 1.716/1.894 µs (+10,37%), từng cặp block lần lượt +22,10%, +19,20%, +22,29%, −15,18%, +22,18%. Trung vị tốc độ phát thực là 1.896/1.535 lượt ghi/s. Một thử nghiệm chỉ chuyển trang yêu cầu từ PostgreSQL về App sau khi vẫn kiểm toàn bộ roster đã giảm p95 HTTP bảng từ 1.212 xuống 1.111 µs. Trong cùng thử nghiệm, p95 ghi OFF/đầy đủ là 1.580/1.882 µs (+19,11%), cả năm cặp vượt +5%, tốc độ thực 1.835/1.589 lượt ghi/s. Mỗi 200 lần đọc roster vẫn chạm khoảng 60.800 buffer cache, thời gian thực thi SQL trung bình mỗi cell từ 29,36 lên 30,28 ms. Đã bỏ thử nghiệm này. Lượt 100k mới là `NOT_RUN`. Bằng chứng 100k ở lượt trước và quyết định AC-07 vẫn giữ theo SHA đã đo. Hướng cần chủ sở hữu quyết định là giảm số lượt SQL trong giao dịch nguồn hoặc thiết kế lại cách áp batch của worker với phép đo đồng thời chi phí nguồn, độ trễ và recovery.
+
+### Worker theo batch và gate công khai
+
+Worker giữ tối đa một profile đang thay đổi. Mỗi delta vẫn được kiểm tra giới hạn theo thứ tự event, journal và credit tuần/tháng ghi ngay. Đổi người nhận hoặc xóa sẽ chốt profile trước khi tiếp tục. Worker lưu thời điểm accepted nhỏ nhất trong các chuyển trạng thái có hiệu ứng, cùng cờ độc lập cho snapshot mở khi neutral/terminal và cờ dựng lại toàn bộ kỳ đóng khi standing thay đổi. Worker áp hợp các kỳ stale, chốt profile và ACK trong một transaction dưới cùng khóa với refresh. Recovery chốt trước pha đối soát nguồn; correction vẫn xóa lịch sử của đúng entitlement. Hai fixture PostgreSQL đối chiếu batch với từng commit, gây lỗi tại ACK rồi retry, và kiểm xóa người nhận ngay trong batch.
+
+Đối chứng mới dùng cùng runner ở trên, runtime bốn luồng, lịch liên tục, năm block trên mỗi corpus. Trước là `df328030`, sau là `acb62c70`. OFF và đầy đủ có cùng số luồng và số request gửi; tốc độ hoàn thành quyết định lần phát kế tiếp. Bảng ghi p95 service HTTP theo µs, tốc độ phát thực trung vị theo lượt ghi/giây, tổng lượt SQL quan sát bằng pg_stat_statements và WAL toàn scratch trong cell đầy đủ. Hai cột cuối về độ trễ dùng tuổi event lớn nhất lấy mẫu và thời gian drain lớn nhất (ms).
+
+| Corpus · SHA | p95 ghi OFF → đầy đủ | Chênh | Phát thực OFF → đầy đủ | Lượt SQL | WAL, byte | Tuổi / drain, ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 10k · `df328030` | 1.612 → 1.937 | +20,16% | 1.807 → 1.537 | 14.790 | 1.236.320 | 186 / 205,5 |
+| 10k · `acb62c70` | 1.576 → 1.927 | +22,27% | 1.839 → 1.561 | 14.004 | 1.120.304 | 141 / 163,2 |
+| 100k · `df328030` | 1.586 → 1.935 | +22,01% | 1.836 → 1.578 | 14.788 | 1.237.048 | 198 / 209,3 |
+| 100k · `acb62c70` | 1.668 → 1.942 | +16,43% | 1.844 → 1.562 | 14.004 | 1.120.800 | 143 / 163,6 |
+
+10k giảm 9,38% WAL và 786 lượt SQL/cell; 100k giảm 9,40% WAL và 784 lượt SQL/cell. Ở 10k, 400 chuyển trạng thái còn 8 lượt lấy và 8 lượt ghi profile, 8 lượt đánh dấu kỳ và đủ 400 lượt ghi journal. Ở 100k, 400 chuyển trạng thái còn 8 lượt lấy và 8 lượt ghi profile, 8 lượt đánh dấu kỳ và đủ 400 lượt ghi journal. Mọi cell đầy đủ áp hết 400 event. Mục tiêu nghiên cứu p95 ghi ≤ +5% còn mở. Phạm vi tích hợp vào develop là code backend với cửa đọc và producer mặc định tắt. Quyết định mở public cần người có thẩm quyền chốt ngân sách trên workload đại diện. Lần đo tiếp cần ghim lịch đến ở tốc độ cả hai nhánh thực sự đạt, đo độ trễ từ lịch phát, và tách chi phí worker khỏi API đọc trên tiến trình phục vụ riêng.
 
 ## 5. Acceptance của epic theo lát
 

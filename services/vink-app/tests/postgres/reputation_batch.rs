@@ -61,7 +61,7 @@ async fn batch_matches_single_events_and_retries_after_ack_failure(pool: PgPool)
     sqlx::query(
         "INSERT INTO reputation_events(kind,activation_epoch,accepted_at,actor_id,
         recipient_id,work_id,comment_id,selected,version,accepted_order,work_public,comment_public)
-        VALUES('ung',1,now(),$1,$2,$3,$4,true,2,2,true,true)",
+        VALUES('ung',1,now()-interval '1 minute',$1,$2,$3,$4,true,2,2,true,true)",
     )
     .bind(reader_id(1))
     .bind(reader_id(2))
@@ -76,6 +76,17 @@ async fn batch_matches_single_events_and_retries_after_ack_failure(pool: PgPool)
         .execute(&pool)
         .await
         .unwrap();
+    // The middle event carries the earliest clock. Equality excludes a closed end;
+    // one microsecond later includes it, independently of the Neutral open-snapshot flag.
+    sqlx::query(
+        "UPDATE reputation_periods SET ends_at=first.at +
+        CASE period WHEN 0 THEN interval '1 microsecond' ELSE interval '0' END
+        FROM (SELECT min(accepted_at) AS at FROM reputation_events) first
+        WHERE closed_at IS NOT NULL",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
     // Save the pristine rows and immutable source queue in this SQLx-owned database only.
     for &table in TABLES {
         sqlx::query(sqlx::AssertSqlSafe(format!(
