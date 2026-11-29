@@ -14,7 +14,7 @@ có điều kiện (`READ-01-CHOICE-01..04`, `READ-02-CHOICE-01..04`) và đọc
 nguồn còn dùng và các điểm còn mở. PRD dẫn đến [owner TOML của các yêu cầu và tiêu chí nghiệm thu](../references/specification-ownership.md). ADR giữ thiết kế,
 lý do và các quyết định ngoài phạm vi nhập. Các registry phát triển ghi mức triển khai và bằng chứng.
 
-[#607](https://github.com/loveoverflowcom/vink/issues/607) xác nhận email bắt buộc khi tạo tài khoản. [VDR-AUTH-VERIFIED-EMAIL@r1](proposals/account/VDR-AUTH-VERIFIED-EMAIL.r1.toml) là bản ghi chờ signoff đúng revision/hash. O-11@r2 giữ nguyên lịch sử đề xuất recovery.
+[#607](https://github.com/loveoverflowcom/vink/issues/607) xác nhận email bắt buộc khi tạo tài khoản. [VDR-AUTH-VERIFIED-EMAIL@r1](proposals/account/VDR-AUTH-VERIFIED-EMAIL.r1.toml) là bản ghi chờ signoff đúng revision/hash. [O-11@r3](proposals/account/O-11.r3.toml) giữ quy tắc email của #607 và đề xuất thu hồi mọi phiên sau reset. Revision r3 còn `PENDING`; O-11@r1 vẫn có hiệu lực với trạng thái `OPEN`.
 
 ## Điểm Vink (Reputation V1)
 
