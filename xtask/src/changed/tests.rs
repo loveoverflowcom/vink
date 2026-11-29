@@ -66,6 +66,12 @@ fn matrix() -> Vec<Case> {
         c(
             &[
                 "docs/engineering/scoped-workflows.md",
+                "docs/architecture/system-invariants.toml",
+                "docs/references/specification-ownership.md",
+                ".claude/skills/vink-work-item",
+                ".agents/skills/vink-work-item/agents/openai.yaml",
+                "AGENTS.md",
+                "CLAUDE.md",
                 "docs/domains/reputation/specification.md",
                 "docs/product/requirements.md",
                 "docs/decisions/proposals/reputation/VDR-REPUTATION.r1.toml",

@@ -48,7 +48,7 @@ require broader regression. Preserve the target's actual integration and release
 
 ## Scoped completion claims
 
-Keep these scoped claims distinct alongside the four status dimensions in [AGENTS.md](../../../../AGENTS.md) (they are reporting claims, not a second tracking database):
+Keep these scoped claims distinct alongside the [four status dimensions](../../../../docs/README.md#bốn-chiều-trạng-thái) (they are reporting claims, not a second tracking database):
 
 - `IMPLEMENTED(scope)`: the relevant code and required entrypoint/caller/consumer wiring exist.
 - `VERIFIED(scope, inputs, target)`: applicable checks actually support the claim on those inputs and target.

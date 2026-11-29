@@ -20,7 +20,7 @@ at the affected boundary, then fix the owner. Use the [skill index](../README.md
 specific to that module.
 
 Resolve decisions the task depends on in the [registry](../../../docs/decisions/README.md) and the
-owning PRD or ADR. Make reversible implementation choices within scope. If a missing rule changes
+[domain requirement and update owner](../../../docs/references/specification-ownership.md). Record current and head separately. Make reversible implementation choices within scope. If a missing rule changes
 authority, visibility or data meaning, use [vink-shape](../vink-shape/SKILL.md) for that question
 and continue independent work. If the implementation changes a documented behavior or reveals
 drift, use [vink-specify](../vink-specify/SKILL.md) to update the owning record.

@@ -25,7 +25,7 @@ When selectors or their callers change, update the diff mapping and its owner fi
 | Which evidence a claim requires; result vocabulary | [Verification guide](../vink-engineering/references/verification.md) |
 | UI review criteria, visual reference classes, fix-round budget, five-dimension result table | [UX quality](../vink-ui-design/references/ux-quality.md); approved references in the [visual anchor register](../../../docs/design-system/visual-anchors.md) |
 | UI capture bundle, optional anchor measurements | [Evidence contract](../vink-ui-capture/references/evidence-contract.md); captures on Drive, raw outputs in CI artifacts |
-| Product acceptance, domain specs and decision registries | [Requirements](../../../docs/product/requirements.md), [decision log](../../../docs/architecture/decision-log.md), [product-decisions-registry](../../../docs/decisions/product-decision-coverage.md) via [vink-specify](../vink-specify/SKILL.md) |
+| Product acceptance, domain specs and decision registries | [Editable specification owners and generated views](../../../docs/references/specification-ownership.md), [decision registry](../../../docs/decisions/README.md) via [vink-specify](../vink-specify/SKILL.md) |
 
 Use the [TOML registry](../../../docs/decisions/README.md) for migrated decision status.
 Reference freshness and semantic/test coverage need their own evidence.
