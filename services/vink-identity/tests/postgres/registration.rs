@@ -412,3 +412,76 @@ async fn upgrade_retires_only_invalid_subjects_and_replays_existing_receipts(poo
             .is_err()
     );
 }
+
+#[sqlx::test(migrator = "vink_identity::persistence::MIGRATOR")]
+async fn recovery_issues_only_bound_mail_and_supersedes_only_the_presented_handle(pool: PgPool) {
+    let rig = Rig::new(&pool);
+    let address = EmailAddress::parse(EMAIL).unwrap();
+    let username = Username::parse("fixture_user").unwrap();
+    let password = Password::parse(PASSWORD).unwrap();
+    let (registration, otp) = proof(&pool, &rig.store, &address).await;
+    let session = rig
+        .store
+        .register_password(&address, &registration, &otp, &username, &password)
+        .await
+        .unwrap()
+        .unwrap();
+    let issue = |previous| rig.store.start_password_recovery(&address, previous);
+    let ChallengeOutcome::Issued { handle: old, .. } = issue(None).await.unwrap() else {
+        panic!("issuance")
+    };
+    let ChallengeOutcome::Issued {
+        handle: current, ..
+    } = issue(Some(&old)).await.unwrap()
+    else {
+        panic!("resend")
+    };
+    assert_ne!(old.id, current.id);
+    let otp = rig.code(&current, "reset_password").await;
+    let binding: (Uuid, i32, i64) = sqlx::query_as(
+        "SELECT account_id, reset_password_version, reset_email_generation FROM email_challenges WHERE id=$1"
+    ).bind(current.id).fetch_one(&pool).await.unwrap();
+    assert_eq!(binding, (session.account_id, 1, 1));
+    assert!(matches!(
+        rig.store.complete_sign_in(&current, &otp).await.unwrap(),
+        vink_identity::outcome::SignInOutcome::Rejected(_)
+    ));
+    let cancelled: bool = sqlx::query_scalar(
+        "SELECT d.state = 'cancelled' AND d.code IS NULL AND c.consumed_at IS NOT NULL
+        FROM mail_deliveries d JOIN email_challenges c ON c.id = d.challenge_id WHERE c.id = $1",
+    )
+    .bind(old.id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(cancelled);
+    assert!(!rig.outbox.join(format!("{}.txt", old.id.simple())).exists());
+    let missing = EmailAddress::parse("missing@example.test").unwrap();
+    let ChallengeOutcome::Issued { handle: decoy, .. } = rig
+        .store
+        .start_password_recovery(&missing, Some(&current))
+        .await
+        .unwrap()
+    else {
+        panic!("uniform issuance")
+    };
+    assert_eq!(decoy.encode().len(), current.encode().len());
+    let no_delivery: bool = sqlx::query_scalar("SELECT account_id IS NULL AND reset_handle_hash IS NOT NULL AND
+        NOT EXISTS (SELECT FROM mail_deliveries WHERE challenge_id=$1) FROM email_challenges WHERE id=$1")
+        .bind(decoy.id).fetch_one(&pool).await.unwrap();
+    assert!(no_delivery);
+    let active: bool =
+        sqlx::query_scalar("SELECT consumed_at IS NULL FROM email_challenges WHERE id=$1")
+            .bind(current.id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(active);
+    assert!(
+        rig.store
+            .verify(&session.credential.encode())
+            .await
+            .unwrap()
+            .is_ok()
+    );
+}

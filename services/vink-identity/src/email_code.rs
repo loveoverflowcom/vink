@@ -201,6 +201,14 @@ impl ChallengeHandle {
         )
     }
 
+    /// Separate verifier for browser-bound resend and receipt reads, without an OTP.
+    pub(crate) fn recovery_hash(&self) -> [u8; 32] {
+        let mut hash = Sha256::new();
+        hash.update(b"vink-identity/reset-handle/v1\0");
+        hash.update(self.secret);
+        hash.finalize().into()
+    }
+
     /// The stored verifier for `code` under this handle's secret.
     pub fn code_hash(&self, code: &Code) -> [u8; 32] {
         let mut hasher = Sha256::new();

@@ -28,6 +28,7 @@ pub enum Purpose {
     EnrollPassword,
     /// Proof for creating a new account with a password.
     RegisterPassword,
+    ResetPassword,
     DeleteAccount,
     /// `vink-identity mail test`: proves the transport end to end. Never stored (the outbox
     /// schema accepts only the code purposes) and its text contains no usable code.
@@ -41,6 +42,7 @@ impl Purpose {
             Purpose::ChangeEmail => "change_email",
             Purpose::EnrollPassword => "enroll_password",
             Purpose::RegisterPassword => "register_password",
+            Purpose::ResetPassword => "reset_password",
             Purpose::DeleteAccount => "delete_account",
             Purpose::TransportCheck => "transport_check",
         }
@@ -52,6 +54,7 @@ impl Purpose {
             "change_email" => Some(Purpose::ChangeEmail),
             "enroll_password" => Some(Purpose::EnrollPassword),
             "register_password" => Some(Purpose::RegisterPassword),
+            "reset_password" => Some(Purpose::ResetPassword),
             "delete_account" => Some(Purpose::DeleteAccount),
             _ => None,
         }
@@ -124,6 +127,7 @@ pub(crate) fn render(message: &Message) -> (String, String) {
         Purpose::ChangeEmail => "xác nhận địa chỉ email mới cho tài khoản Vink",
         Purpose::EnrollPassword => "thêm mật khẩu đăng nhập cho tài khoản Vink",
         Purpose::RegisterPassword => "tạo tài khoản Vink",
+        Purpose::ResetPassword => "đặt lại mật khẩu Vink",
         Purpose::DeleteAccount => "xác nhận xóa vĩnh viễn tài khoản Vink",
         Purpose::TransportCheck => {
             return (
@@ -137,6 +141,9 @@ pub(crate) fn render(message: &Message) -> (String, String) {
     };
     let subject = format!("Mã {action}");
     let ignore = match message.purpose {
+        Purpose::ResetPassword => {
+            "Nếu bạn không yêu cầu đặt lại mật khẩu, hãy bỏ qua thư và giữ riêng mã này."
+        }
         Purpose::DeleteAccount => {
             "Nếu bạn không yêu cầu xóa tài khoản, hãy bỏ qua thư và giữ riêng mã này."
         }
