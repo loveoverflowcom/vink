@@ -341,9 +341,12 @@ async fn change(
         // A late event changes a period that is already closed: its boards are rebuilt.
         sqlx::query(
             "UPDATE reputation_periods SET stale = true
-              WHERE closed_at IS NOT NULL AND ends_at > $1 AND NOT stale",
+              WHERE NOT stale AND ((closed_at IS NOT NULL AND ends_at > $1)
+                OR (closed_at IS NULL AND open_snapshot_at IS NOT NULL AND
+                    (open_snapshot_at >= $1 OR $2)))",
         )
         .bind(at)
+        .bind(matches!(cause, Cause::Neutral | Cause::Terminal))
         .execute(&mut **tx)
         .await
         .map_err(classify)?;

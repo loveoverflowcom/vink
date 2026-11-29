@@ -47,13 +47,6 @@ pub(crate) async fn emit_community(
     if !exists {
         return Ok(false);
     }
-    let epoch: Option<i64> = sqlx::query_scalar("SELECT reputation_producing_epoch()")
-        .fetch_one(&mut *conn)
-        .await
-        .map_err(classify)?;
-    let Some(epoch) = epoch else {
-        return Ok(false);
-    };
     let query = match event {
         CommunityEvent::Tham {
             actor,
@@ -68,9 +61,9 @@ pub(crate) async fn emit_community(
                     (kind, activation_epoch, accepted_at, actor_id, recipient_id, work_id,
                      revision_id, selected, version, accepted_order, work_public,
                      hidden_revision_id)
-             VALUES ('tham', $1, now(), $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+             SELECT 'tham', epoch, now(), $1, $2, $3, $4, $5, $6, $7, $8, $9
+               FROM reputation_producing_epoch() AS epoch WHERE epoch IS NOT NULL",
         )
-        .bind(epoch)
         .bind(actor.as_uuid())
         .bind(recipient.as_uuid())
         .bind(work.as_uuid())
@@ -92,9 +85,9 @@ pub(crate) async fn emit_community(
             "INSERT INTO reputation_events
                     (kind, activation_epoch, accepted_at, actor_id, recipient_id, work_id,
                      comment_id, selected, version, accepted_order, work_public, comment_public)
-             VALUES ('ung', $1, now(), $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+             SELECT 'ung', epoch, now(), $1, $2, $3, $4, $5, $6, $7, $8, $9
+               FROM reputation_producing_epoch() AS epoch WHERE epoch IS NOT NULL",
         )
-        .bind(epoch)
         .bind(actor.as_uuid())
         .bind(recipient.as_uuid())
         .bind(work.as_uuid())
@@ -105,8 +98,12 @@ pub(crate) async fn emit_community(
         .bind(work_public)
         .bind(comment_public),
     };
-    query.execute(&mut *conn).await.map_err(classify)?;
-    Ok(true)
+    Ok(query
+        .execute(&mut *conn)
+        .await
+        .map_err(classify)?
+        .rows_affected()
+        == 1)
 }
 
 pub async fn activation(pool: &PgPool) -> Result<Activation, StoreError> {

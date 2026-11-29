@@ -44,6 +44,7 @@ const REPUTATION_PROJECTION_MIGRATION: i64 = 20261209000000;
 const REPUTATION_STATISTICS_MIGRATION: i64 = 20261210000000;
 const REPUTATION_COVERAGE_MIGRATION: i64 = 20261210010000;
 const REPUTATION_RECOVERY_MIGRATION: i64 = 20261211000000;
+const REPUTATION_READ_MIGRATION: i64 = 20261212000000;
 const COMMENT_FORMAT_MIGRATION: i64 = 20261206000000;
 const ORIGIN: &str = "http://127.0.0.1:3000";
 
@@ -107,6 +108,10 @@ mod publication_policy;
 mod publication_state;
 #[path = "postgres/publication_state_budget.rs"]
 mod publication_state_budget;
+#[path = "postgres/reputation_http.rs"]
+mod reputation_http;
+#[path = "postgres/reputation_load.rs"]
+mod reputation_load;
 #[path = "postgres/reputation_outbox.rs"]
 mod reputation_outbox;
 #[path = "postgres/reputation_projection.rs"]

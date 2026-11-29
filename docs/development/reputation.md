@@ -2,7 +2,7 @@
 
 Epic [#600](https://github.com/loveoverflowcom/vink/issues/600). Yêu cầu: [PRD §19](../../prd/requirements.md#19-điểm-vink-reputation-v1)
 REP-01..14. Đặc tả: [miền](../architecture/reputation.md), [SR-01](reputation-science.md),
-[API dự thảo](../../services/vink-app/contracts/http/v1/reputation.md).
+[Hợp đồng API](../../services/vink-app/contracts/http/v1/reputation.md).
 
 ## 1. Bốn chiều trạng thái
 
@@ -10,8 +10,8 @@ REP-01..14. Đặc tả: [miền](../architecture/reputation.md), [SR-01](reputa
 | --- | --- |
 | Sản phẩm | [VDR-REPUTATION@r1](../../decisions/proposals/VDR-REPUTATION.r1.toml) Q01..Q44 `PRODUCT_CONFIRMED` — [signoff](../../decisions/signoffs/VDR-REPUTATION.r1.toml) ngày 28/11/2026, SHA-256 `2c009b7ca218269251edc6bf363914e5c1d4123cbfd49c18f4820231ba0cc3ee`. |
 | Kiến trúc | [VDR-REPUTATION-CONTRACT@r1](../../decisions/proposals/VDR-REPUTATION-CONTRACT.r1.toml) K1..K9 `Provisional` — [signoff](../../decisions/signoffs/VDR-REPUTATION-CONTRACT.r1.toml), SHA-256 `7d60f8ae7ed146e033ce8ed352feaf6ac1798fd041693692500a2277231b0963`. Mỗi lát chứng minh lựa chọn của mình; chưa `Accepted`. |
-| Triển khai | `core` từ #644: `services/vink-app/src/domain/reputation` (công thức fixed-point, entitlement/anchor, máy Q41, lịch, maturity, gate bảng). Outbox nguồn (#645): migration `20261208000000_reputation_outbox`, producer Thấm/Ưng, trigger marker, `vink-app reputation status|activate|deactivate`. Projection (#646): consumer `vink-worker`, entitlement/ledger/profile, maturity, `vink-app reputation backfill|reconcile|correct`. Thống kê kỳ (#647): worker dựng snapshot và dọn lịch sử. API đọc thuộc #648. |
-| Bằng chứng | SR-01 tổng hợp, unit/golden/Quint/Kani cho pure core (mục 4). PostgreSQL S05 và đo worker 10.000 hồ sơ ở [mục 4d](#4d-thống-kê-kỳ-s05-647). HTTP và qualification tải hỗn hợp thuộc #648. |
+| Triển khai | `core` từ #644: `services/vink-app/src/domain/reputation` (công thức fixed-point, entitlement/anchor, máy Q41, lịch, maturity, gate bảng). Outbox nguồn (#645): migration `20261208000000_reputation_outbox`, producer Thấm/Ưng, trigger marker, `vink-app reputation status|activate|deactivate`. Projection (#646): consumer `vink-worker`, entitlement/ledger/profile, maturity, `vink-app reputation backfill|reconcile|correct`. Thống kê kỳ (#647): worker dựng snapshot và dọn lịch sử. API đọc #648 dùng projection và snapshot. |
+| Bằng chứng | SR-01 tổng hợp, unit/golden/Quint/Kani cho pure core (mục 4). PostgreSQL S05 và đo worker 10.000 hồ sơ ở [mục 4d](#4d-thống-kê-kỳ-s05-647). HTTP và qualification tải hỗn hợp ở mục 4f. |
 
 <!-- vdr: active VDR-REPUTATION@r1 -->
 <!-- vdr: active VDR-REPUTATION-CONTRACT@r1 -->
@@ -119,7 +119,7 @@ order), `reputation_entitlements` (hai máy Q41), `reputation_profiles` (I, C, `
 
 Thứ tự vận hành: `vink-app reputation activate <note>` → `vink-app reputation backfill dry-run` → `… apply`
 → worker tự áp event; `vink-app reputation reconcile check` định kỳ. Tắt khẩn: `deactivate` (producer) và
-`VINK_WORKER_REPUTATION=disabled` (consumer). Runbook đầy đủ thuộc #648.
+`VINK_WORKER_REPUTATION=disabled` (consumer). Runbook cửa đọc ở mục 4f.
 
 Maturity chạy theo thời điểm nguồn. Trước marker đổi khả năng đọc, worker áp các maturity đến hạn
 khi facts cũ còn hiệu lực. Một lượt quét tối đa 100 actor; marker còn trong hàng đợi khi cần lượt kế.
@@ -227,6 +227,18 @@ khi version, ngữ cảnh tại nguồn, receipt và tuổi actor chứng minh �
 bị bỏ lỡ, phép dựng lấy lại I/C theo nguồn hiện hành và lưu riêng mức bất định tuần/tháng.
 Coverage là bằng chứng lịch sử. #648 còn phải gate nợ event/maturity trước `as_of`, stale,
 version, visibility, quyền hiện hành và retention trước khi trả trang hay dùng cursor.
+
+## 4f. API đọc và vận hành S06 (#648)
+
+Cửa đọc độc lập với producer và worker. Tất cả profile mặc định `VINK_REPUTATION_READS=disabled`. App hiện hành đọc điểm bằng một câu SQL; trang bảng đọc snapshot/coverage/quyền trong một transaction. `application::reputation` sở hữu DTO, `domain::reputation::board` sở hữu loại bảng, `persistence::reputation_read` sở hữu SQL, `http::reputation` sở hữu route và mã trạng thái. [Hợp đồng API](../../services/vink-app/contracts/http/v1/reputation.md)
+
+1. Giữ cờ đọc đóng trong suốt cutover. Sao lưu, dừng worker cũ, áp migration bằng migrator và khởi động worker tương thích. Migration bổ sung chỉ mục deadline maturity, đánh dấu các snapshot cũ cần refresh. Kiểm tra role runtime và tình trạng schema theo quy trình App.
+2. Trên môi trường được duyệt, chạy `vink-app reputation activate <note>`, rồi `backfill dry-run`, `backfill apply`, `status`, `coverage` và `reconcile check` (cùng tiền tố `vink-app reputation`). Giữ producer chạy trong lúc worker đuổi kịp. Kỳ một phần chờ ranh giới đầy đủ của từng lịch. Với producer gián đoạn, làm theo mục 4e.
+3. Với drift, kiểm kết quả `reconcile check` trước khi dùng `reconcile fix`. Với correction có thẩm quyền, dùng `correct dry-run <key> <scope> <note>` rồi `correct apply` cùng khóa/phạm vi sau khi đối chiếu kết quả. Worker dựng lại kỳ stale; kiểm `coverage` và đọc lại bằng cursor mới. Sau lỗi commit không rõ kết quả, kiểm audit/checkpoint trước khi retry.
+4. Chỉ mở cửa đọc sau khi chủ vận hành chấp thuận bằng chứng privacy và performance trên workload thích hợp. Diễn tập cục bộ bật cờ App và khởi động lại tiến trình đọc. Dừng khẩn bằng cách đặt lại cờ `disabled` trên mọi App và khởi động lại. Giữ producer/worker chạy nếu chỉ cần ngừng đọc. Khi bắt buộc dừng producer, ghi note và áp dụng quy trình recovery.
+5. Khi lùi riêng schema S06 trên bản restore, tắt cửa đọc, dừng worker và chạy `20261212000000_reputation_read.down.sql` trong một transaction bằng migrator. Triển khai lại migration để tái lập chỉ mục trước khi chạy binary S06.
+
+Qualification dùng PostgreSQL scratch và dữ liệu tổng hợp trên loopback. `cargo xtask verify postgres app --filter reputation` kiểm router, recovery và nguồn. `cargo test -p vink-app --test postgres reputation_load -- --ignored --nocapture` đo hai writer Thấm, hồ sơ và bảng trên 10k/100k tác giả. Phép đo producer riêng dùng tám vòng xen kẽ, 100 lượt warmup và 1.000 lượt ghi kèm 1.000 lượt đọc hồ sơ mỗi vòng; worker dừng. Phép đo tải hỗn hợp chạy worker theo batch 64 mỗi 20 ms, có sampler riêng, ghi WAL của cluster và mẫu đợi khóa. Fixture fan-out dùng 2.000 entitlement hiệu lực của một tác phẩm; một HTTP unlike đồng thời và marker kế tiếp. Chạy qua `tools/local-budget run --low-disk`. Bằng chứng và trạng thái gate theo [#648](https://github.com/loveoverflowcom/vink/issues/648). Mức 1 triệu chưa đo; 100k là giới hạn của lượt này.
 
 ## 5. Acceptance của epic theo lát
 

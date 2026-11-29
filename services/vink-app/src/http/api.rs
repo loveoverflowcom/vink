@@ -242,6 +242,7 @@ pub fn routes(state: AppState) -> Router<AppState> {
         .merge(drafts)
         .merge(super::handle::routes())
         .merge(super::profile::routes())
+        .merge(super::reputation::routes())
         .merge(super::follow::routes())
         .merge(super::notifications::routes())
         .merge(super::feed::routes(state.following_feed_enabled))

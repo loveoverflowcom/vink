@@ -6,6 +6,29 @@ use std::collections::BTreeMap;
 use super::formula::{ComponentCount, FormulaError, GrowthTenths, ScoreMicros};
 use crate::domain::ids::PrincipalId;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Board {
+    Rating,
+    Growth,
+}
+
+impl Board {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Rating => "rating",
+            Self::Growth => "growth",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "rating" => Some(Self::Rating),
+            "growth" => Some(Self::Growth),
+            _ => None,
+        }
+    }
+}
+
 /// Entries per board (Q29).
 pub const BOARD_SIZE: usize = 100;
 /// Extra closed-period candidates kept beyond the board (Q44); an optimization, never a guarantee.

@@ -642,6 +642,7 @@ async fn populated_schema_upgrades_once_without_public_changes(pool: PgPool) {
             REPUTATION_STATISTICS_MIGRATION,
             REPUTATION_COVERAGE_MIGRATION,
             REPUTATION_RECOVERY_MIGRATION,
+            REPUTATION_READ_MIGRATION,
         ]
     );
     assert!(migrate(&pool).await.unwrap().applied.is_empty());

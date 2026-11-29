@@ -1,0 +1,21 @@
+{
+  "snapshot": "7c72371642a859c661b4582942123951c0a9963eb77829f705ef851b66985bd3",
+  "board": "growth",
+  "calendar": "week",
+  "period": 2968,
+  "generation": 1,
+  "version": 0,
+  "formula_version": 1,
+  "eligibility_policy_version": 1,
+  "metric_version": 1,
+  "correction_revision": 0,
+  "as_of": "2026-11-29T00:00:00Z",
+  "coverage": "complete",
+  "entries": [
+    {
+      "handle": "test-00000000000000000000000000000005",
+      "growth_tenths": 72
+    }
+  ],
+  "next_cursor": null
+}
