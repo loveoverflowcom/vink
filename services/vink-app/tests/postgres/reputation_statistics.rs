@@ -415,6 +415,9 @@ async fn upgraded_s04_database_starts_at_separate_full_boundaries(pool: PgPool) 
         .await
         .unwrap();
     population(&pool, 4).await;
+    vink_app::persistence::reputation::set_activation(&pool, true, "S04 active before upgrade")
+        .await
+        .unwrap();
     sqlx::query("UPDATE reputation_readiness SET ready_at=now()-interval '2 months',week_start=0,month_start=0")
         .execute(&pool).await.unwrap();
     assert_eq!(
@@ -448,12 +451,20 @@ async fn upgraded_s04_database_starts_at_separate_full_boundaries(pool: PgPool) 
         4
     );
     assert!(migrate(&pool).await.unwrap().applied.is_empty());
-    sqlx::raw_sql(include_str!(
-        "../../migrations-rollback/20261210010000_reputation_coverage.down.sql"
-    ))
-    .execute(&pool)
-    .await
-    .unwrap();
+    let down =
+        include_str!("../../migrations-rollback/20261210010000_reputation_coverage.down.sql");
+    assert!(
+        sqlx::raw_sql(down)
+            .execute(&pool)
+            .await
+            .unwrap_err()
+            .to_string()
+            .contains("deactivate it first")
+    );
+    vink_app::persistence::reputation::set_activation(&pool, false, "test controlled rollback")
+        .await
+        .unwrap();
+    sqlx::raw_sql(down).execute(&pool).await.unwrap();
     sqlx::raw_sql(include_str!(
         "../../migrations-rollback/20261210000000_reputation_statistics.down.sql"
     ))
