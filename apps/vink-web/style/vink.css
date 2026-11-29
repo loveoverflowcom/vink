@@ -1689,13 +1689,13 @@ html:has(.vk-discovery:not(.vk-discovery--tag), .vk-desk--index, .vk-me) { scrol
 .vk-rep-board dl, .vk-rep-score__heading {
   display: flex; flex-wrap: wrap; align-items: center; gap: var(--vk-space-3); margin: 0;
 }
-.vk-rep-board dd { margin: 0; font-variant-numeric: tabular-nums; }
+.vk-rep-board dd { margin: 0; }
 .vk-rep-board :is(.vk-ui-identity-name, .vk-ui-identity-handle) {
   display: block; white-space: normal; overflow-wrap: anywhere;
 }
 .vk-rep-growth { display: flex; align-items: center; color: var(--vk-success); }
 .vk-rep-score { display: grid; gap: var(--vk-space-2); justify-items: start; }
-.vk-rep-score__value { font-size: 2.5em; font-variant-numeric: tabular-nums; }
+.vk-rep-score__value { font-size: var(--vk-type-display-size); }
 .vk-rep-sentinel { block-size: 1px; }
 @container (max-width: 34rem) {
   .vk-rep-board li { grid-template-columns: auto minmax(0, 1fr); }

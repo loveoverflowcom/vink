@@ -701,7 +701,7 @@ body:has(.vk-expression-fixture) { background: var(--vk-bg-page); color: var(--v
   gap: var(--vk-space-2) var(--vk-space-4);
   margin: 0;
 }
-.vk-rep-preview__rank dd { margin: 0; font-variant-numeric: tabular-nums; }
+.vk-rep-preview__rank dd { margin: 0; }
 .vk-rep-preview__rank :is(.vk-ui-identity-name, .vk-ui-identity-handle) {
   display: block;
   overflow: visible;
