@@ -750,3 +750,22 @@ fn credit_states_round_trip_through_storage() {
     );
     assert_eq!(CreditState::restore("gone", None), None);
 }
+
+#[test]
+fn retention_keeps_the_open_period_and_52_weeks_or_12_months() {
+    use super::calendar::{PeriodStatus, period_status};
+    let open = PeriodIndex::new(100);
+    let start = PeriodIndex::new(10);
+    let status = |calendar, p| period_status(calendar, PeriodIndex::new(p), open, start);
+    assert_eq!(status(Calendar::Week, 100), PeriodStatus::Open);
+    assert_eq!(status(Calendar::Week, 48), PeriodStatus::Closed);
+    assert_eq!(status(Calendar::Week, 47), PeriodStatus::Expired);
+    assert_eq!(status(Calendar::Month, 88), PeriodStatus::Closed);
+    assert_eq!(status(Calendar::Month, 87), PeriodStatus::Expired);
+    assert_eq!(
+        status(Calendar::Week, 9),
+        PeriodStatus::Incomplete,
+        "before activation"
+    );
+    assert_eq!(status(Calendar::Week, 101), PeriodStatus::Future);
+}

@@ -165,11 +165,14 @@ async fn only_real_tham_changes_owe_one_event_with_their_context(pool: PgPool) {
         vink.set_work_endorsement(me, on_work(&first, 1, true))
             .await,
     );
-    // Exact replay of the same key: historical answer, no new event.
-    accepted(
-        vink.set_work_endorsement(me, on_work(&first, 1, true))
-            .await,
-    );
+    // Exact replay returns the receipt without advancing the source order.
+    let replay = vink
+        .set_work_endorsement(me, on_work(&first, 1, true))
+        .await
+        .unwrap();
+    assert!(matches!(replay.result,
+        EndorsementResult::Replayed { committed, observed } if committed == observed
+    ));
     // Same-state intent with a new key: the order advances, the selection does not.
     accepted(
         vink.set_work_endorsement(me, on_work(&key(), 2, true))

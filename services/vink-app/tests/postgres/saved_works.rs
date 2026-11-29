@@ -637,6 +637,10 @@ async fn populated_schema_upgrades_once_without_public_changes(pool: PgPool) {
             ACCOUNT_DELETION_MIGRATION,
             COMMENT_FORMAT_MIGRATION,
             EVALUATOR_MESSAGE_MIGRATION,
+            REPUTATION_OUTBOX_MIGRATION,
+            REPUTATION_PROJECTION_MIGRATION,
+            REPUTATION_STATISTICS_MIGRATION,
+            REPUTATION_COVERAGE_MIGRATION,
         ]
     );
     assert!(migrate(&pool).await.unwrap().applied.is_empty());

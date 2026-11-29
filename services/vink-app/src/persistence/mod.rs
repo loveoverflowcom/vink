@@ -31,6 +31,7 @@ mod profile;
 pub(crate) mod publication;
 pub mod reputation;
 pub mod reputation_projection;
+pub mod reputation_statistics;
 mod saved_works;
 mod social_retirement;
 mod taxonomy;

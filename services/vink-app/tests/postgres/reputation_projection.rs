@@ -3,6 +3,7 @@
 //! correction and reconcile. Principal age is moved with SQL (`created_at`) instead of waiting
 //! seven days; publication pointer changes are SQL fixtures, as in the LVE tests.
 
+use time::OffsetDateTime;
 use vink_app::application::endorsement::{
     EndorsementOutcomeView, EndorsementResult, SetWorkEndorsement,
 };
@@ -164,6 +165,11 @@ async fn consumer_applies_community_changes_and_neutral_lifecycle(pool: PgPool) 
     ready(&pool).await;
     let owner = owner(&pool).await;
     set(&vink, reader_id(1), 1, true).await;
+    // Keep the exact accepted payload for a delayed retry after the public work is withdrawn.
+    sqlx::query("CREATE TABLE saved_event AS SELECT * FROM reputation_events WHERE kind='tham'")
+        .execute(&pool)
+        .await
+        .unwrap();
     drain(&pool).await;
     assert_eq!(profile(&pool, owner).await.map(|p| p.0), Some(1));
     // Withdrawal: neutral, current only.
@@ -174,6 +180,21 @@ async fn consumer_applies_community_changes_and_neutral_lifecycle(pool: PgPool) 
         .unwrap();
     drain(&pool).await;
     assert_eq!(profile(&pool, owner).await.map(|p| p.0), Some(0));
+    sqlx::query("INSERT INTO reputation_events(kind,activation_epoch,accepted_at,actor_id,
+        recipient_id,work_id,revision_id,selected,version,accepted_order,work_public,hidden_revision_id)
+        SELECT kind,activation_epoch,accepted_at,actor_id,recipient_id,work_id,revision_id,
+        selected,version,accepted_order,work_public,hidden_revision_id FROM saved_event")
+        .execute(&pool).await.unwrap();
+    drain(&pool).await;
+    assert!(
+        !sqlx::query_scalar::<_, bool>(
+            "SELECT work_public FROM reputation_work_facts WHERE work_id=$1"
+        )
+        .bind(dev_seed::SAMPLE_WORK)
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+    );
     let parked = ledger(&pool).await;
     // OFF while parked: retire without a debit.
     set(&vink, reader_id(1), 2, false).await;
@@ -360,4 +381,357 @@ async fn reconcile_reports_and_fixes_drift(pool: PgPool) {
             .unwrap()
             .is_empty()
     );
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn accepted_time_replay_preserves_independent_week_and_month_credit(pool: PgPool) {
+    use vink_app::domain::reputation::calendar::{
+        Calendar, PeriodIndex, first_full_period, period_of, period_start,
+    };
+    let _app = setup(&pool, 1).await;
+    let actor = reader_id(1);
+    // Four successive Mondays all in the same calendar month in Vietnam.
+    let now = sqlx::query_scalar("SELECT now()")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let previous_month = PeriodIndex::new(period_of(Calendar::Month, now).get() - 1);
+    let month_start = period_start(Calendar::Month, previous_month).unwrap();
+    let first = period_start(
+        Calendar::Week,
+        first_full_period(Calendar::Week, month_start),
+    )
+    .unwrap();
+    sqlx::query("UPDATE principals SET created_at=$1 WHERE id=$2")
+        .bind(first - time::Duration::days(14))
+        .bind(actor)
+        .execute(&pool)
+        .await
+        .unwrap();
+    ready(&pool).await;
+    let week = period_of(Calendar::Week, first).get();
+    let month = period_of(Calendar::Month, first).get();
+    sqlx::query("UPDATE reputation_readiness SET ready_at=$1,week_start=$2,month_start=$3")
+        .bind(first - time::Duration::days(1))
+        .bind(week)
+        .bind(month)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let recipient = owner(&pool).await;
+    for offset in 0..4i64 {
+        let version = offset + 2;
+        let insert = || {
+            sqlx::query("INSERT INTO reputation_events
+            (kind,activation_epoch,accepted_at,actor_id,recipient_id,work_id,revision_id,selected,version,accepted_order,work_public)
+            VALUES ('tham',1,$1,$2,$3,$4,$5,$6,$7,$7,true)")
+            .bind(first+time::Duration::weeks(offset)).bind(actor).bind(recipient)
+            .bind(dev_seed::SAMPLE_WORK).bind(R1).bind(version%2==0).bind(version)
+        };
+        let mut rolled_back = pool.begin().await.unwrap();
+        insert().execute(&mut *rolled_back).await.unwrap();
+        rolled_back.rollback().await.unwrap();
+        insert().execute(&pool).await.unwrap();
+        insert().execute(&pool).await.unwrap();
+        drain(&pool).await;
+        let sums: (i64, i64) = sqlx::query_as(
+            "SELECT
+            coalesce(sum(net) FILTER(WHERE calendar='week' AND period=$1),0),
+            coalesce(sum(net) FILTER(WHERE calendar='month' AND period=$2),0)
+            FROM reputation_ledger",
+        )
+        .bind(week + offset)
+        .bind(month)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(sums, [(1, 1), (-1, 0), (0, 1), (0, 0)][offset as usize]);
+    }
+    assert_eq!(
+        ledger(&pool).await,
+        vec![("week".into(), week, 1), ("week".into(), week + 1, -1)]
+    );
+    assert_eq!(profile(&pool, recipient).await.unwrap().0, 0);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn expired_accepted_events_cannot_repopulate_either_calendar(pool: PgPool) {
+    use vink_app::domain::reputation::calendar::{Calendar, period_of};
+    use vink_app::persistence::reputation_statistics::refresh;
+
+    setup(&pool, 1).await;
+    let at = OffsetDateTime::now_utc() - time::Duration::days(410);
+    let actor = reader_id(1);
+    sqlx::query("UPDATE principals SET created_at=$1 WHERE id=$2")
+        .bind(at - time::Duration::days(30))
+        .bind(actor)
+        .execute(&pool)
+        .await
+        .unwrap();
+    ready(&pool).await;
+    let week = period_of(Calendar::Week, at).get();
+    let month = period_of(Calendar::Month, at).get();
+    sqlx::query("UPDATE reputation_readiness SET ready_at=$1,week_start=$2,month_start=$3")
+        .bind(at - time::Duration::days(31))
+        .bind(week - 3)
+        .bind(month - 1)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let recipient = owner(&pool).await;
+    for _ in 0..2 {
+        sqlx::query("INSERT INTO reputation_events
+            (kind,activation_epoch,accepted_at,actor_id,recipient_id,work_id,revision_id,selected,version,accepted_order,work_public)
+            VALUES ('tham',1,$1,$2,$3,$4,$5,true,2,2,true)")
+            .bind(at).bind(actor).bind(recipient).bind(dev_seed::SAMPLE_WORK).bind(R1).execute(&pool).await.unwrap();
+        drain(&pool).await;
+        refresh(&pool, false).await.unwrap();
+        assert!(ledger(&pool).await.is_empty());
+        assert_eq!(profile(&pool, recipient).await.unwrap().0, 1);
+        assert!(
+            !sqlx::query_scalar::<_, bool>(
+                "SELECT EXISTS(SELECT FROM reputation_periods
+            WHERE (calendar='week' AND period=$1) OR (calendar='month' AND period=$2))"
+            )
+            .bind(week)
+            .bind(month)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+        );
+        assert_eq!(
+            sqlx::query_scalar::<_, i64>("SELECT count(*) FROM reputation_current_log")
+                .fetch_one(&pool)
+                .await
+                .unwrap(),
+            0
+        );
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn maturity_exactly_at_week_end_is_current_only_in_the_next_week(pool: PgPool) {
+    use vink_app::domain::reputation::calendar::{Calendar, PeriodIndex, period_of, period_start};
+    use vink_app::persistence::reputation_statistics::refresh;
+
+    setup(&pool, 1).await;
+    let actor = reader_id(1);
+    let week = period_of(Calendar::Week, OffsetDateTime::now_utc()).get() - 2;
+    let end = period_start(Calendar::Week, PeriodIndex::new(week + 1)).unwrap();
+    sqlx::query("UPDATE principals SET created_at=$1 WHERE id=$2")
+        .bind(end - time::Duration::days(7))
+        .bind(actor)
+        .execute(&pool)
+        .await
+        .unwrap();
+    ready(&pool).await;
+    // Historical fixture: as of the earlier backfill this actor had not matured.
+    sqlx::query("UPDATE reputation_principal_facts SET matured_at=NULL WHERE principal_id=$1")
+        .bind(actor)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE reputation_readiness SET ready_at=$1,week_start=$2,month_start=$3")
+        .bind(end - time::Duration::weeks(5))
+        .bind(week - 3)
+        .bind(period_of(Calendar::Month, end).get() - 1)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let recipient = owner(&pool).await;
+    sqlx::query("INSERT INTO reputation_events
+        (kind,activation_epoch,accepted_at,actor_id,recipient_id,work_id,revision_id,selected,version,accepted_order,work_public)
+        VALUES('tham',1,$1,$2,$3,$4,$5,true,2,2,true)")
+        .bind(end-time::Duration::seconds(1)).bind(actor).bind(recipient).bind(dev_seed::SAMPLE_WORK).bind(R1)
+        .execute(&pool).await.unwrap();
+    refresh(&pool, false).await.unwrap();
+    let closed = || {
+        sqlx::query_scalar::<_, bool>("SELECT closed_at IS NOT NULL FROM reputation_periods WHERE calendar='week' AND period=$1")
+        .bind(week).fetch_one(&pool)
+    };
+    assert!(!closed().await.unwrap());
+    let pass = ReputationWorker::pass(&pool, 1).await.unwrap();
+    assert_eq!((pass.events, pass.matured), (1, 0));
+    refresh(&pool, false).await.unwrap();
+    assert!(
+        closed().await.unwrap(),
+        "exactly at end belongs to the next week"
+    );
+    drain(&pool).await;
+    let states: (String, String, OffsetDateTime) = sqlx::query_as(
+        "SELECT week_state,month_state,accepted_at FROM reputation_entitlements
+        JOIN reputation_current_log USING(component,actor_id,target_id) WHERE actor_id=$1",
+    )
+    .bind(actor)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(states, ("burned".into(), "burned".into(), end));
+    assert!(ledger(&pool).await.is_empty());
+    assert_eq!(profile(&pool, recipient).await.unwrap().0, 1);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn contradictory_source_order_withholds_only_the_affected_calendar(pool: PgPool) {
+    use vink_app::domain::reputation::calendar::{
+        Calendar, PeriodIndex, first_full_period, period_of, period_start,
+    };
+    use vink_app::persistence::reputation_statistics::refresh;
+    setup(&pool, 1).await;
+    let actor = reader_id(1);
+    let last_month =
+        PeriodIndex::new(period_of(Calendar::Month, OffsetDateTime::now_utc()).get() - 1);
+    let start = period_start(
+        Calendar::Week,
+        first_full_period(
+            Calendar::Week,
+            period_start(Calendar::Month, last_month).unwrap(),
+        ),
+    )
+    .unwrap();
+    sqlx::query("UPDATE principals SET created_at=$1 WHERE id=$2")
+        .bind(start - time::Duration::weeks(2))
+        .bind(actor)
+        .execute(&pool)
+        .await
+        .unwrap();
+    ready(&pool).await;
+    let week = period_of(Calendar::Week, start).get();
+    sqlx::query("UPDATE reputation_readiness SET ready_at=$1,week_start=$2,month_start=$3")
+        .bind(start)
+        .bind(week)
+        .bind(last_month.get())
+        .execute(&pool)
+        .await
+        .unwrap();
+    let recipient = owner(&pool).await;
+    for (version, offset) in [(2i64, 0i64), (3, 1), (4, 0)] {
+        sqlx::query("INSERT INTO reputation_events
+            (kind,activation_epoch,accepted_at,actor_id,recipient_id,work_id,revision_id,selected,version,accepted_order,work_public)
+            VALUES ('tham',1,$1,$2,$3,$4,$5,$6,$7,$7,true)")
+            .bind(start+time::Duration::weeks(offset)).bind(actor).bind(recipient)
+            .bind(dev_seed::SAMPLE_WORK).bind(R1).bind(version%2==0).bind(version).execute(&pool).await.unwrap();
+        drain(&pool).await;
+    }
+    assert_eq!(
+        ledger(&pool).await,
+        vec![
+            ("month".into(), last_month.get(), 1),
+            ("week".into(), week, 1),
+            ("week".into(), week + 1, -1)
+        ]
+    );
+    let gaps: Vec<(String, i64)> =
+        sqlx::query_as("SELECT calendar,period FROM reputation_period_gaps ORDER BY period")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(gaps, vec![("week".into(), week), ("week".into(), week + 1)]);
+    refresh(&pool, false).await.unwrap();
+    assert_eq!(sqlx::query_scalar::<_,i64>("SELECT count(*) FROM reputation_board_generations JOIN reputation_period_gaps USING(calendar,period)")
+        .fetch_one(&pool).await.unwrap(),0);
+    assert_eq!(profile(&pool, recipient).await.unwrap().0, 1);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn active_week_does_not_credit_the_partial_month_or_its_held_baseline(pool: PgPool) {
+    use vink_app::domain::reputation::calendar::{
+        Calendar, PeriodIndex, first_full_period, period_of, period_start,
+    };
+    setup(&pool, 1).await;
+    let actor = reader_id(1);
+    let month = PeriodIndex::new(period_of(Calendar::Month, OffsetDateTime::now_utc()).get() - 2);
+    let partial = period_start(Calendar::Month, month).unwrap() + time::Duration::days(2);
+    let week = first_full_period(Calendar::Week, partial);
+    let next_month = first_full_period(Calendar::Month, partial);
+    sqlx::query("UPDATE principals SET created_at=$1 WHERE id=$2")
+        .bind(partial - time::Duration::days(10))
+        .bind(actor)
+        .execute(&pool)
+        .await
+        .unwrap();
+    ready(&pool).await;
+    sqlx::query("UPDATE reputation_readiness SET ready_at=$1,week_start=$2,month_start=$3")
+        .bind(partial)
+        .bind(week.get())
+        .bind(next_month.get())
+        .execute(&pool)
+        .await
+        .unwrap();
+    let recipient = owner(&pool).await;
+    for (at, version) in [
+        (period_start(Calendar::Week, week).unwrap(), 2i64),
+        (period_start(Calendar::Month, next_month).unwrap(), 3),
+    ] {
+        sqlx::query("INSERT INTO reputation_events (kind,activation_epoch,accepted_at,actor_id,recipient_id,work_id,revision_id,selected,version,accepted_order,work_public)
+        VALUES ('tham',1,$1,$2,$3,$4,$5,$6,$7,$7,true)")
+            .bind(at).bind(actor).bind(recipient).bind(dev_seed::SAMPLE_WORK).bind(R1)
+            .bind(version==2).bind(version).execute(&pool).await.unwrap();
+        drain(&pool).await;
+    }
+    let states: (String, String) = sqlx::query_as(
+        "SELECT week_state,month_state FROM reputation_entitlements WHERE actor_id=$1",
+    )
+    .bind(actor)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(states, ("withdrawn".into(), "burned".into()));
+    assert_eq!(
+        ledger(&pool).await,
+        vec![
+            ("week".into(), week.get(), 1),
+            (
+                "week".into(),
+                period_of(
+                    Calendar::Week,
+                    period_start(Calendar::Month, next_month).unwrap()
+                )
+                .get(),
+                -1
+            )
+        ]
+    );
+    vink_app::persistence::reputation_statistics::refresh(&pool, false)
+        .await
+        .unwrap();
+    assert!(
+        !sqlx::query_scalar::<_, bool>(
+            "SELECT EXISTS(SELECT FROM reputation_periods WHERE calendar='month' AND period=$1)"
+        )
+        .bind(month.get())
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+    );
+}
+
+// A cutover transaction can obtain an earlier transaction clock but acquire the activation
+// row only after backfill commits. Its audit timestamp alone cannot establish commit order.
+#[sqlx::test(migrations = "./migrations")]
+async fn stop_with_older_transaction_clock_fences_a_committed_backfill(pool: PgPool) {
+    setup(&pool, 1).await;
+    activate(&pool).await;
+    let mut operator = pool.begin().await.unwrap();
+    let before: OffsetDateTime = sqlx::query_scalar("SELECT now()")
+        .fetch_one(&mut *operator)
+        .await
+        .unwrap();
+    let done = projection::backfill(&pool, true).await.unwrap().unwrap();
+    assert!(done.ready_at > before);
+    // Same lock, flag and audit writes as set_activation, with the transaction held above.
+    sqlx::raw_sql("SELECT active FROM reputation_activation FOR UPDATE;
+        UPDATE reputation_activation SET active=false,changed_at=now();
+        INSERT INTO reputation_activation_changes(active,epoch,note) VALUES(false,1,'concurrent stop')")
+        .execute(&mut *operator).await.unwrap();
+    operator.commit().await.unwrap();
+    reputation::set_activation(&pool, true, "resume after a coverage gap")
+        .await
+        .unwrap();
+    let gap: OffsetDateTime =
+        sqlx::query_scalar("SELECT history_until FROM reputation_statistics_coverage")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(gap, before);
 }

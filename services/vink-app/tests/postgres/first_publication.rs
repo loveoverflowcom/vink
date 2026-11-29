@@ -278,6 +278,10 @@ async fn backfill_and_old_writer_preserve_the_source_across_republication(pool: 
             ACCOUNT_DELETION_MIGRATION,
             COMMENT_FORMAT_MIGRATION,
             EVALUATOR_MESSAGE_MIGRATION,
+            REPUTATION_OUTBOX_MIGRATION,
+            REPUTATION_PROJECTION_MIGRATION,
+            REPUTATION_STATISTICS_MIGRATION,
+            REPUTATION_COVERAGE_MIGRATION,
         ]
     );
     // A binary embedding only the prior ledger is not ready after an additive migration.

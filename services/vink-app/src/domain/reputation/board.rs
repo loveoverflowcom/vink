@@ -29,6 +29,21 @@ pub struct GrowthQualification {
 }
 
 impl GrowthQualification {
+    pub const EMPTY: Self = Self {
+        total: GrowthTenths::ZERO,
+        positive_actors: 0,
+    };
+
+    /// Add one distinct actor's net after aggregation. DEL-05 can preserve historical growth
+    /// without letting a deleted actor satisfy the current privacy threshold.
+    pub fn add_actor(&mut self, net: GrowthTenths, eligible: bool) -> Result<(), FormulaError> {
+        self.total = self.total.checked_add(net)?;
+        if eligible && net.get() > 0 {
+            self.positive_actors = self.positive_actors.saturating_add(1);
+        }
+        Ok(())
+    }
+
     /// Q43: G > 0 and at least three distinct actors with positive weighted net credit.
     pub const fn admits(self) -> bool {
         self.total.get() > 0 && self.positive_actors >= MIN_DISTINCT_ACTORS
@@ -45,18 +60,11 @@ pub fn qualify_growth(
         let entry = per_actor.entry(actor).or_insert(GrowthTenths::ZERO);
         *entry = entry.checked_add(net)?;
     }
-    let mut total = GrowthTenths::ZERO;
-    let mut positive_actors = 0u32;
-    for net in per_actor.values() {
-        total = total.checked_add(*net)?;
-        if net.get() > 0 {
-            positive_actors = positive_actors.saturating_add(1);
-        }
+    let mut qualification = GrowthQualification::EMPTY;
+    for net in per_actor.into_values() {
+        qualification.add_actor(net, true)?;
     }
-    Ok(GrowthQualification {
-        total,
-        positive_actors,
-    })
+    Ok(qualification)
 }
 
 /// Canonical Top Rating order: unrounded score descending, then PrincipalId ascending.

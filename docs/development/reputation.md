@@ -10,8 +10,8 @@ REP-01..14. Đặc tả: [miền](../architecture/reputation.md), [SR-01](reputa
 | --- | --- |
 | Sản phẩm | [VDR-REPUTATION@r1](../../decisions/proposals/VDR-REPUTATION.r1.toml) Q01..Q44 `PRODUCT_CONFIRMED` — [signoff](../../decisions/signoffs/VDR-REPUTATION.r1.toml) ngày 28/11/2026, SHA-256 `2c009b7ca218269251edc6bf363914e5c1d4123cbfd49c18f4820231ba0cc3ee`. |
 | Kiến trúc | [VDR-REPUTATION-CONTRACT@r1](../../decisions/proposals/VDR-REPUTATION-CONTRACT.r1.toml) K1..K9 `Provisional` — [signoff](../../decisions/signoffs/VDR-REPUTATION-CONTRACT.r1.toml), SHA-256 `7d60f8ae7ed146e033ce8ed352feaf6ac1798fd041693692500a2277231b0963`. Mỗi lát chứng minh lựa chọn của mình; chưa `Accepted`. |
-| Triển khai | `core` từ #644: `services/vink-app/src/domain/reputation` (công thức fixed-point, entitlement/anchor, máy Q41, lịch, maturity, gate bảng). Outbox nguồn (#645): migration `20261208000000_reputation_outbox`, producer Thấm/Ưng, trigger marker, `vink-app reputation status|activate|deactivate`. Projection (#646): consumer `vink-worker`, entitlement/ledger/profile, maturity, `vink-app reputation backfill|reconcile|correct`. Thống kê kỳ, route: `NOT_IMPLEMENTED`. |
-| Bằng chứng | SR-01 tổng hợp; unit + golden + Quint replay + Kani cho pure core (mục 4). PostgreSQL, HTTP, benchmark: `NOT_RUN`. |
+| Triển khai | `core` từ #644: `services/vink-app/src/domain/reputation` (công thức fixed-point, entitlement/anchor, máy Q41, lịch, maturity, gate bảng). Outbox nguồn (#645): migration `20261208000000_reputation_outbox`, producer Thấm/Ưng, trigger marker, `vink-app reputation status|activate|deactivate`. Projection (#646): consumer `vink-worker`, entitlement/ledger/profile, maturity, `vink-app reputation backfill|reconcile|correct`. Thống kê kỳ (#647): worker dựng snapshot và dọn lịch sử. API đọc thuộc #648. |
+| Bằng chứng | SR-01 tổng hợp, unit/golden/Quint/Kani cho pure core (mục 4). PostgreSQL S05 và đo worker 10.000 hồ sơ ở [mục 4d](#4d-thống-kê-kỳ-s05-647). HTTP và qualification tải hỗn hợp thuộc #648. |
 
 <!-- vdr: active VDR-REPUTATION@r1 -->
 <!-- vdr: active VDR-REPUTATION-CONTRACT@r1 -->
@@ -127,6 +127,56 @@ as-of chính xác; dựng lại toàn bộ từ nguồn (giữ lịch sử credi
 | --- | --- | --- |
 | `cargo clippy -p vink-app --lib --bins --tests -- -D warnings`, `cargo check -p vink-app --tests` | PASS | compile/lint |
 | `cargo xtask verify postgres` (gồm `tests/postgres/reputation_projection.rs`, 6 test), `verify quick` | NOT_RUN: dừng theo yêu cầu chủ sản phẩm, chờ verify lại | PostgreSQL |
+
+## 4d. Thống kê kỳ S05 (#647)
+
+Worker thử dựng bảng mỗi 30 giây. Kỳ mở lấy điểm hiện hành từ projection và credit từ ledger.
+Sau 5 phút hoặc khi quyền thay đổi, worker tạo generation mới. Kỳ đóng chờ 10 phút sau ranh
+giới và chờ xử lý các event, maturity trước ranh giới đó. Log delta có thời điểm accepted
+cho phép trừ ngược I/C của toàn quần thể về cuối kỳ. Với DB đã backfill trước migration
+S05, kỳ đủ coverage bắt đầu từ ranh giới tuần/tháng đầu tiên sau khi cài migration.
+
+Worker lưu 100 hạng và 50 dự phòng. Đình chỉ, gỡ đình chỉ, thay đổi trạng thái hồ sơ, xóa
+người nhận hoặc correction làm hết hiệu lực generation cũ ngay trong transaction nguồn.
+Worker dựng lại cả quần thể theo quyền hiện hành. Hết hạn theo lịch Việt Nam sau 52 tuần
+hoặc 12 tháng đã đóng. Mỗi lượt dọn có giới hạn số dòng.
+
+Khi nâng từ S04, dừng worker S04 trước khi migrate, rồi khởi động worker S05. Producer đang
+bật tiếp tục ghi outbox trong lúc chuyển phiên bản. Worker cũ không ghi delta log. Mốc đầu của
+từng lịch là boundary đầy đủ đầu tiên tại hoặc sau cả readiness và `history_from`.
+`reputation_statistics_coverage.history_until` ghi lần producer dừng sau backfill. Bật lại
+producer vẫn cần khôi phục coverage trước khi công bố kỳ giao hoặc nằm sau khoảng thiếu.
+Nếu S04 đã sẵn sàng nhưng thiếu bằng chứng thứ tự các lần tắt cũ, migration giữ mốc tắt sớm nhất.
+
+Khi thứ tự authority tiến nhưng timestamp lùi qua boundary và làm đổi credit hoặc điểm,
+`reputation_period_gaps` ghi các kỳ còn retention có kết quả chưa xác định trên từng lịch.
+Reader S06 cần kiểm coverage, gap, `stale`, visibility của generation và quyền hiện hành
+trước limit/cursor. Kỳ thiếu chứng cứ trả `incomplete`. DEL-05 của actor giữ credit lịch sử
+khi được phép nhưng loại actor khỏi ngưỡng Q43. Xóa người nhận, correction hoặc reconcile
+sửa drift vô hiệu hóa bảng chịu ảnh hưởng. Rollback khi worker dừng, producer đã tắt, theo
+thứ tự `20261210010000` rồi `20261210000000`.
+
+### Số đo worker trên PostgreSQL scratch
+
+Ngày 29/11/2026, Mac mini arm64, macOS 15.6, PostgreSQL 17.11, build test không tối ưu tại
+`fc10596b74b4471002ec412651418958bf2b91e0`. Fixture `tests/postgres/reputation_statistics.rs`
+của `vink-app` seed projection cho 10.000 hồ sơ. Mỗi hồ sơ có một Impact cũ và ba actor net
+dương trong tuần/tháng đang mở. Dữ liệu gồm 30.000 dòng delta và 60.000 dòng ledger. Trên cụm
+scratch này, dung lượng các bảng gồm cả index lần lượt là 7.241.728 và 14.376.960 byte.
+
+| Phép đo | Quan sát |
+| --- | --- |
+| Scheduler mặc định của tiến trình `vink-worker` | Growth tuần, generation 1 và 2, `as_of` 02:40:10.717989 và 02:45:22.299854 UTC. Chênh 311,582 giây. Mỗi generation có 10.000 ứng viên, lưu 150 hàng. |
+| Thời gian bên trong lượt refresh | Chốt 2 kỳ và dựng snapshot cho tuần/tháng 221 ms. Dựng lại 1 tuần đã chốt 75 ms. Dựng snapshot kế tiếp cho tuần/tháng 169 ms. |
+| Hàng đợi của consumer | Từ accepted tới khi một kết nối khác quan sát được marker đã áp dụng, tối đa 594 ms cho marker chờ lúc worker khởi động/chốt kỳ và 57 ms cho marker chèn trong truy vấn dựng lại. |
+
+Tái lập với một `DATABASE_URL` PostgreSQL scratch cho SQLx. Test chạy binary thật theo đồng hồ
+thật, đợi hai generation và ghi JSON thời gian của worker. Số liệu là một lần chạy với
+read model tổng hợp. #648 phụ trách p95 của producer, WAL và tải hỗn hợp qua HTTP.
+
+```sh
+./tools/local-budget run --low-disk -- cargo test -p vink-app --test postgres measure_statistics_worker -- --ignored --nocapture
+```
 
 ## 5. Acceptance của epic theo lát
 

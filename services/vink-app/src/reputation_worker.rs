@@ -70,11 +70,28 @@ impl ReputationWorker {
             return;
         }
         tracing::info!(batch = self.settings.batch, "reputation consumer started");
+        let mut refresh_at = tokio::time::Instant::now();
         let mut backoff = self.settings.poll_min;
         loop {
             if *stopped.borrow() {
                 tracing::info!("reputation consumer stopping on signal");
                 break;
+            }
+            if tokio::time::Instant::now() >= refresh_at {
+                let started = tokio::time::Instant::now();
+                match crate::persistence::reputation_statistics::refresh(&self.pool, false).await {
+                    Ok(Some(report)) if report != Default::default() => tracing::info!(
+                        elapsed_ms = started.elapsed().as_millis() as u64,
+                        closed = report.closed,
+                        rebuilt = report.rebuilt,
+                        snapshots = report.snapshots,
+                        purged_periods = report.purged_periods,
+                        "reputation statistics refreshed"
+                    ),
+                    Err(error) => tracing::error!(%error, "reputation statistics refresh failed"),
+                    _ => {}
+                }
+                refresh_at = tokio::time::Instant::now() + Duration::from_secs(30);
             }
             let wait = match Self::pass(&self.pool, self.settings.batch).await {
                 Ok(report) if report.events > 0 || report.matured > 0 => {

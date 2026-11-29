@@ -14,6 +14,9 @@ const LOCAL_OFFSET_SECONDS: i32 = 7 * 3600;
 const MONDAY_ORIGIN_JULIAN_DAY: i32 = 2_440_592;
 /// Q30: 7 × 24 hours of elapsed time.
 pub const MATURITY: Duration = Duration::hours(7 * 24);
+/// Q15: closed periods kept besides the open one.
+pub const RETAINED_WEEKS: i64 = 52;
+pub const RETAINED_MONTHS: i64 = 12;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Calendar {
@@ -28,6 +31,14 @@ impl Calendar {
         match self {
             Self::Week => "week",
             Self::Month => "month",
+        }
+    }
+
+    /// Closed periods retained besides the open one (Q15).
+    pub const fn retained(self) -> i64 {
+        match self {
+            Self::Week => RETAINED_WEEKS,
+            Self::Month => RETAINED_MONTHS,
         }
     }
 
@@ -123,4 +134,36 @@ pub fn maturity_threshold(principal_created_at: OffsetDateTime) -> OffsetDateTim
 /// Whether an actor created at `principal_created_at` is mature at `at` (elapsed time, UTC).
 pub fn is_mature(principal_created_at: OffsetDateTime, at: OffsetDateTime) -> bool {
     at >= maturity_threshold(principal_created_at)
+}
+
+/// Where a period stands relative to the open period and the first full period (Q15, Q33).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum PeriodStatus {
+    /// Before the first full period: partial, never reported as complete or zero.
+    Incomplete,
+    Open,
+    /// Closed and within retention.
+    Closed,
+    /// Closed beyond retention: not served.
+    Expired,
+    Future,
+}
+
+pub fn period_status(
+    calendar: Calendar,
+    period: PeriodIndex,
+    open: PeriodIndex,
+    start: PeriodIndex,
+) -> PeriodStatus {
+    if period > open {
+        PeriodStatus::Future
+    } else if period < start {
+        PeriodStatus::Incomplete
+    } else if period == open {
+        PeriodStatus::Open
+    } else if period.get() >= open.get().saturating_sub(calendar.retained()) {
+        PeriodStatus::Closed
+    } else {
+        PeriodStatus::Expired
+    }
 }
