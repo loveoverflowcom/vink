@@ -49,6 +49,7 @@ use crate::identity::client::{
 use crate::identity::{IdentityClient, Resolution, SESSION_COOKIE, bind, presented_credential};
 
 mod deletion;
+mod recovery;
 
 /// Holds the challenge handle between "send me a code" and "here is the code". `Strict`: the
 /// completion is a same-origin request, so no cross-site navigation ever carries it.
@@ -85,6 +86,9 @@ pub fn routes() -> Router<AppState> {
             "/auth/password/register/challenges",
             post(start_registration),
         )
+        .route("/auth/password/reset/challenges", post(recovery::start))
+        .route("/auth/password/reset/complete", post(recovery::complete))
+        .route("/auth/password/reset/status", get(recovery::status))
         .route("/auth/account-deletion/challenges", post(deletion::start))
         .route("/auth/account-deletion/confirm", post(deletion::confirm))
         .route("/auth/account-deletion/status", post(deletion::status))

@@ -183,3 +183,11 @@ Session credentials, codes, challenge handles, addresses, usernames and password
 from `Debug` and logs. Responses carry the session credential only at issuance and the challenge
 handle only at challenge issuance. Parse errors are discarded. Logs record refusals and
 issued sessions by session id and subject. Database URLs never appear in configuration errors.
+
+### Password recovery qualification
+
+The product server keeps these private operations closed (`501 authority_not_configured`). An explicitly constructed fixture with both native methods serves three POST operations under `/identity/v1/password/reset` using the normal peer-UID contract and deadlines.
+
+- `challenges` takes `{email, previous?}` and returns the existing private `202 {challenge, expires_at}` shape.
+- `complete` takes `{challenge, code, password, operation_id}`. It returns an empty 204 after commit. Invalid password/code returns 422, closed proof returns 409.
+- `status` takes `{challenge, operation_id}` and returns a JSON boolean for the same live handle, or 409 for a lost/expired context. It performs no credential or session write.
