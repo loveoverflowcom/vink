@@ -71,6 +71,7 @@ export function collectSourceIdentity({
     'packages/ui-system/shared',
     'packages/ui-system/leptos',
     'packages/ui-system/patterns/leptos',
+    'packages/vink-intl',
   ];
   let statusLines = [];
   try {

@@ -10,7 +10,7 @@ export function sourceIdentity() {
   const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
   const paths = git('ls-files', '--cached', '--others', '--exclude-standard', '--',
     'packages/ui-system/shared', 'packages/ui-system/leptos', 'packages/ui-system/patterns/leptos',
-    'apps/vink-preview/leptos');
+    'packages/vink-intl', 'apps/vink-preview/leptos');
   const files = Object.fromEntries(paths.split('\n').filter(Boolean).sort().map(path => [path, digest(readFileSync(path))]));
   return { git_sha: git('rev-parse', 'HEAD'), dirty: Boolean(git('status', '--porcelain')),
     source_fingerprint: digest(JSON.stringify(files)), source_files: files };

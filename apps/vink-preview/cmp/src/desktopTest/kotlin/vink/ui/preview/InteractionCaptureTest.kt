@@ -40,7 +40,7 @@ class InteractionCaptureTest {
         }
         fun sha(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
         fun sources() = git("ls-files", "--cached", "--others", "--exclude-standard", "--",
-            "packages/ui-system/shared", "packages/ui-system/cmp", "packages/ui-system/cmp/patterns",
+            "packages/ui-system/shared", "packages/ui-system/cmp",
             "apps/vink-preview/cmp")
             .lines().sorted().associateWith { sha(File(repo, it).readBytes()) }
         val sourceFiles = sources()
