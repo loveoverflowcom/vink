@@ -108,7 +108,7 @@ async fn recovery_fences_two_workers_rolls_back_and_preserves_qualified_history(
     }
     ready(&pool).await;
     let now = OffsetDateTime::now_utc();
-    historical_readiness(&pool, now - Duration::days(80)).await;
+    historical_readiness(&pool, now - Duration::days(55)).await;
     let recipient = owner(&pool).await;
     sqlx::query("INSERT INTO principal_bindings(authority,subject_id,principal_id) VALUES('fixture','recipient',$1) ON CONFLICT DO NOTHING")
         .bind(recipient).execute(&pool).await.unwrap();
@@ -497,6 +497,11 @@ async fn late_lower_sequence_commit_survives_checkpoint_and_replay(pool: PgPool)
         accepted
     );
     let previous = ledger(&pool).await;
+    let gaps_before: i64 = sqlx::query_scalar("SELECT count(*) FROM reputation_period_gaps")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert!(gaps_before >= 2);
     community(
         &pool,
         reader_id(1),
@@ -511,7 +516,10 @@ async fn late_lower_sequence_commit_survives_checkpoint_and_replay(pool: PgPool)
         .fetch_one(&pool)
         .await
         .unwrap();
-    assert_eq!(gaps, 2, "replayed anchor did not widen either calendar");
+    assert_eq!(
+        gaps, gaps_before,
+        "replayed anchor did not widen either calendar"
+    );
     assert_eq!(recover(&pool, true).await.unwrap(), Recovery::NoGap);
 }
 

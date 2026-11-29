@@ -97,11 +97,14 @@ pub async fn recover(pool: &PgPool, apply: bool) -> Result<Recovery, StoreError>
         .execute(&mut *tx).await.map_err(classify)?;
     // Fail promptly if another batch owns the snapshot. Never use a snapshot taken before
     // waiting for a worker as the replacement for its committed effects.
-    let acquired: bool = sqlx::query_scalar("SELECT pg_try_advisory_xact_lock($1)")
-        .bind(PROJECTION_LOCK)
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(classify)?;
+    // now() is the start of BEGIN. The first snapshot may be later, even across a calendar
+    // boundary. Use one database clock sampled with that snapshot for maturity and coverage.
+    let (acquired, at): (bool, OffsetDateTime) =
+        sqlx::query_as("SELECT pg_try_advisory_xact_lock($1),clock_timestamp()")
+            .bind(PROJECTION_LOCK)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(classify)?;
     if !acquired {
         return Err(StoreError::Unavailable(
             "reputation projection busy; retry".into(),
@@ -150,7 +153,10 @@ pub async fn recover(pool: &PgPool, apply: bool) -> Result<Recovery, StoreError>
     let legacy = stopped == 0;
     let from = if legacy { gap.min(ready.ready_at) } else { gap };
     let from = pending.map_or(from, |at| at.min(from));
-    let at = ready.processing_at;
+    let ready = Readiness {
+        processing_at: at,
+        ..ready
+    };
     let witnessed = replay_witnessed_starts(&mut tx, ready, epoch).await?;
     let current_changes = witnessed
         + sqlx::query(include_str!("reputation_recover_entitlements.sql"))
@@ -180,12 +186,6 @@ pub async fn recover(pool: &PgPool, apply: bool) -> Result<Recovery, StoreError>
         "INSERT INTO reputation_comment_facts AS f SELECT c.id,t.work_id,c.review='approved' AND c.removal IS NULL
            FROM comments c JOIN discussion_threads t ON t.id=c.thread_id WHERE EXISTS(SELECT FROM comment_endorsements s WHERE s.comment_id=c.id)
            ON CONFLICT(comment_id) DO UPDATE SET comment_public=excluded.comment_public WHERE f.comment_public<>excluded.comment_public",
-        "INSERT INTO reputation_principal_facts AS f(principal_id,matured_at,suspended,deleted)
-           SELECT p.id,CASE WHEN p.created_at+interval '168 hours'<=now() THEN p.created_at+interval '168 hours' END,
-           EXISTS(SELECT FROM principal_suspensions s WHERE s.principal_id=p.id AND s.lifted_at IS NULL),
-           EXISTS(SELECT FROM account_deletions d WHERE d.principal_id=p.id) FROM principals p
-           ON CONFLICT(principal_id) DO UPDATE SET matured_at=excluded.matured_at,suspended=excluded.suspended,deleted=f.deleted OR excluded.deleted
-           WHERE (f.matured_at,f.suspended,f.deleted) IS DISTINCT FROM (excluded.matured_at,excluded.suspended,f.deleted OR excluded.deleted)",
         "DELETE FROM reputation_ledger l USING account_deletions d WHERE d.principal_id=l.recipient_id",
         "DELETE FROM reputation_current_log l USING account_deletions d WHERE d.principal_id=l.recipient_id",
         "DELETE FROM reputation_board_entries e USING account_deletions d WHERE d.principal_id=e.principal_id",
@@ -193,6 +193,13 @@ pub async fn recover(pool: &PgPool, apply: bool) -> Result<Recovery, StoreError>
     ] {
         sqlx::query(statement).execute(&mut *tx).await.map_err(classify)?;
     }
+    sqlx::query("INSERT INTO reputation_principal_facts AS f(principal_id,matured_at,suspended,deleted)
+           SELECT p.id,CASE WHEN p.created_at+interval '168 hours'<=$1 THEN p.created_at+interval '168 hours' END,
+           EXISTS(SELECT FROM principal_suspensions s WHERE s.principal_id=p.id AND s.lifted_at IS NULL),
+           EXISTS(SELECT FROM account_deletions d WHERE d.principal_id=p.id) FROM principals p
+           ON CONFLICT(principal_id) DO UPDATE SET matured_at=excluded.matured_at,suspended=excluded.suspended,deleted=f.deleted OR excluded.deleted
+           WHERE (f.matured_at,f.suspended,f.deleted) IS DISTINCT FROM (excluded.matured_at,excluded.suspended,f.deleted OR excluded.deleted)")
+        .bind(at).execute(&mut *tx).await.map_err(classify)?;
     let mut profiles_fixed = 0;
     recount(&mut tx, true, |_| profiles_fixed += 1).await?;
     // [from, at): a checkpoint exactly at a calendar boundary covers the new period.

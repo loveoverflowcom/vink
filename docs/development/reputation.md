@@ -155,7 +155,7 @@ Khi thứ tự authority tiến nhưng timestamp lùi qua boundary và làm đ�
 Reader S06 cần kiểm coverage, gap, `stale`, visibility của generation và quyền hiện hành
 trước limit/cursor. Kỳ thiếu chứng cứ trả `incomplete`. DEL-05 của actor giữ credit lịch sử
 khi được phép nhưng loại actor khỏi ngưỡng Q43. Xóa người nhận, correction hoặc reconcile
-sửa drift vô hiệu hóa bảng chịu ảnh hưởng. Rollback khi worker dừng, producer đã tắt, theo
+sửa drift vô hiệu hóa bảng chịu ảnh hưởng. Sau khi backout Recovery theo §4e, rollback S05 khi worker dừng và producer đã tắt, theo
 thứ tự `20261210010000` rồi `20261210000000`.
 
 ### Số đo worker trên PostgreSQL scratch
@@ -213,7 +213,8 @@ của epoch mới chờ checkpoint. Lệnh `vink-app reputation coverage` liệt
 4. Khởi động lại worker nếu đã dừng, chạy `reconcile check` và `coverage`. Sau mất kết nối lúc
    commit, đọc checkpoint và chạy lại `recover apply` nếu cần. Cùng gap chỉ được chốt một lần.
    Event commit sau snapshot vẫn được worker áp theo thứ tự nguồn, kể cả khi có ID thấp hơn
-   hàng đã phản ánh. Correction mới đợi phục hồi xong mới xác định tập entitlement.
+   hàng đã phản ánh. Nếu timestamp đi ngược qua checkpoint, worker đánh dấu từng kỳ chịu ảnh hưởng.
+   Correction mới đợi phục hồi xong mới xác định tập entitlement.
 5. Để quay lại S05, dừng worker, tắt producer, giữ bản sao lưu rồi chạy
    `20261211000000_reputation_recovery.down.sql` bằng role migration trong một transaction.
    Script giữ mốc thiếu sớm nhất cho reader S05. Muốn quay lại dữ liệu trước apply, restore
