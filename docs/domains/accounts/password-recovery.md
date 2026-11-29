@@ -4,7 +4,9 @@
 
 ## 1. Phạm vi, trạng thái và nguồn
 
-Lát `AUTH-RECOVERY-SPEC-01` chỉ đặc tả Web → App → Identity. Không thêm route, schema, UI hay
+**Hiện trạng #329.** Identity đã có thao tác cấp proof riêng `reset_password` ở tầng PostgreSQL cho fixture. Chỉ tài khoản đang hoạt động có mật khẩu nhận thư qua outbox. Proof lưu phiên bản mật khẩu, thế hệ email và verifier của handle. Gửi lại với đúng handle đóng yêu cầu cũ và hủy thư chưa gửi. Chưa mở reset qua App, Web hoặc RPC Identity; phần thay credential và chính sách phiên còn ở phía sau gate O-11.
+
+Lát lịch sử `AUTH-RECOVERY-SPEC-01` chỉ đặc tả Web → App → Identity. Không thêm route, schema, UI hay
 quyền khôi phục trong runtime; không mở production. Chủ sản phẩm xác nhận ngày 13/11/2026:
 “Có thể lấy lại mật khẩu qua email, cần luồng riêng” ([issue #181](https://github.com/loveoverflowcom/vink/issues/181)).
 

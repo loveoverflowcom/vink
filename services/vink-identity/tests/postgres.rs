@@ -67,7 +67,8 @@ async fn serve_is_not_ready_until_identity_migrates_and_migrating_twice_is_a_no_
             20261119000000,
             20261120000000,
             20261205000000,
-            20261206000000
+            20261206000000,
+            20261207000000
         ]
     );
     assert!(migrate(&pool).await.unwrap().applied.is_empty());

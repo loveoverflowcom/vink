@@ -32,6 +32,7 @@ use crate::outcome::{
 use crate::password::{Password, Username};
 
 mod deletion;
+mod recovery;
 pub use deletion::{LegacyReviewError, review_legacy_email_accounts};
 
 enum ChallengeScope {
@@ -40,6 +41,7 @@ enum ChallengeScope {
     ChangeEmail(Uuid),
     EnrollPassword { account: Uuid, session: Uuid },
     RegisterPassword,
+    ResetPassword(Option<recovery::RecoveryBinding>),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -683,7 +685,7 @@ impl AccountStore {
             .execute(&mut *tx)
             .await?;
         let updated = sqlx::query(
-            "UPDATE account_emails SET address = $2, verified_at = now() WHERE account_id = $1",
+            "UPDATE account_emails SET address = $2, verified_at = now(), generation = generation + 1 WHERE account_id = $1",
         )
         .bind(session.account_id)
         .bind(&address)
@@ -782,7 +784,14 @@ impl AccountStore {
         scope: ChallengeScope,
         deliver: bool,
     ) -> Result<ChallengeOutcome, StoreError> {
+        let recovery = match &scope {
+            ChallengeScope::ResetPassword(binding) => *binding,
+            _ => None,
+        };
         let (purpose, account, enrollment_session) = match scope {
+            ChallengeScope::ResetPassword(binding) => {
+                (Purpose::ResetPassword, binding.map(|b| b.account), None)
+            }
             ChallengeScope::SignIn => (Purpose::SignIn, None, None),
             ChallengeScope::RegisterPassword => (Purpose::RegisterPassword, None, None),
             ChallengeScope::DeleteAccount(account) => (Purpose::DeleteAccount, account, None),
@@ -813,10 +822,11 @@ impl AccountStore {
         if recent >= self.policy.max_challenges_per_window {
             return Ok(ChallengeOutcome::RateLimited(Throttle::Address));
         }
-        if let Some(account) = account {
+        if let Some(account) = account.filter(|_| purpose != Purpose::ResetPassword) {
             let changes: i64 = sqlx::query_scalar(
                 "SELECT count(*) FROM email_challenges
-                  WHERE account_id = $1 AND created_at > now() - make_interval(secs => $2)",
+                  WHERE account_id = $1 AND purpose <> 'reset_password'
+                    AND created_at > now() - make_interval(secs => $2)",
             )
             .bind(account)
             .bind(self.policy.account_window.as_seconds_f64())
@@ -839,21 +849,37 @@ impl AccountStore {
         let handle = ChallengeHandle::generate(Uuid::now_v7())?;
         let code = Code::generate()?;
         let verifier = handle.code_hash(&code);
-        let expires_at: OffsetDateTime = sqlx::query_scalar(
-            "INSERT INTO email_challenges (id, purpose, address, account_id, code_hash, expires_at,
-                                           enrollment_session_id)
-             VALUES ($1, $2, $3, $4, $5, clock_timestamp() + make_interval(secs => $6), $7)
-             RETURNING expires_at",
-        )
-        .bind(handle.id)
-        .bind(purpose.label())
-        .bind(address.as_str())
-        .bind(account)
-        .bind(verifier.as_slice())
-        .bind(self.policy.challenge_ttl.as_seconds_f64())
-        .bind(enrollment_session)
-        .fetch_one(&mut **tx)
-        .await?;
+        let expires_at: OffsetDateTime = if purpose == Purpose::ResetPassword {
+            sqlx::query_scalar(
+                "INSERT INTO email_challenges (id, purpose, address, account_id, code_hash, expires_at,
+                                               reset_handle_hash, reset_password_version, reset_email_generation)
+                 VALUES ($1, 'reset_password', $2, $3, $4, clock_timestamp() + make_interval(secs => $5), $6, $7, $8)
+                 RETURNING expires_at",
+            )
+            .bind(handle.id)
+            .bind(address.as_str())
+            .bind(account)
+            .bind(verifier.as_slice())
+            .bind(self.policy.challenge_ttl.as_seconds_f64())
+            .bind(handle.recovery_hash().as_slice())
+            .bind(recovery.map(|binding| binding.password_version))
+            .bind(recovery.map(|binding| binding.email_generation))
+            .fetch_one(&mut **tx).await?
+        } else {
+            sqlx::query_scalar(
+                "INSERT INTO email_challenges (id, purpose, address, account_id, code_hash, expires_at, enrollment_session_id)
+                 VALUES ($1, $2, $3, $4, $5, clock_timestamp() + make_interval(secs => $6), $7)
+                 RETURNING expires_at",
+            )
+            .bind(handle.id)
+            .bind(purpose.label())
+            .bind(address.as_str())
+            .bind(account)
+            .bind(verifier.as_slice())
+            .bind(self.policy.challenge_ttl.as_seconds_f64())
+            .bind(enrollment_session)
+            .fetch_one(&mut **tx).await?
+        };
         if deliver {
             delivery::enqueue(tx, handle.id, purpose, address, &code).await?;
         }
