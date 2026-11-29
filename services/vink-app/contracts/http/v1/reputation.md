@@ -1,32 +1,38 @@
-# Reputation API v1 — dự thảo, chưa triển khai
+# Điểm Vink · HTTP v1
 
-[PRD §19](../../../../../prd/requirements.md#19-điểm-vink-reputation-v1) ·
-[đặc tả miền](../../../../../docs/architecture/reputation.md) ·
-[registry](../../../../../docs/development/reputation.md). Route, DTO và mã lỗi được chốt ở REP-S06 theo caller
-thật; trang này giữ các ràng buộc mà mọi lựa chọn phải thỏa.
+App phục vụ hai route GET cho khách và thành viên. Cả hai cùng đọc biểu diễn công khai và trả `Cache-Control: no-store`, kể cả lỗi. App bỏ qua `If-None-Match`. Cờ `VINK_REPUTATION_READS` mặc định `disabled` ở mọi profile. [Đặc tả miền](../../../../../docs/architecture/reputation.md) · [Vận hành và qualification](../../../../../docs/development/reputation.md)
 
-## Năng lực
+## Điểm hiện hành
 
-| Năng lực | Ràng buộc |
+`GET /api/v1/reputation/authors/{handle}` nhận handle hiện hành. Một câu SQL đọc trạng thái producer, readiness, hồ sơ, standing, fence DEL-05, nợ đang chờ và projection theo khóa chính. Đường đọc tách khỏi hồ sơ hiện có để giữ nguyên body và validator của hồ sơ. Khi sẵn sàng, `score` là số nguyên hiển thị theo công thức r1, làm tròn half-up từ điểm canonical. `as_of` là thời điểm ghi projection, hoặc mốc backfill đối với baseline chưa có dòng. Baseline 1000 chỉ được trả sau các gate. [Fixture điểm](fixtures/reputation-score.json)
+
+## Bảng theo kỳ
+
+`GET /api/v1/reputation/boards/{rating|growth}/{week|month}` nhận ba tham số tùy chọn.
+
+| Tham số | Nghĩa |
 | --- | --- |
-| Điểm hiện hành của một principal | Một số nguyên “Điểm Vink” (half-up một lần từ `score_micros`), `formula_version`, độ tươi và trạng thái. Đọc projection theo khóa chính. Baseline 1000 chỉ khi thật sự chưa có ghi nhận hợp lệ. |
-| Top Rating (kỳ mở / kỳ đóng) | Người có ghi nhận hợp lệ (không chỉ baseline; người chỉ nhận Ưng được vào). Kỳ mở theo snapshot `as_of`; kỳ đóng theo điểm as-of end, không đỉnh, không điểm hiện tại. |
-| Top Growth (tuần / tháng) | Điểm tăng trưởng chính xác 0,1 từ máy credit Q41; G > 0 và ≥ 3 actor net dương sau privacy/correction. Tuần và tháng độc lập. |
+| `period` | Chỉ số nguyên của kỳ theo lịch UTC+07. Tuần 0 bắt đầu thứ Hai 05/01/1970. Tháng 0 bắt đầu tháng 1 năm 0. Bỏ qua tham số để lấy kỳ hiện hành. |
+| `limit` | 1–100, mặc định 20. Tối đa 100 tác giả trong toàn bộ chuỗi trang. |
+| `cursor` | Dùng nguyên `next_cursor` của trang trước trên cùng bảng/lịch/kỳ. Sau `stale_cursor`, bắt đầu lại từ trang đầu. |
 
-## Ràng buộc chung
+`entries` giữ thứ tự điểm canonical giảm dần, hòa thì theo PrincipalId tăng dần. Mỗi entry chỉ mang handle của người nhận và `score` (số nguyên hiển thị) hoặc `growth_tenths` (số nguyên đơn vị 0,1). `next_cursor: null` đánh dấu hết trang. `snapshot` định danh bảng, lịch, kỳ, generation, version và fence visibility của hợp đồng v1. `as_of` là thời điểm snapshot với kỳ mở và biên cuối loại trừ với kỳ đóng. Chỉ trang hoàn chỉnh mang `coverage: "complete"`. Version công thức, chính sách eligibility, metric và revision correction được gửi riêng. [Fixture Growth](fixtures/reputation-growth.json) · [Fixture Rating](fixtures/reputation-rating.json)
 
-- Top 100 mỗi bảng; trang mặc định 20, tối đa 100. Thứ tự: điểm canonical giảm dần, hòa thì PrincipalId
-  tăng dần.
-- Kỳ: [start, end) theo Asia/Ho_Chi_Minh; phản hồi mang snapshot id, generation, `as_of`, các version
-  (formula/policy/metric), coverage và correction revision.
-- Giữ kỳ mở + 52 tuần + 12 tháng đã đóng; kỳ ngoài phạm vi trả `expired`. Kỳ trước activation hoặc kỳ một
-  phần trả `incomplete`, không 0.
-- Cursor gắn snapshot, version và visibility generation; cursor cũ bị từ chối để client bắt đầu lại.
-- Khách và thành viên thấy cùng dữ liệu công khai. Gate privacy/standing/deletion hiện hành chạy trước limit
-  và cache; người nhận bị đình chỉ hoặc đã xóa bị bỏ khỏi mọi kỳ; snapshot không an toàn bị withhold.
-- Phân biệt `disabled`, `unavailable`, `incomplete`, `expired`, `forbidden`, `deleted` với baseline thật.
-- Không trả thành phần I/C, số actor, danh tính actor, tuổi principal hay bằng chứng correction.
-- Không có route ghi công khai. Correction chỉ qua operator CLI (Q38); số Thấm/Ưng của nguồn không đổi.
-- Không N+1, không rank toàn cục, không aggregate nguồn hay tính log lúc request.
+Adapter đọc generation mới nhất cùng quyền hiện hành trong một transaction repeatable-read. Nó kiểm coverage của đúng lịch, retention, stale/version, nợ event/maturity trước biên snapshot và fence visibility. Truy vấn theo khóa snapshot lọc quyền hiện hành rồi giới hạn top 100 từ tối đa 150 ứng viên đã lưu. Worker dựng lại khi quyền hoặc dữ liệu lịch sử thay đổi. Query string bảng tối đa 512 byte, cursor tối đa 192 byte.
 
-Trạng thái: `NOT_IMPLEMENTED`; HTTP chưa chạy.
+## Trạng thái khi giữ lại dữ liệu
+
+Body lỗi chỉ có trường `state`.
+
+| HTTP | `state` | Khi nào |
+| --- | --- | --- |
+| 400 | `invalid_query` | Query sai, trang ngoài giới hạn hoặc kỳ tương lai. |
+| 403 | `forbidden` | Hồ sơ bị đình chỉ hoặc handle đã thành alias. |
+| 404 | `not_found` | Handle chưa được cấp hoặc sai cú pháp. |
+| 409 | `incomplete` | Kỳ một phần, có gap, snapshot stale, visibility đổi hoặc chưa thể chứng minh đủ danh sách. |
+| 409 | `stale_cursor` | Cursor sai scope hoặc generation sau khi các gate của bảng đã đạt. |
+| 410 | `deleted`, `expired` | Hồ sơ đã retire/xóa, hoặc quá 52 tuần / 12 tháng đóng được giữ. |
+| 503 | `disabled` | Cửa đọc hoặc producer đang tắt. |
+| 503 | `unavailable` | Chưa backfill, thiếu generation, App DB lỗi, còn nợ authority/maturity/event liên quan hoặc điểm hiện hành đang đợi checkpoint phục hồi. |
+
+Response chỉ dùng dữ liệu công khai cho người nhận. Actor, thành phần I/C, số actor, tuổi tài khoản, nội dung và lý do correction ở ngoài DTO.

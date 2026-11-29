@@ -1,0 +1,99 @@
+//! Actor-free public reads. The exposure switch is independent of producer activation.
+use super::AppState;
+use crate::{
+    application::reputation::{BoardPage, CurrentScore, ReadError},
+    domain::reputation::board::Board,
+    domain::reputation::{board::PAGE_DEFAULT, calendar::Calendar},
+};
+use axum::{
+    Json, Router,
+    extract::{OriginalUri, Path, Query, RawQuery, State},
+    http::{HeaderValue, StatusCode, header},
+    response::{IntoResponse, Response},
+    routing::get,
+};
+use serde::{Deserialize, Serialize};
+use tower_http::set_header::SetResponseHeaderLayer;
+
+pub(super) fn routes() -> Router<AppState> {
+    Router::new()
+        .route("/reputation/authors/{handle}", get(score))
+        .route("/reputation/boards/{board}/{calendar}", get(board_page))
+        .layer(SetResponseHeaderLayer::overriding(
+            header::CACHE_CONTROL,
+            HeaderValue::from_static("no-store"),
+        ))
+}
+#[derive(Serialize)]
+struct Withheld {
+    state: &'static str,
+}
+impl IntoResponse for ReadError {
+    fn into_response(self) -> Response {
+        let (code, state) = match self {
+            Self::Store(_) | Self::Unavailable => (StatusCode::SERVICE_UNAVAILABLE, "unavailable"),
+            Self::Disabled => (StatusCode::SERVICE_UNAVAILABLE, "disabled"),
+            Self::Incomplete => (StatusCode::CONFLICT, "incomplete"),
+            Self::Expired => (StatusCode::GONE, "expired"),
+            Self::Deleted => (StatusCode::GONE, "deleted"),
+            Self::Forbidden => (StatusCode::FORBIDDEN, "forbidden"),
+            Self::Missing => (StatusCode::NOT_FOUND, "not_found"),
+            Self::Invalid => (StatusCode::BAD_REQUEST, "invalid_query"),
+            Self::StaleCursor => (StatusCode::CONFLICT, "stale_cursor"),
+        };
+        (code, Json(Withheld { state })).into_response()
+    }
+}
+async fn score(
+    State(s): State<AppState>,
+    Path(handle): Path<String>,
+    RawQuery(query): RawQuery,
+) -> Result<Json<CurrentScore>, ReadError> {
+    if !s.reputation_reads {
+        return Err(ReadError::Disabled);
+    }
+    if query.as_ref().is_some_and(|s| !s.is_empty()) {
+        return Err(ReadError::Invalid);
+    }
+    if !crate::domain::handle::valid(&handle) {
+        return Err(ReadError::Missing);
+    }
+    Ok(Json(s.vink.store().reputation_score(&handle).await?))
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PageQuery {
+    period: Option<i64>,
+    limit: Option<usize>,
+    cursor: Option<String>,
+}
+async fn board_page(
+    State(s): State<AppState>,
+    Path((board, cal)): Path<(String, String)>,
+    OriginalUri(uri): OriginalUri,
+) -> Result<Json<BoardPage>, ReadError> {
+    if !s.reputation_reads {
+        return Err(ReadError::Disabled);
+    }
+    if uri.query().is_some_and(|s| s.len() > 512) {
+        return Err(ReadError::Invalid);
+    }
+    let Query(q) = Query::<PageQuery>::try_from_uri(&uri).map_err(|_| ReadError::Invalid)?;
+    if q.cursor.as_ref().is_some_and(|s| s.len() > 192) {
+        return Err(ReadError::Invalid);
+    }
+    let board = Board::parse(&board).ok_or(ReadError::Invalid)?;
+    let calendar = Calendar::parse(&cal).ok_or(ReadError::Invalid)?;
+    Ok(Json(
+        s.vink
+            .store()
+            .reputation_board(
+                board,
+                calendar,
+                q.period,
+                q.limit.unwrap_or(PAGE_DEFAULT),
+                q.cursor.as_deref(),
+            )
+            .await?,
+    ))
+}

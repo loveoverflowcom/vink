@@ -47,6 +47,7 @@ pub struct Config {
     pub sign_in_enabled: bool,
     /// Kill switch for the personalized Explore mode and its private reads.
     pub following_feed_enabled: bool,
+    pub reputation_reads: bool,
     /// `VINK_TRUSTED_PROXIES`: proxies whose `X-Forwarded-For` attributes a request to a client
     /// network for rate limits. Empty: only the TCP peer counts.
     pub trusted_proxies: TrustedProxies,
@@ -82,6 +83,7 @@ impl fmt::Debug for Config {
             .field("identity", &self.identity)
             .field("sign_in_enabled", &self.sign_in_enabled)
             .field("following_feed_enabled", &self.following_feed_enabled)
+            .field("reputation_reads", &self.reputation_reads)
             .field("trusted_proxies", &self.trusted_proxies)
             .field(
                 "work_view_digest_key",
@@ -238,6 +240,14 @@ impl Config {
                 false
             }
         };
+        let reputation_reads = match value("VINK_REPUTATION_READS").as_deref() {
+            None | Some("disabled") => false,
+            Some("enabled") => true,
+            Some(_) => {
+                problems.push("VINK_REPUTATION_READS: expected enabled or disabled".into());
+                false
+            }
+        };
         let following_feed_enabled = match value("VINK_FOLLOWING_FEED").as_deref().map(str::trim) {
             None | Some("enabled") => true,
             Some("disabled") => false,
@@ -290,6 +300,7 @@ impl Config {
                 identity,
                 sign_in_enabled,
                 following_feed_enabled,
+                reputation_reads,
                 trusted_proxies,
                 work_view_digest_key,
                 log_format,

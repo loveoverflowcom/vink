@@ -16,6 +16,7 @@ mod health;
 mod moderation_queue;
 pub mod notifications;
 mod profile;
+mod reputation;
 mod saved_works;
 #[cfg(feature = "legacy-ssr")]
 mod ssr;
@@ -107,6 +108,7 @@ pub struct AppState {
     /// verification of existing sessions never depend on it.
     pub sign_in_enabled: bool,
     pub following_feed_enabled: bool,
+    pub reputation_reads: bool,
     /// Rate limits of the sign-in routes; by default the App database.
     pub limiter: Arc<dyn SignInLimiter>,
     /// Proxies whose `X-Forwarded-For` names the client network (`VINK_TRUSTED_PROXIES`).
@@ -160,6 +162,7 @@ impl AppState {
             sign_in: None,
             sign_in_enabled: true,
             following_feed_enabled: true,
+            reputation_reads: false,
             trusted_proxies: Arc::default(),
             identity_probe: None,
             require_restricted_role: false,
@@ -193,6 +196,11 @@ impl AppState {
 
     pub fn with_sign_in_enabled(mut self, enabled: bool) -> Self {
         self.sign_in_enabled = enabled;
+        self
+    }
+
+    pub fn with_reputation_reads(mut self, enabled: bool) -> Self {
+        self.reputation_reads = enabled;
         self
     }
 

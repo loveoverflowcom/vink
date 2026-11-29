@@ -689,8 +689,42 @@ async fn later_covered_period_only_withholds_calendar_with_ambiguous_credit(pool
             .filter(|p| p.period == current(p.calendar))
             .all(|p| p.covered)
     );
+    use crate::reputation_http::{authors, project, public_router, read};
+    authors(&pool, 3).await;
+    project(&pool, 3).await;
+    refresh(&pool, true).await.unwrap();
+    let app = public_router(&pool, true);
+    let month = "/api/v1/reputation/boards/rating/month?limit=1";
+    let week = "/api/v1/reputation/boards/rating/week?limit=1";
+    let before = read(&app, month, None, StatusCode::OK).await;
+    let cursor = before["next_cursor"].as_str().unwrap();
+    let resumed = format!("{month}&cursor={cursor}");
+    let week_before = read(&app, week, None, StatusCode::OK).await;
     set(&vink, actor, 2, false).await;
     drain(&pool).await;
+    let retained: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT FROM reputation_board_generations
+        WHERE board='rating' AND calendar='month' AND period=$1 AND generation=$2)",
+    )
+    .bind(current(Calendar::Month).get())
+    .bind(before["generation"].as_i64().unwrap())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(retained);
+    for path in [month, resumed.as_str()] {
+        assert_eq!(
+            read(&app, path, None, StatusCode::CONFLICT).await,
+            json!({"state":"incomplete"})
+        );
+    }
+    refresh(&pool, true).await.unwrap();
+    let week_after = read(&app, week, None, StatusCode::OK).await;
+    assert!(week_after["generation"].as_i64() > week_before["generation"].as_i64());
+    assert_eq!(
+        read(&app, month, None, StatusCode::CONFLICT).await,
+        json!({"state":"incomplete"})
+    );
     assert_eq!(
         ledger(&pool).await,
         vec![("week".into(), current(Calendar::Week).get(), -1)]

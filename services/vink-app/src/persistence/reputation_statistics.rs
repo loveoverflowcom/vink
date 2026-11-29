@@ -42,28 +42,7 @@ pub const SNAPSHOT_EVERY: Duration = Duration::minutes(5);
 const REBUILDS_PER_REFRESH: i64 = 10;
 const KEEP: usize = BOARD_SIZE + CLOSED_RESERVE;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Board {
-    Rating,
-    Growth,
-}
-
-impl Board {
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Rating => "rating",
-            Self::Growth => "growth",
-        }
-    }
-
-    pub fn parse(raw: &str) -> Option<Self> {
-        match raw {
-            "rating" => Some(Self::Rating),
-            "growth" => Some(Self::Growth),
-            _ => None,
-        }
-    }
-}
+pub use crate::domain::reputation::board::Board;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct RefreshReport {
@@ -393,7 +372,7 @@ pub async fn refresh(
         }
         if open >= start && open <= last_covered {
             let (last, gap): (Option<OffsetDateTime>, bool) = sqlx::query_as(
-                "SELECT max(as_of), EXISTS (SELECT FROM reputation_period_gaps WHERE calendar=$1 AND period=$2)
+                "SELECT CASE WHEN NOT EXISTS (SELECT FROM reputation_periods WHERE calendar=$1 AND period=$2 AND stale) THEN max(as_of) END, EXISTS (SELECT FROM reputation_period_gaps WHERE calendar=$1 AND period=$2)
                  FROM reputation_board_generations
                   WHERE calendar = $1 AND period = $2 AND NOT closed
                     AND visibility = (SELECT visibility FROM reputation_statistics_state)",
@@ -413,6 +392,8 @@ pub async fn refresh(
                 let growth = growth(&mut tx, calendar, open).await?;
                 write_generation(&mut tx, calendar, open, Board::Growth, now, false, growth)
                     .await?;
+                sqlx::query("UPDATE reputation_periods SET open_snapshot_at=$3, stale=false WHERE calendar=$1 AND period=$2")
+                    .bind(calendar.as_str()).bind(open.get()).bind(now).execute(&mut *tx).await.map_err(classify)?;
                 report.snapshots += 1;
             }
         }

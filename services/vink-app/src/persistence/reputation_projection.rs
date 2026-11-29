@@ -31,7 +31,7 @@ use crate::application::ports::StoreError;
 use crate::domain::reputation::calendar::{
     Calendar, PeriodIndex, first_full_period, is_mature, maturity_threshold, period_of,
 };
-use crate::domain::reputation::credit::{CreditRecord, CreditState, CreditStep};
+use crate::domain::reputation::credit::{CreditRecord, CreditState};
 use crate::domain::reputation::entitlement::{
     Cause, Component, EntitlementFacts, EntitlementRecord, Periods, apply,
 };
@@ -227,9 +227,10 @@ async fn change(
     work: Uuid,
     cause: Cause,
     at: OffsetDateTime,
-    ready: Readiness,
+    batch: &mut ProjectionBatch,
     anchor: Option<(bool, i64)>,
 ) -> Result<(), StoreError> {
+    let ready = batch.ready;
     let row = load(tx, key).await?;
     let record = row.as_ref().map(EntitlementRow::record).transpose()?;
     let record = record.unwrap_or(EntitlementRecord::NEW);
@@ -315,39 +316,24 @@ async fn change(
         .await
         .map_err(classify)?;
     }
-    bump_profile(tx, recipient, key.component, applied.current).await?;
-    if applied.current != CurrentDelta::None {
-        // #647: the change log that rebuilds any retained period's rating as of its end.
-        sqlx::query(
-            "INSERT INTO reputation_current_log
-                    (recipient_id, component, actor_id, target_id, delta, accepted_at)
-             VALUES ($1, $2, $3, $4, $5, $6)",
-        )
-        .bind(recipient)
-        .bind(key.component.as_str())
-        .bind(key.actor)
-        .bind(key.target)
-        .bind(
-            i16::try_from(applied.current.get())
-                .map_err(|_| integrity("current delta", key.target))?,
-        )
-        .bind(at)
-        .execute(&mut **tx)
-        .await
-        .map_err(classify)?;
-    }
+    batch
+        .bump_profile(tx, recipient, key.component, applied.current)
+        .await?;
     if applied.current != CurrentDelta::None || applied.week.delta != 0 || applied.month.delta != 0
     {
-        // A late event changes a period that is already closed: its boards are rebuilt.
-        sqlx::query(
-            "UPDATE reputation_periods SET stale = true
-              WHERE closed_at IS NOT NULL AND ends_at > $1 AND NOT stale",
-        )
-        .bind(at)
-        .execute(&mut **tx)
-        .await
-        .map_err(classify)?;
+        batch.invalidate(at, cause);
     }
+    // Deletion and correction can purge an earlier row in this same transaction.
+    if applied.current != CurrentDelta::None {
+        sqlx::query("INSERT INTO reputation_current_log
+            (recipient_id, component, actor_id, target_id, delta, accepted_at) VALUES ($1,$2,$3,$4,$5,$6)")
+            .bind(recipient).bind(key.component.as_str()).bind(key.actor).bind(key.target)
+            .bind(i16::try_from(applied.current.get()).map_err(|_| integrity("current delta", key.target))?)
+            .bind(at).execute(&mut **tx).await.map_err(classify)?;
+    }
+    let mut calendars = Vec::with_capacity(2);
+    let mut periods = Vec::with_capacity(2);
+    let mut deltas = Vec::with_capacity(2);
     for (calendar, step) in [
         (Calendar::Week, applied.week),
         (Calendar::Month, applied.month),
@@ -385,78 +371,139 @@ async fn change(
                     .await
                     .map_err(classify)?;
             }
-        } else if accepted == period && period.get() >= oldest {
-            ledger(tx, calendar, step, key, recipient).await?;
+        } else if accepted == period && period.get() >= oldest && step.delta != 0 {
+            calendars.push(calendar.as_str());
+            periods.push(period.get());
+            deltas.push(
+                i16::try_from(step.delta).map_err(|_| integrity("credit delta", step.delta))?,
+            );
         }
     }
+    if !calendars.is_empty() {
+        // At most two independently qualified rows, in week/month order.
+        sqlx::query(
+            "INSERT INTO reputation_ledger (calendar,period,component,actor_id,target_id,recipient_id,net)
+             SELECT c,p,$4,$5,$6,$7,d FROM unnest($1::text[],$2::bigint[],$3::smallint[]) AS v(c,p,d)
+             ON CONFLICT (calendar,period,component,actor_id,target_id)
+             DO UPDATE SET net=reputation_ledger.net + EXCLUDED.net",
+        )
+        .bind(calendars).bind(periods).bind(deltas)
+        .bind(key.component.as_str()).bind(key.actor).bind(key.target).bind(recipient)
+        .execute(&mut **tx).await.map_err(classify)?;
+    }
     Ok(())
 }
 
-async fn ledger(
-    tx: &mut Transaction<'_, Postgres>,
-    calendar: Calendar,
-    step: CreditStep,
-    key: Key,
-    recipient: Uuid,
-) -> Result<(), StoreError> {
-    let Some(period) = step.period else {
-        return Ok(());
-    };
-    if step.delta == 0 {
-        return Ok(());
-    }
-    let delta = i16::try_from(step.delta).map_err(|_| integrity("credit delta", step.delta))?;
-    sqlx::query(
-        "INSERT INTO reputation_ledger
-                (calendar, period, component, actor_id, target_id, recipient_id, net)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)
-         ON CONFLICT (calendar, period, component, actor_id, target_id)
-         DO UPDATE SET net = reputation_ledger.net + EXCLUDED.net",
-    )
-    .bind(calendar.as_str())
-    .bind(period.get())
-    .bind(key.component.as_str())
-    .bind(key.actor)
-    .bind(key.target)
-    .bind(recipient)
-    .bind(delta)
-    .execute(&mut **tx)
-    .await
-    .map_err(classify)?;
-    Ok(())
+/// Transaction-local effects of ordered transitions. Only a consecutive recipient's
+/// current totals are held. The as-of journal, ledger and reducer records stay ordered.
+struct ProjectionBatch {
+    ready: Readiness,
+    profile: Option<PendingProfile>,
+    earliest_change: Option<OffsetDateTime>,
+    invalidate_open: bool,
+    invalidate_all_closed: bool,
 }
 
-async fn bump_profile(
-    tx: &mut Transaction<'_, Postgres>,
+struct PendingProfile {
     recipient: Uuid,
-    component: Component,
-    delta: CurrentDelta,
-) -> Result<(), StoreError> {
-    if delta == CurrentDelta::None {
-        return Ok(());
+    impact: ComponentCount,
+    contribution: ComponentCount,
+}
+
+impl ProjectionBatch {
+    fn new(ready: Readiness) -> Self {
+        Self {
+            ready,
+            profile: None,
+            earliest_change: None,
+            invalidate_open: false,
+            invalidate_all_closed: false,
+        }
     }
-    let stored: Option<(i64, i64)> = sqlx::query_as(
-        "SELECT impact, contribution FROM reputation_profiles WHERE principal_id = $1 FOR UPDATE",
-    )
-    .bind(recipient)
-    .fetch_optional(&mut **tx)
-    .await
-    .map_err(classify)?;
-    let (impact, contribution) = stored.unwrap_or((0, 0));
-    let count = |raw: i64| {
-        ComponentCount::from_stored(raw).map_err(|_| integrity("stored reputation count", raw))
-    };
-    let (mut impact, mut contribution) = (count(impact)?, count(contribution)?);
-    let bump = |value: ComponentCount| {
-        value
+
+    async fn flush_profile(
+        &mut self,
+        tx: &mut Transaction<'_, Postgres>,
+    ) -> Result<(), StoreError> {
+        if let Some(profile) = self.profile.take() {
+            write_profile(tx, profile.recipient, profile.impact, profile.contribution).await?;
+        }
+        Ok(())
+    }
+
+    async fn bump_profile(
+        &mut self,
+        tx: &mut Transaction<'_, Postgres>,
+        recipient: Uuid,
+        component: Component,
+        delta: CurrentDelta,
+    ) -> Result<(), StoreError> {
+        if delta == CurrentDelta::None {
+            return Ok(());
+        }
+        // Check every intermediate value, including an ON/OFF pair with zero net delta.
+        if self
+            .profile
+            .as_ref()
+            .is_some_and(|p| p.recipient != recipient)
+        {
+            self.flush_profile(tx).await?;
+        }
+        let profile = match &mut self.profile {
+            Some(active) => active,
+            empty @ None => {
+                let stored: Option<(i64, i64)> = sqlx::query_as(
+                    "SELECT impact, contribution FROM reputation_profiles WHERE principal_id=$1 FOR UPDATE",
+                )
+                .bind(recipient).fetch_optional(&mut **tx).await.map_err(classify)?;
+                let (impact, contribution) = stored.unwrap_or((0, 0));
+                let count = |raw| {
+                    ComponentCount::from_stored(raw)
+                        .map_err(|_| integrity("stored reputation count", raw))
+                };
+                empty.insert(PendingProfile {
+                    recipient,
+                    impact: count(impact)?,
+                    contribution: count(contribution)?,
+                })
+            }
+        };
+        let value = match component {
+            Component::Impact => &mut profile.impact,
+            Component::Contribution => &mut profile.contribution,
+        };
+        *value = value
             .apply(delta)
-            .map_err(|_| integrity("reputation count out of bounds", recipient))
-    };
-    match component {
-        Component::Impact => impact = bump(impact)?,
-        Component::Contribution => contribution = bump(contribution)?,
+            .map_err(|_| integrity("reputation count out of bounds", recipient))?;
+        Ok(())
     }
-    write_profile(tx, recipient, impact, contribution).await
+
+    fn invalidate(&mut self, at: OffsetDateTime, cause: Cause) {
+        self.earliest_change = Some(self.earliest_change.map_or(at, |old| old.min(at)));
+        self.invalidate_open |= matches!(cause, Cause::Neutral | Cause::Terminal);
+    }
+
+    async fn finish(mut self, tx: &mut Transaction<'_, Postgres>) -> Result<(), StoreError> {
+        self.flush_profile(tx).await?;
+        // No projection consumer reads period staleness before this boundary. Refresh
+        // shares PROJECTION_LOCK. The disjunction over all transitions needs only the
+        // minimum accepted clock, independently of the unconditional marker flags.
+        if self.earliest_change.is_some() || self.invalidate_all_closed {
+            sqlx::query(
+                "UPDATE reputation_periods SET stale=true WHERE NOT stale AND
+                ((closed_at IS NOT NULL AND (ends_at > $1 OR $3))
+                 OR (closed_at IS NULL AND open_snapshot_at IS NOT NULL AND
+                     (open_snapshot_at >= $1 OR $2)))",
+            )
+            .bind(self.earliest_change)
+            .bind(self.invalidate_open)
+            .bind(self.invalidate_all_closed)
+            .execute(&mut **tx)
+            .await
+            .map_err(classify)?;
+        }
+        Ok(())
+    }
 }
 
 async fn write_profile(
@@ -491,8 +538,9 @@ async fn mature(
     tx: &mut Transaction<'_, Postgres>,
     actor: Uuid,
     created_at: OffsetDateTime,
-    ready: Readiness,
+    batch: &mut ProjectionBatch,
 ) -> Result<(), StoreError> {
+    let ready = batch.ready;
     let threshold = maturity_threshold(created_at);
     sqlx::query(
         "INSERT INTO reputation_principal_facts (principal_id, matured_at) VALUES ($1, $2)
@@ -521,7 +569,7 @@ async fn mature(
         };
         // As of the threshold, never at processing time (Q42).
         let at = threshold.max(ready.ready_at);
-        change(tx, key, recipient, work, Cause::Maturity, at, ready, None).await?;
+        change(tx, key, recipient, work, Cause::Maturity, at, batch, None).await?;
     }
     Ok(())
 }
@@ -531,7 +579,7 @@ async fn ensure_mature(
     tx: &mut Transaction<'_, Postgres>,
     actor: Uuid,
     at: OffsetDateTime,
-    ready: Readiness,
+    batch: &mut ProjectionBatch,
 ) -> Result<(), StoreError> {
     let row: Option<(OffsetDateTime, Option<OffsetDateTime>)> = sqlx::query_as(
         "SELECT p.created_at, f.matured_at FROM principals p
@@ -545,7 +593,7 @@ async fn ensure_mature(
     if let Some((created_at, None)) = row
         && is_mature(created_at, at)
     {
-        mature(tx, actor, created_at, ready).await?;
+        mature(tx, actor, created_at, batch).await?;
     }
     Ok(())
 }
@@ -585,7 +633,9 @@ async fn set_work_facts(
             "INSERT INTO reputation_work_facts (work_id, work_public, hidden_revision_id)
              VALUES ($1, $2, $3)
              ON CONFLICT (work_id) DO UPDATE SET work_public = EXCLUDED.work_public,
-                    hidden_revision_id = EXCLUDED.hidden_revision_id",
+                    hidden_revision_id = EXCLUDED.hidden_revision_id
+              WHERE (reputation_work_facts.work_public,reputation_work_facts.hidden_revision_id)
+                  IS DISTINCT FROM (EXCLUDED.work_public,EXCLUDED.hidden_revision_id)",
         )
         .bind(work)
         .bind(public)
@@ -593,7 +643,8 @@ async fn set_work_facts(
         // An Ưng event knows the work's visibility, not its hidden revision.
         None => sqlx::query(
             "INSERT INTO reputation_work_facts (work_id, work_public) VALUES ($1, $2)
-             ON CONFLICT (work_id) DO UPDATE SET work_public = EXCLUDED.work_public",
+             ON CONFLICT (work_id) DO UPDATE SET work_public = EXCLUDED.work_public
+              WHERE reputation_work_facts.work_public IS DISTINCT FROM EXCLUDED.work_public",
         )
         .bind(work)
         .bind(public),
@@ -652,10 +703,11 @@ async fn observe_late(
 async fn before_marker(
     tx: &mut Transaction<'_, Postgres>,
     event: &EventRow,
-    ready: Readiness,
+    batch: &mut ProjectionBatch,
     matured: &mut usize,
     checkpoint: Option<OffsetDateTime>,
 ) -> Result<bool, StoreError> {
+    let ready = batch.ready;
     if !matches!(event.kind.as_str(), "work" | "comment" | "principal") {
         return Ok(true);
     }
@@ -683,7 +735,7 @@ async fn before_marker(
         .map_err(classify)?;
     let complete = due.len() <= available as usize;
     for (actor, created_at) in due.into_iter().take(available as usize) {
-        mature(tx, actor, created_at, ready).await?;
+        mature(tx, actor, created_at, batch).await?;
         *matured += 1;
     }
     Ok(complete)
@@ -692,9 +744,10 @@ async fn before_marker(
 async fn apply_event(
     tx: &mut Transaction<'_, Postgres>,
     event: &EventRow,
-    ready: Readiness,
+    batch: &mut ProjectionBatch,
     checkpoint: Option<OffsetDateTime>,
 ) -> Result<(), StoreError> {
+    let ready = batch.ready;
     let id = event.id;
     let at = event.accepted_at;
     match event.kind.as_str() {
@@ -734,7 +787,7 @@ async fn apply_event(
                     return Ok(()); // Already reflected (backfill or replay).
                 }
                 observe_late(tx, at, checkpoint, ready).await?;
-                ensure_mature(tx, actor, at, ready).await?;
+                ensure_mature(tx, actor, at, batch).await?;
                 set_work_facts(tx, work, public, Some(event.hidden_revision_id)).await?;
                 sqlx::query(
                     "INSERT INTO reputation_anchors
@@ -756,7 +809,7 @@ async fn apply_event(
                     actor,
                     target: work,
                 };
-                change(tx, key, recipient, work, Cause::Community, at, ready, None).await
+                change(tx, key, recipient, work, Cause::Community, at, batch, None).await
             } else {
                 let comment = required(event.comment_id, "event comment", id)?;
                 let comment_public = required(event.comment_public, "event comment context", id)?;
@@ -772,7 +825,7 @@ async fn apply_event(
                     return Ok(());
                 }
                 observe_late(tx, at, checkpoint, ready).await?;
-                ensure_mature(tx, actor, at, ready).await?;
+                ensure_mature(tx, actor, at, batch).await?;
                 set_work_facts(tx, work, public, None).await?;
                 sqlx::query(
                     "INSERT INTO reputation_comment_facts (comment_id, work_id, comment_public)
@@ -792,7 +845,7 @@ async fn apply_event(
                     work,
                     Cause::Community,
                     at,
-                    ready,
+                    batch,
                     Some((selected, order)),
                 )
                 .await
@@ -803,7 +856,7 @@ async fn apply_event(
             let public = required(event.work_public, "marker work facts", id)?;
             set_work_facts(tx, work, public, Some(event.hidden_revision_id)).await?;
             for (key, recipient, work) in entitlements_where(tx, "work_id = $1", work).await? {
-                change(tx, key, recipient, work, Cause::Neutral, at, ready, None).await?;
+                change(tx, key, recipient, work, Cause::Neutral, at, batch, None).await?;
             }
             Ok(())
         }
@@ -826,7 +879,7 @@ async fn apply_event(
                 entitlements_where(tx, "component = 'contribution' AND target_id = $1", comment)
                     .await?
             {
-                change(tx, key, recipient, work, Cause::Neutral, at, ready, None).await?;
+                change(tx, key, recipient, work, Cause::Neutral, at, batch, None).await?;
             }
             Ok(())
         }
@@ -855,10 +908,10 @@ async fn apply_event(
             .await
             .map_err(classify)?;
             if deleted && !was_deleted {
-                retire_deleted(tx, principal, at, ready).await?;
+                retire_deleted(tx, principal, at, batch).await?;
             }
             // Includes reinstatement of a recipient outside the former reserve.
-            mark_closed_stale(tx).await?;
+            batch.invalidate_all_closed = true;
             Ok(())
         }
         other => Err(integrity("unknown reputation event kind", other)),
@@ -871,11 +924,12 @@ async fn retire_deleted(
     tx: &mut Transaction<'_, Postgres>,
     principal: Uuid,
     at: OffsetDateTime,
-    ready: Readiness,
+    batch: &mut ProjectionBatch,
 ) -> Result<(), StoreError> {
     for (key, recipient, work) in entitlements_where(tx, "actor_id = $1", principal).await? {
-        change(tx, key, recipient, work, Cause::Terminal, at, ready, None).await?;
+        change(tx, key, recipient, work, Cause::Terminal, at, batch, None).await?;
     }
+    batch.flush_profile(tx).await?;
     for statement in [
         "DELETE FROM reputation_ledger WHERE recipient_id = $1",
         "DELETE FROM reputation_current_log WHERE recipient_id = $1",
@@ -897,15 +951,6 @@ async fn retire_deleted(
     .map_err(classify)?;
     sqlx::query("DELETE FROM reputation_profiles WHERE principal_id = $1")
         .bind(principal)
-        .execute(&mut **tx)
-        .await
-        .map_err(classify)?;
-    Ok(())
-}
-
-/// Every retained closed period is rebuilt from the whole population on the next refresh.
-async fn mark_closed_stale(tx: &mut Transaction<'_, Postgres>) -> Result<(), StoreError> {
-    sqlx::query("UPDATE reputation_periods SET stale = true WHERE closed_at IS NOT NULL")
         .execute(&mut **tx)
         .await
         .map_err(classify)?;
@@ -987,18 +1032,20 @@ pub async fn consume_batch(pool: &PgPool, limit: i64) -> Result<BatchReport, Sto
     .fetch_all(&mut *tx)
     .await
     .map_err(classify)?;
+    let mut batch = ProjectionBatch::new(ready);
     for (actor, created_at) in &due {
-        mature(&mut tx, *actor, *created_at, ready).await?;
+        mature(&mut tx, *actor, *created_at, &mut batch).await?;
     }
     let mut ids = Vec::with_capacity(events.len());
     let mut matured = due.len();
     for event in events {
-        if !before_marker(&mut tx, &event, ready, &mut matured, checkpoint).await? {
+        if !before_marker(&mut tx, &event, &mut batch, &mut matured, checkpoint).await? {
             break;
         }
-        apply_event(&mut tx, &event, ready, checkpoint).await?;
+        apply_event(&mut tx, &event, &mut batch, checkpoint).await?;
         ids.push(event.id);
     }
+    batch.finish(&mut tx).await?;
     if !ids.is_empty() {
         sqlx::query("DELETE FROM reputation_events WHERE id = ANY($1)")
             .bind(&ids)
@@ -1497,6 +1544,7 @@ pub async fn correct(
         .fetch_one(&mut *tx)
         .await
         .map_err(classify)?;
+    let mut batch = ProjectionBatch::new(ready);
     for (key, recipient, work) in &keys {
         change(
             &mut tx,
@@ -1505,7 +1553,7 @@ pub async fn correct(
             *work,
             Cause::Terminal,
             now,
-            ready,
+            &mut batch,
             None,
         )
         .await?;
@@ -1524,7 +1572,8 @@ pub async fn correct(
                 .map_err(classify)?;
         }
     }
-    mark_closed_stale(&mut tx).await?;
+    batch.invalidate_all_closed = true;
+    batch.finish(&mut tx).await?;
     sqlx::query(
         "INSERT INTO reputation_corrections (idempotency_key, scope, note, entitlements, ledger_rows)
          VALUES ($1, $2, $3, $4, $5)",

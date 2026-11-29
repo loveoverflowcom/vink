@@ -425,7 +425,8 @@ async fn upgraded_s04_database_starts_at_separate_full_boundaries(pool: PgPool) 
         [
             REPUTATION_STATISTICS_MIGRATION,
             REPUTATION_COVERAGE_MIGRATION,
-            REPUTATION_RECOVERY_MIGRATION
+            REPUTATION_RECOVERY_MIGRATION,
+            REPUTATION_READ_MIGRATION
         ]
     );
     let from: OffsetDateTime =
@@ -466,6 +467,12 @@ async fn upgraded_s04_database_starts_at_separate_full_boundaries(pool: PgPool) 
         .await
         .unwrap();
     sqlx::raw_sql(include_str!(
+        "../../migrations-rollback/20261212000000_reputation_read.down.sql"
+    ))
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::raw_sql(include_str!(
         "../../migrations-rollback/20261211000000_reputation_recovery.down.sql"
     ))
     .execute(&pool)
@@ -483,7 +490,8 @@ async fn upgraded_s04_database_starts_at_separate_full_boundaries(pool: PgPool) 
         [
             REPUTATION_STATISTICS_MIGRATION,
             REPUTATION_COVERAGE_MIGRATION,
-            REPUTATION_RECOVERY_MIGRATION
+            REPUTATION_RECOVERY_MIGRATION,
+            REPUTATION_READ_MIGRATION
         ]
     );
 }
@@ -604,6 +612,9 @@ async fn equal_growth_from_three_and_four_actors_has_the_same_score_payload(pool
         .execute(&pool)
         .await
         .unwrap();
+    vink_app::persistence::reputation::set_activation(&pool, true, "public growth fixture")
+        .await
+        .unwrap();
     for (recipient, actors) in [(5, [1, 1, 2, 3]), (6, [1, 2, 3, 4])] {
         for actor in actors {
             sqlx::query("INSERT INTO reputation_ledger(calendar,period,component,actor_id,target_id,recipient_id,net)
@@ -623,6 +634,21 @@ async fn equal_growth_from_three_and_four_actors_has_the_same_score_payload(pool
             (Uuid::from_u128(5), json!({"score":96})),
             (Uuid::from_u128(6), json!({"score":96}))
         ]
+    );
+    let app = crate::reputation_http::public_router(&pool, true);
+    let page = crate::reputation_http::read(
+        &app,
+        "/api/v1/reputation/boards/growth/month",
+        None,
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(
+        page["entries"],
+        json!([
+            {"handle":format!("t-{:032x}",5),"growth_tenths":96},
+            {"handle":format!("t-{:032x}",6),"growth_tenths":96}
+        ])
     );
 }
 

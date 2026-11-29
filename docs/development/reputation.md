@@ -2,16 +2,16 @@
 
 Epic [#600](https://github.com/loveoverflowcom/vink/issues/600). Yêu cầu: [PRD §19](../../prd/requirements.md#19-điểm-vink-reputation-v1)
 REP-01..14. Đặc tả: [miền](../architecture/reputation.md), [SR-01](reputation-science.md),
-[API dự thảo](../../services/vink-app/contracts/http/v1/reputation.md).
+[Hợp đồng API](../../services/vink-app/contracts/http/v1/reputation.md).
 
 ## 1. Bốn chiều trạng thái
 
 | Chiều | Trạng thái hiện tại |
 | --- | --- |
 | Sản phẩm | [VDR-REPUTATION@r1](../../decisions/proposals/VDR-REPUTATION.r1.toml) Q01..Q44 `PRODUCT_CONFIRMED` — [signoff](../../decisions/signoffs/VDR-REPUTATION.r1.toml) ngày 28/11/2026, SHA-256 `2c009b7ca218269251edc6bf363914e5c1d4123cbfd49c18f4820231ba0cc3ee`. |
-| Kiến trúc | [VDR-REPUTATION-CONTRACT@r1](../../decisions/proposals/VDR-REPUTATION-CONTRACT.r1.toml) K1..K9 `Provisional` — [signoff](../../decisions/signoffs/VDR-REPUTATION-CONTRACT.r1.toml), SHA-256 `7d60f8ae7ed146e033ce8ed352feaf6ac1798fd041693692500a2277231b0963`. Mỗi lát chứng minh lựa chọn của mình; chưa `Accepted`. |
-| Triển khai | `core` từ #644: `services/vink-app/src/domain/reputation` (công thức fixed-point, entitlement/anchor, máy Q41, lịch, maturity, gate bảng). Outbox nguồn (#645): migration `20261208000000_reputation_outbox`, producer Thấm/Ưng, trigger marker, `vink-app reputation status|activate|deactivate`. Projection (#646): consumer `vink-worker`, entitlement/ledger/profile, maturity, `vink-app reputation backfill|reconcile|correct`. Thống kê kỳ (#647): worker dựng snapshot và dọn lịch sử. API đọc thuộc #648. |
-| Bằng chứng | SR-01 tổng hợp, unit/golden/Quint/Kani cho pure core (mục 4). PostgreSQL S05 và đo worker 10.000 hồ sơ ở [mục 4d](#4d-thống-kê-kỳ-s05-647). HTTP và qualification tải hỗn hợp thuộc #648. |
+| Kiến trúc | [VDR-REPUTATION-CONTRACT@r1](../../decisions/proposals/VDR-REPUTATION-CONTRACT.r1.toml) K1..K9 `PROVISIONAL` — [signoff](../../decisions/signoffs/VDR-REPUTATION-CONTRACT.r1.toml), SHA-256 `7d60f8ae7ed146e033ce8ed352feaf6ac1798fd041693692500a2277231b0963`. Mỗi lát chứng minh lựa chọn của mình; chưa `Accepted`. |
+| Triển khai | `core` từ #644: `services/vink-app/src/domain/reputation` (công thức fixed-point, entitlement/anchor, máy Q41, lịch, maturity, gate bảng). Outbox nguồn (#645): migration `20261208000000_reputation_outbox`, producer Thấm/Ưng, trigger marker, `vink-app reputation status|activate|deactivate`. Projection (#646): consumer `vink-worker`, entitlement/ledger/profile, maturity, `vink-app reputation backfill|reconcile|correct`. Thống kê kỳ (#647): worker dựng snapshot và dọn lịch sử. API đọc #648 dùng projection và snapshot. |
+| Bằng chứng | SR-01 tổng hợp, unit/golden/Quint/Kani cho pure core (mục 4). PostgreSQL S05 và đo worker 10.000 hồ sơ ở [mục 4d](#4d-thống-kê-kỳ-s05-647). HTTP và qualification tải hỗn hợp ở mục 4f. |
 
 <!-- vdr: active VDR-REPUTATION@r1 -->
 <!-- vdr: active VDR-REPUTATION-CONTRACT@r1 -->
@@ -45,7 +45,7 @@ Không công khai runtime trước bằng chứng privacy/performance của S06 
 | REP-S04 | [#646](https://github.com/loveoverflowcom/vink/issues/646) | Consumer `vink-worker`, projection hiện hành, maturity Q42, backfill Q33, correction CLI Q38, rebuild/reconcile | `worker-provider` (projection) |
 | REP-S05 | [#647](https://github.com/loveoverflowcom/vink/issues/647) | Credit tuần/tháng, Top Rating/Top Growth, snapshot/dự phòng/rebuild, retention/expiry | S04 merged |
 | Recovery | [#665](https://github.com/loveoverflowcom/vink/issues/665) | Phục hồi I/C từ nguồn, checkpoint và coverage từng lịch | PostgreSQL scratch, CLI operator |
-| REP-S06 | [#648](https://github.com/loveoverflowcom/vink/issues/648) | HTTP đọc, privacy/cache/cursor, qualification PG + HTTP, benchmark, runbook | S05 merged; không public trước gate |
+| REP-S06 | [#648](https://github.com/loveoverflowcom/vink/issues/648) | HTTP đọc, privacy/cache/cursor, qualification PG + HTTP, benchmark, runbook | Backend trong [#672](https://github.com/loveoverflowcom/vink/pull/672), mặc định tắt; gate công khai AC-07 còn mở (mục 4f) |
 
 Phụ thuộc tuần tự S01 → S02 → S03 → S04 → S05 → S06. Design, Leptos Web và CMP thuộc epic khác.
 
@@ -119,7 +119,7 @@ order), `reputation_entitlements` (hai máy Q41), `reputation_profiles` (I, C, `
 
 Thứ tự vận hành: `vink-app reputation activate <note>` → `vink-app reputation backfill dry-run` → `… apply`
 → worker tự áp event; `vink-app reputation reconcile check` định kỳ. Tắt khẩn: `deactivate` (producer) và
-`VINK_WORKER_REPUTATION=disabled` (consumer). Runbook đầy đủ thuộc #648.
+`VINK_WORKER_REPUTATION=disabled` (consumer). Runbook cửa đọc ở mục 4f.
 
 Maturity chạy theo thời điểm nguồn. Trước marker đổi khả năng đọc, worker áp các maturity đến hạn
 khi facts cũ còn hiệu lực. Một lượt quét tối đa 100 actor; marker còn trong hàng đợi khi cần lượt kế.
@@ -225,8 +225,76 @@ Recovery giữ các entitlement terminal. Đối với máy credit còn đủ b�
 vẫn giữ credit khi version được biên nhận xác nhận. ON đầu tiên còn trong outbox có thể replay
 khi version, ngữ cảnh tại nguồn, receipt và tuổi actor chứng minh được. Với chuyển trạng thái
 bị bỏ lỡ, phép dựng lấy lại I/C theo nguồn hiện hành và lưu riêng mức bất định tuần/tháng.
-Coverage là bằng chứng lịch sử. #648 còn phải gate nợ event/maturity trước `as_of`, stale,
-version, visibility, quyền hiện hành và retention trước khi trả trang hay dùng cursor.
+API kiểm coverage của từng lịch, nợ event/maturity trước `as_of`, trạng thái stale,
+version, visibility, quyền hiện hành và retention trước khi trả trang đầu hoặc trang có cursor.
+
+## 4f. API đọc và vận hành S06 (#648)
+
+Cửa đọc độc lập với producer và worker. Tất cả profile mặc định `VINK_REPUTATION_READS=disabled`. App hiện hành đọc điểm bằng một câu SQL; trang bảng đọc snapshot/coverage/quyền trong một transaction. `application::reputation` sở hữu DTO, `domain::reputation::board` sở hữu loại bảng, `persistence::reputation_read` sở hữu SQL, `http::reputation` sở hữu route và mã trạng thái. [Hợp đồng API](../../services/vink-app/contracts/http/v1/reputation.md)
+
+1. Giữ cờ đọc đóng trong suốt cutover. Sao lưu, dừng worker cũ, áp migration bằng migrator và khởi động worker tương thích. Migration bổ sung chỉ mục deadline maturity, đánh dấu các snapshot cũ cần refresh. Kiểm tra role runtime và tình trạng schema theo quy trình App.
+2. Trên môi trường được duyệt, chạy `vink-app reputation activate <note>`, rồi `backfill dry-run`, `backfill apply`, `status`, `coverage` và `reconcile check` (cùng tiền tố `vink-app reputation`). Giữ producer chạy trong lúc worker đuổi kịp. Kỳ một phần chờ ranh giới đầy đủ của từng lịch. Với producer gián đoạn, làm theo mục 4e.
+3. Với drift, kiểm kết quả `reconcile check` trước khi dùng `reconcile fix`. Với correction có thẩm quyền, dùng `correct dry-run <key> <scope> <note>` rồi `correct apply` cùng khóa/phạm vi sau khi đối chiếu kết quả. Worker dựng lại kỳ stale; kiểm `coverage` và đọc lại bằng cursor mới. Sau lỗi commit không rõ kết quả, kiểm audit/checkpoint trước khi retry.
+4. Chỉ mở cửa đọc sau khi chủ vận hành chấp thuận bằng chứng privacy và performance trên workload thích hợp. Diễn tập cục bộ bật cờ App và khởi động lại tiến trình đọc. Dừng khẩn bằng cách đặt lại cờ `disabled` trên mọi App và khởi động lại. Giữ producer/worker chạy nếu chỉ cần ngừng đọc. Khi bắt buộc dừng producer, ghi note và áp dụng quy trình recovery.
+5. Khi lùi riêng schema S06 trên bản restore, tắt cửa đọc, dừng worker và chạy `20261212000000_reputation_read.down.sql` trong một transaction bằng migrator. Triển khai lại migration để tái lập chỉ mục trước khi chạy binary S06.
+
+Qualification dùng PostgreSQL scratch và dữ liệu tổng hợp trên loopback. `cargo xtask verify postgres app --filter reputation` kiểm router, recovery và nguồn. `cargo test -p vink-app --test postgres reputation_load -- --ignored --nocapture` đo hai writer Thấm, hồ sơ và bảng trên 10k/100k tác giả. Phép đo producer riêng dùng tám vòng xen kẽ, 100 lượt warmup và 1.000 lượt ghi kèm 1.000 lượt đọc hồ sơ mỗi vòng; worker dừng. Phép đo tải hỗn hợp chạy worker theo batch 64 mỗi 20 ms, có sampler riêng, ghi WAL của cluster và mẫu đợi khóa. Fixture fan-out dùng 2.000 entitlement hiệu lực của một tác phẩm; một HTTP unlike đồng thời và marker kế tiếp. Chạy qua `tools/local-budget run --low-disk`. Bằng chứng và trạng thái gate theo [#648](https://github.com/loveoverflowcom/vink/issues/648). Mức 1 triệu chưa đo; 100k là giới hạn của lượt này.
+
+Trên Mac mini tại `81cd5994`, p95 ghi Thấm (µs) ở đối chứng riêng là 1.193 → 1.216 (+1,93%). Khi worker và API đọc cùng chạy, ở 10k là 1.991 → 2.596 (+30,39%), ở 100k là 1.986 → 2.528 (+27,29%). Cả hai tải hỗn hợp đều vượt ngân sách +5%. Một marker thu hồi tác phẩm có 2.000 entitlement hiệu lực mất 848 ms xử lý, lượt ghi đồng thời mất 2.747 µs và marker kế tiếp được quan sát sau 826 ms. Giữ gate hiệu năng mở. Các số đo dùng fixture cục bộ và cỡ mẫu mô tả ở trên.
+
+### Chẩn đoán p95 theo producer, worker và API đọc
+
+[Runner đối chứng](../../services/vink-app/bench/reputation-http/matrix.py) cấp database SQLx mới cho từng phép đo. Đặt `VINK_TEST_DATABASE_URL` trỏ tới PostgreSQL 17 scratch trên loopback, bật `shared_preload_libraries=pg_stat_statements`, `track_io_timing=on` và `track_wal_io_timing=on`. Chạy từ checkout. Thư mục cha của output phải tồn tại. Mỗi lệnh tạo một thư mục con mới ngoài checkout.
+
+```sh
+python3 services/vink-app/bench/reputation-http/matrix.py --authors 10000 --runtime multi --schedule closed --output ../evidence/closed10
+python3 services/vink-app/bench/reputation-http/matrix.py --authors 10000 --runtime multi --schedule replay --output ../evidence/replay10
+```
+
+Thay `10000` bằng `100000` để xác nhận ở quy mô lớn hơn. `single` dùng executor một luồng của SQLx. `multi` dùng bốn luồng trong cùng tiến trình thử. App và worker triển khai dùng hai tiến trình riêng. Với `replay`, runner lưu thời điểm gửi từng request của một lượt OFF vào `arrivals.json`. Dùng `--arrivals <file>` để phát lại chính trace đó ở revision sau.
+
+Mỗi block có OFF, chỉ producer, producer + worker, producer + đọc và cả ba. Năm block xoay mỗi cấu hình qua năm vị trí. Mỗi cell có hai actor ghi Thấm vào cùng tác phẩm và ba luồng đọc qua TCP. Mỗi luồng hoàn tất 20 request warmup rồi 200 request đo, mỗi luồng chỉ có một request đang chờ. Các lượt có producer bắt đầu đo sau khi đã áp hết 40 event warmup. Khi bật đọc, hai trong ba luồng hồ sơ chuyển sang điểm và bảng. Worker dùng batch 64 và khoảng nghỉ 20 ms như benchmark hỗn hợp ban đầu.
+
+Log lưu thời điểm gửi và thời gian chờ response cho từng request. Với replay, so cả thời điểm gửi thực tế lẫn thời điểm hoàn tất với lịch dự kiến. Khi một request kéo dài, request kế tiếp của cùng actor phải đợi. Theo dõi p95 từng block và p95 gộp, CPU, WAL, số call/thời gian/block I/O theo SQL, trạng thái chờ lấy mẫu và thời gian áp hết event. Cell tắt worker để lại đúng 400 event khi producer bật. Cell bật worker phải áp đủ cả 400.
+
+Tại runtime `a71681c7`, bảng sau ghi p95 của thao tác Thấm qua năm block tải liên tục (µs).
+
+| Tác giả | OFF | Producer | Producer + worker | Producer + đọc | Cả ba | Cả ba so với OFF |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 10k | 1.586 | 1.702 | 1.836 | 1.837 | 1.901 | +19,86% |
+| 100k | 1.608 | 1.640 | 1.826 | 1.891 | 1.974 | +22,76% |
+
+Mỗi ô có 2.000 lượt ghi. Trước tối ưu, cùng ma trận đo +21,16% ở 10k và +24,73% ở 100k. Tại 100k với cả ba thành phần, trung vị số lượt SQL giảm 15.794 → 14.788, WAL 1.288.272 → 1.236.032 byte, CPU lấy mẫu của tiến trình thử và backend kết nối 1,08 → 1,00 s. p95 của riêng lượt ghi khi bật là 1.952 → 1.974 µs. Các thống kê cho thấy phần việc SQL giảm. Nguồn của phần trễ còn lại vẫn cần đo thêm ở từng request. Tất cả cell bật worker đã áp đủ 400 event. Cell 100k đầy đủ sau tối ưu mất tối đa 246 ms từ khi tải gửi kết thúc tới lúc worker xác nhận hết event.
+
+Trace 10k dùng lại đúng lịch phát trước/sau tối ưu. Sau tối ưu, p95 thời gian từ lúc gửi đến nhận xong response tăng 4,75% khi gộp mẫu. Bốn trong năm cặp block vượt +5%. Ở 100k, replay đo 1.524 → 1.892 µs (+24,15%) và cả năm cặp đều vượt +5%. Tải phát thực khác nhau dù mỗi cell hoàn tất đủ 400 ghi và 600 đọc. Tại 10k, trace đặt 1.888 ghi/s, trung vị thực phát OFF/đầy đủ là 1.779/1.564 ghi/s. p50/p95 phát trễ là 8,414/28,150 ms và 22,508/44,311 ms. p95 từ lịch tới nhận xong là 28,898/45,197 ms. Tại 100k, mục tiêu 1.873 ghi/s, thực phát 1.842/1.540 ghi/s. p50/p95 phát trễ là 3,649/7,712 ms và 24,182/46,711 ms. p95 từ lịch tới nhận xong là 8,494/47,565 ms. Khi tắt instrumentation SQL/I/O và chạy lại đúng harness cũ, p95 producer riêng tăng 2,36%, còn mixed tăng 32,48% ở 10k và 31,24% ở 100k. Gate tải hỗn hợp còn mở. Bước kỹ thuật tiếp theo là đo thời gian chờ lấy connection, thời gian gửi/nhận từng câu SQL trong một request và chi phí scan roster theo trang trước khi quyết định gộp thêm các bước đọc hoặc thay đổi cách áp batch.
+
+### Thời gian lấy kết nối và từng câu SQL ở request ghi
+
+Trên PostgreSQL scratch 17, chạy lại cùng ma trận 10k, bốn luồng Tokio, lịch liên tục. Đặt `VINK_BENCH_WRITE_TIMING=1` cho một lượt riêng để ghi thời gian SQLx vào bộ nhớ trong từng PUT đo. Xuất dữ liệu sau khi worker đã xử lý xong. Chạy lại cùng lệnh khi bỏ biến môi trường để đo p95 của đường ghi bình thường.
+
+```sh
+VINK_BENCH_WRITE_TIMING=1 python3 services/vink-app/bench/reputation-http/matrix.py --authors 10000 --runtime multi --schedule closed --output ../evidence/trace10
+python3 -B services/vink-app/bench/reputation-http/write_report.py ../evidence/trace10
+```
+
+Trên runtime `b5e23e27`, mỗi cấu hình có 2.000 PUT. p95 acquire (gồm cả kiểm tra kết nối của SQLx) từ 73,5 µs ở OFF lên 80,1 µs khi chạy đủ producer, worker và API đọc. Pool App dùng tối đa 7/10 kết nối, mọi PUT ở hai cấu hình bắt đầu khi còn kết nối rảnh. p95 tổng thời gian các câu SQL trong cùng PUT từ 1.333,3 lên 1.661,9 µs. Trong 20 PUT chậm nhất mỗi cell, thời gian HTTP trung bình tăng 435,1 µs, gồm 11,6 µs acquire, 333,1 µs SQL, 69,9 µs còn lại ở server và 20,5 µs ở ngoài middleware. Trong phần SQL, INSERT outbox tăng 89,8 µs. Subscriber của tiến trình nhận sự kiện SQLx, chỉ ghi số liệu cho PUT có mã ghép mẫu. Thời gian SQLx gồm thời gian PostgreSQL thực thi, truyền và đợi executor. Mẫu này chưa tách được ba phần đó.
+
+Ở lượt đối chứng tắt probe, p95 ghi OFF/đầy đủ là 1.716/1.894 µs (+10,37%), từng cặp block lần lượt +22,10%, +19,20%, +22,29%, −15,18%, +22,18%. Trung vị tốc độ phát thực là 1.896/1.535 lượt ghi/s. Một thử nghiệm chỉ chuyển trang yêu cầu từ PostgreSQL về App sau khi vẫn kiểm toàn bộ roster đã giảm p95 HTTP bảng từ 1.212 xuống 1.111 µs. Trong cùng thử nghiệm, p95 ghi OFF/đầy đủ là 1.580/1.882 µs (+19,11%), cả năm cặp vượt +5%, tốc độ thực 1.835/1.589 lượt ghi/s. Mỗi 200 lần đọc roster vẫn chạm khoảng 60.800 buffer cache, thời gian thực thi SQL trung bình mỗi cell từ 29,36 lên 30,28 ms. Đã bỏ thử nghiệm này. Lượt 100k mới là `NOT_RUN`. Bằng chứng 100k ở lượt trước và quyết định AC-07 vẫn giữ theo SHA đã đo. Hướng cần chủ sở hữu quyết định là giảm số lượt SQL trong giao dịch nguồn hoặc thiết kế lại cách áp batch của worker với phép đo đồng thời chi phí nguồn, độ trễ và recovery.
+
+### Worker theo batch và gate công khai
+
+Worker giữ tối đa một profile đang thay đổi. Mỗi delta vẫn được kiểm tra giới hạn theo thứ tự event, journal và credit tuần/tháng ghi ngay. Đổi người nhận hoặc xóa sẽ chốt profile trước khi tiếp tục. Worker lưu thời điểm accepted nhỏ nhất trong các chuyển trạng thái có hiệu ứng, cùng cờ độc lập cho snapshot mở khi neutral/terminal và cờ dựng lại toàn bộ kỳ đóng khi standing thay đổi. Worker áp hợp các kỳ stale, chốt profile và ACK trong một transaction dưới cùng khóa với refresh. Recovery chốt trước pha đối soát nguồn; correction vẫn xóa lịch sử của đúng entitlement. Hai fixture PostgreSQL đối chiếu batch với từng commit, gây lỗi tại ACK rồi retry, và kiểm xóa người nhận ngay trong batch.
+
+Đối chứng mới dùng cùng runner ở trên, runtime bốn luồng, lịch liên tục, năm block trên mỗi corpus. Trước là `df328030`, sau là `acb62c70`. OFF và đầy đủ có cùng số luồng và số request gửi; tốc độ hoàn thành quyết định lần phát kế tiếp. Bảng ghi p95 service HTTP theo µs, tốc độ phát thực trung vị theo lượt ghi/giây, tổng lượt SQL quan sát bằng pg_stat_statements và WAL toàn scratch trong cell đầy đủ. Hai cột cuối về độ trễ dùng tuổi event lớn nhất lấy mẫu và thời gian drain lớn nhất (ms).
+
+| Corpus · SHA | p95 ghi OFF → đầy đủ | Chênh | Phát thực OFF → đầy đủ | Lượt SQL | WAL, byte | Tuổi / drain, ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 10k · `df328030` | 1.612 → 1.937 | +20,16% | 1.807 → 1.537 | 14.790 | 1.236.320 | 186 / 205,5 |
+| 10k · `acb62c70` | 1.576 → 1.927 | +22,27% | 1.839 → 1.561 | 14.004 | 1.120.304 | 141 / 163,2 |
+| 100k · `df328030` | 1.586 → 1.935 | +22,01% | 1.836 → 1.578 | 14.788 | 1.237.048 | 198 / 209,3 |
+| 100k · `acb62c70` | 1.668 → 1.942 | +16,43% | 1.844 → 1.562 | 14.004 | 1.120.800 | 143 / 163,6 |
+
+10k giảm 9,38% WAL và 786 lượt SQL/cell; 100k giảm 9,40% WAL và 784 lượt SQL/cell. Ở 10k, 400 chuyển trạng thái còn 8 lượt lấy và 8 lượt ghi profile, 8 lượt đánh dấu kỳ và đủ 400 lượt ghi journal. Ở 100k, 400 chuyển trạng thái còn 8 lượt lấy và 8 lượt ghi profile, 8 lượt đánh dấu kỳ và đủ 400 lượt ghi journal. Mọi cell đầy đủ áp hết 400 event. Mục tiêu nghiên cứu p95 ghi ≤ +5% còn mở. Phạm vi tích hợp vào develop là code backend với cửa đọc và producer mặc định tắt. Quyết định mở public cần người có thẩm quyền chốt ngân sách trên workload đại diện. Lần đo tiếp cần ghim lịch đến ở tốc độ cả hai nhánh thực sự đạt, đo độ trễ từ lịch phát, và tách chi phí worker khỏi API đọc trên tiến trình phục vụ riêng.
 
 ## 5. Acceptance của epic theo lát
 
