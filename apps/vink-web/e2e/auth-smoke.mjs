@@ -12,6 +12,7 @@
 // D-05 stays Provisional: this qualifies the Web flow in a test environment, not production
 // authentication (no production mail transport is exercised here).
 
+import { holdEditorDebounce } from './editor-autosave.mjs';
 import { wakeDesk } from './desk-lifecycle.mjs';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -316,8 +317,14 @@ export async function authWeb(page, { args, check, openPage }) {
   check(storedText(stored) === BODY_A && stored.title === TITLE_A, `the App stored it for this principal${storedText(stored) === BODY_A ? '' : `: ${JSON.stringify(stored)}`}`);
 
   console.log('Auth Web: sign-out, and typed text when the session ends:');
-  await page.typeInBody(UNSAVED);
-  await page.waitStatus('unsaved');
+  // Exercise an unsaved stanza at logout even when the second tab takes longer than the debounce.
+  await holdEditorDebounce(page);
+  try {
+    await page.typeInBody(UNSAVED);
+    await page.waitStatus('unsaved');
+  } finally {
+    await page.eval('window.__restoreEditorClock?.()');
+  }
   const other = await openPage();
   await openAccount(other, base, 'active');
   // Fabricated: Identity did not confirm the revocation. The request does not reach the App.
@@ -326,6 +333,8 @@ export async function authWeb(page, { args, check, openPage }) {
   await refused();
   await other.waitFor(q('#sign-out-unconfirmed'), 'unconfirmed sign-out');
   check(await other.eval(`${STANDING} === 'active' && ${q('#sign-out-unconfirmed')}.textContent.includes('Chưa đăng xuất xong') && ${q('#sign-out-unconfirmed')}.textContent.includes('vẫn còn hiệu lực')`) && (await account(other)).status === 200, '503 on sign-out (fabricated): reported as not completed; the session is still shown and still valid');
+  check((await page.status()) === 'unsaved' && storedText(await page.draft(workA)) === BODY_A,
+    'the new stanza is still local when the real session is revoked');
   const answers = await signOut(other, base);
   check(answers.includes(204) && !(await cookies(other, base))['__Host-vink_session'] && (await account(other)).status === 401, `sign-out answers 204 without a body (${answers.join(',')}); the cookie is gone and the account read is 401`);
   check(other.errors.length === 0, `the 204 is not parsed as JSON${other.errors.length ? `: ${other.errors.join(' | ')}` : ''}`);

@@ -3,6 +3,14 @@
 import { discoveryChipGeometry } from './discovery-chip-geometry.mjs';
 import { holdAnswer } from './auth-browser-network.mjs';
 import { collectElementAccessibility } from './visual-evidence.mjs';
+
+// The fixture disables reputation reads. Following is available only to a member.
+function expectedExploreModes(member) {
+  const destinations = [['explore-mode-works', 'Tất cả']];
+  if (member) destinations.push(['explore-mode-following', 'Đang theo dõi']);
+  return destinations;
+}
+
 async function publicLoading(page, args, check) {
   // This is a client navigation into public results; the server resolves direct SSR entry.
   await page.goto(args.base + '/?mode=authors');
@@ -150,6 +158,7 @@ export async function discoveryReading(page, { args, check, textContrast }) {
     await page.eval("Promise.all(document.getAnimations().filter(a=>Number.isFinite(a.effect?.getComputedTiming().endTime)).map(a=>a.finished.catch(()=>{})))");
     await textContrast(page, theme, 'explore');
   }
+  const expectedModeIds = expectedExploreModes(true).map(([id]) => id);
   for (const theme of ['light', 'dark']) for (const width of [320,374,390,834,1024,1200,1440]) for (const scale of [100,150,200]) {
     await page.viewport(width, width === 320 ? 800 : width === 390 ? 844 : 900);
     await page.eval(`document.documentElement.dataset.theme=${JSON.stringify(theme)};
@@ -179,10 +188,10 @@ export async function discoveryReading(page, { args, check, textContrast }) {
           gaps: [brand.left-launcher.right],
           size: [launcher.width, launcher.height, filter.width, filter.height],
           radius: getComputedStyle(launcherEl).borderTopLeftRadius,
-          label: input.labels[0].textContent==='Tìm theo tên hoặc tác giả'};
+          label: input.labels[0].textContent};
       })()`);
       const gap = wide ? 12 : 8, side = wide ? 56 : 48;
-      check(header.order && header.closed && header.title && header.row && header.label &&
+      check(header.order && header.closed && header.title && header.row && header.label === 'Tìm tác phẩm hoặc tác giả' &&
         header.gaps.every(value => Math.abs(value - gap) <= 1) && header.size.every(value => Math.abs(value - side) < 1) &&
         header.radius === (wide ? '16px' : '14px'),
         '#404 header: page title left, search and logo in header, filter trailing the modes above results ' + [theme,width,JSON.stringify(header)].join('/'));
@@ -264,7 +273,7 @@ export async function discoveryReading(page, { args, check, textContrast }) {
         || near(box.left, boxes[index - 1].right + gap));
       return {
         current: current.map(link => link.id),
-        count: links.length,
+        ids: links.map(link => link.id),
         intrinsic,
         packed,
         aligned: near(boxes[0].left, owner.left) && near(boxes[0].left, row.left),
@@ -275,8 +284,8 @@ export async function discoveryReading(page, { args, check, textContrast }) {
         icons: nav.querySelectorAll('svg').length,
       };
     })()`);
-    check(modes.current.join() === 'explore-mode-works' && modes.count === 3 && modes.intrinsic && modes.packed
-      && modes.aligned && modes.endSpace >= -1 && modes.height >= 48 && modes.indicator && modes.icons === 0,
+    check(JSON.stringify(modes.ids) === JSON.stringify(expectedModeIds) && modes.current.join() === 'explore-mode-works'
+      && modes.intrinsic && modes.packed && modes.aligned && modes.endSpace >= -1 && modes.height >= 48 && modes.indicator && modes.icons === 0,
       '#566 left-aligned intrinsic tabs with a local 3px underline ' + [theme,width,scale,JSON.stringify(modes)].join('/'));
     if (theme === 'light' && ([320,390,1440].includes(width) && [100,150].includes(scale) ||
         [320,390].includes(width) && scale === 200)) {
@@ -863,11 +872,7 @@ async function desktopSearchDock(page, {args, check, ready}) {
 
 // #427 AC-02 / DQ-03: the same mode destinations are reachable at every width.
 async function checkExploreModesTabAndAx(page, {check, label, member = true}) {
-  const destinations = [
-    ['explore-mode-works', 'Tất cả'],
-    ...(member ?
-      [['explore-mode-following', 'Đang theo dõi']] : []),
-  ];
+  const destinations = expectedExploreModes(member);
   const stops = [];
   await page.eval("document.querySelector('#discovery-tools .vk-brand').focus()");
   for (let step = 0; step <= destinations.length; step++) {
