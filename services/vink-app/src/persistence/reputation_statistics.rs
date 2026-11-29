@@ -264,6 +264,23 @@ async fn close(
     Ok(version)
 }
 
+async fn pending_before(
+    tx: &mut Transaction<'_, Postgres>,
+    ends_at: OffsetDateTime,
+) -> Result<bool, StoreError> {
+    sqlx::query_scalar(
+                "SELECT EXISTS (SELECT FROM reputation_events WHERE accepted_at < $1)
+                     OR EXISTS (SELECT FROM reputation_entitlements e JOIN principals p ON p.id=e.actor_id
+                          LEFT JOIN reputation_principal_facts f ON f.principal_id=e.actor_id
+                         WHERE NOT e.terminal AND NOT e.effective AND f.matured_at IS NULL
+                           AND p.created_at + interval '168 hours' < $1)",
+            )
+            .bind(ends_at)
+            .fetch_one(&mut **tx)
+            .await
+            .map_err(classify)
+}
+
 /// One statistics pass. Returns `None` when another pass holds the lock or the projection is not
 /// ready. `force_snapshot` builds open snapshots regardless of cadence.
 pub async fn refresh(
@@ -352,18 +369,7 @@ pub async fn refresh(
         .map_err(classify)?;
         for (period, ends_at, was_closed) in due {
             // Events accepted before the end and not applied yet would change it: wait.
-            let pending: bool = sqlx::query_scalar(
-                "SELECT EXISTS (SELECT FROM reputation_events WHERE accepted_at < $1)
-                     OR EXISTS (SELECT FROM reputation_entitlements e JOIN principals p ON p.id=e.actor_id
-                          LEFT JOIN reputation_principal_facts f ON f.principal_id=e.actor_id
-                         WHERE NOT e.terminal AND NOT e.effective AND f.matured_at IS NULL
-                           AND p.created_at + interval '168 hours' < $1)",
-            )
-            .bind(ends_at)
-            .fetch_one(&mut *tx)
-            .await
-            .map_err(classify)?;
-            if pending {
+            if pending_before(&mut tx, ends_at).await? {
                 continue;
             }
             let period = PeriodIndex::new(period);
@@ -397,7 +403,10 @@ pub async fn refresh(
             .fetch_one(&mut *tx)
             .await
             .map_err(classify)?;
-            if !gap && (force_snapshot || last.is_none_or(|last| now - last >= SNAPSHOT_EVERY)) {
+            if !gap
+                && (force_snapshot || last.is_none_or(|last| now - last >= SNAPSHOT_EVERY))
+                && !pending_before(&mut tx, now + Duration::microseconds(1)).await?
+            {
                 let rating = current_rating(&mut tx).await?;
                 write_generation(&mut tx, calendar, open, Board::Rating, now, false, rating)
                     .await?;

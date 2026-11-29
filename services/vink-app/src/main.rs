@@ -39,7 +39,7 @@ use vink_app::http::{AppState, router};
 use vink_app::persistence::{self, PgStore, lazy_pool};
 use vink_app::{dev_seed, identity, runtime};
 
-const USAGE: &str = "usage: vink-app [serve|serve-api|migrate|dev-seed]\n       vink-app admin add <principal-uuid> [<reason>]\n       vink-app admin remove <principal-uuid> [<reason>]\n       vink-app admin list\n       vink-app moderator grant <principal-uuid> <note>\n       vink-app moderator revoke <principal-uuid>\n       vink-app moderator list\n       vink-app principal suspend <principal-uuid> <reason>\n       vink-app principal reinstate <principal-uuid>\n       vink-app principal list|backfill-handles\n       vink-app tag list\n       vink-app tag history [<limit>]\n       vink-app tag create <catalog-version> <form|theme> <label>\n       vink-app tag rename <catalog-version> <tag-uuid> <label>\n       vink-app tag describe <catalog-version> <tag-uuid> [<description>]\n       vink-app tag alias <catalog-version> <tag-uuid> <label>\n       vink-app tag retire <catalog-version> <tag-uuid> [<successor-uuid>]\n       vink-app outbox status\n       vink-app outbox dead [<limit>]\n       vink-app outbox requeue <event-uuid> <consumer> <note>\n       vink-app notifications status\n       vink-app notifications activate|deactivate <note>\n       vink-app notifications dead [<limit>]\n       vink-app notifications requeue <event-uuid> <note>\n       vink-app notifications replay <since-rfc3339> <note>\n       vink-app reputation status\n       vink-app reputation activate|deactivate <note>\n       vink-app reputation backfill dry-run|apply\n       vink-app reputation reconcile check|fix\n       vink-app reputation correct dry-run|apply <key> <impact|contribution|pair>:<uuid>:<uuid> <note>\n       vink-app post-review request|result|status|pending\n       vink-app maintenance prune";
+const USAGE: &str = "usage: vink-app [serve|serve-api|migrate|dev-seed]\n       vink-app admin add <principal-uuid> [<reason>]\n       vink-app admin remove <principal-uuid> [<reason>]\n       vink-app admin list\n       vink-app moderator grant <principal-uuid> <note>\n       vink-app moderator revoke <principal-uuid>\n       vink-app moderator list\n       vink-app principal suspend <principal-uuid> <reason>\n       vink-app principal reinstate <principal-uuid>\n       vink-app principal list|backfill-handles\n       vink-app tag list\n       vink-app tag history [<limit>]\n       vink-app tag create <catalog-version> <form|theme> <label>\n       vink-app tag rename <catalog-version> <tag-uuid> <label>\n       vink-app tag describe <catalog-version> <tag-uuid> [<description>]\n       vink-app tag alias <catalog-version> <tag-uuid> <label>\n       vink-app tag retire <catalog-version> <tag-uuid> [<successor-uuid>]\n       vink-app outbox status\n       vink-app outbox dead [<limit>]\n       vink-app outbox requeue <event-uuid> <consumer> <note>\n       vink-app notifications status\n       vink-app notifications activate|deactivate <note>\n       vink-app notifications dead [<limit>]\n       vink-app notifications requeue <event-uuid> <note>\n       vink-app notifications replay <since-rfc3339> <note>\n       vink-app reputation status\n       vink-app reputation activate|deactivate <note>\n       vink-app reputation backfill dry-run|apply\n       vink-app reputation recover dry-run|apply\n       vink-app reputation coverage\n       vink-app reputation reconcile check|fix\n       vink-app reputation correct dry-run|apply <key> <impact|contribution|pair>:<uuid>:<uuid> <note>\n       vink-app post-review request|result|status|pending\n       vink-app maintenance prune";
 
 #[derive(Debug, PartialEq, Eq)]
 enum AdminCommand {
@@ -215,6 +215,8 @@ enum ReputationCommand {
     Status,
     Activate(bool, String),
     Backfill(bool),
+    Recover(bool),
+    Coverage,
     Reconcile(bool),
     Correct {
         apply: bool,
@@ -230,6 +232,12 @@ fn parse_reputation(args: &[String]) -> Result<ReputationCommand, String> {
         Some(verb @ ("activate" | "deactivate")) if args.len() >= 2 => Ok(
             ReputationCommand::Activate(verb == "activate", operator_note(&args[1..])?),
         ),
+        Some("coverage") if args.len() == 1 => Ok(ReputationCommand::Coverage),
+        Some("recover") if args.len() == 2 => match args[1].as_str() {
+            "dry-run" => Ok(ReputationCommand::Recover(false)),
+            "apply" => Ok(ReputationCommand::Recover(true)),
+            _ => Err("expected recover dry-run|apply".into()),
+        },
         Some("backfill") if args.len() == 2 => match args[1].as_str() {
             "dry-run" => Ok(ReputationCommand::Backfill(false)),
             "apply" => Ok(ReputationCommand::Backfill(true)),
@@ -262,7 +270,7 @@ fn parse_reputation(args: &[String]) -> Result<ReputationCommand, String> {
                 note: operator_note(&args[4..])?,
             })
         }
-        _ => Err("expected `status`, `activate|deactivate <note>`, `backfill dry-run|apply`, `reconcile check|fix` or `correct dry-run|apply <key> <scope> <note>`".into()),
+        _ => Err("expected `status`, `activate|deactivate <note>`, `backfill dry-run|apply`, `recover dry-run|apply`, `coverage`, `reconcile check|fix` or `correct dry-run|apply <key> <scope> <note>`".into()),
     }
 }
 
@@ -947,6 +955,70 @@ async fn reputation(config: &Config, command: ReputationCommand) -> Result<(), F
             );
             Ok(())
         }
+        ReputationCommand::Coverage => {
+            if let Some(report) = persistence::reputation_projection::recovery::coverage(&pool)
+                .await
+                .map_err(failed)?
+            {
+                if let Some(at) = report.stopped_since {
+                    println!("current incomplete since {at}");
+                }
+                if let Some((epoch, from, to)) = report.last_checkpoint {
+                    println!("checkpoint epoch={epoch} missing_from={from} recovered_at={to}");
+                }
+                for period in report.periods {
+                    let status = if period.covered {
+                        "covered"
+                    } else {
+                        "incomplete"
+                    };
+                    println!(
+                        "{} {} {} {status}",
+                        period.calendar.as_str(),
+                        period.period.get(),
+                        period.starts_at
+                    );
+                }
+            } else {
+                println!("projection unavailable");
+            }
+            Ok(())
+        }
+        ReputationCommand::Recover(apply) => {
+            use persistence::reputation_projection::recovery::{Recovery, recover};
+            match recover(&pool, apply).await.map_err(failed)? {
+                Recovery::NotReady => Err(Failure::Runtime("initial backfill required".into())),
+                Recovery::Inactive => Err(Failure::Runtime(
+                    "activate the producer before recovery".into(),
+                )),
+                Recovery::DrainBeforeStop => Err(Failure::Runtime(
+                    "run the worker to drain the stopped epoch and its maturities, then retry"
+                        .into(),
+                )),
+                Recovery::NoGap => {
+                    println!("no open coverage gap");
+                    Ok(())
+                }
+                Recovery::Checkpoint {
+                    epoch,
+                    missing_from,
+                    as_of,
+                    reflected_events,
+                    current_changes,
+                    profiles_fixed,
+                } => {
+                    let mode = if apply {
+                        "applied"
+                    } else {
+                        "dry-run (rolled back)"
+                    };
+                    println!(
+                        "{mode} epoch={epoch} missing_from={missing_from} as_of={as_of} reflected_events={reflected_events} current_changes={current_changes} profiles_fixed={profiles_fixed}"
+                    );
+                    Ok(())
+                }
+            }
+        }
         ReputationCommand::Backfill(apply) => {
             use persistence::reputation_projection::{BackfillRefusal, backfill};
             match backfill(&pool, apply).await.map_err(failed)? {
@@ -1004,6 +1076,9 @@ async fn reputation(config: &Config, command: ReputationCommand) -> Result<(), F
                 .await
                 .map_err(failed)?
             {
+                CorrectionOutcome::RecoveryRequired => Err(Failure::Runtime(
+                    "recover the interrupted projection before correcting its entitlements".into(),
+                )),
                 CorrectionOutcome::NotReady => Err(Failure::Runtime(
                     "the projection is not ready; run the backfill first".into(),
                 )),

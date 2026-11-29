@@ -15,8 +15,8 @@
 //! **Privacy.** Events hold identifiers, versions and booleans, never text. Logs and errors from
 //! here carry codes and counts.
 
+use sqlx::PgConnection;
 use sqlx::postgres::PgPool;
-use sqlx::{PgConnection, Row};
 
 use super::discussion::integrity;
 use super::postgres::classify;
@@ -47,15 +47,11 @@ pub(crate) async fn emit_community(
     if !exists {
         return Ok(false);
     }
-    let row = sqlx::query("SELECT active, epoch FROM reputation_activation FOR KEY SHARE")
+    let epoch: Option<i64> = sqlx::query_scalar("SELECT reputation_producing_epoch()")
         .fetch_one(&mut *conn)
         .await
         .map_err(classify)?;
-    let activation = activation_of(
-        row.try_get("active").map_err(classify)?,
-        row.try_get("epoch").map_err(classify)?,
-    )?;
-    let Some(epoch) = activation.producing() else {
+    let Some(epoch) = epoch else {
         return Ok(false);
     };
     let query = match event {

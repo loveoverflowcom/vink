@@ -44,6 +44,7 @@ Không công khai runtime trước bằng chứng privacy/performance của S06 
 | REP-S03 | [#645](https://github.com/loveoverflowcom/vink/issues/645) | Migration, outbox Reputation ghi cùng transaction ở mọi nguồn trong mục 2, công tắc activation | `persistence-api` (outbox) |
 | REP-S04 | [#646](https://github.com/loveoverflowcom/vink/issues/646) | Consumer `vink-worker`, projection hiện hành, maturity Q42, backfill Q33, correction CLI Q38, rebuild/reconcile | `worker-provider` (projection) |
 | REP-S05 | [#647](https://github.com/loveoverflowcom/vink/issues/647) | Credit tuần/tháng, Top Rating/Top Growth, snapshot/dự phòng/rebuild, retention/expiry | S04 merged |
+| Recovery | [#665](https://github.com/loveoverflowcom/vink/issues/665) | Phục hồi I/C từ nguồn, checkpoint và coverage từng lịch | PostgreSQL scratch, CLI operator |
 | REP-S06 | [#648](https://github.com/loveoverflowcom/vink/issues/648) | HTTP đọc, privacy/cache/cursor, qualification PG + HTTP, benchmark, runbook | S05 merged; không public trước gate |
 
 Phụ thuộc tuần tự S01 → S02 → S03 → S04 → S05 → S06. Design, Leptos Web và CMP thuộc epic khác.
@@ -120,8 +121,9 @@ Thứ tự vận hành: `vink-app reputation activate <note>` → `vink-app repu
 → worker tự áp event; `vink-app reputation reconcile check` định kỳ. Tắt khẩn: `deactivate` (producer) và
 `VINK_WORKER_REPUTATION=disabled` (consumer). Runbook đầy đủ thuộc #648.
 
-Giới hạn đã biết: maturity áp theo trạng thái đã xử lý tới batch chứa ngưỡng, nên lệch tối đa một batch so với
-as-of chính xác; dựng lại toàn bộ từ nguồn (giữ lịch sử credit) chưa có — `reconcile` chỉ đếm lại profile.
+Maturity chạy theo thời điểm nguồn. Trước marker đổi khả năng đọc, worker áp các maturity đến hạn
+khi facts cũ còn hiệu lực. Một lượt quét tối đa 100 actor; marker còn trong hàng đợi khi cần lượt kế.
+Quét nền lấy mốc nhỏ nhất của các event còn nợ. Phục hồi sau tắt producer được mô tả ở §4e.
 
 | Lệnh | Kết quả | Boundary |
 | --- | --- | --- |
@@ -153,7 +155,7 @@ Khi thứ tự authority tiến nhưng timestamp lùi qua boundary và làm đ�
 Reader S06 cần kiểm coverage, gap, `stale`, visibility của generation và quyền hiện hành
 trước limit/cursor. Kỳ thiếu chứng cứ trả `incomplete`. DEL-05 của actor giữ credit lịch sử
 khi được phép nhưng loại actor khỏi ngưỡng Q43. Xóa người nhận, correction hoặc reconcile
-sửa drift vô hiệu hóa bảng chịu ảnh hưởng. Rollback khi worker dừng, producer đã tắt, theo
+sửa drift vô hiệu hóa bảng chịu ảnh hưởng. Sau khi backout Recovery theo §4e, rollback S05 khi worker dừng và producer đã tắt, theo
 thứ tự `20261210010000` rồi `20261210000000`.
 
 ### Số đo worker trên PostgreSQL scratch
@@ -178,6 +180,54 @@ read model tổng hợp. #648 phụ trách p95 của producer, WAL và tải h�
 ./tools/local-budget run --low-disk -- cargo test -p vink-app --test postgres measure_statistics_worker -- --ignored --nocapture
 ```
 
+## 4e. Phục hồi sau gián đoạn producer (#665)
+
+Khi đã backfill, lần tắt đầu tiên ghi epoch và mốc thiếu vào cùng transaction cutover.
+Một writer bắt đầu trước lúc tắt và hoàn tất khi producer đã tắt có thể kéo mốc về thời điểm
+transaction của nó. Worker xử lý tiếp nợ của epoch trước cùng các maturity tới mốc này. Event
+của epoch mới chờ checkpoint. Lệnh `vink-app reputation coverage` liệt kê kỳ mở và 52 tuần,
+12 tháng đã đóng theo lịch Việt Nam. `current incomplete since` cho biết projection còn thiếu.
+
+| Bằng chứng của kỳ | Kết quả sau phục hồi |
+| --- | --- |
+| Kỳ nằm trọn trong lịch sử đã biết trước gián đoạn, trong retention | Giữ ledger Q41. Delta bù tại checkpoint cho phép dựng lại Rating đúng `as_of` cuối kỳ. DEL-05 và correction vẫn có hiệu lực. |
+| Kỳ giao từ mốc thiếu đến snapshot nguồn | `incomplete` cho lịch bị ảnh hưởng. Mốc đầu tính cả timestamp sớm của event còn nợ. Mốc cuối là snapshot phục hồi, có thể muộn hơn lần bật lại producer. |
+| Kỳ đầy đủ sau checkpoint | `covered` khi lịch đã qua Q33 và kỳ có đủ bằng chứng. Nếu một entitlement còn mơ hồ phát sinh chuyển trạng thái có thể đổi credit, worker ghi gap cho kỳ của lịch tương ứng. |
+| S05 đã có gap khi nâng schema | Thiếu fence epoch và bằng chứng về writer cũ. Phục hồi dùng readiness làm cận bảo thủ cho phần lịch sử chưa chứng minh. |
+
+**Quy trình operator**
+
+1. Sao lưu App DB theo quy trình hiện hành. Dừng worker phiên bản cũ trước khi migrate.
+   Khi producer đã tắt rồi bật lại, chạy `vink-app reputation status` và `vink-app reputation coverage`.
+   Giữ cửa sổ từ lúc bật lại đến checkpoint ngắn để giảm số kỳ cần giữ ở trạng thái thiếu.
+2. Chạy `vink-app reputation recover dry-run`. Khi lệnh báo còn nợ trước lúc tắt, để worker
+   chạy rồi thử lại. Khi khóa projection đang bận, có thể dừng riêng worker Reputation sau khi
+   đã xử lý nợ. Dry-run thực hiện cùng phép dựng rồi rollback toàn bộ. Đọc epoch, mốc thiếu,
+   snapshot, số event phản ánh, số thay đổi I/C và số profile sửa.
+3. Chạy `vink-app reputation recover apply`. Lệnh dùng một snapshot REPEATABLE READ, cùng khóa
+   advisory với worker/correction, và giữ khóa chia sẻ trên activation. PostgreSQL 17 giới hạn
+   chờ khóa 3 giây và transaction 120 giây. Phép dựng xử lý theo tập trong PostgreSQL và đếm
+   profile theo trang 256 dòng. Cách làm này tránh lưu thêm bản sao đầy đủ của projection và ledger.
+   Khi transaction lỗi, lần sau bắt đầu từ checkpoint đã commit. Với dữ liệu vượt cửa sổ thời
+   gian, giữ gate đóng và diễn tập trên bản restore trước khi chọn cửa sổ hoặc cách dựng khác.
+4. Khởi động lại worker nếu đã dừng, chạy `reconcile check` và `coverage`. Sau mất kết nối lúc
+   commit, đọc checkpoint và chạy lại `recover apply` nếu cần. Cùng gap chỉ được chốt một lần.
+   Event commit sau snapshot vẫn được worker áp theo thứ tự nguồn, kể cả khi có ID thấp hơn
+   hàng đã phản ánh. Nếu timestamp đi ngược qua checkpoint, worker đánh dấu từng kỳ chịu ảnh hưởng.
+   Correction mới đợi phục hồi xong mới xác định tập entitlement.
+5. Để quay lại S05, dừng worker, tắt producer, giữ bản sao lưu rồi chạy
+   `20261211000000_reputation_recovery.down.sql` bằng role migration trong một transaction.
+   Script giữ mốc thiếu sớm nhất cho reader S05. Muốn quay lại dữ liệu trước apply, restore
+   bản backup nhất quán vào DB biệt lập, kiểm snapshot, outbox, correction, ledger và I/C
+   trước khi chọn thủ tục chuyển đổi của hệ thống.
+
+Recovery giữ các entitlement terminal. Đối với máy credit còn đủ bằng chứng, no-op tăng order
+vẫn giữ credit khi version được biên nhận xác nhận. ON đầu tiên còn trong outbox có thể replay
+khi version, ngữ cảnh tại nguồn, receipt và tuổi actor chứng minh được. Với chuyển trạng thái
+bị bỏ lỡ, phép dựng lấy lại I/C theo nguồn hiện hành và lưu riêng mức bất định tuần/tháng.
+Coverage là bằng chứng lịch sử. #648 còn phải gate nợ event/maturity trước `as_of`, stale,
+version, visibility, quyền hiện hành và retention trước khi trả trang hay dùng cursor.
+
 ## 5. Acceptance của epic theo lát
 
 | AC (#600) | Lát chịu trách nhiệm |
@@ -185,7 +235,7 @@ read model tổng hợp. #648 phụ trách p95 của producer, WAL và tải h�
 | AC-01 Shape/SSOT | S01 |
 | AC-02 Pure Domain, AC-12 máy credit | S02 |
 | AC-03 Nguồn, AC-04 PostgreSQL | S03 |
-| AC-05 Worker/recovery, AC-13 correction | S04 |
+| AC-05 Worker/recovery, AC-13 correction | S04 và Recovery |
 | AC-11 kỳ, AC-14 top/snapshot | S05 |
 | AC-06 Privacy, AC-07 API, AC-08 cô lập, AC-09 hiệu năng, AC-10 bàn giao | S06 (AC-06/08 kiểm thêm ở mỗi lát chạm nguồn) |
 

@@ -735,3 +735,6 @@ async fn stop_with_older_transaction_clock_fences_a_committed_backfill(pool: PgP
             .unwrap();
     assert_eq!(gap, before);
 }
+
+#[path = "reputation_recovery.rs"]
+mod recovery;

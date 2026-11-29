@@ -362,3 +362,121 @@ async fn events_are_immutable(pool: PgPool) {
     .await;
     assert!(bad.is_err(), "a marker without its facts is refused");
 }
+
+#[sqlx::test(migrations = "./migrations")]
+async fn recovery_rebuilds_ung_from_approved_comment_and_both_credit_machines(pool: PgPool) {
+    use vink_app::persistence::reputation_projection::{
+        backfill,
+        recovery::{Recovery, recover},
+    };
+    let vink = setup(&pool).await;
+    let actor = reader_id(2);
+    let writer = reader_id(1);
+    sqlx::query("UPDATE principals SET created_at=now()-interval '10 days' WHERE id=$1")
+        .bind(actor)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let comment = vink
+        .submit_comment(
+            principal(writer),
+            SubmitComment {
+                work_id: sample_work(),
+                target: None,
+                body_format: Default::default(),
+                body: "Một nhận xét kiểm thử phục hồi".into(),
+                command_key: format!("k-{}", Uuid::now_v7().simple()),
+            },
+        )
+        .await
+        .unwrap()
+        .comment_id;
+    vink.moderate_comment(
+        principal(MODERATOR),
+        ModerateComment {
+            comment_id: comment,
+            expected_version: 1,
+            action: ModerationAction::Approve,
+            reason: None,
+        },
+    )
+    .await
+    .unwrap();
+    activate(&pool).await;
+    backfill(&pool, true).await.unwrap().unwrap();
+    sqlx::query("UPDATE reputation_readiness SET week_start=0,month_start=0")
+        .execute(&pool)
+        .await
+        .unwrap();
+    reputation::set_activation(&pool, false, "fixture pause")
+        .await
+        .unwrap();
+    let set_ung = |order, on| SetCommentEndorsement {
+        work_id: sample_work(),
+        comment_id: comment,
+        command_key: key(),
+        expected_order: order,
+        endorsed: on,
+    };
+    accepted(
+        vink.set_comment_endorsement(principal(actor), set_ung(1, true))
+            .await,
+    );
+    assert!(
+        matches!(reputation::set_activation(&pool,true,"resume").await.unwrap(),
+        ActivationChange::Changed(next) if next.active() && next.epoch()==2)
+    );
+    assert!(matches!(
+        recover(&pool, true).await.unwrap(),
+        Recovery::Checkpoint {
+            current_changes: 1,
+            ..
+        }
+    ));
+    assert_eq!(
+        sqlx::query_as::<_, (i64, i64)>(
+            "SELECT impact,contribution FROM reputation_profiles WHERE principal_id=$1"
+        )
+        .bind(writer)
+        .fetch_one(&pool)
+        .await
+        .unwrap(),
+        (0, 1)
+    );
+    assert_eq!(
+        sqlx::query_as::<_, (bool, bool)>(
+            "SELECT week_uncertain,month_uncertain FROM reputation_entitlements WHERE actor_id=$1
+        AND component='contribution' AND target_id=$2"
+        )
+        .bind(actor)
+        .bind(comment.as_uuid())
+        .fetch_one(&pool)
+        .await
+        .unwrap(),
+        (true, true)
+    );
+    accepted(
+        vink.set_comment_endorsement(principal(actor), set_ung(2, false))
+            .await,
+    );
+    vink_app::reputation_worker::ReputationWorker::pass(&pool, 10)
+        .await
+        .unwrap();
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>(
+            "SELECT contribution FROM reputation_profiles WHERE principal_id=$1"
+        )
+        .bind(writer)
+        .fetch_one(&pool)
+        .await
+        .unwrap(),
+        0
+    );
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM reputation_ledger")
+            .fetch_one(&pool)
+            .await
+            .unwrap(),
+        0
+    );
+}
