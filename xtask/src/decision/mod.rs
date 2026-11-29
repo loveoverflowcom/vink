@@ -39,7 +39,7 @@ const HELP: &str = "usage: cargo xtask decision <command>
                                      GROUP: PRODUCT-DECISIONS-20261110, DECISION-LOG-20261111
                                      or DECISION-DEV-20261112
 
-See decisions/README.md for format, coverage and the approval boundary.";
+See docs/decisions/README.md for format, coverage and the approval boundary.";
 
 pub fn run(root: &Path, args: &[&str], out: &mut impl Write) -> Result<(), String> {
     match args {
@@ -182,7 +182,8 @@ fn describe(registry: &Registry, key: &Key, entry: &Entry) -> Value {
     value["sha256"] = json!(entry.hash);
     let file = |dir: &str, path: &Path| {
         format!(
-            "{dir}/{}",
+            "{dir}/{}/{}",
+            entry.content.domain,
             path.file_name().unwrap_or_default().to_string_lossy()
         )
     };
@@ -294,6 +295,17 @@ fn propose(
         Some(base) => base.revision.checked_add(1).ok_or("revision overflow")?,
         None => 1,
     };
+    // Two first revisions in different domains have different publication paths.
+    // Hold one checkout-local lock across validation and publish so the ID is unique.
+    record::registry_directory(root)?;
+    let writer = fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .read(true)
+        .write(true)
+        .open(root.join("docs/decisions/.proposal-writer.lock"))
+        .map_err(io_error)?;
+    writer.lock().map_err(io_error)?;
     let mut registry = Registry::load(root)?;
     let mut content: Content = record::decode(input, &record::read_file(input)?)?;
     content.validate(input, true)?;
@@ -304,7 +316,8 @@ fn propose(
         base,
         content,
     };
-    let dir = root.join(record::PROPOSALS);
+    let base_dir = root.join(record::PROPOSALS);
+    let dir = base_dir.join(&proposal.content.domain);
     let path = dir.join(proposal.filename());
     let key = Key::new(id, revision);
     registry.check_next(&key, &proposal.base, &proposal.content)?;
@@ -322,12 +335,8 @@ fn propose(
         },
     );
     registry.check_dependencies()?;
-    match fs::create_dir(&dir) {
-        Ok(()) => {}
-        Err(error)
-            if error.kind() == io::ErrorKind::AlreadyExists && record::is_directory(&dir)? => {}
-        Err(error) => return Err(format!("{}: {error}", dir.display())),
-    }
+    ensure_directory(&base_dir)?;
+    ensure_directory(&dir)?;
     publish(&path, canonical.as_bytes())?;
     print_json(
         out,
@@ -357,24 +366,19 @@ fn signoff(
         decided_on: outcome.decided_on,
         source: outcome.source,
     };
-    let dir = root.join(record::SIGNOFFS);
+    let entry = registry
+        .entries
+        .get(&key)
+        .ok_or_else(|| format!("{key}: signoff names an unknown revision"))?;
+    let base_dir = root.join(record::SIGNOFFS);
+    let dir = base_dir.join(&entry.content.domain);
     let path = dir.join(signoff.filename());
     // Validate the input file's fields under its own name before checking the target.
-    signoff.input().validate(
-        input,
-        registry
-            .entries
-            .get(&key)
-            .map_or(record::Kind::Product, |e| e.content.kind),
-    )?;
+    signoff.input().validate(input, entry.content.kind)?;
     registry.attach(&path, &mut signoff)?;
     let canonical = record::encode(&signoff)?;
-    match fs::create_dir(&dir) {
-        Ok(()) => {}
-        Err(error)
-            if error.kind() == io::ErrorKind::AlreadyExists && record::is_directory(&dir)? => {}
-        Err(error) => return Err(format!("{}: {error}", dir.display())),
-    }
+    ensure_directory(&base_dir)?;
+    ensure_directory(&dir)?;
     publish(&path, canonical.as_bytes())?;
     let effective = registry
         .current(&key.id)
@@ -389,6 +393,18 @@ fn signoff(
             "current": effective,
         }),
     )
+}
+
+fn ensure_directory(dir: &Path) -> Result<(), String> {
+    match fs::create_dir(dir) {
+        Ok(()) => Ok(()),
+        Err(error)
+            if error.kind() == io::ErrorKind::AlreadyExists && record::is_directory(dir)? =>
+        {
+            Ok(())
+        }
+        Err(error) => Err(format!("{}: {error}", dir.display())),
+    }
 }
 
 type Verify = fn(&str) -> Result<(), String>;
@@ -419,9 +435,7 @@ fn migrate(root: &Path, dry_run: bool, group: &str, out: &mut impl Write) -> Res
         return out.write_all(text.as_bytes()).map_err(io_error);
     }
     verify(&text)?;
-    if !record::is_directory(&root.join("decisions"))? {
-        return Err("decisions: missing registry directory".into());
-    }
+    record::registry_directory(root)?;
     let path = root.join(file);
     match fs::symlink_metadata(&path) {
         Ok(_) => {

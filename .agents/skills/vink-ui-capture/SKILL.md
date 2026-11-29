@@ -21,7 +21,7 @@ surface và [contract bàn giao](references/evidence-contract.md) trước khi g
   `design-reference`. Web responsive, CMP Desktop/off-screen và Android/iOS là các
   môi trường riêng. Compile native không chứng minh có app native chạy được.
 - Dùng dữ liệu tổng hợp và fixture cục bộ được repo hỗ trợ. `VINK_DEV_PRINCIPAL`
-  là local fixture, không phải đăng nhập thật; đối chiếu [Auth Web](../../../docs/development/auth-web.md)
+  là local fixture, không phải đăng nhập thật; đối chiếu [Auth Web](../../../docs/domains/accounts/web-authentication.md)
   cho màn `/toi` có Identity cục bộ và giữ `authenticated` riêng với `local-fixture`. Bề mặt
   thực sự chưa có (như auth native CMP) ghi `NOT_IMPLEMENTED`; không dựng auth giả để đủ ma trận.
 
@@ -32,7 +32,7 @@ surface và [contract bàn giao](references/evidence-contract.md) trước khi g
    chọn các biến thể theo [ma trận](references/capture-surfaces.md). Mục chưa chụp
    vẫn nằm trong manifest với lý do. Không gọi một mẫu nhỏ là toàn bộ coverage.
 2. Dùng setup, runner và capture hiện có sau khi đọc
-   [hướng dẫn phát triển](../../../docs/development/README.md). Chỉ chuẩn bị runtime
+   [hướng dẫn phát triển](../../../docs/engineering/README.md). Chỉ chuẩn bị runtime
    cục bộ cần thiết; không reset DB, đổi fixture/seed dùng chung hoặc chạy migration
    trên môi trường khác để tạo trạng thái đẹp. Không thêm capture runner vào repo
    chỉ vì lần chụp này. Thiếu browser/emulator/fixture thì tiếp tục phần độc lập.

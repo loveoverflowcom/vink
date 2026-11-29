@@ -212,7 +212,7 @@ Vectors chung (lawful combinations, intent, placement, `LoadingGate`) ở
   Ghi chú 02/11/2026 “chưa có auth” đã cũ: từ Auth Web (10/11/2026) Desk chiếu 401 thành
   `AuthRequired`; chỉ khi deployment mở đăng nhập (`api::sign_in_open`) caller thêm link
   “Đăng nhập ở mục Tôi” tới `/toi`, không cấp intent `Reauthenticate`; nơi đăng nhập đóng thì
-  không có nút đăng nhập ([Auth Web](../../../docs/development/auth-web.md)).
+  không có nút đăng nhập ([Auth Web](../../../docs/domains/accounts/web-authentication.md)).
 - `CreateState::Uncertain` → `ActionPhase::Uncertain` + `Problem(Uncertain)` với `Reconcile`; chỉ
   `Reconciled` mới cho gửi lại có chủ ý. `SaveStatus` của `EditorSession` → `ActionPhase`
   (`Saved` → `Confirmed`, `Conflict` → `Failed(Conflict)`).
@@ -226,7 +226,7 @@ trigger, target không attach thì thử optional `mainFocus`. Caller giữ open
 fade/spatial không quyết định đóng; unmount ngay khi open=false, callback window cũ bị vô hiệu.
 Panel cuộn, Sheet consume inset của window riêng và vẫn không kéo để đóng. Android Back dùng
 adapter trong dialog window; không suy predictive Back từ Key.Back. Leptos Dialog chưa có API
-closeReason; Web navigation giữ owner cũ. [Contract và giới hạn](../../../docs/design/ui-interaction-foundation.md).
+closeReason; Web navigation giữ owner cũ. [Contract và giới hạn](../../../docs/design-system/interaction-foundation.md).
 
 ## Empty artwork CMP diagnostic #261
 
@@ -234,4 +234,4 @@ closeReason; Web navigation giữ owner cũ. [Contract và giới hạn](../../.
 controlled search và composition private của diagnostic host. Artwork chỉ thuộc hai scenario
 fresh-empty đó; loading/error/auth/forbidden/pending/retained không đổi thành empty. CTA chỉ
 clear query hoặc ghi sample editor intent. `state.empty` và state policy chung giữ nguyên.
-[LayoutSpec/copy/decode boundary](../../../docs/design/empty-artwork-cmp-261.md).
+[LayoutSpec/copy/decode boundary](../../../docs/design-system/native-empty-state-artwork.md).

@@ -26,7 +26,7 @@
 //! Catalog reads (TAG-PR-03, #97) run in one read-only snapshot each and never touch principals,
 //! drafts or the audit. Lookup loads the active catalog (tags + aliases of active tags) and ranks
 //! it in Rust: no stored search key or index exists, which is right for a small curated catalog
-//! and is revisited when it is not (docs/development/taxonomy-api.md). Every accepted catalog
+//! and is revisited when it is not (docs/domains/discovery/taxonomy-api.md). Every accepted catalog
 //! change writes its `tag_catalog_changes` row in the change's transaction; the schema refuses a
 //! version step without one.
 

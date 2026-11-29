@@ -1,4 +1,4 @@
-//! Notification primitives (#485, LayoutSpec `docs/design/notifications.md`): the bell's badge
+//! Notification primitives (#485, LayoutSpec `docs/domains/notifications/design.md`): the bell's badge
 //! and the expressive shapes of system marks. DTO-free: the host maps the Gateway's `freshness`
 //! to [`BadgeState`] and never passes a number it could not verify, so no state here can show
 //! the digit "0".

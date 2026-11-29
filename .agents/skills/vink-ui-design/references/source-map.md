@@ -19,7 +19,7 @@ Repo `loveoverflowcom/vink`, nhánh `develop`, SHA
 | Đề xuất stack / asset / editor | [tech-stack.md](https://github.com/loveoverflowcom/vink/blob/85cc0b2763aaf87461a6f0382a71388251ad9614/docs/architecture/tech-stack.md) |
 | Baseline Vink UI | [vink-ui-design/SKILL.md](https://github.com/loveoverflowcom/vink/blob/85cc0b2763aaf87461a6f0382a71388251ad9614/.agents/skills/vink-ui-design/SKILL.md) |
 | Tokens và component CSS | [apps/vink-web/style/vink.css](https://github.com/loveoverflowcom/vink/blob/85cc0b2763aaf87461a6f0382a71388251ad9614/apps/vink-web/style/vink.css) |
-| Baseline Lavender hiện hành (sau snapshot) | [docs/design/README.md](../../../../docs/design/README.md) — palette, font tự host, điều hướng, logo tạm, tương phản đã đo |
+| Baseline Lavender hiện hành (sau snapshot) | [docs/design-system/README.md](../../../../docs/design-system/README.md) — palette, font tự host, điều hướng, logo tạm, tương phản đã đo |
 | Web/SSR/editor owner map | [vink-leptos-web/SKILL.md](https://github.com/loveoverflowcom/vink/blob/85cc0b2763aaf87461a6f0382a71388251ad9614/.agents/skills/vink-leptos-web/SKILL.md) |
 | Nghĩa publication và quyền | [vink-publication/SKILL.md](https://github.com/loveoverflowcom/vink/blob/85cc0b2763aaf87461a6f0382a71388251ad9614/.agents/skills/vink-publication/SKILL.md) |
 | Lệnh thật và giới hạn từng lane | [docs/development/README.md](https://github.com/loveoverflowcom/vink/blob/85cc0b2763aaf87461a6f0382a71388251ad9614/docs/development/README.md) |

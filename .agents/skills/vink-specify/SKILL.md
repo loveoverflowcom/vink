@@ -7,9 +7,9 @@ description: Chuyển quyết định sản phẩm Vink thành đặc tả domai
 
 Chuyển các quyết định đã chốt thành đặc tả rõ ràng và giữ cho bộ tài liệu Vink luôn khớp với nhau
 cũng như khớp với hiện trạng code. Đọc [AGENTS.md](../../../AGENTS.md),
-[bản đồ tài liệu](../../../docs/README.md), [requirements](../../../prd/requirements.md),
-[kho quyết định TOML](../../../decisions/README.md),
-[registry triển khai và bằng chứng](../../../docs/development/product-decisions-registry.md) và
+[bản đồ tài liệu](../../../docs/README.md), [requirements](../../../docs/product/requirements.md),
+[kho quyết định TOML](../../../docs/decisions/README.md),
+[registry triển khai và bằng chứng](../../../docs/decisions/product-decision-coverage.md) và
 [mẫu đặc tả / kịch bản đối soát](references/spec-templates.md).
 
 Nếu trong lúc viết hoặc đối soát đặc tả phát hiện câu hỏi sản phẩm chưa có lời giải (`open_product`),
@@ -21,20 +21,20 @@ Mỗi loại thông tin chỉ có một nơi sở hữu chính; các tài liệu
 
 | Loại thông tin | Tài liệu sở hữu |
 | --- | --- |
-| Định hướng sản phẩm và phạm vi lớn | [`prd/vision.md`](../../../prd/vision.md) |
-| Yêu cầu và điều kiện nghiệm thu có ID (`WR`, `PUB`, `AUD`, `MOD`, `COM`, `LVE`, `TAG`, `COL`, `HTG`, `RANK`, `TOP`, `ACC`) | [`prd/requirements.md`](../../../prd/requirements.md) |
-| Quyết định đã chuyển từ DecisionDelta §2–4 và §7 (USER, CHOICE theo phạm vi, O, ADM), D-02..D-19, CHOICE theo issue (`LVE-PR-01-CHOICE-*`, `TAG-PR-01-CHOICE-*`, `DISC-*-CHOICE-*`) và revision `VDR-*` | [Kho TOML](../../../decisions/README.md), qua `cargo xtask decision` |
-| D-01, INV, S-ID và quyết định chưa chuyển trong ADR hoặc registry phát triển | [Sổ D-ID](../../../docs/architecture/decisions.md) và owner theo chủ đề ([bảng kiểm kê](../../../docs/development/decision-registry-rollout.md#lát-cutover-sổ-dadr-11112026)) |
-| Đặc tả chi tiết theo miền | Tài liệu domain trong `docs/architecture/` (`publication-moderation.md`, `comment-editing.md`, `collections.md`, `discovery-ranking.md`, `hashtags.md`, …) |
-| Đặc tả giao diện và bố cục | `docs/design/` (theo quy ước [vink-layout-spec](../vink-layout-spec/SKILL.md)) |
-| Trạng thái triển khai, ánh xạ model/code và bằng chứng | Các registry trong `docs/development/` (`product-decisions-registry.md`, `*-core.md`, `*-runtime.md`, `feature-map.md`) |
+| Định hướng sản phẩm và phạm vi lớn | [`docs/product/vision.md`](../../../docs/product/vision.md) |
+| Yêu cầu và điều kiện nghiệm thu có ID (`WR`, `PUB`, `AUD`, `MOD`, `COM`, `LVE`, `TAG`, `COL`, `HTG`, `RANK`, `TOP`, `ACC`) | [`docs/product/requirements.md`](../../../docs/product/requirements.md) |
+| Quyết định đã chuyển từ DecisionDelta §2–4 và §7 (USER, CHOICE theo phạm vi, O, ADM), D-02..D-19, CHOICE theo issue (`LVE-PR-01-CHOICE-*`, `TAG-PR-01-CHOICE-*`, `DISC-*-CHOICE-*`) và revision `VDR-*` | [Kho TOML](../../../docs/decisions/README.md), qua `cargo xtask decision` |
+| D-01, INV, S-ID và quyết định chưa chuyển trong ADR hoặc registry phát triển | [Sổ D-ID](../../../docs/architecture/decision-log.md) và owner theo chủ đề ([bảng kiểm kê](../../../docs/decisions/registry-coverage.md#lát-cutover-sổ-dadr-11112026)) |
+| Đặc tả chi tiết theo miền | [Tài liệu theo miền](../../../docs/domains/README.md) |
+| Đặc tả giao diện và bố cục | Thiết kế của từng miền trong `docs/domains/`, quy tắc dùng chung trong `docs/design-system/` (theo quy ước [vink-layout-spec](../vink-layout-spec/SKILL.md)) |
+| Trạng thái triển khai, ánh xạ model/code và bằng chứng | Registry của miền trong `docs/domains/`, [phạm vi quyết định](../../../docs/decisions/product-decision-coverage.md) và [bản đồ tính năng](../../../docs/engineering/feature-map.md) |
 | Nguyên tắc làm việc và điều hướng của agent | [`AGENTS.md`](../../../AGENTS.md) và `.agents/skills/*` (giữ gọn dưới 24 KB cho `AGENTS.md`; không chép lại nhật ký runtime từng PR vào skill) |
 
 ### Ghi quyết định đã chuyển
 
 1. Dùng `cargo xtask decision query ID` để lấy trạng thái, revision đang tra cứu, head và SHA.
 2. Sau câu trả lời của chủ sản phẩm hoặc khi cần đưa một phương án ra review, soạn payload TOML
-   theo [hợp đồng](../../../decisions/README.md). Giữ căn cứ và phạm vi được xác nhận trong
+   theo [hợp đồng](../../../docs/decisions/README.md). Giữ căn cứ và phạm vi được xác nhận trong
    bàn giao. Dùng `decision propose ID REV:SHA256 INPUT.toml`, rồi `decision diff` để kiểm nội dung.
 3. Revision mới ở `PENDING` trong kho. Chỉ chạy `decision signoff ID@rN SHA256 INPUT.toml` khi chủ
    sản phẩm đã duyệt, từ chối hoặc ủy quyền quyết định cho đúng revision đó, trong phiên hiện tại

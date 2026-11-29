@@ -1,0 +1,230 @@
+# LayoutSpec R4.3 · Bàn viết, Khám phá và điều hướng Web
+
+**DESIGN_PROPOSED · `fidelity: NO_APPROVED_REFERENCE`**
+
+Source đối chiếu `develop@2712145b08a6a4c7a12c1d57033ecd2a5bd33b26`. Đặc tả này tổng hợp phần R4.3
+truy được từ repo và issue #414; lời chốt từng DQ và lịch sử R4.1/R4.2 nằm trên issue và Git history.
+
+## 1. Intent và References
+
+- Người đọc tìm, lọc và mở đúng tác phẩm công khai. Người viết mở và phục hồi danh sách riêng, hoặc
+  tạo bản thảo đầu tiên. Rail và thanh dưới phản ánh vị trí hiện tại mà không lấn át nội dung.
+- [Epic #401 và delta R4.3](https://github.com/loveoverflowcom/vink/issues/401#issuecomment-7102228596)
+  ghi hướng đã chọn. [Kết quả cũ #414](https://github.com/loveoverflowcom/vink/issues/414#issuecomment-7102229465)
+  dẫn commit local `2c4f5fb` chưa truy được trong lượt này.
+- [Drive R4](https://drive.google.com/drive/folders/1aJ-i-Y6I4zP2ia0JqmTicUf8juKaWRO8),
+  [Canvas R4.3](https://claude.ai/artifact/KnQb9QuEfQKjxpyxzALCiN) và
+  [Stitch ZIP đính kèm #414](https://github.com/loveoverflowcom/vink/issues/414#issuecomment-7099440249)
+  đều `NOT_INSPECTED`. Canvas và Stitch là concept. Khi dùng để nghiệm thu thị giác, cần đúng file
+  hoặc revision, quyền đọc và phân loại theo [sổ mốc](visual-anchors.md). Folder Drive là đầu mối
+  do issue chỉ tới, chưa xác minh nội dung revision.
+
+## 2. Khung và Invariants
+
+| Phần | Đặc tả |
+| --- | --- |
+| Nền, cột, thẻ | Nền trang và điều hướng dùng `bg-page` / `bg-nav`. Thẻ riêng dùng `bg-content`, bo đều `radius.card` 20 px, khe 8 px. Trục chính `size.page-column` 48rem, gutter hẹp 16 px. |
+| Chữ và control | H1 `type.page-title` Be Vietnam Pro 600, 24 px (22 ở mobile). Nhan đề tác phẩm dùng Literata. Dùng `radius.control-56/48/40` (16/14/12 px) theo chiều cao. Giá trị thuộc [token SSOT](../../packages/ui-system/shared/tokens.json). |
+| R4-INV-01 · Nội dung | Giữ quyền riêng tư, chữ chưa lưu, Unicode/IME, cấu trúc dòng và focus. Phân biệt nháp với bản công khai, trạng thái duyệt với đối tượng đọc, số 0 với số chưa đọc được. |
+| R4-INV-02 · Phục hồi | Bỏ Tải lại thường trực, giữ thao tác theo trạng thái: thử lại, cursor không còn hợp lệ, đối soát lần tạo chưa xác nhận, về phần đầu. Dữ liệu tải thành công còn hữu ích trong cùng phiên khi refresh tạm lỗi. |
+| R4-INV-03 · Điều hướng | Duy trì URL/link thật, lịch sử Back/Forward, tên truy cập và tín hiệu selected. Kiểm khu vực ẩn khỏi Tab và cây accessibility. |
+| R4-INV-04 · Tương tác | Ổn định node nhập trong cùng ngữ cảnh, tránh submit/đóng do phím của IME. Tôn trọng reduced motion và kiểm cả forced colors. |
+
+## 3. Shell, rail và thanh dưới
+
+Thứ tự Khám phá → Bàn viết, mục Tài khoản ở cuối. Dưới 760 px dùng thanh dưới và safe area. Từ
+760–1099 px giữ rail 96 px, mở điều hướng đầy đủ bằng hộp thoại. Từ 1100 px theo chế độ rail và
+preference (mở rộng 220 px, thu gọn 96 px). Điều hướng không đổi route mặc định `/`.
+
+DQ-11 giữ hai lựa chọn: bác thẻ tài khoản ở chân rail và dùng nền trang cho mục Tài khoản khi mục này có chữ.
+[#413](https://github.com/loveoverflowcom/vink/issues/413) gỡ nút Giao diện khỏi rail mở rộng,
+thu gọn và hộp thoại. Theo [#576](https://github.com/loveoverflowcom/vink/issues/576), chỉ thành viên
+Active đã xác nhận mới chỉnh Giao diện tại Tài khoản (`/toi`). Mặc định 100%, Lớn 150%. Trước khi
+phiên được xác nhận, màu theo hệ thống, chữ 100% và rail theo ngữ cảnh. Stress 200% có phương pháp
+và metadata riêng.
+
+[#427 AC-04](https://github.com/loveoverflowcom/vink/issues/427#acceptance) giữ tên đích và
+`aria-current="page"`, dùng icon outlined cho đích chưa chọn và filled cho đích đang chọn.
+Áp dụng cho ba đích Khám phá (`explore`), Bàn viết (`edit`) và Tài khoản (`person` khi chưa có avatar). Phối hợp #413 để
+thêm biến thể outlined một lần vào [catalog icon](../../packages/ui-system/shared/icons.json),
+ghi nguồn Material Icons Outlined cùng commit upstream và kiểm generated output. Việc đổi
+Giao diện qua Tài khoản trong khi đang viết đi qua guard rời editor. Thiết kế lối tắt và canvas editor thuộc [#428](https://github.com/loveoverflowcom/vink/issues/428).
+
+[#520](https://github.com/loveoverflowcom/vink/issues/520) cập nhật mục Tài khoản khi đã đăng nhập.
+Rail mở rộng và hộp thoại tablet hiện avatar tròn 32 px cạnh nhãn “Tài khoản”. Rail thu gọn
+chỉ hiện avatar, giữ tên truy cập “Tài khoản”, trạng thái chọn và focus. Thanh dưới hiện avatar
+32 px trong pill, nhãn bên dưới. Khách giữ nhãn và biểu tượng theo khả năng đăng nhập.
+
+### Tài khoản · #521
+
+[#521](https://github.com/loveoverflowcom/vink/issues/521) ghi hướng bố cục chủ sản phẩm đã chọn.
+Trên `/toi` khi phiên hoạt động, avatar chữ 64 px và bút danh làm H1 trong khối đầu. Chuông mobile
+nằm ở mép phải theo quyền phiên. Bên dưới là “Xem hồ sơ” và “Chỉnh hồ sơ”, hai link có icon và
+xuống dòng khi thiếu chỗ. Khách giữ tiêu đề form hiện có và H1 trong cây trợ năng.
+
+- CHOICE-02 dùng một lần đọc hồ sơ chính chủ theo phạm vi phiên và đọc lại khi nhận tín hiệu đổi hồ sơ.
+  “Xem hồ sơ” chỉ hiện khi địa chỉ tác giả đã thiết lập và hợp lệ. Khi thiếu địa chỉ, dẫn bằng lời
+  tới “Chỉnh hồ sơ”. Khi lỗi, hiện trạng thái và cho thử lại.
+- CHOICE-01 gom “Quyền riêng tư”, “Tên đăng nhập và mật khẩu”, email xác minh, “Giao diện” và
+  “Đăng xuất” dưới H2 “Cài đặt” theo quyền hiện có. Quyền riêng tư trỏ thẳng tới vùng policy
+  trong Chỉnh hồ sơ. Khối mật khẩu mở tại chỗ và giữ form đã mở trong cùng phiên. Email hiện
+  trạng thái hoặc tác vụ xác minh có thật. Giao diện dùng vùng điều khiển duy nhất của thành
+  viên có phiên Active đã xác nhận. Đăng xuất dùng luồng đọc lại phiên hiện có.
+- Khối nền tonal bo theo token R4 và dùng font UI. Hàng tương tác có vùng bấm tối thiểu 44 CSS px.
+  Ưu tiên một cột ở màn hẹp, giữ thứ tự bàn phím và nhãn tiếng Việt đầy đủ. Kiểm Chrome ở hai
+  theme, 320/390 px và desktop, 100%/150% cùng stress 200% riêng.
+
+Tham chiếu là hướng bố cục đã chọn trong #521. LayoutSpec R4.3 giữ `DESIGN_PROPOSED` và
+[`VDR-SOCIAL-GRAPH@r2`](../decisions/proposals/social-graph/VDR-SOCIAL-GRAPH.r2.toml) vẫn `PENDING`.
+
+## 4. Khám phá
+
+- Delta DQ-03 của #530 dùng
+  chung H1 Khám phá, nút tìm và logo. Thanh Primary Tabs luôn có Tất cả và Tác giả, với
+  `aria-current` và node ổn định qua các lần đổi chế độ. Theo [#621](https://github.com/loveoverflowcom/vink/issues/621),
+  Đang theo dõi đứng giữa hai link công khai khi feed bật và Session đã xác nhận scope đủ quyền.
+  SSR công khai và guest không dựng link riêng. [#566](https://github.com/loveoverflowcom/vink/issues/566) cập nhật
+  riêng hình học thanh tab. Các link căn trái theo header và danh sách, rộng theo nhãn và padding,
+  cao tối thiểu 48 CSS px. Khi thiếu chỗ, link xuống hàng trong thanh mode. Link hiện hành dùng chữ
+  primary và gạch chân 3 CSS px bên dưới nhãn. Chỉ báo đổi tức thì và giữ màu hệ thống khi bật
+  forced colors.
+- Dock mở dưới thanh tab. Tác giả tìm bút danh hoặc @handle. Gửi truy vấn từ Đang theo dõi chuyển
+  sang Tất cả. Hai vùng tìm và kết quả theo chế độ trên URL.
+- **Guard của URL trực tiếp Đang theo dõi (#566, #621).** Khi vào `/?mode=following` mà phiên
+  chưa được xác nhận, vùng kết quả chờ Session. Với khách đã xác nhận, không có tab hiện hành và `EmptyState`
+  căn giữa trong vùng kết quả tính từ dưới tab và dock đến trước điều hướng dưới/safe area.
+  Icon trang trí đứng trước tiêu đề “Gần hơn với tác giả” và lời mời theo dõi. Một link Filled
+  bo tròn, cao tối thiểu 48 CSS px, mở Auth R3 tại `/toi?next=…`. Sau đăng nhập, đường “Quay lại
+  Đang theo dõi” giữ đích đó. Khi đóng sign-in, trạng thái khách chỉ hiện thông báo. Phiên đã có
+  Identity và thiếu bút danh giữ hành động “Hoàn tất bút danh” cùng đích an toàn. H2 của vùng vẫn
+  làm nhãn và đích focus khi quay từ Reader. Khi chiều cao không đủ, cuộn trang để tới được CTA.
+- Theo [#522](https://github.com/loveoverflowcom/vink/issues/522), nút mở tìm ở Khám phá và Bàn viết
+  dùng `IconButton` Standard. Khi nghỉ, icon nằm trực tiếp trên nền cha. Khám phá giữ vùng bấm
+  56 px trên desktop và 48 px trên mobile. Nút quay lại và xóa chữ dùng nền của ô tìm đang mở.
+  Giữ mặt nền ô nhập và các trạng thái hover, pressed, focus-visible,
+  forced-colors và reduced motion. [Search R5 #621](../domains/discovery/search-design.md#delta-khám-phá-621)
+  quy định search pill và trạng thái không tìm thấy tác phẩm.
+- Một hàng/thẻ dùng thể loại và ngày công khai đầu (ngày lịch thiết bị khi xác định được mốc đầu công khai), nhan đề,
+  trích đoạn và byline với avatar tròn. Dòng thông tin dùng tertiary.
+- [#603](https://github.com/loveoverflowcom/vink/issues/603) thay phần lọc Web của DQ-07/10.
+  Cuối hàng tab Tất cả có một IconButton Standard dùng FilterList. Khi thiếu chỗ, nút xuống hàng
+  sau nhóm tab. Mỗi link trong hai nhóm catalog chọn đúng một thẻ, giữ q, bỏ cursor và đóng
+  sheet. Chip × nằm ở hàng thẻ đang áp dụng. Trước hydration, details chứa cùng các đích GET.
+  URL nhiều thẻ cũ hiện đủ nhãn và điều kiện AND cho đến khi người đọc thay hoặc gỡ thẻ.
+- **R4-INV-06.** Ở chế độ Tất cả, SSR `/?q=…` mở dock và hiện q. Đóng bằng nút hoặc Esc bỏ q
+  và cursor, giữ bộ lọc thẻ đã áp dụng và trả focus theo ngữ cảnh. Trang chi tiết `/the/:slug`
+  dùng trường “Tìm trong thẻ” riêng, ngoài hợp đồng mở/đóng dock này.
+- **#427 AC-01/02, theo delta DQ-03.** Ở 320/390 px, Mặc định 100% và Lớn 150%, thanh tab giữ
+  đủ nhãn. Khi dock đóng ở Tất cả, logo và nút Tìm cùng một hàng, nút Lọc thẻ theo hàng tab và trang không
+  cuộn ngang. Chrome Tab lần lượt qua mỗi link một lần. Cây trợ năng có một vùng
+  “Chế độ Khám phá” với đúng các link theo thứ tự. Kiểm stress 200% riêng.
+
+## 5. Bàn viết
+
+### 5.1. Header, tìm và phục hồi
+
+H1 Bàn viết, kính lúp mở dock và ô “Tìm theo tên”. Tách chữ đang nhập khỏi query đã gửi, giữ
+node qua refresh cùng phiên. Query riêng không nằm trên URL. Sắp xếp thuộc danh sách. Bỏ Tải lại
+thường trực, giữ `#retry-drafts`, `#reconcile-drafts`, `#restart-drafts` khi thích hợp và
+`#first-draft-page` từ phần sau. Ở nhánh phục hồi, bảo đảm focus tới đích còn điều khiển được và
+có tên.
+
+**Tìm trong kho riêng (#531, lựa chọn triển khai).** Khi mở, kính lúp đổi thành nút
+“Đóng ô tìm tác phẩm” ở cùng vị trí. H1, khóa, Select định dạng và nút tạo giữ
+nguyên vị trí (sai số 1 CSS px tại cùng viewport và cỡ chữ). Sort vẫn ở vùng danh sách.
+Form ở hàng kế dưới header, căn cuối, rộng tối đa 32rem và thu theo bề rộng còn lại.
+Áp dụng cho 320/390/834/1440 px, sáng/tối, cỡ chữ 100%/150% và stress 200%. Nền tonal
+dùng token hiện hành. Focus ở phần nhập có gạch dưới 2 px hoặc viền hệ thống khi forced colors.
+Dock đổi chiều cao và độ mờ theo `duration.short` (160 ms, reduced motion 0 ms).
+
+| Trạng thái | Nội dung và thao tác |
+| --- | --- |
+| Đóng, chưa lọc | Nút kính lúp mở và đưa focus vào ô. Lần đầu đã xác nhận kho rỗng và ô trống thì ẩn công cụ theo §5.2. |
+| Mở, trống hoặc đang gõ | Giữ một node nhập. Enter/nút Tìm gửi khi đã kết thúc IME. Chữ đang gõ ở lại khi đóng/mở. |
+| Đã gửi, đang tải hoặc đã trả kết quả | Danh sách ghi “Đang lọc theo …” với cụm đã gửi, kể cả sau khi thu gọn. Trạng thái tải, số kết quả, kết quả rỗng và lỗi vẫn do vùng danh sách báo. |
+| Xóa hoặc bỏ lọc | Xóa chữ đang gõ và bộ lọc, giữ sort. Nếu đã áp dụng query, đọc lại đầu danh sách một lần. Nút trong ô giữ dock mở. |
+| Đóng bằng nút, Escape trong ô hoặc Back | Giữ query và sort. Back ưu tiên lớp phủ đang mở. Focus quay về kính lúp nếu cần, hoặc H1 khi kho rỗng ẩn công cụ. |
+
+[Delta #408](https://github.com/loveoverflowcom/vink/issues/408#issuecomment-7102205637)
+đề xuất xóa q khi đóng. #531 giữ hành vi đang dùng cho đến khi có quyết định về xóa q hoặc
+tìm ngay khi gõ. [HOW Bàn viết](../domains/writing/writing-desk-design.md) · [Lý do và đánh đổi](application-layout-rationale.md).
+
+**Bố cục header khi có bản thảo · [#522](https://github.com/loveoverflowcom/vink/issues/522).**
+H1 và ổ khóa ở đầu, tiếp theo là hàng Search → Select → “Tạo bản thảo” ở mép cuối.
+Ở 100%, hàng nút cách nhau 8 CSS px. Tâm và chiều cao của các control cùng hàng lệch tối đa
+1 CSS px. Search rộng 48 px, cả ba control cao 48 px và dùng bán kính `radius.control-48`.
+Select giữ giá trị hiện tại (“Mặc định” hoặc “Markdown”) và nhãn native “Định dạng bản thảo”
+trong cây trợ năng. Nhãn nhìn thấy vẫn thuộc vùng tạo bản thảo đầu tiên.
+
+Khi hẹp hoặc tăng cỡ chữ, cho các control xuống dòng theo thứ tự đọc và cho CTA tăng chiều cao
+để chứa nguyên nhãn. [#608](../domains/notifications/design.md#2-shell-rail-chuông-thanh-dưới) chuyển Thông báo
+vào thanh dưới. Giữ focus và node nhập của dock theo §5.1.
+Nguồn là yêu cầu của chủ sản phẩm ghi tại #522 về căn hàng và để nút tìm “cùng màu nền”.
+Ảnh crop trong issue ghi nhận lỗi ban đầu. Mốc thị giác của delta là `NO_APPROVED_REFERENCE`.
+
+### 5.2. Khách, lần đầu, đang tải và lỗi
+
+Khách đã xác nhận dùng EmptyState trên nền `surface-container-high` căn giữa, bo 28 px,
+rộng tối đa 480 px và padding 24–32 px ([#612](https://github.com/loveoverflowcom/vink/issues/612)).
+Khóa 56 px dẫn vào tiêu đề và một câu hỗ trợ. CTA xếp dọc, ngang bằng nhau và cao ít nhất 48 px.
+Khi mở đăng nhập, nút filled “Đăng nhập” đứng trước nút tonal “Khám phá tác phẩm”. Khi đóng,
+chỉ còn nút Khám phá và thông báo chưa mở đăng nhập. Cả hai trường hợp dùng icon Explore ở đầu
+nhãn. Các biến thể bút danh, tạm khóa và kiểm tra lại phiên vẫn dùng EmptyState trên nền trang.
+Phiên chưa đủ quyền không đọc danh sách riêng. Lần đầu giữ minh họa và dùng chung nút “Viết”
+có icon bút với danh sách có tác phẩm. Select giữ tên truy cập “Định dạng bản thảo” theo DQ-06. DQ-04 ẩn kính lúp/sắp xếp ở kho rỗng vẫn
+`OPEN`; đề xuất ẩn khi ô không có chữ phải giữ node và tái kiểm khi có query hoặc lỗi.
+Màn chờ hiện skeleton UIS-03 sau 300 ms. Lỗi ở vùng kết quả, có Thử lại khi thích hợp, giữ hàng
+đã đọc và query nếu vẫn cùng phiên. Lỗi quyền có trạng thái riêng và gỡ dữ kiện riêng tư.
+
+### 5.3. Thẻ tác phẩm
+
+Thẻ rời (`bg-content`, bo 20 px, khe 12 px), nhan đề Literata, nhan đề trống dùng chữ nghiêng. Status
+hiển thị số tác phẩm trong kết quả cùng nút chữ “Cách tính lượt xem” mở sheet giải thích (`#514`).
+Mỗi sự thật có một nhãn ngắn kèm icon (tối đa ba; r3 bổ sung tone tonal chọn lọc cho “Đã đăng”,
+nhóm chờ duyệt bằng `secondary-container` và nhóm không được duyệt/ẩn/gỡ bằng `error-container`),
+giữ nghĩa của “Chỉ mình tôi”, “Chưa có bản công khai”, bản mới và tên bản công khai nếu khác. Không
+tách chuỗi đã render để lấy state. Cụm số liệu giữ thứ tự cố định **Thấm → Nhận xét → Lượt xem**
+(delta 25/11 `D-01`, #323/#514): dùng `0` chỉ cho số 0 đo được, dấu “—” kèm lý do/tên chỉ số khi
+chưa bắt đầu hoặc chưa tải được; bài riêng tư/ẩn giữ số Lượt xem lịch sử (`OQ-1 = A`) trong khi
+Thấm/Nhận xét chỉ hiển thị khi có bản công khai. Theo delta `D-02` (#323/#514), **bỏ hẳn** liên kết
+“Đọc” / “Đọc bản công khai” khỏi thẻ tác phẩm Bàn viết (không có nút, vùng giữ chỗ hay tab stop
+thay thế); giữ liên kết mở bản thảo của hàng. DQ-05 (giờ) và DQ-10 (dùng tertiary cho “Chờ duyệt”)
+vẫn `OPEN` trong #410. Phần trình bày giờ áp dụng [chính sách Web #619](time-formatting.md). Nhóm chờ duyệt tiếp tục dùng `secondary-container`.
+Xem [LayoutSpec Lượt xem r3](../domains/work-views/design.md) và [delta R4.4](../domains/moderation/desk-moderation-design.md) cho chi tiết
+kiểm duyệt mở từ thẻ có ngữ cảnh.
+
+### 5.4. Desk R5 (#614)
+
+Hướng bố cục theo [preview đã duyệt](https://drive.google.com/file/d/1goBMHGwmSMHSNdEREN9ZcTv4B5VSnPrp/view).
+Các giá trị màu và kiểu chữ dùng token Vink. Hai Select native và nút Viết có chiều cao tối thiểu
+48 px, bán kính pill, với mặt tonal cho Select và filled cho Viết. Ở kho có tác phẩm, nhóm tạo nằm
+đầu hàng, sắp xếp căn cuối. Công cụ có thể xuống hàng khi hẹp hoặc tăng cỡ chữ. Chừa 24 px trước
+danh sách, dùng nền nhẹ và góc 20 px cho mỗi tác phẩm. Vùng tác phẩm có mô tả riêng tư để công nghệ
+hỗ trợ đọc. Lần đầu dùng cùng cặp control, canh giữa cùng minh họa.
+
+Nút kiểm duyệt riêng khỏi liên kết sửa bản thảo. [Hợp đồng ngữ cảnh](../domains/writing/author-feedback-implementation.md#ngữ-cảnh-kiểm-duyệt-614)
+chỉ ẩn trigger khi đã xác nhận không có ngữ cảnh. Liên kết trực tiếp và sheet theo §5.3.
+Kiểm ở 320/390/834/1440 px, Light/Dark, 100%/150% và stress 200%. Kiểm Tab, focus, bàn phím native,
+vượt ngang và giữ trạng thái khi Search Dock/sheet mở hoặc đóng.
+
+## 6. Interaction và kiểm lại theo owner
+
+| Luồng | Lỗi/phục hồi cần kiểm | Owner |
+| --- | --- | --- |
+| Bàn viết | Đổi phiên/401/403, lỗi trước và sau khi tải, lần tạo mất phản hồi, cursor hết hiệu lực, clear/retry làm gì với focus và query | #408/#411, cùng [registry tác giả](../domains/writing/author-feedback-implementation.md) |
+| Khám phá | SSR `/?q=…` ở Tất cả rồi đóng bằng nút/Esc, Back khỏi Reader, chỉ một bộ link có trong Tab/AX, logo + hai nút một hàng ở 320/390 px tại 100%/150%, GET filter và cursor lỗi | #404/#406 và phần còn lại #427 |
+| Header Bàn viết và nút mở tìm | #522 kiểm rect, nền khi nghỉ, tên truy cập và focus ở Desk/Khám phá. Hai theme, 320/390/834/1440, 100%/150% và stress 200% riêng | [#522](https://github.com/loveoverflowcom/vink/issues/522) |
+| Shell/cỡ chữ | 320/390/834/1440, cả hai theme, 100/150 theo #413 và stress 200 riêng. Kiểm keyboard, focus và AX đúng bề mặt | #403/#413/#427 |
+
+Ghi kết quả Functional, Geometry, Visual, Accessibility–Responsive và Interaction theo từng
+scenario, viewport, theme, app scale, browser zoom và SHA. Source và ảnh lịch sử chưa chứng minh
+các mục này tại SHA mới. Chi tiết lý do và câu hỏi còn mở ở [WHY R4](application-layout-rationale.md).
+
+### Tóm tắt danh tính R5 (#605)
+
+Tên hiển thị ở header Tài khoản, hồ sơ, danh sách theo dõi và cụm tác giả dùng tối đa hai
+dòng, dấu ba chấm khi tràn. Handle tóm tắt dùng một dòng. Giữ cả tên và handle thật ở DOM,
+tên truy cập của liên kết, H1 và title theo ngữ cảnh. Cho phép ngắt chuỗi dài và giữ nguyên
+cỡ chữ. Nội dung bài, câu thông báo hoàn chỉnh và form nhập/chỉnh/sao chép giữ nguyên dữ liệu
+hiển thị. Header danh sách theo dõi dùng Back **Hồ sơ** (icon-only ở mobile), kế tiếp là H1,
+handle, hướng danh sách và các hàng. [Issue #605](https://github.com/loveoverflowcom/vink/issues/605)

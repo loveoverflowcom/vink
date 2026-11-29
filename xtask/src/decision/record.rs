@@ -14,8 +14,8 @@ use super::{
 use crate::checks::sha256_hex;
 
 pub(super) const VERSION: u16 = 1;
-pub(super) const PROPOSALS: &str = "decisions/proposals";
-pub(super) const SIGNOFFS: &str = "decisions/signoffs";
+pub(super) const PROPOSALS: &str = "docs/decisions/proposals";
+pub(super) const SIGNOFFS: &str = "docs/decisions/signoffs";
 
 #[derive(Clone, Debug, Eq, PartialEq, Ord, PartialOrd)]
 pub(super) struct Key {
@@ -451,11 +451,14 @@ impl Registry {
         if is_directory(&dir)? {
             // Load numerically. Lexical filename order puts r10 before r2.
             let mut proposals = BTreeMap::new();
-            for path in record_files(&dir)? {
+            for path in domain_files(&dir)? {
                 let mut proposal: Proposal = decode(&path, &read_file(&path)?)?;
                 proposal.validate(&path)?;
                 let key = Key::new(&proposal.id, proposal.revision);
-                proposals.insert(key, (path, proposal));
+                check_domain_path(&path, &proposal.content.domain)?;
+                if proposals.insert(key.clone(), (path, proposal)).is_some() {
+                    return Err(format!("{key}: duplicate proposal revision"));
+                }
             }
             for (key, (path, proposal)) in proposals {
                 registry
@@ -476,7 +479,7 @@ impl Registry {
         }
         let dir = root.join(SIGNOFFS);
         if is_directory(&dir)? {
-            for path in record_files(&dir)? {
+            for path in domain_files(&dir)? {
                 let mut signoff: Signoff = decode(&path, &read_file(&path)?)?;
                 registry
                     .attach(&path, &mut signoff)
@@ -486,6 +489,7 @@ impl Registry {
                     .entries
                     .get_mut(&Key::new(&signoff.id, signoff.revision))
                     .expect("attach checked the target");
+                check_domain_path(&path, &entry.content.domain)?;
                 entry.signoff = Some(SignedOff {
                     record: signoff,
                     hash,
@@ -631,8 +635,39 @@ impl Registry {
     }
 }
 
-/// Record files in a registry directory, skipping staged `.tmp-*` files of interrupted writes.
-fn record_files(dir: &Path) -> Result<Vec<PathBuf>, String> {
+fn check_domain_path(path: &Path, domain: &str) -> Result<(), String> {
+    if path
+        .parent()
+        .and_then(Path::file_name)
+        .and_then(|s| s.to_str())
+        != Some(domain)
+    {
+        return Err(format!(
+            "{}: expected domain directory {domain}",
+            path.display()
+        ));
+    }
+    Ok(())
+}
+
+fn domain_files(root: &Path) -> Result<Vec<PathBuf>, String> {
+    let mut files = Vec::new();
+    for dir in registry_children(root)? {
+        if !dir
+            .file_name()
+            .and_then(|s| s.to_str())
+            .is_some_and(valid_domain)
+            || !is_directory(&dir)?
+        {
+            return Err(format!("{}: expected a domain directory", dir.display()));
+        }
+        files.extend(registry_children(&dir)?);
+    }
+    Ok(files)
+}
+
+// Staged .tmp-* files from interrupted publications never enter the registry.
+fn registry_children(dir: &Path) -> Result<Vec<PathBuf>, String> {
     let mut files = Vec::new();
     for entry in fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))? {
         let path = entry.map_err(|e| format!("{}: {e}", dir.display()))?.path();
@@ -646,6 +681,14 @@ fn record_files(dir: &Path) -> Result<Vec<PathBuf>, String> {
     }
     files.sort();
     Ok(files)
+}
+
+pub(super) fn registry_directory(root: &Path) -> Result<(), String> {
+    if is_directory(&root.join("docs"))? && is_directory(&root.join("docs/decisions"))? {
+        Ok(())
+    } else {
+        Err("docs/decisions: missing registry directory".into())
+    }
 }
 
 pub(super) fn is_directory(path: &Path) -> Result<bool, String> {

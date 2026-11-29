@@ -18,7 +18,7 @@ compose=(podman compose --project-name vink-prod --env-file /etc/vink-prod/relea
     -f /opt/vink-prod/current/services/postgres/compose.yaml -f /opt/vink-prod/current/infra/production/compose.yaml)
 # Each owner database is dumped on its own (K1). The Notification dump is taken first, so a
 # restore of this set never leaves Notifications ahead of the App: the App relay's replay from the
-# Notification dump's time fills the gap (docs/development/notifications.md §7.3).
+# Notification dump's time fills the gap (docs/domains/notifications/implementation.md §7.3).
 dumps=()
 for database in vink_notifications vink vink_identity; do
     "${compose[@]}" exec -T postgres pg_dump -U vink -Fc "$database" > "$work/$database.dump"

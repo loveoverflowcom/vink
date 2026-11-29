@@ -5,7 +5,7 @@
 //! effects returned here.
 //!
 //! Product rules: `VDR-REPUTATION@r1` (PRODUCT_CONFIRMED), architecture K1/K2 of
-//! `VDR-REPUTATION-CONTRACT@r1` (Provisional); spec `docs/architecture/reputation.md`.
+//! `VDR-REPUTATION-CONTRACT@r1` (Provisional); spec `docs/domains/reputation/specification.md`.
 //!
 //! ```compile_fail
 //! use vink_app::domain::reputation::formula::ScoreMicros;

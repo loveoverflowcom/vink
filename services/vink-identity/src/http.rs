@@ -772,7 +772,7 @@ async fn ready(State(state): State<IdentityState>) -> (StatusCode, Json<Value>) 
             })),
             // The local outbox reaches nobody outside this machine. Resend is configured, but this endpoint
             // does not probe external delivery; D-05 remains Provisional
-            // (docs/architecture/auth-authority.md §9), so it is not accepted either.
+            // (docs/domains/accounts/authentication-authority.md §9), so it is not accepted either.
             "production_authentication": match transport {
                 "resend_api" => "not_accepted",
                 _ => "not_implemented",

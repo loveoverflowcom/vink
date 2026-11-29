@@ -214,7 +214,7 @@ Kỳ vọng `authority=available`, `mail_transport=resend_api`, schema current v
 sau khi gửi xong. Kiểm đúng App có cổng mở, phiên khách và health qua HTTPS. Dùng chính
 `/toi` để xin mã vào mailbox được phép, xác nhận thư đã vào hộp thư, nhập mã trên trình
 duyệt đã xin mã, rồi đăng xuất và tải lại. Kiểm riêng đường mật khẩu nếu đổi App hoặc
-Identity image. [Kiểm thư, sự cố và rollback](../../docs/development/auth-operations.md).
+Identity image. [Kiểm thư, sự cố và rollback](../../docs/domains/accounts/authentication-operations.md).
 
 Khi phải quay về chỉ dùng mật khẩu, khôi phục release env và cấu hình unit trước Resend,
 reload systemd, rồi recreate riêng Identity với hai manifest nền và xác minh session.

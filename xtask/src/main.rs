@@ -1,6 +1,6 @@
 //! `cargo xtask` — Vink's repository command surface for local development and CI.
 //!
-//! Commands are documented in docs/development/README.md. xtask never installs toolchains,
+//! Commands are documented in docs/engineering/README.md. xtask never installs toolchains,
 //! starts service containers, pushes, publishes or deploys. The opt-in `infra build-images`
 //! adapter only builds OCI artifacts; it never starts runtime services. A missing prerequisite is reported as a
 //! failure with a fix hint, never as a pass.

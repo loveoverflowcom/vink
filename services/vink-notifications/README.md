@@ -4,10 +4,10 @@ Tiến trình riêng của Notifications v1 ([#347](https://github.com/loveoverf
 Epic [#305](https://github.com/loveoverflowcom/vink/issues/305) R3). Service sở hữu receipt nhận sự
 kiện, gom nhóm inbox khi ghi, watermark `Seen`, dấu `Read` và retention trong database PostgreSQL
 riêng `vink_notifications` trên cùng instance với App và Identity (`K1`, `K2`). Đặc tả miền ở
-[notifications.md](../../docs/architecture/notifications.md); hợp đồng envelope/receipt ở
+[notifications.md](../../docs/domains/notifications/architecture.md); hợp đồng envelope/receipt ở
 [contract HTTP v1 của App](../vink-app/contracts/http/v1/notifications.md); hợp đồng socket của
 service ở [contracts/rpc/v1](contracts/rpc/v1/README.md); hiện trạng và bằng chứng ở
-[docs/development/notifications.md §7](../../docs/development/notifications.md#7-hiện-trạng-347-notification-service).
+[docs/domains/notifications/implementation.md §7](../../docs/domains/notifications/implementation.md#7-hiện-trạng-347-notification-service).
 
 | Thuộc Notification Service | Không thuộc service |
 | --- | --- |
@@ -42,7 +42,7 @@ UID của tiến trình phục vụ socket (`VINK_NOTIFICATIONS_SERVER_UID`) tr�
 | `migrate` | `VINK_NOTIFICATIONS_MIGRATE_DATABASE_URL` (migrator) | Áp migrations; không dùng runtime làm dự phòng |
 | `maintenance purge` | runtime | Xóa hàng hết hạn theo lô |
 | `maintenance status` | runtime | Đếm inbox, nhóm, receipt, dấu Thấm/Ưng, tuổi nhóm cũ nhất và trạng thái cổng recovery (không in ID) |
-| `maintenance recovery begin\|end <ghi chú>` | runtime | Đóng/mở cổng recovery: inbox trả `503 recovering` trong lúc đối soát sau restore; có audit ([runbook](../../docs/development/notifications.md#73-retention-sự-kiện-muộn-và-phục-hồi)) |
+| `maintenance recovery begin\|end <ghi chú>` | runtime | Đóng/mở cổng recovery: inbox trả `503 recovering` trong lúc đối soát sau restore; có audit ([runbook](../../docs/domains/notifications/implementation.md#73-retention-sự-kiện-muộn-và-phục-hồi)) |
 
 Readiness (`/health/ready` trên mỗi socket) chỉ `200` khi database trả lời, schema hiện hành, role
 không có quyền đặc biệt và socket đó có caller.

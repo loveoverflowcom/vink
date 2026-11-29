@@ -1,7 +1,7 @@
 //! LVE pure decision seam (epic #73). Its production callers are the application use cases and
 //! the `PgStore` write transaction (`persistence/endorsement.rs`), which load facts under locks
-//! and apply exactly the outcome returned here (docs/development/literary-endorsement-runtime.md).
-//! Policy and transaction preconditions: docs/architecture/literary-endorsement.md.
+//! and apply exactly the outcome returned here (docs/domains/literary-endorsement/implementation.md).
+//! Policy and transaction preconditions: docs/domains/literary-endorsement/architecture.md.
 //! Accepted order advances even for same-state intent; mutation version advances only on change,
 //! so a reachable state is selected exactly when its version is even (absent = OFF/v1).
 //! A receipt returns historical commitment separately from the currently observed actor state.

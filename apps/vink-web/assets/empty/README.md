@@ -37,11 +37,11 @@ không ghi đè derivatives hoặc manifest nếu bytes mới chưa được rev
 Consumer dùng `crate::ui::empty_state::{EmptyArtwork, EmptyState}` và CSS `.vk-empty-state*`.
 Composition chỉ render ảnh decorative + một câu HTML + controls caller-owned; `announce=true`
 chỉ khi caller không còn result status khác. Không chuyển quyền fetch/create/focus vào composition.
-[LayoutSpec và state contract](../../../../docs/design/empty-artwork-258.md).
-Desk #259 tiếp nhận đúng composition/bytes này; xem [LayoutSpec Desk](../../../../docs/design/empty-artwork-desk-259.md).
+[LayoutSpec và state contract](../../../../docs/design-system/empty-state-artwork.md).
+Desk #259 tiếp nhận đúng composition/bytes này; xem [LayoutSpec Desk](../../../../docs/domains/writing/desk-empty-state.md).
 
 Consumer ngoài Web: CMP diagnostics #261 đọc chính manifest/bytes này qua Gradle
 `:diagnostics:generateEmptyArtwork` (ba ID cố định, 512×427, alpha, bytes ≤30 KiB, SHA-256)
 và chỉ sinh base64 vào build output, không check-in bản sao. Đổi bytes, ID hoặc manifest phải
 chạy lại cả `cargo xtask ui-preview cmp verify`;
-[LayoutSpec/decode CMP](../../../../docs/design/empty-artwork-cmp-261.md).
+[LayoutSpec/decode CMP](../../../../docs/design-system/native-empty-state-artwork.md).

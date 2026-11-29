@@ -8,7 +8,7 @@ representation, decodes these fixtures in its tests and does not import this cra
 checks that the socket is served by `VINK_IDENTITY_SERVER_UID` before sending anything.
 
 Without configuration the provider has no authority and answers every verification with
-`authority_not_configured`. The D-05/S-03 spike ([ADR](../../../../../docs/architecture/auth-authority.md))
+`authority_not_configured`. The D-05/S-03 spike ([ADR](../../../../../docs/domains/accounts/authentication-authority.md))
 introduced native accounts proven by a one-time email code and opaque server-side sessions.
 The native authority now supports `email-code`, `password` or `native` (both methods). Mail delivery
 uses the Resend HTTPS API or a local outbox. D-05 remains Provisional. The
@@ -39,7 +39,7 @@ Dành cho App đã xác thực bằng peer UID. Các path riêng dưới `/ident
   retry trả 204.
 
 Identity giữ hàng rào và biên nhận sau khi hoàn tất. Web không gọi trực tiếp socket và không
-nhận `account_id`. [Vòng đời](../../../../../docs/architecture/account-deletion.md).
+nhận `account_id`. [Vòng đời](../../../../../docs/domains/accounts/account-deletion.md).
 
 ## Operations
 
@@ -163,7 +163,7 @@ it must never turn a `503` or `501` into an authenticated principal.
   like `503`. A timeout after the provider committed is an uncertain outcome: a session issued but
   never delivered cannot be presented by anyone and expires; the consumed code needs a new one.
 - A malformed path under `/identity/` is `not_found`; every answer under it uses the error envelope.
-- #607 is a coordinated breaking cutover within v1. Stop old writers and deploy the matching Identity and App binaries together. See [the cutover procedure](../../../../../docs/development/auth-operations.md).
+- #607 is a coordinated breaking cutover within v1. Stop old writers and deploy the matching Identity and App binaries together. See [the cutover procedure](../../../../../docs/domains/accounts/authentication-operations.md).
 - The version is the path segment. Within `v1` the provider may add response fields and new
   operations; consumers must ignore unknown response fields. Removing or renaming a field, changing
   a code's meaning or accepting new request fields needs `v2`, served side by side until consumers move.

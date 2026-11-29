@@ -18,7 +18,7 @@ không xác nhận codec. Primitive nhận trạng thái và hiển thị ảnh 
 
 Minh họa UI alpha của CMP #261 là closed bundled set riêng trong diagnostics, không đi qua
 `decodeContentImage` hay mở admission opaque này. Nguồn/hash vẫn do asset manifest #258 sở hữu.
-[LayoutSpec và đường decode](../../../docs/design/empty-artwork-cmp-261.md).
+[LayoutSpec và đường decode](../../../docs/design-system/native-empty-state-artwork.md).
 
 ## Phạm vi đã đối chiếu
 

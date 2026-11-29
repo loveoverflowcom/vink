@@ -5,9 +5,9 @@ description: Design Vink reading, writing, discovery, collection and workshop ex
 
 # Vink UI design
 
-Read the [vision](../../../prd/vision.md), UX/WR/AUD/PUB/COL/HTG/RANK/TOP requirements in
-[requirements](../../../prd/requirements.md), the relevant decisions in the
-[TOML registry](../../../decisions/README.md) and actual
+Read the [vision](../../../docs/product/vision.md), UX/WR/AUD/PUB/COL/HTG/RANK/TOP requirements in
+[requirements](../../../docs/product/requirements.md), the relevant decisions in the
+[TOML registry](../../../docs/decisions/README.md) and actual
 design/component owners. Use [vink-leptos-web](../vink-leptos-web/SKILL.md) or
 [vink-cmp-mobile](../vink-cmp-mobile/SKILL.md) for renderer implementation and
 [vink-publication](../vink-publication/SKILL.md) for the meaning of publication states.
@@ -66,7 +66,7 @@ and page glue/CodeMirror in `apps/vink-web` — compiled with pinned Tailwind v4
 `packages/ui-system/leptos/tailwind/{web,preview}.css` (see
 [Tailwind v4 + Leptos 0.8](../vink-leptos-web/references/tailwind.md)); the
 [UI system](../../../packages/ui-system/README.md) owns reusable renderers; [Preview](../../../apps/vink-preview/README.md) owns fixtures, and the
-[design baseline](../../../docs/design/README.md) records sources and measured contrast.
+[design baseline](../../../docs/design-system/README.md) records sources and measured contrast.
 Add a role to `tokens.json` before adding a one-off color. Be Vietnam Pro (UI) and Literata (reading)
 are self-hosted in `apps/vink-web/assets/fonts` with provenance; a new face, weight or
 script needs the same license, size and coverage record. Vink's Lavender is its own palette:
@@ -95,7 +95,7 @@ engagement. Feedback intent is context, not a star-score ranking or an exemption
 
 ## Accessibility, evidence and references
 
-For the Web writing canvas, use the [Editor R4 focus delta](../../../docs/design/editor-r4.md#focus-trên-mặt-viết-526)
+For the Web writing canvas, use the [Editor R4 focus delta](../../../docs/domains/writing/editor-layout.md#focus-trên-mặt-viết-526)
 for the Default title and both body formats. Keep the static title label and local marker visible at narrow widths.
 
 Check semantic headings/landmarks, named controls, visible focus, keyboard reachability,

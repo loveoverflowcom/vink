@@ -1126,7 +1126,7 @@ async fn sql_search_key_matches_rust_for_vietnamese_and_latin(pool: PgPool) {
 /// Loads `VINK_DISCOVERY_ROWS` (default 20 000) public works by SQL (FIXTURE: 200 authors, every
 /// work with a form and one to three themes, sealed snapshots), then prints `EXPLAIN (ANALYZE,
 /// BUFFERS)` of the adapter's own statement for five shapes and the median of 15 warm HTTP
-/// requests through the router. Results belong in docs/development/discovery-api.md with the
+/// requests through the router. Results belong in docs/domains/discovery/discovery-api.md with the
 /// machine they ran on; no target is asserted.
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
 #[ignore = "measurement; run explicitly"]

@@ -55,7 +55,7 @@ Tra theo thứ tự, chỉ dùng nguồn có thật:
 3. Số issue trong tên nhánh (`fix/158-…` → `Refs: #158`), xác minh bằng
    `gh issue view 158 --json number,title,state`.
 4. Trailer đã có trên nhánh: `git log --format='%(trailers:only,unfold)' origin/develop..HEAD`.
-5. Nguồn nằm trong chính diff: ID quyết định trong `decisions/`, PRD hay ADR mà thay đổi chạm
+5. Nguồn nằm trong chính diff: ID quyết định trong `docs/decisions/`, PRD hay ADR mà thay đổi chạm
    tới (tra revision bằng `cargo xtask decision query <ID>`), LayoutSpec, bundle bằng chứng của
    [vink-ui-capture](../../vink-ui-capture/SKILL.md) hoặc link Drive từ
    [vink-ui-evidence-drive](../../vink-ui-evidence-drive/SKILL.md).
@@ -115,8 +115,8 @@ Lặp key cho nhiều giá trị. Chỉ dùng các key sau:
 | --- | --- | --- |
 | `Refs` | Issue, PR hoặc commit liên quan | `Refs: #328`, `Refs: loveoverflowcom/vink#120`, `Refs: 4cac8373` |
 | `Decision` | ID quyết định kèm revision đã tra bằng `cargo xtask decision query` | `Decision: O-17@r2`, `Decision: VDR-SOCIAL-CONTRACT@r1` |
-| `Spec` | Requirement ID, tài liệu sở hữu trong repo, hoặc URL tài liệu người dùng đưa | `Spec: MOD-09`, `Spec: docs/architecture/social-graph.md` |
-| `Design` | LayoutSpec, mốc thị giác hoặc URL thiết kế người dùng đưa | `Design: docs/design/tag-selector.md` |
+| `Spec` | Requirement ID, tài liệu sở hữu trong repo, hoặc URL tài liệu người dùng đưa | `Spec: MOD-09`, `Spec: docs/domains/social-graph/architecture.md` |
+| `Design` | LayoutSpec, mốc thị giác hoặc URL thiết kế người dùng đưa | `Design: docs/domains/discovery/tag-selection-design.md` |
 | `Evidence` | Thư mục Drive đã upload hoặc run/artifact CI; không commit bundle bằng chứng vào Git | `Evidence: https://github.com/<owner>/<repo>/actions/runs/<run-id>` |
 | `BREAKING CHANGE` | Điều phá tương thích và cách chuyển | `BREAKING CHANGE: bỏ trường bio khỏi PUT /me/profile` |
 | `Co-Authored-By` | Chỉ khi host hoặc người dùng yêu cầu ghi đồng tác giả | |
@@ -142,7 +142,7 @@ còn mở lại modal sau khi người đọc đã đóng.
 - Bỏ qua ACK đến sau khi modal đã đóng
 
 Refs: #328
-Design: docs/design/auth-reader-web.md
+Design: docs/domains/accounts/reader-authentication-design.md
 ```
 
 Commit nhỏ:

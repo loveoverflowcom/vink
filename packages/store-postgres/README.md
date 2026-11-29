@@ -4,7 +4,7 @@ Hạ tầng PostgreSQL dùng chung cho các service Vink. Consumer truyền URL 
 `Migrator` nhúng của chính nó; crate không biết database, role, schema hay luật nghiệp vụ nào.
 SQL, row mapping, port và migrations ở lại service sở hữu. Chiều phụ thuộc là
 `services/* → vink-store-postgres`; `verify quick` từ chối package phụ thuộc service, web hay
-framework HTTP. Lý do tách: [ranh giới PostgreSQL và Identity](../../docs/architecture/identity-postgres-boundaries.md).
+framework HTTP. Lý do tách: [ranh giới PostgreSQL và Identity](../../docs/architecture/identity-database-boundaries.md).
 
 Consumer hiện tại: [vink-app](../../services/vink-app/src/persistence/mod.rs) và
 [vink-identity](../../services/vink-identity/src/persistence.rs). Mỗi wrapper gắn vòng đời với

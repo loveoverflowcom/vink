@@ -16,7 +16,7 @@ use super::{
 };
 
 pub(super) const GROUP_ID: &str = "DECISION-DEV-20261112";
-pub(super) const FILE: &str = "decisions/decision-dev-20261112.toml";
+pub(super) const FILE: &str = "docs/decisions/decision-dev-20261112.toml";
 // develop after #168 merged password enrollment; all sources below are read at this commit.
 pub(super) const COMMIT: &str = "630e80a9a1b2790eb4f3c663afb7ad627163d3cb";
 // Independent of the editable TOML. Review changes to this pin and to SPECS together.

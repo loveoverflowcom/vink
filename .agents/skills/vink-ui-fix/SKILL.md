@@ -67,7 +67,7 @@ Không dùng animation hay spinner để che đậy tìm kiếm giật lag (ph�
 Khi sửa sheet/dialog: kiểm tra contract hủy, nested scroll, dismiss outside và host insets;
 nếu dialog đóng do điều hướng (navigate) thì không trả focus về trang cũ đã rời đi.
 Không biến “gọn hơn” thành giấu blocker, lỗi hoặc chưa lưu trong tooltip.
-Khi sửa focus trên giấy, đối chiếu [delta Editor R4](../../../docs/design/editor-r4.md#focus-trên-mặt-viết-526):
+Khi sửa focus trên giấy, đối chiếu [delta Editor R4](../../../docs/domains/writing/editor-layout.md#focus-trên-mặt-viết-526):
 kiểm vạch cục bộ bằng chuột và Tab, viền lỗi và forced-colors, rồi đối chiếu với control ngoài mặt viết.
 Giữ dữ liệu nhập khi lỗi/xung đột, focus/selection và IME composition tiếng Việt.
 
@@ -93,7 +93,7 @@ lượt, sửa nhóm lỗi ưu tiên, chạy lại đúng scenario và đối ch
 sách hoặc khi kết quả dao động; hết ngân sách không thành PASS và không đổi baseline/mốc để
 kết quả đạt.
 
-Lệnh lấy từ `docs/development/README.md` hiện hành. Không bịa command hoặc áp gate
+Lệnh lấy từ `docs/engineering/README.md` hiện hành. Không bịa command hoặc áp gate
 Cantos; tài liệu chỉ cần metadata/link/diff hoặc repository checks trong
 `cargo xtask verify quick`, không cần chạy app. Ghi riêng PASS, FAIL, NOT_RUN, UNSUPPORTED theo
 [verification guide](../vink-engineering/references/verification.md); giữ nguyên

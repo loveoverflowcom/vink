@@ -29,7 +29,7 @@ For work crossing UI, parsing/formatting and feature policy, use the [owner map]
 | Task | Skill |
 | --- | --- |
 | Clarify feature scope, detect open product rules in `O-01..O-19`, classify product vs technical choices and ask the owner | [vink-shape](vink-shape/SKILL.md) |
-| Turn confirmed decisions into domain/UX/data specs, update owning docs (`prd/`, `docs/architecture/`, `docs/development/`) and reconcile doc/code drift | [vink-specify](vink-specify/SKILL.md) |
+| Turn confirmed decisions into domain/UX/data specs, update owning docs (`docs/product/`, `docs/domains/`, `docs/architecture/`, `docs/engineering/`) and reconcile doc/code drift | [vink-specify](vink-specify/SKILL.md) |
 | Implement a feature, issue, bug fix or continuation | [vink-work-item](vink-work-item/SKILL.md) |
 | Write or execute a self-contained Vink prompt for another coding chat | [vink-prompt](vink-prompt/SKILL.md) |
 | Explain how an existing Vink flow works in code | [vink-how](vink-how/SKILL.md) |
@@ -61,8 +61,8 @@ task actually touches:
    `vink-shape` (classify & ask 1–3 concrete product questions if needed) → `vink-specify` (update
    owning docs) → `vink-architect` / `vink-ui-design` / `vink-work-item` / `vink-prompt`.
 2. **Owner just answered a product question or changed a prior decision:**
-   `vink-specify` (record the Decision Record, supersession, and updated status across `prd/`,
-   domain specs and `docs/development/` registries) → continue implementation or handoff.
+   `vink-specify` (record the Decision Record, supersession, and updated status across `docs/product/`,
+   domain specs and the implementation registry under `docs/domains/`) → continue implementation or handoff.
 3. **Clear bug fix, small UI repair, or bounded slice with settled rules:**
    Go directly to `vink-work-item` or `vink-ui-fix` (skip `vink-shape`). If implementation changes
    runtime status or exposes doc/code drift, run `vink-specify` before finishing.
@@ -109,7 +109,7 @@ Chọn mức theo việc, không chạy cả vòng cho mọi thay đổi:
    trên đúng host; ảnh chỉ trả lời Visual. Không mở redesign.
 3. **Thiếu mốc được duyệt:** vẫn thiết kế và review theo LayoutSpec + rubric; ghi
    `fidelity: NO_APPROVED_REFERENCE`. Muốn có mốc thì đề xuất ứng viên vào
-   [sổ mốc thị giác](../../docs/design/visual-anchors.md) cho chủ sản phẩm duyệt; không tự
+   [sổ mốc thị giác](../../docs/design-system/visual-anchors.md) cho chủ sản phẩm duyệt; không tự
    phong screenshot hay concept.
 4. **Không có native runtime:** hoàn tất `commonMain`, Desktop và Web; các ô native của bảng
    năm chiều là `NOT_RUN` kèm prerequisite. Desktop/JVM không thay Android/iOS, OS IME hay
@@ -120,7 +120,7 @@ Chọn mức theo việc, không chạy cả vòng cho mọi thay đổi:
 ## Resolve a decision
 
 For a task that depends on a decision, start with
-[the decision registry](../../decisions/README.md). Query the relevant domain or ID at the
+[the decision registry](../../docs/decisions/README.md). Query the relevant domain or ID at the
 working checkout and use the PRD/ADR for detailed requirements and IDs outside the migrated
 DecisionDelta slice. Keep the revision and snapshot in a handoff. An unavailable lookup needs
 a sourced gap or an explicit historical citation. Route proposals for migrated IDs through
@@ -130,7 +130,7 @@ settled rules goes straight to its owner.
 
 ## Chọn host trước khi triển khai Web
 
-[Web/Preview boundary](../../docs/development/web-preview-boundary.md) ghi caller thật, host của
+[Web/Preview boundary](../../docs/engineering/web-preview-boundary.md) ghi caller thật, host của
 prototype, test lane và release artifact. Dùng khi đổi route, dependency hoặc package.
 
 ## Shared conventions
@@ -140,7 +140,7 @@ prototype, test lane và release artifact. Dùng khi đổi route, dependency ho
   level (`core` / `persistence-api` / `worker-provider` / `web` / `cmp`), and verification evidence
   separate.
 - Use `cargo xtask verify quick|discussion|expressions|kani|postgres|web` (and scoped commands) from
-  [docs/development](../../docs/development/README.md) when verification is in scope, and
+  [docs/engineering](../../docs/engineering/README.md) when verification is in scope, and
   [verification.md](vink-engineering/references/verification.md) for evidence and handoff.
 - Git metadata (branch, commit message and trailers, PR title/body) follows
   [vink-git-workflow](vink-git-workflow/SKILL.md) from any skill that commits or opens a PR.

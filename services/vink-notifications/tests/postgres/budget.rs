@@ -2,7 +2,7 @@
 //!
 //! `cargo test -p vink-notifications --test postgres budget:: -- --ignored --nocapture --test-threads=1`
 //!
-//! Each test prints its numbers and asserts the published budget (docs/development/notifications.md
+//! Each test prints its numbers and asserts the published budget (docs/domains/notifications/implementation.md
 //! §7.7) with the measured value, so a regression fails loudly. Volumes are synthetic: IDs only.
 
 use std::time::{Duration, Instant};

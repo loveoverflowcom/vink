@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 
 use super::record::{self, Key, Origin, Registry};
 
-const ROOTS: &[&str] = &["prd", "docs", ".agents/skills"];
+const ROOTS: &[&str] = &["docs", ".agents/skills"];
 const PREFIX: &str = "<!-- vdr:";
 
 pub(super) struct Report {

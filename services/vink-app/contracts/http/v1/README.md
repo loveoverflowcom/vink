@@ -32,7 +32,7 @@ The [proposed Notifications v1 contract](notifications.md) (`NOT_IMPLEMENTED`, #
 
 - JSON, UTF-8. Identifiers are UUID strings; timestamps are RFC 3339 in UTC.
 - `document` is the one canonical, unversioned document (#255,
-  [architecture](../../../../../docs/architecture/document-source-format.md),
+  [architecture](../../../../../docs/domains/writing/document-source-format.md),
   `VDR-DOCUMENT-SOURCE-FORMAT@r2` `ACCEPTED`): `{"format": "default" | "markdown", "source": "…"}`.
   `source` is the author's exact text: Unicode form (NFD stays NFD), emoji sequences, tabs,
   indentation, blank and whitespace-only lines and line endings are stored and returned byte for
@@ -127,7 +127,7 @@ không đọc từng card riêng. Trang là snapshot của một statement; nhi�
 không snapshot toàn danh sách. Draft sửa tiêu đề/thời gian có thể di chuyển qua cursor;
 refresh bắt đầu chain mới, không ghép đầu mới với đuôi cũ. “Viết tiếp” đọc Recent của owner
 (`q` rỗng, `limit=1`) độc lập filter/sort đang xem. Đọc nháp không đi vào SSR payload,
-public cache hoặc READ-02. [Owner triển khai và query plan](../../../../../docs/development/desk-pagination.md).
+public cache hoặc READ-02. [Owner triển khai và query plan](../../../../../docs/domains/writing/desk-pagination-implementation.md).
 
 ### Xóa tài khoản
 
@@ -145,14 +145,14 @@ Request sai bằng chứng trả `401 invalid_credentials`, `422 code_rejected`,
 hoặc `429 rate_limited`. Hết thời gian có thể đã commit. Đọc trạng thái trước khi gửi yêu cầu mới.
 Xác nhận chỉ trả trạng thái. Cookie phiên và mã cũ được xóa khi có biên nhận; tất cả phiên khác đã
 mất hiệu lực tại Identity. Sau xóa, Reader của bài có tombstone trả `{"status":"author_deleted","work_id":"<UUID>"}`,
-`no-store`, còn đường đọc publication trả 404. [Owner Account](../../../../../docs/architecture/account-deletion.md).
+`no-store`, còn đường đọc publication trả 404. [Owner Account](../../../../../docs/domains/accounts/account-deletion.md).
 
 ### Public discovery (TAG-PR-04)
 
 `GET /api/v1/works` searches the whole public library; there is no other discovery route. No
 actor is resolved (an Identity outage never hides it) and only publications are read: a working
 draft, private draft tags, an unpublished or a withdrawn work never matches, appears or changes a
-page. Choices, plans and measurements: [discovery](../../../../../docs/development/discovery-api.md).
+page. Choices, plans and measurements: [discovery](../../../../../docs/domains/discovery/discovery-api.md).
 
 - **Parameters** (all optional; a blank value is absent, as an empty native form field submits it):
   - `q`: text, at most 100 characters after NFC. It matches a **word prefix** of the public title
@@ -210,7 +210,7 @@ Arbitrary extra whitespace, title padding or alternative escaping is accepted on
 cap. Oversize (declared length or chunked) and malformed bodies keep the existing error shape:
 `422 validation_failed`, `field: body`, `Cache-Control: no-store`, without changing durable
 content/version. This is not a smaller product-content limit or a global body-cap expansion.
-See [bound, resource measurements and #285 integration](../../../../../docs/development/draft-http-budget.md).
+See [bound, resource measurements and #285 integration](../../../../../docs/domains/writing/draft-http-budget.md).
 
 `POST` is not idempotent: a retried request after a lost response may create a second empty
 draft. Clients disable the button while a request is pending.
@@ -218,7 +218,7 @@ draft. Clients disable the button while a request is pending.
 ### Conditional public reads (READ-01)
 
 Only the public reads above are conditional (the reader's `review_withdrawn` and `hidden` answers are not); `HEAD` answers like `GET` without content.
-Rationale, evidence and rollback: [public conditional reads](../../../../../docs/development/public-conditional-reads.md).
+Rationale, evidence and rollback: [public conditional reads](../../../../../docs/domains/public-reading/conditional-reads.md).
 
 - **Validator.** `ETag` is a **strong** tag: `"` + the first 128 bits of SHA-256 of the exact
   response body, as 32 lowercase hex digits + `"`. It covers every byte the client gets (title,
@@ -348,7 +348,7 @@ Authority is server data: admin seats (`vink-app admin add|remove|list`, audited
 grants (`works`/`comments`, a principal or a group, all of Vink or one work, optional expiry) and
 groups. Every command runs in one transaction behind the standing fence and is audited; every
 response is `no-store`. A reviewer never reads or takes a case on their own work (`403` code
-`recused`). Details and lock order: [moderation runtime](../../../../../docs/development/moderation-runtime.md).
+`recused`). Details and lock order: [moderation runtime](../../../../../docs/domains/moderation/implementation.md).
 
 | Method and path | Who | Success | Errors |
 | --- | --- | --- | --- |
@@ -432,8 +432,8 @@ send `Cache-Control: no-store`.
 
 One positive signal per actor and target: “Đánh giá cao” on one published **revision** of a work,
 “Hữu ích” on a root comment or a flat reply. Semantics are owned by the
-[decision record](../../../../../docs/architecture/literary-endorsement.md) (`decide_endorsement`),
-data flow and operations by [the runtime guide](../../../../../docs/development/literary-endorsement-runtime.md).
+[decision record](../../../../../docs/domains/literary-endorsement/architecture.md) (`decide_endorsement`),
+data flow and operations by [the runtime guide](../../../../../docs/domains/literary-endorsement/implementation.md).
 Every endorsement response, success or error, carries `Cache-Control: no-store`. Writes act for
 the server-resolved principal (`401` without one, so production answers `401` until D-05), need
 the same `Origin` as other unsafe methods, and never accept an actor, count, role, root or work
@@ -495,9 +495,9 @@ from the body: unknown fields are `422`.
 
 ## Work tags (TAG-PR-03)
 
-Semantics are owned by the [decision record](../../../../../docs/architecture/work-taxonomy.md)
+Semantics are owned by the [decision record](../../../../../docs/domains/discovery/taxonomy.md)
 (`decide_tag_change`, `rank_matches`, `resolve_slug`); choices, data flow and the operator runbook by
-[the API guide](../../../../../docs/development/taxonomy-api.md). A tag describes a work: one
+[the API guide](../../../../../docs/domains/discovery/taxonomy-api.md). A tag describes a work: one
 optional **form** (`facet: "form"`, dạng bài) and up to three distinct **themes** (`"theme"`, chủ
 đề) chosen from a curated catalog. Labels keep case and Vietnamese marks; `slug` is lowercase with
 marks kept (`ký-ức`), never reassigned; accent folding only finds candidates (`ma`, `má`, `mà` are
@@ -561,11 +561,11 @@ three tags). Every response of these routes, success or error, carries `Cache-Co
 ## Sign-in (D-05)
 
 The App facade for native email-code and password authentication is governed by
-[D-05](../../../../../docs/architecture/auth-authority.md), which is Provisional. In the production
+[D-05](../../../../../docs/domains/accounts/authentication-authority.md), which is Provisional. In the production
 profile, sign-in, registration, password enrollment and verified email reads answer `501 authority_not_configured`
 until `VINK_AUTH_SIGN_IN=enabled`. The local profile defaults to enabled. Session reads and
 logout work independently of that switch. Identity queues codes on `202` and delivers them
-asynchronously. [Web `/toi`](../../../../../docs/development/auth-web.md) uses the password routes
+asynchronously. [Web `/toi`](../../../../../docs/domains/accounts/web-authentication.md) uses the password routes
 with a separate email-code option.
 Every answer is `Cache-Control: no-store`. Unsafe methods
 need the same-origin `Origin` like every other route. Bodies never contain the challenge handle or
@@ -679,7 +679,7 @@ trạng thái đã đúng. Retry expected version cũ trả `409` theo contract 
 như intent mới. Gỡ đã gỡ vẫn idempotent. Operator hậu kiểm không có HTTP route hay DTO mới: hold
 trả comment về `pending`, own overlay/moderator queue và public/endorsement reads áp cùng quyền
 hiện có. Internal reason/digest/policy/audit không ra public DTO. Xem
-[runbook](../../../../../docs/development/discussion-post-review.md).
+[runbook](../../../../../docs/domains/discussion/post-review.md).
 
 ### Phản đối quyết định tác phẩm (MOD-10, ADM-04)
 
@@ -708,7 +708,7 @@ integrity audit or approval capability. Commands revalidate full content and cur
 public body reads validate the exact pointed content. No response field or fixture changes in #230.
 
 Web consumer: the desk's publication region
-([publication-author-web](../../../../../docs/development/publication-author-web.md)); it decodes the
+([publication-author-web](../../../../../docs/domains/publication/author-web.md)); it decodes the
 fixtures above on its side (`contract/publication.rs`).
 
 Owner publication state includes `can_appeal` and `decision_reason` per revision. These are display facts; the appeal command rechecks owner, standing, audience, provenance and decision version at commit. Case queue rows include the submitted `title`; case detail includes `viewer_is_admin` for rendering controls.
@@ -729,7 +729,7 @@ trong lịch sử. Chụp snapshot riêng chưa gửi không tạo ngữ cảnh.
 Current public có revision_id/title và hai số `tham`, `comments` nullable: zero thật khác
 unavailable/null. Không phải tổng Thấm lịch sử, không Hữu ích comment, không manuscript/voter IDs.
 Trang và các nhóm chỉ số dùng SELECT batch trong cùng read snapshot. Lỗi đọc chỉ số có thể giữ title/status với counters null.
-Chi tiết semantics, fallback work không draft và giới hạn: [registry](../../../../../docs/development/desk-author-feedback.md).
+Chi tiết semantics, fallback work không draft và giới hạn: [registry](../../../../../docs/domains/writing/author-feedback-implementation.md).
 
 ### Lượt xem của tác giả (#342, VIEW-07..09, VIEW-12)
 
@@ -748,7 +748,7 @@ Consumer coi `state` lạ là `unavailable`. Ví dụ: [sau mốc đếm](fixtur
 (“Tính từ”, 0 thật, bài riêng tư và bài bị rút giữ số cũ, bài chưa công khai, lỗi đọc số) và
 [trước mốc đếm](fixtures/author.works.views-not-started.json). Số đọc trong cùng snapshot với
 trang bằng một câu lệnh batch trong savepoint riêng. Luật đọc và bằng chứng:
-[registry Lượt xem §9](../../../../../docs/development/work-views.md#9-đọc-theo-quyền-342).
+[registry Lượt xem §9](../../../../../docs/domains/work-views/implementation.md#9-đọc-theo-quyền-342).
 
 ### Ghi nhận lượt xem của độc giả (#343, `VIEW-01..06`, `VIEW-08`, `VIEW-10..11`)
 
@@ -781,7 +781,7 @@ không đưa `views` hay `Set-Cookie` sang đường `GET` công khai (`READ-01`
   `Replayed`, `Ignored(outside_horizon|event_reused|work_not_found)`) đều trả `204 No Content` giống
   hệt nhau để không lộ tồn tại hay trạng thái riêng tư của bài. Lỗi phụ thuộc (`Unavailable`) trả
   `503` cho phép browser thử lại hữu hạn trong cùng tab với cùng `event_id` (`VIEW-10`). Chi tiết:
-  [registry Lượt xem §10](../../../../../docs/development/work-views.md#10-thu-nhận-http-và-tín-hiệu-reader-343).
+  [registry Lượt xem §10](../../../../../docs/domains/work-views/implementation.md#10-thu-nhận-http-và-tín-hiệu-reader-343--pr1).
 - **Tác giả đã xóa tài khoản (`OQ-2`, #550):** giao dịch xóa tài khoản đã xóa mọi số liệu của các
   tác phẩm đó; sự kiện đến sau, kể cả gửi lại `event_id` cũ, được quyết định như
   `work_not_found`, trả cùng `204` và không ghi hàng nào.

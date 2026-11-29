@@ -6215,7 +6215,7 @@ async function discussionReadingAndWrites(page) {
   await page.waitFor("!document.getElementById('own-comments')", '#561 a loaded empty own projection leaves no private section');
   check(await page.eval("!document.getElementById('root-composer-help') && !document.querySelector('#feedback-region .vk-feedback-policy')"),
     '#561 the empty field has its own label with no persistent instruction or policy note');
-  // #560 mapping: docs/development/web-semantics.md. Local author and real settings CAS.
+  // #560 mapping: docs/engineering/web-semantics.md. Local author and real settings CAS.
   const modeAction = '#feedback-region #discussion-mode-toggle';
   check(await page.eval("document.querySelector('#comments-mode').dataset.modeKind === 'open' && !document.querySelector('#comments-mode .vk-discussion-mode__status, .vk-discussion-mode__dot')")
     && await matchesAXButton(page, modeAction, { name: 'Tắt bình luận' }),

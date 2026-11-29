@@ -1,6 +1,6 @@
 /*
  * Vink page/layout glue. Shared primitives live in vink-ui. Material 3 Expressive in Vink's
- * Lavender palette; docs/design/README.md records the baseline and sources. Reading and writing
+ * Lavender palette; docs/design-system/README.md records the baseline and sources. Reading and writing
  * surfaces stay quiet; expression is concentrated in headings, shape and the primary action.
  *
  * Token values (`--vk-*` colour, type, shape, spacing, density and motion roles, light/dark and

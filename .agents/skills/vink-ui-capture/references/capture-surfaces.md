@@ -2,21 +2,21 @@
 
 Các đường dẫn dưới đây đã đối chiếu với `develop` tại `204d319` ngày 03/11/2026.
 Đây là điểm khám phá, không đóng băng capability của các checkout về sau. Nguồn
-lệnh là [development](../../../../docs/development/README.md); kiểm source/manifest
+lệnh là [development](../../../../docs/engineering/README.md); kiểm source/manifest
 trước khi dùng, không đoán command cho host chưa có.
 
 ## Inventory theo owner
 
 | Surface | Nguồn phải đọc | Bằng chứng cần giữ |
 | --- | --- | --- |
-| App Web | [routes](../../../../apps/vink-web/src/lib.rs), [shell](../../../../apps/vink-web/src/shell.rs), [navigation](../../../../apps/vink-web/src/navigation.rs), [feature map](../../../../docs/development/feature-map.md) | Route thực, entry/click-path, selected destination, back/return context, guard, overlay và responsive |
+| App Web | [routes](../../../../apps/vink-web/src/lib.rs), [shell](../../../../apps/vink-web/src/shell.rs), [navigation](../../../../apps/vink-web/src/navigation.rs), [feature map](../../../../docs/engineering/feature-map.md) | Route thực, entry/click-path, selected destination, back/return context, guard, overlay và responsive |
 | Component/pattern | [UI system](../../../../packages/ui-system/README.md), [patterns](../../../../packages/ui-system/patterns/README.md), [components](../../../../packages/ui-system/shared/components.md), [states](../../../../packages/ui-system/shared/states.md), [navigation contract](../../../../packages/ui-system/shared/navigation.md) | API/source owner, trạng thái hỗ trợ, nơi dùng và khác biệt renderer có chủ đích |
 | Preview/recipe | [catalog](../../../../packages/ui-system/shared/preview-catalog.json), [Leptos preview](../../../../packages/ui-system/leptos/README.md), [CMP](../../../../packages/ui-system/cmp/README.md) | Catalog version, entry ID, scenario ID, renderer, scope/theme, inspector/event log; mẫu không có service authority |
 | Tokens | [tokens.json](../../../../packages/ui-system/shared/tokens.json), [schema](../../../../packages/ui-system/shared/tokens.schema.json), [shared](../../../../packages/ui-system/shared/README.md) | Version/hash, alias/role, generated derivatives, overrides, effective values + đơn vị |
 
 Ở mốc trên, app có `/`, `/tac-pham/:id`, `/ban-viet`, `/ban-viet/:id`, `/toi` và
 fallback. ID gợi ý: `explore.feed`, `reader.detail`, `desk.home`, `editor.draft`,
-`me.utility`. Khi chụp `/toi`, đối chiếu [Auth Web](../../../../docs/development/auth-web.md)
+`me.utility`. Khi chụp `/toi`, đối chiếu [Auth Web](../../../../docs/domains/accounts/web-authentication.md)
 với chế độ Identity hoặc fixture đang chạy. Ghi route, trạng thái tài khoản và bằng chứng đúng
 với lần chụp đó trước khi cập nhật registry.
 
@@ -60,7 +60,7 @@ Khi chụp `/thong-bao` với dữ liệu mô phỏng, dùng ảnh và `contexts
 `cargo xtask verify web --scenario notifications --capture full`.
 [Fixture của scenario](../../../../apps/vink-web/e2e/notifications-smoke.mjs) lấy phản hồi đếm từ
 hợp đồng Gateway. Đối chiếu count trước và sau Seen, số dòng chưa đọc, cảnh báo và nút thử lại
-với trạng thái dự kiến của từng ca. Với dữ liệu thật, xem [đường kiểm Gateway](../../../../docs/development/notifications.md#85-gateway-qua-process-thật-verify-postgres).
+với trạng thái dự kiến của từng ca. Với dữ liệu thật, xem [đường kiểm Gateway](../../../../docs/domains/notifications/implementation.md#85-gateway-qua-process-thật-verify-postgres).
 
 Leptos preview có deep link `#<catalog-id>/<scenario-id>`, ảnh và `contexts.json`
 qua runner [preview-smoke](../../../../apps/vink-preview/leptos/e2e/preview-smoke.mjs).

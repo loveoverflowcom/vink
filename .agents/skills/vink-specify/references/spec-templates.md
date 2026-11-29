@@ -1,6 +1,6 @@
 # Mẫu đặc tả, bản ghi quyết định và kịch bản đối soát (`vink-specify`)
 
-Khi spec dẫn một quyết định đã chuyển, dùng [kho TOML](../../../../decisions/README.md) để tra
+Khi spec dẫn một quyết định đã chuyển, dùng [kho TOML](../../../../docs/decisions/README.md) để tra
 ID và revision. Chỉ ghim trong spec cần theo dõi freshness. Bàn giao ghi snapshot và đối chiếu
 ngữ nghĩa ngay cả khi pin còn đúng.
 
@@ -16,7 +16,7 @@ tương ứng cho proposal và ghi phần căn cứ/tác động vào bàn giao.
 - **Lựa chọn đã chốt & lý do:** [Phương án được chọn, hệ quả chính, người quyết định (`PRODUCT_CONFIRMED` bởi chủ sản phẩm hoặc `DESIGN_PROPOSED` bởi agent)]
 - **Nguồn xác nhận:** [Ngày, ngữ cảnh cuộc trao đổi / PR / issue]
 - **Quyết định cũ bị thay thế (nếu có):** [ID/mục cũ bị thay thế một phần hay toàn bộ; phần nào của quyết định cũ vẫn giữ nguyên]
-- **Tài liệu sở hữu cần cập nhật:** [Danh sách đường dẫn `prd/requirements.md`, domain spec, registry, feature map]
+- **Tài liệu sở hữu cần cập nhật:** [Danh sách đường dẫn `docs/product/requirements.md`, domain spec, registry, feature map]
 - **Điểm còn mở & điều kiện xem lại:** [Các mục `OPEN` liên quan và thời điểm/lát cắt bắt buộc phải chốt]
 ```
 
@@ -26,7 +26,7 @@ Chỉ dùng các mục có liên quan tới phạm vi thay đổi; giữ ngắn 
 
 ```markdown
 ## 1. Mục tiêu và nghiệm thu
-- **Yêu cầu sở hữu:** [ID trong `prd/requirements.md`]
+- **Yêu cầu sở hữu:** [ID trong `docs/product/requirements.md`]
 - **Trạng thái 4 chiều:**
   - Quyết định sản phẩm: `PRODUCT_CONFIRMED` | `DEFERRED` | `OPEN`
   - Quyết định kiến trúc: `DESIGN_PROPOSED` | `Provisional` | `Accepted`
@@ -78,7 +78,7 @@ Chỉ dùng các mục có liên quan tới phạm vi thay đổi; giữ ngắn 
      phương án (giữ nguyên tổng số theo `CommentId` vs neo theo revision bình luận và bắt đầu lại số
      đếm công khai cho bản viết lại), khuyến nghị phương án neo theo revision (`O-06`).
 3. **Cập nhật tài liệu đăng nhập username + mật khẩu và phát hiện lệch ký tự vs byte (`ACC-03`, `O-12`):**
-   - `vink-specify` cập nhật `prd/requirements.md` và `product-decisions-registry.md` để phản ánh
+   - `vink-specify` cập nhật `docs/product/requirements.md` và `product-decisions-registry.md` để phản ánh
      backend `#152` đã có, tách phần Web UI / recovery / production unlock còn thiếu, đồng thời ghi
      rõ độ lệch giữa PRD (`≥ 10 ký tự`) và `Password::parse` (`10–128 byte` UTF-8) mà không tự ý sửa
      luật sản phẩm để hợp thức hóa code. Khi chủ sản phẩm ủy quyền chốt, luật mới được ghi bằng

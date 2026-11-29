@@ -66,7 +66,7 @@ bởi unit test riêng `domain::moderation::governance_tests`.
 
 Các bảng dưới mô tả ranh giới **pure replay**. Cột cuối là phần không được replay chứng minh,
 không phải danh sách runtime còn thiếu; hiện trạng SQL/worker/Web ở
-[moderation-runtime](../../../../docs/development/moderation-runtime.md).
+[moderation-runtime](../../../../docs/domains/moderation/implementation.md).
 
 ## Coverage bảng action M1
 
@@ -86,7 +86,7 @@ không phải danh sách runtime còn thiếu; hiện trạng SQL/worker/Web ở
 
 | Action trong M3 | Rust coverage (#157, ADMIN-MODERATION-20261111) | Ngoài bằng chứng replay |
 | --- | --- | --- |
-| `make_private` (bài đang công khai) | `Publication.hidden`, `WorkAccessPlan::AuthorHidden` (“Nội dung đã được ẩn” + bình luận đủ điều kiện), `HiddenReadOnly` | Đã tích hợp reader API/SSR/Web và chặn ghi; xem [runtime](../../../../docs/development/moderation-runtime.md) |
+| `make_private` (bài đang công khai) | `Publication.hidden`, `WorkAccessPlan::AuthorHidden` (“Nội dung đã được ẩn” + bình luận đủ điều kiện), `HiddenReadOnly` | Đã tích hợp reader API/SSR/Web và chặn ghi; xem [runtime](../../../../docs/domains/moderation/implementation.md) |
 | `author_delete` (từ public hoặc từ trang ẩn của bài từng công khai) | `DeletionProvenance::PublicTombstone(pointer)`, `WorkAccessPlan::AuthorTombstone`, thread accessible | Persistence tombstone/`ever_public` |
 | `author_delete` (chưa từng công khai) | `DeletionProvenance::Hidden`, `WorkAccessPlan::Unavailable`, thread unavailable | Persistence |
 | `review` bình luận trên trang ẩn/thay thế | `plan_comment_review_context` không đưa thân bài cho người duyệt | API/worker |
@@ -117,5 +117,5 @@ Pure facts sử dụng UUID/content hợp lệ do harness cấp; actor/session/a
 commit, durable job storage, grant/ca/phản đối/hồ sơ điều tra lưu bền là giả định. Simulation có biên không là
 exhaustive proof; Apalache **NOT_RUN**. PostgreSQL, HTTP, browser và production **NOT_RUN** trong
 scope này. API, choices, AC và bước nối tiếp:
-[publication-core](../../../../docs/development/publication-core.md) và
-[moderation-core](../../../../docs/development/moderation-core.md).
+[publication-core](../../../../docs/domains/publication/core.md) và
+[moderation-core](../../../../docs/domains/moderation/core.md).

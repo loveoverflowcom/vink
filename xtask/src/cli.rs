@@ -23,7 +23,7 @@ Web scenarios: main (alias), editor-first-draft, editor-chrome, editor, editor-f
 No selector runs full Web regression, excluding standalone and the two performance opt-ins.
 --capture checks requires explicit scenarios; it retains functional/a11y/DOM checks.
 --plan performs no selected task I/O.
-Diff-aware selection (docs/development/scoped-workflows.md#lập-kế-hoạch-theo-diff):
+Diff-aware selection (docs/engineering/scoped-workflows.md#lập-kế-hoạch-theo-diff):
   verify changed [--base REV] [--head REV | --worktree] [--only CHECK]... [--expect PLAN_ID] [--plan]
   Default --base origin/develop (never fetched) and worktree scope: merge-base..HEAD, staged,
   unstaged and non-ignored untracked files. --plan reads Git and Cargo manifests only; without it

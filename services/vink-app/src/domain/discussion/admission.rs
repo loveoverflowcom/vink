@@ -16,7 +16,7 @@
 //!   standard thread, with a fresh deterministic-rules assessment of this exact payload and no
 //!   flag from any source. Anything missing, stale, revoked, foreign or flagged stays pending. It
 //!   runs in shadow: its decision is returned for measurement and never stored. Its thresholds are
-//!   candidates awaiting evidence (`docs/architecture/discussion-admission.md`).
+//!   candidates awaiting evidence (`docs/domains/discussion/admission.md`).
 //! - An untrusted source (an AI classifier, MOD-05) can hold a comment but never clear one.
 //!
 //! A selection cannot make the candidate effective. Enabling it needs an accepted D-08 delta, a

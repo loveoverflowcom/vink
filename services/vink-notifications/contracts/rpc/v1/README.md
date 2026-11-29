@@ -102,4 +102,4 @@ Invalidation bình luận không đụng nhóm Ưng: Gateway lọc theo quyền 
 | Dấu Thấm và dấu Ưng (`P-02B`, `#365`) | 400 ngày từ lần đổi cuối | Phòng thủ thêm cho thứ tự/replay; bảo đảm suốt đời đến từ fact `first_selection` của App |
 | Câu trả lời lệnh ACK | 7 ngày | Cửa sổ idempotency của `command_key` |
 | `max_staleness_seconds` (`P-04B`) | 60 | Hạn trễ count Gateway được phục vụ |
-| Recovery horizon | 30 ngày | Bằng replay horizon của App; runbook và RPO theo loại sự cố ở [§7.3](../../../../../docs/development/notifications.md#73-retention-sự-kiện-muộn-và-phục-hồi) |
+| Recovery horizon | 30 ngày | Bằng replay horizon của App; runbook và RPO theo loại sự cố ở [§7.3](../../../../../docs/domains/notifications/implementation.md#73-retention-sự-kiện-muộn-và-phục-hồi) |

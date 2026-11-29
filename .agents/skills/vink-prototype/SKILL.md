@@ -6,8 +6,8 @@ description: Build and evaluate a bounded Vink experiment to resolve a concrete 
 # Vink prototype
 
 Build the smallest experiment that can change a decision. Read [AGENTS.md](../../../AGENTS.md),
-the relevant S/D/INV items in the [decision log](../../../docs/architecture/decisions.md),
-current source and [development setup](../../../docs/development/README.md). Preserve existing
+the relevant S/D/INV items in the [decision log](../../../docs/architecture/decision-log.md),
+current source and [development setup](../../../docs/engineering/README.md). Preserve existing
 edits and the user's branch/scope through [vink-work-item](../vink-work-item/SKILL.md).
 
 ## Define what the experiment can decide
@@ -25,7 +25,7 @@ already owned by the requirement, or clearly declared as provisional experiment 
 ## Implement at the existing seam
 
 Put experiments in independent Preview or an owner-local test fixture. Review the conditions for promoting a real caller.
-See the [Web/Preview boundary](../../../docs/development/web-preview-boundary.md).
+See the [Web/Preview boundary](../../../docs/engineering/web-preview-boundary.md).
 
 For an experiment that creates or changes UI, present the appropriate
 [LayoutSpec](../vink-layout-spec/SKILL.md) before UI code, a generation script or

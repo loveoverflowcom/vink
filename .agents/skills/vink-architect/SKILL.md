@@ -6,18 +6,18 @@ description: Design a substantial Vink change by comparing viable alternatives a
 # Vink architect
 
 Produce a design that answers a concrete product or engineering question. Begin with
-[AGENTS.md](../../../AGENTS.md), relevant [requirements](../../../prd/requirements.md),
-[decisions](../../../docs/architecture/decisions.md), and actual code located through the
-[development guide](../../../docs/development/README.md). Read
+[AGENTS.md](../../../AGENTS.md), relevant [requirements](../../../docs/product/requirements.md),
+[decisions](../../../docs/architecture/decision-log.md), and actual code located through the
+[development guide](../../../docs/engineering/README.md). Read
 [vink-how](../vink-how/SKILL.md) or [vink-why](../vink-why/SKILL.md) only when the mechanism or
 past rationale is unclear. Resolve affected migrated decisions from the
-[TOML registry](../../../decisions/README.md) before treating a choice as settled. Do not make
+[TOML registry](../../../docs/decisions/README.md) before treating a choice as settled. Do not make
 every task run a fixed discovery ceremony.
 
 ## Frame the choice through usage
 
 Choose the execution host and trace product authority, normal dependencies and shipped assets.
-See the [Web/Preview boundary](../../../docs/development/web-preview-boundary.md).
+See the [Web/Preview boundary](../../../docs/engineering/web-preview-boundary.md).
 
 Describe the intended experience, caller or API usage first, including an important failure
 case. Turn vague feedback into an observable problem before accepting its suggested fix.
@@ -49,7 +49,7 @@ For each viable option, name:
 
 Preserve Vink's boundaries: independent PostgreSQL data, pure domain rules, server-owned
 identity, separate draft/revision/publication/curation, and no browser secrets. Discussion is
-Vink-owned ([ADR](../../../docs/architecture/discussion-ownership.md)); Discourse is a design
+Vink-owned ([ADR](../../../docs/domains/discussion/ownership.md)); Discourse is a design
 reference, never a runtime integration or second comment store. Read
 [vink-publication](../vink-publication/SKILL.md) for lifecycle design and
 [vink-behavior](../vink-behavior/SKILL.md) only when state/race analysis adds value.

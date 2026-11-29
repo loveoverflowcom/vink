@@ -17,10 +17,10 @@
   Compose. Edge Caddy hiện có vẫn chạy bằng Quadlet và thêm bridge ingress riêng cho Web Vink.
 
 Các lựa chọn kỹ thuật trên có thể đảo ngược; không nâng D-05 hoặc proposal sản phẩm thành Accepted.
-Tham chiếu [App/Identity](../../docs/architecture/identity-postgres-boundaries.md),
-[Auth operations](../../docs/development/auth-operations.md),
+Tham chiếu [App/Identity](../../docs/architecture/identity-database-boundaries.md),
+[Auth operations](../../docs/domains/accounts/authentication-operations.md),
 [PostgreSQL owner](../../services/postgres/README.md),
-[lệnh scoped](../../docs/development/scoped-workflows.md).
+[lệnh scoped](../../docs/engineering/scoped-workflows.md).
 
 ## Lệnh đã triển khai và nguồn cấu hình
 
@@ -81,7 +81,7 @@ Tạo các file env riêng mode0600 ngoài repository, không chép URL mẫu/pa
 Không đặt migrator, `VINK_TEST_DATABASE_URL`, dev principal, mock scenario hoặc local mail outbox
 trong env runtime. Từ #536, worker mặc định chạy mock `approve` (không phải AI). Đặt
 `VINK_TEST_EVALUATOR=manual` hoặc `VINK_TEST_WORKER_EVALUATION=disabled` trong env render khi
-cần ([vận hành](../../docs/development/moderation-runtime.md#31-mock-bootstrap-và-công-tắc-vận-hành-536)). PostgreSQL roles được provision bằng owner script với database/role test riêng,
+cần ([vận hành](../../docs/domains/moderation/implementation.md#31-mock-bootstrap-và-công-tắc-vận-hành-536)). PostgreSQL roles được provision bằng owner script với database/role test riêng,
 không dùng superuser cho App/Identity; readiness phải báo schema current và role restricted.
 
 Manifest dùng cùng UID non-root cho hai socket peer để ít quyền hơn so với chown/privileged init

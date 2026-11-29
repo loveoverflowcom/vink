@@ -14,12 +14,12 @@ Check status, branch and starting SHA in the assigned worktree. [Repository work
 
 ## Change the owning module
 
-Follow the entrypoint in the [feature map](../../../docs/development/feature-map.md) through its
+Follow the entrypoint in the [feature map](../../../docs/engineering/feature-map.md) through its
 caller, module and existing assertions. Confirm the behavior in source. For a bug, reproduce it
 at the affected boundary, then fix the owner. Use the [skill index](../README.md) for guidance
 specific to that module.
 
-Resolve decisions the task depends on in the [registry](../../../decisions/README.md) and the
+Resolve decisions the task depends on in the [registry](../../../docs/decisions/README.md) and the
 owning PRD or ADR. Make reversible implementation choices within scope. If a missing rule changes
 authority, visibility or data meaning, use [vink-shape](../vink-shape/SKILL.md) for that question
 and continue independent work. If the implementation changes a documented behavior or reveals

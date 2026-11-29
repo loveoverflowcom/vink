@@ -1,5 +1,5 @@
 // PUB-AUTHOR-WEB-01 browser scenario: the author's whole path through the real Web, against the
-// real App, the real Identity process and scratch PostgreSQL (docs/design/publication-author.md).
+// real App, the real Identity process and scratch PostgreSQL (docs/domains/publication/author-publication-design.md).
 //
 // Three real people are signed in at the same time, each in its own browser context (its own cookie
 // jar): the author, a scoped reviewer and an admin. Sign-in goes through the

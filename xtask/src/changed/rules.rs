@@ -230,14 +230,7 @@ const WORKSPACE_FILES: [&str; 6] = [
     ".gitignore",
     ".gitattributes",
 ];
-const DOC_DIRS: [&str; 6] = [
-    "docs/",
-    "prd/",
-    "decisions/",
-    ".agents/",
-    ".claude/",
-    ".codex/",
-];
+const DOC_DIRS: [&str; 4] = ["docs/", ".agents/", ".claude/", ".codex/"];
 const EDITOR_DIR: &str = "apps/vink-web/editor/";
 /// Reproducible measurement scripts of the App (`services/vink-app/bench/`), run by hand.
 const BENCH_DIR: &str = "services/vink-app/bench/";
@@ -451,6 +444,15 @@ pub fn classify(sel: &mut Selection, g: &Graph, path: &str, includers: &[String]
         return;
     }
     let mut claimed = false;
+    if crate::checks::retired_documentation_root(path) {
+        sel.owner(path, "docs");
+        sel.add(
+            "verify static repo",
+            "retired documentation root: verify single docs owner",
+            path,
+        );
+        return;
+    }
     if is_docs(path) {
         claimed = true;
         sel.owner(path, "docs");

@@ -1,8 +1,9 @@
 /target/
 /.wrangler/
-/decisions/.tmp-*
-/decisions/proposals/.tmp-*
-/decisions/signoffs/.tmp-*
+/docs/decisions/.proposal-writer.lock
+/docs/decisions/.tmp-*
+/docs/decisions/proposals/*/.tmp-*
+/docs/decisions/signoffs/*/.tmp-*
 # Local configuration; .env.example is the committed template.
 .env
 node_modules/

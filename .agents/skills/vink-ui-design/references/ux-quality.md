@@ -15,8 +15,8 @@ dung của họ, không là thang điểm thẩm mỹ và không tự duyệt th
 | Ảnh, metadata, số đo anchor, overlay | [Contract evidence](../../vink-ui-capture/references/evidence-contract.md) |
 | Finding, severity, confidence, coverage | [Component audit](../../vink-ui-inspector/references/component-audit.md) |
 | Sửa đúng owner, check theo rủi ro, bàn giao | [Repair và handoff](../../vink-ui-fix/references/repair-and-handoff.md) |
-| Lệnh, lane, readiness theo target | [Development guide](../../../../docs/development/README.md) |
-| Mốc thị giác đã duyệt | [Sổ mốc thị giác](../../../../docs/design/visual-anchors.md) |
+| Lệnh, lane, readiness theo target | [Development guide](../../../../docs/engineering/README.md) |
+| Mốc thị giác đã duyệt | [Sổ mốc thị giác](../../../../docs/design-system/visual-anchors.md) |
 
 Tài liệu này chỉ sở hữu bốn thứ: **rubric** (§1), **phân loại mốc thị giác** (§2), **ngân sách
 vòng sửa** (§3) và **bảng kết quả theo chiều** (§4). Sửa nhỏ chỉ cần đọc dòng rubric liên quan
@@ -92,7 +92,7 @@ Ba loại nguồn, không thay thế nhau:
 | **Style anchor** | Ngôn ngữ thị giác đã duyệt cho một archetype: nhịp, phân cấp, tầng nền | Giống pixel ở màn khác hay scenario khác | Người duyệt và lời duyệt, revision/SHA, renderer, theme, font thật, constraints, phạm vi áp dụng và không áp dụng |
 | **Regression baseline** | Bắt thay đổi ngoài ý muốn ở đúng scenario, renderer và môi trường | Chất lượng thẩm mỹ; renderer hay môi trường khác | Scenario ID, môi trường render, hash; lý do và người duyệt mỗi lần thay |
 
-- Mốc chỉ là `approved` khi [sổ mốc thị giác](../../../../docs/design/visual-anchors.md) ghi
+- Mốc chỉ là `approved` khi [sổ mốc thị giác](../../../../docs/design-system/visual-anchors.md) ghi
   như vậy kèm lời duyệt của chủ sản phẩm. Mọi trường hợp khác là `candidate` hoặc `unknown`.
   Trong manifest capture, `approved` ứng với `references[].authority = confirmed`.
 - Agent đề xuất ứng viên và nêu lý do; chủ sản phẩm duyệt. Không tự gọi screenshot hiện tại là

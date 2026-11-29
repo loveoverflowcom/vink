@@ -234,11 +234,11 @@ Cả `web.css` và `preview.css` dùng chung thứ tự layer:
   media hydration riêng trong headless Chrome (`target/ui-preview/leptos/captures/`).
   `cargo xtask verify web --scenario NAME` kiểm Web theo kịch bản đã chọn. Chọn `standalone` cho CSR,
   chọn kịch bản của hành trình cho SSR/hydration và tương tác (`target/verify-web/<run-id>/`).
-  Xem [tooling local](../../../../docs/development/feature-map.md#tooling-local-có-phạm-vi-184).
+  Xem [tooling local](../../../../docs/engineering/scoped-workflows.md#scenario-web-và-setup).
   Kết luận thị giác cần mở ảnh PNG trước/sau cùng kịch bản. Input tổng hợp trong Chrome
   và phép đo geometry có phạm vi riêng với IME hệ điều hành và thiết bị thật.
 - Mọi nhận xét về dung lượng CSS/WASM/SSR HTML hay thời gian build phải trích số đo thực từ cùng
-  máy/cấu hình (xem [docs/development/tailwind-web-foundation.md](../../../../docs/development/tailwind-web-foundation.md));
+  máy/cấu hình (xem [docs/engineering/tailwind-web-foundation.md](../../../../docs/engineering/tailwind-web-foundation.md));
   không đưa ra tuyên bố định lượng chưa đo (ví dụ lợi ích hiệu suất AI chưa có thí nghiệm đo).
 
 ## 8. Walkthrough một variant dùng chung Web và preview
@@ -258,4 +258,4 @@ Cả `web.css` và `preview.css` dùng chung thứ tự layer:
    role và tone vẫn đúng. Ghi riêng kết quả browser, CSS build và phép đo hình học.
 
 Walkthrough trên `develop@2712145b` đã kiểm parser và lifecycle sinh CSS. Chi tiết SHA,
-fixture và phần browser còn chờ nằm trong [bảng đối chiếu](../../../../docs/development/tailwind-web-foundation.md#9-đối-chiếu-sau-squash-431).
+fixture và phần browser còn chờ nằm trong [bảng đối chiếu](../../../../docs/engineering/tailwind-web-foundation.md#9-đối-chiếu-sau-squash-431).

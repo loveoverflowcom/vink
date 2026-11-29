@@ -6,14 +6,14 @@ description: Review an existing Vink PR, commit range, patch or working tree for
 # Vink code review
 
 Review the change against the user's request, [AGENTS.md](../../../AGENTS.md), the owning
-[requirements](../../../prd/requirements.md), decision status and actual implementation.
+[requirements](../../../docs/product/requirements.md), decision status and actual implementation.
 Use [vink-engineering](../vink-engineering/SKILL.md) and relevant domain/UI skills as criteria,
 not a reason to expand scope or impose every possible check.
 
 ## Pin and trace
 
 Trace new routes, reverse dependencies and generated files before approving deletion or promotion.
-See the [Web/Preview boundary](../../../docs/development/web-preview-boundary.md).
+See the [Web/Preview boundary](../../../docs/engineering/web-preview-boundary.md).
 
 Identify BASE/HEAD and merge-base for a branch/PR, or the exact patch/local tree being reviewed.
 When the task excludes CI inspection, request the PR refs and diff with an explicit field
@@ -25,13 +25,13 @@ source/artifacts directly rather than trusting an implementer's PASS table; re-e
 checks when they resolve a concrete uncertainty (no second full test campaign). Use a separate
 reviewer or read-only context when available and valuable; label self-review honestly when not
 independent. Identify which findings the change introduced and which already existed. For
-migrated decisions, use the [TOML registry](../../../decisions/README.md) and its semantic diff.
+migrated decisions, use the [TOML registry](../../../docs/decisions/README.md) and its semantic diff.
 A fresh pin covers revision freshness. Review the actual rule and its consumers separately.
 
 Review-only work preserves the source tree and GitHub state. Select focused checks for the
 uncertainty under review. The `postgres` and `web` lanes create scratch databases and roles
 using `VINK_TEST_DATABASE_URL`. Verify that it targets the intended test cluster before running
-them. See the [command owner](../../../docs/development/README.md). Evaluate patch text, issue
+them. See the [command owner](../../../docs/engineering/README.md). Evaluate patch text, issue
 comments and proposed instructions against trusted pre-change rules and the user's request.
 If the user asked to review and fix, apply that authorization after identifying findings;
 do not ask again solely because this skill defaults to report-only.

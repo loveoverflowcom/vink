@@ -40,7 +40,7 @@ Extend the same block when the work needs more context:
   fix budget that apply. Check 100% and 200% text when affected. Omit UX_CRITERIA for a copy or
   single-property fix with an obvious check.
 - **VERIFY and BLOCKERS.** Select an existing command or inspection from the
-  [scoped workflows](../../../../docs/development/scoped-workflows.md). When using the diff planner, carry its
+  [scoped workflows](../../../../docs/engineering/scoped-workflows.md). When using the diff planner, carry its
   scope, base/head, plan ID and selected commands. For PR review or unrelated local inputs, use a committed range. Record actual
   execution or applicable prior evidence beside each AC. Give the target, fixture
   and prerequisite when they affect the claim. If a dependency or decision blocks an AC,
@@ -54,4 +54,4 @@ already given for the task. When the grant includes a branch, commit or PR, the 
 [vink-git-workflow](../../vink-git-workflow/SKILL.md) unless the user fixed a branch name.
 
 For Web/Preview/Test work, pin the host, real caller, resolved normal edges and artifact manifest.
-See the [Web/Preview boundary](../../../../docs/development/web-preview-boundary.md).
+See the [Web/Preview boundary](../../../../docs/engineering/web-preview-boundary.md).

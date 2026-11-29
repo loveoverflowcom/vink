@@ -4,13 +4,13 @@
 [#212](https://github.com/loveoverflowcom/vink/pull/212), hiện được dùng bởi danh sách Bàn viết,
 thảo luận và queue kiểm duyệt. Owner implementation:
 [`read_lifecycle.rs`](../src/read_lifecycle.rs); trạng thái quyết định:
-[`VDR-WEB-READ-LIFECYCLE@r1`](../../../decisions/proposals/VDR-WEB-READ-LIFECYCLE.r1.toml)
+[`VDR-WEB-READ-LIFECYCLE@r1`](../../../docs/decisions/proposals/platform/VDR-WEB-READ-LIFECYCLE.r1.toml)
 **PENDING**, không phải signoff sản phẩm. Source đối chiếu: `develop@6e07806` ngày 16/11/2026.
 
 PRD/TOML sở hữu quy tắc và trạng thái phê duyệt. Quint là oracle chuyển trạng thái của **primitive
 đã chọn**; Rust là implementation. Không tạo model thứ hai cho mỗi consumer hoặc chép luật
-moderation vào đây. [Registry đọc](../../../docs/development/public-read-freshness.md#lifecycle-web-202)
-sở hữu adapter/data flow; [feature map](../../../docs/development/feature-map.md) sở hữu coverage.
+moderation vào đây. [Registry đọc](../../../docs/domains/public-reading/read-freshness.md#lifecycle-web-202)
+sở hữu adapter/data flow; [feature map](../../../docs/engineering/feature-map.md) sở hữu coverage.
 
 ## Phạm vi và giả định
 

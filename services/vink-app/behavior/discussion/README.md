@@ -13,7 +13,7 @@ dùng chung pin Quint và lane `discussion`; nó không làm tác phẩm thành 
 
 Lát cắt D2T-01 của [#41](https://github.com/loveoverflowcom/vink/issues/41), đối chiếu với
 [core production](../../src/domain/discussion.rs) và
-[phân tích ownership](../../../../docs/architecture/discussion-ownership.md).
+[phân tích ownership](../../../../docs/domains/discussion/ownership.md).
 Model không chọn discussion owner và không thay đổi trạng thái D-02.
 
 ### Phạm vi và giả định
@@ -44,7 +44,7 @@ isolation giữa thread riêng; không gán bằng chứng đó cho model một 
 
 Yêu cầu Node.js >=22 theo development guide; dependency npm pin chính xác Quint **0.33.1**,
 có lockfile. Lệnh tổng hợp local/CI là `cargo xtask verify discussion` trong
-[hướng dẫn phát triển](../../../../docs/development/README.md). Chạy riêng model từ repo root:
+[hướng dẫn phát triển](../../../../docs/engineering/README.md). Chạy riêng model từ repo root:
 
 ```sh
 npm ci --ignore-scripts --no-audit --no-fund --prefix services/vink-app/behavior/discussion
@@ -212,7 +212,7 @@ việc này thuộc `lifecycle.qnt`). Mỗi action là một commit đã tuần 
 nên khóa là **giả định** (#43).
 
 `react` đi đúng `decide_reaction` rồi `ReactionTally::apply`. Semantics là **đề xuất** của
-[registry](../../../../docs/development/discussion-core.md): desired state, một reaction mỗi
+[registry](../../../../docs/domains/discussion/core.md): desired state, một reaction mỗi
 (người, bình luận), generation của ý định được chấp nhận (yêu cầu ở đúng generation luôn được
 chấp nhận và tăng, `reaffirmed` khi reaction đã đúng, không đổi count; theo sửa fence của PR #79 ngày 05/11/2026), giới hạn tương tác (mọi yêu cầu của người viết trên bình luận của
 mình là `own_comment`), count là projection. `setMode` tổng hợp luôn ở generation hiện tại:
@@ -277,15 +277,15 @@ production và đòi `moderated`, `reaffirmed`, `stale` (không reaction, genera
 ## Model ghi nhận văn học (LVE, #73)
 
 `endorsement.qnt` của PR #80 dùng cùng `verify.mjs`/pin 0.33.1 và lane discussion.
-[Policy](../../../../docs/architecture/literary-endorsement.md) và
-[registry, bounds, replay, negative control và gaps](../../../../docs/development/endorsement-core.md)
+[Policy](../../../../docs/domains/literary-endorsement/architecture.md) và
+[registry, bounds, replay, negative control và gaps](../../../../docs/domains/literary-endorsement/core.md)
 là canonical owners. Simulation seed41, 1000 samples ×40 transitions; scenario 33 inputs qua
 Rust production; mutant bỏ no-op fence tạo OFF→old ON resurrection ở transition2.
 Không exhaustive model checking. Giữ toàn bộ mode/reaction reaffirmation và negative controls #79.
 
 ## Model admission và hậu kiểm (#120)
 
-`admission.qnt` (lát DISC-01, [quyết định](../../../../docs/architecture/discussion-admission.md))
+`admission.qnt` (lát DISC-01, [quyết định](../../../../docs/domains/discussion/admission.md))
 mô tả **một thread công khai đang mở**, người viết `1..3`, bình luận `1..3` khi simulation, một
 đồng hồ trừu tượng theo tick (attestation quá 2 tick là cũ). Mỗi action là một commit đã tuần tự
 hóa; đọc standing/trust tại commit, khóa SQL, outbox, lease và retry của worker là **giả định**
@@ -336,7 +336,7 @@ phần sau, chỉ cho hạ tầng; hậu kiểm có hiệu lực chưa có), liv
 
 ## Model outbox (DISC-04, #120)
 
-`outbox.qnt` ([quyết định](../../../../docs/architecture/discussion-outbox.md)) mô tả **một event
+`outbox.qnt` ([quyết định](../../../../docs/domains/discussion/outbox.md)) mô tả **một event
 nợ hai delivery** (hai consumer) và **hai worker** claim, chết, dừng quá lease rồi quay lại. Lease 2
 tick, backoff 1 tick nhân đôi tới trần 2, tối đa 3 attempt, đồng hồ ≤ 8. Mỗi action là một commit
 đã tuần tự hóa: claim, hoàn tất có fence (effect + outcome cùng transaction), crash (worker quên claim,

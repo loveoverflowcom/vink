@@ -3,9 +3,9 @@
 `https://vink.forum` dùng Web SSR + API Vink, Worker và Identity qua Unix socket riêng. Caddy
 của Cantos giữ cổng HTTPS công khai. App, Worker và Identity dùng PostgreSQL 17 riêng, với ba
 owner database (App, Identity, Notifications), mỗi owner có role runtime và migrator riêng. Không publish port backend, Identity hay
-PostgreSQL. Sign-in và mail Resend giữ tắt theo [Auth operations](../../docs/development/auth-operations.md).
+PostgreSQL. Sign-in và mail Resend giữ tắt theo [Auth operations](../../docs/domains/accounts/authentication-operations.md).
 Từ #536, worker mặc định chạy mock duyệt kịch bản `approve` cho tác phẩm (không phải AI). Opt-out
-và kiểm backlog trước deploy theo [vận hành mock](../../docs/development/moderation-runtime.md#31-mock-bootstrap-và-công-tắc-vận-hành-536).
+và kiểm backlog trước deploy theo [vận hành mock](../../docs/domains/moderation/implementation.md#31-mock-bootstrap-và-công-tắc-vận-hành-536).
 Giữ Vink test và Cantos trên mạng và dữ liệu hiện tại.
 
 Điều kiện kết thúc giai đoạn giữ public test là production qua qualification và hoàn tất inventory retirement. Đóng gói frontend từ OCI, phát hành Pages, đổi origin và rollback theo [runbook Cloudflare edge production](cloudflare-edge.md).
@@ -74,7 +74,7 @@ Các bước DNS/Caddy trực tiếp bên dưới mô tả nền #304. Khi chuy�
 2. Dùng manifest và env candidate trong bước provision và kiểm role ở trên. Tạo thư mục inbox và ingest riêng, mode 0700, UID/GID của runtime. Kiểm unit systemd **và drop-in Resend** tạo/chown cả hai thư mục khi boot và start/stop service `notifications`. Đưa hai biến đường dẫn vào env dùng bởi controller. Không thay pin image của các tiến trình đang chạy.
 3. Trước lượt chuyển đầu tiên, đối chiếu migrations của `services/vink-notifications` giữa hai SHA. Nếu giống nhau, chạy `migrate-notifications` của candidate trên DB mới, rồi kiểm chạy lại no-op. Nếu khác, chuẩn bị DB ở ledger của predecessor rồi dùng schema review của cả ba owner. Với BOOTSTRAP + SCHEMA đã review, ghi nhận bộ backup timer của predecessor. Với cửa sổ bảo trì hoặc lượt chuyển topology theo controller cũ, chuẩn bị bộ backup theo điều kiện của [đường phát hành đã chọn](early-production.md). Dùng controller cho các migration còn lại và chuyển release theo [runbook edge](cloudflare-edge.md).
 4. Kiểm `/health/ready` qua socket inbox **từ App** và socket ingest **từ worker**. Cả hai phải trả `ready`, `schema=current`, `role=least_privileged`, `recovery=serving`. Kiểm count và inbox bằng phiên test qua HTTPS. Chỉ sau đó bật thu sự kiện bằng `vink-app notifications activate <ghi chú>`. Cutoff lấy tại giao dịch kích hoạt.
-5. Khi backout, dùng `vink-app notifications deactivate <ghi chú>`, kiểm nghĩa vụ relay và giữ DB cùng receipts. Khi restore, đóng cổng recovery trước khi cho đọc và chỉ mở sau đối soát/replay theo [runbook Notifications](../../docs/development/notifications.md#73-retention-sự-kiện-muộn-và-phục-hồi). Khi quay về topology ba image, dừng relay và Notifications trước khi đổi manifest, đồng bộ lại unit/drop-in với release cũ.
+5. Khi backout, dùng `vink-app notifications deactivate <ghi chú>`, kiểm nghĩa vụ relay và giữ DB cùng receipts. Khi restore, đóng cổng recovery trước khi cho đọc và chỉ mở sau đối soát/replay theo [runbook Notifications](../../docs/domains/notifications/implementation.md#73-retention-sự-kiện-muộn-và-phục-hồi). Khi quay về topology ba image, dừng relay và Notifications trước khi đổi manifest, đồng bộ lại unit/drop-in với release cũ.
 
 ## Kiểm chứng và phục hồi
 
@@ -88,7 +88,7 @@ Các bước DNS/Caddy trực tiếp bên dưới mô tả nền #304. Khi chuy�
 - `vink-prod-backup.timer` chạy hằng ngày từ 02:15 UTC. Script của topology bốn image yêu cầu cả ba custom dump có checksum
   (`vink_notifications`, rồi `vink`, `vink_identity`; dump
   Notification lấy trước để bản restore không bao giờ đi trước App), giữ bảy bộ trên cùng VPS với mode 0700. Không khẳng định offsite hoặc
-  snapshot chung giữa các DB. Khi khôi phục, làm theo [runbook theo loại sự cố](../../docs/development/notifications.md#73-retention-sự-kiện-muộn-và-phục-hồi)
+  snapshot chung giữa các DB. Khi khôi phục, làm theo [runbook theo loại sự cố](../../docs/domains/notifications/implementation.md#73-retention-sự-kiện-muộn-và-phục-hồi)
   (Notification không bao giờ được phục vụ khi đi trước App; replay lấp khoảng trống).
   Restore rehearsal dùng PostgreSQL 17 riêng và volume tạm, kiểm checksum, replay `pg_restore
   --exit-on-error`, so khớp schema/migrations và số dòng. Vai trò phải tồn tại khi dùng owner/grants

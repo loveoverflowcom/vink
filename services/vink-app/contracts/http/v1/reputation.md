@@ -1,6 +1,6 @@
 # Điểm Vink · HTTP v1
 
-App phục vụ hai route GET cho khách và thành viên. Cả hai cùng đọc biểu diễn công khai và trả `Cache-Control: no-store`, kể cả lỗi. App bỏ qua `If-None-Match`. Cờ `VINK_REPUTATION_READS` mặc định `disabled` ở mọi profile. [Đặc tả miền](../../../../../docs/architecture/reputation.md) · [Vận hành và qualification](../../../../../docs/development/reputation.md)
+App phục vụ hai route GET cho khách và thành viên. Cả hai cùng đọc biểu diễn công khai và trả `Cache-Control: no-store`, kể cả lỗi. App bỏ qua `If-None-Match`. Cờ `VINK_REPUTATION_READS` mặc định `disabled` ở mọi profile. [Đặc tả miền](../../../../../docs/domains/reputation/specification.md) · [Vận hành và qualification](../../../../../docs/domains/reputation/implementation.md)
 
 ## Điểm hiện hành
 

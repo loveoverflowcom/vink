@@ -1,6 +1,6 @@
 # Corpus title authority — #263
 
-[Quy tắc và hiện trạng](../../../../../docs/architecture/editor-title-authority.md). Dữ liệu kiểm thử
+[Quy tắc và hiện trạng](../../../../../docs/domains/writing/title-authority.md). Dữ liệu kiểm thử
 cho document canonical `{format, source}` (#255); không phải payload API.
 
 - `default.json`: 12 ca định dạng `default`. Tên riêng là authority; `#`, Setext, blockquote/list

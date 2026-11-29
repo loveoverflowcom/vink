@@ -6,8 +6,8 @@ description: Trace and explain how an existing Vink feature works through UI, ap
 # Vink how
 
 Explain the mechanism that exists in this checkout. Start with [AGENTS.md](../../../AGENTS.md),
-the [development guide](../../../docs/development/README.md) and the relevant entry in the
-[feature map](../../../docs/development/feature-map.md). Confirm the map against source;
+the [development guide](../../../docs/engineering/README.md) and the relevant entry in the
+[feature map](../../../docs/engineering/feature-map.md). Confirm the map against source;
 product requirements and architecture proposals describe intent, not executed behavior.
 
 ## Trace one concrete journey

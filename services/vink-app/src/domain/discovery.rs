@@ -1,5 +1,5 @@
 //! Public discovery (TAG-PR-04, #98): what a reader's search of the public library means,
-//! independent of SQL and HTTP. Choices, contract and evidence: docs/development/discovery-api.md.
+//! independent of SQL and HTTP. Choices, contract and evidence: docs/domains/discovery/discovery-api.md.
 //!
 //! A search has three optional parts: a text query over the public title and the author's
 //! display name, a set of catalog tags that must ALL be on the work's public snapshot, and a

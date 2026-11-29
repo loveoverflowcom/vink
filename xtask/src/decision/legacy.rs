@@ -12,7 +12,7 @@ use crate::checks::sha256_hex;
 pub(super) const GROUP_ID: &str = "PRODUCT-DECISIONS-20261110";
 pub(super) const ADMIN_GROUP_ID: &str = "ADMIN-MODERATION-20261111";
 pub(super) const GROUPS: [&str; 2] = [GROUP_ID, ADMIN_GROUP_ID];
-pub(super) const FILE: &str = "decisions/decision-delta-20261110.toml";
+pub(super) const FILE: &str = "docs/decisions/decision-delta-20261110.toml";
 // develop after #165 added §7; §2–4 are byte-identical to the first import at 0c5bb27.
 pub(super) const COMMIT: &str = "af3c34bd624be18d404bd5789620759cae0b0ddb";
 pub(super) const SOURCE: &str = "docs/architecture/product-decisions-20261110.md";
@@ -117,9 +117,7 @@ pub(super) fn verify_import(text: &str) -> Result<(), String> {
 
 pub(super) fn load(root: &Path) -> Result<BTreeMap<Key, Entry>, String> {
     let path = root.join(FILE);
-    if !record::is_directory(&root.join("decisions"))? {
-        return Err("decisions: missing registry directory".into());
-    }
+    record::registry_directory(root)?;
     let text = record::read_file(&path)?;
     let import: Import = record::decode(&path, &text)?;
     if import.version != VERSION {

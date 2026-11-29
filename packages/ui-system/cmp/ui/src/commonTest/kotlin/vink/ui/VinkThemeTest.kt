@@ -32,7 +32,7 @@ class VinkThemeTest {
 
     @Test
     fun contrastMatchesTheWebBaseline() {
-        // docs/design/README.md measured primary on surface at 6.77 (light) and 10.83 (dark).
+        // docs/design-system/README.md measured primary on surface at 6.77 (light) and 10.83 (dark).
         val light = contrast(ColorRole.Primary.light, ColorRole.Surface.light)
         val dark = contrast(ColorRole.Primary.dark, ColorRole.Surface.dark)
         assertTrue(kotlin.math.abs(light - 6.77) < 0.01, "$light")

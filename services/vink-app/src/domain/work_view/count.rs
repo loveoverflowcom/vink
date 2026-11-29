@@ -110,7 +110,7 @@ mod tests {
         }
     }
 
-    /// The lifecycle rows of the specification (docs/architecture/work-views.md §7) that the
+    /// The lifecycle rows of the specification (docs/domains/work-views/specification.md §7) that the
     /// read side decides, plus every stored shape no write produces.
     #[test]
     fn read_rule_distinguishes_measured_zero_from_no_number() {
