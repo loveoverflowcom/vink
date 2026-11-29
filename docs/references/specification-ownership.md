@@ -15,6 +15,10 @@
 | LayoutSpec, nghiên cứu, runbook và hướng dẫn tác nghiệp | [Design system](../design-system/README.md), thiết kế miền, [nguồn tham khảo](sources.md), engineering, skills và runbook ở code owner | Các bước có thứ tự, ví dụ thao tác, nguồn so sánh và giới hạn nghiên cứu cần đọc trong ngữ cảnh. Bản đồ đường dẫn cũ giữ ở [bảng đối chiếu](documentation-paths.md). |
 | API, schema DB, mô hình Quint, hằng runtime, token, fixture, licensing | Thư mục code sở hữu hợp đồng, migration, model, gói policy, asset hoặc test | Tool và ứng dụng đã tiêu thụ trực tiếp các tệp này. Trong Lượt xem, timer và UI cùng đọc [policy dùng chung](../../packages/work-view-policy/src/lib.rs). Trong Biểu cảm, manifest Noto và model đã có consumer; [registry miền](../domains/expressions/implementation.md) ghi giới hạn CMP và Preview. |
 
+## Cách đọc mã và trạng thái
+
+**ID** là mã ổn định để lần về cùng một yêu cầu hoặc quyết định. Chẳng hạn VIEW-01 trả lời khi nào một lần mở bài được tính. **Revision** là một phiên bản của quyết định. **Current** chỉ bản đang có hiệu lực, **head** chỉ bản mới nhất. Có thể có head đang chờ và chưa có current. **Signoff** ghi lời của người có thẩm quyền đối với đúng revision và mã băm SHA-256. **Pin** ghi danh tính nội dung tại nguồn để kiểm lại về sau. Một PR đã merge hoặc phép kiểm đạt chỉ chứng minh thay đổi hoặc kết quả tại lần đó.
+
 ## Schema và truy vết
 
 `schema_version = 1` thuộc đặc tả. Schema quyết định và serialization phục vụ chữ ký do [registry](../decisions/README.md) sở hữu. Tên miền là tên thư mục. Mỗi section ghi loại, tên và đường dẫn tới bối cảnh áp dụng. Yêu cầu có ID ổn định, tiêu đề, phát biểu hoặc tiêu chí quan sát được. Các trường ưu tiên, ví dụ nghiệm thu, đề xuất UX, nguồn lựa chọn, phạm vi triển khai lịch sử và bằng chứng cần có được đọc theo đúng tên. Thiếu một trường tùy chọn nghĩa là nguồn chưa ghi riêng thông tin đó.

@@ -50,6 +50,8 @@ schema/registry/lệnh Cantos, localization bắt buộc vi/en hay chính sách 
 Tài liệu nguồn có cả đề xuất lịch sử: chỉ mang phương pháp phù hợp, không coi mọi
 đoạn trong reference là capability thực.
 
+Tra đường dẫn của snapshot cũ qua [bản đối chiếu](../../../../docs/references/documentation-paths.md), rồi theo [bản đồ tài liệu hiện hành](../../../../docs/README.md) tới miền và revision.
+
 ## Owner map cho bàn giao code
 
 Bảng dưới định tuyến theo owner hiện hành. Các link pin ở phần trên giữ provenance
@@ -74,7 +76,7 @@ dẫn rút gọn `src/...` dưới đây tính từ `apps/vink-web/`.
 | Browser smoke | `apps/vink-web/e2e/browser-smoke.mjs` |
 | Domain/application/HTTP/persistence | `services/vink-app/src/` theo owner trong docs development |
 
-Vink là SSR/hydration, không sao chép CSR/Trunk của Cantos. Không mang Turso,
+Đối chiếu host CSR độc lập hoặc SSR/hydration với [hướng dẫn Web](../../../../docs/engineering/edge-frontend-implementation.md). Không mang Turso,
 Compose hoặc services Cantos sang. Dùng source hiện tại để tìm component trước
 khi tạo mới; giữ authority/state machine hiện có.
 

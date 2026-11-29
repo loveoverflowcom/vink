@@ -7,7 +7,10 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use pulldown_cmark::{Event, LinkType, Options, Parser, Tag};
+mod markdown;
+use markdown::links;
+#[cfg(test)]
+use markdown::{broken, check_markdown_links};
 use saphyr::{LoadableYamlNode, MarkedYaml};
 use sha2::{Digest, Sha256};
 
@@ -264,7 +267,19 @@ fn skills(root: &Path, problems: &mut Vec<String>) {
         .map(|e| e.file_name().to_string_lossy().into_owned())
         .collect();
     names.sort();
+    let discovery = root.join(".claude/skills");
+    if let Ok(entries) = std::fs::read_dir(&discovery) {
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if !names.contains(&name) {
+                problems.push(format!(".claude/skills/{name} has no canonical owner"));
+            }
+        }
+    }
     for name in names {
+        if dir.join(&name).is_symlink() {
+            problems.push(format!("{name}: canonical skill directory is a symlink"));
+        }
         let skill = dir.join(&name).join("SKILL.md");
         let Some(text) = read(&skill) else {
             problems.push(format!("{name}: SKILL.md missing"));
@@ -272,16 +287,11 @@ fn skills(root: &Path, problems: &mut Vec<String>) {
         };
         problems.extend(skill_frontmatter(&name, &text));
         let yaml = read(&dir.join(&name).join("agents/openai.yaml")).unwrap_or_default();
-        for key in ["display_name:", "short_description:", "default_prompt:"] {
-            if !yaml.lines().any(|l| l.trim_start().starts_with(key)) {
-                problems.push(format!("{name}: agents/openai.yaml lacks `{key}`"));
-            }
+        if let Err(problem) = skill_interface(&name, &yaml) {
+            problems.push(format!("{name}: agents/openai.yaml: {problem}"));
         }
-        if !yaml.contains(&format!("${name}")) {
-            problems.push(format!("{name}: default_prompt must invoke `${name}`"));
-        }
-        let claude_link = root.join(".claude/skills").join(&name);
-        if !claude_link.join("SKILL.md").is_file() {
+        let expected = Path::new("../../.agents/skills").join(&name);
+        if std::fs::read_link(discovery.join(&name)).ok().as_deref() != Some(expected.as_path()) {
             problems.push(format!(
                 "{name}: Claude Code cannot load it; add symlink .claude/skills/{name} -> ../../.agents/skills/{name}"
             ));
@@ -290,6 +300,35 @@ fn skills(root: &Path, problems: &mut Vec<String>) {
             problems.push(format!("{name}: not listed in .agents/skills/README.md"));
         }
     }
+}
+
+fn skill_interface(name: &str, yaml: &str) -> Result<(), String> {
+    let documents = MarkedYaml::load_from_str(yaml).map_err(|error| error.to_string())?;
+    let [document] = documents.as_slice() else {
+        return Err("expected one YAML document".into());
+    };
+    let interface = document
+        .data
+        .as_mapping()
+        .and_then(|mapping| mapping.get(&MarkedYaml::value_from_str("interface")))
+        .and_then(|node| node.data.as_mapping())
+        .ok_or("missing interface mapping")?;
+    let invocation = format!("${name}");
+    for key in ["display_name", "short_description", "default_prompt"] {
+        let value = interface
+            .get(&MarkedYaml::value_from_str(key))
+            .and_then(|node| node.data.as_str())
+            .filter(|value| !value.trim().is_empty())
+            .ok_or_else(|| format!("missing or empty interface.{key}"))?;
+        if key == "default_prompt"
+            && !value
+                .split(|c: char| !(c.is_alphanumeric() || matches!(c, '$' | '-' | '_')))
+                .any(|word| word == invocation)
+        {
+            return Err(format!("default_prompt must invoke `{invocation}`"));
+        }
+    }
+    Ok(())
 }
 
 fn skill_sections(text: &str) -> Result<(&str, &str), &'static str> {
@@ -344,89 +383,6 @@ fn skill_frontmatter(name: &str, text: &str) -> Vec<String> {
         ));
     }
     problems
-}
-
-fn markdown_files(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return;
-    };
-    for entry in entries.filter_map(Result::ok) {
-        let path = entry.path();
-        let name = entry.file_name();
-        let name = name.to_string_lossy();
-        if path.is_dir() {
-            if !matches!(name.as_ref(), ".git" | "target" | "node_modules") {
-                markdown_files(&path, out);
-            }
-        } else if name.ends_with(".md") {
-            out.push(path);
-        }
-    }
-}
-
-fn links(root: &Path, problems: &mut Vec<String>) {
-    let mut files = Vec::new();
-    markdown_files(root, &mut files);
-    files.sort();
-    for file in files {
-        let Some(text) = read(&file) else { continue };
-        check_markdown_links(root, &file, &text, problems);
-    }
-}
-
-fn check_markdown_links(root: &Path, file: &Path, text: &str, problems: &mut Vec<String>) {
-    let is_skill = file.file_name().is_some_and(|name| name == "SKILL.md");
-    let body = if is_skill && let Ok((_, body)) = skill_sections(text) {
-        body
-    } else {
-        text
-    };
-    let header_len = text.len() - body.len();
-    for (event, range) in Parser::new_ext(body, Options::ENABLE_TABLES).into_offset_iter() {
-        let location = || {
-            let offset = header_len + range.start;
-            let line = 1 + text[..offset].bytes().filter(|&b| b == b'\n').count();
-            format!("{}:{line}", rel(root, file))
-        };
-        let target = match event {
-            Event::Start(Tag::Link {
-                link_type: LinkType::Email,
-                ..
-            }) => continue,
-            Event::Start(Tag::Link { dest_url, .. }) => {
-                if is_skill && body[range.clone()].starts_with("[$vink-") {
-                    problems.push(format!(
-                        "{}: use a runtime-neutral skill link label",
-                        location()
-                    ));
-                }
-                dest_url
-            }
-            Event::Start(Tag::Image { dest_url, .. }) => dest_url,
-            _ => continue,
-        };
-        if let Some(missing) = broken(file, &target) {
-            problems.push(format!("{}: broken link `{missing}`", location()));
-        }
-    }
-}
-
-fn broken(file: &Path, target: &str) -> Option<String> {
-    if target.is_empty()
-        || target.starts_with('#')
-        || target.contains("://")
-        || target.starts_with("mailto:")
-    {
-        return None;
-    }
-    let path = target.split('#').next().unwrap_or(target);
-    // `file.rs:42` line references point at the file.
-    let path = match path.rsplit_once(':') {
-        Some((head, line)) if line.chars().all(|c| c.is_ascii_digit()) => head,
-        _ => path,
-    };
-    let resolved = file.parent()?.join(path);
-    (!resolved.exists()).then(|| target.to_string())
 }
 
 /// Tracked files carry no private key and no PostgreSQL URL with a real-looking password. Allowed
@@ -1219,12 +1175,58 @@ mod tests {
     }
 
     #[test]
+    fn discovery_rejects_missing_metadata_and_a_wrong_claude_link() {
+        let path = std::env::temp_dir().join(format!("vink-discovery-{}", std::process::id()));
+        let canonical = path.join(".agents/skills/vink-a");
+        std::fs::create_dir_all(canonical.join("agents")).unwrap();
+        std::fs::create_dir_all(path.join(".claude/skills")).unwrap();
+        std::fs::write(
+            canonical.join("SKILL.md"),
+            "---\nname: vink-a\ndescription: A\n---\n",
+        )
+        .unwrap();
+        std::fs::write(path.join("AGENTS.md"), "Rules").unwrap();
+        std::fs::write(path.join("CLAUDE.md"), "@AGENTS.md").unwrap();
+        std::fs::write(
+            path.join(".agents/skills/README.md"),
+            "[A](vink-a/SKILL.md)",
+        )
+        .unwrap();
+        // A mirrored file is readable by Claude but lacks a link to its canonical owner.
+        let mirror = path.join(".claude/skills/vink-a");
+        std::fs::create_dir_all(&mirror).unwrap();
+        std::fs::copy(canonical.join("SKILL.md"), mirror.join("SKILL.md")).unwrap();
+        let mut problems = Vec::new();
+        skills(&path, &mut problems);
+        assert_eq!(problems.len(), 2, "{problems:?}");
+        assert!(problems.iter().any(|p| p.contains("openai.yaml")));
+        assert!(problems.iter().any(|p| p.contains("symlink")));
+        std::fs::remove_dir_all(path).unwrap();
+    }
+
+    #[test]
+    fn metadata_checks_the_invocation_in_its_field() {
+        let yaml = "interface:\n  display_name: $vink-a\n  short_description: A\n  default_prompt: Use $vink-ab";
+        assert!(skill_interface("vink-a", yaml).is_err());
+        assert!(skill_interface("vink-a", &yaml.replace("Use $vink-ab", "Use $vink-a.")).is_ok());
+    }
+
+    #[test]
     fn external_anchor_and_line_links_are_handled() {
         let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
-        assert_eq!(broken(&file, "https://example.com/x"), None);
-        assert_eq!(broken(&file, "#section"), None);
-        assert_eq!(broken(&file, "src/main.rs:12"), None);
-        assert_eq!(broken(&file, "missing.md"), Some("missing.md".into()));
+        assert_eq!(
+            broken(&mut Default::default(), &file, "https://example.com/x"),
+            None
+        );
+        assert_eq!(broken(&mut Default::default(), &file, "#section"), None);
+        assert_eq!(
+            broken(&mut Default::default(), &file, "src/main.rs:12"),
+            None
+        );
+        assert_eq!(
+            broken(&mut Default::default(), &file, "missing.md"),
+            Some("missing.md".into())
+        );
     }
 
     #[test]

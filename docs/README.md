@@ -6,8 +6,7 @@ Expressive nhưng đủ yên tĩnh để đọc dài.
 
 Vink sở hữu tác phẩm, vòng đời xuất bản và thảo luận trong PostgreSQL. Bình luận hai tầng do Vink
 tự xây bằng Rust core ([ownership](domains/discussion/ownership.md), chốt 03/11/2026);
-Discourse chỉ là nguồn tham khảo. Hiện trạng triển khai theo miền ở [AGENTS.md](../AGENTS.md) và
-[các registry theo miền](domains/README.md). Hướng dẫn build và kiểm chứng nằm ở [engineering](engineering/README.md).
+Discourse chỉ là nguồn tham khảo. Tra hiện trạng triển khai ở [các registry theo miền](domains/README.md). Hướng dẫn build và kiểm chứng nằm ở [engineering](engineering/README.md).
 
 Tra đường dẫn trong issue hoặc PR cũ qua [bản đối chiếu đường dẫn](references/documentation-paths.md).
 
@@ -25,6 +24,17 @@ Tra đường dẫn trong issue hoặc PR cũ qua [bản đối chiếu đườn
 | [Development](engineering/README.md) | Setup, lệnh, cấu trúc code, lane kiểm chứng |
 | [Feature map](engineering/feature-map.md) | Hành trình người dùng → route → owner → phép kiểm |
 | [Thiết kế](design-system/README.md) | LayoutSpec hiện hành và owner của token/asset |
+
+## Tra từ câu hỏi đến mã và bằng chứng
+
+Trong bảng quyết định của mỗi trang, đọc cả cột **Trạng thái** và **Vị trí**. Phần [giải thích thuật ngữ và nơi sửa](references/specification-ownership.md) dành cho người tiếp tục cập nhật.
+
+| Câu hỏi | Yêu cầu và revision | Mã sở hữu | Bằng chứng và hướng làm việc |
+| --- | --- | --- | --- |
+| Mở bài bao lâu thì tính một lượt xem? | [Điều kiện tính lượt](domains/work-views/README.md#view-01) giải thích bản đã ký và đề xuất về ngưỡng thời gian | [Ngưỡng dùng chung](../packages/work-view-policy/src/lib.rs) | [Kiểm chứng Lượt xem](domains/work-views/implementation.md) · [Ghi thay đổi quy tắc](../.agents/skills/vink-specify/SKILL.md) |
+| Điểm Vink được tính thế nào? | [Hai thành phần của điểm](domains/reputation/README.md#rep-01) và bảng revision trên cùng trang | [Hàm tính điểm](../services/vink-app/src/domain/reputation/formula.rs) | [Phạm vi các phép kiểm](domains/reputation/README.md#bang-chung) · [Kiểm hành vi](../.agents/skills/vink-behavior/SKILL.md) |
+| Có được đưa một màn thử nghiệm vào bản Web phát hành? | [Các quyết định kiến trúc](architecture/requirements-and-evidence.md#quyết-định-theo-revision) dẫn tới đề xuất về ranh giới Web, Preview và Test | [Mã kiểm ranh giới](../xtask/src/web_boundary.rs) | [Caller, host và phép kiểm artifact](engineering/web-preview-boundary.md) · [Đối chiếu kiến trúc](../.agents/skills/vink-architect/SKILL.md) |
+| Sửa focus trong Bàn viết cần xem gì? | [Soạn đúng tiếng Việt](domains/writing/README.md#wr-02) và các revision Editor R4 ở bảng phía trên | [Trang Bàn viết](../apps/vink-web/src/pages/desk.rs) | [LayoutSpec, ca hồi quy và kết quả theo PR](domains/writing/editor-layout.md) · [Sửa lỗi UI](../.agents/skills/vink-ui-fix/SKILL.md) |
 
 ## Bốn chiều trạng thái
 
