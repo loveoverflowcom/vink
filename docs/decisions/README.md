@@ -11,7 +11,7 @@ có điều kiện (`READ-01-CHOICE-01..04`, `READ-02-CHOICE-01..04`) và đọc
 (`DISC-WEB-CHOICE-01..03`). Mỗi revision sau đó gồm một proposal trong
 `proposals/<domain>/`. Signoff của chủ sản phẩm cho đúng revision nằm trong `signoffs/<domain>/`. Tên miền lấy nguyên từ trường `content.domain`. [Tra tài liệu và quyết định theo miền](../domains/README.md).
 [Bảng kiểm kê và bàn giao](registry-coverage.md) ghi phạm vi đã chuyển,
-nguồn còn dùng và các điểm còn mở. PRD vẫn sở hữu yêu cầu và tiêu chí nghiệm thu. ADR giữ thiết kế,
+nguồn còn dùng và các điểm còn mở. PRD dẫn đến [owner TOML của các yêu cầu và tiêu chí nghiệm thu](../references/specification-ownership.md). ADR giữ thiết kế,
 lý do và các quyết định ngoài phạm vi nhập. Các registry phát triển ghi mức triển khai và bằng chứng.
 
 [#607](https://github.com/loveoverflowcom/vink/issues/607) xác nhận email bắt buộc khi tạo tài khoản. [VDR-AUTH-VERIFIED-EMAIL@r1](proposals/account/VDR-AUTH-VERIFIED-EMAIL.r1.toml) là bản ghi chờ signoff đúng revision/hash. O-11@r2 giữ nguyên lịch sử đề xuất recovery.

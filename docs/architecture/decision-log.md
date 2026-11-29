@@ -12,7 +12,7 @@ giữ làm lịch sử; chỗ bị thay có ghi chú ngày. Tra record của Dec
 [kho TOML](../decisions/README.md).
 
 **Cutover 11/11/2026 (#164, CHOICE-07):** quyết định của D-02..D-19 và các `CHOICE` theo issue được
-tra tại kho TOML. Bảng §2 chỉ còn trỏ record. D-01, INV-01..08 và S-01..05 vẫn tra cứu tại đây.
+tra tại kho TOML. Bảng §2 chỉ còn trỏ record. D-01 và S-01..05 vẫn tra cứu tại đây. Mục 4 dẫn tới [bất biến và boundary có kiểm chứng](requirements-and-evidence.md).
 
 ## 1. Ba quyết định ảnh hưởng lớn nhất
 
@@ -165,16 +165,7 @@ Pilot chưa mở kho phiên bản công khai. Lịch sử revision và quyết �
 
 ## 4. Các bất biến và giới hạn kiểm chứng
 
-| ID | Thuộc tính cần giữ | Bằng chứng cần có |
-| --- | --- | --- |
-| INV-01 | Public read chỉ trả snapshot có quyết định phù hợp, ý định xuất bản và access gate hiện tại | Model/pure tests + API/SSR/search tests |
-| INV-02 | Sửa/chờ/từ chối r2 không thay publication r1 | Model + PostgreSQL transaction/concurrency test |
-| INV-03 | Callback cũ/sai hash không thắng decision hoặc generation mới | Model + worker lease/version tests |
-| INV-04 | Curation không tự chuyển sang revision mới; mất quyền hiển thị thì không được đọc qua tuyển tập | Model + query/UI tests |
-| INV-05 | Client không chọn thay identity hoặc quyền người khác | Auth/API integration tests; không chỉ model giả định actor hợp lệ |
-| INV-06 | Một subject có một thread discussion hữu hiệu; retry không tạo thread ngoài kiểm soát | Unique constraint + PostgreSQL concurrent/retry test |
-| INV-07 | Publish event cũ không khôi phục nội dung đã rút | Subject generation kiểm tại commit; projection/cache có fencing hoặc kiểm quyền khi đọc |
-| INV-08 | Nháp riêng không lọt vào public DTO/cache/provider ngoài scope | Review data flow + integration/browser tests |
+Yêu cầu và điều kiện liên quan: [Bất biến kiến trúc (INV-01…INV-08)](requirements-and-evidence.md#inv-01).
 
 INV-01..08 không đổi sau quyết định 10/11/2026. Các model đích ở
 [`behavior/target`](../../services/vink-app/behavior/target/README.md) đặt tên invariant riêng và

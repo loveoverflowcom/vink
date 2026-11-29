@@ -1,0 +1,83 @@
+schema_version = 1
+title = "Thảo luận"
+scope = "Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Thảo luận."
+decision_domains = ["discussion"]
+
+[[section]]
+kind = "requirement"
+title = "6. Cộng đồng và thảo luận"
+context = "../../product/requirements.md#6-cộng-đồng-và-thảo-luận"
+
+[[section.requirement]]
+id = "COM-01"
+title = "Thread ổn định cho work/chapter"
+priority = "Must — Pilot"
+acceptance = "Xuất bản lại không tạo thread mới; retry/đồng thời không làm sinh nhiều thread hữu hiệu cho cùng tác phẩm (ràng buộc unique trong database Vink)"
+
+[[section.requirement]]
+id = "COM-02"
+title = "Tiền kiểm ở owner của bình luận trên mọi cửa đang bật"
+priority = "Must — Pilot"
+acceptance = "Tạo qua Web/native/API đều chưa public khi pending; không có đường email/import; nếu cho sửa bình luận công khai thì phải có gate tương ứng; test cả quyền staff/system đã được phép ngoại lệ. **10/11/2026:** hướng đích là evaluator AI quyết định thay cho người có grant (COM-09) và sửa bình luận được mở có gate (COM-10); code hiện tại vẫn là `premoderation.v1`"
+
+[[section.requirement]]
+id = "COM-03"
+title = "User actions thực thi đúng người và đúng quyền"
+priority = "Must — Pilot"
+acceptance = "Browser không thể đổi username/user ID để gửi thay tài khoản khác; account mapping lấy từ session; key không xuất hiện trong HTML, WASM, JS, logs hoặc lỗi gửi cho người dùng"
+
+[[section.requirement]]
+id = "COM-04"
+title = "Suy giảm chức năng rõ khi phần thảo luận lỗi"
+priority = "Must — Pilot"
+acceptance = "Bài công khai vẫn đọc được; bình luận hiển thị trạng thái phù hợp, không giả gửi thành công; retry không nhân đôi phản hồi; hoạt động trở lại có thể đối soát"
+
+[[section.requirement]]
+id = "COM-05"
+title = "Góp ý có ngữ cảnh và lưu bài"
+priority = "Must — Pilot"
+acceptance = "Tác giả chọn mục đích phản hồi; người đọc thấy tín hiệu đó; lưu/bỏ lưu rõ và idempotent theo [SAV-01..04 và SAV-INV-01..05](../../product/requirements.md#18-lưu-bài-để-đọc-lại-saved-works); không dùng điểm sao làm cổng đăng bài"
+
+[[section.requirement]]
+id = "COM-06"
+title = "Theo dõi tác giả và cảm nhận nhẹ"
+priority = "Should — Beta"
+acceptance = "Theo dõi/bỏ theo dõi rõ, không tạo bản dữ liệu cạnh tranh ở hai owner; tín hiệu tương tác không tự quyết định quyền đăng hoặc tuyển chọn"
+
+[[section.requirement]]
+id = "COM-07"
+title = "Tác giả bật/tắt bình luận trên từng tác phẩm"
+priority = "Must — Pilot"
+acceptance = "Chỉ tác giả tác phẩm đổi được; thao tác idempotent và có version để tab cũ không đè lựa chọn mới (yêu cầu mang đúng version hiện tại luôn được chấp nhận và tăng version, kể cả khi chỉ giữ nguyên chế độ; chủ sản phẩm xác nhận 05/11/2026); tắt chặn bình luận/phản hồi mới tại commit, không xóa hay ẩn bình luận đã có (chủ sản phẩm xác nhận 03/11/2026; tác phẩm mới công khai mặc định bật); độc lập với quyền kiểm duyệt"
+
+[[section.requirement]]
+id = "COM-08"
+title = "Tác giả tác phẩm không sửa/xóa bình luận của người khác"
+priority = "Must — Pilot"
+acceptance = "Mọi đường ghi kiểm quyền tại server; tác giả tác phẩm chỉ gỡ bình luận của chính mình; gỡ/duyệt bình luận người khác thuộc authority kiểm duyệt hệ thống"
+
+[[section]]
+kind = "requirement"
+title = "14.3. Bình luận (COM-09..11)"
+context = "../../product/requirements.md#143-bình-luận-com-0911"
+
+[[section.requirement]]
+id = "COM-09"
+title = "Tiền kiểm bình luận và phản hồi"
+statement = "Bình luận gốc và phản hồi đi qua evaluator: gửi → chờ đánh giá → kết quả hợp lệ → áp quyết định. Không đăng trước kiểm sau; email đã xác minh không là “đáng tin”; timeout/lỗi không là duyệt. Không còn yêu cầu “chỉ người đáng tin mới được AI duyệt”"
+acceptance = "Bình luận mới không công khai trước khi có quyết định hợp lệ cho đúng nội dung đó"
+design_proposal = "Người viết thấy “Đang chờ kiểm duyệt” trên bình luận của mình như hiện nay"
+
+[[section.requirement]]
+id = "COM-10"
+title = "Quyền sửa bình luận"
+statement = "Người viết sửa bình luận/phản hồi **của chính mình**; tác giả bài không sửa được bình luận người khác. Bản sửa có revision và đi qua kiểm duyệt; không ghi đè chữ công khai bằng nội dung chưa duyệt. Bản sửa được công khai có dấu **“Đã sửa”**; lưu không đổi nội dung không tạo dấu, không đổi thời gian. Không mở lịch sử chỉnh sửa công khai"
+acceptance = "Trong lúc chờ: người khác vẫn đọc bản đã duyệt. Bản sửa bị từ chối: bản cũ ở lại, không dấu. Hai tab: bản cũ hơn bị từ chối `stale`. Mất ACK: gửi lại cùng key trả kết quả cũ. Xóa trong lúc chờ: callback không hồi sinh"
+design_proposal = "Người viết thấy “Bản sửa đang chờ duyệt”. Lưu revision bình luận bất biến, version của ý định sửa, receipt theo key. “Hữu ích” neo revision (O-06)"
+
+[[section.requirement]]
+id = "COM-11"
+title = "Bình luận trên trang thay thế"
+statement = "Trên trang ẩn (PUB-07) hoặc trang thay thế sau khi tác giả xóa (PUB-04), phần bình luận cho đọc, xử lý ca đã gửi và cho người viết tự gỡ. Chặn bình luận, phản hồi, bản sửa và tương tác mới. Kiểm duyệt bình luận dùng snapshot bình luận và giữ kín thân bài. Khi công khai lại, thông báo cho tác giả bài chỉ áp dụng với sự kiện mới sau lúc công khai, bỏ qua sự kiện phát sinh lúc ẩn"
+acceptance = "Gửi bình luận trên trang ẩn: `hidden_read_only`. Bình luận gửi trước khi ẩn, được duyệt lúc ẩn: hiện, không thông báo tác giả sau khi công khai lại"
+design_proposal = "Ngữ cảnh evaluator của bình luận không chứa thân bài khi bài không công khai"

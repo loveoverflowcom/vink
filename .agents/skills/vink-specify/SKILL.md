@@ -22,9 +22,10 @@ Mỗi loại thông tin chỉ có một nơi sở hữu chính; các tài liệu
 | Loại thông tin | Tài liệu sở hữu |
 | --- | --- |
 | Định hướng sản phẩm và phạm vi lớn | [`docs/product/vision.md`](../../../docs/product/vision.md) |
-| Yêu cầu và điều kiện nghiệm thu có ID (`WR`, `PUB`, `AUD`, `MOD`, `COM`, `LVE`, `TAG`, `COL`, `HTG`, `RANK`, `TOP`, `ACC`) | [`docs/product/requirements.md`](../../../docs/product/requirements.md) |
+| Yêu cầu và điều kiện nghiệm thu có ID | [Owner TOML theo miền](../../../docs/references/specification-ownership.md); PRD giữ bối cảnh. Sửa nguồn rồi chạy `cargo xtask specification render --write` và `cargo xtask specification validate`. |
 | Quyết định đã chuyển từ DecisionDelta §2–4 và §7 (USER, CHOICE theo phạm vi, O, ADM), D-02..D-19, CHOICE theo issue (`LVE-PR-01-CHOICE-*`, `TAG-PR-01-CHOICE-*`, `DISC-*-CHOICE-*`) và revision `VDR-*` | [Kho TOML](../../../docs/decisions/README.md), qua `cargo xtask decision` |
-| D-01, INV, S-ID và quyết định chưa chuyển trong ADR hoặc registry phát triển | [Sổ D-ID](../../../docs/architecture/decision-log.md) và owner theo chủ đề ([bảng kiểm kê](../../../docs/decisions/registry-coverage.md#lát-cutover-sổ-dadr-11112026)) |
+| D-01, S-ID và quyết định chưa chuyển trong ADR hoặc registry phát triển | [Sổ D-ID](../../../docs/architecture/decision-log.md) và owner theo chủ đề ([bảng kiểm kê](../../../docs/decisions/registry-coverage.md#lát-cutover-sổ-dadr-11112026)) |
+| Bất biến hệ thống và dependency boundary | [Schema và owner](../../../docs/architecture/system-invariants.toml) |
 | Đặc tả chi tiết theo miền | [Tài liệu theo miền](../../../docs/domains/README.md) |
 | Đặc tả giao diện và bố cục | Thiết kế của từng miền trong `docs/domains/`, quy tắc dùng chung trong `docs/design-system/` (theo quy ước [vink-layout-spec](../vink-layout-spec/SKILL.md)) |
 | Trạng thái triển khai, ánh xạ model/code và bằng chứng | Registry của miền trong `docs/domains/`, [phạm vi quyết định](../../../docs/decisions/product-decision-coverage.md) và [bản đồ tính năng](../../../docs/engineering/feature-map.md) |

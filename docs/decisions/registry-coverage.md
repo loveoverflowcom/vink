@@ -21,6 +21,8 @@ các điểm còn mở theo vision. Kết quả: CHOICE-01 thành `VDR-DECISION-
 `O-12@r2`, đều có signoff ghi lời ủy quyền. Lượt nhập §7 đóng `O-05` và bổ sung `O-03`/`O-15`.
 Xem [các điểm đã chốt](#đã-chốt-khi-rà-soát-1111) và [các điểm còn mở](#còn-mở-hoặc-cần-rà-tiếp).
 
+Quyền sở hữu sau lượt #656 nằm ở [bản đồ đặc tả](../references/specification-ownership.md). Bảng kiểm kê dưới đây giữ phạm vi của từng lượt cutover tại SHA đã nêu.
+
 ## Quyền sở hữu và kiểm kê
 
 | Nguồn tại SHA trên | ID hoặc phạm vi và nơi dùng | Xử lý trong PR | Điểm còn rà |

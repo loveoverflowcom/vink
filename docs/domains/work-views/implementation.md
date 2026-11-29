@@ -40,20 +40,7 @@ revision hay signoff mới; người tiếp tục tra lại.
 
 ## 3. Mức triển khai theo yêu cầu
 
-| ID | Mức hiện tại | Issue sở hữu | Ghi chú |
-| --- | --- | --- | --- |
-| VIEW-01 | Kiểm tại lúc ghi: `core` + PostgreSQL (#341). Ngưỡng 5s + điểm phát Reader + HTTP intake: PR1 (#343) | #343 (ngưỡng 5s, điểm phát, HTTP), #341 (kiểm tại lúc ghi) | Điểm hiển thị: `ReaderResponse::Published` → `PublicationView`; ngưỡng dùng chung `WORK_VIEW_MIN_VISIBLE_MS = 5_000` trong `vink-work-view-policy`. Hủy khi rời/unmount/đổi bài/đổi revision thực sự/mất công khai/đổi authority phiên; chờ foreground khi tab nền (OQ-3B); không tự đếm khi cập nhật nền từ trang ẩn/rút (OQ-3A). |
-| VIEW-02 | PR1 (#343) | #343 | No-JS không đếm theo luật. `is_speculative` (HTTP) + `!document.prerendering` (client). |
-| VIEW-03 | `core` + PostgreSQL (#341) | #341 | Cửa sổ trượt neo tại lượt được tính; đúng 24 giờ vẫn chặn. Receipt theo sự kiện tách khỏi cửa sổ. |
-| VIEW-04 | `core` + PostgreSQL (#341); cookie `__Host-vink_guest` ở PR1 (#343) | #341, #343 (cấp cookie) | `GuestToken` UUID v4, thời hạn 24 giờ cố định, không làm mới. |
-| VIEW-05 | `core` + PostgreSQL (#341) | #341 | So principal với `works.owner_id` tại lúc ghi; client hủy nếu đổi authority phiên. |
-| VIEW-06 | Khóa ghi: `core` + PostgreSQL (#341). Đọc: `persistence-api` (#342) | #341 (khóa ghi), #342 (đọc không reset) | Mọi bảng khóa theo `WorkId`; revision chỉ là căn cứ ghi trong receipt. Đọc không nhìn revision. |
-| VIEW-07 | `persistence-api` (#342) + `web` (#514) | #342, #514 | Chỉ `GET /api/v1/author/works` của phiên chủ; không API công khai; D-01 thứ tự Thấm → Nhận xét → Lượt xem; D-02 bỏ hẳn nút “Đọc” trên Bàn viết. |
-| VIEW-08 | Phía ghi: `core` + PostgreSQL (#341). Đọc: `persistence-api` (#342) + `web` (#514) | #342 (đọc), #341 (không tăng khi hết công khai), #514 (hiển thị lịch sử) | Tổng không bao giờ giảm khi ẩn/rút (`OQ-1 = A`, kiểm PostgreSQL). Admin gỡ cả bài (`OQ-4`): luật đọc theo `WorkId` không nhìn lifecycle, nhưng chưa có route admin nên chưa có ca runtime (`CONDITIONAL_DEFERRED`, §13). |
-| VIEW-09 | Mốc lưu ở `work_view_counting` (#341). Dữ liệu nhãn: `persistence-api` (`counted_since`, #342). Nhãn hiển thị: `web` (#514) | #342, #514 | Không backfill; mốc là lần quyết định sự kiện đầu tiên; hiển thị “Tính từ dd/mm/yyyy” theo `Asia/Ho_Chi_Minh`. |
-| VIEW-10 | Idempotency: `core` + PostgreSQL (#341). Retry hữu hạn: `web` (#343) | #343 (retry), #341 (idempotency) | Kỳ vọng khoảng 1 phút, không SLA. Retry cùng UUIDv7 trong tab; lỗi thống kê không cản đọc. |
-| VIEW-11 | `core` + PostgreSQL + `vink-worker` (#341); xóa theo tài khoản tác giả: `persistence-api` (#550) | #341, #550 (xóa tài khoản), PR có route xóa tác phẩm (`OQ-2`) | Ba loại dữ liệu; cửa sổ và receipt xóa sau 24 giờ (chu kỳ dọn mỗi giờ). `erase_work` chạy trong giao dịch fence xóa tài khoản (§13). Route xóa tác phẩm: `CONDITIONAL_DEFERRED`. |
-| VIEW-12 | Trạng thái dữ liệu: `persistence-api` (`views.state`, #342). UI + copy + dialog giải thích: `web` (#514) | #342 (dữ liệu), #514 (hiển thị & UX-01..10) | Giải thích `UX-07` (`#views-explainer`) lấy ngưỡng từ cùng nguồn `vink-work-view-policy`. |
+[Đọc bảng theo yêu cầu và nguồn kiểm chứng](README.md#trien-khai).
 
 ## 4. Bản đồ P/CHOICE sang issue và kế hoạch 2 PR
 

@@ -1,0 +1,164 @@
+schema_version = 1
+title = "Ghi nhận văn học"
+scope = "Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Ghi nhận văn học."
+decision_domains = ["endorsement"]
+
+[[section]]
+kind = "requirement"
+title = "12. Literary endorsement (LVE)"
+context = "../../product/requirements.md#12-literary-endorsement-lve"
+
+[[section.requirement]]
+id = "LVE-FR-01"
+title = "Quyền ghi nhận đúng đối tượng"
+statement = "Actor có capability thật chọn/bỏ một tín hiệu tích cực cho work theo revision, root hoặc flat reply; chặn self endorsement"
+implementation_scope = "Pure decision; authority thật chưa có"
+
+[[section.requirement]]
+id = "LVE-FR-02"
+title = "Phân biệt số thật và dữ liệu chưa có"
+statement = "Aggregate có nguồn tách own state; unavailable khác 0"
+implementation_scope = "Checked count + visibility seam; query/read adapter để sau"
+
+[[section.requirement]]
+id = "LVE-FR-03"
+title = "Gửi lại ý định chọn hoặc bỏ"
+statement = "Desired state, không toggle; retry/duplicate/lệnh đến muộn không nhân hiệu ứng hoặc hồi sinh intent cũ"
+implementation_scope = "Every accepted intent tăng order, receipt exact payload; UI/session/ACK để sau"
+
+[[section.requirement]]
+id = "LVE-FR-04"
+title = "Gắn ghi nhận với bản văn"
+statement = "Truy vết văn bản được ghi nhận, không tự chuyển qua rewrite"
+implementation_scope = "Work neo immutable RevisionId; comment original identity, edit unsupported. 10/11/2026: khi mở sửa bình luận (COM-10), “Hữu ích” neo revision được ghi nhận (đề xuất, O-06)"
+
+[[section.requirement]]
+id = "LVE-FR-05"
+title = "Kiểm quyền ở mọi đường đọc và ghi"
+statement = "Read/write/summary/cursor giữ visibility; không leak draft/pending/withdrawn"
+implementation_scope = "Guard/count projection + private own-removal; I/O để sau"
+
+[[section.requirement]]
+id = "LVE-FR-06"
+title = "Thứ tự bình luận và phản hồi"
+statement = "Root ranking cần policy/capability thật; replies giữ chronology và hai tầng"
+implementation_scope = "Ranking OPEN, không đổi thứ tự discussion. 10/11/2026: xếp hạng **tác phẩm** theo “Đánh giá cao” có policy riêng (RANK/TOP); thứ tự bình luận không đổi"
+
+[[section.requirement]]
+id = "LVE-FR-07"
+title = "Ranh giới với cảm xúc và lưu bài"
+statement = "Endorsement độc lập emotion/bookmark/report; không nhập policy reaction, không đổi COM-07"
+implementation_scope = "Module riêng; close text không chặn endorsement"
+
+[[section.requirement]]
+id = "LVE-FR-08"
+title = "Phản hồi trạng thái và trợ năng"
+statement = "UI có default/selected/pending/uncertain/rejected/unavailable/disabled-reason, keyboard/focus/text200%/reduced motion"
+implementation_scope = "Ngoài PR1, giữ yêu cầu epic"
+
+[[section.requirement]]
+id = "LVE-FR-09"
+title = "Nguồn ghi và phục hồi số liệu"
+statement = "Canonical source, rebuild/reconciliation và policy abuse/retention có owner/version; RAM không là durable authority"
+implementation_scope = "Delta/checks + transaction contract; retention/account lifecycle OPEN"
+
+[[section.requirement]]
+id = "LVE-FR-10"
+title = "Điều kiện dùng trong sản phẩm"
+statement = "Fixture/skeleton không giả success; production cần auth/authority/persistence thật"
+implementation_scope = "Không route/store giả; epic AC-03 chỉ PARTIAL"
+
+[[section]]
+kind = "use_case"
+title = "Tình huống ghi nhận"
+context = "../../product/requirements.md#12-literary-endorsement-lve"
+
+[[section.requirement]]
+id = "LVE-UC-01"
+title = "Khách đọc theo quyền"
+statement = "Khách đọc có visibility; không giả đăng nhập/vote thành công"
+
+[[section.requirement]]
+id = "LVE-UC-02"
+title = "Xác nhận đúng bản tác phẩm"
+statement = "Chọn work đúng revision, chỉ confirmed sau durable outcome/readback"
+
+[[section.requirement]]
+id = "LVE-UC-03"
+title = "Chọn đúng bình luận"
+statement = "Root/reply đổi đúng target, không cộng lên parent/work, giữ hai tầng"
+
+[[section.requirement]]
+id = "LVE-UC-04"
+title = "Lặp thao tác chọn hoặc bỏ"
+statement = "Bỏ/lặp thao tác không nhân delta; accepted same-state vẫn ghi fence"
+
+[[section.requirement]]
+id = "LVE-UC-05"
+title = "Phản hồi đến muộn"
+statement = "Pending serialize/coalesce/confirmation và ACK cũ không đè intent mới (UI sau)"
+
+[[section.requirement]]
+id = "LVE-UC-06"
+title = "Mất xác nhận từ máy chủ"
+statement = "Mất ACK là uncertain; cùng key/payload replay lịch sử tách current state"
+
+[[section.requirement]]
+id = "LVE-UC-07"
+title = "Thao tác từ nhiều thiết bị"
+statement = "Multi-tab/máy: accepted-order CAS; stale không tự thắng; không hứa latest creation intent xuyên thiết bị"
+
+[[section.requirement]]
+id = "LVE-UC-08"
+title = "Đổi phiên hoặc chuyển trang"
+statement = "Đổi actor/session/route không áp ACK/read cũ vào scope mới (consumer sau)"
+
+[[section.requirement]]
+id = "LVE-UC-09"
+title = "Ẩn hoặc thu hồi đối tượng"
+statement = "Hide/delete/withdraw kiểm tại commit/read; own removal riêng tư không hồi sinh target"
+
+[[section.requirement]]
+id = "LVE-UC-10"
+title = "Công khai bản chỉnh sửa"
+statement = "Publication revision mới có relation/count riêng; không tự chuyển endorsement"
+
+[[section.requirement]]
+id = "LVE-UC-11"
+title = "Ngăn tự ghi nhận"
+statement = "Chặn vote own target; work author không có quyền sửa/xóa vote của người khác"
+
+[[section.requirement]]
+id = "LVE-UC-12"
+title = "Đóng và mở lại bình luận"
+statement = "Đóng bình luận chỉ chặn text COM-07; endorsement theo capability/visibility riêng; reopen không reset"
+
+[[section.requirement]]
+id = "LVE-UC-13"
+title = "Thứ tự và phân trang thảo luận"
+statement = "Root sorting/cursor/epoch/refresh cần policy; replies chronological (ngoài PR1)"
+
+[[section.requirement]]
+id = "LVE-UC-14"
+title = "Lỗi đọc dữ liệu"
+statement = "DB/network/summary lỗi không biến thành 0/confirmed hay làm mất góp ý"
+
+[[section.requirement]]
+id = "LVE-UC-15"
+title = "Chống lạm dụng theo thẩm quyền"
+statement = "Abuse/limits có owner, actor server-derived; không suy gian lận từ IP/đồng quan điểm (policy sau)"
+
+[[section.requirement]]
+id = "LVE-UC-16"
+title = "Nút ghi nhận dùng được với trợ năng"
+statement = "Accessible name/pressed/busy không chỉ màu/hover; focus ổn (UI sau)"
+
+[[section.requirement]]
+id = "LVE-UC-17"
+title = "Xóa tài khoản và dựng lại số liệu"
+statement = "Account removal/quarantine/rebuild không đếm trùng/hồi sinh vote; retention/effectiveness cần policy riêng"
+
+[[section.requirement]]
+id = "LVE-UC-18"
+title = "Góp ý chi tiết là tự nguyện"
+statement = "Không bắt viết luận để vote; facets/rubric nếu mở là tự nguyện, không là ACL"

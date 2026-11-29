@@ -17,6 +17,7 @@ Tra đường dẫn trong issue hoặc PR cũ qua [bản đối chiếu đườn
 | Tài liệu | Câu hỏi được giải quyết |
 | --- | --- |
 | [Vision](product/vision.md) | Vink tồn tại để làm gì và trải nghiệm nào đáng đầu tư? |
+| [Yêu cầu theo miền](domains/README.md) · [Nguồn và cách tra](references/specification-ownership.md) | Bản đọc theo ID, hiệu lực quyết định, giới hạn và bằng chứng |
 | [Requirements](product/requirements.md) | Phạm vi, yêu cầu có ID và tiêu chí nghiệm thu |
 | [Kho quyết định TOML](decisions/README.md) | Quyết định nào đang có hiệu lực, revision nào đang chờ signoff? |
 | [Tech stack](architecture/technology-stack.md) | Chọn công nghệ nào, vì sao và khi nào đổi hướng? |

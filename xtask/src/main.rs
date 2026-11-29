@@ -73,6 +73,7 @@ usage: cargo xtask <command>
   verify all             quick, discussion, expressions, postgres and web in order
   verify changed [--plan]
                          select (and run) the xtask checks a Git diff needs; see --help
+  specification --help   browse typed requirements, decision scope and evidence
   decision --help        inspect, compare and propose versioned decisions
   ui-tokens [--check]    regenerate UI token CSS/Rust/Kotlin from packages/ui-system/shared
                          (--check: write nothing, fail on missing or drifted output)
@@ -159,6 +160,7 @@ fn main() -> ExitCode {
     if !matches!(
         args.as_slice(),
         ["decision", ..]
+            | ["specification", ..]
             | ["doctor"]
             | ["build"]
             | ["build", "--release"]
@@ -193,6 +195,11 @@ fn main() -> ExitCode {
         None
     };
     match args.as_slice() {
+        ["specification", commands @ ..] => finish(decision::specification::run(
+            &root(),
+            commands,
+            &mut std::io::stdout().lock(),
+        )),
         ["decision", commands @ ..] => finish(decision::run(
             &root(),
             commands,

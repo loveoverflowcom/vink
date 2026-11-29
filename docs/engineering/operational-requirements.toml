@@ -1,0 +1,27 @@
+schema_version = 1
+title = "Vận hành và phục hồi"
+scope = "Các yêu cầu vận hành mô tả khả năng phục hồi, sao lưu và quan sát cần được nghiệm thu."
+decision_domains = []
+
+[[section]]
+kind = "requirement"
+title = "8. Xác thực, dữ liệu và vận hành"
+context = "../product/requirements.md#8-xác-thực-dữ-liệu-và-vận-hành"
+
+[[section.requirement]]
+id = "OPS-01"
+title = "Giao dịch publication/outbox và job có thể phục hồi"
+priority = "Must — Pilot"
+acceptance = "Rollback không để pointer và event lệch; worker chết thu hồi lease được; reprocess không làm đăng lại bài đã rút hoặc phát lại quyết định cũ"
+
+[[section.requirement]]
+id = "OPS-02"
+title = "Backup/restore và export có phạm vi rõ"
+priority = "Must — Pilot"
+acceptance = "Có bản backup thử, phục hồi trên môi trường tách biệt và đối chiếu tác phẩm, revisions, publication, mapping và jobs; giữ rollback/recovery không làm mất quyền kiểm soát"
+
+[[section.requirement]]
+id = "OPS-03"
+title = "Quan sát độ trễ, chi phí và khả năng vận hành"
+priority = "Must — Beta"
+acceptance = "Có dashboard/log đủ biết tuổi hàng đợi, job lỗi, provider cost và backlog; người phụ trách và ngân sách được xác định; chưa có benchmark thì không gắn nhãn “đạt SLA”"

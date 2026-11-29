@@ -70,13 +70,7 @@ Không chạy Quint, Kani, PostgreSQL, HTTP hay benchmark trong S01; chúng thu�
 | `domain/reputation/entitlement.rs` | `apply(record, cause, facts, periods)`: so effective đã lưu với facts đọc lại; Community/Neutral/Terminal/Maturity → delta hiện hành và hai bước credit. Caller áp maturity trước sự kiện sau ngưỡng của cùng actor. |
 | `domain/reputation/board.rs` | `rating_admits`, `qualify_growth` (≥ 3 actor net dương, gom theo actor), `RatingKey`/`GrowthKey`. |
 
-| Lệnh | Kết quả | Boundary |
-| --- | --- | --- |
-| `cargo test -p vink-app --lib -- domain::reputation` | PASS 23 test, gồm 2 063 golden vectors | unit/golden |
-| `cargo xtask verify discussion` | PASS; model `behavior/reputation/reputation.qnt` typecheck + 1 000 mẫu × 40 bước, 5 kịch bản, 2 negative control, replay Rust | model + replay |
-| `cargo kani --harness domain::reputation::proofs::*` | 3/3 SUCCESSFUL | kani |
-| `cargo clippy -p vink-app --lib --tests -- -D warnings` | PASS | lint |
-| `cargo xtask verify quick`, `cargo xtask verify kani` (toàn lane) | NOT_RUN: dừng theo yêu cầu chủ sản phẩm, chờ verify lại | — |
+[Đọc bảng theo yêu cầu và nguồn kiểm chứng](README.md#bang-chung).
 
 Bộ sinh golden phải xử lý chính xác lũy thừa của 11: Decimal 60 chữ số cho f(1 610 500) = 4,999…9 và làm
 `floor` hụt một micro; đường Rust và `qualify.py` đều tính các điểm này bằng số nguyên.

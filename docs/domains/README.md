@@ -1,6 +1,6 @@
 # Tài liệu theo miền
 
-Mỗi thư mục tập hợp đặc tả, thiết kế và bằng chứng triển khai của cùng một miền. Cột quyết định dẫn tới các proposal để đọc trực tiếp trên GitHub. Dùng `cargo xtask decision query --domain DOMAIN` để tra cả revision nhập và trạng thái có hiệu lực. [Quy tắc signoff và lịch sử](../decisions/README.md).
+Mỗi thư mục tập hợp đặc tả, thiết kế và bằng chứng triển khai của cùng một miền. README của miền trình bày các yêu cầu bằng tiếng Việt và phân biệt revision mới nhất với revision có hiệu lực. [Quy tắc nguồn và bằng chứng](../references/specification-ownership.md). Cột quyết định dẫn tới các proposal để đọc trực tiếp trên GitHub. Dùng `cargo xtask decision query --domain DOMAIN` để tra cả revision nhập và trạng thái có hiệu lực. [Quy tắc signoff và lịch sử](../decisions/README.md).
 
 | Miền | Hồ sơ quyết định |
 | --- | --- |
