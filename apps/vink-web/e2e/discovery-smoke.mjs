@@ -188,10 +188,10 @@ export async function discoveryReading(page, { args, check, textContrast }) {
           gaps: [brand.left-launcher.right],
           size: [launcher.width, launcher.height, filter.width, filter.height],
           radius: getComputedStyle(launcherEl).borderTopLeftRadius,
-          label: input.labels[0].textContent==='Tìm theo tên hoặc tác giả'};
+          label: input.labels[0].textContent};
       })()`);
       const gap = wide ? 12 : 8, side = wide ? 56 : 48;
-      check(header.order && header.closed && header.title && header.row && header.label &&
+      check(header.order && header.closed && header.title && header.row && header.label === 'Tìm tác phẩm hoặc tác giả' &&
         header.gaps.every(value => Math.abs(value - gap) <= 1) && header.size.every(value => Math.abs(value - side) < 1) &&
         header.radius === (wide ? '16px' : '14px'),
         '#404 header: page title left, search and logo in header, filter trailing the modes above results ' + [theme,width,JSON.stringify(header)].join('/'));
