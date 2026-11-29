@@ -54,6 +54,94 @@ Năm AC đã được kiểm trên corpus ngắn và corpus 200.000 đoạn. Med
 đã đo normal reload, mở lại tab, mở lại trình duyệt, Back, hard reload và SPA trên release live
 `e9872556`, kèm so sánh với Cantos, phân rã TTFB theo chặng và đối chứng nén cục bộ.
 
+## Khởi tạo WASM khi mở lại (#490)
+
+Lab ngày 29/11/2026 dùng `512f1f858f7a8fbaa71fc033a4ffe7d362a521b4`, `cargo xtask build web
+--release` (Rust 1.99.1, wasm-bindgen 0.2.129) và App SSR thật với PostgreSQL 17.12 scratch.
+Đo khách tại `/` trên Chrome Headless Shell 158.0.8127.88, V8 15.8.62.31, viewport 390 × 844
+DPR 3, CPU CDP 4×, HTTP identity loopback. Các biến thể dùng cùng App và JS, thay đúng
+`vink_bg.wasm` sau wasm-bindgen. Mỗi mẫu dùng profile mới, mở trang, đóng tab rồi mở tab mới,
+sau đó thoát Chrome bình thường và mở lại Chrome với cùng profile. Proxy fixture phục vụ
+WASM với `application/wasm`, ETag theo SHA-256 và `Cache-Control: public, max-age=31536000, immutable`.
+
+| Đầu ra | WASM thô (byte) | Brotli q11 (byte) | Code section (byte) | Thân hàm |
+| --- | ---: | ---: | ---: | ---: |
+| wasm-bindgen hiện hành | 9.829.538 | 1.934.330 | 8.965.817 | 69.965 |
+| Binaryen 133 `-Oz` | 8.434.762 | 2.118.491 | 7.629.036 | 34.040 |
+| Binaryen 133 `-O2` | 8.938.032 | 2.118.877 | 8.133.223 | 33.319 |
+| Binaryen 133 `--duplicate-function-elimination` | 9.727.515 | 1.920.040 | 8.866.530 | 67.547 |
+
+Brotli q11 đo offline bằng `node:zlib`. Timing dùng bản identity để so sánh cùng đường
+khởi tạo. Thời điểm hydrated là lúc quan sát `data-hydrated` trên `<html>`; long task Σ
+tính phần giao với khoảng FCP → marker. `instantiateStreaming` đo từ lệnh gọi đến
+lúc promise hoàn tất. Chrome ghi cache byte qua CDP riêng với event biên dịch V8.
+
+Các median dưới đây tính bằng ms, trên 6 profile mỗi biến thể, thứ tự lượt chạy đảo
+giữa hai block. Cả 36 lượt mở lại dùng byte WASM từ disk cache (`fromDiskCache`, `transferSize=0`).
+
+| Ca | Đầu ra | FCP | Hydrated | Long task Σ | Instantiate streaming |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Mở lại tab | wasm-bindgen | 192 | 1.007,7 | 791,6 | 182,9 |
+| | `-Oz` | 188 | 822,3 | 609,6 | 164,5 |
+| | `-O2` | 198 | 959,5 | 645,7 | 143,3 |
+| Mở lại trình duyệt | wasm-bindgen | 178 | 876,3 | 637,7 | 195,5 |
+| | `-Oz` | 204 | 951,5 | 712,6 | 109,7 |
+| | `-O2` | 214 | 925,1 | 518,4 | 127,4 |
+
+Hai trace mỗi biến thể bắt đầu trước navigation. Trước marker, `-O2` giảm số sự kiện
+`wasm.CompileLazy` trên main thread từ 6.505 xuống 2.727 ở cả hai ca mở lại. Khi mở lại
+trình duyệt, tổng thời gian của các sự kiện này là 342–349 ms ở baseline và 196–265 ms với `-O2`.
+Mỗi biến thể có `wasm.SerializeModule` ở hai lượt cold và hai lượt mở lại tab. Không quan sát
+được `wasm.Deserialize` trong sáu trace mở lại trình duyệt ở cấu hình mặc định. Tình trạng ghi
+và đọc code cache bền vững vẫn chưa xác định. [Tài liệu code cache của V8](https://v8.dev/blog/wasm-code-caching)
+
+Chênh lệch giữa hai block khá lớn. Với `-O2`, median long task Σ giảm khoảng 18–19% khi
+gộp mẫu, còn median hydrated khi mở lại trình duyệt tăng 49 ms và bản Brotli q11 tăng 9,5%.
+`-Oz` làm long task Σ ở ca mở lại trình duyệt tăng 75 ms. Pass loại hàm trùng có đối chứng
+riêng, 4 profile mỗi bên. Hydrated tăng từ 924,1 lên 986,1 ms khi mở lại tab và từ 937,5 lên
+1.052,3 ms khi mở lại trình duyệt. Bằng chứng hiện tại phù hợp để ưu tiên đo lại `-O2` trên
+Android thật trước khi chọn cấu hình phát hành. [Issue #490](https://github.com/loveoverflowcom/vink/issues/490)
+
+Kiểm lại 10 mẫu mobile của #473 ở release `e9872556`: cộng mọi long task trong lượt tải cho median
+604,0 ms khi mở lại tab và 566,5 ms khi mở lại trình duyệt. Cắt từng long task về khoảng FCP →
+hydrated như #490 cho 587,7 và 551,8 ms. Hai release, môi trường mạng và CPU khác nhau.
+[Fixture và cách tổng hợp #473](https://github.com/loveoverflowcom/vink/tree/85ef64f8e492a90b8e0fb1fac3d1b3e99885670d/docs/development/evidence/web-reload-473)
+
+### Đối chứng trên Mac mini sau #687
+
+Lượt Mac dùng source ứng dụng `676ec90260ec58ff0673f39b3cac642a87af46b8`, macOS 15.6,
+Apple M4, Chrome 158.0.8127.89 và PostgreSQL 17.11. Build release một lần với Rust 1.99.1
+và wasm-bindgen 0.2.129. Proxy loopback thay riêng WASM bằng đầu ra Binaryen 133 `-O2`.
+Khách mở `/`, 390 × 844, DPR 3, CPU CDP 4×. Hai block chạy baseline → O2 rồi O2 → baseline,
+hai profile mới mỗi biến thể trong từng block. Trace lấy riêng hai profile mỗi biến thể.
+Máy còn Firefox chạy nền. Các median dưới đây chỉ so trong lượt Mac.
+
+| Đầu ra | WASM thô (byte) | Brotli q11 (byte) | Code section (byte) | Thân hàm |
+| --- | ---: | ---: | ---: | ---: |
+| wasm-bindgen | 10.109.377 | 1.986.874 | 9.237.685 | 71.894 |
+| `-O2` | 9.192.412 | 2.184.627 | 8.380.654 | 34.147 |
+
+| Ca | Đầu ra | FCP (ms) | Hydrated (ms) | Long task Σ (ms) | Instantiate streaming (ms) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Mở lại tab | wasm-bindgen | 138 | 438,50 | 278,10 | 78,50 |
+| | `-O2` | 132 | 354,80 | 196,30 | 40,95 |
+| Mở lại trình duyệt | wasm-bindgen | 136 | 417,80 | 262,70 | 73,15 |
+| | `-O2` | 134 | 346,15 | 193,05 | 40,05 |
+
+Cả 16 lượt mở lại của ma trận timing lấy byte WASM từ disk cache, transfer bằng 0.
+Trước marker, main thread ghi 6.590 lần `wasm.CompileLazy` với baseline và 2.752 lần với
+`-O2` trong từng trace mở lại. Cả hai biến thể xuất hiện `v8.wasm.compiledModule` cho
+`/pkg/vink_bg.wasm`, `wasm.SerializeModule` và `v8.wasm.cachedModule` khi prime.
+Đã bật `disabled-by-default-devtools.timeline`. Bốn trace mở lại Chrome đều ghi streaming,
+không ghi `moduleCacheHit`, `moduleCacheInvalid`, `moduleCacheInvalidDigest` hay `wasm.Deserialize`.
+CDP báo không tìm thấy histogram `V8.WasmCodeCaching`. Việc metadata đã được ghi bền và lý do
+Chrome không dùng lại vẫn chưa xác định.
+
+Trên M4, cả hai block đều giảm long task với `-O2`. Brotli q11 tăng 197.753 byte (10,0%);
+ở lab Linux cũ, median hydrated khi mở lại trình duyệt còn tăng. Android thật chưa chạy.
+Giữ cấu hình phát hành hiện hành cho tới khi có phép đo cùng điều kiện trên thiết bị đích.
+[Phương pháp, phiên bản và bằng chứng PR #674](https://github.com/loveoverflowcom/vink/pull/674)
+
 ## Bàn viết sau hydration (#492)
 
 Ngày 29/11/2026 đo build release SSR (`cargo xtask build web --release`) với App và PostgreSQL
