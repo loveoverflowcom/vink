@@ -911,7 +911,7 @@ pub async fn backfill(
         .await
         .map_err(classify)?;
     lock(&mut tx).await?;
-    let active: bool = sqlx::query_scalar("SELECT active FROM reputation_activation")
+    let active: bool = sqlx::query_scalar("SELECT active FROM reputation_activation FOR SHARE")
         .fetch_one(&mut *tx)
         .await
         .map_err(classify)?;

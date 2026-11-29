@@ -141,6 +141,21 @@ người nhận hoặc correction làm hết hiệu lực generation cũ ngay tr
 Worker dựng lại cả quần thể theo quyền hiện hành. Hết hạn theo lịch Việt Nam sau 52 tuần
 hoặc 12 tháng đã đóng. Mỗi lượt dọn có giới hạn số dòng.
 
+Khi nâng từ S04, dừng worker S04 trước khi migrate, rồi khởi động worker S05. Producer đang
+bật tiếp tục ghi outbox trong lúc chuyển phiên bản. Worker cũ không ghi delta log. Mốc đầu của
+từng lịch là boundary đầy đủ đầu tiên tại hoặc sau cả readiness và `history_from`.
+`reputation_statistics_coverage.history_until` ghi lần producer dừng sau backfill. Bật lại
+producer vẫn cần khôi phục coverage trước khi công bố kỳ giao hoặc nằm sau khoảng thiếu.
+Nếu S04 đã sẵn sàng nhưng thiếu bằng chứng thứ tự các lần tắt cũ, migration giữ mốc tắt sớm nhất.
+
+Khi thứ tự authority tiến nhưng timestamp lùi qua boundary và làm đổi credit hoặc điểm,
+`reputation_period_gaps` ghi các kỳ còn retention có kết quả chưa xác định trên từng lịch.
+Reader S06 cần kiểm coverage, gap, `stale`, visibility của generation và quyền hiện hành
+trước limit/cursor. Kỳ thiếu chứng cứ trả `incomplete`. DEL-05 của actor giữ credit lịch sử
+khi được phép nhưng loại actor khỏi ngưỡng Q43. Xóa người nhận, correction hoặc reconcile
+sửa drift vô hiệu hóa bảng chịu ảnh hưởng. Rollback khi worker dừng, producer đã tắt, theo
+thứ tự `20261210010000` rồi `20261210000000`.
+
 ## 5. Acceptance của epic theo lát
 
 | AC (#600) | Lát chịu trách nhiệm |

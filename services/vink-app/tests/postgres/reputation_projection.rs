@@ -705,3 +705,33 @@ async fn active_week_does_not_credit_the_partial_month_or_its_held_baseline(pool
         .unwrap()
     );
 }
+
+// A cutover transaction can obtain an earlier transaction clock but acquire the activation
+// row only after backfill commits. Its audit timestamp alone cannot establish commit order.
+#[sqlx::test(migrations = "./migrations")]
+async fn stop_with_older_transaction_clock_fences_a_committed_backfill(pool: PgPool) {
+    setup(&pool, 1).await;
+    activate(&pool).await;
+    let mut operator = pool.begin().await.unwrap();
+    let before: OffsetDateTime = sqlx::query_scalar("SELECT now()")
+        .fetch_one(&mut *operator)
+        .await
+        .unwrap();
+    let done = projection::backfill(&pool, true).await.unwrap().unwrap();
+    assert!(done.ready_at > before);
+    // Same lock, flag and audit writes as set_activation, with the transaction held above.
+    sqlx::raw_sql("SELECT active FROM reputation_activation FOR UPDATE;
+        UPDATE reputation_activation SET active=false,changed_at=now();
+        INSERT INTO reputation_activation_changes(active,epoch,note) VALUES(false,1,'concurrent stop')")
+        .execute(&mut *operator).await.unwrap();
+    operator.commit().await.unwrap();
+    reputation::set_activation(&pool, true, "resume after a coverage gap")
+        .await
+        .unwrap();
+    let gap: OffsetDateTime =
+        sqlx::query_scalar("SELECT history_until FROM reputation_statistics_coverage")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(gap, before);
+}

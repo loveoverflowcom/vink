@@ -85,16 +85,21 @@ async fn full_population_rebuild_and_immutable_snapshots(pool: PgPool) {
     assert!(refresh(&pool, false).await.unwrap().unwrap().rebuilt >= 1);
     assert_eq!(board().await.unwrap()[0], Uuid::from_u128(2));
 
-    // Reconcile repairs this visible recipient's artificial profile drift. The previous closed
-    // result must cease to be current as soon as the repair commits.
-    sqlx::query("DELETE FROM reputation_current_log")
-        .execute(&pool)
-        .await
-        .unwrap();
+    // Only the first recognition (accepted exactly at end) is backed by a live entitlement.
+    // Reconcile must repair the other profiles and invalidate the closed rating built from them.
+    sqlx::query(
+        "INSERT INTO reputation_entitlements(component,actor_id,target_id,work_id,recipient_id,
+        effective,terminal,week_state,month_state)
+        SELECT component,actor_id,target_id,target_id,recipient_id,true,false,'burned','burned'
+        FROM reputation_current_log",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
     let drift = vink_app::persistence::reputation_projection::reconcile(&pool, true)
         .await
         .unwrap();
-    assert_eq!(drift.len(), 212);
+    assert_eq!(drift.len(), 211);
     assert!(refresh(&pool, false).await.unwrap().unwrap().rebuilt >= 1);
     assert!(board().await.unwrap().is_empty());
 }
@@ -184,6 +189,9 @@ async fn measure_statistics_worker(pool: PgPool) {
     let started = Instant::now();
     let mut applied = false;
     let mut rebuilt = false;
+    let rebuild_marker = Uuid::new_v4();
+    let mut rebuild_accepted: Option<OffsetDateTime> = None;
+    let mut rebuild_lag_ms = None;
     loop {
         assert!(worker.0.try_wait().unwrap().is_none(), "worker exited");
         if !applied {
@@ -212,6 +220,25 @@ async fn measure_statistics_worker(pool: PgPool) {
                 applied = true;
             }
         }
+        if applied && !rebuilt && rebuild_accepted.is_none() {
+            // Insert from a second connection while the closed-rating rebuild is reading its
+            // full population. The observer adds no delay or artificial lock to the worker.
+            rebuild_accepted = sqlx::query_scalar("INSERT INTO reputation_events
+                (kind,activation_epoch,accepted_at,work_id,work_public)
+                SELECT 'work',1,clock_timestamp(),$1,true WHERE EXISTS (
+                    SELECT FROM pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid()
+                    AND state='active' AND query LIKE '%FROM reputation_profiles p%'
+                    AND query LIKE '%LEFT JOIN reputation_current_log%') RETURNING accepted_at")
+                .bind(rebuild_marker).fetch_optional(&pool).await.unwrap();
+        }
+        if let Some(at) = rebuild_accepted
+            && rebuild_lag_ms.is_none()
+        {
+            let observed: Option<OffsetDateTime> = sqlx::query_scalar(
+                "SELECT clock_timestamp() FROM reputation_work_facts WHERE work_id=$1 AND work_public",
+            ).bind(rebuild_marker).fetch_optional(&pool).await.unwrap();
+            rebuild_lag_ms = observed.map(|seen| (seen - at).whole_milliseconds());
+        }
         if applied && !rebuilt {
             rebuilt = sqlx::query_scalar(
                 "SELECT version>=2 AND NOT stale FROM reputation_periods
@@ -236,6 +263,9 @@ async fn measure_statistics_worker(pool: PgPool) {
             .bind(week).fetch_all(&pool).await.unwrap();
         if generations.len() >= 2 {
             assert!(applied && rebuilt);
+            println!(
+                "rebuild_marker_accepted={rebuild_accepted:?} applied_lag_upper_ms={rebuild_lag_ms:?}"
+            );
             let (first, second) = (generations[0], generations[1]);
             assert_eq!(
                 (first.0, second.0, first.2, second.2, first.3, second.3),
@@ -251,11 +281,13 @@ async fn measure_statistics_worker(pool: PgPool) {
             started.elapsed() < Duration::from_secs(750),
             "two worker generations not observed"
         );
-        tokio::time::sleep(if applied {
-            Duration::from_secs(1)
-        } else {
-            Duration::from_millis(25)
-        })
+        tokio::time::sleep(
+            if rebuilt && (rebuild_accepted.is_none() || rebuild_lag_ms.is_some()) {
+                Duration::from_secs(1)
+            } else {
+                Duration::from_millis(25)
+            },
+        )
         .await;
     }
     let _ = std::process::Command::new("kill")
@@ -538,4 +570,76 @@ async fn correction_restates_closed_rating_after_actor_retirement(pool: PgPool) 
     );
     assert!(refresh(&pool, false).await.unwrap().unwrap().rebuilt >= 1);
     assert!(!visible().await.unwrap());
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn equal_growth_from_three_and_four_actors_has_the_same_score_payload(pool: PgPool) {
+    population(&pool, 6).await;
+    let now = OffsetDateTime::now_utc();
+    let week = period_of(Calendar::Week, now).get();
+    let month = period_of(Calendar::Month, now).get();
+    sqlx::query("UPDATE reputation_readiness SET ready_at=$1, week_start=$2, month_start=$3")
+        .bind(now)
+        .bind(week)
+        .bind(month)
+        .execute(&pool)
+        .await
+        .unwrap();
+    for (recipient, actors) in [(5, [1, 1, 2, 3]), (6, [1, 2, 3, 4])] {
+        for actor in actors {
+            sqlx::query("INSERT INTO reputation_ledger(calendar,period,component,actor_id,target_id,recipient_id,net)
+                VALUES('month',$1,'impact',$2,$3,$4,1)")
+                .bind(month).bind(Uuid::from_u128(actor)).bind(Uuid::new_v4()).bind(Uuid::from_u128(recipient))
+                .execute(&pool).await.unwrap();
+        }
+    }
+    refresh(&pool, false).await.unwrap();
+    let rows:Vec<(Uuid,Value)>=sqlx::query_as("SELECT principal_id,
+        to_jsonb(e) - ARRAY['calendar','period','generation','board','rank','principal_id']
+        FROM reputation_board_entries e WHERE calendar='month' AND period=$1 AND board='growth' ORDER BY rank")
+        .bind(month).fetch_all(&pool).await.unwrap();
+    assert_eq!(
+        rows,
+        vec![
+            (Uuid::from_u128(5), json!({"score":96})),
+            (Uuid::from_u128(6), json!({"score":96}))
+        ]
+    );
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn purge_is_bounded_in_each_calendar_and_preserves_the_last_retained_period(pool: PgPool) {
+    let now = OffsetDateTime::now_utc();
+    let week = period_of(Calendar::Week, now).get();
+    let month = period_of(Calendar::Month, now).get();
+    sqlx::query("UPDATE reputation_readiness SET ready_at=$1,week_start=$2,month_start=$3")
+        .bind(now - time::Duration::days(500))
+        .bind(week - 60)
+        .bind(month - 15)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let oldest_week = week - 52;
+    let oldest_month = month - 12;
+    for (cal, oldest) in [("week", oldest_week), ("month", oldest_month)] {
+        sqlx::query("INSERT INTO reputation_ledger(calendar,period,component,actor_id,target_id,recipient_id,net)
+            SELECT $1,CASE WHEN n=0 THEN $2::bigint ELSE $2-1 END,'impact',gen_random_uuid(),gen_random_uuid(),gen_random_uuid(),1
+            FROM generate_series(0,2001) n")
+            .bind(cal).bind(oldest).execute(&pool).await.unwrap();
+    }
+    for remaining in [1i64, 0, 0] {
+        refresh(&pool, false).await.unwrap();
+        for (cal, oldest) in [("week", oldest_week), ("month", oldest_month)] {
+            let counts: (i64, i64) = sqlx::query_as(
+                "SELECT count(*) FILTER (WHERE period<$2),
+                count(*) FILTER (WHERE period=$2) FROM reputation_ledger WHERE calendar=$1",
+            )
+            .bind(cal)
+            .bind(oldest)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            assert_eq!(counts, (remaining, 1));
+        }
+    }
 }
