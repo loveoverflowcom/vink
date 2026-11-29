@@ -1,0 +1,50 @@
+schema_version = 1
+title = "Bộ sưu tập"
+scope = "Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Bộ sưu tập."
+decision_domains = ["collections"]
+
+[[section]]
+kind = "requirement"
+title = "14.4. Bộ sưu tập cá nhân (COL)"
+context = "../../product/requirements.md#144-bộ-sưu-tập-cá-nhân-col"
+
+[[section.requirement]]
+id = "COL-01"
+title = "Quyền tổ chức tác phẩm"
+statement = "Tác giả tổ chức **bài của chính mình** vào bộ sưu tập cá nhân (như thư mục), không phải sách nhiều chương; không cộng tác, không quản lý bài người khác"
+acceptance = "Thêm bài của người khác bị từ chối; người khác không sửa được bộ sưu tập"
+design_proposal = "Tên ≤ 80 ký tự, mô tả tùy chọn; tên không cần duy nhất"
+
+[[section.requirement]]
+id = "COL-02"
+title = "Phạm vi người đọc bộ sưu tập"
+statement = "Bộ sưu tập có đúng hai audience: Chỉ mình tôi / Công khai"
+acceptance = "Như AUD-01"
+design_proposal = "Mặc định “Chỉ mình tôi”"
+
+[[section.requirement]]
+id = "COL-03"
+title = "Kiểm quyền thành viên và bài"
+statement = "Hiển thị là phép **AND**: `membership(bài, bộ sưu tập)` ∧ `can_read_collection(người xem, bộ sưu tập)` ∧ `can_read_post(người xem, bài)`; `can_read_post` xét audience, xuất bản/kiểm duyệt/lifecycle và quyền hiện tại"
+acceptance = "Bảng chân trị bốn dòng cho khách/người khác; chủ sở hữu đọc qua đường owner, không qua projection công khai hay cache dùng chung"
+
+[[section.requirement]]
+id = "COL-04"
+title = "Giữ kín tên và số đếm"
+statement = "Bài công khai nằm trong bộ sưu tập riêng tư vẫn đọc độc lập được, nhưng **không lộ** tên/ID/membership của bộ sưu tập đó. Số đếm chỉ đếm thứ người xem thấy"
+acceptance = "Trang bài không nêu bộ sưu tập riêng tư; count của bộ sưu tập công khai không tính bài ẩn"
+design_proposal = "Số bài hiển thị = số bài người xem đọc được"
+
+[[section.requirement]]
+id = "COL-05"
+title = "Điều hướng giữa các bài"
+statement = "Khi đọc bài thuộc bộ sưu tập được phép xem có link sang bài liên quan trong bộ sưu tập; từng đích qua cùng phép kiểm quyền; bài riêng tư/đã xóa không vào next/previous/related"
+acceptance = "Link chỉ dẫn tới bài người xem đọc được qua bộ sưu tập người xem đọc được"
+design_proposal = "Thứ tự theo tác giả sắp (O-02)"
+
+[[section.requirement]]
+id = "COL-06"
+title = "Tách vòng đời bộ sưu tập và bài"
+statement = "Xóa bộ sưu tập hoặc bỏ membership không xóa bài; đổi audience bộ sưu tập không đổi audience từng bài; phân trang quyết định theo quyền của **lần đọc đó**"
+acceptance = "Sau mỗi thao tác, trạng thái bài không đổi; trang kế không trả bài vừa thành riêng tư"
+design_proposal = "Bài thuộc nhiều bộ sưu tập (O-01)"

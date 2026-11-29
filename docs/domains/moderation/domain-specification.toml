@@ -1,0 +1,113 @@
+schema_version = 1
+title = "Kiểm duyệt"
+scope = "Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Kiểm duyệt."
+decision_domains = ["moderation"]
+
+[[section]]
+kind = "requirement"
+title = "5. Kiểm duyệt và AI"
+context = "../../product/requirements.md#5-kiểm-duyệt-và-ai"
+
+[[section.requirement]]
+id = "MOD-01"
+title = "Tách chính sách cộng đồng khỏi chất lượng văn chương"
+priority = "Must — Pilot"
+acceptance = "Bài an toàn nhưng viết yếu vẫn có thể đăng ở Xưởng; AI không từ chối vì không đạt điểm nghệ thuật, độ “chân thành” hoặc thiếu khả năng vào Tạp Chí"
+
+[[section.requirement]]
+id = "MOD-02"
+title = "Kết quả duyệt chỉ áp đúng đối tượng/phiên bản"
+priority = "Must — Pilot"
+acceptance = "Gắn revision/hash/policy/decision version; thử callback trùng, sai hash, trễ sau human override và sau rút bài: không có mutation trái phép"
+
+[[section.requirement]]
+id = "MOD-03"
+title = "Timeout/lỗi AI có human review được vận hành"
+priority = "Must — Pilot"
+acceptance = "Worker chết, hết retry hoặc quá deadline tạo/đánh dấu case thủ công; tác giả thấy trạng thái và khung xử lý được thông báo, người phụ trách thấy tuổi case; có watchdog, cảnh báo backlog và đối soát; không tự approve vì provider lỗi. **10/11/2026:** không mặc định có người trực và không tự đặt thời hạn xử lý; phần còn hiệu lực là “lỗi không bao giờ thành duyệt” và “giữ retry được hoặc cần quản trị viên” (MOD-08)"
+
+[[section.requirement]]
+id = "MOD-04"
+title = "Giải thích và khiếu nại"
+priority = "Must — Pilot"
+acceptance = "Tác giả xem lý do có thể hành động, gửi appeal; quyết định mới ghi người thực hiện và căn cứ; duplicate appeal không tạo nhiều case; được mở lại khi có bằng chứng mới theo quyền moderator. **10/11/2026:** đích xử lý là quản trị viên; kênh gửi chưa kết nối (MOD-10)"
+
+[[section.requirement]]
+id = "MOD-05"
+title = "Phân quyền AI và dữ liệu đầu vào"
+priority = "Must — Pilot"
+acceptance = "Prompt injection trong truyện không được thực thi như chỉ thị; worker không tự mở URL/tệp hay dùng tool theo nội dung; output schema bị kiểm tra; nháp riêng không gửi provider khi chưa có hành động/đồng ý phù hợp"
+
+[[section.requirement]]
+id = "MOD-06"
+title = "Có bộ đánh giá tiếng Việt và chế độ thu hồi tự động hóa"
+priority = "Must trước tự động duyệt"
+acceptance = "Mẫu có thơ, phương ngữ, lời thoại, trào phúng và nội dung mơ hồ; đo sai lệch/false positives theo loại; ngưỡng cho phép được review; có thể tắt auto-approval mà vẫn giữ human queue. **10/11/2026:** hướng sản phẩm là AI tự duyệt (MOD-07/08), nhưng **bật auto-approval production vẫn cần mục này**; lượt tài liệu/model không bật gì. **25/11/2026 ([#536](https://github.com/loveoverflowcom/vink/issues/536)):** chủ sản phẩm cho ngoại lệ bootstrap “Mặc định là bật cho mock đã, tôi sửa sau”, áp cho tác phẩm ở mọi môi trường kể cả VPS/production. Mock kịch bản duyệt mọi lần gửi công khai hợp lệ, không đọc nội dung và không phải AI hay kiểm duyệt nội dung. Operator chuyển `manual` hoặc dừng consumer bằng cấu hình. Admin dừng tự động (MOD-14) thắng cấu hình. Ngoại lệ không áp cho bình luận. Bật auto-approval bằng AI thật vẫn cần mục này"
+
+[[section]]
+kind = "requirement"
+title = "14.2. Kiểm duyệt bằng trợ lý AI, quản trị viên, moderator và phản đối (MOD-07..15)"
+context = "../../product/requirements.md#142-kiểm-duyệt-bằng-trợ-lý-ai-quản-trị-viên-moderator-và-phản-đối-mod-0715"
+
+[[section.requirement]]
+id = "MOD-07"
+title = "Hiệu lực của kết quả đánh giá"
+statement = "Evaluator trả kết quả **có cấu trúc** gắn target, revision/content digest, policy version, evaluation/job identity, outcome và lý do. Chỉ kết quả hợp lệ, còn hiệu lực, đúng phiên bản và đủ authority mới tạo quyết định nghiệp vụ. Hiện tại: contract + mock scripted, **không** provider thật. Từ #536, mock `approve` chạy mặc định cả production theo ngoại lệ bootstrap ở MOD-06; lịch sử truy được job và kịch bản đã gắn"
+acceptance = "Sai revision, trùng, sai policy, sau khi target bị xóa/gỡ, sau admin override: không mutation. Output không hợp lệ không thành duyệt"
+design_proposal = "Kết quả lưu append-only: target, digest, policy, job, outcome, mã lý do, thời điểm; không lưu prompt/nội dung riêng vào log"
+
+[[section.requirement]]
+id = "MOD-08"
+title = "Đường xử lý khi bộ đánh giá lỗi"
+statement = "AI là luồng duyệt **mặc định**; không mặc định có người trực; **không** cam kết thời hạn. Timeout, lỗi, output hỏng hoặc không đủ căn cứ: không công khai mới; giữ trạng thái retry được hoặc cần quản trị viên. Cờ “cần quản trị viên” không phải bằng chứng đã có người nhận"
+acceptance = "Mọi outcome khác Approve giữ nguyên thứ đang công khai. Không có chuỗi “đã chuyển cho người duyệt” khi chưa có kênh"
+design_proposal = "Chữ trạng thái không nêu thời hạn. Có đếm số lần thử và trần retry (giá trị để PR runtime đo)"
+
+[[section.requirement]]
+id = "MOD-09"
+title = "Quyền của trợ lý AI"
+statement = "Trợ lý AI là actor dịch vụ có capability giới hạn, không phải admin hay moderator. **Admin tổng** quản lý quyền kiểm duyệt, xử lý phản đối cuối cùng và vận hành chế độ duyệt tự động; **moderator** quyết định trong phạm vi grant (MOD-11). Quyết định của người (admin hoặc moderator) trên phiên bản đang xét **thắng** callback AI đến muộn hoặc retry; quyết định của phiên bản cũ không áp cho nội dung mới; callback không hồi sinh nội dung đã xóa/bị chặn. Người duyệt không vượt privacy/audit: không quyết định trên bản chỉ lưu riêng, không công khai thay tác giả"
+acceptance = "AI reject tới sau moderator/admin approve cùng revision: không đổi. Duyệt bản không có ý định công khai: không công khai"
+design_proposal = "Quyết định lưu actor, căn cứ quyền (admin hoặc grant), lý do bắt buộc, revision/decision version được xét"
+
+[[section.requirement]]
+id = "MOD-10"
+title = "Phản đối kết quả duyệt"
+statement = "Chủ nội dung phản đối quyết định bất lợi của **trợ lý AI hoặc moderator**; đích cuối là quản trị viên. Một hồ sơ cho mỗi phiên bản quyết định bất lợi; gửi lại (cùng key hay key khác) trả hồ sơ đã có. Khi hồ sơ mở chỉ admin kết luận trên quyết định đó; giữ nguyên hay đảo đều ghi lý do và tạo phiên bản quyết định mới; kết luận admin là cấp cuối. Hiện tại **không** gửi mail/thông báo; phân biệt: mở dialog, tạo hồ sơ, gửi thông báo, admin nhận, admin xử lý"
+acceptance = "Phản đối trùng: một hồ sơ. Phản đối phiên bản quyết định cũ: `stale_decision`. Phản đối quyết định của admin: `final_decision`. Kết luận cho bản cũ chỉ công khai bản đó nếu ý định công khai hiện hành vẫn trỏ đúng bản. Không trạng thái nào báo “đã gửi” khi kênh chưa kết nối"
+design_proposal = "Copy: “Cần quản trị viên xem xét. Kênh gửi yêu cầu chưa được kết nối; chưa có thông báo được gửi.” Thay luật cũ “chỉ phản đối quyết định của AI”"
+
+[[section.requirement]]
+id = "MOD-11"
+title = "Cấp và thu hồi quyền duyệt"
+statement = "**Ủy quyền.** Admin cấp/thu hồi quyền duyệt tác phẩm và quyền duyệt bình luận **độc lập**, cho cá nhân hoặc nhóm do admin quản lý; mỗi grant áp toàn Vink hoặc một `WorkId`, có thể hết hạn. Grant bình luận hiện hành (`vink-app moderator grant`) được kế thừa trong phạm vi bình luận. Quyền, tư cách tài khoản và thành viên nhóm được kiểm lại ở mỗi lần đọc hoặc xử lý. Người duyệt tự né nội dung của mình và bình luận thuộc bài do mình viết"
+acceptance = "Grant bình luận không duyệt được tác phẩm; grant cho bài W không duyệt được bài khác; grant hết hạn, bị thu hồi, rời nhóm hoặc tài khoản bị khóa: từ chối ở lần kiểm kế tiếp"
+design_proposal = "Audit cấp/thu hồi ghi admin, grantee, capability, phạm vi, hạn, lý do"
+
+[[section.requirement]]
+id = "MOD-12"
+title = "Nhận và trả ca"
+statement = "**Nhận ca.** Mỗi ca có tối đa một người nhận; người nhận trả ca, ghi chú nội bộ hoặc chuyển lên admin. Người nhận mất quyền thực tế → ca về hàng chờ, trừ khi họ còn một grant hợp lệ khác. Admin nhận lại ca với lý do. Mọi kết luận kiểm phiên bản ca và phiên bản quyết định: hai thao tác đồng thời chỉ một được áp dụng"
+acceptance = "Hai moderator tranh ca: người sau `stale_case`. Thu hồi grant/rời nhóm khi đang xử lý: kết luận bị từ chối và ca về hàng chờ. Lịch sử phân biệt đã ghi nhận / đã có người nhận / đã có kết luận"
+design_proposal = "Ghi chú nội bộ tách khỏi lý do gửi người viết; không hiển thị tên người nhận cho người viết"
+
+[[section.requirement]]
+id = "MOD-13"
+title = "Can thiệp theo thẩm quyền"
+statement = "**Can thiệp.** Moderator duyệt, từ chối hoặc ghi đè AI trong phạm vi grant; moderator tác phẩm bác bản đang đăng để ngừng hiển thị bản đó; chỉ admin gỡ cả bài (kết thúc quyền đọc qua URL cũ). Moderator bình luận ẩn và khôi phục **đúng bản đã duyệt**; gỡ của người viết và gỡ theo cơ chế cũ vẫn có hiệu lực; khôi phục dùng lại quy tắc hiển thị gốc và phản hồi hiện hành"
+acceptance = "Moderator gỡ cả bài: `not_admin`. Khôi phục sau khi bình luận đổi phiên bản hoặc người viết đã gỡ: từ chối"
+design_proposal = "Lý do bắt buộc với từ chối/ẩn/gỡ"
+
+[[section.requirement]]
+id = "MOD-14"
+title = "Dừng duyệt tự động"
+statement = "**Dừng tự động.** Admin dừng AI áp quyết định: việc mới và việc AI đang chờ sang hàng chờ người có quyền; kết quả AI đang chạy mất hiệu lực. Bật lại chỉ áp cho lượt gửi mới; ca đã chuyển tiếp tục theo luồng người duyệt"
+acceptance = "Kết quả AI tới sau khi dừng: `automation_paused`, không mutation. Bật lại: job cũ đã chuyển không quay về AI"
+design_proposal = "Trạng thái dừng/bật có phiên bản, actor và lý do"
+
+[[section.requirement]]
+id = "MOD-15"
+title = "Điều tra có kiểm soát"
+statement = "**Điều tra riêng.** Một admin đang có quyền và không xung đột lợi ích mở hồ sơ khi có căn cứ vi phạm cụ thể, nguồn bằng chứng và đúng ID **bản từng công khai** của bài đã chuyển riêng tư. Mỗi lần đọc được kiểm quyền riêng và ghi audit trước khi trả đúng snapshot đó. Hồ sơ chỉ ghi kết luận và căn cứ; quyền kết thúc khi hồ sơ đóng hoặc điều kiện truy cập hết hiệu lực"
+acceptance = "Đọc sai bản, bản chưa từng công khai, hồ sơ đã đóng/hết hạn, admin mất quyền hoặc là tác giả: từ chối, không audit “đã đọc”"
+design_proposal = "Mặc định quyền theo từng lần đọc; không có quyền đọc hàng loạt hay xuất bản thay tác giả"

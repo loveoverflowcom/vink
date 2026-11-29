@@ -5,6 +5,7 @@
 mod exec;
 mod git;
 mod graph;
+pub(crate) use graph::cargo_packages;
 mod rules;
 
 use std::{

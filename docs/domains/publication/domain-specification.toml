@@ -1,0 +1,74 @@
+schema_version = 1
+title = "Xuất bản"
+scope = "Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Xuất bản."
+decision_domains = ["publication"]
+
+[[section]]
+kind = "requirement"
+title = "4. Xuất bản và rút bài"
+context = "../../product/requirements.md#4-xuất-bản-và-rút-bài"
+
+[[section.requirement]]
+id = "PUB-01"
+title = "Công khai đúng snapshot, có ý định xuất bản của tác giả"
+priority = "Must — Pilot"
+acceptance = "Nháp chỉ lưu và mọi bản xem trước riêng đều không xuất hiện công khai dù AI trả Approved; nút “Gửi để đăng khi được duyệt” lưu rõ ý định theo snapshot; publish kiểm lại quyền, trạng thái hiện tại và quyết định duyệt. **10/11/2026:** ý định này là lựa chọn audience “Công khai” gắn đúng snapshot (AUD-01/02)"
+
+[[section.requirement]]
+id = "PUB-02"
+title = "Bản đang công khai độc lập bản đang sửa"
+priority = "Must — Pilot"
+acceptance = "rev1 vẫn đọc được khi rev2 Draft/PendingAI/NeedsRevision/Rejected; chỉ transaction publish hợp lệ thay pointer; callback cũ không thay bản mới hoặc đảo quyết định của người duyệt"
+
+[[section.requirement]]
+id = "PUB-03"
+title = "Có cách rút bài và bảo vệ quyền ở mọi bề mặt"
+priority = "Must — Pilot"
+acceptance = "Ngay khi rút bài có hiệu lực ở Vink, public API/SSR/search/Tạp Chí không trả phần phải ẩn; đọc/ghi thảo luận của tác phẩm bị chặn cùng lúc; bản sao ngoài Vink có trạng thái riêng. Chỉ báo hoàn tất toàn bộ sau khi xác minh snippet/preview/cache/thông báo trong phạm vi policy đã được thu hồi; lỗi giữ pending và cảnh báo, không khôi phục publication. **10/11/2026:** câu “đọc/ghi thảo luận bị chặn cùng lúc” nay chỉ đúng cho chuyển riêng tư và gỡ do kiểm duyệt; tác giả **xóa** bài từng công khai để lại trang thay thế và các bình luận hợp lệ (PUB-04/05)"
+
+[[section]]
+kind = "requirement"
+title = "14.1. Audience, xuất bản và xóa (AUD, PUB)"
+context = "../../product/requirements.md#141-audience-xuất-bản-và-xóa-aud-pub"
+
+[[section.requirement]]
+id = "AUD-01"
+title = "Hai phạm vi người đọc"
+statement = "Bài viết có đúng hai audience: **Chỉ mình tôi** và **Công khai**. Không unlisted, bạn bè, nhóm kín hay ACL chia sẻ"
+acceptance = "API/schema không nhận giá trị thứ ba; không có đường đọc bằng “link bí mật”"
+design_proposal = "Mặc định “Chỉ mình tôi”; bộ chọn hai lựa chọn có mô tả hệ quả"
+
+[[section.requirement]]
+id = "AUD-02"
+title = "Ý định công khai và kiểm duyệt"
+statement = "Audience **không phải** trạng thái xuất bản: tách khỏi nháp/chờ duyệt/được duyệt/đã xóa. Chọn công khai không bỏ kiểm duyệt; Approved không tự công khai bài chỉ lưu riêng; ý định công khai của tác giả gắn đúng snapshot/version"
+acceptance = "Lưu riêng → evaluator không được gọi. Công khai snapshot r → chờ kết quả của r. Về “Chỉ mình tôi” rồi kết quả Approved tới → không công khai. Tab cũ không đảo lựa chọn mới hơn"
+design_proposal = "Tác giả thấy riêng: audience, kết quả kiểm duyệt từng bản, bản đang công khai. Lưu `generation` của ý định audience"
+
+[[section.requirement]]
+id = "PUB-04"
+title = "Xóa bài đã công khai"
+statement = "Tác giả xóa bài **đang công khai**: bài rời Khám phá, tìm kiếm, hashtag, Đề xuất, Top 100, bài liên quan; người khác không đọc được nội dung; URL cũ mở trang thay thế “Nội dung đã được tác giả xoá”; bình luận hợp lệ đã có vẫn đọc được ở đó. **11/11/2026 (`O-05` đóng):** áp dụng cả khi xóa bài đang ở trang ẩn sau khi từng công khai (PUB-05/07); bài chưa từng công khai không để lại gì"
+acceptance = "Guest mở URL cũ: không tiêu đề/nội dung/preview; thấy bình luận đã duyệt, không thấy pending/rejected/removed của người khác. Không bình luận nào bị xóa theo bài"
+design_proposal = "HTTP `410` kèm trang; `noindex`; xác nhận trước khi xóa nêu rõ không khôi phục được. Lưu thời điểm xóa; không purge tự động (O-08)"
+
+[[section.requirement]]
+id = "PUB-05"
+title = "Trang thay thế theo vòng đời"
+statement = "Bốn trường hợp tách bạch: **A** tác giả xóa bài từng công khai (PUB-04); **B** tác giả chuyển riêng tư; **C** admin gỡ cả bài vì vi phạm; **D** chưa từng công khai. **11/11/2026:** B của bài **đang công khai** để lại trang **“Nội dung đã được ẩn”** ở URL cũ cùng bình luận đủ điều kiện (PUB-07); xóa từ trang đã ẩn giữ bình luận như A. C và D trả không tìm thấy"
+acceptance = "C/D: URL cũ trả không tìm thấy, không trả bình luận, kể cả với link/thông báo cũ. A/B: không tiêu đề, thân bài, preview hay listing. Preview/trích dẫn do hệ thống sinh từ bài không còn đọc được; chữ người khác tự viết trong bình luận không bị thu hồi hàng loạt"
+design_proposal = "Quyền ghi trên trang thay thế/trang ẩn: không ghi mới (O-03). Thay luật cũ “B ẩn cả thảo luận”"
+
+[[section.requirement]]
+id = "PUB-06"
+title = "Gửi duyệt đúng phiên bản"
+statement = "Gửi duyệt **theo phiên bản**. Tạo, lưu, sửa bài riêng tư không mở ca. Chỉ yêu cầu công khai của tác giả kích hoạt kiểm duyệt đúng snapshot. Bản đang đăng vẫn hiển thị khi bản sửa chờ/bị từ chối. Công khai lại chỉ dùng quyết định duyệt **còn hiệu lực** cho đúng snapshot và đúng phiên bản chính sách; policy đổi → lượt duyệt mới; quyết định của người được đưa lại cho người có thẩm quyền xem xét. Chuyển riêng tư đóng ca duyệt và phản đối của tác phẩm, giữ lịch sử quyết định"
+acceptance = "Kết quả AI hay kết luận người tới sau khi chuyển riêng tư: không tạo quyết định, không đổi bản công khai. Công khai lại bản đang chờ mà ca đã đóng: mở lượt mới. Bản được AI duyệt ở policy cũ: lượt AI mới; bản người duyệt ở policy cũ: về hàng chờ người"
+design_proposal = "Tác giả thấy “Đang chờ kiểm duyệt” khi gửi lại; lịch sử giữ quyết định cũ kèm policy version"
+
+[[section.requirement]]
+id = "PUB-07"
+title = "Ẩn bài đang công khai"
+statement = "Bài **đang công khai** chuyển “Chỉ mình tôi”: URL cũ chỉ hiện **“Nội dung đã được ẩn”** và bình luận đủ điều kiện; tiêu đề, thân bài, preview rút khỏi mọi đường đọc công khai, tìm kiếm, Khám phá, Đề xuất. Bài chưa từng công khai và bài bị admin gỡ trả không tìm thấy. Công khai lại thay trang ẩn bằng bài; xóa từ trang ẩn để lại trang thay thế của PUB-04"
+acceptance = "Guest mở URL cũ của bài đã ẩn: không tiêu đề/nội dung, thấy bình luận đã duyệt; người viết thấy thêm bình luận chờ/bị từ chối của mình. Ẩn rồi xóa: bình luận vẫn đọc được. Ẩn rồi công khai lại: bài trở lại"
+design_proposal = "HTTP `200` kèm `noindex` cho trang ẩn (đề xuất); trang ẩn không hiện tên tác giả, thẻ, hashtag (như O-09)"

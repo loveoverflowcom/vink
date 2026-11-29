@@ -1,0 +1,286 @@
+schema_version = 1
+title = "Khám phá và phân loại"
+scope = "Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Khám phá và phân loại."
+decision_domains = ["discovery", "taxonomy", "hashtags", "curation"]
+
+[[section]]
+kind = "requirement"
+title = "7. Khám phá, tuyển chọn và trải nghiệm đọc"
+context = "../../product/requirements.md#7-khám-phá-tuyển-chọn-và-trải-nghiệm-đọc"
+
+[[section.requirement]]
+id = "ED-01"
+title = "Trang chủ hữu ích khi ít nội dung"
+priority = "Must — Pilot"
+acceptance = "Với một tuyển tập nhỏ vẫn có lời dẫn, đề bài hoặc CTA tham gia phù hợp; không có thống kê giả, vùng trống dài hoặc feed vô hạn thiếu nội dung"
+
+[[section.requirement]]
+id = "ED-02"
+title = "Curation độc lập moderation và ghim phiên bản"
+priority = "Must — Pilot — **`DEFERRED` 10/11/2026: chưa có Tạp Chí/tuyển chọn**"
+acceptance = "Bài không được chọn vẫn đọc được ở Xưởng; pilot chỉ hiện tuyển chọn khi snapshot được chọn còn là publication hiện hành; đổi bản tạm ngừng mục tuyển chọn chờ biên tập; rút bài đóng hiển thị"
+
+[[section.requirement]]
+id = "UX-02"
+title = "Tìm nội dung công khai bằng tiếng Việt"
+priority = "Must — Beta"
+acceptance = "Bộ truy vấn có/không dấu, tác giả, tiêu đề và tags trả kết quả chấp nhận được; draft, revision chưa đăng và bài đã rút không lọt vào kết quả. **10/11/2026:** thêm lọc theo hashtag (HTG), Đề xuất (RANK) và Top 100 (TOP) trên cùng tập đủ điều kiện"
+
+[[section]]
+kind = "requirement"
+title = "13. Phân loại tác phẩm (TAG)"
+context = "../../product/requirements.md#13-phân-loại-tác-phẩm-tag"
+
+[[section.requirement]]
+id = "TAG-FR-01"
+title = "Quyền quản lý danh mục thẻ"
+statement = "Catalog do curator quản; mỗi thẻ có danh tính bền vững, nhãn, slug, facet, mô tả, trạng thái; tác giả chỉ chọn thẻ có sẵn"
+implementation_scope = "Pure decision + port; store ở #96; entrypoint curator (lệnh operator) và API ở #97 ([API](taxonomy-api.md))"
+
+[[section.requirement]]
+id = "TAG-FR-02"
+title = "Giới hạn dạng bài và chủ đề"
+statement = "Hai facet đóng: dạng bài (≤ 1) và chủ đề (≤ 3 thẻ khác nhau sau alias/khử trùng); nháp không bắt buộc dạng bài"
+implementation_scope = "Hằng có lý do + type `Option`; bắt buộc khi gửi duyệt còn OPEN"
+
+[[section.requirement]]
+id = "TAG-FR-03"
+title = "So khớp tiếng Việt"
+statement = "Chữ tiếng Việt: NFC/NFD tương đương; slug giữ dấu; bỏ dấu chỉ để tìm ứng viên, không quyết định danh tính/alias"
+implementation_scope = "`TagLabel`, `TagSlug`, `SearchKey`, `TagQuery`"
+
+[[section.requirement]]
+id = "TAG-FR-04"
+title = "Tên gọi khác của thẻ"
+statement = "Alias do curator tạo, trỏ thẻ canonical đang hoạt động; không chuỗi, vòng, tự trỏ hay dangling"
+implementation_scope = "`decide_catalog_change` (AddAlias), `rank_matches`"
+
+[[section.requirement]]
+id = "TAG-FR-05"
+title = "Đổi tên và giữ địa chỉ cũ"
+statement = "Đổi tên giữ danh tính; slug cũ vẫn dẫn về thẻ; slug không bao giờ được gán cho thẻ khác"
+implementation_scope = "Rename + `resolve_slug`; unique index ở #96"
+
+[[section.requirement]]
+id = "TAG-FR-06"
+title = "Ngừng dùng thẻ"
+statement = "Ngừng dùng: không nhận dùng mới, giữ tham chiếu cũ (nháp giữ được, công khai không hiện), kế nhiệm chỉ là gợi ý"
+implementation_scope = "Retire + `decide_tag_change` + `public_tags`"
+
+[[section.requirement]]
+id = "TAG-FR-07"
+title = "Phiên bản thẻ trên nháp"
+statement = "Thẻ nháp riêng tư, có version; mọi lệnh được chấp nhận tăng version; lệnh cũ là xung đột kèm trạng thái quan sát, không ghi"
+implementation_scope = "`decide_tag_change`, `Vink::save_work_tags`"
+
+[[section.requirement]]
+id = "TAG-FR-08"
+title = "Gắn thẻ với bản công khai"
+statement = "Thẻ công khai chỉ đến từ snapshot metadata bất biến được bind cùng publication; sửa thẻ không đổi hash v1, revision hay anchor “Đánh giá cao”"
+implementation_scope = "`MetadataSnapshot`, `MetadataDigest`, `public_tags`; binding/publish ở owner publication; chiếu lên card/publication và lọc theo thẻ ở #98 ([discovery](discovery-api.md))"
+
+[[section.requirement]]
+id = "TAG-FR-09"
+title = "Thẻ và quyền xuất bản"
+statement = "Thẻ không cấp quyền, không xuất bản, không tuyển chọn, không kiểm duyệt, không là điểm chất lượng"
+implementation_scope = "Outcome chỉ có metadata; không caller nào dùng thẻ làm ACL"
+
+[[section.requirement]]
+id = "TAG-FR-10"
+title = "Phân biệt các lỗi thao tác"
+statement = "Lỗi phân biệt: chưa xác thực, bị đình chỉ, không tìm thấy (gồm của người khác), xung đột, input sai, bị từ chối theo catalog, không khả dụng, lỗi nội bộ"
+implementation_scope = "`TagError`, `TagRejection`, `TagInput::field`"
+
+[[section]]
+kind = "use_case"
+title = "Tình huống phân loại"
+context = "../../product/requirements.md#13-phân-loại-tác-phẩm-tag"
+
+[[section.requirement]]
+id = "TAG-UC-01"
+title = "Chọn và bỏ thẻ nháp"
+statement = "Chọn/xóa thẻ nháp: lưu có version, thứ tự chủ đề của tác giả được giữ"
+
+[[section.requirement]]
+id = "TAG-UC-02"
+title = "Chọn trùng qua tên khác"
+statement = "Trùng/alias: chọn cùng thẻ hai lần (trực tiếp và qua alias) còn một danh tính, không tính hai lần"
+
+[[section.requirement]]
+id = "TAG-UC-03"
+title = "Chọn thẻ chưa có"
+statement = "Chưa có thẻ: danh tính lạ bị từ chối rõ, không tạo thẻ, không có đề xuất giả"
+
+[[section.requirement]]
+id = "TAG-UC-04"
+title = "Dùng lại thẻ đã ngừng"
+statement = "Thẻ ngừng dùng: không thêm mới (kèm gợi ý kế nhiệm), giữ được trên nháp đã có, ẩn khỏi bản công khai"
+
+[[section.requirement]]
+id = "TAG-UC-05"
+title = "Đổi nhãn hoặc địa chỉ"
+statement = "Đổi nhãn/slug: danh tính giữ nguyên, URL cũ chuyển hướng, nhãn mới hiện ở mọi nơi"
+
+[[section.requirement]]
+id = "TAG-UC-06"
+title = "Sửa thẻ sau khi đăng"
+statement = "Sửa thẻ nháp không đổi thẻ đang công khai hay danh tính revision"
+
+[[section.requirement]]
+id = "TAG-UC-07"
+title = "Lưu từ tab cũ"
+statement = "Lệnh từ tab cũ: xung đột, không ghi, trả trạng thái hiện tại để đối chiếu"
+
+[[section.requirement]]
+id = "TAG-UC-08"
+title = "Sửa nháp của người khác"
+statement = "Người khác sửa: không phân biệt được với tác phẩm không tồn tại, không ghi"
+
+[[section.requirement]]
+id = "TAG-UC-09"
+title = "Tìm thẻ có dấu và không dấu"
+statement = "Tìm có/không dấu: `ma` tìm thấy `má`/`mà`/…; bản có dấu đúng xếp trước; chung khóa tìm không thành cùng thẻ"
+
+[[section.requirement]]
+id = "TAG-UC-10"
+title = "Đối soát sau khi mất phản hồi"
+statement = "Mất ACK: gửi lại là xung đột; trạng thái quan sát cho biết mong muốn đã đúng, không giả là receipt"
+
+[[section]]
+kind = "invariant"
+title = "Bất biến danh mục"
+context = "../../product/requirements.md#13-phân-loại-tác-phẩm-tag"
+
+[[section.requirement]]
+id = "TAG-INV-01"
+title = "Địa chỉ gắn ổn định với thẻ"
+statement = "Slug → thẻ không bao giờ đổi; mỗi thẻ đúng một slug canonical; ghi slug chỉ cho chính thẻ được thay đổi"
+
+[[section.requirement]]
+id = "TAG-INV-02"
+title = "Tên khác trỏ trực tiếp về thẻ"
+statement = "Alias chỉ được tạo cho thẻ canonical đang hoạt động; resolve không đi qua chuỗi"
+
+[[section.requirement]]
+id = "TAG-INV-03"
+title = "Giới hạn theo nhóm thẻ"
+statement = "Thẻ nháp được chấp nhận: ≤ 1 dạng bài, ≤ 3 chủ đề khác nhau, đúng facet, đều có trong catalog, không trùng giữa hai ô"
+
+[[section.requirement]]
+id = "TAG-INV-04"
+title = "Chặn thêm mới thẻ đã ngừng"
+statement = "Thẻ ngừng dùng không bao giờ được thêm mới vào nháp"
+
+[[section.requirement]]
+id = "TAG-INV-05"
+title = "Điều kiện được lưu"
+statement = "Lưu được chấp nhận khi và chỉ khi actor là chủ, đang hoạt động và expected = version hiện tại; version tăng đúng 1, không wrap"
+
+[[section.requirement]]
+id = "TAG-INV-06"
+title = "Khóa tìm kiếm và danh tính"
+statement = "Search key trùng không bao giờ suy ra cùng danh tính"
+
+[[section.requirement]]
+id = "TAG-INV-07"
+title = "Nguồn thẻ công khai"
+statement = "Công khai chỉ chiếu từ snapshot được bind; lưu nháp không ghi snapshot, binding hay revision"
+
+[[section.requirement]]
+id = "TAG-INV-08"
+title = "Quyền cập nhật danh mục"
+statement = "Thay đổi catalog chỉ bởi curator, có CAS version; mọi thay đổi được chấp nhận tăng version"
+
+[[section]]
+kind = "requirement"
+title = "14.5. Hashtag, Đề xuất và Top 100 (HTG, RANK, TOP)"
+context = "../../product/requirements.md#145-hashtag-đề-xuất-và-top-100-htg-rank-top"
+
+[[section.requirement]]
+id = "HTG-01"
+title = "Mở và tìm qua hashtag"
+statement = "Tác giả dùng hashtag như mạng xã hội để người đọc click/lọc/tìm"
+acceptance = "Hashtag trong bài công khai là link tới danh sách bài cùng hashtag"
+design_proposal = "CHOICE-04 A: trích từ nội dung theo grammar"
+
+[[section.requirement]]
+id = "HTG-02"
+title = "Phân biệt hashtag với thẻ danh mục"
+statement = "Hashtag **tách** khỏi catalog dạng bài/chủ đề curated: không áp “một dạng bài, ba chủ đề”, không tự chuyển catalog thành hashtag hay ngược lại"
+acceptance = "Hashtag trùng chữ với slug catalog không thành thẻ catalog; hai tham số lọc riêng"
+
+[[section.requirement]]
+id = "HTG-03"
+title = "Danh tính hashtag tiếng Việt"
+statement = "Nhãn và danh tính tiếng Việt: NFC/NFD tương đương; bỏ dấu chỉ để **tìm ứng viên**, không đồng nhất hashtag"
+acceptance = "`#thơ` ≠ `#tho`; gõ `tho` gợi ý được `#thơ`"
+design_proposal = "Danh tính = NFC + gập hoa/thường, giữ dấu"
+
+[[section.requirement]]
+id = "HTG-04"
+title = "Điều kiện vào chỉ mục"
+statement = "Chỉ hashtag của bài đủ điều kiện công khai vào index, autocomplete, count và feed công khai"
+acceptance = "Hashtag của bài riêng tư/chờ duyệt/đã xóa không xuất hiện ở bất kỳ gợi ý hay số đếm nào"
+design_proposal = "Index là projection theo revision công khai"
+
+[[section.requirement]]
+id = "HTG-05"
+title = "Cập nhật chỉ mục khi bài đổi"
+statement = "Index cập nhật khi bài đổi quyền, bị xóa hoặc đăng revision mới"
+acceptance = "Đổi sang riêng tư/xóa: bài rời trang hashtag cùng commit; revision mới: hashtag theo chữ mới"
+
+[[section.requirement]]
+id = "HTG-06"
+title = "Phạm vi giao diện và tìm kiếm"
+statement = "Chưa làm UI hashtag hay search engine mới trong lượt này"
+design_proposal = "Giới hạn 10 hashtag/bài (O-13)"
+
+[[section.requirement]]
+id = "RANK-01"
+title = "Tín hiệu cho danh sách Đề xuất"
+statement = "Feed **Đề xuất** kết hợp số “Đánh giá cao” hợp lệ và độ mới của bài. Công thức/trọng số/cửa sổ/timestamp **chưa chốt**"
+design_proposal = "CHOICE-02 A `recommend.v1`"
+
+[[section.requirement]]
+id = "RANK-02"
+title = "Nguồn ghi nhận hợp lệ"
+statement = "Không dùng “Hữu ích” của bình luận làm “Đánh giá cao” của bài; không dùng vote của nội dung không đủ điều kiện công khai"
+acceptance = "Count lấy từ LVE của revision công khai hiện tại"
+
+[[section.requirement]]
+id = "RANK-03"
+title = "Thứ tự ổn định"
+statement = "Cùng tuổi bài, thêm vote hợp lệ không làm điểm giảm; cùng vote, bài mới hơn không bị điểm thấp hơn; tie-breaker ổn định"
+acceptance = "Kiểm trên toàn miền nhỏ của model"
+design_proposal = "Tie-break: mới hơn trước, rồi ID"
+
+[[section.requirement]]
+id = "RANK-04"
+title = "Giữ độ mới khi sửa bài"
+statement = "Không ưu tiên theo tác giả, độ dài bài hay “điểm văn học AI”; sửa thông thường không bump bài"
+acceptance = "Sửa bài không làm tăng thứ hạng"
+design_proposal = "Độ mới = thời điểm công khai lần đầu (O-14)"
+
+[[section.requirement]]
+id = "TOP-01"
+title = "Sắp thứ tự Top 100"
+statement = "**Top 100** là chế độ riêng với Đề xuất: lọc tập đủ điều kiện, sắp theo “Đánh giá cao” hợp lệ giảm dần, tie-breaker xác định, phân trang trong tối đa 100 bài"
+acceptance = "Hai danh sách cho thứ tự khác nhau trên cùng corpus"
+
+[[section.requirement]]
+id = "TOP-02"
+title = "Vai trò của độ mới"
+statement = "Độ mới không đưa bài ít vote lên trên bài nhiều vote; chỉ là tie-breaker"
+
+[[section.requirement]]
+id = "TOP-03"
+title = "Lọc trước khi lấy giới hạn"
+statement = "Bộ lọc, visibility và eligibility áp **trước** khi lấy Top 100"
+acceptance = "Bài đủ điều kiện khớp bộ lọc không bị mất vì 100 bài toàn cục"
+
+[[section.requirement]]
+id = "TOP-04"
+title = "Phân trang khi điểm hoặc quyền đổi"
+statement = "Cursor/epoch có ngữ nghĩa rõ khi vote đổi, unlike, bài bị xóa/riêng tư, kiểm duyệt đổi, tải trang kế. Snapshot xếp hạng không vượt quyền đọc hiện hành; không hứa keyset thường tự bảo đảm không thiếu/trùng"
+acceptance = "Bài bị ẩn giữa hai trang không được trả; không bài nào lặp trong một snapshot"
+design_proposal = "CHOICE-03 A; cursor hết hạn → “Danh sách đã thay đổi, tải lại”"

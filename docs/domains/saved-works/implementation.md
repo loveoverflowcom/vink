@@ -56,13 +56,7 @@ Dialog đăng nhập chuyển lên cấp trang Reader để composer và Lưu d�
 
 Base `f9c14d0b`, working tree của PR trước khi commit; code của commit giống hệt bản đã chạy. macOS, Chrome 158 headless, PostgreSQL 17.11 scratch.
 
-| Lệnh / lane | Kết quả | Ranh giới |
-| --- | --- | --- |
-| `cargo xtask verify check web --target all-targets`, `--target csr`, `--target hydrate` | PASS, 0 cảnh báo | compile native và WASM |
-| `cargo xtask verify unit web` · `unit ui` · `unit patterns` | PASS (gồm 8 ca `saved_state`, SSR cặp nút, contract fixture, `SaveAction` và `ToggleAction` mới) | unit/SSR thuần |
-| `cargo clippy` cho `vink-web`/`vink-ui`/`vink-patterns` (native, `-D warnings`) và `vink-web` WASM `hydrate`/`csr` | PASS native. WASM có một lỗi `type_complexity` sẵn có ở `work_view.rs` (#519, ngoài diff); bỏ riêng lint đó thì PASS | lint |
-| `cargo xtask verify web --scenario standalone` | PASS. Hành trình Lưu có 21 assertion: sheet khách, pending, ACK, reload, không rò, mất ACK, hai tab, A → đăng xuất → B, Thấm, reduced motion và 24 tổ hợp hình học | browser + CSR + App API + Identity thật |
-| `cargo xtask verify web --scenario auth` | PASS, gồm toàn bộ #328 và SSR của Lưu: `#reader-paper` và `#work-endorsement` của người đã lưu giống hệt của khách; hydration lưu/bỏ lưu tới API thật | browser + SSR/hydration + Identity thật |
+[Đọc bảng theo yêu cầu và nguồn kiểm chứng](README.md#bang-chung).
 
 **Năm chiều theo [UX quality](../../../.agents/skills/vink-ui-design/references/ux-quality.md).**
 

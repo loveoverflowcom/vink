@@ -165,7 +165,7 @@ fn relative(root: &Path, absolute: &str) -> Result<String, String> {
 }
 
 /// `cargo metadata --no-deps --offline`: manifests only; no resolution, build or network.
-fn cargo_packages(root: &Path) -> Result<Vec<Package>, String> {
+pub(crate) fn cargo_packages(root: &Path) -> Result<Vec<Package>, String> {
     let mut command = crate::process::cargo(root);
     command
         .args([

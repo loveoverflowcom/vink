@@ -1,6 +1,6 @@
 # Literary endorsement — canonical owner
 
-PR #80 tiếp nối phần lõi của #73 sau #78: canonical requirements/UC đã hợp nhất tại
+PR #80 tiếp nối phần lõi của #73 sau #78: các yêu cầu và ca sử dụng nằm ở [nguồn TOML](domain-specification.toml) và [trang đọc](README.md). Bối cảnh ở
 [requirements §12](../../product/requirements.md#12-literary-endorsement-lve).
 [Decision owner](architecture.md) ghi policy hiện hành và
 [registry](core.md) ghi bằng chứng/gaps.

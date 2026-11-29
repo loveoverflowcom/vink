@@ -669,23 +669,7 @@ fn boundaries(root: &Path, problems: &mut Vec<String>) {
         }
     }
     ui_system(root, problems);
-    // Services never import each other; each keeps its own representation of the other's contract.
-    // Any mention in the manifest counts: `[dependencies.x]`, renamed packages and paths too.
-    for (manifest, forbidden) in [
-        ("services/vink-app/Cargo.toml", "vink-identity"),
-        ("services/vink-app/Cargo.toml", "vink-notifications"),
-        ("services/vink-identity/Cargo.toml", "vink-app"),
-        ("services/vink-identity/Cargo.toml", "vink-web"),
-        ("services/vink-identity/Cargo.toml", "vink-notifications"),
-        ("services/vink-notifications/Cargo.toml", "vink-app"),
-        ("services/vink-notifications/Cargo.toml", "vink-identity"),
-        ("services/vink-notifications/Cargo.toml", "vink-web"),
-    ] {
-        let text = read(&root.join(manifest)).unwrap_or_default();
-        if text.lines().any(|l| l.contains(forbidden)) {
-            problems.push(format!("{manifest}: must not depend on `{forbidden}`"));
-        }
-    }
+    // Service dependency ownership is checked from the typed architecture specification in docs_problems.
     // Identity's and Notifications' code and migrations never touch another owner's tables. A
     // lint only: database roles that cannot connect across owners are the actual guard
     // (`verify postgres`).

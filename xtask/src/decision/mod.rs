@@ -5,6 +5,8 @@ mod dev_choices;
 mod legacy;
 mod record;
 mod refs;
+pub(crate) mod specification;
+mod specification_model;
 #[cfg(test)]
 mod tests;
 
@@ -83,7 +85,8 @@ pub fn run(root: &Path, args: &[&str], out: &mut impl Write) -> Result<(), Strin
 
 pub fn check(root: &Path) -> Result<(), String> {
     let registry = Registry::load(root)?;
-    refs::report(root, &registry)?.validate()
+    refs::report(root, &registry)?.validate()?;
+    specification::check(root, &registry)
 }
 
 fn query(registry: &Registry, args: &[&str]) -> Result<Value, String> {
@@ -468,9 +471,7 @@ impl Drop for StagedFile {
     }
 }
 
-// A closed, synced inode becomes visible at the final path in one no-clobber operation.
-// If concurrent writers choose the same revision, only one hard link can succeed.
-fn publish(path: &Path, bytes: &[u8]) -> Result<(), String> {
+fn stage_file(path: &Path, bytes: &[u8]) -> Result<StagedFile, String> {
     static NEXT_TEMP: AtomicU64 = AtomicU64::new(0);
     let dir = path.parent().expect("record has a parent directory");
     let (mut file, staged) = loop {
@@ -486,6 +487,12 @@ fn publish(path: &Path, bytes: &[u8]) -> Result<(), String> {
         .and_then(|()| file.sync_all())
         .map_err(|e| format!("stage {}: {e}", path.display()))?;
     drop(file);
+    Ok(staged)
+}
+
+// If concurrent writers choose the same decision revision, only one hard link can succeed.
+fn publish(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    let staged = stage_file(path, bytes)?;
     fs::hard_link(&staged.0, path).map_err(|error| {
         if error.kind() == io::ErrorKind::AlreadyExists {
             format!(

@@ -1,0 +1,80 @@
+schema_version = 1
+title = "Tài khoản và xác thực"
+scope = "Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Tài khoản và xác thực."
+decision_domains = ["account", "audience-age"]
+
+[[section]]
+kind = "requirement"
+title = "8. Xác thực, dữ liệu và vận hành"
+context = "../../product/requirements.md#8-xác-thực-dữ-liệu-và-vận-hành"
+
+[[section.requirement]]
+id = "ACC-01"
+title = "Một định danh Vink ổn định và mapping có chứng cứ"
+priority = "Must — Pilot"
+acceptance = "Đổi email/bút danh không đổi tác giả của tác phẩm; account provisioning lỗi không làm tạo sai người; các session và database Cantos không được dùng chung"
+
+[[section.requirement]]
+id = "ACC-02"
+title = "Quyền và trạng thái khóa nhất quán"
+priority = "Must — Pilot"
+acceptance = "Đăng nhập không tự cấp quyền biên tập/admin; thử logout/ban/revoke qua Vink và mọi API đang bật; các trường hợp chưa đồng bộ có cơ chế đóng quyền phù hợp"
+
+[[section]]
+kind = "requirement"
+title = "14.6. Tài khoản (ACC-03)"
+context = "../../product/requirements.md#146-tài-khoản-acc-03"
+
+[[section.requirement]]
+id = "ACC-03"
+title = "Đăng nhập chính bằng username + mật khẩu"
+priority = "Must — Pilot (10/11/2026)"
+priority_context = "Xem [§14.6](../../product/requirements.md#146-tài-khoản-acc-03) và mức triển khai trong phần đầu §14"
+statement = "**Username + mật khẩu** là đăng nhập chính. Mọi tài khoản chưa retired có đúng một email đã xác minh. Đăng nhập chỉ bằng mã email vẫn được hỗ trợ. Username đăng nhập **khác** bút danh công khai; không yêu cầu trùng nhau. Đổi hướng không được bỏ session/rate-limit/security guard hiện có"
+acceptance = "Đăng nhập bằng username + mật khẩu tạo cùng loại phiên như hiện nay; bút danh đổi không đổi username; lỗi đăng nhập không tiết lộ username có tồn tại"
+design_proposal = "Username: ASCII thường `a–z 0–9 _ .`, 3–30 ký tự, duy nhất không phân biệt hoa thường, không hiển thị công khai. Mật khẩu: ≥ 10 ký tự, không luật ký tự bắt buộc, Argon2id. **11/11/2026 (`O-12@r2`, `PRODUCT_CONFIRMED`):** chuẩn hóa NFKC rồi đếm 10–128 ký tự, mỗi Unicode code point là một ký tự; `Password::parse` đã theo (trước đó kiểm 10–128 byte UTF-8). Ngày 13/11/2026 chủ sản phẩm xác nhận khôi phục qua email trong luồng riêng (#181); chi tiết [O-11@r2](../../decisions/proposals/account/O-11.r2.toml) còn `PENDING`, hiệu lực kho vẫn `O-11@r1 OPEN`"
+
+[[section]]
+kind = "requirement"
+title = "14.7. Xóa tài khoản"
+context = "../../product/requirements.md#147-xóa-tài-khoản"
+
+[[section.requirement]]
+id = "DEL-01"
+title = "Xác nhận xóa vĩnh viễn"
+statement = "Xóa vĩnh viễn sau khi xác minh và xác nhận, thu hồi quyền và phiên ngay."
+
+[[section.requirement]]
+id = "DEL-02"
+title = "Xác minh lại người yêu cầu"
+statement = "Xác minh lại với mật khẩu hiện tại hoặc mã từ email đã xác minh của tài khoản. Mọi tài khoản chưa retired đều đã có email xác minh, kể cả khi bị đình chỉ."
+
+[[section.requirement]]
+id = "DEL-03"
+title = "Dùng lại tên đăng nhập và email"
+statement = "Username và email có thể được dùng cho đăng ký mới, với account/subject/PrincipalId mới. Handle và alias đã dùng giữ tombstone vĩnh viễn."
+
+[[section.requirement]]
+id = "DEL-04"
+title = "Xóa tác phẩm và bản nháp"
+statement = "Xóa tác phẩm, bản nháp, lịch sử chỉnh sửa và nội dung/ảnh thuộc sở hữu. Bài công khai về trang thay thế theo Publication. Bài bị kiểm duyệt gỡ giữ disposition chặt hơn."
+
+[[section.requirement]]
+id = "DEL-05"
+title = "Thu hồi Thấm và Ưng"
+statement = "Thu hồi Thấm và Ưng do tài khoản thực hiện, đối soát số đếm và danh sách."
+
+[[section.requirement]]
+id = "DEL-06"
+title = "Xử lý nhận xét"
+statement = "Hủy nhận xét chờ duyệt và chặn quyết định đến trễ. Giữ chữ của nhận xét công khai hợp lệ dưới nhãn “Tài khoản đã xóa”, bỏ định danh công khai."
+
+[[section.requirement]]
+id = "DEL-07"
+title = "Xóa tài khoản bị đình chỉ"
+statement = "Tài khoản bị đình chỉ vẫn được xác minh xóa qua luồng riêng. Giữ chứng cứ kiểm duyệt cần thiết."
+
+[[section.requirement]]
+id = "DEL-08"
+title = "Thời hạn dọn và dữ liệu lưu tối thiểu"
+statement = "Dọn dữ liệu chính ngay nếu khả thi, tối đa 30 ngày. Giữ tối thiểu tombstone, binding bất biến, biên nhận chống replay và audit cần thiết."

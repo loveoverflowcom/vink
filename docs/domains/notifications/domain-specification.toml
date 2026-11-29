@@ -1,0 +1,92 @@
+schema_version = 1
+title = "Thông báo"
+scope = "Các yêu cầu dưới đây ghi lựa chọn trong brief sản phẩm. Bảng quyết định cho biết từng payload đã được ký hay còn chờ. Số trên chuông, quyền xem nội dung và việc đánh dấu nhóm đã đọc có điều kiện riêng."
+decision_domains = ["notifications"]
+
+[[section]]
+kind = "requirement"
+title = "16. Thông báo cộng đồng và danh sách Thấm công khai (Notifications v1)"
+context = "../../product/requirements.md#16-thông-báo-cộng-đồng-và-danh-sách-thấm-công-khai-notifications-v1"
+
+[[section.requirement]]
+id = "NOTIF-01"
+brief_status = "product_confirmed"
+title = "Các loại thông báo và phần hoãn"
+source_note = "N1, N7, P-05"
+statement = "Sáu nhóm loại ban đầu (bình luận gốc được duyệt, phản hồi được duyệt, quyết định kiểm duyệt tác phẩm, bình luận bị từ chối/gỡ do kiểm duyệt, Thấm tác phẩm, thông báo quản trị `TYPE_ONLY_NOW`) cùng phần mở rộng ngày 20/11/2026 cho **Ưng nhận xét** (`#365`, mở lại `P-08b`; producer, rollup và Gateway runtime đã có, UI thuộc `#364`). Thông báo Theo dõi (`Follow`) là `DEFERRED` chờ `#284` và lượt giao sau. Mặc định bật mọi loại đã triển khai (không bật loại reserved/deferred); v1 chưa có UI preference và không tự thêm loại mới."
+
+[[section.requirement]]
+id = "NOTIF-02"
+brief_status = "product_confirmed"
+title = "Chọn người nhận và loại trùng"
+source_note = "N2, N3, P-01B, COM-11"
+statement = "Bình luận gốc gửi tác giả tác phẩm. Phản hồi giữ một tầng phẳng dưới root; khi A trả lời bình luận B dưới root của C, gửi cho người được trả lời trực tiếp (B, hoặc C nếu trả lời trực tiếp root) và chủ root (C), loại người gửi A và khử trùng theo `PrincipalId`. Tương tác chỉ phát khi nội dung đã duyệt và đủ điều kiện hiển thị; giữ `COM-11` (bình luận gửi trước lúc bài ẩn và được duyệt khi bài ẩn không phát bù thông báo tương tác sau khi tái công khai). Thông báo bất lợi do kiểm duyệt gửi riêng đúng người viết bất kể công khai hay không; tự gỡ bình luận của chính mình không tự gửi thông báo."
+
+[[section.requirement]]
+id = "NOTIF-03"
+brief_status = "product_confirmed"
+title = "Khi nào người viết cần xử lý"
+source_note = "N3, P-11a/b, P-12A, MOD-10..13, PUB-03/05/07"
+statement = "Chỉ gắn nhãn/trạng thái “Cần xử lý” khi tác giả thực sự phải hành động (`NeedsAdmin` hoặc hết retry không phải yêu cầu tác giả sửa). Tác phẩm `approved → rejected → approved` phát thông báo duyệt mới đúng decision và revision (`approved → approved`, reaffirmation, no-op hoặc retry không tạo sự kiện mới). Người viết mở màn chi tiết quyết định riêng của chính mình theo đúng decision/revision (tác phẩm) hoặc comment/version (bình luận) cùng lý do được phép hiển thị; không phục hồi thân bình luận đã gỡ và không lộ ghi chú nội bộ hay danh tính người duyệt."
+
+[[section.requirement]]
+id = "NOTIF-04"
+brief_status = "product_confirmed"
+title = "Gom nhóm tại lúc ghi"
+source_note = "N5, P-07A"
+statement = "Gom nhóm ngay khi ghi (`Write-time Rollup`), tối đa một nhóm chưa đọc còn hiệu lực cho cùng `group_key` (`recipient + loại + đích nghiệp vụ`: root theo tác phẩm, reply theo đích trả lời trực tiếp trong root, Thấm theo `WorkId + RevisionId`, quyết định gắn đúng revision/decision và nghĩa quyết định). Sự kiện mới cập nhật nhóm chưa đọc; sau khi `Read` tạo nhóm mới, không biến nhóm đã đọc thành chưa đọc. `actor_count` đếm số người khác nhau; `actors_preview` tối đa 3 người gần nhất chỉ là phần tóm tắt trong inbox."
+
+[[section.requirement]]
+id = "NOTIF-05"
+brief_status = "product_confirmed"
+title = "Thấm và Ưng chỉ báo lần đầu"
+source_note = "P-02B, P-03A"
+statement = "Thấm (và Ưng nhận xét theo `#365`) chỉ tạo tín hiệu thông báo lần đầu suốt vòng đời `(actor, loại, đích)`; hủy rồi chọn lại đối soát membership âm thầm, không tạo tín hiệu mới và không đánh thức badge/dòng đã đọc. Khi bỏ chọn hoặc mất hiệu lực trên nhóm chưa đọc, bỏ contribution, giảm `actor_count` và bù `actors_preview` từ các thành viên còn hợp lệ; khi còn 0 thì ẩn/hết hiệu lực nhóm (không giả `Read`). Nhóm đã đọc giữ lịch sử hợp lệ trong thời hạn lưu giữ nhưng luôn tuân quyền hiện hành."
+
+[[section.requirement]]
+id = "NOTIF-06"
+brief_status = "product_confirmed"
+title = "Phân biệt đã thấy với đã đọc"
+source_note = "N6, P-04B, P-09A, P-10A"
+statement = "`Seen` cấp người dùng độc lập với `Read` cấp từng nhóm. Badge đếm số nhóm có cập nhật chưa `Seen`, chấp nhận trễ hội tụ hữu hạn để tiết kiệm tài nguyên và phải phân biệt trạng thái cũ (`stale`) hoặc không xác minh được (`unavailable`) với giá trị `0`. Chuông chỉ hiện số dương đã xác minh (tối đa `99+`), giữ số cũ còn hợp lệ trong lúc đồng bộ. Panel báo lỗi và cho thử lại khi chưa tải được. Mở chuông chỉ xác nhận `Seen` tới snapshot đã nhận, không tự `Read` các dòng. Bấm một dòng ghi `Read` cho đúng phiên bản đã thấy dù mở đích lỗi. “Đọc tất cả” chỉ áp dụng tới snapshot người dùng vừa xác nhận, không nuốt cập nhật đến sau."
+
+[[section.requirement]]
+id = "NOTIF-07"
+brief_status = "product_confirmed"
+title = "Kiểm quyền trước khi hiện nội dung"
+source_note = "N4, K4, K5, PUB-03/05/07"
+statement = "Thin Pointer: event và nhóm thông báo chỉ giữ định danh và metadata tối thiểu; App Gateway xác định chủ inbox từ phiên thật và kiểm quyền hiện hành + hydrate từ owner nghiệp vụ theo lô khi liệt kê, khi đọc preview/actor và khi mở đích. Rút/ẩn/gỡ bài, hold bình luận hoặc mất quyền phải chặn rò rỉ chữ, tên và avatar ở danh sách, preview, cache và đích mở; đổi tài khoản hoặc đăng xuất hủy dữ liệu và phản hồi muộn của phiên trước. Dòng bình luận gốc/phản hồi được duyệt có trích đoạn ngắn của bình luận hợp lệ mới nhất (quyết định 20/11/2026, `#365`): Gateway hydrate lúc đọc theo quyền hiện hành, không trích bình luận đã gỡ, đang hold, trên bài ẩn/rút hoặc khi người đọc mất quyền; Notification Service vẫn không lưu thân bình luận."
+
+[[section.requirement]]
+id = "NOTIF-08"
+brief_status = "product_confirmed"
+title = "Danh sách người đang Thấm"
+source_note = "P-08a, LVE-FR-02/05"
+statement = "Danh sách đầy đủ người đang Thấm công khai theo `WorkId + RevisionId` có phân trang/tải thêm với thứ tự rõ và kích thước trang hữu hạn cho mọi người đủ quyền đọc tác phẩm/revision công khai hiện hành (bao gồm khách chưa đăng nhập). Dữ liệu lấy từ membership hiện hành của Endorsement và phép chiếu danh tính công khai qua Gateway, độc lập với `actors_preview`, `suppression`, `receipt` và tuổi xóa 180 ngày của Notifications; không tải toàn danh sách khi polling."
+
+[[section.requirement]]
+id = "NOTIF-09"
+brief_status = "product_confirmed"
+title = "Thời hạn lưu và phục hồi"
+source_note = "N8, P-06A, P-13B"
+statement = "Nhóm inbox, preview và danh sách người tương tác thuộc Notifications có tuổi tuyệt đối tối đa 180 ngày từ lúc tạo nhóm (tương tác mới không gia hạn) và bị xóa sau tối đa 180 ngày."
+exceptions = ["Biên nhận kỹ thuật/dấu chống báo lại có thời hạn độc lập khi thật sự cần bảo vệ `P-02B` hoặc khôi phục, nhưng không dùng để tái dựng inbox đã hết hạn và không xóa lượt Thấm đang còn hiệu lực ở Endorsement. Không backfill lịch sử trước mốc kích hoạt."]
+
+[[section.requirement]]
+id = "NOTIF-10"
+brief_status = "product_confirmed"
+title = "Hợp đồng dùng chung cho Web và mobile"
+source_note = "P-14A, UX-01, UX-04"
+statement = "Triển khai Web trước nhưng hợp đồng API, định danh đích nghiệp vụ, phân trang, lỗi, phiên bản và retry phải độc lập Leptos/DOM/HTML-only để CMP/mobile tái sử dụng. Tách biệt đường đọc Thấm công khai cho khách với đường inbox/ghi cần phiên thật. Giai đoạn Design/Web bảo đảm polling 30–60 giây cho count nhẹ, giảm/dừng khi ẩn/offline, backoff/resume, thao tác phím/chạm, trả focus và cỡ chữ 100%–200%."
+
+[[decision_reading]]
+revision = "VDR-NOTIFICATIONS@r1"
+payload_sha256 = "c38b3940b1a34b98dc02727dd314be7f10fb7c80b856cb141fb0fa24ae6830dd"
+requirement_id = "NOTIF-01"
+explanation = "Brief gốc mô tả các loại thông báo và dành sẵn loại quản trị."
+
+[[decision_reading]]
+revision = "VDR-NOTIFICATIONS@r2"
+payload_sha256 = "92098b9188aa850cc3134dc04af3242b3cfabedc255caca87d80cbca33e53cb9"
+requirement_id = "NOTIF-01"
+explanation = "Lượt bổ sung mở thông báo Ưng cho tác giả nhận xét."

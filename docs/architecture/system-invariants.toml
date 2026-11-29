@@ -1,0 +1,78 @@
+schema_version = 1
+title = "Bất biến kiến trúc"
+scope = "Các bất biến đặt ra điều phải đúng và lớp bằng chứng cần có. Kiểm đồ thị phụ thuộc giữa các dịch vụ thuộc bảng riêng của lệnh kiểm repository."
+decision_domains = ["platform", "decision-registry", "ui-system"]
+
+[[section]]
+kind = "invariant"
+title = "4. Các bất biến và giới hạn kiểm chứng"
+context = "decision-log.md#4-các-bất-biến-và-giới-hạn-kiểm-chứng"
+
+[[section.requirement]]
+id = "INV-01"
+title = "Điều kiện đọc bản công khai"
+statement = "Public read chỉ trả snapshot có quyết định phù hợp, ý định xuất bản và access gate hiện tại"
+verification_needed = "Model/pure tests + API/SSR/search tests"
+
+[[section.requirement]]
+id = "INV-02"
+title = "Sửa bản mới trong khi bản cũ còn công khai"
+statement = "Sửa/chờ/từ chối r2 không thay publication r1"
+verification_needed = "Model + PostgreSQL transaction/concurrency test"
+
+[[section.requirement]]
+id = "INV-03"
+title = "Kết quả đến trễ"
+statement = "Callback cũ/sai hash không thắng decision hoặc generation mới"
+verification_needed = "Model + worker lease/version tests"
+
+[[section.requirement]]
+id = "INV-04"
+title = "Tuyển chọn gắn đúng bản"
+statement = "Curation không tự chuyển sang revision mới; mất quyền hiển thị thì không được đọc qua tuyển tập"
+verification_needed = "Model + query/UI tests"
+
+[[section.requirement]]
+id = "INV-05"
+title = "Thẩm quyền của phiên"
+statement = "Client không chọn thay identity hoặc quyền người khác"
+verification_needed = "Auth/API integration tests; không chỉ model giả định actor hợp lệ"
+
+[[section.requirement]]
+id = "INV-06"
+title = "Một luồng thảo luận cho mỗi đối tượng"
+statement = "Một subject có một thread discussion hữu hiệu; retry không tạo thread ngoài kiểm soát"
+verification_needed = "Unique constraint + PostgreSQL concurrent/retry test"
+
+[[section.requirement]]
+id = "INV-07"
+title = "Ngăn sự kiện cũ khôi phục bài"
+statement = "Publish event cũ không khôi phục nội dung đã rút"
+verification_needed = "Subject generation kiểm tại commit; projection/cache có fencing hoặc kiểm quyền khi đọc"
+
+[[section.requirement]]
+id = "INV-08"
+title = "Phạm vi của nháp riêng"
+statement = "Nháp riêng không lọt vào public DTO/cache/provider ngoài scope"
+verification_needed = "Review data flow + integration/browser tests"
+
+[[dependency_boundary]]
+id = "ARCH-APP-DEPENDENCIES"
+title = "App giao tiếp với các dịch vụ qua hợp đồng"
+rationale = "Mỗi dịch vụ sở hữu biểu diễn hợp đồng của mình. App giữ đường SSR cũ qua crate Web trong thời gian chuyển đổi."
+package = "vink-app"
+forbidden_dependencies = ["vink-identity", "vink-notifications"]
+
+[[dependency_boundary]]
+id = "ARCH-IDENTITY-DEPENDENCIES"
+title = "Identity sở hữu định danh và hợp đồng của dịch vụ"
+rationale = "Thay đổi giao diện, nghiệp vụ App hoặc inbox phải độc lập với gói định danh."
+package = "vink-identity"
+forbidden_dependencies = ["vink-app", "vink-web", "vink-notifications"]
+
+[[dependency_boundary]]
+id = "ARCH-NOTIFICATIONS-DEPENDENCIES"
+title = "Thông báo sở hữu dữ liệu và biểu diễn hợp đồng riêng"
+rationale = "Dịch vụ nhận sự kiện và phục vụ inbox qua hợp đồng. Quyền đọc nội dung tại Gateway thuộc App."
+package = "vink-notifications"
+forbidden_dependencies = ["vink-app", "vink-identity", "vink-web"]

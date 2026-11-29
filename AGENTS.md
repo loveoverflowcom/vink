@@ -161,11 +161,11 @@ Keep these **four status dimensions** separate in docs, reviews and handoffs:
 4. **Verification evidence:** exact command/lane, pinned SHA and boundary (`model`, `unit/kani`,
    `postgres`, `web`, `cmp`).
 
-[Vision](docs/product/vision.md) and [requirements](docs/product/requirements.md) own the product spec and requirement IDs.
+[Vision](docs/product/vision.md) and [requirements](docs/product/requirements.md) describe product scope and link to [typed requirement owners and generated domain pages](docs/references/specification-ownership.md). Use `cargo xtask specification query ID` for a structured requirement.
 [Tech stack](docs/architecture/technology-stack.md): Vink owns literary content and, since 03/11/2026,
 discussion in PostgreSQL; Discourse is a design reference only, never a runtime dependency, comment
 store, auth source or plugin target. The [decision log](docs/architecture/decision-log.md) owns
-D-01, INV-01–INV-08 and S-01–S-05 and points D-02–D-19 to their registry records (imported with the
+D-01 and S-01–S-05, links [the typed system invariants](docs/architecture/system-invariants.toml), and points D-02–D-19 to their registry records (imported with the
 source status); importing documents, passing a check or an owner-confirmed
 product direction does not accept a proposal or implement behavior. A scoped prototype may explore a
 decision without settling it; record its assumptions and the evidence still needed.

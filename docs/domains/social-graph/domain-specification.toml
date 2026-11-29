@@ -1,0 +1,111 @@
+schema_version = 1
+title = "Hồ sơ và Theo dõi"
+scope = "Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Hồ sơ và Theo dõi."
+decision_domains = ["social-graph"]
+
+[[section]]
+kind = "requirement"
+title = "7. Khám phá, tuyển chọn và trải nghiệm đọc"
+context = "../../product/requirements.md#7-khám-phá-tuyển-chọn-và-trải-nghiệm-đọc"
+
+[[section.requirement]]
+id = "UX-04"
+title = "Hồ sơ nâng cao và thông báo cộng đồng"
+priority = "Should — Beta"
+acceptance = "Có hồ sơ tác giả và đường xem reply/mention phù hợp; chưa cần inbox đa hệ thống hoàn chỉnh"
+
+[[section]]
+kind = "requirement"
+title = "15. Hồ sơ tác giả và Theo dõi (Social Graph)"
+context = "../../product/requirements.md#15-hồ-sơ-tác-giả-và-theo-dõi-social-graph"
+
+[[section.requirement]]
+id = "SOC-ID-01"
+brief_status = "product_confirmed"
+title = "Danh tính chủ sở hữu"
+source_note = "§2.1, ACC-01"
+statement = "Mỗi tài khoản có một PrincipalId ổn định. Ownership và cạnh Theo dõi gắn với PrincipalId."
+
+[[section.requirement]]
+id = "SOC-ID-02"
+brief_status = "product_confirmed"
+title = "Phân biệt tên đăng nhập và tên công khai"
+source_note = "§2.1, R9, ACC-03"
+statement = "Giữ Identity hiện hành. Username đăng nhập, bút danh và Handle độc lập với nhau."
+
+[[section.requirement]]
+id = "SOC-ID-03"
+brief_status = "product_confirmed"
+title = "Bút danh trên bài và bình luận"
+source_note = "§2.1"
+statement = "Bút danh tiếng Việt sửa được, có thể trùng. Trên bài và bình luận còn công khai (kể cả ngữ cảnh trả lời), người đọc thấy bút danh hiện hành. Nội dung revision là bất biến."
+
+[[section.requirement]]
+id = "SOC-ID-04"
+brief_status = "product_confirmed"
+title = "Điều kiện tạo hồ sơ"
+source_note = "§2.1"
+statement = "Hoàn tất provisioning với binding và bút danh hợp lệ thì có đúng một hồ sơ tối thiểu. Đọc công khai chỉ tra cứu."
+
+[[section.requirement]]
+id = "SOC-ID-05"
+brief_status = "product_confirmed"
+title = "Địa chỉ hồ sơ chuẩn"
+source_note = "§2.1"
+statement = "Địa chỉ chuẩn là `/@handle`. Người chưa có bài vẫn có hồ sơ, tìm được và nhận Follow."
+
+[[section.requirement]]
+id = "SOC-ID-06"
+brief_status = "product_confirmed"
+title = "Tính liên tục khi đổi thông tin"
+source_note = "§2.1"
+statement = "Đổi email, credential, bút danh hoặc Handle vẫn giữ đúng người, tác phẩm và quan hệ cũ. Đổi bút danh giữ nguyên Handle."
+
+[[section.requirement]]
+id = "SOC-HDL-01"
+brief_status = "product_confirmed"
+title = "Định dạng địa chỉ tác giả"
+source_note = "§2.2, R9"
+statement = "Handle dùng chữ ASCII thường, số và dấu nối. Sinh từ bút danh chuyển ASCII, từ ngẫu nhiên chọn lọc và hậu tố ngẫu nhiên. Nguồn sinh loại trừ email, hash email và username. Setup một lần miễn lượt, sau đó tối đa hai lần đổi suốt đời. Retry, no-op, collision và lỗi không mất thêm lượt. Mọi tên từng dùng chỉ thuộc người ấy. Alias trả 301 thẳng đến tên hiện tại. Sau khi xóa tài khoản, tên thành tombstone. **24/11/2026 (#480):** trên Web, chính chủ thiết lập và đổi tại Tôi → Chỉnh hồ sơ, xác nhận tại hàng Địa chỉ tác giả. URL riêng cũ chuyển hướng về hàng này."
+
+[[section.requirement]]
+id = "SOC-PRIV-01"
+brief_status = "product_confirmed"
+title = "Quyền đọc từng trường hồ sơ"
+source_note = "§2.3"
+statement = "Tám trường có quyền `everyone`/`self` độc lập. Bút danh bắt buộc công khai. Avatar, bio, Followers list và Followers count mặc định công khai. Ngày sinh, Following list và Following count mặc định riêng. Bio và ngày sinh là tùy chọn. Muốn công khai đủ ngày/tháng/năm cần chính chủ xác nhận."
+
+[[section.requirement]]
+id = "SOC-FOL-01"
+brief_status = "product_confirmed"
+title = "Quan hệ theo dõi có hướng"
+source_note = "§2.4, COM-06"
+statement = "Follow/Unfollow tự do giữa hai tài khoản hợp lệ, kể cả tác giả chưa có bài. Cấm tự Follow. Mỗi cặp có hướng có tối đa một cạnh hiện hành. Mutual chỉ cấp trực tiếp cho hai bên. Follow giữ nguyên quyền đọc tác phẩm."
+
+[[section.requirement]]
+id = "SOC-FEED-01"
+brief_status = "product_confirmed"
+title = "Bài trong chế độ Đang theo dõi"
+source_note = "§2.5"
+statement = "Đang theo dõi là một chế độ Khám phá. Lấy cả bài có trước lần Follow, mỗi WorkId một lần theo snapshot hiện công khai. Thứ tự theo lần công khai đầu tiên, mới trước và có khóa phụ ổn định. Sửa, rút rồi tái đăng không đẩy bài lên đầu. Trên Web, đích Đang theo dõi chỉ hiện với phiên đủ quyền khi feed mở ([#621 · LayoutSpec](../../design-system/application-layout.md#4-khám-phá))."
+
+[[section.requirement]]
+id = "SOC-FIND-01"
+brief_status = "product_confirmed"
+title = "Tìm đúng tác giả"
+source_note = "§2.6"
+statement = "Tìm được đúng tác giả dù trùng tên hoặc chưa có bài. Gợi ý dùng hồ sơ/tác phẩm/thể loại/chủ đề công khai, với giới thiệu trung tính khi thiếu tín hiệu. Không có công tắc riêng để tắt gợi ý."
+
+[[section.requirement]]
+id = "SOC-LIFE-01"
+brief_status = "product_confirmed"
+title = "Quyền khi tài khoản bị hạn chế"
+source_note = "§2.7, ACC-02"
+statement = "Hạn chế chỉ đăng/bình luận vẫn cho đọc, Follow/Unfollow, xem Feed, sửa hồ sơ/quyền và giữ cạnh. Full suspension/disable tiếp tục áp theo authority hiện hành."
+
+[[section.requirement]]
+id = "SOC-LIFE-02"
+brief_status = "product_confirmed"
+title = "Xóa tài khoản và cạnh theo dõi"
+source_note = "§2.7"
+statement = "Xóa vĩnh viễn chấm dứt cạnh cả hai chiều, cập nhật số đếm, dừng Profile và mọi địa chỉ từng dùng. Gỡ bài công khai về trang thay thế. Bình luận hợp lệ giữ lại mang nhãn “Tài khoản đã xóa”, kể cả trong ngữ cảnh trả lời, bỏ mọi liên kết định danh."

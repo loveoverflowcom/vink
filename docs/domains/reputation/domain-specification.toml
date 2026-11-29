@@ -1,0 +1,164 @@
+schema_version = 1
+title = "Điểm Vink"
+scope = "Điểm công khai tổng hợp Thấm nhận được trên tác phẩm và Ưng nhận được trên nhận xét. Phạm vi của Epic là backend. Kết quả đo cho từng lát và điều kiện mở đọc công khai nằm trong sổ triển khai."
+decision_domains = ["reputation"]
+
+[[section]]
+kind = "requirement"
+title = "19. Điểm Vink (Reputation V1)"
+context = "../../product/requirements.md#19-điểm-vink-reputation-v1"
+
+[[section.requirement]]
+id = "REP-01"
+title = "Cách tính một Điểm Vink"
+statement = "Công khai một “Điểm Vink” từ hai thành phần nội bộ: Ảnh hưởng (Thấm nhận được) và Đóng góp (Ưng nhận được). R = 1000 + 400 × (0,6 × f(I) + 0,4 × f(C)), f(x) = ln(1 + x/10)/ln 11. Không Follow, lượt xem, lượt lưu hay số bài; không trả thành phần thô."
+acceptance = "I = C = 0 → 1000; I = C = 100 → 1400; (300, 20) → 1417. Lỗi hay chưa sẵn sàng → unavailable, không 1000."
+source_note = "Q01, Q25..Q27, Q39"
+
+[[section.requirement]]
+id = "REP-02"
+title = "Đơn vị ghi nhận Thấm và Ưng"
+statement = "Ảnh hưởng tính một đơn vị cho mỗi (người Thấm, WorkId) qua các anchor hợp lệ; Đóng góp tính mỗi (người Ưng, CommentId). Revision bị thay thế bình thường vẫn là anchor; revision bị ẩn thì không. Số Thấm công khai của nguồn không đổi."
+acceptance = "Cùng người Thấm hai revision → 1 đơn vị. Mất một anchor khi còn anchor khác → không giảm."
+source_note = "Q02, Q19, Q23"
+
+[[section.requirement]]
+id = "REP-03"
+title = "Hiệu lực hiện hành của tương tác"
+statement = "Điểm theo eligibility hiện hành, không decay. Riêng tư, rút về, xóa, admin gỡ hay DEL-05 đổi điểm hiện hành nhưng không ghi âm tăng trưởng. Đình chỉ actor không thu hồi tương tác hợp lệ cũ. Xóa người nhận loại khỏi mọi thống kê."
+acceptance = "Tác phẩm chuyển riêng tư rồi công khai lại → điểm về như cũ, tăng trưởng không đổi."
+source_note = "Q03, Q13, Q14, Q20, Q21"
+
+[[section.requirement]]
+id = "REP-04"
+title = "Lịch thống kê theo giờ Việt Nam"
+statement = "Tuần thứ Hai–Chủ nhật và tháng lịch, Asia/Ho_Chi_Minh, [start, end). Kỳ mở theo snapshot hiện hành; kỳ đóng theo điểm as-of end. Giữ kỳ mở + 52 tuần + 12 tháng đã đóng."
+acceptance = "Sự kiện đúng 00:00 thứ Hai thuộc tuần mới. Tuần thứ 53 đã đóng hết hạn, tháng tính riêng."
+source_note = "Q04, Q09, Q10, Q15"
+
+[[section.requirement]]
+id = "REP-05"
+title = "Tính điểm tăng trưởng trong kỳ"
+statement = "Điểm tăng trưởng G = 2,4 × dI + 1,6 × dC (chính xác 0,1) từ máy credit Q41 cho từng entitlement, độc lập tuần và tháng; không phải hiệu số rating."
+acceptance = "Thấm tuần 1 +2,4; bỏ tuần 2 −2,4; Thấm lại tuần 3 0; bỏ tuần 4 0. OFF/ON khác tuần cùng tháng → tháng 0."
+source_note = "Q05, Q07, Q12, Q28, Q36, Q41"
+
+[[section.requirement]]
+id = "REP-06"
+title = "Quyền đọc điểm và thống kê"
+statement = "Điểm và thống kê công khai cả với khách cho hồ sơ đủ điều kiện. Người nhận bị đình chỉ toàn bộ bị ẩn khỏi mọi kỳ; phục hồi không reset, không tạo tăng trưởng. Quyền hiện hành chạy trước limit và cache."
+acceptance = "Snapshot cũ chứa người vừa bị đình chỉ → không trả người đó."
+source_note = "Q06, Q08"
+
+[[section.requirement]]
+id = "REP-07"
+title = "Ranh giới với các miền khác"
+statement = "Độc lập với Đề xuất, Top 100 tác phẩm, Thấm/Ưng nguồn, Follow, Lưu, AI, kiểm duyệt và auth/ACL. Không ưu tiên tác phẩm hay mở quyền theo điểm."
+acceptance = "Bật/tắt Reputation không đổi kết quả RANK-04, TOP, SAV-03 hay quyền."
+source_note = "phạm vi #600"
+
+[[section.requirement]]
+id = "REP-08"
+title = "Đọc bảng xếp hạng theo snapshot"
+statement = "Điểm hồ sơ đọc projection theo khóa chính; top-k đọc snapshot bất biến (mục tiêu 5–10 phút). Kỳ đóng giữ top 100 + 50 dự phòng; thiếu ứng viên hoặc thứ tự đổi thì dựng lại từ toàn quần thể; cursor gắn generation."
+acceptance = "Correction đưa người ngoài vào top kỳ đóng → dựng lại, không trả danh sách thiếu như đầy đủ."
+source_note = "Q22, Q44"
+
+[[section.requirement]]
+id = "REP-09"
+title = "Ghi nhận người chưa có tác phẩm"
+statement = "Người chỉ nhận Ưng vẫn có điểm và vào thống kê khi đủ điều kiện; không cần tác phẩm công khai."
+acceptance = "Thành viên không có bài, có 300 Ưng hợp lệ → 1229 và có thể vào Top Rating."
+source_note = "Q11"
+
+[[section.requirement]]
+id = "REP-10"
+title = "Thời hạn lưu thống kê"
+statement = "Retention thống kê theo số kỳ; cleanup bounded, idempotent; không giả 0 khi hết hạn."
+exceptions = ["Retention nguồn/ledger/fence/audit tách riêng, tối thiểu; privacy/deletion thắng retention."]
+acceptance = "Replay sự kiện cũ không công bố lại kỳ hết hạn; purge không phá điểm hiện hành hay dedup."
+source_note = "Q15"
+
+[[section.requirement]]
+id = "REP-11"
+title = "Tuổi tài khoản tại thời điểm tương tác"
+statement = "Chỉ ghi nhận tương tác của actor có tuổi principal ≥ 7 × 24 giờ (App principals.created_at). Tại ngưỡng, các tương tác đang ON còn hợp lệ vào điểm hiện hành, tăng trưởng của chúng burned."
+acceptance = "Actor 3 ngày tuổi Thấm → chưa tính; ngày 7 → điểm tăng, tăng trưởng không đổi. Bỏ trước ngưỡng rồi Thấm lại sau ngưỡng → +2,4."
+source_note = "Q16, Q30, Q31, Q37, Q42"
+
+[[section.requirement]]
+id = "REP-12"
+title = "Điều kiện vào bảng xếp hạng"
+statement = "Top Rating chỉ gồm người có ghi nhận hợp lệ. Top Growth cần G > 0 và ≥ 3 actor khác nhau có net credit dương. Top 100, trang mặc định 20, tối đa 100, điểm canonical giảm dần rồi PrincipalId tăng dần. Không trả số actor."
+acceptance = "Hai actor nhiều tương tác → không vào Top Growth."
+source_note = "Q17, Q29, Q43"
+
+[[section.requirement]]
+id = "REP-13"
+title = "Phục hồi dữ liệu có căn cứ"
+statement = "Backfill facts hợp lệ hiện hành có bằng chứng; thiếu bằng chứng thì loại và ghi coverage. Không lịch sử trước activation; kỳ đầy đủ đầu tiên riêng mỗi lịch, credit tại boundary là baseline burned."
+acceptance = "Ngày activation: điểm hiện hành đúng, tăng trưởng tuần đầu bằng 0 cho tương tác cũ."
+source_note = "Q18, Q32, Q33"
+
+[[section.requirement]]
+id = "REP-14"
+title = "Hiệu chỉnh có kiểm toán"
+statement = "Correction chỉ qua operator CLI có thẩm quyền, có bằng chứng, dry-run, audit, idempotent; chỉ tác động Reputation, số công khai của nguồn giữ nguyên; dựng lại kỳ bị ảnh hưởng từ toàn quần thể. Không tự trừ vì report."
+acceptance = "Apply lặp cùng khóa → một hiệu lực; số Thấm công khai của bài không đổi."
+source_note = "Q34, Q38, Q40"
+
+[[evidence]]
+id = "REP-EVIDENCE-01"
+title = "Đối chiếu công thức lõi"
+source = "implementation.md#4a-pure-core-s02-644"
+command = "`cargo test -p vink-app --lib -- domain::reputation`"
+result = "passed"
+observation = "PASS 23 test, gồm 2 063 golden vectors"
+boundary = "unit"
+boundary_detail = "unit/golden"
+
+[[evidence]]
+id = "REP-EVIDENCE-02"
+title = "Mô hình và replay"
+source = "implementation.md#4a-pure-core-s02-644"
+command = "`cargo xtask verify discussion`"
+result = "passed"
+observation = "PASS; model `behavior/reputation/reputation.qnt` typecheck + 1 000 mẫu × 40 bước, 5 kịch bản, 2 negative control, replay Rust"
+boundary = "model"
+boundary_detail = "model + replay"
+
+[[evidence]]
+id = "REP-EVIDENCE-03"
+title = "Chứng minh các hàm lõi"
+source = "implementation.md#4a-pure-core-s02-644"
+command = "`cargo kani --harness domain::reputation::proofs::*`"
+result = "passed"
+observation = "3/3 SUCCESSFUL"
+boundary = "proof"
+boundary_detail = "kani"
+
+[[evidence]]
+id = "REP-EVIDENCE-04"
+title = "Kiểm tra lint"
+source = "implementation.md#4a-pure-core-s02-644"
+command = "`cargo clippy -p vink-app --lib --tests -- -D warnings`"
+result = "passed"
+observation = "PASS"
+boundary = "lint"
+boundary_detail = "lint"
+
+[[evidence]]
+id = "REP-EVIDENCE-05"
+title = "Hai lane tổng hợp"
+source = "implementation.md#4a-pure-core-s02-644"
+command = "`cargo xtask verify quick`, `cargo xtask verify kani` (toàn lane)"
+result = "not_run"
+observation = "NOT_RUN: dừng theo yêu cầu chủ sản phẩm, chờ verify lại"
+boundary = "suite"
+boundary_detail = "—"
+
+[[decision_reading]]
+revision = "VDR-REPUTATION@r1"
+payload_sha256 = "2c009b7ca218269251edc6bf363914e5c1d4123cbfd49c18f4820231ba0cc3ee"
+requirement_id = "REP-01"
+explanation = "Ở câu Q01, phương án A công bố một Điểm Vink tổng hợp. Thấm tạo Ảnh hưởng, Ưng tạo Đóng góp. Hai thành phần dùng nội bộ."
