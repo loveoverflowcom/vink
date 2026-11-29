@@ -9,7 +9,7 @@ REP-01..14. Đặc tả: [miền](../architecture/reputation.md), [SR-01](reputa
 | Chiều | Trạng thái hiện tại |
 | --- | --- |
 | Sản phẩm | [VDR-REPUTATION@r1](../../decisions/proposals/VDR-REPUTATION.r1.toml) Q01..Q44 `PRODUCT_CONFIRMED` — [signoff](../../decisions/signoffs/VDR-REPUTATION.r1.toml) ngày 28/11/2026, SHA-256 `2c009b7ca218269251edc6bf363914e5c1d4123cbfd49c18f4820231ba0cc3ee`. |
-| Kiến trúc | [VDR-REPUTATION-CONTRACT@r1](../../decisions/proposals/VDR-REPUTATION-CONTRACT.r1.toml) K1..K9 `Provisional` — [signoff](../../decisions/signoffs/VDR-REPUTATION-CONTRACT.r1.toml), SHA-256 `7d60f8ae7ed146e033ce8ed352feaf6ac1798fd041693692500a2277231b0963`. Mỗi lát chứng minh lựa chọn của mình; chưa `Accepted`. |
+| Kiến trúc | [VDR-REPUTATION-CONTRACT@r1](../../decisions/proposals/VDR-REPUTATION-CONTRACT.r1.toml) K1..K9 `PROVISIONAL` — [signoff](../../decisions/signoffs/VDR-REPUTATION-CONTRACT.r1.toml), SHA-256 `7d60f8ae7ed146e033ce8ed352feaf6ac1798fd041693692500a2277231b0963`. Mỗi lát chứng minh lựa chọn của mình; chưa `Accepted`. |
 | Triển khai | `core` từ #644: `services/vink-app/src/domain/reputation` (công thức fixed-point, entitlement/anchor, máy Q41, lịch, maturity, gate bảng). Outbox nguồn (#645): migration `20261208000000_reputation_outbox`, producer Thấm/Ưng, trigger marker, `vink-app reputation status|activate|deactivate`. Projection (#646): consumer `vink-worker`, entitlement/ledger/profile, maturity, `vink-app reputation backfill|reconcile|correct`. Thống kê kỳ (#647): worker dựng snapshot và dọn lịch sử. API đọc #648 dùng projection và snapshot. |
 | Bằng chứng | SR-01 tổng hợp, unit/golden/Quint/Kani cho pure core (mục 4). PostgreSQL S05 và đo worker 10.000 hồ sơ ở [mục 4d](#4d-thống-kê-kỳ-s05-647). HTTP và qualification tải hỗn hợp ở mục 4f. |
 
@@ -45,7 +45,7 @@ Không công khai runtime trước bằng chứng privacy/performance của S06 
 | REP-S04 | [#646](https://github.com/loveoverflowcom/vink/issues/646) | Consumer `vink-worker`, projection hiện hành, maturity Q42, backfill Q33, correction CLI Q38, rebuild/reconcile | `worker-provider` (projection) |
 | REP-S05 | [#647](https://github.com/loveoverflowcom/vink/issues/647) | Credit tuần/tháng, Top Rating/Top Growth, snapshot/dự phòng/rebuild, retention/expiry | S04 merged |
 | Recovery | [#665](https://github.com/loveoverflowcom/vink/issues/665) | Phục hồi I/C từ nguồn, checkpoint và coverage từng lịch | PostgreSQL scratch, CLI operator |
-| REP-S06 | [#648](https://github.com/loveoverflowcom/vink/issues/648) | HTTP đọc, privacy/cache/cursor, qualification PG + HTTP, benchmark, runbook | S05 merged; không public trước gate |
+| REP-S06 | [#648](https://github.com/loveoverflowcom/vink/issues/648) | HTTP đọc, privacy/cache/cursor, qualification PG + HTTP, benchmark, runbook | S06 trên draft #672, p95 ghi hỗn hợp vượt ngân sách (mục 4f) |
 
 Phụ thuộc tuần tự S01 → S02 → S03 → S04 → S05 → S06. Design, Leptos Web và CMP thuộc epic khác.
 
@@ -225,8 +225,8 @@ Recovery giữ các entitlement terminal. Đối với máy credit còn đủ b�
 vẫn giữ credit khi version được biên nhận xác nhận. ON đầu tiên còn trong outbox có thể replay
 khi version, ngữ cảnh tại nguồn, receipt và tuổi actor chứng minh được. Với chuyển trạng thái
 bị bỏ lỡ, phép dựng lấy lại I/C theo nguồn hiện hành và lưu riêng mức bất định tuần/tháng.
-Coverage là bằng chứng lịch sử. #648 còn phải gate nợ event/maturity trước `as_of`, stale,
-version, visibility, quyền hiện hành và retention trước khi trả trang hay dùng cursor.
+API kiểm coverage của từng lịch, nợ event/maturity trước `as_of`, trạng thái stale,
+version, visibility, quyền hiện hành và retention trước khi trả trang đầu hoặc trang có cursor.
 
 ## 4f. API đọc và vận hành S06 (#648)
 
@@ -239,6 +239,8 @@ Cửa đọc độc lập với producer và worker. Tất cả profile mặc đ
 5. Khi lùi riêng schema S06 trên bản restore, tắt cửa đọc, dừng worker và chạy `20261212000000_reputation_read.down.sql` trong một transaction bằng migrator. Triển khai lại migration để tái lập chỉ mục trước khi chạy binary S06.
 
 Qualification dùng PostgreSQL scratch và dữ liệu tổng hợp trên loopback. `cargo xtask verify postgres app --filter reputation` kiểm router, recovery và nguồn. `cargo test -p vink-app --test postgres reputation_load -- --ignored --nocapture` đo hai writer Thấm, hồ sơ và bảng trên 10k/100k tác giả. Phép đo producer riêng dùng tám vòng xen kẽ, 100 lượt warmup và 1.000 lượt ghi kèm 1.000 lượt đọc hồ sơ mỗi vòng; worker dừng. Phép đo tải hỗn hợp chạy worker theo batch 64 mỗi 20 ms, có sampler riêng, ghi WAL của cluster và mẫu đợi khóa. Fixture fan-out dùng 2.000 entitlement hiệu lực của một tác phẩm; một HTTP unlike đồng thời và marker kế tiếp. Chạy qua `tools/local-budget run --low-disk`. Bằng chứng và trạng thái gate theo [#648](https://github.com/loveoverflowcom/vink/issues/648). Mức 1 triệu chưa đo; 100k là giới hạn của lượt này.
+
+Trên Mac mini tại `81cd5994`, p95 ghi Thấm (µs) ở đối chứng riêng là 1.193 → 1.216 (+1,93%). Khi worker và API đọc cùng chạy, ở 10k là 1.991 → 2.596 (+30,39%), ở 100k là 1.986 → 2.528 (+27,29%). Cả hai tải hỗn hợp đều vượt ngân sách +5%. Một marker thu hồi tác phẩm có 2.000 entitlement hiệu lực mất 848 ms xử lý, lượt ghi đồng thời mất 2.747 µs và marker kế tiếp được quan sát sau 826 ms. Giữ gate hiệu năng mở. Các số đo dùng fixture cục bộ và cỡ mẫu mô tả ở trên.
 
 ## 5. Acceptance của epic theo lát
 

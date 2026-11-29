@@ -215,14 +215,18 @@ async fn profile_board_privacy_status_pagination_and_visibility(pool: PgPool) {
     );
     let (week, _) = historical(&pool).await;
     let baseline = read(&app, &score, None, StatusCode::OK).await;
-    let mut fixture = baseline.clone();
-    fixture["as_of"] = Value::String("<timestamp>".into());
-    assert_eq!(
-        fixture,
-        json(include_str!(
-            "../../contracts/http/v1/fixtures/reputation-score.json"
-        ))
-    );
+    let mut expected = json(include_str!(
+        "../../contracts/http/v1/fixtures/reputation-score.json"
+    ));
+    for timestamp in [&expected["as_of"], &baseline["as_of"]] {
+        OffsetDateTime::parse(
+            timestamp.as_str().unwrap(),
+            &time::format_description::well_known::Rfc3339,
+        )
+        .unwrap();
+    }
+    expected["as_of"] = baseline["as_of"].clone();
+    assert_eq!(baseline, expected);
     project(&pool, 155).await;
     assert_eq!(
         read(&app, &score, None, StatusCode::OK).await["score"],
