@@ -50,6 +50,21 @@ def write_times(result):
     return [latency for stream in result["streams"][:2] for latency in stream["service_us"]]
 
 
+def replay_writers(result, arrivals):
+    starts, lag, completion = [], [], []
+    for stream, goals in zip(result["streams"][:2], arrivals[:2], strict=True):
+        for sent, service, goal in zip(stream["start_us"], stream["service_us"], goals, strict=True):
+            starts.append(sent)
+            lag.append(sent - goal)
+            completion.append(sent + service - goal)
+    issued = 1_000_000 * (len(starts) - 1) / (max(starts) - min(starts))
+    return {
+        "issued_per_s": round(issued, 1),
+        "dispatch_lag_p50_p95_us": [quantile(lag, .5), quantile(lag, .95)],
+        "scheduled_completion_p50_p95_us": [quantile(completion, .5), quantile(completion, .95)],
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--authors", type=int, choices=(10_000, 100_000), required=True)
@@ -95,6 +110,8 @@ def main():
                 print(block, arm, "write_p95_us", quantile(latency, .95),
                       "wal_bytes", result["wal_bytes"], "applied", result["applied"],
                       "drain_us", result["drain_us"], file=summary)
+                if trace is not None:
+                    print(block, arm, "replay_writers", json.dumps(replay_writers(result, trace)), file=summary)
         for arm in ARMS:
             pooled = [v for block in samples[arm] for v in block]
             print(arm, "p50/p95/p99_us", *(quantile(pooled, f) for f in (.5, .95, .99)),
