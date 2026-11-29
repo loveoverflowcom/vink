@@ -80,6 +80,9 @@ pub struct LocalDiscussionFixture(pub String);
 #[derive(Debug, Clone, Copy)]
 pub struct SignInOpen(pub bool);
 
+#[derive(Clone, Copy)]
+pub struct PasswordRecoveryOpen(pub bool);
+
 /// Deployment flag shared by the Explore shell and its private endpoint.
 #[derive(Clone, Copy)]
 pub struct FollowingFeedEnabled(pub bool);

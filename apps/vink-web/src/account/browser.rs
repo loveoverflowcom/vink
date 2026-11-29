@@ -163,6 +163,24 @@ async fn send(command: Command) -> Result<Reply, AuthError> {
             challenge_expiry(api::registration_code(email).await?)
         }
         Command::PenName(name) => api::provision_principal(name).await.map(|_| Reply::Done),
+        Command::RequestRecovery(email, previous) => {
+            let sent: api::RecoveryChallenge = api::recovery_post(
+                "challenges",
+                serde_json::json!({"email":email,"previous_request_id":previous}),
+                202,
+            )
+            .await?;
+            let expires = vink_intl::timestamp_millis(&sent.expires_at)
+                .ok_or(AuthError::Unexpected { status: 202 })?;
+            Ok(Reply::RecoveryChallenge(sent.request_id, expires))
+        }
+        Command::CompleteRecovery(proof) => {
+            api::recovery_post::<()>("complete", proof, 204).await?;
+            Ok(Reply::Done)
+        }
+        Command::RecoveryStatus(request, operation) => api::recovery_status(&request, &operation)
+            .await
+            .map(|receipt| Reply::RecoveryReceipt(receipt.completed)),
         Command::StartDeletion(email) => {
             let sent: api::DeletionChallenge =
                 api::account_deletion("challenges", serde_json::json!({ "email": email }), &[202])
@@ -199,6 +217,9 @@ pub(super) fn dispatch(
         | Operation::PasswordRegister
         | Operation::RegistrationChallenge
         | Operation::EmailChallenge
+        | Operation::RecoveryChallenge
+        | Operation::CompleteRecovery
+        | Operation::RecoveryStatus
         | Operation::EmailCode => matches!(standing, Standing::Anonymous),
         Operation::Enrollment | Operation::EnrollmentChallenge => {
             matches!(standing, Standing::Active(_))

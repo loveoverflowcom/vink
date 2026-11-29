@@ -14,6 +14,9 @@ pub(super) enum Operation {
     RegistrationChallenge,
     PenName,
     DeletionChallenge,
+    RecoveryChallenge,
+    CompleteRecovery,
+    RecoveryStatus,
     ConfirmDeletion,
     DeletionStatus,
     SignOut,
@@ -31,6 +34,9 @@ impl Operation {
             Self::EmailCode => "Đang kiểm tra mã…",
             Self::Enrollment => "Đang thêm mật khẩu…",
             Self::PenName => "Đang lưu bút danh…",
+            Self::RecoveryChallenge => "Đang xin mã…",
+            Self::CompleteRecovery => "Đang đặt lại mật khẩu…",
+            Self::RecoveryStatus => "Đang kiểm tra kết quả…",
             Self::DeletionChallenge => "Đang xin mã…",
             Self::ConfirmDeletion => "Đang xác minh yêu cầu xóa…",
             Self::DeletionStatus => "Đang kiểm tra kết quả…",
@@ -53,6 +59,9 @@ impl Operation {
             Self::DeletionChallenge | Self::ConfirmDeletion | Self::DeletionStatus => {
                 "Tính năng xóa tài khoản hiện chưa khả dụng."
             }
+            Self::RecoveryChallenge | Self::CompleteRecovery | Self::RecoveryStatus => {
+                "Vink chưa mở đặt lại mật khẩu."
+            }
             Self::PenName | Self::SignOut => "Thao tác này hiện chưa khả dụng.",
         }
     }
@@ -65,6 +74,7 @@ impl Operation {
                 | Self::PasswordRegister
                 | Self::EmailCode
                 | Self::PenName
+                | Self::CompleteRecovery
                 | Self::ConfirmDeletion
                 | Self::DeletionStatus
                 | Self::SignOut
@@ -106,7 +116,7 @@ pub(super) struct AuthGate {
     // Retry-After is indexed by App endpoint. The local resend hint belongs to the
     // current flow, so a different account doesn't inherit it; server cooldowns do.
     retry_until: [Millis; Operation::SignOut as usize + 1],
-    resend_until: [Millis; 3],
+    resend_until: [Millis; 4],
     needs_check: bool,
 }
 
@@ -126,7 +136,7 @@ impl AuthGate {
 
     pub(super) fn invalidate(&mut self, needs_check: bool) {
         self.epoch += 1;
-        self.resend_until = [0; 3];
+        self.resend_until = [0; 4];
         self.needs_check |= needs_check;
     }
 
@@ -140,6 +150,7 @@ impl AuthGate {
 
     pub(super) fn wait(&self, op: Operation, now: Millis) -> Option<u32> {
         let hint = match op {
+            Operation::RecoveryChallenge => self.resend_until[3],
             Operation::EmailChallenge => self.resend_until[0],
             Operation::EnrollmentChallenge => self.resend_until[1],
             Operation::RegistrationChallenge => self.resend_until[2],
@@ -188,6 +199,9 @@ impl AuthGate {
                 retry_after_seconds: Some(seconds),
             }) => {
                 self.retry_until[operation as usize] = now + Millis::from(*seconds) * 1_000;
+            }
+            None if self.epoch == ticket.epoch && operation == RecoveryChallenge => {
+                self.resend_until[3] = now + RESEND_COOLDOWN_MS;
             }
             None if self.epoch == ticket.epoch && operation == RegistrationChallenge => {
                 self.resend_until[2] = now + RESEND_COOLDOWN_MS;
@@ -285,11 +299,35 @@ mod tests {
     }
 
     #[test]
+    fn recovery_resend_has_its_own_clock_and_late_completions_are_fenced() {
+        let mut gate = AuthGate::default();
+        let issued = gate.begin(Operation::RecoveryChallenge, 0, 0).unwrap();
+        assert!(gate.finish(issued, None, 0));
+        assert_eq!(gate.wait(Operation::RecoveryChallenge, 59_001), Some(1));
+        assert_eq!(gate.wait(Operation::RegistrationChallenge, 1), None);
+        let commit = gate.begin(Operation::CompleteRecovery, 0, 1).unwrap();
+        gate.invalidate(true);
+        assert!(!gate.owns(commit));
+        assert!(!gate.finish(commit, None, 2));
+        assert!(
+            gate.begin(Operation::RecoveryStatus, gate.epoch(), 2)
+                .is_none()
+        );
+        gate.checked();
+        assert!(gate.begin(Operation::RecoveryStatus, 0, 3).is_none());
+        assert!(
+            gate.begin(Operation::RecoveryStatus, gate.epoch(), 3)
+                .is_some()
+        );
+    }
+
+    #[test]
     fn uncertain_session_writes_require_readback_but_invalid_credentials_do_not() {
         for op in [
             Operation::PasswordLogin,
             Operation::PasswordRegister,
             Operation::EmailCode,
+            Operation::CompleteRecovery,
             Operation::SignOut,
         ] {
             assert!(op.reread_session(Some(&AuthError::Network)));

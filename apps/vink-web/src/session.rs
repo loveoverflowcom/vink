@@ -192,6 +192,7 @@ pub enum AuthError {
     CodeRejected,
     /// `409 challenge_closed`: expired, used, exhausted or missing. Ask for a new code.
     ChallengeClosed,
+    RecoveryContextChanged,
     /// `403 account_disabled`.
     AccountDisabled,
     /// `403 principal_suspended`.
@@ -229,6 +230,7 @@ impl AuthError {
             (403, Some("account_disabled"), _) => Self::AccountDisabled,
             (403, Some("principal_suspended"), _) => Self::Suspended,
             (403, ..) => Self::Forbidden,
+            (409, Some("recovery_context_changed"), _) => Self::RecoveryContextChanged,
             (409, Some("challenge_closed"), _) => Self::ChallengeClosed,
             (409, Some("username_taken"), _) => Self::UsernameTaken,
             (409, Some("already_signed_in"), _) => Self::AlreadySignedIn,
@@ -271,6 +273,7 @@ impl AuthError {
             Self::InvalidEmail => "Địa chỉ email chưa đúng. Hãy kiểm tra rồi thử lại.".into(),
             Self::InvalidCode => "Mã gồm đúng 6 chữ số trong thư.".into(),
             Self::CodeRejected => "Mã chưa đúng. Hãy kiểm tra thư và nhập lại.".into(),
+            Self::RecoveryContextChanged => "Yêu cầu đã thay đổi trên trình duyệt này. Hãy bắt đầu lại.".into(),
             Self::ChallengeClosed => {
                 "Mã đã hết hạn hoặc không còn dùng được. Hãy xin mã mới.".into()
             }

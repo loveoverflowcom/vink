@@ -543,6 +543,8 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   await seedLegacyAppearance(page);
   await firstPaintAppearance(page, base, check, 'ssr');
   await openAccount(page, base, 'anonymous');
+  check(await page.eval("!document.querySelector('#forgot-password, #password-recovery')"),
+    '#329 default Account deployment keeps recovery closed');
   await authR3Login(page, check, openPage);
   const loginField = (name) => q(LOGIN + '-' + name);
   const invalid = (name, message) =>
