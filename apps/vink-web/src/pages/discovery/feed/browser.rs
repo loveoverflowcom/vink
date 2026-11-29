@@ -10,7 +10,7 @@ use crate::{
     account::Session,
     api,
     contract::{ApiError, FeedResponse, WorkCard},
-    discovery::{ExploreContext, ExploreMode, encode},
+    discovery::{ExploreContext, author_search_href, encode},
     pages::ExploreRestore,
     read_lifecycle::{Intent, PageChain, ReadOwner, ReadTicket},
     ui::empty_state::{EmptyArtwork, EmptyState},
@@ -442,7 +442,7 @@ fn NoFollows() -> impl IntoView {
                 "Chưa theo dõi tác giả nào"
             </Heading>
             <p class="vk-empty-state__message" role="status">"Khám phá những cây bút bạn yêu thích."</p>
-            <a class=ButtonVariant::Tonal.classes() href=ExploreMode::AUTHORS_HREF>
+            <a class=ButtonVariant::Tonal.classes() href=author_search_href("", None)>
                 <Icon name=IconName::Search size=IconSize::Small />
                 <span class="vk-ui-button__label">"Khám phá tác giả"</span>
             </a>

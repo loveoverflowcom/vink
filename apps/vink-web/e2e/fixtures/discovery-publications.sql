@@ -28,4 +28,18 @@ SELECT snapshot, 0, form, 'form' FROM discovery_fixture
 UNION ALL SELECT snapshot, 1, theme, 'theme' FROM discovery_fixture;
 INSERT INTO publications (work_id, revision_id, generation, published_at, metadata_snapshot_id)
 SELECT work, revision, 1, now() - n * interval '1 second', snapshot FROM discovery_fixture;
+-- #677: the same public q resolves a work and two authors with identical pen names.
+-- Both synthetic authors start without a publication or session.
+CREATE TEMP TABLE discovery_authors ON COMMIT DROP AS
+SELECT md5('vink-677-author-' || n)::uuid AS id, 'mau-kiem-thu-' || n AS handle
+FROM generate_series(1,2) n;
+INSERT INTO principals (id, display_name)
+SELECT id, 'Kiểm thử' FROM discovery_authors;
+INSERT INTO principal_bindings (principal_id, authority, subject_id)
+SELECT id, 'vink-identity', id::text FROM discovery_authors;
+INSERT INTO author_handle_names (principal_id, handle)
+SELECT id, handle FROM discovery_authors;
+INSERT INTO author_profiles (principal_id, current_handle)
+SELECT id, handle FROM discovery_authors;
+UPDATE author_handle_rollout SET ready = true WHERE singleton;
 COMMIT;

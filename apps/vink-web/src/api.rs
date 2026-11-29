@@ -95,6 +95,25 @@ pub(crate) fn following_feed_enabled() -> bool {
     }
 }
 
+pub(crate) fn reputation_reads_enabled() -> bool {
+    #[cfg(feature = "ssr")]
+    {
+        use_context::<crate::server::ReputationReadsEnabled>().is_some_and(|flag| flag.0)
+    }
+    #[cfg(all(feature = "browser", not(feature = "ssr")))]
+    {
+        document()
+            .query_selector("meta[name='vink-reputation-reads'][content='enabled']")
+            .ok()
+            .flatten()
+            .is_some()
+    }
+    #[cfg(not(any(feature = "ssr", feature = "browser")))]
+    {
+        false
+    }
+}
+
 #[cfg(feature = "browser")]
 pub(crate) async fn load_following_feed(
     query: &str,

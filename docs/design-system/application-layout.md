@@ -79,17 +79,12 @@ Tham chiếu là hướng bố cục đã chọn trong #521. LayoutSpec R4.3 gi�
 
 ## 4. Khám phá
 
-- Delta DQ-03 của #530 dùng
-  chung H1 Khám phá, nút tìm và logo. Thanh Primary Tabs luôn có Tất cả và Tác giả, với
-  `aria-current` và node ổn định qua các lần đổi chế độ. Theo [#621](https://github.com/loveoverflowcom/vink/issues/621),
-  Đang theo dõi đứng giữa hai link công khai khi feed bật và Session đã xác nhận scope đủ quyền.
-  SSR công khai và guest không dựng link riêng. [#566](https://github.com/loveoverflowcom/vink/issues/566) cập nhật
-  riêng hình học thanh tab. Các link căn trái theo header và danh sách, rộng theo nhãn và padding,
-  cao tối thiểu 48 CSS px. Khi thiếu chỗ, link xuống hàng trong thanh mode. Link hiện hành dùng chữ
-  primary và gạch chân 3 CSS px bên dưới nhãn. Chỉ báo đổi tức thì và giữ màu hệ thống khi bật
-  forced colors.
-- Dock mở dưới thanh tab. Tác giả tìm bút danh hoặc @handle. Gửi truy vấn từ Đang theo dõi chuyển
-  sang Tất cả. Hai vùng tìm và kết quả theo chế độ trên URL.
+- H1 Khám phá, nút tìm và logo V-pen dùng chung. Thanh chế độ có Tất cả, Đang theo
+  dõi khi feed bật và Session xác nhận scope đủ quyền, và Xếp hạng tác giả khi cờ
+  Reputation bật. Các link căn trái, mục hiện hành dùng `aria-current` và gạch chân
+  3 CSS px. Link rộng theo nhãn, cao tối thiểu 48 CSS px và xuống hàng khi thiếu chỗ.
+- Dock mở dưới thanh chế độ, với phạm vi Tất cả / Tác phẩm / Tác giả. Điều hướng,
+  tải theo scope và trạng thái của từng nguồn theo [LayoutSpec R1](../domains/discovery/search-reputation-r1.md).
 - **Guard của URL trực tiếp Đang theo dõi (#566, #621).** Khi vào `/?mode=following` mà phiên
   chưa được xác nhận, vùng kết quả chờ Session. Với khách đã xác nhận, không có tab hiện hành và `EmptyState`
   căn giữa trong vùng kết quả tính từ dưới tab và dock đến trước điều hướng dưới/safe area.

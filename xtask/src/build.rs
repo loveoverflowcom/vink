@@ -87,13 +87,14 @@ pub fn spa(release: bool, scratch: bool) -> Result<(), String> {
     });
     let prefix = format!("/_v/{revision}");
     let pkg = site.join("_v").join(&revision).join("pkg");
-    // These public presentation hints never grant access. The API enforces both flags.
+    // These public presentation hints never grant access. The API enforces its own flags.
     let mut features = String::new();
     for (key, name) in [
         ("VINK_SPA_SIGN_IN", "vink-sign-in"),
         ("VINK_SPA_FOLLOWING_FEED", "vink-following-feed"),
+        ("VINK_SPA_REPUTATION_READS", "vink-reputation-reads"),
     ] {
-        let value = if scratch {
+        let value = if scratch && key != "VINK_SPA_REPUTATION_READS" {
             Ok("enabled".to_owned())
         } else {
             std::env::var(key)

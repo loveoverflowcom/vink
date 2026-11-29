@@ -2117,6 +2117,77 @@ async function captures(page) {
   await page.viewport(1440);
 }
 
+async function discoveryReputation(page) {
+  const entry = 'composition.discovery-reputation';
+  const period = '#rep-fixture-period';
+  const label = '[data-fixture=discovery-reputation-r1] .vk-rep-preview__label';
+  const emptyPeriod = () => page.eval(`document.querySelector('${period}') === null`);
+  const capture = async (raw_name, scenario_id, theme) => {
+    await page.eval("document.querySelector('#specimen-scope').scrollIntoView({block:'start'})");
+    await page.capture(raw_name, {fullPage: false});
+    page.contexts[raw_name].specimen = await captureSpecimen(page, {
+      catalog_id: entry, scenario_id, theme, raw_name,
+    }, args.out);
+  };
+  for (const [width, theme, scale] of [
+    [320, 'Sáng', '200%'], [390, 'Tối', '200%'], [834, 'Sáng', '100%'], [1440, 'Tối', '100%'],
+  ]) {
+    await page.viewport(width);
+    await page.choose('theme', theme);
+    await page.choose('scale', scale);
+    const scene = [width, theme === 'Sáng' ? 'light' : 'dark', scale.replace('%', '')].join('-');
+    await page.open(entry, 'search');
+    check(await page.eval(`document.querySelector('${label}').textContent.includes('Fixture') &&
+      document.querySelector('[aria-label="Tác phẩm"] .vk-work-card') &&
+      document.querySelector('[aria-label="Tác giả"] [role="alert"]')`), 'R1 Search fixture partial error preserves work');
+    await capture('r1-search-partial-' + scene, 'search', theme === 'Sáng' ? 'light' : 'dark');
+    await page.click('[aria-label="Tác giả"] .vk-ui-button--tonal');
+    check(await page.eval("document.querySelector('[aria-label=\"Tác giả\"] .vk-ui-identity-handle')"),
+      'R1 Search fixture recovers its own group');
+
+    await page.open(entry);
+    check(await emptyPeriod(), 'R1 Rating has no week or month selector');
+    await capture('r1-rating-' + scene, 'default', theme === 'Sáng' ? 'light' : 'dark');
+    await page.click('#rep-fixture-growth');
+    check(await page.eval(`document.querySelector('${period} button[aria-pressed=true]').textContent.trim() === 'Tuần này'`),
+      'R1 Growth enters open week');
+    await capture('r1-growth-week-' + scene, 'default', theme === 'Sáng' ? 'light' : 'dark');
+    await page.click(period + ' button:last-child');
+    check(await page.eval(`document.querySelector('${period} button[aria-pressed=true]').textContent.trim() === 'Tháng này' &&
+      document.querySelector('.vk-rep-preview__growth').textContent.includes('+15,2')`), 'R1 Growth month with both metrics');
+    check(await page.eval(`(() => {
+      const root = document.querySelector('[data-fixture=discovery-reputation-r1]');
+      const frame = root.getBoundingClientRect();
+      return [...root.querySelectorAll('button,a,li')].every(node => {
+        const box = node.getBoundingClientRect();
+        return box.left >= frame.left - 1 && box.right <= frame.right + 1;
+      });
+    })()`), 'R1 labels and ranking rows fit the specimen at ' + scene);
+    await capture('r1-growth-month-' + scene, 'default', theme === 'Sáng' ? 'light' : 'dark');
+    await page.click('#rep-fixture-rating');
+    check(await emptyPeriod(), 'R1 switching back to Rating removes the period row');
+
+    await page.open(entry, 'profile');
+    await capture('r1-profile-retry-' + scene, 'profile', theme === 'Sáng' ? 'light' : 'dark');
+    check(await page.eval(`document.querySelector('#rep-fixture-score [role="alert"]') &&
+      !document.querySelector('#rep-fixture-score strong')`), 'R1 transient profile error shows no previous score');
+    await page.click('#rep-fixture-score .vk-ui-button--tonal');
+    check(await page.eval(`document.querySelector('#rep-fixture-score strong').textContent === '1.287'`),
+      'R1 profile fixture retry replaces the score state');
+    await page.eval(`[...document.querySelectorAll('[aria-label="Trạng thái fixture hồ sơ"] button')]
+      .find(button => button.textContent.trim() === 'Khối ẩn').focus()`);
+    await page.key('Enter');
+    await page.waitFor(`!document.querySelector('#rep-fixture-score') &&
+      document.querySelector('[aria-label="Tác phẩm công khai"]')`, 'R1 terminal state hides only the score');
+    await capture('r1-profile-hidden-' + scene, 'profile', theme === 'Sáng' ? 'light' : 'dark');
+  }
+  await page.open(entry, 'board-states');
+  await capture('r1-board-states', 'board-states', 'dark');
+  await page.choose('theme', 'Sáng');
+  await page.choose('scale', '100%');
+  await page.viewport(1440);
+}
+
 const chrome = await launchChrome();
 let exitCode = 0;
 let page;
@@ -2126,7 +2197,8 @@ try {
   page = await openPage(cdp);
   const version = await cdp.send('Browser.getVersion');
   const literaryOnly = args['literary-only'] === '1';
-  const fullSuite = !literaryOnly &&
+  const reputationOnly = args['reputation-only'] === '1';
+  const fullSuite = !literaryOnly && !reputationOnly &&
     args['overlays-only'] !== '1' && args['actions-only'] !== '1' && args['selects-only'] !== '1';
   if (fullSuite) {
     await mediaHydration(page);
@@ -2137,11 +2209,13 @@ try {
   // The debug WASM can be large after the separate hydration fixture. Give bootstrap its own
   // bounded wait; interaction assertions retain the shorter default timeout.
   await page.waitFor(`document.documentElement.dataset.ready === 'true' && document.getElementById('specimen-scope')`, 'preview mounted', 60000);
-  if (literaryOnly) await literarySpecimens(page);
+  if (reputationOnly) await discoveryReputation(page);
+  else if (literaryOnly) await literarySpecimens(page);
   else if (args['selects-only'] === '1') { await selectChevron(page); await formatSelect(page); }
   else if (args['actions-only'] === '1') { await actionSurfaces(page); await toggles(page); }
   else await overlayCaptures(page, {out:args.out, version, check});
   if (fullSuite) {
+    await discoveryReputation(page);
     await structure(page);
     await meSelection(page);
     await themes(page);

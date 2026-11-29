@@ -10,6 +10,7 @@
 #![recursion_limit = "256"]
 
 mod components;
+mod discovery_reputation;
 mod endorsement;
 pub mod expressions;
 mod navigation;
@@ -28,7 +29,7 @@ use vink_ui::{Density, MotionPreference, Preferences, ThemePreference, ThemeScop
 pub use components::EventLog;
 
 /// Catalog IDs this preview renders; a test keeps it equal to the shared catalog.
-pub const REGISTERED: [&str; 55] = [
+pub const REGISTERED: [&str; 56] = [
     "foundation.color-roles",
     "foundation.typography",
     "foundation.shape-spacing",
@@ -84,6 +85,7 @@ pub const REGISTERED: [&str; 55] = [
     "composition.tag-selector",
     "composition.interaction",
     "composition.notifications",
+    "composition.discovery-reputation",
 ];
 
 /// Custom properties the inspector reads back from the rendered specimen scope.
@@ -490,6 +492,7 @@ pub fn specimen(id: &str, scenario: &str) -> AnyView {
         "foundation.motion" => motion_specimen(),
         other => screens::specimen(other, scenario)
             .or_else(|| endorsement::specimen(other, scenario))
+            .or_else(|| discovery_reputation::specimen(other, scenario))
             .or_else(|| notifications::specimen(other, scenario))
             .or_else(|| tags::specimen(other, scenario))
             .or_else(|| components::specimen(other, scenario))

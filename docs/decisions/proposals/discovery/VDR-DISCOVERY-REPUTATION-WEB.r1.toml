@@ -1,0 +1,24 @@
+version = 1
+id = "VDR-DISCOVERY-REPUTATION-WEB"
+revision = 1
+
+[content]
+kind = "product"
+domain = "discovery"
+title = "Phạm vi Search, bảng tác giả và lỗi Điểm Vink trên Web"
+resolution = """
+Khám phá có Tất cả, Đang theo dõi theo phiên và Xếp hạng tác giả theo cờ Reputation.
+Search có Tất cả, Tác phẩm, Tác giả, gồm tìm và gợi ý tác giả. P1=B: Đánh giá cao có
+một bảng điểm hiện hành; chỉ Đang lên có Tuần này / Tháng này, đều là kỳ đang mở.
+P2=A: Hồ sơ giữ khối Điểm Vink với Thử lại riêng khi lỗi tạm thời; trạng thái tắt,
+không có quyền, không tìm thấy và đã xóa ẩn cả khối.
+"""
+rationale = """
+Chủ sản phẩm chốt P1=B, P2=A và phạm vi Web ngày 29/11/2026 trong #676/#677
+(https://github.com/loveoverflowcom/vink/issues/676 và
+https://github.com/loveoverflowcom/vink/issues/677). LayoutSpec
+docs/domains/discovery/search-reputation-r1.md đối chiếu Design Handoff R1.
+Xác nhận nghiệp vụ trong issue khác với signoff đúng revision của bản ghi này.
+"""
+requires = ["VDR-DECISION-SIGNOFF@r1"]
+related_ids = ["VDR-REPUTATION", "VDR-DISCOVERY-FOLLOWING-VISIBILITY", "UX-02"]

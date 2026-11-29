@@ -7,8 +7,9 @@ Không triển khai auth, publish/moderation hoặc app native; không deploy.
 ## Search R5 #621
 
 [LayoutSpec Search R5](search-design.md#delta-khám-phá-621) mô tả thanh tìm và recovery.
-`ExploreModes` đọc cùng `profile_scope` với `FollowingFeed`, vì vậy SSR công khai và guest có hai
-đích. URL Following vẫn vào guard. `PublicResults` giữ artwork và link khi chỉ đổi độ tươi,
+`ExploreModes` đọc cùng `profile_scope` với `FollowingFeed`, vì vậy SSR công khai và guest
+ẩn Đang theo dõi. URL Following vẫn vào guard. [LayoutSpec R1](search-reputation-r1.md)
+sở hữu scope Search và gate Xếp hạng. `PublicResults` giữ artwork và link khi chỉ đổi độ tươi,
 chỉ cập nhật text của status. `DiscoverySearch` giữ X trong khi q đang áp dụng, kể cả khi buffer
 đã sửa thành trống. UI System chỉ nhận một tín hiệu clear tùy chọn từ caller. Bàn viết và Preview
 vẫn dùng hành vi mặc định.

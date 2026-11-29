@@ -105,6 +105,7 @@ pub fn shell(options: LeptosOptions) -> impl IntoView {
                 {fixture.map(|scope| view! { <meta name="vink-local-discussion-fixture" content=scope /> })}
                 {api::password_recovery_open().then(||view! { <meta name="vink-password-recovery" content="open"/> })}
                 {api::sign_in_open().then(|| view! { <meta name="vink-sign-in" content="open" /> })}
+                {api::reputation_reads_enabled().then(|| view! { <meta name="vink-reputation-reads" content="enabled" /> })}
                 {api::following_feed_enabled().then(|| view! { <meta name="vink-following-feed" content="enabled" /> })}
                 <link id="vink-favicon" rel="icon" type="image/svg+xml" href=asset_url("/pkg/brand/vpen-r1-favicon.svg") />
                 <link id="vink-manifest" rel="manifest" href=asset_url("/pkg/brand/vpen-r1-manifest-light.webmanifest") />

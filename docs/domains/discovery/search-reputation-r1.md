@@ -1,0 +1,117 @@
+# LayoutSpec R1 · Tìm kiếm và xếp hạng tác giả
+
+Layout `DESIGN_PROPOSED`. [#676](https://github.com/loveoverflowcom/vink/issues/676) và
+[#677](https://github.com/loveoverflowcom/vink/issues/677) đi cùng PR 01. PR 02
+[#678](https://github.com/loveoverflowcom/vink/issues/678) nối dữ liệu bảng và hồ sơ.
+[Design Handoff R1](https://drive.google.com/drive/folders/183iI-Qu7oKU3vzLttlzHOS1w_9k149Yp) ·
+[Index và bản đồ artboard](https://drive.google.com/file/d/1iNgD2QJQXy3YhOzLpkldpQ5epRv4S-Ho/view).
+Đối chiếu Main, Search A/B, tác giả, tác phẩm, desktop, bảng sáng/tối, mobile A/B,
+chữ 200%, trạng thái bảng và hồ sơ qua HTML nguồn. R1 ghi mốc `develop@6bbc0f7a`.
+Code đối chiếu tại `47e8d96c1f198a590cf148b6fea31a559766c476`. Canvas Claude riêng tư
+và ảnh R5/R5.1 cũ chưa được đối chiếu. Chưa có mốc thị giác đã duyệt.
+
+## Quyết định có hiệu lực
+
+| Mục | Chọn | Chi tiết |
+| --- | --- | --- |
+| Điều hướng Khám phá | Tất cả / Đang theo dõi / Xếp hạng | Theo dõi vẫn cần feed bật và phiên đủ quyền. Xếp hạng chỉ dành cho tác giả và theo cờ đọc Reputation, mặc định tắt. Tìm và gợi ý tác giả nằm trong Search. |
+| Search | Tất cả / Tác phẩm / Tác giả | CHOICE-02 B của #676 đặt nhóm tác phẩm trước theo hành trình đọc. Mỗi nhóm giữ thứ tự từ nguồn và link “Xem tất cả” của mình. |
+| P1=B (29/11) | Đánh giá cao có một bảng hiện hành | R1 cập nhật hàng chọn kỳ trong các artboard Rating cũ. Đang lên có Tuần này / Tháng này theo kỳ đang mở UTC+07. Bảng không có chip kỳ, giờ cập nhật hoặc bộ chọn lịch sử. |
+| P2=A (29/11) | Hồ sơ giữ khối Điểm Vink khi lỗi tạm thời | Thông báo gọn và Thử lại chỉ đọc điểm. Disabled, forbidden, not found, deleted ẩn toàn khối, kể cả sau retry. |
+| CHOICE-01 B của #676 | Hai ô metric lớn | Ô được chọn dùng primary-container, bo theo token 28. Kỳ Growth nằm ở hàng riêng. Khi thiếu chiều ngang, các control xuống hàng. Dùng glyph Pen Flight và mũi tên lên từ shell hiện hành. |
+
+P1/P2 do chủ sản phẩm chốt trong issue ngày 29/11. Bản LayoutSpec ghi lại nghiệp vụ
+và điều chỉnh artboard theo delta. Layout tiếp tục `DESIGN_PROPOSED`.
+Hợp đồng backend [REP V1](../reputation/specification.md) giữ luật xếp, eligibility,
+công thức, retention, endpoint lịch sử. Top tác phẩm [#679](https://github.com/loveoverflowcom/vink/issues/679)
+nằm ngoài hai PR này.
+
+## Layout và tương tác
+
+```text
+Khám phá
+  Header: H1 · nút tìm · logo V-pen
+  Chế độ Khám phá: Tất cả | Đang theo dõi (gated) | Xếp hạng (gated)
+  Search dock dưới hàng chế độ: Back · SearchField Bar (q, X)
+    Phạm vi tìm kiếm: Tất cả | Tác phẩm | Tác giả
+  Tất cả trong Search với q
+    Tác phẩm · Xem tất cả → WorkCard / tải / rỗng / lỗi và retry
+    Tác giả · Xem tất cả → avatar / tên / @handle / Follow / tải / rỗng / lỗi và retry
+  Tác phẩm → trang riêng, giữ bộ lọc và cursor tác phẩm
+  Tác giả → trang riêng, cursor tác giả; q rỗng → Tác giả đề xuất
+  Xếp hạng
+    Hai ô Đánh giá cao / Đang lên · trợ giúp ngắn gần nhóm chọn
+    Tuần này / Tháng này ở riêng Đang lên
+    Bảng phẳng → hạng, danh tính, Điểm Vink (+ Tăng trưởng trong Đang lên)
+Hồ sơ
+  Danh tính & hành động hiện hành
+  Điểm Vink · Cookie ShapeMark trang trí · SupportingDetails một câu
+  Tác phẩm công khai độc lập
+```
+
+- Shell hiện hành giữ rail/bottom bar, brand, primary tabs và target 48/56 CSS px. Hai
+  nhóm link URL có nhãn nav riêng và `aria-current`. Phạm vi dùng nút/link tonal, khác
+  thanh chế độ gạch dưới. Khi thiếu chỗ, nhóm xuống hàng, không giữ nhãn một dòng
+  bằng cách co chữ. Trên Compact, dock dùng Back và X, bottom bar ẩn khi mở. Tablet
+  và desktop giữ shell đang có. Màu sáng/tối dùng token on-surface/primary-container
+  cùng dấu hiệu chọn bằng chữ và hình học. Forced colors giữ focus/selection.
+- Trong Search, giữ một q và nguồn dữ liệu độc lập. Tất cả hiển thị tối đa bốn
+  hàng từ đầu mỗi nguồn. Khi q rỗng ở phạm vi Tất cả, dock giữ feed tác phẩm
+  hoặc Đang theo dõi đang duyệt và không đọc nguồn tác giả. Tab Tác giả vẫn
+  đề xuất khi q rỗng, giữ người chưa có bài và phân biệt người trùng bút danh bằng
+  handle. Hàng tóm tắt giữ bút danh tối đa hai dòng và handle một dòng, với tên
+  truy cập đầy đủ. Search nhận danh tính tối thiểu cùng Follow riêng theo phiên.
+  Hợp đồng tìm tác giả hiện không cấp cờ có tác phẩm, nên dòng ghi chú trong R1 chỉ dùng
+  khi nguồn sẵn có, không đọc thêm hồ sơ để suy ra. Search không hiện Điểm Vink.
+- Native GET và điều hướng hydrate cùng dùng URL. `search=all|works|authors`
+  ổn định qua reload và Back/Forward. `mode=authors` cũ mở phạm vi Tác giả. URL
+  `q` cũ giữ kết quả tác phẩm. Chuyển phạm vi giữ q/tag, bỏ cursor. Provider tác giả
+  chỉ nhận q/cursor của mình. Query đã gửi sống ở URL và chữ đang gõ sống ở ô nhập.
+  Enter trong composition giữ chữ Việt. Submit ngoài composition đưa focus tới
+  kết quả nếu người dùng chưa chuyển focus/caret. Back/Escape trong dock trả focus
+  nút tìm. Reader trở về đúng URL công khai và anchor. Hai resource URL-keyed
+  chỉ tồn tại khi phạm vi cần chúng, reuse resource và fallback của từng nguồn.
+- Bảng Đánh giá cao đặt trợ giúp bên cạnh metric, không dành hàng trống cho kỳ.
+  Đang lên đặt trợ giúp gần segmented kỳ. Hàng phẳng giữ điểm trung tính. Growth
+  hiển thị dấu +, một chữ số thập phân tiếng Việt và icon lên, với tone success
+  sau khi kiểm tương phản. Tên dài và handle được xuống hàng. Khi cache/độ rộng
+  thay đổi, DOM giữ thứ tự hạng → danh tính → chỉ số. Không podium hay huy hiệu.
+- Bảng tải gần cuối, 20/trang và tối đa 100. Spinner chung có nhãn trợ năng, với
+  giảm chuyển động theo token. Khi tải trang sau, giữ hàng và focus. Lỗi trang
+  sau có retry ở cuối. `stale_cursor` bỏ cả generation và bắt đầu lại. Loading,
+  rỗng thật, incomplete, unavailable, disabled và hết bảng có nghĩa riêng. Link
+  Xếp hạng ẩn khi cờ tắt; URL trực tiếp khi tắt quy về nội dung Khám phá.
+- Hồ sơ và score đọc độc lập. Resolve alias đến canonical trước đọc điểm. Chỉ
+  render 1.000 nếu API trả điểm đó. Khi lỗi tạm thời, bỏ số cũ, giữ khối và retry.
+  Hồ sơ có thể hiển thị `as_of` khi API trả. Quy tắc bỏ giờ áp dụng với bảng.
+
+## Handoff #678
+
+- Dùng một route mặc định cho Rating, `/api/v1/reputation/boards/rating/week`.
+  Hai lịch chịu cùng readiness, authority, coverage và generation guard trong
+  [read owner](../../../services/vink-app/src/persistence/reputation_read.rs).
+  Coverage bắt đầu từ kỳ đầy đủ đầu tiên, nên cửa sổ tuần ngắn hơn và chờ biên
+  thường ít hơn; ngày lịch cụ thể có thể hai lịch về cùng lúc. Tôn trọng incomplete
+  và unavailable. Không fan-out Rating, fallback sang tháng, hay trộn snapshot.
+- Growth dùng `growth/week` và `growth/month` tương ứng. Cả ba view chỉ gửi
+  cursor opaque và giữ scope metric/lịch/generation. UI không gửi `period`
+  lịch sử. API backend giữ cả bốn tổ hợp.
+- [Hợp đồng đọc](../../../services/vink-app/contracts/http/v1/reputation.md)
+  và `BoardValue::GrowthTenths` ở read owner hiện chỉ trả handle và Growth.
+  #678 cần thêm điểm hiển thị vào cùng open Growth generation/cut, giữ thứ tự,
+  tương thích historical payload chưa có bằng chứng as-of và kiểm privacy trước
+  limit. Không ghép từ Rating, tính lại trên FE, gọi điểm từng hàng hay cache bền.
+- `VINK_REPUTATION_READS` mặc định tắt. SSR chuyển cờ đọc qua context. Shell CSR
+  tĩnh chỉ hiện link khi nhận hint triển khai `VINK_SPA_REPUTATION_READS=enabled`.
+  Cả cấu hình build và API mặc định tắt. [Gate #648](https://github.com/loveoverflowcom/vink/issues/648)
+  vẫn mở về hiệu năng. PR 01 chỉ dựng URL và điều hướng. Profile, bảng, read
+  frontend, snapshot và contract additive thuộc #678. Reader/Search không đọc REP.
+
+## Đối chiếu
+
+Dùng Preview Leptos `composition.discovery-reputation` với fixture đã gắn nhãn,
+và route Web thật cho Search. Đối chiếu 320/390 CSS px, tablet và desktop,
+light/dark, ở 100% và 200% chữ. Hai mức phải giữ nhãn/đích focus, không cuộn ngang
+hay cắt dấu. Ở 200% cho phép reflow và tăng chiều cao. Kiểm keyboard, focus-visible,
+reduced motion, Enter/IME, Back/Forward, retry và thứ tự nhóm. Kiểm browser fixture
+ghi riêng với SSR/CSR thật, request count và số đo build, hydration hoặc mạng.

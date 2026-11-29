@@ -1424,6 +1424,32 @@ pub const ENTRIES: &[CatalogEntry] = &[
         leptos: "implemented-unverified",
         cmp: "unsupported",
     },
+    CatalogEntry {
+        id: "composition.discovery-reputation",
+        family: "composition",
+        label: "Khám phá và Điểm Vink — Mẫu",
+        summary: "Search, xếp hạng tác giả và Điểm Vink hồ sơ theo LayoutSpec R1.",
+        scenarios: &[
+            Scenario {
+                id: "default",
+                label: "Ba bảng tác giả",
+            },
+            Scenario {
+                id: "search",
+                label: "Search ba phạm vi và lỗi nhóm",
+            },
+            Scenario {
+                id: "board-states",
+                label: "Trạng thái đọc bảng",
+            },
+            Scenario {
+                id: "profile",
+                label: "Điểm Vink và Thử lại trên hồ sơ",
+            },
+        ],
+        leptos: "implemented-unverified",
+        cmp: "unsupported",
+    },
 ];
 
 /// Fixed presentation inputs: the same clock, seed and Vietnamese samples in both previews.

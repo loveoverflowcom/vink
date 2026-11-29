@@ -1664,6 +1664,32 @@ html:has(.vk-discovery:not(.vk-discovery--tag), .vk-desk--index, .vk-me) { scrol
 .vk-discovery[data-enhanced="true"] .vk-search-launcher,
 .vk-discovery[data-enhanced="true"] #discovery-search-dock .vk-search-close { display: inline-flex; }
 .vk-discovery[data-enhanced="true"] #discovery-search-dock button[type="submit"] { display: none; }
+.vk-search-scopes,
+.vk-search-group-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--vk-space-2);
+  margin-block: var(--vk-space-3);
+}
+.vk-search-group-heading { justify-content: space-between; }
+.vk-ranking-metrics > a { border-radius: var(--vk-radius-xl); min-block-size: 56px; }
+.vk-ranking-metrics svg[data-icon="arrow-back"] { transform: rotate(135deg); }
+.vk-search-scopes a {
+  min-inline-size: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+.vk-search-scopes a[aria-current="page"] {
+  background: var(--vk-primary-container);
+  color: var(--vk-on-primary-container);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+@media (forced-colors: active) {
+  .vk-search-scopes a[aria-current="page"] { outline: 1px solid Highlight; outline-offset: -3px; }
+}
 /* Khám phá keeps its 56 px wide-window and 48 px phone targets (R4.2 semi-square). */
 .vk-search-launcher .vk-ui-icon-button,
 .vk-tag-launcher .vk-ui-icon-button { inline-size: 56px; block-size: 56px; }

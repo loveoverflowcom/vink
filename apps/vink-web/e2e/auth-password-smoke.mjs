@@ -1478,14 +1478,14 @@ export async function standalone(page, {args, check, openPage}) {
   await page.waitFor(`location.pathname === ${JSON.stringify(authorPath)} &&
     document.activeElement?.id === 'author-profile-heading'`, 'CSR shared Back focuses the canonical profile');
   await page.goto(base + '/?mode=following');
-  const discoveryLink = q('[data-feed-state="no-follows"] a[href="/?mode=authors"]');
+  const discoveryLink = q('[data-feed-state="no-follows"] a[href="/?search=authors"]');
   await page.waitFor(`${discoveryLink}?.textContent.trim() === 'Khám phá tác giả'`, 'signed-in CSR shows the empty Following CTA');
   const documentStart = await page.eval('performance.timeOrigin');
   await page.eval(`${discoveryLink}.focus()`);
   await page.key('Enter');
-  await page.waitFor(`location.search === '?mode=authors' &&
-    ${q('#explore-mode-authors')}?.getAttribute('aria-current') === 'page' &&
-    ${q('#explore')}?.dataset.search === 'closed'`, 'CSR Enter opens Authors with Search Dock closed');
+  await page.waitFor(`location.search === '?search=authors' &&
+    ${q('#search-scope-authors')}?.getAttribute('aria-current') === 'page' &&
+    ${q('#explore')}?.dataset.search === 'open'`, 'CSR Enter opens the Authors scope with the Search dock');
   check(await page.eval(`performance.timeOrigin === ${documentStart}`), 'the Following CTA uses CSR navigation');
   await page.eval('history.back()');
   await page.waitFor(`location.search === '?mode=following' && ${discoveryLink}`, 'CSR Back returns to the no-follows state');

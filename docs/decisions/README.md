@@ -27,6 +27,11 @@ trưởng cố định theo máy credit Q41, thống kê tuần/tháng, snapshot
 [PRD §19](../product/requirements.md#19-điểm-vink-reputation-v1), [đặc tả](../domains/reputation/specification.md),
 [registry](../domains/reputation/implementation.md).
 
+[VDR-DISCOVERY-REPUTATION-WEB@r1](proposals/discovery/VDR-DISCOVERY-REPUTATION-WEB.r1.toml)
+ghi nguồn xác nhận P1=B và P2=A ngày 29/11 cho Search, bảng tác giả và hồ sơ.
+Bản ghi chờ signoff theo revision; [LayoutSpec R1](../domains/discovery/search-reputation-r1.md)
+giữ trạng thái `DESIGN_PROPOSED`.
+
 ## Social Graph
 
 [VDR-DISCOVERY-FOLLOWING-VISIBILITY@r1](proposals/social-graph/VDR-DISCOVERY-FOLLOWING-VISIBILITY.r1.toml)

@@ -15,6 +15,7 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Kh
 - [Đề xuất và Top 100 — đặc tả đích](ranking.md)
 - [LayoutSpec #236 — quay lại vị trí trong Khám phá](return-position-design.md)
 - [Surface R5.1 — Khám phá và Bàn viết](search-design.md)
+- [LayoutSpec R1 · Tìm kiếm và xếp hạng tác giả](search-reputation-r1.md)
 - [Khám phá và trang thẻ — LayoutSpec TAG-PR-06](tag-discovery-design.md)
 - [Bộ chọn thẻ và Thông tin tác phẩm — TAG-PR-05](tag-selection-design.md)
 - [Phân loại tác phẩm — API catalog, thẻ nháp và quản trị TAG-PR-03](taxonomy-api.md)
@@ -54,6 +55,7 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Kh
 | [Đề xuất = đánh giá cao + gần đây](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L45) · `USER-12@r1` | Sản phẩm | PRODUCT_CONFIRMED | Hiệu lực · mới nhất |
 | [Top 100 theo đánh giá cao](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L46) · `USER-13@r1` | Sản phẩm | PRODUCT_CONFIRMED | Hiệu lực · mới nhất |
 | [Phân trang và tìm toàn corpus tác phẩm của tác giả](../../../docs/decisions/proposals/discovery/VDR-DESK-PAGINATION.r1.toml) · `VDR-DESK-PAGINATION@r1` | Kiến trúc | PENDING | Mới nhất · ngoài hiệu lực |
+| [Phạm vi Search, bảng tác giả và lỗi Điểm Vink trên Web](../../../docs/decisions/proposals/discovery/VDR-DISCOVERY-REPUTATION-WEB.r1.toml) · `VDR-DISCOVERY-REPUTATION-WEB@r1` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
 
 ## 7. Khám phá, tuyển chọn và trải nghiệm đọc
 
