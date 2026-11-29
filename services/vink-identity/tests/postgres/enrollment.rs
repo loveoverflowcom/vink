@@ -1345,7 +1345,8 @@ async fn the_rollback_script_removes_only_enrollment_challenges_and_keeps_creden
             20261119000000,
             20261120000000,
             20261205000000,
-            20261206000000
+            20261206000000,
+            20261207000000
         ]
     );
     assert_eq!(h.email_sign_in(MAIL).await.account_id, a.account_id);
