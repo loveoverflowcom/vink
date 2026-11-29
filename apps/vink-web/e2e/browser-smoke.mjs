@@ -7250,6 +7250,10 @@ try {
     const { readerStartup } = await import('./reader-startup.mjs');
     await readerStartup(page, {args, check, newPage: () => openPage(cdp)});
   }
+  else if (args.phase === 'desk-startup') {
+    const { deskStartup } = await import('./desk-startup.mjs');
+    await deskStartup(page, {args, check, newPage: () => openPage(cdp)});
+  }
   else if (args.phase === 'document-budget') await documentBudget(page, { args, check });
   else if (args.phase === 'reader-intent-cost') await readerIntentCost(page, { args, check });
   else if (args.phase === 'perf-baseline') await webPerfBaseline(page, { args, check });

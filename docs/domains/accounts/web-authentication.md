@@ -52,12 +52,19 @@ Quy tắc:
 - **Khi nào hỏi lại:** sau hydration, khi cửa sổ lấy lại focus, khi một request riêng tư trả `401`,
   sau mỗi thao tác đăng nhập/đăng xuất/tạo bút danh, và khi tab khác báo có thay đổi. Tab khác chỉ
   nhận một tín hiệu `BroadcastChannel` **không mang dữ liệu** rồi tự hỏi server.
+- **Một lượt hỏi.** Từ [#492](https://github.com/loveoverflowcom/vink/issues/492), câu trả lời
+  `GET /auth/session` của phiên `active` mang `account` từ cùng một lần xác định principal, nên mỗi
+  lần hỏi chỉ một round trip. Khi thiếu `account` (API cũ hoặc không đọc được tài khoản), client đọc
+  thêm `/auth/session/account` và chỉ nhận nếu đúng principal vừa trả lời
+  ([`SessionRead`](../../../apps/vink-web/src/session.rs)).
 
 Nơi dùng nguồn này: avatar và vùng Tài khoản trong “Tôi”, Bàn viết (danh sách nháp, editor, thẻ
 nháp), thảo luận và ghi nhận văn học trên trang đọc. Không view nào tự gọi `GET /auth/session`.
 
 **Bàn viết và chân điều hướng [#308](https://github.com/loveoverflowcom/vink/issues/308).**
-Trang danh sách chỉ gọi `/api/v1/author/works` khi có scope principal hoạt động đã xác nhận.
+Trang danh sách chỉ gọi `/api/v1/author/works` khi có scope principal hoạt động đã xác nhận. Sau
+hydration, danh sách riêng chờ hai round trip (phiên kèm tài khoản, rồi danh sách) thay vì ba;
+số đo ở [Web Performance](../../engineering/web-performance-baseline.md#bàn-viết-sau-hydration-492).
 Mỗi scope sở hữu ô tìm, danh sách và các lượt đọc của mình. Lỗi kết nối cùng scope có thể thử lại
 với ô tìm hiện tại. Khi lượt đọc bị từ chối quyền, trang dừng hiển thị danh sách trong lúc đối soát phiên.
 Khi môi trường mở đăng nhập, nút **Đăng nhập** ở Bàn viết dẫn đến `/toi?next=/ban-viet`.
@@ -214,6 +221,12 @@ password; trình duyệt chưa có phase riêng cho mode đó.
 | 05–06 | Chrome: giữ và thả phản hồi login thật sau đổi mode, đăng ký/login/enrollment mất ACK sau khi App đã xử lý, và logout/login cùng principal ở tab khác với GET credential trả muộn. Ca đăng ký không có cookie dọn cookie thử ở CDP để mô phỏng đúng ranh giới; không thay kết quả ghi bằng response giả. Hồi quy mã email giữ thêm ca A → B và nháp riêng |
 | 07–09 | Chrome: giá trị DOM không có sự kiện input, NFC/NFD, ký tự bổ sung, khoảng trắng, reveal/keyboard/IME mô phỏng; fixture và unit cho lỗi/đối soát; `429` thật trong phase email, `429` dựng cho nút mật khẩu. Lane `postgres` kiểm Unicode, raw byte cap, legacy hash, Origin/cookie/no-store và không log secret |
 | 10 | Chrome: bàn phím và reduced motion; ma trận 320/390/1280 CSS px × sáng/tối × chữ gốc 100/200%; xem báo cáo chạy và ảnh local trong `target/verify-web/screenshots` |
+
+#492 dùng cùng phase cho Bàn viết: một document load đọc phiên đúng một lần, không gọi
+`/auth/session/account` và chỉ gọi danh sách sau khi phiên trả lời. Tab thứ hai giữ câu trả lời
+Active thật của A trong lúc trình duyệt chuyển sang cookie của B; cả hai tab chỉ hiện nháp của B và
+câu trả lời muộn của A bị bỏ. Đình chỉ B bằng fixture SQL đóng Bàn viết, gỡ hàng và không đọc danh
+sách. Tài khoản bị Identity khóa cho kết quả như phiên bị thu hồi: ca `401` muộn ở `expiredDesk`.
 
 ## Giới hạn
 

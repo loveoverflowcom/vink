@@ -1216,6 +1216,26 @@ async fn web_scope_rejects_reads_and_writes_under_a_replaced_cookie(pool: PgPool
         .unwrap()
         .to_owned();
     assert_eq!(scope.len(), 32);
+    // #492: the session answer carries the same account, credential scope included, so a
+    // private page needs one read; another cookie of the same principal gets another scope.
+    for cookie in [SESSION, SESSION_B] {
+        let state = get_as(&f, "/api/v1/auth/session", OWNER, cookie).await;
+        let account = get_as(&f, "/api/v1/auth/session/account", OWNER, cookie).await;
+        assert_eq!(
+            (state.status, state.cache.as_deref()),
+            (StatusCode::OK, Some("no-store"))
+        );
+        assert_eq!(state.body["state"], "active");
+        assert_eq!(state.body["account"], account.body);
+        assert_eq!(
+            state.body["account"]["principal_id"],
+            state.body["principal_id"]
+        );
+        assert_eq!(
+            state.body["account"]["notification_scope"] == scope.as_str(),
+            cookie == SESSION
+        );
+    }
     let page = |actor: Uuid, session: (&str, &str), path: &str, body: Option<Value>| {
         let method = if body.is_some() { "POST" } else { "GET" };
         let request = Request::builder()

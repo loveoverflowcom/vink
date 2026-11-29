@@ -258,6 +258,7 @@ pub const BROWSER_MODULES: &[(&str, &[Scenario], &[&str])] = {
         ("apps/vink-web/e2e/author-works-smoke.mjs", &[S::Desk], &[]),
         ("apps/vink-web/e2e/desk-empty-smoke.mjs", &[S::Desk], &["desk-empty-context"]),
         ("apps/vink-web/e2e/desk-lifecycle.mjs", &[S::Desk], &["desk-empty-context"]),
+        ("apps/vink-web/e2e/desk-startup.mjs", &[], &["desk-startup"]),
         ("apps/vink-web/e2e/discovery-chip-geometry.mjs", &[], &["discovery-chip-geometry"]),
         ("apps/vink-web/e2e/discovery-return-position.mjs", &[S::ReturnPosition], &[]),
         ("apps/vink-web/e2e/discovery-smoke.mjs", &[S::Discovery, S::Reader], &[]),

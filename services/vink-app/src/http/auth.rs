@@ -192,6 +192,10 @@ pub struct SessionState {
     pub state: SessionStateKind,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub principal_id: Option<String>,
+    /// `GET /auth/session` only: the active account from the same resolution (#492), so a
+    /// private page needs one round trip. Absent when it could not be read; `state` still holds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub account: Option<CurrentAccount>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -204,11 +208,11 @@ pub enum SessionStateKind {
     Active,
 }
 
-#[derive(Debug, Serialize)]
-struct CurrentAccount {
+#[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct CurrentAccount {
     principal_id: String,
     display_name: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     notification_scope: Option<String>,
 }
 
@@ -819,6 +823,7 @@ async fn establish_session(
     let mut response = Json(SessionState {
         state: kind,
         principal_id: principal,
+        account: None,
     })
     .into_response();
     let headers = response.headers_mut();
@@ -860,16 +865,23 @@ async fn session_state(
     request: axum::extract::Request,
 ) -> Result<Json<SessionState>, ApiError> {
     let (parts, _) = request.into_parts();
-    let (state, principal) = match resolve(&state, &parts).await {
-        Resolution::Principal(id) => (SessionStateKind::Active, Some(id)),
-        Resolution::Anonymous => (SessionStateKind::Anonymous, None),
-        Resolution::Unbound(_) => (SessionStateKind::NeedsPrincipal, None),
-        Resolution::Suspended(id) => (SessionStateKind::Suspended, Some(id)),
+    let (kind, principal, account) = match resolve(&state, &parts).await {
+        // A partial outage after the standing was decided leaves the account out; the client
+        // then reads `/auth/session/account`, which answers for itself.
+        Resolution::Principal(id) => (
+            SessionStateKind::Active,
+            Some(id),
+            account(&state, &parts, id).await.ok(),
+        ),
+        Resolution::Anonymous => (SessionStateKind::Anonymous, None, None),
+        Resolution::Unbound(_) => (SessionStateKind::NeedsPrincipal, None, None),
+        Resolution::Suspended(id) => (SessionStateKind::Suspended, Some(id), None),
         Resolution::Unavailable => return Err(ApiError::DependencyUnavailable),
     };
     Ok(Json(SessionState {
-        state,
+        state: kind,
         principal_id: principal.map(|id| id.to_string()),
+        account,
     }))
 }
 
@@ -879,22 +891,32 @@ async fn current_account(
     request: axum::extract::Request,
 ) -> Result<Json<CurrentAccount>, ApiError> {
     let principal = actor.ok_or(ApiError::Unauthenticated)?;
+    let (parts, _) = request.into_parts();
+    Ok(Json(account(&state, &parts, principal).await?))
+}
+
+/// The account of the principal this request acts as, with the notification scope of the
+/// credential it presents.
+async fn account(
+    state: &AppState,
+    parts: &Parts,
+    principal: PrincipalId,
+) -> Result<CurrentAccount, ApiError> {
     let display_name = state
         .vink
         .principal_display_name(principal)
         .await
         .map_err(|_| ApiError::DependencyUnavailable)?;
-    let (parts, _) = request.into_parts();
-    let notification_scope = presented_credential(&parts).map(|credential| {
+    let notification_scope = presented_credential(parts).map(|credential| {
         super::notifications::browser_scope(&super::PrivateSession::from_credential(
             principal, credential,
         ))
     });
-    Ok(Json(CurrentAccount {
+    Ok(CurrentAccount {
         principal_id: principal.to_string(),
         display_name,
         notification_scope,
-    }))
+    })
 }
 
 /// `DELETE /auth/session`: logout. Succeeds only when Identity revoked the session (or there was
@@ -1010,6 +1032,7 @@ mod tests {
                 serde_json::to_value(SessionState {
                     state: SessionStateKind::NeedsPrincipal,
                     principal_id: None,
+                    account: None,
                 })
                 .unwrap(),
             ),
@@ -1018,6 +1041,20 @@ mod tests {
                 serde_json::to_value(SessionState {
                     state: SessionStateKind::Active,
                     principal_id: Some("018f3c2e-0000-7000-8000-00000000c001".into()),
+                    account: None,
+                })
+                .unwrap(),
+            ),
+            (
+                "auth.session.active_account.json",
+                serde_json::to_value(SessionState {
+                    state: SessionStateKind::Active,
+                    principal_id: Some("11111111-1111-4111-8111-111111111111".into()),
+                    account: Some(CurrentAccount {
+                        notification_scope: None,
+                        principal_id: "11111111-1111-4111-8111-111111111111".into(),
+                        display_name: "An Nhiên".into(),
+                    }),
                 })
                 .unwrap(),
             ),
