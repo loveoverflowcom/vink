@@ -424,7 +424,8 @@ async fn upgraded_s04_database_starts_at_separate_full_boundaries(pool: PgPool) 
         migrate(&pool).await.unwrap().applied,
         [
             REPUTATION_STATISTICS_MIGRATION,
-            REPUTATION_COVERAGE_MIGRATION
+            REPUTATION_COVERAGE_MIGRATION,
+            REPUTATION_RECOVERY_MIGRATION
         ]
     );
     let from: OffsetDateTime =
@@ -464,6 +465,12 @@ async fn upgraded_s04_database_starts_at_separate_full_boundaries(pool: PgPool) 
     vink_app::persistence::reputation::set_activation(&pool, false, "test controlled rollback")
         .await
         .unwrap();
+    sqlx::raw_sql(include_str!(
+        "../../migrations-rollback/20261211000000_reputation_recovery.down.sql"
+    ))
+    .execute(&pool)
+    .await
+    .unwrap();
     sqlx::raw_sql(down).execute(&pool).await.unwrap();
     sqlx::raw_sql(include_str!(
         "../../migrations-rollback/20261210000000_reputation_statistics.down.sql"
@@ -475,7 +482,8 @@ async fn upgraded_s04_database_starts_at_separate_full_boundaries(pool: PgPool) 
         migrate(&pool).await.unwrap().applied,
         [
             REPUTATION_STATISTICS_MIGRATION,
-            REPUTATION_COVERAGE_MIGRATION
+            REPUTATION_COVERAGE_MIGRATION,
+            REPUTATION_RECOVERY_MIGRATION
         ]
     );
 }

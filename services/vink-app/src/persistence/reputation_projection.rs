@@ -7,8 +7,8 @@
 //! order, each applied and deleted in the same transaction. For conflicting source transactions
 //! id order is commit order (#645), so applying in id order replays a valid serialization.
 //! Community events carry the context their transaction read; markers carry the facts as of their
-//! transaction. Maturity is applied as of the threshold before a later event of the same actor,
-//! and a bounded scan matures held actors without new events.
+//! transaction. Before changing readability, a marker finishes due maturities with the old facts.
+//! Large sets may span passes. A separate bounded sweep also advances actors without events.
 //!
 //! **Backfill ([`backfill`]).** One REPEATABLE READ snapshot of the sources, taken while producers
 //! are active: writes facts, anchors, entitlements and profiles, deletes the events that snapshot
@@ -41,6 +41,8 @@ use crate::domain::reputation::formula::{ComponentCount, CurrentDelta, FormulaVe
 pub(super) const PROJECTION_LOCK: i64 = 6_000_646;
 /// Held actors matured per batch by the scan.
 const MATURITY_BATCH: i64 = 100;
+
+pub mod recovery;
 
 fn component_of(raw: &str) -> Result<Component, StoreError> {
     match raw {
@@ -121,6 +123,8 @@ struct EntitlementRow {
     month_state: String,
     month_pending: Option<i64>,
     month_last: Option<i64>,
+    week_uncertain: bool,
+    month_uncertain: bool,
 }
 
 fn credit(code: &str, pending: Option<i64>, last: Option<i64>) -> Result<CreditRecord, StoreError> {
@@ -143,7 +147,7 @@ impl EntitlementRow {
 
 const ENTITLEMENT_COLUMNS: &str = "recipient_id, work_id, anchor_selected, anchor_order, \
      effective, terminal, week_state, week_pending, week_last, month_state, month_pending, \
-     month_last";
+     month_last, week_uncertain, month_uncertain";
 
 async fn load(
     tx: &mut Transaction<'_, Postgres>,
@@ -314,7 +318,15 @@ async fn change(
         let oldest = open - calendar.retained();
         let accepted = period_of(calendar, at);
         let Some(period) = step.period else { continue };
-        if accepted < period && (step.delta != 0 || applied.current != CurrentDelta::None) {
+        let unknown_credit = cause == Cause::Community
+            && applied.current != CurrentDelta::None
+            && row.as_ref().is_some_and(|r| match calendar {
+                Calendar::Week => r.week_uncertain,
+                Calendar::Month => r.month_uncertain,
+            });
+        if unknown_credit
+            || (accepted < period && (step.delta != 0 || applied.current != CurrentDelta::None))
+        {
             // The authority order progressed but its transaction clock crossed a boundary
             // backwards. The core keeps its monotone state for subsequent inputs. There is no
             // provable distribution of this change across the intervening period ends.
@@ -482,7 +494,7 @@ async fn ensure_mature(
     actor: Uuid,
     at: OffsetDateTime,
     ready: Readiness,
-) -> Result<(), StoreError> {
+) -> Result<Option<OffsetDateTime>, StoreError> {
     let row: Option<(OffsetDateTime, Option<OffsetDateTime>)> = sqlx::query_as(
         "SELECT p.created_at, f.matured_at FROM principals p
            LEFT JOIN reputation_principal_facts f ON f.principal_id = p.id
@@ -497,7 +509,7 @@ async fn ensure_mature(
     {
         mature(tx, actor, created_at, ready).await?;
     }
-    Ok(())
+    Ok(row.and_then(|(_, matured)| matured.filter(|threshold| *threshold > at)))
 }
 
 #[derive(sqlx::FromRow)]
@@ -583,10 +595,126 @@ async fn entitlements_where(
         .collect()
 }
 
+#[allow(clippy::too_many_arguments)]
+async fn apply_selection(
+    tx: &mut Transaction<'_, Postgres>,
+    key: Key,
+    recipient: Uuid,
+    work: Uuid,
+    at: OffsetDateTime,
+    ready: Readiness,
+    anchor: Option<(bool, i64)>,
+    late_maturity: Option<OffsetDateTime>,
+) -> Result<(), StoreError> {
+    let Some(threshold) = late_maturity else {
+        return change(
+            tx,
+            key,
+            recipient,
+            work,
+            Cause::Community,
+            at,
+            ready,
+            anchor,
+        )
+        .await;
+    };
+    // This source transaction began before maturity but became visible after the job. Its ON
+    // cannot earn community growth. We can recover current state, not the missing intervening
+    // readability at the threshold. Preserve that uncertainty for subsequent debits/re-likes.
+    recovery::mark_interval(tx, at, threshold, ready.processing_at).await?;
+    change(
+        tx,
+        key,
+        recipient,
+        work,
+        Cause::Maturity,
+        threshold,
+        ready,
+        anchor,
+    )
+    .await?;
+    sqlx::query(
+        "UPDATE reputation_entitlements SET
+        week_uncertain=week_uncertain OR $4, month_uncertain=month_uncertain OR $5,
+        week_state=CASE WHEN $4 THEN 'burned' ELSE week_state END,
+        month_state=CASE WHEN $5 THEN 'burned' ELSE month_state END,
+        week_pending=CASE WHEN $4 THEN NULL ELSE week_pending END,
+        month_pending=CASE WHEN $5 THEN NULL ELSE month_pending END
+        WHERE component=$1 AND actor_id=$2 AND target_id=$3 AND NOT terminal",
+    )
+    .bind(key.component.as_str())
+    .bind(key.actor)
+    .bind(key.target)
+    .bind(period_of(Calendar::Week, threshold) >= ready.week_start)
+    .bind(period_of(Calendar::Month, threshold) >= ready.month_start)
+    .execute(&mut **tx)
+    .await
+    .map_err(classify)?;
+    Ok(())
+}
+
+async fn observe_late(
+    tx: &mut Transaction<'_, Postgres>,
+    at: OffsetDateTime,
+    checkpoint: Option<OffsetDateTime>,
+    ready: Readiness,
+) -> Result<(), StoreError> {
+    if let Some(cut) = checkpoint.filter(|cut| at < *cut) {
+        // Accepted before the checkpoint, committed after its snapshot. Keep its source time,
+        // even when its allocated sequence id is below another transaction's reflected id.
+        recovery::mark_interval(tx, at, cut, ready.processing_at).await?;
+    }
+    Ok(())
+}
+
+/// A large fan-out may span passes. Leave the marker queued until every due actor
+/// has seen the old readability. The applied prefix and maturity progress commit together.
+async fn before_marker(
+    tx: &mut Transaction<'_, Postgres>,
+    event: &EventRow,
+    ready: Readiness,
+    matured: &mut usize,
+    checkpoint: Option<OffsetDateTime>,
+) -> Result<bool, StoreError> {
+    if !matches!(event.kind.as_str(), "work" | "comment" | "principal") {
+        return Ok(true);
+    }
+    observe_late(tx, event.accepted_at, checkpoint, ready).await?;
+    let at = event.accepted_at;
+    let available = MATURITY_BATCH.saturating_sub(*matured as i64);
+    let due: Vec<(Uuid, OffsetDateTime)> = sqlx::query_as(
+            "SELECT DISTINCT p.id, p.created_at FROM reputation_entitlements e
+             JOIN principals p ON p.id=e.actor_id
+             LEFT JOIN reputation_principal_facts f ON f.principal_id=p.id
+             WHERE NOT e.terminal AND NOT e.effective AND f.matured_at IS NULL
+               AND p.created_at + interval '168 hours' <= $1 AND
+                 (($2='work' AND e.work_id=$3)
+                  OR ($2='comment' AND e.component='contribution' AND e.target_id=$4)
+                  OR ($2='principal' AND (e.actor_id=$5 OR e.recipient_id=$5))) ORDER BY p.id,p.created_at LIMIT $6",
+        )
+        .bind(at)
+        .bind(&event.kind)
+        .bind(event.work_id)
+        .bind(event.comment_id)
+        .bind(event.principal_id)
+        .bind(available+1)
+        .fetch_all(&mut **tx)
+        .await
+        .map_err(classify)?;
+    let complete = due.len() <= available as usize;
+    for (actor, created_at) in due.into_iter().take(available as usize) {
+        mature(tx, actor, created_at, ready).await?;
+        *matured += 1;
+    }
+    Ok(complete)
+}
+
 async fn apply_event(
     tx: &mut Transaction<'_, Postgres>,
     event: &EventRow,
     ready: Readiness,
+    checkpoint: Option<OffsetDateTime>,
 ) -> Result<(), StoreError> {
     let id = event.id;
     let at = event.accepted_at;
@@ -594,6 +722,19 @@ async fn apply_event(
         "tham" | "ung" => {
             let actor = required(event.actor_id, "event actor", id)?;
             let recipient = required(event.recipient_id, "event recipient", id)?;
+            // A late source payload cannot recreate a key for an already retired actor or recipient.
+            if sqlx::query_scalar::<_, bool>(
+                "SELECT EXISTS(SELECT FROM reputation_principal_facts
+                    WHERE principal_id IN ($1,$2) AND deleted)",
+            )
+            .bind(actor)
+            .bind(recipient)
+            .fetch_one(&mut **tx)
+            .await
+            .map_err(classify)?
+            {
+                return Ok(());
+            }
             let work = required(event.work_id, "event work", id)?;
             let selected = required(event.selected, "event selection", id)?;
             let order = required(event.accepted_order, "event order", id)?;
@@ -613,7 +754,8 @@ async fn apply_event(
                 if stored.is_some_and(|stored| stored >= order) {
                     return Ok(()); // Already reflected (backfill or replay).
                 }
-                ensure_mature(tx, actor, at, ready).await?;
+                observe_late(tx, at, checkpoint, ready).await?;
+                let late = ensure_mature(tx, actor, at, ready).await?;
                 set_work_facts(tx, work, public, Some(event.hidden_revision_id)).await?;
                 sqlx::query(
                     "INSERT INTO reputation_anchors
@@ -635,7 +777,7 @@ async fn apply_event(
                     actor,
                     target: work,
                 };
-                change(tx, key, recipient, work, Cause::Community, at, ready, None).await
+                apply_selection(tx, key, recipient, work, at, ready, None, late).await
             } else {
                 let comment = required(event.comment_id, "event comment", id)?;
                 let comment_public = required(event.comment_public, "event comment context", id)?;
@@ -650,7 +792,8 @@ async fn apply_event(
                 {
                     return Ok(());
                 }
-                ensure_mature(tx, actor, at, ready).await?;
+                observe_late(tx, at, checkpoint, ready).await?;
+                let late = ensure_mature(tx, actor, at, ready).await?;
                 set_work_facts(tx, work, public, None).await?;
                 sqlx::query(
                     "INSERT INTO reputation_comment_facts (comment_id, work_id, comment_public)
@@ -663,15 +806,15 @@ async fn apply_event(
                 .execute(&mut **tx)
                 .await
                 .map_err(classify)?;
-                change(
+                apply_selection(
                     tx,
                     key,
                     recipient,
                     work,
-                    Cause::Community,
                     at,
                     ready,
                     Some((selected, order)),
+                    late,
                 )
                 .await
             }
@@ -807,27 +950,51 @@ pub async fn consume_batch(pool: &PgPool, limit: i64) -> Result<BatchReport, Sto
         .await
         .map_err(classify)?;
     lock(&mut tx).await?;
+    // Hold the epoch stable between reading its stop fence and selecting the rows.
+    sqlx::query("SELECT active FROM reputation_activation FOR SHARE")
+        .execute(&mut *tx)
+        .await
+        .map_err(classify)?;
     let Some(ready) = readiness(&mut tx).await? else {
         tx.commit().await.map_err(classify)?;
         return Ok(BatchReport::default());
     };
+    // Do not advance as-of facts through an unwitnessed producer interval. The last
+    // complete epoch and maturities up to its stop can still be drained in normal batches.
+    let (stop_epoch, stopped, checkpoint): (
+        Option<i64>,
+        Option<OffsetDateTime>,
+        Option<OffsetDateTime>,
+    ) = sqlx::query_as(
+        "SELECT stop_epoch,history_until,(SELECT max(recovered_at) FROM reputation_recoveries)
+                         FROM reputation_statistics_state",
+    )
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(classify)?;
     let events: Vec<EventRow> = sqlx::query_as(
         "SELECT id, kind, accepted_at, actor_id, recipient_id, work_id, revision_id, comment_id,
                 principal_id, selected, accepted_order, work_public, hidden_revision_id,
                 comment_public, principal_suspended, principal_deleted
-           FROM reputation_events ORDER BY id LIMIT $1 FOR UPDATE",
+           FROM reputation_events WHERE ($2::bigint IS NULL OR activation_epoch <= $2) ORDER BY id LIMIT $1 FOR UPDATE",
     )
     .bind(limit)
+    .bind(stop_epoch)
     .fetch_all(&mut *tx)
     .await
     .map_err(classify)?;
-    let horizon: OffsetDateTime = match events.first() {
-        Some(event) => event.accepted_at,
-        None => sqlx::query_scalar("SELECT now()")
-            .fetch_one(&mut *tx)
-            .await
-            .map_err(classify)?,
-    };
+    let earliest: Option<OffsetDateTime> = sqlx::query_scalar(
+        "SELECT min(accepted_at) FROM reputation_events
+        WHERE $1::bigint IS NULL OR activation_epoch <= $1",
+    )
+    .bind(stop_epoch)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(classify)?;
+    let horizon = earliest
+        .into_iter()
+        .chain(stopped)
+        .fold(ready.processing_at, OffsetDateTime::min);
     let due: Vec<(Uuid, OffsetDateTime)> = sqlx::query_as(
         "SELECT DISTINCT e.actor_id, p.created_at FROM reputation_entitlements e
            JOIN principals p ON p.id = e.actor_id
@@ -844,9 +1011,14 @@ pub async fn consume_batch(pool: &PgPool, limit: i64) -> Result<BatchReport, Sto
     for (actor, created_at) in &due {
         mature(&mut tx, *actor, *created_at, ready).await?;
     }
-    let ids: Vec<i64> = events.iter().map(|event| event.id).collect();
-    for event in &events {
-        apply_event(&mut tx, event, ready).await?;
+    let mut ids = Vec::with_capacity(events.len());
+    let mut matured = due.len();
+    for event in events {
+        if !before_marker(&mut tx, &event, ready, &mut matured, checkpoint).await? {
+            break;
+        }
+        apply_event(&mut tx, &event, ready, checkpoint).await?;
+        ids.push(event.id);
     }
     if !ids.is_empty() {
         sqlx::query("DELETE FROM reputation_events WHERE id = ANY($1)")
@@ -859,7 +1031,7 @@ pub async fn consume_batch(pool: &PgPool, limit: i64) -> Result<BatchReport, Sto
     Ok(BatchReport {
         ready: true,
         events: ids.len(),
-        matured: due.len(),
+        matured,
     })
 }
 
@@ -1094,8 +1266,25 @@ type RecountRow = (Uuid, i64, i64, Option<i64>, Option<i64>, Option<i64>);
 pub async fn reconcile(pool: &PgPool, fix: bool) -> Result<Vec<Drift>, StoreError> {
     let mut tx = pool.begin().await.map_err(classify)?;
     lock(&mut tx).await?;
-    let rows: Vec<RecountRow> = sqlx::query_as(
-        "WITH expected AS (
+    let mut drift = Vec::new();
+    recount(&mut tx, fix, |row| drift.push(row)).await?;
+    if fix && !drift.is_empty() {
+        sqlx::query("UPDATE reputation_statistics_state SET visibility = visibility + 1")
+            .execute(&mut *tx)
+            .await
+            .map_err(classify)?;
+    }
+    tx.commit().await.map_err(classify)?;
+    Ok(drift)
+}
+
+async fn recount(
+    tx: &mut Transaction<'_, Postgres>,
+    fix: bool,
+    mut record: impl FnMut(Drift),
+) -> Result<(), StoreError> {
+    sqlx::query(
+        "DECLARE reputation_recount NO SCROLL CURSOR FOR WITH expected AS (
              SELECT recipient_id AS principal_id,
                     count(*) FILTER (WHERE component = 'impact' AND effective) AS impact,
                     count(*) FILTER (WHERE component = 'contribution' AND effective) AS contribution
@@ -1105,42 +1294,42 @@ pub async fn reconcile(pool: &PgPool, fix: bool) -> Result<Vec<Drift>, StoreErro
                 coalesce(x.contribution, 0), p.impact, p.contribution, p.score_micros
            FROM expected x FULL JOIN reputation_profiles p ON p.principal_id = x.principal_id",
     )
-    .fetch_all(&mut *tx)
+    .execute(&mut **tx)
     .await
     .map_err(classify)?;
-    let mut drift = Vec::new();
-    for (recipient, impact, contribution, stored_i, stored_c, stored_score) in rows {
-        let count = |raw: i64| {
-            ComponentCount::from_stored(raw).map_err(|_| integrity("recount bounds", raw))
-        };
-        let (i, c) = (count(impact)?, count(contribution)?);
-        let score = score_v1(i, c).get();
-        let stored = (
-            stored_i.unwrap_or(0),
-            stored_c.unwrap_or(0),
-            stored_score.unwrap_or(score_v1(ComponentCount::ZERO, ComponentCount::ZERO).get()),
-        );
-        let expected = (impact, contribution, score);
-        if stored != expected {
-            if fix {
-                write_profile(&mut tx, recipient, i, c).await?;
-            }
-            drift.push(Drift {
-                recipient,
-                stored,
-                expected,
-            });
-        }
-    }
-    if fix && !drift.is_empty() {
-        // Closed ratings also use current counts to reconstruct the score at the boundary.
-        sqlx::query("UPDATE reputation_statistics_state SET visibility = visibility + 1")
-            .execute(&mut *tx)
+    loop {
+        let rows: Vec<RecountRow> = sqlx::query_as("FETCH FORWARD 256 FROM reputation_recount")
+            .fetch_all(&mut **tx)
             .await
             .map_err(classify)?;
+        if rows.is_empty() {
+            break;
+        }
+        for (recipient, impact, contribution, stored_i, stored_c, stored_score) in rows {
+            let count = |raw: i64| {
+                ComponentCount::from_stored(raw).map_err(|_| integrity("recount bounds", raw))
+            };
+            let (i, c) = (count(impact)?, count(contribution)?);
+            let score = score_v1(i, c).get();
+            let stored = (
+                stored_i.unwrap_or(0),
+                stored_c.unwrap_or(0),
+                stored_score.unwrap_or(score_v1(ComponentCount::ZERO, ComponentCount::ZERO).get()),
+            );
+            let expected = (impact, contribution, score);
+            if stored != expected {
+                if fix {
+                    write_profile(tx, recipient, i, c).await?;
+                }
+                record(Drift {
+                    recipient,
+                    stored,
+                    expected,
+                });
+            }
+        }
     }
-    tx.commit().await.map_err(classify)?;
-    Ok(drift)
+    Ok(())
 }
 
 /// Q38 correction scope, fixed at apply time (never a ban on future interactions).
@@ -1200,6 +1389,7 @@ impl CorrectionScope {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CorrectionOutcome {
     NotReady,
+    RecoveryRequired,
     Planned {
         entitlements: usize,
         ledger_rows: i64,
@@ -1239,6 +1429,19 @@ pub async fn correct(
         } else {
             CorrectionOutcome::KeyReused
         });
+    }
+    sqlx::query("SELECT active FROM reputation_activation FOR SHARE")
+        .execute(&mut *tx)
+        .await
+        .map_err(classify)?;
+    if sqlx::query_scalar::<_, bool>(
+        "SELECT history_until IS NOT NULL FROM reputation_statistics_state",
+    )
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(classify)?
+    {
+        return Ok(CorrectionOutcome::RecoveryRequired);
     }
     let targets: Vec<(String, Uuid, Uuid, Uuid, Uuid, bool)> = match scope {
         CorrectionScope::Entitlement {
@@ -1365,7 +1568,20 @@ pub async fn correct(
 /// Readiness for reads and status, outside any batch.
 pub async fn current_readiness(pool: &PgPool) -> Result<Option<Readiness>, StoreError> {
     let mut tx = pool.begin().await.map_err(classify)?;
-    let ready = readiness(&mut tx).await?;
+    sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
+        .execute(&mut *tx)
+        .await
+        .map_err(classify)?;
+    let interrupted: bool =
+        sqlx::query_scalar("SELECT history_until IS NOT NULL FROM reputation_statistics_state")
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(classify)?;
+    let ready = if interrupted {
+        None
+    } else {
+        readiness(&mut tx).await?
+    };
     tx.commit().await.map_err(classify)?;
     Ok(ready)
 }
