@@ -643,6 +643,16 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   await page.key('Enter');
   await page.waitFor(`document.activeElement?.id === 'registration-address'`, 'registration focuses the email field');
   await matrix(page, 'registration', '#registration-email', check);
+  await fill(page, '#registration-address', '');
+  await page.key('Enter');
+  await page.waitFor(`${q('#registration-address')}?.getAttribute('aria-invalid') === 'true'`, 'blank registration email shows validation');
+  check(await page.eval(`(() => {
+    const input = ${q('#registration-address')};
+    const error = ${q('#registration-address-error')};
+    const alert = ${q('#registration-email [role=alert]')};
+    return input.getAttribute('aria-describedby')?.split(' ').includes(error.id) &&
+      alert.textContent.trim() === error.textContent.trim() && alert.classList.contains('vk-ui-visually-hidden');
+  })()`), '#559 registration email error is shown at the field once and announced by a live alert');
   const registrationEmail = 'nhap-da-luu@vi-du.vn';
   await registrationProof(page, args.outbox, registrationEmail, ctx.seen);
   check(await page.eval(`!${q(LOGIN)} && ${q(REGISTER + '-password')}.autocomplete === 'new-password'`), 'proof completion accepts new credentials');

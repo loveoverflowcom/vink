@@ -10,6 +10,17 @@ enum Step {
     Done,
 }
 
+impl Step {
+    fn has_field_error(self, error: &AuthError) -> bool {
+        matches!(
+            (self, error),
+            (Self::Email, AuthError::InvalidEmail)
+                | (Self::Code, AuthError::InvalidCode | AuthError::CodeRejected)
+                | (Self::Password, AuthError::InvalidPassword)
+        )
+    }
+}
+
 #[component]
 pub(super) fn RecoveryForm(
     epoch: u64,
@@ -196,7 +207,7 @@ pub(super) fn RecoveryForm(
         );
     };
     view! {
-        <div id="password-recovery" class="vk-account-entry">
+        <div id="password-recovery" class="grid min-w-0 gap-vk-6">
             <AuthHeading title="Đặt lại mật khẩu"/>
             {move || match step.get() {
                 Step::Email => {
@@ -204,9 +215,11 @@ pub(super) fn RecoveryForm(
                     view! { <form class="vk-account-form" method="post" novalidate on:submit=move |ev|{ev.prevent_default();issue(false);}>
                         <TextField id="recovery-email" label="Email đã xác minh" name="email" kind=TextKind::Email
                             autocomplete="email" required=true variant=FieldVariant::AuthTonal leading=IconName::Mail
-                            input_ref=email.node value=empty_value() on_input=email.edit() error=field_error(error,|e|*e==AuthError::InvalidEmail)/>
+                            input_ref=email.node value=empty_value() on_input=email.edit() error=field_error(error, |e| Step::Email.has_field_error(e))/>
                         <p>"Bạn cần truy cập được hộp thư đã xác minh của tài khoản."</p>
-                        <Button id="recovery-request" kind=ButtonKind::Submit variant=ButtonVariant::Filled leading=IconName::Mail pending_in_leading=true state=issue_state>"Yêu cầu mã"</Button>
+                        <div class="vk-account-actions">
+                            <Button id="recovery-request" kind=ButtonKind::Submit variant=ButtonVariant::Filled leading=IconName::Mail pending_in_leading=true state=issue_state>"Yêu cầu mã"</Button>
+                        </div>
                     </form> }.into_any()
                 }
                 Step::Code=>{
@@ -221,10 +234,12 @@ pub(super) fn RecoveryForm(
                         {move || receipt_absent.get().then(||view!{<p role="status">"Chưa ghi nhận lần đặt lại vừa rồi. Bạn có thể nhập lại mã."</p>})}
                         <TextField id="recovery-code" name="code" label="Mã 6 chữ số" autocomplete="one-time-code" required=true
                             variant=FieldVariant::AuthTonal input_ref=code.node value=empty_value() on_input=code.edit()
-                            error=field_error(error,|e| matches!(e,AuthError::InvalidCode|AuthError::CodeRejected))/>
-                        <Button id="recovery-next" kind=ButtonKind::Submit variant=ButtonVariant::Filled state=navigation>"Tiếp tục"</Button>
-                        <Button id="recovery-resend" variant=ButtonVariant::Text leading=IconName::Mail pending_in_leading=true state=issue_state on_press=move |_| issue(true)>"Yêu cầu mã mới"</Button>
-                        <Button id="recovery-change-email" variant=ButtonVariant::Text state=navigation on_press=move |_|reset()>"Đổi email"</Button>
+                            error=field_error(error, |e| Step::Code.has_field_error(e))/>
+                        <div class="vk-account-actions">
+                            <Button id="recovery-next" kind=ButtonKind::Submit variant=ButtonVariant::Filled state=navigation>"Tiếp tục"</Button>
+                            <Button id="recovery-resend" variant=ButtonVariant::Text leading=IconName::Mail pending_in_leading=true state=issue_state on_press=move |_| issue(true)>"Yêu cầu mã mới"</Button>
+                            <Button id="recovery-change-email" variant=ButtonVariant::Text state=navigation on_press=move |_| reset()>"Đổi email"</Button>
+                        </div>
                     </form> }.into_any()
                 }
                 Step::Password=>{
@@ -233,18 +248,36 @@ pub(super) fn RecoveryForm(
                         <TextField id="recovery-password" name="password" label="Mật khẩu mới" kind=TextKind::Password
                             autocomplete="new-password" reveal_password=true required=true variant=FieldVariant::AuthTonal
                             help="Dùng từ 10 đến 128 ký tự." leading=IconName::Lock input_ref=password.node value=empty_value()
-                            on_input=password.edit() error=field_error(error,|e|*e==AuthError::InvalidPassword)/>
+                            on_input=password.edit() error=field_error(error, |e| Step::Password.has_field_error(e))/>
                         <p>"Sau khi đặt lại, bạn cần đăng nhập lại trên các thiết bị."</p>
-                        <Button id="recovery-complete" kind=ButtonKind::Submit variant=ButtonVariant::Filled leading=IconName::Lock pending_in_leading=true state=commit_state>"Đặt lại mật khẩu"</Button>
+                        <div class="vk-account-actions">
+                            <Button id="recovery-complete" kind=ButtonKind::Submit variant=ButtonVariant::Filled leading=IconName::Lock pending_in_leading=true state=commit_state>"Đặt lại mật khẩu"</Button>
+                        </div>
                     </form> }.into_any()
                 }
-                Step::Uncertain=>view!{ <p role="status">"Chưa xác nhận được việc đặt lại mật khẩu. Hãy kiểm tra kết quả."</p>
-                    <Button id="recovery-status" variant=ButtonVariant::Filled state=check_state on_press=check>"Kiểm tra kết quả"</Button> }.into_any(),
-                Step::Closed=>view!{ <Button id="recovery-restart" variant=ButtonVariant::Tonal on_press=move |_|reset()>"Bắt đầu lại"</Button> }.into_any(),
+                Step::Uncertain => view! {
+                    <div class="vk-account-form">
+                        <p role="status">"Chưa xác nhận được việc đặt lại mật khẩu. Hãy kiểm tra kết quả."</p>
+                        <div class="vk-account-actions">
+                            <Button id="recovery-status" variant=ButtonVariant::Filled state=check_state on_press=check>"Kiểm tra kết quả"</Button>
+                        </div>
+                    </div>
+                }.into_any(),
+                Step::Closed => view! {
+                    <div class="vk-account-actions">
+                        <Button id="recovery-restart" variant=ButtonVariant::Tonal on_press=move |_| reset()>"Bắt đầu lại"</Button>
+                    </div>
+                }.into_any(),
                 Step::Done=>view!{ <p id="recovery-done" role="status">"Đã đặt lại mật khẩu. Bạn có thể đăng nhập bằng mật khẩu mới."</p> }.into_any(),
             }}
-            {move || error.get().map(|e| view!{ <p role="alert" class="vk-account-error">{action_error(Operation::CompleteRecovery,&e)}</p> })}
-            <Button id="recovery-back" variant=ButtonVariant::Text leading=IconName::Lock on_press=move |_|switch.run(Mode::Login)>"Quay về đăng nhập"</Button>
+            {move || error.get().map(|e| {
+                let field = step.with(|step| step.has_field_error(&e));
+                view! { <p class=if field { "vk-ui-visually-hidden" } else { "vk-account-error" } role="alert">
+                    {action_error(Operation::CompleteRecovery, &e)}
+                </p> }
+            })}
+            <Button id="recovery-back" variant=ButtonVariant::Text leading=IconName::Lock
+                attr:class="justify-self-center" on_press=move |_| switch.run(Mode::Login)>"Quay về đăng nhập"</Button>
         </div>
     }
 }
