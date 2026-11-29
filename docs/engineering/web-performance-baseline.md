@@ -102,6 +102,46 @@ riêng, 4 profile mỗi bên. Hydrated tăng từ 924,1 lên 986,1 ms khi mở l
 1.052,3 ms khi mở lại trình duyệt. Bằng chứng hiện tại phù hợp để ưu tiên đo lại `-O2` trên
 Android thật trước khi chọn cấu hình phát hành. [Issue #490](https://github.com/loveoverflowcom/vink/issues/490)
 
+Kiểm lại 10 mẫu mobile của #473 ở release `e9872556`: cộng mọi long task trong lượt tải cho median
+604,0 ms khi mở lại tab và 566,5 ms khi mở lại trình duyệt. Cắt từng long task về khoảng FCP →
+hydrated như #490 cho 587,7 và 551,8 ms. Hai release, môi trường mạng và CPU khác nhau.
+[Fixture và cách tổng hợp #473](https://github.com/loveoverflowcom/vink/tree/85ef64f8e492a90b8e0fb1fac3d1b3e99885670d/docs/development/evidence/web-reload-473)
+
+### Đối chứng trên Mac mini sau #687
+
+Lượt Mac dùng source ứng dụng `676ec90260ec58ff0673f39b3cac642a87af46b8`, macOS 15.6,
+Apple M4, Chrome 158.0.8127.89 và PostgreSQL 17.11. Build release một lần với Rust 1.99.1
+và wasm-bindgen 0.2.129. Proxy loopback thay riêng WASM bằng đầu ra Binaryen 133 `-O2`.
+Khách mở `/`, 390 × 844, DPR 3, CPU CDP 4×. Hai block chạy baseline → O2 rồi O2 → baseline,
+hai profile mới mỗi biến thể trong từng block. Trace lấy riêng hai profile mỗi biến thể.
+Máy còn Firefox chạy nền. Các median dưới đây chỉ so trong lượt Mac.
+
+| Đầu ra | WASM thô (byte) | Brotli q11 (byte) | Code section (byte) | Thân hàm |
+| --- | ---: | ---: | ---: | ---: |
+| wasm-bindgen | 10.109.377 | 1.986.874 | 9.237.685 | 71.894 |
+| `-O2` | 9.192.412 | 2.184.627 | 8.380.654 | 34.147 |
+
+| Ca | Đầu ra | FCP (ms) | Hydrated (ms) | Long task Σ (ms) | Instantiate streaming (ms) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Mở lại tab | wasm-bindgen | 138 | 438,50 | 278,10 | 78,50 |
+| | `-O2` | 132 | 354,80 | 196,30 | 40,95 |
+| Mở lại trình duyệt | wasm-bindgen | 136 | 417,80 | 262,70 | 73,15 |
+| | `-O2` | 134 | 346,15 | 193,05 | 40,05 |
+
+Cả 16 lượt mở lại của ma trận timing lấy byte WASM từ disk cache, transfer bằng 0.
+Trước marker, main thread ghi 6.590 lần `wasm.CompileLazy` với baseline và 2.752 lần với
+`-O2` trong từng trace mở lại. Cả hai biến thể xuất hiện `v8.wasm.compiledModule` cho
+`/pkg/vink_bg.wasm`, `wasm.SerializeModule` và `v8.wasm.cachedModule` khi prime.
+Đã bật `disabled-by-default-devtools.timeline`. Bốn trace mở lại Chrome đều ghi streaming,
+không ghi `moduleCacheHit`, `moduleCacheInvalid`, `moduleCacheInvalidDigest` hay `wasm.Deserialize`.
+CDP báo không tìm thấy histogram `V8.WasmCodeCaching`. Việc metadata đã được ghi bền và lý do
+Chrome không dùng lại vẫn chưa xác định.
+
+Trên M4, cả hai block đều giảm long task với `-O2`. Brotli q11 tăng 197.753 byte (10,0%);
+ở lab Linux cũ, median hydrated khi mở lại trình duyệt còn tăng. Android thật chưa chạy.
+Giữ cấu hình phát hành hiện hành cho tới khi có phép đo cùng điều kiện trên thiết bị đích.
+[Phương pháp, phiên bản và bằng chứng PR #674](https://github.com/loveoverflowcom/vink/pull/674)
+
 ## Bàn viết sau hydration (#492)
 
 Ngày 29/11/2026 đo build release SSR (`cargo xtask build web --release`) với App và PostgreSQL
