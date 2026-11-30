@@ -64,6 +64,8 @@ pub enum IconName {
     Key,
     /// Riêng tư, mật khẩu, trạng thái cần đăng nhập
     Lock,
+    /// Chỉ mình tôi cho Đang theo dõi
+    LockOutline,
     /// Đăng xuất
     Logout,
     /// Dùng mã email
@@ -92,6 +94,8 @@ pub enum IconName {
     PersonRemove,
     /// Công khai, mọi người có thể xem
     Public,
+    /// Công khai Đang theo dõi
+    PublicOutline,
     /// Thử lại, làm mới
     Refresh,
     /// Trả lời nhận xét
@@ -117,7 +121,7 @@ pub enum IconName {
 }
 
 impl IconName {
-    pub const ALL: [IconName; 52] = [Self::Add, Self::ArrowBack, Self::Block, Self::Bookmark, Self::BookmarkBorder, Self::Cancel, Self::ChatBubbleOutline, Self::Check, Self::Close, Self::ContentCopy, Self::Devices, Self::DoneAll, Self::Download, Self::Edit, Self::EditOutline, Self::Error, Self::ExpandMore, Self::Explore, Self::ExploreOutline, Self::FilterList, Self::Heart, Self::HeartOutline, Self::Help, Self::Image, Self::Info, Self::Key, Self::Lock, Self::Logout, Self::Mail, Self::Menu, Self::MenuOpen, Self::MilitaryTech, Self::Notifications, Self::NotificationsNone, Self::OpenInNew, Self::PenFlight, Self::Person, Self::PersonAdd, Self::PersonOutline, Self::PersonRemove, Self::Public, Self::Refresh, Self::Reply, Self::Schedule, Self::Search, Self::Send, Self::TrendingUp, Self::VerifiedUser, Self::Visibility, Self::VisibilityOff, Self::VisibilityOutline, Self::Warning];
+    pub const ALL: [IconName; 54] = [Self::Add, Self::ArrowBack, Self::Block, Self::Bookmark, Self::BookmarkBorder, Self::Cancel, Self::ChatBubbleOutline, Self::Check, Self::Close, Self::ContentCopy, Self::Devices, Self::DoneAll, Self::Download, Self::Edit, Self::EditOutline, Self::Error, Self::ExpandMore, Self::Explore, Self::ExploreOutline, Self::FilterList, Self::Heart, Self::HeartOutline, Self::Help, Self::Image, Self::Info, Self::Key, Self::Lock, Self::LockOutline, Self::Logout, Self::Mail, Self::Menu, Self::MenuOpen, Self::MilitaryTech, Self::Notifications, Self::NotificationsNone, Self::OpenInNew, Self::PenFlight, Self::Person, Self::PersonAdd, Self::PersonOutline, Self::PersonRemove, Self::Public, Self::PublicOutline, Self::Refresh, Self::Reply, Self::Schedule, Self::Search, Self::Send, Self::TrendingUp, Self::VerifiedUser, Self::Visibility, Self::VisibilityOff, Self::VisibilityOutline, Self::Warning];
 
     pub const fn id(self) -> &'static str {
         match self {
@@ -148,6 +152,7 @@ impl IconName {
             Self::Info => "info",
             Self::Key => "key",
             Self::Lock => "lock",
+            Self::LockOutline => "lock-outline",
             Self::Logout => "logout",
             Self::Mail => "mail",
             Self::Menu => "menu",
@@ -162,6 +167,7 @@ impl IconName {
             Self::PersonOutline => "person-outline",
             Self::PersonRemove => "person-remove",
             Self::Public => "public",
+            Self::PublicOutline => "public-outline",
             Self::Refresh => "refresh",
             Self::Reply => "reply",
             Self::Schedule => "schedule",
@@ -205,6 +211,7 @@ impl IconName {
             Self::Info => "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z",
             Self::Key => "M21,10h-8.35C11.83,7.67,9.61,6,7,6c-3.31,0-6,2.69-6,6s2.69,6,6,6c2.61,0,4.83-1.67,5.65-4H13l2,2l2-2l2,2l4-4.04L21,10z M7,15c-1.65,0-3-1.35-3-3c0-1.65,1.35-3,3-3s3,1.35,3,3C10,13.65,8.65,15,7,15z",
             Self::Lock => "M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z",
+            Self::LockOutline => "M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zM9 6c0-1.66 1.34-3 3-3s3 1.34 3 3v2H9V6zm9 14H6V10h12v10zm-6-3c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2z",
             Self::Logout => "M17 7l-1.41 1.41L18.17 11H8v2h10.17l-2.58 2.58L17 17l5-5zM4 5h8V3H4c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h8v-2H4V5z",
             Self::Mail => "M20 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z",
             Self::Menu => "M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z",
@@ -219,6 +226,7 @@ impl IconName {
             Self::PersonOutline => "M12 6c1.1 0 2 .9 2 2s-.9 2-2 2-2-.9-2-2 .9-2 2-2m0 10c2.7 0 5.8 1.29 6 2H6c.23-.72 3.31-2 6-2m0-12C9.79 4 8 5.79 8 8s1.79 4 4 4 4-1.79 4-4-1.79-4-4-4zm0 10c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z",
             Self::PersonRemove => "M14,8c0-2.21-1.79-4-4-4S6,5.79,6,8s1.79,4,4,4S14,10.21,14,8z M17,10v2h6v-2H17z M2,18v2h16v-2c0-2.66-5.33-4-8-4 S2,15.34,2,18z",
             Self::Public => "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z",
+            Self::PublicOutline => "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zM4 12c0-.61.08-1.21.21-1.78L8.99 15v1c0 1.1.9 2 2 2v1.93C7.06 19.43 4 16.07 4 12zm13.89 5.4c-.26-.81-1-1.4-1.9-1.4h-1v-3c0-.55-.45-1-1-1h-6v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41C17.92 5.77 20 8.65 20 12c0 2.08-.81 3.98-2.11 5.4z",
             Self::Refresh => "M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z",
             Self::Reply => "M10 9V5l-7 7 7 7v-4.1c5 0 8.5 1.6 11 5.1-1-5-4-10-11-11z",
             Self::Schedule => "M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67z",
@@ -262,6 +270,7 @@ impl IconName {
             Self::Info => "src/action/info/materialicons/24px.svg",
             Self::Key => "src/communication/key/materialicons/24px.svg",
             Self::Lock => "src/action/lock/materialicons/24px.svg",
+            Self::LockOutline => "src/action/lock/materialiconsoutlined/24px.svg",
             Self::Logout => "src/action/logout/materialicons/24px.svg",
             Self::Mail => "src/content/mail/materialicons/24px.svg",
             Self::Menu => "src/navigation/menu/materialicons/24px.svg",
@@ -276,6 +285,7 @@ impl IconName {
             Self::PersonOutline => "src/social/person/materialiconsoutlined/24px.svg",
             Self::PersonRemove => "src/social/person_remove/materialicons/24px.svg",
             Self::Public => "src/social/public/materialicons/24px.svg",
+            Self::PublicOutline => "src/social/public/materialiconsoutlined/24px.svg",
             Self::Refresh => "src/navigation/refresh/materialicons/24px.svg",
             Self::Reply => "src/content/reply/materialicons/24px.svg",
             Self::Schedule => "src/action/schedule/materialiconsoutlined/24px.svg",

@@ -71,16 +71,16 @@ statement = "Handle dùng chữ ASCII thường, số và dấu nối. Sinh từ
 [[section.requirement]]
 id = "SOC-PRIV-01"
 brief_status = "product_confirmed"
-title = "Quyền đọc từng trường hồ sơ"
-source_note = "§2.3"
-statement = "Tám trường có quyền `everyone`/`self` độc lập. Bút danh bắt buộc công khai. Avatar, bio, Followers list và Followers count mặc định công khai. Ngày sinh, Following list và Following count mặc định riêng. Bio và ngày sinh là tùy chọn. Muốn công khai đủ ngày/tháng/năm cần chính chủ xác nhận."
+title = "Quyền đọc hồ sơ"
+source_note = "§2.3; delta #714 ngày 30/11/2026"
+statement = "Bút danh bắt buộc công khai. Avatar, bio, danh sách và số Người theo dõi có quyền `everyone`/`self` riêng, mặc định công khai. Ngày sinh mặc định riêng. Bio và ngày sinh là tùy chọn. Muốn công khai đủ ngày/tháng/năm cần chính chủ xác nhận. Theo [#714](https://github.com/loveoverflowcom/vink/issues/714), danh sách và số Đang theo dõi dùng chung một thiết lập, mặc định Chỉ mình tôi. Chính chủ đủ quyền có thể chọn Công khai hoặc thu hồi trong Chỉnh hồ sơ, xác nhận trước khi lưu theo version. Chỉ cặp cùng công khai mới cấp cả hai giá trị cho người ngoài; cặp cũ khác nhau hoặc thiếu quyền được coi là riêng tư."
 
 [[section.requirement]]
 id = "SOC-FOL-01"
 brief_status = "product_confirmed"
 title = "Quan hệ theo dõi có hướng"
 source_note = "§2.4, COM-06"
-statement = "Follow/Unfollow tự do giữa hai tài khoản hợp lệ, kể cả tác giả chưa có bài. Cấm tự Follow. Mỗi cặp có hướng có tối đa một cạnh hiện hành. Mutual chỉ cấp trực tiếp cho hai bên. Follow giữ nguyên quyền đọc tác phẩm."
+statement = "Follow/Unfollow tự do giữa hai tài khoản hợp lệ, kể cả tác giả chưa có bài. Cấm tự Follow. Mỗi cặp có hướng có tối đa một cạnh hiện hành. Mutual chỉ cấp trực tiếp cho hai bên. Follow giữ nguyên quyền đọc tác phẩm. Khách thấy nút Theo dõi trên hồ sơ công khai hợp lệ; khi kích hoạt, nút dẫn đến Auth với đường về hồ sơ canonical. Auth kiểm cổng đăng nhập tại đích và đăng nhập không tự tạo cạnh ([#714](https://github.com/loveoverflowcom/vink/issues/714))."
 
 [[section.requirement]]
 id = "SOC-FEED-01"

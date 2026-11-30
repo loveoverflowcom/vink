@@ -16,31 +16,39 @@ pub(super) enum Policy {
     Bio,
     FollowersList,
     FollowersCount,
-    FollowingList,
-    FollowingCount,
+    Following,
 }
 
 impl Policy {
-    pub(super) const ALL: [Self; 6] = [
+    pub(super) const ALL: [Self; 5] = [
         Self::Avatar,
         Self::Bio,
         Self::FollowersList,
         Self::FollowersCount,
-        Self::FollowingList,
-        Self::FollowingCount,
+        Self::Following,
     ];
-    pub fn visibility(self, mut policies: Policies) -> Visibility {
-        *self.access(&mut policies)
+    pub fn visibility(self, policies: Policies) -> Visibility {
+        match self {
+            Self::Avatar => policies.avatar,
+            Self::Bio => policies.bio,
+            Self::FollowersList => policies.followers_list,
+            Self::FollowersCount => policies.followers_count,
+            Self::Following => policies.following_visibility(),
+        }
     }
 
-    fn access(self, p: &mut Policies) -> &mut Visibility {
+    fn apply(self, command: &mut SaveProfile, visibility: Visibility) {
+        let policies = &mut command.policies;
         match self {
-            Self::Avatar => &mut p.avatar,
-            Self::Bio => &mut p.bio,
-            Self::FollowersList => &mut p.followers_list,
-            Self::FollowersCount => &mut p.followers_count,
-            Self::FollowingList => &mut p.following_list,
-            Self::FollowingCount => &mut p.following_count,
+            Self::Avatar => policies.avatar = visibility,
+            Self::Bio => policies.bio = visibility,
+            Self::FollowersList => policies.followers_list = visibility,
+            Self::FollowersCount => policies.followers_count = visibility,
+            Self::Following => {
+                policies.following_list = visibility;
+                policies.following_count = visibility;
+                command.following_visibility = Some(visibility);
+            }
         }
     }
 }
@@ -55,8 +63,7 @@ impl Field {
                 Policy::Bio => "profile-bio-policy",
                 Policy::FollowersList => "profile-followers-list",
                 Policy::FollowersCount => "profile-followers-count",
-                Policy::FollowingList => "profile-following-list",
-                Policy::FollowingCount => "profile-following-count",
+                Policy::Following => "profile-following-visibility",
             },
         }
     }
@@ -70,8 +77,7 @@ impl Field {
                 Policy::Bio => "Giới thiệu",
                 Policy::FollowersList => "Danh sách người theo dõi",
                 Policy::FollowersCount => "Số người theo dõi",
-                Policy::FollowingList => "Danh sách đang theo dõi",
-                Policy::FollowingCount => "Số người đang theo dõi",
+                Policy::Following => "Đang theo dõi",
             },
         }
     }
@@ -95,7 +101,7 @@ impl Value {
         match self {
             Self::Name(s) => command.pen_name.clone_from(s),
             Self::Bio(s) => command.bio.clone_from(s),
-            Self::Policy(p, v) => *p.access(&mut command.policies) = *v,
+            Self::Policy(policy, visibility) => policy.apply(command, *visibility),
         }
     }
     fn display(&self) -> String {
@@ -222,11 +228,8 @@ impl Editor {
             self.edits.entry(field).or_default().invalid = true;
         }
     }
-    pub fn narrow(&mut self, policy: Policy) {
-        self.enqueue(
-            Field::Policy(policy),
-            Value::Policy(policy, Visibility::Owner),
-        );
+    pub fn set_policy(&mut self, policy: Policy, visibility: Visibility) {
+        self.enqueue(Field::Policy(policy), Value::Policy(policy, visibility));
     }
     fn enqueue(&mut self, field: Field, value: Value) {
         let stored = field.stored(&self.acked);
@@ -312,6 +315,7 @@ impl Editor {
             expected_version: p.profile_version,
             pen_name: p.pen_name.clone(),
             bio: p.bio.clone(),
+            following_visibility: None,
             policies: p.policies,
         };
         value.apply(&mut command);
@@ -491,7 +495,7 @@ mod tests {
         let mut e = Editor::new(initial());
         commit(&mut e, Name, "Của tôi");
         e.start().unwrap();
-        e.narrow(Policy::FollowersCount);
+        e.set_policy(Policy::FollowersCount, Visibility::Owner);
         let mut other = initial();
         other.profile_version += 1;
         other.pen_name = "Ở tab khác".into();
@@ -590,8 +594,12 @@ mod tests {
         for policy in Policy::ALL {
             let mut editor = Editor::new(profile.clone());
             let field = Field::Policy(policy);
-            editor.narrow(policy);
+            editor.set_policy(policy, Visibility::Owner);
             let request = editor.start().unwrap();
+            assert_eq!(
+                request.command.following_visibility,
+                (policy == Policy::Following).then_some(Visibility::Owner)
+            );
             assert_eq!(request.field, field);
             editor.refused();
             assert_eq!(editor.status(field), Status::Retry);

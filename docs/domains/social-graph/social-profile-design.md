@@ -152,9 +152,16 @@ Mỗi vùng dùng sizing, theme, thứ tự focus, overlay và các trạng thá
   Card có link bài và link tác giả độc lập, không lồng nhau. Dữ liệu cũ chỉ có tên hợp
   lệ hiển thị chữ; link đến từ ref có thật. Hai bút danh trùng phân biệt bằng Handle.
   Back về query/mode và đúng link đã mở nếu còn hợp lệ; thiếu anchor về heading của vùng nguồn.
-- **Nội dung và hành động.** Avatar theo quyền → H1 bút danh → @handle → CTA theo vai →
-  Bio/trường được xem → quan hệ → tác phẩm đang công khai. Khách đọc qua SSR, CTA
-  đăng nhập rồi về đích nội bộ đã kiểm; `needs_principal` dùng luồng hoàn tất bút danh.
+- **Nội dung và hành động.** LayoutSpec R6 theo [#714](https://github.com/loveoverflowcom/vink/issues/714)
+  dùng phương án B. Avatar khoảng 80 CSS px và hành động theo vai ở hàng trên. Bút danh, handle,
+  Bio được phép đọc và các số quan hệ xuống dưới, căn cùng mép trong một nền tonal bo khoảng 32 px.
+  Không có cover, viền hay bóng trang trí. Các số đậm khoảng 28 px, nhãn dưới số khoảng 14 px.
+  Chỉ chủ thấy biểu tượng khóa hoặc quả địa cầu outlined cạnh số Đang theo dõi, cùng tên tiếp cận
+  “Chỉ mình tôi” hoặc “Công khai”. Giữ khối Reputation nếu đang được phép đọc và thứ tự sau header.
+  **Tác phẩm** cách header hoặc vùng Reputation 32–48 px. Dùng typography văn học và khoảng cách
+  cho các hàng tác phẩm, không thêm card hay đường kẻ. Ở 320/390/834/1440 CSS px, chữ 100/200%,
+  các nhóm xuống dòng và vẫn giữ focus rõ trong light/dark. Khách dùng CTA Theo dõi từ SSR,
+  `needs_principal` dùng luồng hoàn tất bút danh.
   Chủ vào Chỉnh hồ sơ; thành viên khác dùng `#follow`. Tác giả không bài vẫn mở được
   hồ sơ và nhận Follow nếu hợp lệ. Đặt loading/rỗng/lỗi của bài ngay dưới tiêu đề
   danh sách, giữ danh tính công khai còn quyền. Reader Back về thẻ bài hoặc heading
@@ -212,11 +219,12 @@ Mỗi vùng dùng sizing, theme, thứ tự focus, overlay và các trạng thá
 | Avatar, Bio | `everyone` cho từng trường | Mỗi giá trị có lựa chọn riêng. Cách nhập Avatar theo `SOC-OPEN-04`. |
 | Ngày sinh đầy đủ | `self` khi được phép thu thập | `USER-01@r1 DEFERRED` là revision có hiệu lực. Chỉ hiện trường thu thập sau khi ngoại lệ `USER-01@r2` có hiệu lực. Khi đó công khai cả ngày/tháng/năm cần xác nhận chủ động gắn đúng giá trị và version. |
 | Danh sách và số Người theo dõi | `everyone` cho từng mục | Hai điều khiển độc lập. |
-| Danh sách và số Đang theo dõi | `self` cho từng mục | Hai điều khiển độc lập. Ẩn Following của mình vẫn có thể xuất hiện trong Followers công khai của người khác. |
+| Danh sách và số Đang theo dõi | `self` cho cả cặp | Một Select Đang theo dõi trong Quyền riêng tư, hai lựa chọn có biểu tượng khóa và quả địa cầu. Lời giải thích nêu cả số lượng và danh sách. Người có Đang theo dõi riêng tư vẫn có thể xuất hiện trong danh sách Người theo dõi công khai của người khác. |
 
 - **Interaction.** Chính chủ chọn “Chỉ mình tôi”/“Công khai” cạnh trường tương ứng, sau đó
-  commit theo luồng Lưu của Profile. Confirm self→everyone nêu đúng giá trị/dữ liệu
-  sắp lộ. `SOC-OPEN-01` quyết định xác nhận theo từng trường hay theo lần lưu.
+  commit theo luồng Lưu của Profile. Đang theo dõi yêu cầu xác nhận cả số và danh sách
+  trước khi đổi chiều; Select giữ giá trị đã lưu qua Hủy, chờ ACK hoặc đối soát. Các mục còn
+  lại giữ luật đã có; phạm vi xác nhận khi mở lại những mục đó vẫn thuộc `SOC-OPEN-01`.
   Cancel giữ nháp, trả focus về control mở xác nhận; khi tiếp tục chỉnh, bản nháp
   vẫn khác dữ liệu đã lưu. ACK đổi quyền cập nhật own state và revalidate biểu diễn
   công khai liên quan. Lỗi/xung đột giữ lựa chọn của đúng phiên. Khách và người khác
@@ -229,8 +237,10 @@ Mỗi vùng dùng sizing, theme, thứ tự focus, overlay và các trạng thá
 
 ### 5. Theo dõi · `#follow`
 
-- **Entry và hành động.** Vùng cạnh danh tính. Với khách, đăng nhập quay về đúng hồ
-  sơ nội bộ hoặc trạng thái thay thế nếu đích đã mất. Thành viên khác thấy một nút
+- **Entry và hành động.** Hàng trên của header. Khách luôn thấy **Theo dõi** cùng PersonAdd,
+  kể cả khi cổng đăng nhập đóng. Khi nhấn, link native dẫn đến Auth với đích quay về canonical
+  đã kiểm. Cổng đóng giải thích tại Auth. Đăng nhập xong quay về hồ sơ và chờ lần nhấn Theo dõi
+  tiếp theo. Thành viên khác thấy một nút
   **Theo dõi** hoặc **Đang theo dõi** sau khi đọc quan hệ. Nút đang theo dõi đổi sang
   **Bỏ theo dõi** khi rê chuột hoặc focus bàn phím. Trong lúc tải/lỗi overlay,
   status nằm cạnh danh tính; lỗi có Thử lại, không suy ra chưa Follow. Chủ dùng
@@ -252,8 +262,9 @@ Mỗi vùng dùng sizing, theme, thứ tự focus, overlay và các trạng thá
 ### 6. Danh sách người · `#relationship-list`
 
 - **Entry và Back.** Link “Người theo dõi” hoặc “Đang theo dõi” trong hồ sơ chỉ khi
-  list có quyền. Count có quyền có thể hiện riêng dưới dạng chữ khi list bị ẩn.
-  List có quyền và count ẩn dùng link theo tên, bỏ cả tổng trang và `total_count`.
+  list có quyền. Với Người theo dõi, count được cấp có thể hiện riêng khi list bị ẩn.
+  List được cấp và count ẩn dùng link theo tên, bỏ cả tổng trang và `total_count`.
+  Đang theo dõi cấp cả số và danh sách cùng nhau hoặc giữ cả hai riêng tư.
   Chủ phân trang danh sách hợp lệ của mình. Người ngoài đọc list/count theo public
   projection, độc lập với phiên. Có count 0 thật khi được trả từ server, rỗng list
   chỉ sau đọc thành công.

@@ -38,33 +38,34 @@ pub fn Me() -> impl IntoView {
     #[cfg(feature = "browser")]
     {
         let navigation = crate::navigation::use_navigation_guard();
-        let desk_auth_entry = StoredValue::new(false);
+        let return_after_auth = StoredValue::new(false);
         Effect::new(move |_| {
             if managing.get() {
-                desk_auth_entry.set_value(false);
+                return_after_auth.set_value(false);
                 return;
             }
             let next = query.with(|query| {
-                query
-                    .get_str("next")
-                    .and_then(super::desk_review::desk_return_href)
+                query.get_str("next").and_then(|next| {
+                    super::desk_review::desk_return_href(next)
+                        .or_else(|| crate::follow_state::safe_profile_return(next))
+                })
             });
             let Some(next) = next else {
-                desk_auth_entry.set_value(false);
+                return_after_auth.set_value(false);
                 return;
             };
             if matches!(
                 session.standing.get(),
                 Standing::Anonymous | Standing::NeedsPrincipal
             ) {
-                desk_auth_entry.set_value(true);
+                return_after_auth.set_value(true);
             }
             if session.profile_scope.with(Option::is_some)
                 && !session.checking()
-                && desk_auth_entry.get_value()
+                && return_after_auth.get_value()
             {
                 // An already-active visit (including Back) can stay on Tôi.
-                desk_auth_entry.set_value(false);
+                return_after_auth.set_value(false);
                 navigation.navigate(&next);
             }
         });
@@ -89,6 +90,16 @@ pub fn Me() -> impl IntoView {
         <section id="me" class="vk-me grid gap-vk-6" aria-labelledby="me-title">
             <Show when=move || managing.get() fallback=move || view! {
                 <AccountHub>
+                    {move || return_href.with(|target| {
+                        target.as_ref().filter(|(_, label)| *label == "Quay lại trang tác giả").map(|_| {
+                            let message = if crate::api::sign_in_open() {
+                                "Bật JavaScript để đăng nhập."
+                            } else {
+                                crate::account::SIGN_IN_CLOSED_MESSAGE
+                            };
+                            view! { <noscript>{message}</noscript> }
+                        })
+                    })}
                     {move || (session.profile_scope.get().is_some())
                         .then(|| return_href.get())
                         .flatten()

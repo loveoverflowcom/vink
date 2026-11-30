@@ -5,13 +5,17 @@ use vink_ui::{ChoiceOption, Icon, IconName, IconSize, Select, SelectVariant};
 
 use crate::contract::profile::Visibility;
 
-pub(crate) fn visibility_choice(visibility: Visibility) -> ChoiceOption {
-    match visibility {
-        Visibility::Everyone => {
-            ChoiceOption::new("everyone", "Công khai").with_icon(IconName::Public)
-        }
-        Visibility::Owner => ChoiceOption::new("self", "Chỉ mình tôi").with_icon(IconName::Lock),
-    }
+fn visibility_choice(visibility: Visibility, following: bool) -> ChoiceOption {
+    let (value, label, icon) = match visibility {
+        Visibility::Everyone => ("everyone", "Công khai", IconName::Public),
+        Visibility::Owner => ("self", "Chỉ mình tôi", IconName::Lock),
+    };
+    let icon = if following {
+        super::super::follow::following_visibility_icon(visibility)
+    } else {
+        icon
+    };
+    ChoiceOption::new(value, label).with_icon(icon)
 }
 
 /// The host supplies the draft value and whether the stored policy is locked.
@@ -23,10 +27,16 @@ pub(crate) fn PrivacySelect(
     #[prop(into)] locked: Signal<bool>,
     #[prop(into)] disabled: Signal<bool>,
     #[prop(into)] on_change: Callback<Visibility>,
+    #[prop(optional)] following: bool,
+    #[prop(optional_no_strip)] help: Option<&'static str>,
     #[prop(optional)] lock_description_id: Option<&'static str>,
 ) -> impl IntoView {
     let values = [Visibility::Everyone, Visibility::Owner];
-    let options = StoredValue::new(values.map(visibility_choice).to_vec());
+    let options = StoredValue::new(
+        values
+            .map(|value| visibility_choice(value, following))
+            .to_vec(),
+    );
     let selected = Signal::derive(move || {
         let index = usize::from(value.get() == Visibility::Owner);
         Some(options.with_value(|options| options[index].value.clone()))
@@ -40,12 +50,26 @@ pub(crate) fn PrivacySelect(
                 (picked.as_deref() == Some(option.value.as_str())).then_some(visibility)
             })
         }) {
+            // A proposal leaves both the displayed value and its icon on the confirmed state.
+            #[cfg(feature = "browser")]
+            {
+                use wasm_bindgen::JsCast;
+                if let Some(select) = document()
+                    .get_element_by_id(id)
+                    .and_then(|el| el.dyn_into::<web_sys::HtmlSelectElement>().ok())
+                {
+                    select.set_value(match value.get_untracked() {
+                        Visibility::Everyone => "everyone",
+                        Visibility::Owner => "self",
+                    });
+                }
+            }
             on_change.run(visibility);
         }
     };
     move || {
         if locked.get() {
-            let private = visibility_choice(Visibility::Owner);
+            let private = visibility_choice(Visibility::Owner, following);
             let label_id = format!("{id}-label");
             let group_label = label_id.clone();
             return view! {
@@ -59,12 +83,19 @@ pub(crate) fn PrivacySelect(
                 </div>
             }.into_any();
         }
-        view! {
-            <div class="vk-profile-policy">
-                <Select id label options=options.get_value() value=selected on_change=pick
-                    disabled variant=SelectVariant::IconTonal inline=true />
-            </div>
-        }
-        .into_any()
+        let options = options.get_value();
+        let select = match help {
+            Some(help) => view! {
+                <Select id label options value=selected on_change=pick disabled
+                    help variant=SelectVariant::IconTonal inline=true />
+            }
+            .into_any(),
+            None => view! {
+                <Select id label options value=selected on_change=pick disabled
+                    variant=SelectVariant::IconTonal inline=true />
+            }
+            .into_any(),
+        };
+        view! { <div class="vk-profile-policy">{select}</div> }.into_any()
     }
 }

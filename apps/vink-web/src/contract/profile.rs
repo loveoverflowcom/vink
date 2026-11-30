@@ -20,6 +20,18 @@ pub struct Policies {
     pub following_count: Visibility,
 }
 
+impl Policies {
+    pub fn following_visibility(self) -> Visibility {
+        if self.following_list == Visibility::Everyone
+            && self.following_count == Visibility::Everyone
+        {
+            Visibility::Everyone
+        } else {
+            Visibility::Owner
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OwnProfile {
     pub principal_id: String,
@@ -38,6 +50,8 @@ pub struct SaveProfile {
     pub expected_version: i64,
     pub pen_name: String,
     pub bio: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub following_visibility: Option<Visibility>,
     pub policies: Policies,
 }
 

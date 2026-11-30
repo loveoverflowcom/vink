@@ -980,8 +980,7 @@ async fn follow_policy_matrix_rights_before_cursor_and_mutual_isolation(pool: Pg
     assert_eq!(own_following["people"][0]["author"]["handle"], "binh-pol");
     assert_eq!(own_following["people"][0]["mutual"], true);
 
-    // Policy combination: B sets `followers_list = everyone, followers_count = self`
-    // and enable following list (`everyone`) + `following_count = self` to test independent 4-policy matrix.
+    // Followers retains independent grants; a legacy mixed Following pair is private.
     sqlx::query(
         r#"UPDATE author_profiles SET policies = '{
             "pen_name":"everyone","avatar":"everyone","bio":"everyone","date_of_birth":"self",
@@ -1008,10 +1007,7 @@ async fn follow_policy_matrix_rights_before_cursor_and_mutual_isolation(pool: Pg
             .get("followers_count")
             .is_none()
     );
-    assert_eq!(
-        json(&prof)["relationships"]["following_href"],
-        "/@binh-pol/dang-theo-doi"
-    );
+    assert!(json(&prof)["relationships"].get("following_href").is_none());
     assert!(
         json(&prof)["relationships"]
             .get("following_count")
@@ -1061,7 +1057,11 @@ async fn follow_policy_matrix_rights_before_cursor_and_mutual_isolation(pool: Pg
     assert_eq!(code, 200);
     assert_eq!(json(&prof)["relationships"]["followers_count"], 2);
     assert!(json(&prof)["relationships"].get("followers_href").is_none());
-    assert_eq!(json(&prof)["relationships"]["following_count"], 1);
+    assert!(
+        json(&prof)["relationships"]
+            .get("following_count")
+            .is_none()
+    );
     assert!(json(&prof)["relationships"].get("following_href").is_none());
 
     // Cursor mismatch returns `state: "restart"` rather than leaking across scopes/directions.
@@ -1104,4 +1104,209 @@ async fn follow_policy_matrix_rights_before_cursor_and_mutual_isolation(pool: Pg
     assert!(set.contains(&PrincipalId::from_uuid(b)));
     assert!(!set.contains(&c_id));
     assert!(!set.contains(&a_id));
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn follow_visibility_versioned_pair_and_revocation(pool: PgPool) {
+    let app = app(&pool).await;
+    let owner = Uuid::new_v4();
+    let other = Uuid::new_v4();
+    seed_author(&pool, owner, "An", "an-quyen").await;
+    seed_author(&pool, other, "Bình", "binh-quyen").await;
+    let edit = "/api/v1/me/profile";
+    let author = "/api/v1/authors/an-quyen";
+    let following = "/api/v1/authors/an-quyen/following";
+    let viewer = "/api/v1/authors/an-quyen/relationship/me";
+
+    let (status, _, own) = call(&app, "GET", edit, Some(owner), None, None).await;
+    assert_eq!(status, 200);
+    let mut own = json(&own);
+    assert_eq!(own["profile_version"], 0);
+    assert_eq!(own["policies"]["following_list"], "self");
+    assert_eq!(own["policies"]["following_count"], "self");
+
+    let body = |own: &Value, list: &str, count: &str, intent: Option<&str>| {
+        let mut policies = own["policies"].clone();
+        policies["following_list"] = list.into();
+        policies["following_count"] = count.into();
+        let mut body = serde_json::json!({
+            "principal_id": owner, "expected_version": own["profile_version"],
+            "pen_name": own["pen_name"], "bio": own["bio"], "policies": policies
+        });
+        if let Some(intent) = intent {
+            body["following_visibility"] = intent.into();
+        }
+        body
+    };
+    for (actor, request, expected) in [
+        (
+            None,
+            body(&own, "everyone", "everyone", Some("everyone")),
+            401,
+        ),
+        (
+            Some(other),
+            body(&own, "everyone", "everyone", Some("everyone")),
+            403,
+        ),
+        (Some(owner), body(&own, "everyone", "everyone", None), 422),
+        (
+            Some(owner),
+            body(&own, "everyone", "everyone", Some("self")),
+            422,
+        ),
+        (
+            Some(owner),
+            body(&own, "everyone", "self", Some("everyone")),
+            422,
+        ),
+    ] {
+        assert_eq!(
+            call(&app, "PUT", edit, actor, Some(ORIGIN), Some(request))
+                .await
+                .0,
+            expected
+        );
+    }
+
+    for (list, count) in [("everyone", "self"), ("self", "everyone")] {
+        sqlx::query(
+            "UPDATE author_profiles
+                SET policies = policies || jsonb_build_object('following_list', $2::text, 'following_count', $3::text)
+              WHERE principal_id = $1",
+        )
+        .bind(owner).bind(list).bind(count).execute(&pool).await.unwrap();
+        for actor in [None, Some(other)] {
+            let (status, _, _, profile) = get_with_headers(&app, author, actor, &[]).await;
+            assert_eq!(status, 200);
+            let relationships = &json(&profile)["relationships"];
+            assert!(relationships.get("following_count").is_none());
+            assert!(relationships.get("following_href").is_none());
+            let (status, cache, _, denial) = get_with_headers(&app, following, actor, &[]).await;
+            assert_eq!((status.as_u16(), cache.as_deref()), (403, Some("no-store")));
+            assert_eq!(json(&denial)["error"]["code"], "relationship_list_private");
+        }
+        let (status, _, _, own_view) =
+            get_with_headers(&app, viewer, Some(owner), &[OWN_SESSION]).await;
+        assert_eq!(status, 200);
+        assert_eq!(
+            json(&own_view)["own_relationships"]["following_visibility"],
+            "self"
+        );
+    }
+
+    // An unrelated current CAS safely normalizes mixed storage and retains an unrelated narrowing.
+    let mut bio_change = body(&own, "self", "self", None);
+    bio_change["bio"] = "Giới thiệu riêng".into();
+    bio_change["policies"]["bio"] = "self".into();
+    let (status, _, stored) = call(
+        &app,
+        "PUT",
+        edit,
+        Some(owner),
+        Some(ORIGIN),
+        Some(bio_change),
+    )
+    .await;
+    assert_eq!(status, 200);
+    own = json(&stored);
+
+    let mut unauthorized = body(&own, "everyone", "everyone", Some("everyone"));
+    unauthorized["policies"]["bio"] = "everyone".into();
+    assert_eq!(
+        call(
+            &app,
+            "PUT",
+            edit,
+            Some(owner),
+            Some(ORIGIN),
+            Some(unauthorized)
+        )
+        .await
+        .0,
+        422
+    );
+    let request = body(&own, "everyone", "everyone", Some("everyone"));
+    let (first, second) = tokio::join!(
+        call(
+            &app,
+            "PUT",
+            edit,
+            Some(owner),
+            Some(ORIGIN),
+            Some(request.clone())
+        ),
+        call(&app, "PUT", edit, Some(owner), Some(ORIGIN), Some(request)),
+    );
+    let first_won = first.0 == StatusCode::OK;
+    let (accepted, stale) = if first_won {
+        (first, second)
+    } else {
+        (second, first)
+    };
+    assert_eq!(accepted.0, 200);
+    assert_eq!(stale.0, 409);
+    own = json(&accepted.2);
+    assert_eq!(own["profile_version"], 2);
+    assert_eq!(own["policies"]["bio"], "self");
+
+    let mut validators = None;
+    for actor in [None, Some(other)] {
+        let (status, _, profile_etag, profile) = get_with_headers(&app, author, actor, &[]).await;
+        assert_eq!(status, 200);
+        let profile = json(&profile);
+        assert!(profile.get("bio").is_none());
+        assert_eq!(profile["relationships"]["following_count"], 0);
+        assert_eq!(
+            profile["relationships"]["following_href"],
+            "/@an-quyen/dang-theo-doi"
+        );
+        assert!(!profile.to_string().contains("following_visibility"));
+        let (status, _, list_etag, list) = get_with_headers(&app, following, actor, &[]).await;
+        assert_eq!(status, 200);
+        assert_eq!(json(&list)["people"], serde_json::json!([]));
+        assert_eq!(json(&list)["count"], 0);
+        validators = Some((profile_etag.unwrap(), list_etag.unwrap()));
+    }
+    let (profile_etag, list_etag) = validators.unwrap();
+
+    let request = body(&own, "self", "self", Some("self"));
+    let (status, _, stored) =
+        call(&app, "PUT", edit, Some(owner), Some(ORIGIN), Some(request)).await;
+    assert_eq!(status, 200);
+    assert_eq!(json(&stored)["profile_version"], 3);
+
+    for actor in [None, Some(other)] {
+        let (status, _, _, profile) =
+            get_with_headers(&app, author, actor, &[("if-none-match", &profile_etag)]).await;
+        assert_eq!(status, 200);
+        let relationships = &json(&profile)["relationships"];
+        assert!(relationships.get("following_count").is_none());
+        assert!(relationships.get("following_href").is_none());
+        let (status, cache, validator, denial) = get_with_headers(
+            &app,
+            &format!("{following}?cursor=not-a-cursor"),
+            actor,
+            &[("if-none-match", &list_etag)],
+        )
+        .await;
+        assert_eq!(
+            (status.as_u16(), cache.as_deref(), validator),
+            (403, Some("no-store"), None)
+        );
+        assert_eq!(json(&denial)["error"]["code"], "relationship_list_private");
+    }
+    let (status, _, _, others_view) =
+        get_with_headers(&app, viewer, Some(other), &[OTHER_OWN_SESSION]).await;
+    assert_eq!(status, 200);
+    assert!(json(&others_view).get("own_relationships").is_none());
+    let (status, _, _, own_list) = get_with_headers(
+        &app,
+        "/api/v1/me/relationships/following",
+        Some(owner),
+        &[OWN_SESSION],
+    )
+    .await;
+    assert_eq!(status, 200);
+    assert_eq!(json(&own_list)["count"], 0);
 }

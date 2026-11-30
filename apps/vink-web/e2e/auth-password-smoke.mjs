@@ -1054,6 +1054,10 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   });
   await withJourneyTabs(page.cdp, openPage, tabs => authorFollows(page, other, {
     base, openPage: tabs, check, holdAnswer, textContrast, switchActor, chooseAppearance,
+    loginFromFollow: async target => {
+      await credentials(target, LOGIN, userA, SECRET_A);
+      await target.click(LOGIN + '-submit');
+    },
   }));
   await withJourneyTabs(page.cdp, openPage, tabs => followingFeed(page, other, {
     base, openPage: tabs, check, holdAnswer, switchActor, textContrast,

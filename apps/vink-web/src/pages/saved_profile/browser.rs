@@ -92,17 +92,14 @@ pub(super) fn OwnSavedProfile(owner: VerifiedOwner) -> impl IntoView {
     let own = RwSignal::new(None);
     let (public, on_summary) = handle::profile_summary(profile.handle.clone(), Default::default());
     let name = profile.pen_name;
-    let action_name = name.clone();
-    let action_handle = profile.handle.clone();
+    let profile_handle = profile.handle.clone();
     view! {
         <Title text=format!("Đã lưu · {name} · Vink") />
         <Meta name="robots" content="noindex" />
         <article class="vk-author-public">
-            <handle::ProfileIdentity pen_name=name handle=profile.handle.clone()>
-                <follow::ProfileSocial handle=action_handle pen_name=action_name
-                    public=public.into() on_summary own_relationships=own />
-            </handle::ProfileIdentity>
-            {profile.bio.map(|bio| view! { <p class="vk-author-bio">{bio}</p> })}
+            <handle::MobileBrand />
+            <follow::ProfileSocial handle=profile_handle pen_name=name bio=profile.bio
+                public=public.into() on_summary own_relationships=own />
             <section class="vk-saved-section" aria-labelledby="saved-heading">
                 <div id="profile-view-slot" class="vk-profile-view-slot">
                     <Modes handle=profile.handle saved=true />

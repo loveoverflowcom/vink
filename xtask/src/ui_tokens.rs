@@ -2468,6 +2468,9 @@ fn parse_icons(text: &str, license_exists: impl Fn(&str) -> bool) -> Result<Icon
                 Some("grouped") if item.get("frame").is_none() => format!(
                     r#"<svg xmlns="http://www.w3.org/2000/svg" enable-background="new 0 0 24 24" height="24" viewBox="0 0 24 24" width="24"><g><rect fill="none" height="24" width="24"/></g><g><path d="{path}"/></g></svg>"#
                 ),
+                Some("two-transparent-paths") if item.get("frame").is_none() => format!(
+                    r#"<svg xmlns="http://www.w3.org/2000/svg" height="24" viewBox="0 0 24 24" width="24"><g fill="none"><path d="M0 0h24v24H0V0z"/><path d="M0 0h24v24H0V0z" opacity=".87"/></g><path d="{path}"/></svg>"#
+                ),
                 Some(_) => {
                     problems.push(format!("{at}: invalid Material source layout"));
                     String::new()

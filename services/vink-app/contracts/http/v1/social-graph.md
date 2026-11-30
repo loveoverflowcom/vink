@@ -22,7 +22,7 @@ Owner và chuyển trạng thái nằm ở [đặc tả liên miền](../../../.
 
 ## Dữ liệu mỗi người được thấy
 
-Quyền thuộc **từng trường**. `self` chỉ cấp cho chủ đã xác thực. Handle chuẩn là địa chỉ
+Quyền thuộc từng trường; hai trường Đang theo dõi dùng chung một thiết lập. `self` chỉ cấp cho chủ đã xác thực. Handle chuẩn là địa chỉ
 của Profile đang hoạt động. Đổi bút danh không xoay địa chỉ.
 
 | Trường | Mặc định | Chủ chỉnh quyền | Quy tắc đọc |
@@ -33,8 +33,7 @@ của Profile đang hoạt động. Đổi bút danh không xoay địa chỉ.
 | Ngày sinh đầy đủ | self | Có, sau gate ngày sinh | Tùy chọn. Công khai cả ngày/tháng/năm cần xác nhận chủ động, gắn với đúng giá trị/trường ở phiên bản lưu (OPEN-01). |
 | Followers list | everyone | Có | Cạnh vào. Có thể phân trang dù count riêng. |
 | Followers count | everyone | Có | Chỉ cấp tổng khi quyền count cho phép, dù list đang ẩn. |
-| Following list | self | Có | Cạnh ra. Việc A ẩn list của A vẫn cho phép A xuất hiện trong Followers công khai của B. |
-| Following count | self | Có | Đánh giá độc lập với list và với Followers count. |
+| Following list + count | self | Có, trong cùng lệnh xác nhận | Cạnh ra. Chỉ cấp cùng nhau khi cả hai policy là `everyone`. A vẫn có thể xuất hiện trong Followers công khai của B khi A giữ Following riêng tư. |
 
 | Biểu diễn | Dữ liệu được phép | Loại trừ |
 | --- | --- | --- |
@@ -143,7 +142,7 @@ Các lỗi 409 gồm `version_conflict`, `handle_taken`, `handle_alias_reserved`
 | Route | Hợp đồng hiện hành |
 | --- | --- |
 | `GET /api/v1/me/profile` | Phiên active đọc hồ sơ của chính mình. [Own Profile](fixtures/author.profile.own.json) gồm `principal_id`, bút danh, Bio, tám policy, `profile_version` và hai fact setup/quota Handle. `no-store`. |
-| `PUT /api/v1/me/profile` | JSON `principal_id`, `expected_version`, `pen_name`, `bio` (chuỗi hoặc null), `policies` (đủ tám trường). Actor lấy từ phiên. Principal trong payload là điều kiện của form bắt đầu lệnh. `200` trả Own Profile sau commit, `409 version_conflict` trả version quan sát được, `422 validation_failed` chỉ trường lỗi. Body sai kiểu, thiếu khóa `bio` hoặc có trường lạ như `date_of_birth` trả `422 validation_failed` với `field=body`; phiên được kiểm trước body. `no-store`. |
+| `PUT /api/v1/me/profile` | JSON `principal_id`, `expected_version`, `pen_name`, `bio` (chuỗi hoặc null), `policies` (tám trường), và `following_visibility` (`everyone` hoặc `self`) khi chủ xác nhận thay đổi cặp Đang theo dõi. Actor lấy từ phiên. Principal trong payload là điều kiện của form bắt đầu lệnh. `200` trả Own Profile sau commit, `409 version_conflict` trả version quan sát được, `422 validation_failed` chỉ trường lỗi. Body sai kiểu, thiếu khóa `bio` hoặc có trường lạ như `date_of_birth` trả `422 validation_failed` với `field=body`; phiên được kiểm trước body. `no-store`. |
 | `GET/HEAD /api/v1/authors/{handle}?cursor=…` | Actor-free. [Current](fixtures/author.profile.current.json) giữ `author` và `has_public_works`, bổ sung `bio` nếu có quyền và đã điền. `publications` có `state: page`, tối đa 12 `works` và `next_cursor` nếu còn trang. `state: restart` yêu cầu mở trang đầu khi cursor sai hoặc thuộc địa chỉ khác. Mỗi item luôn có `work_id`, `title`, `tags` (#587, [Có tác phẩm](fixtures/author.profile.works.json)); `excerpt` và `first_published_at` chỉ có khi đọc được từ publication hiện hành. |
 
 Profile dùng lại parser bút danh (trim, NFC, 1–80 ký tự). Bio tối đa 500 ký tự Unicode, bỏ
@@ -152,10 +151,14 @@ policy và giá trị Bio lưu cùng transaction với bút danh. Version mới 
 Sau mất phản hồi, đọc lại Own Profile. Việc so cùng Principal, version kế tiếp và toàn bộ
 giá trị xác nhận trạng thái hiện tại. Conflict giữ nháp để chủ so và chọn ý định mới.
 
-Trong phạm vi này, mọi lần rút quyền `everyone → self` được ghi riêng từng trường. Chuyển
-ngược trả `422` với `field=policies` trong khi SOC-OPEN-01 còn mở. Ngày sinh chỉ có policy
-mặc định `self`; body có giá trị ngày sinh bị từ chối. API chỉ giữ policy Avatar, các giá trị
-list/count chưa được phục vụ và phần ảnh phụ thuộc quyết định SOC-OPEN-04.
+Theo #714, `following_visibility` phải khớp cả hai field `following_list` và
+`following_count`. Đổi thiết lập cần giá trị xác nhận và phiên bản hiện hành. Cặp truyền lên
+khác nhau hoặc ý định không khớp trả `422` với `field=policies`. Trường Following vắng được
+diễn giải thận trọng là `self`. Bản ghi legacy mixed chiếu thành `self` cho cả hai trường;
+lần lưu hợp lệ sau đó chuẩn hóa cặp dưới cùng fence của Principal và CAS.
+Avatar, Bio và hai quyền Followers vẫn chỉ thu hẹp từ `everyone → self` độc lập;
+chiều ngược trả `422` khi SOC-OPEN-01 còn mở. Ngày sinh chỉ có policy `self`; body có giá trị
+ngày sinh bị từ chối. API chỉ giữ policy Avatar; phần ảnh phụ thuộc SOC-OPEN-04.
 
 **Item tác phẩm trên hồ sơ (#587).** Chỉ tác phẩm còn publication pointer của đúng chủ hồ sơ
 mới vào trang; set-private, rút hoặc ẩn bài gỡ pointer nên bài và trích đoạn biến mất cùng
@@ -191,13 +194,13 @@ Reader thay thế theo O-17 tiếp tục dùng nhãn đã lọc.
 
 ## Theo dõi tác giả và danh sách quan hệ #294
 
-- **Tóm tắt trên Public Profile.** `GET /api/v1/authors/{handle}` ([Current](fixtures/author.profile.current.json)) bổ sung `relationships` theo quyền đọc từng mục (`followers_count`, `following_count`, `followers_href`, `following_href`; bỏ trường khi quyền là `self` và bỏ cả `relationships` nếu cả bốn trường ẩn).
+- **Tóm tắt trên Public Profile.** `GET /api/v1/authors/{handle}` ([Current](fixtures/author.profile.current.json)) bổ sung `relationships` theo quyền đọc từng mục (`followers_count` và `followers_href` theo quyền độc lập; `following_count` và `following_href` được cấp hoặc bỏ cùng nhau). Bỏ `relationships` khi mọi trường đều ẩn.
 
 | Route | Kết quả và cache | Lỗi chính | Fixture |
 | --- | --- | --- | --- |
 | `GET/HEAD /api/v1/authors/{handle}/followers` | `200` `PublicRelationshipList::Page` (`private, no-cache`, `ETag`/`304`); `alias`/`restart` dùng `no-store` | `403 relationship_list_private` (kiểm trước cursor và trước `If-None-Match`), `404`, `410 profile_gone`, `422`, `503` | [public list](fixtures/author.relationship.list.public.json), [private](fixtures/error.relationship_list_private.json), [gone](fixtures/error.profile_gone.json) |
 | `GET/HEAD /api/v1/authors/{handle}/following` | Như trên cho cạnh ra | Như trên | Như trên |
-| `GET /api/v1/authors/{handle}/relationship/me` | `200` `no-store`: `kind=self` (`can_follow=false`, `own_relationships` gồm đủ `followers_*` và `following_*`) hoặc `kind=other` (`can_follow`, `following`, `mutual`, `pair_version`, `accepted_order`) | `401`, `403 actor_unavailable`, `404`, `410 profile_gone`, `503` | [viewer me](fixtures/author.relationship.me.json) |
+| `GET /api/v1/authors/{handle}/relationship/me` | `200` `no-store`: `kind=self` (`can_follow=false`, `own_relationships` gồm đủ số, href hai hướng và thiết lập hiệu lực `following_visibility`) hoặc `kind=other` (`can_follow`, `following`, `mutual`, `pair_version`, `accepted_order`) | `401`, `403 actor_unavailable`, `404`, `410 profile_gone`, `503` | [viewer me](fixtures/author.relationship.me.json) |
 | `PUT /api/v1/authors/{handle}/relationship/me` | Body `{command_id, expected_order, following}` (`deny_unknown_fields`, kiểm `Origin` và phiên trước body); `200` `no-store` trả `outcome` (`accepted` / `replayed`), state mới, `committed` khi replay và `relationships` | `401`, `403 self_follow` / `actor_unavailable`, `409 target_unavailable` / `version_conflict` (kèm `error.follow`), `410 profile_gone`, `422 follow_key_reused` / `validation_failed`, `503` | [set](fixtures/author.relationship.set.json), [self](fixtures/error.self_follow.json), [conflict](fixtures/error.follow_version_conflict.json), [key reused](fixtures/error.follow_key_reused.json) |
 | `GET /api/v1/me/follows/receipts/{command_id}` | `200` `no-store`: `committed` tại thời điểm nhận lệnh và `observed` hiện hành | `401`, `403 actor_unavailable`, `404`, `422`, `503` | [receipt](fixtures/author.follow.receipt.json) |
 | `GET /api/v1/me/follows/membership?handles=…` | `200` `no-store`: tối đa 50 canonical handle, trả trạng thái `following`/`mutual`/`pair_version`/`accepted_order` cho handle còn hiệu lực (bỏ self/missing/retired) | `401`, `403 actor_unavailable`, `422 handles`/`query`, `503` | [membership](fixtures/author.follow.membership.json) |

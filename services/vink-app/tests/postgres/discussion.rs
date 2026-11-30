@@ -2415,6 +2415,7 @@ async fn author_attribution_tracks_principal_and_retirement_in_all_public_reads(
                     expected_version: 0,
                     pen_name: renamed.into(),
                     bio: None,
+                    following_visibility: None,
                     policies: ProfilePolicies::default(),
                 },
             )

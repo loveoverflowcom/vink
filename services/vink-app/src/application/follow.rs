@@ -6,7 +6,7 @@ use uuid::Uuid;
 use super::handle::AuthorRef;
 use super::ports::StoreError;
 use crate::domain::follow::{FollowDirection, can_read_count, can_read_list};
-use crate::domain::profile::ProfilePolicies;
+use crate::domain::profile::{ProfilePolicies, Visibility};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct PublicRelationships {
@@ -53,6 +53,7 @@ impl PublicRelationships {
 pub struct OwnRelationshipsSummary {
     pub followers_count: i64,
     pub following_count: i64,
+    pub following_visibility: Visibility,
     pub followers_href: String,
     pub following_href: String,
 }

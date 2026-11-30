@@ -6,7 +6,7 @@ use uuid::Uuid;
 use super::PublicWorkSummary;
 use super::catalog::PublicTag;
 use super::ports::StoreError;
-use crate::domain::profile::ProfilePolicies;
+use crate::domain::profile::{ProfilePolicies, Visibility};
 
 #[derive(Debug, Serialize)]
 pub struct OwnProfile {
@@ -31,6 +31,9 @@ pub struct SaveProfile {
     /// silent deletion.
     #[serde(deserialize_with = "Option::deserialize")]
     pub bio: Option<String>,
+    /// Required when changing the effective pair. The owner confirms this exact visibility.
+    #[serde(default)]
+    pub following_visibility: Option<Visibility>,
     pub policies: ProfilePolicies,
 }
 
