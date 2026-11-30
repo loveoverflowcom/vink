@@ -51,8 +51,12 @@ Migration 20261215000000 thêm receipt delete, cập nhật projection Saved, gi
 duyệt và thêm marker Điểm Vink. Dữ liệu lifecycle terminal chặn UPDATE đảo trạng thái.
 Đổi nhãn dữ liệu cũ hoặc xóa payload riêng theo lịch giữ dữ liệu mới cần quyết định riêng.
 O-08@r2 và O-10@r2 vẫn PENDING. Lượt xóa từng tác phẩm giữ payload dưới hàng rào terminal.
-DEL tiếp tục dùng cleanup hiện có cho yêu cầu chủ tài khoản. Khi chuyển traffic sang bản sao
-lưu, cần áp lại các hàng rào xóa đã commit sau mốc backup từ nguồn còn giữ receipt.
+DEL tiếp tục dùng cleanup hiện có cho yêu cầu chủ tài khoản. Bản sao tạo sau commit đã có hàng
+rào trong App. Với bản sao trước commit, giữ cổng đọc đóng cho tới khi đối soát và áp lại đủ
+receipt từ nguồn còn giữ chúng. Xóa tài khoản có thể chạy lại adapter DEL với receipt tin cậy.
+Receipt xóa riêng WorkId nằm trong App. Bản sao App từ trước lệnh xóa cần khôi phục tới qua
+commit xóa hoặc có nguồn độc lập cùng thủ tục áp lại hàng rào. Nếu thiếu biên nhận mới hơn bản
+sao thì giữ cổng đóng.
 
 Bàn giao cho [#692](https://github.com/loveoverflowcom/vink/issues/692) theo
 [hợp đồng HTTP](../../../services/vink-app/contracts/http/v1/README.md).

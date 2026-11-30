@@ -76,7 +76,7 @@ pub(super) async fn withdraw(app: &Router, pool: &PgPool) -> String {
     prefix
 }
 
-async fn retire(pool: &PgPool) {
+async fn bind_account(pool: &PgPool) -> AccountDeletion {
     let account = AccountDeletion {
         account_id: Uuid::new_v4(),
         operation_id: Uuid::new_v4(),
@@ -93,6 +93,11 @@ async fn retire(pool: &PgPool) {
     .execute(pool)
     .await
     .unwrap();
+    account
+}
+
+async fn retire(pool: &PgPool) {
+    let account = bind_account(pool).await;
     PgStore::new(pool.clone())
         .apply_account_deletion(account)
         .await
@@ -446,27 +451,29 @@ async fn author_delete_commits_before_concurrent_draft_edit_and_saved_add(pool: 
     );
 }
 
-#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
-#[ignore = "local backup fixture: requires pg_dump, pg_restore and credentials for the SQLx test cluster"]
-async fn author_delete_survives_a_post_commit_postgresql_backup_and_restore(pool: PgPool) {
+struct RestoredApp {
+    pool: PgPool,
+    admin: PgPool,
+    target: String,
+}
+
+impl RestoredApp {
+    async fn remove(self) {
+        self.pool.close().await;
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "DROP DATABASE {}",
+            self.target
+        )))
+        .execute(&self.admin)
+        .await
+        .unwrap();
+        self.admin.close().await;
+    }
+}
+
+async fn restore_app_snapshot(pool: &PgPool) -> RestoredApp {
     use std::process::Command;
 
-    let original = app(&pool).await;
-    assert_eq!(
-        saved_works::change(&original, "PUT", WORK, 1).await.0,
-        StatusCode::OK
-    );
-    withdraw(&original, &pool).await;
-    assert_eq!(
-        saved_works::page(&original, READER, None).await["items"],
-        json!([])
-    );
-    assert_eq!(
-        delete(&original, Some(AUTHOR), "delete-before-backup", 2)
-            .await
-            .0,
-        StatusCode::OK
-    );
     let options = pool.connect_options();
     let source = options.get_database().unwrap();
     let target = format!("vink_691_restore_{}", Uuid::new_v4().simple());
@@ -523,12 +530,56 @@ async fn author_delete_survives_a_post_commit_postgresql_backup_and_restore(pool
         String::from_utf8_lossy(&restore.stderr)
     );
 
-    let restored = PgPoolOptions::new()
+    let pool = PgPoolOptions::new()
         .connect_with(options.as_ref().clone().database(&target))
         .await
         .unwrap();
-    let restored_app = app(&restored).await;
-    assert_hidden_terminal(&restored).await;
+    std::fs::remove_file(backup).unwrap();
+    std::fs::remove_dir(dir).unwrap();
+    RestoredApp {
+        pool,
+        admin,
+        target,
+    }
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+#[ignore = "local backup fixture: requires pg_dump, pg_restore and credentials for the SQLx test cluster"]
+async fn author_delete_survives_a_post_commit_postgresql_backup_and_restore(pool: PgPool) {
+    let original = app(&pool).await;
+    assert_eq!(
+        saved_works::change(&original, "PUT", WORK, 1).await.0,
+        StatusCode::OK
+    );
+    withdraw(&original, &pool).await;
+    assert_eq!(
+        saved_works::page(&original, READER, None).await["items"],
+        json!([])
+    );
+    let before = restore_app_snapshot(&pool).await;
+    assert_eq!(
+        delete(&original, Some(AUTHOR), "delete-before-backup", 2)
+            .await
+            .0,
+        StatusCode::OK
+    );
+    let after = restore_app_snapshot(&pool).await;
+
+    // The pre-fence snapshot has no terminal history to apply. It never serves a Router in
+    // this drill; opening it requires an independently recovered fence first.
+    let persisted_before: (String, bool) = sqlx::query_as(
+        "SELECT lifecycle, EXISTS (SELECT 1 FROM work_publication_command_receipts
+                                    WHERE work_id = $1 AND operation = 'delete')
+           FROM work_publications WHERE work_id = $1",
+    )
+    .bind(WORK)
+    .fetch_one(&before.pool)
+    .await
+    .unwrap();
+    assert_eq!(persisted_before, ("active".into(), false));
+
+    let restored_app = app(&after.pool).await;
+    assert_hidden_terminal(&after.pool).await;
     assert_no_reader(&restored_app).await;
     assert_eq!(
         saved_works::page(&restored_app, READER, None).await["items"],
@@ -538,14 +589,92 @@ async fn author_delete_survives_a_post_commit_postgresql_backup_and_restore(pool
     assert_eq!(status, StatusCode::OK);
     assert_eq!(receipt["replayed"], true);
     assert_eq!(receipt["generation"], 3);
-    restored.close().await;
-    sqlx::query(sqlx::AssertSqlSafe(format!("DROP DATABASE {target}")))
-        .execute(&admin)
+    drop(restored_app);
+    before.remove().await;
+    after.remove().await;
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+#[ignore = "local backup fixture: requires pg_dump, pg_restore and credentials for the SQLx test cluster"]
+async fn account_delete_survives_post_commit_restore_and_reapplies_retained_receipt(pool: PgPool) {
+    let original = app(&pool).await;
+    let operation = bind_account(&pool).await;
+    assert_eq!(
+        saved_works::change(&original, "PUT", WORK, 1).await.0,
+        StatusCode::OK
+    );
+    withdraw(&original, &pool).await;
+    assert_reader_withdrawn(&original).await;
+    let before = restore_app_snapshot(&pool).await;
+    let source = PgStore::new(pool.clone());
+    assert!(
+        source
+            .apply_account_deletion(operation)
+            .await
+            .unwrap()
+            .is_some()
+    );
+    let after = restore_app_snapshot(&pool).await;
+
+    // Obtain the rollback-surviving receipt from the intact source App, then use
+    // the production account applier on the older copy before constructing its Router.
+    let (account_id, operation_id, accepted_at): (Uuid, Uuid, time::OffsetDateTime) =
+        sqlx::query_as(
+            "SELECT account_id, operation_id, accepted_at FROM account_deletions
+                         WHERE principal_id = $1",
+        )
+        .bind(AUTHOR)
+        .fetch_one(&pool)
         .await
         .unwrap();
-    admin.close().await;
-    std::fs::remove_file(backup).unwrap();
-    std::fs::remove_dir(dir).unwrap();
+    let retained = AccountDeletion {
+        account_id,
+        operation_id,
+        accepted_at,
+    };
+    let existing: i64 = sqlx::query_scalar("SELECT count(*) FROM account_deletions")
+        .fetch_one(&before.pool)
+        .await
+        .unwrap();
+    assert_eq!(existing, 0);
+    let post_commit = app(&after.pool).await;
+    assert_hidden_terminal(&after.pool).await;
+    assert_no_reader(&post_commit).await;
+    assert_eq!(
+        saved_works::page(&post_commit, READER, None).await["items"],
+        json!([])
+    );
+    let post_store = PgStore::new(after.pool.clone());
+    let post_replay = post_store.apply_account_deletion(retained).await.unwrap();
+    assert!(post_replay.is_some());
+    drop(post_commit);
+
+    let replay_store = PgStore::new(before.pool.clone());
+    let first = replay_store.apply_account_deletion(retained).await.unwrap();
+    let retry = replay_store.apply_account_deletion(retained).await.unwrap();
+    assert_eq!(first, post_replay);
+    assert_eq!(retry, first);
+    assert_hidden_terminal(&before.pool).await;
+    replay_store.purge_account_deletion(retained).await.unwrap();
+    if let Some(social) = first {
+        replay_store.step_social_retirement(social).await.unwrap();
+    }
+    let replayed = app(&before.pool).await;
+    assert_no_reader(&replayed).await;
+    assert_eq!(
+        saved_works::page(&replayed, READER, None).await["items"],
+        json!([])
+    );
+    assert!(
+        sqlx::query_scalar::<_, bool>("SELECT document IS NULL FROM revisions WHERE id = $1")
+            .bind(REVISION)
+            .fetch_one(&before.pool)
+            .await
+            .unwrap()
+    );
+    drop(replayed);
+    before.remove().await;
+    after.remove().await;
 }
 
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
