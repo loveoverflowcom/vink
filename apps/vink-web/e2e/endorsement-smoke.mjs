@@ -356,6 +356,36 @@ export async function endorsementAsReader(page, { args, check, captureMatrix }) 
   await page.waitFor(ready, 'hydrated before the responsive matrix');
   await captureMatrix(page, 'lve-local-postgres', '#work-endorsement', 'real-local-postgresql-with-fixture-identity');
 
+  // Real two-principal scratch: the work author changes policy while the reader has a reply draft.
+  let policyPosts=0;
+  const policyListener=event => {
+    if (event.sessionId===page.sessionId && event.method==='Network.requestWillBeSent' &&
+        event.params.request.method==='POST' && new URL(event.params.request.url).pathname===`/api/v1/works/${SAMPLE_WORK}/discussion/comments`) policyPosts++;
+  };
+  page.cdp.listeners.push(policyListener);
+  await page.click('#reply-to-'+reply);
+  const replyEditor='#reply-composer-'+root;
+  await page.waitFor(`document.querySelector(${JSON.stringify(replyEditor)}) === document.activeElement`, 'reader reply before policy close');
+  await page.typeAtEnd(replyEditor, 'Nháp đang trả lời 👩‍💻');
+  await page.eval(`(() => {const e=document.querySelector(${JSON.stringify(replyEditor)}); e.setSelectionRange(2,8,'backward'); window.vkStaleReply=document.querySelector(${JSON.stringify('#reply-to-'+reply)});})()`);
+  const policyBefore=await api(author, `/api/v1/works/${SAMPLE_WORK}/discussion/public`);
+  const closePolicy=await api(author, `/api/v1/works/${SAMPLE_WORK}/discussion/settings`, {method:'PUT',body:JSON.stringify({expected_generation:policyBefore.body.settings.generation,comments_open:false})});
+  check(closePolicy.status===200 && closePolicy.body.comments_open===false, 'real author closes policy while reader reply draft is active');
+  await page.eval("(() => {const now=performance.now.bind(performance); performance.now=()=>now()+121000; window.dispatchEvent(new Event('focus'));})()");
+  await page.waitFor("document.querySelector('#comments-mode')?.dataset.modeKind === 'author-closed'", 'reader observes closed policy');
+  await page.eval('window.vkStaleReply?.click()');
+  check(await page.eval(`!document.querySelector(${JSON.stringify(replyEditor)}) && !document.querySelector('[id^=reply-to-]') && !!document.querySelector('.vk-discussion-closed-actions button')`),
+    'closed policy hides reply and stale activation while retaining a draft recovery action');
+  const reopenPolicy=await api(author, `/api/v1/works/${SAMPLE_WORK}/discussion/settings`, {method:'PUT',body:JSON.stringify({expected_generation:closePolicy.body.generation,comments_open:true})});
+  check(reopenPolicy.status===200 && reopenPolicy.body.comments_open===true, 'real author reopens policy');
+  await page.eval("(() => {const now=performance.now.bind(performance); performance.now=()=>now()+121000; window.dispatchEvent(new Event('focus'));})()");
+  await page.waitFor(`document.querySelector(${JSON.stringify(replyEditor)})?.value === 'Nháp đang trả lời 👩‍💻'`, 'reader reply draft after policy reopen');
+  await page.eval('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
+  check(await page.eval(`(() => {const e=document.querySelector(${JSON.stringify(replyEditor)}); return e.value==='Nháp đang trả lời 👩‍💻' && e.selectionStart===2 && e.selectionEnd===8 && e.selectionDirection==='backward';})()`),
+    'policy reopen restores the reply draft and backward selection to the same thread');
+  check(policyPosts===0, 'closing and reopening policy never submits the reply draft');
+  page.cdp.listeners=page.cdp.listeners.filter(fn=>fn!==policyListener);
+
   console.log('  401 on the own-state read: every action shows the signed-out reason:');
   const unauthorized = (message) => {
     if (message.sessionId !== page.sessionId || message.method !== 'Fetch.requestPaused') return;

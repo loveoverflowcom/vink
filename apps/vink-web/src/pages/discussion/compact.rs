@@ -86,21 +86,32 @@ pub(super) fn CompactField(
         let handle = StoredValue::new_local(None::<EditorHandle>);
         let native = StoredValue::new_local(None::<web_sys::HtmlTextAreaElement>);
         let generation_at_mount = controller.read_untracked().draft_owner;
-        Effect::new(move |_| {
-            if native.with_value(Option::is_none) {
-                let field = document()
-                    .get_element_by_id(&field_id.get_value())
-                    .and_then(|el| el.dyn_into::<web_sys::HtmlTextAreaElement>().ok());
-                if let Some(field) = &field {
-                    let draft = controller.read_untracked().draft(&composer.get_value());
-                    if field.value() == draft.body {
-                        if let Some((start, end, direction)) = draft.native_selection {
-                            let _ =
-                                field.set_selection_range_with_direction(start, end, &direction);
-                        }
-                    }
+        // A reply restored after a policy change can attach after the first effect.
+        // Retry once after mounting, without carrying selection across draft owners.
+        let acquire_native = move || {
+            if native.try_with_value(Option::is_none) != Some(true) {
+                return;
+            }
+            let Some(field) = document()
+                .get_element_by_id(&field_id.get_value())
+                .and_then(|el| el.dyn_into::<web_sys::HtmlTextAreaElement>().ok())
+            else {
+                return;
+            };
+            let draft = controller.read_untracked().draft(&composer.get_value());
+            if controller.read_untracked().draft_owner == generation_at_mount
+                && field.value() == draft.body
+            {
+                if let Some((start, end, direction)) = draft.native_selection {
+                    let _ = field.set_selection_range_with_direction(start, end, &direction);
                 }
-                native.set_value(field);
+            }
+            native.try_update_value(|slot| *slot = Some(field));
+        };
+        Effect::new(move |_| {
+            acquire_native();
+            if native.try_with_value(Option::is_none) == Some(true) {
+                request_animation_frame(acquire_native);
             }
         });
         let owner = Memo::new(move |_| controller.read().draft_owner);
