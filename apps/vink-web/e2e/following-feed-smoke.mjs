@@ -1,4 +1,4 @@
-// #296: native password cookies, current Publication/Graph, CDP-delayed real responses.
+// #296, #704: native password cookies, current Publication/Graph, CDP-delayed real responses.
 import { createHash, randomUUID } from 'node:crypto';
 import { authorFixtureSql } from './author-fixtures.mjs';
 import { fill, q } from './auth-smoke.mjs';
@@ -261,16 +261,12 @@ export async function followingFeed(control, other, {base, openPage, check, hold
   await guest.waitFor(`${q('#explore')}?.dataset.enhanced === 'true'`, 'ordinary guest Explore hydrates');
   check(await guest.eval(`!${q('#explore-mode-following')}`), '#621 guest Explore has no Following link');
   await guest.goto(base + FEED);
-  await guest.waitFor(state('guest'), 'the direct URL still opens the protected guest Feed gate');
-  const target = await guest.eval(`${q('#feed-sign-in')}.getAttribute('href')`);
-  check(await guest.eval(`${q('#feed-sign-in')}.classList.contains('vk-ui-button--filled')
-    && ${q('#feed-sign-in')}.firstElementChild.matches('svg[data-icon=key][aria-hidden=true]')
-    && ${q('#feed-sign-in')}.textContent.trim() === 'Đăng nhập' `),
-    '#625 guest Feed sign-in keeps the filled native link with a leading Key');
-  check(new URL(target, base).searchParams.get('next') === FEED, 'guest sign-in maintains the Feed return context');
-  await guest.click('#feed-sign-in');
-  await guest.waitFor("location.pathname==='/toi' && !!document.querySelector('#password-login')", 'CTA reaches real auth');
-
+  await guest.waitFor(`location.pathname === '/' && !location.search && ${q('#explore-mode-works')}?.getAttribute('aria-current') === 'page'
+    && ${q('#community-stream')}?.getAttribute('aria-label') === 'Tác phẩm khám phá'`,
+    '#704 the direct URL gives a guest the public Tất cả');
+  check(await guest.eval(`!${q('[data-feed-state], #feed-sign-in, #following-feed-heading, #explore-mode-following')}`),
+    '#704 guest Following URL has no gate, sign-in invitation or private region');
+  const target = '/toi?next=' + encodeURIComponent(FEED);
   await page.goto(base + target);
   await page.waitFor(q('#me-return-link'), 'active native account can resume the guest route');
   await page.click('#me-return-link');
@@ -322,9 +318,11 @@ export async function followingFeed(control, other, {base, openPage, check, hold
   const ssr = await page.eval(`fetch(${JSON.stringify(FEED)}).then(async response => ({
     cache: response.headers.get('cache-control'), html: await response.text()
   }))`);
-  check(ssr.cache?.includes('no-store') && ssr.html.includes('data-feed-state="checking"') &&
-    !ssr.html.includes('tác phẩm đã theo dõi') && !ssr.html.includes(a.principal_id),
-    'signed-in SSR HTML has an actor-free placeholder and no-store');
+  check(ssr.cache?.includes('no-store') && !ssr.html.includes('data-feed-state') &&
+    /id="explore-mode-works"[^>]*aria-current="page"/.test(ssr.html) &&
+    !ssr.html.includes('following-cards') && !ssr.html.includes(a.principal_id) &&
+    !ssr.html.includes(b.principal_id),
+    '#704 signed-in SSR HTML is the actor-free public Tất cả with no-store');
   check(await page.eval(`${q('#explore-mode-following')}.getAttribute('aria-current') === 'page' &&
     ${q('#following-cards time[datetime]')} && ${q('#following-cards .vk-public-row__tag')}?.textContent==='Thơ' &&
     !document.body.textContent.includes('Tác phẩm ngoài Feed')`),
@@ -665,10 +663,25 @@ export async function followingFeed(control, other, {base, openPage, check, hold
   const previousRestore = await holdAnswer(page, 'GET', API);
   await page.eval('history.back()');
   check(await previousRestore.held() === 200, 'old A around response is held during Back');
+  check(publicReads.count() === 0, 'the private mode never requests the public collection endpoint');
+  publicReads.close();
+  // switchActor signs out first. A tab that saw the anonymous moment is on public Tất cả (#704);
+  // either way the new actor re-enters Following from its own first page.
+  const reenter = async (tab, label) => {
+    await tab.waitFor(q('#explore-mode-following'), label + ' is a confirmed member in this tab');
+    if (await tab.eval("location.search !== '?mode=following'")) {
+      check(await tab.eval(`${ROWS}===0 && ${q('#explore-mode-works')}?.getAttribute('aria-current') === 'page'`),
+        label + ': the anonymous moment left public Tất cả without private rows');
+      await tab.send('Page.bringToFront');
+      await tab.click('#explore-mode-following');
+    }
+  };
   await switchActor('b', control);
+  for (const tab of [page, appendTab]) await reenter(tab, 'B');
   await Promise.all([page, appendTab].map(tab => tab.waitFor(`${state('no-follows')} && ${ROWS}===0`,
     'B never renders A’s anchor or page chain')));
   await switchActor('a', control);
+  for (const tab of [page, appendTab]) await reenter(tab, 'new A');
   await Promise.all([page, appendTab].map(tab => tab.waitFor(`${ROWS}===12 && !${q(deepTitle)}`,
     'new A starts at the first page without the old session’s around position')));
   await appendTab.send('Page.bringToFront');
@@ -679,15 +692,14 @@ export async function followingFeed(control, other, {base, openPage, check, hold
   await previousRestore.finish(false, true);
   check(await page.eval(`!${q(deepTitle)} && document.activeElement !== ${q(deepTitle)}`),
     'late focus and rows from the old A restore stay fenced after A → B → A');
-  check(publicReads.count() === 0, 'the private mode never requests the public collection endpoint');
-  publicReads.close();
 
   // Revoke the real credential server side without the UI's BroadcastChannel notification.
   const logout = await page.eval("fetch('/api/v1/auth/session',{method:'DELETE'}).then(r=>r.status)");
   check(logout === 204, 'native authority revoked the active Feed session');
   await page.click('#feed-load-more');
-  await page.waitFor(`${state('expired')} && ${ROWS}===0 && !${q('#explore-mode-following')}`,
-    'a Feed 401 clears cards, removes the tab and offers the distinct expired-session action');
+  await page.waitFor(`${ROWS}===0 && !${q('#explore-mode-following, [data-feed-state], #feed-sign-in')}
+    && location.pathname === '/' && !location.search && ${q('#explore-mode-works')}?.getAttribute('aria-current') === 'page'`,
+    '#704 a Feed 401 clears cards, and the confirmed guest falls back to public Tất cả without a gate');
   await switchActor('a', control, 'anonymous');
 
   authorFixtureSql(`DELETE FROM publications WHERE work_id IN (${[...bWorks, ...aWorks].map(literal).join(',')});`);

@@ -223,7 +223,9 @@ toàn dùng bản có cả migration lẫn redaction, ưu tiên tắt entry form
 - **Web và #295.** Khám phá tiếp tục ở `/`. `ExploreMode` và trình chọn mode ở
   [route owner](../../../apps/vink-web/src/pages/discovery.rs) định tuyến `Works` và
   `Following` (`/?mode=following`). [Module Feed](../../../apps/vink-web/src/pages/discovery/feed.rs)
-  sở hữu status, owner phiên và append. Thêm mode Tác giả ở route chung bằng module và
+  sở hữu status, owner phiên và append. `FollowingAccess` ở [discovery.rs](../../../apps/vink-web/src/discovery.rs)
+  quyết định link, mode hiệu lực và URL cùng một lần: người chưa đủ quyền nhận Tất cả công khai,
+  Feed chỉ mount cho thành viên (#704). Thêm mode Tác giả ở route chung bằng module và
   query/cursor riêng. Khi chưa theo dõi ai, Feed hiện nút tonal “Khám phá tác giả”
   đến `/?mode=authors` theo [LayoutSpec R1](social-profile-design.md#following-empty-cta-r1--355).
   Feed v1 giữ query cố định và mẫu WorkCard

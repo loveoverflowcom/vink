@@ -3,9 +3,9 @@ use std::collections::HashMap;
 use leptos::{prelude::*, task::spawn_local};
 use vink_ui::{
     ActionState, Button, ButtonVariant, Heading, HeadingLevel, Icon, IconName, IconSize,
+    Link as UiLink,
 };
 
-use super::{AccountRecovery, FEED_STATE_CLASS, FeedOff, Restricted};
 use crate::{
     account::Session,
     api,
@@ -17,6 +17,7 @@ use crate::{
 };
 
 const CHECK_LIMIT: usize = 48;
+const FEED_STATE_CLASS: &str = "vk-feed-state my-vk-6 grid justify-items-start gap-vk-3 [--vk-ui-control-radius:var(--vk-radius-control-56)]";
 
 use crate::profile_return::{feed_return_scope, remember_feed_return};
 
@@ -153,7 +154,6 @@ fn recover_removed_focus() {
 pub(super) fn ActiveFeed(
     scope: String,
     context: ExploreContext,
-    expired: RwSignal<bool>,
     restore: RwSignal<Option<ExploreRestore>>,
     return_completed: RwSignal<bool>,
 ) -> impl IntoView {
@@ -301,12 +301,7 @@ pub(super) fn ActiveFeed(
                     Ok((FeedResponse::Checked { .. }, _)) => {
                         state.fail(intent, ApiError::Unexpected { status: 200 })
                     }
-                    Err(error) => {
-                        if error == ApiError::Unauthenticated {
-                            expired.set(true);
-                        }
-                        state.fail(intent, error);
-                    }
+                    Err(error) => state.fail(intent, error),
                 }
                 state.owner.finish(&ticket);
                 matches!(
@@ -328,10 +323,7 @@ pub(super) fn ActiveFeed(
         feed.update(|state| state.reset(Phase::Loading));
         read.run(Intent::Restart);
     };
-    Effect::new(move |_| {
-        expired.set(false);
-        read.run(Intent::Initial);
-    });
+    Effect::new(move |_| read.run(Intent::Initial));
     super::super::super::follow::observe_changes(restart);
     super::super::super::profile::observe_changes(restart);
     crate::read_events::observe_lifecycle(move |hint| {
@@ -352,7 +344,6 @@ pub(super) fn ActiveFeed(
     });
     on_cleanup(move || pagehide.remove());
 
-    let sign_in_open = api::sign_in_open();
     let phase = Memo::new(move |_| feed.with(|state| state.phase));
     let ids = Memo::new(move |_| {
         feed.with(|state| {
@@ -386,10 +377,14 @@ pub(super) fn ActiveFeed(
                     </div>
                 }.into_any(),
                 Phase::Ready { .. } => ().into_any(),
-                Phase::Expired => view! { <AccountRecovery sign_in_open /> }.into_any(),
+                // A 401 already started a session check; its answer ends this mode for a
+                // guest. Only a session that stays active reaches the ordinary retry.
+                Phase::Expired if session.checking() => view! {
+                    <crate::ui::PendingRead label="Đang kiểm tra phiên…" attr:data-feed-state="checking" />
+                }.into_any(),
                 Phase::Restricted => view! { <Restricted /> }.into_any(),
                 Phase::Disabled => view! { <FeedOff /> }.into_any(),
-                Phase::Restart | Phase::Unavailable => {
+                Phase::Expired | Phase::Restart | Phase::Unavailable => {
                     let cursor_expired = phase.get_untracked() == Phase::Restart;
                     view! {
                         <div class=FEED_STATE_CLASS data-feed-state=if cursor_expired { "restart" } else { "error" }>
@@ -446,6 +441,26 @@ fn NoFollows() -> impl IntoView {
                 <Icon name=IconName::Search size=IconSize::Small />
                 <span class="vk-ui-button__label">"Khám phá tác giả"</span>
             </a>
+        </div>
+    }
+}
+
+#[component]
+fn Restricted() -> impl IntoView {
+    view! {
+        <div class=FEED_STATE_CLASS data-feed-state="restricted">
+            <p class="m-0" role="status">"Tài khoản hiện chưa có quyền xem Đang theo dõi."</p>
+            <UiLink href="/toi">"Mở Tài khoản"</UiLink>
+        </div>
+    }
+}
+
+#[component]
+fn FeedOff() -> impl IntoView {
+    view! {
+        <div class=FEED_STATE_CLASS data-feed-state="disabled">
+            <p class="m-0" role="status">"Đang theo dõi hiện chưa khả dụng."</p>
+            <UiLink href="/">"Khám phá tác phẩm"</UiLink>
         </div>
     }
 }

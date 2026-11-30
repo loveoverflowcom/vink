@@ -871,7 +871,7 @@ async function desktopSearchDock(page, {args, check, ready}) {
 }
 
 // #427 AC-02 / DQ-03: the same mode destinations are reachable at every width.
-async function checkExploreModesTabAndAx(page, {check, label, member = true}) {
+export async function checkExploreModesTabAndAx(page, {check, label, member = true}) {
   const destinations = expectedExploreModes(member);
   const stops = [];
   await page.eval("document.querySelector('#discovery-tools .vk-brand').focus()");
@@ -1032,8 +1032,13 @@ async function unifiedSearch(page, { args, check, textContrast }) {
     for (const [width, theme, size] of [[320, 'light', 200], [390, 'dark', 200], [834, 'dark', 100], [1440, 'light', 100]]) {
       await page.viewport(width, 850);
       await page.eval(`document.documentElement.dataset.theme = '${theme}'; document.documentElement.style.fontSize = '${size}%'; document.fonts.ready`);
-      check(await page.eval("document.documentElement.scrollWidth <= innerWidth + 1 && document.querySelectorAll('.vk-search-scopes [aria-current=page]').length === 1"),
-        `#677 scope labels reflow at ${width}/${theme}/${size}`);
+      // Measure the settled layout of this viewport and text size, not the resize frame.
+      check(await page.eval(`(async () => {
+        await document.fonts.ready;
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        return document.documentElement.scrollWidth <= innerWidth + 1
+          && document.querySelectorAll('.vk-search-scopes [aria-current=page]').length === 1;
+      })()`), `#677 scope labels reflow at ${width}/${theme}/${size}`);
       await textContrast(page, theme, 'Search R1 scopes', [allLink, workLink, authorLink]);
       await page.capture(`search-r1-${width}-${theme}-${size}`, { boundary: 'real App + scratch PostgreSQL', scenario: 'search-r1' });
     }

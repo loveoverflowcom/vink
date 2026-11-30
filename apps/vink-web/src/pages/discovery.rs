@@ -4,8 +4,8 @@ use crate::account::Session;
 use crate::api::{self, LoadError};
 use crate::contract::{PublicTagDto, TagDto, TagList, WorkCard, WorkList};
 use crate::discovery::{
-    ExploreContext, ExploreMode, ExploreQuery, SearchScope, author_search_href, requested_slug,
-    tag_href,
+    ExploreContext, ExploreMode, ExploreQuery, FollowingAccess, SearchScope, author_search_href,
+    requested_slug, tag_href,
 };
 use crate::public_reads;
 use crate::ui::search_dock::{SearchDockBack, SearchDockLauncher};
@@ -93,6 +93,22 @@ fn focus_submitted_results(data: &leptos::web_sys::FormData, scope: SearchScope)
 
 fn mode_from(params: &leptos_router::params::ParamsMap) -> ExploreMode {
     ExploreMode::from_param(params.get("mode").as_deref())
+}
+
+/// The page's one reading of the session for Đang theo dõi (#704).
+fn following_access() -> Memo<FollowingAccess> {
+    let session = Session::current();
+    let enabled = api::following_feed_enabled();
+    Memo::new(move |_| {
+        session.standing.with(|standing| {
+            FollowingAccess::resolve(
+                enabled,
+                standing,
+                session.profile_scope.with(Option::is_some),
+                session.checking(),
+            )
+        })
+    })
 }
 
 pub(super) fn reader_context() -> Memo<ExploreContext> {
@@ -218,14 +234,19 @@ fn DiscoveryPage(#[prop(optional)] tag_page: Option<Memo<String>>) -> AnyView {
     ResponseStatus::capture().set_no_store();
     let params = use_query_map();
     let ranking_enabled = api::reputation_reads_enabled();
-    let context = Memo::new(move |_| {
-        let params = params.read();
-        let tag_page = tag_page.map(|slug| slug.get());
-        let mode = match (tag_page.is_none(), mode_from(&params)) {
+    let access = following_access();
+    let requested = Memo::new(
+        move |_| match (tag_page.is_none(), mode_from(&params.read())) {
             (true, ExploreMode::Following) => ExploreMode::Following,
             (true, ExploreMode::Ranking) if ranking_enabled => ExploreMode::Ranking,
             _ => ExploreMode::Works,
-        };
+        },
+    );
+    let context = Memo::new(move |_| {
+        let params = params.read();
+        let tag_page = tag_page.map(|slug| slug.get());
+        let requested = requested.get();
+        let mode = access.get().effective(requested);
         let scope = tag_page
             .is_none()
             .then(|| {
@@ -245,8 +266,9 @@ fn DiscoveryPage(#[prop(optional)] tag_page: Option<Memo<String>>) -> AnyView {
             query.tags.sort();
             query.tags.dedup();
         }
-        // Summary views never accept a cursor from either provider.
-        if scope == Some(SearchScope::All) {
+        // Summary views never accept a cursor from either provider, and the public fallback
+        // of a Following URL keeps its public filters but never a cursor meant for the feed.
+        if scope == Some(SearchScope::All) || requested != mode {
             query.cursor = None;
         }
         ExploreContext {
@@ -256,6 +278,21 @@ fn DiscoveryPage(#[prop(optional)] tag_page: Option<Memo<String>>) -> AnyView {
             tag_page,
         }
     });
+    // A confirmed non-member replaces the Following URL with the public one it already sees.
+    // Unconfirmed authority keeps the URL, so a valid member is never redirected away.
+    let navigate = leptos_router::hooks::use_navigate();
+    Effect::new(move |_| {
+        if requested.get() == ExploreMode::Following && access.get() == FollowingAccess::Denied {
+            navigate(
+                &context.get_untracked().href(None),
+                leptos_router::NavigateOptions {
+                    replace: true,
+                    scroll: false,
+                    ..Default::default()
+                },
+            );
+        }
+    });
     if tag_page.is_some() {
         return view! {
             <For each=move || vec![context.get()] key=|context| context.href(None)
@@ -263,11 +300,11 @@ fn DiscoveryPage(#[prop(optional)] tag_page: Option<Memo<String>>) -> AnyView {
         }
         .into_any();
     }
-    view! { <DiscoverShell context /> }.into_any()
+    view! { <DiscoverShell context access /> }.into_any()
 }
 
 #[component]
-fn DiscoverShell(context: Memo<ExploreContext>) -> impl IntoView {
+fn DiscoverShell(context: Memo<ExploreContext>, access: Memo<FollowingAccess>) -> impl IntoView {
     let mode = Memo::new(move |_| context.with(|context| context.mode));
     let authored =
         Memo::new(move |_| context.with(|context| context.scope == Some(SearchScope::Authors)));
@@ -482,7 +519,7 @@ fn DiscoverShell(context: Memo<ExploreContext>) -> impl IntoView {
                 </div>
             </header>
             <div class="vk-discovery-mode-row">
-                <ExploreModes mode />
+                <ExploreModes mode access />
                 <For each=move || [content.get()].into_iter().filter(|ctx| {
                         ctx.mode == ExploreMode::Works && ctx.scope != Some(SearchScope::Authors)
                     })
@@ -669,17 +706,15 @@ fn ExploreBrand() -> impl IntoView {
 
 /// These are URL destinations, with native link and history behavior before and after hydration.
 #[component]
-fn ExploreModes(mode: Memo<ExploreMode>) -> impl IntoView {
-    let enabled = api::following_feed_enabled();
+fn ExploreModes(mode: Memo<ExploreMode>, access: Memo<FollowingAccess>) -> impl IntoView {
     let ranking_enabled = api::reputation_reads_enabled();
-    let session = Session::current();
     view! {
         <nav class="vk-explore-modes" aria-label="Chế độ Khám phá">
             <a id="explore-mode-works" href="/"
                 aria-current=move || (mode.get() == ExploreMode::Works).then_some("page")>
                 "Tất cả"
             </a>
-            <Show when=move || enabled && session.profile_scope.with(Option::is_some)>
+            <Show when=move || access.get().admits()>
                 <a id="explore-mode-following" href=ExploreMode::FOLLOWING_HREF
                     aria-current=move || (mode.get() == ExploreMode::Following).then_some("page")>
                     "Đang theo dõi"
@@ -942,7 +977,18 @@ fn WorkResults(
     let stream = NodeRef::<leptos::html::Section>::new();
     let combined = context.scope == Some(SearchScope::All);
     #[cfg(feature = "browser")]
-    super::restore_public_position(stream, Memo::new(move |_| works.with(Option::is_some)));
+    {
+        // A Following URL still awaiting authority owns its anchor; the public fallback
+        // never restores or focuses a feed row (#704).
+        let params = use_query_map();
+        super::restore_public_position(
+            stream,
+            Memo::new(move |_| {
+                works.with(Option::is_some)
+                    && params.with(|params| mode_from(params) != ExploreMode::Following)
+            }),
+        );
+    }
     let chip_context = context.clone();
     view! {
         <Suspense fallback=|| ()>
@@ -1600,7 +1646,8 @@ mod tests {
                     provide_context(crate::server::FollowingFeedEnabled(enabled));
                     Session::provide();
                     let mode = Memo::new(move |_| entry);
-                    view! { <ExploreModes mode /> }.to_html()
+                    let access = following_access();
+                    view! { <ExploreModes mode access /> }.to_html()
                 });
                 assert!(html.contains(r#"aria-label="Chế độ Khám phá""#));
                 assert_eq!(html.matches("<a ").count(), 1, "{html}");
@@ -1622,7 +1669,8 @@ mod tests {
             provide_context(crate::server::ReputationReadsEnabled(true));
             Session::provide();
             let mode = Memo::new(|_| ExploreMode::Ranking);
-            view! { <ExploreModes mode /> }.to_html()
+            let access = following_access();
+            view! { <ExploreModes mode access /> }.to_html()
         });
         assert!(
             html.contains(r#"href="/?mode=ranking" aria-current="page""#),
@@ -1632,25 +1680,38 @@ mod tests {
     }
 
     #[test]
-    fn explore_modes_require_both_following_enabled_and_confirmed_scope() {
+    fn explore_modes_admit_following_only_for_an_enabled_confirmed_member() {
+        use crate::session::Standing;
+        let member = Standing::Active(crate::contract::CurrentAccount {
+            principal_id: "reader".into(),
+            display_name: "Lan".into(),
+            notification_scope: None,
+        });
         for enabled in [false, true] {
-            for scope in [None, Some("reader/0")] {
-                let html = Owner::new().with(|| {
-                    provide_context(crate::server::FollowingFeedEnabled(enabled));
-                    let mut session = Session::provide();
-                    // Inject the projection consumed by the navigation, independent of Identity I/O.
-                    session.profile_scope = Memo::new(move |_| scope.map(str::to_owned));
-                    provide_context(session);
-                    let mode = Memo::new(|_| ExploreMode::Following);
-                    view! { <ExploreModes mode /> }.to_html()
-                });
-                let visible = enabled && scope.is_some();
-                assert_eq!(html.contains("explore-mode-following"), visible, "{html}");
-                assert_eq!(html.matches("<a ").count(), 1 + usize::from(visible));
-                assert_eq!(
-                    html.matches(r#"aria-current="page""#).count(),
-                    usize::from(visible)
-                );
+            for standing in [Standing::Unknown, Standing::Anonymous, member.clone()] {
+                for scope in [None, Some("reader/0")] {
+                    let active = matches!(standing, Standing::Active(_));
+                    let html = Owner::new().with(|| {
+                        provide_context(crate::server::FollowingFeedEnabled(enabled));
+                        let mut session = Session::provide();
+                        // Inject the projections the decision reads, independent of Identity I/O.
+                        let standing = standing.clone();
+                        session.standing = Memo::new(move |_| standing.clone());
+                        session.profile_scope = Memo::new(move |_| scope.map(str::to_owned));
+                        provide_context(session);
+                        let mode = Memo::new(|_| ExploreMode::Following);
+                        let access = following_access();
+                        view! { <ExploreModes mode access /> }.to_html()
+                    });
+                    // A member keeps the link while a fenced scope is rechecked.
+                    let visible = enabled && active;
+                    assert_eq!(html.contains("explore-mode-following"), visible, "{html}");
+                    assert_eq!(html.matches("<a ").count(), 1 + usize::from(visible));
+                    assert_eq!(
+                        html.matches(r#"aria-current="page""#).count(),
+                        usize::from(visible)
+                    );
+                }
             }
         }
     }
