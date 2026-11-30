@@ -533,6 +533,7 @@ a {
 .vk-discussion-state-card__body p,
 .vk-discussion-inline-error p { margin: 2px 0 0; overflow-wrap: anywhere; }
 
+.vk-discussion-copy-fallback { flex: 1 1 100%; min-inline-size: 0; max-block-size: 12rem; overflow: auto; margin: 0; font: inherit; text-align: start; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .vk-discussion-composer { display: grid; gap: var(--vk-space-2); min-width: 0; }
 .vk-discussion-mode > p, .vk-discussion-composer > p, .vk-discussion-root > p, .vk-discussion-reply-composer > p { margin: 0; }
 .vk-discussion-closed-banner,

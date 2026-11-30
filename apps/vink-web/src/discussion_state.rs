@@ -290,6 +290,9 @@ impl DiscussionController {
     }
 
     pub fn reply(&mut self, root: String, target: Target) {
+        if !self.settings.comments_open {
+            return;
+        }
         let key = ComposerKey::Replies(root);
         self.drafts.entry(key.clone()).or_default().open = true;
         let draft = self.drafts.get_mut(&key).expect("inserted draft");
@@ -330,6 +333,9 @@ impl DiscussionController {
 
     /// “Mở lại” on a collapsed reply: the same text, target and in-flight state come back.
     pub fn reopen(&mut self, key: &ComposerKey) {
+        if !self.settings.comments_open {
+            return;
+        }
         if let Some(draft) = self.drafts.get_mut(key) {
             draft.open = true;
         }
@@ -812,8 +818,13 @@ mod tests {
             },
         );
         assert_eq!(c.draft(&key).body, "Tiếng Việt");
+        assert_eq!(c.draft(&key).target.as_ref().unwrap().id, "root");
+        c.reopen(&key);
+        assert!(!c.draft(&key).open);
         assert!(c.begin(&key, "closed-key".into()).is_none());
         c.settings.comments_open = true;
+        c.reopen(&key);
+        assert!(c.draft(&key).open);
         c.edit(&key, "Tiếng Việt".into(), false);
         assert_eq!(
             c.begin(&key, "open-key".into())
@@ -821,7 +832,7 @@ mod tests {
                 .request
                 .target_id
                 .as_deref(),
-            Some("reply")
+            Some("root")
         );
     }
     #[test]

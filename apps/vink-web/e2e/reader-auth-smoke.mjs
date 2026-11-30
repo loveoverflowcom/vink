@@ -95,11 +95,11 @@ export async function contextualReaderAuth(owner, { args, check, openPage, seen 
       'linked discussion returns to the full discussion at its heading');
 
     await page.goto(args.base + '/tac-pham/' + CLOSED);
-    await page.waitFor(`${HYDRATED} && ${standing('anonymous')} && ${q(ROOT_EDITOR)}`, 'closed Reader, guest confirmed');
+    await page.waitFor(`${HYDRATED} && ${standing('anonymous')} && ${q('#comments-mode[data-mode-kind=author-closed]')}`, 'closed Reader, guest confirmed');
     const closed = await page.eval(`fetch('/api/v1/works/${CLOSED}/discussion/public').then(r => r.json())`);
     check(closed.settings.comments_open === false && await page.eval(`!${q(ROOT_EDITOR+'-auth')} && !${q(ROOT_SEND)}
-      && ${q(ROOT_EDITOR)}.readOnly && !${q(ROOT_EDITOR)}.disabled && !!${q('#comments-mode[data-mode-kind=author-closed] :is([role=status])')}`),
-      '#328 a closed discussion keeps a selectable read-only draft and offers neither sign-in nor Send');
+      && !${q(ROOT_EDITOR)} && !!${q('#comments-mode[data-mode-kind=author-closed] :is([role=status])')}`),
+      '#722 a closed discussion has no composer, sign-in or Send');
 
     check(await page.eval(`(async () => {
       const ssr = new DOMParser().parseFromString(await (await fetch(location.pathname)).text(), 'text/html');

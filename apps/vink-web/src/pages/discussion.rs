@@ -337,9 +337,9 @@ fn initial_chain(page: &DiscussionPage) -> crate::read_lifecycle::PageChain {
 /// `viewer_is_author` is the server's `viewer_is_work_author` (VDR-DISCUSSION-R4@r1 §4).
 fn closed_comments_message(viewer_is_author: bool) -> &'static str {
     if viewer_is_author {
-        "Bạn đã tắt bình luận cho bài viết này"
+        "Bạn đã tắt nhận xét."
     } else {
-        "Tác giả đã tắt bình luận cho bài viết này"
+        "Tác giả đã tắt nhận xét."
     }
 }
 
@@ -413,7 +413,7 @@ fn copy_draft_text(
             let message = if copied {
                 "Đã sao chép nháp."
             } else {
-                "Không thể tự động sao chép. Hãy chọn chữ trong ô soạn và sao chép."
+                "Không thể tự động sao chép. Hãy chọn chữ để sao chép."
             };
             if status.try_set(Some((copied, message))).is_none()
                 && !copied
@@ -853,10 +853,9 @@ fn DiscussionLoaded(
                         }}</p>
                         {move || {
                             let s = state.read();
-                            let c = controller.read();
                             if s.mutation_needs_refresh {
                                 Some("Kiểm tra trạng thái mới nhất trước khi thao tác tiếp.".to_owned())
-                            } else if (read_only || !c.settings.comments_open) && !s.unavailable {
+                            } else if read_only && !s.unavailable {
                                 Some("Nhận xét cũ vẫn hiển thị bên dưới.".to_owned())
                             } else {
                                 None
@@ -1249,11 +1248,15 @@ fn RootThreadView(
         let mut facts = adapters::discussion_thread(thread, replies);
         for c in facts.root.iter_mut().chain(facts.replies.iter_mut()) {
             c.can_remove = state.own.can_remove(&c.id);
+            c.can_reply &= controller.read().settings.comments_open;
         }
         facts
     });
     let key = StoredValue::new(ComposerKey::Replies(root.get_value()));
     let on_reply = Callback::new(move |id: String| {
+        if !controller.read_untracked().settings.comments_open {
+            return;
+        }
         let facts = facts.get_untracked();
         let target = facts
             .root
@@ -1345,7 +1348,7 @@ fn RootThreadView(
             </div>
                 }.into_any())
                 reply_draft=std::sync::Arc::new(move || view! {
-                    <Show when=move || !read_only && controller.read().collapsed_with_work(&key.get_value())>
+                    <Show when=move || !read_only && controller.read().settings.comments_open && controller.read().collapsed_with_work(&key.get_value())>
                         <div class="vk-discussion-reply-kept">
                             <p role="status">"Bản trả lời được giữ lại"</p>
                             <Button id=format!("reopen-reply-{}", root.get_value()) variant=ButtonVariant::Text
@@ -1357,7 +1360,7 @@ fn RootThreadView(
                         </div>
                     </Show>
                     <Show when=move || !read_only && controller.read().drafts.contains_key(&key.get_value())>
-                        <div class="vk-discussion-reply-composer" hidden=move || !reply_expanded.get()>
+                        <div class="vk-discussion-reply-composer" hidden=move || !reply_expanded.get() && (controller.read().settings.comments_open || !controller.read().draft(&key.get_value()).needs_recovery())>
                             <DiscussionComposer key=key.get_value() controller state refresh root_target reselect_id />
                         </div>
                     </Show>
@@ -1416,7 +1419,6 @@ fn DiscussionComposer(
     let closed_actions = ViewFn::from(move || {
         view! {
         <div class="vk-discussion-closed-actions">
-            <span class="vk-muted">"Chỉ đọc lúc này"</span>
             <Show when=move || !value.get().is_empty()>
                 <Button variant=ButtonVariant::Tonal leading=IconName::ContentCopy
                     on_press=move |_| copy_draft_text(editor_id.get_value(), value.get_untracked(), copy_status)>
@@ -1426,16 +1428,13 @@ fn DiscussionComposer(
             {move || copy_status.get().map(|(ok, msg)| view! {
                 <span role="status" class="vk-discussion-copy-status" data-copied=ok.then_some("true")>{msg}</span>
             })}
+            <Show when=move || copy_status.get().is_some_and(|(ok, _)| !ok)>
+                <pre class="vk-discussion-copy-fallback">{move || value.get()}</pre>
+            </Show>
         </div>
     }.into_any()
     });
-    let field_mode = Signal::derive(move || {
-        if is_closed.get() {
-            FieldMode::ReadOnly
-        } else {
-            FieldMode::Editable
-        }
-    });
+    let field_mode = Signal::stored(FieldMode::Editable);
     let action = Signal::derive(move || match send_intent() {
         SendIntent::Pending => ActionState::pending("Đang gửi…"),
         SendIntent::Empty => ActionState::Disabled { reason: None },
@@ -1488,11 +1487,12 @@ fn DiscussionComposer(
     view! {
         // The closed reason comes from the controller, which words it for the work's author.
         <div class="vk-discussion-composer" data-status=move || controller.read().status(&key.get_value()).id()>
-            <FeedbackComposer id field intent=FeedbackIntent::Unspecified value state=action tonal=true
+            <Show when=move || !is_closed.get()>
+            {let context_id = context_id.clone(); let close_id = close_id.clone(); view! {
+            <FeedbackComposer id=id.clone() field=field.clone() intent=FeedbackIntent::Unspecified value state=action tonal=true
                 field_label=if is_reply { "Viết phản hồi" } else { "Viết nhận xét" }
                 field_description=is_reply.then_some(context_id.clone())
-                comments_closed=is_closed field_mode
-                show_alternative=is_closed alternative=closed_actions send_variant send_icon
+                field_mode send_variant send_icon
                 on_input=edit
                 on_submit=move |_| match untrack(send_intent) {
                     SendIntent::Authenticate => host.open_for_comment(editor_id.get_value(), controller, state),
@@ -1573,16 +1573,12 @@ fn DiscussionComposer(
                     </Show>
                     }
                 })}
-                <Show when=move || is_closed.get() && matches!(key.get_value(), ComposerKey::Replies(_))>
-                    <div class="vk-discussion-closed-banner" data-tone="neutral" role="status">
-                        <Icon name=IconName::Lock size=IconSize::Small />
-                        <div>
-                            <strong>{move || closed_comments_message(controller.read().viewer_is_author)}</strong>
-                            <p>"Nhận xét cũ vẫn hiển thị bên dưới. Bạn vẫn có thể sao chép đoạn đã soạn để giữ lại."</p>
-                        </div>
-                    </div>
-                </Show>
             </FeedbackComposer>
+            }}
+            </Show>
+            <Show when=move || is_closed.get() && !value.get().is_empty()>
+                {closed_actions.run()}
+            </Show>
             <div class="vk-discussion-delivery justify-items-start gap-vk-2 [padding:14px_16px] rounded-vk-lg min-w-0" hidden=move || controller.read().draft(&key.get_value()).receipt.is_none() && !matches!(controller.read().draft(&key.get_value()).delivery, Delivery::Uncertain(_))
                 data-tone=move || {
                     let draft = controller.read().draft(&key.get_value());
@@ -2195,14 +2191,8 @@ mod tests {
     }
     #[test]
     fn closed_copy_follows_the_servers_author_fact() {
-        assert_eq!(
-            closed_comments_message(false),
-            "Tác giả đã tắt bình luận cho bài viết này"
-        );
-        assert_eq!(
-            closed_comments_message(true),
-            "Bạn đã tắt bình luận cho bài viết này"
-        );
+        assert_eq!(closed_comments_message(false), "Tác giả đã tắt nhận xét.");
+        assert_eq!(closed_comments_message(true), "Bạn đã tắt nhận xét.");
     }
 
     #[test]

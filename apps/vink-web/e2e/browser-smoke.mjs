@@ -6347,20 +6347,20 @@ async function discussionReadingAndWrites(page) {
     && await matchesAXButton(page, modeAction, { name: 'Mở bình luận' }),
     '#560 closed policy exposes the reopen action without a disclosure state');
   await page.send('Browser.grantPermissions', { permissions: ['clipboardReadWrite', 'clipboardSanitizedWrite'] });
-  check(await page.eval(`window.discussionComposerNode === document.querySelector('#root-composer') && document.querySelector('#root-composer').value===${JSON.stringify(text + newer)} && document.querySelector('#root-composer').readOnly === true && !document.querySelector('#root-composer-send') && document.querySelector('#comments-mode [role=status]')?.textContent.includes('Bạn đã tắt bình luận cho bài viết này') && !!document.querySelector('[data-own-comment="${commentId}"]')`), 'closing keeps readonly draft, author notice, readable own projection and removes Gửi button');
+  check(await page.eval(`!document.querySelector('#root-composer') && !document.querySelector('#root-composer-send') && document.querySelector('#comments-mode [role=status]')?.textContent.includes('Bạn đã tắt nhận xét.') && !!document.querySelector('[data-own-comment="${commentId}"]') && !document.querySelector('[id^=reply-to-]') && !document.querySelector('#comments-mode')?.textContent.includes('Nhận xét cũ vẫn hiển thị')`), 'closing removes composer and reply actions while retaining the notice and readable own projection');
   await page.eval(`[...document.querySelectorAll('.vk-discussion-closed-actions button')].find(b=>b.textContent.includes('Sao chép nháp'))?.click()`);
   await page.waitFor(`document.querySelector('.vk-discussion-closed-actions [data-copied="true"]')?.textContent.includes('Đã sao chép nháp')`, 'closed draft copy confirmation');
   check(await page.eval('navigator.clipboard.readText()') === text + newer, 'closed draft copy writes exact draft text to real clipboard');
-  // A missing Clipboard API must leave exactly the author's native draft selected.
+  // A missing Clipboard API exposes the unchanged draft as selectable text.
   await page.eval(`Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined })`);
   try {
     await page.eval(`[...document.querySelectorAll('.vk-discussion-closed-actions button')].find(b=>b.textContent.includes('Sao chép nháp')).click()`);
     await page.waitFor(`(() => {
-      const field = document.querySelector('#root-composer');
+      const fallback = document.querySelector('.vk-discussion-copy-fallback');
       const status = document.querySelector('.vk-discussion-closed-actions [role="status"]');
       return status?.textContent.includes('Không thể tự động sao chép') && !status.hasAttribute('data-copied')
-        && document.activeElement === field && field.selectionStart === 0 && field.selectionEnd === field.value.length;
-    })()`, 'missing clipboard exposes manual copy and selects the entire unchanged draft');
+        && fallback?.textContent === ${JSON.stringify(text + newer)} && getComputedStyle(fallback).userSelect === 'text';
+    })()`, 'missing clipboard exposes the unchanged draft as selectable text');
   } finally {
     await page.eval(`delete navigator.clipboard`);
   }
@@ -6370,7 +6370,7 @@ async function discussionReadingAndWrites(page) {
   await captureDiscussionMatrix(page, 'local-postgres-closed', '#feedback-heading', 'real-local-postgresql-with-fixture-identity');
   await page.click('#discussion-mode-toggle');
   await page.waitFor(`document.querySelector('#discussion-mode-toggle')?.textContent==='Tắt bình luận' && document.querySelector('#comments-mode')?.getAttribute('aria-busy') === 'false' && document.querySelector('#remove-comment-${commentId}')`, 'author reopens the same thread');
-  check(await page.eval(`window.discussionComposerNode === document.querySelector('#root-composer') && !window.discussionComposerNode.readOnly`), 'reopening keeps the original editable textarea');
+  check(await page.eval(`document.querySelector('#root-composer')?.value === ${JSON.stringify(text + newer)} && !document.querySelector('#root-composer').readOnly`), 'reopening restores the retained draft in an editable textarea');
   // VDR-DISCUSSION-R4@r1 §2: asking opens an in-place confirmation; only “Gỡ” sends DELETE.
   await page.click(`#remove-comment-${commentId}`);
   await page.waitFor(`document.activeElement?.id==='cancel-remove-comment-${commentId}' && document.querySelector('#confirm-remove-comment-${commentId}')`, 'removal asks in place and focuses “Giữ lại”');
