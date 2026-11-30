@@ -134,7 +134,9 @@ export async function discoveryReading(page, { args, check, textContrast }) {
       layout.font===(16 * scale / 100) + 'px' && layout.overflow<=1 && layout.order,
       '#258 empty composition reflow/ratio/type/order '+[theme,width,scale].join('/')+' '+JSON.stringify(layout));
     check(Math.abs(layout.centerX)<=1 && Math.abs(layout.centerY)<=1, '#308 empty cluster centered on both axes '+[surface,theme,width,scale].join('/')+' CSS px '+[layout.centerX,layout.centerY]);
-    if (width===390 && scale===100) await textContrast(page, theme, 'empty');
+    if (width === 390 && scale === 100) {
+      await textContrast(page, theme, 'empty', ['.vk-empty-state__message', '#search-scope-authors']);
+    }
     await page.capture('empty258-'+surface+'-'+[theme,width,scale].join('-'), {boundary:'real-public-api',scenario:'filtered-empty-WebP'});
   }
   };
