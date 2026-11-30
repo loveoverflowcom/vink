@@ -758,6 +758,11 @@ pub struct CommentEndorsements {
     /// `(comment_id, desired)`.
     pub on_set: Callback<(String, bool)>,
     pub on_recover: Callback<String>,
+    /// Authentication is a presentation intent, separate from a write.
+    pub auth_available: Signal<bool>,
+    pub auth_pending: Signal<bool>,
+    pub signed_out_reason: Signal<Option<String>>,
+    pub on_auth: Option<Callback<String>>,
 }
 
 /// Inline confirmation of “Gỡ nhận xét của tôi” (VDR-DISCUSSION-R4@r1). The adapter owns which
@@ -842,14 +847,22 @@ pub fn DiscussionThread(
         }
         let endorsements = endorsements?;
         let thread = facts.get();
-        uniform_endorsement_block(
+        let block = uniform_endorsement_block(
             thread
                 .root
                 .iter()
                 .chain(thread.replies.iter())
                 .filter(|comment| comment.status.is_none())
                 .map(|comment| endorsements.facts.run(comment.id.clone())),
-        )
+        );
+        if block == Some(EndorsementBlock::SignedOut)
+            && (endorsements.auth_available.get() || endorsements.auth_pending.get())
+            && endorsements.on_auth.is_some()
+        {
+            None
+        } else {
+            block
+        }
     });
     let reason_id = format!(
         "thread-{}-endorsement-reason",
@@ -887,7 +900,11 @@ pub fn DiscussionThread(
                 </div>
                 {reply_draft.map(|draft| draft())}
             </div>
-            <p class="vk-discussion-shared-reason" id=reason_id hidden=move || shared_block.get().is_none()>{move || shared_block.get().map(|block| EndorsementKind::Comment.reason(block))}</p>
+            <p class="vk-discussion-shared-reason" id=reason_id hidden=move || shared_block.get().is_none()>{move || shared_block.get().map(|block| {
+                if block == EndorsementBlock::SignedOut {
+                    endorsements.and_then(|e| e.signed_out_reason.get()).unwrap_or_else(|| EndorsementKind::Comment.reason(block).to_string())
+                } else { EndorsementKind::Comment.reason(block).to_string() }
+            })}</p>
         </div>
     }
 }
@@ -907,7 +924,7 @@ fn comment_endorsement(
     let present = Memo::new(move |_| facts.with(Option::is_some));
     move || {
         present.get().then(|| {
-            let (set_id, recover_id) = (id.clone(), id.clone());
+            let (set_id, recover_id, auth_id) = (id.clone(), id.clone(), id.clone());
             view! {
                 <EndorsementAction
                     id=format!("endorse-comment-{id}")
@@ -917,6 +934,10 @@ fn comment_endorsement(
                     facts=Signal::derive(move || facts.get().unwrap_or_default())
                     on_set=move |desired: bool| endorsements.on_set.run((set_id.clone(), desired))
                     on_recover=move |_: RecoveryIntent| endorsements.on_recover.run(recover_id.clone())
+                    auth_available=endorsements.auth_available
+                    auth_pending=endorsements.auth_pending
+                    signed_out_reason=endorsements.signed_out_reason
+                    on_auth=endorsements.on_auth.map(|auth| Callback::new(move |()| auth.run(auth_id.clone())))
                 />
             }
         })
@@ -1194,8 +1215,28 @@ pub fn EndorsementAction(
     #[prop(optional, into)] blocked_description: Signal<Option<String>>,
     #[prop(into)] on_set: Callback<bool>,
     #[prop(into)] on_recover: Callback<RecoveryIntent>,
+    #[prop(optional, into)] auth_available: Signal<bool>,
+    #[prop(optional, into)] auth_pending: Signal<bool>,
+    #[prop(optional, into)] signed_out_reason: Signal<Option<String>>,
+    #[prop(optional_no_strip)] on_auth: Option<Callback<()>>,
 ) -> impl IntoView {
-    let blocked = Signal::derive(move || facts.get().block.map(|b| kind.reason(b).to_string()));
+    let auth_intent = Signal::derive(move || {
+        auth_available.get()
+            && on_auth.is_some()
+            && facts.get().block == Some(EndorsementBlock::SignedOut)
+            && facts.get().phase == TogglePhase::Idle
+    });
+    let blocked = Signal::derive(move || {
+        facts.get().block.map(|block| {
+            if block == EndorsementBlock::SignedOut {
+                signed_out_reason
+                    .get()
+                    .unwrap_or_else(|| kind.reason(block).to_string())
+            } else {
+                kind.reason(block).to_string()
+            }
+        })
+    });
     let kind_id = match kind {
         EndorsementKind::Work => "work",
         EndorsementKind::Comment => "comment",
@@ -1215,6 +1256,9 @@ pub fn EndorsementAction(
                 blocked_description
                 on_set
                 on_recover
+                alternative_intent=auth_intent
+                quiet_blocked=Signal::derive(move || auth_pending.get() && facts.get().block == Some(EndorsementBlock::SignedOut))
+                on_alternative=on_auth
             />
         </span>
     }
@@ -1786,6 +1830,36 @@ mod tests {
     }
 
     #[test]
+    fn authentication_intent_keeps_unknown_value_and_other_blocks() {
+        let render = |block| {
+            Owner::new().with(|| {
+            view! {
+                <EndorsementAction id="intent" kind=EndorsementKind::Work
+                    facts=EndorsementFacts { block: Some(block), count: CountFact::Known(3), ..Default::default() }
+                    auth_available=true on_auth=Some(Callback::new(|()| {}))
+                    on_set=|_: bool| {} on_recover=|_: RecoveryIntent| {} />
+            }.to_html()
+        })
+        };
+        let guest = render(EndorsementBlock::SignedOut);
+        assert!(
+            guest.contains("data-state=\"enabled\"")
+                && guest.contains("data-pressed=\"unknown\"")
+                && guest.contains(">3<"),
+            "{guest}"
+        );
+        assert!(
+            !guest.contains("Cần đăng nhập") && !guest.contains("aria-pressed=\"true\""),
+            "{guest}"
+        );
+        let own = render(EndorsementBlock::OwnContent);
+        assert!(
+            own.contains("aria-disabled=\"true\"") && own.contains("Bạn không thể tự Thấm"),
+            "{own}"
+        );
+    }
+
+    #[test]
     fn endorsement_copy_names_its_target_and_keeps_counts_apart() {
         let render = |kind, facts: EndorsementFacts| {
             Owner::new().with(|| {
@@ -2068,6 +2142,10 @@ mod tests {
                 }),
                 on_set: Callback::new(|_: (String, bool)| {}),
                 on_recover: Callback::new(|_: String| {}),
+                auth_available: Signal::stored(false),
+                auth_pending: Signal::stored(false),
+                signed_out_reason: Signal::stored(None),
+                on_auth: None,
             };
             view! {
                 <DiscussionThread facts=Signal::stored(facts) on_reply=|_: String| {}

@@ -49,6 +49,7 @@ export async function readerAuthClosed(page, { args, check }) {
   await page.goto(args.base + HERE);
   await page.waitFor(`${HYDRATED} && ${standing('anonymous')} && ${q(ROOT_EDITOR)}`, 'guest on disabled sign-in deployment');
   const comments = captureRequest(page, 'POST', DISCUSSION + '/comments');
+  check(await page.eval(`!document.body.textContent.includes('Cần đăng nhập để Thấm.') && !document.body.textContent.includes('Cần đăng nhập để Ưng.') && ${q('#endorse-work')}.getAttribute('aria-disabled') === 'true' && document.body.textContent.includes('Vink chưa mở đăng nhập.')`), '#722 disabled sign-in keeps a genuine availability reason without the guest reminder');
   async function checkClosedComposer(editor, text) {
     await page.typeAtEnd(editor, text);
     const send = editor + '-send';
@@ -111,6 +112,22 @@ export async function contextualReaderAuth(owner, { args, check, openPage, seen 
       ) && !performance.getEntriesByType('resource').some(e => e.name.endsWith('/vink-editor.js'));
     })()`), 'SSR and hydrated closed Reader render public Markdown root and reply and literal plain, zero editor');
 
+    // Both levels stay eligible for endorsement even when comment creation is closed.
+    for (const id of ['3ac70000-0000-4000-8000-000000000006', '3ac70000-0000-4000-8000-000000000007']) {
+      const selector = '#endorse-comment-' + id;
+      const writes = captureRequest(page, 'PUT', `/api/v1/works/${CLOSED}/discussion/comments/${id}/endorsement/me`);
+      await page.waitFor(`${q(selector)} && ${q(selector)}.dataset.state === 'enabled'`, 'guest comment endorsement intent');
+      await page.eval(`${q(selector)}.scrollIntoView({block:'center'}); ${q(selector)}.focus(); window.vkEndorseScroll = scrollY`);
+      await page.key('Enter');
+      await page.waitFor(`${isOpen} && ${active('reader-auth-close')}`, 'comment endorsement opens auth');
+      check(await page.eval(`${q('#reader-auth-title')}.textContent === 'Đăng nhập để Ưng'`), '#722 Ưng uses the existing contextual host');
+      await page.capture(`722-ung-auth-${id.slice(-1)}`, {boundary:'real-auth-reader-guest-closed'});
+      await page.key('Escape');
+      await page.waitFor(`!${isOpen} && ${active(selector.slice(1))}`, 'endorsement auth cancellation returns focus');
+      check(writes.count() === 0 && await page.eval(`Math.abs(scrollY - window.vkEndorseScroll) <= 2 && !document.body.textContent.includes('Cần đăng nhập để Ưng.')`), '#722 guest Ưng sends no write and preserves context on cancel');
+      writes.close();
+    }
+
     // Full Web runs Discovery first, so its newer publications may fill the first page.
     // Use an actual search result for the seeded Reader rather than assuming feed order.
     await page.goto(args.base + '/?q=' + encodeURIComponent('Mưa trên phố cũ'));
@@ -163,6 +180,17 @@ export async function contextualReaderAuth(owner, { args, check, openPage, seen 
     await page.eval("delete document.documentElement.dataset.theme; document.documentElement.style.fontSize = ''");
     await page.viewport(1280, 844);
     await page.send('Page.bringToFront');
+
+    const workWrite = captureRequest(page, 'PUT', `/api/v1/works/${WORK}/endorsement/me`);
+    await page.waitFor(`${q('#endorse-work')}?.dataset.state === 'enabled'`, 'guest work endorsement intent');
+    await page.click('#endorse-work');
+    await page.waitFor(`${isOpen} && ${active('reader-auth-close')}`, 'work endorsement opens auth');
+    check(await page.eval(`${q('#reader-auth-title')}.textContent === 'Đăng nhập để Thấm' && !document.body.textContent.includes('Cần đăng nhập để Thấm.')`), '#722 Thấm uses contextual auth without a permanent reminder');
+    await page.capture('722-tham-auth-1280', {boundary:'real-auth-reader-guest'});
+    await page.key('Escape');
+    await page.waitFor(`!${isOpen} && ${active('endorse-work')}`, 'work endorsement returns focus');
+    check(workWrite.count() === 0, '#722 guest Thấm never sends a write');
+    workWrite.close();
 
     const saveWrite = captureRequest(page, 'PUT', '/api/v1/me/saved-works/' + WORK);
     await page.waitFor(`${q('#save-work')}?.getAttribute('aria-disabled') !== 'true' && ${q('#save-work')}`, 'guest can open Auth from Lưu');
@@ -437,7 +465,10 @@ export async function contextualReaderAuth(owner, { args, check, openPage, seen 
     await page.waitFor(`${standing('needs_principal')} && ${enabled(REPLY_SEND)} && ${q(REPLY_SEND)}.textContent.trim() === 'Gửi'`, 'reconciled unbound session from a late real answer');
     const lateFacts = await page.eval(`({
       open: ${isOpen}, form: !!${q('#sign-in-digits')}, focus: document.activeElement?.id,
-      private: !!${q('#own-comments')}, scroll: scrollY, preserved: ${preserved(REPLY_EDITOR, 'readerAuthReply', REPLY_TEXT)}
+      private: !!${q('#own-comments')}, scroll: scrollY, preserved: ${preserved(REPLY_EDITOR, 'readerAuthReply', REPLY_TEXT)},
+      beforeScroll: window.readerAuthReply.y, same: ${q(REPLY_EDITOR)} === window.readerAuthReply.e,
+      selection: [${q(REPLY_EDITOR)}.selectionStart, ${q(REPLY_EDITOR)}.selectionEnd, ${q(REPLY_EDITOR)}.selectionDirection],
+      textMatches: ${q(REPLY_EDITOR)}.value === ${JSON.stringify(REPLY_TEXT)}
     })`);
     check(confirmations.count() === 2 && comments.count() === 0 && !lateFacts.open && !lateFacts.form &&
       lateFacts.focus === REPLY_EDITOR.slice(1) && !lateFacts.private && lateFacts.preserved,

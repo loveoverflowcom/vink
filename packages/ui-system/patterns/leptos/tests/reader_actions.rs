@@ -275,6 +275,10 @@ fn r4_orders_endorsement_before_reply_and_keeps_read_only_static() {
         }),
         on_set: Callback::new(|_| {}),
         on_recover: Callback::new(|_| {}),
+        auth_available: Signal::stored(false),
+        auth_pending: Signal::stored(false),
+        signed_out_reason: Signal::stored(None),
+        on_auth: None,
     };
     let interactive = Owner::new().with(|| {
         view! {

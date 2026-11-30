@@ -371,7 +371,7 @@ export async function endorsementAsReader(page, { args, check, captureMatrix }) 
   await page.send('Fetch.enable', { patterns: [{ urlPattern: `${args.base}/api/v1/works/*/endorsements/me*`, requestStage: 'Request' }] });
   try {
     await page.reload();
-    await page.waitFor(`${note('endorse-work')}.includes('Cần đăng nhập để Thấm.') && ${note(`endorse-comment-${reply}`)}.includes('Cần đăng nhập để Ưng.')`, 'signed-out reasons');
+    await page.waitFor(`${note('endorse-work')}.includes('Vink chưa mở đăng nhập.') && ${note(`endorse-comment-${reply}`)}.includes('Vink chưa mở đăng nhập.')`, 'signed-out reasons');
     check(await page.eval(`${count('endorse-work')}.startsWith('1')
       && ${button('endorse-work')}.dataset.pressed === 'unknown'
       && !!document.querySelector('#work-endorsement a[href="/tac-pham/${SAMPLE_WORK}/tham/${SAMPLE_REVISION}"]')

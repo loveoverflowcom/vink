@@ -17,7 +17,7 @@ Reader /tac-pham/{work_id}
       #sv-pair (group “Thấm và lưu tác phẩm”) → [Thấm + số] [Lưu]
       #sv-note (aria-live polite) → liên kết “N người đã Thấm” khi khả dụng
   #discussion
-  dialog đăng nhập Reader (khi khách chọn Lưu)
+  dialog đăng nhập Reader (khi khách chọn Thấm hoặc Lưu)
 
 Hồ sơ /@handle
   định danh → bio → quan hệ → hành động
@@ -42,7 +42,7 @@ Hồ sơ /@handle
 - **Triển khai #388 · chủ sản phẩm chốt ngày 26/11/2026** (trả lời trên [PR #546](https://github.com/loveoverflowcom/vink/pull/546): “Tên truy cập của nút Lưu => Như bạn đề xuất”, hai điểm còn lại “OK”). Đây là quyết định thiết kế trong chat, chưa phải signoff TOML theo `VDR-DECISION-SIGNOFF@r1`.
   - *Tên truy cập:* nút Lưu giữ tên “Lưu” ở mọi trạng thái và báo trạng thái bằng `aria-pressed`; không đổi thành “Bỏ lưu” để tránh cách đọc “Bỏ lưu, đã nhấn” mà [hợp đồng ToggleAction](../../../packages/ui-system/shared/components.md) đã loại. Thấm giữ tên theo hành động (“Thấm”/“Bỏ Thấm”), không có `aria-pressed`.
   - *“Mở Đã lưu”:* trỏ tới `/@handle/da-luu` theo handle hiện hành của principal, kể cả khi địa chỉ chưa hoàn tất thiết lập. Trang này thuộc #389; trước khi #389 merge, địa chỉ trả NotFound như mọi URL chưa có.
-  - *Thấm của khách:* vẫn hiện lý do “Cần đăng nhập để Thấm.” (artboard R3 không có dòng này). Luồng khách của Thấm nằm ngoài #388; chỉ Lưu mở sheet đăng nhập.
+  - *Thấm của khách:* quyết định #722 ngày 30/11 thay quy ước guest của #388: khi đăng nhập mở, bấm Thấm mở host Reader, giữ count công khai và không giả trạng thái riêng. Sau đăng nhập chờ phiên được xác nhận rồi người đọc tự bấm lại; không tự phát lệnh. Lý do quyền thực vẫn hiện, không mở host khi đăng nhập đóng.
   - Nhóm có id `#sv-pair`; mỗi nút có vùng phản hồi riêng (`save-work-note` cho Lưu) thay cho một `#sv-note` chung.
 
 ## Danh sách và quay lại bài

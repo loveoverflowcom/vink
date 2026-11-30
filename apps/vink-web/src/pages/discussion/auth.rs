@@ -24,6 +24,8 @@ pub(crate) enum ReaderAuthPurpose {
     #[default]
     Comment,
     Save,
+    WorkEndorsement,
+    CommentEndorsement,
 }
 
 impl ReaderAuthPurpose {
@@ -36,6 +38,14 @@ impl ReaderAuthPurpose {
             Self::Save => ReaderPresentation {
                 title: "Đăng nhập để lưu bài",
                 lead: Some("Bài sẽ nằm trong danh sách Đã lưu riêng trên hồ sơ của bạn."),
+            },
+            Self::WorkEndorsement => ReaderPresentation {
+                title: "Đăng nhập để Thấm",
+                lead: None,
+            },
+            Self::CommentEndorsement => ReaderPresentation {
+                title: "Đăng nhập để Ưng",
+                lead: None,
             },
         }
     }

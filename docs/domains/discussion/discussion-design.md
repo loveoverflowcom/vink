@@ -78,7 +78,7 @@ Nhãn `Chờ duyệt · Chưa công khai` ở đúng item/receipt; cảnh báo r
 `blocked_description` opt-in; từng target giữ count/value/gate riêng và tham chiếu
 lý do chung. Chỉ gộp ≥2 target công khai, mọi facts đã có, `Idle`, cùng enum
 `SignedOut` hoặc `Unavailable`; mixed, thiếu facts, sending/uncertain/failed giữ note
-ở target. Own-pending không có đích endorsement. Không suy từ copy hoặc cộng count.
+ở target. Delta #722: khi host đăng nhập khả dụng, `SignedOut` là intent mở host, không gộp hay hiện lời nhắc; `Unavailable` và các lý do quyền thực vẫn giữ. Own-pending không có đích endorsement. Không suy từ copy hoặc cộng count.
 
 Pen Flight chưa có trong registry ở base #138; tiếp tục do #73 sở hữu.
 #134 dùng lại slot hiện có, không thêm glyph tạm hay thay policy. #128 tiếp tục
