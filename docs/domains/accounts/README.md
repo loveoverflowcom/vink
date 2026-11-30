@@ -10,7 +10,7 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền T�
 - [LayoutSpec · Xóa tài khoản · R5](account-deletion-design.md)
 - [Vòng đời xóa tài khoản](account-deletion.md)
 - [Tài khoản và Chỉnh hồ sơ R5](account-profile-design.md)
-- [Kiểm kê hành động Auth trên Product Web · #625](authentication-actions.md)
+- [Kiểm kê hành động Auth trên Product Web · #625, #699](authentication-actions.md)
 - [D-05 / S-03 — Lựa chọn auth authority](authentication-authority.md)
 - [Vận hành xác thực (D-05) — runbook](authentication-operations.md)
 - [Tôi · Đăng nhập và thêm mật khẩu (AUTH-PASSWORD-WEB-01)](password-authentication-design.md)

@@ -335,7 +335,7 @@ fn restore_inbox_focus() {
 #[component]
 fn AccountLink(guest: Signal<bool>, current: Signal<bool>) -> impl IntoView {
     let (label, icon) = if crate::api::sign_in_open() {
-        ("Đăng nhập", IconName::Lock)
+        ("Đăng nhập", IconName::Key)
     } else {
         ("Tài khoản", IconName::Person)
     };

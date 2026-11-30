@@ -397,7 +397,7 @@ fn GuestPassword(
             "Đăng nhập",
             "password-login",
             "password-login-submit",
-            IconName::Lock,
+            IconName::Key,
         ),
     };
     let is_register = mode == Mode::Register;
@@ -500,7 +500,7 @@ fn GuestPassword(
                         on_press=move |_| session.refresh()>"Kiểm tra phiên"</Button>
                 })}
                 {move || (!is_register && result.get() != GuestResult::Ready).then(|| view! {
-                    <Button id="password-login-retry" variant=ButtonVariant::Text leading=IconName::Lock
+                    <Button id="password-login-retry" variant=ButtonVariant::Text leading=IconName::Key
                         state=Signal::derive(move || if session.checking.get() || session.auth.with(|g| g.needs_check()) {
                             ActionState::Disabled { reason: None }
                         } else { ActionState::Enabled })
@@ -526,7 +526,7 @@ fn AuthAccountSwitch(to_login: bool, switch: Callback<Mode>) -> impl IntoView {
             "Đã có tài khoản?",
             "use-password",
             "Đăng nhập",
-            IconName::Lock,
+            IconName::Key,
             Mode::Login,
         )
     } else {
@@ -675,7 +675,7 @@ fn EmailSignIn(
                     })}
                     <div class="vk-account-actions">
                         <Button id="sign-in-complete" variant=ButtonVariant::Filled kind=ButtonKind::Submit
-                            leading=IconName::Lock pending_in_leading=true state=Signal::derive(move || if response_uncertain.get() {
+                            leading=IconName::Key pending_in_leading=true state=Signal::derive(move || if response_uncertain.get() {
                                 ActionState::Disabled { reason: None }
                             } else { complete_state.get() })>"Đăng nhập"</Button>
                         <Button id="sign-in-resend" variant=ButtonVariant::Text
@@ -726,7 +726,7 @@ fn EmailSignIn(
         <div class="grid min-w-0 gap-vk-2 has-[#sign-in-code]:gap-vk-6">
             {email_form}
             <div class="vk-account-actions mt-0">
-                <Button id="use-password" variant=ButtonVariant::Tonal leading=IconName::Lock
+                <Button id="use-password" variant=ButtonVariant::Tonal leading=IconName::Key
                     on_press=move |_| switch.run(Mode::Login)>"Dùng mật khẩu"</Button>
             </div>
         </div>

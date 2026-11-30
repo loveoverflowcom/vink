@@ -35,8 +35,8 @@ enum class ColorRole(val token: String, val cssVar: String, val light: Long, val
     ActionTonalContainer("action.tonal.container", "--vk-action-tonal-container", 0xFFEADCF3, 0xFF493C56),
     /** Recipe: Label on the tonal action. */
     ActionTonalContent("action.tonal.content", "--vk-action-tonal-content", 0xFF31233D, 0xFFF2DAFF),
-    /** R5 Auth: a borderless editable field remains visible against the page and Reader dialog. */
-    AuthFieldFill("color.auth-field-fill", "--vk-auth-field-fill", 0xFF8A7D97, 0xFF7B6D86),
+    /** R5 Auth (#699): quiet low-chroma neutral fill. Borderless idle needs 3:1 against bg-page and surface-container, which bounds Light at tone ≤56 and Dark at tone ≥47; each theme sits at the quietest end of its bound. */
+    AuthFieldFill("color.auth-field-fill", "--vk-auth-field-fill", 0xFF88818E, 0xFF766F7C),
     /** New in UIS-02: avatar tone 1 (lavender), chosen by avatar-identity-v1 from a caller-supplied stable key; independent of status roles so a status change never recolours people. */
     Avatar1("color.avatar-1", "--vk-avatar-1", 0xFFEBDDFF, 0xFF4E3477),
     /** New in UIS-02: avatar tone 2 (mauve), chosen by avatar-identity-v1 from a caller-supplied stable key; independent of status roles so a status change never recolours people. */

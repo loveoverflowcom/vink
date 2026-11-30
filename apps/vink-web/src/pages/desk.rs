@@ -112,7 +112,7 @@ fn DeskSession(session: crate::account::Session) -> impl IntoView {
                 <DeskAccess guest=true title message>
                     {sign_in_open.then(|| view! {
                         <a id="desk-sign-in" class=ButtonVariant::Filled.classes() href=sign_in>
-                            <Icon name=IconName::Lock size=IconSize::Small />
+                            <Icon name=IconName::Key size=IconSize::Small />
                             <span class="vk-ui-button__label">"Đăng nhập"</span>
                         </a>
                     })}
@@ -1027,7 +1027,7 @@ fn DeskError(error: ApiError) -> impl IntoView {
         <div data-testid="desk-error" role="alert">
             <StatePanel content=PanelContent { kind: PanelKind::Error(kind), title: title.into(), message: detail.into(), actions: vec![], code: None }>
                 {sign_in.then(|| view! {
-                    <vink_ui::Link href=DESK_SIGN_IN variant=vink_ui::LinkVariant::Standalone leading=IconName::Lock attr:id="desk-sign-in">"Đăng nhập ở mục Tôi"</vink_ui::Link>
+                    <vink_ui::Link href=DESK_SIGN_IN variant=vink_ui::LinkVariant::Standalone leading=IconName::Key attr:id="desk-sign-in">"Đăng nhập ở mục Tôi"</vink_ui::Link>
                 })}
                 <vink_ui::Link href="/" variant=vink_ui::LinkVariant::Standalone>"Khám phá tác phẩm"</vink_ui::Link>
             </StatePanel>

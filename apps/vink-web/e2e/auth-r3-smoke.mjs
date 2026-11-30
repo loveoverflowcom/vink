@@ -2,14 +2,14 @@
 // theme and text size, and decides which matched scenes to capture.
 const modes = {
   login: { form: '#password-login', inputs: ['#password-login-username', '#password-login-password'],
-    icons: ['person-outline', 'lock'], primary: ['#password-login-submit', 'Đăng nhập', 'lock'],
+    icons: ['person-outline', 'lock'], primary: ['#password-login-submit', 'Đăng nhập', 'key'],
     method: ['#use-email-code', 'Dùng mã email', 'mail'],
     account: ['#use-registration', 'Tạo tài khoản', 'Chưa có tài khoản?', 'person-add'] },
   registration: { form: '#registration-email', inputs: ['#registration-address'],
     icons: [null], primary: ['#registration-send', 'Gửi mã xác minh', 'mail'],
-    account: ['#use-password', 'Đăng nhập', 'Đã có tài khoản?', 'lock'] },
+    account: ['#use-password', 'Đăng nhập', 'Đã có tài khoản?', 'key'] },
   email: { form: '#sign-in-email', inputs: ['#sign-in-address'], icons: [null],
-    primary: ['#sign-in-send', 'Gửi mã đăng nhập', 'mail'], method: ['#use-password', 'Dùng mật khẩu', 'lock'] },
+    primary: ['#sign-in-send', 'Gửi mã đăng nhập', 'mail'], method: ['#use-password', 'Dùng mật khẩu', 'key'] },
 };
 
 function inspectAuth(mode) {

@@ -1048,7 +1048,7 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   const login = await snapshotAuthAction(page, LOGIN + '-submit');
   await page.click(LOGIN + '-submit');
   check(await lostLogin.held() === 200, 'the server issued a session before the login ACK is lost');
-  await checkAuthPending(page, check, LOGIN + '-submit', login, 'lock', 'Đăng nhập', 'password-login-submit');
+  await checkAuthPending(page, check, LOGIN + '-submit', login, 'key', 'Đăng nhập', 'password-login-submit');
   await page.key('Enter');
   await lostLogin.finish(true);
   await page.waitFor(`${STANDING} === 'active' || (${q('#password-login-retry')} && ${q('#password-login-retry')}.getAttribute('aria-disabled') !== 'true')`, 'login readback finished');

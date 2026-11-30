@@ -257,7 +257,7 @@ export async function authWeb(page, { args, check, openPage }) {
     '#625 disabled resend retains its Mail icon');
   await page.click('#sign-in-complete');
   check(await completion.held() === 422, 'Identity rejected the wrong code');
-  await checkAuthPending(page, check, '#sign-in-complete', otp, 'lock', 'Đăng nhập', 'sign-in-complete');
+  await checkAuthPending(page, check, '#sign-in-complete', otp, 'key', 'Đăng nhập', 'sign-in-complete');
   await page.key('Enter');
   check(requests.count() === 1, '#625 pending OTP sends one completion');
   await completion.finish();
