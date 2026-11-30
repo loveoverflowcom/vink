@@ -1,0 +1,31 @@
+version = 1
+id = "O-10"
+revision = 2
+
+[base]
+revision = 1
+sha256 = "c0f77c615d5a177f58a37f4d83b0551adffb17613214b5ec157e7aa756cc2a9e"
+
+[content]
+kind = "product"
+domain = "publication"
+title = "Khôi phục bài đã xóa / bài bị kiểm duyệt gỡ"
+resolution = """
+Đề xuất chờ duyệt. Tác giả xóa tác phẩm là terminal: không có lệnh khôi phục cho tác giả, admin hay vận hành, và URL cũ không trở lại trang đọc, kể cả sau khi khôi phục từ bản sao lưu. Dữ liệu lifecycle `removed` đã có cũng terminal và không hồi sinh; đổi nhãn sang tác giả xóa là việc migration, không mở lại đường đọc.
+
+Thu hồi bản công khai do kiểm duyệt (`review_withdrawn`) không phải xóa và không terminal: tác giả giữ tác phẩm, gửi revision mới hoặc phản đối theo O-17@r2 và MOD-10.
+
+Xác nhận xóa: một hộp thoại nêu rõ không khôi phục được và trang ở URL cũ sau khi xóa. Không yêu cầu xác thực lại như xóa tài khoản.
+"""
+rationale = """
+Hướng đã xác nhận ngày 30/11/2026 trong https://github.com/loveoverflowcom/vink/issues/690: quyền xóa thuộc tác giả, thu hồi công khai không đồng nghĩa xóa tác phẩm. Terminal giữ baseline model hiện hành (không hồi sinh) và khớp với dọn dữ liệu theo O-08@r2. Hộp thoại không xác thực lại giữ thao tác xóa một tác phẩm nhẹ hơn xóa tài khoản; đánh đổi là phiên bị lộ có thể xóa tác phẩm. Chủ sản phẩm chưa chọn các điểm này; O-10@r1 vẫn OPEN cho tới khi revision này có signoff.
+"""
+requires = [
+    "O-17@r2",
+    "VDR-DECISION-SIGNOFF@r1",
+]
+related_ids = [
+    "PUB-03",
+    "PUB-04",
+    "PUB-08",
+]

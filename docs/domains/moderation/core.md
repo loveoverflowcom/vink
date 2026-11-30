@@ -99,6 +99,11 @@ admin tổng, grant moderator, nhận ca, can thiệp, phản đối, dừng t�
 PUB-06). Chỉ có **Rust thuần + model M4 + replay**; không migration, store, API/CLI, worker hay UI.
 Tên kiểu, mã từ chối và baseline kỹ thuật là `DESIGN_PROPOSED`; luật là `PRODUCT_CONFIRMED`.
 
+**30/11/2026 ([#690](https://github.com/loveoverflowcom/vink/issues/690)):** điều tra riêng và gỡ cả bài
+bị bỏ (MOD-13, MOD-15, PUB-08; `ADM-03@r2`, `ADM-09@r2` `PENDING`). Module `investigation` và
+`apply_admin_remove` bên dưới còn trong code tới PR2; không nối thêm runtime cho chúng
+([PUB-AUTHORITY-01](../publication/author-authority.md#7-nguồn-trong-code-và-điểm-lệch-snapshot-develop5ae7f13e)).
+
 ### Module và hợp đồng
 
 | Module | Hợp đồng chính |
@@ -125,6 +130,7 @@ Tên kiểu, mã từ chối và baseline kỹ thuật là `DESIGN_PROPOSED`; lu
 phản đối, chế độ tự động, lịch sử quyết định và consumer evaluation (từ #536 bật mặc định với mock
 kịch bản `approve` ở mọi profile, có opt-out `manual`), cùng Web duyệt tác phẩm/phản đối. `O-17@r2` đã `PRODUCT_CONFIRMED` và có reader.
 
-Còn `NOT_IMPLEMENTED`: điều tra riêng/audit đọc snapshot, ca/ẩn bình luận theo governance mới,
+Còn `NOT_IMPLEMENTED`: ca/ẩn bình luận theo governance mới,
 comment evaluator consumer (`#154`), provider thật, UI grant/nhóm và kênh thông báo. O-18 (hạn
 grant mặc định), O-19 (danh sách sự kiện thông báo) vẫn `OPEN`; triển khai không tự chốt chúng.
+Điều tra riêng không được triển khai (MOD-15 từ 30/11/2026).

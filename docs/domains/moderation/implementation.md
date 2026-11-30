@@ -20,7 +20,7 @@ Bốn chiều trạng thái:
    #536 chạy mặc định ở mọi profile, production chỉ có `approve`) + `web` + governance cho bình luận: reader thay thế, hàng ca tác phẩm, phản đối,
    dừng/bật tự động, và nối quyền kiểm duyệt bình luận (`admin` seat, grant cá nhân/nhóm
    `comments` toàn Vink hoặc theo `WorkId`, kế thừa `discussion_moderator_grants`, hàng chờ theo
-   phạm vi + tự né và provenance quyết định). Chưa có AI provider thật, điều tra riêng, ca bình
+   phạm vi + tự né và provenance quyết định). Chưa có AI provider thật, ca bình
    luận, UI kiểm duyệt bình luận hay UI quản lý grant/nhóm.
 4. **Verification evidence:** xem mục 7.
 
@@ -146,8 +146,8 @@ Log khởi động ghi `evaluation`, `evaluator` (`scripted_mock` hoặc `manual
 không ghi nội dung bài hay secret. `/health/ready` của App giữ `ai_moderation: not_implemented`.
 
 **Rủi ro đã nhận:** mọi nội dung qua validation có thể lên công khai, kể cả spam hoặc vi phạm.
-Đường can thiệp hiện có: admin dừng tự động, `manual`, moderator/admin bác bản đang đăng (MOD-13)
-và admin gỡ. Không trình bày kết quả mock là AI đã kiểm duyệt.
+Đường can thiệp hiện có: admin dừng tự động, `manual`, moderator/admin bác bản đang đăng (MOD-13).
+Không có lệnh admin gỡ cả bài (PUB-08, 30/11/2026). Không trình bày kết quả mock là AI đã kiểm duyệt.
 
 ## 4. HTTP API (`no-store`)
 
@@ -156,7 +156,7 @@ và admin gỡ. Không trình bày kết quả mock là AI đã kiểm duyệt.
 | `GET` | `/api/v1/moderation/works/queue` | Có grant `works` hoặc ghế admin. Chỉ liệt kê ca mà người gọi có quyền và không phải tự né. |
 | `GET` | `/api/v1/moderation/comments` | Có ghế admin, grant cá nhân/nhóm `comments` (global hoặc `WorkId`) hoặc grant kế thừa. Lọc sẵn phạm vi tác phẩm và tự né trước `pending_total` và phân trang (`can_decide` luôn `true` trên từng mục trả về). |
 | `POST` | `/api/v1/moderation/comments/{id}/decisions` | Kiểm lại standing, phạm vi, hạn và tự né (`403 moderator_recused`) sau khóa. Với grant theo tác phẩm, ID ngoài phạm vi và ID vắng mặt cùng trả `403 not_moderator`. Audit ghi provenance đã dùng. |
-| `GET` | `/api/v1/moderation/works/cases/{id}` | Như trên. Trả snapshot đã gửi (`document`, `content_digest`), lịch sử ghi chú. Ca trên tác phẩm của chính mình trả `403 recused`. |
+| `GET` | `/api/v1/moderation/works/cases/{id}` | Như trên. Trả snapshot đã gửi (`document`, `content_digest`), lịch sử ghi chú. Ca trên tác phẩm của chính mình trả `403 recused`. Hiện vẫn trả snapshot cho ca đã kết luận hoặc đã đóng khi tác phẩm còn audience công khai; lệch MOD-15 từ 30/11/2026, PR2 của #690 sửa. |
 | `POST` | `.../cases/{id}/claim`, `release`, `note`, `escalate`, `takeover` | Theo core `ReviewCase`, fence `expected_version`. |
 | `POST` | `.../cases/{id}/conclude` | `approved`/`rejected` (bác cần lý do), fence ca + `DecisionVersion`. |
 | `GET`/`POST` | `/api/v1/moderation/grants`, `POST .../grants/{id}/revoke` | Admin. |

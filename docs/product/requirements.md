@@ -181,13 +181,14 @@ admin tổng, grant moderator, nhận ca, phản đối cả quyết định c�
 riêng và trang “Nội dung đã được ẩn” thay luật cũ của PUB-05 B, MOD-09 và MOD-10; có core thuần,
 model và replay (chưa migration/API/worker/UI). Model
 và gap từng action ở [registry](../decisions/product-decision-coverage.md). Không dòng nào đổi nghĩa
-của COM-07/08, MOD-01/05, INV-01..08.
+của COM-07/08, MOD-01/05, INV-01..08. **30/11/2026** ([§14.8](#148-quyền-tác-giả-và-giới-hạn-kiểm-duyệt)):
+bỏ gỡ cả bài của admin và điều tra riêng.
 
 ### 14.1. Audience, xuất bản và xóa (AUD, PUB)
 
 Hành vi chi tiết: [xuất bản và kiểm duyệt](../domains/moderation/publication-moderation.md).
 
-Yêu cầu và điều kiện liên quan: [Xuất bản (AUD-01…PUB-07)](../domains/publication/README.md#aud-01).
+Yêu cầu và điều kiện liên quan: [Xuất bản (AUD-01…PUB-08)](../domains/publication/README.md#aud-01).
 
 ### 14.2. Kiểm duyệt bằng trợ lý AI, quản trị viên, moderator và phản đối (MOD-07..15)
 
@@ -235,6 +236,20 @@ tài khoản ([Auth Web](../domains/accounts/web-authentication.md)). CMP còn t
 Chủ sản phẩm xác nhận ngày 26/11/2026. [Quyết định nguồn #297](https://github.com/loveoverflowcom/vink/issues/297) · [Vòng đời](../domains/accounts/account-deletion.md)
 
 Yêu cầu và điều kiện liên quan: [Tài khoản và xác thực (DEL-01…DEL-08)](../domains/accounts/README.md#del-01).
+
+### 14.8. Quyền tác giả và giới hạn kiểm duyệt
+
+Chủ sản phẩm đổi hướng ngày 30/11/2026 tại [#690](https://github.com/loveoverflowcom/vink/issues/690): Vink kiểm
+soát quyền xuất bản, không sở hữu tác phẩm. Chỉ tác giả xóa tác phẩm. Admin và moderator thu hồi bản
+đang công khai nhưng không gỡ cả bài, không đọc nội dung riêng tư theo chức vụ và không điều tra lại
+bản đã thành riêng tư. Luật mới thay MOD-13 (gỡ cả bài) và MOD-15 (điều tra riêng) của 11/11/2026.
+Registry ghi ở `ADM-03@r2`, `ADM-09@r2`, `ADM-10@r2`; retention, khôi phục và xóa khi bản công khai
+bị thu hồi là đề xuất `O-08@r2`, `O-10@r2`, `O-17@r3`. Cả sáu revision còn `PENDING`.
+[Ma trận và hợp đồng](../domains/publication/author-authority.md) ·
+[DecisionDelta §8](product-decision-history.md#8-bổ-sung-30112026--quyền-tác-giả-và-giới-hạn-kiểm-duyệt)
+
+Yêu cầu và điều kiện liên quan: [PUB-08](../domains/publication/README.md#pub-08),
+[MOD-13](../domains/moderation/README.md#mod-13), [MOD-15](../domains/moderation/README.md#mod-15).
 
 ## 15. Hồ sơ tác giả và Theo dõi (Social Graph)
 
@@ -323,7 +338,7 @@ Yêu cầu và điều kiện liên quan: [Lượt xem (VIEW-01…VIEW-12)](../d
 - *Mức triển khai và bằng chứng:* xem [registry phát triển](../domains/work-views/implementation.md) cho
   đường ghi `#341`, đọc tác giả `#342`, thu nhận HTTP + tracker Reader `#343` (PR1) và giao diện
   Bàn viết `#514` (PR2). Xóa tài khoản tác giả (#550) đã xóa số liệu theo `OQ-2`; route xóa tác
-  phẩm và admin gỡ cả bài là `CONDITIONAL_DEFERRED` cho owner Publication.
+  phẩm là `CONDITIONAL_DEFERRED` cho owner Publication. Admin gỡ cả bài bị bỏ từ 30/11/2026 (§14.8).
 - *Ngoài phạm vi §17:* số công khai ở Reader/Khám phá/hồ sơ, danh sách người xem,
   dashboard/biểu đồ, xếp hạng, Notifications, CMP/native, route xóa tác phẩm và admin gỡ cả bài
   (`OQ-2` / `OQ-4` / `O-08`).
@@ -344,7 +359,7 @@ Quan hệ lưu giữ định danh và thời điểm lưu, không sao chép nhan
 | Chưa từng công khai | Không thể tạo quan hệ, kể cả với nháp của mình. |
 | Từng công khai, tác giả chuyển riêng tư (PUB-07) | Chỉ hiện “Nội dung đã được ẩn” và Bỏ lưu. |
 | Tác giả xóa (PUB-04), hoặc tài khoản tác giả bị xóa (SOC-LIFE-02) | Với người lưu khác, hiện “Nội dung đã được tác giả xoá” và Bỏ lưu theo trang thay thế. Hai loại dòng trung tính đều không có nhan đề, tác giả, thẻ, ngày lưu hay liên kết đọc. |
-| Admin gỡ hoặc không tìm thấy | Bỏ qua dòng, không để ô trống hay tiết lộ lý do. Giữ quan hệ khi còn khả năng khôi phục. |
+| Bản công khai bị thu hồi sau kiểm duyệt (`O-17@r2`), dữ liệu `removed` có sẵn hoặc không tìm thấy | Bỏ qua dòng, không để ô trống hay tiết lộ lý do. Giữ quan hệ khi còn khả năng khôi phục. |
 | Công khai lại, quan hệ vẫn còn | Dòng hiện lại với publication hiện tại, đúng thời điểm và vị trí lưu ban đầu. Nếu người dùng đã bỏ lưu thì không hiện lại. |
 | Xóa tài khoản người lưu | Xóa mọi quan hệ **và fence** của người đó, cả quan hệ đã bỏ lưu. Quan hệ do người khác tạo tuân theo trạng thái của tác phẩm. |
 

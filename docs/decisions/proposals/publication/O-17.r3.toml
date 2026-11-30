@@ -1,0 +1,44 @@
+version = 1
+id = "O-17"
+revision = 3
+
+[base]
+revision = 2
+sha256 = "cb30cb43040a3fad50bd4930096e537057a2f3c6037b387d8c332be497fa15aa"
+
+[content]
+kind = "product"
+domain = "publication"
+title = "Trang ở URL cũ sau khi moderator hoặc admin bác bản đang đăng"
+resolution = """
+Khi moderator hoặc admin kết luận bác một revision đang đăng công khai của tác phẩm:
+1. Public pointer của tác phẩm bị rút khỏi `publications` (`GET /api/v1/works/{id}/publication` trả `404`). Khám phá và tìm kiếm đọc từ public pointer nên tác phẩm biến mất khỏi các danh sách công khai.
+2. Tại URL đọc công khai cũ (`GET /api/v1/works/{id}/reader`), hệ thống trả trạng thái `review_withdrawn` kèm `work_id` và tên hiển thị tác giả (`author_name`), không trả nội dung thân bài hay metadata tác phẩm.
+3. Trang web hiển thị HTTP 200, `<meta name="robots" content="noindex">`, header `Cache-Control: no-store`, tên tác giả, thông báo “Bản này đã bị gỡ sau khi kiểm duyệt.” và luồng thảo luận hai tầng bên dưới.
+4. Quyền bình luận trên trang bị gỡ:
+   - Khách xem bình luận đã được duyệt (đủ điều kiện hiển thị).
+   - Người viết bình luận vẫn xem được bình luận chờ duyệt hoặc bị từ chối của chính mình, và có quyền tự gỡ bình luận của mình.
+   - Các ca bình luận đã gửi trước đó vẫn được xử lý tiếp theo snapshot bình luận.
+   - Chặn toàn bộ hành động tạo bình luận mới, gửi phản hồi mới, chỉnh sửa bình luận và tương tác mới tại server.
+5. Khi tác giả chuyển tác phẩm sang “Chỉ mình tôi” (`set-private`), trang bị gỡ bị đóng hoàn toàn và rút cả tên tác giả khỏi URL cũ. Khi một revision mới được duyệt đúng ý định công khai, bản được duyệt sẽ thay thế trang thông báo.
+6. Đề xuất chờ duyệt (delta 30/11/2026): tác giả xóa tác phẩm khi URL cũ đang là trang bị gỡ sau kiểm duyệt thì URL cũ trả không tìm thấy, không còn tên tác giả hay bình luận, như khi chuyển “Chỉ mình tôi” ở mục 5. Lifecycle ghi tác giả xóa không để lại trang thay thế (`AuthorDeleted(Hidden)`), không ghi admin gỡ. Bản ghi bình luận giữ vòng đời riêng.
+"""
+rationale = """
+Bảo toàn tính toàn vẹn của cuộc thảo luận văn học và tôn trọng đóng góp của độc giả theo nguyên tắc tôn vinh thảo luận hai tầng (PRD §14, PUB-05, MOD-13). Thân bài bị bác do vi phạm kiểm duyệt phải bị thu hồi ngay lập tức để bảo vệ độc giả và nền tảng, nhưng các thảo luận đã diễn ra không tự động bị xóa trừ khi chính bình luận đó vi phạm. Việc chặn thêm bình luận mới ngăn chặn leo thang tranh cãi trên một tác phẩm không còn tồn tại trên không gian công khai. Quyền tự gỡ bình luận của tác giả bình luận được bảo toàn.
+
+Mục 1–5 giữ nguyên chữ của O-17@r2 (PRODUCT_CONFIRMED ngày 12/11/2026). Mục 6 là đề xuất cho câu hỏi “xóa từ review_withdrawn” còn mở trong https://github.com/loveoverflowcom/vink/issues/690. Theo nguyên tắc ngày 30/11/2026 “Quyền gỡ là quyền của tác giả”, xóa ở đây là hành động của tác giả nên không ghi thành admin gỡ. Đóng URL cũ giữ cùng kết quả với chuyển “Chỉ mình tôi” ở mục 5 và tránh gắn nhãn “Nội dung đã được tác giả xoá” lên một bản kiểm duyệt đã thu hồi. Đánh đổi: bình luận đang đọc được trên trang bị gỡ không còn đọc qua URL cũ, khác ca xóa từ trang ẩn của O-05@r2. Lõi `Publication` hiện đã ghi `DeletionProvenance::Hidden` cho ca này; luồng xóa tài khoản đang ghi admin gỡ là điểm lệch cho PR backend. Revision giữ PENDING; O-17@r2 vẫn hiện hành.
+"""
+requires = [
+    "O-05@r2",
+    "VDR-DECISION-SIGNOFF@r1",
+]
+related_ids = [
+    "COM-11",
+    "MOD-13",
+    "PUB-05",
+    "PUB-08",
+]
+work_audiences = [
+    "private",
+    "public",
+]

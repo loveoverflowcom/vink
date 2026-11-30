@@ -10,8 +10,8 @@ tiền tố `PRODUCT-DECISIONS-20261110-`. [Cách đọc registry](../../../../d
 - Tác giả muốn công khai revision nào? Bản nào đang được đọc trong lúc chờ duyệt? Đối chiếu
   audience, quyết định kiểm duyệt và ý định công khai của đúng revision/generation.
   [PRD §14.1](../../../../docs/product/requirements.md#141-audience-xuất-bản-và-xóa-aud-pub) · [Publication core](../../../../docs/domains/publication/core.md)
-- Khi URL cũ được mở, xác định tác giả đã ẩn hoặc xóa bài từng công khai, người duyệt bác
-  revision đang đăng, hay admin gỡ cả bài. `O-17@r2` đã chốt trang giữ tên tác giả và bình
+- Khi URL cũ được mở, xác định tác giả đã ẩn hoặc xóa bài từng công khai, hay người duyệt bác
+  revision đang đăng. Từ 30/11/2026 admin không gỡ cả bài; `removed` chỉ còn ở dữ liệu có sẵn (PUB-08). `O-17@r2` đã chốt trang giữ tên tác giả và bình
   luận đủ điều kiện khi moderator hoặc admin bác revision đang đăng. Trang tác giả tự ẩn giữ
   bình luận đủ điều kiện và ẩn cả tên tác giả. Tra hành vi HTTP riêng cho publication và Reader.
   [Signoff O-17@r2](../../../../docs/decisions/signoffs/publication/O-17.r2.toml) · [Hành vi ở URL cũ](../../../../docs/domains/moderation/implementation.md#5-trang-ở-url-cũ-o-17r2)
@@ -28,7 +28,7 @@ tiền tố `PRODUCT-DECISIONS-20261110-`. [Cách đọc registry](../../../../d
   khi provider lỗi. [PRD §14.2](../../../../docs/product/requirements.md#142-kiểm-duyệt-bằng-trợ-lý-ai-quản-trị-viên-moderator-và-phản-đối-mod-0715)
 - Ai ra quyết định bị phản đối và trên revision nào? Tác giả đã có thể phản đối quyết định
   bác tác phẩm của evaluator hoặc moderator. Admin kết luận phản đối. Tra `O-15` nếu yêu cầu
-  thêm cấp xét lại sau kết luận admin, `O-18` cho hạn của grant/hồ sơ điều tra, `O-19` cho
+  thêm cấp xét lại sau kết luận admin, `O-18` cho hạn của grant, `O-19` cho
   sự kiện thông báo. Phân biệt ghi nhận hồ sơ với việc đã giao thông báo đến người nhận.
   [Moderation runtime](../../../../docs/domains/moderation/implementation.md) · [Thông báo](../../../../docs/domains/notifications/implementation.md)
 

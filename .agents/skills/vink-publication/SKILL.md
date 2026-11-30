@@ -28,7 +28,7 @@ for `O-04`. Check its current revision before treating that behavior as a produc
 Identify the actual owners of working draft/version, metadata snapshot, immutable revision/hash,
 moderation decision/version, author audience/publish intent (`intent_generation`), public pointer
 (`pointer_intent_generation`) and lifecycle (`Active`, `AuthorDeleted(DeletionProvenance)`,
-`Removed`). Do not collapse them into one status field or let an evaluation result imply Published.
+legacy read-only `Removed`). Do not collapse them into one status field or let an evaluation result imply Published.
 Publish requests name an exact snapshot and expected generation; never implement `publish(latest)`.
 
 Preserve the canonical separation examples:
@@ -85,10 +85,11 @@ together. Check the actor, whether the work was ever public and what happened to
 - **Moderator or admin rejects the public revision.** Apply [O-17@r2](../../../docs/decisions/signoffs/publication/O-17.r2.toml)
   (`PRODUCT_CONFIRMED`). The Reader keeps the author's name and eligible comments with the
   review-withdrawn notice. Withhold the rejected text and metadata.
-- **Deletion and removal.** In core, author deletion of a public or author-hidden work
-  keeps a read-only tombstone (`PUB-04`, `O-03@r2`, `O-05@r2`). Admin removal of the whole
-  work and deletion of a never-public work make the old URL and thread unavailable (`PUB-05`).
-  Preserve comment records across work lifecycle changes.
+- **Deletion.** Only the author deletes a work (`PUB-08`, #690). In core, author deletion of a
+  public or author-hidden work keeps a read-only tombstone (`PUB-04`, `O-03@r2`, `O-05@r2`).
+  Deletion of a never-public work and existing `removed` data make the old URL and thread
+  unavailable (`PUB-05`). Moderation withdraws a public revision but never removes the work or
+  reads private content (`MOD-13`, `MOD-15`). Preserve comment records across work lifecycle changes.
 
 Check the [runtime contract for the old URL](../../../docs/domains/moderation/implementation.md#5-trang-ở-url-cũ-o-17r2)
 for endpoint responses, and [publication core](../../../docs/domains/publication/core.md) for

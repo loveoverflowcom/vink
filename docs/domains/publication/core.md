@@ -108,6 +108,11 @@ negative control (`mutatedIntentStep`, `mutatedOverrideStep`).
 (`PublicBody(Snapshot)` | `AuthorTombstone { last_pointer }` | `Unavailable`), cùng tầng application
 planning kết hợp với `domain::discussion::visibility`.
 
+**30/11/2026 ([#690](https://github.com/loveoverflowcom/vink/issues/690)):** chủ sản phẩm bỏ gỡ cả bài của admin
+(PUB-08). `Publication::admin_remove` và `WorkModeration::apply_admin_remove` là lịch sử của #157, chờ
+PR2 gỡ; `Lifecycle::Removed` chỉ còn để đọc dữ liệu có sẵn. Hợp đồng hiện hành:
+[PUB-AUTHORITY-01](author-authority.md).
+
 ### Lựa chọn thiết kế
 
 - **CHOICE-01 A (Typed Deletion Provenance):**
@@ -160,7 +165,8 @@ planning kết hợp với `domain::discussion::visibility`.
 
 - **#158 Persistence & API:** Cần lưu `DeletionProvenance` trong bảng `publications` hoặc cột trạng thái
   tương ứng, áp dụng standing fence tại commit, tạo route `DELETE /api/v1/works/{id}` (tác giả) và
-  `POST /api/v1/admin/works/{id}/remove` (quản trị viên), và tích hợp reader SSR/UI cho trang tombstone.
+  tích hợp reader SSR/UI cho trang tombstone. Route `POST /api/v1/admin/works/{id}/remove` đã bị bỏ
+  từ 30/11/2026 (PUB-08).
 - **#159 Worker & Evaluator:** Dispatch durable job khi submit revision; evaluator kết nối worker và áp dụng
   quyết định vào publication fact đã serialize.
 
