@@ -2,6 +2,7 @@
 //! `cargo xtask verify quick` checks that boundary.
 
 pub mod abuse;
+pub mod collections;
 pub mod discovery;
 pub mod discussion;
 pub mod document;

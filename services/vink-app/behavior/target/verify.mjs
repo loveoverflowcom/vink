@@ -18,8 +18,11 @@ const seed = '41';
 const samples = 1000;
 const maxSteps = 40;
 const status = 'TARGET_SPEC_NOT_IMPLEMENTED';
-const write = process.argv.slice(2).includes('--write');
-assert(process.argv.slice(2).every(arg => arg === '--write'), 'Usage: node verify.mjs [--write]');
+const flags = process.argv.slice(2);
+const write = flags.includes('--write');
+const onlyCollections = flags.includes('--collections');
+assert(flags.every(arg => ['--write', '--collections'].includes(arg)),
+  'Usage: node verify.mjs [--write] [--collections]');
 const temporary = mkdtempSync(join(tmpdir(), 'vink-target-'));
 
 function run(args, expectedExit = 0) {
@@ -99,6 +102,7 @@ function fixture(name, header, lists) {
   const canonical = ['publication-', 'tombstone-', 'governance-'].some(prefix => name.startsWith(prefix));
   const owner = name.startsWith('read-lifecycle-') ? '../../../../apps/vink-web/behavior'
     : name.startsWith('reputation-') ? '../reputation'
+    : name.startsWith('collections-') ? '../collections'
     : canonical ? '../publication' : '.';
   const path = join(directory, owner, name);
   if (write) {
@@ -392,36 +396,36 @@ const models = [
     ],
   },
   {
-    file: 'collections.qnt', safe: 'collectionsSafe', bounds: 'posts=3, collections=2, viewers=guest+2',
-    fields: ['postState', 'shelf', 'views', 'counts', 'badges', 'links', 'served'],
-    scenarios: [['permission_truth_table', 'truthStep', 36]],
-    check([steps]) {
-      reached(steps, ['not_found', 'created', 'already_exists', 'added', 'already_member', 'not_own_post',
-        'post_changed', 'audience_changed', 'unchanged', 'page', 'end', 'cursor_invalid', 'removed',
-        'not_member', 'post_unavailable', 'collection_deleted'], 'collections');
-      const row = (step, viewer) => [pair(step.state.views, viewer, 1), pair(step.state.counts, viewer, 1)];
-      // The four rows of the truth table for a guest, and the owner's own view.
-      const bothPrivate = steps[4];
-      assert.deepEqual([bothPrivate.state.postState, bothPrivate.state.shelf[1].audience, row(bothPrivate, 0)],
-        [{ 1: 'private', 2: 'private', 3: 'private' }, 'private', [[], 0]]);
-      const publicPostPrivateShelf = at(steps, 'post_changed');
-      assert.deepEqual([row(publicPostPrivateShelf, 0), pair(publicPostPrivateShelf.state.badges, 0, 1)], [[[], 0], []]);
-      const publicShelf = at(steps, 'audience_changed');
-      assert.deepEqual([row(publicShelf, 0), row(publicShelf, 1)], [[[1], 1], [[1, 2], 2]]);
-      const bothPublic = at(steps, 'post_changed', 1);
-      assert.deepEqual([row(bothPublic, 0), pair(bothPublic.state.links, 0, 1), pair(bothPublic.state.links, 0, 2)],
-        [[[1, 2], 2], [2], [1]]);
-      // Paging decides against the state of the request, not what was visible before.
-      const pages = steps.filter(step => step.command.op === 'read').map(step => [step.outcome, step.state.served]);
-      assert(pages.some(([outcome, served]) => outcome === 'page' && served.length === 1));
-      assert(steps.some((step, index) => step.outcome === 'end' && steps[index - 1].command.value === 'pending'));
+    file: '../collections/collections.qnt', safe: 'collectionsSafe', bounds: 'works=4, collections=2, tickets=1..8',
+    fields: ['workState', 'shelf', 'views', 'opened', 'related', 'page', 'context', 'active', 'policy'],
+    scenarios: [['permission_order_and_context', 'privacyStep', 44], ['metadata_and_lifecycle', 'reviewStep', 31]],
+    check([privacy, review]) {
+      reached(privacy, ['not_found', 'created', 'foreign_work', 'requested', 'approved', 'stale_review',
+        'reordered', 'order_conflict', 'invalid_order', 'cursor_invalid', 'page', 'end', 'deleted'], 'collections');
+      reached(review, ['metadata_conflict', 'rejected', 'retryable', 'retired', 'policy_changed', 'stale_review'],
+        'collections metadata');
+      assert.deepEqual(privacy[20].state.context, [1, 2, 0, 3]);
+      assert.deepEqual(privacy[21].state.context, []);
+      assert.deepEqual(privacy[25].state.context, [2, 2, 3, 0]);
+      assert.deepEqual(privacy[31].state.opened, [1]);
+      assert.deepEqual(privacy[31].state.views[1], []);
+      assert.deepEqual(privacy[36].state.related[1], [1, 2]);
+      assert.deepEqual(review[6].state.opened, []);
+      assert.deepEqual(review[22].state.opened, [1]);
+      assert.deepEqual(review[27].state.opened, []);
     },
     mutants: [
       ['collections-or-counterexample.json', 'mutatedOrStep', 3, 'closedCollectionLeaksNothing', steps => {
-        // A guest sees the public post listed inside the private collection.
-        const last = steps.at(-1);
-        assert.equal(last.state.shelf[1].audience, 'private');
-        assert.deepEqual([pair(last.state.views, 0, 1), pair(last.state.badges, 0, 1)], [[1], [1]]);
+        assert.deepEqual(steps.at(-1).state.views[1], [1]);
+        assert.deepEqual(steps.at(-1).state.related[1], [1]);
+      }],
+      ['collections-pending-counterexample.json', 'mutatedPendingStep', 2, 'approvedMetadataOnly', steps => {
+        assert.equal(steps.at(-1).state.shelf[1].review, 'pending');
+        assert.deepEqual(steps.at(-1).state.opened, [1]);
+      }],
+      ['collections-stale-counterexample.json', 'mutatedStaleStep', 5, 'approvedMetadataOnly', steps => {
+        const collection = steps.at(-1).state.shelf[1];
+        assert.deepEqual([collection.version, collection.approvedVersion], [2, 1]);
       }],
     ],
   },
@@ -534,12 +538,12 @@ function evaluatorVectors(results) {
 try {
   assert.equal(run(['--version']).trim(), version, 'Use the Quint version pinned in ../discussion');
   const results = [];
-  for (const model of models) {
+  for (const model of models.filter(model => !onlyCollections || model.file.endsWith('/collections.qnt'))) {
     run(['typecheck', model.file]);
     simulation(model.file, 'step', maxSteps, samples, model.safe);
     console.log(`PASS ${model.file}: typecheck; simulation ${model.safe} seed=${seed}, samples=${samples}, max_steps=${maxSteps}, ${model.bounds}`);
     const name = basename(model.file, '.qnt');
-    const modelStatus = ['read-lifecycle', 'reputation'].includes(name) ? 'PURE_CORE_CONFORMANCE'
+    const modelStatus = ['read-lifecycle', 'reputation', 'collections'].includes(name) ? 'PURE_CORE_CONFORMANCE'
       : ['publication', 'tombstone', 'governance'].includes(name) ? 'PARTIAL_PURE_CORE_CONFORMANCE' : status;
     const scenarios = model.scenarios.map(([scenario, step, length]) => {
       const out = join(temporary, `${name}-${scenario}.itf.json`);
@@ -561,13 +565,14 @@ try {
     }
     if (['publication', 'comment_edit'].includes(name)) results.push([basename(model.file), scenarios]);
   }
-  const vectors = evaluatorVectors(results);
-  fixture('evaluator-vectors.json', { format: 'vink-moderation-evaluator-script-v1', status,
-    quint_version: version, note: 'Scripted evaluator results from the model traces; no provider, network or clock.' },
-    { scripts: [{ name: 'publication_and_comment_edit', steps: vectors }] });
-  console.log(`PASS evaluator script: ${vectors.length} scripted results cover all nine mock outcome classes`);
+  if (!onlyCollections) {
+    const vectors = evaluatorVectors(results);
+    fixture('evaluator-vectors.json', { format: 'vink-moderation-evaluator-script-v1', status,
+      quint_version: version, note: 'Scripted evaluator results from the model traces; no provider, network or clock.' },
+      { scripts: [{ name: 'publication_and_comment_edit', steps: vectors }] });
+    console.log(`PASS evaluator script: ${vectors.length} scripted results cover all nine mock outcome classes`);
+  }
   console.log('NOT_RUN Apalache/model checking');
-  console.log('PARTIAL publication (M1), tombstone/hidden access (M3) and moderation governance (M4) replay through the Rust pure core; reputation (#644) and Web read lifecycle replay in full; all other target models remain NOT_IMPLEMENTED');
   rmSync(temporary, { recursive: true });
 } catch (error) {
   console.error(`FAIL ${error.message}\nIntermediate ITF traces, if any: ${temporary}`);

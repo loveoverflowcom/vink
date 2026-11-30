@@ -1,0 +1,29 @@
+version = 1
+id = "VDR-PERSONAL-COLLECTIONS"
+revision = 1
+
+[content]
+kind = "product"
+domain = "collections"
+title = "Quyền đọc, metadata và bề mặt Bộ sưu tập V1"
+resolution = "Q3–Q9 chọn A. Tác giả thêm tác phẩm của mình còn tồn tại, kể cả nháp, riêng tư và chờ duyệt. Bộ mới mặc định Chỉ mình tôi. Bộ công khai chỉ hiện metadata đủ điều kiện sau duyệt, và vẫn mở được với 0 bài đọc được. Hồ sơ tác giả, Bàn viết và Reader là các bề mặt V1. Trong một bộ, trước/sau và vị trí dùng thứ tự đã lọc quyền; Reader độc lập liệt kê bộ đủ quyền và không tự chọn bộ chính. Duyệt tên và mô tả khi xin công khai hoặc sửa metadata công khai. Membership/reorder không mở lượt duyệt. Tái dùng kiến trúc evaluator, giữ ngoại lệ mock production trong phạm vi tác phẩm. Không có ảnh bìa."
+rationale = "Chủ sản phẩm chốt Q3–Q9 theo lựa chọn A vào 30/11/2026, ghi trong https://github.com/loveoverflowcom/vink/issues/693. Chính sách giữ bản metadata đã duyệt khi sửa và quyền chuyển dữ liệu candidate tới provider chưa có quyết định riêng. Xác nhận nghiệp vụ có trước payload của revision này."
+requires = [
+    "O-01@r2",
+    "O-02@r2",
+    "USER-09@r1",
+]
+related_ids = [
+    "AUD-01",
+    "AUD-02",
+    "COL-01",
+    "COL-02",
+    "COL-03",
+    "COL-04",
+    "COL-05",
+    "COL-06",
+    "PUB-02",
+    "PUB-04",
+    "PUB-05",
+    "PUB-07",
+]

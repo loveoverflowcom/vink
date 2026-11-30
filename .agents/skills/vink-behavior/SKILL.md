@@ -17,9 +17,10 @@ do not cover auth authority, locking or I/O; the D2T-INV registry and gaps are i
 `docs/domains/discussion/core.md`.
 `verify kani` checks single discussion/taxonomy/endorsement decisions over whole input domains; it
 is no sequence or race proof. There is no generic behavior lane.
-`services/vink-app/behavior/target` holds target specifications for the owner's decisions of
-10/11/2026 (`collections`, `comment_edit`, `discovery`): they run as a step of `verify discussion`, have generated vectors and negative controls,
-and have **no Rust replay**, so they are model evidence only. Canonical M1, M3 and M4 governance live in
+`services/vink-app/behavior/target` holds target models for `comment_edit` and `discovery`
+without Rust replay. The [Collections model](../../../services/vink-app/behavior/collections/README.md)
+has owner-local vectors and replay through Domain/Application. Both use the shared
+`verify discussion` runner. Canonical M1, M3 and M4 governance live in
 `behavior/publication` with pure-core replay and evaluator scripts; exact counts and boundaries
 belong to the [publication owner](../../../services/vink-app/behavior/publication/README.md).
 The owner-local [Web read lifecycle](../../../apps/vink-web/behavior/README.md) checks
