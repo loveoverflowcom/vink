@@ -5,6 +5,7 @@ mod appeals;
 mod auth;
 mod author_discovery;
 mod author_works;
+mod collections;
 mod conditional;
 pub mod contract;
 mod drafts;
@@ -311,6 +312,8 @@ fn request_span<B>(request: &axum::http::Request<B>) -> tracing::Span {
     let path = request.uri().path();
     let path = if path.starts_with("/api/v1/me/saved-works/") {
         "/api/v1/me/saved-works/{work_id}"
+    } else if path.contains("/collections") || path.contains("/collection-metadata") {
+        "/api/v1/{collections_route}"
     } else {
         path
     };

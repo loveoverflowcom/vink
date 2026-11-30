@@ -32,7 +32,7 @@ impl Metadata {
         self.description.as_deref()
     }
 
-    fn digest(&self) -> [u8; 32] {
+    pub(crate) fn digest(&self) -> [u8; 32] {
         let mut hash = Sha256::new();
         hash.update(b"vink-collection-metadata-v1");
         hash.update((self.name.len() as u64).to_be_bytes());

@@ -28,6 +28,11 @@ The [proposed Notifications v1 contract](notifications.md) (`NOT_IMPLEMENTED`, #
 
 `GET /api/v1/me/saved-works` đọc danh sách; `GET/PUT/DELETE /api/v1/me/saved-works/{work_id}` đọc hoặc đặt trạng thái của chính mình. [Hợp đồng Lưu bài](saved-works.md) quy định tham số, ACK, cursor, fence, quyền, lỗi và cache riêng của các route. Mức triển khai là `persistence-api` (#387).
 
+## Bộ sưu tập cá nhân
+
+[Hợp đồng Bộ sưu tập](collections.md) mô tả lệnh owner, trang công khai, ngữ cảnh Reader
+và hàng chờ metadata Moderation của App.
+
 ## Conventions
 
 - JSON, UTF-8. Identifiers are UUID strings; timestamps are RFC 3339 in UTC.

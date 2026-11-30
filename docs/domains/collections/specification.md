@@ -58,3 +58,14 @@ Số đếm, vị trí hiển thị và trước/sau dùng danh sách hiện hà
 Lát [#694](https://github.com/loveoverflowcom/vink/issues/694) sở hữu
 [Domain](../../../services/vink-app/src/domain/collections.rs), [hợp đồng Application](../../../services/vink-app/src/application/collections.rs)
 và [Quint/replay](../../../services/vink-app/behavior/collections/README.md). Đây là lõi thuần và hợp đồng cho adapter. Bằng chứng cấp này không chứng minh transaction SQL, HTTP, provider, cache hay browser.
+
+Lát [#695](https://github.com/loveoverflowcom/vink/issues/695) nối PostgreSQL vào App và
+[HTTP v1](../../../services/vink-app/contracts/http/v1/collections.md). Projection công khai
+đọc pointer Publication trong một snapshot PostgreSQL. Thứ tự dùng vị trí nguyên, tối đa
+256 membership mỗi bộ. Đổi thứ tự ghi theo lô trong cùng transaction và chỉ cập nhật dòng
+đổi vị trí. Receipt nằm cùng transaction để retry trả kết quả ban đầu.
+
+Metadata gửi duyệt vào hàng chờ riêng theo binding của Collections. Ghế admin của Moderation
+được kiểm lại khi ghi kết luận. Tác giả sửa xong cần gửi metadata mới, và projection tạm rút
+theo baseline kín. Đường provider chờ policy/capability và đề xuất giữ projection cũ vẫn chờ
+quyết định nghiệp vụ. Trạng thái revision trong registry theo đúng bản ghi hiện hành.

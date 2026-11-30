@@ -59,6 +59,8 @@ mod author_discovery;
 mod author_works;
 #[path = "postgres/canonical_document.rs"]
 mod canonical_document;
+#[path = "postgres/collections.rs"]
+mod collections;
 #[path = "postgres/commit_fence.rs"]
 mod commit_fence;
 #[path = "postgres/conditional_reads.rs"]

@@ -1,6 +1,8 @@
 //! Canonical wire types of HTTP API v1, owned by this service. The contract text and fixtures
 //! live in `services/vink-app/contracts/http/v1/`; consumers keep their own representations.
 
+pub mod collections;
+
 use crate::domain::discussion::body::CommentFormat;
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
