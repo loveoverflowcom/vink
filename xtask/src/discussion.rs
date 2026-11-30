@@ -13,7 +13,7 @@ use crate::process::{self, Report, cargo};
 const MODEL_DIR: &str = "services/vink-app/behavior/discussion";
 const TARGET_DIR: &str = "services/vink-app/behavior/target";
 /// Production module filters of the replay step; the diff planner maps them to source paths.
-pub const FILTERS: [&str; 15] = [
+pub const FILTERS: [&str; 17] = [
     "domain::discussion::tests",
     "domain::discussion::admission::tests",
     "domain::discussion::admission_replay",
@@ -29,11 +29,15 @@ pub const FILTERS: [&str; 15] = [
     "domain::publication::",
     "application::moderation::",
     "application::publication::",
+    "domain::collections::",
+    "application::collections::",
 ];
 /// Web read-lifecycle replay filter (`apps/vink-web/src/read_lifecycle*`).
 pub const WEB_REPLAY_FILTER: &str = "read_lifecycle::";
 /// The tests that feed model inputs to production code. Their absence fails the lane.
-const REPLAYS: [&str; 23] = [
+const REPLAYS: [&str; 25] = [
+    "application::collections::replay::quint_collections_replays_through_domain_and_application",
+    "application::collections::replay::quint_collection_counterexamples_are_refused_by_core",
     "domain::publication::replay::quint_publication_author_inputs_and_admitted_decision_effects_replay_through_production",
     "domain::publication::replay::the_moved_intent_counterexample_is_refused_by_the_production_publication_guard",
     "application::publication::replay::quint_tombstone_scenarios_replay_against_production_access_and_discussion",
@@ -94,7 +98,7 @@ pub fn verify(report: &mut Report) -> bool {
     let mut target = Command::new("node");
     target.current_dir(root.join(TARGET_DIR)).arg("verify.mjs");
     if !report.step(
-        "discussion: publication/Web read lifecycle + remaining target specifications and vector drift",
+        "discussion: publication/Collections/Web read lifecycle + remaining target specifications and vector drift",
         || {
             process::run(
                 &mut target,

@@ -58,13 +58,17 @@ Scenario viết dạng `model/scenario`; số trong ngoặc là bước trong `*
 
 ### 1.3. Bộ sưu tập (M2)
 
-| Yêu cầu | Invariant (`collections.qnt`) | Scenario / negative control | Implementation và gap |
-| --- | --- | --- | --- |
-| COL-03 | `listIsExactlyTheConjunction`, `listedItemsAreReadableMembers` | `permission_truth_table`: bốn dòng bảng chân trị (5, 10, 12, 16) | **Chưa có** khái niệm bộ sưu tập |
-| COL-04 | `closedCollectionLeaksNothing`, `countsMatchTheList`, `badgesNeedAllThree` | (10) bài công khai trong bộ sưu tập riêng tư: không tên, không số đếm. NC `mutatedOrStep` | **Chưa có** |
-| COL-05 | `linksAreReadable` | (16) hai bài công khai link sang nhau; (18–19) bài chờ duyệt rời link | **Chưa có** |
-| COL-06 | `collectionChangesKeepPosts`, `postChangesKeepMembership`, `servedIsReadableNow` | (23–24) đóng bộ sưu tập không đổi bài; (19, 28) trang kế theo quyền hiện tại, `cursor_invalid` | **Chưa có** |
-| COL-01, COL-02 | `onlyOwnerWrites`, `ownPostsOnly`, `noDuplicateMembership` | (1, 7, 8) người khác và bài của người khác bị từ chối | **Chưa có** |
+[Model Quint và Rust replay](../../services/vink-app/behavior/collections/README.md) dùng
+lõi Collections và contract đọc của App ở lát [#694](https://github.com/loveoverflowcom/vink/issues/694).
+
+| Yêu cầu | Invariant hoặc oracle | Scenario |
+| --- | --- | --- |
+| COL-01/02 | `onlyOwnerWrites`, `ownUniqueMembership`, `membershipDoesNotReview`, `approvedMetadataOnly` | Owner/foreign, draft/private, duplicate; audience; metadata duyệt/sửa/từ chối/retired |
+| COL-03/04 | `exactOrderedProjection`, `closedCollectionLeaksNothing`, `badgesNeedAllThree`, `eligiblePublicEmptyStillOpens` | Bảng quyền, bộ rỗng công khai, tombstone, pending và approval cũ |
+| COL-05 | `contextUsesOnlyFilteredOrder`, `reorderIsPermutation`, `staleReorderWritesNothing` | Một bài thuộc hai bộ; bỏ qua bài không đọc được, stale reorder |
+| COL-06 | `collectionChangesKeepWorks`, `externalWorkChangesKeepMembership`, `servedIsReadableNow` | Xóa bộ giữ work, đọc lại projection hiện hành và cursor cũ |
+
+PostgreSQL, HTTP, moderation authority và Web nằm ở các lát sau.
 
 ### 1.4. Sửa bình luận và kiểm duyệt bình luận (M4)
 
@@ -150,6 +154,8 @@ Negative control tối thiểu của đề bài và nơi thỏa:
 | Yêu cầu của đề bài | Mutant | Invariant vi phạm | Counterexample |
 | --- | --- | --- | --- |
 | Đổi AND bộ sưu tập/bài thành OR → leak | `collections.qnt` `mutatedOrStep` | `closedCollectionLeaksNothing` (transition 3) | `collections-or-counterexample.json` |
+| Chiếu metadata đang chờ | `collections.qnt` `mutatedPendingStep` | `approvedMetadataOnly` (transition 2) | `collections-pending-counterexample.json` |
+| Áp duyệt metadata cũ | `collections.qnt` `mutatedStaleStep` | `approvedMetadataOnly` (transition 5) | `collections-stale-counterexample.json` |
 | Bỏ guard revision hoặc admin override → AI cũ thắng sai | `publication.qnt` `mutatedOverrideStep` | `adminOverrideWins` (transition 4) | `publication-late-result-counterexample.json` |
 | Đồng nhất admin gỡ với tác giả ẩn → link cũ làm lộ | `tombstone.qnt` `mutatedRemovedStep` | `noExceptionForUnavailableWork` (transition 4) | `tombstone-removed-as-hidden-counterexample.json` |
 | (thêm) Công khai lại báo quyết định trong lúc ẩn | `tombstone.qnt` `mutatedNoticeStep` | `noNoticeFromHiddenPeriod` (transition 5) | `tombstone-hidden-notice-counterexample.json` |
@@ -172,9 +178,9 @@ negative control. Không invariant nào dựa vào antecedent không đạt tớ
 - **Model & Rust replay:** M1 (64/64 bước), M3 (53/53 bước) và M4 quản trị (105/105 bước) ở
   `behavior/publication` replay 100% qua pure core cùng 24 bước `evaluator-vectors.json` qua
   `ScriptedEvaluator` (`#150`, `#151`, `#157`, `ADMIN-MODERATION-20261111`; xem
-  [publication-core](../domains/publication/core.md) và [moderation-core](../domains/moderation/core.md)). Ba model còn lại
-  trong `behavior/target` (`collections.qnt`, `comment_edit.qnt`, `discovery.qnt`) mới chỉ có bằng
-  chứng model, chưa có code hay Rust replay.
+  [publication-core](../domains/publication/core.md) và [moderation-core](../domains/moderation/core.md)).
+  Collections M2 có replay lõi và hợp đồng đọc; hai model còn lại trong `behavior/target`
+  (`comment_edit.qnt`, `discovery.qnt`) có bằng chứng model.
 - **Persistence & HTTP API:** `#158` ([publication-runtime](../domains/publication/implementation.md)) đã có PostgreSQL
   và HTTP API v1 cho lệnh tác giả (`snapshots`, `request-public`, `set-private`, `state`) kèm 9 test
   PostgreSQL thật cho khóa/race tác giả; `#152` đã có backend native username/mật khẩu trong Identity +

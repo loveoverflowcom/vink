@@ -7,7 +7,7 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền B�
 
 ## Đặc tả chi tiết, thiết kế và triển khai
 
-- [Bộ sưu tập cá nhân — đặc tả đích](specification.md)
+- [Bộ sưu tập cá nhân](specification.md)
 
 ## Quyết định theo revision
 
@@ -15,9 +15,12 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền B�
 
 | Quyết định và nguồn | Loại | Trạng thái | Vị trí |
 | --- | --- | --- | --- |
-| [Một bài thuộc một hay nhiều bộ sưu tập?](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L77) · `O-01@r1` | Sản phẩm | OPEN | Hiệu lực · mới nhất |
-| [Thứ tự bài trong bộ sưu tập](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L78) · `O-02@r1` | Sản phẩm | OPEN | Hiệu lực · mới nhất |
+| [Một bài thuộc một hay nhiều bộ sưu tập?](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L77) · `O-01@r1` | Sản phẩm | OPEN | Hiệu lực |
+| [Một tác phẩm có thể thuộc nhiều bộ sưu tập](../../../docs/decisions/proposals/collections/O-01.r2.toml) · `O-01@r2` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
+| [Thứ tự bài trong bộ sưu tập](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L78) · `O-02@r1` | Sản phẩm | OPEN | Hiệu lực |
+| [Thứ tự tác giả đặt theo từng bộ sưu tập](../../../docs/decisions/proposals/collections/O-02.r2.toml) · `O-02@r2` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
 | [Bài ngắn và bộ sưu tập cá nhân](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L42) · `USER-09@r1` | Sản phẩm | PRODUCT_CONFIRMED | Hiệu lực · mới nhất |
+| [Quyền đọc, metadata và bề mặt Bộ sưu tập V1](../../../docs/decisions/proposals/collections/VDR-PERSONAL-COLLECTIONS.r1.toml) · `VDR-PERSONAL-COLLECTIONS@r1` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
 
 ## 14.4. Bộ sưu tập cá nhân (COL)
 
@@ -27,7 +30,7 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền B�
 
 ### COL-01 · Quyền tổ chức tác phẩm
 
-Tác giả tổ chức **bài của chính mình** vào bộ sưu tập cá nhân (như thư mục), không phải sách nhiều chương; không cộng tác, không quản lý bài người khác
+Tác giả tổ chức **tác phẩm của chính mình** còn tồn tại, kể cả nháp, riêng tư và chờ duyệt. Bộ sưu tập là cách nhóm tác phẩm ngắn của một tác giả.
 
 - **Nghiệm thu** — Thêm bài của người khác bị từ chối; người khác không sửa được bộ sưu tập
 - **Đề xuất UX và dữ liệu** — Tên ≤ 80 ký tự, mô tả tùy chọn; tên không cần duy nhất
@@ -36,10 +39,9 @@ Tác giả tổ chức **bài của chính mình** vào bộ sưu tập cá nhâ
 
 ### COL-02 · Phạm vi người đọc bộ sưu tập
 
-Bộ sưu tập có đúng hai audience: Chỉ mình tôi / Công khai
+Bộ có hai audience: Chỉ mình tôi (mặc định) / Công khai. Yêu cầu công khai và sửa metadata công khai cần duyệt tên và mô tả.
 
-- **Nghiệm thu** — Như AUD-01
-- **Đề xuất UX và dữ liệu** — Mặc định “Chỉ mình tôi”
+- **Nghiệm thu** — Audience là ý định theo metadata đã gửi duyệt. Thêm, bỏ và đổi thứ tự bài không tạo lượt duyệt metadata.
 
 <a name="col-03"></a>
 
@@ -55,23 +57,20 @@ Hiển thị là phép **AND**: `membership(bài, bộ sưu tập)` ∧ `can_rea
 
 Bài công khai nằm trong bộ sưu tập riêng tư vẫn đọc độc lập được, nhưng **không lộ** tên/ID/membership của bộ sưu tập đó. Số đếm chỉ đếm thứ người xem thấy
 
-- **Nghiệm thu** — Trang bài không nêu bộ sưu tập riêng tư; count của bộ sưu tập công khai không tính bài ẩn
-- **Đề xuất UX và dữ liệu** — Số bài hiển thị = số bài người xem đọc được
+- **Nghiệm thu** — Trang bài không nêu bộ sưu tập riêng tư; count của bộ sưu tập công khai không tính bài ẩn; bộ công khai đủ quyền với 0 bài vẫn hiển thị, count = 0. V1 hiện tên, mô tả tùy chọn và số bài đọc được, không có ảnh bìa.
 
 <a name="col-05"></a>
 
 ### COL-05 · Điều hướng giữa các bài
 
-Khi đọc bài thuộc bộ sưu tập được phép xem có link sang bài liên quan trong bộ sưu tập; từng đích qua cùng phép kiểm quyền; bài riêng tư/đã xóa không vào next/previous/related
+Thứ tự tác giả đặt trong từng bộ; thêm bài vào cuối. Reader dùng trước/sau và vị trí theo danh sách đã lọc của bộ được chọn. Reader độc lập chỉ liệt kê bộ đủ quyền và không tự chọn context.
 
-- **Nghiệm thu** — Link chỉ dẫn tới bài người xem đọc được qua bộ sưu tập người xem đọc được
-- **Đề xuất UX và dữ liệu** — Thứ tự theo tác giả sắp (O-02)
+- **Nghiệm thu** — Hồ sơ tác giả, Bàn viết và Reader là bề mặt V1. Sắp xếp hỗ trợ kéo thả và lên/xuống, kể cả mobile. Khoảng trống do lọc quyền không xuất hiện trong vị trí và link.
 
 <a name="col-06"></a>
 
 ### COL-06 · Tách vòng đời bộ sưu tập và bài
 
-Xóa bộ sưu tập hoặc bỏ membership không xóa bài; đổi audience bộ sưu tập không đổi audience từng bài; phân trang quyết định theo quyền của **lần đọc đó**
+Một WorkId thuộc được nhiều bộ; mỗi cặp CollectionId–WorkId chỉ có một membership. Xóa bộ hoặc bỏ membership không xóa tác phẩm. Đổi audience của bộ không đổi audience, intent hoặc pointer của bài.
 
-- **Nghiệm thu** — Sau mỗi thao tác, trạng thái bài không đổi; trang kế không trả bài vừa thành riêng tư
-- **Đề xuất UX và dữ liệu** — Bài thuộc nhiều bộ sưu tập (O-01)
+- **Nghiệm thu** — Sau mỗi thao tác, WorkId và số liệu gốc giữ nguyên. Trang sau kiểm quyền của lần đọc đó; bài vừa thành riêng tư không xuất hiện.
