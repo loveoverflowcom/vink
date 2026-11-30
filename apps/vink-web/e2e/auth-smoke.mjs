@@ -75,7 +75,7 @@ export async function cookies(page, base) {
 }
 
 export async function checkRetiredSettings(page, check) {
-  await page.waitFor(q('#account-email'), 'verified email row available');
+  await page.waitFor(q('#account-management-link'), 'account management entry available');
   check(await page.eval(`!document.querySelector('#password-credential,[id^="password-enroll"]') &&
     !performance.getEntriesByType('resource').some(entry => new URL(entry.name).pathname.startsWith('/api/v1/auth/password/enroll'))`),
     'signed-in settings expose no enrollment controls and make no enrollment request');

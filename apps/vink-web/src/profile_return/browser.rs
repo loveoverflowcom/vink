@@ -245,6 +245,9 @@ fn click(event: Event) {
             "/toi/chinh-ho-so" => "edit-profile-heading",
             "/toi/chinh-ho-so#quyen-rieng-tu" => "quyen-rieng-tu",
             "/toi#edit-profile-link" => "edit-profile-link",
+            "/toi?quan-ly=tai-khoan" => "me-title",
+            "/toi#account-management-link" => "account-management-link",
+            "/toi?quan-ly=tai-khoan#account-deletion-link" => "account-deletion-link",
             _ => "",
         }
     };

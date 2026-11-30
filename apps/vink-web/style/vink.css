@@ -247,7 +247,9 @@ a {
 .vk-account-link--primary { background: var(--vk-primary-container); color: var(--vk-on-primary-container); }
 .vk-account-link:hover { text-decoration: underline; }
 .vk-account-link .vk-ui-icon { flex: none; }
-#page-account:has(.vk-account-settings) { max-inline-size: var(--vk-measure); }
+#page-account:has(.vk-account-settings),
+#page-account-management { max-inline-size: var(--vk-measure); }
+#page-account-management .vk-account-session { gap: var(--vk-space-6); justify-items: stretch; }
 .vk-account-settings {
   container: vk-account-settings / inline-size;
   --vk-account-setting-inset: calc(var(--vk-space-3) + 1px);
@@ -294,6 +296,8 @@ a {
 .vk-account-setting-link { text-decoration: none; }
 .vk-account-setting-link:hover { background: var(--vk-state-hover); text-decoration: none; }
 .vk-account-setting-link:active { background: var(--vk-state-pressed); }
+.vk-account-setting-row--unsupported,
+.vk-account-setting-row--unsupported .vk-ui-icon { color: var(--vk-on-surface-variant); }
 .vk-account-setting-link--danger,
 .vk-account-setting-link--danger .vk-ui-icon { color: var(--vk-error); }
 .vk-account-setting-link:focus-visible { outline: 2px solid var(--vk-focus-ring); outline-offset: -2px; }

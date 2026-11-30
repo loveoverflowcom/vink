@@ -6,6 +6,7 @@ mod email;
 mod recovery;
 pub(super) use deletion::AccountDeletion;
 pub(crate) use deletion::DeletionStage;
+pub(in crate::account) use email::EmailSettings;
 
 use leptos::{html::Input, prelude::*};
 use vink_ui::{
@@ -735,7 +736,12 @@ pub(super) fn SignedInSettings(epoch: u64, fixture: bool) -> impl IntoView {
                 view! { <p class="vk-muted">"Định danh thử trên thiết bị này · Không phải tài khoản thật."</p> }.into_any()
             } else {
                 view! {
-                    <email::EmailSettings epoch />
+                    <Link attr:id="account-management-link" attr:data-profile-return="true"
+                        attr:class="vk-account-setting-row vk-account-setting-link"
+                        variant=LinkVariant::Standalone leading=IconName::Person href=super::ACCOUNT_MANAGEMENT_HREF>
+                        <span class="vk-account-setting-label">"Quản lý tài khoản"</span>
+                        <span class="vk-account-setting-chevron"><Icon name=IconName::ExpandMore size=vink_ui::IconSize::Small /></span>
+                    </Link>
                 }.into_any()
             }}
             <Show when=move || session.appearance_principal.with(Option::is_some)>
@@ -744,13 +750,6 @@ pub(super) fn SignedInSettings(epoch: u64, fixture: bool) -> impl IntoView {
             {(!fixture).then(|| view! {
                 <div class="vk-account-settings__session">
                     <SignOut epoch in_settings=true />
-                    <Link attr:id="account-deletion-settings-link"
-                        attr:class="vk-account-setting-row vk-account-setting-link vk-account-setting-link--danger"
-                        variant=LinkVariant::Standalone leading=IconName::PersonRemove
-                        href=super::ACCOUNT_DELETION_HREF>
-                        <span class="vk-account-setting-label">"Xóa tài khoản"</span>
-                        <span class="vk-account-setting-chevron"><Icon name=IconName::ExpandMore size=vink_ui::IconSize::Small /></span>
-                    </Link>
                 </div>
             })}
         </section>

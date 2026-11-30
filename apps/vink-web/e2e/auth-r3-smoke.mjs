@@ -69,7 +69,7 @@ function inspectAuth(mode) {
       !entry.innerText.includes('Quay lại đăng nhập') && ![...entry.querySelectorAll('p')].some(p => p.textContent.trim() === 'Hoặc'),
     noRegistrationEmailShortcut: mode.form !== '#registration-email' || !find('#use-email-code'),
     noDeletion: !(dialog ?? document.querySelector('#account-session'))
-      .querySelector('#open-account-deletion, #account-deletion-settings-link, #delete-account-form'),
+      .querySelector('#open-account-deletion, #account-deletion-settings-link, #account-deletion-link, #delete-account-form'),
     fits: entry.scrollWidth <= entry.clientWidth + 1 && document.documentElement.scrollWidth <= innerWidth + 1,
     actionGap: !mode.method || Math.abs(gap(buttons[0], buttons[1]) - unit / 2) <= 1,
     account: account && accountRow ? {

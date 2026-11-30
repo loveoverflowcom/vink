@@ -177,7 +177,11 @@ fn fallback(id: &str) -> &'static str {
         "author-profile-heading"
     } else if matches!(
         id,
-        "edit-profile-link" | "view-profile-link" | "profile-privacy-link"
+        "edit-profile-link"
+            | "view-profile-link"
+            | "profile-privacy-link"
+            | "account-management-link"
+            | "account-deletion-link"
     ) {
         "me-title"
     } else {

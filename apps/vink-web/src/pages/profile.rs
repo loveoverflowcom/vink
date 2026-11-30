@@ -106,9 +106,8 @@ fn OwnProfileLink() -> impl IntoView {
                                     "Xem hồ sơ"
                                 </Link>
                             }.into_any(),
-                            None => view! {
-                                <p role="status" class="vk-account-profile-note">"Thiết lập địa chỉ trong Chỉnh hồ sơ."</p>
-                            }.into_any(),
+                            // Address setup stays in Chỉnh hồ sơ (#718); no redundant hero reminder.
+                            None => ().into_any(),
                         },
                         Err(ApiError::NotFound) => view! {
                             <p role="status" class="vk-account-profile-note">"Chưa có địa chỉ tác giả. Kiểm tra trong Chỉnh hồ sơ."</p>

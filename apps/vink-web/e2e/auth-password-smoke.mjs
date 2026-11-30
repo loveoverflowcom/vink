@@ -493,14 +493,100 @@ async function memberAppearance(page, { base, check, openPage, other, userA, pri
   }
 }
 
+async function openManagement(page) {
+  await page.click('#account-management-link');
+  await page.waitFor(`${q('#page-account-management')} && location.search === '?quan-ly=tai-khoan' &&
+    ${q('#account-deletion-link')}`, '#718 Quản lý tài khoản opens from the settings row');
+}
+
+async function leaveManagement(page) {
+  await page.click('#account-management-back');
+  await page.waitFor(`location.pathname === '/toi' && !location.search && ${q('#sign-out')}`,
+    '#718 Back returns from Quản lý tài khoản to Tài khoản');
+}
+
+// #718: real read-only email, four honest placeholders and one real deletion link.
+async function accountManagement(page, check, email) {
+  const before = await page.eval("performance.getEntriesByType('resource').length");
+  await openManagement(page);
+  await page.waitFor(`${q('#account-email')}?.textContent.includes(${JSON.stringify(email)})`,
+    '#718 Quản lý tài khoản shows the verified sign-in email read-only');
+  const shape = await page.eval(`(() => {
+    const root = document.querySelector('#page-account-management');
+    const rows = ['#account-email', '#account-sign-in-methods', '#account-devices', '#account-two-step',
+      '#account-export', '#account-deletion-link'].map(selector => root.querySelector(selector));
+    const placeholders = rows.slice(1, 5);
+    const rootStyle = getComputedStyle(document.documentElement);
+    const canvas = document.createElement('canvas').getContext('2d');
+    const color = value => { canvas.fillStyle = value; return canvas.fillStyle; };
+    const error = color(rootStyle.getPropertyValue('--vk-error').trim());
+    const deletion = rows.at(-1);
+    return {
+      oneTitle: root.querySelectorAll('h1').length === 1 && root.querySelector('h1').textContent.trim() === 'Quản lý tài khoản',
+      groups: [...root.querySelectorAll('h2')].map(h => h.textContent.trim()).join('|') === 'Đăng nhập và bảo mật|Dữ liệu tài khoản',
+      rows: rows.every(Boolean),
+      honest: placeholders.every(row => row.dataset.supported === 'false' &&
+        row.textContent.includes('Chưa hỗ trợ') && !row.querySelector('a, button, input, [tabindex]') &&
+        !row.matches('a, button, [tabindex]')),
+      emailReadOnly: !root.querySelector('#account-email a, #account-email input, #account-email button'),
+      deletion: deletion.matches('a[href="/toi?quan-ly=xoa"]') &&
+        color(getComputedStyle(deletion).color) === error &&
+        !root.querySelector('#delete-account-form, #open-account-deletion'),
+      onlyErrorRow: [...root.querySelectorAll('a, button')].filter(node =>
+        color(getComputedStyle(node).color) === error).length === 1,
+      noDangerCard: rows.every(row => getComputedStyle(row).backgroundColor === 'rgba(0, 0, 0, 0)' &&
+        getComputedStyle(row).borderTopColor === 'rgba(0, 0, 0, 0)'),
+      icons24: rows.every(row => { const icon = row.querySelector('svg').getBoundingClientRect(); return icon.width === 24 && icon.height === 24; }),
+    };
+  })()`);
+  check(Object.values(shape).every(Boolean), `#718 management groups, honest placeholders and one real deletion link (${JSON.stringify(shape)})`);
+  for (const [width, scale] of [[320, 200], [390, 150], [1440, 100]]) {
+    await page.viewport(width, width === 390 ? 844 : 900);
+    await page.eval(`document.documentElement.style.fontSize = '${scale === 100 ? '' : scale + '%'}'`);
+    const fit = await page.eval(`(() => {
+      const root = document.querySelector('#page-account-management');
+      const edge = root.getBoundingClientRect();
+      return [...root.querySelectorAll('.vk-account-setting-row')].every(row => {
+        const rect = row.getBoundingClientRect();
+        return rect.height >= 48 && rect.left >= edge.left - 1 && rect.right <= edge.right + 1 &&
+          row.scrollWidth <= row.clientWidth + 1;
+      }) && document.documentElement.scrollWidth <= innerWidth + 1;
+    })()`);
+    check(fit, `#718 management rows fit without overflow at ${width}px/${scale}%`);
+    for (const theme of ['light', 'dark']) {
+      await page.eval(`document.documentElement.dataset.theme = '${theme}'`);
+      await page.capture(`account-management-${width}-${theme}-${scale}`, { textScale: scale,
+        textScaleLane: scale === 100 ? 'default-100' : 'dom-override-geometry-only', requiredTargets: ['#page-account-management'] });
+    }
+  }
+  await page.eval("document.documentElement.style.fontSize = ''; delete document.documentElement.dataset.theme");
+  await page.viewport(1440, 900);
+  const writes = await page.eval(`performance.getEntriesByType('resource').slice(${before})
+    .map(entry => new URL(entry.name).pathname).filter(path => path.startsWith('/api/') && path !== '/api/v1/auth/email' &&
+      !path.startsWith('/api/v1/auth/session') && !path.startsWith('/api/v1/me/'))`);
+  check(writes.length === 0, `#718 placeholders issue no request (${JSON.stringify(writes)})`);
+  await page.eval("document.querySelector('#account-two-step').click(); document.querySelector('#account-export').click()");
+  check(await page.eval("location.search === '?quan-ly=tai-khoan'"), '#718 clicking a placeholder does not navigate');
+  await page.click('#account-deletion-link');
+  await page.waitFor(`${q('#page-account-deletion')} && document.activeElement?.id === 'me-title' &&
+    document.querySelector('#account-deletion-back')?.getAttribute('href') === '/toi?quan-ly=tai-khoan#account-deletion-link'`,
+    '#718 Xóa tài khoản opens the existing deletion page with Back to Quản lý tài khoản');
+  check(await page.eval(`!${q('#delete-account-form')}`), '#718 the warning form waits for an explicit open');
+  await page.eval('history.back()');
+  await page.waitFor(`${q('#page-account-management')} && document.activeElement?.id === 'account-deletion-link'`,
+    '#718 Browser Back restores focus to Xóa tài khoản');
+  await leaveManagement(page);
+  await page.waitFor("document.activeElement?.id === 'account-management-link'", '#718 Back restores focus to Quản lý tài khoản');
+}
+
 async function accountSettingsGeometry(page) {
   return page.eval(`(() => {
     const region = document.querySelector('.vk-account-settings');
     const account = document.querySelector('#page-account');
     const edge = region.getBoundingClientRect();
     const rows = [
-      '#profile-privacy-link', '#account-email',
-      '#page-appearance-title', '#sign-out', '#account-deletion-settings-link',
+      '#profile-privacy-link', '#account-management-link',
+      '#page-appearance-title', '#sign-out',
     ].map(selector => region.querySelector(selector));
     const heading = region.querySelector('h2');
     const headingStyle = getComputedStyle(heading);
@@ -519,9 +605,10 @@ async function accountSettingsGeometry(page) {
     const canvas = document.createElement('canvas').getContext('2d');
     const color = value => { canvas.fillStyle = value; return canvas.fillStyle; };
     const palette = color(rootStyle.getPropertyValue('--vk-primary-container').trim());
-    const deletion = rows.at(-1);
-    const dangerLink = color(getComputedStyle(deletion).color) === color(rootStyle.getPropertyValue('--vk-error').trim()) &&
-      deletion.getBoundingClientRect().width === rows.at(-2).getBoundingClientRect().width;
+    // #718: email and deletion live in Quản lý tài khoản; Tài khoản has no error-coloured row.
+    const managedElsewhere = !region.querySelector('#account-email, #account-deletion-settings-link, #account-deletion-link') &&
+      ![...region.querySelectorAll('a, button')].some(node =>
+        color(getComputedStyle(node).color) === color(rootStyle.getPropertyValue('--vk-error').trim()));
     const fullWidthDividers = [...region.querySelectorAll(':scope > .vk-appearance-card, :scope > .vk-account-settings__session')]
       .filter(group => getComputedStyle(group).borderTopWidth === '1px' &&
         Math.abs(group.getBoundingClientRect().width - edge.width) <= 1).length === 2;
@@ -550,7 +637,7 @@ async function accountSettingsGeometry(page) {
     const matchingTitle = appearanceTitle.fontSize === headingStyle.fontSize && appearanceTitle.fontFamily === headingStyle.fontFamily;
     return {
       settingsFit, axisDelta, icons24: icons.every(icon => icon.width === 24 && icon.height === 24),
-      matchingTitle, choicesFit, inlineGroups, dangerLink, fullWidthDividers, capped,
+      matchingTitle, choicesFit, inlineGroups, managedElsewhere, fullWidthDividers, capped,
       overflow: Math.max(0, document.documentElement.scrollWidth - innerWidth),
     };
   })()`);
@@ -559,7 +646,7 @@ async function accountSettingsGeometry(page) {
 async function checkAccountSettingsGeometry(page, check, inline, context) {
   const geometry = await accountSettingsGeometry(page);
   check(geometry.settingsFit && geometry.axisDelta <= 1 && geometry.icons24 && geometry.matchingTitle &&
-    geometry.choicesFit && geometry.inlineGroups === (inline ? 3 : 0) && geometry.dangerLink &&
+    geometry.choicesFit && geometry.inlineGroups === (inline ? 3 : 0) && geometry.managedElsewhere &&
     geometry.fullWidthDividers && geometry.capped && geometry.overflow <= 1,
     `#602 ${context}: aligned settings and equal native segments fit (${JSON.stringify(geometry)})`);
 }
@@ -779,7 +866,7 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   await chooseAppearance(page, 'text', 150);
   await chooseAppearance(page, 'rail', 'compact');
   await page.waitFor(DARK_LARGE_COMPACT, 'real A account applies theme, text and rail from Tôi');
-  await page.waitFor(`${q('#profile-privacy-link')} && ${q('#account-email')}`, '#602 real account settings and email state');
+  await page.waitFor(`${q('#profile-privacy-link')} && ${q('#account-management-link')}`, '#602/#718 real account settings and the management entry');
   for (const [width, scale] of [[320, 200], [390, 100], [390, 150], [834, 100], [834, 150], [1440, 100]]) {
     const height = width === 834 && scale === 100 ? 1112 : width === 390 ? 844 : 900;
     await page.viewport(width, height);
@@ -807,7 +894,7 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   }
   await page.eval("document.documentElement.style.fontSize = ''");
   const { nodes } = await page.send('Accessibility.getFullAXTree');
-  check(['Quyền riêng tư', 'Xóa tài khoản'].every(name =>
+  check(['Quyền riêng tư', 'Quản lý tài khoản'].every(name =>
     nodes.some(node => node.role?.value === 'link' && node.name?.value === name)) &&
     ['Chế độ màu', 'Cỡ chữ', 'Thanh điều hướng'].every(name => nodes.some(node =>
       node.role?.value === 'radiogroup' && node.name?.value === name &&
@@ -850,9 +937,8 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   // The account shell mounts Logout before the profile and verified email reads
   // finish. Measure the same settled settings layout on both sides of dispatch.
   await page.waitFor(`${DARK_LARGE_COMPACT} && ${q('#sign-out')} && ${q('#page-appearance')} &&
-    ${q('#account-email .vk-account-setting-value')} &&
-    (${q('#view-profile-link')} || ${q('.vk-account-profile-note[role=status]')})`,
-    'member preferences, public address and verified email have settled after leaving Inbox');
+    ${q('#account-management-link')} && !document.querySelector('.vk-account-hero .vk-pending-read')`,
+    'member preferences and public address have settled after leaving Inbox');
   const logoutPath = '/api/v1/auth/session';
   const logoutRequests = captureRequest(page, 'DELETE', logoutPath);
   const logoutResponse = await holdAnswer(page, 'DELETE', logoutPath);
@@ -917,7 +1003,7 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
 
   console.log('Auth password: read-only verified email and OTP continuity:');
   await openAccount(page, base, 'active');
-  await page.waitFor(`${q('#account-email')}?.textContent.includes(${JSON.stringify(registrationEmail)})`, 'settings show the verified email');
+  await accountManagement(page, check, registrationEmail);
   const binding = await read(page, '/api/v1/auth/email');
   check(binding.status === 200 && binding.cache === 'no-store' && binding.data.verified_email === registrationEmail &&
     binding.data.principal_id === A.principal_id, 'private email is bound to the signed-in principal');
@@ -944,7 +1030,9 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
     titleA: '[Mẫu] Nháp tạo sau đăng ký', titleB: '[Mẫu] Nháp của tài khoản mã email' });
   await openAccount(other, base, 'active');
   await checkRetiredSettings(other, check);
+  await openManagement(other);
   await other.waitFor(`${q('#account-email')}?.textContent.includes(${JSON.stringify(email)})`, 'verified mailbox of B');
+  await leaveManagement(other);
   check((await signOut(other, base)).includes(204), 'account B signs out');
   await signIn(other, ctx, email);
   const returnedB = (await account(other)).body;
@@ -1121,9 +1209,12 @@ export async function accountDeletion(page, { args, check, openPage }) {
     await page.waitFor(q('.vk-document'), 'Reader before deletion');
     await openAccount(page, base, 'active');
     await ordinary('Active settings shows a link, without mounting proof controls');
-    check(await page.eval("Boolean(document.querySelector('#account-settings-title').parentElement.querySelector('#account-deletion-settings-link'))"),
-      'Active deletion entry belongs to the settings section');
-    await goToDeletion('#account-deletion-settings-link');
+    check(await page.eval("!document.querySelector('#account-deletion-settings-link, #account-deletion-link') && Boolean(document.querySelector('#account-settings-title').parentElement.querySelector('#account-management-link'))"),
+      '#718 Active settings has one management entry and no direct deletion row');
+    await page.click('#account-management-link');
+    await page.waitFor(q('#account-deletion-link'), '#718 deletion entry belongs to Quản lý tài khoản');
+    await ordinary('#718 Quản lý tài khoản mounts no proof controls before Xóa tài khoản');
+    await goToDeletion('#account-deletion-link');
     await page.click('#open-account-deletion');
     await page.waitFor(`document.activeElement?.id === 'account-deletion-title'`, 'explicit opening focuses the warning');
     for (const width of [320, 1440]) {
@@ -1152,6 +1243,9 @@ export async function accountDeletion(page, { args, check, openPage }) {
   while (Date.now() < deadline && db('SELECT count(*) FROM account_deletions') === '0') await sleep(150);
   await page.click('#check-account-deletion');
   await page.waitFor(contains('Tài khoản đã được xóa vĩnh viễn'), 'background retry committed on the App and status reconciled');
+  await page.eval('history.back()');
+  await page.waitFor(`${q('#page-account-management')} && ${q('#account-management-help')} && !${q('#account-deletion-link')}`,
+    '#718 Browser Back reaches Quản lý tài khoản as a guest, without member controls');
   await page.eval('history.back()');
   await page.waitFor(q(LOGIN), 'Browser Back returns from the dedicated mode to Account');
   await page.eval('history.back()');

@@ -177,7 +177,7 @@ R5 [#605](https://github.com/loveoverflowcom/vink/issues/605) chọn biến th�
 TextField cho Tôi, Reader, email và luồng xóa chuyên biệt. Cặp nền/chữ được xác
 định ở recipe chung để nhận biết field trên cả nền trang lẫn dialog. Chỉnh hồ sơ và các caller
 ngoài Auth vẫn dùng `FloatingTonal` hoặc variant hiện có. Reader giữ native `dialog` với CSS sheet.
-Điểm vào xóa Active thuộc Cài đặt. Hồ sơ đã đăng xuất và bị đình chỉ dùng liên kết hỗ trợ.
+Điểm vào xóa Active thuộc Quản lý tài khoản (`/toi?quan-ly=tai-khoan`, #718). Hồ sơ đã đăng xuất và bị đình chỉ dùng liên kết hỗ trợ.
 Chế độ `/toi?quan-ly=xoa` trong `Me` sở hữu mount của `AccountDeletion` qua các thay đổi
 standing để đọc lại biên nhận trên cùng trang. Session/AuthGate vẫn sở hữu kiểm tra epoch và
 ủy quyền. [LayoutSpec xóa tài khoản](account-deletion-design.md).
