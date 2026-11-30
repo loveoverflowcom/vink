@@ -433,9 +433,11 @@ async fn get_reader(
 async fn list_author_works(
     State(state): State<AppState>,
     Actor(actor): Actor,
+    headers: HeaderMap,
     RawQuery(raw): RawQuery,
 ) -> Result<Json<super::author_works::AuthorWorkList>, ApiError> {
     let owner = actor.ok_or(ApiError::Unauthenticated)?;
+    super::collections::check_read_principal(&headers, owner)?;
     let page = state
         .vink
         .search_author_works(Some(owner), super::drafts::query(raw.as_deref())?)

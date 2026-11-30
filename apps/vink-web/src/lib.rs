@@ -187,6 +187,8 @@ fn Chrome() -> impl IntoView {
                     <Route path=path!("/") view=Home ssr=SsrMode::Async />
                     <Route path=path!("/the/:slug") view=TagDetail ssr=SsrMode::Async />
                     <Route path=path!("/tac-pham/:id") view=Reader ssr=SsrMode::Async />
+                    <Route path=path!("/bo-suu-tap/:id") view=pages::collections::CollectionPage ssr=SsrMode::Async />
+                    <Route path=path!("/ban-viet/bo-suu-tap") view=pages::collections::owner::DeskCollections />
                     <Route path=path!("/ban-viet") view=DeskIndex />
                     <Route path=path!("/ban-viet/:id") view=DraftEditor />
                     <Route path=path!("/ban-viet/:id/kiem-duyet") view=pages::desk_review::LegacyDeskReview />

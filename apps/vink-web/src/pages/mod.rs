@@ -1,4 +1,5 @@
 mod author_discovery;
+pub(crate) mod collections;
 mod desk;
 pub(crate) mod desk_review;
 mod discovery;
@@ -376,6 +377,7 @@ fn PublicationContent(
                 })
             }}
         </Suspense>
+        <collections::ReaderCollections work=discussion_work.clone() />
         <discussion::ReaderDiscussion work_id=discussion_work />
         <discussion::ReaderAuthDialog host=reader_auth />
         </div>

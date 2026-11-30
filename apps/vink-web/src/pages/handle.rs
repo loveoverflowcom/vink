@@ -121,6 +121,7 @@ fn render_profile(
                         <super::saved_profile::PublicWorksSlot handle=author.handle.clone() />
                         {works_region(publications, has_public_works, continued, author.href, retry)}
                     </section>
+                    <super::collections::ProfileCollections handle=author.handle />
                 </article>
             }.into_any();
         }

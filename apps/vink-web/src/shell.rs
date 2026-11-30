@@ -70,7 +70,7 @@ fn segments(path: &str) -> Vec<&str> {
 
 /// The open draft editor: focused work, so the rail defaults to compact and the bar hides.
 fn editor_context(path: &str) -> NavContext {
-    let editor = matches!(segments(path)[..], ["ban-viet", _]);
+    let editor = matches!(segments(path)[..], ["ban-viet", id] if id != "bo-suu-tap");
     NavContext {
         compact_rail: editor,
         hide_bar: editor,

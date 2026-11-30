@@ -3009,3 +3009,69 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
 .vk-comment-format button { min-inline-size: 44px; padding-inline: .5em; }
 .vk-comment-format [data-format-action=bold] button { font-weight: bold; }
 .vk-comment-format [data-format-action=italic] button { font-style: italic; }
+
+/* Collections shares the Product Web typographic and action roles. */
+.vk-collections {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.vk-collections--page {
+  max-inline-size: var(--vk-measure);
+  margin-inline: auto;
+  margin-block: var(--vk-space-6);
+}
+.vk-collections--region {
+  margin-block: var(--vk-space-6);
+}
+.vk-collections__items {
+  display: grid;
+  gap: var(--vk-space-3);
+  padding-inline-start: var(--vk-space-6);
+}
+.vk-collections__items p {
+  margin-block: var(--vk-space-1);
+}
+.vk-collections__description {
+  white-space: pre-wrap;
+}
+.vk-collections__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--vk-space-2);
+}
+.vk-collections__actions :is(a, button) {
+  min-block-size: 44px;
+  max-inline-size: 100%;
+}
+.vk-collections--desk {
+  max-inline-size: 48rem;
+  margin-inline: auto;
+  margin-block: var(--vk-space-6);
+}
+.vk-collections__section {
+  margin-block: var(--vk-space-6);
+}
+.vk-collections__form {
+  display: grid;
+  gap: var(--vk-space-3);
+  justify-items: start;
+  margin-block: var(--vk-space-4);
+}
+.vk-collections__form > .vk-ui-field {
+  inline-size: min(100%, var(--vk-measure));
+}
+.vk-collections__member {
+  padding-block: var(--vk-space-1);
+}
+.vk-collections__member--dragging {
+  background: var(--vk-surface-container-high);
+}
+.vk-collections__grip {
+  cursor: grab;
+  margin-inline-end: var(--vk-space-2);
+  color: var(--vk-on-surface-variant);
+}
+.vk-collections__member-title {
+  font-weight: var(--vk-type-section-weight);
+}

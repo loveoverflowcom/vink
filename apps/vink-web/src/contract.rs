@@ -7,6 +7,7 @@
 
 use serde::{Deserialize, Serialize};
 pub mod author_works;
+pub mod collections;
 pub mod moderation;
 pub mod publication;
 
@@ -961,6 +962,7 @@ pub enum ApiError {
     HandleRefused(profile::HandleRefusal),
     /// `409 saved_works_limit_reached`: the Đã lưu list is full (D6). Nothing was written.
     SavedWorksLimit,
+    CollectionLimit,
     Invalid {
         field: Option<String>,
     },
@@ -1104,6 +1106,7 @@ impl ApiError {
                 None => Self::Unexpected { status },
             },
             (409, Some("saved_works_limit_reached")) => Self::SavedWorksLimit,
+            (409, Some("collection_limit_reached")) => Self::CollectionLimit,
             (409, Some("comments_closed")) => Self::CommentsClosed,
             (409, Some("target_unavailable")) => Self::TargetUnavailable,
             (409, Some("comment_removed")) => Self::CommentRemoved,

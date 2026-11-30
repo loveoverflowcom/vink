@@ -365,6 +365,7 @@ enum IdentityPhase {
     /// PUB-AUTHOR-WEB-01: the author's whole publication path with a second, granted moderator.
     EvaluatorMessage,
     PublicationAuthor,
+    Collections,
 }
 
 /// Starts the real `vink-identity` (email-code or native authority) on its own scratch database and runs
@@ -643,6 +644,42 @@ fn auth_web(
         IdentityPhase::EvaluatorMessage => evaluator_message::run(
             root, &app, admin_url, chrome, state, &outbox, &origin, &sock_dir,
         ),
+        IdentityPhase::Collections => {
+            let port = free_port()?;
+            let mut proxy = Command::new("node");
+            crate::env::clear_capabilities(&mut proxy);
+            proxy
+                .current_dir(root)
+                .args([
+                    "apps/vink-web/dev-server.mjs",
+                    crate::build::SPA_SCRATCH_SITE,
+                ])
+                .arg(port.to_string())
+                .arg(app.port.to_string());
+            let mut frontend = Guard(Some(proxy.spawn().map_err(|e| e.to_string())?));
+            crate::workflow::ready(&mut frontend, || {
+                std::net::TcpStream::connect(("127.0.0.1", port)).is_ok()
+            })?;
+            let mut envs = app.env.clone();
+            envs.extend([
+                (
+                    "VINK_E2E_APP_BIN".into(),
+                    app.binary(root, "vink-app").display().to_string(),
+                ),
+                (
+                    "VINK_COLLECTIONS_CSR".into(),
+                    format!("http://127.0.0.1:{port}"),
+                ),
+            ]);
+            smoke_with_env(
+                root,
+                &["--phase", "collections", "--outbox", &outbox],
+                chrome,
+                &origin,
+                state,
+                &envs,
+            )
+        }
         IdentityPhase::PublicationAuthor => {
             let mut envs = app.env.clone();
             envs.push((
@@ -958,11 +995,11 @@ pub fn verify_selected(report: &mut Report, env: &Env, plan: &Plan) -> bool {
                             _ => IdentityPhase::PasswordAuth,
                         },
                     ),
-                    Scenario::Publication | Scenario::EvaluatorMessage => {
-                        let phase = if *scenario == Scenario::Publication {
-                            IdentityPhase::PublicationAuthor
-                        } else {
-                            IdentityPhase::EvaluatorMessage
+                    Scenario::Publication | Scenario::EvaluatorMessage | Scenario::Collections => {
+                        let phase = match scenario {
+                            Scenario::Publication => IdentityPhase::PublicationAuthor,
+                            Scenario::Collections => IdentityPhase::Collections,
+                            _ => IdentityPhase::EvaluatorMessage,
                         };
                         publication_author(&root, &server, &url, &chrome, &state, phase)
                     }
@@ -976,7 +1013,11 @@ pub fn verify_selected(report: &mut Report, env: &Env, plan: &Plan) -> bool {
     if plan.scenarios.iter().any(|scenario| scenario.identity()) {
         drop_identity_scratch(&url);
     }
-    if plan.scenarios.contains(&Scenario::Publication) {
+    if plan
+        .scenarios
+        .iter()
+        .any(|s| matches!(s, Scenario::Publication | Scenario::Collections))
+    {
         let _ = crate::identity::sql(
             &url,
             &format!("DROP DATABASE IF EXISTS {PUBLICATION_DATABASE} WITH (FORCE)"),
