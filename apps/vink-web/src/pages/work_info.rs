@@ -15,15 +15,6 @@ use crate::ui::patterns::{CatalogFacts, TagSelector};
 
 /// A recovery card inside the article options (tags here, Công khai in `publication.rs`): the
 /// card paints the tone, so the shared notice inside drops its own padding and fill.
-/// The toolbar shows “Đã lưu” only when both text and tags are confirmed; then “Đã lưu thẻ”
-/// repeats it. Every other tag state stays visible beside the selector.
-fn echoes_toolbar(session: RwSignal<DraftSession>) -> bool {
-    session.with(|s| {
-        matches!(s.tag_status(), Some(TagStatus::Saved { .. }))
-            && matches!(s.text.status(), crate::desk_state::SaveStatus::Saved { .. })
-    })
-}
-
 pub(crate) const RECOVERY_CLASS: &str = "vk-editor-recovery [&>.vk-ui-notice]:p-0 [&>.vk-ui-notice]:bg-transparent [&>.vk-ui-notice]:text-inherit";
 
 /// The theme query field; “Ở lại” returns focus here when the author was choosing tags.
@@ -186,7 +177,7 @@ pub fn WorkInfo(
             TagStatus::Failed(failure) => view! {
                 <section class=RECOVERY_CLASS data-tone="error" data-testid="tag-failed" aria-label="Phục hồi lưu thẻ">
                     <InlineNotice tone=Tone::Error announce=Announce::Off
-                        title=super::desk::tag_status_label(&TagStatus::Failed(failure))
+                        title=super::desk::tag_status_label(&TagStatus::Failed(failure)).unwrap_or_default()
                         message=super::desk::tag_status_detail(&TagStatus::Failed(failure)) />
                     <div class="vk-notice__actions">
                         <Button variant=ButtonVariant::Text id="tags-retry" leading=IconName::Refresh
@@ -206,19 +197,21 @@ pub fn WorkInfo(
             aria-label="Dạng bài và chủ đề"
             id="work-info"
             data-testid="work-info"
+            // The truthful tag state for the save owner and tests, also when nothing is shown.
+            data-tag-status=move || status.get().map(|status| status.token())
         >
-            <div class="vk-work-info__heading flex flex-wrap items-baseline justify-between gap-x-vk-4 gap-y-vk-1 [min-inline-size:0] empty:hidden [&:has(>[data-redundant])]:hidden">
-                {move || status.get().map(|status| view! {
-                    <span
-                        class="vk-work-info__status text-[length:var(--vk-type-label-size)] [font-weight:var(--vk-type-label-weight)]"
+            // Confirmed tags are silent (#593 AC-12); unsaved, pending and problems stay visible.
+            {move || status.get().and_then(|status| {
+                super::desk::tag_status_label(&status).map(|label| view! {
+                    <p
+                        class="vk-work-info__status m-0 text-[length:var(--vk-type-label-size)] [font-weight:var(--vk-type-label-weight)]"
                         data-testid="tag-status"
                         data-status=status.token()
-                        data-redundant=move || echoes_toolbar(session).then_some("true")
                     >
-                        {super::desk::tag_status_label(&status)}
-                    </span>
-                })}
-            </div>
+                        {label}
+                    </p>
+                })
+            })}
             <Show when=loaded fallback=move || match tag_load.get() {
                 TagLoad::Failed(failure) => view! {
                     <section class=RECOVERY_CLASS data-tone="error" data-testid="tags-unavailable" aria-label="Không tải được thẻ">

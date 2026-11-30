@@ -1286,46 +1286,21 @@ fn Editor(draft: Draft) -> impl IntoView {
     let converting = RwSignal::new(false);
     let conversion_notice = RwSignal::new(None::<String>);
     let format_select_sync = RwSignal::new(0_u32);
-    let just_saved = RwSignal::new(false);
+    // Normal text autosave stays quiet (#593 AC-12). An edit the timer will send hides the
+    // readout for a grace period; a send the timer started shows progress only once slow.
+    let quiet_autosave = RwSignal::new(false);
     #[cfg(feature = "browser")]
-    type JustSavedTimer = Option<(i32, wasm_bindgen::closure::Closure<dyn FnMut()>)>;
-    #[cfg(feature = "browser")]
-    let just_saved_timer: StoredValue<JustSavedTimer, LocalStorage> = StoredValue::new_local(None);
-
-    let clear_just_saved = move || {
-        just_saved.try_set(false);
+    let quiet_send_timer: StoredValue<Option<TimeoutHandle>, LocalStorage> =
+        StoredValue::new_local(None);
+    let end_quiet_autosave = move || {
+        quiet_autosave.try_set(false);
         #[cfg(feature = "browser")]
-        just_saved_timer.try_update_value(|slot| {
-            if let Some((handle, _)) = slot.take() {
-                window().clear_timeout_with_handle(handle);
-            }
-        });
-    };
-    let arm_just_saved = move || {
-        clear_just_saved();
-        just_saved.try_set(true);
-        #[cfg(feature = "browser")]
-        {
-            use wasm_bindgen::JsCast;
-            let callback = wasm_bindgen::closure::Closure::<dyn FnMut()>::new(move || {
-                just_saved.try_set(false);
-            });
-            if let Ok(handle) = window().set_timeout_with_callback_and_timeout_and_arguments_0(
-                callback.as_ref().unchecked_ref(),
-                3000,
-            ) {
-                just_saved_timer.try_set_value(Some((handle, callback)));
-            }
+        if let Some(Some(timer)) = quiet_send_timer.try_update_value(Option::take) {
+            timer.clear();
         }
     };
     #[cfg(feature = "browser")]
-    on_cleanup(move || {
-        just_saved_timer.try_update_value(|slot| {
-            if let Some((handle, _)) = slot.take() {
-                window().clear_timeout_with_handle(handle);
-            }
-        });
-    });
+    on_cleanup(end_quiet_autosave);
 
     let reset_format_select = move || {
         format_select_sync.update(|n| *n = n.wrapping_add(1));
@@ -1354,13 +1329,10 @@ fn Editor(draft: Draft) -> impl IntoView {
             }
         }
     };
-    // A text or tag ACK has settled the session: show the brief saved mark, hand focus on from
-    // a vanished Save, and only then let a pending leave go.
+    // A text or tag ACK has settled the session: hand focus on from a vanished Save, and only
+    // then let a pending leave go. Success itself is silent (#593 AC-12).
     #[cfg(feature = "browser")]
-    let after_ack = move |saved_clean: bool, was_save_focused: bool| {
-        if saved_clean {
-            arm_just_saved();
-        }
+    let after_ack = move |was_save_focused: bool| {
         sync_save_slot_focus(was_save_focused, session, tag_load);
         settle_leave();
     };
@@ -1418,29 +1390,25 @@ fn Editor(draft: Draft) -> impl IntoView {
                 };
                 // The editor may have closed while the request was in flight.
                 let was_save_focused = active_element_id_is("save");
-                let mut saved_clean = false;
-                let applied = session.try_update(|s| {
-                    match outcome {
-                        Ok(saved) => s.text.save_succeeded(ticket, saved.version),
-                        Err(ApiError::VersionConflict { current_version }) => s
-                            .text
-                            .save_rejected(ticket, SaveRejection::Conflict { current_version }),
-                        Err(ApiError::Invalid { field }) if field.as_deref() == Some("title") => s
-                            .text
-                            .save_rejected(ticket, SaveRejection::Failed(Failure::InvalidTitle)),
-                        Err(error) => s
-                            .text
-                            .save_rejected(ticket, SaveRejection::Failed(failure(&error))),
-                    }
-                    saved_clean = !crate::desk_state::Guarded::has_unsaved(s);
+                let applied = session.try_update(|s| match outcome {
+                    Ok(saved) => s.text.save_succeeded(ticket, saved.version),
+                    Err(ApiError::VersionConflict { current_version }) => s
+                        .text
+                        .save_rejected(ticket, SaveRejection::Conflict { current_version }),
+                    Err(ApiError::Invalid { field }) if field.as_deref() == Some("title") => s
+                        .text
+                        .save_rejected(ticket, SaveRejection::Failed(Failure::InvalidTitle)),
+                    Err(error) => s
+                        .text
+                        .save_rejected(ticket, SaveRejection::Failed(failure(&error))),
                 });
                 if applied.is_some() {
-                    after_ack(saved_clean, was_save_focused);
+                    after_ack(was_save_focused);
                 }
             });
         }
         #[cfg(not(feature = "browser"))]
-        let _ = (request, work_id, reconcile, settle_leave, arm_just_saved);
+        let _ = (request, work_id, reconcile, settle_leave);
     };
     // Sends exactly the selection the ticket recorded. A lost answer is reconciled by the next
     // explicit save with the same expected version (TAG-PR-03 CHOICE-03), never resent here.
@@ -1462,7 +1430,6 @@ fn Editor(draft: Draft) -> impl IntoView {
                 use crate::tag_state::{Selection, TagRejection};
                 let outcome = crate::api::save_draft_tags(&id, &request).await;
                 let was_save_focused = active_element_id_is("save");
-                let mut saved_clean = false;
                 let applied = session.try_update(|s| {
                     let Some(tags) = s.tags.as_mut() else {
                         return;
@@ -1490,15 +1457,14 @@ fn Editor(draft: Draft) -> impl IntoView {
                             tags.save_rejected(ticket, TagRejection::Failed(failure(&error)))
                         }
                     }
-                    saved_clean = !crate::desk_state::Guarded::has_unsaved(s);
                 });
                 if applied.is_some() {
-                    after_ack(saved_clean, was_save_focused);
+                    after_ack(was_save_focused);
                 }
             });
         }
         #[cfg(not(feature = "browser"))]
-        let _ = (request, settle_leave, arm_just_saved);
+        let _ = (request, settle_leave);
     };
     let send = move |ticket: DraftTicket, reconcile: bool| {
         if let Some(text) = ticket.text {
@@ -1512,7 +1478,7 @@ fn Editor(draft: Draft) -> impl IntoView {
     let reconcile_after_failure =
         move || session.with_untracked(|s| matches!(s.text.status(), SaveStatus::Failed(_)));
     let save = move || {
-        clear_just_saved();
+        end_quiet_autosave();
         let reconcile = reconcile_after_failure();
         if let Some(ticket) = session.try_update(DraftSession::begin_save) {
             send(ticket, reconcile);
@@ -1522,7 +1488,7 @@ fn Editor(draft: Draft) -> impl IntoView {
         if title_composing.get_value() || body.is_composing() {
             return;
         }
-        clear_just_saved();
+        end_quiet_autosave();
         let reconcile = reconcile_after_failure();
         if let Some(ticket) = session
             .try_update(DraftSession::begin_manual_save)
@@ -1534,6 +1500,22 @@ fn Editor(draft: Draft) -> impl IntoView {
     #[cfg(feature = "browser")]
     {
         let params = use_params_map();
+        // A send the timer started stays quiet until slow. Focus on Save means the author is
+        // acting on it, so its pending state stays visible.
+        let quiet_send = move || {
+            end_quiet_autosave();
+            if active_element_id_is("save") {
+                return;
+            }
+            quiet_autosave.set(true);
+            let timer = set_timeout_with_handle(
+                move || {
+                    quiet_autosave.try_set(false);
+                },
+                QUIET_AUTOSAVE_SLOW,
+            );
+            quiet_send_timer.set_value(timer.ok());
+        };
         let candidate = Memo::new(move |_| {
             let edit = session.with(|s| s.text.autosave_edit())?;
             let scope = tab.profile_scope.get()?;
@@ -1561,10 +1543,29 @@ fn Editor(draft: Draft) -> impl IntoView {
                         return;
                     }
                     if let Some(ticket) = session.try_update(|s| s.text.begin_save()).flatten() {
+                        quiet_send();
                         send_text(ticket, key.2);
                     }
                 },
                 std::time::Duration::from_millis(1500),
+            );
+            if let Ok(timer) = timer {
+                on_cleanup(move || timer.clear());
+            }
+        });
+        // Each edit the timer will send restarts the grace. If the timer cannot send (open
+        // composition, leave dialog, unconfirmed account), “Chưa lưu” appears once it ends.
+        let waiting_edit = Memo::new(move |_| session.with(|s| s.text.autosave_edit()));
+        Effect::new(move |_| {
+            if waiting_edit.get().is_none() {
+                return;
+            }
+            quiet_autosave.set(true);
+            let timer = set_timeout_with_handle(
+                move || {
+                    quiet_autosave.try_set(false);
+                },
+                QUIET_AUTOSAVE_GRACE,
             );
             if let Ok(timer) = timer {
                 on_cleanup(move || timer.clear());
@@ -1704,12 +1705,6 @@ fn Editor(draft: Draft) -> impl IntoView {
             }
         });
         on_cleanup(move || guard.remove());
-        Effect::new(move |_| {
-            let dirty_or_pending = session.with(crate::desk_state::Guarded::has_unsaved);
-            if dirty_or_pending {
-                clear_just_saved();
-            }
-        });
     }
 
     let on_body_ready = Callback::new(move |()| {
@@ -1724,10 +1719,7 @@ fn Editor(draft: Draft) -> impl IntoView {
         }
         focus_last_field();
     });
-    let on_body_change = Callback::new(move |()| {
-        clear_just_saved();
-        edited();
-    });
+    let on_body_change = Callback::new(move |()| edited());
 
     let restore_format_focus = move || {
         #[cfg(feature = "browser")]
@@ -1808,7 +1800,7 @@ fn Editor(draft: Draft) -> impl IntoView {
         };
         conversion_notice.set(None);
         converting.set(true);
-        clear_just_saved();
+        end_quiet_autosave();
         let request = save_request(
             conversion.target_format,
             ticket.expected_version,
@@ -1849,7 +1841,6 @@ fn Editor(draft: Draft) -> impl IntoView {
                     }
                 }
                 converting.try_set(false);
-                let mut converted_clean = false;
                 let applied = session.try_update(|s| {
                     if s.text.in_flight() != Some(ticket) {
                         return false;
@@ -1866,7 +1857,6 @@ fn Editor(draft: Draft) -> impl IntoView {
                             .text
                             .save_rejected(ticket, SaveRejection::Failed(failure(error))),
                     }
-                    converted_clean = !crate::desk_state::Guarded::has_unsaved(s);
                     true
                 });
                 if applied != Some(true) {
@@ -1879,9 +1869,6 @@ fn Editor(draft: Draft) -> impl IntoView {
                     outline_open.set(false);
                     heading_menu_open.set(false);
                     body.apply_converted_document(conversion.target_format, &conversion.source);
-                    if converted_clean {
-                        arm_just_saved();
-                    }
                 } else if let Err(error) = &outcome {
                     let why = match error {
                         ApiError::VersionConflict { .. } => {
@@ -1901,7 +1888,7 @@ fn Editor(draft: Draft) -> impl IntoView {
             });
         }
         #[cfg(not(feature = "browser"))]
-        let _ = (request, work_id, arm_just_saved);
+        let _ = (request, work_id);
     };
 
     let jump_to_recovery = move |target: RecoveryTarget| {
@@ -1962,7 +1949,8 @@ fn Editor(draft: Draft) -> impl IntoView {
     // mutate the polite live region. The acknowledged version stays in optional detail.
     let slot_facts = Memo::new(move |_| {
         let tags_read = tag_load.get();
-        session.with(|s| SaveSlotFacts::from_session(s, tags_read))
+        let quiet = quiet_autosave.get();
+        session.with(|s| SaveSlotFacts::from_session(s, tags_read, quiet))
     });
     let slot_view = Memo::new(move |_| project_save_slot(&slot_facts.get()));
     let status = move || slot_facts.with(|f| f.text);
@@ -2021,7 +2009,6 @@ fn Editor(draft: Draft) -> impl IntoView {
             on:compositionstart=move |_| composing.set(true)
             on:compositionend=move |_| composing.set(false)
             data-outline-open=move || if outline_open.get() { "true" } else { "false" }
-            data-just-saved=move || if just_saved.get() { "true" } else { "false" }
             on:submit=move |event| {
                 event.prevent_default();
                 if convert_preview.with_untracked(Option::is_some) {
@@ -2253,7 +2240,6 @@ fn Editor(draft: Draft) -> impl IntoView {
                             on_input=move |input: vink_ui::TextInput| {
                                 title_composing.set_value(input.composing);
                                 if title.get_untracked() != input.value {
-                                    clear_just_saved();
                                     title.set(input.value);
                                     edited();
                                 }
@@ -3100,6 +3086,13 @@ impl SaveSlotAction {
     }
 }
 
+/// How long after the last edit the autosave timer (1.5 s) owns an unsaved change silently.
+#[cfg(feature = "browser")]
+const QUIET_AUTOSAVE_GRACE: std::time::Duration = std::time::Duration::from_millis(5000);
+/// An autosave send slower than this shows “Đang lưu”; quicker ones finish without a flash.
+#[cfg(feature = "browser")]
+const QUIET_AUTOSAVE_SLOW: std::time::Duration = std::time::Duration::from_millis(1200);
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct SaveSlotFacts {
     text: SaveStatus,
@@ -3108,10 +3101,15 @@ struct SaveSlotFacts {
     tags_read: TagLoad,
     tags_pending_newer: bool,
     first_send: bool,
+    /// The autosave timer owns the current text change: either an edit it will send soon or a
+    /// send it started that is not yet slow. Problems and explicit actions are never quiet.
+    quiet_autosave: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct SaveSlotView {
+    /// Empty when nothing needs the author: clean, tags still loading, or quiet autosave.
+    /// The live region stays mounted and `status_token` keeps the truthful state.
     status_text: String,
     status_token: &'static str,
     problem_kind: Option<&'static str>,
@@ -3120,7 +3118,7 @@ struct SaveSlotView {
 }
 
 impl SaveSlotFacts {
-    fn from_session(session: &DraftSession, tags_read: TagLoad) -> Self {
+    fn from_session(session: &DraftSession, tags_read: TagLoad, quiet_autosave: bool) -> Self {
         Self {
             text: session.text.status(),
             text_pending_newer: session.text.has_pending_newer_edits(),
@@ -3131,6 +3129,7 @@ impl SaveSlotFacts {
                 .as_ref()
                 .is_some_and(|t| t.has_pending_newer_selection()),
             first_send: session.text.acknowledged_version() <= 1,
+            quiet_autosave,
         }
     }
 }
@@ -3162,7 +3161,7 @@ fn sync_save_slot_focus(
         // to a different draft, and intervening edits may have changed the destination.
         let Some(next_action) = session.try_with_untracked(|s| {
             let tags_read = tag_load.try_get_untracked().unwrap_or(TagLoad::Loading);
-            project_save_slot(&SaveSlotFacts::from_session(s, tags_read)).action
+            project_save_slot(&SaveSlotFacts::from_session(s, tags_read, false)).action
         }) else {
             return;
         };
@@ -3218,7 +3217,19 @@ fn project_save_slot(facts: &SaveSlotFacts) -> SaveSlotView {
         _ => None,
     };
     let recover = |label, target| Recover { label, target };
+    // Normal text autosave of an acknowledged draft with confirmed tags shows nothing (#593
+    // AC-12): an edit waiting for the timer keeps its Save action, a quick send shows no
+    // progress. First Gửi, tag changes and every problem stay visible below.
+    let quiet = facts.quiet_autosave
+        && !facts.first_send
+        && matches!(facts.tags, Some(TagStatus::Saved { .. }));
     let (status_text, status_token, problem_kind, action) = match (&facts.text, &facts.tags) {
+        (SaveStatus::Saving, Some(TagStatus::Saved { .. })) if quiet => {
+            ("", "saving", None, SaveSlotAction::None)
+        }
+        (SaveStatus::Unsaved, Some(TagStatus::Saved { .. })) if quiet => {
+            ("", "unsaved", None, save)
+        }
         (SaveStatus::Saving, _) | (_, Some(TagStatus::Saving)) => {
             let first = facts.first_send && facts.text == SaveStatus::Saving;
             (
@@ -3301,10 +3312,12 @@ fn project_save_slot(facts: &SaveSlotFacts) -> SaveSlotView {
         (SaveStatus::Unsaved, _) | (_, Some(TagStatus::Unsaved)) => {
             ("Chưa lưu", "unsaved", None, save)
         }
+        // Success is silent: no readout, icon or announcement; the details keep the version.
         (SaveStatus::Saved { .. }, Some(TagStatus::Saved { .. })) => {
-            ("Đã lưu", "saved", None, SaveSlotAction::None)
+            ("", "saved", None, SaveSlotAction::None)
         }
-        (_, None) => ("Chưa lưu", "loading", None, SaveSlotAction::None),
+        // Saved text while tags load has nothing unsaved to report; a failed load is above.
+        (_, None) => ("", "loading", None, SaveSlotAction::None),
     };
     SaveSlotView {
         status_text: status_text.into(),
@@ -3315,10 +3328,10 @@ fn project_save_slot(facts: &SaveSlotFacts) -> SaveSlotView {
     }
 }
 
-/// The short state shown beside “Thông tin tác phẩm”.
-pub(crate) fn tag_status_label(status: &TagStatus) -> &'static str {
-    match status {
-        TagStatus::Saved { .. } => "Đã lưu thẻ",
+/// The short tag state shown in “Tùy chọn bài viết”; confirmed tags need no label (#593 AC-12).
+pub(crate) fn tag_status_label(status: &TagStatus) -> Option<&'static str> {
+    Some(match status {
+        TagStatus::Saved { .. } => return None,
         TagStatus::Unsaved => "Chưa lưu thẻ",
         TagStatus::Saving => "Đang lưu thẻ…",
         TagStatus::Conflict { .. } => "Thẻ đã đổi ở nơi khác",
@@ -3326,7 +3339,7 @@ pub(crate) fn tag_status_label(status: &TagStatus) -> &'static str {
             "Chưa xác nhận lưu thẻ"
         }
         TagStatus::Failed(_) | TagStatus::Refused(_) => "Thẻ chưa lưu được",
-    }
+    })
 }
 
 pub(crate) fn tag_status_detail(status: &TagStatus) -> String {
@@ -3418,6 +3431,7 @@ mod editor_presentation_tests {
             tags_read: TagLoad::Ready,
             tags_pending_newer: false,
             first_send: false,
+            quiet_autosave: false,
         }
     }
 
@@ -3437,9 +3451,13 @@ mod editor_presentation_tests {
     fn toolbar_summarizes_both_resources_and_keeps_versions_in_details() {
         let saved_tags = TagStatus::Saved { version: 2 };
         let text = SaveStatus::Saved { version: 7 };
-        assert_eq!(slot_view(text, Some(&saved_tags)).status_text, "Đã lưu");
+        assert_eq!(slot_view(text, Some(&saved_tags)).status_text, "");
         assert_eq!(slot_view(text, Some(&saved_tags)).status_token, "saved");
-        assert_eq!(slot_view(text, None).status_text, "Chưa lưu");
+        assert_eq!(
+            slot_view(text, None).status_text,
+            "",
+            "saved text while tags load reports nothing unsaved"
+        );
         assert_eq!(slot_view(text, None).status_token, "loading");
         assert_eq!(
             slot_view(text, Some(&TagStatus::Unsaved)).status_text,
@@ -3713,6 +3731,117 @@ mod editor_presentation_tests {
         );
     }
 
+    /// #593 AC-12: success is silent, but the state underneath stays truthful.
+    #[test]
+    fn clean_save_shows_no_readout_but_keeps_state_detail_and_focus_owner() {
+        let clean = project_save_slot(&facts(
+            SaveStatus::Saved { version: 4 },
+            Some(TagStatus::Saved { version: 2 }),
+        ));
+        assert_eq!(clean.status_text, "");
+        assert_eq!(clean.status_token, "saved");
+        assert_eq!(clean.action, SaveSlotAction::None);
+        assert!(clean.detail_text.contains("phiên bản 4 trên máy chủ"));
+        assert_eq!(tag_status_label(&TagStatus::Saved { version: 2 }), None);
+        assert_eq!(
+            tag_status_label(&TagStatus::Unsaved),
+            Some("Chưa lưu thẻ"),
+            "unsaved tags still name themselves"
+        );
+    }
+
+    /// Quiet autosave only covers text the timer owns; explicit and abnormal states stay visible.
+    #[test]
+    fn quiet_autosave_hides_only_normal_text_autosave() {
+        let saved_tags = Some(TagStatus::Saved { version: 2 });
+        let quiet = |text, tags: Option<TagStatus>, first_send| {
+            project_save_slot(&SaveSlotFacts {
+                first_send,
+                quiet_autosave: true,
+                ..facts(text, tags)
+            })
+        };
+
+        let waiting = quiet(SaveStatus::Unsaved, saved_tags.clone(), false);
+        assert_eq!(
+            (waiting.status_text.as_str(), waiting.status_token),
+            ("", "unsaved")
+        );
+        assert_eq!(
+            waiting.action,
+            SaveSlotAction::save_or_send(false),
+            "manual Lưu stays available while the timer waits"
+        );
+        assert!(waiting.detail_text.contains("chưa được lưu"));
+
+        let sending = quiet(SaveStatus::Saving, saved_tags.clone(), false);
+        assert_eq!(
+            (sending.status_text.as_str(), sending.status_token),
+            ("", "saving")
+        );
+        assert_eq!(
+            sending.action,
+            SaveSlotAction::None,
+            "no flashing pending button"
+        );
+
+        // The same states without the quiet window are announced as before.
+        let slow = project_save_slot(&facts(SaveStatus::Saving, saved_tags.clone()));
+        assert_eq!(slow.status_text, "Đang lưu");
+        assert!(matches!(
+            slow.action,
+            SaveSlotAction::Save { pending: true, .. }
+        ));
+        let blocked = project_save_slot(&facts(SaveStatus::Unsaved, saved_tags.clone()));
+        assert_eq!(blocked.status_text, "Chưa lưu");
+
+        // First Gửi is always explicit.
+        let first = quiet(SaveStatus::Unsaved, saved_tags.clone(), true);
+        assert_eq!(first.status_text, "Chưa lưu");
+        assert_eq!(first.action, SaveSlotAction::save_or_send(true));
+        let first_pending = quiet(SaveStatus::Saving, saved_tags.clone(), true);
+        assert_eq!(first_pending.status_text, "Đang lưu");
+
+        // Tag changes, tag loading and every problem ignore the quiet window.
+        for (text, tags, label) in [
+            (SaveStatus::Unsaved, Some(TagStatus::Unsaved), "Chưa lưu"),
+            (SaveStatus::Saving, Some(TagStatus::Saving), "Đang lưu"),
+            (SaveStatus::Unsaved, None, "Chưa lưu"),
+            (
+                SaveStatus::Failed(Failure::Network),
+                saved_tags.clone(),
+                "Chưa lưu được",
+            ),
+            (
+                SaveStatus::Failed(Failure::Offline),
+                saved_tags.clone(),
+                "Mất kết nối",
+            ),
+            (
+                SaveStatus::Conflict { server_version: 9 },
+                saved_tags.clone(),
+                "Xung đột",
+            ),
+            (
+                SaveStatus::Unsaved,
+                Some(TagStatus::Failed(Failure::Network)),
+                "Chưa lưu được",
+            ),
+            (
+                SaveStatus::Unsaved,
+                Some(TagStatus::Conflict {
+                    server_version: 3,
+                    stored: crate::tag_state::Selection::new(None, Vec::new()),
+                }),
+                "Xung đột",
+            ),
+        ] {
+            let view = quiet(text, tags.clone(), false);
+            assert_eq!(view.status_text, label, "{text:?} / {tags:?}");
+            assert_ne!(view.action, SaveSlotAction::None, "{text:?} / {tags:?}");
+        }
+    }
+
     #[test]
     fn compact_saved_status_keeps_only_the_acknowledged_version_in_detail() {
         let saved_tags = TagStatus::Saved { version: 1 };
@@ -3730,7 +3859,7 @@ mod editor_presentation_tests {
         session.save_succeeded(ticket, 8);
         assert_eq!(
             slot_view(session.status(), Some(&saved_tags)).status_text,
-            "Đã lưu"
+            ""
         );
         assert_eq!(
             text_detail(session.status(), false),

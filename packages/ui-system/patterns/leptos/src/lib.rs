@@ -488,6 +488,10 @@ pub fn AuthorWorkRow(
 /// The Editor R4 save bar: one live readout, the caller's save action and a native “Chi tiết
 /// lưu” disclosure for the server detail. Save authority stays in EditorSession and the body in
 /// CodeMirror; the bar owns no state.
+///
+/// Saving is quiet: an empty `status` shows no readout, icon or announcement, while the live
+/// region stays mounted for the next problem and `status_token` keeps the truthful state. Success
+/// has no icon of its own; only failures and conflicts carry one.
 #[component]
 pub fn EditorToolbar(
     #[prop(into)] status: Signal<String>,
@@ -497,6 +501,7 @@ pub fn EditorToolbar(
     #[prop(optional)] save_action: Option<ChildrenFn>,
 ) -> impl IntoView {
     let problem = move || status_problem.and_then(|value| value.get());
+    let quiet = move || status.with(String::is_empty).then_some("true");
     view! {
         <div class="vk-editor-toolbar flex flex-wrap items-center gap-y-vk-2 gap-x-vk-4 min-w-0">
             <div
@@ -504,20 +509,18 @@ pub fn EditorToolbar(
                 class="vk-save-slot flex flex-wrap items-center gap-vk-2 min-w-0"
                 data-status=move || status_token.get()
                 data-problem=problem
+                data-quiet=quiet
             >
                 <span class="vk-save-slot__readout inline-flex items-center gap-vk-2 min-w-0">
                     <Show when=move || {
-                        matches!(
-                            status_token.get().as_str(),
-                            "saved" | "failed" | "conflict"
-                        )
+                        quiet().is_none()
+                            && matches!(status_token.get().as_str(), "failed" | "conflict")
                     }>
                         <span class="vk-save-slot__icon inline-flex flex-none items-center" aria-hidden="true">
                             {move || {
                                 let token = status_token.get();
                                 let kind = problem();
                                 match token.as_str() {
-                                    "saved" => view! { <Icon name=IconName::Check size=IconSize::Small /> }.into_any(),
                                     "conflict" => view! { <Icon name=IconName::Warning size=IconSize::Small /> }.into_any(),
                                     "failed" if kind.as_deref() == Some("uncertain") => {
                                         view! { <Icon name=IconName::Warning size=IconSize::Small /> }.into_any()
@@ -536,6 +539,7 @@ pub fn EditorToolbar(
                         data-testid="save-status"
                         data-status=move || status_token.get()
                         data-problem=problem
+                        data-quiet=quiet
                     >
                         {move || status.get()}
                     </p>
