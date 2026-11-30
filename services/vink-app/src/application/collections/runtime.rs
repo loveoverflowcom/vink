@@ -171,6 +171,7 @@ pub struct OwnerCollection {
 pub struct OwnerMember {
     pub work: WorkId,
     pub available: bool,
+    pub title: Option<crate::domain::document::Title>,
 }
 
 pub struct PublicMember {

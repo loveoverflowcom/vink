@@ -122,42 +122,28 @@ fn MemberRow(
             })
         })
     });
-    let available = Memo::new(move |_| {
-        detail.with(|value| {
-            value
-                .as_ref()
-                .and_then(|value| position.get().and_then(|index| value.members.get(index)))
-                .is_some_and(|member| member.available)
-        })
-    });
     let size = Memo::new(move |_| {
         detail.with(|value| value.as_ref().map_or(0, |value| value.members.len()))
     });
-    let name = LocalResource::new(move || {
-        let principal = editor.principal.get_value();
-        let work = work.get_value();
-        let available = available.get();
-        async move {
-            if available {
-                api::draft_title(&principal, &work).await.ok()
-            } else {
-                None
-            }
-        }
-    });
     let title = Signal::derive(move || {
-        if !available.get() {
+        let Some(index) = position.get() else {
             return "Tác phẩm không khả dụng".into();
-        }
-        name.get().flatten().map_or_else(
-            || {
-                position.get().map_or_else(
-                    || "Tác phẩm".into(),
-                    |position| format!("Tác phẩm ở vị trí {}", position + 1),
+        };
+        detail.with(|value| {
+            value
+                .as_ref()
+                .and_then(|value| value.members.get(index))
+                .filter(|member| member.available)
+                .map_or_else(
+                    || "Tác phẩm không khả dụng".into(),
+                    |member| {
+                        member.title.as_deref().map_or_else(
+                            || format!("Tác phẩm ở vị trí {}", index + 1),
+                            display_title,
+                        )
+                    },
                 )
-            },
-            |name| display_title(&name).to_string(),
-        )
+        })
     });
     let move_by = move |delta| {
         if let Some(target) = position

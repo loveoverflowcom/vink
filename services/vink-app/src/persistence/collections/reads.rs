@@ -12,7 +12,7 @@ use crate::{
         collections::{Error, PublicView},
         ids::{CollectionId, PrincipalId, RevisionId, WorkId},
     },
-    persistence::discussion::read_snapshot,
+    persistence::{discussion::read_snapshot, postgres::title},
 };
 
 #[derive(sqlx::FromRow)]
@@ -50,18 +50,41 @@ pub(super) async fn owner_collection(
         return Err(CollectionError::Unauthenticated);
     }
     let row = owned_row(&mut tx, id, owner, false).await?;
-    let items: Vec<(Uuid, bool)> = sqlx::query_as(
-        "SELECT m.work_id, w.id IS NOT NULL AND (p.work_id IS NULL OR p.lifecycle = 'active') AS available
+    // The same owner title precedence as Bàn viết. Both title joins are fenced by
+    // owner and live-work availability. Neither reads document text.
+    let members = sqlx::query_as::<_, (Uuid, bool, Option<String>)>(
+        "SELECT m.work_id, live.id IS NOT NULL AS available,
+                coalesce(d.title, fallback.title) AS title
            FROM personal_collection_members m
-           LEFT JOIN works w ON w.id = m.work_id AND w.owner_id = $2
-           LEFT JOIN work_publications p ON p.work_id = w.id
-          WHERE m.collection_id = $1 ORDER BY m.position",
+           LEFT JOIN LATERAL (
+               SELECT w.id FROM works w LEFT JOIN work_publications p ON p.work_id = w.id
+                WHERE w.id = m.work_id AND w.owner_id = $2
+                  AND (p.work_id IS NULL OR p.lifecycle = 'active') LIMIT 1
+           ) live ON true
+           LEFT JOIN working_drafts d ON d.work_id = live.id
+           LEFT JOIN LATERAL (
+               SELECT r.title FROM revisions r
+                WHERE r.work_id = live.id AND d.work_id IS NULL
+                ORDER BY r.created_at DESC, r.id DESC LIMIT 1
+           ) fallback ON true
+          WHERE m.collection_id = $1 ORDER BY m.position LIMIT $3",
     )
-    .bind(id.as_uuid()).bind(owner.as_uuid()).fetch_all(&mut *tx).await.map_err(classify)?;
-    let member_ids = items
-        .iter()
-        .map(|(work, _)| WorkId::from_uuid(*work))
-        .collect();
+    .bind(id.as_uuid())
+    .bind(owner.as_uuid())
+    .bind(MAX_MEMBERS as i64 + 1)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(classify)?
+    .into_iter()
+    .map(|(work, available, stored_title)| {
+        Ok(OwnerMember {
+            work: WorkId::from_uuid(work),
+            available,
+            title: stored_title.as_deref().map(title).transpose()?,
+        })
+    })
+    .collect::<Result<Vec<_>, StoreError>>()?;
+    let member_ids = members.iter().map(|member| member.work).collect();
     let collection = row.restore(member_ids)?;
     let view = collection.owner_view(owner)?;
     tx.commit().await.map_err(classify)?;
@@ -74,13 +97,7 @@ pub(super) async fn owner_collection(
         order_version: view.order_version,
         requested_audience: view.requested_audience,
         review: view.review,
-        members: items
-            .into_iter()
-            .map(|(work, available)| OwnerMember {
-                work: WorkId::from_uuid(work),
-                available,
-            })
-            .collect(),
+        members,
     })
 }
 

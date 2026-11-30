@@ -141,12 +141,6 @@ mod owner {
         get(&path, principal).await
     }
 
-    pub(crate) async fn draft_title(principal: &str, id: &str) -> Result<String, ApiError> {
-        let draft: crate::contract::Draft =
-            get(&format!("/api/v1/drafts/{}", encode(id)), principal).await?;
-        Ok(draft.title)
-    }
-
     async fn get<T: serde::de::DeserializeOwned>(
         path: &str,
         principal: &str,

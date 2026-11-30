@@ -2,7 +2,7 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { holdAnswer } from './auth-browser-network.mjs';
-import { fill, HYDRATED } from './auth-smoke.mjs';
+import { EDITOR_READY, fill, HYDRATED } from './auth-smoke.mjs';
 import { defaultDocument } from './document.mjs';
 import { enter } from './publication-author-smoke.mjs';
 
@@ -100,6 +100,78 @@ async function documentAt(base, path) {
   return { status:reply.status, cache:reply.headers.get('cache-control'), html:await reply.text() };
 }
 
+function wasmTiming(page) {
+  return page.eval(`performance.getEntriesByType('resource')
+    .filter(entry => new URL(entry.name).pathname.endsWith('.wasm'))
+    .map(entry => ({ bytes:entry.encodedBodySize, transferBytes:entry.transferSize, durationMs:Math.round(entry.duration) }))`);
+}
+
+async function checkOwnerTitleBatch(author, { base, owner, work, check }) {
+  const name = 'Bộ kiểm tra tựa đề theo lô';
+  const receipt = await accepted(author, OWN, { method:'POST', principal:owner, key:randomUUID(),
+    body:{ name, description:null } }, 201);
+  const path = OWN + '/' + receipt.collection_id;
+  const add = id => accepted(author, path + '/commands', { method:'POST', principal:owner, key:randomUUID(),
+    body:{ command:'add', work_id:id } });
+  await add(work.id);
+
+  const reads = [];
+  const record = (event) => {
+    if (event.sessionId !== author.sessionId || event.method !== 'Network.requestWillBeSent') return;
+    const { request } = event.params;
+    const pathname = new URL(request.url).pathname;
+    if (request.method === 'GET' && (pathname === path || pathname.startsWith('/api/v1/drafts/'))) {
+      reads.push(pathname);
+    }
+  };
+  const open = async (expected) => {
+    await author.goto(base + DESK);
+    reads.length = 0;
+    await choose(author, name);
+    await author.waitFor(`[...document.querySelectorAll('${MEMBER}')].map(row => row.innerText).join() ===
+      ${JSON.stringify(expected.join())}`, 'the authorized detail renders all visible titles');
+    check(reads.length === 1 && reads[0] === path,
+      `owner detail at ${expected.length} visible rows makes one GET and zero per-work draft GETs`);
+  };
+
+  author.cdp.listeners.push(record);
+  try {
+    await open([HIDDEN]);
+
+    // Save through the actual editor, then verify the owner detail projects the
+    // new title when reopened. This also exercises draft save/return navigation.
+    const title = 'Tựa đề riêng lưu từ Editor';
+    await author.goto(base + '/ban-viet/' + work.id);
+    await author.waitFor(EDITOR_READY, 'real editor opens the collection member draft');
+    const before = await accepted(author, '/api/v1/drafts/' + work.id);
+    await fill(author, '#draft-title', title);
+    const paragraph = '\n\nKhổ thử được giữ nguyên.';
+    await author.typeInBody(paragraph);
+    await author.click('#save');
+    await author.waitStatus('saved');
+    const saved = await accepted(author, '/api/v1/drafts/' + work.id);
+    check(saved.version > before.version && saved.title === title &&
+      saved.document.source === before.document.source + paragraph,
+      'Editor saves the new Vietnamese title and exact paragraph to the real App');
+    await author.click('#back-to-desk');
+    await author.waitFor("location.pathname === '/ban-viet'", 'saved Editor returns to Bàn viết');
+
+    const more = [];
+    for (let index = 0; index < 12; index++) {
+      const member = `Mục trong lô số ${index + 1}`;
+      more.push(member);
+      await add((await draft(author, member)).id);
+    }
+    await open([title, ...more.slice(0, 11)]);
+    await choose(author, 'Trang tác phẩm sau');
+    await author.waitFor(`[...document.querySelectorAll('${MEMBER}')].map(row => row.innerText).join() ===
+      ${JSON.stringify(more[11])}`, 'thirteenth member renders from the same owner response');
+    check(reads.length === 1, 'moving to the second owner page issues no title or detail GET');
+  } finally {
+    author.cdp.listeners = author.cdp.listeners.filter(listener => listener !== record);
+  }
+}
+
 async function seatAdmin(page, principal) {
   execFileSync(process.env.VINK_E2E_APP_BIN, ['admin', 'add', principal, 'verify web #696 test-only admin'], { env:process.env, stdio:'pipe' });
   const automation = await accepted(page, '/api/v1/moderation/automation');
@@ -125,7 +197,11 @@ export async function collections(author, { args, check, openPage }) {
   const admin = await isolated();
   const guest = await isolated();
   const standalone = await isolated();
+  await author.send('Network.setCacheDisabled', { cacheDisabled:true });
+  await standalone.send('Network.setCacheDisabled', { cacheDisabled:true });
   const owner = await enter(author, ctx, 'collections-owner@example.test', 'Tác giả bộ sưu tập');
+  const firstHydrateWasm = await wasmTiming(author);
+  await author.send('Network.setCacheDisabled', { cacheDisabled:false });
   const reviewer = await enter(admin, ctx, 'collections-moderator@example.test', 'Người duyệt thử nghiệm');
   await seatAdmin(admin, reviewer);
   const ownHandle = await accepted(author, '/api/v1/me/handle');
@@ -258,6 +334,18 @@ export async function collections(author, { args, check, openPage }) {
     scenario:'collections-owner', boundary:'Product Web, App, Identity, PostgreSQL; real appearance controls',
     textScaleLane:'app-appearance-control', textScale:150,
   });
+  await author.eval("document.documentElement.style.fontSize = '200%'");
+  await author.waitFor("getComputedStyle(document.documentElement).fontSize === '32px'", '200% geometry stress');
+  check(await author.eval(`document.documentElement.scrollWidth <= innerWidth + 1 &&
+    [...document.querySelectorAll('.vk-collections__form input, .vk-collections__form textarea')].every(el => {
+      const rect = el.getBoundingClientRect();
+      return rect.left >= 0 && rect.right <= innerWidth + 1;
+    })`), 'owner edit reflows at 320 CSS px and 200% text');
+  await author.capture('collections-owner-mobile-dark-200', {
+    scenario:'collections-owner-stress', boundary:'Product Web browser DOM geometry override',
+    textScaleLane:'dom-override-geometry-only', textScale:200,
+  });
+  await author.eval("document.documentElement.style.removeProperty('font-size')");
   await author.viewport(1280, 1000);
 
   await choose(author, 'Gửi duyệt để công khai');
@@ -325,6 +413,7 @@ export async function collections(author, { args, check, openPage }) {
   check(await guest.eval(`!document.querySelector('${UI_CONTEXT}')`), 'closed context falls back to independent Reader');
 
   await choose(author, 'Gửi duyệt để công khai');
+  await author.waitFor("document.querySelector('[data-testid=collection-audience]')?.innerText.startsWith('Chờ kiểm duyệt')", 'edited metadata is pending before the reviewer concludes');
   await decide(admin, reviewer, id, 'reject', check);
   await choose(author, 'Tải lại trạng thái');
   await author.waitFor("document.querySelector('[data-testid=collection-audience]')?.innerText === 'Tên hoặc mô tả chưa được duyệt'", 'author sees real rejection');
@@ -337,6 +426,7 @@ export async function collections(author, { args, check, openPage }) {
   await author.waitFor("document.querySelector('main').innerText.includes('Bạn chưa có bộ sưu tập.')", 'owner list reload after delete');
   check((await request(author, OWN + '/' + id)).status === 404 && (await request(author, '/api/v1/drafts/' + hidden.id)).status === 200
     && (await request(guest, '/api/v1/works/' + first.id + '/publication')).status === 200, 'deleting a collection preserves its WorkIds and publication independently');
+  await checkOwnerTitleBatch(author, { base, owner, work:hidden, check });
   // Approved empty is a valid 200. More than one API page exercises cursor, sort and the
   // bounded browser load against a real database. The backend query plan is measured separately.
   const corpus = [];
@@ -373,9 +463,13 @@ export async function collections(author, { args, check, openPage }) {
     check(response.ok, 'warm profile list measurement reached the real App');
     samples.push(performance.now() - start);
   }
-  const wasm = await standalone.eval(`performance.getEntriesByType('resource').filter(e => e.name.endsWith('.wasm'))
-    .map(e => ({ bytes:e.encodedBodySize, durationMs:Math.round(e.duration) }))`);
-  console.log('Collections measurements (loopback, warm, 21 empty approved collections, 3 works initially, dev artifacts): ' +
-    JSON.stringify({ profileFirstPageMs:samples.map(ms => Math.round(ms * 10) / 10), standaloneWasm:wasm }));
+  const standaloneWasm = await wasmTiming(standalone);
+  const reopenedHydrateWasm = await wasmTiming(author);
+  check([firstHydrateWasm, standaloneWasm, reopenedHydrateWasm].every(records => records.length === 1) &&
+    [firstHydrateWasm, standaloneWasm].every(records => records[0].bytes > 0),
+    'Resource Timing records both WASM hosts with transferred payload in the cache-disabled cases');
+  console.log('Collections measurements (loopback, 21 empty approved collections, five warm list GETs, browser Resource Timing): ' +
+    JSON.stringify({ profileFirstPageMs:samples.map(ms => Math.round(ms * 10) / 10),
+      firstHydrateWasm, reopenedHydrateWasm, standaloneWasm }));
   console.log('Collections: real HTTP, App/Identity/PostgreSQL, Product Web SSR/hydration/CSR; admin conclusions were test verdicts.');
 }

@@ -83,6 +83,7 @@ pub enum Review {
 pub struct OwnerMember {
     pub work_id: String,
     pub available: bool,
+    pub title: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]

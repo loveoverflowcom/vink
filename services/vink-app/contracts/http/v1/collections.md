@@ -29,11 +29,12 @@ của lệnh ban đầu. Đọc detail để lấy trạng thái hiện tại.
 | `request_public` | `expected_metadata_version` |
 | `make_private` | — |
 
-Owner nhận `members` theo thứ tự với `{work_id,available}`. Các tham chiếu đã mất tác phẩm
-vẫn có thể đổi thứ tự hoặc bỏ khỏi bộ. Khi `available=false`, hiển thị mục không khả dụng.
-Lấy tiêu đề/bản nháp qua các API owner của tác phẩm cho các mục hợp lệ. Phản hồi Collections
-chỉ có tham chiếu. Chủ sở hữu có thể thêm tác phẩm đang còn sống, kể cả bản nháp, bài riêng tư
-và bài đang chờ xét duyệt. Mỗi cặp bộ/bài chỉ lưu một membership. Bỏ rồi thêm lại đưa bài về cuối.
+Owner nhận đủ tối đa 256 `members` theo thứ tự, gồm `{work_id,available,title?}`.
+Tựa đề dùng bản đang viết, hoặc revision mới nhất khi thiếu bản đang viết, cùng nguồn với
+Bàn viết. App lấy tựa đề và membership trong một câu truy vấn của snapshot owner, không kèm
+nội dung tác phẩm. Khi `available=false`, App bỏ trường `title` và Web hiển thị mục không
+khả dụng. Các tham chiếu này vẫn có thể đổi thứ tự hoặc bỏ khỏi bộ. Chủ sở hữu có thể thêm
+tác phẩm đang còn sống, kể cả bản nháp, bài riêng tư và bài đang chờ xét duyệt. Mỗi cặp bộ/bài chỉ lưu một membership. Bỏ rồi thêm lại đưa bài về cuối.
 
 Sau thay đổi thật, version metadata hoặc order tương ứng tăng. `applied=false` dùng
 cho thao tác vốn đã ở trạng thái yêu cầu. `review` có `idle`, `pending`, `approved`, `rejected`
