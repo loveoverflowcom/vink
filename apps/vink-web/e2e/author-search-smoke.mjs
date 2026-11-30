@@ -11,8 +11,7 @@ const INPUT = '#author-search-query';
 const HEADING = '#author-search-results-heading';
 const NOTE = '#author-search-note';
 const EMPTY = '#author-search-empty';
-const IN_WORKS = 'a#author-search-in-works';
-const CLEAR = 'a#author-search-clear';
+const CLEAR = '#author-search-query-clear';
 const ERROR = '#author-search-error';
 const LOADING = '#author-search-loading';
 const NOTICE = '#author-search-notice';
@@ -21,11 +20,9 @@ const SHIFT = 8; // CDP Input modifier bit
 const COPY = {
   suggestions: 'Tác giả đề xuất',
   matches: query => `Tác giả khớp “${query}”`,
-  empty: query => `Chưa có tác giả khớp “${query}”.`,
+  empty: 'Không tìm thấy tác giả',
   emptySuggestions: 'Chưa có tác giả đề xuất.',
-  hint: 'Thử bút danh khác, hoặc nhập chính xác @handle.',
-  inWorks: 'Tìm trong tác phẩm',
-  clear: 'Xóa tìm kiếm',
+  hint: 'Thử một từ khóa khác.',
   unavailable: 'Chưa tải được danh sách tác giả',
   retry: 'Thử lại',
   loading: 'Đang tìm tác giả…',
@@ -357,36 +354,29 @@ async function waitForPresentation(page, expression, label, presentation) {
   presentation(true, label);
 }
 
-async function emptyPresentation(page, base, presentation) {
+async function emptyPresentation(page, presentation) {
   await fill(page, INPUT, absentQuery);
   await enter(page);
   await page.waitFor(`${searchParam('q')} === ${JSON.stringify(absentQuery)}
     && ${q(EMPTY)} && ${HAS_ROWS} === 0`, 'search succeeds with zero matching authors');
-  const empty = await page.eval(textOf(EMPTY));
-  presentation(await page.eval(`${q(EMPTY)}.getAttribute('role') === 'status'`)
-    && empty.includes(COPY.empty(absentQuery)) && empty.includes(COPY.hint),
-    `S2 empty success has the query and hint (found ${JSON.stringify(empty)})`);
+  presentation(await page.eval(`${hasCopy(EMPTY + ' .vk-empty-state__title', COPY.empty)}
+    && ${hasCopy(EMPTY + ' .vk-empty-state__message', COPY.hint)}
+    && ${q(EMPTY + ' [role=status]')} && !${q(EMPTY + ' a')}
+    && ${q(EMPTY + ' img')}.getAttribute('alt') === ''`),
+    '#713 empty author search has one concise status, decorative artwork and no local actions');
 
-  const canSearchWorks = await page.eval(`Boolean(${q(IN_WORKS)})`);
-  presentation(await page.eval(hasCopy(IN_WORKS, COPY.inWorks)), 'S2 empty success offers Tìm trong tác phẩm');
-  if (canSearchWorks) {
-    await page.click(IN_WORKS);
-    await waitForPresentation(page, `location.pathname === '/' && ${searchParam('search')} === 'works'
-      && ${searchParam('q')} === ${JSON.stringify(absentQuery)}
-      && ${q('#public-query')}?.value === ${JSON.stringify(absentQuery)}`,
-      'S2 works search receives the same query', presentation);
-    await page.goto(base + queryUrl(absentQuery));
-    await page.waitFor(`${HYDRATED} && ${q(EMPTY)}`, 'return to the empty author query before clearing');
-  }
+  await page.click('#search-scope-works');
+  await waitForPresentation(page, `location.pathname === '/' && ${searchParam('search')} === 'works'
+    && ${searchParam('q')} === ${JSON.stringify(absentQuery)}
+    && ${q('#public-query')}?.value === ${JSON.stringify(absentQuery)}`,
+    '#713 Works chip receives the same query', presentation);
+  await page.click('#search-scope-authors');
+  await page.waitFor(q(EMPTY), 'return to the empty author query before clearing');
 
-  const canClear = await page.eval(`Boolean(${q(CLEAR)})`);
-  presentation(await page.eval(hasCopy(CLEAR, COPY.clear)), 'S2 empty success offers Xóa tìm kiếm');
-  if (canClear) {
-    await page.click(CLEAR);
-    await waitForPresentation(page, `location.search === '?search=authors' && ${hasCopy(HEADING, COPY.suggestions)}
-      && ${HAS_ROWS} === 12 && ${q(INPUT)}?.value === '' && document.activeElement === ${q(INPUT)}`,
-      'S2 clear returns to suggestions and focuses the author search field', presentation);
-  }
+  await page.click(CLEAR);
+  await waitForPresentation(page, `location.search === '?search=authors' && ${hasCopy(HEADING, COPY.suggestions)}
+    && ${HAS_ROWS} === 12 && ${q(INPUT)}?.value === '' && document.activeElement === ${q(INPUT)}`,
+    '#713 dock X returns to suggestions and focuses the author search field', presentation);
 }
 
 function unavailableAnswer(page, requestId) {
@@ -754,7 +744,12 @@ export async function authorSearch(page, { args, check, openPage, textContrast }
     && ${hasCopy(nameSelector, pen)} && !${q(nameSelector + ' mark')}`),
     'S6 exact @ query highlights the Handle and keeps the pen name plain');
 
-  await emptyPresentation(page, base, presentation);
+  const grouped = await fetch(base + '/?search=all&q=' + encodeURIComponent(pen));
+  const groupedHtml = await grouped.text();
+  check(grouped.status === 200 && (groupedHtml.match(/class="vk-author-search__row"/g) || []).length === 4
+    && groupedHtml.includes('id="search-more-authors"'),
+    '#713 grouped author SSR offers continuation when the real source returns more');
+  await emptyPresentation(page, presentation);
   await initialOutage(page, base, check, presentation);
 
   await fill(page, INPUT, pen);
@@ -842,9 +837,9 @@ export async function authorSearch(page, { args, check, openPage, textContrast }
 
   await page.viewport(390, 844);
   await page.goto(base + '/?search=all&q=' + encodeURIComponent('@' + currentAuthor));
-  await page.waitFor(`${HYDRATED} && ${q('#work-search-results-heading')}
+  await page.waitFor(`${HYDRATED} && ${q('#community-stream')}
     && ${q('#author-search-results-heading')} && ${action}?.textContent.trim() === 'Theo dõi'`,
-    '#677 signed-in Search All shows both groups and the author action');
+    '#713 signed-in Search All keeps the author action when works are empty');
   await page.eval(`document.documentElement.dataset.theme = 'dark';
     document.documentElement.style.fontSize = '200%'; document.fonts.ready`);
   await page.send('Emulation.setTouchEmulationEnabled', { enabled: true });

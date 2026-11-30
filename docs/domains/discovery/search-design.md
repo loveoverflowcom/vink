@@ -19,7 +19,7 @@ Search R3. Không thay theme authority, backend, editor hay Tôi.
 | CHOICE-09 | Ánh xạ trực tiếp tier semantic tại component/pattern owner; không thêm alias hoặc palette. | Search dùng field-container, public/draft link dùng surface-container-low, hover container; resume vẫn primary-container. |
 | CHOICE-03 | Primitive plain-tooltip nhỏ dùng chung, `TooltipIconButton` tại refresh và preview. | Rail giữ tooltip chuyên biệt nằm ngoài scroll owner; không migrate rail gây regression không cần thiết. |
 | CHOICE-04 | `SupportingDetails` native details/summary cho consumer cần detail như #101/#67. | Mở thêm chiều cao trong flow. Không đặt ở search; không yêu cầu Escape/focus-return của overlay. |
-| CHOICE-05 | Giữ một inventory thực gần heading/list; bỏ ListEnd dư. Khi query áp dụng, cùng vị trí trở thành một status kết quả. | Một dòng inventory hữu ích; caps12/100 là tối đa, không là tổng thư viện. Desk announce sau 700ms ngừng gõ, bỏ qua composition. |
+| CHOICE-05 | Giữ một inventory thực gần heading/list; bỏ ListEnd dư. Search Khám phá giữ thông báo trợ năng theo #713. | Caps12/100 là tối đa. Desk announce sau 700ms ngừng gõ, bỏ qua composition. |
 
 ## Cây vùng và trạng thái
 
@@ -70,9 +70,9 @@ hoặc khi q vẫn đang áp dụng. Mode Tác giả dùng cùng dock. Trang th�
 submit icon native. Các đích icon cân bằng quanh ô nhập, giữ target 48 CSS px, min-height 56 px,
 và mỗi lần chỉ báo focus ở shell của input hoặc ở đích icon. Forced colors dùng viền hệ thống.
 
-Query miss dùng WebP NoResults trong `EmptyState`. Một status chứa tiêu đề “Không tìm thấy tác
-phẩm” và dòng “Thử một từ khóa khác.” Khi dùng snapshot cũ, dòng hỗ trợ báo đó là bản đã tải.
-Link tonal bo tròn có icon người và nhãn “Tìm tác giả”, chuyển nguyên q trong href. X trong trường
+Query miss dùng WebP NoResults trong `EmptyState`. Từ [#713](https://github.com/loveoverflowcom/vink/issues/713),
+một status chứa tiêu đề theo phạm vi và dòng “Thử một từ khóa khác.” Khi dùng snapshot
+cũ, status báo đó là bản đã tải. Ba chip giữ q khi chuyển phạm vi. X trong trường
 là thao tác xóa q và cursor, giữ tag. Native href hoạt động trước hydrate. Hành động “Bỏ lọc thẻ”
 xử lý điều kiện lọc riêng. Trang kế rỗng, thẻ không khả dụng, corpus rỗng và lỗi tải có trạng thái riêng.
 

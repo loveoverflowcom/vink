@@ -60,9 +60,6 @@ fn SearchFixture() -> impl IntoView {
             <section class="vk-rep-preview__section" aria-label="Tác phẩm">
                 <div class="vk-rep-preview__choices">
                     <Heading level=HeadingLevel::H2 role=TypeRole::Title>"Tác phẩm"</Heading>
-                    <Show when=move || scope.get() == "all">
-                        <Button variant=ButtonVariant::Text on_press=move |_| scope.set("works")>"Xem tất cả"</Button>
-                    </Show>
                 </div>
                 <WorkCard title="Mưa tháng Mười một".into() author=author("Lục Bình", "luc-binh") href="#screen.reader/default" />
             </section>
@@ -73,9 +70,6 @@ fn SearchFixture() -> impl IntoView {
                     <Heading level=HeadingLevel::H2 role=TypeRole::Title>
                         {move || if q.with(|q| q.trim().is_empty()) { "Tác giả đề xuất" } else { "Tác giả" }}
                     </Heading>
-                    <Show when=move || scope.get() == "all">
-                        <Button variant=ButtonVariant::Text on_press=move |_| scope.set("authors")>"Xem tất cả"</Button>
-                    </Show>
                 </div>
                 <Show when=move || !author_error.get() || q.with(|q| q.trim().is_empty())
                     fallback=move || view! {

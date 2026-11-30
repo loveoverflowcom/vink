@@ -26,7 +26,8 @@ kể cả khi mở trực tiếp hoặc dùng Back. Chữ đang soạn và lựa
 
 ## Failure và phục hồi
 
-- Không kết quả vì query/tag khác kho công khai rỗng. Trạng thái có link xóa tìm/xóa lọc phù hợp.
+- Query miss đã xác nhận dùng X trong dock để xóa q. Link bỏ lọc vẫn phục hồi trạng thái thẻ.
+  Tất cả chỉ báo rỗng khi hai resource hiện tại cùng xác nhận không có kết quả.
   [DiscoveryFailure](../../../apps/vink-web/src/pages/discovery.rs) phân loại 422 cursor
   không dùng được để quay về trang đầu với cùng bộ lọc, 422 đầu vào để bỏ bộ lọc lỗi, và lỗi
   không tải được để thử lại. Catalog lỗi có link GET hoặc nút retry khi hydrate.

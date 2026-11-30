@@ -18,7 +18,7 @@ vẫn là mốc đối chiếu bố cục, chưa có signoff cho revision hoặc
 | Mục | Chọn | Chi tiết |
 | --- | --- | --- |
 | Điều hướng Khám phá | Tất cả / Đang theo dõi / Xếp hạng | Theo dõi vẫn cần feed bật và phiên đủ quyền. Xếp hạng chỉ dành cho tác giả và theo cờ đọc Reputation, mặc định tắt. Tìm và gợi ý tác giả nằm trong Search. |
-| Search | Tất cả / Tác phẩm / Tác giả | CHOICE-02 B của #676 đặt nhóm tác phẩm trước theo hành trình đọc. Mỗi nhóm giữ thứ tự từ nguồn và link “Xem tất cả” của mình. |
+| Search | Tất cả / Tác phẩm / Tác giả | CHOICE-02 B của #676 đặt nhóm tác phẩm trước theo hành trình đọc. Mỗi nhóm giữ thứ tự từ nguồn. [#713](https://github.com/loveoverflowcom/vink/issues/713) bỏ link ở tiêu đề và chỉ cho xem thêm ở cuối nhóm khi còn kết quả. |
 | P1=B (29/11) | Đánh giá cao có một bảng hiện hành | R1 cập nhật hàng chọn kỳ trong các artboard Rating cũ. Đang lên có Tuần này / Tháng này theo kỳ đang mở UTC+07. Bảng không có chip kỳ, giờ cập nhật hoặc bộ chọn lịch sử. |
 | P2=A (29/11) | Hồ sơ giữ khối Điểm Vink khi lỗi tạm thời | Thông báo gọn và Thử lại chỉ đọc điểm. Disabled, forbidden, not found, deleted ẩn toàn khối, kể cả sau retry. |
 | CHOICE-01 B của #676, delta #705 (30/11) | Hai ô metric lớn | Hai ô cùng chiều rộng ở desktop, cao tối thiểu 72 CSS px, bo theo token 20 ở ô thường và 28 ở ô được chọn. Ô được chọn dùng primary-container và chữ đậm. Đánh giá cao dùng huy chương từ registry, Đang lên dùng trending-up. Khi thiếu chiều ngang, xếp hai ô theo hàng dọc. |
@@ -38,8 +38,10 @@ Khám phá
   Search dock dưới hàng chế độ: Back · SearchField Bar (q, X)
     Phạm vi tìm kiếm: Tất cả | Tác phẩm | Tác giả
   Tất cả trong Search với q
-    Tác phẩm · Xem tất cả → WorkCard / tải / rỗng / lỗi và retry
-    Tác giả · Xem tất cả → avatar / tên / @handle / Follow / tải / rỗng / lỗi và retry
+    Tác phẩm → WorkCard · Xem thêm tác phẩm nếu còn kết quả
+    Tác giả → avatar / tên / @handle / Follow · Xem thêm tác giả nếu còn kết quả
+    Tải và lỗi (có retry) của từng nhóm hiển thị riêng
+    Cả hai nguồn xác nhận không khớp → Không tìm thấy kết quả · Thử một từ khóa khác.
   Tác phẩm → trang riêng, giữ bộ lọc và cursor tác phẩm
   Tác giả → trang riêng, cursor tác giả; q rỗng → Tác giả đề xuất
   Xếp hạng
@@ -59,7 +61,14 @@ Hồ sơ
   và desktop giữ shell đang có. Màu sáng/tối dùng token on-surface/primary-container
   cùng dấu hiệu chọn bằng chữ và hình học. Forced colors giữ focus/selection.
 - Trong Search, giữ một q và nguồn dữ liệu độc lập. Tất cả hiển thị tối đa bốn
-  hàng từ đầu mỗi nguồn. Khi q rỗng ở phạm vi Tất cả, dock giữ feed tác phẩm
+  hàng từ đầu mỗi nguồn. Link cuối nhóm xuất hiện khi có hàng chưa hiển thị
+  hoặc nguồn trả cursor tiếp. Link mở trang đầu của phạm vi đầy đủ, giữ q/ngữ cảnh
+  như chip và để pagination của trang đó tiếp nối. Không hiện dòng đếm kỹ thuật
+  trên giao diện Search. Một query miss đã xác nhận dùng artwork NoResults,
+  tiêu đề theo phạm vi và “Thử một từ khóa khác.” Khi hai nguồn cùng rỗng hiện
+  một trạng thái chung. Với một nhóm rỗng, tiếp tục hiển thị phần còn lại. Kết
+  quả đã tải, lỗi, thẻ không khả dụng và trang cursor rỗng có nghĩa và phục hồi
+  riêng. X trong ô tìm là thao tác xóa q. Khi q rỗng ở phạm vi Tất cả, dock giữ feed tác phẩm
   hoặc Đang theo dõi đang duyệt và không đọc nguồn tác giả. Tab Tác giả vẫn
   đề xuất khi q rỗng, giữ người chưa có bài và phân biệt người trùng bút danh bằng
   handle. Hàng tóm tắt giữ bút danh tối đa hai dòng và handle một dòng, với tên

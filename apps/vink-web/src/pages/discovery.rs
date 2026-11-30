@@ -1,10 +1,14 @@
 //! TAG-PR-06 page glue. Shared chips/bylines render facts; this module owns GET/URL/focus.
-use super::{ResponseStatus, focus_recovery};
+use super::{
+    ResponseStatus,
+    author_discovery::{AuthorSearch, AuthorSearchRead},
+    focus_recovery,
+};
 use crate::account::Session;
 use crate::api::{self, LoadError};
 use crate::contract::{PublicTagDto, TagDto, TagList, WorkCard, WorkList};
 use crate::discovery::{
-    ExploreContext, ExploreMode, ExploreQuery, FollowingAccess, SearchScope, author_search_href,
+    ExploreContext, ExploreMode, ExploreQuery, FollowingAccess, SEARCH_GROUP_LIMIT, SearchScope,
     requested_slug, tag_href,
 };
 use crate::public_reads;
@@ -46,8 +50,7 @@ fn focus_submitted_results(data: &leptos::web_sys::FormData, scope: SearchScope)
         use wasm_bindgen::JsCast;
         let (input_id, target_id) = match scope {
             SearchScope::Authors => ("author-search-query", "author-search-results-heading"),
-            SearchScope::All => ("public-query", "work-search-results-heading"),
-            SearchScope::Works => ("public-query", "community-stream"),
+            SearchScope::All | SearchScope::Works => ("public-query", "community-stream"),
         };
         let path = window().location().pathname().ok();
         let query = data.get("q").as_string().unwrap_or_default();
@@ -533,17 +536,13 @@ fn DiscoverShell(context: Memo<ExploreContext>, access: Memo<FollowingAccess>) -
             // Each URL owns its independent reads. A result from a dropped URL
             // has no mounted panel or focus intent to update.
             <For each=move || [content.get()] key=|context| context.href(None)
-                children=move |context| view! { <DiscoveryContent context clear=clear_search author_refresh /> } />
+                children=move |context| view! { <DiscoveryContent context author_refresh /> } />
         </div>
     }
 }
 
 #[component]
-fn DiscoveryContent(
-    context: ExploreContext,
-    clear: Callback<()>,
-    author_refresh: RwSignal<u64>,
-) -> AnyView {
+fn DiscoveryContent(context: ExploreContext, author_refresh: RwSignal<u64>) -> AnyView {
     let combined = context.scope == Some(SearchScope::All);
     let query_empty = context.query.q.trim().is_empty();
     if context.scope.is_none() {
@@ -558,28 +557,24 @@ fn DiscoveryContent(
     let works =
         matches!(context.scope, None | Some(SearchScope::Works)) || combined && !query_empty;
     let authors = context.scope == Some(SearchScope::Authors) || combined && !query_empty;
+    let author_read = authors.then(|| AuthorSearchRead::new(&context));
+    let combined_author_read = author_read.filter(|_| combined);
     let author_context = context.clone();
     view! {
         {combined.then(|| view! { <Title text="Tìm kiếm · Vink" /> })}
         {works.then(|| {
             let works = works_for(&context);
             let header = (!combined).then(|| work_header(context.clone(), works));
-            let scope_href = context.search_in(SearchScope::Works).href(None);
             view! {
                 {header.map(|heading| view! { <Suspense fallback=|| ()>{heading}</Suspense> })}
-                {combined.then(|| view! {
-                    <div class="vk-search-group-heading">
-                        <Heading id="work-search-results-heading" level=HeadingLevel::H2 role=TypeRole::Title attr:tabindex="-1">"Tác phẩm"</Heading>
-                        <a class="vk-ui-link" href=scope_href aria-label="Xem tất cả tác phẩm">"Xem tất cả"</a>
-                    </div>
-                })}
-                <WorkResults context works />
+                <WorkResults context works combined_author_read />
             }
         })}
-        {authors.then(|| view! {
-            <super::author_discovery::AuthorSearch context=author_context clear refresh=author_refresh />
+        {author_read.map(|read| view! {
+            <AuthorSearch context=author_context read refresh=author_refresh />
         })}
-    }.into_any()
+    }
+    .into_any()
 }
 
 #[component]
@@ -971,10 +966,19 @@ fn DiscoveryFilters(context: ExploreContext, search_open: Memo<bool>) -> impl In
     }
 }
 
+fn work_group_heading() -> impl IntoView {
+    view! {
+        <div class="vk-search-group-heading">
+            <Heading id="work-search-results-heading" level=HeadingLevel::H2 role=TypeRole::Title>"Tác phẩm"</Heading>
+        </div>
+    }
+}
+
 #[component]
 fn WorkResults(
     context: ExploreContext,
     works: Resource<(ExploreQuery, Result<WorkList, LoadError>)>,
+    #[prop(optional_no_strip)] combined_author_read: Option<AuthorSearchRead>,
 ) -> impl IntoView {
     let stream = NodeRef::<leptos::html::Section>::new();
     let combined = context.scope == Some(SearchScope::All);
@@ -1003,9 +1007,9 @@ fn WorkResults(
             }}
         </Suspense>
         <section node_ref=stream id="community-stream"
-            aria-label=(!combined).then_some("Tác phẩm khám phá")
-            aria-labelledby=combined.then_some("work-search-results-heading") tabindex="-1">
-            <Suspense fallback=|| view! {
+            aria-label=if combined { "Kết quả tìm kiếm" } else { "Tác phẩm khám phá" } tabindex="-1">
+            <Suspense fallback=move || view! {
+                {combined.then(work_group_heading)}
                 <crate::ui::PendingRead label="Đang tải kết quả…"
                     attr:aria-busy="true" attr:data-testid="discovery-loading" />
             }>
@@ -1016,9 +1020,12 @@ fn WorkResults(
                         match result {
                             Ok(list) => {
                                 let live = public_reads::follow_works(context.query.clone(), list);
-                                view! { <PublicResults context live /> }.into_any()
+                                view! { <PublicResults context live combined_author_read /> }.into_any()
                             }
-                            Err(error) => view! { <DiscoveryFailure context error on_retry=Callback::new(move |()| works.refetch()) /> }.into_any(),
+                            Err(error) => view! {
+                                {combined.then(work_group_heading)}
+                                <DiscoveryFailure context error on_retry=Callback::new(move |()| works.refetch()) />
+                            }.into_any(),
                         }
                     })
                 }}
@@ -1232,7 +1239,11 @@ fn FilterForm(
 }
 
 #[component]
-fn PublicResults(context: ExploreContext, live: public_reads::Live<WorkList>) -> AnyView {
+fn PublicResults(
+    context: ExploreContext,
+    live: public_reads::Live<WorkList>,
+    #[prop(optional_no_strip)] combined_author_read: Option<AuthorSearchRead>,
+) -> AnyView {
     let data = live.data;
     let refreshing = live.refreshing;
     let cached_unverified = live.cached_unverified;
@@ -1243,7 +1254,11 @@ fn PublicResults(context: ExploreContext, live: public_reads::Live<WorkList>) ->
     let works = Memo::new(move |_| {
         data.with(|list| {
             if combined {
-                list.works.iter().take(4).cloned().collect()
+                list.works
+                    .iter()
+                    .take(SEARCH_GROUP_LIMIT)
+                    .cloned()
+                    .collect()
             } else {
                 list.works.clone()
             }
@@ -1259,8 +1274,20 @@ fn PublicResults(context: ExploreContext, live: public_reads::Live<WorkList>) ->
         })
     });
     let continuation = Memo::new(move |_| data.with(|list| list.next_cursor.is_some()));
-    let show_inline_scope =
-        context.tag_page.is_some() || !context.query.q.is_empty() || !context.query.tags.is_empty();
+    let show_inline_scope = context.scope.is_none()
+        && context.query.q.is_empty()
+        && (context.tag_page.is_some() || !context.query.tags.is_empty());
+    let retained = move || cached_unverified.get() || refreshing.get() || failed.get();
+    let has_cursor = context.query.cursor.is_some();
+    let plain_group_empty = move || {
+        combined
+            && empty.get()
+            && !has_cursor
+            && !continuation.get()
+            && !unavailable_tag.get()
+            && !retained()
+    };
+    let more_href = StoredValue::new(context.search_in(SearchScope::Works).href(None));
     let list_context = context.clone();
     let page_context = context.clone();
     let empty_context = context.clone();
@@ -1268,9 +1295,15 @@ fn PublicResults(context: ExploreContext, live: public_reads::Live<WorkList>) ->
     let removed_context = context.clone();
     view! {
         {move || if let Some(rejection) = rejected.get() {
-            view! { <DiscoveryFailure context=rejected_context.clone() error=LoadError::Invalid(rejection) /> }.into_any()
+            view! {
+                {combined.then(work_group_heading)}
+                <DiscoveryFailure context=rejected_context.clone() error=LoadError::Invalid(rejection) />
+            }.into_any()
         } else if removed.get() {
-            view! { <DiscoveryFailure context=removed_context.clone() error=LoadError::NotFound /> }.into_any()
+            view! {
+                {combined.then(work_group_heading)}
+                <DiscoveryFailure context=removed_context.clone() error=LoadError::NotFound />
+            }.into_any()
         } else {
             let list_context = list_context.clone();
             let page_context = page_context.clone();
@@ -1279,6 +1312,7 @@ fn PublicResults(context: ExploreContext, live: public_reads::Live<WorkList>) ->
             let retry_context_cursor = context.query.cursor.is_some();
             view! {
                 <div id="public-collection" aria-busy=move || refreshing.get().to_string() data-refreshing=move || refreshing.get().to_string()>
+                    <Show when=move || combined && !plain_group_empty()>{work_group_heading()}</Show>
                     <crate::ui::RefreshProgress active=refreshing />
                     <Show when=move || failed.get()>
                         <div data-testid="public-refresh-failed"><InlineNotice tone=Tone::Warning
@@ -1293,7 +1327,7 @@ fn PublicResults(context: ExploreContext, live: public_reads::Live<WorkList>) ->
                             let filtered = has_tags || has_query;
                             // A page tail or unresolved tag never establishes an empty public corpus.
                             let continuation = continuation.get();
-                            let page_empty = !combined && (empty_context.query.cursor.is_some() || continuation);
+                            let page_empty = has_cursor || continuation;
                             let mut no_tags = empty_context.clone(); no_tags.query.tags.clear(); no_tags.query.cursor = None; no_tags.tag_page = None;
                             let show_clear_tags = has_tags && (empty_context.tag_page.is_none() || has_query || page_empty);
                             if unavailable_tag.get() {
@@ -1305,23 +1339,34 @@ fn PublicResults(context: ExploreContext, live: public_reads::Live<WorkList>) ->
                                 let clear_tags = show_clear_tags.then(|| view! {
                                     <a id="clear-public-tags" class=ButtonVariant::Tonal.classes() href=no_tags.href(None)>"Bỏ lọc thẻ"</a>
                                 });
-                                let retained = move || cached_unverified.get() || refreshing.get() || failed.get();
                                 if has_query && !page_empty {
-                                    let href = if empty_context.tag_page.is_some() {
-                                        author_search_href(&empty_context.query.q, None)
-                                    } else {
-                                        empty_context.search_in(SearchScope::Authors).href(None)
-                                    };
-                                    view! { <div data-testid="public-no-results">
-                                        <EmptyState artwork=EmptyArtwork::NoResults hook="vk-discovery-query-miss"
-                                            heading=HeadingLevel::H2 title="Không tìm thấy tác phẩm" announce=true
-                                            message=move || if retained() { "Kết quả này là bản đã tải." } else { "Thử một từ khóa khác." }>
+                                    if retained() {
+                                        view! { <div data-testid="public-retained-empty">
+                                            <p role="status">"Bản đã tải chưa có tác phẩm."</p>
                                             {clear_tags}
-                                            {(!combined).then(|| view! { <a id="find-authors-for-query" class=ButtonVariant::Tonal.classes() href=href>
-                                                <Icon name=IconName::PersonOutline /><span>"Tìm tác giả"</span>
-                                            </a> })}
-                                        </EmptyState>
-                                    </div> }.into_any()
+                                        </div> }.into_any()
+                                    } else if let Some(author_read) = combined_author_read {
+                                        view! {
+                                            <Suspense fallback=|| ()>
+                                                {move || author_read.confirmed_empty().then(|| view! {
+                                                    <div data-testid="search-all-no-results">
+                                                        <EmptyState artwork=EmptyArtwork::NoResults hook="vk-discovery-query-miss"
+                                                            heading=HeadingLevel::H2 title="Không tìm thấy kết quả" announce=true
+                                                            message="Thử một từ khóa khác." />
+                                                    </div>
+                                                })}
+                                            </Suspense>
+                                            {clear_tags}
+                                        }.into_any()
+                                    } else {
+                                        view! { <div data-testid="public-no-results">
+                                            <EmptyState artwork=EmptyArtwork::NoResults hook="vk-discovery-query-miss"
+                                                heading=HeadingLevel::H2 title="Không tìm thấy tác phẩm" announce=true
+                                                message="Thử một từ khóa khác.">
+                                                {clear_tags}
+                                            </EmptyState>
+                                        </div> }.into_any()
+                                    }
                                 } else {
                                     let message = match (page_empty, continuation, has_tags) {
                                         (true, true, _) => "Trang này chưa có tác phẩm; bạn có thể xem trang tiếp.",
@@ -1350,10 +1395,15 @@ fn PublicResults(context: ExploreContext, live: public_reads::Live<WorkList>) ->
                                 </ul></vink_patterns::TimeList>
                             }.into_any()
                         }}
-                        {(!combined).then(|| view! { <nav class="vk-public-pagination flex-wrap gap-vk-4 [margin-block:var(--vk-space-6)]" aria-label="Trang kết quả">
+                        // Continuation uses the same page that supplies the visible rows.
+                        <Show when=move || combined && !unavailable_tag.get()
+                            && data.with(|list| list.works.len() > SEARCH_GROUP_LIMIT || list.next_cursor.is_some())>
+                            <a id="search-more-works" class="vk-ui-link vk-search-more" href=more_href.get_value()>"Xem thêm tác phẩm"</a>
+                        </Show>
+                        {(!combined || retry_context_cursor).then(|| view! { <nav class="vk-public-pagination flex-wrap gap-vk-4 [margin-block:var(--vk-space-6)]" aria-label="Trang kết quả">
                             {
                                 let page_context = page_context.clone();
-                                move || data.with(|list| list.next_cursor.clone()).map(|cursor| {
+                                move || (!combined).then(|| data.with(|list| list.next_cursor.clone())).flatten().map(|cursor| {
                                     let mut next = page_context.clone(); next.query.cursor = Some(cursor);
                                     view! { <a id="public-next" class="vk-ui-link" href=next.href(None)>"Trang tiếp →"</a> }
                                 })
@@ -1763,17 +1813,8 @@ mod tests {
         assert!(filtered.contains("Thử một từ khóa khác."), "{filtered}");
         assert!(filtered.contains("/pkg/empty/vink-empty-no-results.webp"));
         assert!(!filtered.contains("Xóa tìm kiếm"), "{filtered}");
-        assert!(filtered.contains("id=\"find-authors-for-query\""));
-        assert!(filtered.contains(">Tìm tác giả</span>"), "{filtered}");
-        assert!(
-            filtered.contains("vk-ui-button--tonal") && filtered.contains("<svg"),
-            "{filtered}"
-        );
+        assert!(!filtered.contains("<a "), "{filtered}");
         assert!(!filtered.contains("“mưa”"), "{filtered}");
-        assert!(
-            filtered.contains("href=\"/?q=m%C6%B0a&amp;search=authors\""),
-            "{filtered}"
-        );
         assert!(!filtered.contains("Chưa có tác phẩm công khai."));
         let mut tag_only = context("", None);
         tag_only.query.tags.push("tho".into());
@@ -1823,7 +1864,8 @@ mod tests {
     fn retained_empty_keeps_refresh_failure_facts_and_removed_snapshot_has_no_art() {
         let stale = render(context("mưa", None), empty(), true, false);
         assert!(stale.contains("public-refresh-failed") && stale.contains("bản đã tải"));
-        assert!(stale.contains("Kết quả này là bản đã tải."), "{stale}");
+        assert!(stale.contains("Bản đã tải chưa có tác phẩm."), "{stale}");
+        assert!(!stale.contains("Không tìm thấy tác phẩm"), "{stale}");
         let removed = render(context("", None), empty(), false, true);
         assert!(!removed.contains("/pkg/empty/"));
         assert!(removed.contains("id=\"restart-public\""));
@@ -1878,7 +1920,7 @@ mod tests {
 
         let search_html = render(context("mua", None), list, false, false);
         assert!(
-            !search_html.contains("vk-public-scope vk-ui-visually-hidden"),
+            search_html.contains("vk-public-scope vk-ui-visually-hidden"),
             "{search_html}"
         );
         assert_eq!(
