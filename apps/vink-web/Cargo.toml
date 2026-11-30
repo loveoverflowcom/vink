@@ -44,7 +44,7 @@ web-sys = { version = "0.3.106", optional = true, features = [
     "IntersectionObserver", "IntersectionObserverEntry", "IntersectionObserverInit",
     "ResizeObserver", "HtmlDetailsElement", "NodeList", "Crypto", "AbortController", "AbortSignal",
     "MutationObserver", "MutationObserverInit", "ScrollIntoViewOptions", "ScrollLogicalPosition", "ScrollBehavior", "ScrollToOptions", "Performance", "VisibilityState", "RequestCache", "BroadcastChannel", "MessageEvent",
-    "Navigator", "Clipboard", "HtmlTextAreaElement",
+    "Navigator", "Clipboard", "HtmlTextAreaElement", "Selection", "Node",
 ] }
 js-sys = { version = "0.3.106", optional = true }
 wasm-bindgen-futures = { version = "0.4.79", optional = true }

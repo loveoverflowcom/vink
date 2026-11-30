@@ -295,9 +295,9 @@ vùng riêng, xác nhận gỡ, biên nhận chờ duyệt và thông báo đón
 
 ## Composer Markdown compact (#618)
 
-Nhận xét gốc và từng nhánh trả lời giữ một ô tonal hai dòng. Trường HTML hoạt động ngay khi Reader xuất hiện. Khi người viết chọn Định dạng, tải runtime Bàn viết. Nếu người viết đã quay lại gõ, đổi vùng chọn hoặc đang dùng IME trong khi chờ, giữ nguyên trường và chờ lần kích hoạt kế tiếp. Chỉ nâng cấp tại hành động chủ động. Giữ phiên nhập native có lịch sử chỉnh sửa cho đến khi gửi hoặc bắt đầu nháp mới.
+Nhận xét gốc và phản hồi dùng ô tonal gọn tự nở, Aa ở cuối ô và Gửi cạnh bên. Chọn chữ hoặc bấm Aa mở thanh neo gần composer; B/I/liên kết ở hàng chính, trích dẫn và danh sách trong mục thêm. Escape, bỏ chọn hoặc rời vùng đóng thanh. Trường HTML hoạt động ngay khi Reader xuất hiện. Tải runtime khi người viết yêu cầu định dạng; nếu đã gõ, tiếp tục dùng textarea hiện hữu và lệnh Markdown chung thay vì thay editor. Với nháp trống chưa chỉnh, có thể nâng cấp sang Comment preset sau khi kiểm lại owner/focus/IME.
 
-Thanh định dạng có năm nút đậm, nghiêng, liên kết, trích dẫn, danh sách. Enter xuống dòng. Gửi vẫn ở footer, xác thực trả về nháp. Khi đóng nhận xét, controller giữ nội dung và chỉ hiện phục hồi sao chép nếu có nháp; không mount editor cho đến khi mở lại. Khi đổi chủ sở hữu, giải phóng view và đọc lại nháp của controller. Nội dung đã gửi dùng renderer của Reader, heading hiển thị cỡ chữ nhận xét và ảnh chỉ hiện nhãn. Giữ inset tác giả, đường nối và vị trí phản hồi theo #616.
+Enter xuống dòng; xác thực trả về nháp. Khi đóng nhận xét, controller giữ nội dung và chỉ hiện phục hồi sao chép nếu có nháp; không mount editor cho đến khi mở lại. Khi đổi chủ sở hữu, giải phóng view và đọc lại nháp của controller. Nội dung đã gửi dùng renderer của Reader, heading hiển thị cỡ chữ nhận xét và ảnh chỉ hiện nhãn. Giữ inset tác giả, đường nối và vị trí phản hồi theo #616.
 
 ## Delta trạng thái đóng (#722)
 

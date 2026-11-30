@@ -7,6 +7,8 @@ import {
   applyInlineFormat as mdApplyInlineFormat,
   markdownExtension,
   compactMarkdown,
+  formatEdit,
+  type CommentFormat,
 } from './markdown';
 import { DocumentOutline } from './outline';
 
@@ -338,21 +340,10 @@ export function applyInlineFormat(handle: EditorHandle, kind: string): boolean {
   if (handle.destroyed || handle.format !== 'markdown' || handle.view.state.readOnly || isComposing(handle)) return false;
   if ((kind === 'quote' || kind === 'list') && handle.preset === 'comment') {
     const { view } = handle;
-    const { from, to } = view.state.selection.main;
-    const first = view.state.doc.lineAt(from);
-    const last = view.state.doc.lineAt(to > from ? to - 1 : to);
-    const prefix = kind === 'quote' ? '> ' : '- ';
-    const changes = [];
-    for (let n = first.number; n <= last.number; n++) {
-      changes.push({from: view.state.doc.line(n).from, insert: prefix});
-    }
-    const changeSet = view.state.changes(changes);
     const { anchor, head } = view.state.selection.main;
-    view.dispatch({
-      changes: changeSet,
-      selection: EditorSelection.single(changeSet.mapPos(anchor, 1), changeSet.mapPos(head, 1)),
-      userEvent: 'input.format',
-    });
+    const edit = formatEdit(view.state.doc.toString(), anchor, head, kind);
+    view.dispatch({changes: {from: edit.from, to: edit.to, insert: edit.insert},
+      selection: EditorSelection.single(edit.anchor, edit.head), userEvent: 'input.format'});
     handle.syncProgrammaticSelection();
     view.focus();
     return true;
@@ -379,5 +370,22 @@ export function jumpToHeading(handle: EditorHandle, from: number, expectedGenera
   });
   handle.syncProgrammaticSelection();
   view.focus();
+  return true;
+}
+
+/** Apply the same Comment commands without replacing a native editing session or its undo stack. */
+export function applyNativeCommentFormat(field: HTMLTextAreaElement, kind: string): boolean {
+  if (field.disabled || field.readOnly || !['bold', 'italic', 'link', 'quote', 'list'].includes(kind)) return false;
+  const start = field.selectionStart, end = field.selectionEnd;
+  const backwards = field.selectionDirection === 'backward';
+  const edit = formatEdit(field.value, backwards ? end : start, backwards ? start : end, kind as CommentFormat);
+  field.focus({preventScroll: true});
+  field.setSelectionRange(edit.from, edit.to);
+  if (!document.execCommand('insertText', false, edit.insert)) {
+    field.setSelectionRange(start, end, backwards ? 'backward' : 'forward');
+    return false;
+  }
+  field.setSelectionRange(Math.min(edit.anchor, edit.head), Math.max(edit.anchor, edit.head),
+    edit.anchor > edit.head ? 'backward' : 'forward');
   return true;
 }

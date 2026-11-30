@@ -74,6 +74,18 @@ try {
     assert.equal(state.doc.toString(), c.source, c.id);
   }
 
+  // The native and CodeMirror paths consume the same transformation, including Unicode and lines.
+  for (const [source, anchor, head, kind, expected] of [
+    ['Việt', 0, 4, 'bold', '**Việt**'],
+    ['**Việt**', 2, 6, 'bold', 'Việt'],
+    ['mưa', 0, 3, 'link', '[mưa]()'],
+    ['a\nb', 0, 3, 'quote', '> a\n> b'],
+    ['\na', 0, 0, 'list', '- \na'],
+  ]) {
+    const e = md.formatEdit(source, anchor, head, kind);
+    assert.equal(source.slice(0, e.from) + e.insert + source.slice(e.to), expected, kind);
+  }
+
   // Exercise the shared command with a real state/history. Browser tests cover DOM focus.
   for (const kind of ['bold', 'italic', 'link']) {
     const word = 'Vie\u0323\u0302t';

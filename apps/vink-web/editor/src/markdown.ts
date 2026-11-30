@@ -432,48 +432,44 @@ export function applyHeading(view: EditorView, level: number): boolean {
 }
 
 export function applyInlineFormat(view: EditorView, kind: 'bold' | 'italic' | 'link'): boolean {
-  if (view.composing || view.compositionStarted || view.state.readOnly) {
-    return false;
-  }
-  const { from, to } = view.state.selection.main;
-  const selected = view.state.sliceDoc(from, to);
-
-  if (kind === 'link') {
-    const wrapped = `[${selected}]()`;
-    const caret = selected.length > 0 ? from + wrapped.length - 1 : from + 1;
-    view.dispatch({
-      changes: { from, to, insert: wrapped },
-      selection: EditorSelection.cursor(caret),
-      userEvent: 'input.format',
-    });
-    view.focus();
-    return true;
-  }
-
-  const marker = kind === 'bold' ? '**' : '*';
-  const before = from >= marker.length ? view.state.sliceDoc(from - marker.length, from) : '';
-  const after = view.state.sliceDoc(to, to + marker.length);
-  if (before === marker && after === marker && from !== to) {
-    view.dispatch({
-      changes: [
-        { from: from - marker.length, to: from, insert: '' },
-        { from: to, to: to + marker.length, insert: '' },
-      ],
-      selection: EditorSelection.single(from - marker.length, to - marker.length),
-      userEvent: 'input.format',
-    });
-    view.focus();
-    return true;
-  }
-
-  const wrapped = `${marker}${selected}${marker}`;
-  const innerFrom = from + marker.length;
-  const innerTo = innerFrom + selected.length;
-  view.dispatch({
-    changes: { from, to, insert: wrapped },
-    selection: EditorSelection.single(innerFrom, innerTo),
-    userEvent: 'input.format',
-  });
+  if (view.composing || view.compositionStarted || view.state.readOnly) return false;
+  const { anchor, head } = view.state.selection.main;
+  const edit = formatEdit(view.state.doc.toString(), anchor, head, kind);
+  view.dispatch({changes: {from: edit.from, to: edit.to, insert: edit.insert},
+    selection: EditorSelection.single(edit.anchor, edit.head), userEvent: 'input.format'});
   view.focus();
   return true;
+}
+
+/** One Markdown command, expressed as a single replacement and resulting UTF-16 selection. */
+export type CommentFormat = 'bold' | 'italic' | 'link' | 'quote' | 'list';
+export interface FormatEdit { from: number; to: number; insert: string; anchor: number; head: number }
+
+export function formatEdit(doc: string, anchor: number, head: number, kind: CommentFormat): FormatEdit {
+  const from = Math.min(anchor, head), to = Math.max(anchor, head);
+  const selected = doc.slice(from, to);
+  if (kind === 'link') {
+    const insert = `[${selected}]()`;
+    const caret = selected.length ? from + insert.length - 1 : from + 1;
+    return {from, to, insert, anchor: caret, head: caret};
+  }
+  if (kind === 'bold' || kind === 'italic') {
+    const mark = kind === 'bold' ? '**' : '*';
+    if (from !== to && doc.slice(from - mark.length, from) === mark && doc.slice(to, to + mark.length) === mark) {
+      return {from: from - mark.length, to: to + mark.length, insert: selected,
+        anchor: from - mark.length, head: to - mark.length};
+    }
+    return {from, to, insert: mark + selected + mark,
+      anchor: from + mark.length, head: to + mark.length};
+  }
+  const first = from === 0 ? 0 : doc.lastIndexOf('\n', from - 1) + 1;
+  const lastPos = to > from ? to - 1 : to;
+  const endIndex = doc.indexOf('\n', lastPos);
+  const end = endIndex < 0 ? doc.length : endIndex;
+  const prefix = kind === 'quote' ? '> ' : '- ';
+  const starts = [first];
+  for (let i = first; i < end; i++) if (doc[i] === '\n') starts.push(i + 1);
+  const map = (pos: number) => pos + starts.filter(start => start <= pos).length * prefix.length;
+  return {from: first, to: end, insert: prefix + doc.slice(first, end).replace(/\n/g, '\n' + prefix),
+    anchor: map(anchor), head: map(head)};
 }

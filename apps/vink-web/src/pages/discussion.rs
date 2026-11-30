@@ -1489,7 +1489,7 @@ fn DiscussionComposer(
         <div class="vk-discussion-composer" data-status=move || controller.read().status(&key.get_value()).id()>
             <Show when=move || !is_closed.get()>
             {let context_id = context_id.clone(); let close_id = close_id.clone(); view! {
-            <FeedbackComposer id=id.clone() field=field.clone() intent=FeedbackIntent::Unspecified value state=action tonal=true
+            <FeedbackComposer id=id.clone() field=field.clone() intent=FeedbackIntent::Unspecified value state=action tonal=true compact=true
                 field_label=if is_reply { "Viết phản hồi" } else { "Viết nhận xét" }
                 field_description=is_reply.then_some(context_id.clone())
                 field_mode send_variant send_icon

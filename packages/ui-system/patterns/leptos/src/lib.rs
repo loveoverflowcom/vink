@@ -648,6 +648,9 @@ pub fn FeedbackComposer(
     /// Reader-only tonal recipe; other feedback consumers retain their current form.
     #[prop(optional)]
     tonal: bool,
+    /// Inline send layout for the Reader's compact discussion composer.
+    #[prop(optional)]
+    compact: bool,
     #[prop(optional, into)] field_label: Option<String>,
     /// The caller may describe the active reply target without changing the editor's name.
     #[prop(optional_no_strip)]
@@ -685,7 +688,7 @@ pub fn FeedbackComposer(
         .into()
     });
     view! {
-        <section class="vk-feedback-composer grid" class:vk-feedback-composer--tonal=tonal>
+        <section class="vk-feedback-composer grid" class:vk-feedback-composer--tonal=tonal class:vk-feedback-composer--compact=compact>
             {children.map(|header| header())}
             {intent.label().map(|label| view! { <Text role=TypeRole::Label>{label}</Text> })}
             {field.map(|field| field.run()).unwrap_or_else(|| view! { <TextArea id label described_by=field_description
@@ -693,8 +696,14 @@ pub fn FeedbackComposer(
                 rows=if tonal { 2 } else { 4 }
                 help=if tonal { "" } else { "Tối đa 4.000 ký tự, 200 dòng. Enter xuống dòng; chỉ gửi khi bấm nút." } /> }.into_any())}
             <Show when=move || tonal && !value.get().is_empty() && !comments_closed.get()><p class="vk-feedback-draft-note m-0 [padding-inline:6px]">"Rời trang có thể mất nháp."</p></Show>
+            <Show when=move || compact && tonal && !value.get().is_empty() && !comments_closed.get() && !show_alternative.get()>
+                <p class="vk-feedback-policy items-center gap-[6px] m-0 min-w-0">
+                    <Icon name=IconName::VerifiedUser size=IconSize::Small />
+                    <span>"Duyệt trước khi hiện công khai"</span>
+                </p>
+            </Show>
             <div class="vk-feedback-composer__footer flex flex-wrap items-center gap-vk-2 [padding-inline:4px] min-w-0">
-                <Show when=move || tonal && !value.get().is_empty() && !comments_closed.get() && !show_alternative.get()>
+                <Show when=move || !compact && tonal && !value.get().is_empty() && !comments_closed.get() && !show_alternative.get()>
                     <p class="vk-feedback-policy items-center gap-[6px] m-0 min-w-0">
                         <Icon name=IconName::VerifiedUser size=IconSize::Small />
                         <span>"Duyệt trước khi hiện công khai"</span>

@@ -24,6 +24,8 @@ export async function richDiscussion(page,{args,check,rootId,workId,browserConte
     const toolbar='.vk-compact-field:has(#root-composer) [data-format-action=';
     for(const [kind,label] of [['bold','Đậm'],['italic','Nghiêng'],['link','Liên kết'],['quote','Trích dẫn'],['list','Danh sách']]){
       const button=toolbar+kind+'] button';
+      if (!await page.eval("document.querySelector('.vk-compact-field:has(#root-composer) [role=group][aria-label=\"Định dạng nhận xét\"]')?.checkVisibility()")) await page.click(root+'-format');
+      if (kind === 'quote' && !await page.eval("document.querySelector('[data-format-action=quote]')?.checkVisibility()")) await page.click('.vk-compact-field:has(#root-composer) button[aria-label="Thêm định dạng"]');
       check(await page.eval('document.querySelector('+JSON.stringify(button)+').getAttribute("aria-label")')===label,'compact action '+label);
       await page.click(button);
       check((await source(root)).length>0,'command changes source '+kind);
@@ -170,7 +172,7 @@ export async function delayedCommentImport(page,{args,check,workId}) {
   await page.waitFor("document.documentElement.dataset.hydrated==='true' && document.querySelector('#root-composer-format')",'fresh document after prior editing session');
   const failed=await holdAnswer(page,'GET',path);
   await page.click(editor+'-format'); await failed.held(); await failed.finish(true);
-  await page.waitFor("document.querySelector('.vk-compact-field [role=status]')?.textContent.includes('Chưa tải')",'import failure feedback');
+  await page.waitFor("document.querySelector('.vk-compact-field [role=status]')?.textContent.includes('Chưa thể định dạng')",'import failure feedback');
   await page.typeAtEnd(editor,'Nháp khi tải lỗi');
   check(await page.eval("document.querySelector('#root-composer').value==='Nháp khi tải lỗi' && !document.querySelector('[data-vink-editor=comment]')"),'failed import leaves editable textarea');
 }

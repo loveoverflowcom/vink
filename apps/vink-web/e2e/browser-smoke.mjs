@@ -6341,6 +6341,26 @@ async function discussionReadingAndWrites(page) {
     await page.send('Fetch.disable');
     page.cdp.listeners = page.cdp.listeners.filter(item => item !== listener);
   }
+  // Selection opens Aa commands without replacing an already edited native session.
+  await page.eval(`(() => {
+    const field = document.querySelector('#root-composer');
+    window.vkNativeFormatOwner = field;
+    field.focus(); field.setSelectionRange(0, 3);
+    field.dispatchEvent(new MouseEvent('mouseup', {bubbles:true}));
+  })()`);
+  await page.waitFor(`document.querySelector('.vk-compact-field:has(#root-composer) [role=group][aria-label="Định dạng nhận xét"]')?.checkVisibility()`, 'selection opens native formatting');
+  await page.click('.vk-compact-field:has(#root-composer) [data-format-action=bold] button');
+  check(await page.eval(`document.querySelector('#root-composer') === window.vkNativeFormatOwner && document.querySelector('#root-composer').value === ${JSON.stringify('**' + (text + newer).slice(0,3) + '**' + (text + newer).slice(3))}`), 'native formatting retains its textarea and applies the selected command');
+  await page.capture('722-native-selection-toolbar', {target:'#root-composer', boundary:'real-local-postgresql-with-fixture-identity'});
+  const undoApplied = await page.eval("document.execCommand('undo')");
+  check(undoApplied && await page.eval(`document.querySelector('#root-composer')?.value === ${JSON.stringify(text + newer)}`), 'native DOM undo command restores pre-format source');
+  const redoApplied = await page.eval("document.execCommand('redo')");
+  check(redoApplied && await page.eval(`document.querySelector('#root-composer')?.value === ${JSON.stringify('**' + (text + newer).slice(0,3) + '**' + (text + newer).slice(3))}`), 'native DOM redo command restores formatting');
+  await page.key('z', page.mod);
+  await page.waitFor(`document.querySelector('#root-composer')?.value === ${JSON.stringify(text + newer)}`, 'native formatting keyboard undo');
+  await page.key('Escape');
+  check(await page.eval(`!document.querySelector('.vk-compact-field:has(#root-composer) [role=group][aria-label="Định dạng nhận xét"]')?.checkVisibility()`), 'Escape closes the formatting surface');
+
   // Simulate a final IME buffer update arriving before input/compositionend as policy closes.
   const closingDraft = text + newer + ' ơ';
   await page.eval(`(() => {
