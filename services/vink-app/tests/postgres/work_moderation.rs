@@ -2396,8 +2396,8 @@ async fn production_mock_never_applies_a_non_approve_verdict(pool: PgPool) {
     );
 }
 
-/// AC-03: a private withdrawal before the claim, and a human decision while the mock holds the
-/// claim, both keep the mock from publishing the revision.
+/// An in-flight evaluator and review snapshot lose authority when the author sets private.
+/// A human conclusion also keeps a leased worker from superseding that decision.
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
 async fn default_mock_never_publishes_after_withdrawal_or_human_decision(pool: PgPool) {
     use vink_app::domain::moderation::EvaluationRefusal;
@@ -2411,8 +2411,19 @@ async fn default_mock_never_publishes_after_withdrawal_or_human_decision(pool: P
     let r2 = snapshot(&app, work, "fence-snapshot", 1).await;
     let r2_id = Uuid::parse_str(&r2).unwrap();
 
-    // Withdrawn before the worker runs: the job is closed and nothing becomes public.
+    // The worker has already read the exact submitted snapshot and holds its lease.
     let generation = request_public(&app, work, &r2, 2, "fence-submit").await;
+    let in_flight = claim_job(&pool, "mock", 60, settings.default_scenario())
+        .await
+        .unwrap()
+        .unwrap();
+    let open_path = format!("/api/v1/moderation/works/{work}/revisions/{r2}/cases");
+    let (status, body) = post(&app, &open_path, admin, json!({})).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let case = json(&body)["case_id"].as_str().unwrap().to_owned();
+    let detail = format!("/api/v1/moderation/works/cases/{case}");
+    let (status, _, body) = call(&app, "GET", &detail, Some(admin), None, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
     let (status, body) = post(
         &app,
         &set_private_path(work),
@@ -2422,6 +2433,16 @@ async fn default_mock_never_publishes_after_withdrawal_or_human_decision(pool: P
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let generation = json(&body)["generation"].as_i64().unwrap();
+    let late_approval = scripted_outcome(&in_flight, settings.honoured_scenarios());
+    assert!(late_approval.is_some());
+    assert_eq!(
+        finish_job(&pool, "mock", &in_flight, late_approval, 0)
+            .await
+            .unwrap(),
+        JobOutcome::Stale
+    );
+    let (status, _, body) = call(&app, "GET", &detail, Some(admin), None, None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
     assert!(
         EvaluationWorker::pass(&pool, "mock", &settings)
             .await
