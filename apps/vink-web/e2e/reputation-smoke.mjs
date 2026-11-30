@@ -44,6 +44,169 @@ async function responsive(page, args, label) {
   );
 }
 
+
+async function rankingVisuals(page, args, check, view) {
+  for (const [width, theme, scale] of [
+    [1440, 'dark', '100'],
+    [1440, 'light', '100'],
+    [834, 'light', '100'],
+    [390, 'dark', '100'],
+    [320, 'light', '100'],
+    [1440, 'dark', '200'],
+    [390, 'light', '200'],
+    [320, 'dark', '200'],
+  ]) {
+    await page.viewport(width, 900);
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
+    await page.eval(`document.documentElement.dataset.theme = '${theme}';
+      document.documentElement.dataset.text = '${scale}';
+      window.scrollTo(0, 0);
+      document.fonts.ready`);
+    const expectColumns = width >= 834 && scale === '100';
+    const expectWeek = view === 'growth-week';
+    const expectGrowth = view !== 'rating';
+    const results = await page.eval(`(${inspectRanking})(${expectGrowth}, ${expectWeek}, ${expectColumns})`);
+    const scene = [view, width, theme, scale].join('-');
+    for (const [assertion, result] of Object.entries(results)) check(result, scene + ': ' + assertion);
+    const { data } = await page.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
+    writeFileSync(join(dirname(args.state), 'ranking-' + scene + '.png'), Buffer.from(data, 'base64'));
+  }
+  await page.viewport(1280, 800);
+  await page.eval('delete document.documentElement.dataset.text; delete document.documentElement.dataset.theme');
+}
+
+function inspectRanking(growth, week, wide) {
+  const [ratingTile, growthTile] = document.querySelectorAll('.vk-ranking-metrics a');
+  const tile = growth ? growthTile : ratingTile;
+  const otherTile = growth ? ratingTile : growthTile;
+  const [weekLink, monthLink] = document.querySelectorAll('.vk-ranking-period a');
+  const period = week ? weekLink : monthLink;
+  const otherPeriod = week ? monthLink : weekLink;
+  const header = document.querySelector('.vk-rep-board__header');
+  const list = document.querySelector('.vk-rep-board__list');
+  const sample = [...list.children].slice(0, 3);
+  const columns = [...header.children].slice(1);
+  const rect = (element) => element.getBoundingClientRect();
+  const style = (element) => getComputedStyle(element);
+  const near = (a, b) => Math.abs(a - b) <= 1;
+  const weight = (element) => Number(style(element).fontWeight);
+  const token = (element, name) => {
+    const probe = document.createElement('span');
+    probe.style.color = 'var(' + name + ')';
+    element.append(probe);
+    const color = style(probe).color;
+    probe.remove();
+    return color;
+  };
+  const luminance = (rgb) => rgb.match(/[\d.]+/g).slice(0, 3).reduce((sum, channel, index) => {
+    const value = Number(channel) / 255;
+    return sum + (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4) *
+      [0.2126, 0.7152, 0.0722][index];
+  }, 0);
+  const contrast = (ink, paper) => {
+    const colors = [luminance(ink), luminance(paper)].sort((a, b) => b - a);
+    return (colors[0] + 0.05) / (colors[1] + 0.05);
+  };
+  const first = sample[0];
+  const growthValue = first.querySelector('.vk-rep-growth');
+  const label = first.querySelector('dt');
+  const help = document.querySelector('#author-ranking-help');
+  const helpGroup = document.querySelector(growth ? '.vk-ranking-period' : '.vk-ranking-metrics');
+  const helpBox = rect(help);
+  const groupBox = rect(helpGroup);
+  return {
+    'one help control fits next to its mode-specific selector': document.querySelectorAll('#author-ranking-help').length === 1 &&
+      helpBox.left >= groupBox.right && helpBox.right <= innerWidth &&
+      helpBox.top < groupBox.bottom && helpBox.bottom > groupBox.top &&
+      document.getElementById(help.getAttribute('aria-describedby'))?.hidden === true,
+    'two equal metric tiles with selected shape and glyphs': !!tile && !!otherTile &&
+      near(rect(tile).width, rect(otherTile).width) &&
+      rect(tile).height >= 72 && rect(otherTile).height >= 72 &&
+      (!wide || near(rect(tile).top, rect(otherTile).top)) &&
+      style(tile).backgroundColor === token(tile, '--vk-primary-container') &&
+      style(tile).borderRadius === '28px' && style(otherTile).borderRadius === '20px' &&
+      style(tile).textDecorationLine === 'none' &&
+      tile.getAttribute('aria-current') === 'page' && !otherTile.hasAttribute('aria-current') &&
+      ratingTile.querySelector('[data-icon="military-tech"]') &&
+      growthTile.querySelector('[data-icon="trending-up"]') &&
+      contrast(style(tile).color, style(tile).backgroundColor) >= 4.5 ? true : false,
+    'period is neutral, lower emphasis, and Growth only': growth
+      ? !!period && !!otherPeriod &&
+        period.getAttribute('aria-current') === 'page' && !otherPeriod.hasAttribute('aria-current') &&
+        style(period).backgroundColor === token(period, '--vk-bg-inset') &&
+        style(otherPeriod).backgroundColor === 'rgba(0, 0, 0, 0)' &&
+        style(period).textDecorationLine === 'none' && style(period).borderTopWidth === '0px' &&
+        rect(period).height >= 44 && (!wide || rect(period).height < rect(tile).height) &&
+        weight(period) > weight(otherPeriod) &&
+        contrast(style(period).color, style(period).backgroundColor) >= 4.5
+      : !weekLink && !monthLink,
+    'one aligned header and semantic terms at both widths': columns.length === (growth ? 2 : 1) &&
+      (wide ? style(header).display === 'grid' && style(label).position === 'absolute'
+        : style(header).display === 'none' && style(label).position === 'static') &&
+      sample.every(row => {
+        const values = [...row.querySelectorAll('dd')];
+        return row.querySelector('dt').textContent === 'Điểm Vink' && values.length === columns.length &&
+          values.every((value, index) => style(value).fontVariantNumeric === 'tabular-nums' &&
+            (!wide || near(rect(value).right, rect(columns[index]).right) && style(value).textAlign === 'end'));
+      }),
+    'flat rows, 40px avatar, fixed rank track': sample.length === 3 &&
+      near(rect(first.querySelector('.vk-ui-avatar')).width, 40) &&
+      style(list).backgroundColor === 'rgba(0, 0, 0, 0)' &&
+      sample.every(row => style(row).backgroundColor === token(row, '--vk-bg-content') &&
+        style(row).borderRadius === '20px' && style(row).borderTopWidth === '0px' &&
+        near(rect(row.firstElementChild).right, rect(first.firstElementChild).right)),
+    'points remain legible and Growth is emphasized': growth
+      ? growthValue.textContent.startsWith('+') && growthValue.querySelector('[data-icon="trending-up"]') &&
+        weight(growthValue) > weight(first.querySelector('dd')) &&
+        contrast(style(growthValue).color, style(first).backgroundColor) >= 4.5 ? true : false
+      : weight(first.querySelector('dd')) === Number(style(first).getPropertyValue('--vk-type-section-weight')),
+    'viewport and each metric label fit': document.documentElement.scrollWidth <= innerWidth + 1 &&
+      [tile, otherTile].every(link => link.scrollWidth <= link.clientWidth + 1),
+  };
+}
+
+async function assertRankingKeyboard(page, check) {
+  const focusTab = `document.querySelector('.vk-ranking-metrics a:first-child').focus()`;
+  for (const media of [[], [{ name: 'forced-colors', value: 'active' }, { name: 'prefers-reduced-motion', value: 'reduce' }]]) {
+    await page.send('Emulation.setEmulatedMedia', { features: media });
+    await page.eval(focusTab);
+    await page.key('Tab');
+    check(await page.eval(`(() => {
+      const active = document.activeElement;
+      const ring = getComputedStyle(active);
+      const current = getComputedStyle(document.querySelector('.vk-ranking-metrics a[aria-current="page"]'));
+      const forced = matchMedia('(forced-colors: active)').matches;
+      return (!forced || current.outlineStyle === 'solid' && parseFloat(current.outlineWidth) >= 2) &&
+        active.matches('.vk-ranking-metrics a:last-child:focus-visible') &&
+        ring.outlineStyle === 'solid' && parseFloat(ring.outlineWidth) >= 2;
+    })()`), 'keyboard tab reaches Growth with visible focus');
+  }
+  await page.send('Emulation.setEmulatedMedia', { features: [] });
+}
+
+async function assertRankingHelpKeyboard(page, check, selector) {
+  const tip = 'document.querySelector("#author-ranking-help-tooltip")';
+  for (const [width, scale] of [[1280, '100'], [390, '200']]) {
+    await page.viewport(width, 800);
+    await page.eval('document.documentElement.dataset.text = ' + JSON.stringify(scale));
+    // Drain viewport resize before focusing. The production tooltip dismisses on resize.
+    await page.eval('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+    const lastChoice = 'document.querySelector(' + JSON.stringify(selector) + ')';
+    await page.eval(lastChoice + '.focus()');
+    check(await page.eval('document.activeElement === ' + lastChoice), 'last selector is focused at ' + width);
+    await page.key('Tab');
+    check(await page.eval('document.activeElement.id === "author-ranking-help"'),
+      'Tab reaches help after its selector group at ' + width);
+    await page.waitFor('!' + tip + '.hidden && getComputedStyle(' + tip + ').visibility === "visible"',
+      'keyboard focus shows ranking help at ' + width);
+    await page.key('Escape');
+    check(await page.eval(tip + '.hidden && document.activeElement.id === "author-ranking-help"'),
+      'Escape dismisses help without moving focus at ' + width);
+  }
+  await page.viewport(1280, 800);
+  await page.eval('delete document.documentElement.dataset.text');
+}
+
 export async function reputation(page, { args, check }) {
   const { base } = args;
   let phase = 'rating';
@@ -87,6 +250,28 @@ export async function reputation(page, { args, check }) {
       ),
       '100 distinct profile links',
     );
+    check(
+      await page.eval(`(() => {
+        const ranks = document.querySelectorAll('.vk-rep-board__rank');
+        const long = document.querySelector('.vk-rep-board a[href="/@rep-1"]');
+        return ranks[0].getBoundingClientRect().width === ranks[99].getBoundingClientRect().width &&
+          ranks[99].textContent === 'Hạng 100' &&
+          long?.getAttribute('aria-label').includes('người viết về những ngày mưa trên phố');
+      })()`),
+      '100 fits the rank track and a long author retains the complete accessible name',
+    );
+    const { root: { nodeId } } = await page.send('DOM.getDocument');
+    const { nodeId: rowId } = await page.send('DOM.querySelector', { nodeId, selector: '.vk-rep-board__row' });
+    const { nodes } = await page.send('Accessibility.getPartialAXTree', { nodeId: rowId });
+    check(nodes.some(node => node.role?.value === 'listitem') &&
+      nodes.some(node => node.role?.value === 'list'), 'ranking rows retain native list semantics');
+    const { nodeId: termId } = await page.send('DOM.querySelector', { nodeId, selector: '.vk-rep-board__values dt' });
+    const { nodes: termNodes } = await page.send('Accessibility.getPartialAXTree', { nodeId: termId });
+    check(termNodes.some(node => !node.ignored && node.name?.value === 'Điểm Vink'),
+      'visually hidden desktop term stays exposed to assistive technology');
+    await rankingVisuals(page, args, check, 'rating');
+    await assertRankingKeyboard(page, check);
+    await assertRankingHelpKeyboard(page, check, '.vk-ranking-metrics a:last-child');
     phase = 'growth';
     await page.eval("document.querySelector('.vk-ranking-metrics a[href*=growth]').focus()");
     await page.key('Enter');
@@ -98,6 +283,7 @@ export async function reputation(page, { args, check }) {
       await page.eval("document.querySelector('.vk-rep-board dd')?.textContent === '1.010'"),
       'same row includes real score',
     );
+    await rankingVisuals(page, args, check, 'growth-week');
     await page.click('nav[aria-label="Kỳ tăng trưởng"] a[href*="month"]');
     await page.waitFor(
       'document.querySelector(\'nav[aria-label="Kỳ tăng trưởng"] a[href*="month"][aria-current]\') && ' +
@@ -105,6 +291,8 @@ export async function reputation(page, { args, check }) {
         ' >= 20',
       'month ready',
     );
+    await rankingVisuals(page, args, check, 'growth-month');
+    await assertRankingHelpKeyboard(page, check, '.vk-ranking-period a:last-child');
     await responsive(page, args, 'growth');
     check(
       reads('growth').some((r) => r.path.endsWith('/growth/week')) &&
@@ -112,6 +300,19 @@ export async function reputation(page, { args, check }) {
         !reads('growth').some((r) => r.path.includes('/authors/')),
       'both Growth calendars without per-author reads',
     );
+
+    phase = 'history';
+    await page.eval('history.back()');
+    await page.waitFor(`document.querySelector('.vk-ranking-period a:first-child[aria-current="page"]') &&
+      ${rows} >= 20`, 'Back restores Growth/week');
+    await page.eval('history.forward()');
+    await page.waitFor(`document.querySelector('.vk-ranking-period a:last-child[aria-current="page"]') &&
+      ${rows} >= 20`, 'Forward restores Growth/month');
+    await page.click('.vk-rep-board li a');
+    await page.waitFor(profileReady, 'author link opens profile');
+    await page.eval('history.back()');
+    await page.waitFor(`document.querySelector('.vk-ranking-period a:last-child[aria-current="page"]') &&
+      ${rows} >= 20`, 'Back from author restores Growth/month');
 
     phase = 'profile';
     await page.goto(base + '/@rep-ten-cu', base + '/@rep-1');
@@ -188,8 +389,33 @@ export async function reputation(page, { args, check }) {
     await fill(page, '#pen-name', 'Độc giả Điểm Vink');
     await page.click('#pen-name-save');
     await page.waitFor(STANDING + " === 'active'", 'authenticated member');
+    // Registration and suspension invalidate open snapshots. Wait for the real
+    // worker's next refresh before exercising a single direct member board read.
+    const deadline = Date.now() + 45_000;
+    while (authorFixtureSql(`
+      SELECT NOT EXISTS (
+        SELECT FROM reputation_events WHERE kind IN ('work', 'comment', 'principal')
+      ) AND EXISTS (
+        SELECT FROM reputation_board_generations g
+        JOIN reputation_periods p USING (calendar, period)
+        CROSS JOIN reputation_statistics_state s
+        WHERE g.board = 'growth' AND g.calendar = 'month' AND NOT g.closed
+          AND p.ends_at > now() AND g.visibility = s.visibility AND NOT p.stale
+      )`,
+    ) !== 't') {
+      if (Date.now() >= deadline) throw new Error('Reputation worker did not refresh the member board');
+      await new Promise(resolve => setTimeout(resolve, 500));
+    }
     await page.goto(base + '/@rep-2');
     await page.waitFor(value + " === '1.010'", 'member sees public score');
+    await page.goto(base + ranking + '&board=growth&calendar=month');
+    await page.waitFor(`document.querySelector('.vk-ranking-period a:last-child[aria-current="page"]') &&
+      ${rows} >= 20`, 'authenticated member sees direct Growth/month');
+    check(
+      reads('member').filter(r => r.path.includes('/boards/')).length === 1 &&
+        reads('member').some(r => r.path.endsWith('/growth/month')),
+      'authenticated member reads only the requested board',
+    );
   } catch (error) {
     console.error(
       'Reputation phase',
