@@ -459,6 +459,77 @@ export function commentFormatState(doc: string, anchor: number, head: number): n
 export type CommentFormat = 'bold' | 'italic' | 'link' | 'quote' | 'list';
 export interface FormatEdit { from: number; to: number; insert: string; anchor: number; head: number }
 
+/** Comment-only toggle. Refuse ambiguous edits instead of corrupting surrounding markup. */
+export function commentFormatEdit(doc: string, anchor: number, head: number, kind: CommentFormat): FormatEdit | null {
+  if (kind !== 'bold' && kind !== 'italic') return formatEdit(doc, anchor, head, kind);
+  const from = Math.min(anchor, head), to = Math.max(anchor, head), reversed = anchor > head;
+  const bit = kind === 'bold' ? 1 : 2, name = kind === 'bold' ? 'StrongEmphasis' : 'Emphasis';
+  const runs: {from:number; to:number; openEnd:number; closeStart:number; open:string; close:string}[] = [];
+  commonmarkLanguage.parser.parse(doc).iterate({enter(node) {
+    if (node.name !== name) return;
+    const marks = node.node.getChildren('EmphasisMark');
+    if (marks.length < 2) return;
+    const first = marks[0], last = marks[marks.length - 1];
+    runs.push({from:node.from, to:node.to, openEnd:first.to, closeStart:last.from,
+      open:doc.slice(first.from, first.to), close:doc.slice(last.from, last.to)});
+  }});
+  const orient = (start:number, end:number) => reversed ? {anchor:end, head:start} : {anchor:start, head:end};
+  const inside = runs.filter(r => from >= r.openEnd && to <= r.closeStart)
+    .sort((a,b) => (a.to-a.from) - (b.to-b.from))[0];
+  const exact = runs.find(r => from === r.from && to === r.to);
+  const run = inside ?? exact;
+  if (run) {
+    const content = doc.slice(run.openEnd, run.closeStart);
+    if (from === to || run === exact || (from === run.openEnd && to === run.closeStart)) {
+      const start = from === to ? from - run.open.length : run.from;
+      const end = from === to ? start : start + content.length;
+      const candidate = doc.slice(0,run.from) + content + doc.slice(run.to);
+      if ((commentFormatState(candidate,start,end) & bit) !== 0) return null;
+      return {from:run.from, to:run.to, insert:content, ...orient(start,end)};
+    }
+    // An entire nested emphasis can travel with the selection, preserving that style.
+    let splitFrom = from, splitTo = to;
+    commonmarkLanguage.parser.parse(doc).iterate({enter(node) {
+      if (node.name !== 'Emphasis' && node.name !== 'StrongEmphasis') return;
+      const marks = node.node.getChildren('EmphasisMark');
+      if (marks.length >= 2 && node.from >= run.openEnd && node.to <= run.closeStart &&
+          marks[0].to === from && marks[marks.length - 1].from === to) {
+        splitFrom = node.from; splitTo = node.to;
+      }
+    }});
+    const prefix = doc.slice(run.openEnd, splitFrom), selected = doc.slice(splitFrom,splitTo), suffix = doc.slice(splitTo,run.closeStart);
+    // Refuse partial crossings through nested syntax instead of changing its meaning.
+    if (['*', '_', '`', '\\', '[', ']', '<', '>', '\n'].some(char => prefix.includes(char) || suffix.includes(char))) return null;
+    // CommonMark cannot enclose leading/trailing whitespace in emphasis delimiters.
+    const decorate = (text:string) => {
+      const core = text.trim(), offset = core ? text.indexOf(core) : text.length;
+      return {core, offset, text: core ? text.slice(0,offset) + run.open + core + run.close + text.slice(offset+core.length) : text};
+    };
+    const left = decorate(prefix), right = decorate(suffix);
+    const insert = left.text + selected + right.text, selectedStart = run.from + left.text.length;
+    const start = selectedStart + from - splitFrom, end = selectedStart + to - splitFrom;
+    const candidate = doc.slice(0,run.from) + insert + doc.slice(run.to);
+    const leftStart = run.from + left.offset + run.open.length;
+    const rightStart = selectedStart + selected.length + right.offset + run.open.length;
+    if ((commentFormatState(candidate,start,end) & bit) !== 0 ||
+        (left.core && (commentFormatState(candidate,leftStart,leftStart+left.core.length) & bit) === 0) ||
+        (right.core && (commentFormatState(candidate,rightStart,rightStart+right.core.length) & bit) === 0)) return null;
+    return {from:run.from, to:run.to, insert, ...orient(start,end)};
+  }
+  if (from === to) return formatEdit(doc,anchor,head,kind);
+  const overlaps = runs.filter(r => r.from < to && r.to > from);
+  if (overlaps.some(r => r.from < from || r.to > to)) return null;
+  let selected = doc.slice(from,to);
+  const removals = overlaps.flatMap(r => [[r.from-from,r.openEnd-from],[r.closeStart-from,r.to-from]])
+    .sort((a,b) => b[0]-a[0]);
+  for (const [a,b] of removals) selected = selected.slice(0,a) + selected.slice(b);
+  const mark = kind === 'bold' ? '**' : '*', insert = mark + selected + mark;
+  const start = from + mark.length, end = start + selected.length;
+  const candidate = doc.slice(0,from) + insert + doc.slice(to);
+  if ((commentFormatState(candidate,start,end) & bit) === 0) return null;
+  return {from,to,insert,...orient(start,end)};
+}
+
 export function formatEdit(doc: string, anchor: number, head: number, kind: CommentFormat): FormatEdit {
   const from = Math.min(anchor, head), to = Math.max(anchor, head);
   const selected = doc.slice(from, to);

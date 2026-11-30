@@ -379,10 +379,13 @@ pub(super) fn CompactField(
             {
                 return;
             }
+            failed.set(false);
             if active.get_untracked() {
                 handle.with_value(|view| {
                     if let Some(view) = view {
-                        view.apply_inline_format(kind);
+                        if !view.apply_inline_format(kind) {
+                            failed.set(true);
+                        }
                     }
                 });
             } else if native_ready.get_untracked() {
@@ -472,16 +475,7 @@ pub(super) fn CompactField(
                 #[cfg(not(feature = "browser"))]
                 let _ = event;
             }>
-            <div hidden=move || active.try_get().unwrap_or(false)><TextArea id label described_by=description value=native_value on_input=native_input
-                mode variant=FieldVariant::FloatingTonal rows=1 grow=true help="" /></div>
-            <span id=label_id class="vk-ui-visually-hidden">{label}</span>
-            <div id=rich_id node_ref=host class="vk-comment-editor" hidden=move || !active.try_get().unwrap_or(false)></div>
-            <div class="vk-comment-format" hidden=move || mode.try_get().unwrap_or(FieldMode::Disabled) != FieldMode::Editable>
-                <span aria-busy=move || loading.try_get().unwrap_or(false).to_string()>
-                    <Button id=activate_id variant=ButtonVariant::Text accessible_label="Định dạng nhận xét".to_string()
-                        expanded=Signal::derive(move || format_open.try_get().unwrap_or(false)) on_press=move |_| activate(false)>"Aa"</Button>
-                </span>
-                <div role="group" aria-label="Định dạng nhận xét" hidden=move || !format_open.try_get().unwrap_or(false)
+                <div class="vk-comment-toolbar" role="group" aria-label="Định dạng nhận xét" hidden=move || !format_open.try_get().unwrap_or(false)
                     on:mousedown=|event| event.prevent_default()>
                     {[("bold","Đậm","B",1_u8),("italic","Nghiêng","I",2_u8)].into_iter().map(|(kind,name,text,bit)| view! {
                         <span data-format-action=kind title=name>
@@ -505,6 +499,17 @@ pub(super) fn CompactField(
                         }).collect_view()}
                     </Show>
                 </div>
+            <div class="vk-compact-entry">
+            <div hidden=move || active.try_get().unwrap_or(false)><TextArea id label described_by=description value=native_value on_input=native_input
+                mode variant=FieldVariant::FloatingTonal rows=1 grow=true help="" /></div>
+            <span id=label_id class="vk-ui-visually-hidden">{label}</span>
+            <div id=rich_id node_ref=host class="vk-comment-editor" hidden=move || !active.try_get().unwrap_or(false)></div>
+            <div class="vk-comment-format" hidden=move || mode.try_get().unwrap_or(FieldMode::Disabled) != FieldMode::Editable>
+                <span aria-busy=move || loading.try_get().unwrap_or(false).to_string()>
+                    <Button id=activate_id variant=ButtonVariant::Text accessible_label="Định dạng nhận xét".to_string()
+                        expanded=Signal::derive(move || format_open.try_get().unwrap_or(false)) on_press=move |_| activate(false)>"Aa"</Button>
+                </span>
+            </div>
             </div>
             <Show when=move || failed.try_get().unwrap_or(false)><p role="status">"Chưa thể định dạng lúc này. Bạn vẫn có thể viết và gửi."</p></Show>
         </div>

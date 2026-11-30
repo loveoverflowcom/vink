@@ -8,6 +8,7 @@ import {
   markdownExtension,
   compactMarkdown,
   formatEdit,
+  commentFormatEdit,
   commentFormatState,
   type CommentFormat,
 } from './markdown';
@@ -350,6 +351,17 @@ export function applyInlineFormat(handle: EditorHandle, kind: string): boolean {
     view.focus();
     return true;
   }
+  if (handle.preset === 'comment' && (kind === 'bold' || kind === 'italic' || kind === 'link')) {
+    const {view} = handle, {anchor, head} = view.state.selection.main;
+    const edit = commentFormatEdit(view.state.doc.toString(), anchor, head, kind);
+    if (!edit) return false;
+    handle.syncProgrammaticSelection();
+    view.dispatch({changes:{from:edit.from,to:edit.to,insert:edit.insert},
+      selection:EditorSelection.single(edit.anchor,edit.head),userEvent:'input.format'});
+    handle.syncProgrammaticSelection();
+    view.focus();
+    return true;
+  }
   if (kind !== 'bold' && kind !== 'italic' && kind !== 'link') return false;
   handle.syncProgrammaticSelection();
   const ok = mdApplyInlineFormat(handle.view, kind);
@@ -380,7 +392,8 @@ export function applyNativeCommentFormat(field: HTMLTextAreaElement, kind: strin
   if (field.disabled || field.readOnly || !['bold', 'italic', 'link', 'quote', 'list'].includes(kind)) return false;
   const start = field.selectionStart, end = field.selectionEnd;
   const backwards = field.selectionDirection === 'backward';
-  const edit = formatEdit(field.value, backwards ? end : start, backwards ? start : end, kind as CommentFormat);
+  const edit = commentFormatEdit(field.value, backwards ? end : start, backwards ? start : end, kind as CommentFormat);
+  if (!edit) return false;
   field.focus({preventScroll: true});
   field.setSelectionRange(edit.from, edit.to);
   if (!document.execCommand('insertText', false, edit.insert)) {

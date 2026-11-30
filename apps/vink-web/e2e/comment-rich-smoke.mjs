@@ -203,6 +203,23 @@ export async function commentFormatState(page, {args, check}) {
   check(await page.eval(`document.querySelector('${bold}').getAttribute('aria-pressed') === 'false' &&
     document.querySelector('${italic}').getAttribute('aria-pressed') === 'false' &&
     !document.querySelector('${link}').hasAttribute('aria-pressed')`), 'native unformatted selection exposes toggle and action semantics');
+  for (const width of [320, 390]) for (const theme of ['light', 'dark']) for (const scale of [100, 200]) {
+    await page.viewport(width, 844);
+    await page.eval(`document.documentElement.dataset.theme=${JSON.stringify(theme)}; document.documentElement.style.fontSize=${JSON.stringify(scale+'%')}`);
+    await page.eval(`document.querySelector('${group} [role=group]').scrollIntoView({block:'center', inline:'nearest'})`);
+    const layout = await page.eval(`(() => {
+      const rect = s => document.querySelector(s).getBoundingClientRect();
+      const h=rect('#feedback-heading'), t=rect('${group} [role=group]'), f=rect('${root}'), send=rect('${root}-send'), label=rect('${root}-label'), aa=rect('${root}-format');
+      const overlap=(a,b)=>a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+      return {labelBox:label.toJSON(), aaBox:aa.toJSON(), labelCss:getComputedStyle(document.querySelector('${root}-label')).marginInlineEnd, heading:overlap(h,t), field:overlap(f,t), send:overlap(send,t), label:overlap(label,aa),
+        overflow:document.documentElement.scrollWidth > innerWidth + 1, toolbarTop:t.top, headingBottom:h.bottom};
+    })()`);
+    check(!layout.heading && !layout.field && !layout.send && !layout.label && !layout.overflow,
+      `#722 toolbar avoids heading, field and send ${width}/${theme}/${scale} (${JSON.stringify(layout)})`);
+    await page.capture(`722-toolbar-${width}-${theme}-${scale}`, {target:root,boundary:'real-reader-toolbar-geometry'});
+  }
+  await page.eval("delete document.documentElement.dataset.theme; document.documentElement.style.fontSize=''");
+  await page.viewport(390, 844);
   await page.eval(`document.querySelector('${bold}').scrollIntoView({block:'center',inline:'nearest'})`);
   await page.capture('722-native-format-before-390', {target:root, boundary:'real-reader-guest-before-touch-emulation'});
   await page.send('Emulation.setTouchEmulationEnabled', {enabled:true, maxTouchPoints:1});
@@ -216,6 +233,10 @@ export async function commentFormatState(page, {args, check}) {
   await page.capture('722-native-format-active-390', {target:root, boundary:'real-reader-guest-touch-emulation'});
   await page.eval(`(() => { const e = document.querySelector('${root}'); e.setSelectionRange(3,3); e.dispatchEvent(new Event('select',{bubbles:true})); })()`);
   check(await page.eval(`document.querySelector('${bold}').getAttribute('aria-pressed') === 'true'`), 'native caret inside bold remains pressed');
+  await page.click(bold);
+  check(await page.eval(`(() => { const e=document.querySelector('${root}'); return e.value==='mưa' && e.selectionStart===1 && e.selectionEnd===1 && document.querySelector('${bold}').getAttribute('aria-pressed')==='false'; })()`), 'native caret toggle unwraps the run and preserves caret');
+  await page.eval(`(() => { const e=document.querySelector('${root}'); e.setSelectionRange(0,3); e.dispatchEvent(new Event('select',{bubbles:true})); })()`);
+  await page.click(bold);
   await page.eval(`(() => { const e = document.querySelector('${root}'); e.setSelectionRange(e.value.length,e.value.length); e.dispatchEvent(new Event('select',{bubbles:true})); })()`);
   check(await page.eval(`document.querySelector('${bold}').getAttribute('aria-pressed') === 'false'`), 'native caret outside bold clears pressed');
   await page.eval(`(() => { const e = document.querySelector('${root}'); e.setSelectionRange(2,5); e.dispatchEvent(new Event('select',{bubbles:true})); })()`);
@@ -225,6 +246,12 @@ export async function commentFormatState(page, {args, check}) {
   check(await page.eval(`document.querySelector('${root}').value === '*mưa*' && document.querySelector('${italic}').getAttribute('aria-pressed') === 'true' && document.querySelector('${bold}').getAttribute('aria-pressed') === 'false'`), 'native italic updates its own pressed state');
   await page.click(italic);
   check(await page.eval(`document.querySelector('${root}').value === 'mưa' && document.querySelector('${italic}').getAttribute('aria-pressed') === 'false'`), 'native italic clears on toggle');
+  await page.eval(`(() => { const e=document.querySelector('${root}'); e.focus(); e.select(); })()`);
+  await page.send('Input.insertText', {text:'**abcd**'});
+  await page.eval(`(() => { const e=document.querySelector('${root}'); e.setSelectionRange(3,5); e.dispatchEvent(new Event('select',{bubbles:true})); })()`);
+  await page.click(bold);
+  check(await page.eval(`(() => { const e=document.querySelector('${root}'); return e.value==='**a**bc**d**' && e.selectionStart===5 && e.selectionEnd===7 && document.querySelector('${bold}').getAttribute('aria-pressed')==='false'; })()`), 'native partial toggle keeps outer segments formatted and selection intact');
+  check(await page.eval(`document.execCommand('undo') && document.querySelector('${root}').value === '**abcd**'`), 'native DOM Undo restores the prior partial-toggle source');
   await page.send('Emulation.setTouchEmulationEnabled', {enabled:false});
   await page.viewport(320, 800);
   await page.eval("document.documentElement.style.fontSize = '200%'");
@@ -261,8 +288,14 @@ export async function commentFormatState(page, {args, check}) {
   await page.key('ArrowRight');
   await page.click(root + '-format');
   check(await page.eval(`document.querySelector('${bold}').getAttribute('aria-pressed') === 'true'`), 'rich caret inside bold remains pressed after reopening Aa');
-  await page.eval("document.querySelector('#root-composer-rich .cm-content').focus()");
+  await page.click(bold);
+  check(await page.eval(`document.querySelector('${root}').value === 'mưa' && document.querySelector('${bold}').getAttribute('aria-pressed') === 'false'`), 'rich caret toggle unwraps the run');
+  await page.key('Home', 8);
+  await page.click(bold);
   await page.key('End');
   await page.click(root + '-format');
   check(await page.eval(`document.querySelector('${bold}').getAttribute('aria-pressed') === 'false'`), 'rich caret outside bold clears pressed after reopening Aa');
+  await page.eval("document.querySelector('a[href=\"/\"]').click()");
+  await page.waitFor("!document.querySelector('#root-composer')", 'Reader unmount');
+  check(await page.eval("document.querySelectorAll('[data-vink-editor=comment], .vk-discussion-reply-composer').length === 0"), 'Reader unmount releases the comment editor and owner');
 }
