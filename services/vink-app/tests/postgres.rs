@@ -298,6 +298,16 @@ async fn legacy_publication_fixture(pool: &PgPool) {
         .unwrap();
 }
 
+/// Add the body format expected by the current writer to a staged migration fixture.
+async fn legacy_comment_format_fixture(pool: &PgPool) {
+    sqlx::raw_sql(include_str!(
+        "../migrations/20261206000000_comment_body_format.sql"
+    ))
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
 /// The dev-seed sample. On a schema older than the canonical cutover this writes the rows exactly
 /// as binaries of that time did (retired `{schema_version, blocks}` shape, v1 content hash); the
 /// current runtime never reads that shape, so such tests check older migrations at SQL level.
