@@ -354,6 +354,7 @@ export async function commentKeyboardViewport(page, {args, check}) {
   await page.send('Input.insertText', {text:'Mưa trên phố'});
   await page.key('Home', 8);
   await page.waitFor("document.querySelector('.vk-comment-toolbar')?.checkVisibility()", 'selection toolbar');
+  await page.eval("new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))");
   const measure = await page.eval(`(() => {
     const rect = s => document.querySelector(s)?.getBoundingClientRect();
     const t=rect('.vk-compact-field:has(#root-composer) .vk-comment-toolbar'),

@@ -77,7 +77,7 @@ pub(super) fn CompactField(
     };
 
     #[cfg(feature = "browser")]
-    let (activate, command, selected, refresh) = {
+    let (activate, command, selected, refresh, reveal) = {
         use crate::editor::{
             BodyFormat, EditorPreset,
             bridge::{EditorHandle, MountOptions},
@@ -220,6 +220,40 @@ pub(super) fn CompactField(
             };
             format_active.try_set(bits);
         };
+        // Opening the toolbar can move the focused editor behind the mobile navigation.
+        // Measure once after layout and scroll only the obscured amount, never on typing.
+        let reveal = move || {
+            request_animation_frame(move || {
+                if !format_open.try_get_untracked().unwrap_or(false) {
+                    return;
+                }
+                let Some(field) = wrapper.get_untracked() else {
+                    return;
+                };
+                let Some(doc) = field.owner_document() else {
+                    return;
+                };
+                let Some(win) = doc.default_view() else {
+                    return;
+                };
+                let Some(height) = win.inner_height().ok().and_then(|h| h.as_f64()) else {
+                    return;
+                };
+                let limit = doc
+                    .get_element_by_id("bottom-navigation")
+                    .map(|nav| nav.get_bounding_client_rect())
+                    .filter(|rect| rect.width() > 0.0 && rect.height() > 0.0 && rect.top() > 0.0)
+                    .map_or(height, |rect| height.min(rect.top()));
+                let send_bottom = doc
+                    .get_element_by_id(&format!("{}-send", field_id.get_value()))
+                    .map(|send| send.get_bounding_client_rect().bottom())
+                    .unwrap_or(0.0);
+                let delta = field.get_bounding_client_rect().bottom().max(send_bottom) - limit;
+                if delta > 0.0 {
+                    win.scroll_by_with_x_and_y(0.0, delta);
+                }
+            });
+        };
         let activate = move |from_selection: bool| {
             if mode.get_untracked() != FieldMode::Editable || loading.get_untracked() {
                 return;
@@ -227,6 +261,9 @@ pub(super) fn CompactField(
             if active.get_untracked() || native_ready.get_untracked() {
                 format_open.update(|open| *open = !*open);
                 refresh();
+                if format_open.get_untracked() {
+                    reveal();
+                }
                 return;
             }
             let Some(node) = host.get_untracked() else {
@@ -294,6 +331,7 @@ pub(super) fn CompactField(
                             native_ready.set(true);
                             format_open.set(true);
                             refresh();
+                            reveal();
                         } else {
                             failed.set(true);
                         }
@@ -366,6 +404,7 @@ pub(super) fn CompactField(
                         // Expose the rich control before restoring focus in this gesture.
                         node.remove_attribute("hidden").ok();
                         handle.with_value(|view| view.as_ref().unwrap().focus());
+                        reveal();
                     }
                     Err(_) => failed.set(true),
                 }
@@ -430,12 +469,12 @@ pub(super) fn CompactField(
                 })
             }
         };
-        (activate, command, selected, refresh)
+        (activate, command, selected, refresh, reveal)
     };
     #[cfg(not(feature = "browser"))]
-    let (activate, command, selected, refresh) = {
+    let (activate, command, selected, refresh, reveal) = {
         let _ = (controller, composer, field_id);
-        (|_: bool| {}, |_: &'static str| {}, || false, || {})
+        (|_: bool| {}, |_: &'static str| {}, || false, || {}, || {})
     };
     view! {
         <div class="vk-compact-field" node_ref=wrapper
@@ -445,7 +484,7 @@ pub(super) fn CompactField(
                     use wasm_bindgen::JsCast;
                     let editor = event.target().and_then(|t| t.dyn_into::<web_sys::Element>().ok())
                         .is_some_and(|e| e.closest("textarea, .cm-content").ok().flatten().is_some());
-                    if editor { if selected() { if !format_open.get_untracked() { activate(true); } } else { format_open.set(false); } refresh(); }
+                    if editor { if selected() { if !format_open.get_untracked() { activate(true); } else { reveal(); } } else { format_open.set(false); } refresh(); }
                 }
                 #[cfg(not(feature = "browser"))] let _ = event;
             }
@@ -455,7 +494,7 @@ pub(super) fn CompactField(
                     use wasm_bindgen::JsCast;
                     let editor = event.target().and_then(|t| t.dyn_into::<web_sys::Element>().ok())
                         .is_some_and(|e| e.closest("textarea, .cm-content").ok().flatten().is_some());
-                    if editor && event.key() != "Escape" { if selected() { if !format_open.get_untracked() { activate(true); } } else { format_open.set(false); } refresh(); }
+                    if editor && event.key() != "Escape" { if selected() { if !format_open.get_untracked() { activate(true); } else { reveal(); } } else { format_open.set(false); } refresh(); }
                 }
                 #[cfg(not(feature = "browser"))] let _ = event;
             }
