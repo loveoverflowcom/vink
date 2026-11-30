@@ -17,7 +17,9 @@ async fn corpus(pool: &PgPool, n: i32) {
         "INSERT INTO work_publications(work_id,audience,lifecycle,generation,intent_revision_id,intent_generation,ever_public,public_epoch,policy_version) SELECT id,'public','active',2,id,2,'{}',0,1 FROM works WHERE id<> '33333333-3333-4333-8333-333333333333'::uuid",
         "INSERT INTO work_revision_moderation(work_id,revision_id,moderation,decision_version,policy_version) SELECT id,id,'pending',1,1 FROM works WHERE id<> '33333333-3333-4333-8333-333333333333'::uuid",
         "INSERT INTO moderation_cases(id,subject_kind,work_id,revision_id,content_digest,decision_version,target_content_owner,target_work_owner,origin,version,state,created_at) SELECT id,'work_revision',id,id,repeat('a',64),1,$1,$1,'automation_paused',1,'queued','2026-11-16T00:00:00Z' FROM works WHERE id<> '33333333-3333-4333-8333-333333333333'::uuid",
-        "INSERT INTO work_appeals(id,work_id,revision_id,content_digest,decision_version,appellant_id,decided_by,created_at) SELECT id,id,id,repeat('a',64),1,$1,'evaluator','2026-11-16T00:00:00Z' FROM works WHERE id<> '33333333-3333-4333-8333-333333333333'::uuid",
+        "INSERT INTO revisions(id,work_id,title,document,content_hash,created_by) SELECT md5(id::text || ':appeal')::uuid,id,'[Mẫu] Phản đối', '{\"format\":\"default\",\"source\":\"Bản đã bị từ chối\"}',repeat('b',64),$1 FROM works WHERE id<> '33333333-3333-4333-8333-333333333333'::uuid",
+        "INSERT INTO work_revision_moderation(work_id,revision_id,moderation,decision_version,policy_version,provenance_kind,policy_reason_code) SELECT id,md5(id::text || ':appeal')::uuid,'rejected',2,1,'ai_rejected','safety_policy' FROM works WHERE id<> '33333333-3333-4333-8333-333333333333'::uuid",
+        "INSERT INTO work_appeals(id,work_id,revision_id,content_digest,decision_version,appellant_id,decided_by,created_at) SELECT id,id,md5(id::text || ':appeal')::uuid,repeat('b',64),2,$1,'evaluator','2026-11-16T00:00:00Z' FROM works WHERE id<> '33333333-3333-4333-8333-333333333333'::uuid",
     ] {
         // First statement has a count parameter; the others deliberately use only author.
         if sql.contains("generate_series") {

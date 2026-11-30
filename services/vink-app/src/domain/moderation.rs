@@ -17,8 +17,7 @@
 //! ADMIN-MODERATION-20261111 adds the governance owners as submodules: [`authority`] (admins,
 //! grants, groups, recusal), [`case`] (claims fenced by case and decision versions), [`appeal`]
 //! (one appeal per adverse decision version of the evaluator or a moderator, admin final),
-//! [`automation`] (pause/resume) and [`investigation`] (per-read audited access to a once-public
-//! revision). Here: a moderator's decision ([`DecisionBy::Moderator`]) also wins over late AI
+//! [`automation`] (pause/resume). Here: a moderator's decision ([`DecisionBy::Moderator`]) also wins over late AI
 //! results; making a work private withdraws its open jobs ([`JobState::Withdrawn`]) and refuses
 //! later human decisions ([`ModerationError::CaseClosed`]); republishing an approval of an older
 //! policy re-reviews the exact snapshot (PUB-06); a paused automation reroutes jobs to humans.
@@ -27,7 +26,6 @@ pub mod appeal;
 pub mod authority;
 pub mod automation;
 pub mod case;
-pub mod investigation;
 
 use self::appeal::{AppealConclusion, AppealVerdict};
 use self::authority::{AuthorityBasis, ReviewCapability, VerifiedAuthority};
@@ -805,13 +803,6 @@ pub struct AdminTransition {
     pub effects: Effects,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct AdminRemovalTransition {
-    pub publication: Publication,
-    pub moderation: WorkModeration,
-    pub effects: Effects,
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum ReevaluateRefusal {
     #[error("work is not active")]
@@ -1123,7 +1114,7 @@ impl WorkModeration {
         let transition = source.decide_author(actor, command.clone())?;
 
         match (&command, transition.outcome) {
-            (AuthorCommand::SetPrivate { .. }, _) => {
+            (AuthorCommand::SetPrivate { .. } | AuthorCommand::Delete { .. }, _) => {
                 for job in &mut next.0.jobs {
                     if matches!(job.state, JobState::Open | JobState::Rerouted) {
                         job.state = JobState::Withdrawn;
@@ -1131,6 +1122,13 @@ impl WorkModeration {
                 }
             }
             (AuthorCommand::RequestPublic { revision, .. }, outcome) => {
+                for job in &mut next.0.jobs {
+                    if job.target.revision() != *revision
+                        && matches!(job.state, JobState::Open | JobState::Rerouted)
+                    {
+                        job.state = JobState::Withdrawn;
+                    }
+                }
                 let moderation = transition
                     .next
                     .facts()
@@ -1206,7 +1204,10 @@ impl WorkModeration {
             ticket,
             review,
             human_review,
-            withdrawn_reviews: matches!(command, AuthorCommand::SetPrivate { .. }),
+            withdrawn_reviews: matches!(
+                command,
+                AuthorCommand::SetPrivate { .. } | AuthorCommand::Delete { .. }
+            ),
         })
     }
 
@@ -1237,6 +1238,9 @@ impl WorkModeration {
         };
         if pub_rev.moderation != Moderation::Pending {
             return Err(ReevaluateRefusal::NotPending.into());
+        }
+        if !publication.facts().has_public_intent(revision) {
+            return Err(ReevaluateRefusal::Withdrawn.into());
         }
         if self.has_open_job(revision) {
             return Err(ReevaluateRefusal::JobAlreadyOpen.into());
@@ -1297,6 +1301,12 @@ impl WorkModeration {
             return Err(ModerationError::InvalidFacts);
         }
         let pub_facts = publication.facts();
+        if !pub_facts.lifecycle.is_active()
+            && capability.is_some()
+            && EvaluationSubject::Work(self.0.work).matches(&result.target)
+        {
+            return Err(EvaluationRefusal::TargetGone.into());
+        }
         let job = validate_evaluation_result(
             capability,
             Some(EvaluationSubject::Work(self.0.work)),
@@ -1326,6 +1336,9 @@ impl WorkModeration {
         let job_policy = job.policy;
 
         let revision = result.target.revision();
+        if !pub_facts.has_public_intent(revision) {
+            return Err(EvaluationRefusal::Withdrawn.into());
+        }
         let mut next = self.clone();
         let job_slot = next
             .0
@@ -1424,6 +1437,7 @@ impl WorkModeration {
         publication: &Publication,
         decision: AdminDecision,
         provenance: DecisionProvenance,
+        from_appeal: bool,
     ) -> Result<AdminTransition, ModerationError> {
         let pub_facts = publication.facts();
         let Some(pub_rev) = pub_facts
@@ -1440,7 +1454,9 @@ impl WorkModeration {
             return Err(ModerationError::NotSubmitted);
         }
         // PUB-06: making the work private closed its review cases and appeals.
-        if pub_facts.audience == Audience::Private {
+        if pub_facts.audience == Audience::Private
+            || (!from_appeal && !pub_facts.reviewable_revision(decision.revision))
+        {
             return Err(ModerationError::CaseClosed);
         }
         if &decision.digest != pub_rev.snapshot.content.hash() {
@@ -1533,7 +1549,7 @@ impl WorkModeration {
             verdict: decision.verdict,
             reason: decision.reason.clone(),
         };
-        self.apply_human(publication, decision, provenance)
+        self.apply_human(publication, decision, provenance, false)
     }
 
     /// A human decision under a freshly [`VerifiedAuthority`] of work review for this work
@@ -1567,7 +1583,7 @@ impl WorkModeration {
                 reason: decision.reason.clone(),
             },
         };
-        self.apply_human(publication, decision, provenance)
+        self.apply_human(publication, decision, provenance, false)
     }
 
     /// Apply a concluded case on a work revision (MOD-12). The case already fenced its own
@@ -1661,35 +1677,8 @@ impl WorkModeration {
                 reason: conclusion.reason.clone(),
             },
             provenance,
+            true,
         )
-    }
-
-    /// Apply an admin removal to an active work (#157, AC-01, AC-05).
-    ///
-    /// Same narrow authority as [`Self::apply_admin_decision`]: scoped to `self.work`, and the
-    /// work's author recuses (an author deletes through `AuthorCommand::Delete`, which keeps a
-    /// lawful tombstone; removal would hide valid comments instead).
-    pub fn apply_admin_remove(
-        &self,
-        publication: &Publication,
-        authority: Option<AdminAuthority>,
-    ) -> Result<AdminRemovalTransition, ModerationError> {
-        if self.0.work != publication.facts().work {
-            return Err(ModerationError::InvalidFacts);
-        }
-        let authority = authority.ok_or(ModerationError::NotAdmin)?;
-        if authority.work() != self.0.work || authority.actor() == publication.facts().owner {
-            return Err(ModerationError::NotAdmin);
-        }
-        if !publication.facts().lifecycle.is_active() {
-            return Err(ModerationError::TargetGone);
-        }
-        let (next_pub, effects) = publication.admin_remove()?;
-        Ok(AdminRemovalTransition {
-            publication: next_pub,
-            moderation: self.clone(),
-            effects,
-        })
     }
 }
 

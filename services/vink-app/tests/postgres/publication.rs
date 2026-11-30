@@ -801,6 +801,7 @@ async fn upgrade_backfills_paired_state_for_old_pointers(pool: PgPool) {
             .unwrap();
     assert_eq!(private, ("private".into(), 1));
 
+    legacy_standing_fixture(&pool).await;
     let facts = vink
         .load_author_publication_state(
             Some(PrincipalId::from_uuid(dev_seed::SAMPLE_AUTHOR)),

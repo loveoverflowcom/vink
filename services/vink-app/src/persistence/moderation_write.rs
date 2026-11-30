@@ -436,6 +436,31 @@ pub(crate) async fn open_work_case(
     Ok(())
 }
 
+/// Close open cases whose exact revision/decision lost its review authority.
+pub(crate) async fn close_stale_work_cases(
+    conn: &mut PgConnection,
+    work: WorkId,
+) -> Result<(), StoreError> {
+    query(
+        "UPDATE moderation_cases c
+            SET state = 'closed', close_reason = 'withdrawn', version = version + 1,
+                claimed_by = NULL, claimed_basis_kind = NULL, claimed_basis_grant_id = NULL,
+                updated_at = now()
+          WHERE c.work_id = $1 AND c.subject_kind = 'work_revision'
+            AND c.state IN ('queued', 'claimed', 'escalated')
+            AND NOT EXISTS (SELECT 1 FROM work_review_targets t
+                             WHERE t.work_id = c.work_id AND t.revision_id = c.revision_id
+                               AND t.content_hash = c.content_digest
+                               AND t.decision_version = c.decision_version
+                               AND (t.readable OR t.submitted))",
+    )
+    .bind(work.as_uuid())
+    .execute(conn)
+    .await
+    .map_err(classify)?;
+    Ok(())
+}
+
 /// Persist a case transition under its version fence. Returns `false` when the stored version
 /// moved (the caller answers a conflict). Notes are appended by the caller.
 pub(crate) async fn write_case(
@@ -557,7 +582,10 @@ pub(crate) async fn reroute_open_jobs(conn: &mut PgConnection) -> Result<usize, 
            JOIN works w ON w.id = r.work_id
            JOIN work_revision_moderation m
              ON m.work_id = r.work_id AND m.revision_id = r.revision_id
-          WHERE m.moderation = 'pending' AND m.provenance_kind IS NULL",
+          WHERE m.moderation = 'pending' AND m.provenance_kind IS NULL
+            AND EXISTS (SELECT 1 FROM work_review_targets t
+                         WHERE t.work_id = r.work_id AND t.revision_id = r.revision_id
+                           AND t.content_hash = r.content_digest AND t.submitted)",
     )
     .fetch_all(&mut *conn)
     .await

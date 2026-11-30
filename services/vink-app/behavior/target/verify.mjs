@@ -36,9 +36,10 @@ function run(args, expectedExit = 0) {
   return output;
 }
 
-function simulation(model, step, steps, runs, invariant, out, expectedExit = 0) {
+function simulation(model, step, steps, runs, invariant, out, expectedExit = 0, init = 'init') {
   const args = ['run', model, '--backend=typescript', `--seed=${seed}`, `--step=${step}`,
     `--max-steps=${steps}`, `--max-samples=${runs}`, `--invariant=${invariant}`, '--verbosity=1'];
+  if (init !== 'init') args.push('--init=' + init);
   if (out) args.push(`--out-itf=${out}`);
   const output = run(args, expectedExit);
   // A nonzero exit alone is no sensitivity evidence: a parse or runtime error also exits 1.
@@ -213,24 +214,21 @@ const models = [
     scenarios: [
       ['audience_moderation_override', 'lifecycleStep', 44],
       ['policy_rereview', 'rereviewStep', 9],
-      ['moderation_removal', 'removalStep', 11],
+      ['terminal_author_deletion', 'deletionStep', 13],
     ],
     check(all) {
-      const [life, rereview, removal] = all;
-      reached([...life, ...rereview, ...removal], ['saved', 'not_submitted', 'not_found', 'submitted', 'waiting',
+      const [life, rereview, deletion] = all;
+      reached([...life, ...rereview, ...deletion], ['saved', 'not_submitted', 'not_found', 'submitted', 'waiting',
         'retryable', 'duplicate', 'requeued', 'not_needed', 'wrong_revision', 'unknown_job', 'published',
         'rejected', 'revision_rejected', 'stale', 'policy_changed', 'stale_policy', 'needs_admin',
-        'not_admin', 'overridden', 'made_private', 'reaffirmed', 'unpublished', 'approved_unpublished',
-        'deleted', 'work_unavailable', 'target_gone', 'removed', 'withdrawn', 'case_closed', 'resubmitted',
+        'not_admin', 'overridden', 'made_private', 'reaffirmed', 'unpublished',
+        'deleted', 'work_unavailable', 'target_gone', 'withdrawn', 'case_closed', 'resubmitted',
         'rereview'], 'publication');
       // Non-vacuity: r1 stays public while r2 is rejected; an approval of a revision the author no
       // longer intends publishes nothing; the admin's approval survives the late rejection; nothing
       // returns after deletion; a private work takes no decision; old-policy approvals are reviewed.
       const rejected = at(life, 'rejected');
       assert.deepEqual([rejected.command.rev, rejected.state.pointer], [2, 1]);
-      const withheld = at(life, 'approved_unpublished');
-      assert.deepEqual([withheld.command.rev, withheld.state.desired, withheld.state.revs[1].decision],
-        [1, 4, 'approved']);
       const overridden = at(life, 'overridden');
       assert.deepEqual([overridden.command.value, overridden.state.revs[3], overridden.state.pointer],
         ['reject', { decision: 'approved', by: 'admin', policy: 2 }, 3]);
@@ -272,14 +270,15 @@ const models = [
       ['author_deleted_public_work', 'deletedStep', 14],
       ['hidden_then_public_then_deleted', 'hiddenStep', 16],
       ['never_public', 'neverPublicStep', 4],
-      ['moderation_removed', 'removedStep', 7],
+      ['legacy_removed', 'removedStep', 4, 'legacyInit'],
+      ['withdrawn_then_deleted', 'withdrawnDeleteStep', 7],
       ['review_withdrawn_then_resubmitted', 'withdrawnStep', 12],
     ],
     check(all) {
-      const [deleted, hidden, never, removed, withdrawn] = all;
+      const [deleted, hidden, never, removed, withdrawnDeleted, withdrawn] = all;
       reached(all.flat(), ['published', 'created', 'reviewed', 'deleted_with_tombstone', 'tombstone_read_only',
         'hidden_read_only', 'comment_unavailable', 'comment_removed', 'work_unavailable', 'made_private',
-        'unchanged', 'deleted', 'removed_by_moderation', 'duplicate'], 'tombstone');
+        'unchanged', 'deleted', 'duplicate'], 'tombstone');
       // A: the old URL is a tombstone without body, preview or listing; the approved comment
       // stays, a rejected or pending one is only its writer's.
       assert.deepEqual(at(withdrawn, 'review_withdrawn').state.views[0], { page: 'review_withdrawn', listed: false, snippet: false, comments: [1] });
@@ -302,7 +301,7 @@ const models = [
       assert.deepEqual(at(hidden, 'deleted_with_tombstone').state.views[0].comments, [1, 2, 4]);
       // C and D: no page and no comment for anybody else.
       const nothing = { page: 'not_found', listed: false, snippet: false, comments: [] };
-      for (const state of [at(never, 'deleted').state, at(removed, 'removed_by_moderation').state, deleted[0].state]) {
+      for (const state of [at(never, 'deleted').state, removed[0].state, at(withdrawnDeleted, 'deleted').state, deleted[0].state]) {
         assert(Object.keys(state.comments).length > 0 || ['unpublished', 'deleted_hidden'].includes(state.status));
         for (const viewer of [0, 2, 3]) assert.deepEqual(state.views[viewer], nothing);
       }
@@ -312,12 +311,12 @@ const models = [
         assert.equal(steps.at(-1).state.views[0].page, 'body');
         assert.equal(steps.at(-1).state.status, 'review_withdrawn');
       }],
-      ['tombstone-removed-as-hidden-counterexample.json', 'mutatedRemovedStep', 4, 'noExceptionForUnavailableWork', steps => {
+      ['tombstone-removed-as-hidden-counterexample.json', 'mutatedRemovedStep', 1, 'noExceptionForUnavailableWork', steps => {
         // An admin removed the work, yet a guest reads its comment through the old link.
         const last = steps.at(-1);
         assert.deepEqual([last.state.status, last.state.views[0].page, last.state.views[0].comments],
           ['moderation_removed', 'hidden', [1]]);
-      }],
+      }, 'legacyInit'],
       ['tombstone-hidden-notice-counterexample.json', 'mutatedNoticeStep', 5, 'noNoticeFromHiddenPeriod', steps => {
         // Republication told the author about an approval made while the work was hidden.
         const last = steps.at(-1);
@@ -327,25 +326,24 @@ const models = [
   },
   {
     file: '../publication/governance.qnt', safe: 'governanceSafe',
-    bounds: 'principals=5, grants=5, targets=4, cases<6, jobs<6, appeals<4, investigations=5, ticks<=6',
+    bounds: 'principals=5, grants=5, targets=4, cases<6, jobs<6, appeals<4, ticks<=6',
     fields: ['granted', 'members', 'now', 'automation', 'workPublic', 'decisions', 'jobs', 'cases', 'appeals',
-      'investigations', 'reads'],
+      'deleted', 'intent', 'pointer', 'reads'],
     scenarios: [
       ['grants_and_claims', 'claimsStep', 39],
       ['automation_and_late_results', 'automationStep', 16],
       ['appeals', 'appealsStep', 31],
-      ['investigation', 'investigationStep', 19],
+      ['scoped_snapshot_reads', 'readStep', 24],
     ],
     check(all) {
-      const [claims, automation, appeals, investigation] = all;
+      const [claims, automation, appeals, reads] = all;
       reached(all.flat(), ['granted', 'revoked', 'joined', 'left', 'ticked', 'submitted_ai', 'needs_human',
         'applied', 'claimed', 'released', 'noted', 'escalated', 'taken_over', 'basis_changed', 'authority_lost',
-        'concluded', 'intervened', 'paused', 'resumed', 'made_private', 'made_public', 'appeal_recorded',
-        'upheld', 'reversed', 'investigation_opened', 'read_audited', 'investigation_closed', 'not_admin',
+        'concluded', 'intervened', 'paused', 'resumed', 'made_private', 'appeal_recorded',
+        'upheld', 'reversed', 'snapshot_read', 'snapshot_unavailable', 'deleted', 'not_admin',
         'not_authorized', 'recused', 'stale_case', 'already_claimed', 'not_claimant', 'escalated_to_admin',
-        'overridden', 'automation_paused', 'withdrawn', 'not_needed', 'stale_decision', 'appeal_open',
-        'appeal_replayed', 'final_decision', 'nothing_to_appeal', 'already_resolved', 'not_found', 'conflict',
-        'condition_lapsed', 'never_public', 'expired', 'not_investigator', 'wrong_revision', 'closed'], 'governance');
+        'overridden', 'automation_paused', 'withdrawn', 'not_needed', 'stale_decision', 'case_closed',
+        'appeal_replayed', 'final_decision', 'nothing_to_appeal', 'already_resolved', 'not_found'], 'governance');
       // The race: one claimant, the other is stale.
       assert.deepEqual(at(claims, 'stale_case').state.cases[1].claimant, 2);
       // Kept through another grant, then lost and queued.
@@ -365,9 +363,10 @@ const models = [
       assert.equal(at(appeals, 'appeal_recorded', 1).state.appeals[2].by, 'moderator');
       assert.deepEqual(at(appeals, 'reversed').state.decisions[2], { version: 3, verdict: 'approved', by: 'admin' });
       assert.equal(at(appeals, 'made_private').state.appeals[3].state, 'closed');
-      // Investigation: each read is audited, only the exact once-public revision.
-      assert.deepEqual(at(investigation, 'read_audited', 1).state.reads, [[1, 1], [5, 1]]);
-      assert.deepEqual(at(investigation, 'closed').state.reads, [[1, 1], [5, 1]]);
+      const lawful = reads.filter(step => step.outcome === 'snapshot_read');
+      assert.deepEqual(lawful.map(step => step.command.value), ['case', 'public', 'case', 'appeal']);
+      assert.equal(reads.at(-1).state.deleted, true);
+      assert.equal(reads.at(-1).outcome, 'snapshot_unavailable');
     },
     mutants: [
       ['governance-lost-authority-counterexample.json', 'mutatedAuthorityStep', 6, 'conclusionNeedsLiveAuthority', steps => {
@@ -389,9 +388,20 @@ const models = [
         const last = steps.at(-1);
         assert.deepEqual([last.state.automation, last.state.decisions[1].by], ['paused', 'ai']);
       }],
-      ['governance-wrong-read-counterexample.json', 'mutatedReadStep', 3, 'readsAreAuthorized', steps => {
-        // The file names revision 1; the read returned the never-public revision 2.
-        assert.deepEqual(steps.at(-1).state.reads, [[1, 2]]);
+      ['governance-draft-read-counterexample.json', 'mutatedDraftReadStep', 1, 'readsAreAuthorized', transitions => {
+        assert.equal(transitions.at(-1).outcome, 'snapshot_read');
+      }],
+      ['governance-private-read-counterexample.json', 'mutatedPrivateReadStep', 4, 'readsAreAuthorized', transitions => {
+        assert.equal(transitions.at(-1).outcome, 'snapshot_read');
+      }],
+      ['governance-closed-case-read-counterexample.json', 'mutatedClosedCaseReadStep', 4, 'readsAreAuthorized', transitions => {
+        assert.equal(transitions.at(-1).outcome, 'snapshot_read');
+      }],
+      ['governance-deleted-read-counterexample.json', 'mutatedDeletedReadStep', 4, 'readsAreAuthorized', transitions => {
+        assert.equal(transitions.at(-1).outcome, 'snapshot_read');
+      }],
+      ['governance-wrong-appeal-read-counterexample.json', 'mutatedWrongAppealReadStep', 4, 'readsAreAuthorized', transitions => {
+        assert.equal(transitions.at(-1).outcome, 'snapshot_read');
       }],
     ],
   },
@@ -545,17 +555,17 @@ try {
     const name = basename(model.file, '.qnt');
     const modelStatus = ['read-lifecycle', 'reputation', 'collections'].includes(name) ? 'PURE_CORE_CONFORMANCE'
       : ['publication', 'tombstone', 'governance'].includes(name) ? 'PARTIAL_PURE_CORE_CONFORMANCE' : status;
-    const scenarios = model.scenarios.map(([scenario, step, length]) => {
+    const scenarios = model.scenarios.map(([scenario, step, length, init]) => {
       const out = join(temporary, `${name}-${scenario}.itf.json`);
-      simulation(model.file, step, length, 1, model.safe, out);
+      simulation(model.file, step, length, 1, model.safe, out, 0, init);
       return { name: scenario, steps: project(out, length, 'ok', model.fields) };
     });
     model.check(scenarios.map(scenario => scenario.steps));
     fixture(`${name}-vectors.json`, { format: 'vink-target-spec-vectors-v1', status: modelStatus, quint_version: version,
       model: model.file }, { scenarios });
-    for (const [file, step, length, invariant, check] of model.mutants) {
+    for (const [file, step, length, invariant, check, init] of model.mutants) {
       const out = join(temporary, file.replace('.json', '.itf.json'));
-      const args = simulation(model.file, step, length, 1, invariant, out, 1);
+      const args = simulation(model.file, step, length, 1, invariant, out, 1, init);
       const steps = project(out, length, 'violation', model.fields);
       check(steps);
       fixture(file, { format: 'vink-target-spec-counterexample-v1', status: modelStatus, quint_version: version,

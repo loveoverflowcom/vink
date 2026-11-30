@@ -14,6 +14,8 @@ pub const DRAFT_RECENT_SQL: &str = "
     SELECT d.work_id, d.version, d.title, d.updated_at
       FROM works w JOIN working_drafts d ON d.work_id = w.id
      WHERE w.owner_id = $1
+       AND NOT EXISTS (SELECT 1 FROM work_publications p WHERE p.work_id = w.id AND p.lifecycle <> 'active')
+       AND NOT EXISTS (SELECT 1 FROM account_deletions a WHERE a.principal_id = w.owner_id)
        AND ($2 = '' OR strpos(d.desk_title_key, $2) > 0)
        AND ($3::timestamptz IS NULL OR d.updated_at < $3
             OR (d.updated_at = $3 AND d.work_id > $4::uuid))
@@ -24,6 +26,8 @@ pub const DRAFT_TITLE_SQL: &str = "
     SELECT d.work_id, d.version, d.title, d.updated_at
       FROM works w JOIN working_drafts d ON d.work_id = w.id
      WHERE w.owner_id = $1
+       AND NOT EXISTS (SELECT 1 FROM work_publications p WHERE p.work_id = w.id AND p.lifecycle <> 'active')
+       AND NOT EXISTS (SELECT 1 FROM account_deletions a WHERE a.principal_id = w.owner_id)
        AND ($2 = '' OR strpos(d.desk_title_key, $2) > 0)
        AND ($3::text IS NULL OR (d.desk_title_key COLLATE \"C\", d.work_id) > ($3 COLLATE \"C\", $4::uuid))
      ORDER BY d.desk_title_key COLLATE \"C\", d.work_id

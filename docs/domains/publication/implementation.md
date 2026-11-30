@@ -34,6 +34,33 @@ Tất cả các endpoint tác giả trả về header `Cache-Control: no-store`,
 | `POST` | `/api/v1/works/{work_id}/publication/set-private` | Actor (Author) | Chuyển tác phẩm sang `private`. Xóa con trỏ trong `publications`, tăng generation, giữ nguyên quyết định kiểm duyệt đã có. |
 | `GET` | `/api/v1/works/{work_id}/publication/state` | Actor (Author) | Đọc toàn bộ trạng thái publication của tác giả, danh sách revision và ticket đang mở. |
 
+### Tác giả xóa tác phẩm (#691)
+
+POST /api/v1/works/{work_id}/delete nhận command_key và expected_generation. Phiên, chủ sở hữu
+và standing được kiểm lại dưới khóa. Receipt lưu generation sau xóa. Cùng khóa và payload trả
+replayed; cùng khóa khác payload trả idempotency_key_reused. Xóa lần nữa bằng khóa mới trả
+work_unavailable. Nội dung riêng và chi tiết xét duyệt của tác giả đóng cùng transaction.
+
+Adapter xóa tác phẩm và DEL dùng chung writer retirement dưới đồ thị khóa của Publication.
+Writer giữ WorkId, tăng generation, xóa intent/con trỏ, đóng job, ca duyệt tác phẩm và phản đối,
+xóa số/biên nhận lượt xem và phát invalidation cho epoch đọc kết thúc. Tác phẩm công khai hoặc
+có trang ẩn giữ trang thay thế. Bài đã thu hồi hoặc chưa từng công khai trả Reader 404.
+Saved vẫn giữ quan hệ của người từng lưu và bỏ hàng khi Reader 404. Legacy Removed giữ nguyên.
+
+Migration 20261215000000 thêm receipt delete, cập nhật projection Saved, giới hạn revision xét
+duyệt và thêm marker Điểm Vink. Dữ liệu lifecycle terminal chặn UPDATE đảo trạng thái.
+Đổi nhãn dữ liệu cũ hoặc xóa payload riêng theo lịch giữ dữ liệu mới cần quyết định riêng.
+O-08@r2 và O-10@r2 vẫn PENDING. Lượt xóa từng tác phẩm giữ payload dưới hàng rào terminal.
+DEL tiếp tục dùng cleanup hiện có cho yêu cầu chủ tài khoản. Khi chuyển traffic sang bản sao
+lưu, cần áp lại các hàng rào xóa đã commit sau mốc backup từ nguồn còn giữ receipt.
+
+Bàn giao cho [#692](https://github.com/loveoverflowcom/vink/issues/692) theo
+[hợp đồng HTTP](../../../services/vink-app/contracts/http/v1/README.md).
+HTTP 200 outcome deleted xác nhận hàng rào hiển thị. UI không cần yêu cầu lại xóa sau khi đã có
+receipt. Thông báo thu hồi tiếp tục dùng work.moderation.decided và câu hiện hành O-17@r2.
+Các câu của O-17@r3, xác nhận và thời hạn của O-08/O-10 tiếp tục theo trạng thái trong
+[ma trận quyền](author-authority.md#8-đề-xuất-chờ-duyệt-và-phần-làm-được-ngay).
+
 ## 3. Privacy Enforcement và Conditional Reads (READ-01)
 
 - Khi tác phẩm chuyển sang `private`, bản ghi con trỏ tương ứng trong bảng `publications` bị xóa (`DELETE FROM publications WHERE work_id = $1`).
@@ -153,6 +180,6 @@ Lần chạy 11/11/2026 trên nhánh `codex/publication-persistence-api` (Postgr
 [Moderation runtime](../moderation/implementation.md) nối worker/người duyệt, Web trạng thái/phản đối và reader
 ẩn/bị gỡ. [Vùng công khai của Bàn viết](author-web.md) (PUB-AUTHOR-WEB-01) là consumer
 Web của bốn route trên: chọn audience, lưu → chụp → gửi, chuyển riêng tư, đối soát khi mất phản
-hồi. Còn thiếu: CMP, xóa tác phẩm; replay của request-public không trả lại `ticket_id` (đọc qua
+hồi. Còn thiếu: CMP; replay của request-public không trả lại `ticket_id` (đọc qua
 `GET …/publication/state`, Web đã xử lý như một câu trả lời bình thường). `revisions` của state
 xếp cũ trước mới sau; consumer không dựa vào thứ tự.

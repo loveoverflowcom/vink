@@ -21,9 +21,9 @@ use crate::application::moderation::{
     ModerationPlanError, plan_author_publication, plan_author_publication_under,
 };
 use crate::application::ports::{
-    AuthorPrivateOutcome, AuthorPublicRequestOutcome, AuthorPublicationStateFacts,
-    AuthorPublicationStore, AuthorSnapshotCapture, BoundPrincipal, CaptureSnapshotOutcome,
-    RequestPublicOutcome, SetPrivateOutcome, StoreError,
+    AuthorPublicRequestOutcome, AuthorPublicationStateFacts, AuthorPublicationStore,
+    AuthorSnapshotCapture, AuthorWithdrawal, AuthorWithdrawalOutcome, AuthorWithdrawalResult,
+    BoundPrincipal, CaptureSnapshotOutcome, RequestPublicOutcome, StoreError,
 };
 use crate::domain::document::{DocumentData, Title};
 use crate::domain::draft::DraftVersion;
@@ -46,7 +46,7 @@ use crate::domain::revision::{ContentHash, RevisionContent};
 use crate::domain::taxonomy::MetadataVersion;
 
 mod retirement;
-pub(super) use retirement::{erase_owned_work_content, retire_owned_work};
+pub(super) use retirement::{erase_owned_work_content, retire_owned_work, terminal_work};
 
 /// A stored receipt outcome; anything else is corruption, never a guessed answer.
 fn parse_outcome(raw: &str) -> Result<AuthorOutcome, StoreError> {
@@ -252,6 +252,8 @@ async fn load_paired_facts<C>(
     .await
     .map_err(classify)?;
 
+    let mod_by_revision: std::collections::HashMap<_, _> =
+        mod_rows.iter().map(|row| (row.revision_id, row)).collect();
     let mut pub_revisions = Vec::with_capacity(rev_rows.len());
     let mut mod_revisions = Vec::new();
     let mut metadata_list = Vec::with_capacity(rev_rows.len());
@@ -261,7 +263,7 @@ async fn load_paired_facts<C>(
         let digest = revision_binding(&rev)?;
         let content = restore(&mut rev)?;
 
-        let mod_row = mod_rows.iter().find(|m| m.revision_id == rev.id);
+        let mod_row = mod_by_revision.get(&rev.id);
         let (moderation, decision_facts) = match mod_row {
             None => (Moderation::Unsubmitted, None),
             Some(m) => {
@@ -547,7 +549,8 @@ async fn close_withdrawn_moderation(
             SET state = 'closed', close_reason = 'withdrawn', version = version + 1,
                 claimed_by = NULL, claimed_basis_kind = NULL, claimed_basis_grant_id = NULL,
                 updated_at = now()
-          WHERE work_id = $1 AND state IN ('queued', 'claimed', 'escalated')",
+          WHERE work_id = $1 AND subject_kind = 'work_revision'
+            AND state IN ('queued', 'claimed', 'escalated')",
     ] {
         query(statement)
             .bind(work.as_uuid())
@@ -563,11 +566,16 @@ async fn read_author_state(
     actor: PrincipalId,
     work_id: WorkId,
 ) -> Result<Option<AuthorPublicationStateFacts>, StoreError> {
-    let owner: Option<Uuid> = query_scalar("SELECT owner_id FROM works WHERE id = $1")
-        .bind(work_id.as_uuid())
-        .fetch_optional(&mut *conn)
-        .await
-        .map_err(classify)?;
+    let owner: Option<Uuid> = query_scalar(
+        "SELECT owner_id FROM works WHERE id = $1
+         AND NOT EXISTS (SELECT 1 FROM account_deletions a WHERE a.principal_id = works.owner_id)
+         AND NOT EXISTS (SELECT 1 FROM work_publications p
+                          WHERE p.work_id = works.id AND p.lifecycle <> 'active')",
+    )
+    .bind(work_id.as_uuid())
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(classify)?;
     if owner != Some(actor.as_uuid()) {
         return Ok(None);
     }
@@ -696,6 +704,10 @@ impl AuthorPublicationStore for PgStore {
             let standing = locked_standing(&mut tx, actor).await?;
             if standing != Standing::Active {
                 return Err(StoreError::PrincipalSuspended);
+            }
+
+            if terminal_work(&mut tx, work_id).await? {
+                return Ok(CaptureSnapshotOutcome::NotFound);
             }
 
             // Receipt after the standing fence: the actor's principal row FOR UPDATE serializes
@@ -916,6 +928,10 @@ impl AuthorPublicationStore for PgStore {
                 return Err(StoreError::PrincipalSuspended);
             }
 
+            if terminal_work(&mut tx, work_id).await? {
+                return Ok(RequestPublicOutcome::WorkUnavailable);
+            }
+
             // Receipt after the standing fence: the actor's principal row FOR UPDATE serializes
             // every command of this actor, so a concurrent retry with the same key waits for the
             // first and replays its committed answer instead of racing it (as endorsement does).
@@ -1086,8 +1102,19 @@ impl AuthorPublicationStore for PgStore {
             .await
             .map_err(classify)?;
 
-            // 5. Pointer effect on publications table
+            // Cancel superseded bindings in the same commit as the new intent. Keep an
+            // intervention on the old pointer while that snapshot is still readable (PUB-02).
             apply_pointer_effect(&mut tx, work_id, transition.effects.pointer).await?;
+            query(
+                "UPDATE work_evaluation_jobs SET state = 'withdrawn', lease_expires_at = NULL, updated_at = now()
+                  WHERE work_id = $1 AND revision_id <> $2 AND state IN ('open', 'leased', 'rerouted')",
+            )
+            .bind(work_id.as_uuid())
+            .bind(revision_id.as_uuid())
+            .execute(&mut *tx)
+            .await
+            .map_err(classify)?;
+            super::moderation_write::close_stale_work_cases(&mut tx, work_id).await?;
 
             // 6. Decision, history, evaluator job and human case exactly as the core routed the
             // review: a resubmission keeps the revision's decision version; a paused mode or a
@@ -1201,55 +1228,47 @@ impl AuthorPublicationStore for PgStore {
         }
     }
 
-    fn set_private(
+    fn withdraw_author_publication(
         &self,
         actor: PrincipalId,
         work_id: WorkId,
         command_key: &str,
         expected_generation: IntentGeneration,
-    ) -> impl Future<Output = Result<SetPrivateOutcome, StoreError>> + Send {
+        operation: AuthorWithdrawal,
+    ) -> impl Future<Output = Result<AuthorWithdrawalResult, StoreError>> + Send {
         let command_key = command_key.to_string();
         async move {
-            let payload_bytes = format!("set_private:{}", expected_generation.get());
+            let (operation, command) = match operation {
+                AuthorWithdrawal::SetPrivate => (
+                    "set_private",
+                    AuthorCommand::SetPrivate {
+                        expected: expected_generation,
+                    },
+                ),
+                AuthorWithdrawal::Delete => (
+                    "delete",
+                    AuthorCommand::Delete {
+                        expected: Some(expected_generation),
+                    },
+                ),
+            };
+            let payload_bytes = format!("{operation}:{}", expected_generation.get());
             let digest = Sha256::digest(payload_bytes.as_bytes());
 
             let mut tx = self.pool().begin().await.map_err(classify)?;
 
-            // 2. Lock graph: publications FOR UPDATE -> work_publications FOR UPDATE -> works FOR SHARE -> principals FOR UPDATE
-            let _: Option<Uuid> =
-                query_scalar("SELECT revision_id FROM publications WHERE work_id = $1 FOR UPDATE")
-                    .bind(work_id.as_uuid())
-                    .fetch_optional(&mut *tx)
-                    .await
-                    .map_err(classify)?;
-
-            let _: Option<Uuid> =
-                query_scalar("SELECT work_id FROM work_publications WHERE work_id = $1 FOR UPDATE")
-                    .bind(work_id.as_uuid())
-                    .fetch_optional(&mut *tx)
-                    .await
-                    .map_err(classify)?;
-
-            let owner: Option<Uuid> =
-                query_scalar("SELECT owner_id FROM works WHERE id = $1 FOR SHARE")
-                    .bind(work_id.as_uuid())
-                    .fetch_optional(&mut *tx)
-                    .await
-                    .map_err(classify)?;
-
-            let Some(owner) = owner else {
-                tx.rollback().await.map_err(classify)?;
-                return Ok(SetPrivateOutcome::NotFound);
-            };
-
-            if owner != actor.as_uuid() {
-                tx.rollback().await.map_err(classify)?;
-                return Ok(SetPrivateOutcome::NotFound);
+            let owner = super::moderation_write::lock_work(&mut tx, work_id).await?;
+            if owner != Some(actor) {
+                return Ok(AuthorWithdrawalResult::NotFound);
             }
 
             let standing = locked_standing(&mut tx, actor).await?;
             if standing != Standing::Active {
                 return Err(StoreError::PrincipalSuspended);
+            }
+
+            if operation == "set_private" && terminal_work(&mut tx, work_id).await? {
+                return Ok(AuthorWithdrawalResult::WorkUnavailable);
             }
 
             // Receipt after the standing fence: the actor's principal row FOR UPDATE serializes
@@ -1265,10 +1284,11 @@ impl AuthorPublicationStore for PgStore {
             let stored: Option<ReceiptRow> = query_as(
                 "SELECT payload_digest, outcome, generation
                    FROM work_publication_command_receipts
-                  WHERE actor_id = $1 AND work_id = $2 AND operation = 'set_private' AND command_key = $3",
+                  WHERE actor_id = $1 AND work_id = $2 AND operation = $3 AND command_key = $4",
             )
             .bind(actor.as_uuid())
             .bind(work_id.as_uuid())
+            .bind(operation)
             .bind(&command_key)
             .fetch_optional(&mut *tx)
             .await
@@ -1279,15 +1299,19 @@ impl AuthorPublicationStore for PgStore {
                     let outcome = parse_outcome(&receipt.outcome)?;
                     let receipt_gen = receipt_generation(receipt.generation)?;
                     tx.commit().await.map_err(classify)?;
-                    return Ok(SetPrivateOutcome::Accepted(AuthorPrivateOutcome {
+                    return Ok(AuthorWithdrawalResult::Accepted(AuthorWithdrawalOutcome {
                         outcome,
                         generation: receipt_gen,
                         replayed: true,
                     }));
                 } else {
                     tx.rollback().await.map_err(classify)?;
-                    return Ok(SetPrivateOutcome::KeyReused);
+                    return Ok(AuthorWithdrawalResult::KeyReused);
                 }
+            }
+
+            if terminal_work(&mut tx, work_id).await? {
+                return Ok(AuthorWithdrawalResult::WorkUnavailable);
             }
 
             // 3. Load paired state
@@ -1295,7 +1319,7 @@ impl AuthorPublicationStore for PgStore {
 
             if pub_state.facts().generation != expected_generation {
                 tx.rollback().await.map_err(classify)?;
-                return Ok(SetPrivateOutcome::Stale {
+                return Ok(AuthorWithdrawalResult::Stale {
                     current_generation: pub_state.facts().generation,
                 });
             }
@@ -1307,9 +1331,7 @@ impl AuthorPublicationStore for PgStore {
                 }),
                 &pub_state,
                 &mod_state,
-                AuthorCommand::SetPrivate {
-                    expected: expected_generation,
-                },
+                command,
                 None,
             ) {
                 Ok(t) => t,
@@ -1317,7 +1339,7 @@ impl AuthorPublicationStore for PgStore {
                     PublicationError::Stale,
                 ))) => {
                     tx.rollback().await.map_err(classify)?;
-                    return Ok(SetPrivateOutcome::Stale {
+                    return Ok(AuthorWithdrawalResult::Stale {
                         current_generation: pub_state.facts().generation,
                     });
                 }
@@ -1325,7 +1347,7 @@ impl AuthorPublicationStore for PgStore {
                     PublicationError::WorkUnavailable,
                 ))) => {
                     tx.rollback().await.map_err(classify)?;
-                    return Ok(SetPrivateOutcome::WorkUnavailable);
+                    return Ok(AuthorWithdrawalResult::WorkUnavailable);
                 }
                 Err(e) => {
                     tx.rollback().await.map_err(classify)?;
@@ -1338,13 +1360,17 @@ impl AuthorPublicationStore for PgStore {
 
             let next_pub = transition.publication.facts();
 
-            // 4. Update work_publications to private
-            let hidden_rev = next_pub.hidden.map(|p| p.revision.as_uuid());
-            let hidden_gen = next_pub.hidden.map(|p| p.intent_generation.get());
-            let ever_public_uuids: Vec<Uuid> =
-                next_pub.ever_public.iter().map(|r| r.as_uuid()).collect();
+            if transition.outcome == AuthorOutcome::Deleted {
+                retirement::write_work_retirement(&mut tx, next_pub, mod_state.facts().policy)
+                    .await?;
+            } else {
+                // 4. Update work_publications to private
+                let hidden_rev = next_pub.hidden.map(|p| p.revision.as_uuid());
+                let hidden_gen = next_pub.hidden.map(|p| p.intent_generation.get());
+                let ever_public_uuids: Vec<Uuid> =
+                    next_pub.ever_public.iter().map(|r| r.as_uuid()).collect();
 
-            query(
+                query(
                 "INSERT INTO work_publications (
                      work_id, audience, lifecycle, generation,
                      intent_revision_id, intent_generation,
@@ -1381,25 +1407,27 @@ impl AuthorPublicationStore for PgStore {
             .await
             .map_err(classify)?;
 
-            // 5. Delete pointer from publications; a readable epoch that ends here owes a work
-            // invalidation in this transaction (#346).
-            let cleared = query("DELETE FROM publications WHERE work_id = $1")
-                .bind(work_id.as_uuid())
-                .execute(&mut *tx)
-                .await
-                .map_err(classify)?;
-            super::notification::work_left_public(&mut tx, work_id, cleared.rows_affected())
-                .await?;
+                // 5. Delete pointer from publications; a readable epoch that ends here owes a work
+                // invalidation in this transaction (#346).
+                let cleared = query("DELETE FROM publications WHERE work_id = $1")
+                    .bind(work_id.as_uuid())
+                    .execute(&mut *tx)
+                    .await
+                    .map_err(classify)?;
+                super::notification::work_left_public(&mut tx, work_id, cleared.rows_affected())
+                    .await?;
 
-            close_withdrawn_moderation(&mut tx, work_id).await?;
+                close_withdrawn_moderation(&mut tx, work_id).await?;
+            }
 
             // 6. Write receipt
             query(
                 "INSERT INTO work_publication_command_receipts (actor_id, work_id, operation, command_key, payload_digest, outcome, generation)
-                 VALUES ($1, $2, 'set_private', $3, $4, $5, $6)",
+                 VALUES ($1, $2, $3, $4, $5, $6, $7)",
             )
             .bind(actor.as_uuid())
             .bind(work_id.as_uuid())
+            .bind(operation)
             .bind(&command_key)
             .bind(digest.as_slice())
             .bind(transition.outcome.as_str())
@@ -1410,7 +1438,7 @@ impl AuthorPublicationStore for PgStore {
 
             tx.commit().await.map_err(classify)?;
 
-            Ok(SetPrivateOutcome::Accepted(AuthorPrivateOutcome {
+            Ok(AuthorWithdrawalResult::Accepted(AuthorWithdrawalOutcome {
                 outcome: transition.outcome,
                 generation: next_pub.generation,
                 replayed: false,

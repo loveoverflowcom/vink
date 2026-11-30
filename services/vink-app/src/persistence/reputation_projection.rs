@@ -171,10 +171,11 @@ async fn facts(
     key: Key,
     anchor_selected: bool,
 ) -> Result<(EntitlementFacts, Option<OffsetDateTime>), StoreError> {
-    let (selected, valid, public, mature): (i64, i64, bool, Option<OffsetDateTime>) =
-        match key.component {
-            Component::Impact => sqlx::query_as(
-                "SELECT
+    let (selected, valid, public, mature): (i64, i64, bool, Option<OffsetDateTime>) = match key
+        .component
+    {
+        Component::Impact => sqlx::query_as(
+            "SELECT
                (SELECT count(*) FROM reputation_anchors a
                  WHERE a.actor_id = $1 AND a.work_id = $2 AND a.selected),
                (SELECT count(*) FROM reputation_anchors a
@@ -183,16 +184,16 @@ async fn facts(
                    AND a.revision_id IS DISTINCT FROM w.hidden_revision_id),
                coalesce((SELECT work_public FROM reputation_work_facts WHERE work_id = $2), false),
                (SELECT matured_at FROM reputation_principal_facts WHERE principal_id = $1)",
-            )
-            .bind(key.actor)
-            .bind(key.target)
-            .fetch_one(&mut **tx)
-            .await
-            .map_err(classify)?,
-            Component::Contribution => {
-                let (public, mature): (bool, Option<OffsetDateTime>) = sqlx::query_as(
+        )
+        .bind(key.actor)
+        .bind(key.target)
+        .fetch_one(&mut **tx)
+        .await
+        .map_err(classify)?,
+        Component::Contribution => {
+            let (public, mature): (bool, Option<OffsetDateTime>) = sqlx::query_as(
                     "SELECT
-                   coalesce((SELECT w.work_public AND c.comment_public
+                   coalesce((SELECT coalesce(w.work_thread_readable, w.work_public) AND c.comment_public
                                FROM reputation_comment_facts c
                                JOIN reputation_work_facts w ON w.work_id = c.work_id
                               WHERE c.comment_id = $2), false),
@@ -203,10 +204,10 @@ async fn facts(
                 .fetch_one(&mut **tx)
                 .await
                 .map_err(classify)?;
-                let n = i64::from(anchor_selected);
-                (n, n, public, mature)
-            }
-        };
+            let n = i64::from(anchor_selected);
+            (n, n, public, mature)
+        }
+    };
     Ok((
         EntitlementFacts {
             selected_anchors: u32::try_from(selected).unwrap_or(u32::MAX),
@@ -612,6 +613,8 @@ struct EventRow {
     selected: Option<bool>,
     accepted_order: Option<i64>,
     work_public: Option<bool>,
+    work_retired: Option<bool>,
+    work_thread_readable: Option<bool>,
     hidden_revision_id: Option<Uuid>,
     comment_public: Option<bool>,
     principal_suspended: Option<bool>,
@@ -627,28 +630,28 @@ async fn set_work_facts(
     work: Uuid,
     public: bool,
     hidden: Option<Option<Uuid>>,
+    retired: Option<bool>,
+    thread_readable: Option<bool>,
 ) -> Result<(), StoreError> {
-    match hidden {
-        Some(hidden) => sqlx::query(
-            "INSERT INTO reputation_work_facts (work_id, work_public, hidden_revision_id)
-             VALUES ($1, $2, $3)
-             ON CONFLICT (work_id) DO UPDATE SET work_public = EXCLUDED.work_public,
-                    hidden_revision_id = EXCLUDED.hidden_revision_id
-              WHERE (reputation_work_facts.work_public,reputation_work_facts.hidden_revision_id)
-                  IS DISTINCT FROM (EXCLUDED.work_public,EXCLUDED.hidden_revision_id)",
-        )
-        .bind(work)
-        .bind(public)
-        .bind(hidden),
-        // An Ưng event knows the work's visibility, not its hidden revision.
-        None => sqlx::query(
-            "INSERT INTO reputation_work_facts (work_id, work_public) VALUES ($1, $2)
-             ON CONFLICT (work_id) DO UPDATE SET work_public = EXCLUDED.work_public
-              WHERE reputation_work_facts.work_public IS DISTINCT FROM EXCLUDED.work_public",
-        )
-        .bind(work)
-        .bind(public),
-    }
+    // Community events only know work_public. Older markers also lack thread readability.
+    // Neither can change the visibility saved by a terminal work marker.
+    sqlx::query(
+        "INSERT INTO reputation_work_facts AS f
+                (work_id, work_public, hidden_revision_id, work_retired, work_thread_readable)
+         VALUES ($1, $2 AND NOT $4, $3, $4, $5)
+         ON CONFLICT (work_id) DO UPDATE SET
+             work_public = EXCLUDED.work_public,
+             hidden_revision_id = CASE WHEN $6 THEN EXCLUDED.hidden_revision_id ELSE f.hidden_revision_id END,
+             work_retired = EXCLUDED.work_retired,
+             work_thread_readable = coalesce(EXCLUDED.work_thread_readable, f.work_thread_readable)
+         WHERE NOT f.work_retired",
+    )
+    .bind(work)
+    .bind(public)
+    .bind(hidden.flatten())
+    .bind(retired.unwrap_or(false))
+    .bind(thread_readable)
+    .bind(hidden.is_some())
     .execute(&mut **tx)
     .await
     .map_err(classify)?;
@@ -768,6 +771,19 @@ async fn apply_event(
                 return Ok(());
             }
             let work = required(event.work_id, "event work", id)?;
+            let terminal: bool = sqlx::query_scalar(
+                "SELECT EXISTS (SELECT 1 FROM reputation_work_facts
+                                 WHERE work_id = $1 AND work_retired
+                                   AND ($2 OR NOT coalesce(work_thread_readable, false)))",
+            )
+            .bind(work)
+            .bind(event.kind == "tham")
+            .fetch_one(&mut **tx)
+            .await
+            .map_err(classify)?;
+            if terminal {
+                return Ok(());
+            }
             let selected = required(event.selected, "event selection", id)?;
             let order = required(event.accepted_order, "event order", id)?;
             let public = required(event.work_public, "event work context", id)?;
@@ -788,7 +804,8 @@ async fn apply_event(
                 }
                 observe_late(tx, at, checkpoint, ready).await?;
                 ensure_mature(tx, actor, at, batch).await?;
-                set_work_facts(tx, work, public, Some(event.hidden_revision_id)).await?;
+                set_work_facts(tx, work, public, Some(event.hidden_revision_id), None, None)
+                    .await?;
                 sqlx::query(
                     "INSERT INTO reputation_anchors
                             (actor_id, work_id, revision_id, selected, accepted_order)
@@ -826,7 +843,7 @@ async fn apply_event(
                 }
                 observe_late(tx, at, checkpoint, ready).await?;
                 ensure_mature(tx, actor, at, batch).await?;
-                set_work_facts(tx, work, public, None).await?;
+                set_work_facts(tx, work, public, None, None, None).await?;
                 sqlx::query(
                     "INSERT INTO reputation_comment_facts (comment_id, work_id, comment_public)
                      VALUES ($1, $2, $3)
@@ -854,9 +871,30 @@ async fn apply_event(
         "work" => {
             let work = required(event.work_id, "marker work", id)?;
             let public = required(event.work_public, "marker work facts", id)?;
-            set_work_facts(tx, work, public, Some(event.hidden_revision_id)).await?;
+            set_work_facts(
+                tx,
+                work,
+                public,
+                Some(event.hidden_revision_id),
+                event.work_retired,
+                event.work_thread_readable,
+            )
+            .await?;
+            let (retired, thread): (bool, bool) = sqlx::query_as(
+                "SELECT work_retired, coalesce(work_thread_readable, work_public)
+                   FROM reputation_work_facts WHERE work_id = $1",
+            )
+            .bind(work)
+            .fetch_one(&mut **tx)
+            .await
+            .map_err(classify)?;
             for (key, recipient, work) in entitlements_where(tx, "work_id = $1", work).await? {
-                change(tx, key, recipient, work, Cause::Neutral, at, batch, None).await?;
+                let cause = if retired && (key.component == Component::Impact || !thread) {
+                    Cause::Terminal
+                } else {
+                    Cause::Neutral
+                };
+                change(tx, key, recipient, work, cause, at, batch, None).await?;
             }
             Ok(())
         }
@@ -999,7 +1037,7 @@ pub async fn consume_batch(pool: &PgPool, limit: i64) -> Result<BatchReport, Sto
     let events: Vec<EventRow> = sqlx::query_as(
         "SELECT id, kind, accepted_at, actor_id, recipient_id, work_id, revision_id, comment_id,
                 principal_id, selected, accepted_order, work_public, hidden_revision_id,
-                comment_public, principal_suspended, principal_deleted
+                comment_public, principal_suspended, principal_deleted, work_retired, work_thread_readable
            FROM reputation_events WHERE ($2::bigint IS NULL OR activation_epoch <= $2) ORDER BY id LIMIT $1 FOR UPDATE",
     )
     .bind(limit)
@@ -1095,6 +1133,7 @@ struct BackfillRow {
     mature: bool,
     actor_deleted: bool,
     recipient_deleted: bool,
+    work_terminal: bool,
 }
 
 /// Q18/Q32/Q33: the projection from one consistent snapshot of current facts. `apply = false`
@@ -1130,10 +1169,10 @@ pub async fn backfill(
         month_start: first_full_period(Calendar::Month, ready_at),
     };
     for statement in [
-        "INSERT INTO reputation_work_facts (work_id, work_public, hidden_revision_id)
-         SELECT w.id, EXISTS (SELECT 1 FROM publications p WHERE p.work_id = w.id),
-                wp.hidden_revision_id
-           FROM works w LEFT JOIN work_publications wp ON wp.work_id = w.id",
+        "INSERT INTO reputation_work_facts
+                 (work_id, work_public, hidden_revision_id, work_retired, work_thread_readable)
+         SELECT work_id, work_public, hidden_revision_id, work_retired, work_thread_readable
+           FROM reputation_live_work_facts",
         "INSERT INTO reputation_comment_facts (comment_id, work_id, comment_public)
          SELECT c.id, t.work_id, c.review = 'approved' AND c.removal IS NULL
            FROM comments c JOIN discussion_threads t ON t.id = c.thread_id
@@ -1170,7 +1209,8 @@ pub async fn backfill(
                 bool_or(f.work_public) AS public,
                 bool_or(pa.matured_at IS NOT NULL) AS mature,
                 bool_or(pa.deleted) AS actor_deleted,
-                bool_or(pr.deleted) AS recipient_deleted
+                bool_or(pr.deleted) AS recipient_deleted,
+                bool_or(f.work_retired) AS work_terminal
            FROM work_endorsements e
            JOIN works w ON w.id = e.work_id
            JOIN reputation_work_facts f ON f.work_id = e.work_id
@@ -1182,8 +1222,9 @@ pub async fn backfill(
                 CASE WHEN e.selected THEN 1 ELSE 0 END,
                 CASE WHEN e.selected THEN 1 ELSE 0 END,
                 e.accepted_order,
-                coalesce(f.work_public, false) AND cf.comment_public,
-                pa.matured_at IS NOT NULL, pa.deleted, pr.deleted
+                coalesce(f.work_thread_readable, false) AND cf.comment_public,
+                pa.matured_at IS NOT NULL, pa.deleted, pr.deleted,
+                coalesce(f.work_retired AND NOT f.work_thread_readable, false)
            FROM comment_endorsements e
            JOIN comments c ON c.id = e.comment_id
            JOIN discussion_threads t ON t.id = c.thread_id
@@ -1209,7 +1250,7 @@ pub async fn backfill(
             target_public: row.public,
             actor_mature: row.mature,
         };
-        let terminal = row.actor_deleted;
+        let terminal = row.actor_deleted || row.work_terminal;
         let effective = !terminal && facts.effective();
         let anchor_selected = component == Component::Contribution && row.selected > 0;
         sqlx::query(

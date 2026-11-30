@@ -23,8 +23,6 @@ use vink_app::persistence::moderation::add_admin_seat;
 
 use super::*;
 
-const SAMPLE_HASH: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
-
 fn snapshots_path(work: Uuid) -> String {
     format!("/api/v1/works/{work}/snapshots")
 }
@@ -339,24 +337,21 @@ async fn test_review_cases_lifecycle_and_grants(pool: PgPool) {
     assert_eq!(status, StatusCode::CREATED, "create grant failed: {body}");
     let grant_id = json(&body)["grant_id"].as_str().unwrap().to_string();
 
-    // 3. Insert a review case
-    let case_id = Uuid::now_v7();
-    sqlx::query(
-        "INSERT INTO moderation_cases (
-             id, subject_kind, work_id, revision_id, content_digest, decision_version,
-             target_content_owner, target_work_owner, origin, version, state,
-             created_at, updated_at
-         )
-         VALUES ($1, 'work_revision', $2, $3, $4, 1, $5, $5, 'evaluator_uncertain', 1, 'queued', now(), now())",
+    // 3. Open the case on the current publication through the staff endpoint.
+    let (status, _, body) = call(
+        &app,
+        "POST",
+        &format!(
+            "/api/v1/moderation/works/{work_id}/revisions/{}/cases",
+            dev_seed::SAMPLE_REVISION
+        ),
+        Some(mod_id),
+        Some(ORIGIN),
+        None,
     )
-    .bind(case_id)
-    .bind(work_id)
-    .bind(dev_seed::SAMPLE_REVISION)
-    .bind(SAMPLE_HASH)
-    .bind(dev_seed::SAMPLE_AUTHOR)
-    .execute(&pool)
-    .await
-    .unwrap();
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let case_id = Uuid::parse_str(json(&body)["case_id"].as_str().unwrap()).unwrap();
 
     // 4. Moderator views queue
     let (status, _, body) = call(
@@ -664,7 +659,7 @@ async fn new_principal(pool: &PgPool, name: &str) -> Uuid {
     id
 }
 
-async fn seat_admin(pool: &PgPool, id: Uuid) {
+pub(super) async fn seat_admin(pool: &PgPool, id: Uuid) {
     let mut conn = pool.acquire().await.unwrap();
     assert!(
         add_admin_seat(&mut conn, "operator-test", PrincipalId::from_uuid(id), None)
@@ -1747,7 +1742,7 @@ async fn appeal_reserves_decision_and_concurrent_conclusions_apply_once(pool: Pg
         "/api/v1/moderation/works/{}/revisions/{revision}/cases",
         dev_seed::SAMPLE_WORK
     );
-    let (_, _, opened) = call(
+    let (status, _, body) = call(
         &app,
         "POST",
         &open,
@@ -1756,19 +1751,17 @@ async fn appeal_reserves_decision_and_concurrent_conclusions_apply_once(pool: Pg
         None,
     )
     .await;
-    let case = json(&opened)["case_id"].as_str().unwrap().to_owned();
-    let (_, _, claimed) = call(
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    let (status, _, body) = call(
         &app,
-        "POST",
-        &format!("/api/v1/moderation/works/cases/{case}/claim"),
+        "GET",
+        &format!("/api/v1/moderation/appeals/{id}"),
         Some(dev_seed::OTHER_PRINCIPAL),
-        Some(ORIGIN),
-        Some(json!({"expected_version":1})),
+        None,
+        None,
     )
     .await;
-    let (status,_,body)=call(&app,"POST",&format!("/api/v1/moderation/works/cases/{case}/conclude"),Some(dev_seed::OTHER_PRINCIPAL),Some(ORIGIN),Some(json!({"expected_version":json(&claimed)["version"],"verdict":"approved","reason":"Must use appeal"}))).await;
-    assert_eq!(status, StatusCode::CONFLICT, "{body}");
-    assert_eq!(json(&body)["error"]["code"], "appeal_open");
+    assert_eq!(status, StatusCode::OK, "{body}");
     let conclude = format!("/api/v1/moderation/appeals/{id}/conclude");
     let request = json!({"expected_decision_version":2,"verdict":"uphold","reason":"Giữ quyết định có căn cứ"});
     let (a, b) = tokio::join!(

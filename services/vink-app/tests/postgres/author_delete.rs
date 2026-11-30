@@ -1,0 +1,645 @@
+//! Real App router and isolated PostgreSQL fixtures for the terminal work fence.
+use super::*;
+use vink_app::domain::moderation::EvaluationRefusal;
+use vink_app::identity::client::AccountDeletion;
+use vink_app::persistence::evaluation::{JobOutcome, claim_job, finish_job, scripted_outcome};
+
+const AUTHOR: Uuid = dev_seed::SAMPLE_AUTHOR;
+const READER: Uuid = dev_seed::OTHER_PRINCIPAL;
+const WORK: Uuid = dev_seed::SAMPLE_WORK;
+const REVISION: Uuid = dev_seed::SAMPLE_REVISION;
+
+fn work_path(suffix: &str) -> String {
+    format!("/api/v1/works/{WORK}/{suffix}")
+}
+
+async fn delete(
+    app: &Router,
+    actor: Option<Uuid>,
+    key: &str,
+    expected: i64,
+) -> (StatusCode, Value) {
+    let (status, cache, body) = call(
+        app,
+        "POST",
+        &work_path("delete"),
+        actor,
+        Some(ORIGIN),
+        Some(json!({"command_key":key,"expected_generation":expected})),
+    )
+    .await;
+    assert_eq!(cache.as_deref(), Some("no-store"));
+    (status, json(&body))
+}
+
+async fn claim_public_review(app: &Router, pool: &PgPool) -> String {
+    work_moderation::seat_admin(pool, READER).await;
+    let (status, _, body) = call(
+        app,
+        "POST",
+        &format!("/api/v1/moderation/works/{WORK}/revisions/{REVISION}/cases"),
+        Some(READER),
+        Some(ORIGIN),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let case = json(&body)["case_id"].as_str().unwrap().to_owned();
+    let prefix = format!("/api/v1/moderation/works/cases/{case}");
+    let (status, _, body) = call(
+        app,
+        "POST",
+        &format!("{prefix}/claim"),
+        Some(READER),
+        Some(ORIGIN),
+        Some(json!({"expected_version":1})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    prefix
+}
+
+pub(super) async fn withdraw(app: &Router, pool: &PgPool) -> String {
+    let prefix = claim_public_review(app, pool).await;
+    let (status, _, body) = call(
+        app,
+        "POST",
+        &format!("{prefix}/conclude"),
+        Some(READER),
+        Some(ORIGIN),
+        Some(
+            json!({"expected_version":2,"verdict":"rejected","reason":"Fixture từ chối xuất bản"}),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    prefix
+}
+
+async fn retire(pool: &PgPool) {
+    let account = AccountDeletion {
+        account_id: Uuid::new_v4(),
+        operation_id: Uuid::new_v4(),
+        accepted_at: time::OffsetDateTime::now_utc()
+            .replace_nanosecond(0)
+            .unwrap(),
+    };
+    sqlx::query(
+        "INSERT INTO principal_bindings (principal_id, authority, subject_id)
+                 VALUES ($1, 'vink-identity', $2)",
+    )
+    .bind(AUTHOR)
+    .bind(account.account_id.to_string())
+    .execute(pool)
+    .await
+    .unwrap();
+    PgStore::new(pool.clone())
+        .apply_account_deletion(account)
+        .await
+        .unwrap();
+}
+
+async fn assert_hidden_terminal(pool: &PgPool) {
+    let terminal: (String, String) = sqlx::query_as(
+        "SELECT lifecycle, deletion_provenance FROM work_publications WHERE work_id = $1",
+    )
+    .bind(WORK)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    assert_eq!(terminal, ("author_deleted".into(), "hidden".into()));
+    assert!(
+        sqlx::query_scalar::<_, bool>("SELECT document IS NOT NULL FROM revisions WHERE id = $1")
+            .bind(REVISION)
+            .fetch_one(pool)
+            .await
+            .unwrap()
+    );
+}
+
+async fn assert_reader_withdrawn(app: &Router) {
+    let (status, _, body) = call(app, "GET", &work_path("reader"), None, None, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(json(&body)["status"], "review_withdrawn");
+}
+
+async fn assert_no_reader(app: &Router) {
+    let (status, _, body) = call(app, "GET", &work_path("reader"), Some(READER), None, None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn author_delete_reader_stays_404_after_withdrawal(pool: PgPool) {
+    let app = app(&pool).await;
+    let old_case = withdraw(&app, &pool).await;
+    assert_reader_withdrawn(&app).await;
+    assert_eq!(
+        call(&app, "GET", &old_case, Some(READER), None, None)
+            .await
+            .0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        delete(&app, Some(AUTHOR), "delete-withdrawn", 2).await.0,
+        StatusCode::OK
+    );
+    assert_hidden_terminal(&pool).await;
+    assert_no_reader(&app).await;
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn account_delete_reader_stays_404_after_withdrawal(pool: PgPool) {
+    let app = app(&pool).await;
+    withdraw(&app, &pool).await;
+    assert_reader_withdrawn(&app).await;
+    retire(&pool).await;
+    assert_hidden_terminal(&pool).await;
+    assert_no_reader(&app).await;
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn author_delete_never_restores_another_readers_saved_row_after_withdrawal(pool: PgPool) {
+    let app = app(&pool).await;
+    assert_eq!(
+        saved_works::change(&app, "PUT", WORK, 1).await.0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        saved_works::page(&app, READER, None).await["items"][0]["kind"],
+        "readable"
+    );
+    withdraw(&app, &pool).await;
+    assert_eq!(
+        saved_works::page(&app, READER, None).await["items"],
+        json!([])
+    );
+    assert_eq!(
+        delete(&app, Some(AUTHOR), "delete-saved", 2).await.0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        saved_works::page(&app, READER, None).await["items"],
+        json!([])
+    );
+    assert_hidden_terminal(&pool).await;
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn account_delete_never_restores_another_readers_saved_row_after_withdrawal(pool: PgPool) {
+    let app = app(&pool).await;
+    assert_eq!(
+        saved_works::change(&app, "PUT", WORK, 1).await.0,
+        StatusCode::OK
+    );
+    withdraw(&app, &pool).await;
+    assert_eq!(
+        saved_works::page(&app, READER, None).await["items"],
+        json!([])
+    );
+    retire(&pool).await;
+    assert_eq!(
+        saved_works::page(&app, READER, None).await["items"],
+        json!([])
+    );
+    assert_hidden_terminal(&pool).await;
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn author_delete_rechecks_ownership_and_rolls_back_every_effect_with_the_receipt(
+    pool: PgPool,
+) {
+    let app = app(&pool).await;
+    work_moderation::seat_admin(&pool, READER).await;
+    assert_eq!(
+        delete(&app, None, "delete-guest", 2).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        delete(&app, Some(READER), "delete-admin", 2).await.0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        delete(&app, Some(AUTHOR), "delete-stale", 1).await.0,
+        StatusCode::CONFLICT
+    );
+
+    assert_eq!(
+        saved_works::change(&app, "PUT", WORK, 1).await.0,
+        StatusCode::OK
+    );
+    sqlx::query("INSERT INTO work_view_totals (work_id, views, updated_at) VALUES ($1, 3, now())")
+        .bind(WORK)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::raw_sql(
+        "CREATE FUNCTION fail_delete_receipt() RETURNS trigger LANGUAGE plpgsql AS
+         $$BEGIN RAISE EXCEPTION 'injected delete receipt failure'; END;$$;
+         CREATE TRIGGER fail_delete_receipt BEFORE INSERT ON work_publication_command_receipts
+             FOR EACH ROW WHEN (NEW.operation = 'delete') EXECUTE FUNCTION fail_delete_receipt();",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        delete(&app, Some(AUTHOR), "delete-retry", 2).await.0,
+        StatusCode::INTERNAL_SERVER_ERROR
+    );
+    assert_eq!(
+        call(&app, "GET", &work_path("publication"), None, None, None)
+            .await
+            .0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>("SELECT views FROM work_view_totals WHERE work_id = $1")
+            .bind(WORK)
+            .fetch_one(&pool)
+            .await
+            .unwrap(),
+        3
+    );
+    sqlx::raw_sql("DROP TRIGGER fail_delete_receipt ON work_publication_command_receipts; DROP FUNCTION fail_delete_receipt();")
+        .execute(&pool).await.unwrap();
+
+    let (a, b) = tokio::join!(
+        delete(&app, Some(AUTHOR), "delete-retry", 2),
+        delete(&app, Some(AUTHOR), "delete-retry", 2),
+    );
+    assert_eq!(a.0, StatusCode::OK, "{a:?}");
+    assert_eq!(b.0, StatusCode::OK, "{b:?}");
+    assert_eq!(a.1["outcome"], "deleted");
+    assert_eq!(a.1["generation"], 3);
+    assert_ne!(a.1["replayed"], b.1["replayed"]);
+    assert_eq!(
+        delete(&app, Some(AUTHOR), "delete-retry", 3).await.0,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    let (status, _, body) = call(&app, "GET", &work_path("reader"), None, None, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(json(&body)["status"], "author_deleted");
+    assert_eq!(
+        saved_works::page(&app, READER, None).await["items"],
+        json!([{"kind":"author_deleted","work_id":WORK,"generation":2}])
+    );
+    assert_eq!(
+        call(
+            &app,
+            "GET",
+            &format!("/api/v1/drafts/{WORK}"),
+            Some(AUTHOR),
+            None,
+            None
+        )
+        .await
+        .0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        call(
+            &app,
+            "GET",
+            &work_path("publication/state"),
+            Some(AUTHOR),
+            None,
+            None
+        )
+        .await
+        .0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        call(&app, "GET", &work_path("publication"), None, None, None)
+            .await
+            .0,
+        StatusCode::NOT_FOUND
+    );
+    let totals: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM work_view_totals WHERE work_id = $1")
+            .bind(WORK)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(totals, 0);
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn author_delete_fences_a_leased_evaluator_and_owner_resubmission(pool: PgPool) {
+    let app = app(&pool).await;
+    let (status, _, body) = call(
+        &app, "POST", &work_path("snapshots"), Some(AUTHOR), Some(ORIGIN),
+        Some(json!({"command_key":"delete-job-snapshot","expected_draft_version":1,"expected_metadata_version":1})),
+    ).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let revision = json(&body)["revision_id"].clone();
+    let request = |key: &str, expected| json!({"command_key":key,"expected_generation":expected,"revision_id":revision});
+    assert_eq!(
+        call(
+            &app,
+            "POST",
+            &work_path("publication/submit"),
+            Some(AUTHOR),
+            Some(ORIGIN),
+            Some(request("delete-job-submit", 2))
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+    let claim = claim_job(&pool, "late-worker", 120, Some("approve"))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        delete(&app, Some(AUTHOR), "delete-leased", 3).await.0,
+        StatusCode::OK
+    );
+    let answer = scripted_outcome(&claim, &["approve"]);
+    assert_eq!(
+        finish_job(&pool, "late-worker", &claim, answer, 1)
+            .await
+            .unwrap(),
+        JobOutcome::Refused(EvaluationRefusal::TargetGone)
+    );
+    assert!(
+        claim_job(&pool, "late-worker", 120, Some("approve"))
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert_eq!(
+        call(
+            &app,
+            "POST",
+            &work_path("publication/submit"),
+            Some(AUTHOR),
+            Some(ORIGIN),
+            Some(request("delete-job-submit", 2))
+        )
+        .await
+        .0,
+        StatusCode::CONFLICT
+    );
+    assert_eq!(
+        call(&app, "GET", &work_path("publication"), None, None, None)
+            .await
+            .0,
+        StatusCode::NOT_FOUND
+    );
+}
+
+async fn pause_delete(pool: &PgPool) -> (sqlx::Transaction<'static, sqlx::Postgres>, i32) {
+    sqlx::raw_sql(
+        "CREATE FUNCTION pause_delete_receipt() RETURNS trigger LANGUAGE plpgsql AS
+         $$BEGIN PERFORM pg_advisory_xact_lock(691042); RETURN NEW; END;$$;
+         CREATE TRIGGER pause_delete_receipt BEFORE INSERT ON work_publication_command_receipts
+             FOR EACH ROW WHEN (NEW.operation = 'delete') EXECUTE FUNCTION pause_delete_receipt();",
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    let mut gate = pool.begin().await.unwrap();
+    sqlx::query("SELECT pg_advisory_xact_lock(691042)")
+        .execute(&mut *gate)
+        .await
+        .unwrap();
+    let blocker = backend_pid(&mut gate).await;
+    (gate, blocker)
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn author_delete_commits_before_concurrent_draft_edit_and_saved_add(pool: PgPool) {
+    let app = app(&pool).await;
+    let (gate, blocker) = pause_delete(&pool).await;
+    let retiring = {
+        let app = app.clone();
+        tokio::spawn(async move { delete(&app, Some(AUTHOR), "delete-racing-edit", 2).await })
+    };
+    wait_blocked_by(&pool, blocker).await;
+    let stale_edit = {
+        let app = app.clone();
+        tokio::spawn(async move {
+            call(&app, "PUT", &format!("/api/v1/drafts/{WORK}"), Some(AUTHOR), Some(ORIGIN),
+                Some(json!({"expected_version":1,"title":"Bản chỉnh đến muộn","document":{"format":"default","source":"Fixture"}}))).await
+        })
+    };
+    let saved = {
+        let app = app.clone();
+        tokio::spawn(async move { saved_works::change(&app, "PUT", WORK, 1).await })
+    };
+    wait_blocked(&pool, 3).await;
+    gate.commit().await.unwrap();
+    assert_eq!(retiring.await.unwrap().0, StatusCode::OK);
+    assert_eq!(stale_edit.await.unwrap().0, StatusCode::NOT_FOUND);
+    assert_eq!(saved.await.unwrap().0, StatusCode::NOT_FOUND);
+    assert_eq!(
+        saved_works::page(&app, READER, None).await["items"],
+        json!([])
+    );
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>("SELECT version FROM working_drafts WHERE work_id=$1")
+            .bind(WORK)
+            .fetch_one(&pool)
+            .await
+            .unwrap(),
+        1
+    );
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+#[ignore = "local backup fixture: requires pg_dump, pg_restore and credentials for the SQLx test cluster"]
+async fn author_delete_survives_a_post_commit_postgresql_backup_and_restore(pool: PgPool) {
+    use std::process::Command;
+
+    let original = app(&pool).await;
+    assert_eq!(
+        saved_works::change(&original, "PUT", WORK, 1).await.0,
+        StatusCode::OK
+    );
+    withdraw(&original, &pool).await;
+    assert_eq!(
+        saved_works::page(&original, READER, None).await["items"],
+        json!([])
+    );
+    assert_eq!(
+        delete(&original, Some(AUTHOR), "delete-before-backup", 2)
+            .await
+            .0,
+        StatusCode::OK
+    );
+    let options = pool.connect_options();
+    let source = options.get_database().unwrap();
+    let target = format!("vink_691_restore_{}", Uuid::new_v4().simple());
+    let admin = PgPoolOptions::new()
+        .max_connections(1)
+        .connect_with(options.as_ref().clone().database("postgres"))
+        .await
+        .unwrap();
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "CREATE DATABASE {target} TEMPLATE template0"
+    )))
+    .execute(&admin)
+    .await
+    .unwrap();
+
+    let dir = std::env::temp_dir().join(&target);
+    std::fs::create_dir(&dir).unwrap();
+    let backup = dir.join("app.dump");
+    let pg = |tool: &str, database: &str| {
+        let mut command = Command::new(tool);
+        command
+            .env("PGHOST", options.get_host())
+            .env("PGPORT", options.get_port().to_string())
+            .env("PGUSER", options.get_username())
+            .env("PGDATABASE", database)
+            .env("PGCONNECT_TIMEOUT", "5")
+            .arg("--no-password");
+        command
+    };
+    let dump = pg("pg_dump", source)
+        .args(["--format=custom", "--file"])
+        .arg(&backup)
+        .output()
+        .unwrap();
+    assert!(
+        dump.status.success(),
+        "{}",
+        String::from_utf8_lossy(&dump.stderr)
+    );
+    let restore = pg("pg_restore", &target)
+        .args([
+            "--exit-on-error",
+            "--no-owner",
+            "--no-privileges",
+            "--dbname",
+            &target,
+        ])
+        .arg(&backup)
+        .output()
+        .unwrap();
+    assert!(
+        restore.status.success(),
+        "{}",
+        String::from_utf8_lossy(&restore.stderr)
+    );
+
+    let restored = PgPoolOptions::new()
+        .connect_with(options.as_ref().clone().database(&target))
+        .await
+        .unwrap();
+    let restored_app = app(&restored).await;
+    assert_hidden_terminal(&restored).await;
+    assert_no_reader(&restored_app).await;
+    assert_eq!(
+        saved_works::page(&restored_app, READER, None).await["items"],
+        json!([])
+    );
+    let (status, receipt) = delete(&restored_app, Some(AUTHOR), "delete-before-backup", 2).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(receipt["replayed"], true);
+    assert_eq!(receipt["generation"], 3);
+    restored.close().await;
+    sqlx::query(sqlx::AssertSqlSafe(format!("DROP DATABASE {target}")))
+        .execute(&admin)
+        .await
+        .unwrap();
+    admin.close().await;
+    std::fs::remove_file(backup).unwrap();
+    std::fs::remove_dir(dir).unwrap();
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn author_delete_commits_before_concurrent_submit_and_review(pool: PgPool) {
+    let app = app(&pool).await;
+    let case = claim_public_review(&app, &pool).await;
+    let (status, _, body) = call(
+        &app, "POST", &work_path("snapshots"), Some(AUTHOR), Some(ORIGIN),
+        Some(json!({"command_key":"delete-race-capture","expected_draft_version":1,"expected_metadata_version":1})),
+    ).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let revision = json(&body)["revision_id"].clone();
+    let (gate, blocker) = pause_delete(&pool).await;
+    let retiring = {
+        let app = app.clone();
+        tokio::spawn(async move { delete(&app, Some(AUTHOR), "delete-race-submit", 2).await })
+    };
+    wait_blocked_by(&pool, blocker).await;
+    let submitting = {
+        let app = app.clone();
+        tokio::spawn(async move {
+            call(&app, "POST", &work_path("publication/submit"), Some(AUTHOR), Some(ORIGIN),
+                Some(json!({"command_key":"late-submit-delete","revision_id":revision,"expected_generation":2}))).await
+        })
+    };
+    let reviewing = {
+        let app = app.clone();
+        tokio::spawn(async move {
+            call(
+                &app,
+                "POST",
+                &format!("{case}/conclude"),
+                Some(READER),
+                Some(ORIGIN),
+                Some(json!({"expected_version":2,"verdict":"rejected","reason":"Fixture"})),
+            )
+            .await
+        })
+    };
+    wait_blocked(&pool, 3).await;
+    gate.commit().await.unwrap();
+    assert_eq!(retiring.await.unwrap().0, StatusCode::OK);
+    let (status, _, body) = submitting.await.unwrap();
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(json(&body)["error"]["code"], "work_unavailable");
+    let (status, _, body) = reviewing.await.unwrap();
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(json(&body)["error"]["code"], "case_closed");
+    let (jobs, concluded): (i64, i64) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM work_evaluation_jobs WHERE work_id=$1),
+                (SELECT count(*) FROM moderation_cases WHERE work_id=$1 AND state='concluded')",
+    )
+    .bind(WORK)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!((jobs, concluded), (0, 0));
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn author_delete_commits_before_concurrent_tham(pool: PgPool) {
+    use vink_app::application::endorsement::SetWorkEndorsement;
+
+    let app = app(&pool).await;
+    let (gate, blocker) = pause_delete(&pool).await;
+    let retiring =
+        tokio::spawn(async move { delete(&app, Some(AUTHOR), "delete-race-tham", 2).await });
+    wait_blocked_by(&pool, blocker).await;
+    let endorsing = {
+        let vink = Vink::new(PgStore::new(pool.clone()));
+        tokio::spawn(async move {
+            vink.set_work_endorsement(
+                other(),
+                SetWorkEndorsement {
+                    work_id: sample_work(),
+                    revision: REVISION.to_string(),
+                    command_key: Uuid::new_v4().to_string(),
+                    expected_order: 1,
+                    endorsed: true,
+                },
+            )
+            .await
+        })
+    };
+    wait_blocked(&pool, 2).await;
+    gate.commit().await.unwrap();
+    assert_eq!(retiring.await.unwrap().0, StatusCode::OK);
+    assert!(endorsing.await.unwrap().is_err());
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM work_endorsements WHERE work_id=$1")
+            .bind(WORK)
+            .fetch_one(&pool)
+            .await
+            .unwrap(),
+        0
+    );
+}

@@ -80,6 +80,8 @@ fn work_decision_query(
              LEFT JOIN work_publications wp ON wp.work_id = h.work_id
              WHERE h.work_id = $1 AND ($2::uuid IS NULL OR h.revision_id = $2)
                AND ($3::bigint IS NULL OR h.decision_version = $3)
+               AND wp.lifecycle = 'active'
+               AND NOT EXISTS (SELECT 1 FROM account_deletions a WHERE a.principal_id = w.owner_id)
                AND h.moderation IN ('approved', 'rejected')
              ORDER BY h.revision_id, h.decision_version DESC",
     )
@@ -189,7 +191,7 @@ impl PgStore {
                 "SELECT w.id, w.owner_id, p.revision_id, r.title,
                         COALESCE(wp.public_epoch, 0) AS public_epoch
                  FROM works w
-                 LEFT JOIN publications p ON p.work_id = w.id
+                 LEFT JOIN readable_work_publications p ON p.work_id = w.id
                  LEFT JOIN revisions r ON r.work_id = p.work_id AND r.id = p.revision_id
                  LEFT JOIN work_publications wp ON wp.work_id = w.id
                  WHERE w.id = ANY($1)",
@@ -224,7 +226,7 @@ impl PgStore {
                 "SELECT c.id, t.work_id, c.author_id, c.moderation_version, c.body_format,
                         (c.review = 'approved' AND c.removal IS NULL) AS public,
                         CASE WHEN c.review = 'approved' AND c.removal IS NULL
-                                  AND EXISTS (SELECT 1 FROM publications p
+                                  AND EXISTS (SELECT 1 FROM readable_work_publications p
                                               WHERE p.work_id = t.work_id)
                              THEN c.body END AS body
                  FROM comments c JOIN discussion_threads t ON t.id = c.thread_id
@@ -260,7 +262,10 @@ impl PgStore {
                 "SELECT r.id, r.title, r.created_at
                  FROM unnest($1::uuid[], $2::uuid[]) AS wanted(work_id, revision_id)
                  JOIN revisions r ON r.work_id = wanted.work_id AND r.id = wanted.revision_id
-                 JOIN works w ON w.id = r.work_id AND w.owner_id = $3",
+                 JOIN works w ON w.id = r.work_id AND w.owner_id = $3
+                 WHERE NOT EXISTS (SELECT 1 FROM work_publications p
+                                    WHERE p.work_id = w.id AND p.lifecycle <> 'active')
+                   AND NOT EXISTS (SELECT 1 FROM account_deletions a WHERE a.principal_id = w.owner_id)",
             )
             .bind(&work_ids)
             .bind(&revision_ids)
@@ -368,7 +373,7 @@ impl PgStore {
             "SELECT d.action, d.reason, d.decided_at, t.work_id,
                     (c.moderation_version = d.version) AS is_current,
                     CASE WHEN c.removal IS NULL THEN c.body END AS body, c.body_format,
-                    (SELECT r.title FROM publications p
+                    (SELECT r.title FROM readable_work_publications p
                      JOIN revisions r ON r.work_id = p.work_id AND r.id = p.revision_id
                      WHERE p.work_id = t.work_id) AS work_title
              FROM comment_moderation_decisions d
@@ -421,12 +426,13 @@ impl PgStore {
     ) -> Result<EndorserRead, StoreError> {
         let limit = limit.clamp(1, MAX_ENDORSER_PAGE);
         let mut tx = read_snapshot(self.pool()).await?;
-        let published: Option<Uuid> =
-            sqlx::query_scalar("SELECT revision_id FROM publications WHERE work_id = $1")
-                .bind(work.as_uuid())
-                .fetch_optional(&mut *tx)
-                .await
-                .map_err(classify)?;
+        let published: Option<Uuid> = sqlx::query_scalar(
+            "SELECT revision_id FROM readable_work_publications WHERE work_id = $1",
+        )
+        .bind(work.as_uuid())
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(classify)?;
         let read = match published {
             None => EndorserRead::NotFound,
             Some(current) if current != revision.as_uuid() => match after {

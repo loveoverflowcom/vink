@@ -321,3 +321,14 @@ LayoutSpec. Bằng chứng final code và giới hạn được ghi
 ### Lời nhắn riêng tư của evaluator (#638)
 
 Worker phân loại output trước giao dịch. Duyệt và từ chối cần lời nhắn hợp lệ; từ chối còn cần mã chính sách đã biết. Giới hạn kỹ thuật 600 Unicode scalar sau trim, từ chối ký tự điều khiển, điều khiển hướng chữ và dấu markup góc. Output sai đi theo `invalid_output`. Cùng giao dịch quyết định, worker ghi `evaluator_message` ở hàng lịch sử gắn evaluation ID. State đọc qua đúng khóa work/revision/decision_version. Đổi provider hoặc khởi động lại worker không tạo thêm công việc cho các bài đã duyệt.
+
+
+### Phạm vi snapshot đang được xét (#691)
+
+Work review queue và chi tiết ca chỉ chiếu bản có digest khớp với ca. Với ca đang mở, quyền đọc
+trong grant còn hiệu lực cần thêm revision và decision version đúng lượt gửi hiện hành. Bản
+công khai vẫn đọc được theo con trỏ. Can thiệp chỉ mở trên bản hiện công khai hoặc đang được
+gửi duyệt. Admin đọc phản đối đang mở trên đúng revision và decision version bị phản đối.
+Khi đổi intent, case cũ hết quyền và job cho revision cũ bị thu hồi trong transaction.
+Khi tác giả chuyển riêng tư hoặc xóa, quyền hết ngay ở snapshot đọc kế tiếp. Lệnh CLI admin remove
+chỉ quản lý ghế admin. Work evaluator hiện hành chạy kịch bản theo job và chỉ sử dụng binding.

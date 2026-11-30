@@ -1,18 +1,17 @@
 //! Tombstone / hidden page scenario and negative control Quint trace replay (#157,
 //! ADMIN-MODERATION-20261111).
 //!
-//! Replays all 5 scenarios from `tombstone-vectors.json` (53 steps across
+//! Replays all 6 scenarios from `tombstone-vectors.json` (57 steps across
 //! `author_deleted_public_work`, `hidden_then_public_then_deleted`, `never_public`,
-//! `moderation_removed`, `review_withdrawn_then_resubmitted`) against production [`Publication`], [`WorkModeration`],
+//! `legacy_removed`, `withdrawn_then_deleted`, `review_withdrawn_then_resubmitted`) against production [`Publication`], [`WorkModeration`],
 //! [`plan_work_access`], discussion visibility planning, the comment review context and the
-//! author-notification fence. Also replays both negative controls: an admin removal is never
+//! author-notification fence. Also replays the negative controls: persisted legacy Removed never serves
 //! the hidden page, and an approval made while hidden never notifies after republication.
 
 use super::*;
 use crate::domain::discussion::lifecycle::{CommentState, Decision as CommentDecision, Transition};
 use crate::domain::discussion::visibility::CommentView;
 use crate::domain::ids::PrincipalId;
-use crate::domain::moderation::{AdminAuthority, ModerationError, WorkModeration};
 use crate::domain::publication::tests::{owner, revision, save, snapshot, work};
 use crate::domain::publication::{
     AuthorCommand, AuthorOutcome, DeletionProvenance, Lifecycle, Moderation, NotificationStamp,
@@ -87,12 +86,22 @@ fn quint_tombstone_scenarios_replay_against_production_access_and_discussion() {
     let mut total_steps = 0;
     for scenario in vectors.scenarios {
         let mut pub_state = Publication::new(work(1), owner());
-        let mut mod_state = WorkModeration::new(work(1));
         pub_state = save(&pub_state, 1);
         let mut comments: BTreeMap<u128, (PrincipalId, CommentState)> = BTreeMap::new();
         let mut ever_public = false;
         let mut publication_revision = 1;
         // Every approval with the stamp of the moment it happened, and those that notified.
+        if scenario.name == "legacy_removed" {
+            pub_state = legacy_removed();
+            ever_public = true;
+            comments.insert(
+                1,
+                (
+                    PrincipalId::from_uuid(uuid::Uuid::from_u128(2)),
+                    approved_comment(),
+                ),
+            );
+        }
         let mut approvals: Vec<(u128, NotificationStamp)> = Vec::new();
         let mut notified: Vec<u128> = Vec::new();
 
@@ -221,27 +230,6 @@ fn quint_tombstone_scenarios_replay_against_production_access_and_discussion() {
                             "work_unavailable"
                         }
                         Err(other) => panic!("unexpected author_delete refusal {other:?}"),
-                    }
-                }
-                "moderation_remove" => {
-                    let before = (pub_state.clone(), mod_state.clone());
-                    match mod_state.apply_admin_remove(
-                        &pub_state,
-                        Some(AdminAuthority::scoped(
-                            PrincipalId::from_uuid(uuid::Uuid::from_u128(c.actor as u128)),
-                            work(1),
-                        )),
-                    ) {
-                        Ok(t) => {
-                            pub_state = t.publication;
-                            mod_state = t.moderation;
-                            "removed_by_moderation"
-                        }
-                        Err(ModerationError::TargetGone) => {
-                            assert_eq!((pub_state.clone(), mod_state.clone()), before);
-                            "work_unavailable"
-                        }
-                        Err(other) => panic!("unexpected moderation_remove refusal {other:?}"),
                     }
                 }
                 "submit" => {
@@ -441,7 +429,7 @@ fn quint_tombstone_scenarios_replay_against_production_access_and_discussion() {
         }
     }
 
-    assert_eq!(total_steps, 53);
+    assert_eq!(total_steps, 57);
 }
 
 fn trace_inputs(scenario: &TombstoneScenario) -> Vec<(&str, i64, u128, &str)> {
@@ -494,6 +482,15 @@ fn approved_comment() -> CommentState {
     }
 }
 
+fn legacy_removed() -> Publication {
+    let public = published(&save(&Publication::new(work(1), owner()), 1));
+    let mut facts = public.facts().clone();
+    facts.lifecycle = Lifecycle::Removed;
+    facts.intent = None;
+    facts.pointer = None;
+    Publication::restore(facts).unwrap()
+}
+
 #[test]
 fn the_removed_as_hidden_counterexample_is_refused_by_the_production_access_plan() {
     let vectors: TombstoneCounterexample = serde_json::from_str(include_str!(
@@ -503,36 +500,19 @@ fn the_removed_as_hidden_counterexample_is_refused_by_the_production_access_plan
     let scenario = &vectors.violation[0];
     // The production calls below are bound to this exact trace; a regenerated counterexample
     // with other inputs must fail here instead of passing against a stale hand-written replay.
-    assert_eq!(
-        trace_inputs(scenario),
-        [
-            ("publish", 1, 0, "none"),
-            ("submit", 2, 1, "none"),
-            ("review", 9, 1, "approved"),
-            ("moderation_remove", 9, 0, "none"),
-        ]
-    );
-    let mutant_last = &scenario.steps[3];
+    assert_eq!(trace_inputs(scenario), [("author_delete", 1, 0, "none")]);
+    let mutant_last = &scenario.steps[0];
     assert_eq!(mutant_last.state.status, "moderation_removed");
     assert_eq!(mutant_last.state.views[&0].page, "hidden");
     assert_eq!(mutant_last.state.views[&0].comments, vec![1]);
 
-    let pub_state = published(&save(&Publication::new(work(1), owner()), 1));
     let writer2 = PrincipalId::from_uuid(uuid::Uuid::from_u128(2));
-    assert!(check_comment_submission(&pub_state).is_ok());
     let comment1 = approved_comment();
-    let removed = WorkModeration::new(work(1))
-        .apply_admin_remove(
-            &pub_state,
-            Some(AdminAuthority::scoped(
-                PrincipalId::from_uuid(uuid::Uuid::from_u128(9)),
-                work(1),
-            )),
-        )
-        .unwrap()
-        .publication;
-
-    // Production refuses the mutant: an admin removal is not found, with no thread.
+    let removed = legacy_removed();
+    assert_eq!(
+        removed.decide_author(owner(), AuthorCommand::Delete { expected: None }),
+        Err(PublicationError::WorkUnavailable)
+    );
     let access = plan_work_access(&removed);
     assert_eq!(access, WorkAccessPlan::Unavailable);
     assert_eq!(access.page_kind(), "not_found");

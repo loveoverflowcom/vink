@@ -2303,6 +2303,7 @@ async fn upgrade_records_premoderation_for_existing_comments(pool: PgPool) {
     .await
     .unwrap();
     legacy_standing_fixture(&pool).await;
+    legacy_publication_fixture(&pool).await;
     let id = post(&vink, other(), None, "Sau nâng cấp").await;
     assert_eq!(
         admission_of(&pool, id).await,

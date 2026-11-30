@@ -933,3 +933,45 @@ async fn collections_migration_upgrades_existing_publication(pool: PgPool) {
     assert_eq!(revision, dev_seed::SAMPLE_REVISION);
     assert_eq!(schema_state(&pool).await.unwrap(), SchemaState::Current);
 }
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn collections_author_delete_fences_the_last_public_member_before_payload_cleanup(
+    pool: PgPool,
+) {
+    let (app, _) = collections_app(&pool).await;
+    let id = make(&app, "Bộ có một tác phẩm").await;
+    add(&app, id, WORK).await;
+    set_admin(&pool, ADMIN).await;
+    approve(&app, id, 1).await;
+    assert_eq!(get(&app, &public(id), None).await.1["readable_count"], 1);
+    assert_eq!(get(&app, &context(WORK, id), None).await.0, StatusCode::OK);
+    let path = format!("/api/v1/works/{WORK}/delete");
+    let (status, body) = post(
+        &app,
+        &path,
+        OWNER,
+        Uuid::new_v4(),
+        json!({"command_key":"collection-delete-work","expected_generation":2}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        get(&app, &owner(id), Some(OWNER)).await.1["members"],
+        json!([{"work_id":WORK,"available":false}])
+    );
+    let (status, page) = get(&app, &public(id), None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(page["readable_count"], 0);
+    assert_eq!(page["members"]["items"], json!([]));
+    assert_eq!(
+        get(&app, &context(WORK, id), None).await,
+        (StatusCode::OK, Value::Null)
+    );
+    assert!(
+        sqlx::query_scalar::<_, bool>("SELECT title IS NOT NULL FROM revisions WHERE id = $1")
+            .bind(dev_seed::SAMPLE_REVISION)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+    );
+}

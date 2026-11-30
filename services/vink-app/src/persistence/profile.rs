@@ -155,7 +155,7 @@ impl PgStore {
             "SELECT s.principal_id, p.display_name AS pen_name, s.current_handle,
                     CASE WHEN s.policies->>'bio' = 'everyone' THEN s.bio END AS bio,
                     s.policies,
-                    EXISTS (SELECT FROM works w JOIN publications pub ON pub.work_id = w.id
+                    EXISTS (SELECT FROM works w JOIN readable_work_publications pub ON pub.work_id = w.id
                              WHERE w.owner_id = s.principal_id) AS has_public_works
                FROM author_handle_names n
                JOIN author_profiles s USING (principal_id)
@@ -212,7 +212,7 @@ pub const PROFILE_WORKS_SQL: &str = "
     SELECT p.work_id, r.title, r.document, a.display_name, a.handle, a.retired,
            p.published_at, p.metadata_snapshot_id, s.digest, f.first_published_at
       FROM works w
-      JOIN publications p ON p.work_id = w.id
+      JOIN readable_work_publications p ON p.work_id = w.id
       JOIN revisions r ON r.work_id = p.work_id AND r.id = p.revision_id
       JOIN public_author_attribution a ON a.id = w.owner_id
       LEFT JOIN work_first_publications f ON f.work_id = p.work_id AND f.provenance = 'exact'

@@ -81,7 +81,7 @@ async fn command_access(
     // appears later in this transaction without a lock. DELETE needs no target lock.
     let author: Option<Uuid> = if command.desired == SaveIntent::Saved {
         sqlx::query_scalar(
-            "SELECT w.owner_id FROM publications p JOIN works w ON w.id = p.work_id
+            "SELECT w.owner_id FROM readable_work_publications p JOIN works w ON w.id = p.work_id
                              WHERE p.work_id = $1 FOR SHARE OF p, w",
         )
         .bind(work.as_uuid())

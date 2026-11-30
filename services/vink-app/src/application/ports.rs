@@ -251,15 +251,15 @@ pub enum RequestPublicOutcome {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct AuthorPrivateOutcome {
+pub struct AuthorWithdrawalOutcome {
     pub outcome: AuthorOutcome,
     pub generation: IntentGeneration,
     pub replayed: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum SetPrivateOutcome {
-    Accepted(AuthorPrivateOutcome),
+pub enum AuthorWithdrawalResult {
+    Accepted(AuthorWithdrawalOutcome),
     Stale {
         current_generation: IntentGeneration,
     },
@@ -274,6 +274,12 @@ pub struct AuthorPublicationStateFacts {
     pub moderation: crate::domain::moderation::ModerationState,
     pub evaluator_messages: std::collections::HashMap<(uuid::Uuid, i64), String>,
     pub revision_metadata: Vec<(RevisionId, String, Option<uuid::Uuid>, OffsetDateTime)>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AuthorWithdrawal {
+    SetPrivate,
+    Delete,
 }
 
 /// Author publication commands and owner state persistence (PUB-RUNTIME-01, #158).
@@ -302,13 +308,14 @@ pub trait AuthorPublicationStore: Send + Sync {
         expected_generation: IntentGeneration,
     ) -> impl Future<Output = Result<RequestPublicOutcome, StoreError>> + Send;
 
-    fn set_private(
+    fn withdraw_author_publication(
         &self,
         actor: PrincipalId,
         work_id: WorkId,
         command_key: &str,
         expected_generation: IntentGeneration,
-    ) -> impl Future<Output = Result<SetPrivateOutcome, StoreError>> + Send;
+        operation: AuthorWithdrawal,
+    ) -> impl Future<Output = Result<AuthorWithdrawalResult, StoreError>> + Send;
 }
 
 /// Vink-owned discussion storage. Every write method runs one transaction that loads the facts

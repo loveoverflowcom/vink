@@ -46,6 +46,8 @@ const REPUTATION_COVERAGE_MIGRATION: i64 = 20261210010000;
 const REPUTATION_RECOVERY_MIGRATION: i64 = 20261211000000;
 const REPUTATION_READ_MIGRATION: i64 = 20261212000000;
 const REPUTATION_GROWTH_SCORE_MIGRATION: i64 = 20261213000000;
+const COLLECTIONS_MIGRATION: i64 = 20261214000000;
+const AUTHOR_WORK_DELETION_MIGRATION: i64 = 20261215000000;
 const COMMENT_FORMAT_MIGRATION: i64 = 20261206000000;
 const ORIGIN: &str = "http://127.0.0.1:3000";
 
@@ -53,6 +55,8 @@ const ORIGIN: &str = "http://127.0.0.1:3000";
 mod abuse;
 #[path = "postgres/account_deletion.rs"]
 mod account_deletion;
+#[path = "postgres/author_delete.rs"]
+mod author_delete;
 #[path = "postgres/author_discovery.rs"]
 mod author_discovery;
 #[path = "postgres/author_works.rs"]
@@ -283,6 +287,15 @@ async fn legacy_standing_fixture(pool: &PgPool) {
     .execute(pool)
     .await
     .unwrap();
+}
+
+/// Older migrations run with the projection available at their point in history. Cases
+/// using the current App on a staged schema create this fixture until the real view migrates.
+async fn legacy_publication_fixture(pool: &PgPool) {
+    sqlx::query("CREATE VIEW readable_work_publications AS SELECT * FROM publications")
+        .execute(pool)
+        .await
+        .unwrap();
 }
 
 /// The dev-seed sample. On a schema older than the canonical cutover this writes the rows exactly

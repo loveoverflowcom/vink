@@ -21,8 +21,8 @@ thuộc [#691](https://github.com/loveoverflowcom/vink/issues/691); Web, thông 
    Review [PR #697](https://github.com/loveoverflowcom/vink/pull/697) đồng ý hướng của sáu revision và
    đề nghị các chỉnh sửa đã đưa vào payload hiện tại; review đó không phải signoff.
 2. **Kiến trúc:** không ADR mới. Cách ghi registry theo `CHOICE-01 A` bên dưới.
-3. **Triển khai:** `NOT_IMPLEMENTED` cho thay đổi này. Code hiện có các điểm lệch ở §7.
-4. **Bằng chứng:** chỉ kiểm tĩnh tài liệu và registry; runtime `NOT_RUN`.
+3. **Triển khai:** Backend #691 dùng luồng xóa và phạm vi đọc ở [registry Publication](implementation.md#tác-giả-xóa-tác-phẩm-691). §7 ghi hiện trạng lịch sử trước #691.
+4. **Bằng chứng:** Phần PR1 kiểm tĩnh tài liệu và registry. PR2 ghi lệnh, SHA và phạm vi bằng chứng trong [#691](https://github.com/loveoverflowcom/vink/issues/691).
 
 ## 1. Quyết định ngày 30/11/2026
 
@@ -72,12 +72,12 @@ Truy vết liên miền nằm ở tài liệu này và `related_ids`.
 
 | Tên trong sản phẩm | Tên trong code/API | Trạng thái |
 | --- | --- | --- |
-| Tác giả xóa tác phẩm | `AuthorCommand::Delete`, `Lifecycle::AuthorDeleted(DeletionProvenance)` | Có ở core và luồng xóa tài khoản; chưa có route của tác giả |
+| Tác giả xóa tác phẩm | AuthorCommand::Delete, Lifecycle::AuthorDeleted(DeletionProvenance) | HTTP POST /api/v1/works/{work_id}/delete dùng chung writer với account retirement |
 | Trang thay thế | `WorkAccessPlan::AuthorTombstone`, reader `author_deleted` | Có |
 | Trang ẩn | `WorkAccessPlan::AuthorHidden`, reader `hidden` | Có |
 | Thu hồi xuất bản, trang thu hồi xuất bản | `record_review` không-Approved trên con trỏ → `review_withdrawn`, `WorkAccessPlan::ReviewWithdrawn` | Có |
 | Gỡ cả bài (cũ) | `Publication::admin_remove`, `Lifecycle::Removed`, cột `lifecycle = 'removed'` | Thu hồi; dữ liệu cũ đọc như không tìm thấy |
-| Điều tra riêng (cũ) | `domain::moderation::investigation` | Thu hồi; chỉ có ở core và model |
+| Điều tra riêng (cũ) | `domain::moderation::investigation` | Đã bỏ khỏi core và model ở #691 |
 
 ## 3. Phạm vi đọc của kiểm duyệt (MOD-15)
 

@@ -12,7 +12,7 @@
 //! ADMIN-MODERATION-20261111 (PUB-06/07, COM-11): making a *readable* work private keeps its
 //! last pointer as [`PublicationFacts::hidden`], so the old URL answers the hidden page
 //! ([`WorkAccessPlan::AuthorHidden`]) with its eligible comments; deleting from there leaves the
-//! author tombstone. [`PublicationFacts::ever_public`] scopes investigations (MOD-15) and
+//! author tombstone. [`PublicationFacts::ever_public`] records publication history and
 //! [`PublicationFacts::public_epoch`] fences author notifications after republication.
 //!
 //! Baselines chosen for this slice, not new product decisions: start private at generation 1;
@@ -197,6 +197,32 @@ impl PublicationState {
 }
 
 impl<C> PublicationFacts<C> {
+    pub(crate) fn has_public_intent(&self, revision: RevisionId) -> bool {
+        self.lifecycle.is_active()
+            && self.audience == Audience::Public
+            && self.intent
+                == Some(PublishIntent {
+                    revision,
+                    generation: self.generation,
+                })
+    }
+
+    pub(crate) fn reviewable_revision(&self, revision: RevisionId) -> bool {
+        let Ok(facts) = self.revision(revision) else {
+            return false;
+        };
+        self.lifecycle.is_active()
+            && self.audience == Audience::Public
+            && ((facts.moderation == Moderation::Approved
+                && self
+                    .pointer
+                    .is_some_and(|pointer| pointer.revision == revision))
+                || (matches!(
+                    facts.moderation,
+                    Moderation::Pending | Moderation::NeedsAdmin
+                ) && self.has_public_intent(revision)))
+    }
+
     fn revision(&self, id: RevisionId) -> Result<&RevisionFacts<C>, PublicationError> {
         self.revisions
             .iter()
@@ -671,23 +697,6 @@ impl Publication {
             .ok_or(PublicationError::UnknownRevision)?
             .moderation = to;
         Ok(next)
-    }
-
-    /// Moderator/admin removal of a work. Clears intent and public pointer while preserving
-    /// revision history. Does not advance generation (#157, AC-01, AC-05).
-    pub fn admin_remove(&self) -> Result<(Self, Effects), PublicationError> {
-        self.active()?;
-        let mut next = self.clone();
-        next.0.lifecycle = Lifecycle::Removed;
-        next.0.intent = None;
-        next.0.hidden = None;
-        next.0.review_withdrawn = None;
-        let mut effects = Effects::NONE;
-        if next.0.pointer.is_some() {
-            next.0.pointer = None;
-            effects.pointer = PointerEffect::Clear;
-        }
-        Ok((next, effects))
     }
 
     fn promote(&mut self, effects: &mut Effects) {

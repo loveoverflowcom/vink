@@ -221,6 +221,7 @@ pub async fn conclude(
     let owner = lock_work(&mut tx, work).await?.ok_or(Error::NotFound)?;
     // Seat removal holds the seat before touching the principal and revalidating cases.
     let has_seat = lock_admin_seat(&mut tx, actor).await?;
+    super::moderation::lock_admin_seat(&mut tx, actor).await?;
     require_active(&mut tx, actor).await?;
     if !has_seat {
         return Err(Error::Forbidden("not_admin"));
@@ -278,8 +279,7 @@ pub async fn conclude(
     write_publication_pointers(&mut tx, applied.publication.facts()).await?;
     apply_pointer_effect(&mut tx, work, applied.effects.pointer).await?;
     sync_job_states(&mut tx, applied.moderation.facts()).await?;
-    query("UPDATE moderation_cases SET state = 'closed', close_reason = 'superseded', version = version + 1, updated_at = now() WHERE work_id = $1 AND revision_id = $2 AND state IN ('queued','claimed','escalated')")
-        .bind(work.as_uuid()).bind(revision.as_uuid()).execute(&mut *tx).await.map_err(classify)?;
+    super::moderation_write::close_stale_work_cases(&mut tx, work).await?;
     let record = records(&mut tx, work)
         .await?
         .into_iter()
@@ -295,7 +295,11 @@ pub async fn list_own(
     work: WorkId,
 ) -> Result<Vec<AppealRecord>, Error> {
     let mut tx = super::discussion::read_snapshot(pool).await?;
-    let owner: Option<Uuid> = query_scalar("SELECT owner_id FROM works WHERE id = $1")
+    let owner: Option<Uuid> = query_scalar(
+        "SELECT owner_id FROM works WHERE id = $1
+          AND NOT EXISTS (SELECT 1 FROM work_publications p WHERE p.work_id = works.id AND p.lifecycle <> 'active')
+          AND NOT EXISTS (SELECT 1 FROM account_deletions a WHERE a.principal_id = works.owner_id)",
+    )
         .bind(work.as_uuid())
         .fetch_optional(&mut *tx)
         .await
@@ -306,7 +310,10 @@ pub async fn list_own(
     Ok(records(&mut tx, work).await?)
 }
 
-pub const APPEAL_QUEUE_SQL: &str = "SELECT a.* FROM work_appeals a JOIN work_publications p ON p.work_id = a.work_id WHERE a.state = 'open' AND a.appellant_id <> $1 AND p.audience = 'public' AND p.lifecycle = 'active' AND ($2::timestamptz IS NULL OR (a.created_at,a.id) > ($2,$3)) ORDER BY a.created_at, a.id LIMIT $4";
+pub const APPEAL_QUEUE_SQL: &str = "SELECT a.* FROM work_appeals a JOIN work_publications p ON p.work_id = a.work_id
+        JOIN work_revision_moderation m ON m.work_id = a.work_id AND m.revision_id = a.revision_id
+          AND m.decision_version = a.decision_version AND m.moderation = 'rejected'
+        WHERE a.state = 'open' AND a.appellant_id <> $1 AND p.audience = 'public' AND p.lifecycle = 'active' AND ($2::timestamptz IS NULL OR (a.created_at,a.id) > ($2,$3)) ORDER BY a.created_at, a.id LIMIT $4";
 pub async fn list_open(
     pool: &PgPool,
     actor: PrincipalId,
@@ -342,12 +349,21 @@ pub async fn detail(
         .await?
         .require_admin(actor, OffsetDateTime::now_utc())
         .map_err(|e| Error::Forbidden(e.as_str()))?;
-    let row: AppealRecord = query_as("SELECT a.* FROM work_appeals a JOIN work_publications p ON p.work_id = a.work_id WHERE a.id = $1 AND a.state = 'open' AND p.audience = 'public' AND p.lifecycle = 'active'")
-        .bind(id.as_uuid()).fetch_optional(&mut *tx).await.map_err(classify)?.ok_or(Error::NotFound)?;
+    let row: AppealRecord = query_as(
+        "SELECT a.* FROM work_appeals a JOIN work_publications p ON p.work_id = a.work_id
+        JOIN work_revision_moderation m ON m.work_id = a.work_id AND m.revision_id = a.revision_id
+          AND m.decision_version = a.decision_version AND m.moderation = 'rejected'
+        WHERE a.id = $1 AND a.state = 'open' AND p.audience = 'public' AND p.lifecycle = 'active'",
+    )
+    .bind(id.as_uuid())
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(classify)?
+    .ok_or(Error::NotFound)?;
     if row.appellant_id == actor.as_uuid() {
         return Err(Error::Forbidden("recused"));
     }
-    let (title, document): (String, sqlx::types::Json<DocumentData>) = query_as("SELECT title, document FROM revisions WHERE work_id = $1 AND id = $2 AND content_hash = $3")
+    let (title, document): (String, sqlx::types::Json<DocumentData>) = query_as("SELECT title, document FROM revisions WHERE work_id = $1 AND id = $2 AND content_hash = $3 AND title IS NOT NULL AND document IS NOT NULL")
         .bind(row.work_id).bind(row.revision_id).bind(&row.content_digest).fetch_optional(&mut *tx).await.map_err(classify)?.ok_or(Error::NotFound)?;
     Ok((row, title, document.0))
 }

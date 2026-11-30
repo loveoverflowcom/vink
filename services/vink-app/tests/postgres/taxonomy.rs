@@ -391,6 +391,8 @@ async fn upgrade_keeps_existing_untagged_works_readable_without_backfill(pool: P
     // Current except the canonical document cutover, refused while the pre-cutover revision exists.
     assert_eq!(schema_state(&pool).await.unwrap(), SchemaState::Pending);
 
+    legacy_standing_fixture(&pool).await;
+    legacy_publication_fixture(&pool).await;
     // Nothing was inferred or backfilled; old rows read as untagged.
     assert_eq!(rows(&pool, "work_draft_metadata").await, 0);
     assert_eq!(rows(&pool, "tags").await, 0);

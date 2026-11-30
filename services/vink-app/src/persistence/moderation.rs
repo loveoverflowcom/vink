@@ -86,11 +86,17 @@ async fn load_directory_facts_scoped(
     let admins: Vec<PrincipalId> = admin_rows.into_iter().map(PrincipalId::from_uuid).collect();
 
     // 2. Suspended principals
-    let suspended_rows: Vec<Uuid> =
-        query_scalar("SELECT principal_id FROM principal_suspensions WHERE lifted_at IS NULL AND ($1::uuid IS NULL OR principal_id = $1)").bind(actor)
-            .fetch_all(&mut *conn)
-            .await
-            .map_err(classify)?;
+    let suspended_rows: Vec<Uuid> = query_scalar(
+        "SELECT principal_id FROM principal_suspensions
+          WHERE lifted_at IS NULL AND ($1::uuid IS NULL OR principal_id = $1)
+         UNION
+         SELECT principal_id FROM account_deletions
+          WHERE principal_id IS NOT NULL AND ($1::uuid IS NULL OR principal_id = $1)",
+    )
+    .bind(actor)
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(classify)?;
     let suspended: Vec<PrincipalId> = suspended_rows
         .into_iter()
         .map(PrincipalId::from_uuid)
@@ -245,6 +251,92 @@ pub(super) async fn lock_admin_seat(
     .await
     .map_err(classify)?;
     Ok(seat.is_some())
+}
+
+/// Restrict the directory to rows this transaction actually locked. A concurrent grant, seat or
+/// membership insertion can otherwise appear in a later READ COMMITTED statement without a fence.
+pub(super) async fn lock_actor_authority(
+    conn: &mut sqlx::PgConnection,
+    actor: PrincipalId,
+    capability: ReviewCapability,
+) -> Result<ModerationDirectory, StoreError> {
+    let actor_id = actor.as_uuid();
+    let admin = lock_admin_seat(conn, actor).await?;
+    let legacy: Option<Uuid> = if capability == ReviewCapability::Comments {
+        sqlx::query_scalar(
+            "SELECT id FROM discussion_moderator_grants
+          WHERE principal_id = $1 AND revoked_at IS NULL FOR SHARE",
+        )
+        .bind(actor_id)
+        .fetch_optional(&mut *conn)
+        .await
+        .map_err(classify)?
+    } else {
+        None
+    };
+    let group_ids: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT g.id
+           FROM moderation_groups g
+           JOIN moderation_group_members m ON m.group_id = g.id
+          WHERE m.principal_id = $1
+          ORDER BY g.id FOR SHARE OF g",
+    )
+    .bind(actor_id)
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(classify)?;
+    let memberships: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT group_id FROM moderation_group_members
+          WHERE principal_id = $1 AND group_id = ANY($2)
+          ORDER BY group_id FOR SHARE",
+    )
+    .bind(actor_id)
+    .bind(&group_ids)
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(classify)?;
+    // Group commands hold the group row before changing membership. Use only memberships
+    // observed under both row locks when selecting grants.
+    let governance: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM moderation_grants
+          WHERE NOT revoked
+            AND capability = $3
+            AND (
+                (grantee_kind = 'principal' AND grantee_id = $1)
+                OR (grantee_kind = 'group' AND grantee_id = ANY($2))
+            )
+          ORDER BY id FOR SHARE",
+    )
+    .bind(actor_id)
+    .bind(&memberships)
+    .bind(match capability {
+        ReviewCapability::Works => "works",
+        ReviewCapability::Comments => "comments",
+    })
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(classify)?;
+    let mut facts = load_directory_facts_scoped(conn, Some(actor_id)).await?;
+    facts.admins.retain(|p| admin && *p == actor);
+    facts.suspended.retain(|p| *p == actor);
+    facts.grants.retain(|grant| {
+        let locked = match grant.origin {
+            GrantOrigin::Admin => governance.contains(&grant.id.as_uuid()),
+            GrantOrigin::InheritedComment => Some(grant.id.as_uuid()) == legacy,
+        };
+        locked
+            && match grant.grantee {
+                Grantee::Principal(principal) => principal == actor,
+                Grantee::Group(group) => memberships.contains(&group.as_uuid()),
+            }
+    });
+    facts
+        .groups
+        .retain(|g| memberships.contains(&g.id.as_uuid()));
+    for group in &mut facts.groups {
+        group.members.retain(|member| *member == actor);
+    }
+    ModerationDirectory::restore(facts).map_err(|e| integrity("locked moderation directory", e))
 }
 
 async fn write_directory_audit(
@@ -591,8 +683,16 @@ pub async fn list_open_work_cases(
 pub const WORK_QUEUE_SQL: &str = "SELECT c.id, c.subject_kind, c.work_id, c.revision_id, c.decision_version, c.origin, c.version, c.state,
                 c.claimed_by, c.target_content_owner, c.target_work_owner, c.created_at, r.title
            FROM moderation_cases c
-           JOIN work_publications wp ON wp.work_id = c.work_id AND wp.audience = 'public' AND wp.lifecycle = 'active'
-           LEFT JOIN revisions r ON r.work_id = c.work_id AND r.id = c.revision_id
+           JOIN LATERAL (
+               SELECT snapshot.title
+               FROM work_review_targets t
+               JOIN revisions snapshot ON snapshot.work_id = t.work_id AND snapshot.id = t.revision_id
+               WHERE t.work_id = c.work_id AND t.revision_id = c.revision_id
+                 AND t.owner_id = c.target_work_owner AND t.owner_id = c.target_content_owner
+                 AND t.decision_version = c.decision_version AND t.content_hash = c.content_digest
+                 AND (t.readable OR t.submitted)
+               LIMIT 1
+           ) r ON true
           WHERE c.state IN ('queued', 'claimed', 'escalated') AND c.subject_kind = 'work_revision'
             AND c.target_content_owner <> $1 AND c.target_work_owner <> $1
             AND ($2::boolean OR c.work_id = ANY($3::uuid[]))
@@ -629,21 +729,20 @@ pub struct CaseDetail {
     pub created_at: OffsetDateTime,
 }
 
-impl CaseDetail {
-    pub fn target(&self) -> ReviewTarget {
-        ReviewTarget {
-            capability: ReviewCapability::Works,
-            work: self.work_id,
-            content_owner: self.author_id,
-            work_owner: self.work_owner,
-        }
-    }
-}
-
 pub async fn get_case_detail(
-    conn: &mut PgConnection,
+    pool: &PgPool,
+    actor: PrincipalId,
     case_id: CaseId,
-) -> Result<Option<CaseDetail>, StoreError> {
+) -> Result<(CaseDetail, bool), ModerationActionError> {
+    let mut tx = super::discussion::read_snapshot(pool).await?;
+    let now: OffsetDateTime = query_scalar("SELECT transaction_timestamp()")
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(classify)?;
+    let directory = load_queue_directory(&mut tx, actor).await?;
+    if !directory.has_any_capability(actor, ReviewCapability::Works, now) {
+        return Err(ModerationActionError::Forbidden("not_authorized"));
+    }
     #[derive(sqlx::FromRow)]
     struct Row {
         id: Uuid,
@@ -672,19 +771,37 @@ pub async fn get_case_detail(
                 r.title, r.document, r.content_hash AS revision_hash
            FROM moderation_cases c
            JOIN principals p ON p.id = c.target_content_owner
-           JOIN work_publications wp ON wp.work_id = c.work_id AND wp.audience = 'public' AND wp.lifecycle = 'active'
-           LEFT JOIN revisions r ON r.work_id = c.work_id AND r.id = c.revision_id
-          WHERE c.id = $1",
+           JOIN work_review_targets t ON t.work_id = c.work_id AND t.revision_id = c.revision_id
+                AND t.owner_id = c.target_work_owner AND t.owner_id = c.target_content_owner
+                AND t.content_hash = c.content_digest
+                AND (t.readable OR (t.submitted AND t.decision_version = c.decision_version
+                     AND c.state IN ('queued', 'claimed', 'escalated')))
+           JOIN revisions r ON r.work_id = t.work_id AND r.id = t.revision_id
+          WHERE c.id = $1 AND c.subject_kind = 'work_revision'",
     )
     .bind(case_id.as_uuid())
-    .fetch_optional(&mut *conn)
+    .fetch_optional(&mut *tx)
     .await
     .map_err(classify)?;
 
-    let Some(r) = row else { return Ok(None) };
+    let r = row.ok_or(ModerationActionError::NotFound)?;
+    directory
+        .resolve(
+            actor,
+            &ReviewTarget {
+                capability: ReviewCapability::Works,
+                work: WorkId::from_uuid(r.work_id),
+                content_owner: PrincipalId::from_uuid(r.target_content_owner),
+                work_owner: PrincipalId::from_uuid(r.target_work_owner),
+            },
+            now,
+        )
+        .map_err(|refusal| ModerationActionError::Forbidden(refusal.as_str()))?;
+    let viewer_is_admin = directory.require_admin(actor, now).is_ok();
+
     // The revision is immutable; a digest that differs from the case binding is corruption.
     if r.content_digest.is_some() && r.revision_hash != r.content_digest {
-        return Err(integrity("case digest does not match its revision", r.id));
+        return Err(integrity("case digest does not match its revision", r.id).into());
     }
 
     #[derive(sqlx::FromRow)]
@@ -702,7 +819,7 @@ pub async fn get_case_detail(
           ORDER BY created_at ASC, id ASC",
     )
     .bind(case_id.as_uuid())
-    .fetch_all(&mut *conn)
+    .fetch_all(&mut *tx)
     .await
     .map_err(classify)?;
 
@@ -716,25 +833,29 @@ pub async fn get_case_detail(
         })
         .collect();
 
-    Ok(Some(CaseDetail {
-        id: CaseId::from_uuid(r.id),
-        subject_kind: r.subject_kind,
-        work_id: WorkId::from_uuid(r.work_id),
-        revision_id: r.revision_id.map(RevisionId::from_uuid),
-        content_digest: r.content_digest,
-        title: r.title,
-        document: r.document.map(|d| d.0),
-        author_id: PrincipalId::from_uuid(r.target_content_owner),
-        author_name: r.author_name,
-        work_owner: PrincipalId::from_uuid(r.target_work_owner),
-        decision_version: r.decision_version,
-        origin: r.origin,
-        version: r.version,
-        state: r.state,
-        claimed_by: r.claimed_by.map(PrincipalId::from_uuid),
-        notes,
-        created_at: r.created_at,
-    }))
+    tx.commit().await.map_err(classify)?;
+    Ok((
+        CaseDetail {
+            id: CaseId::from_uuid(r.id),
+            subject_kind: r.subject_kind,
+            work_id: WorkId::from_uuid(r.work_id),
+            revision_id: r.revision_id.map(RevisionId::from_uuid),
+            content_digest: r.content_digest,
+            title: r.title,
+            document: r.document.map(|d| d.0),
+            author_id: PrincipalId::from_uuid(r.target_content_owner),
+            author_name: r.author_name,
+            work_owner: PrincipalId::from_uuid(r.target_work_owner),
+            decision_version: r.decision_version,
+            origin: r.origin,
+            version: r.version,
+            state: r.state,
+            claimed_by: r.claimed_by.map(PrincipalId::from_uuid),
+            notes,
+            created_at: r.created_at,
+        },
+        viewer_is_admin,
+    ))
 }
 
 // ---------------------------------------------------------------------------
@@ -972,11 +1093,42 @@ pub async fn case_command(
     now: OffsetDateTime,
 ) -> Result<ReviewCase, ModerationActionError> {
     let mut tx = pool.begin().await.map_err(classify)?;
+    let work: Uuid = query_scalar(
+        "SELECT work_id FROM moderation_cases WHERE id = $1 AND subject_kind = 'work_revision'",
+    )
+    .bind(case_id.as_uuid())
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(classify)?
+    .ok_or(ModerationActionError::NotFound)?;
+    lock_work(&mut tx, WorkId::from_uuid(work))
+        .await?
+        .ok_or(ModerationActionError::NotFound)?;
+    let directory = lock_actor_authority(&mut tx, actor, ReviewCapability::Works).await?;
     require_active(&mut tx, actor).await?;
-    let directory = load_moderation_directory(&mut tx, now).await?;
     let case = load_case_locked(&mut tx, case_id)
         .await?
         .ok_or(ModerationActionError::NotFound)?;
+    if matches!(
+        case.state(),
+        CaseState::Queued | CaseState::Claimed { .. } | CaseState::Escalated
+    ) {
+        let reviewable: bool = query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM moderation_cases c JOIN work_review_targets t
+                ON (t.work_id, t.revision_id, t.decision_version, t.content_hash) =
+                   (c.work_id, c.revision_id, c.decision_version, c.content_digest)
+                AND t.owner_id = c.target_work_owner AND t.owner_id = c.target_content_owner
+                WHERE c.id = $1 AND (t.readable OR t.submitted))",
+        )
+        .bind(case_id.as_uuid())
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(classify)?;
+        if !reviewable {
+            return Err(ModerationActionError::Conflict("publication_changed"));
+        }
+    }
+    let now = now.max(OffsetDateTime::now_utc());
     let note = match &command {
         CaseCommand::Note(note) => Some(note.clone()),
         _ => None,
@@ -1056,24 +1208,22 @@ pub async fn open_intervention_case(
     let owner = lock_work(&mut tx, work)
         .await?
         .ok_or(ModerationActionError::NotFound)?;
+    let directory = lock_actor_authority(&mut tx, actor, ReviewCapability::Works).await?;
     require_active(&mut tx, actor).await?;
-    let directory = load_moderation_directory(&mut tx, now).await?;
+    let now = now.max(OffsetDateTime::now_utc());
     directory
         .resolve(actor, &ReviewTarget::work(work, owner), now)
         .map_err(|refusal| ModerationActionError::Forbidden(refusal.as_str()))?;
-    let (publication, moderation, _) =
-        super::publication::load_paired_state(&mut tx, owner, work).await?;
-    if !publication.facts().lifecycle.is_active()
-        || publication.facts().audience != crate::domain::publication::Audience::Public
-    {
-        return Err(ModerationActionError::NotFound);
-    }
-    let decision = moderation
-        .facts()
-        .revisions
-        .iter()
-        .find(|r| r.revision == revision)
-        .ok_or(ModerationActionError::NotFound)?;
+    let (digest, decision_version): (String, i64) = query_as(
+        "SELECT content_hash, decision_version FROM work_review_targets
+          WHERE work_id = $1 AND revision_id = $2 AND (readable OR submitted)",
+    )
+    .bind(work.as_uuid())
+    .bind(revision.as_uuid())
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(classify)?
+    .ok_or(ModerationActionError::NotFound)?;
     let id = CaseId::from_uuid(Uuid::now_v7());
     let opened: Option<Uuid> = query_scalar(
         "INSERT INTO moderation_cases (
@@ -1089,8 +1239,8 @@ pub async fn open_intervention_case(
     .bind(id.as_uuid())
     .bind(work.as_uuid())
     .bind(revision.as_uuid())
-    .bind(decision.digest.as_str())
-    .bind(decision.version.get())
+    .bind(digest)
+    .bind(decision_version)
     .bind(owner.as_uuid())
     .fetch_optional(&mut *tx)
     .await
@@ -1126,6 +1276,7 @@ pub async fn conclude_case(
     let owner = lock_work(&mut tx, work_id)
         .await?
         .ok_or(ModerationActionError::NotFound)?;
+    let directory = lock_actor_authority(&mut tx, actor, ReviewCapability::Works).await?;
     require_active(&mut tx, actor).await?;
 
     let case = load_case_locked(&mut tx, case_id)
@@ -1143,6 +1294,24 @@ pub async fn conclude_case(
         }
     };
 
+    if !matches!(
+        case.state(),
+        CaseState::Queued | CaseState::Claimed { .. } | CaseState::Escalated
+    ) {
+        return Err(ModerationActionError::Conflict("case_closed"));
+    }
+    let reviewable: bool = query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM work_review_targets
+                         WHERE work_id = $1 AND revision_id = $2 AND (readable OR submitted))",
+    )
+    .bind(work_id.as_uuid())
+    .bind(rev_id.as_uuid())
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(classify)?;
+    if !reviewable {
+        return Err(ModerationActionError::Conflict("publication_changed"));
+    }
     let (pub_state, mod_state, _) =
         super::publication::load_paired_state(&mut tx, owner, work_id).await?;
     let rev_facts = pub_state
@@ -1169,7 +1338,7 @@ pub async fn conclude_case(
     if appeal_open {
         return Err(ModerationActionError::Conflict("appeal_open"));
     }
-    let directory = load_moderation_directory(&mut tx, now).await?;
+    let now = now.max(OffsetDateTime::now_utc());
     let (transition, conclusion) = match case.conclude(
         &directory,
         actor,
@@ -1219,6 +1388,7 @@ pub async fn conclude_case(
     .await?;
     write_publication_pointers(&mut tx, next_pub).await?;
     apply_pointer_effect(&mut tx, work_id, admin_trans.effects.pointer).await?;
+    super::moderation_write::close_stale_work_cases(&mut tx, work_id).await?;
     sync_job_states(&mut tx, next_mod).await?;
 
     tx.commit().await.map_err(classify)?;
