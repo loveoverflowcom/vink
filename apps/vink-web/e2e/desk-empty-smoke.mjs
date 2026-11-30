@@ -39,7 +39,7 @@ export async function deskGuest(page, {args, check}, signInOpen) {
         const login=document.querySelector('#desk-sign-in');
         return login.textContent.trim()==='Đăng nhập' && login.getAttribute('href')==='/toi?next=/ban-viet' &&
           login.classList.contains('vk-ui-button--filled') &&
-          login.firstElementChild.matches('svg[data-icon=lock][aria-hidden=true]') &&
+          login.firstElementChild.matches('svg[data-icon=key][aria-hidden=true]') &&
           login.firstElementChild.getBoundingClientRect().right <= login.lastElementChild.getBoundingClientRect().left &&
           document.querySelectorAll('.vk-desk-access .vk-ui-button--filled').length===1;
       })()`), '#411 the primary guest action signs in and returns to the Desk');
@@ -154,8 +154,8 @@ export async function deskGuest(page, {args, check}, signInOpen) {
       };
       return { explore: get('explore'), desk: get('desk'), me: get('me') };
     })()`);
-    const inactiveAccountIcon = signInOpen ? 'lock' : 'person-outline';
-    const activeAccountIcon = signInOpen ? 'lock' : 'person';
+    const inactiveAccountIcon = signInOpen ? 'key' : 'person-outline';
+    const activeAccountIcon = signInOpen ? 'key' : 'person';
     const guestDeskRail = await guestIcons('#navigation');
     const guestDeskBar = await guestIcons('#bottom-navigation');
     check(guestDeskRail.explore.icon === 'explore-outline' && guestDeskRail.desk.icon === 'edit' && guestDeskRail.desk.current &&

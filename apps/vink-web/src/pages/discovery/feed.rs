@@ -153,7 +153,7 @@ fn FeedAccountLink(#[prop(optional)] needs_name: bool) -> impl IntoView {
     };
     view! {
         <a id="feed-sign-in" class=ButtonVariant::Filled.classes() href=href>
-            {(!needs_name).then(|| view! { <Icon name=IconName::Lock size=IconSize::Small /> })}
+            {(!needs_name).then(|| view! { <Icon name=IconName::Key size=IconSize::Small /> })}
             <span class="vk-ui-button__label">{label}</span>
         </a>
     }
@@ -200,14 +200,14 @@ mod tests {
                     .expect("sign-in CTA");
                 let (link, _) = link.split_once("</a>").expect("end of CTA");
                 assert!(
-                    link.find("data-icon=\"lock\"").unwrap() < link.find(">Đăng nhập<").unwrap()
+                    link.find("data-icon=\"key\"").unwrap() < link.find(">Đăng nhập<").unwrap()
                 );
             }
             assert!(closed.contains("Vink chưa mở đăng nhập.") && !closed.contains("feed-sign-in"));
             assert!(
                 needs_name.contains(r#"data-feed-state="guest""#)
                     && needs_name.contains(">Hoàn tất bút danh<")
-                    && !needs_name.contains("data-icon=\"lock\"")
+                    && !needs_name.contains("data-icon=\"key\"")
             );
             for view in [&guest, &needs_name] {
                 assert!(view.contains(r#"href="/toi?next=%2F%3Fmode%3Dfollowing""#));

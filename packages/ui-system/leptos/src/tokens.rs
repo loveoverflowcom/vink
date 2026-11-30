@@ -33,7 +33,7 @@ pub enum ColorRole {
     ActionTonalContainer,
     /// Recipe: Label on the tonal action.
     ActionTonalContent,
-    /// R5 Auth: a borderless editable field remains visible against the page and Reader dialog.
+    /// R5 Auth (#699): quiet low-chroma neutral fill. Borderless idle needs 3:1 against bg-page and surface-container, which bounds Light at tone ≤56 and Dark at tone ≥47; each theme sits at the quietest end of its bound.
     AuthFieldFill,
     /// New in UIS-02: avatar tone 1 (lavender), chosen by avatar-identity-v1 from a caller-supplied stable key; independent of status roles so a status change never recolours people.
     Avatar1,
@@ -434,7 +434,7 @@ impl ColorRole {
             ColorRole::ActionToggleSelectedContent => Rgba::new(49, 35, 61, 1.0),
             ColorRole::ActionTonalContainer => Rgba::new(234, 220, 243, 1.0),
             ColorRole::ActionTonalContent => Rgba::new(49, 35, 61, 1.0),
-            ColorRole::AuthFieldFill => Rgba::new(138, 125, 151, 1.0),
+            ColorRole::AuthFieldFill => Rgba::new(136, 129, 142, 1.0),
             ColorRole::Avatar1 => Rgba::new(235, 221, 255, 1.0),
             ColorRole::Avatar2 => Rgba::new(234, 220, 243, 1.0),
             ColorRole::Avatar3 => Rgba::new(255, 217, 232, 1.0),
@@ -521,7 +521,7 @@ impl ColorRole {
             ColorRole::ActionToggleSelectedContent => Rgba::new(242, 218, 255, 1.0),
             ColorRole::ActionTonalContainer => Rgba::new(73, 60, 86, 1.0),
             ColorRole::ActionTonalContent => Rgba::new(242, 218, 255, 1.0),
-            ColorRole::AuthFieldFill => Rgba::new(123, 109, 134, 1.0),
+            ColorRole::AuthFieldFill => Rgba::new(118, 111, 124, 1.0),
             ColorRole::Avatar1 => Rgba::new(78, 52, 119, 1.0),
             ColorRole::Avatar2 => Rgba::new(73, 60, 86, 1.0),
             ColorRole::Avatar3 => Rgba::new(101, 54, 77, 1.0),

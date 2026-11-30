@@ -264,9 +264,9 @@ export async function followingFeed(control, other, {base, openPage, check, hold
   await guest.waitFor(state('guest'), 'the direct URL still opens the protected guest Feed gate');
   const target = await guest.eval(`${q('#feed-sign-in')}.getAttribute('href')`);
   check(await guest.eval(`${q('#feed-sign-in')}.classList.contains('vk-ui-button--filled')
-    && ${q('#feed-sign-in')}.firstElementChild.matches('svg[data-icon=lock][aria-hidden=true]')
+    && ${q('#feed-sign-in')}.firstElementChild.matches('svg[data-icon=key][aria-hidden=true]')
     && ${q('#feed-sign-in')}.textContent.trim() === 'Đăng nhập' `),
-    '#625 guest Feed sign-in keeps the filled native link with a leading Lock');
+    '#625 guest Feed sign-in keeps the filled native link with a leading Key');
   check(new URL(target, base).searchParams.get('next') === FEED, 'guest sign-in maintains the Feed return context');
   await guest.click('#feed-sign-in');
   await guest.waitFor("location.pathname==='/toi' && !!document.querySelector('#password-login')", 'CTA reaches real auth');

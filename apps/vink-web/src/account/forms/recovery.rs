@@ -276,7 +276,7 @@ pub(super) fn RecoveryForm(
                     {action_error(Operation::CompleteRecovery, &e)}
                 </p> }
             })}
-            <Button id="recovery-back" variant=ButtonVariant::Text leading=IconName::Lock
+            <Button id="recovery-back" variant=ButtonVariant::Text leading=IconName::Key
                 attr:class="justify-self-center" on_press=move |_| switch.run(Mode::Login)>"Quay về đăng nhập"</Button>
         </div>
     }
