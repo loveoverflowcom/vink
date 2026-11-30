@@ -121,6 +121,53 @@ impl ExploreMode {
     }
 }
 
+/// Who may enter Đang theo dõi now (#704). One answer serves the mode link, the effective mode
+/// and the URL; the private feed API still authorizes every read on its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum FollowingAccess {
+    /// A confirmed principal with a current private scope, and the feed is enabled.
+    Member,
+    /// The member's session is being rechecked: keep the mode and its link, show no rows.
+    Rechecking,
+    /// Nothing confirmed yet (SSR, first check, unavailable, a check in flight): public Tất cả,
+    /// the requested URL is kept so a valid member can still arrive.
+    Unconfirmed,
+    /// Confirmed guest, missing pen name, suspended, or the feed is off: public Tất cả and the
+    /// canonical public URL. Never a sign-in invitation.
+    Denied,
+}
+
+impl FollowingAccess {
+    pub(crate) fn resolve(
+        enabled: bool,
+        standing: &crate::session::Standing,
+        private_scope: bool,
+        checking: bool,
+    ) -> Self {
+        use crate::session::Standing;
+        match standing {
+            _ if !enabled => Self::Denied,
+            Standing::Active(_) if private_scope => Self::Member,
+            Standing::Active(_) => Self::Rechecking,
+            Standing::Unknown | Standing::Unavailable => Self::Unconfirmed,
+            _ if checking => Self::Unconfirmed,
+            Standing::Anonymous | Standing::NeedsPrincipal | Standing::Suspended => Self::Denied,
+        }
+    }
+
+    /// The Following link and mode exist only for a member, also while the session rechecks.
+    pub(crate) fn admits(self) -> bool {
+        matches!(self, Self::Member | Self::Rechecking)
+    }
+
+    pub(crate) fn effective(self, requested: ExploreMode) -> ExploreMode {
+        match requested {
+            ExploreMode::Following if !self.admits() => ExploreMode::Works,
+            mode => mode,
+        }
+    }
+}
+
 /// Search scope is independent of the outer Explore mode. Old author URLs
 /// enter the Authors scope; old work URLs retain their original results.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -324,6 +371,65 @@ mod tests {
         };
         assert_eq!(context.href(Some("abc")), "/?mode=following#work-abc");
         assert_eq!(context.reader_href("abc"), "/tac-pham/abc?mode=following");
+    }
+
+    #[test]
+    fn following_access_admits_only_a_confirmed_member_and_denies_only_confirmed_others() {
+        use crate::contract::CurrentAccount;
+        use crate::session::Standing;
+        let member = Standing::Active(CurrentAccount {
+            principal_id: "p".into(),
+            display_name: "Lan".into(),
+            notification_scope: None,
+        });
+        let access = |enabled, standing: &Standing, scope, checking| {
+            FollowingAccess::resolve(enabled, standing, scope, checking)
+        };
+        assert_eq!(access(true, &member, true, false), FollowingAccess::Member);
+        assert_eq!(access(true, &member, true, true), FollowingAccess::Member);
+        assert_eq!(
+            access(true, &member, false, true),
+            FollowingAccess::Rechecking
+        );
+        for standing in [Standing::Unknown, Standing::Unavailable] {
+            assert_eq!(
+                access(true, &standing, false, false),
+                FollowingAccess::Unconfirmed
+            );
+        }
+        for standing in [
+            Standing::Anonymous,
+            Standing::NeedsPrincipal,
+            Standing::Suspended,
+        ] {
+            // A check in flight (a sign-in returning to Following) is not yet a denial.
+            assert_eq!(
+                access(true, &standing, false, true),
+                FollowingAccess::Unconfirmed
+            );
+            assert_eq!(
+                access(true, &standing, false, false),
+                FollowingAccess::Denied
+            );
+        }
+        assert_eq!(access(false, &member, true, false), FollowingAccess::Denied);
+
+        for (state, admits) in [
+            (FollowingAccess::Member, true),
+            (FollowingAccess::Rechecking, true),
+            (FollowingAccess::Unconfirmed, false),
+            (FollowingAccess::Denied, false),
+        ] {
+            assert_eq!(state.admits(), admits);
+            let expected = if admits {
+                ExploreMode::Following
+            } else {
+                ExploreMode::Works
+            };
+            assert_eq!(state.effective(ExploreMode::Following), expected);
+            assert_eq!(state.effective(ExploreMode::Ranking), ExploreMode::Ranking);
+            assert_eq!(state.effective(ExploreMode::Works), ExploreMode::Works);
+        }
     }
 
     #[test]

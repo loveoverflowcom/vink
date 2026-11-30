@@ -19,7 +19,8 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền H�
 
 | Quyết định và nguồn | Loại | Trạng thái | Vị trí |
 | --- | --- | --- | --- |
-| [Hiển thị chế độ Đang theo dõi trong Khám phá Web](../../../docs/decisions/proposals/social-graph/VDR-DISCOVERY-FOLLOWING-VISIBILITY.r1.toml) · `VDR-DISCOVERY-FOLLOWING-VISIBILITY@r1` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
+| [Hiển thị chế độ Đang theo dõi trong Khám phá Web](../../../docs/decisions/proposals/social-graph/VDR-DISCOVERY-FOLLOWING-VISIBILITY.r1.toml) · `VDR-DISCOVERY-FOLLOWING-VISIBILITY@r1` | Sản phẩm | PENDING | Lịch sử |
+| [Hiển thị chế độ Đang theo dõi trong Khám phá Web](../../../docs/decisions/proposals/social-graph/VDR-DISCOVERY-FOLLOWING-VISIBILITY.r2.toml) · `VDR-DISCOVERY-FOLLOWING-VISIBILITY@r2` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
 | [Ranh giới đọc, ghi và bàn giao Social Graph](../../../docs/decisions/proposals/social-graph/VDR-SOCIAL-CONTRACT.r1.toml) · `VDR-SOCIAL-CONTRACT@r1` | Kiến trúc | PENDING | Mới nhất · ngoài hiệu lực |
 | [Danh tính tác giả, quyền từng trường và quan hệ Theo dõi](../../../docs/decisions/proposals/social-graph/VDR-SOCIAL-GRAPH.r1.toml) · `VDR-SOCIAL-GRAPH@r1` | Sản phẩm | PENDING | Lịch sử |
 | [Danh tính tác giả, quyền từng trường và quan hệ Theo dõi](../../../docs/decisions/proposals/social-graph/VDR-SOCIAL-GRAPH.r2.toml) · `VDR-SOCIAL-GRAPH@r2` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
@@ -124,7 +125,7 @@ Follow/Unfollow tự do giữa hai tài khoản hợp lệ, kể cả tác giả
 
 ### SOC-FEED-01 · Bài trong chế độ Đang theo dõi
 
-Đang theo dõi là một chế độ Khám phá. Lấy cả bài có trước lần Follow, mỗi WorkId một lần theo snapshot hiện công khai. Thứ tự theo lần công khai đầu tiên, mới trước và có khóa phụ ổn định. Sửa, rút rồi tái đăng không đẩy bài lên đầu. Trên Web, đích Đang theo dõi chỉ hiện với phiên đủ quyền khi feed mở ([#621 · LayoutSpec](../../design-system/application-layout.md#4-khám-phá)).
+Đang theo dõi là một chế độ Khám phá. Lấy cả bài có trước lần Follow, mỗi WorkId một lần theo snapshot hiện công khai. Thứ tự theo lần công khai đầu tiên, mới trước và có khóa phụ ổn định. Sửa, rút rồi tái đăng không đẩy bài lên đầu. Trên Web, đích Đang theo dõi chỉ hiện với phiên đủ quyền khi feed mở. URL Đang theo dõi của khách, phiên thiếu bút danh hoặc bị tạm khóa hiện Tất cả công khai, không có màn mời đăng nhập ([#621, #704 · LayoutSpec](../../design-system/application-layout.md#4-khám-phá)).
 
 - **Mốc truy vết trong nguồn** — §2.5
 - **Trạng thái trong brief** — PRODUCT_CONFIRMED

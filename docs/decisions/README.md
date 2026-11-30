@@ -36,7 +36,9 @@ giữ trạng thái `DESIGN_PROPOSED`.
 
 [VDR-DISCOVERY-FOLLOWING-VISIBILITY@r1](proposals/social-graph/VDR-DISCOVERY-FOLLOWING-VISIBILITY.r1.toml)
 ghi delta [#621](https://github.com/loveoverflowcom/vink/issues/621) cho thanh mode Khám phá.
-Record chờ signoff đúng revision. [LayoutSpec hiện hành](../design-system/application-layout.md#4-khám-phá)
+[@r2](proposals/social-graph/VDR-DISCOVERY-FOLLOWING-VISIBILITY.r2.toml) theo
+[#704](https://github.com/loveoverflowcom/vink/issues/704) thay riêng guard URL trực tiếp bằng Tất cả
+công khai cho người chưa đủ quyền. Cả hai record chờ signoff đúng revision. [LayoutSpec hiện hành](../design-system/application-layout.md#4-khám-phá)
 quy định hình học và lối vào trực tiếp.
 
 [#288](https://github.com/loveoverflowcom/vink/issues/288) đưa R1–R9 của Epic vào [PRD §15](../product/requirements.md#15-hồ-sơ-tác-giả-và-theo-dõi-social-graph).

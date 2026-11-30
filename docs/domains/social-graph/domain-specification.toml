@@ -87,7 +87,7 @@ id = "SOC-FEED-01"
 brief_status = "product_confirmed"
 title = "Bài trong chế độ Đang theo dõi"
 source_note = "§2.5"
-statement = "Đang theo dõi là một chế độ Khám phá. Lấy cả bài có trước lần Follow, mỗi WorkId một lần theo snapshot hiện công khai. Thứ tự theo lần công khai đầu tiên, mới trước và có khóa phụ ổn định. Sửa, rút rồi tái đăng không đẩy bài lên đầu. Trên Web, đích Đang theo dõi chỉ hiện với phiên đủ quyền khi feed mở ([#621 · LayoutSpec](../../design-system/application-layout.md#4-khám-phá))."
+statement = "Đang theo dõi là một chế độ Khám phá. Lấy cả bài có trước lần Follow, mỗi WorkId một lần theo snapshot hiện công khai. Thứ tự theo lần công khai đầu tiên, mới trước và có khóa phụ ổn định. Sửa, rút rồi tái đăng không đẩy bài lên đầu. Trên Web, đích Đang theo dõi chỉ hiện với phiên đủ quyền khi feed mở. URL Đang theo dõi của khách, phiên thiếu bút danh hoặc bị tạm khóa hiện Tất cả công khai, không có màn mời đăng nhập ([#621, #704 · LayoutSpec](../../design-system/application-layout.md#4-khám-phá))."
 
 [[section.requirement]]
 id = "SOC-FIND-01"

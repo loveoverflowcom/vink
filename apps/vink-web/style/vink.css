@@ -2041,11 +2041,6 @@ html:has(.vk-discovery:not(.vk-discovery--tag), .vk-desk--index, .vk-me) { scrol
   outline: var(--vk-size-focus-ring) solid var(--vk-focus-ring);
   outline-offset: var(--vk-size-focus-offset);
 }
-.vk-feed-state > a.vk-ui-button {
-  max-inline-size: 100%;
-  overflow-wrap: anywhere;
-  text-decoration: none;
-}
 .vk-feed-date {
   color: inherit;
   font-size: var(--vk-type-caption-size);
@@ -2342,15 +2337,6 @@ html:has(.vk-discovery:not(.vk-discovery--tag), .vk-desk--index, .vk-me) { scrol
 @media (min-width: 760px) {
   .vk-discovery .vk-empty-state__art { inline-size: min(216px, 100%); }
 }
-#community-stream > .vk-following-guest { margin-block: auto; }
-.vk-following-guest .vk-empty-state { gap: var(--vk-space-4); }
-.vk-following-guest .vk-empty-state__title { font-family: var(--vk-font-ui); }
-.vk-following-guest .vk-empty-state__message {
-  color: var(--vk-on-surface-variant);
-  font-weight: var(--vk-type-body-weight);
-}
-.vk-following-guest .vk-empty-state__actions { --vk-ui-control-radius: var(--vk-radius-full); }
-.vk-following-guest .vk-ui-button { min-block-size: max(48px, var(--vk-density-control-height)); }
 .vk-empty-state__actions {
   display: flex;
   flex-wrap: wrap;

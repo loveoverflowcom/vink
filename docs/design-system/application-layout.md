@@ -85,14 +85,16 @@ Tham chiếu là hướng bố cục đã chọn trong #521. LayoutSpec R4.3 gi�
   3 CSS px. Link rộng theo nhãn, cao tối thiểu 48 CSS px và xuống hàng khi thiếu chỗ.
 - Dock mở dưới thanh chế độ, với phạm vi Tất cả / Tác phẩm / Tác giả. Điều hướng,
   tải theo scope và trạng thái của từng nguồn theo [LayoutSpec R1](../domains/discovery/search-reputation-r1.md).
-- **Guard của URL trực tiếp Đang theo dõi (#566, #621).** Khi vào `/?mode=following` mà phiên
-  chưa được xác nhận, vùng kết quả chờ Session. Với khách đã xác nhận, không có tab hiện hành và `EmptyState`
-  căn giữa trong vùng kết quả tính từ dưới tab và dock đến trước điều hướng dưới/safe area.
-  Icon trang trí đứng trước tiêu đề “Gần hơn với tác giả” và lời mời theo dõi. Một link Filled
-  bo tròn, cao tối thiểu 48 CSS px, mở Auth R3 tại `/toi?next=…`. Sau đăng nhập, đường “Quay lại
-  Đang theo dõi” giữ đích đó. Khi đóng sign-in, trạng thái khách chỉ hiện thông báo. Phiên đã có
-  Identity và thiếu bút danh giữ hành động “Hoàn tất bút danh” cùng đích an toàn. H2 của vùng vẫn
-  làm nhãn và đích focus khi quay từ Reader. Khi chiều cao không đủ, cuộn trang để tới được CTA.
+- **URL trực tiếp Đang theo dõi (#704, thay guard của #566/#621).** Khám phá là công khai.
+  `/?mode=following`, kể cả có anchor `#work-…`, chỉ mở chế độ cho thành viên đã xác nhận khi feed
+  bật. Khi phiên chưa xác nhận (SSR, no-JS, lần kiểm đầu hoặc chưa kiểm được), trang hiện Tất cả công
+  khai với `aria-current`, bộ lọc và `WorkResults` có sẵn, giữ URL để thành viên hợp lệ vẫn vào được.
+  Khách, phiên thiếu bút danh, tài khoản bị tạm khóa hoặc feed tắt được thay URL (replace) bằng URL
+  công khai tương ứng: giữ scope, `q` và thẻ công khai, bỏ cursor và anchor của feed. Vùng kết quả
+  không có lời mời theo dõi, CTA Đăng nhập hay Auth tự mở; Đăng nhập vẫn ở rail/thanh dưới. Khi
+  thành viên đăng xuất hoặc hết phiên đã xác nhận, các hàng riêng tư bị gỡ ngay rồi trang về Tất cả.
+  Trong lúc Session kiểm lại phiên của thành viên, vùng giữ H2 Đang theo dõi và “Đang kiểm tra
+  phiên…”, không hàng nào. H2 của vùng vẫn làm nhãn và đích focus khi quay từ Reader.
 - Theo [#522](https://github.com/loveoverflowcom/vink/issues/522), nút mở tìm ở Khám phá và Bàn viết
   dùng `IconButton` Standard. Khi nghỉ, icon nằm trực tiếp trên nền cha. Khám phá giữ vùng bấm
   56 px trên desktop và 48 px trên mobile. Nút quay lại và xóa chữ dùng nền của ô tìm đang mở.

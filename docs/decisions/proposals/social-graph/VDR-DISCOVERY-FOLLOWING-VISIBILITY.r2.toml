@@ -1,0 +1,20 @@
+version = 1
+id = "VDR-DISCOVERY-FOLLOWING-VISIBILITY"
+revision = 2
+
+[base]
+revision = 1
+sha256 = "2ec74c68f8a75167f041b5ff8c25021e5cccf5299f7c398794230d24c97c8904"
+
+[content]
+kind = "product"
+domain = "social-graph"
+title = "Hiển thị chế độ Đang theo dõi trong Khám phá Web"
+resolution = """
+Khám phá là công khai. Tất cả và Tác giả là hai đích công khai. Khám phá Web chỉ hiện link và chế độ Đang theo dõi khi feed bật và session đã xác nhận principal đủ quyền xem feed. SSR công khai, no-JS và phiên chưa xác nhận hiện Tất cả công khai; URL Đang theo dõi được giữ để thành viên hợp lệ vào được sau khi xác nhận. Khi đã xác nhận khách, phiên thiếu bút danh, tài khoản bị tạm khóa hoặc feed tắt, URL Đang theo dõi (kể cả anchor) được thay bằng URL Tất cả tương ứng, giữ scope, truy vấn và thẻ công khai, bỏ cursor và anchor của feed. Vùng kết quả không có lời mời theo dõi, CTA Đăng nhập hay Auth tự mở; chỉ xác thực khi người dùng chủ động làm thao tác cần tài khoản. Đăng xuất hoặc hết phiên đã xác nhận gỡ dữ liệu riêng tư rồi về Tất cả. API feed riêng tư vẫn kiểm quyền ở server.
+"""
+rationale = """
+Issue #704 (https://github.com/loveoverflowcom/vink/issues/704) ghi hướng chủ sản phẩm ngày 30/11/2026: “Chưa đăng nhập vẫn xem khám phá được mà, sao ở đây lại yêu cầu?”. Delta này thay riêng phần guard URL trực tiếp, lời mời đăng nhập và hoàn tất bút danh trong vùng kết quả của r1 (#621) và thiết kế #566; giữ việc ẩn tab với khách, bố cục tab và quyền server của SOC-FEED-01. Lời trong issue chưa phải signoff cho revision này.
+"""
+requires = ["VDR-DECISION-SIGNOFF@r1"]
+related_ids = ["SOC-FEED-01"]

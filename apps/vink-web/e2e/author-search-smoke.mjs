@@ -1,7 +1,7 @@
-// #295, #354, #566, #621 and #622: real SSR, Chrome and native Identity against disposable PostgreSQL databases.
+// #295, #354, #566, #621, #622 and #704: real SSR, Chrome and native Identity against disposable PostgreSQL databases.
 import { writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { searchR5 } from './discovery-smoke.mjs';
+import { checkExploreModesTabAndAx, searchR5 } from './discovery-smoke.mjs';
 import { fill, HYDRATED, mailedCode, q, registrationProof, STANDING } from './auth-smoke.mjs';
 import { authorFixtureSql } from './author-fixtures.mjs';
 
@@ -157,13 +157,23 @@ async function discoveryModeStability(page, base, check) {
   await page.viewport(1280);
 }
 
-async function followingGuest(page, base, check, textContrast, outbox, openSibling) {
+// #704 supersedes the #566/#621 direct-URL gate: a Following URL gives every non-member the
+// public Tất cả. Only a confirmed member enters the mode; unconfirmed authority keeps the URL.
+async function followingGuest(page, base, check, outbox, openSibling) {
   const feed = '/?mode=following';
-  const action = '#feed-sign-in';
-  const username = 'following_guest_566';
+  const username = 'following_guest_704';
   const password = 'synthetic following browser fixture';
-  const title = '#community-stream .vk-empty-state__title';
-  const message = '#community-stream .vk-empty-state__message';
+  const account = '/toi?next=' + encodeURIComponent(feed);
+  const publicView = `${q('#explore-mode-works')}?.getAttribute('aria-current') === 'page'
+    && ${q('#community-stream')}?.getAttribute('aria-label') === 'Tác phẩm khám phá'
+    && !!${q('#community-stream .vk-public-row, #community-stream .vk-empty-state, #community-stream [role=status]')}`;
+  const canonical = `location.pathname === '/' && !${searchParam('mode')} && !location.hash`;
+  const noGate = `!${q('#explore-mode-following, #following-feed-heading, [data-feed-state], #feed-sign-in, #following-cards, dialog[open]')}
+    && !document.body.textContent.includes('Gần hơn với tác giả')`;
+  const railSignIn = `[...document.querySelectorAll('a[href="/toi"]')].some(link =>
+    !link.closest('#explore') && link.textContent.includes('Đăng nhập'))`;
+  const memberFeed = `location.search === '?mode=following' && ${q('[data-feed-state="no-follows"]')}
+    && ${q('#explore-mode-following[aria-current="page"]')}`;
   let privateReads = 0;
   const watchFeed = ({sessionId, method, params}) => {
     if (sessionId === page.sessionId && method === 'Network.requestWillBeSent' &&
@@ -171,103 +181,73 @@ async function followingGuest(page, base, check, textContrast, outbox, openSibli
   };
   page.cdp.listeners.push(watchFeed);
   try {
-    await page.goto(base + feed);
-    await page.waitFor(q(action), 'confirmed anonymous session sees the Following action');
-    check(await page.eval(`!${q('.vk-explore-modes [aria-current], #explore-mode-following, #following-cards')}`)
-      && privateReads === 0, '#621 guest direct link has no false current tab or private feed request');
-  } finally {
-    page.cdp.listeners = page.cdp.listeners.filter(listener => listener !== watchFeed);
-  }
-  check(await page.eval(`${hasCopy(title, 'Gần hơn với tác giả')} && ${hasCopy(action, 'Đăng nhập')}
-    && ${q('#community-stream .vk-empty-state__icon svg[aria-hidden="true"]')}
-    && document.querySelectorAll('#community-stream [role="status"]').length === 1
-    && document.querySelectorAll('#community-stream a, #community-stream button').length === 1
-    && ${q('#community-stream')}.getAttribute('aria-labelledby') === 'following-feed-heading'
-    && !${q('dialog[open]')}`), '#566 guest state has one announcement, decorative icon and native sign-in link');
+    const response = await fetch(base + feed);
+    const ssr = {cache: response.headers.get('cache-control'), html: await response.text()};
+    check(ssr.cache?.includes('no-store') && /id="explore-mode-works"[^>]*aria-current="page"/.test(ssr.html)
+      && ssr.html.includes('aria-label="Tác phẩm khám phá"') && !ssr.html.includes('data-feed-state')
+      && !ssr.html.includes('explore-mode-following') && !ssr.html.includes('Gần hơn với tác giả')
+      && !ssr.html.includes('feed-sign-in'), '#704 SSR of a Following URL is the public Tất cả');
 
-  for (const [width, height] of [[320, 800], [390, 844], [834, 1112], [1440, 900]]) {
-    await page.viewport(width, height);
-    for (const theme of ['light', 'dark']) for (const scale of [100, 150, 200]) {
-      const scene = `${width}x${height}-${theme}-${scale}`;
+    await page.goto(base + '/?search=all');
+    await page.waitFor(HYDRATED, 'prior Discovery entry hydrates');
+    const entries = await page.eval('history.length');
+    await page.eval(`location.assign(${JSON.stringify(feed + '#work-legacy-anchor')})`);
+    await page.waitFor(`${HYDRATED} && ${canonical} && ${publicView}`,
+      '#704 confirmed guest is replaced onto the public Tất cả');
+    check(await page.eval(`${noGate} && ${railSignIn} && history.length === ${entries + 1}
+      && !document.title.includes('Đang theo dõi')`) && privateReads === 0,
+      '#704 guest direct link: no gate, no private read, one history entry and a public title');
+    await checkExploreModesTabAndAx(page, {check, label: '#704 guest after a Following URL', member: false});
+    await page.eval('history.back()');
+    await page.waitFor(`${searchParam('search')} === 'all' && !${searchParam('mode')}`,
+      '#704 Back leaves the canonical entry without returning to Following');
+    await page.eval('history.forward()');
+    await page.waitFor(`${HYDRATED} && ${canonical} && ${publicView} && ${noGate}`, '#704 Forward restores public Tất cả');
+
+    const query = 'mưa thu';
+    await page.goto(base + `${feed}&search=works&q=${encodeURIComponent(query)}&cursor=feed-private`);
+    await page.waitFor(`${HYDRATED} && !${searchParam('mode')}
+      && ${searchParam('search')} === 'works' && ${searchParam('q')} === ${JSON.stringify(query)}
+      && !${searchParam('cursor')} && ${q('#explore')}?.dataset.search === 'open'
+      && ${q('#search-scope-works')}?.getAttribute('aria-current') === 'page'`,
+      '#704 public search scope and query survive, the feed cursor does not');
+    check(await page.eval(noGate) && privateReads === 0, '#704 public search fallback mounts no Following state');
+
+    await page.goto(base + feed);
+    await page.waitFor(`${HYDRATED} && ${canonical} && ${publicView}`, 'p0016 scene settles on public Tất cả');
+    for (const [width, height, theme] of [[1440, 900, 'dark'], [390, 844, 'light']]) {
+      await page.viewport(width, height);
+      const scene = `${width}x${height}-${theme}-100`;
       const facts = await page.eval(`(async () => {
         const root = document.documentElement;
         root.dataset.theme = '${theme}';
-        root.dataset.text = '${scale}';
+        root.dataset.text = '100';
         await document.fonts.ready;
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-        await Promise.allSettled(document.getAnimations()
-          .filter(animation => animation instanceof CSSTransition).map(animation => animation.finished));
         scrollTo(0, 0);
-        const region = ${q('#community-stream')}.getBoundingClientRect();
-        const state = ${q('#community-stream .vk-empty-state')};
-        const cta = ${q(action)};
-        const panel = state.getBoundingClientRect();
-        const link = cta.getBoundingClientRect();
-        const bottomBar = ${q('#bottom-navigation')}.getBoundingClientRect();
-        const usableEnd = bottomBar.height > 0 ? bottomBar.top : innerHeight;
-        const middle = r => (r.left + r.right) / 2;
         return {
-          centerX: middle(link) - middle(region),
-          centerY: (panel.top + panel.bottom - region.top - region.bottom) / 2,
           xOverflow: root.scrollWidth - root.clientWidth,
-          visible: link.top >= 0 && link.bottom <= usableEnd,
-          actionBelowBar: Math.max(0, link.bottom - usableEnd),
-          uiFont: getComputedStyle(${q(title)}).fontFamily.startsWith('"Be Vietnam Pro"'),
-          height: link.height,
-          round: parseFloat(getComputedStyle(cta).borderTopLeftRadius) >= link.height / 2,
-          borderless: getComputedStyle(state).borderWidth === '0px' && getComputedStyle(state).boxShadow === 'none',
+          modes: [...document.querySelectorAll('.vk-explore-modes a')].map(link => link.id),
+          current: document.querySelector('.vk-explore-modes [aria-current=page]')?.id,
+          gate: !(${noGate}),
+          rail: ${railSignIn},
         };
       })()`);
-      check(Math.abs(facts.centerX) <= 1 && Math.abs(facts.centerY) <= 1 && facts.xOverflow <= 1
-        && facts.uiFont && facts.height >= 48 && facts.round && facts.borderless && (scale !== 100 || facts.visible),
-        `#566 centered guest state ${scene} (${JSON.stringify(facts)})`);
-      if (scale === 100 && (width === 390 || width === 1440 || width === 834 && theme === 'light') || scale === 200 && width === 320) {
-        await textContrast(page, theme, 'following-guest', [title, message, action]);
-        if (facts.actionBelowBar > 0) {
-          await page.eval(`scrollBy(0, ${Math.ceil(facts.actionBelowBar) + 8})`);
-        }
-        await page.capture('following-guest-566-' + scene, {
-          boundary: 'Chrome + Identity + scratch App PostgreSQL', scenario: 'following-guest',
-          requiredTargets: [title, action],
-        });
-      }
+      check(facts.xOverflow <= 1 && facts.current === 'explore-mode-works' && !facts.gate && facts.rail
+        && !facts.modes.includes('explore-mode-following'), `#704 p0016 guest Following URL ${scene} (${JSON.stringify(facts)})`);
+      await page.capture('explore-following-guest-704-' + scene, {
+        boundary: 'Chrome + Identity + scratch App PostgreSQL', scenario: 'following-guest',
+        requiredTargets: ['#explore-mode-works', '#community-stream'],
+      });
     }
+  } finally {
+    page.cdp.listeners = page.cdp.listeners.filter(listener => listener !== watchFeed);
   }
-  await page.eval(`delete document.documentElement.dataset.text;
-    window.followingBrowseRegion = ${q('#community-stream')}`);
-  await page.click('#open-public-search');
-  await page.waitFor(`${q('#public-query')}?.getClientRects().length > 0`, 'Following Search Dock opens');
-  check(await page.eval(`(() => {
-    const browse = ${q('#community-stream')};
-    if (!browse || browse !== window.followingBrowseRegion) return false;
-    const dock = ${q('#discovery-search-dock')}.getBoundingClientRect();
-    const region = browse.getBoundingClientRect();
-    const state = browse.querySelector('.vk-empty-state').getBoundingClientRect();
-    return dock.height > 0 && region.top >= dock.bottom - 1
-      && Math.abs((state.top + state.bottom - region.top - region.bottom) / 2) <= 1;
-  })()`), '#566 the open search dock is above the centered results region');
-  await page.click('#close-public-search');
-
-  await page.viewport(390, 370);
-  await page.eval(`(() => {
-    document.documentElement.dataset.theme = 'light';
-    document.documentElement.dataset.text = '200';
-    ${q(action)}.scrollIntoView({block: 'center'});
-  })()`);
-  check(await page.eval(`(() => {
-    const action = ${q(action)};
-    const link = action.getBoundingClientRect();
-    const bar = ${q('#bottom-navigation')}.getBoundingClientRect();
-    return link.top >= 0 && link.bottom <= bar.top &&
-      action.contains(document.elementFromPoint(link.x + link.width / 2, link.y + link.height / 2));
-  })()`), '#566 short viewport can scroll the full CTA above the bottom bar');
 
   await page.viewport(390, 844);
-  await page.eval("delete document.documentElement.dataset.text");
-  await page.eval(`${q(action)}.focus()`);
-  await enter(page);
-  const next = `${searchParam('next')} === '${feed}'`;
-  await page.waitFor(`location.pathname === '/toi' && ${next} && ${q('#password-login')}`, 'guest CTA reaches real Auth R3');
+  await page.eval('delete document.documentElement.dataset.text');
+  await page.goto(base + account);
+  await page.waitFor(q('#password-login'), 'guest reaches real Auth R3 with the Following return');
   await page.click('#use-registration');
   await registrationProof(page, outbox, username + '@example.test');
   await fill(page, '#password-register-username', username);
@@ -275,40 +255,52 @@ async function followingGuest(page, base, check, textContrast, outbox, openSibli
   await page.click('#password-register-submit');
   await page.waitFor(`${STANDING} === 'needs_principal' && ${q('#pen-name-form')}`, 'Identity registration needs a principal');
   await page.goto(base + feed);
-  await page.waitFor(hasCopy(action, 'Hoàn tất bút danh'), 'Following gives the registered session its own action');
-  check(await page.eval(`${q('[data-feed-state="guest"]')} && !${q(title)} && !${q('#community-stream button, #explore-mode-following')}`),
-    '#566 the shared guest marker retains the distinct principal-completion UI');
-  await page.click(action);
-  await page.waitFor(`location.pathname === '/toi' && ${next} && ${q('#pen-name')}`, 'principal action retains Following return context');
+  await page.waitFor(`${HYDRATED} && ${canonical} && ${publicView} && ${noGate}`,
+    '#704 a session without a pen name reads public Tất cả, no completion gate in Explore');
+  await page.goto(base + account);
+  await page.waitFor(q('#pen-name'), 'Account still owns pen-name completion with the Following return');
   await fill(page, '#pen-name', 'Độc giả thử luồng theo dõi');
   await page.click('#pen-name-save');
   await page.waitFor(`${STANDING} === 'active' && ${q('#me-return-link')}`, 'real principal and safe return link');
   await page.click('#me-return-link');
-  await page.waitFor(`location.search === '?mode=following' && ${q('[data-feed-state="no-follows"]')}
-    && ${q('#explore-mode-following[aria-current="page"]')}`,
-    'confirmed account returns to its own Following results and gets the selected tab');
+  await page.waitFor(memberFeed, 'confirmed account returns to its own Following results and gets the selected tab');
   check(await page.eval(`fetch(location.href).then(response => response.text()).then(html =>
-    !html.includes('id="explore-mode-following"') && html.includes('data-feed-state="checking"'))`),
-    '#621 a valid cookie still leaves the pre-hydration document unconfirmed and without the tab');
+    !html.includes('id="explore-mode-following"') && !html.includes('data-feed-state')
+    && /id="explore-mode-works"[^>]*aria-current="page"/.test(html))`),
+    '#704 a member cookie still gets the actor-free public SSR before hydration');
+
+  // Unconfirmed authority is not a guest: the URL stays until the held session answer arrives.
+  const held = [];
+  const release = await intercept(page, base + '/api/v1/auth/session', ({requestId}) => held.push(requestId));
+  try {
+    await page.goto(base + feed);
+    await page.waitFor(`${HYDRATED} && location.search === '?mode=following' && ${publicView}`,
+      'unconfirmed member sees public Tất cả while the session answer is held');
+    check(held.length > 0 && await page.eval(`${noGate} && location.search === '?mode=following'`),
+      '#704 an unconfirmed session is neither redirected nor shown a gate');
+    for (const requestId of held.splice(0)) await page.send('Fetch.continueRequest', {requestId}).catch(() => {});
+  } finally {
+    for (const requestId of held) await page.send('Fetch.continueRequest', {requestId}).catch(() => {});
+    await release();
+  }
+  await page.waitFor(memberFeed, '#704 the confirmed member keeps the requested Following mode');
 
   const sibling = await openSibling();
   await sibling.goto(base + '/toi');
   await sibling.waitFor(q('#sign-out'), 'registered account can sign out');
   await sibling.click('#sign-out');
   await sibling.waitFor(`${STANDING} === 'anonymous'`, 'Identity confirms sign-out');
-  await page.waitFor(`${hasCopy(action, 'Đăng nhập')} && !${q('#explore-mode-following, #following-cards')}`,
-    '#621 cross-tab sign-out fences the already mounted Following tab and private cards');
+  await page.waitFor(`${canonical} && ${publicView} && ${noGate}`,
+    '#704 cross-tab sign-out replaces the mounted Following with public Tất cả, no gate');
   await page.send('Page.bringToFront');
-  await page.click(action);
-  await page.waitFor(`${next} && ${q('#password-login')}`, 'password sign-in retains Following return context');
+  await page.goto(base + account);
+  await page.waitFor(q('#password-login'), 'password sign-in retains Following return context');
   await fill(page, '#password-login-username', username);
   await fill(page, '#password-login-password', password);
   await page.click('#password-login-submit');
   await page.waitFor(`${STANDING} === 'active' && ${q('#me-return-link')}`, 'password sign-in confirms a new session');
   await page.click('#me-return-link');
-  await page.waitFor(`location.search === '?mode=following' && ${q('[data-feed-state="no-follows"]')}`,
-    'existing account reads its Following results after password sign-in');
-  check(await page.eval(`!${q(action)}`), '#566 password sign-in returns to Following without a stale guest gate');
+  await page.waitFor(memberFeed, 'existing account reads its Following results after password sign-in');
 }
 
 async function backThroughUnhydratedProfile(page, base, path, selector, query) {
@@ -637,9 +629,12 @@ export async function authorSearch(page, { args, check, openPage, textContrast }
       && ${q('#explore-mode-works[aria-current="page"]')} && !(${HYDRATED})`),
       '#677 guest SSR exposes only Tất cả with Reputation disabled');
     await page.goto(base + '/?mode=following');
-    check(await page.eval(`location.search === '?mode=following' && !${q('.vk-explore-modes [aria-current]')}
-      && ${q('[data-feed-state="checking"]')} && !${q('#feed-sign-in, #following-cards')} && !(${HYDRATED})`),
-      '#621 direct Following URL remains guarded before JavaScript confirms the session');
+    check(await page.eval(`location.search === '?mode=following'
+      && ${q('#explore-mode-works[aria-current="page"]')} && !${q('#explore-mode-following')}
+      && ${q('#community-stream')}?.getAttribute('aria-label') === 'Tác phẩm khám phá'
+      && !${q('[data-feed-state], #feed-sign-in, #following-cards')} && !(${HYDRATED})
+      && [...document.querySelectorAll('a[href="/toi"]')].some(link => link.textContent.includes('Đăng nhập'))`),
+      '#704 before JavaScript confirms the session, a Following URL is the public Tất cả; the rail keeps Đăng nhập');
     await page.goto(base + MODE);
     await page.waitFor(q(INPUT), 'SSR author search form before Web bundle');
     await fill(page, INPUT, pen);
@@ -661,7 +656,7 @@ export async function authorSearch(page, { args, check, openPage, textContrast }
   await discoveryModeStability(page, base, check);
   const { browserContextId } = await page.cdp.send('Target.createBrowserContext');
   try {
-    await followingGuest(await openPage(browserContextId), base, check, textContrast, args.outbox,
+    await followingGuest(await openPage(browserContextId), base, check, args.outbox,
       () => openPage(browserContextId));
   } finally {
     await page.cdp.send('Target.disposeBrowserContext', { browserContextId });

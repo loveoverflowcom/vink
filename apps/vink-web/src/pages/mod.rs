@@ -512,7 +512,6 @@ fn remember_public_position(
 #[derive(Clone, PartialEq, Eq)]
 enum ExploreRestore {
     Public,
-    Guest,
     Feed {
         ticket: crate::read_lifecycle::ReadTicket<String>,
         anchor: Option<String>,
@@ -584,7 +583,6 @@ fn restore_explore_position(
                 ExploreRestore::Feed { ref anchor, .. } => anchor
                     .as_ref()
                     .is_some_and(|work| row_id.strip_prefix("work-") == Some(work.as_str())),
-                ExploreRestore::Guest => false,
             };
             let row = allow_anchor
                 .then(|| document().get_element_by_id(&row_id))

@@ -76,7 +76,7 @@ Link tonal bo tròn có icon người và nhãn “Tìm tác giả”, chuyển 
 là thao tác xóa q và cursor, giữ tag. Native href hoạt động trước hydrate. Hành động “Bỏ lọc thẻ”
 xử lý điều kiện lọc riêng. Trang kế rỗng, thẻ không khả dụng, corpus rỗng và lỗi tải có trạng thái riêng.
 
-Điều kiện hiện mode và guard URL trực tiếp thuộc [LayoutSpec Khám phá](../../design-system/application-layout.md#4-khám-phá).
+Điều kiện hiện mode và URL trực tiếp Đang theo dõi (#704) thuộc [LayoutSpec Khám phá](../../design-system/application-layout.md#4-khám-phá).
 
 ## Owners và consumer tiếp theo
 
