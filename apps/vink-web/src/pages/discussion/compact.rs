@@ -77,6 +77,25 @@ pub(super) fn CompactField(
         };
         use wasm_bindgen::JsCast;
         let handle = StoredValue::new_local(None::<EditorHandle>);
+        let native = StoredValue::new_local(None::<web_sys::HtmlTextAreaElement>);
+        let generation_at_mount = controller.read_untracked().draft_owner;
+        Effect::new(move |_| {
+            if native.with_value(Option::is_none) {
+                let field = document()
+                    .get_element_by_id(&field_id.get_value())
+                    .and_then(|el| el.dyn_into::<web_sys::HtmlTextAreaElement>().ok());
+                if let Some(field) = &field {
+                    let draft = controller.read_untracked().draft(&composer.get_value());
+                    if field.value() == draft.body {
+                        if let Some((start, end, direction)) = draft.native_selection {
+                            let _ =
+                                field.set_selection_range_with_direction(start, end, &direction);
+                        }
+                    }
+                }
+                native.set_value(field);
+            }
+        });
         let owner = Memo::new(move |_| controller.read().draft_owner);
         let native_epoch = StoredValue::new(0_u64);
         let observed = StoredValue::new(None);
@@ -87,6 +106,56 @@ pub(super) fn CompactField(
             active.try_set(false);
         };
         on_cleanup(move || {
+            // Closing can detach the editor before the final IME event. Snapshot the actual
+            // buffer while this draft owner still matches; never carry text across sessions.
+            let closing = controller
+                .try_with_untracked(|c| {
+                    !c.settings.comments_open && c.draft_owner == generation_at_mount
+                })
+                .unwrap_or(false);
+            if closing {
+                let rich_text = handle
+                    .try_with_value(|view| view.as_ref().map(EditorHandle::text))
+                    .flatten();
+                let native_snapshot = native
+                    .try_with_value(|field| {
+                        field.as_ref().map(|field| {
+                            let selection = field
+                                .selection_start()
+                                .ok()
+                                .flatten()
+                                .zip(field.selection_end().ok().flatten())
+                                .map(|(start, end)| {
+                                    (
+                                        start,
+                                        end,
+                                        field
+                                            .selection_direction()
+                                            .ok()
+                                            .flatten()
+                                            .unwrap_or_else(|| "none".into()),
+                                    )
+                                });
+                            (field.value(), selection)
+                        })
+                    })
+                    .flatten();
+                let snapshot = match rich_text {
+                    Some(text) => Some((text, None)),
+                    None => native_snapshot,
+                };
+                if let Some((text, selection)) = snapshot {
+                    controller.try_update(|c| {
+                        if !c.settings.comments_open && c.draft_owner == generation_at_mount {
+                            let key = composer.get_value();
+                            c.edit(&key, text, false);
+                            if let Some(draft) = c.drafts.get_mut(&key) {
+                                draft.native_selection = selection;
+                            }
+                        }
+                    });
+                }
+            }
             handle.try_update_value(|view| *view = None);
         });
         // A changed scope, a closed thread, or an acknowledged clear ends this view's history.

@@ -28,6 +28,8 @@ pub struct Target {
 pub struct Draft {
     pub body: String,
     pub composing: bool,
+    /// Native textarea selection retained across a policy close (UTF-16 offsets).
+    pub native_selection: Option<(u32, u32, String)>,
     pub target: Option<Target>,
     pub target_available: bool,
     pub open: bool,
@@ -287,6 +289,7 @@ impl DiscussionController {
         }
         draft.body = body;
         draft.composing = composing;
+        draft.native_selection = None;
     }
 
     pub fn reply(&mut self, root: String, target: Target) {
