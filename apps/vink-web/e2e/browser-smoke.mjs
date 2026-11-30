@@ -4537,8 +4537,8 @@ async function editorChrome(page) {
             return [...toolbar.querySelectorAll('button,summary')].filter(el=>el.checkVisibility()).every(button => {
               const r = button.getBoundingClientRect(), label = button.querySelector('.vk-ui-button__label');
               return r.width >= 48 && r.height >= 48 && r.left >= t.left && r.right <= t.right && r.top >= t.top && r.bottom <= t.bottom && (!label || label.scrollWidth <= label.clientWidth + 1);
-            }) && document.querySelector('[data-testid=save-status]').textContent.trim().length > 0;
-          })()`), `${scenario}: status text and all toolbar targets fit`);
+            }) && (document.querySelector('[data-testid=save-status]').textContent.trim().length === 0) === ('${state}' === 'clean');
+          })()`), `${scenario}: status text (silent only when clean) and all toolbar targets fit`);
           if (width <= 834 || scale === 200) check(await page.eval(`getComputedStyle(document.querySelector('#editor-toolbar')).position === 'static'`), `${scenario}: toolbar stays in document flow`);
           check(await page.eval(`(() => {
             const nodes = ['.vk-editor-paper', '.vk-editor-paper .vk-ui-field__control', '#draft-title', '[data-testid=editor-body]', '#editor-toolbar', '.vk-editor-recovery'].flatMap(s => [...document.querySelectorAll(s)]);
@@ -4546,8 +4546,13 @@ async function editorChrome(page) {
               const s = getComputedStyle(el);
               return ['Top','Right','Bottom','Left'].every(side => parseFloat(s['border'+side+'Width']) === 0) && s.boxShadow === 'none' && s.backgroundImage === 'none' && (s.outlineStyle === 'none' || parseFloat(s.outlineWidth) === 0);
             });
-            const expected = { clean:'Đã lưu', dirty:'Chưa lưu', saving:'Đang lưu', failed:'Chưa lưu được', offline:'Mất kết nối', conflict:'Xung đột' };
-            const cleanSlotOk = '${state}' !== 'clean' || (!document.querySelector('#save') && Boolean(document.querySelector('#save-slot .vk-save-slot__icon svg')));
+            const expected = { clean:'', dirty:'Chưa lưu', saving:'Đang lưu', failed:'Chưa lưu được', offline:'Mất kết nối', conflict:'Xung đột' };
+            // #593 AC-12: clean has no Save, success icon, success copy or tag label; the save
+            // details stay the visible focus owner and the internal states stay truthful.
+            const cleanSlotOk = '${state}' !== 'clean' || (!document.querySelector('#save') && !document.querySelector('#save-slot .vk-save-slot__icon') &&
+              !document.querySelector('[data-testid=tag-status]') && !document.querySelector('#save-slot').textContent.includes('Đã lưu') && !document.querySelector('#work-info')?.textContent.includes('Đã lưu thẻ') &&
+              document.querySelector('#save-slot').dataset.status === 'saved' && document.querySelector('#editor-save-details > summary').checkVisibility() &&
+              getComputedStyle(document.querySelector('[data-testid=save-status]'), '::before').content === 'none');
             const problemSlotOk = '${state}' !== 'conflict' || (!document.querySelector('#save') && Boolean(document.querySelector('#save-recovery-jump')));
             return flat && cleanSlotOk && problemSlotOk &&
               document.querySelector('[data-testid=save-status]').textContent === expected['${state}'] &&
@@ -4629,7 +4634,7 @@ async function editorChrome(page) {
     if (message.sessionId === page.sessionId && message.method === 'Network.requestWillBeSent' && message.params.request.method === 'PUT') cleanWrites++;
   };
   page.cdp.listeners.push(cleanPutListener);
-  await page.click('#save-slot .vk-save-status');
+  await page.click('#save-slot .vk-save-slot__readout');
   await page.eval(`document.querySelector('#draft-title').focus()`);
   await page.key('Enter');
   await page.key('s', page.mod);
@@ -4662,6 +4667,12 @@ async function editorChrome(page) {
   check(await page.eval(`window.__statusMutations === 0`), 'typing and undo within Unsaved do not repeatedly mutate the polite status');
   check((await page.body()) === dirtyText, 'announcement probe restores the same dirty fixture after undo');
   await page.eval(`window.__statusObserver.disconnect()`);
+  // #593 AC-12: while the autosave timer owns the edit the readout stays silent, but Lưu stays.
+  check(await page.eval(`document.querySelector('[data-testid=save-status]').textContent === '' &&
+    document.querySelector('[data-testid=save-status]').dataset.status === 'unsaved' && document.querySelector('#save')?.checkVisibility()`),
+    'normal autosave wait is silent, keeps the truthful unsaved state and the manual Lưu action');
+  // The debounce is held here, as when autosave cannot run; the grace then ends visibly.
+  await page.waitFor(`document.querySelector('[data-testid=save-status]').textContent === 'Chưa lưu'`, 'blocked autosave surfaces Chưa lưu after the quiet grace', 9000);
   await geometry('dirty');
   await page.eval(`document.querySelector('#save').focus()`);
   await page.waitFor(`!document.querySelector('#save-tooltip').hidden && getComputedStyle(document.querySelector('#save-tooltip')).visibility === 'visible'`, 'save focus tooltip');
@@ -5931,14 +5942,17 @@ async function markdownLivePreviewAndFormatPicker(page) {
   }
 }
 
-const TAGS_READY = `document.querySelector('[data-testid=tag-status]') && document.querySelector('#work-tags-query')`;
+// Confirmed tags show no label (#593 AC-12); the truthful tag state lives on #work-info.
+const TAGS_READY = `document.querySelector('#work-info')?.dataset.tagStatus && document.querySelector('#work-tags-query')`;
+
+const SAVE_SILENT = `document.querySelector('[data-testid=save-status]')?.textContent === '' && !document.querySelector('[data-testid=tag-status]') && !document.querySelector('#save-slot .vk-save-slot__icon') && !document.querySelector('#save')`;
 
 function tagStatus(page) {
-  return page.eval(`document.querySelector('[data-testid=tag-status]')?.dataset.status ?? null`);
+  return page.eval(`document.querySelector('#work-info')?.dataset.tagStatus ?? null`);
 }
 
 function waitTagStatus(page, status, what = `tags ${status}`) {
-  return page.waitFor(`document.querySelector('[data-testid=tag-status]')?.dataset.status === ${JSON.stringify(status)}`, what);
+  return page.waitFor(`document.querySelector('#work-info')?.dataset.tagStatus === ${JSON.stringify(status)}`, what);
 }
 
 function draftTagsOf(page, workId) {
@@ -5967,7 +5981,7 @@ async function draftTags(page, workId) {
   page.cdp.listeners = page.cdp.listeners.filter((item) => item !== acceptUnload);
   await page.waitFor(`${EDITOR_READY} && ${TAGS_READY} && document.documentElement.dataset.hydrated === 'true'`, 'editor with tags');
   const textVersion = (await page.draft(workId)).version;
-  check((await tagStatus(page)) === 'saved' && (await page.status()) === 'saved', 'a draft without tags starts saved');
+  check((await tagStatus(page)) === 'saved' && (await page.status()) === 'saved' && await page.eval(SAVE_SILENT), 'a draft without tags starts saved and silent');
   const html = await (await fetch(`${args.base}${editorPath}`)).text();
   check(!html.includes('Thông tin tác phẩm') && !html.includes('work-tags'), 'SSR never renders the private tag section or its data');
   await page.waitFor(`document.querySelector('#work-tags-form-select')?.options.length === 3`, 'form choices from the real catalog');
@@ -6067,6 +6081,7 @@ async function draftTags(page, workId) {
   await page.waitStatus('saved', 'toolbar saved');
   page.cdp.listeners = page.cdp.listeners.filter((item) => item !== countPuts);
   check(puts === 1, `only the tags were sent (${puts} PUT)`);
+  check(await page.eval(SAVE_SILENT), 'a confirmed tag-only save leaves neither “Đã lưu” nor “Đã lưu thẻ”');
   let stored = await draftTagsOf(page, workId);
   check(stored.version === 2 && stored.form?.label === 'Tản văn' && stored.themes.map((t) => t.label).join() === 'Ký ức,Đô thị', `server stored the exact selection (v${stored.version})`);
   check((await page.draft(workId)).version === textVersion, 'a tag save does not change the text version');

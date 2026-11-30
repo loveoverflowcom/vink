@@ -1227,10 +1227,6 @@ a {
   color: var(--vk-on-surface-variant);
 }
 
-.vk-save-slot[data-status="saved"] .vk-save-slot__icon {
-  color: var(--vk-success);
-}
-
 .vk-save-slot[data-status="failed"] .vk-save-slot__icon {
   color: var(--vk-error);
 }
@@ -1276,6 +1272,11 @@ a {
   background: var(--vk-primary);
 }
 
+/* Quiet save (#593 AC-12): an empty readout keeps its reserved box, so nothing shifts. */
+.vk-save-status[data-quiet]::before {
+  content: none;
+}
+
 .vk-save-status[data-status="unsaved"] {
   color: var(--vk-on-surface);
   font-weight: var(--vk-type-label-weight);
@@ -1292,7 +1293,7 @@ a {
   font-weight: var(--vk-type-label-weight);
 }
 
-/* Primary Send / Save action (nut-gui-luu): 18px stroke icon + 8px gap, gentle transient saved state. */
+/* Primary Send / Save action (nut-gui-luu): 18px stroke icon + 8px gap. */
 #save:has(.vk-draft-action-content) .vk-ui-button__status {
   display: none;
 }
@@ -1327,11 +1328,6 @@ a {
 
 :root[data-motion="reduce"] .vk-draft-action-icon--spinner {
   animation: none;
-}
-
-.vk-editor[data-just-saved="true"] .vk-save-slot[data-status="saved"] .vk-save-status {
-  color: var(--vk-on-surface-variant);
-  font-weight: var(--vk-type-caption-weight);
 }
 
 /* Workspace, Markdown formatting toolbar, Live Preview tokens (#256) and AST Outline C1 (#257). */

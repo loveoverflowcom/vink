@@ -37,7 +37,8 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền B�
 | [Một document canonical không version, title theo định dạng](../../../docs/decisions/proposals/content/VDR-DOCUMENT-SOURCE-FORMAT.r2.toml) · `VDR-DOCUMENT-SOURCE-FORMAT@r2` | Kiến trúc | [ACCEPTED](../../../docs/decisions/signoffs/content/VDR-DOCUMENT-SOURCE-FORMAT.r2.toml) | Hiệu lực · mới nhất |
 | [Editor R4: bỏ hộp thoại xem trước bản nháp](../../../docs/decisions/proposals/editor/VDR-EDITOR-R4.r1.toml) · `VDR-EDITOR-R4@r1` | Sản phẩm | PENDING | Lịch sử |
 | [Editor R4: mặt viết liền mạch và xem trước trong Markdown](../../../docs/decisions/proposals/editor/VDR-EDITOR-R4.r2.toml) · `VDR-EDITOR-R4@r2` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
-| [Projection lưu thủ công thống nhất chữ và thẻ](../../../docs/decisions/proposals/editor/VDR-EDITOR-SAVE-PROJECTION.r1.toml) · `VDR-EDITOR-SAVE-PROJECTION@r1` | Kiến trúc | PENDING | Mới nhất · ngoài hiệu lực |
+| [Projection lưu thủ công thống nhất chữ và thẻ](../../../docs/decisions/proposals/editor/VDR-EDITOR-SAVE-PROJECTION.r1.toml) · `VDR-EDITOR-SAVE-PROJECTION@r1` | Kiến trúc | PENDING | Lịch sử |
+| [Projection lưu thống nhất chữ và thẻ, thành công yên lặng](../../../docs/decisions/proposals/editor/VDR-EDITOR-SAVE-PROJECTION.r2.toml) · `VDR-EDITOR-SAVE-PROJECTION@r2` | Kiến trúc | PENDING | Mới nhất · ngoài hiệu lực |
 
 ## 3. Viết và bản thảo
 
@@ -48,7 +49,7 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền B�
 ### WR-01 · Nháp riêng có autosave và trạng thái lưu rõ
 
 - **Ưu tiên** — Must — Pilot
-- **Nghiệm thu** — Refresh giữ nguyên dữ liệu đã được server xác nhận; mất mạng hiển thị phần chưa lưu, giữ buffer đang viết và cho `Thử lại`/`Lưu đè` cùng guard rời trang hai bước; không tuyên bố đã lưu khi chưa thành công; tài khoản khác/khách không đọc được nháp qua UI, API, SSR hoặc URL đoán. **16/11/2026 (#254):** bỏ toàn bộ nút tải bản thảo (`.txt`) và hướng dẫn ngắt dòng khỏi giao diện viết để giữ mặt viết yên tĩnh, vẫn giữ đầy đủ chống mất nội dung. **24/11/2026 (#475):** bỏ hộp thoại Xem trước bản nháp độc lập; lưu nháp vẫn riêng tư và không gửi duyệt
+- **Nghiệm thu** — Refresh giữ nguyên dữ liệu đã được server xác nhận; mất mạng hiển thị phần chưa lưu, giữ buffer đang viết và cho `Thử lại`/`Lưu đè` cùng guard rời trang hai bước; không tuyên bố đã lưu khi chưa thành công; tài khoản khác/khách không đọc được nháp qua UI, API, SSR hoặc URL đoán. **16/11/2026 (#254):** bỏ toàn bộ nút tải bản thảo (`.txt`) và hướng dẫn ngắt dòng khỏi giao diện viết để giữ mặt viết yên tĩnh, vẫn giữ đầy đủ chống mất nội dung. **24/11/2026 (#475):** bỏ hộp thoại Xem trước bản nháp độc lập; lưu nháp vẫn riêng tư và không gửi duyệt. **30/11/2026 (#593):** “trạng thái lưu rõ” nghĩa là thấy khi cần tác giả: lưu thành công (chữ và thẻ đã xác nhận) không hiện nhãn, dấu tích hay thông báo; autosave chữ bình thường không nhấp nháy; chưa lưu kéo dài, gửi lần đầu, Lưu chủ động, lỗi, mất mạng, chưa xác nhận, từ chối và xung đột vẫn hiện kèm hành động
 
 <a name="wr-02"></a>
 

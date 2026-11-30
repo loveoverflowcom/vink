@@ -1,0 +1,31 @@
+version = 1
+id = "VDR-EDITOR-SAVE-PROJECTION"
+revision = 2
+
+[base]
+revision = 1
+sha256 = "81f31055053a2b4353f33637d903f1473cee8b0011b7bcf65cfb26d62a1466f7"
+
+[content]
+kind = "architecture"
+domain = "editor"
+title = "Projection lưu thống nhất chữ và thẻ, thành công yên lặng"
+resolution = """
+Giữ r1: một save-slot tổng hợp chữ/thẻ và TagLoad; begin_manual_save chỉ gửi phần có thể lưu, clean/pending không PUT thừa; conflict/refusal chặn phần liên quan; chưa xác nhận khác từ chối; recovery ngoài disclosure; chỉ chuyển focus khi nút đang focus bị gỡ.
+Thay quy ước hiển thị clean của r1 (CHOICE-01 B, readout tĩnh “Đã lưu”): khi chữ và thẻ cùng được máy chủ xác nhận, thanh lưu không hiện chữ, dấu tích, badge hay thông báo; Tùy chọn bài viết không hiện “Đã lưu thẻ”. Token trạng thái nội bộ, phiên bản trong Chi tiết lưu và live region vẫn giữ. Chữ đã lưu khi thẻ đang tải cũng không hiện gì.
+Autosave chữ sau ACK đầu tiên giữ nhịp 1,5 giây. Trong 5 giây sau lần gõ cuối, readout yên lặng nhưng vẫn giữ nút Lưu. Lượt gửi do timer khởi chạy không hiện tiến trình trong 1,2 giây đầu; chậm hơn thì hiện “Đang lưu”. Gửi lần đầu, Lưu chủ động, thay đổi thẻ, tải thẻ lỗi và mọi lỗi, mất mạng, chưa xác nhận, từ chối hoặc xung đột vẫn hiện và có hành động. Không đổi API, chính sách autosave, lưu thẻ hay xuất bản.
+"""
+rationale = """
+Issue #593 (https://github.com/loveoverflowcom/vink/issues/593), bổ sung 30/11/2026 “Editor lưu yên lặng” (AC-12–14): chủ sản phẩm yêu cầu bỏ nhãn thành công “✓ Đã lưu” thường trực trên toolbar và “Đã lưu thẻ”, vì thành công tự động không cần thông báo thường trực, còn bất thường hoặc hành động cần tác giả thì phải thấy. Chọn CHOICE-04 phương án 1: EditorToolbar coi status rỗng là yên lặng, giữ live region và token; projection trong pages/desk.rs quyết định khi nào yên lặng. Các ngưỡng 5 s và 1,2 s là lựa chọn triển khai theo nhịp autosave hiện có, không phải hướng sản phẩm đã chốt. Bằng chứng lịch sử của r1, #101, #217 và #218 giữ nguyên. Revision này chờ signoff; không coi merge là chấp nhận.
+"""
+requires = [
+    "D-04@r1",
+    "TAG-PR-03-CHOICE-01@r1",
+]
+related_ids = [
+    "INV-08",
+    "UX-01",
+    "WR-01",
+    "WR-02",
+    "WR-05",
+]

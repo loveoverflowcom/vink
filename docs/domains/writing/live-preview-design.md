@@ -44,8 +44,8 @@ Screen #ban-viet-editor (/ban-viet/:id — DraftEditor)
       Link .vk-editor-heading__back[href="/ban-viet"] (Tonal pill + ArrowBack + "Bàn viết")
       Heading #editor-heading ("Bản nháp")
     Region #editor-toolbar (EditorToolbar, paper_first=true)
-      Slot #save-slot[data-status=saved|unsaved|saving|failed|conflict][data-just-saved=true|false]
-        Readout [data-testid="save-status"] ("Đã lưu" chữ nhẹ khi clean; trạng thái lỗi/xung đột khi cần xử lý)
+      Slot #save-slot[data-status=saved|unsaved|saving|failed|conflict|loading][data-quiet]
+        Readout [data-testid="save-status"] (rỗng khi clean hoặc autosave bình thường, #593; trạng thái chưa lưu/lỗi/xung đột khi cần xử lý)
         Action #save (ButtonVariant::Filled khi bẩn, Tonal khi Retry):
           - Version 1 (chưa gửi): SVG Send (Lucide 18×18 stroke, cách chữ 8px) + "Gửi" | khi pending: Spinner 18×18 + "Đang gửi…"
           - Version >= 2 (đã gửi): SVG Save (Lucide 18×18 stroke, cách chữ 8px) + "Lưu" | khi pending: Spinner 18×18 + "Đang lưu…"
@@ -84,7 +84,7 @@ Responsive: <1024px hoặc chữ 200%, #editor-outline-panel chuyển thành pan
 Scroll: Trang dùng một trục cuộn chính; nhảy mục lục dùng scrollIntoView({ y: "center" }) trên EditorView.
 Overlays: #md-heading-menu dùng role="menu" gọn dưới #md-heading-tool (Escape trả focus về #md-heading-tool); #format-convert-dialog dùng shared vink_ui::Dialog với Escape = Hủy và trả focus về #editor-format-select; trên mobile/200%, sheet mục lục dùng Dialog/sheet có Escape trả focus về #outline-toggle.
 Themes: Light/Dark dùng chung token --vk-surface, --vk-surface-container, --vk-primary, --vk-primary-container, --vk-on-primary-container, --vk-on-surface-variant.
-States: phân biệt rõ loading, clean ("Đã lưu"), dirty ("Gửi"/"Lưu"), pending ("Đang gửi…"/"Đang lưu…"), failed/uncertain, conflict, outline empty/partial/ready, và conversion blocked khi composing/saving/conflict.
+States: phân biệt rõ loading, clean (yên lặng từ #593), dirty ("Gửi"/"Lưu"), pending ("Đang gửi…"/"Đang lưu…"), failed/uncertain, conflict, outline empty/partial/ready, và conversion blocked khi composing/saving/conflict.
 Interaction: Caret vào dòng heading lộ dấu # với class .cm-markdown-marker, rời dòng ẩn dấu bằng Decoration.replace({}); chạm vùng **đậm**/*nghiêng*/[liên kết](url) lộ cú pháp cục bộ; khi view.composing/compositionStarted chỉ map decoration theo changes để bảo vệ IME tiếng Việt; mọi lệnh H/B/I/Liên kết kiểm tra generation/composing/readOnly và ghi một bước Undo.
 Accessibility: 1 H1 trang (#editor-heading), aria-current="location" trên mục đang viết, vùng bấm ≥48px, aria-busy và aria-disabled trên #save khi đang gửi/lưu, vòng focus visible 2px.
 Invariants:

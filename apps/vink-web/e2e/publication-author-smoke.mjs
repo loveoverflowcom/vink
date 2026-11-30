@@ -257,7 +257,7 @@ export async function pickFormTag(page) {
     const select = document.querySelector('#work-tags-form-select');
     select.value = [...select.options].find(option => option.textContent === 'Tản văn').value;
     select.dispatchEvent(new Event('change', { bubbles: true }));`);
-  await page.waitFor(`document.querySelector('[data-testid=tag-status]')?.dataset.status === 'unsaved'`, 'the chosen tag is unsaved');
+  await page.waitFor(`document.querySelector('#work-info')?.dataset.tagStatus === 'unsaved' && document.querySelector('[data-testid=tag-status]')?.textContent === 'Chưa lưu thẻ'`, 'the chosen tag is unsaved');
 }
 
 async function openCase(mod, work, revision) {

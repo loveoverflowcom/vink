@@ -2,9 +2,12 @@
 
 > Bàn giao lịch sử. Projection lưu và slot `#save-slot` vẫn có hiệu lực. [Editor R4](editor-layout.md)
 > bỏ `#preview`, `#export` và nhóm secondary actions của `EditorToolbar`; thanh lưu chỉ còn
-> readout, `save_action` và “Chi tiết lưu”.
+> readout, `save_action` và “Chi tiết lưu”. Từ #593 (30/11/2026) clean không còn readout `✓ Đã lưu`
+> và autosave chữ bình thường yên lặng; xem [Lưu yên lặng](editor-layout.md) và
+> [VDR-EDITOR-SAVE-PROJECTION@r2](../../decisions/proposals/editor/VDR-EDITOR-SAVE-PROJECTION.r2.toml) (`PENDING`).
+> Option B bên dưới là lịch sử của r1.
 
-Proposal kỹ thuật [VDR-EDITOR-SAVE-PROJECTION@r1](../../decisions/proposals/editor/VDR-EDITOR-SAVE-PROJECTION.r1.toml) **PENDING** ghi projection và guard thủ công đã triển khai; không chốt autosave, không thay D-04.
+Proposal kỹ thuật [VDR-EDITOR-SAVE-PROJECTION@r1](../../decisions/proposals/editor/VDR-EDITOR-SAVE-PROJECTION.r1.toml) **PENDING** ghi projection và guard thủ công đã triển khai; không chốt autosave, không thay D-04. `@r2` (**PENDING**) thay riêng quy ước hiển thị clean.
 
 ## Trạng thái trên bốn trục độc lập
 

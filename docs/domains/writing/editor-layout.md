@@ -19,8 +19,18 @@ và [bàn giao 13 ảnh, ZIP](https://github.com/loveoverflowcom/vink/issues/428
   Mục lục Markdown ở cùng cột phụ khi đủ chỗ và dùng sheet native khi hẹp.
 - Bảng Tùy chọn bài viết (#593): tiêu đề theo type role `section`, các nhóm cách bằng khoảng
   trống thay vì divider; select, chip và nút dùng `radius-full` của shared primitive. Chủ đề trống
-  chỉ còn count 0/3 và nút “Thêm chủ đề”; “Đã lưu thẻ” ẩn khi thanh lưu đã báo “Đã lưu” (chữ và thẻ
-  cùng đã lưu), mọi trạng thái thẻ khác vẫn hiện. Nút chính của Công khai rộng hết bảng.
+  chỉ còn count 0/3 và nút “Thêm chủ đề”. Thẻ đã lưu không có nhãn; “Chưa lưu thẻ”, đang lưu, lỗi,
+  từ chối và xung đột vẫn hiện. Nút chính của Công khai rộng hết bảng.
+- Lưu yên lặng (#593 AC-12–14, [VDR-EDITOR-SAVE-PROJECTION@r2](../../decisions/proposals/editor/VDR-EDITOR-SAVE-PROJECTION.r2.toml)
+  `PENDING`): khi chữ và thẻ cùng được xác nhận, thanh đầu trang chỉ còn nút Bàn viết, tên màn và
+  “Chi tiết lưu”, không có “✓ Đã lưu”, icon thay thế hay snackbar. Readout và ô hành động giữ kích thước
+  dành sẵn nên thanh và giấy không nhảy khi nút Lưu xuất hiện; ở màn hẹp, hàng thanh lưu lúc clean
+  chỉ còn “…” (đánh đổi có chủ đích: tránh xô chữ khi đang gõ). Autosave chữ sau lần gửi đầu: 5 giây sau lần
+  gõ cuối readout yên lặng nhưng nút Lưu vẫn còn; lượt gửi của timer chỉ hiện “Đang lưu” khi quá
+  1,2 giây. Hết 5 giây mà timer chưa gửi được (IME đang soạn, hộp thoại rời trang, tài khoản chưa xác
+  nhận) thì hiện “Chưa lưu”. Live region `role=status` luôn có mặt, không đọc lượt lưu thành công;
+  `#save-slot[data-status]` và `#work-info[data-tag-status]` giữ trạng thái thật cho owner và test.
+  Focus rơi về “Chi tiết lưu” khi nút Lưu đang focus biến mất sau ACK.
 - Dạng bài dùng select, giữ tối đa ba chủ đề và giữ ô tìm/chip đã chọn khi gập bảng. Định dạng giữ
   xem trước đích, Hủy và Áp dụng. Công tắc Công khai chỉ đổi ý định; trạng thái áp dụng và tên bản
   đang chờ duyệt lấy từ máy chủ, chỉ thay đổi qua hành động riêng hiện có. Bảng gập vẫn báo Chờ duyệt.

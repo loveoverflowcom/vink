@@ -16,6 +16,8 @@ export async function holdEditorDebounce(page) {
 export async function editorAutosave(page, { base, check, openPage, SaveGate, sleep }) {
   const ready = "document.querySelector('.cm-content[contenteditable=true]')";
   const label = "document.querySelector('[data-testid=save-status]').textContent";
+  // #593 AC-12: success is silent; the token and the server version stay the oracle.
+  const silent = `${label} === '' && !document.querySelector('#save-slot .vk-save-slot__icon') && !document.querySelector('#save') && !document.querySelector('[data-testid=tag-status]')`;
   await page.goto(base + '/ban-viet');
   await page.waitFor("document.querySelector('#create-draft')", 'desk for autosave');
   await page.click('#create-draft');
@@ -24,23 +26,31 @@ export async function editorAutosave(page, { base, check, openPage, SaveGate, sl
   const id = path.split('/').pop();
   await page.typeAtEnd('#draft-title', 'Thử lưu tự động');
   await sleep(1800);
-  check((await page.draft(id)).version === 1 && await page.status() === 'unsaved', 'first Gửi waits for the author');
+  check((await page.draft(id)).version === 1 && await page.status() === 'unsaved' &&
+    await page.eval(`${label} === 'Chưa lưu' && document.querySelector('#save')?.textContent === 'Gửi'`), 'first Gửi waits for the author, visibly');
   await page.click('#save'); await page.waitStatus('saved');
+  check((await page.draft(id)).version === 2 && await page.eval(silent), 'acknowledged first Gửi leaves no success readout');
   await page.click('#back-to-desk'); await page.waitFor("location.pathname === '/ban-viet'", 'clean exit');
   await page.goto(base + path); await page.waitFor(ready, 'clean reopen');
   await sleep(1800);
-  check((await page.draft(id)).version === 2 && await page.status() === 'saved', 'mount and reopen do not write');
+  check((await page.draft(id)).version === 2 && await page.status() === 'saved' && await page.eval(silent), 'mount and reopen do not write and stay silent');
 
   const gate = new SaveGate(page);
   await gate.enable();
   await page.typeInBody('Mưa\n  qua hiên.');
+  check(await page.eval(`${label} === '' && document.querySelector('#save')?.textContent === 'Lưu'`),
+    'an edit waiting for autosave is silent and keeps manual Lưu');
   const first = await gate.next();
+  check(await page.status() === 'saving' && await page.eval(`${label} === '' && !document.querySelector('#save')`),
+    'a quick autosave send shows no progress or pending button');
+  await page.waitFor(`${label} === 'Đang lưu'`, 'a slow autosave send shows progress', 5000);
   await page.typeInBody('\n\nĐêm về.');
   await gate.release(first); await page.waitStatus('unsaved');
   check((await page.draft(id)).document.source === 'Mưa\n  qua hiên.', 'first ACK confirms only its own body');
   await gate.release(await gate.next()); await page.waitStatus('saved');
   const stored = await page.draft(id);
   check(stored.version === 4 && stored.document.source === 'Mưa\n  qua hiên.\n\nĐêm về.', 'newer edit autosaves with the acknowledged version and exact stanzas');
+  check(await page.eval(silent), 'acknowledged autosave is silent');
   await gate.disable();
 
   await page.eval("document.querySelector('#draft-title').focus()");
