@@ -564,6 +564,26 @@ async function checkAccountSettingsGeometry(page, check, inline, context) {
     `#602 ${context}: aligned settings and equal native segments fit (${JSON.stringify(geometry)})`);
 }
 
+// Each journey borrows the two account tabs and may open more tabs for cross-tab checks.
+// Release its own tabs before the next journey builds another set of hydrated Web clients.
+async function withJourneyTabs(cdp, openPage, journey) {
+  const opened = new Set();
+  async function openJourneyPage(context) {
+    const tab = await openPage(context);
+    const { targetInfo } = await tab.send('Target.getTargetInfo');
+    opened.add(targetInfo.targetId);
+    return tab;
+  }
+  try {
+    await journey(openJourneyPage);
+  } finally {
+    const { targetInfos } = await cdp.send('Target.getTargets');
+    for (const { targetId } of targetInfos) {
+      if (opened.has(targetId)) await cdp.send('Target.closeTarget', { targetId });
+    }
+  }
+}
+
 export async function passwordAuth(page, { args, check, openPage, textContrast }) {
   const { base } = args;
   const ctx = { args, seen: new Set() };
@@ -944,17 +964,18 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   await memberAppearance(page, {
     base, check, openPage, other, userA, principalA: A.principal_id, principalB: B.principal_id,
   });
-  await authorFollows(page, other, {
-    base, openPage, check, holdAnswer, textContrast, switchActor, chooseAppearance,
-  });
-  await followingFeed(page, other, {
-    base, openPage, check, holdAnswer, switchActor, textContrast,
-  });
-  await authorProfiles(page, other, {
-    base, openPage, check, holdAnswer, textContrast,
-    switchActor,
-  });
-  await authorHandles(page, {base,openPage,check,holdAnswer,textContrast});
+  await withJourneyTabs(page.cdp, openPage, tabs => authorFollows(page, other, {
+    base, openPage: tabs, check, holdAnswer, textContrast, switchActor, chooseAppearance,
+  }));
+  await withJourneyTabs(page.cdp, openPage, tabs => followingFeed(page, other, {
+    base, openPage: tabs, check, holdAnswer, switchActor, textContrast,
+  }));
+  await withJourneyTabs(page.cdp, openPage, tabs => authorProfiles(page, other, {
+    base, openPage: tabs, check, holdAnswer, textContrast, switchActor,
+  }));
+  await withJourneyTabs(page.cdp, openPage, tabs => authorHandles(page, {
+    base, openPage: tabs, check, holdAnswer, textContrast,
+  }));
 
   console.log('Auth password: tab switch invalidates the prior form:');
   const tab = await openPage();
