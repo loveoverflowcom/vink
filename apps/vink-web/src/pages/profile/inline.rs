@@ -495,7 +495,7 @@ mod tests {
         let mut e = Editor::new(initial());
         commit(&mut e, Name, "Của tôi");
         e.start().unwrap();
-        e.narrow(Policy::FollowersCount);
+        e.set_policy(Policy::FollowersCount, Visibility::Owner);
         let mut other = initial();
         other.profile_version += 1;
         other.pen_name = "Ở tab khác".into();
@@ -596,6 +596,10 @@ mod tests {
             let field = Field::Policy(policy);
             editor.set_policy(policy, Visibility::Owner);
             let request = editor.start().unwrap();
+            assert_eq!(
+                request.command.following_visibility,
+                (policy == Policy::Following).then_some(Visibility::Owner)
+            );
             assert_eq!(request.field, field);
             editor.refused();
             assert_eq!(editor.status(field), Status::Retry);

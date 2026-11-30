@@ -2498,7 +2498,7 @@ html:has(.vk-discovery:not(.vk-discovery--tag), .vk-desk--index, .vk-me) { scrol
   color: var(--vk-on-secondary-container);
 }
 .vk-rel-header a.vk-rel-direction:is(:hover, :focus-visible) { text-decoration: underline; }
-.vk-rel-direction__count { font-weight: bold; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.vk-rel-direction__count { font-weight: bold; overflow-wrap: anywhere; }
 @media (forced-colors: active) {
   .vk-rel-header .vk-rel-direction[aria-current="page"] {
     forced-color-adjust: none;
@@ -2708,10 +2708,9 @@ html:has(.vk-discovery:not(.vk-discovery--tag), .vk-desk--index, .vk-me) { scrol
   gap: var(--vk-space-2);
 }
 .vk-rel-num {
-  font-size: 1.75rem;
+  font-size: var(--vk-type-headline-size);
   font-weight: bold;
   line-height: 1.1;
-  font-variant-numeric: tabular-nums;
   min-inline-size: 0;
 }
 .vk-rel-label {

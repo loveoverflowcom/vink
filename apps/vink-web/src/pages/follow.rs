@@ -326,7 +326,7 @@ fn RelationshipMetric(
         });
         view! {
             <span class="vk-rel-value">
-                <span class="vk-rel-num">{format_vi_count(value)}</span>
+                <span class="vk-rel-num tabular-nums">{format_vi_count(value)}</span>
                 {indicator}
             </span>
         }
@@ -747,7 +747,7 @@ fn CurrentRelationshipDirection(
             <span class="min-w-0 wrap-anywhere">{direction_label(direction)}</span>
             {move || count.get().map(|count| view! {
                 <span id="relationship-count"
-                    class="vk-rel-direction__count">
+                    class="vk-rel-direction__count tabular-nums">
                     {format_vi_count(count)}
                 </span>
             })}
