@@ -473,7 +473,7 @@ fn postgres(report: &mut Report, env: &env::Env) -> bool {
         );
         return false;
     };
-    postgres_run(report, env, &url, PostgresScope::Full, None, None)
+    postgres_run(report, env, &url, PostgresScope::Full, None)
 }
 
 pub fn selected_postgres(
@@ -484,12 +484,8 @@ pub fn selected_postgres(
     let url = env
         .get(TEST_DATABASE_URL)
         .ok_or(TEST_DATABASE_URL_MISSING)?;
-    let threads = env.get("RUST_TEST_THREADS").unwrap_or_else(|| "2".into());
-    if !threads.parse::<usize>().is_ok_and(|threads| threads > 0) {
-        return Err("RUST_TEST_THREADS must be a positive integer".into());
-    }
     let mut report = Report::default();
-    let ok = postgres_run(&mut report, env, &url, scope, filter, Some(&threads));
+    let ok = postgres_run(&mut report, env, &url, scope, filter);
     let _ = report.finish();
     ok.then_some(())
         .ok_or_else(|| "selected PostgreSQL checks failed".into())
@@ -501,8 +497,15 @@ fn postgres_run(
     url: &str,
     scope: PostgresScope,
     filter: Option<&str>,
-    selected_threads: Option<&str>,
 ) -> bool {
+    let threads = env.get("RUST_TEST_THREADS").unwrap_or_else(|| "2".into());
+    if !threads.parse::<usize>().is_ok_and(|n| n > 0) {
+        report.fail(
+            "PostgreSQL test scheduling",
+            "RUST_TEST_THREADS must be a positive integer",
+        );
+        return false;
+    }
     if let PostgresScope::Tests(owner) = scope
         && !report.step(
             "selected PostgreSQL binary/test discovery without database",
@@ -533,17 +536,15 @@ fn postgres_run(
         }
     };
     // Bound SQLx database scheduling without changing concurrency inside a test.
-    let threads = selected_threads
-        .map(str::to_string)
-        .or_else(|| env.get("RUST_TEST_THREADS"))
-        .unwrap_or_else(|| "2".into());
     let threads_arg = format!("--test-threads={threads}");
     for (owner, name) in POSTGRES_OWNERS {
         if scope != PostgresScope::Full && scope != PostgresScope::Tests(owner) {
             continue;
         }
         let mut tests = cargo(&root());
-        tests.args(postgres_args(owner, filter)).arg(&threads_arg);
+        let args = postgres_args(owner, filter);
+        println!("==> cargo {} {threads_arg}", display_args(&args));
+        tests.args(args).arg(&threads_arg);
         if scope == PostgresScope::Full {
             env.apply(&mut tests);
         } else {

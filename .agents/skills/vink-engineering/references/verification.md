@@ -16,7 +16,9 @@ The same lane runs the remaining target specifications in
 `services/vink-app/behavior/target` (product decisions of 10/11/2026) as a separate step without
 any Rust replay: a PASS there is model evidence, never implemented behavior. `expressions` checks the isolated EMO lifecycle model
 and production policy replay. `kani` (not in `all`; needs the pinned verifier) runs the
-owner-local manifests for the expression policy and the App's pure discussion and endorsement cores. No model or
+owner-local manifests for the expression policy and the App's discussion, endorsement, reputation
+and taxonomy cores. On the Mac, the [local resource guide](../../../../docs/engineering/local-resource-budget.md)
+describes the opt-in one-job, one-test-worker profile and the separate PostgreSQL measurements. No model or
 proof lane verifies locking or I/O: PostgreSQL evidence remains in `postgres`, browser in `web`.
 
 Find route-level scenarios and existing assertions in the

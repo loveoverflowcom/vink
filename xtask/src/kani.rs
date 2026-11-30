@@ -77,32 +77,47 @@ fn run(root: &Path, manifest: &str, files: &[&str]) -> Result<(), String> {
         }
         expected += declared;
     }
-    let harnesses = files.join(", ");
+    if expected == 0 {
+        return Err(format!("{manifest} registers no proof files"));
+    }
     println!("==> cargo kani --manifest-path {manifest} ({expected} harnesses)");
-    let mut child = cargo(root)
+    let mut command = cargo(root);
+    if crate::process::locally_managed() {
+        // Kani 0.67 appends "kani" to Cargo's target directory and looks for its
+        // intermediate metadata there too. Keep both sets of files in this checkout.
+        command.env("CARGO_BUILD_BUILD_DIR", root.join("target/kani"));
+    }
+    let mut child = command
         .args(["kani", "--manifest-path", manifest])
         .stdout(Stdio::piped())
         .spawn()
         .map_err(|e| format!("cannot start cargo kani: {e}"))?;
-    let mut summary = None;
-    if let Some(stdout) = child.stdout.take() {
-        for line in BufReader::new(stdout).lines().map_while(Result::ok) {
-            println!("{line}");
-            if line.starts_with("Complete - ") {
-                summary = Some(line);
-            }
-        }
-    }
+    let stdout = child.stdout.take().expect("Kani stdout was piped");
+    let summary = check_summary(BufReader::new(stdout), expected);
     let status = child.wait().map_err(|e| e.to_string())?;
+    if !status.success() {
+        return Err(format!("cargo kani exited with {status}"));
+    }
+    summary
+}
+
+fn check_summary(output: impl BufRead, expected: usize) -> Result<(), String> {
     let wanted = format!(
         "Complete - {expected} successfully verified harnesses, 0 failures, {expected} total."
     );
+    let mut summary = None;
+    for line in output.lines() {
+        let line = line.map_err(|e| format!("cannot read Kani output: {e}"))?;
+        println!("{line}");
+        if line.starts_with("Complete - ") && summary.replace(line).is_some() {
+            return Err("Kani reported multiple summaries for one manifest".into());
+        }
+    }
     match summary {
-        _ if !status.success() => Err(format!("cargo kani exited with {status}")),
         Some(line) if line == wanted => Ok(()),
         Some(line) => Err(format!("expected `{wanted}`, Kani reported `{line}`")),
         None => Err(format!(
-            "Kani verified nothing, though {harnesses} declare {expected} harnesses"
+            "missing Kani summary for {expected} registered harnesses"
         )),
     }
 }
@@ -110,6 +125,24 @@ fn run(root: &Path, manifest: &str, files: &[&str]) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn full_manifest_requires_one_complete_readable_summary() {
+        let ok = "Complete - 3 successfully verified harnesses, 0 failures, 3 total.\n";
+        assert!(check_summary(ok.as_bytes(), 3).is_ok());
+        for output in [
+            "".as_bytes(),
+            b"Checking harness partial...",
+            b"Complete - 0 successfully verified harnesses, 0 failures, 0 total.",
+            b"Complete - 2 successfully verified harnesses, 1 failures, 3 total.",
+            b"Complete - 3 successfully verified harnesses, 0 failures,",
+            format!("{ok}{ok}").as_bytes(),
+            &[ok.as_bytes(), &[0xff]].concat(),
+        ] {
+            assert!(check_summary(output, 3).is_err());
+        }
+        assert!(check_summary(ok.as_bytes(), 4).is_err());
+    }
 
     #[test]
     fn every_manifest_and_harness_file_exists() {
