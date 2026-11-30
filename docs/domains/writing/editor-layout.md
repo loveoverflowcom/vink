@@ -12,10 +12,15 @@ và [bàn giao 13 ảnh, ZIP](https://github.com/loveoverflowcom/vink/issues/428
 - Route `/ban-viet/{id}` dùng một EditorView và DraftSession. Thanh đầu trang giữ nút Bàn viết,
   tên màn, trạng thái lưu, một ô thao tác lưu và menu Chi tiết lưu. “Gửi” ở bản mới vẫn là lưu nháp
   theo projection hiện có. Gửi kiểm duyệt và chuyển riêng tư là thao tác xác nhận trong phần Công khai.
-- Mặt giấy dùng `bg-content`, cột bên rộng 17rem và giấy tối đa 48rem. Khi nội dung còn dưới 50rem
+- Mặt giấy dùng `bg-content`, cột bên rộng 17rem (nới tới 19rem chỉ bằng phần giấy 48rem không dùng,
+  #593) và giấy tối đa 48rem. Khi nội dung còn dưới 50rem
   sau rail và lề, cùng bảng Tùy chọn bài viết xuống dưới giấy và gập. Disclosure native theo
   container query, hỗ trợ Enter/Space; co màn khi focus trong bảng chuyển focus về summary.
   Mục lục Markdown ở cùng cột phụ khi đủ chỗ và dùng sheet native khi hẹp.
+- Bảng Tùy chọn bài viết (#593): tiêu đề theo type role `section`, các nhóm cách bằng khoảng
+  trống thay vì divider; select, chip và nút dùng `radius-full` của shared primitive. Chủ đề trống
+  chỉ còn count 0/3 và nút “Thêm chủ đề”; “Đã lưu thẻ” ẩn khi thanh lưu đã báo “Đã lưu” (chữ và thẻ
+  cùng đã lưu), mọi trạng thái thẻ khác vẫn hiện. Nút chính của Công khai rộng hết bảng.
 - Dạng bài dùng select, giữ tối đa ba chủ đề và giữ ô tìm/chip đã chọn khi gập bảng. Định dạng giữ
   xem trước đích, Hủy và Áp dụng. Công tắc Công khai chỉ đổi ý định; trạng thái áp dụng và tên bản
   đang chờ duyệt lấy từ máy chủ, chỉ thay đổi qua hành động riêng hiện có. Bảng gập vẫn báo Chờ duyệt.
