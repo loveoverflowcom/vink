@@ -59,7 +59,7 @@ Bàn giao cho [#692](https://github.com/loveoverflowcom/vink/issues/692) theo
 HTTP 200 outcome deleted xác nhận hàng rào hiển thị. UI không cần yêu cầu lại xóa sau khi đã có
 receipt. Thông báo thu hồi tiếp tục dùng work.moderation.decided và câu hiện hành O-17@r2.
 Các câu của O-17@r3, xác nhận và thời hạn của O-08/O-10 tiếp tục theo trạng thái trong
-[ma trận quyền](author-authority.md#8-đề-xuất-chờ-duyệt-và-phần-làm-được-ngay).
+[ma trận quyền](author-authority.md#8-đề-xuất-chờ-duyệt-và-phần-làm-được-ngay-ac-05).
 
 ## 3. Privacy Enforcement và Conditional Reads (READ-01)
 
