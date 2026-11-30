@@ -106,19 +106,15 @@ fn BoardFixture() -> impl IntoView {
     view! {
         <Heading level=HeadingLevel::H1 role=TypeRole::Headline>"Xếp hạng tác giả"</Heading>
         <div class="vk-ranking-controls">
-            <div class="vk-ranking-primary">
-                <div class="vk-ranking-metrics" role="group" aria-label="Chỉ số xếp hạng">
-                    <button type="button" class="vk-ranking-choice" id="rep-fixture-rating"
-                        aria-pressed=move || (board.get() == Board::Rating).to_string() on:click=move |_| board.set(Board::Rating)>
-                        <Icon name=IconName::MilitaryTech /><span>"Đánh giá cao"</span>
-                    </button>
-                    <button type="button" class="vk-ranking-choice" id="rep-fixture-growth"
-                        aria-pressed=move || (board.get() != Board::Rating).to_string() on:click=move |_| board.set(Board::Week)>
-                        <Icon name=IconName::TrendingUp /><span>"Đang lên"</span>
-                    </button>
-                </div>
-                <TooltipIconButton id="rep-fixture-help" label="Xếp hạng theo điểm được cộng đồng ghi nhận"
-                    icon=IconName::Info />
+            <div class="vk-ranking-metrics" role="group" aria-label="Chỉ số xếp hạng">
+                <button type="button" class="vk-ranking-choice" id="rep-fixture-rating"
+                    aria-pressed=move || (board.get() == Board::Rating).to_string() on:click=move |_| board.set(Board::Rating)>
+                    <Icon name=IconName::MilitaryTech /><span>"Đánh giá cao"</span>
+                </button>
+                <button type="button" class="vk-ranking-choice" id="rep-fixture-growth"
+                    aria-pressed=move || (board.get() != Board::Rating).to_string() on:click=move |_| board.set(Board::Week)>
+                    <Icon name=IconName::TrendingUp /><span>"Đang lên"</span>
+                </button>
             </div>
             <Show when=move || board.get() != Board::Rating>
                 <div class="vk-ranking-period" role="group" id="rep-fixture-period" aria-label="Kỳ tăng trưởng">
@@ -129,6 +125,8 @@ fn BoardFixture() -> impl IntoView {
                     }).collect_view() }
                 </div>
             </Show>
+            <TooltipIconButton id="rep-fixture-help" label="Xếp hạng theo điểm được cộng đồng ghi nhận"
+                icon=IconName::Info />
         </div>
         {move || board_rows(board.get())}
     }

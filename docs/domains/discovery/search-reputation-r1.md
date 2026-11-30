@@ -76,8 +76,8 @@ Hồ sơ
   chỉ tồn tại khi phạm vi cần chúng, reuse resource và fallback của từng nguồn.
 - Bảng Đang lên có bộ chọn kỳ dạng segmented phụ, nền trung tính ở lựa chọn
   hiện hành, chữ đậm và target tối thiểu 44 CSS px. Hai tầng giữ link URL và
-  `aria-current` riêng. Đánh giá cao không có hàng kỳ. Nút trợ giúp hiện ở hàng
-  metric trong cả hai chế độ. [#709](https://github.com/loveoverflowcom/vink/issues/709)
+  `aria-current` riêng. Nút trợ giúp nằm cạnh bộ chọn kỳ trong Đang lên và cạnh
+  hai ô metric trong Đánh giá cao. Đánh giá cao không có hàng kỳ. [#709](https://github.com/loveoverflowcom/vink/issues/709)
   sở hữu thay đổi tiếp theo của tooltip.
 - Danh sách tác giả dùng hàng nền nhẹ bo 20, cách nhau 8 CSS px ở cỡ chữ mặc định.
   Avatar 40 CSS px và cột Hạng đủ cho 100. Danh tính dùng toàn bộ tên trong nhãn
