@@ -67,7 +67,7 @@ Mỗi lần mở lại ghi vào `app_recovery_fence_changes`.
 
 | Bằng chứng | Lệnh | Điều kiện kiểm bằng máy |
 | --- | --- | --- |
-| `reapplied` | `vink-app recovery export <file>` trên nguồn đang mở, sau khi dừng App và worker nguồn. Chạy `recovery reapply <file> <ghi chú>` rồi `recovery open reapplied <ghi chú>` trên bản sao. | Nguồn có hàng rào mở khi xuất. Export phải chứa đầy đủ định danh và kết quả của từng receipt bản sao đã có. Áp lại giữ generation của receipt nguồn. Bản sao chỉ có marker hoàn tất sau cả lượt áp lại. |
+| `reapplied` | `vink-app recovery export <file>` trên nguồn đang mở, sau khi dừng App và worker nguồn. Chạy `recovery reapply <file> <ghi chú>` rồi `recovery open reapplied <ghi chú>` trên bản sao. | Nguồn có hàng rào mở khi xuất. Export phải chứa đầy đủ định danh và kết quả của từng receipt bản sao đã có. Áp lại giữ generation và phân loại ẩn của nguồn. Trang thay thế chỉ được giữ khi con trỏ khớp chính xác. Bản sao thiếu căn cứ cho trang thay thế hoặc trạng thái Removed kế thừa giữ đóng. Bản sao chỉ có marker hoàn tất sau cả lượt áp lại. |
 | `physical` | `vink-app recovery open physical <LSN yêu cầu> <ghi chú>` trên bản sao vừa promote. Lấy mốc yêu cầu từ hồ sơ recovery được bảo toàn ngoài bản sao. | Cùng system identifier, timeline mới và `pg_last_wal_replay_lsn()` quan sát được đạt mốc yêu cầu. WAL mới ghi sau promote không tính vào mốc replay. |
 
 Với export, người vận hành chịu trách nhiệm chọn nguồn có thẩm quyền và dừng toàn bộ writer trước

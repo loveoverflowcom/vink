@@ -4,6 +4,7 @@ pub(in crate::persistence) async fn retire_owned_work(
     conn: &mut PgConnection,
     owner: PrincipalId,
     work: WorkId,
+    restored: Option<Lifecycle>,
 ) -> Result<(), StoreError> {
     if terminal_work(conn, work).await? {
         return Ok(());
@@ -13,7 +14,20 @@ pub(in crate::persistence) async fn retire_owned_work(
         .decide_author(owner, AuthorCommand::Delete { expected: None })
         .map_err(|error| integrity("account deletion publication", error))?
         .next;
-    write_work_retirement(conn, next.facts(), moderation.facts().policy).await
+    let mut facts = next.facts().clone();
+    if let Some(restored) = restored {
+        match restored {
+            Lifecycle::AuthorDeleted(DeletionProvenance::Hidden) => facts.lifecycle = restored,
+            exact if exact == facts.lifecycle => {}
+            _ => {
+                return Err(integrity(
+                    "restored retirement does not match the local publication basis",
+                    work,
+                ));
+            }
+        }
+    }
+    write_work_retirement(conn, &facts, moderation.facts().policy).await
 }
 
 /// The caller holds the publication locks and has authorized the terminal transition.

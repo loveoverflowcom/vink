@@ -954,6 +954,44 @@ async fn author_delete_restore_stays_closed_until_newer_receipts_are_reapplied(p
 }
 
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+#[ignore = "local backup fixture: requires pg_dump and pg_restore"]
+async fn author_delete_restore_uses_source_hidden_even_if_the_snapshot_was_public(pool: PgPool) {
+    use vink_app::persistence::recovery::{self, Evidence};
+    let original = app(&pool).await;
+    assert_eq!(
+        saved_works::change(&original, "PUT", WORK, 1).await.0,
+        StatusCode::OK
+    );
+    let before = restore_app_backup(&pool).await;
+    withdraw(&original, &pool).await;
+    let (status, original_receipt) =
+        delete(&original, Some(AUTHOR), "restore-hidden-proof", 2).await;
+    assert_eq!(status, StatusCode::OK);
+    let export = recovery::export(&pool).await.unwrap();
+    recovery::reapply(
+        &PgStore::new(before.pool.clone()),
+        &export,
+        "verify hidden authority",
+    )
+    .await
+    .unwrap();
+    recovery::open(&before.pool, Evidence::Reapplied, "verify hidden recovery")
+        .await
+        .unwrap();
+    let reopened = app_router(&before.pool);
+    assert_no_reader(&reopened).await;
+    assert_eq!(
+        saved_works::page(&reopened, READER, None).await["items"],
+        json!([])
+    );
+    let (status, receipt) = delete(&reopened, Some(AUTHOR), "restore-hidden-proof", 2).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(receipt["generation"], original_receipt["generation"]);
+    assert_eq!(receipt["replayed"], true);
+    before.remove().await;
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
 #[ignore = "local backup fixture: requires pg_dump, pg_restore and credentials for the SQLx test cluster"]
 async fn account_delete_restore_reapplies_the_live_receipt_before_opening(pool: PgPool) {
     use vink_app::persistence::recovery::{self, Evidence};
@@ -965,6 +1003,7 @@ async fn account_delete_restore_reapplies_the_live_receipt_before_opening(pool: 
         StatusCode::OK
     );
     let before = restore_app_backup(&pool).await;
+    withdraw(&original, &pool).await;
     let source = PgStore::new(pool.clone());
     let social = source.apply_account_deletion(operation).await.unwrap();
     source.purge_account_deletion(operation).await.unwrap();
@@ -994,11 +1033,10 @@ async fn account_delete_restore_reapplies_the_live_receipt_before_opening(pool: 
     .await
     .unwrap();
     let reopened = app_router(&before.pool);
-    let (status, _, body) = call(&reopened, "GET", &work_path("reader"), None, None, None).await;
-    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_no_reader(&reopened).await;
     assert_eq!(
-        json(&body),
-        json!({"status":"author_deleted","work_id":WORK})
+        saved_works::page(&reopened, READER, None).await["items"],
+        json!([])
     );
     assert!(
         sqlx::query_scalar::<_, bool>(

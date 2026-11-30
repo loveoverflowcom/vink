@@ -13,7 +13,7 @@
 //!
 //! Without either, the fence stays closed.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 use sqlx::{
@@ -27,11 +27,12 @@ use super::postgres::{classify, integrity};
 use super::{PgStore, moderation_write, publication};
 use crate::application::ports::StoreError;
 use crate::application::social_retirement::{SocialRetirementError, SocialRetirementProgress};
-use crate::domain::ids::{PrincipalId, WorkId};
+use crate::domain::ids::{PrincipalId, RevisionId, WorkId};
+use crate::domain::publication::{DeletionProvenance, IntentGeneration, Lifecycle, PublicPointer};
 use crate::identity::client::AccountDeletion;
 
 /// The export file format this binary reads and writes.
-pub const EXPORT_FORMAT: &str = "vink-app-deletions/v2";
+pub const EXPORT_FORMAT: &str = "vink-app-deletions/v3";
 
 /// Social retirement steps per account before reapply gives up (each step is bounded).
 const SOCIAL_STEPS: usize = 10_000;
@@ -114,6 +115,55 @@ pub struct AccountDeletionReceipt {
     pub accepted_at: OffsetDateTime,
 }
 
+/// The source's terminal publication projection, independent of which operation retired it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, sqlx::FromRow)]
+pub struct WorkRetirement {
+    pub work_id: Uuid,
+    pub lifecycle: String,
+    pub deletion_provenance: Option<String>,
+    pub tombstone_revision_id: Option<Uuid>,
+    pub tombstone_intent_generation: Option<i64>,
+}
+
+impl WorkRetirement {
+    fn lifecycle(&self) -> Result<Lifecycle, RecoveryError> {
+        Ok(
+            match (
+                self.lifecycle.as_str(),
+                self.deletion_provenance.as_deref(),
+                self.tombstone_revision_id,
+                self.tombstone_intent_generation
+                    .and_then(IntentGeneration::new),
+            ) {
+                ("removed", None, None, None) => Lifecycle::Removed,
+                ("author_deleted", Some("hidden"), None, None) => {
+                    Lifecycle::AuthorDeleted(DeletionProvenance::Hidden)
+                }
+                ("author_deleted", Some("tombstone"), Some(revision), Some(intent_generation)) => {
+                    Lifecycle::AuthorDeleted(DeletionProvenance::PublicTombstone(PublicPointer {
+                        revision: RevisionId::from_uuid(revision),
+                        intent_generation,
+                    }))
+                }
+                _ => {
+                    return Err(refused(format!(
+                        "invalid terminal publication facts for {}",
+                        self.work_id
+                    )));
+                }
+            },
+        )
+    }
+}
+
+async fn work_retirements(conn: &mut PgConnection) -> Result<Vec<WorkRetirement>, StoreError> {
+    sqlx::query_as(
+        "SELECT work_id, lifecycle, deletion_provenance, tombstone_revision_id,
+                 tombstone_intent_generation
+           FROM work_publications WHERE lifecycle IN ('author_deleted', 'removed') ORDER BY work_id",
+    ).fetch_all(conn).await.map_err(classify)
+}
+
 /// Every terminal deletion an open App database holds, with where it came from.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DeletionExport {
@@ -123,6 +173,7 @@ pub struct DeletionExport {
     #[serde(with = "time::serde::rfc3339")]
     pub exported_at: OffsetDateTime,
     pub work_deletions: Vec<WorkDeletion>,
+    pub work_retirements: Vec<WorkRetirement>,
     pub account_deletions: Vec<AccountDeletionReceipt>,
 }
 
@@ -411,6 +462,7 @@ pub async fn export(pool: &PgPool) -> Result<DeletionExport, RecoveryError> {
     .fetch_all(&mut *tx)
     .await
     .map_err(classify)?;
+    let work_retirements = work_retirements(&mut tx).await?;
     tx.commit().await.map_err(classify)?;
     Ok(DeletionExport {
         format: EXPORT_FORMAT.into(),
@@ -430,6 +482,7 @@ pub async fn export(pool: &PgPool) -> Result<DeletionExport, RecoveryError> {
                 },
             )
             .collect(),
+        work_retirements,
         account_deletions: accounts
             .into_iter()
             .map(
@@ -558,6 +611,38 @@ pub async fn reapply(
         )));
     }
 
+    let terminal: HashMap<_, _> = export
+        .work_retirements
+        .iter()
+        .map(|facts| Ok((WorkId::from_uuid(facts.work_id), facts.lifecycle()?)))
+        .collect::<Result<_, RecoveryError>>()?;
+    if terminal.len() != export.work_retirements.len() {
+        return Err(refused("duplicate terminal work in the export"));
+    }
+    for local in work_retirements(&mut guard).await? {
+        if terminal.get(&WorkId::from_uuid(local.work_id)) != Some(&local.lifecycle()?) {
+            return Err(refused(format!(
+                "the source disagrees with terminal work {}",
+                local.work_id
+            )));
+        }
+    }
+    let legacy: Vec<_> = terminal
+        .iter()
+        .filter_map(|(work, lifecycle)| {
+            (*lifecycle == Lifecycle::Removed).then_some(work.as_uuid())
+        })
+        .collect();
+    let missing_legacy: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM works w WHERE w.id = ANY($1)
+           AND NOT EXISTS (SELECT 1 FROM work_publications p WHERE p.work_id = w.id AND p.lifecycle = 'removed'))",
+    ).bind(legacy).fetch_one(&mut *guard).await.map_err(classify)?;
+    if missing_legacy {
+        return Err(refused(
+            "this restore cannot reconstruct a legacy Removed publication",
+        ));
+    }
+
     // A failed attempt must leave no prior completion marker that could reopen
     // the copy. This deletion commits independently of the serialized batch.
     sqlx::query("DELETE FROM app_recovery_fence WHERE state = 'reapplied'")
@@ -567,7 +652,13 @@ pub async fn reapply(
 
     let mut report = ReapplyReport::default();
     for (deletion, digest) in export.work_deletions.iter().zip(&digests) {
-        match reapply_work(pool, deletion, digest).await? {
+        let work = WorkId::from_uuid(deletion.work_id);
+        let Some(expected @ Lifecycle::AuthorDeleted(_)) = terminal.get(&work).copied() else {
+            return Err(refused(format!(
+                "no author retirement in the source for {work}"
+            )));
+        };
+        match reapply_work(pool, deletion, digest, expected).await? {
             WorkReapply::Applied => report.works_applied += 1,
             WorkReapply::Present => report.works_present += 1,
             WorkReapply::Absent => report.works_absent += 1,
@@ -588,7 +679,9 @@ pub async fn reapply(
         } else {
             report.accounts_applied += 1;
         }
-        let social = store.apply_account_deletion(operation).await?;
+        let social = store
+            .apply_account_deletion_with_retirements(operation, Some(&terminal))
+            .await?;
         store.purge_account_deletion(operation).await?;
         if let Some(social) = social {
             let mut steps = 0;
@@ -602,6 +695,30 @@ pub async fn reapply(
                     )));
                 }
             }
+        }
+    }
+
+    let local_work_ids: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM works WHERE id = ANY($1)")
+        .bind(
+            terminal
+                .keys()
+                .map(|work| work.as_uuid())
+                .collect::<Vec<_>>(),
+        )
+        .fetch_all(&mut *guard)
+        .await
+        .map_err(classify)?;
+    let applied: HashMap<_, _> = work_retirements(&mut guard)
+        .await?
+        .into_iter()
+        .map(|facts| Ok((WorkId::from_uuid(facts.work_id), facts.lifecycle()?)))
+        .collect::<Result<_, RecoveryError>>()?;
+    for id in local_work_ids {
+        let work = WorkId::from_uuid(id);
+        if applied.get(&work) != terminal.get(&work) {
+            return Err(refused(format!(
+                "work {work} has not reached its source's terminal state"
+            )));
         }
     }
 
@@ -662,6 +779,7 @@ async fn reapply_work(
     pool: &PgPool,
     deletion: &WorkDeletion,
     digest: &[u8],
+    expected: Lifecycle,
 ) -> Result<WorkReapply, RecoveryError> {
     let work = WorkId::from_uuid(deletion.work_id);
     let actor = PrincipalId::from_uuid(deletion.actor_id);
@@ -695,7 +813,7 @@ async fn reapply_work(
         }
         None => {}
     }
-    publication::retire_owned_work(&mut tx, owner, work).await?;
+    publication::retire_owned_work(&mut tx, owner, work, Some(expected)).await?;
     sqlx::query(
         "INSERT INTO work_publication_command_receipts
              (actor_id, work_id, operation, command_key, payload_digest, outcome, generation)
