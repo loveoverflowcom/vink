@@ -8,6 +8,10 @@ Base kiểm tra: `develop@e4066df9d7cad602a1822414abb418219c612e18`, ngày 17/11
 > mở và soạn được cả `default` lẫn `markdown` (một `EditorView` Live Preview). Luồng đọc và
 > công khai Markdown thuộc [#264](document-format-implementation.md#2-pipeline-đọc-web).
 > Xem LayoutSpec hợp nhất tại [editor-live-preview-256-257.md](live-preview-design.md).
+>
+> **Hiệu chỉnh hình học 30/11/2026:** `Inset16` hiện dùng padding inline 16px đầu / 40px cuối
+> (gap nội dung–icon 8px); icon 16px và inset 16px giữ nguyên. Số 52px ở mục CHOICE-01 bên dưới là
+> quyết định ban đầu của #262, giữ làm lịch sử.
 
 Ở trạng thái tài khoản có 0 tác phẩm, bộ chọn nằm ngay trước **Viết bản thảo đầu tiên**.
 Hai control có thể xuống hàng khi chữ phóng lớn. Tab đi từ bộ chọn đến CTA và lựa chọn được
@@ -63,8 +67,8 @@ Control dùng label/focus/disabled/error/theme roles hiện hữu. Stack xuống
 không overlay tự dựng, cuộn document; giữ target tối thiểu 48px. Chữ 100% là layout goal,
 200% là root font-size multiplier để kiểm reflow, không browser zoom. Fixed CSS-pixel inset
 tránh tiêu tốn measure theo rem ở 200%; `padding-inline-end`/`inset-inline` hỗ trợ RTL.
-Invariant đo từ border box select: icon 16×16px, cách inline-end 16px, computed trailing
-padding 52px, content-to-icon gap 20px; dung sai ±1 CSS px của issue (oracle dùng ±0.5px).
+Invariant đo từ border box select: icon 16×16px, cách inline-end 16px, computed
+padding-inline 16px đầu và 40px cuối, content-to-icon gap 8px; dung sai ±1 CSS px của issue (oracle dùng ±0.5px).
 Không clip option enabled, không horizontal document overflow.
 
 Interaction đích: native keyboard/type-ahead, phím native mở menu, Escape giữ value/focus; pointer và

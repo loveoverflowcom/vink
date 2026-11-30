@@ -21,7 +21,7 @@ Screen #explore — tìm tác phẩm công khai / trang thẻ
 ```
 
 Hierarchy: không heading “Kết quả”, H3, đoạn giải thích hay count 0 lặp lại. Nonempty vẫn có
-“Trang này: N tác phẩm”, danh sách và phân trang; không suy N là tổng thư viện.
+“N tác phẩm”, danh sách và phân trang; không suy N là tổng thư viện.
 Image → câu → actions; app background, không nested panel/hero/border/glow. UI font hiện hữu
 400, body 1rem/1.6 theo body tokens hiện hữu, semantic `on-surface-variant`. Spacing theo token hiện hành.
 Ảnh `min(240px, 100%)`; viewport <760px là `min(192px, 100%)`, height auto + ratio/intrinsic size.

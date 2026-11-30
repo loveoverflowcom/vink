@@ -79,7 +79,7 @@ Screen #ban-viet-editor (/ban-viet/:id — DraftEditor)
     Region .vk-publication (PublicationPanel — gửi duyệt revision đã lưu)
 
 Hierarchy: Một primary CTA trên #editor-toolbar theo trạng thái dirty/saving/retry; ở format Mặc định giữ nguyên alignment #editor-toolbar / .vk-editor-paper / .vk-work-info; ở format Markdown thanh công cụ nằm ngay trên vùng soạn và cột mục lục nằm bên phải khi đủ rộng.
-Sizing: Nút điều khiển đạt tối thiểu 48×48 CSS px (hoặc ≥44px compact); icon trong #save cố định 18×18 CSS px, gap 8px; Select Inset16 dùng 16/16/52 CSS px; cột mục lục 17rem khi viewport rộng ≥1024px ở scale 100%, gap 24px.
+Sizing: Nút điều khiển đạt tối thiểu 48×48 CSS px (hoặc ≥44px compact); icon trong #save cố định 18×18 CSS px, gap 8px; Select Inset16 dùng 16/16/40 CSS px (icon, inset, padding cuối; padding đầu 16px); cột mục lục 17rem khi viewport rộng ≥1024px ở scale 100%, gap 24px.
 Responsive: <1024px hoặc chữ 200%, #editor-outline-panel chuyển thành panel/sheet nổi toàn chiều ngang có backdrop và trả focus về #outline-toggle khi đóng; các cụm nút trong #editor-markdown-toolbar tự xuống hàng không tràn ngang ở 320px/200%.
 Scroll: Trang dùng một trục cuộn chính; nhảy mục lục dùng scrollIntoView({ y: "center" }) trên EditorView.
 Overlays: #md-heading-menu dùng role="menu" gọn dưới #md-heading-tool (Escape trả focus về #md-heading-tool); #format-convert-dialog dùng shared vink_ui::Dialog với Escape = Hủy và trả focus về #editor-format-select; trên mobile/200%, sheet mục lục dùng Dialog/sheet có Escape trả focus về #outline-toggle.
@@ -89,7 +89,7 @@ Interaction: Caret vào dòng heading lộ dấu # với class .cm-markdown-mark
 Accessibility: 1 H1 trang (#editor-heading), aria-current="location" trên mục đang viết, vùng bấm ≥48px, aria-busy và aria-disabled trên #save khi đang gửi/lưu, vòng focus visible 2px.
 Invariants:
   - Icon của #save: 18×18 CSS px, stroke-width 2px, cách nhãn 8 CSS px (dung sai ±1px).
-  - SelectVariant::Inset16 (#create-draft-format, #editor-format-select): icon 16×16px, cách inline-end 16px, padding-inline-end 52px (±1px).
+  - SelectVariant::Inset16 (#create-draft-format, #editor-format-select): icon 16×16px, cách inline-end 16px, padding-inline 16px đầu / 40px cuối, gap nội dung–icon 8px (±1px).
   - Không tràn ngang (scrollWidth <= clientWidth + 1) ở 320/390/834/1024/1440px × 100%/200%.
   - Một EditorView duy nhất không bị remount khi ẩn/hiện cú pháp, mở/đóng mục lục, đổi theme hoặc đổi định dạng qua conversion.
 Compare: So sánh ảnh chụp và assertion thực tế trên Chrome (Light/Dark, 320/390/1024/1440, 100%/200%) cho cả Default và Markdown.

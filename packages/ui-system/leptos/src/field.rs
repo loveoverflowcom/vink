@@ -889,7 +889,8 @@ pub enum SelectVariant {
     /// Fixed CSS pixels: 18px icon, 12px inline-end inset, 38px reserved for trailing content.
     #[default]
     Standard,
-    /// Fixed CSS pixels: 16px icon, 16px inline-end inset, 52px reserved for trailing content.
+    /// Fixed CSS pixels: 16px icon, 16px inline-end inset, 16px inline-start and 40px inline-end
+    /// padding (8px between content and icon).
     Inset16,
     /// Tonal control with a leading value icon and a progressively enhanced native picker.
     /// Browsers without customizable selects retain their native text options and behavior.
@@ -967,7 +968,7 @@ pub fn Select(
                     id=id.clone()
                     class=match variant {
                         SelectVariant::Standard => "vk-ui-input vk-ui-select [padding-inline:12px_38px]",
-                        SelectVariant::Inset16 => "vk-ui-input vk-ui-select [padding-inline:12px_52px]",
+                        SelectVariant::Inset16 => "vk-ui-input vk-ui-select [padding-inline:16px_40px]",
                         SelectVariant::IconTonal => "vk-ui-input vk-ui-select vk-ui-select--icon-tonal min-h-[48px]",
                     }
                     prop:value=move || value.get().unwrap_or_default()
