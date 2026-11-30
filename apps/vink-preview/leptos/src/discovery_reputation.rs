@@ -2,7 +2,7 @@
 use leptos::prelude::*;
 use vink_patterns::{Author, AuthorIdentity, ProfileLink, WorkCard};
 use vink_ui::{
-    Button, ButtonVariant, ExpressiveShape, Heading, HeadingLevel, Icon, IconName,
+    AvatarSize, Button, ButtonVariant, ExpressiveShape, Heading, HeadingLevel, Icon, IconName,
     LoadingIndicator, SearchField, SearchVariant, ShapeMark, SupportingDetails, TooltipIconButton,
     TypeRole,
 };
@@ -105,27 +105,31 @@ fn BoardFixture() -> impl IntoView {
     let board = RwSignal::new(Board::Rating);
     view! {
         <Heading level=HeadingLevel::H1 role=TypeRole::Headline>"Xếp hạng tác giả"</Heading>
-        <div class="vk-rep-preview__choices vk-rep-preview__metrics" role="group" aria-label="Chỉ số xếp hạng">
-            <button type="button" class=ButtonVariant::Tonal.classes() id="rep-fixture-rating"
-                aria-pressed=move || (board.get() == Board::Rating).to_string() on:click=move |_| board.set(Board::Rating)>
-                <Icon name=IconName::PenFlight />"Đánh giá cao"
-            </button>
-            <button type="button" class=ButtonVariant::Tonal.classes() id="rep-fixture-growth"
-                aria-pressed=move || (board.get() != Board::Rating).to_string() on:click=move |_| board.set(Board::Week)>
-                <Icon name=IconName::ArrowBack />"Đang lên"
-            </button>
-            <TooltipIconButton id="rep-fixture-help" label="Xếp hạng theo điểm được cộng đồng ghi nhận"
-                icon=IconName::Info />
-        </div>
-        <Show when=move || board.get() != Board::Rating>
-            <div class="vk-rep-preview__choices" role="group" id="rep-fixture-period" aria-label="Kỳ tăng trưởng">
-                { [(Board::Week, "Tuần này"), (Board::Month, "Tháng này")].into_iter().map(|(period, title)| view! {
-                    <button type="button" class=ButtonVariant::Tonal.classes()
-                        aria-pressed=move || (board.get() == period).to_string()
-                        on:click=move |_| board.set(period)>{title}</button>
-                }).collect_view() }
+        <div class="vk-ranking-controls">
+            <div class="vk-ranking-primary">
+                <div class="vk-ranking-metrics" role="group" aria-label="Chỉ số xếp hạng">
+                    <button type="button" class="vk-ranking-choice" id="rep-fixture-rating"
+                        aria-pressed=move || (board.get() == Board::Rating).to_string() on:click=move |_| board.set(Board::Rating)>
+                        <Icon name=IconName::MilitaryTech /><span>"Đánh giá cao"</span>
+                    </button>
+                    <button type="button" class="vk-ranking-choice" id="rep-fixture-growth"
+                        aria-pressed=move || (board.get() != Board::Rating).to_string() on:click=move |_| board.set(Board::Week)>
+                        <Icon name=IconName::TrendingUp /><span>"Đang lên"</span>
+                    </button>
+                </div>
+                <TooltipIconButton id="rep-fixture-help" label="Xếp hạng theo điểm được cộng đồng ghi nhận"
+                    icon=IconName::Info />
             </div>
-        </Show>
+            <Show when=move || board.get() != Board::Rating>
+                <div class="vk-ranking-period" role="group" id="rep-fixture-period" aria-label="Kỳ tăng trưởng">
+                    { [(Board::Week, "Tuần này"), (Board::Month, "Tháng này")].into_iter().map(|(period, title)| view! {
+                        <button type="button" class="vk-ranking-choice"
+                            aria-pressed=move || (board.get() == period).to_string()
+                            on:click=move |_| board.set(period)>{title}</button>
+                    }).collect_view() }
+                </div>
+            </Show>
+        </div>
         {move || board_rows(board.get())}
     }
 }
@@ -155,23 +159,31 @@ fn board_rows(board: Board) -> impl IntoView {
             ),
         ],
     };
+    let growth_board = board != Board::Rating;
     view! {
-        <ol class="vk-rep-preview__board" aria-label="Xếp hạng tác giả">
-            {rows.into_iter().enumerate().map(|(index, (name, handle, score, growth))| {
-                view! {
-                    <li class="vk-rep-preview__rank">
-                        <span><span class="vk-ui-visually-hidden">"Hạng "</span>{index+1}</span>
-                        <AuthorIdentity author=author(name, handle) />
-                        <dl>
-                            <div><dt>"Điểm Vink"</dt><dd>{score}</dd></div>
-                            {(!growth.is_empty()).then(|| view! {
-                                <div><dt>"Tăng trưởng"</dt><dd class="vk-rep-preview__growth"><Icon name=IconName::ArrowBack />{growth}</dd></div>
-                            })}
-                        </dl>
-                    </li>
-                }
-            }).collect_view()}
-        </ol>
+        <div class="vk-rep-board" data-growth=growth_board.then_some("true")>
+            <div class="vk-rep-board__header" aria-hidden="true">
+                <span>"Hạng · Tác giả"</span>
+                <span>"Điểm Vink"</span>
+                {growth_board.then(|| view! { <span>"Tăng trưởng"</span> })}
+            </div>
+            <ol class="vk-rep-board__list" role="list" aria-label="Xếp hạng tác giả">
+                {rows.into_iter().enumerate().map(|(index, (name, handle, score, growth))| {
+                    view! {
+                        <li class="vk-rep-board__row">
+                            <span class="vk-rep-board__rank"><span class="vk-ui-visually-hidden">"Hạng "</span>{index+1}</span>
+                            <AuthorIdentity author=author(name, handle) size=AvatarSize::Medium />
+                            <dl class="vk-rep-board__values">
+                                <div><dt>"Điểm Vink"</dt><dd>{score}</dd></div>
+                                {growth_board.then(|| view! {
+                                    <div><dt>"Tăng trưởng"</dt><dd class="vk-rep-growth"><Icon name=IconName::TrendingUp />{growth}</dd></div>
+                                })}
+                            </dl>
+                        </li>
+                    }
+                }).collect_view()}
+            </ol>
+        </div>
     }
 }
 

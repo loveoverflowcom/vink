@@ -162,6 +162,13 @@
       "frame": "M0 0h24v24H0V0z",
       "path": "M3 18h13v-2H3v2zm0-5h10v-2H3v2zm0-7v2h13V6H3zm18 9.59L17.42 12 21 8.41 19.59 7l-5 5 5 5L21 15.59z"
     },
+    "military-tech": {
+      "upstream": "src/social/military_tech/materialicons/24px.svg",
+      "sha256": "0a4980442b67bb49491f7144cca2db1559f96040d8d791b0872a50202533d9cd",
+      "use": "Huy chương cho bảng Đánh giá cao",
+      "sourceLayout": "grouped",
+      "path": "M17,10.43V2H7v8.43c0,0.35,0.18,0.68,0.49,0.86l4.18,2.51l-0.99,2.34l-3.41,0.29l2.59,2.24L9.07,22L12,20.23L14.93,22 l-0.78-3.33l2.59-2.24l-3.41-0.29l-0.99-2.34l4.18-2.51C16.82,11.11,17,10.79,17,10.43z M13,12.23l-1,0.6l-1-0.6V3h2V12.23z"
+    },
     "open-in-new": {
       "upstream": "src/action/open_in_new/materialicons/24px.svg",
       "sha256": "fe2c764701d194a633c6d1c904adc07ae445323c77ae16fa49ad96d1b17127e2",
@@ -253,6 +260,12 @@
       "sha256": "9b8c4252dd3956aa029ef1395e1b7c0627e908b98fb74dd36394458ac8f152db",
       "use": "Gửi nhận xét",
       "path": "M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"
+    },
+    "trending-up": {
+      "upstream": "src/action/trending_up/materialicons/24px.svg",
+      "sha256": "8e8a53e1d83fe24e44fc5681383ba0dc5215d45db4279606d00d9b8217e436f7",
+      "use": "Bảng Đang lên và điểm tăng trưởng",
+      "path": "M16 6l2.29 2.29-4.88 4.88-4-4L2 16.59 3.41 18l6-6 4 4 6.3-6.29L22 12V6z"
     },
     "verified-user": {
       "upstream": "src/action/verified_user/materialicons/24px.svg",

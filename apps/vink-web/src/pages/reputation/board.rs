@@ -1,7 +1,7 @@
 use crate::contract::reputation::{Fault, Row};
 use leptos::prelude::*;
 use vink_patterns::{Author, AuthorIdentity, ProfileLink};
-use vink_ui::{Button, ButtonVariant, Icon, IconName, LoadingIndicator};
+use vink_ui::{AvatarSize, Button, ButtonVariant, Icon, IconName, LoadingIndicator};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(
@@ -19,6 +19,7 @@ enum Status {
 
 #[component]
 pub(crate) fn RankingBoard(metric: &'static str, calendar: &'static str) -> impl IntoView {
+    let growth = metric == "growth";
     let rows = RwSignal::new(Vec::<Row>::new());
     let status = RwSignal::new(Status::Loading);
     let more = RwSignal::new(false);
@@ -32,8 +33,15 @@ pub(crate) fn RankingBoard(metric: &'static str, calendar: &'static str) -> impl
     };
 
     view! {
-        <section class="vk-rep-board" aria-label="Xếp hạng tác giả">
-            <ol aria-label="Thứ hạng">
+        <section class="vk-rep-board" data-growth=growth.then_some("true") aria-label="Xếp hạng tác giả">
+            <Show when=move || !rows.with(Vec::is_empty)>
+                <div class="vk-rep-board__header" aria-hidden="true">
+                    <span>"Hạng · Tác giả"</span>
+                    <span>"Điểm Vink"</span>
+                    {growth.then(|| view! { <span>"Tăng trưởng"</span> })}
+                </div>
+            </Show>
+            <ol class="vk-rep-board__list" role="list" aria-label="Thứ hạng">
                 <For each=move || rows.get().into_iter().enumerate()
                     key=|(_, row)| row.handle.clone() children=|(i, row)| {
                         let author = Author {
@@ -42,13 +50,13 @@ pub(crate) fn RankingBoard(metric: &'static str, calendar: &'static str) -> impl
                             published_at: String::new(), neutral: false,
                         };
                         view! {
-                            <li>
-                                <span><span class="vk-ui-visually-hidden">"Hạng "</span>{i + 1}</span>
-                                <AuthorIdentity author />
-                                <dl>
+                            <li class="vk-rep-board__row">
+                                <span class="vk-rep-board__rank"><span class="vk-ui-visually-hidden">"Hạng "</span>{i + 1}</span>
+                                <AuthorIdentity author size=AvatarSize::Medium />
+                                <dl class="vk-rep-board__values">
                                     <div><dt>"Điểm Vink"</dt><dd>{vink_intl::format_vi_count(row.score)}</dd></div>
                                     {row.growth_tenths.map(|g| view! { <div><dt>"Tăng trưởng"</dt>
-                                        <dd class="vk-rep-growth"><Icon name=IconName::ArrowBack />{growth_label(g)}</dd></div> })}
+                                        <dd class="vk-rep-growth"><Icon name=IconName::TrendingUp />{growth_label(g)}</dd></div> })}
                                 </dl>
                             </li>
                         }

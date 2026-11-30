@@ -8,7 +8,10 @@ Layout `DESIGN_PROPOSED`. [#676](https://github.com/loveoverflowcom/vink/issues/
 Đối chiếu Main, Search A/B, tác giả, tác phẩm, desktop, bảng sáng/tối, mobile A/B,
 chữ 200%, trạng thái bảng và hồ sơ qua HTML nguồn. R1 ghi mốc `develop@6bbc0f7a`.
 Code đối chiếu tại `47e8d96c1f198a590cf148b6fea31a559766c476`. Canvas Claude riêng tư
-và ảnh R5/R5.1 cũ chưa được đối chiếu. Chưa có mốc thị giác đã duyệt.
+và ảnh R5/R5.1 cũ chưa được đối chiếu. Ngày 30/11/2026, chủ sản phẩm duyệt
+hướng phân cấp và tinh gọn bảng trong [#705](https://github.com/loveoverflowcom/vink/issues/705)
+sau khi xem ảnh Web. Hướng đã duyệt áp dụng cho các vùng bên dưới; artboard R1
+vẫn là mốc đối chiếu bố cục, chưa có signoff cho revision hoặc digest cụ thể.
 
 ## Quyết định có hiệu lực
 
@@ -18,7 +21,7 @@ và ảnh R5/R5.1 cũ chưa được đối chiếu. Chưa có mốc thị giác
 | Search | Tất cả / Tác phẩm / Tác giả | CHOICE-02 B của #676 đặt nhóm tác phẩm trước theo hành trình đọc. Mỗi nhóm giữ thứ tự từ nguồn và link “Xem tất cả” của mình. |
 | P1=B (29/11) | Đánh giá cao có một bảng hiện hành | R1 cập nhật hàng chọn kỳ trong các artboard Rating cũ. Đang lên có Tuần này / Tháng này theo kỳ đang mở UTC+07. Bảng không có chip kỳ, giờ cập nhật hoặc bộ chọn lịch sử. |
 | P2=A (29/11) | Hồ sơ giữ khối Điểm Vink khi lỗi tạm thời | Thông báo gọn và Thử lại chỉ đọc điểm. Disabled, forbidden, not found, deleted ẩn toàn khối, kể cả sau retry. |
-| CHOICE-01 B của #676 | Hai ô metric lớn | Ô được chọn dùng primary-container, bo theo token 28. Kỳ Growth nằm ở hàng riêng. Khi thiếu chiều ngang, các control xuống hàng. Dùng glyph Pen Flight và mũi tên lên từ shell hiện hành. |
+| CHOICE-01 B của #676, delta #705 (30/11) | Hai ô metric lớn | Hai ô cùng chiều rộng ở desktop, cao tối thiểu 72 CSS px, bo theo token 20 ở ô thường và 28 ở ô được chọn. Ô được chọn dùng primary-container và chữ đậm. Đánh giá cao dùng huy chương từ registry, Đang lên dùng trending-up. Khi thiếu chiều ngang, xếp hai ô theo hàng dọc. |
 
 P1/P2 do chủ sản phẩm chốt trong issue ngày 29/11. Bản LayoutSpec ghi lại nghiệp vụ
 và điều chỉnh artboard theo delta. Layout tiếp tục `DESIGN_PROPOSED`.
@@ -41,7 +44,7 @@ Khám phá
   Tác giả → trang riêng, cursor tác giả; q rỗng → Tác giả đề xuất
   Xếp hạng
     Hai ô Đánh giá cao / Đang lên · trợ giúp ngắn gần nhóm chọn
-    Tuần này / Tháng này ở riêng Đang lên
+    Bộ chọn kỳ trung tính Tuần này / Tháng này chỉ ở Đang lên
     Bảng phẳng → hạng, danh tính, Điểm Vink (+ Tăng trưởng trong Đang lên)
 Hồ sơ
   Danh tính & hành động hiện hành
@@ -71,11 +74,19 @@ Hồ sơ
   kết quả nếu người dùng chưa chuyển focus/caret. Back/Escape trong dock trả focus
   nút tìm. Reader trở về đúng URL công khai và anchor. Hai resource URL-keyed
   chỉ tồn tại khi phạm vi cần chúng, reuse resource và fallback của từng nguồn.
-- Bảng Đánh giá cao đặt trợ giúp bên cạnh metric, không dành hàng trống cho kỳ.
-  Đang lên đặt trợ giúp gần segmented kỳ. Hàng phẳng giữ điểm trung tính. Growth
-  hiển thị dấu +, một chữ số thập phân tiếng Việt và icon lên, với tone success
-  sau khi kiểm tương phản. Tên dài và handle được xuống hàng. Khi cache/độ rộng
-  thay đổi, DOM giữ thứ tự hạng → danh tính → chỉ số. Không podium hay huy hiệu.
+- Bảng Đang lên có bộ chọn kỳ dạng segmented phụ, nền trung tính ở lựa chọn
+  hiện hành, chữ đậm và target tối thiểu 44 CSS px. Hai tầng giữ link URL và
+  `aria-current` riêng. Đánh giá cao không có hàng kỳ. Nút trợ giúp hiện ở hàng
+  metric trong cả hai chế độ. [#709](https://github.com/loveoverflowcom/vink/issues/709)
+  sở hữu thay đổi tiếp theo của tooltip.
+- Danh sách tác giả dùng hàng nền nhẹ bo 20, cách nhau 8 CSS px ở cỡ chữ mặc định.
+  Avatar 40 CSS px và cột Hạng đủ cho 100. Danh tính dùng toàn bộ tên trong nhãn
+  link; ở mức mặc định tên dài tối đa hai dòng khi đủ chỗ. Header desktop hiện
+  một lần, cột số căn phải cùng trục và dùng tabular numerals. Đánh giá cao nhấn
+  Điểm Vink. Đang lên giữ Điểm Vink trung tính và nhấn Tăng trưởng bằng chữ đậm,
+  tone success, dấu +, icon lên và một chữ số thập phân tiếng Việt. Ở vùng hẹp,
+  nhãn từng chỉ số hiện cùng giá trị, theo thứ tự hạng → danh tính → chỉ số.
+  Các nhãn ngữ nghĩa vẫn hiện diện ở mọi độ rộng.
 - Bảng tải gần cuối, 20/trang và tối đa 100. Spinner chung có nhãn trợ năng, với
   giảm chuyển động theo token. Khi tải trang sau, giữ hàng và focus. Lỗi trang
   sau có retry ở cuối. `stale_cursor` bỏ cả generation và bắt đầu lại. Loading,

@@ -2154,7 +2154,7 @@ async function discoveryReputation(page) {
     await capture('r1-growth-week-' + scene, 'default', theme === 'Sáng' ? 'light' : 'dark');
     await page.click(period + ' button:last-child');
     check(await page.eval(`document.querySelector('${period} button[aria-pressed=true]').textContent.trim() === 'Tháng này' &&
-      document.querySelector('.vk-rep-preview__growth').textContent.includes('+15,2')`), 'R1 Growth month with both metrics');
+      document.querySelector('.vk-rep-growth').textContent.includes('+15,2')`), 'R1 Growth month with both metrics');
     check(await page.eval(`(() => {
       const root = document.querySelector('[data-fixture=discovery-reputation-r1]');
       const frame = root.getBoundingClientRect();

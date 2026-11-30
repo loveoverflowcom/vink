@@ -614,26 +614,30 @@ fn RankingNavigation() -> impl IntoView {
     let month = Memo::new(move |_| params.read().get("calendar").as_deref() == Some("month"));
     view! {
         <Title text="Xếp hạng tác giả · Vink" />
-        <nav class="vk-search-scopes vk-ranking-metrics" aria-label="Bảng xếp hạng tác giả">
-            <a class=ButtonVariant::Tonal.classes() href=ExploreMode::RANKING_HREF
-                aria-current=move || (!growth.get()).then_some("page")>
-                <Icon name=IconName::PenFlight />"Đánh giá cao"
-            </a>
-            <a class=ButtonVariant::Tonal.classes() href="/?mode=ranking&board=growth"
-                aria-current=move || growth.get().then_some("page")>
-                <Icon name=IconName::ArrowBack />"Đang lên"
-            </a>
-            <vink_ui::TooltipIconButton id="author-ranking-help" icon=IconName::Info
-                label="Xếp hạng theo điểm được cộng đồng ghi nhận" />
-        </nav>
-        <Show when=move || growth.get()>
-            <nav class="vk-search-scopes" aria-label="Kỳ tăng trưởng">
-                <a class=ButtonVariant::Tonal.classes() href="/?mode=ranking&board=growth"
-                    aria-current=move || (!month.get()).then_some("page")>"Tuần này"</a>
-                <a class=ButtonVariant::Tonal.classes() href="/?mode=ranking&board=growth&calendar=month"
-                    aria-current=move || month.get().then_some("page")>"Tháng này"</a>
-            </nav>
-        </Show>
+        <div class="vk-ranking-controls">
+            <div class="vk-ranking-primary">
+                <nav class="vk-ranking-metrics" aria-label="Bảng xếp hạng tác giả">
+                    <a class="vk-ranking-choice" href=ExploreMode::RANKING_HREF
+                        aria-current=move || (!growth.get()).then_some("page")>
+                        <Icon name=IconName::MilitaryTech /><span>"Đánh giá cao"</span>
+                    </a>
+                    <a class="vk-ranking-choice" href="/?mode=ranking&board=growth"
+                        aria-current=move || growth.get().then_some("page")>
+                        <Icon name=IconName::TrendingUp /><span>"Đang lên"</span>
+                    </a>
+                </nav>
+                <vink_ui::TooltipIconButton id="author-ranking-help" icon=IconName::Info
+                    label="Xếp hạng theo điểm được cộng đồng ghi nhận" />
+            </div>
+            <Show when=move || growth.get()>
+                <nav class="vk-ranking-period" aria-label="Kỳ tăng trưởng">
+                    <a class="vk-ranking-choice" href="/?mode=ranking&board=growth"
+                        aria-current=move || (!month.get()).then_some("page")>"Tuần này"</a>
+                    <a class="vk-ranking-choice" href="/?mode=ranking&board=growth&calendar=month"
+                        aria-current=move || month.get().then_some("page")>"Tháng này"</a>
+                </nav>
+            </Show>
+        </div>
         <For each=move || [if !growth.get() { ("rating","week") } else if month.get() { ("growth","month") } else { ("growth","week") }]
             key=Clone::clone children=|(metric, calendar)| view! {
                 <super::reputation::RankingBoard metric calendar />
