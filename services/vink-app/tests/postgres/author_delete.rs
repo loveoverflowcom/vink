@@ -564,6 +564,88 @@ async fn restore_app_copy(pool: &PgPool, backup_sh: bool) -> RestoredApp {
 }
 
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+#[ignore = "local backup fixture: requires pg_dump and pg_restore"]
+async fn author_delete_issuance_survives_physical_copy_but_not_logical_load(pool: PgPool) {
+    use vink_app::persistence::recovery::{self, Closed, Fence};
+
+    let original = recovery::fence(&pool).await.unwrap();
+    assert!(original.is_open());
+    let restored = restore_app_snapshot(&pool).await;
+    assert_eq!(
+        recovery::fence(&restored.pool).await.unwrap(),
+        Fence::Closed(Closed::Unsealed)
+    );
+    restored.remove().await;
+
+    sqlx::query("VACUUM FREEZE app_recovery_fence")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(recovery::fence(&pool).await.unwrap(), original);
+    let options = pool.connect_options();
+    let source = options.get_database().unwrap();
+    assert!(
+        source
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || c == b'_')
+    );
+    let target = format!("vink_691_template_{}", Uuid::new_v4().simple());
+    let admin = PgPoolOptions::new()
+        .max_connections(1)
+        .connect_with(options.as_ref().clone().database("postgres"))
+        .await
+        .unwrap();
+    pool.close().await;
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "CREATE DATABASE {target} TEMPLATE \"{source}\""
+    )))
+    .execute(&admin)
+    .await
+    .unwrap();
+    let copy = PgPoolOptions::new()
+        .connect_with(options.as_ref().clone().database(&target))
+        .await
+        .unwrap();
+    assert_eq!(recovery::fence(&copy).await.unwrap(), original);
+    RestoredApp {
+        pool: copy,
+        admin,
+        target,
+    }
+    .remove()
+    .await;
+}
+
+#[sqlx::test(migrations = false)]
+#[ignore = "local backup fixture: requires pg_dump and pg_restore"]
+async fn author_delete_populated_legacy_dump_stays_closed_after_migrate(pool: PgPool) {
+    use sqlx::migrate::Migrator;
+    use vink_app::persistence::{MIGRATOR, recovery};
+
+    let legacy = Migrator::with_migrations(
+        MIGRATOR
+            .migrations
+            .iter()
+            .filter(|migration| migration.version < 20261216000000)
+            .cloned()
+            .collect(),
+    );
+    legacy.run(&pool).await.unwrap();
+    dev_seed::apply(&pool).await.unwrap();
+    let copy = restore_app_snapshot(&pool).await;
+    MIGRATOR.run(&copy.pool).await.unwrap();
+    assert_eq!(
+        recovery::fence(&copy.pool).await.unwrap(),
+        recovery::Fence::Closed(recovery::Closed::Missing)
+    );
+    let url = super::outbox::database_url(&copy.pool);
+    let guarded = recovery::serving_pool(&url, false).unwrap();
+    assert!(guarded.acquire().await.is_err());
+    guarded.close().await;
+    copy.remove().await;
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
 #[ignore = "local backup fixture: requires pg_dump, pg_restore and credentials for the SQLx test cluster"]
 async fn author_delete_survives_a_post_commit_postgresql_backup_and_restore(pool: PgPool) {
     let original = app(&pool).await;

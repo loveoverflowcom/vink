@@ -141,28 +141,29 @@ async fn run(
         let _ = stop.send(true);
     });
     tokio::task::yield_now().await;
-    let pool = match lazy_pool(&config.database_url) {
+    let probe = match lazy_pool(&config.database_url) {
         Ok(pool) => pool,
         Err(error) => {
             tracing::error!(%error, "DATABASE_URL is not usable");
             return ExitCode::from(2);
         }
     };
-    // #691 AC-06: a restored copy that may predate a deletion runs no job until it is reopened.
-    // An unreachable database is checked by the fence tick below once it answers.
-    if let Err(message) = recovery::check_open(&pool, "vink-worker").await {
-        tracing::error!("{message}");
-        pool.close().await;
-        return ExitCode::FAILURE;
-    }
-    let database = match tokio::time::timeout(Duration::from_secs(5), schema_state(&pool)).await {
+    let mut admitted = match recovery::check_open(&probe, "vink-worker").await {
+        Ok(open) => open,
+        Err(message) => {
+            tracing::error!("{message}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let database = match tokio::time::timeout(Duration::from_secs(5), schema_state(&probe)).await {
         Ok(Ok(state)) => state.label(),
         Ok(Err(_)) | Err(_) => "unavailable",
     };
-    let status = outbox_status(&pool, config.profile, &settings).await;
+    let status = outbox_status(&probe, config.profile, &settings).await;
     tracing::info!(
         database,
         outbox = status,
+        recovery_open = admitted,
         outbox_concurrency = settings.concurrency,
         // #536: the scripted mock approves without reading content; it is not an AI review.
         evaluation = if eval_settings.enabled {
@@ -197,11 +198,37 @@ async fn run(
         tracing::error!(
             "the outbox needs the restricted runtime role, not a migrator or superuser; exiting"
         );
-        pool.close().await;
         return ExitCode::from(2);
     }
-    // A database that comes back or an older schema is not fatal: the loop polls with backoff and
-    // logs once the queue answers, so the worker recovers by itself after an outage or migration.
+    // An unavailable or pending schema may recover without restarting this process.
+    // No consumer starts until the supervisor sees an open, current database.
+    while !admitted && !*stopped.borrow() {
+        tokio::select! {
+            _ = stopped.changed() => {}
+            _ = tokio::time::sleep(FENCE_INTERVAL) => {
+                match recovery::check_open(&probe, "vink-worker").await {
+                    Ok(open) => admitted = open,
+                    Err(message) => {
+                        tracing::error!("{message}");
+                        return ExitCode::FAILURE;
+                    }
+                }
+            }
+        }
+    }
+    if *stopped.borrow() {
+        tracing::info!("vink-worker stopped");
+        return ExitCode::SUCCESS;
+    }
+    // The supervisor's result never authorizes a different session after reconnect.
+    let pool =
+        match recovery::serving_pool(&config.database_url, config.profile == Profile::Production) {
+            Ok(pool) => pool,
+            Err(error) => {
+                tracing::error!(%error, "DATABASE_URL is not usable");
+                return ExitCode::from(2);
+            }
+        };
     let mut outbox = settings.enabled.then(|| {
         let worker = OutboxWorker::production(pool.clone(), settings)
             .require_restricted_role(config.profile == Profile::Production);
@@ -243,7 +270,7 @@ async fn run(
         tokio::select! {
             _ = stopped.changed() => {}
             _ = fence.tick() => {
-                if let Err(message) = recovery::check_open(&pool, "vink-worker").await {
+                if let Err(message) = recovery::check_open(&probe, "vink-worker").await {
                     tracing::error!("{message}");
                     fenced = true;
                     break;

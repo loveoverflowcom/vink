@@ -47,7 +47,10 @@ async fn identity_status(state: &AppState) -> &'static str {
 }
 
 async fn ready(State(state): State<AppState>) -> (StatusCode, Json<Value>) {
-    let pool = state.vink.store().pool();
+    let pool = state
+        .readiness_pool
+        .as_ref()
+        .unwrap_or_else(|| state.vink.store().pool());
     let probe = tokio::time::timeout(Duration::from_secs(5), async {
         Ok::<_, sqlx::Error>((schema_state(pool).await?, role_is_privileged(pool).await?))
     })

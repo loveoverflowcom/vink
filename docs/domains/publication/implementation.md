@@ -56,24 +56,33 @@ rào trong App. Bản sao trước commit không được phục vụ cho tới 
 
 ### Hàng rào khôi phục
 
-Migration 20261216000000 thêm `app_recovery_fence`. Hàng rào chỉ mở khi có một dòng `open` gắn
-với system identifier và WAL timeline của cluster đang chạy. PITR sinh timeline mới; cluster mới có
-system identifier mới; `backup.sh` và controller bảo trì bỏ dữ liệu bảng này khỏi dump App. Mọi
-bản restore logic hoặc vật lý vì vậy bắt đầu ở trạng thái đóng. Khi đóng, `vink-app serve` và
-`vink-worker` từ chối khởi động, readiness trả `503` với `checks.recovery = "closed"`.
+Migration 20261216000000 thêm `app_recovery_fence`. Dòng `open` gắn với system identifier và
+WAL timeline. PITR sinh timeline mới, cluster mới có system identifier mới. Hai luồng backup do
+repo quản lý loại dữ liệu bảng này khỏi dump App. Migrate chỉ tự mở DB mới chưa có tác phẩm,
+binding tài khoản hay receipt xóa tài khoản. DB đã có dữ liệu cần bằng chứng độc lập trước lần mở
+đầu tiên. App báo điều kiện phục vụ qua readiness và chỉ cấp kết nối nghiệp vụ khi đọc được schema
+hiện hành cùng hàng rào mở. Worker có thể chờ DB phục hồi và kiểm tra điều kiện trên mỗi kết nối.
 
-Mở lại cần một trong hai bằng chứng, mỗi thay đổi ghi vào `app_recovery_fence_changes`:
+Mỗi lần mở lại ghi vào `app_recovery_fence_changes`.
 
 | Bằng chứng | Lệnh | Điều kiện kiểm bằng máy |
 | --- | --- | --- |
-| `reapplied` | `vink-app recovery export <file>` trên App nguồn đang mở; `recovery reapply <file> <ghi chú>` trên bản sao; `recovery open reapplied <ghi chú>` | Nguồn có hàng rào mở. Export chứa mọi receipt xóa WorkId và xóa tài khoản bản sao đang có. Reapply dùng writer retirement và adapter DEL production, chạy lại không đổi kết quả. |
-| `physical` | `vink-app recovery open physical <LSN cuối replay> <ghi chú>` | Cùng system identifier, timeline mới, LSN không vượt vị trí WAL hiện tại. Người vận hành chứng thực replay tới cuối archive. |
+| `reapplied` | `vink-app recovery export <file>` trên nguồn đang mở, sau khi dừng App và worker nguồn. Chạy `recovery reapply <file> <ghi chú>` rồi `recovery open reapplied <ghi chú>` trên bản sao. | Nguồn có hàng rào mở khi xuất. Export phải chứa đầy đủ định danh và kết quả của từng receipt bản sao đã có. Áp lại giữ generation của receipt nguồn. Bản sao chỉ có marker hoàn tất sau cả lượt áp lại. |
+| `physical` | `vink-app recovery open physical <LSN yêu cầu> <ghi chú>` trên bản sao vừa promote. Lấy mốc yêu cầu từ hồ sơ recovery được bảo toàn ngoài bản sao. | Cùng system identifier, timeline mới và `pg_last_wal_replay_lsn()` quan sát được đạt mốc yêu cầu. WAL mới ghi sau promote không tính vào mốc replay. |
 
-Không có nguồn mới hơn và không có WAL tới commit thì hàng rào giữ đóng. Production hiện chỉ có
-dump hằng ngày; mất cả DB App sẽ dừng phục vụ tới khi có nguồn như trên hoặc quyết định của chủ
-sản phẩm. Bản `CREATE DATABASE … TEMPLATE` giữ dòng hàng rào; controller bảo trì chỉ hoán đổi nó
-khi writer chưa mở lại. Dump có trước migration không có bảng này: chạy `backup.sh` ngay sau
-release chứa migration để không còn bộ dump như vậy trong lượt khôi phục.
+Với export, người vận hành chịu trách nhiệm chọn nguồn có thẩm quyền và dừng toàn bộ writer trước
+lúc xuất để bao phủ các lệnh xóa sau snapshot. Các so sánh receipt và LSN ghi trong export không
+tự xác nhận có đủ mọi lệnh từng được nhận bên ngoài bản sao. Với PITR, mốc yêu cầu phải bao phủ
+mọi commit xóa đã xác nhận trước khi mất nguồn. Nếu mốc replay không còn quan sát được sau restart,
+giữ cổng đóng tới khi có bằng chứng khác.
+
+Dump logic đầy đủ nạp lại dòng hàng rào bằng một transaction khác. App đối chiếu `xmin` do
+PostgreSQL gán với XID đầy đủ lúc cấp phép, kể cả khi cluster và timeline trùng nhau. Bản sao vật
+lý `CREATE DATABASE … TEMPLATE` giữ `xmin` và chỉ dùng cho rollback bảo trì khi writer vẫn dừng.
+Khi XID cấp phép đã cũ hơn nửa chu kỳ 32 bit, App giữ cổng đóng để tránh nhầm epoch. Trước ngưỡng
+đó có thể dừng writer, xuất receipt từ DB đang mở rồi đóng, áp lại và mở bằng chính export vừa
+xác nhận. Đường vận hành cho lần mở ban đầu của DB đã có dữ liệu còn thiếu.
+
 [Recovery](../../../services/vink-app/src/persistence/recovery.rs) ·
 [Runbook theo sự cố](../notifications/implementation.md#73-retention-sự-kiện-muộn-và-phục-hồi)
 

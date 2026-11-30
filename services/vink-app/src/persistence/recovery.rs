@@ -13,8 +13,13 @@
 //!
 //! Without either, the fence stays closed.
 
+use std::collections::HashSet;
+
 use serde::{Deserialize, Serialize};
-use sqlx::{PgConnection, PgPool};
+use sqlx::{
+    PgConnection, PgPool,
+    postgres::{PgConnectOptions, PgPoolOptions},
+};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -26,7 +31,7 @@ use crate::domain::ids::{PrincipalId, WorkId};
 use crate::identity::client::AccountDeletion;
 
 /// The export file format this binary reads and writes.
-pub const EXPORT_FORMAT: &str = "vink-app-deletions/v1";
+pub const EXPORT_FORMAT: &str = "vink-app-deletions/v2";
 
 /// Social retirement steps per account before reapply gives up (each step is bounded).
 const SOCIAL_STEPS: usize = 10_000;
@@ -50,6 +55,8 @@ pub enum Closed {
     Missing,
     /// Receipts were reapplied here; `recovery open reapplied` is still owed.
     Reapplied,
+    /// Logical restore or an issuance XID too old to validate safely.
+    Unsealed,
     /// The row was opened on another timeline or cluster.
     Moved { recorded: Binding, current: Binding },
 }
@@ -96,6 +103,7 @@ pub struct WorkDeletion {
     /// Hex SHA-256 of the original request payload, so a retried request still replays.
     pub payload_digest: String,
     pub outcome: String,
+    pub generation: i64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -139,19 +147,26 @@ async fn binding(conn: &mut PgConnection) -> Result<Binding, StoreError> {
 struct Row {
     state: String,
     evidence: String,
+    sealed: bool,
     #[sqlx(flatten)]
     binding: Binding,
 }
 
 async fn row(conn: &mut PgConnection, lock: bool) -> Result<Option<Row>, StoreError> {
+    // The full issued xid is dumped as data, but PostgreSQL assigns xmin to the
+    // restoring transaction. A physical copy keeps xmin. Require a recent enough
+    // issuer that 32-bit xid wraparound cannot make a logically copied row appear valid.
+    let read = "SELECT state, evidence, system_identifier, timeline_id,
+                xmin::text::numeric = mod(issued_xid::text::numeric, 4294967296)
+                    AND pg_snapshot_xmax(pg_current_snapshot())::text::numeric - issued_xid::text::numeric
+                        BETWEEN 0 AND 2147483647 AS sealed
+           FROM app_recovery_fence";
     let sql = if lock {
-        "SELECT state, evidence, system_identifier, timeline_id
-           FROM app_recovery_fence FOR UPDATE"
+        format!("{read} FOR UPDATE")
     } else {
-        "SELECT state, evidence, system_identifier, timeline_id
-           FROM app_recovery_fence"
+        read.to_string()
     };
-    sqlx::query_as(sql)
+    sqlx::query_as(sqlx::AssertSqlSafe(sql))
         .fetch_optional(conn)
         .await
         .map_err(classify)
@@ -160,6 +175,7 @@ async fn row(conn: &mut PgConnection, lock: bool) -> Result<Option<Row>, StoreEr
 fn evaluate(row: Option<Row>, current: Binding) -> Fence {
     match row {
         None => Fence::Closed(Closed::Missing),
+        Some(row) if !row.sealed => Fence::Closed(Closed::Unsealed),
         Some(row) if row.binding != current => Fence::Closed(Closed::Moved {
             recorded: row.binding,
             current,
@@ -182,21 +198,73 @@ pub async fn fence(pool: &PgPool) -> Result<Fence, StoreError> {
     Ok(read_fence(&mut conn, false).await?.0)
 }
 
-/// One fence check. `Ok(true)`: open, or a schema that is not current yet (readiness reports
-/// its pending or diverged history; it has no fence to read). `Ok(false)`: the database did not
-/// answer. `Err`: closed or unreadable on a current schema; the caller must not serve or work.
+/// Use the same connection for the history, binding and fence checks.
+async fn schema_and_fence(conn: &mut PgConnection) -> Result<Option<Fence>, StoreError> {
+    if vink_store_postgres::schema_state_on(conn, &super::MIGRATOR)
+        .await
+        .map_err(classify)?
+        != super::SchemaState::Current
+    {
+        return Ok(None);
+    }
+    read_fence(conn, false).await.map(|(fence, _)| Some(fence))
+}
+
+/// Keeps runtime data access closed on every new or reused connection.
+/// Readiness and the worker's supervisor use an unguarded pool for diagnostics only.
+pub fn serving_pool(
+    database_url: &str,
+    require_restricted_role: bool,
+) -> Result<PgPool, sqlx::Error> {
+    let settings = vink_store_postgres::PoolSettings::serving("vink-app");
+    let connection: PgConnectOptions = database_url.parse()?;
+    Ok(PgPoolOptions::new()
+        .max_connections(settings.max_connections)
+        .acquire_timeout(settings.acquire_timeout)
+        .after_connect(move |conn, _| Box::pin(authorize_connection(conn, require_restricted_role)))
+        .before_acquire(move |conn, _| {
+            Box::pin(async move {
+                authorize_connection(conn, require_restricted_role).await?;
+                Ok(true)
+            })
+        })
+        .connect_lazy_with(connection.application_name(settings.application_name)))
+}
+
+async fn authorize_connection(
+    conn: &mut PgConnection,
+    require_restricted_role: bool,
+) -> Result<(), sqlx::Error> {
+    if require_restricted_role && vink_store_postgres::role_is_privileged_on(conn).await? {
+        return Err(sqlx::Error::Protocol(
+            "serving requires a restricted database role".into(),
+        ));
+    }
+    if schema_and_fence(conn)
+        .await
+        .map_err(|error| sqlx::Error::Protocol(error.to_string()))?
+        .is_some_and(|fence| fence.is_open())
+    {
+        Ok(())
+    } else {
+        Err(sqlx::Error::Protocol(
+            "serving requires a current schema and an open recovery fence".into(),
+        ))
+    }
+}
+
+/// Missing or noncurrent databases may expose diagnostics. Only an explicitly open
+/// fence permits business connections, which are checked by the serving pool.
 pub async fn check_open(pool: &PgPool, process: &str) -> Result<bool, String> {
-    let Ok(schema) = super::schema_state(pool).await else {
+    let Ok(mut conn) = pool.acquire().await else {
         return Ok(false);
     };
-    if schema != super::SchemaState::Current {
-        return Ok(true);
-    }
-    match fence(pool).await {
-        Ok(state) if state.is_open() => Ok(true),
-        Ok(state) => Err(format!(
+    match schema_and_fence(&mut conn).await {
+        Ok(Some(state)) if state.is_open() => Ok(true),
+        Ok(Some(state)) => Err(format!(
             "{process}: the recovery fence is closed ({state:?}); see `vink-app recovery status`"
         )),
+        Ok(None) => Ok(false),
         Err(StoreError::Unavailable(_)) => Ok(false),
         Err(error) => Err(format!(
             "{process}: cannot read the recovery fence: {error}"
@@ -208,17 +276,26 @@ pub async fn check_open(pool: &PgPool, process: &str) -> Result<bool, String> {
 /// unchecked or on a closed fence.
 pub async fn require_open(pool: &PgPool, process: &str) -> Result<(), String> {
     for _ in 0..30 {
-        if check_open(pool, process).await? {
+        if diagnostic_startup(pool, process).await? {
             return Ok(());
         }
         tokio::time::sleep(std::time::Duration::from_secs(1)).await;
     }
-    if check_open(pool, process).await? {
+    if diagnostic_startup(pool, process).await? {
         return Ok(());
     }
     Err(format!(
         "{process}: cannot check the recovery fence: the database does not answer"
     ))
+}
+
+// A responding noncurrent schema can report readiness over HTTP, with a guarded data pool.
+async fn diagnostic_startup(pool: &PgPool, process: &str) -> Result<bool, String> {
+    if matches!(super::schema_state(pool).await, Ok(schema) if schema != super::SchemaState::Current)
+    {
+        return Ok(true);
+    }
+    check_open(pool, process).await
 }
 
 async fn audit(
@@ -253,10 +330,33 @@ fn check_note(note: &str) -> Result<(), RecoveryError> {
     Ok(())
 }
 
+// A restore operator cannot open or close while another is applying a batch.
+async fn lock_recovery(conn: &mut PgConnection) -> Result<(), StoreError> {
+    sqlx::query("SELECT pg_advisory_xact_lock(691, 20261216)")
+        .execute(conn)
+        .await
+        .map_err(classify)?;
+    Ok(())
+}
+
+async fn require_current(conn: &mut PgConnection) -> Result<(), RecoveryError> {
+    if vink_store_postgres::schema_state_on(conn, &super::MIGRATOR)
+        .await
+        .map_err(classify)?
+        != super::SchemaState::Current
+    {
+        return Err(refused(
+            "the recovery command requires a current App schema",
+        ));
+    }
+    Ok(())
+}
+
 /// Closes the fence (before a restore over a running cluster, or to stop serving a suspect copy).
 pub async fn close(pool: &PgPool, note: &str) -> Result<bool, RecoveryError> {
     check_note(note)?;
     let mut tx = pool.begin().await.map_err(classify)?;
+    lock_recovery(&mut tx).await?;
     let current = binding(&mut tx).await?;
     let removed = sqlx::query("DELETE FROM app_recovery_fence")
         .execute(&mut *tx)
@@ -284,6 +384,7 @@ pub async fn export(pool: &PgPool) -> Result<DeletionExport, RecoveryError> {
         .execute(&mut *tx)
         .await
         .map_err(classify)?;
+    require_current(&mut tx).await?;
     let (fence, source) = read_fence(&mut tx, false).await?;
     if !fence.is_open() {
         return Err(refused(
@@ -295,8 +396,8 @@ pub async fn export(pool: &PgPool) -> Result<DeletionExport, RecoveryError> {
             .fetch_one(&mut *tx)
             .await
             .map_err(classify)?;
-    let rows: Vec<(Uuid, Uuid, String, Vec<u8>, String)> = sqlx::query_as(
-        "SELECT work_id, actor_id, command_key, payload_digest, outcome
+    let rows: Vec<(Uuid, Uuid, String, Vec<u8>, String, i64)> = sqlx::query_as(
+        "SELECT work_id, actor_id, command_key, payload_digest, outcome, generation
            FROM work_publication_command_receipts
           WHERE operation = 'delete'
           ORDER BY work_id",
@@ -319,12 +420,13 @@ pub async fn export(pool: &PgPool) -> Result<DeletionExport, RecoveryError> {
         work_deletions: rows
             .into_iter()
             .map(
-                |(work_id, actor_id, command_key, digest, outcome)| WorkDeletion {
+                |(work_id, actor_id, command_key, digest, outcome, generation)| WorkDeletion {
                     work_id,
                     actor_id,
                     command_key,
                     payload_digest: hex(&digest),
                     outcome,
+                    generation,
                 },
             )
             .collect(),
@@ -370,8 +472,10 @@ pub async fn reapply(
         )));
     }
     let pool = store.pool();
-    let mut conn = pool.acquire().await.map_err(classify)?;
-    let (fence, current) = read_fence(&mut conn, false).await?;
+    let mut guard = pool.begin().await.map_err(classify)?;
+    lock_recovery(&mut guard).await?;
+    require_current(&mut guard).await?;
+    let (fence, current) = read_fence(&mut guard, false).await?;
     if fence.is_open() {
         return Err(refused(
             "the recovery fence is open: this database is live and has nothing to reapply",
@@ -379,7 +483,10 @@ pub async fn reapply(
     }
     let mut digests = Vec::with_capacity(export.work_deletions.len());
     for deletion in &export.work_deletions {
-        if deletion.outcome != "deleted" || deletion.command_key.is_empty() {
+        if deletion.outcome != "deleted"
+            || deletion.command_key.is_empty()
+            || deletion.generation < 1
+        {
             return Err(refused(format!(
                 "malformed work deletion {}",
                 deletion.work_id
@@ -391,37 +498,72 @@ pub async fn reapply(
         );
     }
 
-    // The source must already hold every deletion of this copy.
-    let local_works: Vec<Uuid> = sqlx::query_scalar(
-        "SELECT work_id FROM work_publication_command_receipts WHERE operation = 'delete'",
+    // Match complete receipt identities. Sharing a WorkId or operation ID alone
+    // cannot distinguish a stale or different source.
+    let exported_works: HashSet<_> = export
+        .work_deletions
+        .iter()
+        .zip(&digests)
+        .map(|(d, digest)| {
+            (
+                d.work_id,
+                d.actor_id,
+                d.command_key.as_str(),
+                digest.as_slice(),
+                d.outcome.as_str(),
+                d.generation,
+            )
+        })
+        .collect();
+    let local_works: Vec<(Uuid, Uuid, String, Vec<u8>, String, i64)> = sqlx::query_as(
+        "SELECT work_id, actor_id, command_key, payload_digest, outcome, generation
+           FROM work_publication_command_receipts WHERE operation = 'delete'",
     )
-    .fetch_all(&mut *conn)
+    .fetch_all(&mut *guard)
     .await
     .map_err(classify)?;
-    if let Some(missing) = local_works
-        .iter()
-        .find(|work| !export.work_deletions.iter().any(|d| d.work_id == **work))
+    if let Some((work, ..)) =
+        local_works
+            .iter()
+            .find(|(work, actor, key, digest, outcome, generation)| {
+                !exported_works.contains(&(
+                    *work,
+                    *actor,
+                    key.as_str(),
+                    digest.as_slice(),
+                    outcome.as_str(),
+                    *generation,
+                ))
+            })
     {
         return Err(refused(format!(
-            "the export lacks the deletion of work {missing} that this copy holds: the source is older or diverged"
+            "the export lacks the deletion of work {work} that this copy holds: the source is older or diverged"
         )));
     }
-    let local_accounts: Vec<Uuid> =
-        sqlx::query_scalar("SELECT operation_id FROM account_deletions")
-            .fetch_all(&mut *conn)
+    let exported_accounts: HashSet<_> = export
+        .account_deletions
+        .iter()
+        .map(|a| (a.account_id, a.operation_id, a.accepted_at))
+        .collect();
+    let local_accounts: HashSet<(Uuid, Uuid, OffsetDateTime)> =
+        sqlx::query_as("SELECT account_id, operation_id, accepted_at FROM account_deletions")
+            .fetch_all(&mut *guard)
             .await
-            .map_err(classify)?;
-    if let Some(missing) = local_accounts.iter().find(|operation| {
-        !export
-            .account_deletions
-            .iter()
-            .any(|a| a.operation_id == **operation)
-    }) {
+            .map_err(classify)?
+            .into_iter()
+            .collect();
+    if let Some((_, operation, _)) = local_accounts.difference(&exported_accounts).next() {
         return Err(refused(format!(
-            "the export lacks account deletion {missing} that this copy holds: the source is older or diverged"
+            "the export lacks account deletion {operation} that this copy holds: the source is older or diverged"
         )));
     }
-    drop(conn);
+
+    // A failed attempt must leave no prior completion marker that could reopen
+    // the copy. This deletion commits independently of the serialized batch.
+    sqlx::query("DELETE FROM app_recovery_fence WHERE state = 'reapplied'")
+        .execute(pool)
+        .await
+        .map_err(classify)?;
 
     let mut report = ReapplyReport::default();
     for (deletion, digest) in export.work_deletions.iter().zip(&digests) {
@@ -437,7 +579,11 @@ pub async fn reapply(
             operation_id: receipt.operation_id,
             accepted_at: receipt.accepted_at,
         };
-        if local_accounts.contains(&receipt.operation_id) {
+        if local_accounts.contains(&(
+            receipt.account_id,
+            receipt.operation_id,
+            receipt.accepted_at,
+        )) {
             report.accounts_present += 1;
         } else {
             report.accounts_applied += 1;
@@ -470,8 +616,7 @@ pub async fn reapply(
         "accounts_applied": report.accounts_applied,
         "accounts_present": report.accounts_present,
     });
-    let mut tx = pool.begin().await.map_err(classify)?;
-    let (fence, now) = read_fence(&mut tx, true).await?;
+    let (fence, now) = read_fence(&mut guard, true).await?;
     if now != current || fence.is_open() {
         return Err(refused(
             "the database changed while receipts were reapplied",
@@ -483,17 +628,17 @@ pub async fn reapply(
          VALUES (true, 'reapplied', $1, $2, 'reapplied', $3)
          ON CONFLICT (singleton) DO UPDATE SET
              state = 'reapplied', system_identifier = EXCLUDED.system_identifier,
-             timeline_id = EXCLUDED.timeline_id,
+             timeline_id = EXCLUDED.timeline_id, issued_xid = EXCLUDED.issued_xid,
              evidence = 'reapplied', detail = EXCLUDED.detail, changed_at = clock_timestamp()",
     )
     .bind(current.system_identifier)
     .bind(current.timeline_id)
     .bind(&detail)
-    .execute(&mut *tx)
+    .execute(&mut *guard)
     .await
     .map_err(classify)?;
     audit(
-        &mut tx,
+        &mut guard,
         "reapplied",
         Some("reapplied"),
         note,
@@ -501,7 +646,7 @@ pub async fn reapply(
         current,
     )
     .await?;
-    tx.commit().await.map_err(classify)?;
+    guard.commit().await.map_err(classify)?;
     Ok(report)
 }
 
@@ -551,12 +696,6 @@ async fn reapply_work(
         None => {}
     }
     publication::retire_owned_work(&mut tx, owner, work).await?;
-    let generation: i64 =
-        sqlx::query_scalar("SELECT generation FROM work_publications WHERE work_id = $1")
-            .bind(deletion.work_id)
-            .fetch_one(&mut *tx)
-            .await
-            .map_err(classify)?;
     sqlx::query(
         "INSERT INTO work_publication_command_receipts
              (actor_id, work_id, operation, command_key, payload_digest, outcome, generation)
@@ -566,7 +705,7 @@ async fn reapply_work(
     .bind(deletion.work_id)
     .bind(&deletion.command_key)
     .bind(digest)
-    .bind(generation)
+    .bind(deletion.generation)
     .execute(&mut *tx)
     .await
     .map_err(classify)?;
@@ -586,13 +725,17 @@ pub enum Evidence {
 pub async fn open(pool: &PgPool, evidence: Evidence, note: &str) -> Result<(), RecoveryError> {
     check_note(note)?;
     let mut tx = pool.begin().await.map_err(classify)?;
+    lock_recovery(&mut tx).await?;
+    require_current(&mut tx).await?;
     let current = binding(&mut tx).await?;
     let row = row(&mut tx, true).await?;
     let (label, detail) = match (&evidence, row) {
-        (_, Some(row)) if row.state == "open" && row.binding == current => {
+        (_, Some(row)) if row.sealed && row.state == "open" && row.binding == current => {
             return Err(refused("the recovery fence is already open"));
         }
-        (Evidence::Reapplied, Some(row)) if row.state == "reapplied" && row.binding == current => {
+        (Evidence::Reapplied, Some(row))
+            if row.sealed && row.state == "reapplied" && row.binding == current =>
+        {
             ("reapplied", serde_json::json!({}))
         }
         (Evidence::Reapplied, _) => {
@@ -601,24 +744,33 @@ pub async fn open(pool: &PgPool, evidence: Evidence, note: &str) -> Result<(), R
             ));
         }
         (Evidence::Physical { end_lsn }, Some(row))
-            if row.state == "open"
+            if row.sealed
+                && row.state == "open"
                 && row.binding.system_identifier == current.system_identifier
                 && row.binding.timeline_id != current.timeline_id =>
         {
-            let reached: bool =
-                sqlx::query_scalar("SELECT $1::text::pg_lsn <= pg_current_wal_lsn()")
-                    .bind(end_lsn)
-                    .fetch_one(&mut *tx)
-                    .await
-                    .map_err(|_| refused(format!("{end_lsn:?} is not an LSN")))?;
+            let (reached, replay_lsn): (bool, Option<String>) = sqlx::query_as(
+                "SELECT coalesce($1::text::pg_lsn > '0/0'::pg_lsn
+                      AND $1::text::pg_lsn <= pg_last_wal_replay_lsn()
+                      AND NOT pg_is_in_recovery(), false),
+                        pg_last_wal_replay_lsn()::text",
+            )
+            .bind(end_lsn)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(classify)?;
             if !reached {
                 return Err(refused(format!(
-                    "{end_lsn} is beyond this database's WAL position"
+                    "the recorded WAL replay position does not cover the required LSN {end_lsn}"
                 )));
             }
             (
                 "physical",
-                serde_json::json!({ "end_lsn": end_lsn, "previous_timeline": row.binding.timeline_id }),
+                serde_json::json!({
+                    "required_lsn": end_lsn,
+                    "replay_lsn": replay_lsn,
+                    "previous_timeline": row.binding.timeline_id
+                }),
             )
         }
         (Evidence::Physical { .. }, _) => {
@@ -633,7 +785,7 @@ pub async fn open(pool: &PgPool, evidence: Evidence, note: &str) -> Result<(), R
          VALUES (true, 'open', $1, $2, $3, $4)
          ON CONFLICT (singleton) DO UPDATE SET
              state = 'open', system_identifier = EXCLUDED.system_identifier,
-             timeline_id = EXCLUDED.timeline_id,
+             timeline_id = EXCLUDED.timeline_id, issued_xid = EXCLUDED.issued_xid,
              evidence = EXCLUDED.evidence, detail = EXCLUDED.detail, changed_at = clock_timestamp()",
     )
     .bind(current.system_identifier)
@@ -660,6 +812,7 @@ mod tests {
     fn row(state: &str, binding: Binding) -> Option<Row> {
         Some(Row {
             state: state.into(),
+            sealed: true,
             evidence: if state == "open" {
                 "migration"
             } else {

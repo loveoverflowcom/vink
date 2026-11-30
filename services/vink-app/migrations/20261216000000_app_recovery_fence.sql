@@ -10,6 +10,9 @@
 -- state `reapplied` or a binding that differs from the live one all mean CLOSED: `vink-app serve`
 -- and `vink-worker` refuse to start and readiness reports `checks.recovery = "closed"`.
 --
+-- A logical restore also gives the row a new tuple xmin, unlike a physical clone.
+-- The reader compares xmin with issued_xid and rejects old or ambiguous XID epochs.
+--
 -- Reopening needs evidence (`vink-app recovery`): deletion receipts reapplied from an open source
 -- that is at least as new (`reapplied`), or a physical recovery of this same cluster whose WAL
 -- replay the operator attests with its end LSN (`physical`). Every change is audited.
@@ -23,6 +26,7 @@ CREATE TABLE app_recovery_fence (
     state text NOT NULL CHECK (state IN ('open', 'reapplied')),
     system_identifier bigint NOT NULL,
     timeline_id bigint NOT NULL,
+    issued_xid xid8 NOT NULL DEFAULT pg_current_xact_id(),
     evidence text NOT NULL CHECK (evidence IN ('migration', 'reapplied', 'physical')),
     detail jsonb NOT NULL DEFAULT '{}'::jsonb,
     changed_at timestamptz NOT NULL DEFAULT clock_timestamp(),
@@ -40,15 +44,18 @@ CREATE TABLE app_recovery_fence_changes (
     changed_at timestamptz NOT NULL DEFAULT clock_timestamp()
 );
 
--- The database being migrated is the live one. A dump that predates this migration has no
--- table: restoring it and migrating opens the fence, so take a fresh backup after this release.
+-- Only a database without any App work or account history can open automatically.
+-- A populated database at this migration could be an older logical restore.
 INSERT INTO app_recovery_fence (state, system_identifier, timeline_id, evidence)
-SELECT 'open', system_identifier, timeline_id, 'migration' FROM app_recovery_binding;
+SELECT 'open', system_identifier, timeline_id, 'migration' FROM app_recovery_binding
+WHERE NOT EXISTS (SELECT 1 FROM works)
+  AND NOT EXISTS (SELECT 1 FROM principal_bindings)
+  AND NOT EXISTS (SELECT 1 FROM account_deletions);
 
 INSERT INTO app_recovery_fence_changes
     (action, evidence, note, system_identifier, timeline_id)
-SELECT 'opened', 'migration', 'migration 20261216000000', system_identifier, timeline_id
-FROM app_recovery_binding;
+SELECT 'opened', 'migration', 'empty database migration 20261216000000', system_identifier, timeline_id
+FROM app_recovery_fence;
 
 COMMENT ON TABLE app_recovery_fence IS
     'Restore fence (#691 AC-06). Open only while bound to this cluster timeline; App dumps omit its data. Change it with vink-app recovery.';

@@ -1428,6 +1428,9 @@ async fn recovery(config: &Config, command: RecoveryCommand) -> Result<(), Failu
                 Fence::Closed(Closed::Missing) => {
                     println!("reason\tno fence row (restored or closed)")
                 }
+                Fence::Closed(Closed::Unsealed) => {
+                    println!("reason\tlogical restore or expired issuance witness")
+                }
                 Fence::Closed(Closed::Reapplied) => {
                     println!("reason\treceipts reapplied; `recovery open reapplied` is owed")
                 }
@@ -1514,9 +1517,14 @@ async fn require_open_fence(pool: &sqlx::PgPool, process: &str) -> Result<(), Fa
 }
 
 async fn serve(config: Config, api_only: bool) -> Result<(), Failure> {
-    let pool = lazy_pool(&config.database_url)
+    let readiness = lazy_pool(&config.database_url)
         .map_err(|error| Failure::Usage(format!("DATABASE_URL is not usable: {error}")))?;
-    require_open_fence(&pool, "vink-app serve").await?;
+    require_open_fence(&readiness, "vink-app serve").await?;
+    let pool = persistence::recovery::serving_pool(
+        &config.database_url,
+        config.profile == Profile::Production,
+    )
+    .map_err(|error| Failure::Usage(format!("DATABASE_URL is not usable: {error}")))?;
     let directory = Arc::new(Vink::new(PgStore::new(pool.clone())));
     let resolver = identity::from_config(&config, directory);
     if config.dev_principal.is_some() {
@@ -1560,6 +1568,7 @@ async fn serve(config: Config, api_only: bool) -> Result<(), Failure> {
     .with_following_feed_enabled(config.following_feed_enabled)
     .with_trusted_proxies(config.trusted_proxies.clone())
     .with_identity_probe(probe)
+    .with_readiness_pool(readiness.clone())
     .with_restricted_role_required(config.profile == Profile::Production)
     .with_work_view_digest_key(config.work_view_digest_key.clone());
     #[cfg(feature = "legacy-ssr")]
@@ -1610,6 +1619,7 @@ async fn serve(config: Config, api_only: bool) -> Result<(), Failure> {
     }
     result.map_err(|error| Failure::Runtime(format!("server error: {error}")))?;
     pool.close().await;
+    readiness.close().await;
     tracing::info!("vink-app stopped");
     Ok(())
 }
