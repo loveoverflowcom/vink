@@ -1,24 +1,46 @@
 use leptos::prelude::*;
 use leptos_meta::{Meta, Title};
 
-use crate::account::{AccountDeletionPage, AccountHub, account_deletion_available};
+use crate::account::{
+    AccountDeletionPage, AccountHub, AccountManagementPage, account_deletion_available,
+};
 #[cfg(feature = "browser")]
 use crate::session::Standing;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Mode {
+    Hub,
+    Management,
+    Deletion,
+}
+
+impl Mode {
+    fn parse(value: Option<&str>, real_account: bool) -> Self {
+        match value {
+            _ if !real_account => Self::Hub,
+            Some("xoa") => Self::Deletion,
+            Some("tai-khoan") => Self::Management,
+            _ => Self::Hub,
+        }
+    }
+}
 
 #[component]
 pub fn Me() -> impl IntoView {
     let query = leptos_router::hooks::use_query_map();
     let session = crate::account::Session::current();
-    let deletion = Memo::new(move |_| {
-        account_deletion_available() && query.with(|query| query.get_str("quan-ly") == Some("xoa"))
+    // `quan-ly` selects one real-account mode of Tôi; any other value is the ordinary hub.
+    let mode = Memo::new(move |_| {
+        query.with(|query| Mode::parse(query.get_str("quan-ly"), account_deletion_available()))
     });
+    let managing = Memo::new(move |_| mode.get() != Mode::Hub);
     let feed_enabled = crate::api::following_feed_enabled();
     #[cfg(feature = "browser")]
     {
         let navigation = crate::navigation::use_navigation_guard();
         let desk_auth_entry = StoredValue::new(false);
         Effect::new(move |_| {
-            if deletion.get() {
+            if managing.get() {
                 desk_auth_entry.set_value(false);
                 return;
             }
@@ -58,10 +80,14 @@ pub fn Me() -> impl IntoView {
         })
     });
     view! {
-        <Title text=move || if deletion.get() { "Quản lý xóa tài khoản — Vink" } else { "Tài khoản — Vink" } />
+        <Title text=move || match mode.get() {
+            Mode::Deletion => "Quản lý xóa tài khoản — Vink",
+            Mode::Management => "Quản lý tài khoản — Vink",
+            Mode::Hub => "Tài khoản — Vink",
+        } />
         <Meta name="robots" content="noindex" />
         <section id="me" class="vk-me grid gap-vk-6" aria-labelledby="me-title">
-            <Show when=move || deletion.get() fallback=move || view! {
+            <Show when=move || managing.get() fallback=move || view! {
                 <AccountHub>
                     {move || (session.profile_scope.get().is_some())
                         .then(|| return_href.get())
@@ -76,8 +102,34 @@ pub fn Me() -> impl IntoView {
                         })}
                 </AccountHub>
             }>
-                <AccountDeletionPage />
+                {move || match mode.get() {
+                    Mode::Management => view! { <AccountManagementPage /> }.into_any(),
+                    _ => view! { <AccountDeletionPage /> }.into_any(),
+                }}
             </Show>
         </section>
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Mode;
+
+    #[test]
+    fn account_modes_keep_the_legacy_deletion_link_and_ignore_unknown_values() {
+        assert_eq!(Mode::parse(Some("xoa"), true), Mode::Deletion);
+        assert_eq!(Mode::parse(Some("tai-khoan"), true), Mode::Management);
+        for value in [
+            None,
+            Some(""),
+            Some("XOA"),
+            Some("tai khoan"),
+            Some("bao-mat"),
+        ] {
+            assert_eq!(Mode::parse(value, true), Mode::Hub);
+        }
+        // The local identity fixture is not a real account: no management or deletion mode.
+        assert_eq!(Mode::parse(Some("xoa"), false), Mode::Hub);
+        assert_eq!(Mode::parse(Some("tai-khoan"), false), Mode::Hub);
     }
 }

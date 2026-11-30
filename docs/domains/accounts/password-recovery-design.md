@@ -27,7 +27,7 @@ Screen #page-account — giữ trang Tôi, Giao diện và điều hướng
       Notice — đề xuất: “Bạn sẽ cần đăng nhập lại trên các thiết bị.”
     Step #recovery-result — thành công được server xác nhận / chưa rõ kết quả
       Action — “Về đăng nhập” / “Kiểm tra kết quả”
-  Region #account-email — email đã xác minh, chỉ đọc trong đúng phiên
+  Region #account-email — email đã xác minh, chỉ đọc trong đúng phiên, ở Quản lý tài khoản (#718)
 ```
 
 **Hierarchy/sizing.** Giữ cột Auth R5 tối đa 24rem ở cả Tài khoản và Reader. Dùng khoảng cách

@@ -63,10 +63,9 @@ async function matrix(page, check, textContrast) {
 export async function authorHandles(page, { base, openPage, check, holdAnswer, textContrast }) {
   await page.waitFor(has('#edit-profile-link'), 'owner profile entry');
   check(await page.eval("!document.querySelector('a[href=\"/toi/dia-chi\"]')"), 'Tôi has one entry to edit identity');
-  await page.waitFor("document.querySelector('.vk-account-profile-note')?.textContent.includes('Thiết lập địa chỉ')",
-    '#521 a suggested address does not become a View profile action before setup');
-  check(await page.eval("!document.querySelector('#view-profile-link') && document.querySelectorAll('#edit-profile-link').length === 1"),
-    '#521 setup guidance uses one edit entry and no dead link');
+  await page.waitFor("!document.querySelector('.vk-account-hero .vk-pending-read')", 'own profile address read settled');
+  check(await page.eval("!document.querySelector('#view-profile-link') && document.querySelectorAll('#edit-profile-link').length === 1 && !document.querySelector('.vk-account-profile-note')"),
+    '#521/#718 before setup: one edit entry, no dead View profile link and no redundant address reminder');
   await page.click('#profile-privacy-link');
   await page.waitFor("location.pathname + location.hash === '/toi/chinh-ho-so#quyen-rieng-tu' && document.activeElement?.id === 'quyen-rieng-tu'",
     '#521 the privacy row focuses the existing policy region');

@@ -7,7 +7,10 @@ mod flow;
 mod forms;
 
 use leptos::prelude::*;
-use vink_ui::{ActionState, BackLink, Button, ButtonVariant, Link, LinkVariant};
+use vink_ui::{
+    ActionState, BackLink, Button, ButtonVariant, Heading, HeadingLevel, Icon, IconName, IconSize,
+    Link, LinkVariant, TypeRole,
+};
 
 use crate::contract::{PasswordCredentials, Registration, VerifiedEmail};
 use crate::session::{AuthError, Millis, SessionOwner, Standing};
@@ -15,7 +18,7 @@ use crate::session::{AuthError, Millis, SessionOwner, Standing};
 use flow::{AuthGate, Operation};
 #[cfg(feature = "browser")]
 pub(crate) use forms::DeletionStage;
-use forms::{AuthHeading, GuestAuth, PenName, SignOut, SignedInSettings};
+use forms::{AuthHeading, EmailSettings, GuestAuth, PenName, SignOut, SignedInSettings};
 
 // Auth inputs exist only in the mounted form and the request that consumes them.
 #[cfg_attr(not(feature = "browser"), allow(dead_code))]
@@ -312,7 +315,9 @@ pub(crate) fn AuthEntry(#[prop(optional)] reader: Option<ReaderPresentation>) ->
 }
 
 pub(crate) const ACCOUNT_DELETION_HREF: &str = "/toi?quan-ly=xoa";
+pub(crate) const ACCOUNT_MANAGEMENT_HREF: &str = "/toi?quan-ly=tai-khoan";
 
+/// Deletion and management modes are real-account surfaces; the local identity fixture has neither.
 pub(crate) fn account_deletion_available() -> bool {
     crate::api::local_discussion_fixture_scope().is_none()
 }
@@ -330,9 +335,16 @@ pub(crate) fn AccountDeletionPage() -> impl IntoView {
             let _ = heading;
         }
     });
+    // An active member came from Quản lý tài khoản; a guest or suspended account from Tài khoản.
+    let managed = Memo::new(move |_| matches!(session.standing.get(), Standing::Active(_)));
     view! {
         <div id="page-account-deletion" class="vk-account grid min-w-0 gap-vk-4">
-            <div><BackLink href="/toi" label="Tài khoản" /></div>
+            <div>{move || if managed.get() {
+                view! { <BackLink href="/toi?quan-ly=tai-khoan#account-deletion-link" label="Quản lý tài khoản"
+                    attr:id="account-deletion-back" attr:data-profile-return="true" /> }.into_any()
+            } else {
+                view! { <BackLink href="/toi" label="Tài khoản" /> }.into_any()
+            }}</div>
             <h1 id="me-title" class="vk-ui-type-title" tabindex="-1" node_ref=heading>"Quản lý xóa tài khoản"</h1>
             <p>"Bạn có thể yêu cầu xóa tài khoản bằng mật khẩu hoặc mã gửi đến email đã xác minh."</p>
             <div id="account-session" class="vk-account-session" data-standing=move || session.standing.with(standing_id)>
@@ -343,6 +355,75 @@ pub(crate) fn AccountDeletionPage() -> impl IntoView {
                 <SessionRetry />
             </div>
             <noscript><p class="vk-muted">"Xóa tài khoản cần JavaScript."</p></noscript>
+        </div>
+    }
+}
+
+/// A future capability shown honestly: no control, no request and no invented state.
+#[component]
+fn UnsupportedSetting(id: &'static str, icon: IconName, label: &'static str) -> impl IntoView {
+    view! {
+        <div id=id class="vk-account-setting-row vk-account-setting-row--unsupported" data-supported="false">
+            <Icon name=icon size=IconSize::Small />
+            <span class="vk-account-setting-label">{label}</span>
+            <span class="vk-account-setting-value flex-none">"Chưa hỗ trợ"</span>
+        </div>
+    }
+}
+
+/// “Quản lý tài khoản”: sign-in facts and the account's data. Only deletion acts for real here.
+#[component]
+pub(crate) fn AccountManagementPage() -> impl IntoView {
+    let session = Session::current();
+    let standing = session.standing;
+    let lifetime = session.epoch;
+    view! {
+        <div id="page-account-management" class="vk-account grid min-w-0 gap-vk-4">
+            <div><BackLink href="/toi#account-management-link" label="Tài khoản"
+                attr:id="account-management-back" attr:data-profile-return="true" /></div>
+            <h1 id="me-title" class="vk-ui-type-title m-0 wrap-anywhere" tabindex="-1">"Quản lý tài khoản"</h1>
+            <div id="account-session" class="vk-account-session" data-standing=move || standing.with(standing_id)>
+                {move || {
+                    // Rebuild the private email read on every auth change, like the settings.
+                    let epoch = lifetime.get();
+                    match standing.get() {
+                        Standing::Unknown => ().into_any(),
+                        Standing::Unavailable => view! {
+                            <Button variant=ButtonVariant::Tonal on_press=move |_| session.refresh()>"Kiểm tra lại"</Button>
+                        }.into_any(),
+                        Standing::Active(_) => view! {
+                            <section class="vk-account-settings grid w-full min-w-0 gap-vk-2" aria-labelledby="account-security-title">
+                                <Heading id="account-security-title" level=HeadingLevel::H2 role=TypeRole::Title>"Đăng nhập và bảo mật"</Heading>
+                                <EmailSettings epoch />
+                                <UnsupportedSetting id="account-sign-in-methods" icon=IconName::Key label="Phương thức đăng nhập" />
+                                <UnsupportedSetting id="account-devices" icon=IconName::Devices label="Thiết bị và phiên đăng nhập" />
+                                <UnsupportedSetting id="account-two-step" icon=IconName::VerifiedUser label="Xác thực hai bước" />
+                            </section>
+                            <section class="vk-account-settings grid w-full min-w-0 gap-vk-2" aria-labelledby="account-data-title">
+                                <Heading id="account-data-title" level=HeadingLevel::H2 role=TypeRole::Title>"Dữ liệu tài khoản"</Heading>
+                                <UnsupportedSetting id="account-export" icon=IconName::Download label="Tải dữ liệu của bạn" />
+                                <Link attr:id="account-deletion-link" attr:data-profile-return="true"
+                                    attr:class="vk-account-setting-row vk-account-setting-link vk-account-setting-link--danger"
+                                    variant=LinkVariant::Standalone leading=IconName::PersonRemove href=ACCOUNT_DELETION_HREF>
+                                    <span class="vk-account-setting-label">"Xóa tài khoản"</span>
+                                    <span class="vk-account-setting-chevron"><Icon name=IconName::ExpandMore size=IconSize::Small /></span>
+                                </Link>
+                            </section>
+                        }.into_any(),
+                        Standing::Anonymous | Standing::Suspended => view! {
+                            <p class="vk-muted">"Hãy đăng nhập để quản lý tài khoản."</p>
+                            <Link attr:id="account-management-help" variant=LinkVariant::Standalone href=ACCOUNT_DELETION_HREF>
+                                "Hỗ trợ quản lý tài khoản"
+                            </Link>
+                        }.into_any(),
+                        Standing::NeedsPrincipal => view! {
+                            <p class="vk-muted">"Hãy đặt bút danh trong Tài khoản để tiếp tục."</p>
+                        }.into_any(),
+                    }
+                }}
+                <SessionRetry />
+            </div>
+            <noscript><p class="vk-muted">"Quản lý tài khoản cần JavaScript."</p></noscript>
         </div>
     }
 }
