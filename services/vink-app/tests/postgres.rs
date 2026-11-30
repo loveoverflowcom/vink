@@ -633,6 +633,10 @@ impl IdentityResolver for HeaderIdentity {
 
 async fn app(pool: &PgPool) -> Router {
     seed(pool).await;
+    app_router(pool)
+}
+
+fn app_router(pool: &PgPool) -> Router {
     router(AppState::new(
         Vink::new(PgStore::new(pool.clone())),
         Arc::new(HeaderIdentity),

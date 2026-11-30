@@ -578,7 +578,7 @@ async fn author_delete_survives_a_post_commit_postgresql_backup_and_restore(pool
     .unwrap();
     assert_eq!(persisted_before, ("active".into(), false));
 
-    let restored_app = app(&after.pool).await;
+    let restored_app = app_router(&after.pool);
     assert_hidden_terminal(&after.pool).await;
     assert_no_reader(&restored_app).await;
     assert_eq!(
@@ -637,7 +637,7 @@ async fn account_delete_survives_post_commit_restore_and_reapplies_retained_rece
         .await
         .unwrap();
     assert_eq!(existing, 0);
-    let post_commit = app(&after.pool).await;
+    let post_commit = app_router(&after.pool);
     assert_hidden_terminal(&after.pool).await;
     assert_no_reader(&post_commit).await;
     assert_eq!(
@@ -659,18 +659,22 @@ async fn account_delete_survives_post_commit_restore_and_reapplies_retained_rece
     if let Some(social) = first {
         replay_store.step_social_retirement(social).await.unwrap();
     }
-    let replayed = app(&before.pool).await;
+    let replayed = app_router(&before.pool);
     assert_no_reader(&replayed).await;
     assert_eq!(
         saved_works::page(&replayed, READER, None).await["items"],
         json!([])
     );
     assert!(
-        sqlx::query_scalar::<_, bool>("SELECT document IS NULL FROM revisions WHERE id = $1")
-            .bind(REVISION)
-            .fetch_one(&before.pool)
-            .await
-            .unwrap()
+        sqlx::query_scalar::<_, bool>(
+            "SELECT document IS NULL AND NOT EXISTS (SELECT 1 FROM working_drafts WHERE work_id = $2)
+               FROM revisions WHERE id = $1",
+        )
+        .bind(REVISION)
+        .bind(WORK)
+        .fetch_one(&before.pool)
+        .await
+        .unwrap()
     );
     drop(replayed);
     before.remove().await;
