@@ -67,7 +67,8 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Xu
 ### PUB-03 · Có cách rút bài và bảo vệ quyền ở mọi bề mặt
 
 - **Ưu tiên** — Must — Pilot
-- **Nghiệm thu** — Ngay khi rút bài có hiệu lực ở Vink, public API/SSR/search/Tạp Chí không trả phần phải ẩn; đọc/ghi thảo luận của tác phẩm bị chặn cùng lúc; bản sao ngoài Vink có trạng thái riêng. Chỉ báo hoàn tất toàn bộ sau khi xác minh snippet/preview/cache/thông báo trong phạm vi policy đã được thu hồi; lỗi giữ pending và cảnh báo, không khôi phục publication. **10/11/2026:** câu “đọc/ghi thảo luận bị chặn cùng lúc” nay chỉ đúng cho chuyển riêng tư và gỡ do kiểm duyệt; tác giả **xóa** bài từng công khai để lại trang thay thế và các bình luận hợp lệ (PUB-04/05). **30/11/2026 ([#690](https://github.com/loveoverflowcom/vink/issues/690)):** kiểm duyệt chỉ thu hồi bản đang công khai (O-17@r2), không gỡ hay xóa tác phẩm (PUB-08)
+- **Nghiệm thu** — Khi tác phẩm rời không gian công khai (tác giả chuyển “Chỉ mình tôi”, tác giả xóa hoặc kiểm duyệt thu hồi xuất bản bản đang công khai), ngay khi thay đổi có hiệu lực ở Vink, public API/SSR/search/Tạp Chí không trả tiêu đề, thân bài, metadata hay trích đoạn. Thảo luận ở URL cũ theo trang của từng trạng thái: trang ẩn (PUB-07), trang thay thế (PUB-04) và trang thu hồi xuất bản (O-17@r2) cho đọc nhận xét đủ điều kiện và chặn ghi mới; các trạng thái còn lại trả không tìm thấy (PUB-05). Bản sao ngoài Vink có trạng thái riêng. Chỉ báo hoàn tất toàn bộ sau khi xác minh snippet/preview/cache/thông báo trong phạm vi policy đã được thu hồi; lỗi giữ pending và cảnh báo, không khôi phục publication. Kiểm duyệt không xóa tác phẩm (PUB-08)
+- **Mốc truy vết trong nguồn** — Luật 30/10/2026 chặn cả đọc và ghi thảo luận khi rút bài. Thay ngày 10/11 (PUB-04/05), 11/11 (PUB-07, COM-11), 12/11 (O-17@r2) và 30/11 ([#690](https://github.com/loveoverflowcom/vink/issues/690)); lịch sử ở [DecisionDelta](../../product/product-decision-history.md)
 
 ## 14.1. Audience, xuất bản và xóa (AUD, PUB)
 
@@ -98,16 +99,17 @@ Audience **không phải** trạng thái xuất bản: tách khỏi nháp/chờ 
 Tác giả xóa bài **đang công khai**: bài rời Khám phá, tìm kiếm, hashtag, Đề xuất, Top 100, bài liên quan; người khác không đọc được nội dung; URL cũ mở trang thay thế “Nội dung đã được tác giả xoá”; bình luận hợp lệ đã có vẫn đọc được ở đó. **11/11/2026 (`O-05` đóng):** áp dụng cả khi xóa bài đang ở trang ẩn sau khi từng công khai (PUB-05/07); bài chưa từng công khai không để lại gì
 
 - **Nghiệm thu** — Guest mở URL cũ: không tiêu đề/nội dung/preview; thấy bình luận đã duyệt, không thấy pending/rejected/removed của người khác. Không bình luận nào bị xóa theo bài
-- **Đề xuất UX và dữ liệu** — HTTP `410` kèm trang; `noindex`; xác nhận trước khi xóa nêu rõ không khôi phục được. Lưu thời điểm xóa; không purge tự động (O-08). **30/11/2026:** đề xuất một hộp thoại không xác thực lại (O-10@r2) và dọn dữ liệu chính chậm nhất 30 ngày như DEL-08 (O-08@r2); hai revision còn `PENDING`, baseline không purge vẫn áp dụng
+- **Đề xuất UX và dữ liệu** — HTTP `200` kèm trang thay thế, `noindex`, `no-store`, như reader hiện hành và trang ẩn (thay đề xuất `410` cũ). Xác nhận bằng một hộp thoại nêu rõ không khôi phục được, không hỏi mật khẩu hay mã (O-10@r2). Lưu thời điểm xóa. Retention theo O-08: baseline không purge tự động; đề xuất dọn ngay khi khả thi, chậm nhất 30 ngày (O-08@r2). Hai revision còn `PENDING`
 
 <a name="pub-05"></a>
 
 ### PUB-05 · Trang thay thế theo vòng đời
 
-Bốn trường hợp tách bạch: **A** tác giả xóa bài từng công khai (PUB-04); **B** tác giả chuyển riêng tư; **C** admin gỡ cả bài vì vi phạm; **D** chưa từng công khai. **11/11/2026:** B của bài **đang công khai** để lại trang **“Nội dung đã được ẩn”** ở URL cũ cùng bình luận đủ điều kiện (PUB-07); xóa từ trang đã ẩn giữ bình luận như A. C và D trả không tìm thấy. **30/11/2026 ([#690](https://github.com/loveoverflowcom/vink/issues/690)):** không còn lệnh tạo C; C chỉ còn ở dữ liệu `removed` có sẵn và vẫn trả không tìm thấy. Kiểm duyệt bác bản đang đăng thì URL cũ theo O-17@r2, tác phẩm vẫn thuộc tác giả (PUB-08)
+Các trường hợp ở URL cũ tách bạch: **A** tác giả xóa bài đang công khai hoặc đang ở trang ẩn (PUB-04): trang thay thế và nhận xét đủ điều kiện. **B** tác giả chuyển “Chỉ mình tôi” bài đang công khai (PUB-07): trang “Nội dung đã được ẩn” và nhận xét đủ điều kiện. **C** dữ liệu `removed` có sẵn và **D** bài chưa từng công khai, kể cả khi tác giả xóa: không tìm thấy. Kiểm duyệt thu hồi xuất bản bản đang công khai: trang thu hồi theo O-17@r2, tác phẩm vẫn thuộc tác giả (PUB-08)
 
-- **Nghiệm thu** — C/D: URL cũ trả không tìm thấy, không trả bình luận, kể cả với link/thông báo cũ. A/B: không tiêu đề, thân bài, preview hay listing. Preview/trích dẫn do hệ thống sinh từ bài không còn đọc được; chữ người khác tự viết trong bình luận không bị thu hồi hàng loạt
-- **Đề xuất UX và dữ liệu** — Quyền ghi trên trang thay thế/trang ẩn: không ghi mới (O-03). Thay luật cũ “B ẩn cả thảo luận”
+- **Nghiệm thu** — C/D: URL cũ trả không tìm thấy, không trả bình luận, kể cả với link/thông báo cũ; bản ghi bình luận không bị xóa theo tác phẩm. A/B: không tiêu đề, thân bài, preview hay listing. Preview/trích dẫn do hệ thống sinh từ bài không còn đọc được; chữ người khác tự viết trong bình luận không bị thu hồi hàng loạt
+- **Đề xuất UX và dữ liệu** — Quyền ghi trên trang thay thế, trang ẩn và trang thu hồi: không ghi mới (O-03, O-17@r2). Xóa khi đang ở trang thu hồi: không tìm thấy (đề xuất O-17@r3, `PENDING`)
+- **Mốc truy vết trong nguồn** — B đổi ngày 11/11/2026, thay luật cũ “B ẩn cả thảo luận”. C là “admin gỡ cả bài vì vi phạm” tới ngày 30/11/2026; lệnh này bị bỏ theo [#690](https://github.com/loveoverflowcom/vink/issues/690)
 
 <a name="pub-06"></a>
 
@@ -122,18 +124,19 @@ Gửi duyệt **theo phiên bản**. Tạo, lưu, sửa bài riêng tư không m
 
 ### PUB-07 · Ẩn bài đang công khai
 
-Bài **đang công khai** chuyển “Chỉ mình tôi”: URL cũ chỉ hiện **“Nội dung đã được ẩn”** và bình luận đủ điều kiện; tiêu đề, thân bài, preview rút khỏi mọi đường đọc công khai, tìm kiếm, Khám phá, Đề xuất. Bài chưa từng công khai và bài bị admin gỡ trả không tìm thấy. Công khai lại thay trang ẩn bằng bài; xóa từ trang ẩn để lại trang thay thế của PUB-04. **30/11/2026:** “bị admin gỡ” chỉ còn ở dữ liệu `removed` có sẵn (PUB-08)
+Bài **đang công khai** chuyển “Chỉ mình tôi”: URL cũ chỉ hiện **“Nội dung đã được ẩn”** và bình luận đủ điều kiện; tiêu đề, thân bài, preview rút khỏi mọi đường đọc công khai, tìm kiếm, Khám phá, Đề xuất. Bài chưa từng công khai và dữ liệu `removed` có sẵn trả không tìm thấy. Công khai lại thay trang ẩn bằng bài; xóa từ trang ẩn để lại trang thay thế của PUB-04
 
 - **Nghiệm thu** — Guest mở URL cũ của bài đã ẩn: không tiêu đề/nội dung, thấy bình luận đã duyệt; người viết thấy thêm bình luận chờ/bị từ chối của mình. Ẩn rồi xóa: bình luận vẫn đọc được. Ẩn rồi công khai lại: bài trở lại
 - **Đề xuất UX và dữ liệu** — HTTP `200` kèm `noindex` cho trang ẩn (đề xuất); trang ẩn không hiện tên tác giả, thẻ, hashtag (như O-09)
+- **Mốc truy vết trong nguồn** — “Bài bị admin gỡ” đổi thành dữ liệu `removed` có sẵn ngày 30/11/2026 ([#690](https://github.com/loveoverflowcom/vink/issues/690))
 
 <a name="pub-08"></a>
 
 ### PUB-08 · Tác giả giữ vòng đời tác phẩm, kiểm duyệt chỉ kiểm soát xuất bản
 
-Chỉ tác giả xóa tác phẩm, ở mọi trạng thái đang hoạt động; xóa tài khoản do chủ tài khoản yêu cầu theo DEL. Admin và moderator tác phẩm duyệt hoặc từ chối bản tác giả đã gửi và bác bản đang công khai để thu hồi bản đó (O-17@r2). Không ai ngoài tác giả xóa hay gỡ cả tác phẩm, sửa chữ, đổi audience, gửi duyệt hay công khai thay tác giả. Thu hồi công khai không phải xóa: tác giả giữ tác phẩm, gửi bản mới hoặc phản đối. Kiểm duyệt đọc theo MOD-15
+Chỉ tác giả xóa tác phẩm, ở mọi trạng thái đang hoạt động; xóa tài khoản do chủ tài khoản yêu cầu theo DEL. Admin và moderator tác phẩm duyệt hoặc từ chối xuất bản bản tác giả đã gửi, và thu hồi xuất bản bản đang công khai (O-17@r2). Không ai ngoài tác giả xóa tác phẩm, sửa chữ, đổi audience, gửi duyệt hay công khai thay tác giả. Thu hồi xuất bản không phải xóa: tác giả giữ tác phẩm, gửi bản mới hoặc phản đối. Kiểm duyệt đọc theo MOD-15
 
-- **Nghiệm thu** — Moderator hoặc admin gỡ cả tác phẩm: không có lệnh. Tác giả xóa khi bài là nháp, đang chờ duyệt, đang công khai, ở trang ẩn hay bị gỡ sau kiểm duyệt: URL cũ đúng PUB-04/05 và O-17. Bản công khai bị thu hồi, tác giả gửi bản mới và bản đó được duyệt: bài trở lại. Xóa tài khoản không ghi tác phẩm là admin gỡ
-- **Đề xuất UX và dữ liệu** — Ma trận vai trò × trạng thái, chuyển trạng thái và ma trận liên miền ở [PUB-AUTHORITY-01](author-authority.md). Đề xuất `PENDING`: xóa khi bị gỡ sau kiểm duyệt trả không tìm thấy (O-17@r3), terminal và hộp thoại xóa (O-10@r2), dọn dữ liệu (O-08@r2)
+- **Nghiệm thu** — Moderator hoặc admin xóa tác phẩm: không có lệnh. Tác giả xóa khi bài là nháp, đang chờ duyệt, đang công khai, ở trang ẩn hay bị thu hồi xuất bản: URL cũ đúng PUB-04/05 và O-17. Bản công khai bị thu hồi, tác giả gửi bản mới và bản đó được duyệt: bài trở lại. Xóa tài khoản không ghi tác phẩm là admin gỡ
+- **Đề xuất UX và dữ liệu** — Hành động kiểm duyệt trên tác phẩm gọi là “từ chối xuất bản” và “thu hồi xuất bản”; “gỡ” và “xóa” chỉ dành cho tác giả. Ma trận vai trò × trạng thái, chuyển trạng thái và ma trận liên miền ở [PUB-AUTHORITY-01](author-authority.md). Đề xuất `PENDING`: xóa khi bị thu hồi xuất bản trả không tìm thấy (O-17@r3), terminal và hộp thoại xóa (O-10@r2), dọn dữ liệu (O-08@r2)
 - **Mốc truy vết trong nguồn** — [#690](https://github.com/loveoverflowcom/vink/issues/690) ngày 30/11/2026; registry ADM-03@r2, ADM-09@r2 `PENDING`
 - **Trạng thái trong brief** — PRODUCT_CONFIRMED

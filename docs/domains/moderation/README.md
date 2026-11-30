@@ -114,10 +114,11 @@ AI là luồng duyệt **mặc định**; không mặc định có người tr�
 
 ### MOD-09 · Quyền của trợ lý AI
 
-Trợ lý AI là actor dịch vụ có capability giới hạn, không phải admin hay moderator. **Admin tổng** quản lý quyền kiểm duyệt, xử lý phản đối cuối cùng và vận hành chế độ duyệt tự động; **moderator** quyết định trong phạm vi grant (MOD-11). Quyết định của người (admin hoặc moderator) trên phiên bản đang xét **thắng** callback AI đến muộn hoặc retry; quyết định của phiên bản cũ không áp cho nội dung mới; callback không hồi sinh nội dung đã xóa/bị chặn. Người duyệt không vượt privacy/audit: không quyết định trên bản chỉ lưu riêng, không công khai thay tác giả. **30/11/2026 ([#690](https://github.com/loveoverflowcom/vink/issues/690)):** admin không gỡ cả bài và không đọc nội dung riêng tư theo chức vụ (MOD-13, MOD-15, PUB-08)
+Trợ lý AI là actor dịch vụ có capability giới hạn, không phải admin hay moderator. **Admin tổng** quản lý quyền kiểm duyệt, xử lý phản đối cuối cùng và vận hành chế độ duyệt tự động; **moderator** quyết định trong phạm vi grant (MOD-11). Quyết định của người (admin hoặc moderator) trên phiên bản đang xét **thắng** callback AI đến muộn hoặc retry; quyết định của phiên bản cũ không áp cho nội dung mới; callback không hồi sinh nội dung đã xóa/bị chặn. Người duyệt không vượt privacy/audit: không quyết định trên bản chỉ lưu riêng, không đọc nội dung riêng tư theo chức vụ (MOD-15), không xóa tác phẩm và không công khai thay tác giả (PUB-08)
 
 - **Nghiệm thu** — AI reject tới sau moderator/admin approve cùng revision: không đổi. Duyệt bản không có ý định công khai: không công khai
 - **Đề xuất UX và dữ liệu** — Quyết định lưu actor, căn cứ quyền (admin hoặc grant), lý do bắt buộc, revision/decision version được xét
+- **Mốc truy vết trong nguồn** — Mệnh đề không đọc nội dung riêng tư và không xóa tác phẩm thêm ngày 30/11/2026 ([#690](https://github.com/loveoverflowcom/vink/issues/690))
 
 <a name="mod-10"></a>
 
@@ -150,11 +151,11 @@ Chủ nội dung phản đối quyết định bất lợi của **trợ lý AI 
 
 ### MOD-13 · Can thiệp theo thẩm quyền
 
-**Can thiệp.** Moderator duyệt, từ chối hoặc ghi đè AI trong phạm vi grant, trên bản tác giả đã gửi duyệt; moderator tác phẩm và admin bác bản đang đăng để thu hồi bản đó (URL cũ theo O-17@r2). **30/11/2026:** không ai ngoài tác giả xóa hay gỡ cả bài (PUB-08); thay luật cũ “chỉ admin gỡ cả bài (kết thúc quyền đọc qua URL cũ)”. Moderator bình luận ẩn và khôi phục **đúng bản đã duyệt**; gỡ của người viết và gỡ theo cơ chế cũ vẫn có hiệu lực; khôi phục dùng lại quy tắc hiển thị gốc và phản hồi hiện hành
+**Can thiệp.** Moderator duyệt, từ chối xuất bản hoặc ghi đè AI trong phạm vi grant, trên bản tác giả đã gửi duyệt. Moderator tác phẩm và admin thu hồi xuất bản bản đang công khai; URL cũ theo O-17@r2 và tác phẩm vẫn thuộc tác giả. Không lệnh kiểm duyệt nào xóa tác phẩm (PUB-08). Moderator bình luận ẩn và khôi phục **đúng bản đã duyệt**; gỡ của người viết và gỡ theo cơ chế cũ vẫn có hiệu lực; khôi phục dùng lại quy tắc hiển thị gốc và phản hồi hiện hành
 
-- **Nghiệm thu** — Moderator hoặc admin gỡ cả bài: không có lệnh (thay mã `not_admin` cũ). Ca can thiệp trên bản không phải bản đang công khai: từ chối. Khôi phục sau khi bình luận đổi phiên bản hoặc người viết đã gỡ: từ chối
-- **Đề xuất UX và dữ liệu** — Lý do bắt buộc với từ chối/ẩn/gỡ
-- **Mốc truy vết trong nguồn** — ADM-03@r1; delta [#690](https://github.com/loveoverflowcom/vink/issues/690) ngày 30/11/2026 ở ADM-03@r2 `PENDING`
+- **Nghiệm thu** — Moderator hoặc admin xóa tác phẩm: không có lệnh (thay mã `not_admin` cũ). Thu hồi xuất bản qua ca trên bản không phải bản đang công khai: từ chối. Khôi phục sau khi bình luận đổi phiên bản hoặc người viết đã gỡ: từ chối
+- **Đề xuất UX và dữ liệu** — Lý do bắt buộc với từ chối xuất bản, thu hồi xuất bản, ẩn hoặc gỡ bình luận
+- **Mốc truy vết trong nguồn** — ADM-03@r1. Luật “chỉ admin gỡ cả bài (kết thúc quyền đọc qua URL cũ)” bị bỏ ngày 30/11/2026 ([#690](https://github.com/loveoverflowcom/vink/issues/690)); delta ở ADM-03@r2 `PENDING`
 - **Trạng thái trong brief** — PRODUCT_CONFIRMED
 
 <a name="mod-14"></a>
@@ -170,9 +171,10 @@ Chủ nội dung phản đối quyết định bất lợi của **trợ lý AI 
 
 ### MOD-15 · Phạm vi đọc của kiểm duyệt
 
-**30/11/2026:** bỏ điều tra riêng. Admin, moderator và evaluator không đọc bản nháp, nội dung “Chỉ mình tôi”, bản từng công khai của bài đã riêng tư hay nội dung bài tác giả đã xóa. Kiểm duyệt chỉ đọc bản đang công khai và đúng snapshot tác giả đang chủ động gửi duyệt hoặc phản đối, trong ca hoặc hồ sơ phản đối còn mở, khi người đọc còn quyền đúng capability, phạm vi và không tự né. Mỗi lần đọc kiểm lại các điều kiện đó; lịch sử quyết định giữ ID revision, digest, actor, căn cứ và lý do, không kèm thân bài
+Admin, moderator và evaluator không đọc thân bài theo chức vụ. Kiểm duyệt chỉ đọc: bản đang công khai, như mọi người; đúng snapshot tác giả đang chủ động gửi duyệt, trong ca còn mở, khi người đọc còn quyền đúng capability, phạm vi và không tự né; và khi tác giả chủ động phản đối, chỉ admin có quyền kết luận đọc đúng snapshot của quyết định bị phản đối lúc hồ sơ còn mở. Không đọc bản nháp, nội dung “Chỉ mình tôi”, revision đã bị từ chối khi ca đã đóng, bản từng công khai của bài đã riêng tư, nội dung bài đã xóa hay lịch sử revision khác của tác giả. Mỗi lần đọc kiểm lại các điều kiện; lịch sử quyết định giữ ID revision, digest, actor, căn cứ và mã lý do, không kèm thân bài
 
-- **Nghiệm thu** — Qua ca đã kết luận hoặc đã đóng, đọc một bản không đang công khai; đọc bản bị thu hồi khi không có phản đối mở, bản từng công khai của bài đã riêng tư, bản nháp: từ chối. Tác giả chuyển riêng tư lúc ca đang mở: lần đọc kế tiếp bị từ chối. Admin đọc bản đang bị phản đối khi hồ sơ mở; hồ sơ đóng: từ chối
-- **Đề xuất UX và dữ liệu** — Không hồ sơ điều tra, không quyền đọc hàng loạt, không ngoại lệ theo chức vụ. Thay luật cũ “admin mở hồ sơ, đọc từng lần bản từng công khai của bài đã chuyển riêng tư”. Ma trận ở [PUB-AUTHORITY-01](../publication/author-authority.md#3-phạm-vi-đọc-của-kiểm-duyệt-mod-15)
-- **Mốc truy vết trong nguồn** — Thay ADM-09@r1 (điều tra riêng, 11/11/2026) theo [#690](https://github.com/loveoverflowcom/vink/issues/690) ngày 30/11/2026; registry ADM-09@r2, ADM-10@r2 `PENDING`
+- **Nghiệm thu** — Qua ca đã kết luận hoặc đã đóng, đọc một bản không đang công khai: từ chối. Đọc bản bị thu hồi khi không có phản đối mở, bản từng công khai của bài đã riêng tư, bản nháp: từ chối. Tác giả chuyển riêng tư lúc ca đang mở: lần đọc kế tiếp bị từ chối. Admin đọc snapshot đang bị phản đối khi hồ sơ mở; moderator, hồ sơ đã đóng hoặc revision khác: từ chối
+- **Đề xuất UX và dữ liệu** — Không hồ sơ điều tra, không quyền đọc hàng loạt, không ngoại lệ theo chức vụ. Ma trận ở [PUB-AUTHORITY-01](../publication/author-authority.md#3-phạm-vi-đọc-của-kiểm-duyệt-mod-15)
+- **Bằng chứng cần có** — Mỗi đường đọc của kiểm duyệt (API, CLI, xuất dữ liệu) có negative control cho từng trạng thái bị cấm. Model giữ invariant kiểm quyền đọc theo luật mới; bỏ điều tra riêng không làm giảm độ bao phủ
+- **Mốc truy vết trong nguồn** — Thay điều tra riêng của 11/11/2026 (ADM-09@r1: admin mở hồ sơ, đọc từng lần bản từng công khai của bài đã chuyển riêng tư) theo [#690](https://github.com/loveoverflowcom/vink/issues/690) ngày 30/11/2026; registry ADM-09@r2, ADM-10@r2 `PENDING`
 - **Trạng thái trong brief** — PRODUCT_CONFIRMED

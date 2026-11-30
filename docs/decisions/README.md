@@ -204,8 +204,8 @@ chưa phải signoff đúng revision/SHA-256.
 [ADM-09@r2](proposals/moderation/ADM-09.r2.toml) thay điều tra riêng bằng phạm vi đọc của kiểm duyệt và
 [ADM-10@r2](proposals/moderation/ADM-10.r2.toml) bỏ mệnh đề điều tra. Ba proposal
 [O-08@r2](proposals/publication/O-08.r2.toml), [O-10@r2](proposals/publication/O-10.r2.toml) và
-[O-17@r3](proposals/publication/O-17.r3.toml) đề xuất retention, khôi phục và xóa khi bản công khai
-bị thu hồi. Cả sáu revision `PENDING`; revision cũ vẫn hiện hành. [Ma trận và hợp đồng](../domains/publication/author-authority.md).
+[O-17@r3](proposals/publication/O-17.r3.toml) đề xuất retention, khôi phục, câu thông báo “thu hồi xuất bản”
+và xóa khi bản công khai bị thu hồi. Cả sáu revision `PENDING`; revision cũ vẫn hiện hành. [Ma trận và hợp đồng](../domains/publication/author-authority.md).
 
 ## Tra cứu theo phạm vi công việc
 

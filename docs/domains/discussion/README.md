@@ -130,7 +130,8 @@ Người viết sửa bình luận/phản hồi **của chính mình**; tác gi�
 
 ### COM-11 · Bình luận trên trang thay thế
 
-Trên trang ẩn (PUB-07) hoặc trang thay thế sau khi tác giả xóa (PUB-04), phần bình luận cho đọc, xử lý ca đã gửi và cho người viết tự gỡ. Chặn bình luận, phản hồi, bản sửa và tương tác mới. Kiểm duyệt bình luận dùng snapshot bình luận và giữ kín thân bài. Khi công khai lại, thông báo cho tác giả bài chỉ áp dụng với sự kiện mới sau lúc công khai, bỏ qua sự kiện phát sinh lúc ẩn. **30/11/2026 ([#690](https://github.com/loveoverflowcom/vink/issues/690)):** trang bị gỡ sau kiểm duyệt (O-17@r2) áp cùng quyền đọc và ghi. Trang ở URL cũ trả không tìm thấy thì không đọc, không ghi; bản ghi bình luận vẫn giữ
+Trên trang ẩn (PUB-07), trang thay thế sau khi tác giả xóa (PUB-04) hoặc trang thu hồi xuất bản (O-17@r2), phần bình luận cho đọc, xử lý ca đã gửi và cho người viết tự gỡ. Chặn bình luận, phản hồi, bản sửa và tương tác mới. Kiểm duyệt bình luận dùng snapshot bình luận và giữ kín thân bài. Khi công khai lại, thông báo cho tác giả bài chỉ áp dụng với sự kiện mới sau lúc công khai, bỏ qua sự kiện phát sinh lúc ẩn. URL cũ trả không tìm thấy thì không đọc, không ghi; bản ghi bình luận không bị xóa theo tác phẩm
 
 - **Nghiệm thu** — Gửi bình luận trên trang ẩn: `hidden_read_only`. Bình luận gửi trước khi ẩn, được duyệt lúc ẩn: hiện, không thông báo tác giả sau khi công khai lại
 - **Đề xuất UX và dữ liệu** — Ngữ cảnh evaluator của bình luận không chứa thân bài khi bài không công khai
+- **Mốc truy vết trong nguồn** — Trang thu hồi xuất bản (O-17@r2, 12/11/2026) và ca không tìm thấy thêm ngày 30/11/2026 ([#690](https://github.com/loveoverflowcom/vink/issues/690))

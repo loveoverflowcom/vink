@@ -147,7 +147,7 @@ không ghi nội dung bài hay secret. `/health/ready` của App giữ `ai_moder
 
 **Rủi ro đã nhận:** mọi nội dung qua validation có thể lên công khai, kể cả spam hoặc vi phạm.
 Đường can thiệp hiện có: admin dừng tự động, `manual`, moderator/admin bác bản đang đăng (MOD-13).
-Không có lệnh admin gỡ cả bài (PUB-08, 30/11/2026). Không trình bày kết quả mock là AI đã kiểm duyệt.
+Kiểm duyệt không có lệnh xóa tác phẩm (PUB-08, 30/11/2026). Không trình bày kết quả mock là AI đã kiểm duyệt.
 
 ## 4. HTTP API (`no-store`)
 

@@ -219,12 +219,15 @@ có PRD, đặc tả và registry; không code, migration hay UI.
 
 | Quyết định | ID canonical | Luật cũ | Luật mới hoặc đề xuất | Trạng thái registry |
 | --- | --- | --- | --- | --- |
-| Can thiệp | MOD-13, PUB-05, PUB-08 | Chỉ admin gỡ cả bài, kết thúc quyền đọc qua URL cũ | Moderator `works` và admin thu hồi bản đang công khai; không ai ngoài tác giả xóa hay gỡ cả bài | `ADM-03@r2` `PENDING` |
-| Điều tra riêng | MOD-15 | Admin mở hồ sơ, đọc từng lần bản từng công khai của bài đã riêng tư | Bỏ. Kiểm duyệt chỉ đọc bản đang công khai và snapshot tác giả đang gửi duyệt hoặc phản đối trong ca/hồ sơ mở | `ADM-09@r2` `PENDING` |
+| Can thiệp | MOD-13, PUB-05, PUB-08 | Chỉ admin gỡ cả bài, kết thúc quyền đọc qua URL cũ | Moderator `works` và admin thu hồi xuất bản bản đang công khai; không ai ngoài tác giả xóa tác phẩm | `ADM-03@r2` `PENDING` |
+| Điều tra riêng | MOD-15 | Admin mở hồ sơ, đọc từng lần bản từng công khai của bài đã riêng tư | Bỏ. Kiểm duyệt chỉ đọc bản đang công khai và snapshot tác giả đang gửi duyệt trong ca mở; snapshot đang bị phản đối chỉ admin đọc, khi hồ sơ mở | `ADM-09@r2` `PENDING` |
 | Mặc định và phạm vi | MOD-12, MOD-15 | “Quyền điều tra theo từng lần đọc” | Bỏ mệnh đề đó, giữ phần còn lại | `ADM-10@r2` `PENDING` |
-| Retention sau khi tác giả xóa | PUB-03/04, DEL-08 | `OPEN`, baseline không purge | Đề xuất: hàng rào ngay, dọn dữ liệu chính ≤ 30 ngày, giữ audit tối thiểu không nội dung | `O-08@r2` `PENDING`; `O-08@r1` vẫn `OPEN` |
-| Khôi phục | PUB-03/04 | `OPEN`, baseline terminal | Đề xuất: tác giả xóa là terminal; thu hồi công khai không terminal; hộp thoại xóa không xác thực lại | `O-10@r2` `PENDING`; `O-10@r1` vẫn `OPEN` |
-| Xóa khi bản công khai bị thu hồi | PUB-05, COM-11 | `O-17@r2` không nêu | Đề xuất: URL cũ không tìm thấy, ghi tác giả xóa, không ghi admin gỡ | `O-17@r3` `PENDING`; `O-17@r2` vẫn hiện hành |
+| Retention sau khi tác giả xóa | PUB-03/04, DEL-08 | `OPEN`, baseline không purge | Đề xuất: hàng rào ngay, dọn ngay khi khả thi và chậm nhất 30 ngày, kể cả bản sao trong lời nhắn, payload job và log; giữ audit tối thiểu không nội dung | `O-08@r2` `PENDING`; `O-08@r1` vẫn `OPEN` |
+| Khôi phục | PUB-03/04 | `OPEN`, baseline terminal | Đề xuất: tác giả xóa là terminal, không thùng rác hay hoàn tác; `removed` cũ giữ legacy trừ khi có bằng chứng nguyên nhân; thu hồi xuất bản không terminal; hộp thoại xóa không xác thực lại | `O-10@r2` `PENDING`; `O-10@r1` vẫn `OPEN` |
+| Trang thu hồi và xóa khi bản công khai bị thu hồi | PUB-05, COM-11 | `O-17@r2`: “Bản này đã bị gỡ sau khi kiểm duyệt.”; xóa không nêu | Đề xuất: câu “Bản công khai đã bị thu hồi sau kiểm duyệt.”; xóa thì URL cũ không tìm thấy, ghi tác giả xóa, bản ghi nhận xét giữ nguyên | `O-17@r3` `PENDING`; `O-17@r2` vẫn hiện hành |
 
-`O-18@r1` (thời hạn grant và hồ sơ điều tra) vẫn `OPEN`; phần hồ sơ điều tra không còn đối tượng.
+Thuật ngữ theo review [PR #697](https://github.com/loveoverflowcom/vink/pull/697): hành động kiểm duyệt trên tác phẩm là
+“từ chối xuất bản” và “thu hồi xuất bản”; “gỡ” và “xóa” tác phẩm chỉ dành cho tác giả. Identifier nội
+bộ như `ReviewWithdrawn` giữ nguyên. `O-18@r1` (thời hạn grant và hồ sơ điều tra) vẫn `OPEN`; phần hồ sơ
+điều tra không còn đối tượng.
 Chi tiết, ma trận và bàn giao cho #691/#692: [PUB-AUTHORITY-01](../domains/publication/author-authority.md).

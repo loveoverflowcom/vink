@@ -106,8 +106,9 @@ Username và email có thể được dùng cho đăng ký mới, với account/
 
 ### DEL-04 · Xóa tác phẩm và bản nháp
 
-Xóa tác phẩm, bản nháp, lịch sử chỉnh sửa và nội dung/ảnh thuộc sở hữu. Bài công khai về trang thay thế theo Publication. Bài bị kiểm duyệt gỡ giữ disposition chặt hơn. **30/11/2026 ([#690](https://github.com/loveoverflowcom/vink/issues/690)):** “bị kiểm duyệt gỡ” là bài có bản công khai bị thu hồi (O-17@r2) hoặc dữ liệu `removed` có sẵn; URL cũ không tìm thấy. Tác phẩm được ghi là xóa theo yêu cầu chủ tài khoản, không phải admin gỡ (PUB-08).
+Xóa tác phẩm, bản nháp, lịch sử chỉnh sửa và nội dung/ảnh thuộc sở hữu. Bài công khai về trang thay thế theo Publication. Bài bị kiểm duyệt thu hồi xuất bản (O-17@r2) và dữ liệu `removed` có sẵn giữ disposition chặt hơn: URL cũ không tìm thấy. Tác phẩm được ghi là xóa theo yêu cầu chủ tài khoản, không phải admin gỡ (PUB-08).
 
+- **Mốc truy vết trong nguồn** — Câu “Bài bị kiểm duyệt gỡ giữ disposition chặt hơn” của 26/11/2026 được diễn giải theo [#690](https://github.com/loveoverflowcom/vink/issues/690) ngày 30/11/2026
 
 <a name="del-05"></a>
 

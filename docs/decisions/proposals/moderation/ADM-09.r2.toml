@@ -11,21 +11,23 @@ kind = "product"
 domain = "moderation"
 title = "Phạm vi đọc của kiểm duyệt (bỏ điều tra riêng)"
 resolution = """
-Bỏ quyền điều tra riêng của ADM-09@r1. Admin, moderator và evaluator không có quyền theo chức vụ để đọc bản nháp, revision chưa gửi duyệt, nội dung “Chỉ mình tôi”, revision từng công khai của tác phẩm đã chuyển riêng tư hay nội dung tác phẩm tác giả đã xóa.
+Bỏ quyền điều tra riêng của ADM-09@r1. Admin, moderator và evaluator không có quyền theo chức vụ để đọc bản nháp, revision chưa gửi duyệt, nội dung “Chỉ mình tôi”, revision từng công khai của tác phẩm đã chuyển riêng tư, revision đã bị từ chối khi ca đã đóng hay nội dung tác phẩm tác giả đã xóa.
 
-Kiểm duyệt chỉ đọc:
+Kiểm duyệt chỉ đọc thân bài trong ba trường hợp:
 1. Revision đang công khai, theo đúng quyền đọc công khai của mọi người.
-2. Đúng snapshot tác giả đang chủ động gửi duyệt hoặc phản đối, trong ca hoặc hồ sơ phản đối còn mở, khi người đọc còn quyền đúng capability và phạm vi, không phải tự né. Evaluator chỉ nhận snapshot của đúng lượt gửi duyệt (MOD-05).
+2. Đúng snapshot tác giả đang chủ động gửi duyệt, trong ca còn mở, khi moderator hoặc admin còn quyền đúng capability và phạm vi, không phải tự né. Evaluator chỉ nhận snapshot của job mở (MOD-05).
+3. Khi tác giả chủ động phản đối và hồ sơ còn mở: chỉ admin có quyền kết luận phản đối đọc đúng snapshot của quyết định bị phản đối, không đọc revision khác hay lịch sử revision của tác giả.
 
-Tác giả chuyển riêng tư, xóa tác phẩm, rút ý định công khai, ca hoặc hồ sơ đóng, hay người đọc mất quyền đều chấm dứt quyền đọc ở lần kiểm kế tiếp. Việc một snapshot từng công khai hoặc từng được gửi duyệt không mở lại quyền đọc. Lịch sử quyết định giữ ID revision, digest, policy, actor, căn cứ quyền và lý do, không kèm thân bài. Hồ sơ điều tra không được mở hay đọc tiếp sau ngày 30/11/2026.
+Tác giả chuyển riêng tư, xóa tác phẩm, rút ý định công khai, ca hoặc hồ sơ đóng, hay người đọc mất quyền đều chấm dứt quyền đọc ở lần kiểm kế tiếp. Việc một snapshot từng công khai hoặc từng được gửi duyệt không mở lại quyền đọc. Không đường đọc nào (API, CLI, xuất dữ liệu, log hay bản sao lưu) là ngoại lệ cho kiểm duyệt. Lịch sử quyết định giữ ID revision, digest, policy, actor, căn cứ quyền và mã lý do, không kèm thân bài. Hồ sơ điều tra không được mở hay đọc tiếp sau ngày 30/11/2026.
 """
 rationale = """
-Chủ sản phẩm đổi hướng ngày 30/11/2026 trong https://github.com/loveoverflowcom/vink/issues/690: “Tôi có chút thay đổi, vì mục đích kiểm duyệt chỉ là không cho công khai, nên admin sẽ không trực tiếp đọc bài riêng tư / chỉ mình tôi của tác giả , mà chỉ ngăn công khai, xuất bản là được. Quyền gỡ là quyền của tác giả”. Mục đích kiểm duyệt là chặn công khai, nên quyền đọc chỉ cần tới thứ đang hoặc sắp công khai theo ý định hiện hành của tác giả. Revision này thay toàn bộ ADM-09@r1. Lời trích xác nhận hướng sản phẩm, chưa phải signoff đúng revision/SHA-256; revision giữ PENDING tới khi có signoff theo VDR-DECISION-SIGNOFF@r1.
+Chủ sản phẩm đổi hướng ngày 30/11/2026 trong https://github.com/loveoverflowcom/vink/issues/690: “Tôi có chút thay đổi, vì mục đích kiểm duyệt chỉ là không cho công khai, nên admin sẽ không trực tiếp đọc bài riêng tư / chỉ mình tôi của tác giả , mà chỉ ngăn công khai, xuất bản là được. Quyền gỡ là quyền của tác giả”. Mục đích kiểm duyệt là chặn công khai, nên quyền đọc chỉ cần tới thứ đang công khai hoặc đang được chính tác giả đưa ra xét. Review PR https://github.com/loveoverflowcom/vink/pull/697 đồng ý phương án chặt và yêu cầu nêu rõ chỉ admin đọc snapshot đang bị phản đối. Revision này thay toàn bộ ADM-09@r1. Lời trích xác nhận hướng sản phẩm, chưa phải signoff đúng revision/SHA-256; revision giữ PENDING tới khi có signoff theo VDR-DECISION-SIGNOFF@r1.
 """
 requires = ["VDR-DECISION-SIGNOFF@r1"]
 related_ids = [
     "MOD-05",
     "MOD-09",
+    "MOD-10",
     "MOD-15",
     "PUB-08",
 ]

@@ -11,7 +11,7 @@ tiền tố `PRODUCT-DECISIONS-20261110-`. [Cách đọc registry](../../../../d
   audience, quyết định kiểm duyệt và ý định công khai của đúng revision/generation.
   [PRD §14.1](../../../../docs/product/requirements.md#141-audience-xuất-bản-và-xóa-aud-pub) · [Publication core](../../../../docs/domains/publication/core.md)
 - Khi URL cũ được mở, xác định tác giả đã ẩn hoặc xóa bài từng công khai, hay người duyệt bác
-  revision đang đăng. Từ 30/11/2026 admin không gỡ cả bài; `removed` chỉ còn ở dữ liệu có sẵn (PUB-08). `O-17@r2` đã chốt trang giữ tên tác giả và bình
+  revision đang đăng. Từ 30/11/2026 kiểm duyệt chỉ thu hồi xuất bản, không xóa tác phẩm; `removed` chỉ còn ở dữ liệu có sẵn (PUB-08). `O-17@r2` đã chốt trang giữ tên tác giả và bình
   luận đủ điều kiện khi moderator hoặc admin bác revision đang đăng. Trang tác giả tự ẩn giữ
   bình luận đủ điều kiện và ẩn cả tên tác giả. Tra hành vi HTTP riêng cho publication và Reader.
   [Signoff O-17@r2](../../../../docs/decisions/signoffs/publication/O-17.r2.toml) · [Hành vi ở URL cũ](../../../../docs/domains/moderation/implementation.md#5-trang-ở-url-cũ-o-17r2)
