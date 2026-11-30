@@ -508,55 +508,49 @@ const DISCUSSION_REGION_CLASS: &str = "vk-discussion grid min-w-0 gap-vk-3 [marg
 #[component]
 fn LinkedComment(work_id: String, comment: String) -> impl IntoView {
     let show_all = format!("/tac-pham/{work_id}#feedback-heading");
-    let data = LocalResource::new({
-        let comment = comment.clone();
-        move || {
-            let (work, comment) = (work_id.clone(), comment.clone());
-            async move {
-                #[cfg(feature = "browser")]
-                {
-                    api::linked_public_comment(&work, &comment).await
-                }
-                #[cfg(not(feature = "browser"))]
-                {
-                    let _ = (work, comment);
-                    Err::<crate::contract::PublicRootThread, _>(ApiError::NotFound)
-                }
-            }
-        }
-    });
+    #[cfg(feature = "browser")]
     let anchor = format!("comment-{comment}");
+    #[cfg(feature = "browser")]
+    let data = LocalResource::new(move || {
+        let (work, comment) = (work_id.clone(), comment.clone());
+        async move { api::linked_public_comment(&work, &comment).await }
+    });
+    #[cfg(not(feature = "browser"))]
+    let _ = comment;
+
     view! {
         <section id="feedback-region" class=DISCUSSION_REGION_CLASS aria-labelledby="feedback-heading">
             <Heading level=HeadingLevel::H2 role=TypeRole::Title id="feedback-heading" attr:tabindex="-1">"Nhận xét"</Heading>
-            <Suspense fallback=|| view! { <crate::ui::PendingRead label="Đang mở nhận xét…" /> }>
-                {move || {
-                    let anchor = anchor.clone();
-                    data.get().map(|result| match result {
+            {move || {
+                // A direct SSR entry and hydration both start with this loading view.
+                // Only the browser reads the linked projection, so it needs no SSR Suspense marker.
+                #[cfg(feature = "browser")]
+                if let Some(result) = data.map(Clone::clone) {
+                    return match result {
                         Ok(root) => {
                             let root = crate::contract::RootThread::from(root);
                             let facts = adapters::discussion_thread(&root, &root.preview);
-                            #[cfg(feature = "browser")]
-                            super::focus_recovery(anchor);
-                            #[cfg(not(feature = "browser"))]
-                            let _ = anchor;
+                            super::focus_recovery(anchor.clone());
                             view! {
                                 <DiscussionThread markdown_body=crate::document::render_comment facts=Signal::stored(facts) read_only=Signal::stored(true)
                                     on_reply=Callback::new(|_: String| {}) on_remove=Callback::new(|_: String| {}) />
                             }.into_any()
                         }
                         Err(error) if !can_retry_discussion_read(&error) => {
-                            #[cfg(feature = "browser")]
                             super::focus_recovery("feedback-heading");
                             view! { <p role="status">"Nhận xét này không còn khả dụng."</p> }.into_any()
                         }
                         Err(_) => view! {
                             <p role="alert">"Chưa mở được nhận xét."</p>
-                            <DiscussionLoadRetry on_retry=Callback::new(move |()| data.refetch()) />
+                            <DiscussionLoadRetry on_retry=Callback::new(move |()| {
+                                data.set(None);
+                                data.refetch();
+                            }) />
                         }.into_any(),
-                    })
-                }}
-            </Suspense>
+                    };
+                }
+                view! { <crate::ui::PendingRead label="Đang mở nhận xét…" /> }.into_any()
+            }}
             <a class=ButtonVariant::Tonal.classes() href=show_all>"Xem toàn bộ nhận xét"</a>
         </section>
     }
