@@ -129,4 +129,4 @@ vẫn đi qua các owner hiện tại.
 
 ### Đọc và soạn Markdown
 
-API vẫn chia public và own theo scope. Nhận xét plain hiển thị nguyên văn. Markdown dùng AST của Reader với heading thu gọn, alt ảnh, URL allowlist và fallback literal cho lồng quá sâu. Chuỗi HTML là text node. Ô soạn gốc và phản hồi sở hữu native fallback và nâng cấp qua nút Định dạng khi nháp còn mới. DiscussionController giữ snapshot, key và format qua retry. Đổi người dùng hủy view cùng lịch sử undo.
+API vẫn chia public và own theo scope. Nhận xét plain hiển thị nguyên văn. Markdown dùng AST của Reader với heading thu gọn, alt ảnh, URL allowlist và fallback literal cho lồng quá sâu. Chuỗi HTML là text node. Ô soạn gốc và phản hồi có native fallback; Aa hoặc vùng chọn mở công cụ định dạng. Nháp mới chưa chỉnh có thể nâng cấp sang Comment preset, còn phiên native đã chỉnh giữ node và dùng cùng lệnh Markdown. DiscussionController giữ snapshot, key và format qua retry. Đổi người dùng hủy view cùng lịch sử undo.

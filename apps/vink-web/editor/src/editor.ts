@@ -144,6 +144,7 @@ export function createEditor(host: HTMLElement, options: EditorOptions): EditorH
         preset === 'comment' ? keymap.of([
           {key: 'Mod-b', run: () => applyInlineFormat(handle, 'bold')},
           {key: 'Mod-i', run: () => applyInlineFormat(handle, 'italic')},
+          {key: 'Mod-k', run: () => applyInlineFormat(handle, 'link')},
         ]) : [],
         keymap.of([{ key: 'Enter', run: insertNewline }, ...defaultKeymap, ...historyKeymap]),
         EditorView.lineWrapping,

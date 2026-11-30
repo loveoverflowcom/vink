@@ -32,7 +32,7 @@ export async function richDiscussion(page,{args,check,rootId,workId,browserConte
       await page.key('z',page.mod);
       await page.waitFor("document.querySelector('#root-composer').value===''",'undo '+kind);
     }
-    for (const [key, markers] of [['b', '****'], ['i', '**']]) {
+    for (const [key, markers] of [['b', '****'], ['i', '**'], ['k', '[]()']]) {
       await page.key(key, page.mod);
       check(await source(root) === markers, 'keyboard shortcut ' + key);
       await page.key('z', page.mod);
