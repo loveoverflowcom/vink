@@ -93,7 +93,7 @@ export async function discoveryReading(page, { args, check, textContrast }) {
   await submit('không có tác phẩm này #100');
   await page.waitFor("document.querySelector('[data-testid=public-no-results]')", 'real no-results');
   check(await page.eval("document.querySelectorAll('#public-results [role=status]').length===1 && document.querySelector('.vk-empty-state__title').textContent==='Không tìm thấy tác phẩm' && document.querySelector('.vk-empty-state__message').textContent==='Thử một từ khóa khác.'"), '#621 query miss offers one concise status without redundant 0-count');
-  check(await page.eval("!!document.querySelector('#clear-public-search') && !document.querySelector('#public-results [aria-label=\"Xóa tìm kiếm\"]') && document.querySelector('#find-authors-for-query')?.textContent.trim()==='Tìm tác giả' && new URL(document.querySelector('#find-authors-for-query').href).searchParams.get('search')==='authors' && new URL(document.querySelector('#find-authors-for-query').href).searchParams.get('q')==='không có tác phẩm này #100'"), '#621 X is the clear action and the concise author link carries q');
+  check(await page.eval("!!document.querySelector('#clear-public-search') && !document.querySelector('#public-results a') && new URL(location.href).searchParams.get('q')==='không có tác phẩm này #100'"), '#713 plain query miss keeps q and the dock X without an extra action');
   await page.waitFor("document.querySelector('.vk-empty-state__art')?.complete", '#258 empty artwork completes');
   check(await page.eval(`(async () => {
     const art = document.querySelector('.vk-empty-state__art'); await art.decode();
@@ -106,12 +106,12 @@ export async function discoveryReading(page, { args, check, textContrast }) {
       performance.getEntriesByType('resource').filter(r => r.name.includes('/pkg/empty/')).length === 1;
   })()`), '#258 actual WebP decode, one image request, HTML status and named focus landmark');
   await page.waitFor("document.activeElement?.id==='community-stream'", '#258 submitted search focuses the named landmark');
-  await page.key('Tab');
+  await page.key('Tab', 8);
   check(await page.eval(`(() => {
-    const link=document.querySelector('#find-authors-for-query'), style=getComputedStyle(link);
-    return document.activeElement===link && link.matches(':focus-visible') &&
+    const chip=document.querySelector('#search-scope-authors'), style=getComputedStyle(chip);
+    return document.activeElement===chip && chip.matches(':focus-visible') &&
       style.outlineStyle!=='none' && parseFloat(style.outlineWidth)>0;
-  })()`), '#258 keyboard reaches recovery after the landmark with a visible focus ring');
+  })()`), '#713 keyboard reaches the scope chip with a visible focus ring');
   const emptyMatrix = async surface => {
   for (const theme of ['light','dark']) for (const width of [320,390,834,1440]) for (const scale of [100,150,200]) {
     await page.viewport(width);
@@ -126,7 +126,7 @@ export async function discoveryReading(page, { args, check, textContrast }) {
       const tools=document.querySelector('#explore > .vk-explore__top').getBoundingClientRect();
       return {width:r.width, height:r.height, font:getComputedStyle(message).fontSize,
         overflow:document.documentElement.scrollWidth-innerWidth,
-        order:r.bottom<=m.top && m.bottom<=document.querySelector('.vk-empty-state__actions').getBoundingClientRect().top,
+        order:r.bottom<=m.top && !document.querySelector('.vk-empty-state__actions a'),
         centerX:(r.left + r.right - tools.left - tools.right)/2,
         centerY:(state.top + state.bottom - region.top - region.bottom)/2};
     })()`);
@@ -369,8 +369,8 @@ export async function discoveryReading(page, { args, check, textContrast }) {
     const nav=document.querySelector('#bottom-navigation'), close=document.querySelector('#close-public-search'),
       sub=document.querySelector('#public-search button[type=submit]'), st=document.querySelector('#public-results > .vk-public-scope');
     return getComputedStyle(nav).display==='none' && close.getClientRects().length>0 &&
-      getComputedStyle(sub).display==='none' && st.getClientRects().length>0 && /^[0-9]+ tác phẩm$/.test(st.textContent.trim());
-  })()`), '#308 r1 mobile open search hides bottom nav & submit icon, shows back & result count');
+      getComputedStyle(sub).display==='none' && st.classList.contains('vk-ui-visually-hidden');
+  })()`), '#308 r1 mobile open search hides bottom nav & submit icon, shows Back and hides the page count');
   await page.capture('discovery-mobile-search-open', { boundary: 'real-public-api', scenario: 'r1-mobile-search' });
   await page.eval("document.querySelector('#public-query').dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true}))");
   await page.key('Escape');
@@ -399,8 +399,8 @@ export async function discoveryReading(page, { args, check, textContrast }) {
   check(await page.eval(`(() => {
     const excerptMarks = document.querySelectorAll('.vk-public-row__excerpt mark');
     const st = document.querySelector('#public-results > .vk-public-scope');
-    return excerptMarks.length === 0 && st.getClientRects().length > 0 && /^[0-9]+ tác phẩm$/.test(st.textContent.trim());
-  })()`), '#308 r1 never highlights inside excerpt and shows result count on mobile search');
+    return excerptMarks.length === 0 && st.classList.contains('vk-ui-visually-hidden') && st.getAttribute('role') === 'status';
+  })()`), '#308 r1 never highlights inside excerpt and keeps a screen reader status on mobile search');
   await page.waitFor("document.querySelector('#open-tag-filters')", 'catalog for the applied query');
   await page.click('#open-tag-filters');
   const choices = await page.eval(`[...document.querySelectorAll('#modal-tag-form fieldset')].map(group => {
@@ -921,8 +921,8 @@ async function emptyRefreshFocus(page, {args, check}) {
   await page.send('Fetch.enable', {patterns:[{urlPattern:args.base+'/api/v1/works*', requestStage:'Request'}]});
   try {
     await page.eval(`(() => {
-      const recovery = document.querySelector('#find-authors-for-query');
-      window.__empty258 = { recovery, art: document.querySelector('.vk-empty-state__art'), now: performance.now.bind(performance) };
+      const recovery = document.querySelector('#clear-public-search');
+      window.__empty258 = { recovery, now: performance.now.bind(performance) };
       recovery.focus();
       performance.now = () => window.__empty258.now() + 121000;
       window.dispatchEvent(new Event('focus'));
@@ -931,11 +931,11 @@ async function emptyRefreshFocus(page, {args, check}) {
     while (!held.length && Date.now()<deadline) await new Promise(resolve=>setTimeout(resolve, 25));
     check(held.length===1, '#258 empty revalidation is actually held');
     await page.waitFor("document.querySelector('#public-collection').dataset.refreshing==='true'", '#258 retained empty refreshing');
-    const stable = () => page.eval(`document.querySelector('#find-authors-for-query')===window.__empty258.recovery &&
-      document.activeElement===window.__empty258.recovery && document.querySelector('.vk-empty-state__art')===window.__empty258.art &&
-      document.querySelector('.vk-empty-state__message').textContent==='Kết quả này là bản đã tải.' &&
+    const stable = () => page.eval(`document.querySelector('#clear-public-search')===window.__empty258.recovery &&
+      document.activeElement===window.__empty258.recovery && !document.querySelector('[data-testid=public-no-results]') &&
+      document.querySelector('[data-testid=public-retained-empty]').textContent==='Bản đã tải chưa có tác phẩm.'  &&
       document.querySelectorAll('#public-results [role=status]').length===1`);
-    check(await stable(), '#258 retained empty refresh preserves recovery focus, artwork node and one qualified status');
+    check(await stable(), '#258 retained empty refresh preserves X focus and one qualified status');
     await page.send('Fetch.fulfillRequest', {requestId:held.shift(), responseCode:503,
       responseHeaders:[{name:'Content-Type',value:'application/json'},{name:'Retry-After',value:'30'}],
       body:Buffer.from(JSON.stringify({error:{code:'dependency_unavailable'}})).toString('base64')});
@@ -968,6 +968,15 @@ async function unifiedSearch(page, { args, check, textContrast }) {
     && html.includes('search-author-mau-kiem-thu-1') && html.includes('search-author-mau-kiem-thu-2')
     && html.indexOf('work-search-results-heading') < html.indexOf('author-search-results-heading'),
     '#677 SSR emits both groups in works-first order');
+  check(!html.includes('Xem tất cả tác phẩm') && !html.includes('Xem tất cả tác giả')
+    && html.includes('id="search-more-works"') && !html.includes('id="search-more-authors"')
+    && html.includes('vk-public-scope vk-ui-visually-hidden'), '#713 mixed SSR has only the non-exhausted continuation and hides the work count');
+  const missing = '713-no-such-match';
+  const miss = await fetch(base + '/?search=all&q=' + missing);
+  const missHtml = await miss.text();
+  check(miss.status === 200 && (missHtml.match(/data-testid="search-all-no-results"/g) || []).length === 1
+    && missHtml.includes('Không tìm thấy kết quả') && !missHtml.includes('id="author-search-empty"'),
+    '#713 SSR confirms one global miss only when both sources are empty');
   await page.goto(base + '/');
   await page.waitFor(ready, 'Search SSR hydration');
   check(await page.eval("!document.querySelector('#explore-mode-authors,#explore-mode-ranking,#explore-mode-following')"),
@@ -1027,7 +1036,16 @@ async function unifiedSearch(page, { args, check, textContrast }) {
     await page.eval('history.forward()');
     await page.waitFor(`${qs('search')} === 'authors'`, 'Forward returns to Authors with q');
     await page.click(allLink);
-    await page.waitFor(`${qs('search')} === 'all' && document.querySelector('#public-results .vk-public-row')`, 'Search All after history');
+    await page.waitFor(`${qs('search')} === 'all' && document.querySelector('#search-more-works')`,
+      '#713 continuation is available after Search All revalidation');
+    check(await page.eval(`(() => {
+      const more = document.querySelector('#search-more-works');
+      const params = new URL(more.href).searchParams;
+      return document.querySelectorAll('#public-results .vk-public-row').length === 4 &&
+        Boolean(more.compareDocumentPosition(document.querySelector('.vk-public-row:last-child')) & Node.DOCUMENT_POSITION_PRECEDING) &&
+        params.get('q') === 'kiem thu' && params.get('search') === 'works' && !params.has('cursor') &&
+        !document.querySelector('#search-more-authors');
+    })()`), '#713 grouped works continuation follows the four rows and enters the same query');
     await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
     for (const [width, theme, size] of [[320, 'light', 200], [390, 'dark', 200], [834, 'dark', 100], [1440, 'light', 100]]) {
       await page.viewport(width, 850);
@@ -1042,6 +1060,25 @@ async function unifiedSearch(page, { args, check, textContrast }) {
       await textContrast(page, theme, 'Search R1 scopes', [allLink, workLink, authorLink]);
       await page.capture(`search-r1-${width}-${theme}-${size}`, { boundary: 'real App + scratch PostgreSQL', scenario: 'search-r1' });
     }
+    await page.eval("document.querySelector('#public-query').focus(); document.querySelector('#public-query').select()");
+    await page.send('Input.insertText', {text: missing});
+    const heldMiss = await holdAnswer(page, 'GET', '/api/v1/authors');
+    await page.key('Enter');
+    check(await heldMiss.held() === 200, '#713 empty author response reaches the real provider');
+    await page.waitFor("document.querySelector('#public-results') && document.querySelector('#author-search-loading')",
+      '#713 only works ready during delayed author miss');
+    check(await page.eval("!document.querySelector('[data-testid=search-all-no-results]')"),
+      '#713 works miss alone cannot announce a combined miss');
+    await heldMiss.finish(true, true);
+    await page.waitFor("document.querySelector('#author-search-error')", '#713 failed author response has recovery');
+    check(await page.eval("!document.querySelector('[data-testid=search-all-no-results]')"),
+      '#713 works miss plus author failure is still a failure');
+    await page.click('#author-search-error a');
+    await page.waitFor("document.querySelector('[data-testid=search-all-no-results]') && !document.querySelector('#author-search-error')",
+      '#713 retry confirms both empty without changing q or scope');
+    await page.capture('713-guest-all-no-results', {boundary: 'real App + scratch PostgreSQL', scenario: 'both-authoritative-empty'});
+    await page.eval('history.back()');
+    await page.waitFor("document.querySelector('#public-results .vk-public-row')", '#713 Back restores the mixed query');
     await page.click('#public-results .vk-public-row__link');
     await page.waitFor("document.querySelector('#reader-paper')", 'Enter real Reader from Search All');
     check(requests.every(request => !request.path.startsWith('/api/v1/reputation/')),
@@ -1071,7 +1108,7 @@ export async function discoveryCorpus(page, { args, check, textContrast }) {
   check(await page.eval("document.querySelectorAll('.vk-public-row').length===12"), 'first filtered page renders 12 real rows');
   await page.click('#public-next');
   await page.waitFor("new URL(location.href).searchParams.has('cursor') && document.querySelectorAll('.vk-public-row').length===2", 'next real page');
-  check(await page.eval("document.querySelectorAll('#public-results [role=status]').length===1 && document.querySelector('.vk-public-scope').textContent==='2 tác phẩm'"), '#225 final-page count stays visible and never claims a library total');
+  check(await page.eval("document.querySelectorAll('#public-results [role=status]').length===1 && document.querySelector('.vk-public-scope.vk-ui-visually-hidden').textContent==='2 tác phẩm'"), '#225 final search page retains only an accessible status');
   const context = await page.eval('location.pathname+location.search');
   check(await page.eval("document.querySelector('#public-next')===null && [...document.querySelectorAll('.vk-public-row__link')].every(a=>a.hasAttribute('href'))"), '#225 continuation ends honestly and results remain native links');
   await page.eval('history.back()');
@@ -1208,8 +1245,9 @@ export async function searchR5(page, {base, check, textContrast}) {
       const clear = document.querySelector('#clear-public-search');
       return new URL(clear.href).searchParams.get('search') === 'works' && clear.getClientRects().length === 1 &&
         document.querySelectorAll('[aria-label="Xóa tìm kiếm"]').length === 1 &&
-        document.querySelector('#find-authors-for-query').href.includes('search=authors');
-    })()`), '#621 native SSR keeps one visible clear link and the author destination');
+        !document.querySelector('[data-testid=public-no-results] a') &&
+        new URL(document.querySelector('#search-scope-authors').href).searchParams.get('q') === ${JSON.stringify(query)};
+    })()`), '#621 native SSR keeps one visible clear link and the Authors scope chip');
     await page.eval("document.querySelector('#clear-public-search').focus()");
     await page.key('Enter', 0, {settle: false});
     await page.waitFor("new URL(location.href).searchParams.get('search') === 'works' && !new URL(location.href).searchParams.has('q') && document.querySelector('#explore')?.dataset.enhanced === 'false'",
@@ -1219,7 +1257,7 @@ export async function searchR5(page, {base, check, textContrast}) {
   }
 
   await page.goto(base + destination);
-  await page.waitFor(ready + " && document.querySelector('#find-authors-for-query')", 'applied guest query hydrates');
+  await page.waitFor(ready + " && document.querySelector('[data-testid=public-no-results]')", 'applied guest query hydrates');
   for (const [width, height] of [[320, 800], [390, 844], [834, 900], [1440, 900]]) {
     await page.viewport(width, height);
     for (const theme of ['light', 'dark']) for (const scale of [100, 150, 200]) {
@@ -1237,15 +1275,12 @@ export async function searchR5(page, {base, check, textContrast}) {
         const mid = rect => (rect.top + rect.bottom) / 2;
         const bar = box('#public-search .vk-ui-search__shell');
         const field = box('#public-query');
-        const action = box('#find-authors-for-query');
         const icons = ['#close-public-search', '#clear-public-search'].map(selector => ({
           button: box(selector), icon: box(selector + ' svg'),
         }));
         const barStyle = getComputedStyle(document.querySelector('#public-search .vk-ui-search__shell'));
         const inputStyle = getComputedStyle(document.querySelector('#public-query'));
-        const actionStyle = getComputedStyle(document.querySelector('#find-authors-for-query'));
         const result = document.querySelector('[data-testid="public-no-results"]');
-        const link = document.querySelector('#find-authors-for-query');
         return {
           overflow: root.scrollWidth - root.clientWidth,
           barHeight: bar.height, radius: parseFloat(barStyle.borderTopLeftRadius),
@@ -1254,13 +1289,10 @@ export async function searchR5(page, {base, check, textContrast}) {
           uiFont: inputStyle.fontFamily.startsWith('"Be Vietnam Pro"'),
           targets: icons.map(({button,icon}) => [button.width, button.height, icon.width, mid(icon) - mid(bar)]),
           inset: [icons[0].button.left - bar.left, bar.right - icons[1].button.right],
-          actionHeight: action.height, actionRadius: parseFloat(actionStyle.borderTopLeftRadius),
           resultActions: result.querySelectorAll('.vk-empty-state__actions a').length,
           copy: result.querySelector('.vk-empty-state__title')?.textContent === 'Không tìm thấy tác phẩm' &&
             result.querySelector('.vk-empty-state__message')?.textContent === 'Thử một từ khóa khác.' &&
-            link.textContent.trim() === 'Tìm tác giả' && link.classList.contains('vk-ui-button--tonal') &&
-            link.firstElementChild.matches('[data-icon="person-outline"][aria-hidden="true"]') &&
-            new URL(link.href).searchParams.get('q') === ${JSON.stringify(query)} &&
+            new URL(location.href).searchParams.get('q') === ${JSON.stringify(query)} &&
             !result.textContent.includes(${JSON.stringify(query)}),
         };
       })()`);
@@ -1268,15 +1300,14 @@ export async function searchR5(page, {base, check, textContrast}) {
         facts.border === '0px' && facts.fieldWidth > 0 && facts.uiFont && facts.inputWeight === '400' &&
         facts.inputSize === (16 * scale / 100) + 'px' && Math.abs(facts.inset[0] - facts.inset[1]) <= 1 &&
         facts.targets.every(([w, h, glyph, center]) => w >= 48 && h >= 48 && glyph >= 24 && Math.abs(center) <= 1) &&
-        facts.targets[0][2] === facts.targets[1][2] && facts.copy && facts.resultActions === 1 &&
-        facts.actionHeight >= 48 && facts.actionRadius >= facts.actionHeight / 2,
+        facts.targets[0][2] === facts.targets[1][2] && facts.copy && facts.resultActions === 0,
         '#621 Search R5 geometry and recovery ' + scene + ' ' + JSON.stringify(facts));
       if (width === 834 && scale === 100) {
-        await textContrast(page, theme, 'search-r5', ['#public-query', '#find-authors-for-query',
+        await textContrast(page, theme, 'search-r5', ['#public-query', '#search-scope-authors',
           '.vk-discovery-query-miss .vk-empty-state__message']);
       }
       await page.capture('search-r5-' + scene, {
-        requiredTargets: ['#close-public-search', '#public-query', '#clear-public-search', '#find-authors-for-query'],
+        requiredTargets: ['#close-public-search', '#public-query', '#clear-public-search', '#search-scope-authors'],
         boundary: 'Product SSR + Chrome hydration + App PostgreSQL scratch',
         scenario: 'guest-search-query-miss',
       });
@@ -1287,18 +1318,18 @@ export async function searchR5(page, {base, check, textContrast}) {
   await page.eval(`(async () => {
     document.documentElement.dataset.text = '200';
     await document.fonts.ready;
-    document.querySelector('#find-authors-for-query').scrollIntoView({block: 'center'});
+    document.querySelector('#search-scope-authors').scrollIntoView({block: 'center'});
   })()`);
   check(await page.eval(`(() => {
-    const a = document.querySelector('#find-authors-for-query');
+    const a = document.querySelector('#search-scope-authors');
     const r = a.getBoundingClientRect();
     return r.top >= 0 && r.bottom <= innerHeight &&
       a.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
-  })()`), '#621 at 320px and 200%, scrolling reaches the full author recovery target');
+  })()`), '#621 at 320px and 200%, scrolling reaches the full Authors scope target');
   await page.capture('search-r5-320x800-dark-200-recovery', {
-    requiredTargets: ['#find-authors-for-query'],
+    requiredTargets: ['#search-scope-authors'],
     boundary: 'Product SSR + Chrome hydration + App PostgreSQL scratch',
-    scenario: 'guest-search-query-miss-scrolled-to-recovery',
+    scenario: 'guest-search-query-miss-authors-scope-target',
   });
 
   await page.viewport(834, 900);
@@ -1314,7 +1345,7 @@ export async function searchR5(page, {base, check, textContrast}) {
     scrollTo(0, 0);
   })()`);
   await page.capture('search-r5-834x900-light-200-reference-replay', {
-    requiredTargets: ['#public-query', '#clear-public-search', '#find-authors-for-query'],
+    requiredTargets: ['#public-query', '#clear-public-search', '#search-scope-authors'],
     boundary: 'Product SSR + Chrome hydration + App PostgreSQL scratch',
     scenario: 'guest-search-query-miss-historical-scale-method',
     textScaleLane: 'dom-override-geometry-only',

@@ -197,6 +197,9 @@ impl SearchScope {
     }
 }
 
+pub(crate) const SEARCH_GROUP_LIMIT: usize = 4;
+
+#[cfg(feature = "browser")]
 pub(crate) fn author_search_href(q: &str, cursor: Option<&str>) -> String {
     ExploreContext {
         scope: Some(SearchScope::Authors),

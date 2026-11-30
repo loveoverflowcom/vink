@@ -1662,15 +1662,20 @@ html:has(.vk-discovery:not(.vk-discovery--tag), .vk-desk--index, .vk-me) { scrol
 .vk-discovery[data-enhanced="true"] .vk-search-launcher,
 .vk-discovery[data-enhanced="true"] #discovery-search-dock .vk-search-close { display: inline-flex; }
 .vk-discovery[data-enhanced="true"] #discovery-search-dock button[type="submit"] { display: none; }
-.vk-search-scopes,
-.vk-search-group-heading {
+.vk-search-scopes {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--vk-space-2);
   margin-block: var(--vk-space-3);
 }
-.vk-search-group-heading { justify-content: space-between; }
+.vk-search-group-heading { margin-block: var(--vk-space-3); }
+.vk-search-more {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--vk-size-hit-target);
+  margin-block-start: var(--vk-space-2);
+}
 .vk-rep-score {
   margin: var(--vk-space-3) 0;
   padding: var(--vk-space-3);
@@ -2152,14 +2157,6 @@ html:has(.vk-discovery:not(.vk-discovery--tag), .vk-desk--index, .vk-me) { scrol
   .vk-discovery-toolbar { gap: 8px; --vk-ui-control-radius: var(--vk-radius-control-48); }
   .vk-search-launcher .vk-ui-icon-button,
   .vk-tag-launcher .vk-ui-icon-button { inline-size: 48px; block-size: 48px; }
-  .vk-discovery[data-enhanced="true"][data-search="open"] .vk-public-scope {
-    position: static;
-    inline-size: auto;
-    block-size: auto;
-    overflow: visible;
-    clip-path: none;
-    white-space: normal;
-  }
   .vk-ui-scaffold[data-layout="auto"]:has(.vk-discovery:not(.vk-discovery--tag)[data-enhanced="true"][data-search="open"]) .vk-ui-bottom-nav { display: none; }
   .vk-ui-scaffold[data-layout="auto"]:has(.vk-discovery:not(.vk-discovery--tag)[data-enhanced="true"][data-search="open"]) .vk-ui-scaffold__content { padding-block-end: 0; }
 
@@ -2333,10 +2330,7 @@ html:has(.vk-discovery:not(.vk-discovery--tag), .vk-desk--index, .vk-me) { scrol
   color: var(--vk-on-surface-variant);
   font-weight: var(--vk-type-body-weight);
 }
-.vk-discovery-query-miss #find-authors-for-query {
-  --vk-ui-control-radius: var(--vk-radius-full);
-  min-block-size: max(48px, var(--vk-density-control-height));
-}
+.vk-discovery-query-miss .vk-empty-state__actions:empty { display: none; }
 @media (min-width: 760px) {
   .vk-discovery .vk-empty-state__art { inline-size: min(216px, 100%); }
 }
@@ -2780,13 +2774,6 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   align-items: center;
   justify-self: start;
   min-block-size: max(44px, var(--vk-size-hit-target));
-}
-.vk-author-search__in-works {
-  padding-inline: var(--vk-space-4);
-  border-radius: var(--vk-radius-full);
-  background: var(--vk-secondary-container);
-  color: var(--vk-on-secondary-container);
-  font-weight: var(--vk-type-label-weight);
 }
 
 /* Notifications R4 (#486). The shared system renders the bell badge and segmented rows. */

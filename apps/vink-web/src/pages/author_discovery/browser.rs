@@ -306,7 +306,6 @@ fn ActiveAuthorFollow(
             announce_follow_changed(&invalidation);
         }
         if effect.should_focus_heading {
-            super::super::focus_recovery(RESULTS_HEADING);
             on_refresh.run(());
         }
     };

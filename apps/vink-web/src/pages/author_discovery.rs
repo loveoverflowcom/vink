@@ -7,7 +7,7 @@ use vink_ui::{Heading, HeadingLevel, TypeRole};
 use super::{ResponseStatus, focus_recovery};
 use crate::api::{self, InvalidRead, LoadError};
 use crate::contract::{PublicAuthorPage, PublicAuthorRef};
-use crate::discovery::{ExploreContext, SearchScope};
+use crate::discovery::{ExploreContext, SEARCH_GROUP_LIMIT, SearchScope};
 use crate::ui::empty_state::{EmptyArtwork, EmptyState};
 use crate::ui::patterns::{Author, AuthorIdentity, ProfileLink};
 
@@ -15,26 +15,59 @@ use crate::ui::patterns::{Author, AuthorIdentity, ProfileLink};
 mod browser;
 
 const RESULTS_HEADING: &str = "author-search-results-heading";
+const RESULTS_SECTION: &str = "author-search-results";
+
+#[derive(Clone, Copy)]
+pub(super) struct AuthorSearchRead {
+    q: StoredValue<String>,
+    active_cursor: RwSignal<Option<String>>,
+    generation: RwSignal<u64>,
+    resource: Resource<(u64, Result<PublicAuthorPage, LoadError>)>,
+}
+
+impl AuthorSearchRead {
+    pub(super) fn new(context: &ExploreContext) -> Self {
+        let q = StoredValue::new(context.query.q.clone());
+        let active_cursor = RwSignal::new(context.query.cursor.clone());
+        let generation = RwSignal::new(0u64);
+        let resource = api::author_search_resource(q, active_cursor, generation);
+        Self {
+            q,
+            active_cursor,
+            generation,
+            resource,
+        }
+    }
+
+    pub(super) fn confirmed_empty(self) -> bool {
+        self.active_cursor.with(Option::is_none)
+            && self.resource.with(|result| {
+                matches!(result, Some((stamp, Ok(page))) if *stamp == self.generation.get()
+                && page.authors.is_empty() && page.next_cursor.is_none())
+            })
+    }
+}
 
 #[component]
 pub(super) fn AuthorSearch(
     context: ExploreContext,
-    clear: Callback<()>,
+    read: AuthorSearchRead,
     refresh: RwSignal<u64>,
 ) -> impl IntoView {
     let status = ResponseStatus::capture();
     status.set_no_store();
     let combined = context.scope == Some(SearchScope::All);
-    let query = context.query.clone();
     let first = context.search_in(SearchScope::Authors);
     let all_href = first.href(None);
+    let url_has_cursor = context.query.cursor.is_some();
     let context = StoredValue::new(context);
-    let q = StoredValue::new(query.q);
-    let url_has_cursor = query.cursor.is_some();
-    let active_cursor = RwSignal::new(query.cursor);
-    let generation = RwSignal::new(0u64);
+    let AuthorSearchRead {
+        q,
+        active_cursor,
+        generation,
+        resource,
+    } = read;
     let renew = move || generation.update(|value| *value += 1);
-    let resource = api::author_search_resource(q, active_cursor, generation);
     #[cfg(feature = "browser")]
     browser::observe(active_cursor, renew);
     #[cfg(feature = "browser")]
@@ -59,15 +92,24 @@ pub(super) fn AuthorSearch(
             renew();
         }
     };
+    let focus_target = if combined {
+        RESULTS_SECTION
+    } else {
+        RESULTS_HEADING
+    };
     let restart = Callback::new({
         let reset = reset.clone();
         move |()| {
             reset();
-            focus_recovery(RESULTS_HEADING);
+            focus_recovery(focus_target);
         }
     });
     Effect::watch(move || refresh.get(), move |_, _, _| reset(), false);
     let suggestions = q.with_value(|q| q.trim().is_empty());
+    let refresh_results = Callback::new(move |()| {
+        focus_recovery(focus_target);
+        renew();
+    });
 
     view! {
         {(!combined).then(|| view! {
@@ -75,30 +117,27 @@ pub(super) fn AuthorSearch(
             <Meta name="description" content="Tìm tác giả Vink theo bút danh hoặc @handle." />
             <Link rel="canonical" href=canonical />
         })}
-        <section aria-labelledby=RESULTS_HEADING class="vk-author-search vk-author-search__results grid [grid-template-columns:minmax(0,1fr)] gap-vk-3 [min-inline-size:0] wrap-anywhere">
-            {if combined {
-                view! {
-                    <div class="vk-search-group-heading">
-                        <Heading id=RESULTS_HEADING level=HeadingLevel::H2 role=TypeRole::Title attr:tabindex="-1">"Tác giả"</Heading>
-                        <a class="vk-ui-link" href=all_href aria-label="Xem tất cả tác giả">"Xem tất cả"</a>
-                    </div>
-                }.into_any()
-            } else {
-                q.with_value(|q| results_heading(q)).into_any()
-            }}
+        <section id=RESULTS_SECTION tabindex=combined.then_some("-1") aria-label=combined.then_some("Tác giả") aria-labelledby=(!combined).then_some(RESULTS_HEADING) class="vk-author-search vk-author-search__results grid [grid-template-columns:minmax(0,1fr)] gap-vk-3 [min-inline-size:0] wrap-anywhere">
+            {(!combined).then(|| q.with_value(|q| results_heading(q)))}
             <Show when=move || return_notice.get()>
                 <p id="author-search-notice" role="status" class="vk-author-search__notice">
                     "Một hồ sơ không còn truy cập được; danh sách đã cập nhật."
                 </p>
             </Show>
-            <Transition fallback=move || search_loading(suggestions)>
+            <Transition fallback=move || view! {
+                {combined.then(author_group_heading)}
+                {search_loading(suggestions)}
+            }>
                 {move || {
-                    let status = status.clone();
-                    match resource.get() {
+                    let current = resource.get();
+                    if combined && read.confirmed_empty() && !return_notice.get() {
+                        return ().into_any();
+                    }
+                    let content = match current {
                         Some((stamp, result)) if stamp == generation.get() => match result {
                             Ok(page) => view! {
-                                <AuthorResults page q context combined cursor=active_cursor.get_untracked() clear own_handle
-                                    on_refresh=Callback::new(move |()| renew()) on_restart=restart />
+                                <AuthorResults page q context combined cursor=active_cursor.get_untracked() own_handle
+                                    on_refresh=refresh_results on_restart=restart />
                             }.into_any(),
                             Err(error) => {
                                 if !combined {
@@ -111,10 +150,22 @@ pub(super) fn AuthorSearch(
                             }
                         },
                         _ => search_loading(suggestions).into_any(),
-                    }
+                    };
+                    view! {
+                        {combined.then(author_group_heading)}
+                        {content}
+                    }.into_any()
                 }}
             </Transition>
         </section>
+    }
+}
+
+fn author_group_heading() -> impl IntoView {
+    view! {
+        <div class="vk-search-group-heading">
+            <Heading id=RESULTS_HEADING level=HeadingLevel::H2 role=TypeRole::Title>"Tác giả"</Heading>
+        </div>
     }
 }
 
@@ -187,7 +238,11 @@ fn SearchError(
                     on_restart.run(());
                 } else if can_retry && ordinary_click(&event) {
                     event.prevent_default();
-                    focus_recovery(RESULTS_HEADING);
+                    focus_recovery(if context.with_value(|context| context.scope == Some(SearchScope::All)) {
+                        RESULTS_SECTION
+                    } else {
+                        RESULTS_HEADING
+                    });
                     on_retry.run(());
                 }
             }>{label}</a>
@@ -196,39 +251,21 @@ fn SearchError(
 }
 
 #[component]
-fn SearchEmpty(
-    q: StoredValue<String>,
-    context: StoredValue<ExploreContext>,
-    combined: bool,
-    clear: Callback<()>,
-) -> impl IntoView {
-    let q = q.get_value();
-    if q.trim().is_empty() {
+fn SearchEmpty(suggestions: bool) -> impl IntoView {
+    if suggestions {
         return view! { <div id="author-search-empty" role="status">
             <EmptyState artwork=EmptyArtwork::NoResults message="Chưa có tác giả đề xuất." />
         </div> }
         .into_any();
     }
-    let works = context.with_value(|context| context.search_in(SearchScope::Works));
-    let mut cleared = context.get_value();
-    cleared.query.q.clear();
-    cleared.query.cursor = None;
     view! {
-        <div id="author-search-empty" role="status">
-            <EmptyState artwork=EmptyArtwork::NoResults message=format!("Chưa có tác giả khớp “{q}”. Thử bút danh khác, hoặc nhập chính xác @handle.")>
-            {(!combined).then(|| view! { <div class="vk-author-search__actions flex flex-wrap justify-center gap-y-vk-1 gap-x-vk-4">
-                <a id="author-search-in-works" class="vk-ui-link vk-author-search__in-works" href=works.href(None)>"Tìm trong tác phẩm"</a>
-                <a id="author-search-clear" class="vk-ui-link" href=cleared.href(None)
-                    on:click=move |event| {
-                        if ordinary_click(&event) {
-                            event.prevent_default();
-                            clear.run(());
-                        }
-                    }>"Xóa tìm kiếm"</a>
-            </div> })}
-            </EmptyState>
+        <div id="author-search-empty">
+            <EmptyState artwork=EmptyArtwork::NoResults hook="vk-discovery-query-miss"
+                heading=HeadingLevel::H2 title="Không tìm thấy tác giả" announce=true
+                message="Thử một từ khóa khác." />
         </div>
-    }.into_any()
+    }
+    .into_any()
 }
 
 fn search_page_href(context: StoredValue<ExploreContext>, cursor: Option<String>) -> String {
@@ -264,15 +301,20 @@ fn AuthorResults(
     context: StoredValue<ExploreContext>,
     combined: bool,
     cursor: Option<String>,
-    clear: Callback<()>,
     on_refresh: Callback<()>,
     on_restart: Callback<()>,
     own_handle: Signal<Option<String>>,
 ) -> impl IntoView {
+    let has_cursor = cursor.is_some();
+    let has_next = page.next_cursor.is_some();
+    let source_empty = page.authors.is_empty();
     let mut rows = rows(page.authors, cursor.as_deref());
+    let more_in_scope = combined && (rows.len() > SEARCH_GROUP_LIMIT || has_next);
     if combined {
-        rows.truncate(4);
+        rows.truncate(SEARCH_GROUP_LIMIT);
     }
+    let first_href =
+        context.with_value(|context| context.search_in(SearchScope::Authors).href(None));
     let results = RwSignal::new(SearchResults {
         rows,
         next: page.next_cursor.filter(|_| !combined),
@@ -284,10 +326,18 @@ fn AuthorResults(
     #[cfg(not(feature = "browser"))]
     let _ = (on_refresh, own_handle);
 
-    let has_cursor = cursor.is_some();
+    let suggestions = q.with_value(|q| q.trim().is_empty());
     view! {
         <Show when=move || results.with(|state| state.rows.is_empty())>
-            <SearchEmpty q context combined clear />
+            {if has_cursor || has_next {
+                view! { <p role="status">"Trang này chưa có tác giả."</p> }.into_any()
+            } else if !source_empty {
+                view! { <p role="status">"Chưa thể hiển thị kết quả tác giả."</p> }.into_any()
+            } else if !combined {
+                view! { <SearchEmpty suggestions /> }.into_any()
+            } else {
+                ().into_any()
+            }}
         </Show>
         <ul class="vk-author-search__list" id="author-search-list" role="list"
             aria-busy=move || results.with(|state| state.appending).to_string()>
@@ -312,6 +362,9 @@ fn AuthorResults(
                 }
             />
         </ul>
+        {more_in_scope.then(|| view! {
+            <a id="search-more-authors" class="vk-ui-link vk-search-more" href=first_href>"Xem thêm tác giả"</a>
+        })}
         <div class="grid justify-items-start gap-vk-2">
             {move || results.with(|state| state.append_error.as_ref().map(|error| {
                 let (message, restart) = match error {
@@ -446,26 +499,17 @@ mod tests {
     }
 
     #[test]
-    fn empty_search_links_keep_the_query_in_works_and_clear_in_authors() {
+    fn empty_search_has_one_concise_status_and_no_actions() {
         Owner::new().with(|| {
-            let clear = Callback::new(|()| {});
-            let q = StoredValue::new("Đỗ & bạn".to_string());
-            let context = author_context(&q.get_value());
-            let missing = view! { <SearchEmpty q context combined=false clear /> }.to_html();
-            assert!(missing.contains("Chưa có tác giả khớp “Đỗ &amp; bạn”."));
-            assert!(missing.contains("Thử bút danh khác, hoặc nhập chính xác @handle."));
-            assert!(
-                missing
-                    .contains("href=\"/?q=%C4%90%E1%BB%97%20%26%20b%E1%BA%A1n&amp;search=works\"")
-            );
-            assert!(missing.contains("href=\"/?search=authors\""));
-            assert!(missing.contains("id=\"author-search-empty\" role=\"status\""));
+            let missing = view! { <SearchEmpty suggestions=false /> }.to_html();
+            assert!(missing.contains("Không tìm thấy tác giả"));
+            assert!(missing.contains("Thử một từ khóa khác."));
+            assert_eq!(missing.matches("role=\"status\"").count(), 1);
+            assert!(!missing.contains("href="));
 
-            q.set_value("  ".into());
-            let suggestions = view! { <SearchEmpty q context combined=false clear /> }.to_html();
+            let suggestions = view! { <SearchEmpty suggestions=true /> }.to_html();
             assert!(suggestions.contains("Chưa có tác giả đề xuất."));
-            assert!(!suggestions.contains("author-search-clear"));
-            assert!(!suggestions.contains("author-search-in-works"));
+            assert!(!suggestions.contains("href="));
         });
     }
 
