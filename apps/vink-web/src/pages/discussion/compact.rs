@@ -26,6 +26,7 @@ pub(super) fn CompactField(
     let wrapper = NodeRef::<html::Div>::new();
     let format_open = RwSignal::new(false);
     let format_more = RwSignal::new(false);
+    let format_active = RwSignal::new(0_u8);
     let format_epoch = RwSignal::new(0_u64);
     #[cfg(feature = "browser")]
     let native_ready = RwSignal::new(false);
@@ -76,7 +77,7 @@ pub(super) fn CompactField(
     };
 
     #[cfg(feature = "browser")]
-    let (activate, command, selected) = {
+    let (activate, command, selected, refresh) = {
         use crate::editor::{
             BodyFormat, EditorPreset,
             bridge::{EditorHandle, MountOptions},
@@ -186,12 +187,36 @@ pub(super) fn CompactField(
             }
             observed.set_value(Some(scope));
         });
+        let refresh = move || {
+            if !format_open.try_get_untracked().unwrap_or(false)
+                || controller
+                    .read_untracked()
+                    .draft(&composer.get_value())
+                    .composing
+            {
+                return;
+            }
+            let bits = if active.get_untracked() {
+                handle
+                    .with_value(|view| view.as_ref().map_or(0, EditorHandle::comment_format_state))
+            } else if native_ready.get_untracked() {
+                native.with_value(|field| {
+                    field
+                        .as_ref()
+                        .map_or(0, EditorHandle::native_comment_format_state)
+                })
+            } else {
+                0
+            };
+            format_active.set(bits);
+        };
         let activate = move |from_selection: bool| {
             if mode.get_untracked() != FieldMode::Editable || loading.get_untracked() {
                 return;
             }
             if active.get_untracked() || native_ready.get_untracked() {
                 format_open.update(|open| *open = !*open);
+                refresh();
                 return;
             }
             let Some(node) = host.get_untracked() else {
@@ -258,6 +283,7 @@ pub(super) fn CompactField(
                         if loaded.is_ok() {
                             native_ready.set(true);
                             format_open.set(true);
+                            refresh();
                         } else {
                             failed.set(true);
                         }
@@ -326,6 +352,7 @@ pub(super) fn CompactField(
                         handle.set_value(Some(view));
                         active.set(true);
                         format_open.set(true);
+                        refresh();
                         // Expose the rich control before restoring focus in this gesture.
                         node.remove_attribute("hidden").ok();
                         handle.with_value(|view| view.as_ref().unwrap().focus());
@@ -355,6 +382,7 @@ pub(super) fn CompactField(
                     }
                 }
             }
+            refresh();
         };
         let selected = move || {
             if controller
@@ -389,12 +417,12 @@ pub(super) fn CompactField(
                 })
             }
         };
-        (activate, command, selected)
+        (activate, command, selected, refresh)
     };
     #[cfg(not(feature = "browser"))]
-    let (activate, command, selected) = {
+    let (activate, command, selected, refresh) = {
         let _ = (controller, composer, field_id);
-        (|_: bool| {}, |_: &'static str| {}, || false)
+        (|_: bool| {}, |_: &'static str| {}, || false, || {})
     };
     view! {
         <div class="vk-compact-field" node_ref=wrapper
@@ -404,7 +432,7 @@ pub(super) fn CompactField(
                     use wasm_bindgen::JsCast;
                     let editor = event.target().and_then(|t| t.dyn_into::<web_sys::Element>().ok())
                         .is_some_and(|e| e.closest("textarea, .cm-content").ok().flatten().is_some());
-                    if editor { if selected() { if !format_open.get_untracked() { activate(true); } } else { format_open.set(false); } }
+                    if editor { if selected() { if !format_open.get_untracked() { activate(true); } } else { format_open.set(false); } refresh(); }
                 }
                 #[cfg(not(feature = "browser"))] let _ = event;
             }
@@ -414,10 +442,14 @@ pub(super) fn CompactField(
                     use wasm_bindgen::JsCast;
                     let editor = event.target().and_then(|t| t.dyn_into::<web_sys::Element>().ok())
                         .is_some_and(|e| e.closest("textarea, .cm-content").ok().flatten().is_some());
-                    if editor && event.key() != "Escape" { if selected() { if !format_open.get_untracked() { activate(true); } } else { format_open.set(false); } }
+                    if editor && event.key() != "Escape" { if selected() { if !format_open.get_untracked() { activate(true); } } else { format_open.set(false); } refresh(); }
                 }
                 #[cfg(not(feature = "browser"))] let _ = event;
             }
+            on:input=move |_| { if format_open.get_untracked() { request_animation_frame(refresh); } }
+            on:select=move |_| refresh()
+            on:touchend=move |_| { if format_open.get_untracked() { request_animation_frame(refresh); } }
+            on:compositionend=move |_| { if format_open.get_untracked() { request_animation_frame(refresh); } }
             on:keydown=move |event| { if event.key() == "Escape" && (format_open.get_untracked() || loading.get_untracked()) { format_epoch.update(|epoch| *epoch += 1); loading.set(false); format_open.set(false); event.prevent_default(); } }
             on:focusout=move |event| {
                 #[cfg(feature = "browser")]
@@ -441,12 +473,17 @@ pub(super) fn CompactField(
                 </span>
                 <div role="group" aria-label="Định dạng nhận xét" hidden=move || !format_open.get()
                     on:mousedown=|event| event.prevent_default()>
-                    {[("bold","Đậm","B"),("italic","Nghiêng","I"),("link","Liên kết","Liên kết")].into_iter().map(|(kind,name,text)| view! {
+                    {[("bold","Đậm","B",1_u8),("italic","Nghiêng","I",2_u8)].into_iter().map(|(kind,name,text,bit)| view! {
                         <span data-format-action=kind title=name>
                             <Button variant=ButtonVariant::Text accessible_label=name.to_owned()
+                                pressed=Signal::derive(move || format_active.get() & bit != 0)
                                 on_press=move |_| command(kind)>{text}</Button>
                         </span>
                     }).collect_view()}
+                    <span data-format-action="link" title="Liên kết">
+                        <Button variant=ButtonVariant::Text accessible_label="Liên kết".to_string()
+                            on_press=move |_| command("link")>"Liên kết"</Button>
+                    </span>
                     <Button variant=ButtonVariant::Text accessible_label="Thêm định dạng".to_string()
                         expanded=Signal::derive(move || format_more.get()) on_press=move |_| format_more.update(|more| *more = !*more)>"⋯"</Button>
                     <Show when=move || format_more.get()>

@@ -22,6 +22,7 @@ import { authWeb, fabricate } from './auth-smoke.mjs';
 import { captureRequest } from './auth-browser-network.mjs';
 import { notifications } from './notifications-smoke.mjs';
 import { readerAuthClosed } from './reader-auth-smoke.mjs';
+import { commentFormatState } from './comment-rich-smoke.mjs';
 import { accountDeletion, closedAccountAppearance, passwordAuth, standalone } from './auth-password-smoke.mjs';
 import { evaluatorMessage } from './evaluator-message.mjs';
 import { collections } from './collections-smoke.mjs';
@@ -7325,6 +7326,7 @@ try {
     await workViewsE2E(page, { cdp, openPage: (isolated) => openPage(cdp, isolated), args, check });
   }
   else if (args.phase === 'discussion') await discussionPhase(page);
+  else if (args.phase === 'comment-format-state') await commentFormatState(page, {args, check});
   else if (args.phase === 'appearance-shell') await appearanceShellPhase(page);
   else if (args.phase === 'time-surfaces') {
     await page.viewport(1440, 900);

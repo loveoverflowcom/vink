@@ -39,3 +39,6 @@ export const jumpToHeading = (handle, from, generation) =>
   ready().jumpToHeading(handle, from, generation);
 
 export const applyNativeCommentFormat = (field, kind) => ready().applyNativeCommentFormat(field, kind);
+
+export const getCommentFormatState = (handle) => ready().getCommentFormatState(handle);
+export const getNativeCommentFormatState = (field) => ready().getNativeCommentFormatState(field);

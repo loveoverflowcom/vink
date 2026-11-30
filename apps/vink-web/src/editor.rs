@@ -333,6 +333,10 @@ pub mod bridge {
         fn apply_inline_format(handle: &JsValue, kind: &str) -> bool;
         #[wasm_bindgen(js_name = applyNativeCommentFormat)]
         fn apply_native_comment_format(field: &web_sys::HtmlTextAreaElement, kind: &str) -> bool;
+        #[wasm_bindgen(js_name = getCommentFormatState)]
+        fn get_comment_format_state(handle: &JsValue) -> u8;
+        #[wasm_bindgen(js_name = getNativeCommentFormatState)]
+        fn get_native_comment_format_state(field: &web_sys::HtmlTextAreaElement) -> u8;
         #[wasm_bindgen(js_name = jumpToHeading)]
         fn jump_to_heading(handle: &JsValue, from: f64, generation: f64) -> bool;
     }
@@ -360,6 +364,13 @@ pub mod bridge {
     impl EditorHandle {
         pub fn apply_native_format(field: &web_sys::HtmlTextAreaElement, kind: &str) -> bool {
             apply_native_comment_format(field, kind)
+        }
+        pub fn comment_format_state(&self) -> u8 {
+            get_comment_format_state(&self.handle)
+        }
+
+        pub fn native_comment_format_state(field: &web_sys::HtmlTextAreaElement) -> u8 {
+            get_native_comment_format_state(field)
         }
 
         pub async fn load() -> Result<(), JsValue> {

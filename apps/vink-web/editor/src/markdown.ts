@@ -441,6 +441,20 @@ export function applyInlineFormat(view: EditorView, kind: 'bold' | 'italic' | 'l
   return true;
 }
 
+/** Formats that cover the whole selection, or the caret's current inline content.
+ * CommonMark syntax keeps escaped markers and code literals from appearing active. */
+export function commentFormatState(doc: string, anchor: number, head: number): number {
+  const from = Math.min(anchor, head), to = Math.max(anchor, head);
+  let bits = 0;
+  commonmarkLanguage.parser.parse(doc).iterate({enter(node) {
+    const bit = node.name === 'StrongEmphasis' ? 1 : node.name === 'Emphasis' ? 2 : 0;
+    if (!bit) return;
+    const marks = node.node.getChildren('EmphasisMark');
+    if (marks.length >= 2 && from >= marks[0].to && to <= marks[marks.length - 1].from) bits |= bit;
+  }});
+  return bits;
+}
+
 /** One Markdown command, expressed as a single replacement and resulting UTF-16 selection. */
 export type CommentFormat = 'bold' | 'italic' | 'link' | 'quote' | 'list';
 export interface FormatEdit { from: number; to: number; insert: string; anchor: number; head: number }

@@ -8,6 +8,7 @@ import {
   markdownExtension,
   compactMarkdown,
   formatEdit,
+  commentFormatState,
   type CommentFormat,
 } from './markdown';
 import { DocumentOutline } from './outline';
@@ -389,4 +390,14 @@ export function applyNativeCommentFormat(field: HTMLTextAreaElement, kind: strin
   field.setSelectionRange(Math.min(edit.anchor, edit.head), Math.max(edit.anchor, edit.head),
     edit.anchor > edit.head ? 'backward' : 'forward');
   return true;
+}
+
+/** Inspect the selection without changing its owning editor or history. */
+export function getCommentFormatState(handle: EditorHandle): number {
+  if (handle.destroyed || handle.preset !== 'comment' || handle.format !== 'markdown') return 0;
+  const {anchor, head} = handle.view.state.selection.main;
+  return commentFormatState(handle.view.state.doc.toString(), anchor, head);
+}
+export function getNativeCommentFormatState(field: HTMLTextAreaElement): number {
+  return commentFormatState(field.value, field.selectionStart, field.selectionEnd);
 }

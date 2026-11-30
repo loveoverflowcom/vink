@@ -1,6 +1,6 @@
 // #328: real Chrome, App, email-code Identity and scratch PostgreSQL. The runner seeds a
 // public root and a closed publication; no application responses are fabricated here.
-import { richDiscussion, delayedCommentImport } from './comment-rich-smoke.mjs';
+import { richDiscussion, delayedCommentImport, commentFormatState } from './comment-rich-smoke.mjs';
 import { commentBudget } from './comment-budget.mjs';
 import { account, fill, HYDRATED, mailedCode, q } from './auth-smoke.mjs';
 import { captureRequest, holdAnswer } from './auth-browser-network.mjs';
@@ -44,6 +44,7 @@ function preserved(editor, key, text, includeScroll = true) {
 }
 
 export async function readerAuthClosed(page, { args, check }) {
+  await commentFormatState(page, {args, check});
   await commentBudget(page, {args, check});
   await delayedCommentImport(page,{args,check,workId:WORK});
   await page.goto(args.base + HERE);

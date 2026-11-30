@@ -74,6 +74,13 @@ try {
     assert.equal(state.doc.toString(), c.source, c.id);
   }
 
+  // A pressed state describes the whole selected CommonMark content, not marker-shaped text.
+  for (const [source, anchor, head, expected] of [
+    ['**mưa**', 2, 5, 1], ['**mưa**', 4, 4, 1], ['**mưa** plain', 2, 10, 0],
+    ['***x***', 3, 4, 3], ['**a *b* c**', 6, 5, 3],
+    ['`**x**`', 3, 4, 0], ['\\*x\\*', 2, 3, 0], ['*x*', 1, 2, 2],
+  ]) assert.equal(md.commentFormatState(source, anchor, head), expected, JSON.stringify({source, anchor, head}));
+
   // The native and CodeMirror paths consume the same transformation, including Unicode and lines.
   for (const [source, anchor, head, kind, expected] of [
     ['Việt', 0, 4, 'bold', '**Việt**'],

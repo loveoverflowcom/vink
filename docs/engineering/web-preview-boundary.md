@@ -39,7 +39,7 @@ Leptos sở hữu state và lifecycle. [History/focus](../../apps/vink-web/src/p
 
 | Ngoại lệ | Caller và ranh giới |
 | --- | --- |
-| CodeMirror/Lezer, editor bridge | Document và Comment dùng buffer, IME, undo và incremental decoration của editor. Rust sở hữu Markdown/title. Comment tải runtime khi bấm Aa hoặc chọn chữ; textarea đã chỉnh giữ node và áp dụng lệnh Markdown chung qua `document.execCommand('insertText')` để tham gia lịch sử native. Lệnh bị chặn trong composition và không thực hiện mạng hay submit. |
+| CodeMirror/Lezer, editor bridge | Document và Comment dùng buffer, IME, undo và incremental decoration của editor. Rust sở hữu Markdown/title. Comment tải runtime khi bấm Aa hoặc chọn chữ; textarea đã chỉnh giữ node và áp dụng lệnh Markdown chung qua `document.execCommand('insertText')` để tham gia lịch sử native. Lệnh bị chặn trong composition và không thực hiện mạng hay submit. Khi toolbar mở, adapter đọc trạng thái Đậm/Nghiêng theo selection từ cùng grammar CommonMark; không thay buffer hay history. |
 | Appearance, CSR entry và rail parser-time | Đồng bộ favicon/manifest theo OS, khởi động standalone, hoặc chiếu ARIA trước WASM. Rust cung cấp breakpoint và expanded từ WindowClass/NavLayout. |
 | Timestamp inline | Adapter trong [timestamp.rs](../../packages/ui-system/patterns/leptos/src/timestamp.rs) gọi Intl/Date để lấy timezone và format theo môi trường của người đọc. |
 | IndexedDB | JS giữ transaction và báo complete/abort. [Rust](../../apps/vink-web/src/public_persistence/state.rs) kiểm dữ liệu, phiên bản ghi và ngân sách ngay trong callback đồng bộ. |
