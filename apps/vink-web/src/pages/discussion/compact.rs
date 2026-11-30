@@ -24,6 +24,7 @@ pub(super) fn CompactField(
 ) -> impl IntoView {
     let host = NodeRef::<html::Div>::new();
     let wrapper = NodeRef::<html::Div>::new();
+    let textarea_ref = NodeRef::<html::Textarea>::new();
     let format_open = RwSignal::new(false);
     let format_more = RwSignal::new(false);
     let format_active = RwSignal::new(0_u8);
@@ -86,32 +87,22 @@ pub(super) fn CompactField(
         let handle = StoredValue::new_local(None::<EditorHandle>);
         let native = StoredValue::new_local(None::<web_sys::HtmlTextAreaElement>);
         let generation_at_mount = controller.read_untracked().draft_owner;
-        // A reply restored after a policy change can attach after the first effect.
-        // Retry once after mounting, without carrying selection across draft owners.
-        let acquire_native = move || {
-            if native.try_with_value(Option::is_none) != Some(true) {
-                return;
-            }
-            let Some(field) = document()
-                .get_element_by_id(&field_id.get_value())
-                .and_then(|el| el.dyn_into::<web_sys::HtmlTextAreaElement>().ok())
-            else {
-                return;
-            };
-            let draft = controller.read_untracked().draft(&composer.get_value());
-            if controller.read_untracked().draft_owner == generation_at_mount
-                && field.value() == draft.body
-            {
-                if let Some((start, end, direction)) = draft.native_selection {
-                    let _ = field.set_selection_range_with_direction(start, end, &direction);
-                }
-            }
-            native.try_update_value(|slot| *slot = Some(field));
-        };
+        // The shared field exposes its native mount; restore only this owner's draft.
         Effect::new(move |_| {
-            acquire_native();
-            if native.try_with_value(Option::is_none) == Some(true) {
-                request_animation_frame(acquire_native);
+            if native.with_value(Option::is_none) {
+                if let Some(node) = textarea_ref.get() {
+                    let field: web_sys::HtmlTextAreaElement = node;
+                    let draft = controller.read_untracked().draft(&composer.get_value());
+                    if controller.read_untracked().draft_owner == generation_at_mount
+                        && field.value() == draft.body
+                    {
+                        if let Some((start, end, direction)) = draft.native_selection {
+                            let _ =
+                                field.set_selection_range_with_direction(start, end, &direction);
+                        }
+                    }
+                    native.set_value(Some(field));
+                }
             }
         });
         let owner = Memo::new(move |_| controller.read().draft_owner);
@@ -551,7 +542,7 @@ pub(super) fn CompactField(
                 </div>
             <div class="vk-compact-entry">
             <div hidden=move || active.try_get().unwrap_or(false)><TextArea id label described_by=description value=native_value on_input=native_input
-                mode variant=FieldVariant::FloatingTonal rows=1 grow=true help="" /></div>
+                mode variant=FieldVariant::FloatingTonal rows=1 grow=true help="" textarea_ref=textarea_ref /></div>
             <span id=label_id class="vk-ui-visually-hidden">{label}</span>
             <div id=rich_id node_ref=host class="vk-comment-editor" hidden=move || !active.try_get().unwrap_or(false)></div>
             <div class="vk-comment-format" hidden=move || mode.try_get().unwrap_or(FieldMode::Disabled) != FieldMode::Editable>
