@@ -13,7 +13,7 @@ use vink_work_view_policy::{VIEW_WINDOW_HOURS, WorkViewDurationPolicy};
 /// and terminates on unmount, cancellation, `204`, or permanent `4xx`.
 pub const VIEW_RETRY_BACKOFF_MS: [u32; 3] = [1_000, 3_000, 9_000];
 
-/// First paragraph of the Desk “Cách tính lượt xem” sheet (`UX-07`, `DESIGN_SPEC §4`). Both
+/// Desk views semantic description (`UX-07`, #706). Both
 /// numbers come from `vink-work-view-policy`: the threshold the Reader waits for and the window
 /// the App counts in, so neither is hardcoded a second time.
 pub fn views_explainer_lead_vi(policy: WorkViewDurationPolicy) -> String {
