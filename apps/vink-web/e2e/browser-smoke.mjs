@@ -6690,7 +6690,22 @@ async function discussionReadingAndWrites(page) {
     const request = JSON.parse(replyRequest.request.postData);
     check(request.target_id === replyId && request.body === draft && !!request.command_key,
       '#616 reply-to-reply posts the exact target and composed draft through the existing request');
-    check(await page.eval(`(() => { const b = document.querySelector('#reply-composer-${rootId}-send'); const f = document.querySelector('#reply-composer-${rootId}'); return b?.getAttribute('aria-busy')==='true' && getComputedStyle(b.querySelector(':scope > .vk-ui-icon')).display==='none' && !!b.querySelector('.vk-ui-button__status svg') && f?.readOnly===false && b.querySelector('.vk-ui-button__status').getBoundingClientRect().right <= b.querySelector('.vk-ui-button__label').getBoundingClientRect().left; })()`), 'R4 Sending keeps the field editable and places the progress indicator before its label');
+    const compactPending = await page.eval(`(() => {
+      const b=document.querySelector('#reply-composer-${rootId}-send'), f=document.querySelector('#reply-composer-${rootId}');
+      const icon=b?.querySelector(':scope > .vk-ui-icon'), status=b?.querySelector('.vk-ui-button__status svg');
+      const r=b?.getBoundingClientRect(), sr=status?.getBoundingClientRect();
+      return {busy:b?.getAttribute('aria-busy'), state:b?.dataset.state, readOnly:f?.readOnly,
+        iconDisplay:icon && getComputedStyle(icon).display, spinner:!!status && status.checkVisibility(),
+        spinnerBox:sr && {left:sr.left,right:sr.right,top:sr.top,bottom:sr.bottom},
+        buttonBox:r && {left:r.left,right:r.right,top:r.top,bottom:r.bottom},
+        name:b?.getAttribute('aria-label') || b?.textContent.trim()};
+    })()`);
+    console.log('compact pending:', JSON.stringify(compactPending));
+    check(compactPending.busy==='true' && compactPending.state==='pending' && compactPending.readOnly===false &&
+      compactPending.iconDisplay==='none' && compactPending.spinner && compactPending.name.includes('Gửi') &&
+      compactPending.spinnerBox.left>=compactPending.buttonBox.left && compactPending.spinnerBox.right<=compactPending.buttonBox.right &&
+      compactPending.spinnerBox.top>=compactPending.buttonBox.top && compactPending.spinnerBox.bottom<=compactPending.buttonBox.bottom,
+      'compact Sending retains editable field and named busy target with visible contained spinner');
     await page.eval(`window.discussionReplyComposerNode = document.querySelector('#reply-composer-${rootId}');
       window.discussionReplyComposerNode.setSelectionRange(1, 4, 'backward')`);
     await page.click('#reply-composer-' + rootId + '-close');
@@ -7067,7 +7082,8 @@ async function discussionR5Geometry(page, width, scale, scenario) {
       avatars:[avatarMetric(root), ...[...group.querySelectorAll('.vk-discussion-comment')].map(avatarMetric)],
       readerAvatar:document.querySelector('#reader-header .vk-ui-avatar').getBoundingClientRect().width,
       fieldPadLeft:rect(composer.querySelector('.vk-ui-field__control')).left - rect(composer).left,
-      fieldPadRight:rect(composer).right - rect(composer.querySelector('.vk-ui-field__control')).right,
+      fieldPadRight:rect(composer).right - rect(composer.querySelector('button[id$=\"-send\"]')).right,
+      fieldSendGap:rect(composer.querySelector('button[id$=\"-send\"]')).left - rect(composer.querySelector('.vk-ui-field__control')).right,
       gap:parseFloat(getComputedStyle(group.querySelector('ul')).rowGap),
       contrast:Math.min(...ratios),
       segmentOrderOk, segmentCornersOk, headingStatic,
@@ -7075,7 +7091,7 @@ async function discussionR5Geometry(page, width, scale, scenario) {
       descriptions:controls.every(b=>(b.getAttribute('aria-describedby')||'').split(' ').filter(Boolean).every(id=>!!document.getElementById(id))),
       shared:controls.length>=2 && controls.every(b=>(b.getAttribute('aria-describedby')||'').includes(reasons[0]?.id)),
       field:composer.querySelectorAll('textarea').length===1 && !!composer.querySelector('label[for]')
-        && composer.querySelector('textarea').rows === 2 && !composer.querySelector('.vk-ui-field__help'),
+        && composer.querySelector('textarea').rows === 1 && !composer.querySelector('.vk-ui-field__help'),
       surface:getComputedStyle(composer).backgroundColor,
       bodyDistinct:getComputedStyle(nameEl).fontFamily!==getComputedStyle(body).fontFamily
         && Number(getComputedStyle(nameEl).fontWeight)>Number(getComputedStyle(body).fontWeight),
@@ -7099,7 +7115,7 @@ async function discussionR5Geometry(page, width, scale, scenario) {
   );
   const rootId = await page.eval("document.querySelector('.vk-discussion-root').id.slice(7)");
   await discussionReplyLane(page, rootId, { replies: 3, pageControl: true, composer: true });
-  check(close(geometry.fieldPadLeft, geometry.fieldPadRight) && geometry.gap===16, `${scenario}: symmetrical composer inset and 16px reply spacing`);
+  check(close(geometry.fieldPadLeft, geometry.fieldPadRight) && geometry.fieldSendGap >= 0 && geometry.gap===16, `${scenario}: symmetrical field-plus-send inset, no overlap and 16px reply spacing`);
   check(geometry.headingStatic && geometry.segmentOrderOk && geometry.segmentCornersOk, `${scenario}: quiet heading, semantic oldest-first order and R4 root segmented Ưng|Trả lời 6px inner corners`);
   check(geometry.reasons===1 && geometry.targetReasons===0 && geometry.descriptions && geometry.shared, `${scenario}: one uniform branch reason describes every separate target`);
   check(geometry.field && geometry.surface==='rgba(0, 0, 0, 0)' && geometry.rootSeg48 && geometry.buttons,
