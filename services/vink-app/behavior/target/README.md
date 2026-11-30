@@ -1,8 +1,8 @@
 # Đặc tả đích — quyết định sản phẩm 10/11/2026
 
-**Trạng thái ba model còn trong thư mục: `TARGET_SPEC_NOT_IMPLEMENTED`.** Ba model ở đây
-(`collections`, `comment_edit`, `discovery`) chưa có domain consumer hay Rust replay cho aggregate
-của chúng. M1 và M3 đã chuyển nguyên vẹn sang [`../publication`](../publication/README.md): sau
+**Hai model trong thư mục: `TARGET_SPEC_NOT_IMPLEMENTED`.** `comment_edit` và `discovery`
+chưa có domain consumer hay Rust replay cho aggregate. M2 Collections đã chuyển tới
+[owner Collections](../collections/README.md), với Rust replay của Domain/Application. M1 và M3 đã chuyển nguyên vẹn sang [`../publication`](../publication/README.md): sau
 `ADMIN-MODERATION-20261111`, production replay đủ 64/64 bước của M1 (author, evaluator, moderator/admin,
 policy re-review, delete, remove và cả hai negative control) và 53/53 bước của M3 (`tombstone.qnt`,
 5 scenario và ba negative control) qua lõi thuần `Publication` + `WorkModeration` và tầng
@@ -22,7 +22,6 @@ Runner cũng kiểm [read lifecycle Web](../../../../apps/vink-web/behavior/READ
 | Model | Phạm vi | Yêu cầu | Đặc tả văn bản |
 | --- | --- | --- | --- |
 | [`../publication/publication.qnt`](../publication/publication.qnt) (M1, pure core #150, #151, #157) | Một bài: audience ≠ quyết định ≠ bản công khai ≠ vòng đời; kết quả evaluator đúng/sai/cũ/trùng; admin override; xóa/riêng tư; không hồi sinh | AUD-01/02, PUB-01/02, MOD-02/03/05/07/08/09, INV-01/02/03/07/08 | [xuất bản và kiểm duyệt](../../../../docs/domains/moderation/publication-moderation.md) |
-| `collections.qnt` (M2) | Phép AND bài × bộ sưu tập; chủ/khách/người khác; thêm/bỏ; đổi audience khi đang đọc/phân trang; link và số đếm | COL-01..06 | [bộ sưu tập](../../../../docs/domains/collections/specification.md) |
 | [`../publication/tombstone.qnt`](../publication/tombstone.qnt) (M3, pure core #157) | Tác giả xóa ≠ riêng tư ≠ kiểm duyệt gỡ ≠ chưa từng công khai; trang thay thế; bình luận hợp lệ | PUB-03/04/05 | [mục 6](../../../../docs/domains/moderation/publication-moderation.md#6-xóa-riêng-tư-gỡ-trang-ẩn-và-tombstone) |
 | `comment_edit.qnt` (M4) | Bản hiển thị và bản chờ tách nhau; sửa/duyệt/từ chối/override/xóa; hai tab, retry, callback cũ; dấu “Đã sửa”; vote theo bản | COM-02/08/09/10, MOD-09, LVE-FR-04 | [sửa bình luận](../../../../docs/domains/discussion/comment-editing.md) |
 | `discovery.qnt` (M5) | Eligibility trước ranking; Đề xuất ≠ Top; thứ tự/tie ổn định; trần; snapshot và thu hồi | RANK-01..04, TOP-01..04 | [Đề xuất và Top 100](../../../../docs/domains/discovery/ranking.md) |
@@ -77,7 +76,6 @@ Apalache/model checking: **NOT_RUN**. Không có khẳng định liveness nào.
 | `publication` | `audience_moderation_override` (44), `policy_rereview` (9), `moderation_removal` (11) | `mutatedOverrideStep` (bỏ guard admin override: kết quả AI muộn đảo quyết định admin) → `adminOverrideWins`; `mutatedIntentStep` (bỏ guard ý định: duyệt r1 công khai r1 dù ý định đã trỏ r2) → `pointerMovesLawfully` |
 | `tombstone` | `author_deleted_public_work` (14), `hidden_then_public_then_deleted` (16), `never_public` (4), `moderation_removed` (7), `review_withdrawn_then_resubmitted` (12) | `mutatedRemovedStep` (coi “admin gỡ” như “tác giả ẩn”: link cũ đọc được bình luận) → `noExceptionForUnavailableWork`; `mutatedNoticeStep` (công khai lại báo cả quyết định trong lúc ẩn) → `noNoticeFromHiddenPeriod`; `mutatedWithdrawnStep` (trả body từ trang bị gỡ) → `bodyOnlyWhilePublic` |
 | `governance` | `grants_and_claims` (39), `automation_and_late_results` (16), `appeals` (31), `investigation` (19) | `mutatedAuthorityStep` → `conclusionNeedsLiveAuthority`; `mutatedClaimStep` → `claimNeverStolen`; `mutatedAppealStep` → `oneAppealPerDecision`; `mutatedPauseStep` → `pausedAiWritesNothing`; `mutatedReadStep` → `readsAreAuthorized` |
-| `collections` | `permission_truth_table` (36) | `mutatedOrStep` (AND thành OR: khách thấy bài công khai trong bộ sưu tập riêng tư) → `closedCollectionLeaksNothing` |
 | `comment_edit` | `edit_review_override` (31), `removal_during_review` (9) | `mutatedOverwriteStep` (bản sửa ghi đè chữ công khai trước khi duyệt) → `pendingNeverPublic` |
 | `discovery` | `recommend_and_top` (25) | `mutatedStaleAccessStep` (chỉ kiểm quyền lúc chụp snapshot) → `servedIsReadableNow`; `mutatedFilterLastStep` (lấy top toàn cục rồi mới lọc) → `snapshotIsTopOfFilteredSet` |
 
@@ -101,7 +99,6 @@ và xóa model khỏi đây. Không giữ hai model cho cùng một policy.
 | `publication.qnt` | Đã chuyển sang `../publication` trong #150; vectors và hai counterexample đi cùng | Author/publication có replay một phần; #151 tiếp tục evaluator/admin trên cùng model |
 | `tombstone.qnt` | Đã chuyển sang `../publication` trong #157; vectors và negative control đi cùng | Pure core + application access plan replay #157 |
 | `appeal.qnt` | Đã thay bằng `../publication/governance.qnt` (M4) trong `ADMIN-MODERATION-20261111`; file và vectors cũ đã xóa | Pure core + replay; chưa migration/API/worker |
-| `collections.qnt` | Thư mục behavior của module bộ sưu tập | PR bộ sưu tập |
 | `discovery.qnt` | Cạnh owner discovery | PR Đề xuất/Top 100 |
 
 Baseline của `../discussion` (model, fixture, replay) **không** bị sửa để khớp các đặc tả này.

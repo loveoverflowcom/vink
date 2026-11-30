@@ -1,0 +1,19 @@
+version = 1
+id = "O-02"
+revision = 2
+
+[base]
+revision = 1
+sha256 = "301517a02640a34b6cb30060c8cce7adc82bbc40689488f33359d650df72ca39"
+
+[content]
+kind = "product"
+domain = "collections"
+title = "Thứ tự tác giả đặt theo từng bộ sưu tập"
+resolution = "Q2 chọn A. Bài mới được thêm cuối. Tác giả sắp thứ tự thủ công trong từng bộ, có kéo thả và thao tác lên/xuống kể cả mobile. Độc giả thấy thứ tự tác giả đặt sau khi lọc quyền."
+rationale = "Chủ sản phẩm chốt Q2 theo lựa chọn A vào 30/11/2026, ghi trong https://github.com/loveoverflowcom/vink/issues/693. Xác nhận nghiệp vụ có trước payload của revision này."
+requires = ["USER-09@r1"]
+related_ids = [
+    "COL-04",
+    "COL-05",
+]

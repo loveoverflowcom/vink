@@ -1,84 +1,60 @@
-# Bộ sưu tập cá nhân — đặc tả đích
+# Bộ sưu tập cá nhân
 
-**Ngày:** 10/11/2026 · **Nguồn:** `PRODUCT-DECISIONS-20261110`
-([DecisionDelta](../../product/product-decision-history.md)), USER-09 · **Yêu cầu:** COL-01..06, AUD-01/02 ·
-**Quyết định:** D-10, D-16.
+Yêu cầu [COL-01..06](README.md#col-01), AUD-01/02 và PUB-02/04/05/07. USER-09 và D-10/D-16 giữ phạm vi tác phẩm ngắn của chính tác giả. Ngày 30/11/2026, chủ sản phẩm chốt Q1–Q9 chọn A trong [Epic #693](https://github.com/loveoverflowcom/vink/issues/693). Đây là xác nhận nghiệp vụ. Các proposal của [registry](../../decisions/README.md#bộ-sưu-tập-cá-nhân) giữ `PENDING` đến khi có signoff cho đúng revision và SHA-256.
 
-**Trạng thái:** `TARGET_BEHAVIOR`, **chưa có implementation** (code hiện không có khái niệm bộ sưu
-tập nào). Luật “đã chốt” là `PRODUCT_CONFIRMED`; phần ghi “đề xuất” là `DESIGN_PROPOSED`. Đặc tả
-thực thi: [`collections.qnt`](../../../services/vink-app/behavior/target/collections.qnt).
+## Luật sản phẩm
 
-## 1. Luật đã chốt
-
-- Vink là mạng xã hội bài ngắn; **không** nhiều chương. Bộ sưu tập là nhóm/thư mục bài của **chính
-  tác giả**, không biến thành sách nhiều chương, không cộng tác, không quản lý bài người khác.
-- Bộ sưu tập có đúng hai audience: **Chỉ mình tôi** / **Công khai**.
-- Xóa bộ sưu tập hoặc bỏ membership không xóa bài. Đổi audience bộ sưu tập không đổi audience bài.
-
-## 2. Phép AND
-
-```text
-can_appear_in_collection(viewer, post, collection)
-  = membership_exists(post, collection)
-    AND can_read_collection(viewer, collection)
-    AND can_read_post(viewer, post)
-```
-
-`can_read_post` là quyền đọc **hiện tại** của bài, do owner xuất bản quyết định (audience, kết quả
-kiểm duyệt, vòng đời): không phải một boolean `public` chép sang bảng bộ sưu tập.
-
-Với người khác và khách:
-
-| Bộ sưu tập | Bài | Hiển thị trong bộ sưu tập | Bài đọc độc lập | Lộ tên/ID/membership bộ sưu tập |
-| --- | --- | --- | --- | --- |
-| Công khai | Công khai, đọc được | **Có** | Có | Có (đúng ý tác giả) |
-| Công khai | Chỉ mình tôi / chờ duyệt / đã xóa | Không | Không | Bộ sưu tập thấy được, bài này thì không; số đếm không tính nó |
-| Chỉ mình tôi | Công khai | Không | **Có** | **Không** |
-| Chỉ mình tôi | Chỉ mình tôi | Không | Không | Không |
-
-Chủ sở hữu đọc bộ sưu tập và bài riêng của mình qua **đường owner**, không qua projection công
-khai hay cache dùng chung. Bài đã xóa không vào danh sách hay link của ai, kể cả chủ (đề xuất).
-
-## 3. Bề mặt dẫn xuất
-
-Mọi bề mặt tính từ cùng phép AND, cho đúng người xem:
-
-| Bề mặt | Luật |
+| Câu | Lựa chọn A |
 | --- | --- |
-| Danh sách bài của bộ sưu tập | Đúng tập AND, theo thứ tự tác giả sắp |
-| Số bài | = độ dài danh sách người xem thấy; không lộ số bài ẩn |
-| Tên bộ sưu tập trên trang bài | Chỉ bộ sưu tập mà người xem đọc được **và** bài này hiện trong đó |
-| Link bài trước/sau/liên quan | Chỉ tới bài qua được cùng phép kiểm, qua bộ sưu tập người xem đọc được |
-| Phân trang | Cursor chỉ là **vị trí** (bài cuối đã thấy); mỗi trang quyết định lại theo quyền của lần đọc đó. Bài cursor rời bộ sưu tập → `cursor_invalid`, không đoán |
+| Q1 · O-01 | Một WorkId có thể nằm trong nhiều bộ. Mỗi cặp CollectionId–WorkId duy nhất; bộ tham chiếu cùng tác phẩm và cùng lượt xem, nhận xét, Thấm, điểm uy tín. |
+| Q2 · O-02 | Mỗi bộ có thứ tự tác giả đặt. Bài mới vào cuối. Giao diện hỗ trợ kéo thả và thao tác lên/xuống, kể cả trên mobile. Lọc quyền trước khi đánh vị trí độc giả. |
+| Q3 | Tác giả thêm tác phẩm còn tồn tại của mình, kể cả nháp, riêng tư, chờ duyệt. Độc giả chỉ thấy quyền đọc body của bản công khai hiện hành. |
+| Q4 | Bộ mới mặc định **Chỉ mình tôi**. Yêu cầu công khai gắn metadata đang gửi duyệt; việc này độc lập với audience, intent và pointer của tác phẩm. |
+| Q5 | Bộ công khai đủ điều kiện mở được khi không có bài nào đọc được. Hiển thị trạng thái rỗng và số đếm 0. |
+| Q6 | V1 dùng Hồ sơ tác giả, Bàn viết và Reader; feed, Khám phá, search toàn hệ thống và bảng xếp hạng vẫn hoạt động theo miền hiện hành. |
+| Q7 | Đọc trong một bộ dùng thứ tự đã lọc của chính bộ đó. Đọc độc lập chỉ hiện các bộ đủ quyền, không tự chọn bộ chính. |
+| Q8 | Duyệt tên và mô tả khi xin công khai và khi đổi metadata công khai. Membership và reorder không tạo lượt duyệt metadata. Tái dùng kiến trúc evaluator hiện hành; ngoại lệ mock production giữ phạm vi tác phẩm. |
+| Q9 | Hiện tên, mô tả tùy chọn và số bài đọc được. V1 không có ảnh bìa. |
 
-## 4. Lệnh (chỉ chủ sở hữu)
+## Quyền và projection
 
-| Lệnh | Từ chối khi | Ghi chú |
-| --- | --- | --- |
-| Tạo bộ sưu tập | — | Mặc định “Chỉ mình tôi” (đề xuất) |
-| Đổi audience | Không phải chủ → không tìm thấy | Không chạm bài |
-| Thêm bài | Bài của người khác → `not_own_post`; bài đã xóa; đã là thành viên → `already_member` (idempotent) | Thêm vào cuối (O-02) |
-| Bỏ bài | Không phải thành viên → `not_member` | Bài không đổi |
-| Xóa bộ sưu tập | — | Không xóa bài nào |
+`membership(work, collection) ∧ can_read_collection(viewer, collection) ∧ can_read_work_body_now(viewer, work)`
 
-Người khác không phân biệt được “bộ sưu tập riêng tư” với “không tồn tại”.
+Cột bộ công khai giả định bộ còn hoạt động, owner còn đủ điều kiện và metadata được duyệt theo policy hiện hành. Publication là nguồn quyền đọc body. Kết quả đọc chỉ tính `Published(PublicWork)`, kể cả r1 còn hợp lệ khi r2 đang chờ duyệt hoặc bị từ chối (PUB-02). Hidden, AuthorDeleted, ReviewWithdrawn và tombstone không tạo item công khai, dù một route trả HTTP 200.
 
-## 5. Đề xuất chưa phải quyết định
+| Bộ sưu tập | Tác phẩm | Bộ trong Reader độc lập | Item trong bộ | Body độc lập |
+| --- | --- | --- | --- | --- |
+| Công khai | Đọc được | Có | Có | Có |
+| Công khai | Không đọc được | Không hiện membership của bài | Không | Không |
+| Riêng tư hoặc chưa đủ điều kiện | Đọc được | Không | Không | Có |
+| Riêng tư hoặc chưa đủ điều kiện | Không đọc được | Không | Không | Không |
 
-| Điểm | Đề xuất | Trạng thái |
-| --- | --- | --- |
-| Một bài thuộc nhiều bộ sưu tập | Có | O-01 |
-| Thứ tự | Tác giả sắp; mặc định theo thứ tự thêm | O-02 |
-| Dữ liệu | Tên ≤ 80 ký tự (không cần duy nhất), mô tả tùy chọn, audience, thời điểm tạo; membership (bộ sưu tập, bài, vị trí) duy nhất theo cặp | `DESIGN_PROPOSED` |
-| Bộ sưu tập công khai không có bài nào người xem đọc được | Vẫn mở được, hiện trạng thái rỗng thật, số đếm 0 | `DESIGN_PROPOSED` |
-| Bài bị xóa còn hàng membership | Giữ hàng, không hiển thị; dọn cùng chính sách purge (O-08) | `DESIGN_PROPOSED` |
+Khách và người khác nhận cùng NotFound khi bộ thiếu, riêng tư, bị xóa, owner đã retired hoặc metadata chưa đủ điều kiện. Không dựng ID, tên, số đếm, link hay hint membership trên route công khai cho các bộ đó. Đường owner xử lý metadata đang soạn, audience đã yêu cầu, thứ tự quản lý và quy trình duyệt của chính mình qua phiên hợp lệ; không dùng cache dùng chung hoặc export IDs tổ chức thành DTO công khai. Owner có thể tổ chức tác phẩm nháp/riêng tư còn hợp lệ theo quyền của mình; đọc tác phẩm vẫn do owner Publication/Draft xử lý. Không đưa nội dung đã xóa hoặc bị kiểm duyệt gỡ vào projection đọc.
 
-## 6. Bằng chứng và gap
+Số đếm, vị trí hiển thị và trước/sau dùng danh sách hiện hành đã lọc theo thứ tự tác giả. Khi context không mở được hoặc work không còn thuộc projection, Reader về chế độ độc lập và thực hiện lại quyền riêng của WorkId. Trang danh sách có giới hạn ở adapter; xác minh cursor thuộc bộ, có cùng thứ tự các bài đọc được và anchor vẫn đọc được trong lần đọc đó. Thay đổi chỉ tác động membership ẩn không làm cursor công khai mất hiệu lực. Bộ đóng trả NotFound trước khi xử lý cursor. Cursor lệch trả một lỗi chung để đọc lại trang đầu. Snapshot chỉ sống trong request; requests sau kiểm quyền lại.
 
-`collections.qnt`: 12 invariant (`closedCollectionLeaksNothing`, `listIsExactlyTheConjunction`,
-`countsMatchTheList`, `badgesNeedAllThree`, `linksAreReadable`, `servedIsReadableNow`,
-`collectionChangesKeepPosts`…), scenario bảng chân trị 36 bước và negative control đổi AND thành
-OR (khách thấy bài công khai nằm trong bộ sưu tập riêng tư). Chi tiết:
-[README target](../../../services/vink-app/behavior/target/README.md),
-[registry](../../decisions/product-decision-coverage.md). Chưa có: schema, API, UI, kiểm quyền thật
-tại PostgreSQL, cache/SSR.
+## Chuyển trạng thái lõi
+
+| Thao tác | Điều kiện và ảnh hưởng |
+| --- | --- |
+| Tạo, sửa, xóa | Principal Active lấy từ phiên và kiểm lại tại commit. Xóa/hàng rào retirement đóng quyền tức thì; xóa bộ không đổi Work. |
+| Thêm/bỏ membership | Cùng chủ và WorkId còn sống khi thêm, kiểm lại cả hai owner ở commit. Thêm trùng hoặc bỏ mục đã vắng không đổi state. Bỏ rồi thêm lại vào cuối. Adapter giữ receipt bền cho retry xuyên qua thao tác đối nghịch, để một add cũ không tự khôi phục mục đã bỏ. |
+| Reorder | CAS theo version thứ tự; add/remove cũng đổi version. Lệnh phải là hoán vị đúng toàn bộ membership lưu bền. Stale writer tải lại; không partial merge danh sách. |
+| Sửa metadata | CAS theo version metadata. Lưu nháp metadata và yêu cầu duyệt là hai thao tác; mỗi lượt duyệt chứa đúng snapshot bất biến. |
+| Yêu cầu công khai | Phiên Active của owner, target, version metadata và policy hiện hành. Tách intent Công khai khỏi trạng thái pending/rejected/retryable/approved. Pending hoặc approved cùng policy không sinh job thứ hai. |
+| Áp quyết định metadata | Authority được xác minh ở Moderation; khóa target, version, digest, generation, EvaluationId, policy, standing và intent tại commit. Lỗi/từ chối không mở bộ. Callback cũ, sai scope, claim mất hiệu lực hoặc đến sau đóng/xóa/retirement không có quyền. |
+| Đóng hoặc retirement | Chuyển riêng tư hủy intent hiện tại và quyền công khai. Adapter xử lý idempotency của lệnh ý định để retry cũ không mở lại bộ. Account deletion gắn hàng rào ở owner App, trước dọn theo batch; tài khoản mới không dùng lại principal. |
+
+## Chính sách còn chờ và tích hợp
+
+- Khi sửa một bộ công khai, Q8 đã yêu cầu duyệt metadata mới. Quyền giữ lại projection **đã duyệt trước đó** trong lúc review chưa được xác nhận. Lõi tạm rút projection khi edit và chặn mọi candidate. Lát 02 có thể làm phần độc lập. Trước khi mở hành vi sửa bộ đang công khai, cần xác nhận giữ bản cũ hay rút khi chờ. Lát 01 không mở runtime.
+- Chỉ gửi snapshot được author chủ động yêu cầu review vào đường authority đã được phép. Q8 và hợp đồng này chưa cấp quyền gửi metadata candidate tới nhà cung cấp bên ngoài. Lát 02 cần xác định policy và capability theo [owner Moderation](../moderation/implementation.md) trước khi mở đường outbound; giữ evaluator chỉ là nguồn đề xuất, với quyết định authoritative và fencing do owner moderation chịu trách nhiệm.
+- Ngưỡng tên 1–80 ký tự, mô tả tối đa 500 ký tự, trùng tên, bulk add, URL/chia sẻ, quota và purge membership là đề xuất hoặc quyết định kỹ thuật cần xác định trước khi dùng. Lõi chỉ yêu cầu tên có nội dung và giữ nguyên text. Lát 02 phải xác định giới hạn input, cấu trúc thứ tự, transaction, indices và bounded query; không coi đề xuất đó là phê duyệt quyền hay retention.
+- Account: gắn với [vòng đời xóa tài khoản](../accounts/account-deletion.md), `persistence::account_deletion` và `persistence::principal::require_active`, không chờ đến lúc purge. `CollectionFacts` là dữ liệu riêng của persistence; `Collection::restore` kiểm version, membership và binding trước khi chiếu. Publication: dùng authority từ [owner xuất bản](../publication/README.md) và `ReaderWork` trong App. Moderation: đánh giá tại commit từ `application::moderation`, `persistence::evaluation` và adapter hoặc typed target có scope Collections. Không ghép Collections vào work revision, work moderation case hay mock gate chỉ vì chúng đã tồn tại.
+- Lát [#695](https://github.com/loveoverflowcom/vink/issues/695) phải chứng minh authority tại commit, rollback/race, reads sau thay đổi quyền, pagination hữu hạn, cursor/context và lifecycle bằng PostgreSQL/API thật. Lát [#696](https://github.com/loveoverflowcom/vink/issues/696) sở hữu LayoutSpec và hành trình Product Web, SSR/CSR, accessibility và revalidation xuyên các bề mặt.
+
+## Phạm vi triển khai và bằng chứng
+
+Lát [#694](https://github.com/loveoverflowcom/vink/issues/694) sở hữu
+[Domain](../../../services/vink-app/src/domain/collections.rs), [hợp đồng Application](../../../services/vink-app/src/application/collections.rs)
+và [Quint/replay](../../../services/vink-app/behavior/collections/README.md). Đây là lõi thuần và hợp đồng cho adapter. Bằng chứng cấp này không chứng minh transaction SQL, HTTP, provider, cache hay browser.

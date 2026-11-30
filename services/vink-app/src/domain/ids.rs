@@ -62,6 +62,10 @@ id_type!(
     WorkId
 );
 id_type!(
+    /// Stable identity of a personal collection, independent of its metadata or members.
+    CollectionId
+);
+id_type!(
     /// Identity of one immutable revision snapshot.
     RevisionId
 );

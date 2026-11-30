@@ -195,6 +195,17 @@ asset `/_v/<sha>/pkg/` nén được để zone Cloudflare nén Brotli/gzip, gi�
 26/11/2026. Revision của registry đang `PENDING` theo [quy trình signoff](signoffs/decision-registry/VDR-DECISION-SIGNOFF.r1.toml).
 [Đặc tả vòng đời](../domains/accounts/account-deletion.md).
 
+## Bộ sưu tập cá nhân
+
+[Epic #693](https://github.com/loveoverflowcom/vink/issues/693) lưu chấp thuận nghiệp vụ
+Q1–Q9 của chủ sản phẩm ngày 30/11/2026. [Đặc tả Collections](../domains/collections/specification.md)
+ghi hành vi đích. Current của O-01/O-02 vẫn là r1 `OPEN`; các head dưới đây còn `PENDING`,
+chưa có signoff đúng revision/digest và chưa làm đổi revision hiệu lực.
+
+- [O-01@r2](proposals/collections/O-01.r2.toml) ghi Q1, nhiều bộ theo cùng WorkId.
+- [O-02@r2](proposals/collections/O-02.r2.toml) ghi Q2, thứ tự trong từng bộ.
+- [VDR-PERSONAL-COLLECTIONS@r1](proposals/collections/VDR-PERSONAL-COLLECTIONS.r1.toml) ghi Q3–Q9; chưa có current.
+
 ## Quyền tác giả và giới hạn kiểm duyệt
 
 [#690](https://github.com/loveoverflowcom/vink/issues/690) ghi lời chủ sản phẩm ngày 30/11/2026: kiểm duyệt

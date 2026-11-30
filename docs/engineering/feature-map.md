@@ -83,7 +83,7 @@ Nguồn và bằng chứng model ở [registry](../decisions/product-decision-co
 | Quản trị kiểm duyệt | MOD-09..15 | Ghế admin, grant/nhóm, ca, phản đối, dừng tự động qua API | Ca bình luận, UI grant/nhóm; siết phạm vi đọc MOD-15 và bỏ gỡ cả bài (#691) |
 | Xóa bài để lại tombstone; trang đã ẩn | PUB-04/05/07, COM-11 | Trang sau kiểm duyệt và trang đã ẩn (API/SSR/Web) | Tombstone runtime, route xóa |
 | Sửa bình luận, dấu “Đã sửa” | COM-10 | Model `comment_edit.qnt` | Runtime và UI |
-| Bộ sưu tập cá nhân | COL-01..06 | Model `collections.qnt` | Runtime và UI |
+| Bộ sưu tập cá nhân | COL-01..06 | [Model và replay Domain/Application](../../services/vink-app/behavior/collections/README.md) | PostgreSQL, authority kiểm duyệt, HTTP và Product Web |
 | Hashtag | HTG-01..06 | Đặc tả | Runtime và UI |
 | Đề xuất, Top 100 | RANK, TOP | Model `discovery.qnt` | Runtime; `/` vẫn sắp theo thời gian |
 | Khôi phục mật khẩu | ACC-03, O-11 | Đăng ký/đăng nhập/thêm mật khẩu | Reset, đổi email qua Web, CMP auth |

@@ -76,7 +76,7 @@ Requirement ID và D-ID có thể liên quan nhiều bản ghi. Chúng vẫn tra
 | USER-14 | PRODUCT_CONFIRMED | D-19, MOD-09, INV-03 |
 | USER-15 | PRODUCT_CONFIRMED | D-08, COM-10, LVE-FR-04 |
 | PRODUCT-DECISIONS-20261110-CHOICE-01..04 | DESIGN_PROPOSED | Theo thứ tự sửa bình luận, điểm Đề xuất, cursor Top 100 và grammar hashtag |
-| O-01/02 | OPEN | Membership và thứ tự bộ sưu tập, COL-05/06 |
+| O-01/02 | OPEN (current r1) | Membership và thứ tự, COL-05/06. Q1/Q2 đã chốt theo #693; head r2 chờ signoff. |
 | O-03@r2, O-05@r2 | PRODUCT_CONFIRMED (§7.2) | Không ghi mới trên trang ẩn/thay thế; xóa từ trang ẩn sau khi từng công khai giữ bình luận, PUB-04/05/07, COM-11 |
 | O-04/08/09/10 | OPEN | Bình luận chờ, purge, dữ liệu trang thay thế và khôi phục, PUB-03/04/05 |
 | O-06/07 | OPEN | “Hữu ích” theo revision bình luận và vote dùng cho ranking, LVE-FR-04/RANK-02 |
@@ -218,7 +218,8 @@ phẩm có thể thay bằng revision mới.
 | --- | --- | --- |
 | Cần chủ sản phẩm chốt khi làm auth | **O-11.** Luồng khôi phục và vai trò email | Đề xuất trong PRD là email đã xác minh làm kênh khôi phục tùy chọn. Cần chốt trước form Web username/mật khẩu; phân biệt với enrollment mật khẩu (#168) đã có trên tài khoản mã email hiện hữu |
 | Cần chủ sản phẩm chốt khi mở tombstone | **O-04/08/09/10, O-17.** Số phận bình luận đang chờ, purge, dữ liệu hiển thị, khôi phục, URL cũ sau khi bác bản đang đăng | Model và core đã có baseline. Cần chốt trước API/UI xóa và kiểm cache/excerpt, tombstone và discussion |
-| Cần chủ sản phẩm chốt khi mở tương ứng | **O-01/02/06/07/13/14/15/16/18/19.** Membership và thứ tự, neo “Hữu ích” qua bản sửa, giới hạn hashtag, tham số Đề xuất, phản đối quyết định trực tiếp của admin, rút bản sửa đang chờ, thời hạn grant/điều tra, danh mục thông báo | Các model và cột đề xuất trong PRD có phương án để thử. Xem lại cả COM-10/CHOICE-01, RANK-04/O-14 và LVE-FR-04 khi chọn rule có hiệu lực |
+| Cần signoff revision | **O-01/02.** Q1/Q2 đã chốt tại #693; r2 còn `PENDING`. | [Registry Collections](README.md#bộ-sưu-tập-cá-nhân) |
+| Cần chủ sản phẩm chốt khi mở tương ứng | **O-06/07/13/14/15/16/18/19.** Neo “Hữu ích” qua bản sửa, giới hạn hashtag, tham số Đề xuất, phản đối quyết định trực tiếp của admin, rút bản sửa đang chờ, thời hạn grant/điều tra, danh mục thông báo | Các model và cột đề xuất trong PRD có phương án để thử. Xem lại cả COM-10/CHOICE-01, RANK-04/O-14 và LVE-FR-04 khi chọn rule có hiệu lực |
 | Rà provenance | DecisionDelta ghi chủ sản phẩm đã xác nhận 15 mục ngày 10/11 và brief §7 ngày 11/11. Git object đã ghim là nguồn được nhập. Chat gốc và người ký chưa được truy vết độc lập | Dùng lại trạng thái đã ghi cho snapshot này. Khi nguồn gốc độc lập có thể truy cập, đối chiếu nếu phạm vi hoặc nội dung thay đổi |
 | Rà migration | Đợt 12/11 đã chuyển 27 lựa chọn phát triển (#96–#99, C1..C5 Auth, CHOICE-07, READ-01/02, DISC-WEB) qua `decision-dev-20261112.toml`. Còn `pending_review`: D-01, Quyết định 2 của sổ, CHOICE-06 của #73 và OPEN-R4 | Mọi thay đổi nghĩa cần proposal và signoff. Đổi trạng thái D-01 cần chọn cách ghi “ràng buộc đầu vào” |
 | Rà giới hạn kỹ thuật | V1 chỉ so xung đột có cấu trúc cho tập audience bài viết. Graph kiểm tồn tại/cycle cho dependency revision khai báo. Chưa có quan hệ `supersedes` giữa các ID: ADM-04 sửa luật của `USER-06`/`O-15` nhưng chỉ nối qua `MOD-10` | Khi cần, thêm quan hệ thay thế liên ID và kiểm xung đột liên miền. Trước đó, tra theo requirement ID (`query MOD-10`) để thấy mọi record hiện hành liên quan |

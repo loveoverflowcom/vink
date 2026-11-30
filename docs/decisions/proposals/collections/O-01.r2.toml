@@ -1,0 +1,19 @@
+version = 1
+id = "O-01"
+revision = 2
+
+[base]
+revision = 1
+sha256 = "f4cfebe9a099c09e99260dbadf24801c385c21802c014aeb661969043819e971"
+
+[content]
+kind = "product"
+domain = "collections"
+title = "Một tác phẩm có thể thuộc nhiều bộ sưu tập"
+resolution = "Q1 chọn A. Cùng một WorkId có thể thuộc nhiều bộ sưu tập của tác giả. Mỗi cặp CollectionId–WorkId chỉ có một membership. Không có bộ chính/phụ; không nhân bản tác phẩm hay lượt xem, nhận xét, Thấm, điểm uy tín."
+rationale = "Chủ sản phẩm chốt Q1 theo lựa chọn A vào 30/11/2026, ghi trong https://github.com/loveoverflowcom/vink/issues/693. Xác nhận nghiệp vụ có trước payload của revision này."
+requires = ["USER-09@r1"]
+related_ids = [
+    "COL-01",
+    "COL-06",
+]
