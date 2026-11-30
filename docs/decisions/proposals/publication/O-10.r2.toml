@@ -1,0 +1,33 @@
+version = 1
+id = "O-10"
+revision = 2
+
+[base]
+revision = 1
+sha256 = "c0f77c615d5a177f58a37f4d83b0551adffb17613214b5ec157e7aa756cc2a9e"
+
+[content]
+kind = "product"
+domain = "publication"
+title = "Khôi phục bài đã xóa / bài bị kiểm duyệt gỡ"
+resolution = """
+Đề xuất chờ duyệt. Tác giả xóa tác phẩm là terminal: không thùng rác, không hoàn tác, không lệnh khôi phục cho tác giả, admin hay vận hành. URL cũ không trở lại trang đọc, kể cả sau khi khôi phục từ bản sao lưu.
+
+Dữ liệu lifecycle `removed` đã có giữ nguyên là legacy terminal, đọc như không tìm thấy và không hồi sinh. Chỉ đổi nhãn một dòng sang tác giả xóa khi có bằng chứng về nguyên nhân xóa của đúng dòng đó, ví dụ biên nhận xóa tài khoản của chủ tác phẩm; không có bằng chứng thì giữ legacy.
+
+Thu hồi xuất bản (`review_withdrawn`) không phải xóa và không terminal: tác giả giữ tác phẩm, gửi revision mới hoặc phản đối theo O-17@r2 và MOD-10.
+
+Xác nhận xóa bằng một hộp thoại: tiêu đề “Xóa tác phẩm?”, nội dung “Tác phẩm và các phiên bản của bạn sẽ bị xóa vĩnh viễn. Bạn không thể hoàn tác hành động này.”, hai nút “Hủy” và “Xóa vĩnh viễn”. Không hỏi mật khẩu hay mã; server vẫn kiểm phiên hợp lệ và quyền sở hữu tại commit. Câu về trang ở URL cũ, nếu có, theo provenance thực tế: chỉ bài đang công khai hoặc đang ở trang ẩn để lại trang thay thế.
+"""
+rationale = """
+Hướng đã xác nhận ngày 30/11/2026 trong https://github.com/loveoverflowcom/vink/issues/690: quyền xóa thuộc tác giả, thu hồi công khai không đồng nghĩa xóa tác phẩm. Terminal giữ baseline model hiện hành (không hồi sinh) và khớp với dọn dữ liệu theo O-08@r2. Review PR https://github.com/loveoverflowcom/vink/pull/697 đồng ý không xác thực lại và đề nghị chỉ đổi nhãn `removed` khi có bằng chứng nguyên nhân. Đánh đổi: phiên bị lộ có thể xóa tác phẩm. Chủ sản phẩm chưa signoff; O-10@r1 vẫn OPEN cho tới khi revision này có signoff.
+"""
+requires = [
+    "O-17@r2",
+    "VDR-DECISION-SIGNOFF@r1",
+]
+related_ids = [
+    "PUB-03",
+    "PUB-04",
+    "PUB-08",
+]

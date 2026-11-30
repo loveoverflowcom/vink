@@ -88,6 +88,8 @@ Requirement ID và D-ID có thể liên quan nhiều bản ghi. Chúng vẫn tra
 | ADM-01..05, ADM-09/10 | PRODUCT_CONFIRMED (§7.1) | Admin tổng và grant, nhận ca, can thiệp, phản đối, dừng tự động, điều tra riêng, mặc định; MOD-09..15 |
 | ADM-06..08 | PRODUCT_CONFIRMED (§7.1) | Gửi duyệt theo phiên bản, trang “Nội dung đã được ẩn”, bình luận qua URL cũ; PUB-04..07, COM-11 |
 | O-17/18/19 | OPEN (§7.2) | URL cũ sau khi bác bản đang đăng, thời hạn grant/điều tra, danh mục thông báo; MOD-11/13/15, PUB-05, COM-11 |
+| ADM-03@r2, ADM-09@r2, ADM-10@r2 | PENDING (#690) | Bỏ gỡ cả bài và điều tra riêng, phạm vi đọc của kiểm duyệt; MOD-13/15, PUB-08. Revision r1 vẫn hiện hành tới khi có signoff |
+| O-08@r2, O-10@r2, O-17@r3 | PENDING (#690) | Đề xuất retention, khôi phục, xóa khi bản công khai bị thu hồi; PUB-03..05/08, DEL-08, COM-11 |
 | VDR-DECISION-SIGNOFF@r1 | PRODUCT_CONFIRMED (signoff ủy quyền 11/11) | Nguồn xác nhận và mức cưỡng chế cho revision mới (CHOICE-01 của #164) |
 
 ## Lựa chọn của lát cắt và đánh đổi

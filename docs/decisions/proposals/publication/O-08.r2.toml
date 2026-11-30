@@ -1,0 +1,37 @@
+version = 1
+id = "O-08"
+revision = 2
+
+[base]
+revision = 1
+sha256 = "410cb3637a3d013c49b9bd746ec8b5ddb292761fed6b987c3134b281c95b4375"
+
+[content]
+kind = "product"
+domain = "publication"
+title = "Retention/purge vật lý sau khi tác giả xóa"
+resolution = """
+Đề xuất chờ duyệt. Khi tác giả xóa tác phẩm, hàng rào hiển thị có hiệu lực trong cùng commit: không còn đường đọc thân bài, tiêu đề, metadata, trích đoạn hay listing, và cache dùng chung không phục vụ lại nội dung. Dữ liệu chính được dọn ngay khi khả thi; 30 ngày như DEL-08 là hạn tối đa, không phải thời gian giữ có chủ đích.
+
+Phạm vi:
+- Xóa: bản nháp, nội dung và mọi revision; tiêu đề, metadata snapshot, thẻ và ảnh riêng của tác phẩm; lượt xem.
+- Xóa mọi bản sao nội dung nằm ngoài bảng chính: lời nhắn và lý do kiểm duyệt dạng văn bản, payload job đánh giá, ca, hồ sơ phản đối, outbox, cache và log ứng dụng.
+- Giữ theo vòng đời riêng: nhận xét của người khác.
+- Giữ tối thiểu, không chứa nội dung: `WorkId`, chủ sở hữu, lifecycle và provenance xóa, thời điểm, ID và digest revision, lịch sử quyết định kiểm duyệt (mã lý do, actor, căn cứ quyền, policy, phiên bản) không kèm thân bài hay trích đoạn, receipt chống replay, và con trỏ tombstone không kèm nội dung khi O-05@r2 áp dụng.
+- Bản sao lưu hạ tầng theo chu kỳ hiện hành như DEL. Khôi phục từ bản sao lưu phải áp lại hàng rào xóa và không hồi sinh tác phẩm.
+
+Không kéo dài retention để phục vụ kiểm duyệt hay điều tra.
+"""
+rationale = """
+Hướng đã xác nhận ngày 30/11/2026 trong https://github.com/loveoverflowcom/vink/issues/690: Vink kiểm soát quyền xuất bản, không sở hữu tác phẩm; quyền gỡ thuộc tác giả. Đề xuất căn chỉnh xóa từng tác phẩm với DEL-08 của xóa tài khoản để không có hai chính sách lưu giữ cho cùng loại nội dung. Review PR https://github.com/loveoverflowcom/vink/pull/697 đề nghị xóa ngay khi có thể và liệt kê phạm vi, kể cả các bản sao trong lời nhắn, lý do, payload job và log. Đánh đổi: dọn dữ liệu chính làm mất khả năng khôi phục khi tác giả xóa nhầm (O-10) và cần job dọn có kiểm chứng. O-08@r1 vẫn OPEN và baseline “không purge tự động” vẫn áp dụng cho tới khi revision này có signoff. Không triển khai purge không đảo ngược trước signoff.
+"""
+requires = [
+    "O-05@r2",
+    "VDR-DECISION-SIGNOFF@r1",
+]
+related_ids = [
+    "DEL-08",
+    "PUB-03",
+    "PUB-04",
+    "PUB-08",
+]

@@ -1,0 +1,21 @@
+version = 1
+id = "ADM-10"
+revision = 2
+
+[base]
+revision = 1
+sha256 = "526acee4a774ae2b9b830363dedc8f1353a2e621a625d4527db3d8c03d647d5f"
+
+[content]
+kind = "product"
+domain = "moderation"
+title = "Mặc định và phạm vi"
+resolution = "Ca nhận kết thúc bằng trả ca, mất quyền hoặc admin tiếp quản; giữ chính sách lưu dữ liệu hiện hành (O-08). Không có quyền điều tra riêng (ADM-09@r2). Migration, API/CLI, worker, design/UI, báo cáo độc giả, quản lý policy, khóa tài khoản: đợt tích hợp sau"
+rationale = """
+Chủ sản phẩm bỏ điều tra riêng ngày 30/11/2026 trong https://github.com/loveoverflowcom/vink/issues/690: “admin sẽ không trực tiếp đọc bài riêng tư / chỉ mình tôi của tác giả , mà chỉ ngăn công khai, xuất bản là được”. Revision này chỉ thay mệnh đề “Quyền điều tra theo từng lần đọc” của ADM-10@r1; các mệnh đề còn lại giữ nguyên chữ. Revision giữ PENDING tới khi có signoff đúng revision/SHA-256 theo VDR-DECISION-SIGNOFF@r1.
+"""
+requires = ["VDR-DECISION-SIGNOFF@r1"]
+related_ids = [
+    "MOD-12",
+    "MOD-15",
+]

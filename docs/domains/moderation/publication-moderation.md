@@ -16,6 +16,12 @@ chưa có publication/moderation runtime. M1, M3 (`tombstone.qnt`) và M4 quản
 thay `appeal.qnt`) canonical ở [`behavior/publication`](../../../services/vink-app/behavior/publication/README.md);
 lõi quản trị ở [ADMIN-CORE-01](core.md#admin-moderation-core--admin-core-01). Tài liệu này không chấp nhận ADR nào và không bật gì ở production.
 
+**30/11/2026 ([#690](https://github.com/loveoverflowcom/vink/issues/690)):** chủ sản phẩm bỏ gỡ cả bài của admin và điều tra riêng.
+Kiểm duyệt chỉ từ chối xuất bản bản được gửi duyệt, thu hồi xuất bản bản đang công khai và đọc theo
+MOD-15; “gỡ” và “xóa” tác phẩm chỉ dành cho tác giả. §2, §3, §5.1, §5.3, §5.7, §6–§8 đã theo
+hướng này; registry `ADM-03@r2`, `ADM-09@r2`, `ADM-10@r2` còn `PENDING`. Ma trận vai trò × trạng thái,
+ma trận liên miền và bàn giao: [PUB-AUTHORITY-01](../publication/author-authority.md).
+
 ## 1. Hiện trạng (`CURRENT_IMPLEMENTATION`, base `develop@4aeb083` + lõi thuần #150/#151)
 
 | Thứ | Có gì | Nguồn |
@@ -23,7 +29,7 @@ lõi quản trị ở [ADMIN-CORE-01](core.md#admin-moderation-core--admin-core-
 | Bản nháp | `working_drafts` riêng tư có version, CAS khi lưu | `persistence/postgres.rs` |
 | Revision | `revisions` bất biến (trigger chặn UPDATE) có `content_hash` | migration `20261030000000_literary_core` |
 | Publication | Một hàng `publications(work_id, revision_id, generation, published_at, metadata_snapshot_id)`; “công khai” = có hàng | cùng migration, `20261108000000_work_taxonomy` |
-| Lệnh công khai/rút/xóa | API tác giả chụp snapshot, yêu cầu công khai và chuyển riêng tư; worker/người duyệt cập nhật con trỏ. Xóa bài/admin remove chưa nối runtime | [publication-runtime](../publication/implementation.md), [moderation-runtime](implementation.md) |
+| Lệnh công khai/rút/xóa | API tác giả chụp snapshot, yêu cầu công khai và chuyển riêng tư; worker/người duyệt cập nhật con trỏ. Xóa bài chưa có route của tác giả; luồng xóa tài khoản còn gọi `admin_remove` (PR2 của #690 sửa) | [publication-runtime](../publication/implementation.md), [moderation-runtime](implementation.md) |
 | Audience | Lõi thuần #150 + paired state trong PostgreSQL và API tác giả #158 | `domain/publication.rs`, `persistence/publication.rs` |
 | Evaluator, quyết định cho tác phẩm, admin, appeal | Lõi thuần `domain::moderation` (#151) + runtime #159: bảng quyết định/lịch sử, consumer `vink-worker` (chỉ evaluator kịch bản; từ #536 mock `approve` chạy mặc định cả production, opt-out `manual`), CLI ghế admin và HTTP `/api/v1/moderation/*` ([moderation-runtime](implementation.md)); đã có phản đối tác phẩm và Web duyệt; **chưa có** AI provider thật; `/health` và worker báo `ai_moderation: not_implemented` | `domain/moderation.rs`, `application/moderation.rs`, `http/health.rs` |
 | Thảo luận khi không có publication | Reader hidden/review-withdrawn giữ bình luận đủ điều kiện, chặn ghi mới; các bài không có trang thay thế vẫn `404`; hàng bình luận không bị xóa | `persistence/discussion.rs`, `domain/discussion/submission.rs` |
@@ -40,14 +46,14 @@ Mọi mục dưới đây mô tả hành vi **đích**; phạm vi lõi thuần �
 | Ý định công khai | Audience “Công khai” gắn với **một bản cụ thể** và một generation | “Đăng bản mới nhất” |
 | Quyết định (decision) | Kết luận chính sách cho **một bản**: chưa gửi, đang chờ, được duyệt, không được duyệt, cần quản trị viên; ghi ai quyết định | Việc bài có đang công khai |
 | Bản công khai (pointer) | Bản mà người khác đang đọc được | Bản mới nhất được duyệt |
-| Vòng đời (lifecycle) | Đang hoạt động / tác giả đã xóa / bị kiểm duyệt gỡ | Audience |
+| Vòng đời (lifecycle) | Đang hoạt động / tác giả đã xóa; `removed` chỉ còn ở dữ liệu có sẵn | Audience; bản công khai bị thu hồi |
 | Evaluator | Trợ lý AI: actor dịch vụ, chỉ nộp kết quả đánh giá | Admin; nguồn authority |
-| Quản trị viên (admin) | Admin tổng: quản lý quyền kiểm duyệt, kết luận phản đối, dừng/bật tự động, gỡ cả bài, điều tra riêng | Người trực có SLA |
+| Quản trị viên (admin) | Admin tổng: quản lý quyền kiểm duyệt, kết luận phản đối, dừng/bật tự động, thu hồi bản đang công khai | Người trực có SLA; người được xóa tác phẩm hay đọc nội dung riêng tư |
 | Moderator | Người có grant duyệt tác phẩm hoặc bình luận, trong phạm vi grant | Vai trò ngầm định của tài khoản, tác giả bài |
 | Grant | Quyền duyệt `works` hoặc `comments`, cho cá nhân hoặc nhóm, toàn Vink hoặc một `WorkId`, có thể hết hạn | Cờ boolean toàn cục |
 | Ca (review case) | Một việc duyệt cho đúng một bản của tác phẩm hoặc bình luận, có phiên bản ca và tối đa một người nhận | Quyết định |
 | Hồ sơ phản đối (appeal) | Yêu cầu của chủ nội dung trên đúng một phiên bản quyết định bất lợi | Ca duyệt bản mới |
-| Hồ sơ điều tra | Quyền đọc từng lần một bản từng công khai của bài đã riêng tư, có căn cứ và audit | Quyền đọc bản nháp |
+| Phạm vi đọc của kiểm duyệt | Bản đang công khai và snapshot tác giả đang gửi duyệt hoặc phản đối, trong ca/hồ sơ còn mở (MOD-15) | Hồ sơ điều tra (bỏ từ 30/11/2026); quyền đọc bản nháp |
 | Trang ẩn | Trang ở URL cũ của bài đang công khai đã chuyển riêng tư: “Nội dung đã được ẩn” + bình luận | Trang thay thế sau khi xóa |
 
 ## 3. Bốn trục độc lập
@@ -60,7 +66,7 @@ cuối mục.
 | Audience | `private` \| `public` | Tác giả | Mặc định `private` (đề xuất). Mỗi lệnh được chấp nhận tăng `generation` |
 | Quyết định của từng bản | `none` → `pending` → `approved` \| `rejected` \| `needs_admin` | Evaluator (kết quả hợp lệ khi tự động đang bật), moderator trong grant, admin | `by` ∈ {`ai`, `moderator`, `admin`}; gắn policy version; bản mới bắt đầu `none` |
 | Bản công khai | 0 hoặc một bản | Chỉ guard xuất bản | Không lệnh nào ghi trực tiếp |
-| Vòng đời | `active` \| `author_deleted` \| `removed` | Tác giả (xóa), admin (gỡ) | Hai trạng thái sau là terminal trong đặc tả này |
+| Vòng đời | `active` \| `author_deleted` \| `removed` | Tác giả (xóa) | Hai trạng thái sau là terminal. Từ 30/11/2026 không lệnh nào tạo `removed` mới (PUB-08) |
 
 **Lệnh của tác giả**
 
@@ -165,9 +171,9 @@ chứng có người đã nhận. Không chuỗi nào hứa thời hạn.
 
 ### 5.1. Vai trò và ủy quyền (MOD-09, MOD-11)
 
-- **Admin tổng** quản lý quyền kiểm duyệt (cấp/thu hồi grant, quản lý nhóm), kết luận phản đối,
-  dừng/bật chế độ tự động, gỡ cả bài và mở hồ sơ điều tra. Admin cũng làm được mọi việc của
-  moderator.
+- **Admin tổng** quản lý quyền kiểm duyệt (cấp/thu hồi grant, quản lý nhóm), kết luận phản đối và
+  dừng/bật chế độ tự động. Admin cũng làm được mọi việc của moderator. **30/11/2026:** admin không
+  xóa tác phẩm và không mở hồ sơ điều tra (PUB-08, MOD-15).
 - **Grant** gồm: grantee (một principal hoặc một nhóm do admin quản lý), capability `works` hoặc
   `comments` (độc lập: grant bình luận không duyệt được tác phẩm và ngược lại), phạm vi toàn Vink
   hoặc một `WorkId` (bình luận của bài W thuộc phạm vi W), hạn tùy chọn. Grant bình luận hiện hành
@@ -201,16 +207,17 @@ moderator tranh ca hay kết luận đồng thời thì chỉ một được áp
 
 ### 5.3. Can thiệp (MOD-13)
 
-- Moderator `works` duyệt, từ chối hoặc ghi đè quyết định AI của một bản đã gửi duyệt, và bác
-  **bản đang đăng** để ngừng hiển thị bản đó. Quyết định của người (`moderator` hoặc `admin`) trên
+- Moderator `works` duyệt, từ chối hoặc ghi đè quyết định AI của một bản đã gửi duyệt. Moderator
+  `works` và admin **thu hồi xuất bản** bản đang đăng; ca can thiệp phải trên đúng bản đang công khai. Quyết định của người (`moderator` hoặc `admin`) trên
   một bản thắng mọi kết quả AI tới sau hoặc retry cho cùng bản.
-- **Chỉ admin gỡ cả bài**: kết thúc quyền đọc qua URL cũ, kể cả bình luận (case C ở §6).
+- **30/11/2026:** không ai ngoài tác giả xóa tác phẩm (PUB-08). Thay luật cũ “chỉ admin gỡ cả bài”;
+  case C ở §6 chỉ còn ở dữ liệu có sẵn.
 - Moderator `comments` duyệt/từ chối bình luận và **ẩn rồi khôi phục đúng bản đã duyệt**: ẩn chỉ
   áp cho bình luận đang được duyệt; khôi phục chỉ khi bình luận vẫn đúng như lúc ẩn (cùng phiên bản,
   chưa bị người viết gỡ, chưa đổi quyết định). Khôi phục dùng lại quy tắc hiển thị gốc và phản hồi
   hiện hành. Gỡ của người viết và gỡ theo cơ chế cũ (terminal) vẫn có hiệu lực.
-- Người duyệt không: quyết định trên bản chỉ lưu riêng, công khai thay tác giả, hồi sinh bài đã
-  xóa/gỡ, bỏ qua audit. Mỗi kết luận ghi actor, căn cứ quyền, lý do bắt buộc (cho từ chối, ẩn, gỡ,
+- Người duyệt không: quyết định trên bản chỉ lưu riêng, công khai thay tác giả, xóa tác phẩm, đổi
+  audience, sửa chữ, đọc nội dung riêng tư, hồi sinh bài đã xóa/gỡ, bỏ qua audit. Mỗi kết luận ghi actor, căn cứ quyền, lý do bắt buộc (cho từ chối, ẩn, gỡ,
   đảo AI) và phiên bản; ghi chú nội bộ không gửi người viết.
 
 ### 5.4. Phản đối (MOD-10)
@@ -261,14 +268,14 @@ lại:
 | `approved` của AI ở policy cũ | Lượt AI mới cho đúng snapshot (`rereview`), chưa công khai |
 | `approved` của người ở policy cũ | Về hàng chờ người có thẩm quyền (`rereview`), chưa công khai |
 
-### 5.7. Điều tra riêng (MOD-15)
+### 5.7. Phạm vi đọc của kiểm duyệt (MOD-15)
 
-Một admin đang có quyền, **không** là tác giả bài, mở hồ sơ khi có căn cứ vi phạm cụ thể, nguồn
-bằng chứng và đúng ID của một bản **từng công khai** của bài đã chuyển riêng tư. Mỗi lần đọc: kiểm
-lại quyền admin, xung đột lợi ích, hồ sơ còn mở, chưa hết hạn, đúng bản; ghi audit (người đọc, hồ
-sơ, bản, thời điểm) **trước** khi trả đúng snapshot đó. Hồ sơ chỉ ghi kết luận và căn cứ, không
-chép nội dung. Quyền kết thúc khi hồ sơ đóng hoặc điều kiện truy cập hết hiệu lực. Mặc định quyền
-theo từng lần đọc; không có quyền đọc bản nháp hay bản chưa từng công khai.
+**30/11/2026:** bỏ điều tra riêng của 11/11/2026. Evaluator chỉ nhận snapshot của job mở. Moderator
+và admin đọc bản đang công khai như mọi người, và đúng snapshot tác giả đang gửi duyệt trong ca còn
+mở thuộc phạm vi grant, không tự né. Admin đọc thêm bản đang bị phản đối khi hồ sơ còn mở. Chuyển
+riêng tư, xóa, đóng ca hay hồ sơ, hoặc mất quyền chấm dứt quyền đọc ở lần kiểm kế tiếp. Không có quyền
+đọc bản nháp, bản từng công khai của bài đã riêng tư hay nội dung bài đã xóa
+([bảng chi tiết](../publication/author-authority.md#3-phạm-vi-đọc-của-kiểm-duyệt-mod-15)).
 
 ## 6. Xóa, riêng tư, gỡ, trang ẩn và tombstone
 
@@ -278,7 +285,7 @@ Bốn trường hợp phải tách (PUB-05, đã chốt; B đổi ngày 11/11/20
 | --- | --- | --- | --- | --- |
 | A | Tác giả **xóa** bài từng công khai (đang công khai hoặc đang ở trang ẩn) | Trang thay thế: “Nội dung đã được tác giả xoá” | Không | Bình luận đã duyệt, chưa gỡ. Người viết thấy thêm bình luận chờ/bị từ chối **của mình** |
 | B | Tác giả chuyển **Chỉ mình tôi** bài **đang công khai** | Trang ẩn: “Nội dung đã được ẩn” | Không | Như A. Công khai lại thì bài trở lại |
-| C | Admin **gỡ** cả bài vì vi phạm | Không tìm thấy | Không | Không |
+| C | Dữ liệu `removed` có sẵn (lệnh admin gỡ cả bài bị bỏ từ 30/11/2026) | Không tìm thấy | Không | Không |
 | D | Chưa từng công khai | Không tìm thấy | Không | Không |
 
 - “Listing” gồm Khám phá, tìm kiếm, hashtag, Đề xuất, Top 100, bài liên quan và bộ sưu tập.
@@ -295,29 +302,32 @@ Bốn trường hợp phải tách (PUB-05, đã chốt; B đổi ngày 11/11/20
 - Trên trang ẩn và trang thay thế (COM-11): đọc bình luận, xử lý ca đã gửi (kiểm duyệt dùng
   snapshot bình luận, **không** đưa thân bài cho evaluator hay người duyệt), người viết tự gỡ được.
   Không bình luận, phản hồi, bản sửa hay “Hữu ích” mới (O-03).
-- Bài đang công khai bị moderator **bác bản đang đăng**: bản đó ngừng hiển thị; URL cũ theo O-17
-  (đề xuất tối thiểu: không tìm thấy cho tới khi có bản được duyệt).
+- Bài đang công khai bị moderator hoặc admin **bác bản đang đăng**: bản đó ngừng hiển thị; URL cũ là
+  trang thu hồi xuất bản có tên tác giả và bình luận theo `O-17@r2`; chuyển riêng tư đóng trang. Tác
+  phẩm vẫn thuộc tác giả. Đề xuất `O-17@r3` (`PENDING`): câu thông báo “Bản công khai đã bị thu hồi
+  sau kiểm duyệt.”; xóa từ trạng thái này trả không tìm thấy.
 - Khi công khai lại, thông báo cho tác giả bài chỉ áp dụng cho sự kiện **mới** sau lúc công khai;
   sự kiện phát sinh lúc ẩn bị bỏ qua (O-19 giữ danh mục sự kiện).
 - Tombstone/trang ẩn không hiện tiêu đề, tên tác giả, thẻ hay hashtag (O-09).
-- Còn `OPEN`: retention/purge vật lý (O-08), khôi phục bài đã xóa/gỡ (O-10).
+- Còn `OPEN`: retention/purge vật lý (O-08), khôi phục bài đã xóa/gỡ (O-10). Đề xuất `O-08@r2` và
+  `O-10@r2` đang `PENDING`.
 
 ## 7. Bảng quyền
 
 | Hành động | Tác giả bài | Người khác / khách | Evaluator | Moderator (trong grant) | Admin |
 | --- | --- | --- | --- | --- | --- |
-| Đọc bản nháp, bản chưa công khai | Có | Không | Chỉ bản được gửi đánh giá | Chỉ bản có ca trong phạm vi | Chỉ bản có ca; bản từng công khai qua hồ sơ điều tra (§5.7) |
+| Đọc bản nháp, bản chưa công khai | Có | Không | Chỉ snapshot của job mở | Chỉ snapshot tác giả đang gửi duyệt, khi ca mở trong phạm vi (§5.7) | Như moderator; thêm bản đang bị phản đối khi hồ sơ mở |
 | Lưu bản, đổi audience, xóa bài | Có | Không (không phân biệt được với không tồn tại) | Không | Không | Không |
 | Nộp kết quả đánh giá | Không | Không | Có, khi tự động đang bật, qua kiểm ở mục 4 | — | — |
 | Nhận ca, trả ca, ghi chú, chuyển admin | Không | Không | Không | Có (tự né nội dung của mình) | Có, kèm nhận lại có lý do |
 | Quyết định/ghi đè AI một bản | Không | Không | Không | Có, kèm lý do | Có, kèm lý do |
 | Bác bản đang đăng | Không | Không | Không | Có (`works`) | Có |
-| Gỡ cả bài vì vi phạm | Không | Không | Không | **Không** | Có |
+| Gỡ cả bài | Không (tác giả dùng lệnh xóa) | Không | Không | **Không** | **Không** (từ 30/11/2026) |
 | Ẩn/khôi phục bình luận đã duyệt | Không | Không | Không | Có (`comments`) | Có |
 | Phản đối quyết định | Có (nội dung của mình; quyết định AI hoặc moderator) | Không | Không | — | — |
 | Kết luận phản đối | Không | Không | Không | Không | Có (cấp cuối) |
 | Cấp/thu hồi grant, quản lý nhóm, dừng/bật tự động | Không | Không | Không | Không | Có |
-| Mở hồ sơ điều tra, đọc bản từng công khai | Không | Không | Không | Không | Có (không xung đột, từng lần đọc) |
+| Mở hồ sơ điều tra, đọc bản từng công khai của bài đã riêng tư | Không | Không | Không | Không | **Không** (từ 30/11/2026) |
 | Sửa/xóa bình luận người khác | **Không** (COM-08) | Không | Không | Chỉ ẩn/gỡ theo kiểm duyệt | Chỉ ẩn/gỡ theo kiểm duyệt |
 
 ## 8. Use case
@@ -340,7 +350,7 @@ Bốn trường hợp phải tách (PUB-05, đã chốt; B đổi ngày 11/11/20
 | 14 | Hai moderator tranh ca | Người sau `stale_case` | `governance` `grants_and_claims` |
 | 15 | AI đến muộn sau người duyệt, sau dừng tự động, sau chuyển riêng tư | `overridden` / `automation_paused` / `withdrawn` | `governance` `automation_and_late_results`, `publication` |
 | 16 | Phản đối trùng, phản đối bản cũ, phản đối quyết định của moderator | Một hồ sơ; `stale_decision`; admin kết luận cuối | `governance` `appeals` |
-| 17 | Đọc điều tra sai bản hoặc hết quyền | Từ chối, không audit “đã đọc” | `governance` `investigation` |
+| 17 | Moderator đọc bản qua ca đã đóng sau khi bài chuyển riêng tư; admin muốn xóa tác phẩm | Từ chối; kiểm duyệt không có lệnh xóa tác phẩm (MOD-15, PUB-08) | PR2 thay scenario `investigation` bằng negative control đọc, giữ invariant `readsAreAuthorized` theo MOD-15 mới |
 
 ## 9. Bằng chứng và gap
 

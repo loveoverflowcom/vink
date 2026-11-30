@@ -1,0 +1,32 @@
+version = 1
+id = "ADM-03"
+revision = 2
+
+[base]
+revision = 1
+sha256 = "62471dcf4d9fc86bdac3d52361e6caa0fc54a48af10a2cf7fdfa08d8706351cb"
+
+[content]
+kind = "product"
+domain = "moderation"
+title = "Can thiệp"
+resolution = """
+Kiểm duyệt kiểm soát quyền xuất bản, không sở hữu tác phẩm. Moderator tác phẩm duyệt, từ chối xuất bản hoặc ghi đè AI trong grant, trên đúng revision tác giả đã gửi duyệt. Moderator tác phẩm và admin thu hồi xuất bản revision đang công khai (`review_withdrawn`, trang ở URL cũ theo O-17@r2); tác giả giữ tác phẩm và quyền gửi revision mới hoặc phản đối.
+
+Admin, moderator và evaluator không xóa tác phẩm (`WorkId`), không sửa chữ, không đổi audience, không gửi duyệt hay công khai thay tác giả. Xóa tác phẩm là quyền của tác giả. Không lệnh kiểm duyệt nào xóa cả tác phẩm; dữ liệu lifecycle `removed` đã có giữ trạng thái terminal, không hồi sinh.
+
+Moderator bình luận ẩn và khôi phục đúng bản đã duyệt; gỡ của người viết và gỡ cũ vẫn hiệu lực.
+"""
+rationale = """
+Chủ sản phẩm đổi hướng ngày 30/11/2026 trong https://github.com/loveoverflowcom/vink/issues/690: “Tôi có chút thay đổi, vì mục đích kiểm duyệt chỉ là không cho công khai, nên admin sẽ không trực tiếp đọc bài riêng tư / chỉ mình tôi của tác giả , mà chỉ ngăn công khai, xuất bản là được. Quyền gỡ là quyền của tác giả”. Revision này thay phần “chỉ admin gỡ cả bài” của ADM-03@r1, giữ nguyên quyền duyệt, ghi đè AI, thu hồi bản đang công khai và kiểm duyệt bình luận. Thuật ngữ theo review PR https://github.com/loveoverflowcom/vink/pull/697: hành động kiểm duyệt trên tác phẩm gọi là “từ chối xuất bản” và “thu hồi xuất bản”; “gỡ” không dùng cho hành động kiểm duyệt tác phẩm. Lời trích xác nhận hướng sản phẩm, chưa phải signoff đúng revision/SHA-256; revision giữ PENDING tới khi có signoff theo VDR-DECISION-SIGNOFF@r1.
+"""
+requires = [
+    "O-17@r2",
+    "VDR-DECISION-SIGNOFF@r1",
+]
+related_ids = [
+    "MOD-09",
+    "MOD-13",
+    "PUB-05",
+    "PUB-08",
+]

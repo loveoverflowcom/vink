@@ -206,6 +206,18 @@ chưa có signoff đúng revision/digest và chưa làm đổi revision hiệu l
 - [O-02@r2](proposals/collections/O-02.r2.toml) ghi Q2, thứ tự trong từng bộ.
 - [VDR-PERSONAL-COLLECTIONS@r1](proposals/collections/VDR-PERSONAL-COLLECTIONS.r1.toml) ghi Q3–Q9; chưa có current.
 
+## Quyền tác giả và giới hạn kiểm duyệt
+
+[#690](https://github.com/loveoverflowcom/vink/issues/690) ghi lời chủ sản phẩm ngày 30/11/2026: kiểm duyệt
+chỉ ngăn công khai, admin không đọc bài riêng tư và quyền gỡ thuộc tác giả. Lời đó xác nhận hướng,
+chưa phải signoff đúng revision/SHA-256.
+[ADM-03@r2](proposals/moderation/ADM-03.r2.toml) bỏ gỡ cả bài,
+[ADM-09@r2](proposals/moderation/ADM-09.r2.toml) thay điều tra riêng bằng phạm vi đọc của kiểm duyệt và
+[ADM-10@r2](proposals/moderation/ADM-10.r2.toml) bỏ mệnh đề điều tra. Ba proposal
+[O-08@r2](proposals/publication/O-08.r2.toml), [O-10@r2](proposals/publication/O-10.r2.toml) và
+[O-17@r3](proposals/publication/O-17.r3.toml) đề xuất retention, khôi phục, câu thông báo “thu hồi xuất bản”
+và xóa khi bản công khai bị thu hồi. Cả sáu revision `PENDING`; revision cũ vẫn hiện hành. [Ma trận và hợp đồng](../domains/publication/author-authority.md).
+
 ## Tra cứu theo phạm vi công việc
 
 Đối soát PR 15–16/11/2026 ghi 7 proposal kiến trúc mới cho read lifecycle, storage, paging, author feedback, save projection

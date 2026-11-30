@@ -53,7 +53,7 @@ Chỉ dùng các mục có liên quan tới phạm vi thay đổi; giữ ngắn 
   - *Phụ thuộc runtime cần hoàn tất trước khi nghiệm thu E2E:* [...]
 
 ## 6. Hợp đồng dữ liệu, quyền riêng tư và AI
-- **Lưu trữ & vòng đời xóa:** [Bảng/trường sở hữu, hành vi khi chuyển riêng tư / tác giả xóa / kiểm duyệt gỡ]
+- **Lưu trữ & vòng đời xóa:** [Bảng/trường sở hữu, hành vi khi chuyển riêng tư / tác giả xóa / kiểm duyệt thu hồi bản công khai]
 - **Ranh giới AI provider (nếu có):**
   - Chỉ gửi khi có hành động gửi duyệt rõ ràng (không bao giờ gửi khi lưu nháp riêng `MOD-05`/`INV-08`).
   - Chỉ gửi đúng snapshot bất biến đang xét; không gửi thông tin định danh thừa.
