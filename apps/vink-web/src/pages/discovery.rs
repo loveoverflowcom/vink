@@ -1395,7 +1395,8 @@ fn PublicResults(
                                 </ul></vink_patterns::TimeList>
                             }.into_any()
                         }}
-                        <Show when=move || combined && !retained() && !unavailable_tag.get()
+                        // Continuation uses the same page that supplies the visible rows.
+                        <Show when=move || combined && !unavailable_tag.get()
                             && data.with(|list| list.works.len() > SEARCH_GROUP_LIMIT || list.next_cursor.is_some())>
                             <a id="search-more-works" class="vk-ui-link vk-search-more" href=more_href.get_value()>"Xem thêm tác phẩm"</a>
                         </Show>

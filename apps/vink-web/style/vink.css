@@ -1676,6 +1676,7 @@ html:has(.vk-discovery:not(.vk-discovery--tag), .vk-desk--index, .vk-me) { scrol
   min-block-size: var(--vk-size-hit-target);
   margin-block-start: var(--vk-space-2);
 }
+#public-results > .vk-search-more { display: flex; inline-size: fit-content; }
 .vk-rep-score {
   margin: var(--vk-space-3) 0;
   padding: var(--vk-space-3);

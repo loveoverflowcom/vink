@@ -1037,12 +1037,14 @@ async function unifiedSearch(page, { args, check, textContrast }) {
     await page.waitFor(`${qs('search')} === 'authors'`, 'Forward returns to Authors with q');
     await page.click(allLink);
     await page.waitFor(`${qs('search')} === 'all' && document.querySelector('#search-more-works')`,
-      '#713 continuation is available after Search All revalidation');
+      '#713 continuation remains available after scope history');
     check(await page.eval(`(() => {
       const more = document.querySelector('#search-more-works');
       const params = new URL(more.href).searchParams;
+      const timestamp = document.querySelector('#public-results .vk-time-list-toggle');
       return document.querySelectorAll('#public-results .vk-public-row').length === 4 &&
         Boolean(more.compareDocumentPosition(document.querySelector('.vk-public-row:last-child')) & Node.DOCUMENT_POSITION_PRECEDING) &&
+        more.getBoundingClientRect().top >= timestamp.getBoundingClientRect().bottom &&
         params.get('q') === 'kiem thu' && params.get('search') === 'works' && !params.has('cursor') &&
         !document.querySelector('#search-more-authors');
     })()`), '#713 grouped works continuation follows the four rows and enters the same query');

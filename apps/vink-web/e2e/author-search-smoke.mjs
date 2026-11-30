@@ -839,7 +839,7 @@ export async function authorSearch(page, { args, check, openPage, textContrast }
   await page.goto(base + '/?search=all&q=' + encodeURIComponent('@' + currentAuthor));
   await page.waitFor(`${HYDRATED} && ${q('#community-stream')}
     && ${q('#author-search-results-heading')} && ${action}?.textContent.trim() === 'Theo dõi'`,
-    '#677 signed-in Search All shows both groups and the author action');
+    '#713 signed-in Search All keeps the author action when works are empty');
   await page.eval(`document.documentElement.dataset.theme = 'dark';
     document.documentElement.style.fontSize = '200%'; document.fonts.ready`);
   await page.send('Emulation.setTouchEmulationEnabled', { enabled: true });
