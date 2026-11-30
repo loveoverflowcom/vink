@@ -65,9 +65,33 @@ impl Resolution {
 
 pub type ResolveFuture<'a> = Pin<Box<dyn Future<Output = Resolution> + Send + 'a>>;
 
+/// A verified credential in a write fence. The native backend supplies the authenticated
+/// subject. Local/test resolvers supply the principal their transport already authenticated.
+pub enum CommitCredential {
+    Subject(SubjectKey),
+    Principal(PrincipalId),
+    Rejected,
+    Unavailable,
+}
+pub type CommitFuture<'a> = Pin<Box<dyn Future<Output = CommitCredential> + Send + 'a>>;
+
 pub trait IdentityResolver: Send + Sync + 'static {
     /// Decides who acts. `peer` is the TCP peer when known.
     fn resolve<'a>(&'a self, parts: &'a Parts, peer: Option<SocketAddr>) -> ResolveFuture<'a>;
+    fn verify_for_commit<'a>(
+        &'a self,
+        parts: &'a Parts,
+        peer: Option<SocketAddr>,
+    ) -> CommitFuture<'a> {
+        Box::pin(async move {
+            match self.resolve(parts, peer).await {
+                Resolution::Principal(id) => CommitCredential::Principal(id),
+                Resolution::Unavailable => CommitCredential::Unavailable,
+                _ => CommitCredential::Rejected,
+            }
+        })
+    }
+
     /// Diagnostic host hint only. Production resolvers never expose a marker. It grants
     /// nothing: each API request still resolves its actor and enforces the loopback peer.
     fn local_discussion_fixture_scope(&self) -> Option<String> {
@@ -215,31 +239,50 @@ pub fn presented_credential(parts: &Parts) -> Option<&str> {
 }
 
 impl IdentityResolver for IdentityService {
-    fn resolve<'a>(&'a self, parts: &'a Parts, _peer: Option<SocketAddr>) -> ResolveFuture<'a> {
+    fn verify_for_commit<'a>(
+        &'a self,
+        parts: &'a Parts,
+        _peer: Option<SocketAddr>,
+    ) -> CommitFuture<'a> {
         Box::pin(async move {
             let Some(credential) = presented_credential(parts) else {
-                return Resolution::Anonymous;
+                return CommitCredential::Rejected;
             };
             match self.client.verify(credential).await {
                 Ok(Verification::Authenticated { authority, subject }) => {
                     let Some(subject) = SubjectKey::new(&authority, &subject) else {
                         tracing::warn!("identity answered a subject outside the contract");
-                        return Resolution::Unavailable;
+                        return CommitCredential::Unavailable;
                     };
+                    CommitCredential::Subject(subject)
+                }
+                Ok(Verification::Rejected) | Err(CallError::NoAuthority) => {
+                    CommitCredential::Rejected
+                }
+                Err(CallError::Unavailable(failure)) => {
+                    tracing::warn!(
+                        reason = failure.label(),
+                        "identity service could not decide"
+                    );
+                    CommitCredential::Unavailable
+                }
+            }
+        })
+    }
+
+    fn resolve<'a>(&'a self, parts: &'a Parts, peer: Option<SocketAddr>) -> ResolveFuture<'a> {
+        Box::pin(async move {
+            match self.verify_for_commit(parts, peer).await {
+                CommitCredential::Subject(subject) => {
                     let lookup = self.directory.lookup(&subject).await;
                     if lookup.is_err() {
                         tracing::warn!("principal directory could not decide");
                     }
                     bind(subject, lookup)
                 }
-                Ok(Verification::Rejected) | Err(CallError::NoAuthority) => Resolution::Anonymous,
-                Err(CallError::Unavailable(failure)) => {
-                    tracing::warn!(
-                        reason = failure.label(),
-                        "identity service could not decide"
-                    );
-                    Resolution::Unavailable
-                }
+                CommitCredential::Unavailable => Resolution::Unavailable,
+                CommitCredential::Rejected => Resolution::Anonymous,
+                CommitCredential::Principal(principal) => Resolution::Principal(principal),
             }
         })
     }

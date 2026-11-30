@@ -1,0 +1,388 @@
+use std::{future::Future, net::SocketAddr, pin::Pin, sync::Arc};
+
+use axum::{
+    Json, Router,
+    extract::{
+        ConnectInfo, DefaultBodyLimit, FromRequestParts, Path, RawQuery, State,
+        rejection::JsonRejection,
+    },
+    http::{HeaderMap, HeaderValue, Request, StatusCode, header, request::Parts},
+    routing::{get, post},
+};
+use tower_http::set_header::SetResponseHeaderLayer;
+use uuid::Uuid;
+
+use super::{
+    Actor, ApiError, AppState, PrivateSession, contract::collections as wire, drafts::decode,
+};
+use crate::{
+    application::collections::{
+        CollectionError, CollectionRepository, Command, CommitIdentity, MetadataVerdict,
+        PublicScope, WriteAuthority, metadata,
+    },
+    domain::{
+        collections::Error,
+        ids::{CollectionId, PrincipalId, WorkId},
+    },
+    identity::{CommitCredential, IdentityResolver, presented_credential},
+};
+
+pub(super) fn routes() -> Router<AppState> {
+    Router::new()
+        .route("/me/collections", get(owner_list).post(create))
+        .route("/me/collections/{collection_id}", get(owner_detail))
+        .route("/me/collections/{collection_id}/commands", post(change))
+        .route("/collections/{collection_id}", get(public_detail))
+        .route("/authors/{handle}/collections", get(author_list))
+        .route("/works/{work_id}/collections", get(related))
+        .route(
+            "/works/{work_id}/collections/{collection_id}/context",
+            get(context),
+        )
+        .route("/moderation/collection-metadata", get(pending))
+        .route("/moderation/collection-metadata/decisions", post(decide))
+        .layer(DefaultBodyLimit::max(104 * 1024))
+        .layer(SetResponseHeaderLayer::overriding(
+            header::CACHE_CONTROL,
+            HeaderValue::from_static("no-store"),
+        ))
+}
+
+struct CollectionSession {
+    resolver: Arc<dyn IdentityResolver>,
+    request: Parts,
+    peer: Option<SocketAddr>,
+    principal: PrincipalId,
+}
+
+impl FromRequestParts<AppState> for CollectionSession {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, ApiError> {
+        let Actor(actor) = Actor::from_request_parts(parts, state).await?;
+        let principal = actor.ok_or(ApiError::Unauthenticated)?;
+        if presented_credential(parts).is_none()
+            && state.identity.local_discussion_fixture_scope().is_none()
+        {
+            return Err(ApiError::Unauthenticated);
+        }
+        let expected = header_uuid(
+            &parts.headers,
+            "x-vink-expected-principal",
+            "expected_principal",
+        )?;
+        if principal.as_uuid() != expected {
+            return Err(ApiError::CollectionForbidden);
+        }
+        let peer = parts
+            .extensions
+            .get::<ConnectInfo<SocketAddr>>()
+            .map(|info| info.0);
+        let (mut request, _) = Request::new(()).into_parts();
+        request.headers = parts.headers.clone();
+        Ok(Self {
+            resolver: state.identity.clone(),
+            request,
+            peer,
+            principal,
+        })
+    }
+}
+
+impl WriteAuthority for CollectionSession {
+    fn principal(&self) -> PrincipalId {
+        self.principal
+    }
+
+    fn verify(
+        &self,
+    ) -> Pin<Box<dyn Future<Output = Result<CommitIdentity, CollectionError>> + Send + '_>> {
+        Box::pin(async move {
+            match self
+                .resolver
+                .verify_for_commit(&self.request, self.peer)
+                .await
+            {
+                CommitCredential::Subject(subject) => Ok(CommitIdentity::Native(subject)),
+                CommitCredential::Principal(id) => Ok(CommitIdentity::Resolved(id)),
+                CommitCredential::Unavailable => {
+                    Err(crate::application::ports::StoreError::Unavailable(
+                        "identity could not reverify the collection command".into(),
+                    )
+                    .into())
+                }
+                CommitCredential::Rejected => Err(CollectionError::Unauthenticated),
+            }
+        })
+    }
+}
+
+fn invalid(field: &'static str) -> ApiError {
+    ApiError::Validation {
+        field,
+        message: format!("invalid {field}"),
+    }
+}
+
+impl From<CollectionError> for ApiError {
+    fn from(error: CollectionError) -> Self {
+        match error {
+            CollectionError::Store(error) => error.into(),
+            CollectionError::Unauthenticated => Self::Unauthenticated,
+            CollectionError::Forbidden => Self::CollectionForbidden,
+            CollectionError::KeyReused => Self::CollectionKeyReused,
+            CollectionError::LimitReached => Self::CollectionLimit,
+            CollectionError::Invalid(field) => invalid(field),
+            CollectionError::InvalidCursor => invalid("cursor"),
+            CollectionError::Domain(error) => match error {
+                Error::NotFound | Error::WorkUnavailable | Error::ForeignWork => Self::NotFound,
+                Error::OrderConflict { current } => Self::CollectionConflict {
+                    current,
+                    field: "expected_order_version",
+                },
+                Error::MetadataConflict { current } => Self::CollectionConflict {
+                    current,
+                    field: "expected_metadata_version",
+                },
+                Error::InvalidOrder => invalid("work_ids"),
+                Error::StaleReview => Self::CollectionReviewStale,
+                Error::VersionExhausted | Error::InvalidStoredState => Self::Internal,
+            },
+        }
+    }
+}
+
+fn header_uuid(
+    headers: &HeaderMap,
+    name: &'static str,
+    field: &'static str,
+) -> Result<Uuid, ApiError> {
+    let mut values = headers.get_all(name).iter();
+    values
+        .next()
+        .and_then(|value| value.to_str().ok())
+        .and_then(|raw| Uuid::try_parse(raw).ok())
+        .filter(|_| values.next().is_none())
+        .ok_or_else(|| invalid(field))
+}
+
+fn command_key(headers: &HeaderMap) -> Result<Uuid, ApiError> {
+    header_uuid(headers, "idempotency-key", "idempotency_key")
+}
+
+fn cursor(raw: RawQuery) -> Result<Option<String>, ApiError> {
+    let Some(raw) = raw.0.filter(|raw| !raw.is_empty()) else {
+        return Ok(None);
+    };
+    let value = raw
+        .strip_prefix("cursor=")
+        .filter(|raw| !raw.contains('&'))
+        .ok_or_else(|| invalid("query"))?;
+    // The adapter checks eligibility before interpreting even a malformed cursor string.
+    Ok(Some(decode(value).unwrap_or_default()))
+}
+
+fn collection_id(raw: &str) -> Result<CollectionId, ApiError> {
+    CollectionId::parse(raw)
+        .filter(|id| !id.as_uuid().is_nil())
+        .ok_or(ApiError::NotFound)
+}
+
+fn work_id(raw: &str) -> Result<WorkId, ApiError> {
+    WorkId::parse(raw).ok_or(ApiError::NotFound)
+}
+
+fn json<T>(payload: Result<Json<T>, JsonRejection>) -> Result<T, ApiError> {
+    payload
+        .map(|Json(value)| value)
+        .map_err(|_| invalid("body"))
+}
+
+async fn create(
+    State(app): State<AppState>,
+    session: CollectionSession,
+    headers: HeaderMap,
+    payload: Result<Json<wire::MetadataInput>, JsonRejection>,
+) -> Result<(StatusCode, Json<wire::CommandReceipt>), ApiError> {
+    let command = Command::Create(json(payload)?.validate()?);
+    let receipt = app
+        .vink
+        .change_collection(&session, command_key(&headers)?, command)
+        .await?;
+    Ok((StatusCode::CREATED, Json(receipt.into())))
+}
+
+async fn change(
+    State(app): State<AppState>,
+    session: CollectionSession,
+    Path(raw): Path<String>,
+    headers: HeaderMap,
+    payload: Result<Json<wire::CommandRequest>, JsonRejection>,
+) -> Result<Json<wire::CommandReceipt>, ApiError> {
+    use wire::CommandRequest as Input;
+    let id = collection_id(&raw)?;
+    let command = match json(payload)? {
+        Input::Edit {
+            expected_metadata_version,
+            name,
+            description,
+        } => Command::Edit(id, expected_metadata_version, metadata(name, description)?),
+        Input::Delete => Command::Delete(id),
+        Input::Add { work_id } => Command::Add(id, WorkId::from_uuid(work_id)),
+        Input::Remove { work_id } => Command::Remove(id, WorkId::from_uuid(work_id)),
+        Input::Reorder {
+            expected_order_version,
+            work_ids,
+        } => Command::Reorder(
+            id,
+            expected_order_version,
+            work_ids.into_iter().map(WorkId::from_uuid).collect(),
+        ),
+        Input::RequestPublic {
+            expected_metadata_version,
+        } => Command::RequestPublic(id, expected_metadata_version),
+        Input::MakePrivate => Command::MakePrivate(id),
+    };
+    Ok(Json(
+        app.vink
+            .change_collection(&session, command_key(&headers)?, command)
+            .await?
+            .into(),
+    ))
+}
+
+fn check_read_principal(headers: &HeaderMap, actor: PrincipalId) -> Result<(), ApiError> {
+    let name = "x-vink-expected-principal";
+    if headers.contains_key(name)
+        && header_uuid(headers, name, "expected_principal")? != actor.as_uuid()
+    {
+        return Err(ApiError::CollectionForbidden);
+    }
+    Ok(())
+}
+
+async fn owner_list(
+    State(app): State<AppState>,
+    session: PrivateSession,
+    headers: HeaderMap,
+    raw: RawQuery,
+) -> Result<Json<wire::Page<wire::Summary>>, ApiError> {
+    check_read_principal(&headers, session.actor)?;
+    Ok(Json(
+        app.vink
+            .store()
+            .owner_collections(session.actor, session.digest, cursor(raw)?.as_deref())
+            .await?
+            .into(),
+    ))
+}
+
+async fn owner_detail(
+    State(app): State<AppState>,
+    Actor(actor): Actor,
+    headers: HeaderMap,
+    Path(raw): Path<String>,
+) -> Result<Json<wire::OwnerCollection>, ApiError> {
+    let actor = actor.ok_or(ApiError::Unauthenticated)?;
+    check_read_principal(&headers, actor)?;
+    Ok(Json(
+        app.vink
+            .store()
+            .owner_collection(actor, collection_id(&raw)?)
+            .await?
+            .into(),
+    ))
+}
+
+async fn public_detail(
+    State(app): State<AppState>,
+    Path(id): Path<String>,
+    raw: RawQuery,
+) -> Result<Json<wire::PublicCollection>, ApiError> {
+    Ok(Json(
+        app.vink
+            .store()
+            .public_collection(collection_id(&id)?, cursor(raw)?.as_deref())
+            .await?
+            .into(),
+    ))
+}
+
+async fn author_list(
+    State(app): State<AppState>,
+    Path(handle): Path<String>,
+    raw: RawQuery,
+) -> Result<Json<wire::Page<wire::PublicListing>>, ApiError> {
+    Ok(Json(
+        app.vink
+            .store()
+            .public_collections(PublicScope::Author(&handle), cursor(raw)?.as_deref())
+            .await?
+            .into(),
+    ))
+}
+
+async fn related(
+    State(app): State<AppState>,
+    Path(work): Path<String>,
+    raw: RawQuery,
+) -> Result<Json<wire::Page<wire::PublicListing>>, ApiError> {
+    Ok(Json(
+        app.vink
+            .store()
+            .public_collections(PublicScope::Work(work_id(&work)?), cursor(raw)?.as_deref())
+            .await?
+            .into(),
+    ))
+}
+
+async fn context(
+    State(app): State<AppState>,
+    Path((work, collection)): Path<(String, String)>,
+) -> Result<Json<Option<wire::ReadingContext>>, ApiError> {
+    let Ok(collection) = collection_id(&collection) else {
+        return Ok(Json(None));
+    };
+    Ok(Json(
+        app.vink
+            .store()
+            .collection_context(collection, work_id(&work)?)
+            .await?
+            .map(Into::into),
+    ))
+}
+
+async fn pending(
+    State(app): State<AppState>,
+    Actor(actor): Actor,
+    headers: HeaderMap,
+) -> Result<Json<Vec<wire::PendingMetadata>>, ApiError> {
+    let actor = actor.ok_or(ApiError::Unauthenticated)?;
+    check_read_principal(&headers, actor)?;
+    Ok(Json(
+        app.vink
+            .store()
+            .pending_collection_metadata(actor)
+            .await?
+            .into_iter()
+            .map(Into::into)
+            .collect(),
+    ))
+}
+
+async fn decide(
+    State(app): State<AppState>,
+    session: CollectionSession,
+    payload: Result<Json<wire::MetadataDecision>, JsonRejection>,
+) -> Result<StatusCode, ApiError> {
+    let decision = json(payload)?;
+    let verdict = match decision.verdict {
+        wire::Verdict::Approve => MetadataVerdict::Approve,
+        wire::Verdict::Reject => MetadataVerdict::Reject,
+    };
+    app.vink
+        .store()
+        .decide_collection_metadata(&session, decision.binding.binding()?, verdict)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}

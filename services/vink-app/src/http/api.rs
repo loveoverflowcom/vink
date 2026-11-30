@@ -266,6 +266,7 @@ pub fn routes(state: AppState) -> Router<AppState> {
         .merge(super::auth::routes())
         .fallback(|| async { ApiError::NotFound })
         .layer(same_origin.clone())
+        .merge(super::collections::routes().layer(same_origin.clone()))
         .merge(super::saved_works::routes().layer(same_origin).layer(
             SetResponseHeaderLayer::overriding(
                 header::CACHE_CONTROL,

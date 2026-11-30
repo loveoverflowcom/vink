@@ -134,7 +134,7 @@ pub fn page<'a>(
     })
 }
 
-fn projection_stamp(members: &[WorkId]) -> [u8; 32] {
+pub(crate) fn projection_stamp(members: &[WorkId]) -> [u8; 32] {
     let mut hash = Sha256::new();
     hash.update(b"vink-collection-readable-order-v1");
     for work in members {
@@ -161,6 +161,9 @@ pub fn selected_context(
 ) -> Option<ReadingContext> {
     view.filter(|view| view.id == selected)?.context(work)
 }
+
+mod runtime;
+pub use runtime::*;
 
 #[cfg(test)]
 mod replay;

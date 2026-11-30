@@ -36,6 +36,14 @@ pub enum ApiError {
     },
     SavedWorkConflict(i64),
     SavedWorksLimitReached,
+    CollectionKeyReused,
+    CollectionLimit,
+    CollectionConflict {
+        current: i64,
+        field: &'static str,
+    },
+    CollectionReviewStale,
+    CollectionForbidden,
     CommentsClosed,
     HiddenReadOnly,
     TargetUnavailable,
@@ -167,6 +175,7 @@ impl ApiError {
             }
             Self::Unauthenticated => StatusCode::UNAUTHORIZED,
             Self::Forbidden
+            | Self::CollectionForbidden
             | Self::NotCommentWriter
             | Self::NotModerator
             | Self::ModeratorRecused
@@ -177,6 +186,9 @@ impl ApiError {
             Self::VersionConflict { .. }
             | Self::SavedWorkConflict(_)
             | Self::SavedWorksLimitReached
+            | Self::CollectionLimit
+            | Self::CollectionConflict { .. }
+            | Self::CollectionReviewStale
             | Self::DiscussionConflict { .. }
             | Self::PublicationConflict { .. }
             | Self::RevisionRejected
@@ -192,9 +204,10 @@ impl ApiError {
             | Self::AlreadySignedIn
             | Self::CaseConflict(_)
             | Self::RevisionChanged { .. } => StatusCode::CONFLICT,
-            Self::KeyReused | Self::EndorsementKeyReused | Self::PublicationKeyReused => {
-                StatusCode::UNPROCESSABLE_ENTITY
-            }
+            Self::KeyReused
+            | Self::EndorsementKeyReused
+            | Self::PublicationKeyReused
+            | Self::CollectionKeyReused => StatusCode::UNPROCESSABLE_ENTITY,
             Self::UnknownRevision => StatusCode::NOT_FOUND,
             Self::AuthorityNotConfigured => StatusCode::NOT_IMPLEMENTED,
             Self::RateLimited { .. } => StatusCode::TOO_MANY_REQUESTS,
@@ -245,6 +258,11 @@ impl ApiError {
                 Some(*current_version),
                 None,
             ),
+            Self::CollectionKeyReused => ("idempotency_key_reused", "Khóa đã được dùng cho một lệnh khác.".into(), None, Some("idempotency_key")),
+            Self::CollectionLimit => ("collection_limit_reached", "Đã đạt giới hạn bộ sưu tập hoặc số tác phẩm trong bộ.".into(), None, None),
+            Self::CollectionConflict { current, field } => ("version_conflict", "Bộ sưu tập đã thay đổi. Hãy tải lại dữ liệu.".into(), Some(*current), Some(*field)),
+            Self::CollectionReviewStale => ("collection_review_stale", "Yêu cầu duyệt đã thay đổi hoặc hết hiệu lực.".into(), None, None),
+            Self::CollectionForbidden => ("forbidden", "Phiên hiện tại không có quyền thực hiện thao tác này.".into(), None, None),
             Self::SavedWorkConflict(current) => ("version_conflict", "saved work generation changed".into(), Some(*current), Some("expected_generation")),
             Self::SavedWorksLimitReached => ("saved_works_limit_reached", "Danh sách Đã lưu đã đầy. Bỏ lưu một bài để lưu thêm.".into(), None, None),
             Self::DiscussionConflict { current_version } => (
