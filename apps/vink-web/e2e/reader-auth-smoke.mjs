@@ -79,6 +79,21 @@ export async function contextualReaderAuth(owner, { args, check, openPage, seen 
     const page = await openPage(browserContextId);
     const comments = captureRequest(page, 'POST', DISCUSSION + '/comments');
     const confirmations = captureRequest(page, 'POST', '/api/v1/auth/sign-in/complete');
+    // A cold SSR entry must hydrate the linked discussion and land on the real public target.
+    const linkedTarget = 'comment-' + ROOT;
+    await page.goto(args.base + HERE + '?nhan-xet=' + ROOT + '#' + linkedTarget);
+    await page.waitFor(
+      HYDRATED + ' && ' + active(linkedTarget) + ' && ' + q('#feedback-region #' + linkedTarget),
+      'direct linked comment hydrates and focuses its public target',
+    );
+    check(await page.eval(
+      q('#' + linkedTarget) + '.textContent.includes("Một chiều rất khẽ.") && !' + q(ROOT_EDITOR) +
+      ' && document.querySelectorAll("#feedback-heading").length === 1',
+    ), 'linked discussion has the expected public comment, one heading and no composer');
+    await page.click('#feedback-region a[href$="#feedback-heading"]');
+    await page.waitFor('!location.search && location.hash === "#feedback-heading" && ' + q(ROOT_EDITOR),
+      'linked discussion returns to the full discussion at its heading');
+
     await page.goto(args.base + '/tac-pham/' + CLOSED);
     await page.waitFor(`${HYDRATED} && ${standing('anonymous')} && ${q(ROOT_EDITOR)}`, 'closed Reader, guest confirmed');
     const closed = await page.eval(`fetch('/api/v1/works/${CLOSED}/discussion/public').then(r => r.json())`);
