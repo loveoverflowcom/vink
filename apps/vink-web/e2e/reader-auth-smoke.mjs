@@ -73,7 +73,53 @@ export async function readerAuthClosed(page, { args, check }) {
   comments.close();
 }
 
+// Each intent starts in a fresh browser context and completes real email authentication.
+async function endorsementAuthSuccess(owner, { args, check, openPage, seen }) {
+  for (const kind of ['work', 'comment']) {
+    const { browserContextId } = await owner.cdp.send('Target.createBrowserContext');
+    try {
+      const page = await openPage(browserContextId);
+      const selector = kind === 'work' ? '#endorse-work' : '#endorse-comment-' + ROOT;
+      const path = kind === 'work' ? `/api/v1/works/${WORK}/endorsement/me` :
+        `${DISCUSSION}/comments/${ROOT}/endorsement/me`;
+      const writes = captureRequest(page, 'PUT', path);
+      await page.goto(args.base + HERE);
+      await page.waitFor(`${HYDRATED} && ${standing('anonymous')} && ${q(ROOT_EDITOR)} && ${q(selector)}?.dataset.state === 'enabled'`, `${kind} guest ready`);
+      await fill(page, ROOT_EDITOR, ROOT_TEXT);
+      await page.eval(`(() => { const e = ${q(ROOT_EDITOR)}; e.setSelectionRange(3, 12, 'backward');
+        window.vkEndorseDraft = e; ${q(selector)}.scrollIntoView({block:'center'}); ${q(selector)}.focus();
+        window.vkEndorseAuthY = scrollY; })()`);
+      await page.key('Enter');
+      await page.waitFor(isOpen, `${kind} intent opens authentication`);
+      check(writes.count() === 0, `#722 ${kind} sends no guest mutation`);
+      await page.click('#use-email-code');
+      const address = `reader-${kind}-${Date.now().toString(36)}@vi-du.vn`;
+      await fill(page, '#sign-in-address', address);
+      await page.click('#sign-in-send');
+      await page.waitFor(q('#sign-in-digits'), `${kind} email challenge`);
+      await fill(page, '#sign-in-digits', await mailedCode(args.outbox, address, seen));
+      await page.click('#sign-in-complete');
+      await page.waitFor(`${q('#pen-name-form')}`, `${kind} requires real principal`);
+      await fill(page, '#pen-name', kind === 'work' ? 'Mây bên hiên' : 'Mây cuối phố');
+      await page.click('#pen-name-save');
+      await page.waitFor(`!${isOpen} && ${standing('active')}`, `${kind} authentication completed`);
+      await page.eval('new Promise(resolve => setTimeout(resolve, 500))');
+      const facts = await page.eval(`(() => { const e = ${q(ROOT_EDITOR)}; return {
+        focus: document.activeElement?.id, y: scrollY, beforeY: window.vkEndorseAuthY,
+        sameDraft: e === window.vkEndorseDraft && e.value === ${JSON.stringify(ROOT_TEXT)},
+        selection: [e.selectionStart, e.selectionEnd, e.selectionDirection] }; })()`);
+      check(writes.count() === 0 && facts.focus === selector.slice(1) &&
+        Math.abs(facts.y - facts.beforeY) <= 2 && facts.sameDraft,
+        `#722 ${kind} real login does not replay, restores focus/scroll and retains draft (${JSON.stringify(facts)})`);
+      writes.close();
+    } finally {
+      await owner.cdp.send('Target.disposeBrowserContext', { browserContextId });
+    }
+  }
+}
+
 export async function contextualReaderAuth(owner, { args, check, openPage, seen }) {
+  await endorsementAuthSuccess(owner, { args, check, openPage, seen });
   console.log('Reader Auth R3: local sheet/dialog with owned draft, real Identity and explicit send.');
   const { browserContextId } = await owner.cdp.send('Target.createBrowserContext');
   try {
@@ -169,6 +215,31 @@ export async function contextualReaderAuth(owner, { args, check, openPage, seen 
         await page.viewport(width, height);
         await page.eval(`document.documentElement.dataset.theme='${theme}'; document.documentElement.style.fontSize='${scale}%';
           document.querySelector('#feedback-heading').scrollIntoView()`);
+        if (width === 390 && theme === 'light' && scale === 100) {
+          const box = await page.eval(`(() => {
+            const field = document.querySelector('#root-composer');
+            const control = field.closest('.vk-ui-field__control');
+            const style = getComputedStyle(field), shell = getComputedStyle(control);
+            return {controlHeight: control.getBoundingClientRect().height, fieldHeight: field.getBoundingClientRect().height,
+              minHeight: style.minHeight, height: style.height, lineHeight: style.lineHeight,
+              padding: [style.paddingTop, style.paddingBottom], shellRows: shell.gridTemplateRows,
+              fieldSizing: style.fieldSizing, boxSizing: style.boxSizing};
+          })()`);
+          console.log('#722 compact box model ' + JSON.stringify(box));
+          check(box.controlHeight >= 48 && box.controlHeight <= 56,
+            `#722 empty compact composer is 48–56 CSS px at 390/text100 (${JSON.stringify(box)})`);
+          await fill(page, ROOT_EDITOR, 'Dòng một\nDòng hai\nDòng ba');
+          const grown = await page.eval(`${q(ROOT_EDITOR)}.closest('.vk-ui-field__control').getBoundingClientRect().height`);
+          await fill(page, ROOT_EDITOR, Array.from({length: 20}, (_, i) => 'Dòng ' + (i + 1)).join('\n'));
+          const stress = await page.eval(`(() => { const e = ${q(ROOT_EDITOR)}, s = getComputedStyle(e); return {
+            field: e.getBoundingClientRect().height, max: parseFloat(s.maxHeight), scroll: e.scrollHeight,
+            text: e.value, overflow: document.documentElement.scrollWidth > innerWidth + 1 }; })()`);
+          check(grown > box.controlHeight && stress.field <= stress.max + 1 && stress.scroll > stress.field &&
+            stress.text.split('\n').length === 20 && !stress.overflow,
+            `#722 composer grows, caps and retains multiline text (${JSON.stringify({grown, stress})})`);
+          await fill(page, ROOT_EDITOR, '');
+          await page.eval(`${q(ROOT_EDITOR)}.blur()`);
+        }
         check(await page.eval("!document.querySelector('meta[name=vink-local-discussion-fixture], #discussion-refresh, #own-comments') && document.documentElement.scrollWidth <= innerWidth + 1"),
           `#328 guest discussion fits ${width} × ${height} in ${theme} at ${scale}%`);
         await page.capture(`328-discussion-guest-${width}-${theme}-${scale}`, {

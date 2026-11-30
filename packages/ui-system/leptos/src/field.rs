@@ -186,7 +186,8 @@ fn text_control(control: TextControl, p: TextProps, node: NodeRef<leptos::html::
                 id=p.id
                 class="vk-ui-input vk-ui-input--area"
                 class=("[field-sizing:content]", grow)
-                class=("min-h-[3lh]", grow)
+                class=("min-h-[3lh]", grow && rows > 1)
+                class=("min-h-[1lh]", grow && rows == 1)
                 class=("max-h-[8lh]", grow)
                 rows=rows
                 prop:value=move || value.get()
@@ -480,7 +481,7 @@ pub fn TextArea(
     #[prop(optional, into)] mode: Signal<FieldMode>,
     #[prop(optional)] variant: FieldVariant,
     #[prop(default = 4)] rows: u16,
-    /// Fit the content between three and eight line heights where field sizing is supported.
+    /// Fit content up to eight line heights; a one-row field starts at one line, otherwise three.
     #[prop(optional)]
     grow: bool,
     #[prop(optional, into)] placeholder: Option<String>,
