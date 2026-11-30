@@ -1135,6 +1135,7 @@ fn classify(error: &ApiError) -> Answer {
         | ApiError::FollowConflict { .. }
         | ApiError::HandleRefused(_)
         | ApiError::FollowKeyReused
+        | ApiError::CollectionLimit
         | ApiError::SavedWorksLimit => Answer::Lost,
     }
 }

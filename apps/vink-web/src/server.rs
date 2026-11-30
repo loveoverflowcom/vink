@@ -14,6 +14,14 @@ pub type PortFuture<T> = Pin<Box<dyn Future<Output = T> + Send>>;
 /// Public reads available to server rendering. There is deliberately no draft method:
 /// private desk data is only fetched by the browser through the authenticated API.
 pub trait PublicReads: Send + Sync + 'static {
+    fn collections(
+        &self,
+        _read: crate::contract::collections::PublicRead,
+        _cursor: Option<String>,
+    ) -> PortFuture<Result<crate::contract::collections::PublicProjection, LoadError>> {
+        Box::pin(std::future::ready(Err(LoadError::Unavailable)))
+    }
+
     fn author(
         &self,
         _handle: String,

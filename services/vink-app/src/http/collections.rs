@@ -251,7 +251,10 @@ async fn change(
     ))
 }
 
-fn check_read_principal(headers: &HeaderMap, actor: PrincipalId) -> Result<(), ApiError> {
+pub(super) fn check_read_principal(
+    headers: &HeaderMap,
+    actor: PrincipalId,
+) -> Result<(), ApiError> {
     let name = "x-vink-expected-principal";
     if headers.contains_key(name)
         && header_uuid(headers, name, "expected_principal")? != actor.as_uuid()

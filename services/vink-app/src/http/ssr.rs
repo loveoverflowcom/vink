@@ -59,7 +59,70 @@ fn discovery_load_error(error: DiscoveryError) -> LoadError {
     }
 }
 
+fn collection_load_error(error: crate::application::collections::CollectionError) -> LoadError {
+    use crate::application::collections::CollectionError;
+    use crate::domain::collections::Error;
+    match error {
+        CollectionError::Domain(Error::NotFound) => LoadError::NotFound,
+        CollectionError::InvalidCursor => {
+            LoadError::Invalid(vink_web::api::InvalidRead::RestartCursor)
+        }
+        _ => LoadError::Unavailable,
+    }
+}
+
 impl PublicReads for PublicReadsAdapter {
+    fn collections(
+        &self,
+        read: web::collections::PublicRead,
+        cursor: Option<String>,
+    ) -> PortFuture<Result<web::collections::PublicProjection, LoadError>> {
+        use super::contract::collections as wire;
+        use crate::application::collections::{CollectionRepository, PublicScope};
+        use crate::domain::ids::CollectionId;
+        use web::collections::{PublicProjection, PublicRead};
+
+        let vink = self.vink.clone();
+        Box::pin(async move {
+            let store = vink.store();
+            let scope = match read {
+                PublicRead::Detail(id) => {
+                    let id = CollectionId::parse(&id)
+                        .filter(|id| !id.as_uuid().is_nil())
+                        .ok_or(LoadError::NotFound)?;
+                    let detail = store
+                        .public_collection(id, cursor.as_deref())
+                        .await
+                        .map_err(collection_load_error)?;
+                    return to_web(&wire::PublicCollection::from(detail))
+                        .map(PublicProjection::Detail);
+                }
+                PublicRead::Author(ref handle) => PublicScope::Author(handle),
+                PublicRead::Reader {
+                    ref work,
+                    ref selected,
+                } => {
+                    let work = WorkId::parse(work).ok_or(LoadError::NotFound)?;
+                    if let Some(id) = selected
+                        .as_deref()
+                        .and_then(CollectionId::parse)
+                        .filter(|id| !id.as_uuid().is_nil())
+                        && let Ok(Some(context)) = store.collection_context(id, work).await
+                    {
+                        return to_web(&wire::ReadingContext::from(context))
+                            .map(PublicProjection::Context);
+                    }
+                    PublicScope::Work(work)
+                }
+            };
+            let page = store
+                .public_collections(scope, cursor.as_deref())
+                .await
+                .map_err(collection_load_error)?;
+            to_web(&wire::Page::<wire::PublicListing>::from(page)).map(PublicProjection::List)
+        })
+    }
+
     fn author(
         &self,
         handle: String,

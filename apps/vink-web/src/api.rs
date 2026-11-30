@@ -2,6 +2,8 @@
 //! [`crate::server::PublicReads`]) and over `/api/v1` in the browser; both yield the same
 //! contract types. Desk calls exist only in the browser.
 
+pub(crate) mod collections;
+
 use leptos::prelude::*;
 use serde::{Deserialize, Serialize};
 
@@ -1409,22 +1411,37 @@ mod http {
         }
     }
 
+    pub(super) async fn no_store<B: Serialize, T: DeserializeOwned>(
+        method: &str,
+        path: &str,
+        body: Option<&B>,
+        headers: &[(&str, &str)],
+    ) -> Result<T, ApiError> {
+        let deadline = Deadline::new()?;
+        let signal = deadline.controller.signal();
+        let builder = request(method, path, Some(&signal))
+            .ok_or(ApiError::Unexpected { status: 0 })?
+            .cache(web_sys::RequestCache::NoStore);
+        let builder = headers.iter().fold(builder, |builder, (name, value)| {
+            builder.header(name, value)
+        });
+        let request = match body {
+            Some(body) => builder.json(body),
+            None => builder.build(),
+        }
+        .map_err(|_| ApiError::Unexpected { status: 0 })?;
+        let response = request.send().await.map_err(|_| ApiError::Network)?;
+        decode(path, response).await
+    }
+
     /// A bounded, no-store private request. The caller can bind it to a confirmed principal.
     pub(super) async fn saved_work<T: DeserializeOwned>(
         method: &str,
         path: &str,
         principal: Option<&str>,
     ) -> Result<T, ApiError> {
-        let deadline = Deadline::new()?;
-        let signal = deadline.controller.signal();
-        let mut builder = request(method, path, Some(&signal))
-            .ok_or(ApiError::Unexpected { status: 0 })?
-            .cache(web_sys::RequestCache::NoStore);
-        if let Some(principal) = principal {
-            builder = builder.header("x-vink-expected-principal", principal);
-        }
-        let response = builder.send().await.map_err(|_| ApiError::Network)?;
-        decode(path, response).await
+        let header = principal.map(|principal| ("x-vink-expected-principal", principal));
+        no_store::<(), T>(method, path, None, header.as_slice()).await
     }
 
     pub(crate) async fn reputation_get<T: DeserializeOwned>(

@@ -84,7 +84,7 @@ fn DeskHeading(
 }
 
 #[component]
-fn DeskSession(session: crate::account::Session) -> impl IntoView {
+pub(super) fn DeskSession(session: crate::account::Session) -> impl IntoView {
     use crate::session::Standing;
     let sign_in_open = crate::api::sign_in_open();
     let target = desk_review::use_review_target();
@@ -531,6 +531,9 @@ fn DeskWorks(scope: String, session: crate::account::Session) -> AnyView {
     });
     view! {
         <DeskHeading private=true>
+            <vink_ui::Link variant=vink_ui::LinkVariant::Standalone href=super::collections::DESK_PATH>
+                "Bộ sưu tập"
+            </vink_ui::Link>
             <Show when=move || access_error.with(Option::is_none)>
                 <div class="vk-desk-heading__actions flex-wrap items-center gap-[8px] [min-inline-size:0] [max-inline-size:100%]" hidden=move || !show_tools.get() && !dock_open.get()>
                     <span class="vk-search-launcher">
@@ -3384,6 +3387,7 @@ pub(crate) fn failure(error: &ApiError) -> Failure {
         | ApiError::FollowActorUnavailable
         | ApiError::FollowConflict { .. }
         | ApiError::FollowKeyReused
+        | ApiError::CollectionLimit
         | ApiError::SavedWorksLimit
         | ApiError::HandleRefused(_)
         | ApiError::Unexpected { .. } => Failure::Unexpected,

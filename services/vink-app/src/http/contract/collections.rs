@@ -131,6 +131,8 @@ pub struct OwnerCollection {
 pub struct OwnerMember {
     pub work_id: Uuid,
     pub available: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
 }
 
 impl From<app::OwnerCollection> for OwnerCollection {
@@ -156,6 +158,7 @@ impl From<app::OwnerCollection> for OwnerCollection {
                 .map(|member| OwnerMember {
                     work_id: member.work.as_uuid(),
                     available: member.available,
+                    title: member.title.map(|title| title.as_str().to_owned()),
                 })
                 .collect(),
         }

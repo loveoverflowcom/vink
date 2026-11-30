@@ -287,7 +287,10 @@ async fn collections_crud_membership_cas_and_opposite_retries(pool: PgPool) {
     let changed = get(&app, &owner(first), Some(OWNER)).await.1;
     assert_eq!(
         changed["members"],
-        json!([{"work_id":draft,"available":true},{"work_id":WORK,"available":true}])
+        json!([
+            {"work_id":draft,"available":true,"title":""},
+            {"work_id":WORK,"available":true,"title":dev_seed::SAMPLE_TITLE}
+        ])
     );
     assert_eq!(changed["order_version"], 6);
     assert_eq!(
@@ -338,6 +341,72 @@ async fn collections_crud_membership_cas_and_opposite_retries(pool: PgPool) {
         .0,
         StatusCode::OK
     );
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn collections_owner_titles_are_fenced_and_separate_from_the_public_revision(pool: PgPool) {
+    let (app, _) = collections_app(&pool).await;
+    let collection = make(&app, "Bộ riêng").await;
+    add(&app, collection, WORK).await;
+
+    let path = owner(collection);
+    let title = "Chữ riêng trong bản đang viết";
+    sqlx::query("UPDATE working_drafts SET title = $1 WHERE work_id = $2")
+        .bind(title)
+        .bind(WORK)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        get(&app, &path, Some(OWNER)).await.1["members"][0]["title"],
+        title
+    );
+
+    set_admin(&pool, ADMIN).await;
+    approve(&app, collection, 1).await;
+    let (_, public_projection) = get(&app, &public(collection), None).await;
+    assert_eq!(
+        public_projection["members"]["items"][0]["title"],
+        dev_seed::SAMPLE_TITLE
+    );
+    assert!(!public_projection.to_string().contains(title));
+    assert_eq!(get(&app, &path, Some(ADMIN)).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(get(&app, &path, None).await.0, StatusCode::UNAUTHORIZED);
+
+    let foreign = Vink::new(PgStore::new(pool.clone()))
+        .create_draft(other())
+        .await
+        .unwrap()
+        .work_id
+        .as_uuid();
+    sqlx::query("UPDATE working_drafts SET title = $1 WHERE work_id = $2")
+        .bind("Chữ riêng của tài khoản khác")
+        .bind(foreign)
+        .execute(&pool)
+        .await
+        .unwrap();
+    // Seed an unavailable reference directly to test defensive projection. The API
+    // refuses adding this work to the owner's collection.
+    sqlx::query("INSERT INTO personal_collection_members (collection_id, work_id, position) VALUES ($1, $2, 1)")
+        .bind(collection)
+        .bind(foreign)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("DELETE FROM working_drafts WHERE work_id = $1")
+        .bind(WORK)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (_, detail) = get(&app, &path, Some(OWNER)).await;
+    assert_eq!(
+        detail["members"],
+        json!([
+            {"work_id":WORK,"available":true,"title":dev_seed::SAMPLE_TITLE},
+            {"work_id":foreign,"available":false}
+        ])
+    );
+    assert!(!detail.to_string().contains("Chữ riêng của tài khoản khác"));
 }
 
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]

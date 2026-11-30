@@ -256,6 +256,7 @@ pub const BROWSER_MODULES: &[(&str, &[Scenario], &[&str])] = {
         ("apps/vink-web/e2e/auth-smoke.mjs", &[S::Auth], &[]),
         ("apps/vink-web/e2e/author-search-smoke.mjs", &[S::AuthorSearch], &[]),
         ("apps/vink-web/e2e/author-works-smoke.mjs", &[S::Desk], &[]),
+        ("apps/vink-web/e2e/collections-smoke.mjs", &[S::Collections], &[]),
         ("apps/vink-web/e2e/desk-empty-smoke.mjs", &[S::Desk], &["desk-empty-context"]),
         ("apps/vink-web/e2e/desk-lifecycle.mjs", &[S::Desk], &["desk-empty-context"]),
         ("apps/vink-web/e2e/desk-startup.mjs", &[], &["desk-startup"]),

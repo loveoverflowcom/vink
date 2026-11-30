@@ -250,6 +250,7 @@ pub enum Scenario {
     AuthorSearch,
     Reputation,
     Publication,
+    Collections,
     EvaluatorMessage,
     Notifications,
     PerfBaseline,
@@ -279,13 +280,14 @@ impl Scenario {
         Self::Publication,
         Self::Notifications,
     ];
-    const OPT_IN: [Self; 6] = [
+    const OPT_IN: [Self; 7] = [
         Self::Reputation,
         Self::EvaluatorMessage,
         Self::PerfBaseline,
         Self::ReturnPosition,
         Self::Standalone,
         Self::AccountDeletion,
+        Self::Collections,
     ];
 
     pub fn selectable() -> impl Iterator<Item = Self> {
@@ -333,6 +335,7 @@ impl Scenario {
             Self::Reputation => "reputation",
             Self::EvaluatorMessage => "evaluator-message",
             Self::Publication => "publication",
+            Self::Collections => "collections",
             Self::Notifications => "notifications",
             Self::PerfBaseline => "perf-baseline",
             Self::ReturnPosition => "return-position",
@@ -355,6 +358,7 @@ impl Scenario {
                 | Self::Reputation
                 | Self::EvaluatorMessage
                 | Self::Publication
+                | Self::Collections
                 | Self::Standalone
         )
     }
@@ -439,6 +443,9 @@ impl Scenario {
             }
             Self::EvaluatorMessage => {
                 "authenticated Product Web, evaluation and relay worker, real Notifications database and gateway"
+            }
+            Self::Collections => {
+                "Product Web SSR and standalone CSR, real App/Identity, PostgreSQL and admin seat"
             }
             Self::Publication => {
                 "dedicated seeded App scratch/tag catalog and real Identity scratch/local outbox"
@@ -541,6 +548,10 @@ impl Plan {
                 } else {
                     plan.artifacts.push(A::Spa);
                 }
+            }
+            if plan.scenarios.contains(&Scenario::Collections) && !plan.artifacts.contains(&A::Spa)
+            {
+                plan.artifacts.push(A::Spa);
             }
             plan.tools.push(P::Chrome);
             plan.databases.push("VINK_TEST_DATABASE_URL");
