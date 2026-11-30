@@ -55,6 +55,9 @@ không thay signoff đúng revision/hash theo [VDR-DECISION-SIGNOFF@r1](signoffs
 [VDR-SOCIAL-GRAPH@r2](proposals/social-graph/VDR-SOCIAL-GRAPH.r2.toml) bổ sung delta Web [#480](https://github.com/loveoverflowcom/vink/issues/480).
 Thiết lập và đổi địa chỉ trong Chỉnh hồ sơ. Revision r2 còn `PENDING` theo cùng quy trình
 signoff. [LayoutSpec delta](../domains/social-graph/author-address-design.md).
+[VDR-SOCIAL-GRAPH@r3](proposals/social-graph/VDR-SOCIAL-GRAPH.r3.toml) ghi delta
+[#714](https://github.com/loveoverflowcom/vink/issues/714) về hồ sơ phương án B, quyền Đang theo
+dõi dùng chung và nút Theo dõi cho khách. Revision r3 đang `PENDING`.
 
 ## Thông báo (Notifications v1)
 

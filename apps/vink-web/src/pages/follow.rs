@@ -11,12 +11,14 @@ use vink_ui::{
 use crate::ui::empty_state::{EmptyArtwork, EmptyState, ExploreRecovery, NotFoundContent};
 use crate::ui::patterns::{Author as BylineAuthor, AuthorIdentity, ProfileLink};
 
+use super::handle::ProfileSeal;
 use crate::account::Session;
 use crate::contract::PublicAuthorRef;
 use crate::contract::follow::{
     AuthorRelationshipsLoad, FollowDirection, OwnRelationshipsSummary, PublicRelationships,
     valid_canonical_handle,
 };
+use crate::contract::profile::Visibility;
 use crate::follow_state::safe_profile_return;
 use crate::session::Standing;
 use vink_intl::format_vi_count;
@@ -121,12 +123,13 @@ pub(crate) enum RelationshipSummary {
 pub(super) fn ProfileSocial(
     handle: String,
     pen_name: String,
+    #[prop(optional_no_strip)] bio: Option<String>,
     public: Signal<RelationshipSummary>,
     on_summary: Callback<Option<PublicRelationships>>,
     own_relationships: RwSignal<Option<(String, OwnRelationshipsSummary)>>,
 ) -> impl IntoView {
     let session = Session::current();
-    let sign_in_open = crate::api::sign_in_open();
+    let display_handle = format!("@{handle}");
     let stored_handle = StoredValue::new(handle);
     let pen_name = StoredValue::new(pen_name);
     let mutual_scope = RwSignal::new(None::<String>);
@@ -139,27 +142,18 @@ pub(super) fn ProfileSocial(
             own_relationships.set(None);
         }
     });
-    #[cfg(not(feature = "browser"))]
-    let _ = pen_name;
-
     view! {
-        <div class="vk-author-social">
-          <div class="vk-author-social__facts">
-            <ProfileRelationships public own=own_relationships.read_only()
-                on_retry=Callback::new(move |()| on_summary.run(None)) />
-            <Show when=show_mutual>
-                <span id="follow-mutual" class="vk-follow-mutual">"Theo dõi lẫn nhau"</span>
-            </Show>
-          </div>
-          <div id="follow" class="vk-follow-region">
+        <header class="vk-author-identity vk-author-social vk-profile-surface">
+          <div class="vk-author-identity__top">
+            <ProfileSeal pen_name=pen_name.get_value() />
+            <div id="follow" class="vk-follow-region">
             {move || match session.standing.get() {
-                Standing::Anonymous if !sign_in_open => view! {
-                    <p id="follow-sign-in-closed" class="vk-muted">"Vink chưa mở đăng nhập."</p>
-                }.into_any(),
-                Standing::Anonymous => {
+                // This native link carries no session authority. It is the SSR fallback while
+                // the browser is checking standing, and remains the guest action after hydration.
+                Standing::Anonymous | Standing::Unknown => {
                     let href = encode_next_target(&stored_handle.get_value());
                     view! {
-                        // #588: Auth asks after activation and never follows on return.
+                        // #714: Auth handles availability after activation.
                         <a id="follow-sign-in" class=ButtonVariant::Filled.classes()
                             data-profile-return="true" href=href>
                             <Icon name=IconName::PersonAdd size=IconSize::Small />
@@ -205,12 +199,25 @@ pub(super) fn ProfileSocial(
                         view! { <span class="vk-follow-ssr-placeholder"></span> }.into_any()
                     }
                 }
-                Standing::Unknown | Standing::Suspended | Standing::Unavailable => {
+                Standing::Suspended | Standing::Unavailable => {
                     view! { <span class="vk-follow-ssr-placeholder"></span> }.into_any()
                 }
             }}
+            </div>
           </div>
-        </div>
+          <div class="vk-author-identity__name">
+            <h1 id="author-profile-heading" class="vk-ui-identity-name" tabindex="-1">{pen_name.get_value()}</h1>
+            <p class="vk-ui-identity-handle">{display_handle}</p>
+          </div>
+          {bio.map(|text| view! { <p class="vk-author-bio">{text}</p> })}
+          <div class="vk-author-social__facts">
+            <ProfileRelationships public own=own_relationships.read_only()
+                on_retry=Callback::new(move |()| on_summary.run(None)) />
+            <Show when=show_mutual>
+                <span id="follow-mutual" class="vk-follow-mutual">"Theo dõi lẫn nhau"</span>
+            </Show>
+          </div>
+        </header>
     }
 }
 
@@ -230,6 +237,7 @@ fn ProfileRelationships(
                 own_rel.valid_followers_href().map(str::to_owned),
                 Some(own_rel.following_count),
                 own_rel.valid_following_href().map(str::to_owned),
+                own_rel.following_visibility,
             ))
         } else {
             #[cfg(not(feature = "browser"))]
@@ -240,17 +248,19 @@ fn ProfileRelationships(
                 RelationshipSummary::Reading => return Err(false),
                 RelationshipSummary::Unavailable => return Err(true),
             };
+            let following_href = pub_rel.valid_following_href().map(str::to_owned);
             Ok((
                 pub_rel.followers_count,
                 pub_rel.valid_followers_href().map(str::to_owned),
-                pub_rel.following_count,
-                pub_rel.valid_following_href().map(str::to_owned),
+                following_href.as_ref().and(pub_rel.following_count),
+                following_href,
+                None,
             ))
         }
     });
 
     move || {
-        let (f_count, f_href, g_count, g_href) = match summary.get() {
+        let (f_count, f_href, g_count, g_href, following_visibility) = match summary.get() {
             Ok(facts) => facts,
             Err(failed) => return view! {
                 <div id="profile-relationships" class="vk-profile-relationships">
@@ -272,61 +282,67 @@ fn ProfileRelationships(
         }
         view! {
             <nav id="profile-relationships" class="vk-profile-relationships" aria-label="Quan hệ theo dõi">
-                {match (f_href, f_count) {
-                    (Some(href), Some(c)) => view! {
-                        <UiLink
-                            variant=LinkVariant::Standalone
-                            attr:id="profile-followers-link"
-                            attr:data-profile-return="true"
-                            href=href>
-                            <span><span class="vk-rel-num">{format_vi_count(c)}</span>" người theo dõi"</span>
-                        </UiLink>
-                    }.into_any(),
-                    (Some(href), None) => view! {
-                        <UiLink
-                            variant=LinkVariant::Standalone
-                            attr:id="profile-followers-link"
-                            attr:data-profile-return="true"
-                            href=href>
-                            "Người theo dõi"
-                        </UiLink>
-                    }.into_any(),
-                    (None, Some(c)) => view! {
-                        <span id="profile-followers-count" class="vk-rel-stat">
-                            <span><span class="vk-rel-num">{format_vi_count(c)}</span>" người theo dõi"</span>
-                        </span>
-                    }.into_any(),
-                    (None, None) => view! { <span></span> }.into_any(),
-                }}
-                {match (g_href, g_count) {
-                    (Some(href), Some(c)) => view! {
-                        <UiLink
-                            variant=LinkVariant::Standalone
-                            attr:id="profile-following-link"
-                            attr:data-profile-return="true"
-                            href=href>
-                            <span><span class="vk-rel-num">{format_vi_count(c)}</span>" đang theo dõi"</span>
-                        </UiLink>
-                    }.into_any(),
-                    (Some(href), None) => view! {
-                        <UiLink
-                            variant=LinkVariant::Standalone
-                            attr:id="profile-following-link"
-                            attr:data-profile-return="true"
-                            href=href>
-                            "Đang theo dõi"
-                        </UiLink>
-                    }.into_any(),
-                    (None, Some(c)) => view! {
-                        <span id="profile-following-count" class="vk-rel-stat">
-                            <span><span class="vk-rel-num">{format_vi_count(c)}</span>" đang theo dõi"</span>
-                        </span>
-                    }.into_any(),
-                    (None, None) => view! { <span></span> }.into_any(),
-                }}
+                <RelationshipMetric direction=FollowDirection::Followers href=f_href count=f_count />
+                <RelationshipMetric direction=FollowDirection::Following href=g_href count=g_count
+                    visibility=following_visibility />
             </nav>
         }
         .into_any()
+    }
+}
+
+pub(super) fn following_visibility_icon(visibility: Visibility) -> IconName {
+    match visibility {
+        Visibility::Owner => IconName::LockOutline,
+        Visibility::Everyone => IconName::PublicOutline,
+    }
+}
+
+#[component]
+fn RelationshipMetric(
+    direction: FollowDirection,
+    #[prop(optional_no_strip)] href: Option<String>,
+    #[prop(optional_no_strip)] count: Option<i64>,
+    #[prop(optional_no_strip)] visibility: Option<Visibility>,
+) -> impl IntoView {
+    let (link_id, count_id) = match direction {
+        FollowDirection::Followers => ("profile-followers-link", "profile-followers-count"),
+        FollowDirection::Following => ("profile-following-link", "profile-following-count"),
+    };
+    let label = direction_label(direction);
+    let number = count.map(|value| {
+        let indicator = visibility.map(|policy| {
+            let icon = following_visibility_icon(policy);
+            let (name, value) = match policy {
+                Visibility::Owner => ("Chỉ mình tôi", "self"),
+                Visibility::Everyone => ("Công khai", "everyone"),
+            };
+            view! {
+                <span id="profile-following-visibility-indicator" data-visibility=value>
+                    <Icon name=icon size=IconSize::Small />
+                    <span class="vk-ui-visually-hidden">{name}</span>
+                </span>
+            }
+        });
+        view! {
+            <span class="vk-rel-value">
+                <span class="vk-rel-num">{format_vi_count(value)}</span>
+                {indicator}
+            </span>
+        }
+    });
+    let content = view! { {number}<span class="vk-rel-label">{label}</span> };
+    match href {
+        Some(href) => view! {
+            <UiLink variant=LinkVariant::Standalone attr:class="vk-rel-stat" attr:id=link_id
+                attr:data-profile-return="true" href=href>{content}</UiLink>
+        }
+        .into_any(),
+        None if count.is_some() => view! {
+            <span id=count_id class="vk-rel-stat">{content}</span>
+        }
+        .into_any(),
+        None => ().into_any(),
     }
 }
 
@@ -529,6 +545,7 @@ fn RelationshipResults(
 ) -> impl IntoView {
     let heading = format!("{pen_name} · {}", direction_label(direction));
     let public_handle = href.as_ref().map(|_| format!("@{handle}"));
+    let seal_name = pen_name.clone();
     let list_url = StoredValue::new(format!("/@{handle}/{}", direction.web_segment()));
     let canonical = crate::canonical_url(&list_url.get_value());
     let count = Memo::new(move |_| {
@@ -597,23 +614,26 @@ fn RelationshipResults(
         <section id="relationship-list"
             class="vk-rel-page vk-rel-page--results vk-state-page mx-auto flex w-full box-border flex-col gap-vk-3 py-vk-3"
             aria-labelledby="relationship-title">
-            <header class="flex min-w-0 items-start gap-vk-3 min-[760px]:flex-col">
-                {href.map(|href| view! {
-                    <BackLink href label="Hồ sơ"
-                        attr:id="rel-back-profile" attr:data-profile-return="true" />
-                })}
-                <div class="grid min-w-0 gap-vk-1 self-center min-[760px]:self-start">
-                    <Heading id="relationship-title" level=HeadingLevel::H1 role=TypeRole::Title
-                        attr:tabindex="-1" attr:aria-label=heading
-                        attr:class="m-0 font-vk-ui text-vk-page-title max-[759px]:text-vk-size-page-title-narrow vk-ui-identity-name">
-                        {pen_name}
-                    </Heading>
-                    {public_handle.map(|handle| view! {
-                        <p class="m-0 font-vk-ui text-vk-caption text-vk-on-surface-variant vk-ui-identity-handle">{handle}</p>
-                    })}
+            {href.map(|href| view! {
+                <BackLink href label="Hồ sơ"
+                    attr:id="rel-back-profile" attr:data-profile-return="true" />
+            })}
+            <header class="vk-rel-header vk-profile-surface">
+                <div class="vk-rel-header__identity">
+                    <ProfileSeal pen_name=seal_name />
+                    <div class="vk-author-identity__name">
+                        <Heading id="relationship-title" level=HeadingLevel::H1 role=TypeRole::Title
+                            attr:tabindex="-1" attr:aria-label=heading
+                            attr:class="m-0 font-vk-ui text-vk-page-title max-[759px]:text-vk-size-page-title-narrow vk-ui-identity-name">
+                            {pen_name}
+                        </Heading>
+                        {public_handle.map(|handle| view! {
+                            <p class="vk-ui-identity-handle">{handle}</p>
+                        })}
+                    </div>
                 </div>
+                <RelationshipDirections handle direction is_own count append_generation />
             </header>
-            <RelationshipDirections handle direction is_own count append_generation />
             <Show when=move || rows.with(Vec::is_empty) fallback=move || view! {
                 <ul class="vk-rel-list m-0 grid list-none gap-vk-1 p-0">
                     <For
@@ -714,8 +734,7 @@ fn RelationshipResults(
     }
 }
 
-const RELATIONSHIP_DIRECTIONS_CLASS: &str =
-    "vk-rel-directions flex flex-wrap items-baseline gap-x-vk-4 gap-y-vk-1";
+const RELATIONSHIP_DIRECTIONS_CLASS: &str = "vk-rel-directions";
 
 #[component]
 fn CurrentRelationshipDirection(
@@ -723,17 +742,12 @@ fn CurrentRelationshipDirection(
     count: Memo<Option<i64>>,
     #[prop(optional)] selected: bool,
 ) -> impl IntoView {
-    let class = if selected {
-        "relative inline-flex min-h-[48px] min-w-0 max-w-full flex-wrap items-center gap-vk-2 py-vk-2 font-vk-ui text-vk-label text-vk-primary after:absolute after:inset-x-0 after:bottom-0 after:h-[3px] after:rounded-vk-full after:bg-vk-primary forced-colors:after:bg-[Highlight]"
-    } else {
-        "inline-flex min-h-[48px] min-w-0 max-w-full flex-wrap items-center gap-vk-2 py-vk-2 font-vk-ui text-vk-label"
-    };
     view! {
-        <span class=class aria-current=selected.then_some("page")>
+        <span class="vk-rel-direction" aria-current=selected.then_some("page")>
             <span class="min-w-0 wrap-anywhere">{direction_label(direction)}</span>
             {move || count.get().map(|count| view! {
                 <span id="relationship-count"
-                    class="rounded-vk-full bg-vk-secondary-container px-vk-2 font-vk-ui text-vk-caption text-vk-on-secondary-container tabular-nums">
+                    class="vk-rel-direction__count">
                     {format_vi_count(count)}
                 </span>
             })}
@@ -741,7 +755,7 @@ fn CurrentRelationshipDirection(
     }
 }
 
-// The public author projection already carries the two independent list grants.
+// Use each direction's effective grant from the public author projection.
 #[component]
 fn RelationshipDirections(
     handle: String,
@@ -789,7 +803,7 @@ fn RelationshipDirections(
                         let other = view! {
                             <UiLink variant=LinkVariant::Standalone attr:id="rel-other-direction"
                                 attr:data-profile-return="true"
-                                attr:class="inline-flex min-h-[48px] min-w-0 max-w-full items-center py-vk-2 font-vk-ui text-vk-label text-vk-on-surface-variant no-underline hover:underline"
+                                attr:class="vk-rel-direction"
                                 href=expected.clone()>
                                 {direction_label(opposite)}
                             </UiLink>

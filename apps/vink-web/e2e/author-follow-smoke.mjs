@@ -146,7 +146,7 @@ async function checkLayoutAndA11y(page, check, textContrast, url, contrastSelect
     ${contrastSelectors.map(q).join(' && ')}`,
     `${label} visible with required targets`);
   const profile = label === 'follow-profile' || label === 'follow-profile-guest';
-  const widths = profile ? [320, 390, 834, 1280] : [320, 390, 834, 1024, 1440];
+  const widths = [320, 390, 834, 1024, 1440];
   const scales = profile ? [100, 150, 200] : [100, 200];
   for (const width of widths) {
     for (const theme of ['light', 'dark']) {
@@ -190,16 +190,13 @@ async function checkLayoutAndA11y(page, check, textContrast, url, contrastSelect
               seal: box(document.querySelector('.vk-author-seal')),
               works: box(document.querySelector('#author-works-heading')),
               handleClipped: handle && (handle.scrollWidth > handle.clientWidth + 1),
-              // The link is a flex container: one label item keeps the space after the number.
-              countSpace: (() => {
-                const num = count?.querySelector('.vk-rel-num');
-                let text = num?.nextSibling;
-                while (text && !(text.nodeType === Node.TEXT_NODE && text.textContent.trim())) text = text.nextSibling;
-                if (!text) return null;
-                const at = text.textContent.length - text.textContent.trimStart().length, r = document.createRange();
-                r.setStart(text, at); r.setEnd(text, at + 1);
-                return r.getBoundingClientRect().left - num.getBoundingClientRect().right;
-              })(),
+              nameBox: box(heading), top: box(heading.closest('header').querySelector('.vk-author-identity__top')),
+              number: box(count?.querySelector('.vk-rel-num')),
+              label: box(count?.querySelector('.vk-rel-label')),
+              edge: parseFloat(getComputedStyle(heading.closest('header')).paddingLeft),
+              surface: getComputedStyle(heading.closest('header')).backgroundColor,
+              border: getComputedStyle(heading.closest('header')).borderTopWidth,
+              shadow: getComputedStyle(heading.closest('header')).boxShadow,
             };
           }
           return { overflow, nestedLinks, targets, header };
@@ -211,22 +208,19 @@ async function checkLayoutAndA11y(page, check, textContrast, url, contrastSelect
             `${at}: name is bold Literata at ${expected}rem and wraps unclipped ${JSON.stringify(h)}`);
           check(h.handleRatio !== null && h.handleRatio <= 0.875 + 0.01 && h.handleRatio >= 0.8125 - 0.01,
             `${at}: handle stays secondary at 13–14px-equivalent (${h.handleRatio})`);
-          check(!h.handleClipped && (!h.works || Math.abs(h.works.left - h.seal.left) <= 1) &&
-            Math.abs(h.social.left - h.seal.left) <= 1,
-            `${at}: header, uncut handle and works share the content column`);
+          check(!h.handleClipped && (!h.works || Math.abs(h.works.left - h.social.left) <= 1) &&
+            Math.abs(h.social.left + h.edge - h.seal.left) <= 1 && h.seal.width === 80 &&
+            h.nameBox.top >= h.top.bottom && h.border === '0px' && h.shadow === 'none',
+            `${at}: one flat tonal surface with the 80px avatar above the uncut identity`);
           if (h.action) {
-            check(Math.abs(h.action.right - h.social.right) <= 1 && h.action.height >= 48,
+            check(Math.abs(h.action.right - h.top.right) <= 1 && h.action.height >= 48 && h.action.height <= scale * .66,
               `${at}: Follow aligns at the end of the row and has a 48px target`);
           }
           if (h.count && h.action) {
-            const sameRow = Math.abs((h.count.top + h.count.bottom) / 2 - (h.action.top + h.action.bottom) / 2) <= 2;
-            const gap = h.action.left - h.count.right;
-            if (scale === 100 && width === 834) {
-              check(sameRow && gap >= 8 && Math.abs(h.count.left - h.seal.left) <= 1,
-                `${at}: count begins at the avatar edge and shares the action row`);
-            }
-            check(h.countSpace === null || h.countSpace >= 2,
-              `${at}: the rendered count keeps a space after the number (${h.countSpace}px)`);
+            check(h.count.top >= h.nameBox.bottom && Math.abs(h.count.left - h.seal.left) <= 1,
+              `${at}: metric follows the identity on the same leading edge`);
+            if (h.number) check(h.label.top >= h.number.bottom,
+              `${at}: number occupies a separate row above its label`);
             check(h.action.right <= width + 1 && h.count.right <= width + 1,
               `${at}: count and Follow stay inside the viewport ${JSON.stringify(h)}`);
           }
@@ -318,7 +312,7 @@ async function checkLayoutAndA11y(page, check, textContrast, url, contrastSelect
   await page.viewport(1280);
 }
 
-async function relationshipR5Layouts(page, base, handle, {check, chooseAppearance}) {
+async function relationshipR6Layouts(page, base, handle, {check, chooseAppearance}) {
   const account = base + '/toi';
   const openAppearance = async () => {
     await page.goto(account);
@@ -350,7 +344,8 @@ async function relationshipR5Layouts(page, base, handle, {check, chooseAppearanc
       await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
       const title = heading.getBoundingClientRect();
       const link = back.getBoundingClientRect();
-      const indicator = getComputedStyle(current, '::after');
+      const header = heading.closest('header');
+      const selected = getComputedStyle(current);
       const empty = artwork?.closest('#relationship-empty')?.getBoundingClientRect();
       const slot = artwork?.closest('.vk-state-slot')?.getBoundingClientRect();
       const body = ${q('#relationship-list')};
@@ -376,14 +371,13 @@ async function relationshipR5Layouts(page, base, handle, {check, chooseAppearanc
       };
       const names = [heading, ...body.querySelectorAll('.vk-ui-byline__name')];
       const handles = [...body.querySelectorAll('.vk-ui-identity-handle')];
-      const fitsLines = (element, lines) => {
-        const style = getComputedStyle(element);
-        return element.clientHeight <= lines * parseFloat(style.lineHeight) + 1;
-      };
+      const fits = element => element.scrollWidth <= element.clientWidth + 1;
       return {
         overflow: root.scrollWidth - innerWidth,
-        nameClamp: names.every(el => getComputedStyle(el).webkitLineClamp === '2' && fitsLines(el, 2)),
-        handleClamp: handles.every(el => getComputedStyle(el).textOverflow === 'ellipsis' && fitsLines(el, 1)),
+        namesFit: names.every(fits),
+        handlesFit: handles.every(fits),
+        avatars: header.querySelector('.vk-author-seal').getBoundingClientRect().width === 64 &&
+          [...body.querySelectorAll('.vk-rel-item .vk-ui-avatar')].every(el => el.getBoundingClientRect().width === 48),
         compactBack: back.textContent.trim() === 'Hồ sơ' && back.getAttribute('aria-label') === 'Về Hồ sơ',
         fullHeading: heading.getAttribute('aria-label').startsWith(heading.textContent.trim() + ' · '),
         oneHeading: body.querySelectorAll('h1').length === 1 && heading.tagName === 'H1',
@@ -391,19 +385,20 @@ async function relationshipR5Layouts(page, base, handle, {check, chooseAppearanc
         wholeWords: wholeWords(heading) && [...body.querySelectorAll('.vk-ui-byline__name')].every(wholeWords),
         backShape: link.width >= 48 && link.height >= 48 &&
           getComputedStyle(back).textDecorationLine === 'none' &&
-          (innerWidth < 760 ? link.width === link.height && link.right <= title.left : link.bottom <= title.top),
+          link.bottom <= header.getBoundingClientRect().top && link.bottom <= title.top,
         leftAligned: Math.abs(directions.firstElementChild.getBoundingClientRect().left -
-          body.querySelector('header').getBoundingClientRect().left) <= 1,
-        indicator: indicator.height === '3px' && indicator.content !== 'none',
+          header.querySelector('.vk-author-seal').getBoundingClientRect().left) <= 1,
+        indicator: selected.backgroundColor !== getComputedStyle(header).backgroundColor &&
+          selected.borderTopWidth === '0px' && selected.boxShadow === 'none',
         centered: !artwork || (artwork.alt === '' && artwork.naturalWidth === 512 && slot && empty &&
           Math.abs(slot.top + slot.bottom - empty.top - empty.bottom) <= 2),
       };
     })()`);
     check(facts.overflow <= 1 && facts.oneHeading && facts.useUiFont && facts.wholeWords && facts.backShape &&
-      facts.nameClamp && facts.handleClamp && facts.compactBack && facts.fullHeading &&
+      facts.namesFit && facts.handlesFit && facts.avatars && facts.compactBack && facts.fullHeading &&
       facts.leftAligned && facts.indicator && facts.centered,
-      `#590 ${state} ${width}/${theme}/${scale}% ${JSON.stringify(facts)}`);
-    await page.capture(`r5-relationship-${state}-${width}-${theme}-${scale}`, {
+      `#714 ${state} ${width}/${theme}/${scale}% ${JSON.stringify(facts)}`);
+    await page.capture(`r6-relationship-${state}-${width}-${theme}-${scale}`, {
       textScale: scale,
       textScaleLane: scale === 200 ? 'dom-override-geometry-only' : 'app-appearance-control',
       requiredTargets: ['#rel-back-profile', '#relationship-title', '.vk-rel-directions [aria-current=page]', target],
@@ -605,7 +600,113 @@ async function graphReadUnavailable(page, url, writeUrl) {
   };
 }
 
-export async function authorFollows(page, other, { base, openPage, check, holdAnswer, textContrast, switchActor, chooseAppearance }) {
+async function followingVisibility(page, other, guest, handle, {base, check, holdAnswer, openPage}) {
+  const api = '/api/v1/me/profile';
+  const profile = '/@' + handle;
+  const list = profile + '/dang-theo-doi';
+  const select = '#profile-following-visibility';
+  const control = q(select);
+  const indicator = '#profile-following-visibility-indicator';
+  const option = value => `${control}?.value === '${value}'`;
+  const choose = async (key) => {
+    await page.eval(`${control}.scrollIntoView({block:'center'}); ${control}.focus()`);
+    await page.key('Space');
+    await page.waitFor(`${control}.matches(':open')`, '#714 opens the native picker by keyboard');
+    await page.key(key);
+    await page.key('Enter');
+    await page.waitFor(q(select + '-confirm'), '#714 selection shows a separate confirmation');
+  };
+  const assertPrivate = async (tab, label) => {
+    await tab.goto(base + profile);
+    await tab.waitFor(q('#author-profile-heading'), label + ' loads the public profile');
+    check(await tab.eval(`!${q('#profile-following-link, #profile-following-count, ' + indicator)}`),
+      label + ' sees no Following facts or policy icon');
+  };
+
+  await assertPrivate(guest, 'Guest before opening');
+  await assertPrivate(other, 'Member before opening');
+  await page.goto(base + profile);
+  await page.waitFor(q(indicator + '[data-visibility=self] [data-icon=lock-outline]'), 'owner sees the confirmed lock');
+  await page.goto(base + '/toi/chinh-ho-so#quyen-rieng-tu');
+  await page.send('Page.bringToFront');
+  await page.waitFor(option('self'), '#714 settings starts private');
+  const before = await ownProfile(page);
+  await choose('ArrowUp');
+  check(await page.eval(option('self')) &&
+    (await ownProfile(page)).profile_version === before.profile_version,
+    'opening the confirmation keeps the committed selection and sends no write');
+  await page.eval(`${q(select + '-confirm')}.scrollIntoView({block:'center'})`);
+  await page.capture('r6-following-visibility-confirm', {
+    scenario: '#714 profile privacy explicit confirmation before a real write',
+    requiredTargets: [select, select + '-cancel', select + '-confirm'],
+  });
+  await page.click(select + '-cancel');
+  await page.waitFor(option('self') + ' && !' + q(select + '-confirm') +
+    ' && document.activeElement?.id === ' + JSON.stringify(select.slice(1)),
+    'Cancel keeps Privacy and restores focus to the picker');
+
+  await choose('ArrowUp');
+  const change = await holdAnswer(page, 'PUT', api);
+  try {
+    await page.click(select + '-confirm');
+    check(await change.held() === 200 && await page.eval(option('self')),
+      'a real committed Public write leaves settings Private until the ACK arrives');
+  } finally {
+    await change.finish();
+  }
+  await page.waitFor(option('everyone') + ' && ' + q(select + '-feedback') + "?.textContent.includes('Đã lưu')",
+    'the versioned ACK updates the setting');
+  await page.reload();
+  await page.waitFor(option('everyone'), 'the public choice survives reload');
+  const viewing = await openPage();
+  await viewing.goto(base + profile);
+  await viewing.waitFor(q(indicator + '[data-visibility=everyone] [data-icon=public-outline]'),
+    'owner profile uses the confirmed globe from a session-private projection');
+  for (const tab of [guest, other]) {
+    await tab.goto(base + profile);
+    await tab.waitFor(q('#profile-following-link .vk-rel-num'), 'public count and link appear together');
+    check(await tab.eval(`!${q(indicator)} && ${q('#profile-following-link')}.getAttribute('href') === ${JSON.stringify(list)}`),
+      'public profile carries its list link without advertising owner policy');
+  }
+  await guest.click('#profile-following-link');
+  await guest.waitFor(q('#relationship-count'), 'public list settles');
+  await guest.click('#rel-back-profile');
+  await guest.send('Page.bringToFront');
+  await guest.waitFor(`${q('#profile-following-link')} &&
+    document.visibilityState === 'visible' && document.documentElement.dataset.hydrated === 'true'`,
+    'returns to the authorized, hydrated, visible public profile');
+  await guest.send('Network.setCacheDisabled', {cacheDisabled: true});
+  const delayed = await holdAnswer(guest, 'GET', '/api/v1/authors/' + handle);
+  await guest.eval("window.dispatchEvent(new FocusEvent('focus'))");
+  check(await delayed.held() === 200, 'old public Profile response has already read the granted pair');
+
+  await page.send('Page.bringToFront');
+  await choose('ArrowDown');
+  const lost = await holdAnswer(page, 'PUT', api);
+  await page.click(select + '-confirm');
+  check(await lost.held() === 200, 'real revocation commits before its ACK is lost');
+  await lost.finish(true);
+  await page.waitFor(option('self'), 'the profile CAS reconciles the lost acknowledgment');
+  await viewing.send('Page.bringToFront');
+  await viewing.waitFor(q(indicator + '[data-visibility=self] [data-icon=lock-outline]'),
+    'a second owner tab rechecks the confirmed icon');
+  const {targetInfo} = await viewing.send('Target.getTargetInfo');
+  await page.cdp.send('Target.closeTarget', {targetId: targetInfo.targetId});
+  await guest.send('Page.bringToFront');
+  await guest.eval("window.dispatchEvent(new FocusEvent('focus'))");
+  await guest.waitFor(`${q('#author-profile-heading')} && !${q('#profile-following-link')}`,
+    'guest focus obtains the fresh public projection');
+  await delayed.finish(false, true);
+  check(await guest.eval(`!${q('#profile-following-link, #profile-following-count, ' + indicator)}`),
+    'late public response cannot restore the revoked pair');
+  await guest.eval('history.back()');
+  await checkPrivateRelationship(guest, profile, check, 'Back after revoking Following');
+  await assertPrivate(guest, 'Guest after revoking');
+  await assertPrivate(other, 'Member after revoking');
+  await page.goto(base + profile);
+}
+
+export async function authorFollows(page, other, { base, openPage, check, holdAnswer, textContrast, switchActor, chooseAppearance, loginFromFollow }) {
   console.log('Social Follow Graph (#294):');
   const profA = await ownProfile(page);
   const profB = await ownProfile(other);
@@ -630,6 +731,38 @@ export async function authorFollows(page, other, { base, openPage, check, holdAn
   const signIn = new URL(signInHref, base);
   check(signIn.origin === new URL(base).origin && signIn.pathname === '/toi' &&
     signIn.searchParams.get('next') === `/@${handleB}`, `guest CTA points to /toi?next=... (${signInHref})`);
+
+  // The link behaves as a native GET without hydration. No authenticated intent is queued.
+  await guest.send('Emulation.setScriptExecutionDisabled', {value: true});
+  try {
+    await guest.goto(`${base}/@${handleB}`);
+    await guest.eval(`${q('#follow-sign-in')}.focus()`);
+    await guest.key('Enter', 0, {settle: false});
+    await guest.waitFor(`location.pathname === '/toi' &&
+      new URLSearchParams(location.search).get('next') === '/@${handleB}'`, 'no-JS Follow activates the same Auth destination');
+  } finally {
+    await guest.send('Emulation.setScriptExecutionDisabled', {value: false});
+  }
+
+  const {browserContextId: authContext} = await page.cdp.send('Target.createBrowserContext');
+  const authorizing = await openPage(authContext);
+  await authorizing.goto(`${base}/@${handleB}`);
+  await authorizing.waitFor(`document.documentElement.dataset.hydrated === 'true' && ${q('#follow-sign-in')}`,
+    'hydrated guest CTA remains interactive at the original path');
+  const authorizationWrites = captureRequest(authorizing, 'PUT', `/api/v1/authors/${handleB}/relationship/me`);
+  try {
+    await authorizing.viewport(390);
+    await authorizing.click('#follow-sign-in');
+    await authorizing.waitFor(q('#password-login'), 'activation reaches the open native Identity entry');
+    await loginFromFollow(authorizing);
+    await authorizing.waitFor(`location.pathname === '/@${handleB}' &&
+      ${q('#follow-action')}?.getAttribute('aria-pressed') === 'false'`,
+      'successful auth returns to the same profile without automatically following');
+    check(authorizationWrites.count() === 0, 'the guest action and Auth return issue no Follow write');
+  } finally {
+    authorizationWrites.close();
+    await page.cdp.send('Target.disposeBrowserContext', {browserContextId: authContext});
+  }
 
   await page.goto(`${base}/toi?next=${encodeURIComponent(`/@${handleB}`)}`);
   await page.waitFor(q('#me-return-link'), 'active session shows validated internal return link on /toi');
@@ -663,6 +796,8 @@ export async function authorFollows(page, other, { base, openPage, check, holdAn
   await page.waitFor("document.activeElement?.id === 'relationship-title'", 'following list navigation focuses its heading');
   await page.eval('history.back()');
   await page.waitFor("document.activeElement?.id === 'profile-following-link'", 'Back restores the profile Following link');
+
+  await followingVisibility(page, other, guest, handleA, {base, check, holdAnswer, openPage});
 
   const suspensionId = literal(randomUUID());
   authorFixtureSql(`INSERT INTO principal_suspensions (id, principal_id, reason)
@@ -728,7 +863,7 @@ export async function authorFollows(page, other, { base, openPage, check, holdAn
   check(cancelWrites.count() === 0 && await page.eval(`${followButton}.getAttribute('aria-pressed') === 'true'`),
     'open and cancel never dispatch a write or clear the confirmed edge');
   cancelWrites.close();
-  check(await page.eval(`${q('#profile-followers-link')}?.textContent?.includes('1 người theo dõi')`), 'followers count updates in-place to 1');
+  check(await page.eval(`${q('#profile-followers-link .vk-rel-num')}?.textContent === '1'`), 'followers count updates in-place to 1');
 
   await other.goto(`${base}/@${handleA}`);
   await other.waitFor(q('#follow-action'), 'B sees #follow-action on A');
@@ -844,7 +979,7 @@ export async function authorFollows(page, other, { base, openPage, check, holdAn
     `${q('#follow-action')}?.getAttribute('aria-pressed') === 'true' && window.__followEvents.length === 1`,
     'reconciliation updates state cleanly and dispatches one invalidation event'
   );
-  await page.waitFor(`${q('#profile-followers-link')}?.textContent?.includes('1 người theo dõi')`, 'reconcile updated followers count to 1');
+  await page.waitFor(`${q('#profile-followers-link .vk-rel-num')}?.textContent === '1'`, 'reconcile updated followers count to 1');
   await page.waitFor("document.activeElement?.id === 'follow-action'", 'focus returns from the dismissed reconciliation action');
   await page.eval("document.documentElement.style.fontSize = ''");
   await page.viewport(1280);
@@ -857,13 +992,13 @@ export async function authorFollows(page, other, { base, openPage, check, holdAn
     `${q('#follow-action')}?.getAttribute('aria-pressed') === 'false' && window.__followEvents.length === 2`,
     'newer Unfollow settles and dispatches second invalidation event'
   );
-  check(await page.eval(`${q('#profile-followers-link')}?.textContent?.includes('0 người theo dõi')`), 'count decremented to 0 after Unfollow');
+  check(await page.eval(`${q('#profile-followers-link .vk-rel-num')}?.textContent === '0'`), 'count decremented to 0 after Unfollow');
 
   // Release the older delayed ACK; the newer accepted intent must remain visible.
   await heldFirst.finish(false, true);
   await sleep(150);
   check(await page.eval(`${q('#follow-action')}?.getAttribute('aria-pressed') === 'false'`), 'stale late v1 ACK ignored; button remains Theo dõi');
-  check(await page.eval(`${q('#profile-followers-link')}?.textContent?.includes('0 người theo dõi')`), 'stale late v1 ACK ignored; count remains 0');
+  check(await page.eval(`${q('#profile-followers-link .vk-rel-num')}?.textContent === '0'`), 'stale late v1 ACK ignored; count remains 0');
   check((await page.eval('window.__followEvents.length')) === 2, 'stale late v1 ACK does not emit extra invalidation');
   check(await page.eval(`${q('#follow-status')}?.textContent.trim() === 'Đã bỏ theo dõi tác giả.'`),
     'stale late v1 ACK cannot replace the announcement for the latest action');
@@ -910,7 +1045,8 @@ export async function authorFollows(page, other, { base, openPage, check, holdAn
   setPolicies(mixedGrants);
   await page.reload();
   await page.waitFor(`${q('#follow-action')}?.getAttribute('aria-pressed') === 'true' &&
-    ${q('#profile-followers-link')} && ${q('#profile-following-count')}`, 'mixed grants are visible before isolated summary failure');
+    ${q('#profile-followers-link')} && !${q('#profile-following-link')} && !${q('#profile-following-count')}`,
+    'independent Followers link remains visible, and mixed Following emits no public facts');
   const summaryDown = await graphReadUnavailable(page, profileApi, base + actionPath);
   try {
     await page.click('#follow-action');
@@ -936,9 +1072,8 @@ export async function authorFollows(page, other, { base, openPage, check, holdAn
   await page.waitFor(q('#follow-action'), 'a replacement viewer session appears during the public read');
   await guestRetry.finish(false, true);
   await page.waitFor(`${q('#profile-followers-link')}?.textContent.trim() === 'Người theo dõi' &&
-    ${q('#profile-following-count')}?.textContent.trim() === '0 đang theo dõi' &&
-    !${q('#profile-followers-count')} && !${q('#profile-following-link')}`,
-    'retry restores a list without count and an independent zero count without list');
+    !${q('#profile-followers-count')} && !${q('#profile-following-count')} && !${q('#profile-following-link')}`,
+    'retry restores a Followers list without count and withholds the mixed Following pair');
   console.log('  ok  verified empty PUT, public summary retry as guest and separate fields after a viewer change');
 
   // 5. 15 followers + independent 4-policy matrix + append retry + mid-list live permission loss.
@@ -1049,11 +1184,11 @@ export async function authorFollows(page, other, { base, openPage, check, holdAn
       active_since=${literal(activeSince)} WHERE ${appendedEdge}`);
   }
 
-  setPolicies({following_list: 'everyone'});
+  setPolicies({following_list: 'everyone', following_count: 'everyone'});
   await guest.goto(`${base}/@${handleB}`);
   await guest.goto(base + listPath);
   await guest.waitFor(`${q('#rel-load-more')} && ${q('#rel-other-direction')}`, 'opposite direction is initially allowed');
-  setPolicies({following_list: 'self'});
+  setPolicies({following_list: 'self', following_count: 'self'});
   const otherDirection = await holdAnswer(guest, 'GET', new URL(profileApi).pathname);
   await guest.click('#rel-load-more');
   check(await otherDirection.held() === 200 && await guest.eval(`!${q('#rel-other-direction')}`),
@@ -1063,7 +1198,7 @@ export async function authorFollows(page, other, { base, openPage, check, holdAn
     document.querySelectorAll('.vk-rel-item').length === 15`, 'append revalidates and removes a newly hidden opposite direction');
   console.log('  ok  append revalidates the opposite direction independently');
 
-  setPolicies({following_list: 'everyone'});
+  setPolicies({following_list: 'everyone', following_count: 'everyone'});
   await guest.goto(`${base}/@${handleB}`);
   await guest.goto(base + listPath);
   await guest.waitFor(`${q('#rel-load-more')} && ${q('#rel-other-direction')}`, 'opposite direction restored from fresh reads');
@@ -1078,7 +1213,7 @@ export async function authorFollows(page, other, { base, openPage, check, holdAn
   }
   await guest.click('#rel-direction-retry');
   await guest.waitFor(q('#rel-other-direction'), 'retry uses the current grants of the opposite direction');
-  setPolicies({following_list: 'self'});
+  setPolicies({following_list: 'self', following_count: 'self'});
 
 
   await guest.goto(`${base}/@${handleB}/nguoi-theo-doi`);
@@ -1126,7 +1261,8 @@ export async function authorFollows(page, other, { base, openPage, check, holdAn
 
   await guest.goto(`${base}/@${handleB}`);
   await guest.waitFor(q('#profile-followers-count'), 'profile renders count span when list=self and count=everyone');
-  check(await guest.eval(`!${q('#profile-followers-link')} && ${q('#profile-followers-count')}.textContent.includes('15 người theo dõi')`),
+  check(await guest.eval(`!${q('#profile-followers-link')} && ${q('#profile-followers-count .vk-rel-num')}?.textContent === '15' &&
+    ${q('#profile-followers-count .vk-rel-label')}?.textContent === 'Người theo dõi'`),
     'profile renders count without link when list=self and count=everyone');
 
   const directionPolicies = [['everyone', 'everyone'], ['everyone', 'self'], ['self', 'everyone'], ['self', 'self']];
@@ -1138,13 +1274,16 @@ export async function authorFollows(page, other, { base, openPage, check, holdAn
     for (const [direction, allowedCount] of [['followers', 15], ['following', 0]]) {
       const link = q(`#profile-${direction}-link`), stat = q(`#profile-${direction}-count`);
       const shown = await guest.eval(`({link: ${link}?.textContent.trim(), stat: ${stat}?.textContent.trim()})`);
-      check(Boolean(shown.link) === (list === 'everyone') &&
-        Boolean(shown.stat) === (list === 'self' && count === 'everyone') &&
-        /^\d/.test(shown.link ?? shown.stat ?? '') === (count === 'everyone') &&
-        (count !== 'everyone' || (shown.link ?? shown.stat).startsWith(String(allowedCount))),
-        `${direction}: independent list=${list} and count=${count} (${JSON.stringify(shown)})`);
+      const pairPublic = list === 'everyone' && count === 'everyone';
+      const showsList = direction === 'following' ? pairPublic : list === 'everyone';
+      const showsCount = direction === 'following' ? pairPublic : count === 'everyone';
+      check(Boolean(shown.link) === showsList &&
+        Boolean(shown.stat) === (!showsList && showsCount) &&
+        /^\d/.test(shown.link ?? shown.stat ?? '') === showsCount &&
+        (!showsCount || (shown.link ?? shown.stat).startsWith(String(allowedCount))),
+        `${direction}: list=${list}, count=${count} (${JSON.stringify(shown)})`);
     }
-    if (list === 'everyone') {
+    if (list === 'everyone' && count === 'everyone') {
       await guest.waitFor("document.documentElement.dataset.hydrated === 'true'", 'profile navigation has hydrated');
       await guest.click('#profile-followers-link');
       await guest.waitFor("document.activeElement?.id === 'relationship-title'", 'followers heading receives app navigation focus');
@@ -1153,11 +1292,9 @@ export async function authorFollows(page, other, { base, openPage, check, holdAn
       await guest.key('Enter');
       await guest.waitFor(`document.activeElement?.id === 'relationship-title' && location.pathname.endsWith('/dang-theo-doi')`,
         'direction link moves keyboard focus to Following H1');
-      const allowed = count === 'everyone';
-      const emptyTitle = allowed ? 'Chưa theo dõi tác giả nào.' : 'Danh sách chưa có mục để hiển thị.';
-      check(await guest.eval(`(${q('#relationship-count')}?.textContent ?? null) === ${JSON.stringify(allowed ? '0' : null)} &&
-        ${q('#relationship-empty h2')}?.textContent === ${JSON.stringify(emptyTitle)}`),
-        'empty Following distinguishes authorized zero from an undisclosed count');
+      check(await guest.eval(`${q('#relationship-count')}?.textContent === '0' &&
+        ${q('#relationship-empty h2')}?.textContent === 'Chưa theo dõi tác giả nào.'`),
+        'public empty Following shows authorized zero');
       await guest.eval('history.back()');
       await guest.waitFor("document.activeElement?.id === 'rel-other-direction'", 'Back returns to the authorized direction link');
     }
@@ -1215,7 +1352,7 @@ export async function authorFollows(page, other, { base, openPage, check, holdAn
   await guest.waitFor(`document.documentElement.dataset.hydrated === 'true' && ${q('#rel-back-profile')}`, 'direct list entry is hydrated');
   await guest.eval(`${q('#relationship-title')}.focus()`);
   await guest.key('Tab', 8);
-  await guest.waitFor("document.activeElement?.id === 'rel-back-profile'", 'Back is reachable just before the focused list heading');
+  await guest.waitFor("document.activeElement?.id === 'rel-back-profile'", 'Shift-Tab from the list heading reaches Back');
   await guest.key('Enter');
   await guest.waitFor("document.activeElement?.id === 'author-profile-heading'", 'BackLink reaches the profile and focuses its H1');
   await guest.eval('history.back()');
@@ -1226,7 +1363,7 @@ export async function authorFollows(page, other, { base, openPage, check, holdAn
     WHERE id=${literal(profB.principal_id)}`);
   rename(longName);
   try {
-    await relationshipR5Layouts(page, base, handleB, {check, chooseAppearance});
+    await relationshipR6Layouts(page, base, handleB, {check, chooseAppearance});
     const unbroken = 'Nguyễn'.repeat(12);
     rename(unbroken);
     await page.viewport(320, 900);
@@ -1240,11 +1377,11 @@ export async function authorFollows(page, other, { base, openPage, check, holdAn
         overflow: document.documentElement.scrollWidth - innerWidth };
     })()`);
     check(identity.name === unbroken && identity.label.startsWith(unbroken + ' · ') &&
-      identity.height <= identity.lineHeight * 2 + 1 && identity.contentHeight > identity.height && identity.overflow <= 1,
-      '#605 long unbroken Vietnamese name overflows only inside its visual clamp');
+      identity.height >= identity.lineHeight * 2 && identity.contentHeight <= identity.height + 1 && identity.overflow <= 1,
+      '#714 long unbroken Vietnamese name wraps in full without page overflow');
     const { nodes } = await page.send('Accessibility.getFullAXTree');
     check(nodes.some(node => node.role?.value === 'heading' && node.name?.value === identity.label),
-      '#605 clipped name is still read in full by the accessibility tree');
+      '#714 the wrapped name remains complete in the accessibility tree');
   } finally {
     rename(profB.pen_name);
   }
@@ -1347,7 +1484,7 @@ export async function authorFollows(page, other, { base, openPage, check, holdAn
   await page.goto(`${base}/@${handleB}`);
   await page.waitFor(`${q('#follow-action')}?.getAttribute('aria-pressed') === 'false'`, 'new A session can act on B again');
   await page.click('#follow-action');
-  await page.waitFor(`${q('#profile-followers-link')}?.textContent?.includes('16 người theo dõi')`, 'write overlays an updated public list and count');
+  await page.waitFor(`${q('#profile-followers-link .vk-rel-num')}?.textContent === '16'`, 'write overlays an updated public list and count');
   authorFixtureSql(`UPDATE author_profiles SET policies = policies ||
     '{"followers_list":"self","followers_count":"self"}'::jsonb
     WHERE principal_id = ${literal(profB.principal_id)};`);

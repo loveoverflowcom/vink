@@ -34,6 +34,7 @@ fn PublicProfile(name: String, cursor: Option<String>) -> impl IntoView {
     > = RwSignal::new(None);
     let retry_focus = RwSignal::new(false);
     let renew = move || {
+        own_relationships.set(None);
         advance.update(|stamp| *stamp += 1);
         set_floor.set(generation.get_untracked());
     };
@@ -97,27 +98,25 @@ fn render_profile(
             // may have revoked a list or count since the write; no old overlay may outlive it.
             let (public_summary, on_summary) =
                 profile_summary(author.handle.clone(), *relationships);
-            let action_handle = author.handle.clone();
-            let action_name = author.pen_name.clone();
+            let profile_handle = author.handle.clone();
             return view! {
                 <Title text=format!("{} · Vink", author.pen_name) />
                 <Link rel="canonical" href=crate::canonical_url(&author.href) />
                 <article class="vk-author-public">
-                    <ProfileIdentity pen_name=author.pen_name handle=author.handle.clone()>
-                        <super::follow::ProfileSocial
-                            handle=action_handle
-                            pen_name=action_name
-                            public=public_summary.into()
-                            on_summary
-                            own_relationships
-                        />
-                    </ProfileIdentity>
+                    <MobileBrand />
+                    <super::follow::ProfileSocial
+                        handle=profile_handle
+                        pen_name=author.pen_name
+                        bio
+                        public=public_summary.into()
+                        on_summary
+                        own_relationships
+                    />
                     {crate::api::reputation_reads_enabled().then(|| view! {
                         <super::reputation::ProfileScore handle=author.handle.clone() />
                     })}
-                    {bio.map(|text| view! { <p class="vk-author-bio">{text}</p> })}
                     <section aria-labelledby="author-works-heading"
-                        class="mt-vk-8 [&>.vk-ui-link]:inline-block [&>.vk-ui-link]:[margin-inline-end:var(--vk-space-3)]">
+                        class="vk-profile-works-section [&>.vk-ui-link]:inline-block [&>.vk-ui-link]:[margin-inline-end:var(--vk-space-3)]">
                         <super::saved_profile::PublicWorksSlot handle=author.handle.clone() />
                         {works_region(publications, has_public_works, continued, author.href, retry)}
                     </section>
@@ -365,36 +364,19 @@ pub(super) fn redirect_alias(status: &super::ResponseStatus, source_path: &str, 
 #[cfg(feature = "browser")]
 use crate::profile_return::replace_profile_alias;
 
-/// Public author header: seal, pen name H1 and handle, then the social row supplied by the
-/// caller (relationship facts before the Follow action, in visual and tab order). The row's
-/// state owners stay in `follow`; this component only places them (#588).
 #[component]
-pub(super) fn ProfileIdentity(
-    pen_name: String,
-    handle: String,
-    children: Children,
-) -> impl IntoView {
+pub(super) fn ProfileSeal(pen_name: String) -> impl IntoView {
     let initials = pen_name
         .split_whitespace()
         .filter_map(|s| s.chars().next())
         .take(2)
         .collect::<String>()
         .to_uppercase();
-    view! {
-        <MobileBrand />
-        <div class="vk-author-identity">
-            <span class="vk-author-seal" aria-hidden="true">{initials}</span>
-            <header>
-                <h1 id="author-profile-heading" class="vk-ui-identity-name" tabindex="-1">{pen_name}</h1>
-                <p class="vk-ui-identity-handle">{format!("@{handle}")}</p>
-            </header>
-            {children()}
-        </div>
-    }
+    view! { <span class="vk-author-seal" aria-hidden="true">{initials}</span> }
 }
 
 #[component]
-fn MobileBrand() -> impl IntoView {
+pub(super) fn MobileBrand() -> impl IntoView {
     view! { <a class="vk-brand vk-handle-brand hidden [@media(max-width:759px)]:inline-flex [@media(max-width:759px)]:[margin-block-end:1rem]" href="/" aria-label="Vink — trang chủ">
     <span class="vk-brand__lockup" aria-hidden="true"></span></a> }
 }

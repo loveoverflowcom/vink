@@ -402,7 +402,7 @@ pub fn can_read_list(
     }
     match direction {
         FollowDirection::Followers => policies.followers_list == Visibility::Everyone,
-        FollowDirection::Following => policies.following_list == Visibility::Everyone,
+        FollowDirection::Following => policies.following_visibility() == Visibility::Everyone,
     }
 }
 
@@ -416,7 +416,7 @@ pub fn can_read_count(
     }
     match direction {
         FollowDirection::Followers => policies.followers_count == Visibility::Everyone,
-        FollowDirection::Following => policies.following_count == Visibility::Everyone,
+        FollowDirection::Following => policies.following_visibility() == Visibility::Everyone,
     }
 }
 
@@ -821,7 +821,10 @@ mod tests {
                 is_owner
             );
             assert!(can_read_count(custom, FollowDirection::Followers, is_owner));
-            assert!(can_read_list(custom, FollowDirection::Following, is_owner));
+            assert_eq!(
+                can_read_list(custom, FollowDirection::Following, is_owner),
+                is_owner
+            );
             assert_eq!(
                 can_read_count(custom, FollowDirection::Following, is_owner),
                 is_owner

@@ -54,7 +54,7 @@ async fn own(conn: &mut PgConnection, principal: Uuid) -> Result<OwnProfile, Pro
         remaining_handle_changes: row.remaining_handle_changes,
         profile_version: row.profile_version,
         bio: row.bio,
-        policies: row.policies.0,
+        policies: row.policies.0.normalized_following(),
     })
 }
 
@@ -90,7 +90,10 @@ impl PgStore {
         if current.profile_version != command.expected_version {
             return Err(ProfileError::Stale(current.profile_version));
         }
-        if !current.policies.permits_change(command.policies) {
+        if !current
+            .policies
+            .permits_change(command.policies, command.following_visibility)
+        {
             return Err(ProfileError::DisclosurePending);
         }
         sqlx::query(

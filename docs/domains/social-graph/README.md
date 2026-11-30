@@ -10,7 +10,7 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền H�
 - [Social Graph · hợp đồng liên miền r1](architecture.md)
 - [Địa chỉ tác giả trong Chỉnh hồ sơ · #480](author-address-design.md)
 - [Social Graph · truy vết và bàn giao #288](implementation.md)
-- [Người theo dõi và Đang theo dõi R5](relationship-list-design.md)
+- [Người theo dõi và Đang theo dõi R6](relationship-list-design.md)
 - [Social Graph Web · LayoutSpec r2](social-profile-design.md)
 
 ## Quyết định theo revision
@@ -23,7 +23,8 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền H�
 | [Hiển thị chế độ Đang theo dõi trong Khám phá Web](../../../docs/decisions/proposals/social-graph/VDR-DISCOVERY-FOLLOWING-VISIBILITY.r2.toml) · `VDR-DISCOVERY-FOLLOWING-VISIBILITY@r2` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
 | [Ranh giới đọc, ghi và bàn giao Social Graph](../../../docs/decisions/proposals/social-graph/VDR-SOCIAL-CONTRACT.r1.toml) · `VDR-SOCIAL-CONTRACT@r1` | Kiến trúc | PENDING | Mới nhất · ngoài hiệu lực |
 | [Danh tính tác giả, quyền từng trường và quan hệ Theo dõi](../../../docs/decisions/proposals/social-graph/VDR-SOCIAL-GRAPH.r1.toml) · `VDR-SOCIAL-GRAPH@r1` | Sản phẩm | PENDING | Lịch sử |
-| [Danh tính tác giả, quyền từng trường và quan hệ Theo dõi](../../../docs/decisions/proposals/social-graph/VDR-SOCIAL-GRAPH.r2.toml) · `VDR-SOCIAL-GRAPH@r2` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
+| [Danh tính tác giả, quyền từng trường và quan hệ Theo dõi](../../../docs/decisions/proposals/social-graph/VDR-SOCIAL-GRAPH.r2.toml) · `VDR-SOCIAL-GRAPH@r2` | Sản phẩm | PENDING | Lịch sử |
+| [Danh tính tác giả, quyền từng trường và quan hệ Theo dõi](../../../docs/decisions/proposals/social-graph/VDR-SOCIAL-GRAPH.r3.toml) · `VDR-SOCIAL-GRAPH@r3` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
 
 ## 7. Khám phá, tuyển chọn và trải nghiệm đọc
 
@@ -105,18 +106,18 @@ Handle dùng chữ ASCII thường, số và dấu nối. Sinh từ bút danh ch
 
 <a name="soc-priv-01"></a>
 
-### SOC-PRIV-01 · Quyền đọc từng trường hồ sơ
+### SOC-PRIV-01 · Quyền đọc hồ sơ
 
-Tám trường có quyền `everyone`/`self` độc lập. Bút danh bắt buộc công khai. Avatar, bio, Followers list và Followers count mặc định công khai. Ngày sinh, Following list và Following count mặc định riêng. Bio và ngày sinh là tùy chọn. Muốn công khai đủ ngày/tháng/năm cần chính chủ xác nhận.
+Bút danh bắt buộc công khai. Avatar, bio, danh sách và số Người theo dõi có quyền `everyone`/`self` riêng, mặc định công khai. Ngày sinh mặc định riêng. Bio và ngày sinh là tùy chọn. Muốn công khai đủ ngày/tháng/năm cần chính chủ xác nhận. Theo [#714](https://github.com/loveoverflowcom/vink/issues/714), danh sách và số Đang theo dõi dùng chung một thiết lập, mặc định Chỉ mình tôi. Chính chủ đủ quyền có thể chọn Công khai hoặc thu hồi trong Chỉnh hồ sơ, xác nhận trước khi lưu theo version. Chỉ cặp cùng công khai mới cấp cả hai giá trị cho người ngoài; cặp cũ khác nhau hoặc thiếu quyền được coi là riêng tư.
 
-- **Mốc truy vết trong nguồn** — §2.3
+- **Mốc truy vết trong nguồn** — §2.3; delta #714 ngày 30/11/2026
 - **Trạng thái trong brief** — PRODUCT_CONFIRMED
 
 <a name="soc-fol-01"></a>
 
 ### SOC-FOL-01 · Quan hệ theo dõi có hướng
 
-Follow/Unfollow tự do giữa hai tài khoản hợp lệ, kể cả tác giả chưa có bài. Cấm tự Follow. Mỗi cặp có hướng có tối đa một cạnh hiện hành. Mutual chỉ cấp trực tiếp cho hai bên. Follow giữ nguyên quyền đọc tác phẩm.
+Follow/Unfollow tự do giữa hai tài khoản hợp lệ, kể cả tác giả chưa có bài. Cấm tự Follow. Mỗi cặp có hướng có tối đa một cạnh hiện hành. Mutual chỉ cấp trực tiếp cho hai bên. Follow giữ nguyên quyền đọc tác phẩm. Khách thấy nút Theo dõi trên hồ sơ công khai hợp lệ; khi kích hoạt, nút dẫn đến Auth với đường về hồ sơ canonical. Auth kiểm cổng đăng nhập tại đích và đăng nhập không tự tạo cạnh ([#714](https://github.com/loveoverflowcom/vink/issues/714)).
 
 - **Mốc truy vết trong nguồn** — §2.4, COM-06
 - **Trạng thái trong brief** — PRODUCT_CONFIRMED

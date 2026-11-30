@@ -966,9 +966,11 @@ impl PgStore {
             principal_id: Uuid,
             current_handle: Option<String>,
             suspended: bool,
+            own_policies: Option<Json<ProfilePolicies>>,
         }
         let target: Option<TargetRow> = sqlx::query_as(
             "SELECT s.principal_id, s.current_handle,
+                    CASE WHEN s.principal_id = $2 THEN s.policies END AS own_policies,
                     EXISTS (SELECT 1 FROM principal_suspensions ps
                              WHERE ps.principal_id = s.principal_id AND ps.lifted_at IS NULL) AS suspended
                FROM author_handle_names n
@@ -976,6 +978,7 @@ impl PgStore {
               WHERE n.handle = $1",
         )
         .bind(handle)
+        .bind(actor.as_uuid())
         .fetch_optional(&mut *tx)
         .await
         .map_err(classify)?;
@@ -997,6 +1000,11 @@ impl PgStore {
                 own_relationships: OwnRelationshipsSummary {
                     followers_count,
                     following_count,
+                    following_visibility: target
+                        .own_policies
+                        .map(|Json(policies)| policies)
+                        .unwrap_or_default()
+                        .following_visibility(),
                     followers_href: format!(
                         "/@{target_handle}/{}",
                         FollowDirection::Followers.web_segment()

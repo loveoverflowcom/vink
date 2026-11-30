@@ -184,6 +184,9 @@ standing để đọc lại biên nhận trên cùng trang. Session/AuthGate v�
 
 Baseline R5 là #626 cho đăng ký bắt buộc email xác minh và #604 cho Notifications/Appearance.
 Các sửa bố cục #559, #585, #588–590 giữ thứ tự hành động, câu chữ, quyền và các hướng danh sách.
+[#714](https://github.com/loveoverflowcom/vink/issues/714) thay riêng presentation khách của #588:
+hồ sơ public luôn hiện **Theo dõi**. Link native dẫn đến `/toi?next=…` với đích canonical an toàn.
+Cổng đóng được giải thích ở Auth sau khi kích hoạt. Sau đăng nhập, Auth trở về hồ sơ và giữ nguyên cạnh Follow.
 Mẫu tóm tắt danh tính chung nằm ở UI System. `AuthorByline` dùng nó cho byline, kết quả tìm kiếm,
 gợi ý và người theo dõi. Tài khoản, hồ sơ, heading danh sách và người đã Thấm dùng cùng class.
 Câu thông báo ghép tác giả với hành động và tên trong ngữ cảnh đọc được giữ đầy đủ.

@@ -140,9 +140,9 @@ hồ sơ tác giả.
 - **Triển khai.** `core`, `persistence-api`, `web` cho phần đã chốt. Kho App sở hữu
   [ghi/đọc Profile](../../../services/vink-app/src/persistence/profile.rs) và
   [projection attribution](../../../services/vink-app/migrations/20261125010000_public_author_attribution.sql).
-  Mọi tên hiển thị lấy từ `principals.display_name`. #294 có thể dùng
-  [ProfilePolicies](../../../services/vink-app/src/domain/profile.rs) để đánh giá list/count
-  độc lập. [Hợp đồng và fixtures](../../../services/vink-app/contracts/http/v1/social-graph.md#hồ-sơ-và-bút-danh-292293)
+  Mọi tên hiển thị lấy từ `principals.display_name`.
+  [ProfilePolicies](../../../services/vink-app/src/domain/profile.rs) kiểm chung list/count Đang
+  theo dõi và kiểm độc lập list/count Người theo dõi. [Hợp đồng và fixtures](../../../services/vink-app/contracts/http/v1/social-graph.md#hồ-sơ-và-bút-danh-292293)
   định nghĩa cả projection công khai lẫn phiên bản được chủ sửa.
 - **Web.** [Tôi → Chỉnh hồ sơ](../../../apps/vink-web/src/pages/profile.rs) giữ nháp trong RAM
   của generation đang xác nhận. Theo [#609](../accounts/account-profile-design.md), mỗi lần chốt đưa riêng một trường vào PUT với phiên bản đã xác nhận. Các trường còn đang gõ giữ nguyên. Khi gặp phiên bản mới, khác trường được gộp, cùng trường có giá trị khác nhau cần người dùng chọn. Scope riêng dừng ngay khi nghe dấu hiệu đổi cookie. Sau lost
@@ -193,14 +193,15 @@ toàn dùng bản có cả migration lẫn redaction, ưu tiên tắt entry form
 
 ## Theo dõi tác giả và danh sách quan hệ #294
 
-- **Sản phẩm.** `SOC-FOL-*` / `SOC-REL-*` theo #288 và #294: chủ động Follow/Unfollow theo desired state (`expected_order` + `command_id`), tách riêng bốn quyền đọc `followers_list`, `followers_count`, `following_list`, `following_count`, Mutual chỉ lộ cho đúng hai chủ thể trong cặp, không self-follow/blind toggle. `SOC-DEP-02` (tách hạn chế đăng/bình luận khỏi full suspension) vẫn là phụ thuộc ngoài thuộc Account/Identity.
+- **Sản phẩm.** `SOC-FOL-*` / `SOC-REL-*` theo #288 và #294: chủ động Follow/Unfollow theo desired state (`expected_order` + `command_id`), giữ độc lập `followers_list` và `followers_count`; với [#714](https://github.com/loveoverflowcom/vink/issues/714),
+  `following_list` và `following_count` cùng thuộc một quyền Private/Public, Mutual chỉ lộ cho đúng hai chủ thể trong cặp, không self-follow/blind toggle. `SOC-DEP-02` (tách hạn chế đăng/bình luận khỏi full suspension) vẫn là phụ thuộc ngoài thuộc Account/Identity.
 - **Kiến trúc.** `CHOICE-02 = A`: lưu bảng cặp bền `author_follows` (trigger giữ hàng, parity `active == ((version % 2) = 1)`, tăng đơn điệu `accepted_order`) kèm ledger `author_follow_receipts` append-only. `CHOICE-03 = A`: tính live aggregate qua partial index `WHERE active` và join `author_profiles.current_handle IS NOT NULL` trong snapshot `REPEATABLE READ`. Thứ tự khóa chuẩn hóa theo cặp `PrincipalId` tăng dần giúp `set_follow` hai chiều và `persistence::handle::retire` (`retire_edges`) không deadlock. `VDR-SOCIAL-GRAPH@r1` và `VDR-SOCIAL-CONTRACT@r1` vẫn ở trạng thái `DESIGN_PROPOSED` / `PENDING`.
 - **Triển khai.** `core` ([domain/follow.rs](../../../services/vink-app/src/domain/follow.rs)), `persistence-api` ([20261126000000_author_follows.sql](../../../services/vink-app/migrations/20261126000000_author_follows.sql), [persistence/follow.rs](../../../services/vink-app/src/persistence/follow.rs), [http/follow.rs](../../../services/vink-app/src/http/follow.rs)), và `web` ([follow_state.rs](../../../apps/vink-web/src/follow_state.rs), [pages/follow.rs](../../../apps/vink-web/src/pages/follow.rs), route `/@{handle}/nguoi-theo-doi` và `/@{handle}/dang-theo-doi`, `/toi?next=…`). Bàn giao seam batch membership (`followed_in_tx`, `followed_principals_in`, `GET /api/v1/me/follows/membership`) cho #295/#296 và hook `retire_edges`/`retire_edges_batch` trong `handle::retire` cho #297.
 - **Kiểm chứng.** PostgreSQL thật, Web password với Follow/Profile/Handle/Auth và ma trận responsive. Cursor danh sách riêng bị ràng buộc theo phiên; response cũ không vượt rào A→B→A. Quyền hiện hành được kiểm trước cursor, HTTP validator và hiển thị danh sách/số đếm.
-- **Header hồ sơ #588 / #606.** Bút danh Literata và handle nằm cạnh avatar. Số đếm và link
-  được phép nằm theo trục trái, cạnh “Theo dõi lẫn nhau” khi viewer được cấp. Hành động nằm ở
-  mép phải, có thể xuống hàng khi hẹp. Khách có link **Theo dõi** đến `/toi?next=…` khi đăng
-  nhập mở. Quay về hồ sơ không tự theo dõi. Khách và thành viên chưa theo dõi dùng kiểu filled
+- **Header hồ sơ R6 #714, tiếp nối #588 / #606.** Avatar và hành động ở hàng trên; bút danh
+  Literata, handle và số được phép đọc nằm phía dưới trong surface tonal. Người đã xác nhận Mutual
+  có thể thấy “Theo dõi lẫn nhau”. Khách có link **Theo dõi** đến `/toi?next=…` ở cả hai trạng thái
+  cổng Auth. Auth giải thích cổng đóng tại đích. Quay về hồ sơ không tự theo dõi. Khách và thành viên chưa theo dõi dùng kiểu filled
   với icon person-add. Sau ACK, nút outlined trung tính hiện **Đang theo dõi** với icon check.
   Rê chuột hoặc focus bàn phím hiện **Bỏ theo dõi** với icon person-remove. Kích hoạt nút mở hộp
   xác nhận có focus ban đầu ở **Hủy**. Chỉ xác nhận mới gửi Unfollow. Controller hiện có tiếp tục

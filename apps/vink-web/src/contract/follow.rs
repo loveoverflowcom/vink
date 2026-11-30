@@ -79,6 +79,7 @@ impl PublicRelationships {
     }
 
     pub fn valid_following_href(&self) -> Option<&str> {
+        self.following_count?;
         self.following_href
             .as_deref()
             .and_then(|href| valid_relation_href(href, FollowDirection::Following.web_segment()))
@@ -89,6 +90,7 @@ impl PublicRelationships {
 pub struct OwnRelationshipsSummary {
     pub followers_count: i64,
     pub following_count: i64,
+    pub following_visibility: Option<super::profile::Visibility>,
     pub followers_href: String,
     pub following_href: String,
 }

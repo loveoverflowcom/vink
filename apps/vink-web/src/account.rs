@@ -285,6 +285,9 @@ pub(crate) struct ReaderPresentation {
     pub(crate) lead: Option<&'static str>,
 }
 
+pub(crate) const SIGN_IN_CLOSED_MESSAGE: &str =
+    "Vink chưa mở đăng nhập. Bạn vẫn có thể đọc các tác phẩm công khai.";
+
 /// Mount once in the current host. The host supplies layout and post-auth navigation, never
 /// standing or credentials. The existing form owners are disposed on a mode/epoch change.
 #[component]
@@ -299,13 +302,15 @@ pub(crate) fn AuthEntry(#[prop(optional)] reader: Option<ReaderPresentation>) ->
         let body = match session.standing.get() {
             Standing::Anonymous if !open => view! {
                 <AuthHeading title="Đăng nhập" />
-                <p id="sign-in-closed" class="vk-muted">"Vink chưa mở đăng nhập. Bạn vẫn có thể đọc các tác phẩm công khai."</p>
-            }.into_any(),
+                <p id="sign-in-closed" class="vk-muted">{SIGN_IN_CLOSED_MESSAGE}</p>
+            }
+            .into_any(),
             Standing::Anonymous => view! { <GuestAuth epoch /> }.into_any(),
             Standing::NeedsPrincipal => {
-                let focus = forms::focus_within("#password-login, #password-register, #sign-in-code");
+                let focus =
+                    forms::focus_within("#password-login, #password-register, #sign-in-code");
                 view! { <PenName epoch focus /> }.into_any()
-            },
+            }
             _ => return None,
         };
         Some(
