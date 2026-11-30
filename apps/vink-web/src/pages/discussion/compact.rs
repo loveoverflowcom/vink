@@ -188,27 +188,37 @@ pub(super) fn CompactField(
             observed.set_value(Some(scope));
         });
         let refresh = move || {
-            if !format_open.try_get_untracked().unwrap_or(false)
-                || controller
-                    .read_untracked()
-                    .draft(&composer.get_value())
-                    .composing
-            {
+            if !format_open.try_get_untracked().unwrap_or(false) {
                 return;
             }
-            let bits = if active.get_untracked() {
-                handle
-                    .with_value(|view| view.as_ref().map_or(0, EditorHandle::comment_format_state))
-            } else if native_ready.get_untracked() {
-                native.with_value(|field| {
-                    field
-                        .as_ref()
-                        .map_or(0, EditorHandle::native_comment_format_state)
+            let composing = controller
+                .try_with_untracked(|c| {
+                    composer
+                        .try_with_value(|key| c.draft(key).composing)
+                        .unwrap_or(true)
                 })
+                .unwrap_or(true);
+            if composing {
+                return;
+            }
+            let bits = if active.try_get_untracked().unwrap_or(false) {
+                handle
+                    .try_with_value(|view| {
+                        view.as_ref().map_or(0, EditorHandle::comment_format_state)
+                    })
+                    .unwrap_or(0)
+            } else if native_ready.try_get_untracked().unwrap_or(false) {
+                native
+                    .try_with_value(|field| {
+                        field
+                            .as_ref()
+                            .map_or(0, EditorHandle::native_comment_format_state)
+                    })
+                    .unwrap_or(0)
             } else {
                 0
             };
-            format_active.set(bits);
+            format_active.try_set(bits);
         };
         let activate = move |from_selection: bool| {
             if mode.get_untracked() != FieldMode::Editable || loading.get_untracked() {
@@ -462,21 +472,21 @@ pub(super) fn CompactField(
                 #[cfg(not(feature = "browser"))]
                 let _ = event;
             }>
-            <div hidden=move || active.get()><TextArea id label described_by=description value=native_value on_input=native_input
+            <div hidden=move || active.try_get().unwrap_or(false)><TextArea id label described_by=description value=native_value on_input=native_input
                 mode variant=FieldVariant::FloatingTonal rows=1 grow=true help="" /></div>
             <span id=label_id class="vk-ui-visually-hidden">{label}</span>
-            <div id=rich_id node_ref=host class="vk-comment-editor" hidden=move || !active.get()></div>
-            <div class="vk-comment-format" hidden=move || mode.get() != FieldMode::Editable>
-                <span aria-busy=move || loading.get().to_string()>
+            <div id=rich_id node_ref=host class="vk-comment-editor" hidden=move || !active.try_get().unwrap_or(false)></div>
+            <div class="vk-comment-format" hidden=move || mode.try_get().unwrap_or(FieldMode::Disabled) != FieldMode::Editable>
+                <span aria-busy=move || loading.try_get().unwrap_or(false).to_string()>
                     <Button id=activate_id variant=ButtonVariant::Text accessible_label="Định dạng nhận xét".to_string()
-                        expanded=Signal::derive(move || format_open.get()) on_press=move |_| activate(false)>"Aa"</Button>
+                        expanded=Signal::derive(move || format_open.try_get().unwrap_or(false)) on_press=move |_| activate(false)>"Aa"</Button>
                 </span>
-                <div role="group" aria-label="Định dạng nhận xét" hidden=move || !format_open.get()
+                <div role="group" aria-label="Định dạng nhận xét" hidden=move || !format_open.try_get().unwrap_or(false)
                     on:mousedown=|event| event.prevent_default()>
                     {[("bold","Đậm","B",1_u8),("italic","Nghiêng","I",2_u8)].into_iter().map(|(kind,name,text,bit)| view! {
                         <span data-format-action=kind title=name>
                             <Button variant=ButtonVariant::Text accessible_label=name.to_owned()
-                                pressed=Signal::derive(move || format_active.get() & bit != 0)
+                                pressed=Signal::derive(move || format_active.try_get().unwrap_or(0) & bit != 0)
                                 on_press=move |_| command(kind)>{text}</Button>
                         </span>
                     }).collect_view()}
@@ -485,8 +495,8 @@ pub(super) fn CompactField(
                             on_press=move |_| command("link")>"Liên kết"</Button>
                     </span>
                     <Button variant=ButtonVariant::Text accessible_label="Thêm định dạng".to_string()
-                        expanded=Signal::derive(move || format_more.get()) on_press=move |_| format_more.update(|more| *more = !*more)>"⋯"</Button>
-                    <Show when=move || format_more.get()>
+                        expanded=Signal::derive(move || format_more.try_get().unwrap_or(false)) on_press=move |_| format_more.update(|more| *more = !*more)>"⋯"</Button>
+                    <Show when=move || format_more.try_get().unwrap_or(false)>
                         {[("quote","Trích dẫn","❝"),("list","Danh sách","•")].into_iter().map(|(kind,name,text)| view! {
                             <span data-format-action=kind title=name>
                                 <Button variant=ButtonVariant::Text accessible_label=name.to_owned()
@@ -496,7 +506,7 @@ pub(super) fn CompactField(
                     </Show>
                 </div>
             </div>
-            <Show when=move || failed.get()><p role="status">"Chưa thể định dạng lúc này. Bạn vẫn có thể viết và gửi."</p></Show>
+            <Show when=move || failed.try_get().unwrap_or(false)><p role="status">"Chưa thể định dạng lúc này. Bạn vẫn có thể viết và gửi."</p></Show>
         </div>
     }
 }
