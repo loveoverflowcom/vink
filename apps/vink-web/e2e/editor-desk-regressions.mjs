@@ -38,7 +38,7 @@ export async function firstDraftFormat(page, { args, check }) {
         .every(corner => style[corner] === radius) && target.getBoundingClientRect().height >= 48 && style.borderTopWidth === '0px';
     });
   })()`), '#614 first-use native format Select and Viết share a borderless pill shape with a 48px minimum');
-  await checkSelectGeometry(page, picker, check, '#262 first draft at 320px / text200', { icon: 16, inset: 16, reserve: 52, gap: 20 });
+  await checkSelectGeometry(page, picker, check, '#262 first draft at 320px / text200', { icon: 16, inset: 16, reserve: 40, gap: 8 });
   await page.key('Tab');
   check(await page.eval(`(() => {
     const cta = document.querySelector('#create-draft'), r = cta.getBoundingClientRect();

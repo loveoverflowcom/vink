@@ -14,7 +14,7 @@ spec/tests đã merge trong #240. Base triển khai: `6e07806aa87145d0e053f4061f
   `aria-describedby`. Ít trạng thái, đọc được bằng touch/keyboard/no-JS trước khi chọn và khi đạt 4.
 - Launcher “Thẻ” thêm `FilterList` từ Material Icons tại commit pin của registry, sinh Web/CMP
   từ `shared/icons.json`. SVG trang trí, accessible name vẫn là “Thẻ”; không SVG riêng ở page.
-- Status “Trang này: N tác phẩm” luôn nói phạm vi trang, kể cả 0 hoặc trang cuối; một live owner
+- Status “N tác phẩm” (không tiền tố; số của trang đang hiển thị, kể cả 0 hoặc trang cuối) không suy ra tổng thư viện; một live owner
   hiện hữu. Query vẫn trong SearchField/URL; empty/error/stale/refresh giữ nguyên. Không dim kết quả.
 
 Cây vùng và invariants dưới đây giữ nguyên; r2 chỉ đổi presentation/copy. Các lựa chọn là kỹ thuật

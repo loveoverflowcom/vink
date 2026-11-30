@@ -549,7 +549,7 @@ async function selectChevron(page) {
 // #262 presentation fixture only. Expected numbers come from the issue's LayoutSpec;
 // the App's versioned format/source/title/conversion contracts are not exercised here.
 async function formatSelect(page) {
-  const expected = {icon:16,inset:16,gap:20,reserve:52};
+  const expected = {icon:16,inset:16,gap:8,reserve:40};
   console.log('Select #262: opt-in geometry and native interaction (sample, no App writes):');
   for (const [theme,label] of [['light','Sáng'],['dark','Tối']]) {
     await page.choose('theme',label);

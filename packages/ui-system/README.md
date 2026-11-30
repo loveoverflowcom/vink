@@ -117,7 +117,7 @@ Tóm tắt khác biệt có chủ đích giữa hai renderer:
 | Kích thước | 48px, mật độ gọn 44px (sàn đã công bố) | ≥48dp |
 
 Leptos `SelectVariant::Inset16` là opt-in geometry cho consumer #262: icon 16 CSS px,
-inset inline-end 16px, text reserve 52px; `Standard` giữ 18/12/38px của #135.
+inset inline-end 16px, padding inline 16px đầu / 40px cuối (gap 8px); `Standard` giữ 18/12/38px của #135.
 Gallery `field.select` có thêm mẫu định dạng được đánh dấu `[Mẫu]`; nó chỉ phát callback,
 không đại diện capability Markdown của App. Xem [LayoutSpec và ranh giới tích hợp](../../docs/domains/writing/format-picker-design.md).
 

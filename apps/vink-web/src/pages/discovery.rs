@@ -1342,7 +1342,7 @@ fn PublicResults(context: ExploreContext, live: public_reads::Live<WorkList>) ->
                             let context = list_context.clone();
                             view! {
                                 <p class="[font-size:var(--vk-type-caption-size)] vk-muted vk-public-scope" class:vk-ui-visually-hidden=!show_inline_scope role="status" aria-atomic="true">
-                                    {move || format!("Trang này: {} tác phẩm", works.read().len())}
+                                    {move || format!("{} tác phẩm", works.read().len())}
                                 </p>
                                 <vink_patterns::TimeList><ul class=EXPLORE_WORK_LIST_CLASS role="list">
                                     <For each=move || works.with(|works| works.iter().map(|work| work.work_id.clone()).collect::<Vec<_>>()) key=Clone::clone
@@ -1782,7 +1782,7 @@ mod tests {
         for html in [corpus, filtered, tag_miss] {
             assert_eq!(html.matches("role=\"status\"").count(), 1);
             assert!(html.contains("alt=\"\""));
-            assert!(!html.contains("<h3") && !html.contains("Trang này: 0"));
+            assert!(!html.contains("<h3") && !html.contains("0 tác phẩm"));
         }
     }
     #[test]
@@ -1857,7 +1857,7 @@ mod tests {
             home_html.contains("vk-public-scope vk-ui-visually-hidden"),
             "{home_html}"
         );
-        assert!(home_html.contains("Trang này: 1 tác phẩm"), "{home_html}");
+        assert!(home_html.contains("1 tác phẩm"), "{home_html}");
         assert!(home_html.contains(">LM</span>"), "{home_html}");
         assert!(
             home_html.contains("vk-public-row__tag\">Thơ</span>"),

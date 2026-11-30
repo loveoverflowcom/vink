@@ -101,7 +101,7 @@ export async function discoveryReading(page, { args, check, textContrast }) {
     return art.naturalWidth === 512 && art.naturalHeight === 427 && art.alt === '' &&
       art.getAttribute('width') === '512' && art.getAttribute('height') === '427' &&
       art.decoding === 'async' && art.getAttribute('loading') !== 'lazy' &&
-      region.querySelectorAll('h2').length === 1 && !region.querySelector('h3') && !region.textContent.includes('Trang này: 0') &&
+      region.querySelectorAll('h2').length === 1 && !region.querySelector('h3') && !region.textContent.includes('0 tác phẩm') &&
       region.getAttribute('aria-label') === 'Tác phẩm khám phá' && region.tabIndex === -1 &&
       performance.getEntriesByType('resource').filter(r => r.name.includes('/pkg/empty/')).length === 1;
   })()`), '#258 actual WebP decode, one image request, HTML status and named focus landmark');
@@ -369,7 +369,7 @@ export async function discoveryReading(page, { args, check, textContrast }) {
     const nav=document.querySelector('#bottom-navigation'), close=document.querySelector('#close-public-search'),
       sub=document.querySelector('#public-search button[type=submit]'), st=document.querySelector('#public-results > .vk-public-scope');
     return getComputedStyle(nav).display==='none' && close.getClientRects().length>0 &&
-      getComputedStyle(sub).display==='none' && st.getClientRects().length>0 && st.textContent.includes('Trang này:');
+      getComputedStyle(sub).display==='none' && st.getClientRects().length>0 && /^[0-9]+ tác phẩm$/.test(st.textContent.trim());
   })()`), '#308 r1 mobile open search hides bottom nav & submit icon, shows back & result count');
   await page.capture('discovery-mobile-search-open', { boundary: 'real-public-api', scenario: 'r1-mobile-search' });
   await page.eval("document.querySelector('#public-query').dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true}))");
@@ -399,7 +399,7 @@ export async function discoveryReading(page, { args, check, textContrast }) {
   check(await page.eval(`(() => {
     const excerptMarks = document.querySelectorAll('.vk-public-row__excerpt mark');
     const st = document.querySelector('#public-results > .vk-public-scope');
-    return excerptMarks.length === 0 && st.getClientRects().length > 0 && st.textContent.includes('Trang này:');
+    return excerptMarks.length === 0 && st.getClientRects().length > 0 && /^[0-9]+ tác phẩm$/.test(st.textContent.trim());
   })()`), '#308 r1 never highlights inside excerpt and shows result count on mobile search');
   await page.waitFor("document.querySelector('#open-tag-filters')", 'catalog for the applied query');
   await page.click('#open-tag-filters');
@@ -1071,7 +1071,7 @@ export async function discoveryCorpus(page, { args, check, textContrast }) {
   check(await page.eval("document.querySelectorAll('.vk-public-row').length===12"), 'first filtered page renders 12 real rows');
   await page.click('#public-next');
   await page.waitFor("new URL(location.href).searchParams.has('cursor') && document.querySelectorAll('.vk-public-row').length===2", 'next real page');
-  check(await page.eval("document.querySelectorAll('#public-results [role=status]').length===1 && document.querySelector('.vk-public-scope').textContent==='Trang này: 2 tác phẩm'"), '#225 final-page count stays visible and never claims a library total');
+  check(await page.eval("document.querySelectorAll('#public-results [role=status]').length===1 && document.querySelector('.vk-public-scope').textContent==='2 tác phẩm'"), '#225 final-page count stays visible and never claims a library total');
   const context = await page.eval('location.pathname+location.search');
   check(await page.eval("document.querySelector('#public-next')===null && [...document.querySelectorAll('.vk-public-row__link')].every(a=>a.hasAttribute('href'))"), '#225 continuation ends honestly and results remain native links');
   await page.eval('history.back()');
