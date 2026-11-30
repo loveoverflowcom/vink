@@ -482,6 +482,15 @@ impl RestoredApp {
 }
 
 async fn restore_app_snapshot(pool: &PgPool) -> RestoredApp {
+    restore_app_copy(pool, false).await
+}
+
+/// `infra/production/backup.sh`: the App dump omits the restore fence row.
+async fn restore_app_backup(pool: &PgPool) -> RestoredApp {
+    restore_app_copy(pool, true).await
+}
+
+async fn restore_app_copy(pool: &PgPool, backup_sh: bool) -> RestoredApp {
     use std::process::Command;
 
     let options = pool.connect_options();
@@ -514,6 +523,7 @@ async fn restore_app_snapshot(pool: &PgPool) -> RestoredApp {
         command
     };
     let dump = pg("pg_dump", source)
+        .args(backup_sh.then_some("--exclude-table-data=app_recovery_fence"))
         .args(["--format=custom", "--file"])
         .arg(&backup)
         .output()
@@ -689,6 +699,238 @@ async fn account_delete_survives_post_commit_restore_and_reapplies_retained_rece
     drop(replayed);
     before.remove().await;
     after.remove().await;
+}
+
+async fn ready(app: &Router) -> (StatusCode, Value) {
+    let (status, _, body) = call(app, "GET", "/health/ready", None, None, None).await;
+    (status, json(&body))
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+#[ignore = "local backup fixture: requires pg_dump, pg_restore and credentials for the SQLx test cluster"]
+async fn author_delete_restore_stays_closed_until_newer_receipts_are_reapplied(pool: PgPool) {
+    use vink_app::persistence::recovery::{self, Closed, Evidence, Fence, RecoveryError};
+
+    let original = app(&pool).await;
+    assert_eq!(ready(&original).await.1["checks"]["recovery"], "open");
+    assert_eq!(
+        saved_works::change(&original, "PUT", WORK, 1).await.0,
+        StatusCode::OK
+    );
+    let stale_source = recovery::export(&pool).await.unwrap();
+    assert!(stale_source.work_deletions.is_empty());
+    // The nightly backup (backup.sh) runs before the author deletes the public work.
+    let before = restore_app_backup(&pool).await;
+    let (status, receipt) = delete(&original, Some(AUTHOR), "delete-after-backup", 2).await;
+    assert_eq!(
+        (status, receipt["generation"].clone()),
+        (StatusCode::OK, json!(3))
+    );
+    let after = restore_app_backup(&pool).await;
+
+    // Every logical restore starts closed: no process may serve or work on it.
+    for copy in [&before.pool, &after.pool] {
+        assert_eq!(
+            recovery::fence(copy).await.unwrap(),
+            Fence::Closed(Closed::Missing)
+        );
+        let refusal = recovery::require_open(copy, "vink-app serve")
+            .await
+            .unwrap_err();
+        assert!(refusal.contains("recovery fence is closed"), "{refusal}");
+        let (status, body) = ready(&app_router(copy)).await;
+        assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{body}");
+        assert_eq!(body["checks"]["recovery"], "closed");
+        assert!(matches!(
+            recovery::export(copy).await,
+            Err(RecoveryError::Refused(_))
+        ));
+        assert!(matches!(
+            recovery::open(copy, Evidence::Reapplied, "verify: no reapply yet").await,
+            Err(RecoveryError::Refused(_))
+        ));
+        assert!(matches!(
+            recovery::open(
+                copy,
+                Evidence::Physical {
+                    end_lsn: "0/0".into()
+                },
+                "verify: a logical copy is not a physical recovery"
+            )
+            .await,
+            Err(RecoveryError::Refused(_))
+        ));
+    }
+    let lifecycle = |pool: PgPool| async move {
+        sqlx::query_scalar::<_, String>(
+            "SELECT lifecycle FROM work_publications WHERE work_id = $1",
+        )
+        .bind(WORK)
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+    };
+    assert_eq!(lifecycle(before.pool.clone()).await, "active");
+
+    // A source that lacks a deletion the copy already holds is older or diverged.
+    let refusal = recovery::reapply(
+        &PgStore::new(after.pool.clone()),
+        &stale_source,
+        "verify: stale source",
+    )
+    .await
+    .unwrap_err();
+    assert!(
+        matches!(&refusal, RecoveryError::Refused(m) if m.contains("lacks the deletion")),
+        "{refusal:?}"
+    );
+
+    // The intact live database is the newer source: its receipts close the gap.
+    let source = recovery::export(&pool).await.unwrap();
+    assert_eq!(source.work_deletions.len(), 1);
+    let store = PgStore::new(before.pool.clone());
+    let report = recovery::reapply(&store, &source, "verify: reapply after restore")
+        .await
+        .unwrap();
+    assert_eq!((report.works_applied, report.works_present), (1, 0));
+    let retry = recovery::reapply(&store, &source, "verify: reapply retry")
+        .await
+        .unwrap();
+    assert_eq!((retry.works_applied, retry.works_present), (0, 1));
+    assert_eq!(
+        recovery::fence(&before.pool).await.unwrap(),
+        Fence::Closed(Closed::Reapplied)
+    );
+    assert!(
+        recovery::require_open(&before.pool, "vink-worker")
+            .await
+            .is_err()
+    );
+    assert_eq!(lifecycle(before.pool.clone()).await, "author_deleted");
+
+    recovery::open(
+        &before.pool,
+        Evidence::Reapplied,
+        "verify: reapplied from live",
+    )
+    .await
+    .unwrap();
+    recovery::require_open(&before.pool, "vink-app serve")
+        .await
+        .unwrap();
+    assert!(matches!(
+        recovery::reapply(&store, &source, "verify: open is live").await,
+        Err(RecoveryError::Refused(_))
+    ));
+    assert!(matches!(
+        recovery::open(&before.pool, Evidence::Reapplied, "verify: twice").await,
+        Err(RecoveryError::Refused(_))
+    ));
+
+    let reopened = app_router(&before.pool);
+    assert_eq!(ready(&reopened).await.1["checks"]["recovery"], "open");
+    let (status, _, body) = call(&reopened, "GET", &work_path("reader"), None, None, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        json(&body),
+        json!({"status":"author_deleted","work_id":WORK})
+    );
+    assert_eq!(
+        saved_works::page(&reopened, READER, None).await["items"],
+        json!([{"kind":"author_deleted","work_id":WORK,"generation":2}])
+    );
+    let (status, replay) = delete(&reopened, Some(AUTHOR), "delete-after-backup", 2).await;
+    assert_eq!(
+        (status, replay["replayed"].clone()),
+        (StatusCode::OK, json!(true))
+    );
+    assert_eq!(
+        delete(&reopened, Some(AUTHOR), "delete-new-key", 3).await.0,
+        StatusCode::CONFLICT
+    );
+    let audit: Vec<String> =
+        sqlx::query_scalar("SELECT action FROM app_recovery_fence_changes ORDER BY id")
+            .fetch_all(&before.pool)
+            .await
+            .unwrap();
+    assert_eq!(audit, ["opened", "reapplied", "reapplied", "opened"]);
+
+    // Closing the live database stops it again until new evidence.
+    assert!(
+        recovery::close(&before.pool, "verify: close")
+            .await
+            .unwrap()
+    );
+    assert!(
+        recovery::require_open(&before.pool, "vink-app serve")
+            .await
+            .is_err()
+    );
+    drop(reopened);
+    before.remove().await;
+    after.remove().await;
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+#[ignore = "local backup fixture: requires pg_dump, pg_restore and credentials for the SQLx test cluster"]
+async fn account_delete_restore_reapplies_the_live_receipt_before_opening(pool: PgPool) {
+    use vink_app::persistence::recovery::{self, Evidence};
+
+    let original = app(&pool).await;
+    let operation = bind_account(&pool).await;
+    assert_eq!(
+        saved_works::change(&original, "PUT", WORK, 1).await.0,
+        StatusCode::OK
+    );
+    let before = restore_app_backup(&pool).await;
+    let source = PgStore::new(pool.clone());
+    let social = source.apply_account_deletion(operation).await.unwrap();
+    source.purge_account_deletion(operation).await.unwrap();
+    if let Some(social) = social {
+        source.step_social_retirement(social).await.unwrap();
+    }
+
+    let export = recovery::export(&pool).await.unwrap();
+    assert_eq!(export.account_deletions.len(), 1);
+    assert_eq!(
+        export.account_deletions[0].operation_id,
+        operation.operation_id
+    );
+    let report = recovery::reapply(
+        &PgStore::new(before.pool.clone()),
+        &export,
+        "verify: account receipt from live",
+    )
+    .await
+    .unwrap();
+    assert_eq!((report.accounts_applied, report.accounts_present), (1, 0));
+    recovery::open(
+        &before.pool,
+        Evidence::Reapplied,
+        "verify: account reapplied",
+    )
+    .await
+    .unwrap();
+    let reopened = app_router(&before.pool);
+    let (status, _, body) = call(&reopened, "GET", &work_path("reader"), None, None, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        json(&body),
+        json!({"status":"author_deleted","work_id":WORK})
+    );
+    assert!(
+        sqlx::query_scalar::<_, bool>(
+            "SELECT document IS NULL AND NOT EXISTS (SELECT 1 FROM working_drafts WHERE work_id = $2)
+               FROM revisions WHERE id = $1",
+        )
+        .bind(REVISION)
+        .bind(WORK)
+        .fetch_one(&before.pool)
+        .await
+        .unwrap()
+    );
+    drop(reopened);
+    before.remove().await;
 }
 
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]

@@ -39,7 +39,7 @@ use vink_app::http::{AppState, router};
 use vink_app::persistence::{self, PgStore, lazy_pool};
 use vink_app::{dev_seed, identity, runtime};
 
-const USAGE: &str = "usage: vink-app [serve|serve-api|migrate|dev-seed]\n       vink-app admin add <principal-uuid> [<reason>]\n       vink-app admin remove <principal-uuid> [<reason>]\n       vink-app admin list\n       vink-app moderator grant <principal-uuid> <note>\n       vink-app moderator revoke <principal-uuid>\n       vink-app moderator list\n       vink-app principal suspend <principal-uuid> <reason>\n       vink-app principal reinstate <principal-uuid>\n       vink-app principal list|backfill-handles\n       vink-app tag list\n       vink-app tag history [<limit>]\n       vink-app tag create <catalog-version> <form|theme> <label>\n       vink-app tag rename <catalog-version> <tag-uuid> <label>\n       vink-app tag describe <catalog-version> <tag-uuid> [<description>]\n       vink-app tag alias <catalog-version> <tag-uuid> <label>\n       vink-app tag retire <catalog-version> <tag-uuid> [<successor-uuid>]\n       vink-app outbox status\n       vink-app outbox dead [<limit>]\n       vink-app outbox requeue <event-uuid> <consumer> <note>\n       vink-app notifications status\n       vink-app notifications activate|deactivate <note>\n       vink-app notifications dead [<limit>]\n       vink-app notifications requeue <event-uuid> <note>\n       vink-app notifications replay <since-rfc3339> <note>\n       vink-app reputation status\n       vink-app reputation activate|deactivate <note>\n       vink-app reputation backfill dry-run|apply\n       vink-app reputation recover dry-run|apply\n       vink-app reputation coverage\n       vink-app reputation reconcile check|fix\n       vink-app reputation correct dry-run|apply <key> <impact|contribution|pair>:<uuid>:<uuid> <note>\n       vink-app post-review request|result|status|pending\n       vink-app maintenance prune";
+const USAGE: &str = "usage: vink-app [serve|serve-api|migrate|dev-seed]\n       vink-app admin add <principal-uuid> [<reason>]\n       vink-app admin remove <principal-uuid> [<reason>]\n       vink-app admin list\n       vink-app moderator grant <principal-uuid> <note>\n       vink-app moderator revoke <principal-uuid>\n       vink-app moderator list\n       vink-app principal suspend <principal-uuid> <reason>\n       vink-app principal reinstate <principal-uuid>\n       vink-app principal list|backfill-handles\n       vink-app tag list\n       vink-app tag history [<limit>]\n       vink-app tag create <catalog-version> <form|theme> <label>\n       vink-app tag rename <catalog-version> <tag-uuid> <label>\n       vink-app tag describe <catalog-version> <tag-uuid> [<description>]\n       vink-app tag alias <catalog-version> <tag-uuid> <label>\n       vink-app tag retire <catalog-version> <tag-uuid> [<successor-uuid>]\n       vink-app outbox status\n       vink-app outbox dead [<limit>]\n       vink-app outbox requeue <event-uuid> <consumer> <note>\n       vink-app notifications status\n       vink-app notifications activate|deactivate <note>\n       vink-app notifications dead [<limit>]\n       vink-app notifications requeue <event-uuid> <note>\n       vink-app notifications replay <since-rfc3339> <note>\n       vink-app reputation status\n       vink-app reputation activate|deactivate <note>\n       vink-app reputation backfill dry-run|apply\n       vink-app reputation recover dry-run|apply\n       vink-app reputation coverage\n       vink-app reputation reconcile check|fix\n       vink-app reputation correct dry-run|apply <key> <impact|contribution|pair>:<uuid>:<uuid> <note>\n       vink-app post-review request|result|status|pending\n       vink-app maintenance prune\n       vink-app recovery status|close <note>|export <file>|reapply <file> <note>\n       vink-app recovery open reapplied <note>|open physical <end-lsn> <note>";
 
 #[derive(Debug, PartialEq, Eq)]
 enum AdminCommand {
@@ -206,6 +206,40 @@ fn parse_notifications(args: &[String]) -> Result<NotificationsCommand, String> 
             operator_note(&args[2..])?,
         )),
         _ => Err("expected `status`, `activate|deactivate <note>`, `dead [<limit>]`, `requeue <event> <note>` or `replay <since-rfc3339> <note>`".into()),
+    }
+}
+
+/// Operator command on the restore fence (#691 AC-06), parsed before any configuration.
+#[derive(Debug, PartialEq, Eq)]
+enum RecoveryCommand {
+    Status,
+    Close(String),
+    Export(std::path::PathBuf),
+    Reapply(std::path::PathBuf, String),
+    Open(persistence::recovery::Evidence, String),
+}
+
+fn parse_recovery(args: &[String]) -> Result<RecoveryCommand, String> {
+    use persistence::recovery::Evidence;
+    match args.first().map(String::as_str) {
+        Some("status") if args.len() == 1 => Ok(RecoveryCommand::Status),
+        Some("close") if args.len() >= 2 => Ok(RecoveryCommand::Close(operator_note(&args[1..])?)),
+        Some("export") if args.len() == 2 => Ok(RecoveryCommand::Export(args[1].clone().into())),
+        Some("reapply") if args.len() >= 3 => Ok(RecoveryCommand::Reapply(
+            args[1].clone().into(),
+            operator_note(&args[2..])?,
+        )),
+        Some("open") if args.len() >= 3 && args[1] == "reapplied" => Ok(RecoveryCommand::Open(
+            Evidence::Reapplied,
+            operator_note(&args[2..])?,
+        )),
+        Some("open") if args.len() >= 4 && args[1] == "physical" => Ok(RecoveryCommand::Open(
+            Evidence::Physical {
+                end_lsn: args[2].clone(),
+            },
+            operator_note(&args[3..])?,
+        )),
+        _ => Err("expected `status`, `close <note>`, `export <file>`, `reapply <file> <note>`, `open reapplied <note>` or `open physical <end-lsn> <note>`".into()),
     }
 }
 
@@ -415,6 +449,7 @@ fn main() -> ExitCode {
             | "reputation"
             | "post-review"
             | "maintenance"
+            | "recovery"
     ) {
         eprintln!("{USAGE}");
         return ExitCode::from(2);
@@ -515,6 +550,18 @@ fn main() -> ExitCode {
     } else {
         None
     };
+    let recovery_command = if command == "recovery" {
+        let args: Vec<String> = std::env::args().skip(2).collect();
+        match parse_recovery(&args) {
+            Ok(parsed) => Some(parsed),
+            Err(error) => {
+                eprintln!("vink-app recovery: {error}\n{USAGE}");
+                return ExitCode::from(2);
+            }
+        }
+    } else {
+        None
+    };
     if command == "maintenance" {
         let args: Vec<String> = std::env::args().skip(2).collect();
         if args != ["prune"] {
@@ -572,6 +619,9 @@ fn main() -> ExitCode {
             }
             Loaded::App(config) if let Some(operation) = post_review_command => {
                 post_review(&config, operation).await
+            }
+            Loaded::App(config) if let Some(operation) = recovery_command => {
+                recovery(&config, operation).await
             }
             Loaded::App(config) => serve(config, command == "serve-api").await,
         }
@@ -1360,9 +1410,113 @@ async fn post_review(config: &Config, command: PostReviewCommand) -> Result<(), 
     }
 }
 
+async fn recovery(config: &Config, command: RecoveryCommand) -> Result<(), Failure> {
+    use persistence::recovery::{self as fence, Closed, Fence, RecoveryError};
+    let pool = connect(&config.database_url, "vink-app recovery").await?;
+    let failed = |error: RecoveryError| match error {
+        RecoveryError::Refused(message) => Failure::Usage(format!("recovery refused: {message}")),
+        RecoveryError::Store(error) => Failure::Runtime(format!("recovery failed: {error}")),
+    };
+    let result = match command {
+        RecoveryCommand::Status => {
+            let state = fence::fence(&pool)
+                .await
+                .map_err(|error| failed(error.into()))?;
+            println!("fence\t{}", state.label());
+            match state {
+                Fence::Open { evidence } => println!("evidence\t{evidence}"),
+                Fence::Closed(Closed::Missing) => {
+                    println!("reason\tno fence row (restored or closed)")
+                }
+                Fence::Closed(Closed::Reapplied) => {
+                    println!("reason\treceipts reapplied; `recovery open reapplied` is owed")
+                }
+                Fence::Closed(Closed::Moved { recorded, current }) => println!(
+                    "reason\tbound to system {} timeline {}; live is system {} timeline {}",
+                    recorded.system_identifier,
+                    recorded.timeline_id,
+                    current.system_identifier,
+                    current.timeline_id
+                ),
+            }
+            Ok(())
+        }
+        RecoveryCommand::Close(note) => {
+            let closed = fence::close(&pool, &note).await.map_err(failed)?;
+            println!(
+                "{}; audited",
+                if closed { "closed" } else { "already closed" }
+            );
+            Ok(())
+        }
+        RecoveryCommand::Export(path) => {
+            let export = fence::export(&pool).await.map_err(failed)?;
+            let bytes = serde_json::to_vec_pretty(&export)
+                .map_err(|error| Failure::Runtime(format!("export encoding: {error}")))?;
+            write_private(&path, &bytes)?;
+            println!(
+                "exported {} work and {} account deletions at {}",
+                export.work_deletions.len(),
+                export.account_deletions.len(),
+                export.source_lsn
+            );
+            Ok(())
+        }
+        RecoveryCommand::Reapply(path, note) => {
+            let bytes = std::fs::read(&path).map_err(|error| {
+                Failure::Usage(format!("cannot read {}: {error}", path.display()))
+            })?;
+            let export: fence::DeletionExport = serde_json::from_slice(&bytes)
+                .map_err(|error| Failure::Usage(format!("not a deletion export: {error}")))?;
+            let report = fence::reapply(&PgStore::new(pool.clone()), &export, &note)
+                .await
+                .map_err(failed)?;
+            println!(
+                "works applied={} present={} absent={}; accounts applied={} present={}; `recovery open reapplied <note>` is next",
+                report.works_applied,
+                report.works_present,
+                report.works_absent,
+                report.accounts_applied,
+                report.accounts_present
+            );
+            Ok(())
+        }
+        RecoveryCommand::Open(evidence, note) => {
+            fence::open(&pool, evidence, &note).await.map_err(failed)?;
+            println!("open; audited");
+            Ok(())
+        }
+    };
+    pool.close().await;
+    result
+}
+
+/// The export names every deleted WorkId and account: readable by the operator only.
+fn write_private(path: &std::path::Path, bytes: &[u8]) -> Result<(), Failure> {
+    use std::io::Write;
+    use std::os::unix::fs::OpenOptionsExt;
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(path)
+        .map_err(|error| Failure::Usage(format!("cannot create {}: {error}", path.display())))?;
+    file.write_all(bytes)
+        .and_then(|()| file.sync_all())
+        .map_err(|error| Failure::Runtime(format!("cannot write {}: {error}", path.display())))
+}
+
+/// A copy that may predate a committed deletion never serves (#691 AC-06).
+async fn require_open_fence(pool: &sqlx::PgPool, process: &str) -> Result<(), Failure> {
+    persistence::recovery::require_open(pool, process)
+        .await
+        .map_err(Failure::Runtime)
+}
+
 async fn serve(config: Config, api_only: bool) -> Result<(), Failure> {
     let pool = lazy_pool(&config.database_url)
         .map_err(|error| Failure::Usage(format!("DATABASE_URL is not usable: {error}")))?;
+    require_open_fence(&pool, "vink-app serve").await?;
     let directory = Arc::new(Vink::new(PgStore::new(pool.clone())));
     let resolver = identity::from_config(&config, directory);
     if config.dev_principal.is_some() {

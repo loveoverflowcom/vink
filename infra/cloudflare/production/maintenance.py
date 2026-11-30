@@ -243,7 +243,9 @@ class Origin:
                 for db in self.owners:
                     dump = pair / (db + ".dump")
                     with dump.open("wb") as out:
-                        subprocess.run(["podman", "exec", self.postgres, "pg_dump", "-Fc", "-U", "vink", db],
+                        # The App's restore fence row stays out (#691): a restored App starts closed.
+                        fence = ["--exclude-table-data=app_recovery_fence"] if db == "vink" else []
+                        subprocess.run(["podman", "exec", self.postgres, "pg_dump", "-Fc", "-U", "vink", *fence, db],
                                        stdout=out, check=True)
                         out.flush()
                         os.fsync(out.fileno())

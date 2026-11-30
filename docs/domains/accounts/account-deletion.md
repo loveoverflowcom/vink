@@ -21,6 +21,6 @@ Tại cutover #607, CLI inventory/retire thay bước xác minh của người d
 
 ## Vận hành
 
-Có thể đóng intake bằng cấu hình sign-in hiện hữu và tiếp tục xử lý biên nhận còn nợ. Giữ cả hai migration và các hàng rào khi sửa hoặc chạy lại. Khi khôi phục hạ tầng, chỉ mở traffic sau khi đối soát và áp dụng lại các biên nhận xóa mới hơn snapshot từ nguồn còn giữ chúng. Nếu cả hai DB đều trở lại thời điểm trước khi xóa và không còn biên nhận, hệ thống không có dữ liệu để suy ra tài khoản nào đã xóa. Các bản sao lưu hạ tầng hiện hữu giữ nguyên.
+Có thể đóng intake bằng cấu hình sign-in hiện hữu và tiếp tục xử lý biên nhận còn nợ. Giữ cả hai migration và các hàng rào khi sửa hoặc chạy lại. Khi khôi phục hạ tầng, [hàng rào khôi phục](../publication/implementation.md#hàng-rào-khôi-phục) của App giữ serve và worker dừng cho tới khi biên nhận xóa mới hơn snapshot được áp lại (`vink-app recovery reapply` mang cả biên nhận tài khoản) hoặc có bằng chứng replay WAL. Nếu cả hai DB đều trở lại thời điểm trước khi xóa và không còn biên nhận, hàng rào giữ đóng. Các bản sao lưu hạ tầng hiện hữu giữ nguyên.
 
 [HTTP App](../../../services/vink-app/contracts/http/v1/README.md#xóa-tài-khoản) · [Identity RPC](../../../services/vink-identity/contracts/rpc/v1/README.md#xóa-tài-khoản) · [LayoutSpec](account-deletion-design.md)

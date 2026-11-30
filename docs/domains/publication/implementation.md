@@ -52,11 +52,30 @@ duyệt và thêm marker Điểm Vink. Dữ liệu lifecycle terminal chặn UPD
 Đổi nhãn dữ liệu cũ hoặc xóa payload riêng theo lịch giữ dữ liệu mới cần quyết định riêng.
 O-08@r2 và O-10@r2 vẫn PENDING. Lượt xóa từng tác phẩm giữ payload dưới hàng rào terminal.
 DEL tiếp tục dùng cleanup hiện có cho yêu cầu chủ tài khoản. Bản sao tạo sau commit đã có hàng
-rào trong App. Với bản sao trước commit, giữ cổng đọc đóng cho tới khi đối soát và áp lại đủ
-receipt từ nguồn còn giữ chúng. Xóa tài khoản có thể chạy lại adapter DEL với receipt tin cậy.
-Receipt xóa riêng WorkId nằm trong App. Bản sao App từ trước lệnh xóa cần khôi phục tới qua
-commit xóa hoặc có nguồn độc lập cùng thủ tục áp lại hàng rào. Nếu thiếu biên nhận mới hơn bản
-sao thì giữ cổng đóng.
+rào trong App. Bản sao trước commit không được phục vụ cho tới khi có bằng chứng ở mục sau.
+
+### Hàng rào khôi phục
+
+Migration 20261216000000 thêm `app_recovery_fence`. Hàng rào chỉ mở khi có một dòng `open` gắn
+với system identifier và WAL timeline của cluster đang chạy. PITR sinh timeline mới; cluster mới có
+system identifier mới; `backup.sh` và controller bảo trì bỏ dữ liệu bảng này khỏi dump App. Mọi
+bản restore logic hoặc vật lý vì vậy bắt đầu ở trạng thái đóng. Khi đóng, `vink-app serve` và
+`vink-worker` từ chối khởi động, readiness trả `503` với `checks.recovery = "closed"`.
+
+Mở lại cần một trong hai bằng chứng, mỗi thay đổi ghi vào `app_recovery_fence_changes`:
+
+| Bằng chứng | Lệnh | Điều kiện kiểm bằng máy |
+| --- | --- | --- |
+| `reapplied` | `vink-app recovery export <file>` trên App nguồn đang mở; `recovery reapply <file> <ghi chú>` trên bản sao; `recovery open reapplied <ghi chú>` | Nguồn có hàng rào mở. Export chứa mọi receipt xóa WorkId và xóa tài khoản bản sao đang có. Reapply dùng writer retirement và adapter DEL production, chạy lại không đổi kết quả. |
+| `physical` | `vink-app recovery open physical <LSN cuối replay> <ghi chú>` | Cùng system identifier, timeline mới, LSN không vượt vị trí WAL hiện tại. Người vận hành chứng thực replay tới cuối archive. |
+
+Không có nguồn mới hơn và không có WAL tới commit thì hàng rào giữ đóng. Production hiện chỉ có
+dump hằng ngày; mất cả DB App sẽ dừng phục vụ tới khi có nguồn như trên hoặc quyết định của chủ
+sản phẩm. Bản `CREATE DATABASE … TEMPLATE` giữ dòng hàng rào; controller bảo trì chỉ hoán đổi nó
+khi writer chưa mở lại. Dump có trước migration không có bảng này: chạy `backup.sh` ngay sau
+release chứa migration để không còn bộ dump như vậy trong lượt khôi phục.
+[Recovery](../../../services/vink-app/src/persistence/recovery.rs) ·
+[Runbook theo sự cố](../notifications/implementation.md#73-retention-sự-kiện-muộn-và-phục-hồi)
 
 Bàn giao cho [#692](https://github.com/loveoverflowcom/vink/issues/692) theo
 [hợp đồng HTTP](../../../services/vink-app/contracts/http/v1/README.md).
