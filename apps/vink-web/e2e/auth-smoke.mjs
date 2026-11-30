@@ -74,6 +74,13 @@ export async function cookies(page, base) {
   return Object.fromEntries(cookies.map((c) => [c.name, c]));
 }
 
+export async function checkRetiredSettings(page, check) {
+  await page.waitFor(q('#account-email'), 'verified email row available');
+  check(await page.eval(`!document.querySelector('#password-credential,[id^="password-enroll"]') &&
+    !performance.getEntriesByType('resource').some(entry => new URL(entry.name).pathname.startsWith('/api/v1/auth/password/enroll'))`),
+    'signed-in settings expose no enrollment controls and make no enrollment request');
+}
+
 export async function openAccount(page, base, standing) {
   await page.goto(`${base}/toi`);
   await page.waitFor(`${HYDRATED} && ${STANDING} === ${JSON.stringify(standing)}`, `Tôi: ${standing}`);
@@ -295,6 +302,7 @@ export async function authWeb(page, { args, check, openPage }) {
   await page.waitFor(`${STANDING} === 'active'`, 'active account');
   const first = await account(page);
   check(first.status === 200 && first.body.display_name === PEN_NAME_A && await page.eval(`${PANEL_TEXT}.includes(${JSON.stringify(PEN_NAME_A)}) && Boolean(${q('#sign-out')})`), 'the account region shows the Vietnamese pen name and offers sign-out');
+  await checkRetiredSettings(page, check);
   const principalA = first.body.principal_id;
   const again = await page.eval(`fetch('/api/v1/auth/principal', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pen_name: 'Tên gửi lại' }) }).then(async (r) => ({ status: r.status, body: await r.json().catch(() => null) }))`);
   const afterRetry = await account(page);

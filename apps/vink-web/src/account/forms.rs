@@ -15,7 +15,7 @@ use vink_ui::{
 
 use super::{Command, ReaderPresentation, Reply, Session, flow::Operation};
 use crate::{
-    contract::{EnrollPasswordRequest, PasswordCredentials},
+    contract::PasswordCredentials,
     session::{AuthError, Millis},
 };
 
@@ -186,15 +186,6 @@ fn field_error(
 fn action_error(operation: Operation, error: &AuthError) -> String {
     match error {
         AuthError::NotOpen => operation.unavailable().into(),
-        AuthError::Forbidden
-            if matches!(
-                operation,
-                Operation::Enrollment | Operation::EnrollmentChallenge
-            ) =>
-        {
-            "Tài khoản chưa thể thêm mật khẩu bằng cách này. Cần phiên hợp lệ và email đã xác minh."
-                .into()
-        }
         _ => error.message(),
     }
 }
@@ -280,7 +271,6 @@ enum PasswordUse {
     Deletion,
     Login,
     Register,
-    Enroll,
 }
 
 #[component]
@@ -306,16 +296,11 @@ fn PasswordFields(
             "password-register-password",
             "new-password",
         ),
-        PasswordUse::Enroll => (
-            "password-enroll-username",
-            "password-enroll-password",
-            "new-password",
-        ),
     };
-    let enrollment = matches!(purpose, PasswordUse::Register | PasswordUse::Enroll);
+    let registration = matches!(purpose, PasswordUse::Register);
     let guest = matches!(purpose, PasswordUse::Login | PasswordUse::Register);
-    let help = enrollment.then_some("3–30 ký tự: chữ không dấu, số, _ hoặc dấu chấm.");
-    let password_help = enrollment.then_some("10–128 ký tự.");
+    let help = registration.then_some("3–30 ký tự: chữ không dấu, số, _ hoặc dấu chấm.");
+    let password_help = registration.then_some("10–128 ký tự.");
     let username_error = field_error(error, |e| {
         matches!(e, AuthError::InvalidUsername | AuthError::UsernameTaken)
     });
@@ -733,192 +718,9 @@ fn EmailSignIn(
     }
 }
 
-#[derive(Clone, PartialEq, Eq)]
-enum Credential {
-    Loading,
-    Reconciling,
-    Missing,
-    Present,
-    Unavailable(AuthError),
-    Uncertain(Option<AuthError>),
-}
-
-#[component]
-fn CredentialSettings(epoch: u64, now: ReadSignal<Millis>) -> impl IntoView {
-    let session = Session::current();
-    let status = RwSignal::new(Credential::Loading);
-    let challenge = RwSignal::new(None::<Challenge>);
-    let read = move |uncertain| {
-        status.set(if uncertain {
-            Credential::Reconciling
-        } else {
-            Credential::Loading
-        });
-        session.enrollment_status(
-            epoch,
-            move || status.try_get_untracked().is_some(),
-            move |outcome| {
-                let next = match (outcome, uncertain) {
-                    (Ok(true), _) => Credential::Present,
-                    (Ok(false), true) => Credential::Uncertain(None),
-                    (Ok(false), false) => Credential::Missing,
-                    (Err(error), true) => Credential::Uncertain(Some(error)),
-                    (Err(error), false) => Credential::Unavailable(error),
-                };
-                status.try_set(next);
-            },
-        );
-    };
-    let started = StoredValue::new(false);
-    Effect::new(move |_| {
-        if !started.get_value() {
-            started.set_value(true);
-            read(false);
-        }
-    });
-    let problem = RwSignal::new(None);
-    let finished = Callback::new(move |outcome| {
-        challenge.set(None);
-        problem.set(None);
-        match outcome {
-            Ok(Reply::Done) | Err(AuthError::AlreadyEnrolled) => {
-                read(false);
-            }
-            Err(error) if AuthError::uncertain(&error) => {
-                read(true);
-            }
-            Err(AuthError::ChallengeClosed) => problem.set(Some(AuthError::ChallengeClosed)),
-            _ => {}
-        }
-    });
-    let step = Memo::new(move |_| challenge.with(Option::is_some));
-    let send = Callback::new(move |()| {
-        session.dispatch(epoch, Command::RequestEnrollmentCode, move |outcome| {
-            if challenge.try_get_untracked().is_none() {
-                return;
-            }
-            match outcome {
-                Ok(Reply::Challenge(expires)) => {
-                    challenge.set(Some(Challenge { expires }));
-                    problem.set(None);
-                }
-                Err(AuthError::AlreadyEnrolled) => finished.run(Err(AuthError::AlreadyEnrolled)),
-                Err(error) => {
-                    if error.uncertain() {
-                        challenge.set(None);
-                    }
-                    problem.set(Some(error));
-                }
-                _ => {}
-            }
-        });
-    });
-    let send_state = session.action(Operation::EnrollmentChallenge, now);
-    view! {
-        <div class="vk-account-form" id="password-credential-status">
-            {move || match status.get() {
-                Credential::Loading | Credential::Reconciling => view! { <crate::ui::PendingRead label="Đang kiểm tra cách đăng nhập…" /> }.into_any(),
-                Credential::Present => view! {
-                    <p role="status">"Tài khoản đã có thông tin đăng nhập bằng mật khẩu."</p>
-                }.into_any(),
-                Credential::Unavailable(error) => view! {
-                    <p class="vk-account-error" role="alert">{action_error(Operation::Enrollment, &error)}</p>
-                    {(error != AuthError::NotOpen).then(|| view! {
-                        <div class="vk-account-actions">
-                            <Button id="password-enroll-retry" variant=ButtonVariant::Tonal on_press=move |_| read(false)>"Kiểm tra lại"</Button>
-                        </div>
-                    })}
-                }.into_any(),
-                Credential::Uncertain(error) => view! {
-                    <p class="vk-account-error" role="alert">
-                        "Chưa xác nhận được việc thêm mật khẩu. Có thể yêu cầu trước vẫn đang được xử lý. Hãy kiểm tra trạng thái hoặc xin mã mới để bắt đầu lại."
-                    </p>
-                    {error.map(|error| view! { <p>{action_error(Operation::Enrollment, &error)}</p> })}
-                    <div class="vk-account-actions">
-                        <Button id="password-enroll-check" variant=ButtonVariant::Tonal on_press=move |_| read(true)>"Kiểm tra trạng thái"</Button>
-                        <Button id="password-enroll-restart" variant=ButtonVariant::Text
-                            on_press=move |_| {
-                                problem.set(None);
-                                read(false);
-                            }>"Bắt đầu lại"</Button>
-                    </div>
-                }.into_any(),
-                Credential::Missing => view! {
-                    {move || if let Some(proof) = challenge.get() {
-                        view! { <EnrollmentForm epoch now expires=proof.expires finished /> }.into_any()
-                    } else {
-                        view! { <p class="vk-muted">"Vink sẽ gửi mã xác minh tới email đã xác minh của tài khoản này."</p> }.into_any()
-                    }}
-                    <FormError error=problem operation=Operation::EnrollmentChallenge waiting=session.retry_wait(Operation::EnrollmentChallenge, now) />
-                    <div class="vk-account-actions">
-                        <Button id="password-enroll-send" variant=ButtonVariant::Tonal state=send_state
-                            on_press=move |_| send.run(())>{move || if step.get() { "Gửi lại mã" } else { "Xin mã xác minh" }}</Button>
-                    </div>
-                }.into_any(),
-            }}
-        </div>
-    }
-}
-
-#[component]
-fn EnrollmentForm(
-    epoch: u64,
-    now: ReadSignal<Millis>,
-    expires: Millis,
-    finished: Callback<Result<Reply, AuthError>>,
-) -> impl IntoView {
-    let session = Session::current();
-    let code = InputValue::new();
-    let username = InputValue::new();
-    let password = InputValue::new();
-    let error = RwSignal::new(None);
-    let operation = Operation::Enrollment;
-    let state = session.action(operation, now);
-    view! {
-        <form id="password-enroll" class="vk-account-form" method="post" novalidate
-            on:submit=move |event| {
-                event.prevent_default();
-                let (Some(user), Some(secret)) = (username.read(), password.read()) else { return; };
-                let Some(digits) = code_value(code, error) else { return; };
-                let proof = EnrollPasswordRequest { username: user, password: secret, code: digits };
-                session.dispatch(epoch, Command::Enroll(proof), move |outcome| {
-                    if error.try_get_untracked().is_none() { return; }
-                    match outcome {
-                        Err(failure) if !failure.uncertain() && !matches!(failure, AuthError::AlreadyEnrolled | AuthError::ChallengeClosed) =>
-                            error.set(Some(failure)),
-                        _ => {
-                            code.clear();
-                            username.clear();
-                            password.clear();
-                            finished.run(outcome);
-                        }
-                    }
-                });
-            }>
-            <p id="password-enroll-sent" role="status">
-                "Đã ghi nhận yêu cầu gửi mã xác minh."
-                {instant(expires)}
-            </p>
-            <TextField id="password-enroll-code" label="Mã 6 chữ số" name="code" autocomplete="one-time-code"
-                variant=FieldVariant::AuthTonal required=true
-                input_ref=code.node value=empty_value() on_input=code.edit()
-                error=field_error(error, |e| matches!(e, AuthError::InvalidCode | AuthError::CodeRejected)) />
-            <PasswordFields purpose=PasswordUse::Enroll username password error />
-            <FormError error operation password_fields=true waiting=session.retry_wait(operation, now) />
-            <div class="vk-account-actions">
-                <Button id="password-enroll-submit" variant=ButtonVariant::Filled kind=ButtonKind::Submit
-                    state=state>"Thêm mật khẩu"</Button>
-            </div>
-        </form>
-    }
-}
-
 #[component]
 pub(super) fn SignedInSettings(epoch: u64, fixture: bool) -> impl IntoView {
     let session = Session::current();
-    let opened = RwSignal::new(false);
-    let loaded = RwSignal::new(false);
-    let now = use_clock();
     view! {
         <section class="vk-account-settings grid w-full min-w-0 gap-vk-2" aria-labelledby="account-settings-title">
             <Heading id="account-settings-title" level=HeadingLevel::H2 role=vink_ui::TypeRole::Title>"Cài đặt"</Heading>
@@ -933,26 +735,6 @@ pub(super) fn SignedInSettings(epoch: u64, fixture: bool) -> impl IntoView {
                 view! { <p class="vk-muted">"Định danh thử trên thiết bị này · Không phải tài khoản thật."</p> }.into_any()
             } else {
                 view! {
-                    <div class="vk-account-setting">
-                        <Button id="password-credential" variant=ButtonVariant::Text leading=IconName::Lock
-                            attr:class="vk-account-setting-action"
-                            expanded=Signal::derive(move || opened.get())
-                            state=Signal::derive(move || if !opened.get() && session.auth.with(|g| g.needs_check() || g.active().is_some()) {
-                                ActionState::Disabled { reason: None }
-                            } else { ActionState::Enabled })
-                            on_press=move |_| {
-                                loaded.set(true);
-                                opened.update(|open| *open = !*open);
-                            }>
-                            "Tên đăng nhập và mật khẩu"
-                            <span class="vk-account-setting-chevron"><Icon name=IconName::ExpandMore size=vink_ui::IconSize::Small /></span>
-                        </Button>
-                        <Show when=move || loaded.get()>
-                            <div hidden=move || !opened.get()>
-                                <CredentialSettings epoch now />
-                            </div>
-                        </Show>
-                    </div>
                     <email::EmailSettings epoch />
                 }.into_any()
             }}
@@ -961,10 +743,7 @@ pub(super) fn SignedInSettings(epoch: u64, fixture: bool) -> impl IntoView {
             </Show>
             {(!fixture).then(|| view! {
                 <div class="vk-account-settings__session">
-                    <SignOut epoch in_settings=true before=move |_| {
-                        opened.set(false);
-                        loaded.set(false);
-                    } />
+                    <SignOut epoch in_settings=true />
                     <Link attr:id="account-deletion-settings-link"
                         attr:class="vk-account-setting-row vk-account-setting-link vk-account-setting-link--danger"
                         variant=LinkVariant::Standalone leading=IconName::PersonRemove
@@ -1018,11 +797,7 @@ pub(super) fn PenName(epoch: u64, focus: bool) -> impl IntoView {
 }
 
 #[component]
-pub(super) fn SignOut(
-    epoch: u64,
-    #[prop(optional)] in_settings: bool,
-    #[prop(optional, into)] before: Option<Callback<()>>,
-) -> impl IntoView {
+pub(super) fn SignOut(epoch: u64, #[prop(optional)] in_settings: bool) -> impl IntoView {
     let session = Session::current();
     let error = RwSignal::new(None);
     let now = use_clock();
@@ -1034,7 +809,6 @@ pub(super) fn SignOut(
                 attr:class=in_settings.then_some("vk-account-setting-action")
                 leading=IconName::Logout pending_in_leading=true state=state
                 on_press=move |_| {
-                    if let Some(before) = before { before.run(()); }
                     session.dispatch(epoch, Command::SignOut, move |outcome| { error.try_set(outcome.err()); });
                 }>
                 "Đăng xuất"

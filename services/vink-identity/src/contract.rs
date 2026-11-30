@@ -138,8 +138,6 @@ pub struct Operations {
     /// Added within v1 (password authority).
     pub register_password: Availability,
     pub sign_in_password: Availability,
-    /// Added within v1 (challenge, completion and status): needs both native methods.
-    pub enroll_password: Availability,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -170,8 +168,6 @@ pub enum ContractError {
     InvalidUsername,
     InvalidPassword,
     UsernameTaken,
-    /// Added within v1 for credential enrollment.
-    AlreadyEnrolled,
     InvalidCredentials,
     InvalidCode,
     ChallengeClosed,
@@ -197,7 +193,6 @@ impl ContractError {
             Self::InvalidUsername => "invalid_username",
             Self::InvalidPassword => "invalid_password",
             Self::UsernameTaken => "username_taken",
-            Self::AlreadyEnrolled => "already_enrolled",
             Self::InvalidCredentials => "invalid_credentials",
             Self::InvalidCode => "invalid_code",
             Self::ChallengeClosed => "challenge_closed",
@@ -229,7 +224,6 @@ impl ContractError {
             Self::InvalidUsername => "the username must be 3-30 ASCII characters (a-z, 0-9, _, .)",
             Self::InvalidPassword => "the password must be at least 10 characters",
             Self::UsernameTaken => "the username is already taken",
-            Self::AlreadyEnrolled => "the account already has a username and password",
             Self::InvalidCredentials => "the current password was not verified",
             Self::InvalidCode => "the code did not verify",
             Self::ChallengeClosed => "the challenge is no longer usable",
@@ -438,58 +432,6 @@ pub enum SignInPasswordRejection {
 pub struct VerifiedEmail {
     pub session_id: Uuid,
     pub verified_email: String,
-}
-
-// --- Credential enrollment (added within v1; ACC-03, O-12@r2). ---
-
-/// Body of `POST /identity/v1/password/enroll/{challenges,status}`. The account is the
-/// presenting session's, never a field of the request.
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct PasswordEnrollmentSessionRequest {
-    pub credential: Credential,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub struct PasswordEnrollmentStatus {
-    pub enrolled: bool,
-}
-
-/// Body of `POST /identity/v1/password/enroll`. Adds a username/password to the account the
-/// session names, after the code mailed to that account's verified address. It issues no session
-/// and creates no account.
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct EnrollPasswordRequest {
-    pub credential: Credential,
-    pub challenge: Bounded<256>,
-    pub code: Bounded<16>,
-    pub username: Bounded<64>,
-    pub password: Bounded<MAX_PASSWORD_FIELD_BYTES>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "outcome", rename_all = "snake_case")]
-pub enum EnrollPasswordResponse {
-    /// The credential belongs to the session's account now. The subject did not change.
-    Enrolled,
-    Rejected {
-        reason: EnrollPasswordRejection,
-    },
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum EnrollPasswordRejection {
-    /// Wrong code; the challenge still accepts another attempt.
-    InvalidCode,
-    /// Expired, used, out of attempts or not this account's: request a new code.
-    ChallengeClosed,
-    /// Another account has the username. The code is not spent.
-    UsernameTaken,
-    /// The account already has a username/password; nothing was changed.
-    AlreadyEnrolled,
-    AccountDisabled,
 }
 
 /// A non-empty string of at most `N` bytes whose content is never printed (addresses, handles

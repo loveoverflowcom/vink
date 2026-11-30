@@ -223,7 +223,6 @@ fn receipt(applied: bool) -> Response {
         SESSION_COOKIE,
         DELETE_COOKIE,
         CHALLENGE_COOKIE,
-        ENROLL_COOKIE,
         REGISTER_COOKIE,
     ] {
         response

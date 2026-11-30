@@ -1,7 +1,6 @@
-# Tôi · Đăng nhập và thêm mật khẩu (AUTH-PASSWORD-WEB-01)
+# Tôi · Đăng nhập và đăng ký (AUTH-PASSWORD-WEB-01)
 
-**Intent.** Tạo tài khoản mới để viết, trở lại đúng Bàn viết, hoặc thêm cách đăng nhập vào tài
-khoản mã email đang dùng. Tên đăng nhập chỉ dùng để xác thực; bút danh vẫn là tên công khai.
+**Intent.** Tạo tài khoản mới để viết, trở lại đúng Bàn viết, hoặc đăng nhập bằng mã email. Tên đăng nhập chỉ dùng để xác thực; bút danh vẫn là tên công khai.
 Mỗi bước cho thấy một việc chính có thể làm ngay.
 
 **References.** [Auth Web R2](https://drive.google.com/drive/folders/1FqKCK6Z3Znej_RYehYFE66v5qd5OQjL9) là mốc Web **đã duyệt** ngày 19/11/2026 cho khách và bút danh ([#327](https://github.com/loveoverflowcom/vink/issues/327)). Ba ảnh: đăng nhập mobile tối, bút danh mobile sáng, đăng nhập desktop sáng. Đây là thiết kế, không phải ảnh trình duyệt hay bằng chứng phiên. Phần tài khoản đang hoạt động và Giao diện kế thừa Tôi R5; dùng [FloatingTonal](../../../packages/ui-system/shared/components.md) và [quy tắc phản hồi](../../design-system/state-and-feedback.md).
@@ -25,7 +24,7 @@ Trang `/toi` giữ rail/thanh dưới. Thứ tự đọc cũng là thứ tự fo
     #sign-in-email           Email → Gửi mã đăng nhập (Filled) → Dùng mật khẩu (Tonal, khóa)
     #sign-in-code            Mã → Đăng nhập → Gửi lại mã / Dùng email khác → Dùng mật khẩu
     #pen-name-form           chỉ khi máy chủ yêu cầu: Bút danh + trợ giúp → Lưu bút danh
-  Đã hoạt động               Email riêng tư chỉ đọc, mật khẩu, Bàn viết, đăng xuất
+  Đã hoạt động               Quyền riêng tư → Email chỉ đọc → Giao diện → Đăng xuất → Xóa tài khoản
 ```
 
 **Responsive.** Cột form căn giữa phần nội dung, tối đa 24rem, lề mobile 20px tại 390px.
@@ -66,9 +65,6 @@ Forced colors dùng màu hệ thống để nhận biết field và focus. Fille
 Spinner giữ chỗ trong nút đang gửi, có trạng thái truy cập. Lỗi tên đăng nhập, mật khẩu
 hoặc mã nằm tại trường; sai thông tin đăng nhập dùng một câu chung trong form. Thao tác chưa rõ
 kết quả có đường kiểm tra phiên/trạng thái. `Retry-After` có một dòng đếm ngược dưới nút, hết giờ không tự gửi.
-Enrollment không hỏi email; xác nhận yêu cầu gửi mã đã được ghi nhận và nêu hạn dùng. GET báo
-đã có mật khẩu thì chỉ hiện trạng thái, không suy tên đăng nhập. Thiếu phương thức ở deployment
-không gỡ các lựa chọn khác.
 
 **Interaction và accessibility.** `GuestAuth` dùng chung cho `/toi` và Reader. Nút Text và
 Tonal đổi mode tới đích xác định, đưa focus tới ô đầu. Các mode cùng một URL.

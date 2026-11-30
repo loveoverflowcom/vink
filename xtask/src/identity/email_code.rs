@@ -21,7 +21,7 @@ use serde_json::Value;
 use super::{Run, expect, request, sql};
 use crate::lifecycle;
 
-mod password_enrollment;
+mod password_cutover;
 
 /// One HTTP/1.1 exchange over loopback TCP: status, `Set-Cookie` pairs and body.
 struct Reply {

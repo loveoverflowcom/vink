@@ -788,14 +788,6 @@ pub struct PasswordCredentials {
 
 #[derive(Serialize)]
 #[cfg_attr(test, derive(Deserialize))]
-pub struct EnrollPasswordRequest {
-    pub code: String,
-    pub username: String,
-    pub password: String,
-}
-
-#[derive(Serialize)]
-#[cfg_attr(test, derive(Deserialize))]
 pub struct Registration {
     pub email: String,
     pub code: String,
@@ -807,12 +799,6 @@ pub struct Registration {
 pub struct VerifiedEmail {
     pub principal_id: String,
     pub verified_email: String,
-}
-
-/// Account status, never a receipt naming the credentials that were entered.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub struct PasswordEnrollmentStatus {
-    pub enrolled: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1477,11 +1463,6 @@ mod tests {
         let _: CompleteSignInRequest = round_trip("auth.complete.request.json");
         let _: Registration = round_trip("auth.register.request.json");
         let _: PasswordCredentials = round_trip("auth.login.request.json");
-        let _: EnrollPasswordRequest = round_trip("auth.enroll.request.json");
-        assert!(round_trip::<PasswordEnrollmentStatus>("auth.enroll.response.json").enrolled);
-        assert!(
-            !round_trip::<PasswordEnrollmentStatus>("auth.enroll.status.unenrolled.json").enrolled
-        );
         let _: ProvisionPrincipalRequest = round_trip("auth.principal.request.json");
         let created: ProvisionedPrincipal = round_trip("auth.principal.response.json");
         assert!(created.created);

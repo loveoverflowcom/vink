@@ -365,7 +365,7 @@ khai trên Identity (`vink-identity`) và App (`vink-app`):
 - Bảng `account_passwords` (FK `accounts`, username UNIQUE, password_hash, version) và `password_login_attempts` (throttling 10 lần sai / 15 phút).
 - Đăng nhập kiểm Argon2id với hash giả khi username không tồn tại. Với cùng đầu vào, cả hai nhánh
   thử cùng các dạng mật khẩu. Nhánh tương thích 10–128 byte cho phép dùng chính mật khẩu của hash
-  cũ trước NFKC. Đăng ký và thêm mật khẩu luôn áp dụng `O-12@r2`.
+  cũ trước NFKC. Đăng ký luôn áp dụng `O-12@r2`.
 - Identity contract v1: `POST /identity/v1/password/register` và `POST /identity/v1/password/sign-in`.
 - App HTTP v1 edge: `POST /api/v1/auth/register` và `POST /api/v1/auth/login`, rate limit theo mạng nguồn (`PASSWORD_REGISTER` 5/giờ, `PASSWORD_LOGIN` 15/15 phút) trong PostgreSQL, phát cookie `__Host-vink_session`, thu hồi phiên cũ.
 - `VINK_AUTH_SIGN_IN` vẫn mặc định `disabled` trong production. [Auth Web](web-authentication.md)
@@ -377,37 +377,11 @@ Identity cấp challenge riêng cho đăng ký bằng mật khẩu khi có cả 
 
 PostgreSQL giữ bảng một-một `account_emails`. Khóa ngoại hoãn đến commit yêu cầu mỗi subject đang tồn tại có địa chỉ và mỗi subject retired có receipt. Khóa ngoại ngược chặn gắn lại email cho tombstone. Đình chỉ và disable không phải retirement. [Quy trình cutover](authentication-operations.md#cutover-email-bắt-buộc-607).
 
-### Thêm mật khẩu vào tài khoản mã email
+### Bỏ thêm mật khẩu sau đăng nhập (#703)
 
-Mức triển khai là `persistence-api`. Một tài khoản dùng cả mã email và mật khẩu qua cùng
-`(authority, subject)`. Cả hai phát phiên opaque thuộc tài khoản đó. Binding, bút danh và quyền
-đối với tác phẩm, nháp và bình luận tiếp tục do App quyết định theo principal đã có.
+[#168](https://github.com/loveoverflowcom/vink/pull/168) và [#178](https://github.com/loveoverflowcom/vink/pull/178) từng cho phép người dùng mã email thêm cách đăng nhập vào cùng subject. [#703](https://github.com/loveoverflowcom/vink/issues/703) bỏ luồng này để giản lược Tài khoản và chi phí duy trì proof. Đăng ký vẫn xác minh email theo [#607](https://github.com/loveoverflowcom/vink/issues/607). Trường nhập Auth R5 theo [#699](https://github.com/loveoverflowcom/vink/issues/699) giữ nguyên.
 
-- App cho phép phiên hợp lệ ở trạng thái `active` hoặc `needs_principal`. App đọc đình chỉ trước
-  khi gọi Identity và các quyền nghiệp vụ tiếp tục chịu kiểm tra đình chỉ của App. Identity kiểm
-  tài khoản và phiên tại điểm ghi. Hai owner dùng database riêng. App không khóa transaction
-  xuyên RPC.
-- Identity gửi mã tới địa chỉ đã xác minh của tài khoản. Mã chỉ dành cho enrollment, gắn với
-  tài khoản và phiên đã yêu cầu, hết hạn sau 10 phút và đóng sau năm lần sai. Thay địa chỉ làm
-  đóng các proof đã phát. Luồng giả định hộp thư xác minh do người dùng kiểm soát và chỉ tiến
-  trình App được ủy quyền gọi Unix socket. Đổi email qua API riêng của Identity vẫn nằm ngoài
-  giao diện công khai.
-- Identity chạy tối đa bốn phép băm hoặc kiểm hash Argon2id đồng thời trong mỗi tiến trình. Các
-  phép này chạy ngoài transaction và dùng chung giới hạn cho đăng ký, đăng nhập và thêm mật khẩu.
-- Identity khóa account → session → challenge, kiểm hạn phiên sau khi lấy khóa và kiểm lại hạn
-  phiên/mã sau khi chờ UNIQUE username. Ghi credential và tiêu thụ mã là một transaction.
-  Username trùng hoặc lỗi trước commit làm rollback credential và proof. Logout/disable thắng trước
-  khóa thì enrollment bị từ chối. Credential mới không cấp lại phiên hay quyền đã bị thu hồi.
-- Đọc lại `GET /api/v1/auth/password/enroll` sau khi mất phản hồi. API chỉ trả boolean của phiên
-  hiện tại. Đăng ký mới trả `409 already_signed_in` nếu đã có phiên, kể cả khi tài khoản chưa
-  có principal.
-- Migration Identity `20261114000000` mở thêm mục đích của challenge/outbox và gắn khóa ngoại tới
-  phiên. Rollback schema được kiểm trong PostgreSQL, xóa challenge enrollment và delivery đi
-  kèm, giữ username và hash đã thêm. Nếu quay về binary tại `develop@0ac1133`, RPC mật khẩu của
-  binary đó vẫn giới hạn đầu vào 256 byte. Đăng nhập bằng mã email vẫn dùng cùng tài khoản.
-  Chi tiết hợp đồng nằm trong
-  [Identity RPC](../../../services/vink-identity/contracts/rpc/v1/README.md#password-enrollment) và
-  [App HTTP](../../../services/vink-app/contracts/http/v1/README.md#sign-in-d-05).
+**Chuyển phiên bản và phục hồi.** Dừng nhận traffic trên App và Identity, chờ mọi request và worker gửi thư cũ kết thúc trước migration. Thư đã giao cho nhà cung cấp có thể đến muộn. Migration Identity `20261209000000` xóa challenge riêng của Enrollment cùng delivery liên quan, bỏ cột binding phiên riêng và giới hạn purpose ở cả hai bảng. Credential, phiên, email và dữ liệu App giữ nguyên. Khi khôi phục backup cũ, giữ dịch vụ và worker dừng, áp đầy đủ migration, kiểm schema hiện hành rồi mới chạy binary mới. Không chạy binary cũ trên bản khôi phục chưa qua cutover.
 
 ## Nguồn (truy cập 07/11/2026)
 

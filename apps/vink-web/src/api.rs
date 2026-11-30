@@ -262,34 +262,6 @@ pub(crate) async fn account_deletion<T: serde::de::DeserializeOwned>(
 }
 
 #[cfg(feature = "browser")]
-const ENROLL_PASSWORD: &str = "/api/v1/auth/password/enroll";
-
-#[cfg(feature = "browser")]
-pub(crate) async fn request_enrollment_code()
--> Result<crate::contract::ChallengeSent, crate::session::AuthError> {
-    http::auth::<(), _>(
-        "POST",
-        "/api/v1/auth/password/enroll/challenges",
-        &[202],
-        None,
-    )
-    .await
-}
-
-#[cfg(feature = "browser")]
-pub(crate) async fn enroll_password(
-    proof: crate::contract::EnrollPasswordRequest,
-) -> Result<crate::contract::PasswordEnrollmentStatus, crate::session::AuthError> {
-    http::auth("POST", ENROLL_PASSWORD, &[200], Some(&proof)).await
-}
-
-#[cfg(feature = "browser")]
-pub(crate) async fn password_enrollment_status()
--> Result<crate::contract::PasswordEnrollmentStatus, crate::session::AuthError> {
-    http::auth::<(), _>("GET", ENROLL_PASSWORD, &[200], None).await
-}
-
-#[cfg(feature = "browser")]
 pub(crate) async fn verified_email()
 -> Result<crate::contract::VerifiedEmail, crate::session::AuthError> {
     http::auth::<(), _>("GET", "/api/v1/auth/email", &[200], None).await

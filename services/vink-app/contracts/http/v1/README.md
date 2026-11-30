@@ -567,7 +567,7 @@ three tags). Every response of these routes, success or error, carries `Cache-Co
 
 The App facade for native email-code and password authentication is governed by
 [D-05](../../../../../docs/domains/accounts/authentication-authority.md), which is Provisional. In the production
-profile, sign-in, registration, password enrollment and verified email reads answer `501 authority_not_configured`
+profile, sign-in, registration and verified email reads answer `501 authority_not_configured`
 until `VINK_AUTH_SIGN_IN=enabled`. The local profile defaults to enabled. Session reads and
 logout work independently of that switch. Identity queues codes on `202` and delivers them
 asynchronously. [Web `/toi`](../../../../../docs/domains/accounts/web-authentication.md) uses the password routes
@@ -583,9 +583,6 @@ the session credential: they travel only in `__Host-` cookies (`Path=/; Secure; 
 | `POST /api/v1/auth/password/register/challenges` with `{email}` | `202 {expires_at}` and private `__Host-vink_register` proof cookie | `403`, `409 already_signed_in`, `422`, `429`, `501`, `503` | [response](fixtures/auth.challenge.response.json) |
 | `POST /api/v1/auth/register` or `/api/v1/auth/password/register` `{email, code, username, password}` | `200 {state: "needs_principal"}` + session cookie | `403`, `422 validation_failed`, `409 username_taken` or `already_signed_in`, `429 rate_limited`, `501`, `503` | [request](fixtures/auth.register.request.json), [response](fixtures/auth.session.needs_principal.json), [already signed in](fixtures/error.already_signed_in.json) |
 | `POST /api/v1/auth/login` or `/api/v1/auth/password/login` `{username, password}` | `200 {state}` (`needs_principal` or `active` + `principal_id`) + `Set-Cookie: __Host-vink_session=…; SameSite=Lax` | `401 invalid_credentials`, `403`, `422 validation_failed`, `429 rate_limited`, `501`, `503` | [request](fixtures/auth.login.request.json), [needs principal](fixtures/auth.session.needs_principal.json), [active](fixtures/auth.session.active.json) |
-| `POST /api/v1/auth/password/enroll/challenges` with a session and empty body | `202 {expires_at}` + `Set-Cookie: __Host-vink_enroll=…; SameSite=Strict` | `401`, `403`, `409 already_enrolled`, `422`, `429`, `501`, `503` | [response](fixtures/auth.challenge.response.json), [already enrolled](fixtures/error.already_enrolled.json) |
-| `POST /api/v1/auth/password/enroll` with the same session, proof cookie and `{code, username, password}` | `200 {enrolled: true}`, proof cookie cleared | `401`, `403`, `409 challenge_closed`, `username_taken` or `already_enrolled`, `422 code_rejected` or `validation_failed`, `429`, `501`, `503` | [request](fixtures/auth.enroll.request.json), [response](fixtures/auth.enroll.response.json) |
-| `GET /api/v1/auth/password/enroll` with a session | `200 {enrolled}` | `401`, `403 principal_suspended` or `account_disabled`, `501`, `503` | [present](fixtures/auth.enroll.response.json), [absent](fixtures/auth.enroll.status.unenrolled.json) |
 | `GET /api/v1/auth/email` | `200 {principal_id, session_id, verified_email}` | `401`, `403`, `501`, `503` | Private, verified address of the active browser session. |
 | `GET /api/v1/auth/session` | `200 {state, principal_id?, account?}`: `anonymous`, `needs_principal`, `suspended` or `active`. For `active`, `account` is the `/auth/session/account` body from the same resolution (#492), so a page needs one read; it is absent when the account could not be read, and the client then reads `/auth/session/account` | `503` | [active with account](fixtures/auth.session.active_account.json), other shapes as above |
 | `GET /api/v1/auth/session/account` | `200 {principal_id, display_name, notification_scope?}` for the current active Vink principal, `Cache-Control: no-store`. [Notifications scope](notifications.md#21-hai-ranh-giới-xác-thực--bộ-nhớ-đệm-tách-biệt) | `401` without an active principal, `503` if the account cannot be read | [account](fixtures/auth.session.account.json) |
@@ -614,16 +611,7 @@ the session credential: they travel only in `__Host-` cookies (`Path=/; Secure; 
   again never leaves an orphaned session behind.
 - Registration is for guests. An active session supplied as a cookie or Bearer receives
   `409 already_signed_in`. The refusal creates no account and sends no `Set-Cookie`.
-- Enrollment accepts `needs_principal` and active accounts with a verified email. App suspension
-  yields `403 principal_suspended`. Identity accepts the mailed code only on the session that
-  requested it and keeps the session cookie and principal binding intact. `code_rejected` and
-  `username_taken` keep the proof cookie for another attempt. A missing or invalid proof cookie
-  returns `challenge_closed`. `challenge_closed` and `already_enrolled` clear the proof cookie.
-  On a lost response, use the GET readback. It reports the
-  signed-in account's state at the time of the read.
-- Enrollment counts five challenge requests and 15 completion requests per client network per
-  15 minutes. Identity applies its own mail ceilings and attempt limits. Auth request bodies are
-  bounded at 32 KiB. Password fields may contain at most 4096 bytes before NFKC normalization.
+- Auth request bodies are bounded at 32 KiB. Password fields may contain at most 4096 bytes before NFKC normalization.
 - Registration requires the proof cookie and the six-digit code sent to the submitted mailbox. A missing, expired, spent or mismatched proof cannot establish a session. Wrong codes return `422 code_rejected`. A taken username can be retried using the same valid proof. A successful registration creates a fresh subject and session with exactly one verified address. A verified address owned by another subject never transfers.
 - The private email read requires an active App principal and browser session. The address comes from Identity. The response carries `Cache-Control: no-store`.
 - End-user email change remains in the Identity contract. Profile and pen-name edits use the

@@ -7,8 +7,7 @@ production — các điều kiện còn mở nằm ở [ADR §9](authentication-
 
 Phạm vi `AUTH-PASSWORD-WEB-01`: mật khẩu là lựa chọn đầu trên `/toi`; khách có thể tạo
 tài khoản hoặc dùng mã email. Cả hai đi qua bút danh nếu máy chủ trả `needs_principal`.
-Tài khoản dùng mã email có thể thêm mật khẩu bằng mã xác minh mới và giữ nguyên bút danh,
-principal, bản nháp. Dùng [API Auth đã có](../../../services/vink-app/contracts/http/v1/README.md#sign-in-d-05).
+Tài khoản dùng mã email giữ nguyên bút danh, principal và bản nháp. Dùng [API Auth đã có](../../../services/vink-app/contracts/http/v1/README.md#sign-in-d-05).
 [Bố cục và tương tác](password-authentication-design.md) kế thừa trang Tôi.
 
 Đối soát tại base `7d9dc54f63a2b759cc5979007dd4f665fe0ec86f`; snapshot registry SHA-256
@@ -39,7 +38,7 @@ Quy tắc:
   vẫn là người cũ. Bàn viết, Publication, thảo luận và ghi nhận dùng cùng scope; phản hồi của
   thao tác riêng tư trước đó bị bỏ theo cơ chế của từng view.
 - **Vòng đời form và lượt ghi.** [AuthGate](../../../apps/vink-web/src/account/flow.rs) giữ một lượt
-  ghi trong tab cho cả đăng nhập, đăng ký, mã email, thêm mật khẩu, bút danh và đăng xuất.
+  ghi trong tab cho cả đăng nhập, đăng ký, mã email, bút danh và đăng xuất.
   Form đang gắn mới được nhận kết quả. Tín hiệu đổi phiên vô hiệu form kể cả `needs_principal`
   → `needs_principal`; đóng form không nhả lượt ghi. Bỏ kết quả UI không ngăn Set-Cookie, nên
   [adapter phiên](../../../apps/vink-web/src/account/browser.rs) đọc lại cookie thực tế khi một lượt
@@ -104,13 +103,8 @@ trong overlay đọc lại phần riêng và quyền, không tự làm rơi tran
 2. **Dùng mã email** giữ hai bước xin mã (`202`: yêu cầu được ghi nhận) và nhập mã. Hạn lấy từ
    `expires_at`; mã sai cho nhập lại, mã đóng yêu cầu xin mã mới. Hai phương thức độc lập.
 3. **Bút danh lần đầu.** Server trả `NeedsPrincipal` thì hiện form bút danh; `POST /auth/principal`
-   lặp lại trả cùng principal. Chỉ `Active` có lối vào Bàn viết và vùng thêm mật khẩu.
-4. **Thêm mật khẩu.** Đọc `GET /auth/password/enroll` khi mở vùng. Nếu chưa có, người dùng xin mã
-   qua POST không có body. Server chọn email đã xác minh và gắn proof với phiên yêu cầu. Mã sai
-   và trùng tên giữ proof; mã đóng yêu cầu mã mới. Thành công hoặc `already_enrolled` đọc lại trạng
-   thái, không đổi phiên. `403` chung chỉ nói thao tác không đủ điều kiện; khóa tài khoản và đình
-   chỉ có lý do riêng.
-5. **Đăng xuất** chỉ được xác nhận khi nhận `204` đúng hợp đồng. Nếu máy chủ không xác nhận,
+   lặp lại trả cùng principal. Chỉ `Active` có lối vào Bàn viết.
+4. **Đăng xuất** chỉ được xác nhận khi nhận `204` đúng hợp đồng. Nếu máy chủ không xác nhận,
    nút và thông báo thử lại vẫn hiện trong phiên còn hiệu lực; một lần đọc lại có thể cho thấy
    cookie đã đổi. Không báo thành công dựa trên lỗi hoặc timeout.
 
@@ -125,18 +119,9 @@ kể cả khi đổi form; `501 authority_not_configured` chỉ áp dụng cho p
   phiên hoặc chuyển sang đăng nhập với tên vừa chọn; không lặp POST tự động.
 - **Đăng nhập mất ACK:** đọc lại phiên; nếu vẫn là khách, người dùng có thể chủ động thử lại sau
   đối soát. Sai mật khẩu không đi qua đường này.
-- **Thêm mật khẩu mất ACK:** đọc lại cờ `enrolled`. `true` chỉ xác nhận tài khoản hiện có
-  credential, không xác nhận username/password vừa gửi. `false` chỉ nói tại thời điểm đọc;
-  người dùng có thể kiểm tra lại hoặc bắt đầu lại bằng mã mới, không replay proof cũ.
 - Lỗi cho phép sửa tại chỗ giữ dữ liệu trong form đang mở. Đổi mode, đóng disclosure, rời trang,
   thành công hoặc đổi phiên thì hủy form tương ứng.
 
-Ba lựa chọn kỹ thuật: giữ một vùng Tài khoản với form tách nhỏ; đặt enrollment sau bút danh để
-đủ ngữ cảnh UI (backend vẫn hỗ trợ cả phiên chưa có principal); mở rộng TextField Leptos với
-input native và nút hiện/ẩn. Không thêm route, đổi schema hoặc bổ sung renderer CMP. PR #176
-đã có trong base: chỉ chạm section Auth ở API/contract/runner/feature-map; không sửa editor hay
-luồng Publication. Consumer Publication tiếp tục nhận cùng dạng `Session::scope` với quy tắc
-generation ở trên.
 
 ## 4. Chữ đã gõ và tách dữ liệu giữa tài khoản
 
@@ -189,7 +174,7 @@ dùng cỡ chữ mặc định 100%, fixture cho CSS 150% của Product và stre
 Nguồn của nhóm hành động là `GuestAuth` và [Button](../../../packages/ui-system/leptos/src/action.rs).
 CSS Auth giới hạn hình học trong `.vk-auth-entry`; Filled, Tonal, Text và focus dùng recipe chung.
 R5 [#605](https://github.com/loveoverflowcom/vink/issues/605) chọn biến thể `AuthTonal` của
-TextField cho Tôi, Reader, thêm mật khẩu, email và luồng xóa chuyên biệt. Cặp nền/chữ được xác
+TextField cho Tôi, Reader, email và luồng xóa chuyên biệt. Cặp nền/chữ được xác
 định ở recipe chung để nhận biết field trên cả nền trang lẫn dialog. Chỉnh hồ sơ và các caller
 ngoài Auth vẫn dùng `FloatingTonal` hoặc variant hiện có. Reader giữ native `dialog` với CSS sheet.
 Điểm vào xóa Active thuộc Cài đặt. Hồ sơ đã đăng xuất và bị đình chỉ dùng liên kết hỗ trợ.
@@ -217,8 +202,8 @@ password; trình duyệt chưa có phase riêng cho mode đó.
 | AC | Cách kiểm và ranh giới |
 |---|---|
 | 01–02 | Chrome: đăng ký, bút danh, tạo/lưu/reload nháp; login giữ principal và nháp; sai mật khẩu là lỗi chung, không đọc lại phiên; `503` đăng xuất được dựng, `204` là thật |
-| 03–04 | Chrome: nháp có trước enrollment, OTP sai và trùng tên giữ proof, đăng nhập lại đọc được nháp; cookie không đổi trong enrollment; nháp người khác trả `404`. Lane `postgres`: cùng subject qua hai phương thức, guard `already_signed_in`, quyền, expiry/reuse/wrong purpose, logout/disable, giao dịch cạnh tranh |
-| 05–06 | Chrome: giữ và thả phản hồi login thật sau đổi mode, đăng ký/login/enrollment mất ACK sau khi App đã xử lý, và logout/login cùng principal ở tab khác với GET credential trả muộn. Ca đăng ký không có cookie dọn cookie thử ở CDP để mô phỏng đúng ranh giới; không thay kết quả ghi bằng response giả. Hồi quy mã email giữ thêm ca A → B và nháp riêng |
+| 03–04 | Chrome: đọc lại nháp của tài khoản mã email, xác nhận Cài đặt sạch trên cả hai loại tài khoản; nháp người khác trả `404`. Lane `postgres`: cùng subject qua hai phương thức, guard `already_signed_in`, quyền, expiry/reuse/wrong purpose, logout/disable, giao dịch cạnh tranh |
+| 05–06 | Chrome: giữ và thả phản hồi login thật sau đổi mode, đăng ký/login mất ACK sau khi App đã xử lý, và logout/login cùng principal ở tab khác. Ca đăng ký không có cookie dọn cookie thử ở CDP để mô phỏng đúng ranh giới; không thay kết quả ghi bằng response giả. Hồi quy mã email giữ thêm ca A → B và nháp riêng |
 | 07–09 | Chrome: giá trị DOM không có sự kiện input, NFC/NFD, ký tự bổ sung, khoảng trắng, reveal/keyboard/IME mô phỏng; fixture và unit cho lỗi/đối soát; `429` thật trong phase email, `429` dựng cho nút mật khẩu. Lane `postgres` kiểm Unicode, raw byte cap, legacy hash, Origin/cookie/no-store và không log secret |
 | 10 | Chrome: bàn phím và reduced motion; ma trận 320/390/1280 CSS px × sáng/tối × chữ gốc 100/200%; xem báo cáo chạy và ảnh local trong `target/verify-web/screenshots` |
 

@@ -300,10 +300,8 @@ a {
 .vk-account-setting-action { inline-size: 100%; }
 .vk-account-setting-label,
 .vk-account-setting-action .vk-ui-button__label { flex: 1 1 0; min-inline-size: 0; }
-#password-credential .vk-ui-button__label { display: flex; justify-content: space-between; gap: var(--vk-space-2); }
 .vk-account-setting-chevron { display: inline-flex; align-self: center; flex: none; }
 .vk-account-setting-link .vk-account-setting-chevron { rotate: -90deg; }
-#password-credential[aria-expanded="true"] .vk-account-setting-chevron { rotate: 180deg; }
 .vk-account-setting-action > .vk-ui-button[data-state="disabled"] { color: var(--vk-disabled-content); }
 .vk-account-setting-action > .vk-ui-button[data-state="disabled"] .vk-ui-icon { color: inherit; }
 .vk-account-setting .vk-account-form { margin-block-start: var(--vk-space-2); }

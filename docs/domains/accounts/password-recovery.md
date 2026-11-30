@@ -4,7 +4,7 @@
 
 ## 1. Phạm vi, trạng thái và nguồn
 
-**Hiện trạng #329.** Identity đã có thao tác cấp proof riêng `reset_password` ở tầng PostgreSQL cho fixture. Chỉ tài khoản đang hoạt động có mật khẩu nhận thư qua outbox. Proof lưu phiên bản mật khẩu, thế hệ email và verifier của handle. Gửi lại với đúng handle đóng yêu cầu cũ và hủy thư chưa gửi. Fixture PostgreSQL đã kiểm thay hash, tăng version, thu hồi mọi phiên và đọc receipt theo operation. Fixture App API có ba thao tác cấp mã, xác nhận và đọc receipt tại `/api/v1/auth/password/reset/{challenges,complete,status}`. Web dùng cùng form Auth R5 tại `/toi` và Reader. App và Identity mặc định đóng các thao tác này. [O-11@r3](../../decisions/proposals/account/O-11.r3.toml) đề xuất chính sách phiên này và đang chờ duyệt.
+**Hiện trạng #329 và #703.** Tài khoản chỉ dùng mã email tiếp tục dùng mã. Reset không cấp mật khẩu đầu tiên.  Identity đã có thao tác cấp proof riêng `reset_password` ở tầng PostgreSQL cho fixture. Chỉ tài khoản đang hoạt động có mật khẩu nhận thư qua outbox. Proof lưu phiên bản mật khẩu, thế hệ email và verifier của handle. Gửi lại với đúng handle đóng yêu cầu cũ và hủy thư chưa gửi. Fixture PostgreSQL đã kiểm thay hash, tăng version, thu hồi mọi phiên và đọc receipt theo operation. Fixture App API có ba thao tác cấp mã, xác nhận và đọc receipt tại `/api/v1/auth/password/reset/{challenges,complete,status}`. Web dùng cùng form Auth R5 tại `/toi` và Reader. App và Identity mặc định đóng các thao tác này. [O-11@r3](../../decisions/proposals/account/O-11.r3.toml) đề xuất chính sách phiên này và đang chờ duyệt.
 
 Phần dưới ghi lại snapshot đặc tả #181. Lát `AUTH-RECOVERY-SPEC-01` chỉ đặc tả Web → App → Identity. Không thêm route, schema, UI hay
 quyền khôi phục trong runtime; không mở production. Chủ sản phẩm xác nhận ngày 13/11/2026:
@@ -14,7 +14,7 @@ quyền khôi phục trong runtime; không mở production. Chủ sản phẩm x
 | --- | --- |
 | Sản phẩm | Kênh email và luồng riêng đã được xác nhận ở issue; chi tiết dưới đây là proposal chưa duyệt |
 | Quyết định | `O-11@r1` vẫn `OPEN`; [O-11@r2](../../decisions/proposals/account/O-11.r2.toml) `PENDING`, không có signoff; `D-05@r1` vẫn `PROVISIONAL` |
-| Triển khai | Recovery và gắn email cho tài khoản mật khẩu: `NOT_IMPLEMENTED`; password login/enrollment đã có |
+| Triển khai | Snapshot #181 trước #329 và #703. Hiện trạng fixture và gate ở đầu trang |
 | Bằng chứng | Trace source tại `4c78601b9f4d1361d9faf9dc0d2be290978e54d4`; kiểm tài liệu/registry, không tuyên bố runtime PASS |
 
 <!-- vdr: active O-11@r1 -->
@@ -33,21 +33,12 @@ Chỉ `decision signoff` với lời chủ sản phẩm cho đúng revision/hash
 
 ## 2. Hiện trạng tại snapshot lịch sử của #181
 
-- [`AccountStore::register_password`](../../../services/vink-identity/src/accounts.rs) tạo `accounts`
-  + `account_passwords` + session cùng transaction, **không tạo `account_emails`**. Đăng ký không
-  hỏi email. Đăng nhập email có thể tìm/tạo một tài khoản khác; nhập cùng bút danh không gộp account.
 - Đăng nhập email: `start_sign_in` → challenge/outbox → `complete_sign_in` tiêu thụ code, tìm/tạo
   account theo địa chỉ và phát session. Nó không được dùng làm reset hay chứng minh email thuộc
   tài khoản username đang muốn lấy lại.
-- Enrollment: phiên hiện tại → `start_password_enrollment` chọn email đã xác minh của account →
-  `enroll_password` khóa account/session/challenge và chèn credential. Purpose `enroll_password`
-  và issuing session tách khỏi `sign_in`; trùng username không tiêu thụ proof. Đây không phải recovery.
 - Identity có `email-change/*` riêng tư trong [contract RPC](../../../services/vink-identity/contracts/rpc/v1/README.md).
   `complete_email_change` chỉ `UPDATE account_emails`; không chèn hàng đầu tiên và App/Web chưa có
   đường gắn email. Không tái dùng nguyên thao tác này cho tài khoản password-only rồi báo đã gắn.
-- [App Auth](../../../services/vink-app/src/http/auth.rs) không có route recovery; cookie
-  `__Host-vink_sign_in`/`__Host-vink_enroll` phục vụ hai purpose khác. [Mail purpose](../../../services/vink-identity/src/mail.rs)
-  có `SignIn`, `ChangeEmail`, `EnrollPassword`, không có recovery. Không chỉ thay nhãn mail.
 - [SessionOwner](../../../apps/vink-web/src/session.rs) và [AuthGate](../../../apps/vink-web/src/account/flow.rs)
   giữ generation và lượt ghi; giữ chữ cho cùng principal, không chuyển draft/receipt giữa người.
   Account mapping của App vẫn là `(authority, subject)` → principal; email/username không là ID.
@@ -74,7 +65,7 @@ hộp thư; quy trình phục hồi thủ công nếu cần phải được thi�
 | Tên sản phẩm | Owner/khái niệm đề xuất | Ranh giới |
 | --- | --- | --- |
 | Email khôi phục đã xác minh | `account_emails` + email generation | Không phải username hay bút danh; chỉ account đúng proof có quyền gắn |
-| Mã đặt lại | purpose đề xuất `reset_password` | Không đổi thành `sign_in`, `enroll_password`, `change_email` |
+| Mã đặt lại | purpose đề xuất `reset_password` | Không đổi thành `sign_in`, `register_password`, `change_email` |
 | Yêu cầu đang chờ | challenge + secret handle + credential/email version tại issuance | ID không đủ quyền; code và handle phải cùng request |
 | Đặt lại đã hoàn tất | receipt hẹp gắn challenge/operation ID | Không là session, không chứng minh mật khẩu vẫn hiện hành sau lần thay đổi khác |
 
@@ -89,7 +80,7 @@ hộp thư; quy trình phục hồi thủ công nếu cần phải được thi�
 Fresh password reauthentication là proof ngắn hạn ràng buộc phiên/credential version, không chỉ cờ
 ở Web. Luồng attach cũng cần chống account khác đang dùng email: trả cùng câu không tiết lộ
 chủ sở hữu, unique constraint quyết định; không tạo account mới nếu address xung đột. Tài khoản
-mã email hiện có đã có verified email; không tự thêm credential nếu chưa có password (dùng enrollment).
+mã email hiện có đã có verified email; không tự thêm credential nếu chưa có password.
 Email attach/change và policy revoke là dependency **chưa triển khai**, không được trình bày như sẵn có.
 
 ## 5. State, transaction và hai request đồng thời
@@ -111,11 +102,11 @@ Các trần cụ thể phải cấu hình và đo ở implementation, không đ�
 | Hai lần gửi mã đồng thời | Serialize throttles và resend của cùng handle; các request độc lập có thể cùng hiệu lực trên cùng credential generation. UI gắn code với đúng handle, không khẳng định thư đến cuối là request hiện tại. Không có global latest-request gate cho phép người lạ vô hiệu mã đang dùng |
 | Hai lần reset cùng request | Một transaction thắng; request còn lại đóng, không thay hash lần hai |
 | Hai request reset khác nhau | Cùng credential generation: completion đầu tiên thắng và tăng version, completion còn lại bị từ chối dưới lock. Không để hai reset nối tiếp ghi đè bằng proof cùng generation |
-| Reset đua với login/enrollment/email change/disable | Dùng cùng lock order/account fence với owner hiện có. Login phải recheck credential version sau verify để hash cũ không phát session sau reset. Disable thắng thì reset không cấp quyền; email change invalidates proof dù đổi lại cùng address |
+| Reset đua với login/email change/disable | Dùng cùng lock order/account fence với owner hiện có. Login phải recheck credential version sau verify để hash cũ không phát session sau reset. Disable thắng thì reset không cấp quyền; email change invalidates proof dù đổi lại cùng address |
 | Commit/rollback/crash | Consume, hash/version, revoke và receipt cùng Identity DB transaction; lỗi rollback giữ credential cũ. Không báo hoàn tất nếu transaction chưa xác nhận |
 
 Theo phương án phiên A: revoke mọi session Identity cùng transaction, không phát cookie phiên mới;
-đóng reset/enrollment proof liên quan và ngăn **mọi** sign-in code được phát trước reset tái tạo
+đóng reset proof liên quan và ngăn **mọi** sign-in code được phát trước reset tái tạo
 phiên sau reset bằng invalidation/generation fence. Không xóa principal hoặc quyền nội dung.
 App không có transaction xuyên hai DB: yêu cầu riêng tư tiếp theo xác minh Identity và server
 standing/commit fence hiện hữu; mô tả rõ write đã được chấp nhận trước reset có thể hoàn tất,
@@ -123,7 +114,7 @@ không hứa reset rollback những write đang chạy. **Delta bắt buộc c�
 `complete_sign_in` hiện khóa challenge trước rồi tìm/tạo account và phát phiên, chưa lấy account
 fence theo thứ tự reset ở trên. Implementation phải thiết kế lại lookup → account lock → challenge
 recheck cho account đã tồn tại (giữ đường provisioning mới đúng đắn), không chỉ thêm reset route.
-Kiểm transaction sign-in/disable/email-change/enrollment không đảo lock gây deadlock; sau chờ phải
+Kiểm transaction sign-in/disable/email-change không đảo lock gây deadlock; sau chờ phải
 kiểm generation/expiry lại trước issue session. Consumer Web dùng SessionOwner để refresh và
 loại private projection; không tự reset editor hoặc copy draft sang người khác.
 

@@ -21,10 +21,8 @@ use sqlx::PgPool;
 use crate::authority::{Authority, AuthorityError, Method, subject};
 use crate::contract::{
     CONTRACT, Capabilities, ChallengeIssued, ChallengeRejection, ContractError,
-    CredentialRejection, EmailChangeChallengeRequest, EmailChangeCompleteRequest,
-    EmailChangeResponse, EnrollPasswordRejection, EnrollPasswordRequest, EnrollPasswordResponse,
-    IssuedSession, MAX_BODY_BYTES, MAX_PASSWORD_BODY_BYTES, Operations,
-    PasswordEnrollmentSessionRequest, PasswordEnrollmentStatus, RegisterPasswordRejection,
+    EmailChangeChallengeRequest, EmailChangeCompleteRequest, EmailChangeResponse, IssuedSession,
+    MAX_BODY_BYTES, MAX_PASSWORD_BODY_BYTES, Operations, RegisterPasswordRejection,
     RegisterPasswordRequest, RegisterPasswordResponse, RevokeSessionRequest, RevokeSessionResponse,
     SignInChallengeRequest, SignInCompleteRequest, SignInPasswordRejection, SignInPasswordRequest,
     SignInPasswordResponse, SignInResponse, VerifiedEmail, VerifyCredentialRequest,
@@ -32,8 +30,8 @@ use crate::contract::{
 use crate::delivery;
 use crate::email_code::{ChallengeHandle, Code, EmailAddress};
 use crate::outcome::{
-    ChallengeOutcome, EmailChangeOutcome, EmailChangeStart, EnrollmentOutcome, EnrollmentRejection,
-    EnrollmentStart, NewSession, PasswordRegistrationError, PasswordSignInRejection, SignInOutcome,
+    ChallengeOutcome, EmailChangeOutcome, EmailChangeStart, NewSession, PasswordRegistrationError,
+    PasswordSignInRejection, SignInOutcome,
 };
 use crate::password::{Password, Username};
 use crate::persistence::{SchemaState, role_is_privileged, schema_state};
@@ -49,12 +47,6 @@ pub(crate) const DEADLINE: Duration = Duration::from_secs(2);
 pub(crate) const WRITE_DEADLINE: Duration = Duration::from_secs(5);
 
 fn writes(path: &str) -> bool {
-    if matches!(
-        path,
-        "/identity/v1/password/enroll/status" | "/identity/v1/email/verified"
-    ) {
-        return false;
-    }
     [
         "/identity/v1/sign-in/",
         "/identity/v1/sessions/",
@@ -153,10 +145,9 @@ impl IntoResponse for ContractError {
             | Self::InvalidCode => StatusCode::UNPROCESSABLE_ENTITY,
             Self::RateLimited => StatusCode::TOO_MANY_REQUESTS,
             Self::CredentialRejected => StatusCode::FORBIDDEN,
-            Self::AddressUnavailable
-            | Self::UsernameTaken
-            | Self::AlreadyEnrolled
-            | Self::ChallengeClosed => StatusCode::CONFLICT,
+            Self::AddressUnavailable | Self::UsernameTaken | Self::ChallengeClosed => {
+                StatusCode::CONFLICT
+            }
             Self::AccountDisabled => StatusCode::FORBIDDEN,
         };
         (status, Json(self.envelope())).into_response()
@@ -194,15 +185,6 @@ pub fn router(state: IdentityState) -> Router {
         .route("/identity/v1/password/reset/status", post(recovery::status))
         .route("/identity/v1/password/register", post(register_password))
         .route("/identity/v1/password/sign-in", post(sign_in_password))
-        .route(
-            "/identity/v1/password/enroll/challenges",
-            post(enroll_password_challenge),
-        )
-        .route("/identity/v1/password/enroll", post(enroll_password))
-        .route(
-            "/identity/v1/password/enroll/status",
-            post(password_enrollment_status),
-        )
         .route(
             "/identity/v1/account-deletion/challenges",
             post(deletion::start),
@@ -288,7 +270,7 @@ async fn capabilities(State(state): State<IdentityState>) -> Json<Capabilities> 
     let authority = &state.inner.authority;
     let sessions = authority.availability(Method::Sessions);
     let email_code = authority.availability(Method::EmailCode);
-    let enrollment = authority.availability(Method::Enrollment);
+    let registration = authority.availability(Method::EmailCodeAndPassword);
     Json(Capabilities {
         contract: CONTRACT.into(),
         authority: sessions,
@@ -297,9 +279,8 @@ async fn capabilities(State(state): State<IdentityState>) -> Json<Capabilities> 
             sign_in: email_code,
             revoke_session: sessions,
             email_change: email_code,
-            register_password: enrollment,
+            register_password: registration,
             sign_in_password: authority.availability(Method::Password),
-            enroll_password: enrollment,
         },
     })
 }
@@ -526,7 +507,7 @@ async fn register_password(
     let request: RegisterPasswordRequest =
         read_json_with_limit(body, MAX_PASSWORD_BODY_BYTES).await?;
     let authority = &state.inner.authority;
-    authority.require(Method::Enrollment)?;
+    authority.require(Method::EmailCodeAndPassword)?;
     let address = EmailAddress::parse(request.email.expose()).ok_or(ContractError::InvalidEmail)?;
     let handle =
         ChallengeHandle::parse(request.challenge.expose()).ok_or(ContractError::ChallengeClosed)?;
@@ -606,101 +587,6 @@ async fn sign_in_password(
             Err(ContractError::RateLimited)
         }
     }
-}
-
-/// Issues the code that proves control of the session account's own verified address before a
-/// username/password is added. The account is the session's; no address or account is accepted.
-async fn enroll_password_challenge(
-    State(state): State<IdentityState>,
-    body: Body,
-) -> Result<Response, ContractError> {
-    let request: PasswordEnrollmentSessionRequest = read_json(body).await?;
-    match state
-        .inner
-        .authority
-        .start_password_enrollment(request.credential.expose())
-        .await?
-    {
-        EnrollmentStart::Issued(ChallengeOutcome::Issued { handle, expires_at }) => {
-            Ok(issued(&handle, expires_at))
-        }
-        EnrollmentStart::Issued(ChallengeOutcome::RateLimited(throttle)) => {
-            tracing::warn!(
-                throttle = throttle.label(),
-                "enrollment code refused: throttle"
-            );
-            Err(ContractError::RateLimited)
-        }
-        EnrollmentStart::AlreadyEnrolled => Err(ContractError::AlreadyEnrolled),
-        EnrollmentStart::NoVerifiedAddress => Err(ContractError::AddressUnavailable),
-        EnrollmentStart::AccountDisabled => Err(ContractError::AccountDisabled),
-        EnrollmentStart::CredentialRejected => Err(ContractError::CredentialRejected),
-    }
-}
-
-async fn password_enrollment_status(
-    State(state): State<IdentityState>,
-    body: Body,
-) -> Result<Json<PasswordEnrollmentStatus>, ContractError> {
-    let request: PasswordEnrollmentSessionRequest = read_json(body).await?;
-    match state
-        .inner
-        .authority
-        .password_enrollment_status(request.credential.expose())
-        .await?
-    {
-        Ok(enrolled) => Ok(Json(PasswordEnrollmentStatus { enrolled })),
-        Err(CredentialRejection::AccountDisabled) => Err(ContractError::AccountDisabled),
-        Err(_) => Err(ContractError::CredentialRejected),
-    }
-}
-
-/// Adds a username/password to the session's account. The request is parsed here and the
-/// authority hashes the password before its transaction. Nothing about the account, session or
-/// subject appears in the answer.
-async fn enroll_password(
-    State(state): State<IdentityState>,
-    body: Body,
-) -> Result<Json<EnrollPasswordResponse>, ContractError> {
-    let request: EnrollPasswordRequest =
-        read_json_with_limit(body, MAX_PASSWORD_BODY_BYTES).await?;
-    let authority = &state.inner.authority;
-    authority.require(Method::Enrollment)?;
-    let code = Code::parse(request.code.expose()).ok_or(ContractError::MalformedRequest)?;
-    let Some(handle) = ChallengeHandle::parse(request.challenge.expose()) else {
-        return Ok(Json(EnrollPasswordResponse::Rejected {
-            reason: EnrollPasswordRejection::ChallengeClosed,
-        }));
-    };
-    let username =
-        Username::parse(request.username.expose()).map_err(|_| ContractError::InvalidUsername)?;
-    let password =
-        Password::parse(request.password.expose()).map_err(|_| ContractError::InvalidPassword)?;
-    let outcome = authority
-        .enroll_password(
-            request.credential.expose(),
-            &handle,
-            &code,
-            &username,
-            password,
-        )
-        .await?;
-    Ok(Json(match outcome {
-        EnrollmentOutcome::Enrolled => {
-            tracing::info!("password credential enrolled on an existing account");
-            EnrollPasswordResponse::Enrolled
-        }
-        EnrollmentOutcome::Rejected(reason) => EnrollPasswordResponse::Rejected {
-            reason: match reason {
-                EnrollmentRejection::InvalidCode => EnrollPasswordRejection::InvalidCode,
-                EnrollmentRejection::ChallengeClosed => EnrollPasswordRejection::ChallengeClosed,
-                EnrollmentRejection::UsernameTaken => EnrollPasswordRejection::UsernameTaken,
-                EnrollmentRejection::AlreadyEnrolled => EnrollPasswordRejection::AlreadyEnrolled,
-                EnrollmentRejection::AccountDisabled => EnrollPasswordRejection::AccountDisabled,
-            },
-        },
-        EnrollmentOutcome::CredentialRejected => return Err(ContractError::CredentialRejected),
-    }))
 }
 
 /// Any other path under `/identity/`: a known version without such an operation, or an
@@ -1060,7 +946,6 @@ mod tests {
             ContractError::InvalidUsername,
             ContractError::InvalidPassword,
             ContractError::UsernameTaken,
-            ContractError::AlreadyEnrolled,
             ContractError::AccountDisabled,
         ] {
             let name = format!("error.{}.json", error.code());
@@ -1154,14 +1039,6 @@ mod tests {
                 (
                     "/identity/v1/password/sign-in",
                     r#"{"username":"test_user","password":"valid_pass_123"}"#,
-                ),
-                (
-                    "/identity/v1/password/enroll/challenges",
-                    r#"{"credential":"x"}"#,
-                ),
-                (
-                    "/identity/v1/password/enroll",
-                    r#"{"credential":"x","challenge":"x","code":"123456","username":"test_user","password":"valid_pass_123"}"#,
                 ),
             ] {
                 let (status, answer) = send(&router, post(path, body)).await;
@@ -1346,7 +1223,7 @@ mod tests {
             (
                 "verify.rejected.revoked.json",
                 serde_json::to_value(VerifyCredentialResponse::Rejected {
-                    reason: Some(CredentialRejection::Revoked),
+                    reason: Some(crate::contract::CredentialRejection::Revoked),
                 })
                 .unwrap(),
             ),
@@ -1456,7 +1333,6 @@ mod tests {
                         email_change: Availability::NotConfigured,
                         register_password: Availability::NotConfigured,
                         sign_in_password: Availability::Available,
-                        enroll_password: Availability::NotConfigured,
                     },
                 })
                 .unwrap(),
@@ -1477,83 +1353,55 @@ mod tests {
         assert!(!format!("{sign_in_req:?}").contains("valid_password_123"));
     }
 
-    #[test]
-    fn enrollment_shapes_match_their_fixtures() {
-        use crate::contract::*;
-        let shapes = [
-            (
-                "password.enroll.enrolled.json",
-                serde_json::to_value(EnrollPasswordResponse::Enrolled).unwrap(),
-            ),
-            (
-                "password.enroll.status.enrolled.json",
-                serde_json::to_value(PasswordEnrollmentStatus { enrolled: true }).unwrap(),
-            ),
-            (
-                "password.enroll.status.unenrolled.json",
-                serde_json::to_value(PasswordEnrollmentStatus { enrolled: false }).unwrap(),
-            ),
-            (
-                "password.enroll.rejected.username_taken.json",
-                serde_json::to_value(EnrollPasswordResponse::Rejected {
-                    reason: EnrollPasswordRejection::UsernameTaken,
-                })
-                .unwrap(),
-            ),
-            (
-                "password.enroll.rejected.invalid_code.json",
-                serde_json::to_value(EnrollPasswordResponse::Rejected {
-                    reason: EnrollPasswordRejection::InvalidCode,
-                })
-                .unwrap(),
-            ),
-            (
-                "capabilities.native.json",
-                serde_json::to_value(Capabilities {
-                    contract: CONTRACT.into(),
-                    authority: Availability::Available,
-                    operations: Operations {
-                        verify_credential: Availability::Available,
-                        sign_in: Availability::Available,
-                        revoke_session: Availability::Available,
-                        email_change: Availability::Available,
-                        register_password: Availability::Available,
-                        sign_in_password: Availability::Available,
-                        enroll_password: Availability::Available,
+    #[tokio::test]
+    async fn registration_requires_both_methods_and_capabilities_match_the_authority() {
+        use crate::authority::MethodCapabilities;
+        for (email_code, password, expected) in [
+            (true, false, "capabilities.email_code.json"),
+            (false, true, "capabilities.password.json"),
+            (true, true, "capabilities.native.json"),
+        ] {
+            let store = crate::accounts::AccountStore::new(
+                outage_pool(),
+                crate::email_code::Policy::default(),
+                Default::default(),
+            );
+            let router = app(
+                Authority::new_native(
+                    store,
+                    MethodCapabilities {
+                        email_code,
+                        password,
                     },
-                })
-                .unwrap(),
-            ),
-        ];
-        for (name, value) in shapes {
-            assert_eq!(value, fixture(name), "{name}");
-        }
-
-        let challenge: PasswordEnrollmentSessionRequest =
-            serde_json::from_value(fixture("password.enroll.challenge.request.json")).unwrap();
-        let request: EnrollPasswordRequest =
-            serde_json::from_value(fixture("password.enroll.request.json")).unwrap();
-        assert_eq!(request.username.expose(), "author_01");
-        for debug in [format!("{challenge:?}"), format!("{request:?}")] {
-            assert!(!debug.contains("FIXTURE"), "{debug}");
-            assert!(!debug.contains("123456"), "{debug}");
-            assert!(!debug.contains("mật khẩu"), "{debug}");
-            assert!(!debug.contains("author_01"), "{debug}");
-        }
-        // A caller cannot name the account, the subject or a verified flag.
-        for field in ["account_id", "subject", "verified", "email"] {
-            let mut raw = fixture("password.enroll.request.json");
-            raw[field] = serde_json::Value::from("x");
-            assert!(
-                serde_json::from_value::<EnrollPasswordRequest>(raw).is_err(),
-                "{field}"
+                ),
+                Some(CALLER),
+                Some(CALLER),
             );
-            let mut raw = fixture("password.enroll.challenge.request.json");
-            raw[field] = serde_json::Value::from("x");
-            assert!(
-                serde_json::from_value::<PasswordEnrollmentSessionRequest>(raw).is_err(),
-                "{field}"
-            );
+            let (status, body) = send(
+                &router,
+                HttpRequest::get("/identity/v1/capabilities")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK);
+            assert_eq!(body, fixture(expected));
+            if !email_code || !password {
+                for (path, shape) in [
+                    (
+                        "/identity/v1/password/register/challenges",
+                        r#"{"email":"writer@example.test"}"#,
+                    ),
+                    (
+                        "/identity/v1/password/register",
+                        r#"{"email":"writer@example.test","username":"writer","password":"fixture-password","code":"123456","challenge":"fixture"}"#,
+                    ),
+                ] {
+                    let (status, body) = send(&router, post(path, shape)).await;
+                    assert_eq!(status, StatusCode::NOT_IMPLEMENTED);
+                    assert_eq!(body, fixture("error.authority_not_configured.json"));
+                }
+            }
         }
     }
 

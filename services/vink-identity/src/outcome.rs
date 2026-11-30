@@ -104,41 +104,6 @@ pub enum PasswordSignInRejection {
     RateLimited,
 }
 
-/// Start of a credential enrollment (ACC-03): the proof is a code mailed to the account's own
-/// verified address.
-#[derive(Debug)]
-pub enum EnrollmentStart {
-    Issued(ChallengeOutcome),
-    /// The account already has a username/password. Changing it is a separate operation.
-    AlreadyEnrolled,
-    /// The account has no verified address to prove control with.
-    NoVerifiedAddress,
-    AccountDisabled,
-    CredentialRejected,
-}
-
-/// Why an enrollment did not attach the credential. A wrong code records a failed attempt.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum EnrollmentRejection {
-    /// Wrong code; the challenge still accepts another attempt.
-    InvalidCode,
-    /// Expired, used, out of attempts, not this account's, or its address is no longer the
-    /// account's verified address: request a new code.
-    ChallengeClosed,
-    /// The username belongs to an account. The code is NOT spent: pick another username.
-    UsernameTaken,
-    AlreadyEnrolled,
-    AccountDisabled,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum EnrollmentOutcome {
-    /// The credential now belongs to the presenting session's own account.
-    Enrolled,
-    Rejected(EnrollmentRejection),
-    CredentialRejected,
-}
-
 /// Replayable receipt of an accepted account deletion. The stable operation ID links the Identity
 /// commit with the App's later commit; the wire form is `contract::AccountDeletion`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -24,7 +24,7 @@ Do not copy Cantos runtime assumptions or create infrastructure to satisfy this 
 | SQL, transactions, constraint classification | `services/vink-app/src/persistence/` (`postgres.rs`, `discussion.rs`, `publication.rs`, `taxonomy.rs`) and `migrations/` |
 | Pools, migration lifecycle, schema state, connection-error classes | `packages/store-postgres/` (caller supplies its `Migrator`; no business SQL) |
 | PostgreSQL container, owner databases, migrator/runtime roles | `services/postgres/` (`provision.sh`, runbook) |
-| Authentication facts (native email-code + username/password backend #152, password enrollment #168; D-05 Provisional), Identity migrations, private contract | `services/vink-identity/` (`password.rs`, `accounts.rs`) and `contracts/rpc/v1/`; never imported by `vink-app` ([ADR](../../../docs/domains/accounts/authentication-authority.md)) |
+| Authentication facts (native email-code + username/password backend #152, verified-email registration and OTP-only accounts; D-05 Provisional), Identity migrations, private contract | `services/vink-identity/` (`password.rs`, `accounts.rs`) and `contracts/rpc/v1/`; never imported by `vink-app` ([ADR](../../../docs/domains/accounts/authentication-authority.md)) |
 | HTTP API v1, health, Origin check, SSR host | `services/vink-app/src/http/` |
 | Canonical API contract and fixtures | `services/vink-app/contracts/http/v1/` |
 | Principal resolution seam; App's Identity client | `services/vink-app/src/identity/` (async resolver: principal / anonymous / unavailable) |

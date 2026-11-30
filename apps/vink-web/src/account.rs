@@ -9,7 +9,7 @@ mod forms;
 use leptos::prelude::*;
 use vink_ui::{ActionState, BackLink, Button, ButtonVariant, Link, LinkVariant};
 
-use crate::contract::{EnrollPasswordRequest, PasswordCredentials, Registration, VerifiedEmail};
+use crate::contract::{PasswordCredentials, Registration, VerifiedEmail};
 use crate::session::{AuthError, Millis, SessionOwner, Standing};
 
 use flow::{AuthGate, Operation};
@@ -24,8 +24,6 @@ enum Command {
     Register(Registration),
     RequestEmailCode(String),
     EmailCode(String),
-    RequestEnrollmentCode,
-    Enroll(EnrollPasswordRequest),
     RequestRegistrationCode(String),
     PenName(String),
     RequestRecovery(String, Option<String>),
@@ -44,8 +42,6 @@ impl Command {
             Self::Register(_) => Operation::PasswordRegister,
             Self::RequestEmailCode(_) => Operation::EmailChallenge,
             Self::EmailCode(_) => Operation::EmailCode,
-            Self::RequestEnrollmentCode => Operation::EnrollmentChallenge,
-            Self::Enroll(_) => Operation::Enrollment,
             Self::RequestRegistrationCode(_) => Operation::RegistrationChallenge,
             Self::PenName(_) => Operation::PenName,
             Self::RequestRecovery(..) => Operation::RecoveryChallenge,
@@ -196,18 +192,6 @@ impl Session {
         let _ = (epoch, command.operation(), complete);
     }
 
-    fn enrollment_status(
-        self,
-        epoch: u64,
-        live: impl Fn() -> bool + 'static,
-        complete: impl FnOnce(Result<bool, AuthError>) + 'static,
-    ) {
-        #[cfg(feature = "browser")]
-        browser::enrollment_status(self, epoch, live, complete);
-        #[cfg(not(feature = "browser"))]
-        let _ = (epoch, live, complete);
-    }
-
     fn verified_email(
         self,
         epoch: u64,
@@ -234,9 +218,7 @@ impl Session {
                 } else if let Some(seconds) = gate.wait(operation, now.get()) {
                     let verb = if matches!(
                         operation,
-                        Operation::EmailChallenge
-                            | Operation::EnrollmentChallenge
-                            | Operation::RegistrationChallenge
+                        Operation::EmailChallenge | Operation::RegistrationChallenge
                     ) {
                         "gửi lại"
                     } else {

@@ -151,14 +151,6 @@ async fn send(command: Command) -> Result<Reply, AuthError> {
             challenge_expiry(api::request_sign_in_code(email).await?)
         }
         Command::EmailCode(code) => accepted_session(api::complete_sign_in(code).await?),
-        Command::RequestEnrollmentCode => challenge_expiry(api::request_enrollment_code().await?),
-        Command::Enroll(proof) => {
-            if api::enroll_password(proof).await?.enrolled {
-                Ok(Reply::Done)
-            } else {
-                Err(AuthError::Unexpected { status: 200 })
-            }
-        }
         Command::RequestRegistrationCode(email) => {
             challenge_expiry(api::registration_code(email).await?)
         }
@@ -221,9 +213,6 @@ pub(super) fn dispatch(
         | Operation::CompleteRecovery
         | Operation::RecoveryStatus
         | Operation::EmailCode => matches!(standing, Standing::Anonymous),
-        Operation::Enrollment | Operation::EnrollmentChallenge => {
-            matches!(standing, Standing::Active(_))
-        }
         Operation::PenName => matches!(standing, Standing::NeedsPrincipal),
         Operation::DeletionChallenge | Operation::ConfirmDeletion | Operation::DeletionStatus => {
             !matches!(standing, Standing::Unknown | Standing::Unavailable)
@@ -322,43 +311,6 @@ pub(super) fn verified_email(
                 .principal
                 .with_untracked(|id| id.as_ref() != Some(&principal))
         {
-            return;
-        }
-        let reread = matches!(
-            outcome,
-            Err(AuthError::Unauthenticated | AuthError::Suspended | AuthError::AccountDisabled)
-        );
-        complete(outcome);
-        if reread {
-            session.auth.update(|gate| gate.invalidate(true));
-            refresh(session);
-        }
-    });
-}
-
-pub(super) fn enrollment_status(
-    session: Session,
-    epoch: u64,
-    live: impl Fn() -> bool + 'static,
-    complete: impl FnOnce(Result<bool, AuthError>) + 'static,
-) {
-    let owns = move || {
-        session
-            .auth
-            .with_untracked(|gate| gate.epoch() == epoch && !gate.needs_check())
-    };
-    if !owns()
-        || !session
-            .standing
-            .with_untracked(|s| matches!(s, Standing::Active(_)))
-    {
-        return;
-    }
-    spawn_local(async move {
-        let outcome = api::password_enrollment_status()
-            .await
-            .map(|status| status.enrolled);
-        if !owns() || !live() {
             return;
         }
         let reread = matches!(

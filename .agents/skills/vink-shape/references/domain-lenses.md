@@ -42,10 +42,10 @@ tiền tố `PRODUCT-DECISIONS-20261110-`. [Cách đọc registry](../../../../d
 
 ## Tài khoản và xác thực
 
-- Người dùng đang đăng ký mới, đăng nhập, thêm mật khẩu vào tài khoản đã xác minh hay khôi
+- Người dùng đang đăng ký mới, đăng nhập hay khôi
   phục tài khoản? `ACC-03` phân biệt username đăng nhập với bút danh công khai. Tra `O-12`
   cho cách đếm ký tự mật khẩu và `O-11` cho luật khôi phục. [PRD §14.6](../../../../docs/product/requirements.md#146-tài-khoản-acc-03) · [Khôi phục mật khẩu](../../../../docs/domains/accounts/password-recovery.md)
-- Trên Web, `/toi` có đăng ký, đăng nhập và thêm mật khẩu vào cùng tài khoản bằng mã xác minh mới.
+- Trên Web, `/toi` có đăng ký, đăng nhập bằng mật khẩu và mã email.
   Kiểm luồng trong [Auth Web](../../../../docs/domains/accounts/web-authentication.md), API trong [hợp đồng App](../../../../services/vink-app/contracts/http/v1/README.md#sign-in-d-05),
   phạm vi native trong [tài liệu CMP](../../../../packages/ui-system/cmp/README.md), và cấu hình cho
   phép đăng nhập ở production trong [runbook Auth](../../../../docs/domains/accounts/authentication-operations.md).

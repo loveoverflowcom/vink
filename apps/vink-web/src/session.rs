@@ -210,7 +210,6 @@ pub enum AuthError {
     InvalidPassword,
     UsernameTaken,
     AlreadySignedIn,
-    AlreadyEnrolled,
     Forbidden,
     /// `422` on `email`: not a mailbox address.
     InvalidEmail,
@@ -262,7 +261,6 @@ impl AuthError {
             (409, Some("challenge_closed"), _) => Self::ChallengeClosed,
             (409, Some("username_taken"), _) => Self::UsernameTaken,
             (409, Some("already_signed_in"), _) => Self::AlreadySignedIn,
-            (409, Some("already_enrolled"), _) => Self::AlreadyEnrolled,
             (422, Some("invalid_credentials"), _) => Self::InvalidCredentials,
             (422, Some("code_rejected" | "invalid_code"), _) => Self::CodeRejected,
             (422, Some("validation_failed"), Some("email")) => Self::InvalidEmail,
@@ -296,7 +294,6 @@ impl AuthError {
             Self::InvalidPassword => "Mật khẩu cần 10–128 ký tự sau khi chuẩn hóa Unicode và dữ liệu nhập không quá 4.096 byte.".into(),
             Self::UsernameTaken => "Tên đăng nhập này đã được dùng. Hãy chọn tên khác.".into(),
             Self::AlreadySignedIn => "Bạn đang có một phiên đăng nhập. Hãy kiểm tra tài khoản hiện tại.".into(),
-            Self::AlreadyEnrolled => "Tài khoản đã có thông tin đăng nhập bằng mật khẩu.".into(),
             Self::Forbidden => "Vink chưa thể thực hiện thao tác này.".into(),
             Self::InvalidEmail => "Địa chỉ email chưa đúng. Hãy kiểm tra rồi thử lại.".into(),
             Self::InvalidCode => "Mã gồm đúng 6 chữ số trong thư.".into(),
@@ -655,11 +652,6 @@ mod tests {
                 "error.already_signed_in.json",
                 409,
                 AuthError::AlreadySignedIn,
-            ),
-            (
-                "error.already_enrolled.json",
-                409,
-                AuthError::AlreadyEnrolled,
             ),
         ] {
             assert_eq!(classify(fixture, status, None), error);
