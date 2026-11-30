@@ -1,14 +1,37 @@
 //! Literary endorsement (LVE #73) feature adapter for the reader. HTTP, command keys, session
 //! scope and late answers stay here and in [`crate::endorsement_state`]; `EndorsementAction`
-//! receives facts and emits desired states only. Production has no auth authority (D-05): a
-//! guest sees public counts and a text reason, and no write or own-state read is sent. Writes
-//! run only with the loopback LocalFixture marker, labelled on the page.
+//! receives facts and emits desired states only. A guest sees public counts and may request
+//! the Reader auth host; no endorsement write is sent or replayed on the guest's behalf.
+//! The session and server remain the authority for every subsequent write.
 use leptos::prelude::*;
 use vink_ui::RecoveryIntent;
 
 use crate::contract::EndorsementSummaries;
 use crate::endorsement_state::{EndorsementController, Scope, TargetKey};
 use crate::ui::patterns::{ActionPair, CommentEndorsements, EndorsementAction, EndorsementKind};
+
+fn authentication_available(host: bool, session: Option<crate::account::Session>) -> Signal<bool> {
+    let sign_in_open = crate::api::sign_in_open();
+    Signal::derive(move || {
+        host && sign_in_open
+            && session.is_some_and(|session| {
+                matches!(
+                    session.standing.get(),
+                    crate::session::Standing::Anonymous | crate::session::Standing::NeedsPrincipal
+                )
+            })
+    })
+}
+
+fn authentication_pending(host: bool, session: Option<crate::account::Session>) -> Signal<bool> {
+    let sign_in_open = crate::api::sign_in_open();
+    Signal::derive(move || {
+        host && sign_in_open
+            && session.is_some_and(|session| {
+                matches!(session.standing.get(), crate::session::Standing::Unknown)
+            })
+    })
+}
 
 /// One reader page's endorsement state, shared by the work action and every comment action.
 #[derive(Clone, Copy)]
@@ -88,13 +111,63 @@ impl Endorsements {
 
     /// The slot `DiscussionThread` renders for each comment.
     pub(crate) fn comments(self) -> CommentEndorsements {
+        let auth = super::discussion::ReaderAuth::current();
+        let session = use_context::<crate::account::Session>();
+        let auth_available = authentication_available(auth.is_some(), session);
+        let auth_pending = authentication_pending(auth.is_some(), session);
         CommentEndorsements {
             facts: Callback::new(move |id: String| self.facts(&TargetKey::comment(&id))),
             on_set: Callback::new(move |(id, desired): (String, bool)| {
                 self.press(TargetKey::comment(&id), desired)
             }),
             on_recover: Callback::new(move |id: String| self.recover(TargetKey::comment(&id))),
+            auth_available,
+            auth_pending,
+            signed_out_reason: Signal::stored(
+                (!crate::api::sign_in_open()).then(|| "Vink chưa mở đăng nhập.".to_string()),
+            ),
+            on_auth: auth.map(|host| {
+                Callback::new(move |id: String| {
+                    #[cfg(feature = "browser")]
+                    self.open_auth(
+                        host,
+                        session,
+                        format!("endorse-comment-{id}"),
+                        super::discussion::ReaderAuthPurpose::CommentEndorsement,
+                    );
+                    #[cfg(not(feature = "browser"))]
+                    let _ = (host, id, session);
+                })
+            }),
         }
+    }
+
+    #[cfg(feature = "browser")]
+    fn open_auth(
+        self,
+        host: super::discussion::ReaderAuth,
+        session: Option<crate::account::Session>,
+        origin: String,
+        purpose: super::discussion::ReaderAuthPurpose,
+    ) {
+        use crate::session::Standing;
+        if !crate::api::sign_in_open()
+            || !session.is_some_and(|session| {
+                matches!(
+                    session.standing.get_untracked(),
+                    Standing::Anonymous | Standing::NeedsPrincipal
+                )
+            })
+        {
+            return;
+        }
+        let controller = self.controller;
+        let ready: super::discussion::ReaderAuthReady = std::sync::Arc::new(move |scope: &str| {
+            controller
+                .try_with(|c| c.scope().session.as_deref() == Some(scope))
+                .unwrap_or(false)
+        });
+        host.open(origin, purpose, ready, None);
     }
 
     /// Reads public summaries (when `counts`) and the viewer's own states of `targets` in the
@@ -242,8 +315,7 @@ fn random_key() -> Option<String> {
 /// the reader shows and “Lưu” for the work. The count is the public summary of that revision
 /// only; another revision's count is never shown for it. Each half keeps its own authority,
 /// pending state and feedback; neither renders on a hidden or removed page.
-/// A guest's Thấm keeps its visible reason “Cần đăng nhập để Thấm.”: only Lưu opens the sign-in
-/// sheet (#388 D2; the guest flow of Thấm is outside #388, confirmed 26/11/2026).
+/// Guests may open the Reader's sign-in host on intent; no endorsement is replayed after sign-in.
 #[component]
 pub(crate) fn WorkEndorsement(
     revision_id: String,
@@ -261,6 +333,10 @@ pub(crate) fn WorkEndorsement(
         return ().into_any();
     };
     let save_work = work_id.clone();
+    let auth = super::discussion::ReaderAuth::current();
+    let session = use_context::<crate::account::Session>();
+    let auth_available = authentication_available(auth.is_some(), session);
+    let auth_pending = authentication_pending(auth.is_some(), session);
     let target = TargetKey::Work {
         revision_id: revision_id.clone(),
     };
@@ -309,6 +385,15 @@ pub(crate) fn WorkEndorsement(
                     facts
                     on_set=move |desired: bool| endorsements.press(set_target.clone(), desired)
                     on_recover=move |_: RecoveryIntent| endorsements.recover(recover_target.clone())
+                    auth_available
+                    auth_pending
+                    signed_out_reason=(!crate::api::sign_in_open()).then(|| "Vink chưa mở đăng nhập.".to_string())
+                    on_auth=auth.map(|host| Callback::new(move |()| {
+                        #[cfg(feature = "browser")]
+                        endorsements.open_auth(host, session, "endorse-work".into(), super::discussion::ReaderAuthPurpose::WorkEndorsement);
+                        #[cfg(not(feature = "browser"))]
+                        let _ = (host, session);
+                    }))
                 />
                 <super::saved_work::ReaderSave work_id=save_work />
             </ActionPair>
@@ -391,7 +476,7 @@ mod tests {
         let html = render(None, Some(summaries("r1", 1234)));
         assert!(html.contains("id=\"endorse-work\""), "{html}");
         assert!(html.contains("1.234"), "grouped public count: {html}");
-        assert!(html.contains("Cần đăng nhập để Thấm."), "{html}");
+        assert!(html.contains("Vink chưa mở đăng nhập."), "{html}");
         assert!(html.contains("aria-disabled=\"true\""), "{html}");
         assert!(!html.contains("href=\"/toi"), "no fake login link: {html}");
         assert!(
@@ -399,6 +484,36 @@ mod tests {
             "a guest can open the real public list: {html}"
         );
         assert!(!html.contains("Kiểm tra lại"), "{html}");
+    }
+
+    #[cfg(feature = "ssr")]
+    #[test]
+    fn guest_ssr_offers_auth_intent_without_claiming_a_private_state() {
+        let html = Owner::new().with(|| {
+            provide_context(crate::server::SignInOpen(true));
+            crate::account::Session::provide();
+            super::super::discussion::ReaderAuth::provide();
+            Endorsements::provide("w".into(), Callback::new(|()| {}));
+            view! { <WorkEndorsement revision_id="r1".to_string() summaries=Some(summaries("r1", 12)) /> }.to_html()
+        });
+        let button = html
+            .split("id=\"endorse-work\"")
+            .nth(1)
+            .unwrap()
+            .split('>')
+            .next()
+            .unwrap();
+        assert!(
+            button.contains("aria-disabled=\"true\"")
+                && button.contains("aria-busy=\"true\"")
+                && button.contains("data-pressed=\"unknown\""),
+            "{button}"
+        );
+        assert!(
+            !button.contains("aria-pressed") && !html.contains("Cần đăng nhập để Thấm."),
+            "{html}"
+        );
+        assert!(html.contains(">12<"), "{html}");
     }
 
     #[test]
@@ -450,7 +565,7 @@ mod tests {
                 "Thấm then Lưu: {html}"
             );
         }
-        let strip = |html: &str| html.replace("Cần đăng nhập để Thấm.", "");
+        let strip = |html: &str| html.replace("Vink chưa mở đăng nhập.", "");
         assert_eq!(
             strip(&guest).split("id=\"save-work\"").nth(1),
             strip(&fixture).split("id=\"save-work\"").nth(1),

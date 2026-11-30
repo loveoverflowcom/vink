@@ -22,6 +22,7 @@ import { authWeb, fabricate } from './auth-smoke.mjs';
 import { captureRequest } from './auth-browser-network.mjs';
 import { notifications } from './notifications-smoke.mjs';
 import { readerAuthClosed } from './reader-auth-smoke.mjs';
+import { commentFormatState, commentLifecycle, commentKeyboardViewport } from './comment-rich-smoke.mjs';
 import { accountDeletion, closedAccountAppearance, passwordAuth, standalone } from './auth-password-smoke.mjs';
 import { evaluatorMessage } from './evaluator-message.mjs';
 import { collections } from './collections-smoke.mjs';
@@ -115,6 +116,7 @@ const KEYS = {
   ArrowRight: { code: 'ArrowRight', keyCode: 39 },
   b: { code: 'KeyB', keyCode: 66 },
   i: { code: 'KeyI', keyCode: 73 },
+  k: { code: 'KeyK', keyCode: 75 },
   s: { code: 'KeyS', keyCode: 83 },
   z: { code: 'KeyZ', keyCode: 90 },
   Z: { code: 'KeyZ', keyCode: 90 },
@@ -6341,26 +6343,55 @@ async function discussionReadingAndWrites(page) {
     await page.send('Fetch.disable');
     page.cdp.listeners = page.cdp.listeners.filter(item => item !== listener);
   }
+  // Selection opens Aa commands without replacing an already edited native session.
+  await page.eval(`(() => {
+    const field = document.querySelector('#root-composer');
+    window.vkNativeFormatOwner = field;
+    field.focus(); field.setSelectionRange(0, 3);
+    field.dispatchEvent(new MouseEvent('mouseup', {bubbles:true}));
+  })()`);
+  await page.waitFor(`document.querySelector('.vk-compact-field:has(#root-composer) [role=group][aria-label="Định dạng nhận xét"]')?.checkVisibility()`, 'selection opens native formatting');
+  await page.click('.vk-compact-field:has(#root-composer) [data-format-action=bold] button');
+  check(await page.eval(`document.querySelector('#root-composer') === window.vkNativeFormatOwner && document.querySelector('#root-composer').value === ${JSON.stringify('**' + (text + newer).slice(0,3) + '**' + (text + newer).slice(3))}`), 'native formatting retains its textarea and applies the selected command');
+  await page.capture('722-native-selection-toolbar', {target:'#root-composer', boundary:'real-local-postgresql-with-fixture-identity'});
+  const undoApplied = await page.eval("document.execCommand('undo')");
+  check(undoApplied && await page.eval(`document.querySelector('#root-composer')?.value === ${JSON.stringify(text + newer)}`), 'native DOM undo command restores pre-format source');
+  const redoApplied = await page.eval("document.execCommand('redo')");
+  check(redoApplied && await page.eval(`document.querySelector('#root-composer')?.value === ${JSON.stringify('**' + (text + newer).slice(0,3) + '**' + (text + newer).slice(3))}`), 'native DOM redo command restores formatting');
+  await page.key('z', page.mod);
+  await page.waitFor(`document.querySelector('#root-composer')?.value === ${JSON.stringify(text + newer)}`, 'native formatting keyboard undo');
+  await page.key('Escape');
+  check(await page.eval(`!document.querySelector('.vk-compact-field:has(#root-composer) [role=group][aria-label="Định dạng nhận xét"]')?.checkVisibility()`), 'Escape closes the formatting surface');
+
+  // Simulate a final IME buffer update arriving before input/compositionend as policy closes.
+  const closingDraft = text + newer + ' ơ';
+  await page.eval(`(() => {
+    const field = document.querySelector('#root-composer');
+    field.focus();
+    field.dispatchEvent(new CompositionEvent('compositionstart', {bubbles:true}));
+    field.value = ${JSON.stringify(closingDraft)};
+    field.setSelectionRange(3, 12, 'backward');
+  })()`);
   await page.click('#discussion-mode-toggle');
   await page.waitFor(`document.querySelector('#discussion-mode-toggle')?.textContent==='Mở bình luận' && document.querySelector('#comments-mode')?.getAttribute('aria-busy') === 'false'`, 'author closes comments with generation CAS');
   check(await page.eval("document.querySelector('#comments-mode').dataset.modeKind === 'author-closed'")
     && await matchesAXButton(page, modeAction, { name: 'Mở bình luận' }),
     '#560 closed policy exposes the reopen action without a disclosure state');
   await page.send('Browser.grantPermissions', { permissions: ['clipboardReadWrite', 'clipboardSanitizedWrite'] });
-  check(await page.eval(`window.discussionComposerNode === document.querySelector('#root-composer') && document.querySelector('#root-composer').value===${JSON.stringify(text + newer)} && document.querySelector('#root-composer').readOnly === true && !document.querySelector('#root-composer-send') && document.querySelector('#comments-mode [role=status]')?.textContent.includes('Bạn đã tắt bình luận cho bài viết này') && !!document.querySelector('[data-own-comment="${commentId}"]')`), 'closing keeps readonly draft, author notice, readable own projection and removes Gửi button');
+  check(await page.eval(`!document.querySelector('#root-composer') && !document.querySelector('#root-composer-send') && document.querySelector('#comments-mode [role=status]')?.textContent.includes('Bạn đã tắt nhận xét.') && !!document.querySelector('[data-own-comment="${commentId}"]') && !document.querySelector('[id^=reply-to-]') && !document.querySelector('#comments-mode')?.textContent.includes('Nhận xét cũ vẫn hiển thị')`), 'closing removes composer and reply actions while retaining the notice and readable own projection');
   await page.eval(`[...document.querySelectorAll('.vk-discussion-closed-actions button')].find(b=>b.textContent.includes('Sao chép nháp'))?.click()`);
   await page.waitFor(`document.querySelector('.vk-discussion-closed-actions [data-copied="true"]')?.textContent.includes('Đã sao chép nháp')`, 'closed draft copy confirmation');
-  check(await page.eval('navigator.clipboard.readText()') === text + newer, 'closed draft copy writes exact draft text to real clipboard');
-  // A missing Clipboard API must leave exactly the author's native draft selected.
+  check(await page.eval('navigator.clipboard.readText()') === closingDraft, 'closed draft copy writes exact draft text to real clipboard');
+  // A missing Clipboard API exposes the unchanged draft as selectable text.
   await page.eval(`Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined })`);
   try {
     await page.eval(`[...document.querySelectorAll('.vk-discussion-closed-actions button')].find(b=>b.textContent.includes('Sao chép nháp')).click()`);
     await page.waitFor(`(() => {
-      const field = document.querySelector('#root-composer');
+      const fallback = document.querySelector('.vk-discussion-copy-fallback');
       const status = document.querySelector('.vk-discussion-closed-actions [role="status"]');
       return status?.textContent.includes('Không thể tự động sao chép') && !status.hasAttribute('data-copied')
-        && document.activeElement === field && field.selectionStart === 0 && field.selectionEnd === field.value.length;
-    })()`, 'missing clipboard exposes manual copy and selects the entire unchanged draft');
+        && fallback?.textContent === ${JSON.stringify(closingDraft)} && getComputedStyle(fallback).userSelect === 'text';
+    })()`, 'missing clipboard exposes the unchanged draft as selectable text');
   } finally {
     await page.eval(`delete navigator.clipboard`);
   }
@@ -6370,7 +6401,7 @@ async function discussionReadingAndWrites(page) {
   await captureDiscussionMatrix(page, 'local-postgres-closed', '#feedback-heading', 'real-local-postgresql-with-fixture-identity');
   await page.click('#discussion-mode-toggle');
   await page.waitFor(`document.querySelector('#discussion-mode-toggle')?.textContent==='Tắt bình luận' && document.querySelector('#comments-mode')?.getAttribute('aria-busy') === 'false' && document.querySelector('#remove-comment-${commentId}')`, 'author reopens the same thread');
-  check(await page.eval(`window.discussionComposerNode === document.querySelector('#root-composer') && !window.discussionComposerNode.readOnly`), 'reopening keeps the original editable textarea');
+  check(await page.eval(`document.querySelector('#root-composer')?.value === ${JSON.stringify(closingDraft)} && !document.querySelector('#root-composer').readOnly && document.querySelector('#root-composer').selectionStart === 3 && document.querySelector('#root-composer').selectionEnd === 12 && document.querySelector('#root-composer').selectionDirection === 'backward' && document.querySelector('#root-composer-send')?.getAttribute('aria-disabled') !== 'true'`), 'reopening restores draft and selection and ends interrupted composition');
   // VDR-DISCUSSION-R4@r1 §2: asking opens an in-place confirmation; only “Gỡ” sends DELETE.
   await page.click(`#remove-comment-${commentId}`);
   await page.waitFor(`document.activeElement?.id==='cancel-remove-comment-${commentId}' && document.querySelector('#confirm-remove-comment-${commentId}')`, 'removal asks in place and focuses “Giữ lại”');
@@ -6659,7 +6690,22 @@ async function discussionReadingAndWrites(page) {
     const request = JSON.parse(replyRequest.request.postData);
     check(request.target_id === replyId && request.body === draft && !!request.command_key,
       '#616 reply-to-reply posts the exact target and composed draft through the existing request');
-    check(await page.eval(`(() => { const b = document.querySelector('#reply-composer-${rootId}-send'); const f = document.querySelector('#reply-composer-${rootId}'); return b?.getAttribute('aria-busy')==='true' && getComputedStyle(b.querySelector(':scope > .vk-ui-icon')).display==='none' && !!b.querySelector('.vk-ui-button__status svg') && f?.readOnly===false && b.querySelector('.vk-ui-button__status').getBoundingClientRect().right <= b.querySelector('.vk-ui-button__label').getBoundingClientRect().left; })()`), 'R4 Sending keeps the field editable and places the progress indicator before its label');
+    const compactPending = await page.eval(`(() => {
+      const b=document.querySelector('#reply-composer-${rootId}-send'), f=document.querySelector('#reply-composer-${rootId}');
+      const icon=b?.querySelector(':scope > .vk-ui-icon'), status=b?.querySelector('.vk-ui-button__status svg');
+      const r=b?.getBoundingClientRect(), sr=status?.getBoundingClientRect();
+      return {busy:b?.getAttribute('aria-busy'), state:b?.dataset.state, readOnly:f?.readOnly,
+        iconDisplay:icon && getComputedStyle(icon).display, spinner:!!status && status.checkVisibility(),
+        spinnerBox:sr && {left:sr.left,right:sr.right,top:sr.top,bottom:sr.bottom},
+        buttonBox:r && {left:r.left,right:r.right,top:r.top,bottom:r.bottom},
+        name:b?.getAttribute('aria-label') || b?.textContent.trim()};
+    })()`);
+    console.log('compact pending:', JSON.stringify(compactPending));
+    check(compactPending.busy==='true' && compactPending.state==='pending' && compactPending.readOnly===false &&
+      compactPending.iconDisplay==='none' && compactPending.spinner && compactPending.name.includes('Gửi') &&
+      compactPending.spinnerBox.left>=compactPending.buttonBox.left && compactPending.spinnerBox.right<=compactPending.buttonBox.right &&
+      compactPending.spinnerBox.top>=compactPending.buttonBox.top && compactPending.spinnerBox.bottom<=compactPending.buttonBox.bottom,
+      'compact Sending retains editable field and named busy target with visible contained spinner');
     await page.eval(`window.discussionReplyComposerNode = document.querySelector('#reply-composer-${rootId}');
       window.discussionReplyComposerNode.setSelectionRange(1, 4, 'backward')`);
     await page.click('#reply-composer-' + rootId + '-close');
@@ -7036,7 +7082,8 @@ async function discussionR5Geometry(page, width, scale, scenario) {
       avatars:[avatarMetric(root), ...[...group.querySelectorAll('.vk-discussion-comment')].map(avatarMetric)],
       readerAvatar:document.querySelector('#reader-header .vk-ui-avatar').getBoundingClientRect().width,
       fieldPadLeft:rect(composer.querySelector('.vk-ui-field__control')).left - rect(composer).left,
-      fieldPadRight:rect(composer).right - rect(composer.querySelector('.vk-ui-field__control')).right,
+      fieldPadRight:rect(composer).right - rect(composer.querySelector('button[id$=\"-send\"]')).right,
+      fieldSendGap:rect(composer.querySelector('button[id$=\"-send\"]')).left - rect(composer.querySelector('.vk-ui-field__control')).right,
       gap:parseFloat(getComputedStyle(group.querySelector('ul')).rowGap),
       contrast:Math.min(...ratios),
       segmentOrderOk, segmentCornersOk, headingStatic,
@@ -7044,7 +7091,7 @@ async function discussionR5Geometry(page, width, scale, scenario) {
       descriptions:controls.every(b=>(b.getAttribute('aria-describedby')||'').split(' ').filter(Boolean).every(id=>!!document.getElementById(id))),
       shared:controls.length>=2 && controls.every(b=>(b.getAttribute('aria-describedby')||'').includes(reasons[0]?.id)),
       field:composer.querySelectorAll('textarea').length===1 && !!composer.querySelector('label[for]')
-        && composer.querySelector('textarea').rows === 2 && !composer.querySelector('.vk-ui-field__help'),
+        && composer.querySelector('textarea').rows === 1 && !composer.querySelector('.vk-ui-field__help'),
       surface:getComputedStyle(composer).backgroundColor,
       bodyDistinct:getComputedStyle(nameEl).fontFamily!==getComputedStyle(body).fontFamily
         && Number(getComputedStyle(nameEl).fontWeight)>Number(getComputedStyle(body).fontWeight),
@@ -7068,7 +7115,7 @@ async function discussionR5Geometry(page, width, scale, scenario) {
   );
   const rootId = await page.eval("document.querySelector('.vk-discussion-root').id.slice(7)");
   await discussionReplyLane(page, rootId, { replies: 3, pageControl: true, composer: true });
-  check(close(geometry.fieldPadLeft, geometry.fieldPadRight) && geometry.gap===16, `${scenario}: symmetrical composer inset and 16px reply spacing`);
+  check(close(geometry.fieldPadLeft, geometry.fieldPadRight) && geometry.fieldSendGap >= 0 && geometry.gap===16, `${scenario}: symmetrical field-plus-send inset, no overlap and 16px reply spacing`);
   check(geometry.headingStatic && geometry.segmentOrderOk && geometry.segmentCornersOk, `${scenario}: quiet heading, semantic oldest-first order and R4 root segmented Ưng|Trả lời 6px inner corners`);
   check(geometry.reasons===1 && geometry.targetReasons===0 && geometry.descriptions && geometry.shared, `${scenario}: one uniform branch reason describes every separate target`);
   check(geometry.field && geometry.surface==='rgba(0, 0, 0, 0)' && geometry.rootSeg48 && geometry.buttons,
@@ -7295,6 +7342,9 @@ try {
     await workViewsE2E(page, { cdp, openPage: (isolated) => openPage(cdp, isolated), args, check });
   }
   else if (args.phase === 'discussion') await discussionPhase(page);
+  else if (args.phase === 'comment-format-state') await commentFormatState(page, {args, check});
+  else if (args.phase === 'comment-lifecycle') await commentLifecycle(page, {args, check});
+  else if (args.phase === 'comment-keyboard-viewport') await commentKeyboardViewport(page, {args, check});
   else if (args.phase === 'appearance-shell') await appearanceShellPhase(page);
   else if (args.phase === 'time-surfaces') {
     await page.viewport(1440, 900);

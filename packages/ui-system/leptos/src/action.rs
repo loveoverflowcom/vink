@@ -217,8 +217,8 @@ pub fn Button(
                 data-state=move || state.with(ActionState::id)
                 aria-disabled=move || (!state.with(ActionState::is_enabled)).then_some("true")
                 aria-busy=move || state.with(|s| matches!(s, ActionState::Pending { .. })).then_some("true")
-                aria-expanded=move || expanded.map(|value| value.get().to_string())
-                aria-pressed=move || pressed.map(|value| value.get().to_string())
+                aria-expanded=move || expanded.and_then(|value| value.try_get()).map(|value| value.to_string())
+                aria-pressed=move || pressed.and_then(|value| value.try_get()).map(|value| value.to_string())
                 autofocus=autofocus
                 aria-haspopup=has_popup
                 aria-label=move || accessible_label.map(|label| label.get())

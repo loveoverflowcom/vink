@@ -7,6 +7,10 @@ import {
   applyInlineFormat as mdApplyInlineFormat,
   markdownExtension,
   compactMarkdown,
+  formatEdit,
+  commentFormatEdit,
+  commentFormatState,
+  type CommentFormat,
 } from './markdown';
 import { DocumentOutline } from './outline';
 
@@ -142,6 +146,7 @@ export function createEditor(host: HTMLElement, options: EditorOptions): EditorH
         preset === 'comment' ? keymap.of([
           {key: 'Mod-b', run: () => applyInlineFormat(handle, 'bold')},
           {key: 'Mod-i', run: () => applyInlineFormat(handle, 'italic')},
+          {key: 'Mod-k', run: () => applyInlineFormat(handle, 'link')},
         ]) : [],
         keymap.of([{ key: 'Enter', run: insertNewline }, ...defaultKeymap, ...historyKeymap]),
         EditorView.lineWrapping,
@@ -338,21 +343,21 @@ export function applyInlineFormat(handle: EditorHandle, kind: string): boolean {
   if (handle.destroyed || handle.format !== 'markdown' || handle.view.state.readOnly || isComposing(handle)) return false;
   if ((kind === 'quote' || kind === 'list') && handle.preset === 'comment') {
     const { view } = handle;
-    const { from, to } = view.state.selection.main;
-    const first = view.state.doc.lineAt(from);
-    const last = view.state.doc.lineAt(to > from ? to - 1 : to);
-    const prefix = kind === 'quote' ? '> ' : '- ';
-    const changes = [];
-    for (let n = first.number; n <= last.number; n++) {
-      changes.push({from: view.state.doc.line(n).from, insert: prefix});
-    }
-    const changeSet = view.state.changes(changes);
     const { anchor, head } = view.state.selection.main;
-    view.dispatch({
-      changes: changeSet,
-      selection: EditorSelection.single(changeSet.mapPos(anchor, 1), changeSet.mapPos(head, 1)),
-      userEvent: 'input.format',
-    });
+    const edit = formatEdit(view.state.doc.toString(), anchor, head, kind);
+    view.dispatch({changes: {from: edit.from, to: edit.to, insert: edit.insert},
+      selection: EditorSelection.single(edit.anchor, edit.head), userEvent: 'input.format'});
+    handle.syncProgrammaticSelection();
+    view.focus();
+    return true;
+  }
+  if (handle.preset === 'comment' && (kind === 'bold' || kind === 'italic' || kind === 'link')) {
+    const {view} = handle, {anchor, head} = view.state.selection.main;
+    const edit = commentFormatEdit(view.state.doc.toString(), anchor, head, kind);
+    if (!edit) return false;
+    handle.syncProgrammaticSelection();
+    view.dispatch({changes:{from:edit.from,to:edit.to,insert:edit.insert},
+      selection:EditorSelection.single(edit.anchor,edit.head),userEvent:'input.format'});
     handle.syncProgrammaticSelection();
     view.focus();
     return true;
@@ -380,4 +385,32 @@ export function jumpToHeading(handle: EditorHandle, from: number, expectedGenera
   handle.syncProgrammaticSelection();
   view.focus();
   return true;
+}
+
+/** Apply the same Comment commands without replacing a native editing session or its undo stack. */
+export function applyNativeCommentFormat(field: HTMLTextAreaElement, kind: string): boolean {
+  if (field.disabled || field.readOnly || !['bold', 'italic', 'link', 'quote', 'list'].includes(kind)) return false;
+  const start = field.selectionStart, end = field.selectionEnd;
+  const backwards = field.selectionDirection === 'backward';
+  const edit = commentFormatEdit(field.value, backwards ? end : start, backwards ? start : end, kind as CommentFormat);
+  if (!edit) return false;
+  field.focus({preventScroll: true});
+  field.setSelectionRange(edit.from, edit.to);
+  if (!document.execCommand('insertText', false, edit.insert)) {
+    field.setSelectionRange(start, end, backwards ? 'backward' : 'forward');
+    return false;
+  }
+  field.setSelectionRange(Math.min(edit.anchor, edit.head), Math.max(edit.anchor, edit.head),
+    edit.anchor > edit.head ? 'backward' : 'forward');
+  return true;
+}
+
+/** Inspect the selection without changing its owning editor or history. */
+export function getCommentFormatState(handle: EditorHandle): number {
+  if (handle.destroyed || handle.preset !== 'comment' || handle.format !== 'markdown') return 0;
+  const {anchor, head} = handle.view.state.selection.main;
+  return commentFormatState(handle.view.state.doc.toString(), anchor, head);
+}
+export function getNativeCommentFormatState(field: HTMLTextAreaElement): number {
+  return commentFormatState(field.value, field.selectionStart, field.selectionEnd);
 }

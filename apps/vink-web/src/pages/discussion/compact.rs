@@ -23,6 +23,14 @@ pub(super) fn CompactField(
     mode: Signal<FieldMode>,
 ) -> impl IntoView {
     let host = NodeRef::<html::Div>::new();
+    let wrapper = NodeRef::<html::Div>::new();
+    let textarea_ref = NodeRef::<html::Textarea>::new();
+    let format_open = RwSignal::new(false);
+    let format_more = RwSignal::new(false);
+    let format_active = RwSignal::new(0_u8);
+    let format_epoch = RwSignal::new(0_u64);
+    #[cfg(feature = "browser")]
+    let native_ready = RwSignal::new(false);
     let active = RwSignal::new(false);
     let loading = RwSignal::new(false);
     let failed = RwSignal::new(false);
@@ -70,13 +78,33 @@ pub(super) fn CompactField(
     };
 
     #[cfg(feature = "browser")]
-    let (activate, command) = {
+    let (activate, command, selected, refresh, reveal) = {
         use crate::editor::{
             BodyFormat, EditorPreset,
             bridge::{EditorHandle, MountOptions},
         };
         use wasm_bindgen::JsCast;
         let handle = StoredValue::new_local(None::<EditorHandle>);
+        let native = StoredValue::new_local(None::<web_sys::HtmlTextAreaElement>);
+        let generation_at_mount = controller.read_untracked().draft_owner;
+        // The shared field exposes its native mount; restore only this owner's draft.
+        Effect::new(move |_| {
+            if native.with_value(Option::is_none) {
+                if let Some(node) = textarea_ref.get() {
+                    let field: web_sys::HtmlTextAreaElement = node;
+                    let draft = controller.read_untracked().draft(&composer.get_value());
+                    if controller.read_untracked().draft_owner == generation_at_mount
+                        && field.value() == draft.body
+                    {
+                        if let Some((start, end, direction)) = draft.native_selection {
+                            let _ =
+                                field.set_selection_range_with_direction(start, end, &direction);
+                        }
+                    }
+                    native.set_value(Some(field));
+                }
+            }
+        });
         let owner = Memo::new(move |_| controller.read().draft_owner);
         let native_epoch = StoredValue::new(0_u64);
         let observed = StoredValue::new(None);
@@ -87,6 +115,56 @@ pub(super) fn CompactField(
             active.try_set(false);
         };
         on_cleanup(move || {
+            // Closing can detach the editor before the final IME event. Snapshot the actual
+            // buffer while this draft owner still matches; never carry text across sessions.
+            let closing = controller
+                .try_with_untracked(|c| {
+                    !c.settings.comments_open && c.draft_owner == generation_at_mount
+                })
+                .unwrap_or(false);
+            if closing {
+                let rich_text = handle
+                    .try_with_value(|view| view.as_ref().map(EditorHandle::text))
+                    .flatten();
+                let native_snapshot = native
+                    .try_with_value(|field| {
+                        field.as_ref().map(|field| {
+                            let selection = field
+                                .selection_start()
+                                .ok()
+                                .flatten()
+                                .zip(field.selection_end().ok().flatten())
+                                .map(|(start, end)| {
+                                    (
+                                        start,
+                                        end,
+                                        field
+                                            .selection_direction()
+                                            .ok()
+                                            .flatten()
+                                            .unwrap_or_else(|| "none".into()),
+                                    )
+                                });
+                            (field.value(), selection)
+                        })
+                    })
+                    .flatten();
+                let snapshot = match rich_text {
+                    Some(text) => Some((text, None)),
+                    None => native_snapshot,
+                };
+                if let Some((text, selection)) = snapshot {
+                    controller.try_update(|c| {
+                        if !c.settings.comments_open && c.draft_owner == generation_at_mount {
+                            let key = composer.get_value();
+                            c.edit(&key, text, false);
+                            if let Some(draft) = c.drafts.get_mut(&key) {
+                                draft.native_selection = selection;
+                            }
+                        }
+                    });
+                }
+            }
             handle.try_update_value(|view| *view = None);
         });
         // A changed scope, a closed thread, or an acknowledged clear ends this view's history.
@@ -111,12 +189,83 @@ pub(super) fn CompactField(
             }
             observed.set_value(Some(scope));
         });
-        let activate = move || {
-            if active.get_untracked()
-                || loading.get_untracked()
-                || edited.get_untracked()
-                || mode.get_untracked() != FieldMode::Editable
-            {
+        let refresh = move || {
+            if !format_open.try_get_untracked().unwrap_or(false) {
+                return;
+            }
+            let composing = controller
+                .try_with_untracked(|c| {
+                    composer
+                        .try_with_value(|key| c.draft(key).composing)
+                        .unwrap_or(true)
+                })
+                .unwrap_or(true);
+            if composing {
+                return;
+            }
+            let bits = if active.try_get_untracked().unwrap_or(false) {
+                handle
+                    .try_with_value(|view| {
+                        view.as_ref().map_or(0, EditorHandle::comment_format_state)
+                    })
+                    .unwrap_or(0)
+            } else if native_ready.try_get_untracked().unwrap_or(false) {
+                native
+                    .try_with_value(|field| {
+                        field
+                            .as_ref()
+                            .map_or(0, EditorHandle::native_comment_format_state)
+                    })
+                    .unwrap_or(0)
+            } else {
+                0
+            };
+            format_active.try_set(bits);
+        };
+        // Opening the toolbar can move the focused editor behind the mobile navigation.
+        // Measure once after layout and scroll only the obscured amount, never on typing.
+        let reveal = move || {
+            request_animation_frame(move || {
+                if !format_open.try_get_untracked().unwrap_or(false) {
+                    return;
+                }
+                let Some(field) = wrapper.get_untracked() else {
+                    return;
+                };
+                let Some(doc) = field.owner_document() else {
+                    return;
+                };
+                let Some(win) = doc.default_view() else {
+                    return;
+                };
+                let Some(height) = win.inner_height().ok().and_then(|h| h.as_f64()) else {
+                    return;
+                };
+                let limit = doc
+                    .get_element_by_id("bottom-navigation")
+                    .map(|nav| nav.get_bounding_client_rect())
+                    .filter(|rect| rect.width() > 0.0 && rect.height() > 0.0 && rect.top() > 0.0)
+                    .map_or(height, |rect| height.min(rect.top()));
+                let send_bottom = doc
+                    .get_element_by_id(&format!("{}-send", field_id.get_value()))
+                    .map(|send| send.get_bounding_client_rect().bottom())
+                    .unwrap_or(0.0);
+                let delta = field.get_bounding_client_rect().bottom().max(send_bottom) - limit;
+                if delta > 0.0 {
+                    win.scroll_by_with_x_and_y(0.0, delta);
+                }
+            });
+        };
+        let activate = move |from_selection: bool| {
+            if mode.get_untracked() != FieldMode::Editable || loading.get_untracked() {
+                return;
+            }
+            if active.get_untracked() || native_ready.get_untracked() {
+                format_open.update(|open| *open = !*open);
+                refresh();
+                if format_open.get_untracked() {
+                    reveal();
+                }
                 return;
             }
             let Some(node) = host.get_untracked() else {
@@ -135,27 +284,62 @@ pub(super) fn CompactField(
             else {
                 return;
             };
-            // A cold import never replaces a selected or actively edited native draft.
-            if !field.value().is_empty()
-                || controller
-                    .read_untracked()
-                    .draft(&composer.get_value())
-                    .composing
+            // Never replace a native session after typing or while a selection exists.
+            if controller
+                .read_untracked()
+                .draft(&composer.get_value())
+                .composing
             {
                 return;
             }
+            let native_session = edited.get_untracked() || !field.value().is_empty();
             let generation = owner.get_untracked();
             let scope = controller.read_untracked().scope.clone();
             let epoch = native_epoch.get_value();
             let focused = doc.active_element();
             failed.set(false);
+            format_epoch.update(|epoch| *epoch += 1);
+            let intent = format_epoch.get_untracked();
             loading.set(true);
             leptos::task::spawn_local(async move {
                 let loaded = EditorHandle::load().await;
-                if !node.is_connected() || native_epoch.try_get_value() != Some(epoch) {
+                if !node.is_connected()
+                    || native_epoch.try_get_value() != Some(epoch)
+                    || format_epoch.try_get_untracked() != Some(intent)
+                {
                     return;
                 }
                 loading.set(false);
+                if native_session {
+                    if mode.get_untracked() == FieldMode::Editable
+                        && controller.read_untracked().scope == scope
+                        && owner.get_untracked() == generation
+                        && controller.read_untracked().settings.comments_open
+                        && !controller
+                            .read_untracked()
+                            .draft(&composer.get_value())
+                            .composing
+                        && doc.active_element() == focused
+                        && field.is_connected()
+                        && (!from_selection
+                            || field
+                                .selection_start()
+                                .ok()
+                                .flatten()
+                                .zip(field.selection_end().ok().flatten())
+                                .is_some_and(|(start, end)| start != end))
+                    {
+                        if loaded.is_ok() {
+                            native_ready.set(true);
+                            format_open.set(true);
+                            refresh();
+                            reveal();
+                        } else {
+                            failed.set(true);
+                        }
+                    }
+                    return;
+                }
                 if mode.get_untracked() != FieldMode::Editable
                     || controller.read_untracked().scope != scope
                     || owner.get_untracked() != generation
@@ -217,49 +401,158 @@ pub(super) fn CompactField(
                     Ok(view) => {
                         handle.set_value(Some(view));
                         active.set(true);
+                        format_open.set(true);
+                        refresh();
                         // Expose the rich control before restoring focus in this gesture.
                         node.remove_attribute("hidden").ok();
                         handle.with_value(|view| view.as_ref().unwrap().focus());
+                        reveal();
                     }
                     Err(_) => failed.set(true),
                 }
             });
         };
         let command = move |kind: &'static str| {
-            handle.with_value(|view| {
-                if let Some(view) = view {
-                    view.apply_inline_format(kind);
+            if controller
+                .read_untracked()
+                .draft(&composer.get_value())
+                .composing
+            {
+                return;
+            }
+            failed.set(false);
+            if active.get_untracked() {
+                handle.with_value(|view| {
+                    if let Some(view) = view {
+                        if !view.apply_inline_format(kind) {
+                            failed.set(true);
+                        }
+                    }
+                });
+            } else if native_ready.get_untracked() {
+                if let Some(field) = native.with_value(Clone::clone) {
+                    if !EditorHandle::apply_native_format(&field, kind) {
+                        failed.set(true);
+                    }
                 }
-            });
+            }
+            refresh();
         };
-        (activate, command)
+        let selected = move || {
+            if controller
+                .read_untracked()
+                .draft(&composer.get_value())
+                .composing
+            {
+                return false;
+            }
+            if active.get_untracked() {
+                window()
+                    .get_selection()
+                    .ok()
+                    .flatten()
+                    .is_some_and(|selection| {
+                        !selection.is_collapsed()
+                            && selection.anchor_node().is_some_and(|node| {
+                                host.get_untracked()
+                                    .is_some_and(|root| root.contains(Some(&node)))
+                            })
+                    })
+            } else {
+                native.with_value(|field| {
+                    field.as_ref().is_some_and(|field| {
+                        field
+                            .selection_start()
+                            .ok()
+                            .flatten()
+                            .zip(field.selection_end().ok().flatten())
+                            .is_some_and(|(start, end)| start != end)
+                    })
+                })
+            }
+        };
+        (activate, command, selected, refresh, reveal)
     };
     #[cfg(not(feature = "browser"))]
-    let (activate, command) = {
+    let (activate, command, selected, refresh, reveal) = {
         let _ = (controller, composer, field_id);
-        (|| {}, |_: &'static str| {})
+        (|_: bool| {}, |_: &'static str| {}, || false, || {}, || {})
     };
     view! {
-        <div class="vk-compact-field">
-            <div hidden=move || active.get()><TextArea id label described_by=description value=native_value on_input=native_input
-                mode variant=FieldVariant::FloatingTonal rows=2 help="" /></div>
-            <span id=label_id class="vk-ui-visually-hidden">{label}</span>
-            <div id=rich_id node_ref=host class="vk-comment-editor" hidden=move || !active.get()></div>
-            <div class="vk-comment-format" hidden=move || mode.get() != FieldMode::Editable>
-                <span hidden=move || active.get() || edited.get() aria-busy=move || loading.get().to_string()>
-                    <Button id=activate_id variant=ButtonVariant::Text on_press=move |_| activate()>"Định dạng"</Button>
-                </span>
-                <div role="group" aria-label="Định dạng nhận xét" hidden=move || !active.get()
+        <div class="vk-compact-field" node_ref=wrapper
+            on:mouseup=move |event| {
+                #[cfg(feature = "browser")]
+                {
+                    use wasm_bindgen::JsCast;
+                    let editor = event.target().and_then(|t| t.dyn_into::<web_sys::Element>().ok())
+                        .is_some_and(|e| e.closest("textarea, .cm-content").ok().flatten().is_some());
+                    if editor { if selected() { if !format_open.get_untracked() { activate(true); } else { reveal(); } } else { format_open.set(false); } refresh(); }
+                }
+                #[cfg(not(feature = "browser"))] let _ = event;
+            }
+            on:keyup=move |event| {
+                #[cfg(feature = "browser")]
+                {
+                    use wasm_bindgen::JsCast;
+                    let editor = event.target().and_then(|t| t.dyn_into::<web_sys::Element>().ok())
+                        .is_some_and(|e| e.closest("textarea, .cm-content").ok().flatten().is_some());
+                    if editor && event.key() != "Escape" { if selected() { if !format_open.get_untracked() { activate(true); } else { reveal(); } } else { format_open.set(false); } refresh(); }
+                }
+                #[cfg(not(feature = "browser"))] let _ = event;
+            }
+            on:input=move |_| { if format_open.get_untracked() { request_animation_frame(refresh); } }
+            on:select=move |_| refresh()
+            on:touchend=move |_| { if format_open.get_untracked() { request_animation_frame(refresh); } }
+            on:compositionend=move |_| { if format_open.get_untracked() { request_animation_frame(refresh); } }
+            on:keydown=move |event| { if event.key() == "Escape" && (format_open.get_untracked() || loading.get_untracked()) { format_epoch.update(|epoch| *epoch += 1); loading.set(false); format_open.set(false); event.prevent_default(); } }
+            on:focusout=move |event| {
+                #[cfg(feature = "browser")]
+                {
+                    use wasm_bindgen::JsCast;
+                    let inside = event.related_target().and_then(|target| target.dyn_into::<web_sys::Node>().ok())
+                        .is_some_and(|node| wrapper.get_untracked().is_some_and(|root| root.contains(Some(&node))));
+                    if !inside { format_epoch.update(|epoch| *epoch += 1); loading.set(false); format_open.set(false); }
+                }
+                #[cfg(not(feature = "browser"))]
+                let _ = event;
+            }>
+                <div class="vk-comment-toolbar" role="group" aria-label="Định dạng nhận xét" hidden=move || !format_open.try_get().unwrap_or(false)
                     on:mousedown=|event| event.prevent_default()>
-                    {[("bold","Đậm","B"),("italic","Nghiêng","I"),("link","Liên kết","Liên kết"),("quote","Trích dẫn","❝"),("list","Danh sách","•")].into_iter().map(|(kind,name,text)| view! {
+                    {[("bold","Đậm","B",1_u8),("italic","Nghiêng","I",2_u8)].into_iter().map(|(kind,name,text,bit)| view! {
                         <span data-format-action=kind title=name>
                             <Button variant=ButtonVariant::Text accessible_label=name.to_owned()
+                                pressed=Signal::derive(move || format_active.try_get().unwrap_or(0) & bit != 0)
                                 on_press=move |_| command(kind)>{text}</Button>
                         </span>
                     }).collect_view()}
+                    <span data-format-action="link" title="Liên kết">
+                        <Button variant=ButtonVariant::Text accessible_label="Liên kết".to_string()
+                            on_press=move |_| command("link")>"Liên kết"</Button>
+                    </span>
+                    <Button variant=ButtonVariant::Text accessible_label="Thêm định dạng".to_string()
+                        expanded=Signal::derive(move || format_more.try_get().unwrap_or(false)) on_press=move |_| format_more.update(|more| *more = !*more)>"⋯"</Button>
+                    <Show when=move || format_more.try_get().unwrap_or(false)>
+                        {[("quote","Trích dẫn","❝"),("list","Danh sách","•")].into_iter().map(|(kind,name,text)| view! {
+                            <span data-format-action=kind title=name>
+                                <Button variant=ButtonVariant::Text accessible_label=name.to_owned()
+                                    on_press=move |_| command(kind)>{text}</Button>
+                            </span>
+                        }).collect_view()}
+                    </Show>
                 </div>
+            <div class="vk-compact-entry">
+            <div hidden=move || active.try_get().unwrap_or(false)><TextArea id label described_by=description value=native_value on_input=native_input
+                mode variant=FieldVariant::FloatingTonal rows=1 grow=true help="" textarea_ref=textarea_ref /></div>
+            <span id=label_id class="vk-ui-visually-hidden">{label}</span>
+            <div id=rich_id node_ref=host class="vk-comment-editor" hidden=move || !active.try_get().unwrap_or(false)></div>
+            <div class="vk-comment-format" hidden=move || mode.try_get().unwrap_or(FieldMode::Disabled) != FieldMode::Editable>
+                <span aria-busy=move || loading.try_get().unwrap_or(false).to_string()>
+                    <Button id=activate_id variant=ButtonVariant::Text accessible_label="Định dạng nhận xét".to_string()
+                        expanded=Signal::derive(move || format_open.try_get().unwrap_or(false)) on_press=move |_| activate(false)>"Aa"</Button>
+                </span>
             </div>
-            <Show when=move || failed.get()><p role="status">"Chưa tải được định dạng. Bạn vẫn có thể viết và gửi."</p></Show>
+            </div>
+            <Show when=move || failed.try_get().unwrap_or(false)><p role="status">"Chưa thể định dạng lúc này. Bạn vẫn có thể viết và gửi."</p></Show>
         </div>
     }
 }
