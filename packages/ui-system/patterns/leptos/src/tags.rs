@@ -335,6 +335,10 @@ pub fn TagSelector(
         let query_id = query_id.clone();
         move || {
             let list = themes.get();
+            if list.is_empty() && compact {
+                // The legend's 0/3 count and the labelled add action already say it.
+                return ().into_any();
+            }
             if list.is_empty() {
                 return view! {
                     <Text role=TypeRole::Caption tone=TextTone::Muted>"Chưa chọn chủ đề nào."</Text>
@@ -542,14 +546,14 @@ pub fn TagSelector(
                 <div class="vk-tag-themes__controls" class:contents=!compact>
                     {theme_chips}
                     {compact.then(|| view! {
-                        <IconButton id=query_toggle_id icon=IconName::Add label="Tìm chủ đề"
+                        <Button id=query_toggle_id variant=ButtonVariant::Tonal leading=IconName::Add
                             expanded=Signal::derive(move || search_open.get())
                             on_press=move |_| {
                                 search_open.update(|open| *open = !*open);
                                 if search_open.get_untracked() {
                                     focus_query();
                                 }
-                            } />
+                            }>"Thêm chủ đề"</Button>
                     })}
                 </div>
                 <div class="vk-tag-query gap-vk-2 [min-inline-size:0]"
@@ -689,5 +693,32 @@ mod tests {
                 && html.contains(" hidden"),
             "compact search must start hidden without grid utility override: {html}"
         );
+    }
+
+    #[test]
+    fn compact_selector_without_themes_offers_a_labelled_add_instead_of_empty_copy() {
+        let html = render(|| {
+            view! {
+                <TagSelector id="work-tags"
+                    compact=true
+                    form=Signal::stored(None)
+                    themes=Signal::stored(Vec::new())
+                    catalog=Signal::stored(CatalogFacts::Ready {
+                        forms: vec![TagFacts::active("tho", "Thơ")],
+                        themes: vec![TagFacts::active("ky-uc", "Ký ức")],
+                        truncated: false,
+                    })
+                    query=Signal::stored(String::new())
+                    options=Signal::stored(TagOptions::Idle)
+                    on_form=|_| {} on_add_theme=|_| {} on_remove_theme=|_| {}
+                    on_replace_theme=|_| {} on_query=|_| {} />
+            }
+            .into_any()
+        });
+        assert!(!html.contains("Chưa chọn chủ đề nào."), "{html}");
+        assert!(html.contains("0/3"), "the legend keeps the count: {html}");
+        assert!(html.contains("Thêm chủ đề"), "{html}");
+        assert!(html.contains("id=\"work-tags-query-toggle\""), "{html}");
+        assert!(html.contains("aria-expanded=\"false\""), "{html}");
     }
 }

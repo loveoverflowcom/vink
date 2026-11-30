@@ -2384,7 +2384,7 @@ fn Editor(draft: Draft) -> impl IntoView {
                             </Show>
                             <vink_ui::Icon name=IconName::ExpandMore size=vink_ui::IconSize::Small />
                         </summary>
-                        <div class="vk-work-options__body grid gap-vk-3 min-w-0">
+                        <div class="vk-work-options__body grid gap-vk-6 min-w-0">
                             <div on:focusin=move |_| last_field.set_value(Field::Tags)>
                                 {view! {
                                     <crate::pages::work_info::WorkInfo work_id=work_id.get_value() session labels

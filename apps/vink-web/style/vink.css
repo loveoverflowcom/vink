@@ -900,7 +900,10 @@ a {
 
 .vk-desk--editor {
   --vk-editor-column-gap: calc(var(--vk-space-4) + var(--vk-space-1));
-  max-inline-size: calc(48rem + 17rem + var(--vk-editor-column-gap));
+  /* #593: the options column grows from 17rem to 19rem only from space the 48rem paper does
+     not use; cqi resolves against this element's vk-editor-page container where it is used. */
+  --vk-editor-side: clamp(17rem, 100cqi - 48rem - var(--vk-editor-column-gap), 19rem);
+  max-inline-size: calc(48rem + 19rem + var(--vk-editor-column-gap));
   margin-inline: auto;
   container: vk-editor-page / inline-size;
 }
@@ -1159,9 +1162,7 @@ a {
   gap: var(--vk-space-2);
 }
 .vk-work-options .vk-tag-themes__controls > ul { margin: 0; }
-.vk-work-options :is(.vk-tag-chip, .vk-tag-themes__controls .vk-ui-button) {
-  --vk-ui-control-radius: var(--vk-radius-control-40);
-}
+.vk-work-options .vk-tag-themes__controls .vk-ui-button { padding-inline: var(--vk-space-4); }
 
 /* Publication (PUB-AUTHOR-WEB-01): shares the Desk content background with no border or separate
    colored container. Keep live region visibility and recovery composition with container rules. */
@@ -1349,7 +1350,8 @@ a {
 
 .vk-work-options {
   --vk-editor-options-docked: 0;
-  --vk-ui-control-radius: var(--vk-radius-control-48);
+  /* #593 AC-09: selects, chips and actions keep the shared full-round control shape. */
+  --vk-ui-control-radius: var(--vk-radius-full);
 }
 .vk-work-options__toggle {
   display: flex;
@@ -1357,11 +1359,14 @@ a {
   flex-wrap: wrap;
   min-block-size: var(--vk-density-control-height);
   gap: var(--vk-space-2);
-  padding-inline: var(--vk-space-3);
+  padding-inline: var(--vk-space-4);
   border-radius: var(--vk-radius-card);
   cursor: pointer;
   list-style: none;
-  font-weight: var(--vk-type-label-weight);
+  font-family: var(--vk-type-section-font);
+  font-size: var(--vk-type-section-size);
+  font-weight: var(--vk-type-section-weight);
+  line-height: var(--vk-type-section-line-height);
   overflow-wrap: anywhere;
 }
 .vk-work-options__toggle::-webkit-details-marker { display: none; }
@@ -1373,16 +1378,11 @@ a {
 .vk-work-options[open] > .vk-work-options__toggle > .vk-ui-icon:last-child { transform: rotate(180deg); }
 .vk-work-options[open] .vk-work-options__review { display: none; }
 .vk-work-options__review { color: var(--vk-on-surface-variant); font-size: var(--vk-type-label-size); }
-.vk-work-options__body { padding: 0 var(--vk-space-3) var(--vk-space-3); }
-.vk-work-options__body > :not(:first-child):not(.vk-publication) {
-  border-block-start: 1px solid var(--vk-outline-variant);
-  padding-block-start: var(--vk-space-3);
-}
-.vk-work-options__body > .vk-publication {
-  border-block-start: 0;
-  padding-block-start: var(--vk-space-2);
-}
-.vk-work-options .vk-ui-select { border-radius: var(--vk-radius-control-48); }
+.vk-work-options__body { padding: var(--vk-space-1) var(--vk-space-4) var(--vk-space-4); }
+.vk-work-options .vk-ui-select { border-radius: var(--vk-radius-full); }
+/* One principal action spans the panel; the review link stays a quieter link below it. */
+.vk-work-options .vk-publication__actions > .vk-ui-action { flex: 1 1 100%; align-items: stretch; }
+.vk-work-options .vk-publication__actions .vk-ui-button { inline-size: 100%; justify-content: center; }
 
 .vk-md-toolbar .vk-ui-button {
   min-inline-size: var(--vk-density-control-height);
@@ -1547,12 +1547,12 @@ a {
 @container vk-editor-page (min-width: 50rem) {
   .vk-editor-workspace {
     max-inline-size: none;
-    grid-template-columns: minmax(0, 1fr) 17rem;
+    grid-template-columns: minmax(0, 1fr) var(--vk-editor-side);
   }
 
   .vk-editor-topbar {
     max-inline-size: none;
-    inline-size: calc(100% - 17rem - var(--vk-editor-column-gap));
+    inline-size: calc(100% - var(--vk-editor-side) - var(--vk-editor-column-gap));
     margin-inline-start: 0;
   }
 
