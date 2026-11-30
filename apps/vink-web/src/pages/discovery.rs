@@ -1485,9 +1485,10 @@ fn WorkCardRow(
 
 #[component]
 pub(super) fn PublicTags(tags: Vec<PublicTagDto>) -> impl IntoView {
-    view! { <ul class="vk-reader-tags flex-wrap [list-style:none] p-0 gap-x-vk-4 gap-y-vk-2" aria-label="Thẻ tác phẩm">
-        {tags.into_iter().map(|tag| view! { <li><a class="vk-ui-link" href=tag_href(&tag.slug)>{tag.label}</a></li> }).collect_view()}
-    </ul> }
+    // A work without tags renders nothing, so the footer keeps no empty gap (#711).
+    (!tags.is_empty()).then(|| view! { <ul class="vk-reader-tags flex flex-wrap [list-style:none] m-0 p-0 gap-vk-2" aria-label="Thẻ tác phẩm">
+        {tags.into_iter().map(|tag| view! { <li class="flex min-w-0"><a class="vk-reader-tag" href=tag_href(&tag.slug)>{tag.label}</a></li> }).collect_view()}
+    </ul> })
 }
 
 #[component]

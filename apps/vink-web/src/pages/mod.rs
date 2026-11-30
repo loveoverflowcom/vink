@@ -35,6 +35,8 @@ use vink_ui::{
 
 const READER_PAGE_CLASS: &str = "vk-reader-page mx-auto mb-0 [max-inline-size:var(--vk-measure)] [margin-block-start:var(--vk-space-4)] [@media(max-width:759px)]:[margin-block-start:min(var(--vk-space-4),16px)]";
 
+/// End-of-work boundary: a hairline divider (the design system's allowed separator), not a card.
+const READER_FOOTER_CLASS: &str = "vk-reader-footer grid min-w-0 gap-vk-4 [margin-block-start:var(--vk-space-8)] [padding-block-start:var(--vk-space-4)] [border-block-start:1px_solid_var(--vk-outline-variant)] [@media(max-width:759px)]:[margin-block-start:min(var(--vk-space-6),24px)]";
 const READER_FRESHNESS_NOTICE_CLASS: &str = "[margin-block:calc(-1*var(--vk-space-2))_var(--vk-space-6)] [@media(max-width:759px)]:[margin-block:-8px_min(var(--vk-space-6),24px)]";
 
 /// HTTP status for the server response; a no-op in the browser.
@@ -365,18 +367,22 @@ fn PublicationContent(
         </div>
         <article id="reader-paper" class="vk-reader min-w-0" data-revision=publication.revision_id>
             <ReaderHeader title=publication.title author=Signal::from(author) title_in_body />
-            <discovery::PublicTags tags=publication.tags />
             {body}
+            // #711: the work ends in one footer that owns its tags and Thấm/Lưu, so the
+            // header leads straight into the text and Nhận xét starts as a separate surface.
+            <footer class=READER_FOOTER_CLASS>
+                <discovery::PublicTags tags=publication.tags />
+                <Suspense fallback=|| ()>
+                    {move || {
+                        let revision = revision.clone();
+                        Suspend::new(async move {
+                            let summaries = work_summary.await.ok();
+                            view! { <endorsement::WorkEndorsement revision_id=revision summaries title=endorsement_title.get_value() search=Signal::from(endorsement_search) /> }
+                        })
+                    }}
+                </Suspense>
+            </footer>
         </article>
-        <Suspense fallback=|| ()>
-            {move || {
-                let revision = revision.clone();
-                Suspend::new(async move {
-                    let summaries = work_summary.await.ok();
-                    view! { <endorsement::WorkEndorsement revision_id=revision summaries title=endorsement_title.get_value() search=Signal::from(endorsement_search) /> }
-                })
-            }}
-        </Suspense>
         <collections::ReaderCollections work=discussion_work.clone() />
         <discussion::ReaderDiscussion work_id=discussion_work />
         <discussion::ReaderAuthDialog host=reader_auth />

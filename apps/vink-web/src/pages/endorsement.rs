@@ -301,7 +301,7 @@ pub(crate) fn WorkEndorsement(
         }
     });
     view! {
-        <div id="work-endorsement" tabindex="-1" class="vk-reader-endorsement flex [margin-block:var(--vk-space-6)_0] min-w-0">
+        <div id="work-endorsement" tabindex="-1" class="vk-reader-endorsement flex min-w-0">
             <ActionPair id="sv-pair" label="Thấm và lưu tác phẩm">
                 <EndorsementAction
                     id="endorse-work"
