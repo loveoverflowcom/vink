@@ -1486,7 +1486,27 @@ fn DiscussionComposer(
     });
     view! {
         // The closed reason comes from the controller, which words it for the work's author.
-        <div class="vk-discussion-composer" data-status=move || controller.read().status(&key.get_value()).id()>
+        <div class="vk-discussion-composer" data-status=move || controller.read().status(&key.get_value()).id()
+            on:mousedown=move |event| {
+                #[cfg(feature = "browser")]
+                {
+                    use wasm_bindgen::JsCast;
+                    // Keep an open in-flow toolbar from moving Close/Send between mouse-down
+                    // and mouse-up. Keyboard focus and the action's click remain unchanged.
+                    let target = event.target().and_then(|node| node.dyn_into::<web_sys::Element>().ok())
+                        .and_then(|node| node.closest("button").ok().flatten());
+                    let id = editor_id.get_value();
+                    let is_action = target.as_ref().is_some_and(|button|
+                        button.id() == format!("{id}-close") || button.id() == format!("{id}-send"));
+                    let editor_owns_focus = document().active_element().is_some_and(|active| {
+                        active.closest(".vk-compact-field").ok().flatten().is_some_and(|field|
+                            field.query_selector(".vk-comment-toolbar:not([hidden])").ok().flatten().is_some())
+                    });
+                    if is_action && editor_owns_focus { event.prevent_default(); }
+                }
+                #[cfg(not(feature = "browser"))]
+                let _ = event;
+            }>
             <Show when=move || !is_closed.get()>
             {let context_id = context_id.clone(); let close_id = close_id.clone(); view! {
             <FeedbackComposer id=id.clone() field=field.clone() intent=FeedbackIntent::Unspecified value state=action tonal=true compact=true

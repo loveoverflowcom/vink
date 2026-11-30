@@ -299,3 +299,76 @@ export async function commentFormatState(page, {args, check}) {
   await page.waitFor("!document.querySelector('#root-composer')", 'Reader unmount');
   check(await page.eval("document.querySelectorAll('[data-vink-editor=comment], .vk-discussion-reply-composer').length === 0"), 'Reader unmount releases the comment editor and owner');
 }
+
+// Focused lifecycle probe: real Reader, committed CDP input, no performance benchmark.
+export async function commentLifecycle(page, {args, check}) {
+  await page.goto(args.base + '/tac-pham/33333333-3333-4333-8333-333333333333');
+  await page.waitFor("document.documentElement.dataset.hydrated === 'true' && document.querySelector('[id^=reply-to-]')", 'fresh Reader reply');
+  const rootId = await page.eval("document.querySelector('[id^=reply-to-]').id.slice('reply-to-'.length)");
+  const reply = '#reply-composer-' + rootId;
+  await page.click('#reply-to-' + rootId);
+  await page.click(reply + '-format');
+  await page.waitFor(`document.activeElement === document.querySelector('${reply}-rich .cm-content')`, 'focused reply editor');
+  await page.send('Input.insertText', {text:'Giữ nháp qua nhiều lần mở'});
+  await page.waitFor(`document.querySelector('${reply}').value === 'Giữ nháp qua nhiều lần mở'`, 'reply draft input');
+  const snapshot = () => page.eval(`(() => {
+    const composer=document.querySelector('${reply}'), wrapper=composer?.closest('.vk-discussion-reply-composer');
+    const root=document.querySelector('#thread-${rootId}'), target=document.querySelector('#reply-to-${rootId}');
+    return {active:document.activeElement?.id || document.activeElement?.className,
+      draftLength:composer?.value.length, composerHidden:wrapper?.hidden,
+      expanded:target?.getAttribute('aria-expanded'),
+      kept:!!root?.querySelector('.vk-discussion-reply-kept'),
+      reopen:!!root?.querySelector('#reopen-reply-${rootId}'),
+      replyNodes:root?.querySelectorAll('.vk-discussion-reply-composer').length,
+      editors:document.querySelectorAll('[data-vink-editor=comment]').length};
+  })()`);
+  console.log('lifecycle before close:', JSON.stringify(await snapshot()));
+  for (let n=0; n<40; n++) {
+    if (n===0) {
+      const point = await page.eval(`(() => {const b=document.querySelector('${reply}-close'); b.scrollIntoView({block:'center',behavior:'instant'}); const r=b.getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2,top:r.top};})()`);
+      await page.send('Input.dispatchMouseEvent',{type:'mousePressed',x:point.x,y:point.y,button:'left',clickCount:1});
+      const down = await page.eval(`(() => {const b=document.querySelector('${reply}-close'),r=b.getBoundingClientRect(); return {top:r.top,toolbarVisible:document.querySelector('${reply}-format')?.closest('.vk-compact-field')?.querySelector('.vk-comment-toolbar')?.checkVisibility(),active:document.activeElement?.id};})()`);
+      await page.send('Input.dispatchMouseEvent',{type:'mouseReleased',x:point.x,y:point.y,button:'left',clickCount:1});
+      console.log('first close pointer geometry:', JSON.stringify({before:point,afterDown:down}));
+      console.log('lifecycle after first close:', JSON.stringify(await snapshot()));
+    } else await page.click(reply+'-close');
+    await page.waitFor(`document.querySelector('#reopen-reply-${rootId}')?.checkVisibility()`, 'collapsed reply retains draft');
+    await page.click('#reopen-reply-'+rootId);
+    await page.waitFor(`document.querySelector('${reply}-close')?.checkVisibility()`, 'reopened reply');
+    check(await page.eval(`document.querySelector('${reply}').value === 'Giữ nháp qua nhiều lần mở'`), `reply draft survives cycle ${n+1}`);
+  }
+  check(await page.eval("document.querySelectorAll('[data-vink-editor=comment]').length === 1"), '40 cycles retain one Comment editor');
+  await page.eval("document.querySelector('a[href=\"/\"]').click()");
+  await page.waitFor("!document.querySelector('#root-composer')", 'Reader unmount');
+  check(await page.eval("document.querySelectorAll('[data-vink-editor=comment], .vk-discussion-reply-composer').length === 0"), 'Reader unmount releases reply owner');
+}
+
+// Reduced viewport approximates available space with an on-screen keyboard; it is not an OS keyboard.
+export async function commentKeyboardViewport(page, {args, check}) {
+  await page.viewport(320, 440);
+  await page.goto(args.base + '/tac-pham/33333333-3333-4333-8333-333333333333');
+  await page.waitFor("document.documentElement.dataset.hydrated === 'true' && document.querySelector('#root-composer-format')", 'Reader for reduced viewport');
+  await page.eval("document.documentElement.style.fontSize='200%'");
+  await page.click('#root-composer-format');
+  await page.waitFor("document.activeElement === document.querySelector('#root-composer-rich .cm-content')", 'focused Comment editor');
+  await page.send('Input.insertText', {text:'Mưa trên phố'});
+  await page.key('Home', 8);
+  await page.waitFor("document.querySelector('.vk-comment-toolbar')?.checkVisibility()", 'selection toolbar');
+  const measure = await page.eval(`(() => {
+    const rect = s => document.querySelector(s)?.getBoundingClientRect();
+    const t=rect('.vk-compact-field:has(#root-composer) .vk-comment-toolbar'),
+      send=rect('#root-composer-send'), editor=rect('#root-composer-rich .cm-content'),
+      selection=window.getSelection(), caret=selection?.rangeCount ? selection.getRangeAt(0).getBoundingClientRect() : null, nav=rect('#bottom-navigation');
+    const overlap=(a,b)=>!!a && !!b && a.left<b.right && a.right>b.left && a.top<b.bottom && a.bottom>b.top;
+    const box=r=>r && ({left:r.left,right:r.right,top:r.top,bottom:r.bottom});
+    return {toolbar:box(t),send:box(send),editor:box(editor),selection:box(caret),viewport:{width:innerWidth,height:innerHeight,visualHeight:visualViewport?.height},
+      usableBottom:Math.min(innerHeight,nav?.top ?? innerHeight),toolbarSend:overlap(t,send),toolbarSelection:overlap(t,caret),toolbarEditor:overlap(t,editor),overflow:document.documentElement.scrollWidth>innerWidth+1};
+  })()`);
+  console.log('320/text200 reduced-viewport:',JSON.stringify(measure));
+  await page.capture('722-reduced-viewport-text200', {target:'#root-composer-rich .cm-content',boundary:'emulated-reduced-viewport-not-os-keyboard'});
+  check(!measure.toolbarSend && !measure.toolbarSelection && !measure.toolbarEditor && !measure.overflow && measure.selection?.top >= 0 && measure.selection?.bottom <= measure.usableBottom && measure.send?.top >= 0 && measure.send?.bottom <= measure.usableBottom, 'toolbar, selection and send remain usable above navigation in reduced viewport');
+  await page.eval("window.vkSendClicks=0; document.querySelector('#root-composer-send').addEventListener('click',()=>window.vkSendClicks++)");
+  await page.click('#root-composer-send');
+  check(await page.eval("window.vkSendClicks === 1 && document.activeElement === document.querySelector('#root-composer-rich .cm-content')"), 'send pointer click reaches action without moving editor focus');
+  await page.viewport(1440, 900);
+}
