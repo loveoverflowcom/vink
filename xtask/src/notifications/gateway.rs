@@ -611,7 +611,7 @@ impl Run<'_> {
             query_text(
                 &self.scratch.admin_app,
                 &format!(
-                    "SELECT count(*) FROM notification_events
+                    "SELECT count(*)::text FROM notification_events
                     WHERE event_type = 'notification.invalidation'
                       AND source_owner = 'publication_moderation'
                       AND envelope::jsonb -> 'target' ->> 'work_id' = '{WORK}'"
