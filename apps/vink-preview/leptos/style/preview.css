@@ -648,6 +648,9 @@ body:has(.vk-expression-fixture) { background: var(--vk-bg-page); color: var(--v
 }
 
 /* Discovery / Reputation R1. The specimen root is the responsive container. */
+#specimen-scope[data-catalog-id="composition.discovery-reputation"][data-scenario-id="default"] {
+  background: var(--vk-bg-page);
+}
 .vk-rep-preview {
   display: grid;
   gap: var(--vk-space-3);
