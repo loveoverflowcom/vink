@@ -220,3 +220,31 @@ Self-review diff và callers không phát hiện lỗi mới cần sửa trong p
 GitHub approval độc lập. Đối chiếu vùng LayoutSpec r2 ở mức source: search trước kết quả,
 phạm vi/các trạng thái rõ, URL chỉ trỏ về nội bộ; đối chiếu render và tương tác còn chưa chạy.
 Không dùng bằng chứng runtime của r1 để nghiệm thu r2. A toàn phần và B/C #14 vẫn pending.
+
+## LayoutSpec R5 — phân tầng tác phẩm, thẻ và Nhận xét (#711)
+
+Chủ sản phẩm duyệt hướng ngày 30/11/2026 (khái niệm, không duyệt pixel); `References:
+NO_APPROVED_REFERENCE`. Nguyên tắc: **không viền, nhưng có ranh giới** — nhóm bằng fill, khoảng
+cách và một đường phân cách theo [design system](../../design-system/README.md).
+
+```text
+Screen #reader — /tac-pham/{id}
+  Link #reader-return · Region #reader-freshness
+  Article #reader-paper — canvas phẳng, giữ measure 42rem
+    Header #reader-header — title → byline (không còn thẻ chen giữa)
+    Body .vk-document
+    Footer .vk-reader-footer — đường phân cách outline-variant, kết thúc tác phẩm
+      List .vk-reader-tags — pill bg-content, link /the/{slug}; không thẻ → không render
+      #work-endorsement — Thấm/Lưu và ghi chú hiện hữu
+  Collections (khi có ngữ cảnh/bộ liên quan)
+  Section #feedback-region — bề mặt bg-content bo xl (thẻ rời R4.2), dùng chung cho
+    toàn bộ Nhận xét và nhận xét được liên kết; nội dung/thứ tự bên trong giữ nguyên
+```
+
+Lựa chọn: CHOICE-01 chọn canvas phẳng + footer có phân cách + Nhận xét là bề mặt riêng; bỏ
+phương án bọc cả bài trong một card vì làm co measure và thêm inset cho thơ ở 320/390px.
+CHOICE-02 đưa thẻ xuống footer để đầu bài dẫn thẳng vào văn bản; đánh đổi là bài dài phải cuộn
+mới thấy thẻ. CHOICE-03 compose tại Reader và một hằng lớp chung cho hai biến thể `#feedback-region`,
+không thêm component hay token. Tinh chỉnh thêm: bài không có thẻ trước đây vẫn để lại `<ul>` rỗng
+kèm khoảng trống trên desktop; nay không render. Forced colors thêm viền hệ thống cho pill thẻ và
+bề mặt Nhận xét.

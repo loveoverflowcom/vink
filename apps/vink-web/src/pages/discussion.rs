@@ -501,6 +501,10 @@ pub(super) fn ReaderDiscussion(
     }
 }
 
+/// #711: one discussion surface for the full and the linked view — a sibling card in the
+/// shared `bg-content` recipe (R4.2), so Nhận xét reads apart from the work without borders.
+const DISCUSSION_REGION_CLASS: &str = "vk-discussion grid min-w-0 gap-vk-3 [margin-block:var(--vk-space-8)] rounded-vk-xl bg-vk-bg-content p-vk-6 [@media(max-width:759px)]:[padding:16px_12px] [@media(max-width:759px)]:[margin-block:min(var(--vk-space-6),24px)]";
+
 #[component]
 fn LinkedComment(work_id: String, comment: String) -> impl IntoView {
     let show_all = format!("/tac-pham/{work_id}#feedback-heading");
@@ -523,7 +527,7 @@ fn LinkedComment(work_id: String, comment: String) -> impl IntoView {
     });
     let anchor = format!("comment-{comment}");
     view! {
-        <section id="feedback-region" class="vk-discussion grid min-w-0 gap-vk-3 [margin-block:var(--vk-space-8)]" aria-labelledby="feedback-heading">
+        <section id="feedback-region" class=DISCUSSION_REGION_CLASS aria-labelledby="feedback-heading">
             <Heading level=HeadingLevel::H2 role=TypeRole::Title id="feedback-heading" attr:tabindex="-1">"Nhận xét"</Heading>
             <Suspense fallback=|| view! { <crate::ui::PendingRead label="Đang mở nhận xét…" /> }>
                 {move || {
@@ -567,7 +571,7 @@ pub fn Discussion(work_id: String, #[prop(optional)] read_only: bool) -> impl In
     let initial_loading = RwSignal::new(true);
     let initial_skeleton = discussion_skeleton_visibility(initial_loading.into());
     view! {
-        <section id="feedback-region" class="vk-discussion grid min-w-0 gap-vk-3 [margin-block:var(--vk-space-8)] [padding-block-start:var(--vk-space-3)]" aria-labelledby="feedback-heading"
+        <section id="feedback-region" class=DISCUSSION_REGION_CLASS aria-labelledby="feedback-heading"
             data-readonly=read_only.then_some("true")>
             <div class="vk-discussion-head flex flex-wrap items-baseline justify-between gap-x-vk-4 gap-y-vk-2 [&_.vk-ui-heading]:m-0">
                 <Heading level=HeadingLevel::H2 role=TypeRole::Title id="feedback-heading" attr:tabindex="-1">"Nhận xét"</Heading>

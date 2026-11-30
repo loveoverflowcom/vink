@@ -2105,8 +2105,31 @@ html:has(.vk-discovery:not(.vk-discovery--tag), .vk-desk--index, .vk-me) { scrol
   .vk-public-row__title { font-size: calc(var(--vk-type-title-size) + 0.125rem); }
 }
 .vk-public-pagination { display: flex; }
-/* Reader tag display and margins share a layer with their 759px overrides below. */
-.vk-reader-tags { display: flex; margin-block: var(--vk-space-3) var(--vk-space-6); }
+/* #711: Reader tags are metadata pills in the work footer — a quiet fill, no border, and the
+ * whole label stays one link target with the native focus ring. */
+.vk-reader-tag {
+  display: inline-flex;
+  align-items: center;
+  min-inline-size: 0;
+  min-block-size: 2.25rem;
+  padding: var(--vk-space-1) var(--vk-space-3);
+  border-radius: var(--vk-radius-full);
+  background: var(--vk-bg-content);
+  color: var(--vk-on-surface-variant);
+  font-family: var(--vk-type-label-font);
+  font-weight: var(--vk-type-label-weight);
+  font-size: var(--vk-type-label-size);
+  line-height: var(--vk-type-label-line-height);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+  transition: background-color var(--vk-duration-short) var(--vk-ease-emphasized);
+}
+.vk-reader-tag:hover { background: color-mix(in srgb, var(--vk-on-surface) 8%, var(--vk-bg-content)); color: var(--vk-on-surface); }
+.vk-reader-tag:focus-visible { outline: var(--vk-size-focus-ring) solid var(--vk-focus-ring); outline-offset: var(--vk-size-focus-offset); }
+@media (forced-colors: active) {
+  .vk-reader-tag { border: 1px solid LinkText; color: LinkText; }
+  .vk-discussion { border: 1px solid CanvasText; }
+}
 .vk-discovery--tag { inline-size: 100%; max-inline-size: 52rem; margin-inline: auto; }
 @media (max-width: 759px) {
   #tag-picker { inline-size: 100%; max-block-size: 90dvh; padding-block-end: env(safe-area-inset-bottom); }
@@ -2142,8 +2165,6 @@ html:has(.vk-discovery:not(.vk-discovery--tag), .vk-desk--index, .vk-me) { scrol
 
   #reader-return, .vk-discovery--tag .vk-explore__heading { margin-block-end: min(var(--vk-space-6), 24px); }
   .vk-reader__header { margin-block-end: min(var(--vk-space-6), 24px); }
-  .vk-reader-tags { margin-block: 0 min(var(--vk-space-4), 16px); }
-  .vk-reader-tags:not(:has(> li)) { display: none; }
 
   .vk-discovery .vk-explore__heading p { margin-block-start: min(var(--vk-space-2), 8px); }
   .vk-discovery .vk-public-row,
