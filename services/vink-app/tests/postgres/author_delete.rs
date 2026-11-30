@@ -214,6 +214,10 @@ async fn author_delete_rechecks_ownership_and_rolls_back_every_effect_with_the_r
     pool: PgPool,
 ) {
     let app = app(&pool).await;
+    let discovery = "/api/v1/works?q=mau&limit=24";
+    let (status, _, body) = call(&app, "GET", discovery, None, None, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body.contains(&WORK.to_string()), "{body}");
     work_moderation::seat_admin(&pool, READER).await;
     assert_eq!(
         delete(&app, None, "delete-guest", 2).await.0,
@@ -282,7 +286,13 @@ async fn author_delete_rechecks_ownership_and_rolls_back_every_effect_with_the_r
     );
     let (status, _, body) = call(&app, "GET", &work_path("reader"), None, None, None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(json(&body)["status"], "author_deleted");
+    assert_eq!(
+        json(&body),
+        json!({"status":"author_deleted","work_id":WORK})
+    );
+    let (status, _, search) = call(&app, "GET", discovery, None, None, None).await;
+    assert_eq!(status, StatusCode::OK, "{search}");
+    assert!(!search.contains(&WORK.to_string()), "{search}");
     assert_eq!(
         saved_works::page(&app, READER, None).await["items"],
         json!([{"kind":"author_deleted","work_id":WORK,"generation":2}])
