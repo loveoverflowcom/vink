@@ -56,12 +56,8 @@ nhận `account_id`. [Vòng đời](../../../../../docs/domains/accounts/account
 | `POST /identity/v1/password/register` with [request](fixtures/password.register.request.json) | `200` [authenticated](fixtures/password.register.authenticated.json) or [rejected](fixtures/password.register.rejected.username_taken.json) | `401`, `400`, `413`, `422 invalid_username`, `422 invalid_password`, `429 rate_limited`, `501`, `503` |
 | `POST /identity/v1/email/verified` with `{credential}` | `200 {session_id, verified_email}` for the current session | `403`, `501`, `503` |
 | `POST /identity/v1/password/sign-in` with [request](fixtures/password.sign_in.request.json) | `200` [authenticated](fixtures/password.sign_in.authenticated.json) or [rejected](fixtures/password.sign_in.rejected.invalid_credentials.json) | `401`, `400`, `413`, `429 rate_limited`, `501`, `503` |
-| `POST /identity/v1/password/enroll/challenges` with [session request](fixtures/password.enroll.challenge.request.json) | `202` [challenge issued](fixtures/challenge.issued.json) | `401`, `400`, `413`, `403 credential_rejected` or `account_disabled`, `409 already_enrolled` or `address_unavailable`, `429`, `501`, `503` |
-| `POST /identity/v1/password/enroll` with [request](fixtures/password.enroll.request.json) | `200` [enrolled](fixtures/password.enroll.enrolled.json) or rejected with a reason | `401`, `400`, `413`, `403 credential_rejected`, `422 invalid_username` or `invalid_password`, `501`, `503` |
-| `POST /identity/v1/password/enroll/status` with [session request](fixtures/password.enroll.challenge.request.json) | `200` [enrolled](fixtures/password.enroll.status.enrolled.json) or [unenrolled](fixtures/password.enroll.status.unenrolled.json) | `401`, `400`, `413`, `403 credential_rejected` or `account_disabled`, `501`, `503` |
 
 The email-code operations require email-code. Password sign-in requires password. Password registration requires both methods. The challenge uses the distinct `register_password` purpose. The commit verifies the handle, code and canonical address together, then creates the subject, email, password and session atomically. An occupied address closes this attempt without changing its owner. Wrong codes consume an attempt. A username collision rolls back without spending valid proof.
-All three enrollment operations require both methods. A missing method returns `501 authority_not_configured`.
 
 `credential` is an opaque string (1–4096 bytes) that an end user presented to the caller, for
 example a token issued by the future authority. Unknown request fields are rejected: a caller cannot
@@ -98,8 +94,7 @@ is informational and every value means "no authenticated subject".
   bounded retries; a used or expired code is never sent). `202` is not proof of delivery, and the
   answer is the same whether the relay is up or down.
 - **Email change.** Requires a valid session and mails the code to the *new* address. On success the
-  account keeps its subject, every *other* session is revoked, and outstanding password enrollment
-  challenges for the account are closed. The account's
+  account keeps its subject and every *other* session is revoked. The account’s
   *own* current address is `409`. An address *another* account has verified answers `202` like a
   free one but no code is mailed (so the operation cannot probe who is registered); completing it
   would be `rejected.address_unavailable`, as when an address is taken meanwhile. An account may
@@ -108,22 +103,6 @@ is informational and every value means "no authenticated subject".
   (no contract operation). Disabling revokes every session in the same transaction; re-enabling
   never restores them.
 
-### Password enrollment
-
-- `password/enroll/challenges` mails a six-digit code to the verified address of the account named
-  by the session. Its purpose, account and issuing session are bound in the database. It uses the
-  same 10-minute expiry, five failed attempts and address/account/global ceilings as email codes.
-  Identity checks the session expiry after acquiring its row lock, before committing the delivery.
-- `password/enroll` checks account and session standing again under lock. It consumes the proof
-  and inserts one `account_passwords` row in the same transaction. Both methods then issue opaque
-  sessions for the same subject. Enrollment leaves the presenting session and verified address intact.
-- A `rejected.reason` of `invalid_code` allows another attempt. `challenge_closed` means a new
-  proof is needed. A [username collision](fixtures/password.enroll.rejected.username_taken.json)
-  leaves the proof usable. `already_enrolled` means a password is present and no credential was
-  replaced. `account_disabled` means the account is disabled.
-- If the completion response is lost, use `password/enroll/status` with the original session. It
-  reads one boolean for that account and performs no mutation. A false read is a snapshot and an
-  outstanding completion may still commit.
 - New passwords follow O-12@r2. The raw UTF-8 field is at most 4096 bytes and NFKC normalization
   precedes the 10–128 code point check and Argon2id hash. Sign-in also verifies the original
   10–128 byte form for existing hashes written before normalization was introduced.
@@ -146,10 +125,9 @@ strings and never quote request content. Consumers branch on `code`.
 | 503 | `deadline_exceeded` | The call, including body upload, exceeded its deadline. A write may have committed |
 | 422 | `invalid_email` | Email-code only: not a mailbox address (`local@domain.tld`, ≤ 254 bytes) |
 | 429 | `rate_limited` | A challenge ceiling or password sign-in throttle refused this attempt |
-| 403 | `credential_rejected` | Email change or enrollment. The presenting session is inactive |
-| 403 | `account_disabled` | Enrollment challenge or status. The Identity account is disabled |
-| 409 | `address_unavailable` | Email change to the account's own address or enrollment with no current verified address |
-| 409 | `already_enrolled` | Enrollment challenge request for an account with an existing password |
+| 403 | `credential_rejected` | Authenticated operation. The presenting session is inactive |
+| 403 | `account_disabled` | Authenticated operation. The Identity account is disabled |
+| 409 | `address_unavailable` | Email change to the account's own address |
 
 Verification has no durable effect, so a consumer may retry `503` answers with its own deadline;
 it must never turn a `503` or `501` into an authenticated principal.

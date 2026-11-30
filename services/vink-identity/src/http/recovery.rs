@@ -29,7 +29,10 @@ fn available(state: &IdentityState) -> Result<&Authority, ContractError> {
     if !state.inner.recovery_fixture {
         return Err(ContractError::AuthorityNotConfigured);
     }
-    state.inner.authority.require(Method::Enrollment)?;
+    state
+        .inner
+        .authority
+        .require(Method::EmailCodeAndPassword)?;
     Ok(&state.inner.authority)
 }
 

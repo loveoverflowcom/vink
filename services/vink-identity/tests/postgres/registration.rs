@@ -789,10 +789,40 @@ async fn recovery_rpc_requires_explicit_fixture_and_returns_no_session(pool: PgP
         .unwrap()
         .unwrap();
     let start = format!("{path}/challenges");
-    assert_eq!(
-        rig.rpc(&start, json!({"email":EMAIL})).await.0,
-        StatusCode::NOT_IMPLEMENTED
-    );
+    async fn check_closed(rig: &Rig) {
+        let handle = ChallengeHandle::generate(Uuid::now_v7()).unwrap().encode();
+        let op = Uuid::now_v7();
+        for (operation, body) in [
+            ("challenges", json!({"email": EMAIL})),
+            (
+                "complete",
+                json!({"challenge":handle,"code":"123456","password":PASSWORD,"operation_id":op}),
+            ),
+            ("status", json!({"challenge":handle,"operation_id":op})),
+        ] {
+            let (status, reply) = rig
+                .rpc(&format!("/identity/v1/password/reset/{operation}"), body)
+                .await;
+            assert_eq!(status, StatusCode::NOT_IMPLEMENTED, "{operation}");
+            assert_eq!(reply["error"]["code"], "authority_not_configured");
+        }
+    }
+    check_closed(&rig).await;
+    for (email_code, password) in [(true, false), (false, true)] {
+        let authority = Authority::new_native(
+            rig.store.clone(),
+            MethodCapabilities {
+                email_code,
+                password,
+            },
+        );
+        rig.http = router(
+            IdentityState::new(pool.clone(), authority, Some(CALLER))
+                .for_password_recovery_fixture(),
+        )
+        .layer(axum::Extension(ConnectInfo(Peer { uid: Some(CALLER) })));
+        check_closed(&rig).await;
+    }
     let authority = Authority::new_native(
         rig.store.clone(),
         MethodCapabilities {

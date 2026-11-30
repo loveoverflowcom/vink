@@ -34,8 +34,8 @@ session hay cookie với Cantos/VOT.
 | [src/mail.rs](src/mail.rs) | Transport: Resend HTTPS API (TLS, API key đọc từ file mỗi lần gửi) và outbox cục bộ (file `0600`, chỉ dev) |
 | [src/persistence.rs](src/persistence.rs) | `MIGRATOR` riêng, pool/lifecycle từ `vink-store-postgres` |
 | [src/lib.rs](src/lib.rs) | Bảng tầng module; test `levels` đối chiếu đường dẫn trực tiếp `crate::module` trong các tệp đã liệt kê ([physical design](../../.agents/skills/vink-architect/references/physical-design.md)) |
-| [migrations/](migrations/) | Schema Identity, gồm `account_passwords` và binding phiên cho challenge enrollment |
-| [migrations-rollback/](migrations-rollback/) | Script rollback theo phiên bản. Rollback enrollment giữ mật khẩu đã thêm và dọn mã enrollment cùng delivery |
+| [migrations/](migrations/) | Schema Identity, gồm `account_passwords` và các challenge có purpose riêng |
+| [migrations-rollback/](migrations-rollback/) | Script rollback theo phiên bản. Khôi phục backup theo [quy trình cutover #703](../../docs/domains/accounts/authentication-authority.md#bỏ-thêm-mật-khẩu-sau-đăng-nhập-703) |
 | [contracts/rpc/v1](contracts/rpc/v1/README.md) | Contract riêng tư (draft) và fixtures do provider sở hữu |
 
 ## Topology và caller
@@ -66,7 +66,7 @@ chạy bằng uid đã cấu hình. Chế độ mạng (ví dụ mTLS) chưa đ�
 | `VINK_IDENTITY_MIGRATE_DATABASE_URL` | `migrate` | Role migrator `vink_identity_migrator`; không fallback sang URL runtime |
 | `VINK_IDENTITY_SOCKET` | `serve` | Đường dẫn socket, tối đa 100 byte |
 | `VINK_IDENTITY_CALLER_UID` | `serve` | UID duy nhất được gọi contract; không đặt = đóng |
-| `VINK_IDENTITY_AUTHORITY` | `serve` | Không đặt thì chưa có authority. `email-code` và `password` bật từng phương thức. `native` bật cả hai, cho phép đăng ký mật khẩu bằng proof hộp thư và enrollment. Chế độ `password` chỉ đăng nhập bằng credential đã có. `email-code` và `native` cần mail transport |
+| `VINK_IDENTITY_AUTHORITY` | `serve` | Không đặt thì chưa có authority. `email-code` và `password` bật từng phương thức. `native` bật cả hai, cho phép đăng ký mật khẩu bằng proof hộp thư. Chế độ `password` chỉ đăng nhập bằng credential đã có. `email-code` và `native` cần mail transport |
 | `VINK_IDENTITY_MAIL_TRANSPORT` | `serve` | `resend-api` hoặc `local-outbox` (dev). Bỏ trống mà có `VINK_IDENTITY_LOCAL_OUTBOX` = outbox cục bộ |
 | `VINK_IDENTITY_LOCAL_OUTBOX` | `serve` | Thư mục `0700` nhận thư chứa mã (chỉ cục bộ) |
 | `VINK_IDENTITY_RESEND_API_KEY_FILE` | `serve`, `resend-api` | File key ngoài repo (`0600`), đọc lại mỗi lần gửi |

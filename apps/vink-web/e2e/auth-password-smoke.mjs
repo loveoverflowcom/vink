@@ -10,7 +10,7 @@ import { followingFeed } from './following-feed-smoke.mjs';
 import { authorFollows, checkPrivateRelationship } from './author-follow-smoke.mjs';
 import { authorHandles } from './author-handle-smoke.mjs';
 import { authorProfiles } from './author-profile-smoke.mjs';
-import { EDITOR_READY, HYDRATED, STANDING, account, cookies, fabricate, fill, mailedCode, openAccount, q, registrationProof, signIn, signOut } from './auth-smoke.mjs';
+import { EDITOR_READY, HYDRATED, STANDING, account, checkRetiredSettings, cookies, fabricate, fill, mailedCode, openAccount, q, registrationProof, signIn, signOut } from './auth-smoke.mjs';
 import { deskGuest } from './desk-empty-smoke.mjs';
 import { captureRequest, holdAnswer } from './auth-browser-network.mjs';
 import { APPEARANCE_SETTLED } from './visual-evidence.mjs';
@@ -22,9 +22,7 @@ const API = '/api/v1/auth/password';
 const PANEL = '#account-session';
 const LOGIN = '#password-login';
 const REGISTER = '#password-register';
-const ENROLL = '#password-enroll';
 const sessionCookie = '__Host-vink_session';
-const enrollCookie = '__Host-vink_enroll';
 const SECRET_A = '  Mùa hạ bên hiên 𐐷  ';
 const SECRET_B = 'Những con đường qua phố 𐐷';
 const DRAFT_TEXT = 'Dòng đầu có dấu: ỹ ỷ ữ ợ Đ đ.\n\nDòng sau để đọc lại.';
@@ -501,7 +499,7 @@ async function accountSettingsGeometry(page) {
     const account = document.querySelector('#page-account');
     const edge = region.getBoundingClientRect();
     const rows = [
-      '#profile-privacy-link', '#password-credential', '#account-email',
+      '#profile-privacy-link', '#account-email',
       '#page-appearance-title', '#sign-out', '#account-deletion-settings-link',
     ].map(selector => region.querySelector(selector));
     const heading = region.querySelector('h2');
@@ -548,8 +546,8 @@ async function accountSettingsGeometry(page) {
     const capped = getComputedStyle(account).maxInlineSize ===
       (parseFloat(measure) * parseFloat(rootStyle.fontSize)) + 'px' &&
       edge.width <= parseFloat(getComputedStyle(account).maxInlineSize) + 1;
-    const matchingTitle = getComputedStyle(rows[3]).fontSize === headingStyle.fontSize &&
-      getComputedStyle(rows[3]).fontFamily === headingStyle.fontFamily;
+    const appearanceTitle = getComputedStyle(region.querySelector('#page-appearance-title'));
+    const matchingTitle = appearanceTitle.fontSize === headingStyle.fontSize && appearanceTitle.fontFamily === headingStyle.fontFamily;
     return {
       settingsFit, axisDelta, icons24: icons.every(icon => icon.width === 24 && icon.height === 24),
       matchingTitle, choicesFit, inlineGroups, dangerLink, fullWidthDividers, capped,
@@ -566,11 +564,30 @@ async function checkAccountSettingsGeometry(page, check, inline, context) {
     `#602 ${context}: aligned settings and equal native segments fit (${JSON.stringify(geometry)})`);
 }
 
+// Each journey borrows the two account tabs and may open more tabs for cross-tab checks.
+// Release its own tabs before the next journey builds another set of hydrated Web clients.
+async function withJourneyTabs(cdp, openPage, journey) {
+  const opened = new Set();
+  async function openJourneyPage(context) {
+    const tab = await openPage(context);
+    const { targetInfo } = await tab.send('Target.getTargetInfo');
+    opened.add(targetInfo.targetId);
+    return tab;
+  }
+  try {
+    await journey(openJourneyPage);
+  } finally {
+    const { targetInfos } = await cdp.send('Target.getTargets');
+    for (const { targetId } of targetInfos) {
+      if (opened.has(targetId)) await cdp.send('Target.closeTarget', { targetId });
+    }
+  }
+}
+
 export async function passwordAuth(page, { args, check, openPage, textContrast }) {
   const { base } = args;
   const ctx = { args, seen: new Set() };
   const userA = 'banviet.a';
-  const userB = 'banviet.b';
   const penA = 'An Nhiên';
   const penB = 'Người giữ mùa thu';
   const email = 'taikhoan-email@vi-du.vn';
@@ -813,17 +830,7 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   await openAccount(page, base, 'active');
   await page.waitFor(DARK_LARGE_COMPACT, 'SSR active reload applies choices only after confirmation');
   check(await page.eval(`!${q('#me-moderation-link')}`), 'F-18 Tôi offers no moderation link to an ordinary writer');
-  await page.click('#password-credential');
-  await page.waitFor(contains('đã có thông tin đăng nhập'), 'credential already present');
-  check(await page.eval(`!${q(ENROLL + '-send')}`), 'already-enrolled account has no second enrollment form');
-
-  await page.eval("window.credentialStatus = document.getElementById('password-credential-status')");
-  await page.click('#password-credential');
-  check(await page.eval("window.credentialStatus.closest('[hidden]') && document.activeElement?.id === 'password-credential'"),
-    '#521 closing credentials hides its mounted settings and keeps focus on the row');
-  await page.key('Enter');
-  check(await page.eval("window.credentialStatus === document.getElementById('password-credential-status') && !window.credentialStatus.closest('[hidden]')"),
-    '#521 keyboard reopening retains the same credential settings');
+  await checkRetiredSettings(page, check);
   console.log('Auth password: generic invalid credentials, exact logout and late cookie readback:');
   const refusal = await fabricate(page, 'DELETE', '/api/v1/auth/session', 503, { error: { code: 'dependency_unavailable', message: 'fixture' } });
   await page.click('#sign-out');
@@ -919,85 +926,32 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   check((await account(page)).body.principal_id === A.principal_id && bodyText(await page.draft(draftA)) === DRAFT_TEXT &&
     await page.eval(`!${q('#pen-name-form')}`), '#327/#329 sign-in with the registration mailbox returns to the same writer and saved draft, without onboarding');
 
-  console.log('Auth password: email account adds a credential without changing its session:');
+  console.log('Auth password: account B retains its verified mailbox and drafts:');
   const { browserContextId } = await page.cdp.send('Target.createBrowserContext', { disposeOnDetach: false });
   const other = await openPage(browserContextId);
   await openAccount(other, base, 'anonymous');
-  await signIn(other, ctx, email);
+  const userB = 'banviet.b';
+  await other.click('#use-registration');
+  await registrationProof(other, args.outbox, email, ctx.seen);
+  await credentials(other, REGISTER, userB, SECRET_B);
+  await other.click(REGISTER + '-submit');
   const B = await setPenName(other, penB);
   const wrongAccount = await notificationGateway(other, B.notification_scope, returnedA.notification_scope);
   check([200, 503].includes(wrongAccount.current.status) && wrongAccount.earlier.status === 401 && wrongAccount.earlier.noStore,
     '#608 the real Gateway rejects account A scope under account B cookie');
-  const draftB = await createDraft(other, '[Mẫu] Nháp có từ trước khi thêm mật khẩu');
+  const draftB = await createDraft(other, '[Mẫu] Nháp của tài khoản mã email');
   await deskSessionChain(page, { base, check, openPage, other, principalB: B.principal_id,
-    titleA: '[Mẫu] Nháp tạo sau đăng ký', titleB: '[Mẫu] Nháp có từ trước khi thêm mật khẩu' });
+    titleA: '[Mẫu] Nháp tạo sau đăng ký', titleB: '[Mẫu] Nháp của tài khoản mã email' });
   await openAccount(other, base, 'active');
-  await other.click('#password-credential');
-  await other.waitFor(q(ENROLL + '-send'), 'unenrolled status read from server');
-  check(await other.eval(`!${q(ENROLL + '-code')} && !${q('input[name=email]')}`), 'proof is explicitly requested for the verified address on this account');
-  const cookieBefore = (await cookies(other, base))[sessionCookie];
-  await other.click(ENROLL + '-send');
-  await other.waitFor(q(ENROLL + '-code'), 'empty-body request accepted, enrollment code step');
-  const proof = (await cookies(other, base))[enrollCookie];
-  check(proof?.httpOnly && proof.secure && proof.sameSite === 'Strict', 'server owns the secure HttpOnly proof cookie');
-  const otp = await mailedCode(args.outbox, email, ctx.seen);
-  await matrix(other, 'enrollment', ENROLL, check);
-  await other.viewport(320);
-  await other.send('Page.bringToFront');
-  await other.eval("document.documentElement.style.fontSize = '200%'");
-  await other.waitFor(`(() => {
-    const nav = document.querySelector('.vk-ui-bottom-nav');
-    return nav.getBoundingClientRect().height > 0 &&
-      Math.abs(parseFloat(getComputedStyle(nav.closest('.vk-ui-scaffold')).getPropertyValue('--vk-ui-bar-height')) - nav.getBoundingClientRect().height) < 1;
-  })()`, 'mobile navigation clearance measured');
-  await other.eval(`${q(ENROLL + '-password-reveal')}.focus()`);
-  await other.key('Tab');
-  const keyboard = await other.eval(`(() => {
-    const submit = ${q(ENROLL + '-submit')}, r = submit.getBoundingClientRect();
-    const bar = document.querySelector('.vk-ui-bottom-nav').getBoundingClientRect();
-    const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
-    return { focused: document.activeElement?.id, bottom: r.bottom, barTop: bar.top, hit: submit.contains(hit) };
-  })()`);
-  check(keyboard.focused === 'password-enroll-submit' && keyboard.bottom <= keyboard.barTop + 1 && keyboard.hit,
-    `keyboard reaches the enrollment action above bottom navigation at 320px / text 200% (${JSON.stringify(keyboard)})`);
-  await other.eval("document.documentElement.style.fontSize = ''");
-  await other.viewport(1280);
-  const wrong = String((Number(otp) + 1) % 1000000).padStart(6, '0');
-  await fill(other, ENROLL + '-code', wrong);
-  await credentials(other, ENROLL, userA, SECRET_B);
-  await other.click(ENROLL + '-submit');
-  await other.waitFor(contains('Mã chưa đúng'), 'wrong enrollment OTP');
-  await fill(other, ENROLL + '-code', otp);
-  await other.click(ENROLL + '-submit');
-  await other.waitFor(contains('Tên đăng nhập này đã được dùng'), 'real username collision');
-  check((await cookies(other, base))[enrollCookie]?.value === proof.value &&
-    await other.eval(`${q(ENROLL + '-code')}.value.length === 6`), 'username collision preserves the proof and typed code for another username');
-  await fill(other, ENROLL + '-username', userB);
-  const enrollment = captureRequest(other, 'POST', `${API}/enroll`);
-  const lostEnroll = await holdAnswer(other, 'POST', `${API}/enroll`);
-  await other.click(ENROLL + '-submit');
-  check(await lostEnroll.held() === 200, 'real server committed the enrollment before the ACK is dropped');
-  await lostEnroll.finish(true);
-  await other.waitFor(contains('đã có thông tin đăng nhập'), 'enrolled status read after lost ACK');
-  await other.waitFor(`${q('#account-email')}?.textContent.includes(${JSON.stringify(email)})`,
-    'email-only and enrolled accounts show the same verified mailbox');
-  check(await other.eval(`!${q('#account-email button')}`), 'the enrolled account shows a read-only address');
-  check(enrollment.count() === 1 && (await cookies(other, base))[sessionCookie]?.value === cookieBefore.value &&
-    (await account(other)).body.principal_id === B.principal_id &&
-    await other.eval(`!${q(ENROLL + '-password')} && !${contains(userB)}`),
-    'readback reports only the credential presence; no replay, no second session and no remaining secrets');
-  enrollment.close();
-  const status = await read(other, `${API}/enroll`);
-  check(status.data.enrolled && status.cache?.includes('no-store'), 'credential status is private and no-store');
-  check((await signOut(other, base)).includes(204), 'email account signs out before password login');
-  await credentials(other, LOGIN, userB, SECRET_B);
-  await other.click(LOGIN + '-submit');
-  await other.waitFor(`${STANDING} === 'active'`, 'password sign-in for enrolled account');
+  await checkRetiredSettings(other, check);
+  await other.waitFor(`${q('#account-email')}?.textContent.includes(${JSON.stringify(email)})`, 'verified mailbox of B');
+  check((await signOut(other, base)).includes(204), 'account B signs out');
+  await signIn(other, ctx, email);
   const returnedB = (await account(other)).body;
   check(returnedB.principal_id === B.principal_id && returnedB.display_name === penB &&
     bodyText(await other.draft(draftB)) === DRAFT_TEXT &&
     (await read(other, `/api/v1/drafts/${draftA}`)).status === 404,
-    'password reads the prior draft of the email account; another principal’s draft remains inaccessible');
+    'email sign-in reads the prior draft of the email account; another principal’s draft remains inaccessible');
 
   const switchActor = async (actor, control = page, standing = 'active') => {
     await openAccount(control, base, standing);
@@ -1010,24 +964,22 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   await memberAppearance(page, {
     base, check, openPage, other, userA, principalA: A.principal_id, principalB: B.principal_id,
   });
-  await authorFollows(page, other, {
-    base, openPage, check, holdAnswer, textContrast, switchActor, chooseAppearance,
-  });
-  await followingFeed(page, other, {
-    base, openPage, check, holdAnswer, switchActor, textContrast,
-  });
-  await authorProfiles(page, other, {
-    base, openPage, check, holdAnswer, textContrast,
-    switchActor,
-  });
-  await authorHandles(page, {base,openPage,check,holdAnswer,textContrast});
+  await withJourneyTabs(page.cdp, openPage, tabs => authorFollows(page, other, {
+    base, openPage: tabs, check, holdAnswer, textContrast, switchActor, chooseAppearance,
+  }));
+  await withJourneyTabs(page.cdp, openPage, tabs => followingFeed(page, other, {
+    base, openPage: tabs, check, holdAnswer, switchActor, textContrast,
+  }));
+  await withJourneyTabs(page.cdp, openPage, tabs => authorProfiles(page, other, {
+    base, openPage: tabs, check, holdAnswer, textContrast, switchActor,
+  }));
+  await withJourneyTabs(page.cdp, openPage, tabs => authorHandles(page, {
+    base, openPage: tabs, check, holdAnswer, textContrast,
+  }));
 
-  console.log('Auth password: tab switch invalidates a pending credential status and prior form:');
+  console.log('Auth password: tab switch invalidates the prior form:');
   const tab = await openPage();
   await openAccount(tab, base, 'active');
-  const staleStatus = await holdAnswer(tab, 'GET', `${API}/enroll`);
-  await tab.click('#password-credential');
-  check(await staleStatus.held() === 200, 'A’s actual credential-status answer held in another tab');
   await signOut(page, base);
   await tab.waitFor(`${STANDING} === 'anonymous' && ${q(LOGIN)}`, 'tab sees confirmed logout');
   await credentials(tab, LOGIN, 'old-mode', 'temporary browser fixture');
@@ -1035,9 +987,6 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   await page.click(LOGIN + '-submit');
   await tab.waitFor(`${STANDING} === 'active' && !${q(LOGIN + '-password')}`, 'same principal, fresh cookie, prior login form gone');
   await page.waitFor(`${STANDING} === 'active' && ${q('#sign-out')}`, 'signing-in tab has confirmed the account');
-  await staleStatus.finish();
-  check(await tab.eval(`!${q('#password-credential-status')} && ${q('#password-credential')}.getAttribute('aria-expanded') === 'false'`),
-    'late status cannot reopen an earlier enrollment, even when the principal returns');
   check((await account(tab)).body.principal_id === A.principal_id, 'server confirms the same principal after the cross-tab round trip');
 
   console.log('Auth password: a lost registration ACK does not imply the account was not created:');
@@ -1387,6 +1336,7 @@ export async function standalone(page, {args, check, openPage}) {
   await page.waitFor("document.documentElement.dataset.theme === 'light' && " + APPEARANCE_SETTLED,
     'CSR member settings tablet layout is settled');
   await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
+  await checkRetiredSettings(page, check);
   await checkAccountSettingsGeometry(page, check, true, 'CSR 834px/100% light');
   await page.capture('account-tablet-csr-light-100', { requiredTargets: ['#me', '#account-settings-title'] });
   await page.viewport(memberViewport.width, memberViewport.height);

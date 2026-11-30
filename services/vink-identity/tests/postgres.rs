@@ -20,10 +20,10 @@ const CALLER: u32 = 501;
 mod delivery;
 #[path = "postgres/email_code.rs"]
 mod email_code;
-#[path = "postgres/enrollment.rs"]
-mod enrollment;
 #[path = "postgres/password.rs"]
 mod password;
+#[path = "postgres/password_cutover.rs"]
+mod password_cutover;
 #[path = "postgres/registration.rs"]
 mod registration;
 
@@ -69,7 +69,8 @@ async fn serve_is_not_ready_until_identity_migrates_and_migrating_twice_is_a_no_
             20261205000000,
             20261206000000,
             20261207000000,
-            20261208000000
+            20261208000000,
+            20261209000000
         ]
     );
     assert!(migrate(&pool).await.unwrap().applied.is_empty());

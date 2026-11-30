@@ -89,11 +89,7 @@ pub enum ApiError {
     InvalidCredentials,
     /// Username already registered on native password sign-in.
     UsernameTaken,
-    /// The account already has a username/password; credential enrollment adds nothing.
-    AlreadyEnrolled,
-    /// Fresh password reauthentication failed, without invalidating the active session.
-    /// Registration was attempted with a session that is still valid. It would create a second
-    /// account beside the signed-in one; credential enrollment is the operation for that.
+    /// Registration was attempted with a session that is still valid. It would create a second account.
     AlreadySignedIn,
     /// The principal is suspended by Vink.
     PrincipalSuspended,
@@ -200,7 +196,6 @@ impl ApiError {
             | Self::CommentRemoved
             | Self::ModerationConflict { .. }
             | Self::EndorsementConflict { .. }
-            | Self::AlreadyEnrolled
             | Self::AlreadySignedIn
             | Self::CaseConflict(_)
             | Self::RevisionChanged { .. } => StatusCode::CONFLICT,
@@ -388,15 +383,9 @@ impl ApiError {
                 None,
                 Some("username"),
             ),
-            Self::AlreadyEnrolled => (
-                "already_enrolled",
-                "this account already has a username and password".to_string(),
-                None,
-                None,
-            ),
             Self::AlreadySignedIn => (
                 "already_signed_in",
-                "this browser is already signed in; add a password to the signed-in account instead of registering".to_string(),
+                "this browser is already signed in".to_string(),
                 None,
                 None,
             ),

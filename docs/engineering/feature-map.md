@@ -86,7 +86,7 @@ Nguồn và bằng chứng model ở [registry](../decisions/product-decision-co
 | Bộ sưu tập cá nhân | COL-01..06 | [Model và replay](../../services/vink-app/behavior/collections/README.md) · [PostgreSQL và HTTP v1](../../services/vink-app/contracts/http/v1/collections.md) · kết luận theo ghế admin Moderation | Product Web và policy/capability provider |
 | Hashtag | HTG-01..06 | Đặc tả | Runtime và UI |
 | Đề xuất, Top 100 | RANK, TOP | Model `discovery.qnt` | Runtime; `/` vẫn sắp theo thời gian |
-| Khôi phục mật khẩu | ACC-03, O-11 | Đăng ký/đăng nhập/thêm mật khẩu | Reset, đổi email qua Web, CMP auth |
+| Khôi phục mật khẩu | ACC-03, O-11 | Đăng ký/đăng nhập, phục hồi trong fixture | Reset ở production, đổi email qua Web, CMP auth |
 
 ## Giới hạn coverage cần giữ
 

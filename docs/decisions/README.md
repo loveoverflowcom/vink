@@ -16,6 +16,8 @@ lý do và các quyết định ngoài phạm vi nhập. Các registry phát tri
 
 [#607](https://github.com/loveoverflowcom/vink/issues/607) xác nhận email bắt buộc khi tạo tài khoản. [VDR-AUTH-VERIFIED-EMAIL@r1](proposals/account/VDR-AUTH-VERIFIED-EMAIL.r1.toml) là bản ghi chờ signoff đúng revision/hash. [O-11@r3](proposals/account/O-11.r3.toml) giữ quy tắc email của #607 và đề xuất thu hồi mọi phiên sau reset. Revision r3 còn `PENDING`; O-11@r1 vẫn có hiệu lực với trạng thái `OPEN`.
 
+[#703](https://github.com/loveoverflowcom/vink/issues/703) bỏ thêm mật khẩu sau đăng nhập. [VDR-AUTH-PASSWORD-ENROLLMENT@r1](proposals/account/VDR-AUTH-PASSWORD-ENROLLMENT.r1.toml) đang chờ signoff cho đúng revision.
+
 ## Điểm Vink (Reputation V1)
 
 [VDR-REPUTATION@r1](proposals/reputation/VDR-REPUTATION.r1.toml) ghi lời chọn Q01..Q44 từ review 27–28/11/2026 của

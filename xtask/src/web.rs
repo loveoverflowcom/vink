@@ -729,7 +729,7 @@ fn publication_author(
 }
 
 /// The email-code phase exhausts the App's network limiter. Password auth also uses email
-/// (including enrollment), so give it independent App state and fresh Identity state.
+/// (including registration), so give it independent App state and fresh Identity state.
 fn native_auth_scratch(
     root: &Path,
     server: &Server,

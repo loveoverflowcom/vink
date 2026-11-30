@@ -9,8 +9,6 @@ pub(super) enum Operation {
     PasswordRegister,
     EmailChallenge,
     EmailCode,
-    EnrollmentChallenge,
-    Enrollment,
     RegistrationChallenge,
     PenName,
     DeletionChallenge,
@@ -28,11 +26,8 @@ impl Operation {
         match self {
             Self::PasswordLogin => "Đang đăng nhập…",
             Self::PasswordRegister => "Đang tạo tài khoản…",
-            Self::EmailChallenge | Self::EnrollmentChallenge | Self::RegistrationChallenge => {
-                "Đang xin mã…"
-            }
+            Self::EmailChallenge | Self::RegistrationChallenge => "Đang xin mã…",
             Self::EmailCode => "Đang kiểm tra mã…",
-            Self::Enrollment => "Đang thêm mật khẩu…",
             Self::PenName => "Đang lưu bút danh…",
             Self::RecoveryChallenge => "Đang xin mã…",
             Self::CompleteRecovery => "Đang đặt lại mật khẩu…",
@@ -51,9 +46,6 @@ impl Operation {
             }
             Self::EmailChallenge | Self::EmailCode => {
                 "Vink chưa mở đăng nhập bằng mã email trên hệ thống này."
-            }
-            Self::EnrollmentChallenge | Self::Enrollment => {
-                "Vink chưa hỗ trợ thêm mật khẩu trên hệ thống này."
             }
             Self::RegistrationChallenge => "Vink chưa mở đăng ký bằng email trên hệ thống này.",
             Self::DeletionChallenge | Self::ConfirmDeletion | Self::DeletionStatus => {
@@ -116,7 +108,7 @@ pub(super) struct AuthGate {
     // Retry-After is indexed by App endpoint. The local resend hint belongs to the
     // current flow, so a different account doesn't inherit it; server cooldowns do.
     retry_until: [Millis; Operation::SignOut as usize + 1],
-    resend_until: [Millis; 4],
+    resend_until: [Millis; 3],
     needs_check: bool,
 }
 
@@ -136,7 +128,7 @@ impl AuthGate {
 
     pub(super) fn invalidate(&mut self, needs_check: bool) {
         self.epoch += 1;
-        self.resend_until = [0; 4];
+        self.resend_until = [0; 3];
         self.needs_check |= needs_check;
     }
 
@@ -150,10 +142,9 @@ impl AuthGate {
 
     pub(super) fn wait(&self, op: Operation, now: Millis) -> Option<u32> {
         let hint = match op {
-            Operation::RecoveryChallenge => self.resend_until[3],
+            Operation::RecoveryChallenge => self.resend_until[2],
             Operation::EmailChallenge => self.resend_until[0],
-            Operation::EnrollmentChallenge => self.resend_until[1],
-            Operation::RegistrationChallenge => self.resend_until[2],
+            Operation::RegistrationChallenge => self.resend_until[1],
             _ => 0,
         };
         let remaining = self.retry_until[op as usize].max(hint) - now;
@@ -201,26 +192,18 @@ impl AuthGate {
                 self.retry_until[operation as usize] = now + Millis::from(*seconds) * 1_000;
             }
             None if self.epoch == ticket.epoch && operation == RecoveryChallenge => {
-                self.resend_until[3] = now + RESEND_COOLDOWN_MS;
+                self.resend_until[2] = now + RESEND_COOLDOWN_MS;
             }
             None if self.epoch == ticket.epoch && operation == RegistrationChallenge => {
-                self.resend_until[2] = now + RESEND_COOLDOWN_MS;
+                self.resend_until[1] = now + RESEND_COOLDOWN_MS;
             }
             None if self.epoch == ticket.epoch && operation == EmailChallenge => {
                 self.resend_until[0] = now + RESEND_COOLDOWN_MS;
-            }
-            None if self.epoch == ticket.epoch && operation == EnrollmentChallenge => {
-                self.resend_until[1] = now + RESEND_COOLDOWN_MS;
             }
             Some(AuthError::ChallengeClosed)
                 if self.epoch == ticket.epoch && operation == EmailCode =>
             {
                 self.resend_until[0] = 0;
-            }
-            Some(AuthError::ChallengeClosed)
-                if self.epoch == ticket.epoch && operation == Enrollment =>
-            {
-                self.resend_until[1] = 0;
             }
             _ => {}
         }
@@ -266,7 +249,7 @@ mod tests {
     #[test]
     fn retry_after_survives_form_switch_but_applies_to_its_own_operation() {
         let mut gate = AuthGate::default();
-        let send = gate.begin(Operation::EnrollmentChallenge, 0, 0).unwrap();
+        let send = gate.begin(Operation::RegistrationChallenge, 0, 0).unwrap();
         assert!(gate.finish(
             send,
             Some(&AuthError::RateLimited {
@@ -274,15 +257,15 @@ mod tests {
             }),
             0
         ));
-        assert_eq!(gate.wait(Operation::EnrollmentChallenge, 60_001), Some(1));
+        assert_eq!(gate.wait(Operation::RegistrationChallenge, 60_001), Some(1));
         assert!(
-            gate.begin(Operation::EnrollmentChallenge, 0, 60_001)
+            gate.begin(Operation::RegistrationChallenge, 0, 60_001)
                 .is_none()
         );
         let exit = gate.begin(Operation::SignOut, 0, 60_001).unwrap();
         gate.finish(exit, None, 60_001);
         assert!(
-            gate.begin(Operation::EnrollmentChallenge, 0, 61_000)
+            gate.begin(Operation::RegistrationChallenge, 0, 61_000)
                 .is_some()
         );
     }
@@ -336,9 +319,5 @@ mod tests {
         }
         assert!(!Operation::PasswordLogin.reread_session(Some(&AuthError::InvalidCredentials)));
         assert!(Operation::PasswordRegister.reread_session(Some(&AuthError::AlreadySignedIn)));
-        assert!(
-            !Operation::Enrollment.reread_session(None),
-            "read credential status, not a new session"
-        );
     }
 }

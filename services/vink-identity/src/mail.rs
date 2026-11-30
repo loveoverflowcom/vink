@@ -23,9 +23,6 @@ pub use resend::{Resend, ResendSettings};
 pub enum Purpose {
     SignIn,
     ChangeEmail,
-    /// Fresh proof of mailbox control before a signed-in account adds a username/password
-    /// credential (ACC-03). Bound to the account; never a sign-in or a recovery.
-    EnrollPassword,
     /// Proof for creating a new account with a password.
     RegisterPassword,
     ResetPassword,
@@ -40,7 +37,6 @@ impl Purpose {
         match self {
             Purpose::SignIn => "sign_in",
             Purpose::ChangeEmail => "change_email",
-            Purpose::EnrollPassword => "enroll_password",
             Purpose::RegisterPassword => "register_password",
             Purpose::ResetPassword => "reset_password",
             Purpose::DeleteAccount => "delete_account",
@@ -52,7 +48,6 @@ impl Purpose {
         match label {
             "sign_in" => Some(Purpose::SignIn),
             "change_email" => Some(Purpose::ChangeEmail),
-            "enroll_password" => Some(Purpose::EnrollPassword),
             "register_password" => Some(Purpose::RegisterPassword),
             "reset_password" => Some(Purpose::ResetPassword),
             "delete_account" => Some(Purpose::DeleteAccount),
@@ -125,7 +120,6 @@ pub(crate) fn render(message: &Message) -> (String, String) {
     let action = match message.purpose {
         Purpose::SignIn => "đăng nhập Vink",
         Purpose::ChangeEmail => "xác nhận địa chỉ email mới cho tài khoản Vink",
-        Purpose::EnrollPassword => "thêm mật khẩu đăng nhập cho tài khoản Vink",
         Purpose::RegisterPassword => "tạo tài khoản Vink",
         Purpose::ResetPassword => "đặt lại mật khẩu Vink",
         Purpose::DeleteAccount => "xác nhận xóa vĩnh viễn tài khoản Vink",
@@ -149,9 +143,6 @@ pub(crate) fn render(message: &Message) -> (String, String) {
         }
         Purpose::RegisterPassword => {
             "Nếu bạn không yêu cầu mã này, hãy bỏ qua thư; tài khoản sẽ chỉ được tạo sau khi xác minh."
-        }
-        Purpose::EnrollPassword => {
-            "Nếu bạn không yêu cầu mã này, hãy bỏ qua thư; mật khẩu sẽ không được thêm vào tài khoản."
         }
         _ => {
             "Nếu bạn không yêu cầu mã này, hãy bỏ qua thư; không ai đăng nhập được nếu không có mã."

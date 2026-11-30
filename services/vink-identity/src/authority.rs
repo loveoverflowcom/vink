@@ -10,7 +10,7 @@
 //!   native accounts proven by a one-time code sent to the address, with opaque server-side sessions.
 //! - [`Authority::new_password`] (`VINK_IDENTITY_AUTHORITY=password`, ACC-03, O-12):
 //!   native accounts with username and Argon2id password credentials, without mail dependency.
-//! - [`Authority::new_native`] with both methods, which also serves registration and enrollment.
+//! - [`Authority::new_native`] with both methods, which also serves registration.
 //!
 //! Production authentication stays NOT_IMPLEMENTED until a real transport, edge rate limits
 //! and an independent security review exist.
@@ -25,8 +25,7 @@ use crate::contract::{Availability, Credential, SessionFacts, Subject, VerifyCre
 use crate::email_code::{AUTHORITY, ChallengeHandle, Code, EmailAddress};
 use crate::outcome::{
     ChallengeOutcome, DeletionReceipt, DeletionRejection, EmailChangeOutcome, EmailChangeStart,
-    EnrollmentOutcome, EnrollmentStart, NewSession, PasswordRegistrationError,
-    PasswordSignInRejection, SessionEmail, SignInOutcome,
+    NewSession, PasswordRegistrationError, PasswordSignInRejection, SessionEmail, SignInOutcome,
 };
 use crate::password::{Password, Username};
 
@@ -60,8 +59,8 @@ pub(crate) enum Method {
     EmailCode,
     /// Username/password sign-in and the password proof for deletion.
     Password,
-    /// Registration and enrollment of a username/password: needs both native methods.
-    Enrollment,
+    /// Password registration and recovery: needs both native methods.
+    EmailCodeAndPassword,
 }
 
 /// The configured authority. Each use case checks its method before it reaches the store, so
@@ -262,14 +261,14 @@ impl Authority {
         Ok(store.sign_in_password(&username, password).await?)
     }
 
-    // --- Registration and enrollment (both native methods) ---
+    // --- Registration (both native methods) ---
 
     pub(crate) async fn start_registration(
         &self,
         address: &EmailAddress,
     ) -> Result<ChallengeOutcome, AuthorityError> {
         Ok(self
-            .native(Method::Enrollment)?
+            .native(Method::EmailCodeAndPassword)?
             .start_registration(address)
             .await?)
     }
@@ -283,47 +282,8 @@ impl Authority {
         password: &Password,
     ) -> Result<Result<NewSession, PasswordRegistrationError>, AuthorityError> {
         Ok(self
-            .native(Method::Enrollment)?
+            .native(Method::EmailCodeAndPassword)?
             .register_password(address, handle, code, username, password)
-            .await?)
-    }
-
-    pub(crate) async fn start_password_enrollment(
-        &self,
-        credential: &str,
-    ) -> Result<EnrollmentStart, AuthorityError> {
-        Ok(self
-            .native(Method::Enrollment)?
-            .start_password_enrollment(credential)
-            .await?)
-    }
-
-    pub(crate) async fn password_enrollment_status(
-        &self,
-        credential: &str,
-    ) -> Result<Result<bool, crate::contract::CredentialRejection>, AuthorityError> {
-        Ok(self
-            .native(Method::Enrollment)?
-            .password_enrollment_status(credential)
-            .await?)
-    }
-
-    /// Hashes the password before the store opens its transaction, so no row lock waits on
-    /// Argon2, then attaches the credential to the session's own account.
-    pub(crate) async fn enroll_password(
-        &self,
-        credential: &str,
-        handle: &ChallengeHandle,
-        code: &Code,
-        username: &Username,
-        password: Password,
-    ) -> Result<EnrollmentOutcome, AuthorityError> {
-        let store = self.native(Method::Enrollment)?;
-        let hash = crate::password::hash_credential(password)
-            .await
-            .map_err(|_| AuthorityError::Unavailable)?;
-        Ok(store
-            .enroll_password(credential, handle, code, username, &hash)
             .await?)
     }
 
@@ -333,7 +293,7 @@ impl Authority {
         previous: Option<&ChallengeHandle>,
     ) -> Result<ChallengeOutcome, AuthorityError> {
         Ok(self
-            .native(Method::Enrollment)?
+            .native(Method::EmailCodeAndPassword)?
             .start_password_recovery(address, previous)
             .await?)
     }
@@ -346,7 +306,7 @@ impl Authority {
         operation: Uuid,
     ) -> Result<Result<(), crate::contract::ChallengeRejection>, AuthorityError> {
         Ok(self
-            .native(Method::Enrollment)?
+            .native(Method::EmailCodeAndPassword)?
             .complete_password_recovery(handle, code, password, operation)
             .await?)
     }
@@ -357,7 +317,7 @@ impl Authority {
         operation: Uuid,
     ) -> Result<Option<bool>, AuthorityError> {
         Ok(self
-            .native(Method::Enrollment)?
+            .native(Method::EmailCodeAndPassword)?
             .password_recovery_status(handle, operation)
             .await?)
     }
@@ -431,7 +391,7 @@ fn serves(methods: MethodCapabilities, method: Method) -> bool {
         Method::Sessions => true,
         Method::EmailCode => methods.email_code,
         Method::Password => methods.password,
-        Method::Enrollment => methods.email_code && methods.password,
+        Method::EmailCodeAndPassword => methods.email_code && methods.password,
     }
 }
 
