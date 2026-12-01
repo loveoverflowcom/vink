@@ -18,7 +18,8 @@ Làm rõ khi nào độc giả mở bài được tính và ai được xem số
 | Quyết định và nguồn | Loại | Trạng thái | Vị trí |
 | --- | --- | --- | --- |
 | [Lượt xem tác phẩm: cách tính một lượt và số tác giả được thấy](../../../docs/decisions/proposals/work-views/VDR-WORK-VIEWS.r1.toml) · `VDR-WORK-VIEWS@r1` | Sản phẩm | [PRODUCT_CONFIRMED](../../../docs/decisions/signoffs/work-views/VDR-WORK-VIEWS.r1.toml) | Hiệu lực |
-| [Lượt xem tác phẩm: ngưỡng hiển thị 5 giây, OQ-1..4, UX-01..10 và D-01/D-02 Bàn viết](../../../docs/decisions/proposals/work-views/VDR-WORK-VIEWS.r2.toml) · `VDR-WORK-VIEWS@r2` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
+| [Lượt xem tác phẩm: ngưỡng hiển thị 5 giây, OQ-1..4, UX-01..10 và D-01/D-02 Bàn viết](../../../docs/decisions/proposals/work-views/VDR-WORK-VIEWS.r2.toml) · `VDR-WORK-VIEWS@r2` | Sản phẩm | PENDING | Lịch sử |
+| [Lượt xem tác phẩm: mô tả ngữ nghĩa thay màn giải thích riêng](../../../docs/decisions/proposals/work-views/VDR-WORK-VIEWS.r3.toml) · `VDR-WORK-VIEWS@r3` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
 
 ## 17. Lượt xem tác phẩm (Work views)
 
@@ -32,7 +33,7 @@ Làm rõ khi nào độc giả mở bài được tính và ai được xem số
 
 **VDR-WORK-VIEWS@r2 · PENDING** — Delta bổ sung thời gian thân bài hiện ở tab trước. Ngưỡng mặc định 5 giây trong yêu cầu dưới đây thuộc revision này.
 
-Một lượt được cộng khi thân bài công khai đã hiện sau thao tác mở hợp lệ **và** hiển thị ở tab foreground/visible tối thiểu **ngưỡng cấu hình dùng chung mặc định 5 giây (`5.000 ms`)** (đồng hồ monotonic, cộng dồn trong cùng lần mở, tạm dừng khi tab ẩn, tiếp tục khi hiện; hủy/reset khi rời trang/unmount, đổi tác phẩm/revision thực sự, bài mất công khai hoặc đổi authority phiên đọc; đúng ngưỡng phát một ứng viên, dưới ngưỡng không gửi; không tính SSR HTML, hydration, tải trang, prefetch/prerender, re-render hay refresh nền; không yêu cầu đọc hết, cuộn hay bấm thêm). Bấm rồi hủy, tải lỗi và trang thay thế (trang ẩn PUB-07, trang rút `O-17@r2`, kể cả HTTP 200) đều không cộng. Tab mở nền chờ foreground và đủ ngưỡng (`OQ-3B`); trang ẩn/rút tự công khai lại do cập nhật nền không tự đếm mà cần mở mới (`OQ-3A`). Tên hiển thị là “Lượt xem”; không phải số người duy nhất hay số người đọc hết. Ngưỡng phải tách vào một nguồn cấu hình/constant dùng chung cho timer, giải thích UI và test.
+Một lượt được cộng khi thân bài công khai đã hiện sau thao tác mở hợp lệ **và** hiển thị ở tab foreground/visible tối thiểu **ngưỡng cấu hình dùng chung mặc định 5 giây (`5.000 ms`)** (đồng hồ monotonic, cộng dồn trong cùng lần mở, tạm dừng khi tab ẩn, tiếp tục khi hiện; hủy/reset khi rời trang/unmount, đổi tác phẩm/revision thực sự, bài mất công khai hoặc đổi authority phiên đọc; đúng ngưỡng phát một ứng viên, dưới ngưỡng không gửi; không tính SSR HTML, hydration, tải trang, prefetch/prerender, re-render hay refresh nền; không yêu cầu đọc hết, cuộn hay bấm thêm). Bấm rồi hủy, tải lỗi và trang thay thế (trang ẩn PUB-07, trang rút `O-17@r2`, kể cả HTTP 200) đều không cộng. Tab mở nền chờ foreground và đủ ngưỡng (`OQ-3B`); trang ẩn/rút tự công khai lại do cập nhật nền không tự đếm mà cần mở mới (`OQ-3A`). Tên hiển thị là “Lượt xem”; không phải số người duy nhất hay số người đọc hết. Ngưỡng phải tách vào một nguồn cấu hình/constant dùng chung cho timer và test; mô tả ngữ nghĩa không nêu thông số đếm.
 
 - **Mốc truy vết trong nguồn** — P-01 B + delta 25/11
 
@@ -40,7 +41,7 @@ Một lượt được cộng khi thân bài công khai đã hiện sau thao tá
 
 ### VIEW-02 · Những cách mở trang đọc hợp lệ
 
-Link nội bộ, URL trực tiếp, link chia sẻ và tab mới đều tính khi thỏa VIEW-01; mở bằng chuột, chạm hay Enter đều như nhau. Hover, prefetch, prerender và bot tạo bản xem trước link không tính. Trình duyệt tắt JavaScript không được đếm, và giới hạn này phải được ghi rõ cho tác giả.
+Link nội bộ, URL trực tiếp, link chia sẻ và tab mới đều tính khi thỏa VIEW-01; mở bằng chuột, chạm hay Enter đều như nhau. Hover, prefetch, prerender và bot tạo bản xem trước link không tính. Trình duyệt tắt JavaScript không được đếm.
 
 - **Mốc truy vết trong nguồn** — P-02 B
 
@@ -121,7 +122,9 @@ Chỉ lưu tổng theo tác phẩm, tổng theo ngày theo tác phẩm (không t
 
 ### VIEW-12 · Hiển thị và giải thích số lượt
 
-Chưa có số hoặc đọc số lỗi hiển thị “—” kèm lý do, khác với “0” thật (theo mẫu của `VDR-AUTHOR-WORK-FEEDBACK`). Số định dạng đầy đủ kiểu Việt (`1.234`), icon mắt Material Symbols (`visibility`), đặt cuối trong **Thấm → Nhận xét → Lượt xem**, giao diện trung tính R4/Tailwind. Tooltip/popover truy cập bằng chạm/bàn phím/screen reader giải thích ngưỡng cấu hình hiện hành (lấy từ cùng nguồn cấu hình), cửa sổ 24 giờ, khách theo trình duyệt, tự xem và trình duyệt tắt JavaScript; nhãn “Tính từ dd/mm/yyyy” theo `Asia/Ho_Chi_Minh`. Cập nhật khi tải lại/làm mới (không realtime, không polling, không biểu đồ/dashboard, không thông báo).
+**VDR-WORK-VIEWS@r3 · PENDING** — Delta #706 chuyển giải thích sang mô tả ngữ nghĩa một lần và bỏ màn riêng; proposal PENDING, không thay signoff r1.
+
+Chưa có số hoặc đọc số lỗi hiển thị “—” kèm lý do, khác với “0” thật (theo mẫu của `VDR-AUTHOR-WORK-FEEDBACK`). Số định dạng đầy đủ kiểu Việt (`1.234`), icon mắt Material Symbols (`visibility`), đặt cuối trong **Thấm → Nhận xét → Lượt xem**, giao diện trung tính R4/Tailwind. Mô tả ngữ nghĩa không hiển thị gắn một lần với vùng danh sách nêu ý nghĩa mà không nêu công thức hay thông số đếm; không có màn, tooltip hay tab stop riêng; nhãn “Tính từ dd/mm/yyyy” theo `Asia/Ho_Chi_Minh`. Cập nhật khi tải lại/làm mới (không realtime, không polling, không biểu đồ/dashboard, không thông báo).
 
 - **Mốc truy vết trong nguồn** — UX-01..10 + D-01/D-02
 
@@ -142,4 +145,4 @@ Chưa có số hoặc đọc số lỗi hiển thị “—” kèm lý do, khá
 | [VIEW-09](#view-09) | Mốc lưu ở `work_view_counting` (#341). Dữ liệu nhãn: `persistence-api` (`counted_since`, #342). Nhãn hiển thị: `web` (#514) | #342, #514 | Không backfill; mốc là lần quyết định sự kiện đầu tiên; hiển thị “Tính từ dd/mm/yyyy” theo `Asia/Ho_Chi_Minh`. |
 | [VIEW-10](#view-10) | Idempotency: `core` + PostgreSQL (#341). Retry hữu hạn: `web` (#343) | #343 (retry), #341 (idempotency) | Kỳ vọng khoảng 1 phút, không SLA. Retry cùng UUIDv7 trong tab; lỗi thống kê không cản đọc. |
 | [VIEW-11](#view-11) | `core` + PostgreSQL + `vink-worker` (#341); xóa theo tài khoản tác giả: `persistence-api` (#550) | #341, #550 (xóa tài khoản), PR có route xóa tác phẩm (`OQ-2`) | Ba loại dữ liệu; cửa sổ và receipt xóa sau 24 giờ (chu kỳ dọn mỗi giờ). `erase_work` chạy trong giao dịch fence xóa tài khoản (§13). Route xóa tác phẩm: `CONDITIONAL_DEFERRED`. |
-| [VIEW-12](#view-12) | Trạng thái dữ liệu: `persistence-api` (`views.state`, #342). UI + copy + dialog giải thích: `web` (#514) | #342 (dữ liệu), #514 (hiển thị & UX-01..10) | Giải thích `UX-07` (`#views-explainer`) lấy ngưỡng từ cùng nguồn `vink-work-view-policy`. |
+| [VIEW-12](#view-12) | Trạng thái dữ liệu: `persistence-api` (`views.state`, #342). UI + copy: `web` (#514); delta semantics #706 | #342 (dữ liệu), #514 (hiển thị & UX-01..10) | Mô tả ngữ nghĩa `UX-07` không nêu công thức hay thông số đếm; không có màn giải thích riêng. |

@@ -17,7 +17,7 @@ Screen #desk — Bàn viết (/ban-viet, phiên tác giả đã xác nhận)
   Column #page — trục 48rem (size.page-column), gutter 16px dưới 760px
     Region #heading — H1 “Bàn viết” · Tìm · Định dạng · Tạo bản thảo
     Row #status (.vk-draft-controls)
-      Row #status-left — “Hiển thị N tác phẩm” (#draft-scope) · Nút chữ “Cách tính lượt xem” (#views-explainer-trigger)
+      Row #status-left — “Hiển thị N tác phẩm” (#draft-scope) · mô tả ngữ nghĩa dùng chung cho danh sách
       Region #draft-tools — Select Sắp xếp
     List #draft-results — gap 8px (space.card-gap), mỗi WorkId một Card #draft-row-{WorkId}
       Card (.vk-author-work, bg-content, radius.card 20px, hover tonal color-mix 7% primary trên bg-content)
@@ -31,7 +31,6 @@ Screen #desk — Bàn viết (/ban-viet, phiên tác giả đã xác nhận)
           Row #context — “Bản công khai: …” (nếu khác tên nháp) / “Không có bản nháp để sửa”
         Region #review-action (.vk-desk-review-action) — “Xem kiểm duyệt” (ButtonVariant::Tonal, icon verified-user, 48px, radius.control-48)
     Region #continuation & ghi chú cuối trang (.vk-desk-privacy)
-  Overlay #views-explainer — DialogKind::Sheet (Desktop căn giữa; dưới 760px neo đáy)
 ```
 
 - **D-01 (đã chốt 25/11):** thứ tự DOM và thị giác cố định là **Thấm → Nhận xét → Lượt xem** cho mọi metric được phép hiển thị.
@@ -47,7 +46,7 @@ Không thêm token màu mới vào `tokens.json`; chỉ thêm một icon chuẩn
 | Nhãn trạng thái | Icon 18px + chữ `13/500`, `radius.sm` (8px), padding `3px 10px 3px 8px`. Tone chọn lọc: **ok** (“Đã đăng”) `success-container`/`on-success-container`; **attn** (“Bản mới chờ duyệt”, “Bản mới cần người duyệt”) `secondary-container`/`on-secondary-container`; **bad** (“Bản mới không được duyệt”, “Đã ẩn”, “Đã gỡ”, “Đã xóa”) `error-container`/`on-error-container`; **quiet** (“Nháp”, “Chỉ mình tôi”, “Chưa có bản công khai”, “Có bản sửa”, “Chưa rõ”, “Chưa rõ bản mới”) không nền, `on-surface-variant`. Luôn có icon + chữ |
 | Số liệu | `type.label` 14/500 + `tabular-nums`, định dạng dấu chấm hàng nghìn kiểu Việt (`1.234`, `12.345`, `1.234.567`), icon `on-surface-variant` (20px cho nhận xét & `visibility-outline`, 22px cho `pen-flight`), gap icon–số 6px, giữa mục 20px |
 | Xem kiểm duyệt | `ButtonVariant::Tonal`, 48px, `radius.control-48`, icon `verified-user` (`secondary-container`/`on-secondary-container`), giữ đích và quyền R4.4/#477 |
-| Giải thích (`#views-explainer`) | Nút chữ `#views-explainer-trigger` (icon `info`, `primary`, `radius.control-40`, cao ≥ 44px) ở dòng `#status`, mở `DialogKind::Sheet` (CHOICE-UI-01: tái dùng primitive `Dialog` có sẵn với `focus_title`, nền `inert`, Esc/backdrop/Đóng trả focus về trigger). Câu giải thích đọc ngưỡng từ `vink_work_view_policy::WorkViewDurationPolicy::DEFAULT` (mặc định `5 giây`) và cửa sổ từ `VIEW_WINDOW_HOURS` (`24 giờ`), không hardcode lần hai |
+| Giải thích (`UX-07`, #706) | Mô tả ngữ nghĩa không hiển thị gắn một lần với vùng danh sách, nêu ý nghĩa mà không nêu công thức hay thông số đếm; không có trigger hay sheet riêng. |
 
 ## 4. Ánh xạ `views.state`
 
@@ -63,5 +62,5 @@ Không thêm token màu mới vào `tokens.json`; chỉ thêm một icon chuẩn
 
 - **`DQ-05` (định dạng giờ trên hàng, `OPEN` trong #410).** Bàn viết áp dụng [chính sách hiển thị Web #619](../../design-system/time-formatting.md) cho `updated_at`. Mốc báo cáo `counted_since` tiếp tục dùng ngày Hồ Chí Minh theo VIEW-09/12.
 - **`DQ-10` (màu tertiary cho “Chờ duyệt” — `OPEN`):** tuân thủ r3 dùng `secondary-container`/`on-secondary-container`, không dùng `tertiary`.
-- **`D-03..D-08` & `CHOICE-UI-01` (Sheet thay popover cho `UX-07`):** giữ trạng thái `DESIGN_PROPOSED`, chờ chủ sản phẩm xác nhận nếu muốn điều chỉnh.
+- **`D-03..D-08`:** giữ trạng thái `DESIGN_PROPOSED`. CHOICE-UI-01 về sheet được thay bằng delta semantics #706 ngày 30/11; proposal r3 PENDING.
 - **`VDR-WORK-VIEWS@r2`:** giữ trạng thái `PENDING` theo `VDR-DECISION-SIGNOFF@r1` cho tới khi có signoff trích đúng payload/SHA-256.

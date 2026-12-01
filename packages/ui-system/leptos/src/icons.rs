@@ -56,6 +56,8 @@ pub enum IconName {
     HeartOutline,
     /// Chưa rõ kết quả
     Help,
+    /// Lịch sử kiểm duyệt
+    History,
     /// Khung ảnh chưa có hoặc lỗi
     Image,
     /// Ghi chú, gợi ý
@@ -121,7 +123,7 @@ pub enum IconName {
 }
 
 impl IconName {
-    pub const ALL: [IconName; 54] = [Self::Add, Self::ArrowBack, Self::Block, Self::Bookmark, Self::BookmarkBorder, Self::Cancel, Self::ChatBubbleOutline, Self::Check, Self::Close, Self::ContentCopy, Self::Devices, Self::DoneAll, Self::Download, Self::Edit, Self::EditOutline, Self::Error, Self::ExpandMore, Self::Explore, Self::ExploreOutline, Self::FilterList, Self::Heart, Self::HeartOutline, Self::Help, Self::Image, Self::Info, Self::Key, Self::Lock, Self::LockOutline, Self::Logout, Self::Mail, Self::Menu, Self::MenuOpen, Self::MilitaryTech, Self::Notifications, Self::NotificationsNone, Self::OpenInNew, Self::PenFlight, Self::Person, Self::PersonAdd, Self::PersonOutline, Self::PersonRemove, Self::Public, Self::PublicOutline, Self::Refresh, Self::Reply, Self::Schedule, Self::Search, Self::Send, Self::TrendingUp, Self::VerifiedUser, Self::Visibility, Self::VisibilityOff, Self::VisibilityOutline, Self::Warning];
+    pub const ALL: [IconName; 55] = [Self::Add, Self::ArrowBack, Self::Block, Self::Bookmark, Self::BookmarkBorder, Self::Cancel, Self::ChatBubbleOutline, Self::Check, Self::Close, Self::ContentCopy, Self::Devices, Self::DoneAll, Self::Download, Self::Edit, Self::EditOutline, Self::Error, Self::ExpandMore, Self::Explore, Self::ExploreOutline, Self::FilterList, Self::Heart, Self::HeartOutline, Self::Help, Self::History, Self::Image, Self::Info, Self::Key, Self::Lock, Self::LockOutline, Self::Logout, Self::Mail, Self::Menu, Self::MenuOpen, Self::MilitaryTech, Self::Notifications, Self::NotificationsNone, Self::OpenInNew, Self::PenFlight, Self::Person, Self::PersonAdd, Self::PersonOutline, Self::PersonRemove, Self::Public, Self::PublicOutline, Self::Refresh, Self::Reply, Self::Schedule, Self::Search, Self::Send, Self::TrendingUp, Self::VerifiedUser, Self::Visibility, Self::VisibilityOff, Self::VisibilityOutline, Self::Warning];
 
     pub const fn id(self) -> &'static str {
         match self {
@@ -148,6 +150,7 @@ impl IconName {
             Self::Heart => "heart",
             Self::HeartOutline => "heart-outline",
             Self::Help => "help",
+            Self::History => "history",
             Self::Image => "image",
             Self::Info => "info",
             Self::Key => "key",
@@ -207,6 +210,7 @@ impl IconName {
             Self::Heart => "M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z",
             Self::HeartOutline => "M16.5 3c-1.74 0-3.41.81-4.5 2.09C10.91 3.81 9.24 3 7.5 3 4.42 3 2 5.42 2 8.5c0 3.78 3.4 6.86 8.55 11.54L12 21.35l1.45-1.32C18.6 15.36 22 12.28 22 8.5 22 5.42 19.58 3 16.5 3zm-4.4 15.55l-.1.1-.1-.1C7.14 14.24 4 11.39 4 8.5 4 6.5 5.5 5 7.5 5c1.54 0 3.04.99 3.57 2.36h1.87C13.46 5.99 14.96 5 16.5 5c2 0 3.5 1.5 3.5 3.5 0 2.89-3.14 5.74-7.9 10.05z",
             Self::Help => "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 17h-2v-2h2v2zm2.07-7.75l-.9.92C13.45 12.9 13 13.5 13 15h-2v-.5c0-1.1.45-2.1 1.17-2.83l1.24-1.26c.37-.36.59-.86.59-1.41 0-1.1-.9-2-2-2s-2 .9-2 2H8c0-2.21 1.79-4 4-4s4 1.79 4 4c0 .88-.36 1.68-.93 2.25z",
+            Self::History => "M13 3c-4.97 0-9 4.03-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42C8.27 19.99 10.51 21 13 21c4.97 0 9-4.03 9-9s-4.03-9-9-9zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z",
             Self::Image => "M21 19V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z",
             Self::Info => "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z",
             Self::Key => "M21,10h-8.35C11.83,7.67,9.61,6,7,6c-3.31,0-6,2.69-6,6s2.69,6,6,6c2.61,0,4.83-1.67,5.65-4H13l2,2l2-2l2,2l4-4.04L21,10z M7,15c-1.65,0-3-1.35-3-3c0-1.65,1.35-3,3-3s3,1.35,3,3C10,13.65,8.65,15,7,15z",
@@ -266,6 +270,7 @@ impl IconName {
             Self::Heart => "src/action/favorite/materialicons/24px.svg",
             Self::HeartOutline => "src/action/favorite_border/materialicons/24px.svg",
             Self::Help => "src/action/help/materialicons/24px.svg",
+            Self::History => "src/action/history/materialicons/24px.svg",
             Self::Image => "src/image/image/materialicons/24px.svg",
             Self::Info => "src/action/info/materialicons/24px.svg",
             Self::Key => "src/communication/key/materialicons/24px.svg",

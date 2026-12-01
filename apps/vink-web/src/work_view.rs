@@ -6,22 +6,16 @@
 //! switches, bounded same-event retries, and single-source threshold overrides are verified
 //! deterministically under unit tests.
 
-use vink_work_view_policy::{VIEW_WINDOW_HOURS, WorkViewDurationPolicy};
+use vink_work_view_policy::WorkViewDurationPolicy;
 
 /// Exponential backoff delays (ms) for bounded in-tab retries using the same `event_id`
 /// (`CHOICE-04`). Total retry span (~13 s) stays well within the `VIEW-10` expectation (~1 min)
 /// and terminates on unmount, cancellation, `204`, or permanent `4xx`.
 pub const VIEW_RETRY_BACKOFF_MS: [u32; 3] = [1_000, 3_000, 9_000];
 
-/// First paragraph of the Desk “Cách tính lượt xem” sheet (`UX-07`, `DESIGN_SPEC §4`). Both
-/// numbers come from `vink-work-view-policy`: the threshold the Reader waits for and the window
-/// the App counts in, so neither is hardcoded a second time.
-pub fn views_explainer_lead_vi(policy: WorkViewDurationPolicy) -> String {
-    format!(
-        "Số lần bài được mở đọc và hiển thị ít nhất {}, mỗi người tối đa một lần trong {VIEW_WINDOW_HOURS} giờ.",
-        vink_intl::duration_label_vi(policy.min_visible_ms())
-    )
-}
+/// A concise meaning for the private Desk metric; counting details remain in the domain policy.
+pub const VIEWS_DESCRIPTION_VI: &str =
+    "Lượt xem cho biết số lượt mở đọc được ghi nhận, không phải số người đọc hết bài.";
 
 /// VIEW-09 reports the counting date in Asia/Ho_Chi_Minh (UTC+7).
 pub fn work_view_date_hcm(timestamp: &str) -> Option<String> {
@@ -687,7 +681,7 @@ mod tests {
     }
 
     #[test]
-    fn non_default_policy_override_controls_both_eligibility_and_ux_explanation() {
+    fn non_default_policy_override_controls_eligibility() {
         let custom = WorkViewDurationPolicy::from_millis(1_200).unwrap();
         let mut t = tracker(custom);
         assert_eq!(t.poll(0.0, true, mint), PollAction::WaitMs(1_200));
@@ -697,14 +691,6 @@ mod tests {
             t.poll(1_200.0, true, mint),
             PollAction::Emit { .. }
         ));
-
-        let custom_lead = views_explainer_lead_vi(custom);
-        assert!(custom_lead.contains("ít nhất 1,2 giây"), "{custom_lead}");
-        assert!(!custom_lead.contains("5 giây"), "{custom_lead}");
-        assert_eq!(
-            views_explainer_lead_vi(WorkViewDurationPolicy::DEFAULT),
-            "Số lần bài được mở đọc và hiển thị ít nhất 5 giây, mỗi người tối đa một lần trong 24 giờ."
-        );
     }
 
     #[test]

@@ -16,7 +16,6 @@ use crate::contract::{
 use crate::{api, draft_list};
 
 const CONTENT_CLASS: &str = "grid gap-vk-3 [min-inline-size:0] wrap-anywhere";
-const HISTORY_CLASS: &str = "grid gap-vk-4 ps-vk-6";
 #[cfg(feature = "browser")]
 const ROW_ENTRY: &str = "vink-desk-review";
 
@@ -168,10 +167,12 @@ pub(super) fn ReviewTrigger(
     work_id: String,
     title: Signal<String>,
     open: Callback<ReviewTarget>,
+    review_pointer: RwSignal<Option<bool>>,
 ) -> impl IntoView {
     let target = StoredValue::new(ReviewTarget::work(work_id.clone()));
     view! {
-        <div class="vk-desk-review-action">
+        <div class="vk-desk-review-action" on:pointerdown=move |_| review_pointer.set(Some(true))
+            on:keydown=move |event| { if matches!(event.key().as_str(), "Enter" | " ") { review_pointer.set(Some(false)); } }>
             <Button
                 id=trigger_id(&work_id)
                 variant=ButtonVariant::Text
@@ -225,7 +226,10 @@ pub(super) fn ExactDeskDecision(session: Session) -> impl IntoView {
 }
 
 #[component]
-pub(super) fn DeskReview(session: Session) -> impl IntoView {
+pub(super) fn DeskReview(
+    session: Session,
+    review_pointer: RwSignal<Option<bool>>,
+) -> impl IntoView {
     let target = use_review_target();
     let open = Signal::derive(move || target.with(Option::is_some));
     #[cfg(feature = "browser")]
@@ -234,6 +238,7 @@ pub(super) fn DeskReview(session: Session) -> impl IntoView {
         #[cfg(feature = "browser")]
         let navigate = leptos_router::hooks::use_navigate();
         move |()| {
+            review_pointer.set(None);
             #[cfg(feature = "browser")]
             {
                 if closing.get_value() {
@@ -279,6 +284,7 @@ pub(super) fn DeskReview(session: Session) -> impl IntoView {
 
     view! {
         <Dialog id="desk-review" open title="Kết quả kiểm duyệt" kind=DialogKind::Sheet focus_title=true
+            open_with_pointer=review_pointer
             on_dismiss=move |_| close.run(())
             header_action=move || view! {
                 <IconButton id="desk-review-close" label="Đóng chi tiết kiểm duyệt" icon=IconName::Close
@@ -305,7 +311,10 @@ fn row_history_entry() -> bool {
 }
 
 #[cfg(feature = "browser")]
-fn recover_desk_focus(trigger: Option<String>, target: Memo<Option<Result<ReviewTarget, ()>>>) {
+pub(super) fn recover_desk_focus(
+    trigger: Option<String>,
+    target: Memo<Option<Result<ReviewTarget, ()>>>,
+) {
     use wasm_bindgen::JsCast;
     request_animation_frame(move || {
         if target.try_get_untracked() != Some(None)
@@ -583,59 +592,254 @@ fn review_content(
     });
 
     let main = revision_review(&data, index, main_decision, actions, exact.is_some());
-    let history = revisions
-        .iter()
-        .enumerate()
-        .rev()
-        .flat_map(|(position, revision)| {
-            let mut items = Vec::new();
-            if position != index
-                || exact.is_some_and(|decision| {
-                    Some(decision.decision_version) != revision.decision_version
-                })
-            {
-                let current = data.decisions.iter().find(|item| {
-                    item.revision_id == revision.revision_id
-                        && Some(item.decision_version) == revision.decision_version
-                });
-                items.push(revision_review(&data, position, current, actions, false));
+    let groups = history_projection(&data, index, main_decision);
+    let history = groups.into_iter().map(|group| {
+        let submitted = data.state.revisions[group.revision].created_at.clone();
+        let rows = group.entries.into_iter().map(|entry| {
+            history_entry(&data, group.revision, entry, actions)
+        }).collect_view();
+        view! { <li class="vk-review-history__group">
+            <p class="vk-review-history__caption">"Bản chụp lúc "
+                <vink_patterns::Timestamp instant=submitted mode=vink_patterns::TimeMode::Absolute disclosure=true />
+            </p>
+            <ol class="vk-review-history__entries">{rows}</ol>
+        </li> }
+    }).collect_view();
+    view! {
+        {main}
+        {(!history.is_empty()).then(|| view! {
+            <details class="vk-review-history">
+                <summary class="vk-review-history__trigger">
+                    <vink_ui::Icon name=IconName::History />
+                    <span class="vk-review-history__label"><strong>"Lịch sử kiểm duyệt"</strong>
+                        <span>"Các lần gửi và kết quả trước đây"</span></span>
+                    <span class="vk-review-history__chevron"><vink_ui::Icon name=IconName::ExpandMore /></span>
+                </summary>
+                <ol class="vk-review-history__groups">{history}</ol>
+            </details>
+        })}
+    }.into_any()
+}
+
+/// Pure projection: selection is a revision and optional exact decision version. A captured
+/// but unsubmitted snapshot is not history unless the server supplied an actual decision.
+#[derive(Debug, PartialEq, Eq)]
+struct HistoryGroup {
+    revision: usize,
+    entries: Vec<HistoryEntry>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum HistoryEntry {
+    Decision(usize),
+    State,
+    Appeal(usize),
+}
+
+fn history_projection(
+    data: &AuthorWorkReview,
+    selected: usize,
+    main: Option<&AuthorWorkDecision>,
+) -> Vec<HistoryGroup> {
+    use crate::contract::publication::Decision;
+    let mut groups = Vec::new();
+    let mut order: Vec<usize> = (0..data.state.revisions.len()).collect();
+    order.sort_by(|a, b| {
+        let left = &data.state.revisions[*a];
+        let right = &data.state.revisions[*b];
+        vink_intl::utc_instant(&right.created_at)
+            .cmp(&vink_intl::utc_instant(&left.created_at))
+            .then_with(|| right.revision_id.cmp(&left.revision_id))
+    });
+    for index in order {
+        let revision = &data.state.revisions[index];
+        let mut decisions: Vec<usize> = data
+            .decisions
+            .iter()
+            .enumerate()
+            .filter(|(_, d)| d.revision_id == revision.revision_id)
+            .map(|(i, _)| i)
+            .collect();
+        decisions.sort_by(|a, b| {
+            data.decisions[*b]
+                .decision_version
+                .cmp(&data.decisions[*a].decision_version)
+                .then(a.cmp(b))
+        });
+        decisions.dedup_by_key(|i| data.decisions[*i].decision_version);
+        let has_current = decisions
+            .iter()
+            .any(|i| Some(data.decisions[*i].decision_version) == revision.decision_version);
+        let mut entries: Vec<HistoryEntry> = decisions
+            .into_iter()
+            .filter(|i| {
+                let d = &data.decisions[*i];
+                !(index == selected
+                    && main.is_some_and(|m| m.decision_version == d.decision_version))
+            })
+            .map(HistoryEntry::Decision)
+            .collect();
+        // An unresolved current state (pending/needs-admin/unknown) is itself meaningful.
+        if !has_current
+            && revision.moderation != Decision::Unsubmitted
+            && (index != selected || main.is_some())
+        {
+            entries.insert(0, HistoryEntry::State);
+        }
+        // Preserve an appeal even if a legacy response lacks its decision record.
+        for (appeal_index, appeal) in data
+            .appeals
+            .iter()
+            .enumerate()
+            .filter(|(_, a)| a.revision_id == revision.revision_id)
+        {
+            let has_decision = data.decisions.iter().any(|d| {
+                d.revision_id == appeal.revision_id && d.decision_version == appeal.decision_version
+            });
+            let is_main = index == selected
+                && main
+                    .map(|d| d.decision_version)
+                    .or(revision.decision_version)
+                    == Some(appeal.decision_version);
+            if !has_decision && !is_main {
+                entries.push(HistoryEntry::Appeal(appeal_index));
             }
-            items.extend(
-                data.decisions
-                    .iter()
-                    .filter(|decision| {
-                        decision.revision_id == revision.revision_id
-                            && Some(decision.decision_version) != revision.decision_version
-                            && !exact.is_some_and(|selected| {
-                                selected.revision_id == decision.revision_id
-                                    && selected.decision_version == decision.decision_version
-                            })
-                    })
-                    .map(|decision| {
-                        revision_review(&data, position, Some(decision), actions, false)
-                    }),
-            );
-            items
+        }
+        entries.sort_by(|a, b| {
+            let version = |entry: &HistoryEntry| match entry {
+                HistoryEntry::Decision(i) => data.decisions[*i].decision_version,
+                HistoryEntry::State => revision.decision_version.unwrap_or(i64::MAX),
+                HistoryEntry::Appeal(i) => data.appeals[*i].decision_version,
+            };
+            version(b).cmp(&version(a))
+        });
+        if !entries.is_empty() {
+            groups.push(HistoryGroup {
+                revision: index,
+                entries,
+            });
+        }
+    }
+    groups
+}
+
+fn history_entry(
+    data: &AuthorWorkReview,
+    index: usize,
+    entry: HistoryEntry,
+    actions: AppealActions,
+) -> AnyView {
+    let revision = &data.state.revisions[index];
+    let decision = match entry {
+        HistoryEntry::Decision(i) => Some(&data.decisions[i]),
+        HistoryEntry::State => None,
+        HistoryEntry::Appeal(i) => {
+            let appeal = data.appeals[i].clone();
+            return view! { <li class="vk-review-history__entry"><strong>"Hồ sơ phản đối"</strong>{appeal_summary(appeal)}</li> }.into_any();
+        }
+    };
+    let status = decision.map_or(revision.moderation, |d| d.outcome);
+    let version = decision
+        .map(|d| d.decision_version)
+        .or(revision.decision_version);
+    let historical = decision
+        .is_some_and(|d| !d.is_current || Some(d.decision_version) != revision.decision_version);
+    let date = decision
+        .map_or(&revision.created_at, |d| &d.decided_at)
+        .clone();
+    let (message, code, alias) = decision.map_or(
+        (
+            &revision.reason_message,
+            &revision.reason_code,
+            &revision.decision_reason,
+        ),
+        |d| (&d.reason_message, &d.reason_code, &d.reason),
+    );
+    let reason = author_message(
+        status,
+        message.as_deref(),
+        code.as_deref(),
+        alias.as_deref(),
+    )
+    .map(str::to_owned);
+    let appeal = data
+        .appeals
+        .iter()
+        .find(|a| a.revision_id == revision.revision_id && Some(a.decision_version) == version)
+        .cloned();
+    let can_submit = can_file_appeal(revision, decision, appeal.as_ref());
+    let target = StoredValue::new(version.map(|v| (revision.revision_id.clone(), v)));
+    let initial_appeal = StoredValue::new(appeal);
+    let current_appeal = Memo::new(move |_| {
+        initial_appeal.get_value().or_else(|| {
+            target.get_value().and_then(|(revision, version)| {
+                actions.receipts.with(|rows| {
+                    rows.iter()
+                        .find(|a| a.revision_id == revision && a.decision_version == version)
+                        .cloned()
+                })
+            })
         })
-        .map(|item| view! { <li>{item}</li> })
-        .collect_view();
-    let public_is_other = data
+    });
+    let action_id = StoredValue::new(
+        target
+            .get_value()
+            .map(|(id, v)| format!("file-appeal-{id}-{v}"))
+            .unwrap_or_default(),
+    );
+    let public = data
         .state
         .pointer
         .as_ref()
-        .is_some_and(|pointer| pointer.revision_id != selected_revision.revision_id);
-    view! {
-        {public_is_other.then(|| view! { <p>"Một phiên bản khác của tác phẩm vẫn đang công khai."</p> })}
-        {main}
-        <details>
-            <summary>"Lịch sử phiên bản và quyết định"</summary>
-            {if history.is_empty() {
-                view! { <p>"Chưa có phiên bản hoặc quyết định khác."</p> }.into_any()
-            } else {
-                view! { <ol class=HISTORY_CLASS>{history}</ol> }.into_any()
-            }}
-        </details>
-    }.into_any()
+        .is_some_and(|p| p.revision_id == revision.revision_id);
+    let icon = match status {
+        crate::contract::publication::Decision::Approved => IconName::Check,
+        crate::contract::publication::Decision::Rejected => IconName::Cancel,
+        crate::contract::publication::Decision::Pending => IconName::Schedule,
+        _ => IconName::Info,
+    };
+    view! { <li class="vk-review-history__entry">
+        <div class="vk-review-history__status"><vink_ui::Icon name=icon /> <strong>{decision_label(status)}</strong>
+            {historical.then_some(" · Quyết định trước đây")}</div>
+        <p class="vk-review-history__caption"><vink_patterns::Timestamp instant=date mode=vink_patterns::TimeMode::Absolute disclosure=true /></p>
+        {public.then(|| view! { <p>{if historical { "Bản này đang công khai theo quyết định hiện hành." } else { "Đang công khai." }}</p> })}
+        {reason.map(|text| view! { <p class="wrap-anywhere">{text}</p> })}
+        {move || current_appeal.get().map(appeal_summary)}
+        <Show when=move || can_submit && current_appeal.with(Option::is_none)>
+            <Button id=action_id.get_value() variant=ButtonVariant::Filled
+                state=Signal::derive(move || if actions.busy.get() { ActionState::pending("Đang ghi nhận…") } else { ActionState::Enabled })
+                on_press=move |_| { if let Some(target) = target.get_value() { actions.submit.run(target); } }>
+                "Yêu cầu xem xét lại"
+            </Button>
+        </Show>
+    </li> }.into_any()
+}
+
+fn can_file_appeal(
+    revision: &AuthorRevision,
+    decision: Option<&AuthorWorkDecision>,
+    appeal: Option<&Appeal>,
+) -> bool {
+    let version = decision
+        .map(|d| d.decision_version)
+        .or(revision.decision_version);
+    let historical =
+        decision.is_some_and(|d| !d.is_current) || version != revision.decision_version;
+    revision.can_appeal
+        && decision.is_none_or(|d| d.can_appeal)
+        && !historical
+        && appeal.is_none()
+        && version.is_some()
+}
+
+fn review_tone(status: crate::contract::publication::Decision) -> &'static str {
+    use crate::contract::publication::Decision;
+    match status {
+        Decision::Approved => "success",
+        Decision::Rejected => "error",
+        Decision::Pending | Decision::NeedsAdmin => "attention",
+        Decision::Unsubmitted | Decision::Unknown => "neutral",
+    }
 }
 
 /// Older Web contracts exposed one alias for either a message or a policy code.
@@ -690,6 +894,11 @@ fn revision_review(
         .pointer
         .as_ref()
         .is_some_and(|pointer| pointer.revision_id == revision.revision_id);
+    let public_is_other = data
+        .state
+        .pointer
+        .as_ref()
+        .is_some_and(|pointer| pointer.revision_id != revision.revision_id);
     let appeal = data
         .appeals
         .iter()
@@ -698,11 +907,7 @@ fn revision_review(
         })
         .cloned();
     let appeal_target = version.map(|version| (revision.revision_id.clone(), version));
-    let can_submit = revision.can_appeal
-        && decision.is_none_or(|decision| decision.can_appeal)
-        && !historical
-        && appeal.is_none()
-        && appeal_target.is_some();
+    let can_submit = can_file_appeal(revision, decision, appeal.as_ref());
     let appeal_button_id = StoredValue::new(
         appeal_target
             .as_ref()
@@ -727,19 +932,22 @@ fn revision_review(
         }
     });
 
-    let rejected = status == crate::contract::publication::Decision::Rejected;
     let action_required = !historical && decision.is_some_and(|decision| decision.action_required);
     let submitted = revision.created_at.clone();
     let edit_href = format!("/ban-viet/{}", data.state.work_id);
     view! {
         <article class=if exact { "vk-notif-decision__panel" } else { CONTENT_CLASS }>
-            {exact.then(|| view! {
-                <div class="vk-notif-decision__chips">
-                    <span class="vk-notif-unread">{if rejected { "Bị từ chối" } else { "Đã được duyệt" }}</span>
-                    {action_required.then(|| view! { <span class="vk-notif-unread vk-notif-unread--attention">"Cần xử lý"</span> })}
-                    {historical.then(|| view! { <span class="vk-notif-unread">"Đã có quyết định mới hơn"</span> })}
-                </div>
-            })}
+            <div class="vk-review-status" data-tone=review_tone(status)>
+                <vink_ui::Icon name=match status {
+                    crate::contract::publication::Decision::Approved => IconName::Check,
+                    crate::contract::publication::Decision::Rejected => IconName::Cancel,
+                    crate::contract::publication::Decision::Pending => IconName::Schedule,
+                    _ => IconName::Info,
+                } />
+                <strong>{decision_label(status)}</strong>
+                {action_required.then_some(" · Cần xử lý")}
+                {historical.then_some(" · Đã có quyết định mới hơn")}
+            </div>
             {if exact {
                 view! { <h1 class="vk-ui-heading vk-notif-title">{title}</h1> }.into_any()
             } else {
@@ -747,31 +955,34 @@ fn revision_review(
             }}
             <p>
                 {if exact {
-                    view! { "Bản gửi lúc " <vink_patterns::Timestamp instant=submitted mode=vink_patterns::TimeMode::Absolute disclosure=true /> " · Quyết định lúc " }.into_any()
+                    view! { "Bản chụp lúc " <vink_patterns::Timestamp instant=submitted mode=vink_patterns::TimeMode::Absolute disclosure=true /> " · Quyết định lúc " }.into_any()
                 } else {
-                    let source = if decision.is_some() { "Quyết định lúc " } else { "Gửi lúc " };
+                    let source = if decision.is_some() { "Quyết định lúc " } else { "Bản chụp lúc " };
                     format!("Bản {} · {}{source}", index + 1, version.map(|v| format!("Quyết định {v} · ")).unwrap_or_default()).into_any()
                 }}
                 <vink_patterns::Timestamp instant=date mode=vink_patterns::TimeMode::Absolute disclosure=true />
             </p>
-            {(!exact).then(|| view! { <p>{decision_label(status)}{historical.then_some(" · Quyết định trước đây")}</p> })}
-            {public.then(|| view! {
-                <p>{if historical { "Bản này đang công khai theo quyết định hiện hành." } else { "Đang công khai." }}</p>
-            })}
-            {reason.map(|text| if exact {
-                view! { <div class="vk-notif-decision__reason">
-                    <h4 class="vk-ui-heading">"Lời nhắn kiểm duyệt"</h4>
-                    <p class="wrap-anywhere">{text}</p>
-                </div> }.into_any()
+            {if public {
+                view! { <p>{if historical { "Bản này đang công khai theo quyết định hiện hành." } else { "Đang công khai." }}</p> }
+            } else if public_is_other {
+                view! { <p>"Một phiên bản khác của tác phẩm vẫn đang công khai."</p> }
             } else {
-                view! { <p class="wrap-anywhere">"Lời nhắn kiểm duyệt: " {text}</p> }.into_any()
-            })}
+                view! { <p>"Bản này hiện chưa công khai."</p> }
+            }}
+            {reason.map(|text| view! { <div class="vk-notif-decision__reason vk-review-message">
+                {if exact {
+                    view! { <h2 class="vk-ui-heading">"Lời nhắn kiểm duyệt"</h2> }.into_any()
+                } else {
+                    view! { <h4 class="vk-ui-heading">"Lời nhắn kiểm duyệt"</h4> }.into_any()
+                }}
+                <p class="wrap-anywhere">{text}</p>
+            </div> })}
             {move || display_appeal.get().map(appeal_summary)}
             <div class="vk-notif-decision__actions">
             {(exact && action_required).then(|| view! { <a href=edit_href class=ButtonVariant::Filled.classes()>"Sửa trong Bàn viết"</a> })}
             <Show when=move || can_submit && display_appeal.with(Option::is_none)>
                 <Button id=appeal_button_id.get_value()
-                    variant=ButtonVariant::Tonal
+                    variant=ButtonVariant::Filled
                     state=Signal::derive(move || {
                         if actions.busy.get() { ActionState::pending("Đang ghi nhận…") }
                         else { ActionState::Enabled }
@@ -780,10 +991,9 @@ fn revision_review(
                         if let Some(target) = appeal_target.get_value() {
                             actions.submit.run(target);
                         }
-                    }>{if exact { "Gửi phản đối" } else { "Yêu cầu quản trị viên xem xét" }}</Button>
+                    }>"Yêu cầu xem xét lại"</Button>
             </Show>
             </div>
-            {(exact && !rejected).then(|| view! { <p>"Đã được duyệt không có nghĩa đang công khai."</p> })}
             {(exact && historical).then(|| view! { <p>"Quyết định trước đây được lưu để đối chiếu."</p> })}
         </article>
     }.into_any()
@@ -818,6 +1028,143 @@ mod tests {
     fn from_href(href: &str) -> Option<Result<ReviewTarget, ()>> {
         let (_, query) = href.split_once('?').unwrap();
         parse_target(query)
+    }
+
+    fn fixture() -> AuthorWorkReview {
+        serde_json::from_str(include_str!(
+            "../../../../services/vink-app/contracts/http/v1/fixtures/publication.review.json"
+        ))
+        .unwrap()
+    }
+
+    #[test]
+    fn history_projection_keeps_exact_decision_and_excludes_only_selected_pair() {
+        let data = fixture();
+        assert_eq!(
+            history_projection(&data, 0, Some(&data.decisions[0])),
+            vec![HistoryGroup {
+                revision: 0,
+                entries: vec![HistoryEntry::Decision(1)]
+            }]
+        );
+        assert_eq!(
+            history_projection(&data, 0, Some(&data.decisions[1])),
+            vec![HistoryGroup {
+                revision: 0,
+                entries: vec![HistoryEntry::Decision(0)]
+            }]
+        );
+        assert_eq!(
+            data.decisions[1].reason_message.as_deref(),
+            Some("Cần xem lại chính sách")
+        );
+        assert_eq!(
+            data.appeals[0].decision_version,
+            data.decisions[1].decision_version
+        );
+    }
+
+    #[test]
+    fn history_projection_handles_empty_unsubmitted_pending_and_multiple_revisions() {
+        use crate::contract::publication::Decision;
+        let mut data = fixture();
+        data.decisions.truncate(1);
+        assert_eq!(
+            history_projection(&data, 0, Some(&data.decisions[0])),
+            vec![HistoryGroup {
+                revision: 0,
+                entries: vec![HistoryEntry::Appeal(0)]
+            }]
+        );
+        data.appeals.clear();
+        assert!(history_projection(&data, 0, Some(&data.decisions[0])).is_empty());
+        let mut draft = data.state.revisions[0].clone();
+        draft.revision_id = "draft".into();
+        draft.moderation = Decision::Unsubmitted;
+        draft.decision_version = None;
+        data.state.revisions.push(draft);
+        assert!(history_projection(&data, 0, Some(&data.decisions[0])).is_empty());
+        data.state.revisions[1].moderation = Decision::Pending;
+        assert_eq!(
+            history_projection(&data, 0, Some(&data.decisions[0])),
+            vec![HistoryGroup {
+                revision: 1,
+                entries: vec![HistoryEntry::State]
+            }]
+        );
+        // Unknown must not be collapsed into an unsubmitted or empty state.
+        data.state.revisions[1].moderation = Decision::Unknown;
+        assert_eq!(
+            history_projection(&data, 0, Some(&data.decisions[0])).len(),
+            1
+        );
+        // Exact old links retain newer decisions and do not duplicate repeated records.
+        data.decisions.push(data.decisions[0].clone());
+        assert_eq!(
+            history_projection(&data, 0, Some(&data.decisions[0]))[0].revision,
+            1
+        );
+    }
+
+    #[test]
+    fn history_groups_sort_by_instant_then_revision_not_input_order() {
+        use crate::contract::publication::Decision;
+        let mut data = fixture();
+        let mut first = data.state.revisions[0].clone();
+        first.revision_id = "earlier".into();
+        first.created_at = "2026-11-30T08:00:00+07:00".into();
+        first.moderation = Decision::Pending;
+        first.decision_version = None;
+        let mut second = first.clone();
+        second.revision_id = "later".into();
+        second.created_at = "2026-11-30T02:00:00Z".into();
+        data.state.revisions = vec![second, data.state.revisions[0].clone(), first];
+        let groups = history_projection(&data, 1, Some(&data.decisions[0]));
+        assert_eq!(
+            groups.iter().map(|g| g.revision).collect::<Vec<_>>(),
+            vec![0, 2, 1]
+        );
+    }
+
+    #[test]
+    fn history_sorts_and_deduplicates_decisions_within_revision() {
+        let mut data = fixture();
+        data.appeals.clear();
+        let mut newest = data.decisions[0].clone();
+        newest.decision_version = 4;
+        let mut selected = newest.clone();
+        selected.decision_version = 2;
+        let mut middle = newest.clone();
+        middle.decision_version = 3;
+        data.state.revisions[0].decision_version = Some(4);
+        data.decisions = vec![selected, newest.clone(), middle, newest];
+        let groups = history_projection(&data, 0, Some(&data.decisions[0]));
+        assert_eq!(
+            groups,
+            vec![HistoryGroup {
+                revision: 0,
+                entries: vec![HistoryEntry::Decision(1), HistoryEntry::Decision(2)]
+            }]
+        );
+    }
+
+    #[test]
+    fn appeal_actions_require_current_server_authority_and_no_existing_appeal() {
+        let mut data = fixture();
+        let revision = &mut data.state.revisions[0];
+        revision.can_appeal = true;
+        data.decisions[0].can_appeal = true;
+        assert!(can_file_appeal(revision, Some(&data.decisions[0]), None));
+        assert!(!can_file_appeal(revision, Some(&data.decisions[1]), None));
+        assert!(!can_file_appeal(
+            revision,
+            Some(&data.decisions[0]),
+            Some(&data.appeals[0])
+        ));
+        data.decisions[0].can_appeal = false;
+        assert!(!can_file_appeal(revision, Some(&data.decisions[0]), None));
+        revision.can_appeal = false;
+        assert!(!can_file_appeal(revision, None, None));
     }
 
     #[test]

@@ -947,7 +947,7 @@ export async function notifications(page, { args, check, checkBottomNavigation, 
   await page.waitFor(`document.body.textContent.includes('Lý do riêng của tác phẩm')`, 'exact work decision');
   check(await page.eval(`document.querySelector('h1').textContent.includes('${privateTitle}')
       && document.body.textContent.includes('Cần xử lý')
-      && document.body.textContent.includes('Gửi phản đối')
+      && document.body.textContent.includes('Yêu cầu xem xét lại')
       && document.querySelector('main a[href="/ban-viet/${work}"]').textContent.includes('Sửa trong Bàn viết')`),
     'AC-04 work decision uses the exact revision and eligible appeal action');
   const workTimes = await page.eval(`Array.from(document.querySelectorAll('.vk-notif-decision__panel time'), t=>[t.dateTime,t.textContent])`);

@@ -3,7 +3,10 @@
 // second principal holding an admin seat (`vink-app admin add`). Every state change goes through
 // the real HTTP API: the author publishes a new work while automation is paused, the admin
 // approves it from the human queue, a scoped moderator rejects it, the author appeals and
-// the admin reverses. No response is fabricated or intercepted.
+// the admin reverses. One real appeal response is held briefly for the pending-action check;
+// no response is fabricated.
+
+import { captureRequest, holdAnswer } from './auth-browser-network.mjs';
 
 const TITLE = 'O-17 [Mẫu] Bài thơ sẽ bị gỡ';
 const LINE = 'Dòng thơ chỉ có trong bản sẽ bị gỡ.';
@@ -19,6 +22,14 @@ async function api(actor, path, init = {}) {
   let body = null;
   try { body = text ? JSON.parse(text) : null; } catch { body = text; }
   return { status: response.status, cache: response.headers.get('cache-control'), body };
+}
+
+async function historyAX(page, selector) {
+  const {root} = await page.send('DOM.getDocument');
+  const {nodeId} = await page.send('DOM.querySelector', {nodeId:root.nodeId, selector});
+  const {nodes} = await page.send('Accessibility.getPartialAXTree', {nodeId, fetchRelatives:false});
+  const node = nodes.find(item => !item.ignored);
+  return {name:node?.name?.value, expanded:node?.properties?.find(property => property.name === 'expanded')?.value?.value};
 }
 
 export async function reviewWithdrawnPage(page, { args, check, openPage, captureMatrix }) {
@@ -153,6 +164,19 @@ export async function reviewWithdrawnPage(page, { args, check, openPage, capture
   // The old link opens the same Desk dialog. The admin resolves the stored case.
   await page.goto(`${author.base}/ban-viet/${work}/kiem-duyet`, `${author.base}/ban-viet?review=${work}`);
   await page.waitFor(`location.pathname === '/ban-viet' && location.search === '?review=${work}' && document.querySelector('#desk-review').open && document.querySelector('[id^="file-appeal"]')`, 'legacy URL redirects to the author appeal action in Desk');
+  await page.viewport(1280, 813);
+  const reviewLayout = await page.eval(`(() => {
+    const title=document.querySelector('#desk-review-title'), close=document.querySelector('#desk-review-close');
+    const status=document.querySelector('#desk-review-content .vk-review-status'), name=document.querySelector('#desk-review-content article > h3');
+    const reason=document.querySelector('#desk-review-content .vk-review-message'), action=document.querySelector('[id^="file-appeal"]');
+    const a=title.getBoundingClientRect(), b=close.getBoundingClientRect(), s=status.getBoundingClientRect(), n=name.getBoundingClientRect(), m=reason.getBoundingClientRect(), c=action.getBoundingClientRect();
+    return {header:title.textContent.trim(), sameRow:Math.abs((a.top+a.bottom)-(b.top+b.bottom))<12, closeWidth:b.width, closeHeight:b.height,
+      statusBeforeName:s.bottom<=n.top+1, messageAfterName:m.top>=n.bottom-1, actionAfterMessage:c.top>=m.bottom-1,
+      leftAligned:Math.abs(c.left-n.left)<2, filled:action.classList.contains('vk-ui-button--filled'), radius:parseFloat(getComputedStyle(action).borderRadius), message:reason.querySelector('p')?.textContent.trim()};
+  })()`);
+  check(reviewLayout.header === 'Kết quả kiểm duyệt' && reviewLayout.sameRow && reviewLayout.closeWidth >= 44 && reviewLayout.closeHeight >= 44 &&
+    reviewLayout.statusBeforeName && reviewLayout.messageAfterName && reviewLayout.actionAfterMessage && reviewLayout.leftAligned && reviewLayout.filled && reviewLayout.radius >= 20 && reviewLayout.message,
+    `#706 Desk dialog uses the requested hierarchy and eligible filled action ${JSON.stringify(reviewLayout)}`);
   // Keep the original decision visible in a second tab while the first files the appeal.
   const stale = await openPage();
   await stale.viewport(390, 844);
@@ -160,7 +184,19 @@ export async function reviewWithdrawnPage(page, { args, check, openPage, capture
   await stale.waitFor("document.querySelector('[id^=file-appeal]')", 'second tab has the eligible decision');
   await stale.capture('desk-review-author-mobile');
   await page.send('Page.bringToFront');
+  const appealPath = `/api/v1/works/${work}/revisions/${revision}/appeals`;
+  const appealRequests = captureRequest(page, 'POST', appealPath);
+  const heldAppeal = await holdAnswer(page, 'POST', appealPath);
   await page.click('[id^="file-appeal"]');
+  check([200, 201].includes(await heldAppeal.held()), '#706 the real appeal response is held while the action is pending');
+  check(await page.eval(`(() => { const b=document.querySelector('[id^="file-appeal"]'); return b?.getAttribute('aria-disabled') === 'true' && b?.getAttribute('aria-busy') === 'true'; })()`),
+    '#706 pending appeal exposes disabled and busy states');
+  const appealPoint = await page.eval(`(() => { const r=document.querySelector('[id^="file-appeal"]').getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2}; })()`);
+  await page.send('Input.dispatchMouseEvent', {type:'mousePressed',button:'left',clickCount:1,...appealPoint});
+  await page.send('Input.dispatchMouseEvent', {type:'mouseReleased',button:'left',clickCount:1,...appealPoint});
+  check(appealRequests.count() === 1, '#706 a second pointer press while pending sends no duplicate appeal');
+  await heldAppeal.finish(false, true);
+  appealRequests.close();
   await page.waitFor(`document.querySelector('#desk-review-content')?.textContent.includes('Đã ghi nhận, chờ quản trị viên')`, 'appeal recorded');
   check(await page.eval(`document.body.textContent.includes('Chưa có thông báo nào được gửi')`), 'author is told that no notification was sent');
   const appealQueue = await api(admin, '/api/v1/moderation/appeals');
@@ -188,11 +224,87 @@ export async function reviewWithdrawnPage(page, { args, check, openPage, capture
     ownReview.body.appeals.some(a => a.id === appeal.id && a.decision_version === appeal.decision_version && a.state === 'reversed'),
     'the author review pairs the public pointer, exact decision history and resolved appeal');
   check(deniedReview.status === 404 && deniedReview.cache === 'no-store', 'the staff account cannot read the private author review');
+  // Presentation-only legacy fixture: retain the real response and appeal, but omit its
+  // old decision record. This does not claim the real server returned legacy data.
+  const legacyReview = structuredClone(ownReview.body);
+  legacyReview.decisions = legacyReview.decisions.filter(d => !(d.revision_id === revision && d.decision_version === appeal.decision_version));
+  const legacyListener = event => {
+    if (event.sessionId !== page.sessionId || event.method !== 'Fetch.requestPaused') return;
+    const {request, requestId} = event.params;
+    if (request.method === 'GET' && new URL(request.url).pathname === reviewPath) {
+      page.send('Fetch.fulfillRequest', {requestId, responseCode:200, responseHeaders:[{name:'Content-Type',value:'application/json'},{name:'Cache-Control',value:'no-store'}], body:Buffer.from(JSON.stringify(legacyReview)).toString('base64')}).catch(() => {});
+    } else page.send('Fetch.continueRequest', {requestId}).catch(() => {});
+  };
+  page.cdp.listeners.push(legacyListener);
+  await page.send('Fetch.enable', {patterns:[{urlPattern:`*${reviewPath}*`,requestStage:'Request'}]});
+  try {
+    await page.goto(`${author.base}/ban-viet?review=${work}`);
+    await page.waitFor("document.querySelector('#desk-review-content details summary')", 'legacy fixture has meaningful history');
+    await page.click('#desk-review-content details summary');
+    check(await page.eval("document.querySelector('#desk-review-content details').innerText.includes('Quản trị viên đảo quyết định') && !document.querySelector('#desk-review-content details [id^=file-appeal]')"),
+      '#706 labelled legacy fixture preserves the appeal without inventing another action');
+    await page.capture('review-history-legacy-fixture');
+  } finally {
+    page.cdp.listeners = page.cdp.listeners.filter(item => item !== legacyListener);
+    await page.send('Fetch.disable');
+  }
   await page.goto(`${author.base}${historicalPath}`);
   await page.waitFor(`document.querySelector('#desk-review-content')?.innerText.includes('Quyết định trước đây')`, 'an exact historical decision opens without looking up a Desk row');
+  await page.waitFor(`document.activeElement?.id === 'desk-decision-back'`, 'exact decision places focus on its back link');
   check(await page.eval(`document.querySelector('#desk-review-content').innerText.includes('Cần xem lại chính sách')
     && document.querySelector('#desk-review-content').innerText.includes('Quản trị viên đảo quyết định')
     && !document.querySelector('[id^="file-appeal"]')`), 'history renders the old reason and resolved appeal, without a new action');
+  const historySelector = '#desk-review-content details.vk-review-history';
+  check(await page.eval(`(() => { const d=document.querySelector('${historySelector}'); return d && !d.open && d.querySelector('summary').textContent.includes('Lịch sử kiểm duyệt') && d.querySelector('summary [data-icon="history"]'); })()`),
+    '#706 newer decision is in a collapsed disclosure for the old exact target');
+  const historyPresentation = await page.eval(`(() => { const s=document.querySelector('${historySelector} summary'), c=s.querySelector('.vk-review-history__chevron'); const style=getComputedStyle(s); return {support:s.textContent.includes('Các lần gửi và kết quả trước đây'), chevron:!!c.querySelector('[data-icon="expand-more"]'), marker:style.listStyleType, border:style.borderTopWidth, height:s.getBoundingClientRect().height, rotation:new DOMMatrixReadOnly(getComputedStyle(c).transform).m11}; })()`);
+  check(historyPresentation.support && historyPresentation.chevron && historyPresentation.marker === 'none' && historyPresentation.border === '0px' && historyPresentation.height >= 64 && historyPresentation.rotation > 0.99,
+    `#706 exact history shows the full-row supporting text and collapsed chevron without a native marker ${JSON.stringify(historyPresentation)}`);
+  const collapsedAX = await historyAX(page, `${historySelector} summary`);
+  check(collapsedAX.name?.includes('Lịch sử kiểm duyệt') && collapsedAX.expanded === false,
+    '#706 exact history exposes its name and collapsed state in Chrome AX');
+  const historyRequests = await page.eval(`performance.getEntriesByType('resource').filter(r => new URL(r.name).pathname.endsWith('/publication/review')).length`);
+  const historyLocation = await page.eval('location.href');
+  await page.eval(`document.querySelector('${historySelector} summary').focus()`);
+  await page.key('Enter');
+  await page.waitFor(`document.querySelector('${historySelector}')?.open`, 'Enter expands history');
+  await page.waitFor(`new DOMMatrixReadOnly(getComputedStyle(document.querySelector('${historySelector} .vk-review-history__chevron')).transform).m11 < -0.99`, '#706 expanded chevron rotates');
+  const expandedAX = await historyAX(page, `${historySelector} summary`);
+  check(expandedAX.name?.includes('Lịch sử kiểm duyệt') && expandedAX.expanded === true,
+    '#706 exact history exposes expanded state in Chrome AX');
+  check(await page.eval(`document.querySelector('${historySelector}').innerText.includes('Đã được duyệt') && document.querySelector('${historySelector}').innerText.includes('Bản chụp lúc') && !document.querySelector('${historySelector} [id^="file-appeal"]')`),
+    '#706 current newer decision remains visible without an unauthorized action');
+  await page.capture('review-history-expanded');
+  for (const width of [320, 390, 834, 1280, 1440]) for (const theme of ['light', 'dark']) for (const scale of [100, 200]) {
+    await page.viewport(width, 900);
+    await page.eval(`document.documentElement.dataset.theme='${theme}'; document.documentElement.style.fontSize='${scale}%'`);
+    check(await page.eval(`(() => { const d=document.querySelector('${historySelector}'); return d?.open && document.documentElement.scrollWidth <= innerWidth + 1 && d.scrollWidth <= d.clientWidth + 1 && d.innerText.includes('Đã được duyệt'); })()`),
+      `#706 exact history remains readable without horizontal overflow ${width}/${theme}/${scale}`);
+  }
+  await page.viewport(390, 844);
+  await page.eval(`document.documentElement.dataset.theme='light'; document.documentElement.style.fontSize=''`);
+  await page.send('Emulation.setEmulatedMedia', {features:[{name:'prefers-reduced-motion',value:'reduce'}]});
+  check(await page.eval(`getComputedStyle(document.querySelector('${historySelector} .vk-review-history__chevron')).transitionProperty === 'none'`),
+    '#706 history chevron respects reduced motion');
+  await page.send('Emulation.setEmulatedMedia', {features:[]});
+  await page.key('Space');
+  await page.waitFor(`!document.querySelector('${historySelector}')?.open`, 'Space collapses history');
+  check((await historyAX(page, `${historySelector} summary`)).expanded === false,
+    '#706 exact history returns to collapsed state in Chrome AX');
+  await page.eval(`document.querySelector('${historySelector} summary').scrollIntoView({block:'center'})`);
+  const touch = await page.eval(`(() => { const r=document.querySelector('${historySelector} summary').getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2}; })()`);
+  await page.send('Emulation.setTouchEmulationEnabled', {enabled:true,maxTouchPoints:1});
+  await page.send('Input.dispatchTouchEvent', {type:'touchStart',touchPoints:[touch]});
+  await page.send('Input.dispatchTouchEvent', {type:'touchEnd',touchPoints:[]});
+  await page.waitFor(`document.querySelector('${historySelector}')?.open`, 'touch expands the history row');
+  await page.send('Emulation.setTouchEmulationEnabled', {enabled:false});
+  check((await page.eval(`performance.getEntriesByType('resource').filter(r => new URL(r.name).pathname.endsWith('/publication/review')).length`)) === historyRequests,
+    '#706 expanding and collapsing history makes no review request');
+  check((await page.eval('location.href')) === historyLocation, '#706 history expansion does not change route');
+  await page.eval(`document.querySelector('#desk-decision-back').focus()`);
+  await page.key('Enter');
+  await page.waitFor(`location.pathname === '/ban-viet' && !location.search && !document.querySelector('#desk-decision-back')`, 'exact decision back link returns to Desk');
+  await page.waitFor(`document.activeElement?.id === 'desk-title'`, '#706 keyboard return from exact decision focuses the Desk heading');
   await page.goto(`${admin.base}${historicalPath}`);
   await page.waitFor(`document.querySelector('#desk-review-content')?.innerText.includes('Không mở được tác phẩm')`, 'the same link cannot display another author’s decision');
   check(await page.eval(`!document.querySelector('#desk-review-content').textContent.includes('Cần xem lại chính sách')`), 'the denied detail shows no reason');

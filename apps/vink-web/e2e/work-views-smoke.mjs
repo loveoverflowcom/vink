@@ -3,7 +3,7 @@
 
 import { fabricate } from './auth-smoke.mjs';
 import { holdAnswer } from './auth-browser-network.mjs';
-import { navigationChecks, observeVisit, tap } from './work-view-navigation.mjs';
+import { navigationChecks, observeVisit } from './work-view-navigation.mjs';
 
 const SAMPLE_WORK = '33333333-3333-4333-8333-333333333333';
 const DRAFT_LINE = 'Phố cũ mưa giăng sợi mỏng,';
@@ -500,11 +500,16 @@ export async function workViewsE2E(_rootPage, { cdp, openPage, args, check }) {
         })()`),
         `#514 real Desk UI displays live counted views (${expected}) in Thấm -> Nhận xét -> Lượt xem order with no Read link`,
       );
-      await tap(deskPage, '#views-explainer-trigger');
-      await deskPage.waitFor(`document.querySelector('#views-explainer')?.open === true`, 'Desk explainer dialog opened');
       check(
-        await deskPage.eval(`['5 giây','24 giờ','Khách','tự xem','JavaScript'].every(term => document.querySelector('#views-explainer')?.textContent.includes(term))`),
-        '#514 real Desk explainer shows 5s threshold from shared policy',
+        await deskPage.eval(`(() => {
+          const region = document.querySelector('#drafts');
+          const description = document.querySelector('#draft-privacy-description');
+          return !document.querySelector('#views-explainer-trigger, #views-explainer') &&
+            region?.getAttribute('aria-describedby')?.split(' ').includes(description?.id) &&
+            description?.textContent.includes('Lượt xem cho biết') &&
+            !['5 giây', '24 giờ'].some(term => description.textContent.includes(term));
+        })()`),
+        '#706 views explanation is a shared semantic description without an explainer control',
       );
       check(deskPage.errors.length === 0, 'author Desk real views flow has no console errors');
     } finally {

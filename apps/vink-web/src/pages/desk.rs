@@ -7,10 +7,10 @@ use leptos_meta::{Meta, Title};
 use leptos_router::hooks::use_params_map;
 
 use vink_ui::{
-    ActionState, Announce, Button, ButtonKind, ButtonVariant, ChoiceOption, Dialog, DialogKind,
-    DismissPolicy, Heading, HeadingLevel, Icon, IconButton, IconName, IconSize, InlineNotice,
-    PanelContent, PanelKind, PlainTooltip, ProblemKind, SearchField, SearchVariant, Select,
-    SelectVariant, StatePanel, TextField, Tone, TypeRole,
+    ActionState, Announce, Button, ButtonKind, ButtonVariant, ChoiceOption, Heading, HeadingLevel,
+    Icon, IconButton, IconName, IconSize, InlineNotice, PanelContent, PanelKind, PlainTooltip,
+    ProblemKind, SearchField, SearchVariant, Select, SelectVariant, StatePanel, TextField, Tone,
+    TypeRole,
 };
 
 use crate::contract::{ApiError, DocumentFormatDto, Draft};
@@ -43,6 +43,14 @@ pub fn DeskIndex() -> impl IntoView {
     super::ResponseStatus::capture().set_no_store();
     let session = crate::account::Session::current();
     let review_target = desk_review::use_review_target();
+    #[cfg(feature = "browser")]
+    Effect::new(move |previous: Option<bool>| {
+        let exact = review_target.with(|target| desk_review::exact_target(target).is_some());
+        if previous == Some(true) && review_target.with(Option::is_none) {
+            desk_review::recover_desk_focus(None, review_target);
+        }
+        exact
+    });
     view! {
         <Title text="Bàn viết — Vink" />
         <Meta name="robots" content="noindex" />
@@ -182,12 +190,12 @@ fn DeskWorks(scope: String, session: crate::account::Session) -> AnyView {
     use crate::draft_list::paging::PAGE_SIZE;
     use crate::read_lifecycle::{Intent, ReadOwner};
     let open_review = desk_review::use_open_review();
+    let review_pointer = RwSignal::new(None::<bool>);
     let query = RwSignal::new(String::new());
     let applied = RwSignal::new(String::new());
     let sort = RwSignal::new(DraftSort::Recent);
     let composing = RwSignal::new(false);
     let dock_open = RwSignal::new(false);
-    let explainer_open = RwSignal::new(false);
     let creation = RwSignal::new(CreateState::Ready);
     let create_format = RwSignal::new(DocumentFormatDto::Default);
     let loading = RwSignal::new(true);
@@ -252,10 +260,6 @@ fn DeskWorks(scope: String, session: crate::account::Session) -> AnyView {
         let guard = expect_context::<NavigationGuard>();
         let registration = guard.set_overlay(move |reason| {
             if reason == vink_ui::CloseReason::Back {
-                if explainer_open.get_untracked() {
-                    explainer_open.set(false);
-                    return true;
-                }
                 // Review consumes its own history entry; shell dialogs own their Back.
                 if dock_open.get_untracked()
                     && matches!(document().query_selector("dialog:modal"), Ok(None))
@@ -576,7 +580,7 @@ fn DeskWorks(scope: String, session: crate::account::Session) -> AnyView {
         <Show when=move || access_error.with(Option::is_none)>
             <section id="drafts" class="vk-drafts-region [min-inline-size:0]" aria-labelledby="draft-list-title" aria-describedby="draft-privacy-description">
                 <h2 id="draft-list-title" class="vk-ui-visually-hidden" tabindex="-1">"Tác phẩm của bạn"</h2>
-                <p id="draft-privacy-description" hidden>"Bản nháp và số liệu chỉ mình bạn xem được. Thấm và Nhận xét thuộc bản đang công khai."</p>
+                <p id="draft-privacy-description" hidden>"Bản nháp và số liệu chỉ mình bạn xem được. Thấm và Nhận xét thuộc bản đang công khai. " {crate::work_view::VIEWS_DESCRIPTION_VI} " Số cộng dồn theo tác phẩm và cập nhật khi tải lại danh sách."</p>
                 <div class="vk-desk-works gap-vk-3 [min-inline-size:0]" data-testid="draft-content"
                     aria-busy=move || if loading.get() { "true" } else { "false" }>
                     <Show when=move || applied.with(|q| !crate::draft_list::search_key(q).is_empty())>
@@ -589,11 +593,10 @@ fn DeskWorks(scope: String, session: crate::account::Session) -> AnyView {
                     // The tools/input retain one owner through loading, empty, query and error.
                     <DraftListView pages show_tools sort loading appending ready page_error load_error restarted
                         filtered=Signal::derive(move || applied.with(|q| !crate::draft_list::search_key(q).is_empty()))
-                        first_use no_results creation can_create create create_format clear more refresh refresh_disabled open_review explainer_open />
+                        first_use no_results creation can_create create create_format clear more refresh refresh_disabled open_review review_pointer />
                 </div>
             </section>
-            <ViewsExplainerDialog open=explainer_open pages />
-            <DeskReview session />
+            <DeskReview session review_pointer />
         </Show>
     }.into_any()
 }
@@ -795,7 +798,7 @@ fn DraftListView(
     refresh: Callback<()>,
     refresh_disabled: Signal<bool>,
     open_review: Callback<ReviewTarget>,
-    explainer_open: RwSignal<bool>,
+    review_pointer: RwSignal<Option<bool>>,
 ) -> AnyView {
     let invalid_page = move || page_error.with(|e| matches!(e, Some(ApiError::Invalid { .. })));
     let stale = move || {
@@ -805,18 +808,6 @@ fn DraftListView(
                 || (loading.get() && !appending.get()))
     };
     let opening = move || !ready.get() && loading.get();
-    let show_views_explainer = Signal::derive(move || {
-        use crate::contract::author_works::WorkViewsState;
-        !opening()
-            && !first_use.get()
-            && pages.with(|p| {
-                p.drafts.iter().any(|d| {
-                    d.views
-                        .as_ref()
-                        .is_none_or(|v| v.state != WorkViewsState::NeverPublic)
-                })
-            })
-    });
     view! {
         <div class="vk-draft-list relative gap-vk-3 [min-inline-size:0]">
             <crate::ui::RefreshProgress active=Signal::derive(move || loading.get() && !appending.get() && pages.with(|p| p.loaded)) />
@@ -837,17 +828,6 @@ fn DraftListView(
                             else { format!("Hiển thị {} tác phẩm", pages.with(|p| p.drafts.len())) }}
                         </span>
                     </p>
-                    <Show when=move || show_views_explainer.get()>
-                        <Button
-                            id="views-explainer-trigger"
-                            variant=ButtonVariant::Text
-                            leading=IconName::Info
-                            has_popup="dialog"
-                            on_press=move |_| explainer_open.set(true)
-                        >
-                            "Cách tính lượt xem"
-                        </Button>
-                    </Show>
                 </div>
                 <div id="draft-tools" class="vk-draft-tools ms-auto [min-inline-size:0] [max-inline-size:100%]" hidden=move || !show_tools.get()>
                     <Select id="draft-sort" label="Sắp xếp" required=true variant=SelectVariant::Inset16
@@ -914,7 +894,7 @@ fn DraftListView(
                                 <AuthorWorkRow work review_action=Box::new(move || view! {
                                     <Show when=move || row.with(|(_, show_review)| *show_review)>
                                         <ReviewTrigger work_id=review_work_id.clone()
-                                            title=Signal::derive(move || row.with(|(w, _)| w.title.clone())) open=open_review />
+                                            title=Signal::derive(move || row.with(|(w, _)| w.title.clone())) open=open_review review_pointer />
                                     </Show>
                                 }.into_any()) />
                             </li>
@@ -948,54 +928,6 @@ fn DraftListView(
             </div>
         </div>
     }.into_any()
-}
-
-#[component]
-fn ViewsExplainerDialog(
-    open: RwSignal<bool>,
-    pages: RwSignal<crate::draft_list::paging::DraftPages>,
-) -> impl IntoView {
-    use crate::contract::author_works::WorkViewsState;
-    use vink_work_view_policy::WorkViewDurationPolicy;
-
-    let lead = crate::work_view::views_explainer_lead_vi(WorkViewDurationPolicy::DEFAULT);
-    let counted_since = Signal::derive(move || {
-        pages.with(|p| {
-            p.drafts.iter().find_map(|d| {
-                d.views
-                    .as_ref()
-                    .filter(|v| v.state == WorkViewsState::Counted)
-                    .and_then(|v| v.counted_since.as_deref())
-                    .and_then(crate::work_view::work_view_date_hcm)
-            })
-        })
-    });
-    let close = Callback::new(move |()| open.set(false));
-    view! {
-        <Dialog
-            id="views-explainer"
-            open=Signal::from(open)
-            title="Cách tính lượt xem"
-            kind=DialogKind::Sheet
-            focus_title=true
-            dismiss=DismissPolicy::EscapeAndOutside
-            on_dismiss=move |_| close.run(())
-            actions=move || view! {
-                <Button id="views-explainer-close" variant=ButtonVariant::Tonal on_press=move |_| close.run(())>"Đóng"</Button>
-            }
-        >
-            <div class="vk-views-explainer grid gap-vk-3 [min-inline-size:0]">
-                <p class="m-0">{lead}</p>
-                <p class="m-0">"Khách được tính theo trình duyệt. Lượt bạn tự xem khi đăng nhập và trình duyệt tắt JavaScript không được tính."</p>
-                <p class="m-0">"Số cộng dồn theo tác phẩm, không đặt lại khi bạn sửa hay đăng bản mới. Chỉ bạn thấy số này và nó đổi khi bạn tải lại danh sách."</p>
-                {move || counted_since.get().map(|date| view! {
-                    <p class="vk-views-explainer__since m-0 text-vk-caption text-vk-on-surface-variant">
-                        {format!("Bài đăng trước {date} hiện “Tính từ {date}”: chưa có số cho thời gian trước đó.")}
-                    </p>
-                })}
-            </div>
-        </Dialog>
-    }
 }
 
 #[component]

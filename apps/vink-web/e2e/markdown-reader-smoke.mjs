@@ -57,6 +57,20 @@ function inspectSurface(selector, html) {
 const view = (page, selector, html = null) => page.eval(`(${inspectSurface})(${JSON.stringify(selector)}, ${JSON.stringify(html)})`);
 const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
+async function reviewMessageMatrix(page, check, expected, surface) {
+  for (const width of [320, 390, 834, 1280, 1440]) for (const theme of ['light', 'dark']) for (const scale of [100, 150, 200]) {
+    await page.viewport(width, 900);
+    await page.eval(`document.documentElement.dataset.theme='${theme}'; document.documentElement.style.fontSize='${scale}%'`);
+    check(await page.eval(`(() => { const content=document.querySelector('#desk-review-content'); const message=content?.querySelector('.vk-review-message p'); return message?.textContent.trim() === ${JSON.stringify(expected)} && message.scrollWidth <= message.clientWidth+1 && message.scrollHeight <= message.clientHeight+1 && content.scrollWidth <= content.clientWidth+1; })()`),
+      `#706 ${surface} real long message reflows without clipping ${width}/${theme}/${scale}`);
+    if ((width === 390 && scale === 200) || (width === 1280 && scale === 100)) {
+      await page.eval(`document.querySelector('.vk-review-message').scrollIntoView({block:'start'})`);
+      await page.capture(`review-long-message-${surface}-${width}-${theme}-${scale}`);
+    }
+  }
+  await page.eval(`document.documentElement.removeAttribute('data-theme'); document.documentElement.style.fontSize=''`);
+}
+
 async function matrix(page, check, textContrast, mode, selector) {
   const cells = [];
   await page.send('Page.bringToFront');
@@ -266,16 +280,120 @@ export async function markdownReader(page, { args, check, textContrast }) {
     const publicState = await request(author, workApi + '/publication/state');
     const resubmitted = await submit(r2.data.revision_id, publicState.data.generation, 'markdown-reader-submit-r2');
     check(resubmitted.status === 200 && (await request(reviewer, readerAPI, { etag: live.etag })).status === 304, 'r1 remains current while r2 waits for a decision');
+    await page.goto(author + '/ban-viet');
+    const reviewTrigger = `#desk-review-trigger-${work}`;
+    await page.waitFor(`document.querySelector('${reviewTrigger}')`, '#706 Desk row for r2 pending');
+    await page.click(reviewTrigger);
+    await page.waitFor(`document.querySelector('#desk-review-content')?.innerText.includes('Một phiên bản khác của tác phẩm vẫn đang công khai.')`, '#706 r2 pending preserves r1 public pointer');
+    const deskHistory = '#desk-review-content details.vk-review-history';
+    await page.waitFor(`document.querySelector('${deskHistory} summary')`, '#706 earlier r1 decision has history');
+    const collapsedHistory = await collectElementAccessibility(page, `${deskHistory} summary`);
+    check(!collapsedHistory.ax.ignored && collapsedHistory.ax.name?.includes('Lịch sử kiểm duyệt') && collapsedHistory.ax.states.expanded === false,
+      '#706 Desk history exposes its name and collapsed state in Chrome AX');
+    await page.click(`${deskHistory} summary`);
+    const expandedHistory = await collectElementAccessibility(page, `${deskHistory} summary`);
+    check(!expandedHistory.ax.ignored && expandedHistory.ax.states.expanded === true,
+      '#706 Desk history exposes expanded state in Chrome AX');
+    check(await page.eval(`(() => { const h=document.querySelector('${deskHistory}'); return h.open && h.querySelectorAll('.vk-review-history__group').length === 1 && h.innerText.includes('Đã được duyệt') && h.innerText.includes('Đang công khai'); })()`),
+      '#706 Desk history keeps the approved public r1 while r2 is pending');
+    const historyRequests = await page.eval(`performance.getEntriesByType('resource').filter(r => new URL(r.name).pathname.endsWith('/publication/review')).length`);
+    await page.eval(`document.querySelector('${deskHistory} summary').focus()`);
+    await page.key('Space');
+    await page.waitFor(`!document.querySelector('${deskHistory}')?.open`, '#706 Space collapses Desk history');
+    check(await page.eval(`document.activeElement === document.querySelector('${deskHistory} summary') && document.activeElement.matches(':focus-visible')`),
+      '#706 Desk history retains visible keyboard focus');
+    await page.key('Enter');
+    await page.waitFor(`document.querySelector('${deskHistory}')?.open`, '#706 Enter reopens Desk history');
+    for (const width of [320, 390, 834, 1280, 1440]) for (const theme of ['light', 'dark']) for (const scale of [100, 200]) {
+      await page.viewport(width, 900);
+      await page.eval(`document.documentElement.dataset.theme='${theme}'; document.documentElement.style.fontSize='${scale}%'`);
+      check(await page.eval(`(() => { const h=document.querySelector('${deskHistory}'); const dialog=document.querySelector('#desk-review'); return h?.open && dialog.scrollWidth <= dialog.clientWidth + 1 && h.scrollWidth <= h.clientWidth + 1 && h.innerText.includes('Đã được duyệt'); })()`),
+        `#706 Desk history remains readable without horizontal overflow ${width}/${theme}/${scale}`);
+    }
+    await page.viewport(390, 844);
+    await page.eval(`document.documentElement.dataset.theme='light'; document.documentElement.style.fontSize=''`);
+    await page.send('Emulation.setEmulatedMedia', {features:[{name:'prefers-reduced-motion',value:'reduce'}]});
+    check(await page.eval(`getComputedStyle(document.querySelector('${deskHistory} .vk-review-history__chevron')).transitionProperty === 'none'`),
+      '#706 Desk history chevron respects reduced motion');
+    await page.send('Emulation.setEmulatedMedia', {features:[]});
+    await page.eval(`document.querySelector('${deskHistory} summary').scrollIntoView({block:'center'})`);
+    let point = await page.eval(`(() => { const r=document.querySelector('${deskHistory} summary').getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2}; })()`);
+    await page.send('Emulation.setTouchEmulationEnabled', {enabled:true,maxTouchPoints:1});
+    await page.send('Input.dispatchTouchEvent', {type:'touchStart',touchPoints:[point]});
+    await page.send('Input.dispatchTouchEvent', {type:'touchEnd',touchPoints:[]});
+    await page.waitFor(`!document.querySelector('${deskHistory}')?.open`, '#706 touch collapses Desk history');
+    await page.eval(`document.querySelector('${deskHistory} summary').scrollIntoView({block:'center'})`);
+    point = await page.eval(`(() => { const r=document.querySelector('${deskHistory} summary').getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2}; })()`);
+    await page.send('Input.dispatchTouchEvent', {type:'touchStart',touchPoints:[point]});
+    await page.send('Input.dispatchTouchEvent', {type:'touchEnd',touchPoints:[]});
+    await page.waitFor(`document.querySelector('${deskHistory}')?.open`, '#706 touch reopens Desk history');
+    await page.send('Emulation.setTouchEmulationEnabled', {enabled:false});
+    check((await page.eval(`performance.getEntriesByType('resource').filter(r => new URL(r.name).pathname.endsWith('/publication/review')).length`)) === historyRequests,
+      '#706 Desk history expansion makes no review request');
+    await page.key('Escape');
+    await page.waitFor(`location.search === '' && document.activeElement?.matches('${reviewTrigger}')`, '#706 Desk history closes to its row');
+    await page.viewport(1440, 900);
+    await page.eval(`document.documentElement.removeAttribute('data-theme'); document.documentElement.style.fontSize=''`);
     const next = await reviewCase(r2.data.revision_id);
     const nextAPI = '/api/v1/moderation/works/cases/' + next.id;
     const claim = await post(admin, nextAPI + '/claim', { expected_version: next.version });
-    const approved = await post(admin, nextAPI + '/conclude', { expected_version: claim.data.version, verdict: 'approved', reason: '#264 r2 review' });
+    const longReason = '#264 r2 review. ' + 'Cần điều chỉnh câu chữ cho rõ ràng và giữ nguyên ý tác giả. '.repeat(3).trim();
+    const approved = await post(admin, nextAPI + '/conclude', { expected_version: claim.data.version, verdict: 'approved', reason: longReason });
     check(approved.status === 200, 'r2 gets its own verdict');
     const changed = await request(reviewer, readerAPI, { etag: live.etag });
     check(changed.status === 200 && changed.etag !== live.etag && changed.data.work_id === work
       && changed.data.revision_id === r2.data.revision_id && changed.data.title === privateTitle
       && changed.data.document.source === changedSource && changed.data.tags[0].tag_id === nextTag.tag_id,
     'a new public pointer changes JSON and keeps the stable URL');
+    await page.goto(author + '/ban-viet');
+    await page.waitFor(`document.querySelector('${reviewTrigger}')`, '#706 Desk row with the long real decision message');
+    await page.click(reviewTrigger);
+    await page.waitFor(`document.querySelector('#desk-review-content .vk-review-message p')?.textContent.includes(${JSON.stringify(longReason)})`, '#706 Desk long decision message');
+    await reviewMessageMatrix(page, check, longReason, 'desk');
+    await page.key('Escape');
+    await page.waitFor(`location.search === '' && document.activeElement?.matches('${reviewTrigger}')`, '#706 long Desk message returns focus');
+    const thirdSave = await put(draftApi, {expected_version:edited.data.version, document:{format:'markdown', source:'# [Mẫu] Bản thứ ba\n\nMột bản mới chờ xét.'}});
+    check(thirdSave.status === 200, '#706 saves a distinct third revision draft');
+    const r3 = await capture(thirdSave.data.version, changedTags.data.version, 'markdown-reader-r3');
+    check(r3.status === 201, '#706 captures a distinct third revision');
+    const beforeThird = await request(author, workApi + '/publication/state');
+    const thirdSubmission = await submit(r3.data.revision_id, beforeThird.data.generation, 'markdown-reader-submit-r3');
+    check(thirdSubmission.status === 200, '#706 submits r3 for real review');
+    const authorReview = await request(author, workApi + '/publication/review');
+    const revisions = authorReview.data.state.revisions;
+    const firstRevision = revisions.find(item => item.revision_id === r1.data.revision_id);
+    const secondRevision = revisions.find(item => item.revision_id === r2.data.revision_id);
+    check(authorReview.status === 200 && authorReview.data.state.pointer?.revision_id === r2.data.revision_id &&
+      firstRevision?.created_at.slice(0,10) === secondRevision?.created_at.slice(0,10) &&
+      Date.parse(firstRevision.created_at) < Date.parse(secondRevision.created_at),
+      '#706 two approved revisions are distinct same-day snapshots and r2 remains public');
+    await page.goto(author + '/ban-viet');
+    await page.waitFor(`document.querySelector('${reviewTrigger}')`, '#706 Desk row for three real revisions');
+    await page.click(reviewTrigger);
+    await page.waitFor(`document.querySelector('${deskHistory} summary')`, '#706 multi-revision Desk history');
+    await page.click(`${deskHistory} summary`);
+    const groups = await page.eval(`[...document.querySelectorAll('${deskHistory} .vk-review-history__group')].map(group => group.innerText)`);
+    check(groups.length === 2 && groups[0].includes(longReason) && groups[1].includes('Duyệt đúng bản đã chụp.'),
+      `#706 same-day revision groups preserve messages and newest-first order ${JSON.stringify(groups)}`);
+    check(groups[0].includes('Đang công khai.') && !groups[1].includes('Đang công khai.') &&
+      groups.every(text => !text.includes(work) && !text.includes(privateTitle) && !text.includes(poem.title) && !/Bản\s+\d|Quyết định\s+\d/.test(text)),
+      '#706 history shows only the real public pointer without repeated titles, IDs or technical versions');
+    for (const width of [320, 390, 834, 1280, 1440]) for (const theme of ['light', 'dark']) for (const scale of [100, 150, 200]) {
+      await page.viewport(width, 900);
+      await page.eval(`document.documentElement.dataset.theme='${theme}'; document.documentElement.style.fontSize='${scale}%'`);
+      check(await page.eval(`(() => { const h=document.querySelector('${deskHistory}'); const dialog=document.querySelector('#desk-review'); const item=h.querySelector('.vk-review-history__group'); return h?.open && dialog.scrollWidth <= dialog.clientWidth+1 && h.scrollWidth <= h.clientWidth+1 && item.innerText.includes(${JSON.stringify(longReason)}); })()`),
+        `#706 long stored message and multi-revision history reflow ${width}/${theme}/${scale}`);
+      await page.eval(`document.querySelector('${deskHistory}').scrollIntoView({block:'start'})`);
+      await page.capture(`review-history-multi-long-${width}-${theme}-${scale}`);
+    }
+    await page.eval(`document.documentElement.removeAttribute('data-theme'); document.documentElement.style.fontSize=''`);
+    await page.key('Escape');
+    await page.waitFor(`location.search === '' && document.activeElement?.matches('${reviewTrigger}')`, '#706 multi-revision history returns to its Desk row');
+    const secondDecision = authorReview.data.decisions.find(item => item.revision_id === r2.data.revision_id && item.is_current);
+    check(Number.isSafeInteger(secondDecision?.decision_version), '#706 exact r2 decision version comes from owner review');
+    await page.goto(`${author}/ban-viet?review=${work}&revision=${r2.data.revision_id}&decision=${secondDecision.decision_version}`);
+    await page.waitFor(`document.querySelector('#desk-review-content .vk-review-message p')?.textContent.includes(${JSON.stringify(longReason)})`, '#706 exact long decision message');
+    await reviewMessageMatrix(page, check, longReason, 'exact');
     await page.goto(reviewer + readerPath);
     await page.waitFor(`${ready} && document.querySelector('#muc-2')?.textContent === 'Hết bản dài'`, 'the full 200k Markdown revision hydrates');
     const beforeHide = await request(author, workApi + '/publication/state');

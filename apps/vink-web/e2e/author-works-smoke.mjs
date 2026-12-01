@@ -25,7 +25,7 @@ export async function authorWorks(page, {args,check,DraftGate,sleep}) {
     const trigger = '#desk-review-trigger-' + published.work_id;
     check(published.publication.has_review_context === true, '#614 owner API confirms review context for the published work');
     await page.click(trigger);
-    await page.waitFor("document.querySelector('#desk-review[open] details')", '#614 real owner review detail loads');
+    await page.waitFor("document.querySelector('#desk-review[open] #desk-review-content article')", '#614 real owner review detail loads');
     check(reviewReads.length === 1 && reviewReads[0].endsWith('/' + published.work_id + '/publication/review'),
       '#614 opening the sheet reads exactly one matching work');
     await page.key('Escape');
@@ -153,45 +153,47 @@ export async function authorWorks(page, {args,check,DraftGate,sleep}) {
         labels.length===3 && labels.map(l=>l.dataset.tone).join(',')==='ok,quiet,attn';
     })()`), '#614 Desk rows: quiet surface, 20px radius, 12px gap, 24–32px after controls, tabular Vietnamese grouping, D-01 horizontal order, 22/20/20 icons and selective tonal badges');
 
-    // #514 UX-07 accessible Views explainer trigger & dialog (desktop light + mobile dark captures).
+    // #706: one shared, nonvisual description; no control or empty overlay.
     await page.viewport(1440);
     await page.eval(`document.documentElement.dataset.theme='light';document.documentElement.style.fontSize='100%';document.querySelector('#drafts').scrollIntoView({block:'start'})`);
-    check(await page.eval(`(() => { const r = document.querySelector('#views-explainer-trigger').getBoundingClientRect(); return r.height >= 44 && r.height <= 48; })()`), '#514 explainer trigger keeps 44px hit target on a single line at 1440px');
-    await page.eval(`document.querySelector('#views-explainer-trigger').focus()`);
-    await page.key('Enter');
-    await page.waitFor(`document.querySelector('#views-explainer')?.open === true`, '#514 Enter opens Views explainer dialog');
     check(await page.eval(`(() => {
-      const dlg=document.querySelector('#views-explainer');
-      const text=dlg.textContent;
-      return document.activeElement?.id==='views-explainer-title' &&
-        text.includes('5 giây') && text.includes('24 giờ') && text.includes('trình duyệt') &&
-        text.includes('tự xem') && text.includes('JavaScript') && text.includes('Tính từ 01/12/2026');
-    })()`), '#514 UX-07 explainer dialog focuses title and includes 5s policy, 24h, browser, self-view, JS and counted_since');
-    await page.capture('author-works-explainer-1440-light-100',{boundary:'fabricated-author-summary-real-hydration',scenario:'#514-views-explainer-sheet'});
-    await page.key('Escape');
-    await page.waitFor(`document.querySelector('#views-explainer')?.open === false && document.activeElement?.id==='views-explainer-trigger'`, '#514 Escape closes explainer and restores focus to trigger');
+      const region = document.querySelector('#drafts');
+      const description = document.querySelector('#draft-privacy-description');
+      return !document.querySelector('#views-explainer-trigger, #views-explainer') &&
+        ['#create-draft-format','#create-draft','#draft-sort'].every(selector => document.querySelector(selector)?.checkVisibility()) &&
+        region?.getAttribute('aria-describedby') === description?.id &&
+        description.textContent.includes('Lượt xem cho biết') &&
+        !['5 giây','24 giờ'].some(term => description.textContent.includes(term)) &&
+        !description.checkVisibility();
+    })()`), '#706 shared semantics replaces the visible explainer without an extra control');
+    const ax = await page.send('Accessibility.getFullAXTree');
+    const worksRegion = ax.nodes.find(node => node.role?.value === 'region' && node.name?.value === 'Tác phẩm của bạn');
+    check(worksRegion?.description?.value.includes('Lượt xem cho biết') &&
+      !['5 giây','24 giờ'].some(term => worksRegion.description.value.includes(term)),
+      '#706 views semantics reaches the region accessibility description');
+    const axById = new Map(ax.nodes.map(node => [node.nodeId, node]));
+    const {root: domRoot} = await page.send('DOM.getDocument');
+    for (const [index, expected] of [[0, ['1.234', 'lượt xem']], [2, ['0', 'lượt xem']], [3, ['Lượt xem:', 'Chưa bắt đầu thống kê']], [4, ['Lượt xem:', 'Chưa tải được']]]) {
+      const selector = `#draft-row-${works[index].work_id} [data-testid=author-work-views]`;
+      const {nodeId} = await page.send('DOM.querySelector', {nodeId:domRoot.nodeId, selector});
+      const {node} = await page.send('DOM.describeNode', {nodeId});
+      const root = ax.nodes.find(item => item.backendDOMNodeId === node.backendNodeId);
+      const names = [];
+      const visit = item => { if (!item) return; if (!item.ignored && item.name?.value) names.push(item.name.value); for (const child of item.childIds || []) visit(axById.get(child)); };
+      visit(root);
+      const text = names.join(' ');
+      check(root && expected.every(term => text.includes(term)), `#706 views metric ${index} exposes its count or state in Chrome AX: ${text}`);
+    }
+    await page.capture('author-works-semantics-1440-light-100',{boundary:'fabricated-author-summary-real-hydration',scenario:'#706-views-semantics'});
     await page.viewport(390);
     await page.eval(`document.documentElement.dataset.theme='dark';document.documentElement.style.fontSize='100%'`);
-    await page.click('#views-explainer-trigger');
-    await page.waitFor(`document.querySelector('#views-explainer')?.open === true`, '#514 click opens explainer on mobile');
-    await page.capture('author-works-explainer-390-dark-100',{boundary:'fabricated-author-summary-real-hydration',scenario:'#514-views-explainer-sheet'});
-    await page.click('#views-explainer-close');
-    await page.waitFor(`document.querySelector('#views-explainer')?.open === false && document.activeElement?.id==='views-explainer-trigger'`, '#514 Close button closes explainer and restores focus');
+    await page.capture('author-works-semantics-390-dark-100',{boundary:'fabricated-author-summary-real-hydration',scenario:'#706-views-semantics'});
 
-    // The sheet above an open search consumes the first Back.
+    // Search remains usable without an explainer overlay; Back is covered in desk lifecycle.
     await page.click('#open-draft-search');
-    await page.waitFor(`document.activeElement.id === 'draft-search'`, 'search open below the explainer');
-    await page.eval(`history.pushState(null, '', location.href)`);
-    await page.click('#views-explainer-trigger');
-    await page.waitFor(`document.querySelector('#views-explainer')?.open === true`, '#514 explainer is open before Back');
-    await page.eval(`history.back()`);
-    await page.waitFor(`location.pathname==='/ban-viet' && document.querySelector('#views-explainer')?.open === false && document.activeElement?.id==='views-explainer-trigger'`, '#514 Back closes explainer on Desk and restores focus');
-
-    await page.eval(`new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
-    check(await page.eval(`document.activeElement?.id==='views-explainer-trigger' && document.querySelector('#views-explainer')?.open === false`),
-      '#514 Back keeps the explainer closed and focus restored after paint');
-    check(await page.eval(`!document.querySelector('#desk-search-form').inert`), '#531 Back in the sheet preserves open search');
+    await page.waitFor(`document.activeElement.id === 'draft-search'`, 'search opened');
     await page.click('#close-draft-search');
+    await page.waitFor(`document.querySelector('#desk-search-form')?.inert && document.activeElement?.id==='open-draft-search'`, 'search closes and restores focus');
 
     for (const width of [320,390,834,1024,1440]) for (const theme of ['light','dark']) for (const scale of [100,150,200]) {
       await page.viewport(width);

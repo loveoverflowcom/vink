@@ -655,6 +655,10 @@ pub fn Dialog(
     #[prop(optional, into)] header_action: Option<ViewFn>,
     #[prop(optional)] role: DialogRole,
     #[prop(optional)] focus_title: bool,
+    /// A caller may pass the activation modality when a route transition separates the
+    /// trigger from the dialog. None preserves the primitive's focus-visible fallback.
+    #[prop(optional, into)]
+    open_with_pointer: Option<Signal<Option<bool>>>,
     #[prop(optional)] kind: DialogKind,
     #[prop(optional)] dismiss: DismissPolicy,
     #[prop(into)] on_dismiss: Callback<DismissReason>,
@@ -662,6 +666,8 @@ pub fn Dialog(
     #[prop(optional, into)] secondary_actions: Option<ViewFn>,
     #[prop(optional)] children: Option<Children>,
 ) -> impl IntoView {
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = open_with_pointer;
     let node = NodeRef::<leptos::html::Dialog>::new();
     let open_modality = RwSignal::new(None::<&'static str>);
     let title_id = format!("{id}-title");
@@ -676,9 +682,14 @@ pub fn Dialog(
             let Some(el) = node.get() else { return };
             if want && !el.open() {
                 let active = document().active_element();
-                let keyboard = active
-                    .as_ref()
-                    .is_some_and(|e| e.matches(":focus-visible").unwrap_or(false));
+                let keyboard = open_with_pointer
+                    .and_then(|value| value.get_untracked())
+                    .map(|pointer| !pointer)
+                    .unwrap_or_else(|| {
+                        active
+                            .as_ref()
+                            .is_some_and(|e| e.matches(":focus-visible").unwrap_or(false))
+                    });
                 open_modality.set(Some(if keyboard { "keyboard" } else { "pointer" }));
                 returned.set_value(
                     active.and_then(|e| e.dyn_into::<leptos::web_sys::HtmlElement>().ok()),
@@ -760,10 +771,14 @@ pub fn Dialog(
                 DismissPolicy::EscapeAndOutside => "escape-outside",
             }
             data-open-modality=move || open_modality.get()
-            on:keydown=move |_| {
+            on:keydown=move |event: leptos::ev::KeyboardEvent| {
                 if open_modality.get_untracked() == Some("pointer") {
                     open_modality.set(None);
                 }
+                #[cfg(target_arch = "wasm32")]
+                trap_dialog_tab(&event, node);
+                #[cfg(not(target_arch = "wasm32"))]
+                let _ = event;
             }
             on:cancel=cancel
             on:click=backdrop
@@ -778,6 +793,84 @@ pub fn Dialog(
                 {secondary_actions.map(|secondary| view! { <div class="vk-ui-dialog__actions vk-ui-dialog__actions--secondary">{secondary.run()}</div> })}
             </div>
         </dialog>
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+fn trap_dialog_tab(event: &leptos::ev::KeyboardEvent, node: NodeRef<leptos::html::Dialog>) {
+    use leptos::wasm_bindgen::JsCast;
+    if event.key() != "Tab" || event.is_composing() {
+        return;
+    }
+    let Some(dialog) = node.get_untracked().filter(|dialog| dialog.open()) else {
+        return;
+    };
+    let Ok(nodes) = dialog.query_selector_all(
+        "button:not(:disabled), input:not(:disabled):not([type=hidden]), select:not(:disabled), textarea:not(:disabled), a[href], summary, [tabindex]:not([tabindex='-1'])",
+    ) else {
+        return;
+    };
+    let stops: Vec<_> = (0..nodes.length())
+        .filter_map(|i| {
+            nodes
+                .item(i)?
+                .dyn_into::<leptos::web_sys::HtmlElement>()
+                .ok()
+        })
+        .filter(|element| {
+            let rect = element.get_bounding_client_rect();
+            let visible = leptos::prelude::window()
+                .get_computed_style(element)
+                .ok()
+                .flatten()
+                .and_then(|style| style.get_property_value("visibility").ok())
+                .is_none_or(|visibility| visibility != "hidden" && visibility != "collapse");
+            element.tab_index() >= 0
+                && !element.matches(":disabled").unwrap_or(true)
+                && element
+                    .closest("[hidden], [inert]")
+                    .ok()
+                    .flatten()
+                    .is_none()
+                && visible
+                && rect.width() > 0.0
+                && rect.height() > 0.0
+        })
+        .collect();
+    if stops.is_empty() {
+        event.prevent_default();
+        if let Some(title) = dialog
+            .query_selector(".vk-ui-dialog__title")
+            .ok()
+            .flatten()
+            .and_then(|element| element.dyn_into::<leptos::web_sys::HtmlElement>().ok())
+        {
+            let _ = title.focus();
+        }
+        return;
+    }
+    let (Some(first), Some(last), Some(active)) = (
+        stops.first(),
+        stops.last(),
+        leptos::prelude::document().active_element(),
+    ) else {
+        return;
+    };
+    let on_title = active.get_attribute("class").is_some_and(|classes| {
+        classes
+            .split_whitespace()
+            .any(|class| class == "vk-ui-dialog__title")
+    });
+    let target = if event.shift_key() && (first.is_same_node(Some(&active)) || on_title) {
+        Some(last)
+    } else if !event.shift_key() && last.is_same_node(Some(&active)) {
+        Some(first)
+    } else {
+        None
+    };
+    if let Some(target) = target {
+        event.prevent_default();
+        let _ = target.focus();
     }
 }
 

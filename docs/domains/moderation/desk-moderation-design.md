@@ -13,7 +13,7 @@ chưa được xem. DQ-05 và DQ-10 vẫn `OPEN`.
   “Xem kiểm duyệt” (Text có icon `verified-user`) đứng cạnh liên kết mở bản thảo khi có
   ngữ cảnh hoặc chưa xác nhận được ngữ cảnh. Tên truy cập bao gồm tên tác phẩm.
 - `desk-review` → tiêu đề hộp thoại và nút Đóng → `desk-review-content` → tên/bản gửi,
-  trạng thái, lý do, hồ sơ và hành động hợp lệ → “Lịch sử phiên bản và quyết định”.
+  trạng thái, lý do, hồ sơ và hành động hợp lệ → “Lịch sử kiểm duyệt” chỉ khi có mục sau lọc.
 - Bản hiện tại trong hộp thoại mặc định ưu tiên ý định gửi duyệt, sau đó đến bản công khai,
   rồi bản chụp gần nhất. Trạng thái “Đang công khai” gắn với pointer. Khi mở đích quyết định
   cụ thể, hiển thị đúng bản và số quyết định, kể cả khi quyết định đã được thay thế.
@@ -69,4 +69,8 @@ Bảng trên là mẫu thiết kế. Prototype render, ảnh và tương tác ru
 
 ### Lời nhắn trên từng quyết định (#638)
 
-Trong sheet Bàn viết và chi tiết mở từ hộp thư, đọc trạng thái → thời điểm → lời nhắn kiểm duyệt riêng tư → hành động hiện có. Ngày bản gửi lấy từ `revision.created_at`, giờ quyết định lấy từ `decided_at`. Chi tiết mở trực tiếp ghi rõ cả hai khi có quyết định. [Quy ước ngày giờ Product Web](../../design-system/time-formatting.md). “Đang công khai” lấy từ public pointer. Lời nhắn xuống dòng theo chiều rộng sheet. Bản duyệt cũ thiếu message chỉ hiện trạng thái. Bản từ chối thiếu lời nhắn ghi “Quyết định này không có lý do được lưu.” Focus, Back và lịch sử dùng cùng sheet hiện hành.
+Trong sheet Bàn viết và chi tiết mở từ hộp thư, đọc trạng thái → thời điểm → lời nhắn kiểm duyệt riêng tư → hành động hiện có. Thời điểm bản chụp lấy từ `revision.created_at`, giờ quyết định lấy từ `decided_at`; không suy thời điểm gửi duyệt từ thời điểm chụp. Chi tiết mở trực tiếp ghi rõ cả hai khi có quyết định. [Quy ước ngày giờ Product Web](../../design-system/time-formatting.md). “Đang công khai” lấy từ public pointer. Lời nhắn xuống dòng theo chiều rộng sheet. Bản duyệt cũ thiếu message chỉ hiện trạng thái. Bản từ chối thiếu lời nhắn ghi “Quyết định này không có lý do được lưu.” Focus, Back và lịch sử dùng cùng sheet hiện hành.
+
+### Delta dialog và lịch sử #706 (30/11/2026)
+
+Header dùng UI sans và nút đóng cùng hàng; trạng thái, tên, metadata, lời nhắn thật và hành động theo quyền server giữ thứ tự. Lịch sử thu gọn mặc định, chỉ xuất hiện khi phép chiếu còn quyết định, trạng thái gửi duyệt hoặc hồ sơ có ý nghĩa; nhóm theo revision, mới trước, loại đúng revision/decision đang xem và snapshot chưa gửi không có hồ sơ. Đích exact cũ không đổi; pointer công khai và lời nhắn lấy từ snapshot server. Tình trạng browser, keyboard và so sánh ảnh sau sửa cần xác nhận bằng evidence của #706.
