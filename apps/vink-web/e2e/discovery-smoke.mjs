@@ -64,7 +64,50 @@ async function invalidCursorRecovery(page, args, check) {
   await page.viewport(1440);
 }
 
+// A full document navigation must not let Back leave while the tag sheet is open.
+export async function searchTagHistoryAcrossDocuments(page, {args, check}) {
+  await page.viewport(390);
+  await page.goto(args.base + '/toi');
+  await page.waitFor("document.documentElement.dataset.hydrated === 'true'", 'previous document ready');
+  await page.goto(args.base + '/?search=works&q=mua&tag=t%E1%BA%A3n-v%C4%83n');
+  await page.waitFor("document.documentElement.dataset.hydrated === 'true' && document.querySelector('#edit-search-tags')", 'deep-link editor ready');
+  await page.eval("window.__tagHistoryDocument = 'destination'");
+  const url = await page.eval('location.href');
+  const state = () => page.eval("({url:location.href, document:window.__tagHistoryDocument ?? null, open:document.querySelector('#tag-picker')?.open ?? null, focus:document.activeElement?.id})");
+  const open = async () => { await page.click('#edit-search-tags'); await page.waitFor("document.querySelector('#tag-picker')?.open", 'tag editor opens'); };
+  const closed = "!document.querySelector('#tag-picker')?.open && document.activeElement?.id==='edit-search-tags'";
+  await open();
+  await page.eval('history.back()');
+  await page.waitFor(closed, 'first Back closes editor');
+  const first = await state();
+  check(first.url === url && first.document === 'destination', 'first Back retains the exact destination document and URL');
+  await page.eval('history.forward()');
+  await page.waitFor("document.querySelector('#tag-picker')?.open", 'Forward returns to editor entry');
+  check((await state()).document === 'destination', 'Forward keeps the destination document');
+  await page.eval('location.reload()');
+  await page.waitFor("document.documentElement.dataset.hydrated === 'true' && document.querySelector('#tag-picker')?.open", 'reload restores the editor owned by its history entry');
+  await page.key('Escape');
+  await page.waitFor(closed, 'Escape consumes editor entry and restores focus');
+  await open();
+  await page.eval("document.querySelector('#close-tag-filters').click(); document.querySelector('#close-tag-filters').click()");
+  await page.waitFor(closed, 'repeated close consumes one editor entry and restores focus');
+  await page.eval('history.back()');
+  await page.waitFor("location.pathname==='/toi'", 'Back after repeated dismissal reaches the previous document');
+  await page.eval('history.forward()');
+  await page.waitFor("document.documentElement.dataset.hydrated === 'true' && document.querySelector('#edit-search-tags')", 'Forward returns to deep link');
+  await open();
+  const destination = await page.eval("document.querySelector('#modal-tag-form a')?.href");
+  await page.click('#modal-tag-form a');
+  await page.waitFor(`location.href === ${JSON.stringify(destination)} && !document.querySelector('#tag-picker')?.open`, 'Apply selects tag and closes editor');
+  await page.eval('history.back()');
+  await page.waitFor(`location.href === ${JSON.stringify(url)} && !document.querySelector('#tag-picker')?.open`, 'Back after Apply returns to deep link without an editor stop');
+  await page.eval('history.forward()');
+  await page.waitFor(`location.href === ${JSON.stringify(destination)}`, 'Forward after Apply returns to tag results');
+  console.log('#717 cross-document first Back ' + JSON.stringify(first));
+}
+
 export async function discoveryReading(page, { args, check, textContrast }) {
+  await searchTagHistoryAcrossDocuments(page, {args, check});
   const ready = async () => page.waitFor("document.documentElement.dataset.hydrated === 'true' && document.querySelector('#public-query, #open-public-search')", 'discovery hydration');
   const goto = async path => { await page.goto(args.base + path); await ready(); };
   const submit = async q => {

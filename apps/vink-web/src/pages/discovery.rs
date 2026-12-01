@@ -899,6 +899,20 @@ fn DiscoverySearch(
     }
 }
 
+#[cfg(feature = "browser")]
+const SEARCH_TAG_PICKER_ENTRY: &str = "vink-search-tag-picker";
+
+#[cfg(feature = "browser")]
+fn search_tag_picker_entry() -> bool {
+    window()
+        .history()
+        .ok()
+        .and_then(|history| history.state().ok())
+        .and_then(|state| state.as_string())
+        .as_deref()
+        == Some(SEARCH_TAG_PICKER_ENTRY)
+}
+
 #[component]
 fn DiscoveryFilters(
     context: ExploreContext,
@@ -913,15 +927,32 @@ fn DiscoveryFilters(
     let context = StoredValue::new(context);
     let catalog = api::catalog_resource();
     let open = RwSignal::new(false);
+    #[cfg(feature = "browser")]
+    let closing = StoredValue::new(false);
     let catalog_retry_ready = super::client_read_action_ready();
     let catalog_retry = Signal::derive(move || super::read_retry_state(catalog_retry_ready.get()));
     let dismiss = move || {
         open.set(false);
     };
     let dismiss_picker = move || {
+        #[cfg(feature = "browser")]
+        if search_mode && search_tag_picker_entry() {
+            if closing.get_value() {
+                return;
+            }
+            if let Ok(history) = window().history() {
+                closing.set_value(true);
+                if history.back().is_ok() {
+                    return;
+                }
+                closing.set_value(false);
+            }
+        }
         dismiss();
         #[cfg(feature = "browser")]
-        if document().get_element_by_id(trigger_id).is_none() {
+        if search_mode && document().get_element_by_id(trigger_id).is_some() {
+            focus_recovery(trigger_id);
+        } else if document().get_element_by_id(trigger_id).is_none() {
             focus_recovery(if search_open.get_untracked() {
                 "public-query"
             } else {
@@ -933,9 +964,16 @@ fn DiscoveryFilters(
     let _ = search_open;
     #[cfg(feature = "browser")]
     {
+        use wasm_bindgen::{JsCast, closure::Closure};
         let guard = expect_context::<crate::navigation::NavigationGuard>();
         let registration = guard.set_overlay(move |reason| {
             if open.get_untracked() {
+                if search_mode && reason == vink_ui::CloseReason::Back && !search_tag_picker_entry()
+                {
+                    closing.set_value(false);
+                    dismiss_picker();
+                    return false;
+                }
                 if reason == vink_ui::CloseReason::Navigate {
                     dismiss();
                 } else {
@@ -946,9 +984,35 @@ fn DiscoveryFilters(
                 false
             }
         });
-        on_cleanup(move || guard.clear_overlay(registration));
+        let on_popstate = Closure::<dyn Fn(web_sys::Event)>::new(move |_| {
+            if search_mode && search_tag_picker_entry() {
+                closing.set_value(false);
+                open.set(true);
+            }
+        });
+        let _ = window()
+            .add_event_listener_with_callback("popstate", on_popstate.as_ref().unchecked_ref());
+        if search_mode && search_tag_picker_entry() {
+            open.set(true);
+        }
+        let listener = send_wrapper::SendWrapper::new(on_popstate);
+        on_cleanup(move || {
+            guard.clear_overlay(registration);
+            let listener = listener.take();
+            let _ = window()
+                .remove_event_listener_with_callback("popstate", listener.as_ref().unchecked_ref());
+        });
     }
 
+    let open_picker = move || {
+        #[cfg(feature = "browser")]
+        if search_mode && !search_tag_picker_entry() {
+            if let Ok(history) = window().history() {
+                let _ = history.push_state_with_url(&SEARCH_TAG_PICKER_ENTRY.into(), "", None);
+            }
+        }
+        open.set(true);
+    };
     view! {
         <Suspense fallback=|| view! {
             <p class="vk-ui-visually-hidden" role="status" data-testid="tag-catalog-loading">"Đang tải danh mục thẻ…"</p>
@@ -956,7 +1020,7 @@ fn DiscoveryFilters(
             <Show when=move || catalog.map(|result| !matches!(result, Ok(list) if list.tags.is_empty())).unwrap_or(false)>
                 <span class="vk-tag-launcher">
                     <IconButton id=trigger_id icon=IconName::FilterList label=if search_mode { "Lọc thẻ tìm kiếm" } else { "Lọc thẻ" }
-                        controls="tag-picker" expanded=Signal::from(open) on_press=move |_| open.set(true) />
+                        controls="tag-picker" expanded=Signal::from(open) on_press=move |_| open_picker() />
                 </span>
             </Show>
         </Suspense>
@@ -989,7 +1053,7 @@ fn DiscoveryFilters(
                         <p role="status">"Chưa có thẻ để lọc."</p>
                     }.into_any(),
                     Ok(list) => view! {
-                        <FilterForm id="modal" context list open />
+                        <FilterForm id="modal" context list open search_mode />
                     }.into_any(),
                     Err(_) => view! {
                         <div class="vk-discovery-catalog-error grid justify-items-start gap-vk-3">
@@ -1237,16 +1301,25 @@ fn FilterForm(
     context: StoredValue<ExploreContext>,
     list: TagList,
     open: RwSignal<bool>,
+    #[prop(optional)] search_mode: bool,
 ) -> impl IntoView {
+    #[cfg(feature = "browser")]
+    let navigate = leptos_router::hooks::use_navigate();
+    #[cfg(not(feature = "browser"))]
+    let _ = search_mode;
     view! {
         <div class="vk-discovery-filter-form grid min-w-0 gap-vk-4" id=format!("{id}-tag-form")>
             {["form", "theme"].into_iter().filter_map(|facet| {
+                #[cfg(feature = "browser")]
+                let navigate = navigate.clone();
                 let options: Vec<TagDto> = list.tags.iter().filter(|tag| tag.facet == facet).cloned().collect();
                 (!options.is_empty()).then(|| view! {
                     <fieldset class="m-0 min-w-0 p-0 [border:0]">
                         <legend class="mb-vk-2 font-vk-role-label">{if facet == "form" { "Dạng bài" } else { "Chủ đề" }}</legend>
                         <div class="vk-discovery-options flex flex-wrap gap-vk-2">
                             {options.into_iter().map(|tag| {
+                                #[cfg(feature = "browser")]
+                                let navigate = navigate.clone();
                                 let slug = tag.slug;
                                 let selected = context.with_value(|ctx| ctx.query.tags.as_slice() == std::slice::from_ref(&slug));
                                 let href = context.with_value(|ctx| {
@@ -1257,10 +1330,18 @@ fn FilterForm(
                                 });
                                 view! {
                                     <a class="vk-discovery-option" id=format!("{id}-tag-{}", tag.tag_id)
-                                        href=href
+                                        href=href.clone()
                                         aria-current=selected.then_some("true")
                                         on:click=move |event| {
                                             if event.button() == 0 && !event.default_prevented() && !(event.meta_key() || event.ctrl_key() || event.shift_key() || event.alt_key()) {
+                                                #[cfg(feature = "browser")]
+                                                if search_mode && search_tag_picker_entry() {
+                                                    event.prevent_default();
+                                                    open.set(false);
+                                                    navigate(&href, leptos_router::NavigateOptions { replace: true, scroll: false, ..Default::default() });
+                                                    focus_recovery("community-stream");
+                                                    return;
+                                                }
                                                 open.set(false);
                                                 focus_recovery("community-stream");
                                             }

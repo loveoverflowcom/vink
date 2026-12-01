@@ -14,7 +14,7 @@ import { defaultDocument, paragraphs } from './document.mjs';
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { checkSelectGeometry, selectCharacter } from '../../../packages/ui-system/leptos/e2e/select-geometry.mjs';
-import { discoveryReading, discoveryCorpus, tagRecovery } from './discovery-smoke.mjs';
+import { discoveryReading, discoveryCorpus, tagRecovery, searchTagHistoryAcrossDocuments } from './discovery-smoke.mjs';
 import { authorSearch } from './author-search-smoke.mjs';
 import { discoveryChipGeometry } from './discovery-chip-geometry.mjs';
 import { endorsementAsAuthor, endorsementAsReader } from './endorsement-smoke.mjs';
@@ -7305,7 +7305,8 @@ try {
   });
   const page = await openPage(cdp);
   activePage = page;
-  if (args.phase === 'discussion-only') await discussionReadingAndWrites(page);
+  if (args.phase === 'cross-document-only') await searchTagHistoryAcrossDocuments(page, {args, check});
+  else if (args.phase === 'discussion-only') await discussionReadingAndWrites(page);
   else if (args.phase === 'production-edge') {
     const { productionEdge } = await import('../../../infra/cloudflare/production/browser.mjs');
     await productionEdge(page, { args, check });
