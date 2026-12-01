@@ -355,6 +355,7 @@ export async function reputation(page, { args, check }) {
     await page.send('Input.dispatchMouseEvent', {type:'mouseMoved', x:1, y:1});
     await page.viewport(320, 320);
     await page.eval(`document.documentElement.dataset.text='200'; document.fonts.ready`);
+    await page.eval('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
     const scoreGeometry = await page.eval(`(() => { const v=document.querySelector('.vk-rep-score__value'), card=document.querySelector('#profile-an'), range=document.createRange(); range.selectNodeContents(v); const lines=[...range.getClientRects()], c=card.getBoundingClientRect(); return {lines:lines.length,left:lines[0].left,right:lines[0].right,cardLeft:c.left,cardRight:c.right}; })()`);
     const measurements = {};
     for (const placement of ['middle', 'lower']) {
