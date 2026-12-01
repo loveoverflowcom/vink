@@ -283,6 +283,13 @@ export async function markdownReader(page, { args, check, textContrast }) {
     check(await page.eval(`(() => { const h=document.querySelector('${deskHistory}'); return h.open && h.querySelectorAll('.vk-review-history__group').length === 1 && h.innerText.includes('Đã được duyệt') && h.innerText.includes('Đang công khai'); })()`),
       '#706 Desk history keeps the approved public r1 while r2 is pending');
     const historyRequests = await page.eval(`performance.getEntriesByType('resource').filter(r => new URL(r.name).pathname.endsWith('/publication/review')).length`);
+    await page.eval(`document.querySelector('${deskHistory} summary').focus()`);
+    await page.key('Space');
+    await page.waitFor(`!document.querySelector('${deskHistory}')?.open`, '#706 Space collapses Desk history');
+    check(await page.eval(`document.activeElement === document.querySelector('${deskHistory} summary') && document.activeElement.matches(':focus-visible')`),
+      '#706 Desk history retains visible keyboard focus');
+    await page.key('Enter');
+    await page.waitFor(`document.querySelector('${deskHistory}')?.open`, '#706 Enter reopens Desk history');
     for (const width of [320, 390, 834, 1280, 1440]) for (const theme of ['light', 'dark']) for (const scale of [100, 200]) {
       await page.viewport(width, 900);
       await page.eval(`document.documentElement.dataset.theme='${theme}'; document.documentElement.style.fontSize='${scale}%'`);
