@@ -9,7 +9,7 @@ use leptos_router::hooks::use_params_map;
 use vink_ui::{
     ActionState, Announce, Button, ButtonKind, ButtonVariant, ChoiceOption, Heading, HeadingLevel,
     Icon, IconButton, IconName, IconSize, InlineNotice, PanelContent, PanelKind, PlainTooltip,
-    ProblemKind, SearchField, SearchVariant, Select, SelectVariant, StatePanel, TextField, Tone,
+    ProblemKind, SearchField, SearchVariant, Select, SelectVariant, StatePanel, TextArea, Tone,
     TypeRole,
 };
 
@@ -1105,7 +1105,7 @@ fn Editor(draft: Draft) -> impl IntoView {
     let leave = RwSignal::new(LeaveGuard::<DraftTicket>::default());
     let labels = RwSignal::new(crate::ui::adapters::TagLabels::default());
     let navigation = use_context::<NavigationGuard>();
-    let title_input = NodeRef::<html::Input>::new();
+    let title_input = NodeRef::<html::Textarea>::new();
     let title_composing = StoredValue::new(false);
     let composing = RwSignal::new(false);
     #[cfg(feature = "browser")]
@@ -2163,7 +2163,36 @@ fn Editor(draft: Draft) -> impl IntoView {
                         </div>
                     </Show>
                     <Show when=move || format.get() == DocumentFormatDto::Default>
-                        <TextField id="draft-title" label="Tiêu đề" name="title" max_length=200 input_ref=title_input
+                        <div class="vk-editor-title" on:keydown=move |event| {
+                            if event.key() == "Enter" {
+                                event.prevent_default();
+                                if !event.is_composing() && event.key_code() != 229 && !title_composing.get_value() {
+                                    save_manual();
+                                }
+                            }
+                        } on:beforeinput=move |event: leptos::ev::InputEvent| {
+                            #[cfg(feature = "browser")]
+                            if !event.is_composing()
+                                && let Some(text) = event.data()
+                                && (text.contains('\r') || text.contains('\n'))
+                                && insert_single_line(&text)
+                            {
+                                event.prevent_default();
+                            }
+                            #[cfg(not(feature = "browser"))]
+                            let _ = event;
+                        } on:paste=move |event: leptos::ev::ClipboardEvent| {
+                            #[cfg(feature = "browser")]
+                            if let Some(data) = event.clipboard_data()
+                                && let Ok(text) = data.get_data("text/plain")
+                                && (text.contains('\r') || text.contains('\n'))
+                            {
+                                if insert_single_line(&text) { event.prevent_default(); }
+                            }
+                            #[cfg(not(feature = "browser"))]
+                            let _ = event;
+                        }>
+                        <TextArea id="draft-title" label="Tiêu đề" name="title" max_length=200 textarea_ref=title_input rows=1 grow=true grow_unbounded=true
                             placeholder="Chưa đặt tên" autocomplete="off" value=title
                             error=Signal::derive(move || if title_invalid() {
                                 Some("Tiêu đề cần tối đa 200 ký tự trên một dòng. Hãy bỏ ký tự điều khiển.".to_owned())
@@ -2176,7 +2205,7 @@ fn Editor(draft: Draft) -> impl IntoView {
                                     edited();
                                 }
                             } />
-                        <TitleDisclosure title input=title_input />
+                        </div>
                     </Show>
                     <div class="vk-field" on:focusin=move |_| last_field.set_value(Field::Body)>
                         <span
@@ -2523,68 +2552,22 @@ fn Editor(draft: Draft) -> impl IntoView {
     }
 }
 
-#[component]
-fn TitleDisclosure(title: RwSignal<String>, input: NodeRef<html::Input>) -> impl IntoView {
-    let details = NodeRef::<html::Details>::new();
-    let measure = NodeRef::<html::Span>::new();
-    #[cfg(feature = "browser")]
-    Effect::new(move |_| {
-        use wasm_bindgen::{JsCast, closure::Closure};
-
-        let (Some(input), Some(details), Some(measure)) =
-            (input.get(), details.get(), measure.get())
-        else {
-            return;
-        };
-        let sync = {
-            let input = input.clone();
-            move || {
-                let width = input.client_width();
-                let clipped =
-                    width > 0 && !input.value().is_empty() && input.scroll_width() > width;
-                if !clipped && !details.hidden() {
-                    // Only recover focus if the disclosure itself is about to lose it.
-                    if document()
-                        .active_element()
-                        .is_some_and(|active| details.contains(Some(&active)))
-                    {
-                        crate::shell::focus_without_scroll(Some(input.clone().into()));
-                    }
-                    details.set_open(false);
-                }
-                details.set_hidden(!clipped);
-            }
-        };
-        sync();
-        let callback = Closure::<dyn FnMut()>::new(sync);
-        if let Ok(observer) = web_sys::ResizeObserver::new(callback.as_ref().unchecked_ref()) {
-            observer.observe(&input);
-            // The input's box may stay the same size while its text or font metrics change.
-            observer.observe(&measure);
-            let cleanup = send_wrapper::SendWrapper::new((observer, callback));
-            on_cleanup(move || {
-                let (observer, _callback) = cleanup.take();
-                observer.disconnect();
-            });
-        }
-    });
-    view! {
-        <span class="vk-editor-title-measure" aria-hidden="true">
-            <span node_ref=measure>{move || title.get()}</span>
-        </span>
-        <details id="draft-title-details" class="vk-editor-title-details" node_ref=details hidden>
-            <summary>"Xem trọn tiêu đề"</summary>
-            <p id="draft-title-full">{move || title.get()}</p>
-            <Button id="edit-full-title" variant=ButtonVariant::Text on_press=move |_| {
-                #[cfg(feature = "browser")]
-                if let Some(input) = input.get_untracked() {
-                    let _ = input.focus();
-                }
-                #[cfg(not(feature = "browser"))]
-                let _ = input;
-            }>"Chỉnh tiêu đề"</Button>
-        </details>
-    }
+// Use the browser editing command so replacement remains in native undo history.
+#[cfg(feature = "browser")]
+fn insert_single_line(text: &str) -> bool {
+    use wasm_bindgen::JsCast;
+    let text = text.replace("\r\n", " ").replace(['\r', '\n'], " ");
+    let doc = document();
+    js_sys::Reflect::get(&doc, &"execCommand".into())
+        .ok()
+        .and_then(|method| method.dyn_into::<js_sys::Function>().ok())
+        .and_then(|method| {
+            method
+                .call3(&doc, &"insertText".into(), &false.into(), &text.into())
+                .ok()
+        })
+        .and_then(|result| result.as_bool())
+        .unwrap_or(false)
 }
 
 fn outline_item_tier(level: u8, is_first_h1: bool) -> (&'static str, u8) {

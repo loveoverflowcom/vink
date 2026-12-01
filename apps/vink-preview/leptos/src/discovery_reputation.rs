@@ -103,14 +103,18 @@ fn BoardFixture() -> impl IntoView {
         <Heading level=HeadingLevel::H1 role=TypeRole::Headline>"Xếp hạng tác giả"</Heading>
         <div class="vk-ranking-controls">
             <div class="vk-ranking-metrics" role="group" aria-label="Chỉ số xếp hạng">
-                <button type="button" class="vk-ranking-choice" id="rep-fixture-rating"
-                    aria-pressed=move || (board.get() == Board::Rating).to_string() on:click=move |_| board.set(Board::Rating)>
-                    <Icon name=IconName::MilitaryTech /><span>"Đánh giá cao"</span>
-                </button>
-                <button type="button" class="vk-ranking-choice" id="rep-fixture-growth"
-                    aria-pressed=move || (board.get() != Board::Rating).to_string() on:click=move |_| board.set(Board::Week)>
-                    <Icon name=IconName::TrendingUp /><span>"Đang lên"</span>
-                </button>
+                <vink_ui::PlainTooltip id="rep-fixture-rating-tooltip" text=Signal::stored("Theo Ấn hiện tại".to_owned()) compact=true>
+                    <button type="button" class="vk-ranking-choice" id="rep-fixture-rating" aria-describedby="rep-fixture-rating-tooltip"
+                        aria-pressed=move || (board.get() == Board::Rating).to_string() on:click=move |_| board.set(Board::Rating)>
+                        <Icon name=IconName::MilitaryTech /><span>"Đánh giá cao"</span>
+                    </button>
+                </vink_ui::PlainTooltip>
+                <vink_ui::PlainTooltip id="rep-fixture-growth-tooltip" text=Signal::stored("Theo tăng trưởng tuần/tháng".to_owned()) compact=true>
+                    <button type="button" class="vk-ranking-choice" id="rep-fixture-growth" aria-describedby="rep-fixture-growth-tooltip"
+                        aria-pressed=move || (board.get() != Board::Rating).to_string() on:click=move |_| board.set(Board::Week)>
+                        <Icon name=IconName::TrendingUp /><span>"Đang lên"</span>
+                    </button>
+                </vink_ui::PlainTooltip>
             </div>
             <Show when=move || board.get() != Board::Rating>
                 <div class="vk-ranking-period" role="group" id="rep-fixture-period" aria-label="Kỳ tăng trưởng">
@@ -121,8 +125,6 @@ fn BoardFixture() -> impl IntoView {
                     }).collect_view() }
                 </div>
             </Show>
-            <TooltipIconButton id="rep-fixture-help" label="Xếp hạng theo điểm được cộng đồng ghi nhận"
-                icon=IconName::Info />
         </div>
         {move || board_rows(board.get())}
     }

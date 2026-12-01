@@ -136,7 +136,11 @@ fn messages(
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum TextControl {
     Field(TextKind),
-    Area { rows: u16, grow: bool },
+    Area {
+        rows: u16,
+        grow: bool,
+        unbounded: bool,
+    },
     Search,
 }
 
@@ -183,7 +187,7 @@ fn text_control(control: TextControl, p: TextProps, node: NodeRef<leptos::html::
     let on_submit = p.on_submit;
     let area_ref = p.area_ref.unwrap_or_default();
     match control {
-        TextControl::Area { rows, grow } => view! {
+        TextControl::Area { rows, grow, unbounded } => view! {
             <textarea
                 node_ref=area_ref
                 id=p.id
@@ -191,7 +195,7 @@ fn text_control(control: TextControl, p: TextProps, node: NodeRef<leptos::html::
                 class=("[field-sizing:content]", grow)
                 class=("min-h-[3lh]", grow && rows > 1)
                 class=("min-h-[1lh]", grow && rows == 1)
-                class=("max-h-[8lh]", grow)
+                class=("max-h-[8lh]", grow && !unbounded)
                 rows=rows
                 prop:value=move || value.get()
                 readonly=readonly
@@ -201,6 +205,9 @@ fn text_control(control: TextControl, p: TextProps, node: NodeRef<leptos::html::
                 aria-describedby=move || described.get()
                 placeholder=p.placeholder
                 autocomplete=p.autocomplete
+                name=p.name
+                maxlength=p.max_length
+                on:focus=move |_| { if let Some(focus) = p.on_focus { focus.run(()); } }
                 on:compositionstart=move |ev| { composing.set_value(true); emit(&ev, true); }
                 on:compositionend=move |ev| {
                     composing.set_value(false);
@@ -490,6 +497,9 @@ pub fn TextArea(
     /// Fit content up to eight line heights; a one-row field starts at one line, otherwise three.
     #[prop(optional)]
     grow: bool,
+    /// Allow a growing field to show all lines instead of its usual eight-line cap.
+    #[prop(optional)]
+    grow_unbounded: bool,
     #[prop(optional, into)] placeholder: Option<String>,
     /// An existing context element, read before inline help and errors.
     #[prop(optional_no_strip)]
@@ -497,9 +507,17 @@ pub fn TextArea(
     /// Optional native-node reference for owners that restore focus or selection.
     #[prop(optional)]
     textarea_ref: Option<NodeRef<leptos::html::Textarea>>,
+    #[prop(optional, into)] name: Option<String>,
+    #[prop(optional)] max_length: Option<u32>,
+    #[prop(optional, into)] autocomplete: Option<String>,
+    #[prop(optional, into)] on_focus: Option<Callback<()>>,
 ) -> impl IntoView {
     text_field(
-        TextControl::Area { rows, grow },
+        TextControl::Area {
+            rows,
+            grow,
+            unbounded: grow_unbounded,
+        },
         id,
         label,
         value,
@@ -510,11 +528,11 @@ pub fn TextArea(
         required,
         mode,
         placeholder,
+        autocomplete,
+        name,
+        max_length,
         None,
-        None,
-        None,
-        None,
-        None,
+        on_focus,
         variant,
         false,
         None,
@@ -1327,6 +1345,26 @@ mod tests {
             .into_any()
         });
         assert!(html.contains("<select") && html.contains("Chọn…"), "{html}");
+    }
+
+    #[test]
+    fn growing_area_preserves_form_identity_and_other_areas_keep_their_cap() {
+        let html = render(|| {
+            view! {
+            <TextArea id="title" label="Tiêu đề" name="title" max_length=200 autocomplete="off"
+                rows=1 grow=true grow_unbounded=true value=Signal::stored("Mưa".to_owned()) on_input=|_| {} />
+            <TextArea id="comment" label="Nhận xét" rows=1 grow=true
+                value=Signal::stored(String::new()) on_input=|_| {} />
+        }.into_any()
+        });
+        assert_eq!(html.matches("<textarea").count(), 2, "{html}");
+        assert!(
+            html.contains("name=\"title\"")
+                && html.contains("maxlength=\"200\"")
+                && html.contains("autocomplete=\"off\""),
+            "{html}"
+        );
+        assert_eq!(html.matches("max-h-[8lh]").count(), 1, "{html}");
     }
 
     #[test]

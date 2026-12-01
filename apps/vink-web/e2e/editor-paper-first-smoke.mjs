@@ -189,8 +189,6 @@ export async function writingFocus(page, { check, setEditorScene, shift, format,
           const styles = nodes.map(n => getComputedStyle(n));
           const style = styles[1];
           const label = document.querySelector('${title ? '#draft-title-label' : '.vk-editor-paper .vk-field__label'}');
-          const measure = document.querySelector('.vk-editor-title-measure > span');
-          const fontKeys = ['fontFamily', 'fontSize', 'fontWeight', 'lineHeight'];
           return {
             focused: document.activeElement === field,
             geometry: [field, label].map(rect),
@@ -210,7 +208,6 @@ export async function writingFocus(page, { check, setEditorScene, shift, format,
               weight: Number(style.fontWeight),
               lineHeight: parseFloat(style.lineHeight),
               contentHeight: field.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom),
-              sameAsMeasure: fontKeys.every(key => style[key] === getComputedStyle(measure)[key]),
               nativeLabel: field.labels[0] === label && getComputedStyle(label).clipPath !== 'none',
             },
           };
@@ -231,7 +228,7 @@ export async function writingFocus(page, { check, setEditorScene, shift, format,
           const { metrics } = active;
           check(metrics.nativeLabel && metrics.font.includes('Literata') && metrics.size === 28 * scale / 100 &&
             metrics.weight === 600 && Math.abs(metrics.lineHeight / metrics.size - 1.3) < 0.01 &&
-            metrics.contentHeight + 1 >= metrics.lineHeight && metrics.sameAsMeasure,
+            metrics.contentHeight + 1 >= metrics.lineHeight,
           name + ': native title label and room for the heading line box ' + JSON.stringify(metrics));
         }
         const luminance = css => css.match(/[\d.]+/g).slice(0, 3).map(Number)

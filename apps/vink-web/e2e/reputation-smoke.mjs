@@ -126,15 +126,13 @@ function inspectRanking(growth, week, wide) {
   const first = sample[0];
   const growthValue = first.querySelector('.vk-rep-growth');
   const label = first.querySelector('dt');
-  const help = document.querySelector('#author-ranking-help');
-  const helpGroup = document.querySelector(growth ? '.vk-ranking-period' : '.vk-ranking-metrics');
-  const helpBox = rect(help);
-  const groupBox = rect(helpGroup);
   return {
-    'one help control fits next to its mode-specific selector': document.querySelectorAll('#author-ranking-help').length === 1 &&
-      helpBox.left >= groupBox.right && helpBox.right <= innerWidth &&
-      helpBox.top < groupBox.bottom && helpBox.bottom > groupBox.top &&
-      document.getElementById(help.getAttribute('aria-describedby'))?.hidden === true,
+    'two native links carry distinct descriptions without a help button': document.querySelectorAll('.vk-ranking-metrics a').length === 2 && document.querySelectorAll('.vk-ranking-metrics :is(a,button,input)').length === 2 &&
+      !document.querySelector('#author-ranking-help') &&
+      [ratingTile, growthTile].every(a => document.getElementById(a.getAttribute('aria-describedby'))?.getAttribute('role') === 'tooltip') &&
+      ratingTile.getAttribute('aria-describedby') !== growthTile.getAttribute('aria-describedby') &&
+      document.getElementById(ratingTile.getAttribute('aria-describedby')).textContent === 'Theo Ấn hiện tại' &&
+      document.getElementById(growthTile.getAttribute('aria-describedby')).textContent === 'Theo tăng trưởng tuần/tháng',
     'two equal metric tiles with selected shape and glyphs': !!tile && !!otherTile &&
       near(rect(tile).width, rect(otherTile).width) &&
       rect(tile).height >= 72 && rect(otherTile).height >= 72 &&
@@ -182,7 +180,7 @@ function inspectRanking(growth, week, wide) {
 }
 
 async function assertRankingKeyboard(page, check) {
-  const focusTab = `document.querySelector('.vk-ranking-metrics a:first-child').focus()`;
+  const focusTab = `document.querySelector('.vk-ranking-metrics a').focus()`;
   for (const media of [[], [{ name: 'forced-colors', value: 'active' }, { name: 'prefers-reduced-motion', value: 'reduce' }]]) {
     await page.send('Emulation.setEmulatedMedia', { features: media });
     await page.eval(focusTab);
@@ -193,31 +191,35 @@ async function assertRankingKeyboard(page, check) {
       const current = getComputedStyle(document.querySelector('.vk-ranking-metrics a[aria-current="page"]'));
       const forced = matchMedia('(forced-colors: active)').matches;
       return (!forced || current.outlineStyle === 'solid' && parseFloat(current.outlineWidth) >= 2) &&
-        active.matches('.vk-ranking-metrics a:last-child:focus-visible') &&
+        active.matches('.vk-ranking-metrics a[href*=growth]:focus-visible') &&
         ring.outlineStyle === 'solid' && parseFloat(ring.outlineWidth) >= 2;
     })()`), 'keyboard tab reaches Growth with visible focus');
   }
   await page.send('Emulation.setEmulatedMedia', { features: [] });
 }
 
-async function assertRankingHelpKeyboard(page, check, selector) {
-  const tip = 'document.querySelector("#author-ranking-help-tooltip")';
-  for (const [width, scale] of [[1280, '100'], [390, '200']]) {
-    await page.viewport(width, 800);
+async function assertRankingHelpKeyboard(page, check) {
+  for (const [width, height, scale] of [[1280, 800, '100'], [390, 800, '200'], [320, 800, '200'], [320, 320, '200']]) {
+    await page.viewport(width, height);
     await page.eval('document.documentElement.dataset.text = ' + JSON.stringify(scale));
-    // Drain viewport resize before focusing. The production tooltip dismisses on resize.
     await page.eval('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
-    const lastChoice = 'document.querySelector(' + JSON.stringify(selector) + ')';
-    await page.eval(lastChoice + '.focus()');
-    check(await page.eval('document.activeElement === ' + lastChoice), 'last selector is focused at ' + width);
-    await page.key('Tab');
-    check(await page.eval('document.activeElement.id === "author-ranking-help"'),
-      'Tab reaches help after its selector group at ' + width);
-    await page.waitFor('!' + tip + '.hidden && getComputedStyle(' + tip + ').visibility === "visible"',
-      'keyboard focus shows ranking help at ' + width);
-    await page.key('Escape');
-    check(await page.eval(tip + '.hidden && document.activeElement.id === "author-ranking-help"'),
-      'Escape dismisses help without moving focus at ' + width);
+    for (const [selector, id] of [['.vk-ranking-metrics a[href="/?mode=ranking"]','ranking-rating-tooltip'], ['.vk-ranking-metrics a[href*="board=growth"]','ranking-growth-tooltip']]) {
+      const link = 'document.querySelector(' + JSON.stringify(selector) + ')';
+      const tip = 'document.getElementById(' + JSON.stringify(id) + ')';
+      await page.eval(link + '.focus()');
+      await page.waitFor('!' + tip + '.hidden && getComputedStyle(' + tip + ').visibility === "visible"', 'focused link shows its tooltip');
+      const placement = await page.eval(`(() => { const a=${link}, t=${tip}, r=a.getBoundingClientRect(), q=t.getBoundingClientRect(); return {focused:document.activeElement===a, link:r.toJSON(), tip:q.toJSON(), separate:q.bottom<=r.top || q.top>=r.bottom || q.right<=r.left || q.left>=r.right}; })()`);
+      check(placement.focused && placement.separate, `tooltip does not overlap the focused link ${width}x${height}/${scale} ${id} ${JSON.stringify(placement)}`);
+      await page.key('Escape');
+      check(await page.eval(tip + '.hidden && document.activeElement === ' + link), 'Escape dismisses tooltip while retaining link focus');
+      await page.eval('document.activeElement.blur()');
+      await page.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:1,y:1});
+      const point=await page.eval(`(() => { const r=${link}.getBoundingClientRect(); return {x:(r.left+r.right)/2,y:(r.top+r.bottom)/2}; })()`);
+      await page.send('Input.dispatchMouseEvent',{type:'mouseMoved',...point});
+      await page.waitFor('!' + tip + '.hidden && getComputedStyle(' + tip + ').visibility === "visible"', 'hover shows the link tooltip');
+      check(await page.eval(`(() => { const a=${link}, r=a.getBoundingClientRect(), hit=document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2); return hit===a || a.contains(hit); })()`), 'tooltip leaves the link hit-testable');
+      await page.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:1,y:1});
+    }
   }
   await page.viewport(1280, 800);
   await page.eval('delete document.documentElement.dataset.text');
@@ -287,7 +289,7 @@ export async function reputation(page, { args, check }) {
       'visually hidden desktop term stays exposed to assistive technology');
     await rankingVisuals(page, args, check, 'rating');
     await assertRankingKeyboard(page, check);
-    await assertRankingHelpKeyboard(page, check, '.vk-ranking-metrics a:last-child');
+    await assertRankingHelpKeyboard(page, check);
     phase = 'growth';
     await page.eval("document.querySelector('.vk-ranking-metrics a[href*=growth]').focus()");
     await page.key('Enter');
@@ -308,7 +310,7 @@ export async function reputation(page, { args, check }) {
       'month ready',
     );
     await rankingVisuals(page, args, check, 'growth-month');
-    await assertRankingHelpKeyboard(page, check, '.vk-ranking-period a:last-child');
+    await assertRankingHelpKeyboard(page, check);
     await responsive(page, args, 'growth');
     check(
       reads('growth').some((r) => r.path.endsWith('/growth/week')) &&
@@ -329,6 +331,17 @@ export async function reputation(page, { args, check }) {
     await page.eval('history.back()');
     await page.waitFor(`document.querySelector('.vk-ranking-period a:last-child[aria-current="page"]') &&
       ${rows} >= 20`, 'Back from author restores Growth/month');
+
+    // Emulated touch activates the inactive native link with one tap; physical touch is separate.
+    await page.viewport(390, 900);
+    await page.eval(`document.querySelector('.vk-ranking-metrics a[href="/?mode=ranking"]').scrollIntoView({block:'center'})`);
+    const touch = await page.eval(`(() => {const r=document.querySelector('.vk-ranking-metrics a[href="/?mode=ranking"]').getBoundingClientRect();return {x:(r.left+r.right)/2,y:(r.top+r.bottom)/2,id:1};})()`);
+    await page.send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
+    await page.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[touch]});
+    await page.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    await page.waitFor(`document.querySelector('.vk-ranking-metrics a[href="/?mode=ranking"][aria-current="page"]') && !document.querySelector('.vk-ranking-period')`, 'one touch selects Rating');
+    check(await page.eval(`location.search === '?mode=ranking'`), 'one emulated touch navigates to the native Rating URL');
+    await page.send('Emulation.setTouchEmulationEnabled',{enabled:false});
 
     phase = 'profile';
     await page.goto(base + '/@rep-ten-cu', base + '/@rep-1');

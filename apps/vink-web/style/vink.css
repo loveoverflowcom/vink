@@ -1037,8 +1037,8 @@ a {
   padding: clamp(var(--vk-space-4), 3vw, var(--vk-space-6));
 }
 
-.vk-editor-paper > .vk-ui-field { margin: 0; }
-.vk-editor-paper :is(#draft-title, .vk-editor-title-measure > span) {
+.vk-editor-paper > .vk-editor-title, .vk-editor-title > .vk-ui-field { min-inline-size: 0; margin: 0; }
+.vk-editor-paper #draft-title {
   font-family: var(--vk-font-reading);
   font-size: var(--vk-text-draft-title);
   font-weight: var(--vk-type-page-title-weight);
@@ -1055,6 +1055,9 @@ a {
   padding-block: var(--vk-space-2);
   padding-inline: 0;
   caret-color: var(--vk-primary);
+  max-block-size: none;
+  overflow: hidden;
+  resize: none;
 }
 
 @media (forced-colors: none) {
@@ -1102,30 +1105,6 @@ a {
     border-radius: 2px;
     background: var(--vk-focus-ring);
   }
-}
-.vk-editor-title-measure {
-  position: absolute;
-  inline-size: 0;
-  block-size: 0;
-  overflow: hidden;
-  visibility: hidden;
-}
-.vk-editor-title-measure > span { display: block; inline-size: max-content; white-space: pre; }
-.vk-editor-title-details { min-inline-size: 0; margin-block-start: calc(-1 * var(--vk-space-4)); }
-.vk-editor-title-details > summary {
-  min-block-size: var(--vk-size-hit-target);
-  padding-block: var(--vk-space-3);
-  color: var(--vk-on-surface-variant);
-  cursor: pointer;
-}
-.vk-editor-title-details > p {
-  margin: var(--vk-space-2) 0;
-  font-family: var(--vk-font-reading);
-  font-size: var(--vk-type-headline-size);
-  font-weight: var(--vk-type-headline-weight);
-  line-height: var(--vk-type-headline-line-height);
-  white-space: break-spaces;
-  overflow-wrap: anywhere;
 }
 /* Bound decoration on phones independently of the user's text size. The page and paper
    each retain a token gutter for focus; desktop writing measure and all targets stay intact. */
