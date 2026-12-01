@@ -383,10 +383,8 @@ export async function markdownReader(page, { args, check, textContrast }) {
       await page.eval(`document.documentElement.dataset.theme='${theme}'; document.documentElement.style.fontSize='${scale}%'`);
       check(await page.eval(`(() => { const h=document.querySelector('${deskHistory}'); const dialog=document.querySelector('#desk-review'); const item=h.querySelector('.vk-review-history__group'); return h?.open && dialog.scrollWidth <= dialog.clientWidth+1 && h.scrollWidth <= h.clientWidth+1 && item.innerText.includes(${JSON.stringify(longReason)}); })()`),
         `#706 long stored message and multi-revision history reflow ${width}/${theme}/${scale}`);
-      if ((width === 390 && scale === 200) || (width === 1280 && scale === 100)) {
-        await page.eval(`document.querySelector('${deskHistory}').scrollIntoView({block:'start'})`);
-        await page.capture(`review-history-multi-long-${width}-${theme}-${scale}`);
-      }
+      await page.eval(`document.querySelector('${deskHistory}').scrollIntoView({block:'start'})`);
+      await page.capture(`review-history-multi-long-${width}-${theme}-${scale}`);
     }
     await page.eval(`document.documentElement.removeAttribute('data-theme'); document.documentElement.style.fontSize=''`);
     await page.key('Escape');
