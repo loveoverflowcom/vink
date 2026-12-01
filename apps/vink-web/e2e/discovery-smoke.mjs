@@ -14,9 +14,9 @@ function expectedExploreModes(member) {
 async function publicLoading(page, args, check) {
   // This is a client navigation into public results; the server resolves direct SSR entry.
   await page.goto(args.base + '/?mode=authors');
-  await page.waitFor("document.documentElement.dataset.hydrated === 'true' && document.querySelector('#explore-mode-works')", 'authors ready for public navigation');
+  await page.waitFor("document.documentElement.dataset.hydrated === 'true' && document.querySelector('#close-public-search')", 'authors ready for public navigation');
   const held = await holdAnswer(page, 'GET', '/api/v1/works');
-  await page.click('#explore-mode-works');
+  await page.click('#close-public-search');
   check(await held.held() === 200, 'All results waits on the public list provider');
   const arc = "document.querySelector('[data-testid=discovery-loading] .vk-ui-arc svg')";
   await page.waitFor(arc, 'public loading gate elapsed');
@@ -64,8 +64,51 @@ async function invalidCursorRecovery(page, args, check) {
   await page.viewport(1440);
 }
 
+// A full document navigation must not let Back leave while the tag sheet is open.
+export async function searchTagHistoryAcrossDocuments(page, {args, check}) {
+  await page.viewport(390);
+  await page.goto(args.base + '/toi');
+  await page.waitFor("document.documentElement.dataset.hydrated === 'true'", 'previous document ready');
+  await page.goto(args.base + '/?search=works&q=mua&tag=t%E1%BA%A3n-v%C4%83n');
+  await page.waitFor("document.documentElement.dataset.hydrated === 'true' && document.querySelector('#edit-search-tags')", 'deep-link editor ready');
+  await page.eval("window.__tagHistoryDocument = 'destination'");
+  const url = await page.eval('location.href');
+  const state = () => page.eval("({url:location.href, document:window.__tagHistoryDocument ?? null, open:document.querySelector('#tag-picker')?.open ?? null, focus:document.activeElement?.id})");
+  const open = async () => { await page.click('#edit-search-tags'); await page.waitFor("document.querySelector('#tag-picker')?.open", 'tag editor opens'); };
+  const closed = "!document.querySelector('#tag-picker')?.open && document.activeElement?.id==='edit-search-tags'";
+  await open();
+  await page.eval('history.back()');
+  await page.waitFor(closed, 'first Back closes editor');
+  const first = await state();
+  check(first.url === url && first.document === 'destination', 'first Back retains the exact destination document and URL');
+  await page.eval('history.forward()');
+  await page.waitFor("document.querySelector('#tag-picker')?.open", 'Forward returns to editor entry');
+  check((await state()).document === 'destination', 'Forward keeps the destination document');
+  await page.eval('location.reload()');
+  await page.waitFor("document.documentElement.dataset.hydrated === 'true' && document.querySelector('#tag-picker')?.open", 'reload restores the editor owned by its history entry');
+  await page.key('Escape');
+  await page.waitFor(closed, 'Escape consumes editor entry and restores focus');
+  await open();
+  await page.eval("document.querySelector('#close-tag-filters').click(); document.querySelector('#close-tag-filters').click()");
+  await page.waitFor(closed, 'repeated close consumes one editor entry and restores focus');
+  await page.eval('history.back()');
+  await page.waitFor("location.pathname==='/toi'", 'Back after repeated dismissal reaches the previous document');
+  await page.eval('history.forward()');
+  await page.waitFor("document.documentElement.dataset.hydrated === 'true' && document.querySelector('#edit-search-tags')", 'Forward returns to deep link');
+  await open();
+  const destination = await page.eval("document.querySelector('#modal-tag-form a')?.href");
+  await page.click('#modal-tag-form a');
+  await page.waitFor(`location.href === ${JSON.stringify(destination)} && !document.querySelector('#tag-picker')?.open`, 'Apply selects tag and closes editor');
+  await page.eval('history.back()');
+  await page.waitFor(`location.href === ${JSON.stringify(url)} && !document.querySelector('#tag-picker')?.open`, 'Back after Apply returns to deep link without an editor stop');
+  await page.eval('history.forward()');
+  await page.waitFor(`location.href === ${JSON.stringify(destination)}`, 'Forward after Apply returns to tag results');
+  console.log('#717 cross-document first Back ' + JSON.stringify(first));
+}
+
 export async function discoveryReading(page, { args, check, textContrast }) {
-  const ready = async () => page.waitFor("document.documentElement.dataset.hydrated === 'true' && document.querySelector('#public-query')", 'discovery hydration');
+  await searchTagHistoryAcrossDocuments(page, {args, check});
+  const ready = async () => page.waitFor("document.documentElement.dataset.hydrated === 'true' && document.querySelector('#public-query, #open-public-search')", 'discovery hydration');
   const goto = async path => { await page.goto(args.base + path); await ready(); };
   const submit = async q => {
     // R4.2 (#404): the search icon opens the dock at every width.
@@ -89,6 +132,8 @@ export async function discoveryReading(page, { args, check, textContrast }) {
     await page.waitFor("document.querySelector('#public-results')", 'new query result');
   };
   await goto('/');
+  await page.click('#open-public-search');
+  await page.waitFor("document.activeElement?.id === 'public-query'", 'Search opens before checking its label');
   check(await page.eval("document.querySelector('#public-query').placeholder === 'Tìm tác phẩm hoặc tác giả' && document.querySelector('#public-query').labels[0]?.textContent === 'Tìm tác phẩm hoặc tác giả' && !document.querySelector('#public-query-help, #explore-heading p')"), '#308 r1 search keeps distinct placeholder and accessible label without duplicate scope copy');
   await submit('không có tác phẩm này #100');
   await page.waitFor("document.querySelector('[data-testid=public-no-results]')", 'real no-results');
@@ -107,6 +152,8 @@ export async function discoveryReading(page, { args, check, textContrast }) {
   })()`), '#258 actual WebP decode, one image request, HTML status and named focus landmark');
   await page.waitFor("document.activeElement?.id==='community-stream'", '#258 submitted search focuses the named landmark');
   await page.key('Tab', 8);
+  check(await page.eval("document.activeElement?.id === 'edit-search-tags'"), '#717 keyboard reaches the Search tag editor');
+  await page.key('Tab', 8);
   check(await page.eval(`(() => {
     const chip=document.querySelector('#search-scope-authors'), style=getComputedStyle(chip);
     return document.activeElement===chip && chip.matches(':focus-visible') &&
@@ -122,11 +169,11 @@ export async function discoveryReading(page, { args, check, textContrast }) {
       const r=art.getBoundingClientRect(), m=message.getBoundingClientRect();
       const region=document.querySelector('#community-stream').getBoundingClientRect();
       const state=art.closest('.vk-empty-state').getBoundingClientRect();
-      // R4.2 (#404): the header row spans the column; the toolbar is only its right cluster.
-      const tools=document.querySelector('#explore > .vk-explore__top').getBoundingClientRect();
+      // Search dock spans the same content column as the empty result.
+      const tools=document.querySelector('#discovery-search-dock, .vk-discovery--tag > .vk-explore__top').getBoundingClientRect();
       return {width:r.width, height:r.height, font:getComputedStyle(message).fontSize,
         overflow:document.documentElement.scrollWidth-innerWidth,
-        order:r.bottom<=m.top && !document.querySelector('.vk-empty-state__actions a'),
+        order:r.bottom<=m.top && (${JSON.stringify(surface)} === 'tag' ? document.querySelectorAll('.vk-empty-state__actions a').length === 1 && document.querySelector('#clear-public-tags')?.textContent.trim() === 'Bỏ lọc thẻ' : !document.querySelector('.vk-empty-state__actions a')),
         centerX:(r.left + r.right - tools.left - tools.right)/2,
         centerY:(state.top + state.bottom - region.top - region.bottom)/2};
     })()`);
@@ -135,7 +182,7 @@ export async function discoveryReading(page, { args, check, textContrast }) {
       '#258 empty composition reflow/ratio/type/order '+[theme,width,scale].join('/')+' '+JSON.stringify(layout));
     check(Math.abs(layout.centerX)<=1 && Math.abs(layout.centerY)<=1, '#308 empty cluster centered on both axes '+[surface,theme,width,scale].join('/')+' CSS px '+[layout.centerX,layout.centerY]);
     if (width === 390 && scale === 100) {
-      await textContrast(page, theme, 'empty', ['.vk-empty-state__message', '#search-scope-authors']);
+      await textContrast(page, theme, 'empty', surface === 'tag' ? ['.vk-empty-state__message', '#clear-public-tags', '#public-query'] : ['.vk-empty-state__message', '#search-scope-authors', '#public-query']);
     }
     await page.capture('empty258-'+surface+'-'+[theme,width,scale].join('-'), {boundary:'real-public-api',scenario:'filtered-empty-WebP'});
   }
@@ -184,13 +231,13 @@ export async function discoveryReading(page, { args, check, textContrast }) {
         const modes=document.querySelector('.vk-explore-modes').getBoundingClientRect();
         const mid=r=>(r.top+r.bottom)/2;
         return {order: modes.top >= top.bottom - 1 && row.top >= modes.bottom,
-          closed: explore.dataset.search==='closed' && input.getClientRects().length===0 && launcherEl.getAttribute('aria-expanded')==='false' && launcherEl.getAttribute('aria-label')==='Tìm tác phẩm hoặc tác giả',
+          closed: explore.dataset.search==='closed' && !input && launcherEl.getAttribute('aria-expanded')==='false' && launcherEl.getAttribute('aria-label')==='Tìm tác phẩm hoặc tác giả',
           title: h1.textContent==='Khám phá' && font.fontWeight==='600' && font.fontFamily.startsWith('"Be Vietnam Pro"') && font.fontSize===(${wide}?'24px':'22px') && title.width>1,
           row: title.right < launcher.left && Math.abs(mid(title)-mid(launcher))<=2 && Math.abs(mid(modes)-mid(filter))<=2 && filter.left>=modes.right-1 && Math.abs(mid(brand)-mid(launcher))<=2,
           gaps: [brand.left-launcher.right],
           size: [launcher.width, launcher.height, filter.width, filter.height],
           radius: getComputedStyle(launcherEl).borderTopLeftRadius,
-          label: input.labels[0].textContent};
+          label: launcherEl.getAttribute('aria-label')};
       })()`);
       const gap = wide ? 12 : 8, side = wide ? 56 : 48;
       check(header.order && header.closed && header.title && header.row && header.label === 'Tìm tác phẩm hoặc tác giả' &&
@@ -383,19 +430,45 @@ export async function discoveryReading(page, { args, check, textContrast }) {
   await page.waitFor("document.querySelector('#explore').dataset.search==='closed' && document.activeElement?.id==='open-public-search' && getComputedStyle(document.querySelector('#bottom-navigation')).display!=='none'", '#308 r1 Escape closes mobile search, restores bottom nav and launcher focus');
   await page.click('#open-public-search');
   await page.waitFor("document.querySelector('#explore').dataset.search==='open'", 're-open mobile search');
-  await page.click('#open-tag-filters');
-  await page.waitFor("document.querySelector('#tag-picker')?.open", 'tag picker above mobile search');
+  check(await page.eval("!document.querySelector('#open-tag-filters')"), '#717 browse filter is absent from Search DOM');
+  const firstTag = await page.eval("fetch('/api/v1/tags').then(r=>r.json()).then(v=>v.tags[0].slug)");
+  await page.eval(`(() => { const a=document.createElement('a'); a.href='/?search=all&tag='+encodeURIComponent(${JSON.stringify(firstTag)}); document.body.append(a); a.click(); a.remove(); })()`);
+  await page.waitFor(`new URL(location.href).searchParams.get('tag') === ${JSON.stringify(firstTag)}`, 'tagged Search via in-app navigation');
+  await page.waitFor("document.querySelector('#edit-search-tags')", 'tag editor ready');
+  await page.click('#edit-search-tags');
+  await page.waitFor("document.querySelector('#tag-picker')?.open", 'tag editor above mobile search');
+  const overlayUrl = await page.eval('location.href');
   await page.eval('history.back()');
-  await page.waitFor("!document.querySelector('#tag-picker').open && document.querySelector('#explore').dataset.search==='open'", '#308 r1 Back closes #tag-picker before mobile search');
+  await page.waitFor(`!document.querySelector('#tag-picker').open && document.querySelector('#explore').dataset.search==='open' && location.href===${JSON.stringify(overlayUrl)}`, '#308 r1 Back closes tag editor without navigating');
   await page.eval('history.back()');
-  await page.waitFor("document.querySelector('#explore').dataset.search==='closed' && document.activeElement?.id==='open-public-search'", '#308 r1 second Back closes mobile search and restores trigger focus');
+  await page.waitFor("!new URL(location.href).searchParams.has('tag') && document.querySelector('#explore')?.dataset.search==='open'", '#717 next Back restores untagged Search');
+  await page.eval('history.back()');
+  await page.waitFor("document.querySelector('#explore')?.dataset.search==='closed' && document.activeElement?.id==='open-public-search'", '#308 Back from Search restores browse and launcher focus');
 
-  await submit('mua');
+  const mobileBackSnapshot = async label => ({label, ...(await page.eval(`({url:location.href, dock:document.querySelector('#explore')?.dataset.search, focus:document.activeElement?.id, scroll:scrollY})`)), history: await page.send('Page.getNavigationHistory', {})});
+  await page.click('#open-public-search');
+  await page.waitFor("document.activeElement?.id==='public-query'", 'direct All search focused');
+  await page.send('Input.insertText', {text:'mua'});
+  await page.key('Enter');
+  await page.waitFor("new URL(location.href).searchParams.get('q')==='mua'", 'direct All search submitted');
+  const directBefore = await mobileBackSnapshot('direct-before');
   await page.eval('history.back()');
+  await new Promise(resolve => setTimeout(resolve, 1200));
+  const directAfter = await mobileBackSnapshot('direct-after');
+  await page.goto(args.base + '/');
+  await ready();
+  await submit('mua');
+  const switchedBefore = await mobileBackSnapshot('scope-switch-before');
+  await page.eval('history.back()');
+  await new Promise(resolve => setTimeout(resolve, 1200));
+  const switchedAfter = await mobileBackSnapshot('scope-switch-after');
+  console.log('#717 mobile Back trace ' + JSON.stringify({directBefore, directAfter, switchedBefore, switchedAfter}));
+  check(directAfter.dock === 'closed' && directAfter.focus === 'open-public-search' && !new URL(directAfter.url).search,
+    '#717 direct All submit first Back restores browse and launcher');
   await page.waitFor("document.querySelector('#explore')?.dataset.search==='closed' && document.activeElement?.id==='open-public-search' && !location.search", '#308 Back from a submitted mobile search returns to browse');
   await submit('mua');
   await page.click('#clear-public-search');
-  await page.waitFor("document.querySelector('#explore')?.dataset.search==='open' && document.activeElement?.id==='public-query' && !location.search && !document.querySelector('#public-query').value", '#308 clearing a submitted query keeps mobile search open for typing');
+  await page.waitFor("document.querySelector('#explore')?.dataset.search==='open' && document.activeElement?.id==='public-query' && new URL(location.href).searchParams.get('search')==='works' && !new URL(location.href).searchParams.has('q') && !new URL(location.href).searchParams.has('cursor') && !document.querySelector('#public-query').value", '#308 clearing a submitted query keeps Works scope open for typing');
   await submit('mua');
   await page.waitFor("document.querySelector('.vk-public-row__title mark.vk-search-mark')", '#308 r1 highlights matched query terms in title/author');
   check(await page.eval(`(() => {
@@ -403,8 +476,10 @@ export async function discoveryReading(page, { args, check, textContrast }) {
     const st = document.querySelector('#public-results > .vk-public-scope');
     return excerptMarks.length === 0 && st.classList.contains('vk-ui-visually-hidden') && st.getAttribute('role') === 'status';
   })()`), '#308 r1 never highlights inside excerpt and keeps a screen reader status on mobile search');
-  await page.waitFor("document.querySelector('#open-tag-filters')", 'catalog for the applied query');
-  await page.click('#open-tag-filters');
+  await page.eval(`(() => { const a=document.createElement('a'); a.href='/?search=works&q=mua&tag='+encodeURIComponent(${JSON.stringify(firstTag)}); document.body.append(a); a.click(); a.remove(); })()`);
+  await page.waitFor(`new URL(location.href).searchParams.get('tag') === ${JSON.stringify(firstTag)}`, 'tagged query via in-app navigation');
+  await page.waitFor("document.querySelector('#edit-search-tags')", 'editor for the applied query');
+  await page.click('#edit-search-tags');
   const choices = await page.eval(`[...document.querySelectorAll('#modal-tag-form fieldset')].map(group => {
     const link = group.querySelector('a');
     return {id: link.id, href: link.href, label: link.textContent.trim()};
@@ -412,24 +487,27 @@ export async function discoveryReading(page, { args, check, textContrast }) {
   check(choices.length === 2, '#603 live catalog offers form and theme destinations');
   const before = await page.eval('location.href');
   await page.key('Escape');
-  await page.waitFor("!document.querySelector('#tag-picker').open && document.activeElement.id==='open-tag-filters'", 'Escape returns to trigger');
-  await page.click('#open-tag-filters');
+  await page.waitFor("!document.querySelector('#tag-picker').open && document.activeElement.id==='edit-search-tags'", 'Escape returns to trigger');
+  await page.click('#edit-search-tags');
+  await page.waitFor("document.querySelector('#tag-picker')?.open", 'tag editor is open before Back');
   await page.eval('history.back()');
-  await page.waitFor("!document.querySelector('#tag-picker').open && document.activeElement.id==='open-tag-filters'", 'Back closes picker before navigating');
+  await new Promise(resolve => setTimeout(resolve, 1200));
+  console.log('#717 tag Back trace ' + JSON.stringify({...(await page.eval(`({url:location.href, picker:document.querySelector('#tag-picker')?.open ?? null, focus:document.activeElement?.id, dock:document.querySelector('#explore')?.dataset.search})`)), history: await page.send('Page.getNavigationHistory', {})}));
+  await page.waitFor("!document.querySelector('#tag-picker').open && document.activeElement.id==='edit-search-tags'", 'Back closes picker before navigating');
   check(await page.eval('location.href') === before, 'cancelling retains the query');
-  await page.click('#open-tag-filters');
+  await page.click('#edit-search-tags');
   const outside = await page.eval(`(() => {
     const rect = document.querySelector('#tag-picker').getBoundingClientRect();
     return { x: innerWidth / 2, y: Math.max(0, rect.top / 2) };
   })()`);
   await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...outside, button: 'left', clickCount: 1 });
   await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...outside, button: 'left', clickCount: 1 });
-  await page.waitFor("!document.querySelector('#tag-picker').open && document.activeElement.id==='open-tag-filters'", 'outside click closes the picker');
+  await page.waitFor("!document.querySelector('#tag-picker').open && document.activeElement.id==='edit-search-tags'", 'outside click closes the picker');
   check(await page.eval('location.href') === before, 'outside dismissal preserves the applied query');
   for (const [index, choice] of choices.entries()) {
     const theme = index === 0 ? 'light' : 'dark';
     await page.eval(`document.documentElement.dataset.theme = ${JSON.stringify(theme)}`);
-    await page.click('#open-tag-filters');
+    await page.click('#edit-search-tags');
     await textContrast(page, theme, 'filter');
     await page.eval(`document.getElementById(${JSON.stringify(choice.id)}).focus()`);
     await page.key('Enter');
@@ -444,11 +522,11 @@ export async function discoveryReading(page, { args, check, textContrast }) {
   await page.eval('history.forward()');
   await page.waitFor(`location.href === ${JSON.stringify(choices[1].href)} && document.querySelector('#applied-filters a')?.getAttribute('aria-label') === ${JSON.stringify('Bỏ lọc '+choices[1].label)}`, 'Forward restores replacement tag');
   check(await page.eval("document.querySelectorAll('#applied-filters .vk-applied-tag').length === 1"), 'applied filter is visible and removable');
-  await page.waitFor("document.querySelector('#open-tag-filters')", 'applied catalog');
-  await page.click('#open-tag-filters');
+  await page.waitFor("document.querySelector('#edit-search-tags')", 'applied catalog');
+  await page.click('#edit-search-tags');
   await page.waitFor("document.querySelector('#tag-picker').open", '#258 reopen unchanged picker for cancellation');
   await page.click('#close-tag-filters');
-  await page.waitFor("!document.querySelector('#tag-picker').open && document.activeElement.id==='open-tag-filters'", '#308 Close restores the trigger');
+  await page.waitFor("!document.querySelector('#tag-picker').open && document.activeElement.id==='edit-search-tags'", '#308 Close restores the trigger');
   await page.click('#applied-filters .vk-applied-tag');
   await page.waitFor("!new URL(location.href).searchParams.has('tag') && new URL(location.href).searchParams.get('q')==='mua' && document.querySelector('.vk-public-row')", 'remove filter and keep the query');
 
@@ -556,7 +634,7 @@ export async function discoveryReading(page, { args, check, textContrast }) {
     for (const type of ['mousePressed','mouseReleased']) await page.send('Input.dispatchMouseEvent', {type,...point,button:'left',clickCount:1});
     await page.waitFor("new URL(location.href).searchParams.get('q')==='khong-co-ket-qua-100' && document.querySelector('[data-testid=public-no-results]')", 'native GET result');
     await page.waitFor("document.querySelector('.vk-empty-state__art')?.complete", '#258 blocked artwork finishes with failure');
-    check(await page.eval("document.querySelector('.vk-empty-state__art').naturalWidth===0 && document.documentElement.dataset.hydrated!=='true' && document.querySelector('.vk-empty-state__message').textContent==='Thử một từ khóa khác.' && document.querySelector('#clear-public-search').getAttribute('href')==='/' && document.querySelectorAll('#public-results [role=status]').length===1"), '#258/#405 blocked artwork before hydration leaves useful HTML and GET recovery');
+    check(await page.eval("document.querySelector('.vk-empty-state__art').naturalWidth===0 && document.documentElement.dataset.hydrated!=='true' && document.querySelector('.vk-empty-state__message').textContent==='Thử một từ khóa khác.' && new URL(document.querySelector('#clear-public-search').href).searchParams.get('search')==='works' && !new URL(document.querySelector('#clear-public-search').href).searchParams.has('q') && !new URL(document.querySelector('#clear-public-search').href).searchParams.has('cursor') && document.querySelectorAll('#public-results [role=status]').length===1"), '#258/#405 blocked artwork before hydration leaves useful HTML and GET recovery');
     // page.click waits for animation frames; those callbacks do not run with page JS disabled.
     // Use the same native pointer path as the no-JS search above, without a JS click fallback.
     for (const selector of ['#tag-dock summary', '#dock-tag-form a']) {
@@ -586,7 +664,9 @@ export async function discoveryReading(page, { args, check, textContrast }) {
         const art=document.querySelector('.vk-empty-state__art'), box=art.getBoundingClientRect();
         return art.naturalWidth===0 && box.width>0 && Math.abs(box.height/box.width-427/512)<0.01 &&
           document.querySelector('.vk-empty-state__message').textContent==='Thử một từ khóa khác.' &&
-          document.querySelector('#clear-public-search').getAttribute('href')==='/' &&
+          new URL(document.querySelector('#clear-public-search').href).searchParams.get('search')==='works' &&
+          !new URL(document.querySelector('#clear-public-search').href).searchParams.has('q') &&
+          !new URL(document.querySelector('#clear-public-search').href).searchParams.has('cursor') &&
           document.querySelectorAll('#public-results [role=status]').length===1;
       })()`), '#258 corrupt image before hydration keeps reserved space, one HTML status and real recovery');
     } finally {
@@ -617,7 +697,7 @@ export async function tagRecovery(page, { args, check }, standing) {
   const poetry = '/the/' + encodeURIComponent('thơ');
   const goto = async path => {
     await page.goto(args.base + path);
-    await page.waitFor("document.documentElement.dataset.hydrated === 'true' && document.querySelector('#public-query')", 'tag discovery hydration');
+    await page.waitFor("document.documentElement.dataset.hydrated === 'true' && document.querySelector('#public-query, #open-public-search')", 'tag discovery hydration');
   };
   await goto('/');
   await page.waitFor("document.querySelector('#open-tag-filters')", 'works mode exposes its catalog');
@@ -688,10 +768,10 @@ async function catalogRecovery(page, {args, check, goto}) {
   await page.send('Fetch.enable', {patterns:[{urlPattern:args.base+'/api/v1/tags*',requestStage:'Request'}]});
   try {
     await page.eval("document.querySelector('#public-query').value='mot-tu-khoa-moi'; document.querySelector('#public-search').requestSubmit()");
-    await page.waitFor("document.querySelector('[data-testid=tag-catalog-loading]') && !document.querySelector('#open-tag-filters')", '#308 pending catalog announces loading');
+    await page.waitFor("document.querySelector('[data-testid=tag-catalog-loading]') && !document.querySelector('#edit-search-tags')", '#308 pending catalog announces loading');
     await answer(503, {error:{code:'dependency_unavailable'}});
-    await page.waitFor("document.querySelector('#open-tag-filters')", '#308 failed catalog retains entry');
-    await page.click('#open-tag-filters');
+    await page.waitFor("document.querySelector('#edit-search-tags')", '#308 failed catalog retains entry');
+    await page.click('#edit-search-tags');
     await page.waitFor("document.querySelector('#tag-picker [role=alert]') && document.querySelector('#retry-tag-catalog')", '#308 catalog error offers retry');
     check(requests.length===0 && await page.eval("!!document.querySelector('#applied-filters a') && !document.querySelector('#modal-tag-form')"), '#308 opening does not refetch or replace applied tags');
     await page.click('#retry-tag-catalog');
@@ -700,11 +780,11 @@ async function catalogRecovery(page, {args, check, goto}) {
     await page.waitFor("document.querySelector('#tag-picker [role=status]')?.textContent.includes('Chưa có thẻ')", '#308 empty successful result');
     await page.click('#close-tag-filters');
     await page.waitFor("document.activeElement?.id==='public-query'", '#308 close focuses search when the launcher has been removed');
-    check(await page.eval("!document.querySelector('#open-tag-filters, #tag-dock, #modal-tag-form') && !!document.querySelector('#applied-filters a')"), '#308 empty catalog removes filter surfaces and keeps the active tag removal link');
+    check(await page.eval("!document.querySelector('#edit-search-tags, #tag-dock, #modal-tag-form') && !!document.querySelector('#applied-filters a')"), '#308 empty catalog removes filter surfaces and keeps the active tag removal link');
     await page.click('#applied-filters a');
     await answer(200, {tags:[tag],truncated:false});
-    await page.waitFor("document.querySelector('#open-tag-filters')", '#308 one-facet catalog');
-    await page.click('#open-tag-filters');
+    await page.waitFor("document.querySelector('#edit-search-tags')", '#308 one-facet catalog');
+    await page.click('#edit-search-tags');
     check(await page.eval(`(() => {
       const url = new URL(location.href), groups = document.querySelectorAll('#modal-tag-form legend');
       return url.searchParams.get('q')==='mot-tu-khoa-moi' && !url.searchParams.has('tag') &&
@@ -723,6 +803,8 @@ async function submittedReadKeepsTyping(page, {args, check}) {
   // R4.2 (#404): the search dock opens from its icon at every width; Enter submits.
   await page.click('#open-public-search');
   await page.waitFor("document.activeElement?.id==='public-query'", 'search dock input ready for typing');
+  await page.click('#search-scope-works');
+  await page.waitFor("document.querySelector('#search-scope-works')?.getAttribute('aria-current')==='page'", 'Works scope for delayed work result');
   const commit = async () => {
     await page.eval("document.querySelector('#public-query').focus()");
     await page.key('Enter');
@@ -778,18 +860,14 @@ async function desktopSearchDock(page, {args, check, ready}) {
   await page.key('/');
   await page.waitFor("document.querySelector('#explore').dataset.search==='open' && document.activeElement?.id==='public-query'", '#404 “/” opens the dock and focuses its field');
   const dock = await page.eval(`(() => {
-    const top=document.querySelector('.vk-explore__top').getBoundingClientRect();
     const field=document.querySelector('#public-search .vk-ui-search__shell'), shell=field.getBoundingClientRect();
-    const modes=document.querySelector('.vk-explore-modes').getBoundingClientRect();
-    const close=document.querySelector('#close-public-search');
     return {url: location.href, height: shell.height, radius: getComputedStyle(field).borderTopLeftRadius,
-      headerVisible: document.querySelector('#open-public-search').getClientRects().length>0 && document.querySelector('#discovery-tools').getClientRects().length>0,
-      order: close.getClientRects().length>0 && top.bottom <= modes.top && modes.bottom <= shell.top,
-      submitHidden: getComputedStyle(document.querySelector('#public-search button[type=submit]')).display==='none'};
+      exclusive: !document.querySelector('#open-public-search, .vk-explore-modes, #open-tag-filters') && document.querySelectorAll('[role=search]').length === 1 && document.querySelectorAll('.vk-search-scopes').length === 1,
+      close: document.querySelector('#close-public-search').getClientRects().length > 0,
+      submitHidden: getComputedStyle(document.querySelector('#public-search button[type=submit]')).display === 'none'};
   })()`);
-  check(new URL(dock.url).searchParams.get('search') === 'all' && Math.abs(dock.height - 56) < 1 && parseFloat(dock.radius) >= dock.height / 2 &&
-    dock.headerVisible && dock.order && dock.submitHidden,
-    '#621 Search opens below stable tabs with a 56px pill and an explicit All scope ' + JSON.stringify(dock));
+  check(new URL(dock.url).searchParams.get('search') === 'all' && Math.abs(dock.height - 56) < 1 && parseFloat(dock.radius) >= dock.height / 2 && dock.exclusive && dock.close && dock.submitHidden,
+    '#717 Search replaces browse chrome with one dock and scope row ' + JSON.stringify(dock));
   await page.capture('discovery-r4-dock-1440-light', { boundary: 'real-public-api', scenario: 'r4-search-dock' });
   await page.send('Input.insertText', { text: 'chưa gửi' });
   await page.eval("document.querySelector('#public-query').dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true}))");
@@ -817,17 +895,17 @@ async function desktopSearchDock(page, {args, check, ready}) {
 
   await page.goto(args.base + '/?q=mua');
   await ready();
-  check(await page.eval("document.querySelector('#explore').dataset.search==='open' && document.querySelector('#public-query').value==='mua' && document.querySelector('#public-query').getClientRects().length>0 && document.querySelector('#open-public-search').getClientRects().length>0"),
+  check(await page.eval("document.querySelector('#explore').dataset.search==='open' && document.querySelector('#public-query').value==='mua' && document.querySelector('#public-query').getClientRects().length>0 && !document.querySelector('#open-public-search, .vk-explore-modes')"),
     '#404/#427 AC-03 desktop SSR /?q=mua opens the dock with q kept');
   await page.click('#close-public-search');
-  await page.waitFor("location.search==='' && document.querySelector('#explore').dataset.search==='closed' && document.querySelector('#public-query').getClientRects().length===0 && document.activeElement?.id==='open-public-search'",
+  await page.waitFor("location.search==='' && document.querySelector('#explore').dataset.search==='closed' && !document.querySelector('#public-query') && document.activeElement?.id==='open-public-search'",
     '#427 AC-03 closing desktop /?q=mua via #close-public-search drops q, closes dock and restores launcher focus');
 
   await page.goto(args.base + '/?q=mua');
   await ready();
   await page.eval("document.querySelector('#public-query').focus()");
   await page.key('Escape');
-  await page.waitFor("location.search==='' && document.querySelector('#explore').dataset.search==='closed' && document.querySelector('#public-query').getClientRects().length===0 && document.activeElement?.id==='open-public-search'",
+  await page.waitFor("location.search==='' && document.querySelector('#explore').dataset.search==='closed' && !document.querySelector('#public-query') && document.activeElement?.id==='open-public-search'",
     '#427 AC-03 closing desktop /?q=mua via Escape drops q, closes dock and restores launcher focus');
 
   const catalog = await (await fetch(args.base + '/api/v1/tags')).json();
@@ -860,7 +938,7 @@ async function desktopSearchDock(page, {args, check, ready}) {
         return !query.has('q') && !query.has('cursor') &&
           query.get('tag') === ${JSON.stringify(keptTag.slug)} &&
           document.querySelector('#explore').dataset.search === 'closed' &&
-          document.querySelector('#public-query').getClientRects().length === 0 &&
+          !document.querySelector('#public-query') &&
           document.activeElement?.id === 'open-public-search' &&
           (${width} > 759 || getComputedStyle(document.querySelector('#bottom-navigation')).display !== 'none');
       })()`, `#427 AC-03 ${label}: closing drops q/cursor, retains tag and restores launcher focus`);
@@ -1028,7 +1106,7 @@ async function unifiedSearch(page, { args, check, textContrast }) {
       '#677 Works scope issues no author request');
     const beforeAuthors = requests.length;
     await page.click(authorLink);
-    await page.waitFor(`${qs('search')} === 'authors' && document.querySelector('#author-search-query').value === '${query}'
+    await page.waitFor(`${qs('search')} === 'authors' && document.querySelector('#public-query').value === '${query}'
       && !document.querySelector('#community-stream') && !document.querySelector('#author-search-loading')`,
       'Authors scope keeps q without mounting works');
     check(requests.slice(beforeAuthors).every(request => request.path !== '/api/v1/works'),
@@ -1051,8 +1129,8 @@ async function unifiedSearch(page, { args, check, textContrast }) {
         !document.querySelector('#search-more-authors');
     })()`), '#713 grouped works continuation follows the four rows and enters the same query');
     await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
-    for (const [width, theme, size] of [[320, 'light', 200], [390, 'dark', 200], [834, 'dark', 100], [1440, 'light', 100]]) {
-      await page.viewport(width, 850);
+    for (const [width, height, theme, size] of [[320, 850, 'light', 200], [390, 850, 'dark', 200], [834, 850, 'dark', 100], [1440, 900, 'light', 100], [1440, 900, 'dark', 100]]) {
+      await page.viewport(width, height);
       await page.eval(`document.documentElement.dataset.theme = '${theme}'; document.documentElement.style.fontSize = '${size}%'; document.fonts.ready`);
       // Measure the settled layout of this viewport and text size, not the resize frame.
       check(await page.eval(`(async () => {
@@ -1062,6 +1140,14 @@ async function unifiedSearch(page, { args, check, textContrast }) {
           && document.querySelectorAll('.vk-search-scopes [aria-current=page]').length === 1;
       })()`), `#677 scope labels reflow at ${width}/${theme}/${size}`);
       await textContrast(page, theme, 'Search R1 scopes', [allLink, workLink, authorLink]);
+      if (width === 1440) {
+        const geometry = await page.eval(`(() => {
+          const dock = document.querySelector('#discovery-search-dock').getBoundingClientRect();
+          const first = document.querySelector('#public-results .vk-public-row').getBoundingClientRect();
+          return {dockTop: dock.top, dockBottom: dock.bottom, dockHeight: dock.height, firstResultTop: first.top, visibleResultArea: Math.max(0, innerHeight-first.top), viewport:[innerWidth,innerHeight]};
+        })()`);
+        check(geometry.firstResultTop < geometry.viewport[1] && geometry.dockHeight > 0, '#717 ' + theme + ' 1440x900 geometry ' + JSON.stringify(geometry));
+      }
       await page.capture(`search-r1-${width}-${theme}-${size}`, { boundary: 'real App + scratch PostgreSQL', scenario: 'search-r1' });
     }
     await page.eval("document.querySelector('#public-query').focus(); document.querySelector('#public-query').select()");
@@ -1142,8 +1228,30 @@ export async function discoveryCorpus(page, { args, check, textContrast }) {
   await page.eval('history.back()');
   await page.waitFor("location.pathname+location.search==="+JSON.stringify(context)+" && document.querySelectorAll('.vk-public-row').length===2",
     '#621 Back after clearing restores the same paginated results');
-  await page.waitFor("document.querySelector('#open-tag-filters')", '#308 filter entry on the second page');
-  await page.click('#open-tag-filters');
+  // #717: legacy AND tags stay in the URL across scopes, but only filter works.
+  const tagsIntact = `JSON.stringify(new URL(location.href).searchParams.getAll('tag').sort()) === ${JSON.stringify(JSON.stringify(retainedTags))}`;
+  await page.click('#search-scope-all');
+  await page.waitFor(`${tagsIntact} && !new URL(location.href).searchParams.has('cursor') && document.querySelectorAll('#applied-filters .vk-applied-tag').length === 2 && document.querySelector('#work-search-results-heading')`, '#717 All retains both work tags and clears cursor');
+  const workRequests = [];
+  const watchWorks = message => {
+    if (message.sessionId === page.sessionId && message.method === 'Network.requestWillBeSent' && new URL(message.params.request.url).pathname === '/api/v1/works') workRequests.push(message.params.request.url);
+  };
+  page.cdp.listeners.push(watchWorks);
+  await page.send('Network.enable');
+  try {
+    await page.click('#search-scope-authors');
+    await page.waitFor(`${tagsIntact} && new URL(location.href).searchParams.get('search') === 'authors' && document.querySelector('#author-search-results-heading')`, '#717 Authors retains both tags in URL');
+    check(await page.eval("!document.querySelector('#applied-filters, #edit-search-tags, #community-stream')") && workRequests.length === 0,
+      '#717 Authors does not imply tag filtering or request works');
+  } finally {
+    page.cdp.listeners.splice(page.cdp.listeners.indexOf(watchWorks), 1);
+  }
+  await page.click('#search-scope-works');
+  await page.waitFor(`${tagsIntact} && document.querySelectorAll('#applied-filters .vk-applied-tag').length === 2 && document.querySelector('#public-results')`, '#717 Works restores both visible applied tags');
+  await page.goto(args.base + context);
+  await page.waitFor("document.documentElement.dataset.hydrated==='true' && new URL(location.href).searchParams.has('cursor') && document.querySelectorAll('.vk-public-row').length===2", '#717 return to legacy paginated fixture');
+  await page.waitFor("document.querySelector('#edit-search-tags')", '#308 filter entry on the second page');
+  await page.click('#edit-search-tags');
   await page.waitFor("document.querySelector('#tag-picker')?.open && document.querySelector('#modal-tag-form a')", 'legacy URL opens single-tag picker');
   check(await page.eval("document.querySelectorAll('#applied-filters .vk-applied-tag').length===2 && !document.querySelector('#modal-tag-form [aria-current]')"), 'legacy AND results retain both labels, with no single active option');
   await page.click('#modal-tag-form a[href*='+JSON.stringify(encodeURIComponent(form.slug))+']');
@@ -1194,8 +1302,8 @@ export async function discoveryCorpus(page, { args, check, textContrast }) {
     while(!held.length && Date.now()<deadline) await new Promise(r=>setTimeout(r,50));
     check(held.length===1,'older query request is held deterministically');
     check(await page.eval("!document.querySelector('.vk-empty-state__art')"), '#258 unresolved read never mounts absence artwork');
-    await page.waitFor("document.querySelector('#open-tag-filters')", 'filter entry available while A is pending');
-    await page.click('#open-tag-filters');
+    await page.waitFor("document.querySelector('#edit-search-tags')", 'filter entry available while A is pending');
+    await page.click('#edit-search-tags');
     await page.waitFor("document.querySelector('#tag-picker')?.open && document.querySelector('#modal-tag-form a')", 'filter controls available while A is pending');
     await page.click('#modal-tag-form .vk-discovery-option');
     await page.waitFor("new URL(location.href).searchParams.has('tag') && document.querySelector('[data-testid=public-no-results]')",'B filter completes while A remains held');
@@ -1396,10 +1504,10 @@ export async function searchR5(page, {base, check, textContrast}) {
   };
   page.cdp.listeners.push(observe);
   try {
-    await page.eval("window.originalSearchInput = document.querySelector('#public-query')");
     for (let cycle = 0; cycle < 30; cycle++) {
       await page.key('Enter');
       await page.waitFor("document.activeElement?.id === 'public-query'", 'R5 open cycle ' + cycle);
+      await page.eval("window.originalSearchInput = document.querySelector('#public-query')");
       await page.send('Input.insertText', {text: 'Tiếng Việt chưa gửi'});
       await page.key('Tab');
       await page.key('Enter');

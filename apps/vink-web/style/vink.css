@@ -1644,8 +1644,10 @@ html:has(.vk-discovery:not(.vk-discovery--tag), .vk-desk--index, .vk-me) { scrol
 .vk-search-launcher,
 .vk-search-close { display: none; }
 #discovery-search-dock { margin-block-end: var(--vk-space-4); }
-.vk-discovery[data-enhanced="true"][data-search="closed"] #discovery-search-dock { display: none; }
-.vk-discovery[data-enhanced="true"] .vk-search-launcher,
+#discovery-search-dock .vk-public-search { inline-size: 100%; }
+.vk-discovery-search-navigation { display: flex; flex-wrap: wrap; align-items: center; gap: var(--vk-space-2); margin-block: var(--vk-space-3); }
+.vk-discovery-search-navigation > .vk-search-scopes { margin: 0; }
+.vk-discovery-search-navigation > :is(.vk-tag-launcher, .vk-tag-dock) { margin-inline-start: auto; }
 .vk-discovery[data-enhanced="true"] #discovery-search-dock .vk-search-close { display: inline-flex; }
 .vk-discovery[data-enhanced="true"] #discovery-search-dock button[type="submit"] { display: none; }
 .vk-search-scopes {
@@ -1703,6 +1705,7 @@ html:has(.vk-discovery:not(.vk-discovery--tag), .vk-desk--index, .vk-me) { scrol
   .vk-search-scopes a[aria-current="page"] { outline: 1px solid Highlight; outline-offset: -3px; }
 }
 /* Khám phá keeps its 56 px wide-window and 48 px phone targets (R4.2 semi-square). */
+#open-public-search,
 .vk-search-launcher .vk-ui-icon-button,
 .vk-tag-launcher .vk-ui-icon-button { inline-size: 56px; block-size: 56px; }
 .vk-discovery #community-stream { display: block; align-items: stretch; }
@@ -2152,6 +2155,7 @@ html:has(.vk-discovery:not(.vk-discovery--tag), .vk-desk--index, .vk-me) { scrol
   .vk-discovery:not(.vk-discovery--tag) { margin-block-start: 0; }
   .vk-discovery:not(.vk-discovery--tag) > .vk-explore__top { padding-block: 8px 12px; }
   .vk-discovery-toolbar { gap: 8px; --vk-ui-control-radius: var(--vk-radius-control-48); }
+  #open-public-search,
   .vk-search-launcher .vk-ui-icon-button,
   .vk-tag-launcher .vk-ui-icon-button { inline-size: 48px; block-size: 48px; }
   .vk-ui-scaffold[data-layout="auto"]:has(.vk-discovery:not(.vk-discovery--tag)[data-enhanced="true"][data-search="open"]) .vk-ui-bottom-nav { display: none; }

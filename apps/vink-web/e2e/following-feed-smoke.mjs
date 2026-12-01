@@ -52,6 +52,9 @@ function publish(author, count, prefix) {
   authorFixtureSql(`BEGIN;
     INSERT INTO tags(id,facet,label,slug,status) VALUES (${literal(form)},'form',${literal(label)},${literal(slug)},'active');
     INSERT INTO tag_names(slug,tag_id,kind) VALUES (${literal(slug)},${literal(form)},'canonical');
+    UPDATE tag_catalog SET version = version + 1;
+    INSERT INTO tag_catalog_changes(catalog_version,operation,tag_id,slug,changed,authority)
+    SELECT version,'create',${literal(form)},${literal(slug)},true,'operator' FROM tag_catalog;
     ${sql.join('\n')}
     COMMIT;`);
   return ids;
@@ -283,8 +286,7 @@ export async function followingFeed(control, other, {base, openPage, check, hold
     'Back restores the empty Follow mode');
   await page.eval('history.forward()');
   await page.waitFor(authorsReady, 'Forward restores the Authors mode');
-  await page.click('#open-public-search');
-  await fill(page, '#author-search-query', '@' + b.handle);
+  await fill(page, '#public-query', '@' + b.handle);
   await page.key('Enter');
   const authorResult = `.vk-author-search a[href="/@${b.handle}"][data-profile-return]`;
   await page.waitFor(q(authorResult), 'exact Handle finds the author before their first public work');
@@ -298,8 +300,10 @@ export async function followingFeed(control, other, {base, openPage, check, hold
   await page.waitFor(`${q('#follow-action')}?.getAttribute('aria-pressed') === 'true'`,
     'profile reconciles the real Follow receipt');
   await page.eval('history.back()');
-  await page.waitFor(`location.search.includes('search=authors') && ${q('#explore-mode-following')}`,
+  await page.waitFor(`location.search.includes('search=authors') && ${q('#close-public-search')}`,
     'Back preserves author search');
+  await page.click('#close-public-search');
+  await page.waitFor(q('#explore-mode-following'), 'Following is reachable after closing Search');
   await page.click('#explore-mode-following');
   await page.waitFor(state('no-works'), 'the newly followed author has no eligible work');
   check(await page.eval(`!${q(DISCOVER_AUTHORS)} && !!${q(HEADING)}`),

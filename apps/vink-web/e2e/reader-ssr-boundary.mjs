@@ -44,7 +44,10 @@ export async function readerBeforeHydration(page, { args, check }) {
     await page.click('#root-composer-send');
     noMutation('clicks before bootstrap do not submit a mutation');
     await page.click('#reader-return');
-    await page.waitFor("location.pathname==='/' && !!document.querySelector('#public-query')", 'native Reader return without WASM');
+    await page.waitFor("location.pathname==='/' && !!document.querySelector('#open-public-search')", 'native Reader return without WASM');
+    await page.eval("document.querySelector('#open-public-search').focus()");
+    await page.key('Enter', 0, {settle:false});
+    await page.waitFor("new URL(location.href).searchParams.get('search')==='all' && !!document.querySelector('#public-query')", 'native keyboard opens Search after Reader return');
     check(await page.eval(`!(${READY}) && document.querySelector('#public-search')?.method==='get'`), 'native Reader return reaches the real GET search without hydration');
     await page.typeAtEnd('#public-query', 'Mưa');
     await page.eval("document.querySelector('#public-search').requestSubmit()");
@@ -52,11 +55,11 @@ export async function readerBeforeHydration(page, { args, check }) {
     check(await page.eval(`!(${READY}) && !!document.querySelector('.vk-public-row__link')`), 'native GET search renders results without the bootstrap');
     // As in the existing brand bootstrap checks, Leptos reports one rejected import per
     // blocked document. Account for precisely those errors; preserve any unexpected error.
-    for (const deadline = Date.now() + 5000; page.errors.length < errorsBefore + 3 && Date.now() < deadline;) await sleep(50);
+    for (const deadline = Date.now() + 5000; page.errors.length < errorsBefore + 4 && Date.now() < deadline;) await sleep(50);
     const blockedErrors = page.errors.slice(errorsBefore);
-    check(blockedErrors.length === 3 && blockedErrors.every(error => error === blockedImport),
-      'exactly the three intentionally blocked document imports fail; no unrelated error is ignored');
-    page.errors.splice(errorsBefore, 3);
+    check(blockedErrors.length === 4 && blockedErrors.every(error => error === blockedImport),
+      'exactly the four intentionally blocked document imports fail; no unrelated error is ignored');
+    page.errors.splice(errorsBefore, 4);
     raw.expected_bootstrap_errors = blockedErrors;
     raw.phases.push({ phase, main_text: 'PASS', links_get_search: 'PASS', private_draft_absent: 'PASS', mutation: 'none' });
     await page.send('Network.setBlockedURLs', { urls: [] });

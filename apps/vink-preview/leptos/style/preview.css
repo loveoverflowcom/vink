@@ -662,6 +662,7 @@ body:has(.vk-expression-fixture) { background: var(--vk-bg-page); color: var(--v
   margin: 0;
   color: var(--vk-on-surface-variant);
 }
+.vk-rep-preview__search .vk-ui-search__shell > button[type="submit"] { display: none; }
 .vk-rep-preview__choices {
   display: flex;
   flex-wrap: wrap;

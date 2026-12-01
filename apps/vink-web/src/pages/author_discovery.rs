@@ -209,11 +209,7 @@ fn SearchError(
         LoadError::Invalid(_) => (
             "Hãy nhập bút danh tối đa 100 ký tự hoặc @handle hiện tại.",
             "Sửa từ khóa",
-            if context.with_value(|context| context.scope == Some(SearchScope::All)) {
-                "#public-query".into()
-            } else {
-                "#author-search-query".into()
-            },
+            "#public-query".into(),
             false,
         ),
         LoadError::Unavailable | LoadError::NotFound => (
@@ -537,7 +533,7 @@ mod tests {
 
             let invalid = render(LoadError::Invalid(InvalidRead::Fallback));
             assert!(invalid.contains("Hãy nhập bút danh tối đa 100 ký tự hoặc @handle hiện tại."));
-            assert!(invalid.contains("href=\"#author-search-query\""));
+            assert!(invalid.contains("href=\"#public-query\""));
             assert!(invalid.contains("Sửa từ khóa"));
         });
     }
