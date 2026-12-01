@@ -323,7 +323,8 @@ export async function markdownReader(page, { args, check, textContrast }) {
     const next = await reviewCase(r2.data.revision_id);
     const nextAPI = '/api/v1/moderation/works/cases/' + next.id;
     const claim = await post(admin, nextAPI + '/claim', { expected_version: next.version });
-    const approved = await post(admin, nextAPI + '/conclude', { expected_version: claim.data.version, verdict: 'approved', reason: '#264 r2 review' });
+    const longReason = '#264 r2 review. ' + 'Cần điều chỉnh câu chữ cho rõ ràng và giữ nguyên ý tác giả. '.repeat(3).trim();
+    const approved = await post(admin, nextAPI + '/conclude', { expected_version: claim.data.version, verdict: 'approved', reason: longReason });
     check(approved.status === 200, 'r2 gets its own verdict');
     const changed = await request(reviewer, readerAPI, { etag: live.etag });
     check(changed.status === 200 && changed.etag !== live.etag && changed.data.work_id === work
@@ -351,11 +352,22 @@ export async function markdownReader(page, { args, check, textContrast }) {
     await page.waitFor(`document.querySelector('${deskHistory} summary')`, '#706 multi-revision Desk history');
     await page.click(`${deskHistory} summary`);
     const groups = await page.eval(`[...document.querySelectorAll('${deskHistory} .vk-review-history__group')].map(group => group.innerText)`);
-    check(groups.length === 2 && groups[0].includes('#264 r2 review') && groups[1].includes('Duyệt đúng bản đã chụp.'),
+    check(groups.length === 2 && groups[0].includes(longReason) && groups[1].includes('Duyệt đúng bản đã chụp.'),
       `#706 same-day revision groups preserve messages and newest-first order ${JSON.stringify(groups)}`);
     check(groups[0].includes('Đang công khai.') && !groups[1].includes('Đang công khai.') &&
       groups.every(text => !text.includes(work) && !text.includes(privateTitle) && !text.includes(poem.title) && !/Bản\s+\d|Quyết định\s+\d/.test(text)),
       '#706 history shows only the real public pointer without repeated titles, IDs or technical versions');
+    for (const width of [320, 390, 834, 1280, 1440]) for (const theme of ['light', 'dark']) for (const scale of [100, 150, 200]) {
+      await page.viewport(width, 900);
+      await page.eval(`document.documentElement.dataset.theme='${theme}'; document.documentElement.style.fontSize='${scale}%'`);
+      check(await page.eval(`(() => { const h=document.querySelector('${deskHistory}'); const dialog=document.querySelector('#desk-review'); const item=h.querySelector('.vk-review-history__group'); return h?.open && dialog.scrollWidth <= dialog.clientWidth+1 && h.scrollWidth <= h.clientWidth+1 && item.innerText.includes(${JSON.stringify(longReason)}); })()`),
+        `#706 long stored message and multi-revision history reflow ${width}/${theme}/${scale}`);
+      if ((width === 390 && scale === 200) || (width === 1280 && scale === 100)) {
+        await page.eval(`document.querySelector('${deskHistory}').scrollIntoView({block:'start'})`);
+        await page.capture(`review-history-multi-long-${width}-${theme}-${scale}`);
+      }
+    }
+    await page.eval(`document.documentElement.removeAttribute('data-theme'); document.documentElement.style.fontSize=''`);
     await page.key('Escape');
     await page.waitFor(`location.search === '' && document.activeElement?.matches('${reviewTrigger}')`, '#706 multi-revision history returns to its Desk row');
     await page.goto(reviewer + readerPath);
