@@ -46,8 +46,8 @@ pub fn DeskIndex() -> impl IntoView {
     #[cfg(feature = "browser")]
     Effect::new(move |previous: Option<bool>| {
         let exact = review_target.with(|target| desk_review::exact_target(target).is_some());
-        if previous == Some(true) && !exact {
-            super::focus_recovery("desk-title");
+        if previous == Some(true) && review_target.with(Option::is_none) {
+            desk_review::recover_desk_focus(None, review_target);
         }
         exact
     });

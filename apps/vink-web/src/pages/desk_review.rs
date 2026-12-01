@@ -311,7 +311,10 @@ fn row_history_entry() -> bool {
 }
 
 #[cfg(feature = "browser")]
-fn recover_desk_focus(trigger: Option<String>, target: Memo<Option<Result<ReviewTarget, ()>>>) {
+pub(super) fn recover_desk_focus(
+    trigger: Option<String>,
+    target: Memo<Option<Result<ReviewTarget, ()>>>,
+) {
     use wasm_bindgen::JsCast;
     request_animation_frame(move || {
         if target.try_get_untracked() != Some(None)
