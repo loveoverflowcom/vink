@@ -130,9 +130,9 @@ export async function evaluatorMessage(page, args, openPage) {
     VINK_NOTIFICATIONS_DATABASE_URL:receiverDb, VINK_NOTIFICATIONS_INGEST_SOCKET:ingest,
     VINK_NOTIFICATIONS_INBOX_SOCKET:join(sockets,'inbox.sock'), VINK_NOTIFICATIONS_RELAY_UID:uid,
     VINK_NOTIFICATIONS_GATEWAY_UID:uid }, 'receiver');
-  const startWorker = reject => start(process.env.VINK_E2E_WORKER_BIN, [], {
+  const startWorker = scenario => start(process.env.VINK_E2E_WORKER_BIN, [], {
     DATABASE_URL:appDb, VINK_NOTIFICATIONS_INGEST_SOCKET:ingest, VINK_NOTIFICATIONS_SERVER_UID:uid,
-    ...(reject ? {VINK_EVALUATOR:'mock', VINK_MOCK_EVALUATION_SCENARIO:'reject'} : {}) }, 'worker');
+    ...(scenario ? {VINK_EVALUATOR:'mock', VINK_MOCK_EVALUATION_SCENARIO:scenario} : {}) }, 'worker');
   let receiver = startReceiver();
   let worker;
   try {
@@ -179,6 +179,27 @@ export async function evaluatorMessage(page, args, openPage) {
     await page.goto(`${base}/ban-viet?review=${emptyWork}`);
     await page.waitFor(`document.querySelector('#desk-review-content article')`, '#706 Desk with only an unsubmitted snapshot');
     await assertEmptyHistory('unsubmitted only');
+    // A real uncertain worker result hands this revision to a human; it is not a verdict.
+    const humanWork = uuid(await newDraft(page, base, '[Mẫu] Chờ người duyệt', 'Nội dung riêng chờ người duyệt.'));
+    await pickFormTag(page);
+    await page.waitFor("document.querySelector('#publication')?.dataset.phase === 'ready'", 'human review draft ready');
+    await page.click('label:has(#audience-public)');
+    await page.waitFor("document.querySelector('#publication-primary') && !document.querySelector('#publication-primary').disabled", 'human review submission available');
+    await page.click('#publication-primary');
+    await page.waitFor("document.querySelector('#publication')?.dataset.phase === 'reconciled'", 'human review submitted', 30000);
+    worker = startWorker('needs_admin');
+    const humanState = await eventually(async () => {
+      const res = await get(page, `/api/v1/works/${humanWork}/publication/state`);
+      return res.body.revisions?.[0]?.moderation === 'needs_admin' && res.body;
+    }, 'worker routes uncertain result to human review');
+    assert.ok(!humanState.pointer, 'needs_admin is not a public pointer');
+    await stop(worker); worker = undefined;
+    await page.goto(`${base}/ban-viet?review=${humanWork}`);
+    await page.waitFor("document.querySelector('#desk-review-content')?.innerText.includes('Đã chuyển cho người duyệt')", '#706 needs_admin rendered in Desk');
+    assert.equal(await page.eval("Boolean(document.querySelector('#desk-review-content [id^=file-appeal]'))"), false, 'no appeal action for needs_admin');
+    assert.ok(!(await page.eval("document.querySelector('#desk-review-content').innerText")).includes('uncertain'), 'no internal reason code shown');
+    await page.capture('evaluator-needs-admin-desk');
+    console.log('  #706 real uncertain worker: needs_admin, no public pointer or appeal action');
     for (const rejected of [false, true]) {
       const outcome = rejected ? 'rejected' : 'approved';
       const title = `[Mẫu] Quyết định ${outcome} – Hành trình trở về qua những miền ký ức của một người viết`;
@@ -196,7 +217,7 @@ export async function evaluatorMessage(page, args, openPage) {
       assert.equal(pending.revisions[0].moderation,'pending');
       assert.ok(!pending.pointer);
       await page.capture(`evaluator-${outcome}-before`);
-      worker = startWorker(rejected);
+      worker = startWorker(rejected ? 'reject' : null);
       const current = await eventually(async () => {
         const res = await get(page, statePath);
         return res.body.revisions?.[0]?.moderation === outcome && res.body;
