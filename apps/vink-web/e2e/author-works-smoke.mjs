@@ -160,6 +160,7 @@ export async function authorWorks(page, {args,check,DraftGate,sleep}) {
       const region = document.querySelector('#drafts');
       const description = document.querySelector('#draft-privacy-description');
       return !document.querySelector('#views-explainer-trigger, #views-explainer') &&
+        ['#create-draft-format','#create-draft','#draft-sort'].every(selector => document.querySelector(selector)?.checkVisibility()) &&
         region?.getAttribute('aria-describedby') === description?.id &&
         description.textContent.includes('Lượt xem cho biết') &&
         !['5 giây','24 giờ'].some(term => description.textContent.includes(term)) &&
