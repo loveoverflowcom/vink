@@ -227,8 +227,8 @@ fn ProfileFixture() -> impl IntoView {
                     <Button variant=ButtonVariant::Tonal on_press=move |_| score.set(Some("1.287"))>"Thử lại"</Button>
                 </Show>
                 <TooltipIconButton id="rep-fixture-an-help" icon=IconName::Info label="Giới thiệu về Ấn"
-                    tooltip="Ấn ghi nhận Thấm trên tác phẩm và Ưng trên nhận xét. Khởi đầu: 1.000."
-                    touch_disclosure=true />
+                    tooltip="Ấn từ Thấm và Ưng. Mốc đầu: 1.000."
+                    touch_disclosure=true compact=true />
             </section>
         </Show>
         <section class="vk-rep-preview__section" aria-label="Tác phẩm công khai">

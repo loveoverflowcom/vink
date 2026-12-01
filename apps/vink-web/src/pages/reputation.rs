@@ -72,8 +72,8 @@ fn ProfileAnHeading() -> impl IntoView {
             <h2 id="profile-score-heading" tabindex="-1">"Ấn"</h2>
             <TooltipIconButton id="profile-an-help" icon=IconName::Info
                 label="Giới thiệu về Ấn"
-                tooltip="Ấn ghi nhận Thấm trên tác phẩm và Ưng trên nhận xét. Khởi đầu: 1.000."
-                touch_disclosure=true />
+                tooltip="Ấn từ Thấm và Ưng. Mốc đầu: 1.000."
+                touch_disclosure=true compact=true />
         </div>
     }
     .into_any()

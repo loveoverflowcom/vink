@@ -14,6 +14,7 @@ const ranking = '/?mode=ranking';
 async function responsive(page, args, label) {
   for (const [width, theme, scale] of [
     [1440, 'light', '100'],
+    ...(label === 'profile' ? [[1440, 'dark', '100']] : []),
     [834, 'dark', '100'],
     [320, 'light', '200'],
     [390, 'dark', '200'],
@@ -41,6 +42,17 @@ async function responsive(page, args, label) {
       join(dirname(args.state), `rep-${label}-${width}-${theme}-${scale}.png`),
       Buffer.from(data, 'base64'),
     );
+    if (label === 'profile') {
+      await page.eval('document.activeElement.blur(); new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+      await page.eval("document.querySelector('#profile-an-help').focus()");
+      await page.waitFor("!document.querySelector('#profile-an-help-tooltip').hidden && getComputedStyle(document.querySelector('#profile-an-help-tooltip')).visibility === 'visible'", 'profile help visible for capture');
+      const contrast = await page.eval(`(() => { const s=getComputedStyle(document.querySelector('#profile-an-help-tooltip')), lum=c=>c.match(/[0-9.]+/g).slice(0,3).map(Number).map(v=>v/255).map(v=>v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4).reduce((a,v,i)=>a+v*[0.2126,0.7152,0.0722][i],0), colors=[lum(s.color),lum(s.backgroundColor)].sort((a,b)=>b-a); return (colors[0]+0.05)/(colors[1]+0.05); })()`);
+      if (contrast < 4.5) throw new Error('profile tooltip contrast ' + [width, theme, scale, contrast].join('/'));
+      console.log('profile tooltip contrast ' + [width, theme, scale, contrast].join('/'));
+      const {data: open} = await page.send('Page.captureScreenshot', {format:'png', captureBeyondViewport:false});
+      writeFileSync(join(dirname(args.state), `rep-profile-help-${width}-${theme}-${scale}.png`), Buffer.from(open, 'base64'));
+      await page.key('Escape');
+    }
   }
   await page.viewport(1280, 800);
   await page.eval(
@@ -358,21 +370,22 @@ export async function reputation(page, { args, check }) {
     await page.eval('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
     const scoreGeometry = await page.eval(`(() => { const v=document.querySelector('.vk-rep-score__value'), card=document.querySelector('#profile-an'), range=document.createRange(); range.selectNodeContents(v); const lines=[...range.getClientRects()], c=card.getBoundingClientRect(); return {lines:lines.length,left:lines[0].left,right:lines[0].right,cardLeft:c.left,cardRight:c.right}; })()`);
     const measurements = {};
-    for (const placement of ['middle', 'lower']) {
+    for (const placement of ['middle', 'lower', 'behind-nav']) {
       await page.eval(`document.activeElement.blur(); document.querySelector('${help}').focus()`);
       await page.eval('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
-      await page.eval(`(() => { const r=document.querySelector('${help}').getBoundingClientRect(); const target=${JSON.stringify(placement)} === 'middle' ? innerHeight/2 : innerHeight-r.height/2-4; scrollBy({top:r.top+r.height/2-target,behavior:'instant'}); })()`);
+      await page.eval(`(() => { const r=document.querySelector('${help}').getBoundingClientRect(); const nav=document.querySelector('.vk-ui-bottom-nav').getBoundingClientRect(); const target=${JSON.stringify(placement)} === 'middle' ? innerHeight/2 : ${JSON.stringify(placement)} === 'lower' ? nav.top-r.height/2-4 : innerHeight-r.height/2-4; scrollBy({top:r.top+r.height/2-target,behavior:'instant'}); })()`);
       await page.eval('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
       await page.waitFor(`!document.querySelector('${tooltip}').hidden && getComputedStyle(document.querySelector('${tooltip}')).visibility === 'visible'`, placement + ' viewport help positioned');
       measurements[placement] = await page.eval(`(() => {
-        const t=document.querySelector('${tooltip}'), h=document.querySelector('${help}'), l=document.querySelector('#profile-an .vk-rep-score__ranking');
+        const t=document.querySelector('${tooltip}'), h=document.querySelector('${help}'), l=document.querySelector('#profile-an .vk-rep-score__ranking'), nav=document.querySelector('.vk-ui-bottom-nav');
         const box=e=>{const r=e.getBoundingClientRect();return {left:r.left,top:r.top,right:r.right,bottom:r.bottom,width:r.width,height:r.height}};
-        const tip=box(t), trigger=box(h), link=box(l), center={x:(trigger.left+trigger.right)/2,y:(trigger.top+trigger.bottom)/2};
+        const tip=box(t), trigger=box(h), link=box(l), navBox=box(nav), center={x:(trigger.left+trigger.right)/2,y:(trigger.top+trigger.bottom)/2};
         const overlap=(a,b)=>a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;
         const hit=document.elementFromPoint(center.x,center.y), hitOwner=hit?.closest('[class]')?.className?.toString() ?? hit?.tagName ?? null, lx=(link.left+link.right)/2, ly=(link.top+link.bottom)/2, linkVisible=lx>=0&&lx<innerWidth&&ly>=0&&ly<innerHeight, linkHit=linkVisible?document.elementFromPoint(lx,ly):null;
-        return {viewport:{width:innerWidth,height:innerHeight,clientWidth:document.documentElement.clientWidth},tip,trigger,link,above:trigger.top,below:innerHeight-trigger.bottom,
+        const cs=getComputedStyle(t), lum=c=>c.match(/[0-9.]+/g).slice(0,3).map(Number).map(v=>v/255).map(v=>v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4).reduce((a,v,i)=>a+v*[0.2126,0.7152,0.0722][i],0), colors=[lum(cs.color),lum(cs.backgroundColor)].sort((a,b)=>b-a);
+        return {viewport:{width:innerWidth,height:innerHeight,clientWidth:document.documentElement.clientWidth},tip,trigger,link,nav:navBox,contrast:(colors[0]+0.05)/(colors[1]+0.05),above:trigger.top,below:innerHeight-trigger.bottom,
           contentFit:tip.left>=0&&tip.top>=0&&tip.right<=document.documentElement.clientWidth&&tip.bottom<=innerHeight&&t.scrollHeight<=t.clientHeight+1,
-          triggerClear:!overlap(tip,trigger), triggerHit:!!hit&&(hit===h||h.contains(hit)), hitOwner, linkOverlap:overlap(tip,link), linkVisible, linkHitOpen:linkVisible?!!linkHit&&(linkHit===l||l.contains(linkHit)):null,
+          navClear:!overlap(tip,navBox), triggerClear:!overlap(tip,trigger), triggerHit:!!hit&&(hit===h||h.contains(hit)), hitOwner, linkOverlap:overlap(tip,link), linkVisible, linkHitOpen:linkVisible?!!linkHit&&(linkHit===l||l.contains(linkHit)):null,
           scrollHeight:t.scrollHeight,clientHeight:t.clientHeight,focused:document.activeElement===h}; })()`);
       const {data} = await page.send('Page.captureScreenshot', {format:'png', captureBeyondViewport:false});
       writeFileSync(join(dirname(args.state), 'rep-profile-help-320-200-' + placement + '.png'), Buffer.from(data, 'base64'));
@@ -388,9 +401,12 @@ export async function reputation(page, { args, check }) {
     check(rankingHit, 'ranking link receives independent hit after help dismissal');
     check(scoreGeometry.lines===1 && scoreGeometry.left>=scoreGeometry.cardLeft && scoreGeometry.right<=scoreGeometry.cardRight, 'score remains on one line inside card at 320/200');
     check(Math.abs((measurements.middle.trigger.top + measurements.middle.trigger.bottom)/2-160)<=2, 'trigger is centered in 320x320 viewport');
+    check(Math.abs(measurements.lower.nav.top-measurements.lower.trigger.bottom-4)<=2, 'lower trigger is immediately above usable viewport boundary');
     for (const placement of ['lower', 'middle']) {
+      check(measurements[placement].contrast>=4.5, placement + ' tooltip contrast is at least 4.5:1');
       check(measurements[placement].contentFit, placement + ' tooltip content fits viewport');
-      check(measurements[placement].focused && measurements[placement].triggerClear && measurements[placement].triggerHit, placement + ' tooltip leaves focused trigger unobstructed');
+      check(measurements[placement].navClear, placement + ' tooltip does not cover bottom navigation');
+      check(measurements[placement].focused && measurements[placement].closedHit.trigger && measurements[placement].triggerClear && measurements[placement].triggerHit, placement + ' tooltip leaves focused trigger unobstructed');
     }
     await page.viewport(1280, 800);
     await page.eval('delete document.documentElement.dataset.text');

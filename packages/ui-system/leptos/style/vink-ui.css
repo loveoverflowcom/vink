@@ -1898,6 +1898,7 @@ a.vk-ui-byline__identity:focus-visible {
   line-height: var(--vk-type-label-line-height);
   overflow-wrap: anywhere;
 }
+.vk-ui-plain-tooltip__text--compact { padding: var(--vk-space-1); }
 .vk-ui-plain-tooltip__text[hidden] { display: none; }
 .vk-ui-supporting-details { min-inline-size: 0; }
 .vk-ui-supporting-details > summary {

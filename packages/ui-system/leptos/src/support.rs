@@ -14,6 +14,7 @@ pub fn PlainTooltip(
     #[prop(into)] text: Signal<String>,
     children: Children,
     #[prop(optional)] touch_disclosure: bool,
+    #[prop(optional)] compact: bool,
 ) -> impl IntoView {
     let hovered = RwSignal::new(false);
     let focused = RwSignal::new(false);
@@ -99,7 +100,8 @@ pub fn PlainTooltip(
                 }
             }>
             {children()}
-            <span id=id role="tooltip" class="vk-ui-plain-tooltip__text" node_ref=tip
+            <span id=id role="tooltip" class="vk-ui-plain-tooltip__text"
+                class:vk-ui-plain-tooltip__text--compact=compact node_ref=tip
                 style:visibility=move || if positioned.get() { "visible" } else { "hidden" }
                 hidden=move || !visible.get()>{move || text.get()}</span>
         </span>
@@ -126,6 +128,22 @@ fn place_tooltip(anchor: NodeRef<leptos::html::Span>, tip: NodeRef<leptos::html:
             .ok()
             .and_then(|v| v.as_f64())
             .unwrap_or(600.0);
+        // A visible bottom navigation bar covers the lower part of the layout viewport.
+        // Keep the tooltip in the usable region so it does not intercept navigation.
+        let height = document()
+            .query_selector(".vk-ui-bottom-nav")
+            .ok()
+            .flatten()
+            .map(|nav| nav.get_bounding_client_rect())
+            .filter(|bar| {
+                bar.width() > 0.0
+                    && bar.height() > 0.0
+                    && bar.top() > 0.0
+                    && bar.bottom() >= height - 1.0
+                    && bar.left() <= 0.0
+                    && bar.right() >= width - 1.0
+            })
+            .map_or(height, |bar| bar.top());
         let x = (rect.left() + (rect.width() - size.width()) / 2.0)
             .max(8.0)
             .min((width - size.width() - 8.0).max(8.0));
@@ -156,6 +174,7 @@ pub fn TooltipIconButton(
     #[prop(optional, into)] pressed: Option<Signal<bool>>,
     #[prop(optional, into)] on_press: Option<Callback<()>>,
     #[prop(optional)] touch_disclosure: bool,
+    #[prop(optional)] compact: bool,
 ) -> impl IntoView {
     let tip_id = format!("{id}-tooltip");
     let text = tooltip.unwrap_or_else(|| label.clone());
@@ -170,7 +189,7 @@ pub fn TooltipIconButton(
     button.pressed = pressed;
     button.on_press = on_press;
     view! {
-        <PlainTooltip id=tip_id.clone() text=Signal::stored(text) touch_disclosure=touch_disclosure>
+        <PlainTooltip id=tip_id.clone() text=Signal::stored(text) touch_disclosure=touch_disclosure compact=compact>
             {IconButton(button)}
         </PlainTooltip>
     }
