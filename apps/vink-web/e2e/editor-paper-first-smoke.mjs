@@ -199,7 +199,7 @@ export async function writingFocus(page, { check, setEditorScene, shift, format,
             markSize: [parseFloat(mark.width), parseFloat(mark.height)],
             underline: style.backgroundImage.startsWith('linear-gradient'),
             underlineSize: style.backgroundSize.split(' ').map(parseFloat),
-            ink: ${title} ? style.backgroundImage : mark.backgroundColor,
+            ink: mark.backgroundColor,
             paper: getComputedStyle(host.closest('.vk-editor-paper')).backgroundColor,
             caret: style.caretColor,
             metrics: ${title} && {
@@ -217,9 +217,7 @@ export async function writingFocus(page, { check, setEditorScene, shift, format,
         await page.click(selector);
         const active = await measure();
         const name = `writing-${format}-${title ? 'title' : 'body'}-${filled ? 'filled' : 'empty'}-${width}-${scale}-${theme}`;
-        const hasCue = sight => title
-          ? sight.underline && sight.underlineSize[0] === 32 * scale / 100 && sight.underlineSize[1] >= 2 && !sight.mark
-          : sight.mark && sight.markSize[0] >= 2 && sight.markSize[1] >= 12 && !sight.underline;
+        const hasCue = sight => sight.mark && sight.markSize[0] >= 2 && sight.markSize[1] >= 12 && !sight.underline;
         check(active.focused && !idle.mark && !idle.underline && hasCue(active) && active.borderless &&
           JSON.stringify(active.fills) === JSON.stringify(idle.fills) &&
           active.geometry.flat().every((n, i) => Math.abs(n - idle.geometry.flat()[i]) <= 1),

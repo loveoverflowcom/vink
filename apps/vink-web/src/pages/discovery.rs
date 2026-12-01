@@ -639,13 +639,13 @@ fn RankingNavigation() -> impl IntoView {
         <Title text="Xếp hạng tác giả · Vink" />
         <div class="vk-ranking-controls">
             <nav class="vk-ranking-metrics" aria-label="Bảng xếp hạng tác giả">
-                <vink_ui::PlainTooltip id="ranking-rating-tooltip" text=Signal::stored("Theo Ấn hiện tại".to_owned()) compact=true>
+                <vink_ui::PlainTooltip id="ranking-rating-tooltip" text=Signal::stored("Theo Ấn hiện tại".to_owned()) compact=true prefer_above=true>
                     <a class="vk-ranking-choice" href=ExploreMode::RANKING_HREF aria-describedby="ranking-rating-tooltip"
                         aria-current=move || (!growth.get()).then_some("page")>
                         <Icon name=IconName::MilitaryTech /><span>"Đánh giá cao"</span>
                     </a>
                 </vink_ui::PlainTooltip>
-                <vink_ui::PlainTooltip id="ranking-growth-tooltip" text=Signal::stored("Theo tăng trưởng tuần/tháng".to_owned()) compact=true>
+                <vink_ui::PlainTooltip id="ranking-growth-tooltip" text=Signal::stored("Theo tăng trưởng".to_owned()) compact=true>
                     <a class="vk-ranking-choice" href="/?mode=ranking&board=growth" aria-describedby="ranking-growth-tooltip"
                         aria-current=move || growth.get().then_some("page")>
                         <Icon name=IconName::TrendingUp /><span>"Đang lên"</span>

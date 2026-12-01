@@ -1052,7 +1052,7 @@ a {
 
 .vk-editor-paper #draft-title {
   background: transparent;
-  padding-block: var(--vk-space-2);
+  padding-block: var(--vk-space-2) calc(var(--vk-space-2) + var(--vk-title-overflow, 0px));
   padding-inline: 0;
   caret-color: var(--vk-primary);
   max-block-size: none;
@@ -1061,13 +1061,23 @@ a {
 }
 
 @media (forced-colors: none) {
-  /* Keep a steady focus cue while the native caret blinks. Text inputs can also
-     match :focus-visible after a click. The shared field owns both outline fallbacks. */
-  .vk-editor-paper #draft-title:focus:not([aria-invalid="true"]) {
-    outline: none;
-    background: linear-gradient(var(--vk-focus-ring), var(--vk-focus-ring))
-      left var(--vk-space-1) bottom var(--vk-space-1) /
-      var(--vk-space-8) var(--vk-size-focus-ring) no-repeat;
+  /* The sticky side marker remains in view along a long title while its native
+     textarea owns focus. Forced colors retains the shared outline. */
+  .vk-editor-paper #draft-title:focus:not([aria-invalid="true"]) { outline: none; }
+  .vk-editor-title .vk-ui-field__control:has(> #draft-title:focus:not([aria-invalid="true"]))::before {
+    content: "";
+    pointer-events: none;
+    inline-size: var(--vk-size-focus-ring);
+    block-size: var(--vk-space-4);
+    border-radius: var(--vk-radius-full);
+    background: var(--vk-focus-ring);
+    display: block;
+    position: sticky;
+    inset-block-start: var(--vk-space-2);
+    align-self: flex-start;
+    flex: none;
+    margin-inline-start: calc(-1 * var(--vk-space-2));
+    margin-inline-end: calc(var(--vk-space-2) - var(--vk-size-focus-ring));
   }
 
   /* A zero-net-height sticky marker stays beside long text as the document scrolls. */

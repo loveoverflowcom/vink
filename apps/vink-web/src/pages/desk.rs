@@ -1106,6 +1106,8 @@ fn Editor(draft: Draft) -> impl IntoView {
     let labels = RwSignal::new(crate::ui::adapters::TagLabels::default());
     let navigation = use_context::<NavigationGuard>();
     let title_input = NodeRef::<html::Textarea>::new();
+    #[cfg(feature = "browser")]
+    observe_title_overflow(title_input);
     let title_composing = StoredValue::new(false);
     let composing = RwSignal::new(false);
     #[cfg(feature = "browser")]
@@ -2680,6 +2682,85 @@ fn observe_outline_layout(node: NodeRef<html::Dialog>) {
                 observer.disconnect();
             });
         }
+    });
+}
+
+// The observer only adds a measured correction. It never clears and reapplies a
+// style in its own callback, which would repeatedly invalidate its observed box.
+#[cfg(feature = "browser")]
+fn observe_title_overflow(node: NodeRef<html::Textarea>) {
+    use std::{cell::Cell, rc::Rc};
+    use wasm_bindgen::{JsCast, closure::Closure};
+    Effect::new(move |_| {
+        let Some(area) = node.get() else { return };
+        let extra = Rc::new(Cell::new(0));
+        let measure: Rc<dyn Fn()> = Rc::new({
+            let area = area.clone();
+            let extra = extra.clone();
+            move || {
+                let overflow = area.scroll_height() - area.client_height();
+                if overflow > 0 {
+                    let amount = extra.get() + overflow;
+                    extra.set(amount);
+                    let _ = web_sys::HtmlElement::style(&area)
+                        .set_property("--vk-title-overflow", &format!("{amount}px"));
+                }
+            }
+        });
+        let reset: Rc<dyn Fn()> = Rc::new({
+            let area = area.clone();
+            let extra = extra.clone();
+            let measure = measure.clone();
+            move || {
+                if extra.replace(0) != 0 {
+                    let _ =
+                        web_sys::HtmlElement::style(&area).remove_property("--vk-title-overflow");
+                }
+                measure();
+            }
+        });
+        measure();
+        let resize = Closure::<dyn FnMut()>::new({
+            let measure = measure.clone();
+            move || measure()
+        });
+        let Ok(observer) = web_sys::ResizeObserver::new(resize.as_ref().unchecked_ref()) else {
+            return;
+        };
+        observer.observe(&area);
+        let input = Closure::<dyn FnMut(web_sys::Event)>::new({
+            let reset = reset.clone();
+            move |_| reset()
+        });
+        let _ = area.add_event_listener_with_callback("input", input.as_ref().unchecked_ref());
+        let fonts = document().fonts();
+        let loaded = Closure::<dyn FnMut(web_sys::Event)>::new({
+            let reset = reset.clone();
+            move |_| reset()
+        });
+        let _ =
+            fonts.add_event_listener_with_callback("loadingdone", loaded.as_ref().unchecked_ref());
+        let window_resize = window_event_listener(leptos::ev::resize, move |_| reset());
+        let cleanup = send_wrapper::SendWrapper::new((
+            area,
+            observer,
+            resize,
+            input,
+            fonts,
+            loaded,
+            window_resize,
+        ));
+        on_cleanup(move || {
+            let (area, observer, _resize, input, fonts, loaded, window_resize) = cleanup.take();
+            observer.disconnect();
+            let _ =
+                area.remove_event_listener_with_callback("input", input.as_ref().unchecked_ref());
+            let _ = fonts.remove_event_listener_with_callback(
+                "loadingdone",
+                loaded.as_ref().unchecked_ref(),
+            );
+            window_resize.remove();
+        });
     });
 }
 

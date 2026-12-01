@@ -103,13 +103,13 @@ fn BoardFixture() -> impl IntoView {
         <Heading level=HeadingLevel::H1 role=TypeRole::Headline>"Xếp hạng tác giả"</Heading>
         <div class="vk-ranking-controls">
             <div class="vk-ranking-metrics" role="group" aria-label="Chỉ số xếp hạng">
-                <vink_ui::PlainTooltip id="rep-fixture-rating-tooltip" text=Signal::stored("Theo Ấn hiện tại".to_owned()) compact=true>
+                <vink_ui::PlainTooltip id="rep-fixture-rating-tooltip" text=Signal::stored("Theo Ấn hiện tại".to_owned()) compact=true prefer_above=true>
                     <button type="button" class="vk-ranking-choice" id="rep-fixture-rating" aria-describedby="rep-fixture-rating-tooltip"
                         aria-pressed=move || (board.get() == Board::Rating).to_string() on:click=move |_| board.set(Board::Rating)>
                         <Icon name=IconName::MilitaryTech /><span>"Đánh giá cao"</span>
                     </button>
                 </vink_ui::PlainTooltip>
-                <vink_ui::PlainTooltip id="rep-fixture-growth-tooltip" text=Signal::stored("Theo tăng trưởng tuần/tháng".to_owned()) compact=true>
+                <vink_ui::PlainTooltip id="rep-fixture-growth-tooltip" text=Signal::stored("Theo tăng trưởng".to_owned()) compact=true>
                     <button type="button" class="vk-ranking-choice" id="rep-fixture-growth" aria-describedby="rep-fixture-growth-tooltip"
                         aria-pressed=move || (board.get() != Board::Rating).to_string() on:click=move |_| board.set(Board::Week)>
                         <Icon name=IconName::TrendingUp /><span>"Đang lên"</span>

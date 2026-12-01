@@ -135,11 +135,20 @@ export async function editorWriting(page, { args, check, setEditorScene, capture
     await page.send('Emulation.setEmulatedMedia',{features:[]});
     await setEditorScene(page,{width:320,height:420,scale:200,theme:'dark'});
     await replace(title);
-    await page.eval(`__writingTitle.focus(); __writingTitle.setSelectionRange(0,0); __writingTitle.scrollIntoView({block:'start',behavior:'instant'})`);
-    const longFocus=await page.eval(`(() => {const e=__writingTitle,r=e.getBoundingClientRect(),s=getComputedStyle(e); return {focused:document.activeElement===e, top:r.top,bottom:r.bottom,viewport:innerHeight,outline:s.outlineStyle,background:s.backgroundImage,position:s.backgroundPosition};})()`);
-    await page.capture('writing-long-title-focus',{scenario:'long title focus at start 320x420 text 200',allowIncomplete:true,geometry:longFocus});
-    const focusVisible=longFocus.focused && (longFocus.outline !== 'none' || longFocus.bottom <= longFocus.viewport);
-    check(fontFits && focusVisible, 'changed font metrics and long title focus '+JSON.stringify({font:{...fontGeometry,raw:undefined},longFocus}));
+    const focusSamples=[];
+    for (const forced of [false,true]) for (const fraction of [0,0.5,1]) {
+      await page.send('Emulation.setEmulatedMedia',{features:[{name:'forced-colors',value:forced?'active':'none'}]});
+      await page.eval(`(() => {const e=__writingTitle,r=e.getBoundingClientRect(); e.focus({preventScroll:true}); const n=Math.round(e.value.length*${fraction}); e.setSelectionRange(n,n); window.scrollTo(0,scrollY+r.top+(r.height-innerHeight)*${fraction});})()`);
+      await page.eval('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');
+      const sample=await page.eval(`(() => {const e=__writingTitle,h=e.closest('.vk-ui-field__control'),r=h.getBoundingClientRect(),s=getComputedStyle(h,'::before'),field=getComputedStyle(e), markerTop=Math.max(r.top,parseFloat(s.top)); return {forced:${forced},focused:document.activeElement===e,host:r.toJSON(),markerTop,markerHeight:parseFloat(s.height),content:s.content,position:s.position,outline:field.outlineStyle,outlineWidth:parseFloat(field.outlineWidth),viewport:innerHeight};})()`);
+      focusSamples.push(sample);
+      await page.capture('writing-long-title-focus-'+(forced?'forced-':'normal-')+fraction,{scenario:'long title focus 320x420 text 200',allowIncomplete:true,geometry:sample});
+    }
+    await page.send('Emulation.setEmulatedMedia',{features:[]});
+    const focusVisible=focusSamples.every(s=>s.focused && (s.forced ? s.outline==='solid' && s.outlineWidth>=2 && s.host.left>=0 && s.host.left<320 && s.host.top<s.viewport && s.host.bottom>0 : s.content!=='none' && s.position==='sticky' && s.markerTop>=0 && s.markerTop+s.markerHeight<=s.viewport && s.markerTop+s.markerHeight<=s.host.bottom+1));
+    check(fontFits && focusVisible, 'changed font metrics and long title focus '+JSON.stringify({font:{...fontGeometry,raw:undefined},focusSamples}));
+    // The long-focus fixture edits the title; acknowledge it before navigating away.
+    await page.key('s',page.mod); await page.waitStatus('saved');
     const {nodes}=await page.send('Accessibility.getFullAXTree');
     check(nodes.some(n=>n.role?.value==='textbox' && n.name?.value==='Tiêu đề') && !nodes.some(n=>n.name?.value==='Xem trọn tiêu đề'),'accessibility tree exposes one title without disclosure');
   } catch(error) {

@@ -132,7 +132,7 @@ function inspectRanking(growth, week, wide) {
       [ratingTile, growthTile].every(a => document.getElementById(a.getAttribute('aria-describedby'))?.getAttribute('role') === 'tooltip') &&
       ratingTile.getAttribute('aria-describedby') !== growthTile.getAttribute('aria-describedby') &&
       document.getElementById(ratingTile.getAttribute('aria-describedby')).textContent === 'Theo Ấn hiện tại' &&
-      document.getElementById(growthTile.getAttribute('aria-describedby')).textContent === 'Theo tăng trưởng tuần/tháng',
+      document.getElementById(growthTile.getAttribute('aria-describedby')).textContent === 'Theo tăng trưởng',
     'two equal metric tiles with selected shape and glyphs': !!tile && !!otherTile &&
       near(rect(tile).width, rect(otherTile).width) &&
       rect(tile).height >= 72 && rect(otherTile).height >= 72 &&
@@ -198,7 +198,7 @@ async function assertRankingKeyboard(page, check) {
   await page.send('Emulation.setEmulatedMedia', { features: [] });
 }
 
-async function assertRankingHelpKeyboard(page, check) {
+async function assertRankingHelpKeyboard(page, check, args) {
   for (const [width, height, scale] of [[1280, 800, '100'], [390, 800, '200'], [320, 800, '200'], [320, 320, '200']]) {
     await page.viewport(width, height);
     await page.eval('document.documentElement.dataset.text = ' + JSON.stringify(scale));
@@ -208,10 +208,15 @@ async function assertRankingHelpKeyboard(page, check) {
       const tip = 'document.getElementById(' + JSON.stringify(id) + ')';
       await page.eval(link + '.focus()');
       await page.waitFor('!' + tip + '.hidden && getComputedStyle(' + tip + ').visibility === "visible"', 'focused link shows its tooltip');
-      const placement = await page.eval(`(() => { const a=${link}, t=${tip}, r=a.getBoundingClientRect(), q=t.getBoundingClientRect(); return {focused:document.activeElement===a, link:r.toJSON(), tip:q.toJSON(), separate:q.bottom<=r.top || q.top>=r.bottom || q.right<=r.left || q.left>=r.right}; })()`);
-      check(placement.focused && placement.separate, `tooltip does not overlap the focused link ${width}x${height}/${scale} ${id} ${JSON.stringify(placement)}`);
+      const placement = await page.eval(`(() => { const a=${link}, t=${tip}, r=a.getBoundingClientRect(), q=t.getBoundingClientRect(), nav=document.querySelector('.vk-ui-bottom-nav'), nr=nav?.getBoundingClientRect(), links=[...document.querySelectorAll('.vk-ranking-metrics a')]; const overlap=(x,y)=>x.left<y.right&&x.right>y.left&&x.top<y.bottom&&x.bottom>y.top; const hit=e=>{const b=e.getBoundingClientRect(), x=(b.left+b.right)/2,y=(b.top+b.bottom)/2, z=document.elementFromPoint(x,y);return {visible:x>=0&&x<innerWidth&&y>=0&&y<innerHeight, hit:!!z&&(z===e||e.contains(z))};}; return {focused:document.activeElement===a,link:r.toJSON(),tip:q.toJSON(),nav:nr?.toJSON(),navVisible:!!nr&&nr.width>0&&nr.height>0,navClear:!nr||nr.width===0||nr.height===0||!overlap(q,nr),links:links.map(e=>({rect:e.getBoundingClientRect().toJSON(),clear:!overlap(q,e.getBoundingClientRect()),...hit(e)})),separate:!overlap(q,r),contentFit:t.scrollHeight<=t.clientHeight+1}; })()`);
+      console.log(`ranking tooltip geometry ${width}x${height}/${scale} ${id} ${JSON.stringify(placement)}`);
+      const shot=await page.send('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
+      writeFileSync(join(dirname(args.state),`ranking-tooltip-${width}-${height}-${scale}-${id}.png`),Buffer.from(shot.data,'base64'));
       await page.key('Escape');
       check(await page.eval(tip + '.hidden && document.activeElement === ' + link), 'Escape dismisses tooltip while retaining link focus');
+      const closedHits=await page.eval(`([...document.querySelectorAll('.vk-ranking-metrics a')].map(e=>{const r=e.getBoundingClientRect(),x=(r.left+r.right)/2,y=(r.top+r.bottom)/2,z=document.elementFromPoint(x,y);return {visible:x>=0&&x<innerWidth&&y>=0&&y<innerHeight,hit:!!z&&(z===e||e.contains(z)),owner:z?.closest('[class]')?.className?.toString()??z?.tagName??null};}))`);
+      console.log(`ranking closed hits ${width}x${height}/${scale} ${id} ${JSON.stringify(closedHits)}`);
+      check(placement.focused && placement.separate && placement.navClear && placement.contentFit && placement.links.every((v,i)=>v.clear && (!closedHits[i].hit || v.hit)), `tooltip leaves both ranking links and nav clear ${width}x${height}/${scale} ${id} ${JSON.stringify({placement,closedHits})}`);
       await page.eval('document.activeElement.blur()');
       await page.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:1,y:1});
       const point=await page.eval(`(() => { const r=${link}.getBoundingClientRect(); return {x:(r.left+r.right)/2,y:(r.top+r.bottom)/2}; })()`);
@@ -289,7 +294,7 @@ export async function reputation(page, { args, check }) {
       'visually hidden desktop term stays exposed to assistive technology');
     await rankingVisuals(page, args, check, 'rating');
     await assertRankingKeyboard(page, check);
-    await assertRankingHelpKeyboard(page, check);
+    await assertRankingHelpKeyboard(page, check, args);
     phase = 'growth';
     await page.eval("document.querySelector('.vk-ranking-metrics a[href*=growth]').focus()");
     await page.key('Enter');
@@ -310,7 +315,7 @@ export async function reputation(page, { args, check }) {
       'month ready',
     );
     await rankingVisuals(page, args, check, 'growth-month');
-    await assertRankingHelpKeyboard(page, check);
+    await assertRankingHelpKeyboard(page, check, args);
     await responsive(page, args, 'growth');
     check(
       reads('growth').some((r) => r.path.endsWith('/growth/week')) &&
