@@ -848,3 +848,53 @@ fn projection_matches_the_set_rule_exhaustively() {
         }
     }
 }
+
+/// Storage returns overrides in its own order (#736 keys rows by identity). A command that
+/// leaves the same overrides is a same-state command whatever that order is (found on real
+/// PostgreSQL: an order-sensitive comparison reported `changed` for a repeated exclusion).
+#[test]
+fn a_repeated_command_is_unchanged_whatever_order_storage_returns() {
+    let state = admin(
+        &admin(
+            &RevisionClassification::new(revision(1)),
+            TINH_ME,
+            OverrideKind::Exclude,
+        ),
+        TINH_CHA,
+        OverrideKind::Add,
+    );
+    // The same overrides, reversed, as an adapter ordering rows by identity might return them.
+    let mut reversed = state.overrides().to_vec();
+    reversed.reverse();
+    assert_ne!(reversed, state.overrides());
+    let stored = RevisionClassification::restore(
+        state.revision(),
+        state.allowed(),
+        Vec::new(),
+        None,
+        reversed,
+        state.override_version(),
+    )
+    .unwrap();
+    for (n, kind) in [
+        (TINH_ME, OverrideKind::Exclude),
+        (TINH_CHA, OverrideKind::Add),
+    ] {
+        let OverrideOutcome::Accepted(write) =
+            decide_override(true, &stored, &command(&stored, n, kind), &catalog())
+        else {
+            panic!("refused");
+        };
+        assert!(!write.changed(), "{n}: same overrides in another order");
+        assert_eq!(write.version().get(), stored.override_version().get() + 1);
+    }
+    let OverrideOutcome::Accepted(write) = decide_override(
+        true,
+        &stored,
+        &command(&stored, TINH_ME, OverrideKind::Add),
+        &catalog(),
+    ) else {
+        panic!("refused");
+    };
+    assert!(write.changed());
+}

@@ -402,7 +402,10 @@ pub fn decide_override(
     if let Some(action) = action {
         overrides.push(Override { tag: group, action });
     }
-    let changed = overrides != state.overrides;
+    // A set comparison: storage returns the list in its own order, and no identity carries two
+    // overrides, so "same length, every element stored" is "same overrides".
+    let changed = overrides.len() != state.overrides.len()
+        || overrides.iter().any(|o| !state.overrides.contains(o));
     Accepted(OverrideWrite {
         version,
         group,
