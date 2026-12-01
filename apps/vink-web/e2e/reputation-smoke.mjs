@@ -371,15 +371,35 @@ export async function reputation(page, { args, check }) {
     check(await page.eval(`!document.querySelector('${tooltip}').hidden`), 'pointer can enter tooltip');
     check(await page.eval(`(() => { const l=document.querySelector('#profile-an .vk-rep-score__ranking'), r=l.getBoundingClientRect(), hit=document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2); return !!hit && (hit===l||l.contains(hit)); })()`), 'ranking link remains independently hittable while help is open');
     await page.send('Input.dispatchMouseEvent', {type:'mouseMoved', x:1, y:1});
+    for (const [width, scale] of [[1440, '100'], [320, '200']]) {
+      await page.viewport(width, 820);
+      await page.eval(`document.documentElement.dataset.text=${JSON.stringify(scale)}; document.fonts.ready; document.activeElement.blur()`);
+      await page.eval('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+      await page.eval(`document.querySelector('${help}').focus()`);
+      await page.eval(`(() => {const r=document.querySelector('${help}').getBoundingClientRect(); scrollBy({top:r.top+r.height/2-410,behavior:'instant'});})()`);
+      await page.eval('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+      await page.waitFor(`!document.querySelector('${tooltip}').hidden && getComputedStyle(document.querySelector('${tooltip}')).visibility === 'visible'`, 'normal viewport help positioned');
+      const geometry = await page.eval(`(() => {
+        const box=s=>document.querySelector(s).getBoundingClientRect(), t=box('${tooltip}'), h=box('${help}'), v=box('.vk-rep-score__value'), l=box('.vk-rep-score__ranking');
+        const overlap=(a,b)=>a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;
+        const hit=(s,r)=>{const e=document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2), target=document.querySelector(s);return !!e&&(e===target||target.contains(e));};
+        return {tip:{left:t.left,right:t.right,top:t.top,bottom:t.bottom},score:{left:v.left,right:v.right,top:v.top,bottom:v.bottom},trigger:{left:h.left,right:h.right,top:h.top,bottom:h.bottom},link:{left:l.left,right:l.right,top:l.top,bottom:l.bottom},scoreClear:!overlap(t,v),triggerClear:!overlap(t,h),linkClear:!overlap(t,l),triggerHit:hit('${help}',h),linkHit:hit('.vk-rep-score__ranking',l)};
+      })()`);
+      console.log('profile preferred placement '+width+'/'+scale+' '+JSON.stringify(geometry));
+      const {data} = await page.send('Page.captureScreenshot', {format:'png', captureBeyondViewport:false});
+      writeFileSync(join(dirname(args.state), `rep-profile-preferred-${width}-${scale}.png`),Buffer.from(data,'base64'));
+      check(geometry.scoreClear && geometry.triggerClear && geometry.linkClear && geometry.triggerHit && geometry.linkHit, 'normal '+width+'/'+scale+' help leaves score and controls unobstructed');
+      await page.key('Escape'); await page.eval('document.activeElement.blur()');
+    }
     await page.viewport(320, 320);
     await page.eval(`document.documentElement.dataset.text='200'; document.fonts.ready`);
     await page.eval('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
     const scoreGeometry = await page.eval(`(() => { const v=document.querySelector('.vk-rep-score__value'), card=document.querySelector('#profile-an'), range=document.createRange(); range.selectNodeContents(v); const lines=[...range.getClientRects()], c=card.getBoundingClientRect(); return {lines:lines.length,left:lines[0].left,right:lines[0].right,cardLeft:c.left,cardRight:c.right}; })()`);
     const measurements = {};
-    for (const placement of ['middle', 'lower', 'behind-nav']) {
+    for (const placement of ['middle', 'lower', 'top', 'between', 'behind-nav']) {
       await page.eval(`document.activeElement.blur(); document.querySelector('${help}').focus()`);
       await page.eval('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
-      await page.eval(`(() => { const r=document.querySelector('${help}').getBoundingClientRect(); const nav=document.querySelector('.vk-ui-bottom-nav').getBoundingClientRect(); const target=${JSON.stringify(placement)} === 'middle' ? innerHeight/2 : ${JSON.stringify(placement)} === 'lower' ? nav.top-r.height/2-4 : innerHeight-r.height/2-4; scrollBy({top:r.top+r.height/2-target,behavior:'instant'}); })()`);
+      await page.eval(`(() => { const r=document.querySelector('${help}').getBoundingClientRect(); const nav=document.querySelector('.vk-ui-bottom-nav').getBoundingClientRect(); const target=${JSON.stringify(placement)} === 'middle' ? innerHeight/2 : ${JSON.stringify(placement)} === 'lower' ? nav.top-r.height/2-4 : ${JSON.stringify(placement)} === 'top' ? 32 : ${JSON.stringify(placement)} === 'between' ? 84 : innerHeight-r.height/2-4; scrollBy({top:r.top+r.height/2-target,behavior:'instant'}); })()`);
       await page.eval('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
       await page.waitFor(`!document.querySelector('${tooltip}').hidden && getComputedStyle(document.querySelector('${tooltip}')).visibility === 'visible'`, placement + ' viewport help positioned');
       measurements[placement] = await page.eval(`(() => {
@@ -408,7 +428,7 @@ export async function reputation(page, { args, check }) {
     check(scoreGeometry.lines===1 && scoreGeometry.left>=scoreGeometry.cardLeft && scoreGeometry.right<=scoreGeometry.cardRight, 'score remains on one line inside card at 320/200');
     check(Math.abs((measurements.middle.trigger.top + measurements.middle.trigger.bottom)/2-160)<=2, 'trigger is centered in 320x320 viewport');
     check(Math.abs(measurements.lower.nav.top-measurements.lower.trigger.bottom-4)<=2, 'lower trigger is immediately above usable viewport boundary');
-    for (const placement of ['lower', 'middle']) {
+    for (const placement of ['lower', 'middle', 'top', 'between']) {
       check(measurements[placement].contrast>=4.5, placement + ' tooltip contrast is at least 4.5:1');
       check(measurements[placement].contentFit, placement + ' tooltip content fits viewport');
       check(measurements[placement].navClear, placement + ' tooltip does not cover bottom navigation');

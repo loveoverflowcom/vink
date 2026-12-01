@@ -73,7 +73,7 @@ fn ProfileAnHeading() -> impl IntoView {
             <TooltipIconButton id="profile-an-help" icon=IconName::Info
                 label="Giới thiệu về Ấn"
                 tooltip="Ấn từ Thấm và Ưng. Mốc đầu: 1.000."
-                touch_disclosure=true compact=true />
+                touch_disclosure=true compact=true prefer_above=true />
         </div>
     }
     .into_any()

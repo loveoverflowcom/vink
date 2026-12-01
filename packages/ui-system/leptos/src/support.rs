@@ -15,7 +15,10 @@ pub fn PlainTooltip(
     children: Children,
     #[prop(optional)] touch_disclosure: bool,
     #[prop(optional)] compact: bool,
+    #[prop(optional)] prefer_above: bool,
 ) -> impl IntoView {
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = prefer_above;
     let hovered = RwSignal::new(false);
     let focused = RwSignal::new(false);
     let touched = RwSignal::new(false);
@@ -34,7 +37,7 @@ pub fn PlainTooltip(
         #[cfg(target_arch = "wasm32")]
         request_animation_frame(move || {
             if visible.try_get_untracked().unwrap_or(false) {
-                place_tooltip(anchor, tip);
+                place_tooltip(anchor, tip, prefer_above);
                 positioned.try_set(true);
             }
         });
@@ -66,7 +69,7 @@ pub fn PlainTooltip(
             if focused.get_untracked() && !dismissed.get_untracked() {
                 request_animation_frame(move || {
                     if visible.try_get_untracked().unwrap_or(false) {
-                        place_tooltip(anchor, tip);
+                        place_tooltip(anchor, tip, prefer_above);
                     }
                 });
             } else {
@@ -109,7 +112,11 @@ pub fn PlainTooltip(
 }
 
 #[cfg(target_arch = "wasm32")]
-fn place_tooltip(anchor: NodeRef<leptos::html::Span>, tip: NodeRef<leptos::html::Span>) {
+fn place_tooltip(
+    anchor: NodeRef<leptos::html::Span>,
+    tip: NodeRef<leptos::html::Span>,
+    prefer_above: bool,
+) {
     if let (Some(anchor), Some(tip)) = (
         anchor.try_get_untracked().flatten(),
         tip.try_get_untracked().flatten(),
@@ -147,7 +154,8 @@ fn place_tooltip(anchor: NodeRef<leptos::html::Span>, tip: NodeRef<leptos::html:
         let x = (rect.left() + (rect.width() - size.width()) / 2.0)
             .max(8.0)
             .min((width - size.width() - 8.0).max(8.0));
-        let above = rect.bottom() + size.height() > height && rect.top() >= size.height() + 8.0;
+        let above = rect.top() >= size.height() + 8.0
+            && (prefer_above || rect.bottom() + size.height() > height);
         let y = if above {
             rect.top() - size.height()
         } else {
@@ -175,6 +183,7 @@ pub fn TooltipIconButton(
     #[prop(optional, into)] on_press: Option<Callback<()>>,
     #[prop(optional)] touch_disclosure: bool,
     #[prop(optional)] compact: bool,
+    #[prop(optional)] prefer_above: bool,
 ) -> impl IntoView {
     let tip_id = format!("{id}-tooltip");
     let text = tooltip.unwrap_or_else(|| label.clone());
@@ -189,7 +198,7 @@ pub fn TooltipIconButton(
     button.pressed = pressed;
     button.on_press = on_press;
     view! {
-        <PlainTooltip id=tip_id.clone() text=Signal::stored(text) touch_disclosure=touch_disclosure compact=compact>
+        <PlainTooltip id=tip_id.clone() text=Signal::stored(text) touch_disclosure=touch_disclosure compact=compact prefer_above=prefer_above>
             {IconButton(button)}
         </PlainTooltip>
     }

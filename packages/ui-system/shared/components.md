@@ -113,8 +113,8 @@ dùng tonal surface và gap thay rules; ListEnd bỏ pseudo rules. [Delta hiện
 Web support API chung: `PlainTooltip { id, text, children }` chứa text thuần; trigger
 giữ tên riêng và tham chiếu ID bằng `aria-describedby`. Hover/focus duy trì (focus tự cuộn được đặt lại vị trí; Escape không tự mở lại), tooltip chỉ nhận pointer sau khi đã đặt đúng vị trí để không chặn click action. Pointer
 có thể đi vào tooltip, Escape đóng tooltip mà không chuyển focus hoặc đóng panel cha.
-`TooltipIconButton { id, icon, label, tooltip?, surface?, state?, pressed?, on_press? }` ghép
-IconButton cùng tooltip `{id}-tooltip`; disabled/pending vẫn chặn action và giữ note.
+`TooltipIconButton { id, icon, label, tooltip?, surface?, state?, pressed?, on_press?, prefer_above? }` ghép
+IconButton cùng tooltip `{id}-tooltip`; disabled/pending vẫn chặn action và giữ note. `prefer_above` chỉ ưu tiên phía trên khi đủ chỗ; mặc định giữ placement hiện hành.
 `SupportingDetails { id, summary, compact?, children }` dùng native details/summary
 trong flow; compact chỉ ẩn chữ summary bằng visually-hidden. Native toggle, keyboard,
 focus và no-JS giữ nguyên; không áp Escape/focus-return của overlay. Essential warning,
