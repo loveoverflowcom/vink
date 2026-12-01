@@ -8,7 +8,7 @@
 //! evaluation consumer (`vink_app::evaluation_worker`) runs the scripted mock approve by default
 //! (#536); `VINK_EVALUATOR=manual` routes every job to people instead.
 //! Acknowledged Notifications v1 events (#346) are pruned after their replay horizon, and work
-//! view windows and receipts (#341) once older than 24 hours (VIEW-11). The Điểm Vink consumer
+//! view windows and receipts (#341) once older than 24 hours (VIEW-11). The Ấn consumer
 //! (`vink_app::reputation_worker`, #646) applies `reputation_events` once a backfill set readiness
 //! (`VINK_WORKER_REPUTATION=disabled` stops it). The
 //! notification relay (`vink_app::notification_relay`, T-02 CHOICE-16 A) is a loop of this

@@ -369,6 +369,7 @@ export async function reputation(page, { args, check }) {
     const tipPoint = await page.eval(`(() => { const r = document.querySelector('${tooltip}').getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2}; })()`);
     await page.send('Input.dispatchMouseEvent', {type:'mouseMoved', ...tipPoint});
     check(await page.eval(`!document.querySelector('${tooltip}').hidden`), 'pointer can enter tooltip');
+    check(await page.eval(`(() => { const l=document.querySelector('#profile-an .vk-rep-score__ranking'), r=l.getBoundingClientRect(), hit=document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2); return !!hit && (hit===l||l.contains(hit)); })()`), 'ranking link remains independently hittable while help is open');
     await page.send('Input.dispatchMouseEvent', {type:'mouseMoved', x:1, y:1});
     await page.viewport(320, 320);
     await page.eval(`document.documentElement.dataset.text='200'; document.fonts.ready`);
@@ -411,6 +412,7 @@ export async function reputation(page, { args, check }) {
       check(measurements[placement].contrast>=4.5, placement + ' tooltip contrast is at least 4.5:1');
       check(measurements[placement].contentFit, placement + ' tooltip content fits viewport');
       check(measurements[placement].navClear, placement + ' tooltip does not cover bottom navigation');
+      check(!measurements[placement].linkOverlap, placement + ' tooltip does not cover ranking link');
       check(measurements[placement].focused && measurements[placement].closedHit.trigger && measurements[placement].triggerClear && measurements[placement].triggerHit, placement + ' tooltip leaves focused trigger unobstructed');
     }
     await page.viewport(1280, 800);

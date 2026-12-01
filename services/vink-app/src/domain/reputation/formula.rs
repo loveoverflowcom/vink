@@ -1,4 +1,4 @@
-//! `formula_version 1` of Điểm Vink (VDR-REPUTATION@r1 Q25..Q28, contract K2).
+//! `formula_version 1` of Ấn (VDR-REPUTATION@r1 Q25..Q28, contract K2).
 //!
 //! ```text
 //! f(x)  = ln(1 + x/10) / ln 11

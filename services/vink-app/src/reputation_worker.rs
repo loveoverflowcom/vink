@@ -1,4 +1,4 @@
-//! Điểm Vink consumer loop (#646): drains `reputation_events` through
+//! Ấn consumer loop (#646): drains `reputation_events` through
 //! [`crate::persistence::reputation_projection::consume_batch`] and matures held actors.
 //!
 //! `VINK_WORKER_REPUTATION=disabled` stops the consumer (technical stop): events wait and the

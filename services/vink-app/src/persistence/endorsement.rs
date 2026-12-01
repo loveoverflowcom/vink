@@ -11,7 +11,7 @@
 //! SHARE) → comment (FOR SHARE) → the actor's principal row (FOR UPDATE, the standing fence) →
 //! the actor's command-key namespace (transaction advisory lock) → the actor's record (FOR
 //! UPDATE) → for an accepted Thấm or Ưng change, the notification activation row (FOR KEY SHARE,
-//! #346, #365) → the Điểm Vink activation row (FOR KEY SHARE, #645).
+//! #346, #365) → the Ấn activation row (FOR KEY SHARE, #645).
 //! A withdrawal or republish (pointer update) and a
 //! moderation decision (comment UPDATE) either commit before the decision reads its facts or wait
 //! until it commits; endorsement never takes their rows in the reverse order. The advisory lock
@@ -407,7 +407,7 @@ impl EndorsementStore for PgStore {
                 .await
                 .map_err(classify)?;
         // The comment's writer, from the locked row: the recipient of an Ưng notification (#365)
-        // and of the Điểm Vink contribution (#645), with whether the comment is public.
+        // and of the Ấn contribution (#645), with whether the comment is public.
         let mut comment_writer: Option<PrincipalId> = None;
         let mut comment_public = false;
         let target_facts = match target {
@@ -545,7 +545,7 @@ impl EndorsementStore for PgStore {
                     _ => None,
                 };
                 notification::emit(&mut tx, notice).await?;
-                // Điểm Vink (#645): a real change owes one outbox event with the context read
+                // Ấn (#645): a real change owes one outbox event with the context read
                 // under this transaction's locks; the activation row is the last lock taken.
                 if write.delta() != EndorsementDelta::None {
                     let (recipient, context) = match target {

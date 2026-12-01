@@ -1,4 +1,4 @@
-//! Điểm Vink weekly/monthly boards (#647; Q09/Q10/Q15/Q17/Q29/Q43/Q44,
+//! Ấn weekly/monthly boards (#647; Q09/Q10/Q15/Q17/Q29/Q43/Q44,
 //! `migrations/20261210000000_reputation_statistics.sql`). Admission, growth and order come from
 //! [`crate::domain::reputation::board`] and the formula; this module reads one REPEATABLE READ
 //! snapshot of the projection and writes immutable board generations.
