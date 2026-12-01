@@ -193,6 +193,20 @@ export async function reviewWithdrawnPage(page, { args, check, openPage, capture
   check(await page.eval(`document.querySelector('#desk-review-content').innerText.includes('Cần xem lại chính sách')
     && document.querySelector('#desk-review-content').innerText.includes('Quản trị viên đảo quyết định')
     && !document.querySelector('[id^="file-appeal"]')`), 'history renders the old reason and resolved appeal, without a new action');
+  const historySelector = '#desk-review-content details.vk-review-history';
+  check(await page.eval(`(() => { const d=document.querySelector('${historySelector}'); return d && !d.open && d.querySelector('summary').textContent.includes('Lịch sử kiểm duyệt'); })()`),
+    '#706 newer decision is in a collapsed disclosure for the old exact target');
+  const historyRequests = await page.eval(`performance.getEntriesByType('resource').filter(r => new URL(r.name).pathname.endsWith('/publication/review')).length`);
+  await page.eval(`document.querySelector('${historySelector} summary').focus()`);
+  await page.key('Enter');
+  await page.waitFor(`document.querySelector('${historySelector}')?.open`, 'Enter expands history');
+  check(await page.eval(`document.querySelector('${historySelector}').innerText.includes('Đã được duyệt') && !document.querySelector('${historySelector} [id^="file-appeal"]')`),
+    '#706 current newer decision remains visible without an unauthorized action');
+  await page.capture('review-history-expanded');
+  await page.key('Space');
+  await page.waitFor(`!document.querySelector('${historySelector}')?.open`, 'Space collapses history');
+  check((await page.eval(`performance.getEntriesByType('resource').filter(r => new URL(r.name).pathname.endsWith('/publication/review')).length`)) === historyRequests,
+    '#706 expanding and collapsing history makes no review request');
   await page.goto(`${admin.base}${historicalPath}`);
   await page.waitFor(`document.querySelector('#desk-review-content')?.innerText.includes('Không mở được tác phẩm')`, 'the same link cannot display another author’s decision');
   check(await page.eval(`!document.querySelector('#desk-review-content').textContent.includes('Cần xem lại chính sách')`), 'the denied detail shows no reason');

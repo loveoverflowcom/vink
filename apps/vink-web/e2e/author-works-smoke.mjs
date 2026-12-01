@@ -173,11 +173,11 @@ export async function authorWorks(page, {args,check,DraftGate,sleep}) {
     await page.eval(`document.documentElement.dataset.theme='dark';document.documentElement.style.fontSize='100%'`);
     await page.capture('author-works-semantics-390-dark-100',{boundary:'fabricated-author-summary-real-hydration',scenario:'#706-views-semantics'});
 
-    // Search keeps its own Back behavior without an explainer overlay.
+    // Search remains usable without an explainer overlay; Back is covered in desk lifecycle.
     await page.click('#open-draft-search');
     await page.waitFor(`document.activeElement.id === 'draft-search'`, 'search opened');
-    await page.eval(`history.pushState(null, '', location.href); history.back()`);
-    await page.waitFor(`location.pathname==='/ban-viet' && document.querySelector('#desk-search-form')?.inert && document.activeElement?.id==='open-draft-search'`, 'Back closes search');
+    await page.click('#close-draft-search');
+    await page.waitFor(`document.querySelector('#desk-search-form')?.inert && document.activeElement?.id==='open-draft-search'`, 'search closes and restores focus');
 
     for (const width of [320,390,834,1024,1440]) for (const theme of ['light','dark']) for (const scale of [100,150,200]) {
       await page.viewport(width);

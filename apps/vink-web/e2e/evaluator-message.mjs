@@ -161,9 +161,17 @@ export async function evaluatorMessage(page, args, openPage) {
       await page.eval(`document.querySelector('${trigger}').focus()`);
       await page.key('Enter');
       await page.waitFor(`document.querySelector('#desk-review-content')?.innerText.includes(${JSON.stringify(message)})`, 'private Desk message');
+      assert.equal(await page.eval(`Boolean(document.querySelector('#desk-review-content details'))`), false, 'one decision has no empty history disclosure');
       await page.capture(`evaluator-${outcome}-desk`);
       await page.key('Escape');
       await page.waitFor(`location.search === '' && document.activeElement?.matches('${trigger}')`, 'Escape restores work card focus');
+      await page.click(trigger);
+      await page.waitFor(`document.querySelector('#desk-review[open] #desk-review-content')?.innerText.includes(${JSON.stringify(message)})`, 'pointer opens the same revision');
+      const pointerFocus = await page.eval(`(() => { const dlg=document.querySelector('#desk-review'); const title=document.querySelector('#desk-review-title'); return {modality:dlg.dataset.openModality, outline:getComputedStyle(title).outlineStyle}; })()`);
+      assert.deepEqual(pointerFocus, {modality:'pointer', outline:'none'}, 'pointer-opened title has no input-like ring');
+      await page.capture(`evaluator-${outcome}-desk-pointer`);
+      await page.key('Escape');
+      await page.waitFor(`location.search === '' && document.activeElement?.matches('${trigger}')`, 'pointer-opened dialog restores work card focus');
       await page.goto(`${base}/thong-bao`);
       const link = `main .vk-notif-row__link[href*="review=${work}"][href*="revision=${revision}"][href*="decision=${version}"]`;
       await page.waitFor(`document.querySelector(${JSON.stringify(link)})`, 'real receiver row in inbox');
