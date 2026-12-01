@@ -18,7 +18,9 @@ lý do và các quyết định ngoài phạm vi nhập. Các registry phát tri
 
 [#703](https://github.com/loveoverflowcom/vink/issues/703) bỏ thêm mật khẩu sau đăng nhập. [VDR-AUTH-PASSWORD-ENROLLMENT@r1](proposals/account/VDR-AUTH-PASSWORD-ENROLLMENT.r1.toml) đang chờ signoff cho đúng revision.
 
-## Điểm Vink (Reputation V1)
+<a name="điểm-vink-reputation-v1"></a>
+
+## Ấn (Reputation V1)
 
 [VDR-REPUTATION@r1](proposals/reputation/VDR-REPUTATION.r1.toml) ghi lời chọn Q01..Q44 từ review 27–28/11/2026 của
 [Epic #600](https://github.com/loveoverflowcom/vink/issues/600): hai thành phần Thấm/Ưng, công thức log 60:40, tăng
