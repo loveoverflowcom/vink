@@ -37,8 +37,9 @@ Delta [#720](https://github.com/loveoverflowcom/vink/issues/720) ngày 30/11: t�
 Khám phá
   Header: H1 · nút tìm · logo V-pen
   Chế độ Khám phá: Tất cả | Đang theo dõi (gated) | Xếp hạng (gated)
-  Search dock dưới hàng chế độ: Back · SearchField Bar (q, X)
-    Phạm vi tìm kiếm: Tất cả | Tác phẩm | Tác giả
+  Khi tìm kiếm: Search dock thay header và hàng chế độ: Back · SearchField Bar (q, X)
+    Phạm vi tìm kiếm duy nhất: Tất cả | Tác phẩm | Tác giả
+    Thẻ tác phẩm đang áp dụng và lối sửa/xóa khi phạm vi có tác phẩm
   Tất cả trong Search với q
     Tác phẩm → WorkCard · Xem thêm tác phẩm nếu còn kết quả
     Tác giả → avatar / tên / @handle / Follow · Xem thêm tác giả nếu còn kết quả
@@ -56,8 +57,9 @@ Hồ sơ
   Tác phẩm công khai độc lập
 ```
 
-- Shell hiện hành giữ rail/bottom bar, brand, primary tabs và target 48/56 CSS px. Hai
-  nhóm link URL có nhãn nav riêng và `aria-current`. Phạm vi dùng nút/link tonal, khác
+- Delta #717: browse giữ header, brand và hàng chế độ; Search thay chúng bằng dock rộng
+  cùng trục nội dung, không giữ launcher hay hàng browse khi tìm. Shell giữ rail/bottom bar
+  theo host và target 48/56 CSS px. Nhóm link URL có nhãn nav riêng và `aria-current`. Phạm vi dùng nút/link tonal, khác
   thanh chế độ gạch dưới. Khi thiếu chỗ, nhóm xuống hàng, không giữ nhãn một dòng
   bằng cách co chữ. Trên Compact, dock dùng Back và X, bottom bar ẩn khi mở. Tablet
   và desktop giữ shell đang có. Màu sáng/tối dùng token on-surface/primary-container
@@ -80,7 +82,8 @@ Hồ sơ
 - Native GET và điều hướng hydrate cùng dùng URL. `search=all|works|authors`
   ổn định qua reload và Back/Forward. `mode=authors` cũ mở phạm vi Tác giả. URL
   `q` cũ giữ kết quả tác phẩm. Chuyển phạm vi giữ q/tag, bỏ cursor. Provider tác giả
-  chỉ nhận q/cursor của mình. Query đã gửi sống ở URL và chữ đang gõ sống ở ô nhập.
+  chỉ nhận q/cursor của mình; thẻ chỉ lọc tác phẩm, kể cả trong Tất cả, và không
+  hiển thị như bộ lọc tác giả. Query đã gửi sống ở URL và chữ đang gõ sống ở ô nhập.
   Enter trong composition giữ chữ Việt. Submit ngoài composition đưa focus tới
   kết quả nếu người dùng chưa chuyển focus/caret. Back/Escape trong dock trả focus
   nút tìm. Reader trở về đúng URL công khai và anchor. Hai resource URL-keyed

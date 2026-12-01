@@ -45,9 +45,12 @@ fn SearchFixture() -> impl IntoView {
     let q = RwSignal::new("mưa".to_owned());
     let author_error = RwSignal::new(true);
     view! {
-        <Heading level=HeadingLevel::H1 role=TypeRole::Headline>"Khám phá"</Heading>
-        <SearchField id="rep-fixture-query" label="Tìm tác phẩm hoặc tác giả" name="q"
-            variant=SearchVariant::Bar value=q on_input=move |input: vink_ui::TextInput| q.set(input.value) />
+        <h1 class="vk-ui-visually-hidden">"Tìm kiếm"</h1>
+        <div class="vk-rep-preview__search">
+            <SearchField id="rep-fixture-query" label="Tìm tác phẩm hoặc tác giả" name="q"
+                variant=SearchVariant::Bar value=q on_input=move |input: vink_ui::TextInput| q.set(input.value)
+                leading=|| view! { <span class="vk-ui-icon-button" aria-hidden="true"><Icon name=IconName::ArrowBack /></span> } />
+        </div>
         <div class="vk-rep-preview__choices" role="group" aria-label="Phạm vi tìm kiếm">
             { [("all", "Tất cả"), ("works", "Tác phẩm"), ("authors", "Tác giả")].into_iter().map(|(id, label)| view! {
                 <button type="button" class=ButtonVariant::Tonal.classes()

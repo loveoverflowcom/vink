@@ -7,11 +7,11 @@ import { authorFixtureSql } from './author-fixtures.mjs';
 
 const MODE = '/?search=authors';
 const SEARCH = '/api/v1/authors';
-const INPUT = '#author-search-query';
+const INPUT = '#public-query';
 const HEADING = '#author-search-results-heading';
 const NOTE = '#author-search-note';
 const EMPTY = '#author-search-empty';
-const CLEAR = '#author-search-query-clear';
+const CLEAR = '#clear-public-search';
 const ERROR = '#author-search-error';
 const LOADING = '#author-search-loading';
 const NOTICE = '#author-search-notice';
@@ -107,12 +107,12 @@ async function discoveryModeStability(page, base, check) {
       { name: 'prefers-reduced-motion', value: 'reduce' },
     ] });
     await page.eval(`window.discoverySnapshot = {
-      header: ${q('#explore > header')}, modes: ${q('.vk-explore-modes')},
+      field: ${q(INPUT)},
       scopes: ${q('.vk-search-scopes')}, origin: performance.timeOrigin,
     }`);
     const stable = async label => check(await page.eval(`(() => {
       const b = window.discoverySnapshot;
-      return b.header === ${q('#explore > header')} && b.modes === ${q('.vk-explore-modes')}
+      return b.field === ${q(INPUT)} && !${q('#open-public-search, .vk-explore-modes')}
         && b.scopes === ${q('.vk-search-scopes')} && b.origin === performance.timeOrigin
         && document.documentElement.scrollWidth <= innerWidth + 1;
     })()`), `#677 ${width}px/${scale}% ${label} keeps the shell and scope navigation stable`);
@@ -124,11 +124,17 @@ async function discoveryModeStability(page, base, check) {
     const release = await intercept(page, base + SEARCH + '*', params => held.push(params.requestId));
     try {
       await page.key('Enter');
-      await page.waitFor(`${selected(authors)} && ${q(LOADING)}`, 'Authors selected while its response is pending');
+      try {
+        await page.waitFor(`${selected(authors)} && ${q(LOADING)}`, 'Authors selected while its response is pending');
+      } catch (error) {
+        const state = await page.eval(`({url: location.href, selected: ${selected(authors)}, loading: !!${q(LOADING)}, rows: ${HAS_ROWS}, active: document.activeElement?.id, input: !!${q(INPUT)}})`);
+        process.stderr.write('#717 held Authors timeout ' + JSON.stringify({width, scale, held: held.length, ...state}) + '\n');
+        throw error;
+      }
       await stable('Authors loading');
       if (width === 390) {
         await page.capture('discover-shell-authors-loading-' + scale, {
-          requiredTargets: ['#explore-heading h1', '.vk-brand', authors, LOADING],
+          requiredTargets: [INPUT, authors, LOADING],
         });
       }
       await page.eval(`${q(works)}.focus()`);
@@ -618,6 +624,19 @@ export async function authorSearch(page, { args, check, openPage, textContrast }
       && document.querySelectorAll('.vk-explore-modes a').length === 1
       && ${q('#explore-mode-works[aria-current="page"]')} && !(${HYDRATED})`),
       '#677 guest SSR exposes only Tất cả with Reputation disabled');
+    check(await page.eval(`document.querySelectorAll('#open-public-search').length === 1
+      && ${q('#open-public-search')}?.getClientRects().length > 0 && !${q('[role=search]')}`),
+      '#717 bare SSR root exposes one usable Search entry');
+    await page.eval(`${q('#open-public-search')}.focus()`);
+    await enter(page);
+    await page.waitFor(`${q('#search-scope-authors')} && !(${HYDRATED})`, 'native Search entry opens canonical server mode');
+    await page.eval(`${q('#search-scope-authors')}.focus()`);
+    await enter(page);
+    await page.waitFor(`${q(INPUT)} && new URL(location.href).searchParams.get('search') === 'authors'`, 'native keyboard selects Authors');
+    await fill(page, INPUT, pen);
+    await enter(page);
+    await page.waitFor(`new URL(location.href).searchParams.get('search') === 'authors' && new URL(location.href).searchParams.get('q') === ${JSON.stringify(pen)} && ${HAS_ROWS} === 12`, 'native root entry submits canonical author GET');
+    check(await page.eval(`!(${HYDRATED}) && ${q('#author-search-more')}?.href.includes('cursor=')`), '#717 root keyboard journey works without hydration');
     await page.goto(base + '/?mode=following');
     check(await page.eval(`location.search === '?mode=following'
       && ${q('#explore-mode-works[aria-current="page"]')} && !${q('#explore-mode-following')}
@@ -637,6 +656,22 @@ export async function authorSearch(page, { args, check, openPage, textContrast }
     await page.send('Network.setBlockedURLs', { urls: [] });
   }
 
+  // The native launcher is the same element after a delayed bootstrap; hydration must not steal focus.
+  const delayedBootstrap = [];
+  const releaseBootstrap = await intercept(page, base + '/pkg/vink.js*', params => delayedBootstrap.push(params.requestId));
+  try {
+    await page.send('Page.navigate', {url: base + '/'});
+    await page.waitFor(`${q('#open-public-search')} && !(${HYDRATED})`, '#717 root before delayed hydration');
+    const deadline = Date.now() + 10000;
+    while (!delayedBootstrap.length && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 20));
+    check(delayedBootstrap.length > 0, '#717 bootstrap actually held');
+    await page.eval(`window.nativeSearchEntry = ${q('#open-public-search')}; nativeSearchEntry.focus()`);
+  } finally {
+    await releaseBootstrap();
+  }
+  await page.waitFor(HYDRATED, '#717 root after delayed hydration');
+  check(await page.eval(`nativeSearchEntry === ${q('#open-public-search')} && document.activeElement === nativeSearchEntry`),
+    '#717 delayed hydration retains native launcher and focus');
   await page.goto(base + MODE);
   await page.waitFor(HYDRATED, 'hydrate Author search before legacy history check');
   await page.eval("history.replaceState({...history.state, unrelated:'kept', vinkProfileReturn:{source:location.pathname + location.search, id:42, cursor:'old'}}, '')");
@@ -656,8 +691,7 @@ export async function authorSearch(page, { args, check, openPage, textContrast }
   await page.waitFor(HYDRATED, 'Khám phá is interactive');
   await page.click('#open-public-search');
   await page.waitFor(q(entry), 'Authors is reachable in the Search dock');
-  check(await page.eval(`${q('#explore-mode-works')}.parentElement !== ${q(entry)}.parentElement
-    && !${q('#explore-mode-following')}`), 'guest modes and Search scopes use separate navigation');
+  check(await page.eval(`!${q('.vk-explore-modes, #open-public-search')} && !!${q(entry)}`), 'guest Search replaces browse navigation');
   await page.click(entry);
   await page.waitFor(`${HYDRATED} && ${HAS_ROWS} === 12`, 'guest author suggestions');
   presentation(await page.eval(`${hasCopy(HEADING, COPY.suggestions)}
@@ -676,13 +710,12 @@ export async function authorSearch(page, { args, check, openPage, textContrast }
   await page.viewport(1280);
   await page.eval("delete document.documentElement.dataset.theme");
   const guest = await fetch(base + SEARCH + '?q=' + encodeURIComponent(pen)).then(r => r.text());
-  await page.click('#open-public-search');
-  await page.waitFor(`document.activeElement === ${q(INPUT)}`, 'author search launcher focuses its field');
   await page.eval(`${q(INPUT)}.focus()`);
+  await page.waitFor(`document.activeElement === ${q(INPUT)}`, 'author search field receives focus');
   await page.send('Input.imeSetComposition', { text: 'Đặng', selectionStart: 4, selectionEnd: 4 });
   await page.eval(`${q(INPUT)}.dispatchEvent(new KeyboardEvent('keydown', {
     key: 'Enter', isComposing: true, bubbles: true, cancelable: true
-  })); ${q('#author-search')}.requestSubmit()`);
+  })); ${q('#public-search')}.requestSubmit()`);
   check(await page.eval(`!new URL(location.href).searchParams.has('q') && ${HAS_ROWS} === 12`),
     'IME keeps the current view and ignores submit before commit');
   await page.send('Input.insertText', { text: pen });
@@ -957,6 +990,8 @@ export async function authorSearch(page, { args, check, openPage, textContrast }
     geometry: rowGeometry, interactions: rowInteractions, ax: nodes.filter(node => ['list', 'listitem', 'link', 'button'].includes(node.role?.value)),
   }, null, 2));
   await page.viewport(1280);
+  await page.click('#close-public-search');
+  await page.waitFor(q('#explore-mode-following'), 'browse modes return after closing Search');
   await page.click('#explore-mode-following');
   const emptyFeedLink = '[data-feed-state=no-follows] a[href="/?search=authors"]';
   await page.waitFor(q(emptyFeedLink), 'empty Following Feed offers author search');

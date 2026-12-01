@@ -12,7 +12,7 @@ use crate::discovery::{
     requested_slug, tag_href,
 };
 use crate::public_reads;
-use crate::ui::search_dock::{SearchDockBack, SearchDockLauncher};
+use crate::ui::search_dock::SearchDockBack;
 use crate::ui::{
     adapters,
     empty_state::{EmptyArtwork, EmptyState},
@@ -49,7 +49,7 @@ fn focus_submitted_results(data: &leptos::web_sys::FormData, scope: SearchScope)
     {
         use wasm_bindgen::JsCast;
         let (input_id, target_id) = match scope {
-            SearchScope::Authors => ("author-search-query", "author-search-results-heading"),
+            SearchScope::Authors => ("public-query", "author-search-results-heading"),
             SearchScope::All | SearchScope::Works => ("public-query", "community-stream"),
         };
         let path = window().location().pathname().ok();
@@ -343,9 +343,8 @@ fn DiscoverShell(context: Memo<ExploreContext>, access: Memo<FollowingAccess>) -
     {
         let guard = expect_context::<crate::navigation::NavigationGuard>();
         let registration = guard.set_overlay(move |reason| {
-            if reason == vink_ui::CloseReason::Navigate {
-                browse_scroll_y.set(None);
-            }
+            // Keep the saved browse position through in-page scope links; leaving the
+            // route disposes this shell and its signal.
             if reason == vink_ui::CloseReason::Back
                 && search_open.get_untracked()
                 && let Ok(href) = window().location().href()
@@ -389,11 +388,7 @@ fn DiscoverShell(context: Memo<ExploreContext>, access: Memo<FollowingAccess>) -
                 }
                 request_animation_frame(move || {
                     if search_open.try_get_untracked() == Some(true) {
-                        focus_no_scroll(if authored.get_untracked() {
-                            "author-search-query"
-                        } else {
-                            "public-query"
-                        });
+                        focus_no_scroll("public-query");
                     }
                 });
             }
@@ -441,11 +436,7 @@ fn DiscoverShell(context: Memo<ExploreContext>, access: Memo<FollowingAccess>) -
             } else if next.scope == Some(SearchScope::Authors) {
                 author_refresh.update(|generation| *generation += 1);
             }
-            focus_recovery(if next.scope == Some(SearchScope::Authors) {
-                "author-search-query"
-            } else {
-                "public-query"
-            });
+            focus_recovery("public-query");
         }
     });
 
@@ -511,28 +502,45 @@ fn DiscoverShell(context: Memo<ExploreContext>, access: Memo<FollowingAccess>) -
             }
             data-enhanced=move || enhanced.get().to_string()
             data-search=move || if search_open.get() { "open" } else { "closed" }>
-            <header class=EXPLORE_TOP_CLASS>
-                <div id="explore-heading" class=EXPLORE_HEADING_CLASS>
-                    <h1 class="vk-ui-heading vk-ui-type-page-title">"Khám phá"</h1>
+            <Show when=move || !search_open.get()>
+                <header class=EXPLORE_TOP_CLASS>
+                    <div id="explore-heading" class=EXPLORE_HEADING_CLASS>
+                        <h1 class="vk-ui-heading vk-ui-type-page-title">"Khám phá"</h1>
+                    </div>
+                    <div class=DISCOVERY_TOOLBAR_CLASS>
+                        <a id="open-public-search" class="vk-ui-icon-button" data-state="enabled"
+                            aria-label="Tìm tác phẩm hoặc tác giả" aria-expanded="false"
+                            href=move || context.with(|ctx| ctx.search_in(SearchScope::All).href(None))
+                            on:click=move |event: leptos::ev::MouseEvent| {
+                                if enhanced.get_untracked() && event.button() == 0 && !event.ctrl_key()
+                                    && !event.meta_key() && !event.shift_key() && !event.alt_key()
+                                {
+                                    event.prevent_default();
+                                    open_search.run(());
+                                }
+                            }><Icon name=IconName::Search /></a>
+                        <ExploreBrand />
+                    </div>
+                </header>
+                <div class="vk-discovery-mode-row">
+                    <ExploreModes mode access />
+                    <For each=move || [content.get()].into_iter().filter(|ctx| ctx.mode == ExploreMode::Works)
+                        key=|ctx| ctx.href(None) children=move |ctx| view! { <DiscoveryFilters context=ctx search_open /> } />
                 </div>
-                <div class=DISCOVERY_TOOLBAR_CLASS>
-                    <SearchDockLauncher id="open-public-search"
-                        label="Tìm tác phẩm hoặc tác giả" expanded=Signal::from(search_open) on_press=open_search />
-                    <ExploreBrand />
+            </Show>
+            <Show when=move || search_open.get()>
+                <div id="discovery-search-dock">
+                    <h1 class="vk-ui-visually-hidden">"Tìm kiếm"</h1>
+                    <DiscoverySearch context authors=authored dock=search_dock />
+                    <div class="vk-discovery-search-navigation">
+                        <SearchScopes context search_open browse_scroll_y />
+                        <For each=move || [context.get()].into_iter().filter(|ctx| {
+                                ctx.mode == ExploreMode::Works && ctx.scope != Some(SearchScope::Authors)
+                            }) key=|ctx| ctx.href(None)
+                            children=move |ctx| view! { <DiscoveryFilters context=ctx search_open search_mode=true /> } />
+                    </div>
                 </div>
-            </header>
-            <div class="vk-discovery-mode-row">
-                <ExploreModes mode access />
-                <For each=move || [content.get()].into_iter().filter(|ctx| {
-                        ctx.mode == ExploreMode::Works && ctx.scope != Some(SearchScope::Authors)
-                    })
-                    key=|ctx| ctx.href(None) children=move |ctx| view! { <DiscoveryFilters context=ctx search_open /> } />
-            </div>
-            <div id="discovery-search-dock">
-                <For each=move || [authored.get()] key=Clone::clone
-                    children=move |authors| view! { <DiscoverySearch context authors dock=search_dock /> } />
-                <SearchScopes context search_open />
-            </div>
+            </Show>
             // Each URL owns its independent reads. A result from a dropped URL
             // has no mounted panel or focus intent to update.
             <For each=move || [content.get()] key=|context| context.href(None)
@@ -578,7 +586,12 @@ fn DiscoveryContent(context: ExploreContext, author_refresh: RwSignal<u64>) -> A
 }
 
 #[component]
-fn SearchScopes(context: Memo<ExploreContext>, search_open: Memo<bool>) -> impl IntoView {
+fn SearchScopes(
+    context: Memo<ExploreContext>,
+    search_open: Memo<bool>,
+    browse_scroll_y: RwSignal<Option<f64>>,
+) -> impl IntoView {
+    let navigate = leptos_router::hooks::use_navigate();
     let links = [
         (SearchScope::All, "Tất cả"),
         (SearchScope::Works, "Tác phẩm"),
@@ -586,9 +599,24 @@ fn SearchScopes(context: Memo<ExploreContext>, search_open: Memo<bool>) -> impl 
     ];
     view! {
         <nav class="vk-search-scopes" aria-label="Phạm vi tìm kiếm">
-            {links.into_iter().map(|(scope, label)| view! {
+            {links.into_iter().map(move |(scope, label)| {
+                let navigate = navigate.clone();
+                view! {
                 <a class=ButtonVariant::Tonal.classes() id=format!("search-scope-{}", scope.param())
                     href=move || context.with(|context| context.search_in(scope).href(None))
+                    on:click=move |event: leptos::ev::MouseEvent| {
+                        if event.button() == 0 && !event.ctrl_key() && !event.meta_key()
+                            && !event.shift_key() && !event.alt_key() && is_mobile_search()
+                            && browse_scroll_y.get_untracked().is_some()
+                            && context.with_untracked(|page| page.query.q.trim().is_empty())
+                        {
+                            event.prevent_default();
+                            let href = context.with_untracked(|page| page.search_in(scope).href(None));
+                            navigate(&href, leptos_router::NavigateOptions {
+                                replace: true, scroll: false, ..Default::default()
+                            });
+                        }
+                    }
                     aria-current=move || {
                         let active = context.with(|context| context.scope.unwrap_or(
                             if search_open.get() { SearchScope::Works } else { SearchScope::All }
@@ -597,7 +625,7 @@ fn SearchScopes(context: Memo<ExploreContext>, search_open: Memo<bool>) -> impl 
                     }>
                     {label}
                 </a>
-            }).collect_view()}
+            }}).collect_view()}
         </nav>
     }
 }
@@ -740,7 +768,7 @@ struct SearchDock {
 #[component]
 fn DiscoverySearch(
     context: Memo<ExploreContext>,
-    #[prop(optional)] authors: bool,
+    #[prop(optional)] authors: Option<Memo<bool>>,
     #[prop(optional)] dock: Option<SearchDock>,
 ) -> impl IntoView {
     let is_tag = context.with_untracked(|context| context.tag_page.is_some());
@@ -818,7 +846,10 @@ fn DiscoverySearch(
             scope.get_untracked()
         };
         focus_submitted_results(&data, selected);
-        if authors && next.query.q == q && next.query.cursor.is_none() {
+        if authors.is_some_and(|authors| authors.get_untracked())
+            && next.query.q == q
+            && next.query.cursor.is_none()
+        {
             if let Some(dock) = dock {
                 dock.author_refresh.update(|generation| *generation += 1);
             }
@@ -839,7 +870,7 @@ fn DiscoverySearch(
     };
     view! {
         <form method="get" action=action on:submit=submit role="search"
-            id=if authors { "author-search" } else { "public-search" }
+            id="public-search"
             class="vk-public-search [min-inline-size:0] [max-inline-size:none]">
             {(!is_tag).then(|| view! {
                 <HiddenField name="search" value=Signal::derive(move || scope.get().param().to_owned()) />
@@ -850,10 +881,10 @@ fn DiscoverySearch(
             {move || hidden_tags.get().into_iter().map(|tag| view! {
                 <HiddenField name="tag" value=Signal::stored(tag) />
             }).collect_view()}
-            <SearchField id=if authors { "author-search-query" } else { "public-query" }
-                label=if authors { "Tìm bút danh hoặc @handle" } else if is_tag { "Tìm trong thẻ" } else { "Tìm tác phẩm hoặc tác giả" }
-                placeholder=if authors { "Bút danh hoặc @handle" } else if is_tag { "Tìm trong thẻ" } else { "Tìm tác phẩm hoặc tác giả" }
-                compact_placeholder=if authors { "Tìm tác giả" } else if is_tag { "Tìm trong thẻ" } else { "Tìm kiếm" }
+            <SearchField id="public-query"
+                label=if is_tag { "Tìm trong thẻ" } else { "Tìm tác phẩm hoặc tác giả" }
+                placeholder=if is_tag { "Tìm trong thẻ" } else { "Tìm tác phẩm hoặc tác giả" }
+                compact_placeholder=if is_tag { "Tìm trong thẻ" } else { "Tìm kiếm" }
                 name="q"
                 variant=SearchVariant::Bar
                 value=buffer on_input=move |input: vink_ui::TextInput| buffer.set(input.value)
@@ -862,14 +893,23 @@ fn DiscoverySearch(
                 })
                 clear_href=without_query
                 clear_available=Signal::derive(move || context.with(|context| !context.query.q.is_empty()))
-                clear_id=if authors { "author-search-query-clear" } else { "clear-public-search" }
+                clear_id="clear-public-search"
                 on_clear=clear />
         </form>
     }
 }
 
 #[component]
-fn DiscoveryFilters(context: ExploreContext, search_open: Memo<bool>) -> impl IntoView {
+fn DiscoveryFilters(
+    context: ExploreContext,
+    search_open: Memo<bool>,
+    #[prop(optional)] search_mode: bool,
+) -> impl IntoView {
+    let trigger_id = if search_mode {
+        "edit-search-tags"
+    } else {
+        "open-tag-filters"
+    };
     let context = StoredValue::new(context);
     let catalog = api::catalog_resource();
     let open = RwSignal::new(false);
@@ -881,7 +921,7 @@ fn DiscoveryFilters(context: ExploreContext, search_open: Memo<bool>) -> impl In
     let dismiss_picker = move || {
         dismiss();
         #[cfg(feature = "browser")]
-        if document().get_element_by_id("open-tag-filters").is_none() {
+        if document().get_element_by_id(trigger_id).is_none() {
             focus_recovery(if search_open.get_untracked() {
                 "public-query"
             } else {
@@ -915,7 +955,7 @@ fn DiscoveryFilters(context: ExploreContext, search_open: Memo<bool>) -> impl In
         }>
             <Show when=move || catalog.map(|result| !matches!(result, Ok(list) if list.tags.is_empty())).unwrap_or(false)>
                 <span class="vk-tag-launcher">
-                    <IconButton id="open-tag-filters" icon=IconName::FilterList label="Lọc thẻ"
+                    <IconButton id=trigger_id icon=IconName::FilterList label=if search_mode { "Lọc thẻ tìm kiếm" } else { "Lọc thẻ" }
                         controls="tag-picker" expanded=Signal::from(open) on_press=move |_| open.set(true) />
                 </span>
             </Show>
