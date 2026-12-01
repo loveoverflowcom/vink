@@ -506,7 +506,8 @@ export async function workViewsE2E(_rootPage, { cdp, openPage, args, check }) {
           const description = document.querySelector('#draft-privacy-description');
           return !document.querySelector('#views-explainer-trigger, #views-explainer') &&
             region?.getAttribute('aria-describedby')?.split(' ').includes(description?.id) &&
-            ['5 giây', '24 giờ', 'Khách', 'tự xem', 'JavaScript'].every(term => description?.textContent.includes(term));
+            description?.textContent.includes('Lượt xem cho biết') &&
+            !['5 giây', '24 giờ'].some(term => description.textContent.includes(term));
         })()`),
         '#706 views explanation is a shared semantic description without an explainer control',
       );

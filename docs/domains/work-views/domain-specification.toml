@@ -12,13 +12,13 @@ context = "../../product/requirements.md#17-lượt-xem-tác-phẩm-work-views"
 id = "VIEW-01"
 title = "Khi nào một lần mở bài được tính"
 source_note = "P-01 B + delta 25/11"
-statement = "Một lượt được cộng khi thân bài công khai đã hiện sau thao tác mở hợp lệ **và** hiển thị ở tab foreground/visible tối thiểu **ngưỡng cấu hình dùng chung mặc định 5 giây (`5.000 ms`)** (đồng hồ monotonic, cộng dồn trong cùng lần mở, tạm dừng khi tab ẩn, tiếp tục khi hiện; hủy/reset khi rời trang/unmount, đổi tác phẩm/revision thực sự, bài mất công khai hoặc đổi authority phiên đọc; đúng ngưỡng phát một ứng viên, dưới ngưỡng không gửi; không tính SSR HTML, hydration, tải trang, prefetch/prerender, re-render hay refresh nền; không yêu cầu đọc hết, cuộn hay bấm thêm). Bấm rồi hủy, tải lỗi và trang thay thế (trang ẩn PUB-07, trang rút `O-17@r2`, kể cả HTTP 200) đều không cộng. Tab mở nền chờ foreground và đủ ngưỡng (`OQ-3B`); trang ẩn/rút tự công khai lại do cập nhật nền không tự đếm mà cần mở mới (`OQ-3A`). Tên hiển thị là “Lượt xem”; không phải số người duy nhất hay số người đọc hết. Ngưỡng phải tách vào một nguồn cấu hình/constant dùng chung cho timer, mô tả ngữ nghĩa và test."
+statement = "Một lượt được cộng khi thân bài công khai đã hiện sau thao tác mở hợp lệ **và** hiển thị ở tab foreground/visible tối thiểu **ngưỡng cấu hình dùng chung mặc định 5 giây (`5.000 ms`)** (đồng hồ monotonic, cộng dồn trong cùng lần mở, tạm dừng khi tab ẩn, tiếp tục khi hiện; hủy/reset khi rời trang/unmount, đổi tác phẩm/revision thực sự, bài mất công khai hoặc đổi authority phiên đọc; đúng ngưỡng phát một ứng viên, dưới ngưỡng không gửi; không tính SSR HTML, hydration, tải trang, prefetch/prerender, re-render hay refresh nền; không yêu cầu đọc hết, cuộn hay bấm thêm). Bấm rồi hủy, tải lỗi và trang thay thế (trang ẩn PUB-07, trang rút `O-17@r2`, kể cả HTTP 200) đều không cộng. Tab mở nền chờ foreground và đủ ngưỡng (`OQ-3B`); trang ẩn/rút tự công khai lại do cập nhật nền không tự đếm mà cần mở mới (`OQ-3A`). Tên hiển thị là “Lượt xem”; không phải số người duy nhất hay số người đọc hết. Ngưỡng phải tách vào một nguồn cấu hình/constant dùng chung cho timer và test; mô tả ngữ nghĩa không nêu thông số đếm."
 
 [[section.requirement]]
 id = "VIEW-02"
 title = "Những cách mở trang đọc hợp lệ"
 source_note = "P-02 B"
-statement = "Link nội bộ, URL trực tiếp, link chia sẻ và tab mới đều tính khi thỏa VIEW-01; mở bằng chuột, chạm hay Enter đều như nhau. Hover, prefetch, prerender và bot tạo bản xem trước link không tính. Trình duyệt tắt JavaScript không được đếm, và giới hạn này được ghi rõ trong mô tả ngữ nghĩa dành cho tác giả."
+statement = "Link nội bộ, URL trực tiếp, link chia sẻ và tab mới đều tính khi thỏa VIEW-01; mở bằng chuột, chạm hay Enter đều như nhau. Hover, prefetch, prerender và bot tạo bản xem trước link không tính. Trình duyệt tắt JavaScript không được đếm."
 
 [[section.requirement]]
 id = "VIEW-03"
@@ -79,7 +79,7 @@ statement = "Chỉ lưu tổng theo tác phẩm, tổng theo ngày theo tác ph�
 id = "VIEW-12"
 title = "Hiển thị và giải thích số lượt"
 source_note = "UX-01..10 + D-01/D-02"
-statement = "Chưa có số hoặc đọc số lỗi hiển thị “—” kèm lý do, khác với “0” thật (theo mẫu của `VDR-AUTHOR-WORK-FEEDBACK`). Số định dạng đầy đủ kiểu Việt (`1.234`), icon mắt Material Symbols (`visibility`), đặt cuối trong **Thấm → Nhận xét → Lượt xem**, giao diện trung tính R4/Tailwind. Mô tả ngữ nghĩa không hiển thị gắn một lần với vùng danh sách giải thích ngưỡng cấu hình hiện hành (lấy từ cùng nguồn cấu hình), cửa sổ 24 giờ, khách theo trình duyệt, tự xem và trình duyệt tắt JavaScript; không có màn, tooltip hay tab stop riêng; nhãn “Tính từ dd/mm/yyyy” theo `Asia/Ho_Chi_Minh`. Cập nhật khi tải lại/làm mới (không realtime, không polling, không biểu đồ/dashboard, không thông báo)."
+statement = "Chưa có số hoặc đọc số lỗi hiển thị “—” kèm lý do, khác với “0” thật (theo mẫu của `VDR-AUTHOR-WORK-FEEDBACK`). Số định dạng đầy đủ kiểu Việt (`1.234`), icon mắt Material Symbols (`visibility`), đặt cuối trong **Thấm → Nhận xét → Lượt xem**, giao diện trung tính R4/Tailwind. Mô tả ngữ nghĩa không hiển thị gắn một lần với vùng danh sách nêu ý nghĩa mà không nêu công thức hay thông số đếm; không có màn, tooltip hay tab stop riêng; nhãn “Tính từ dd/mm/yyyy” theo `Asia/Ho_Chi_Minh`. Cập nhật khi tải lại/làm mới (không realtime, không polling, không biểu đồ/dashboard, không thông báo)."
 
 [[implementation]]
 requirement_id = "VIEW-01"
@@ -151,7 +151,7 @@ limitations = "Ba loại dữ liệu; cửa sổ và receipt xóa sau 24 giờ (
 requirement_id = "VIEW-12"
 implemented_scope = "Trạng thái dữ liệu: `persistence-api` (`views.state`, #342). UI + copy: `web` (#514); delta semantics #706"
 issue_ownership = "#342 (dữ liệu), #514 (hiển thị & UX-01..10)"
-limitations = "Mô tả ngữ nghĩa `UX-07` dùng ngưỡng từ cùng nguồn `vink-work-view-policy`; không có màn giải thích riêng."
+limitations = "Mô tả ngữ nghĩa `UX-07` không nêu công thức hay thông số đếm; không có màn giải thích riêng."
 
 [[decision_reading]]
 revision = "VDR-WORK-VIEWS@r1"
@@ -167,6 +167,6 @@ explanation = "Delta bổ sung thời gian thân bài hiện ở tab trước. N
 
 [[decision_reading]]
 revision = "VDR-WORK-VIEWS@r3"
-payload_sha256 = "9e6767e71ac9037fa7f9c0eb018f8d9c4ba7621231f51642d24b2f3d269d39b2"
+payload_sha256 = "58904edf68111612fc133b15623761971b54c3e3e8249ed094fa9d1c573ad9b9"
 requirement_id = "VIEW-12"
 explanation = "Delta #706 chuyển giải thích sang mô tả ngữ nghĩa một lần và bỏ màn riêng; proposal PENDING, không thay signoff r1."

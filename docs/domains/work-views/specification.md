@@ -100,7 +100,7 @@ và `OQ-1..4`.
 | VIEW-09 | P-09 A | **A** | Bắt đầu từ ngày bật. Bài đăng trước mốc (`counted_since != null`) có nhãn “Tính từ dd/mm/yyyy” theo `Asia/Ho_Chi_Minh`. Không backfill. | Chưa từng có nguồn ([#214](https://github.com/loveoverflowcom/vink/issues/214) loại tracking). Không suy từ Thấm/Nhận xét hay log truy cập. |
 | VIEW-10 | P-10 A | **A** | Số tham khảo; kỳ vọng tác giả thấy trong khoảng 1 phút, không phải SLA. Khi đủ ngưỡng, gửi một mã UUIDv7 và retry hữu hạn trong tab cùng mã sự kiện. | Đóng tab hoặc offline có thể mất lượt; không bao giờ cộng trùng. Lỗi thống kê không bao giờ cản người đọc. |
 | VIEW-11 | P-11 B + OQ-2 | **B** | Tổng/tác phẩm, tổng theo ngày/tác phẩm (không theo người, chưa có biểu đồ), mã chống trùng và biên nhận đã băm tự xóa khi hết cửa sổ. Xóa tác phẩm hoặc tài khoản thì xóa số liệu (kích hoạt ở PR đầu tiên có route xóa, OQ-2). | Không áp tuổi 180 ngày của Notifications. Tách khỏi `O-08` purge vật lý. |
-| VIEW-12 | UX-01..10 + D-01/D-02 | **Chốt 25/11** | Chưa có hoặc lỗi = “—” kèm lý do, khác “0” thật (`counted=0`, mẫu [VDR-AUTHOR-WORK-FEEDBACK@r1](../../decisions/proposals/publication/VDR-AUTHOR-WORK-FEEDBACK.r1.toml)). Định dạng đầy đủ `1.234`, icon mắt Material Symbols (`visibility`), đặt cuối trong **Thấm → Nhận xét → Lượt xem**, trung tính R4/Tailwind; mô tả ngữ nghĩa dùng đúng ngưỡng từ nguồn cấu hình chung + 24h + khách + tự xem/no-JS; cập nhật khi làm mới trang, không realtime/poll. | Chi tiết `UX-01..10` ở [§8](#8-trải-nghiệm-người-dùng-nghĩa-và-quy-ước-ux-0110). |
+| VIEW-12 | UX-01..10 + D-01/D-02 | **Chốt 25/11** | Chưa có hoặc lỗi = “—” kèm lý do, khác “0” thật (`counted=0`, mẫu [VDR-AUTHOR-WORK-FEEDBACK@r1](../../decisions/proposals/publication/VDR-AUTHOR-WORK-FEEDBACK.r1.toml)). Định dạng đầy đủ `1.234`, icon mắt Material Symbols (`visibility`), đặt cuối trong **Thấm → Nhận xét → Lượt xem**, trung tính R4/Tailwind; mô tả ngữ nghĩa nêu ý nghĩa, không nêu công thức đếm; cập nhật khi làm mới trang, không realtime/poll. | Chi tiết `UX-01..10` ở [§8](#8-trải-nghiệm-người-dùng-nghĩa-và-quy-ước-ux-0110). |
 
 ## 4. Quyết định bổ sung ngày 25/11/2026 (`OQ-1..OQ-4`, `D-01`/`D-02`)
 
@@ -221,7 +221,7 @@ của PRD §4). Giao diện Bàn viết (`#514`) triển khai theo [LayoutSpec L
   `never_public` / `unavailable` hiện “—” kèm lý do, không giả thành 0. Khi `counted_since != null`,
   hiện nhãn “Tính từ dd/mm/yyyy” theo `Asia/Ho_Chi_Minh`. Cập nhật khi tải lại/làm mới danh sách
   (không realtime, không polling tự động, không biểu đồ/dashboard, không thông báo).
-- **Giải thích độ phủ (`UX-07`, delta #706):** mô tả ngữ nghĩa không hiển thị gắn một lần với vùng danh sách. Nội dung dùng ngưỡng chung (`WORK_VIEW_MIN_VISIBLE_MS`), cửa sổ 24 giờ, khách theo trình duyệt, lượt tự xem và giới hạn no-JS. Không có nút, tooltip, màn riêng hay mô tả lặp trên từng hàng. `VDR-WORK-VIEWS@r3` là proposal PENDING; không thay signoff r1.
+- **Giải thích độ phủ (`UX-07`, delta #706):** mô tả ngữ nghĩa không hiển thị gắn một lần với vùng danh sách, nêu ý nghĩa không nêu công thức hay thông số đếm. Không có nút, tooltip, màn riêng hay mô tả lặp trên từng hàng. `VDR-WORK-VIEWS@r3` là proposal PENDING; không thay signoff r1.
 - **Không lộ công khai (`UX-08`, `UX-10`):** không số công khai ở Reader, Khám phá hay hồ sơ;
   không danh sách người xem; không đẩy sang Notifications, ranking hay CMP/native. Reader không thay
   đổi gì về giao diện hay trạng thái chờ: lỗi ghi lượt không hiện cho độc giả và không chặn mở, đọc,

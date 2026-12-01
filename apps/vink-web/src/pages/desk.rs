@@ -580,7 +580,7 @@ fn DeskWorks(scope: String, session: crate::account::Session) -> AnyView {
         <Show when=move || access_error.with(Option::is_none)>
             <section id="drafts" class="vk-drafts-region [min-inline-size:0]" aria-labelledby="draft-list-title" aria-describedby="draft-privacy-description">
                 <h2 id="draft-list-title" class="vk-ui-visually-hidden" tabindex="-1">"Tác phẩm của bạn"</h2>
-                <p id="draft-privacy-description" hidden>"Bản nháp và số liệu chỉ mình bạn xem được. Thấm và Nhận xét thuộc bản đang công khai. " {crate::work_view::views_explainer_lead_vi(vink_work_view_policy::WorkViewDurationPolicy::DEFAULT)} " Khách được tính theo trình duyệt; lượt tự xem khi đăng nhập và trình duyệt tắt JavaScript không được tính. Số cộng dồn theo tác phẩm và cập nhật khi tải lại danh sách."</p>
+                <p id="draft-privacy-description" hidden>"Bản nháp và số liệu chỉ mình bạn xem được. Thấm và Nhận xét thuộc bản đang công khai. " {crate::work_view::VIEWS_DESCRIPTION_VI} " Số cộng dồn theo tác phẩm và cập nhật khi tải lại danh sách."</p>
                 <div class="vk-desk-works gap-vk-3 [min-inline-size:0]" data-testid="draft-content"
                     aria-busy=move || if loading.get() { "true" } else { "false" }>
                     <Show when=move || applied.with(|q| !crate::draft_list::search_key(q).is_empty())>

@@ -161,12 +161,14 @@ export async function authorWorks(page, {args,check,DraftGate,sleep}) {
       const description = document.querySelector('#draft-privacy-description');
       return !document.querySelector('#views-explainer-trigger, #views-explainer') &&
         region?.getAttribute('aria-describedby') === description?.id &&
-        ['5 giây','24 giờ','trình duyệt','tự xem','JavaScript'].every(term => description.textContent.includes(term)) &&
+        description.textContent.includes('Lượt xem cho biết') &&
+        !['5 giây','24 giờ'].some(term => description.textContent.includes(term)) &&
         !description.checkVisibility();
     })()`), '#706 shared semantics replaces the visible explainer without an extra control');
     const ax = await page.send('Accessibility.getFullAXTree');
     const worksRegion = ax.nodes.find(node => node.role?.value === 'region' && node.name?.value === 'Tác phẩm của bạn');
-    check(['5 giây','24 giờ','JavaScript'].every(term => worksRegion?.description?.value.includes(term)),
+    check(worksRegion?.description?.value.includes('Lượt xem cho biết') &&
+      !['5 giây','24 giờ'].some(term => worksRegion.description.value.includes(term)),
       '#706 views semantics reaches the region accessibility description');
     await page.capture('author-works-semantics-1440-light-100',{boundary:'fabricated-author-summary-real-hydration',scenario:'#706-views-semantics'});
     await page.viewport(390);

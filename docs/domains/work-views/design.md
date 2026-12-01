@@ -46,7 +46,7 @@ Không thêm token màu mới vào `tokens.json`; chỉ thêm một icon chuẩn
 | Nhãn trạng thái | Icon 18px + chữ `13/500`, `radius.sm` (8px), padding `3px 10px 3px 8px`. Tone chọn lọc: **ok** (“Đã đăng”) `success-container`/`on-success-container`; **attn** (“Bản mới chờ duyệt”, “Bản mới cần người duyệt”) `secondary-container`/`on-secondary-container`; **bad** (“Bản mới không được duyệt”, “Đã ẩn”, “Đã gỡ”, “Đã xóa”) `error-container`/`on-error-container`; **quiet** (“Nháp”, “Chỉ mình tôi”, “Chưa có bản công khai”, “Có bản sửa”, “Chưa rõ”, “Chưa rõ bản mới”) không nền, `on-surface-variant`. Luôn có icon + chữ |
 | Số liệu | `type.label` 14/500 + `tabular-nums`, định dạng dấu chấm hàng nghìn kiểu Việt (`1.234`, `12.345`, `1.234.567`), icon `on-surface-variant` (20px cho nhận xét & `visibility-outline`, 22px cho `pen-flight`), gap icon–số 6px, giữa mục 20px |
 | Xem kiểm duyệt | `ButtonVariant::Tonal`, 48px, `radius.control-48`, icon `verified-user` (`secondary-container`/`on-secondary-container`), giữ đích và quyền R4.4/#477 |
-| Giải thích (`UX-07`, #706) | Mô tả ngữ nghĩa không hiển thị gắn một lần với vùng danh sách, đọc ngưỡng từ `WorkViewDurationPolicy::DEFAULT` và cửa sổ từ `VIEW_WINDOW_HOURS`; không có trigger hay sheet riêng. |
+| Giải thích (`UX-07`, #706) | Mô tả ngữ nghĩa không hiển thị gắn một lần với vùng danh sách, nêu ý nghĩa mà không nêu công thức hay thông số đếm; không có trigger hay sheet riêng. |
 
 ## 4. Ánh xạ `views.state`
 
