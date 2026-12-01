@@ -269,7 +269,7 @@ fn TooltipFallbackDialog(
     open: RwSignal<bool>,
 ) -> impl IntoView {
     view! {
-        <Dialog id=id open=open title=title context=text focus_title=true
+        <Dialog id=id open=open title=title context=text
             dismiss=DismissPolicy::EscapeAndOutside on_dismiss=move |_| open.set(false)
             actions=move || view! { <Button on_press=move |_| open.set(false)>"Đóng"</Button> } />
     }

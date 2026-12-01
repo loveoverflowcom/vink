@@ -402,6 +402,9 @@ export async function reputation(page, { args, check }) {
       await page.eval(`(() => { const r=document.querySelector('${help}').getBoundingClientRect(); const nav=document.querySelector('.vk-ui-bottom-nav').getBoundingClientRect(); const target=${JSON.stringify(placement)} === 'middle' ? innerHeight/2 : ${JSON.stringify(placement)} === 'lower' ? nav.top-r.height/2-4 : ${JSON.stringify(placement)} === 'top' ? 32 : ${JSON.stringify(placement)} === 'between' ? 84 : innerHeight-r.height/2-4; scrollBy({top:r.top+r.height/2-target,behavior:'instant'}); })()`);
       await page.eval('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
       if (placement === 'between') {
+        await page.eval(`document.querySelector('#profile-score-heading').focus({preventScroll:true})`);
+        await page.key('Tab');
+        check(await page.eval(`document.activeElement === document.querySelector('${help}') && !document.querySelector('#profile-an-help-dialog').open`), 'Tab reaches help without opening fallback');
         await page.waitFor(`document.activeElement === document.querySelector('${help}') && getComputedStyle(document.querySelector('${tooltip}')).visibility === 'hidden' && !document.querySelector('#profile-an-help-dialog').open`, 'between focus hides unplaceable tooltip without opening dialog');
         const initial = await page.eval(`(() => {const h=document.querySelector('${help}'),r=h.getBoundingClientRect(),v=document.querySelector('.vk-rep-score__value').getBoundingClientRect(),n=document.querySelector('.vk-ui-bottom-nav').getBoundingClientRect(),e=document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2);return {url:location.href,x:scrollX,y:scrollY,trigger:{top:r.top,bottom:r.bottom},score:{top:v.top,bottom:v.bottom,visible:v.top<n.top&&v.bottom>0},navTop:n.top,triggerHit:!!e&&(e===h||h.contains(e)),description:h.getAttribute('aria-describedby'),popup:h.getAttribute('aria-haspopup')};})()`);
         check(initial.triggerHit && !initial.description && initial.popup==='dialog', 'fallback focus leaves trigger hittable without duplicate description or automatic dialog');
@@ -418,7 +421,7 @@ export async function reputation(page, { args, check }) {
         await page.send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
         await page.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[touch]});await page.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
         await page.waitFor(`document.querySelector('#profile-an-help-dialog').open`, 'emulated touch activates fallback');
-        await page.key('Escape');await page.waitFor(`!document.querySelector('#profile-an-help-dialog').open && document.activeElement === document.querySelector('${help}')`, 'fallback touch closes and restores focus');
+        await page.click('#profile-an-help-dialog button');await page.waitFor(`!document.querySelector('#profile-an-help-dialog').open && document.activeElement === document.querySelector('${help}')`, 'fallback close button restores focus');
         await page.send('Emulation.setTouchEmulationEnabled',{enabled:false});
         await page.viewport(320,820);
         await page.eval('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
