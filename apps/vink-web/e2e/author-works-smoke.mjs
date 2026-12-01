@@ -170,6 +170,19 @@ export async function authorWorks(page, {args,check,DraftGate,sleep}) {
     check(worksRegion?.description?.value.includes('Lượt xem cho biết') &&
       !['5 giây','24 giờ'].some(term => worksRegion.description.value.includes(term)),
       '#706 views semantics reaches the region accessibility description');
+    const axById = new Map(ax.nodes.map(node => [node.nodeId, node]));
+    const {root: domRoot} = await page.send('DOM.getDocument');
+    for (const [index, expected] of [[0, ['1.234', 'lượt xem']], [2, ['0', 'lượt xem']], [3, ['Lượt xem:', 'Chưa bắt đầu thống kê']], [4, ['Lượt xem:', 'Chưa tải được']]]) {
+      const selector = `#draft-row-${works[index].work_id} [data-testid=author-work-views]`;
+      const {nodeId} = await page.send('DOM.querySelector', {nodeId:domRoot.nodeId, selector});
+      const {node} = await page.send('DOM.describeNode', {nodeId});
+      const root = ax.nodes.find(item => item.backendDOMNodeId === node.backendNodeId);
+      const names = [];
+      const visit = item => { if (!item) return; if (!item.ignored && item.name?.value) names.push(item.name.value); for (const child of item.childIds || []) visit(axById.get(child)); };
+      visit(root);
+      const text = names.join(' ');
+      check(root && expected.every(term => text.includes(term)), `#706 views metric ${index} exposes its count or state in Chrome AX: ${text}`);
+    }
     await page.capture('author-works-semantics-1440-light-100',{boundary:'fabricated-author-summary-real-hydration',scenario:'#706-views-semantics'});
     await page.viewport(390);
     await page.eval(`document.documentElement.dataset.theme='dark';document.documentElement.style.fontSize='100%'`);
