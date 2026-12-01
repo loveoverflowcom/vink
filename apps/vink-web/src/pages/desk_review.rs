@@ -1127,6 +1127,28 @@ mod tests {
     }
 
     #[test]
+    fn history_sorts_and_deduplicates_decisions_within_revision() {
+        let mut data = fixture();
+        data.appeals.clear();
+        let mut newest = data.decisions[0].clone();
+        newest.decision_version = 4;
+        let mut selected = newest.clone();
+        selected.decision_version = 2;
+        let mut middle = newest.clone();
+        middle.decision_version = 3;
+        data.state.revisions[0].decision_version = Some(4);
+        data.decisions = vec![selected, newest.clone(), middle, newest];
+        let groups = history_projection(&data, 0, Some(&data.decisions[0]));
+        assert_eq!(
+            groups,
+            vec![HistoryGroup {
+                revision: 0,
+                entries: vec![HistoryEntry::Decision(1), HistoryEntry::Decision(2)]
+            }]
+        );
+    }
+
+    #[test]
     fn appeal_actions_require_current_server_authority_and_no_existing_appeal() {
         let mut data = fixture();
         let revision = &mut data.state.revisions[0];
