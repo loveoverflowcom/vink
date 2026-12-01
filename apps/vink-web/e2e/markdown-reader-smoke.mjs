@@ -273,7 +273,13 @@ export async function markdownReader(page, { args, check, textContrast }) {
     await page.waitFor(`document.querySelector('#desk-review-content')?.innerText.includes('Một phiên bản khác của tác phẩm vẫn đang công khai.')`, '#706 r2 pending preserves r1 public pointer');
     const deskHistory = '#desk-review-content details.vk-review-history';
     await page.waitFor(`document.querySelector('${deskHistory} summary')`, '#706 earlier r1 decision has history');
+    const collapsedHistory = await collectElementAccessibility(page, `${deskHistory} summary`);
+    check(!collapsedHistory.ax.ignored && collapsedHistory.ax.name?.includes('Lịch sử kiểm duyệt') && collapsedHistory.ax.states.expanded === false,
+      '#706 Desk history exposes its name and collapsed state in Chrome AX');
     await page.click(`${deskHistory} summary`);
+    const expandedHistory = await collectElementAccessibility(page, `${deskHistory} summary`);
+    check(!expandedHistory.ax.ignored && expandedHistory.ax.states.expanded === true,
+      '#706 Desk history exposes expanded state in Chrome AX');
     check(await page.eval(`(() => { const h=document.querySelector('${deskHistory}'); return h.open && h.querySelectorAll('.vk-review-history__group').length === 1 && h.innerText.includes('Đã được duyệt') && h.innerText.includes('Đang công khai'); })()`),
       '#706 Desk history keeps the approved public r1 while r2 is pending');
     await page.key('Escape');

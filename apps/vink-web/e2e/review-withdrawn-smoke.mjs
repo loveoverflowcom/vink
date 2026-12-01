@@ -21,6 +21,14 @@ async function api(actor, path, init = {}) {
   return { status: response.status, cache: response.headers.get('cache-control'), body };
 }
 
+async function historyAX(page, selector) {
+  const {root} = await page.send('DOM.getDocument');
+  const {nodeId} = await page.send('DOM.querySelector', {nodeId:root.nodeId, selector});
+  const {nodes} = await page.send('Accessibility.getPartialAXTree', {nodeId, fetchRelatives:false});
+  const node = nodes.find(item => !item.ignored);
+  return {name:node?.name?.value, expanded:node?.properties?.find(property => property.name === 'expanded')?.value?.value};
+}
+
 export async function reviewWithdrawnPage(page, { args, check, openPage, captureMatrix }) {
   console.log('O-17@r2 review-withdrawn page (author + admin fixtures, real API):');
   const author = { base: args['author-base'] };
@@ -197,10 +205,16 @@ export async function reviewWithdrawnPage(page, { args, check, openPage, capture
   const historySelector = '#desk-review-content details.vk-review-history';
   check(await page.eval(`(() => { const d=document.querySelector('${historySelector}'); return d && !d.open && d.querySelector('summary').textContent.includes('Lịch sử kiểm duyệt') && d.querySelector('summary [data-icon="history"]'); })()`),
     '#706 newer decision is in a collapsed disclosure for the old exact target');
+  const collapsedAX = await historyAX(page, `${historySelector} summary`);
+  check(collapsedAX.name?.includes('Lịch sử kiểm duyệt') && collapsedAX.expanded === false,
+    '#706 exact history exposes its name and collapsed state in Chrome AX');
   const historyRequests = await page.eval(`performance.getEntriesByType('resource').filter(r => new URL(r.name).pathname.endsWith('/publication/review')).length`);
   await page.eval(`document.querySelector('${historySelector} summary').focus()`);
   await page.key('Enter');
   await page.waitFor(`document.querySelector('${historySelector}')?.open`, 'Enter expands history');
+  const expandedAX = await historyAX(page, `${historySelector} summary`);
+  check(expandedAX.name?.includes('Lịch sử kiểm duyệt') && expandedAX.expanded === true,
+    '#706 exact history exposes expanded state in Chrome AX');
   check(await page.eval(`document.querySelector('${historySelector}').innerText.includes('Đã được duyệt') && document.querySelector('${historySelector}').innerText.includes('Bản chụp lúc') && !document.querySelector('${historySelector} [id^="file-appeal"]')`),
     '#706 current newer decision remains visible without an unauthorized action');
   await page.capture('review-history-expanded');
@@ -218,6 +232,8 @@ export async function reviewWithdrawnPage(page, { args, check, openPage, capture
   await page.send('Emulation.setEmulatedMedia', {features:[]});
   await page.key('Space');
   await page.waitFor(`!document.querySelector('${historySelector}')?.open`, 'Space collapses history');
+  check((await historyAX(page, `${historySelector} summary`)).expanded === false,
+    '#706 exact history returns to collapsed state in Chrome AX');
   await page.eval(`document.querySelector('${historySelector} summary').scrollIntoView({block:'center'})`);
   const touch = await page.eval(`(() => { const r=document.querySelector('${historySelector} summary').getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2}; })()`);
   await page.send('Emulation.setTouchEmulationEnabled', {enabled:true,maxTouchPoints:1});
