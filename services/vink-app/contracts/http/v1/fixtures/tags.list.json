@@ -7,7 +7,8 @@
       "slug": "tản-văn",
       "description": "Văn xuôi ngắn viết từ trải nghiệm và cảm xúc riêng.",
       "status": "active",
-      "successor": null
+      "successor": null,
+      "parent": null
     },
     {
       "tag_id": "a0000000-0000-4000-8000-000000000002",
@@ -16,7 +17,8 @@
       "slug": "thơ",
       "description": null,
       "status": "active",
-      "successor": null
+      "successor": null,
+      "parent": null
     },
     {
       "tag_id": "a0000000-0000-4000-8000-000000000011",
@@ -25,8 +27,11 @@
       "slug": "ký-ức",
       "description": "Những điều đã qua còn ở lại trong người viết.",
       "status": "active",
-      "successor": null
+      "successor": null,
+      "parent": null
     }
   ],
-  "truncated": false
+  "truncated": false,
+  "next_cursor": null,
+  "parent": null
 }

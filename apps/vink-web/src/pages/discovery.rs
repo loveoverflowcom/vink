@@ -1962,9 +1962,12 @@ mod tests {
                                 description: None,
                                 status: "active".into(),
                                 successor: None,
+                                parent: None,
                             })
                             .collect(),
                         truncated: false,
+                        next_cursor: None,
+                        parent: None,
                     };
                     view! { <FilterForm id context list open /> }.to_html()
                 });

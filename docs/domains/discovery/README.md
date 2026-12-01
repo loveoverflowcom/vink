@@ -22,6 +22,7 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Kh
 - [Phân loại tác phẩm — core và registry TAG-PR-01](taxonomy-core.md)
 - [Phân loại tác phẩm — bộ chọn thẻ và Thông tin tác phẩm TAG-PR-05](taxonomy-editor.md)
 - [Phân loại tác phẩm — PostgreSQL TAG-PR-02](taxonomy-storage.md)
+- [Phân loại V2 — catalog PostgreSQL và ghi đè theo revision (#736)](taxonomy-v2-catalog.md)
 - [Phân loại V2 — cây chủ đề và nguồn AI/Admin theo revision](taxonomy-v2.md)
 - [Phân loại tác phẩm — quyết định của lát TAG-PR-01](taxonomy.md)
 
@@ -185,7 +186,7 @@ Lỗi phân biệt: chưa xác thực, bị đình chỉ, không tìm thấy (g�
 Dạng bài là facet độc lập, không có cấp. Chủ đề là gốc hoặc con của đúng một chủ đề gốc canonical. Cấm dạng bài làm cha hoặc làm con, cấp ba, tự trỏ, chu trình và nhiều cha. Không chuyển cha, không tái sử dụng danh tính. Khi nâng cấp từ V1, mọi chủ đề cũ thành gốc, dạng bài giữ nguyên. Slug của mọi cấp dùng chung một namespace
 
 - **Nghiệm thu** — Tạo con dưới dạng bài, dưới một con hoặc dưới gốc đã ngừng dùng bị từ chối; dữ liệu lưu có vòng, nhiều cha hay cấp ba bị từ chối khi nạp; nhãn của con không lấy được slug đang thuộc thẻ khác
-- **Phạm vi lát triển khai gốc** — `domain::taxonomy::tree` (`CatalogTree::restore`, `decide_tree_change`), `CatalogTag::under`, `TagFacts.parent` (#735); cột cha, ràng buộc SQL và CLI ở #736
+- **Phạm vi lát triển khai gốc** — `domain::taxonomy::tree` (`CatalogTree::restore`, `decide_tree_change`), `CatalogTag::under`, `TagFacts.parent` (#735); cột cha, ràng buộc SQL, CLI và đọc theo nhánh (#736)
 - **Mốc truy vết trong nguồn** — Q02, Q03, Q20 của [Epic #734](https://github.com/loveoverflowcom/vink/issues/734)
 
 <a name="tag-fr-12"></a>
@@ -197,7 +198,7 @@ Dạng bài là facet độc lập, không có cấp. Chủ đề là gốc ho�
 Merge hợp nhất **cách phân giải** của một thẻ vào một danh tính còn hoạt động. Chỉ nhận nguồn và đích đang hoạt động, cùng facet và cùng cấp; hai con phải cùng cha; gốc nguồn từng có con (kể cả con đã ngừng dùng hay đã gộp) bị chặn; đích gốc đã có con vẫn nhận một gốc trống. ID nguồn, chủ sở hữu slug, snapshot, digest và audit vẫn truy vết được. Merge liên tiếp phân giải về một đích; ngừng dùng đích làm mọi đường cũ trả trạng thái ngừng dùng
 
 - **Nghiệm thu** — A gộp vào B rồi B gộp vào C: A, B phân giải về C; ngừng dùng C: A, B, C trả retired; mọi ID vẫn còn trong catalog
-- **Phạm vi lát triển khai gốc** — `TreeChange::Merge`, `CatalogTree::resolve` (#735); trạng thái merged trong schema, CLI và URL ở #736/#737
+- **Phạm vi lát triển khai gốc** — `TreeChange::Merge`, `CatalogTree::resolve` (#735); trạng thái merged trong schema, CLI và phân giải slug (#736); cursor khi tập canonical đổi ở #737
 - **Mốc truy vết trong nguồn** — Q21 và trường hợp biên “Danh tính và cây chủ đề” của Epic #734
 
 <a name="tag-fr-13"></a>
@@ -209,7 +210,7 @@ Merge hợp nhất **cách phân giải** của một thẻ vào một danh tín
 Trên một revision, một lần AI thành công trả 0–5 ID chủ đề con hợp lệ, phân biệt sau canonical hóa, và thay trọn tập AI của revision đó; kết quả rỗng hợp lệ xóa tập AI. AI được chọn con của cha tác giả chưa chọn và chỉ chọn ID trong catalog được phép. Timeout, lỗi provider, phản hồi sai và kết quả của generation cũ không sửa tập. Admin thêm, loại hoặc bỏ ghi đè một chủ đề con mỗi lệnh, có version riêng; Admin không bị trần năm. Loại có hiệu lực qua mọi rerun; `clear` trả nhóm về kết quả AI hợp lệ gần nhất. Mọi ID được canonical hóa trước khi đếm; một lệnh mới quyết định cả nhóm canonical; khi merge làm thêm và loại đụng cùng đích, loại thắng. Revision khác ID bắt đầu trống dù hash trùng; khi R2 chờ hoặc bị bác, R1 công khai giữ phân loại của R1. Chỉ xử lý lượt công khai mới đủ điều kiện hoặc revision operator yêu cầu tường minh
 
 - **Nghiệm thu** — Con hiệu lực = canonical(AI ∪ Admin thêm) − canonical(Admin loại), chỉ con đang hoạt động; năm con AI cộng một con Admin cho sáu con; tập của R2 không lẫn vào R1
-- **Phạm vi lát triển khai gốc** — `domain::taxonomy::enrichment` (`decide_ai_result`, `decide_override`, `classify`) (#735); bảng, CLI ghi đè một revision ở #736; worker, provider, epoch và kill switch ở #739
+- **Phạm vi lát triển khai gốc** — `domain::taxonomy::enrichment` (`decide_ai_result`, `decide_override`, `classify`) (#735); bảng, CLI ghi đè một revision (#736); worker, provider, epoch và kill switch ở #739
 - **Mốc truy vết trong nguồn** — Q06–Q11, Q14, Q17–Q19 và trường hợp biên “Ai quyết định nhãn nào” của Epic #734
 
 <a name="tag-fr-14"></a>
@@ -543,9 +544,9 @@ Cursor/epoch có ngữ nghĩa rõ khi vote đổi, unlike, bài bị xóa/riêng
 
 | Yêu cầu | Mức triển khai | Issue sở hữu | Chi tiết và giới hạn |
 | --- | --- | --- | --- |
-| [TAG-FR-02](#tag-fr-02) | core (#735): `decide_tag_change` từ chối chủ đề con; persistence V1 chưa có con | #735 core; #736 nạp cha từ schema; #738 trình chọn chỉ cung cấp dạng bài/gốc | Mã lỗi riêng cho chủ đề con chưa có trên wire: tạm trả `wrong_facet` ở `themes` (#738) |
-| [TAG-FR-11](#tag-fr-11) | core (#735): `CatalogTree::restore`, `decide_tree_change` (Add) | #735 core; #736 cột cha, ràng buộc SQL, nâng cấp V1 và CLI | Chưa có schema, CLI hay HTTP; `decide_catalog_change` V1 chưa nhận cha |
-| [TAG-FR-12](#tag-fr-12) | core (#735): `TreeChange::{Merge, Retire}`, `CatalogTree::resolve` | #735 core; #736 trạng thái merged và CLI; #737 URL/cursor khi tập canonical đổi | `TagStatus` V1 chưa có Merged; mô hình V2 `TagState` nằm cạnh cho tới #736 |
-| [TAG-FR-13](#tag-fr-13) | core (#735): `decide_ai_result`, `decide_override`, `classify` | #735 core; #736 lưu trữ và CLI ghi đè một revision; #739 worker, provider, epoch công khai lại và kill switch | Không có provider, bảng hay audit; epoch khi công khai lại cùng R1 thuộc #739 |
+| [TAG-FR-02](#tag-fr-02) | core (#735): `decide_tag_change` từ chối chủ đề con; #736: adapter nạp cha từ schema, trigger chặn con trong slot tác giả với mọi writer, danh sách/gợi ý mặc định chỉ dạng bài và gốc | #735 core; #736 schema và API mặc định; #738 trình chọn chỉ cung cấp dạng bài/gốc | Mã lỗi riêng cho chủ đề con chưa có trên wire: tạm trả `wrong_facet` ở `themes` (#738) |
+| [TAG-FR-11](#tag-fr-11) | core (#735): `CatalogTree::restore`, `decide_tree_change`; #736: `tags.parent_id` và ràng buộc SQL, `CatalogChange::Create { parent }` qua `admit_placement`, nâng cấp V1 giữ mọi chủ đề là gốc, `vink-app tag create-child`, danh sách theo nhánh ([catalog V2](taxonomy-v2-catalog.md)) | #735 core; #736 schema, CLI và đọc theo nhánh; #737 lọc khám phá | Không có route ghi catalog qua HTTP (CLI operator) |
+| [TAG-FR-12](#tag-fr-12) | core (#735): `TreeChange::{Merge, Retire}`, `CatalogTree::resolve`; #736: `TagStatus::Merged`, `status = 'merged'` + `merged_into`, `tag_canonical`, `vink-app tag merge`, slug của thẻ merged phân giải theo chuỗi | #735 core; #736 trạng thái merged, CLI và phân giải slug; #737 lọc theo nhóm canonical và cursor khi tập canonical đổi | Không có unmerge; lọc khám phá theo cả nhóm canonical thuộc #737 |
+| [TAG-FR-13](#tag-fr-13) | core (#735): `decide_ai_result`, `decide_override`, `classify`; #736: bảng ghi đè theo revision có version và lịch sử riêng, `vink-app tag overrides\|override add\|exclude\|clear`, kiểm pointer công khai tại commit | #735 core; #736 lưu trữ và CLI ghi đè một revision; #737 đọc trong public projection; #739 worker, provider, epoch công khai lại và kill switch | Chưa có nguồn AI (bảng, provider); epoch khi công khai lại cùng R1 thuộc #739 |
 | [TAG-FR-14](#tag-fr-14) | core (#735): `Classification::matches` làm oracle ngữ nghĩa | #737 SQL lọc, cursor `422`, cache, quyền đọc từng trang; #740 nghiệm thu | Chưa có SQL, HTTP hay phép đo |
 | [TAG-FR-15](#tag-fr-15) | core (#735): `Classification` không mang nguồn | #737 trường cộng thêm trong hợp đồng; #738 chip Reader và sheet | Chưa có hợp đồng HTTP hay UI |

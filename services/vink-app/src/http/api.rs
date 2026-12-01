@@ -27,7 +27,7 @@ use super::contract::{
     TagSuggestionList, TagSuggestionQuery, TakeoverReq, WorkEndorsementRequest, WorkList,
 };
 use super::{Actor, ApiError, AppState};
-use crate::application::catalog::SearchTags;
+use crate::application::catalog::{ListTags, SearchTags};
 use crate::application::discovery::DiscoverWorks;
 use crate::application::discussion::{ModerateComment, SetCommentsMode, SubmitComment};
 use crate::application::endorsement::{SetCommentEndorsement, SetWorkEndorsement};
@@ -1170,7 +1170,14 @@ async fn list_tags(
     query: Result<Query<TagListQuery>, QueryRejection>,
 ) -> Result<Json<TagList>, ApiError> {
     let query = query_params(query)?;
-    let page = state.vink.catalog_tags(query.facet.as_deref()).await?;
+    let page = state
+        .vink
+        .catalog_tags(ListTags {
+            facet: query.facet,
+            parent: query.parent,
+            cursor: query.cursor,
+        })
+        .await?;
     Ok(Json(TagList::from(&page)))
 }
 
@@ -1186,6 +1193,7 @@ async fn suggest_tags(
             query: query.q,
             facet: query.facet,
             limit: query.limit,
+            parent: query.parent,
         })
         .await?;
     Ok(Json(TagSuggestionList::new(echoed, &suggestions)))

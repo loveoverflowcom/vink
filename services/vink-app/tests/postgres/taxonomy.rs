@@ -91,6 +91,7 @@ async fn create(pool: &PgPool, id: TagId, facet: TagFacet, text: &str) {
             facet,
             label: label(text),
             description: None,
+            parent: None,
         },
     )
     .await;
@@ -414,7 +415,9 @@ async fn upgrade_keeps_existing_untagged_works_readable_without_backfill(pool: P
         .unwrap();
     assert_eq!(after, hash, "content_hash v1 is untouched");
 
-    // The upgraded database works: tag an old work before the canonical cutover.
+    // The upgraded database works: tag an old work before the canonical cutover. Today's
+    // catalog writer needs the Taxonomy V2 columns (#736), which this staged schema lacks.
+    legacy_taxonomy_v2_fixture(&pool).await;
     create(&pool, KY_UC, TagFacet::Theme, "Ký ức").await;
     let saved = save_tags(&vink, author(), 1, None, &[KY_UC]).await.unwrap();
     assert_eq!(saved.version.get(), 2);
@@ -1399,6 +1402,7 @@ async fn a_failure_after_partial_work_rolls_the_whole_transaction_back(pool: PgP
                 facet: TagFacet::Theme,
                 label: label("Biển"),
                 description: Some(TagDescription::parse("Biển, sóng và bờ.").unwrap()),
+                parent: None,
             },
         },
     )
@@ -1523,6 +1527,7 @@ async fn catalog_changes_keep_every_slug_with_its_tag(pool: PgPool) {
                 facet: TagFacet::Theme,
                 label: label("KÝ  ỨC"),
                 description: None,
+                parent: None,
             },
         )
         .await,
@@ -1585,6 +1590,7 @@ async fn catalog_changes_keep_every_slug_with_its_tag(pool: PgPool) {
                             facet: TagFacet::Theme,
                             label: label(text),
                             description: None,
+                            parent: None,
                         },
                     },
                 )

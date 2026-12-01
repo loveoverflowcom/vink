@@ -6,6 +6,7 @@ pub mod account;
 pub mod author_discovery;
 pub mod author_works;
 pub mod catalog;
+pub mod classification;
 pub mod collections;
 pub mod discovery;
 pub mod discussion;

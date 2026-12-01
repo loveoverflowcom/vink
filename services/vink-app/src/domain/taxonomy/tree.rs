@@ -8,45 +8,22 @@
 //! chain of merges resolves to one identity and retiring that identity makes every old path
 //! resolve as retired. Retire never reassigns anything to its successor (a hint only).
 //!
-//! The decisions are pure: the adapter restores the nodes a change touches (subject, parent,
-//! target, every child row of a merge source, and their parents) under its locks; the names
-//! (one slug namespace for every level) stay with [`super::catalog`].
+//! The decisions are pure. [`decide_tree_change`] works on a restored tree; the catalog's
+//! transaction (#736) applies the same per-change rules ([`admit_placement`], [`admit_merge`],
+//! [`admit_retire`]) to the rows it locked (subject, parent, target, successor and whether the
+//! subject has child rows). The names (one slug namespace for every level) stay with
+//! [`super::catalog`].
 
 use std::collections::BTreeMap;
 
 use super::catalog::{SuccessorError, TagFacet, TagFacts, TagStatus};
 use crate::domain::ids::TagId;
 
-/// Lifecycle of a catalog identity in the V2 tree. V1 rows lift as `Active`/`Retired`
-/// ([`From<TagStatus>`]); storage for `Merged` is #736's schema.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TagState {
-    Active,
-    /// Blocks new attachment and hides the tag from public chips and results (Q22). The
-    /// successor is a hint; nothing is reassigned to it.
-    Retired {
-        successor: Option<TagId>,
-    },
-    /// Resolves to `into` (Q21). The identity stays traceable; it is never active again.
-    Merged {
-        into: TagId,
-    },
-}
-
-impl TagState {
-    pub const fn is_active(self) -> bool {
-        matches!(self, Self::Active)
-    }
-}
-
-impl From<TagStatus> for TagState {
-    fn from(status: TagStatus) -> Self {
-        match status {
-            TagStatus::Active => Self::Active,
-            TagStatus::Retired { successor } => Self::Retired { successor },
-        }
-    }
-}
+/// Lifecycle of a catalog identity in the V2 tree: `Active`, `Retired { successor }` (blocks new
+/// attachment and hides the tag from public chips and results, Q22; the successor is a hint) or
+/// `Merged { into }` (resolves to `into`, Q21; never active again). Stored as `tags.status`
+/// and `tags.merged_into` (#736); the same type as the catalog row's [`TagStatus`].
+pub type TagState = TagStatus;
 
 /// Where an identity sits (Q02/Q03).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -73,7 +50,7 @@ impl TreeNode {
             id: facts.id,
             facet: facts.facet,
             parent: facts.parent,
-            state: facts.status.into(),
+            state: facts.status,
         }
     }
 
@@ -345,6 +322,83 @@ fn merge_shape(source: &TreeNode, target: &TreeNode) -> Result<(), MergeRefusal>
     }
 }
 
+/// Whether a new tag of `facet` may sit under `parent` (Q02/Q03): forms and roots take no
+/// parent; a child theme needs an active root. `found` is the node of `parent` (a node with
+/// another identity counts as missing).
+pub fn admit_placement(
+    facet: TagFacet,
+    parent: Option<TagId>,
+    found: Option<&TreeNode>,
+) -> Result<(), TreeRefusal> {
+    let Some(parent) = parent else {
+        return Ok(());
+    };
+    if facet == TagFacet::Form {
+        return Err(TreeRefusal::FormUnderParent);
+    }
+    let up = found
+        .filter(|node| node.id == parent)
+        .ok_or(TreeRefusal::UnknownTag(parent))?;
+    match up.level() {
+        TagLevel::Form => Err(TreeRefusal::ParentIsForm),
+        TagLevel::Child { .. } => Err(TreeRefusal::ParentIsChild),
+        TagLevel::Root if !up.state.is_active() => Err(TreeRefusal::ParentNotActive),
+        TagLevel::Root => Ok(()),
+    }
+}
+
+/// Whether `source` may merge into `target` (Q21): two different active identities of the same
+/// facet and level, two children under the same parent, and a source that never had a child
+/// (`source_has_children` counts retired and merged children too).
+pub fn admit_merge(
+    source: &TreeNode,
+    target: &TreeNode,
+    source_has_children: bool,
+) -> Result<(), MergeRefusal> {
+    if source.id == target.id {
+        return Err(MergeRefusal::SameTag);
+    }
+    if !source.state.is_active() {
+        return Err(MergeRefusal::SourceNotActive);
+    }
+    if !target.state.is_active() {
+        return Err(MergeRefusal::TargetNotActive);
+    }
+    merge_shape(source, target)?;
+    if source_has_children {
+        return Err(MergeRefusal::SourceHasChildren);
+    }
+    Ok(())
+}
+
+/// Whether `node` may be retired (Q22): it is active, has no active child and names a lawful
+/// successor hint (another active identity of the same facet) if any. `found` is the node of
+/// `successor`.
+pub fn admit_retire(
+    node: &TreeNode,
+    has_active_children: bool,
+    successor: Option<TagId>,
+    found: Option<&TreeNode>,
+) -> Result<(), TreeRefusal> {
+    if !node.state.is_active() {
+        return Err(TreeRefusal::NotActive);
+    }
+    if has_active_children {
+        return Err(TreeRefusal::HasActiveChildren);
+    }
+    if let Some(named) = successor {
+        let invalid = |e| Err(TreeRefusal::InvalidSuccessor(e));
+        match found.filter(|s| s.id == named) {
+            _ if named == node.id => return invalid(SuccessorError::SelfReference),
+            None => return invalid(SuccessorError::Unknown),
+            Some(s) if !s.state.is_active() => return invalid(SuccessorError::Retired),
+            Some(s) if s.facet != node.facet => return invalid(SuccessorError::OtherFacet),
+            Some(_) => {}
+        }
+    }
+    Ok(())
+}
+
 /// The sole tree transition: the next tree, or why the change is refused. Re-validates every
 /// invariant of the result, so a refusal path cannot leave a half-applied tree behind.
 pub fn decide_tree_change(
@@ -357,20 +411,7 @@ pub fn decide_tree_change(
             if nodes.contains_key(&id) {
                 return Err(TreeRefusal::TagIdTaken);
             }
-            if let Some(parent) = parent {
-                if facet == TagFacet::Form {
-                    return Err(TreeRefusal::FormUnderParent);
-                }
-                let up = tree.node(parent).ok_or(TreeRefusal::UnknownTag(parent))?;
-                match up.level() {
-                    TagLevel::Form => return Err(TreeRefusal::ParentIsForm),
-                    TagLevel::Child { .. } => return Err(TreeRefusal::ParentIsChild),
-                    TagLevel::Root if !up.state.is_active() => {
-                        return Err(TreeRefusal::ParentNotActive);
-                    }
-                    TagLevel::Root => {}
-                }
-            }
+            admit_placement(facet, parent, parent.and_then(|p| tree.node(p)))?;
             let state = TagState::Active;
             nodes.insert(
                 id,
@@ -385,21 +426,8 @@ pub fn decide_tree_change(
         TreeChange::Merge { source, target } => {
             let from = tree.node(source).ok_or(TreeRefusal::UnknownTag(source))?;
             let to = tree.node(target).ok_or(TreeRefusal::UnknownTag(target))?;
-            let refuse = |r| Err(TreeRefusal::Merge(r));
-            if source == target {
-                return refuse(MergeRefusal::SameTag);
-            }
-            if !from.state.is_active() {
-                return refuse(MergeRefusal::SourceNotActive);
-            }
-            if !to.state.is_active() {
-                return refuse(MergeRefusal::TargetNotActive);
-            }
-            merge_shape(from, to).map_err(TreeRefusal::Merge)?;
             // History included: retired and merged children still name this root as parent.
-            if tree.has_children(source) {
-                return refuse(MergeRefusal::SourceHasChildren);
-            }
+            admit_merge(from, to, tree.has_children(source)).map_err(TreeRefusal::Merge)?;
             let merged = TagState::Merged { into: target };
             nodes.insert(
                 source,
@@ -411,22 +439,13 @@ pub fn decide_tree_change(
         }
         TreeChange::Retire { id, successor } => {
             let node = tree.node(id).ok_or(TreeRefusal::UnknownTag(id))?;
-            if !node.state.is_active() {
-                return Err(TreeRefusal::NotActive);
-            }
-            if tree.children(id).any(|c| c.state.is_active()) {
-                return Err(TreeRefusal::HasActiveChildren);
-            }
-            if let Some(named) = successor {
-                let invalid = |e| Err(TreeRefusal::InvalidSuccessor(e));
-                match tree.node(named) {
-                    _ if named == id => return invalid(SuccessorError::SelfReference),
-                    None => return invalid(SuccessorError::Unknown),
-                    Some(s) if !s.state.is_active() => return invalid(SuccessorError::Retired),
-                    Some(s) if s.facet != node.facet => return invalid(SuccessorError::OtherFacet),
-                    Some(_) => {}
-                }
-            }
+            let active_children = tree.children(id).any(|c| c.state.is_active());
+            admit_retire(
+                node,
+                active_children,
+                successor,
+                successor.and_then(|s| tree.node(s)),
+            )?;
             let retired = TagState::Retired { successor };
             nodes.insert(
                 id,

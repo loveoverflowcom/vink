@@ -11,11 +11,17 @@
 //! name that still resolves (redirect); an alias always points at an active canonical tag, so
 //! chains, cycles and self-aliases cannot be expressed; retiring keeps every reference and
 //! offers an optional successor hint without rewriting anything. A V2 merge
-//! ([`super::tree::TreeChange::Merge`], Q21) unifies how an identity resolves; it moves no slug,
-//! and rewriting history is not an operation. The database must still enforce slug uniqueness:
+//! ([`CatalogChange::Merge`], Q21) unifies how an identity resolves; it moves no slug, and
+//! rewriting history is not an operation. The database must still enforce slug uniqueness:
 //! [`decide_catalog_change`] decides on facts the adapter read under its locks.
+//!
+//! The tree rules a change touches (where a child may sit, which merges and retirements are
+//! lawful) are the same functions [`super::tree::decide_tree_change`] uses
+//! ([`super::tree::admit_placement`], [`super::tree::admit_merge`], [`super::tree::admit_retire`]),
+//! applied to the rows the adapter locked instead of a whole tree (#736).
 
 use super::text::{SearchKey, TagDescription, TagLabel, TagQuery, TagSlug};
+use super::tree::{TreeNode, TreeRefusal, admit_merge, admit_placement, admit_retire};
 use crate::domain::ids::TagId;
 
 /// The closed set of tag groups (CHOICE-01 B, bounded). A facet is fixed when a tag is created.
@@ -28,12 +34,21 @@ pub enum TagFacet {
     Theme,
 }
 
+/// Lifecycle of a catalog identity (V1 `Active`/`Retired`; Taxonomy V2 adds `Merged`, #736).
+/// The tree calls the same type [`super::tree::TagState`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TagStatus {
     Active,
-    /// Not offered for new use. `successor` is a hint for authors, never applied automatically.
+    /// Not offered for new use; hidden from public chips and results (Q22). `successor` is a
+    /// hint for authors, never applied automatically.
     Retired {
         successor: Option<TagId>,
+    },
+    /// Resolves to `into` (Q21). The identity keeps its slugs, snapshots and audit and is never
+    /// active again; like a retired tag it may stay where an author already has it, never be
+    /// added.
+    Merged {
+        into: TagId,
     },
 }
 
@@ -74,8 +89,8 @@ pub struct CatalogTag {
 
 impl CatalogTag {
     /// Storage reconstruction of a form or root theme. Fails closed when the stored slug is not
-    /// the label's slug or a tag names itself as successor; both are states no accepted change
-    /// produces. A child theme is [`Self::under`] its parent.
+    /// the label's slug or a tag names itself as successor or merge target; these are states no
+    /// accepted change produces. A child theme is [`Self::under`] its parent.
     pub fn restore(
         id: TagId,
         facet: TagFacet,
@@ -84,11 +99,12 @@ impl CatalogTag {
         description: Option<TagDescription>,
         status: TagStatus,
     ) -> Option<Self> {
-        let self_successor = status
-            == TagStatus::Retired {
-                successor: Some(id),
-            };
-        (label.slug() == slug && !self_successor).then_some(Self {
+        let self_reference = match status {
+            TagStatus::Active => false,
+            TagStatus::Retired { successor } => successor == Some(id),
+            TagStatus::Merged { into } => into == id,
+        };
+        (label.slug() == slug && !self_reference).then_some(Self {
             id,
             facet,
             label,
@@ -223,12 +239,14 @@ impl NameKind {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CatalogChange {
-    /// `id` comes from [`TagId::generate`] on the server.
+    /// `id` comes from [`TagId::generate`] on the server. `parent: None` makes a form or a root
+    /// theme; `Some(root)` a child theme under an active root (Q03).
     Create {
         id: TagId,
         facet: TagFacet,
         label: TagLabel,
         description: Option<TagDescription>,
+        parent: Option<TagId>,
     },
     /// New display label; the slug follows the label and the old slug becomes a former name.
     Rename {
@@ -247,6 +265,12 @@ pub enum CatalogChange {
         id: TagId,
         successor: Option<TagId>,
     },
+    /// Unify resolution of `source` into `target` (Q21): the source keeps its identity and
+    /// slugs; nothing that names it is rewritten.
+    Merge {
+        source: TagId,
+        target: TagId,
+    },
 }
 
 impl CatalogChange {
@@ -258,6 +282,7 @@ impl CatalogChange {
             | Self::Describe { id, .. }
             | Self::Retire { id, .. } => *id,
             Self::AddAlias { target, .. } => *target,
+            Self::Merge { source, .. } => *source,
         }
     }
 
@@ -267,7 +292,7 @@ impl CatalogChange {
             Self::Create { label, .. }
             | Self::Rename { label, .. }
             | Self::AddAlias { label, .. } => Some(label.slug()),
-            Self::Describe { .. } | Self::Retire { .. } => None,
+            Self::Describe { .. } | Self::Retire { .. } | Self::Merge { .. } => None,
         }
     }
 
@@ -278,6 +303,37 @@ impl CatalogChange {
             _ => None,
         }
     }
+
+    /// The root whose facts the adapter loads as [`CatalogFacts::parent`], if any.
+    pub const fn parent(&self) -> Option<TagId> {
+        match self {
+            Self::Create { parent, .. } => *parent,
+            _ => None,
+        }
+    }
+
+    /// The merge target whose facts the adapter loads as [`CatalogFacts::target`], if any.
+    pub const fn target(&self) -> Option<TagId> {
+        match self {
+            Self::Merge { target, .. } => Some(*target),
+            _ => None,
+        }
+    }
+}
+
+/// Child rows of the change's subject, as the adapter counted them under its locks. `any`
+/// includes retired and merged children (history): such a root is never a merge source.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct ChildRows {
+    pub any: bool,
+    pub active: bool,
+}
+
+impl ChildRows {
+    pub const NONE: Self = Self {
+        any: false,
+        active: false,
+    };
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -299,6 +355,12 @@ pub struct CatalogFacts {
     pub slug_holder: Option<SlugHolder>,
     /// Facts of [`CatalogChange::successor`]; `None` when no successor is named.
     pub successor: Option<TagFacts>,
+    /// Facts of [`CatalogChange::parent`]; `None` when no parent is named.
+    pub parent: Option<TagFacts>,
+    /// Facts of [`CatalogChange::target`]; `None` when no target is named.
+    pub target: Option<TagFacts>,
+    /// Child rows of the subject (read for retire and merge; [`ChildRows::NONE`] otherwise).
+    pub children: ChildRows,
 }
 
 /// An accepted change: the next catalog version, the subject's new row if it changed and the
@@ -348,6 +410,13 @@ pub enum CatalogRefusal {
     },
     /// Retired tags accept no rename, description, alias or second retirement in the pilot.
     Retired,
+    /// Merged tags are terminal as well; their names keep resolving to `into`.
+    Merged {
+        into: TagId,
+    },
+    /// A tree rule (Q02/Q03, Q21, Q22): placement of a child, a merge or retiring a root that
+    /// still has active children.
+    Tree(TreeRefusal),
     /// The alias would spell the target's own canonical name.
     AliasIsCanonicalName,
     InvalidSuccessor(SuccessorError),
@@ -385,7 +454,21 @@ pub fn decide_catalog_change(command: &CatalogCommand, facts: &CatalogFacts) -> 
         _ => false,
     };
     let stray_holder = change.claimed_slug().is_none() && facts.slug_holder.is_some();
-    if foreign_subject || foreign_successor || stray_holder {
+    let foreign = |named: Option<TagId>, found: Option<TagFacts>| match (named, found) {
+        (Some(named), Some(found)) => found.id != named,
+        (None, Some(_)) => true,
+        _ => false,
+    };
+    let foreign_parent = foreign(change.parent(), facts.parent);
+    let foreign_target = foreign(change.target(), facts.target);
+    let impossible_children = facts.children.active && !facts.children.any;
+    if foreign_subject
+        || foreign_successor
+        || stray_holder
+        || foreign_parent
+        || foreign_target
+        || impossible_children
+    {
         return Refused(InvalidFacts);
     }
     if command.expected != facts.version {
@@ -404,7 +487,8 @@ pub fn decide_catalog_change(command: &CatalogCommand, facts: &CatalogFacts) -> 
             facet,
             label,
             description,
-        } => create(*id, *facet, label, description, facts),
+            parent,
+        } => create(*id, *facet, label, description, *parent, facts),
         CatalogChange::Rename { label, .. } => {
             active(facts).and_then(|tag| rename(tag, label, facts))
         }
@@ -422,6 +506,7 @@ pub fn decide_catalog_change(command: &CatalogCommand, facts: &CatalogFacts) -> 
         CatalogChange::Retire { successor, .. } => {
             active(facts).and_then(|tag| retire(tag, *successor, facts))
         }
+        CatalogChange::Merge { target, .. } => merge(*target, facts),
     };
     match effect {
         Ok((tag, slugs)) => Accepted(CatalogWrite {
@@ -438,9 +523,16 @@ type Effect = Result<(Option<CatalogTag>, Vec<SlugWrite>), CatalogRefusal>;
 fn active(facts: &CatalogFacts) -> Result<&CatalogTag, CatalogRefusal> {
     match &facts.subject {
         None => Err(CatalogRefusal::UnknownTag),
-        Some(tag) if !tag.status.is_active() => Err(CatalogRefusal::Retired),
-        Some(tag) => Ok(tag),
+        Some(tag) => match tag.status {
+            TagStatus::Active => Ok(tag),
+            TagStatus::Retired { .. } => Err(CatalogRefusal::Retired),
+            TagStatus::Merged { into } => Err(CatalogRefusal::Merged { into }),
+        },
     }
+}
+
+fn node(facts: Option<TagFacts>) -> Option<TreeNode> {
+    facts.map(TreeNode::lift)
 }
 
 fn create(
@@ -448,6 +540,7 @@ fn create(
     facet: TagFacet,
     label: &TagLabel,
     description: &Option<TagDescription>,
+    parent: Option<TagId>,
     facts: &CatalogFacts,
 ) -> Effect {
     if facts.subject.is_some() {
@@ -459,6 +552,7 @@ fn create(
         Some(holder) => return Err(CatalogRefusal::SlugTaken { holder: holder.tag }),
         None => {}
     }
+    admit_placement(facet, parent, node(facts.parent).as_ref()).map_err(CatalogRefusal::Tree)?;
     let slug = label.slug();
     let tag = CatalogTag {
         id,
@@ -467,9 +561,7 @@ fn create(
         slug: slug.clone(),
         description: description.clone(),
         status: TagStatus::Active,
-        // V1 `Create` makes forms and roots; #736 adds the parent to the command (tree rules in
-        // `super::tree`).
-        parent: None,
+        parent,
     };
     let write = SlugWrite {
         slug,
@@ -558,21 +650,32 @@ fn alias(tag: &CatalogTag, label: &TagLabel, facts: &CatalogFacts) -> Effect {
 }
 
 fn retire(tag: &CatalogTag, successor: Option<TagId>, facts: &CatalogFacts) -> Effect {
-    if let Some(named) = successor {
-        let invalid = |e| Err(CatalogRefusal::InvalidSuccessor(e));
-        if named == tag.id {
-            return invalid(SuccessorError::SelfReference);
-        }
-        match facts.successor {
-            None => return invalid(SuccessorError::Unknown),
-            Some(found) if !found.status.is_active() => return invalid(SuccessorError::Retired),
-            Some(found) if found.facet != tag.facet => return invalid(SuccessorError::OtherFacet),
-            Some(_) => {}
-        }
-    }
+    let subject = TreeNode::lift(tag.facts());
+    admit_retire(
+        &subject,
+        facts.children.active,
+        successor,
+        node(facts.successor).as_ref(),
+    )
+    .map_err(|refusal| match refusal {
+        TreeRefusal::InvalidSuccessor(error) => CatalogRefusal::InvalidSuccessor(error),
+        other => CatalogRefusal::Tree(other),
+    })?;
     let next = CatalogTag {
         status: TagStatus::Retired { successor },
         ..tag.clone()
+    };
+    Ok((Some(next), Vec::new()))
+}
+
+fn merge(target: TagId, facts: &CatalogFacts) -> Effect {
+    let source = facts.subject.as_ref().ok_or(CatalogRefusal::UnknownTag)?;
+    let into = node(facts.target).ok_or(CatalogRefusal::Tree(TreeRefusal::UnknownTag(target)))?;
+    admit_merge(&TreeNode::lift(source.facts()), &into, facts.children.any)
+        .map_err(|refusal| CatalogRefusal::Tree(TreeRefusal::Merge(refusal)))?;
+    let next = CatalogTag {
+        status: TagStatus::Merged { into: target },
+        ..source.clone()
     };
     Ok((Some(next), Vec::new()))
 }
@@ -589,6 +692,9 @@ pub enum SlugResolution<'a> {
     Redirect(&'a CatalogTag),
     /// Any slug of a retired tag. Nothing new is filed under it; the successor is a hint.
     Retired(&'a CatalogTag),
+    /// Any slug of a merged tag: the caller follows the merge chain to its end, which answers
+    /// as a redirect (active) or as retired (Q21, Q22).
+    Merged(&'a CatalogTag),
     NotFound,
 }
 
@@ -608,6 +714,7 @@ pub fn resolve_slug<'a>(
         return Err(CatalogIntegrity);
     }
     Ok(match (tag.status, holder.kind) {
+        (TagStatus::Merged { .. }, _) => SlugResolution::Merged(tag),
         (TagStatus::Retired { .. }, _) => SlugResolution::Retired(tag),
         (TagStatus::Active, SlugKind::Canonical) => SlugResolution::Canonical(tag),
         (TagStatus::Active, _) => SlugResolution::Redirect(tag),

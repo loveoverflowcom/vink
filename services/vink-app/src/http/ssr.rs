@@ -185,7 +185,7 @@ impl PublicReads for PublicReadsAdapter {
         let vink = self.vink.clone();
         Box::pin(async move {
             let page = vink
-                .catalog_tags(None)
+                .catalog_tags(Default::default())
                 .await
                 .map_err(|_| LoadError::Unavailable)?;
             to_web(&super::contract::TagList::from(&page))

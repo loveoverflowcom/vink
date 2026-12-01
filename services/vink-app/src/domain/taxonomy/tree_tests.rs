@@ -460,6 +460,9 @@ fn catalog_children_share_the_slug_namespace_and_keep_identity_on_rename() {
         subject: Some(me.clone()),
         slug_holder: None,
         successor: None,
+        parent: None,
+        target: None,
+        children: ChildRows::NONE,
     };
     let rename = CatalogCommand {
         expected: CatalogVersion::FIRST,
@@ -484,6 +487,7 @@ fn catalog_children_share_the_slug_namespace_and_keep_identity_on_rename() {
             facet: TagFacet::Theme,
             label: label("TÌNH MẸ"),
             description: None,
+            parent: None,
         },
     };
     let taken = CatalogFacts {

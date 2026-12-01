@@ -928,7 +928,7 @@ async fn upgrading_an_unaudited_catalog_keeps_it_and_audits_from_then_on(pool: P
     );
 
     let vink = Vink::new(PgStore::new(pool.clone()));
-    let page = vink.catalog_tags(None).await.unwrap();
+    let page = vink.catalog_tags(Default::default()).await.unwrap();
     assert_eq!(page.tags.len(), 1);
     curate(
         &vink,
@@ -1043,7 +1043,7 @@ async fn the_operator_command_changes_and_reports_the_catalog(pool: PgPool) {
     assert!(lines[0].starts_with("3\t"), "newest first: {stdout}");
     assert!(
         lines[1].ends_with(&format!(
-            "\tcreate\t{id}\tký-ức\t-\tchanged\toperator\t{role}"
+            "\tcreate\t{id}\tký-ức\t-\tchanged\toperator\t{role}\t-\t-"
         )),
         "{stdout}"
     );

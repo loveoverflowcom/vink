@@ -30,7 +30,7 @@ use uuid::Uuid;
 use super::PgStore;
 use super::discussion::{integrity, read_snapshot};
 use super::postgres::{classify, content};
-use super::taxonomy::{SlotRow, catalog_rows, slug_kind, tags_from_slots};
+use super::taxonomy::{SlotRow, catalog_rows, slug_facts_of, tags_from_slots};
 use crate::application::ports::{
     DiscoveryFacts, DiscoveryRequest, PublicCardFacts, PublicationFacts, PublicationStore,
     ReaderWorkFacts, SlugFacts, StoreError,
@@ -39,9 +39,7 @@ use crate::application::profile::AuthorAttribution;
 use crate::domain::discovery::filter_tags;
 use crate::domain::document::{DocumentData, public_excerpt};
 use crate::domain::ids::{RevisionId, TagId, WorkId};
-use crate::domain::taxonomy::{
-    CatalogTag, MetadataSnapshot, SlugHolder, TagSlug, TagStatus, resolve_slug,
-};
+use crate::domain::taxonomy::{CatalogTag, MetadataSnapshot, TagSlug, resolve_slug};
 
 /// The search. `$1` is the folded query key (or NULL), `$2` the canonical filter tags (distinct;
 /// all must be on the bound snapshot: the unique key (snapshot_id, tag_id) makes the count exact),
@@ -149,65 +147,13 @@ async fn snapshot_catalog<'a>(
     catalog_rows(conn, &ids).await
 }
 
-/// Slug facts of every filter slug, in the filter's order: the slug row, the tag it names and a
-/// retired tag's successor row, as `CatalogReadStore::slug_facts` reads one.
+/// Slug facts of every filter slug, in the filter's order, as `CatalogReadStore::slug_facts`
+/// reads one (the shared reader also follows merge chains, #736).
 async fn filter_facts(
     conn: &mut PgConnection,
     slugs: &[TagSlug],
 ) -> Result<Vec<SlugFacts>, StoreError> {
-    if slugs.is_empty() {
-        return Ok(Vec::new());
-    }
-    let raw: Vec<&str> = slugs.iter().map(TagSlug::as_str).collect();
-    let rows: Vec<(String, Uuid, String)> =
-        sqlx::query_as("SELECT slug, tag_id, kind FROM tag_names WHERE slug = ANY($1::text[])")
-            .bind(&raw)
-            .fetch_all(&mut *conn)
-            .await
-            .map_err(classify)?;
-    let mut holders = HashMap::new();
-    for (slug, tag, kind) in rows {
-        holders.insert(
-            slug,
-            SlugHolder {
-                tag: TagId::from_uuid(tag),
-                kind: slug_kind(&kind)?,
-            },
-        );
-    }
-    let mut wanted: Vec<Uuid> = holders.values().map(|h| h.tag.as_uuid()).collect();
-    wanted.sort();
-    wanted.dedup();
-    let mut rows = catalog_rows(conn, &wanted).await?;
-    let successors: Vec<Uuid> = rows
-        .iter()
-        .filter_map(|tag| match tag.status() {
-            TagStatus::Retired {
-                successor: Some(id),
-            } if !rows.iter().any(|known| known.id() == id) => Some(id.as_uuid()),
-            _ => None,
-        })
-        .collect();
-    rows.extend(catalog_rows(conn, &successors).await?);
-    let row = |id: TagId| rows.iter().find(|tag| tag.id() == id).cloned();
-    Ok(slugs
-        .iter()
-        .map(|slug| {
-            let holder = holders.get(slug.as_str()).copied();
-            let tag = holder.and_then(|h| row(h.tag));
-            let successor = match tag.as_ref().map(CatalogTag::status) {
-                Some(TagStatus::Retired {
-                    successor: Some(id),
-                }) => row(id),
-                _ => None,
-            };
-            SlugFacts {
-                holder,
-                tag,
-                successor,
-            }
-        })
-        .collect())
+    slug_facts_of(conn, slugs).await
 }
 
 /// Resolve bound public tags in two batches, then project the bounded list of revisions.

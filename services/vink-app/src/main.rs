@@ -4,24 +4,26 @@
 //! only the migration credential (`VINK_MIGRATE_DATABASE_URL`). `moderator grant|revoke|list` is
 //! the operator's only way to give or take comment-moderation authority; no HTTP route does it.
 //! `principal suspend|reinstate|list` likewise is the only way to suspend a principal (D-05/S-03
-//! spike). `tag list|history|create|rename|describe|alias|retire` is the only way to change the
-//! curated tag catalog (TAG-PR-03, #97 CHOICE-02 A); each change names the catalog version the
-//! operator last read and is audited in the same transaction. `outbox status|dead|requeue` is the
+//! spike). `tag list|history|create|create-child|rename|describe|alias|retire|merge` is the only
+//! way to change the curated tag catalog (TAG-PR-03, #97 CHOICE-02 A; Taxonomy V2 #736), and
+//! `tag overrides|override` the only way to add, exclude or clear a child theme on one public
+//! revision (`cli/tag.rs`); each change names the version the operator last read and is audited
+//! in the same transaction. `outbox status|dead|requeue` is the
 //! operator's view of the discussion outbox (DISC-04): queue health, dead letters, and the only way
 //! to requeue one (audited, dead letters only; never through HTTP). `notifications
 //! status|activate|deactivate|dead|requeue|replay` is the operator's view of the Notifications v1
 //! outbox (#346): the audited activation cutover, relay health, dead letters, requeue and replay. Exit codes: 0 success, 1 runtime
-//! failure, 2 invalid configuration or usage, or a catalog change that was refused or conflicted
-//! (nothing written).
+//! failure, 2 invalid configuration or usage, or a catalog or override change that was refused or
+//! conflicted (nothing written).
+
+#[path = "cli/tag.rs"]
+mod tag_cli;
 
 use std::net::SocketAddr;
 use std::process::ExitCode;
 use std::sync::Arc;
 
 use vink_app::application::Vink;
-use vink_app::application::catalog::{
-    CatalogError, CatalogRejection, CatalogRequest, ChangeCatalog, CuratorAuthority, facet_code,
-};
 use vink_app::application::post_review::{
     RequestReview, ReviewAuthority, ReviewResult, ReviewWrite,
 };
@@ -32,14 +34,11 @@ use vink_app::domain::discussion::moderation::GrantNote;
 use vink_app::domain::ids::CommentId;
 use vink_app::domain::ids::PrincipalId;
 use vink_app::domain::principal::SuspensionReason;
-use vink_app::domain::taxonomy::{
-    CatalogCommand, CatalogTag, SlugKind, TagDescription, TagLabel, TagSlug, TagStatus,
-};
 use vink_app::http::{AppState, router};
 use vink_app::persistence::{self, PgStore, lazy_pool};
 use vink_app::{dev_seed, identity, runtime};
 
-const USAGE: &str = "usage: vink-app [serve|serve-api|migrate|dev-seed]\n       vink-app migrate --open-live <note>\n       vink-app admin add <principal-uuid> [<reason>]\n       vink-app admin remove <principal-uuid> [<reason>]\n       vink-app admin list\n       vink-app moderator grant <principal-uuid> <note>\n       vink-app moderator revoke <principal-uuid>\n       vink-app moderator list\n       vink-app principal suspend <principal-uuid> <reason>\n       vink-app principal reinstate <principal-uuid>\n       vink-app principal list|backfill-handles\n       vink-app tag list\n       vink-app tag history [<limit>]\n       vink-app tag create <catalog-version> <form|theme> <label>\n       vink-app tag rename <catalog-version> <tag-uuid> <label>\n       vink-app tag describe <catalog-version> <tag-uuid> [<description>]\n       vink-app tag alias <catalog-version> <tag-uuid> <label>\n       vink-app tag retire <catalog-version> <tag-uuid> [<successor-uuid>]\n       vink-app outbox status\n       vink-app outbox dead [<limit>]\n       vink-app outbox requeue <event-uuid> <consumer> <note>\n       vink-app notifications status\n       vink-app notifications activate|deactivate <note>\n       vink-app notifications dead [<limit>]\n       vink-app notifications requeue <event-uuid> <note>\n       vink-app notifications replay <since-rfc3339> <note>\n       vink-app reputation status\n       vink-app reputation activate|deactivate <note>\n       vink-app reputation backfill dry-run|apply\n       vink-app reputation recover dry-run|apply\n       vink-app reputation coverage\n       vink-app reputation reconcile check|fix\n       vink-app reputation correct dry-run|apply <key> <impact|contribution|pair>:<uuid>:<uuid> <note>\n       vink-app post-review request|result|status|pending\n       vink-app maintenance prune\n       vink-app recovery status|close <note>|export <file>|reapply <file> <note>\n       vink-app recovery open live|reapplied <note>|open physical <end-lsn> <note>";
+const USAGE: &str = "usage: vink-app [serve|serve-api|migrate|dev-seed]\n       vink-app migrate --open-live <note>\n       vink-app admin add <principal-uuid> [<reason>]\n       vink-app admin remove <principal-uuid> [<reason>]\n       vink-app admin list\n       vink-app moderator grant <principal-uuid> <note>\n       vink-app moderator revoke <principal-uuid>\n       vink-app moderator list\n       vink-app principal suspend <principal-uuid> <reason>\n       vink-app principal reinstate <principal-uuid>\n       vink-app principal list|backfill-handles\n       vink-app tag list\n       vink-app tag history [<limit>]\n       vink-app tag create <catalog-version> <form|theme> <label>\n       vink-app tag create-child <catalog-version> <parent-uuid> <label>\n       vink-app tag rename <catalog-version> <tag-uuid> <label>\n       vink-app tag describe <catalog-version> <tag-uuid> [<description>]\n       vink-app tag alias <catalog-version> <tag-uuid> <label>\n       vink-app tag retire <catalog-version> <tag-uuid> [<successor-uuid>]\n       vink-app tag merge <catalog-version> <source-uuid> <target-uuid>\n       vink-app tag overrides <work-uuid> <revision-uuid>\n       vink-app tag override add|exclude|clear <override-version> <work-uuid> <revision-uuid> <tag-uuid> <reason>\n       vink-app outbox status\n       vink-app outbox dead [<limit>]\n       vink-app outbox requeue <event-uuid> <consumer> <note>\n       vink-app notifications status\n       vink-app notifications activate|deactivate <note>\n       vink-app notifications dead [<limit>]\n       vink-app notifications requeue <event-uuid> <note>\n       vink-app notifications replay <since-rfc3339> <note>\n       vink-app reputation status\n       vink-app reputation activate|deactivate <note>\n       vink-app reputation backfill dry-run|apply\n       vink-app reputation recover dry-run|apply\n       vink-app reputation coverage\n       vink-app reputation reconcile check|fix\n       vink-app reputation correct dry-run|apply <key> <impact|contribution|pair>:<uuid>:<uuid> <note>\n       vink-app post-review request|result|status|pending\n       vink-app maintenance prune\n       vink-app recovery status|close <note>|export <file>|reapply <file> <note>\n       vink-app recovery open live|reapplied <note>|open physical <end-lsn> <note>";
 
 #[derive(Debug, PartialEq, Eq)]
 enum AdminCommand {
@@ -312,7 +311,7 @@ fn parse_reputation(args: &[String]) -> Result<ReputationCommand, String> {
     }
 }
 
-/// Default number of audit rows `tag history` prints.
+/// Default number of rows `tag history`, `outbox dead` and `notifications dead` print.
 const DEFAULT_HISTORY: i64 = 50;
 
 /// Operator command on comment-moderation grants, parsed before any configuration is read.
@@ -369,66 +368,6 @@ fn parse_principal(args: &[String]) -> Result<PrincipalCommand, String> {
             Err("expected `suspend <principal> <reason>`, `reinstate <principal>` or `list`".into())
         }
     }
-}
-
-/// Operator command on the curated tag catalog. A change is validated by the application here,
-/// before any configuration is read or any connection is made.
-#[derive(Debug, PartialEq, Eq)]
-enum TagCommand {
-    List,
-    History(i64),
-    Change(CatalogCommand),
-}
-
-fn parse_tag(args: &[String]) -> Result<TagCommand, String> {
-    let rest = |from: usize| args.get(from..).unwrap_or_default().join(" ");
-    let version = || -> Result<i64, String> {
-        args.get(1)
-            .and_then(|raw| raw.parse().ok())
-            .ok_or_else(|| "expected the catalog version from `vink-app tag list`".to_string())
-    };
-    let arg = |i: usize| args.get(i).cloned().unwrap_or_default();
-    let request = match args.first().map(String::as_str) {
-        Some("list") if args.len() == 1 => return Ok(TagCommand::List),
-        Some("history") if args.len() <= 2 => {
-            let limit = match args.get(1) {
-                None => DEFAULT_HISTORY,
-                Some(raw) => raw.parse().map_err(|_| "expected a history limit")?,
-            };
-            return Ok(TagCommand::History(limit));
-        }
-        Some("create") if args.len() >= 4 => CatalogRequest::Create {
-            facet: arg(2),
-            label: rest(3),
-        },
-        Some("rename") if args.len() >= 4 => CatalogRequest::Rename {
-            tag: arg(2),
-            label: rest(3),
-        },
-        Some("describe") if args.len() >= 3 => CatalogRequest::Describe {
-            tag: arg(2),
-            description: (args.len() > 3).then(|| rest(3)),
-        },
-        Some("alias") if args.len() >= 4 => CatalogRequest::AddAlias {
-            tag: arg(2),
-            label: rest(3),
-        },
-        Some("retire") if (3..=4).contains(&args.len()) => CatalogRequest::Retire {
-            tag: arg(2),
-            successor: args.get(3).cloned(),
-        },
-        _ => {
-            return Err("expected `list`, `history [<limit>]`, or `create|rename|describe|alias|retire <catalog-version> …`".into());
-        }
-    };
-    let change = ChangeCatalog {
-        expected_version: version()?,
-        request,
-    };
-    change
-        .validate()
-        .map(TagCommand::Change)
-        .map_err(|error| format!("{}: {error}", error.field()))
 }
 
 enum Loaded {
@@ -496,7 +435,7 @@ fn main() -> ExitCode {
     };
     let tag_command = if command == "tag" {
         let args: Vec<String> = std::env::args().skip(2).collect();
-        match parse_tag(&args) {
+        match tag_cli::parse(&args) {
             Ok(parsed) => Some(parsed),
             Err(error) => {
                 eprintln!("vink-app tag: {error}\n{USAGE}");
@@ -635,7 +574,7 @@ fn main() -> ExitCode {
                 principal(&config, operation).await
             }
             Loaded::App(config) if let Some(operation) = tag_command => {
-                tag(&config, operation).await
+                tag_cli::run(&config, operation).await
             }
             Loaded::App(config) if let Some(operation) = outbox_command => {
                 outbox(&config, operation).await
@@ -875,131 +814,6 @@ async fn principal(config: &Config, command: PrincipalCommand) -> Result<(), Fai
 
 fn dash(value: Option<impl std::fmt::Display>) -> String {
     value.map_or_else(|| "-".to_string(), |value| value.to_string())
-}
-
-fn tag_line(tag: &CatalogTag) -> String {
-    let (status, successor) = match tag.status() {
-        TagStatus::Active => ("active", None),
-        TagStatus::Retired { successor } => ("retired", successor),
-    };
-    format!(
-        "tag\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
-        tag.id(),
-        facet_code(tag.facet()),
-        status,
-        tag.slug().as_str(),
-        tag.label().as_str(),
-        dash(successor),
-        dash(tag.description().map(TagDescription::as_str)),
-    )
-}
-
-const fn kind_name(kind: SlugKind) -> &'static str {
-    match kind {
-        SlugKind::Canonical => "canonical",
-        SlugKind::Alias => "alias",
-        SlugKind::Former => "former",
-    }
-}
-
-fn refusal(rejection: CatalogRejection) -> String {
-    match rejection {
-        CatalogRejection::NotCurator => "no curator authority".into(),
-        CatalogRejection::UnknownTag => "no tag has this id".into(),
-        CatalogRejection::TagIdTaken => "the generated tag id is taken; run it again".into(),
-        CatalogRejection::SlugTaken { holder } => {
-            format!("the label's slug already names tag {holder} (its name, alias or former name)")
-        }
-        CatalogRejection::Retired => "the tag is retired; retirement is terminal".into(),
-        CatalogRejection::AliasIsCanonicalName => "the alias spells the tag's own name".into(),
-        CatalogRejection::InvalidSuccessor(error) => format!("invalid successor: {error:?}"),
-    }
-}
-
-async fn tag(config: &Config, command: TagCommand) -> Result<(), Failure> {
-    let pool = connect(&config.database_url, "vink-app tag").await?;
-    let vink = Vink::new(PgStore::new(pool.clone()));
-    let failed = |error: CatalogError| match error {
-        CatalogError::Invalid(input) => Failure::Usage(format!("{}: {input}", input.field())),
-        CatalogError::Conflict { current } => Failure::Usage(format!(
-            "the catalog changed: it is at version {}; nothing was written. Read it again with `vink-app tag list` and decide again",
-            current.get()
-        )),
-        CatalogError::Rejected(rejection) => Failure::Usage(format!(
-            "refused: {}; nothing was written",
-            refusal(rejection)
-        )),
-        other => Failure::Runtime(format!("tag command failed: {other}")),
-    };
-    match command {
-        TagCommand::List => {
-            let listing = vink.catalog_listing().await.map_err(failed)?;
-            println!("catalog version\t{}", listing.version.get());
-            for entry in &listing.entries {
-                println!("{}", tag_line(&entry.tag));
-                for name in &entry.names {
-                    println!(
-                        "name\t{}\t{}\t{}\t{}",
-                        entry.tag.id(),
-                        kind_name(name.kind),
-                        name.slug.as_str(),
-                        dash(name.alias_label.as_ref().map(TagLabel::as_str)),
-                    );
-                }
-            }
-        }
-        TagCommand::History(limit) => {
-            for record in vink.catalog_history(limit).await.map_err(failed)? {
-                println!(
-                    "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
-                    record.version.get(),
-                    record.recorded_at,
-                    record.operation.name(),
-                    record.tag,
-                    dash(record.slug.as_ref().map(TagSlug::as_str)),
-                    dash(record.successor),
-                    if record.changed {
-                        "changed"
-                    } else {
-                        "unchanged"
-                    },
-                    record.authority,
-                    record.database_role,
-                );
-            }
-        }
-        TagCommand::Change(command) => {
-            let changed = vink
-                .change_catalog(CuratorAuthority::operator(), command)
-                .await
-                .map_err(failed)?;
-            let write = &changed.write;
-            println!(
-                "catalog version {}: {} {}{}",
-                write.version().get(),
-                changed.operation.name(),
-                changed.subject,
-                if write.changed() {
-                    ""
-                } else {
-                    " (same state; nothing else changed)"
-                }
-            );
-            if let Some(tag) = write.tag() {
-                println!("{}", tag_line(tag));
-            }
-            for slug in write.slugs() {
-                println!(
-                    "name\t{}\t{}\t{}",
-                    slug.tag,
-                    kind_name(slug.kind.slug_kind()),
-                    slug.slug.as_str()
-                );
-            }
-        }
-    }
-    pool.close().await;
-    Ok(())
 }
 
 /// `vink-app maintenance prune`: deletes sign-in rate-limit windows that ended over a day ago and
@@ -1846,63 +1660,6 @@ mod tests {
             &[],
         ] {
             assert!(parse_moderator(&args(bad)).is_err(), "{bad:?}");
-        }
-    }
-
-    #[test]
-    fn tag_changes_are_validated_by_the_application_before_any_configuration() {
-        use vink_app::domain::taxonomy::{CatalogChange, TagFacet};
-        let tag = "a0000000-0000-4000-8000-000000000011";
-        let Ok(TagCommand::Change(created)) =
-            parse_tag(&args(&["create", "3", "theme", "  Ký", "ức "]))
-        else {
-            panic!("create must parse");
-        };
-        assert_eq!(created.expected.get(), 3);
-        let CatalogChange::Create { facet, label, .. } = &created.change else {
-            panic!("{created:?}");
-        };
-        assert_eq!((*facet, label.as_str()), (TagFacet::Theme, "Ký ức"));
-        let Ok(TagCommand::Change(described)) = parse_tag(&args(&["describe", "4", tag])) else {
-            panic!("describe without text clears");
-        };
-        assert!(matches!(
-            described.change,
-            CatalogChange::Describe {
-                description: None,
-                ..
-            }
-        ));
-        assert!(matches!(
-            parse_tag(&args(&["retire", "4", tag, tag])),
-            Ok(TagCommand::Change(_))
-        ));
-        assert_eq!(parse_tag(&args(&["list"])), Ok(TagCommand::List));
-        assert_eq!(
-            parse_tag(&args(&["history"])),
-            Ok(TagCommand::History(DEFAULT_HISTORY))
-        );
-        assert_eq!(
-            parse_tag(&args(&["history", "5"])),
-            Ok(TagCommand::History(5))
-        );
-        for (bad, needle) in [
-            (&["create", "x", "theme", "Ký ức"][..], "catalog version"),
-            (&["create", "0", "theme", "Ký ức"][..], "catalog_version"),
-            (&["create", "1", "genre", "Ký ức"][..], "facet"),
-            (&["create", "1", "theme", "海"][..], "label"),
-            (&["rename", "1", "not-a-tag", "Ký ức"][..], "tag"),
-            (&["alias", "1", tag, "   "][..], "label"),
-            (&["retire", "1", tag, "x"][..], "successor"),
-            (&["retire", "1", tag, tag, "x"][..], "expected"),
-            (&["create", "1", "theme"][..], "expected"),
-            (&["merge", "1", tag, tag][..], "expected"),
-            (&["delete", tag][..], "expected"),
-            (&["list", "x"][..], "expected"),
-            (&["history", "x"][..], "history limit"),
-        ] {
-            let error = parse_tag(&args(bad)).expect_err("must be refused");
-            assert!(error.contains(needle), "{bad:?}: {error}");
         }
     }
 }

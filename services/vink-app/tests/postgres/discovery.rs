@@ -121,6 +121,7 @@ async fn setup(pool: &PgPool) -> Router {
                 facet,
                 label: label(text),
                 description: None,
+                parent: None,
             },
         )
         .await;

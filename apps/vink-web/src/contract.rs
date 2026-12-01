@@ -78,6 +78,10 @@ pub struct TagDto {
     pub description: Option<String>,
     pub status: String,
     pub successor: Option<TagRefDto>,
+    /// The root of a child theme when the answer names it (Taxonomy V2, additive; absent in
+    /// older answers).
+    #[serde(default)]
+    pub parent: Option<TagRefDto>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -219,6 +223,12 @@ pub struct SavedDraft {
 pub struct TagList {
     pub tags: Vec<TagDto>,
     pub truncated: bool,
+    /// Continues the list; `None` at the end of the data (Taxonomy V2, additive).
+    #[serde(default)]
+    pub next_cursor: Option<String>,
+    /// The root whose branch is listed (Taxonomy V2, additive).
+    #[serde(default)]
+    pub parent: Option<TagRefDto>,
 }
 
 /// `GET /api/v1/tags/suggestions`: `query` echoes `q`, so an answer to older input is dropped.

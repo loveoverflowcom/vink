@@ -18,8 +18,8 @@ catalog được seed.
 | --- | --- |
 | Hướng sản phẩm | Epic #734 là căn cứ giao việc: Q01–Q15 từ baseline người dùng đồng thuận, Q16–Q25 chốt theo ủy nhiệm ngày 01/12/2026. Registry: `USER-11@r2` **PENDING**; `USER-11@r1` (D-17, hashtag) vẫn là current `PRODUCT_CONFIRMED` cho tới signoff đúng revision/SHA-256 |
 | Kiến trúc | `D-15@r2` **PENDING**; `D-15@r1` vẫn là current `DESIGN_PROPOSED`. Disposition `O-13@r2` và `PRODUCT-DECISIONS-20261110-CHOICE-04@r2` **PENDING**; r1 vẫn là current (`OPEN`, `DESIGN_PROPOSED`) |
-| Triển khai | `core`: [`tree`](../../../services/vink-app/src/domain/taxonomy/tree.rs), [`enrichment`](../../../services/vink-app/src/domain/taxonomy/enrichment.rs), luật chủ đề gốc trong [`assignment`](../../../services/vink-app/src/domain/taxonomy/assignment.rs). Chưa có schema, CLI, HTTP, UI, worker hay provider |
-| Bằng chứng | Unit test thuần và bảng sự thật ở [registry](taxonomy-core.md#v2-735). Chưa chạy PostgreSQL, browser hay AI thật |
+| Triển khai | `core`: [`tree`](../../../services/vink-app/src/domain/taxonomy/tree.rs), [`enrichment`](../../../services/vink-app/src/domain/taxonomy/enrichment.rs), luật chủ đề gốc trong [`assignment`](../../../services/vink-app/src/domain/taxonomy/assignment.rs). #736: schema PostgreSQL, catalog có giới hạn, CLI quản trị cây và ghi đè theo revision ([catalog V2](taxonomy-v2-catalog.md)). Chưa có public projection (#737), UI (#738), worker hay provider (#739) |
+| Bằng chứng | Unit test thuần và bảng sự thật ở [registry](taxonomy-core.md#v2-735); PostgreSQL thật và binary CLI cho #736 ([bằng chứng](taxonomy-v2-catalog.md#9-bằng-chứng-phiên)). Chưa chạy browser hay AI thật |
 
 Hai hướng không cùng là đích triển khai: mọi tài liệu hiện hành chỉ dẫn hướng V2; HTG-01..06 và
 [đặc tả hashtag](hashtags.md) là lịch sử có đích thay. Merge PR không phải signoff. Khi chủ sản phẩm
@@ -160,7 +160,7 @@ là nguồn đọc hiện hành nay chỉ dẫn V2; “lịch sử” giữ nguy
 
 | Bất biến | Lát | Ranh giới bằng chứng |
 | --- | --- | --- |
-| Cột cha, trạng thái merged, nâng cấp V1 giữ ID/slug/slot/digest/URL; ràng buộc SQL cho cây, merge, retire; CAS và ghi đè Admin từng revision; audit | #736 | PostgreSQL, CLI |
+| Cột cha, trạng thái merged, nâng cấp V1 giữ ID/slug/slot/digest/URL; ràng buộc SQL cho cây, merge, retire; CAS và ghi đè Admin từng revision; audit | #736 ([đã triển khai](taxonomy-v2-catalog.md)) | PostgreSQL, CLI |
 | Lọc cha/con/`q`/nhiều tag AND, mỗi work một lần, keyset `published_at DESC, work_id ASC`, `422 cursor` khi tập canonical đổi, quyền đọc từng trang, ETag/cache READ-01/02 | #737 | PostgreSQL, HTTP, đo SQL |
 | Sheet/chip cha–con, footer Reader ≤ 3 chip con, deep link, trình chọn chỉ dạng bài/gốc, mã lỗi riêng cho chủ đề con | #738 | Browser, SSR/hydrate |
 | Worker và provider, epoch khi công khai lại cùng R1, kiểm pointer/quyền/generation/catalog trước gửi và trước ghi, kill switch | #739 | Worker, PostgreSQL, gate AI thật |

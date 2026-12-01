@@ -515,20 +515,35 @@ three tags). Every response of these routes, success or error, carries `Cache-Co
 
 | Method and path | Success | Errors | Fixture |
 | --- | --- | --- | --- |
-| `GET /api/v1/tags?facet=` | `200` active tags, forms first, then by accent-folded label; at most 200 (`truncated: true` when more exist) | `422` (`facet`, `query`), `503` | [tags.list.json](fixtures/tags.list.json) |
-| `GET /api/v1/tags/suggestions?q=&facet=&limit=` | `200` ranked suggestions of active tags for `q` | `422` (`q`, `facet`, `limit`, `query`), `503` | [tags.suggestions.json](fixtures/tags.suggestions.json) |
-| `GET /api/v1/tags/slugs/{slug}` | `200` what the slug names: `canonical`, `redirect` or `retired` | `404`, `503` | [redirect](fixtures/tag.resolve.redirect.json), [retired](fixtures/tag.resolve.retired.json) |
+| `GET /api/v1/tags?facet=&parent=&cursor=` | `200` one page of active forms and root themes (default) or of the children of one active root (`parent`), forms first, then by accent-folded label; at most 200 (`truncated: true` and `next_cursor` when more exist) | `404` (`parent` names no active root), `422` (`facet`, `parent`, `cursor`, `query`), `503` | [tags.list.json](fixtures/tags.list.json), [branch page](fixtures/tags.list.children.json) |
+| `GET /api/v1/tags/suggestions?q=&facet=&limit=&parent=` | `200` ranked suggestions of active forms and root themes (default) or of one branch (`parent`) for `q` | `404` (`parent`), `422` (`q`, `facet`, `limit`, `parent`, `query`), `503` | [tags.suggestions.json](fixtures/tags.suggestions.json) |
+| `GET /api/v1/tags/slugs/{slug}` | `200` what the slug names: `canonical`, `redirect` or `retired` | `404`, `503` | [redirect](fixtures/tag.resolve.redirect.json), [retired](fixtures/tag.resolve.retired.json), [child](fixtures/tag.resolve.child.json) |
 | `GET /api/v1/drafts/{work_id}/tags` | `200` the actor's draft tags with `version` | `401`, `404`, `503` | [draft.tags.get.json](fixtures/draft.tags.get.json) |
 | `PUT /api/v1/drafts/{work_id}/tags` | `200` new `version` and the saved identities | `401`, `403` (`forbidden`, `principal_suspended`), `404`, `409` (`version_conflict`, `tag_retired`), `422` (`validation_failed`, `unknown_tag`, `wrong_facet`, `too_many_themes`), `503` | [request](fixtures/draft.tags.put.request.json), [response](fixtures/draft.tags.put.response.json) |
 
-- **A tag.** `{tag_id, facet, label, slug, description, status, successor}`. `status` is `active`
-  (selectable) or `retired` (kept where it already is, never added); `successor` is
+- **A tag.** `{tag_id, facet, label, slug, description, status, successor, parent}`. `status` is
+  `active` (selectable) or `retired` (kept where it already is, never added); `successor` is
   `{tag_id, label, slug}` of the curator's hint on a retired tag, or `null`. `description` is the
-  curator's one-paragraph note or `null`.
+  curator's one-paragraph note or `null`. `parent` (additive, Taxonomy V2 #736) is
+  `{tag_id, label, slug}` of the root theme a child theme sits under, given where the answer knows
+  it (branch pages and lookups, slug resolution), otherwise `null`. A tag merged into another one
+  (Q21) never appears in a list; on a draft it answers `retired` with its merge target as
+  `successor`.
+- **Theme tree (Taxonomy V2, #736).** A theme is a root or the child of exactly one root; forms
+  are flat. Authors choose forms and roots only: the default list, the desk's `facet=theme` list
+  and default suggestions never contain a child, and a child sent in `themes` is
+  `422 wrong_facet`. Children are attached by operators to one public revision; this contract
+  serves them only through `parent` reads (public projection: #737).
 - **Catalog reads are public.** They never resolve an actor, so an Identity outage does not affect
   them; a database outage is `503`, never an empty list. Only active tags are listed or suggested;
   aliases, former names, retired tags, audit and usage counts are never listed. Unknown query
   parameters are `422` (`field: query`).
+- **Branches and pages.** `parent` is a slug (canonical, alias, former name or merged) of an active
+  root theme; it resolves to that root, whose active children are listed. A slug naming nothing, a
+  retired tag, a form or a child is `404`; `facet=form` with `parent` is `422 facet`. A page holds
+  at most 200 tags; `next_cursor` (opaque) continues the same list, `null` marks the end of the
+  data (a backend failure is never an empty page: `503`). A cursor from another list or a malformed
+  one is `422 cursor`. `truncated` keeps its V1 meaning ("more follow").
 - **Suggestions.** `q` is required: 1–40 characters after NFC with at least one letter or digit.
   `limit` is 1–10 (default 10); `facet` is `form` or `theme`. `query` echoes `q`, so a client drops
   answers to an older input. `match` is `exact` (same slug: same letters and marks, any case or
@@ -538,7 +553,10 @@ three tags). Every response of these routes, success or error, carries `Cache-Co
 - **Slugs.** The path segment is percent-decoded and normalized (NFD and uppercase spell the same
   slug); a malformed slug is `404`. `canonical`: the tag's own slug. `redirect`: an alias or a
   former name (after a rename) of an active tag; use `tag.slug` from now on. `retired`: any slug of
-  a retired tag, with `tag.successor` when the curator named one. Unknown: `404`.
+  a retired tag, with `tag.successor` when the curator named one. Any slug of a merged tag (also
+  through a chain of merges) answers with where the chain ends: `redirect` to it when active,
+  `retired` (with that tag's own hint) when it was retired. A child carries `tag.parent`, so a deep
+  link can open its branch. Unknown: `404`.
 - **Draft tags are private** and act for the server-resolved principal (`401` without one; production
   answers `401` until D-05). Another owner's work and a missing work are both `404`. They have their
   own `version`, separate from the draft text's: `PUT /api/v1/drafts/{work_id}` neither carries nor
@@ -564,8 +582,9 @@ three tags). Every response of these routes, success or error, carries `Cache-Co
     the draft may stay, never be added) and `422 too_many_themes`. `field` names `form` or `themes`
     and `tag_id` the refused tag. Nothing is written.
   - `403 principal_suspended`: the author was suspended before the save committed.
-- **Not provided:** catalog writes over HTTP (the operator command `vink-app tag …` is the only
-  entrypoint), tag proposals by authors, validators/`304` for catalog reads, rate limits. Discovery
+- **Not provided:** catalog writes and per-revision overrides over HTTP (the operator command
+  `vink-app tag …` is the only entrypoint), tag proposals by authors, validators/`304` for
+  catalog reads, rate limits. Discovery
   by tag and public tags on cards/publications: [Public discovery](#public-discovery-tag-pr-04).
 
 ## Sign-in (D-05)
