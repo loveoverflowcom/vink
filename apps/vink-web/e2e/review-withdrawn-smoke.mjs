@@ -161,6 +161,19 @@ export async function reviewWithdrawnPage(page, { args, check, openPage, capture
   // The old link opens the same Desk dialog. The admin resolves the stored case.
   await page.goto(`${author.base}/ban-viet/${work}/kiem-duyet`, `${author.base}/ban-viet?review=${work}`);
   await page.waitFor(`location.pathname === '/ban-viet' && location.search === '?review=${work}' && document.querySelector('#desk-review').open && document.querySelector('[id^="file-appeal"]')`, 'legacy URL redirects to the author appeal action in Desk');
+  await page.viewport(1280, 813);
+  const reviewLayout = await page.eval(`(() => {
+    const title=document.querySelector('#desk-review-title'), close=document.querySelector('#desk-review-close');
+    const status=document.querySelector('#desk-review-content .vk-review-status'), name=document.querySelector('#desk-review-content article > h3');
+    const reason=document.querySelector('#desk-review-content .vk-review-message'), action=document.querySelector('[id^="file-appeal"]');
+    const a=title.getBoundingClientRect(), b=close.getBoundingClientRect(), s=status.getBoundingClientRect(), n=name.getBoundingClientRect(), m=reason.getBoundingClientRect(), c=action.getBoundingClientRect();
+    return {header:title.textContent.trim(), sameRow:Math.abs((a.top+a.bottom)-(b.top+b.bottom))<12, closeWidth:b.width, closeHeight:b.height,
+      statusBeforeName:s.bottom<=n.top+1, messageAfterName:m.top>=n.bottom-1, actionAfterMessage:c.top>=m.bottom-1,
+      leftAligned:Math.abs(c.left-n.left)<2, filled:action.classList.contains('vk-ui-button--filled'), radius:parseFloat(getComputedStyle(action).borderRadius), message:reason.querySelector('p')?.textContent.trim()};
+  })()`);
+  check(reviewLayout.header === 'Kết quả kiểm duyệt' && reviewLayout.sameRow && reviewLayout.closeWidth >= 44 && reviewLayout.closeHeight >= 44 &&
+    reviewLayout.statusBeforeName && reviewLayout.messageAfterName && reviewLayout.actionAfterMessage && reviewLayout.leftAligned && reviewLayout.filled && reviewLayout.radius >= 20 && reviewLayout.message,
+    `#706 Desk dialog uses the requested hierarchy and eligible filled action ${JSON.stringify(reviewLayout)}`);
   // Keep the original decision visible in a second tab while the first files the appeal.
   const stale = await openPage();
   await stale.viewport(390, 844);
