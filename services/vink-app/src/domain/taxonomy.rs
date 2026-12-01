@@ -82,13 +82,14 @@ pub use catalog::{
     CatalogChange, CatalogCommand, CatalogFacts, CatalogIntegrity, CatalogOutcome, CatalogRefusal,
     CatalogTag, CatalogVersion, CatalogWrite, ChildRows, MAX_SUGGESTIONS, MatchTier, NameKind,
     SlugHolder, SlugKind, SlugResolution, SlugWrite, SuccessorError, TagAlias, TagFacet, TagFacts,
-    TagMatch, TagStatus, decide_catalog_change, rank_matches, resolve_slug,
+    TagMatch, TagStatus, decide_catalog_change, rank_matches, resolve_slug, through_merges,
 };
 pub use enrichment::{
     AiFailure, AiOutcome, AiResponse, AiResult, AiVisibility, AiWrite, Classification,
-    EnrichmentGeneration, MAX_AI_CHILDREN, MAX_AI_REFS, Override, OverrideAction, OverrideCommand,
-    OverrideKind, OverrideOutcome, OverrideRefusal, OverrideVersion, OverrideWrite,
-    RevisionClassification, classify, decide_ai_result, decide_override,
+    EnrichmentGeneration, MAX_AI_CHILDREN, MAX_AI_REFS, MAX_CHILD_CHIPS, Override, OverrideAction,
+    OverrideCommand, OverrideKind, OverrideOutcome, OverrideRefusal, OverrideVersion,
+    OverrideWrite, RevisionClassification, child_chips, classify, classify_sources,
+    decide_ai_result, decide_override, resolution_tree,
 };
 pub use listing::{
     CatalogCursor, CatalogCursorError, CatalogPosition, CatalogScope, catalog_order,

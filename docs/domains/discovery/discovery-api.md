@@ -12,7 +12,13 @@ Hợp đồng (route, tham số, field, lỗi, cache) là của
 [HTTP v1 › Public discovery](../../../services/vink-app/contracts/http/v1/README.md#public-discovery-tag-pr-04);
 semantics thẻ là của [decision record #95](taxonomy.md), cách lưu snapshot/binding của
 [storage #96](taxonomy-storage.md), catalog/slug của [API #97](taxonomy-api.md). Tài liệu này ghi lựa chọn,
-luồng dữ liệu, phép đo và bằng chứng.
+luồng dữ liệu, phép đo và bằng chứng của lát #98.
+
+**Hiện trạng từ 01/12/2026 (#737).** Ngữ nghĩa và câu SQL lọc thẻ đã thay theo Phân loại V2: một chủ đề gốc
+khớp trực tiếp hoặc qua con hiệu lực của revision đang phục vụ, câu tìm dùng bốn slot thay semi-join
+`HAVING count`, và card/publication có thêm `child_tags`. Lựa chọn, luồng và số đo hiện hành ở
+[khám phá V2](taxonomy-v2-discovery.md); các mục dưới đây (CHOICE-01..03, luồng, số đo 08/11) là căn cứ của
+lát #98 và giữ nguyên làm lịch sử.
 
 | Owner | File |
 | --- | --- |

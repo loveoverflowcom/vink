@@ -87,8 +87,8 @@ và hàng chờ metadata Moderation của App.
 
 | Method and path | Success | Errors | Fixture |
 | --- | --- | --- | --- |
-| `GET /api/v1/works?q=&tag=&tag=&limit=&cursor=` | `200` one page of current publications, newest first (default and home page: the first 12); `304` on a matching `If-None-Match` | `422` (`q`, `tag`, `limit`, `cursor`, `query`), `503` | [default](fixtures/works.list.json), [search](fixtures/works.search.json), [unmatched filters](fixtures/works.search.unmatched.json) |
-| `GET /api/v1/works/{work_id}/publication` | `200` the public snapshot (never the draft) with its public `tags`; `304` on a matching `If-None-Match` | `404`, `503` | [publication.get.json](fixtures/publication.get.json) |
+| `GET /api/v1/works?q=&tag=&tag=&limit=&cursor=` | `200` one page of current publications, newest first (default and home page: the first 12); `304` on a matching `If-None-Match` | `422` (`q`, `tag`, `limit`, `cursor`, `query`), `503` | [default](fixtures/works.list.json), [search](fixtures/works.search.json), [unmatched filters](fixtures/works.search.unmatched.json), [child chips](fixtures/works.search.children.json) |
+| `GET /api/v1/works/{work_id}/publication` | `200` the public snapshot (never the draft) with its public `tags` and, when any, `child_tags`; `304` on a matching `If-None-Match` | `404`, `503` | [publication.get.json](fixtures/publication.get.json), [child chips](fixtures/publication.children.json) |
 | `GET /api/v1/works/{work_id}/reader` | `200` `{"status":"published", …publication}` (conditional like `/publication`) or, after a moderator/admin rejected the public revision (`O-17@r2`), `{"status":"review_withdrawn","work_id","author_name"}` with `no-store` and no validator; a public work made private returns `{"status":"hidden","work_id"}` (PUB-07), also `no-store`, with no author, title, body or tags ; author deletion with a replacement page returns `{"status":"author_deleted","work_id"}` with `no-store` and no validator | `404` (never public, private without a hidden page, author deletion without a replacement page, legacy Removed), `503` | — |
 | `POST /api/v1/works/{work_id}/views` | `204` (`no-store`; sets `__Host-vink_guest` if unauthenticated without a valid guest cookie; `Counted`/`Skipped`/`Replayed`/`Ignored` including `work_not_found`/`not_public` answer identically; speculative headers and over-limit bursts silently `204` without DB writes) | `403` (Origin), `404` (invalid `work_id`), `422` (`event_id`/body), `503` (`dependency_unavailable`) | — |
 | `GET /api/v1/drafts` | `200` trang nháp của actor; `q`, `sort`, `limit`, `cursor` | `401`, `422`, `503` | [legacy/end](fixtures/drafts.list.json), [còn trang](fixtures/drafts.page.json) |
@@ -171,20 +171,34 @@ page. Choices, plans and measurements: [discovery](../../../../../docs/domains/d
     literal: `%` and `_` are separators, never wildcards. A NUL character or text without a letter
     or digit gives `422` (`field: q`).
   - `tag`: a tag slug, repeatable (`tag=ký-ức&tag=thơ`), at most 4 distinct after NFC/lowercase
-    (8 raw values). **Every** selected tag must be on the work's public metadata snapshot (AND).
-    An alias or former slug filters its tag; a slug that names no tag, or a retired tag, matches
-    no work and says so in `filters` (not an error). A malformed slug is `422` (`field: tag`).
+    (8 raw values). **Every** selected tag must select the work (AND, also with `q`). Taxonomy V2
+    (#737): a form selects the works whose bound snapshot has it; a **root theme** selects the works
+    whose author chose it **or** whose served revision has an effective child of it (Admin today,
+    AI from #739); a **child theme** selects only the works it classifies. A work matching through
+    several paths is listed once. A root together with one of its own children is the child's
+    search (same list, same cursor); two children of one root both have to match. An alias, a
+    former slug or a merged slug filters the canonical identity (merged identities included); a
+    slug that names no tag, or a retired tag, matches no work and says so in `filters` (not an
+    error, never its successor). A malformed slug is `422` (`field: tag`).
   - `limit`: `1..=24`, default 12. `cursor`: the previous page's `next_cursor`, unchanged.
   - Anything else, or `q`/`limit`/`cursor` twice, is `422` with `field: query`. Validation order:
     `query` (while reading the URL), then `q`, `tag`, `limit`, `cursor`, before any database read.
 - **Answer.** `works`: cards (`work_id`, `title`, `excerpt`, `author_display_name`, `published_at`, `tags`; `excerpt` is `null` or a bounded plain-text snippet derived from the published revision body).
   `tags` on a card or a publication are the **active** tags of the bound snapshot, form first, with
   current labels (`tag_id`, `facet`, `label`, `slug`); a retired tag stays in the snapshot but is
-  not shown; a publication without a snapshot shows `[]`. `filters.q` echoes the query exactly as
+  not shown; a publication without a snapshot shows `[]`. `tags` stays the author's choice only.
+  Taxonomy V2 adds `child_tags` (same item shape) to cards — here and in the Following feed — and
+  to `/publication` and `/reader`: at most three effective child themes of the **served revision**,
+  canonical and active, in catalog order (folded label, slug, id), never an inferred parent or a
+  source badge. Every effective child filters, shown or not. The field is absent when there is
+  none, so older answers and V1 decoders are unchanged ([search](fixtures/works.search.children.json),
+  [publication](fixtures/publication.children.json)). Child themes of a pending or rejected
+  revision never appear; a pointer move changes cards, lists and the Reader together. `filters.q` echoes the query exactly as
   received (or `null`); `filters.tags` has one entry per distinct requested slug, in request order:
   `requested` (normalized), `resolution` (`canonical`, `redirect`, `retired`, `not_found`) and the
-  catalog `tag` (with `description` and, when retired, the `successor` hint; `null` for
-  `not_found`). A client moves a `redirect` URL to `tag.slug`. `next_cursor` is present only when
+  catalog `tag` (with `description`, when retired the `successor` hint, and for a child theme its
+  root in `parent`, as `GET /api/v1/tags/slugs/{slug}` answers; `null` for `not_found`). A merged
+  slug answers `redirect` to the active end of its chain, or `retired` when that end is retired. A client moves a `redirect` URL to `tag.slug`. `next_cursor` is present only when
   another matching work was read after this page; `null` is the end. There is **no total count**.
 - `first_published_at` is the immutable RFC 3339 first-public instant, present only when the
   publication history establishes it. `published_at` still dates the current pointer on this endpoint.
@@ -194,13 +208,15 @@ page. Choices, plans and measurements: [discovery](../../../../../docs/domains/d
   missed by a client already past it). Nothing is repeated or skipped for works that did not
   change. A cursor carries its position and a digest of the folded query used for matching and the
   canonical tag identities. Another spelling with the same folded key or an alias of the same tag
-  continues the search. A different scope or an older cursor version answers `422`
+  continues the search; membership is checked again on every page. A merge that changes a filter's
+  canonical identity, a different scope or an older cursor version answers `422`
   (`field: cursor`). Restart from the first page in that case. A forged cursor still moves only
   within the public results.
 - **Caching.** As READ-01: strong `ETag` over the exact body (cards, labels, filters, cursor),
   `Cache-Control: private, no-cache`, `304` only after the search succeeded. Each distinct URL is
-  its own representation. A label rename, a retirement, a withdrawal or a republish changes the
-  body; a private draft-tag edit cannot. Errors are `no-store`; an outage is `503`, never an empty
+  its own representation. A label rename, a retirement, a merge, an override of the served
+  revision, a pointer move, a withdrawal or a republish changes the body; a private draft-tag edit
+  or an override of an unserved revision cannot. Errors are `no-store`; an outage is `503`, never an empty
   page, a zero or a `304`.
 - **Not provided:** total counts, sort choices, full-text search of manuscripts, ranking,
   personalization, tag search by `q` (use `GET /api/v1/tags/suggestions`), snapshot-consistent

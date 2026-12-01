@@ -108,8 +108,13 @@ pub struct WorkCard {
         skip_serializing_if = "Option::is_none"
     )]
     pub first_published_at: Option<OffsetDateTime>,
-    /// Form first, then themes, in the snapshot's order.
+    /// Form first, then themes, in the snapshot's order: the author's choice only.
     pub tags: Vec<PublicTag>,
+    /// Taxonomy V2 (#737, additive): at most three child themes of the served revision, canonical
+    /// and in catalog order, without their inferred parents or any source. Absent when there is
+    /// none, so a card without children keeps its V1 bytes.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub child_tags: Vec<PublicTag>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -123,6 +128,9 @@ pub struct Publication {
     pub published_at: OffsetDateTime,
     pub document: DocumentData,
     pub tags: Vec<PublicTag>,
+    /// As in [`WorkCard::child_tags`].
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub child_tags: Vec<PublicTag>,
 }
 
 // Wire/read model built once per response; the author attribution enlarges one variant,
@@ -1053,6 +1061,7 @@ impl From<&PublicWorkSummary> for WorkCard {
             published_at: work.published_at,
             first_published_at: work.first_published_at,
             tags: work.tags.iter().map(PublicTag::from).collect(),
+            child_tags: work.children.iter().map(PublicTag::from).collect(),
         }
     }
 }
@@ -1063,7 +1072,10 @@ impl From<&AppliedFilter> for TagFilterView {
             None => ("not_found", None),
             Some(resolved) => {
                 let view = TagResolutionView::from(resolved);
-                (view.resolution, Some(view.tag))
+                (
+                    view.resolution,
+                    Some(view.tag.under(filter.parent.as_ref())),
+                )
             }
         };
         Self {
@@ -1098,6 +1110,7 @@ impl From<&PublicWork> for Publication {
             published_at: work.published_at,
             document: work.content.document().to_data(),
             tags: work.tags.iter().map(PublicTag::from).collect(),
+            child_tags: work.children.iter().map(PublicTag::from).collect(),
         }
     }
 }
@@ -1841,6 +1854,7 @@ mod tests {
                 published_at: AT,
                 first_published_at: Some(AT - time::Duration::days(1)),
                 tags: vec![],
+                children: vec![],
             }],
             next: None,
         };
@@ -2831,6 +2845,7 @@ mod tests {
                 published_at: AT,
                 first_published_at: first,
                 tags,
+                children: vec![],
             };
             let works = vec![
                 card(
@@ -2882,6 +2897,7 @@ mod tests {
                 published_at: AT - time::Duration::minutes(minutes),
                 first_published_at: None,
                 tags,
+                children: vec![],
             };
             let works = vec![
                 card(
@@ -2906,6 +2922,7 @@ mod tests {
                 filters: vec![AppliedFilter {
                     requested: TagSlug::parse("hồi-ức").unwrap(),
                     resolution: Some(TagResolution::Redirect(ky_uc())),
+                    parent: None,
                 }],
                 works,
                 next: Some(next),
@@ -2921,10 +2938,12 @@ mod tests {
                             tag: do_thi(),
                             successor: Some(mua()),
                         }),
+                        parent: None,
                     },
                     AppliedFilter {
                         requested: TagSlug::parse("không-có").unwrap(),
                         resolution: None,
+                        parent: None,
                     },
                 ],
                 works: vec![],
@@ -2939,8 +2958,37 @@ mod tests {
                 author: "Tác giả mẫu (dữ liệu phát triển)".into(),
                 published_at: AT,
                 tags: vec![tan_van(), ky_uc()],
+                children: vec![],
             };
             assert_matches("publication.get.json", &Publication::from(&public));
+
+            // Taxonomy V2 (#737): the author's tags keep their field and order; child chips are
+            // an added field (at most three, catalog order) that V1 clients ignore.
+            let tinh_me = tag(21, TagFacet::Theme, "Tình mẹ", None)
+                .under(tid(12))
+                .unwrap();
+            let tuoi_tho = tag(31, TagFacet::Theme, "Tuổi thơ", None)
+                .under(tid(11))
+                .unwrap();
+            let mut chips = card(3, "Bếp lửa", None, 0, vec![tan_van(), ky_uc()]);
+            chips.children = vec![tinh_me.clone(), tuoi_tho.clone()];
+            let page = WorkPage {
+                query: None,
+                // A child filter echoes its root, as a tag URL does.
+                filters: vec![AppliedFilter {
+                    requested: TagSlug::parse("tình-mẹ").unwrap(),
+                    resolution: Some(TagResolution::Canonical(tinh_me.clone())),
+                    parent: Some(tag(12, TagFacet::Theme, "Gia đình", None)),
+                }],
+                works: vec![chips],
+                next: None,
+            };
+            assert_matches("works.search.children.json", &WorkList::from(&page));
+            let public = PublicWork {
+                children: vec![tinh_me, tuoi_tho],
+                ..public
+            };
+            assert_matches("publication.children.json", &Publication::from(&public));
         }
 
         #[test]

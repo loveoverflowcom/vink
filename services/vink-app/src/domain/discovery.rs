@@ -2,9 +2,14 @@
 //! independent of SQL and HTTP. Choices, contract and evidence: docs/domains/discovery/discovery-api.md.
 //!
 //! A search has three optional parts: a text query over the public title and the author's
-//! display name, a set of catalog tags that must ALL be on the work's public snapshot, and a
-//! position after which the next page starts. Every page is finite and newest first
-//! (`published_at` descending, then `work_id` ascending); there is no total count.
+//! display name, a set of catalog tags that must ALL select the work, and a position after which
+//! the next page starts. Every page is finite and newest first (`published_at` descending, then
+//! `work_id` ascending); there is no total count.
+//!
+//! What a tag selects is Q12 of Taxonomy V2 (#737, [`crate::domain::taxonomy::Classification::matches`]):
+//! a form only by itself, a root when the author chose it on the bound snapshot or when an
+//! effective child of it classifies the served revision, a child only by itself. A work matching
+//! through several paths is one work. The set is filtered before ordering and paging (Q23).
 //!
 //! The text query keeps the reader's spelling for display; only its search key (the same
 //! [`SearchKey`] as tag lookup: NFC/NFD, `đ`/`Đ`, marks and case folded) decides a match. A tag
@@ -23,14 +28,14 @@ use time::OffsetDateTime;
 use unicode_normalization::UnicodeNormalization;
 
 use super::ids::{TagId, WorkId};
-use super::taxonomy::{MAX_THEMES_PER_WORK, SearchKey, SlugResolution, TagSlug};
+use super::taxonomy::{CatalogTag, MAX_THEMES_PER_WORK, SearchKey, SlugResolution, TagSlug};
 
 /// Works on one page when the request names no `limit`: the finite home page of ED-01.
 pub const DEFAULT_PAGE_SIZE: usize = 12;
 /// Most works on one page.
 pub const MAX_PAGE_SIZE: usize = 24;
-/// Most distinct filter slugs: a work holds one form and at most three themes, so more tags
-/// can never all match one work.
+/// Most distinct filter slugs: one form and three author themes, the V1 bound. Children can make
+/// more tags match one work in V2 (#737); the bound is kept as the contract's limit.
 pub const MAX_FILTER_TAGS: usize = 1 + MAX_THEMES_PER_WORK;
 /// Raw `tag` values accepted before normalizing and removing duplicates (each slug twice).
 pub const MAX_FILTER_REFS: usize = 2 * MAX_FILTER_TAGS;
@@ -129,11 +134,16 @@ impl TagFilter {
 /// The tags a search is constrained to (sorted, distinct), or `None` when no public work can
 /// match: some slug names no tag or a retired one. `resolutions` are those of the filter's
 /// slugs, read in the same snapshot as the search.
+///
+/// Each tag is one condition (Q12): a form or a child only by itself, a root directly or through
+/// any effective child of it; conditions combine with AND. A root together with one of its own
+/// children selects exactly the works the child selects, so the root is dropped: the two URLs are
+/// one search and share a cursor scope. Two children of one root stay two conditions.
 pub fn filter_tags(resolutions: &[SlugResolution<'_>]) -> Option<Vec<TagId>> {
-    let mut tags = Vec::with_capacity(resolutions.len());
+    let mut named: Vec<&CatalogTag> = Vec::with_capacity(resolutions.len());
     for resolution in resolutions {
         match resolution {
-            SlugResolution::Canonical(tag) | SlugResolution::Redirect(tag) => tags.push(tag.id()),
+            SlugResolution::Canonical(tag) | SlugResolution::Redirect(tag) => named.push(tag),
             // Callers resolve a merged slug to the end of its chain first (a redirect or a
             // retired tag); an unresolved merge matches nothing rather than a guess.
             SlugResolution::Retired(_) | SlugResolution::Merged(_) | SlugResolution::NotFound => {
@@ -141,6 +151,11 @@ pub fn filter_tags(resolutions: &[SlugResolution<'_>]) -> Option<Vec<TagId>> {
             }
         }
     }
+    let mut tags: Vec<TagId> = named
+        .iter()
+        .filter(|tag| !named.iter().any(|other| other.parent() == Some(tag.id())))
+        .map(|tag| tag.id())
+        .collect();
     tags.sort();
     tags.dedup();
     Some(tags)

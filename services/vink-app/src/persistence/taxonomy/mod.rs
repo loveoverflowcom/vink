@@ -58,7 +58,7 @@ mod query;
 
 pub use assignment::{SnapshotCapture, capture_metadata_snapshot};
 pub use catalog::change_catalog;
-pub(super) use overrides::erase_work_overrides;
+pub(super) use overrides::{erase_work_overrides, public_overrides};
 pub(super) use query::slug_facts_of;
 
 pub(super) fn facet_name(facet: TagFacet) -> &'static str {
@@ -243,6 +243,40 @@ pub(super) async fn chain_rows(
     .fetch_all(&mut *conn)
     .await
     .map_err(classify)
+}
+
+/// The rows a public projection needs to resolve `ids` (#737), in one statement: every row of
+/// their merge chains and the parent of every child among them (a child's parent is a root that
+/// is never merged, so following `parent_id` adds at most that row). Successor hints stay in the
+/// rows as identities; their rows are not loaded.
+pub(super) async fn resolution_catalog(
+    conn: &mut PgConnection,
+    ids: &[Uuid],
+) -> Result<Vec<CatalogTag>, StoreError> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let rows: Vec<TagRow> = sqlx::query_as(concat!(
+        "WITH RECURSIVE chain AS (
+             SELECT ",
+        tag_columns!(),
+        " FROM tags WHERE id = ANY($1::uuid[])
+             UNION
+             SELECT t.id, t.facet, t.label, t.slug, t.description, t.status, t.successor_id,
+                    t.parent_id, t.merged_into
+               FROM chain c
+               CROSS JOIN LATERAL (VALUES (c.merged_into), (c.parent_id)) AS next (id)
+               JOIN tags t ON t.id = next.id
+         )
+         SELECT ",
+        tag_columns!(),
+        " FROM chain ORDER BY id"
+    ))
+    .bind(ids)
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(classify)?;
+    rows.iter().map(TagRow::tag).collect()
 }
 
 /// The tree nodes that resolve `ids` through merges: every chain row plus the parent of every

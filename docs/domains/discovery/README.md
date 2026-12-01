@@ -23,6 +23,7 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Kh
 - [Phân loại tác phẩm — bộ chọn thẻ và Thông tin tác phẩm TAG-PR-05](taxonomy-editor.md)
 - [Phân loại tác phẩm — PostgreSQL TAG-PR-02](taxonomy-storage.md)
 - [Phân loại V2 — catalog PostgreSQL và ghi đè theo revision (#736)](taxonomy-v2-catalog.md)
+- [Phân loại V2 — lọc khám phá cha–con và chip con theo revision (#737)](taxonomy-v2-discovery.md)
 - [Phân loại V2 — cây chủ đề và nguồn AI/Admin theo revision](taxonomy-v2.md)
 - [Phân loại tác phẩm — quyết định của lát TAG-PR-01](taxonomy.md)
 
@@ -220,7 +221,7 @@ Trên một revision, một lần AI thành công trả 0–5 ID chủ đề con
 Lọc theo một chủ đề gốc trả hợp của bài có gốc đó trực tiếp và bài có ít nhất một con hiệu lực của gốc đó; lọc theo con chỉ khớp chính con; mỗi tác phẩm một lần. Các bộ lọc độc lập, kể cả con khác, kết hợp bằng AND với nhau và với `q`; một gốc và con của chính nó rút về điều kiện con. Chỉ revision đang được publication owner cho đọc mới đóng góp vào danh sách, chip, số đếm nếu có và cursor; ẩn, thu hồi, xóa tác phẩm hoặc tài khoản ngăn phục vụ từ lần đọc server sau commit. Lọc tập đủ quyền trước sắp xếp và phân trang, giữ `published_at DESC, work_id ASC`; không mở Top 100 tác phẩm hay đổi bảng tác giả
 
 - **Nghiệm thu** — Tác giả chọn Ký ức, AI gắn Tình mẹ thuộc Gia đình: lọc Gia đình trả bài đúng một lần, lọc Ký ức vẫn trả bài, Bàn viết vẫn chỉ ghi Ký ức
-- **Phạm vi lát triển khai gốc** — Ngữ nghĩa thuần: `Classification::matches` (#735); SQL, cursor, cache và URL `tag=`, `/the/:slug` ở #737
+- **Phạm vi lát triển khai gốc** — Ngữ nghĩa thuần: `Classification::matches` (#735); SQL đọc theo revision đang phục vụ, cursor, cache và `GET /works?tag=` ở #737 ([khám phá V2](taxonomy-v2-discovery.md)); `/the/:slug` trên Web ở #738
 - **Mốc truy vết trong nguồn** — Q12, Q23 và các trường hợp biên “Xuất bản và xóa”, “URL, phân trang và chi phí” của Epic #734; nhận phần quyền đọc của HTG-04/05 (lịch sử)
 
 <a name="tag-fr-15"></a>
@@ -229,7 +230,7 @@ Lọc theo một chủ đề gốc trả hợp của bài có gốc đó trực 
 
 Độc giả thấy nhãn canonical, không thấy badge nguồn; provenance, model/prompt và audit chỉ dành cho operator có quyền. `tags` hiện có trên card và Reader tiếp tục là thẻ tác giả theo hợp đồng và thứ tự cũ; chủ đề con hiện qua trường cộng thêm, tối đa ba chip trên Reader theo thứ tự catalog; mọi con hiệu lực đều lọc được
 
-- **Phạm vi lát triển khai gốc** — Phép chiếu không mang nguồn: `Classification` (#735); hợp đồng HTTP ở #737, Web ở #738
+- **Phạm vi lát triển khai gốc** — Phép chiếu không mang nguồn: `Classification` (#735); trường `child_tags` của hợp đồng HTTP ở #737 ([khám phá V2](taxonomy-v2-discovery.md)), Web ở #738
 - **Mốc truy vết trong nguồn** — Q24 và trường hợp biên “Tương thích và UX” của Epic #734
 
 ## Tình huống phân loại
@@ -546,7 +547,7 @@ Cursor/epoch có ngữ nghĩa rõ khi vote đổi, unlike, bài bị xóa/riêng
 | --- | --- | --- | --- |
 | [TAG-FR-02](#tag-fr-02) | core (#735): `decide_tag_change` từ chối chủ đề con; #736: adapter nạp cha từ schema, trigger chặn con trong slot tác giả với mọi writer, danh sách/gợi ý mặc định chỉ dạng bài và gốc | #735 core; #736 schema và API mặc định; #738 trình chọn chỉ cung cấp dạng bài/gốc | Mã lỗi riêng cho chủ đề con chưa có trên wire: tạm trả `wrong_facet` ở `themes` (#738) |
 | [TAG-FR-11](#tag-fr-11) | core (#735): `CatalogTree::restore`, `decide_tree_change`; #736: `tags.parent_id` và ràng buộc SQL, `CatalogChange::Create { parent }` qua `admit_placement`, nâng cấp V1 giữ mọi chủ đề là gốc, `vink-app tag create-child`, danh sách theo nhánh ([catalog V2](taxonomy-v2-catalog.md)) | #735 core; #736 schema, CLI và đọc theo nhánh; #737 lọc khám phá | Không có route ghi catalog qua HTTP (CLI operator) |
-| [TAG-FR-12](#tag-fr-12) | core (#735): `TreeChange::{Merge, Retire}`, `CatalogTree::resolve`; #736: `TagStatus::Merged`, `status = 'merged'` + `merged_into`, `tag_canonical`, `vink-app tag merge`, slug của thẻ merged phân giải theo chuỗi | #735 core; #736 trạng thái merged, CLI và phân giải slug; #737 lọc theo nhóm canonical và cursor khi tập canonical đổi | Không có unmerge; lọc khám phá theo cả nhóm canonical thuộc #737 |
-| [TAG-FR-13](#tag-fr-13) | core (#735): `decide_ai_result`, `decide_override`, `classify`; #736: bảng ghi đè theo revision có version và lịch sử riêng, `vink-app tag overrides\|override add\|exclude\|clear`, kiểm pointer công khai tại commit | #735 core; #736 lưu trữ và CLI ghi đè một revision; #737 đọc trong public projection; #739 worker, provider, epoch công khai lại và kill switch | Chưa có nguồn AI (bảng, provider); epoch khi công khai lại cùng R1 thuộc #739 |
-| [TAG-FR-14](#tag-fr-14) | core (#735): `Classification::matches` làm oracle ngữ nghĩa | #737 SQL lọc, cursor `422`, cache, quyền đọc từng trang; #740 nghiệm thu | Chưa có SQL, HTTP hay phép đo |
-| [TAG-FR-15](#tag-fr-15) | core (#735): `Classification` không mang nguồn | #737 trường cộng thêm trong hợp đồng; #738 chip Reader và sheet | Chưa có hợp đồng HTTP hay UI |
+| [TAG-FR-12](#tag-fr-12) | core (#735): `TreeChange::{Merge, Retire}`, `CatalogTree::resolve`; #736: `TagStatus::Merged`, `status = 'merged'` + `merged_into`, `tag_canonical`, `vink-app tag merge`, slug của thẻ merged phân giải theo chuỗi | #735 core; #736 trạng thái merged, CLI và phân giải slug; #737 lọc theo nhóm canonical (`filter_slots`), chip hiện danh tính cuối chuỗi, cursor `422` khi tập canonical đổi | Không có unmerge |
+| [TAG-FR-13](#tag-fr-13) | core (#735): `decide_ai_result`, `decide_override`, `classify`; #736: bảng ghi đè theo revision có version và lịch sử riêng, `vink-app tag overrides\|override add\|exclude\|clear`, kiểm pointer công khai tại commit | #735 core; #736 lưu trữ và CLI ghi đè một revision; #737 đọc ghi đè của đúng revision đang phục vụ trong list, card, feed và Reader (`classify_sources`); #739 worker, provider, epoch công khai lại và kill switch | Chưa có nguồn AI (bảng, provider); epoch khi công khai lại cùng R1 thuộc #739 |
+| [TAG-FR-14](#tag-fr-14) | core (#735): `Classification::matches`; #737: `filter_tags` rút gốc + con của nó về con, `DISCOVERY_SEARCH_SQL` lọc bằng các tập con không tương quan trước keyset (slot tác giả của snapshot bind; `add` của revision đang phục vụ cho con một danh tính qua `tags.parent_id`; nhóm merge do `filter_slots` mở rộng, `add` EXCEPT `exclude` theo con canonical); một snapshot đọc cho body, scope và ETag ([khám phá V2](taxonomy-v2-discovery.md)) | #737 SQL, cursor, cache, phép đo; #738 sheet và deep link; #740 nghiệm thu độc lập | Chưa có nguồn AI (#739); bộ lọc có chủ đề con chậm hơn 2–13 ms p50 trên máy dev ([số đo](taxonomy-v2-discovery.md#7-số-đo)); p95 production chờ #740 |
+| [TAG-FR-15](#tag-fr-15) | core (#735): `Classification` không mang nguồn; #737: `child_chips` (tối đa ba, thứ tự catalog), trường `child_tags` trên card, feed, `/publication` và `/reader`, vắng mặt khi rỗng; `tags` giữ nghĩa thẻ tác giả | #737 hợp đồng HTTP; #738 chip Reader và sheet | Web chưa hiển thị `child_tags` (#738) |

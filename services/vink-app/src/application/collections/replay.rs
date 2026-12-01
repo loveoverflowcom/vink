@@ -503,6 +503,7 @@ fn publication_tombstones_are_not_body_read_facts() {
         author,
         published_at: time::OffsetDateTime::UNIX_EPOCH,
         tags: Vec::new(),
+        children: Vec::new(),
     });
     assert_eq!(
         ReadableWork::from_reader(&published),

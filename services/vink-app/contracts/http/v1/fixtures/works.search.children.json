@@ -1,0 +1,67 @@
+{
+  "works": [
+    {
+      "work_id": "33333333-3333-4333-8333-000000000003",
+      "title": "Bếp lửa",
+      "excerpt": null,
+      "author_display_name": "Lê Thu",
+      "author": {
+        "kind": "unavailable",
+        "label": "Lê Thu"
+      },
+      "published_at": "2026-10-30T08:00:00Z",
+      "tags": [
+        {
+          "tag_id": "a0000000-0000-4000-8000-000000000001",
+          "facet": "form",
+          "label": "Tản văn",
+          "slug": "tản-văn"
+        },
+        {
+          "tag_id": "a0000000-0000-4000-8000-000000000011",
+          "facet": "theme",
+          "label": "Ký ức",
+          "slug": "ký-ức"
+        }
+      ],
+      "child_tags": [
+        {
+          "tag_id": "a0000000-0000-4000-8000-000000000021",
+          "facet": "theme",
+          "label": "Tình mẹ",
+          "slug": "tình-mẹ"
+        },
+        {
+          "tag_id": "a0000000-0000-4000-8000-000000000031",
+          "facet": "theme",
+          "label": "Tuổi thơ",
+          "slug": "tuổi-thơ"
+        }
+      ]
+    }
+  ],
+  "filters": {
+    "q": null,
+    "tags": [
+      {
+        "requested": "tình-mẹ",
+        "resolution": "canonical",
+        "tag": {
+          "tag_id": "a0000000-0000-4000-8000-000000000021",
+          "facet": "theme",
+          "label": "Tình mẹ",
+          "slug": "tình-mẹ",
+          "description": null,
+          "status": "active",
+          "successor": null,
+          "parent": {
+            "tag_id": "a0000000-0000-4000-8000-000000000012",
+            "label": "Gia đình",
+            "slug": "gia-đình"
+          }
+        }
+      }
+    ]
+  },
+  "next_cursor": null
+}

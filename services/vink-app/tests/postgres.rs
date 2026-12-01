@@ -75,6 +75,10 @@ mod conditional_reads;
 mod content_storage_rfc;
 #[path = "postgres/discovery.rs"]
 mod discovery;
+#[path = "postgres/discovery_measure.rs"]
+mod discovery_measure;
+#[path = "postgres/discovery_v2.rs"]
+mod discovery_v2;
 #[path = "postgres/discussion.rs"]
 mod discussion;
 #[path = "postgres/document_budget.rs"]

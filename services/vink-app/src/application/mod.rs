@@ -47,6 +47,9 @@ pub struct PublicWork {
     pub published_at: OffsetDateTime,
     /// Public tags of the bound metadata snapshot: active only, snapshot order, current labels.
     pub tags: Vec<CatalogTag>,
+    /// Child chips of the served revision (#737): canonical, active, catalog order, at most
+    /// three. Every effective child filters, shown here or not.
+    pub children: Vec<CatalogTag>,
 }
 
 /// Read model of the reader route: either a published work or a review_withdrawn notice (O-17@r2, #159).
@@ -77,6 +80,8 @@ pub struct PublicWorkSummary {
     pub first_published_at: Option<OffsetDateTime>,
     /// As in [`PublicWork::tags`].
     pub tags: Vec<CatalogTag>,
+    /// As in [`PublicWork::children`].
+    pub children: Vec<CatalogTag>,
 }
 
 /// Untrusted save input. Only `save_draft` turns its raw fields into a [`DraftChange`].

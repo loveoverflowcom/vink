@@ -1,0 +1,43 @@
+{
+  "work_id": "33333333-3333-4333-8333-333333333333",
+  "revision_id": "44444444-4444-4444-8444-444444444444",
+  "title": "[Mẫu] Mưa trên phố cũ",
+  "author_display_name": "Tác giả mẫu (dữ liệu phát triển)",
+  "author": {
+    "kind": "unavailable",
+    "label": "Tác giả mẫu (dữ liệu phát triển)"
+  },
+  "published_at": "2026-10-30T08:00:00Z",
+  "document": {
+    "format": "default",
+    "source": "Phố cũ mưa giăng sợi mỏng,\nmái ngói rêu xanh lặng thầm.\n\n\n    đã theo mưa về rất lâu.\n"
+  },
+  "tags": [
+    {
+      "tag_id": "a0000000-0000-4000-8000-000000000001",
+      "facet": "form",
+      "label": "Tản văn",
+      "slug": "tản-văn"
+    },
+    {
+      "tag_id": "a0000000-0000-4000-8000-000000000011",
+      "facet": "theme",
+      "label": "Ký ức",
+      "slug": "ký-ức"
+    }
+  ],
+  "child_tags": [
+    {
+      "tag_id": "a0000000-0000-4000-8000-000000000021",
+      "facet": "theme",
+      "label": "Tình mẹ",
+      "slug": "tình-mẹ"
+    },
+    {
+      "tag_id": "a0000000-0000-4000-8000-000000000031",
+      "facet": "theme",
+      "label": "Tuổi thơ",
+      "slug": "tuổi-thơ"
+    }
+  ]
+}

@@ -6,10 +6,11 @@
 //! an audit row. Raw input is validated through the domain first (invalid input never reaches
 //! the store); the store reads ONE snapshot (filter slugs, matching works, their snapshot tags);
 //! this module projects it with the pure rules: `resolve_slug` (through the catalog helper shared
-//! with tag URLs), `filter_tags`, `public_tags`, `SearchScope` and `cut_page`.
+//! with tag URLs), `filter_tags`, `public_tags`, `classify_sources`/`child_chips` (child chips of
+//! the served revision, #737), `SearchScope` and `cut_page`.
 
 use super::Vink;
-use super::catalog::{TagResolution, resolution};
+use super::catalog::{ResolvedTag, TagResolution, resolved};
 use super::ports::{
     DiscoveryRequest, PublicCardFacts, PublicationFacts, PublicationStore, ReaderWorkFacts,
     SlugFacts, StoreError,
@@ -20,7 +21,10 @@ use crate::domain::discovery::{
     TagFilter, WorkQuery, WorkQueryError, cut_page, filter_tags,
 };
 use crate::domain::ids::WorkId;
-use crate::domain::taxonomy::{CatalogTag, MetadataSnapshot, SlugResolution, TagSlug, public_tags};
+use crate::domain::taxonomy::{
+    CatalogTag, CatalogTree, MetadataSnapshot, Override, SlugResolution, TagSlug, WorkTags,
+    child_chips, classify_sources, public_tags, resolution_tree,
+};
 
 /// Untrusted search input, as received (`?q=&tag=&tag=&limit=&cursor=`). A blank value means
 /// the parameter is absent, as an empty field of a native GET form submits it.
@@ -87,6 +91,8 @@ pub struct AppliedFilter {
     pub requested: TagSlug,
     /// `None`: no tag has this slug.
     pub resolution: Option<TagResolution>,
+    /// The root of the named identity when it is a child theme (#737), as a tag URL answers it.
+    pub parent: Option<CatalogTag>,
 }
 
 /// One page of a public search.
@@ -132,27 +138,90 @@ pub(crate) fn shown_tags(
     }
 }
 
-pub(crate) fn summary(
-    card: PublicCardFacts,
+/// Child chips of one bound revision (#737): the author's snapshot and the same revision's Admin
+/// overrides, projected by `classify_sources`, at most three in catalog order. No AI source
+/// exists yet (#739), so its set is empty; a revision without a snapshot or an override has none.
+pub(crate) fn shown_children(
+    snapshot: Option<&MetadataSnapshot>,
+    overrides: &[Override],
+    tree: &CatalogTree,
     catalog: &[CatalogTag],
-) -> Result<PublicWorkSummary, StoreError> {
-    let tags = shown_tags(card.snapshot.as_ref(), catalog)?;
-    Ok(PublicWorkSummary {
-        work_id: card.work_id,
-        title: card.title,
-        excerpt: card.excerpt,
-        author: card.author,
-        published_at: card.published_at,
-        first_published_at: card.first_published_at,
+) -> Result<Vec<CatalogTag>, StoreError> {
+    let broken = |_| StoreError::Integrity("public classification catalog rows".into());
+    let untagged = WorkTags::restore(None, Vec::new())
+        .ok_or_else(|| StoreError::Integrity("empty work tags".into()))?;
+    let author = snapshot.map_or(&untagged, MetadataSnapshot::tags);
+    let classification = classify_sources(author, &[], overrides, tree).map_err(broken)?;
+    Ok(child_chips(&classification, catalog)
+        .map_err(broken)?
+        .into_iter()
+        .cloned()
+        .collect())
+}
+
+fn tree_of(catalog: &[CatalogTag]) -> Result<CatalogTree, StoreError> {
+    resolution_tree(catalog).map_err(|_| StoreError::Integrity("public catalog tree".into()))
+}
+
+/// Cards of one read, projected with one tree built from that read's catalog rows.
+pub(crate) fn summaries(
+    cards: Vec<PublicCardFacts>,
+    catalog: &[CatalogTag],
+) -> Result<Vec<PublicWorkSummary>, StoreError> {
+    let tree = tree_of(catalog)?;
+    cards
+        .into_iter()
+        .map(|card| {
+            let tags = shown_tags(card.snapshot.as_ref(), catalog)?;
+            let children = shown_children(card.snapshot.as_ref(), &card.overrides, &tree, catalog)?;
+            Ok(PublicWorkSummary {
+                work_id: card.work_id,
+                title: card.title,
+                excerpt: card.excerpt,
+                author: card.author,
+                published_at: card.published_at,
+                first_published_at: card.first_published_at,
+                tags,
+                children,
+            })
+        })
+        .collect()
+}
+
+/// One publication as `/publication` and the Reader show it.
+fn public_work(facts: PublicationFacts) -> Result<PublicWork, StoreError> {
+    let PublicationFacts {
+        work_id,
+        revision_id,
+        content,
+        author,
+        published_at,
+        snapshot,
+        overrides,
+        catalog,
+    } = facts;
+    let tags = shown_tags(snapshot.as_ref(), &catalog)?;
+    let children = shown_children(snapshot.as_ref(), &overrides, &tree_of(&catalog)?, &catalog)?;
+    Ok(PublicWork {
+        work_id,
+        revision_id,
+        content,
+        author,
+        published_at,
         tags,
+        children,
     })
 }
 
 fn applied(slug: &TagSlug, facts: &SlugFacts) -> Result<AppliedFilter, DiscoveryError> {
-    let resolution = resolution(slug, facts).map_err(|_| DiscoveryError::Internal)?;
+    let (resolution, parent) = match resolved(slug, facts).map_err(|_| DiscoveryError::Internal)? {
+        None => (None, None),
+        Some(ResolvedTag { resolution, parent }) => (Some(resolution), parent),
+    };
     Ok(AppliedFilter {
         requested: slug.clone(),
         resolution,
+        parent,
     })
 }
 
@@ -225,12 +294,7 @@ where
         if cursor.is_some_and(|cursor| cursor.scope() != scope) {
             return Err(DiscoveryInput::CursorScope.into());
         }
-        let catalog = facts.catalog;
-        let works = facts
-            .works
-            .into_iter()
-            .map(|card| summary(card, &catalog))
-            .collect::<Result<Vec<_>, _>>()?;
+        let works = summaries(facts.works, &facts.catalog)?;
         let (works, next) = cut_page(works, size, scope, |work| PagePosition {
             published_at: work.published_at,
             work_id: work.work_id,
@@ -243,30 +307,15 @@ where
         })
     }
 
-    /// The current public snapshot of a work with its public tags, from one read snapshot.
+    /// The current public snapshot of a work with its public tags and child chips, from one read
+    /// snapshot.
     pub async fn publication(&self, work_id: WorkId) -> Result<PublicWork, ReadError> {
-        let PublicationFacts {
-            work_id,
-            revision_id,
-            content,
-            author,
-            published_at,
-            snapshot,
-            catalog,
-        } = self
+        let facts = self
             .store
             .publication(work_id)
             .await?
             .ok_or(ReadError::NotFound)?;
-        let tags = shown_tags(snapshot.as_ref(), &catalog)?;
-        Ok(PublicWork {
-            work_id,
-            revision_id,
-            content,
-            author,
-            published_at,
-            tags,
-        })
+        Ok(public_work(facts)?)
     }
 
     /// The reader endpoint read model (O-17@r2, #159): returns either the published work or review_withdrawn notice.
@@ -277,26 +326,7 @@ where
             .await?
             .ok_or(ReadError::NotFound)?
         {
-            ReaderWorkFacts::Published(facts) => {
-                let PublicationFacts {
-                    work_id,
-                    revision_id,
-                    content,
-                    author,
-                    published_at,
-                    snapshot,
-                    catalog,
-                } = facts;
-                let tags = shown_tags(snapshot.as_ref(), &catalog)?;
-                Ok(ReaderWork::Published(PublicWork {
-                    work_id,
-                    revision_id,
-                    content,
-                    author,
-                    published_at,
-                    tags,
-                }))
-            }
+            ReaderWorkFacts::Published(facts) => Ok(ReaderWork::Published(public_work(facts)?)),
             ReaderWorkFacts::AuthorDeleted { work_id } => Ok(ReaderWork::AuthorDeleted { work_id }),
             ReaderWorkFacts::Hidden { work_id } => Ok(ReaderWork::Hidden { work_id }),
             ReaderWorkFacts::ReviewWithdrawn { work_id, author } => {

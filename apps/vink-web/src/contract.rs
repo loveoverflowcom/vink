@@ -1499,6 +1499,13 @@ mod tests {
             .map(|t| t.resolution.as_str())
             .collect();
         assert_eq!(resolutions, ["retired", "not_found"]);
+        // Taxonomy V2 (#737): `child_tags` is additive. This representation does not consume it
+        // yet (#738) and still decodes the answers that carry it, author `tags` unchanged.
+        let raw = |name: &str| std::fs::read_to_string(format!("{FIXTURES}/{name}")).unwrap();
+        let chips: WorkList = serde_json::from_str(&raw("works.search.children.json")).unwrap();
+        assert_eq!(chips.works[0].tags.len(), 2);
+        let chips: Publication = serde_json::from_str(&raw("publication.children.json")).unwrap();
+        assert_eq!(chips.tags.len(), 2);
         let publication: Publication = round_trip("publication.get.json");
         // The provider sends the exact source: line breaks, blank lines and indentation.
         assert_eq!(publication.document.format, DocumentFormatDto::Default);
