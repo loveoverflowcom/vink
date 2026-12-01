@@ -119,6 +119,44 @@ export async function evaluatorMessage(page, args, openPage) {
     const other = await openPage(context.browserContextId);
     await enter(other, ctx, `autre-${Date.now()}@vi-du.vn`, 'Bạn đọc thử nghiệm');
     await page.send('Page.bringToFront');
+    // A new author's Desk has no notification target until a decision actually exists.
+    const emptyTitle = '[Mẫu] Chưa từng gửi kiểm duyệt';
+    const emptyBody = 'Nội dung riêng của bản chưa gửi.';
+    const emptyWork = uuid(await newDraft(page, base, emptyTitle, emptyBody));
+    await pickFormTag(page);
+    await page.click('#save');
+    await page.waitStatus('saved');
+    const emptyDraftPath = `/api/v1/drafts/${emptyWork}`;
+    const emptyDraft = await eventually(async () => {
+      const result = await get(page, emptyDraftPath);
+      return result.status === 200 && result.body.title === emptyTitle && result.body.document?.source?.includes(emptyBody) && result.body;
+    }, 'new draft saved');
+    const emptyTags = await get(page, `${emptyDraftPath}/tags`);
+    assert.equal(emptyTags.status, 200);
+    const emptyReview = await get(page, `/api/v1/works/${emptyWork}/publication/review`);
+    assert.equal(emptyReview.status, 200);
+    assert.equal(emptyReview.body.state.revisions.length, 0);
+    assert.equal(emptyReview.body.decisions.length, 0);
+    const assertEmptyHistory = async label => {
+      assert.equal(await page.eval(`Boolean(document.querySelector('#desk-review-content details, #desk-review-content .vk-review-history'))`), false, `${label}: no history DOM`);
+      const {nodes} = await page.send('Accessibility.getFullAXTree');
+      assert.ok(!nodes.some(n => !n.ignored && n.name?.value?.includes('Lịch sử kiểm duyệt')), `${label}: no history AX node`);
+      console.log(`  #706 ${label}: no history DOM or AX node`);
+    };
+    await page.goto(`${base}/ban-viet?review=${emptyWork}`);
+    await page.waitFor(`document.querySelector('#desk-review-content')?.innerText.includes('Tác phẩm này chưa có bản gửi để xem.')`, '#706 Desk with no revision');
+    await assertEmptyHistory('no revision');
+    const unsubmittedSnapshot = await page.eval(`fetch(${JSON.stringify(`/api/v1/works/${emptyWork}/snapshots`)}, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({command_key:crypto.randomUUID(),expected_draft_version:${emptyDraft.version},expected_metadata_version:${emptyTags.body.version}})}).then(async r => ({status:r.status, body:await r.json()}))`);
+    assert.equal(unsubmittedSnapshot.status, 201);
+    const onlyUnsubmitted = uuid(unsubmittedSnapshot.body.revision_id);
+    const unsentReview = await get(page, `/api/v1/works/${emptyWork}/publication/review`);
+    assert.equal(unsentReview.body.state.revisions.length, 1);
+    assert.equal(unsentReview.body.state.revisions[0].revision_id, onlyUnsubmitted);
+    assert.equal(unsentReview.body.state.revisions[0].moderation, 'unsubmitted');
+    assert.equal(unsentReview.body.decisions.length, 0);
+    await page.goto(`${base}/ban-viet?review=${emptyWork}`);
+    await page.waitFor(`document.querySelector('#desk-review-content article')`, '#706 Desk with only an unsubmitted snapshot');
+    await assertEmptyHistory('unsubmitted only');
     for (const rejected of [false, true]) {
       const outcome = rejected ? 'rejected' : 'approved';
       const title = `[Mẫu] Quyết định ${outcome} – Hành trình trở về qua những miền ký ức của một người viết`;
@@ -174,6 +212,23 @@ export async function evaluatorMessage(page, args, openPage) {
       assert.equal(exact.body.reason.code,row.reason_code ?? null);
       const desk = (await get(page, `/api/v1/works/${work}/publication/review`)).body;
       assert.equal(desk.decisions.find(d => d.revision_id===revision && d.decision_version===version)?.reason_message,message);
+      // Capture a newer immutable snapshot without submitting it for moderation.
+      const draftPath = `/api/v1/drafts/${work}`;
+      const draft = await get(page, draftPath);
+      const tags = await get(page, `${draftPath}/tags`);
+      assert.equal(draft.status, 200);
+      assert.equal(tags.status, 200);
+      const saved = await page.eval(`fetch(${JSON.stringify(draftPath)}, {method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(${JSON.stringify({expected_version: draft.body.version, title: title + ' — bản chưa gửi', document: draft.body.document})})}).then(async r => ({status:r.status, body:await r.json()}))`);
+      assert.equal(saved.status, 200, 'the author saves a distinct later draft');
+      const snapshot = await page.eval(`fetch(${JSON.stringify(`/api/v1/works/${work}/snapshots`)}, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({command_key:crypto.randomUUID(),expected_draft_version:${saved.body.version},expected_metadata_version:${tags.body.version}})}).then(async r => ({status:r.status, body:await r.json()}))`);
+      assert.equal(snapshot.status, 201, 'the author captures a later snapshot without submitting it');
+      const unsent = uuid(snapshot.body.revision_id);
+      const reviewAfterCapture = await get(page, `/api/v1/works/${work}/publication/review`);
+      assert.equal(reviewAfterCapture.status, 200);
+      assert.equal(reviewAfterCapture.body.state.revisions.find(item => item.revision_id === unsent)?.moderation, 'unsubmitted');
+      assert.equal(reviewAfterCapture.body.decisions.some(item => item.revision_id === unsent), false);
+      assert.ok(reviewAfterCapture.body.decisions.some(item => item.revision_id === revision && item.decision_version === version && item.reason_message === message));
+      console.log('  #706 real newer unsubmitted snapshot has no decision and preserves the exact recorded decision');
       await page.goto(`${base}/ban-viet`);
       const trigger = `#desk-review-trigger-${work}`;
       await page.waitFor(`document.querySelector('${trigger}')`, 'work card in Desk');
@@ -183,6 +238,8 @@ export async function evaluatorMessage(page, args, openPage) {
       await page.waitFor(`document.querySelector('#desk-review-content')?.innerText.includes(${JSON.stringify(message)})`, 'private Desk message');
       await reviewHeadings(page, false);
       assert.equal(await page.eval(`Boolean(document.querySelector('#desk-review-content details'))`), false, 'one decision has no empty history disclosure');
+      let historyAX = await page.send('Accessibility.getFullAXTree');
+      assert.ok(!historyAX.nodes.some(n => !n.ignored && n.name?.value?.includes('Lịch sử kiểm duyệt')), 'Desk exposes no empty history node to AX');
       assert.ok((await page.eval(`document.querySelector('#desk-review-content').innerText`)).includes('Quyết định lúc'), 'decision timestamp is labelled truthfully');
       await page.capture(`evaluator-${outcome}-desk`);
       await page.key('Escape');
@@ -202,6 +259,9 @@ export async function evaluatorMessage(page, args, openPage) {
       await page.key('Enter');
       await page.waitFor(`document.querySelector('.vk-notif-decision__reason p')?.innerText === ${JSON.stringify(message)}`, 'exact decision message');
       await reviewHeadings(page, true);
+      assert.equal(await page.eval(`Boolean(document.querySelector('#desk-review-content details'))`), false, 'exact decision has no history for an unsubmitted snapshot');
+      historyAX = await page.send('Accessibility.getFullAXTree');
+      assert.ok(!historyAX.nodes.some(n => !n.ignored && n.name?.value?.includes('Lịch sử kiểm duyệt')), 'exact decision exposes no empty history node to AX');
       await page.capture(`evaluator-${outcome}-detail`);
       const {nodes} = await page.send('Accessibility.getFullAXTree');
       assert.ok(nodes.some(n => !n.ignored && n.name?.value === message), 'message in Chrome accessibility tree');
