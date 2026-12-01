@@ -393,7 +393,7 @@ impl EndorsementStore for PgStore {
         // A withdraw/republish (pointer DELETE/UPDATE) waits for this decision, or committed
         // before it and is what this read sees.
         let published: Option<RevisionId> =
-            sqlx::query_scalar("SELECT revision_id FROM publications WHERE work_id = $1 FOR SHARE")
+            sqlx::query_scalar("SELECT revision_id FROM readable_work_publications p WHERE work_id = $1 FOR SHARE OF p")
                 .bind(work_id.as_uuid())
                 .fetch_optional(&mut *tx)
                 .await
@@ -625,7 +625,7 @@ impl EndorsementStore for PgStore {
                         AND e.selected) AS effective,
                     NULL::boolean AS selected, NULL::bigint AS version,
                     NULL::bigint AS accepted_order
-               FROM works w LEFT JOIN publications p ON p.work_id = w.id
+               FROM works w LEFT JOIN readable_work_publications p ON p.work_id = w.id
               WHERE w.id = $1",
         )
         .bind(work_id.as_uuid())
@@ -690,7 +690,7 @@ impl EndorsementStore for PgStore {
             "SELECT w.id, w.owner_id, p.revision_id AS published, NULL::bigint AS effective,
                     e.selected, e.version, e.accepted_order
                FROM works w
-               LEFT JOIN publications p ON p.work_id = w.id
+               LEFT JOIN readable_work_publications p ON p.work_id = w.id
                LEFT JOIN work_endorsements e ON e.work_id = w.id
                      AND e.revision_id = p.revision_id AND e.actor_id = $2
               WHERE w.id = $1",

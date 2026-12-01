@@ -325,7 +325,7 @@ ghi fence `comment_fences`, nên một lần duyệt cũ hơn đến muộn khô
 | --- | --- | --- |
 | Process `vink-notifications` chết (kill, OOM, restart) | Service manager khởi động lại; relay retry, lease hết hạn thì worker khác nhận | Không mất sự kiện; trễ bằng thời gian restart + backoff relay (≤ 10 s đầu, lease 30 s nếu worker cũng chết) |
 | Chỉ DB `vink_notifications` hỏng | Dừng service → `pg_restore` bộ gần nhất → `recovery begin` → `serve` → `vink-app notifications replay <mốc dump − biên>` → chờ backlog App về 0 → `recovery end` | Sự kiện: 0 trong horizon. Seen/Read sau mốc dump mất (nhóm hiện lại chưa đọc); nhóm tạo lại giữ tuổi từ sự kiện gốc |
-| Chỉ DB `vink` (App) restore lùi | `recovery begin` → dừng worker → restore App → dừng service → restore `vink_notifications` **cùng bộ** (dump trước App) → `recovery begin` → `serve` + worker → replay từ mốc dump Notification → chờ backlog về 0 → `recovery end` | App mất writes sau mốc dump của App (RPO App = chu kỳ backup); inbox khớp đúng App sau đối soát |
+| Chỉ DB `vink` (App) restore lùi | `recovery begin` → dừng worker → `vink-app recovery export` nếu DB App cũ còn mở → restore App → dừng service → restore `vink_notifications` **cùng bộ** (dump trước App) → `recovery begin` → `vink-app recovery reapply` + `open reapplied` (hoặc `open physical`) → `serve` + worker → replay từ mốc dump Notification → chờ backlog về 0 → `recovery end` | App mất writes sau mốc dump của App (RPO App = chu kỳ backup); không có nguồn receipt xóa mới hơn thì [hàng rào App](../publication/implementation.md#hàng-rào-khôi-phục) giữ đóng; inbox khớp đúng App sau đối soát |
 | Mất cả instance PostgreSQL | Restore ba DB từ cùng bộ, rồi như dòng trên | Như dòng trên cho cả ba owner |
 
 ### 7.4. Vận hành

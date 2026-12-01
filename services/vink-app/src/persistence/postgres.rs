@@ -158,7 +158,10 @@ impl DraftStore for PgStore {
             "SELECT d.work_id, d.version, d.title, d.document, d.updated_at
                FROM working_drafts d
                JOIN works w ON w.id = d.work_id
-              WHERE d.work_id = $1 AND w.owner_id = $2",
+              WHERE d.work_id = $1 AND w.owner_id = $2
+                AND NOT EXISTS (SELECT 1 FROM account_deletions a WHERE a.principal_id = w.owner_id)
+                AND NOT EXISTS (SELECT 1 FROM work_publications p
+                                 WHERE p.work_id = w.id AND p.lifecycle <> 'active')",
         )
         .bind(work_id.as_uuid())
         .bind(owner.as_uuid())
@@ -184,6 +187,8 @@ impl DraftStore for PgStore {
                 SET title = $4, document = $5, version = d.version + 1, updated_at = now()
                FROM works w
               WHERE w.id = d.work_id AND d.work_id = $1 AND w.owner_id = $2 AND d.version = $3
+                AND NOT EXISTS (SELECT 1 FROM work_publications p
+                                 WHERE p.work_id = w.id AND p.lifecycle <> 'active')
           RETURNING d.version, d.updated_at",
         )
         .bind(work_id.as_uuid())
@@ -204,7 +209,10 @@ impl DraftStore for PgStore {
         // Nothing was written. Classify only for the owner, so other owners' drafts stay hidden.
         let current: Option<i64> = sqlx::query_scalar(
             "SELECT d.version FROM working_drafts d JOIN works w ON w.id = d.work_id
-              WHERE d.work_id = $1 AND w.owner_id = $2",
+              WHERE d.work_id = $1 AND w.owner_id = $2
+                AND NOT EXISTS (SELECT 1 FROM account_deletions a WHERE a.principal_id = w.owner_id)
+                AND NOT EXISTS (SELECT 1 FROM work_publications p
+                                 WHERE p.work_id = w.id AND p.lifecycle <> 'active')",
         )
         .bind(work_id.as_uuid())
         .bind(owner.as_uuid())

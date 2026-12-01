@@ -219,9 +219,11 @@ impl WorkViewStore for PgStore {
         .map_err(classify)?;
         if let Some(owner) = owner {
             let deleted: bool = sqlx::query_scalar(
-                "SELECT EXISTS (SELECT 1 FROM account_deletions WHERE principal_id = $1)",
+                "SELECT EXISTS (SELECT 1 FROM account_deletions WHERE principal_id = $1)
+                     OR EXISTS (SELECT 1 FROM work_publications WHERE work_id = $2 AND lifecycle <> 'active')",
             )
             .bind(owner)
+            .bind(work_id.as_uuid())
             .fetch_one(&mut *tx)
             .await
             .map_err(classify)?;

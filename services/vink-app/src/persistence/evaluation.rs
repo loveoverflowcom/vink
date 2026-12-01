@@ -88,6 +88,9 @@ pub async fn claim_job(
                 AND (j.state = 'open' OR (j.state = 'leased' AND j.lease_expires_at <= now()))
                 AND EXISTS (SELECT 1 FROM moderation_automation_state a
                              WHERE a.id = 1 AND a.mode = 'enabled')
+                AND EXISTS (SELECT 1 FROM work_review_targets t
+                             WHERE t.work_id = j.work_id AND t.revision_id = j.revision_id
+                               AND t.content_hash = j.content_digest AND t.policy_version = j.policy_version AND t.submitted)
               ORDER BY j.available_at, j.id
               LIMIT 1
               FOR UPDATE SKIP LOCKED
@@ -156,14 +159,24 @@ pub async fn finish_job(
         tx.rollback().await.map_err(classify)?;
         return Ok(JobOutcome::Stale);
     };
+    if super::publication::terminal_work(&mut tx, work).await? {
+        return Ok(JobOutcome::Refused(EvaluationRefusal::TargetGone));
+    }
     let mode = locked_automation_mode(&mut tx).await?;
 
     // The claim fence: still leased by this exact claim.
     let held: Option<(String, i64, Option<String>)> = query_as(
         "SELECT state, claim_generation, claimed_by
-           FROM work_evaluation_jobs WHERE id = $1 FOR UPDATE",
+           FROM work_evaluation_jobs
+          WHERE id = $1 AND work_id = $2 AND revision_id = $3 AND content_digest = $4
+            AND policy_version = $5 AND lease_expires_at > clock_timestamp()
+          FOR UPDATE",
     )
     .bind(claim.id)
+    .bind(claim.work_id)
+    .bind(claim.revision_id)
+    .bind(&claim.content_digest)
+    .bind(claim.policy_version)
     .fetch_optional(&mut *tx)
     .await
     .map_err(classify)?;
@@ -187,8 +200,8 @@ pub async fn finish_job(
         (_, outcome) => outcome,
     };
     let Some(answer) = outcome else {
-        let public = publication.facts().audience == crate::domain::publication::Audience::Public
-            && publication.facts().lifecycle.is_active();
+        let public = publication.facts().has_public_intent(revision)
+            && moderation.facts().policy.get() == claim.policy_version;
         let (rerouted, undecided) = moderation.reroute_to_humans();
         query(
             "UPDATE work_evaluation_jobs
@@ -341,6 +354,7 @@ pub async fn finish_job(
     .await?;
     write_publication_pointers(&mut tx, next_pub).await?;
     apply_pointer_effect(&mut tx, work, transition.effects.pointer).await?;
+    super::moderation_write::close_stale_work_cases(&mut tx, work).await?;
     sync_job_states(&mut tx, next_mod).await?;
     if let AppliedEvaluation::NeedsAdmin { cause } = transition.outcome {
         let origin = match cause {

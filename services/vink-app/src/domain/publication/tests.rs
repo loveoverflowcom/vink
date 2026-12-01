@@ -368,7 +368,7 @@ fn inactive_facts_never_publish_or_resurrect_and_reviews_recheck_exact_binding()
 }
 
 #[test]
-fn author_delete_and_admin_remove_transitions_and_access_plans() {
+fn author_delete_and_legacy_removed_access_plans() {
     let saved = save(&Publication::new(work(1), owner()), 1);
     let requested = request(&saved, 1);
     let public = review(&requested.next, 1, ReviewOutcome::Approved).next;
@@ -442,22 +442,34 @@ fn author_delete_and_admin_remove_transitions_and_access_plans() {
         WorkAccessPlan::Unavailable
     );
 
-    // 4. Admin remove clears pointer, does not advance generation, keeps audience
-    let (removed, effects) = public.admin_remove().unwrap();
-    assert_eq!(effects.pointer, PointerEffect::Clear);
-    assert_eq!(removed.facts().lifecycle, Lifecycle::Removed);
-    assert_eq!(removed.facts().audience, Audience::Public);
-    assert_eq!(removed.facts().generation, public.facts().generation);
+    let withdrawn = review(&public, 1, ReviewOutcome::Rejected).next;
+    assert!(matches!(
+        withdrawn.access_plan(),
+        WorkAccessPlan::ReviewWithdrawn { .. }
+    ));
+    let deleted_withdrawn = withdrawn
+        .decide_author(owner(), AuthorCommand::Delete { expected: None })
+        .unwrap();
+    assert_eq!(
+        deleted_withdrawn.next.facts().lifecycle,
+        Lifecycle::AuthorDeleted(DeletionProvenance::Hidden)
+    );
+    assert_eq!(
+        deleted_withdrawn.next.access_plan(),
+        WorkAccessPlan::Unavailable
+    );
+
+    let mut legacy = public.facts().clone();
+    legacy.lifecycle = Lifecycle::Removed;
+    legacy.intent = None;
+    legacy.pointer = None;
+    let removed = Publication::restore(legacy).unwrap();
     assert_eq!(removed.access_plan(), WorkAccessPlan::Unavailable);
 
     // 5. Subsequent mutations on deleted or removed fail with WorkUnavailable
     for terminal in [&deleted_pub.next, &removed] {
         assert_eq!(
             terminal.decide_author(owner(), AuthorCommand::Delete { expected: None }),
-            Err(PublicationError::WorkUnavailable)
-        );
-        assert_eq!(
-            terminal.admin_remove(),
             Err(PublicationError::WorkUnavailable)
         );
         assert_eq!(

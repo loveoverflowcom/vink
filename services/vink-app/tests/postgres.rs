@@ -46,6 +46,9 @@ const REPUTATION_COVERAGE_MIGRATION: i64 = 20261210010000;
 const REPUTATION_RECOVERY_MIGRATION: i64 = 20261211000000;
 const REPUTATION_READ_MIGRATION: i64 = 20261212000000;
 const REPUTATION_GROWTH_SCORE_MIGRATION: i64 = 20261213000000;
+const COLLECTIONS_MIGRATION: i64 = 20261214000000;
+const AUTHOR_WORK_DELETION_MIGRATION: i64 = 20261215000000;
+const RECOVERY_FENCE_MIGRATION: i64 = 20261216000000;
 const COMMENT_FORMAT_MIGRATION: i64 = 20261206000000;
 const ORIGIN: &str = "http://127.0.0.1:3000";
 
@@ -53,6 +56,8 @@ const ORIGIN: &str = "http://127.0.0.1:3000";
 mod abuse;
 #[path = "postgres/account_deletion.rs"]
 mod account_deletion;
+#[path = "postgres/author_delete.rs"]
+mod author_delete;
 #[path = "postgres/author_discovery.rs"]
 mod author_discovery;
 #[path = "postgres/author_works.rs"]
@@ -280,6 +285,25 @@ async fn legacy_standing_fixture(pool: &PgPool) {
         "CREATE VIEW account_deletions AS
          SELECT NULL::uuid AS principal_id, NULL::uuid AS account_id WHERE false",
     )
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+/// Older migrations run with the projection available at their point in history. Cases
+/// using the current App on a staged schema create this fixture until the real view migrates.
+async fn legacy_publication_fixture(pool: &PgPool) {
+    sqlx::query("CREATE VIEW readable_work_publications AS SELECT * FROM publications")
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
+/// Add the body format expected by the current writer to a staged migration fixture.
+async fn legacy_comment_format_fixture(pool: &PgPool) {
+    sqlx::raw_sql(include_str!(
+        "../migrations/20261206000000_comment_body_format.sql"
+    ))
     .execute(pool)
     .await
     .unwrap();
@@ -610,6 +634,10 @@ impl IdentityResolver for HeaderIdentity {
 
 async fn app(pool: &PgPool) -> Router {
     seed(pool).await;
+    app_router(pool)
+}
+
+fn app_router(pool: &PgPool) -> Router {
     router(AppState::new(
         Vink::new(PgStore::new(pool.clone())),
         Arc::new(HeaderIdentity),

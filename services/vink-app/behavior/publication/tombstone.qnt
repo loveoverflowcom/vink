@@ -5,7 +5,7 @@
 // public (PUB-04/05/07, COM-11):
 //   A  the author deleted a work that was public or hidden   -> a tombstone page keeps its comments
 //   B  the author made a public work private                 -> a hidden page keeps its comments
-//   C  an admin removed the work                             -> nothing
+//   C  persisted legacy removed work                             -> nothing
 //   D  the work was never public (or deleted while never public) -> nothing
 // On the tombstone and the hidden page the thread is readable, submitted comments are still
 // reviewed (from their own snapshot) and writers may remove their own; nothing new is written.
@@ -29,7 +29,7 @@ module tombstone {
   pure val authorDelete = cmd("author_delete", 1, 0, "none")
   pure val rejectPublic = cmd("reject_public", 9, 0, "none")
   pure val submitRevision = cmd("submit_revision", 1, 0, "none")
-  pure val moderationRemove = cmd("moderation_remove", 9, 0, "none")
+
   pure def submit(actor: int, id: int): Command = cmd("submit", actor, id, "none")
   pure def review(id: int, value: str): Command = cmd("review", 9, id, value)
   pure def removeOwn(actor: int, id: int): Command = cmd("remove_own", actor, id, "none")
@@ -65,12 +65,15 @@ module tombstone {
       }
     })
 
-  action init = all {
-    status' = "unpublished", everPublic' = false, comments' = Map(),
-    views' = project("unpublished", Map(), lawfulPages), notified' = Set(), previousNotified' = Set(),
-    command' = cmd("init", 0, 0, "none"), outcome' = "init", previousStatus' = "unpublished",
-    previousComments' = Map(), cursor' = 0,
+  action initFrom(st: str, cs: int -> Comment, oncePublic: bool): bool = all {
+    status' = st, everPublic' = oncePublic, comments' = cs,
+    views' = project(st, cs, lawfulPages), notified' = Set(), previousNotified' = Set(),
+    command' = cmd("init", 0, 0, "none"), outcome' = "init", previousStatus' = st,
+    previousComments' = cs, cursor' = 0,
   }
+  action init = initFrom("unpublished", Map(), false)
+  action legacyInit = initFrom("moderation_removed",
+    Map(1 -> { writer: 2, review: "approved", removed: false }), true)
 
   action commitWith(c: Command, result: str, st: str, cs: int -> Comment, pages: str -> str,
       told: Set[int]): bool = all {
@@ -113,10 +116,6 @@ module tombstone {
         commit(c, "deleted_with_tombstone", "author_deleted", comments, pages)
       else if (status == "unpublished" or status == "review_withdrawn") commit(c, "deleted", "deleted_hidden", comments, pages)
       else commit(c, refuse, status, comments, pages)
-    else if (c.op == "moderation_remove")
-      if (status == "public" or status == "hidden" or status == "review_withdrawn")
-        commit(c, "removed_by_moderation", "moderation_removed", comments, pages)
-      else commit(c, refuse, status, comments, pages)
     // New text needs a public work. The tombstone and the hidden page take no new comment.
     else if (c.op == "submit")
       if (comments.keys().contains(c.id)) commit(c, "duplicate", status, comments, pages)
@@ -152,7 +151,7 @@ module tombstone {
     nondet id = ids.oneOf()
     nondet verdict = Set("approved", "rejected").oneOf()
     any {
-      dispatch(publish), dispatch(rejectPublic), dispatch(submitRevision), dispatch(makePrivate), dispatch(authorDelete), dispatch(moderationRemove),
+      dispatch(publish), dispatch(rejectPublic), dispatch(submitRevision), dispatch(makePrivate), dispatch(authorDelete),
       dispatch(submit(actor, id)), dispatch(review(id, verdict)), dispatch(removeOwn(actor, id)),
     }
   }
@@ -202,15 +201,15 @@ module tombstone {
     cursor < neverPublicScenario.length(), dispatch(neverPublicScenario.nth(cursor)),
   }
 
-  // C: admin removal is not author deletion, from public or from the hidden page.
-  pure val removedScenario = List(
-    publish, submit(2, 1), review(1, "approved"),
-    makePrivate,        // made_private: the hidden page
-    moderationRemove,   // removed_by_moderation: not_found, no comments
-    authorDelete,       // work_unavailable: the author cannot turn a removal into a tombstone
-    review(1, "rejected"), // moderation of the comment still works
-  )
+  // C: old data decodes terminal and no action in the model can create it.
+  pure val removedScenario = List(authorDelete, publish, removeOwn(2, 1), review(1, "rejected"))
   action removedStep = all { cursor < removedScenario.length(), dispatch(removedScenario.nth(cursor)) }
+
+  pure val withdrawnDelete = List(publish, submit(2, 1), review(1, "approved"),
+    rejectPublic, authorDelete, removeOwn(2, 1), publish)
+  action withdrawnDeleteStep = all {
+    cursor < withdrawnDelete.length(), dispatch(withdrawnDelete.nth(cursor)),
+  }
 
   // O-17@r2: rejection keeps eligible discussion, resubmission keeps the notice,
   // an admitted new revision restores the body; private closes the rejected URL entirely.
@@ -228,7 +227,7 @@ module tombstone {
 
   // Negative control 1: treating an admin removal like the hidden page lets an old link read the
   // comments of a removed work.
-  pure val removedLeak = List(publish, submit(2, 1), review(1, "approved"), moderationRemove)
+  pure val removedLeak = List(authorDelete)
   action mutatedRemovedStep = all {
     cursor < removedLeak.length(),
     dispatchWith(removedLeak.nth(cursor),
@@ -264,7 +263,7 @@ module tombstone {
     (comments.get(id).review == "approved" or comments.get(id).writer == v)))
   // Deleting, hiding or removing the work never deletes or edits anybody's comment.
   val workChangesKeepComments =
-    not(Set("publish", "reject_public", "submit_revision", "make_private", "author_delete", "moderation_remove").contains(command.op)) or
+    not(Set("publish", "reject_public", "submit_revision", "make_private", "author_delete").contains(command.op)) or
     comments == previousComments
   val noNewTextOffPublic = comments.keys() == previousComments.keys() or previousStatus == "public"
   val deletionIsTerminal = not(terminal.contains(previousStatus)) or status == previousStatus

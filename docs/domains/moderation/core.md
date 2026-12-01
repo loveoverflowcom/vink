@@ -100,8 +100,7 @@ PUB-06). Chỉ có **Rust thuần + model M4 + replay**; không migration, store
 Tên kiểu, mã từ chối và baseline kỹ thuật là `DESIGN_PROPOSED`; luật là `PRODUCT_CONFIRMED`.
 
 **30/11/2026 ([#690](https://github.com/loveoverflowcom/vink/issues/690)):** điều tra riêng và gỡ cả bài
-bị bỏ (MOD-13, MOD-15, PUB-08; `ADM-03@r2`, `ADM-09@r2` `PENDING`). Module `investigation` và
-`apply_admin_remove` bên dưới còn trong code tới PR2; không nối thêm runtime cho chúng
+bị bỏ (MOD-13, MOD-15, PUB-08; `ADM-03@r2`, `ADM-09@r2` `PENDING`). PR2 bỏ module điều tra riêng và lệnh admin gỡ tác phẩm
 ([PUB-AUTHORITY-01](../publication/author-authority.md#7-nguồn-trong-code-và-điểm-lệch-snapshot-develop5ae7f13e)).
 
 ### Module và hợp đồng
@@ -112,7 +111,6 @@ bị bỏ (MOD-13, MOD-15, PUB-08; `ADM-03@r2`, `ADM-09@r2` `PENDING`). Module `
 | [`case`](../../../services/vink-app/src/domain/moderation/case.rs) | `ReviewCase` cho một `ReviewSubject` chính xác (revision + digest + `DecisionVersion`, hoặc bình luận + `ModerationVersion`). Mọi lệnh được chấp nhận tăng `CaseVersion`; phiên bản cũ → `StaleCase` (hai người tranh ca, đúng một thắng). `claim`/`release`/`note` (`InternalNote` ≤ 2.000 ký tự, không gửi người viết)/`escalate`/`take_over` (chỉ admin, bắt buộc lý do)/`revalidate` (mất mọi cơ sở → về hàng chờ; còn grant khác → giữ ca với cơ sở mới)/`conclude` (fence phiên bản quyết định → `StaleDecision`; phản đối đang mở → chỉ admin; `Reject` cần lý do). `close` đóng ca đang mở; ca đã kết luận/đóng trả `CaseClosed` và không đổi |
 | [`appeal`](../../../services/vink-app/src/domain/moderation/appeal.rs) | `AppealBook::file`: chỉ chủ nội dung, trên quyết định bất lợi của AI hoặc moderator, đúng phiên bản đã thấy; quyết định admin là cuối (`FinalDecision`); một hồ sơ mỗi phiên bản (retry với key khác trả `Filed::Existing`); `Notice::NotSent` vì không có kênh. `conclude`: chỉ admin, không phải chủ nội dung, bắt buộc lý do, đúng phiên bản; `close_open` khi bài chuyển riêng tư |
 | [`automation`](../../../services/vink-app/src/domain/moderation/automation.rs) | `Automation::set`: admin, fence `AutomationVersion`, bắt buộc lý do, trả `AutomationAudit`. Khi dừng: việc mới và job đang mở sang hàng chờ người (`WorkModeration::reroute_to_humans`, `JobState::Rerouted`), kết quả tới sau bị `AutomationPaused`; bật lại chỉ áp lượt gửi mới |
-| [`investigation`](../../../services/vink-app/src/domain/moderation/investigation.rs) | `Investigation::open`: admin không phải tác giả, `ViolationBasis` + `EvidenceSource` (≤ 500 ký tự), đúng ID revision từng công khai của bài đang riêng tư. `read` kiểm lại mọi điều kiện rồi trả `ReadAudit` **trước** snapshot (adapter phải commit audit rồi mới trả); `close` chỉ người mở, ghi kết luận + căn cứ, không sao chép văn bản |
 | [`WorkModeration`](../../../services/vink-app/src/domain/moderation.rs) | `apply_human_decision` (moderator/admin dưới `VerifiedAuthority`; `DecisionBy::Moderator`), `apply_case_conclusion`, `apply_appeal_conclusion` (tạo phiên bản admin mới; công khai chỉ khi ý định hiện hành trỏ đúng bản), `decide_author_with` (thu hồi job → `JobState::Withdrawn` khi riêng tư, gửi lại, duyệt lại theo policy → `DecisionBy::PolicyRereview`, route sang người khi dừng), `reroute_to_humans`; từ chối `withdrawn`, `automation_paused`, `case_closed` |
 | [`discussion::hide`](../../../services/vink-app/src/domain/discussion/hide.rs) | Moderator bình luận ẩn đúng bản đã duyệt (`HiddenApproval`) và khôi phục chỉ khi bình luận vẫn đúng trạng thái đã ẩn; gỡ của người viết và gỡ terminal cũ giữ nguyên |
 

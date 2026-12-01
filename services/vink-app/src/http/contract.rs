@@ -3258,6 +3258,22 @@ mod tests {
                     replayed: true,
                 },
             );
+            let delete: SetPrivateRequest = parse("publication.delete.request.json");
+            assert_eq!(delete.expected_generation, 2);
+            for (fixture, replayed) in [
+                ("publication.delete.response.json", false),
+                ("publication.delete.response.replayed.json", true),
+            ] {
+                assert_matches(
+                    fixture,
+                    &SetPrivateResponse {
+                        outcome: "deleted",
+                        generation: 3,
+                        replayed,
+                    },
+                );
+            }
+
             let private: SetPrivateRequest = parse("publication.set_private.request.json");
             assert_eq!(private.expected_generation, 4);
             assert_matches(
@@ -3339,6 +3355,7 @@ mod tests {
                 ("snapshot.capture.request.json", "actor_id"),
                 ("publication.request_public.request.json", "moderation"),
                 ("publication.set_private.request.json", "owner_id"),
+                ("publication.delete.request.json", "owner_id"),
             ] {
                 let mut raw = fixture(name);
                 raw[forged] = Value::from("approved");

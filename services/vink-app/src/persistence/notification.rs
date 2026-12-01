@@ -163,12 +163,13 @@ pub(crate) async fn locked_stamp(
     conn: &mut PgConnection,
     work: WorkId,
 ) -> Result<NotificationStamp, StoreError> {
-    let readable: Option<Uuid> =
-        sqlx::query_scalar("SELECT revision_id FROM publications WHERE work_id = $1 FOR SHARE")
-            .bind(work.as_uuid())
-            .fetch_optional(&mut *conn)
-            .await
-            .map_err(classify)?;
+    let readable: Option<Uuid> = sqlx::query_scalar(
+        "SELECT revision_id FROM readable_work_publications p WHERE work_id = $1 FOR SHARE OF p",
+    )
+    .bind(work.as_uuid())
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(classify)?;
     Ok(NotificationStamp {
         epoch: public_epoch(conn, work).await?,
         readable: readable.is_some(),

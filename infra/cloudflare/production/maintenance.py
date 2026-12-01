@@ -243,7 +243,9 @@ class Origin:
                 for db in self.owners:
                     dump = pair / (db + ".dump")
                     with dump.open("wb") as out:
-                        subprocess.run(["podman", "exec", self.postgres, "pg_dump", "-Fc", "-U", "vink", db],
+                        # The App's restore fence row stays out (#691): a restored App starts closed.
+                        fence = ["--exclude-table-data=app_recovery_fence"] if db == "vink" else []
+                        subprocess.run(["podman", "exec", self.postgres, "pg_dump", "-Fc", "-U", "vink", *fence, db],
                                        stdout=out, check=True)
                         out.flush()
                         os.fsync(out.fileno())
@@ -307,7 +309,9 @@ class Origin:
         for db, (_, role) in self.owners.items():
             require(matches_ledger(self.ledger(db), self.before[db], self.after[db]), f"{db} diverged during migration")
             image = self.spec["images"]["web" if role == "app" else role]
-            subprocess.run([*self.container_args(role + "-migrator.env"), image, "migrate"],
+            # The drained App database in service opens its restore fence once (#691 AC-06).
+            live = ["--open-live", f"maintenance {self.new}"] if role == "app" else []
+            subprocess.run([*self.container_args(role + "-migrator.env"), image, "migrate", *live],
                            stdin=subprocess.DEVNULL, check=True)
         self.check_ledgers(self.after)
 

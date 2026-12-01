@@ -1,4 +1,6 @@
 //! Fence a verified Identity subject, then erase its private content under the permanent fence.
+use std::collections::HashMap;
+
 use sqlx::{PgConnection, Postgres, Transaction};
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -11,6 +13,7 @@ use crate::domain::ids::{CommentId, PrincipalId, RevisionId, WorkId};
 use crate::domain::notification::{
     ThamFacts, UngFacts, principal_standing_changed, tham_changed, ung_changed,
 };
+use crate::domain::publication::Lifecycle;
 use crate::identity::client::AccountDeletion;
 
 pub(super) const NATIVE_AUTHORITY: &str = "vink-identity";
@@ -31,6 +34,15 @@ impl PgStore {
     pub async fn apply_account_deletion(
         &self,
         operation: AccountDeletion,
+    ) -> Result<Option<SocialRetirement>, SocialRetirementError> {
+        self.apply_account_deletion_with_retirements(operation, None)
+            .await
+    }
+
+    pub(super) async fn apply_account_deletion_with_retirements(
+        &self,
+        operation: AccountDeletion,
+        restored: Option<&HashMap<WorkId, Lifecycle>>,
     ) -> Result<Option<SocialRetirement>, SocialRetirementError> {
         let subject = operation.account_id.to_string();
         let mut tx = self.pool().begin().await.map_err(classify)?;
@@ -99,7 +111,16 @@ impl PgStore {
             erase_profile(&mut tx, principal).await?;
             super::social_retirement::fence(&mut tx, social).await?;
             for work in works {
-                super::publication::retire_owned_work(&mut tx, principal, work).await?;
+                let evidence = restored
+                    .map(|received| {
+                        received.get(&work).copied().ok_or_else(|| {
+                            StoreError::Integrity(
+                                "restore export lacks a work retirement for this account".into(),
+                            )
+                        })
+                    })
+                    .transpose()?;
+                super::publication::retire_owned_work(&mut tx, principal, work, evidence).await?;
             }
             purge_principal(&mut tx, principal).await?;
         }

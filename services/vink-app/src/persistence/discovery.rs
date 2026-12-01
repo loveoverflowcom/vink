@@ -51,7 +51,7 @@ use crate::domain::taxonomy::{
 pub const DISCOVERY_SEARCH_SQL: &str = "
     SELECT p.work_id, r.title, r.document, a.display_name, a.handle, a.retired,
            p.published_at, p.metadata_snapshot_id, s.digest, f.first_published_at
-      FROM publications p
+      FROM readable_work_publications p
       JOIN revisions r ON r.work_id = p.work_id AND r.id = p.revision_id
       JOIN works w ON w.id = p.work_id
       JOIN public_author_attribution a ON a.id = w.owner_id
@@ -344,7 +344,7 @@ impl PublicationStore for PgStore {
         )> = sqlx::query_as(
             "SELECT p.work_id, r.id, r.title, a.display_name, a.handle, a.retired, p.published_at, r.document,
                     p.metadata_snapshot_id, s.digest, r.content_hash
-               FROM publications p
+               FROM readable_work_publications p
                JOIN revisions r ON r.work_id = p.work_id AND r.id = p.revision_id
                JOIN works w ON w.id = p.work_id
                JOIN public_author_attribution a ON a.id = w.owner_id

@@ -1,30 +1,43 @@
 use super::*;
 
-/// Account called this after locking the work and recording the verified principal fence.
-/// Publication still chooses the old URL's access from the current paired facts.
 pub(in crate::persistence) async fn retire_owned_work(
     conn: &mut PgConnection,
     owner: PrincipalId,
     work: WorkId,
+    restored: Option<Lifecycle>,
 ) -> Result<(), StoreError> {
+    if terminal_work(conn, work).await? {
+        return Ok(());
+    }
     let (publication, moderation, _) = load_paired_state(conn, owner, work).await?;
-    let current = publication.facts();
-    let terminal = if current.lifecycle.is_active() {
-        if current.review_withdrawn.is_some() {
-            // Preserve the stronger moderation disposition. Account deletion cannot make a
-            // withdrawn revision or its thread discoverable under an author tombstone.
-            publication.admin_remove().map(|(next, _)| next)
-        } else {
-            publication
-                .decide_author(owner, AuthorCommand::Delete { expected: None })
-                .map(|transition| transition.next)
-        }
+    let next = publication
+        .decide_author(owner, AuthorCommand::Delete { expected: None })
         .map_err(|error| integrity("account deletion publication", error))?
-    } else {
-        publication
-    };
+        .next;
+    let mut facts = next.facts().clone();
+    if let Some(restored) = restored {
+        match restored {
+            Lifecycle::AuthorDeleted(DeletionProvenance::Hidden) => facts.lifecycle = restored,
+            exact if exact == facts.lifecycle => {}
+            _ => {
+                return Err(integrity(
+                    "restored retirement does not match the local publication basis",
+                    work,
+                ));
+            }
+        }
+    }
+    write_work_retirement(conn, &facts, moderation.facts().policy).await
+}
 
-    let next = terminal.facts();
+/// The caller holds the publication locks and has authorized the terminal transition.
+pub(super) async fn write_work_retirement(
+    conn: &mut PgConnection,
+    next: &PublicationFacts,
+    policy: PolicyVersion,
+) -> Result<(), StoreError> {
+    let work = next.work;
+
     let (lifecycle, provenance, pointer) = match next.lifecycle {
         Lifecycle::AuthorDeleted(DeletionProvenance::PublicTombstone(pointer)) => {
             ("author_deleted", Some("tombstone"), Some(pointer))
@@ -32,8 +45,9 @@ pub(in crate::persistence) async fn retire_owned_work(
         Lifecycle::AuthorDeleted(DeletionProvenance::Hidden) => {
             ("author_deleted", Some("hidden"), None)
         }
-        Lifecycle::Removed => ("removed", None, None),
-        Lifecycle::Active => return Err(integrity("account deletion left active work", work)),
+        Lifecycle::Active | Lifecycle::Removed => {
+            return Err(integrity("work retirement requires author deletion", work));
+        }
     };
 
     query(
@@ -57,7 +71,7 @@ pub(in crate::persistence) async fn retire_owned_work(
     .bind(pointer.map(|p| p.revision.as_uuid()))
     .bind(pointer.map(|p| p.intent_generation.get()))
     .bind(next.generation.get())
-    .bind(moderation.facts().policy.get())
+    .bind(policy.get())
     .execute(&mut *conn)
     .await
     .map_err(classify)?;
@@ -95,4 +109,17 @@ pub(in crate::persistence) async fn erase_owned_work_content(
             .map_err(classify)?;
     }
     Ok(())
+}
+
+pub(in crate::persistence) async fn terminal_work(
+    conn: &mut PgConnection,
+    work: WorkId,
+) -> Result<bool, StoreError> {
+    query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM work_publications WHERE work_id = $1 AND lifecycle <> 'active')",
+    )
+    .bind(work.as_uuid())
+    .fetch_one(&mut *conn)
+    .await
+    .map_err(classify)
 }

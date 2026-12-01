@@ -44,7 +44,7 @@ async fn request(
     )
 }
 
-async fn change(app: &Router, method: &str, work: Uuid, g: i64) -> (StatusCode, Value) {
+pub(super) async fn change(app: &Router, method: &str, work: Uuid, g: i64) -> (StatusCode, Value) {
     request(
         app,
         method,
@@ -58,7 +58,7 @@ async fn change(app: &Router, method: &str, work: Uuid, g: i64) -> (StatusCode, 
     .await
 }
 
-async fn page(app: &Router, owner: Uuid, cursor: Option<&str>) -> Value {
+pub(super) async fn page(app: &Router, owner: Uuid, cursor: Option<&str>) -> Value {
     let path = cursor.map_or_else(|| LIST.into(), |c| format!("{LIST}?cursor={c}"));
     let (status, page) = request(app, "GET", &path, Some(owner), &[]).await;
     assert_eq!(status, StatusCode::OK, "{page}");
@@ -297,19 +297,27 @@ async fn publication_lifecycle_projects_only_live_metadata(pool: PgPool) {
     .unwrap();
     assert_eq!(page(&app, OWNER, None).await["items"][0], original);
 
-    // No live admin-remove or author-delete endpoint. Use the persisted lifecycle shapes.
-    let mut tx = pool.begin().await.unwrap();
-    sqlx::query("DELETE FROM publications WHERE work_id=$1")
-        .bind(WORK)
-        .execute(&mut *tx)
+    // An imported legacy terminal row and its saved relation remain unavailable.
+    let legacy = Uuid::new_v4();
+    sqlx::query("INSERT INTO works (id, owner_id) VALUES ($1, $2)")
+        .bind(legacy)
+        .bind(AUTHOR)
+        .execute(&pool)
         .await
         .unwrap();
-    sqlx::query("UPDATE work_publications SET lifecycle='removed',intent_revision_id=NULL,intent_generation=NULL,pointer_revision_id=NULL,pointer_intent_generation=NULL WHERE work_id=$1")
-        .bind(WORK).execute(&mut *tx).await.unwrap();
-    tx.commit().await.unwrap();
-    assert_eq!(page(&app, OWNER, None).await["items"], json!([]));
+    sqlx::query(
+        "INSERT INTO work_publications (work_id, audience, lifecycle, generation, policy_version)
+                 VALUES ($1, 'private', 'removed', 2, 1)",
+    )
+    .bind(legacy)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO saved_works (principal_id, work_id, generation, saved_at) VALUES ($1, $2, 2, now())")
+        .bind(OWNER).bind(legacy).execute(&pool).await.unwrap();
+    assert_eq!(page(&app, OWNER, None).await["items"], json!([original]));
     assert_eq!(
-        request(&app, "GET", &format!("{LIST}/{WORK}"), Some(OWNER), &[])
+        request(&app, "GET", &format!("{LIST}/{legacy}"), Some(OWNER), &[])
             .await
             .1,
         json!({"saved":true,"generation":2})
@@ -626,10 +634,15 @@ async fn populated_schema_upgrades_once_without_public_changes(pool: PgPool) {
     vink_store_postgres::migrate(&pool, &previous)
         .await
         .unwrap();
+    legacy_publication_fixture(&pool).await;
     let app = app(&pool).await;
     let path = format!("/api/v1/works/{WORK}/reader");
     let before = get_with_headers(&app, &path, None, &[]).await;
     assert_eq!(before.0, StatusCode::OK);
+    sqlx::query("DROP VIEW readable_work_publications")
+        .execute(&pool)
+        .await
+        .unwrap();
     assert_eq!(
         migrate(&pool).await.unwrap().applied,
         [
@@ -644,6 +657,9 @@ async fn populated_schema_upgrades_once_without_public_changes(pool: PgPool) {
             REPUTATION_RECOVERY_MIGRATION,
             REPUTATION_READ_MIGRATION,
             REPUTATION_GROWTH_SCORE_MIGRATION,
+            COLLECTIONS_MIGRATION,
+            AUTHOR_WORK_DELETION_MIGRATION,
+            RECOVERY_FENCE_MIGRATION,
         ]
     );
     assert!(migrate(&pool).await.unwrap().applied.is_empty());

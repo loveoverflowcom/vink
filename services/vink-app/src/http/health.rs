@@ -1,6 +1,6 @@
 //! Liveness answers "is the process serving HTTP"; readiness answers "can it serve Vink data":
 //! the database answers and its history equals the embedded migrations (`pending_migrations`
-//! and `diverged` are both not ready).
+//! and `diverged` are both not ready) and its restore fence is open (#691 AC-06).
 
 use std::time::Duration;
 
@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 
 use super::AppState;
 use crate::identity::client::{Authority, CallError};
-use crate::persistence::{SchemaState, role_is_privileged, schema_state};
+use crate::persistence::{SchemaState, recovery, role_is_privileged, schema_state};
 
 pub fn routes() -> Router<AppState> {
     Router::new()
@@ -47,7 +47,10 @@ async fn identity_status(state: &AppState) -> &'static str {
 }
 
 async fn ready(State(state): State<AppState>) -> (StatusCode, Json<Value>) {
-    let pool = state.vink.store().pool();
+    let pool = state
+        .readiness_pool
+        .as_ref()
+        .unwrap_or_else(|| state.vink.store().pool());
     let probe = tokio::time::timeout(Duration::from_secs(5), async {
         Ok::<_, sqlx::Error>((schema_state(pool).await?, role_is_privileged(pool).await?))
     })
@@ -56,8 +59,17 @@ async fn ready(State(state): State<AppState>) -> (StatusCode, Json<Value>) {
         Ok(Ok((schema, privileged))) => (Some(schema), Some(privileged)),
         Ok(Err(_)) | Err(_) => (None, None),
     };
+    // #691 AC-06: a restored copy that may predate a deletion is never ready.
+    let recovery = if schema == Some(SchemaState::Current) {
+        match tokio::time::timeout(Duration::from_secs(5), recovery::fence(pool)).await {
+            Ok(Ok(fence)) => fence.label(),
+            Ok(Err(_)) | Err(_) => "unknown",
+        }
+    } else {
+        "unknown"
+    };
     let role_ok = privileged == Some(false) || !state.require_restricted_role;
-    let ready = schema == Some(SchemaState::Current) && role_ok;
+    let ready = schema == Some(SchemaState::Current) && role_ok && recovery == "open";
     let role = match privileged {
         Some(false) => "restricted",
         Some(true) => "privileged",
@@ -77,7 +89,7 @@ async fn ready(State(state): State<AppState>) -> (StatusCode, Json<Value>) {
         status,
         Json(json!({
             "status": if ready { "ready" } else { "not_ready" },
-            "checks": { "database": database, "schema": schema, "role": role },
+            "checks": { "database": database, "schema": schema, "role": role, "recovery": recovery },
             "integrations": integrations(identity),
         })),
     )

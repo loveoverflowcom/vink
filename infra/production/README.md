@@ -78,7 +78,7 @@ Các bước DNS/Caddy trực tiếp bên dưới mô tả nền #304. Khi chuy�
 
 ## Kiểm chứng và phục hồi
 
-- Ghi App/Identity `ready` với `database=ok`, `schema=current`, `role=restricted`, UID peer,
+- Ghi App/Identity `ready` với `database=ok`, `schema=current`, `role=restricted` (App thêm `recovery=open`), UID peer,
   trạng thái Worker và `_sqlx_migrations` cho từng DB. Kiểm runtime env không có quyền migration.
 - Kiểm landing/deep link, `/api/v1/works`, console/hydration trên desktop và mobile, WASM MIME
   `application/wasm` và nén thật, JavaScript/CSS/fonts. Chỉ đánh dấu sign-in gate khi kiểm được
@@ -89,9 +89,13 @@ Các bước DNS/Caddy trực tiếp bên dưới mô tả nền #304. Khi chuy�
   (`vink_notifications`, rồi `vink`, `vink_identity`; dump
   Notification lấy trước để bản restore không bao giờ đi trước App), giữ bảy bộ trên cùng VPS với mode 0700. Không khẳng định offsite hoặc
   snapshot chung giữa các DB. Khi khôi phục, làm theo [runbook theo loại sự cố](../../docs/domains/notifications/implementation.md#73-retention-sự-kiện-muộn-và-phục-hồi)
-  (Notification không bao giờ được phục vụ khi đi trước App; replay lấp khoảng trống).
+  (Notification không bao giờ được phục vụ khi đi trước App; replay lấp khoảng trống). Dump App
+  bỏ dòng [hàng rào khôi phục](../../docs/domains/publication/implementation.md#hàng-rào-khôi-phục):
+  App và Worker chỉ chạy trên bản restore sau `vink-app recovery reapply` từ App nguồn đang mở hoặc
+  `recovery open physical <LSN yêu cầu> <ghi chú>`. Lần đầu áp migration hàng rào, DB đang phục vụ mở bằng `migrate --open-live` do controller chạy; chụp backup mới ngay sau đó vì bản dump trước release không có lịch sử hàng rào.
   Restore rehearsal dùng PostgreSQL 17 riêng và volume tạm, kiểm checksum, replay `pg_restore
-  --exit-on-error`, so khớp schema/migrations và số dòng. Vai trò phải tồn tại khi dùng owner/grants
+  --exit-on-error`, so khớp schema/migrations và số dòng. Readiness App trên bản rehearsal trả
+  `recovery=closed` cho tới khi áp export của App production. Vai trò phải tồn tại khi dùng owner/grants
   trong lần recovery thật. Ghi vị trí/checksum, thời gian và giới hạn, không đính kèm dumps vào PR.
 - Với release kế tiếp, áp dụng chính sách backup theo [chế độ deploy](early-production.md), kiểm migration tương thích và giữ release/digest cũ trước
   khi đổi `current` và env. Nếu rollback lần đầu, gỡ import production và reload edge sau khi

@@ -44,6 +44,8 @@ WITH candidates AS NOT MATERIALIZED (
       LEFT JOIN LATERAL (SELECT r.title FROM revisions r WHERE r.work_id = w.id AND d.work_id IS NULL
                          ORDER BY r.created_at DESC, r.id DESC LIMIT 1) fallback ON true
      WHERE w.owner_id = $1
+       AND NOT EXISTS (SELECT 1 FROM work_publications p WHERE p.work_id = w.id AND p.lifecycle <> 'active')
+       AND NOT EXISTS (SELECT 1 FROM account_deletions a WHERE a.principal_id = w.owner_id)
 ), page AS MATERIALIZED (
     SELECT * FROM candidates WHERE ($2 = '' OR strpos(title_key, $2) > 0) AND {after}
      ORDER BY {order} LIMIT $5

@@ -28,6 +28,7 @@ const READER_A: &str = "a3480000-0000-4000-8000-00000000000a";
 const READER_B: &str = "a3480000-0000-4000-8000-00000000000b";
 const MODERATOR: &str = "a3480000-0000-4000-8000-0000000000aa";
 const BODY_A: &str = "Câu thơ thứ hai làm tôi nhớ bến sông quê, kiểm thử Gateway hai process.";
+const BODY_AFTER_REPUBLISH: &str = "Nhận xét kiểm thử trong lượt công khai mới.";
 const BODY_B: &str = "Đoạn kết lặng mà ấm; bình luận này sẽ bị gỡ trong bài kiểm.";
 const SETTLE: Duration = Duration::from_secs(60);
 
@@ -581,6 +582,68 @@ impl Run<'_> {
             ));
         }
 
+        // Deletion has its own transaction and invalidation, even on a fresh readable epoch.
+        let reopened = expect(
+            "republish the approved revision",
+            author.send(
+                "POST",
+                &format!("/api/v1/works/{WORK}/publication/request-public"),
+                &json!({"command_key": drill.key(), "expected_generation": generation + 1,
+                        "revision_id": REVISION}),
+            )?,
+            200,
+        )?;
+        let reopened_generation = reopened["generation"]
+            .as_i64()
+            .ok_or_else(|| format!("republish: {reopened}"))?;
+        let after_republish = drill.comment(reader_a, BODY_AFTER_REPUBLISH)?;
+        drill.moderate(moderator, &after_republish, 1, "approve")?;
+        drill.settle(author, 1, "the new public epoch reaches the inbox")?;
+        let visible = drill.list(author)?;
+        let visible_items = items(&visible);
+        let approvals = of_type(&visible_items, "comment.root.approved");
+        if approvals.len() != 1 || approvals[0]["excerpt"]["text"] != BODY_AFTER_REPUBLISH {
+            return Err(format!(
+                "active notification before author deletion: {visible}"
+            ));
+        }
+        let publication_invalidations = || {
+            query_text(
+                &self.scratch.admin_app,
+                &format!(
+                    "SELECT count(*)::text FROM notification_events
+                    WHERE event_type = 'notification.invalidation'
+                      AND source_owner = 'publication_moderation'
+                      AND envelope::jsonb -> 'target' ->> 'work_id' = '{WORK}'"
+                ),
+            )?
+            .parse::<i64>()
+            .map_err(|err| format!("count publication invalidations: {err}"))
+        };
+        let before_delete = publication_invalidations()?;
+        let deleted = expect(
+            "author deletes the published work",
+            author.send(
+                "POST",
+                &format!("/api/v1/works/{WORK}/delete"),
+                &json!({"command_key": drill.key(), "expected_generation": reopened_generation}),
+            )?,
+            200,
+        )?;
+        if deleted["outcome"] != "deleted" || deleted["generation"] != reopened_generation + 1 {
+            return Err(format!("author deletion receipt: {deleted}"));
+        }
+        if publication_invalidations()? != before_delete + 1 {
+            return Err("author deletion did not emit exactly one invalidation".into());
+        }
+        let after_delete = drill.list(author)?;
+        if !items(&after_delete).is_empty() {
+            return Err(format!(
+                "notification survived the author deletion fence: {after_delete}"
+            ));
+        }
+        drill.settle(author, 0, "the deleted work leaves the fresh badge")?;
+
         // AC-01: a suspended principal's commands are fenced before reaching the service.
         drill.app_cli(&["principal", "suspend", READER_B, "Kiểm thử đình chỉ #348"])?;
         let suspended = reader_b.send(
@@ -597,7 +660,7 @@ impl Run<'_> {
         if drill.count(reader_b)?.1 != 1 {
             return Err("a fenced Seen still reached the service".into());
         }
-        // The last commands (set private, suspension) owe invalidations too: every App
+        // The last commands (author deletion, suspension) owe invalidations too: every App
         // obligation drains through the relay.
         let mut backlog = String::new();
         self.wait_for("every App delivery succeeded", SETTLE, || {
@@ -610,7 +673,7 @@ impl Run<'_> {
         })
         .map_err(|e| format!("{e} (last {backlog})"))?;
         println!(
-            "==> Gateway over real processes: badge/list/Seen/Read/MarkAllRead; Ưng to the writer; recovering → 503 and stale 1 (never 0); removal and private work filtered; suspended Seen → 403; deliveries {backlog} succeeded"
+            "==> Gateway over real processes: badge/list/Seen/Read/MarkAllRead; Ưng to the writer; recovering → 503 and stale 1 (never 0); removed comments and private or deleted works filtered; suspended Seen → 403; deliveries {backlog} succeeded"
         );
         Ok(())
     }
@@ -626,7 +689,7 @@ impl Run<'_> {
             "gateway-worker",
         ] {
             let log = std::fs::read_to_string(self.log(name)).map_err(|e| e.to_string())?;
-            for needle in [BODY_A, BODY_B, READER_A, READER_B] {
+            for needle in [BODY_A, BODY_B, BODY_AFTER_REPUBLISH, READER_A, READER_B] {
                 if log.contains(needle) {
                     return Err(format!(
                         "{name}.log contains a comment body or principal ID"

@@ -163,9 +163,9 @@ pub fn check_own_comment_removal(publication: &Publication) -> Result<(), Tombst
 
 use super::Vink;
 use super::ports::{
-    AuthorPrivateOutcome, AuthorPublicRequestOutcome, AuthorPublicationStateFacts,
-    AuthorPublicationStore, AuthorSnapshotCapture, CaptureSnapshotOutcome, RequestPublicOutcome,
-    SetPrivateOutcome, StoreError,
+    AuthorPublicRequestOutcome, AuthorPublicationStateFacts, AuthorPublicationStore,
+    AuthorSnapshotCapture, AuthorWithdrawal, AuthorWithdrawalOutcome, AuthorWithdrawalResult,
+    CaptureSnapshotOutcome, RequestPublicOutcome, StoreError,
 };
 use crate::domain::discussion::submission::{CommandKey, CommandKeyError};
 use crate::domain::draft::DraftVersion;
@@ -320,7 +320,42 @@ where
         work_id: WorkId,
         command_key: &str,
         expected_generation: i64,
-    ) -> Result<AuthorPrivateOutcome, AuthorPublicationError> {
+    ) -> Result<AuthorWithdrawalOutcome, AuthorPublicationError> {
+        self.withdraw_author_publication(
+            actor,
+            work_id,
+            command_key,
+            expected_generation,
+            AuthorWithdrawal::SetPrivate,
+        )
+        .await
+    }
+
+    pub async fn delete_work(
+        &self,
+        actor: Option<PrincipalId>,
+        work_id: WorkId,
+        command_key: &str,
+        expected_generation: i64,
+    ) -> Result<AuthorWithdrawalOutcome, AuthorPublicationError> {
+        self.withdraw_author_publication(
+            actor,
+            work_id,
+            command_key,
+            expected_generation,
+            AuthorWithdrawal::Delete,
+        )
+        .await
+    }
+
+    async fn withdraw_author_publication(
+        &self,
+        actor: Option<PrincipalId>,
+        work_id: WorkId,
+        command_key: &str,
+        expected_generation: i64,
+        operation: AuthorWithdrawal,
+    ) -> Result<AuthorWithdrawalOutcome, AuthorPublicationError> {
         let actor = actor.ok_or(AuthorPublicationError::Unauthenticated)?;
         let key = CommandKey::parse(command_key)?;
         let generation =
@@ -330,16 +365,18 @@ where
 
         match self
             .store
-            .set_private(actor, work_id, key.as_str(), generation)
+            .withdraw_author_publication(actor, work_id, key.as_str(), generation, operation)
             .await?
         {
-            SetPrivateOutcome::Accepted(outcome) => Ok(outcome),
-            SetPrivateOutcome::Stale { current_generation } => Err(AuthorPublicationError::Stale {
-                current_generation: current_generation.get(),
-            }),
-            SetPrivateOutcome::WorkUnavailable => Err(AuthorPublicationError::WorkUnavailable),
-            SetPrivateOutcome::KeyReused => Err(AuthorPublicationError::KeyReused),
-            SetPrivateOutcome::NotFound => Err(AuthorPublicationError::NotFound),
+            AuthorWithdrawalResult::Accepted(outcome) => Ok(outcome),
+            AuthorWithdrawalResult::Stale { current_generation } => {
+                Err(AuthorPublicationError::Stale {
+                    current_generation: current_generation.get(),
+                })
+            }
+            AuthorWithdrawalResult::WorkUnavailable => Err(AuthorPublicationError::WorkUnavailable),
+            AuthorWithdrawalResult::KeyReused => Err(AuthorPublicationError::KeyReused),
+            AuthorWithdrawalResult::NotFound => Err(AuthorPublicationError::NotFound),
         }
     }
 }

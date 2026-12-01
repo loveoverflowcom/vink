@@ -741,3 +741,102 @@ mod recovery;
 
 #[path = "reputation_batch.rs"]
 mod batch;
+
+#[sqlx::test(migrations = "./migrations")]
+async fn author_delete_retires_reputation_and_a_replayed_public_marker_cannot_revive_it(
+    pool: PgPool,
+) {
+    let vink = setup(&pool, 1).await;
+    age(&pool, reader_id(1)).await;
+    ready(&pool).await;
+    set(&vink, reader_id(1), 1, true).await;
+    drain(&pool).await;
+    let author_id = owner(&pool).await;
+    let prior_ledger = ledger(&pool).await;
+    assert_eq!(profile(&pool, author_id).await.map(|p| p.0), Some(1));
+
+    vink.delete_work(author(), sample_work(), "delete-reputation-work", 2)
+        .await
+        .unwrap();
+    drain(&pool).await;
+    let (terminal, effective): (bool, bool) = sqlx::query_as(
+        "SELECT terminal, effective FROM reputation_entitlements
+          WHERE component = 'impact' AND work_id = $1 AND actor_id = $2",
+    )
+    .bind(dev_seed::SAMPLE_WORK)
+    .bind(reader_id(1))
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(terminal);
+    assert!(!effective);
+    assert_eq!(ledger(&pool).await, prior_ledger);
+
+    sqlx::query(
+        "INSERT INTO reputation_events (kind, activation_epoch, accepted_at, work_id, work_public,
+                                        work_retired, work_thread_readable)
+         VALUES ('work', 1, now(), $1, true, false, true)",
+    )
+    .bind(dev_seed::SAMPLE_WORK)
+    .execute(&pool)
+    .await
+    .unwrap();
+    drain(&pool).await;
+    assert_eq!(profile(&pool, author_id).await.map(|p| p.0), Some(0));
+    assert_eq!(ledger(&pool).await, prior_ledger);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn author_delete_retires_contribution_only_when_the_thread_goes_away(pool: PgPool) {
+    use vink_app::application::endorsement::SetCommentEndorsement;
+
+    let vink = setup(&pool, 2).await;
+    age(&pool, reader_id(1)).await;
+    let comment = discussion::published(
+        &discussion::discussion(&pool).await,
+        principal(reader_id(2)),
+        None,
+        "Nhận xét kiểm thử",
+    )
+    .await;
+    ready(&pool).await;
+    let result = vink
+        .set_comment_endorsement(
+            principal(reader_id(1)),
+            SetCommentEndorsement {
+                work_id: sample_work(),
+                comment_id: comment,
+                command_key: Uuid::new_v4().to_string(),
+                expected_order: 1,
+                endorsed: true,
+            },
+        )
+        .await
+        .unwrap();
+    assert!(matches!(result.result, EndorsementResult::Accepted(_)));
+    drain(&pool).await;
+    assert_eq!(profile(&pool, reader_id(2)).await.map(|p| p.1), Some(1));
+    let prior_ledger = ledger(&pool).await;
+
+    let app = app(&pool).await;
+    author_delete::withdraw(&app, &pool).await;
+    drain(&pool).await;
+    assert_eq!(profile(&pool, reader_id(2)).await.map(|p| p.1), Some(1));
+
+    vink.delete_work(author(), sample_work(), "delete-contribution-work", 2)
+        .await
+        .unwrap();
+    drain(&pool).await;
+    assert_eq!(profile(&pool, reader_id(2)).await.map(|p| p.1), Some(0));
+    assert_eq!(ledger(&pool).await, prior_ledger);
+    assert!(sqlx::query_scalar::<_, bool>(
+        "SELECT terminal FROM reputation_entitlements WHERE component='contribution' AND target_id=$1"
+    ).bind(comment.as_uuid()).fetch_one(&pool).await.unwrap());
+    assert!(
+        sqlx::query_scalar::<_, bool>("SELECT EXISTS (SELECT 1 FROM comments WHERE id=$1)")
+            .bind(comment.as_uuid())
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+    );
+}

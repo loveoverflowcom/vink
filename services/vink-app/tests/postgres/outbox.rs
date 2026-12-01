@@ -1378,6 +1378,8 @@ async fn upgrading_keeps_old_comments_and_new_ones_start_owing_work(pool: PgPool
         .unwrap();
     assert_eq!(review, "pending");
     legacy_standing_fixture(&pool).await;
+    legacy_publication_fixture(&pool).await;
+    legacy_comment_format_fixture(&pool).await;
     let new = post(&vink, "Sau nâng cấp").await;
     assert_eq!(deliveries_of(&pool, new).await.len(), 1);
 
@@ -1421,6 +1423,8 @@ async fn the_schema_rollback_refuses_while_work_is_owed_and_keeps_comments(pool:
     upgrade_before_cutover(&pool).await;
     let vink = setup(&pool).await;
     legacy_standing_fixture(&pool).await;
+    legacy_publication_fixture(&pool).await;
+    legacy_comment_format_fixture(&pool).await;
     let id = post(&vink, "Trước khi rollback").await;
     let script = std::fs::read_to_string(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -1577,12 +1581,9 @@ pub(super) async fn wait_exit(mut child: Child, within: Duration) -> (Option<i32
         if let Some(status) = child.try_wait().unwrap() {
             let mut stderr = String::new();
             use std::io::Read;
-            child
-                .stderr
-                .take()
-                .unwrap()
-                .read_to_string(&mut stderr)
-                .unwrap();
+            if let Some(mut child_stderr) = child.stderr.take() {
+                child_stderr.read_to_string(&mut stderr).unwrap();
+            }
             return (status.code(), stderr);
         }
         assert!(Instant::now() < deadline, "the worker did not exit in time");
@@ -1607,6 +1608,156 @@ async fn wait_succeeded(pool: &PgPool, n: i64) {
         );
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
+}
+
+fn follow_worker_log(
+    worker: &mut Child,
+) -> (
+    std::sync::mpsc::Receiver<String>,
+    std::thread::JoinHandle<String>,
+) {
+    let stderr = worker.stderr.take().unwrap();
+    let (sender, lines) = std::sync::mpsc::channel();
+    let reader = std::thread::spawn(move || {
+        use std::io::BufRead;
+        let mut all = String::new();
+        for line in std::io::BufReader::new(stderr)
+            .lines()
+            .map_while(Result::ok)
+        {
+            all.push_str(&line);
+            all.push('\n');
+            let _ = sender.send(line);
+        }
+        all
+    });
+    (lines, reader)
+}
+
+async fn worker_start_line(lines: &std::sync::mpsc::Receiver<String>) -> String {
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        if let Ok(line) = lines.try_recv()
+            && line.contains("vink-worker started")
+        {
+            return line;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the worker never logged its start"
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
+
+async fn connections(conn: &mut PgConnection, name: &str, allowed: bool) {
+    assert!(name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_'));
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "ALTER DATABASE \"{name}\" ALLOW_CONNECTIONS {allowed}"
+    )))
+    .execute(conn)
+    .await
+    .unwrap();
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn recovery_fence_worker_holds_jobs_until_a_verified_connection(pool: PgPool) {
+    use vink_app::persistence::recovery::{self, Evidence};
+
+    let vink = setup(&pool).await;
+    let _ = post(&vink, "Ca hàng rào phục hồi").await;
+    let source = recovery::export(&pool).await.unwrap();
+    recovery::close(&pool, "verify worker recovery gate")
+        .await
+        .unwrap();
+    let url = database_url(&pool);
+    let (code, logs) = wait_exit(spawn_worker(&url, "local"), Duration::from_secs(15)).await;
+    assert_eq!(code, Some(1), "{logs}");
+    assert!(logs.contains("recovery fence is closed"), "{logs}");
+
+    let options = pool.connect_options();
+    let name = options.get_database().unwrap();
+    let admin = PgPoolOptions::new()
+        .max_connections(1)
+        .connect_with(options.as_ref().clone().database("postgres"))
+        .await
+        .unwrap();
+    let mut control = admin.acquire().await.unwrap();
+    connections(&mut control, name, false).await;
+    let mut worker = spawn_worker(&url, "local");
+    let (lines, logs) = follow_worker_log(&mut worker);
+    let unavailable = worker_start_line(&lines).await;
+    connections(&mut control, name, true).await;
+    assert!(unavailable.contains("unavailable"), "{unavailable}");
+    let (code, _) = wait_exit(worker, Duration::from_secs(20)).await;
+    let logs = logs.join().unwrap();
+    assert_eq!(code, Some(1), "{logs}");
+    assert!(logs.contains("recovery fence is closed"), "{logs}");
+    drop(control);
+    assert_eq!(
+        count(
+            &pool,
+            "SELECT count(*) FROM discussion_deliveries WHERE state <> 'ready'"
+        )
+        .await,
+        0
+    );
+
+    recovery::reapply(
+        &PgStore::new(pool.clone()),
+        &source,
+        "verify retained receipt export",
+    )
+    .await
+    .unwrap();
+    recovery::open(&pool, Evidence::Reapplied, "verify reopened database")
+        .await
+        .unwrap();
+
+    let mut control = admin.acquire().await.unwrap();
+    connections(&mut control, name, false).await;
+    let mut worker = spawn_worker(&url, "local");
+    let (lines, logs) = follow_worker_log(&mut worker);
+    let unavailable = worker_start_line(&lines).await;
+    connections(&mut control, name, true).await;
+    assert!(unavailable.contains("unavailable"), "{unavailable}");
+    drop(control);
+    wait_succeeded(&pool, 1).await;
+    terminate(&worker);
+    let (code, _) = wait_exit(worker, Duration::from_secs(15)).await;
+    assert_eq!(code, Some(0), "{}", logs.join().unwrap());
+
+    // A responding database with invalid migration history may report its state,
+    // but the same process acquires work only once the exact history returns.
+    let _ = post(&vink, "Ca schema chưa sẵn sàng").await;
+    sqlx::query("UPDATE _sqlx_migrations SET success = false WHERE version = 20261216000000")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let mut worker = spawn_worker(&url, "local");
+    let (lines, logs) = follow_worker_log(&mut worker);
+    let unavailable = worker_start_line(&lines).await;
+    assert!(unavailable.contains("schema_not_current"), "{unavailable}");
+    assert!(
+        unavailable.contains("\"recovery_open\":false"),
+        "{unavailable}"
+    );
+    assert_eq!(
+        count(
+            &pool,
+            "SELECT count(*) FROM discussion_deliveries WHERE state = 'succeeded'"
+        )
+        .await,
+        1
+    );
+    sqlx::query("UPDATE _sqlx_migrations SET success = true WHERE version = 20261216000000")
+        .execute(&pool)
+        .await
+        .unwrap();
+    wait_succeeded(&pool, 2).await;
+    terminate(&worker);
+    let (code, _) = wait_exit(worker, Duration::from_secs(15)).await;
+    assert_eq!(code, Some(0), "{}", logs.join().unwrap());
 }
 
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
@@ -1666,35 +1817,8 @@ async fn the_worker_process_reports_unavailable_queues_and_refuses_privileged_ro
     // SIGTERM only after the start line: a signal that lands before the process has installed its
     // handler takes the default action (nothing is claimed yet), which is not what this checks.
     let mut worker = spawn_worker("postgres://vink@127.0.0.1:9/vink", "local");
-    let stderr = worker.stderr.take().unwrap();
-    let (sender, lines) = std::sync::mpsc::channel::<String>();
-    let reader = std::thread::spawn(move || {
-        use std::io::BufRead;
-        let mut all = String::new();
-        for line in std::io::BufReader::new(stderr)
-            .lines()
-            .map_while(Result::ok)
-        {
-            all.push_str(&line);
-            all.push('\n');
-            let _ = sender.send(line);
-        }
-        all
-    });
-    let deadline = Instant::now() + Duration::from_secs(30);
-    loop {
-        match lines.try_recv() {
-            Ok(line) if line.contains("vink-worker started") => break,
-            Ok(_) => continue,
-            Err(_) => {
-                assert!(
-                    Instant::now() < deadline,
-                    "the worker never logged its start"
-                );
-                tokio::time::sleep(Duration::from_millis(50)).await;
-            }
-        }
-    }
+    let (lines, reader) = follow_worker_log(&mut worker);
+    worker_start_line(&lines).await;
     terminate(&worker);
     let deadline = Instant::now() + Duration::from_secs(15);
     let status = loop {

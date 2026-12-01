@@ -37,7 +37,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::PgStore;
-use super::moderation::{load_directory_facts, load_moderation_directory, lock_admin_seat};
+use super::moderation::{load_moderation_directory, lock_actor_authority};
 use super::notification;
 use super::outbox;
 use super::postgres::classify;
@@ -70,7 +70,7 @@ use crate::domain::discussion::visibility::{
 use crate::domain::discussion::{CommentPlacement, StoredPosition};
 use crate::domain::ids::{CommentId, PrincipalId, ThreadId, WorkId};
 use crate::domain::moderation::authority::{
-    AuthorityBasis, AuthorityRefusal, GrantOrigin, Grantee, ModerationDirectory, ReviewCapability,
+    AuthorityBasis, AuthorityRefusal, GrantOrigin, ModerationDirectory, ReviewCapability,
     ReviewTarget,
 };
 use crate::domain::notification::{
@@ -198,83 +198,6 @@ impl QueueRow {
             can_decide: true,
         })
     }
-}
-
-/// Restrict the directory to rows this transaction actually locked. A concurrent grant, seat or
-/// membership insertion can otherwise appear in a later READ COMMITTED statement without a fence.
-async fn lock_actor_authority(
-    conn: &mut sqlx::PgConnection,
-    actor: PrincipalId,
-) -> Result<ModerationDirectory, StoreError> {
-    let actor_id = actor.as_uuid();
-    let admin = lock_admin_seat(conn, actor).await?;
-    let legacy: Option<Uuid> = sqlx::query_scalar(
-        "SELECT id FROM discussion_moderator_grants
-          WHERE principal_id = $1 AND revoked_at IS NULL FOR SHARE",
-    )
-    .bind(actor_id)
-    .fetch_optional(&mut *conn)
-    .await
-    .map_err(classify)?;
-    let group_ids: Vec<Uuid> = sqlx::query_scalar(
-        "SELECT g.id
-           FROM moderation_groups g
-           JOIN moderation_group_members m ON m.group_id = g.id
-          WHERE m.principal_id = $1
-          ORDER BY g.id FOR SHARE OF g",
-    )
-    .bind(actor_id)
-    .fetch_all(&mut *conn)
-    .await
-    .map_err(classify)?;
-    let memberships: Vec<Uuid> = sqlx::query_scalar(
-        "SELECT group_id FROM moderation_group_members
-          WHERE principal_id = $1 AND group_id = ANY($2)
-          ORDER BY group_id FOR SHARE",
-    )
-    .bind(actor_id)
-    .bind(&group_ids)
-    .fetch_all(&mut *conn)
-    .await
-    .map_err(classify)?;
-    // Group commands hold the group row before changing membership. Use only memberships
-    // observed under both row locks when selecting grants.
-    let governance: Vec<Uuid> = sqlx::query_scalar(
-        "SELECT id FROM moderation_grants
-          WHERE NOT revoked
-            AND capability = 'comments'
-            AND (
-                (grantee_kind = 'principal' AND grantee_id = $1)
-                OR (grantee_kind = 'group' AND grantee_id = ANY($2))
-            )
-          ORDER BY id FOR SHARE",
-    )
-    .bind(actor_id)
-    .bind(&memberships)
-    .fetch_all(&mut *conn)
-    .await
-    .map_err(classify)?;
-    let mut facts = load_directory_facts(conn).await?;
-    facts.admins.retain(|p| admin && *p == actor);
-    facts.suspended.retain(|p| *p == actor);
-    facts.grants.retain(|grant| {
-        let locked = match grant.origin {
-            GrantOrigin::Admin => governance.contains(&grant.id.as_uuid()),
-            GrantOrigin::InheritedComment => Some(grant.id.as_uuid()) == legacy,
-        };
-        locked
-            && match grant.grantee {
-                Grantee::Principal(principal) => principal == actor,
-                Grantee::Group(group) => memberships.contains(&group.as_uuid()),
-            }
-    });
-    facts
-        .groups
-        .retain(|g| memberships.contains(&g.id.as_uuid()));
-    for group in &mut facts.groups {
-        group.members.retain(|member| *member == actor);
-    }
-    ModerationDirectory::restore(facts).map_err(|e| integrity("locked moderation directory", e))
 }
 
 fn provenance_for_authority(
@@ -660,7 +583,7 @@ async fn readable_thread(
                        (wp.audience = 'public' AND wp.review_withdrawn_revision_id IS NOT NULL)))
                     OR (wp.lifecycle = 'author_deleted' AND wp.deletion_provenance = 'tombstone'))
            FROM works w
-           LEFT JOIN publications p ON p.work_id = w.id
+           LEFT JOIN readable_work_publications p ON p.work_id = w.id
            LEFT JOIN work_publications wp ON wp.work_id = w.id
           WHERE w.id = $1",
     )
@@ -808,7 +731,7 @@ impl DiscussionStore for PgStore {
 
         // A share lock on the pointer serializes with a future withdraw/republish of the work.
         let work_public = sqlx::query_scalar::<_, Uuid>(
-            "SELECT work_id FROM publications WHERE work_id = $1 FOR SHARE",
+            "SELECT work_id FROM readable_work_publications p WHERE work_id = $1 FOR SHARE OF p",
         )
         .bind(work)
         .fetch_optional(&mut *tx)
@@ -1034,7 +957,7 @@ impl DiscussionStore for PgStore {
                     OR (wp.lifecycle = 'author_deleted' AND wp.deletion_provenance = 'tombstone'))
                FROM comments c
                JOIN discussion_threads t ON t.id = c.thread_id
-               LEFT JOIN publications p ON p.work_id = t.work_id
+               LEFT JOIN readable_work_publications p ON p.work_id = t.work_id
                LEFT JOIN work_publications wp ON wp.work_id = t.work_id
               WHERE c.id = $1 AND t.work_id = $2
               FOR UPDATE OF c",
@@ -1103,6 +1026,9 @@ impl DiscussionStore for PgStore {
         if let Err(denied) = authorize_mode_change(actor, PrincipalId::from_uuid(owner)) {
             return Ok(Guarded::Denied(denied));
         }
+        if super::publication::terminal_work(&mut tx, work_id).await? {
+            return Ok(Guarded::NotFound);
+        }
         // The author may set the mode before publishing, so the thread is bound here too.
         sqlx::query(
             "INSERT INTO discussion_threads (id, work_id) VALUES ($1, $2)
@@ -1125,6 +1051,9 @@ impl DiscussionStore for PgStore {
         // A reaffirmation is written too: its generation advance fences older requests.
         if let Some(next) = decided.ok().and_then(ModeChange::write) {
             require_active(&mut tx, actor).await?;
+            if super::publication::terminal_work(&mut tx, work_id).await? {
+                return Ok(Guarded::NotFound);
+            }
             sqlx::query(
                 "UPDATE discussion_threads
                     SET comments_open = $2, settings_generation = $3, updated_at = now()
@@ -1150,7 +1079,7 @@ impl DiscussionStore for PgStore {
         reason: Option<&ModerationReason>,
     ) -> Result<Guarded<Transition, LifecycleError>, StoreError> {
         let mut tx = self.pool().begin().await.map_err(classify)?;
-        let directory = lock_actor_authority(&mut tx, actor).await?;
+        let directory = lock_actor_authority(&mut tx, actor, ReviewCapability::Comments).await?;
         let pre_now: OffsetDateTime = sqlx::query_scalar("SELECT clock_timestamp()")
             .fetch_one(&mut *tx)
             .await
@@ -1338,7 +1267,7 @@ impl DiscussionStore for PgStore {
                JOIN discussion_threads t ON t.id = c.thread_id
                JOIN works w ON w.id = t.work_id
                JOIN principals a ON a.id = c.author_id
-               LEFT JOIN publications p ON p.work_id = w.id
+               LEFT JOIN readable_work_publications p ON p.work_id = w.id
                LEFT JOIN revisions rv ON rv.id = p.revision_id
               WHERE c.review = 'pending'
                 AND c.removal IS NULL

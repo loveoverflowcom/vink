@@ -391,6 +391,8 @@ async fn upgrade_keeps_existing_untagged_works_readable_without_backfill(pool: P
     // Current except the canonical document cutover, refused while the pre-cutover revision exists.
     assert_eq!(schema_state(&pool).await.unwrap(), SchemaState::Pending);
 
+    legacy_standing_fixture(&pool).await;
+    legacy_publication_fixture(&pool).await;
     // Nothing was inferred or backfilled; old rows read as untagged.
     assert_eq!(rows(&pool, "work_draft_metadata").await, 0);
     assert_eq!(rows(&pool, "tags").await, 0);
@@ -413,7 +415,6 @@ async fn upgrade_keeps_existing_untagged_works_readable_without_backfill(pool: P
     assert_eq!(after, hash, "content_hash v1 is untouched");
 
     // The upgraded database works: tag an old work before the canonical cutover.
-    legacy_standing_fixture(&pool).await;
     create(&pool, KY_UC, TagFacet::Theme, "Ký ức").await;
     let saved = save_tags(&vink, author(), 1, None, &[KY_UC]).await.unwrap();
     assert_eq!(saved.version.get(), 2);

@@ -86,13 +86,15 @@ GitHub Actions artifact; cấu hình CI không tự là bằng chứng một run
 
 ### Binary và lệnh vận hành
 
-- `vink-app serve|serve-api|migrate|dev-seed` và lệnh vận hành `admin`, `moderator`, `principal`,
-  `tag`, `outbox`, `notifications`, `post-review`, `maintenance prune` (cú pháp: `vink-app` không
-  tham số). Mã thoát `0` thành công, `1` lỗi runtime, `2` cấu hình/cách gọi sai. Catalog thẻ chỉ đổi
+- `vink-app serve|serve-api|migrate [--open-live <ghi chú>]|dev-seed` và lệnh vận hành `admin`, `moderator`, `principal`,
+  `tag`, `outbox`, `notifications`, `post-review`, `maintenance prune`, `recovery` (cú pháp:
+  `vink-app` không tham số; hàng rào khôi phục ở [Publication](../domains/publication/implementation.md#hàng-rào-khôi-phục)). Mã thoát `0` thành công, `1` lỗi runtime, `2` cấu hình/cách gọi sai. Catalog thẻ chỉ đổi
   qua `vink-app tag …` ([runbook](../domains/discovery/taxonomy-api.md#6-runbook-vận-hành-catalog)); dead letter qua
   `vink-app outbox …` ([runbook](../domains/discussion/outbox.md#runbook)).
 - `vink-worker`: outbox thảo luận, đánh giá kiểm duyệt, relay thông báo, retention; production từ
-  chối role đặc quyền. `VINK_WORKER_OUTBOX=enabled|disabled`, `VINK_WORKER_OUTBOX_CONCURRENCY` (1..6).
+  chối role đặc quyền. `vink-app serve` và worker không khởi động khi hàng rào khôi phục đóng
+  (DB local đã có dữ liệu trước migration hàng rào: `vink-app recovery open live <ghi chú>`);
+  worker đọc lại hàng rào mỗi 5 giây và dừng khi thấy đóng. `VINK_WORKER_OUTBOX=enabled|disabled`, `VINK_WORKER_OUTBOX_CONCURRENCY` (1..6).
 - `vink-identity serve|migrate|account` ([README](../../services/vink-identity/README.md)),
   `vink-notifications serve|migrate|maintenance` ([README](../../services/vink-notifications/README.md)).
 

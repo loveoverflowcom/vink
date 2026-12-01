@@ -159,6 +159,7 @@ pub fn routes(state: AppState) -> Router<AppState> {
             post(request_public),
         )
         .route("/works/{work_id}/publication/private", post(set_private))
+        .route("/works/{work_id}/delete", post(delete_work))
         .route(
             "/works/{work_id}/publication/set-private",
             post(set_private),
@@ -583,6 +584,31 @@ async fn set_private(
         .vink
         .set_private(
             actor,
+            work,
+            &request.command_key,
+            request.expected_generation,
+        )
+        .await?;
+    Ok(Json(SetPrivateResponse {
+        outcome: outcome.outcome.as_str(),
+        generation: outcome.generation.get(),
+        replayed: outcome.replayed,
+    }))
+}
+
+async fn delete_work(
+    State(state): State<AppState>,
+    Actor(actor): Actor,
+    Path(raw): Path<String>,
+    body: Result<Json<SetPrivateRequest>, JsonRejection>,
+) -> Result<Json<SetPrivateResponse>, ApiError> {
+    let actor = actor.ok_or(ApiError::Unauthenticated)?;
+    let work = work_id(&raw)?;
+    let request = json_body(body)?;
+    let outcome = state
+        .vink
+        .delete_work(
+            Some(actor),
             work,
             &request.command_key,
             request.expected_generation,
@@ -1318,20 +1344,10 @@ async fn get_work_moderation_case(
 ) -> Result<Json<CaseDetailDto>, ApiError> {
     let actor = actor.ok_or(ApiError::Unauthenticated)?;
     let case_id = CaseId::parse(&raw).ok_or(ApiError::NotFound)?;
-    let now = OffsetDateTime::now_utc();
-    let mut conn = read_conn(&state).await?;
-    let directory = moderation_store::load_moderation_directory(&mut conn, now).await?;
-    if !directory.has_any_capability(actor, ReviewCapability::Works, now) {
-        return Err(ApiError::Forbidden);
-    }
-    let detail = moderation_store::get_case_detail(&mut conn, case_id)
-        .await?
-        .ok_or(ApiError::NotFound)?;
-    directory
-        .resolve(actor, &detail.target(), now)
-        .map_err(|refusal| ApiError::CaseForbidden(refusal.as_str()))?;
+    let (detail, viewer_is_admin) =
+        moderation_store::get_case_detail(state.vink.store().pool(), actor, case_id).await?;
     Ok(Json(CaseDetailDto {
-        viewer_is_admin: directory.require_admin(actor, now).is_ok(),
+        viewer_is_admin,
         id: detail.id.to_string(),
         subject_kind: detail.subject_kind,
         work_id: detail.work_id.to_string(),

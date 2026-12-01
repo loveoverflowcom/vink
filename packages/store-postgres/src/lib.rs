@@ -13,6 +13,7 @@ mod role;
 pub use error::is_unavailable;
 pub use migration::{
     Divergence, HISTORY_TABLE, MigrationError, MigrationReport, SchemaState, migrate, schema_state,
+    schema_state_on,
 };
 pub use pool::{PoolSettings, connect, lazy_pool};
-pub use role::role_is_privileged;
+pub use role::{role_is_privileged, role_is_privileged_on};

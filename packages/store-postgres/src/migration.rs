@@ -7,7 +7,7 @@
 use std::fmt;
 
 use sqlx::migrate::{MigrateError, Migrator};
-use sqlx::postgres::PgPool;
+use sqlx::postgres::{PgConnection, PgPool};
 
 use crate::is_unavailable;
 
@@ -146,10 +146,10 @@ fn compare(embedded: &[(i64, &[u8])], applied: &[Applied]) -> SchemaState {
 }
 
 /// The applied history, or `None` before the first migration created the table.
-async fn history(pool: &PgPool) -> Result<Option<Vec<Applied>>, sqlx::Error> {
+async fn history(conn: &mut PgConnection) -> Result<Option<Vec<Applied>>, sqlx::Error> {
     let exists: bool = sqlx::query_scalar("SELECT to_regclass($1) IS NOT NULL")
         .bind(format!("public.{HISTORY_TABLE}"))
-        .fetch_one(pool)
+        .fetch_one(&mut *conn)
         .await?;
     if !exists {
         return Ok(None);
@@ -157,7 +157,7 @@ async fn history(pool: &PgPool) -> Result<Option<Vec<Applied>>, sqlx::Error> {
     let rows: Vec<(i64, Vec<u8>, bool)> = sqlx::query_as(
         "SELECT version, checksum, success FROM public._sqlx_migrations ORDER BY version",
     )
-    .fetch_all(pool)
+    .fetch_all(&mut *conn)
     .await?;
     Ok(Some(
         rows.into_iter()
@@ -173,7 +173,16 @@ async fn history(pool: &PgPool) -> Result<Option<Vec<Applied>>, sqlx::Error> {
 /// Compares the database's history with the migrations embedded in `migrator`. Read-only; the
 /// runtime credential needs only `SELECT` on the history table.
 pub async fn schema_state(pool: &PgPool, migrator: &Migrator) -> Result<SchemaState, sqlx::Error> {
-    let applied = history(pool).await?.unwrap_or_default();
+    let mut conn = pool.acquire().await?;
+    schema_state_on(&mut conn, migrator).await
+}
+
+/// Use a specific connection when a caller must authorize that same session.
+pub async fn schema_state_on(
+    conn: &mut PgConnection,
+    migrator: &Migrator,
+) -> Result<SchemaState, sqlx::Error> {
+    let applied = history(conn).await?.unwrap_or_default();
     Ok(compare(&embedded(migrator), &applied))
 }
 
@@ -185,7 +194,9 @@ pub async fn migrate(
     migrator: &Migrator,
 ) -> Result<MigrationReport, MigrationError> {
     let embedded = embedded(migrator);
-    let before = history(pool).await?.unwrap_or_default();
+    let before = history(&mut *pool.acquire().await?)
+        .await?
+        .unwrap_or_default();
     if let SchemaState::Diverged(divergence) = compare(&embedded, &before) {
         return Err(MigrationError::Diverged(divergence));
     }
@@ -207,7 +218,9 @@ pub async fn migrate(
         other => MigrationError::Failed(other.to_string()),
     })?;
     restrict_history_writes(pool).await?;
-    let after = history(pool).await?.unwrap_or_default();
+    let after = history(&mut *pool.acquire().await?)
+        .await?
+        .unwrap_or_default();
     let state = compare(&embedded, &after);
     if state != SchemaState::Current {
         return Err(MigrationError::Failed(format!(

@@ -106,11 +106,6 @@ id_type!(
     /// One appeal on one adverse decision version (MOD-10).
     AppealId
 );
-id_type!(
-    /// One investigation file of an admin on a once-public revision (MOD-15).
-    InvestigationId
-);
-
 impl WorkId {
     /// Time-ordered identifier for a newly created work.
     pub fn generate() -> Self {

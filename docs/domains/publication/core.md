@@ -109,9 +109,8 @@ negative control (`mutatedIntentStep`, `mutatedOverrideStep`).
 planning kết hợp với `domain::discussion::visibility`.
 
 **30/11/2026 ([#690](https://github.com/loveoverflowcom/vink/issues/690)):** chủ sản phẩm bỏ gỡ cả bài của admin
-(PUB-08). `Publication::admin_remove` và `WorkModeration::apply_admin_remove` là lịch sử của #157, chờ
-PR2 gỡ; `Lifecycle::Removed` chỉ còn để đọc dữ liệu có sẵn. Hợp đồng hiện hành:
-[PUB-AUTHORITY-01](author-authority.md).
+(PUB-08). PR2 giữ Lifecycle::Removed để decode dữ liệu terminal cũ. Lệnh xóa
+tác phẩm của tác giả ghi AuthorDeleted, với provenance gắn quyền đọc URL cũ.
 
 ### Lựa chọn thiết kế
 
@@ -131,8 +130,6 @@ PR2 gỡ; `Lifecycle::Removed` chỉ còn để đọc dữ liệu có sẵn. H�
 | API / Method | Hợp đồng và hành vi |
 | --- | --- |
 | `decide_author(Delete)` | Owner + active lifecycle; xoá pointer và intent; chuyển audience sang `Private`; tăng `intent_generation`; ghi nhận `DeletionProvenance::PublicTombstone` nếu tại thời điểm xóa bài có readable revision approved, hoặc `Hidden` nếu chưa từng công khai hoặc đang riêng tư |
-| `Publication::admin_remove()` | Xoá pointer và intent; chuyển lifecycle sang `Lifecycle::Removed`; giữ nguyên audience và generation |
-| `WorkModeration::apply_admin_remove` | Cặp `WorkModeration`/`Publication` cùng work (`InvalidFacts` nếu lệch); `AdminAuthority` scoped theo `(admin, work)` và tác giả tự recuse như `apply_admin_decision` (`NotAdmin`; tác giả xoá bằng `Delete` để giữ tombstone hợp lệ); uỷ quyền chuyển đổi sang `Publication::admin_remove` |
 | `Publication::access_plan()` | `PublicBody(&Snapshot)` khi active + public + readable pointer; `AuthorTombstone` khi author deleted có tombstone; `Unavailable` trong mọi trường hợp khác (riêng tư, deleted hidden, moderation removed) |
 | `plan_work_access` | Application entry point trả về `WorkAccessPlan` |
 | `plan_comment_view` | Nếu thread không accessible (`Unavailable`), trả về `CommentView::Unavailable`; nếu là tombstone hoặc public body, chuyển tiếp sang `visibility::view` |

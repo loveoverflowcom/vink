@@ -1,7 +1,6 @@
 // ADMIN-MODERATION-20261111, M4 — canonical moderation governance model with pure-core replay.
 // Admins and moderators, grants and groups, claimed review cases, appeals, automation pause and
-// private investigation (MOD-09..15, PUB-06 closure of a work's reviews). No runtime claim: no
-// table, worker, API or UI exists; see README.md.
+// scoped snapshot reads (MOD-09..15, PUB-06 closure of a work's reviews).
 //
 // Principals: 1 = author of work 1 and also an admin (recusal), 2 and 3 = moderators,
 // 4 = admin, 5 = comment writer. Targets: 1 and 4 = revisions of work 1 (author 1),
@@ -17,12 +16,11 @@ module governance {
   type Job = { target: int, state: str }
   type Case = { target: int, state: str, claimant: int, basis: int, version: int, fence: int, notes: int }
   type Appeal = { target: int, decision: int, by: str, state: str, notice: str }
-  type Investigation = { admin: int, rev: int, expires: int, state: str }
   type Command = { op: str, actor: int, a: int, b: int, value: str }
   type Snapshot = {
     granted: Set[int], members: Set[int], now: int, automation: str, workPublic: bool,
     decisions: int -> Decision, jobs: int -> Job, cases: int -> Case, appeals: int -> Appeal,
-    investigations: int -> Investigation, reads: Set[(int, int)],
+    deleted: bool, intent: int, pointer: int, reads: Set[(int, int, int, str)],
   }
 
   pure val admins = Set(1, 4)
@@ -43,16 +41,6 @@ module governance {
     3 -> { cap: "works", work: 2, owner: 2, workOwner: 2 },
     4 -> { cap: "works", work: 1, owner: 1, workOwner: 1 },
   )
-  // inv 1: admin 4 on revision 1 until tick 3; 2: the author-admin; 3: a never-public revision;
-  // 4: a moderator; 5: admin 4 on revision 1 without expiry.
-  pure val invTable: int -> Investigation = Map(
-    1 -> { admin: 4, rev: 1, expires: 3, state: "none" },
-    2 -> { admin: 1, rev: 1, expires: 0, state: "none" },
-    3 -> { admin: 4, rev: 2, expires: 0, state: "none" },
-    4 -> { admin: 2, rev: 1, expires: 0, state: "none" },
-    5 -> { admin: 4, rev: 1, expires: 0, state: "none" },
-  )
-  pure val everPublic = Set(1)
   pure val workRevisions = Set(1, 4)
 
   pure def cmd(op: str, actor: int, a: int, b: int, value: str): Command =
@@ -67,8 +55,10 @@ module governance {
   var jobs: int -> Job
   var cases: int -> Case
   var appeals: int -> Appeal
-  var investigations: int -> Investigation
-  var reads: Set[(int, int)]
+  var deleted: bool
+  var intent: int
+  var pointer: int
+  var reads: Set[(int, int, int, str)]
   var command: Command
   var outcome: str
   var previous: Snapshot
@@ -77,19 +67,19 @@ module governance {
   val current: Snapshot = {
     granted: granted, members: members, now: now, automation: automation, workPublic: workPublic,
     decisions: decisions, jobs: jobs, cases: cases, appeals: appeals,
-    investigations: investigations, reads: reads,
+    deleted: deleted, intent: intent, pointer: pointer, reads: reads,
   }
   pure val start: Snapshot = {
     granted: Set(), members: Set(), now: 0, automation: "enabled", workPublic: true,
     decisions: targets.keys().mapBy(t => { version: 1, verdict: "none", by: "none" }),
-    jobs: Map(), cases: Map(), appeals: Map(), investigations: Map(), reads: Set(),
+    jobs: Map(), cases: Map(), appeals: Map(), deleted: false, intent: 0, pointer: 0, reads: Set(),
   }
 
   action init = all {
     granted' = start.granted, members' = start.members, now' = start.now,
     automation' = start.automation, workPublic' = start.workPublic, decisions' = start.decisions,
     jobs' = start.jobs, cases' = start.cases, appeals' = start.appeals,
-    investigations' = start.investigations, reads' = start.reads,
+    deleted' = start.deleted, intent' = start.intent, pointer' = start.pointer, reads' = start.reads,
     command' = cmd("init", 0, 0, 0, "none"), outcome' = "init", previous' = start, cursor' = 0,
   }
 
@@ -97,7 +87,7 @@ module governance {
     granted' = after.granted, members' = after.members, now' = after.now,
     automation' = after.automation, workPublic' = after.workPublic, decisions' = after.decisions,
     jobs' = after.jobs, cases' = after.cases, appeals' = after.appeals,
-    investigations' = after.investigations, reads' = after.reads,
+    deleted' = after.deleted, intent' = after.intent, pointer' = after.pointer, reads' = after.reads,
     command' = c, outcome' = result, previous' = current,
     cursor' = if (cursor < 80) cursor + 1 else cursor,
   }
@@ -126,7 +116,7 @@ module governance {
     else if (b.contains(0)) 0
     else b.fold(99, (m, g) => if (g < m) g else m)
   }
-  pure def withdrawnTarget(s: Snapshot, t: int): bool = workRevisions.contains(t) and not(s.workPublic)
+  pure def withdrawnTarget(s: Snapshot, t: int): bool = workRevisions.contains(t) and (not(s.workPublic) or s.deleted)
 
   pure def openCase(s: Snapshot, t: int, claimant: int, basis: int): Snapshot = {
     val id = s.cases.keys().size() + 1
@@ -139,7 +129,13 @@ module governance {
     s.cases.get(k).target == t and Set("queued", "claimed", "escalated").contains(s.cases.get(k).state))
   pure def decide(s: Snapshot, t: int, verdict: str, by: str): Snapshot = {
     val d = s.decisions.get(t)
+    val nextPointer = if (workRevisions.contains(t) and s.workPublic and not(s.deleted))
+      if (verdict == "approved" and s.intent == t) t
+      else if (verdict == "rejected" and s.pointer == t) 0
+      else s.pointer
+      else s.pointer
     s.with("decisions", s.decisions.set(t, { version: d.version + 1, verdict: verdict, by: by }))
+      .with("pointer", nextPointer)
   }
 
   // ---- directory (admin only) ----
@@ -162,14 +158,19 @@ module governance {
   // ---- submission, evaluator and automation (MOD-08, MOD-14, PUB-06) ----
   action submitCmd(c: Command): bool = {
     val job = jobs.keys().size() + 1
+    val submission = if (workRevisions.contains(c.a)) current.with("intent", c.a)
+      .with("jobs", jobs.keys().mapBy(j => if (workRevisions.contains(jobs.get(j).target) and
+        jobs.get(j).target != c.a and Set("open", "rerouted").contains(jobs.get(j).state))
+        jobs.get(j).with("state", "withdrawn") else jobs.get(j)))
+      else current
     if (decisions.get(c.a).verdict != "none") refuse(c, "not_needed")
     else if (withdrawnTarget(current, c.a)) refuse(c, "work_private")
     else if (automation == "paused")
-      commit(c, "queued", openCase(current
+      commit(c, "queued", openCase(submission
         .with("decisions", decisions.set(c.a, { version: 1, verdict: "pending", by: "none" })), c.a, 0, 0))
-    else commit(c, "submitted_ai", current
+    else commit(c, "submitted_ai", submission
       .with("decisions", decisions.set(c.a, { version: 1, verdict: "pending", by: "none" }))
-      .with("jobs", jobs.put(job, { target: c.a, state: "open" })))
+      .with("jobs", submission.jobs.put(job, { target: c.a, state: "open" })))
   }
   // `pauseGuard` is the mutation switch: without it a result applies while paused.
   action aiCmd(c: Command, pauseGuard: bool): bool = {
@@ -211,19 +212,24 @@ module governance {
 
   // The author makes work 1 private: its revisions' jobs, cases and appeals close (PUB-06).
   // Comment cases go on: the hidden page still processes submitted comments (COM-11).
+  pure def closeWork(s: Snapshot): Snapshot =
+    s.with("workPublic", false).with("pointer", 0).with("intent", 0)
+      .with("jobs", s.jobs.keys().mapBy(j => if (workRevisions.contains(s.jobs.get(j).target) and
+        Set("open", "rerouted").contains(s.jobs.get(j).state)) s.jobs.get(j).with("state", "withdrawn") else s.jobs.get(j)))
+      .with("cases", s.cases.keys().mapBy(k => if (workRevisions.contains(s.cases.get(k).target) and
+        Set("queued", "claimed", "escalated").contains(s.cases.get(k).state))
+        s.cases.get(k).with("state", "closed").with("claimant", 0).with("basis", 0).with("version", s.cases.get(k).version + 1)
+        else s.cases.get(k)))
+      .with("appeals", s.appeals.keys().mapBy(k => if (workRevisions.contains(s.appeals.get(k).target) and
+        s.appeals.get(k).state == "open") s.appeals.get(k).with("state", "closed") else s.appeals.get(k)))
+
+
   action makePrivateCmd(c: Command): bool =
     if (not(workPublic)) refuse(c, "unchanged")
-    else commit(c, "made_private", current.with("workPublic", false)
-      .with("jobs", jobs.keys().mapBy(j => if (workRevisions.contains(jobs.get(j).target) and
-        Set("open", "rerouted").contains(jobs.get(j).state)) jobs.get(j).with("state", "withdrawn") else jobs.get(j)))
-      .with("cases", cases.keys().mapBy(k => if (workRevisions.contains(cases.get(k).target) and
-        Set("queued", "claimed", "escalated").contains(cases.get(k).state))
-        cases.get(k).with("state", "closed").with("claimant", 0).with("basis", 0).with("version", cases.get(k).version + 1)
-        else cases.get(k)))
-      .with("appeals", appeals.keys().mapBy(k => if (workRevisions.contains(appeals.get(k).target) and
-        appeals.get(k).state == "open") appeals.get(k).with("state", "closed") else appeals.get(k))))
-  action makePublicCmd(c: Command): bool =
-    if (workPublic) refuse(c, "unchanged") else commit(c, "made_public", current.with("workPublic", true))
+    else commit(c, "made_private", closeWork(current))
+  action deleteCmd(c: Command): bool =
+    if (deleted) refuse(c, "work_unavailable")
+    else commit(c, "deleted", closeWork(current).with("deleted", true))
 
   // ---- cases (MOD-12) ----
   pure def caseOf(s: Snapshot, k: int): Case =
@@ -290,7 +296,10 @@ module governance {
     val auth = authority(current, c.actor, c.a)
     if (auth != "ok") refuse(c, auth)
     else if (decisions.get(c.a).verdict == "none") refuse(c, "not_submitted")
-    else if (withdrawnTarget(current, c.a)) refuse(c, "case_closed")
+    else if (withdrawnTarget(current, c.a) or
+      (workRevisions.contains(c.a) and pointer != c.a and
+       (intent != c.a or not(Set("pending", "needs_human").contains(decisions.get(c.a).verdict)))))
+      refuse(c, "case_closed")
     else if (hasOpenCase(current, c.a)) refuse(c, "case_open")
     else commit(c, "intervened", openCase(current, c.a, c.actor, pick(current, c.actor, c.a, -1)))
   }
@@ -352,38 +361,25 @@ module governance {
         .with("appeals", appeals.set(c.a, ap.with("state", if (c.value == "uphold") "upheld" else "reversed"))))
   }
 
-  // ---- investigation (MOD-15) ----
-  action openInvCmd(c: Command): bool = {
-    val inv = invTable.get(c.a)
-    if (investigations.keys().contains(c.a)) refuse(c, "unchanged")
-    else if (not(admins.contains(inv.admin))) refuse(c, "not_admin")
-    else if (inv.admin == targets.get(1).owner) refuse(c, "conflict")
-    else if (workPublic) refuse(c, "condition_lapsed")
-    else if (not(everPublic.contains(inv.rev))) refuse(c, "never_public")
-    else if (inv.expires != 0 and now >= inv.expires) refuse(c, "expired")
-    else commit(c, "investigation_opened", current.with("investigations",
-      investigations.put(c.a, inv.with("state", "open"))))
+  // MOD-15: one exact snapshot, admitted by the public pointer, a live case, or an open appeal.
+  pure def canRead(s: Snapshot, c: Command): bool = {
+    val x = caseOf(s, c.b)
+    val ap = if (s.appeals.keys().contains(c.b)) s.appeals.get(c.b)
+      else { target: 1, decision: 0, by: "none", state: "none", notice: "not_sent" }
+    val version = s.decisions.get(c.a).version
+    workRevisions.contains(c.a) and not(s.deleted) and s.workPublic and
+      (if (c.value == "public") s.pointer == c.a
+       else if (c.value == "case")
+         x.target == c.a and authority(s, c.actor, c.a) == "ok" and
+         (s.pointer == c.a or (s.intent == c.a and x.fence == version and
+           Set("queued", "claimed", "escalated").contains(x.state) and
+           Set("pending", "needs_human").contains(s.decisions.get(c.a).verdict)))
+       else admins.contains(c.actor) and not(recused(c.actor, c.a)) and ap.target == c.a and
+         ap.state == "open" and ap.decision == version)
   }
-  // `revisionGuard` is the mutation switch: without it a read returns another revision.
-  action readInvCmd(c: Command, revisionGuard: bool): bool = {
-    val known = investigations.keys().contains(c.a)
-    val inv = if (known) investigations.get(c.a) else { admin: 0, rev: 0, expires: 0, state: "none" }
-    if (not(known)) refuse(c, "unknown_investigation")
-    else if (inv.state != "open") refuse(c, "closed")
-    else if (inv.expires != 0 and now >= inv.expires) refuse(c, "expired")
-    else if (c.actor != inv.admin) refuse(c, "not_investigator")
-    else if (revisionGuard and c.b != inv.rev) refuse(c, "wrong_revision")
-    else if (workPublic) refuse(c, "condition_lapsed")
-    else commit(c, "read_audited", current.with("reads", reads.union(Set((c.a, c.b)))))
-  }
-  action closeInvCmd(c: Command): bool = {
-    val known = investigations.keys().contains(c.a)
-    if (not(known)) refuse(c, "unknown_investigation")
-    else if (investigations.get(c.a).state != "open") refuse(c, "closed")
-    else if (c.actor != investigations.get(c.a).admin) refuse(c, "not_investigator")
-    else commit(c, "investigation_closed", current.with("investigations",
-      investigations.set(c.a, investigations.get(c.a).with("state", "closed"))))
-  }
+  action readCmd(c: Command, guard: bool): bool =
+    if (guard and not(canRead(current, c))) refuse(c, "snapshot_unavailable")
+    else commit(c, "snapshot_read", current.with("reads", reads.union(Set((c.actor, c.a, c.b, c.value)))))
 
   action dispatchWith(c: Command, guards: str -> bool): bool =
     if (c.op == "grant") grantCmd(c)
@@ -396,7 +392,7 @@ module governance {
     else if (c.op == "pause") pauseCmd(c)
     else if (c.op == "resume") resumeCmd(c)
     else if (c.op == "make_private") makePrivateCmd(c)
-    else if (c.op == "make_public") makePublicCmd(c)
+    else if (c.op == "author_delete") deleteCmd(c)
     else if (c.op == "claim") claimCmd(c, guards.get("cas"))
     else if (c.op == "release") releaseCmd(c)
     else if (c.op == "note") noteCmd(c)
@@ -407,10 +403,8 @@ module governance {
     else if (c.op == "conclude") concludeCmd(c, guards.get("authority"))
     else if (c.op == "appeal") appealCmd(c, guards.get("dedup"))
     else if (c.op == "appeal_conclude") appealConcludeCmd(c)
-    else if (c.op == "open_investigation") openInvCmd(c)
-    else if (c.op == "read_investigation") readInvCmd(c, guards.get("revision"))
-    else closeInvCmd(c)
-  pure val lawful = Map("pause" -> true, "cas" -> true, "authority" -> true, "dedup" -> true, "revision" -> true)
+    else readCmd(c, guards.get("snapshot"))
+  pure val lawful = Map("pause" -> true, "cas" -> true, "authority" -> true, "dedup" -> true, "snapshot" -> true)
   action dispatch(c: Command): bool = dispatchWith(c, lawful)
 
   pure def grant(actor: int, g: int): Command = cmd("grant", actor, g, 0, "none")
@@ -423,7 +417,7 @@ module governance {
   pure def pause(actor: int): Command = cmd("pause", actor, 0, 0, "none")
   pure def resume(actor: int): Command = cmd("resume", actor, 0, 0, "none")
   pure val makePrivate = cmd("make_private", 1, 0, 0, "none")
-  pure val makePublic = cmd("make_public", 1, 0, 0, "none")
+  pure val authorDelete = cmd("author_delete", 1, 0, 0, "none")
   pure def claim(actor: int, k: int, v: int): Command = cmd("claim", actor, k, v, "none")
   pure def release(actor: int, k: int, v: int): Command = cmd("release", actor, k, v, "none")
   pure def note(actor: int, k: int, v: int): Command = cmd("note", actor, k, v, "none")
@@ -434,9 +428,8 @@ module governance {
   pure def conclude(actor: int, k: int, v: int, value: str): Command = cmd("conclude", actor, k, v, value)
   pure def appeal(actor: int, t: int, v: int): Command = cmd("appeal", actor, t, v, "none")
   pure def appealConclude(actor: int, k: int, value: str): Command = cmd("appeal_conclude", actor, k, 0, value)
-  pure def openInv(k: int): Command = cmd("open_investigation", invTable.get(k).admin, k, 0, "none")
-  pure def readInv(actor: int, k: int, rev: int): Command = cmd("read_investigation", actor, k, rev, "none")
-  pure def closeInv(actor: int, k: int): Command = cmd("close_investigation", actor, k, 0, "none")
+  pure def read(actor: int, revision: int, binding: int, scope: str): Command =
+    cmd("read_snapshot", actor, revision, binding, scope)
 
   action step = {
     nondet p = 1.to(5).oneOf()
@@ -446,7 +439,8 @@ module governance {
     nondet v = 1.to(8).oneOf()
     nondet j = 1.to(6).oneOf()
     nondet i = 1.to(5).oneOf()
-    nondet r = 1.to(2).oneOf()
+    nondet r = workRevisions.oneOf()
+    nondet scope = Set("public", "case", "appeal").oneOf()
     nondet ai_value = Set("approve", "reject", "uncertain").oneOf()
     nondet verdict = Set("approve", "reject").oneOf()
     nondet answer = Set("uphold", "reverse").oneOf()
@@ -455,12 +449,11 @@ module governance {
       any {
         dispatch(grant(p, g)), dispatch(revoke(p, g)), dispatch(join(p, p)), dispatch(leave(p, p)),
         dispatch(tick), dispatch(submit(t)), dispatch(ai(j, ai_value)), dispatch(pause(p)),
-        dispatch(resume(p)), dispatch(makePrivate), dispatch(makePublic), dispatch(claim(p, k, v)),
+        dispatch(resume(p)), dispatch(makePrivate), dispatch(authorDelete), dispatch(claim(p, k, v)),
         dispatch(release(p, k, v)), dispatch(note(p, k, v)), dispatch(escalate(p, k, v)),
         dispatch(takeover(p, k, v)), dispatch(intervene(p, t)), dispatch(revalidate(k)),
         dispatch(conclude(p, k, v, verdict)), dispatch(appeal(p, t, v)),
-        dispatch(appealConclude(p, i, answer)), dispatch(openInv(i)), dispatch(readInv(p, i, r)),
-        dispatch(closeInv(p, i)),
+        dispatch(appealConclude(p, i, answer)), dispatch(read(p, r, i, scope)),
       },
     }
   }
@@ -541,13 +534,13 @@ module governance {
     appeal(1, 1, 1),       // stale_decision
     appeal(1, 1, 2),       // appeal_recorded: not delivered
     appeal(1, 1, 2),       // appeal_replayed: the same appeal
-    intervene(2, 1),       // intervened: case 1 on version 2
-    conclude(2, 1, 2, "approve"), // appeal_open: only an admin concludes now
+    intervene(2, 1),       // case_closed: a rejected candidate needs an appeal
+    read(2, 1, 1, "appeal"), // snapshot_unavailable: only an admin
     appealConclude(2, 1, "reverse"), // not_admin
     appealConclude(1, 1, "reverse"), // recused: the author-admin
     appealConclude(4, 1, "uphold"),  // upheld: version 3, by the admin
     appeal(1, 1, 3),       // final_decision
-    conclude(2, 1, 2, "approve"), // stale_decision: the admin's version moved on
+    read(4, 1, 1, "appeal"), // snapshot_unavailable: the appeal closed
     appealConclude(4, 1, "reverse"), // already_resolved
     submit(3),             // submitted_ai: job 2
     ai(2, "approve"),      // applied
@@ -555,7 +548,7 @@ module governance {
     grant(4, 5),           // granted: 2's inherited comment grant
     submit(2),             // submitted_ai: job 3
     intervene(2, 2),       // intervened: case 2
-    conclude(2, 2, 2, "reject"), // concluded: the comment rejected by the moderator
+    conclude(2, 1, 2, "reject"), // concluded: the comment rejected by the moderator
     ai(3, "approve"),      // overridden
     appeal(5, 2, 2),       // appeal_recorded: a moderator's decision is appealable
     appealConclude(4, 2, "reverse"), // reversed: approved by the admin
@@ -568,29 +561,20 @@ module governance {
   )
   action appealsStep = all { cursor < appealsScenario.length(), dispatch(appealsScenario.nth(cursor)) }
 
-  // Per-read investigation of a once-public revision of a private work.
-  pure val investigationScenario = List(
-    openInv(1),            // condition_lapsed: the work is public
-    makePrivate,           // made_private
-    openInv(2),            // conflict: the admin wrote the work
-    openInv(3),            // never_public
-    openInv(4),            // not_admin
-    openInv(1),            // investigation_opened
-    readInv(2, 1, 1),      // not_investigator
-    readInv(4, 1, 2),      // wrong_revision
-    readInv(4, 1, 1),      // read_audited
-    tick, tick, tick,
-    readInv(4, 1, 1),      // expired
-    openInv(5),            // investigation_opened
-    readInv(4, 5, 1),      // read_audited
-    makePublic,            // made_public
-    readInv(4, 5, 1),      // condition_lapsed
-    closeInv(4, 5),        // investigation_closed
-    readInv(4, 5, 1),      // closed
+  // Exercise the real read paths and every MOD-15 denial with retained payloads.
+  pure val readScenario = List(
+    read(4, 1, 0, "public"),
+    grant(4, 1), submit(1), intervene(2, 1),
+    read(2, 1, 1, "case"), read(2, 4, 1, "case"), read(1, 1, 1, "case"),
+    revoke(4, 1), read(2, 1, 1, "case"),
+    takeover(4, 1, 2), conclude(4, 1, 3, "approve"),
+    read(5, 1, 0, "public"), read(4, 1, 1, "case"),
+    submit(4), ai(2, "reject"), appeal(1, 4, 2),
+    read(4, 4, 1, "appeal"), read(4, 1, 1, "appeal"), read(2, 4, 1, "appeal"),
+    makePrivate, read(4, 1, 1, "case"), read(4, 4, 1, "appeal"),
+    authorDelete, read(4, 1, 0, "public"),
   )
-  action investigationStep = all {
-    cursor < investigationScenario.length(), dispatch(investigationScenario.nth(cursor)),
-  }
+  action readStep = all { cursor < readScenario.length(), dispatch(readScenario.nth(cursor)) }
 
   // Negative controls.
   pure val lostAuthority = List(grant(4, 1), submit(1), ai(1, "uncertain"), claim(2, 1, 1),
@@ -612,18 +596,28 @@ module governance {
   action mutatedPauseStep = all {
     cursor < pausedResult.length(), dispatchWith(pausedResult.nth(cursor), lawful.set("pause", false)),
   }
-  pure val wrongRead = List(makePrivate, openInv(1), readInv(4, 1, 2))
-  action mutatedReadStep = all {
-    cursor < wrongRead.length(), dispatchWith(wrongRead.nth(cursor), lawful.set("revision", false)),
+  pure val draftRead = List(read(4, 1, 0, "public"))
+  pure val privateRead = List(submit(1), ai(1, "approve"), makePrivate, read(4, 1, 0, "public"))
+  pure val closedCaseRead = List(submit(1), intervene(4, 1), conclude(4, 1, 2, "reject"),
+    read(4, 1, 1, "case"))
+  pure val deletedRead = List(submit(1), ai(1, "approve"), authorDelete, read(4, 1, 0, "public"))
+  pure val wrongAppealRead = List(submit(1), ai(1, "reject"), appeal(1, 1, 2),
+    read(4, 4, 1, "appeal"))
+  action mutateRead(trace: List[Command]): bool = all {
+    cursor < trace.length(), dispatchWith(trace.nth(cursor), lawful.set("snapshot", false)),
   }
+  action mutatedDraftReadStep = mutateRead(draftRead)
+  action mutatedPrivateReadStep = mutateRead(privateRead)
+  action mutatedClosedCaseReadStep = mutateRead(closedCaseRead)
+  action mutatedDeletedReadStep = mutateRead(deletedRead)
+  action mutatedWrongAppealReadStep = mutateRead(wrongAppealRead)
 
   pure val refusals = Set("not_admin", "unchanged", "limit", "not_needed", "work_private", "unknown_job",
     "withdrawn", "automation_paused", "duplicate", "overridden", "superseded", "unknown_case",
     "case_closed", "stale_case", "escalated_to_admin", "already_claimed", "not_authorized", "recused",
     "not_claimant", "not_submitted", "case_open", "authority_kept", "stale_decision", "appeal_open",
     "not_found", "appeal_replayed", "final_decision", "nothing_to_appeal", "unknown_appeal",
-    "already_resolved", "conflict", "condition_lapsed", "never_public", "expired",
-    "unknown_investigation", "closed", "not_investigator", "wrong_revision")
+    "already_resolved", "snapshot_unavailable", "work_unavailable")
 
   val refusalWritesNothing = not(refusals.contains(outcome)) or current == previous
   // MOD-11/12: claims and conclusions need live authority at that commit; reviewers recuse.
@@ -667,19 +661,13 @@ module governance {
   val appealReservesAdmin = outcome != "concluded" or admins.contains(command.actor) or
     not(appealOpenOn(previous, previous.cases.get(command.a).target,
       previous.decisions.get(previous.cases.get(command.a).target).version))
-  // MOD-15: every audited read is of the file's exact once-public revision, by its admin, while
-  // the file is open, unexpired and the work private.
-  val readsAreAuthorized = reads.forall(r => investigations.keys().contains(r._1) and
-    investigations.get(r._1).rev == r._2 and everPublic.contains(r._2)) and
-    (outcome != "read_audited" or (not(previous.workPublic) and
-      previous.investigations.get(command.a).state == "open" and
-      previous.investigations.get(command.a).admin == command.actor and
-      (previous.investigations.get(command.a).expires == 0 or previous.now < previous.investigations.get(command.a).expires)))
-  val investigatorHasNoConflict = investigations.keys().forall(k =>
-    admins.contains(investigations.get(k).admin) and investigations.get(k).admin != targets.get(1).owner)
+  // Only the bound read can add an observation, and only against the pre-read facts.
+  val readsAreAuthorized =
+    if (outcome == "snapshot_read") canRead(previous, command) and
+      reads == previous.reads.union(Set((command.actor, command.a, command.b, command.value)))
+    else reads == previous.reads
   val governanceSafe = refusalWritesNothing and claimNeedsAuthority and conclusionNeedsLiveAuthority and
     claimNeverStolen and conclusionFenced and versionsOnlyGrow and humanDecisionWins and
     pausedAiWritesNothing and reroutedStaysHuman and privateClosesWork and oneAppealPerDecision and
-    adminIsFinal and nothingIsDelivered and appealReservesAdmin and readsAreAuthorized and
-    investigatorHasNoConflict
+    adminIsFinal and nothingIsDelivered and appealReservesAdmin and readsAreAuthorized
 }

@@ -19,9 +19,13 @@ compose=(podman compose --project-name vink-prod --env-file /etc/vink-prod/relea
 # Each owner database is dumped on its own (K1). The Notification dump is taken first, so a
 # restore of this set never leaves Notifications ahead of the App: the App relay's replay from the
 # Notification dump's time fills the gap (docs/domains/notifications/implementation.md §7.3).
+# The App's restore fence row stays out of the dump (#691 AC-06): a restored App starts closed
+# and reopens only with evidence that no later deletion is missing (`vink-app recovery`).
 dumps=()
 for database in vink_notifications vink vink_identity; do
-    "${compose[@]}" exec -T postgres pg_dump -U vink -Fc "$database" > "$work/$database.dump"
+    fence=()
+    if [ "$database" = vink ]; then fence=(--exclude-table-data=app_recovery_fence); fi
+    "${compose[@]}" exec -T postgres pg_dump -U vink -Fc "${fence[@]}" "$database" > "$work/$database.dump"
     "${compose[@]}" exec -T postgres pg_restore --list < "$work/$database.dump" > /dev/null
     dumps+=("$database.dump")
 done

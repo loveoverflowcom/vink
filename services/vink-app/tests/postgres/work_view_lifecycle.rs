@@ -388,3 +388,40 @@ async fn a_reader_account_deletion_keeps_the_counts_it_contributed(pool: PgPool)
         "totals are never pruned"
     );
 }
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn author_delete_erases_in_flight_view_and_never_recreates_receipts(pool: PgPool) {
+    let vink = Arc::new(seeded(&pool).await);
+    let work = sample_work();
+    let at = now();
+    let event = event_at(at);
+    let mut conn = pool.acquire().await.unwrap();
+    let mut gate = conn.begin().await.unwrap();
+    let blocker = hold_event(&mut gate, &event).await;
+    let reading = {
+        let (vink, event) = (vink.clone(), event.clone());
+        tokio::spawn(async move { view(&vink, guest(), work, &event, at).await })
+    };
+    wait_blocked_by(&pool, blocker).await;
+    let deleting = {
+        let vink = vink.clone();
+        tokio::spawn(async move {
+            vink.delete_work(author(), work, "delete-racing-view", 2)
+                .await
+        })
+    };
+    wait_blocked(&pool, 2).await;
+    gate.commit().await.unwrap();
+    assert_eq!(
+        reading.await.unwrap().unwrap().result,
+        WorkViewResult::Counted
+    );
+    deleting.await.unwrap().unwrap();
+    for late in [event, event_at(at)] {
+        assert_eq!(
+            view(&vink, guest(), work, &late, at).await.unwrap().result,
+            WorkViewResult::Ignored(ViewRefusal::WorkNotFound)
+        );
+    }
+    assert_eq!(view_rows(&pool, work).await, (0, 0, 0, 0));
+}

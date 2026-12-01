@@ -181,10 +181,14 @@ pub async fn recover(pool: &PgPool, apply: bool) -> Result<Recovery, StoreError>
         "INSERT INTO reputation_anchors AS a SELECT actor_id,work_id,revision_id,selected,accepted_order
            FROM work_endorsements ON CONFLICT(actor_id,work_id,revision_id) DO UPDATE
            SET selected=excluded.selected,accepted_order=excluded.accepted_order WHERE (a.selected,a.accepted_order) IS DISTINCT FROM (excluded.selected,excluded.accepted_order)",
-        "INSERT INTO reputation_work_facts AS f SELECT w.id, EXISTS(SELECT FROM publications p WHERE p.work_id=w.id),
-            wp.hidden_revision_id FROM works w LEFT JOIN work_publications wp ON wp.work_id=w.id
-            ON CONFLICT(work_id) DO UPDATE SET work_public=excluded.work_public,hidden_revision_id=excluded.hidden_revision_id
-            WHERE (f.work_public,f.hidden_revision_id) IS DISTINCT FROM (excluded.work_public,excluded.hidden_revision_id)",
+        "INSERT INTO reputation_work_facts AS f
+             (work_id, work_public, hidden_revision_id, work_retired, work_thread_readable)
+         SELECT work_id,work_public,hidden_revision_id,work_retired,work_thread_readable
+           FROM reputation_live_work_facts
+         ON CONFLICT(work_id) DO UPDATE SET work_public=excluded.work_public,
+           hidden_revision_id=excluded.hidden_revision_id,work_retired=excluded.work_retired,
+           work_thread_readable=excluded.work_thread_readable
+         WHERE NOT f.work_retired",
         "INSERT INTO reputation_comment_facts AS f SELECT c.id,t.work_id,c.review='approved' AND c.removal IS NULL
            FROM comments c JOIN discussion_threads t ON t.id=c.thread_id WHERE EXISTS(SELECT FROM comment_endorsements s WHERE s.comment_id=c.id)
            ON CONFLICT(comment_id) DO UPDATE SET comment_public=excluded.comment_public WHERE f.comment_public<>excluded.comment_public",

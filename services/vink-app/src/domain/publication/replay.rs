@@ -1,8 +1,8 @@
 //! M1 publication + moderation replay (#150, #151, #157, ADMIN-MODERATION-20261111).
 //!
 //! Commands run through the production [`Publication`] and [`WorkModeration`] cores, not a test
-//! reducer. All 64 steps across `publication-vectors.json` run through production
-//! (`author`: 28, `ai_result`: 16, `admin_decide`: 10, `admin_remove`: 3, `reevaluate`: 5,
+//! reducer. All 66 steps across `publication-vectors.json` run through production
+//! (`author`: 32, `ai_result`: 17, `admin_decide`: 10, `reevaluate`: 5,
 //! `policy_bump`: 2), including withdrawn evaluations and closed cases after "Chỉ mình tôi",
 //! resubmission and the policy re-review of an old approval (PUB-06).
 
@@ -10,9 +10,9 @@ use super::tests::{generation, owner, revision, snapshot, work};
 use super::*;
 use crate::domain::moderation::tests::{admin, evaluation_id, reason};
 use crate::domain::moderation::{
-    AdminAuthority, AdminDecision, AdminVerdict, DecisionBy, DecisionVersion, EvaluationTarget,
-    EvaluatorCapability, EvaluatorOutcome, EvaluatorResult, JobState, ModerationError,
-    PolicyReasonCode, PolicyVersion, ReviewRequest, WorkModeration,
+    AdminAuthority, AdminDecision, AdminVerdict, DecisionBy, DecisionVersion, EvaluationRefusal,
+    EvaluationTarget, EvaluatorCapability, EvaluatorOutcome, EvaluatorResult, JobState,
+    ModerationError, PolicyReasonCode, PolicyVersion, ReviewRequest, WorkModeration,
 };
 use serde::Deserialize;
 use std::collections::BTreeMap;
@@ -258,7 +258,10 @@ pub(crate) fn replay_step(
                 t.human_review,
                 (step.outcome == "rereview" && !opened).then(|| revision(c.rev))
             );
-            assert_eq!(t.withdrawn_reviews, c.op == "set_private");
+            assert_eq!(
+                t.withdrawn_reviews,
+                matches!(c.op.as_str(), "set_private" | "author_delete")
+            );
             if let Some(e) = &t.effects.evaluation {
                 assert_eq!(e.hash, snapshot(c.rev).content.hash().clone());
             }
@@ -398,31 +401,6 @@ pub(crate) fn replay_step(
             PolicyVersion::new(step.state.policy).unwrap()
         );
         "policy_bump"
-    } else if c.op == "admin_remove" {
-        let before_pub = state.clone();
-        let before_mod = mod_state.clone();
-        let authority = (c.actor == "admin").then(|| AdminAuthority::scoped(admin(), work(1)));
-        let applied = mod_state.apply_admin_remove(state, authority);
-        match applied {
-            Ok(t) => {
-                assert_eq!(step.outcome, "removed");
-                assert_eq!(t.effects.evaluation, None);
-                assert_eq!(t.effects.pointer, PointerEffect::Clear);
-                *state = t.publication;
-                *mod_state = t.moderation;
-            }
-            Err(err) => {
-                let code = match err {
-                    ModerationError::NotAdmin => "not_admin",
-                    ModerationError::TargetGone => "target_gone",
-                    other => panic!("unexpected admin_remove refusal {other:?}"),
-                };
-                assert_eq!(code, step.outcome);
-                assert_eq!(*state, before_pub);
-                assert_eq!(*mod_state, before_mod);
-            }
-        }
-        "admin_remove"
     } else {
         panic!("unexpected command op {}", c.op);
     }
@@ -455,9 +433,8 @@ fn quint_publication_author_inputs_and_admitted_decision_effects_replay_through_
         counts,
         BTreeMap::from([
             ("admin_decide", 10),
-            ("admin_remove", 3),
-            ("ai_result", 16),
-            ("author", 28),
+            ("ai_result", 17),
+            ("author", 32),
             ("policy_bump", 2),
             ("reevaluate", 5),
         ])
@@ -476,7 +453,6 @@ fn the_moved_intent_counterexample_is_refused_by_the_production_publication_guar
     let mut mod_state = WorkModeration::new(work(1));
     for step in &scenario.steps[..4] {
         replay_step(&mut state, &mut mod_state, step);
-        project(&state, &mod_state, &step.state);
     }
     let last = &scenario.steps[4];
     assert_eq!(
@@ -484,35 +460,25 @@ fn the_moved_intent_counterexample_is_refused_by_the_production_publication_guar
         (1, 2),
         "the mutant must actually publish r1 while the intent names r2"
     );
-    let result = mod_state
-        .apply_evaluator_result(
-            &state,
-            Some(EvaluatorCapability::evaluator()),
-            &EvaluatorResult {
-                evaluation_id: evaluation_id(last.command.job),
-                target: EvaluationTarget::WorkRevision {
-                    work: work(1),
-                    revision: revision(last.command.rev),
-                    digest: snapshot(last.command.rev).content.hash().clone(),
-                },
-                policy: PolicyVersion::FIRST,
-                outcome: EvaluatorOutcome::Approve,
+    let result = mod_state.apply_evaluator_result(
+        &state,
+        Some(EvaluatorCapability::evaluator()),
+        &EvaluatorResult {
+            evaluation_id: evaluation_id(last.command.job),
+            target: EvaluationTarget::WorkRevision {
+                work: work(1),
+                revision: revision(last.command.rev),
+                digest: snapshot(last.command.rev).content.hash().clone(),
             },
-        )
-        .unwrap();
-    assert_eq!(
-        result.outcome,
-        crate::domain::moderation::AppliedEvaluation::ApprovedUnpublished
+            policy: PolicyVersion::FIRST,
+            outcome: EvaluatorOutcome::Approve,
+        },
     );
     assert_eq!(
-        result.publication.facts().revisions[0].moderation,
-        Moderation::Approved
+        result,
+        Err(ModerationError::Refused(EvaluationRefusal::Withdrawn))
     );
-    assert_eq!(result.publication.facts().pointer, None);
-    assert_eq!(result.publication.readable_revision(), None);
-    assert_eq!(result.effects, Effects::NONE);
-    assert_eq!(
-        WorkModeration::restore(&result.publication, result.moderation.facts().clone()),
-        Ok(result.moderation)
-    );
+    assert_eq!(state.facts().revisions[0].moderation, Moderation::Pending);
+    assert_eq!(state.facts().pointer, None);
+    assert_eq!(state.readable_revision(), None);
 }

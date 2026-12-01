@@ -119,6 +119,7 @@ pub struct AppState {
     pub identity_probe: Option<IdentityClient>,
     /// Readiness refuses a database role that can change schema or roles (production profile).
     pub require_restricted_role: bool,
+    readiness_pool: Option<sqlx::PgPool>,
     pub public_origin: Arc<str>,
     #[cfg(feature = "legacy-ssr")]
     pub leptos: LeptosOptions,
@@ -169,6 +170,7 @@ impl AppState {
             trusted_proxies: Arc::default(),
             identity_probe: None,
             require_restricted_role: false,
+            readiness_pool: None,
             public_origin: Arc::from(public_origin),
             #[cfg(feature = "legacy-ssr")]
             leptos,
@@ -235,6 +237,11 @@ impl AppState {
 
     pub fn with_identity_probe(mut self, client: Option<IdentityClient>) -> Self {
         self.identity_probe = client;
+        self
+    }
+
+    pub fn with_readiness_pool(mut self, pool: sqlx::PgPool) -> Self {
+        self.readiness_pool = Some(pool);
         self
     }
 

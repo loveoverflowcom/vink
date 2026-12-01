@@ -21,7 +21,8 @@
 //! Supervision: the outbox loop is a task this process owns and joins. On SIGINT/SIGTERM it stops
 //! claiming and drains within its bound; if the loop itself ends or panics before a shutdown was
 //! requested, the process exits with a failure so that its service manager restarts it.
-//! A production worker refuses to run the outbox with a privileged database role.
+//! A production worker refuses to run the outbox with a privileged database role, and no worker
+//! starts on a closed restore fence (`vink-app recovery`, #691 AC-06).
 
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -34,11 +35,14 @@ use vink_app::notification_relay::{NotificationRelay, RelaySettings};
 use vink_app::notification_transport::{RelayTransport, SocketSink};
 use vink_app::outbox_worker::{OutboxSettings, OutboxWorker};
 use vink_app::persistence::{
-    PgStore, SchemaState, lazy_pool, notification, outbox, role_is_privileged, schema_state,
+    PgStore, SchemaState, lazy_pool, notification, outbox, recovery, role_is_privileged,
+    schema_state,
 };
 use vink_app::runtime;
 
 const PRUNE_INTERVAL: Duration = Duration::from_secs(3600);
+/// How often a running worker rereads the restore fence (#691 AC-06).
+const FENCE_INTERVAL: Duration = Duration::from_secs(5);
 /// Finished events are kept this long for audit and incident review.
 const EVENT_RETENTION_DAYS: i32 = 30;
 /// Events deleted per statement, so retention never holds locks long.
@@ -137,21 +141,29 @@ async fn run(
         let _ = stop.send(true);
     });
     tokio::task::yield_now().await;
-    let pool = match lazy_pool(&config.database_url) {
+    let probe = match lazy_pool(&config.database_url) {
         Ok(pool) => pool,
         Err(error) => {
             tracing::error!(%error, "DATABASE_URL is not usable");
             return ExitCode::from(2);
         }
     };
-    let database = match tokio::time::timeout(Duration::from_secs(5), schema_state(&pool)).await {
+    let mut admitted = match recovery::check_open(&probe, "vink-worker").await {
+        Ok(open) => open,
+        Err(message) => {
+            tracing::error!("{message}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let database = match tokio::time::timeout(Duration::from_secs(5), schema_state(&probe)).await {
         Ok(Ok(state)) => state.label(),
         Ok(Err(_)) | Err(_) => "unavailable",
     };
-    let status = outbox_status(&pool, config.profile, &settings).await;
+    let status = outbox_status(&probe, config.profile, &settings).await;
     tracing::info!(
         database,
         outbox = status,
+        recovery_open = admitted,
         outbox_concurrency = settings.concurrency,
         // #536: the scripted mock approves without reading content; it is not an AI review.
         evaluation = if eval_settings.enabled {
@@ -186,11 +198,37 @@ async fn run(
         tracing::error!(
             "the outbox needs the restricted runtime role, not a migrator or superuser; exiting"
         );
-        pool.close().await;
         return ExitCode::from(2);
     }
-    // An unavailable database or an older schema is not fatal: the loop polls with backoff and
-    // logs once the queue answers, so the worker recovers by itself after an outage or migration.
+    // An unavailable or pending schema may recover without restarting this process.
+    // No consumer starts until the supervisor sees an open, current database.
+    while !admitted && !*stopped.borrow() {
+        tokio::select! {
+            _ = stopped.changed() => {}
+            _ = tokio::time::sleep(FENCE_INTERVAL) => {
+                match recovery::check_open(&probe, "vink-worker").await {
+                    Ok(open) => admitted = open,
+                    Err(message) => {
+                        tracing::error!("{message}");
+                        return ExitCode::FAILURE;
+                    }
+                }
+            }
+        }
+    }
+    if *stopped.borrow() {
+        tracing::info!("vink-worker stopped");
+        return ExitCode::SUCCESS;
+    }
+    // The supervisor's result never authorizes a different session after reconnect.
+    let pool =
+        match recovery::serving_pool(&config.database_url, config.profile == Profile::Production) {
+            Ok(pool) => pool,
+            Err(error) => {
+                tracing::error!(%error, "DATABASE_URL is not usable");
+                return ExitCode::from(2);
+            }
+        };
     let mut outbox = settings.enabled.then(|| {
         let worker = OutboxWorker::production(pool.clone(), settings)
             .require_restricted_role(config.profile == Profile::Production);
@@ -224,10 +262,20 @@ async fn run(
     let vink = Vink::new(PgStore::new(pool.clone()));
     let mut prune = tokio::time::interval(PRUNE_INTERVAL);
     prune.tick().await;
+    let mut fence = tokio::time::interval(FENCE_INTERVAL);
+    fence.tick().await;
+    let mut fenced = false;
     let mut code = ExitCode::SUCCESS;
     while !*stopped.borrow() {
         tokio::select! {
             _ = stopped.changed() => {}
+            _ = fence.tick() => {
+                if let Err(message) = recovery::check_open(&probe, "vink-worker").await {
+                    tracing::error!("{message}");
+                    fenced = true;
+                    break;
+                }
+            }
             joined = async { outbox.as_mut().expect("guarded").await }, if outbox.is_some() => {
                 match joined {
                     Ok(()) => tracing::error!("outbox loop ended without a shutdown request"),
@@ -286,6 +334,18 @@ async fn run(
                 }
             }
         }
+    }
+    if fenced {
+        // A database restored underneath: stop every job now; open transactions roll back.
+        for task in [&outbox, &relay, &evaluation, &reputation]
+            .into_iter()
+            .flatten()
+        {
+            task.abort();
+        }
+        signals.abort();
+        pool.close().await;
+        return ExitCode::FAILURE;
     }
     // The outbox loop sees the same signal; wait for its drain.
     if let Some(task) = outbox

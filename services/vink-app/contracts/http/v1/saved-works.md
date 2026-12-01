@@ -64,3 +64,11 @@ Dùng envelope v1 `{"error":{"code":"…","message":"…"}}` với `field` và `
 | 503 | `dependency_unavailable` | Không xác định được phiên/quyền hoặc kết quả vì lỗi phụ thuộc; không suy thành “chưa lưu”. |
 
 Mọi response của bốn tuyến, kể cả lỗi, gửi `Cache-Control: private, no-store`. Không thêm saved flag, count, fence, danh sách hay link riêng vào DTO/HTML/hydration payload công khai hoặc ETag READ-01. CSR standalone chỉ đọc lớp riêng sau khi xác nhận phiên cùng origin; SSR pre-cutover chỉ tải lớp riêng sau hydration. Không ghi dữ liệu vào cache READ-02, service worker, storage bền hoặc log chứa liên kết giữa người lưu và bài. Đổi principal/đăng xuất xóa state riêng, cursor và phản hồi đang bay. URL Web tab của khách/người khác dùng cùng trang 404 như URL không tồn tại. SSR dùng cùng status và HTML NotFound; nếu host CSR dùng SPA fallback, cả hai URL nhận cùng shell/status ban đầu rồi cùng NotFound sau khi router giải quyền. Không đưa `/@handle/da-luu` vào HTML công khai.
+
+
+### Vòng đời Publication sau #691
+
+Quan hệ Đã lưu của người đọc giữ ID, generation và thời điểm lưu trong lúc tác phẩm không đọc được.
+Hàng trung tính author_deleted chỉ có khi provenance tạo trang thay thế ở URL Reader cũ.
+Bài bị thu hồi xuất bản, bài xóa trả Reader 404 và hàng legacy removed đều bị bỏ khỏi trang Đã lưu.
+Tạo publication hợp lệ trên revision mới của một tác phẩm đang hoạt động dùng lại quan hệ lưu cũ.

@@ -35,7 +35,7 @@ module publication {
   pure def requeue(rev: int): Command = cmd("reevaluate", "system", rev, 0, 0, "none")
   pure def decide(actor: str, rev: int, value: str): Command = cmd("admin_decide", actor, rev, 0, 0, value)
   pure val authorDelete = cmd("author_delete", "author", 0, 0, 0, "none")
-  pure val adminRemove = cmd("admin_remove", "admin", 0, 0, 0, "none")
+
   pure val policyBump = cmd("policy_bump", "admin", 0, 0, 0, "none")
 
   var revs: int -> Revision   // immutable snapshots the author saved; the decision is per revision
@@ -103,11 +103,15 @@ module publication {
 
   // "Công khai": the author's intent for exactly one snapshot. It never skips moderation, and
   // an approval is reused only under the policy it was made for (PUB-06).
-  action requestPublic(c: Command): bool = {
+  action requestPublic(c: Command, intentGuard: bool): bool = {
     val job = jobs.keys().size() + 1
+    val currentJobs = jobs.keys().mapBy(j =>
+      if (intentGuard and jobs.get(j).rev != c.rev and jobs.get(j).state == "open")
+        jobs.get(j).with("state", "withdrawn") else jobs.get(j))
     val intent = current.with("audience", "public").with("desired", c.rev)
       .with("intended", intended.union(Set(c.rev))).with("generation", generation + 1)
-    val ask = intent.with("jobs", jobs.put(job, { rev: c.rev, policy: policy, state: "open" }))
+      .with("jobs", currentJobs)
+    val ask = intent.with("jobs", currentJobs.put(job, { rev: c.rev, policy: policy, state: "open" }))
     val rev = if (revs.keys().contains(c.rev)) revs.get(c.rev) else { decision: "none", by: "none", policy: 0 }
     if (c.actor != "author") refuse(c, "not_found")
     else if (lifecycle != "active") refuse(c, "work_unavailable")
@@ -152,13 +156,14 @@ module publication {
     val job = if (known) jobs.get(c.job) else { rev: 0, policy: 0, state: "none" }
     val closed = current.with("jobs", jobs.setBy(c.job, j => j.with("state", "applied")))
     if (c.actor != "evaluator") refuse(c, "not_evaluator")
+    else if (lifecycle != "active") refuse(c, "target_gone")
     else if (not(known)) refuse(c, "unknown_job")
     else if (job.state == "withdrawn") refuse(c, "withdrawn")
     else if (job.state != "open") refuse(c, "duplicate")
     else if (job.rev != c.rev) refuse(c, "wrong_revision")
-    else if (lifecycle != "active") refuse(c, "target_gone")
     else if (overrideGuard and humanBy.contains(revs.get(c.rev).by)) refuse(c, "overridden")
     else if (job.policy != policy) refuse(c, "stale_policy")
+    else if (intentGuard and desired != c.rev) refuse(c, "withdrawn")
     else if (c.value == "approve") {
       val after = publish(setRev(closed, c.rev, "approved", "ai"), c.rev, intentGuard)
       commit(c, if (after.pointer == c.rev) "published" else "approved_unpublished", after, requested)
@@ -176,7 +181,7 @@ module publication {
     val job = jobs.keys().size() + 1
     val open = jobs.keys().exists(j =>
       jobs.get(j).rev == c.rev and jobs.get(j).state == "open" and jobs.get(j).policy == policy)
-    if (lifecycle != "active" or audience != "public" or not(revs.keys().contains(c.rev)) or
+    if (lifecycle != "active" or audience != "public" or desired != c.rev or not(revs.keys().contains(c.rev)) or
         revs.get(c.rev).decision != "pending" or open) refuse(c, "not_needed")
     else if (job > maxJobs) refuse(c, "limit")
     else commit(c, "requeued",
@@ -191,7 +196,9 @@ module publication {
     else if (lifecycle != "active") refuse(c, "target_gone")
     else if (revs.get(c.rev).decision == "none") refuse(c, "not_submitted")
     // PUB-06: the author made the work private; its review cases are closed.
-    else if (audience == "private") refuse(c, "case_closed")
+    else if (audience == "private" or (pointer != c.rev and
+        (desired != c.rev or not(Set("pending", "needs_admin").contains(revs.get(c.rev).decision)))))
+      refuse(c, "case_closed")
     else if (c.value == "approve") {
       val after = publish(setRev(current, c.rev, "approved", "admin"), c.rev, true)
       commit(c, if (after.pointer == c.rev) "published" else "approved_unpublished", after, requested)
@@ -208,13 +215,9 @@ module publication {
     else if (lifecycle != "active") refuse(c, "work_unavailable")
     else commit(c, "deleted", current.with("lifecycle", "author_deleted").with("pointer", 0)
       .with("desired", 0).with("intended", Set()).with("audience", "private")
-      .with("generation", generation + 1), requested)
-
-  action adminRemoved(c: Command): bool =
-    if (c.actor != "admin") refuse(c, "not_admin")
-    else if (lifecycle != "active") refuse(c, "target_gone")
-    else commit(c, "removed", current.with("lifecycle", "removed").with("pointer", 0)
-      .with("desired", 0).with("intended", Set()), requested)
+      .with("generation", generation + 1)
+      .with("jobs", jobs.keys().mapBy(j =>
+        if (jobs.get(j).state == "open") jobs.get(j).with("state", "withdrawn") else jobs.get(j))), requested)
 
   action policyBumped(c: Command): bool =
     if (policy >= maxPolicy) refuse(c, "limit")
@@ -222,13 +225,12 @@ module publication {
 
   action dispatchWith(c: Command, overrideGuard: bool, intentGuard: bool): bool =
     if (c.op == "snapshot") snapshot(c)
-    else if (c.op == "request_public") requestPublic(c)
+    else if (c.op == "request_public") requestPublic(c, intentGuard)
     else if (c.op == "set_private") setPrivate(c)
     else if (c.op == "ai_result") aiResult(c, overrideGuard, intentGuard)
     else if (c.op == "reevaluate") reevaluate(c)
     else if (c.op == "admin_decide") adminDecide(c)
     else if (c.op == "author_delete") authorDeleted(c)
-    else if (c.op == "admin_remove") adminRemoved(c)
     else policyBumped(c)
   action dispatch(c: Command): bool = dispatchWith(c, true, true)
 
@@ -243,7 +245,7 @@ module publication {
     any {
       dispatch(save), dispatch(goPublic(who, r, e)), dispatch(goPrivate(e)),
       dispatch(ai(j, r, v)), dispatch(requeue(r)), dispatch(decide(judge, r, verdict)),
-      dispatch(authorDelete), dispatch(adminRemove), dispatch(policyBump),
+      dispatch(authorDelete), dispatch(policyBump),
     }
   }
 
@@ -291,7 +293,7 @@ module publication {
     ai(7, 4, "approve"),           // withdrawn: no decision while the work is private
     decide("admin", 4, "approve"), // case_closed: no human decision either
     goPublic("author", 4, 10),     // resubmitted: job 8, generation 11
-    decide("admin", 1, "approve"), // approved_unpublished: r1 is not the current intent
+    decide("admin", 1, "approve"), // case_closed: r1 is neither current nor submitted
     ai(8, 4, "approve"),           // published: r4
     authorDelete,                  // deleted
     goPublic("author", 4, 12),     // work_unavailable
@@ -316,21 +318,19 @@ module publication {
     cursor < rereviewScenario.length(), dispatch(rereviewScenario.nth(cursor)),
   }
 
-  // Moderation removal is not author deletion: terminal here, nothing comes back.
-  pure val removalScenario = List(
+  // Only the author can retire a work, including with a callback outstanding.
+  pure val deletionScenario = List(
     save, goPublic("author", 1, 1),
-    ai(1, 1, "provider_error"),    // retryable
-    requeue(1),                    // requeued: job 2
-    ai(2, 1, "invalid_output"),    // needs_admin: an unusable output approves nothing
-    decide("admin", 1, "approve"), // published by the admin
-    cmd("admin_remove", "author", 0, 0, 0, "none"), // not_admin
-    adminRemove,                   // removed
-    goPublic("author", 1, 2),      // work_unavailable
-    authorDelete,                  // work_unavailable
-    adminRemove,                   // target_gone
+    ai(1, 1, "provider_error"), requeue(1),
+    ai(2, 1, "invalid_output"), decide("admin", 1, "approve"),
+    save, goPublic("author", 2, 2),
+    cmd("author_delete", "admin", 0, 0, 0, "none"),
+    authorDelete,
+    ai(3, 2, "approve"),
+    goPublic("author", 1, 4), authorDelete,
   )
-  action removalStep = all {
-    cursor < removalScenario.length(), dispatch(removalScenario.nth(cursor)),
+  action deletionStep = all {
+    cursor < deletionScenario.length(), dispatch(deletionScenario.nth(cursor)),
   }
 
   // Negative control 1: without the admin-override guard a late evaluator result reverses the

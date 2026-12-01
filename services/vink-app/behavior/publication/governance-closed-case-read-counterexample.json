@@ -1,0 +1,16 @@
+{
+  "format": "vink-target-spec-counterexample-v1",
+  "status": "PARTIAL_PURE_CORE_CONFORMANCE",
+  "quint_version": "0.33.1",
+  "model": "../publication/governance.qnt",
+  "invariant": "readsAreAuthorized",
+  "command": ["quint","run","../publication/governance.qnt","--backend=typescript","--seed=41","--step=mutatedClosedCaseReadStep","--max-steps=4","--max-samples=1","--invariant=readsAreAuthorized","--verbosity=1"],
+  "violation": [
+    {"name": "mutatedClosedCaseReadStep", "steps": [
+      {"command":{"a":1,"actor":0,"b":0,"op":"submit","value":"none"},"outcome":"submitted_ai","state":{"granted":[],"members":[],"now":0,"automation":"enabled","workPublic":true,"decisions":{"1":{"by":"none","verdict":"pending","version":1},"2":{"by":"none","verdict":"none","version":1},"3":{"by":"none","verdict":"none","version":1},"4":{"by":"none","verdict":"none","version":1}},"jobs":{"1":{"state":"open","target":1}},"cases":{},"appeals":{},"deleted":false,"intent":1,"pointer":0,"reads":[]}},
+      {"command":{"a":1,"actor":4,"b":0,"op":"intervene","value":"none"},"outcome":"intervened","state":{"granted":[],"members":[],"now":0,"automation":"enabled","workPublic":true,"decisions":{"1":{"by":"none","verdict":"pending","version":1},"2":{"by":"none","verdict":"none","version":1},"3":{"by":"none","verdict":"none","version":1},"4":{"by":"none","verdict":"none","version":1}},"jobs":{"1":{"state":"open","target":1}},"cases":{"1":{"basis":0,"claimant":4,"fence":1,"notes":0,"state":"claimed","target":1,"version":2}},"appeals":{},"deleted":false,"intent":1,"pointer":0,"reads":[]}},
+      {"command":{"a":1,"actor":4,"b":2,"op":"conclude","value":"reject"},"outcome":"concluded","state":{"granted":[],"members":[],"now":0,"automation":"enabled","workPublic":true,"decisions":{"1":{"by":"admin","verdict":"rejected","version":2},"2":{"by":"none","verdict":"none","version":1},"3":{"by":"none","verdict":"none","version":1},"4":{"by":"none","verdict":"none","version":1}},"jobs":{"1":{"state":"open","target":1}},"cases":{"1":{"basis":0,"claimant":4,"fence":1,"notes":0,"state":"concluded","target":1,"version":3}},"appeals":{},"deleted":false,"intent":1,"pointer":0,"reads":[]}},
+      {"command":{"a":1,"actor":4,"b":1,"op":"read_snapshot","value":"case"},"outcome":"snapshot_read","state":{"granted":[],"members":[],"now":0,"automation":"enabled","workPublic":true,"decisions":{"1":{"by":"admin","verdict":"rejected","version":2},"2":{"by":"none","verdict":"none","version":1},"3":{"by":"none","verdict":"none","version":1},"4":{"by":"none","verdict":"none","version":1}},"jobs":{"1":{"state":"open","target":1}},"cases":{"1":{"basis":0,"claimant":4,"fence":1,"notes":0,"state":"concluded","target":1,"version":3}},"appeals":{},"deleted":false,"intent":1,"pointer":0,"reads":[[4,1,1,"case"]]}}
+    ]}
+  ]
+}

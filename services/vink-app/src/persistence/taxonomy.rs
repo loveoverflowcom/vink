@@ -358,7 +358,10 @@ impl WorkTagStore for PgStore {
         let row: Option<(Uuid, Option<i64>)> = sqlx::query_as(
             "SELECT w.owner_id, m.version FROM works w
                LEFT JOIN work_draft_metadata m ON m.work_id = w.id
-              WHERE w.id = $1",
+              WHERE w.id = $1
+                AND NOT EXISTS (SELECT 1 FROM account_deletions a WHERE a.principal_id = w.owner_id)
+                AND NOT EXISTS (SELECT 1 FROM work_publications p
+                                 WHERE p.work_id = w.id AND p.lifecycle <> 'active')",
         )
         .bind(work_id.as_uuid())
         .fetch_optional(&mut *tx)
@@ -411,7 +414,11 @@ impl WorkTagStore for PgStore {
         // FOR SHARE: the owner cannot change while the save holds the row (no operation moves a
         // work today; this keeps the check honest if one is added).
         let owner: Option<Uuid> =
-            sqlx::query_scalar("SELECT owner_id FROM works WHERE id = $1 FOR SHARE")
+            sqlx::query_scalar(
+                "SELECT owner_id FROM works WHERE id = $1
+                  AND NOT EXISTS (SELECT 1 FROM work_publications p
+                                   WHERE p.work_id = works.id AND p.lifecycle <> 'active') FOR SHARE",
+            )
                 .bind(work_id.as_uuid())
                 .fetch_optional(&mut *tx)
                 .await
@@ -446,7 +453,7 @@ impl PublicTagStore for PgStore {
         let mut tx = read_snapshot(self.pool()).await?;
         let row: Option<(Uuid, Option<Uuid>, Option<String>)> = sqlx::query_as(
             "SELECT p.revision_id, p.metadata_snapshot_id, s.digest
-               FROM publications p
+               FROM readable_work_publications p
                LEFT JOIN work_metadata_snapshots s
                       ON s.work_id = p.work_id AND s.id = p.metadata_snapshot_id
               WHERE p.work_id = $1",

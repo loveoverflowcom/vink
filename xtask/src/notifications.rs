@@ -94,7 +94,7 @@ pub fn verify(report: &mut Report, scratch: &Scratch<'_>) -> bool {
         "migration backout and forward on a restored copy",
         || run.backout_on_copy(),
     ) && report.step(
-        "App Gateway ↔ Notification Service, real processes: business commits → relay → badge/list/Seen/Read/MarkAllRead; Ưng to the writer; removal and private work filtered; recovering → 503/stale",
+        "App Gateway ↔ Notification Service, real processes: business commits → relay → badge/list/Seen/Read/MarkAllRead; Ưng to the writer; removed comments and private or deleted works filtered; recovering → 503/stale",
         || run.gateway_end_to_end(),
     ) && report.step("notifications: logs contain no credential", || {
         run.no_secrets_in_logs()
@@ -643,9 +643,23 @@ impl Run<'_> {
     }
 
     fn dump(&self, database: &str, label: &str) -> Result<PathBuf, String> {
+        self.dump_with(database, label, &[])
+    }
+
+    /// The App dump as `infra/production/backup.sh` takes it: without the restore fence row.
+    fn dump_app_backup(&self, label: &str) -> Result<PathBuf, String> {
+        self.dump_with(
+            self.scratch.app_database,
+            label,
+            &["--exclude-table-data=app_recovery_fence"],
+        )
+    }
+
+    fn dump_with(&self, database: &str, label: &str, extra: &[&str]) -> Result<PathBuf, String> {
         let file = self.dir.join(format!("{label}.dump"));
         let out = self
             .pg("pg_dump")
+            .args(extra)
             .args(["--format=custom", "--file"])
             .arg(&file)
             .args(["--dbname", database])
@@ -850,6 +864,17 @@ impl Run<'_> {
         .map(|_| ())
     }
 
+    /// `vink-app recovery …` against the App database (#691 AC-06).
+    fn app_recovery(&self, args: &[&str]) -> Result<String, String> {
+        let mut full = vec!["recovery"];
+        full.extend_from_slice(args);
+        self.operator(
+            "vink-app",
+            &full,
+            ("DATABASE_URL", &self.scratch.app_runtime),
+        )
+    }
+
     fn replay(&self, since: &str, note: &str) -> Result<(), String> {
         self.operator(
             "vink-app",
@@ -991,7 +1016,7 @@ impl Run<'_> {
             "SELECT to_char((now() - interval '1 minute') AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')",
         )?;
         let notifications = self.dump(self.scratch.notifications_database, "set-notifications")?;
-        let app = self.dump(self.scratch.app_database, "set-app")?;
+        let app = self.dump_app_backup("set-app")?;
         let reference = self.projection()?;
         // Work after the backup reaches Notification, then the App is lost and restored.
         self.insert_batch(DRILL, 0, 50)?;
@@ -1006,7 +1031,43 @@ impl Run<'_> {
         if !status.success() {
             return Err(format!("vink-worker exited with {status}"));
         }
+        // The live App is the newer deletion source (#691 AC-06): export before replacing it.
+        let receipts = self.dir.join("app-deletions.json");
+        let _ = std::fs::remove_file(&receipts);
+        let receipts_arg = receipts.to_string_lossy().into_owned();
+        self.app_recovery(&["export", &receipts_arg])?;
         self.restore(self.scratch.app_database, &app)?;
+        if !self.app_recovery(&["status"])?.contains("fence\tclosed") {
+            return Err("a restored App dump must start with a closed recovery fence".into());
+        }
+        let mut refused = Command::new(lifecycle::binary(self.scratch.root, "vink-worker"));
+        refused
+            .current_dir(self.scratch.root)
+            .env_clear()
+            .env("PATH", std::env::var_os("PATH").unwrap_or_default())
+            .env("DATABASE_URL", &self.scratch.app_runtime)
+            .env("VINK_PROFILE", "local")
+            .env("VINK_LOG_FORMAT", "text");
+        let out = refused.output().map_err(|e| format!("vink-worker: {e}"))?;
+        if out.status.success()
+            || !String::from_utf8_lossy(&out.stdout)
+                .chars()
+                .chain(String::from_utf8_lossy(&out.stderr).chars())
+                .collect::<String>()
+                .contains("recovery fence is closed")
+        {
+            return Err(format!(
+                "vink-worker must refuse a closed fence: {} / {}",
+                out.status,
+                String::from_utf8_lossy(&out.stderr)
+            ));
+        }
+        self.app_recovery(&[
+            "reapply",
+            &receipts_arg,
+            "verify: receipts from the live App",
+        ])?;
+        self.app_recovery(&["open", "reapplied", "verify: reapplied before serving"])?;
         // Notification is ahead of the App: go back to the set's earlier Notification dump.
         self.stop(service)?;
         self.restore(self.scratch.notifications_database, &notifications)?;

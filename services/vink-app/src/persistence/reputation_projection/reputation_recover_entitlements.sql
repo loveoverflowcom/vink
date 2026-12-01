@@ -1,14 +1,21 @@
 -- One source snapshot. Preserve each terminal fence and both known lifetime credit machines.
 -- A missed ON/OFF or threshold across unknown readability cannot be inferred from current facts.
 WITH source AS MATERIALIZED (
-    SELECT s.*, NOT s.deleted AND s.readable AND s.maturity <= $1 AS effective
+    SELECT s.*,
+           w.work_retired AND (s.component = 'impact' OR NOT w.work_thread_readable) AS work_terminal,
+           NOT s.deleted AND s.valid AND s.maturity <= $1
+             AND (CASE WHEN s.component = 'impact' THEN w.work_public ELSE w.work_thread_readable END) AS effective
       FROM reputation_recovery_source s
+      JOIN reputation_live_work_facts w USING (work_id)
 ), plan AS MATERIALIZED (
     SELECT coalesce(s.component,e.component) AS component, coalesce(s.actor_id,e.actor_id) AS actor_id,
            coalesce(s.target_id,e.target_id) AS target_id, coalesce(s.work_id,e.work_id) AS work_id,
            coalesce(s.recipient_id,e.recipient_id) AS recipient_id,
            coalesce(s.anchor_selected,false) AS anchor_selected, coalesce(s.anchor_order,1) AS anchor_order,
-           coalesce(e.terminal,false) OR coalesce(s.deleted, EXISTS(SELECT FROM account_deletions d WHERE d.principal_id IN (e.actor_id,e.recipient_id))) AS terminal,
+           coalesce(e.terminal,false) OR coalesce(s.work_terminal, EXISTS(
+               SELECT FROM reputation_live_work_facts w WHERE w.work_id = e.work_id
+                 AND w.work_retired AND (e.component = 'impact' OR NOT w.work_thread_readable)
+           )) OR coalesce(s.deleted, EXISTS(SELECT FROM account_deletions d WHERE d.principal_id IN (e.actor_id,e.recipient_id))) AS terminal,
            coalesce(s.effective,false) AND NOT coalesce(e.terminal,false) AS effective,
            coalesce(e.effective,false) AS old_effective,
            CASE WHEN $6 AND coalesce(e.week_state,'unstarted')='unstarted'

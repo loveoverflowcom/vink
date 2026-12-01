@@ -1,8 +1,8 @@
 //! M4 governance replay (ADMIN-MODERATION-20261111).
 //!
-//! Every step of `governance-vectors.json` (4 scenarios, 105 steps) runs through production:
+//! Every step of `governance-vectors.json` (4 scenarios, 110 steps) runs through production:
 //! [`ModerationDirectory`] (grants, groups, admins), [`ReviewCase`] (claims fenced by case and
-//! decision versions), [`AppealBook`], [`Automation`], [`Investigation`], and the decision owners
+//! decision versions), [`AppealBook`], [`Automation`], and the decision owners
 //! [`WorkModeration`] + [`Publication`] (work revisions) and [`CommentState`] (the comment). After
 //! each step the whole model state is projected from production facts and compared.
 //!
@@ -11,9 +11,8 @@
 //! the work's access (M3 owns that); a comment's evaluation result goes through the shared
 //! [`validate_evaluation_result`] and then the comment lifecycle, because no comment evaluator
 //! consumer exists yet (`#154`), and who decided a comment is tracked by the harness (the
-//! lifecycle has no provenance). The investigation scenario starts from a fixture in which
-//! revision 1 of work 1 was published through production commands.
-//! The five negative controls replay their prefix the same way and show production refusing
+//! lifecycle has no provenance).
+//! The nine negative controls replay their prefix the same way and show production refusing
 //! the mutated last step.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -32,14 +31,13 @@ use super::case::{
     CaseEvent, CaseOrigin, CaseRefusal, CaseState, CaseVerdict, CaseVersion, CloseReason,
     InternalNote, ReviewCase, ReviewSubject,
 };
-use super::investigation::{EvidenceSource, Investigation, InvestigationState, ViolationBasis};
 use super::*;
 use crate::domain::discussion::lifecycle::{
     CommentState, Decision as CommentDecision, Review, Transition,
 };
 use crate::domain::discussion::submission::PayloadDigest;
-use crate::domain::ids::{AppealId, CaseId, GrantId, GroupId, InvestigationId};
-use crate::domain::publication::tests::{owner, revision, save, snapshot, work};
+use crate::domain::ids::{AppealId, CaseId, GrantId, GroupId};
+use crate::domain::publication::tests::{owner, revision, save, work};
 use crate::domain::publication::{Audience, IntentGeneration, Moderation, Snapshot};
 use crate::domain::revision::RevisionContent;
 
@@ -108,14 +106,6 @@ struct Appeal {
     target: u128,
 }
 
-#[derive(Deserialize, Debug, PartialEq)]
-struct Inv {
-    admin: u128,
-    expires: i64,
-    rev: u128,
-    state: String,
-}
-
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct State {
@@ -128,8 +118,10 @@ struct State {
     jobs: BTreeMap<u128, Job>,
     cases: BTreeMap<u128, Case>,
     appeals: BTreeMap<u128, Appeal>,
-    investigations: BTreeMap<u128, Inv>,
-    reads: Vec<(u128, u128)>,
+    deleted: bool,
+    intent: u128,
+    pointer: u128,
+    reads: Vec<(u128, u128, i64, String)>,
 }
 
 fn p(n: u128) -> PrincipalId {
@@ -221,18 +213,6 @@ fn grant_spec(g: u128) -> GrantSpec {
     }
 }
 
-/// The model's fixed investigation table (`invTable`): (admin, revision, expiry tick).
-fn inv_spec(k: u128) -> (u128, u128, i64) {
-    match k {
-        1 => (4, 1, 3),
-        2 => (1, 1, 0),
-        3 => (4, 2, 0),
-        4 => (2, 1, 0),
-        5 => (4, 1, 0),
-        other => panic!("no investigation {other}"),
-    }
-}
-
 fn target(t: u128) -> ReviewTarget {
     match t {
         1 | 4 => ReviewTarget::work(work(1), owner()),
@@ -258,14 +238,11 @@ struct World {
     cases: BTreeMap<u128, ReviewCase>,
     books: BTreeMap<u128, AppealBook>,
     appeals: BTreeMap<u128, (u128, AppealId)>,
-    investigations: BTreeMap<u128, Investigation>,
-    reads: BTreeSet<(u128, u128)>,
-    /// Investigation fixture: work 1's revision 1 was public before the scenario.
-    fixture: bool,
+    reads: BTreeSet<(u128, u128, i64, String)>,
 }
 
 impl World {
-    fn new(fixture: bool) -> Self {
+    fn new() -> Self {
         let directory = ModerationDirectory::restore(DirectoryFacts {
             admins: vec![p(1), p(4)],
             suspended: vec![],
@@ -280,32 +257,6 @@ impl World {
         for n in [1, 4, 2] {
             pub1 = save(&pub1, n);
         }
-        let mut mod1 = WorkModeration::new(work(1));
-        if fixture {
-            let submitted = mod1
-                .decide_author(
-                    &pub1,
-                    owner(),
-                    AuthorCommand::RequestPublic {
-                        revision: revision(1),
-                        expected: pub1.facts().generation,
-                    },
-                    Some(EvaluationId::from_uuid(Uuid::from_u128(0xF1))),
-                )
-                .unwrap();
-            let ticket = submitted.ticket.clone().unwrap();
-            let approved = submitted
-                .moderation
-                .apply_evaluator_result(
-                    &submitted.publication,
-                    Some(EvaluatorCapability::evaluator()),
-                    &ScriptedStep::approve(&ticket).result,
-                )
-                .unwrap();
-            assert_eq!(approved.outcome, AppliedEvaluation::Published);
-            pub1 = approved.publication;
-            mod1 = approved.moderation;
-        }
         let pub2 = Publication::new(work(2), p(2))
             .decide_author(p(2), AuthorCommand::SaveSnapshot(snapshot2()))
             .unwrap()
@@ -315,7 +266,7 @@ impl World {
             now: 0,
             automation: Automation::INITIAL,
             pub1,
-            mod1,
+            mod1: WorkModeration::new(work(1)),
             pub2,
             mod2: WorkModeration::new(work(2)),
             comment: None,
@@ -325,9 +276,7 @@ impl World {
             cases: BTreeMap::new(),
             books: BTreeMap::new(),
             appeals: BTreeMap::new(),
-            investigations: BTreeMap::new(),
             reads: BTreeSet::new(),
-            fixture,
         }
     }
 
@@ -602,16 +551,14 @@ impl World {
                     Err(_) => "unchanged".into(),
                 }
             }
-            "make_private" | "make_public" => self.audience(c.op == "make_private"),
+            "make_private" | "author_delete" => self.withdraw_work(c.op == "author_delete"),
             "claim" | "release" | "note" | "escalate" | "takeover" | "revalidate" | "conclude" => {
                 self.case_command(c)
             }
             "intervene" => self.intervene(actor, c.a),
             "appeal" => self.appeal(actor, c.a, c.b),
             "appeal_conclude" => self.appeal_conclude(actor, c.a, &c.value),
-            "open_investigation" | "read_investigation" | "close_investigation" => {
-                self.investigation(c)
-            }
+            "read_snapshot" => self.read_snapshot(c),
             other => panic!("unknown op {other}"),
         }
     }
@@ -791,46 +738,35 @@ impl World {
         }
     }
 
-    fn audience(&mut self, private: bool) -> String {
-        let command = if private {
-            AuthorCommand::SetPrivate {
-                expected: self.pub1.facts().generation,
+    fn withdraw_work(&mut self, delete: bool) -> String {
+        let expected = self.pub1.facts().generation;
+        let command = if delete {
+            AuthorCommand::Delete {
+                expected: Some(expected),
             }
         } else {
-            AuthorCommand::RequestPublic {
-                revision: revision(1),
-                expected: self.pub1.facts().generation,
-            }
+            AuthorCommand::SetPrivate { expected }
         };
         let transition = self
             .mod1
             .decide_author_with(&self.pub1, owner(), command, None, self.automation.mode())
             .unwrap();
-        let outcome = transition.outcome;
-        let withdrawn = transition.withdrawn_reviews;
+        assert!(transition.withdrawn_reviews);
         self.pub1 = transition.publication;
         self.mod1 = transition.moderation;
-        if private {
-            assert_eq!(outcome, AuthorOutcome::MadePrivate);
-            assert!(withdrawn);
-            // The caller closes the work's cases and appeals (comment cases go on).
-            for case in self.cases.values_mut() {
-                if matches!(case.facts().subject, ReviewSubject::WorkRevision { work: w, .. } if w == work(1))
-                    && let Ok(t) = case.close(CloseReason::Withdrawn)
-                {
-                    *case = t.next;
-                }
+        for case in self.cases.values_mut() {
+            if matches!(case.facts().subject, ReviewSubject::WorkRevision { work: w, .. } if w == work(1))
+                && let Ok(t) = case.close(CloseReason::Withdrawn)
+            {
+                *case = t.next;
             }
-            for t in [1, 4] {
-                if let Some(book) = self.books.get_mut(&t) {
-                    *book = book.close_open(CloseReason::Withdrawn);
-                }
-            }
-            "made_private".into()
-        } else {
-            assert_eq!(outcome, AuthorOutcome::Published);
-            "made_public".into()
         }
+        for t in [1, 4] {
+            if let Some(book) = self.books.get_mut(&t) {
+                *book = book.close_open(CloseReason::Withdrawn);
+            }
+        }
+        if delete { "deleted" } else { "made_private" }.into()
     }
 
     fn intervene(&mut self, actor: PrincipalId, t: u128) -> String {
@@ -840,7 +776,14 @@ impl World {
         if self.decision(t).0 == "none" {
             return "not_submitted".into();
         }
-        if self.withdrawn(t) {
+        if self.withdrawn(t)
+            || (t != 2
+                && !self
+                    .work_pair(t)
+                    .0
+                    .facts()
+                    .reviewable_revision(Self::rev_of(t)))
+        {
             return "case_closed".into();
         }
         if self.has_open_case(t) {
@@ -1014,72 +957,56 @@ impl World {
         }
     }
 
-    fn investigation(&mut self, c: &Command) -> String {
-        let now = self.at();
-        match c.op.as_str() {
-            "open_investigation" => {
-                if self.investigations.contains_key(&c.a) {
-                    return "unchanged".into();
-                }
-                let (admin, rev, expires) = inv_spec(c.a);
-                match Investigation::open(
-                    &self.directory,
-                    p(admin),
-                    &self.pub1,
-                    InvestigationId::from_uuid(Uuid::from_u128(0x1000 + c.a)),
-                    revision(rev),
-                    ViolationBasis::parse("nghi vi phạm chính sách cộng đồng").unwrap(),
-                    EvidenceSource::parse("báo cáo vận hành").unwrap(),
-                    (expires != 0).then(|| tick(expires)),
-                    now,
-                ) {
-                    Ok(file) => {
-                        self.investigations.insert(c.a, file);
-                        "investigation_opened".into()
-                    }
-                    Err(refusal) => refusal.as_str().into(),
-                }
-            }
-            "read_investigation" => {
-                let Some(file) = self.investigations.get(&c.a) else {
-                    return "unknown_investigation".into();
-                };
-                match file.read(
-                    &self.directory,
-                    p(c.actor),
-                    &self.pub1,
-                    revision(c.b as u128),
-                    now,
-                ) {
-                    Ok(read) => {
-                        // The audit row comes with the exact snapshot of the file's revision.
-                        assert_eq!(read.snapshot, &snapshot(c.b as u128));
-                        assert_eq!(read.audit.revision, revision(c.b as u128));
-                        self.reads.insert((c.a, c.b as u128));
-                        "read_audited".into()
-                    }
-                    Err(refusal) => refusal.as_str().into(),
-                }
-            }
-            _ => {
-                let Some(file) = self.investigations.get(&c.a) else {
-                    return "unknown_investigation".into();
-                };
-                match file.close(
-                    &self.directory,
-                    p(c.actor),
-                    investigation::Finding::NoViolation,
-                    ViolationBasis::parse("không đủ căn cứ").unwrap(),
-                    now,
-                ) {
-                    Ok(next) => {
-                        self.investigations.insert(c.a, next);
-                        "investigation_closed".into()
-                    }
-                    Err(refusal) => refusal.as_str().into(),
-                }
-            }
+    fn read_snapshot(&mut self, c: &Command) -> String {
+        let actor = p(c.actor);
+        let binding = u128::try_from(c.b).expect("model id");
+        let revision = Self::rev_of(c.a);
+        let access = self.pub1.facts();
+        let readable = self
+            .pub1
+            .readable_revision()
+            .is_some_and(|r| r.revision == revision);
+        let allowed = match c.value.as_str() {
+            "public" => readable,
+            "case" => self.cases.get(&binding).is_some_and(|case| {
+                let subject_matches = matches!(
+                    case.facts().subject,
+                    ReviewSubject::WorkRevision { work: id, revision: r, .. }
+                        if id == work(1) && r == revision
+                );
+                let scope = self
+                    .directory
+                    .resolve(actor, &target(c.a), self.at())
+                    .is_ok();
+                subject_matches
+                    && scope
+                    && (readable
+                        || (access.reviewable_revision(revision)
+                            && matches!(
+                                case.state(),
+                                CaseState::Queued
+                                    | CaseState::Claimed { .. }
+                                    | CaseState::Escalated
+                            )
+                            && case.facts().subject == self.subject(c.a)))
+            }),
+            "appeal" => self.appeals.get(&binding).is_some_and(|(t, id)| {
+                let ap = self.books[t].get(*id).unwrap();
+                access.lifecycle.is_active()
+                    && access.audience == Audience::Public
+                    && actor != access.owner
+                    && self.directory.require_admin(actor, self.at()).is_ok()
+                    && *t == c.a
+                    && ap.state.as_str() == "open"
+                    && ap.subject == self.subject(c.a)
+            }),
+            _ => unreachable!(),
+        };
+        if !allowed {
+            return "snapshot_unavailable".into();
         }
+        self.reads.insert((c.actor, c.a, c.b, c.value.clone()));
+        "snapshot_read".into()
     }
 
     /// Compare every model field with the production facts.
@@ -1113,9 +1040,6 @@ impl World {
             || self.pub1.facts().generation == IntentGeneration::FIRST;
         assert_eq!(work_public, expected.work_public, "{at}: workPublic");
         for (&t, d) in &expected.decisions {
-            if self.fixture && t == 1 {
-                continue; // the investigation fixture published revision 1 before the scenario
-            }
             let (verdict, by) = self.decision(t);
             let version = match self.subject(t) {
                 ReviewSubject::WorkRevision { decision, .. } => decision.get(),
@@ -1199,28 +1123,29 @@ impl World {
             assert_eq!(facts.notice, appeal::Notice::NotSent);
             assert_eq!(actual, expected.appeals[k], "{at}: appeal {k}");
         }
-        assert_eq!(self.investigations.len(), expected.investigations.len());
-        for (k, file) in &self.investigations {
-            let facts = file.facts();
-            let actual = Inv {
-                admin: num(facts.admin),
-                expires: facts
-                    .expires_at
-                    .map_or(0, |at| (at - OffsetDateTime::UNIX_EPOCH).whole_hours()),
-                rev: facts.revision.as_uuid().as_u128(),
-                state: match facts.state {
-                    InvestigationState::Open => "open",
-                    InvestigationState::Closed { .. } => "closed",
-                }
-                .into(),
-            };
-            assert_eq!(
-                actual, expected.investigations[k],
-                "{at}: investigation {k}"
-            );
-        }
         assert_eq!(
-            self.reads.iter().copied().collect::<Vec<_>>(),
+            !self.pub1.facts().lifecycle.is_active(),
+            expected.deleted,
+            "{at}: deleted"
+        );
+        assert_eq!(
+            self.pub1
+                .facts()
+                .intent
+                .map_or(0, |i| i.revision.as_uuid().as_u128()),
+            expected.intent,
+            "{at}: intent"
+        );
+        assert_eq!(
+            self.pub1
+                .facts()
+                .pointer
+                .map_or(0, |i| i.revision.as_uuid().as_u128()),
+            expected.pointer,
+            "{at}: pointer"
+        );
+        assert_eq!(
+            self.reads.iter().cloned().collect::<Vec<_>>(),
             expected.reads,
             "{at}: reads"
         );
@@ -1236,10 +1161,6 @@ impl World {
     }
 }
 
-fn fixture_for(name: &str) -> bool {
-    matches!(name, "investigation" | "mutatedReadStep")
-}
-
 #[test]
 fn quint_governance_scenarios_replay_through_production() {
     let vectors: Vectors = serde_json::from_str(include_str!(
@@ -1248,7 +1169,7 @@ fn quint_governance_scenarios_replay_through_production() {
     .unwrap();
     let mut counts = BTreeMap::new();
     for scenario in &vectors.scenarios {
-        let mut world = World::new(fixture_for(&scenario.name));
+        let mut world = World::new();
         for (index, step) in scenario.steps.iter().enumerate() {
             let at = format!("{} step {} {}", scenario.name, index + 1, step.command.op);
             let outcome = world.step(&step.command);
@@ -1264,7 +1185,7 @@ fn quint_governance_scenarios_replay_through_production() {
             ("appeals", 31),
             ("automation_and_late_results", 16),
             ("grants_and_claims", 39),
-            ("investigation", 19),
+            ("scoped_snapshot_reads", 24),
         ])
     );
 }
@@ -1273,7 +1194,7 @@ fn quint_governance_scenarios_replay_through_production() {
 fn refuse_counterexample(json: &str, refusal: &str) {
     let vectors: Counterexample = serde_json::from_str(json).unwrap();
     let scenario = &vectors.violation[0];
-    let mut world = World::new(fixture_for(&scenario.name));
+    let mut world = World::new();
     let (last, prefix) = scenario.steps.split_last().unwrap();
     for (index, step) in prefix.iter().enumerate() {
         let at = format!("{} step {}", scenario.name, index + 1);
@@ -1324,7 +1245,27 @@ fn the_governance_counterexamples_are_refused_by_production() {
         "automation_paused",
     );
     refuse_counterexample(
-        include_str!("../../../behavior/publication/governance-wrong-read-counterexample.json"),
-        "wrong_revision",
+        include_str!("../../../behavior/publication/governance-draft-read-counterexample.json"),
+        "snapshot_unavailable",
+    );
+    refuse_counterexample(
+        include_str!("../../../behavior/publication/governance-private-read-counterexample.json"),
+        "snapshot_unavailable",
+    );
+    refuse_counterexample(
+        include_str!(
+            "../../../behavior/publication/governance-closed-case-read-counterexample.json"
+        ),
+        "snapshot_unavailable",
+    );
+    refuse_counterexample(
+        include_str!("../../../behavior/publication/governance-deleted-read-counterexample.json"),
+        "snapshot_unavailable",
+    );
+    refuse_counterexample(
+        include_str!(
+            "../../../behavior/publication/governance-wrong-appeal-read-counterexample.json"
+        ),
+        "snapshot_unavailable",
     );
 }
