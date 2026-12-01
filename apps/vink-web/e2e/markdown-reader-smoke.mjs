@@ -57,6 +57,20 @@ function inspectSurface(selector, html) {
 const view = (page, selector, html = null) => page.eval(`(${inspectSurface})(${JSON.stringify(selector)}, ${JSON.stringify(html)})`);
 const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
+async function reviewMessageMatrix(page, check, expected, surface) {
+  for (const width of [320, 390, 834, 1280, 1440]) for (const theme of ['light', 'dark']) for (const scale of [100, 150, 200]) {
+    await page.viewport(width, 900);
+    await page.eval(`document.documentElement.dataset.theme='${theme}'; document.documentElement.style.fontSize='${scale}%'`);
+    check(await page.eval(`(() => { const content=document.querySelector('#desk-review-content'); const message=content?.querySelector('.vk-review-message p'); return message?.textContent.trim() === ${JSON.stringify(expected)} && message.scrollWidth <= message.clientWidth+1 && message.scrollHeight <= message.clientHeight+1 && content.scrollWidth <= content.clientWidth+1; })()`),
+      `#706 ${surface} real long message reflows without clipping ${width}/${theme}/${scale}`);
+    if ((width === 390 && scale === 200) || (width === 1280 && scale === 100)) {
+      await page.eval(`document.querySelector('.vk-review-message').scrollIntoView({block:'start'})`);
+      await page.capture(`review-long-message-${surface}-${width}-${theme}-${scale}`);
+    }
+  }
+  await page.eval(`document.documentElement.removeAttribute('data-theme'); document.documentElement.style.fontSize=''`);
+}
+
 async function matrix(page, check, textContrast, mode, selector) {
   const cells = [];
   await page.send('Page.bringToFront');
@@ -331,6 +345,13 @@ export async function markdownReader(page, { args, check, textContrast }) {
       && changed.data.revision_id === r2.data.revision_id && changed.data.title === privateTitle
       && changed.data.document.source === changedSource && changed.data.tags[0].tag_id === nextTag.tag_id,
     'a new public pointer changes JSON and keeps the stable URL');
+    await page.goto(author + '/ban-viet');
+    await page.waitFor(`document.querySelector('${reviewTrigger}')`, '#706 Desk row with the long real decision message');
+    await page.click(reviewTrigger);
+    await page.waitFor(`document.querySelector('#desk-review-content .vk-review-message p')?.textContent.includes(${JSON.stringify(longReason)})`, '#706 Desk long decision message');
+    await reviewMessageMatrix(page, check, longReason, 'desk');
+    await page.key('Escape');
+    await page.waitFor(`location.search === '' && document.activeElement?.matches('${reviewTrigger}')`, '#706 long Desk message returns focus');
     const thirdSave = await put(draftApi, {expected_version:edited.data.version, document:{format:'markdown', source:'# [Mẫu] Bản thứ ba\n\nMột bản mới chờ xét.'}});
     check(thirdSave.status === 200, '#706 saves a distinct third revision draft');
     const r3 = await capture(thirdSave.data.version, changedTags.data.version, 'markdown-reader-r3');
@@ -370,6 +391,11 @@ export async function markdownReader(page, { args, check, textContrast }) {
     await page.eval(`document.documentElement.removeAttribute('data-theme'); document.documentElement.style.fontSize=''`);
     await page.key('Escape');
     await page.waitFor(`location.search === '' && document.activeElement?.matches('${reviewTrigger}')`, '#706 multi-revision history returns to its Desk row');
+    const secondDecision = authorReview.data.decisions.find(item => item.revision_id === r2.data.revision_id && item.is_current);
+    check(Number.isSafeInteger(secondDecision?.decision_version), '#706 exact r2 decision version comes from owner review');
+    await page.goto(`${author}/ban-viet?review=${work}&revision=${r2.data.revision_id}&decision=${secondDecision.decision_version}`);
+    await page.waitFor(`document.querySelector('#desk-review-content .vk-review-message p')?.textContent.includes(${JSON.stringify(longReason)})`, '#706 exact long decision message');
+    await reviewMessageMatrix(page, check, longReason, 'exact');
     await page.goto(reviewer + readerPath);
     await page.waitFor(`${ready} && document.querySelector('#muc-2')?.textContent === 'Hết bản dài'`, 'the full 200k Markdown revision hydrates');
     const beforeHide = await request(author, workApi + '/publication/state');
