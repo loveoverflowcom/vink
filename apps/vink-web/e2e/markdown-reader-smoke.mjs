@@ -266,6 +266,18 @@ export async function markdownReader(page, { args, check, textContrast }) {
     const publicState = await request(author, workApi + '/publication/state');
     const resubmitted = await submit(r2.data.revision_id, publicState.data.generation, 'markdown-reader-submit-r2');
     check(resubmitted.status === 200 && (await request(reviewer, readerAPI, { etag: live.etag })).status === 304, 'r1 remains current while r2 waits for a decision');
+    await page.goto(author + '/ban-viet');
+    const reviewTrigger = `#desk-review-trigger-${work}`;
+    await page.waitFor(`document.querySelector('${reviewTrigger}')`, '#706 Desk row for r2 pending');
+    await page.click(reviewTrigger);
+    await page.waitFor(`document.querySelector('#desk-review-content')?.innerText.includes('Một phiên bản khác của tác phẩm vẫn đang công khai.')`, '#706 r2 pending preserves r1 public pointer');
+    const deskHistory = '#desk-review-content details.vk-review-history';
+    await page.waitFor(`document.querySelector('${deskHistory} summary')`, '#706 earlier r1 decision has history');
+    await page.click(`${deskHistory} summary`);
+    check(await page.eval(`(() => { const h=document.querySelector('${deskHistory}'); return h.open && h.querySelectorAll('.vk-review-history__group').length === 1 && h.innerText.includes('Đã được duyệt') && h.innerText.includes('Đang công khai'); })()`),
+      '#706 Desk history keeps the approved public r1 while r2 is pending');
+    await page.key('Escape');
+    await page.waitFor(`location.search === '' && document.activeElement?.matches('${reviewTrigger}')`, '#706 Desk history closes to its row');
     const next = await reviewCase(r2.data.revision_id);
     const nextAPI = '/api/v1/moderation/works/cases/' + next.id;
     const claim = await post(admin, nextAPI + '/claim', { expected_version: next.version });
