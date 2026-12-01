@@ -24,13 +24,15 @@ export async function richDiscussion(page,{args,check,rootId,workId,browserConte
     const toolbar='.vk-compact-field:has(#root-composer) [data-format-action=';
     for(const [kind,label] of [['bold','Đậm'],['italic','Nghiêng'],['link','Liên kết'],['quote','Trích dẫn'],['list','Danh sách']]){
       const button=toolbar+kind+'] button';
+      if (!await page.eval("document.querySelector('.vk-compact-field:has(#root-composer) [role=group][aria-label=\"Định dạng nhận xét\"]')?.checkVisibility()")) await page.click(root+'-format');
+      if (kind === 'quote' && !await page.eval("document.querySelector('[data-format-action=quote]')?.checkVisibility()")) await page.click('.vk-compact-field:has(#root-composer) button[aria-label="Thêm định dạng"]');
       check(await page.eval('document.querySelector('+JSON.stringify(button)+').getAttribute("aria-label")')===label,'compact action '+label);
       await page.click(button);
       check((await source(root)).length>0,'command changes source '+kind);
       await page.key('z',page.mod);
       await page.waitFor("document.querySelector('#root-composer').value===''",'undo '+kind);
     }
-    for (const [key, markers] of [['b', '****'], ['i', '**']]) {
+    for (const [key, markers] of [['b', '****'], ['i', '**'], ['k', '[]()']]) {
       await page.key(key, page.mod);
       check(await source(root) === markers, 'keyboard shortcut ' + key);
       await page.key('z', page.mod);
@@ -170,7 +172,204 @@ export async function delayedCommentImport(page,{args,check,workId}) {
   await page.waitFor("document.documentElement.dataset.hydrated==='true' && document.querySelector('#root-composer-format')",'fresh document after prior editing session');
   const failed=await holdAnswer(page,'GET',path);
   await page.click(editor+'-format'); await failed.held(); await failed.finish(true);
-  await page.waitFor("document.querySelector('.vk-compact-field [role=status]')?.textContent.includes('Chưa tải')",'import failure feedback');
+  await page.waitFor("document.querySelector('.vk-compact-field [role=status]')?.textContent.includes('Chưa thể định dạng')",'import failure feedback');
   await page.typeAtEnd(editor,'Nháp khi tải lỗi');
   check(await page.eval("document.querySelector('#root-composer').value==='Nháp khi tải lỗi' && !document.querySelector('[data-vink-editor=comment]')"),'failed import leaves editable textarea');
+}
+
+// #722 focused state lane: real Reader and one editor owner at a time; no Undo oracle here.
+export async function commentFormatState(page, {args, check}) {
+  const root = '#root-composer';
+  const group = '.vk-compact-field:has(#root-composer)';
+  const bold = group + ' [data-format-action=bold] button';
+  const italic = group + ' [data-format-action=italic] button';
+  const link = group + ' [data-format-action=link] button';
+  await page.viewport(390, 844);
+  await page.goto(args.base + '/tac-pham/33333333-3333-4333-8333-333333333333');
+  await page.waitFor("document.documentElement.dataset.hydrated === 'true' && document.querySelector('#root-composer')", 'format state Reader');
+  await page.typeAtEnd(root, 'mưa');
+  await page.eval(`(() => { const e = document.querySelector('${root}'); window.vkFormatNative = e;
+    e.setSelectionRange(0, 3); e.dispatchEvent(new MouseEvent('mouseup', {bubbles:true})); })()`);
+  await page.waitFor(`document.querySelector('${bold}')?.checkVisibility()`, 'native selection toolbar');
+  const geometry = await page.eval(`(() => {
+    const field = document.querySelector('${root}').closest('.vk-ui-field__control').getBoundingClientRect();
+    const button = document.querySelector('${root}-send').getBoundingClientRect();
+    const note = document.querySelector('${root}-send-note').getBoundingClientRect();
+    return {width:field.width, fieldBottom:field.bottom, buttonBottom:button.bottom, noteTop:note.top,
+      overflow:document.documentElement.scrollWidth > innerWidth + 1};
+  })()`);
+  check(geometry.width >= 160 && geometry.noteTop >= Math.max(geometry.fieldBottom, geometry.buttonBottom) - 1 && !geometry.overflow,
+    'disabled sign-in reason keeps compact field usable and does not overlap (' + JSON.stringify(geometry) + ')');
+  check(await page.eval(`document.querySelector('${bold}').getAttribute('aria-pressed') === 'false' &&
+    document.querySelector('${italic}').getAttribute('aria-pressed') === 'false' &&
+    !document.querySelector('${link}').hasAttribute('aria-pressed')`), 'native unformatted selection exposes toggle and action semantics');
+  for (const width of [320, 390]) for (const theme of ['light', 'dark']) for (const scale of [100, 200]) {
+    await page.viewport(width, 844);
+    await page.eval(`document.documentElement.dataset.theme=${JSON.stringify(theme)}; document.documentElement.style.fontSize=${JSON.stringify(scale+'%')}`);
+    await page.eval(`document.querySelector('${group} [role=group]').scrollIntoView({block:'center', inline:'nearest'})`);
+    const layout = await page.eval(`(() => {
+      const rect = s => document.querySelector(s).getBoundingClientRect();
+      const h=rect('#feedback-heading'), t=rect('${group} [role=group]'), f=rect('${root}'), send=rect('${root}-send'), label=rect('${root}-label'), aa=rect('${root}-format');
+      const overlap=(a,b)=>a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+      return {labelBox:label.toJSON(), aaBox:aa.toJSON(), labelCss:getComputedStyle(document.querySelector('${root}-label')).marginInlineEnd, heading:overlap(h,t), field:overlap(f,t), send:overlap(send,t), label:overlap(label,aa),
+        overflow:document.documentElement.scrollWidth > innerWidth + 1, toolbarTop:t.top, headingBottom:h.bottom};
+    })()`);
+    check(!layout.heading && !layout.field && !layout.send && !layout.label && !layout.overflow,
+      `#722 toolbar avoids heading, field and send ${width}/${theme}/${scale} (${JSON.stringify(layout)})`);
+    await page.capture(`722-toolbar-${width}-${theme}-${scale}`, {target:root,boundary:'real-reader-toolbar-geometry'});
+  }
+  await page.eval("delete document.documentElement.dataset.theme; document.documentElement.style.fontSize=''");
+  await page.viewport(390, 844);
+  await page.eval(`document.querySelector('${bold}').scrollIntoView({block:'center',inline:'nearest'})`);
+  await page.capture('722-native-format-before-390', {target:root, boundary:'real-reader-guest-before-touch-emulation'});
+  await page.send('Emulation.setTouchEmulationEnabled', {enabled:true, maxTouchPoints:1});
+  const point = await page.eval(`(() => { const r = document.querySelector('${bold}').getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2}; })()`);
+  await page.send('Input.dispatchTouchEvent', {type:'touchStart',touchPoints:[point]});
+  await page.send('Input.dispatchTouchEvent', {type:'touchEnd',touchPoints:[]});
+  await page.waitFor(`document.querySelector('${bold}').getAttribute('aria-pressed') === 'true'`, 'touch bold pressed');
+  check(await page.eval(`(() => { const e = document.querySelector('${root}'); return e === window.vkFormatNative &&
+    e.value === '**mưa**' && document.activeElement === e && e.selectionStart === 2 && e.selectionEnd === 5; })()`),
+    'touch formatting retains native editor, focus and selected text');
+  await page.capture('722-native-format-active-390', {target:root, boundary:'real-reader-guest-touch-emulation'});
+  await page.eval(`(() => { const e = document.querySelector('${root}'); e.setSelectionRange(3,3); e.dispatchEvent(new Event('select',{bubbles:true})); })()`);
+  check(await page.eval(`document.querySelector('${bold}').getAttribute('aria-pressed') === 'true'`), 'native caret inside bold remains pressed');
+  await page.click(bold);
+  check(await page.eval(`(() => { const e=document.querySelector('${root}'); return e.value==='mưa' && e.selectionStart===1 && e.selectionEnd===1 && document.querySelector('${bold}').getAttribute('aria-pressed')==='false'; })()`), 'native caret toggle unwraps the run and preserves caret');
+  await page.eval(`(() => { const e=document.querySelector('${root}'); e.setSelectionRange(0,3); e.dispatchEvent(new Event('select',{bubbles:true})); })()`);
+  await page.click(bold);
+  await page.eval(`(() => { const e = document.querySelector('${root}'); e.setSelectionRange(e.value.length,e.value.length); e.dispatchEvent(new Event('select',{bubbles:true})); })()`);
+  check(await page.eval(`document.querySelector('${bold}').getAttribute('aria-pressed') === 'false'`), 'native caret outside bold clears pressed');
+  await page.eval(`(() => { const e = document.querySelector('${root}'); e.setSelectionRange(2,5); e.dispatchEvent(new Event('select',{bubbles:true})); })()`);
+  await page.click(bold);
+  check(await page.eval(`document.querySelector('${root}').value === 'mưa' && document.querySelector('${bold}').getAttribute('aria-pressed') === 'false'`), 'native bold toggle clears after unwrapping');
+  await page.click(italic);
+  check(await page.eval(`document.querySelector('${root}').value === '*mưa*' && document.querySelector('${italic}').getAttribute('aria-pressed') === 'true' && document.querySelector('${bold}').getAttribute('aria-pressed') === 'false'`), 'native italic updates its own pressed state');
+  await page.click(italic);
+  check(await page.eval(`document.querySelector('${root}').value === 'mưa' && document.querySelector('${italic}').getAttribute('aria-pressed') === 'false'`), 'native italic clears on toggle');
+  await page.eval(`(() => { const e=document.querySelector('${root}'); e.focus(); e.select(); })()`);
+  await page.send('Input.insertText', {text:'**abcd**'});
+  await page.eval(`(() => { const e=document.querySelector('${root}'); e.setSelectionRange(3,5); e.dispatchEvent(new Event('select',{bubbles:true})); })()`);
+  await page.click(bold);
+  check(await page.eval(`(() => { const e=document.querySelector('${root}'); return e.value==='**a**bc**d**' && e.selectionStart===5 && e.selectionEnd===7 && document.querySelector('${bold}').getAttribute('aria-pressed')==='false'; })()`), 'native partial toggle keeps outer segments formatted and selection intact');
+  check(await page.eval(`document.execCommand('undo') && document.querySelector('${root}').value === '**abcd**'`), 'native DOM Undo restores the prior partial-toggle source');
+  await page.send('Emulation.setTouchEmulationEnabled', {enabled:false});
+  await page.viewport(320, 800);
+  await page.eval("document.documentElement.style.fontSize = '200%'");
+  const large = await page.eval(`(() => { const field = document.querySelector('${root}').closest('.vk-ui-field__control').getBoundingClientRect();
+    const button = document.querySelector('${root}-send').getBoundingClientRect();
+    const note = document.querySelector('${root}-send-note').getBoundingClientRect();
+    return {width:field.width, bottom:Math.max(field.bottom,button.bottom), note:note.top,
+      overflow:document.documentElement.scrollWidth > innerWidth + 1}; })()`);
+  check(large.width >= 100 && large.note >= large.bottom - 1 && !large.overflow,
+    'disabled sign-in layout remains usable at 320/text200 (' + JSON.stringify(large) + ')');
+  await page.eval("document.documentElement.style.fontSize = ''");
+  await page.viewport(390, 844);
+
+  await page.reload();
+  await page.waitFor("document.documentElement.dataset.hydrated === 'true' && document.querySelector('#root-composer-format')", 'fresh rich editor');
+  await page.click(root + '-format');
+  await page.waitFor("document.activeElement?.classList.contains('cm-content')", 'Comment editor focus');
+  await page.send('Input.insertText', {text:'mưa'});
+  await page.key('Home', 8);
+  await page.waitFor(`document.querySelector('${bold}')?.checkVisibility()`, 'rich selection toolbar');
+  await page.click(bold);
+  check(await page.eval(`document.querySelector('${bold}').getAttribute('aria-pressed') === 'true' &&
+    document.activeElement?.classList.contains('cm-content') && document.querySelector('${root}').value === '**mưa**'`),
+    'rich bold reports pressed and keeps focus and source');
+  await page.click(bold);
+  check(await page.eval(`document.querySelector('${bold}').getAttribute('aria-pressed') === 'false' &&
+    document.activeElement?.classList.contains('cm-content') && document.querySelector('${root}').value === 'mưa'`),
+    'rich bold reports unpressed after toggle');
+  await page.click(italic);
+  check(await page.eval(`document.querySelector('${italic}').getAttribute('aria-pressed') === 'true' && document.querySelector('${bold}').getAttribute('aria-pressed') === 'false' && document.querySelector('${root}').value === '*mưa*'`), 'rich italic updates independently');
+  await page.click(italic);
+  check(await page.eval(`document.querySelector('${italic}').getAttribute('aria-pressed') === 'false' && document.querySelector('${root}').value === 'mưa'`), 'rich italic clears on toggle');
+  await page.click(bold);
+  await page.key('ArrowRight');
+  await page.click(root + '-format');
+  check(await page.eval(`document.querySelector('${bold}').getAttribute('aria-pressed') === 'true'`), 'rich caret inside bold remains pressed after reopening Aa');
+  await page.click(bold);
+  check(await page.eval(`document.querySelector('${root}').value === 'mưa' && document.querySelector('${bold}').getAttribute('aria-pressed') === 'false'`), 'rich caret toggle unwraps the run');
+  await page.key('Home', 8);
+  await page.click(bold);
+  await page.key('End');
+  await page.click(root + '-format');
+  check(await page.eval(`document.querySelector('${bold}').getAttribute('aria-pressed') === 'false'`), 'rich caret outside bold clears pressed after reopening Aa');
+  await page.eval("document.querySelector('a[href=\"/\"]').click()");
+  await page.waitFor("!document.querySelector('#root-composer')", 'Reader unmount');
+  check(await page.eval("document.querySelectorAll('[data-vink-editor=comment], .vk-discussion-reply-composer').length === 0"), 'Reader unmount releases the comment editor and owner');
+}
+
+// Focused lifecycle probe: real Reader, committed CDP input, no performance benchmark.
+export async function commentLifecycle(page, {args, check}) {
+  await page.goto(args.base + '/tac-pham/33333333-3333-4333-8333-333333333333');
+  await page.waitFor("document.documentElement.dataset.hydrated === 'true' && document.querySelector('[id^=reply-to-]')", 'fresh Reader reply');
+  const rootId = await page.eval("document.querySelector('[id^=reply-to-]').id.slice('reply-to-'.length)");
+  const reply = '#reply-composer-' + rootId;
+  await page.click('#reply-to-' + rootId);
+  await page.click(reply + '-format');
+  await page.waitFor(`document.activeElement === document.querySelector('${reply}-rich .cm-content')`, 'focused reply editor');
+  await page.send('Input.insertText', {text:'Giữ nháp qua nhiều lần mở'});
+  await page.waitFor(`document.querySelector('${reply}').value === 'Giữ nháp qua nhiều lần mở'`, 'reply draft input');
+  const snapshot = () => page.eval(`(() => {
+    const composer=document.querySelector('${reply}'), wrapper=composer?.closest('.vk-discussion-reply-composer');
+    const root=document.querySelector('#thread-${rootId}'), target=document.querySelector('#reply-to-${rootId}');
+    return {active:document.activeElement?.id || document.activeElement?.className,
+      draftLength:composer?.value.length, composerHidden:wrapper?.hidden,
+      expanded:target?.getAttribute('aria-expanded'),
+      kept:!!root?.querySelector('.vk-discussion-reply-kept'),
+      reopen:!!root?.querySelector('#reopen-reply-${rootId}'),
+      replyNodes:root?.querySelectorAll('.vk-discussion-reply-composer').length,
+      editors:document.querySelectorAll('[data-vink-editor=comment]').length};
+  })()`);
+  console.log('lifecycle before close:', JSON.stringify(await snapshot()));
+  for (let n=0; n<40; n++) {
+    if (n===0) {
+      const point = await page.eval(`(() => {const b=document.querySelector('${reply}-close'); b.scrollIntoView({block:'center',behavior:'instant'}); const r=b.getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2,top:r.top};})()`);
+      await page.send('Input.dispatchMouseEvent',{type:'mousePressed',x:point.x,y:point.y,button:'left',clickCount:1});
+      const down = await page.eval(`(() => {const b=document.querySelector('${reply}-close'),r=b.getBoundingClientRect(); return {top:r.top,toolbarVisible:document.querySelector('${reply}-format')?.closest('.vk-compact-field')?.querySelector('.vk-comment-toolbar')?.checkVisibility(),active:document.activeElement?.id};})()`);
+      await page.send('Input.dispatchMouseEvent',{type:'mouseReleased',x:point.x,y:point.y,button:'left',clickCount:1});
+      console.log('first close pointer geometry:', JSON.stringify({before:point,afterDown:down}));
+      console.log('lifecycle after first close:', JSON.stringify(await snapshot()));
+    } else await page.click(reply+'-close');
+    await page.waitFor(`document.querySelector('#reopen-reply-${rootId}')?.checkVisibility()`, 'collapsed reply retains draft');
+    await page.click('#reopen-reply-'+rootId);
+    await page.waitFor(`document.querySelector('${reply}-close')?.checkVisibility()`, 'reopened reply');
+    check(await page.eval(`document.querySelector('${reply}').value === 'Giữ nháp qua nhiều lần mở'`), `reply draft survives cycle ${n+1}`);
+  }
+  check(await page.eval("document.querySelectorAll('[data-vink-editor=comment]').length === 1"), '40 cycles retain one Comment editor');
+  await page.eval("document.querySelector('a[href=\"/\"]').click()");
+  await page.waitFor("!document.querySelector('#root-composer')", 'Reader unmount');
+  check(await page.eval("document.querySelectorAll('[data-vink-editor=comment], .vk-discussion-reply-composer').length === 0"), 'Reader unmount releases reply owner');
+}
+
+// Reduced viewport approximates available space with an on-screen keyboard; it is not an OS keyboard.
+export async function commentKeyboardViewport(page, {args, check}) {
+  await page.viewport(320, 440);
+  await page.goto(args.base + '/tac-pham/33333333-3333-4333-8333-333333333333');
+  await page.waitFor("document.documentElement.dataset.hydrated === 'true' && document.querySelector('#root-composer-format')", 'Reader for reduced viewport');
+  await page.eval("document.documentElement.style.fontSize='200%'");
+  await page.click('#root-composer-format');
+  await page.waitFor("document.activeElement === document.querySelector('#root-composer-rich .cm-content')", 'focused Comment editor');
+  await page.send('Input.insertText', {text:'Mưa trên phố'});
+  await page.key('Home', 8);
+  await page.waitFor("document.querySelector('.vk-comment-toolbar')?.checkVisibility()", 'selection toolbar');
+  await page.eval("new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))");
+  const measure = await page.eval(`(() => {
+    const rect = s => document.querySelector(s)?.getBoundingClientRect();
+    const t=rect('.vk-compact-field:has(#root-composer) .vk-comment-toolbar'),
+      send=rect('#root-composer-send'), editor=rect('#root-composer-rich .cm-content'),
+      selection=window.getSelection(), caret=selection?.rangeCount ? selection.getRangeAt(0).getBoundingClientRect() : null, nav=rect('#bottom-navigation');
+    const overlap=(a,b)=>!!a && !!b && a.left<b.right && a.right>b.left && a.top<b.bottom && a.bottom>b.top;
+    const box=r=>r && ({left:r.left,right:r.right,top:r.top,bottom:r.bottom});
+    return {toolbar:box(t),send:box(send),editor:box(editor),selection:box(caret),viewport:{width:innerWidth,height:innerHeight,visualHeight:visualViewport?.height},
+      usableBottom:Math.min(innerHeight,nav?.top ?? innerHeight),toolbarSend:overlap(t,send),toolbarSelection:overlap(t,caret),toolbarEditor:overlap(t,editor),overflow:document.documentElement.scrollWidth>innerWidth+1};
+  })()`);
+  console.log('320/text200 reduced-viewport:',JSON.stringify(measure));
+  await page.capture('722-reduced-viewport-text200', {target:'#root-composer-rich .cm-content',boundary:'emulated-reduced-viewport-not-os-keyboard'});
+  check(!measure.toolbarSend && !measure.toolbarSelection && !measure.toolbarEditor && !measure.overflow && measure.selection?.top >= 0 && measure.selection?.bottom <= measure.usableBottom && measure.send?.top >= 0 && measure.send?.bottom <= measure.usableBottom, 'toolbar, selection and send remain usable above navigation in reduced viewport');
+  await page.eval("window.vkSendClicks=0; document.querySelector('#root-composer-send').addEventListener('click',()=>window.vkSendClicks++)");
+  await page.click('#root-composer-send');
+  check(await page.eval("window.vkSendClicks === 1 && document.activeElement === document.querySelector('#root-composer-rich .cm-content')"), 'send pointer click reaches action without moving editor focus');
+  await page.viewport(1440, 900);
 }

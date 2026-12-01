@@ -46,7 +46,7 @@ Chọn vị trí bằng chuột tiếp tục dùng hành vi CodeMirror hiện c�
 
 ## Preset, định dạng và vòng đời (#617)
 
-Cả hai preset dùng cùng `createEditor(host, options)`, history, keymap, grammar CommonMark và cơ chế giữ vùng chọn qua focus. Mỗi host nhận một handle. `preset` chọn bề mặt. `format` chọn cách hiển thị chữ nguồn. Adapter Bàn viết ánh xạ DTO `default` sang `plain` ngay tại biên Rust. Reader dùng TextArea của #616 ngay khi mở. Nút Định dạng kích hoạt preset Comment cho nháp mới.
+Cả hai preset dùng cùng `createEditor(host, options)`, history, keymap, grammar CommonMark và cơ chế giữ vùng chọn qua focus. Mỗi host nhận một handle. `preset` chọn bề mặt. `format` chọn cách hiển thị chữ nguồn. Adapter Bàn viết ánh xạ DTO `default` sang `plain` ngay tại biên Rust. Reader dùng TextArea của #616 ngay khi mở. Aa kích hoạt preset Comment cho nháp mới chưa chỉnh; khi textarea đã có lịch sử, runtime áp dụng cùng phép biến đổi Markdown vào textarea hiện hữu qua `insertText`, không thay node.
 
 | Khả năng | `document` | `comment` |
 | --- | --- | --- |
@@ -55,7 +55,7 @@ Cả hai preset dùng cùng `createEditor(host, options)`, history, keymap, gram
 | Heading trang giấy, projection H1, lịch mục lục và nhảy đến heading | Có, projection khi có subscriber | Giữ ký hiệu heading như chữ nguồn |
 | Lệnh toolbar B/I/link | Khi Markdown, có quyền sửa và IME đã commit | Cùng điều kiện |
 | Chuyển format sau khi máy chủ xác nhận | Trên cùng view | Lệnh bị chặn |
-| Hình học | Giấy Bàn viết, chiều cao nội dung tối thiểu 50vh | Chữ UI, tối thiểu hai dòng, padding riêng |
+| Hình học | Giấy Bàn viết, chiều cao nội dung tối thiểu 50vh | Chữ UI, một dòng gọn và tự giãn, padding riêng |
 
 Rust gọi `editor::bridge::EditorHandle::load().await` khi cần nhập. Owner kiểm tra lại chính host và trạng thái còn sống **sau await**, rồi gọi `mount(host, MountOptions { preset, format, text, labelled_by, described_by, read_only, on_change, on_composition, on_outline })`. Mount giữ nguyên focus. Các ID nhãn và mô tả do caller cấp. Lần load đồng thời dùng chung promise của bridge.
 

@@ -533,6 +533,7 @@ a {
 .vk-discussion-state-card__body p,
 .vk-discussion-inline-error p { margin: 2px 0 0; overflow-wrap: anywhere; }
 
+.vk-discussion-copy-fallback { flex: 1 1 100%; min-inline-size: 0; max-block-size: 12rem; overflow: auto; margin: 0; font: inherit; text-align: start; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .vk-discussion-composer { display: grid; gap: var(--vk-space-2); min-width: 0; }
 .vk-discussion-mode > p, .vk-discussion-composer > p, .vk-discussion-root > p, .vk-discussion-reply-composer > p { margin: 0; }
 .vk-discussion-closed-banner,
@@ -3033,13 +3034,31 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
 
 .vk-comment-editor { border-radius: var(--vk-radius-md); background: var(--vk-surface-container-highest); }
 .vk-comment-editor .cm-scroller { max-block-size: 12lh; }
+/* Discussion compact composer: keep the native field owner while exposing one Aa menu. */
+.vk-feedback-composer--compact { grid-template-columns: minmax(0, 1fr) 48px; grid-auto-flow: row dense; align-items: end; }
+.vk-feedback-composer--compact > :is(.vk-discussion-composer-heading, .vk-discussion-target-lost, .vk-feedback-draft-note, .vk-feedback-policy) { grid-column: 1 / -1; }
+.vk-feedback-composer--compact > .vk-compact-field { grid-column: 1; }
+.vk-feedback-composer--compact > .vk-feedback-composer__footer { display: contents !important; }
+.vk-feedback-composer--compact > .vk-feedback-composer__footer > .vk-ui-action { display: contents; }
+.vk-feedback-composer--compact .vk-feedback-composer__footer .vk-ui-action__note { grid-column: 1 / -1; order: 0; }
+.vk-feedback-composer--compact .vk-feedback-composer__footer .vk-ui-button { grid-column: 2; inline-size: 48px; min-inline-size: 48px; block-size: 48px; padding: 0; border-radius: var(--vk-radius-full); }
+.vk-feedback-composer--compact .vk-feedback-composer__footer .vk-ui-button__label { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.vk-compact-field { display: grid; gap: var(--vk-space-1); min-inline-size: 0; }
+.vk-compact-entry { position: relative; min-inline-size: 0; }
+.vk-feedback-composer--compact .vk-compact-entry .vk-ui-field__label { margin-inline-end: 64px; min-inline-size: 0; }
+.vk-compact-field .vk-ui-input--area { min-block-size: 1lh; max-block-size: 8lh; padding-block: 0; padding-inline-end: 56px; resize: none; }
+.vk-comment-editor .cm-content { min-block-size: 48px; padding-inline-end: 56px; }
+.vk-comment-format { position: absolute; inset-block-start: 2px; inset-inline-end: 2px; z-index: 2; }
+.vk-comment-toolbar:not([hidden]) { display: flex; flex-wrap: wrap; justify-self: end; max-inline-size: 100%; box-sizing: border-box; padding: var(--vk-space-1); border: 1px solid var(--vk-outline-variant); border-radius: var(--vk-radius-md); background: var(--vk-surface-container-high); }
 .vk-compact-field [hidden] { display: none; }
 .vk-compact-field, .vk-comment-editor, .vk-comment-format { min-inline-size: 0; max-inline-size: 100%; }
 .vk-comment-format { display: flex; align-items: center; }
-.vk-comment-format [role=group]:not([hidden]) { display: flex; flex-wrap: wrap; min-inline-size: 0; max-inline-size: 100%; }
-.vk-comment-format button { min-inline-size: 44px; padding-inline: .5em; }
-.vk-comment-format [data-format-action=bold] button { font-weight: bold; }
-.vk-comment-format [data-format-action=italic] button { font-style: italic; }
+.vk-comment-format .vk-ui-button { inline-size: 48px; min-inline-size: 48px; block-size: 48px; padding: 0; }
+
+.vk-comment-toolbar button { min-inline-size: 44px; min-block-size: 48px; block-size: 48px; padding: 0 .25em; white-space: nowrap; }
+.vk-comment-toolbar [data-format-action=bold] button { font-weight: bold; }
+.vk-comment-toolbar [data-format-action=italic] button { font-style: italic; }
+.vk-comment-toolbar button[aria-pressed=true] { background: var(--vk-secondary-container); color: var(--vk-on-secondary-container); }
 
 /* Collections shares the Product Web typographic and action roles. */
 .vk-collections {

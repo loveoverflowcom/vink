@@ -69,7 +69,9 @@ sau discovery, với khóa scratch giữ suốt phần chạy DB thật. Số te
 compile/link. Hai lượt list có thể build hoặc xác nhận lại artifact. Kết quả libtest in số thực thi
 theo binary. Cargo bootstrap xtask là chi phí riêng cho cả lệnh `--plan`. Full `quick` giữ fmt,
 clippy workspace và ba cấu hình WASM, doctests, SSR fixture, workspace lib/bins cùng các bước
-static. Full `postgres` giữ nguyên các assertions, fixtures, role fences và race trong từng test.
+static. Khi cần giới hạn một build job và một test worker trên Mac, dùng
+[preset local](local-resource-budget.md#chạy-postgresql-và-kani-khi-cần-giảm-số-việc-đồng-thời).
+Full `postgres` giữ nguyên các assertions, fixtures, role fences và race trong từng test.
 
 `dev api|web` mặc định `--auth none`, kể cả `.env`/shell có socket, principal mẫu hoặc sign-in
 được bật. `--auth fixture` đòi principal đã cấu hình; không tự tạo tài khoản, grant hay admin.

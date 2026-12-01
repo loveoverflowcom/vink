@@ -74,6 +74,63 @@ try {
     assert.equal(state.doc.toString(), c.source, c.id);
   }
 
+  // A pressed state describes the whole selected CommonMark content, not marker-shaped text.
+  for (const [source, anchor, head, expected] of [
+    ['**mưa**', 2, 5, 1], ['**mưa**', 4, 4, 1], ['**mưa** plain', 2, 10, 0],
+    ['***x***', 3, 4, 3], ['**a *b* c**', 6, 5, 3],
+    ['`**x**`', 3, 4, 0], ['\\*x\\*', 2, 3, 0], ['*x*', 1, 2, 2],
+  ]) assert.equal(md.commentFormatState(source, anchor, head), expected, JSON.stringify({source, anchor, head}));
+
+  // The native and CodeMirror paths consume the same transformation, including Unicode and lines.
+  for (const [source, anchor, head, kind, expected] of [
+    ['Việt', 0, 4, 'bold', '**Việt**'],
+    ['**Việt**', 2, 6, 'bold', 'Việt'],
+    ['mưa', 0, 3, 'link', '[mưa]()'],
+    ['a\nb', 0, 3, 'quote', '> a\n> b'],
+    ['\na', 0, 0, 'list', '- \na'],
+  ]) {
+    const e = md.formatEdit(source, anchor, head, kind);
+    assert.equal(source.slice(0, e.from) + e.insert + source.slice(e.to), expected, kind);
+  }
+
+  // Comment toggles preserve UTF-16 positions and never splice ambiguous nested syntax.
+  for (const [source, anchor, head, kind, expected, expectedAnchor, expectedHead] of [
+    ['**mưa**', 3, 3, 'bold', 'mưa', 1, 1],
+    ['**mưa**', 2, 5, 'bold', 'mưa', 0, 3],
+    ['**mưa**', 7, 0, 'bold', 'mưa', 3, 0],
+    ['**abcd**', 3, 5, 'bold', '**a**bc**d**', 5, 7],
+    ['**a b c**', 2, 3, 'bold', 'a **b c**', 0, 1],
+    ['**ab** cd', 0, 9, 'bold', '**ab cd**', 2, 7],
+    ['***x***', 3, 3, 'bold', '*x*', 1, 1],
+    ['**a *bc* d**', 5, 7, 'bold', '**a** *bc* **d**', 7, 9],
+    ['*abcd*', 2, 4, 'italic', '*a*bc*d*', 3, 5],
+    ['**👩‍💻mưa**', 7, 7, 'bold', '👩‍💻mưa', 5, 5],
+  ]) {
+    const edit = md.commentFormatEdit(source, anchor, head, kind);
+    assert.ok(edit, JSON.stringify({source,anchor,head,kind}));
+    assert.equal(source.slice(0,edit.from)+edit.insert+source.slice(edit.to), expected);
+    assert.equal(edit.anchor, expectedAnchor);
+    assert.equal(edit.head, expectedHead);
+  }
+  assert.equal(md.commentFormatEdit('**a *bc* d**', 5, 6, 'bold'), null, 'unsafe nested partial is not mutated');
+  assert.equal(md.commentFormatEdit('**ab** cd', 3, 9, 'bold'), null, 'cross-boundary partial is not mutated');
+
+  // A Comment partial toggle is one reversible CodeMirror transaction.
+  {
+    let state = EditorState.create({doc:'**abcd**', selection:{anchor:3, head:5}, extensions:[md.history()]});
+    const edit = md.commentFormatEdit(state.doc.toString(), 3, 5, 'bold');
+    state = state.update({changes:{from:edit.from, to:edit.to, insert:edit.insert},
+      selection:{anchor:edit.anchor, head:edit.head}, userEvent:'input.format'}).state;
+    assert.equal(state.doc.toString(), '**a**bc**d**');
+    const target = {get state() {return state;}, dispatch(tr) {state = tr.state;}};
+    assert.equal(md.undo(target), true);
+    assert.equal(state.doc.toString(), '**abcd**');
+    assert.equal(md.redo(target), true);
+    assert.equal(state.doc.toString(), '**a**bc**d**');
+  }
+  assert.equal(md.commentFormatState('**a** *bc* **d**', 7, 9) & 2, 2,
+    'nested italic remains active after removing bold');
+
   // Exercise the shared command with a real state/history. Browser tests cover DOM focus.
   for (const kind of ['bold', 'italic', 'link']) {
     const word = 'Vie\u0323\u0302t';

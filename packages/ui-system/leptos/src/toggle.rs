@@ -1,8 +1,9 @@
 //! ToggleAction (shared/components.md): a compact on/off action that shows what its owner
 //! **confirmed**, never an optimistic guess. A press emits the desired state (the opposite of the
 //! confirmed value), so a double tap or a late answer cannot flip it twice; nothing is emitted
-//! while pending, uncertain, blocked or unknown. An uncertain write offers Reconcile, never a
-//! blind replay. A count is a fact: unavailable reads as a mark, never 0. Request identity,
+//! while pending, uncertain, blocked or unknown. An explicit alternative intent may be offered
+//! without claiming a toggle value or emitting a mutation. An uncertain write offers Reconcile,
+//! never a blind replay. A count is a fact: unavailable reads as a mark, never 0. Request identity,
 //! ordering fences and stale acknowledgements stay with the caller's reducer; the component only
 //! renders the projection (`toggle-contract-v1`, shared with CMP through `toggle_vectors`).
 
@@ -312,6 +313,13 @@ pub fn ToggleAction(
     selected_icon: Option<IconName>,
     #[prop(into)] on_set: Callback<bool>,
     #[prop(into)] on_recover: Callback<RecoveryIntent>,
+    /// A separate non-mutating intent, for example authentication before a toggle.
+    #[prop(optional, into)]
+    alternative_intent: Signal<bool>,
+    /// Hold a blocked action silently while authentication is being resolved.
+    #[prop(optional, into)]
+    quiet_blocked: Signal<bool>,
+    #[prop(optional_no_strip)] on_alternative: Option<Callback<()>>,
     /// Opt-in pressed-toggle semantics (e.g. “Lưu”): `aria-pressed` follows the confirmed value
     /// (absent while unknown) and the accessible name stays `label`, so a screen reader never
     /// hears “Bỏ lưu, đã nhấn”. Default: action-named (“Thấm”/“Bỏ Thấm”) without `aria-pressed`.
@@ -338,7 +346,13 @@ pub fn ToggleAction(
     let count_id = format!("{id}-count");
     let note_id = format!("{id}-note");
     let note_text = Memo::new(move |_| {
+        if alternative_intent.get() && on_alternative.is_some() {
+            return None;
+        }
         let note = view.get().note?;
+        if quiet_blocked.get() && note == ToggleNote::Blocked {
+            return None;
+        }
         if note == ToggleNote::Unknown && reading.get() {
             return None;
         }
@@ -349,7 +363,11 @@ pub fn ToggleAction(
         }
         blocked.with(|reason| copy.with_value(|c| c.note(note, reason.as_deref())))
     });
-    let reconcile = Memo::new(move |_| view.get().reconcile && !reading.get());
+    let reconcile = Memo::new(move |_| {
+        view.get().reconcile
+            && !reading.get()
+            && !(alternative_intent.get() && on_alternative.is_some())
+    });
     let shown_outcome = Memo::new(move |_| {
         if note_text.with(Option::is_some) || reconcile.get() {
             None
@@ -378,6 +396,9 @@ pub fn ToggleAction(
     // `held`: uncertain or unknown; the confirmed look stays, presses wait for Reconcile.
     let state = move || {
         let v = view.get();
+        if alternative_intent.get() && on_alternative.is_some() {
+            return "enabled";
+        }
         match (v.busy, v.dispatch, v.note) {
             (true, ..) => "pending",
             (_, Some(_), _) => "enabled",
@@ -405,13 +426,19 @@ pub fn ToggleAction(
                 aria-pressed=move || pressed_semantics.then(|| view.get().pressed).flatten()
                     .map(|on| if on { "true" } else { "false" })
                 aria-describedby=described
-                aria-disabled=move || view.get().dispatch.is_none().then_some("true")
-                aria-busy=move || (view.get().busy || (reading.get() && view.get().pressed.is_none())).then_some("true")
+                aria-disabled=move || (view.get().dispatch.is_none() && !(alternative_intent.get() && on_alternative.is_some())).then_some("true")
+                aria-busy=move || (view.get().busy || quiet_blocked.get() || (reading.get() && view.get().pressed.is_none())).then_some("true")
                 data-state=state
                 data-pressed=pressed
-                on:click=move |ev| match view.get_untracked().dispatch {
-                    Some(desired) => on_set.run(desired),
-                    None => ev.prevent_default(),
+                on:click=move |ev| {
+                    if alternative_intent.get_untracked() {
+                        if let Some(action) = on_alternative { action.run(()); } else { ev.prevent_default(); }
+                    } else {
+                        match view.get_untracked().dispatch {
+                            Some(desired) => on_set.run(desired),
+                            None => ev.prevent_default(),
+                        }
+                    }
                 }
             >
                 {icon.map(|name| {

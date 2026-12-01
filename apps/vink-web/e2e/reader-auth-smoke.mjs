@@ -1,6 +1,6 @@
 // #328: real Chrome, App, email-code Identity and scratch PostgreSQL. The runner seeds a
 // public root and a closed publication; no application responses are fabricated here.
-import { richDiscussion, delayedCommentImport } from './comment-rich-smoke.mjs';
+import { richDiscussion, delayedCommentImport, commentFormatState } from './comment-rich-smoke.mjs';
 import { commentBudget } from './comment-budget.mjs';
 import { account, fill, HYDRATED, mailedCode, q } from './auth-smoke.mjs';
 import { captureRequest, holdAnswer } from './auth-browser-network.mjs';
@@ -44,11 +44,13 @@ function preserved(editor, key, text, includeScroll = true) {
 }
 
 export async function readerAuthClosed(page, { args, check }) {
+  await commentFormatState(page, {args, check});
   await commentBudget(page, {args, check});
   await delayedCommentImport(page,{args,check,workId:WORK});
   await page.goto(args.base + HERE);
   await page.waitFor(`${HYDRATED} && ${standing('anonymous')} && ${q(ROOT_EDITOR)}`, 'guest on disabled sign-in deployment');
   const comments = captureRequest(page, 'POST', DISCUSSION + '/comments');
+  check(await page.eval(`!document.body.textContent.includes('Cần đăng nhập để Thấm.') && !document.body.textContent.includes('Cần đăng nhập để Ưng.') && ${q('#endorse-work')}.getAttribute('aria-disabled') === 'true' && document.body.textContent.includes('Vink chưa mở đăng nhập.')`), '#722 disabled sign-in keeps a genuine availability reason without the guest reminder');
   async function checkClosedComposer(editor, text) {
     await page.typeAtEnd(editor, text);
     const send = editor + '-send';
@@ -72,7 +74,53 @@ export async function readerAuthClosed(page, { args, check }) {
   comments.close();
 }
 
+// Each intent starts in a fresh browser context and completes real email authentication.
+async function endorsementAuthSuccess(owner, { args, check, openPage, seen }) {
+  for (const kind of ['work', 'comment']) {
+    const { browserContextId } = await owner.cdp.send('Target.createBrowserContext');
+    try {
+      const page = await openPage(browserContextId);
+      const selector = kind === 'work' ? '#endorse-work' : '#endorse-comment-' + ROOT;
+      const path = kind === 'work' ? `/api/v1/works/${WORK}/endorsement/me` :
+        `${DISCUSSION}/comments/${ROOT}/endorsement/me`;
+      const writes = captureRequest(page, 'PUT', path);
+      await page.goto(args.base + HERE);
+      await page.waitFor(`${HYDRATED} && ${standing('anonymous')} && ${q(ROOT_EDITOR)} && ${q(selector)}?.dataset.state === 'enabled'`, `${kind} guest ready`);
+      await fill(page, ROOT_EDITOR, ROOT_TEXT);
+      await page.eval(`(() => { const e = ${q(ROOT_EDITOR)}; e.setSelectionRange(3, 12, 'backward');
+        window.vkEndorseDraft = e; ${q(selector)}.scrollIntoView({block:'center'}); ${q(selector)}.focus();
+        window.vkEndorseAuthY = scrollY; })()`);
+      await page.key('Enter');
+      await page.waitFor(isOpen, `${kind} intent opens authentication`);
+      check(writes.count() === 0, `#722 ${kind} sends no guest mutation`);
+      await page.click('#use-email-code');
+      const address = `reader-${kind}-${Date.now().toString(36)}@vi-du.vn`;
+      await fill(page, '#sign-in-address', address);
+      await page.click('#sign-in-send');
+      await page.waitFor(q('#sign-in-digits'), `${kind} email challenge`);
+      await fill(page, '#sign-in-digits', await mailedCode(args.outbox, address, seen));
+      await page.click('#sign-in-complete');
+      await page.waitFor(`${q('#pen-name-form')}`, `${kind} requires real principal`);
+      await fill(page, '#pen-name', kind === 'work' ? 'Mây bên hiên' : 'Mây cuối phố');
+      await page.click('#pen-name-save');
+      await page.waitFor(`!${isOpen} && ${standing('active')}`, `${kind} authentication completed`);
+      await page.eval('new Promise(resolve => setTimeout(resolve, 500))');
+      const facts = await page.eval(`(() => { const e = ${q(ROOT_EDITOR)}; return {
+        focus: document.activeElement?.id, y: scrollY, beforeY: window.vkEndorseAuthY,
+        sameDraft: e === window.vkEndorseDraft && e.value === ${JSON.stringify(ROOT_TEXT)},
+        selection: [e.selectionStart, e.selectionEnd, e.selectionDirection] }; })()`);
+      check(writes.count() === 0 && facts.focus === selector.slice(1) &&
+        Math.abs(facts.y - facts.beforeY) <= 2 && facts.sameDraft,
+        `#722 ${kind} real login does not replay, restores focus/scroll and retains draft (${JSON.stringify(facts)})`);
+      writes.close();
+    } finally {
+      await owner.cdp.send('Target.disposeBrowserContext', { browserContextId });
+    }
+  }
+}
+
 export async function contextualReaderAuth(owner, { args, check, openPage, seen }) {
+  await endorsementAuthSuccess(owner, { args, check, openPage, seen });
   console.log('Reader Auth R3: local sheet/dialog with owned draft, real Identity and explicit send.');
   const { browserContextId } = await owner.cdp.send('Target.createBrowserContext');
   try {
@@ -95,11 +143,11 @@ export async function contextualReaderAuth(owner, { args, check, openPage, seen 
       'linked discussion returns to the full discussion at its heading');
 
     await page.goto(args.base + '/tac-pham/' + CLOSED);
-    await page.waitFor(`${HYDRATED} && ${standing('anonymous')} && ${q(ROOT_EDITOR)}`, 'closed Reader, guest confirmed');
+    await page.waitFor(`${HYDRATED} && ${standing('anonymous')} && ${q('#comments-mode[data-mode-kind=author-closed]')}`, 'closed Reader, guest confirmed');
     const closed = await page.eval(`fetch('/api/v1/works/${CLOSED}/discussion/public').then(r => r.json())`);
     check(closed.settings.comments_open === false && await page.eval(`!${q(ROOT_EDITOR+'-auth')} && !${q(ROOT_SEND)}
-      && ${q(ROOT_EDITOR)}.readOnly && !${q(ROOT_EDITOR)}.disabled && !!${q('#comments-mode[data-mode-kind=author-closed] :is([role=status])')}`),
-      '#328 a closed discussion keeps a selectable read-only draft and offers neither sign-in nor Send');
+      && !${q(ROOT_EDITOR)} && !!${q('#comments-mode[data-mode-kind=author-closed] :is([role=status])')}`),
+      '#722 a closed discussion has no composer, sign-in or Send');
 
     check(await page.eval(`(async () => {
       const ssr = new DOMParser().parseFromString(await (await fetch(location.pathname)).text(), 'text/html');
@@ -110,6 +158,22 @@ export async function contextualReaderAuth(owner, { args, check, openPage, seen 
         doc.querySelector('#comment-3ac70000-0000-4000-8000-000000000008 .vk-discussion-body')?.textContent === '**Giữ dấu**'
       ) && !performance.getEntriesByType('resource').some(e => e.name.endsWith('/vink-editor.js'));
     })()`), 'SSR and hydrated closed Reader render public Markdown root and reply and literal plain, zero editor');
+
+    // Both levels stay eligible for endorsement even when comment creation is closed.
+    for (const id of ['3ac70000-0000-4000-8000-000000000006', '3ac70000-0000-4000-8000-000000000007']) {
+      const selector = '#endorse-comment-' + id;
+      const writes = captureRequest(page, 'PUT', `/api/v1/works/${CLOSED}/discussion/comments/${id}/endorsement/me`);
+      await page.waitFor(`${q(selector)} && ${q(selector)}.dataset.state === 'enabled'`, 'guest comment endorsement intent');
+      await page.eval(`${q(selector)}.scrollIntoView({block:'center'}); ${q(selector)}.focus(); window.vkEndorseScroll = scrollY`);
+      await page.key('Enter');
+      await page.waitFor(`${isOpen} && ${active('reader-auth-close')}`, 'comment endorsement opens auth');
+      check(await page.eval(`${q('#reader-auth-title')}.textContent === 'Đăng nhập để Ưng'`), '#722 Ưng uses the existing contextual host');
+      await page.capture(`722-ung-auth-${id.slice(-1)}`, {boundary:'real-auth-reader-guest-closed'});
+      await page.key('Escape');
+      await page.waitFor(`!${isOpen} && ${active(selector.slice(1))}`, 'endorsement auth cancellation returns focus');
+      check(writes.count() === 0 && await page.eval(`Math.abs(scrollY - window.vkEndorseScroll) <= 2 && !document.body.textContent.includes('Cần đăng nhập để Ưng.')`), '#722 guest Ưng sends no write and preserves context on cancel');
+      writes.close();
+    }
 
     // Full Web runs Discovery first, so its newer publications may fill the first page.
     // Use an actual search result for the seeded Reader rather than assuming feed order.
@@ -152,6 +216,31 @@ export async function contextualReaderAuth(owner, { args, check, openPage, seen 
         await page.viewport(width, height);
         await page.eval(`document.documentElement.dataset.theme='${theme}'; document.documentElement.style.fontSize='${scale}%';
           document.querySelector('#feedback-heading').scrollIntoView()`);
+        if (width === 390 && theme === 'light' && scale === 100) {
+          const box = await page.eval(`(() => {
+            const field = document.querySelector('#root-composer');
+            const control = field.closest('.vk-ui-field__control');
+            const style = getComputedStyle(field), shell = getComputedStyle(control);
+            return {controlHeight: control.getBoundingClientRect().height, fieldHeight: field.getBoundingClientRect().height,
+              minHeight: style.minHeight, height: style.height, lineHeight: style.lineHeight,
+              padding: [style.paddingTop, style.paddingBottom], shellRows: shell.gridTemplateRows,
+              fieldSizing: style.fieldSizing, boxSizing: style.boxSizing};
+          })()`);
+          console.log('#722 compact box model ' + JSON.stringify(box));
+          check(box.controlHeight >= 48 && box.controlHeight <= 56,
+            `#722 empty compact composer is 48–56 CSS px at 390/text100 (${JSON.stringify(box)})`);
+          await fill(page, ROOT_EDITOR, 'Dòng một\nDòng hai\nDòng ba');
+          const grown = await page.eval(`${q(ROOT_EDITOR)}.closest('.vk-ui-field__control').getBoundingClientRect().height`);
+          await fill(page, ROOT_EDITOR, Array.from({length: 20}, (_, i) => 'Dòng ' + (i + 1)).join('\n'));
+          const stress = await page.eval(`(() => { const e = ${q(ROOT_EDITOR)}, s = getComputedStyle(e); return {
+            field: e.getBoundingClientRect().height, max: parseFloat(s.maxHeight), scroll: e.scrollHeight,
+            text: e.value, overflow: document.documentElement.scrollWidth > innerWidth + 1 }; })()`);
+          check(grown > box.controlHeight && stress.field <= stress.max + 1 && stress.scroll > stress.field &&
+            stress.text.split('\n').length === 20 && !stress.overflow,
+            `#722 composer grows, caps and retains multiline text (${JSON.stringify({grown, stress})})`);
+          await fill(page, ROOT_EDITOR, '');
+          await page.eval(`${q(ROOT_EDITOR)}.blur()`);
+        }
         check(await page.eval("!document.querySelector('meta[name=vink-local-discussion-fixture], #discussion-refresh, #own-comments') && document.documentElement.scrollWidth <= innerWidth + 1"),
           `#328 guest discussion fits ${width} × ${height} in ${theme} at ${scale}%`);
         await page.capture(`328-discussion-guest-${width}-${theme}-${scale}`, {
@@ -163,6 +252,17 @@ export async function contextualReaderAuth(owner, { args, check, openPage, seen 
     await page.eval("delete document.documentElement.dataset.theme; document.documentElement.style.fontSize = ''");
     await page.viewport(1280, 844);
     await page.send('Page.bringToFront');
+
+    const workWrite = captureRequest(page, 'PUT', `/api/v1/works/${WORK}/endorsement/me`);
+    await page.waitFor(`${q('#endorse-work')}?.dataset.state === 'enabled'`, 'guest work endorsement intent');
+    await page.click('#endorse-work');
+    await page.waitFor(`${isOpen} && ${active('reader-auth-close')}`, 'work endorsement opens auth');
+    check(await page.eval(`${q('#reader-auth-title')}.textContent === 'Đăng nhập để Thấm' && !document.body.textContent.includes('Cần đăng nhập để Thấm.')`), '#722 Thấm uses contextual auth without a permanent reminder');
+    await page.capture('722-tham-auth-1280', {boundary:'real-auth-reader-guest'});
+    await page.key('Escape');
+    await page.waitFor(`!${isOpen} && ${active('endorse-work')}`, 'work endorsement returns focus');
+    check(workWrite.count() === 0, '#722 guest Thấm never sends a write');
+    workWrite.close();
 
     const saveWrite = captureRequest(page, 'PUT', '/api/v1/me/saved-works/' + WORK);
     await page.waitFor(`${q('#save-work')}?.getAttribute('aria-disabled') !== 'true' && ${q('#save-work')}`, 'guest can open Auth from Lưu');
@@ -437,7 +537,10 @@ export async function contextualReaderAuth(owner, { args, check, openPage, seen 
     await page.waitFor(`${standing('needs_principal')} && ${enabled(REPLY_SEND)} && ${q(REPLY_SEND)}.textContent.trim() === 'Gửi'`, 'reconciled unbound session from a late real answer');
     const lateFacts = await page.eval(`({
       open: ${isOpen}, form: !!${q('#sign-in-digits')}, focus: document.activeElement?.id,
-      private: !!${q('#own-comments')}, scroll: scrollY, preserved: ${preserved(REPLY_EDITOR, 'readerAuthReply', REPLY_TEXT)}
+      private: !!${q('#own-comments')}, scroll: scrollY, preserved: ${preserved(REPLY_EDITOR, 'readerAuthReply', REPLY_TEXT)},
+      beforeScroll: window.readerAuthReply.y, same: ${q(REPLY_EDITOR)} === window.readerAuthReply.e,
+      selection: [${q(REPLY_EDITOR)}.selectionStart, ${q(REPLY_EDITOR)}.selectionEnd, ${q(REPLY_EDITOR)}.selectionDirection],
+      textMatches: ${q(REPLY_EDITOR)}.value === ${JSON.stringify(REPLY_TEXT)}
     })`);
     check(confirmations.count() === 2 && comments.count() === 0 && !lateFacts.open && !lateFacts.form &&
       lateFacts.focus === REPLY_EDITOR.slice(1) && !lateFacts.private && lateFacts.preserved,

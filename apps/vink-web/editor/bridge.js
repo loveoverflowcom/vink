@@ -37,3 +37,8 @@ export const applyHeading = (handle, level) => ready().applyHeading(handle, leve
 export const applyInlineFormat = (handle, kind) => ready().applyInlineFormat(handle, kind);
 export const jumpToHeading = (handle, from, generation) =>
   ready().jumpToHeading(handle, from, generation);
+
+export const applyNativeCommentFormat = (field, kind) => ready().applyNativeCommentFormat(field, kind);
+
+export const getCommentFormatState = (handle) => ready().getCommentFormatState(handle);
+export const getNativeCommentFormatState = (field) => ready().getNativeCommentFormatState(field);

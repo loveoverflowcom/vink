@@ -155,6 +155,7 @@ struct TextProps {
     max_length: Option<u32>,
     on_focus: Option<Callback<()>>,
     revealed: Signal<bool>,
+    area_ref: Option<NodeRef<leptos::html::Textarea>>,
 }
 
 /// The native text control. The DOM value is written only when the caller's value changes (a
@@ -180,13 +181,16 @@ fn text_control(control: TextControl, p: TextProps, node: NodeRef<leptos::html::
     let readonly = move || mode.get() == FieldMode::ReadOnly;
     let disabled = move || mode.get() == FieldMode::Disabled;
     let on_submit = p.on_submit;
+    let area_ref = p.area_ref.unwrap_or_default();
     match control {
         TextControl::Area { rows, grow } => view! {
             <textarea
+                node_ref=area_ref
                 id=p.id
                 class="vk-ui-input vk-ui-input--area"
                 class=("[field-sizing:content]", grow)
-                class=("min-h-[3lh]", grow)
+                class=("min-h-[3lh]", grow && rows > 1)
+                class=("min-h-[1lh]", grow && rows == 1)
                 class=("max-h-[8lh]", grow)
                 rows=rows
                 prop:value=move || value.get()
@@ -283,6 +287,7 @@ fn text_field(
     reveal_password: bool,
     leading: Option<IconName>,
     description_id: Option<String>,
+    area_ref: Option<NodeRef<leptos::html::Textarea>>,
 ) -> impl IntoView {
     let invalid = Signal::derive(move || present(error.get()).is_some());
     let help = Signal::derive(move || {
@@ -333,6 +338,7 @@ fn text_field(
         max_length,
         on_focus,
         revealed: Signal::derive(move || reveal() && revealed.get()),
+        area_ref,
     };
     let search = control == TextControl::Search;
     let clear = move || {
@@ -464,6 +470,7 @@ pub fn TextField(
         reveal_password,
         leading,
         None,
+        None,
     )
 }
 
@@ -480,13 +487,16 @@ pub fn TextArea(
     #[prop(optional, into)] mode: Signal<FieldMode>,
     #[prop(optional)] variant: FieldVariant,
     #[prop(default = 4)] rows: u16,
-    /// Fit the content between three and eight line heights where field sizing is supported.
+    /// Fit content up to eight line heights; a one-row field starts at one line, otherwise three.
     #[prop(optional)]
     grow: bool,
     #[prop(optional, into)] placeholder: Option<String>,
     /// An existing context element, read before inline help and errors.
     #[prop(optional_no_strip)]
     described_by: Option<String>,
+    /// Optional native-node reference for owners that restore focus or selection.
+    #[prop(optional)]
+    textarea_ref: Option<NodeRef<leptos::html::Textarea>>,
 ) -> impl IntoView {
     text_field(
         TextControl::Area { rows, grow },
@@ -509,6 +519,7 @@ pub fn TextArea(
         false,
         None,
         described_by,
+        textarea_ref,
     )
 }
 
@@ -582,6 +593,7 @@ pub fn SearchField(
         false,
         None,
         None,
+        None,
     )
     .into_any()
 }
@@ -625,6 +637,7 @@ fn search_bar(
         max_length: None,
         on_focus: None,
         revealed: Signal::default(),
+        area_ref: None,
     };
     let clear = Callback::new(move |()| {
         on_input.run(TextInput {
