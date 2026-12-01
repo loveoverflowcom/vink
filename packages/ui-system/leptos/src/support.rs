@@ -117,9 +117,9 @@ pub fn PlainTooltip(
                     show();
                     #[cfg(target_arch = "wasm32")]
                     request_animation_frame(move || {
-                        if state.get_untracked() {
-                            touched.set(false);
-                            dismissed.set(true);
+                        if state.try_get_untracked().unwrap_or(false) {
+                            touched.try_set(false);
+                            dismissed.try_set(true);
                             action.run(());
                         }
                     });
