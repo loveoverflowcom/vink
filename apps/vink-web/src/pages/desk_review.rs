@@ -970,7 +970,11 @@ fn revision_review(
                 view! { <p>"Bản này hiện chưa công khai."</p> }
             }}
             {reason.map(|text| view! { <div class="vk-notif-decision__reason vk-review-message">
-                <h4 class="vk-ui-heading">"Lời nhắn kiểm duyệt"</h4>
+                {if exact {
+                    view! { <h2 class="vk-ui-heading">"Lời nhắn kiểm duyệt"</h2> }.into_any()
+                } else {
+                    view! { <h4 class="vk-ui-heading">"Lời nhắn kiểm duyệt"</h4> }.into_any()
+                }}
                 <p class="wrap-anywhere">{text}</p>
             </div> })}
             {move || display_appeal.get().map(appeal_summary)}

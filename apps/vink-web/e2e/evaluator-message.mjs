@@ -42,6 +42,26 @@ async function stop(child) {
   try { await end; } finally { clearTimeout(timer); }
 }
 
+async function reviewHeadings(page, exact) {
+  const tags = await page.eval(`(() => ({title:document.querySelector('#desk-review-content article > .vk-ui-heading')?.tagName, message:document.querySelector('.vk-review-message > .vk-ui-heading')?.tagName}))()`);
+  const {nodes} = await page.send('Accessibility.getFullAXTree');
+  const heading = nodes.find(node => !node.ignored && node.role?.value === 'heading' && node.name?.value === 'Lời nhắn kiểm duyệt');
+  const level = heading?.properties?.find(property => property.name === 'level')?.value?.value;
+  console.log(`  heading outline ${exact ? 'exact' : 'Desk'}: ${JSON.stringify({tags, level})}`);
+  assert.deepEqual(tags, exact ? {title:'H1', message:'H2'} : {title:'H3', message:'H4'});
+  assert.equal(level, exact ? 2 : 4, 'message heading level reaches Chrome accessibility tree');
+  if (exact) {
+    const typography = await page.eval(`(() => {
+      const current=document.querySelector('.vk-review-message > .vk-ui-heading');
+      const original=document.createElement('h4'); original.className=current.className; original.textContent=current.textContent;
+      current.parentElement.append(original);
+      const style=element => { const s=getComputedStyle(element); return [s.fontFamily,s.fontSize,s.fontWeight,s.lineHeight]; };
+      const result={current:style(current),original:style(original)}; original.remove(); return result;
+    })()`);
+    assert.deepEqual(typography.current, typography.original, 'exact h2 retains the previous h4 typography');
+  }
+}
+
 async function reflow(page, message) {
   for (const theme of ['light','dark']) for (const width of [320,390,834,1440]) for (const scale of [100,150,200]) {
     await page.viewport(width, 900);
@@ -161,6 +181,7 @@ export async function evaluatorMessage(page, args, openPage) {
       await page.eval(`document.querySelector('${trigger}').focus()`);
       await page.key('Enter');
       await page.waitFor(`document.querySelector('#desk-review-content')?.innerText.includes(${JSON.stringify(message)})`, 'private Desk message');
+      await reviewHeadings(page, false);
       assert.equal(await page.eval(`Boolean(document.querySelector('#desk-review-content details'))`), false, 'one decision has no empty history disclosure');
       assert.ok((await page.eval(`document.querySelector('#desk-review-content').innerText`)).includes('Quyết định lúc'), 'decision timestamp is labelled truthfully');
       await page.capture(`evaluator-${outcome}-desk`);
@@ -180,6 +201,7 @@ export async function evaluatorMessage(page, args, openPage) {
       await page.eval(`document.querySelector(${JSON.stringify(link)}).focus()`);
       await page.key('Enter');
       await page.waitFor(`document.querySelector('.vk-notif-decision__reason p')?.innerText === ${JSON.stringify(message)}`, 'exact decision message');
+      await reviewHeadings(page, true);
       await page.capture(`evaluator-${outcome}-detail`);
       const {nodes} = await page.send('Accessibility.getFullAXTree');
       assert.ok(nodes.some(n => !n.ignored && n.name?.value === message), 'message in Chrome accessibility tree');
