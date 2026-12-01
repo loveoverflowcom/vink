@@ -43,6 +43,14 @@ pub fn DeskIndex() -> impl IntoView {
     super::ResponseStatus::capture().set_no_store();
     let session = crate::account::Session::current();
     let review_target = desk_review::use_review_target();
+    #[cfg(feature = "browser")]
+    Effect::new(move |previous: Option<bool>| {
+        let exact = review_target.with(|target| desk_review::exact_target(target).is_some());
+        if previous == Some(true) && !exact {
+            super::focus_recovery("desk-title");
+        }
+        exact
+    });
     view! {
         <Title text="Bàn viết — Vink" />
         <Meta name="robots" content="noindex" />

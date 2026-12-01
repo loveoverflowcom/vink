@@ -190,6 +190,7 @@ export async function reviewWithdrawnPage(page, { args, check, openPage, capture
   check(deniedReview.status === 404 && deniedReview.cache === 'no-store', 'the staff account cannot read the private author review');
   await page.goto(`${author.base}${historicalPath}`);
   await page.waitFor(`document.querySelector('#desk-review-content')?.innerText.includes('Quyết định trước đây')`, 'an exact historical decision opens without looking up a Desk row');
+  await page.waitFor(`document.activeElement?.id === 'desk-decision-back'`, 'exact decision places focus on its back link');
   check(await page.eval(`document.querySelector('#desk-review-content').innerText.includes('Cần xem lại chính sách')
     && document.querySelector('#desk-review-content').innerText.includes('Quản trị viên đảo quyết định')
     && !document.querySelector('[id^="file-appeal"]')`), 'history renders the old reason and resolved appeal, without a new action');
@@ -226,6 +227,10 @@ export async function reviewWithdrawnPage(page, { args, check, openPage, capture
   await page.send('Emulation.setTouchEmulationEnabled', {enabled:false});
   check((await page.eval(`performance.getEntriesByType('resource').filter(r => new URL(r.name).pathname.endsWith('/publication/review')).length`)) === historyRequests,
     '#706 expanding and collapsing history makes no review request');
+  await page.eval(`document.querySelector('#desk-decision-back').focus()`);
+  await page.key('Enter');
+  await page.waitFor(`location.pathname === '/ban-viet' && !location.search && !document.querySelector('#desk-decision-back')`, 'exact decision back link returns to Desk');
+  await page.waitFor(`document.activeElement?.id === 'desk-title'`, '#706 keyboard return from exact decision focuses the Desk heading');
   await page.goto(`${admin.base}${historicalPath}`);
   await page.waitFor(`document.querySelector('#desk-review-content')?.innerText.includes('Không mở được tác phẩm')`, 'the same link cannot display another author’s decision');
   check(await page.eval(`!document.querySelector('#desk-review-content').textContent.includes('Cần xem lại chính sách')`), 'the denied detail shows no reason');
