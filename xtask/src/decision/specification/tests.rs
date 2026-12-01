@@ -163,3 +163,26 @@ fn an_unsigned_reading_is_bound_to_the_reviewed_payload() {
             .contains("digest mismatch")
     );
 }
+
+#[test]
+fn a_manifest_mention_is_a_whole_crate_name_including_aliases() {
+    let own = "[package]\nname = \"vink-web-auth\"\n[dependencies]\nserde.workspace = true\n";
+    assert!(
+        !mentions(own, "vink-web"),
+        "the owner's own longer name is not a dependency"
+    );
+    for manifest in [
+        "[dependencies]\nvink-web = { path = \"../../apps/vink-web\" }\n",
+        "[dependencies]\nweb = { package = \"vink-web\", path = \"x\" }\n",
+        "[dev-dependencies]\nvink-web = { path = \"x\", optional = true }\n",
+        "[target.'cfg(target_arch = \"wasm32\")'.dependencies]\nleptos = \"0.8\"\n",
+    ] {
+        let name = if manifest.contains("leptos") {
+            "leptos"
+        } else {
+            "vink-web"
+        };
+        assert!(mentions(manifest, name), "{manifest}");
+    }
+    assert!(!mentions("leptos_meta = \"0.8\"", "leptos"));
+}

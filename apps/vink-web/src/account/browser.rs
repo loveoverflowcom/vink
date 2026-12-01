@@ -1,31 +1,17 @@
 use std::cell::RefCell;
 
 use leptos::{prelude::*, task::spawn_local};
-use wasm_bindgen::{JsCast, JsValue, closure::Closure};
+use vink_web_auth::browser::{self as auth, TabChannel};
 
 use super::{Command, Reply, Session, flow::Operation};
 use crate::api;
-use crate::contract::SessionStateKind as Kind;
-use crate::session::{AuthError, Millis, Observation, SessionOwner, SessionRead, Standing};
-
-const CHANNEL: &str = "vink-session";
-
-struct Broadcast {
-    channel: web_sys::BroadcastChannel,
-    _heard: Closure<dyn FnMut(web_sys::MessageEvent)>,
-}
-
-impl Drop for Broadcast {
-    fn drop(&mut self) {
-        self.channel.set_onmessage(None);
-        self.channel.close();
-    }
-}
+use crate::contract::{CurrentAccount, SessionStateKind as Kind};
+use crate::session::{AUTH, AuthError, Millis, Observation, SessionOwner, Standing};
 
 thread_local! {
     // The sender is also the receiver; BroadcastChannel excludes the source object, not all
     // objects in the source tab. Creating a second channel would echo into this tab.
-    static BROADCAST: RefCell<Option<Broadcast>> = const { RefCell::new(None) };
+    static BROADCAST: RefCell<Option<TabChannel>> = const { RefCell::new(None) };
 }
 
 pub(super) fn now() -> Millis {
@@ -35,23 +21,19 @@ pub(super) fn now() -> Millis {
 pub(super) fn watch(session: Session) {
     let focus = window_event_listener(leptos::ev::focus, move |_| refresh(session));
     on_cleanup(move || focus.remove());
-    api::on_unauthenticated(move || {
+    // Business requests report only authority refusals (401, suspension, disabled account).
+    let feedback = auth::on_session_refusal(move || {
         session.owner.update(SessionOwner::recheck_appearance);
         refresh(session);
     });
-    if let Ok(channel) = web_sys::BroadcastChannel::new(CHANNEL) {
-        let heard = Closure::<dyn FnMut(web_sys::MessageEvent)>::new(move |_| {
-            session.auth.update(|gate| gate.invalidate(true));
-            session.note_cookie_change();
-            refresh(session);
-        });
-        channel.set_onmessage(Some(heard.as_ref().unchecked_ref()));
-        BROADCAST.with_borrow_mut(|value| {
-            *value = Some(Broadcast {
-                channel,
-                _heard: heard,
-            })
-        });
+    on_cleanup(move || drop(feedback));
+    let heard = move || {
+        session.auth.update(|gate| gate.invalidate(true));
+        session.note_cookie_change();
+        refresh(session);
+    };
+    if let Some(channel) = TabChannel::open(AUTH.channel, heard) {
+        BROADCAST.with_borrow_mut(|value| *value = Some(channel));
         on_cleanup(|| {
             BROADCAST.with_borrow_mut(|value| {
                 value.take();
@@ -67,34 +49,10 @@ pub(super) fn watch(session: Session) {
 
 fn announce() {
     BROADCAST.with_borrow(|broadcast| {
-        if let Some(broadcast) = broadcast {
-            let _ = broadcast
-                .channel
-                .post_message(&JsValue::from_str("changed"));
+        if let Some(channel) = broadcast {
+            channel.announce();
         }
     });
-}
-
-async fn observe() -> Observation {
-    // One read normally settles the check: the answer carries the account (#492). Without it,
-    // the account is a second read and the cookie can change between the two. A profile from
-    // another principal is never combined with the first answer; another round can establish
-    // the new standing.
-    for _ in 0..2 {
-        let Ok(answer) = api::session_state().await else {
-            return Observation::Unavailable;
-        };
-        let id = match SessionRead::from_answer(answer) {
-            SessionRead::Settled(observation) => return observation,
-            SessionRead::ReadAccount(id) => id,
-        };
-        match api::current_account().await {
-            Ok(account) if account.principal_id == id => return Observation::Active(account),
-            Ok(_) | Err(AuthError::Unauthenticated) => {}
-            Err(_) => return Observation::Unavailable,
-        }
-    }
-    Observation::Unavailable
 }
 
 pub(super) fn refresh(session: Session) {
@@ -103,7 +61,8 @@ pub(super) fn refresh(session: Session) {
     };
     session.checking.set(true);
     spawn_local(async move {
-        let observation = observe().await;
+        // One GET normally settles facts and account together; see `auth::observe`.
+        let observation: Observation = auth::observe::<CurrentAccount>().await;
         let confirmed = observation != Observation::Unavailable;
         let changed = session
             .owner
@@ -145,7 +104,7 @@ fn accepted_session(state: crate::contract::SessionState) -> Result<Reply, AuthE
 
 async fn send(command: Command) -> Result<Reply, AuthError> {
     match command {
-        Command::Login(input) => accepted_session(api::login_password(input).await?),
+        Command::Login(input) => accepted_session(auth::login_password(&input).await?),
         Command::Register(input) => accepted_session(api::register_password(input).await?),
         Command::RequestEmailCode(email) => {
             challenge_expiry(api::request_sign_in_code(email).await?)
@@ -193,7 +152,7 @@ async fn send(command: Command) -> Result<Reply, AuthError> {
             .await?;
             Ok(Reply::Deletion(result.state))
         }
-        Command::SignOut => api::sign_out().await.map(|()| Reply::Done),
+        Command::SignOut => auth::sign_out().await.map(|()| Reply::Done),
     }
 }
 

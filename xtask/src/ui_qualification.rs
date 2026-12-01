@@ -157,9 +157,16 @@ pub fn check(root: &Path, problems: &mut Vec<String>) {
             "vink-web",
             "sqlx",
         ] {
+            // A whole dependency key: `vink-web = …` or `vink-web.workspace`, never the
+            // lawful `vink-web-auth` (#733).
+            let key = |line: &str| {
+                line.strip_prefix(forbidden).is_some_and(|rest| {
+                    !rest.starts_with(|c: char| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+                })
+            };
             if read(manifest).lines().any(|l| {
                 !l.trim_start().starts_with('#')
-                    && (l.trim_start().starts_with(forbidden)
+                    && (key(l.trim_start())
                         || forbidden.starts_with("project(") && l.contains(forbidden))
             }) {
                 problems.push(format!("{manifest}: production dependency on {forbidden}"));
@@ -1017,7 +1024,7 @@ pub fn Unregistered() -> impl IntoView {
         std::fs::write(root.join(COVERAGE), r#"{"format":1,"components":[{"renderer":"leptos","source":"missing.rs","symbol":"Stale","entry":"missing"}]}"#).unwrap();
         std::fs::write(
             root.join("apps/vink-web/Cargo.toml"),
-            "[dependencies]\nvink-ui-preview = { path = \"preview\" }\n",
+            "[dependencies]\nvink-ui-preview = { path = \"preview\" }\nvink-web-auth = { path = \"auth\" }\n",
         )
         .unwrap();
         let mut problems = Vec::new();
@@ -1063,6 +1070,12 @@ pub fn Unregistered() -> impl IntoView {
             problems
                 .iter()
                 .any(|p| p.contains("production dependency on vink-ui-preview"))
+        );
+        // The headless auth package is a lawful dependency, not a prefix match of vink-web.
+        assert!(
+            !problems
+                .iter()
+                .any(|p| p.contains("production dependency on vink-web"))
         );
     }
 

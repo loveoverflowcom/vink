@@ -64,6 +64,24 @@ pub fn check(root: &Path) -> Result<(), String> {
             ],
         ),
         ("Intl", &["-p", "vink-intl", "--target", "all"]),
+        // #733: the headless auth package stays below every UI, product and service crate.
+        // The featureless core, the browser build and every optional edge on every target.
+        ("Web auth core", &["-p", "vink-web-auth"]),
+        (
+            "Web auth browser",
+            &[
+                "-p",
+                "vink-web-auth",
+                "-F",
+                "browser",
+                "--target",
+                "wasm32-unknown-unknown",
+            ],
+        ),
+        (
+            "Web auth all features",
+            &["-p", "vink-web-auth", "--all-features", "--target", "all"],
+        ),
         ("API only", &["-p", "vink-app", "--no-default-features"]),
         ("App default", &["-p", "vink-app"]),
     ] {
@@ -93,6 +111,10 @@ pub fn check(root: &Path) -> Result<(), String> {
         if label == "Intl" {
             intl_graph(&String::from_utf8_lossy(&output.stdout))?;
         }
+        if label.starts_with("Web auth") {
+            web_auth_graph(&String::from_utf8_lossy(&output.stdout))
+                .map_err(|error| format!("{label}: {error}"))?;
+        }
         if label.starts_with("Web ") {
             scripts::roots(
                 root,
@@ -120,6 +142,29 @@ fn intl_graph(tree: &str) -> Result<(), String> {
         {
             return Err(format!("vink-intl normal graph contains {package}"));
         }
+    }
+    Ok(())
+}
+
+/// The auth package may reach serde and browser bindings, never a renderer, another Vink
+/// crate (Web, UI, patterns, App, Identity, notifications) or a server framework. Resolved names
+/// catch aliases and transitive edges; `cargo tree` prints a lawful `leptos` only for others.
+fn web_auth_graph(tree: &str) -> Result<(), String> {
+    for package in tree
+        .lines()
+        .filter_map(|line| line.split_whitespace().next())
+    {
+        if (package.starts_with("vink-") && package != "vink-web-auth")
+            || package == "leptos"
+            || package.starts_with("leptos_")
+            || package.starts_with("leptos-")
+            || matches!(package, "sqlx" | "axum" | "tower" | "tower-http")
+        {
+            return Err(format!("vink-web-auth graph contains {package}"));
+        }
+    }
+    if !tree.lines().any(|line| line.starts_with("vink-web-auth ")) {
+        return Err("vink-web-auth graph has no root".into());
     }
     Ok(())
 }
@@ -234,6 +279,36 @@ mod tests {
         ] {
             assert!(intl_graph(&format!("vink-intl v0.1\n{owner} v0.1")).is_err());
         }
+    }
+
+    #[test]
+    fn web_auth_rejects_direct_optional_and_transitive_ui_or_service_edges() {
+        let lawful =
+            "vink-web-auth v0.1.0 (/w/packages/web-auth)\nserde v1.0\ngloo-net v0.7\nweb-sys v0.3";
+        assert!(web_auth_graph(lawful).is_ok());
+        // Direct, optional (exposed by --all-features), aliased or transitive: cargo tree
+        // prints the resolved package name, so each surfaces as a line of the graph.
+        for owner in [
+            "leptos v0.8.22",
+            "leptos_router v0.8.17",
+            "vink-ui v0.1.0 (/w/packages/ui-system/leptos)",
+            "vink-patterns v0.1.0 (/w/packages/ui-system/patterns/leptos)",
+            "vink-web v0.1.0 (/w/apps/vink-web)",
+            "vink-app v0.1.0 (/w/services/vink-app)",
+            "vink-identity v0.1.0 (/w/services/vink-identity)",
+            "sqlx v0.9.0",
+        ] {
+            assert!(
+                web_auth_graph(&format!("{lawful}\n{owner}")).is_err(),
+                "{owner}"
+            );
+        }
+        assert!(
+            web_auth_graph("serde v1.0").is_err(),
+            "a tree without its root"
+        );
+        // Product's graph may contain Leptos; this guard is rooted at the auth package only.
+        assert!(intl_graph("vink-intl v0.1\ntime v0.3").is_ok());
     }
 
     #[test]

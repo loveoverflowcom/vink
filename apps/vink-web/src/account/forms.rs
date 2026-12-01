@@ -17,7 +17,7 @@ use vink_ui::{
 use super::{Command, ReaderPresentation, Reply, Session, flow::Operation};
 use crate::{
     contract::PasswordCredentials,
-    session::{AuthError, Millis},
+    session::{AuthCopy, AuthError, Millis},
 };
 
 fn use_clock() -> ReadSignal<Millis> {

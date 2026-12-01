@@ -864,6 +864,20 @@ mod tests {
                 .unwrap(),
             ),
             (
+                // Same principal, presented credential: Web fences private reads on the scope.
+                "auth.session.active_account_notifications.json",
+                serde_json::to_value(SessionState {
+                    state: SessionStateKind::Active,
+                    principal_id: Some("11111111-1111-4111-8111-111111111111".into()),
+                    account: Some(CurrentAccount {
+                        notification_scope: Some("Sk0yXVvhXl4tW0kQ2c8n1g".into()),
+                        principal_id: "11111111-1111-4111-8111-111111111111".into(),
+                        display_name: "An Nhiên".into(),
+                    }),
+                })
+                .unwrap(),
+            ),
+            (
                 "auth.session.account.json",
                 serde_json::to_value(CurrentAccount {
                     notification_scope: None,

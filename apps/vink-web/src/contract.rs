@@ -739,25 +739,10 @@ pub struct CurrentAccount {
     pub notification_scope: Option<String>,
 }
 
-/// The server's decision about a presented or newly issued session. Never a credential.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct SessionState {
-    pub state: SessionStateKind,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub principal_id: Option<String>,
-    /// `GET /auth/session`: the active account from the same answer (#492), when readable.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub account: Option<CurrentAccount>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum SessionStateKind {
-    Anonymous,
-    NeedsPrincipal,
-    Suspended,
-    Active,
-}
+/// The server's decision about a presented or newly issued session, decoded by the auth
+/// package with Product's [`CurrentAccount`] as the projection from the same answer (#733).
+pub type SessionState = vink_web_auth::SessionAnswer<CurrentAccount>;
+pub use vink_web_auth::SessionStateKind;
 
 #[derive(Serialize)]
 #[cfg_attr(test, derive(Deserialize))]
@@ -779,12 +764,8 @@ pub struct CompleteSignInRequest {
 }
 
 // Request DTOs deliberately have no Debug representation or browser storage consumer.
-#[derive(Serialize)]
-#[cfg_attr(test, derive(Deserialize))]
-pub struct PasswordCredentials {
-    pub username: String,
-    pub password: String,
-}
+// Login input is owned by the auth package; registration still embeds it.
+pub use vink_web_auth::PasswordCredentials;
 
 #[derive(Serialize)]
 #[cfg_attr(test, derive(Deserialize))]
@@ -1456,6 +1437,16 @@ mod tests {
         assert_eq!(
             with_account.account.map(|account| account.principal_id),
             with_account.principal_id
+        );
+        // The package envelope and Product's projection decode the same service-owned answer;
+        // the projection's notification scope is the opaque same-principal fence (#733).
+        let scoped: SessionState = round_trip("auth.session.active_account_notifications.json");
+        let account = scoped.account.as_ref().unwrap();
+        assert_eq!(Some(&account.principal_id), scoped.principal_id.as_ref());
+        assert!(account.notification_scope.is_some());
+        assert_eq!(
+            vink_web_auth::Projection::private_fence(account),
+            account.notification_scope.as_deref()
         );
         let _: StartSignInRequest = round_trip("auth.challenge.request.json");
         let sent: ChallengeSent = round_trip("auth.challenge.response.json");

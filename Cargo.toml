@@ -9,6 +9,7 @@ members = [
     "packages/ui-system/leptos",
     "packages/ui-system/patterns/leptos",
     "packages/vink-intl",
+    "packages/web-auth",
     "packages/work-view-policy",
     "services/vink-app",
     "services/vink-identity",
