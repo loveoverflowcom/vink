@@ -1,0 +1,23 @@
+version = 1
+id = "O-13"
+revision = 2
+
+[base]
+revision = 1
+sha256 = "da1b54de3d455a9f5db5060c8c79517be2e16d2f10a5b9b98ddd0106cf020d0a"
+
+[content]
+kind = "product"
+domain = "hashtags"
+title = "Giới hạn hashtag mỗi bài"
+resolution = """
+Disposition: câu hỏi không còn đối tượng khi USER-11@r2 có hiệu lực. Không có hashtag được index nên không có trần hashtag; # trong bài là chữ thường của tác giả, không bị cắt, đếm hay từ chối khi gửi. Các trần hiện hành của phân loại: tác giả 0–1 dạng bài và 0–3 chủ đề gốc (Q05/Q16); một lần AI thành công 0–5 chủ đề con khác nhau sau canonical hóa (Q06); Admin không bị trần năm, mỗi lệnh một ID, danh sách trả về có giới hạn (Q17).
+Khi revision này còn PENDING, O-13@r1 vẫn là current với trạng thái OPEN; không triển khai trần hashtag.
+"""
+rationale = "Epic #734 (Q01) bỏ hashtag tự do nên mô hình nền 10 hashtag/bài của O-13@r1 không còn chỗ áp dụng. Ghi disposition bằng revision mới thay vì sửa bundle nhập để giữ byte, digest và pin của PRODUCT-DECISIONS-20261110."
+requires = ["USER-11@r2"]
+related_ids = [
+    "HTG-06",
+    "TAG-FR-02",
+    "TAG-FR-13",
+]

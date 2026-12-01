@@ -70,19 +70,19 @@ Requirement ID và D-ID có thể liên quan nhiều bản ghi. Chúng vẫn tra
 | USER-08 | PRODUCT_CONFIRMED | D-05, ACC-03 |
 | USER-09 | PRODUCT_CONFIRMED | D-10/16, WR-04 (hoãn), COL-01..06 |
 | USER-10 | DEFERRED | D-09, ED-02, vision §3 |
-| USER-11 | PRODUCT_CONFIRMED | D-15/17, HTG-01..06 |
+| USER-11 | PRODUCT_CONFIRMED (current r1); head r2 `PENDING` | D-15/17, HTG-01..06. r2 ghi Q01–Q25 của Epic #734 (catalog V2 thay hashtag); [Phân loại V2](../domains/discovery/taxonomy-v2.md) |
 | USER-12 | PRODUCT_CONFIRMED | D-14/18, RANK-01..04 |
 | USER-13 | PRODUCT_CONFIRMED | D-18, TOP-01..04 |
 | USER-14 | PRODUCT_CONFIRMED | D-19, MOD-09, INV-03 |
 | USER-15 | PRODUCT_CONFIRMED | D-08, COM-10, LVE-FR-04 |
-| PRODUCT-DECISIONS-20261110-CHOICE-01..04 | DESIGN_PROPOSED | Theo thứ tự sửa bình luận, điểm Đề xuất, cursor Top 100 và grammar hashtag |
+| PRODUCT-DECISIONS-20261110-CHOICE-01..04 | DESIGN_PROPOSED | Theo thứ tự sửa bình luận, điểm Đề xuất, cursor Top 100 và grammar hashtag. CHOICE-04 có head r2 `PENDING` rút grammar hashtag |
 | O-01/02 | OPEN (current r1) | Membership và thứ tự, COL-05/06. Q1/Q2 đã chốt theo #693; head r2 chờ signoff. |
 | O-03@r2, O-05@r2 | PRODUCT_CONFIRMED (§7.2) | Không ghi mới trên trang ẩn/thay thế; xóa từ trang ẩn sau khi từng công khai giữ bình luận, PUB-04/05/07, COM-11 |
 | O-04/08/09/10 | OPEN | Bình luận chờ, purge, dữ liệu trang thay thế và khôi phục, PUB-03/04/05 |
 | O-06/07 | OPEN | “Hữu ích” theo revision bình luận và vote dùng cho ranking, LVE-FR-04/RANK-02 |
 | O-11 | OPEN | Khôi phục tài khoản, ACC-03 |
 | O-12@r2 | PRODUCT_CONFIRMED (signoff ủy quyền 11/11) | Mật khẩu 10–128 ký tự sau NFKC, mỗi code point một ký tự; username giữ ACC-03 |
-| O-13/14 | OPEN | Giới hạn hashtag và tham số xếp hạng, HTG-06/RANK-01/04 |
+| O-13/14 | OPEN | Giới hạn hashtag và tham số xếp hạng, HTG-06/RANK-01/04. O-13 có head r2 `PENDING`: không còn trần hashtag |
 | O-15@r2 | OPEN (đóng một phần ở §7.2) | Quyết định moderator phản đối được, kết luận admin là cấp cuối; phần còn mở là phản đối quyết định trực tiếp của admin, MOD-10 |
 | O-16 | OPEN | Hủy bản sửa chờ duyệt, COM-10 |
 | ADM-01..05, ADM-09/10 | PRODUCT_CONFIRMED (§7.1) | Admin tổng và grant, nhận ca, can thiệp, phản đối, dừng tự động, điều tra riêng, mặc định; MOD-09..15 |
@@ -141,9 +141,9 @@ proposal hay signoff nào.
 | D-12 | `migrate_decision` | `D-12@r1` (`DESIGN_PROPOSED`, “Cần chốt policy + spike”), `requires` USER-07, ADM-07, ADM-08 | Câu “Còn `OPEN`: retention/purge, quyền ghi trên tombstone” không nhập: quyền ghi đã chốt ở `O-03@r2`, còn purge ở `O-08`. Mặc định thu hồi ở §5 sổ là `keep_spec` |
 | D-13 | `migrate_decision` | `D-13@r1` (`PRODUCT_CONFIRMED`) | — |
 | D-14 | `migrate_decision` | `D-14@r1` (`DESIGN_PROPOSED`) cùng các LVE CHOICE | Mô tả store/HTTP #81 nằm ở `LVE-PR-02-03-CHOICE-*`. Đầu vào xếp hạng 10/11 thuộc USER-12/13, O-06/07. Câu “Ranking/icon/UI còn OPEN” không nhập vì CHOICE-07 cần rà |
-| D-15 | `migrate_decision` | `D-15@r1` (`DESIGN_PROPOSED`) cùng `TAG-PR-01-CHOICE-01..03` | Lựa chọn #96–#99 là `pending_review`. Câu hashtag tách khỏi catalog thuộc USER-11 |
+| D-15 | `migrate_decision` | `D-15@r1` (`DESIGN_PROPOSED`) cùng `TAG-PR-01-CHOICE-01..03`; head `D-15@r2` `PENDING` (V2) | Lựa chọn #96–#99 là `pending_review`. Câu hashtag tách khỏi catalog thuộc USER-11 |
 | D-16 | `historical_alias` | `USER-09@r1`, `O-01`, `O-02` | Sổ ghi O-01/02 là `DESIGN_PROPOSED`, còn kho ghi `OPEN` từ lượt nhập 10/11. Giữ kho |
-| D-17 | `historical_alias` | `USER-11@r1`, `PRODUCT-DECISIONS-20261110-CHOICE-04` | — |
+| D-17 | `historical_alias` | `USER-11@r1`, `PRODUCT-DECISIONS-20261110-CHOICE-04` | Delta 01/12/2026 ở `USER-11@r2` (`PENDING`); D-17 vẫn là tên tra cứu lịch sử |
 | D-18 | `historical_alias` | `USER-12@r1`, `USER-13@r1`, CHOICE-02/03 của DecisionDelta, `O-14` | — |
 | D-19 | `historical_alias` | `USER-06@r1`, `USER-14@r1`, `ADM-01..10` | Core thuần và model là `keep_runtime_evidence` |
 
@@ -219,7 +219,8 @@ phẩm có thể thay bằng revision mới.
 | Cần chủ sản phẩm chốt khi làm auth | **O-11.** Luồng khôi phục và vai trò email | Đề xuất trong PRD là email đã xác minh làm kênh khôi phục tùy chọn. Cần chốt trước form Web username/mật khẩu; phân biệt với enrollment mật khẩu (#168) đã có trên tài khoản mã email hiện hữu |
 | Cần chủ sản phẩm chốt khi mở tombstone | **O-04/08/09/10, O-17.** Số phận bình luận đang chờ, purge, dữ liệu hiển thị, khôi phục, URL cũ sau khi bác bản đang đăng | Model và core đã có baseline. Cần chốt trước API/UI xóa và kiểm cache/excerpt, tombstone và discussion |
 | Cần signoff revision | **O-01/02.** Q1/Q2 đã chốt tại #693; r2 còn `PENDING`. | [Registry Collections](README.md#bộ-sưu-tập-cá-nhân) |
-| Cần chủ sản phẩm chốt khi mở tương ứng | **O-06/07/13/14/15/16/18/19.** Neo “Hữu ích” qua bản sửa, giới hạn hashtag, tham số Đề xuất, phản đối quyết định trực tiếp của admin, rút bản sửa đang chờ, thời hạn grant/điều tra, danh mục thông báo | Các model và cột đề xuất trong PRD có phương án để thử. Xem lại cả COM-10/CHOICE-01, RANK-04/O-14 và LVE-FR-04 khi chọn rule có hiệu lực |
+| Cần signoff revision | **USER-11@r2, D-15@r2, O-13@r2, CHOICE-04@r2.** Q01–Q25 của [Epic #734](https://github.com/loveoverflowcom/vink/issues/734); r1 vẫn current. | [Phân loại V2](../domains/discovery/taxonomy-v2.md#1-trạng-thái-theo-bốn-chiều) |
+| Cần chủ sản phẩm chốt khi mở tương ứng | **O-06/07/14/15/16/18/19.** Neo “Hữu ích” qua bản sửa, tham số Đề xuất, phản đối quyết định trực tiếp của admin, rút bản sửa đang chờ, thời hạn grant/điều tra, danh mục thông báo | Các model và cột đề xuất trong PRD có phương án để thử. Xem lại cả COM-10/CHOICE-01, RANK-04/O-14 và LVE-FR-04 khi chọn rule có hiệu lực |
 | Rà provenance | DecisionDelta ghi chủ sản phẩm đã xác nhận 15 mục ngày 10/11 và brief §7 ngày 11/11. Git object đã ghim là nguồn được nhập. Chat gốc và người ký chưa được truy vết độc lập | Dùng lại trạng thái đã ghi cho snapshot này. Khi nguồn gốc độc lập có thể truy cập, đối chiếu nếu phạm vi hoặc nội dung thay đổi |
 | Rà migration | Đợt 12/11 đã chuyển 27 lựa chọn phát triển (#96–#99, C1..C5 Auth, CHOICE-07, READ-01/02, DISC-WEB) qua `decision-dev-20261112.toml`. Còn `pending_review`: D-01, Quyết định 2 của sổ, CHOICE-06 của #73 và OPEN-R4 | Mọi thay đổi nghĩa cần proposal và signoff. Đổi trạng thái D-01 cần chọn cách ghi “ràng buộc đầu vào” |
 | Rà giới hạn kỹ thuật | V1 chỉ so xung đột có cấu trúc cho tập audience bài viết. Graph kiểm tồn tại/cycle cho dependency revision khai báo. Chưa có quan hệ `supersedes` giữa các ID: ADM-04 sửa luật của `USER-06`/`O-15` nhưng chỉ nối qua `MOD-10` | Khi cần, thêm quan hệ thay thế liên ID và kiểm xung đột liên miền. Trước đó, tra theo requirement ID (`query MOD-10`) để thấy mọi record hiện hành liên quan |

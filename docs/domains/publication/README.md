@@ -96,7 +96,7 @@ Audience **không phải** trạng thái xuất bản: tách khỏi nháp/chờ 
 
 ### PUB-04 · Xóa bài đã công khai
 
-Tác giả xóa bài **đang công khai**: bài rời Khám phá, tìm kiếm, hashtag, Đề xuất, Top 100, bài liên quan; người khác không đọc được nội dung; URL cũ mở trang thay thế “Nội dung đã được tác giả xoá”; bình luận hợp lệ đã có vẫn đọc được ở đó. **11/11/2026 (`O-05` đóng):** áp dụng cả khi xóa bài đang ở trang ẩn sau khi từng công khai (PUB-05/07); bài chưa từng công khai không để lại gì
+Tác giả xóa bài **đang công khai**: bài rời Khám phá, tìm kiếm, lọc theo chủ đề (hashtag trước 01/12/2026), Đề xuất, Top 100, bài liên quan; người khác không đọc được nội dung; URL cũ mở trang thay thế “Nội dung đã được tác giả xoá”; bình luận hợp lệ đã có vẫn đọc được ở đó. **11/11/2026 (`O-05` đóng):** áp dụng cả khi xóa bài đang ở trang ẩn sau khi từng công khai (PUB-05/07); bài chưa từng công khai không để lại gì
 
 - **Nghiệm thu** — Guest mở URL cũ: không tiêu đề/nội dung/preview; thấy bình luận đã duyệt, không thấy pending/rejected/removed của người khác. Không bình luận nào bị xóa theo bài
 - **Đề xuất UX và dữ liệu** — HTTP `200` kèm trang thay thế, `noindex`, `no-store`, như reader hiện hành và trang ẩn (thay đề xuất `410` cũ). Xác nhận bằng một hộp thoại nêu rõ không khôi phục được, không hỏi mật khẩu hay mã (O-10@r2). Lưu thời điểm xóa. Retention theo O-08: baseline không purge tự động; đề xuất dọn ngay khi khả thi, chậm nhất 30 ngày (O-08@r2). Hai revision còn `PENDING`
@@ -127,7 +127,7 @@ Gửi duyệt **theo phiên bản**. Tạo, lưu, sửa bài riêng tư không m
 Bài **đang công khai** chuyển “Chỉ mình tôi”: URL cũ chỉ hiện **“Nội dung đã được ẩn”** và bình luận đủ điều kiện; tiêu đề, thân bài, preview rút khỏi mọi đường đọc công khai, tìm kiếm, Khám phá, Đề xuất. Bài chưa từng công khai và dữ liệu `removed` có sẵn trả không tìm thấy. Công khai lại thay trang ẩn bằng bài; xóa từ trang ẩn để lại trang thay thế của PUB-04
 
 - **Nghiệm thu** — Guest mở URL cũ của bài đã ẩn: không tiêu đề/nội dung, thấy bình luận đã duyệt; người viết thấy thêm bình luận chờ/bị từ chối của mình. Ẩn rồi xóa: bình luận vẫn đọc được. Ẩn rồi công khai lại: bài trở lại
-- **Đề xuất UX và dữ liệu** — HTTP `200` kèm `noindex` cho trang ẩn (đề xuất); trang ẩn không hiện tên tác giả, thẻ, hashtag (như O-09)
+- **Đề xuất UX và dữ liệu** — HTTP `200` kèm `noindex` cho trang ẩn (đề xuất); trang ẩn không hiện tên tác giả hay bất kỳ thẻ, chủ đề nào (như O-09)
 - **Mốc truy vết trong nguồn** — “Bài bị admin gỡ” đổi thành dữ liệu `removed` có sẵn ngày 30/11/2026 ([#690](https://github.com/loveoverflowcom/vink/issues/690))
 
 <a name="pub-08"></a>

@@ -107,6 +107,21 @@ pub(super) fn markdown(root: &Path, registry: &Registry, doc: &Document) -> Resu
                 r.title
             )
             .unwrap();
+            if let Some(replacement) = &r.replaced {
+                let targets: Vec<String> = replacement
+                    .by
+                    .iter()
+                    .map(|id| format!("[{id}](#{})", id.to_ascii_lowercase()))
+                    .collect();
+                writeln!(
+                    out,
+                    "**Lịch sử từ {} · thay bởi {}** — {} Phát biểu gốc bên dưới không còn là đích triển khai; giữ để liên kết cũ vẫn dẫn tới đây.\n",
+                    replacement.since_label(),
+                    targets.join(", "),
+                    replacement.disposition
+                )
+                .unwrap();
+            }
             for reading in s
                 .decision_reading
                 .iter()

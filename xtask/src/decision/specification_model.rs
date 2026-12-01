@@ -54,6 +54,41 @@ pub(super) struct Requirement {
     pub brief_status: Option<BriefStatus>,
     pub implementation_scope: Option<String>,
     pub verification_needed: Option<String>,
+    /// Present when the requirement no longer applies. The ID and its original wording stay so
+    /// old links resolve; `by` names the requirements that now own its meaning.
+    pub replaced: Option<Replacement>,
+}
+
+#[derive(Debug, Deserialize, Serialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Replacement {
+    /// `YYYY-MM-DD` of the decision that replaced the requirement.
+    pub since: String,
+    pub by: Vec<String>,
+    pub disposition: String,
+}
+
+impl Replacement {
+    /// `01/12/2026` for `2026-12-01`, the date style of the Vietnamese documents.
+    pub fn since_label(&self) -> String {
+        let mut parts = self.since.split('-');
+        match (parts.next(), parts.next(), parts.next()) {
+            (Some(y), Some(m), Some(d)) => format!("{d}/{m}/{y}"),
+            _ => self.since.clone(),
+        }
+    }
+}
+
+fn valid_date(raw: &str) -> bool {
+    let b = raw.as_bytes();
+    b.len() == 10
+        && b[4] == b'-'
+        && b[7] == b'-'
+        && b.iter()
+            .enumerate()
+            .all(|(i, c)| i == 4 || i == 7 || c.is_ascii_digit())
+        && (1..=12).contains(&raw[5..7].parse::<u8>().unwrap_or(0))
+        && (1..=31).contains(&raw[8..10].parse::<u8>().unwrap_or(0))
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq)]
@@ -232,6 +267,7 @@ impl Specification {
             }
         }
         let mut owned = BTreeSet::new();
+        let mut replaced = Vec::new();
         for section in &self.section {
             require_text(&[&section.title])?;
             reference(root, folder, &section.context)?;
@@ -262,6 +298,23 @@ impl Specification {
                 .flatten()
                 {
                     require_text(&[v])?;
+                }
+                if let Some(replacement) = &r.replaced {
+                    if !valid_date(&replacement.since) || replacement.by.is_empty() {
+                        return Err(format!("{}: invalid replacement", r.id));
+                    }
+                    require_text(&[&replacement.disposition])?;
+                    replaced.push((&r.id, replacement));
+                }
+            }
+        }
+        // A replacement points at live requirements of this owner: never itself, never another
+        // replaced one, so a reader reaches the current rule in one step.
+        for (id, replacement) in &replaced {
+            for target in &replacement.by {
+                let live = owned.contains(target) && !replaced.iter().any(|(r, _)| *r == target);
+                if target == *id || !live {
+                    return Err(format!("{id}: invalid replacement target {target}"));
                 }
             }
         }

@@ -169,7 +169,7 @@ Trang ẩn và trang thu hồi đảo được (công khai lại hoặc bản m�
 | Thấm/Ưng ([LVE](../literary-endorsement/architecture.md)) | `public_count` không có; chỉ tự gỡ; bản ghi giữ | Như trang ẩn | Như trang ẩn | Như không tìm thấy | DEL-05 |
 | Lượt xem ([VIEW](../work-views/specification.md)) | Giữ số riêng, +0 | Giữ số riêng, +0 | Xóa số liệu (OQ-2) khi có route xóa | Số thuộc chủ đã retire, đã xóa theo #550 | Xóa |
 | Lưu bài ([PRD §18](../../product/requirements.md#vòng-đời-và-quyền-tại-lần-đọcghi)) | “Nội dung đã được ẩn” + Bỏ lưu | Bỏ qua dòng, giữ quan hệ | Trang thay thế: “Nội dung đã được tác giả xoá” + Bỏ lưu. `404`: bỏ qua dòng | Bỏ qua dòng | Theo tác phẩm; người lưu bị xóa thì dọn quan hệ |
-| Khám phá, tìm kiếm, hashtag, hồ sơ, Đề xuất, Top 100 | Rời mọi danh sách | Rời mọi danh sách; trở lại với bản mới được duyệt | Rời vĩnh viễn | Không bao giờ là ứng viên | Rời; tác giả bị loại khỏi tìm kiếm |
+| Khám phá, tìm kiếm, lọc chủ đề, hồ sơ, Đề xuất, Top 100 | Rời mọi danh sách | Rời mọi danh sách; trở lại với bản mới được duyệt | Rời vĩnh viễn | Không bao giờ là ứng viên | Rời; tác giả bị loại khỏi tìm kiếm |
 | Thông báo ([kiến trúc](../notifications/architecture.md)) | Gateway thu hồi đường đọc; không tiêu đề/thân; không Thấm mới | Như trang ẩn; tác giả nhận `work.moderation.decided` | Bỏ tiêu đề/thân/tác giả khỏi hydration | URL và thread không tìm thấy | Đóng inbox, bỏ định danh |
 | Điểm Vink — Impact (Thấm trên tác phẩm) | “Rút về”: trừ khỏi I hiện hành, park, không ghi âm tăng trưởng; công khai lại cộng lại | Như trang ẩn; khi có bản công khai mới chỉ entitlement còn anchor hợp lệ được cộng lại | Retire terminal, không −1 | Chủ đã retire nên bị loại khỏi output | DEL-05 |
 | Điểm Vink — Contribution (Ưng trên nhận xét) | Theo quyền đọc và eligibility riêng của nhận xét | Như trang ẩn | Trang thay thế: như trang ẩn. `404`: nhận xét mất quyền đọc, retire, không −1 | Như `404` | DEL-05 |
@@ -298,6 +298,6 @@ vẫn đúng với dữ liệu cũ, và owner triển khai cập nhật khi PR2/
 [Lượt xem](../work-views/specification.md) (OQ-4, L-14) và [registry](../work-views/implementation.md),
 [Thông báo](../notifications/architecture.md) (bảng biến cố nguồn),
 [Lưu bài](../saved-works/implementation.md) cùng [hợp đồng HTTP](../../../services/vink-app/contracts/http/v1/saved-works.md),
-[hashtag](../discovery/hashtags.md), [xếp hạng](../discovery/ranking.md),
+[phân loại V2](../discovery/taxonomy-v2.md), [xếp hạng](../discovery/ranking.md),
 [đề xuất lưu trữ nội dung](../writing/content-storage-proposal.md) và
 [sổ kiến trúc D-12](../../architecture/decision-log.md). Bundle nhập và proposal đã có giữ nguyên bytes.

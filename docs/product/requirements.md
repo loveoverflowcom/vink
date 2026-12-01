@@ -157,11 +157,20 @@ Nguồn [epic #94](https://github.com/loveoverflowcom/vink/issues/94), lát lõi
 chứng và gap. Đây là yêu cầu và scope, không phải checklist production PASS. Liên quan WR-01/03,
 PUB-01..03, UX-02 và D-01/05/06/12; không đổi nghĩa của chúng hay của LVE/COM.
 
-Yêu cầu và điều kiện liên quan: [Khám phá và phân loại (TAG-FR-01…TAG-FR-10)](../domains/discovery/README.md#tag-fr-01).
+**Phân loại V2 (01/12/2026, [Epic #734](https://github.com/loveoverflowcom/vink/issues/734)).** Một catalog
+chung thay hướng hashtag của §14.5: chủ đề có gốc và con (đúng một cha), tác giả chọn 0–1 dạng bài và
+0–3 chủ đề gốc và vẫn gửi bài được khi bỏ trống thẻ; AI (0–5 con) và Admin (thêm, loại, bỏ ghi đè) gắn
+chủ đề con trên đúng revision; lọc theo cha gồm bài có con hiệu lực của cha. Phân loại không đổi nội
+dung, hash, revision, metadata của tác giả, quyền xuất bản, Thấm hay Reputation.
+[Đặc tả V2 và truy vết Q01–Q25](../domains/discovery/taxonomy-v2.md). Registry: `USER-11@r2` và `D-15@r2`
+còn **PENDING**; `USER-11@r1` vẫn là current cho tới signoff. Lát #735 có core thuần; schema, HTTP, Web và
+worker thuộc #736–#740.
 
-Yêu cầu và điều kiện liên quan: [Khám phá và phân loại (TAG-UC-01…TAG-UC-10)](../domains/discovery/README.md#tag-uc-01).
+Yêu cầu và điều kiện liên quan: [Khám phá và phân loại (TAG-FR-01…TAG-FR-15)](../domains/discovery/README.md#tag-fr-01).
 
-Yêu cầu và điều kiện liên quan: [Khám phá và phân loại (TAG-INV-01…TAG-INV-08)](../domains/discovery/README.md#tag-inv-01).
+Yêu cầu và điều kiện liên quan: [Khám phá và phân loại (TAG-UC-01…TAG-UC-13)](../domains/discovery/README.md#tag-uc-01).
+
+Yêu cầu và điều kiện liên quan: [Khám phá và phân loại (TAG-INV-01…TAG-INV-10)](../domains/discovery/README.md#tag-inv-01).
 
 ## 14. Quyết định sản phẩm 10/11/2026
 
@@ -175,7 +184,7 @@ revision có signoff về sau, tra tại [kho TOML](../decisions/README.md).
 <!-- vdr: active O-12@r2 -->
 
 Cột “Trạng thái” dùng nhãn của tài liệu đó: phần **luật** là `PRODUCT_CONFIRMED` trừ khi ghi khác;
-cột “Đề xuất UX/dữ liệu” luôn là `DESIGN_PROPOSED`. **Hiện trạng triển khai từng phần:** `#150`, `#151`, `#157` có lõi thuần + application planning cho publication, moderation evaluator/admin và tombstone lifecycle; `#158` có PostgreSQL + HTTP API v1 cho snapshot, `request-public`, `set-private` và đọc trạng thái của tác giả ([runtime](../domains/publication/implementation.md)); `#152` có backend native username/mật khẩu trong Identity + App ([ADR D-05 §12](../domains/accounts/authentication-authority.md#12-đổi-hướng-10112026-username--mật-khẩu-là-chính)). [Auth Web](../domains/accounts/web-authentication.md) có đăng ký và đăng nhập. Các phần còn lại (xóa/gỡ ở tầng SQL/HTTP/UI, worker/provider AI, bộ sưu tập, sửa bình luận, hashtag, xếp hạng, phản đối) chưa có runtime. **11/11/2026** (`ADMIN-MODERATION-20261111`,
+cột “Đề xuất UX/dữ liệu” luôn là `DESIGN_PROPOSED`. **Hiện trạng triển khai từng phần:** `#150`, `#151`, `#157` có lõi thuần + application planning cho publication, moderation evaluator/admin và tombstone lifecycle; `#158` có PostgreSQL + HTTP API v1 cho snapshot, `request-public`, `set-private` và đọc trạng thái của tác giả ([runtime](../domains/publication/implementation.md)); `#152` có backend native username/mật khẩu trong Identity + App ([ADR D-05 §12](../domains/accounts/authentication-authority.md#12-đổi-hướng-10112026-username--mật-khẩu-là-chính)). [Auth Web](../domains/accounts/web-authentication.md) có đăng ký và đăng nhập. Các phần còn lại (xóa/gỡ ở tầng SQL/HTTP/UI, worker/provider AI, bộ sưu tập, sửa bình luận, xếp hạng, phản đối) chưa có runtime; hashtag được thay ngày 01/12/2026 bằng [phân loại V2](../domains/discovery/taxonomy-v2.md), hiện có core thuần. **11/11/2026** (`ADMIN-MODERATION-20261111`,
 [DecisionDelta §7](product-decision-history.md#7-bổ-sung-11112026--quản-trị-kiểm-duyệt)):
 admin tổng, grant moderator, nhận ca, phản đối cả quyết định của moderator, dừng tự động, điều tra
 riêng và trang “Nội dung đã được ẩn” thay luật cũ của PUB-05 B, MOD-09 và MOD-10; có core thuần,
@@ -213,8 +222,9 @@ Yêu cầu và điều kiện liên quan: [Bộ sưu tập (COL-01…COL-06)](..
 
 ### 14.5. Hashtag, Đề xuất và Top 100 (HTG, RANK, TOP)
 
-Hành vi chi tiết: [hashtag](../domains/discovery/hashtags.md),
-[Đề xuất và Top 100](../domains/discovery/ranking.md).
+Hành vi chi tiết: [Đề xuất và Top 100](../domains/discovery/ranking.md). Từ 01/12/2026, HTG-01..06 là
+tham chiếu lịch sử có đích thay trong [phân loại V2](../domains/discovery/taxonomy-v2.md#5-disposition-htg-0106);
+[đặc tả hashtag](../domains/discovery/hashtags.md) giữ lý do ngày 10/11. RANK và TOP không đổi.
 
 Yêu cầu và điều kiện liên quan: [Khám phá và phân loại (HTG-01…TOP-04)](../domains/discovery/README.md#htg-01).
 

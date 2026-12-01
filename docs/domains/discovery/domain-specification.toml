@@ -24,7 +24,7 @@ acceptance = "Bài không được chọn vẫn đọc được ở Xưởng; pi
 id = "UX-02"
 title = "Tìm nội dung công khai bằng tiếng Việt"
 priority = "Must — Beta"
-acceptance = "Bộ truy vấn có/không dấu, tác giả, tiêu đề và tags trả kết quả chấp nhận được; draft, revision chưa đăng và bài đã rút không lọt vào kết quả. **10/11/2026:** thêm lọc theo hashtag (HTG), Đề xuất (RANK) và Top 100 (TOP) trên cùng tập đủ điều kiện"
+acceptance = "Bộ truy vấn có/không dấu, tác giả, tiêu đề và tags trả kết quả chấp nhận được; draft, revision chưa đăng và bài đã rút không lọt vào kết quả. **10/11/2026:** thêm Đề xuất (RANK) và Top 100 (TOP) trên cùng tập đủ điều kiện. **01/12/2026:** lọc theo chủ đề gốc/con của catalog (TAG-FR-14) thay lọc hashtag của ngày 10/11 (HTG, lịch sử); bộ lọc chạy trên tập đủ quyền trước sắp xếp và phân trang"
 
 [[section]]
 kind = "requirement"
@@ -34,19 +34,22 @@ context = "../../product/requirements.md#13-phân-loại-tác-phẩm-tag"
 [[section.requirement]]
 id = "TAG-FR-01"
 title = "Quyền quản lý danh mục thẻ"
-statement = "Catalog do curator quản; mỗi thẻ có danh tính bền vững, nhãn, slug, facet, mô tả, trạng thái; tác giả chỉ chọn thẻ có sẵn"
-implementation_scope = "Pure decision + port; store ở #96; entrypoint curator (lệnh operator) và API ở #97 ([API](taxonomy-api.md))"
+statement = "Một catalog chung cho mọi nguồn phân loại: tác giả, AI và Admin. Chỉ admin/operator có quyền catalog tạo và quản trị mục chuẩn; điểm vào đầu tiên là CLI có audit; quyền duyệt bài hay duyệt bình luận tự nó không cấp quyền catalog. Mỗi thẻ có danh tính bền vững, nhãn, slug, facet, vị trí trong cây, mô tả, trạng thái. Tác giả và AI chỉ chọn thẻ có sẵn; AI không đề xuất mục mới và chưa có hàng chờ đề xuất"
+implementation_scope = "Pure decision + port; store ở #96; entrypoint curator (lệnh operator) và API ở #97 ([API](taxonomy-api.md)). V2: core cây ở #735 ([V2](taxonomy-v2.md)); quyền catalog, CLI và schema ở #736"
+source_note = "Q04, Q08, Q15, Q25 của [Epic #734](https://github.com/loveoverflowcom/vink/issues/734); thay câu “Catalog do curator quản” ngày 01/12/2026"
 
 [[section.requirement]]
 id = "TAG-FR-02"
-title = "Giới hạn dạng bài và chủ đề"
-statement = "Hai facet đóng: dạng bài (≤ 1) và chủ đề (≤ 3 thẻ khác nhau sau alias/khử trùng); nháp không bắt buộc dạng bài"
-implementation_scope = "Hằng có lý do + type `Option`; bắt buộc khi gửi duyệt còn OPEN"
+title = "Lựa chọn của tác giả: dạng bài và chủ đề gốc"
+statement = "Hai facet đóng. Tác giả chọn 0–1 dạng bài và 0–3 chủ đề **gốc** khác nhau sau alias/khử trùng, giữ thứ tự; không chọn chủ đề con, ở API cũng như Bàn viết. Gửi duyệt dùng validation nội dung hiện hành, không bắt buộc thẻ. Cha suy ra từ chủ đề con chỉ phục vụ khám phá, không chiếm suất của tác giả"
+implementation_scope = "Hằng có lý do + type `Option`; `TagRefusal::ChildTheme` trong `decide_tag_change` (#735)"
+source_note = "Q05, Q16. Câu “bắt buộc khi gửi duyệt còn OPEN” của lát 08/11 được Q05 chốt ngày 01/12/2026: không bắt buộc"
 
 [[section.requirement]]
 id = "TAG-FR-03"
 title = "So khớp tiếng Việt"
-statement = "Chữ tiếng Việt: NFC/NFD tương đương; slug giữ dấu; bỏ dấu chỉ để tìm ứng viên, không quyết định danh tính/alias"
+statement = "Chữ tiếng Việt: NFC/NFD tương đương; slug giữ dấu; bỏ dấu chỉ để tìm ứng viên, không quyết định danh tính/alias. Áp cho mọi cấp (dạng bài, chủ đề gốc, chủ đề con) và mọi nguồn (tác giả, AI, Admin); `ma` và `má` có thể là hai ID khác nhau"
+source_note = "Từ 01/12/2026 nhận phần nghĩa Unicode của HTG-03 (lịch sử)"
 implementation_scope = "`TagLabel`, `TagSlug`, `SearchKey`, `TagQuery`"
 
 [[section.requirement]]
@@ -58,13 +61,13 @@ implementation_scope = "`decide_catalog_change` (AddAlias), `rank_matches`"
 [[section.requirement]]
 id = "TAG-FR-05"
 title = "Đổi tên và giữ địa chỉ cũ"
-statement = "Đổi tên giữ danh tính; slug cũ vẫn dẫn về thẻ; slug không bao giờ được gán cho thẻ khác"
+statement = "Đổi tên giữ `TagId`, slug cũ và alias, ở mọi cấp; URL cũ phân giải về tên canonical, slug có dấu giữ dấu; slug không bao giờ được gán cho thẻ khác"
 implementation_scope = "Rename + `resolve_slug`; unique index ở #96"
 
 [[section.requirement]]
 id = "TAG-FR-06"
 title = "Ngừng dùng thẻ"
-statement = "Ngừng dùng: không nhận dùng mới, giữ tham chiếu cũ (nháp giữ được, công khai không hiện), kế nhiệm chỉ là gợi ý"
+statement = "Ngừng dùng: không nhận gắn mới từ bất kỳ nguồn nào, giữ tham chiếu cũ (nháp giữ được), ẩn khỏi chip và kết quả công khai; tham chiếu cũ phân giải được trạng thái retired; kế nhiệm chỉ là gợi ý tường minh, không chuyển gán. Không ngừng dùng chủ đề gốc còn con active"
 implementation_scope = "Retire + `decide_tag_change` + `public_tags`"
 
 [[section.requirement]]
@@ -76,13 +79,13 @@ implementation_scope = "`decide_tag_change`, `Vink::save_work_tags`"
 [[section.requirement]]
 id = "TAG-FR-08"
 title = "Gắn thẻ với bản công khai"
-statement = "Thẻ công khai chỉ đến từ snapshot metadata bất biến được bind cùng publication; sửa thẻ không đổi hash v1, revision hay anchor “Đánh giá cao”"
+statement = "Thẻ tác giả công khai chỉ đến từ snapshot metadata bất biến được bind cùng publication; chủ đề con AI/Admin gắn với đúng revision đó (TAG-FR-13). Sửa thẻ, sửa catalog hay nhãn AI/Admin không đổi hash nội dung, revision, `MetadataVersion`/`MetadataDigest` của tác giả, pointer hay anchor “Đánh giá cao”"
 implementation_scope = "`MetadataSnapshot`, `MetadataDigest`, `public_tags`; binding/publish ở owner publication; chiếu lên card/publication và lọc theo thẻ ở #98 ([discovery](discovery-api.md))"
 
 [[section.requirement]]
 id = "TAG-FR-09"
 title = "Thẻ và quyền xuất bản"
-statement = "Thẻ không cấp quyền, không xuất bản, không tuyển chọn, không kiểm duyệt, không là điểm chất lượng"
+statement = "Thẻ, nhãn AI và quyết định Admin không cấp quyền, không xuất bản, không tuyển chọn, không kiểm duyệt, không là điểm chất lượng. Timeout, lỗi provider, phản hồi sai hay không có nhãn không đổi moderation, quyền xuất bản, thời điểm xuất bản, Thấm hay Reputation"
 implementation_scope = "Outcome chỉ có metadata; không caller nào dùng thẻ làm ACL"
 
 [[section.requirement]]
@@ -90,6 +93,45 @@ id = "TAG-FR-10"
 title = "Phân biệt các lỗi thao tác"
 statement = "Lỗi phân biệt: chưa xác thực, bị đình chỉ, không tìm thấy (gồm của người khác), xung đột, input sai, bị từ chối theo catalog, không khả dụng, lỗi nội bộ"
 implementation_scope = "`TagError`, `TagRejection`, `TagInput::field`"
+
+[[section.requirement]]
+id = "TAG-FR-11"
+title = "Cây chủ đề hai cấp"
+statement = "Dạng bài là facet độc lập, không có cấp. Chủ đề là gốc hoặc con của đúng một chủ đề gốc canonical. Cấm dạng bài làm cha hoặc làm con, cấp ba, tự trỏ, chu trình và nhiều cha. Không chuyển cha, không tái sử dụng danh tính. Khi nâng cấp từ V1, mọi chủ đề cũ thành gốc, dạng bài giữ nguyên. Slug của mọi cấp dùng chung một namespace"
+acceptance = "Tạo con dưới dạng bài, dưới một con hoặc dưới gốc đã ngừng dùng bị từ chối; dữ liệu lưu có vòng, nhiều cha hay cấp ba bị từ chối khi nạp; nhãn của con không lấy được slug đang thuộc thẻ khác"
+implementation_scope = "`domain::taxonomy::tree` (`CatalogTree::restore`, `decide_tree_change`), `CatalogTag::under`, `TagFacts.parent` (#735); cột cha, ràng buộc SQL và CLI ở #736"
+source_note = "Q02, Q03, Q20 của [Epic #734](https://github.com/loveoverflowcom/vink/issues/734)"
+
+[[section.requirement]]
+id = "TAG-FR-12"
+title = "Gộp thẻ"
+statement = "Merge hợp nhất **cách phân giải** của một thẻ vào một danh tính còn hoạt động. Chỉ nhận nguồn và đích đang hoạt động, cùng facet và cùng cấp; hai con phải cùng cha; gốc nguồn từng có con (kể cả con đã ngừng dùng hay đã gộp) bị chặn; đích gốc đã có con vẫn nhận một gốc trống. ID nguồn, chủ sở hữu slug, snapshot, digest và audit vẫn truy vết được. Merge liên tiếp phân giải về một đích; ngừng dùng đích làm mọi đường cũ trả trạng thái ngừng dùng"
+acceptance = "A gộp vào B rồi B gộp vào C: A, B phân giải về C; ngừng dùng C: A, B, C trả retired; mọi ID vẫn còn trong catalog"
+implementation_scope = "`TreeChange::Merge`, `CatalogTree::resolve` (#735); trạng thái merged trong schema, CLI và URL ở #736/#737"
+source_note = "Q21 và trường hợp biên “Danh tính và cây chủ đề” của Epic #734"
+
+[[section.requirement]]
+id = "TAG-FR-13"
+title = "Chủ đề con từ AI và Admin trên đúng một revision"
+statement = "Trên một revision, một lần AI thành công trả 0–5 ID chủ đề con hợp lệ, phân biệt sau canonical hóa, và thay trọn tập AI của revision đó; kết quả rỗng hợp lệ xóa tập AI. AI được chọn con của cha tác giả chưa chọn và chỉ chọn ID trong catalog được phép. Timeout, lỗi provider, phản hồi sai và kết quả của generation cũ không sửa tập. Admin thêm, loại hoặc bỏ ghi đè một chủ đề con mỗi lệnh, có version riêng; Admin không bị trần năm. Loại có hiệu lực qua mọi rerun; `clear` trả nhóm về kết quả AI hợp lệ gần nhất. Mọi ID được canonical hóa trước khi đếm; một lệnh mới quyết định cả nhóm canonical; khi merge làm thêm và loại đụng cùng đích, loại thắng. Revision khác ID bắt đầu trống dù hash trùng; khi R2 chờ hoặc bị bác, R1 công khai giữ phân loại của R1. Chỉ xử lý lượt công khai mới đủ điều kiện hoặc revision operator yêu cầu tường minh"
+acceptance = "Con hiệu lực = canonical(AI ∪ Admin thêm) − canonical(Admin loại), chỉ con đang hoạt động; năm con AI cộng một con Admin cho sáu con; tập của R2 không lẫn vào R1"
+implementation_scope = "`domain::taxonomy::enrichment` (`decide_ai_result`, `decide_override`, `classify`) (#735); bảng, CLI ghi đè một revision ở #736; worker, provider, epoch và kill switch ở #739"
+source_note = "Q06–Q11, Q14, Q17–Q19 và trường hợp biên “Ai quyết định nhãn nào” của Epic #734"
+
+[[section.requirement]]
+id = "TAG-FR-14"
+title = "Lọc theo chủ đề gốc và con"
+statement = "Lọc theo một chủ đề gốc trả hợp của bài có gốc đó trực tiếp và bài có ít nhất một con hiệu lực của gốc đó; lọc theo con chỉ khớp chính con; mỗi tác phẩm một lần. Các bộ lọc độc lập, kể cả con khác, kết hợp bằng AND với nhau và với `q`; một gốc và con của chính nó rút về điều kiện con. Chỉ revision đang được publication owner cho đọc mới đóng góp vào danh sách, chip, số đếm nếu có và cursor; ẩn, thu hồi, xóa tác phẩm hoặc tài khoản ngăn phục vụ từ lần đọc server sau commit. Lọc tập đủ quyền trước sắp xếp và phân trang, giữ `published_at DESC, work_id ASC`; không mở Top 100 tác phẩm hay đổi bảng tác giả"
+acceptance = "Tác giả chọn Ký ức, AI gắn Tình mẹ thuộc Gia đình: lọc Gia đình trả bài đúng một lần, lọc Ký ức vẫn trả bài, Bàn viết vẫn chỉ ghi Ký ức"
+implementation_scope = "Ngữ nghĩa thuần: `Classification::matches` (#735); SQL, cursor, cache và URL `tag=`, `/the/:slug` ở #737"
+source_note = "Q12, Q23 và các trường hợp biên “Xuất bản và xóa”, “URL, phân trang và chi phí” của Epic #734; nhận phần quyền đọc của HTG-04/05 (lịch sử)"
+
+[[section.requirement]]
+id = "TAG-FR-15"
+title = "Hiển thị phân loại cho độc giả"
+statement = "Độc giả thấy nhãn canonical, không thấy badge nguồn; provenance, model/prompt và audit chỉ dành cho operator có quyền. `tags` hiện có trên card và Reader tiếp tục là thẻ tác giả theo hợp đồng và thứ tự cũ; chủ đề con hiện qua trường cộng thêm, tối đa ba chip trên Reader theo thứ tự catalog; mọi con hiệu lực đều lọc được"
+implementation_scope = "Phép chiếu không mang nguồn: `Classification` (#735); hợp đồng HTTP ở #737, Web ở #738"
+source_note = "Q24 và trường hợp biên “Tương thích và UX” của Epic #734"
 
 [[section]]
 kind = "use_case"
@@ -146,6 +188,21 @@ id = "TAG-UC-10"
 title = "Đối soát sau khi mất phản hồi"
 statement = "Mất ACK: gửi lại là xung đột; trạng thái quan sát cho biết mong muốn đã đúng, không giả là receipt"
 
+[[section.requirement]]
+id = "TAG-UC-11"
+title = "Tìm qua chủ đề chi tiết khi tác giả chọn chủ đề rộng"
+statement = "Tác giả chọn Ký ức; AI hoặc Admin gắn Tình mẹ thuộc Gia đình trên revision đang công khai. Lọc Gia đình hay Tình mẹ trả bài đúng một lần; Bàn viết và `tags` vẫn chỉ ghi Ký ức"
+
+[[section.requirement]]
+id = "TAG-UC-12"
+title = "Admin sửa nhãn của một revision"
+statement = "Admin loại một con AI gắn sai: rerun cùng revision không đưa con đó trở lại; `clear` trả về kết quả AI; lệnh mang version cũ là xung đột, không ghi"
+
+[[section.requirement]]
+id = "TAG-UC-13"
+title = "Gộp hai thẻ đã được gắn"
+statement = "Hai con cùng cha được gộp sau khi đã gắn vào bài: bài khớp đích một lần; nếu một tên đang được thêm và tên kia đang bị loại thì loại thắng; lệnh Admin kế tiếp trên đích quyết định cả nhóm"
+
 [[section]]
 kind = "invariant"
 title = "Bất biến danh mục"
@@ -164,7 +221,7 @@ statement = "Alias chỉ được tạo cho thẻ canonical đang hoạt động
 [[section.requirement]]
 id = "TAG-INV-03"
 title = "Giới hạn theo nhóm thẻ"
-statement = "Thẻ nháp được chấp nhận: ≤ 1 dạng bài, ≤ 3 chủ đề khác nhau, đúng facet, đều có trong catalog, không trùng giữa hai ô"
+statement = "Thẻ nháp được chấp nhận: ≤ 1 dạng bài, ≤ 3 chủ đề gốc khác nhau, không chủ đề con, đúng facet, đều có trong catalog, không trùng giữa hai ô"
 
 [[section.requirement]]
 id = "TAG-INV-04"
@@ -183,13 +240,23 @@ statement = "Search key trùng không bao giờ suy ra cùng danh tính"
 
 [[section.requirement]]
 id = "TAG-INV-07"
-title = "Nguồn thẻ công khai"
-statement = "Công khai chỉ chiếu từ snapshot được bind; lưu nháp không ghi snapshot, binding hay revision"
+title = "Nguồn thẻ tác giả công khai"
+statement = "Phần **tác giả** của phân loại công khai (dạng bài, chủ đề gốc) chỉ chiếu từ snapshot được bind; lưu nháp không ghi snapshot, binding hay revision. Chủ đề con theo TAG-INV-09"
 
 [[section.requirement]]
 id = "TAG-INV-08"
 title = "Quyền cập nhật danh mục"
 statement = "Thay đổi catalog chỉ bởi curator, có CAS version; mọi thay đổi được chấp nhận tăng version"
+
+[[section.requirement]]
+id = "TAG-INV-09"
+title = "Nguồn AI/Admin theo đúng revision"
+statement = "Tập AI và ghi đè Admin gắn với đúng `(WorkId, RevisionId)`, không theo hash nội dung; revision khác ID bắt đầu trống. Kết quả AI chỉ ghi với generation đang mở, mỗi generation một lần; ghi đè Admin có version riêng và rerun không xóa hay ghi đè nó. Không đường nào trong số đó ghi vào `WorkTags`, `MetadataDigest`, hash nội dung hay publication pointer"
+
+[[section.requirement]]
+id = "TAG-INV-10"
+title = "Cây và phân giải danh tính"
+statement = "Mỗi chủ đề con có đúng một cha là gốc; con đang hoạt động có cha đang hoạt động; gốc đã gộp không có con. Chuỗi gộp không có vòng và kết thúc ở một danh tính đang hoạt động hoặc đã ngừng dùng; kế nhiệm không bao giờ là đích phân giải"
 
 [[section]]
 kind = "requirement"
@@ -203,11 +270,21 @@ statement = "Tác giả dùng hashtag như mạng xã hội để người đọ
 acceptance = "Hashtag trong bài công khai là link tới danh sách bài cùng hashtag"
 design_proposal = "CHOICE-04 A: trích từ nội dung theo grammar"
 
+[section.requirement.replaced]
+since = "2026-12-01"
+by = ["TAG-FR-14"]
+disposition = "Mất mục tiêu: không có parser, liên kết hashtag trong bài hay tham số `hashtag=` (Q01). Tìm và lọc theo chủ đề gốc/con của catalog thay thế."
+
 [[section.requirement]]
 id = "HTG-02"
 title = "Phân biệt hashtag với thẻ danh mục"
 statement = "Hashtag **tách** khỏi catalog dạng bài/chủ đề curated: không áp “một dạng bài, ba chủ đề”, không tự chuyển catalog thành hashtag hay ngược lại"
 acceptance = "Hashtag trùng chữ với slug catalog không thành thẻ catalog; hai tham số lọc riêng"
+
+[section.requirement.replaced]
+since = "2026-12-01"
+by = ["TAG-FR-01"]
+disposition = "Mất mục tiêu: không còn hệ hashtag tách khỏi catalog; một catalog phục vụ tác giả, AI và Admin (Q01, Q15)."
 
 [[section.requirement]]
 id = "HTG-03"
@@ -216,6 +293,11 @@ statement = "Nhãn và danh tính tiếng Việt: NFC/NFD tương đương; bỏ
 acceptance = "`#thơ` ≠ `#tho`; gõ `tho` gợi ý được `#thơ`"
 design_proposal = "Danh tính = NFC + gập hoa/thường, giữ dấu"
 
+[section.requirement.replaced]
+since = "2026-12-01"
+by = ["TAG-FR-03"]
+disposition = "Nghĩa Unicode (NFC/NFD tương đương, bỏ dấu chỉ để tìm ứng viên) chuyển sang TAG-FR-03 cho mọi cấp và mọi nguồn."
+
 [[section.requirement]]
 id = "HTG-04"
 title = "Điều kiện vào chỉ mục"
@@ -223,17 +305,32 @@ statement = "Chỉ hashtag của bài đủ điều kiện công khai vào index
 acceptance = "Hashtag của bài riêng tư/chờ duyệt/đã xóa không xuất hiện ở bất kỳ gợi ý hay số đếm nào"
 design_proposal = "Index là projection theo revision công khai"
 
+[section.requirement.replaced]
+since = "2026-12-01"
+by = ["TAG-FR-14", "TAG-INV-09"]
+disposition = "Quyền đọc chuyển sang TAG-FR-14: chỉ revision đang được cho đọc đóng góp vào danh sách, chip, số đếm và cursor; nguồn theo đúng revision ở TAG-INV-09."
+
 [[section.requirement]]
 id = "HTG-05"
 title = "Cập nhật chỉ mục khi bài đổi"
 statement = "Index cập nhật khi bài đổi quyền, bị xóa hoặc đăng revision mới"
 acceptance = "Đổi sang riêng tư/xóa: bài rời trang hashtag cùng commit; revision mới: hashtag theo chữ mới"
 
+[section.requirement.replaced]
+since = "2026-12-01"
+by = ["TAG-FR-14", "TAG-INV-09"]
+disposition = "Đồng bộ khi bài đổi quyền, bị xóa hoặc đăng revision mới chuyển sang TAG-FR-14 và TAG-INV-09: revision mới có tập riêng, mất quyền ngăn phục vụ từ lần đọc server sau commit."
+
 [[section.requirement]]
 id = "HTG-06"
 title = "Phạm vi giao diện và tìm kiếm"
 statement = "Chưa làm UI hashtag hay search engine mới trong lượt này"
 design_proposal = "Giới hạn 10 hashtag/bài (O-13)"
+
+[section.requirement.replaced]
+since = "2026-12-01"
+by = ["TAG-FR-13", "TAG-FR-14"]
+disposition = "Mất mục tiêu: không UI hay search engine hashtag, không trần 10 hashtag (O-13@r2 ghi disposition). Trần duy nhất của nguồn tự động là 0–5 con AI mỗi revision."
 
 [[section.requirement]]
 id = "RANK-01"
@@ -284,3 +381,75 @@ title = "Phân trang khi điểm hoặc quyền đổi"
 statement = "Cursor/epoch có ngữ nghĩa rõ khi vote đổi, unlike, bài bị xóa/riêng tư, kiểm duyệt đổi, tải trang kế. Snapshot xếp hạng không vượt quyền đọc hiện hành; không hứa keyset thường tự bảo đảm không thiếu/trùng"
 acceptance = "Bài bị ẩn giữa hai trang không được trả; không bài nào lặp trong một snapshot"
 design_proposal = "CHOICE-03 A; cursor hết hạn → “Danh sách đã thay đổi, tải lại”"
+
+[[decision_reading]]
+revision = "USER-11@r2"
+payload_sha256 = "85bf3fe8f5674541e0fdd65e6c506f033b845be7ada487484a3307fbc000a01b"
+requirement_id = "TAG-FR-02"
+explanation = "Hướng triển khai đã giao (Epic #734): tác giả chọn 0–1 dạng bài và 0–3 chủ đề gốc, không bắt buộc thẻ khi gửi duyệt. Revision chờ signoff; USER-11@r1 vẫn là current trong registry."
+
+[[decision_reading]]
+revision = "USER-11@r2"
+payload_sha256 = "85bf3fe8f5674541e0fdd65e6c506f033b845be7ada487484a3307fbc000a01b"
+requirement_id = "TAG-FR-11"
+explanation = "Q02/Q03: dạng bài độc lập, chủ đề tối đa hai cấp với đúng một cha gốc canonical."
+
+[[decision_reading]]
+revision = "D-15@r2"
+payload_sha256 = "716842afee404c2856852f68ed184161d69922d3226e0131d9ec139ea4ee093b"
+requirement_id = "TAG-FR-12"
+explanation = "Vòng đời Active/Retired/Merged; merge không chuyển slug hay sửa snapshot, phân giải theo chuỗi về một đích. D-15@r1 vẫn là current cho tới signoff."
+
+[[decision_reading]]
+revision = "D-15@r2"
+payload_sha256 = "716842afee404c2856852f68ed184161d69922d3226e0131d9ec139ea4ee093b"
+requirement_id = "TAG-FR-13"
+explanation = "Nguồn theo đúng (WorkId, RevisionId): generation mở cho AI, OverrideVersion riêng cho Admin, canonical hóa qua merge trước khi đếm (Q10)."
+
+[[decision_reading]]
+revision = "PRODUCT-DECISIONS-20261110-CHOICE-04@r2"
+payload_sha256 = "65b67f8786ea4c173ab0aa94c876ae43e5d7b132802a0d42f26e0423065dc02d"
+requirement_id = "HTG-01"
+explanation = "Disposition đề xuất: rút lựa chọn trích hashtag từ nội dung; không parser, không index. CHOICE-04@r1 vẫn hiển thị DESIGN_PROPOSED trong registry cho tới signoff."
+
+[[decision_reading]]
+revision = "O-13@r2"
+payload_sha256 = "0c8a3ea6f165055a95181fdd5a75c4fa48f39c6f942f5afd7ac4580c3a82143b"
+requirement_id = "HTG-06"
+explanation = "Disposition đề xuất: không còn trần hashtag; trần của nguồn tự động là 0–5 con AI mỗi revision. O-13@r1 vẫn OPEN trong registry cho tới signoff."
+
+[[implementation]]
+requirement_id = "TAG-FR-02"
+implemented_scope = "core (#735): `decide_tag_change` từ chối chủ đề con; persistence V1 chưa có con"
+issue_ownership = "#735 core; #736 nạp cha từ schema; #738 trình chọn chỉ cung cấp dạng bài/gốc"
+limitations = "Mã lỗi riêng cho chủ đề con chưa có trên wire: tạm trả `wrong_facet` ở `themes` (#738)"
+
+[[implementation]]
+requirement_id = "TAG-FR-11"
+implemented_scope = "core (#735): `CatalogTree::restore`, `decide_tree_change` (Add)"
+issue_ownership = "#735 core; #736 cột cha, ràng buộc SQL, nâng cấp V1 và CLI"
+limitations = "Chưa có schema, CLI hay HTTP; `decide_catalog_change` V1 chưa nhận cha"
+
+[[implementation]]
+requirement_id = "TAG-FR-12"
+implemented_scope = "core (#735): `TreeChange::{Merge, Retire}`, `CatalogTree::resolve`"
+issue_ownership = "#735 core; #736 trạng thái merged và CLI; #737 URL/cursor khi tập canonical đổi"
+limitations = "`TagStatus` V1 chưa có Merged; mô hình V2 `TagState` nằm cạnh cho tới #736"
+
+[[implementation]]
+requirement_id = "TAG-FR-13"
+implemented_scope = "core (#735): `decide_ai_result`, `decide_override`, `classify`"
+issue_ownership = "#735 core; #736 lưu trữ và CLI ghi đè một revision; #739 worker, provider, epoch công khai lại và kill switch"
+limitations = "Không có provider, bảng hay audit; epoch khi công khai lại cùng R1 thuộc #739"
+
+[[implementation]]
+requirement_id = "TAG-FR-14"
+implemented_scope = "core (#735): `Classification::matches` làm oracle ngữ nghĩa"
+issue_ownership = "#737 SQL lọc, cursor `422`, cache, quyền đọc từng trang; #740 nghiệm thu"
+limitations = "Chưa có SQL, HTTP hay phép đo"
+
+[[implementation]]
+requirement_id = "TAG-FR-15"
+implemented_scope = "core (#735): `Classification` không mang nguồn"
+issue_ownership = "#737 trường cộng thêm trong hợp đồng; #738 chip Reader và sheet"
+limitations = "Chưa có hợp đồng HTTP hay UI"

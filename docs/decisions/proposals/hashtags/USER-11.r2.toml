@@ -1,0 +1,45 @@
+version = 1
+id = "USER-11"
+revision = 2
+
+[base]
+revision = 1
+sha256 = "e1143384961eafc50752b63f7efe1ad5e518fcddb2d7d6fb32d99816e01dcb1e"
+
+[content]
+kind = "product"
+domain = "hashtags"
+title = "Catalog chung thay hashtag tự do; chủ đề gốc/con và nguồn AI/Admin theo revision"
+resolution = """
+Thay hướng hashtag tự do của USER-11@r1 (D-17) bằng một catalog chung cho mọi nguồn phân loại (Q01). Ký tự # tiếp tục là chữ trong định dạng văn bản/Markdown của tác giả. Bỏ parser, index, liên kết, tham số lọc và theo dõi hashtag. Nguồn sự thật: Decision Register Q01–Q25 của Epic #734.
+Catalog: Form là facet độc lập, chỉ Theme có tối đa hai cấp (Q02). Mỗi chủ đề con có đúng một cha là chủ đề gốc canonical; cấm nhiều cha, cấp ba, tự trỏ và chu trình (Q03). Chỉ admin/operator có quyền catalog tạo và quản trị mục chuẩn; điểm vào đầu tiên là CLI có audit; quyền duyệt bài hay bình luận không cấp quyền catalog (Q04). Đổi tên giữ TagId, slug cũ và alias; URL cũ về tên canonical, slug có dấu giữ dấu (Q20). Merge hợp nhất cách phân giải về một danh tính còn hoạt động; ID nguồn, chủ sở hữu slug, snapshot, digest và audit vẫn truy vết được (Q21). Retire chặn gắn mới, ẩn khỏi chip và kết quả công khai; tham chiếu cũ phân giải được trạng thái retired; successor chỉ là gợi ý tường minh (Q22). AI không đề xuất mục mới và chưa có hàng chờ đề xuất (Q08, Q25).
+Tác giả: chọn 0–1 dạng bài và 0–3 chủ đề gốc khác nhau; Bàn viết và API chỉ cho chọn chủ đề gốc trong đợt này. Gửi duyệt vẫn dùng validation nội dung hiện hành, không bắt buộc thẻ. Cha suy ra phục vụ khám phá và không chiếm suất của tác giả (Q05, Q16).
+AI và Admin trên đúng một revision: một lần phân loại thành công trả 0–5 ID con hợp lệ, phân biệt sau canonical hóa, và thay trọn tập AI của revision đó (Q06). AI được chọn con của cha tác giả chưa chọn; lựa chọn và thứ tự gốc của tác giả giữ nguyên (Q07). AI chỉ chọn ID thuộc catalog được phép (Q08). Admin thêm, loại hoặc bỏ ghi đè một chủ đề con trên đúng revision, mỗi lệnh một ID, lưu căn cứ quyền, thao tác và phiên bản (Q09). Trần năm chỉ áp cho AI; Admin có thể thêm thẻ thứ sáu; API/UI trả danh sách có giới hạn (Q17). Loại một thẻ có hiệu lực qua mọi rerun cùng revision; clear trả về kết quả AI hợp lệ gần nhất (Q18). Revision mới có tập AI và ghi đè riêng; khi R2 chờ hoặc bị bác, R1 còn công khai dùng metadata của R1 (Q19).
+Cô lập: timeout, lỗi provider, phản hồi sai hay không có nhãn không đổi moderation, quyền xuất bản hay thời điểm xuất bản (Q11). Sửa catalog hoặc nhãn AI/Admin giữ nguyên nội dung, ContentHash, RevisionId, MetadataVersion/MetadataDigest của tác giả, publication pointer, Thấm và Reputation (Q13). Chỉ xử lý lượt công khai mới đủ điều kiện hoặc một revision operator yêu cầu tường minh; backfill hàng loạt cần phạm vi, quyền và ngân sách riêng (Q14).
+Khám phá: lọc theo cha lấy hợp của bài có cha trực tiếp và bài có ít nhất một con hiệu lực của cha; mỗi tác phẩm một lần; lọc con chỉ khớp chính con (Q12). Lọc tập tác phẩm đủ quyền trước sắp xếp và phân trang, giữ published_at DESC, work_id ASC; không mở Top 100 tác phẩm hay đổi bảng tác giả (Q23). Độc giả thấy nhãn canonical, không thấy badge nguồn; provenance, model/prompt và audit thuộc operator có quyền (Q24).
+Q10 (generation/version) và Q15 (nền tảng hiện có, một catalog) là lựa chọn kiến trúc ở D-15@r2. Khi revision này còn PENDING, USER-11@r1 vẫn là current trong registry; hướng triển khai đã giao là Epic #734.
+"""
+rationale = "Chủ sản phẩm giao Epic #734 ngày 01/12/2026: Q01–Q15 xuất phát từ baseline người dùng đồng thuận, Q16–Q25 và các quy tắc bổ sung được rà soát và chốt theo ủy nhiệm trong yêu cầu ngày 01/12 (https://github.com/loveoverflowcom/vink/issues/734, lát #735). Epic ghi rõ hiệu lực trong registry cần signoff của chủ sản phẩm trên đúng revision và SHA-256; payload này chưa có lời đó theo VDR-DECISION-SIGNOFF@r1. Hashtag tự do tạo hệ thứ hai cạnh catalog, cần parser, index và kiểm duyệt riêng; catalog chung cho tác giả, AI và Admin giữ một danh tính, một luật canonical và tác giả vẫn gửi bài được khi bỏ trống thẻ hoặc dịch vụ phân loại ngừng."
+requires = ["VDR-DECISION-SIGNOFF@r1"]
+related_ids = [
+    "D-15",
+    "D-17",
+    "D-18",
+    "HTG-01",
+    "HTG-02",
+    "HTG-03",
+    "HTG-04",
+    "HTG-05",
+    "HTG-06",
+    "TAG-FR-01",
+    "TAG-FR-02",
+    "TAG-FR-06",
+    "TAG-FR-11",
+    "TAG-FR-12",
+    "TAG-FR-13",
+    "TAG-FR-14",
+    "TAG-FR-15",
+    "TAG-INV-07",
+    "TAG-INV-09",
+    "UX-02",
+]

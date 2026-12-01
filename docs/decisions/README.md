@@ -213,6 +213,19 @@ chưa có signoff đúng revision/digest và chưa làm đổi revision hiệu l
 - [O-02@r2](proposals/collections/O-02.r2.toml) ghi Q2, thứ tự trong từng bộ.
 - [VDR-PERSONAL-COLLECTIONS@r1](proposals/collections/VDR-PERSONAL-COLLECTIONS.r1.toml) ghi Q3–Q9; chưa có current.
 
+## Phân loại V2 (thay D-17)
+
+[Epic #734](https://github.com/loveoverflowcom/vink/issues/734) ghi Decision Register Q01–Q25 ngày
+01/12/2026: catalog chung có chủ đề gốc/con thay hashtag tự do, nguồn AI/Admin theo đúng revision.
+Lát [#735](https://github.com/loveoverflowcom/vink/issues/735) ghi delta. Bốn head dưới đây còn `PENDING`;
+current vẫn là r1 cho tới khi chủ sản phẩm signoff đúng revision/SHA-256. D-17 tiếp tục là tên tra
+cứu lịch sử của `USER-11@r1`. [Đặc tả, truy vết Q01–Q25 và disposition HTG](../domains/discovery/taxonomy-v2.md).
+
+- [USER-11@r2](proposals/hashtags/USER-11.r2.toml) ghi hướng sản phẩm Q01–Q09, Q11–Q14, Q16–Q25.
+- [D-15@r2](proposals/taxonomy/D-15.r2.toml) ghi delta kiến trúc (cây, merge, nguồn theo revision, Q10, Q15).
+- [O-13@r2](proposals/hashtags/O-13.r2.toml) ghi disposition: không còn trần hashtag.
+- [PRODUCT-DECISIONS-20261110-CHOICE-04@r2](proposals/hashtags/PRODUCT-DECISIONS-20261110-CHOICE-04.r2.toml) rút grammar hashtag.
+
 ## Quyền tác giả và giới hạn kiểm duyệt
 
 [#690](https://github.com/loveoverflowcom/vink/issues/690) ghi lời chủ sản phẩm ngày 30/11/2026: kiểm duyệt

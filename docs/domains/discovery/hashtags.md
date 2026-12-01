@@ -1,4 +1,29 @@
-# Hashtag — đặc tả đích
+# Hashtag — đặc tả D-17 (lịch sử)
+
+> **Lịch sử từ 01/12/2026.** [Epic #734](https://github.com/loveoverflowcom/vink/issues/734) (Q01) thay
+> hướng hashtag tự do bằng catalog chung có chủ đề gốc/con và nguồn AI/Admin theo đúng revision.
+> Hướng triển khai hiện hành là [Phân loại V2](taxonomy-v2.md); không xây parser, index, liên kết,
+> tham số `hashtag=` hay theo dõi hashtag. Ký tự `#` là chữ trong định dạng văn bản/Markdown của tác giả.
+>
+> **Registry.** `USER-11@r2`, `O-13@r2` và `PRODUCT-DECISIONS-20261110-CHOICE-04@r2` ghi delta và
+> disposition, đang **PENDING**. Cho tới khi chủ sản phẩm ký đúng revision/SHA-256, `USER-11@r1`
+> (`PRODUCT_CONFIRMED`), `O-13@r1` (`OPEN`) và `CHOICE-04@r1` (`DESIGN_PROPOSED`) vẫn là current. Các
+> marker dưới đây ghim current; khi r2 có hiệu lực, `cargo xtask decision refs` báo lệch và marker
+> đổi sang `historical`.
+>
+> | Yêu cầu cũ | Đích thay |
+> | --- | --- |
+> | HTG-01, HTG-02, HTG-06 (parser, liên kết, hệ thứ hai, `hashtag=`, trần 10) | Mất mục tiêu; lọc theo chủ đề [TAG-FR-14](README.md#tag-fr-14), một catalog [TAG-FR-01](README.md#tag-fr-01), trần AI [TAG-FR-13](README.md#tag-fr-13) |
+> | HTG-03 (Unicode) | [TAG-FR-03](README.md#tag-fr-03) |
+> | HTG-04, HTG-05 (quyền đọc, đồng bộ) | [TAG-FR-14](README.md#tag-fr-14), [TAG-INV-09](README.md#tag-inv-09) |
+>
+> Phần dưới là đặc tả ngày 10/11/2026, giữ nguyên để truy lý do và để link cũ dùng được.
+
+<!-- vdr: active USER-11@r1 -->
+<!-- vdr: active O-13@r1 -->
+<!-- vdr: active PRODUCT-DECISIONS-20261110-CHOICE-04@r1 -->
+
+## Đặc tả ngày 10/11/2026
 
 **Ngày:** 10/11/2026 · **Nguồn:** `PRODUCT-DECISIONS-20261110`
 ([DecisionDelta](../../product/product-decision-history.md)), USER-11 · **Yêu cầu:** HTG-01..06, UX-02,
@@ -10,7 +35,7 @@ grammar, giới hạn và cách lưu là `DESIGN_PROPOSED` (CHOICE-04 A). Không
 quyền của hashtag là hệ quả của “chỉ index bài đủ điều kiện” và được kiểm bằng unit + PostgreSQL
 khi triển khai.
 
-## 1. Hai hệ khác nhau
+### 1. Hai hệ khác nhau
 
 | | Thẻ catalog (hiện có, [TAG](taxonomy.md)) | Hashtag (mới) |
 | --- | --- | --- |
@@ -23,7 +48,7 @@ khi triển khai.
 Không tự chuyển catalog thành hashtag hay ngược lại. Hashtag trùng chữ với slug catalog **không**
 trở thành thẻ catalog; hai tham số lọc tách nhau (`tag=` hiện có, `hashtag=` mới).
 
-## 2. CHOICE-04: nhận diện
+### 2. CHOICE-04: nhận diện
 
 **A — trích từ nội dung theo grammar (được chọn).** Hashtag là chữ tác giả viết trong nội dung
 bài. Nguồn sự thật duy nhất là văn bản của **revision bất biến**: hashtag được kiểm duyệt cùng nội
@@ -37,7 +62,7 @@ phải đồng bộ với nội dung. Không triển khai cả hai rồi đồng
 Đối chiếu hiện trạng: nội dung là `Document` gồm các block văn bản thuần (đoạn văn, thơ), không
 phải Markdown, nên `#` không có nghĩa nào khác; tiêu đề **không** được trích hashtag.
 
-## 3. Grammar, nhãn và danh tính (đề xuất)
+### 3. Grammar, nhãn và danh tính (đề xuất)
 
 - **Nhận diện:** `#` đứng đầu block hoặc sau khoảng trắng/dấu mở ngoặc, theo sau là 1–50 ký tự
   thuộc chữ cái Unicode (kèm dấu kết hợp), chữ số hoặc `_`, trong đó có ít nhất một chữ cái.
@@ -52,7 +77,7 @@ phải Markdown, nên `#` không có nghĩa nào khác; tiêu đề **không** �
 - **Giới hạn (O-13):** 10 hashtag khác nhau đầu tiên theo thứ tự xuất hiện được index; phần còn
   lại vẫn là chữ thường trong bài.
 
-## 4. Phạm vi index và cập nhật
+### 4. Phạm vi index và cập nhật
 
 | Sự kiện | Index công khai |
 | --- | --- |
@@ -68,12 +93,12 @@ hiện hành của từng bài khi trả kết quả, nên hashtag chỉ có tro
 Lọc: `hashtag=<nhãn>` trên danh sách công khai, kết hợp AND với `q` và `tag` hiện có; Đề xuất và
 Top 100 áp bộ lọc này **trước** khi xếp hạng ([Đề xuất và Top 100](ranking.md)).
 
-## 5. Chưa quyết định / ngoài phạm vi
+### 5. Chưa quyết định / ngoài phạm vi
 
 Hashtag trong bình luận; danh sách chặn hashtag; trang “hashtag thịnh hành”; đổi tên/gộp hashtag;
 hashtag có cấu trúc trong editor (chip, gợi ý khi gõ). UI và search engine mới: chưa làm.
 
-## 6. Gap
+### 6. Gap
 
 Chưa có: hàm trích thuần và test Unicode (NFC/NFD, hoa/thường có dấu, ranh giới từ, block thơ),
 bảng projection + migration, ghi trong transaction publish (owner xuất bản chưa tồn tại), tham số

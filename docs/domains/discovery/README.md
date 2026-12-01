@@ -11,7 +11,7 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Kh
 - [HOW · Khám phá tìm, lọc và quay lại kết quả](discovery-design.md)
 - [Discovery theo chữ và thẻ — TAG-PR-06 (#100)](discovery-interface.md)
 - [Checkbox-chip Bộ lọc thẻ — LayoutSpec #260 R1](filter-chip-design.md)
-- [Hashtag — đặc tả đích](hashtags.md)
+- [Hashtag — đặc tả D-17 (lịch sử)](hashtags.md)
 - [Đề xuất và Top 100 — đặc tả đích](ranking.md)
 - [LayoutSpec #236 — quay lại vị trí trong Khám phá](return-position-design.md)
 - [Surface R5.1 — Khám phá và Bàn viết](search-design.md)
@@ -22,6 +22,7 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Kh
 - [Phân loại tác phẩm — core và registry TAG-PR-01](taxonomy-core.md)
 - [Phân loại tác phẩm — bộ chọn thẻ và Thông tin tác phẩm TAG-PR-05](taxonomy-editor.md)
 - [Phân loại tác phẩm — PostgreSQL TAG-PR-02](taxonomy-storage.md)
+- [Phân loại V2 — cây chủ đề và nguồn AI/Admin theo revision](taxonomy-v2.md)
 - [Phân loại tác phẩm — quyết định của lát TAG-PR-01](taxonomy.md)
 
 ## Quyết định theo revision
@@ -30,13 +31,16 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Kh
 
 | Quyết định và nguồn | Loại | Trạng thái | Vị trí |
 | --- | --- | --- | --- |
-| [Phân loại tác phẩm (TAG, #94/#95): catalog, thẻ nháp, metadata công khai](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/decisions.md#L57) · `D-15@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực · mới nhất |
+| [Phân loại tác phẩm (TAG, #94/#95): catalog, thẻ nháp, metadata công khai](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/decisions.md#L57) · `D-15@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực |
+| [Phân loại tác phẩm V2: cây chủ đề hai cấp và nguồn AI/Admin theo đúng revision](../../../docs/decisions/proposals/taxonomy/D-15.r2.toml) · `D-15@r2` | Kiến trúc | PENDING | Mới nhất · ngoài hiệu lực |
 | [“Đánh giá cao” khi bài đăng revision mới ảnh hưởng xếp hạng](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L83) · `O-07@r1` | Sản phẩm | OPEN | Hiệu lực · mới nhất |
-| [Giới hạn hashtag mỗi bài](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L89) · `O-13@r1` | Sản phẩm | OPEN | Hiệu lực · mới nhất |
+| [Giới hạn hashtag mỗi bài](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L89) · `O-13@r1` | Sản phẩm | OPEN | Hiệu lực |
+| [Giới hạn hashtag mỗi bài](../../../docs/decisions/proposals/hashtags/O-13.r2.toml) · `O-13@r2` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
 | [Tham số `H`, cửa sổ, timestamp độ mới](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L90) · `O-14@r1` | Sản phẩm | OPEN | Hiệu lực · mới nhất |
 | [Điểm đề xuất](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L63) · `PRODUCT-DECISIONS-20261110-CHOICE-02@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực · mới nhất |
 | [Phân trang Top 100](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L64) · `PRODUCT-DECISIONS-20261110-CHOICE-03@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực · mới nhất |
-| [Nhận diện hashtag](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L65) · `PRODUCT-DECISIONS-20261110-CHOICE-04@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực · mới nhất |
+| [Nhận diện hashtag](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L65) · `PRODUCT-DECISIONS-20261110-CHOICE-04@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực |
+| [Nhận diện hashtag](../../../docs/decisions/proposals/hashtags/PRODUCT-DECISIONS-20261110-CHOICE-04.r2.toml) · `PRODUCT-DECISIONS-20261110-CHOICE-04@r2` | Kiến trúc | PENDING | Mới nhất · ngoài hiệu lực |
 | [#95 CHOICE-01 taxonomy pilot, lát TAG-PR-01](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/work-taxonomy.md#L54) · `TAG-PR-01-CHOICE-01@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực · mới nhất |
 | [#95 CHOICE-02 gắn metadata công khai, lát TAG-PR-01](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/work-taxonomy.md#L72) · `TAG-PR-01-CHOICE-02@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực · mới nhất |
 | [#95 CHOICE-03 quản trị catalog, lát TAG-PR-01](https://github.com/loveoverflowcom/vink/blob/73ab92f0064674833ec31bc7533b210149b26b79/docs/architecture/work-taxonomy.md#L91) · `TAG-PR-01-CHOICE-03@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực · mới nhất |
@@ -51,7 +55,8 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Kh
 | [#99 CHOICE-01 bố cục: A, mục “Thông tin tác phẩm” inline sau trang viết, không lớp phủ, lát TAG-PR-05](https://github.com/loveoverflowcom/vink/blob/630e80a9a1b2790eb4f3c663afb7ad627163d3cb/docs/development/taxonomy-editor.md#L31) · `TAG-PR-05-CHOICE-01@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực · mới nhất |
 | [#99 CHOICE-02 ranh giới: A, composition TagSelector/TagChip trong vink-patterns, lát TAG-PR-05](https://github.com/loveoverflowcom/vink/blob/630e80a9a1b2790eb4f3c663afb7ad627163d3cb/docs/development/taxonomy-editor.md#L32) · `TAG-PR-05-CHOICE-02@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực · mới nhất |
 | [Chưa có Tạp Chí](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L43) · `USER-10@r1` | Sản phẩm | DEFERRED | Hiệu lực · mới nhất |
-| [Hashtag để lọc](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L44) · `USER-11@r1` | Sản phẩm | PRODUCT_CONFIRMED | Hiệu lực · mới nhất |
+| [Hashtag để lọc](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L44) · `USER-11@r1` | Sản phẩm | PRODUCT_CONFIRMED | Hiệu lực |
+| [Catalog chung thay hashtag tự do; chủ đề gốc/con và nguồn AI/Admin theo revision](../../../docs/decisions/proposals/hashtags/USER-11.r2.toml) · `USER-11@r2` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
 | [Đề xuất = đánh giá cao + gần đây](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L45) · `USER-12@r1` | Sản phẩm | PRODUCT_CONFIRMED | Hiệu lực · mới nhất |
 | [Top 100 theo đánh giá cao](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L46) · `USER-13@r1` | Sản phẩm | PRODUCT_CONFIRMED | Hiệu lực · mới nhất |
 | [Phân trang và tìm toàn corpus tác phẩm của tác giả](../../../docs/decisions/proposals/discovery/VDR-DESK-PAGINATION.r1.toml) · `VDR-DESK-PAGINATION@r1` | Kiến trúc | PENDING | Mới nhất · ngoài hiệu lực |
@@ -80,7 +85,7 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Kh
 ### UX-02 · Tìm nội dung công khai bằng tiếng Việt
 
 - **Ưu tiên** — Must — Beta
-- **Nghiệm thu** — Bộ truy vấn có/không dấu, tác giả, tiêu đề và tags trả kết quả chấp nhận được; draft, revision chưa đăng và bài đã rút không lọt vào kết quả. **10/11/2026:** thêm lọc theo hashtag (HTG), Đề xuất (RANK) và Top 100 (TOP) trên cùng tập đủ điều kiện
+- **Nghiệm thu** — Bộ truy vấn có/không dấu, tác giả, tiêu đề và tags trả kết quả chấp nhận được; draft, revision chưa đăng và bài đã rút không lọt vào kết quả. **10/11/2026:** thêm Đề xuất (RANK) và Top 100 (TOP) trên cùng tập đủ điều kiện. **01/12/2026:** lọc theo chủ đề gốc/con của catalog (TAG-FR-14) thay lọc hashtag của ngày 10/11 (HTG, lịch sử); bộ lọc chạy trên tập đủ quyền trước sắp xếp và phân trang
 
 ## 13. Phân loại tác phẩm (TAG)
 
@@ -90,25 +95,30 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Kh
 
 ### TAG-FR-01 · Quyền quản lý danh mục thẻ
 
-Catalog do curator quản; mỗi thẻ có danh tính bền vững, nhãn, slug, facet, mô tả, trạng thái; tác giả chỉ chọn thẻ có sẵn
+Một catalog chung cho mọi nguồn phân loại: tác giả, AI và Admin. Chỉ admin/operator có quyền catalog tạo và quản trị mục chuẩn; điểm vào đầu tiên là CLI có audit; quyền duyệt bài hay duyệt bình luận tự nó không cấp quyền catalog. Mỗi thẻ có danh tính bền vững, nhãn, slug, facet, vị trí trong cây, mô tả, trạng thái. Tác giả và AI chỉ chọn thẻ có sẵn; AI không đề xuất mục mới và chưa có hàng chờ đề xuất
 
-- **Phạm vi lát triển khai gốc** — Pure decision + port; store ở #96; entrypoint curator (lệnh operator) và API ở #97 ([API](taxonomy-api.md))
+- **Phạm vi lát triển khai gốc** — Pure decision + port; store ở #96; entrypoint curator (lệnh operator) và API ở #97 ([API](taxonomy-api.md)). V2: core cây ở #735 ([V2](taxonomy-v2.md)); quyền catalog, CLI và schema ở #736
+- **Mốc truy vết trong nguồn** — Q04, Q08, Q15, Q25 của [Epic #734](https://github.com/loveoverflowcom/vink/issues/734); thay câu “Catalog do curator quản” ngày 01/12/2026
 
 <a name="tag-fr-02"></a>
 
-### TAG-FR-02 · Giới hạn dạng bài và chủ đề
+### TAG-FR-02 · Lựa chọn của tác giả: dạng bài và chủ đề gốc
 
-Hai facet đóng: dạng bài (≤ 1) và chủ đề (≤ 3 thẻ khác nhau sau alias/khử trùng); nháp không bắt buộc dạng bài
+**USER-11@r2 · PENDING** — Hướng triển khai đã giao (Epic #734): tác giả chọn 0–1 dạng bài và 0–3 chủ đề gốc, không bắt buộc thẻ khi gửi duyệt. Revision chờ signoff; USER-11@r1 vẫn là current trong registry.
 
-- **Phạm vi lát triển khai gốc** — Hằng có lý do + type `Option`; bắt buộc khi gửi duyệt còn OPEN
+Hai facet đóng. Tác giả chọn 0–1 dạng bài và 0–3 chủ đề **gốc** khác nhau sau alias/khử trùng, giữ thứ tự; không chọn chủ đề con, ở API cũng như Bàn viết. Gửi duyệt dùng validation nội dung hiện hành, không bắt buộc thẻ. Cha suy ra từ chủ đề con chỉ phục vụ khám phá, không chiếm suất của tác giả
+
+- **Phạm vi lát triển khai gốc** — Hằng có lý do + type `Option`; `TagRefusal::ChildTheme` trong `decide_tag_change` (#735)
+- **Mốc truy vết trong nguồn** — Q05, Q16. Câu “bắt buộc khi gửi duyệt còn OPEN” của lát 08/11 được Q05 chốt ngày 01/12/2026: không bắt buộc
 
 <a name="tag-fr-03"></a>
 
 ### TAG-FR-03 · So khớp tiếng Việt
 
-Chữ tiếng Việt: NFC/NFD tương đương; slug giữ dấu; bỏ dấu chỉ để tìm ứng viên, không quyết định danh tính/alias
+Chữ tiếng Việt: NFC/NFD tương đương; slug giữ dấu; bỏ dấu chỉ để tìm ứng viên, không quyết định danh tính/alias. Áp cho mọi cấp (dạng bài, chủ đề gốc, chủ đề con) và mọi nguồn (tác giả, AI, Admin); `ma` và `má` có thể là hai ID khác nhau
 
 - **Phạm vi lát triển khai gốc** — `TagLabel`, `TagSlug`, `SearchKey`, `TagQuery`
+- **Mốc truy vết trong nguồn** — Từ 01/12/2026 nhận phần nghĩa Unicode của HTG-03 (lịch sử)
 
 <a name="tag-fr-04"></a>
 
@@ -122,7 +132,7 @@ Alias do curator tạo, trỏ thẻ canonical đang hoạt động; không chu�
 
 ### TAG-FR-05 · Đổi tên và giữ địa chỉ cũ
 
-Đổi tên giữ danh tính; slug cũ vẫn dẫn về thẻ; slug không bao giờ được gán cho thẻ khác
+Đổi tên giữ `TagId`, slug cũ và alias, ở mọi cấp; URL cũ phân giải về tên canonical, slug có dấu giữ dấu; slug không bao giờ được gán cho thẻ khác
 
 - **Phạm vi lát triển khai gốc** — Rename + `resolve_slug`; unique index ở #96
 
@@ -130,7 +140,7 @@ Alias do curator tạo, trỏ thẻ canonical đang hoạt động; không chu�
 
 ### TAG-FR-06 · Ngừng dùng thẻ
 
-Ngừng dùng: không nhận dùng mới, giữ tham chiếu cũ (nháp giữ được, công khai không hiện), kế nhiệm chỉ là gợi ý
+Ngừng dùng: không nhận gắn mới từ bất kỳ nguồn nào, giữ tham chiếu cũ (nháp giữ được), ẩn khỏi chip và kết quả công khai; tham chiếu cũ phân giải được trạng thái retired; kế nhiệm chỉ là gợi ý tường minh, không chuyển gán. Không ngừng dùng chủ đề gốc còn con active
 
 - **Phạm vi lát triển khai gốc** — Retire + `decide_tag_change` + `public_tags`
 
@@ -146,7 +156,7 @@ Thẻ nháp riêng tư, có version; mọi lệnh được chấp nhận tăng v
 
 ### TAG-FR-08 · Gắn thẻ với bản công khai
 
-Thẻ công khai chỉ đến từ snapshot metadata bất biến được bind cùng publication; sửa thẻ không đổi hash v1, revision hay anchor “Đánh giá cao”
+Thẻ tác giả công khai chỉ đến từ snapshot metadata bất biến được bind cùng publication; chủ đề con AI/Admin gắn với đúng revision đó (TAG-FR-13). Sửa thẻ, sửa catalog hay nhãn AI/Admin không đổi hash nội dung, revision, `MetadataVersion`/`MetadataDigest` của tác giả, pointer hay anchor “Đánh giá cao”
 
 - **Phạm vi lát triển khai gốc** — `MetadataSnapshot`, `MetadataDigest`, `public_tags`; binding/publish ở owner publication; chiếu lên card/publication và lọc theo thẻ ở #98 ([discovery](discovery-api.md))
 
@@ -154,7 +164,7 @@ Thẻ công khai chỉ đến từ snapshot metadata bất biến được bind 
 
 ### TAG-FR-09 · Thẻ và quyền xuất bản
 
-Thẻ không cấp quyền, không xuất bản, không tuyển chọn, không kiểm duyệt, không là điểm chất lượng
+Thẻ, nhãn AI và quyết định Admin không cấp quyền, không xuất bản, không tuyển chọn, không kiểm duyệt, không là điểm chất lượng. Timeout, lỗi provider, phản hồi sai hay không có nhãn không đổi moderation, quyền xuất bản, thời điểm xuất bản, Thấm hay Reputation
 
 - **Phạm vi lát triển khai gốc** — Outcome chỉ có metadata; không caller nào dùng thẻ làm ACL
 
@@ -165,6 +175,61 @@ Thẻ không cấp quyền, không xuất bản, không tuyển chọn, không k
 Lỗi phân biệt: chưa xác thực, bị đình chỉ, không tìm thấy (gồm của người khác), xung đột, input sai, bị từ chối theo catalog, không khả dụng, lỗi nội bộ
 
 - **Phạm vi lát triển khai gốc** — `TagError`, `TagRejection`, `TagInput::field`
+
+<a name="tag-fr-11"></a>
+
+### TAG-FR-11 · Cây chủ đề hai cấp
+
+**USER-11@r2 · PENDING** — Q02/Q03: dạng bài độc lập, chủ đề tối đa hai cấp với đúng một cha gốc canonical.
+
+Dạng bài là facet độc lập, không có cấp. Chủ đề là gốc hoặc con của đúng một chủ đề gốc canonical. Cấm dạng bài làm cha hoặc làm con, cấp ba, tự trỏ, chu trình và nhiều cha. Không chuyển cha, không tái sử dụng danh tính. Khi nâng cấp từ V1, mọi chủ đề cũ thành gốc, dạng bài giữ nguyên. Slug của mọi cấp dùng chung một namespace
+
+- **Nghiệm thu** — Tạo con dưới dạng bài, dưới một con hoặc dưới gốc đã ngừng dùng bị từ chối; dữ liệu lưu có vòng, nhiều cha hay cấp ba bị từ chối khi nạp; nhãn của con không lấy được slug đang thuộc thẻ khác
+- **Phạm vi lát triển khai gốc** — `domain::taxonomy::tree` (`CatalogTree::restore`, `decide_tree_change`), `CatalogTag::under`, `TagFacts.parent` (#735); cột cha, ràng buộc SQL và CLI ở #736
+- **Mốc truy vết trong nguồn** — Q02, Q03, Q20 của [Epic #734](https://github.com/loveoverflowcom/vink/issues/734)
+
+<a name="tag-fr-12"></a>
+
+### TAG-FR-12 · Gộp thẻ
+
+**D-15@r2 · PENDING** — Vòng đời Active/Retired/Merged; merge không chuyển slug hay sửa snapshot, phân giải theo chuỗi về một đích. D-15@r1 vẫn là current cho tới signoff.
+
+Merge hợp nhất **cách phân giải** của một thẻ vào một danh tính còn hoạt động. Chỉ nhận nguồn và đích đang hoạt động, cùng facet và cùng cấp; hai con phải cùng cha; gốc nguồn từng có con (kể cả con đã ngừng dùng hay đã gộp) bị chặn; đích gốc đã có con vẫn nhận một gốc trống. ID nguồn, chủ sở hữu slug, snapshot, digest và audit vẫn truy vết được. Merge liên tiếp phân giải về một đích; ngừng dùng đích làm mọi đường cũ trả trạng thái ngừng dùng
+
+- **Nghiệm thu** — A gộp vào B rồi B gộp vào C: A, B phân giải về C; ngừng dùng C: A, B, C trả retired; mọi ID vẫn còn trong catalog
+- **Phạm vi lát triển khai gốc** — `TreeChange::Merge`, `CatalogTree::resolve` (#735); trạng thái merged trong schema, CLI và URL ở #736/#737
+- **Mốc truy vết trong nguồn** — Q21 và trường hợp biên “Danh tính và cây chủ đề” của Epic #734
+
+<a name="tag-fr-13"></a>
+
+### TAG-FR-13 · Chủ đề con từ AI và Admin trên đúng một revision
+
+**D-15@r2 · PENDING** — Nguồn theo đúng (WorkId, RevisionId): generation mở cho AI, OverrideVersion riêng cho Admin, canonical hóa qua merge trước khi đếm (Q10).
+
+Trên một revision, một lần AI thành công trả 0–5 ID chủ đề con hợp lệ, phân biệt sau canonical hóa, và thay trọn tập AI của revision đó; kết quả rỗng hợp lệ xóa tập AI. AI được chọn con của cha tác giả chưa chọn và chỉ chọn ID trong catalog được phép. Timeout, lỗi provider, phản hồi sai và kết quả của generation cũ không sửa tập. Admin thêm, loại hoặc bỏ ghi đè một chủ đề con mỗi lệnh, có version riêng; Admin không bị trần năm. Loại có hiệu lực qua mọi rerun; `clear` trả nhóm về kết quả AI hợp lệ gần nhất. Mọi ID được canonical hóa trước khi đếm; một lệnh mới quyết định cả nhóm canonical; khi merge làm thêm và loại đụng cùng đích, loại thắng. Revision khác ID bắt đầu trống dù hash trùng; khi R2 chờ hoặc bị bác, R1 công khai giữ phân loại của R1. Chỉ xử lý lượt công khai mới đủ điều kiện hoặc revision operator yêu cầu tường minh
+
+- **Nghiệm thu** — Con hiệu lực = canonical(AI ∪ Admin thêm) − canonical(Admin loại), chỉ con đang hoạt động; năm con AI cộng một con Admin cho sáu con; tập của R2 không lẫn vào R1
+- **Phạm vi lát triển khai gốc** — `domain::taxonomy::enrichment` (`decide_ai_result`, `decide_override`, `classify`) (#735); bảng, CLI ghi đè một revision ở #736; worker, provider, epoch và kill switch ở #739
+- **Mốc truy vết trong nguồn** — Q06–Q11, Q14, Q17–Q19 và trường hợp biên “Ai quyết định nhãn nào” của Epic #734
+
+<a name="tag-fr-14"></a>
+
+### TAG-FR-14 · Lọc theo chủ đề gốc và con
+
+Lọc theo một chủ đề gốc trả hợp của bài có gốc đó trực tiếp và bài có ít nhất một con hiệu lực của gốc đó; lọc theo con chỉ khớp chính con; mỗi tác phẩm một lần. Các bộ lọc độc lập, kể cả con khác, kết hợp bằng AND với nhau và với `q`; một gốc và con của chính nó rút về điều kiện con. Chỉ revision đang được publication owner cho đọc mới đóng góp vào danh sách, chip, số đếm nếu có và cursor; ẩn, thu hồi, xóa tác phẩm hoặc tài khoản ngăn phục vụ từ lần đọc server sau commit. Lọc tập đủ quyền trước sắp xếp và phân trang, giữ `published_at DESC, work_id ASC`; không mở Top 100 tác phẩm hay đổi bảng tác giả
+
+- **Nghiệm thu** — Tác giả chọn Ký ức, AI gắn Tình mẹ thuộc Gia đình: lọc Gia đình trả bài đúng một lần, lọc Ký ức vẫn trả bài, Bàn viết vẫn chỉ ghi Ký ức
+- **Phạm vi lát triển khai gốc** — Ngữ nghĩa thuần: `Classification::matches` (#735); SQL, cursor, cache và URL `tag=`, `/the/:slug` ở #737
+- **Mốc truy vết trong nguồn** — Q12, Q23 và các trường hợp biên “Xuất bản và xóa”, “URL, phân trang và chi phí” của Epic #734; nhận phần quyền đọc của HTG-04/05 (lịch sử)
+
+<a name="tag-fr-15"></a>
+
+### TAG-FR-15 · Hiển thị phân loại cho độc giả
+
+Độc giả thấy nhãn canonical, không thấy badge nguồn; provenance, model/prompt và audit chỉ dành cho operator có quyền. `tags` hiện có trên card và Reader tiếp tục là thẻ tác giả theo hợp đồng và thứ tự cũ; chủ đề con hiện qua trường cộng thêm, tối đa ba chip trên Reader theo thứ tự catalog; mọi con hiệu lực đều lọc được
+
+- **Phạm vi lát triển khai gốc** — Phép chiếu không mang nguồn: `Classification` (#735); hợp đồng HTTP ở #737, Web ở #738
+- **Mốc truy vết trong nguồn** — Q24 và trường hợp biên “Tương thích và UX” của Epic #734
 
 ## Tình huống phân loại
 
@@ -240,6 +305,27 @@ Tìm có/không dấu: `ma` tìm thấy `má`/`mà`/…; bản có dấu đúng 
 Mất ACK: gửi lại là xung đột; trạng thái quan sát cho biết mong muốn đã đúng, không giả là receipt
 
 
+<a name="tag-uc-11"></a>
+
+### TAG-UC-11 · Tìm qua chủ đề chi tiết khi tác giả chọn chủ đề rộng
+
+Tác giả chọn Ký ức; AI hoặc Admin gắn Tình mẹ thuộc Gia đình trên revision đang công khai. Lọc Gia đình hay Tình mẹ trả bài đúng một lần; Bàn viết và `tags` vẫn chỉ ghi Ký ức
+
+
+<a name="tag-uc-12"></a>
+
+### TAG-UC-12 · Admin sửa nhãn của một revision
+
+Admin loại một con AI gắn sai: rerun cùng revision không đưa con đó trở lại; `clear` trả về kết quả AI; lệnh mang version cũ là xung đột, không ghi
+
+
+<a name="tag-uc-13"></a>
+
+### TAG-UC-13 · Gộp hai thẻ đã được gắn
+
+Hai con cùng cha được gộp sau khi đã gắn vào bài: bài khớp đích một lần; nếu một tên đang được thêm và tên kia đang bị loại thì loại thắng; lệnh Admin kế tiếp trên đích quyết định cả nhóm
+
+
 ## Bất biến danh mục
 
 [Bối cảnh, ngoại lệ và nguồn của mục này](../../product/requirements.md#13-phân-loại-tác-phẩm-tag)
@@ -262,7 +348,7 @@ Alias chỉ được tạo cho thẻ canonical đang hoạt động; resolve kh�
 
 ### TAG-INV-03 · Giới hạn theo nhóm thẻ
 
-Thẻ nháp được chấp nhận: ≤ 1 dạng bài, ≤ 3 chủ đề khác nhau, đúng facet, đều có trong catalog, không trùng giữa hai ô
+Thẻ nháp được chấp nhận: ≤ 1 dạng bài, ≤ 3 chủ đề gốc khác nhau, không chủ đề con, đúng facet, đều có trong catalog, không trùng giữa hai ô
 
 
 <a name="tag-inv-04"></a>
@@ -288,9 +374,9 @@ Search key trùng không bao giờ suy ra cùng danh tính
 
 <a name="tag-inv-07"></a>
 
-### TAG-INV-07 · Nguồn thẻ công khai
+### TAG-INV-07 · Nguồn thẻ tác giả công khai
 
-Công khai chỉ chiếu từ snapshot được bind; lưu nháp không ghi snapshot, binding hay revision
+Phần **tác giả** của phân loại công khai (dạng bài, chủ đề gốc) chỉ chiếu từ snapshot được bind; lưu nháp không ghi snapshot, binding hay revision. Chủ đề con theo TAG-INV-09
 
 
 <a name="tag-inv-08"></a>
@@ -298,6 +384,20 @@ Công khai chỉ chiếu từ snapshot được bind; lưu nháp không ghi snap
 ### TAG-INV-08 · Quyền cập nhật danh mục
 
 Thay đổi catalog chỉ bởi curator, có CAS version; mọi thay đổi được chấp nhận tăng version
+
+
+<a name="tag-inv-09"></a>
+
+### TAG-INV-09 · Nguồn AI/Admin theo đúng revision
+
+Tập AI và ghi đè Admin gắn với đúng `(WorkId, RevisionId)`, không theo hash nội dung; revision khác ID bắt đầu trống. Kết quả AI chỉ ghi với generation đang mở, mỗi generation một lần; ghi đè Admin có version riêng và rerun không xóa hay ghi đè nó. Không đường nào trong số đó ghi vào `WorkTags`, `MetadataDigest`, hash nội dung hay publication pointer
+
+
+<a name="tag-inv-10"></a>
+
+### TAG-INV-10 · Cây và phân giải danh tính
+
+Mỗi chủ đề con có đúng một cha là gốc; con đang hoạt động có cha đang hoạt động; gốc đã gộp không có con. Chuỗi gộp không có vòng và kết thúc ở một danh tính đang hoạt động hoặc đã ngừng dùng; kế nhiệm không bao giờ là đích phân giải
 
 
 ## 14.5. Hashtag, Đề xuất và Top 100 (HTG, RANK, TOP)
@@ -308,6 +408,10 @@ Thay đổi catalog chỉ bởi curator, có CAS version; mọi thay đổi đư
 
 ### HTG-01 · Mở và tìm qua hashtag
 
+**Lịch sử từ 01/12/2026 · thay bởi [TAG-FR-14](#tag-fr-14)** — Mất mục tiêu: không có parser, liên kết hashtag trong bài hay tham số `hashtag=` (Q01). Tìm và lọc theo chủ đề gốc/con của catalog thay thế. Phát biểu gốc bên dưới không còn là đích triển khai; giữ để liên kết cũ vẫn dẫn tới đây.
+
+**PRODUCT-DECISIONS-20261110-CHOICE-04@r2 · PENDING** — Disposition đề xuất: rút lựa chọn trích hashtag từ nội dung; không parser, không index. CHOICE-04@r1 vẫn hiển thị DESIGN_PROPOSED trong registry cho tới signoff.
+
 Tác giả dùng hashtag như mạng xã hội để người đọc click/lọc/tìm
 
 - **Nghiệm thu** — Hashtag trong bài công khai là link tới danh sách bài cùng hashtag
@@ -317,6 +421,8 @@ Tác giả dùng hashtag như mạng xã hội để người đọc click/lọc
 
 ### HTG-02 · Phân biệt hashtag với thẻ danh mục
 
+**Lịch sử từ 01/12/2026 · thay bởi [TAG-FR-01](#tag-fr-01)** — Mất mục tiêu: không còn hệ hashtag tách khỏi catalog; một catalog phục vụ tác giả, AI và Admin (Q01, Q15). Phát biểu gốc bên dưới không còn là đích triển khai; giữ để liên kết cũ vẫn dẫn tới đây.
+
 Hashtag **tách** khỏi catalog dạng bài/chủ đề curated: không áp “một dạng bài, ba chủ đề”, không tự chuyển catalog thành hashtag hay ngược lại
 
 - **Nghiệm thu** — Hashtag trùng chữ với slug catalog không thành thẻ catalog; hai tham số lọc riêng
@@ -324,6 +430,8 @@ Hashtag **tách** khỏi catalog dạng bài/chủ đề curated: không áp “
 <a name="htg-03"></a>
 
 ### HTG-03 · Danh tính hashtag tiếng Việt
+
+**Lịch sử từ 01/12/2026 · thay bởi [TAG-FR-03](#tag-fr-03)** — Nghĩa Unicode (NFC/NFD tương đương, bỏ dấu chỉ để tìm ứng viên) chuyển sang TAG-FR-03 cho mọi cấp và mọi nguồn. Phát biểu gốc bên dưới không còn là đích triển khai; giữ để liên kết cũ vẫn dẫn tới đây.
 
 Nhãn và danh tính tiếng Việt: NFC/NFD tương đương; bỏ dấu chỉ để **tìm ứng viên**, không đồng nhất hashtag
 
@@ -334,6 +442,8 @@ Nhãn và danh tính tiếng Việt: NFC/NFD tương đương; bỏ dấu chỉ 
 
 ### HTG-04 · Điều kiện vào chỉ mục
 
+**Lịch sử từ 01/12/2026 · thay bởi [TAG-FR-14](#tag-fr-14), [TAG-INV-09](#tag-inv-09)** — Quyền đọc chuyển sang TAG-FR-14: chỉ revision đang được cho đọc đóng góp vào danh sách, chip, số đếm và cursor; nguồn theo đúng revision ở TAG-INV-09. Phát biểu gốc bên dưới không còn là đích triển khai; giữ để liên kết cũ vẫn dẫn tới đây.
+
 Chỉ hashtag của bài đủ điều kiện công khai vào index, autocomplete, count và feed công khai
 
 - **Nghiệm thu** — Hashtag của bài riêng tư/chờ duyệt/đã xóa không xuất hiện ở bất kỳ gợi ý hay số đếm nào
@@ -343,6 +453,8 @@ Chỉ hashtag của bài đủ điều kiện công khai vào index, autocomplet
 
 ### HTG-05 · Cập nhật chỉ mục khi bài đổi
 
+**Lịch sử từ 01/12/2026 · thay bởi [TAG-FR-14](#tag-fr-14), [TAG-INV-09](#tag-inv-09)** — Đồng bộ khi bài đổi quyền, bị xóa hoặc đăng revision mới chuyển sang TAG-FR-14 và TAG-INV-09: revision mới có tập riêng, mất quyền ngăn phục vụ từ lần đọc server sau commit. Phát biểu gốc bên dưới không còn là đích triển khai; giữ để liên kết cũ vẫn dẫn tới đây.
+
 Index cập nhật khi bài đổi quyền, bị xóa hoặc đăng revision mới
 
 - **Nghiệm thu** — Đổi sang riêng tư/xóa: bài rời trang hashtag cùng commit; revision mới: hashtag theo chữ mới
@@ -350,6 +462,10 @@ Index cập nhật khi bài đổi quyền, bị xóa hoặc đăng revision m�
 <a name="htg-06"></a>
 
 ### HTG-06 · Phạm vi giao diện và tìm kiếm
+
+**Lịch sử từ 01/12/2026 · thay bởi [TAG-FR-13](#tag-fr-13), [TAG-FR-14](#tag-fr-14)** — Mất mục tiêu: không UI hay search engine hashtag, không trần 10 hashtag (O-13@r2 ghi disposition). Trần duy nhất của nguồn tự động là 0–5 con AI mỗi revision. Phát biểu gốc bên dưới không còn là đích triển khai; giữ để liên kết cũ vẫn dẫn tới đây.
+
+**O-13@r2 · PENDING** — Disposition đề xuất: không còn trần hashtag; trần của nguồn tự động là 0–5 con AI mỗi revision. O-13@r1 vẫn OPEN trong registry cho tới signoff.
 
 Chưa làm UI hashtag hay search engine mới trong lượt này
 
@@ -420,3 +536,16 @@ Cursor/epoch có ngữ nghĩa rõ khi vote đổi, unlike, bài bị xóa/riêng
 
 - **Nghiệm thu** — Bài bị ẩn giữa hai trang không được trả; không bài nào lặp trong một snapshot
 - **Đề xuất UX và dữ liệu** — CHOICE-03 A; cursor hết hạn → “Danh sách đã thay đổi, tải lại”
+
+<a name="trien-khai"></a>
+
+## Mức triển khai theo yêu cầu
+
+| Yêu cầu | Mức triển khai | Issue sở hữu | Chi tiết và giới hạn |
+| --- | --- | --- | --- |
+| [TAG-FR-02](#tag-fr-02) | core (#735): `decide_tag_change` từ chối chủ đề con; persistence V1 chưa có con | #735 core; #736 nạp cha từ schema; #738 trình chọn chỉ cung cấp dạng bài/gốc | Mã lỗi riêng cho chủ đề con chưa có trên wire: tạm trả `wrong_facet` ở `themes` (#738) |
+| [TAG-FR-11](#tag-fr-11) | core (#735): `CatalogTree::restore`, `decide_tree_change` (Add) | #735 core; #736 cột cha, ràng buộc SQL, nâng cấp V1 và CLI | Chưa có schema, CLI hay HTTP; `decide_catalog_change` V1 chưa nhận cha |
+| [TAG-FR-12](#tag-fr-12) | core (#735): `TreeChange::{Merge, Retire}`, `CatalogTree::resolve` | #735 core; #736 trạng thái merged và CLI; #737 URL/cursor khi tập canonical đổi | `TagStatus` V1 chưa có Merged; mô hình V2 `TagState` nằm cạnh cho tới #736 |
+| [TAG-FR-13](#tag-fr-13) | core (#735): `decide_ai_result`, `decide_override`, `classify` | #735 core; #736 lưu trữ và CLI ghi đè một revision; #739 worker, provider, epoch công khai lại và kill switch | Không có provider, bảng hay audit; epoch khi công khai lại cùng R1 thuộc #739 |
+| [TAG-FR-14](#tag-fr-14) | core (#735): `Classification::matches` làm oracle ngữ nghĩa | #737 SQL lọc, cursor `422`, cache, quyền đọc từng trang; #740 nghiệm thu | Chưa có SQL, HTTP hay phép đo |
+| [TAG-FR-15](#tag-fr-15) | core (#735): `Classification` không mang nguồn | #737 trường cộng thêm trong hợp đồng; #738 chip Reader và sheet | Chưa có hợp đồng HTTP hay UI |
