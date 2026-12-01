@@ -330,6 +330,34 @@ export async function markdownReader(page, { args, check, textContrast }) {
       && changed.data.revision_id === r2.data.revision_id && changed.data.title === privateTitle
       && changed.data.document.source === changedSource && changed.data.tags[0].tag_id === nextTag.tag_id,
     'a new public pointer changes JSON and keeps the stable URL');
+    const thirdSave = await put(draftApi, {expected_version:edited.data.version, document:{format:'markdown', source:'# [Mẫu] Bản thứ ba\n\nMột bản mới chờ xét.'}});
+    check(thirdSave.status === 200, '#706 saves a distinct third revision draft');
+    const r3 = await capture(thirdSave.data.version, changedTags.data.version, 'markdown-reader-r3');
+    check(r3.status === 201, '#706 captures a distinct third revision');
+    const beforeThird = await request(author, workApi + '/publication/state');
+    const thirdSubmission = await submit(r3.data.revision_id, beforeThird.data.generation, 'markdown-reader-submit-r3');
+    check(thirdSubmission.status === 200, '#706 submits r3 for real review');
+    const authorReview = await request(author, workApi + '/publication/review');
+    const revisions = authorReview.data.state.revisions;
+    const firstRevision = revisions.find(item => item.revision_id === r1.data.revision_id);
+    const secondRevision = revisions.find(item => item.revision_id === r2.data.revision_id);
+    check(authorReview.status === 200 && authorReview.data.state.pointer?.revision_id === r2.data.revision_id &&
+      firstRevision?.created_at.slice(0,10) === secondRevision?.created_at.slice(0,10) &&
+      Date.parse(firstRevision.created_at) < Date.parse(secondRevision.created_at),
+      '#706 two approved revisions are distinct same-day snapshots and r2 remains public');
+    await page.goto(author + '/ban-viet');
+    await page.waitFor(`document.querySelector('${reviewTrigger}')`, '#706 Desk row for three real revisions');
+    await page.click(reviewTrigger);
+    await page.waitFor(`document.querySelector('${deskHistory} summary')`, '#706 multi-revision Desk history');
+    await page.click(`${deskHistory} summary`);
+    const groups = await page.eval(`[...document.querySelectorAll('${deskHistory} .vk-review-history__group')].map(group => group.innerText)`);
+    check(groups.length === 2 && groups[0].includes('#264 r2 review') && groups[1].includes('Duyệt đúng bản đã chụp.'),
+      `#706 same-day revision groups preserve messages and newest-first order ${JSON.stringify(groups)}`);
+    check(groups[0].includes('Đang công khai.') && !groups[1].includes('Đang công khai.') &&
+      groups.every(text => !text.includes(work) && !text.includes(privateTitle) && !text.includes(poem.title) && !/Bản\s+\d|Quyết định\s+\d/.test(text)),
+      '#706 history shows only the real public pointer without repeated titles, IDs or technical versions');
+    await page.key('Escape');
+    await page.waitFor(`location.search === '' && document.activeElement?.matches('${reviewTrigger}')`, '#706 multi-revision history returns to its Desk row');
     await page.goto(reviewer + readerPath);
     await page.waitFor(`${ready} && document.querySelector('#muc-2')?.textContent === 'Hết bản dài'`, 'the full 200k Markdown revision hydrates');
     const beforeHide = await request(author, workApi + '/publication/state');
