@@ -354,19 +354,45 @@ export async function reputation(page, { args, check }) {
     check(await page.eval(`!document.querySelector('${tooltip}').hidden`), 'pointer can enter tooltip');
     await page.send('Input.dispatchMouseEvent', {type:'mouseMoved', x:1, y:1});
     await page.viewport(320, 320);
-    await page.eval(`document.documentElement.dataset.text='200'; document.querySelector('${help}').scrollIntoView({block:'end'}); document.fonts.ready`);
-    await page.eval(`document.activeElement.blur(); new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
-    await page.eval(`document.querySelector('${help}').focus()`);
-    await page.waitFor(`!document.querySelector('${tooltip}').hidden && getComputedStyle(document.querySelector('${tooltip}')).visibility === 'visible'`, 'short viewport help positioned');
-    const geometry = await page.eval(`(() => { const t = document.querySelector('${tooltip}'), r = t.getBoundingClientRect(), h = document.querySelector('${help}').getBoundingClientRect(), l = document.querySelector('#profile-an .vk-rep-score__ranking').getBoundingClientRect(); const intersects = (a,b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top; return {fit:r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && t.scrollHeight <= t.clientHeight + 1, clear:!intersects(r,h) && !intersects(r,l), rect:{left:r.left,top:r.top,right:r.right,bottom:r.bottom}, scrollHeight:t.scrollHeight,clientHeight:t.clientHeight}; })()`);
-    const {data: tipCapture} = await page.send('Page.captureScreenshot', {format:'png', captureBeyondViewport:false});
-    writeFileSync(join(dirname(args.state), 'rep-profile-help-320-200-short.png'), Buffer.from(tipCapture, 'base64'));
-    check(geometry.fit, 'whole tooltip and its content fit short 320px viewport at 200%: ' + JSON.stringify(geometry));
-    check(geometry.clear, 'tooltip does not cover help or ranking link at short viewport: ' + JSON.stringify(geometry));
-    await page.viewport(1280, 800);
-    await page.eval('delete document.documentElement.dataset.text');
+    await page.eval(`document.documentElement.dataset.text='200'; document.fonts.ready`);
+    const scoreGeometry = await page.eval(`(() => { const v=document.querySelector('.vk-rep-score__value'), card=document.querySelector('#profile-an'), range=document.createRange(); range.selectNodeContents(v); const lines=[...range.getClientRects()], c=card.getBoundingClientRect(); return {lines:lines.length,left:lines[0].left,right:lines[0].right,cardLeft:c.left,cardRight:c.right}; })()`);
+    const measurements = {};
+    for (const placement of ['middle', 'lower']) {
+      await page.eval(`document.activeElement.blur(); document.querySelector('${help}').focus()`);
+      await page.eval('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+      await page.eval(`(() => { const r=document.querySelector('${help}').getBoundingClientRect(); const target=${JSON.stringify(placement)} === 'middle' ? innerHeight/2 : innerHeight-r.height/2-4; scrollBy({top:r.top+r.height/2-target,behavior:'instant'}); })()`);
+      await page.eval('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+      await page.waitFor(`!document.querySelector('${tooltip}').hidden && getComputedStyle(document.querySelector('${tooltip}')).visibility === 'visible'`, placement + ' viewport help positioned');
+      measurements[placement] = await page.eval(`(() => {
+        const t=document.querySelector('${tooltip}'), h=document.querySelector('${help}'), l=document.querySelector('#profile-an .vk-rep-score__ranking');
+        const box=e=>{const r=e.getBoundingClientRect();return {left:r.left,top:r.top,right:r.right,bottom:r.bottom,width:r.width,height:r.height}};
+        const tip=box(t), trigger=box(h), link=box(l), center={x:(trigger.left+trigger.right)/2,y:(trigger.top+trigger.bottom)/2};
+        const overlap=(a,b)=>a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;
+        const hit=document.elementFromPoint(center.x,center.y), hitOwner=hit?.closest('[class]')?.className?.toString() ?? hit?.tagName ?? null, lx=(link.left+link.right)/2, ly=(link.top+link.bottom)/2, linkVisible=lx>=0&&lx<innerWidth&&ly>=0&&ly<innerHeight, linkHit=linkVisible?document.elementFromPoint(lx,ly):null;
+        return {viewport:{width:innerWidth,height:innerHeight,clientWidth:document.documentElement.clientWidth},tip,trigger,link,above:trigger.top,below:innerHeight-trigger.bottom,
+          contentFit:tip.left>=0&&tip.top>=0&&tip.right<=document.documentElement.clientWidth&&tip.bottom<=innerHeight&&t.scrollHeight<=t.clientHeight+1,
+          triggerClear:!overlap(tip,trigger), triggerHit:!!hit&&(hit===h||h.contains(hit)), hitOwner, linkOverlap:overlap(tip,link), linkVisible, linkHitOpen:linkVisible?!!linkHit&&(linkHit===l||l.contains(linkHit)):null,
+          scrollHeight:t.scrollHeight,clientHeight:t.clientHeight,focused:document.activeElement===h}; })()`);
+      const {data} = await page.send('Page.captureScreenshot', {format:'png', captureBeyondViewport:false});
+      writeFileSync(join(dirname(args.state), 'rep-profile-help-320-200-' + placement + '.png'), Buffer.from(data, 'base64'));
+      await page.key('Escape');
+      measurements[placement].closedHit = await page.eval(`(() => { const h=document.querySelector('${help}'), r=h.getBoundingClientRect(), e=document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2); return {trigger:!!e&&(e===h||h.contains(e)), owner:e?.closest('[class]')?.className?.toString() ?? e?.tagName ?? null}; })()`);
+    }
+    await page.key('Escape');
+    await page.eval(`document.querySelector('#profile-an .vk-rep-score__ranking').scrollIntoView({block:'center'})`);
+    const rankingHit = await page.eval(`(() => { const l=document.querySelector('#profile-an .vk-rep-score__ranking'), r=l.getBoundingClientRect(), hit=document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2); return !!hit && (hit===l||l.contains(hit)); })()`);
+    console.log('profile 320x320/200 geometry ' + JSON.stringify({scoreGeometry, measurements, rankingHit}));
     await page.click('#profile-an .vk-rep-score__ranking');
     await page.waitFor(`location.search.includes('ranking') && ${rows} >= 20`, 'ranking link navigates independently');
+    check(rankingHit, 'ranking link receives independent hit after help dismissal');
+    check(scoreGeometry.lines===1 && scoreGeometry.left>=scoreGeometry.cardLeft && scoreGeometry.right<=scoreGeometry.cardRight, 'score remains on one line inside card at 320/200');
+    check(Math.abs((measurements.middle.trigger.top + measurements.middle.trigger.bottom)/2-160)<=2, 'trigger is centered in 320x320 viewport');
+    for (const placement of ['lower', 'middle']) {
+      check(measurements[placement].contentFit, placement + ' tooltip content fits viewport');
+      check(measurements[placement].focused && measurements[placement].triggerClear && measurements[placement].triggerHit, placement + ' tooltip leaves focused trigger unobstructed');
+    }
+    await page.viewport(1280, 800);
+    await page.eval('delete document.documentElement.dataset.text');
     await page.goto(base + '/@rep-1');
     await page.waitFor(value + " === '1.010'", 'return to profile');
     await responsive(page, args, 'profile');

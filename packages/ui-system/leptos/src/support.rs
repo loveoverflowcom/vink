@@ -114,10 +114,12 @@ fn place_tooltip(anchor: NodeRef<leptos::html::Span>, tip: NodeRef<leptos::html:
     ) {
         let rect = anchor.get_bounding_client_rect();
         let size = tip.get_bounding_client_rect();
-        let width = window()
-            .inner_width()
-            .ok()
-            .and_then(|v| v.as_f64())
+        // The layout viewport excludes a classic vertical scrollbar, unlike innerWidth.
+        let width = document()
+            .document_element()
+            .map(|root| f64::from(root.client_width()))
+            .filter(|width| *width > 0.0)
+            .or_else(|| window().inner_width().ok().and_then(|v| v.as_f64()))
             .unwrap_or(320.0);
         let height = window()
             .inner_height()
