@@ -1055,7 +1055,8 @@ fn DiscoveryFilters(
                         <p role="status">"Chưa có thẻ để lọc."</p>
                     }.into_any(),
                     Ok(list) => view! {
-                        <FilterForm id="modal" context list open search_mode />
+                        <FilterForm id="modal" context list open
+                            dismiss_search_picker=search_mode.then_some(Callback::new(move |()| dismiss_picker())) />
                     }.into_any(),
                     Err(_) => view! {
                         <div class="vk-discovery-catalog-error grid justify-items-start gap-vk-3">
@@ -1303,12 +1304,12 @@ fn FilterForm(
     context: StoredValue<ExploreContext>,
     list: TagList,
     open: RwSignal<bool>,
-    #[prop(optional)] search_mode: bool,
+    #[prop(optional_no_strip)] dismiss_search_picker: Option<Callback<()>>,
 ) -> impl IntoView {
     #[cfg(feature = "browser")]
     let navigate = leptos_router::hooks::use_navigate();
     #[cfg(not(feature = "browser"))]
-    let _ = search_mode;
+    let _ = dismiss_search_picker;
     view! {
         <div class="vk-discovery-filter-form grid min-w-0 gap-vk-4" id=format!("{id}-tag-form")>
             {["form", "theme"].into_iter().filter_map(|facet| {
@@ -1337,8 +1338,18 @@ fn FilterForm(
                                         on:click=move |event| {
                                             if event.button() == 0 && !event.default_prevented() && !(event.meta_key() || event.ctrl_key() || event.shift_key() || event.alt_key()) {
                                                 #[cfg(feature = "browser")]
-                                                if search_mode && search_tag_picker_entry() {
+                                                if let Some(dismiss) = dismiss_search_picker
+                                                    && search_tag_picker_entry()
+                                                {
                                                     event.prevent_default();
+                                                    let same_destination = window().location().href().ok()
+                                                        .and_then(|current| url::Url::parse(&current).ok())
+                                                        .is_some_and(|current| current.join(&href).is_ok_and(|next| next == current));
+                                                    if same_destination {
+                                                        // Consume the overlay entry without leaving an identical Back stop.
+                                                        dismiss.run(());
+                                                        return;
+                                                    }
                                                     open.set(false);
                                                     navigate(&href, leptos_router::NavigateOptions { replace: true, scroll: false, ..Default::default() });
                                                     focus_recovery("community-stream");

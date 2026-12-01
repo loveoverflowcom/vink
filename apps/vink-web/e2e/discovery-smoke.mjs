@@ -69,7 +69,7 @@ export async function searchTagHistoryAcrossDocuments(page, {args, check}) {
   await page.viewport(390);
   await page.goto(args.base + '/toi');
   await page.waitFor("document.documentElement.dataset.hydrated === 'true'", 'previous document ready');
-  await page.goto(args.base + '/?search=works&q=mua&tag=t%E1%BA%A3n-v%C4%83n');
+  await page.goto(args.base + '/?q=mua&tag=t%E1%BA%A3n-v%C4%83n&search=works');
   await page.waitFor("document.documentElement.dataset.hydrated === 'true' && document.querySelector('#edit-search-tags')", 'deep-link editor ready');
   await page.eval("window.__tagHistoryDocument = 'destination'");
   const url = await page.eval('location.href');
@@ -96,8 +96,22 @@ export async function searchTagHistoryAcrossDocuments(page, {args, check}) {
   await page.eval('history.forward()');
   await page.waitFor("document.documentElement.dataset.hydrated === 'true' && document.querySelector('#edit-search-tags')", 'Forward returns to deep link');
   await open();
-  const destination = await page.eval("document.querySelector('#modal-tag-form a')?.href");
-  await page.click('#modal-tag-form a');
+  const selected = '#modal-tag-form a[aria-current="true"]';
+  check(await page.eval(`document.querySelector('${selected}')?.href === ${JSON.stringify(url)}`),
+    'the catalog provides an already-active tag with the exact same destination');
+  await page.click(selected);
+  await page.waitFor(closed, 'choosing the active tag dismisses the editor and restores focus');
+  const {currentIndex, entries} = await page.send('Page.getNavigationHistory');
+  const previousUrl = entries[currentIndex - 1]?.url;
+  check(previousUrl === args.base + '/toi', 'the previous browser entry is the prior document after choosing the active tag (' + previousUrl + ')');
+  await page.eval('history.back()');
+  await page.waitFor("location.pathname==='/toi'", 'activating an unchanged tag leaves no duplicate Back stop');
+  await page.eval('history.forward()');
+  await page.waitFor("document.documentElement.dataset.hydrated === 'true' && document.querySelector('#edit-search-tags')", 'Forward restores the exact tagged query');
+  await open();
+  const other = '#modal-tag-form a:not([aria-current])';
+  const destination = await page.eval(`document.querySelector('${other}')?.href`);
+  await page.click(other);
   await page.waitFor(`location.href === ${JSON.stringify(destination)} && !document.querySelector('#tag-picker')?.open`, 'Apply selects tag and closes editor');
   await page.eval('history.back()');
   await page.waitFor(`location.href === ${JSON.stringify(url)} && !document.querySelector('#tag-picker')?.open`, 'Back after Apply returns to deep link without an editor stop');

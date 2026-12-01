@@ -170,10 +170,26 @@ pub(super) fn ReviewTrigger(
     review_pointer: RwSignal<Option<bool>>,
 ) -> impl IntoView {
     let target = StoredValue::new(ReviewTarget::work(work_id.clone()));
+    let button = NodeRef::<leptos::html::Button>::new();
     view! {
-        <div class="vk-desk-review-action" on:pointerdown=move |_| review_pointer.set(Some(true))
-            on:keydown=move |event| { if matches!(event.key().as_str(), "Enter" | " ") { review_pointer.set(Some(false)); } }>
+        <div class="vk-desk-review-action" on:click:capture=move |event: leptos::ev::MouseEvent| {
+            #[cfg(feature = "browser")]
+            {
+                use wasm_bindgen::JsCast;
+                let target = event.target().and_then(|target| target.dyn_into::<web_sys::Node>().ok());
+                if !event.default_prevented()
+                    && let (Some(button), Some(target)) = (button.get_untracked(), target)
+                    && button.contains(Some(&target))
+                {
+                    // Keyboard and DOM activation click with zero detail, even after a cancelled pointer gesture.
+                    review_pointer.set(Some(event.detail() > 0));
+                }
+            }
+            #[cfg(not(feature = "browser"))]
+            let _ = (event, review_pointer);
+        }>
             <Button
+                button_ref=button
                 id=trigger_id(&work_id)
                 variant=ButtonVariant::Text
                 leading=IconName::VerifiedUser
@@ -238,7 +254,6 @@ pub(super) fn DeskReview(
         #[cfg(feature = "browser")]
         let navigate = leptos_router::hooks::use_navigate();
         move |()| {
-            review_pointer.set(None);
             #[cfg(feature = "browser")]
             {
                 if closing.get_value() {
@@ -273,6 +288,7 @@ pub(super) fn DeskReview(
         if current.is_none()
             && let Some((true, trigger)) = previous
         {
+            review_pointer.set(None);
             recover_desk_focus(trigger, target);
         }
         let trigger = match &current {
@@ -284,7 +300,7 @@ pub(super) fn DeskReview(
 
     view! {
         <Dialog id="desk-review" open title="Kết quả kiểm duyệt" kind=DialogKind::Sheet focus_title=true
-            open_with_pointer=review_pointer
+            open_with_pointer=Signal::derive(move || Some(review_pointer.get().unwrap_or(false)))
             on_dismiss=move |_| close.run(())
             header_action=move || view! {
                 <IconButton id="desk-review-close" label="Đóng chi tiết kiểm duyệt" icon=IconName::Close

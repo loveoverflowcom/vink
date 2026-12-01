@@ -4,7 +4,6 @@ use serde::Deserialize;
 #[derive(Clone, Deserialize)]
 pub(crate) struct Score {
     pub score: i64,
-    pub as_of: String,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -66,7 +65,6 @@ mod tests {
         ))
         .unwrap();
         assert_eq!(score.score, 1_000);
-        assert!(vink_intl::utc_instant(&score.as_of).is_some());
         for (raw, metric) in [
             (
                 include_str!(

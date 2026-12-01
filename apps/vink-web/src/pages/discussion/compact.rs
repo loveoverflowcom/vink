@@ -504,7 +504,20 @@ pub(super) fn CompactField(
             on:select=move |_| refresh()
             on:touchend=move |_| { if format_open.get_untracked() { request_animation_frame(refresh); } }
             on:compositionend=move |_| { if format_open.get_untracked() { request_animation_frame(refresh); } }
-            on:keydown=move |event| { if event.key() == "Escape" && (format_open.get_untracked() || loading.get_untracked()) { format_epoch.update(|epoch| *epoch += 1); loading.set(false); format_open.set(false); event.prevent_default(); } }
+            on:keydown=move |event| {
+                if event.key() == "Escape"
+                    && !event.default_prevented()
+                    && !event.is_composing()
+                    && event.key_code() != 229
+                    && (format_open.get_untracked() || loading.get_untracked())
+                    && !controller.read_untracked().draft(&composer.get_value()).composing
+                {
+                    format_epoch.update(|epoch| *epoch += 1);
+                    loading.set(false);
+                    format_open.set(false);
+                    event.prevent_default();
+                }
+            }
             on:focusout=move |event| {
                 #[cfg(feature = "browser")]
                 {
