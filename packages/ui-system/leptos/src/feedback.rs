@@ -837,6 +837,18 @@ fn trap_dialog_tab(event: &leptos::ev::KeyboardEvent, node: NodeRef<leptos::html
                 && rect.height() > 0.0
         })
         .collect();
+    if stops.is_empty() {
+        event.prevent_default();
+        if let Some(title) = dialog
+            .query_selector(".vk-ui-dialog__title")
+            .ok()
+            .flatten()
+            .and_then(|element| element.dyn_into::<leptos::web_sys::HtmlElement>().ok())
+        {
+            let _ = title.focus();
+        }
+        return;
+    }
     let (Some(first), Some(last), Some(active)) = (
         stops.first(),
         stops.last(),

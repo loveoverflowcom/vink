@@ -283,6 +283,12 @@ export async function evaluatorMessage(page, args, openPage) {
       await page.key('Tab');
       assert.equal(await page.eval(`document.activeElement?.id`), 'desk-review-close', 'Tab wraps from the last available action to the close button');
       await page.eval(`document.querySelector('#test-hidden-focusables').remove()`);
+      if (!rejected) {
+        await page.eval(`document.querySelectorAll('#desk-review .vk-ui-dialog__header-action, #desk-review .vk-ui-dialog__content, #desk-review .vk-ui-dialog__actions').forEach(element => element.setAttribute('inert', '')); document.querySelector('#desk-review-title').focus()`);
+        await page.key('Tab');
+        assert.equal(await page.eval(`document.activeElement?.id`), 'desk-review-title', 'a modal with no available actions keeps focus at its title');
+        await page.eval(`document.querySelectorAll('#desk-review .vk-ui-dialog__header-action, #desk-review .vk-ui-dialog__content, #desk-review .vk-ui-dialog__actions').forEach(element => element.removeAttribute('inert'))`);
+      }
       await page.key('Escape');
       await page.waitFor(`location.search === '' && document.activeElement?.matches('${trigger}')`, 'pointer-opened dialog restores work card focus');
       await page.click(trigger);
