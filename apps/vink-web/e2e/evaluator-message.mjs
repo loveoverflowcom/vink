@@ -162,6 +162,7 @@ export async function evaluatorMessage(page, args, openPage) {
       await page.key('Enter');
       await page.waitFor(`document.querySelector('#desk-review-content')?.innerText.includes(${JSON.stringify(message)})`, 'private Desk message');
       assert.equal(await page.eval(`Boolean(document.querySelector('#desk-review-content details'))`), false, 'one decision has no empty history disclosure');
+      assert.ok((await page.eval(`document.querySelector('#desk-review-content').innerText`)).includes('Quyết định lúc'), 'decision timestamp is labelled truthfully');
       await page.capture(`evaluator-${outcome}-desk`);
       await page.key('Escape');
       await page.waitFor(`location.search === '' && document.activeElement?.matches('${trigger}')`, 'Escape restores work card focus');

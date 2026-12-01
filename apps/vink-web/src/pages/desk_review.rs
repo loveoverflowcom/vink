@@ -596,24 +596,18 @@ fn review_content(
             history_entry(&data, group.revision, entry, actions)
         }).collect_view();
         view! { <li class="vk-review-history__group">
-            <p class="vk-review-history__caption">"Bản gửi lúc "
+            <p class="vk-review-history__caption">"Bản chụp lúc "
                 <vink_patterns::Timestamp instant=submitted mode=vink_patterns::TimeMode::Absolute disclosure=true />
             </p>
             <ol class="vk-review-history__entries">{rows}</ol>
         </li> }
     }).collect_view();
-    let public_is_other = data
-        .state
-        .pointer
-        .as_ref()
-        .is_some_and(|pointer| pointer.revision_id != selected_revision.revision_id);
     view! {
-        {public_is_other.then(|| view! { <p>"Một phiên bản khác của tác phẩm vẫn đang công khai."</p> })}
         {main}
         {(!history.is_empty()).then(|| view! {
             <details class="vk-review-history">
                 <summary class="vk-review-history__trigger">
-                    <vink_ui::Icon name=IconName::Schedule />
+                    <vink_ui::Icon name=IconName::History />
                     <span class="vk-review-history__label"><strong>"Lịch sử kiểm duyệt"</strong>
                         <span>"Các lần gửi và kết quả trước đây"</span></span>
                     <span class="vk-review-history__chevron"><vink_ui::Icon name=IconName::ExpandMore /></span>
@@ -897,6 +891,11 @@ fn revision_review(
         .pointer
         .as_ref()
         .is_some_and(|pointer| pointer.revision_id == revision.revision_id);
+    let public_is_other = data
+        .state
+        .pointer
+        .as_ref()
+        .is_some_and(|pointer| pointer.revision_id != revision.revision_id);
     let appeal = data
         .appeals
         .iter()
@@ -953,15 +952,17 @@ fn revision_review(
             }}
             <p>
                 {if exact {
-                    view! { "Bản gửi lúc " <vink_patterns::Timestamp instant=submitted mode=vink_patterns::TimeMode::Absolute disclosure=true /> " · Quyết định lúc " }.into_any()
+                    view! { "Bản chụp lúc " <vink_patterns::Timestamp instant=submitted mode=vink_patterns::TimeMode::Absolute disclosure=true /> " · Quyết định lúc " }.into_any()
                 } else {
-                    let source = if decision.is_some() { "Quyết định lúc " } else { "Gửi lúc " };
+                    let source = if decision.is_some() { "Quyết định lúc " } else { "Bản chụp lúc " };
                     format!("Bản {} · {}{source}", index + 1, version.map(|v| format!("Quyết định {v} · ")).unwrap_or_default()).into_any()
                 }}
                 <vink_patterns::Timestamp instant=date mode=vink_patterns::TimeMode::Absolute disclosure=true />
             </p>
             {if public {
                 view! { <p>{if historical { "Bản này đang công khai theo quyết định hiện hành." } else { "Đang công khai." }}</p> }
+            } else if public_is_other {
+                view! { <p>"Một phiên bản khác của tác phẩm vẫn đang công khai."</p> }
             } else {
                 view! { <p>"Bản này hiện chưa công khai."</p> }
             }}

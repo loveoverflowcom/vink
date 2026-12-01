@@ -69,7 +69,7 @@ Bảng trên là mẫu thiết kế. Prototype render, ảnh và tương tác ru
 
 ### Lời nhắn trên từng quyết định (#638)
 
-Trong sheet Bàn viết và chi tiết mở từ hộp thư, đọc trạng thái → thời điểm → lời nhắn kiểm duyệt riêng tư → hành động hiện có. Ngày bản gửi lấy từ `revision.created_at`, giờ quyết định lấy từ `decided_at`. Chi tiết mở trực tiếp ghi rõ cả hai khi có quyết định. [Quy ước ngày giờ Product Web](../../design-system/time-formatting.md). “Đang công khai” lấy từ public pointer. Lời nhắn xuống dòng theo chiều rộng sheet. Bản duyệt cũ thiếu message chỉ hiện trạng thái. Bản từ chối thiếu lời nhắn ghi “Quyết định này không có lý do được lưu.” Focus, Back và lịch sử dùng cùng sheet hiện hành.
+Trong sheet Bàn viết và chi tiết mở từ hộp thư, đọc trạng thái → thời điểm → lời nhắn kiểm duyệt riêng tư → hành động hiện có. Thời điểm bản chụp lấy từ `revision.created_at`, giờ quyết định lấy từ `decided_at`; không suy thời điểm gửi duyệt từ thời điểm chụp. Chi tiết mở trực tiếp ghi rõ cả hai khi có quyết định. [Quy ước ngày giờ Product Web](../../design-system/time-formatting.md). “Đang công khai” lấy từ public pointer. Lời nhắn xuống dòng theo chiều rộng sheet. Bản duyệt cũ thiếu message chỉ hiện trạng thái. Bản từ chối thiếu lời nhắn ghi “Quyết định này không có lý do được lưu.” Focus, Back và lịch sử dùng cùng sheet hiện hành.
 
 ### Delta dialog và lịch sử #706 (30/11/2026)
 
