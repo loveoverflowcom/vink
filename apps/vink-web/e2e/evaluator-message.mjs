@@ -356,6 +356,44 @@ export async function evaluatorMessage(page, args, openPage) {
       assert.equal(receipt(),'1');
       assert.equal(sql(receiverDb,`SELECT count(*) FROM notification_groups WHERE work_id='${work}'`),'1');
       console.log(JSON.stringify({work, revision, version, outcome, event, message, receiptCount:1, groups:1, matrix:24}));
+      if (!rejected) {
+        // Submit the previously captured snapshot normally; a rejected newer revision must
+        // not displace the already-public approved revision or inherit its decision.
+        const beforeResubmit = (await get(page, statePath)).body;
+        const submitNew = await page.eval(`fetch(${JSON.stringify(`/api/v1/works/${work}/publication/request-public`)}, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({command_key:crypto.randomUUID(),revision_id:${JSON.stringify(unsent)},expected_generation:${beforeResubmit.generation}})}).then(async r => ({status:r.status, body:await r.json()}))`);
+        assert.equal(submitNew.status, 200);
+        worker = startWorker('reject');
+        const newer = await eventually(async () => {
+          const res = await get(page, statePath);
+          return res.body.revisions?.find(item => item.revision_id === unsent)?.moderation === 'rejected' && res.body;
+        }, 'newer revision rejected');
+        const newerRow = newer.revisions.find(item => item.revision_id === unsent);
+        assert.equal(newer.pointer?.revision_id, revision, 'R1 remains public when R2 is rejected');
+        assert.equal(newerRow.reason_message, 'Yêu cầu công khai đã bị từ chối theo kịch bản thử nghiệm. Kết quả này không đánh giá nội dung tác phẩm.');
+        await page.goto(`${base}/ban-viet?review=${work}`);
+        await page.waitFor(`document.querySelector('#desk-review-content details summary')`, 'R1 review with newer decision in history');
+        const deskText = await page.eval("document.querySelector('#desk-review-content').innerText");
+        assert.ok(deskText.includes(newerRow.reason_message), 'Desk shows the persisted R2 rejection message');
+        assert.ok(deskText.includes('Một phiên bản khác của tác phẩm vẫn đang công khai.'), 'Desk distinguishes R1 public from R2 rejected');
+        assert.equal(await page.eval("document.querySelector('#desk-review-content .vk-review-status')?.dataset.tone"), 'error');
+        assert.ok(await page.eval("Boolean(document.querySelector('#desk-review-content [id^=file-appeal]'))"));
+        await page.click('#desk-review-content details summary');
+        assert.ok((await page.eval("document.querySelector('#desk-review-content details').innerText")).includes('Đang công khai.'), 'history identifies R1 as public');
+        const newerDetail = `/api/v1/me/notifications/decisions/works/${work}/revisions/${unsent}/${newerRow.decision_version}`;
+        await eventually(async () => (await get(page, newerDetail)).status === 200, 'exact rejected decision is available');
+        await eventually(async () => (await get(page, '/api/v1/me/notifications?limit=20')).body.items?.some(i => i.target?.revision_id === unsent), 'newer rejected notification delivered');
+        await page.goto(`${base}/thong-bao`);
+        const newerLink = `main .vk-notif-row__link[href*="review=${work}"][href*="revision=${unsent}"][href*="decision=${newerRow.decision_version}"]`;
+        await page.waitFor(`document.querySelector(${JSON.stringify(newerLink)})`, 'newer rejected notification row');
+        await page.click(newerLink);
+        await page.waitFor(`document.querySelector('#desk-review-content')?.innerText.includes(${JSON.stringify(newerRow.reason_message)})`, 'exact newer rejected revision');
+        assert.ok((await page.eval("document.querySelector('#desk-review-content').innerText")).includes('Một phiên bản khác của tác phẩm vẫn đang công khai.'));
+        assert.equal(await page.eval("document.querySelector('#desk-review-content .vk-review-status')?.dataset.tone"), 'error');
+        assert.ok(await page.eval("Boolean(document.querySelector('#desk-review-content [id^=file-appeal]'))"));
+        await page.capture('evaluator-r1-public-r2-rejected-exact');
+        await stop(worker); worker = undefined;
+        console.log('  #706 R1 remains public after real R2 rejection; Desk and exact preserve R2 decision');
+      }
     }
   } finally {
     await stop(worker);
