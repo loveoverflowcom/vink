@@ -79,7 +79,7 @@ async function reviewRecovery(page, base, path, reviewPath, message, label) {
   console.log(`  #706 ${label}: loading and error are not empty history; retry restores the decision`);
 }
 
-async function reflow(page, message) {
+async function reflow(page, message, title, surface) {
   for (const theme of ['light','dark']) for (const width of [320,390,834,1440]) for (const scale of [100,150,200]) {
     await page.viewport(width, 900);
     await page.send('Emulation.setEmulatedMedia', {features:[{name:'prefers-color-scheme', value:theme}]});
@@ -87,17 +87,22 @@ async function reflow(page, message) {
     const geometry = await page.eval(`new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => {
       const text = document.querySelector('.vk-notif-decision__reason p');
       const sheet = document.querySelector('#desk-review-content');
+      const heading = sheet?.querySelector('article > .vk-ui-heading');
+      const range = document.createRange(); range.selectNodeContents(heading);
+      const lines = new Set([...range.getClientRects()].map(rect => Math.round(rect.top))).size;
       const painted = innerWidth === ${width} && matchMedia('(prefers-color-scheme: ${theme})').matches
         && Math.round(parseFloat(getComputedStyle(document.documentElement).fontSize) / 16 * 100) === ${scale};
       resolve({ painted, message:text?.innerText, clipped:text?.scrollWidth > text?.clientWidth+1,
-        overflow:sheet?.scrollWidth > sheet?.clientWidth+1 });
+        overflow:sheet?.scrollWidth > sheet?.clientWidth+1, title:heading?.textContent,
+        titleClipped:heading?.scrollHeight > heading?.clientHeight+1, lines });
     })))`);
     if (geometry.overflow) {
       console.error(await page.eval(`[...document.querySelectorAll('#desk-review-content *')].filter(el =>
         el.getBoundingClientRect().right > document.querySelector('#desk-review-content').getBoundingClientRect().right + 1)
         .map(el => [el.tagName, el.className, Math.round(el.getBoundingClientRect().width)])`));
     }
-    assert.deepEqual(geometry, {painted:true, message, clipped:false, overflow:false}, `${width}/${theme}/${scale}`);
+    assert.deepEqual({...geometry, lines:undefined}, {painted:true, message, clipped:false, overflow:false, title, titleClipped:false, lines:undefined}, `${surface} ${width}/${theme}/${scale}`);
+    if (width === 1440 && scale === 100) assert.ok(geometry.lines <= 2, `${surface} standard title wraps to at most two lines`);
   }
   await page.send('Emulation.setEmulatedMedia', {features:[]});
   await page.send('Emulation.clearDeviceMetricsOverride');
@@ -259,6 +264,7 @@ export async function evaluatorMessage(page, args, openPage) {
       assert.ok(!historyAX.nodes.some(n => !n.ignored && n.name?.value?.includes('Lịch sử kiểm duyệt')), 'Desk exposes no empty history node to AX');
       assert.ok((await page.eval(`document.querySelector('#desk-review-content').innerText`)).includes('Quyết định lúc'), 'decision timestamp is labelled truthfully');
       await page.capture(`evaluator-${outcome}-desk`);
+      await reflow(page,message,title,'Desk');
       await page.key('Escape');
       await page.waitFor(`location.search === '' && document.activeElement?.matches('${trigger}')`, 'Escape restores work card focus');
       await page.click(trigger);
@@ -282,7 +288,7 @@ export async function evaluatorMessage(page, args, openPage) {
       await page.capture(`evaluator-${outcome}-detail`);
       const {nodes} = await page.send('Accessibility.getFullAXTree');
       assert.ok(nodes.some(n => !n.ignored && n.name?.value === message), 'message in Chrome accessibility tree');
-      await reflow(page,message);
+      await reflow(page,message,title,'exact');
       if (rejected) {
         const reviewPath = `/api/v1/works/${work}/publication/review`;
         await reviewRecovery(page, base, `/ban-viet?review=${work}`, reviewPath, message, 'Desk');
