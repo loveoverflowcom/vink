@@ -1,0 +1,28 @@
+[package]
+name = "vink-web-auth"
+version = "0.1.0"
+description = "Headless Web session owner, auth write lane, auth error classification and tab signal"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+# The pure core has only serde. Browser I/O is the `browser` feature; it never brings a UI
+# framework, a renderer or a service crate (`cargo xtask verify static repo` checks the
+# resolved graph, including optional edges).
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+wasm-bindgen = { workspace = true, optional = true }
+js-sys = { version = "0.3.106", optional = true }
+gloo-net = { version = "0.7.0", optional = true, default-features = false, features = ["http", "json"] }
+web-sys = { version = "0.3.106", optional = true, features = [
+    "Window", "AbortController", "AbortSignal", "BroadcastChannel", "MessageEvent",
+    "RequestCache", "RequestCredentials",
+] }
+
+[features]
+browser = ["dep:wasm-bindgen", "dep:js-sys", "dep:gloo-net", "dep:web-sys"]

@@ -76,3 +76,10 @@ title = "Thông báo sở hữu dữ liệu và biểu diễn hợp đồng riê
 rationale = "Dịch vụ nhận sự kiện và phục vụ inbox qua hợp đồng. Quyền đọc nội dung tại Gateway thuộc App."
 package = "vink-notifications"
 forbidden_dependencies = ["vink-app", "vink-identity", "vink-web"]
+
+[[dependency_boundary]]
+id = "ARCH-WEB-AUTH-DEPENDENCIES"
+title = "Gói phiên Web không phụ thuộc giao diện, sản phẩm hay dịch vụ"
+rationale = "vink-web-auth là cơ chế phiên headless dùng chung cho Product và surface sau này (#733). Leptos, renderer và runtime máy chủ bị chặn thêm trên đồ thị đã resolve, kể cả cạnh optional, bởi verify static repo."
+package = "vink-web-auth"
+forbidden_dependencies = ["vink-web", "vink-ui", "vink-patterns", "vink-app", "vink-identity", "vink-notifications"]

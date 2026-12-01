@@ -109,7 +109,7 @@ fn check_packages(root: &Path, docs: &BTreeMap<String, Document>) -> Result<(), 
                 return Err(format!("{}: invalid dependency reference {name}", rule.id));
             }
             // The existing guard also forbids a manifest mention, including registry declarations and aliases.
-            if owner.deps.contains(name) || manifest.contains(name) {
+            if owner.deps.contains(name) || mentions(&manifest, name) {
                 return Err(format!(
                     "{}: {} must not depend on {name}",
                     rule.id, owner.name
@@ -118,6 +118,16 @@ fn check_packages(root: &Path, docs: &BTreeMap<String, Document>) -> Result<(), 
         }
     }
     Ok(())
+}
+
+/// A whole-name mention: `vink-web` matches `vink-web = …` or `package = "vink-web"`, not the
+/// owner's own `vink-web-auth`.
+fn mentions(manifest: &str, name: &str) -> bool {
+    let word = |c: char| c.is_ascii_alphanumeric() || c == '-' || c == '_';
+    manifest.match_indices(name).any(|(at, _)| {
+        !manifest[..at].chars().next_back().is_some_and(word)
+            && !manifest[at + name.len()..].chars().next().is_some_and(word)
+    })
 }
 
 pub(super) fn check(root: &Path, registry: &Registry) -> Result<(), String> {

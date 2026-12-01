@@ -74,6 +74,9 @@ real consumer and no private data crosses into the browser build.
   account-scoped data out of shared caches; clear scoped state on logout or account change.
 - Resolve the acting principal on the server. The browser never supplies a trusted user ID,
   role or display name for discussion commands. Apply the selected session/CSRF/Origin policy.
+- Session mechanics live in [`vink-web-auth`](../../../packages/web-auth/README.md), which never
+  depends on Leptos. Keep signals, copy and account workflows in `vink-web`; take one owner and
+  lane per surface from `Session`, and report business authority refusals through its hook.
 - Use [vink-publication](../vink-publication/SKILL.md) for gates. A button's enabled state is
   a projection, not permission to publish, moderate or act as another user.
 

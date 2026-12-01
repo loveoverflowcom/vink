@@ -1,7 +1,10 @@
-//! Auth writes use one lane per tab, even when a form goes away. UI ownership and the
-//! request's ability to set a cookie are separate: invalidating a form never releases the lane.
+//! Product's auth operations on the tab's one auth write lane ([`vink_web_auth::AuthLane`]).
+//! The lane keeps a cookie-changing request until it completes, even when a form goes away;
+//! Product adds only its operation copy, which operations touch the session, and the local
+//! resend hint of code requests.
 
 use crate::session::{AuthError, Millis, RESEND_COOLDOWN_MS};
+use vink_web_auth::{AuthLane, LaneFinish, LaneTicket};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Operation {
@@ -74,7 +77,7 @@ impl Operation {
     }
 
     pub(super) fn reread_session(self, error: Option<&AuthError>) -> bool {
-        self.changes_session() && error.is_none_or(AuthError::uncertain)
+        vink_web_auth::session_may_have_changed(self.changes_session(), error)
             || matches!(
                 error,
                 Some(AuthError::AlreadySignedIn | AuthError::Unauthenticated)
@@ -92,85 +95,63 @@ impl Operation {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) struct Ticket {
-    serial: u64,
-    epoch: u64,
-    operation: Operation,
-}
+pub(super) type Ticket = LaneTicket<Operation>;
 
 #[cfg_attr(not(feature = "browser"), allow(dead_code))]
 #[derive(Default)]
 pub(super) struct AuthGate {
-    epoch: u64,
-    serial: u64,
-    active: Option<Ticket>,
-    // Retry-After is indexed by App endpoint. The local resend hint belongs to the
-    // current flow, so a different account doesn't inherit it; server cooldowns do.
-    retry_until: [Millis; Operation::SignOut as usize + 1],
+    lane: AuthLane<Operation>,
+    // The local resend hint belongs to the current flow, so a different account doesn't
+    // inherit it; the server's Retry-After (in the lane) does.
     resend_until: [Millis; 3],
-    needs_check: bool,
 }
 
 #[cfg_attr(not(feature = "browser"), allow(dead_code))]
 impl AuthGate {
     pub(super) fn epoch(&self) -> u64 {
-        self.epoch
+        self.lane.epoch()
     }
 
     pub(super) fn active(&self) -> Option<Operation> {
-        self.active.map(|ticket| ticket.operation)
+        self.lane.active()
     }
 
     pub(super) fn needs_check(&self) -> bool {
-        self.needs_check
+        self.lane.needs_check()
     }
 
     pub(super) fn invalidate(&mut self, needs_check: bool) {
-        self.epoch += 1;
+        self.lane.invalidate(needs_check);
         self.resend_until = [0; 3];
-        self.needs_check |= needs_check;
     }
 
     pub(super) fn require_check(&mut self) {
-        self.needs_check = true;
+        self.lane.require_check();
     }
 
     pub(super) fn checked(&mut self) {
-        self.needs_check = false;
+        self.lane.checked();
+    }
+
+    fn hint(&self, op: Operation) -> Millis {
+        match op {
+            Operation::EmailChallenge => self.resend_until[0],
+            Operation::RegistrationChallenge => self.resend_until[1],
+            Operation::RecoveryChallenge => self.resend_until[2],
+            _ => 0,
+        }
     }
 
     pub(super) fn wait(&self, op: Operation, now: Millis) -> Option<u32> {
-        let hint = match op {
-            Operation::RecoveryChallenge => self.resend_until[2],
-            Operation::EmailChallenge => self.resend_until[0],
-            Operation::RegistrationChallenge => self.resend_until[1],
-            _ => 0,
-        };
-        let remaining = self.retry_until[op as usize].max(hint) - now;
-        (remaining > 0).then(|| u32::try_from((remaining + 999) / 1_000).unwrap_or(u32::MAX))
+        self.lane.wait_with(op, now, self.hint(op))
     }
 
     pub(super) fn begin(&mut self, op: Operation, epoch: u64, now: Millis) -> Option<Ticket> {
-        if epoch != self.epoch
-            || self.needs_check
-            || self.active.is_some()
-            || self.wait(op, now).is_some()
-        {
-            return None;
-        }
-        self.serial += 1;
-        let ticket = Ticket {
-            serial: self.serial,
-            epoch,
-            operation: op,
-        };
-        self.active = Some(ticket);
-        Some(ticket)
+        self.lane.begin(op, epoch, now, self.hint(op))
     }
 
     pub(super) fn owns(&self, ticket: Ticket) -> bool {
-        self.active == Some(ticket) && self.epoch == ticket.epoch
+        self.lane.owns(ticket)
     }
 
     /// Ends the HTTP lane regardless of whether the initiating form still owns the result.
@@ -180,35 +161,27 @@ impl AuthGate {
         error: Option<&AuthError>,
         now: Millis,
     ) -> bool {
-        if self.active != Some(ticket) {
+        let LaneFinish::Ended { current } = self.lane.finish(ticket, error, now) else {
             return false;
+        };
+        if current {
+            let slot = match ticket.operation() {
+                Operation::EmailChallenge => Some(0),
+                Operation::RegistrationChallenge => Some(1),
+                Operation::RecoveryChallenge => Some(2),
+                _ => None,
+            };
+            match (error, slot) {
+                (None, Some(slot)) => self.resend_until[slot] = now + RESEND_COOLDOWN_MS,
+                (Some(AuthError::ChallengeClosed), _)
+                    if ticket.operation() == Operation::EmailCode =>
+                {
+                    self.resend_until[0] = 0;
+                }
+                _ => {}
+            }
         }
-        use Operation::*;
-        let operation = ticket.operation;
-        match error {
-            Some(AuthError::RateLimited {
-                retry_after_seconds: Some(seconds),
-            }) => {
-                self.retry_until[operation as usize] = now + Millis::from(*seconds) * 1_000;
-            }
-            None if self.epoch == ticket.epoch && operation == RecoveryChallenge => {
-                self.resend_until[2] = now + RESEND_COOLDOWN_MS;
-            }
-            None if self.epoch == ticket.epoch && operation == RegistrationChallenge => {
-                self.resend_until[1] = now + RESEND_COOLDOWN_MS;
-            }
-            None if self.epoch == ticket.epoch && operation == EmailChallenge => {
-                self.resend_until[0] = now + RESEND_COOLDOWN_MS;
-            }
-            Some(AuthError::ChallengeClosed)
-                if self.epoch == ticket.epoch && operation == EmailCode =>
-            {
-                self.resend_until[0] = 0;
-            }
-            _ => {}
-        }
-        self.active = None;
-        self.epoch == ticket.epoch
+        current
     }
 }
 

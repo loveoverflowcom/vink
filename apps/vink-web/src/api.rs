@@ -125,18 +125,6 @@ pub(crate) async fn load_following_feed(
 }
 
 #[cfg(feature = "browser")]
-pub(crate) async fn current_account()
--> Result<crate::contract::CurrentAccount, crate::session::AuthError> {
-    http::auth::<(), _>("GET", "/api/v1/auth/session/account", &[200], None).await
-}
-
-#[cfg(feature = "browser")]
-pub(crate) async fn session_state()
--> Result<crate::contract::SessionState, crate::session::AuthError> {
-    http::auth::<(), _>("GET", "/api/v1/auth/session", &[200], None).await
-}
-
-#[cfg(feature = "browser")]
 pub(crate) async fn request_sign_in_code(
     email: String,
 ) -> Result<crate::contract::ChallengeSent, crate::session::AuthError> {
@@ -169,19 +157,6 @@ pub(crate) async fn register_password(
     http::auth(
         "POST",
         "/api/v1/auth/password/register",
-        &[200],
-        Some(&credentials),
-    )
-    .await
-}
-
-#[cfg(feature = "browser")]
-pub(crate) async fn login_password(
-    credentials: crate::contract::PasswordCredentials,
-) -> Result<crate::contract::SessionState, crate::session::AuthError> {
-    http::auth(
-        "POST",
-        "/api/v1/auth/password/login",
         &[200],
         Some(&credentials),
     )
@@ -291,18 +266,6 @@ pub(crate) async fn provision_principal(
         Some(&crate::contract::ProvisionPrincipalRequest { pen_name }),
     )
     .await
-}
-
-/// `DELETE /auth/session` answers `204` only when the session is revoked (or there was none).
-#[cfg(feature = "browser")]
-pub(crate) async fn sign_out() -> Result<(), crate::session::AuthError> {
-    http::auth::<(), ()>("DELETE", "/api/v1/auth/session", &[204], None).await
-}
-
-/// Called when a private request is answered `401`: the session owner re-reads the session.
-#[cfg(feature = "browser")]
-pub(crate) fn on_unauthenticated(hook: impl Fn() + 'static) {
-    http::UNAUTHENTICATED.with(|slot| *slot.borrow_mut() = Some(Box::new(hook)));
 }
 
 /// The anonymous discussion page and the public endorsement summaries (LVE #73) of its public
@@ -1205,48 +1168,18 @@ mod http {
 
     use crate::contract::{ApiError, ErrorEnvelope};
     use crate::session::AuthError;
-    use wasm_bindgen::{JsCast, closure::Closure};
+    use wasm_bindgen::JsCast;
 
-    /// One timer per physical HTTP attempt. Dropping the future clears its timer and aborts
-    /// fetch; an expired/aborted write is Network (uncertain), never a definitive rejection.
-    struct Deadline {
-        controller: web_sys::AbortController,
-        timer: i32,
-        _callback: Closure<dyn FnMut()>,
-    }
+    /// One timer per physical HTTP attempt (the auth package's primitive). Dropping it clears
+    /// its timer and aborts fetch; an expired/aborted write is Network (uncertain).
+    struct Deadline(vink_web_auth::browser::Deadline);
 
     impl Deadline {
         fn new() -> Result<Self, ApiError> {
-            let controller = web_sys::AbortController::new().map_err(|_| ApiError::Network)?;
-            let abort = controller.clone();
-            let callback = Closure::wrap(Box::new(move || abort.abort()) as Box<dyn FnMut()>);
-            let timer = web_sys::window()
-                .ok_or(ApiError::Network)?
-                .set_timeout_with_callback_and_timeout_and_arguments_0(
-                    callback.as_ref().unchecked_ref(),
-                    30_000,
-                )
-                .map_err(|_| ApiError::Network)?;
-            Ok(Self {
-                controller,
-                timer,
-                _callback: callback,
-            })
+            vink_web_auth::browser::Deadline::new()
+                .map(Self)
+                .ok_or(ApiError::Network)
         }
-    }
-
-    impl Drop for Deadline {
-        fn drop(&mut self) {
-            if let Some(window) = web_sys::window() {
-                window.clear_timeout_with_handle(self.timer);
-            }
-            self.controller.abort();
-        }
-    }
-
-    thread_local! {
-        pub(super) static UNAUTHENTICATED: std::cell::RefCell<Option<Box<dyn Fn()>>> =
-            const { std::cell::RefCell::new(None) };
     }
 
     fn is_auth(path: &str) -> bool {
@@ -1273,56 +1206,19 @@ mod http {
         )
     }
 
-    /// One `/auth` request. Errors keep their kind and the server's `Retry-After`; an empty
-    /// success body (`204`) is a unit answer.
+    /// One `/auth` request of a Product account flow through the auth package's client:
+    /// same-origin, no-store, bounded, and classified as [`AuthError`].
     pub async fn auth<B: Serialize, T: DeserializeOwned>(
         method: &str,
         path: &str,
         expected: &[u16],
         body: Option<&B>,
     ) -> Result<T, AuthError> {
-        auth_with_headers(method, path, expected, body, &[]).await
+        vink_web_auth::browser::request(method, path, expected, body, &[]).await
     }
 
-    pub(super) async fn auth_with_headers<B: Serialize, T: DeserializeOwned>(
-        method: &str,
-        path: &str,
-        expected: &[u16],
-        body: Option<&B>,
-        headers: &[(&str, &str)],
-    ) -> Result<T, AuthError> {
-        let unexpected = AuthError::Unexpected { status: 0 };
-        let deadline = Deadline::new().map_err(|_| AuthError::Network)?;
-        let signal = deadline.controller.signal();
-        let builder = request(method, path, Some(&signal))
-            .ok_or(unexpected.clone())?
-            .cache(web_sys::RequestCache::NoStore);
-        let builder = headers.iter().fold(builder, |builder, (name, value)| {
-            builder.header(name, value)
-        });
-        let request = match body {
-            Some(body) => builder.json(body),
-            None => builder.build(),
-        }
-        .map_err(|_| unexpected)?;
-        let response = request.send().await.map_err(|_| AuthError::Network)?;
-        let status = response.status();
-        if (200..300).contains(&status) {
-            if !expected.contains(&status) {
-                return Err(AuthError::Unexpected { status });
-            }
-            let text = response.text().await.map_err(|_| AuthError::Network)?;
-            return crate::contract::decode_success(&text).ok_or(AuthError::Unexpected { status });
-        }
-        let retry_after = response.headers().get("retry-after");
-        let body = response.json::<ErrorEnvelope>().await.ok().map(|e| e.error);
-        Err(AuthError::from_response(
-            status,
-            body.as_ref().map(|b| b.code.as_str()),
-            body.as_ref().and_then(|b| b.field.as_deref()),
-            retry_after.as_deref(),
-        ))
-    }
+    /// `/auth` requests with headers go straight to the auth package's client.
+    pub(super) use vink_web_auth::browser::request as auth_with_headers;
 
     pub(super) fn notification<B: Serialize, T: DeserializeOwned>(
         path: &str,
@@ -1333,7 +1229,7 @@ mod http {
         // deadline, so navigation can take place immediately after the request starts.
         let started = (|| {
             let deadline = Deadline::new()?;
-            let signal = deadline.controller.signal();
+            let signal = deadline.0.signal();
             let builder = if body.is_some() {
                 Request::post(path)
             } else {
@@ -1370,7 +1266,7 @@ mod http {
         let Ok(deadline) = Deadline::new() else {
             return super::ViewSendOutcome::Retry;
         };
-        let signal = deadline.controller.signal();
+        let signal = deadline.0.signal();
         let Some(builder) = request("POST", path, Some(&signal)) else {
             return super::ViewSendOutcome::Stop;
         };
@@ -1390,7 +1286,7 @@ mod http {
         headers: &[(&str, &str)],
     ) -> Result<T, ApiError> {
         let deadline = Deadline::new()?;
-        let signal = deadline.controller.signal();
+        let signal = deadline.0.signal();
         let builder = request(method, path, Some(&signal))
             .ok_or(ApiError::Unexpected { status: 0 })?
             .cache(web_sys::RequestCache::NoStore);
@@ -1427,7 +1323,7 @@ mod http {
 
         let deadline = Deadline::new().map_err(|_| Fault::Network)?;
         let response = Request::get(path)
-            .abort_signal(Some(&deadline.controller.signal()))
+            .abort_signal(Some(&deadline.0.signal()))
             .cache(web_sys::RequestCache::NoStore)
             .header("accept", "application/json")
             .send()
@@ -1446,9 +1342,7 @@ mod http {
 
     pub async fn get<T: DeserializeOwned>(path: &str) -> Result<T, ApiError> {
         let deadline = bounded(path).then(Deadline::new).transpose()?;
-        let signal = deadline
-            .as_ref()
-            .map(|deadline| deadline.controller.signal());
+        let signal = deadline.as_ref().map(|deadline| deadline.0.signal());
         let response = Request::get(path)
             .abort_signal(signal.as_ref())
             .header("accept", "application/json")
@@ -1464,7 +1358,7 @@ mod http {
     ) -> Result<(crate::contract::FeedResponse, Option<String>), ApiError> {
         const RETURN_SCOPE: &str = "x-vink-feed-return-scope";
         let deadline = Deadline::new()?;
-        let signal = deadline.controller.signal();
+        let signal = deadline.0.signal();
         let mut request = Request::get(path)
             .cache(web_sys::RequestCache::NoStore)
             .abort_signal(Some(&signal))
@@ -1483,9 +1377,7 @@ mod http {
         body: Option<&B>,
     ) -> Result<T, ApiError> {
         let deadline = bounded(path).then(Deadline::new).transpose()?;
-        let signal = deadline
-            .as_ref()
-            .map(|deadline| deadline.controller.signal());
+        let signal = deadline.as_ref().map(|deadline| deadline.0.signal());
         let builder = request(method, path, signal.as_ref())
             .filter(|_| method != "GET")
             .ok_or(ApiError::Unexpected { status: 0 })?;
@@ -1514,7 +1406,7 @@ mod http {
             let Ok(deadline) = Deadline::new() else {
                 return temporary;
             };
-            let signal = deadline.controller.signal();
+            let signal = deadline.0.signal();
             let Ok(response) = Request::get(path)
                 .cache(cache)
                 .abort_signal(Some(&signal))
@@ -1552,17 +1444,6 @@ mod http {
     }
 
     /// An empty success body (`204`) decodes as a unit answer instead of failing the JSON parse.
-    fn authority_needs_refresh(status: u16, envelope: Option<&ErrorEnvelope>) -> bool {
-        status == 401
-            || (status == 403
-                && envelope.is_some_and(|e| {
-                    matches!(
-                        e.error.code.as_str(),
-                        "principal_suspended" | "account_disabled"
-                    )
-                }))
-    }
-
     async fn decode<T: DeserializeOwned>(path: &str, response: Response) -> Result<T, ApiError> {
         let status = response.status();
         if (200..300).contains(&status) {
@@ -1572,15 +1453,11 @@ mod http {
         let envelope = response.json::<ErrorEnvelope>().await.ok();
         // Refresh only authority refusals, not an ordinary forbidden operation (e.g. self
         // endorsement). The existing tab owner remains the sole session reader.
-        if !is_auth(path)
-            && !path.starts_with("/api/v1/me/notifications")
-            && authority_needs_refresh(status, envelope.as_ref())
-        {
-            UNAUTHENTICATED.with(|slot| {
-                if let Some(hook) = slot.borrow().as_ref() {
-                    hook();
-                }
-            });
+        if !is_auth(path) && !path.starts_with("/api/v1/me/notifications") {
+            vink_web_auth::browser::report_refusal(
+                status,
+                envelope.as_ref().map(|e| e.error.code.as_str()),
+            );
         }
         Err(ApiError::from_response(status, envelope))
     }

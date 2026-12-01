@@ -30,6 +30,7 @@ Do not copy Cantos runtime assumptions or create infrastructure to satisfy this 
 | Principal resolution seam; App's Identity client | `services/vink-app/src/identity/` (async resolver: principal / anonymous / unavailable) |
 | Shared config, logging, shutdown; worker | `config.rs`, `runtime.rs`, `src/bin/vink-worker.rs` |
 | PostgreSQL tests (`#[sqlx::test]`, HTTP through the router) | `services/vink-app/tests/postgres.rs` |
+| Web session mechanics (owner, generation, auth write lane, auth error classes, auth client, tab signal; no Leptos/UI/copy) | `packages/web-auth/` (`vink-web-auth`); Product projection, policy and copy stay in `apps/vink-web/src/session.rs` |
 | Browser-side views and DTOs | `apps/vink-web/` (see [vink-leptos-web](../vink-leptos-web/SKILL.md)) |
 
 `verify quick` enforces the import boundaries for `domain/` and `application/` and that

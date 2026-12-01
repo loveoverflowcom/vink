@@ -24,9 +24,10 @@ Tài khoản dùng mã email giữ nguyên bút danh, principal và bản nháp.
 
 | Phần | Nơi | Vai trò |
 |---|---|---|
-| `SessionOwner`, `AuthError`, `text_survives` | [`session.rs`](../../../apps/vink-web/src/session.rs) | Quyết định thuần (không HTTP, không reactive), có unit test |
-| `Session` (`standing`, `principal`, `scope`) và vùng Tài khoản | [`account.rs`](../../../apps/vink-web/src/account.rs) | Handle reactive do shell cấp một lần cho mỗi tab; chuyển câu trả lời giữa API và reducer |
-| Client Auth | [`api.rs`](../../../apps/vink-web/src/api.rs) | Gọi `/api/v1/auth/*`, phân loại lỗi theo status + `code` + `field` + `Retry-After` |
+| Cơ chế phiên headless: `SessionOwner<P>` (ticket, generation, `AppScope`), `AuthLane`, phân loại `AuthError`; feature `browser`: client `/api/v1/auth/*`, đọc phiên có giới hạn, `TabChannel`, hook phản hồi lỗi quyền | [`vink-web-auth`](../../../packages/web-auth/README.md) | Rust thuần, không Leptos/UI/copy/service crate (#733); `verify static repo` chặn cả cạnh optional và bắc cầu |
+| `CurrentAccount` là projection, `SessionOwner` của Product (fence profile/appearance/notification), `text_survives`, copy lỗi (`AuthCopy`) | [`session.rs`](../../../apps/vink-web/src/session.rs) | Policy và chữ của Product; truyền tường minh `app_scope = vink-product`, kênh `vink-session` |
+| `Session` (`standing`, `principal`, `scope`) và vùng Tài khoản | [`account.rs`](../../../apps/vink-web/src/account.rs) | Bridge reactive mỏng do shell cấp một lần cho mỗi tab; điều phối I/O và chiếu signal từ cùng owner |
+| Workflow tài khoản (đăng ký, mã, khôi phục, bút danh, xóa) | [`api.rs`](../../../apps/vink-web/src/api.rs), [`account/`](../../../apps/vink-web/src/account.rs) | Route/DTO riêng của Product, đi qua client và lane của package |
 
 Quy tắc:
 
@@ -37,8 +38,10 @@ Quy tắc:
   tăng khi principal đổi, hoặc khi đọc lại thành công sau một tín hiệu đổi phiên dù principal
   vẫn là người cũ. Bàn viết, Publication, thảo luận và ghi nhận dùng cùng scope; phản hồi của
   thao tác riêng tư trước đó bị bỏ theo cơ chế của từng view.
-- **Vòng đời form và lượt ghi.** [AuthGate](../../../apps/vink-web/src/account/flow.rs) giữ một lượt
-  ghi trong tab cho cả đăng nhập, đăng ký, mã email, bút danh và đăng xuất.
+- **Vòng đời form và lượt ghi.** [AuthGate](../../../apps/vink-web/src/account/flow.rs) của Product
+  bọc `AuthLane` của package và giữ một lượt ghi trong tab cho đăng nhập, đăng ký, mã email,
+  khôi phục, bút danh, xóa tài khoản và đăng xuất; Product chỉ thêm copy, gợi ý gửi lại và
+  danh sách thao tác có thể đổi phiên. Request nghiệp vụ không đi qua lane này.
   Form đang gắn mới được nhận kết quả. Tín hiệu đổi phiên vô hiệu form kể cả `needs_principal`
   → `needs_principal`; đóng form không nhả lượt ghi. Bỏ kết quả UI không ngăn Set-Cookie, nên
   [adapter phiên](../../../apps/vink-web/src/account/browser.rs) đọc lại cookie thực tế khi một lượt
@@ -55,7 +58,9 @@ Quy tắc:
   `GET /auth/session` của phiên `active` mang `account` từ cùng một lần xác định principal, nên mỗi
   lần hỏi chỉ một round trip. Khi thiếu `account` (API cũ hoặc không đọc được tài khoản), client đọc
   thêm `/auth/session/account` và chỉ nhận nếu đúng principal vừa trả lời
-  ([`SessionRead`](../../../apps/vink-web/src/session.rs)).
+  ([`SessionRead`](../../../packages/web-auth/src/session.rs)). Auth facts và `CurrentAccount`
+  cùng được chấp nhận hoặc loại bởi một `CheckTicket`; notification scope đổi cho cùng principal
+  là khóa fence mờ của projection nên vẫn tăng generation.
 
 Nơi dùng nguồn này: avatar và vùng Tài khoản trong “Tôi”, Bàn viết (danh sách nháp, editor, thẻ
 nháp), thảo luận và ghi nhận văn học trên trang đọc. Không view nào tự gọi `GET /auth/session`.
@@ -192,7 +197,10 @@ gợi ý và người theo dõi. Tài khoản, hồ sơ, heading danh sách và 
 Câu thông báo ghép tác giả với hành động và tên trong ngữ cảnh đọc được giữ đầy đủ.
 [LayoutSpec tóm tắt danh tính](../../design-system/application-layout.md#tóm-tắt-danh-tính-r5-605).
 
-Quyết định thuần có unit test trong `session.rs` (`cargo test -p vink-web --lib --features ssr`).
+Cơ chế thuần có unit test trong `vink-web-auth` (`cargo test -p vink-web-auth`), không cần Leptos,
+browser hay PostgreSQL; policy Product có test trong `session.rs` (`cargo test -p vink-web --lib --features ssr`).
+Golden JSON phiên do App sở hữu; serializer App, decoder package và projection Product cùng đọc
+`auth.session.active_account*.json`.
 
 ### AUTH-PASSWORD-WEB-01
 

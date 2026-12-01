@@ -1,133 +1,103 @@
-//! The tab's one source of session facts and the auth error contract.
+//! Product's side of the tab's session: the account projection, Product policy and copy.
 //!
-//! Pure decisions only (no HTTP, no reactivity): [`SessionOwner`] records what the server last
-//! confirmed about the presented session. The reactive handle and auth forms live in
-//! [`crate::account`].
+//! The mechanics (one owner, generations, stale-check fencing, the auth write lane, refusal
+//! classification, the auth client and tab signal) live in [`vink_web_auth`]. Product keeps
+//! what only it decides: which account fields ride in the session answer, when profile,
+//! appearance and notification reads are fenced, whether typed text survives a session change,
+//! and every word the person reads.
 //!
-//! Rules:
-//! - Only the server decides. A standing is replaced by an answer of the newest check; an older
-//!   check that answers late is dropped, so a slow "anonymous" can never undo a sign-in.
-//! - `generation` advances each time the confirmed principal changes (A → nobody, nobody → B,
-//!   A → B) after the first confirmation, and on a confirmed read after a session-change
-//!   signal even if the principal is the same. Private views key their replies on it.
-//! - A temporary failure keeps the last confirmed standing: the server authorizes every request
-//!   on its own, and a blip must not sign the page out or drop what the person is writing.
-//! - Nothing here is stored: no credential, address or code reaches browser storage or SSR.
+//! Nothing here is stored: no credential, address or code reaches browser storage or SSR.
 
-use crate::contract::{CurrentAccount, SessionState, SessionStateKind};
+use vink_web_auth::{AppScope, AuthConfig, ChannelNamespace, Projection, Settlement};
+pub use vink_web_auth::{AuthError, CheckTicket, Millis};
 
-/// What the page may assume about the session.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub enum Standing {
-    /// Not asked yet (server render and the first moments after hydration).
-    #[default]
-    Unknown,
-    Anonymous,
-    /// Authenticated, no Vink principal yet: a pen name is needed.
-    NeedsPrincipal,
-    Suspended,
-    Active(CurrentAccount),
-    /// The first check could not be answered; nothing is known.
-    Unavailable,
-}
+use crate::contract::CurrentAccount;
 
-/// One answer of the server about the presented session.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Observation {
-    Anonymous,
-    NeedsPrincipal,
-    Suspended,
-    Active(CurrentAccount),
-    Unavailable,
-}
+/// Product's explicit surface scope and the tab channel already used by open Product tabs.
+pub const AUTH: AuthConfig = AuthConfig {
+    app_scope: AppScope::new("vink-product"),
+    channel: ChannelNamespace::new("vink-session"),
+};
 
-/// What one `GET /auth/session` answer establishes. The answer carries the active account
-/// (#492), so a check is normally one round trip.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum SessionRead {
-    Settled(Observation),
-    /// Active without an account (an API before #492, or the account was unreadable): the check
-    /// reads `/auth/session/account` and accepts it only for this principal.
-    ReadAccount(String),
-}
+/// The account rides in the same `GET /auth/session` answer as the auth facts (#492). A new
+/// notification scope for the same principal is a new private generation.
+impl Projection for CurrentAccount {
+    fn principal_id(&self) -> &str {
+        &self.principal_id
+    }
 
-impl SessionRead {
-    pub fn from_answer(answer: SessionState) -> Self {
-        use SessionStateKind as Kind;
-        match (answer.state, answer.principal_id, answer.account) {
-            (Kind::Anonymous, ..) => Self::Settled(Observation::Anonymous),
-            (Kind::NeedsPrincipal, ..) => Self::Settled(Observation::NeedsPrincipal),
-            (Kind::Suspended, ..) => Self::Settled(Observation::Suspended),
-            // Both come from one server resolution; another principal's account is a broken
-            // answer, never a standing.
-            (Kind::Active, Some(id), Some(account)) if account.principal_id == id => {
-                Self::Settled(Observation::Active(account))
-            }
-            (Kind::Active, Some(id), None) => Self::ReadAccount(id),
-            (Kind::Active, ..) => Self::Settled(Observation::Unavailable),
-        }
+    fn private_fence(&self) -> Option<&str> {
+        self.notification_scope.as_deref()
     }
 }
 
-/// Identifies one check. Only the newest may settle.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct CheckTicket(u64);
+/// What the page may assume about the session.
+pub type Standing = vink_web_auth::Standing<CurrentAccount>;
+/// One answer of the server about the presented session.
+pub type Observation = vink_web_auth::Observation<CurrentAccount>;
 
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+/// The tab's owner: the shared mechanics plus Product's appearance re-check.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SessionOwner {
-    standing: Standing,
-    generation: u64,
-    confirmed: bool,
-    checks: u64,
-    session_may_have_changed: bool,
+    core: vink_web_auth::SessionOwner<CurrentAccount>,
     appearance_needs_check: bool,
 }
 
+impl Default for SessionOwner {
+    fn default() -> Self {
+        Self {
+            core: vink_web_auth::SessionOwner::new(AUTH.app_scope),
+            appearance_needs_check: false,
+        }
+    }
+}
+
 impl SessionOwner {
+    #[cfg(test)]
+    fn core(&self) -> &vink_web_auth::SessionOwner<CurrentAccount> {
+        &self.core
+    }
+
+    #[cfg(feature = "browser")]
     pub(crate) fn is_latest(&self, ticket: CheckTicket) -> bool {
-        ticket.0 == self.checks
+        self.core.is_latest(ticket)
     }
 
     pub fn standing(&self) -> &Standing {
-        &self.standing
+        self.core.standing()
     }
 
     pub fn generation(&self) -> u64 {
-        self.generation
+        self.core.generation()
     }
 
-    /// The principal private requests currently act as, if the server confirmed one.
     pub fn principal(&self) -> Option<&str> {
-        match &self.standing {
-            Standing::Active(account) => Some(&account.principal_id),
-            _ => None,
-        }
+        self.core.principal()
     }
 
     /// Scope of viewer-private state (own comments, endorsements): principal and generation.
     pub fn scope(&self) -> Option<String> {
-        self.principal()
-            .map(|principal| format!("{principal}/{}", self.generation))
+        self.core.scope()
     }
 
     pub(crate) fn private_scope_fenced(&self) -> bool {
-        self.session_may_have_changed
+        self.core.private_scope_fenced()
     }
 
     /// Profile forms stop applying private answers as soon as a cookie change is signalled.
     pub(crate) fn profile_scope(&self) -> Option<String> {
-        if self.session_may_have_changed {
+        if self.core.private_scope_fenced() {
             return None;
         }
-        self.scope()
+        self.core.scope()
     }
 
     /// Appearance requires a verified active account, even when other UI retains standing.
     pub(crate) fn appearance_principal(&self) -> Option<&str> {
-        if self.session_may_have_changed || self.appearance_needs_check {
+        if self.core.private_scope_fenced() || self.appearance_needs_check {
             return None;
         }
-        self.principal()
+        self.core.principal()
     }
 
     #[cfg(feature = "browser")]
@@ -136,60 +106,36 @@ impl SessionOwner {
     }
 
     pub(crate) fn notification_scope(&self) -> Option<String> {
-        if self.session_may_have_changed {
+        if self.core.private_scope_fenced() {
             return None;
         }
-        match &self.standing {
-            Standing::Active(account) => account.notification_scope.clone(),
-            _ => None,
-        }
+        self.core
+            .projection()
+            .and_then(|account| account.notification_scope.clone())
     }
 
-    /// A signal about the browser session is stronger than a focus refresh. A new cookie can
-    /// represent the same principal; fence that principal's earlier private operations once
-    /// the server has confirmed who is now acting.
     #[cfg(any(test, feature = "browser"))]
     pub(crate) fn expect_session_change(&mut self) {
-        self.session_may_have_changed = true;
+        self.core.expect_session_change();
     }
 
     pub fn begin_check(&mut self) -> CheckTicket {
-        self.checks += 1;
-        CheckTicket(self.checks)
+        self.core.begin_check()
     }
 
     /// Applies the newest check's answer. Returns whether the confirmed private scope changed.
     pub fn settle(&mut self, ticket: CheckTicket, observation: Observation) -> bool {
-        if !self.is_latest(ticket) {
-            return false;
-        }
-        let next = match observation {
-            Observation::Unavailable => {
+        match self.core.settle(ticket, observation) {
+            Settlement::Stale => false,
+            Settlement::Kept => {
                 self.appearance_needs_check = true;
-                if !self.confirmed {
-                    self.standing = Standing::Unavailable;
-                }
-                return false;
+                false
             }
-            Observation::Anonymous => Standing::Anonymous,
-            Observation::NeedsPrincipal => Standing::NeedsPrincipal,
-            Observation::Suspended => Standing::Suspended,
-            Observation::Active(account) => Standing::Active(account),
-        };
-        let before = self.principal().map(str::to_owned);
-        let before_notification_scope = self.notification_scope();
-        self.standing = next;
-        let signalled = std::mem::take(&mut self.session_may_have_changed);
-        let changed = self.confirmed
-            && (before.as_deref() != self.principal()
-                || signalled && before.is_some()
-                || before_notification_scope != self.notification_scope());
-        if changed {
-            self.generation += 1;
+            Settlement::Confirmed { changed } => {
+                self.appearance_needs_check = false;
+                changed
+            }
         }
-        self.confirmed = true;
-        self.appearance_needs_check = false;
-        changed
     }
 }
 
@@ -202,92 +148,15 @@ pub fn text_survives(typed_as: Option<&str>, now: Option<&str>) -> bool {
     typed_as.is_none() || now.is_none() || typed_as == now
 }
 
-/// Why a sign-in request did not succeed, as the person needs to tell them apart.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum AuthError {
-    InvalidCredentials,
-    InvalidUsername,
-    InvalidPassword,
-    UsernameTaken,
-    AlreadySignedIn,
-    Forbidden,
-    /// `422` on `email`: not a mailbox address.
-    InvalidEmail,
-    /// `422` on `code`: not six digits (also decided locally before sending).
-    InvalidCode,
-    /// `422 code_rejected`: wrong code; the same challenge accepts another attempt.
-    CodeRejected,
-    /// `409 challenge_closed`: expired, used, exhausted or missing. Ask for a new code.
-    ChallengeClosed,
-    RecoveryContextChanged,
-    /// `403 account_disabled`.
-    AccountDisabled,
-    /// `403 principal_suspended`.
-    Suspended,
-    /// `429`, with the server's `Retry-After` seconds when it sent one.
-    RateLimited {
-        retry_after_seconds: Option<u32>,
-    },
-    /// `501 authority_not_configured`: sign-in is not open on this deployment.
-    NotOpen,
-    /// `503`: Identity or its directory cannot answer right now.
-    Unavailable,
-    /// `401`: the session ended before this request.
-    Unauthenticated,
-    /// `422` on `pen_name`.
-    InvalidPenName,
-    /// No answer. A request that changes the session may or may not have been applied.
-    Network,
-    Unexpected {
-        status: u16,
-    },
+/// Product copy for an auth refusal.
+pub trait AuthCopy {
+    /// What the person can do next, in their language. Never echoes server text.
+    fn message(&self) -> String;
 }
 
-impl AuthError {
-    /// Classifies a non-success answer of an `/auth` route.
-    pub fn from_response(
-        status: u16,
-        code: Option<&str>,
-        field: Option<&str>,
-        retry_after: Option<&str>,
-    ) -> Self {
-        match (status, code, field) {
-            (401, Some("invalid_credentials"), _) => Self::InvalidCredentials,
-            (401, ..) => Self::Unauthenticated,
-            (403, Some("account_disabled"), _) => Self::AccountDisabled,
-            (403, Some("principal_suspended"), _) => Self::Suspended,
-            (403, ..) => Self::Forbidden,
-            (409, Some("recovery_context_changed"), _) => Self::RecoveryContextChanged,
-            (409, Some("challenge_closed"), _) => Self::ChallengeClosed,
-            (409, Some("username_taken"), _) => Self::UsernameTaken,
-            (409, Some("already_signed_in"), _) => Self::AlreadySignedIn,
-            (422, Some("invalid_credentials"), _) => Self::InvalidCredentials,
-            (422, Some("code_rejected" | "invalid_code"), _) => Self::CodeRejected,
-            (422, Some("validation_failed"), Some("email")) => Self::InvalidEmail,
-            (422, Some("validation_failed"), Some("code")) => Self::InvalidCode,
-            (422, Some("validation_failed"), Some("pen_name")) => Self::InvalidPenName,
-            (422, Some("validation_failed"), Some("username")) => Self::InvalidUsername,
-            (422, Some("validation_failed"), Some("password")) => Self::InvalidPassword,
-            (429, ..) => Self::RateLimited {
-                retry_after_seconds: retry_after.and_then(retry_after_seconds),
-            },
-            (501, Some("authority_not_configured"), _) => Self::NotOpen,
-            (503, ..) => Self::Unavailable,
-            _ => Self::Unexpected { status },
-        }
-    }
-
-    /// The write might have reached the server even if its acknowledgement did not reach us.
-    pub(crate) fn uncertain(&self) -> bool {
-        matches!(
-            self,
-            Self::Network | Self::Unavailable
-                | Self::Unexpected { status: 0 | 200..=299 | 408 | 500..=599 }
-        )
-    }
-
+impl AuthCopy for AuthError {
     /// What the person can do next, in their language. Never echoes server text.
-    pub fn message(&self) -> String {
+    fn message(&self) -> String {
         match self {
             Self::InvalidCredentials => "Tên đăng nhập hoặc mật khẩu chưa đúng.".into(),
             Self::InvalidUsername => "Tên đăng nhập cần 3–30 ký tự: chữ cái không dấu, số, dấu _ hoặc dấu chấm.".into(),
@@ -333,14 +202,6 @@ impl AuthError {
     }
 }
 
-/// `Retry-After` as whole seconds (the App never sends the date form).
-pub fn retry_after_seconds(value: &str) -> Option<u32> {
-    let value = value.trim();
-    (!value.is_empty() && value.len() <= 6 && value.bytes().all(|b| b.is_ascii_digit()))
-        .then(|| value.parse().ok())
-        .flatten()
-}
-
 /// "45 giây", "2 phút": rounded up, so the person never retries a moment too early.
 pub fn wait_text(seconds: u32) -> String {
     if seconds < 60 {
@@ -349,9 +210,6 @@ pub fn wait_text(seconds: u32) -> String {
         format!("{} phút", seconds.div_ceil(60))
     }
 }
-
-/// Milliseconds since the epoch (the browser clock; only used for waiting hints).
-pub type Millis = i64;
 
 /// The client's own minimum gap between two code requests; the server's limits still apply.
 pub const RESEND_COOLDOWN_MS: Millis = 60_000;
@@ -368,46 +226,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_session_answer_with_its_account_settles_the_check_in_one_read() {
-        let answer = |state, principal: Option<&str>, account: Option<CurrentAccount>| {
-            SessionRead::from_answer(SessionState {
-                state,
-                principal_id: principal.map(str::to_owned),
-                account,
-            })
-        };
-        assert_eq!(
-            answer(SessionStateKind::Active, Some("a"), Some(account("a"))),
-            SessionRead::Settled(Observation::Active(account("a")))
-        );
-        assert_eq!(
-            answer(SessionStateKind::Active, Some("a"), None),
-            SessionRead::ReadAccount("a".into())
-        );
-        for broken in [
-            answer(SessionStateKind::Active, Some("a"), Some(account("b"))),
-            answer(SessionStateKind::Active, None, Some(account("a"))),
-            answer(SessionStateKind::Active, None, None),
-        ] {
-            assert_eq!(broken, SessionRead::Settled(Observation::Unavailable));
-        }
-        // A standing without a principal never takes an account, even if one were sent.
-        for (state, observation) in [
-            (SessionStateKind::Anonymous, Observation::Anonymous),
-            (
-                SessionStateKind::NeedsPrincipal,
-                Observation::NeedsPrincipal,
-            ),
-            (SessionStateKind::Suspended, Observation::Suspended),
-        ] {
-            assert_eq!(
-                answer(state, Some("a"), Some(account("a"))),
-                SessionRead::Settled(observation)
-            );
-        }
-    }
-
     fn settle(owner: &mut SessionOwner, observation: Observation) -> bool {
         let ticket = owner.begin_check();
         owner.settle(ticket, observation)
@@ -418,60 +236,14 @@ mod tests {
         let mut owner = SessionOwner::default();
         let mut first = account("author");
         first.notification_scope = Some("credential-a".into());
-        let ticket = owner.begin_check();
-        owner.settle(ticket, Observation::Active(first));
+        settle(&mut owner, Observation::Active(first));
         let generation = owner.generation();
         let mut new = account("author");
         new.notification_scope = Some("credential-b".into());
-        let ticket = owner.begin_check();
-        assert!(owner.settle(ticket, Observation::Active(new)));
+        assert!(settle(&mut owner, Observation::Active(new)));
         assert_eq!(owner.generation(), generation + 1);
         assert_eq!(owner.notification_scope().as_deref(), Some("credential-b"));
-    }
-
-    #[test]
-    fn auth_web_first_confirmation_sets_the_standing_without_a_new_generation() {
-        let mut owner = SessionOwner::default();
-        assert_eq!(owner.standing(), &Standing::Unknown);
-        assert!(!settle(&mut owner, Observation::Active(account("a"))));
-        assert_eq!(owner.generation(), 0);
-        assert_eq!(owner.principal(), Some("a"));
-        assert_eq!(owner.scope().as_deref(), Some("a/0"));
-        // The same account confirmed again (focus, another tab) changes nothing.
-        assert!(!settle(&mut owner, Observation::Active(account("a"))));
-        assert_eq!(owner.generation(), 0);
-    }
-
-    #[test]
-    fn auth_web_account_switch_and_return_are_new_generations() {
-        let mut owner = SessionOwner::default();
-        settle(&mut owner, Observation::Active(account("a")));
-        assert!(settle(&mut owner, Observation::Active(account("b"))));
-        assert_eq!((owner.generation(), owner.principal()), (1, Some("b")));
-        assert!(settle(&mut owner, Observation::Anonymous));
-        assert_eq!((owner.generation(), owner.scope()), (2, None));
-        // Back to A: what was read as A before must still not be trusted.
-        assert!(settle(&mut owner, Observation::Active(account("a"))));
-        assert_eq!(owner.scope().as_deref(), Some("a/3"));
-        // No principal on either side: the same (absent) private scope.
-        let mut guest = SessionOwner::default();
-        settle(&mut guest, Observation::Anonymous);
-        assert!(!settle(&mut guest, Observation::NeedsPrincipal));
-        assert!(!settle(&mut guest, Observation::Suspended));
-        assert_eq!(guest.generation(), 0);
-    }
-
-    #[test]
-    fn a_new_session_for_the_same_principal_fences_private_reads_only_after_confirmation() {
-        let mut owner = SessionOwner::default();
-        settle(&mut owner, Observation::Active(account("a")));
-        owner.expect_session_change();
-        settle(&mut owner, Observation::Unavailable);
-        assert_eq!(owner.scope().as_deref(), Some("a/0"));
-        assert!(settle(&mut owner, Observation::Active(account("a"))));
-        assert_eq!(owner.scope().as_deref(), Some("a/1"));
-        assert!(!settle(&mut owner, Observation::Active(account("a"))));
-        assert_eq!(owner.scope().as_deref(), Some("a/1"));
+        assert_eq!(owner.core().app_scope(), AUTH.app_scope);
     }
 
     #[test]
@@ -481,34 +253,11 @@ mod tests {
         assert_eq!(owner.profile_scope().as_deref(), Some("a/0"));
         owner.expect_session_change();
         assert_eq!(owner.profile_scope(), None);
+        assert_eq!(owner.notification_scope(), None);
         settle(&mut owner, Observation::Unavailable);
         assert_eq!(owner.profile_scope(), None);
         settle(&mut owner, Observation::Active(account("a")));
         assert_eq!(owner.profile_scope().as_deref(), Some("a/1"));
-    }
-
-    #[test]
-    fn auth_web_a_late_answer_of_an_older_check_never_replaces_a_newer_one() {
-        let mut owner = SessionOwner::default();
-        let slow = owner.begin_check();
-        let fast = owner.begin_check();
-        assert!(!owner.settle(fast, Observation::Active(account("b"))));
-        assert!(!owner.settle(slow, Observation::Active(account("a"))));
-        assert!(!owner.settle(slow, Observation::Anonymous));
-        assert_eq!(owner.principal(), Some("b"));
-        assert_eq!(owner.generation(), 0);
-    }
-
-    #[test]
-    fn auth_web_a_temporary_failure_keeps_the_confirmed_standing() {
-        let mut owner = SessionOwner::default();
-        settle(&mut owner, Observation::Unavailable);
-        assert_eq!(owner.standing(), &Standing::Unavailable);
-        // Nothing was confirmed before, so the first real answer is not a "change".
-        assert!(!settle(&mut owner, Observation::Active(account("a"))));
-        assert!(!settle(&mut owner, Observation::Unavailable));
-        assert_eq!(owner.principal(), Some("a"));
-        assert_eq!(owner.generation(), 0);
     }
 
     #[test]
@@ -559,107 +308,31 @@ mod tests {
     }
 
     #[test]
-    fn auth_errors_follow_the_contract_fixtures() {
-        const FIXTURES: &str = concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../services/vink-app/contracts/http/v1/fixtures"
-        );
-        let classify = |name: &str, status: u16, retry: Option<&str>| {
-            let raw = std::fs::read_to_string(format!("{FIXTURES}/{name}")).unwrap();
-            let envelope: crate::contract::ErrorEnvelope = serde_json::from_str(&raw).unwrap();
-            AuthError::from_response(
-                status,
-                Some(&envelope.error.code),
-                envelope.error.field.as_deref(),
-                retry,
-            )
-        };
-        assert_eq!(
-            classify("error.code_rejected.json", 422, None),
-            AuthError::CodeRejected
-        );
-        assert_eq!(
-            classify("error.challenge_closed.json", 409, None),
-            AuthError::ChallengeClosed
-        );
-        assert_eq!(
-            classify("error.account_disabled.json", 403, None),
-            AuthError::AccountDisabled
-        );
-        assert_eq!(
-            classify("error.principal_suspended.json", 403, None),
-            AuthError::Suspended
-        );
-        assert_eq!(
-            classify("error.rate_limited.json", 429, Some("60")),
+    fn every_auth_refusal_has_product_copy_and_waits_round_up() {
+        for error in [
+            AuthError::InvalidCredentials,
+            AuthError::Forbidden,
+            AuthError::Suspended,
+            AuthError::AccountDisabled,
             AuthError::RateLimited {
-                retry_after_seconds: Some(60)
-            }
-        );
-        // Identity's own ceilings send no window: still a rate limit, without a time.
-        assert_eq!(
-            classify("error.rate_limited.json", 429, None),
+                retry_after_seconds: Some(61),
+            },
             AuthError::RateLimited {
-                retry_after_seconds: None
-            }
-        );
-        assert_eq!(
-            classify(
-                "error.rate_limited.json",
-                429,
-                Some("Wed, 21 Oct 2026 07:28:00 GMT")
-            ),
-            AuthError::RateLimited {
-                retry_after_seconds: None
-            }
-        );
-        assert_eq!(
-            classify("error.authority_not_configured.json", 501, None),
-            AuthError::NotOpen
-        );
-        assert_eq!(
-            classify("error.dependency_unavailable.json", 503, None),
-            AuthError::Unavailable
-        );
-        assert_eq!(
-            classify("error.unauthenticated.json", 401, None),
-            AuthError::Unauthenticated
-        );
-        for (field, expected) in [
-            ("email", AuthError::InvalidEmail),
-            ("code", AuthError::InvalidCode),
-            ("pen_name", AuthError::InvalidPenName),
-            ("username", AuthError::InvalidUsername),
-            ("password", AuthError::InvalidPassword),
+                retry_after_seconds: None,
+            },
+            AuthError::Unavailable,
+            AuthError::Network,
+            AuthError::Unexpected { status: 500 },
         ] {
-            assert_eq!(
-                AuthError::from_response(422, Some("validation_failed"), Some(field), None),
-                expected
-            );
+            assert!(!error.message().is_empty(), "{error:?}");
         }
-        assert_eq!(
-            AuthError::from_response(403, Some("forbidden"), None, None),
-            AuthError::Forbidden
+        assert!(
+            AuthError::RateLimited {
+                retry_after_seconds: Some(61)
+            }
+            .message()
+            .contains("2 phút")
         );
-        for (fixture, status, error) in [
-            (
-                "error.invalid_credentials.json",
-                401,
-                AuthError::InvalidCredentials,
-            ),
-            ("error.username_taken.json", 409, AuthError::UsernameTaken),
-            (
-                "error.already_signed_in.json",
-                409,
-                AuthError::AlreadySignedIn,
-            ),
-        ] {
-            assert_eq!(classify(fixture, status, None), error);
-            assert!(!error.uncertain());
-        }
-        assert!(AuthError::Unexpected { status: 200 }.uncertain());
-        assert!(AuthError::Unavailable.uncertain());
-        assert!(AuthError::Network.uncertain());
         assert_eq!(wait_text(0), "1 giây");
         assert_eq!(wait_text(59), "59 giây");
         assert_eq!(wait_text(61), "2 phút");
