@@ -46,6 +46,23 @@ Q01–Q25; ca vét cạn dùng phát biểu tập độc lập với vòng lặp
 Harness Kani `tag_change_…` giữ các hình dạng V1 (`parent: None`); nhánh chủ đề con được kiểm bằng
 unit. Không thêm harness cho `tree`/`enrichment`: trạng thái là tập hữu hạn nhỏ, đã vét cạn bằng unit.
 
+### Bằng chứng #735
+
+macOS arm64, Rust 1.99.1, 01/12/2026, source `180b6402` (rebase trên `develop@b689725b`); commit
+kế tiếp chỉ thêm một chiều cho `e::a_merge_collision…` và mục này, nên các lane Kani/PostgreSQL vẫn
+áp dụng (không đổi byte nào chúng biên dịch). Đây là kết quả của lần chạy đó.
+
+| Lệnh / ranh giới | Kết quả |
+| --- | --- |
+| `cargo xtask verify changed --base origin/develop --head HEAD --expect 0a9ff7d019a46b64` (12 phép kiểm) | Static docs, bốn `check`, `unit app` (505 test) PASS; dừng ở `unit app --test document_budget` — FAIL cả trên `b689725b` (`long_document_oversized_public_record…`, `author: None` sau vòng lưu cache Web) |
+| `verify unit app --test ssr_boundary`, `verify unit xtask --test scoped_cli` | PASS |
+| `verify unit xtask` | 154 PASS, 4 FAIL cũng FAIL trên `b689725b`: `every_tracked_file_has_an_owner_rule` (`reputation.sql`), `every_workspace_package_feature…`, `decision_trace_distinguishes…` (head `VDR-WORK-VIEWS@r3`), `scenarios_declare_setup…`; test mới `a_replaced_requirement_keeps_its_id…` PASS |
+| `verify postgres app` (PostgreSQL 17.11 tạm, TCP) | 387 PASS gồm 24 test `taxonomy`/`taxonomy_api`; 2 FAIL: `feed::first_public_keyset…` FAIL cả trên `b689725b`; `conditional_reads::profile_owner_cas…` chỉ FAIL khi chạy cả suite, PASS khi chạy riêng trên HEAD lẫn `b689725b` |
+| `verify kani` | PASS — 36/36 harness, gồm 6 taxonomy (hình dạng V1) |
+| `verify static docs`, `verify static repo`; `decision validate`, `decision refs`, `specification validate` | PASS — 184 revision, snapshot `ecd3aa05…`, 106 marker (thêm 3, không mất marker nào), bundle nhập giữ SHA-256 |
+| Negative control (đột biến production rồi khôi phục khớp SHA-256) | PASS sensitivity — bỏ canonical khi nhận AI: `e::ai_success…` FAIL; so loại trên ID thô: `e::projection_matches…` và `e::a_merge_collision…` FAIL; tác giả chọn được con: `t::authors_choose…`, `a::refusals_stay_distinct…` FAIL; nhận kết quả của revision khác: `e::a_new_revision…`, `e::failures…` FAIL; merge gốc có con: `t::merges_need…` FAIL |
+| Browser, worker, AI provider | NOT_RUN — lát này không có route, UI hay worker mới |
+
 ## Kani
 
 Pin 0.67.0 (bundled `nightly-2025-11-21`), manifest [`services/vink-app/kani`](../../../services/vink-app/kani/README.md),

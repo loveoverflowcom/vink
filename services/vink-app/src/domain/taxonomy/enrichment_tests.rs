@@ -390,6 +390,17 @@ fn a_merge_collision_resolves_with_the_exclusion_winning() {
         "exclusion must win the collision"
     );
     assert!(!view.matches(id(GIA_DINH)));
+    // The other direction: the exclusion was stored on the identity that later merges away.
+    // Comparing stored identities instead of canonical ones would let Tình mẹ through.
+    let reverse = RevisionClassification::new(revision(1));
+    let reverse = admin_on(&before, &reverse, TINH_ME, OverrideKind::Add);
+    let reverse = admin_on(&before, &reverse, TINH_CHA, OverrideKind::Exclude);
+    assert_eq!(children(&reverse), ids(&[TINH_ME]));
+    let view = classify(&WorkTags::EMPTY, &reverse, &merged, AiVisibility::Shown).unwrap();
+    assert!(
+        view.children().is_empty(),
+        "an exclusion on a merged-away identity still wins"
+    );
     // A new command decides the whole canonical group: both stored rows are replaced.
     let OverrideOutcome::Accepted(write) = decide_override(
         true,
