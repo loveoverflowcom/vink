@@ -112,17 +112,33 @@ pub fn PlainTooltip(
                     show();
                 }
             }
-            on:click=move |_| {
-                if fallback_enabled && let (Some(state), Some(action)) = (fallback_state, fallback_action) {
-                    show();
+            on:click=move |event: leptos::ev::MouseEvent| {
+                // IconButton cancels disabled/pending activations before they bubble here.
+                if !event.default_prevented() && fallback_enabled
+                    && let (Some(state), Some(action)) = (fallback_state, fallback_action)
+                {
                     #[cfg(target_arch = "wasm32")]
-                    request_animation_frame(move || {
-                        if state.try_get_untracked().unwrap_or(false) {
-                            touched.try_set(false);
-                            dismissed.try_set(true);
-                            action.run(());
-                        }
-                    });
+                    {
+                        use leptos::wasm_bindgen::JsCast;
+                        let button = anchor.try_get_untracked().flatten()
+                            .filter(|node| node.is_connected())
+                            .and_then(|node| node.query_selector("button").ok().flatten())
+                            .and_then(|node| node.dyn_into::<leptos::web_sys::HtmlElement>().ok());
+                        let Some(button) = button else { return };
+                        let options = leptos::web_sys::FocusOptions::new();
+                        options.set_prevent_scroll(true);
+                        let _ = button.focus_with_options(&options);
+                        show();
+                        request_animation_frame(move || {
+                            let connected = anchor.try_get_untracked().flatten()
+                                .is_some_and(|node| node.is_connected());
+                            if connected && state.try_get_untracked().unwrap_or(false) {
+                                touched.try_set(false);
+                                dismissed.try_set(true);
+                                action.run(());
+                            }
+                        });
+                    }
                     #[cfg(not(target_arch = "wasm32"))]
                     let _ = (state, action);
                 }
@@ -255,7 +271,11 @@ pub fn TooltipIconButton(
     button.controls = fallback_dialog.then_some(dialog_id.clone());
     view! {
         <PlainTooltip id=tip_id.clone() text=Signal::stored(text) touch_disclosure=touch_disclosure compact=compact prefer_above=prefer_above
-            fallback_enabled=fallback_dialog fallback_state=no_room fallback_action=move |()| dialog_open.set(true)>
+            fallback_enabled=fallback_dialog fallback_state=no_room fallback_action=move |()| {
+                if state.try_get_untracked().is_some_and(|current| current.is_enabled()) {
+                    dialog_open.try_set(true);
+                }
+            }>
             {IconButton(button)}
         </PlainTooltip>
         {fallback_dialog.then(|| view! {

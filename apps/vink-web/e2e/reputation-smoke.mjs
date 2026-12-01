@@ -371,6 +371,48 @@ export async function reputation(page, { args, check }) {
     check(await page.eval(`!document.querySelector('${tooltip}').hidden`), 'pointer can enter tooltip');
     check(await page.eval(`(() => { const l=document.querySelector('#profile-an .vk-rep-score__ranking'), r=l.getBoundingClientRect(), hit=document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2); return !!hit && (hit===l||l.contains(hit)); })()`), 'ranking link remains independently hittable while help is open');
     await page.send('Input.dispatchMouseEvent', {type:'mouseMoved', x:1, y:1});
+    // Native DOM activation is a separate input path: no synthetic hover or prior focus.
+    // It does not claim physical touch or a named screen reader.
+    for (const [label, width, height, scale, center] of [['wide', 1440, 820, '100', 410], ['short', 320, 320, '200', 84]]) {
+      await page.viewport(width,height);
+      await page.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:1,y:1});
+      await page.goto(base + '/@rep-1');
+      await page.waitFor(value + " === '1.010'", 'fresh DOM activation profile');
+      await page.eval(`document.documentElement.dataset.text=${JSON.stringify(scale)}; document.fonts.ready`);
+      await page.eval('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
+      await page.eval(`(() => {const h=document.querySelector('${help}'),r=h.getBoundingClientRect();scrollBy({top:r.top+r.height/2-${center},behavior:'instant'});})()`);
+      await page.eval('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
+      const before = await page.eval(`(() => {const h=document.querySelector('${help}');document.querySelector('#profile-score-heading').focus({preventScroll:true});return {url:location.href,x:scrollX,y:scrollY,active:document.activeElement.id,hover:h.matches(':hover'),focused:h.matches(':focus')};})()`);
+      check(before.active==='profile-score-heading' && !before.hover && !before.focused, label+' DOM activation starts without hover or focus on invoker');
+      await page.eval(`document.querySelector('${help}').click()`);
+      if (label === 'wide') {
+        await page.waitFor(`!document.querySelector('${tooltip}').hidden && getComputedStyle(document.querySelector('${tooltip}')).visibility === 'visible' && !document.querySelector('#profile-an-help-dialog').open`, 'wide DOM activation shows tooltip, not dialog');
+        check(await page.eval(`document.activeElement === document.querySelector('${help}')`), 'wide DOM activation focuses its invoker');
+      } else {
+        await page.waitFor(`document.querySelector('#profile-an-help-dialog').open`, 'short DOM activation opens fallback');
+      }
+      const {data: domImage} = await page.send('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
+      writeFileSync(join(dirname(args.state), 'rep-profile-dom-activation-'+label+'.png'),Buffer.from(domImage,'base64'));
+      await page.key('Escape');
+      await page.waitFor(`!document.querySelector('#profile-an-help-dialog').open && document.activeElement === document.querySelector('${help}')`, label+' DOM activation returns focus to invoker');
+      check(await page.eval(`location.href===${JSON.stringify(before.url)} && scrollX===${before.x} && scrollY===${before.y}`), label+' DOM activation preserves URL and scroll');
+      console.log('profile DOM activation '+label+' '+JSON.stringify(before));
+    }
+    // Simulate the prevented event produced by a disabled/pending IconButton; this is not an
+    // end-to-end ActionState fixture. The actual press_handler has the same preventDefault path.
+    await page.goto(base + '/@rep-1'); await page.waitFor(value + " === '1.010'", 'fresh prevented activation profile');
+    await page.eval(`document.documentElement.dataset.text='200'; document.fonts.ready`);
+    await page.eval(`(() => {const h=document.querySelector('${help}'),r=h.getBoundingClientRect();scrollBy({top:r.top+r.height/2-84,behavior:'instant'});document.querySelector('#profile-score-heading').focus({preventScroll:true});h.addEventListener('click',e=>e.preventDefault(),{capture:true,once:true});h.click();})()`);
+    await page.eval('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
+    check(await page.eval(`!document.querySelector('#profile-an-help-dialog').open && document.activeElement.id==='profile-score-heading'`), 'prevented activation does not open fallback or move focus');
+    // Detaching a subtree immediately after click exercises the connected-node guard, but is
+    // not claimed as a full Leptos owner-disposal race.
+    await page.eval(`(() => {const card=document.querySelector('#profile-an');document.querySelector('${help}').click();card.remove();})()`);
+    await page.eval('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
+    check(await page.eval(`!document.querySelector('#profile-an-help-dialog')`), 'detached invoker does not open fallback');
+    await page.viewport(1280,800); await page.goto(base + '/@rep-1');
+    await page.waitFor(value + " === '1.010'", 'return from DOM activation fixtures');
+    await page.eval('delete document.documentElement.dataset.text');
     for (const [width, scale] of [[1440, '100'], [320, '200']]) {
       await page.viewport(width, 820);
       await page.eval(`document.documentElement.dataset.text=${JSON.stringify(scale)}; document.fonts.ready; document.activeElement.blur()`);
