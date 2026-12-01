@@ -221,7 +221,6 @@ pub async fn conclude(
     let owner = lock_work(&mut tx, work).await?.ok_or(Error::NotFound)?;
     // Seat removal holds the seat before touching the principal and revalidating cases.
     let has_seat = lock_admin_seat(&mut tx, actor).await?;
-    super::moderation::lock_admin_seat(&mut tx, actor).await?;
     require_active(&mut tx, actor).await?;
     if !has_seat {
         return Err(Error::Forbidden("not_admin"));
