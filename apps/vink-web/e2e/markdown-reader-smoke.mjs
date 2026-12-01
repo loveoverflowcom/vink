@@ -282,8 +282,37 @@ export async function markdownReader(page, { args, check, textContrast }) {
       '#706 Desk history exposes expanded state in Chrome AX');
     check(await page.eval(`(() => { const h=document.querySelector('${deskHistory}'); return h.open && h.querySelectorAll('.vk-review-history__group').length === 1 && h.innerText.includes('Đã được duyệt') && h.innerText.includes('Đang công khai'); })()`),
       '#706 Desk history keeps the approved public r1 while r2 is pending');
+    const historyRequests = await page.eval(`performance.getEntriesByType('resource').filter(r => new URL(r.name).pathname.endsWith('/publication/review')).length`);
+    for (const width of [320, 390, 834, 1280, 1440]) for (const theme of ['light', 'dark']) for (const scale of [100, 200]) {
+      await page.viewport(width, 900);
+      await page.eval(`document.documentElement.dataset.theme='${theme}'; document.documentElement.style.fontSize='${scale}%'`);
+      check(await page.eval(`(() => { const h=document.querySelector('${deskHistory}'); const dialog=document.querySelector('#desk-review'); return h?.open && dialog.scrollWidth <= dialog.clientWidth + 1 && h.scrollWidth <= h.clientWidth + 1 && h.innerText.includes('Đã được duyệt'); })()`),
+        `#706 Desk history remains readable without horizontal overflow ${width}/${theme}/${scale}`);
+    }
+    await page.viewport(390, 844);
+    await page.eval(`document.documentElement.dataset.theme='light'; document.documentElement.style.fontSize=''`);
+    await page.send('Emulation.setEmulatedMedia', {features:[{name:'prefers-reduced-motion',value:'reduce'}]});
+    check(await page.eval(`getComputedStyle(document.querySelector('${deskHistory} .vk-review-history__chevron')).transitionProperty === 'none'`),
+      '#706 Desk history chevron respects reduced motion');
+    await page.send('Emulation.setEmulatedMedia', {features:[]});
+    await page.eval(`document.querySelector('${deskHistory} summary').scrollIntoView({block:'center'})`);
+    let point = await page.eval(`(() => { const r=document.querySelector('${deskHistory} summary').getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2}; })()`);
+    await page.send('Emulation.setTouchEmulationEnabled', {enabled:true,maxTouchPoints:1});
+    await page.send('Input.dispatchTouchEvent', {type:'touchStart',touchPoints:[point]});
+    await page.send('Input.dispatchTouchEvent', {type:'touchEnd',touchPoints:[]});
+    await page.waitFor(`!document.querySelector('${deskHistory}')?.open`, '#706 touch collapses Desk history');
+    await page.eval(`document.querySelector('${deskHistory} summary').scrollIntoView({block:'center'})`);
+    point = await page.eval(`(() => { const r=document.querySelector('${deskHistory} summary').getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2}; })()`);
+    await page.send('Input.dispatchTouchEvent', {type:'touchStart',touchPoints:[point]});
+    await page.send('Input.dispatchTouchEvent', {type:'touchEnd',touchPoints:[]});
+    await page.waitFor(`document.querySelector('${deskHistory}')?.open`, '#706 touch reopens Desk history');
+    await page.send('Emulation.setTouchEmulationEnabled', {enabled:false});
+    check((await page.eval(`performance.getEntriesByType('resource').filter(r => new URL(r.name).pathname.endsWith('/publication/review')).length`)) === historyRequests,
+      '#706 Desk history expansion makes no review request');
     await page.key('Escape');
     await page.waitFor(`location.search === '' && document.activeElement?.matches('${reviewTrigger}')`, '#706 Desk history closes to its row');
+    await page.viewport(1440, 900);
+    await page.eval(`document.documentElement.removeAttribute('data-theme'); document.documentElement.style.fontSize=''`);
     const next = await reviewCase(r2.data.revision_id);
     const nextAPI = '/api/v1/moderation/works/cases/' + next.id;
     const claim = await post(admin, nextAPI + '/claim', { expected_version: next.version });
