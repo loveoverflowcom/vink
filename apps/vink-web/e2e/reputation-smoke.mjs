@@ -435,6 +435,7 @@ export async function reputation(page, { args, check }) {
         check(await page.eval(`!document.querySelector('#profile-an-help-dialog').open`), 'resize to short viewport does not open fallback automatically');
         await page.key('Enter');await page.waitFor(`document.querySelector('#profile-an-help-dialog').open`, 'activation after resize opens fallback');
         await page.key('Escape');await page.waitFor(`!document.querySelector('#profile-an-help-dialog').open && document.activeElement === document.querySelector('${help}')`, 'resize fallback restores focus');
+        check(await page.eval(`(() => {const nav=document.querySelector('.vk-ui-bottom-nav'),a=nav.querySelector('a'),r=a.getBoundingClientRect(),e=document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2);return !!e&&(e===a||a.contains(e));})()`), 'bottom navigation receives hit after fallback closes');
         console.log('profile fallback between '+JSON.stringify({initial,dialog}));
         measurements.between={initial,dialog};
         continue;
@@ -484,14 +485,14 @@ export async function reputation(page, { args, check }) {
     await page.goto(base + '/@rep-1');
     await page.waitFor(
       profileReady +
-        " && document.querySelector('#profile-an button:not(#profile-an-help)') && !document.querySelector('.vk-rep-score__value')",
+        " && document.querySelector('#profile-an .vk-rep-score__content > .vk-ui-action > button') && !document.querySelector('.vk-rep-score__value')",
       'network failure leaves independent retry',
     );
     const {data: failedCapture} = await page.send('Page.captureScreenshot', {format:'png', captureBeyondViewport:false});
     writeFileSync(join(dirname(args.state), 'rep-profile-retry-1280.png'), Buffer.from(failedCapture, 'base64'));
     await page.send('Network.setBlockedURLs', { urls: [] });
     phase = 'retry';
-    await page.click(score + ' button:not(#profile-an-help)');
+    await page.click('#profile-an .vk-rep-score__content > .vk-ui-action > button');
     await page.waitFor(value + " === '1.010'", 'score-only retry succeeds');
     check(
       reads('retry').length === 1 &&
@@ -504,14 +505,14 @@ export async function reputation(page, { args, check }) {
     await page.send('Network.setBlockedURLs', { urls: [base + '/api/v1/reputation/authors/rep-1'] });
     await page.reload();
     await page.waitFor(
-      "document.querySelector('#profile-an button:not(#profile-an-help)')",
+      "document.querySelector('#profile-an .vk-rep-score__content > .vk-ui-action > button')",
       'retry available on second failure',
     );
     await page.send('Network.setBlockedURLs', { urls: [] });
     authorFixtureSql(
       "INSERT INTO principal_suspensions(id,principal_id,reason) VALUES(gen_random_uuid(),md5('vink-678-1')::uuid,'scratch standing')",
     );
-    await page.click(score + ' button:not(#profile-an-help)');
+    await page.click('#profile-an .vk-rep-score__content > .vk-ui-action > button');
     await page.waitFor(
       profileReady + " && !document.querySelector('#profile-an')",
       'terminal retry hides score with profile intact',
