@@ -203,8 +203,27 @@ export async function reviewWithdrawnPage(page, { args, check, openPage, capture
   check(await page.eval(`document.querySelector('${historySelector}').innerText.includes('Đã được duyệt') && document.querySelector('${historySelector}').innerText.includes('Bản chụp lúc') && !document.querySelector('${historySelector} [id^="file-appeal"]')`),
     '#706 current newer decision remains visible without an unauthorized action');
   await page.capture('review-history-expanded');
+  for (const width of [320, 390, 834, 1280, 1440]) for (const theme of ['light', 'dark']) for (const scale of [100, 200]) {
+    await page.viewport(width, 900);
+    await page.eval(`document.documentElement.dataset.theme='${theme}'; document.documentElement.style.fontSize='${scale}%'`);
+    check(await page.eval(`(() => { const d=document.querySelector('${historySelector}'); return d?.open && document.documentElement.scrollWidth <= innerWidth + 1 && d.scrollWidth <= d.clientWidth + 1 && d.innerText.includes('Đã được duyệt'); })()`),
+      `#706 exact history remains readable without horizontal overflow ${width}/${theme}/${scale}`);
+  }
+  await page.viewport(390, 844);
+  await page.eval(`document.documentElement.dataset.theme='light'; document.documentElement.style.fontSize=''`);
+  await page.send('Emulation.setEmulatedMedia', {features:[{name:'prefers-reduced-motion',value:'reduce'}]});
+  check(await page.eval(`getComputedStyle(document.querySelector('${historySelector} .vk-review-history__chevron')).transitionProperty === 'none'`),
+    '#706 history chevron respects reduced motion');
+  await page.send('Emulation.setEmulatedMedia', {features:[]});
   await page.key('Space');
   await page.waitFor(`!document.querySelector('${historySelector}')?.open`, 'Space collapses history');
+  await page.eval(`document.querySelector('${historySelector} summary').scrollIntoView({block:'center'})`);
+  const touch = await page.eval(`(() => { const r=document.querySelector('${historySelector} summary').getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2}; })()`);
+  await page.send('Emulation.setTouchEmulationEnabled', {enabled:true,maxTouchPoints:1});
+  await page.send('Input.dispatchTouchEvent', {type:'touchStart',touchPoints:[touch]});
+  await page.send('Input.dispatchTouchEvent', {type:'touchEnd',touchPoints:[]});
+  await page.waitFor(`document.querySelector('${historySelector}')?.open`, 'touch expands the history row');
+  await page.send('Emulation.setTouchEmulationEnabled', {enabled:false});
   check((await page.eval(`performance.getEntriesByType('resource').filter(r => new URL(r.name).pathname.endsWith('/publication/review')).length`)) === historyRequests,
     '#706 expanding and collapsing history makes no review request');
   await page.goto(`${admin.base}${historicalPath}`);
