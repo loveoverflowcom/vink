@@ -224,6 +224,30 @@ export async function reviewWithdrawnPage(page, { args, check, openPage, capture
     ownReview.body.appeals.some(a => a.id === appeal.id && a.decision_version === appeal.decision_version && a.state === 'reversed'),
     'the author review pairs the public pointer, exact decision history and resolved appeal');
   check(deniedReview.status === 404 && deniedReview.cache === 'no-store', 'the staff account cannot read the private author review');
+  // Presentation-only legacy fixture: retain the real response and appeal, but omit its
+  // old decision record. This does not claim the real server returned legacy data.
+  const legacyReview = structuredClone(ownReview.body);
+  legacyReview.decisions = legacyReview.decisions.filter(d => !(d.revision_id === revision && d.decision_version === appeal.decision_version));
+  const legacyListener = event => {
+    if (event.sessionId !== page.sessionId || event.method !== 'Fetch.requestPaused') return;
+    const {request, requestId} = event.params;
+    if (request.method === 'GET' && new URL(request.url).pathname === reviewPath) {
+      page.send('Fetch.fulfillRequest', {requestId, responseCode:200, responseHeaders:[{name:'Content-Type',value:'application/json'},{name:'Cache-Control',value:'no-store'}], body:Buffer.from(JSON.stringify(legacyReview)).toString('base64')}).catch(() => {});
+    } else page.send('Fetch.continueRequest', {requestId}).catch(() => {});
+  };
+  page.cdp.listeners.push(legacyListener);
+  await page.send('Fetch.enable', {patterns:[{urlPattern:`*${reviewPath}*`,requestStage:'Request'}]});
+  try {
+    await page.goto(`${author.base}/ban-viet?review=${work}`);
+    await page.waitFor("document.querySelector('#desk-review-content details summary')", 'legacy fixture has meaningful history');
+    await page.click('#desk-review-content details summary');
+    check(await page.eval("document.querySelector('#desk-review-content details').innerText.includes('Quản trị viên đảo quyết định') && !document.querySelector('#desk-review-content details [id^=file-appeal]')"),
+      '#706 labelled legacy fixture preserves the appeal without inventing another action');
+    await page.capture('review-history-legacy-fixture');
+  } finally {
+    page.cdp.listeners = page.cdp.listeners.filter(item => item !== legacyListener);
+    await page.send('Fetch.disable');
+  }
   await page.goto(`${author.base}${historicalPath}`);
   await page.waitFor(`document.querySelector('#desk-review-content')?.innerText.includes('Quyết định trước đây')`, 'an exact historical decision opens without looking up a Desk row');
   await page.waitFor(`document.activeElement?.id === 'desk-decision-back'`, 'exact decision places focus on its back link');
