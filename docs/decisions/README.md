@@ -18,7 +18,9 @@ lý do và các quyết định ngoài phạm vi nhập. Các registry phát tri
 
 [#703](https://github.com/loveoverflowcom/vink/issues/703) bỏ thêm mật khẩu sau đăng nhập. [VDR-AUTH-PASSWORD-ENROLLMENT@r1](proposals/account/VDR-AUTH-PASSWORD-ENROLLMENT.r1.toml) đang chờ signoff cho đúng revision.
 
-## Điểm Vink (Reputation V1)
+<a name="điểm-vink-reputation-v1"></a>
+
+## Ấn (Reputation V1)
 
 [VDR-REPUTATION@r1](proposals/reputation/VDR-REPUTATION.r1.toml) ghi lời chọn Q01..Q44 từ review 27–28/11/2026 của
 [Epic #600](https://github.com/loveoverflowcom/vink/issues/600): hai thành phần Thấm/Ưng, công thức log 60:40, tăng
@@ -225,6 +227,10 @@ cứu lịch sử của `USER-11@r1`. [Đặc tả, truy vết Q01–Q25 và dis
 - [D-15@r2](proposals/taxonomy/D-15.r2.toml) ghi delta kiến trúc (cây, merge, nguồn theo revision, Q10, Q15).
 - [O-13@r2](proposals/hashtags/O-13.r2.toml) ghi disposition: không còn trần hashtag.
 - [PRODUCT-DECISIONS-20261110-CHOICE-04@r2](proposals/hashtags/PRODUCT-DECISIONS-20261110-CHOICE-04.r2.toml) rút grammar hashtag.
+
+## Tên Ấn
+
+Chủ sản phẩm chọn tên Ấn và trợ giúp ngữ cảnh ngày 30/11/2026 trong [#720](https://github.com/loveoverflowcom/vink/issues/720). [VDR-REPUTATION-NAMING@r1](proposals/reputation/VDR-REPUTATION-NAMING.r1.toml) ghi delta này ở `PENDING`, chưa có signoff đúng revision/digest. Revision nghiệp vụ đã ký vẫn giữ hiệu lực.
 
 ## Quyền tác giả và giới hạn kiểm duyệt
 

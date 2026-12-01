@@ -1,0 +1,16 @@
+version = 1
+id = "VDR-REPUTATION-NAMING"
+revision = 1
+
+[content]
+kind = "product"
+domain = "reputation"
+title = "Tên Ấn cho chỉ số tác giả công khai"
+resolution = "Tên dùng với người dùng là Ấn, ánh xạ vào public author rating của Reputation; Thấm và Ưng giữ nguyên. Tăng trưởng là metric theo kỳ riêng, không phải hiệu Ấn. Không đổi công thức, eligibility, quyền riêng tư, contract wire hoặc gate triển khai."
+rationale = "Chủ sản phẩm chọn tên và trợ giúp ngữ cảnh ngày 30/11/2026 theo https://github.com/loveoverflowcom/vink/issues/720. Lời chọn có trước payload revision này; chưa có signoff cho đúng revision và digest."
+requires = ["VDR-REPUTATION@r1"]
+related_ids = [
+    "REP-01",
+    "REP-05",
+    "REP-06",
+]

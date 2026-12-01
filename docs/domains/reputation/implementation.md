@@ -1,4 +1,4 @@
-# Điểm Vink (Reputation V1) — registry triển khai và bàn giao
+# Ấn (Reputation V1) — registry triển khai và bàn giao
 
 ## Bàn giao Web R1 (29/11/2026)
 

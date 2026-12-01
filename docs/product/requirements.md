@@ -376,7 +376,9 @@ Yêu cầu và điều kiện liên quan: [Lưu bài (SAV-INV-01…SAV-INV-05)](
 
 **DEFERRED** gồm thư mục/playlist, tìm kiếm trong danh sách, ghi chú, vị trí đọc dở, offline, chia sẻ/công khai, lưu bình luận và CMP/native. Trạng thái revision TOML, hợp đồng HTTP, LayoutSpec và mức triển khai tra tại [registry Lưu bài](../domains/saved-works/implementation.md).
 
-## 19. Điểm Vink (Reputation V1)
+<a name="19-điểm-vink-reputation-v1"></a>
+
+## 19. Ấn (Reputation V1)
 
 [EPIC #600](https://github.com/loveoverflowcom/vink/issues/600) · Backend only. Lời chọn Q01..Q44 của
 chủ sản phẩm (27–28/11/2026) nằm trong [VDR-REPUTATION@r1](../decisions/proposals/reputation/VDR-REPUTATION.r1.toml),
@@ -385,7 +387,7 @@ hướng kiến trúc trong [VDR-REPUTATION-CONTRACT@r1](../decisions/proposals/
 [registry](../domains/reputation/implementation.md); không coi mục nào dưới đây là đã chạy chỉ vì có trong PRD. [Đặc tả miền](../domains/reputation/specification.md) ·
 [SR-01](../domains/reputation/scoring-research.md) · [hợp đồng API đọc S06](../../services/vink-app/contracts/http/v1/reputation.md).
 
-Yêu cầu và điều kiện liên quan: [Điểm Vink (REP-01…REP-14)](../domains/reputation/README.md#rep-01).
+Yêu cầu và điều kiện liên quan: [Ấn (REP-01…REP-14)](../domains/reputation/README.md#rep-01).
 
 **Còn mở về kỹ thuật** (chọn theo bằng chứng ở từng lát): schema và lease outbox, checkpoint, nhịp snapshot
 và refill, index/cursor, số đo WAL/khóa/độ trễ. Sửa nhận xét hoãn tới COM-10/LVE-FR-04. Không có UI

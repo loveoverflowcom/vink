@@ -273,6 +273,12 @@ pub fn IconButton(
     /// Optional supporting information; the accessible name remains `label`.
     #[prop(optional, into)]
     described_by: Option<String>,
+    /// Gate an optional description when its presentation is not available.
+    #[prop(optional, into)]
+    describe_when: Option<Signal<bool>>,
+    /// Whether this control currently opens a dialog.
+    #[prop(optional, into)]
+    dialog_popup: Option<Signal<bool>>,
     /// Disclosure state (`aria-expanded`) when the button opens a region or dialog.
     #[prop(optional, into)]
     expanded: Option<Signal<bool>>,
@@ -292,12 +298,13 @@ pub fn IconButton(
                 aria-label=label
                 aria-expanded=move || expanded.map(|value| value.get().to_string())
                 aria-controls=controls
+                aria-haspopup=move || dialog_popup.filter(|show| show.get()).map(|_| "dialog")
                 aria-pressed=move || pressed.map(|p| if p.get() { "true" } else { "false" })
                 data-state=move || state.with(ActionState::id)
                 aria-disabled=move || (!state.with(ActionState::is_enabled)).then_some("true")
                 aria-busy=move || state.with(|s| matches!(s, ActionState::Pending { .. })).then_some("true")
                 aria-describedby=move || {
-                    let mut ids = described_by.clone().into_iter().collect::<Vec<_>>();
+                    let mut ids = described_by.clone().filter(|_| describe_when.is_none_or(|show| show.get())).into_iter().collect::<Vec<_>>();
                     if let Some(note) = state.with(ActionState::note).and(note_id.map(|id| id.get())) { ids.push(note); }
                     (!ids.is_empty()).then(|| ids.join(" "))
                 }

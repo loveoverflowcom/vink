@@ -1,4 +1,4 @@
-//! Điểm Vink (Reputation V1, epic #600) pure core: formula version 1 in exact integer fixed
+//! Ấn (Reputation V1, epic #600) pure core: formula version 1 in exact integer fixed
 //! point, entitlement and anchor effects, maturity and calendar periods, the Q41 community
 //! credit machine per calendar and top-board admission/order, and what a source transaction owes
 //! the outbox (`outbox`, #645). No I/O: persistence, worker and HTTP callers apply exactly the

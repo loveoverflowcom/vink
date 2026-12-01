@@ -2,7 +2,7 @@ use crate::contract::reputation::{Fault, Score};
 use leptos::prelude::*;
 use vink_ui::{
     Button, ButtonVariant, ExpressiveShape, IconName, LoadingIndicator, ShapeMark,
-    SupportingDetails,
+    TooltipIconButton,
 };
 
 mod board;
@@ -41,30 +41,40 @@ pub(super) fn ProfileScore(handle: String) -> impl IntoView {
 
     view! {
         <Show when=move || !matches!(answer.get(), Some(Err(Fault::Disabled | Fault::Hidden)))>
-            <section id="profile-vink-score" class="vk-rep-score" aria-labelledby="profile-score-heading">
-                <div class="vk-rep-score__heading">
-                    <ShapeMark shape=ExpressiveShape::Cookie icon=IconName::PenFlight glyph=true />
-                    <h2 id="profile-score-heading" tabindex="-1">"Điểm Vink"</h2>
+            <section id="profile-an" class="vk-rep-score" aria-labelledby="profile-score-heading">
+                <ShapeMark shape=ExpressiveShape::Cookie icon=IconName::PenFlight glyph=true />
+                <div class="vk-rep-score__content">
+                    <ProfileAnHeading />
+                    {move || match answer.get() {
+                        None => view! { <LoadingIndicator label="Đang tải Ấn" /> }.into_any(),
+                        Some(Ok(score)) => view! {
+                            <strong class="vk-rep-score__value">{vink_intl::format_vi_count(score.score)}</strong>
+                        }.into_any(),
+                        Some(Err(_)) => view! {
+                            <p role="status">"Chưa tải được Ấn lúc này."</p>
+                            <Button variant=ButtonVariant::Tonal on_press=move |_| {
+                                super::focus_recovery("profile-score-heading");
+                                retry();
+                            }>"Thử lại"</Button>
+                        }.into_any(),
+                    }}
                 </div>
-                {move || match answer.get() {
-                    None => view! { <LoadingIndicator label="Đang tải Điểm Vink" /> }.into_any(),
-                    Some(Ok(score)) => view! {
-                        <strong class="vk-rep-score__value">{vink_intl::format_vi_count(score.score)}</strong>
-                        <p>"Cập nhật "<time datetime=score.as_of.clone()>{vink_intl::updated_at_label(&score.as_of)}</time></p>
-                    }.into_any(),
-                    Some(Err(_)) => view! {
-                        <p role="status">"Chưa tải được điểm lúc này."</p>
-                        <Button variant=ButtonVariant::Tonal on_press=move |_| {
-                            super::focus_recovery("profile-score-heading");
-                            retry();
-                        }>"Thử lại"</Button>
-                    }.into_any(),
-                }}
-                <SupportingDetails id="profile-vink-score-details" summary="Điểm Vink là gì">
-                    "Điểm ghi nhận của cộng đồng dành cho tác giả, bắt đầu từ 1.000."
-                </SupportingDetails>
-                <a href=crate::discovery::ExploreMode::RANKING_HREF>"Xem bảng xếp hạng tác giả"</a>
+                <a class="vk-rep-score__ranking" href=crate::discovery::ExploreMode::RANKING_HREF>"Xếp hạng"</a>
             </section>
         </Show>
     }
+}
+
+#[component]
+fn ProfileAnHeading() -> impl IntoView {
+    view! {
+        <div class="vk-rep-score__heading">
+            <h2 id="profile-score-heading" tabindex="-1">"Ấn"</h2>
+            <TooltipIconButton id="profile-an-help" icon=IconName::Info
+                label="Giới thiệu về Ấn"
+                tooltip="Ấn từ Thấm và Ưng. Mốc đầu: 1.000."
+                touch_disclosure=true compact=true prefer_above=true fallback_dialog=true />
+        </div>
+    }
+    .into_any()
 }

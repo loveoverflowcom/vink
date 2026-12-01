@@ -20,7 +20,7 @@ vẫn là mốc đối chiếu bố cục, chưa có signoff cho revision hoặc
 | Điều hướng Khám phá | Tất cả / Đang theo dõi / Xếp hạng | Theo dõi vẫn cần feed bật và phiên đủ quyền. Xếp hạng chỉ dành cho tác giả và theo cờ đọc Reputation, mặc định tắt. Tìm và gợi ý tác giả nằm trong Search. |
 | Search | Tất cả / Tác phẩm / Tác giả | CHOICE-02 B của #676 đặt nhóm tác phẩm trước theo hành trình đọc. Mỗi nhóm giữ thứ tự từ nguồn. [#713](https://github.com/loveoverflowcom/vink/issues/713) bỏ link ở tiêu đề và chỉ cho xem thêm ở cuối nhóm khi còn kết quả. |
 | P1=B (29/11) | Đánh giá cao có một bảng hiện hành | R1 cập nhật hàng chọn kỳ trong các artboard Rating cũ. Đang lên có Tuần này / Tháng này theo kỳ đang mở UTC+07. Bảng không có chip kỳ, giờ cập nhật hoặc bộ chọn lịch sử. |
-| P2=A (29/11) | Hồ sơ giữ khối Điểm Vink khi lỗi tạm thời | Thông báo gọn và Thử lại chỉ đọc điểm. Disabled, forbidden, not found, deleted ẩn toàn khối, kể cả sau retry. |
+| P2=A (29/11) | Hồ sơ giữ khối Ấn khi lỗi tạm thời | Thông báo gọn và Thử lại chỉ đọc điểm. Disabled, forbidden, not found, deleted ẩn toàn khối, kể cả sau retry. |
 | CHOICE-01 B của #676, delta #705 (30/11) | Hai ô metric lớn | Hai ô cùng chiều rộng ở desktop, cao tối thiểu 72 CSS px, bo theo token 20 ở ô thường và 28 ở ô được chọn. Ô được chọn dùng primary-container và chữ đậm. Đánh giá cao dùng huy chương từ registry, Đang lên dùng trending-up. Khi thiếu chiều ngang, xếp hai ô theo hàng dọc. |
 
 P1/P2 do chủ sản phẩm chốt trong issue ngày 29/11. Bản LayoutSpec ghi lại nghiệp vụ
@@ -28,6 +28,8 @@ và điều chỉnh artboard theo delta. Layout tiếp tục `DESIGN_PROPOSED`.
 Hợp đồng backend [REP V1](../reputation/specification.md) giữ luật xếp, eligibility,
 công thức, retention, endpoint lịch sử. Top tác phẩm [#679](https://github.com/loveoverflowcom/vink/issues/679)
 nằm ngoài hai PR này.
+
+Delta [#720](https://github.com/loveoverflowcom/vink/issues/720) ngày 30/11: tên người dùng là Ấn; tooltip giải thích Thấm và Ưng theo thao tác, không thay công thức hay gate. Thiết kế card gọn là `DESIGN_PROPOSED`; #709 tiếp tục sở hữu trợ giúp trên lựa chọn bảng.
 
 ## Layout và tương tác
 
@@ -47,10 +49,10 @@ Khám phá
   Xếp hạng
     Hai ô Đánh giá cao / Đang lên · trợ giúp ngắn gần nhóm chọn
     Bộ chọn kỳ trung tính Tuần này / Tháng này chỉ ở Đang lên
-    Bảng phẳng → hạng, danh tính, Điểm Vink (+ Tăng trưởng trong Đang lên)
+    Bảng phẳng → hạng, danh tính, Ấn (+ Tăng trưởng trong Đang lên)
 Hồ sơ
   Danh tính & hành động hiện hành
-  Điểm Vink · Cookie ShapeMark trang trí · SupportingDetails một câu
+  Ấn · Cookie ShapeMark · giá trị · trợ giúp tùy chọn · link Xếp hạng
   Tác phẩm công khai độc lập
 ```
 
@@ -74,7 +76,7 @@ Hồ sơ
   handle. Hàng tóm tắt giữ bút danh tối đa hai dòng và handle một dòng, với tên
   truy cập đầy đủ. Search nhận danh tính tối thiểu cùng Follow riêng theo phiên.
   Hợp đồng tìm tác giả hiện không cấp cờ có tác phẩm, nên dòng ghi chú trong R1 chỉ dùng
-  khi nguồn sẵn có, không đọc thêm hồ sơ để suy ra. Search không hiện Điểm Vink.
+  khi nguồn sẵn có, không đọc thêm hồ sơ để suy ra. Search không hiện Ấn.
 - Native GET và điều hướng hydrate cùng dùng URL. `search=all|works|authors`
   ổn định qua reload và Back/Forward. `mode=authors` cũ mở phạm vi Tác giả. URL
   `q` cũ giữ kết quả tác phẩm. Chuyển phạm vi giữ q/tag, bỏ cursor. Provider tác giả
@@ -92,7 +94,7 @@ Hồ sơ
   Avatar 40 CSS px và cột Hạng đủ cho 100. Danh tính dùng toàn bộ tên trong nhãn
   link; ở mức mặc định tên dài tối đa hai dòng khi đủ chỗ. Header desktop hiện
   một lần, cột số căn phải cùng trục và dùng tabular numerals. Đánh giá cao nhấn
-  Điểm Vink. Đang lên giữ Điểm Vink trung tính và nhấn Tăng trưởng bằng chữ đậm,
+  Ấn. Đang lên giữ Ấn trung tính và nhấn Tăng trưởng bằng chữ đậm,
   tone success, dấu +, icon lên và một chữ số thập phân tiếng Việt. Ở vùng hẹp,
   nhãn từng chỉ số hiện cùng giá trị, theo thứ tự hạng → danh tính → chỉ số.
   Các nhãn ngữ nghĩa vẫn hiện diện ở mọi độ rộng.
@@ -103,7 +105,7 @@ Hồ sơ
   Xếp hạng ẩn khi cờ tắt; URL trực tiếp khi tắt quy về nội dung Khám phá.
 - Hồ sơ và score đọc độc lập. Resolve alias đến canonical trước đọc điểm. Chỉ
   render 1.000 nếu API trả điểm đó. Khi lỗi tạm thời, bỏ số cũ, giữ khối và retry.
-  Hồ sơ có thể hiển thị `as_of` khi API trả. Quy tắc bỏ giờ áp dụng với bảng.
+  Không hiển thị dòng `as_of` riêng trong card; field vẫn thuộc HTTP contract. Quy tắc bỏ giờ áp dụng với bảng.
 
 ## Đọc dữ liệu #678
 

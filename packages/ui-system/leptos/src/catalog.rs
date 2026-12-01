@@ -1427,8 +1427,8 @@ pub const ENTRIES: &[CatalogEntry] = &[
     CatalogEntry {
         id: "composition.discovery-reputation",
         family: "composition",
-        label: "Khám phá và Điểm Vink — Mẫu",
-        summary: "Search, xếp hạng tác giả và Điểm Vink hồ sơ theo LayoutSpec R1.",
+        label: "Khám phá và Ấn — Mẫu",
+        summary: "Search, xếp hạng tác giả và Ấn hồ sơ theo LayoutSpec R1.",
         scenarios: &[
             Scenario {
                 id: "default",
@@ -1444,7 +1444,7 @@ pub const ENTRIES: &[CatalogEntry] = &[
             },
             Scenario {
                 id: "profile",
-                label: "Điểm Vink và Thử lại trên hồ sơ",
+                label: "Ấn và Thử lại trên hồ sơ",
             },
         ],
         leptos: "implemented-unverified",

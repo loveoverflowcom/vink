@@ -1885,7 +1885,11 @@ a.vk-ui-byline__identity:focus-visible {
   left: 8px;
   top: 8px;
   z-index: 120;
-  max-inline-size: min(20rem, calc(100vw - 16px));
+  inline-size: max-content;
+  max-inline-size: min(20rem, calc(100% - 16px));
+  box-sizing: border-box;
+  max-block-size: calc(100vh - 16px);
+  overflow-y: auto;
   padding: var(--vk-space-2) var(--vk-space-3);
   border-radius: var(--vk-radius-sm);
   background: var(--vk-inverse-surface);
@@ -1894,10 +1898,8 @@ a.vk-ui-byline__identity:focus-visible {
   line-height: var(--vk-type-label-line-height);
   overflow-wrap: anywhere;
 }
+.vk-ui-plain-tooltip__text--compact { padding: var(--vk-space-1); }
 .vk-ui-plain-tooltip__text[hidden] { display: none; }
-/* The transparent bridge lets a pointer reach the tooltip without crossing a dismissal gap. */
-.vk-ui-plain-tooltip__text::before { content: ""; position: absolute; inset: -8px 0 100%; }
-.vk-ui-plain-tooltip__text[data-side="above"]::before { inset: 100% 0 -8px; }
 .vk-ui-supporting-details { min-inline-size: 0; }
 .vk-ui-supporting-details > summary {
   display: flex;

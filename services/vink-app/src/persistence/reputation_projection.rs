@@ -1,4 +1,4 @@
-//! PostgreSQL adapter of the Điểm Vink projection (#646; contract K4..K7,
+//! PostgreSQL adapter of the Ấn projection (#646; contract K4..K7,
 //! `migrations/20261209000000_reputation_projection.sql`). Every effect comes from
 //! [`crate::domain::reputation::entitlement::apply`]; this module loads as-of facts, writes the
 //! returned record, current count and ledger delta, and never decides a rule itself.

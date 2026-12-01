@@ -247,7 +247,7 @@ fn parse_recovery(args: &[String]) -> Result<RecoveryCommand, String> {
     }
 }
 
-/// Operator command on the Điểm Vink outbox (#645), parsed before any configuration.
+/// Operator command on the Ấn outbox (#645), parsed before any configuration.
 #[derive(Debug, PartialEq, Eq)]
 enum ReputationCommand {
     Status,

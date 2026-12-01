@@ -37,7 +37,7 @@ pub(crate) fn RankingBoard(metric: &'static str, calendar: &'static str) -> impl
             <Show when=move || !rows.with(Vec::is_empty)>
                 <div class="vk-rep-board__header" aria-hidden="true">
                     <span>"Hạng · Tác giả"</span>
-                    <span>"Điểm Vink"</span>
+                    <span>"Ấn"</span>
                     {growth.then(|| view! { <span>"Tăng trưởng"</span> })}
                 </div>
             </Show>
@@ -54,7 +54,7 @@ pub(crate) fn RankingBoard(metric: &'static str, calendar: &'static str) -> impl
                                 <span class="vk-rep-board__rank"><span class="vk-ui-visually-hidden">"Hạng "</span>{i + 1}</span>
                                 <AuthorIdentity author size=AvatarSize::Medium />
                                 <dl class="vk-rep-board__values">
-                                    <div><dt>"Điểm Vink"</dt><dd>{vink_intl::format_vi_count(row.score)}</dd></div>
+                                    <div><dt>"Ấn"</dt><dd>{vink_intl::format_vi_count(row.score)}</dd></div>
                                     {row.growth_tenths.map(|g| view! { <div><dt>"Tăng trưởng"</dt>
                                         <dd class="vk-rep-growth"><Icon name=IconName::TrendingUp />{growth_label(g)}</dd></div> })}
                                 </dl>

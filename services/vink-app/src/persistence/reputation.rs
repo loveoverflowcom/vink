@@ -1,4 +1,4 @@
-//! PostgreSQL adapter of the Điểm Vink outbox (#645; contract K3,
+//! PostgreSQL adapter of the Ấn outbox (#645; contract K3,
 //! `migrations/20261208000000_reputation_outbox.sql`). Decisions come from
 //! [`crate::domain::reputation::outbox`]; this module writes what they return.
 //!

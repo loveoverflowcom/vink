@@ -6,7 +6,7 @@ import { authorFixtureSql } from './author-fixtures.mjs';
 import { recordTransport } from './web-request-ledger.mjs';
 
 const rows = "document.querySelectorAll('.vk-rep-board ol > li').length";
-const score = '#profile-vink-score';
+const score = '#profile-an';
 const value = "document.querySelector('.vk-rep-score__value')?.textContent";
 const profileReady = "document.querySelector('#author-works-heading')";
 const ranking = '/?mode=ranking';
@@ -14,6 +14,7 @@ const ranking = '/?mode=ranking';
 async function responsive(page, args, label) {
   for (const [width, theme, scale] of [
     [1440, 'light', '100'],
+    ...(label === 'profile' ? [[1440, 'dark', '100']] : []),
     [834, 'dark', '100'],
     [320, 'light', '200'],
     [390, 'dark', '200'],
@@ -22,12 +23,16 @@ async function responsive(page, args, label) {
     await page.eval(
       `document.documentElement.dataset.theme='${theme}'; document.documentElement.dataset.text='${scale}';`,
     );
-    const target = label === 'growth' ? '.vk-rep-board li' : '#profile-vink-score';
+    const target = label === 'growth' ? '.vk-rep-board li' : '#profile-an';
     await page.eval(
       `document.querySelector('${target}').scrollIntoView({block:'start'}); document.fonts.ready`,
     );
     if (!(await page.eval('document.documentElement.scrollWidth <= innerWidth + 1'))) {
       throw new Error('horizontal overflow ' + [label, width, theme, scale].join('/'));
+    }
+    if (label === 'profile') {
+      const fit = await page.eval(`(() => { const value = document.querySelector('.vk-rep-score__value'); const card = document.querySelector('#profile-an'); const range = document.createRange(); range.selectNodeContents(value); const rects = [...range.getClientRects()]; const cardRect = card.getBoundingClientRect(); return rects.length === 1 && rects[0].left >= cardRect.left && rects[0].right <= cardRect.right; })()`);
+      if (!fit) throw new Error('profile value wraps or overflows ' + [width, theme, scale].join('/'));
     }
     const { data } = await page.send('Page.captureScreenshot', {
       format: 'png',
@@ -37,6 +42,17 @@ async function responsive(page, args, label) {
       join(dirname(args.state), `rep-${label}-${width}-${theme}-${scale}.png`),
       Buffer.from(data, 'base64'),
     );
+    if (label === 'profile') {
+      await page.eval('document.activeElement.blur(); new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+      await page.eval("document.querySelector('#profile-an-help').focus()");
+      await page.waitFor("!document.querySelector('#profile-an-help-tooltip').hidden && getComputedStyle(document.querySelector('#profile-an-help-tooltip')).visibility === 'visible'", 'profile help visible for capture');
+      const contrast = await page.eval(`(() => { const s=getComputedStyle(document.querySelector('#profile-an-help-tooltip')), lum=c=>c.match(/[0-9.]+/g).slice(0,3).map(Number).map(v=>v/255).map(v=>v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4).reduce((a,v,i)=>a+v*[0.2126,0.7152,0.0722][i],0), colors=[lum(s.color),lum(s.backgroundColor)].sort((a,b)=>b-a); return (colors[0]+0.05)/(colors[1]+0.05); })()`);
+      if (contrast < 4.5) throw new Error('profile tooltip contrast ' + [width, theme, scale, contrast].join('/'));
+      console.log('profile tooltip contrast ' + [width, theme, scale, contrast].join('/'));
+      const {data: open} = await page.send('Page.captureScreenshot', {format:'png', captureBeyondViewport:false});
+      writeFileSync(join(dirname(args.state), `rep-profile-help-${width}-${theme}-${scale}.png`), Buffer.from(open, 'base64'));
+      await page.key('Escape');
+    }
   }
   await page.viewport(1280, 800);
   await page.eval(
@@ -145,7 +161,7 @@ function inspectRanking(growth, week, wide) {
         : style(header).display === 'none' && style(label).position === 'static') &&
       sample.every(row => {
         const values = [...row.querySelectorAll('dd')];
-        return row.querySelector('dt').textContent === 'Điểm Vink' && values.length === columns.length &&
+        return row.querySelector('dt').textContent === 'Ấn' && values.length === columns.length &&
           values.every((value, index) => style(value).fontVariantNumeric === 'tabular-nums' &&
             (!wide || near(rect(value).right, rect(columns[index]).right) && style(value).textAlign === 'end'));
       }),
@@ -267,7 +283,7 @@ export async function reputation(page, { args, check }) {
       nodes.some(node => node.role?.value === 'list'), 'ranking rows retain native list semantics');
     const { nodeId: termId } = await page.send('DOM.querySelector', { nodeId, selector: '.vk-rep-board__values dt' });
     const { nodes: termNodes } = await page.send('Accessibility.getPartialAXTree', { nodeId: termId });
-    check(termNodes.some(node => !node.ignored && node.name?.value === 'Điểm Vink'),
+    check(termNodes.some(node => !node.ignored && node.name?.value === 'Ấn'),
       'visually hidden desktop term stays exposed to assistive technology');
     await rankingVisuals(page, args, check, 'rating');
     await assertRankingKeyboard(page, check);
@@ -321,12 +337,193 @@ export async function reputation(page, { args, check }) {
       reads('profile').every((r) => r.path.endsWith('/authors/rep-1')),
       'alias resolves before score read',
     );
-    await page.eval("document.querySelector('#profile-vink-score summary').focus()");
-    await page.key('Enter');
-    check(
-      await page.eval("document.querySelector('#profile-vink-score details').open"),
-      'keyboard opens score explanation',
-    );
+    const help = '#profile-an-help';
+    const tooltip = '#profile-an-help-tooltip';
+    await page.eval(`document.querySelector('${help}').scrollIntoView({block:'center'})`);
+    const origin = await page.eval('({url:location.href, x:scrollX, y:scrollY})');
+    const point = await page.eval(`(() => { const r = document.querySelector('${help}').getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2,id:1}; })()`);
+    await page.send('Emulation.setTouchEmulationEnabled', {enabled:true, maxTouchPoints:1});
+    await page.send('Input.dispatchTouchEvent', {type:'touchStart', touchPoints:[point]});
+    await page.send('Input.dispatchTouchEvent', {type:'touchEnd', touchPoints:[]});
+    await page.waitFor(`!document.querySelector('${tooltip}').hidden && getComputedStyle(document.querySelector('${tooltip}')).visibility === 'visible'`, 'touch opens Ấn help');
+    check(await page.eval(`location.href === ${JSON.stringify(origin.url)} && scrollX === ${origin.x} && scrollY === ${origin.y}`), 'help tap preserves URL and scroll');
+    const outside = await page.eval(`(() => { const r = document.querySelector('#profile-score-heading').getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2,id:1}; })()`);
+    await page.send('Input.dispatchTouchEvent', {type:'touchStart', touchPoints:[outside]});
+    await page.send('Input.dispatchTouchEvent', {type:'touchEnd', touchPoints:[]});
+    await page.waitFor(`document.querySelector('${tooltip}').hidden`, 'outside non-focusable text dismisses help');
+    await page.send('Emulation.setTouchEmulationEnabled', {enabled:false});
+    await page.eval(`document.querySelector('${help}').focus()`);
+    await page.waitFor(`!document.querySelector('${tooltip}').hidden`, 'keyboard focus opens help');
+    const {root: {nodeId: profileRoot}} = await page.send('DOM.getDocument');
+    const {nodeId: helpNode} = await page.send('DOM.querySelector', {nodeId:profileRoot, selector:help});
+    const {nodes: helpAx} = await page.send('Accessibility.getPartialAXTree', {nodeId:helpNode});
+    check(helpAx.some(node => node.role?.value === 'button' && node.name?.value === 'Giới thiệu về Ấn' && node.description?.value === 'Ấn từ Thấm và Ưng. Mốc đầu: 1.000.'), 'help has independent accessible name and description');
+    check(await page.eval(`document.querySelector('${help}').getAttribute('aria-describedby') === '${tooltip.slice(1)}' && document.querySelectorAll('${tooltip}').length === 1`), 'help references one unique tooltip');
+    await page.key('Escape');
+    check(await page.eval(`document.querySelector('${tooltip}').hidden && document.activeElement === document.querySelector('${help}')`), 'Escape closes help without moving focus');
+    await page.eval('document.activeElement.blur()');
+    await page.send('Input.dispatchMouseEvent', {type:'mouseMoved', x:1, y:1});
+    const mouse = await page.eval(`(() => { const r = document.querySelector('${help}').getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2}; })()`);
+    await page.send('Input.dispatchMouseEvent', {type:'mouseMoved', ...mouse});
+    await page.waitFor(`!document.querySelector('${tooltip}').hidden && getComputedStyle(document.querySelector('${tooltip}')).visibility === 'visible'`, 'pointer opens help');
+    const tipPoint = await page.eval(`(() => { const r = document.querySelector('${tooltip}').getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2}; })()`);
+    await page.send('Input.dispatchMouseEvent', {type:'mouseMoved', ...tipPoint});
+    check(await page.eval(`!document.querySelector('${tooltip}').hidden`), 'pointer can enter tooltip');
+    check(await page.eval(`(() => { const l=document.querySelector('#profile-an .vk-rep-score__ranking'), r=l.getBoundingClientRect(), hit=document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2); return !!hit && (hit===l||l.contains(hit)); })()`), 'ranking link remains independently hittable while help is open');
+    await page.send('Input.dispatchMouseEvent', {type:'mouseMoved', x:1, y:1});
+    // Native DOM activation is a separate input path: no synthetic hover or prior focus.
+    // It does not claim physical touch or a named screen reader.
+    for (const [label, width, height, scale, center] of [['wide', 1440, 820, '100', 410], ['short', 320, 320, '200', 84]]) {
+      await page.viewport(width,height);
+      await page.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:1,y:1});
+      await page.goto(base + '/@rep-1');
+      await page.waitFor(value + " === '1.010'", 'fresh DOM activation profile');
+      await page.eval(`document.documentElement.dataset.text=${JSON.stringify(scale)}; document.fonts.ready`);
+      await page.eval('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
+      await page.eval(`(() => {const h=document.querySelector('${help}'),r=h.getBoundingClientRect();scrollBy({top:r.top+r.height/2-${center},behavior:'instant'});})()`);
+      await page.eval('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
+      const before = await page.eval(`(() => {const h=document.querySelector('${help}');document.querySelector('#profile-score-heading').focus({preventScroll:true});return {url:location.href,x:scrollX,y:scrollY,active:document.activeElement.id,hover:h.matches(':hover'),focused:h.matches(':focus')};})()`);
+      check(before.active==='profile-score-heading' && !before.hover && !before.focused, label+' DOM activation starts without hover or focus on invoker');
+      await page.eval(`document.querySelector('${help}').click()`);
+      if (label === 'wide') {
+        await page.waitFor(`!document.querySelector('${tooltip}').hidden && getComputedStyle(document.querySelector('${tooltip}')).visibility === 'visible' && !document.querySelector('#profile-an-help-dialog').open`, 'wide DOM activation shows tooltip, not dialog');
+        check(await page.eval(`document.activeElement === document.querySelector('${help}')`), 'wide DOM activation focuses its invoker');
+      } else {
+        await page.waitFor(`document.querySelector('#profile-an-help-dialog').open`, 'short DOM activation opens fallback');
+      }
+      const {data: domImage} = await page.send('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
+      writeFileSync(join(dirname(args.state), 'rep-profile-dom-activation-'+label+'.png'),Buffer.from(domImage,'base64'));
+      await page.key('Escape');
+      await page.waitFor(`!document.querySelector('#profile-an-help-dialog').open && document.activeElement === document.querySelector('${help}')`, label+' DOM activation returns focus to invoker');
+      check(await page.eval(`location.href===${JSON.stringify(before.url)} && scrollX===${before.x} && scrollY===${before.y}`), label+' DOM activation preserves URL and scroll');
+      console.log('profile DOM activation '+label+' '+JSON.stringify(before));
+    }
+    // Simulate the prevented event produced by a disabled/pending IconButton; this is not an
+    // end-to-end ActionState fixture. The actual press_handler has the same preventDefault path.
+    await page.goto(base + '/@rep-1'); await page.waitFor(value + " === '1.010'", 'fresh prevented activation profile');
+    await page.eval(`document.documentElement.dataset.text='200'; document.fonts.ready`);
+    await page.eval(`(() => {const h=document.querySelector('${help}'),r=h.getBoundingClientRect();scrollBy({top:r.top+r.height/2-84,behavior:'instant'});document.querySelector('#profile-score-heading').focus({preventScroll:true});h.addEventListener('click',e=>e.preventDefault(),{capture:true,once:true});h.click();})()`);
+    await page.eval('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
+    check(await page.eval(`!document.querySelector('#profile-an-help-dialog').open && document.activeElement.id==='profile-score-heading'`), 'prevented activation does not open fallback or move focus');
+    // Detaching a subtree immediately after click exercises the connected-node guard, but is
+    // not claimed as a full Leptos owner-disposal race.
+    await page.eval(`(() => {const card=document.querySelector('#profile-an');document.querySelector('${help}').click();card.remove();})()`);
+    await page.eval('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
+    check(await page.eval(`!document.querySelector('#profile-an-help-dialog')`), 'detached invoker does not open fallback');
+    await page.viewport(1280,800); await page.goto(base + '/@rep-1');
+    await page.waitFor(value + " === '1.010'", 'return from DOM activation fixtures');
+    await page.eval('delete document.documentElement.dataset.text');
+    for (const [width, scale] of [[1440, '100'], [320, '200']]) {
+      await page.viewport(width, 820);
+      await page.eval(`document.documentElement.dataset.text=${JSON.stringify(scale)}; document.fonts.ready; document.activeElement.blur()`);
+      await page.eval('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+      await page.eval(`document.querySelector('${help}').focus()`);
+      await page.eval(`(() => {const r=document.querySelector('${help}').getBoundingClientRect(); scrollBy({top:r.top+r.height/2-410,behavior:'instant'});})()`);
+      await page.eval('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+      await page.waitFor(`!document.querySelector('${tooltip}').hidden && getComputedStyle(document.querySelector('${tooltip}')).visibility === 'visible'`, 'normal viewport help positioned');
+      const geometry = await page.eval(`(() => {
+        const box=s=>document.querySelector(s).getBoundingClientRect(), t=box('${tooltip}'), h=box('${help}'), v=box('.vk-rep-score__value'), l=box('.vk-rep-score__ranking');
+        const overlap=(a,b)=>a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;
+        const hit=(s,r)=>{const e=document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2), target=document.querySelector(s);return !!e&&(e===target||target.contains(e));};
+        return {tip:{left:t.left,right:t.right,top:t.top,bottom:t.bottom},score:{left:v.left,right:v.right,top:v.top,bottom:v.bottom},trigger:{left:h.left,right:h.right,top:h.top,bottom:h.bottom},link:{left:l.left,right:l.right,top:l.top,bottom:l.bottom},scoreClear:!overlap(t,v),triggerClear:!overlap(t,h),linkClear:!overlap(t,l),triggerHit:hit('${help}',h),linkHit:hit('.vk-rep-score__ranking',l)};
+      })()`);
+      console.log('profile preferred placement '+width+'/'+scale+' '+JSON.stringify(geometry));
+      const {data} = await page.send('Page.captureScreenshot', {format:'png', captureBeyondViewport:false});
+      writeFileSync(join(dirname(args.state), `rep-profile-preferred-${width}-${scale}.png`),Buffer.from(data,'base64'));
+      check(geometry.scoreClear && geometry.triggerClear && geometry.linkClear && geometry.triggerHit && geometry.linkHit, 'normal '+width+'/'+scale+' help leaves score and controls unobstructed');
+      await page.key('Escape'); await page.eval('document.activeElement.blur()');
+    }
+    await page.viewport(320, 320);
+    await page.eval(`document.documentElement.dataset.text='200'; document.fonts.ready`);
+    await page.eval('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+    const scoreGeometry = await page.eval(`(() => { const v=document.querySelector('.vk-rep-score__value'), card=document.querySelector('#profile-an'), range=document.createRange(); range.selectNodeContents(v); const lines=[...range.getClientRects()], c=card.getBoundingClientRect(); return {lines:lines.length,left:lines[0].left,right:lines[0].right,cardLeft:c.left,cardRight:c.right}; })()`);
+    const measurements = {};
+    for (const placement of ['middle', 'lower', 'top', 'between', 'behind-nav']) {
+      await page.eval(`document.activeElement.blur(); document.querySelector('${help}').focus()`);
+      await page.eval('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+      await page.eval(`(() => { const r=document.querySelector('${help}').getBoundingClientRect(); const nav=document.querySelector('.vk-ui-bottom-nav').getBoundingClientRect(); const target=${JSON.stringify(placement)} === 'middle' ? innerHeight/2 : ${JSON.stringify(placement)} === 'lower' ? nav.top-r.height/2-4 : ${JSON.stringify(placement)} === 'top' ? 32 : ${JSON.stringify(placement)} === 'between' ? 84 : innerHeight-r.height/2-4; scrollBy({top:r.top+r.height/2-target,behavior:'instant'}); })()`);
+      await page.eval('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+      if (placement === 'between') {
+        await page.eval(`document.querySelector('#profile-score-heading').focus({preventScroll:true})`);
+        await page.key('Tab');
+        check(await page.eval(`document.activeElement === document.querySelector('${help}') && !document.querySelector('#profile-an-help-dialog').open`), 'Tab reaches help without opening fallback');
+        await page.waitFor(`document.activeElement === document.querySelector('${help}') && getComputedStyle(document.querySelector('${tooltip}')).visibility === 'hidden' && !document.querySelector('#profile-an-help-dialog').open`, 'between focus hides unplaceable tooltip without opening dialog');
+        const initial = await page.eval(`(() => {const h=document.querySelector('${help}'),r=h.getBoundingClientRect(),v=document.querySelector('.vk-rep-score__value').getBoundingClientRect(),n=document.querySelector('.vk-ui-bottom-nav').getBoundingClientRect(),e=document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2);return {url:location.href,x:scrollX,y:scrollY,trigger:{top:r.top,bottom:r.bottom},score:{top:v.top,bottom:v.bottom,visible:v.top<n.top&&v.bottom>0,fullyVisible:v.top>=0&&v.bottom<=n.top},navTop:n.top,triggerHit:!!e&&(e===h||h.contains(e)),description:h.getAttribute('aria-describedby'),popup:h.getAttribute('aria-haspopup')};})()`);
+        check(initial.triggerHit && !initial.description && initial.popup==='dialog', 'fallback focus leaves trigger hittable without duplicate description or automatic dialog');
+        await page.key('Enter');
+        await page.waitFor(`document.querySelector('#profile-an-help-dialog').open`, 'keyboard activates fallback dialog');
+        const {root: {nodeId: modalRoot}} = await page.send('DOM.getDocument');
+        const {nodeId: modalNode} = await page.send('DOM.querySelector',{nodeId:modalRoot,selector:'#profile-an-help-dialog'});
+        const {nodes: modalAx} = await page.send('Accessibility.getPartialAXTree',{nodeId:modalNode});
+        check(modalAx.filter(node => node.role?.value === 'dialog' && node.name?.value === 'Giới thiệu về Ấn' && node.description?.value === 'Ấn từ Thấm và Ưng. Mốc đầu: 1.000.').length === 1, 'fallback exposes one accessible dialog name and description');
+        const dialog = await page.eval(`(() => {const d=document.querySelector('#profile-an-help-dialog'),r=d.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,scrollHeight:d.scrollHeight,clientHeight:d.clientHeight,text:d.innerText,focusInside:d.contains(document.activeElement),descriptions:document.querySelectorAll('#profile-an-help-dialog-context').length};})()`);
+        const {data} = await page.send('Page.captureScreenshot', {format:'png', captureBeyondViewport:false});
+        writeFileSync(join(dirname(args.state), 'rep-profile-fallback-320-200-between.png'), Buffer.from(data,'base64'));
+        check(dialog.left>=0 && dialog.top>=0 && dialog.right<=320 && dialog.bottom<=320 && dialog.scrollHeight<=dialog.clientHeight+1 && dialog.focusInside && dialog.descriptions===1, 'fallback dialog content and focus fit viewport');
+        await page.key('Escape');
+        await page.waitFor(`!document.querySelector('#profile-an-help-dialog').open && document.activeElement === document.querySelector('${help}')`, 'Escape closes fallback and restores trigger focus');
+        check(await page.eval(`location.href === ${JSON.stringify(initial.url)} && scrollX === ${initial.x} && scrollY === ${initial.y}`), 'fallback activation preserves URL and scroll');
+        const touch = await page.eval(`(() => {const r=document.querySelector('${help}').getBoundingClientRect();return {x:(r.left+r.right)/2,y:(r.top+r.bottom)/2,id:1};})()`);
+        await page.send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
+        await page.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[touch]});await page.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+        await page.waitFor(`document.querySelector('#profile-an-help-dialog').open`, 'emulated touch activates fallback');
+        await page.click('#profile-an-help-dialog button');await page.waitFor(`!document.querySelector('#profile-an-help-dialog').open && document.activeElement === document.querySelector('${help}')`, 'fallback close button restores focus');
+        await page.send('Emulation.setTouchEmulationEnabled',{enabled:false});
+        await page.viewport(320,820);
+        await page.eval('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
+        check(await page.eval(`!document.querySelector('#profile-an-help-dialog').open`), 'resize does not open fallback automatically');
+        await page.eval(`document.activeElement.blur();document.querySelector('${help}').focus()`);
+        await page.waitFor(`!document.querySelector('${tooltip}').hidden && getComputedStyle(document.querySelector('${tooltip}')).visibility === 'visible'`, 'tooltip returns after resize to taller viewport');
+        await page.viewport(320,320);
+        await page.eval('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
+        await page.eval(`(() => {const r=document.querySelector('${help}').getBoundingClientRect();scrollBy({top:r.top+r.height/2-84,behavior:'instant'});})()`);
+        await page.eval('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
+        check(await page.eval(`!document.querySelector('#profile-an-help-dialog').open`), 'resize to short viewport does not open fallback automatically');
+        await page.key('Enter');await page.waitFor(`document.querySelector('#profile-an-help-dialog').open`, 'activation after resize opens fallback');
+        await page.key('Escape');await page.waitFor(`!document.querySelector('#profile-an-help-dialog').open && document.activeElement === document.querySelector('${help}')`, 'resize fallback restores focus');
+        check(await page.eval(`(() => {const nav=document.querySelector('.vk-ui-bottom-nav'),a=nav.querySelector('a'),r=a.getBoundingClientRect(),e=document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2);return !!e&&(e===a||a.contains(e));})()`), 'bottom navigation receives hit after fallback closes');
+        console.log('profile fallback between '+JSON.stringify({initial,dialog}));
+        measurements.between={initial,dialog};
+        continue;
+      }
+      await page.waitFor(`!document.querySelector('${tooltip}').hidden && getComputedStyle(document.querySelector('${tooltip}')).visibility === 'visible'`, placement + ' viewport help positioned');
+      measurements[placement] = await page.eval(`(() => {
+        const t=document.querySelector('${tooltip}'), h=document.querySelector('${help}'), l=document.querySelector('#profile-an .vk-rep-score__ranking'), nav=document.querySelector('.vk-ui-bottom-nav');
+        const box=e=>{const r=e.getBoundingClientRect();return {left:r.left,top:r.top,right:r.right,bottom:r.bottom,width:r.width,height:r.height}};
+        const tip=box(t), trigger=box(h), link=box(l), navBox=box(nav), center={x:(trigger.left+trigger.right)/2,y:(trigger.top+trigger.bottom)/2};
+        const overlap=(a,b)=>a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;
+        const hit=document.elementFromPoint(center.x,center.y), hitOwner=hit?.closest('[class]')?.className?.toString() ?? hit?.tagName ?? null, lx=(link.left+link.right)/2, ly=(link.top+link.bottom)/2, linkVisible=lx>=0&&lx<innerWidth&&ly>=0&&ly<innerHeight, linkHit=linkVisible?document.elementFromPoint(lx,ly):null;
+        const cs=getComputedStyle(t), lum=c=>c.match(/[0-9.]+/g).slice(0,3).map(Number).map(v=>v/255).map(v=>v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4).reduce((a,v,i)=>a+v*[0.2126,0.7152,0.0722][i],0), colors=[lum(cs.color),lum(cs.backgroundColor)].sort((a,b)=>b-a);
+        return {viewport:{width:innerWidth,height:innerHeight,clientWidth:document.documentElement.clientWidth},tip,trigger,link,nav:navBox,contrast:(colors[0]+0.05)/(colors[1]+0.05),above:trigger.top,below:innerHeight-trigger.bottom,
+          contentFit:tip.left>=0&&tip.top>=0&&tip.right<=document.documentElement.clientWidth&&tip.bottom<=innerHeight&&t.scrollHeight<=t.clientHeight+1,
+          navClear:!overlap(tip,navBox), triggerClear:!overlap(tip,trigger), triggerHit:!!hit&&(hit===h||h.contains(hit)), hitOwner, linkOverlap:overlap(tip,link), linkVisible, linkHitOpen:linkVisible?!!linkHit&&(linkHit===l||l.contains(linkHit)):null,
+          scrollHeight:t.scrollHeight,clientHeight:t.clientHeight,focused:document.activeElement===h}; })()`);
+      const {data} = await page.send('Page.captureScreenshot', {format:'png', captureBeyondViewport:false});
+      writeFileSync(join(dirname(args.state), 'rep-profile-help-320-200-' + placement + '.png'), Buffer.from(data, 'base64'));
+      await page.key('Escape');
+      measurements[placement].closedHit = await page.eval(`(() => { const h=document.querySelector('${help}'), r=h.getBoundingClientRect(), e=document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2); return {trigger:!!e&&(e===h||h.contains(e)), owner:e?.closest('[class]')?.className?.toString() ?? e?.tagName ?? null}; })()`);
+    }
+    await page.key('Escape');
+    await page.eval(`document.querySelector('#profile-an .vk-rep-score__ranking').scrollIntoView({block:'center'})`);
+    const rankingHit = await page.eval(`(() => { const l=document.querySelector('#profile-an .vk-rep-score__ranking'), r=l.getBoundingClientRect(), hit=document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2); return !!hit && (hit===l||l.contains(hit)); })()`);
+    console.log('profile 320x320/200 geometry ' + JSON.stringify({scoreGeometry, measurements, rankingHit}));
+    await page.click('#profile-an .vk-rep-score__ranking');
+    await page.waitFor(`location.search.includes('ranking') && ${rows} >= 20`, 'ranking link navigates independently');
+    check(rankingHit, 'ranking link receives independent hit after help dismissal');
+    check(scoreGeometry.lines===1 && scoreGeometry.left>=scoreGeometry.cardLeft && scoreGeometry.right<=scoreGeometry.cardRight, 'score remains on one line inside card at 320/200');
+    check(Math.abs((measurements.middle.trigger.top + measurements.middle.trigger.bottom)/2-160)<=2, 'trigger is centered in 320x320 viewport');
+    check(Math.abs(measurements.lower.nav.top-measurements.lower.trigger.bottom-4)<=2, 'lower trigger is immediately above usable viewport boundary');
+    for (const placement of ['lower', 'middle', 'top']) {
+      check(measurements[placement].contrast>=4.5, placement + ' tooltip contrast is at least 4.5:1');
+      check(measurements[placement].contentFit, placement + ' tooltip content fits viewport');
+      check(measurements[placement].navClear, placement + ' tooltip does not cover bottom navigation');
+      check(!measurements[placement].linkOverlap, placement + ' tooltip does not cover ranking link');
+      check(measurements[placement].focused && measurements[placement].closedHit.trigger && measurements[placement].triggerClear && measurements[placement].triggerHit, placement + ' tooltip leaves focused trigger unobstructed');
+    }
+    await page.viewport(1280, 800);
+    await page.eval('delete document.documentElement.dataset.text');
+    await page.goto(base + '/@rep-1');
+    await page.waitFor(value + " === '1.010'", 'return to profile');
     await responsive(page, args, 'profile');
     await page.goto(base + '/@rep-105');
     await page.waitFor(value + " === '1.000'", 'real confirmed baseline');
@@ -334,12 +531,14 @@ export async function reputation(page, { args, check }) {
     await page.goto(base + '/@rep-1');
     await page.waitFor(
       profileReady +
-        " && document.querySelector('#profile-vink-score button') && !document.querySelector('.vk-rep-score__value')",
+        " && document.querySelector('#profile-an .vk-rep-score__content > .vk-ui-action > button') && !document.querySelector('.vk-rep-score__value')",
       'network failure leaves independent retry',
     );
+    const {data: failedCapture} = await page.send('Page.captureScreenshot', {format:'png', captureBeyondViewport:false});
+    writeFileSync(join(dirname(args.state), 'rep-profile-retry-1280.png'), Buffer.from(failedCapture, 'base64'));
     await page.send('Network.setBlockedURLs', { urls: [] });
     phase = 'retry';
-    await page.click(score + ' button');
+    await page.click('#profile-an .vk-rep-score__content > .vk-ui-action > button');
     await page.waitFor(value + " === '1.010'", 'score-only retry succeeds');
     check(
       reads('retry').length === 1 &&
@@ -352,18 +551,20 @@ export async function reputation(page, { args, check }) {
     await page.send('Network.setBlockedURLs', { urls: [base + '/api/v1/reputation/authors/rep-1'] });
     await page.reload();
     await page.waitFor(
-      "document.querySelector('#profile-vink-score button')",
+      "document.querySelector('#profile-an .vk-rep-score__content > .vk-ui-action > button')",
       'retry available on second failure',
     );
     await page.send('Network.setBlockedURLs', { urls: [] });
     authorFixtureSql(
       "INSERT INTO principal_suspensions(id,principal_id,reason) VALUES(gen_random_uuid(),md5('vink-678-1')::uuid,'scratch standing')",
     );
-    await page.click(score + ' button');
+    await page.click('#profile-an .vk-rep-score__content > .vk-ui-action > button');
     await page.waitFor(
-      profileReady + " && !document.querySelector('#profile-vink-score')",
+      profileReady + " && !document.querySelector('#profile-an')",
       'terminal retry hides score with profile intact',
     );
+    const {data: hiddenCapture} = await page.send('Page.captureScreenshot', {format:'png', captureBeyondViewport:false});
+    writeFileSync(join(dirname(args.state), 'rep-profile-hidden-1280.png'), Buffer.from(hiddenCapture, 'base64'));
 
     phase = 'search';
     await page.goto(base + '/?search=authors&q=rep-2');
@@ -386,7 +587,7 @@ export async function reputation(page, { args, check }) {
     await fill(page, '#password-register-password', 'Vink-678-scratch-only!');
     await page.click('#password-register-submit');
     await page.waitFor("document.querySelector('#pen-name')", 'native identity approved enrollment');
-    await fill(page, '#pen-name', 'Độc giả Điểm Vink');
+    await fill(page, '#pen-name', 'Độc giả Ấn');
     await page.click('#pen-name-save');
     await page.waitFor(STANDING + " === 'active'", 'authenticated member');
     // Registration and suspension invalidate open snapshots. Wait for the real
@@ -423,7 +624,7 @@ export async function reputation(page, { args, check }) {
       'browser errors',
       page.errors,
       await page.eval(
-        "({url:location.pathname,hydrated:document.documentElement.dataset.hydrated,board:document.querySelector('.vk-rep-board')?.innerText.slice(0,240),profile:document.querySelector('#profile-vink-score')?.innerText.slice(0,240)})",
+        "({url:location.pathname,hydrated:document.documentElement.dataset.hydrated,board:document.querySelector('.vk-rep-board')?.innerText.slice(0,240),profile:document.querySelector('#profile-an')?.innerText.slice(0,240)})",
       ),
     );
     throw error;

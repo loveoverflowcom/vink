@@ -1,4 +1,4 @@
-//! What a source transaction owes the Điểm Vink outbox (#645; contract K3), and the activation
+//! What a source transaction owes the Ấn outbox (#645; contract K3), and the activation
 //! cutover. Only an accepted endorsement whose version changed is a community event; markers for
 //! work, comment and principal facts are written by database triggers on the rows the source
 //! transactions lock (`migrations/20261208000000_reputation_outbox.sql`).

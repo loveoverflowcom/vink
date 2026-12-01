@@ -1,4 +1,4 @@
-# Điểm Vink (Reputation V1) — đặc tả miền backend
+# Ấn (Reputation V1) — đặc tả miền backend
 
 Nguồn quyết định: [VDR-REPUTATION@r1](../../decisions/proposals/reputation/VDR-REPUTATION.r1.toml) (sản phẩm,
 `PRODUCT_CONFIRMED`) và [VDR-REPUTATION-CONTRACT@r1](../../decisions/proposals/reputation/VDR-REPUTATION-CONTRACT.r1.toml)
@@ -6,11 +6,13 @@ Nguồn quyết định: [VDR-REPUTATION@r1](../../decisions/proposals/reputatio
 Tracker: [EPIC #600](https://github.com/loveoverflowcom/vink/issues/600). Mức triển khai và bằng chứng nằm ở
 [registry](implementation.md); trang này không phải ADR `Accepted`.
 
+Tên Ấn là public author rating; `score`, `rating`, `growth`, các route, schema và cờ kỹ thuật giữ nguyên. Tăng trưởng là metric riêng, không phải hiệu Ấn. Delta tên ngày 30/11/2026: [#720](https://github.com/loveoverflowcom/vink/issues/720).
+
 ## 1. Thuật ngữ
 
 | Thuật ngữ | Nghĩa |
 | --- | --- |
-| Điểm Vink (Reputation Rating) | Điểm tổng công khai R của một principal. Không phải Elo, không mang quyền. |
+| Ấn (Reputation Rating) | Điểm tổng công khai R của một principal. Không phải Elo, không mang quyền. |
 | Điểm tăng trưởng (Growth Score) | Tổng credit cộng đồng có trọng số trong một kỳ, G = 2,4 × dI + 1,6 × dC. Không phải R(end) − R(start). |
 | Ảnh hưởng / Đóng góp (Impact I / Contribution C) | Số entitlement Thấm / Ưng đang hiệu lực của người nhận. Nội bộ, không trả qua API. |
 | Entitlement | Đơn vị ghi nhận: (actor, WorkId) cho Thấm, (actor, CommentId) cho Ưng. |

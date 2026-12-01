@@ -1,4 +1,6 @@
-# Điểm Vink · HTTP v1
+# Ấn · HTTP v1
+
+Tên sản phẩm là Ấn; các định danh wire `score`, `rating`, `growth` và route giữ nguyên. Tăng trưởng là metric riêng. Xem [#720](https://github.com/loveoverflowcom/vink/issues/720).
 
 App phục vụ hai route GET cho khách và thành viên. Cả hai cùng đọc biểu diễn công khai và trả `Cache-Control: no-store`, kể cả lỗi. App bỏ qua `If-None-Match`. Cờ `VINK_REPUTATION_READS` mặc định `disabled` ở mọi profile. [Đặc tả miền](../../../../../docs/domains/reputation/specification.md) · [Vận hành và qualification](../../../../../docs/domains/reputation/implementation.md)
 

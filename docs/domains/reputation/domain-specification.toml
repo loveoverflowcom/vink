@@ -1,17 +1,17 @@
 schema_version = 1
-title = "Điểm Vink"
+title = "Ấn"
 scope = "Điểm công khai tổng hợp Thấm nhận được trên tác phẩm và Ưng nhận được trên nhận xét. Phạm vi của Epic là backend. Kết quả đo cho từng lát và điều kiện mở đọc công khai nằm trong sổ triển khai."
 decision_domains = ["reputation"]
 
 [[section]]
 kind = "requirement"
-title = "19. Điểm Vink (Reputation V1)"
-context = "../../product/requirements.md#19-điểm-vink-reputation-v1"
+title = "19. Ấn (Reputation V1)"
+context = "../../product/requirements.md#19-ấn-reputation-v1"
 
 [[section.requirement]]
 id = "REP-01"
-title = "Cách tính một Điểm Vink"
-statement = "Công khai một “Điểm Vink” từ hai thành phần nội bộ: Ảnh hưởng (Thấm nhận được) và Đóng góp (Ưng nhận được). R = 1000 + 400 × (0,6 × f(I) + 0,4 × f(C)), f(x) = ln(1 + x/10)/ln 11. Không Follow, lượt xem, lượt lưu hay số bài; không trả thành phần thô."
+title = "Cách tính Ấn"
+statement = "Công khai một chỉ số “Ấn” từ hai thành phần nội bộ: Ảnh hưởng (Thấm nhận được) và Đóng góp (Ưng nhận được). R = 1000 + 400 × (0,6 × f(I) + 0,4 × f(C)), f(x) = ln(1 + x/10)/ln 11. Không Follow, lượt xem, lượt lưu hay số bài; không trả thành phần thô."
 acceptance = "I = C = 0 → 1000; I = C = 100 → 1400; (300, 20) → 1417. Lỗi hay chưa sẵn sàng → unavailable, không 1000."
 source_note = "Q01, Q25..Q27, Q39"
 
@@ -161,4 +161,4 @@ boundary_detail = "—"
 revision = "VDR-REPUTATION@r1"
 payload_sha256 = "2c009b7ca218269251edc6bf363914e5c1d4123cbfd49c18f4820231ba0cc3ee"
 requirement_id = "REP-01"
-explanation = "Ở câu Q01, phương án A công bố một Điểm Vink tổng hợp. Thấm tạo Ảnh hưởng, Ưng tạo Đóng góp. Hai thành phần dùng nội bộ."
+explanation = "Ở câu Q01, phương án A công bố một chỉ số Ấn tổng hợp. Thấm tạo Ảnh hưởng, Ưng tạo Đóng góp. Hai thành phần dùng nội bộ."
