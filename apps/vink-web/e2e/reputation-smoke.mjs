@@ -199,29 +199,49 @@ async function assertRankingKeyboard(page, check) {
 }
 
 async function assertRankingHelpKeyboard(page, check, args) {
-  for (const [width, height, scale] of [[1280, 800, '100'], [390, 800, '200'], [320, 800, '200'], [320, 320, '200']]) {
+  for (const [width, height, scale] of [[1280, 800, '100'], [390, 800, '200'], [320, 800, '200'], [390, 641, '200'], [390, 640, '200'], [320, 641, '200'], [320, 640, '200'], [320, 320, '200']]) {
     await page.viewport(width, height);
-    await page.eval('document.documentElement.dataset.text = ' + JSON.stringify(scale));
+    await page.eval('document.documentElement.dataset.text = ' + JSON.stringify(scale) + '; window.scrollTo(0,0)');
     await page.eval('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
     for (const [selector, id] of [['.vk-ranking-metrics a[href="/?mode=ranking"]','ranking-rating-tooltip'], ['.vk-ranking-metrics a[href*="board=growth"]','ranking-growth-tooltip']]) {
       const link = 'document.querySelector(' + JSON.stringify(selector) + ')';
       const tip = 'document.getElementById(' + JSON.stringify(id) + ')';
       await page.eval(link + '.focus()');
       await page.waitFor('!' + tip + '.hidden && getComputedStyle(' + tip + ').visibility === "visible"', 'focused link shows its tooltip');
-      const placement = await page.eval(`(() => { const a=${link}, t=${tip}, r=a.getBoundingClientRect(), q=t.getBoundingClientRect(), nav=document.querySelector('.vk-ui-bottom-nav'), nr=nav?.getBoundingClientRect(), links=[...document.querySelectorAll('.vk-ranking-metrics a')]; const overlap=(x,y)=>x.left<y.right&&x.right>y.left&&x.top<y.bottom&&x.bottom>y.top; const hit=e=>{const b=e.getBoundingClientRect(), x=(b.left+b.right)/2,y=(b.top+b.bottom)/2, z=document.elementFromPoint(x,y);return {visible:x>=0&&x<innerWidth&&y>=0&&y<innerHeight, hit:!!z&&(z===e||e.contains(z))};}; return {focused:document.activeElement===a,link:r.toJSON(),tip:q.toJSON(),nav:nr?.toJSON(),navVisible:!!nr&&nr.width>0&&nr.height>0,navClear:!nr||nr.width===0||nr.height===0||!overlap(q,nr),links:links.map(e=>({rect:e.getBoundingClientRect().toJSON(),clear:!overlap(q,e.getBoundingClientRect()),...hit(e)})),separate:!overlap(q,r),contentFit:t.scrollHeight<=t.clientHeight+1}; })()`);
+      const placement = await page.eval(`(() => { const a=${link}, t=${tip}, r=a.getBoundingClientRect(), q=t.getBoundingClientRect(), nav=document.querySelector('.vk-ui-bottom-nav'), nr=nav?.getBoundingClientRect(), links=[...document.querySelectorAll('.vk-ranking-metrics a')]; const overlap=(x,y)=>x.left<y.right&&x.right>y.left&&x.top<y.bottom&&x.bottom>y.top; const hit=e=>{const b=e.getBoundingClientRect(), x=(b.left+b.right)/2,y=(b.top+b.bottom)/2, z=document.elementFromPoint(x,y);return {visible:x>=0&&x<innerWidth&&y>=0&&y<innerHeight, hit:!!z&&(z===e||e.contains(z))};}; return {focused:document.activeElement===a,clientWidth:document.documentElement.clientWidth,link:r.toJSON(),tip:q.toJSON(),nav:nr?.toJSON(),navVisible:!!nr&&nr.width>0&&nr.height>0,navClear:!nr||nr.width===0||nr.height===0||!overlap(q,nr),links:links.map(e=>({rect:e.getBoundingClientRect().toJSON(),clear:!overlap(q,e.getBoundingClientRect()),...hit(e)})),separate:!overlap(q,r),contentFit:t.scrollHeight<=t.clientHeight+1}; })()`);
+      if (width === 320 && height === 320 && scale === '200') {
+        const typography=await page.eval(`([...document.querySelectorAll('.vk-ranking-metrics a')].map(a=>{const label=a.querySelector('span'),icon=a.querySelector('.vk-ui-icon'),r=document.createRange();r.selectNodeContents(label);const s=getComputedStyle(label),e=getComputedStyle(a),rect=x=>x.getBoundingClientRect().toJSON();return {text:label.textContent,font:s.font,fontSize:s.fontSize,lineHeight:s.lineHeight,letterSpacing:s.letterSpacing,link:rect(a),label:rect(label),lines:[...r.getClientRects()].map(v=>v.toJSON()),icon:rect(icon),padding:e.padding,display:e.display,clientWidth:a.clientWidth,scrollWidth:a.scrollWidth};}))`);
+        const savedTheme=await page.eval('document.documentElement.dataset.theme || null');
+        for(const theme of ['light','dark']) {
+          await page.eval(`document.documentElement.dataset.theme=${JSON.stringify(theme)}`);
+          const contrast=await page.eval(`([...document.querySelectorAll('.vk-ranking-metrics a')].map(a=>{const s=getComputedStyle(a),lum=c=>c.match(/[0-9.]+/g).slice(0,3).map(Number).map(v=>v/255).map(v=>v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4).reduce((x,v,i)=>x+v*[0.2126,0.7152,0.0722][i],0),p=[lum(s.color),lum(s.backgroundColor)].sort((a,b)=>b-a);return {ratio:(p[0]+0.05)/(p[1]+0.05),color:s.color,background:s.backgroundColor,outline:s.outlineStyle,outlineWidth:parseFloat(s.outlineWidth),focused:document.activeElement===a};}))`);
+          check(contrast.every(v=>v.ratio>=4.5) && contrast.some(v=>v.focused && v.outline==='solid' && v.outlineWidth>=2), 'short viewport '+theme+' text contrast and focused outline '+JSON.stringify(contrast));
+        }
+        await page.eval(`if (${JSON.stringify(savedTheme)} === null) delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme=${JSON.stringify(savedTheme)}`);
+        console.log('ranking short typography '+JSON.stringify(typography));
+        check(typography.length===2 && Math.abs(typography[0].link.width-typography[1].link.width)<1 && Math.abs(typography[0].link.top-typography[1].link.top)<1 && typography.every(v=>v.fontSize==='32px' && v.icon.width>0 && v.icon.height>0 && v.scrollWidth<=v.clientWidth+1 && v.lines.length===2 && v.lines.every(r=>r.left>=v.link.left && r.right<=v.link.right && r.top>=v.link.top && r.bottom<=v.link.bottom)), 'short viewport equal tiles retain whole labels and glyphs without overflow '+JSON.stringify(typography));
+      }
       console.log(`ranking tooltip geometry ${width}x${height}/${scale} ${id} ${JSON.stringify(placement)}`);
       const shot=await page.send('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
-      writeFileSync(join(dirname(args.state),`ranking-tooltip-${width}-${height}-${scale}-${id}.png`),Buffer.from(shot.data,'base64'));
+      const board=await page.eval(`new URL(location.href).searchParams.get('board') || 'rating'`);
+      writeFileSync(join(dirname(args.state),`ranking-tooltip-${board}-${width}-${height}-${scale}-${id}.png`),Buffer.from(shot.data,'base64'));
+      const routeBeforeEscape=await page.eval('location.href');
       await page.key('Escape');
-      check(await page.eval(tip + '.hidden && document.activeElement === ' + link), 'Escape dismisses tooltip while retaining link focus');
+      check(await page.eval(tip + '.hidden && document.activeElement === ' + link) && await page.eval('location.href')===routeBeforeEscape, 'Escape dismisses tooltip while retaining focus and route');
       const closedHits=await page.eval(`([...document.querySelectorAll('.vk-ranking-metrics a')].map(e=>{const r=e.getBoundingClientRect(),x=(r.left+r.right)/2,y=(r.top+r.bottom)/2,z=document.elementFromPoint(x,y);return {visible:x>=0&&x<innerWidth&&y>=0&&y<innerHeight,hit:!!z&&(z===e||e.contains(z)),owner:z?.closest('[class]')?.className?.toString()??z?.tagName??null};}))`);
       console.log(`ranking closed hits ${width}x${height}/${scale} ${id} ${JSON.stringify(closedHits)}`);
-      check(placement.focused && placement.separate && placement.navClear && placement.contentFit && placement.links.every((v,i)=>v.clear && (!closedHits[i].hit || v.hit)), `tooltip leaves both ranking links and nav clear ${width}x${height}/${scale} ${id} ${JSON.stringify({placement,closedHits})}`);
+      check(placement.focused && placement.separate && placement.navClear && placement.contentFit && placement.tip.left>=0 && placement.tip.top>=0 && placement.tip.right<=placement.clientWidth && placement.tip.bottom<=height && placement.links.every((v,i)=>v.clear && v.visible && v.hit && closedHits[i].visible && closedHits[i].hit && v.rect.left>=0 && v.rect.top>=0 && v.rect.right<=placement.clientWidth && v.rect.bottom<=height && v.rect.width>=48 && v.rect.height>=48 && (!placement.navVisible || v.rect.bottom<=placement.nav.top)), `tooltip leaves both ranking links and nav clear ${width}x${height}/${scale} ${id} ${JSON.stringify({placement,closedHits})}`);
       await page.eval('document.activeElement.blur()');
       await page.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:1,y:1});
       const point=await page.eval(`(() => { const r=${link}.getBoundingClientRect(); return {x:(r.left+r.right)/2,y:(r.top+r.bottom)/2}; })()`);
       await page.send('Input.dispatchMouseEvent',{type:'mouseMoved',...point});
       await page.waitFor('!' + tip + '.hidden && getComputedStyle(' + tip + ').visibility === "visible"', 'hover shows the link tooltip');
+      const tunnel=await page.eval(`(() => {const a=${link}.getBoundingClientRect(),t=${tip}.getBoundingClientRect(),x=Math.max(t.left+2,Math.min((a.left+a.right)/2,t.right-2));return {x,from:(a.top+a.bottom)/2,to:(t.top+t.bottom)/2};})()`);
+      for(let step=1;step<=8;step++) {
+        await page.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:tunnel.x,y:tunnel.from+(tunnel.to-tunnel.from)*step/8});
+        check(await page.eval('!'+tip+'.hidden && getComputedStyle('+tip+').visibility === "visible"'), 'pointer tunnel keeps tooltip visible');
+      }
+      await page.send('Input.dispatchMouseEvent',{type:'mouseMoved',...point});
       check(await page.eval(`(() => { const a=${link}, r=a.getBoundingClientRect(), hit=document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2); return hit===a || a.contains(hit); })()`), 'tooltip leaves the link hit-testable');
       await page.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:1,y:1});
     }
@@ -338,15 +358,24 @@ export async function reputation(page, { args, check }) {
       ${rows} >= 20`, 'Back from author restores Growth/month');
 
     // Emulated touch activates the inactive native link with one tap; physical touch is separate.
-    await page.viewport(390, 900);
-    await page.eval(`document.querySelector('.vk-ranking-metrics a[href="/?mode=ranking"]').scrollIntoView({block:'center'})`);
+    await page.viewport(320, 320);
+    await page.eval(`document.documentElement.dataset.text='200'; document.activeElement.blur(); document.querySelector('.vk-ranking-metrics a[href="/?mode=ranking"]').scrollIntoView({block:'center'})`);
+    await page.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:1,y:1});
     const touch = await page.eval(`(() => {const r=document.querySelector('.vk-ranking-metrics a[href="/?mode=ranking"]').getBoundingClientRect();return {x:(r.left+r.right)/2,y:(r.top+r.bottom)/2,id:1};})()`);
     await page.send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
     await page.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[touch]});
     await page.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
     await page.waitFor(`document.querySelector('.vk-ranking-metrics a[href="/?mode=ranking"][aria-current="page"]') && !document.querySelector('.vk-ranking-period')`, 'one touch selects Rating');
     check(await page.eval(`location.search === '?mode=ranking'`), 'one emulated touch navigates to the native Rating URL');
+    await page.eval(`document.querySelector('.vk-ranking-metrics a[href*="board=growth"]').scrollIntoView({block:'center'})`);
+    const growthTouch=await page.eval(`(() => {const a=document.querySelector('.vk-ranking-metrics a[href*="board=growth"]'),r=a.getBoundingClientRect(),x=(r.left+r.right)/2,y=(r.top+r.bottom)/2,h=document.elementFromPoint(x,y);return {x,y,id:2,hit:h===a||a.contains(h)};})()`);
+    check(growthTouch.hit, 'short viewport Growth link is hit-testable before touch');
+    await page.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:growthTouch.x,y:growthTouch.y,id:growthTouch.id}]});
+    await page.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    await page.waitFor(`document.querySelector('.vk-ranking-metrics a[href*="board=growth"][aria-current="page"]') && document.querySelector('.vk-ranking-period')`, 'one touch selects Growth');
+    check(await page.eval(`new URL(location.href).searchParams.get('board')==='growth'`), 'one emulated touch navigates to native Growth URL');
     await page.send('Emulation.setTouchEmulationEnabled',{enabled:false});
+    await page.eval(`delete document.documentElement.dataset.text`);
 
     phase = 'profile';
     await page.goto(base + '/@rep-ten-cu', base + '/@rep-1');

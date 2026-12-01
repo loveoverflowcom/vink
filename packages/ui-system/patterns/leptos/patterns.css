@@ -789,6 +789,22 @@
 @container vk-ranking-controls (max-width: 23em) {
   .vk-ranking-metrics { grid-template-columns: minmax(0, 1fr); }
 }
+/* At 200% the stacked choices, tooltip and bottom nav need about 639px in
+   the 390px layout. Keep the choices side by side below that viewport height. */
+@media (max-height: 640px) {
+  @container vk-ranking-controls (max-width: 23em) {
+    .vk-ranking-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .vk-ranking-metrics > .vk-ui-plain-tooltip > .vk-ranking-choice {
+      display: block;
+      padding: min(var(--vk-space-1), 2px) min(var(--vk-space-1), 4px);
+      line-height: var(--vk-type-section-line-height);
+    }
+    .vk-ranking-metrics > .vk-ui-plain-tooltip > .vk-ranking-choice > .vk-ui-icon {
+      vertical-align: middle;
+      margin-inline-end: min(var(--vk-space-1), 4px);
+    }
+  }
+}
 
 .vk-rep-board {
   container: vk-ranking-board / inline-size;
