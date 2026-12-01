@@ -189,8 +189,6 @@ export async function writingFocus(page, { check, setEditorScene, shift, format,
           const styles = nodes.map(n => getComputedStyle(n));
           const style = styles[1];
           const label = document.querySelector('${title ? '#draft-title-label' : '.vk-editor-paper .vk-field__label'}');
-          const measure = document.querySelector('.vk-editor-title-measure > span');
-          const fontKeys = ['fontFamily', 'fontSize', 'fontWeight', 'lineHeight'];
           return {
             focused: document.activeElement === field,
             geometry: [field, label].map(rect),
@@ -201,7 +199,7 @@ export async function writingFocus(page, { check, setEditorScene, shift, format,
             markSize: [parseFloat(mark.width), parseFloat(mark.height)],
             underline: style.backgroundImage.startsWith('linear-gradient'),
             underlineSize: style.backgroundSize.split(' ').map(parseFloat),
-            ink: ${title} ? style.backgroundImage : mark.backgroundColor,
+            ink: mark.backgroundColor,
             paper: getComputedStyle(host.closest('.vk-editor-paper')).backgroundColor,
             caret: style.caretColor,
             metrics: ${title} && {
@@ -210,7 +208,6 @@ export async function writingFocus(page, { check, setEditorScene, shift, format,
               weight: Number(style.fontWeight),
               lineHeight: parseFloat(style.lineHeight),
               contentHeight: field.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom),
-              sameAsMeasure: fontKeys.every(key => style[key] === getComputedStyle(measure)[key]),
               nativeLabel: field.labels[0] === label && getComputedStyle(label).clipPath !== 'none',
             },
           };
@@ -220,9 +217,7 @@ export async function writingFocus(page, { check, setEditorScene, shift, format,
         await page.click(selector);
         const active = await measure();
         const name = `writing-${format}-${title ? 'title' : 'body'}-${filled ? 'filled' : 'empty'}-${width}-${scale}-${theme}`;
-        const hasCue = sight => title
-          ? sight.underline && sight.underlineSize[0] === 32 * scale / 100 && sight.underlineSize[1] >= 2 && !sight.mark
-          : sight.mark && sight.markSize[0] >= 2 && sight.markSize[1] >= 12 && !sight.underline;
+        const hasCue = sight => sight.mark && sight.markSize[0] >= 2 && sight.markSize[1] >= 12 && !sight.underline;
         check(active.focused && !idle.mark && !idle.underline && hasCue(active) && active.borderless &&
           JSON.stringify(active.fills) === JSON.stringify(idle.fills) &&
           active.geometry.flat().every((n, i) => Math.abs(n - idle.geometry.flat()[i]) <= 1),
@@ -231,7 +226,7 @@ export async function writingFocus(page, { check, setEditorScene, shift, format,
           const { metrics } = active;
           check(metrics.nativeLabel && metrics.font.includes('Literata') && metrics.size === 28 * scale / 100 &&
             metrics.weight === 600 && Math.abs(metrics.lineHeight / metrics.size - 1.3) < 0.01 &&
-            metrics.contentHeight + 1 >= metrics.lineHeight && metrics.sameAsMeasure,
+            metrics.contentHeight + 1 >= metrics.lineHeight,
           name + ': native title label and room for the heading line box ' + JSON.stringify(metrics));
         }
         const luminance = css => css.match(/[\d.]+/g).slice(0, 3).map(Number)

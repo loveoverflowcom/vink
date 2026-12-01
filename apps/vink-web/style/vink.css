@@ -1037,8 +1037,8 @@ a {
   padding: clamp(var(--vk-space-4), 3vw, var(--vk-space-6));
 }
 
-.vk-editor-paper > .vk-ui-field { margin: 0; }
-.vk-editor-paper :is(#draft-title, .vk-editor-title-measure > span) {
+.vk-editor-paper > .vk-editor-title, .vk-editor-title > .vk-ui-field { min-inline-size: 0; margin: 0; }
+.vk-editor-paper #draft-title {
   font-family: var(--vk-font-reading);
   font-size: var(--vk-text-draft-title);
   font-weight: var(--vk-type-page-title-weight);
@@ -1052,19 +1052,32 @@ a {
 
 .vk-editor-paper #draft-title {
   background: transparent;
-  padding-block: var(--vk-space-2);
+  padding-block: var(--vk-space-2) calc(var(--vk-space-2) + var(--vk-title-overflow, 0px));
   padding-inline: 0;
   caret-color: var(--vk-primary);
+  max-block-size: none;
+  overflow: hidden;
+  resize: none;
 }
 
 @media (forced-colors: none) {
-  /* Keep a steady focus cue while the native caret blinks. Text inputs can also
-     match :focus-visible after a click. The shared field owns both outline fallbacks. */
-  .vk-editor-paper #draft-title:focus:not([aria-invalid="true"]) {
-    outline: none;
-    background: linear-gradient(var(--vk-focus-ring), var(--vk-focus-ring))
-      left var(--vk-space-1) bottom var(--vk-space-1) /
-      var(--vk-space-8) var(--vk-size-focus-ring) no-repeat;
+  /* The sticky side marker remains in view along a long title while its native
+     textarea owns focus. Forced colors retains the shared outline. */
+  .vk-editor-paper #draft-title:focus:not([aria-invalid="true"]) { outline: none; }
+  .vk-editor-title .vk-ui-field__control:has(> #draft-title:focus:not([aria-invalid="true"]))::before {
+    content: "";
+    pointer-events: none;
+    inline-size: var(--vk-size-focus-ring);
+    block-size: var(--vk-space-4);
+    border-radius: var(--vk-radius-full);
+    background: var(--vk-focus-ring);
+    display: block;
+    position: sticky;
+    inset-block-start: var(--vk-space-2);
+    align-self: flex-start;
+    flex: none;
+    margin-inline-start: calc(-1 * var(--vk-space-2));
+    margin-inline-end: calc(var(--vk-space-2) - var(--vk-size-focus-ring));
   }
 
   /* A zero-net-height sticky marker stays beside long text as the document scrolls. */
@@ -1102,30 +1115,6 @@ a {
     border-radius: 2px;
     background: var(--vk-focus-ring);
   }
-}
-.vk-editor-title-measure {
-  position: absolute;
-  inline-size: 0;
-  block-size: 0;
-  overflow: hidden;
-  visibility: hidden;
-}
-.vk-editor-title-measure > span { display: block; inline-size: max-content; white-space: pre; }
-.vk-editor-title-details { min-inline-size: 0; margin-block-start: calc(-1 * var(--vk-space-4)); }
-.vk-editor-title-details > summary {
-  min-block-size: var(--vk-size-hit-target);
-  padding-block: var(--vk-space-3);
-  color: var(--vk-on-surface-variant);
-  cursor: pointer;
-}
-.vk-editor-title-details > p {
-  margin: var(--vk-space-2) 0;
-  font-family: var(--vk-font-reading);
-  font-size: var(--vk-type-headline-size);
-  font-weight: var(--vk-type-headline-weight);
-  line-height: var(--vk-type-headline-line-height);
-  white-space: break-spaces;
-  overflow-wrap: anywhere;
 }
 /* Bound decoration on phones independently of the user's text size. The page and paper
    each retain a token gutter for focus; desktop writing measure and all targets stay intact. */

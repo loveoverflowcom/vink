@@ -639,14 +639,18 @@ fn RankingNavigation() -> impl IntoView {
         <Title text="Xếp hạng tác giả · Vink" />
         <div class="vk-ranking-controls">
             <nav class="vk-ranking-metrics" aria-label="Bảng xếp hạng tác giả">
-                <a class="vk-ranking-choice" href=ExploreMode::RANKING_HREF
-                    aria-current=move || (!growth.get()).then_some("page")>
-                    <Icon name=IconName::MilitaryTech /><span>"Đánh giá cao"</span>
-                </a>
-                <a class="vk-ranking-choice" href="/?mode=ranking&board=growth"
-                    aria-current=move || growth.get().then_some("page")>
-                    <Icon name=IconName::TrendingUp /><span>"Đang lên"</span>
-                </a>
+                <vink_ui::PlainTooltip id="ranking-rating-tooltip" text=Signal::stored("Theo Ấn hiện tại".to_owned()) compact=true prefer_above=true>
+                    <a class="vk-ranking-choice" href=ExploreMode::RANKING_HREF aria-describedby="ranking-rating-tooltip"
+                        aria-current=move || (!growth.get()).then_some("page")>
+                        <Icon name=IconName::MilitaryTech /><span>"Đánh giá cao"</span>
+                    </a>
+                </vink_ui::PlainTooltip>
+                <vink_ui::PlainTooltip id="ranking-growth-tooltip" text=Signal::stored("Theo tăng trưởng".to_owned()) compact=true>
+                    <a class="vk-ranking-choice" href="/?mode=ranking&board=growth" aria-describedby="ranking-growth-tooltip"
+                        aria-current=move || growth.get().then_some("page")>
+                        <Icon name=IconName::TrendingUp /><span>"Đang lên"</span>
+                    </a>
+                </vink_ui::PlainTooltip>
             </nav>
             <Show when=move || growth.get()>
                 <nav class="vk-ranking-period" aria-label="Kỳ tăng trưởng">
@@ -656,8 +660,6 @@ fn RankingNavigation() -> impl IntoView {
                         aria-current=move || month.get().then_some("page")>"Tháng này"</a>
                 </nav>
             </Show>
-            <vink_ui::TooltipIconButton id="author-ranking-help" icon=IconName::Info
-                label="Xếp hạng theo điểm được cộng đồng ghi nhận" />
         </div>
         <For each=move || [if !growth.get() { ("rating","week") } else if month.get() { ("growth","month") } else { ("growth","week") }]
             key=Clone::clone children=|(metric, calendar)| view! {

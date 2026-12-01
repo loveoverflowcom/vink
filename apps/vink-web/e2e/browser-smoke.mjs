@@ -3216,7 +3216,7 @@ async function shellWithDirtyEditor(page, editorPath, written, view, selected) {
   await page.waitFor(`${selected} === ${JSON.stringify(LAST_LINE)}`, 'selection after modal rail traversal');
   await page.eval(`(() => { const content = document.querySelector('.cm-content'); content.blur(); content.focus(); })()`);
   check((await page.eval(selected)) === LAST_LINE, 'native content focus immediately restores the CodeMirror selection');
-  check(await page.eval(view) && (await page.eval(selected)) === LAST_LINE && (await page.body()) === written && (await page.status()) === 'unsaved' && (await page.eval(`document.querySelector('input[name=title]').value`)) === TITLE, 'rail changes preserve EditorView, selection, text and dirty state');
+  check(await page.eval(view) && (await page.eval(selected)) === LAST_LINE && (await page.body()) === written && (await page.status()) === 'unsaved' && (await page.eval(`document.querySelector('textarea[name=title]').value`)) === TITLE, 'rail changes preserve EditorView, selection, text and dirty state');
 
   const focusedSelection = `document.activeElement?.matches('.cm-content') && ${selected} === ${JSON.stringify(LAST_LINE)}`;
   const selectionAfterEscape = `!document.querySelector('[data-testid=leave-editor]').open && ${focusedSelection}`;
@@ -4070,7 +4070,7 @@ async function draftDashboard(page) {
   await page.waitFor(`${EDITOR_READY} && ${TAGS_READY} && location.pathname === '/ban-viet/${created[0]}'`, 'row opens the real draft and its tags');
   check((await page.status()) === 'saved', 'reconciled draft opens at its real saved version');
   const renamed = '[Fixture] Tiêu đề vừa sửa — tiếng Việt ỹ ỷ ữ ợ';
-  await page.typeAtEnd('input[name=title]', renamed);
+  await page.typeAtEnd('textarea[name=title]', renamed);
   await page.key('Enter');
   await page.waitStatus('saved', 'title Enter submits the dirty editor and the server confirms it');
   await page.click('.vk-editor-heading__back');
@@ -4495,7 +4495,7 @@ async function editorChrome(page) {
   const title = 'Những ngày mưa ở khuỷu đường cũ — '.repeat(6).slice(0, 200);
   const poem = Array.from({ length: 8 }, (_, i) => `Khổ ${i + 1} — Sáng nay trời đổ mưa rào,\n  ngõ nhỏ ướt mềm từng viên gạch cũ.\nNgười về còn nhớ tiếng Việt không?`).join('\n\n');
   await page.eval(`window.__titleInput = document.querySelector('#draft-title'); window.__titleInput.focus()`);
-  check(await page.eval(`window.__titleInput.name === 'title' && window.__titleInput.maxLength === 200 && window.__titleInput.labels[0].textContent === 'Tiêu đề'`), 'editor title consumes the shared TextField contract with the same native name, limit and label');
+  check(await page.eval(`window.__titleInput.name === 'title' && window.__titleInput.maxLength === 200 && window.__titleInput.labels[0].textContent === 'Tiêu đề'`), 'editor title consumes the shared TextArea contract with the same native name, limit and label');
   await page.send('Input.imeSetComposition', { text: 'd', selectionStart: 1, selectionEnd: 1 });
   await page.send('Input.imeSetComposition', { text: 'đ', selectionStart: 1, selectionEnd: 1 });
   await page.send('Input.insertText', { text: 'đ' });
@@ -4509,7 +4509,7 @@ async function editorChrome(page) {
   }
   await page.eval(`window.__titleInput.select()`);
   await page.send('Input.insertText', { text: title });
-  check(await page.eval(`window.__titleInput === document.querySelector('#draft-title') && window.__titleInput.value.length === 200 && document.activeElement === window.__titleInput && window.__titleInput.selectionStart === 200`), 'filled 200-character title keeps native input identity, focus and horizontal caret position');
+  check(await page.eval(`window.__titleInput === document.querySelector('#draft-title') && window.__titleInput.value.length === 200 && document.activeElement === window.__titleInput && window.__titleInput.selectionStart === 200`), 'filled 200-character title keeps native input identity, focus and caret position');
   await page.typeInBody(poem);
   await page.click('#save');
   await page.waitStatus('saved');
@@ -4696,9 +4696,7 @@ async function editorChrome(page) {
   await page.key('Tab');
   check(await page.eval(`document.activeElement.id==='draft-title'`), 'dirty closed Thêm reaches the native title directly');
   await page.key('Tab');
-  check(await page.eval(`document.activeElement.matches('#draft-title-details > summary') && !document.querySelector('#draft-title-details').open`), 'editor Tab reaches the collapsed full-title disclosure');
-  await page.key('Tab');
-  check(await page.eval("document.activeElement.matches('.cm-content')"), 'Tab reaches the body after the full-title disclosure');
+  check(await page.eval("document.activeElement.matches('.cm-content')"), 'Tab reaches the body directly after the title');
   const gate = new SaveGate(page);
   await gate.enable();
   await page.eval(`document.querySelector('#save').focus()`);
@@ -5251,16 +5249,16 @@ async function editorPhase(page) {
   check((await page.status()) === 'saved', 'new draft starts saved at version 1');
 
   console.log('CodeMirror 6 body editor:');
-  check(await page.eval(`document.querySelector('textarea') === null && document.querySelectorAll('.cm-editor').length === 1`), 'one CodeMirror view and no textarea');
+  check(await page.eval(`document.querySelectorAll('textarea').length === 1 && document.querySelectorAll('textarea#draft-title').length === 1 && document.querySelectorAll('.cm-editor').length === 1`), 'one CodeMirror body and one native title textarea');
   const runtime = await page.eval(`performance.getEntriesByType('resource').find((e) => e.name.endsWith('/pkg/vink-editor.js'))?.responseStatus ?? null`);
   const runtimeType = await page.eval(`fetch('/pkg/vink-editor.js').then((r) => r.headers.get('content-type'))`);
   check(runtime === 200 && /javascript/.test(runtimeType), `editor runtime loaded from /pkg/vink-editor.js (${runtimeType})`);
   check(await page.eval(`document.getElementById(document.querySelector('.cm-content').getAttribute('aria-labelledby'))?.textContent === 'Nội dung'`), 'text box is named by the visible “Nội dung” label');
   check(await page.eval(`document.activeElement?.name === 'title'`), 'a new, empty draft starts with focus on its title');
-  check(await page.eval(`document.querySelector('input[name=title]').maxLength === 200`), 'title input keeps the API limit of 200');
+  check(await page.eval(`document.querySelector('textarea[name=title]').maxLength === 200`), 'title input keeps the API limit of 200');
 
   console.log('typing and saving Vietnamese text:');
-  await page.typeAtEnd('input[name=title]', TITLE);
+  await page.typeAtEnd('textarea[name=title]', TITLE);
   await page.typeInBody(BODY.slice(0, -2));
   let composed = 'not supported';
   try {
@@ -5292,11 +5290,11 @@ async function editorPhase(page) {
   await page.eval(`window.__vinkBeforeReload = true`);
   await page.send('Page.reload');
   await page.waitFor(
-    `window.__vinkBeforeReload === undefined && document.readyState === 'complete' && ${EDITOR_READY} && document.querySelector('input[name=title]') && document.documentElement.dataset.hydrated === 'true'`,
+    `window.__vinkBeforeReload === undefined && document.readyState === 'complete' && ${EDITOR_READY} && document.querySelector('textarea[name=title]') && document.documentElement.dataset.hydrated === 'true'`,
     'new editor after reload',
   );
   check((await page.body()) === BODY, 'text restored after reload');
-  check((await page.eval(`document.querySelector('input[name=title]').value`)) === TITLE, 'title restored after reload');
+  check((await page.eval(`document.querySelector('textarea[name=title]').value`)) === TITLE, 'title restored after reload');
 
   console.log('version conflict with another tab:');
   const other = await page.eval(`fetch('/api/v1/drafts/${workId}', {
@@ -5642,7 +5640,7 @@ async function markdownLivePreviewAndFormatPicker(page) {
       'v1 pending state switches to Đang gửi… with spinner icon');
     await gate.release(firstPut);
     await page.waitStatus('saved');
-    check(await page.eval(`document.querySelector('.vk-editor')?.dataset.justSaved === 'true'`), 'clean acknowledgment activates transient Đã lưu state');
+    check(await page.eval(`document.querySelector('[data-testid=save-status]')?.textContent.trim() === '' && !document.querySelector('#save')`), 'clean acknowledgment returns the toolbar to its quiet saved state');
     const savedV2 = await page.draft(workId);
     check(savedV2.version === 2 && savedV2.title === 'Tiếng mưa qua hiên' && savedV2.document.format === 'markdown',
       'v1 Gửi commits Markdown draft and derives title from first H1');
@@ -5818,12 +5816,13 @@ async function markdownLivePreviewAndFormatPicker(page) {
   await page.waitFor(`!document.querySelector('#format-convert-dialog')?.open`, 'cancel overlong H1 conversion');
   check((await page.draft(workId)).version === beforeLongTitle.version &&
     await page.eval(`${cmView}.state.doc.toString() === '# ' + 'ế'.repeat(201)`), 'blocked conversion preserves unsaved source and stored version');
-  await page.eval(`(() => { const v = ${cmView}; v.dispatch({changes:{from:0,to:v.state.doc.length,insert:window.__sourceBeforeLong}}); })()`);
+  const longConvertedTitle = 'ế'.repeat(200);
+  await page.eval(`(() => { const v = ${cmView}; v.dispatch({changes:{from:0,to:v.state.doc.length,insert:'# ' + ${JSON.stringify(longConvertedTitle)} + '\\n\\n' + window.__sourceBeforeLong}}); })()`);
 
   // #262 Format switcher: preview dialog Cancel resets select cleanly; Apply persists Default cleanly on same EditorView.
   await page.eval(`(() => { const s = document.querySelector('#editor-format-select'); s.focus(); s.value = 'default'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
   await page.waitFor(`document.querySelector('#format-convert-dialog')?.open === true`, 'format conversion preview opens');
-  check(await page.eval(`document.querySelector('#format-convert-dialog').textContent.includes('Tiếng mưa qua hiên')`),
+  check(await page.eval(`document.querySelector('#format-convert-dialog').textContent.includes(${JSON.stringify(longConvertedTitle)})`),
     'format conversion preview shows converted title');
   await page.key('Escape');
   await page.waitFor(`!document.querySelector('#format-convert-dialog')?.open`, 'cancel closes format conversion dialog');
@@ -5844,9 +5843,13 @@ async function markdownLivePreviewAndFormatPicker(page) {
   await page.waitStatus('saved');
   const converted = await page.draft(workId);
   check(converted.document.format === 'default'
-    && converted.title === 'Tiếng mưa qua hiên'
-    && await page.eval(`document.querySelector('#draft-title')?.value === 'Tiếng mưa qua hiên' && !document.querySelector('#editor-markdown-toolbar') && window.__mdView === ${cmView}`),
+    && converted.title === longConvertedTitle
+    && await page.eval(`document.querySelector('#draft-title')?.value === ${JSON.stringify(longConvertedTitle)} && !document.querySelector('#editor-markdown-toolbar') && window.__mdView === ${cmView}`),
     'applying format conversion persists Default, populates #draft-title and preserves the single EditorView');
+  await page.reload();
+  await page.waitFor(`${EDITOR_READY} && document.querySelector('#draft-title') && document.documentElement.dataset.hydrated === 'true'`, 'converted Default editor reloads');
+  check(await page.eval(`document.querySelector('#draft-title').value === ${JSON.stringify(longConvertedTitle)} && document.querySelector('.vk-editor').dataset.format === 'default'`), 'long converted title survives reload');
+  await page.eval(`window.__mdView = ${cmView}; true`);
   const chooseMarkdown = () => page.eval(`(() => { const s = document.querySelector('#editor-format-select'); s.focus(); s.value = 'markdown'; s.dispatchEvent(new Event('change', {bubbles:true})); })()`);
   // Establish a newer server version after preview, without changing the open editor.
   await chooseMarkdown();
@@ -5855,7 +5858,7 @@ async function markdownLivePreviewAndFormatPicker(page) {
   check(advanced === 200, 'another tab saved a newer version');
   await page.click('#format-convert-apply');
   await page.waitStatus('conflict');
-  check(await page.eval(`document.querySelector('.vk-editor').dataset.format === 'default' && document.querySelector('#draft-title').value === 'Tiếng mưa qua hiên' && Boolean(document.querySelector('[data-testid="conversion-notice"]')) && window.__mdView === ${cmView}`),
+  check(await page.eval(`document.querySelector('.vk-editor').dataset.format === 'default' && document.querySelector('#draft-title').value === ${JSON.stringify(longConvertedTitle)} && Boolean(document.querySelector('[data-testid="conversion-notice"]')) && window.__mdView === ${cmView}`),
     'conversion 409 keeps the original title, format and editor with explicit recovery');
   const afterConflict = await page.draft(workId);
   check(afterConflict.version === converted.version + 1 && afterConflict.document.source === 'Sửa ở thẻ khác.',
@@ -7270,7 +7273,7 @@ async function afterRestartPhase(page) {
   await page.goto(`${args.base}/ban-viet/${state.workId}`);
   await page.waitFor(`${EDITOR_READY} && document.documentElement.dataset.hydrated === 'true'`, 'editor');
   check((await page.body()) === state.text, 'confirmed text survived the restart');
-  check((await page.eval(`document.querySelector('input[name=title]').value`)) === state.title, 'title survived the restart');
+  check((await page.eval(`document.querySelector('textarea[name=title]').value`)) === state.title, 'title survived the restart');
   check((await page.eval(`document.querySelector('#editor-save-details').textContent`)).includes(`phiên bản ${state.version}`), 'version survived the restart');
   await retiredTagAfterRestart(page, state.workId);
 

@@ -41,12 +41,12 @@ gloo-net = { version = "0.7.0", optional = true, default-features = false, featu
 web-sys = { version = "0.3.106", optional = true, features = [
     "Window", "Location", "Document", "Element", "HtmlElement", "HtmlAnchorElement",
     "HtmlDialogElement", "HtmlInputElement", "BeforeUnloadEvent", "PageTransitionEvent", "Event", "EventTarget",
-    "MouseEvent", "DragEvent", "DataTransfer", "KeyboardEvent", "AddEventListenerOptions", "History", "Url", "UrlSearchParams",
+    "MouseEvent", "DragEvent", "ClipboardEvent", "InputEvent", "DataTransfer", "KeyboardEvent", "AddEventListenerOptions", "History", "Url", "UrlSearchParams",
     "FocusOptions", "Storage", "DomRect", "CssStyleDeclaration", "MediaQueryList",
     "IntersectionObserver", "IntersectionObserverEntry", "IntersectionObserverInit",
     "ResizeObserver", "HtmlDetailsElement", "NodeList", "Crypto", "AbortController", "AbortSignal",
     "MutationObserver", "MutationObserverInit", "ScrollIntoViewOptions", "ScrollLogicalPosition", "ScrollBehavior", "ScrollToOptions", "Performance", "VisibilityState", "RequestCache", "BroadcastChannel", "MessageEvent",
-    "Navigator", "Clipboard", "HtmlTextAreaElement", "Selection", "Node",
+    "Navigator", "Clipboard", "HtmlTextAreaElement", "Selection", "Node", "FontFaceSet",
 ] }
 js-sys = { version = "0.3.106", optional = true }
 wasm-bindgen-futures = { version = "0.4.79", optional = true }

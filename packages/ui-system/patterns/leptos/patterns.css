@@ -712,15 +712,10 @@
   font-size: var(--vk-type-body-size);
   margin-block: var(--vk-space-3) var(--vk-space-4);
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
   align-items: center;
   gap: var(--vk-space-2);
 }
-.vk-ranking-controls > .vk-ui-plain-tooltip { align-self: center; }
-.vk-ranking-controls:has(> .vk-ranking-period) {
-  grid-template-columns: minmax(0, max-content) auto minmax(0, 1fr);
-}
-.vk-ranking-controls:has(> .vk-ranking-period) > .vk-ranking-metrics { grid-column: 1 / -1; }
 .vk-ranking-metrics {
   min-inline-size: 0;
   display: grid;
@@ -742,13 +737,16 @@
   cursor: pointer;
 }
 .vk-ranking-choice > .vk-ui-icon { flex: none; }
-.vk-ranking-metrics > .vk-ranking-choice {
+.vk-ranking-metrics > .vk-ui-plain-tooltip { align-self: stretch; }
+.vk-ranking-metrics > .vk-ui-plain-tooltip > .vk-ranking-choice {
+  flex: 1;
   min-block-size: 72px;
   border-radius: var(--vk-radius-lg);
-  padding: var(--vk-space-2) var(--vk-space-3);
+  padding: min(var(--vk-space-2), 8px) min(var(--vk-space-3), 12px);
+  gap: min(var(--vk-space-2), 8px);
   background: var(--vk-surface-container-low);
 }
-.vk-ranking-metrics > .vk-ranking-choice:is([aria-current="page"], [aria-pressed="true"]) {
+.vk-ranking-metrics > .vk-ui-plain-tooltip > .vk-ranking-choice:is([aria-current="page"], [aria-pressed="true"]) {
   border-radius: var(--vk-radius-xl);
   background: var(--vk-primary-container);
   color: var(--vk-on-primary-container);
@@ -790,6 +788,22 @@
 }
 @container vk-ranking-controls (max-width: 23em) {
   .vk-ranking-metrics { grid-template-columns: minmax(0, 1fr); }
+}
+/* At 200% the stacked choices, tooltip and bottom nav need about 639px in
+   the 390px layout. Keep the choices side by side below that viewport height. */
+@media (max-height: 640px) {
+  @container vk-ranking-controls (max-width: 23em) {
+    .vk-ranking-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .vk-ranking-metrics > .vk-ui-plain-tooltip > .vk-ranking-choice {
+      display: block;
+      padding: min(var(--vk-space-1), 2px) min(var(--vk-space-1), 4px);
+      line-height: var(--vk-type-section-line-height);
+    }
+    .vk-ranking-metrics > .vk-ui-plain-tooltip > .vk-ranking-choice > .vk-ui-icon {
+      vertical-align: middle;
+      margin-inline-end: min(var(--vk-space-1), 4px);
+    }
+  }
 }
 
 .vk-rep-board {

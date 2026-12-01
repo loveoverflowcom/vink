@@ -6,6 +6,18 @@ Không thay shared field, CodeMirror, schema, normalization, API hay save author
 Lựa chọn dưới đây là kỹ thuật cục bộ của #193; D-04@r1 vẫn `DESIGN_PROPOSED`,
 mức triển khai `web`, không hoàn tất S-01 hoặc autosave.
 
+## Delta #709 — tiêu đề chỉnh trực tiếp
+
+Hướng sản phẩm ngày 30/11/2026 thay CHOICE-01 B bên dưới: Default editor dùng
+một textarea native ổn định, soft-wrap và tăng chiều cao theo nội dung, không có
+bản đọc hay disclosure riêng. Giữ label, name, maxlength native 200 UTF-16,
+focus và một title signal; Enter ngoài composition vẫn lưu. Adapter thay LF/CRLF
+bằng dấu cách qua lệnh chỉnh sửa native để giữ history, thay vì ghi lại value bằng
+DOM; khả năng tương thích ngoài Chrome vẫn cần kiểm riêng. Dữ liệu gửi vẫn theo
+hợp đồng một dòng và server trim/NFC/kiểm 200 Unicode scalar như cũ. Nội dung
+Markdown H1 giữ authority hiện hành. Các quyết định và số đo #193 bên dưới là
+provenance lịch sử, không phải mô tả control hiện tại.
+
 ## LayoutSpec và lựa chọn
 
 ```text
