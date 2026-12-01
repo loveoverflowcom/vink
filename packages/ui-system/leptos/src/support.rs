@@ -3,7 +3,9 @@
 
 use leptos::prelude::*;
 
-use crate::{ActionState, ActionSurface, Icon, IconButton, IconName};
+use crate::{
+    ActionState, ActionSurface, Button, Dialog, DismissPolicy, Icon, IconButton, IconName,
+};
 
 /// A hoverable, persistent plain tooltip. The trigger keeps its own accessible name and
 /// references `id` with `aria-describedby`. Escape dismisses only this tooltip, without moving
@@ -16,6 +18,9 @@ pub fn PlainTooltip(
     #[prop(optional)] touch_disclosure: bool,
     #[prop(optional)] compact: bool,
     #[prop(optional)] prefer_above: bool,
+    #[prop(optional)] fallback_enabled: bool,
+    #[prop(optional)] fallback_state: Option<RwSignal<bool>>,
+    #[prop(optional, into)] fallback_action: Option<Callback<()>>,
 ) -> impl IntoView {
     #[cfg(not(target_arch = "wasm32"))]
     let _ = prefer_above;
@@ -37,8 +42,16 @@ pub fn PlainTooltip(
         #[cfg(target_arch = "wasm32")]
         request_animation_frame(move || {
             if visible.try_get_untracked().unwrap_or(false) {
-                place_tooltip(anchor, tip, prefer_above);
-                positioned.try_set(true);
+                let fits = place_tooltip(
+                    anchor,
+                    tip,
+                    prefer_above,
+                    fallback_enabled && fallback_state.is_some(),
+                );
+                if let Some(state) = fallback_state {
+                    state.try_set(!fits);
+                }
+                positioned.try_set(fits);
             }
         });
     };
@@ -69,7 +82,16 @@ pub fn PlainTooltip(
             if focused.get_untracked() && !dismissed.get_untracked() {
                 request_animation_frame(move || {
                     if visible.try_get_untracked().unwrap_or(false) {
-                        place_tooltip(anchor, tip, prefer_above);
+                        let fits = place_tooltip(
+                            anchor,
+                            tip,
+                            prefer_above,
+                            fallback_enabled && fallback_state.is_some(),
+                        );
+                        if let Some(state) = fallback_state {
+                            state.try_set(!fits);
+                        }
+                        positioned.try_set(fits);
                     }
                 });
             } else {
@@ -88,6 +110,21 @@ pub fn PlainTooltip(
                 if touch_disclosure && event.pointer_type() == "touch" {
                     touched.set(true);
                     show();
+                }
+            }
+            on:click=move |_| {
+                if fallback_enabled && let (Some(state), Some(action)) = (fallback_state, fallback_action) {
+                    show();
+                    #[cfg(target_arch = "wasm32")]
+                    request_animation_frame(move || {
+                        if state.get_untracked() {
+                            touched.set(false);
+                            dismissed.set(true);
+                            action.run(());
+                        }
+                    });
+                    #[cfg(not(target_arch = "wasm32"))]
+                    let _ = (state, action);
                 }
             }
             on:mouseenter=move |_| { hovered.set(true); show(); }
@@ -116,7 +153,8 @@ fn place_tooltip(
     anchor: NodeRef<leptos::html::Span>,
     tip: NodeRef<leptos::html::Span>,
     prefer_above: bool,
-) {
+    strict_fit: bool,
+) -> bool {
     if let (Some(anchor), Some(tip)) = (
         anchor.try_get_untracked().flatten(),
         tip.try_get_untracked().flatten(),
@@ -154,8 +192,12 @@ fn place_tooltip(
         let x = (rect.left() + (rect.width() - size.width()) / 2.0)
             .max(8.0)
             .min((width - size.width() - 8.0).max(8.0));
-        let above = rect.top() >= size.height() + 8.0
-            && (prefer_above || rect.bottom() + size.height() > height);
+        let fits_above = rect.top() >= size.height() + 8.0;
+        let fits_below = rect.bottom() + size.height() <= height - 8.0;
+        if strict_fit && !fits_above && !fits_below {
+            return false;
+        }
+        let above = fits_above && (prefer_above || rect.bottom() + size.height() > height);
         let y = if above {
             rect.top() - size.height()
         } else {
@@ -166,7 +208,9 @@ fn place_tooltip(
         let y = y.max(8.0).min((height - size.height() - 8.0).max(8.0));
         let _ = style.set_property("top", &format!("{y}px"));
         let _ = tip.set_attribute("data-side", if above { "above" } else { "below" });
+        return true;
     }
+    false
 }
 
 /// Named IconButton with the shared tooltip. A required stable ID makes the SSR relationship
@@ -184,9 +228,15 @@ pub fn TooltipIconButton(
     #[prop(optional)] touch_disclosure: bool,
     #[prop(optional)] compact: bool,
     #[prop(optional)] prefer_above: bool,
+    #[prop(optional)] fallback_dialog: bool,
 ) -> impl IntoView {
+    let dialog_open = RwSignal::new(false);
+    let no_room = RwSignal::new(fallback_dialog);
     let tip_id = format!("{id}-tooltip");
     let text = tooltip.unwrap_or_else(|| label.clone());
+    let dialog_title = label.clone();
+    let dialog_text = text.clone();
+    let dialog_id = format!("{id}-dialog");
     let mut button = crate::action::IconButtonProps::builder()
         .id(id)
         .icon(icon)
@@ -197,10 +247,17 @@ pub fn TooltipIconButton(
         .build();
     button.pressed = pressed;
     button.on_press = on_press;
+    button.describe_when = fallback_dialog.then_some(Signal::derive(move || !no_room.get()));
     view! {
-        <PlainTooltip id=tip_id.clone() text=Signal::stored(text) touch_disclosure=touch_disclosure compact=compact prefer_above=prefer_above>
+        <PlainTooltip id=tip_id.clone() text=Signal::stored(text) touch_disclosure=touch_disclosure compact=compact prefer_above=prefer_above
+            fallback_enabled=fallback_dialog fallback_state=no_room fallback_action=move |()| dialog_open.set(true)>
             {IconButton(button)}
         </PlainTooltip>
+        {fallback_dialog.then(|| view! {
+            <Dialog id=dialog_id open=dialog_open title=dialog_title context=dialog_text focus_title=true
+                dismiss=DismissPolicy::EscapeAndOutside on_dismiss=move |_| dialog_open.set(false)
+                actions=move || view! { <Button on_press=move |_| dialog_open.set(false)>"Đóng"</Button> } />
+        })}
     }
 }
 

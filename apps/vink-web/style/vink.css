@@ -1678,6 +1678,8 @@ html:has(.vk-discovery:not(.vk-discovery--tag), .vk-desk--index, .vk-me) { scrol
 .vk-rep-score__heading h2 { margin: 0; }
 .vk-rep-score__value { font-size: var(--vk-type-headline-size); white-space: nowrap; }
 .vk-rep-score__ranking { align-self: center; }
+#profile-an-help-dialog .vk-ui-dialog__panel { padding: var(--vk-space-1); gap: var(--vk-space-1); }
+#profile-an-help-dialog .vk-ui-dialog__title { font-size: var(--vk-type-label-size); line-height: var(--vk-type-label-line-height); }
 @media (max-width: 390px) {
   .vk-rep-score { grid-template-columns: auto minmax(0, 1fr); }
   .vk-rep-score__ranking { grid-column: 2; }

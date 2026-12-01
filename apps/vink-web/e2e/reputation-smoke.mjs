@@ -401,6 +401,29 @@ export async function reputation(page, { args, check }) {
       await page.eval('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
       await page.eval(`(() => { const r=document.querySelector('${help}').getBoundingClientRect(); const nav=document.querySelector('.vk-ui-bottom-nav').getBoundingClientRect(); const target=${JSON.stringify(placement)} === 'middle' ? innerHeight/2 : ${JSON.stringify(placement)} === 'lower' ? nav.top-r.height/2-4 : ${JSON.stringify(placement)} === 'top' ? 32 : ${JSON.stringify(placement)} === 'between' ? 84 : innerHeight-r.height/2-4; scrollBy({top:r.top+r.height/2-target,behavior:'instant'}); })()`);
       await page.eval('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+      if (placement === 'between') {
+        await page.waitFor(`document.activeElement === document.querySelector('${help}') && getComputedStyle(document.querySelector('${tooltip}')).visibility === 'hidden' && !document.querySelector('#profile-an-help-dialog').open`, 'between focus hides unplaceable tooltip without opening dialog');
+        const initial = await page.eval(`(() => {const h=document.querySelector('${help}'),r=h.getBoundingClientRect(),v=document.querySelector('.vk-rep-score__value').getBoundingClientRect(),n=document.querySelector('.vk-ui-bottom-nav').getBoundingClientRect(),e=document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2);return {url:location.href,x:scrollX,y:scrollY,trigger:{top:r.top,bottom:r.bottom},score:{top:v.top,bottom:v.bottom,visible:v.top<n.top&&v.bottom>0},navTop:n.top,triggerHit:!!e&&(e===h||h.contains(e)),description:h.getAttribute('aria-describedby')};})()`);
+        check(initial.triggerHit && !initial.description, 'fallback focus leaves trigger hittable without duplicate description or automatic dialog');
+        await page.key('Enter');
+        await page.waitFor(`document.querySelector('#profile-an-help-dialog').open`, 'keyboard activates fallback dialog');
+        const dialog = await page.eval(`(() => {const d=document.querySelector('#profile-an-help-dialog'),r=d.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,scrollHeight:d.scrollHeight,clientHeight:d.clientHeight,text:d.innerText,focusInside:d.contains(document.activeElement),descriptions:document.querySelectorAll('#profile-an-help-dialog-context').length};})()`);
+        const {data} = await page.send('Page.captureScreenshot', {format:'png', captureBeyondViewport:false});
+        writeFileSync(join(dirname(args.state), 'rep-profile-fallback-320-200-between.png'), Buffer.from(data,'base64'));
+        check(dialog.left>=0 && dialog.top>=0 && dialog.right<=320 && dialog.bottom<=320 && dialog.scrollHeight<=dialog.clientHeight+1 && dialog.focusInside && dialog.descriptions===1, 'fallback dialog content and focus fit viewport');
+        await page.key('Escape');
+        await page.waitFor(`!document.querySelector('#profile-an-help-dialog').open && document.activeElement === document.querySelector('${help}')`, 'Escape closes fallback and restores trigger focus');
+        check(await page.eval(`location.href === ${JSON.stringify(initial.url)} && scrollX === ${initial.x} && scrollY === ${initial.y}`), 'fallback activation preserves URL and scroll');
+        const touch = await page.eval(`(() => {const r=document.querySelector('${help}').getBoundingClientRect();return {x:(r.left+r.right)/2,y:(r.top+r.bottom)/2,id:1};})()`);
+        await page.send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
+        await page.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[touch]});await page.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+        await page.waitFor(`document.querySelector('#profile-an-help-dialog').open`, 'emulated touch activates fallback');
+        await page.key('Escape');await page.waitFor(`!document.querySelector('#profile-an-help-dialog').open && document.activeElement === document.querySelector('${help}')`, 'fallback touch closes and restores focus');
+        await page.send('Emulation.setTouchEmulationEnabled',{enabled:false});
+        console.log('profile fallback between '+JSON.stringify({initial,dialog}));
+        measurements.between={initial,dialog};
+        continue;
+      }
       await page.waitFor(`!document.querySelector('${tooltip}').hidden && getComputedStyle(document.querySelector('${tooltip}')).visibility === 'visible'`, placement + ' viewport help positioned');
       measurements[placement] = await page.eval(`(() => {
         const t=document.querySelector('${tooltip}'), h=document.querySelector('${help}'), l=document.querySelector('#profile-an .vk-rep-score__ranking'), nav=document.querySelector('.vk-ui-bottom-nav');
@@ -428,7 +451,7 @@ export async function reputation(page, { args, check }) {
     check(scoreGeometry.lines===1 && scoreGeometry.left>=scoreGeometry.cardLeft && scoreGeometry.right<=scoreGeometry.cardRight, 'score remains on one line inside card at 320/200');
     check(Math.abs((measurements.middle.trigger.top + measurements.middle.trigger.bottom)/2-160)<=2, 'trigger is centered in 320x320 viewport');
     check(Math.abs(measurements.lower.nav.top-measurements.lower.trigger.bottom-4)<=2, 'lower trigger is immediately above usable viewport boundary');
-    for (const placement of ['lower', 'middle', 'top', 'between']) {
+    for (const placement of ['lower', 'middle', 'top']) {
       check(measurements[placement].contrast>=4.5, placement + ' tooltip contrast is at least 4.5:1');
       check(measurements[placement].contentFit, placement + ' tooltip content fits viewport');
       check(measurements[placement].navClear, placement + ' tooltip does not cover bottom navigation');
