@@ -105,13 +105,28 @@ fn check_summary(output: impl BufRead, expected: usize) -> Result<(), String> {
     let wanted = format!(
         "Complete - {expected} successfully verified harnesses, 0 failures, {expected} total."
     );
+    // Drain the pipe to EOF even after a violation: returning early would leave Kani
+    // blocked on a full pipe while the caller waits for it to exit.
     let mut summary = None;
-    for line in output.lines() {
-        let line = line.map_err(|e| format!("cannot read Kani output: {e}"))?;
+    let mut violation = None;
+    for line in output.split(b'\n') {
+        let line = match line {
+            Ok(line) => line,
+            Err(e) => return Err(format!("cannot read Kani output: {e}")),
+        };
+        let Ok(line) = String::from_utf8(line) else {
+            violation.get_or_insert_with(|| "Kani output is not UTF-8".to_string());
+            continue;
+        };
         println!("{line}");
         if line.starts_with("Complete - ") && summary.replace(line).is_some() {
-            return Err("Kani reported multiple summaries for one manifest".into());
+            violation.get_or_insert_with(|| {
+                "Kani reported multiple summaries for one manifest".to_string()
+            });
         }
+    }
+    if let Some(violation) = violation {
+        return Err(violation);
     }
     match summary {
         Some(line) if line == wanted => Ok(()),

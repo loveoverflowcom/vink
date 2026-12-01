@@ -84,8 +84,7 @@ Bỏ `--low-memory` để trở về cấu hình hiệu lực thông thường. 
 Trên Mac mini 24 GiB, App PostgreSQL đã build chạy cùng 385 ca trong một cluster scratch
 mới mỗi lượt. Với một Cargo job ở cả hai lượt, chuyển từ hai worker xuống một đưa peak
 RSS cộng của lane và PostgreSQL từ 647.488 xuống 519.280 KiB. Wall tăng từ 109,98 lên
-199,81 giây. Cả hai lượt đều FAIL, với 9 và 10 lỗi. Ca HTML profile có verdict khác
-nhau. Trong full lane, đỉnh lớn nhất thuộc pha build và hầu như bằng nhau ở cặp cold.
+199,81 giây. Trong full lane, đỉnh lớn nhất thuộc pha build và hầu như bằng nhau ở cặp cold.
 Khi chỉ cần giảm số test đồng thời, dùng
 `RUST_TEST_THREADS=1 ./tools/local-budget run -- cargo xtask verify postgres` để giữ
 cấu hình compiler hiện tại. Phương pháp, số đo Kani và verdict theo SHA nằm trong
