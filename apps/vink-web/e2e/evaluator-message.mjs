@@ -196,6 +196,7 @@ export async function evaluatorMessage(page, args, openPage) {
     await stop(worker); worker = undefined;
     await page.goto(`${base}/ban-viet?review=${humanWork}`);
     await page.waitFor("document.querySelector('#desk-review-content')?.innerText.includes('Đã chuyển cho người duyệt')", '#706 needs_admin rendered in Desk');
+    assert.equal(await page.eval("document.querySelector('#desk-review-content .vk-review-status')?.dataset.tone"), 'attention', 'needs_admin uses attention tone');
     assert.equal(await page.eval("Boolean(document.querySelector('#desk-review-content [id^=file-appeal]'))"), false, 'no appeal action for needs_admin');
     assert.ok(!(await page.eval("document.querySelector('#desk-review-content').innerText")).includes('uncertain'), 'no internal reason code shown');
     await page.capture('evaluator-needs-admin-desk');
@@ -217,6 +218,10 @@ export async function evaluatorMessage(page, args, openPage) {
       assert.equal(pending.revisions[0].moderation,'pending');
       assert.ok(!pending.pointer);
       await page.capture(`evaluator-${outcome}-before`);
+      await page.goto(`${base}/ban-viet?review=${work}`);
+      await page.waitFor("document.querySelector('#desk-review-content')?.innerText.includes('Đang chờ kiểm duyệt')", 'pending review in Desk');
+      assert.equal(await page.eval("document.querySelector('#desk-review-content .vk-review-status')?.dataset.tone"), 'attention', 'pending uses attention tone');
+      assert.equal(await page.eval("Boolean(document.querySelector('#desk-review-content [id^=file-appeal]'))"), false, 'pending has no appeal action');
       worker = startWorker(rejected ? 'reject' : null);
       const current = await eventually(async () => {
         const res = await get(page, statePath);
@@ -285,6 +290,8 @@ export async function evaluatorMessage(page, args, openPage) {
       assert.equal(keyboardFocus.outline, 'solid');
       assert.ok(keyboardFocus.width >= 2, 'keyboard-opened title keeps a visible focus ring');
       await reviewHeadings(page, false);
+      assert.equal(await page.eval("document.querySelector('#desk-review-content .vk-review-status')?.dataset.tone"), rejected ? 'error' : 'success');
+      assert.ok(!(await page.eval("document.querySelector('#desk-review-content').innerText")).includes('safety_policy'), 'Desk hides internal reason code');
       assert.equal(await page.eval(`Boolean(document.querySelector('#desk-review-content details'))`), false, 'one decision has no empty history disclosure');
       let historyAX = await page.send('Accessibility.getFullAXTree');
       assert.ok(!historyAX.nodes.some(n => !n.ignored && n.name?.value?.includes('Lịch sử kiểm duyệt')), 'Desk exposes no empty history node to AX');
@@ -329,6 +336,8 @@ export async function evaluatorMessage(page, args, openPage) {
       await page.key('Enter');
       await page.waitFor(`document.querySelector('.vk-notif-decision__reason p')?.innerText === ${JSON.stringify(message)}`, 'exact decision message');
       await reviewHeadings(page, true);
+      assert.equal(await page.eval("document.querySelector('#desk-review-content .vk-review-status')?.dataset.tone"), rejected ? 'error' : 'success');
+      assert.ok(!(await page.eval("document.querySelector('#desk-review-content').innerText")).includes('safety_policy'), 'exact hides internal reason code');
       assert.equal(await page.eval(`Boolean(document.querySelector('#desk-review-content details'))`), false, 'exact decision has no history for an unsubmitted snapshot');
       historyAX = await page.send('Accessibility.getFullAXTree');
       assert.ok(!historyAX.nodes.some(n => !n.ignored && n.name?.value?.includes('Lịch sử kiểm duyệt')), 'exact decision exposes no empty history node to AX');
