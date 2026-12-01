@@ -205,13 +205,18 @@ export async function reviewWithdrawnPage(page, { args, check, openPage, capture
   const historySelector = '#desk-review-content details.vk-review-history';
   check(await page.eval(`(() => { const d=document.querySelector('${historySelector}'); return d && !d.open && d.querySelector('summary').textContent.includes('Lịch sử kiểm duyệt') && d.querySelector('summary [data-icon="history"]'); })()`),
     '#706 newer decision is in a collapsed disclosure for the old exact target');
+  const historyPresentation = await page.eval(`(() => { const s=document.querySelector('${historySelector} summary'), c=s.querySelector('.vk-review-history__chevron'); const style=getComputedStyle(s); return {support:s.textContent.includes('Các lần gửi và kết quả trước đây'), chevron:!!c.querySelector('[data-icon="expand-more"]'), marker:style.listStyleType, border:style.borderTopWidth, height:s.getBoundingClientRect().height, rotation:new DOMMatrixReadOnly(getComputedStyle(c).transform).m11}; })()`);
+  check(historyPresentation.support && historyPresentation.chevron && historyPresentation.marker === 'none' && historyPresentation.border === '0px' && historyPresentation.height >= 64 && historyPresentation.rotation > 0.99,
+    `#706 exact history shows the full-row supporting text and collapsed chevron without a native marker ${JSON.stringify(historyPresentation)}`);
   const collapsedAX = await historyAX(page, `${historySelector} summary`);
   check(collapsedAX.name?.includes('Lịch sử kiểm duyệt') && collapsedAX.expanded === false,
     '#706 exact history exposes its name and collapsed state in Chrome AX');
   const historyRequests = await page.eval(`performance.getEntriesByType('resource').filter(r => new URL(r.name).pathname.endsWith('/publication/review')).length`);
+  const historyLocation = await page.eval('location.href');
   await page.eval(`document.querySelector('${historySelector} summary').focus()`);
   await page.key('Enter');
   await page.waitFor(`document.querySelector('${historySelector}')?.open`, 'Enter expands history');
+  await page.waitFor(`new DOMMatrixReadOnly(getComputedStyle(document.querySelector('${historySelector} .vk-review-history__chevron')).transform).m11 < -0.99`, '#706 expanded chevron rotates');
   const expandedAX = await historyAX(page, `${historySelector} summary`);
   check(expandedAX.name?.includes('Lịch sử kiểm duyệt') && expandedAX.expanded === true,
     '#706 exact history exposes expanded state in Chrome AX');
@@ -243,6 +248,7 @@ export async function reviewWithdrawnPage(page, { args, check, openPage, capture
   await page.send('Emulation.setTouchEmulationEnabled', {enabled:false});
   check((await page.eval(`performance.getEntriesByType('resource').filter(r => new URL(r.name).pathname.endsWith('/publication/review')).length`)) === historyRequests,
     '#706 expanding and collapsing history makes no review request');
+  check((await page.eval('location.href')) === historyLocation, '#706 history expansion does not change route');
   await page.eval(`document.querySelector('#desk-decision-back').focus()`);
   await page.key('Enter');
   await page.waitFor(`location.pathname === '/ban-viet' && !location.search && !document.querySelector('#desk-decision-back')`, 'exact decision back link returns to Desk');
