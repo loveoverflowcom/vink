@@ -93,21 +93,29 @@ export async function readerBeforeHydration(page, { args, check }) {
       await page.waitFor("document.querySelector('#comments-mode')?.getAttribute('aria-busy')==='false' && !document.querySelector('#discussion-refresh')", 'discussion stays free of generic refresh after hydration');
       await page.eval('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');
       await sleep(300);
+      let composer;
       if (holdMs === 1000) {
-        const kept = await page.eval(`({
-          node: document.querySelector('#root-composer') === coldDraft,
-          focus: document.activeElement === coldDraft,
-          text: coldDraft.value === 'Mưa đầu mùa 👩‍💻',
-          selection: coldDraft.selectionStart === coldSelection[0] && coldDraft.selectionEnd === coldSelection[1],
-          adopted: !document.querySelector('#root-composer-format').checkVisibility()
-        })`);
-        check(Object.values(kept).every(Boolean),
-          'hydration adopts native text and keeps node, focus and selection ' + JSON.stringify(kept));
+        composer = await page.eval(`(() => {
+          const format = document.querySelector('#root-composer-format');
+          const rich = document.querySelector('#root-composer-rich');
+          return {
+            node: document.querySelector('#root-composer') === coldDraft,
+            focus: document.activeElement === coldDraft,
+            text: coldDraft.value === 'Mưa đầu mùa 👩‍💻',
+            selection: coldSelection[0] < coldSelection[1]
+              && coldDraft.selectionStart === coldSelection[0] && coldDraft.selectionEnd === coldSelection[1],
+            visibleCollapsedAa: format?.checkVisibility() && format.getAttribute('aria-expanded') === 'false',
+            noRichMount: Boolean(rich?.hidden && !rich.hasChildNodes())
+          };
+        })()`);
+        composer.noEditorRequest = !raw.transport.some(r => r.phase === phase && r.path === '/pkg/vink-editor.js');
+        check(Object.values(composer).every(Boolean),
+          'hydration retains the focused native draft and its selection, with collapsed Aa and no editor startup ' + JSON.stringify(composer));
       }
       noMutation('hydration does not replay a pre-hydration click (' + holdMs + 'ms)');
       assertNoHydrationRead(raw.transport, phase, 'reader');
       raw.phases.push({ phase, injected_hold_ms: holdMs, hydrated: 'PASS', mutation_replay: 'none', fresh_reader_gets: 0,
-        observation_after_hydration_ms: 300 });
+        observation_after_hydration_ms: 300, ...(composer && { native_composer: composer }) });
       flush();
     }
 

@@ -328,6 +328,33 @@ export async function evaluatorMessage(page, args, openPage) {
       await page.waitFor(`document.querySelector('#desk-review[open] #desk-review-content')?.innerText.includes(${JSON.stringify(message)})`, 'Desk review reopens for history Back');
       await page.eval('history.back()');
       await page.waitFor(`location.search === '' && document.activeElement?.matches('${trigger}')`, 'browser Back closes review and restores row focus');
+      if (rejected) {
+        const focusedTitle = () => page.eval(`(() => {
+          const dialog = document.querySelector('#desk-review');
+          const title = document.querySelector('#desk-review-title');
+          return {modality:dialog.dataset.openModality, focused:document.activeElement === title,
+            outline:getComputedStyle(title).outlineStyle};
+        })()`);
+        await page.eval('history.forward()');
+        await page.waitFor("document.querySelector('#desk-review')?.open", 'Forward reopens the review route without a pointer activation');
+        assert.deepEqual(await focusedTitle(), {modality:'keyboard', focused:true, outline:'solid'}, 'Forward does not inherit the earlier pointer activation');
+        await page.eval('history.back()');
+        await page.waitFor(`location.search === '' && document.activeElement?.matches('${trigger}')`, 'Back restores the row again');
+        await page.eval(`(() => {
+          const button = document.querySelector('${trigger}');
+          for (const type of ['pointerdown', 'pointercancel']) {
+            button.dispatchEvent(new PointerEvent(type, {pointerType:'touch', bubbles:true}));
+          }
+          button.click();
+        })()`);
+        await page.waitFor("document.querySelector('#desk-review')?.open", 'DOM activation opens the review after an abandoned pointer gesture');
+        assert.deepEqual(await focusedTitle(), {modality:'keyboard', focused:true, outline:'solid'}, 'DOM activation does not inherit an abandoned pointer gesture');
+        await page.key('Escape');
+        await page.waitFor(`location.search === '' && document.activeElement?.matches('${trigger}')`, 'Escape returns focus after DOM activation');
+        await page.key('Enter');
+        await page.waitFor("document.querySelector('#desk-review')?.open", 'keyboard reopens the review after Back and Escape');
+        assert.deepEqual(await focusedTitle(), {modality:'keyboard', focused:true, outline:'solid'}, 'Enter keeps title focus and its visible cue');
+      }
       await page.goto(`${base}/thong-bao`);
       const link = `main .vk-notif-row__link[href*="review=${work}"][href*="revision=${revision}"][href*="decision=${version}"]`;
       await page.waitFor(`document.querySelector(${JSON.stringify(link)})`, 'real receiver row in inbox');

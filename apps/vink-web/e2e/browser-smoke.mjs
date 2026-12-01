@@ -6354,6 +6354,23 @@ async function discussionReadingAndWrites(page) {
     field.dispatchEvent(new MouseEvent('mouseup', {bubbles:true}));
   })()`);
   await page.waitFor(`document.querySelector('.vk-compact-field:has(#root-composer) [role=group][aria-label="Định dạng nhận xét"]')?.checkVisibility()`, 'selection opens native formatting');
+  // Synthetic composition/key events exercise the app's cancellation, not the OS IME.
+  const imeEscape = await page.eval(`(() => {
+    const field = document.querySelector('#root-composer'), oldValue = field.value;
+    const selection = [field.selectionStart, field.selectionEnd];
+    const escape = options => field.dispatchEvent(new KeyboardEvent('keydown',
+      {key:'Escape', bubbles:true, cancelable:true, ...options}));
+    const browserFlag = escape({isComposing:true});
+    const legacyKey = escape({keyCode:229});
+    field.dispatchEvent(new CompositionEvent('compositionstart', {bubbles:true}));
+    const appState = escape({});
+    field.dispatchEvent(new CompositionEvent('compositionend', {bubbles:true}));
+    return {browserFlag, legacyKey, appState, focused:document.activeElement === field,
+      keptText:field.value === oldValue,
+      keptSelection:field.selectionStart === selection[0] && field.selectionEnd === selection[1]};
+  })()`);
+  check(Object.values(imeEscape).every(Boolean) && await page.eval("document.querySelector('.vk-comment-toolbar')?.checkVisibility()"),
+    'composition Escape remains available to the IME and preserves the open toolbar and draft ' + JSON.stringify(imeEscape));
   await page.click('.vk-compact-field:has(#root-composer) [data-format-action=bold] button');
   check(await page.eval(`document.querySelector('#root-composer') === window.vkNativeFormatOwner && document.querySelector('#root-composer').value === ${JSON.stringify('**' + (text + newer).slice(0,3) + '**' + (text + newer).slice(3))}`), 'native formatting retains its textarea and applies the selected command');
   await page.capture('722-native-selection-toolbar', {target:'#root-composer', boundary:'real-local-postgresql-with-fixture-identity'});
