@@ -258,6 +258,11 @@ export async function evaluatorMessage(page, args, openPage) {
       await page.eval(`document.querySelector('${trigger}').focus()`);
       await page.key('Enter');
       await page.waitFor(`document.querySelector('#desk-review-content')?.innerText.includes(${JSON.stringify(message)})`, 'private Desk message');
+      const keyboardFocus = await page.eval(`(() => { const dlg=document.querySelector('#desk-review'), title=document.querySelector('#desk-review-title'), style=getComputedStyle(title); return {modality:dlg.dataset.openModality, focused:document.activeElement===title, outline:style.outlineStyle, width:parseFloat(style.outlineWidth)}; })()`);
+      assert.equal(keyboardFocus.modality, 'keyboard');
+      assert.equal(keyboardFocus.focused, true);
+      assert.equal(keyboardFocus.outline, 'solid');
+      assert.ok(keyboardFocus.width >= 2, 'keyboard-opened title keeps a visible focus ring');
       await reviewHeadings(page, false);
       assert.equal(await page.eval(`Boolean(document.querySelector('#desk-review-content details'))`), false, 'one decision has no empty history disclosure');
       let historyAX = await page.send('Accessibility.getFullAXTree');
