@@ -1478,11 +1478,17 @@ fn DiscussionComposer(
         copy_status.set(None);
         controller.update(|c| c.edit(&key.get_value(), input.value, input.composing));
     });
+    // A new draft owner needs a new native editing history as well as an empty text buffer.
+    let draft_owner = Memo::new(move |_| controller.read().draft_owner);
     let field = ViewFn::from(move || {
+        let description = description.clone();
         view! {
-        <compact::CompactField id=editor_id.get_value() label=field_label description=description.clone()
-            controller composer=key value on_input=edit mode=field_mode />
-    }.into_any()
+            <For each=move || [draft_owner.get()] key=|owner| *owner children=move |_| view! {
+                <compact::CompactField id=editor_id.get_value() label=field_label description=description.clone()
+                    controller composer=key value on_input=edit mode=field_mode />
+            } />
+        }
+        .into_any()
     });
     view! {
         // The closed reason comes from the controller, which words it for the work's author.

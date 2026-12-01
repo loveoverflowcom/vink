@@ -479,6 +479,7 @@ async function discussionSessionRaces(other, ctx, mailA, mailB, openPage, check)
   const html = await reader.eval(`fetch(location.href).then(r=>r.text())`);
   check(!html.includes(textA) && !html.includes(textB) && !html.includes('own_pending') && !html.includes('viewer_is_work_author'), 'Reader/Auth: SSR and hydration contain no own body or viewer facts');
   await reader.typeAtEnd('#root-composer', 'Nháp của A');
+  await reader.eval("window.previousActorComposer = document.activeElement");
   // Hold one real own-list response, let later requests through even before it is released.
   const gate = new ListGate(reader);
   gate.listener = (message) => {
@@ -502,7 +503,18 @@ async function discussionSessionRaces(other, ctx, mailA, mailB, openPage, check)
   while (!gate.publicFirst) { if (Date.now()>publicDeadline) throw new Error('held public response missing'); await sleep(30); }
   await select(cookieB); // Direct A → B; no anonymous observation in between.
   await reader.waitFor(`${ownText}.includes(${JSON.stringify(textB)}) && !${ownText}.includes(${JSON.stringify(textA)}) && ${settled}`, 'B loads before the obsolete A answer is released');
-  check(gate.passed > 0 && await reader.eval(`document.querySelector('#root-composer').value === ''`), 'Reader/Auth direct A→B: private projection and draft clear immediately; B read progresses before old A response');
+  check(gate.passed > 0 && await reader.eval(`(() => {
+    const field = document.querySelector('#root-composer'), previous = window.previousActorComposer;
+    return field.value === '' && previous?.id === 'root-composer' && !previous.isConnected
+      && field !== previous && document.activeElement !== field;
+  })()`), 'Reader/Auth direct A→B: private draft, native node and focus do not cross actors; B progresses before old A response');
+  check(await reader.eval(`(() => {
+    const field = document.querySelector('#root-composer');
+    field.focus();
+    document.execCommand('undo');
+    return field.value === '';
+  })()`), 'Reader/Auth direct A→B: native Undo cannot recover the previous actor’s text');
+  await reader.eval('delete window.previousActorComposer');
   await gate.release().catch(()=>{}); // The canceled fetch may already be detached by Chrome.
   await reader.send('Fetch.continueRequest',{requestId:gate.publicFirst.requestId}).catch(()=>{});
   await gate.disable();
@@ -611,16 +623,27 @@ async function discussionOwnFixtures(page, endpoint, check) {
   const fixture = JSON.parse(readFileSync(new URL('../../../services/vink-app/contracts/http/v1/fixtures/discussion.me.get.json', import.meta.url),'utf8'));
   let own = structuredClone(fixture);
   const ownCursors = [], ownBatches = [];
+  const collectionPath = endpoint.replace(/\/discussion$/, '/collections');
+  let holdCollections = false, heldCollections;
   const listener = m => {
     if (m.sessionId !== page.sessionId || m.method !== 'Fetch.requestPaused') return;
-    const u = new URL(m.params.request.url), ids = u.searchParams.get('ids')?.split(',');
+    const u = new URL(m.params.request.url);
+    if (u.pathname === collectionPath) {
+      if (holdCollections && !heldCollections) heldCollections = m.params.requestId;
+      else page.send('Fetch.continueRequest',{requestId:m.params.requestId}).catch(()=>{});
+      return;
+    }
+    const ids = u.searchParams.get('ids')?.split(',');
     const cursor = u.searchParams.get('cursor');
     if (ids) ownBatches.push(ids); else ownCursors.push(cursor);
     const body = {...own, comments: ids ? own.comments.filter(c=>ids.includes(c.comment_id)) : cursor ? own.comments.slice(2) : own.comments.slice(0,2), next_cursor: ids || cursor ? null : 'fixture-own-next'};
     page.send('Fetch.fulfillRequest',{requestId:m.params.requestId,responseCode:200,responseHeaders:[{name:'Content-Type',value:'application/json'},{name:'Cache-Control',value:'no-store'}],body:Buffer.from(JSON.stringify(body)).toString('base64')}).catch(()=>{});
   };
   page.cdp.listeners.push(listener);
-  await page.send('Fetch.enable',{patterns:[{urlPattern:`*${endpoint}/me*`,requestStage:'Request'}]});
+  await page.send('Fetch.enable',{patterns:[
+    {urlPattern:`*${endpoint}/me*`,requestStage:'Request'},
+    {urlPattern:`*${collectionPath}`,requestStage:'Response'},
+  ]});
   await wakeDiscussion(page);
   const rejected=fixture.comments[2];
   await page.waitFor(`document.querySelector('#own-comments-more') && document.querySelector('#own-comments')?.getAttribute('aria-busy') !== 'true'`, 'independent own cursor');
@@ -633,16 +656,29 @@ async function discussionOwnFixtures(page, endpoint, check) {
   await page.eval(`window.__discussionInput = document.querySelector('#root-composer'); window.__discussionInput.focus(); window.__discussionInput.setSelectionRange(window.__discussionInput.value.length,window.__discussionInput.value.length)`);
   await page.send('Input.imeSetComposition',{text:'d',selectionStart:1,selectionEnd:1});
   await page.send('Input.imeSetComposition',{text:'đ',selectionStart:1,selectionEnd:1});
-  // Wake without moving native focus away from the active composition.
+  // Hold the real secondary Collections response while the same session revalidates.
+  // A detached and reinserted textarea would still be the same node after the response.
   const beforeWake = ownCursors.length;
-  await wakeDiscussion(page);
-  for (const deadline = Date.now() + 10000; ownCursors.length === beforeWake;) {
-    if (Date.now() > deadline) throw new Error('own reconciliation did not follow the wake');
-    await sleep(30);
+  holdCollections = true;
+  try {
+    await wakeDiscussion(page);
+    for (const deadline = Date.now() + 10000; !heldCollections || ownCursors.length === beforeWake;) {
+      if (Date.now() > deadline) throw new Error('own reconciliation and the real Collections refresh did not follow the wake');
+      await sleep(30);
+    }
+    check(await page.eval(`document.activeElement === window.__discussionInput && window.__discussionInput.isConnected
+      && window.__discussionInput === document.querySelector('#root-composer')`),
+    'same-session wake keeps native composition focused while the real Collections response is pending');
+  } finally {
+    holdCollections = false;
+    if (heldCollections) await page.send('Fetch.continueRequest',{requestId:heldCollections});
   }
-  await page.waitFor(`document.querySelector('#own-comments')?.getAttribute('aria-busy') !== 'true'`, 'own refresh during simulated composition');
+  await page.waitFor(`document.querySelector('#own-comments')?.getAttribute('aria-busy') === 'false'`, 'own refresh during simulated composition');
   await page.send('Input.insertText',{text:'đ'});
-  check(await page.eval(`window.__discussionInput === document.querySelector('#root-composer') && window.__discussionInput.value === ${JSON.stringify(beforeInput+'đ')}`), 'own fixture refresh preserves native composition/input identity (CDP simulation)');
+  check(await page.eval(`document.activeElement === window.__discussionInput
+    && window.__discussionInput === document.querySelector('#root-composer')
+    && window.__discussionInput.value === ${JSON.stringify(beforeInput+'đ')}`),
+  'own fixture refresh preserves native focus, composition and input identity (CDP simulation)');
   for (const [command, modifiers, expected] of [['undo',page.mod,beforeInput],['redo',page.mod|8,beforeInput+'đ'],['undo',page.mod,beforeInput]]) {
     await page.send('Input.dispatchKeyEvent',{type:'keyDown',key:'z',code:'KeyZ',modifiers,commands:[command]});
     await page.send('Input.dispatchKeyEvent',{type:'keyUp',key:'z',code:'KeyZ',modifiers});

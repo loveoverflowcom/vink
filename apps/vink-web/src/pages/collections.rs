@@ -60,13 +60,14 @@ fn PublicRegion(read: PublicRead) -> AnyView {
     let result = collections::resource(read, page);
 
     #[cfg(feature = "browser")]
+    let settled = StoredValue::new(None);
+    #[cfg(feature = "browser")]
     crate::read_events::observe(move || {
+        // Resource reads register their loading task with the ambient Suspense, even
+        // untracked. Use the stamp published by the Collections boundary so a wake
+        // cannot detach the whole Reader while this secondary read refreshes.
         if crate::read_events::visible()
-            && result.with_untracked(|value| {
-                value
-                    .as_ref()
-                    .is_some_and(|(key, _)| *key == collections::page_stamp(&page.get_untracked()))
-            })
+            && settled.get_value() == Some(collections::page_stamp(&page.get_untracked()))
         {
             generation.update(|stamp| *stamp += 1);
         }
@@ -84,6 +85,8 @@ fn PublicRegion(read: PublicRead) -> AnyView {
             if key != collections::page_stamp(&requested) {
                 return ().into_any();
             }
+            #[cfg(feature = "browser")]
+            settled.set_value(Some(key));
             let continued = requested.1.is_some();
             match result {
                 Ok(PublicProjection::Detail(collection)) => {
