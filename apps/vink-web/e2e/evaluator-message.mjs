@@ -7,6 +7,7 @@ import { openSync, closeSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { enter, newDraft, pickFormTag } from './publication-author-smoke.mjs';
+import { holdAnswer } from './auth-browser-network.mjs';
 
 async function get(page, path) {
   return page.eval(`fetch(${JSON.stringify(path)}).then(async r => ({status:r.status, cache:r.headers.get('cache-control'), body:await r.json()}))`);
@@ -60,6 +61,22 @@ async function reviewHeadings(page, exact) {
     })()`);
     assert.deepEqual(typography.current, typography.original, 'exact h2 retains the previous h4 typography');
   }
+}
+
+async function reviewRecovery(page, base, path, reviewPath, message, label) {
+  const held = await holdAnswer(page, 'GET', reviewPath);
+  await page.goto(`${base}${path}`);
+  assert.equal(await held.held(), 200, `${label}: authoritative review response was held`);
+  await page.waitFor(`document.querySelector('#desk-review-content')?.innerText.includes('Đang tải chi tiết kiểm duyệt')`, `${label}: loading`);
+  assert.equal(await page.eval(`Boolean(document.querySelector('#desk-review-content details'))`), false);
+  assert.ok(!(await page.eval(`document.querySelector('#desk-review-content').innerText`)).includes('chưa có bản gửi'));
+  await held.finish(true, true);
+  await page.waitFor(`document.querySelector('#desk-review-content [role=alert]') && document.querySelector('#desk-review-retry')`, `${label}: recoverable error`);
+  assert.equal(await page.eval(`Boolean(document.querySelector('#desk-review-content details'))`), false);
+  assert.ok(!(await page.eval(`document.querySelector('#desk-review-content').innerText`)).includes('chưa có bản gửi'));
+  await page.click('#desk-review-retry');
+  await page.waitFor(`document.querySelector('#desk-review-content')?.innerText.includes(${JSON.stringify(message)})`, `${label}: retry restores the decision`);
+  console.log(`  #706 ${label}: loading and error are not empty history; retry restores the decision`);
 }
 
 async function reflow(page, message) {
@@ -266,6 +283,11 @@ export async function evaluatorMessage(page, args, openPage) {
       const {nodes} = await page.send('Accessibility.getFullAXTree');
       assert.ok(nodes.some(n => !n.ignored && n.name?.value === message), 'message in Chrome accessibility tree');
       await reflow(page,message);
+      if (rejected) {
+        const reviewPath = `/api/v1/works/${work}/publication/review`;
+        await reviewRecovery(page, base, `/ban-viet?review=${work}`, reviewPath, message, 'Desk');
+        await reviewRecovery(page, base, `/ban-viet?review=${work}&revision=${revision}&decision=${version}`, reviewPath, message, 'exact decision');
+      }
       const pub = await fetch(`${base}/api/v1/works/${work}/publication`);
       assert.equal(pub.status,rejected ? 404 : 200);
       if (!rejected) {
