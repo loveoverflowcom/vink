@@ -151,6 +151,8 @@ fn taxonomy_tag_change_respects_owner_version_slots_bounds_and_retired_tags() {
         id: tag(n as u8),
         facet: facet(kani::any()),
         status: status(kani::any()),
+        // V1 shapes: child themes are covered by `d::authors_choose_root_themes_only…`.
+        parent: None,
     });
     let version: i64 = kani::any();
     let expected: i64 = kani::any();
@@ -223,6 +225,7 @@ fn check_catalog_change(change: CatalogChange, subject_present: bool) -> Seen {
             id,
             facet: facet(kani::any()),
             status: status(kani::any()),
+            parent: None,
         })
     });
     let version: i64 = kani::any();

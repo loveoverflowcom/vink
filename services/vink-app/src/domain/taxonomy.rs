@@ -1,10 +1,13 @@
-//! Work taxonomy core (TAG-PR-01, #95): what a tag means, independent of SQL, HTTP and UI.
+//! Work taxonomy core (TAG-PR-01, #95; Taxonomy V2, #735): what a tag means, independent of SQL,
+//! HTTP and UI.
 //!
-//! Policy and alternatives: docs/domains/discovery/taxonomy.md; requirement → function → test
-//! registry: docs/domains/discovery/taxonomy-core.md. The pilot selects one curated catalog with two
-//! closed facets (form, theme), draft tags with their own version, and an immutable metadata
-//! snapshot bound beside the content revision. A tag describes a work; it grants no permission,
-//! publishes nothing, curates nothing and is not a quality mark.
+//! Policy and alternatives: docs/domains/discovery/taxonomy.md and taxonomy-v2.md; requirement →
+//! function → test registry: docs/domains/discovery/taxonomy-core.md. The pilot selects one curated
+//! catalog with two closed facets (form, theme), draft tags with their own version, and an
+//! immutable metadata snapshot bound beside the content revision. V2 keeps all of that and adds a
+//! two-level theme tree ([`tree`]) and per-revision AI/Admin children ([`enrichment`]) that never
+//! touch the author's tags, the metadata digest or the content hash. A tag describes a work; it
+//! grants no permission, publishes nothing, curates nothing and is not a quality mark.
 //!
 //! Nothing here reads a clock, a database, a request or a session. Actor, standing, ownership,
 //! versions and catalog rows arrive as explicit facts; the adapter that loads them under its
@@ -53,12 +56,18 @@ macro_rules! positive_token {
 
 pub mod assignment;
 pub mod catalog;
+pub mod enrichment;
 pub mod text;
+pub mod tree;
 
+#[cfg(test)]
+mod enrichment_tests;
 #[cfg(kani)]
 mod proofs;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tree_tests;
 
 pub use assignment::{
     MAX_THEME_REFS, MAX_THEMES_PER_WORK, MetadataDigest, MetadataSnapshot, MetadataVersion,
@@ -71,8 +80,18 @@ pub use catalog::{
     SlugKind, SlugResolution, SlugWrite, SuccessorError, TagAlias, TagFacet, TagFacts, TagMatch,
     TagStatus, decide_catalog_change, rank_matches, resolve_slug,
 };
+pub use enrichment::{
+    AiFailure, AiOutcome, AiResponse, AiResult, AiVisibility, AiWrite, Classification,
+    EnrichmentGeneration, MAX_AI_CHILDREN, MAX_AI_REFS, Override, OverrideAction, OverrideCommand,
+    OverrideKind, OverrideOutcome, OverrideRefusal, OverrideVersion, OverrideWrite,
+    RevisionClassification, classify, decide_ai_result, decide_override,
+};
 pub use text::{
     DescriptionError, LabelError, MAX_DESCRIPTION_CHARS, MAX_LABEL_CHARS, MAX_QUERY_CHARS,
     MAX_RAW_TEXT_BYTES, QueryError, SearchKey, SlugError, TagDescription, TagLabel, TagQuery,
     TagSlug,
+};
+pub use tree::{
+    CatalogTree, MergeRefusal, Resolution, TagLevel, TagState, TreeChange, TreeIntegrity, TreeNode,
+    TreeRefusal, decide_tree_change,
 };

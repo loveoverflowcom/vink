@@ -347,6 +347,30 @@ async fn refusals_stay_distinct_and_write_nothing() {
             successor: Some(tag_id(MUA)),
         }))
     );
+    // A child theme is not an author slot (Q16); until the picker contract names the case it
+    // answers as the themes field's `wrong_facet` and writes nothing.
+    let with_child = FactStore::at(4, start.clone());
+    let child = row(21, TagFacet::Theme, "Tình mẹ", TagStatus::Active)
+        .under(tag_id(GIA_DINH))
+        .unwrap();
+    with_child
+        .state
+        .lock()
+        .unwrap()
+        .as_mut()
+        .unwrap()
+        .catalog
+        .push(child);
+    let vink = Vink::new(with_child);
+    assert_eq!(
+        vink.save_work_tags(Some(owner()), save(4, None, &[KY_UC, 21]))
+            .await,
+        Err(TagError::Rejected(TagRejection::WrongFacet {
+            tag: tag_id(21),
+            slot: TagFacet::Theme,
+        }))
+    );
+    assert_eq!(vink.store().stored().tags, start);
     let suspended = FactStore::at(4, start);
     suspended.state.lock().unwrap().as_mut().unwrap().standing = Standing::Suspended;
     let vink = Vink::new(suspended);

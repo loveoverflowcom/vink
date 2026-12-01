@@ -199,6 +199,13 @@ fn refused(refusal: TagRefusal, selection: &TagSelection) -> TagError {
         TagRefusal::WrongFacet { tag, slot } => {
             TagError::Rejected(TagRejection::WrongFacet { tag, slot })
         }
+        // Not an author slot (Q16). V1 storage holds no child, so no request reaches this before
+        // #736 stores the tree; the wire keeps `wrong_facet` on `themes` until the author-picker
+        // contract (#738) names the case.
+        TagRefusal::ChildTheme { tag, .. } => TagError::Rejected(TagRejection::WrongFacet {
+            tag,
+            slot: TagFacet::Theme,
+        }),
         TagRefusal::TooManyThemes => TagError::Rejected(TagRejection::TooManyThemes),
         TagRefusal::InvalidFacts | TagRefusal::VersionExhausted => TagError::Internal,
     }

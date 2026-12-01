@@ -5,6 +5,10 @@
 //! touches a revision, its content hash, the publication pointer or the endorsement anchor.
 //! A publication binds a content revision AND a [`MetadataSnapshot`]; only the publication
 //! owner's transaction may move that pair, and public reads project only the bound snapshot.
+//!
+//! Taxonomy V2 (Q05/Q16): the author's slots hold at most one form and up to three distinct
+//! ROOT themes. Child themes, and the parents inferred from them, come from per-revision AI and
+//! Admin sources ([`super::enrichment`]) and never enter [`WorkTags`] or [`MetadataDigest`].
 
 use sha2::{Digest, Sha256};
 
@@ -12,10 +16,11 @@ use super::catalog::{CatalogIntegrity, CatalogTag, TagFacet, TagFacts, TagStatus
 use crate::domain::ids::{PrincipalId, TagId};
 use crate::domain::principal::Standing;
 
-/// Most distinct theme tags on one work, after alias resolution and deduplication. A tag says
-/// what a work is mainly about; three covers "Ký ức / Gia đình" plus one more while keeping each
-/// filter meaningful. Provisional (ADR §CHOICE-01): revisit with pilot data, not by copying the
-/// five of other platforms. The form slot holds at most one tag by type.
+/// Most distinct root themes an author picks for one work, after alias resolution and
+/// deduplication (Q05). A tag says what a work is mainly about; three covers "Ký ức / Gia đình"
+/// plus one more while keeping each filter meaningful. Provisional (ADR §CHOICE-01): revisit with
+/// pilot data, not by copying the five of other platforms. Inferred parents take no slot. The
+/// form slot holds at most one tag by type.
 pub const MAX_THEMES_PER_WORK: usize = 3;
 /// Most raw theme references one request may carry, before deduplication: every allowed theme
 /// twice (once picked through an alias, once directly) is still a choice; more is malformed.
@@ -90,7 +95,7 @@ impl TagSelection {
 }
 
 /// A work's tags as the catalog accepted them: at most one form, at most
-/// [`MAX_THEMES_PER_WORK`] distinct themes in the author's order, no identity in both slots.
+/// [`MAX_THEMES_PER_WORK`] distinct root themes in the author's order, no identity in both slots.
 /// ```compile_fail
 /// use vink_app::domain::taxonomy::WorkTags;
 /// let tags = WorkTags { form: None, themes: Vec::new() };
@@ -233,6 +238,12 @@ pub enum TagRefusal {
         tag: TagId,
         slot: TagFacet,
     },
+    /// A child theme: authors choose root themes only (Q16); AI and Admin attach children to an
+    /// exact revision instead.
+    ChildTheme {
+        tag: TagId,
+        parent: TagId,
+    },
     TooManyThemes,
     /// The facts do not belong to the command. Fail closed; not an author-facing error.
     InvalidFacts,
@@ -255,7 +266,8 @@ pub enum TagOutcome {
 /// metadata row, selected catalog rows) and writes exactly an accepted [`TagWrite`].
 ///
 /// Precedence: missing/foreign work → suspension → stale version → exhausted version → theme
-/// bound → per-tag validity (form, then themes in order).
+/// bound → per-tag validity (form, then themes in order; per tag: unknown → facet → child →
+/// retired).
 /// A stale tab therefore always learns about the conflict before validation against a catalog
 /// that may have changed since it rendered.
 pub fn decide_tag_change(
@@ -300,6 +312,11 @@ pub fn decide_tag_change(
         };
         if tag.facet != slot {
             return Err(TagRefusal::WrongFacet { tag: id, slot });
+        }
+        // No lawful draft holds a child (themes are never re-parented), so there is nothing to
+        // keep: a child is refused wherever it appears.
+        if let Some(parent) = tag.parent {
+            return Err(TagRefusal::ChildTheme { tag: id, parent });
         }
         // A retired tag may stay where it already is (no silent rewrite), never be added.
         match tag.status {
@@ -405,10 +422,11 @@ fn project<'a>(
         .chain(tags.themes.iter().map(|id| (*id, TagFacet::Theme)));
     let mut shown = Vec::with_capacity(tags.themes.len() + 1);
     for (id, slot) in slots {
-        // Catalog rows are never deleted and facets never change: anything else is corruption.
+        // Catalog rows are never deleted, facets never change and themes are never re-parented:
+        // a missing row, another facet or a child in an author slot is corruption.
         let tag = catalog
             .iter()
-            .find(|t| t.id() == id && t.facet() == slot)
+            .find(|t| t.id() == id && t.facet() == slot && t.parent().is_none())
             .ok_or(CatalogIntegrity)?;
         if include_retired || tag.status().is_active() {
             shown.push(tag);
