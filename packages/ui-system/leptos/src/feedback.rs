@@ -655,6 +655,10 @@ pub fn Dialog(
     #[prop(optional, into)] header_action: Option<ViewFn>,
     #[prop(optional)] role: DialogRole,
     #[prop(optional)] focus_title: bool,
+    /// A caller may pass the activation modality when a route transition separates the
+    /// trigger from the dialog. None preserves the primitive's focus-visible fallback.
+    #[prop(optional, into)]
+    open_with_pointer: Option<Signal<Option<bool>>>,
     #[prop(optional)] kind: DialogKind,
     #[prop(optional)] dismiss: DismissPolicy,
     #[prop(into)] on_dismiss: Callback<DismissReason>,
@@ -662,6 +666,8 @@ pub fn Dialog(
     #[prop(optional, into)] secondary_actions: Option<ViewFn>,
     #[prop(optional)] children: Option<Children>,
 ) -> impl IntoView {
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = open_with_pointer;
     let node = NodeRef::<leptos::html::Dialog>::new();
     let open_modality = RwSignal::new(None::<&'static str>);
     let title_id = format!("{id}-title");
@@ -676,9 +682,14 @@ pub fn Dialog(
             let Some(el) = node.get() else { return };
             if want && !el.open() {
                 let active = document().active_element();
-                let keyboard = active
-                    .as_ref()
-                    .is_some_and(|e| e.matches(":focus-visible").unwrap_or(false));
+                let keyboard = open_with_pointer
+                    .and_then(|value| value.get_untracked())
+                    .map(|pointer| !pointer)
+                    .unwrap_or_else(|| {
+                        active
+                            .as_ref()
+                            .is_some_and(|e| e.matches(":focus-visible").unwrap_or(false))
+                    });
                 open_modality.set(Some(if keyboard { "keyboard" } else { "pointer" }));
                 returned.set_value(
                     active.and_then(|e| e.dyn_into::<leptos::web_sys::HtmlElement>().ok()),

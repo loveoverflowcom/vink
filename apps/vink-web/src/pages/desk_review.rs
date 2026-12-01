@@ -167,10 +167,12 @@ pub(super) fn ReviewTrigger(
     work_id: String,
     title: Signal<String>,
     open: Callback<ReviewTarget>,
+    review_pointer: RwSignal<Option<bool>>,
 ) -> impl IntoView {
     let target = StoredValue::new(ReviewTarget::work(work_id.clone()));
     view! {
-        <div class="vk-desk-review-action">
+        <div class="vk-desk-review-action" on:pointerdown=move |_| review_pointer.set(Some(true))
+            on:keydown=move |event| { if matches!(event.key().as_str(), "Enter" | " ") { review_pointer.set(Some(false)); } }>
             <Button
                 id=trigger_id(&work_id)
                 variant=ButtonVariant::Text
@@ -224,7 +226,10 @@ pub(super) fn ExactDeskDecision(session: Session) -> impl IntoView {
 }
 
 #[component]
-pub(super) fn DeskReview(session: Session) -> impl IntoView {
+pub(super) fn DeskReview(
+    session: Session,
+    review_pointer: RwSignal<Option<bool>>,
+) -> impl IntoView {
     let target = use_review_target();
     let open = Signal::derive(move || target.with(Option::is_some));
     #[cfg(feature = "browser")]
@@ -233,6 +238,7 @@ pub(super) fn DeskReview(session: Session) -> impl IntoView {
         #[cfg(feature = "browser")]
         let navigate = leptos_router::hooks::use_navigate();
         move |()| {
+            review_pointer.set(None);
             #[cfg(feature = "browser")]
             {
                 if closing.get_value() {
@@ -278,6 +284,7 @@ pub(super) fn DeskReview(session: Session) -> impl IntoView {
 
     view! {
         <Dialog id="desk-review" open title="Kết quả kiểm duyệt" kind=DialogKind::Sheet focus_title=true
+            open_with_pointer=review_pointer
             on_dismiss=move |_| close.run(())
             header_action=move || view! {
                 <IconButton id="desk-review-close" label="Đóng chi tiết kiểm duyệt" icon=IconName::Close
