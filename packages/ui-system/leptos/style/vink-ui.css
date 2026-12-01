@@ -1885,7 +1885,10 @@ a.vk-ui-byline__identity:focus-visible {
   left: 8px;
   top: 8px;
   z-index: 120;
-  max-inline-size: min(20rem, calc(100vw - 16px));
+  inline-size: min(20rem, calc(100vw - 16px));
+  box-sizing: border-box;
+  max-block-size: calc(100vh - 16px);
+  overflow-y: auto;
   padding: var(--vk-space-2) var(--vk-space-3);
   border-radius: var(--vk-radius-sm);
   background: var(--vk-inverse-surface);

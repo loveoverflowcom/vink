@@ -509,9 +509,9 @@ object VinkCatalog {
         CatalogEntry(
             id = "composition.discovery-reputation",
             family = "composition",
-            label = "Khám phá và Điểm Vink — Mẫu",
-            summary = "Search, xếp hạng tác giả và Điểm Vink hồ sơ theo LayoutSpec R1.",
-            scenarios = listOf(Scenario("default", "Ba bảng tác giả"), Scenario("search", "Search ba phạm vi và lỗi nhóm"), Scenario("board-states", "Trạng thái đọc bảng"), Scenario("profile", "Điểm Vink và Thử lại trên hồ sơ")),
+            label = "Khám phá và Ấn — Mẫu",
+            summary = "Search, xếp hạng tác giả và Ấn hồ sơ theo LayoutSpec R1.",
+            scenarios = listOf(Scenario("default", "Ba bảng tác giả"), Scenario("search", "Search ba phạm vi và lỗi nhóm"), Scenario("board-states", "Trạng thái đọc bảng"), Scenario("profile", "Ấn và Thử lại trên hồ sơ")),
             leptos = "implemented-unverified",
             cmp = "unsupported",
         ),

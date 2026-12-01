@@ -226,6 +226,10 @@ cứu lịch sử của `USER-11@r1`. [Đặc tả, truy vết Q01–Q25 và dis
 - [O-13@r2](proposals/hashtags/O-13.r2.toml) ghi disposition: không còn trần hashtag.
 - [PRODUCT-DECISIONS-20261110-CHOICE-04@r2](proposals/hashtags/PRODUCT-DECISIONS-20261110-CHOICE-04.r2.toml) rút grammar hashtag.
 
+## Tên Ấn
+
+Chủ sản phẩm chọn tên Ấn và trợ giúp ngữ cảnh ngày 30/11/2026 trong [#720](https://github.com/loveoverflowcom/vink/issues/720). [VDR-REPUTATION-NAMING@r1](proposals/reputation/VDR-REPUTATION-NAMING.r1.toml) ghi delta này ở `PENDING`, chưa có signoff đúng revision/digest. Revision nghiệp vụ đã ký vẫn giữ hiệu lực.
+
 ## Quyền tác giả và giới hạn kiểm duyệt
 
 [#690](https://github.com/loveoverflowcom/vink/issues/690) ghi lời chủ sản phẩm ngày 30/11/2026: kiểm duyệt

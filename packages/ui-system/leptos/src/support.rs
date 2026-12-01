@@ -13,12 +13,15 @@ pub fn PlainTooltip(
     #[prop(into)] id: String,
     #[prop(into)] text: Signal<String>,
     children: Children,
+    #[prop(optional)] touch_disclosure: bool,
 ) -> impl IntoView {
     let hovered = RwSignal::new(false);
     let focused = RwSignal::new(false);
+    let touched = RwSignal::new(false);
     let dismissed = RwSignal::new(false);
     let positioned = RwSignal::new(false);
-    let visible = Memo::new(move |_| (hovered.get() || focused.get()) && !dismissed.get());
+    let visible =
+        Memo::new(move |_| (hovered.get() || focused.get() || touched.get()) && !dismissed.get());
     let anchor = NodeRef::<leptos::html::Span>::new();
     let tip = NodeRef::<leptos::html::Span>::new();
     let show = move || {
@@ -40,6 +43,23 @@ pub fn PlainTooltip(
         // Keyboard focus may scroll its target into view. Keep that tooltip anchored rather
         // than dismissing it immediately after focus; never revive one dismissed by Escape.
         // Pointer-only tooltips still close when the viewport moves.
+        use web_sys::wasm_bindgen::JsCast;
+        let outside = window_event_listener(leptos::ev::pointerdown, move |event| {
+            if touch_disclosure && touched.get_untracked() {
+                let inside = event
+                    .target()
+                    .and_then(|target| target.dyn_into::<web_sys::Node>().ok())
+                    .is_some_and(|target| {
+                        anchor
+                            .get_untracked()
+                            .is_some_and(|anchor| anchor.contains(Some(&target)))
+                    });
+                if !inside {
+                    touched.set(false);
+                    dismissed.set(true);
+                }
+            }
+        });
         let resize = window_event_listener(leptos::ev::resize, move |_| dismissed.set(true));
         let scroll = window_event_listener(leptos::ev::scroll, move |_| {
             if focused.get_untracked() && !dismissed.get_untracked() {
@@ -53,18 +73,26 @@ pub fn PlainTooltip(
             }
         });
         on_cleanup(move || {
+            outside.remove();
             resize.remove();
             scroll.remove();
         });
     }
     view! {
         <span class="vk-ui-plain-tooltip" node_ref=anchor
+            on:pointerdown=move |event| {
+                if touch_disclosure && event.pointer_type() == "touch" {
+                    touched.set(true);
+                    show();
+                }
+            }
             on:mouseenter=move |_| { hovered.set(true); show(); }
             on:mouseleave=move |_| hovered.set(false)
             on:focusin=move |_| { focused.set(true); show(); }
             on:focusout=move |_| focused.set(false)
             on:keydown=move |event| {
                 if event.key() == "Escape" && visible.get_untracked() {
+                    touched.set(false);
                     dismissed.set(true);
                     event.prevent_default();
                     event.stop_propagation();
@@ -99,16 +127,16 @@ fn place_tooltip(anchor: NodeRef<leptos::html::Span>, tip: NodeRef<leptos::html:
         let x = (rect.left() + (rect.width() - size.width()) / 2.0)
             .max(8.0)
             .min((width - size.width() - 8.0).max(8.0));
-        let above =
-            rect.bottom() + size.height() + 8.0 > height && rect.top() >= size.height() + 8.0;
+        let above = rect.bottom() + size.height() > height && rect.top() >= size.height() + 8.0;
         let y = if above {
-            rect.top() - size.height() - 8.0
+            rect.top() - size.height()
         } else {
-            rect.bottom() + 8.0
+            rect.bottom()
         };
         let style = web_sys::HtmlElement::style(&tip);
         let _ = style.set_property("left", &format!("{x}px"));
-        let _ = style.set_property("top", &format!("{}px", y.max(8.0)));
+        let y = y.max(8.0).min((height - size.height() - 8.0).max(8.0));
+        let _ = style.set_property("top", &format!("{y}px"));
         let _ = tip.set_attribute("data-side", if above { "above" } else { "below" });
     }
 }
@@ -125,6 +153,7 @@ pub fn TooltipIconButton(
     #[prop(optional, into)] state: Signal<ActionState>,
     #[prop(optional, into)] pressed: Option<Signal<bool>>,
     #[prop(optional, into)] on_press: Option<Callback<()>>,
+    #[prop(optional)] touch_disclosure: bool,
 ) -> impl IntoView {
     let tip_id = format!("{id}-tooltip");
     let text = tooltip.unwrap_or_else(|| label.clone());
@@ -139,7 +168,7 @@ pub fn TooltipIconButton(
     button.pressed = pressed;
     button.on_press = on_press;
     view! {
-        <PlainTooltip id=tip_id.clone() text=Signal::stored(text)>
+        <PlainTooltip id=tip_id.clone() text=Signal::stored(text) touch_disclosure=touch_disclosure>
             {IconButton(button)}
         </PlainTooltip>
     }

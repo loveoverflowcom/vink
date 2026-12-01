@@ -6,7 +6,7 @@ import { authorFixtureSql } from './author-fixtures.mjs';
 import { recordTransport } from './web-request-ledger.mjs';
 
 const rows = "document.querySelectorAll('.vk-rep-board ol > li').length";
-const score = '#profile-vink-score';
+const score = '#profile-an';
 const value = "document.querySelector('.vk-rep-score__value')?.textContent";
 const profileReady = "document.querySelector('#author-works-heading')";
 const ranking = '/?mode=ranking';
@@ -22,12 +22,16 @@ async function responsive(page, args, label) {
     await page.eval(
       `document.documentElement.dataset.theme='${theme}'; document.documentElement.dataset.text='${scale}';`,
     );
-    const target = label === 'growth' ? '.vk-rep-board li' : '#profile-vink-score';
+    const target = label === 'growth' ? '.vk-rep-board li' : '#profile-an';
     await page.eval(
       `document.querySelector('${target}').scrollIntoView({block:'start'}); document.fonts.ready`,
     );
     if (!(await page.eval('document.documentElement.scrollWidth <= innerWidth + 1'))) {
       throw new Error('horizontal overflow ' + [label, width, theme, scale].join('/'));
+    }
+    if (label === 'profile') {
+      const fit = await page.eval(`(() => { const value = document.querySelector('.vk-rep-score__value'); const card = document.querySelector('#profile-an'); const range = document.createRange(); range.selectNodeContents(value); const rects = [...range.getClientRects()]; const cardRect = card.getBoundingClientRect(); return rects.length === 1 && rects[0].left >= cardRect.left && rects[0].right <= cardRect.right; })()`);
+      if (!fit) throw new Error('profile value wraps or overflows ' + [width, theme, scale].join('/'));
     }
     const { data } = await page.send('Page.captureScreenshot', {
       format: 'png',
@@ -145,7 +149,7 @@ function inspectRanking(growth, week, wide) {
         : style(header).display === 'none' && style(label).position === 'static') &&
       sample.every(row => {
         const values = [...row.querySelectorAll('dd')];
-        return row.querySelector('dt').textContent === 'Điểm Vink' && values.length === columns.length &&
+        return row.querySelector('dt').textContent === 'Ấn' && values.length === columns.length &&
           values.every((value, index) => style(value).fontVariantNumeric === 'tabular-nums' &&
             (!wide || near(rect(value).right, rect(columns[index]).right) && style(value).textAlign === 'end'));
       }),
@@ -267,7 +271,7 @@ export async function reputation(page, { args, check }) {
       nodes.some(node => node.role?.value === 'list'), 'ranking rows retain native list semantics');
     const { nodeId: termId } = await page.send('DOM.querySelector', { nodeId, selector: '.vk-rep-board__values dt' });
     const { nodes: termNodes } = await page.send('Accessibility.getPartialAXTree', { nodeId: termId });
-    check(termNodes.some(node => !node.ignored && node.name?.value === 'Điểm Vink'),
+    check(termNodes.some(node => !node.ignored && node.name?.value === 'Ấn'),
       'visually hidden desktop term stays exposed to assistive technology');
     await rankingVisuals(page, args, check, 'rating');
     await assertRankingKeyboard(page, check);
@@ -321,12 +325,50 @@ export async function reputation(page, { args, check }) {
       reads('profile').every((r) => r.path.endsWith('/authors/rep-1')),
       'alias resolves before score read',
     );
-    await page.eval("document.querySelector('#profile-vink-score summary').focus()");
-    await page.key('Enter');
-    check(
-      await page.eval("document.querySelector('#profile-vink-score details').open"),
-      'keyboard opens score explanation',
-    );
+    const help = '#profile-an-help';
+    const tooltip = '#profile-an-help-tooltip';
+    await page.eval(`document.querySelector('${help}').scrollIntoView({block:'center'})`);
+    const origin = await page.eval('({url:location.href, x:scrollX, y:scrollY})');
+    const point = await page.eval(`(() => { const r = document.querySelector('${help}').getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2,id:1}; })()`);
+    await page.send('Emulation.setTouchEmulationEnabled', {enabled:true, maxTouchPoints:1});
+    await page.send('Input.dispatchTouchEvent', {type:'touchStart', touchPoints:[point]});
+    await page.send('Input.dispatchTouchEvent', {type:'touchEnd', touchPoints:[]});
+    await page.waitFor(`!document.querySelector('${tooltip}').hidden && getComputedStyle(document.querySelector('${tooltip}')).visibility === 'visible'`, 'touch opens Ấn help');
+    check(await page.eval(`location.href === ${JSON.stringify(origin.url)} && scrollX === ${origin.x} && scrollY === ${origin.y}`), 'help tap preserves URL and scroll');
+    const outside = await page.eval(`(() => { const r = document.querySelector('#profile-score-heading').getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2,id:1}; })()`);
+    await page.send('Input.dispatchTouchEvent', {type:'touchStart', touchPoints:[outside]});
+    await page.send('Input.dispatchTouchEvent', {type:'touchEnd', touchPoints:[]});
+    await page.waitFor(`document.querySelector('${tooltip}').hidden`, 'outside non-focusable text dismisses help');
+    await page.send('Emulation.setTouchEmulationEnabled', {enabled:false});
+    await page.eval(`document.querySelector('${help}').focus()`);
+    await page.waitFor(`!document.querySelector('${tooltip}').hidden`, 'keyboard focus opens help');
+    await page.key('Escape');
+    check(await page.eval(`document.querySelector('${tooltip}').hidden && document.activeElement === document.querySelector('${help}')`), 'Escape closes help without moving focus');
+    await page.eval('document.activeElement.blur()');
+    await page.send('Input.dispatchMouseEvent', {type:'mouseMoved', x:1, y:1});
+    const mouse = await page.eval(`(() => { const r = document.querySelector('${help}').getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2}; })()`);
+    await page.send('Input.dispatchMouseEvent', {type:'mouseMoved', ...mouse});
+    await page.waitFor(`!document.querySelector('${tooltip}').hidden && getComputedStyle(document.querySelector('${tooltip}')).visibility === 'visible'`, 'pointer opens help');
+    const tipPoint = await page.eval(`(() => { const r = document.querySelector('${tooltip}').getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2}; })()`);
+    await page.send('Input.dispatchMouseEvent', {type:'mouseMoved', ...tipPoint});
+    check(await page.eval(`!document.querySelector('${tooltip}').hidden`), 'pointer can enter tooltip');
+    await page.send('Input.dispatchMouseEvent', {type:'mouseMoved', x:1, y:1});
+    await page.viewport(320, 320);
+    await page.eval(`document.documentElement.dataset.text='200'; document.querySelector('${help}').scrollIntoView({block:'end'}); document.fonts.ready`);
+    await page.eval(`document.activeElement.blur(); new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
+    await page.eval(`document.querySelector('${help}').focus()`);
+    await page.waitFor(`!document.querySelector('${tooltip}').hidden && getComputedStyle(document.querySelector('${tooltip}')).visibility === 'visible'`, 'short viewport help positioned');
+    const geometry = await page.eval(`(() => { const t = document.querySelector('${tooltip}'), r = t.getBoundingClientRect(), h = document.querySelector('${help}').getBoundingClientRect(), l = document.querySelector('#profile-an .vk-rep-score__ranking').getBoundingClientRect(); const intersects = (a,b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top; return {fit:r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && t.scrollHeight <= t.clientHeight + 1, clear:!intersects(r,h) && !intersects(r,l), rect:{left:r.left,top:r.top,right:r.right,bottom:r.bottom}, scrollHeight:t.scrollHeight,clientHeight:t.clientHeight}; })()`);
+    const {data: tipCapture} = await page.send('Page.captureScreenshot', {format:'png', captureBeyondViewport:false});
+    writeFileSync(join(dirname(args.state), 'rep-profile-help-320-200-short.png'), Buffer.from(tipCapture, 'base64'));
+    check(geometry.fit, 'whole tooltip and its content fit short 320px viewport at 200%: ' + JSON.stringify(geometry));
+    check(geometry.clear, 'tooltip does not cover help or ranking link at short viewport: ' + JSON.stringify(geometry));
+    await page.viewport(1280, 800);
+    await page.eval('delete document.documentElement.dataset.text');
+    await page.click('#profile-an .vk-rep-score__ranking');
+    await page.waitFor(`location.search.includes('ranking') && ${rows} >= 20`, 'ranking link navigates independently');
+    await page.goto(base + '/@rep-1');
+    await page.waitFor(value + " === '1.010'", 'return to profile');
     await responsive(page, args, 'profile');
     await page.goto(base + '/@rep-105');
     await page.waitFor(value + " === '1.000'", 'real confirmed baseline');
@@ -334,12 +376,12 @@ export async function reputation(page, { args, check }) {
     await page.goto(base + '/@rep-1');
     await page.waitFor(
       profileReady +
-        " && document.querySelector('#profile-vink-score button') && !document.querySelector('.vk-rep-score__value')",
+        " && document.querySelector('#profile-an button:not(#profile-an-help)') && !document.querySelector('.vk-rep-score__value')",
       'network failure leaves independent retry',
     );
     await page.send('Network.setBlockedURLs', { urls: [] });
     phase = 'retry';
-    await page.click(score + ' button');
+    await page.click(score + ' button:not(#profile-an-help)');
     await page.waitFor(value + " === '1.010'", 'score-only retry succeeds');
     check(
       reads('retry').length === 1 &&
@@ -352,16 +394,16 @@ export async function reputation(page, { args, check }) {
     await page.send('Network.setBlockedURLs', { urls: [base + '/api/v1/reputation/authors/rep-1'] });
     await page.reload();
     await page.waitFor(
-      "document.querySelector('#profile-vink-score button')",
+      "document.querySelector('#profile-an button:not(#profile-an-help)')",
       'retry available on second failure',
     );
     await page.send('Network.setBlockedURLs', { urls: [] });
     authorFixtureSql(
       "INSERT INTO principal_suspensions(id,principal_id,reason) VALUES(gen_random_uuid(),md5('vink-678-1')::uuid,'scratch standing')",
     );
-    await page.click(score + ' button');
+    await page.click(score + ' button:not(#profile-an-help)');
     await page.waitFor(
-      profileReady + " && !document.querySelector('#profile-vink-score')",
+      profileReady + " && !document.querySelector('#profile-an')",
       'terminal retry hides score with profile intact',
     );
 
@@ -386,7 +428,7 @@ export async function reputation(page, { args, check }) {
     await fill(page, '#password-register-password', 'Vink-678-scratch-only!');
     await page.click('#password-register-submit');
     await page.waitFor("document.querySelector('#pen-name')", 'native identity approved enrollment');
-    await fill(page, '#pen-name', 'Độc giả Điểm Vink');
+    await fill(page, '#pen-name', 'Độc giả Ấn');
     await page.click('#pen-name-save');
     await page.waitFor(STANDING + " === 'active'", 'authenticated member');
     // Registration and suspension invalidate open snapshots. Wait for the real
@@ -423,7 +465,7 @@ export async function reputation(page, { args, check }) {
       'browser errors',
       page.errors,
       await page.eval(
-        "({url:location.pathname,hydrated:document.documentElement.dataset.hydrated,board:document.querySelector('.vk-rep-board')?.innerText.slice(0,240),profile:document.querySelector('#profile-vink-score')?.innerText.slice(0,240)})",
+        "({url:location.pathname,hydrated:document.documentElement.dataset.hydrated,board:document.querySelector('.vk-rep-board')?.innerText.slice(0,240),profile:document.querySelector('#profile-an')?.innerText.slice(0,240)})",
       ),
     );
     throw error;

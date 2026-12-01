@@ -20,9 +20,9 @@ The [proposed Social Graph contract r1](social-graph.md) defines public, own and
 
 The [proposed Notifications v1 contract](notifications.md) (`NOT_IMPLEMENTED`, #345) defines the shared inter-service envelope/receipt/ACK semantics, gateway badge/inbox/`Seen`/`Read`/private decision-detail semantics, and the proposed public paginated **Thấm** list for #346–#348 and non-Web consumers (`P-14A`).
 
-## Điểm Vink · API đọc
+## Ấn · API đọc
 
-Điểm hiện hành theo handle và các bảng Rating/Growth theo kỳ dùng hợp đồng riêng. [Điểm Vink v1](reputation.md)
+Điểm hiện hành theo handle và các bảng Rating/Growth theo kỳ dùng hợp đồng riêng. [Ấn v1](reputation.md)
 
 ## Lưu bài · API riêng
 

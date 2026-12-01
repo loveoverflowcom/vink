@@ -1669,13 +1669,19 @@ html:has(.vk-discovery:not(.vk-discovery--tag), .vk-desk--index, .vk-me) { scrol
   border-radius: var(--vk-radius-lg);
   background: var(--vk-surface-container-low);
   display: grid;
-  gap: var(--vk-space-2);
-  justify-items: start;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--vk-space-3);
 }
-.vk-rep-score__heading {
-  display: flex; flex-wrap: wrap; align-items: center; gap: var(--vk-space-3); margin: 0;
+.vk-rep-score__content { min-inline-size: 0; }
+.vk-rep-score__heading { display: flex; align-items: center; gap: var(--vk-space-1); }
+.vk-rep-score__heading h2 { margin: 0; }
+.vk-rep-score__value { font-size: var(--vk-type-headline-size); white-space: nowrap; }
+.vk-rep-score__ranking { align-self: center; }
+@media (max-width: 390px) {
+  .vk-rep-score { grid-template-columns: auto minmax(0, 1fr); }
+  .vk-rep-score__ranking { grid-column: 2; }
 }
-.vk-rep-score__value { font-size: var(--vk-type-display-size); }
 .vk-rep-sentinel { block-size: 1px; }
 .vk-search-scopes a {
   min-inline-size: 0;

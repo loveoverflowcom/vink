@@ -221,7 +221,7 @@ biên dịch manifest này. Chạy một harness:
 | Xuất bản, kiểm duyệt | [publication core](../domains/publication/core.md), [runtime](../domains/publication/implementation.md), [state read](../domains/publication/state-read.md), [author Web](../domains/publication/author-web.md), [moderation core](../domains/moderation/core.md), [moderation runtime](../domains/moderation/implementation.md) |
 | Quyết định sản phẩm 10/11 | [registry](../decisions/product-decision-coverage.md), [rollout kho quyết định](../decisions/registry-coverage.md) |
 | Auth | [Auth Web](../domains/accounts/web-authentication.md), [auth operations](../domains/accounts/authentication-operations.md), [action inventory](../domains/accounts/authentication-actions.md) |
-| Điểm Vink | [registry](../domains/reputation/implementation.md), [SR-01](../domains/reputation/scoring-research.md) |
+| Ấn | [registry](../domains/reputation/implementation.md), [SR-01](../domains/reputation/scoring-research.md) |
 | Social, lưu bài, lượt xem, thông báo | [social graph](../domains/social-graph/implementation.md), [saved works](../domains/saved-works/implementation.md), [work views](../domains/work-views/implementation.md), [notifications](../domains/notifications/implementation.md) |
 | Web và UI | [edge frontend](edge-frontend-implementation.md), [Web/Preview boundary](web-preview-boundary.md), [web semantics](web-semantics.md), [refresh](product-web-refresh.md), [Tailwind](tailwind-web-foundation.md), [expressions](../domains/expressions/implementation.md), [UI system](../../packages/ui-system/README.md) |
 | Triển khai | [production runbook](../../infra/production/README.md), [Cloudflare edge](../../infra/production/cloudflare-edge.md), [test host](../../infra/test/README.md) |

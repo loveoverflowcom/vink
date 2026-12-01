@@ -3,8 +3,7 @@ use leptos::prelude::*;
 use vink_patterns::{Author, AuthorIdentity, ProfileLink, WorkCard};
 use vink_ui::{
     AvatarSize, Button, ButtonVariant, ExpressiveShape, Heading, HeadingLevel, Icon, IconName,
-    LoadingIndicator, SearchField, SearchVariant, ShapeMark, SupportingDetails, TooltipIconButton,
-    TypeRole,
+    LoadingIndicator, SearchField, SearchVariant, ShapeMark, TooltipIconButton, TypeRole,
 };
 
 const ENTRY: &str = "composition.discovery-reputation";
@@ -156,7 +155,7 @@ fn board_rows(board: Board) -> impl IntoView {
         <div class="vk-rep-board" data-growth=growth_board.then_some("true")>
             <div class="vk-rep-board__header" aria-hidden="true">
                 <span>"Hạng · Tác giả"</span>
-                <span>"Điểm Vink"</span>
+                <span>"Ấn"</span>
                 {growth_board.then(|| view! { <span>"Tăng trưởng"</span> })}
             </div>
             <ol class="vk-rep-board__list" role="list" aria-label="Xếp hạng tác giả">
@@ -166,7 +165,7 @@ fn board_rows(board: Board) -> impl IntoView {
                             <span class="vk-rep-board__rank"><span class="vk-ui-visually-hidden">"Hạng "</span>{index+1}</span>
                             <AuthorIdentity author=author(name, handle) size=AvatarSize::Medium />
                             <dl class="vk-rep-board__values">
-                                <div><dt>"Điểm Vink"</dt><dd>{score}</dd></div>
+                                <div><dt>"Ấn"</dt><dd>{score}</dd></div>
                                 {growth_board.then(|| view! {
                                     <div><dt>"Tăng trưởng"</dt><dd class="vk-rep-growth"><Icon name=IconName::TrendingUp />{growth}</dd></div>
                                 })}
@@ -217,19 +216,19 @@ fn ProfileFixture() -> impl IntoView {
             <Button variant=ButtonVariant::Tonal on_press=move |_| terminal.set(true)>"Khối ẩn"</Button>
         </div>
         <Show when=move || !terminal.get()>
-            <section class="vk-rep-preview__section" id="rep-fixture-score" aria-label="Điểm Vink">
+            <section class="vk-rep-preview__section" id="rep-fixture-score" aria-label="Ấn">
                 <div class="vk-rep-preview__choices">
                     <ShapeMark shape=ExpressiveShape::Cookie icon=IconName::PenFlight glyph=true />
-                    <Heading level=HeadingLevel::H2 role=TypeRole::Title>"Điểm Vink"</Heading>
+                    <Heading level=HeadingLevel::H2 role=TypeRole::Title>"Ấn"</Heading>
                     {move || score.get().map(|value| view! { <strong>{value}</strong> })}
                 </div>
                 <Show when=move || score.get().is_none()>
                     <p role="alert">"Chưa tải được điểm lúc này."</p>
                     <Button variant=ButtonVariant::Tonal on_press=move |_| score.set(Some("1.287"))>"Thử lại"</Button>
                 </Show>
-                <SupportingDetails id="rep-fixture-score-details" summary="Điểm Vink là gì">
-                    "Điểm ghi nhận của cộng đồng dành cho tác giả, bắt đầu từ 1.000."
-                </SupportingDetails>
+                <TooltipIconButton id="rep-fixture-an-help" icon=IconName::Info label="Giới thiệu về Ấn"
+                    tooltip="Ấn ghi nhận Thấm trên tác phẩm và Ưng trên nhận xét. Khởi đầu: 1.000."
+                    touch_disclosure=true />
             </section>
         </Show>
         <section class="vk-rep-preview__section" aria-label="Tác phẩm công khai">

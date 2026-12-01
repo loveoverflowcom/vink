@@ -14,7 +14,7 @@ Mỗi thư mục tập hợp đặc tả, thiết kế và bằng chứng triể
 | [Thông báo](notifications/) | [notifications](../decisions/proposals/notifications/) |
 | [Đọc công khai](public-reading/) | [public-read](../decisions/proposals/public-read/) |
 | [Xuất bản](publication/) | [publication](../decisions/proposals/publication/) |
-| [Điểm Vink](reputation/) | [reputation](../decisions/proposals/reputation/) |
+| [Ấn](reputation/) | [reputation](../decisions/proposals/reputation/) |
 | [Lưu bài](saved-works/) | [saved-works](../decisions/proposals/saved-works/) |
 | [Hồ sơ và Theo dõi](social-graph/) | [social-graph](../decisions/proposals/social-graph/) |
 | [Lượt xem](work-views/) | [work-views](../decisions/proposals/work-views/) |
