@@ -52,6 +52,9 @@ function publish(author, count, prefix) {
   authorFixtureSql(`BEGIN;
     INSERT INTO tags(id,facet,label,slug,status) VALUES (${literal(form)},'form',${literal(label)},${literal(slug)},'active');
     INSERT INTO tag_names(slug,tag_id,kind) VALUES (${literal(slug)},${literal(form)},'canonical');
+    UPDATE tag_catalog SET version = version + 1;
+    INSERT INTO tag_catalog_changes(catalog_version,operation,tag_id,slug,changed,authority)
+    SELECT version,'create',${literal(form)},${literal(slug)},true,'operator' FROM tag_catalog;
     ${sql.join('\n')}
     COMMIT;`);
   return ids;
