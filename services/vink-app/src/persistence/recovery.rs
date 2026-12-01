@@ -12,6 +12,11 @@
 //!   whose WAL replay end the operator attests with its LSN.
 //!
 //! Without either, the fence stays closed.
+//!
+//! A database that already held data when migration `20261216000000` created the fence starts
+//! closed too, with no fence history at all. Its first opening is `live`: the operator (or the
+//! release controller migrating the serving database) attests that this is the database in
+//! service, not a restored copy. A database with any fence history never accepts that evidence.
 
 use std::collections::{HashMap, HashSet};
 
@@ -916,6 +921,58 @@ pub async fn open(pool: &PgPool, evidence: Evidence, note: &str) -> Result<(), R
     audit(&mut tx, "opened", Some(label), note, &detail, current).await?;
     tx.commit().await.map_err(classify)?;
     Ok(())
+}
+
+/// First opening of the database in service after the fence migration left it closed because
+/// it already held data. Refused once the database has any fence history: every restored copy
+/// of an opened database carries that history and needs `reapplied` or `physical` evidence.
+/// Returns `false` when the fence is already open here, so a release can repeat it.
+pub async fn open_live(pool: &PgPool, note: &str) -> Result<bool, RecoveryError> {
+    check_note(note)?;
+    let mut tx = pool.begin().await.map_err(classify)?;
+    lock_recovery(&mut tx).await?;
+    require_current(&mut tx).await?;
+    let current = binding(&mut tx).await?;
+    match row(&mut tx, true).await? {
+        Some(row) if row.sealed && row.state == "open" && row.binding == current => {
+            return Ok(false);
+        }
+        Some(_) => {
+            return Err(refused(
+                "live evidence only opens a database whose fence was never issued; use `reapplied` or `physical`",
+            ));
+        }
+        None => {}
+    }
+    let history: bool =
+        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM app_recovery_fence_changes)")
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(classify)?;
+    if history {
+        return Err(refused(
+            "this database has fence history, so it may be a restored copy; use `reapplied` or `physical`",
+        ));
+    }
+    let detail: serde_json::Value = sqlx::query_scalar(
+        "SELECT jsonb_build_object('database', current_database(), 'wal_lsn', pg_current_wal_lsn()::text)",
+    )
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(classify)?;
+    sqlx::query(
+        "INSERT INTO app_recovery_fence (state, system_identifier, timeline_id, evidence, detail)
+         VALUES ('open', $1, $2, 'live', $3)",
+    )
+    .bind(current.system_identifier)
+    .bind(current.timeline_id)
+    .bind(&detail)
+    .execute(&mut *tx)
+    .await
+    .map_err(classify)?;
+    audit(&mut tx, "opened", Some("live"), note, &detail, current).await?;
+    tx.commit().await.map_err(classify)?;
+    Ok(true)
 }
 
 #[cfg(test)]

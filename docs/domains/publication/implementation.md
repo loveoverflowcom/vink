@@ -59,8 +59,8 @@ rào trong App. Bản sao trước commit không được phục vụ cho tới 
 Migration 20261216000000 thêm `app_recovery_fence`. Dòng `open` gắn với system identifier và
 WAL timeline. PITR sinh timeline mới, cluster mới có system identifier mới. Hai luồng backup do
 repo quản lý loại dữ liệu bảng này khỏi dump App. Migrate chỉ tự mở DB mới chưa có tác phẩm,
-binding tài khoản hay receipt xóa tài khoản. DB đã có dữ liệu cần bằng chứng độc lập trước lần mở
-đầu tiên. App báo điều kiện phục vụ qua readiness và chỉ cấp kết nối nghiệp vụ khi đọc được schema
+binding tài khoản hay receipt xóa tài khoản. DB đang phục vụ đã có dữ liệu mở một lần bằng bằng
+chứng `live` khi controller phát hành migrate chính DB đó. App báo điều kiện phục vụ qua readiness và chỉ cấp kết nối nghiệp vụ khi đọc được schema
 hiện hành cùng hàng rào mở. Worker có thể chờ DB phục hồi và kiểm tra điều kiện trên mỗi kết nối.
 
 Mỗi lần mở lại ghi vào `app_recovery_fence_changes`.
@@ -68,6 +68,7 @@ Mỗi lần mở lại ghi vào `app_recovery_fence_changes`.
 | Bằng chứng | Lệnh | Điều kiện kiểm bằng máy |
 | --- | --- | --- |
 | `reapplied` | `vink-app recovery export <file>` trên nguồn đang mở, sau khi dừng App và worker nguồn. Chạy `recovery reapply <file> <ghi chú>` rồi `recovery open reapplied <ghi chú>` trên bản sao. | Nguồn có hàng rào mở khi xuất. Export phải chứa đầy đủ định danh và kết quả của từng receipt bản sao đã có. Áp lại giữ generation và phân loại ẩn của nguồn. Trang thay thế chỉ được giữ khi con trỏ khớp chính xác. Bản sao thiếu căn cứ cho trang thay thế hoặc trạng thái Removed kế thừa giữ đóng. Bản sao chỉ có marker hoàn tất sau cả lượt áp lại. |
+| `live` | `vink-app migrate --open-live <ghi chú>` do `origin.sh`/`maintenance.py` chạy khi migrate DB đang phục vụ, hoặc `recovery open live <ghi chú>`. | Schema hiện hành, chưa có dòng hàng rào và `app_recovery_fence_changes` rỗng. Hàng rào đã mở thì lệnh không đổi gì. DB đã có lịch sử hàng rào, kể cả bản restore của DB từng mở, bị từ chối. |
 | `physical` | `vink-app recovery open physical <LSN yêu cầu> <ghi chú>` trên bản sao vừa promote. Lấy mốc yêu cầu từ hồ sơ recovery được bảo toàn ngoài bản sao. | Cùng system identifier, timeline mới và `pg_last_wal_replay_lsn()` quan sát được đạt mốc yêu cầu. WAL mới ghi sau promote không tính vào mốc replay. |
 
 Với export, người vận hành chịu trách nhiệm chọn nguồn có thẩm quyền và dừng toàn bộ writer trước
@@ -81,7 +82,8 @@ PostgreSQL gán với XID đầy đủ lúc cấp phép, kể cả khi cluster v
 lý `CREATE DATABASE … TEMPLATE` giữ `xmin` và chỉ dùng cho rollback bảo trì khi writer vẫn dừng.
 Khi XID cấp phép đã cũ hơn nửa chu kỳ 32 bit, App giữ cổng đóng để tránh nhầm epoch. Trước ngưỡng
 đó có thể dừng writer, xuất receipt từ DB đang mở rồi đóng, áp lại và mở bằng chính export vừa
-xác nhận. Đường vận hành cho lần mở ban đầu của DB đã có dữ liệu còn thiếu.
+xác nhận. Bằng chứng `live` không phân biệt DB đang phục vụ với bản dump tạo trước release có
+hàng rào, nên chỉ khôi phục các bộ backup tạo sau lần mở đầu tiên.
 
 [Recovery](../../../services/vink-app/src/persistence/recovery.rs) ·
 [Runbook theo sự cố](../notifications/implementation.md#73-retention-sự-kiện-muộn-và-phục-hồi)

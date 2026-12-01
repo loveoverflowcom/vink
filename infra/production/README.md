@@ -92,7 +92,7 @@ Các bước DNS/Caddy trực tiếp bên dưới mô tả nền #304. Khi chuy�
   (Notification không bao giờ được phục vụ khi đi trước App; replay lấp khoảng trống). Dump App
   bỏ dòng [hàng rào khôi phục](../../docs/domains/publication/implementation.md#hàng-rào-khôi-phục):
   App và Worker chỉ chạy trên bản restore sau `vink-app recovery reapply` từ App nguồn đang mở hoặc
-  `recovery open physical <LSN yêu cầu> <ghi chú>`. DB đã có dữ liệu giữ đóng khi lần đầu áp migration. Cần xác nhận nguồn hoặc bằng chứng phục hồi độc lập trước khi mở và chụp backup tiếp theo.
+  `recovery open physical <LSN yêu cầu> <ghi chú>`. Lần đầu áp migration hàng rào, DB đang phục vụ mở bằng `migrate --open-live` do controller chạy; chụp backup mới ngay sau đó vì bản dump trước release không có lịch sử hàng rào.
   Restore rehearsal dùng PostgreSQL 17 riêng và volume tạm, kiểm checksum, replay `pg_restore
   --exit-on-error`, so khớp schema/migrations và số dòng. Readiness App trên bản rehearsal trả
   `recovery=closed` cho tới khi áp export của App production. Vai trò phải tồn tại khi dùng owner/grants

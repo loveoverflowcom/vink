@@ -15,7 +15,9 @@
 --
 -- Reopening needs evidence (`vink-app recovery`): deletion receipts reapplied from an open source
 -- that is at least as new (`reapplied`), or a physical recovery of this same cluster whose WAL
--- replay the operator attests with its end LSN (`physical`). Every change is audited.
+-- replay the operator attests with its end LSN (`physical`). A populated database left closed
+-- here, without any fence history, opens once with `live`: the release controller or operator
+-- attests that it is the database in service. Every change is audited.
 CREATE VIEW app_recovery_binding AS
 SELECT s.system_identifier,
        ('x' || substr(pg_walfile_name(pg_current_wal_lsn()), 1, 8))::bit(32)::int::bigint AS timeline_id
@@ -27,7 +29,7 @@ CREATE TABLE app_recovery_fence (
     system_identifier bigint NOT NULL,
     timeline_id bigint NOT NULL,
     issued_xid xid8 NOT NULL DEFAULT pg_current_xact_id(),
-    evidence text NOT NULL CHECK (evidence IN ('migration', 'reapplied', 'physical')),
+    evidence text NOT NULL CHECK (evidence IN ('migration', 'reapplied', 'physical', 'live')),
     detail jsonb NOT NULL DEFAULT '{}'::jsonb,
     changed_at timestamptz NOT NULL DEFAULT clock_timestamp(),
     CONSTRAINT app_recovery_fence_pending CHECK (state = 'open' OR evidence = 'reapplied')
@@ -36,7 +38,7 @@ CREATE TABLE app_recovery_fence (
 CREATE TABLE app_recovery_fence_changes (
     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     action text NOT NULL CHECK (action IN ('opened', 'closed', 'reapplied')),
-    evidence text CHECK (evidence IN ('migration', 'reapplied', 'physical')),
+    evidence text CHECK (evidence IN ('migration', 'reapplied', 'physical', 'live')),
     note text NOT NULL CHECK (length(note) BETWEEN 1 AND 500),
     detail jsonb NOT NULL DEFAULT '{}'::jsonb,
     system_identifier bigint NOT NULL,

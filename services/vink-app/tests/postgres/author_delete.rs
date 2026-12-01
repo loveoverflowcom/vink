@@ -645,6 +645,76 @@ async fn author_delete_populated_legacy_dump_stays_closed_after_migrate(pool: Pg
     copy.remove().await;
 }
 
+/// The database in service may hold data when the fence migration arrives. It opens once with
+/// `live` evidence; any fence history (a restored copy of an opened database) refuses it.
+#[sqlx::test(migrations = false)]
+async fn author_delete_live_evidence_opens_only_a_fence_without_history(pool: PgPool) {
+    use sqlx::migrate::Migrator;
+    use vink_app::persistence::{MIGRATOR, recovery};
+
+    let legacy = Migrator::with_migrations(
+        MIGRATOR
+            .migrations
+            .iter()
+            .filter(|migration| migration.version < 20261216000000)
+            .cloned()
+            .collect(),
+    );
+    legacy.run(&pool).await.unwrap();
+    dev_seed::apply(&pool).await.unwrap();
+    MIGRATOR.run(&pool).await.unwrap();
+    assert_eq!(
+        recovery::fence(&pool).await.unwrap(),
+        recovery::Fence::Closed(recovery::Closed::Missing)
+    );
+    assert!(recovery::open_live(&pool, " ").await.is_err());
+    assert!(recovery::open_live(&pool, "release 1").await.unwrap());
+    assert_eq!(
+        recovery::fence(&pool).await.unwrap(),
+        recovery::Fence::Open {
+            evidence: "live".into()
+        }
+    );
+    assert!(!recovery::open_live(&pool, "release 2").await.unwrap());
+    let url = super::outbox::database_url(&pool);
+    let guarded = recovery::serving_pool(&url, false).unwrap();
+    drop(guarded.acquire().await.unwrap());
+    guarded.close().await;
+
+    assert!(recovery::close(&pool, "suspect copy").await.unwrap());
+    assert!(matches!(
+        recovery::open_live(&pool, "release 3").await,
+        Err(recovery::RecoveryError::Refused(_))
+    ));
+    assert!(!recovery::fence(&pool).await.unwrap().is_open());
+    let audit: Vec<(String, Option<String>)> =
+        sqlx::query_as("SELECT action, evidence FROM app_recovery_fence_changes ORDER BY id")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(
+        audit,
+        [
+            ("opened".to_string(), Some("live".to_string())),
+            ("closed".to_string(), None)
+        ]
+    );
+}
+
+/// An empty database opens at migration; `live` is then a no-op a release may repeat.
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn author_delete_live_evidence_is_idempotent_on_an_open_fence(pool: PgPool) {
+    use vink_app::persistence::recovery;
+
+    assert!(!recovery::open_live(&pool, "release").await.unwrap());
+    assert_eq!(
+        recovery::fence(&pool).await.unwrap(),
+        recovery::Fence::Open {
+            evidence: "migration".into()
+        }
+    );
+}
+
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
 #[ignore = "local backup fixture: requires pg_dump, pg_restore and credentials for the SQLx test cluster"]
 async fn author_delete_survives_a_post_commit_postgresql_backup_and_restore(pool: PgPool) {

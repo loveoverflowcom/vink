@@ -140,7 +140,11 @@ if [[ $schema_action == expand || $schema_action == expand-additive ]]; then
     migrators=(migrate-app migrate-identity)
     if [[ -n $notifications ]]; then migrators+=(migrate-notifications); fi
     for migrator in "${migrators[@]}"; do
-        "${compose[@]}" --profile migration run --rm --no-deps "$migrator" </dev/null
+        # The App database in service opens its restore fence once after the fence migration
+        # (#691 AC-06); an open fence makes this a no-op, fence history refuses it.
+        args=()
+        if [[ $migrator == migrate-app ]]; then args=(migrate --open-live "release $revision"); fi
+        "${compose[@]}" --profile migration run --rm --no-deps "$migrator" "${args[@]}" </dev/null
     done
 fi
 "${compose[@]}" up -d --no-build --no-deps "${new_services[@]}"
