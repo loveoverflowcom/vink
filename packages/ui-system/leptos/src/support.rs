@@ -197,7 +197,10 @@ fn place_tooltip(
         if strict_fit && !fits_above && !fits_below {
             return false;
         }
-        let above = fits_above && (prefer_above || rect.bottom() + size.height() > height);
+        let above = fits_above
+            && (prefer_above
+                || (strict_fit && !fits_below)
+                || rect.bottom() + size.height() > height);
         let y = if above {
             rect.top() - size.height()
         } else {
