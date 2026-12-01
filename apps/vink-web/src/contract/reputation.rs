@@ -61,6 +61,12 @@ mod tests {
     use super::*;
     #[test]
     fn reputation_consumer_reads_the_provider_fixtures() {
+        let score: Score = serde_json::from_str(include_str!(
+            "../../../../services/vink-app/contracts/http/v1/fixtures/reputation-score.json"
+        ))
+        .unwrap();
+        assert_eq!(score.score, 1_000);
+        assert!(vink_intl::utc_instant(&score.as_of).is_some());
         for (raw, metric) in [
             (
                 include_str!(

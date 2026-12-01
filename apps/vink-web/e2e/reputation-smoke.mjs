@@ -354,6 +354,11 @@ export async function reputation(page, { args, check }) {
     await page.send('Emulation.setTouchEmulationEnabled', {enabled:false});
     await page.eval(`document.querySelector('${help}').focus()`);
     await page.waitFor(`!document.querySelector('${tooltip}').hidden`, 'keyboard focus opens help');
+    const {root: {nodeId: profileRoot}} = await page.send('DOM.getDocument');
+    const {nodeId: helpNode} = await page.send('DOM.querySelector', {nodeId:profileRoot, selector:help});
+    const {nodes: helpAx} = await page.send('Accessibility.getPartialAXTree', {nodeId:helpNode});
+    check(helpAx.some(node => node.role?.value === 'button' && node.name?.value === 'Giới thiệu về Ấn' && node.description?.value === 'Ấn từ Thấm và Ưng. Mốc đầu: 1.000.'), 'help has independent accessible name and description');
+    check(await page.eval(`document.querySelector('${help}').getAttribute('aria-describedby') === '${tooltip.slice(1)}' && document.querySelectorAll('${tooltip}').length === 1`), 'help references one unique tooltip');
     await page.key('Escape');
     check(await page.eval(`document.querySelector('${tooltip}').hidden && document.activeElement === document.querySelector('${help}')`), 'Escape closes help without moving focus');
     await page.eval('document.activeElement.blur()');
@@ -422,6 +427,8 @@ export async function reputation(page, { args, check }) {
         " && document.querySelector('#profile-an button:not(#profile-an-help)') && !document.querySelector('.vk-rep-score__value')",
       'network failure leaves independent retry',
     );
+    const {data: failedCapture} = await page.send('Page.captureScreenshot', {format:'png', captureBeyondViewport:false});
+    writeFileSync(join(dirname(args.state), 'rep-profile-retry-1280.png'), Buffer.from(failedCapture, 'base64'));
     await page.send('Network.setBlockedURLs', { urls: [] });
     phase = 'retry';
     await page.click(score + ' button:not(#profile-an-help)');
@@ -449,6 +456,8 @@ export async function reputation(page, { args, check }) {
       profileReady + " && !document.querySelector('#profile-an')",
       'terminal retry hides score with profile intact',
     );
+    const {data: hiddenCapture} = await page.send('Page.captureScreenshot', {format:'png', captureBeyondViewport:false});
+    writeFileSync(join(dirname(args.state), 'rep-profile-hidden-1280.png'), Buffer.from(hiddenCapture, 'base64'));
 
     phase = 'search';
     await page.goto(base + '/?search=authors&q=rep-2');
