@@ -318,10 +318,17 @@ pub fn decide_tag_change(
         if let Some(parent) = tag.parent {
             return Err(TagRefusal::ChildTheme { tag: id, parent });
         }
-        // A retired tag may stay where it already is (no silent rewrite), never be added.
+        // A retired or merged tag may stay where it already is (no silent rewrite), never be
+        // added. A merged tag answers like a retired one whose hint is its merge target.
         match tag.status {
             TagStatus::Retired { successor } if !facts.current.contains(id) => {
                 Err(TagRefusal::RetiredTag { tag: id, successor })
+            }
+            TagStatus::Merged { into } if !facts.current.contains(id) => {
+                Err(TagRefusal::RetiredTag {
+                    tag: id,
+                    successor: Some(into),
+                })
             }
             _ => Ok(()),
         }
@@ -428,16 +435,49 @@ fn project<'a>(
             .iter()
             .find(|t| t.id() == id && t.facet() == slot && t.parent().is_none())
             .ok_or(CatalogIntegrity)?;
-        if include_retired || tag.status().is_active() {
+        if include_retired {
             shown.push(tag);
+        } else if let Some(current) = resolve_in(catalog, tag)?
+            && !shown.iter().any(|t| t.id() == current.id())
+        {
+            shown.push(current);
         }
     }
     Ok(shown)
 }
 
+/// The active identity `tag` stands for after following merges through `catalog`, or `None`
+/// when the chain ends at a retired tag (Q21, Q22). A merge target missing from `catalog`, or one
+/// in another facet or place, is corruption.
+fn resolve_in<'a>(
+    catalog: &'a [CatalogTag],
+    tag: &'a CatalogTag,
+) -> Result<Option<&'a CatalogTag>, CatalogIntegrity> {
+    let mut current = tag;
+    for _ in 0..=catalog.len() {
+        match current.status() {
+            TagStatus::Active => return Ok(Some(current)),
+            TagStatus::Retired { .. } => return Ok(None),
+            TagStatus::Merged { into } => {
+                current = catalog
+                    .iter()
+                    .find(|t| {
+                        t.id() == into
+                            && t.facet() == current.facet()
+                            && t.parent() == current.parent()
+                    })
+                    .ok_or(CatalogIntegrity)?;
+            }
+        }
+    }
+    Err(CatalogIntegrity)
+}
+
 /// Tags a public reader sees for the bound snapshot: active tags in snapshot order, with their
 /// current label (a rename shows everywhere, because snapshots hold identities). Retired tags
-/// stay in the snapshot but are not shown or linked.
+/// stay in the snapshot but are not shown or linked. A merged tag shows as the active identity
+/// its merge chain ends at (once, at its first position), or not at all when that end is retired;
+/// `catalog` must hold every row of those chains.
 pub fn public_tags<'a>(
     snapshot: &MetadataSnapshot,
     catalog: &'a [CatalogTag],
@@ -445,7 +485,8 @@ pub fn public_tags<'a>(
     project(&snapshot.tags, catalog, false)
 }
 
-/// Tags the author sees on their draft, retired ones included so they can be kept or removed.
+/// Tags the author sees on their draft, retired and merged ones included (as stored) so they can
+/// be kept or removed.
 pub fn draft_tags<'a>(
     tags: &WorkTags,
     catalog: &'a [CatalogTag],

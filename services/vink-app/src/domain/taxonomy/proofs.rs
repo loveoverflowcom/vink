@@ -238,6 +238,9 @@ fn check_catalog_change(change: CatalogChange, subject_present: bool) -> Seen {
         subject: subject.clone(),
         slug_holder,
         successor,
+        parent: None,
+        target: None,
+        children: ChildRows::NONE,
     };
     let command = CatalogCommand {
         expected: CatalogVersion::new(expected).unwrap(),
@@ -296,6 +299,8 @@ fn check_catalog_change(change: CatalogChange, subject_present: bool) -> Seen {
                 CatalogChange::Rename { .. } | CatalogChange::Describe { .. } => {
                     assert!(subject_active);
                 }
+                // No harness builds a merge: its tree rules are proved by unit tests.
+                CatalogChange::Merge { .. } => unreachable!(),
             }
         }
         CatalogOutcome::Conflict { current } => {
@@ -345,6 +350,7 @@ fn taxonomy_catalog_create_and_describe_claim_only_free_slugs() {
             facet: facet(kani::any()),
             label: label("a"),
             description: None,
+            parent: None,
         },
         kani::any(),
     );

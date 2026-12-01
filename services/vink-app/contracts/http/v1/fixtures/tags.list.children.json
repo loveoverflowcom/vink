@@ -1,0 +1,25 @@
+{
+  "tags": [
+    {
+      "tag_id": "a0000000-0000-4000-8000-000000000021",
+      "facet": "theme",
+      "label": "Anh em",
+      "slug": "anh-em",
+      "description": null,
+      "status": "active",
+      "successor": null,
+      "parent": {
+        "tag_id": "a0000000-0000-4000-8000-000000000012",
+        "label": "Gia đình",
+        "slug": "gia-đình"
+      }
+    }
+  ],
+  "truncated": true,
+  "next_cursor": "01010000000000000000000000000000000000",
+  "parent": {
+    "tag_id": "a0000000-0000-4000-8000-000000000012",
+    "label": "Gia đình",
+    "slug": "gia-đình"
+  }
+}

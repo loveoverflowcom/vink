@@ -261,6 +261,9 @@ fn facts(version: i64) -> CatalogFacts {
         subject: None,
         slug_holder: None,
         successor: None,
+        parent: None,
+        target: None,
+        children: ChildRows::NONE,
     }
 }
 
@@ -289,6 +292,7 @@ fn creating_tags_claims_one_canonical_slug_and_refuses_duplicates() {
         facet: TagFacet::Theme,
         label: label(raw),
         description: None,
+        parent: None,
     };
     let write = accepted(decide_catalog_change(&command(4, create("Mùa")), &facts(4)));
     assert_eq!(write.version().get(), 5);
@@ -341,6 +345,7 @@ fn every_member_of_the_ma_family_can_be_its_own_tag() {
             facet: TagFacet::Theme,
             label: label(raw),
             description: None,
+            parent: None,
         };
         let write = accepted(decide_catalog_change(&command(1, change), &facts(1)));
         assert_eq!(write.slugs()[0].slug.as_str(), *raw);

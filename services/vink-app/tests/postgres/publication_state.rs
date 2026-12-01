@@ -422,6 +422,7 @@ async fn state_keeps_distinct_metadata_bindings_when_only_tags_change(pool: PgPo
                 facet: TagFacet::Form,
                 label: TagLabel::parse("Tản văn").unwrap(),
                 description: None,
+                parent: None,
             },
         },
     )

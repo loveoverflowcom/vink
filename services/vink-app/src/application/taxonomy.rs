@@ -63,12 +63,14 @@ pub struct DraftWorkTags {
 }
 
 impl DraftWorkTags {
-    /// The successor row a shown retired tag names, if any.
+    /// The successor row a shown retired tag names, or the merge target of a merged one (the
+    /// hint it answers with), if any.
     pub fn successor_of(&self, tag: &CatalogTag) -> Option<&CatalogTag> {
         match tag.status() {
             TagStatus::Retired {
                 successor: Some(id),
-            } => self.successors.iter().find(|row| row.id() == id),
+            }
+            | TagStatus::Merged { into: id } => self.successors.iter().find(|row| row.id() == id),
             _ => None,
         }
     }
@@ -236,7 +238,8 @@ where
         for tag in &shown {
             if let TagStatus::Retired {
                 successor: Some(id),
-            } = tag.status()
+            }
+            | TagStatus::Merged { into: id } = tag.status()
                 && !successors.iter().any(|row| row.id() == id)
             {
                 let row = stored

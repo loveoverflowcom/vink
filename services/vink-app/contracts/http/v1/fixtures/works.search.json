@@ -58,7 +58,8 @@
           "slug": "ký-ức",
           "description": "Những điều đã qua còn ở lại trong người viết.",
           "status": "active",
-          "successor": null
+          "successor": null,
+          "parent": null
         }
       }
     ]

@@ -21,6 +21,7 @@ pub trait PostReviewStore: Send + Sync {
 }
 
 use super::catalog::{CatalogOperation, CuratorAuthority};
+use super::classification::{ClassificationAuthority, OverrideReason};
 use super::discussion::{
     Guarded, ModerationAction, ModerationQueue, NewComment, OwnPage, OwnRead, ReplyPage, RootPage,
     SubmitOutcome,
@@ -45,8 +46,10 @@ use crate::domain::principal::{PenName, Standing, SubjectKey};
 use crate::domain::publication::{AuthorOutcome, IntentGeneration};
 use crate::domain::revision::ContentHash;
 use crate::domain::taxonomy::{
-    CatalogCommand, CatalogOutcome, CatalogTag, CatalogVersion, MetadataSnapshot, MetadataVersion,
-    SlugHolder, SlugKind, TagAlias, TagChange, TagLabel, TagOutcome, TagSlug, WorkTags,
+    CatalogCommand, CatalogOutcome, CatalogPosition, CatalogScope, CatalogTag, CatalogVersion,
+    MatchTier, MetadataSnapshot, MetadataVersion, OverrideAction, OverrideCommand, OverrideKind,
+    OverrideOutcome, OverrideVersion, SlugHolder, SlugKind, TagChange, TagLabel, TagOutcome,
+    TagQuery, TagSlug, WorkTags,
 };
 use crate::domain::work_view::{EventDigest, ReaderDigest, ViewDecision, ViewEvent};
 
@@ -540,27 +543,54 @@ pub trait PublicTagStore: Send + Sync {
     ) -> impl Future<Output = Result<Option<PublicTagFacts>, StoreError>> + Send;
 }
 
-/// The active part of the curated catalog, read in ONE snapshot: every active tag and every alias
-/// of an active tag. Retired tags, former names and audit rows are not part of it.
+/// One bounded slice of the active catalog in [`crate::domain::taxonomy::catalog_order`], read in
+/// ONE snapshot. `more` says that at least one further active tag of the scope follows.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ActiveCatalog {
+pub struct CatalogSlice {
     pub tags: Vec<CatalogTag>,
-    pub aliases: Vec<TagAlias>,
+    pub more: bool,
 }
 
-/// What one slug names, read in ONE snapshot: its row in the slug table, the tag it names and,
-/// for a retired tag with a successor hint, the successor's row.
+/// One lookup suggestion as the store ranked it: a canonical active tag, how it matched and the
+/// alias spelling that matched best, if any (`rank_matches` is the reference semantics).
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SuggestionRow {
+    pub tag: CatalogTag,
+    pub tier: MatchTier,
+    pub via_alias: Option<TagLabel>,
+}
+
+/// What one slug names, read in ONE snapshot: its row in the slug table and the tag it names;
+/// for a merged tag the identity its merge chain ends at (`end`); the successor row of the final
+/// identity's hint when it is retired; and the root of the final identity when it is a child.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct SlugFacts {
     pub holder: Option<SlugHolder>,
     pub tag: Option<CatalogTag>,
+    pub end: Option<CatalogTag>,
     pub successor: Option<CatalogTag>,
+    pub parent: Option<CatalogTag>,
 }
 
-/// Public catalog reads (TAG-PR-03, #97). They never resolve an actor, read a draft or an audit
-/// row, so an Identity outage cannot hide the catalog.
+/// Public catalog reads (TAG-PR-03 #97, Taxonomy V2 #736). They never resolve an actor, read a
+/// draft or an audit row, so an Identity outage cannot hide the catalog. Every read is bounded:
+/// no method loads the whole catalog.
 pub trait CatalogReadStore: Send + Sync {
-    fn active_catalog(&self) -> impl Future<Output = Result<ActiveCatalog, StoreError>> + Send;
+    /// At most `limit` active tags of `scope` after `after`, in catalog order.
+    fn catalog_slice(
+        &self,
+        scope: CatalogScope,
+        after: Option<&CatalogPosition>,
+        limit: usize,
+    ) -> impl Future<Output = Result<CatalogSlice, StoreError>> + Send;
+
+    /// At most `limit` ranked suggestions of active tags of `scope` for `query`.
+    fn tag_suggestions(
+        &self,
+        query: &TagQuery,
+        scope: CatalogScope,
+        limit: usize,
+    ) -> impl Future<Output = Result<Vec<SuggestionRow>, StoreError>> + Send;
 
     fn slug_facts(
         &self,
@@ -598,6 +628,10 @@ pub struct CatalogAuditRecord {
     pub tag: TagId,
     pub slug: Option<TagSlug>,
     pub successor: Option<TagId>,
+    /// The root of a created child.
+    pub parent: Option<TagId>,
+    /// The identity a merge resolved the subject to.
+    pub target: Option<TagId>,
     pub changed: bool,
     pub authority: &'static str,
     pub database_role: String,
@@ -622,6 +656,73 @@ pub trait CatalogStore: Send + Sync {
         &self,
         limit: i64,
     ) -> impl Future<Output = Result<Vec<CatalogAuditRecord>, StoreError>> + Send;
+}
+
+/// One effective override as stored, with the canonical group it resolves to now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StoredOverride {
+    pub tag: TagId,
+    pub action: OverrideAction,
+    /// The command version that wrote it.
+    pub version: OverrideVersion,
+    /// `None` only if the identity is unknown (corruption).
+    pub group: Option<TagId>,
+}
+
+/// One accepted override command as audited.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OverrideAuditRecord {
+    pub version: OverrideVersion,
+    pub kind: OverrideKind,
+    pub tag: TagId,
+    pub group: TagId,
+    pub changed: bool,
+    pub authority: &'static str,
+    pub database_role: String,
+    /// `None` after the work was erased.
+    pub reason: Option<String>,
+    pub recorded_at: OffsetDateTime,
+}
+
+/// The override state of one revision of one work, for the operator: whether the revision is the
+/// work's readable publication now, the version, the effective overrides and the history.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RevisionOverrides {
+    pub readable: bool,
+    pub version: OverrideVersion,
+    pub overrides: Vec<StoredOverride>,
+    pub history: Vec<OverrideAuditRecord>,
+}
+
+/// What an override command did in its transaction.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum OverrideStoreOutcome {
+    /// The revision is not the work's readable publication at commit (never public, replaced,
+    /// private, withdrawn, removed or deleted). Nothing written.
+    NotReadable,
+    /// The decision of `decide_override`; only `Accepted` wrote (with its audit row).
+    Decided(OverrideOutcome),
+}
+
+/// Admin overrides of one exact public revision (Taxonomy V2 Q09, #736). A command is ONE
+/// transaction: the publication prefix and the catalog under share locks, the readable pointer
+/// rechecked, the revision's override head under an update lock,
+/// [`crate::domain::taxonomy::decide_override`], exactly the accepted write plus its audit row.
+pub trait ClassificationStore: Send + Sync {
+    fn override_revision_tag(
+        &self,
+        authority: ClassificationAuthority,
+        work: WorkId,
+        command: &OverrideCommand,
+        reason: &OverrideReason,
+    ) -> impl Future<Output = Result<OverrideStoreOutcome, StoreError>> + Send;
+
+    /// `None` when the revision does not belong to the work.
+    fn revision_overrides(
+        &self,
+        work: WorkId,
+        revision: RevisionId,
+    ) -> impl Future<Output = Result<Option<RevisionOverrides>, StoreError>> + Send;
 }
 
 /// The principal an authenticated subject acts as, and whether it may act now.

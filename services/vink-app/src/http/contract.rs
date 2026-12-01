@@ -7,7 +7,9 @@ use crate::domain::discussion::body::CommentFormat;
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 
-use crate::application::catalog::{CatalogPage, TagResolution, TagSuggestion, facet_code};
+use crate::application::catalog::{
+    CatalogPage, ResolvedTag, TagResolution, TagSuggestion, facet_code,
+};
 use crate::application::discovery::{AppliedFilter, WorkPage};
 use crate::application::discussion::{
     CommentItem, ModerationAction, ModerationQueue, OwnComment, OwnCommentsQuery, OwnPage,
@@ -601,7 +603,10 @@ pub struct OwnEndorsementList {
 }
 
 /// One catalog tag as clients see it. `status` is `active` (selectable) or `retired` (kept where
-/// it already is, never added); `successor` is the curator's hint on a retired tag, if any.
+/// it already is, never added; a merged tag on a draft answers `retired` with its merge target as
+/// `successor`); `successor` is the curator's hint on a retired tag, if any. `parent` is the root
+/// of a child theme when the answer knows it (branch lists, branch lookups, slug resolution),
+/// otherwise `null` (Taxonomy V2, additive).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct TagView {
     pub tag_id: String,
@@ -611,6 +616,7 @@ pub struct TagView {
     pub description: Option<String>,
     pub status: &'static str,
     pub successor: Option<TagRef>,
+    pub parent: Option<TagRef>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -620,17 +626,23 @@ pub struct TagRef {
     pub slug: String,
 }
 
-/// `GET /api/v1/tags?facet=`.
+/// `GET /api/v1/tags?facet=&parent=&cursor=`.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TagListQuery {
     pub facet: Option<String>,
+    pub parent: Option<String>,
+    pub cursor: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct TagList {
     pub tags: Vec<TagView>,
     pub truncated: bool,
+    /// Continues the list; `null` at the end of the data (additive, #736).
+    pub next_cursor: Option<String>,
+    /// The root whose branch is listed; `null` for the default list (additive, #736).
+    pub parent: Option<TagRef>,
 }
 
 /// `GET /api/v1/tags/suggestions?q=&facet=&limit=`.
@@ -640,6 +652,7 @@ pub struct TagSuggestionQuery {
     pub q: Option<String>,
     pub facet: Option<String>,
     pub limit: Option<i64>,
+    pub parent: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -1581,6 +1594,15 @@ impl TagView {
                 "retired"
             },
             successor: successor.map(TagRef::new),
+            parent: None,
+        }
+    }
+
+    /// The same view naming `parent` (the root row of a child) when the caller has it.
+    pub fn under(self, parent: Option<&CatalogTag>) -> Self {
+        Self {
+            parent: parent.map(TagRef::new),
+            ..self
         }
     }
 
@@ -1592,8 +1614,14 @@ impl TagView {
 impl From<&CatalogPage> for TagList {
     fn from(page: &CatalogPage) -> Self {
         Self {
-            tags: page.tags.iter().map(TagView::active).collect(),
+            tags: page
+                .tags
+                .iter()
+                .map(|tag| TagView::active(tag).under(page.parent.as_ref()))
+                .collect(),
             truncated: page.truncated,
+            next_cursor: page.next_cursor.clone(),
+            parent: page.parent.as_ref().map(TagRef::new),
         }
     }
 }
@@ -1613,11 +1641,21 @@ impl TagSuggestionList {
             suggestions: suggestions
                 .iter()
                 .map(|found| TagSuggestionView {
-                    tag: TagView::active(&found.tag),
+                    tag: TagView::active(&found.tag).under(found.parent.as_ref()),
                     matched: match_tier(found.tier),
                     via_alias: found.via_alias.as_ref().map(|l| l.as_str().to_owned()),
                 })
                 .collect(),
+        }
+    }
+}
+
+impl From<&ResolvedTag> for TagResolutionView {
+    fn from(resolved: &ResolvedTag) -> Self {
+        let view = Self::from(&resolved.resolution);
+        Self {
+            tag: view.tag.under(resolved.parent.as_ref()),
+            ..view
         }
     }
 }
@@ -2705,7 +2743,7 @@ mod tests {
 
     mod taxonomy {
         use super::*;
-        use crate::application::catalog::{CatalogPage, TagResolution, TagSuggestion};
+        use crate::application::catalog::{CatalogPage, ResolvedTag, TagResolution, TagSuggestion};
         use crate::application::taxonomy::{
             DraftWorkTags, SavedWorkTags, TagError, TagInput, TagRejection,
         };
@@ -2910,18 +2948,35 @@ mod tests {
             let page = CatalogPage {
                 tags: vec![tan_van(), tag(2, TagFacet::Form, "Thơ", None), ky_uc()],
                 truncated: false,
+                next_cursor: None,
+                parent: None,
             };
             assert_matches("tags.list.json", &TagList::from(&page));
+            // Taxonomy V2 (#736): one page of a branch, continued by an opaque cursor.
+            let gia_dinh = tag(12, TagFacet::Theme, "Gia đình", None);
+            let branch = CatalogPage {
+                tags: vec![
+                    tag(21, TagFacet::Theme, "Anh em", None)
+                        .under(tid(12))
+                        .unwrap(),
+                ],
+                truncated: true,
+                next_cursor: Some("01010000000000000000000000000000000000".into()),
+                parent: Some(gia_dinh.clone()),
+            };
+            assert_matches("tags.list.children.json", &TagList::from(&branch));
             let suggestions = [
                 TagSuggestion {
                     tag: tag(15, TagFacet::Theme, "Hội họa", None),
                     tier: MatchTier::Prefix,
                     via_alias: None,
+                    parent: None,
                 },
                 TagSuggestion {
                     tag: ky_uc(),
                     tier: MatchTier::Prefix,
                     via_alias: Some(TagLabel::parse("Hồi ức").unwrap()),
+                    parent: None,
                 },
             ];
             assert_matches(
@@ -2937,6 +2992,17 @@ mod tests {
                 &TagResolutionView::from(&TagResolution::Retired {
                     tag: do_thi(),
                     successor: Some(mua()),
+                }),
+            );
+            // A child's deep link names its root (Taxonomy V2, #736).
+            let tinh_me = tag(22, TagFacet::Theme, "Tình mẹ", None)
+                .under(tid(12))
+                .unwrap();
+            assert_matches(
+                "tag.resolve.child.json",
+                &TagResolutionView::from(&ResolvedTag {
+                    resolution: TagResolution::Canonical(tinh_me),
+                    parent: Some(gia_dinh),
                 }),
             );
         }

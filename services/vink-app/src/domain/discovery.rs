@@ -134,7 +134,11 @@ pub fn filter_tags(resolutions: &[SlugResolution<'_>]) -> Option<Vec<TagId>> {
     for resolution in resolutions {
         match resolution {
             SlugResolution::Canonical(tag) | SlugResolution::Redirect(tag) => tags.push(tag.id()),
-            SlugResolution::Retired(_) | SlugResolution::NotFound => return None,
+            // Callers resolve a merged slug to the end of its chain first (a redirect or a
+            // retired tag); an unresolved merge matches nothing rather than a guess.
+            SlugResolution::Retired(_) | SlugResolution::Merged(_) | SlugResolution::NotFound => {
+                return None;
+            }
         }
     }
     tags.sort();

@@ -13,7 +13,7 @@ Semantics thuộc [decision record #95](taxonomy.md) và
 | Owner | File |
 | --- | --- |
 | Schema, constraint, trigger, hàm digest SQL | [`migrations/20261108000000_work_taxonomy.sql`](../../../services/vink-app/migrations/20261108000000_work_taxonomy.sql) |
-| Adapter: `WorkTagStore`, `PublicTagStore`, `change_catalog`, `capture_metadata_snapshot` | [`src/persistence/taxonomy.rs`](../../../services/vink-app/src/persistence/taxonomy.rs) |
+| Adapter: `WorkTagStore`, `PublicTagStore`, `change_catalog`, `capture_metadata_snapshot` | [`src/persistence/taxonomy.rs`](../../../services/vink-app/src/persistence/taxonomy/mod.rs) |
 | Port `PublicTagStore`, use case `Vink::public_work_tags` | [`application/ports.rs`](../../../services/vink-app/src/application/ports.rs), [`application/taxonomy.rs`](../../../services/vink-app/src/application/taxonomy.rs) |
 | Test PostgreSQL thật | [`tests/postgres/taxonomy.rs`](../../../services/vink-app/tests/postgres/taxonomy.rs) |
 

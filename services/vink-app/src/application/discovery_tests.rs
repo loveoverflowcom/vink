@@ -101,6 +101,8 @@ fn canonical(n: u128) -> SlugFacts {
         }),
         tag: Some(tag),
         successor: None,
+        end: None,
+        parent: None,
     }
 }
 
@@ -117,6 +119,8 @@ fn alias_of(n: u128) -> SlugFacts {
 fn retired_with_successor() -> SlugFacts {
     SlugFacts {
         successor: Some(tag(MUA)),
+        end: None,
+        parent: None,
         ..canonical(DO_THI)
     }
 }
@@ -126,6 +130,8 @@ fn unknown() -> SlugFacts {
         holder: None,
         tag: None,
         successor: None,
+        end: None,
+        parent: None,
     }
 }
 

@@ -78,6 +78,8 @@ pub(super) async fn write_work_retirement(
 
     // The WorkId survives for links/Saved Works. Its FK cascades do not run.
     super::super::work_view::erase_work(conn, work).await?;
+    // Taxonomy overrides of its revisions stop existing with it (minimal audit stays).
+    super::super::taxonomy::erase_work_overrides(conn, work).await?;
     super::super::moderation_write::apply_pointer_effect(
         conn,
         work,

@@ -49,6 +49,7 @@ const REPUTATION_GROWTH_SCORE_MIGRATION: i64 = 20261213000000;
 const COLLECTIONS_MIGRATION: i64 = 20261214000000;
 const AUTHOR_WORK_DELETION_MIGRATION: i64 = 20261215000000;
 const RECOVERY_FENCE_MIGRATION: i64 = 20261216000000;
+const TAXONOMY_V2_MIGRATION: i64 = 20261217000000;
 const COMMENT_FORMAT_MIGRATION: i64 = 20261206000000;
 const ORIGIN: &str = "http://127.0.0.1:3000";
 
@@ -136,6 +137,10 @@ mod social_retirement;
 mod taxonomy;
 #[path = "postgres/taxonomy_api.rs"]
 mod taxonomy_api;
+#[path = "postgres/taxonomy_bench.rs"]
+mod taxonomy_bench;
+#[path = "postgres/taxonomy_v2.rs"]
+mod taxonomy_v2;
 #[path = "postgres/work_moderation.rs"]
 mod work_moderation;
 #[path = "postgres/work_view.rs"]
@@ -297,6 +302,17 @@ async fn legacy_publication_fixture(pool: &PgPool) {
         .execute(pool)
         .await
         .unwrap();
+}
+
+/// Add the Taxonomy V2 catalog schema (#736) the current catalog writer expects to a staged
+/// migration fixture. It depends only on objects older than the canonical cutover.
+async fn legacy_taxonomy_v2_fixture(pool: &PgPool) {
+    sqlx::raw_sql(include_str!(
+        "../migrations/20261217000000_taxonomy_v2_catalog.sql"
+    ))
+    .execute(pool)
+    .await
+    .unwrap();
 }
 
 /// Add the body format expected by the current writer to a staged migration fixture.

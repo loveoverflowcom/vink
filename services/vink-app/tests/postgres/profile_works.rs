@@ -167,6 +167,7 @@ async fn profile_items_carry_current_public_metadata_and_never_private_text(pool
                 facet,
                 label: label(text),
                 description: None,
+                parent: None,
             },
         )
         .await;

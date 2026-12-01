@@ -18,7 +18,7 @@ luồng dữ liệu, cách vận hành catalog và bằng chứng. Route, status
 | Use case catalog: tra cứu, resolve slug, đổi catalog, listing/lịch sử; `CuratorAuthority` | [`application/catalog.rs`](../../../services/vink-app/src/application/catalog.rs) |
 | Use case thẻ nháp (`work_tags`, `save_work_tags`), slot của refusal, hint kế nhiệm | [`application/taxonomy.rs`](../../../services/vink-app/src/application/taxonomy.rs) |
 | Port `CatalogReadStore`, `CatalogStore` | [`application/ports.rs`](../../../services/vink-app/src/application/ports.rs) |
-| Adapter PostgreSQL (đọc catalog, đổi catalog + audit, listing, lịch sử) | [`persistence/taxonomy.rs`](../../../services/vink-app/src/persistence/taxonomy.rs) |
+| Adapter PostgreSQL (đọc catalog, đổi catalog + audit, listing, lịch sử) | [`persistence/taxonomy.rs`](../../../services/vink-app/src/persistence/taxonomy/mod.rs) |
 | Migration audit | [`migrations/20261109000000_tag_catalog_audit.sql`](../../../services/vink-app/migrations/20261109000000_tag_catalog_audit.sql) |
 | Route, DTO, ánh xạ lỗi | [`http/api.rs`](../../../services/vink-app/src/http/api.rs), [`http/contract.rs`](../../../services/vink-app/src/http/contract.rs), [`http/error.rs`](../../../services/vink-app/src/http/error.rs) |
 | Lệnh operator `vink-app tag …` | [`src/main.rs`](../../../services/vink-app/src/main.rs) |
@@ -90,8 +90,8 @@ cùng version: đúng một `200`). Xem lại nếu một consumer cần chứng
 
 | Lựa chọn | Lý do | Xem lại khi |
 | --- | --- | --- |
-| Tìm ứng viên: nạp toàn bộ catalog **đang hoạt động** (thẻ + alias của thẻ đang hoạt động) trong một snapshot rồi xếp bằng `rank_matches` | Catalog curated nhỏ; không cột `search_key`/index phải đồng bộ với Rust; một luật xếp hạng duy nhất | Catalog vượt khoảng 1 000 tên đang hoạt động, hoặc đo thấy độ trễ gợi ý đáng kể: thêm khóa tìm lưu sẵn + index tiền tố (migration cộng thêm) |
-| Danh sách tối đa 200 thẻ, cờ `truncated` | Không cắt im lặng, không phân trang giả | #99 cần chọn dạng bài/chủ đề từ catalog lớn hơn |
+| Tìm ứng viên: lọc, xếp hạng và giới hạn trong PostgreSQL trên khóa tìm kiếm sinh từ slug; `rank_matches` là đặc tả, test đối chiếu SQL ↔ Rust | Thay cách nạp cả catalog của #97 từ #736 ([catalog V2](taxonomy-v2-catalog.md#6-tra-cứu-có-giới-hạn)) | Đo thấy quét `tag_names` đáng kể ở quy mô thật: thêm bảng/index đầu từ |
+| Trang tối đa 200 thẻ, `truncated` + `next_cursor` (#736); mặc định chỉ dạng bài và chủ đề gốc | Không cắt im lặng; client V2 đi hết dữ liệu và phân biệt hết dữ liệu với lỗi | — |
 | Đọc catalog `no-store`, không validator | Giống tổng hợp LVE: chưa có owner cache/ETag cho catalog; đổi tên/ngừng dùng hiện ngay | Owner READ-02/#98 muốn cache: thêm ETag như READ-01 |
 | Route slug ở `/tags/slugs/{slug}` | Tránh một thẻ tên `suggestions` bị route tĩnh che | — |
 | `PUT` trả ID, không trả nhãn | Câu trả lời chỉ nói điều transaction đã ghi; đọc nhãn sau commit là snapshot khác và có thể làm một lệnh đã lưu trông như lỗi | #99 cần nhãn ngay: client đã có nhãn của thẻ nó chọn |
@@ -130,9 +130,9 @@ vink-app tag alias 7 <tag-uuid> Hồi ức
   → stdout "catalog version 8: alias <id>" | exit 2 refused/conflict | exit 1 outage
 ```
 
-**Người đọc tra thẻ.** `GET /tags/suggestions?q=hồi` → `SearchTags` kiểm `q`/`facet`/`limit` (sai → `422`,
-không đọc DB) → `active_catalog` (một snapshot `REPEATABLE READ, READ ONLY`) → lọc facet →
-`rank_matches` → `{query, suggestions}`. Không bước nào gọi Identity.
+**Người đọc tra thẻ.** `GET /tags/suggestions?q=hồi` → `SearchTags` kiểm `q`/`facet`/`limit`/`parent` (sai →
+`422`, không đọc DB) → `tag_suggestions` (một câu SQL có giới hạn theo phạm vi dạng bài/gốc hoặc một nhánh,
+#736) → `{query, suggestions}`. Không bước nào gọi Identity.
 
 ## 4. WHY
 
@@ -182,6 +182,8 @@ vink-app tag create 1 form Tản văn
 
 Các thay đổi khác: `rename <N> <tag> <nhãn>`, `describe <N> <tag> [mô tả]` (không mô tả = xóa mô tả),
 `alias <N> <tag> <nhãn>`, `retire <N> <tag> [kế nhiệm]`. Nhãn và mô tả là phần còn lại của dòng lệnh.
+Taxonomy V2 thêm `create-child`, `merge`, `overrides` và `override add|exclude|clear`; dòng `tag` và
+`history` có thêm cột cha/đích merge ở cuối ([runbook V2](taxonomy-v2-catalog.md#7-runbook-vận-hành)).
 Mã thoát: `0` đã commit (in version mới và các hàng đã ghi); `2` input sai (trước khi kết nối), bị từ chối
 hoặc xung đột version — **không ghi gì**, đọc lại bằng `tag list` rồi quyết định lại; `1` lỗi runtime (database
 không tới được…), không biết đã ghi hay chưa → `tag list`/`tag history` để đối soát. Lệnh không tự thử lại.

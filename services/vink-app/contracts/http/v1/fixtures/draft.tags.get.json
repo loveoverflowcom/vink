@@ -8,7 +8,8 @@
     "slug": "tản-văn",
     "description": "Văn xuôi ngắn viết từ trải nghiệm và cảm xúc riêng.",
     "status": "active",
-    "successor": null
+    "successor": null,
+    "parent": null
   },
   "themes": [
     {
@@ -18,7 +19,8 @@
       "slug": "ký-ức",
       "description": "Những điều đã qua còn ở lại trong người viết.",
       "status": "active",
-      "successor": null
+      "successor": null,
+      "parent": null
     },
     {
       "tag_id": "a0000000-0000-4000-8000-000000000013",
@@ -31,7 +33,8 @@
         "tag_id": "a0000000-0000-4000-8000-000000000014",
         "label": "Mùa",
         "slug": "mùa"
-      }
+      },
+      "parent": null
     }
   ]
 }
