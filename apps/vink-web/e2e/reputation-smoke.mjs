@@ -403,8 +403,8 @@ export async function reputation(page, { args, check }) {
       await page.eval('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
       if (placement === 'between') {
         await page.waitFor(`document.activeElement === document.querySelector('${help}') && getComputedStyle(document.querySelector('${tooltip}')).visibility === 'hidden' && !document.querySelector('#profile-an-help-dialog').open`, 'between focus hides unplaceable tooltip without opening dialog');
-        const initial = await page.eval(`(() => {const h=document.querySelector('${help}'),r=h.getBoundingClientRect(),v=document.querySelector('.vk-rep-score__value').getBoundingClientRect(),n=document.querySelector('.vk-ui-bottom-nav').getBoundingClientRect(),e=document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2);return {url:location.href,x:scrollX,y:scrollY,trigger:{top:r.top,bottom:r.bottom},score:{top:v.top,bottom:v.bottom,visible:v.top<n.top&&v.bottom>0},navTop:n.top,triggerHit:!!e&&(e===h||h.contains(e)),description:h.getAttribute('aria-describedby')};})()`);
-        check(initial.triggerHit && !initial.description, 'fallback focus leaves trigger hittable without duplicate description or automatic dialog');
+        const initial = await page.eval(`(() => {const h=document.querySelector('${help}'),r=h.getBoundingClientRect(),v=document.querySelector('.vk-rep-score__value').getBoundingClientRect(),n=document.querySelector('.vk-ui-bottom-nav').getBoundingClientRect(),e=document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2);return {url:location.href,x:scrollX,y:scrollY,trigger:{top:r.top,bottom:r.bottom},score:{top:v.top,bottom:v.bottom,visible:v.top<n.top&&v.bottom>0},navTop:n.top,triggerHit:!!e&&(e===h||h.contains(e)),description:h.getAttribute('aria-describedby'),popup:h.getAttribute('aria-haspopup')};})()`);
+        check(initial.triggerHit && !initial.description && initial.popup==='dialog', 'fallback focus leaves trigger hittable without duplicate description or automatic dialog');
         await page.key('Enter');
         await page.waitFor(`document.querySelector('#profile-an-help-dialog').open`, 'keyboard activates fallback dialog');
         const dialog = await page.eval(`(() => {const d=document.querySelector('#profile-an-help-dialog'),r=d.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,scrollHeight:d.scrollHeight,clientHeight:d.clientHeight,text:d.innerText,focusInside:d.contains(document.activeElement),descriptions:document.querySelectorAll('#profile-an-help-dialog-context').length};})()`);
@@ -420,6 +420,18 @@ export async function reputation(page, { args, check }) {
         await page.waitFor(`document.querySelector('#profile-an-help-dialog').open`, 'emulated touch activates fallback');
         await page.key('Escape');await page.waitFor(`!document.querySelector('#profile-an-help-dialog').open && document.activeElement === document.querySelector('${help}')`, 'fallback touch closes and restores focus');
         await page.send('Emulation.setTouchEmulationEnabled',{enabled:false});
+        await page.viewport(320,820);
+        await page.eval('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
+        check(await page.eval(`!document.querySelector('#profile-an-help-dialog').open`), 'resize does not open fallback automatically');
+        await page.eval(`document.activeElement.blur();document.querySelector('${help}').focus()`);
+        await page.waitFor(`!document.querySelector('${tooltip}').hidden && getComputedStyle(document.querySelector('${tooltip}')).visibility === 'visible'`, 'tooltip returns after resize to taller viewport');
+        await page.viewport(320,320);
+        await page.eval('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
+        await page.eval(`(() => {const r=document.querySelector('${help}').getBoundingClientRect();scrollBy({top:r.top+r.height/2-84,behavior:'instant'});})()`);
+        await page.eval('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
+        check(await page.eval(`!document.querySelector('#profile-an-help-dialog').open`), 'resize to short viewport does not open fallback automatically');
+        await page.key('Enter');await page.waitFor(`document.querySelector('#profile-an-help-dialog').open`, 'activation after resize opens fallback');
+        await page.key('Escape');await page.waitFor(`!document.querySelector('#profile-an-help-dialog').open && document.activeElement === document.querySelector('${help}')`, 'resize fallback restores focus');
         console.log('profile fallback between '+JSON.stringify({initial,dialog}));
         measurements.between={initial,dialog};
         continue;

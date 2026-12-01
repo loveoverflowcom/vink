@@ -248,17 +248,32 @@ pub fn TooltipIconButton(
     button.pressed = pressed;
     button.on_press = on_press;
     button.describe_when = fallback_dialog.then_some(Signal::derive(move || !no_room.get()));
+    button.dialog_popup = fallback_dialog.then_some(Signal::derive(move || no_room.get()));
+    button.controls = fallback_dialog.then_some(dialog_id.clone());
     view! {
         <PlainTooltip id=tip_id.clone() text=Signal::stored(text) touch_disclosure=touch_disclosure compact=compact prefer_above=prefer_above
             fallback_enabled=fallback_dialog fallback_state=no_room fallback_action=move |()| dialog_open.set(true)>
             {IconButton(button)}
         </PlainTooltip>
         {fallback_dialog.then(|| view! {
-            <Dialog id=dialog_id open=dialog_open title=dialog_title context=dialog_text focus_title=true
-                dismiss=DismissPolicy::EscapeAndOutside on_dismiss=move |_| dialog_open.set(false)
-                actions=move || view! { <Button on_press=move |_| dialog_open.set(false)>"Đóng"</Button> } />
-        })}
+            <TooltipFallbackDialog id=dialog_id title=dialog_title text=dialog_text open=dialog_open />
+        }.into_any())}
+    }.into_any()
+}
+
+#[component]
+fn TooltipFallbackDialog(
+    id: String,
+    title: String,
+    text: String,
+    open: RwSignal<bool>,
+) -> impl IntoView {
+    view! {
+        <Dialog id=id open=open title=title context=text focus_title=true
+            dismiss=DismissPolicy::EscapeAndOutside on_dismiss=move |_| open.set(false)
+            actions=move || view! { <Button on_press=move |_| open.set(false)>"Đóng"</Button> } />
     }
+    .into_any()
 }
 
 /// In-flow supporting detail with native toggle/focus and no-JS behavior. Escape is deliberately
