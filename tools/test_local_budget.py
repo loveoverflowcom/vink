@@ -261,10 +261,13 @@ class Lifecycle(unittest.TestCase):
                         CARGO_HOME=temp.name, CARGO_BUILD_JOBS="1", RUST_TEST_THREADS="7")
         self.env.pop(budget.MARKER, None)
 
-    def launch(self, operation, *cargo_args, checkout=0, timeout=None, samples=False, low_disk=False):
+    def launch(self, operation, *cargo_args, checkout=0, timeout=None, samples=False, low_disk=False,
+               low_memory=False):
         options = ["--timeout", str(timeout)] if timeout is not None else []
         if low_disk:
             options.append("--low-disk")
+        if low_memory:
+            options.append("--low-memory")
         if samples:
             options.append("--samples")
         child = subprocess.Popen(
@@ -308,6 +311,19 @@ class Lifecycle(unittest.TestCase):
             self.assertIn(f"cargo_target_dir={expected} cargo_build_dir={expected}", output)
             self.assertEqual(json.loads((root / "cargo-dirs.json").read_text()), [expected] * 3)
         self.assertFalse((self.root / "shared").exists())
+
+    def test_low_memory_caps_bootstrap_and_test_workers_without_filtering(self):
+        self.env.update(CARGO_BUILD_JOBS="4", RUST_TEST_THREADS="3")
+        root = self.launchers[0].parents[1]
+        for low_memory, limit in ((True, "1"), (False, "2")):
+            output = self.result(self.launch("ok", low_memory=low_memory), 0)
+            self.assertIn(f"cargo_jobs={limit} libtest_threads={limit}", output)
+            self.assertEqual(json.loads((root / "invocation.json").read_text()),
+                             [["test", "ok"], limit, limit])
+        output = self.result(self.launch("ok", "--", "--test-threads=2", low_memory=True), 2)
+        self.assertIn("--test-threads exceeds", output)
+        self.env["CARGO_BUILD_JOBS"] = "0"
+        self.assertIn("positive integer", self.result(self.launch("ok", low_memory=True), 2))
 
     def test_low_disk_only_sets_dev_test_on_opt_in(self):
         root = self.launchers[0].parents[1]

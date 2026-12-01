@@ -49,6 +49,47 @@ Cargo bootstrap. Planner và executor [#184](scoped-workflows.md) giữ quyền 
   và tính lặp shared pages. Nó không phải RAM vật lý duy nhất hay trần RAM.
   [Chỉ báo pressure trên macOS](https://github.com/apple-oss-distributions/xnu/blob/main/doc/vm/memorystatus_notify.md).
 
+## Chạy PostgreSQL và Kani khi cần giảm số việc đồng thời
+
+```sh
+./tools/local-budget plan --low-memory -- cargo xtask verify postgres
+./tools/local-budget run --low-memory --samples -- cargo xtask verify postgres
+./tools/local-budget run --low-memory --samples -- cargo xtask verify kani
+```
+
+`--low-memory` đặt một Cargo build job và một libtest worker cho lần chạy, kể từ khi
+biên dịch xtask. Launcher vẫn kiểm cấu hình đầu vào và từ chối `--test-threads` cao hơn
+giới hạn. Có thể phối hợp với `--low-disk` khi dùng cùng chế độ debug/cache cho cả cặp đo.
+Bỏ `--low-memory` để trở về cấu hình hiệu lực thông thường. Các biến
+`CARGO_BUILD_JOBS` và `RUST_TEST_THREADS` vẫn cho phép khảo sát từng yếu tố riêng.
+
+- Chỉ trỏ `VINK_TEST_DATABASE_URL` vào cluster scratch. Full PostgreSQL chạy Store, App,
+  Identity, Notifications rồi kiểm migration, role, backup và restore. Một worker giới hạn
+  số test khả dụng đồng thời. Các connection, transaction và barrier bên trong test race
+  vẫn chạy như cũ. SQLx 0.9.0 cấp các pool con của test tối đa 5 connection dùng chung
+  ngân sách pool cha 20. Test còn có thể tạo pool riêng.
+- Với PostgreSQL chạy ngoài session, lấy mẫu postmaster scratch và các tiến trình con
+  theo PID từ chính `postmaster.pid`. Ghi tổng RSS riêng cho cây này. Trong cùng khoảng
+  thời gian, truy vấn `pg_stat_activity` với `backend_type = 'client backend'` và
+  `pid <> pg_backend_pid()` trên cluster đó để đếm connection thực. Các phép cộng RSS
+  có thể đếm lặp trang shared. Ghi chu kỳ lấy mẫu, các mẫu thiếu, pressure và swap.
+- Cargo build job điều khiển biên dịch. Kani 0.67.0 mặc định kiểm từng harness khi bỏ
+  `--jobs`. Full `verify kani` chạy cả hai manifest với các kiểm unwinding và reachability
+  hiện hành. Trong slot local, xtask đặt build-dir của Cargo con ở `target/kani`
+  cùng nơi verifier tra metadata của crate. Bootstrap xtask vẫn dùng `target`.
+  Hết giờ giữa một harness để lại các harness chưa có verdict. Chỉ gán thời gian
+  và RSS cho compiler, CBMC hay test binary khi đã quan sát tiến trình tương ứng.
+  Giữ log và danh sách verdict ngoài target trước khi dọn.
+
+Trên Mac mini 24 GiB, App PostgreSQL đã build chạy cùng 385 ca trong một cluster scratch
+mới mỗi lượt. Với một Cargo job ở cả hai lượt, chuyển từ hai worker xuống một đưa peak
+RSS cộng của lane và PostgreSQL từ 647.488 xuống 519.280 KiB. Wall tăng từ 109,98 lên
+199,81 giây. Trong full lane, đỉnh lớn nhất thuộc pha build và hầu như bằng nhau ở cặp cold.
+Khi chỉ cần giảm số test đồng thời, dùng
+`RUST_TEST_THREADS=1 ./tools/local-budget run -- cargo xtask verify postgres` để giữ
+cấu hình compiler hiện tại. Phương pháp, số đo Kani và verdict theo SHA nằm trong
+[bàn giao #112](https://github.com/loveoverflowcom/vink/pull/716).
+
 ## Build dev/test khi ít dung lượng đĩa
 
 Trên checkout sẽ dùng cho nhiều lượt liên tiếp, chọn cùng một chế độ từ lượt đầu.

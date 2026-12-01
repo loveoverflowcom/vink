@@ -402,6 +402,8 @@ def main():
     run.add_argument("--timeout", metavar="SECONDS", help="optional deadline including bootstrap")
     for command in (plan, run):
         command.add_argument("--mode", choices=("soft", "strict"), default="soft")
+        command.add_argument("--low-memory", action="store_true",
+                             help="limit Cargo build jobs and libtest workers to one each")
         command.add_argument("--low-disk", action="store_true",
                              help="disable dev/test debuginfo and incremental compilation for this run")
         command.add_argument("cargo", nargs=argparse.REMAINDER, help="-- cargo <command> [args]")
@@ -414,6 +416,9 @@ def main():
     if not hasattr(os, "waitid"):
         raise Refusal("UNSUPPORTED: macOS requires Python 3.13+ with os.waitid", UNSUPPORTED)
     jobs, threads = settings(os.environ, ROOT, args.low_disk)
+    if args.low_memory:
+        # Validate inherited settings first, just as in the default profile.
+        jobs, threads = 1, 1
     target = ROOT / "target"
     if target.is_symlink():
         raise Refusal("checkout target resolves through a symlink; choose an isolated checkout")
