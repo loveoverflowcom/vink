@@ -3,7 +3,10 @@
 // second principal holding an admin seat (`vink-app admin add`). Every state change goes through
 // the real HTTP API: the author publishes a new work while automation is paused, the admin
 // approves it from the human queue, a scoped moderator rejects it, the author appeals and
-// the admin reverses. No response is fabricated or intercepted.
+// the admin reverses. One real appeal response is held briefly for the pending-action check;
+// no response is fabricated.
+
+import { captureRequest, holdAnswer } from './auth-browser-network.mjs';
 
 const TITLE = 'O-17 [Mẫu] Bài thơ sẽ bị gỡ';
 const LINE = 'Dòng thơ chỉ có trong bản sẽ bị gỡ.';
@@ -181,7 +184,19 @@ export async function reviewWithdrawnPage(page, { args, check, openPage, capture
   await stale.waitFor("document.querySelector('[id^=file-appeal]')", 'second tab has the eligible decision');
   await stale.capture('desk-review-author-mobile');
   await page.send('Page.bringToFront');
+  const appealPath = `/api/v1/works/${work}/revisions/${revision}/appeals`;
+  const appealRequests = captureRequest(page, 'POST', appealPath);
+  const heldAppeal = await holdAnswer(page, 'POST', appealPath);
   await page.click('[id^="file-appeal"]');
+  check([200, 201].includes(await heldAppeal.held()), '#706 the real appeal response is held while the action is pending');
+  check(await page.eval(`(() => { const b=document.querySelector('[id^="file-appeal"]'); return b?.getAttribute('aria-disabled') === 'true' && b?.getAttribute('aria-busy') === 'true'; })()`),
+    '#706 pending appeal exposes disabled and busy states');
+  const appealPoint = await page.eval(`(() => { const r=document.querySelector('[id^="file-appeal"]').getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2}; })()`);
+  await page.send('Input.dispatchMouseEvent', {type:'mousePressed',button:'left',clickCount:1,...appealPoint});
+  await page.send('Input.dispatchMouseEvent', {type:'mouseReleased',button:'left',clickCount:1,...appealPoint});
+  check(appealRequests.count() === 1, '#706 a second pointer press while pending sends no duplicate appeal');
+  await heldAppeal.finish(false, true);
+  appealRequests.close();
   await page.waitFor(`document.querySelector('#desk-review-content')?.textContent.includes('Đã ghi nhận, chờ quản trị viên')`, 'appeal recorded');
   check(await page.eval(`document.body.textContent.includes('Chưa có thông báo nào được gửi')`), 'author is told that no notification was sent');
   const appealQueue = await api(admin, '/api/v1/moderation/appeals');
