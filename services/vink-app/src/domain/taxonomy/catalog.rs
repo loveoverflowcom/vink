@@ -1,12 +1,18 @@
 //! The curated catalog (CHOICE-03 A): operators create, rename, describe, alias and retire
-//! tags; authors only choose existing ones. Proposals are not part of the pilot.
+//! tags; authors only choose existing ones. Proposals are not part of the pilot (Q25).
+//!
+//! Taxonomy V2 (Epic #734, Q02/Q03): a theme is either a root or the child of exactly one root;
+//! forms stay flat. [`CatalogTag::under`] places a theme under its parent. The tree-wide rules
+//! (no third level, merge, retire with children) live in [`super::tree`]; this module keeps the
+//! name rules shared by every level: one slug namespace, renames that keep the identity.
 //!
 //! Slug invariant: once a slug names a tag (as its canonical name, an alias or a former name),
 //! it names that tag forever. Renaming keeps the identity and turns the old slug into a former
 //! name that still resolves (redirect); an alias always points at an active canonical tag, so
 //! chains, cycles and self-aliases cannot be expressed; retiring keeps every reference and
-//! offers an optional successor hint without rewriting anything. Merging two canonical tags or
-//! rewriting history is not an operation. The database must still enforce slug uniqueness:
+//! offers an optional successor hint without rewriting anything. A V2 merge
+//! ([`super::tree::TreeChange::Merge`], Q21) unifies how an identity resolves; it moves no slug,
+//! and rewriting history is not an operation. The database must still enforce slug uniqueness:
 //! [`decide_catalog_change`] decides on facts the adapter read under its locks.
 
 use super::text::{SearchKey, TagDescription, TagLabel, TagQuery, TagSlug};
@@ -49,6 +55,9 @@ pub struct TagFacts {
     pub id: TagId,
     pub facet: TagFacet,
     pub status: TagStatus,
+    /// The root a child theme sits under (Q03). `None` for forms and root themes; storage
+    /// without the V2 tree (before #736) has only those, which is exactly the upgrade rule.
+    pub parent: Option<TagId>,
 }
 
 /// One canonical tag row.
@@ -60,11 +69,13 @@ pub struct CatalogTag {
     slug: TagSlug,
     description: Option<TagDescription>,
     status: TagStatus,
+    parent: Option<TagId>,
 }
 
 impl CatalogTag {
-    /// Storage reconstruction. Fails closed when the stored slug is not the label's slug or a
-    /// tag names itself as successor; both are states no accepted change produces.
+    /// Storage reconstruction of a form or root theme. Fails closed when the stored slug is not
+    /// the label's slug or a tag names itself as successor; both are states no accepted change
+    /// produces. A child theme is [`Self::under`] its parent.
     pub fn restore(
         id: TagId,
         facet: TagFacet,
@@ -84,6 +95,16 @@ impl CatalogTag {
             slug,
             description,
             status,
+            parent: None,
+        })
+    }
+
+    /// The same tag as a child theme of `parent` (Q03). `None` for a form or a self-parent; the
+    /// parent's own placement is a tree rule ([`super::tree::CatalogTree::restore`]).
+    pub fn under(self, parent: TagId) -> Option<Self> {
+        (self.facet == TagFacet::Theme && parent != self.id).then_some(Self {
+            parent: Some(parent),
+            ..self
         })
     }
 
@@ -111,11 +132,16 @@ impl CatalogTag {
         self.status
     }
 
+    pub const fn parent(&self) -> Option<TagId> {
+        self.parent
+    }
+
     pub const fn facts(&self) -> TagFacts {
         TagFacts {
             id: self.id,
             facet: self.facet,
             status: self.status,
+            parent: self.parent,
         }
     }
 }
@@ -441,6 +467,9 @@ fn create(
         slug: slug.clone(),
         description: description.clone(),
         status: TagStatus::Active,
+        // V1 `Create` makes forms and roots; #736 adds the parent to the command (tree rules in
+        // `super::tree`).
+        parent: None,
     };
     let write = SlugWrite {
         slug,

@@ -133,6 +133,8 @@ impl TagRow {
             id: TagId::from_uuid(self.id),
             facet: facet(&self.facet)?,
             status: self.status()?,
+            // The V1 schema has no theme tree: every stored theme is a root (#736 adds parents).
+            parent: None,
         })
     }
 

@@ -28,6 +28,41 @@ Mapping là coverage, không phải bảng PASS. Tên test bỏ tiền tố modu
 Doctest ranh giới type (`quick`, lane doctest): `TagId` không thay `WorkId`; `TagLabel` không
 deserialize; `WorkTags` không dựng từ field; `TagChange` không nhận `i64` — mỗi khối có lawful twin.
 
+## V2 (#735)
+
+Luật thuần của [Phân loại V2](taxonomy-v2.md), cùng owner `vink-app::domain::taxonomy`. `t::` là
+`domain::taxonomy::tree_tests`, `e::` là `domain::taxonomy::enrichment_tests`. Kỳ vọng viết tay từ
+Q01–Q25; ca vét cạn dùng phát biểu tập độc lập với vòng lặp production.
+
+| Yêu cầu / bất biến | Production | Unit | Gap ranh giới (lát sở hữu) |
+| --- | --- | --- | --- |
+| TAG-FR-11, TAG-INV-10 | `CatalogTree::restore`, `decide_tree_change` (`Add`), `TreeNode::lift`, `CatalogTag::under`, `TagFacts.parent` | `t::v1_rows_lift_as_forms_and_roots`, `t::restore_refuses_every_unlawful_placement` (14 ca), `t::children_are_added_only_under_an_active_root`, `t::catalog_children_share_the_slug_namespace…` | Cột cha, CHECK/FK, nâng cấp V1 (#736) |
+| TAG-FR-12, TAG-FR-06 | `TreeChange::{Merge, Retire}`, `CatalogTree::resolve`, `TagState` | `t::merges_need_two_active_identities…`, `t::merge_chains_resolve_to_one_identity…`, `t::retire_is_blocked_by_active_children…`, `e::retiring_or_merging_an_attached_child…` | Trạng thái merged trong schema, CLI (#736); URL/cursor (#737) |
+| TAG-FR-02, TAG-INV-03 (V2) | `TagRefusal::ChildTheme` trong `decide_tag_change`; `public_tags`/`draft_tags` từ chối con trong ô tác giả | `t::authors_choose_root_themes_only…`, `t::public_projection_fails_closed_on_a_child…`, `t::submission_rules_still_accept_hash_characters…`; `a::refusals_stay_distinct…` (ánh xạ `wrong_facet` ở `themes`) | Nạp cha từ DB (#736); trình chọn và mã lỗi riêng (#738) |
+| TAG-FR-13, TAG-INV-09 | `decide_ai_result`, `decide_override`, `RevisionClassification::{new, restore, rerun}` | `e::ai_success_replaces_the_whole_set…`, `e::failures_invalid_answers_and_stale_generations…`, `e::admin_add_exclude_and_clear…`, `e::a_merge_collision_resolves_with_the_exclusion_winning`, `e::a_new_revision_starts_empty…`, `e::names_reach_one_identity…` | Bảng, audit, CLI (#736); worker, provider, epoch (#739) |
+| TAG-FR-14, TAG-FR-15, TAG-UC-11 | `classify`, `Classification::matches`, `AiVisibility` | `e::ai_may_pick_a_child_of_a_root…`, `e::withholding_ai_keeps…`, `e::truth_table_for_sources…` (13 dòng), `e::projection_matches_the_set_rule_exhaustively` (63 × 729) | SQL, cursor, cache (#737); chip/sheet (#738) |
+| TAG-FR-08/09 (V2), Q13 | Không hàm nào nhận `MetadataVersion`, `ContentHash` hay pointer | `e::classification_never_moves_the_author_metadata…` (Default + Markdown có `#`) | Thấm/Reputation trên dữ liệu thật (#740) |
+
+Harness Kani `tag_change_…` giữ các hình dạng V1 (`parent: None`); nhánh chủ đề con được kiểm bằng
+unit. Không thêm harness cho `tree`/`enrichment`: trạng thái là tập hữu hạn nhỏ, đã vét cạn bằng unit.
+
+### Bằng chứng #735
+
+macOS arm64, Rust 1.99.1, 01/12/2026, source `180b6402` (rebase trên `develop@b689725b`); commit
+kế tiếp chỉ thêm một chiều cho `e::a_merge_collision…` và mục này, nên các lane Kani/PostgreSQL vẫn
+áp dụng (không đổi byte nào chúng biên dịch). Đây là kết quả của lần chạy đó.
+
+| Lệnh / ranh giới | Kết quả |
+| --- | --- |
+| `cargo xtask verify changed --base origin/develop --head HEAD --expect 0a9ff7d019a46b64` (12 phép kiểm) | Static docs, bốn `check`, `unit app` (505 test) PASS; dừng ở `unit app --test document_budget` — FAIL cả trên `b689725b` (`long_document_oversized_public_record…`, `author: None` sau vòng lưu cache Web) |
+| `verify unit app --test ssr_boundary`, `verify unit xtask --test scoped_cli` | PASS |
+| `verify unit xtask` | 154 PASS, 4 FAIL cũng FAIL trên `b689725b`: `every_tracked_file_has_an_owner_rule` (`reputation.sql`), `every_workspace_package_feature…`, `decision_trace_distinguishes…` (head `VDR-WORK-VIEWS@r3`), `scenarios_declare_setup…`; test mới `a_replaced_requirement_keeps_its_id…` PASS |
+| `verify postgres app` (PostgreSQL 17.11 tạm, TCP) | 387 PASS gồm 24 test `taxonomy`/`taxonomy_api`; 2 FAIL: `feed::first_public_keyset…` FAIL cả trên `b689725b`; `conditional_reads::profile_owner_cas…` chỉ FAIL khi chạy cả suite, PASS khi chạy riêng trên HEAD lẫn `b689725b` |
+| `verify kani` | PASS — 36/36 harness, gồm 6 taxonomy (hình dạng V1) |
+| `verify static docs`, `verify static repo`; `decision validate`, `decision refs`, `specification validate` | PASS — 184 revision, snapshot `ecd3aa05…`, 106 marker (thêm 3, không mất marker nào), bundle nhập giữ SHA-256 |
+| Negative control (đột biến production rồi khôi phục khớp SHA-256) | PASS sensitivity — bỏ canonical khi nhận AI: `e::ai_success…` FAIL; so loại trên ID thô: `e::projection_matches…` và `e::a_merge_collision…` FAIL; tác giả chọn được con: `t::authors_choose…`, `a::refusals_stay_distinct…` FAIL; nhận kết quả của revision khác: `e::a_new_revision…`, `e::failures…` FAIL; merge gốc có con: `t::merges_need…` FAIL |
+| Browser, worker, AI provider | NOT_RUN — lát này không có route, UI hay worker mới |
+
 ## Kani
 
 Pin 0.67.0 (bundled `nightly-2025-11-21`), manifest [`services/vink-app/kani`](../../../services/vink-app/kani/README.md),

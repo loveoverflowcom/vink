@@ -54,8 +54,9 @@ tiền tố `PRODUCT-DECISIONS-20261110-`. [Cách đọc registry](../../../../d
 
 - Chỉ hiện bài khi có membership và người xem được đọc cả bộ sưu tập lẫn bài. Khi cần sửa
   membership hoặc thứ tự, tra `O-01`, `O-02`. [Bộ sưu tập](../../../../docs/domains/collections/specification.md)
-- Tác giả đang dùng nhãn theo catalog hay hashtag của bài công khai? Đọc `CHOICE-04`,
-  `O-13` khi thay nguồn hoặc giới hạn hashtag. [Phân loại](../../../../docs/domains/discovery/taxonomy.md) · [Hashtag](../../../../docs/domains/discovery/hashtags.md)
+- Nhãn đến từ nguồn nào: tác giả (dạng bài, chủ đề gốc trong snapshot), AI hay Admin (chủ đề con
+  trên đúng revision)? Tra `USER-11`, `D-15` (current và head) khi đổi nguồn, cây hay giới hạn;
+  hashtag là hướng lịch sử (D-17). [Phân loại](../../../../docs/domains/discovery/taxonomy.md) · [Phân loại V2](../../../../docs/domains/discovery/taxonomy-v2.md)
 - Với Đề xuất và Top 100, bài nào còn đủ điều kiện lúc đọc trang tiếp theo? Tra `CHOICE-02`,
   `O-14` cho công thức và mốc thời gian, `CHOICE-03` cho snapshot của cursor.
   [Đặc tả khám phá và xếp hạng](../../../../docs/domains/discovery/ranking.md)

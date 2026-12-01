@@ -11,7 +11,8 @@
 > **Cập nhật 10/11/2026 — quyết định sản phẩm:** stack không đổi. Thay đổi là phạm vi và luật
 > nghiệp vụ ([DecisionDelta](../product/product-decision-history.md)): mạng xã hội bài ngắn (không nhiều
 > chương, chưa có Tạp Chí), hai audience, trợ lý AI là luồng duyệt mặc định với quản trị viên ở
-> trên, username + mật khẩu là đăng nhập chính, bộ sưu tập, hashtag, Đề xuất và Top 100. Các câu
+> trên, username + mật khẩu là đăng nhập chính, bộ sưu tập, hashtag (thay ngày 01/12/2026 bằng chủ đề
+> gốc/con trên cùng catalog, [Phân loại V2](../domains/discovery/taxonomy-v2.md)), Đề xuất và Top 100. Các câu
 > bên dưới nói “người duyệt”, “human queue”, “Tạp Chí”, “nhiều chương” hay “mã email” được giữ làm
 > lịch sử; hướng đích ở các đặc tả được DecisionDelta dẫn tới. Không thêm Redis, search service hay
 > provider AI nào vì các quyết định này.

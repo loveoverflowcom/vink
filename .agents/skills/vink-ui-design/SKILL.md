@@ -44,7 +44,7 @@ user explicitly asks to explore them).
 | Bàn viết / editor | Low | Stable text, quiet tools, reliable save/snapshot/audience state |
 | Reader & tombstone | Low | Vietnamese type, reading rhythm, poetry, calm navigation, truthful tombstone (`PUB-04`) |
 | Xưởng Viết & discussion | Low–medium | Author feedback intent, two-tier comments, pending/edited marks (`COM-09/10`), endorsement |
-| Khám phá / Bộ sưu tập | Medium | Finite discovery (`Đề xuất`, `Top 100`, tags/hashtags) and personal collections (`COL-01..06`) |
+| Khám phá / Bộ sưu tập | Medium | Finite discovery (`Đề xuất`, `Top 100`, form/root/child theme tags) and personal collections (`COL-01..06`) |
 | Moderation / author status | Restrained | Separate audience, per-revision review outcome, current public pointer and honest appeal state |
 
 You may design **target UX ahead of backend/runtime completion**. Whenever a design includes

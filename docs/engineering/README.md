@@ -231,7 +231,7 @@ biên dịch manifest này. Chạy một harness:
 - Production sign-in mặc định tắt; D-05 Provisional. Còn CMP auth, khôi phục tài khoản (O-11) và
   qualification production.
 - AI provider thật, UI grant/nhóm kiểm duyệt, ca/UI kiểm duyệt bình luận, route
-  xóa/tombstone, bộ sưu tập, hashtag, xếp hạng, sửa bình luận.
+  xóa/tombstone, bộ sưu tập, phân loại V2 ngoài core (thay hashtag), xếp hạng, sửa bình luận.
 - Autosave khi offline, bản khôi phục cục bộ, paste từ Word/Docs, IME thật trên thiết bị (WR-01/02,
   S-01). Public IndexedDB nằm sau gate tắt.
 - Diễn tập vận hành dài hạn, restore production, hiệu năng trên thiết bị đích, screen reader.

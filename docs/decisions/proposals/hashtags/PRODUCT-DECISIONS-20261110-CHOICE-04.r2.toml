@@ -1,0 +1,25 @@
+version = 1
+id = "PRODUCT-DECISIONS-20261110-CHOICE-04"
+revision = 2
+
+[base]
+revision = 1
+sha256 = "426dca75c9be12b68267afe468245fcf754d2b6f95838e5faba91078d7cebe7f"
+
+[content]
+kind = "architecture"
+domain = "hashtags"
+title = "Nhận diện hashtag"
+resolution = """
+Disposition: rút lựa chọn A (trích hashtag từ nội dung theo grammar, index là projection theo revision) và không mở lại B (danh sách hashtag có cấu trúc). Theo USER-11@r2 không có parser, bảng index, liên kết, tham số hashtag= hay theo dõi hashtag. # thuộc định dạng văn bản/Markdown; ContentHash và submission_issues giữ nguyên hợp đồng hiện hành.
+Nguồn phân loại thay thế là snapshot metadata của tác giả cộng nguồn AI/Admin theo đúng revision (D-15@r2). Phần quyền của HTG-04/05 (chỉ bài đủ điều kiện, cập nhật khi đổi quyền, xóa hay đăng revision mới) chuyển sang TAG-FR-14 và TAG-INV-09.
+"""
+rationale = "Lựa chọn A phụ thuộc vào hướng hashtag của USER-11@r1. Khi hướng đó được thay, giữ A ở DESIGN_PROPOSED sẽ để lại hai hướng triển khai cạnh nhau. Revision mới ghi việc rút và đích thay, giữ nguyên bản nhập cùng lý do lịch sử."
+requires = ["USER-11@r2"]
+related_ids = [
+    "HTG-01",
+    "HTG-04",
+    "HTG-05",
+    "TAG-FR-14",
+    "TAG-INV-09",
+]

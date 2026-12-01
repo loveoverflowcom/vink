@@ -186,3 +186,54 @@ fn a_manifest_mention_is_a_whole_crate_name_including_aliases() {
     }
     assert!(!mentions("leptos_meta = \"0.8\"", "leptos"));
 }
+
+#[test]
+fn a_replaced_requirement_keeps_its_id_and_points_at_live_owners() {
+    let (root, registry) = setup();
+    let folder = root.join("docs/domains/discovery");
+    let text = fs::read_to_string(folder.join("domain-specification.toml")).unwrap();
+    let valid: Specification = toml::from_str(&text).unwrap();
+    valid
+        .validate(&root, &folder, &registry, &mut BTreeSet::new())
+        .unwrap();
+    let htg = valid
+        .section
+        .iter()
+        .flat_map(|s| &s.requirement)
+        .find(|r| r.id == "HTG-03")
+        .unwrap();
+    assert_eq!(htg.replaced.as_ref().unwrap().since_label(), "01/12/2026");
+    for (from, to, error) in [
+        (
+            "since = \"2026-12-01\"",
+            "since = \"01/12/2026\"",
+            "invalid replacement",
+        ),
+        ("by = [\"TAG-FR-03\"]", "by = []", "invalid replacement"),
+        (
+            "by = [\"TAG-FR-03\"]",
+            "by = [\"NO-SUCH-ID\"]",
+            "invalid replacement target",
+        ),
+        (
+            "by = [\"TAG-FR-03\"]",
+            "by = [\"HTG-01\"]",
+            "invalid replacement target",
+        ),
+        (
+            "by = [\"TAG-FR-03\"]",
+            "by = [\"HTG-03\"]",
+            "invalid replacement target",
+        ),
+    ] {
+        assert!(text.contains(from), "{from}");
+        let d: Specification = toml::from_str(&text.replacen(from, to, 1)).unwrap();
+        let problem = d
+            .validate(&root, &folder, &registry, &mut BTreeSet::new())
+            .unwrap_err();
+        assert!(problem.contains(error), "{to}: {problem}");
+    }
+    assert!(
+        toml::from_str::<Specification>(&text.replacen("disposition =", "reason =", 1)).is_err()
+    );
+}

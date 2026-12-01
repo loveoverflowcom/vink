@@ -288,7 +288,7 @@ Bốn trường hợp phải tách (PUB-05, đã chốt; B đổi ngày 11/11/20
 | C | Dữ liệu `removed` có sẵn (lệnh admin gỡ cả bài bị bỏ từ 30/11/2026) | Không tìm thấy | Không | Không |
 | D | Chưa từng công khai | Không tìm thấy | Không | Không |
 
-- “Listing” gồm Khám phá, tìm kiếm, hashtag, Đề xuất, Top 100, bài liên quan và bộ sưu tập.
+- “Listing” gồm Khám phá, tìm kiếm, lọc theo chủ đề (hashtag trước 01/12/2026), Đề xuất, Top 100, bài liên quan và bộ sưu tập.
 - “Preview” là mọi thứ **hệ thống** sinh từ nội dung bài: snippet, trích dẫn, thẻ chia sẻ, chữ
   trong thông báo. Chúng không được là đường đọc lại bài. Chữ người khác tự viết hay sao chép vào
   bình luận là nội dung của bình luận đó, theo vòng đời riêng; không hứa thu hồi mọi bản sao và
@@ -308,7 +308,7 @@ Bốn trường hợp phải tách (PUB-05, đã chốt; B đổi ngày 11/11/20
   sau kiểm duyệt.”; xóa từ trạng thái này trả không tìm thấy.
 - Khi công khai lại, thông báo cho tác giả bài chỉ áp dụng cho sự kiện **mới** sau lúc công khai;
   sự kiện phát sinh lúc ẩn bị bỏ qua (O-19 giữ danh mục sự kiện).
-- Tombstone/trang ẩn không hiện tiêu đề, tên tác giả, thẻ hay hashtag (O-09).
+- Tombstone/trang ẩn không hiện tiêu đề, tên tác giả hay bất kỳ thẻ, chủ đề nào (O-09; câu gốc còn nhắc hashtag của hướng 10/11).
 - Còn `OPEN`: retention/purge vật lý (O-08), khôi phục bài đã xóa/gỡ (O-10). Đề xuất `O-08@r2` và
   `O-10@r2` đang `PENDING`.
 

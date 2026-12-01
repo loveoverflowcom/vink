@@ -27,7 +27,7 @@ người chưa thành niên đã được chốt.
 | --- | --- | --- |
 | Bàn viết | Soạn, sửa riêng tư, chụp snapshot và chọn audience | Bản đang làm, trạng thái lưu, audience (“Chỉ mình tôi”/“Công khai”), kết quả duyệt từng bản và bản đang công khai. |
 | Trình đọc & Xưởng Viết | Đọc yên tĩnh, chia sẻ và trưởng thành qua phản hồi | Tác phẩm công khai (hoặc trang thay thế tombstone khi tác giả đã xóa bài công khai), mong đợi phản hồi, bình luận hai tầng và ghi nhận văn học. |
-| Khám phá & Bộ sưu tập | Tìm bài đọc phù hợp và tổ chức bài cá nhân | Danh sách hữu hạn (Mới, Đề xuất, Top 100, thẻ/hashtag) và bộ sưu tập cá nhân của tác giả (hiển thị theo phép AND quyền đọc). *Lưu ý:* Tạp Chí/tuyển chọn biên tập (`ED-02`) và tác phẩm nhiều chương (`WR-04`) đang `DEFERRED` từ 10/11/2026. |
+| Khám phá & Bộ sưu tập | Tìm bài đọc phù hợp và tổ chức bài cá nhân | Danh sách hữu hạn (Mới, Đề xuất, Top 100, thẻ: dạng bài, chủ đề gốc/con) và bộ sưu tập cá nhân của tác giả (hiển thị theo phép AND quyền đọc). *Lưu ý:* Tạp Chí/tuyển chọn biên tập (`ED-02`) và tác phẩm nhiều chương (`WR-04`) đang `DEFERRED` từ 10/11/2026. |
 
 Đây là phạm vi trải nghiệm, không phải yêu cầu ba ứng dụng/tab/dashboard riêng.
 Trang tác phẩm và component có thể dùng chung. Khách có thể đọc bài công khai trọn
@@ -76,8 +76,8 @@ hiện tại là S-01 đã hoàn tất. Trạng thái được mô hình hóa kh
 
 **Đã chốt 03/11/2026:** Vink sở hữu cả nội dung lẫn bình luận hai tầng; tác giả bật/tắt bình
 luận theo tác phẩm. **Đã chốt hướng 10/11/2026, chưa có UI:** hai audience “Chỉ mình tôi”/“Công
-khai”, trang thay thế khi tác giả xóa bài, sửa bình luận có dấu “Đã sửa”, bộ sưu tập, hashtag, Đề
-xuất và Top 100, đăng nhập username + mật khẩu. **Hoãn:** age policy, nhiều chương, Tạp Chí.
+khai”, trang thay thế khi tác giả xóa bài, sửa bình luận có dấu “Đã sửa”, bộ sưu tập, hashtag (thay ngày
+01/12/2026 bằng chủ đề gốc/con, Epic #734), Đề xuất và Top 100, đăng nhập username + mật khẩu. **Hoãn:** age policy, nhiều chương, Tạp Chí.
 **Đề xuất cần tiếp tục kiểm chứng:** JS editor bridge, identity provider, chi tiết moderation và tự động duyệt. Skeleton không chốt các quyết định đó.
 
 **Ngoài phạm vi mặc định:** cộng tác thời gian thực, offline-first, DM, paywall, chi trả

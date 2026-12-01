@@ -11,11 +11,14 @@ baseline `develop@6c97917b6a7aa4c51f3b2fe816462c8a0a47fc64`. **Trạng thái:** 
 
 > Sau #255, revision băm format, title hiệu lực và source nguyên văn. Thẻ có `MetadataDigest` riêng. Các mục ghi “hash v1” bên dưới mô tả quyết định tại baseline ngày 08/11. [Contract revision hiện hành](../writing/document-source-format.md).
 
-> **Cập nhật 10/11/2026:** chủ sản phẩm thêm **hashtag** do tác giả tự viết để lọc/tìm
-> ([đặc tả đích](hashtags.md), D-17). Hashtag là hệ **riêng**: catalog curated và giới hạn “một dạng
-> bài, ba chủ đề” của tài liệu này giữ nguyên, không bị chuyển thành hashtag và không áp giới hạn đó
-> cho hashtag. Nguyên tắc “bỏ dấu chỉ để tìm ứng viên, không quyết định danh tính” (TAG-FR-03) được
-> dùng lại. Chưa có code hashtag.
+> **Cập nhật 01/12/2026 ([Epic #734](https://github.com/loveoverflowcom/vink/issues/734), #735):**
+> [Phân loại V2](taxonomy-v2.md) mở rộng catalog của tài liệu này thay cho hashtag: chủ đề có gốc và
+> con (một cha), tác giả chọn 0–1 dạng bài và 0–3 chủ đề **gốc**, AI/Admin gắn chủ đề con trên đúng
+> revision, có thao tác gộp. Mọi luật danh tính, slug, alias, đổi tên, thẻ nháp có version và snapshot
+> metadata dưới đây giữ nguyên. Registry: `D-15@r2` và `USER-11@r2` còn **PENDING**; `D-15@r1` vẫn current.
+>
+> **Lịch sử 10/11/2026:** hashtag do tác giả tự viết là một hệ riêng cạnh catalog
+> ([đặc tả D-17, nay là lịch sử](hashtags.md)). Hướng đó được thay ngày 01/12/2026; không có code hashtag.
 
 **Record (11/11/2026):** phạm vi D-15 tra tại `D-15@r1`. CHOICE-01..03 của lát tra tại
 `TAG-PR-01-CHOICE-01..03@r1` (`DESIGN_PROPOSED`). Luật core, hợp đồng và phần ngoài phạm vi vẫn thuộc
@@ -123,7 +126,7 @@ giữ `TagId`, slug cũ thành tên cũ (redirect); đổi về tên cũ của c
 canonical đang hoạt động nên không thể có chuỗi, vòng hay alias dangling; alias trùng tên canonical
 của chính thẻ bị từ chối. Ngừng dùng giữ mọi tham chiếu; kế nhiệm phải là thẻ khác, đang hoạt động,
 cùng facet và chỉ là gợi ý. Không có thao tác gộp hai thẻ canonical, xóa thẻ hay kích hoạt lại trong
-pilot. Thứ tự quyết định: không phải curator → facts không thuộc lệnh (fail closed) → version cũ
+pilot (V2 thêm gộp ở mức phân giải, giữ mọi slug với thẻ của nó: [TAG-FR-12](README.md#tag-fr-12)). Thứ tự quyết định: không phải curator → facts không thuộc lệnh (fail closed) → version cũ
 (`Conflict`) → hết version → luật từng thao tác. Mọi thay đổi được chấp nhận, kể cả trùng trạng thái,
 tăng `CatalogVersion`.
 
@@ -204,6 +207,7 @@ Cách kiểm từng tình huống: tên test tương ứng trong
 SQL/migration (#96, đã có: [storage](taxonomy-storage.md)), HTTP/contract, use case
 catalog/curator và đối soát (#97, đã có: [API](taxonomy-api.md) — resource thẻ nháp riêng với
 mọi field bắt buộc, lệnh operator có audit, không receipt), discovery/query/ETag (#98), UI (#99/#100), AI
-gắn thẻ, reputation/follow tag, publication workflow. Còn OPEN: dạng bài có bắt buộc khi gửi duyệt; snapshot
+gắn thẻ (V2: [nguồn AI/Admin theo revision](taxonomy-v2.md)), reputation/follow tag, publication workflow.
+Dạng bài không bắt buộc khi gửi duyệt (Q05, 01/12/2026). Còn OPEN: snapshot
 metadata có cần duyệt lại; curator theo người (grant/HTTP) khi có authority production; đề xuất thẻ của tác
 giả; ngôn ngữ thẻ ngoài Latin/Việt. D-05/06/12 giữ trạng thái hiện hành.

@@ -1,0 +1,40 @@
+version = 1
+id = "D-15"
+revision = 2
+
+[base]
+revision = 1
+sha256 = "57baf5c2ce17b379f93508b406b661346d4e49ab6914f5c6ec594cbbeb37411b"
+
+[content]
+kind = "architecture"
+domain = "taxonomy"
+title = "Phân loại tác phẩm V2: cây chủ đề hai cấp và nguồn AI/Admin theo đúng revision"
+resolution = """
+Kế thừa D-15@r1: catalog curated có facet đóng {Form, Theme}, thẻ nháp có MetadataVersion riêng, snapshot metadata bất biến bind cạnh revision, thẻ không cấp quyền, không xuất bản, không tuyển chọn hay kiểm duyệt. Delta theo USER-11@r2 (Epic #734):
+1. Cây: Form phẳng; Theme là gốc hoặc con của đúng một gốc canonical. Không cấp ba, tự trỏ, chu trình hay chuyển cha; danh tính không tái sử dụng. Nâng cấp V1 giữ mọi Form và biến mọi Theme thành gốc. Slug của mọi cấp dùng chung namespace và luật V1 (TAG-INV-01/02).
+2. Vòng đời: Active, Retired {successor gợi ý}, Merged {into}. Merge chỉ nhận nguồn và đích active, cùng facet và cấp, hai con phải cùng cha; gốc nguồn từng có con (kể cả lịch sử) bị chặn. Merge không chuyển slug hay sửa snapshot; phân giải đi theo chuỗi merge về một đích; retire đích làm mọi đường cũ trả retired. Retire chặn khi còn con active và không chuyển gán sang successor.
+3. Nguồn theo đúng (WorkId, RevisionId), không theo ContentHash: tập AI ghi được khi job mang đúng generation đang mở và mỗi generation ghi một lần (Q10); rerun mở generation kế và giữ tập AI cũ đến khi có kết quả hợp lệ mới. Override Admin có OverrideVersion riêng (CAS, mọi lệnh được chấp nhận tăng version). Mọi ID được canonical hóa qua merge trước khi đếm, so sánh hay chiếu; một lệnh mới quyết định cả nhóm canonical; khi merge làm add và exclude đụng cùng đích, exclude thắng.
+4. Chiếu: con hiệu lực = canonical(AI ∪ add) − canonical(exclude), chỉ con active; cha active của chúng chỉ phục vụ khám phá; gốc và Form từ snapshot tác giả đang bind. Không viết vào WorkTags, MetadataDigest, ContentHash hay publication pointer.
+5. Owner: luật thuần ở vink-app domain::taxonomy::{tree, enrichment}, cạnh hợp đồng V1 (catalog, assignment). Adapter nạp facts dưới lock và ghi đúng kết quả; PR 02 (#736) hợp nhất trạng thái Merged/cha vào schema, CLI và decide_catalog_change; PR 03 (#737) SQL lọc, cursor và cache; PR 04 (#738) Web; PR 05 (#739) worker/provider; PR 06 (#740) nghiệm thu.
+6. Nền tảng (Q15): App, worker, PostgreSQL, API và Leptos hiện có; một catalog cho mọi nguồn. Bắt đầu bằng read-time join có index, mỗi trang một snapshot; chỉ thêm projection dẫn xuất khi kế hoạch SQL/số đo chứng minh cần, có cách rebuild. Không thêm crate, service hay search engine để dự phòng.
+"""
+rationale = "Mở rộng catalog hiện có thay vì dựng hệ thứ hai giữ một danh tính, một luật canonical và các bất biến đã có bằng chứng (slug, snapshot, digest). Tách nguồn AI/Admin khỏi snapshot tác giả giữ ContentHash, MetadataDigest, anchor Thấm và quyền xuất bản độc lập với phân loại. Thêm mô hình V2 thuần bên cạnh hợp đồng V1 (expand → migrate → contract) cho phép PR 01 chứng minh luật bằng Rust thuần mà không đổi schema, HTTP hay UI; các lát sau thay adapter theo thứ tự của Epic. Revision này PENDING cho tới khi có signoff đúng revision/SHA-256; D-15@r1 vẫn là current."
+requires = ["USER-11@r2"]
+related_ids = [
+    "D-15",
+    "TAG-FR-01",
+    "TAG-FR-04",
+    "TAG-FR-05",
+    "TAG-FR-06",
+    "TAG-FR-08",
+    "TAG-FR-11",
+    "TAG-FR-12",
+    "TAG-FR-13",
+    "TAG-FR-14",
+    "TAG-INV-01",
+    "TAG-INV-02",
+    "TAG-INV-07",
+    "TAG-INV-09",
+    "TAG-INV-10",
+]

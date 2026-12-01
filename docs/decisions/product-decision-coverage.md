@@ -107,7 +107,7 @@ PostgreSQL, HTTP, moderation authority và Web nằm ở các lát sau.
 
 | Yêu cầu | Vì sao không model | Đặc tả | Implementation và gap |
 | --- | --- | --- | --- |
-| HTG-01..06 | Quyền của hashtag là hệ quả của “chỉ index bài đủ điều kiện” (đã có trong M1/M5); phần còn lại là hàm thuần trên chuỗi, hợp unit test hơn | [hashtag](../domains/discovery/hashtags.md) | **Chưa có** grammar, projection, tham số lọc, UI |
+| HTG-01..06 (lịch sử từ 01/12/2026) | Quyền của hashtag là hệ quả của “chỉ index bài đủ điều kiện” (đã có trong M1/M5); phần còn lại là hàm thuần trên chuỗi, hợp unit test hơn. Hướng được thay bằng [phân loại V2](../domains/discovery/taxonomy-v2.md): luật cây và nguồn theo revision là tập hữu hạn nhỏ, kiểm bằng unit vét cạn | [hashtag (lịch sử)](../domains/discovery/hashtags.md) | Không triển khai hashtag. V2: `core` ở #735 ([registry](../domains/discovery/taxonomy-core.md#v2-735)); schema, HTTP, Web, worker ở #736–#740 |
 | ACC-03 | Auth được kiểm qua PostgreSQL và hai binary thật | [ADR D-05 §12](../domains/accounts/authentication-authority.md#12-đổi-hướng-10112026-username--mật-khẩu-là-chính) | `persistence-api` + [`web`](../domains/accounts/web-authentication.md) cho đăng ký, đăng nhập và thêm mật khẩu. `O-12@r2` đã áp dụng; [recovery #181](../domains/accounts/password-recovery.md) có spec + O-11@r2 `PENDING`, registry hiện hành vẫn `O-11@r1 OPEN`, runtime chưa có. CMP và production còn thiếu |
 | WR-04, ED-02, D-11 | `DEFERRED` | — | Không triển khai |
 
@@ -186,11 +186,11 @@ negative control. Không invariant nào dựa vào antecedent không đạt tớ
   PostgreSQL thật cho khóa/race tác giả; `#152` đã có backend native username/mật khẩu trong Identity +
   App, gồm thêm mật khẩu trên cùng tài khoản email-code. [Moderation runtime](../domains/moderation/implementation.md)
   có worker, quyết định/lịch sử, grant/nhóm, ca tác phẩm, phản đối và trang ẩn. **Chưa có** runtime
-  xóa bài/tombstone (`PUB-04/05`), sửa bình luận (`COM-10`), bộ sưu tập (`COL`), hashtag (`HTG`),
-  xếp hạng (`RANK/TOP`), điều tra riêng và ca bình luận theo governance mới.
+  xóa bài/tombstone (`PUB-04/05`), sửa bình luận (`COM-10`), bộ sưu tập (`COL`), phân loại V2
+  ngoài core (`TAG-FR-11..15`, thay `HTG` từ 01/12/2026), xếp hạng (`RANK/TOP`), điều tra riêng và ca bình luận theo governance mới.
 - **UI & trình duyệt:** Web đã có ca tác phẩm, phản đối, chế độ tự động và trạng thái bản gửi.
   Chưa có Web/CMP UI cho chọn audience/xuất bản, trang tombstone, sửa bình luận,
-  bộ sưu tập, hashtag, Đề xuất/Top 100. [Auth Web](../domains/accounts/web-authentication.md) đã có form đăng ký, đăng nhập và
+  bộ sưu tập, chủ đề gốc/con, Đề xuất/Top 100. [Auth Web](../domains/accounts/web-authentication.md) đã có form đăng ký, đăng nhập và
   thêm mật khẩu theo `O-12@r2`; CMP chưa có auth.
 - **AI evaluator & vận hành:** Chưa có bộ đánh giá tiếng Việt (MOD-06), chưa có provider AI thật hay
   kênh thông báo quản trị viên. Đã có đặc tả kiến trúc và hợp đồng dữ liệu cho pilot đối chiếu song song

@@ -84,7 +84,7 @@ Nguồn và bằng chứng model ở [registry](../decisions/product-decision-co
 | Xóa bài để lại tombstone; trang đã ẩn | PUB-04/05/07, COM-11 | Trang sau kiểm duyệt và trang đã ẩn (API/SSR/Web) | Tombstone runtime, route xóa |
 | Sửa bình luận, dấu “Đã sửa” | COM-10 | Model `comment_edit.qnt` | Runtime và UI |
 | Bộ sưu tập cá nhân | COL-01..06 | [Model và replay](../../services/vink-app/behavior/collections/README.md) · [PostgreSQL và HTTP v1](../../services/vink-app/contracts/http/v1/collections.md) · kết luận theo ghế admin Moderation | Product Web và policy/capability provider |
-| Hashtag | HTG-01..06 | Đặc tả | Runtime và UI |
+| Phân loại V2: chủ đề gốc/con, AI/Admin theo revision (thay hashtag HTG-01..06, lịch sử) | TAG-FR-11..15, TAG-INV-09/10 | Core thuần `domain::taxonomy::{tree, enrichment}` (#735, [V2](../domains/discovery/taxonomy-v2.md)) | Schema/CLI #736, SQL/HTTP #737, Web #738, worker/provider #739 |
 | Đề xuất, Top 100 | RANK, TOP | Model `discovery.qnt` | Runtime; `/` vẫn sắp theo thời gian |
 | Khôi phục mật khẩu | ACC-03, O-11 | Đăng ký/đăng nhập, phục hồi trong fixture | Reset ở production, đổi email qua Web, CMP auth |
 
