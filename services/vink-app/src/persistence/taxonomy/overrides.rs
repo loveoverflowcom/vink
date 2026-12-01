@@ -11,6 +11,8 @@
 //! writes nothing. The schema refuses override rows written without a version step and a history
 //! row that describes the result.
 
+use std::collections::HashMap;
+
 use sqlx::postgres::PgConnection;
 use sqlx::{Postgres, Transaction};
 use time::OffsetDateTime;
@@ -80,6 +82,34 @@ async fn stored_overrides(
     .fetch_all(&mut *conn)
     .await
     .map_err(classify)
+}
+
+/// The effective overrides of each of `revisions` (identity order), on the caller's snapshot:
+/// what a public read of exactly those revisions projects (#737). A revision without rows has no
+/// entry. Stored rows hold no merge resolution; the projection resolves them.
+pub(in crate::persistence) async fn public_overrides(
+    conn: &mut PgConnection,
+    revisions: &[Uuid],
+) -> Result<HashMap<Uuid, Vec<Override>>, StoreError> {
+    let mut by_revision: HashMap<Uuid, Vec<Override>> = HashMap::new();
+    if revisions.is_empty() {
+        return Ok(by_revision);
+    }
+    let rows: Vec<(Uuid, Uuid, String)> = sqlx::query_as(
+        "SELECT revision_id, tag_id, action FROM revision_tag_overrides
+          WHERE revision_id = ANY($1::uuid[]) ORDER BY revision_id, tag_id",
+    )
+    .bind(revisions)
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(classify)?;
+    for (revision, tag, raw) in rows {
+        by_revision.entry(revision).or_default().push(Override {
+            tag: TagId::from_uuid(tag),
+            action: action(&raw)?,
+        });
+    }
+    Ok(by_revision)
 }
 
 /// Whether `revision` is the readable publication of `work` now (the public read's view).

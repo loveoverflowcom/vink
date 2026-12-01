@@ -95,7 +95,8 @@ rollback, gồm hàng, audit và version. Lỗi kết nối: `Unavailable` (`503
   cuối, trong một snapshot. Slug của thẻ merged trả `redirect` về đích đang hoạt động, hoặc `retired` (gợi ý
   của chính đích) khi đích đã ngừng; con mang `parent`.
 - **Thẻ công khai của tác giả** (card/Reader hiện có): thẻ merged hiện bằng danh tính cuối chuỗi đang hoạt
-  động, một lần; chuỗi kết thúc ở thẻ retired thì ẩn. Lọc khám phá theo cả nhóm canonical là của #737.
+  động, một lần; chuỗi kết thúc ở thẻ retired thì ẩn. Lọc khám phá theo cả nhóm canonical:
+  [#737](taxonomy-v2-discovery.md).
 
 ## 7. Runbook vận hành
 
@@ -195,7 +196,7 @@ Danh sách đọc đúng một trang qua index một phần. Gợi ý không cò
 
 ## 10. Còn lại cho lát sau
 
-- #737: public projection (con hiệu lực, cha suy ra, lọc theo nhóm canonical, cursor `422` khi tập canonical
-  đổi), đọc ghi đè của revision đang bind.
+- #737 ([đã triển khai](taxonomy-v2-discovery.md)): public projection (con hiệu lực, cha suy ra, lọc theo nhóm
+  canonical, cursor `422` khi tập canonical đổi), đọc ghi đè của revision đang bind.
 - #738: Web dùng `parent`, `next_cursor`, deep link con.
 - #739: nguồn AI (bảng riêng), generation, kill switch; `decide_override` đã nhận trạng thái không có AI.

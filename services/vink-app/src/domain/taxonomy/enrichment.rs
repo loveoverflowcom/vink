@@ -20,8 +20,9 @@
 use std::collections::BTreeSet;
 
 use super::assignment::WorkTags;
-use super::catalog::CatalogIntegrity;
-use super::tree::{CatalogTree, Resolution, TagLevel};
+use super::catalog::{CatalogIntegrity, CatalogTag, TagStatus};
+use super::listing::catalog_order;
+use super::tree::{CatalogTree, Resolution, TagLevel, TreeNode};
 use crate::domain::ids::{RevisionId, TagId};
 
 /// Most distinct children one AI run may attach to a revision (Q06). Admin is not bound by it
@@ -473,6 +474,22 @@ pub fn classify(
     tree: &CatalogTree,
     ai: AiVisibility,
 ) -> Result<Classification, CatalogIntegrity> {
+    let ai_part: &[TagId] = match ai {
+        AiVisibility::Shown => &state.ai,
+        AiVisibility::Withheld => &[],
+    };
+    classify_sources(author, ai_part, &state.overrides, tree)
+}
+
+/// The same projection from the sources a public read loads (#737): the AI set it may serve
+/// (empty when withheld or when no AI source exists) and the revision's effective overrides.
+/// A read needs neither the generation nor the override version, which fence writes only.
+pub fn classify_sources(
+    author: &WorkTags,
+    ai: &[TagId],
+    overrides: &[Override],
+    tree: &CatalogTree,
+) -> Result<Classification, CatalogIntegrity> {
     let shown =
         |id: TagId, want: fn(TagLevel) -> bool| -> Result<Option<TagId>, CatalogIntegrity> {
             match tree.resolve(id) {
@@ -502,26 +519,20 @@ pub fn classify(
     }
     let is_child = |level| matches!(level, TagLevel::Child { .. });
     let mut excluded = BTreeSet::new();
-    for o in state
-        .overrides
+    for o in overrides
         .iter()
         .filter(|o| o.action == OverrideAction::Exclude)
     {
         // Excluding a retired identity is moot but lawful; it still has to exist.
         excluded.insert(tree.resolve(o.tag).id().ok_or(CatalogIntegrity)?);
     }
-    let ai_part: &[TagId] = match ai {
-        AiVisibility::Shown => &state.ai,
-        AiVisibility::Withheld => &[],
-    };
-    let added = state
-        .overrides
+    let added = overrides
         .iter()
         .filter(|o| o.action == OverrideAction::Add)
         .map(|o| o.tag);
     let mut children = BTreeSet::new();
     let mut parents = BTreeSet::new();
-    for id in ai_part.iter().copied().chain(added) {
+    for id in ai.iter().copied().chain(added) {
         let Some(child) = shown(id, is_child)? else {
             continue;
         };
@@ -541,4 +552,47 @@ pub fn classify(
         children: children.into_iter().collect(),
         parents: parents.into_iter().collect(),
     })
+}
+
+/// Most child chips a card or the Reader shows (#737). A display bound only: every effective
+/// child still makes the work match, and neither the AI bound nor Admin commands depend on it.
+pub const MAX_CHILD_CHIPS: usize = 3;
+
+/// The child chips of `classification`: its effective children with their current catalog rows,
+/// in catalog order (folded label, slug, identity), at most [`MAX_CHILD_CHIPS`]. A child missing
+/// from `catalog`, or a row that is not an active child, is corruption.
+pub fn child_chips<'a>(
+    classification: &Classification,
+    catalog: &'a [CatalogTag],
+) -> Result<Vec<&'a CatalogTag>, CatalogIntegrity> {
+    let mut chips = classification
+        .children
+        .iter()
+        .map(|id| {
+            catalog
+                .iter()
+                .find(|t| t.id() == *id && t.parent().is_some() && t.status().is_active())
+                .ok_or(CatalogIntegrity)
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    chips.sort_by_cached_key(|tag| catalog_order(tag));
+    chips.truncate(MAX_CHILD_CHIPS);
+    Ok(chips)
+}
+
+/// The tree that resolves a read's catalog rows: every merge chain row and the parent of every
+/// child among them. Successor hints are dropped: resolution never follows them (Q22), and a read
+/// does not load their rows.
+pub fn resolution_tree(catalog: &[CatalogTag]) -> Result<CatalogTree, CatalogIntegrity> {
+    let nodes = catalog
+        .iter()
+        .map(|tag| {
+            let mut node = TreeNode::lift(tag.facts());
+            if let TagStatus::Retired { .. } = node.state {
+                node.state = TagStatus::Retired { successor: None };
+            }
+            node
+        })
+        .collect();
+    CatalogTree::restore(nodes).map_err(|_| CatalogIntegrity)
 }

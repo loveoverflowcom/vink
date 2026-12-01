@@ -721,6 +721,24 @@ pub fn resolve_slug<'a>(
     })
 }
 
+/// What a slug stands for once merges are followed (Q21, Q22): a merged slug answers as a
+/// redirect to the active `end` of its chain, or as that end retired; every other resolution is
+/// returned as it is. `None` when the chain end was not read or is not a terminal state
+/// (corruption). Tag URLs and discovery filters both resolve through here (#736, #737).
+pub fn through_merges<'a>(
+    resolution: SlugResolution<'a>,
+    end: Option<&'a CatalogTag>,
+) -> Option<SlugResolution<'a>> {
+    match resolution {
+        SlugResolution::Merged(_) => match end?.status {
+            TagStatus::Active => end.map(SlugResolution::Redirect),
+            TagStatus::Retired { .. } => end.map(SlugResolution::Retired),
+            TagStatus::Merged { .. } => None,
+        },
+        other => Some(other),
+    }
+}
+
 /// Most suggestions one lookup returns.
 pub const MAX_SUGGESTIONS: usize = 10;
 

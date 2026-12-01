@@ -123,14 +123,14 @@ id = "TAG-FR-14"
 title = "Lọc theo chủ đề gốc và con"
 statement = "Lọc theo một chủ đề gốc trả hợp của bài có gốc đó trực tiếp và bài có ít nhất một con hiệu lực của gốc đó; lọc theo con chỉ khớp chính con; mỗi tác phẩm một lần. Các bộ lọc độc lập, kể cả con khác, kết hợp bằng AND với nhau và với `q`; một gốc và con của chính nó rút về điều kiện con. Chỉ revision đang được publication owner cho đọc mới đóng góp vào danh sách, chip, số đếm nếu có và cursor; ẩn, thu hồi, xóa tác phẩm hoặc tài khoản ngăn phục vụ từ lần đọc server sau commit. Lọc tập đủ quyền trước sắp xếp và phân trang, giữ `published_at DESC, work_id ASC`; không mở Top 100 tác phẩm hay đổi bảng tác giả"
 acceptance = "Tác giả chọn Ký ức, AI gắn Tình mẹ thuộc Gia đình: lọc Gia đình trả bài đúng một lần, lọc Ký ức vẫn trả bài, Bàn viết vẫn chỉ ghi Ký ức"
-implementation_scope = "Ngữ nghĩa thuần: `Classification::matches` (#735); SQL, cursor, cache và URL `tag=`, `/the/:slug` ở #737"
+implementation_scope = "Ngữ nghĩa thuần: `Classification::matches` (#735); SQL đọc theo revision đang phục vụ, cursor, cache và `GET /works?tag=` ở #737 ([khám phá V2](taxonomy-v2-discovery.md)); `/the/:slug` trên Web ở #738"
 source_note = "Q12, Q23 và các trường hợp biên “Xuất bản và xóa”, “URL, phân trang và chi phí” của Epic #734; nhận phần quyền đọc của HTG-04/05 (lịch sử)"
 
 [[section.requirement]]
 id = "TAG-FR-15"
 title = "Hiển thị phân loại cho độc giả"
 statement = "Độc giả thấy nhãn canonical, không thấy badge nguồn; provenance, model/prompt và audit chỉ dành cho operator có quyền. `tags` hiện có trên card và Reader tiếp tục là thẻ tác giả theo hợp đồng và thứ tự cũ; chủ đề con hiện qua trường cộng thêm, tối đa ba chip trên Reader theo thứ tự catalog; mọi con hiệu lực đều lọc được"
-implementation_scope = "Phép chiếu không mang nguồn: `Classification` (#735); hợp đồng HTTP ở #737, Web ở #738"
+implementation_scope = "Phép chiếu không mang nguồn: `Classification` (#735); trường `child_tags` của hợp đồng HTTP ở #737 ([khám phá V2](taxonomy-v2-discovery.md)), Web ở #738"
 source_note = "Q24 và trường hợp biên “Tương thích và UX” của Epic #734"
 
 [[section]]
@@ -433,23 +433,23 @@ limitations = "Không có route ghi catalog qua HTTP (CLI operator)"
 [[implementation]]
 requirement_id = "TAG-FR-12"
 implemented_scope = "core (#735): `TreeChange::{Merge, Retire}`, `CatalogTree::resolve`; #736: `TagStatus::Merged`, `status = 'merged'` + `merged_into`, `tag_canonical`, `vink-app tag merge`, slug của thẻ merged phân giải theo chuỗi"
-issue_ownership = "#735 core; #736 trạng thái merged, CLI và phân giải slug; #737 lọc theo nhóm canonical và cursor khi tập canonical đổi"
-limitations = "Không có unmerge; lọc khám phá theo cả nhóm canonical thuộc #737"
+issue_ownership = "#735 core; #736 trạng thái merged, CLI và phân giải slug; #737 lọc theo nhóm canonical (`filter_slots`), chip hiện danh tính cuối chuỗi, cursor `422` khi tập canonical đổi"
+limitations = "Không có unmerge"
 
 [[implementation]]
 requirement_id = "TAG-FR-13"
 implemented_scope = "core (#735): `decide_ai_result`, `decide_override`, `classify`; #736: bảng ghi đè theo revision có version và lịch sử riêng, `vink-app tag overrides|override add|exclude|clear`, kiểm pointer công khai tại commit"
-issue_ownership = "#735 core; #736 lưu trữ và CLI ghi đè một revision; #737 đọc trong public projection; #739 worker, provider, epoch công khai lại và kill switch"
+issue_ownership = "#735 core; #736 lưu trữ và CLI ghi đè một revision; #737 đọc ghi đè của đúng revision đang phục vụ trong list, card, feed và Reader (`classify_sources`); #739 worker, provider, epoch công khai lại và kill switch"
 limitations = "Chưa có nguồn AI (bảng, provider); epoch khi công khai lại cùng R1 thuộc #739"
 
 [[implementation]]
 requirement_id = "TAG-FR-14"
-implemented_scope = "core (#735): `Classification::matches` làm oracle ngữ nghĩa"
-issue_ownership = "#737 SQL lọc, cursor `422`, cache, quyền đọc từng trang; #740 nghiệm thu"
-limitations = "Chưa có SQL, HTTP hay phép đo"
+implemented_scope = "core (#735): `Classification::matches`; #737: `filter_tags` rút gốc + con của nó về con, `DISCOVERY_SEARCH_SQL` lọc bằng các tập con không tương quan trước keyset (slot tác giả của snapshot bind; `add` của revision đang phục vụ cho con một danh tính qua `tags.parent_id`; nhóm merge do `filter_slots` mở rộng, `add` EXCEPT `exclude` theo con canonical); một snapshot đọc cho body, scope và ETag ([khám phá V2](taxonomy-v2-discovery.md))"
+issue_ownership = "#737 SQL, cursor, cache, phép đo; #738 sheet và deep link; #740 nghiệm thu độc lập"
+limitations = "Chưa có nguồn AI (#739); bộ lọc có chủ đề con chậm hơn 2–13 ms p50 trên máy dev ([số đo](taxonomy-v2-discovery.md#7-số-đo)); p95 production chờ #740"
 
 [[implementation]]
 requirement_id = "TAG-FR-15"
-implemented_scope = "core (#735): `Classification` không mang nguồn"
-issue_ownership = "#737 trường cộng thêm trong hợp đồng; #738 chip Reader và sheet"
-limitations = "Chưa có hợp đồng HTTP hay UI"
+implemented_scope = "core (#735): `Classification` không mang nguồn; #737: `child_chips` (tối đa ba, thứ tự catalog), trường `child_tags` trên card, feed, `/publication` và `/reader`, vắng mặt khi rỗng; `tags` giữ nghĩa thẻ tác giả"
+issue_ownership = "#737 hợp đồng HTTP; #738 chip Reader và sheet"
+limitations = "Web chưa hiển thị `child_tags` (#738)"

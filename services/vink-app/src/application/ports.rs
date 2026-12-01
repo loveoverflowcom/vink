@@ -47,9 +47,9 @@ use crate::domain::publication::{AuthorOutcome, IntentGeneration};
 use crate::domain::revision::ContentHash;
 use crate::domain::taxonomy::{
     CatalogCommand, CatalogOutcome, CatalogPosition, CatalogScope, CatalogTag, CatalogVersion,
-    MatchTier, MetadataSnapshot, MetadataVersion, OverrideAction, OverrideCommand, OverrideKind,
-    OverrideOutcome, OverrideVersion, SlugHolder, SlugKind, TagChange, TagLabel, TagOutcome,
-    TagQuery, TagSlug, WorkTags,
+    MatchTier, MetadataSnapshot, MetadataVersion, Override, OverrideAction, OverrideCommand,
+    OverrideKind, OverrideOutcome, OverrideVersion, SlugHolder, SlugKind, TagChange, TagLabel,
+    TagOutcome, TagQuery, TagSlug, WorkTags,
 };
 use crate::domain::work_view::{EventDigest, ReaderDigest, ViewDecision, ViewEvent};
 
@@ -132,6 +132,8 @@ pub struct PublicCardFacts {
     pub first_published_at: Option<OffsetDateTime>,
     /// The metadata snapshot bound in the same publication row; `None`: published without one.
     pub snapshot: Option<MetadataSnapshot>,
+    /// The effective Admin overrides of the pointed revision, read in the same snapshot (#737).
+    pub overrides: Vec<Override>,
 }
 
 /// A search of the public library (TAG-PR-04, #98), already validated by the domain.
@@ -146,8 +148,8 @@ pub struct DiscoveryRequest<'a> {
 }
 
 /// Everything one search read, in ONE snapshot: the slug facts of each filter slug (in the
-/// filter's order), the matching works newest first, and the catalog rows of every tag on their
-/// snapshots. When `filter_tags` says the filter can match nothing, no work was searched.
+/// filter's order), the matching works newest first, and the catalog rows that resolve every tag
+/// on their snapshots and every override of their pointed revisions. When `filter_tags` says the filter can match nothing, no work was searched.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DiscoveryFacts {
     /// The folded query used for matching. Absent when there is no query or the filters exclude
@@ -169,6 +171,9 @@ pub struct PublicationFacts {
     pub author: crate::application::profile::AuthorAttribution,
     pub published_at: OffsetDateTime,
     pub snapshot: Option<MetadataSnapshot>,
+    /// The effective Admin overrides of exactly `revision_id` (#737).
+    pub overrides: Vec<Override>,
+    /// Rows that resolve the snapshot's tags and the overrides: merge chains, children's parents.
     pub catalog: Vec<CatalogTag>,
 }
 
@@ -194,6 +199,9 @@ pub trait PublicationStore: Send + Sync {
     ) -> impl Future<Output = Result<Option<ReaderWorkFacts>, StoreError>> + Send;
 }
 
+// Read facts built once per Reader request; the published variant carries the publication (and,
+// since #737, its revision's overrides), and boxing it would only add indirection at every match.
+#[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ReaderWorkFacts {
     AuthorDeleted {

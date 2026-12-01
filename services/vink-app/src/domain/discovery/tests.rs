@@ -247,3 +247,70 @@ fn a_page_names_a_cursor_only_when_another_row_was_read() {
     let (rows, next) = cut_page(Vec::<u128>::new(), size, scope, position);
     assert!(rows.is_empty() && next.is_none());
 }
+
+#[test]
+fn a_root_with_its_own_child_narrows_to_the_child_and_siblings_stay_two_conditions() {
+    let family = catalog_tag(2, "Gia đình", TagStatus::Active);
+    let memory = catalog_tag(1, "Ký ức", TagStatus::Active);
+    let under = |n: u128, label: &str, parent: &CatalogTag| {
+        catalog_tag(n, label, TagStatus::Active)
+            .under(parent.id())
+            .unwrap()
+    };
+    let mother = under(21, "Tình mẹ", &family);
+    let siblings = under(22, "Anh em", &family);
+    let childhood = under(31, "Tuổi thơ", &memory);
+    let slug = |raw: &str| TagSlug::parse(raw).unwrap();
+    // A merged child resolves to its target first: the redirect names the target, so it narrows
+    // like the target's own slug.
+    let merged = resolve_slug(
+        &slug("nhà-cũ"),
+        Some(holder(&mother, SlugKind::Former)),
+        Some(&mother),
+    )
+    .unwrap();
+
+    // Independent truth table: (filters, constraint). Order of slugs never matters.
+    let cases: Vec<(Vec<SlugResolution<'_>>, Vec<TagId>)> = vec![
+        (vec![canonical(&family)], vec![tag_id(2)]),
+        (vec![canonical(&mother)], vec![tag_id(21)]),
+        // Parent + own child ≡ child, in either order and through a merged slug.
+        (
+            vec![canonical(&family), canonical(&mother)],
+            vec![tag_id(21)],
+        ),
+        (
+            vec![canonical(&mother), canonical(&family)],
+            vec![tag_id(21)],
+        ),
+        (vec![merged, canonical(&family)], vec![tag_id(21)]),
+        // Two children of one root: both must match.
+        (
+            vec![canonical(&mother), canonical(&siblings)],
+            vec![tag_id(21), tag_id(22)],
+        ),
+        (
+            vec![canonical(&family), canonical(&mother), canonical(&siblings)],
+            vec![tag_id(21), tag_id(22)],
+        ),
+        // A child of another root narrows nothing.
+        (
+            vec![canonical(&family), canonical(&childhood)],
+            vec![tag_id(2), tag_id(31)],
+        ),
+        (
+            vec![canonical(&memory), canonical(&mother)],
+            vec![tag_id(1), tag_id(21)],
+        ),
+    ];
+    for (resolutions, expected) in cases {
+        assert_eq!(filter_tags(&resolutions), Some(expected), "{resolutions:?}");
+    }
+    // The scope of the narrowed search is the child's own scope: one cursor serves both URLs.
+    let narrowed = filter_tags(&[canonical(&family), canonical(&mother)]).unwrap();
+    let child_only = filter_tags(&[canonical(&mother)]).unwrap();
+    assert_eq!(
+        SearchScope::of(None, &narrowed),
+        SearchScope::of(None, &child_only)
+    );
+}

@@ -898,3 +898,138 @@ fn a_repeated_command_is_unchanged_whatever_order_storage_returns() {
     };
     assert!(write.changed());
 }
+
+// #737: what a public read projects from the sources it loads.
+
+fn catalog_row(n: u128, label: &str, parent: Option<u128>, status: TagStatus) -> CatalogTag {
+    let label = TagLabel::parse(label).unwrap();
+    let facet = if n == THO {
+        TagFacet::Form
+    } else {
+        TagFacet::Theme
+    };
+    let tag = CatalogTag::restore(id(n), facet, label.clone(), label.slug(), None, status).unwrap();
+    match parent {
+        None => tag,
+        Some(parent) => tag.under(id(parent)).unwrap(),
+    }
+}
+
+/// The illustrative catalog as rows: labels decide the catalog order of chips.
+fn catalog_rows() -> Vec<CatalogTag> {
+    let gd = Some(GIA_DINH);
+    vec![
+        catalog_row(THO, "Thơ", None, TagStatus::Active),
+        catalog_row(KY_UC, "Ký ức", None, TagStatus::Active),
+        catalog_row(KY_NIEM, "Kỷ niệm", Some(KY_UC), TagStatus::Active),
+        catalog_row(GIA_DINH, "Gia đình", None, TagStatus::Active),
+        catalog_row(TINH_ME, "Tình mẹ", gd, TagStatus::Active),
+        catalog_row(TINH_CHA, "Tình cha", gd, TagStatus::Active),
+        catalog_row(ANH_EM, "Anh em", gd, TagStatus::Active),
+        catalog_row(ONG_BA, "Ông bà", gd, TagStatus::Active),
+        catalog_row(CON_CHAU, "Con cháu", gd, TagStatus::Active),
+        catalog_row(MA, "Ma", gd, TagStatus::Active),
+        catalog_row(MA_ACUTE, "Má", gd, TagStatus::Active),
+        catalog_row(
+            ME_HIEN,
+            "Mẹ hiền",
+            gd,
+            TagStatus::Merged { into: id(TINH_ME) },
+        ),
+        catalog_row(
+            DONG_HO,
+            "Đồng hồ",
+            gd,
+            TagStatus::Retired {
+                successor: Some(id(MUA)),
+            },
+        ),
+        catalog_row(MUA, "Mùa", None, TagStatus::Active),
+    ]
+}
+
+#[test]
+fn a_read_projects_the_same_classification_from_its_sources() {
+    // The tree a read builds from its rows resolves like the stored tree (successor hints are
+    // dropped: resolution never follows them).
+    let tree = resolution_tree(&catalog_rows()).unwrap();
+    for n in [KY_UC, TINH_ME, ME_HIEN, DONG_HO, MUA] {
+        assert_eq!(tree.resolve(id(n)), catalog().resolve(id(n)), "{n}");
+    }
+    let state = admin(
+        &admin(
+            &with_ai(&RevisionClassification::new(revision(1)), &[ANH_EM]),
+            ME_HIEN,
+            OverrideKind::Add,
+        ),
+        ONG_BA,
+        OverrideKind::Exclude,
+    );
+    let tags = author(Some(THO), &[KY_UC]);
+    assert_eq!(
+        classify_sources(&tags, state.ai(), state.overrides(), &tree).unwrap(),
+        classify(&tags, &state, &catalog(), AiVisibility::Shown).unwrap()
+    );
+    assert_eq!(
+        classify_sources(&tags, &[], state.overrides(), &tree).unwrap(),
+        classify(&tags, &state, &catalog(), AiVisibility::Withheld).unwrap()
+    );
+    // A child whose parent row is missing is not a tree.
+    let orphan: Vec<CatalogTag> = catalog_rows()
+        .into_iter()
+        .filter(|t| t.id() != id(GIA_DINH))
+        .collect();
+    assert_eq!(resolution_tree(&orphan), Err(CatalogIntegrity));
+}
+
+#[test]
+fn chips_are_at_most_three_effective_children_in_catalog_order() {
+    let rows = catalog_rows();
+    let tree = resolution_tree(&rows).unwrap();
+    let mut state = RevisionClassification::new(revision(1));
+    // Six Admin children (Q17), one through a merged identity, one retired.
+    for n in [TINH_CHA, ONG_BA, MA_ACUTE, CON_CHAU, ME_HIEN, ANH_EM] {
+        state = admin(&state, n, OverrideKind::Add);
+    }
+    let shown = |state: &RevisionClassification| -> Vec<String> {
+        let classification =
+            classify_sources(&author(None, &[KY_UC]), &[], state.overrides(), &tree).unwrap();
+        child_chips(&classification, &rows)
+            .unwrap()
+            .iter()
+            .map(|t| t.slug().as_str().to_owned())
+            .collect()
+    };
+    // Folded keys: anh em, con chau, ma (Má), ong ba, tinh cha, tinh me.
+    assert_eq!(shown(&state), ["anh-em", "con-cháu", "má"]);
+    assert_eq!(MAX_CHILD_CHIPS, 3);
+    // Every effective child still selects the work, chip or not.
+    let classification =
+        classify_sources(&author(None, &[KY_UC]), &[], state.overrides(), &tree).unwrap();
+    for n in [
+        TINH_CHA, ONG_BA, MA_ACUTE, CON_CHAU, TINH_ME, ANH_EM, GIA_DINH,
+    ] {
+        assert!(classification.matches(id(n)), "{n}");
+    }
+    // Excluding two moves the next ones in; a classification without children has no chips.
+    state = admin(&state, ANH_EM, OverrideKind::Exclude);
+    state = admin(&state, MA_ACUTE, OverrideKind::Exclude);
+    assert_eq!(shown(&state), ["con-cháu", "ông-bà", "tình-cha"]);
+    assert!(shown(&RevisionClassification::new(revision(2))).is_empty());
+    // A child row missing from the read is corruption.
+    let classification = classify_sources(
+        &author(None, &[]),
+        &[],
+        &[Override {
+            tag: id(ANH_EM),
+            action: OverrideAction::Add,
+        }],
+        &tree,
+    )
+    .unwrap();
+    let without: Vec<CatalogTag> = rows.into_iter().filter(|t| t.id() != id(ANH_EM)).collect();
+    assert_eq!(
+        child_chips(&classification, &without),
+        Err(CatalogIntegrity)
+    );
+}

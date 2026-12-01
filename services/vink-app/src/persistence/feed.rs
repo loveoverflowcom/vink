@@ -18,7 +18,7 @@ use super::{
 };
 use crate::{
     application::PublicWorkSummary,
-    application::{discovery::summary, follow::FollowError, ports::StoreError},
+    application::{discovery::summaries, follow::FollowError, ports::StoreError},
     domain::ids::PrincipalId,
 };
 
@@ -77,7 +77,7 @@ const CARDS_SQL: &str = concat!(
         "AND f.work_id = ANY($2::uuid[])"
     ),
     ")
-    SELECT p.work_id, r.title, r.document, a.display_name, a.handle, a.retired,
+    SELECT p.work_id, p.revision_id, r.title, r.document, a.display_name, a.handle, a.retired,
            p.first_published_at AS published_at, p.metadata_snapshot_id, s.digest,
            p.first_published_at
       FROM eligible p
@@ -117,10 +117,10 @@ async fn cards(
         .await
         .map_err(classify)?;
     let (works, catalog) = project_cards(conn, rows).await?;
-    let by_id = works
+    let by_id: HashMap<_, _> = summaries(works, &catalog)?
         .into_iter()
-        .map(|work| Ok((work.work_id.as_uuid(), summary(work, &catalog)?)))
-        .collect::<Result<HashMap<_, _>, StoreError>>()?;
+        .map(|work| (work.work_id.as_uuid(), work))
+        .collect();
     let works = page
         .iter()
         .map(|id| {

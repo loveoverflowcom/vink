@@ -27,7 +27,7 @@ use crate::domain::taxonomy::{
     CatalogChange, CatalogCommand, CatalogCursor, CatalogOutcome, CatalogPosition, CatalogRefusal,
     CatalogScope, CatalogTag, CatalogVersion, CatalogWrite, DescriptionError, LabelError,
     MAX_SUGGESTIONS, MatchTier, QueryError, SlugResolution, SuccessorError, TagDescription,
-    TagFacet, TagLabel, TagQuery, TagSlug, TagStatus, TreeRefusal, resolve_slug,
+    TagFacet, TagLabel, TagQuery, TagSlug, TagStatus, TreeRefusal, resolve_slug, through_merges,
 };
 
 /// Most active tags one catalog page returns. A longer scope is answered `truncated` (for V1
@@ -371,19 +371,30 @@ where
     pub async fn resolve_tag(&self, raw_slug: &str) -> Result<ResolvedTag, CatalogReadError> {
         let slug = TagSlug::parse(raw_slug).map_err(|_| CatalogReadError::NotFound)?;
         let facts = self.store.slug_facts(&slug).await?;
-        let resolution = resolution(&slug, &facts)?.ok_or(CatalogReadError::NotFound)?;
-        let named = match &resolution {
-            TagResolution::Canonical(tag)
-            | TagResolution::Redirect(tag)
-            | TagResolution::Retired { tag, .. } => tag,
-        };
-        let parent = match (named.parent(), &facts.parent) {
-            (None, None) => None,
-            (Some(id), Some(row)) if row.id() == id => Some(row.clone()),
-            _ => return Err(CatalogReadError::Internal),
-        };
-        Ok(ResolvedTag { resolution, parent })
+        resolved(&slug, &facts)?.ok_or(CatalogReadError::NotFound)
     }
+}
+
+/// What `slug` names according to `facts`, with the root of the named identity when it is a
+/// child theme; `None` when it names no tag. Shared by tag URLs and discovery filters.
+pub(super) fn resolved(
+    slug: &TagSlug,
+    facts: &SlugFacts,
+) -> Result<Option<ResolvedTag>, CatalogReadError> {
+    let Some(resolution) = resolution(slug, facts)? else {
+        return Ok(None);
+    };
+    let named = match &resolution {
+        TagResolution::Canonical(tag)
+        | TagResolution::Redirect(tag)
+        | TagResolution::Retired { tag, .. } => tag,
+    };
+    let parent = match (named.parent(), &facts.parent) {
+        (None, None) => None,
+        (Some(id), Some(row)) if row.id() == id => Some(row.clone()),
+        _ => return Err(CatalogReadError::Internal),
+    };
+    Ok(Some(ResolvedTag { resolution, parent }))
 }
 
 /// What `slug` names according to `facts` (read in one snapshot); `None` when it names no tag.
@@ -395,7 +406,9 @@ pub(super) fn resolution(
     facts: &SlugFacts,
 ) -> Result<Option<TagResolution>, CatalogReadError> {
     let resolution = resolve_slug(slug, facts.holder, facts.tag.as_ref())
-        .map_err(|_| CatalogReadError::Internal)?;
+        .ok()
+        .and_then(|resolution| through_merges(resolution, facts.end.as_ref()))
+        .ok_or(CatalogReadError::Internal)?;
     let retired = |tag: &CatalogTag| {
         // The successor row must be exactly the hint the retired tag names.
         let hinted = match tag.status() {
@@ -417,11 +430,8 @@ pub(super) fn resolution(
         SlugResolution::Canonical(tag) => Some(TagResolution::Canonical(tag.clone())),
         SlugResolution::Redirect(tag) => Some(TagResolution::Redirect(tag.clone())),
         SlugResolution::Retired(tag) => Some(retired(tag)?),
-        SlugResolution::Merged(_) => match &facts.end {
-            Some(end) if end.status().is_active() => Some(TagResolution::Redirect(end.clone())),
-            Some(end) if matches!(end.status(), TagStatus::Retired { .. }) => Some(retired(end)?),
-            _ => return Err(CatalogReadError::Internal),
-        },
+        // `through_merges` answered every merged slug.
+        SlugResolution::Merged(_) => return Err(CatalogReadError::Internal),
     })
 }
 

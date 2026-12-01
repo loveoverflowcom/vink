@@ -19,10 +19,11 @@ use crate::domain::discovery::{
     CursorError, DiscoveryCursor, FilterError, PagePosition, PageSizeError, SearchScope,
     WorkQueryError,
 };
+use crate::domain::ids::RevisionId;
 use crate::domain::ids::TagId;
 use crate::domain::taxonomy::{
-    CatalogTag, MetadataSnapshot, SearchKey, SlugHolder, SlugKind, TagFacet, TagLabel, TagSlug,
-    TagStatus, WorkTags,
+    CatalogTag, MetadataSnapshot, Override, OverrideAction, SearchKey, SlugHolder, SlugKind,
+    TagFacet, TagLabel, TagSlug, TagStatus, WorkTags,
 };
 
 fn tag_id(n: u128) -> TagId {
@@ -79,6 +80,7 @@ fn card(n: u128, snapshot: Option<MetadataSnapshot>) -> PublicCardFacts {
         published_at: NEWEST - time::Duration::minutes(n as i64),
         first_published_at: None,
         snapshot,
+        overrides: vec![],
     }
 }
 
@@ -341,6 +343,7 @@ async fn a_page_is_cut_with_a_cursor_bound_to_the_canonical_search() {
         [AppliedFilter {
             requested: TagSlug::parse("hồi-ức").unwrap(),
             resolution: Some(TagResolution::Redirect(tag(KY_UC))),
+            parent: None,
         }]
     );
     assert_eq!(
@@ -503,4 +506,166 @@ async fn outages_and_integrity_errors_are_never_an_empty_page() {
             Err(expected)
         );
     }
+}
+
+// Taxonomy V2 (#737): child chips of the served revision.
+
+const TINH_ME: u128 = 21;
+const ANH_EM: u128 = 22;
+const ONG_BA: u128 = 23;
+const CHI_GAI: u128 = 24;
+const EM_UT: u128 = 25;
+const NHA_CU: u128 = 26;
+const BEP_LUA: u128 = 27;
+
+fn child(n: u128, label: &str, status: TagStatus) -> CatalogTag {
+    row(n, TagFacet::Theme, label, status)
+        .under(tag_id(GIA_DINH))
+        .unwrap()
+}
+
+/// The V1 catalog plus children of Gia đình: one merged into Tình mẹ, one retired.
+fn tree_catalog() -> Vec<CatalogTag> {
+    let mut rows = catalog();
+    rows.extend([
+        child(TINH_ME, "Tình mẹ", TagStatus::Active),
+        child(ANH_EM, "Anh em", TagStatus::Active),
+        child(ONG_BA, "Ông bà", TagStatus::Active),
+        child(CHI_GAI, "Chị gái", TagStatus::Active),
+        child(EM_UT, "Em út", TagStatus::Active),
+        child(
+            NHA_CU,
+            "Nhà cũ",
+            TagStatus::Merged {
+                into: tag_id(TINH_ME),
+            },
+        ),
+        child(BEP_LUA, "Bếp lửa", TagStatus::Retired { successor: None }),
+    ]);
+    rows
+}
+
+fn add(n: u128) -> Override {
+    Override {
+        tag: tag_id(n),
+        action: OverrideAction::Add,
+    }
+}
+
+fn exclude(n: u128) -> Override {
+    Override {
+        tag: tag_id(n),
+        action: OverrideAction::Exclude,
+    }
+}
+
+/// Five Admin children, a retired one, and an exclusion that a merge made collide with Tình mẹ.
+fn admin_overrides() -> Vec<Override> {
+    vec![
+        add(TINH_ME),
+        add(ANH_EM),
+        add(ONG_BA),
+        add(CHI_GAI),
+        add(EM_UT),
+        add(BEP_LUA),
+        exclude(NHA_CU),
+    ]
+}
+
+fn slugs(tags: &[CatalogTag]) -> Vec<&str> {
+    tags.iter().map(|t| t.slug().as_str()).collect()
+}
+
+struct OnePublication(PublicationFacts);
+
+impl PublicationStore for OnePublication {
+    async fn discover_works(&self, _: &DiscoveryRequest<'_>) -> Result<DiscoveryFacts, StoreError> {
+        panic!("a publication read never searches")
+    }
+
+    async fn publication(&self, _: WorkId) -> Result<Option<PublicationFacts>, StoreError> {
+        Ok(Some(self.0.clone()))
+    }
+
+    async fn reader_work(&self, _: WorkId) -> Result<Option<ReaderWorkFacts>, StoreError> {
+        Ok(Some(ReaderWorkFacts::Published(self.0.clone())))
+    }
+}
+
+fn publication_facts(overrides: Vec<Override>, catalog: Vec<CatalogTag>) -> PublicationFacts {
+    use crate::domain::document::{Document, DocumentFormat, TitledDocument};
+    let document = Document::new(DocumentFormat::Default, "Bếp lửa chiều đông.").unwrap();
+    PublicationFacts {
+        work_id: work(1),
+        revision_id: RevisionId::from_uuid(Uuid::from_u128(71)),
+        content: TitledDocument::author(document, Some("Bếp lửa")).unwrap(),
+        author: "Tác giả".into(),
+        published_at: NEWEST,
+        snapshot: Some(snapshot(Some(TAN_VAN), &[KY_UC])),
+        overrides,
+        catalog,
+    }
+}
+
+#[tokio::test]
+async fn child_chips_are_effective_canonical_children_three_in_catalog_order() {
+    let mut chips = card(1, Some(snapshot(Some(TAN_VAN), &[KY_UC])));
+    chips.overrides = admin_overrides();
+    let plain = card(2, None);
+    let vink = Scripted::new(Ok(DiscoveryFacts {
+        query_key: None,
+        filters: vec![],
+        works: vec![chips, plain],
+        catalog: tree_catalog(),
+    }));
+    let page = vink.discover_works(DiscoverWorks::default()).await.unwrap();
+    assert_eq!(
+        slugs(&page.works[0].tags),
+        ["tản-văn", "ký-ức"],
+        "the author's choice keeps its field and order"
+    );
+    // Effective: Anh em, Chị gái, Em út, Ông bà (Tình mẹ excluded through the merged Nhà cũ,
+    // Bếp lửa retired). Catalog order folds marks; three chips, no inferred parent.
+    assert_eq!(
+        slugs(&page.works[0].children),
+        ["anh-em", "chị-gái", "em-út"]
+    );
+    assert!(
+        page.works[1].children.is_empty(),
+        "no snapshot, no override"
+    );
+
+    // The Reader and the publication read use the same projection.
+    let store = OnePublication(publication_facts(admin_overrides(), tree_catalog()));
+    let vink = Vink::new(store);
+    let public = vink.publication(work(1)).await.unwrap();
+    assert_eq!(slugs(&public.tags), ["tản-văn", "ký-ức"]);
+    assert_eq!(slugs(&public.children), ["anh-em", "chị-gái", "em-út"]);
+    let ReaderWork::Published(reader) = vink.reader_work(work(1)).await.unwrap() else {
+        panic!("published");
+    };
+    assert_eq!(reader.children, public.children);
+}
+
+#[tokio::test]
+async fn an_override_without_its_catalog_rows_is_corruption_not_an_empty_chip_row() {
+    let mut broken = card(1, Some(snapshot(None, &[KY_UC])));
+    broken.overrides = vec![add(99)];
+    let vink = Scripted::new(Ok(DiscoveryFacts {
+        query_key: None,
+        filters: vec![],
+        works: vec![broken],
+        catalog: tree_catalog(),
+    }));
+    assert_eq!(
+        vink.discover_works(DiscoverWorks::default()).await,
+        Err(DiscoveryError::Internal)
+    );
+    // A child whose parent row was not read cannot form a tree either.
+    let orphan: Vec<CatalogTag> = tree_catalog()
+        .into_iter()
+        .filter(|t| t.id() != tag_id(GIA_DINH))
+        .collect();
+    let vink = Vink::new(OnePublication(publication_facts(vec![add(ANH_EM)], orphan)));
+    assert_eq!(vink.publication(work(1)).await, Err(ReadError::Internal));
 }

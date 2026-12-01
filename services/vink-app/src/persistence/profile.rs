@@ -11,7 +11,7 @@ use super::{
     postgres::classify,
     principal::require_active,
 };
-use crate::application::discovery::summary;
+use crate::application::discovery::summaries;
 use crate::application::handle::{AuthorRef, Resolution};
 use crate::application::profile::{
     OwnProfile, ProfileError, ProfileWork, ProfileWorks, SaveProfile,
@@ -209,7 +209,7 @@ impl PgStore {
 /// `$1` owner, `$2`/`$3` the position to start after (or NULL), `$4` the rows to read.
 /// Public only so that the PostgreSQL test can `EXPLAIN` exactly this statement.
 pub const PROFILE_WORKS_SQL: &str = "
-    SELECT p.work_id, r.title, r.document, a.display_name, a.handle, a.retired,
+    SELECT p.work_id, p.revision_id, r.title, r.document, a.display_name, a.handle, a.retired,
            p.published_at, p.metadata_snapshot_id, s.digest, f.first_published_at
       FROM works w
       JOIN readable_work_publications p ON p.work_id = w.id
@@ -253,10 +253,10 @@ async fn public_works(
         published_at: row.published_at,
     });
     let (cards, catalog) = project_cards(tx, rows).await?;
-    let works = cards
+    let works = summaries(cards, &catalog)?
         .into_iter()
-        .map(|card| summary(card, &catalog).map(ProfileWork::from))
-        .collect::<Result<Vec<_>, _>>()?;
+        .map(ProfileWork::from)
+        .collect();
     Ok(ProfileWorks::Page {
         works,
         next_cursor: next.map(|cursor| cursor.encode()),

@@ -27,7 +27,7 @@ Cột “Kiểm” ghi scenario của `cargo xtask verify web --scenario <tên>`
 
 | Hành trình | Route / điểm vào | Owner | Kiểm |
 | --- | --- | --- | --- |
-| Khám phá tác phẩm theo chữ và thẻ | `/?q=…&tag=…&cursor=…`, `/the/:slug` | [discovery API](../domains/discovery/discovery-api.md), [discovery UI](../domains/discovery/discovery-interface.md), [LayoutSpec R4.3](../design-system/application-layout.md) | `discovery`, `reader`; PG `discovery`, `taxonomy_api` |
+| Khám phá tác phẩm theo chữ và thẻ | `/?q=…&tag=…&cursor=…`, `/the/:slug` | [discovery API](../domains/discovery/discovery-api.md), [discovery UI](../domains/discovery/discovery-interface.md), [LayoutSpec R4.3](../design-system/application-layout.md) | `discovery`, `reader`; PG `discovery`, `discovery_v2`, `taxonomy_api` |
 | Quay lại đúng vị trí kết quả | Reader → Back | [LayoutSpec #236](../domains/discovery/return-position-design.md) | `return-position` |
 | Khám phá tác giả, hồ sơ, Theo dõi | `/?search=authors` (hỗ trợ link cũ `/?mode=authors`), `/@handle`, `/@handle/{nguoi-theo-doi,dang-theo-doi}`, `/?mode=following` | [Social Graph](../domains/social-graph/implementation.md), [LayoutSpec](../domains/social-graph/social-profile-design.md) | `author-search`; PG `author_discovery`, `follow`, `feed`, `handle` |
 | Đọc tác phẩm | `/tac-pham/:id` (giữ ngữ cảnh `q/tag/cursor/from_tag`) | [public reading](../domains/public-reading/design.md), [READ-01](../domains/public-reading/conditional-reads.md), [READ-02](../domains/public-reading/read-freshness.md), [SSR Reader](../domains/public-reading/server-rendering.md) | `reader`, `storage`; PG `conditional_reads` |
@@ -84,7 +84,7 @@ Nguồn và bằng chứng model ở [registry](../decisions/product-decision-co
 | Xóa bài để lại tombstone; trang đã ẩn | PUB-04/05/07, COM-11 | Trang sau kiểm duyệt và trang đã ẩn (API/SSR/Web) | Tombstone runtime, route xóa |
 | Sửa bình luận, dấu “Đã sửa” | COM-10 | Model `comment_edit.qnt` | Runtime và UI |
 | Bộ sưu tập cá nhân | COL-01..06 | [Model và replay](../../services/vink-app/behavior/collections/README.md) · [PostgreSQL và HTTP v1](../../services/vink-app/contracts/http/v1/collections.md) · kết luận theo ghế admin Moderation | Product Web và policy/capability provider |
-| Phân loại V2: chủ đề gốc/con, AI/Admin theo revision (thay hashtag HTG-01..06, lịch sử) | TAG-FR-11..15, TAG-INV-09/10 | Core thuần `domain::taxonomy::{tree, enrichment, listing}` (#735, [V2](../domains/discovery/taxonomy-v2.md)); schema, catalog có giới hạn, CLI ghi đè theo revision (#736, [catalog V2](../domains/discovery/taxonomy-v2-catalog.md)) | Public projection/SQL lọc #737, Web #738, worker/provider #739 |
+| Phân loại V2: chủ đề gốc/con, AI/Admin theo revision (thay hashtag HTG-01..06, lịch sử) | TAG-FR-11..15, TAG-INV-09/10 | Core thuần `domain::taxonomy::{tree, enrichment, listing}` (#735, [V2](../domains/discovery/taxonomy-v2.md)); schema, catalog có giới hạn, CLI ghi đè theo revision (#736, [catalog V2](../domains/discovery/taxonomy-v2-catalog.md)); lọc cha/con và `child_tags` theo revision đang phục vụ (#737, [khám phá V2](../domains/discovery/taxonomy-v2-discovery.md)), PG `discovery_v2` | Web #738, worker/provider #739 |
 | Đề xuất, Top 100 | RANK, TOP | Model `discovery.qnt` | Runtime; `/` vẫn sắp theo thời gian |
 | Khôi phục mật khẩu | ACC-03, O-11 | Đăng ký/đăng nhập, phục hồi trong fixture | Reset ở production, đổi email qua Web, CMP auth |
 

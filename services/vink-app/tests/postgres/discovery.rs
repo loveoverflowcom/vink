@@ -28,27 +28,27 @@ use vink_app::persistence::{SnapshotCapture, capture_metadata_snapshot, change_c
 
 use super::*;
 
-const fn tag(n: u128) -> TagId {
+pub(super) const fn tag(n: u128) -> TagId {
     TagId::from_uuid(Uuid::from_u128(
         0xa000_0000_0000_4000_8000_0000_0000_0000 + n,
     ))
 }
 
-const TAN_VAN: TagId = tag(1);
-const THO: TagId = tag(2);
-const KY_UC: TagId = tag(11);
-const GIA_DINH: TagId = tag(12);
-const DO_THI: TagId = tag(13);
-const MUA: TagId = tag(14);
+pub(super) const TAN_VAN: TagId = tag(1);
+pub(super) const THO: TagId = tag(2);
+pub(super) const KY_UC: TagId = tag(11);
+pub(super) const GIA_DINH: TagId = tag(12);
+pub(super) const DO_THI: TagId = tag(13);
+pub(super) const MUA: TagId = tag(14);
 
-const fn work(n: u128) -> Uuid {
+pub(super) const fn work(n: u128) -> Uuid {
     Uuid::from_u128(0x5555_0000_0000_4000_8000_0000_0000_0000 + n)
 }
 
 /// A third author whose display name is stored decomposed (NFD), as a client might send it.
 const POET: Uuid = uuid::uuid!("66666666-6666-4666-8666-666666666666");
 
-const BASE: OffsetDateTime = datetime!(2026-10-01 00:00 UTC);
+pub(super) const BASE: OffsetDateTime = datetime!(2026-10-01 00:00 UTC);
 
 async fn catalog_version(pool: &PgPool) -> CatalogVersion {
     let raw: i64 = sqlx::query_scalar("SELECT version FROM tag_catalog")
@@ -81,7 +81,7 @@ pub(super) fn label(text: &str) -> TagLabel {
 /// The seed without its sample publication (withdrawn, FIXTURE), its two principals renamed to
 /// short names that match no fixture title (the seed's "Tác giả mẫu …" would match `ma`, `gia`),
 /// a third principal and the catalog: two forms, four themes, the alias `Hồi ức` → `Ký ức`.
-async fn setup(pool: &PgPool) -> Router {
+pub(super) async fn setup(pool: &PgPool) -> Router {
     let app = app(pool).await;
     sqlx::query("DELETE FROM publications WHERE work_id = $1")
         .bind(dev_seed::SAMPLE_WORK)
@@ -138,7 +138,7 @@ async fn setup(pool: &PgPool) -> Router {
 }
 
 #[derive(Clone, Copy)]
-enum Meta<'a> {
+pub(super) enum Meta<'a> {
     /// Published without a metadata snapshot (every publication before #96).
     Untagged,
     Tags(Option<TagId>, &'a [TagId]),
@@ -146,7 +146,7 @@ enum Meta<'a> {
 
 /// FIXTURE publish: an immutable revision, a snapshot whose digest the schema computes and seals,
 /// and the pointer binding both, in one transaction.
-async fn publish(
+pub(super) async fn publish(
     pool: &PgPool,
     work: Uuid,
     owner: Uuid,
@@ -234,7 +234,7 @@ async fn publish(
 }
 
 /// FIXTURE: what a withdrawal will do (remove the pointer; history stays).
-async fn withdraw(pool: &PgPool, work: Uuid) {
+pub(super) async fn withdraw(pool: &PgPool, work: Uuid) {
     let removed = sqlx::query("DELETE FROM publications WHERE work_id = $1")
         .bind(work)
         .execute(pool)
@@ -256,19 +256,19 @@ async fn rename(pool: &PgPool, id: TagId, text: &str) {
 }
 
 #[derive(Debug)]
-struct Reply {
-    status: StatusCode,
-    headers: HeaderMap,
-    body: Vec<u8>,
+pub(super) struct Reply {
+    pub(super) status: StatusCode,
+    pub(super) headers: HeaderMap,
+    pub(super) body: Vec<u8>,
 }
 
 impl Reply {
-    fn json(&self) -> Value {
+    pub(super) fn json(&self) -> Value {
         serde_json::from_slice(&self.body)
             .unwrap_or_else(|e| panic!("{e}: {}", String::from_utf8_lossy(&self.body)))
     }
 
-    fn text(&self) -> String {
+    pub(super) fn text(&self) -> String {
         String::from_utf8_lossy(&self.body).into_owned()
     }
 
@@ -299,7 +299,7 @@ fn oracle(body: &[u8]) -> String {
     format!("\"{hex}\"")
 }
 
-async fn get(app: &Router, path: &str, if_none_match: Option<&str>) -> Reply {
+pub(super) async fn get(app: &Router, path: &str, if_none_match: Option<&str>) -> Reply {
     let mut request = Request::get(path);
     if let Some(tag) = if_none_match {
         request = request.header(header::IF_NONE_MATCH, tag);
@@ -326,7 +326,12 @@ async fn get(app: &Router, path: &str, if_none_match: Option<&str>) -> Reply {
 }
 
 /// `/api/v1/works?…` with each value percent-encoded once.
-fn search(q: Option<&str>, tags: &[&str], limit: Option<usize>, cursor: Option<&str>) -> String {
+pub(super) fn search(
+    q: Option<&str>,
+    tags: &[&str],
+    limit: Option<usize>,
+    cursor: Option<&str>,
+) -> String {
     let mut query = form_urlencoded::Serializer::new(String::new());
     if let Some(q) = q {
         query.append_pair("q", q);
@@ -1129,148 +1134,6 @@ async fn sql_search_key_matches_rust_for_vietnamese_and_latin(pool: PgPool) {
 /// BUFFERS)` of the adapter's own statement for five shapes and the median of 15 warm HTTP
 /// requests through the router. Results belong in docs/domains/discovery/discovery-api.md with the
 /// machine they ran on; no target is asserted.
-#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
-#[ignore = "measurement; run explicitly"]
-async fn discovery_measurement(pool: PgPool) {
-    let rows: i64 = std::env::var("VINK_DISCOVERY_ROWS")
-        .ok()
-        .and_then(|raw| raw.parse().ok())
-        .unwrap_or(20_000);
-    let app = setup(&pool).await;
-    let started = std::time::Instant::now();
-    let mut tx = pool.begin().await.unwrap();
-    for statement in [
-        "INSERT INTO principals (id, display_name)
-         SELECT md5('author' || a)::uuid,
-                (ARRAY['Lê','Trần','Nguyễn','Phạm','Đặng'])[1 + a % 5] || ' ' ||
-                (ARRAY['Thu','Bình','An','Hà','Thùy','Minh'])[1 + a % 6] || ' ' || a
-           FROM generate_series(1, 200) AS a",
-        "INSERT INTO works (id, owner_id)
-         SELECT md5('work' || n)::uuid, md5('author' || (1 + n % 200))::uuid
-           FROM generate_series(1, $1::bigint) AS n",
-        "INSERT INTO revisions (id, work_id, title, document, content_hash, created_by)
-         SELECT md5('rev' || n)::uuid, md5('work' || n)::uuid,
-                (ARRAY['Mưa','Nắng','Phố','Đường về','Hồi ức','Mùa thu','Gió','Biển'])[1 + n % 8]
-                    || ' số ' || n,
-                '{\"format\":\"default\",\"source\":\"Một dòng.\"}'::jsonb,
-                md5('h' || n) || md5('i' || n), md5('author' || (1 + n % 200))::uuid
-           FROM generate_series(1, $1::bigint) AS n",
-        "CREATE TEMP TABLE picked ON COMMIT DROP AS
-         SELECT n, md5('snap' || n)::uuid AS snapshot,
-                (ARRAY['a0000000-0000-4000-8000-000000000001',
-                       'a0000000-0000-4000-8000-000000000002'])[1 + n % 2]::uuid AS form,
-                (ARRAY(SELECT DISTINCT t FROM unnest(ARRAY[
-                    (ARRAY['a0000000-0000-4000-8000-00000000000b',
-                           'a0000000-0000-4000-8000-00000000000c',
-                           'a0000000-0000-4000-8000-00000000000e'])[1 + n % 3],
-                    (ARRAY['a0000000-0000-4000-8000-00000000000c',
-                           'a0000000-0000-4000-8000-00000000000e',
-                           'a0000000-0000-4000-8000-00000000000b'])[1 + (n / 3) % 3]
-                ]::uuid[]) AS t ORDER BY t)) AS themes
-           FROM generate_series(1, $1::bigint) AS n",
-        "INSERT INTO work_metadata_snapshots (id, work_id, metadata_version, digest)
-         SELECT snapshot, md5('work' || n)::uuid, 1, work_metadata_digest(form, themes) FROM picked",
-        "INSERT INTO work_metadata_snapshot_tags (snapshot_id, slot, tag_id, facet)
-         SELECT snapshot, 0, form, 'form' FROM picked
-         UNION ALL
-         SELECT snapshot, t.slot::smallint, t.id, 'theme'
-           FROM picked, unnest(themes) WITH ORDINALITY AS t (id, slot)",
-        "INSERT INTO publications (work_id, revision_id, generation, published_at, metadata_snapshot_id)
-         SELECT md5('work' || n)::uuid, md5('rev' || n)::uuid, 1,
-                timestamptz '2026-01-01' + n * interval '7 minutes', md5('snap' || n)::uuid
-           FROM generate_series(1, $1::bigint) AS n",
-    ] {
-        let query = sqlx::query(sqlx::AssertSqlSafe(statement));
-        let query = if statement.contains("$1") { query.bind(rows) } else { query };
-        query.execute(&mut *tx).await.unwrap();
-    }
-    tx.commit().await.unwrap();
-    sqlx::query("ANALYZE").execute(&pool).await.unwrap();
-    let version: String = sqlx::query_scalar("SELECT version()")
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-    println!("rows={rows} load={:?} {version}", started.elapsed());
-
-    let deep: (OffsetDateTime, Uuid) = sqlx::query_as(
-        "SELECT published_at, work_id FROM publications ORDER BY published_at DESC, work_id OFFSET $1 LIMIT 1",
-    )
-    .bind(rows / 2)
-    .fetch_one(&pool)
-    .await
-    .unwrap();
-    type Shape<'a> = (
-        &'a str,
-        Option<&'a str>,
-        Vec<Uuid>,
-        Option<(OffsetDateTime, Uuid)>,
-    );
-    let shapes: [Shape<'_>; 7] = [
-        ("first page", None, vec![], None),
-        ("q=mua", Some("mua"), vec![], None),
-        (
-            "q=khong co (no match: every row read)",
-            Some("khong co"),
-            vec![],
-            None,
-        ),
-        (
-            "tag=đô-thị (no work carries it: every index row filtered)",
-            None,
-            vec![DO_THI.as_uuid()],
-            None,
-        ),
-        (
-            "q=hoi uc tag=ký-ức",
-            Some("hoi uc"),
-            vec![KY_UC.as_uuid()],
-            None,
-        ),
-        (
-            "tag=thơ+mùa",
-            None,
-            vec![THO.as_uuid(), MUA.as_uuid()],
-            None,
-        ),
-        ("middle cursor", None, vec![], Some(deep)),
-    ];
-    for (name, q, tags, after) in &shapes {
-        let plan: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-            "EXPLAIN (ANALYZE, BUFFERS, COSTS OFF) {}",
-            vink_app::persistence::DISCOVERY_SEARCH_SQL
-        )))
-        .bind(q.map(|q| SearchKey::of(q).as_str().to_owned()))
-        .bind(tags)
-        .bind(after.map(|a| a.0))
-        .bind(after.map(|a| a.1))
-        .bind(13_i64)
-        .fetch_all(&pool)
-        .await
-        .unwrap();
-        println!("--- {name}\n{}", plan.join("\n"));
-    }
-    for path in [
-        "/api/v1/works".to_string(),
-        search(Some("mua"), &[], None, None),
-        search(Some("hoi uc"), &["hồi-ức"], None, None),
-        search(None, &["thơ", "mùa"], None, None),
-        search(Some("khong co"), &[], None, None),
-    ] {
-        let mut times = Vec::new();
-        for _ in 0..15 {
-            let started = std::time::Instant::now();
-            let reply = get(&app, &path, None).await;
-            times.push(started.elapsed());
-            assert_eq!(reply.status, StatusCode::OK);
-        }
-        times.sort();
-        println!(
-            "HTTP {path}: min={:?} median={:?} max={:?}",
-            times[0], times[7], times[14]
-        );
-    }
-}
-
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
 async fn discovery_excerpts_stay_bound_to_published_revisions_and_ignore_body_search(pool: PgPool) {
     use vink_app::application::SaveDraft;
