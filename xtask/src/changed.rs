@@ -144,20 +144,20 @@ pub struct Check {
 
 #[derive(Clone, Debug, serde::Serialize)]
 struct Prerequisites {
-    tools: Vec<String>,
-    artifacts: Vec<String>,
-    services: Vec<String>,
+    tools: Vec<&'static str>,
+    artifacts: Vec<&'static str>,
+    services: Vec<&'static str>,
     databases: Vec<&'static str>,
 }
 
 /// Validates a selector against the real CLI parser and summarizes its prerequisites.
 fn describe_check(command: &str) -> Result<(Cost, String, Prerequisites), String> {
     let words: Vec<_> = command.split_ascii_whitespace().collect();
-    let fixed = match words.as_slice() {
+    let fixed: Option<(Cost, &str, &[&str])> = match words.as_slice() {
         ["verify", "quick"] => Some((
             Cost::Lane,
             "rustfmt, wasm32 target; no database or browser",
-            &["rust", "rustfmt", "wasm_target", "clippy", "node", "npm"][..],
+            &["rust", "rustfmt", "wasm_target", "clippy", "node", "npm"],
         )),
         ["verify", "discussion"] => Some((
             Cost::Formal,
@@ -182,7 +182,7 @@ fn describe_check(command: &str) -> Result<(Cost, String, Prerequisites), String
             cost,
             needs.to_string(),
             Prerequisites {
-                tools: tools.iter().map(|tool| (*tool).to_string()).collect(),
+                tools: tools.to_vec(),
                 artifacts: vec![],
                 services: vec![],
                 databases: vec![],
@@ -226,17 +226,17 @@ fn describe_check(command: &str) -> Result<(Cost, String, Prerequisites), String
             tools: plan
                 .tools
                 .into_iter()
-                .map(|tool| tool.name().to_string())
+                .map(crate::plan::Tool::name)
                 .collect(),
             artifacts: plan
                 .artifacts
                 .into_iter()
-                .map(|artifact| artifact.name().to_string())
+                .map(crate::plan::Artifact::name)
                 .collect(),
             services: plan
                 .services
                 .into_iter()
-                .map(|service| service.name().to_string())
+                .map(crate::plan::Service::name)
                 .collect(),
             databases: plan.databases,
         },
