@@ -5,16 +5,19 @@ triggered section. `AGENTS.md` already covers baseline boundaries.
 
 ## Intent and SSOT
 
-- Query `cargo xtask decision query <ID>` ([registry](../../../../docs/decisions/README.md)) to
-  separate `current` (effective) from `head` (`PENDING` / unsigned). Flag `UNREQUESTED SCOPE` when
+- Query `cargo xtask decision query <ID>` ([registry](../../../../docs/decisions/README.md)).
+  Compare the effective revision with the latest (`head`), which may be the same. Check
+  `record.status` for authority. An `OPEN` question or `DESIGN_PROPOSED` design can be current.
+  A `PENDING` proposal supplies no signoff. Flag `UNREQUESTED SCOPE` when
   routes, credentials, permissions, schema or UX flows lack request/AC or effective authority (e.g.,
   reviving Password Enrollment retired in `#703`), not for reversible internal refactors. Route open
   product rules to [vink-shape](../../vink-shape/SKILL.md) and confirmed updates to
   [vink-specify](../../vink-specify/SKILL.md).
 - Keep the [four status dimensions](../../../../docs/README.md#bốn-chiều-trạng-thái) separate.
-  Check spec/code semantic parity (Unicode char vs byte bounds, NFKC), `cargo xtask decision refs`,
-  and `cargo xtask specification render --write` + `validate` whenever structured TOML changes
-  ([ownership guide](../../../../docs/references/specification-ownership.md)).
+  Check spec/code semantic parity (e.g. Unicode character vs byte limits). For generated views,
+  run `cargo xtask specification validate` on the reviewed tree. Record any stale projection
+  before an authorized repair with `cargo xtask specification render --write`, then validate again.
+  Check changed decision pins with `cargo xtask decision refs`. [Ownership guide](../../../../docs/references/specification-ownership.md)
 
 ## Boundaries and contracts
 
@@ -41,8 +44,10 @@ triggered section. `AGENTS.md` already covers baseline boundaries.
   read-then-write), short job-claim transactions with network I/O outside locks, and crash/lease or
   uncertain-remote-write recovery.
 - **Discussion, auth, privacy and UI**: Keep secrets out of bundles, HTML, logs and client errors;
-  enforce composite DB two-tier constraints and premoderation on every write path (AI evaluator is
-  an unimplemented target). Check public DTOs, SSR, search, curation and caches for
+  trace each write to the App's [discussion owner](../../../../docs/domains/discussion/ownership.md).
+  Check two-tier DB constraints and the versioned decision before a comment becomes public.
+  Work authors may toggle comments. Reject edits or removals of others' comments based on work
+  authorship alone. Check public DTOs, SSR, search, curation and caches for
   private/withdrawn leaks (`INV-01`, `INV-04`, `INV-08`). Trace CSR/SSR/hydration, Vietnamese IME,
   poetry/unsaved text, stale responses, focus/ARIA, and winning computed token styles/captures
   ([Tailwind cascade](../../vink-leptos-web/references/tailwind.md)).
@@ -55,7 +60,7 @@ triggered section. `AGENTS.md` already covers baseline boundaries.
   when sensitivity is doubtful.
 - Match boundaries ([verification.md](../../vink-engineering/references/verification.md#select-evidence-by-the-claim)):
   fakes ≠ PG locks/constraints, string render ≠ hydration/IME, model `PASS` ≠ I/O, `compile_fail`
-  doctests need a compiling twin. Never suppress UI/hydration errors or delete/relax/move flaky
-  tests. Check SHA delta freshness, and apply
+  doctests need a compiling twin. Investigate flaky checks and preserve coverage in an executed
+  lane. Surface UI/hydration errors. Check SHA delta freshness, and apply
   [UX pilot §5](../../vink-ui-design/references/ux-quality.md#5-mức-bắt-buộc-hiện-tại) only at its
   declared scope.

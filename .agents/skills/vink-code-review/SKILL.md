@@ -12,8 +12,8 @@ sibling skills or monolithic docs.
 
 ## Pin, mode and scope
 
-Pin `BASE`, `HEAD` and `merge-base` for a PR/branch, commit range or patch/working tree (tracked,
-staged and relevant untracked files); omit check statuses when `GITHUB_CI` is excluded. Read
+Pin `BASE`, `HEAD` and the merge base for a PR or range. For a patch or local review, identify
+the exact diff, including staged and relevant untracked files. Omit CI status when excluded. Read
 callers, consumers, reverse dependencies and generated files beyond the diff before approving
 changes, deletions or promotions; inspect HEAD source and artifacts directly rather than trusting
 PR prose or a `PASS` table. Separate **`new`** from **`pre-existing`** issues, and treat patch
@@ -35,15 +35,16 @@ percentage budget. Order attention from hardest-to-reverse layers down (Morling'
 with Vink intent/invariants and Lakos physical coupling, balanced by Google's *Standard of Code
 Review*):
 
-1. **Intent and invariants**: Trace behavior deltas to request/AC and `current` decisions (not `PENDING`/`OPEN`/`DESIGN_PROPOSED`). Flag **`UNREQUESTED SCOPE`**, accept sound reversible choices, and check `INV-01..08` ([system-invariants.toml](../../../docs/architecture/system-invariants.toml)).
+1. **Intent and invariants** — Trace changed behavior to the request, acceptance criteria and the status of the effective decision. Flag **`UNREQUESTED SCOPE`** where authority is missing. Allow reversible implementation choices and check the [affected invariants](../../../docs/architecture/system-invariants.toml).
 2. **Architecture and dependencies**: Check `Cargo.toml` and `use crate::…` graphs vs runtime calls, downward edges, minimal `pub`, WASM purity and `ARCH-*-DEPENDENCIES`.
 3. **Contracts and compatibility**: Classify Rust `pub` SemVer, HTTP/RPC/event contracts + fixtures and SQL migrations as `BREAKING`, `NON_BREAKING` or `UNKNOWN` across providers, consumers and upgrades.
 4. **Implementation and privacy**: Verify boundary parsing, conflict vs unavailable outcomes, commit locks/fences, session principal, discussion/publication isolation and CSR/SSR/hydration/IME/focus.
 5. **SSOT sync**: Verify editable TOML/contracts and regenerated views ([specification-ownership.md](../../../docs/references/specification-ownership.md)), or note why an implementation-only edit needs none; block on drift only when violating an active requirement, contract or guard.
-6. **Tests and sensitivity**: Confirm production seam, independent oracle, negative/race cases, real boundary match and failure sensitivity; leave **7. Style** to `rustfmt`, `clippy` and `verify static`.
+6. **Tests and sensitivity** — Check the production boundary, independent oracle and ability to catch the failure, including negative or race cases where relevant.
+7. **Style** — Leave mechanical checks to the formatter and linter.
 
 If a proven foundation blocker (`UNREQUESTED SCOPE` or a wrong owner to be replaced) makes polish
-moot, **still scan for `P0`/`P1` security, privacy and data-loss hazards**, skip invalidated detail,
+moot, **still inspect affected bodies and callers for `P0`/`P1` failures**, including privacy and data loss. Skip invalidated detail
 and list the **`SKIPPED`** scope—never claim full `PASS` or approve unreviewed paths.
 
 ## Load deeper lenses by trigger
@@ -64,4 +65,5 @@ Lead with actionable findings, most severe first, reporting each once:
 - **`ACCEPTANCE GAP`**: required AC lacks fresh, applicable evidence on the final delta; name the AC, why prior SHA runs do or do not apply, and the smallest check (no models, full-stack runs or screenshots for metadata/docs edits).
 - **`SUGGESTION`**: non-blocking improvement; style preferences or unselected proposals never block.
 
-State `file:line`, `new` vs `pre-existing`, causal trace (`delta → AC or current/head decision → caller/consumer → trigger & consequence or negative check`), compatibility (`BREAKING`/`NON_BREAKING`/`UNKNOWN` when relevant), and fix (or deferred owner/impact). Finish with executed checks (`command`, `SHA`, boundary, result), **`SKIPPED`** scope, and gaps via `AC/claim → connected source/caller → evidence → result → gap` ([handoff](../vink-engineering/references/verification.md#evidence-handoff-and-provenance)), or state explicitly that no actionable defect was found in scope.
+For each finding, give `file:line`, `new` or `pre-existing`, and trace the delta through its AC or decision and affected caller to the consequence or negative check. Include compatibility when relevant and the correction or deferred owner and impact.
+If the review found no actionable defect, say so. In either case, finish with checks run (command, SHA, boundary, result), `SKIPPED` scope and remaining gaps. [Evidence handoff](../vink-engineering/references/verification.md#evidence-handoff-and-provenance)
