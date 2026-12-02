@@ -146,8 +146,8 @@ fetch, và không thêm round-trip xác thực.
 
 Khoảng 25–30 KB Brotli hoặc 3–5% WASM nén là cảnh báo mềm để tìm nguồn tăng và tối ưu trước merge.
 CHOICE-PERF-01 so bundle chung với tách/lazy-load theo tải thực, chi phí build, cache và bảo trì.
-Dùng [nền cách ly build Staff của #746](../../engineering/web-preview-boundary.md#consumer-kiểm-chứng-phiên-staff)
-làm mốc cho ứng dụng Admin thật. Phép đo fixture không thay baseline của giao diện Moderator.
+[Vink Admin](../../engineering/web-preview-boundary.md#vink-admin-và-cách-ly-build) đã thay consumer
+build Staff của #746; số đo Product trước/sau giữ ở PR của từng lát. Phép đo fixture không thay baseline của giao diện Moderator.
 
 ## Owner triển khai và bằng chứng cần thu
 
@@ -156,7 +156,7 @@ làm mốc cho ứng dụng Admin thật. Phép đo fixture không thay baseline
 | Quyền và phiên | [#744 / PR #767](https://github.com/loveoverflowcom/vink/pull/767) tách purpose tại Identity/App. [#745 / PR #779](https://github.com/loveoverflowcom/vink/pull/779) tách router theo capability và writer chung. | Dùng App, Identity và PostgreSQL thật để kiểm preset cùng grant cũ, hai phiên cùng principal, thu hồi đang chạy, tự né, đúng target và version. AC-02, 06, 07, 10. |
 | Ca Works/Comments | [Sổ triển khai](implementation.md) có worker mock, hàng ca, grant, audit và authority của Comments. [#182](https://github.com/loveoverflowcom/vink/issues/182) sở hữu qualification tiếng Việt của AI thật. | Dùng PostgreSQL và worker để kiểm ba chế độ Works, binding và nguồn riêng, claim/release/takeover, race, retry, dừng và callback muộn. Đối chứng Comments không kích hoạt AI. AC-03, 07. |
 | Product Web | #555 bỏ màn Staff và giữ chi tiết tác giả. | Browser thật cho navigation, hàng chờ, menu, huy hiệu và cache theo quyền. LayoutSpec theo owner. So release theo AC-04, 09, 10. |
-| Admin, lịch sử và phản đối | [#732 / PR #757](https://github.com/loveoverflowcom/vink/pull/757) có vòng đời phản đối và thông báo. Kiểm IME hệ điều hành còn mở ở #732. [#746 / PR #782](https://github.com/loveoverflowcom/vink/pull/782) đã tích hợp consumer build Staff thử nghiệm. | Dùng PostgreSQL, HTTP App và browser Staff để kiểm lịch sử theo version, provenance legacy và đổi handle/thu hồi, privacy và retention, phân loại phản đối và sửa sai. Diễn tập Q14 và ghế cuối ở môi trường cô lập. AC-05, 06, 11, 13. |
+| Admin, lịch sử và phản đối | [#732 / PR #757](https://github.com/loveoverflowcom/vink/pull/757) có vòng đời phản đối và thông báo. Kiểm IME hệ điều hành còn mở ở #732. [Vink Admin](../../../apps/vink-admin/README.md) có shell bốn nhóm, đăng nhập hai yếu tố, phiên 8 giờ, xác thực lại 5 phút theo [VDR-STAFF-SECURITY@r1](../../decisions/proposals/account/VDR-STAFF-SECURITY.r1.toml) (`PENDING`) và điều khiển tự động duyệt MOD-14; [edge](../../../infra/production/admin-edge.md) chưa kích hoạt. | Dùng PostgreSQL, HTTP App và browser Staff để kiểm lịch sử theo version, provenance legacy và đổi handle/thu hồi, privacy và retention, phân loại phản đối và sửa sai. Diễn tập Q14 và ghế cuối ở môi trường cô lập. AC-05, 06, 11, 13. |
 | Báo cáo nội dung | Lõi ReviewCase và policy theo target là nền để lát sau đánh giá tái sử dụng. | PR V1 riêng sau lõi Moderator. Kiểm submit, trùng/spam, quyền hàng chờ, xử lý theo policy và định tuyến phản hồi nhạy cảm. AC-05, 12. |
 
 Bằng chứng đã có giữ SHA và phạm vi của PR gốc. AC-01 và AC-08 theo dõi nguồn, render và đối

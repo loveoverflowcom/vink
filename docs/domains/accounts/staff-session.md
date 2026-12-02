@@ -2,16 +2,17 @@
 
 Phiên Staff đã có tại Identity và App, cấu hình mặc định đóng. [Router nghiệp vụ #745](../moderation/staff-router.md)
 dùng hợp đồng này. [#747](https://github.com/loveoverflowcom/vink/issues/747) đã chốt tên Vink Admin,
-phiên và các gate sản phẩm. [#746 / PR #782](https://github.com/loveoverflowcom/vink/pull/782)
-đã tích hợp consumer Staff kiểm thử tách build. Ứng dụng Vink Admin và kiểm chứng gate production
-thuộc các lát triển khai sau.
+phiên và các gate sản phẩm. Ứng dụng [Vink Admin](../../../apps/vink-admin/README.md) thay consumer
+kiểm thử của #746, đăng nhập hai yếu tố, phiên 8 giờ và xác thực lại thao tác nhạy cảm (mục 3).
+Kích hoạt production (Cloudflare Access, host thật) vẫn đóng theo mục 7.
 
 | Quyết định hiện hành | Trạng thái |
 | --- | --- |
 | D-05@r1 — Identity là authority, phiên opaque | `PROVISIONAL` ([ADR](authentication-authority.md)) |
 | ADM-01@r1 — ghế admin do operator cấp | `PRODUCT_CONFIRMED` ([kiểm duyệt](../moderation/implementation.md)) |
 | #747 Q01–Q05, Q13 | `PRODUCT_CONFIRMED` — Vink Admin riêng, Moderator trên Product với preset Works + Comments qua grants/groups |
-| #747 Q14 | `PRODUCT_CONFIRMED` — Cloudflare Access, Staff TTL ngắn hơn, MFA và xác thực lại thao tác nhạy cảm. Gate runtime còn mở |
+| #747 Q14 | `PRODUCT_CONFIRMED` — Cloudflare Access, Staff TTL ngắn hơn, MFA và xác thực lại thao tác nhạy cảm |
+| [VDR-STAFF-SECURITY@r1](../../decisions/proposals/account/VDR-STAFF-SECURITY.r1.toml) — tham số Q14: mật khẩu + mã email, 8 giờ, cửa sổ 5 phút, danh sách thao tác nhạy cảm, Access chỉ chuẩn bị | `PENDING` (chủ sản phẩm chọn ngày 02/12/2026, chưa ký đúng revision/SHA-256) |
 | O-11@r1 / O-11@r3 (phiên sau reset mật khẩu) | `OPEN` / `PENDING` — không đổi ở đây |
 
 ## 1. Ai xác thực, ai quyết định
@@ -64,9 +65,10 @@ từ DEFAULT, đúng hợp đồng "chỉ phiên cũ từ migration tin cậy ti
 - Cửa Staff chỉ có khi đặt `VINK_STAFF_ORIGIN` (host khác `VINK_PUBLIC_ORIGIN`, cần Identity,
   cấm cùng `VINK_DEV_PRINCIPAL`). Route tạo phiên mới còn cần `VINK_STAFF_SIGN_IN`
   (mặc định `enabled` ở local, `disabled` ở production).
-- Route: `POST /api/v1/staff/auth/login`, `POST /api/v1/staff/auth/sign-in/challenges`,
-  `POST /api/v1/staff/auth/sign-in/complete`, `GET|DELETE /api/v1/staff/auth/session`
+- Route: `POST /api/v1/staff/auth/login` (yếu tố 1), `POST /api/v1/staff/auth/sign-in/complete`
+  (yếu tố 2), `GET|DELETE /api/v1/staff/auth/session`
   ([hợp đồng HTTP](../../../services/vink-app/contracts/http/v1/README.md#staff-entrance-744)).
+  Không còn đăng nhập Staff chỉ bằng mã email.
 - Cookie `__Host-vink_staff_session`: `Secure`, `HttpOnly`, `Path=/`, không `Domain`,
   `SameSite=Strict` (đăng nhập là request cùng origin bằng `fetch`; không có điều hướng
   cross-site nào cần mang cookie). Challenge: `__Host-vink_staff_sign_in`, cũng `Strict`.
@@ -75,9 +77,25 @@ từ DEFAULT, đúng hợp đồng "chỉ phiên cũ từ migration tin cậy ti
 - Cửa Staff chỉ nhận **đúng một** cookie Staff. Có `Authorization` (kể cả kèm cookie), hai cookie
   Staff hoặc giá trị sai định dạng: `422 validation_failed` (`field: session`), không thử phương
   thức khác. Cookie Product không phải credential Staff (`anonymous`).
-- Đăng nhập Staff dùng lại mật khẩu hoặc mã email (#703), không đăng ký, không tạo principal,
-  không đổi từ phiên Product (có `Authorization` là `422`). Tài khoản không phải admin đang hoạt
-  động: phiên vừa cấp bị thu hồi trước khi trả `403 staff_ineligible`.
+- **Hai yếu tố (#747 Q14).** Đăng nhập Staff cần mật khẩu rồi mã một lần Identity gửi tới email
+  đã xác minh của tài khoản. Identity chỉ cấp phiên Staff ở yếu tố thứ hai, challenge gắn với tài
+  khoản, phiên bản mật khẩu và generation email; reset, đổi email hoặc vô hiệu hóa giữa hai bước
+  đóng challenge. Mã email một mình (challenge `sign_in`) không mở phiên Staff, mã của bước Staff
+  không mở phiên Product. Identity xác nhận `factors: ["password", "email_code"]`; App thiếu xác
+  nhận thì thu hồi phiên vừa cấp và trả `503`. Tài khoản chỉ có mã email (không mật khẩu) không
+  đăng nhập được Vink Admin. Không đăng ký, không tạo principal, không đổi từ phiên Product (có
+  `Authorization` là `422`). Tài khoản không phải admin đang hoạt động: phiên vừa cấp bị thu hồi
+  trước khi trả `403 staff_ineligible`.
+- **TTL.** Identity cấp phiên Staff 8 giờ tuyệt đối, không gia hạn trượt (Product 30 ngày).
+- **Xác thực lại.** Thao tác nhạy cảm chỉ nhận trong 5 phút sau lần đăng nhập đủ hai yếu tố gần
+  nhất của phiên (`authenticated_at` do Identity trả khi xác minh). Quá hạn: `403
+  reauthentication_required`; phiên vẫn dùng được cho việc khác. Đăng nhập lại đủ hai yếu tố cấp
+  phiên mới và thu hồi phiên đang trình. Danh sách thao tác nằm ở `SensitiveOperation` trong
+  [`http/auth/staff.rs`](../../../services/vink-app/src/http/auth/staff.rs): đổi grant, đổi nhóm,
+  bật lại tự động duyệt, kết luận phản đối. Không cần: đọc, dừng tự động duyệt (MOD-14),
+  nhận/trả/tiếp quản ca, kiểm duyệt thông thường. Đổi ghế Admin vào danh sách khi có route HTTP;
+  thu hồi ghế cuối cần xác thực lại riêng cho thao tác đó (lát Thành viên).
+- Projection `active` thêm `session: {authenticated_at, recent_until, expires_at}`, chỉ để hiển thị.
 - `StaffAdmin` (extractor) là phép kiểm cửa vào cho route quản trị của #745: phiên Staff hợp lệ,
   principal bound, không đình chỉ/xóa, đang giữ ghế admin **tại thời điểm request**.
 
@@ -117,6 +135,15 @@ cũ để cho phép.
 4. Thay App. Product vẫn gửi wire cũ, nên App mới chạy được với Identity cũ và ngược lại.
 5. Chỉ khi mọi verifier còn nhận traffic đều là bản mới: đặt `VINK_STAFF_ORIGIN`, rồi (sau khi kiểm chứng gate Q14)
    `VINK_STAFF_SIGN_IN=enabled`.
+
+Migration `20261211000000_staff_second_factor` (#747) thêm purpose challenge `staff_sign_in`
+gắn phiên bản mật khẩu và generation email, đồng thời thu hồi mọi phiên Staff cấp trước đó (một
+yếu tố, 30 ngày) với `purpose_retired`. Worker gửi thư của binary cũ không hiểu `staff_sign_in`,
+nên chỉ mở đăng nhập Staff khi mọi process Identity đã lên bản mới. App mới với Identity trước
+#747: yếu tố 1 nhận được phiên thay vì challenge, hoặc yếu tố 2 thiếu `factors`, nên App thu hồi
+và trả `503` (đóng an toàn). Rollback chạy
+[down migration](../../../services/vink-identity/migrations-rollback/20261211000000_staff_second_factor.down.sql)
+trước down migration của #744.
 
 **Ma trận phiên bản**
 
@@ -162,18 +189,29 @@ nhận hậu quả và xác thực lại. Commit ghi audit và lần gọi sau k
 lại ghế. Đề xuất cho lát vận hành: diễn tập bootstrap/recovery bằng `vink-app admin add|remove|list`
 với quyền operator độc lập khỏi UI, cookie và Cloudflare Access; kiểm cả trường hợp không còn ghế.
 
-Nền #744 cấp hai purpose độc lập nhưng hiện Staff vẫn dùng TTL tuyệt đối 30 ngày của Identity.
-Trước production cần cấu hình và kiểm chứng origin, TTL cụ thể, MFA, reauth (gồm ghế cuối),
-Cloudflare Access và đường phục hồi. Tại baseline không có `VINK_STAFF_ORIGIN` thì không mount
-Staff; production mặc định không cho đăng nhập Staff. Moderator dùng xác nhận, lý do theo
-policy, rate limit và audit trên Product.
+Đã triển khai trong lát Vink Admin (tham số theo VDR-STAFF-SECURITY@r1, `PENDING`): MFA mật
+khẩu + mã email, phiên Staff 8 giờ, xác thực lại 5 phút cho thao tác nhạy cảm, CSP và header
+bảo mật của host. [Runbook edge](../../../infra/production/admin-edge.md) chuẩn bị Cloudflare
+Access và origin cho `admin.vink.forum`, chưa kích hoạt. Còn mở trước production:
+
+- Kích hoạt Access (ứng dụng, policy, IdP/MFA của Access), khóa origin chỉ nhận qua Cloudflare,
+  DNS và chứng chỉ; App chưa xác minh JWT của Access (để lát kích hoạt quyết định).
+- Nơi phục vụ gói Vink Admin trên production (Caddy origin hoặc Pages riêng) và quy trình phát hành.
+- Diễn tập bootstrap/recovery bằng CLI và UI thu hồi ghế cuối có xác thực lại riêng.
+- Ngưỡng mã Staff (đề xuất, cần review): mã yếu tố 2 đếm riêng theo tài khoản, 10 mã/15 phút, và
+  không chiếm ngưỡng 3 mã/15 phút theo địa chỉ của các purpose khác. Lý do: mã chỉ gửi sau khi mật
+  khẩu đúng, còn cửa sổ 5 phút khiến 3 mã/15 phút chặn một phiên làm việc bình thường. Throttle mật
+  khẩu theo username, giới hạn theo mạng của App và trần toàn cục giữ nguyên.
+
+Tại baseline không có `VINK_STAFF_ORIGIN` thì không mount Staff; production mặc định không cho
+đăng nhập Staff. Moderator dùng xác nhận, lý do theo policy, rate limit và audit trên Product.
 
 ## 8. Hợp đồng router nghiệp vụ (#745)
 
 - Dùng `StaffAdmin` cho route quản trị nền tảng; giữ `require_admin` tại commit của từng lệnh.
 - Không dùng phiên Product cho route Staff, không thêm fallback sang Bearer.
 - Business client Staff và DTO hồ sơ/avatar Product (#748) ở ngoài `vink-web-auth` (#733);
-  #744 không đổi package Web nào.
+  client Staff nằm trong `apps/vink-admin/src/api.rs`.
 
 ## 9. Bằng chứng
 
@@ -183,6 +221,9 @@ policy, rate limit và audit trên Product.
 | Hai phiên một tài khoản, không tạo tài khoản, thu hồi theo tài khoản, khóa khi vô hiệu hóa, migration/rollback | `services/vink-identity/tests/postgres/session_purpose.rs` |
 | Carrier, origin, outage, echo, ca từ chối qua Identity giả trên Unix socket | `services/vink-app/src/http/mod.rs` (`identity_tests`) |
 | Ghế, grant, đình chỉ, xóa tài khoản, extractor `StaffAdmin` trên PostgreSQL | `services/vink-app/tests/postgres/staff_session.rs` |
-| Hai binary thật: đóng mặc định, khóa production, hai phiên, dùng chéo, đăng xuất riêng, ghế, Moderator, đình chỉ, outage, revoke staff, vô hiệu hóa | `xtask/src/identity/email_code/staff_session.rs` (`cargo xtask verify postgres lifecycle`) |
+| Hai binary thật: đóng mặc định, khóa production, hai yếu tố, mã email đơn lẻ bị từ chối, TTL 8 giờ, xác thực lại 5 phút, hai phiên, dùng chéo, đăng xuất riêng, ghế, Moderator, đình chỉ, outage, revoke staff, vô hiệu hóa | `xtask/src/identity/email_code/staff_session.rs` (`cargo xtask verify postgres lifecycle`) |
+| MFA, ràng buộc challenge, TTL, migration/rollback #747 | `services/vink-identity/tests/postgres/session_purpose.rs` |
+| Cửa sổ xác thực lại trên router và PostgreSQL thật | `services/vink-app/tests/postgres/staff_session.rs` |
+| Trình duyệt thật: đăng nhập hai bước, deep link, điều hướng, MOD-14, xác thực lại, outage, namespace, phản hồi muộn | `apps/vink-web/e2e/publication-author-smoke.mjs` (`verify web --scenario publication`) |
 
 Kết quả từng lần chạy (SHA, lệnh, gate còn `NOT_RUN`) ghi ở PR và issue #744, không ở đây.

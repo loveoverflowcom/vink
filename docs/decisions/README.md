@@ -271,6 +271,7 @@ Lời chốt hướng sản phẩm không gắn signoff cho revision/SHA-256 c�
 | O-15 | r2 `OPEN`, Admin là cấp cuối trong phần đã định hướng | [r3](proposals/moderation/O-15.r3.toml) ghi hướng V1 Q09=B, không mở thêm cấp phản đối; sửa sai chủ động có audit. |
 | USER-05 | r1 `PRODUCT_CONFIRMED`, AI mặc định | [r2](proposals/moderation/USER-05.r2.toml) thêm ba chế độ Works, ưu tiên Hybrid sau qualification. Giữ xử lý lỗi và không đặt SLA. |
 | VDR-COMMUNITY-MODERATION | Chưa có current | [r1](proposals/moderation/VDR-COMMUNITY-MODERATION.r1.toml) ghi bề mặt, phiên, chế độ, provenance, báo cáo, ghế cuối và điều kiện đo của V1. |
+| VDR-STAFF-SECURITY | Chưa có current | [r1](proposals/account/VDR-STAFF-SECURITY.r1.toml) ghi tham số Q14 chủ sản phẩm chọn khi triển khai Vink Admin: mật khẩu + mã email, phiên Staff 8 giờ, xác thực lại 5 phút cho thao tác nhạy cảm, Cloudflare Access chỉ chuẩn bị. |
 
 Lấy SHA-256 của proposal bằng `cargo xtask decision query ID@rN`.
 
@@ -285,6 +286,7 @@ Lấy SHA-256 của proposal bằng `cargo xtask decision query ID@rN`.
 | O-15@r3 | `5e6752a94b1fe2208f6d4d58e3246d00cc0a1671980cce0330a3344386f1e0c4` |
 | USER-05@r2 | `1b0fddad16b38c37991c24feddc8bb0ec5c9058a2278ede94bd6f748595e4426` |
 | VDR-COMMUNITY-MODERATION@r1 | `c26fef7166efcae39b4253739938607fecab8e9e2dcfed6c0be6fc12c1a7a6e8` |
+| VDR-STAFF-SECURITY@r1 | `4da6ae375b998317fb4bf1dda28bce6b407defc0940b8ef7b1e53dfd9d0dd937` |
 
 ## Tra cứu theo phạm vi công việc
 

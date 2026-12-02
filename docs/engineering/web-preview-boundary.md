@@ -30,8 +30,8 @@ còn `PENDING`; việc di chuyển không đổi trạng thái đó.
 [#747](https://github.com/loveoverflowcom/vink/issues/747) bổ sung giao diện Moderator cộng đồng
 có grant trong Product, giữ màn hình quản trị ở Vink Admin riêng. [Đặc tả V1](../domains/moderation/community-moderation-v1.md#phép-đo-của-lát-triển-khai)
 sở hữu phép đo AC-09 và CHOICE-PERF-01. [#746 / PR #782](https://github.com/loveoverflowcom/vink/pull/782)
-đã kiểm chứng cách ly entry, dependency và artifact bằng consumer Staff bên dưới. Vink Admin
-cần kiểm chứng bằng entry ứng dụng thật và gate Q14.
+đã kiểm chứng cách ly entry, dependency và artifact bằng một consumer Staff kiểm thử; Vink Admin
+thay consumer đó bằng ứng dụng thật bên dưới. Gate vận hành Q14 vẫn đóng.
 
 Nguồn: [router](../../apps/vink-web/src/lib.rs), [App Cargo](../../services/vink-app/Cargo.toml),
 [Web build](../../xtask/src/build.rs), [Preview build](../../xtask/src/ui_preview.rs),
@@ -39,15 +39,15 @@ Nguồn: [router](../../apps/vink-web/src/lib.rs), [App Cargo](../../services/vi
 [Web CSS](../../packages/ui-system/leptos/tailwind/web.css), [Preview CSS](../../packages/ui-system/leptos/tailwind/preview.css)
 và [server identity](../../services/vink-app/src/identity/mod.rs).
 
-## Consumer kiểm chứng phiên Staff
+## Vink Admin và cách ly build
 
 | Bề mặt | Entry, projection và client | CSS, artifact và phép kiểm |
 | --- | --- | --- |
 | Product | `apps/vink-web` sở hữu router, editor, CurrentAccount và client nghiệp vụ. Owner phiên dùng kênh `vink-session`. App có thể render SSR qua feature `legacy-ssr`. | `web.css`, `target/site/pkg` cho hydrate và `target/spa/_v/<revision>/pkg` cho CSR. Pages nhận inventory Product qua packager hiện hành. |
 | Preview | `apps/vink-preview/leptos` sở hữu catalog và specimen bằng dữ liệu mẫu. | `preview.css`, `target/ui-preview/leptos`. Chạy `cargo xtask verify preview`. |
-| Staff test-only | [Entry Leptos](../../xtask/fixtures/staff-web/src/lib.rs) dùng projection Staff tối thiểu, `SessionOwner`, scope `staff-fixture` và kênh `vink-staff-fixture-session`. App và Identity quyết định phiên, ghế và quyền đối với từng request. | `cargo xtask build staff-fixture` biên dịch CSR, CSS và HTML vào `target/verify-staff/site`. Manifest của fixture ghi profile, target, phiên bản bindgen và digest từng file. `verify web --scenario publication --capture checks` dùng host loopback riêng, OTP và DB scratch. |
+| PRODUCT (Staff) | [Vink Admin](../../apps/vink-admin/README.md) (`apps/vink-admin`, crate `vink-admin`, CSR) sở hữu route của bốn nhóm (#747 Q13), shell rail/thanh dưới, projection Staff, scope `vink-admin`, kênh `vink-admin-session`, client `/api/v1/staff/*`, đăng nhập hai yếu tố và hộp xác thực lại. App và Identity quyết định phiên, ghế và quyền đối với từng request. Dùng `vink-ui`, `vink-patterns`, `vink-web-auth`; không phụ thuộc Product, Preview, editor hay crate dịch vụ. | `admin.css` (quét `apps/vink-admin/src` và thư viện), `cargo xtask build admin [--release]` dựng `target/admin/site` (HTML, bootstrap ngoài, WASM, CSS, snippet, font) và `vink-admin-manifest.json` ghi profile, target, bindgen, digest từng file. `verify web --scenario publication --capture checks` phục vụ gói qua [host loopback](../../xtask/fixtures/admin-host/serve.mjs) với CSP, OTP thật và DB scratch. Edge production: [runbook](../../infra/production/admin-edge.md), chưa kích hoạt. |
 
-Mỗi bề mặt có entry cụ thể. Fixture dùng compiler Tailwind và cache biên dịch Cargo chung, dựng lại thư mục đóng gói riêng từ đầu. Product giữ quy trình phát hành editor, receipt theo output, prefix revision và namespace nội dung. Guard `verify static repo` đọc normal graph đã resolve của từng root và target. [#747](https://github.com/loveoverflowcom/vink/issues/747) ghi quyết định sản phẩm, [#781](https://github.com/loveoverflowcom/vink/issues/781) sở hữu việc đồng bộ đặc tả. Phát hành Vink Admin có gate vận hành riêng.
+Mỗi bề mặt có entry cụ thể. Vink Admin dùng compiler Tailwind và cache biên dịch Cargo chung, dựng lại thư mục đóng gói riêng từ đầu và chép font của UI System mà `tokens.css` tham chiếu. Product giữ quy trình phát hành editor, receipt theo output, prefix revision và namespace nội dung. Guard `verify static repo` đọc normal graph đã resolve của từng root và target: Product (SSR, hydrate, CSR) không được chứa `vink-admin`, Admin không được chứa app khác, crate dịch vụ, Axum hay SQLx; artifact Product và gói Pages từ chối mọi file `vink-admin*`. Script của Vink Admin chỉ gồm glue wasm-bindgen, bootstrap `vink-admin-boot.js` và snippet Intl của `Timestamp`; không có script inline. [#747](https://github.com/loveoverflowcom/vink/issues/747) ghi quyết định sản phẩm, [#781](https://github.com/loveoverflowcom/vink/issues/781) đồng bộ đặc tả. Phát hành Vink Admin có gate vận hành riêng.
 
 ## Script trong Product Web
 

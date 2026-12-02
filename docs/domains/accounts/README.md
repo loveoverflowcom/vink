@@ -45,6 +45,7 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền T�
 | [Xóa tài khoản vĩnh viễn sau xác minh](../../../docs/decisions/proposals/account/VDR-ACCOUNT-DELETION.r1.toml) · `VDR-ACCOUNT-DELETION@r1` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
 | [Bỏ thêm mật khẩu sau đăng nhập](../../../docs/decisions/proposals/account/VDR-AUTH-PASSWORD-ENROLLMENT.r1.toml) · `VDR-AUTH-PASSWORD-ENROLLMENT@r1` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
 | [Tạo tài khoản với đúng một email đã xác minh](../../../docs/decisions/proposals/account/VDR-AUTH-VERIFIED-EMAIL.r1.toml) · `VDR-AUTH-VERIFIED-EMAIL@r1` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
+| [Tham số bảo mật của phiên Vink Admin (Staff)](../../../docs/decisions/proposals/account/VDR-STAFF-SECURITY.r1.toml) · `VDR-STAFF-SECURITY@r1` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
 
 ## 8. Xác thực, dữ liệu và vận hành
 
