@@ -41,7 +41,8 @@ description: Maintain Vink's feature map and verification guidance against curre
 Chỉ đề xuất tự động hóa khi chỉ ra được lỗi hoặc chi phí lặp lại. Kiểm khả năng dùng lệnh,
 fixture và helper hiện có trước. Ghi đầu vào, lệnh đã chạy, ranh giới, kết quả và phần còn thiếu
 ở nơi sở hữu bằng chứng. Khi sửa công cụ, giữ lỗi có thể chẩn đoán, exit status ổn định, thời
-gian chờ hữu hạn và trách nhiệm dọn fixture rõ ràng. Chỉ cập nhật tài liệu lệnh khi hợp đồng đổi.
+gian chờ hữu hạn và trách nhiệm dọn fixture rõ ràng. Không đưa credential hay bản thảo vào
+thông báo chẩn đoán. Chỉ cập nhật tài liệu lệnh khi hợp đồng đổi.
 
 Mở [phương pháp đo và đánh giá skill](references/evaluation.md) khi cần cân nhắc chi phí của một
 phép kiểm lặp lại, thử sức bắt lỗi của assertion còn nghi vấn hoặc so sánh hiệu quả hướng dẫn
