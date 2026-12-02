@@ -3,85 +3,46 @@ name: vink-maintain-verification
 description: Maintain Vink's feature map and verification guidance against current routes, code, tests and command owners. Use when requested to refresh verification, investigate stale coverage or improve a repeated checking workflow; routine feature implementation uses vink-engineering's verification guide.
 ---
 
-# Vink maintain verification
+# Bảo trì kiểm chứng Vink
 
-Keep the path from a feature claim to a reproducible check accurate. Read
-[AGENTS.md](../../../AGENTS.md) and inspect current source before updating descriptions.
-This is task-driven maintenance; invoking it does not create a daily schedule, monitor or
-require a full-stack run for documentation changes.
+## Lần từ điều cần chứng minh đến phép kiểm
 
-When selectors or their callers change, update the diff mapping and its owner fixtures together. Check the printed plan against the explicit selector in the command guide.
+1. Ghim SHA, thay đổi cục bộ liên quan, selector, fixture và target. Lần từ điểm vào qua caller,
+   dữ liệu/quyền, trạng thái quan sát được và assertion hiện có. Phân biệt SSR công khai, API
+   riêng tư và tương tác sau hydrate khi chúng ảnh hưởng đến kết luận.
+2. Chọn đúng nguồn. [Feature map](../../../docs/engineering/feature-map.md) sở hữu hành trình,
+   precondition và coverage. [Scoped workflows](../../../docs/engineering/scoped-workflows.md)
+   sở hữu lệnh và selector. [xtask](../../../xtask/src/main.rs) sở hữu việc thực thi.
+   [Development](../../../docs/engineering/README.md) sở hữu setup, còn [local resource budget](../../../docs/engineering/local-resource-budget.md)
+   sở hữu giới hạn host. Tra [nguồn đặc tả](../../../docs/references/specification-ownership.md)
+   khi kết quả mong đợi phụ thuộc yêu cầu hoặc hiệu lực quyết định.
+3. Phân loại chỗ lệch: mô tả cũ, thiếu assertion, môi trường không hỗ trợ, công cụ thiếu ổn
+   định hoặc lỗi sản phẩm. Sửa ở owner tương ứng và giữ điều cần chứng minh. Khi selector hoặc caller
+   đổi, kiểm plan với selector tường minh và cập nhật [fixture của planner](../../../xtask/src/changed/rules.rs)
+   nếu đường dẫn đổi owner. Khi di chuyển fixture hoặc xóa route/asset, giữ assertion ở đúng
+   [ranh giới Web/Preview/Test](../../../docs/engineering/web-preview-boundary.md).
 
-## Keep one owner for each kind of information
+## Kiểm sức bắt lỗi
 
-| Information | Owner |
-| --- | --- |
-| User journey, route, preconditions, observable states, check coverage | [Feature map](../../../docs/engineering/feature-map.md) |
-| Developer environment and setup | [Development guide](../../../docs/engineering/README.md) |
-| Command syntax, defaults, dependencies and execution scope | [Scoped workflows](../../../docs/engineering/scoped-workflows.md) |
-| Host admission, resource limits and artifact lifecycle | [Local resource budget](../../../docs/engineering/local-resource-budget.md) |
-| Executable commands and process setup | [xtask](../../../xtask/src/main.rs), [web runner](../../../xtask/src/web.rs), [Tailwind compiler](../../../xtask/src/tailwind.rs), [UI token/API guard](../../../xtask/src/ui_qualification.rs), [CI](../../../.github/workflows/ci.yml) |
-| Web CSS/WASM/SSR baseline & Tailwind rollout evidence | [Web perf baseline](../../../docs/engineering/web-performance-baseline.md), [Tailwind Web foundation](../../../docs/engineering/tailwind-web-foundation.md), [perf harness](../../../apps/vink-web/e2e/web-perf-baseline.mjs) |
-| Which evidence a claim requires; result vocabulary | [Verification guide](../vink-engineering/references/verification.md) |
-| UI review criteria, visual reference classes, fix-round budget, five-dimension result table | [UX quality](../vink-ui-design/references/ux-quality.md); approved references in the [visual anchor register](../../../docs/design-system/visual-anchors.md) |
-| UI capture bundle, optional anchor measurements | [Evidence contract](../vink-ui-capture/references/evidence-contract.md); captures on Drive, raw outputs in CI artifacts |
-| Product acceptance, domain specs and decision registries | [Editable specification owners and generated views](../../../docs/references/specification-ownership.md), [decision registry](../../../docs/decisions/README.md) via [vink-specify](../vink-specify/SKILL.md) |
+- Lấy kết quả mong đợi từ hợp đồng, fixture đã biết hoặc dữ liệu nguồn trước khi xem đầu ra.
+  Chọn phép kiểm nhỏ nhất đi qua ranh giới quyết định kết quả. Với thay đổi chỉ về tài liệu,
+  kiểm diff, link và metadata bằng `verify static docs`. Tra [hướng dẫn chọn bằng chứng](../vink-engineering/references/verification.md#select-evidence-by-the-claim)
+  khi kết luận phụ thuộc PostgreSQL thật, trình duyệt, invariant hoặc replay.
+- Khi sửa assertion, chạy ca đúng và ca lỗi khả thi. Ưu tiên tái hiện lỗi trước khi sửa. Nếu
+  chưa rõ assertion sẽ bắt được lỗi nào, gieo một lỗi có chủ đích trong bản sao/fixture cô lập
+  và kiểm lỗi xuất hiện ở đúng assertion. Xác nhận fixture nguyên bản vẫn qua. Không hạ điều
+  kiện nghiệm thu để làm test xanh.
+- Đối chiếu số test được chọn với số đã chạy. Giữ trạng thái [runner báo](../vink-engineering/references/verification.md#results)
+  và ghi nguyên nhân riêng, kể cả zero selection, timeout hoặc thiếu công cụ. Plan, cache hit,
+  bằng chứng sai target và bằng chứng hết hiệu lực chưa xác nhận kết quả ở đầu vào hiện tại.
+  Khi tái dùng, đối chiếu [đầu vào và provenance](../vink-engineering/references/verification.md#evidence-handoff-and-provenance)
+  với điều cần chứng minh.
 
-Use the [TOML registry](../../../docs/decisions/README.md) for migrated decision status.
-Reference freshness and semantic/test coverage need their own evidence.
+Chỉ đề xuất tự động hóa khi chỉ ra được lỗi hoặc chi phí lặp lại. Kiểm khả năng dùng lệnh,
+fixture và helper hiện có trước. Ghi đầu vào, lệnh đã chạy, ranh giới, kết quả và phần còn thiếu
+ở nơi sở hữu bằng chứng. Khi sửa công cụ, giữ lỗi có thể chẩn đoán, exit status ổn định, thời
+gian chờ hữu hạn và trách nhiệm dọn fixture rõ ràng. Chỉ cập nhật tài liệu lệnh khi hợp đồng đổi.
 
-The map is an index into source/tests, not another command manual or a permanent green status
-board. A test's presence is coverage intent; only a run on identified inputs is run evidence.
-
-## Reconcile a bounded slice
-
-Classify assertions and artifacts by owner. Move assertions with the fixture; retain product checks for removed routes and assets.
-See the [Web/Preview boundary](../../../docs/engineering/web-preview-boundary.md).
-
-1. Identify the changed feature or unreliable check and pin branch/SHA plus relevant local
-   changes. For a general refresh, enumerate current routes, HTTP contracts and command owners
-   first; do not derive implemented features from requirements alone.
-2. Trace the affected route/component, application/store and test assertions. Match the map's
-   entrypoints, actor/data preconditions, visible states and failure/recovery steps to code.
-   Distinguish public SSR, private API loads and hydrated interaction. Verify fixture IDs,
-   labels and selectors before documenting them.
-3. Classify each mismatch: stale description, missing assertion, unsupported environment,
-   flaky tooling, or product regression. A failed check does not justify changing the expected
-   behavior to match the bug. For flaky checks, use the [verification guide](../vink-engineering/references/verification.md#select-evidence-by-the-claim)
-   to identify which input, environment assumption or assertion accounts for the failure.
-   Fix the owning layer within scope; preserve the intended claim.
-4. Update only the affected owner and its links. A map-only change needs diff/link/YAML review;
-   a test/runner change needs an actual affected run and relevant failure-path validation.
-   Use the verification guide for missing prerequisites and independent work.
-
-Track useful negative cases: private text absent from public/SSR payloads, stale saves do not
-write, failed saves retain local text, and implemented service errors remain visible. Distinguish
-requirements to check from assertions the current test actually makes. The local principal
-fixture, simulated browser composition and lifecycle-only worker leave explicit coverage gaps.
-
-## Improve tooling only for a concrete repeated need
-
-When a route, browser module, package, xtask module or input kind changes ownership, update
-the diff planner registry in `xtask/src/changed/rules.rs` with the feature map; its tests name
-the missing entry. Inspect existing `xtask` and browser helpers before creating anything. Prefer a focused
-extension when repeatable automation is necessary and authorized; documentation can often
-resolve a discovery problem. Do not add a new runner or parallel CLI merely to validate skills.
-
-For an actual tooling change, keep commands composable with actionable errors, stable exit
-status and bounded waits. Add structured output when there is a real machine consumer; use
-preview/dry-run for an applicable mutation rather than inventing one for read-only checks.
-Make fixture/resource ownership and cleanup explicit, and keep credentials and manuscripts
-out of diagnostics. Update the scoped workflow guide when the command contract changes.
-
-Browser smoke checks interactions via CDP and writes captures/context under `target/verify-web/<run-id>/`;
-the UI preview commands have separate capture/test outputs. Native diagnostic commands and
-limits are owned by the development guide. Open captures before visual claims; a saved image
-or common/JVM test is not native runtime evidence.
-
-## Finish with scoped evidence
-
-Check paths, metadata and routing with the repository's existing checks or a focused local
-review; no new test framework is required. Record what changed, executed checks and their
-inputs, and unresolved claims with their next check. A successful docs check does not refresh
-old runtime evidence. Keep historical results tied to their original revision/environment,
-and never mark a product requirement or D/S decision complete just because the map is current.
+Mở [phương pháp đo và đánh giá skill](references/evaluation.md) khi cần cân nhắc chi phí của một
+phép kiểm lặp lại, thử sức bắt lỗi của assertion còn nghi vấn hoặc so sánh hiệu quả hướng dẫn
+trước/sau.
