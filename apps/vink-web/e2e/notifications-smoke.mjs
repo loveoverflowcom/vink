@@ -88,6 +88,9 @@ async function fixture(page) {
       response = [401, { error: { code: 'unauthenticated' } }];
     } else if (path === apiReview) {
       const fixture = structuredClone(review);
+      // The source fixture is a reversal. Model a fresh rejection without its old public pointer or appeal.
+      fixture.state.pointer = null;
+      fixture.appeals = [];
       Object.assign(fixture.state.revisions[0], { title: privateTitle, moderation: 'rejected',
         reason_message: 'Lý do riêng của tác phẩm', decision_reason: 'Lý do riêng của tác phẩm', can_appeal: true });
       Object.assign(fixture.decisions[0], { outcome: 'rejected', action_required: true, can_appeal: true, reason_message: 'Lý do riêng của tác phẩm', reason: 'Lý do riêng của tác phẩm' });
@@ -961,6 +964,17 @@ export async function notifications(page, { args, check, checkBottomNavigation, 
   check(workTimes.some(([s,l])=>s===review.state.revisions[0].created_at && l==='01:00, 30/10/2026') &&
     workTimes.some(([s,l])=>s===review.decisions[0].decided_at && l==='02:15, 24/11/2026'),
     'review preserves separate submission and decision instants, with DST at each event');
+  const decisionTime = '.vk-notif-decision__panel .vk-time-disclosure:last-child';
+  await page.eval(`document.querySelector('${decisionTime}').focus()`);
+  await page.key('Enter');
+  check(await page.eval(`(() => {
+    const button = document.querySelector('${decisionTime}'), time = button.querySelector('time');
+    return button === document.activeElement && button.getAttribute('aria-pressed') === 'true' &&
+      time.dateTime === ${JSON.stringify(review.decisions[0].decided_at)} && time.textContent === time.title;
+  })()`), 'keyboard opens the exact decision instant in place');
+  await page.key('Escape');
+  check(await page.eval(`document.activeElement === document.querySelector('${decisionTime}') &&
+    document.activeElement.getAttribute('aria-pressed') === 'false'`), 'Escape restores the short decision label and retains focus');
   await screenshot('notifications-work-decision', 1440, 100, 'light');
 
   const comment = examples.decisions.find(decision => decision.kind === 'comment_moderation_decision');
