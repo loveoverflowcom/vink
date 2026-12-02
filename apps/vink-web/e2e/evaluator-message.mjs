@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { enter, newDraft, pickFormTag } from './publication-author-smoke.mjs';
 import { captureRequest, holdAnswer } from './auth-browser-network.mjs';
-import { fill } from './auth-smoke.mjs';
+import { fill, openAccount, signIn, signOut, STANDING } from './auth-smoke.mjs';
 
 async function get(page, path) {
   return page.eval(`fetch(${JSON.stringify(path)}).then(async r => ({status:r.status, cache:r.headers.get('cache-control'), body:await r.json()}))`);
@@ -134,13 +134,93 @@ async function awaitDelivery(db, revision, version) {
     `relay ACK for decision ${version}`);
 }
 
+async function responsive(page, selector, verify) {
+  try {
+    for (const theme of ['light', 'dark']) for (const width of [320, 390, 834, 1440]) for (const scale of [100, 200]) {
+      await page.viewport(width, 900);
+      await page.send('Emulation.setEmulatedMedia', {features:[
+        {name:'prefers-color-scheme', value:theme}, {name:'prefers-reduced-motion', value:'reduce'},
+      ]});
+      await page.eval(`document.documentElement.dataset.theme='${theme}'; document.documentElement.style.fontSize='${scale}%'`);
+      assert.ok(await page.eval(`new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => {
+        const panel=document.querySelector(${JSON.stringify(selector)});
+        resolve(innerWidth===${width} && matchMedia('(prefers-reduced-motion: reduce)').matches &&
+          matchMedia('(prefers-color-scheme: ${theme})').matches &&
+          Math.round(parseFloat(getComputedStyle(document.documentElement).fontSize) / 16 * 100)===${scale} &&
+          panel && panel.clientWidth>0 && panel.scrollWidth<=panel.clientWidth+1 && (${verify}));
+      })))`), `${selector} fits ${width}/${theme}/${scale} with reduced motion`);
+    }
+  } finally {
+    await page.send('Emulation.setEmulatedMedia', {features:[]});
+    await page.send('Emulation.clearDeviceMetricsOverride');
+    await page.eval("delete document.documentElement.dataset.theme; document.documentElement.style.fontSize=''");
+  }
+}
+
+async function touchClick(page, selector) {
+  await page.send('Emulation.setTouchEmulationEnabled', {enabled:true, maxTouchPoints:1});
+  try {
+    const point = await page.eval(`(() => {
+      const button = document.querySelector(${JSON.stringify(selector)});
+      button.scrollIntoView({block:'center'});
+      const r=button.getBoundingClientRect();
+      return {x:r.x+r.width/2, y:r.y+r.height/2};
+    })()`);
+    await page.send('Input.dispatchTouchEvent', {type:'touchStart', touchPoints:[point]});
+    await page.send('Input.dispatchTouchEvent', {type:'touchEnd', touchPoints:[]});
+  } finally {
+    await page.send('Emulation.setTouchEmulationEnabled', {enabled:false});
+  }
+}
+
+async function unavailableReader(base, work, values, {status, state, etag, readers = []}) {
+  const path = `/tac-pham/${work}`;
+  const response = await fetch(base + path, etag ? {headers:{'If-None-Match':etag}} : {});
+  assert.equal(response.status, status);
+  assert.ok(response.headers.get('cache-control')?.includes('no-store'));
+  const html = await response.text();
+  for (const value of values) assert.ok(!html.includes(value), `${state} SSR conceals ${value}`);
+  assert.doesNotMatch(html, /<meta[^>]+(?:property|name)="(?:og:title|og:description|twitter:title|twitter:description)"|<link[^>]+rel="canonical"/);
+  if (status === 200) assert.match(html, /<meta[^>]+name="robots"[^>]+content="noindex"/);
+  for (const browser of readers) {
+    await browser.goto(base + path);
+    await browser.waitFor(`document.documentElement.dataset.hydrated === 'true' &&
+      (${status} === 404 || document.querySelector('[data-testid=reader-${state}]'))`, `${state} hydrated Reader`);
+    assert.equal(await browser.eval(`(() => {
+      const values=${JSON.stringify(values)};
+      return values.some(value => document.querySelector('main')?.innerText.includes(value) || document.head.innerHTML.includes(value)) ||
+        Boolean(document.querySelector('meta[property="og:title"],meta[property="og:description"],link[rel="canonical"]'));
+    })()`), false, `${state} browser metadata and visible text`);
+  }
+}
+
 async function fileFromReview(page, appDb, {work, revision, version, reason}) {
   const path = `/api/v1/works/${work}/revisions/${revision}/appeals`;
   const eventsBefore = eventRows(appDb, revision).length;
   const submit = `#file-appeal-${revision}-${version}`;
   const field = `#appeal-reason-${revision}-${version}`;
   await page.waitFor(`document.querySelector(${JSON.stringify(field)})`, 'optional reason on the shared review form');
-  if (reason) await fill(page, field, reason);
+  if (reason) {
+    await responsive(page, '#desk-review-content',
+      `Boolean(panel.querySelector('${field}') && panel.querySelector('${submit}'))`);
+    await page.viewport(390, 900);
+    await page.eval("document.documentElement.dataset.theme='dark'; document.documentElement.style.fontSize='200%'");
+    await page.capture('appeal-reason-390-dark-200', {requiredTargets:[field, submit]});
+    await page.send('Emulation.clearDeviceMetricsOverride');
+    await page.eval("delete document.documentElement.dataset.theme; document.documentElement.style.fontSize=''");
+    await fill(page, field, 'ế'.repeat(2001));
+    await page.click(submit);
+    await page.waitFor("document.querySelector('#desk-review-feedback')?.textContent.includes('Lý do chưa hợp lệ')", 'validation feedback from App');
+    assert.equal(await page.eval(`document.querySelector('${field}').value.length`), 2001, 'validation retains the entered reason');
+    assert.equal(eventRows(appDb, revision).length, eventsBefore, 'invalid reason has no event');
+    await fill(page, field, '');
+    await page.send('Input.imeSetComposition', {text:'hồ',selectionStart:2,selectionEnd:2});
+    await page.waitFor(`document.querySelector('${submit}')?.getAttribute('aria-disabled') === 'true'`,
+      'Chrome emulated composition disables submit');
+    await page.send('Input.insertText', {text:reason});
+    await page.waitFor(`document.querySelector('${field}')?.value === ${JSON.stringify(reason)}`,
+      'committing the emulated composition keeps the exact Unicode reason');
+  }
   const requests = captureRequest(page, 'POST', path);
   const network = await holdAnswer(page, 'POST', path);
   await page.click(submit);
@@ -167,7 +247,7 @@ async function fileFromReview(page, appDb, {work, revision, version, reason}) {
 }
 
 async function concludeAppeal(page, admin, other, settings) {
-  const {base, appDb, receiverDb, work, revision, version, appeal, verdict, reason, unread} = settings;
+  const {base, appDb, receiverDb, work, revision, version, appeal, verdict, reason, unread, stopDelivery, restartDelivery} = settings;
   const basePath = `/api/v1/moderation/appeals/${appeal}`;
   const adminDetail = await get(admin, basePath);
   assert.equal(adminDetail.status, 200);
@@ -176,13 +256,20 @@ async function concludeAppeal(page, admin, other, settings) {
   const resolution = verdict === 'uphold' ? 'Giữ nguyên sau khi đối chiếu yêu cầu.' : 'Bản này đáp ứng chính sách xuất bản.';
   const payload = {expected_decision_version: version, verdict, reason: resolution};
   assert.equal((await post(other, basePath + '/conclude', payload)).status, 403);
+  await stopDelivery();
   const concluded = await post(admin, basePath + '/conclude', payload);
   assert.equal(concluded.status, 200);
   const finalVersion = concluded.body.resulting_decision_version;
   assert.ok(finalVersion > version);
   assert.equal(concluded.body.resolution_reason, resolution);
   assert.equal((await post(admin, basePath + '/conclude', payload)).status, 409);
+  const queued = eventRows(appDb, revision).find(row => row.version === finalVersion);
+  assert.equal(queued?.delivery, 'ready', 'admin commits while the worker and receiver are stopped');
+  assert.equal(sql(receiverDb, `SELECT count(*) FROM ingestion_receipts WHERE event_id='${uuid(queued.id)}'`), '0');
+  await restartDelivery();
   const event = await awaitDelivery(appDb, revision, finalVersion);
+  assert.equal(event.id, queued.id, 'new relay process delivers the previously committed event');
+  console.log(`  #732 ${verdict}: committed version ${finalVersion} while stopped, restarted both processes and received relay ACK`);
   assert.equal(event.action, false);
   const eventJson = JSON.stringify(event.envelope);
   assert.ok(!eventJson.includes(resolution) && (!reason || !eventJson.includes(reason)));
@@ -239,14 +326,16 @@ async function submittedRejection(page, base, title) {
   }, 'worker rejects the real submission');
 }
 
-async function deleteAndCheck(page, other, base, work, {editor, wasPublic}) {
+async function deleteAndCheck(page, other, base, work, {editor, wasPublic, readerTabs = []}) {
   const path = `/api/v1/works/${work}/delete`;
   const publicUrl = `${base}/api/v1/works/${work}/publication`;
   const readerUrl = `${base}/tac-pham/${work}`;
   const before = await fetch(publicUrl);
   const etag = before.headers.get('etag');
+  const readerEtag = (await fetch(readerUrl)).headers.get('etag');
   assert.equal(before.status, wasPublic ? 200 : 404);
   const published = wasPublic ? await before.json() : null;
+  if (wasPublic) assert.ok(etag, 'published API returns an ETag before deletion');
   const profileUrl = published?.author.handle ? `${base}/api/v1/authors/${encodeURIComponent(published.author.handle)}` : null;
   if (profileUrl) {
     const profile = await (await fetch(profileUrl)).json();
@@ -273,6 +362,8 @@ async function deleteAndCheck(page, other, base, work, {editor, wasPublic}) {
   await page.click(entry);
   await page.waitFor("document.querySelector('#delete-work-dialog')?.open", 'destructive confirmation');
   if (editor) {
+    await responsive(page, '#delete-work-dialog .vk-ui-dialog__panel', `Boolean(
+      panel.querySelector('#cancel-work-deletion') && panel.querySelector('#confirm-work-deletion'))`);
     await page.viewport(320, 900);
     await page.eval("document.documentElement.dataset.theme='dark'; document.documentElement.style.fontSize='200%'");
     await page.capture('author-delete-confirm-dark-320-text200', {
@@ -284,7 +375,11 @@ async function deleteAndCheck(page, other, base, work, {editor, wasPublic}) {
       return panel.scrollWidth <= panel.clientWidth + 1 && context.scrollWidth <= context.clientWidth + 1;
     })()`), 'destructive confirmation reflows at 320px with 200% text');
   }
-  await page.key('Escape');
+  if (editor) {
+    await touchClick(page, '#cancel-work-deletion');
+  } else {
+    await page.key('Escape');
+  }
   try {
     await page.waitFor(`!document.querySelector('#delete-work-dialog')?.open && document.activeElement?.matches(
       document.querySelector(${JSON.stringify(options)})?.parentElement.open ? ${JSON.stringify(entry)} : ${JSON.stringify(options)})`,
@@ -352,7 +447,16 @@ async function deleteAndCheck(page, other, base, work, {editor, wasPublic}) {
     await other.eval('history.back()');
     await other.waitFor("document.querySelector('[data-testid=reader-author-deleted]')", 'Reader history traversal revalidates the lawful tombstone');
     await other.capture('author-deleted-public-reader');
+    await other.eval('history.forward()');
+    await other.waitFor("location.pathname === '/'", 'Forward visits Explore');
+    await other.eval('history.back()');
+    await other.waitFor("document.querySelector('[data-testid=reader-author-deleted]')", 'Back still has the tombstone');
   }
+  await unavailableReader(base, work, [stale.title, stale.document.source, ...(published ?
+    [published.title, published.document.source, published.author.display_name].filter(Boolean) : [])], {
+    status:wasPublic ? 200 : 404, state:wasPublic ? 'author-deleted' : 'not-found', etag:readerEtag,
+    readers:readerTabs,
+  });
 }
 
 export async function evaluatorMessage(page, args, openPage) {
@@ -381,11 +485,25 @@ export async function evaluatorMessage(page, args, openPage) {
     ...(scenario ? {VINK_EVALUATOR:'mock', VINK_MOCK_EVALUATION_SCENARIO:scenario} : {}) }, 'worker');
   let receiver = startReceiver();
   let worker;
+  const delivery = {
+    stopDelivery: async () => {
+      await stop(worker); worker = undefined;
+      await stop(receiver); receiver = undefined;
+    },
+    restartDelivery: async () => {
+      receiver = startReceiver();
+      worker = startWorker('reject');
+    },
+  };
   try {
     await enter(page, ctx, `evaluator-${Date.now()}@vi-du.vn`, 'Tác giả thử nghiệm');
     const context = await page.cdp.send('Target.createBrowserContext', {disposeOnDetach:true});
     const other = await openPage(context.browserContextId);
-    await enter(other, ctx, `autre-${Date.now()}@vi-du.vn`, 'Bạn đọc thử nghiệm');
+    const otherAddress = `autre-${Date.now()}@vi-du.vn`;
+    await enter(other, ctx, otherAddress, 'Bạn đọc thử nghiệm');
+    const guestContext = await page.cdp.send('Target.createBrowserContext', {disposeOnDetach:true});
+    const guest = await openPage(guestContext.browserContextId);
+    const authorReader = await openPage();
     const adminContext = await page.cdp.send('Target.createBrowserContext', {disposeOnDetach:true});
     const admin = await openPage(adminContext.browserContextId);
     const adminId = await enter(admin, ctx, `admin-${Date.now()}@vi-du.vn`, 'Quản trị thử nghiệm');
@@ -398,6 +516,9 @@ export async function evaluatorMessage(page, args, openPage) {
     await pickFormTag(page);
     await page.click('#save');
     await page.waitStatus('saved');
+    await unavailableReader(base, emptyWork, [emptyTitle, emptyBody], {
+      status:404, state:'never-public', readers:[guest, authorReader, other, admin],
+    });
     const emptyDraftPath = `/api/v1/drafts/${emptyWork}`;
     const emptyDraft = await eventually(async () => {
       const result = await get(page, emptyDraftPath);
@@ -647,9 +768,9 @@ export async function evaluatorMessage(page, args, openPage) {
         const reason = 'Tôi đề nghị xem lại căn cứ. <b>Chữ thuần</b>';
         const appeal = await fileFromReview(page, appDb, {work, revision, version, reason});
         const finalVersion = await concludeAppeal(page, admin, other, {
-          base, appDb, receiverDb, work, revision, version, appeal, reason, verdict:'reverse'
+          base, appDb, receiverDb, work, revision, version, appeal, reason, verdict:'reverse', ...delivery
         });
-        await deleteAndCheck(page, other, base, work, {editor:true, wasPublic:true});
+        await deleteAndCheck(page, other, base, work, {editor:true, wasPublic:true, readerTabs:[guest, authorReader, admin]});
         assert.equal((await get(page, `/api/v1/me/notifications/decisions/works/${work}/revisions/${revision}/${finalVersion}`)).status, 404);
         assert.ok(!(await get(page, inboxPath)).body.items.some(item => item.target.work_id === work));
         await stop(worker); worker = undefined;
@@ -701,7 +822,7 @@ export async function evaluatorMessage(page, args, openPage) {
     await page.goto(`${base}/ban-viet?review=${upheld.work}`);
     const upheldAppeal = await fileFromReview(page, appDb, upheld);
     await concludeAppeal(page, admin, other, {
-      base, appDb, receiverDb, ...upheld, appeal:upheldAppeal, verdict:'uphold', unread
+      base, appDb, receiverDb, ...upheld, appeal:upheldAppeal, verdict:'uphold', unread, ...delivery
     });
     const removed = await submittedRejection(page, base, '[Mẫu] Xóa khi hồ sơ đang mở');
     await awaitDelivery(appDb, removed.revision, removed.version);
@@ -715,6 +836,44 @@ export async function evaluatorMessage(page, args, openPage) {
     });
     assert.ok([404,409].includes(closedConclusion.status));
     assert.equal(eventRows(appDb, removed.revision).length, 1, 'author delete sends no moderation conclusion');
+
+    const privateWork = await submittedRejection(page, base, '[Mẫu] Chuyển riêng tư khi có hồ sơ');
+    await awaitDelivery(appDb, privateWork.revision, privateWork.version);
+    await page.goto(`${base}/ban-viet?review=${privateWork.work}`);
+    const privateAppeal = await fileFromReview(page, appDb, privateWork);
+    const privatePath = `/api/v1/works/${privateWork.work}/publication`;
+    const beforePrivate = await get(page, privatePath + '/state');
+    assert.equal((await post(page, privatePath + '/set-private', {
+      expected_generation:beforePrivate.body.generation, command_key:crypto.randomUUID(),
+    })).status, 200);
+    assert.equal(sql(appDb, `SELECT state FROM work_appeals WHERE id='${privateAppeal}'`), 'closed');
+    assert.equal((await get(admin, `/api/v1/moderation/appeals/${privateAppeal}`)).status, 404);
+    const late = await post(admin, `/api/v1/moderation/appeals/${privateAppeal}/conclude`, {
+      expected_decision_version:privateWork.version, verdict:'reverse', reason:'Hồ sơ đã đóng',
+    });
+    assert.ok([404,409].includes(late.status));
+    assert.equal(eventRows(appDb, privateWork.revision).length, 1, 'private closure has no conclusion event');
+    await unavailableReader(base, privateWork.work, ['[Mẫu] Chuyển riêng tư khi có hồ sơ'], {
+      status:404, state:'private never-public', readers:[guest],
+    });
+
+    const sessionWork = await submittedRejection(page, base, '[Mẫu] Đổi phiên khi đang viết lý do');
+    await awaitDelivery(appDb, sessionWork.revision, sessionWork.version);
+    await page.goto(`${base}/ban-viet?review=${sessionWork.work}`);
+    const privateText = 'Lý do chưa gửi chỉ của tác giả thử nghiệm.';
+    const reasonField = `#appeal-reason-${sessionWork.revision}-${sessionWork.version}`;
+    await page.waitFor(`document.querySelector('${reasonField}')`, 'author reason field before session change');
+    await fill(page, reasonField, privateText);
+    const sessionTab = await openPage();
+    await openAccount(sessionTab, base, 'active');
+    assert.ok((await signOut(sessionTab, base)).includes(204), 'Identity ends the author session');
+    await page.waitFor("!document.querySelector('#desk-review-content')", 'session change disposes the private reason input');
+    await signIn(sessionTab, ctx, otherAddress);
+    await sessionTab.waitFor(`${STANDING} === 'active'`, 'other reader signs in to the same browser');
+    await page.waitFor("document.querySelector('#desk-review-content')?.innerText.includes('Không mở được tác phẩm')", 'new session receives a private 404');
+    assert.equal(await page.eval(`Boolean(document.querySelector('${reasonField}')) ||
+      document.body.innerText.includes(${JSON.stringify(privateText)})`), false);
+    assert.equal(sql(appDb, `SELECT count(*) FROM work_appeals WHERE work_id='${sessionWork.work}'`), '0');
   } finally {
     await stop(worker);
     await stop(receiver);

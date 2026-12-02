@@ -12,6 +12,7 @@ const TITLE = 'O-17 [Mẫu] Bài thơ sẽ bị gỡ';
 const LINE = 'Dòng thơ chỉ có trong bản sẽ bị gỡ.';
 const COMMENT = 'O-17 [Mẫu] Nhận xét đã duyệt vẫn ở lại sau khi bản bị gỡ.';
 const NOTICE = 'Bản này đã bị gỡ sau khi kiểm duyệt.';
+const publicationMetadata = /<meta[^>]+(?:property|name)="(?:og:title|og:description|twitter:title|twitter:description)"|<link[^>]+rel="canonical"/;
 
 async function api(actor, path, init = {}) {
   const response = await fetch(`${actor.base}${path}`, {
@@ -96,6 +97,9 @@ export async function reviewWithdrawnPage(page, { args, check, openPage, capture
   await page.goto(`${admin.base}${readerPath}`);
   await page.waitFor(`document.documentElement.dataset.hydrated === 'true' && document.querySelector('#reader-paper')?.textContent.includes(${JSON.stringify(LINE)})`, 'the reader shows the body');
 
+  const publicSsr = await fetch(`${admin.base}${readerPath}`);
+  check(publicSsr.status === 200 && publicationMetadata.test(await publicSsr.text()), 'public Reader exposes publication metadata');
+  const readerEtag = publicSsr.headers.get('etag');
   // The admin grants a third fixture principal Works authority. That moderator rejects;
   // an admin verdict would be final and could not be appealed (MOD-10).
   const grant = await post(admin, '/api/v1/moderation/grants', { grantee_kind: 'principal', grantee_id: '77777777-7777-4777-8777-777777777777', capability: 'works', scope_kind: 'work', scope_work_id: work, expires_at: null });
@@ -113,13 +117,14 @@ export async function reviewWithdrawnPage(page, { args, check, openPage, capture
   check(reader.status === 200 && reader.body.status === 'review_withdrawn' && reader.cache === 'no-store' && !JSON.stringify(reader.body).includes(TITLE), 'GET …/reader answers review_withdrawn, no-store, without the title');
 
   // 6. SSR of the old URL.
-  const response = await fetch(`${admin.base}${readerPath}`);
+  const response = await fetch(`${admin.base}${readerPath}`, readerEtag ? {headers:{'If-None-Match':readerEtag}} : {});
   const html = await response.text();
   check(response.status === 200, 'the old URL answers 200');
   check((response.headers.get('cache-control') ?? '').includes('no-store'), 'the old URL is no-store');
   check(/<meta[^>]+name="robots"[^>]+content="noindex"/.test(html), 'the old URL is noindex');
   check(html.includes(NOTICE) && html.includes(COMMENT), 'SSR shows the notice and the approved comment');
-  check(!html.includes(LINE) && !html.includes(TITLE), 'SSR carries neither the body nor the title of the removed revision');
+  check(!html.includes(LINE) && !html.includes(TITLE) && !publicationMetadata.test(html),
+    'withdrawn SSR carries no body, title, social or canonical metadata from the public revision');
 
   // 7. Opening the reader again in the same tab confirms with the server first, purges the tab
   // cache and removes the card from the cached Explore list.
@@ -128,7 +133,9 @@ export async function reviewWithdrawnPage(page, { args, check, openPage, capture
   await page.goto(`${admin.base}${readerPath}`);
   await page.waitFor(`document.documentElement.dataset.hydrated === 'true' && document.querySelector('[data-testid=reader-review-withdrawn]')`, 'the reader shows the notice');
   check(await page.eval(`!document.body.textContent.includes(${JSON.stringify(LINE)}) && document.querySelector('#reader-header h1')?.textContent.trim() === ${JSON.stringify(NOTICE)}`), 'the hydrated page shows the notice, never the body');
-  check(await page.eval(`document.body.textContent.includes(${JSON.stringify(COMMENT)})`), 'the discussion stays readable');
+  check(await page.eval(`document.body.textContent.includes(${JSON.stringify(COMMENT)}) &&
+    !document.querySelector('meta[property="og:title"],meta[property="og:description"],link[rel="canonical"]')`),
+    'withdrawn CSR keeps discussion and does not restore publication metadata');
   async function checkReadOnly(state) {
     const id = comment.body.comment_id;
     const notice = '[data-testid=discussion-readonly-notice]';
@@ -334,7 +341,9 @@ export async function reviewWithdrawnPage(page, { args, check, openPage, capture
   const hiddenResponse = await fetch(`${admin.base}${readerPath}`);
   const hiddenHtml = await hiddenResponse.text();
   check(hiddenResponse.status === 200 && hiddenResponse.headers.get('cache-control') === 'no-store' && /name="robots"[^>]+content="noindex"/.test(hiddenHtml), 'hidden SSR is 200, no-store and noindex');
-  check(hiddenHtml.includes('Nội dung đã được ẩn') && hiddenHtml.includes(COMMENT) && !hiddenHtml.includes(TITLE) && !hiddenHtml.includes(LINE), 'hidden SSR keeps the comment without title or body');
+  check(hiddenHtml.includes('Nội dung đã được ẩn') && hiddenHtml.includes(COMMENT) &&
+    !hiddenHtml.includes(TITLE) && !hiddenHtml.includes(LINE) && !publicationMetadata.test(hiddenHtml),
+    'hidden SSR keeps the comment without title, body or publication metadata');
   await page.goto(`${admin.base}${readerPath}`);
   await page.waitFor(`document.querySelector('[data-testid=reader-hidden]') && document.documentElement.dataset.hydrated === 'true'`, 'hidden hydrated reader');
   await checkReadOnly('author-hidden');
@@ -344,6 +353,29 @@ export async function reviewWithdrawnPage(page, { args, check, openPage, capture
   const reopen = await api(author, `/api/v1/works/${work}/publication/state`);
   check((await post(author, `/api/v1/works/${work}/publication/request-public`, { command_key: crypto.randomUUID(), revision_id: revision, expected_generation: reopen.body.generation })).status === 200, 'author republishes the approved snapshot');
   check((await api(admin, `/api/v1/works/${work}/reader`)).body.status === 'published', 'republication replaces the hidden notice');
+
+  // On a publicly addressable tombstone, the same lawful comment stays readable
+  // and only its writer can remove it. Then check both HTTP readers again.
+  const beforeDelete = await api(author, `/api/v1/works/${work}/publication/state`);
+  const deleted = await post(author, `/api/v1/works/${work}/delete`, {
+    command_key:crypto.randomUUID(), expected_generation:beforeDelete.body.generation,
+  });
+  check(deleted.status === 200 && deleted.body.outcome === 'deleted', 'work owner deletes the republished work');
+  const tombstone = await api(admin, `/api/v1/works/${work}/reader`);
+  check(tombstone.status === 200 && tombstone.cache === 'no-store' &&
+    tombstone.body.status === 'author_deleted' && Object.keys(tombstone.body).length === 2,
+    'typed tombstone omits the byline and publication metadata');
+  await page.goto(`${admin.base}${readerPath}`);
+  await page.waitFor("document.querySelector('[data-testid=reader-author-deleted]') && document.documentElement.dataset.hydrated === 'true'", 'tombstone reader hydrated with real approved comment');
+  await checkReadOnly('author-deleted');
+  const commentId = comment.body.comment_id;
+  await page.click(`#remove-comment-${commentId}`);
+  await page.click(`#confirm-remove-comment-${commentId}`);
+  await page.waitFor(`!document.querySelector('#comment-${commentId} .vk-discussion-body')?.textContent.includes(${JSON.stringify(COMMENT)})`,
+    'confirmed own comment removal updates the tombstone');
+  const afterRemoval = await (await fetch(`${admin.base}${readerPath}`)).text();
+  check(!afterRemoval.includes(COMMENT) && !publicationMetadata.test(afterRemoval),
+    'another reader no longer receives the removed comment or old metadata');
 
   // Leave automation enabled for later phases.
   const now = await api(admin, '/api/v1/moderation/automation');

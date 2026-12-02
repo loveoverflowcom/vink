@@ -134,6 +134,85 @@ async fn assert_no_reader(app: &Router) {
 }
 
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn author_delete_legacy_removed_reader_stays_closed_for_every_role(pool: PgPool) {
+    let app = app(&pool).await;
+    let admin = Uuid::new_v4();
+    sqlx::query("INSERT INTO principals (id, display_name) VALUES ($1, 'Quản trị fixture')")
+        .bind(admin)
+        .execute(&pool)
+        .await
+        .unwrap();
+    work_moderation::seat_admin(&pool, admin).await;
+
+    let projection = work_path("publication");
+    let response = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri(&projection)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let old_etag = response.headers()[header::ETAG].clone();
+    assert_eq!(
+        saved_works::change(&app, "PUT", WORK, 1).await.0,
+        StatusCode::OK
+    );
+
+    // Model a persisted legacy terminal row, with the manuscript and Saved membership
+    // still in the database. These writes are fixture setup for otherwise unreachable state.
+    let mut tx = pool.begin().await.unwrap();
+    sqlx::query("DELETE FROM publications WHERE work_id=$1")
+        .bind(WORK)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    sqlx::query(
+        "UPDATE work_publications SET lifecycle='removed', audience='private',
+         intent_revision_id=NULL, intent_generation=NULL, pointer_revision_id=NULL,
+         pointer_intent_generation=NULL WHERE work_id=$1",
+    )
+    .bind(WORK)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+
+    for actor in [None, Some(AUTHOR), Some(READER), Some(admin)] {
+        let (status, cache, body) =
+            call(&app, "GET", &work_path("reader"), actor, None, None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+        assert_eq!(cache.as_deref(), Some("no-store"));
+        assert_eq!(json(&body)["error"]["code"], "not_found");
+
+        let mut req = Request::builder()
+            .uri(&projection)
+            .header(header::IF_NONE_MATCH, &old_etag);
+        if let Some(actor) = actor {
+            req = req.header("x-test-principal", actor.to_string());
+        }
+        let response = app
+            .clone()
+            .oneshot(req.body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(
+            response.status(),
+            StatusCode::NOT_FOUND,
+            "old ETag must never give 304"
+        );
+        assert!(response.headers().get(header::ETAG).is_none());
+    }
+    assert_eq!(
+        saved_works::page(&app, READER, None).await["items"],
+        json!([])
+    );
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
 async fn author_delete_reader_stays_404_after_withdrawal(pool: PgPool) {
     let app = app(&pool).await;
     let old_case = withdraw(&app, &pool).await;

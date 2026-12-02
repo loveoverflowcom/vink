@@ -1598,6 +1598,60 @@ async fn work_appeal_deduplicates_and_only_admin_concludes_with_history(pool: Pg
     assert_eq!(json(&body)["error"]["code"], "final_decision");
 }
 
+async fn assert_first_optional_appeal_reason_is_absent(pool: PgPool, payload: Value) {
+    let app = app(&pool).await;
+    let work = dev_seed::SAMPLE_WORK;
+    let revision = reject_for_appeal(&pool, &app).await;
+    let path = format!("/api/v1/works/{work}/revisions/{revision}/appeals");
+    let send = |payload| {
+        call(
+            &app,
+            "POST",
+            &path,
+            Some(dev_seed::SAMPLE_AUTHOR),
+            Some(ORIGIN),
+            Some(payload),
+        )
+    };
+    let (status, cache, body) = send(payload).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(cache.as_deref(), Some("no-store"));
+    let filed = json(&body);
+    assert_eq!(filed["replayed"], false);
+    assert!(filed["appeal"].get("author_reason").is_none());
+    let id = Uuid::parse_str(filed["appeal"]["id"].as_str().unwrap()).unwrap();
+    let reason: Option<String> =
+        sqlx::query_scalar("SELECT author_reason FROM work_appeals WHERE id=$1")
+            .bind(id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(reason, None);
+    let (status, _, body) = send(json!({"expected_decision_version":2,"author_reason":"Lý do không thể bổ sung bằng replay"})).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let replay = json(&body);
+    assert_eq!(replay["replayed"], true);
+    assert_eq!(replay["appeal"], filed["appeal"]);
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn work_appeal_first_reason_explicit_null_stays_absent(pool: PgPool) {
+    assert_first_optional_appeal_reason_is_absent(
+        pool,
+        json!({"expected_decision_version":2,"author_reason":null}),
+    )
+    .await;
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn work_appeal_first_reason_whitespace_stays_absent(pool: PgPool) {
+    assert_first_optional_appeal_reason_is_absent(
+        pool,
+        json!({"expected_decision_version":2,"author_reason":" \t\n "}),
+    )
+    .await;
+}
+
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
 async fn work_appeal_uphold_keeps_first_private_reason_and_enqueues_one_conclusion(pool: PgPool) {
     let app = app(&pool).await;
