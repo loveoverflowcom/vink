@@ -635,11 +635,20 @@ async fn populated_schema_upgrades_once_without_public_changes(pool: PgPool) {
         .await
         .unwrap();
     legacy_publication_fixture(&pool).await;
+    // The current Reader also reads revision overrides. They did not exist in the
+    // staged schema, so expose an empty projection only for the pre-upgrade read.
+    sqlx::query(
+        "CREATE VIEW revision_tag_overrides AS
+         SELECT NULL::uuid AS revision_id, NULL::uuid AS tag_id, NULL::text AS action WHERE false",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
     let app = app(&pool).await;
     let path = format!("/api/v1/works/{WORK}/reader");
     let before = get_with_headers(&app, &path, None, &[]).await;
     assert_eq!(before.0, StatusCode::OK);
-    sqlx::query("DROP VIEW readable_work_publications")
+    sqlx::query("DROP VIEW readable_work_publications, revision_tag_overrides")
         .execute(&pool)
         .await
         .unwrap();

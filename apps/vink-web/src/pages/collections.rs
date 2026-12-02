@@ -214,6 +214,7 @@ fn page_href(path: &str, search: &str, next: Option<&str>) -> String {
     }
 }
 
+#[cfg(feature = "browser")]
 #[component]
 fn Paging(
     next: Option<String>,

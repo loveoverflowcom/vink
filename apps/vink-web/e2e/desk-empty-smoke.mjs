@@ -217,6 +217,15 @@ const PLACEMENT = `(() => {
   return { region: [round(top), round(bottom)], group: [round(groupTop), round(groupBottom)], gapAbove: round(groupTop - top), gapBelow: round(bottom - groupBottom), centerDelta: round((groupTop + groupBottom - top - bottom) / 2) };
 })()`;
 
+async function tabFromDeskHeadingToDraftFormat(page, check, context) {
+  await page.key('Tab');
+  check(await page.eval(`document.activeElement === document.querySelector('#heading a[href="/ban-viet/bo-suu-tap"]')`),
+    `#411 ${context}: Tab reaches Collections`);
+  await page.key('Tab');
+  check(await page.eval(`document.activeElement?.id === 'create-draft-format'`),
+    `#411 ${context}: Tab reaches the format Select`);
+}
+
 export async function deskEmptyState(page, { args, check, DraftGate, textContrast }) {
   const baseline = args['empty-baseline'] === 'true';
   const gate = new DraftGate(page);
@@ -285,9 +294,7 @@ export async function deskEmptyState(page, { args, check, DraftGate, textContras
           document.querySelector(${selector === rail ? target : "'#desk-title'"})`,
           `#411 initial empty result settles focus from ${selector}`);
         if (selector !== rail) {
-          await page.key('Tab');
-          check(await page.eval(`document.activeElement?.id === 'create-draft-format'`),
-            `#411 from ${selector}, Tab reaches the format Select after recovery`);
+          await tabFromDeskHeadingToDraftFormat(page, check, `from ${selector} after recovery`);
         }
         check(await page.eval(`document.querySelector('#draft-search') === window.__heldSearch`),
           '#411 the initial empty response leaves the search node mounted');
@@ -361,10 +368,9 @@ export async function deskEmptyState(page, { args, check, DraftGate, textContras
           const { nodes } = await page.send('Accessibility.getFullAXTree');
           check(!nodes.some(node => !node.ignored && ['Tìm tác phẩm', 'Sắp xếp'].includes(node.name?.value)),
             '#411 hidden tools are absent from the accessibility tree');
-          await page.key('Tab');
-          check(await page.eval(`document.activeElement?.id === 'create-draft-format' &&
-            document.querySelector('#draft-search') === window.__emptySearch &&
-            window.__searchRemoved.length === 0`), '#411 Tab skips the hidden tools and reaches the native format Select without remounting search');
+          await tabFromDeskHeadingToDraftFormat(page, check, 'after closing the blank search dock');
+          check(await page.eval(`document.querySelector('#draft-search') === window.__emptySearch &&
+            window.__searchRemoved.length === 0`), '#411 Tab skips the hidden tools without remounting search');
         }
       }
       const target = state === 'first-draft' ? '[data-testid=draft-empty]' : '[data-testid=draft-no-results]';

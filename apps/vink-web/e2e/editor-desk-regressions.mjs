@@ -16,6 +16,9 @@ export async function firstDraftFormat(page, { args, check }) {
   await page.eval(`document.documentElement.dataset.text = '200'; document.documentElement.dataset.theme = '${format === 'markdown' ? 'dark' : 'light'}'`);
   await page.eval("document.querySelector('#desk-title').focus()");
   await page.key('Tab');
+  check(await page.eval(`document.activeElement === document.querySelector('#heading a[href="/ban-viet/bo-suu-tap"]')`),
+    '#262 Tab reaches the Collections link in the desk header before first-draft controls');
+  await page.key('Tab');
   await page.waitFor(`document.activeElement === document.querySelector('${picker}')`, 'first-use Select focused by Tab');
   const focus = await page.eval(`(() => {
     const style = getComputedStyle(document.activeElement);
