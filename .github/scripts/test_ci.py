@@ -1,6 +1,6 @@
 import unittest
 
-from ci import FULL, FullVerification, event_base, lane_commands
+from ci import FULL, FullVerification, event_base, lane_commands, with_full_baseline
 
 
 BASE = "a" * 40
@@ -83,7 +83,17 @@ class LaneSelection(unittest.TestCase):
             ("schedule", {}),
             ("workflow_dispatch", {}),
             ("push", {"before": BASE, "forced": True}),
-            ("pull_request", {"pull_request": {"labels": [{"name": "ci:full"}]}}),
         ):
             with self.subTest(event_name=event_name), self.assertRaises(FullVerification):
                 event_base(event_name, payload, HEAD)
+
+    def test_full_baseline_never_drops_scoped_opt_ins(self):
+        scoped = lane_commands(plan(
+            "apps/vink-web/e2e/fixtures/web-perf-journey.sql",
+            "verify web --scenario perf-baseline --release",
+            "verify preview",
+        ), BASE, HEAD)
+        full = with_full_baseline(scoped)
+        self.assertTrue(all(full.values()))
+        self.assertEqual(full["web"], FULL["web"] + scoped["web"])
+        self.assertEqual(full["ui_preview"], FULL["ui_preview"])

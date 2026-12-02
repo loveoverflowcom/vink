@@ -43,8 +43,6 @@ def event_base(event_name, event, head):
         base = event["before"]
     elif event_name == "pull_request":
         pr = event["pull_request"]
-        if any(label["name"] == "ci:full" for label in pr.get("labels", [])):
-            raise FullVerification("ci:full label")
         if event["action"] == "synchronize" and not ancestor(event.get("before"), event.get("after")):
             raise FullVerification("non-fast-forward PR update or missing update range")
         base = pr["base"]["sha"]
@@ -100,6 +98,13 @@ def lane_commands(plan, base, head):
     return lanes
 
 
+def with_full_baseline(scoped):
+    return {
+        lane: baseline + [args for args in scoped[lane] if args not in baseline]
+        for lane, baseline in FULL.items()
+    }
+
+
 def plan_workflow():
     plan = None
     try:
@@ -107,7 +112,8 @@ def plan_workflow():
         if subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip() != head:
             raise FullVerification("checkout does not match GITHUB_SHA")
         event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
-        base = event_base(os.environ["GITHUB_EVENT_NAME"], event, head)
+        event_name = os.environ["GITHUB_EVENT_NAME"]
+        base = event_base(event_name, event, head)
         plan = json.loads(subprocess.check_output(
             ["cargo", "xtask", "verify", "changed", "--base", base, "--head", head, "--plan", "--json"],
             text=True,
@@ -115,6 +121,10 @@ def plan_workflow():
         commands = lane_commands(plan, base, head)
         mode = "scoped"
         reason = "changed verification"
+        if event_name == "pull_request" and any(
+            label["name"] == "ci:full" for label in event["pull_request"].get("labels", [])
+        ):
+            commands, mode, reason = with_full_baseline(commands), "full", "ci:full label"
     except FullVerification as error:
         commands, mode, reason = FULL, "full", str(error)
     except (OSError, ValueError, KeyError, IndexError, TypeError, subprocess.CalledProcessError) as error:
