@@ -22,7 +22,7 @@ impl Entry {
 /// Every lane CI runs, plus the explicit Web opt-ins. Used for unknown or repository-wide
 /// inputs; the merged Web command and the release performance pair are added separately.
 pub const BROAD: [&str; 8] = [
-    "build staff-fixture",
+    "verify staff-fixture",
     "verify quick",
     "verify discussion",
     "verify expressions",
@@ -447,7 +447,7 @@ pub fn discussion_sources() -> Vec<String> {
 pub fn classify(sel: &mut Selection, g: &Graph, path: &str, includers: &[String]) {
     if path.starts_with("xtask/fixtures/staff-web/") {
         sel.owner(path, "Staff verification consumer");
-        sel.add("build staff-fixture", "isolated Staff artifact", path);
+        sel.add("verify staff-fixture", "isolated Staff artifact", path);
         sel.add("verify static repo", "resolved WASM dependency guard", path);
         sel.scenario(
             Scenario::Publication,
@@ -627,7 +627,7 @@ fn stylesheet(sel: &mut Selection, g: &Graph, path: &str) -> bool {
                 || path.starts_with(crate::tailwind::DIR) && path.contains("/package")
             {
                 hit = true;
-                sel.add("build staff-fixture", "Staff Tailwind input", path);
+                sel.add("verify staff-fixture", "Staff Tailwind input", path);
                 sel.add("verify static repo", "Staff Tailwind source roots", path);
             }
             continue;
@@ -1135,7 +1135,7 @@ fn owner_or_fallback(sel: &mut Selection, package: &Package, path: &str) -> Opti
 
 fn direct_compile(sel: &mut Selection, package: &Package, path: &str, why: &str) {
     if package.name == "vink-staff-fixture" {
-        sel.add("build staff-fixture", why, path);
+        sel.add("verify staff-fixture", why, path);
         sel.scenario(
             Scenario::Publication,
             "consumer uses shared Rust source",
@@ -1350,7 +1350,7 @@ fn xtask_lanes(sel: &mut Selection, local: &str, path: &str) {
                 sel.scenario(Scenario::ReturnPosition, &why, path);
             }
             Role::StaffFixture => {
-                sel.add("build staff-fixture", &why, path);
+                sel.add("verify staff-fixture", &why, path);
                 sel.scenario(Scenario::Publication, &why, path);
             }
             Role::Preview => sel.add("verify preview", &why, path),

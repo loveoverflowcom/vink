@@ -11,6 +11,7 @@ pub const HELP: &str = "Scoped workflows (PostgreSQL is attached, never started)
   verify unit OWNER [--test TARGET] [--filter NAME] [--plan]
   verify postgres [store|app|identity|notifications|lifecycle] [--filter NAME] [--plan]
   verify web [--scenario NAME]... [--capture full|checks] [--release] [--plan]
+  verify staff-fixture [--plan]         independent CSR package and inventory
   verify preview [--plan]               Leptos preview browser regression
   doctor <scoped command above>         check only that command's prerequisites
 
@@ -116,6 +117,10 @@ pub fn parse(args: &[&str]) -> Result<Option<Invocation>, String> {
                 None => PostgresScope::Full,
             });
             i = args.len().min(3);
+        }
+        ["verify", "staff-fixture", ..] => {
+            r.operation = Operation::Verify;
+            r.target = Target::StaffFixture;
         }
         ["verify", "preview", ..] => {
             r.operation = Operation::Verify;

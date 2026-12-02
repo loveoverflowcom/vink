@@ -173,7 +173,7 @@ pub fn describe_check(command: &str) -> Result<(Cost, String), String> {
     use crate::plan::Target as T;
     let cost = match plan.request.target {
         T::Static(_) => Cost::Static,
-        T::Check(_, _) => Cost::Compile,
+        T::Check(_, _) | T::StaffFixture => Cost::Compile,
         T::Unit(_) => Cost::Unit,
         T::Postgres(_) => Cost::Postgres,
         _ => Cost::Browser,
@@ -483,6 +483,7 @@ pub fn render(plan: &ChangedPlan, elapsed: Duration, executing: bool) -> String 
         ("verify postgres", "verify postgres"),
         ("verify web", "verify web"),
         ("verify preview", "verify preview"),
+        ("verify staff-fixture", "verify staff-fixture"),
         ("verify discussion", "verify discussion"),
         ("verify expressions", "verify expressions"),
         ("verify kani", "verify kani"),
