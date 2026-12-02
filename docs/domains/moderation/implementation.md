@@ -267,6 +267,14 @@ CLI `vink-app admin add|list|remove` nhả connection trước khi đóng pool; 
 
 ## 9. Bằng chứng và giới hạn
 
+- #732: `cargo xtask verify postgres app --filter work_moderation` đạt 27 kiểm tra
+  ở `49f16ac0ff4b24f7a0bed9819c9d68ecfd5682a2`, gồm quyền admin, payload đầu tiên
+  và rollback giao dịch quyết định/outbox. `cargo xtask verify web --scenario
+  evaluator-message` đạt ở `6058f874b791590f1832f634c63153a041b95eef` với Chrome,
+  Identity, PostgreSQL và worker/relay thật dùng evaluator có kịch bản. Đọc lại DB/API/DOM
+  cho cả giữ nguyên và đảo, lý do trống và có chữ, replay, đóng hồ sơ khi xóa, đích riêng tư
+  theo phiên bản và con trỏ Reader. Còn thiếu ma trận cảm ứng/IME hệ điều hành đầy đủ và
+  lần chạy mở lại trình duyệt/dịch vụ sau kết luận kèm toàn bộ biến thể quyền/lifecycle.
 - #536: `evaluation_worker::tests` phủ ma trận cấu hình (không biến/rỗng, `disabled`, `manual`,
   kịch bản production/local, giá trị sai, `manual` + kịch bản). `tests/postgres/work_moderation.rs`
   dùng đúng cài đặt production: request-public → mock → công khai đúng revision và đọc qua reader,

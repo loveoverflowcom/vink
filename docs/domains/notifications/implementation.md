@@ -412,6 +412,12 @@ mục. Đích và cờ hành động theo source order cao nhất. Gateway dùng
 để phân biệt kết luận và chỉ nối dữ liệu đọc riêng của tác giả. Receiver giữ envelope v1, không phát bù
 kết luận trước thay đổi, giữ cutoff và retention hiện hành. Biên nhận nộp hồ sơ không xuất hiện trong inbox.
 
+`cargo xtask verify postgres notifications --filter ingest::` đạt 14 kiểm tra ở
+`49f16ac0ff4b24f7a0bed9819c9d68ecfd5682a2`, gồm replay và giao ngược thứ tự.
+Chrome `evaluator-message` đạt ở `6058f874b791590f1832f634c63153a041b95eef`. Khi
+thông báo bác gốc còn chưa đọc, relay ACK thêm một mục theo phiên bản quyết định trong cùng nhóm.
+Đích mở đúng hồ sơ giữ nguyên và cờ Cần xử lý tắt. Nhánh đảo riêng thêm một mục đúng phiên bản.
+
 ## 8. Hiện trạng `#348`: Gateway inbox, quyết định riêng và danh sách Thấm
 
 Phần chính ở [PR #391](https://github.com/loveoverflowcom/vink/pull/391); phần cuối trên nhánh

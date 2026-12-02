@@ -117,6 +117,24 @@ trình duyệt; không có nguồn ngẫu nhiên thì nút khóa kèm lý do.
 
 ## Bằng chứng
 
+### Xóa tác phẩm (#692)
+
+Với base `3538d9c1496192bb73c6191070da2baa908eef2d`, hai kịch bản Chrome
+`cargo xtask verify web --scenario publication --scenario review` đạt ở
+`49f16ac0ff4b24f7a0bed9819c9d68ecfd5682a2`. Kịch bản
+`cargo xtask verify web --scenario evaluator-message` đạt ở
+`6058f874b791590f1832f634c63153a041b95eef` với Identity, App, PostgreSQL 17.11 và
+worker/relay trong scratch. Bàn viết và Editor mở cùng xác nhận, hủy giữ chữ chưa lưu,
+mất ACK được đối soát từ receipt, sửa từ tab cũ bị từ chối. Reader qua URL cũ và Back,
+Khám phá, hồ sơ, Đã lưu và đích Thông báo đọc lại trạng thái thật. Đã mở ảnh 320 px,
+tối, chữ 200% của đúng lượt chạy và kiểm tra trả focus. Còn thiếu ma trận thị giác và
+thiết bị đầy đủ, hợp đồng metadata/đọc lịch sử trên mọi trạng thái và một browser run
+nối đủ lượt xem/Điểm Vink. PostgreSQL đã kiểm xóa tranh chấp với ghi nháp/duyệt/Thấm,
+cùng việc dừng ghi Điểm Vink sau khi xóa. Rehearsal controller và nguồn production của
+#691 AC-06 giữ trạng thái nghiệm thu riêng.
+
+### Luồng công khai và gửi duyệt trước #692
+
 Mọi lệnh chạy cục bộ trên macOS với PostgreSQL 17.11 cục bộ và Chrome headless; không dùng GitHub CI.
 
 **Nguồn:** base `origin/develop@23fffd8ba758940569d09bcb250da88ba9a243ba`; nhánh
