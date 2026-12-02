@@ -83,7 +83,9 @@ export async function taxonomyRequestLedger(page, { args, check, assert = true }
     '#738 AC-05 opening Khám phá and the sheet reads no branch, slug or catalog in the client ' + JSON.stringify(steps));
   check(n('choose_root', 'branch') === 1 && n('choose_root', 'catalog') === 0 && n('choose_root', 'slug') === 0,
     '#738 AC-05 choosing a root reads one branch page and reuses the catalog ' + JSON.stringify(steps.choose_root));
-  check(n('choose_child', 'catalog') === 0 && n('choose_child', 'slug') <= 1 && n('choose_child', 'branch') <= 1,
-    '#738 AC-05 choosing a child resolves at most its slug and one branch page ' + JSON.stringify(steps.choose_child));
+  // The mount already knows the branch page and every child on it: narrowing, or choosing a
+  // form while a child is selected, reads only works.
+  check(['catalog', 'slug', 'branch'].every(k => n('choose_child', k) === 0 && n('choose_form', k) === 0),
+    '#738 AC-05 choosing a child or a form within a known branch re-reads no tag fact ' + JSON.stringify([steps.choose_child, steps.choose_form]));
   return steps;
 }
