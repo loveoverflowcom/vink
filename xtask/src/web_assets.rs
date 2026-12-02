@@ -324,10 +324,12 @@ impl Package {
     ) -> Result<(), String> {
         let manifest = &self.next_manifest;
         let tool = reusable_bindgen(&manifest.wasm_bindgen_version);
+        // Repeated Chrome journeys need executable code, not hundreds of MB of symbol names.
+        let strip_names = release || manifest.feature == "perf-probe";
         let args: Vec<_> = BINDGEN_FLAGS
             .iter()
             .copied()
-            .chain(release.then_some("--remove-name-section"))
+            .chain(strip_names.then_some("--remove-name-section"))
             .collect();
         let meta = serde_json::to_vec(&(
             &manifest.feature,

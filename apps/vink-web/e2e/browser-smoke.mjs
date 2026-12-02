@@ -424,13 +424,16 @@ async function bottomNavigationRegression(page) {
       for (const scale of [100, 200]) {
         let reference;
         for (const route of ['/toi', '/', '/ban-viet']) {
-          await page.goto(`${args.base}${route}`);
+          // Exercise the same links as a reader while changing the viewport and text size.
+          await page.eval(`if (location.pathname !== ${JSON.stringify(route)}) {
+            document.querySelector('.vk-ui-bottom-nav a[href="${route}"]').click();
+          }`);
           await page.waitFor(
-            `document.documentElement.dataset.hydrated === 'true'` +
+            `location.pathname === ${JSON.stringify(route)} && document.documentElement.dataset.hydrated === 'true'` +
               (route === '/ban-viet'
                 ? ` && Boolean(document.querySelector('#draft-scope')) && document.querySelector('#draft-scope').textContent !== 'Đang tìm tác phẩm…'`
                 : ''),
-            'navigation route hydration',
+            `bottom navigation ${route} at ${width}px/${scale}%/${theme}`,
           );
           await waitForSavedTheme(theme);
           await page.eval(`document.documentElement.style.fontSize = '${scale}%'; scrollTo(0, 0)`);
