@@ -297,11 +297,12 @@ async function concludeAppeal(page, admin, other, settings) {
     item.target.revision_id === revision && item.target.decision_version === finalVersion), 'Gateway conclusion');
   assert.equal(group.summary.kind, verdict === 'uphold' ? 'work_appeal_upheld' : 'work_appeal_reversed');
   assert.equal(group.summary.action_required, false);
+  assert.equal(sql(receiverDb, `SELECT item_count, target->>'decision_version', action_required
+    FROM notification_groups WHERE group_id='${uuid(group.group_id)}'`), `${unread ? 2 : 1}|${finalVersion}|f`);
   if (unread) {
     assert.equal(group.group_id, unread.group_id);
     assert.equal(group.item_count, 2);
     assert.equal(sql(receiverDb, `SELECT count(*) FROM notification_groups WHERE work_id='${work}'`), '1');
-    assert.equal(sql(receiverDb, `SELECT action_required FROM notification_groups WHERE group_id='${uuid(group.group_id)}'`), 'f');
   } else {
     assert.equal(group.item_count, 1);
   }
