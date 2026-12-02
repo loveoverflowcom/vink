@@ -406,10 +406,7 @@ async fn complete_sign_in(
     let session = match client.complete_sign_in(handle, &code).await {
         Ok(SignIn::Authenticated(session)) => session,
         Ok(SignIn::Refused(ChallengeRefusal::InvalidCode)) => return Err(ApiError::CodeRejected),
-        // `NoAccount` answers only Staff sign-in; a Product one provisions the account.
-        Ok(SignIn::Refused(ChallengeRefusal::ChallengeClosed | ChallengeRefusal::NoAccount)) => {
-            return Ok(closed());
-        }
+        Ok(SignIn::Refused(ChallengeRefusal::ChallengeClosed)) => return Ok(closed()),
         Ok(SignIn::Refused(ChallengeRefusal::AccountDisabled)) => {
             return Ok(with_cleared(ApiError::AccountDisabled.into_response()));
         }

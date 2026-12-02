@@ -22,6 +22,8 @@ use std::net::SocketAddr;
 use std::pin::Pin;
 use std::sync::Arc;
 
+use time::OffsetDateTime;
+
 use axum::http::header;
 use axum::http::request::Parts;
 
@@ -85,13 +87,23 @@ pub fn presented_staff_credential(parts: &Parts) -> StaffPresented<'_> {
 /// the admin seat on every request.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StaffCredential {
-    Subject(SubjectKey),
+    Subject(StaffSessionFacts),
     /// Unknown, expired, revoked, disabled, or of another purpose.
     Rejected,
     /// Identity could not decide, or did not confirm the Staff purpose.
     Unavailable,
 }
 pub type StaffFuture<'a> = Pin<Box<dyn Future<Output = StaffCredential> + Send + 'a>>;
+
+/// What Identity states about an active Staff session: whose it is, when its sign-in proofs
+/// were checked (#747 Q14 recent authentication) and its absolute expiry. Authentication facts
+/// only; they authorize nothing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StaffSessionFacts {
+    pub subject: SubjectKey,
+    pub authenticated_at: OffsetDateTime,
+    pub expires_at: OffsetDateTime,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Resolution {
@@ -308,15 +320,28 @@ impl IdentityResolver for IdentityService {
                 .verify_for(credential, SessionPurpose::Staff)
                 .await
             {
-                Ok(Verification::Authenticated { authority, subject }) => {
-                    match SubjectKey::new(&authority, &subject) {
-                        Some(subject) => StaffCredential::Subject(subject),
-                        None => {
-                            tracing::warn!("identity answered a subject outside the contract");
-                            StaffCredential::Unavailable
-                        }
+                Ok(Verification::Authenticated {
+                    authority,
+                    subject,
+                    authenticated_at,
+                    expires_at,
+                }) => match (
+                    SubjectKey::new(&authority, &subject),
+                    authenticated_at,
+                    expires_at,
+                ) {
+                    (Some(subject), Some(authenticated_at), Some(expires_at)) => {
+                        StaffCredential::Subject(StaffSessionFacts {
+                            subject,
+                            authenticated_at,
+                            expires_at,
+                        })
                     }
-                }
+                    _ => {
+                        tracing::warn!("identity answered a staff session outside the contract");
+                        StaffCredential::Unavailable
+                    }
+                },
                 Ok(Verification::Rejected) | Err(CallError::NoAuthority) => {
                     StaffCredential::Rejected
                 }
@@ -341,7 +366,9 @@ impl IdentityResolver for IdentityService {
                 return CommitCredential::Rejected;
             };
             match self.client.verify(credential).await {
-                Ok(Verification::Authenticated { authority, subject }) => {
+                Ok(Verification::Authenticated {
+                    authority, subject, ..
+                }) => {
                     let Some(subject) = SubjectKey::new(&authority, &subject) else {
                         tracing::warn!("identity answered a subject outside the contract");
                         return CommitCredential::Unavailable;

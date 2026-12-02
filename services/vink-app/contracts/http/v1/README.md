@@ -681,25 +681,33 @@ session reads and logout never depend on it.
   (Product routes answer as for an unknown credential).
 - **Admission, every request.** Identity verifies the `staff` purpose; the App then requires a bound,
   unsuspended, undeleted principal holding an admin seat now. A moderation grant alone is not a seat.
+- **Two factors (#747 Q14).** Sign-in is the password (`login`), then the code Identity mails to the
+  account's verified address (`sign-in/complete`). Identity issues the Staff session only after the
+  second factor and confirms both (`factors`); a Staff session lasts eight hours, no sliding renewal.
+  There is no email-only Staff sign-in, and an account without a password cannot sign in.
+- **Recent authentication.** Sensitive commands answer `403 reauthentication_required` when the
+  session signed in more than five minutes ago: changing grants or groups, resuming automation and
+  concluding an appeal. Reads, pausing automation (MOD-14), claim/release/takeover and ordinary review
+  do not. Signing in again with both factors issues a new session and revokes the presented one.
 
 | Method and path | Success | Errors | Fixture |
 | --- | --- | --- | --- |
-| `POST /api/v1/staff/auth/login` `{username, password}` | `200` active projection + `Set-Cookie: __Host-vink_staff_session=…; SameSite=Strict` | `401 invalid_credentials`, `403`, `403 account_disabled`, `403 staff_ineligible`, `422`, `429 rate_limited`, `501`, `503` | [request](fixtures/auth.login.request.json), [active](fixtures/staff.session.active.json) |
-| `POST /api/v1/staff/auth/sign-in/challenges` `{email}` | `202 {expires_at}` + `Set-Cookie: __Host-vink_staff_sign_in=…; SameSite=Strict` | `403`, `422`, `429`, `501`, `503` | [request](fixtures/auth.challenge.request.json), [response](fixtures/auth.challenge.response.json) |
-| `POST /api/v1/staff/auth/sign-in/complete` `{code}` + Staff challenge cookie | `200` active projection + Staff session cookie, challenge cookie cleared | `403`, `403 account_disabled`, `403 staff_ineligible` (no account for the address, or not an active admin), `409 challenge_closed`, `422`, `422 code_rejected`, `429`, `501`, `503` | [request](fixtures/auth.complete.request.json), [ineligible](fixtures/error.staff_ineligible.json) |
-| `GET /api/v1/staff/auth/session` | `200 {state, staff?}`: `anonymous`, `ineligible` or `active` with `staff: {principal_id, display_name}` | `403`, `422`, `503` | [anonymous](fixtures/staff.session.anonymous.json), [ineligible](fixtures/staff.session.ineligible.json), [active](fixtures/staff.session.active.json) |
+| `POST /api/v1/staff/auth/login` `{username, password}` | `202 {expires_at}` + `Set-Cookie: __Host-vink_staff_sign_in=…; SameSite=Strict` (the code went to the account's verified address; no session yet) | `401 invalid_credentials`, `403`, `403 account_disabled`, `422`, `429 rate_limited`, `501`, `503` | [request](fixtures/auth.login.request.json), [response](fixtures/staff.login.second_factor.json) |
+| `POST /api/v1/staff/auth/sign-in/complete` `{code}` + Staff challenge cookie | `200` active projection + Staff session cookie, challenge cookie cleared | `403`, `403 account_disabled`, `403 staff_ineligible` (not an active admin now), `409 challenge_closed` (also for a Product email-code challenge), `422`, `422 code_rejected`, `429`, `501`, `503` | [request](fixtures/auth.complete.request.json), [ineligible](fixtures/error.staff_ineligible.json) |
+| `GET /api/v1/staff/auth/session` | `200 {state, staff?, session?}`: `anonymous`, `ineligible` or `active` with `staff: {principal_id, display_name}` and `session: {authenticated_at, recent_until, expires_at}` | `403`, `422`, `503` | [anonymous](fixtures/staff.session.anonymous.json), [ineligible](fixtures/staff.session.ineligible.json), [active](fixtures/staff.session.active.json) |
 | `DELETE /api/v1/staff/auth/session` | `204`, Staff cookie cleared (the Product session is untouched) | `403`, `422`, `503` (cookie kept, retry) | — |
 
 - Logout and replacement of a previous session are scoped to the purpose of the current route.
 - Sign-in never registers an account or creates a principal, and never exchanges a Product session:
   a request with `Authorization` is `422`. A session Identity issued for an account that may not
   administer is revoked before the answer, and no cookie is set.
-- An Identity that does not confirm the `staff` purpose (an older build) is `503`, and anything it
-  issued is revoked. Identity, the App directory or PostgreSQL not answering is `503`, never
+- An Identity that does not confirm the `staff` purpose or both factors (a build before #744 or
+  #747) is `503`, and anything it issued is revoked. Identity, the App directory or PostgreSQL not answering is `503`, never
   `anonymous` or `ineligible`.
-- Rate limits per client network, apart from Product: 5 code requests, 15 code answers and 10
-  password attempts per 15 minutes (buckets `staff.sign_in.challenge`, `staff.sign_in.complete`,
-  `staff.password.login`).
+- Rate limits per client network, apart from Product: 10 password attempts and 15 code answers
+  per 15 minutes (buckets `staff.password.login`, `staff.sign_in.complete`). Identity's own
+  password throttle and its Staff code ceiling (10 second-factor codes per account per 15 minutes,
+  apart from the per-address ceiling of the other purposes) also apply.
 - The projection is for display; it authorizes nothing later. Admin routes (#745) take the
   `StaffAdmin` extractor and still check the seat at their own commit. Business routes use
   `401 unauthenticated` for rejected or absent credentials and `403 staff_ineligible` for an
@@ -715,6 +723,7 @@ code-specific members named below. Branch on `code`; `message` is developer text
 | 422 | `validation_failed` | Body, title, document or `expected_version` invalid; `field` names it | [error.validation_failed.json](fixtures/error.validation_failed.json) |
 | 401 | `unauthenticated` | No authenticated Vink principal | [error.unauthenticated.json](fixtures/error.unauthenticated.json) |
 | 403 | `forbidden` | Origin check failed for an unsafe method | [error.forbidden.json](fixtures/error.forbidden.json) |
+| 403 | `reauthentication_required` | A sensitive Staff command needs a sign-in within five minutes (#747 Q14); the session stays valid for everything else | [error.reauthentication_required.json](fixtures/error.reauthentication_required.json) |
 | 404 | `not_found` | Missing, private to someone else, or not published | [error.not_found.json](fixtures/error.not_found.json) |
 | 409 | `version_conflict` | Draft changed since `expected_version`, comments settings set to the other state since `expected_generation`, a comment's moderation state since `expected_version`, an endorsement's order moved past `expected_order`, or draft tags changed since `expected_version`; `current_version` is the stored one (endorsements also carry `endorsement` and `field: expected_order`; draft tags carry `tags` and `field: expected_version`) | [draft](fixtures/error.version_conflict.json), [settings](fixtures/error.discussion_conflict.json), [moderation](fixtures/error.moderation_conflict.json), [endorsement](fixtures/error.endorsement_conflict.json), [tags](fixtures/error.tag_version_conflict.json) |
 | 422 | `unknown_tag` | A draft tag that is not in the curated catalog; `field` (`form`/`themes`) and `tag_id` | [error.unknown_tag.json](fixtures/error.unknown_tag.json) |
@@ -736,7 +745,7 @@ code-specific members named below. Branch on `code`; `message` is developer text
 | 422 | `code_rejected` | Wrong sign-in code; `field` is `code`; retry allowed | [error.code_rejected.json](fixtures/error.code_rejected.json) |
 | 409 | `challenge_closed` | Sign-in code expired, used, exhausted or no challenge cookie | [error.challenge_closed.json](fixtures/error.challenge_closed.json) |
 | 403 | `account_disabled` | The mailbox was proven but the Identity account is disabled | [error.account_disabled.json](fixtures/error.account_disabled.json) |
-| 403 | `staff_ineligible` | Staff entrance: the account has no active admin seat now (or, at sign-in, no account for the address) | [error.staff_ineligible.json](fixtures/error.staff_ineligible.json) |
+| 403 | `staff_ineligible` | Staff entrance: the account has no active admin seat now | [error.staff_ineligible.json](fixtures/error.staff_ineligible.json) |
 | 403 | `principal_suspended` | The Vink principal is suspended (sign-in, provisioning, and any protected write — draft create/save, draft tags, comment submission/removal, comments mode, moderation decision, endorsement — that commits after the suspension; a suspended writer's exact retry is refused too) | [error.principal_suspended.json](fixtures/error.principal_suspended.json) |
 | 503 | `dependency_unavailable` | PostgreSQL or Identity unreachable; retry later | [error.dependency_unavailable.json](fixtures/error.dependency_unavailable.json) |
 | 500 | `internal` | Stored data failed validation, an unexpected database error, or an exhausted endorsement token | — |

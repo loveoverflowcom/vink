@@ -29,8 +29,16 @@ impl IdentityResolver for StaffIdentity {
     fn verify_staff<'a>(&'a self, credential: &'a str) -> StaffFuture<'a> {
         let answer = match credential {
             "down" => StaffCredential::Unavailable,
-            subject => SubjectKey::new("vink-identity", subject)
-                .map_or(StaffCredential::Rejected, StaffCredential::Subject),
+            value => {
+                let (stale, subject) = match value.strip_prefix("stale:") {
+                    Some(subject) => (true, subject),
+                    None => (false, value),
+                };
+                SubjectKey::new("vink-identity", subject)
+                    .map_or(StaffCredential::Rejected, |subject| {
+                        StaffCredential::Subject(staff_session_facts(subject, stale))
+                    })
+            }
         };
         Box::pin(std::future::ready(answer))
     }
@@ -111,15 +119,29 @@ async fn staff_admission_rereads_binding_standing_and_admin_seat_on_every_reques
 
     let (status, body) = session(&app, "admin-subject").await;
     assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["state"], "active");
     assert_eq!(
-        body,
+        body["staff"],
         json!({
-            "state": "active",
-            "staff": {
-                "principal_id": admin.to_string(),
-                "display_name": "Người viết khác (dữ liệu phát triển)"
-            }
+            "principal_id": admin.to_string(),
+            "display_name": "Người viết khác (dữ liệu phát triển)"
         })
+    );
+    // #747 Q14: display-only times of this session, as Identity stated them.
+    let at = |name: &str| {
+        time::OffsetDateTime::parse(
+            body["session"][name].as_str().unwrap(),
+            &time::format_description::well_known::Rfc3339,
+        )
+        .unwrap()
+    };
+    assert_eq!(
+        at("recent_until") - at("authenticated_at"),
+        time::Duration::minutes(5)
+    );
+    assert_eq!(
+        at("expires_at") - at("authenticated_at"),
+        time::Duration::hours(8)
     );
     assert_eq!(state_of(&app, "moderator-subject").await, "ineligible");
     assert_eq!(state_of(&app, "nobody-bound").await, "ineligible");
@@ -513,4 +535,161 @@ async fn staff_automation_and_suspension_serialize_at_commit(pool: PgPool) {
             .await
             .unwrap();
     assert_eq!(audit, (admin, 2));
+}
+
+/// #747 Q14 on the real Staff router and PostgreSQL: a session signed in more than five minutes
+/// ago may still read and pause automation (MOD-14), but changing grants or groups, resuming
+/// automation and concluding an appeal answer `403 reauthentication_required` and write nothing.
+/// A fresh sign-in is admitted and each command still checks the seat at its commit.
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn sensitive_staff_operations_need_a_recent_sign_in(pool: PgPool) {
+    seed(&pool).await;
+    let admin = dev_seed::OTHER_PRINCIPAL;
+    bind(&pool, admin, "admin-subject").await;
+    let mut conn = pool.acquire().await.unwrap();
+    moderation::add_admin_seat(&mut conn, "test", PrincipalId::from_uuid(admin), None)
+        .await
+        .unwrap();
+    let app = router(staff_state(&pool));
+    let call = |method: &'static str, path: String, cookie: &'static str, body: Value| {
+        let app = app.clone();
+        async move {
+            let request = Request::builder()
+                .method(method)
+                .uri(path)
+                .header(header::ORIGIN, STAFF_ORIGIN)
+                .header(header::CONTENT_TYPE, "application/json")
+                .header(
+                    header::COOKIE,
+                    format!("__Host-vink_staff_session={cookie}"),
+                )
+                .body(Body::from(body.to_string()))
+                .unwrap();
+            let response = app.oneshot(request).await.unwrap();
+            let status = response.status();
+            let bytes = response.into_body().collect().await.unwrap().to_bytes();
+            (
+                status,
+                serde_json::from_slice::<Value>(&bytes).unwrap_or(Value::Null),
+            )
+        }
+    };
+    let reauth = |(status, body): (StatusCode, Value)| {
+        assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+        assert_eq!(body["error"]["code"], "reauthentication_required");
+    };
+    let grants = || async {
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM moderation_grants")
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+    };
+    let grant = json!({
+        "grantee_kind": "principal", "grantee_id": dev_seed::SAMPLE_AUTHOR.to_string(),
+        "capability": "works", "scope_kind": "global"
+    });
+    let staff = "/api/v1/staff/moderation";
+
+    // Reads and the emergency stop never wait for a sign-in.
+    let (status, state) = call(
+        "GET",
+        format!("{staff}/automation"),
+        "stale:admin-subject",
+        Value::Null,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{state}");
+    let (status, paused) = call(
+        "POST",
+        format!("{staff}/automation/mode"),
+        "stale:admin-subject",
+        json!({"mode": "paused", "expected_version": state["version"], "reason": "dừng khẩn cấp"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{paused}");
+    assert_eq!(paused["mode"], "paused");
+
+    // Sensitive commands refuse a stale session before touching anything.
+    let before = grants().await;
+    reauth(
+        call(
+            "POST",
+            format!("{staff}/grants"),
+            "stale:admin-subject",
+            grant.clone(),
+        )
+        .await,
+    );
+    assert_eq!(grants().await, before);
+    reauth(
+        call(
+            "POST",
+            format!("{staff}/automation/mode"),
+            "stale:admin-subject",
+            json!({"mode": "enabled", "expected_version": paused["version"], "reason": "bật lại"}),
+        )
+        .await,
+    );
+    reauth(
+        call(
+            "POST",
+            format!("{staff}/groups"),
+            "stale:admin-subject",
+            json!({"name": "Nhóm"}),
+        )
+        .await,
+    );
+    reauth(
+        call(
+            "POST",
+            format!("{staff}/grants/{}/revoke", Uuid::now_v7()),
+            "stale:admin-subject",
+            Value::Null,
+        )
+        .await,
+    );
+    reauth(
+        call(
+            "POST",
+            format!("{staff}/appeals/{}/conclude", Uuid::now_v7()),
+            "stale:admin-subject",
+            json!({"expected_decision_version": 1, "verdict": "uphold", "reason": "giữ nguyên"}),
+        )
+        .await,
+    );
+    let (_, still) = call(
+        "GET",
+        format!("{staff}/automation"),
+        "admin-subject",
+        Value::Null,
+    )
+    .await;
+    assert_eq!(still["mode"], "paused", "a refused resume wrote nothing");
+
+    // A fresh sign-in is admitted for the same commands.
+    let (status, created) = call("POST", format!("{staff}/grants"), "admin-subject", grant).await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    assert_eq!(grants().await, before + 1);
+    let (status, resumed) = call(
+        "POST",
+        format!("{staff}/automation/mode"),
+        "admin-subject",
+        json!({"mode": "enabled", "expected_version": paused["version"], "reason": "bật lại"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{resumed}");
+    assert_eq!(resumed["mode"], "enabled");
+
+    // The seat is still checked at commit: a fresh session of a removed seat is refused.
+    moderation::remove_admin_seat(&mut conn, "test", PrincipalId::from_uuid(admin), None)
+        .await
+        .unwrap();
+    let (status, _) = call(
+        "POST",
+        format!("{staff}/groups"),
+        "admin-subject",
+        json!({"name": "Nhóm"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
 }

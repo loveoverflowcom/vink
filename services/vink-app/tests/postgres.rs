@@ -678,11 +678,39 @@ fn staff_test_credential(authority: &str, credential: &str) -> StaffCredential {
     use vink_app::domain::principal::SubjectKey;
     match credential {
         "down" => StaffCredential::Unavailable,
-        value => value
-            .strip_prefix("staff-")
-            .filter(|subject| PrincipalId::parse(subject).is_some())
-            .and_then(|subject| SubjectKey::new(authority, subject))
-            .map_or(StaffCredential::Rejected, StaffCredential::Subject),
+        value => {
+            // `stale-staff-<id>`: signed in ten minutes ago, outside the reauthentication window.
+            let (stale, value) = match value.strip_prefix("stale-") {
+                Some(rest) => (true, rest),
+                None => (false, value),
+            };
+            value
+                .strip_prefix("staff-")
+                .filter(|subject| PrincipalId::parse(subject).is_some())
+                .and_then(|subject| SubjectKey::new(authority, subject))
+                .map_or(StaffCredential::Rejected, |subject| {
+                    StaffCredential::Subject(staff_session_facts(subject, stale))
+                })
+        }
+    }
+}
+
+/// Identity's facts for a scripted Staff session: signed in now, or ten minutes ago (`stale`),
+/// with the eight-hour Staff lifetime (#747 Q14).
+fn staff_session_facts(
+    subject: vink_app::domain::principal::SubjectKey,
+    stale: bool,
+) -> vink_app::identity::StaffSessionFacts {
+    let now = time::OffsetDateTime::now_utc();
+    let authenticated_at = if stale {
+        now - time::Duration::minutes(10)
+    } else {
+        now
+    };
+    vink_app::identity::StaffSessionFacts {
+        subject,
+        authenticated_at,
+        expires_at: authenticated_at + time::Duration::hours(8),
     }
 }
 

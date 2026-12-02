@@ -96,6 +96,10 @@ pub enum ApiError {
     /// #744: a valid Staff-purpose session whose account is not, right now, an active platform
     /// admin (no seat, suspended, deleted, unbound, or only a moderation grant). Says no more.
     StaffIneligible,
+    /// #747 Q14: a sensitive Staff operation needs a sign-in within the reauthentication window
+    /// (five minutes). The Staff session stays valid for everything else; signing in again with
+    /// both factors issues a fresh one.
+    ReauthenticationRequired,
     /// The draft tags moved past `expected_version`; `observed` is what is stored now.
     TagConflict {
         current_version: i64,
@@ -181,6 +185,7 @@ impl ApiError {
             | Self::SelfEndorsement
             | Self::CaseForbidden(_)
             | Self::StaffIneligible
+            | Self::ReauthenticationRequired
             | Self::EndorsementNotPermitted => StatusCode::FORBIDDEN,
             Self::NotFound => StatusCode::NOT_FOUND,
             Self::VersionConflict { .. }
@@ -396,6 +401,12 @@ impl ApiError {
             Self::StaffIneligible => (
                 "staff_ineligible",
                 "this account cannot use the staff entrance".to_string(),
+                None,
+                None,
+            ),
+            Self::ReauthenticationRequired => (
+                "reauthentication_required",
+                "sign in again to confirm this operation".to_string(),
                 None,
                 None,
             ),
