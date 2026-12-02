@@ -1146,10 +1146,10 @@ async function unifiedSearch(page, { args, check, textContrast }) {
     check(await page.eval(`(() => {
       const more = document.querySelector('#search-more-works');
       const params = new URL(more.href).searchParams;
-      const timestamp = document.querySelector('#public-results .vk-time-list-toggle');
+      const lastRow = document.querySelector('#public-results .vk-public-row:last-child');
       return document.querySelectorAll('#public-results .vk-public-row').length === 4 &&
         Boolean(more.compareDocumentPosition(document.querySelector('.vk-public-row:last-child')) & Node.DOCUMENT_POSITION_PRECEDING) &&
-        more.getBoundingClientRect().top >= timestamp.getBoundingClientRect().bottom &&
+        more.getBoundingClientRect().top >= lastRow.getBoundingClientRect().bottom &&
         params.get('q') === 'kiem thu' && params.get('search') === 'works' && !params.has('cursor') &&
         !document.querySelector('#search-more-authors');
     })()`), '#713 grouped works continuation follows the four rows and enters the same query');

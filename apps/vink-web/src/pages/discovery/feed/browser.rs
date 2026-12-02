@@ -399,7 +399,7 @@ pub(super) fn ActiveFeed(
                 }
             }}
             <Show when=move || !ids.with(Vec::is_empty)>
-                <vink_patterns::TimeList><ul class=super::super::EXPLORE_WORK_LIST_CLASS id="following-cards" role="list">
+                <ul class=super::super::EXPLORE_WORK_LIST_CLASS id="following-cards" role="list">
                     <For each=move || ids.get() key=Clone::clone children={
                         let context = context.get_value();
                         move |id| {
@@ -411,7 +411,7 @@ pub(super) fn ActiveFeed(
                                 cached_unverified=Signal::stored(false) /> }
                         }
                     } />
-                </ul></vink_patterns::TimeList>
+                </ul>
             </Show>
             <Show when=move || can_append.get()>
                 <div class="my-vk-6">

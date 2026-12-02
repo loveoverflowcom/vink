@@ -1,4 +1,4 @@
-use super::super::inline::{Editor, Field, Status};
+use super::super::inline::{Editor, Field, ReadBack, Status};
 use super::announce_change;
 use crate::{
     account::Session,
@@ -82,7 +82,7 @@ impl Driver {
             if !d.live() {
                 return;
             }
-            let observed = d
+            let changed_name = d
                 .state
                 .try_update(|e| {
                     e.refreshing = false;
@@ -98,16 +98,12 @@ impl Driver {
                         return None;
                     }
                     let changed_name = p.pen_name != e.acked.pen_name;
-                    let version = p.profile_version;
                     e.observe(p);
-                    Some((version, changed_name))
+                    Some(changed_name)
                 })
                 .flatten();
-            if let Some((version, changed_name)) = observed {
-                if changed_name {
-                    d.session.refresh();
-                }
-                d.clear_later(version);
+            if changed_name == Some(true) {
+                d.session.refresh();
             }
             d.refresh_if_due();
         });
@@ -141,7 +137,7 @@ impl Driver {
             }
             match result {
                 Ok(p) if f.command.matches_successor(&p) => {
-                    d.accept(p, true);
+                    d.accept(p, None);
                     d.pump();
                 }
                 Err(ApiError::Unauthenticated | ApiError::Forbidden | ApiError::NotFound) => {
@@ -151,11 +147,16 @@ impl Driver {
                     d.state.update(Editor::refused);
                     d.pump();
                 }
-                _ => d.read_back(),
+                Err(ApiError::VersionConflict { current_version })
+                    if current_version > f.command.expected_version =>
+                {
+                    d.read_back(ReadBack::Stale(current_version));
+                }
+                _ => d.read_back(ReadBack::Unknown),
             }
         });
     }
-    pub fn read_back(&self) {
+    fn read_back(&self, reason: ReadBack) {
         if !self.live() {
             return;
         }
@@ -166,7 +167,7 @@ impl Driver {
                     return None;
                 }
                 let f = e.flight.clone()?;
-                e.unknown = true;
+                e.recovery = Some(reason);
                 e.reading = true;
                 Some(f)
             })
@@ -180,15 +181,16 @@ impl Driver {
             if !d.live() {
                 return;
             }
+            let minimum_version = match reason {
+                ReadBack::Stale(version) => version,
+                ReadBack::Unknown => f.command.expected_version,
+            };
             match result {
                 Ok(p)
                     if p.principal_id == f.command.principal_id
-                        && p.profile_version >= f.command.expected_version =>
+                        && p.profile_version >= minimum_version =>
                 {
-                    if p.profile_version > f.command.expected_version {
-                        announce_change()
-                    }
-                    d.accept(p, false);
+                    d.accept(p, Some(reason));
                     d.pump();
                 }
                 Err(ApiError::Unauthenticated | ApiError::Forbidden | ApiError::NotFound) => {
@@ -198,16 +200,21 @@ impl Driver {
             }
         });
     }
-    fn accept(&self, p: OwnProfile, acknowledged: bool) {
+    fn accept(&self, p: OwnProfile, recovery: Option<ReadBack>) {
         let version = p.profile_version;
         let name_changed = self
             .state
             .with_untracked(|e| e.acked.pen_name != p.pen_name);
-        self.state.update(|e| e.settle(p, acknowledged));
+        self.state.update(|e| match recovery {
+            Some(reason) => e.reconcile(p, reason),
+            None => e.acknowledge(p),
+        });
         if name_changed {
             self.session.refresh();
         }
-        self.clear_later(version);
+        if recovery.is_none() {
+            self.clear_later(version);
+        }
     }
     fn clear_later(&self, version: i64) {
         let d = self.clone();
@@ -242,10 +249,14 @@ impl Form {
         self.0.with_value(Driver::pump)
     }
     pub fn retry(self, field: Field) {
-        if self.read(|e| e.status(field) == Status::CheckFailed) {
-            self.0.with_value(Driver::read_back);
+        if self.read(|e| matches!(e.status(field), Status::CheckFailed | Status::RefreshFailed)) {
+            self.0.with_value(|d| {
+                if let Some(reason) = d.state.with_untracked(|e| e.recovery) {
+                    d.read_back(reason);
+                }
+            });
         } else {
-            self.change(|e| e.resolve(field, true));
+            self.change(|e| e.retry(field));
             self.pump();
         }
     }

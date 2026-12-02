@@ -162,8 +162,12 @@ hồ sơ tác giả.
   theo dõi và kiểm độc lập list/count Người theo dõi. [Hợp đồng và fixtures](../../../services/vink-app/contracts/http/v1/social-graph.md#hồ-sơ-và-bút-danh-292293)
   định nghĩa cả projection công khai lẫn phiên bản được chủ sửa.
 - **Web.** [Tôi → Chỉnh hồ sơ](../../../apps/vink-web/src/pages/profile.rs) giữ nháp trong RAM
-  của generation đang xác nhận. Theo [#609](../accounts/account-profile-design.md), mỗi lần chốt đưa riêng một trường vào PUT với phiên bản đã xác nhận. Các trường còn đang gõ giữ nguyên. Khi gặp phiên bản mới, khác trường được gộp, cùng trường có giá trị khác nhau cần người dùng chọn. Scope riêng dừng ngay khi nghe dấu hiệu đổi cookie. Sau lost
-  ACK, đọc trạng thái đúng scope rồi so version và payload. [Hồ sơ công khai](../../../apps/vink-web/src/pages/handle.rs)
+  của generation đang xác nhận. Theo [#609/#724](../accounts/account-profile-design.md),
+  mỗi lần chốt đưa riêng một trường vào PUT và giữ nguyên chữ đang gõ ở các ô khác. App trả 409
+  khi phiên bản cũ. Web đọc hồ sơ hiện hành rồi thử lại đúng trường nội dung tối đa một lần.
+  Lần đổi quyền cần xác nhận trên phiên bản hiện hành. Khi mất phản hồi ghi, Web đọc lại trong
+  đúng phiên và giữ chữ để thử lại. Phiên riêng dừng ngay khi có dấu hiệu đổi cookie.
+  [Hồ sơ công khai](../../../apps/vink-web/src/pages/handle.rs)
   đưa Bio và danh sách bài vào cùng read. Focus, Back và thông báo đổi hồ sơ làm mới quyền
   đọc. Generation của read loại response đã cũ. READ-02 tính thêm byte của attribution,
   ẩn bút danh ở snapshot chưa xác minh, kiểm lại ngay khi snapshot có liên kết hồ sơ,

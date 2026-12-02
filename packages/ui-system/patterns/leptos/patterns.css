@@ -682,8 +682,8 @@
   }
 }
 
-/* Timestamp disclosures keep their place in the byline; list controls sit outside links. */
-.vk-time-disclosure, .vk-time-list-toggle {
+/* Detail timestamps disclose the exact instant in place. */
+.vk-time-disclosure {
   font: inherit;
   color: inherit;
   cursor: pointer;
@@ -698,13 +698,10 @@
   text-decoration: underline dotted;
   text-underline-offset: .2em;
 }
-.vk-time-list-toggle { color: var(--vk-on-surface-variant); font-size: var(--vk-type-caption-size); }
-.vk-time-disclosure:focus-visible, .vk-time-list-toggle:focus-visible {
+.vk-time-disclosure:focus-visible {
   outline: var(--vk-size-focus-ring) solid var(--vk-focus-ring);
   outline-offset: var(--vk-size-focus-offset);
 }
-
-:where(ul, .vk-notif-group):not(:has(time[datetime])) + .vk-time-list-toggle { display: none; }
 
 /* Ranking controls and board are shared by Product Web and its LayoutSpec specimen. */
 .vk-ranking-controls {

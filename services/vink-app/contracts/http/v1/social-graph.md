@@ -146,8 +146,11 @@ Các lỗi 409 gồm `version_conflict`, `handle_taken`, `handle_alias_reserved`
 Profile dùng lại parser bút danh (trim, NFC, 1–80 ký tự). Bio tối đa 500 ký tự Unicode, bỏ
 khoảng trắng hai đầu, giữ xuống dòng và chuẩn hóa CRLF thành LF. Chuỗi trống xóa Bio. Tám
 policy và giá trị Bio lưu cùng transaction với bút danh. Version mới kiểm độc lập với Handle.
-Sau mất phản hồi, đọc lại Own Profile. Việc so cùng Principal, version kế tiếp và toàn bộ
-giá trị xác nhận trạng thái hiện tại. Conflict giữ nháp để chủ so và chọn ý định mới.
+Theo [#724](https://github.com/loveoverflowcom/vink/issues/724), luôn dựng PUT của một trường
+nội dung từ hồ sơ hiện hành và ý định đã chốt của chính trường đó. Sau `409`, Web đọc Own Profile
+và thử lại tối đa một lần với version mới. Giữ nguyên những trường khác theo bản vừa đọc. Sau mất
+phản hồi, đọc lại Own Profile giúp biết trạng thái hiện hành. Chỉ phản hồi `200` của chính lần ghi
+xác nhận lần ghi đó. Web giữ chữ và yêu cầu chủ động thử lại nếu kết quả còn bất định.
 
 Theo #714, `following_visibility` phải khớp cả hai field `following_list` và
 `following_count`. Đổi thiết lập cần giá trị xác nhận và phiên bản hiện hành. Cặp truyền lên

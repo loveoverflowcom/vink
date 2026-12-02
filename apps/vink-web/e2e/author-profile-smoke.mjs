@@ -61,6 +61,9 @@ function fixture(a, b) {
   authorFixtureSql(`BEGIN;
     INSERT INTO tags(id,facet,label,slug,status) VALUES (${literal(ids.tag)},'form','Tản văn','tản-văn','active');
     INSERT INTO tag_names(slug,tag_id,kind) VALUES ('tản-văn',${literal(ids.tag)},'canonical');
+    UPDATE tag_catalog SET version = version + 1;
+    INSERT INTO tag_catalog_changes(catalog_version,operation,tag_id,slug,changed,authority)
+    SELECT version,'create',${literal(ids.tag)},'tản-văn',true,'operator' FROM tag_catalog;
     ${works.join('\n')}
     INSERT INTO discussion_threads(id,work_id) VALUES (${literal(ids.thread)},${literal(ids.a)});
     INSERT INTO comments(id,thread_id,kind,root_id,root_kind,reply_to_id,replied_to_reply,author_id,body,review,moderation_version,admission_policy,admission_reason,created_at)
@@ -248,6 +251,21 @@ async function inlineCommits(page, {check, holdAnswer, a, bio}) {
   await page.waitFor(`${q(BIO+'-feedback')}?.textContent.includes('Đã lưu')`,'Ctrl+Enter saves bio');
   check((await own(page)).bio===bio && writes.length===3, 'bio read back from the real server');
   page.cdp.listeners=page.cdp.listeners.filter(l=>l!==watch);
+  const textWithoutAck = 'Giữ chữ khi mất phản hồi';
+  const dropped = await holdAnswer(page,'PUT',API);
+  await fill(page,BIO,textWithoutAck);
+  await page.key('Enter',2);
+  check(await dropped.held()===200 && (await own(page)).bio===textWithoutAck,
+    'the real Bio commit is visible to GET while its write response is held');
+  await dropped.finish(true);
+  await page.waitFor(`${q(BIO+'-feedback button')}?.textContent.includes('Thử lại')`,
+    'a matching read-back after a lost ACK offers manual retry');
+  check(await page.eval(`${q(BIO)}.value===${JSON.stringify(textWithoutAck)} &&
+    !${q(BIO+'-feedback')}?.textContent.includes('Đã lưu')`),
+    'matching read-back keeps the text and does not claim a write receipt');
+  await fill(page,BIO,bio);
+  await page.key('Enter',2);
+  await page.waitFor(`${q(BIO+'-feedback')}?.textContent.includes('Đã lưu')`,'restore Bio through a fresh acknowledged write');
   // Drop the next PUT before delivery and its first read-back. Other routes,
   // including session checks, stay connected to their real owners.
   const failed = [];
@@ -261,9 +279,9 @@ async function inlineCommits(page, {check, holdAnswer, a, bio}) {
   };
   page.cdp.listeners.push(offline);
   await page.send('Fetch.enable',{patterns:[{urlPattern:'*'+API,requestStage:'Request'}]});
-  await fill(page,BIO,'Chờ đối chiếu');
+  await fill(page,BIO,'Chữ chưa lưu');
   await page.key('Enter',2);
-  await page.waitFor(`${q(BIO+'-feedback button')}?.textContent.includes('Đối chiếu lại')`,'unknown result offers read-back');
+  await page.waitFor(`${q(BIO+'-feedback button')}?.textContent.includes('Thử lại')`,'unknown result offers read-back');
   page.cdp.listeners=page.cdp.listeners.filter(l=>l!==offline);
   await page.send('Fetch.disable');
   check(failed.join(',')==='PUT,GET' && (await own(page)).bio===bio,'unreachable write leaves durable bio alone');
@@ -272,16 +290,16 @@ async function inlineCommits(page, {check, holdAnswer, a, bio}) {
   await page.click('#profile-leave-keep');
   await page.waitFor(q('#edit-profile-link'),'return to Account during unknown result');
   await page.click('#edit-profile-link');
-  await page.waitFor(`${q(BIO)}?.value==='Chờ đối chiếu' && ${q(BIO+'-feedback button')}?.textContent.includes('Đối chiếu lại')`,
+  await page.waitFor(`${q(BIO)}?.value==='Chữ chưa lưu' && ${q(BIO+'-feedback button')}?.textContent.includes('Thử lại')`,
     'route re-entry keeps the uncertain command');
   await page.click(BIO+'-feedback button');
-  await page.waitFor(`${q(BIO+'-feedback button')}?.textContent.includes('Thử lại')`,'unchanged read-back requires explicit retry');
+  await page.waitFor(`${q(BIO+'-feedback button')}?.textContent.includes('Thử lại') && ${q(BIO+'-feedback')}?.textContent.includes('Chưa xác nhận được lần lưu')`,'unchanged read-back requires explicit retry');
   check((await own(page)).bio===bio,'read-back does not replay an unseen command');
   await page.click(BIO+'-feedback button');
   await page.waitFor(`${q(BIO+'-feedback')}?.textContent.includes('Đã lưu')`,'explicit retry stored the requested bio');
   await fill(page,BIO,'');
   await page.eval(`${q(BIO)}.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true}));${q(NAME)}.focus()`);
-  check((await own(page)).bio==='Chờ đối chiếu','blur during composition defers clearing the stored bio');
+  check((await own(page)).bio==='Chữ chưa lưu','blur during composition defers clearing the stored bio');
   await page.eval(`${q(BIO)}.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true}))`);
   await page.waitFor(`${q(BIO+'-feedback')}?.textContent.includes('Đã lưu')`,'composition end settles the deferred blur');
   check((await own(page)).bio===null,'clearing bio is persisted as null');
@@ -593,20 +611,32 @@ export async function authorProfiles(page, other, {base, openPage, check, holdAn
     staleWrites[0].policies.bio==='everyone' && staleWrites[1].policies.bio==='self' &&
     (await own(staleTab)).policies.bio==='self', 'real stale PUT rebases once, retaining the remotely locked key');
   await remoteRefresh.finish(false,true);
-  staleTab.cdp.listeners=staleTab.cdp.listeners.filter(l=>l!==watchPut);
-  await page.waitFor(`${q(BIO)}?.value==='Bản nháp còn ở tab kia'`,'peer refresh reached the new bio before the conflicting edit');
-  await fill(staleTab,BIO,'Tranh chấp cục bộ');
+  staleWrites.length = 0;
+  await page.waitFor(`${q(BIO)}?.value==='Bản nháp còn ở tab kia'`,'peer refresh reached the new Bio before editing the same field');
+  await fill(staleTab,BIO,'Một đoạn nữa.');
+  const sameFieldRefresh = await holdAnswer(staleTab,'GET',API);
   await fill(page,BIO,bio);
   await page.key('Enter',2);
   await page.waitFor(`${q(BIO+'-feedback')}?.textContent.includes('Đã lưu')`, 'remote tab commits a divergent bio');
   await staleTab.send('Page.bringToFront');
+  check(await sameFieldRefresh.held()===200, 'hold the same-field broadcast refresh before the stale submit');
   await staleTab.eval(`${q(BIO)}.focus()`);
   await staleTab.key('Enter',2);
-  await staleTab.waitFor(`${q(BIO+'-feedback')}?.textContent.includes('ở nơi khác')`, 'only divergent bio needs a choice');
-  check(await staleTab.eval(`${q(BIO)}.value==='Tranh chấp cục bộ' && !${q(NAME)}.readOnly`),'conflict retains text and independent fields');
-  await staleTab.capture('author-profile-conflict',{scenario:'divergent bio', textScale:100});
-  await staleTab.click(BIO+'-feedback button');
-  await staleTab.waitFor(`document.activeElement===${q(BIO)} && ${q(BIO)}.value===${JSON.stringify(bio)}`, 'accept saved bio and return focus');
+  await staleTab.waitFor(`${q(BIO+'-feedback')}?.textContent.includes('Đã lưu')`,
+    'the second valid intent on the same field saves without asking for a version');
+  check(staleWrites.length===2 && staleWrites[1].expected_version===staleWrites[0].expected_version+1 &&
+    staleWrites[1].bio==='Một đoạn nữa.', 'a real same-field 409 retries the last intentional Bio once');
+  await sameFieldRefresh.finish(false,true);
+  staleTab.cdp.listeners=staleTab.cdp.listeners.filter(l=>l!==watchPut);
+  check((await own(staleTab)).bio==='Một đoạn nữa.' &&
+    await staleTab.eval(`document.activeElement===${q(BIO)} && ${q(BIO)}.value==='Một đoạn nữa.' &&
+      !${q(BIO+'-feedback button')} && !${q(NAME)}.readOnly`),
+    'the durable winner keeps focus and the other fields stay editable');
+  await staleTab.capture('author-profile-same-field-saved',{scenario:'final intentional Bio save', textScale:100});
+  await fill(staleTab,BIO,bio);
+  await staleTab.key('Enter',2);
+  await staleTab.waitFor(`${q(BIO+'-feedback')}?.textContent.includes('Đã lưu') && ${q(BIO)}?.value===${JSON.stringify(bio)}`,
+    'restore the shared fixture for the late-write and account-switch checks');
   await lateProfileWrites(page, staleTab, viewing, {base, check, holdAnswer, switchActor, b, bio});
 
   const discovery = '/?q=rieng&tag=' + encodeURIComponent('tản-văn');

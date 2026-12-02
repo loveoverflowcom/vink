@@ -470,12 +470,12 @@ pub(super) fn SavedList(owner: VerifiedOwner) -> impl IntoView {
                 <a class=ButtonVariant::Tonal.classes() href="/">"Khám phá tác phẩm"</a>
             </EmptyState>
         </Show>
-        <vink_patterns::TimeList show=Signal::derive(move || state.with(|v| !v.rows.is_empty()))><ul id="saved-list" class="vk-saved-list">
+        <ul id="saved-list" class="vk-saved-list">
             <For each=move || state.with(|list| list.rows.iter().map(|row| row.work_id().to_owned()).collect::<Vec<_>>())
                 key=Clone::clone
                 children=move |work| view! { <Row list work /> }
             />
-        </ul></vink_patterns::TimeList>
+        </ul>
         <div id="saved-tail" tabindex="-1">
             <Show when=move || state.with(|list| list.append_error)>
                 <p role="alert">"Chưa tải thêm được. Các bài đã tải vẫn ở nguyên."</p>

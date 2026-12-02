@@ -755,6 +755,92 @@ async fn concurrent_renames_never_pair_a_validator_with_another_body(pool: PgPoo
 }
 
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn profile_two_writers_retry_only_the_intended_field_at_the_current_version(pool: PgPool) {
+    let app = app(&pool).await;
+    let actor = super::handle::create(&pool, "profile-race", "Bút danh ban đầu")
+        .await
+        .as_uuid();
+    let own = "/api/v1/me/profile";
+    let initial = json(&call(&app, "GET", own, Some(actor), None, None).await.2);
+    let save = |body, origin| call(&app, "PUT", own, Some(actor), origin, Some(body));
+    let payload = |snapshot: &Value| {
+        json!({
+            "principal_id": actor, "expected_version": snapshot["profile_version"],
+            "pen_name": snapshot["pen_name"], "bio": snapshot["bio"], "policies": snapshot["policies"]
+        })
+    };
+    let mut name = payload(&initial);
+    name["pen_name"] = json!("Tên sau cơn mưa");
+    let mut bio = payload(&initial);
+    bio["bio"] = json!("Giới thiệu qua thềm");
+    let (name_reply, bio_reply) = tokio::join!(
+        save(name.clone(), Some(ORIGIN)),
+        save(bio.clone(), Some(ORIGIN))
+    );
+    let (committed, field, losing) = match (name_reply.0.as_u16(), bio_reply.0.as_u16()) {
+        (200, 409) => (json(&name_reply.2), "bio", &bio),
+        (409, 200) => (json(&bio_reply.2), "pen_name", &name),
+        other => panic!("expected one commit for the shared starting version: {other:?}"),
+    };
+    let mut retry = payload(&committed);
+    retry[field] = losing[field].clone();
+    let (status, cache, body) = save(retry, Some(ORIGIN)).await;
+    assert_eq!((status.as_u16(), cache.as_deref()), (200, Some("no-store")));
+    let current = json(&body);
+    assert_eq!(current["pen_name"], name["pen_name"]);
+    assert_eq!(current["bio"], bio["bio"]);
+    assert_eq!(current["profile_version"], 2);
+    assert_eq!(current["policies"], initial["policies"]);
+    for key in [
+        "handle",
+        "handle_setup_complete",
+        "remaining_handle_changes",
+    ] {
+        assert_eq!(current[key], initial[key]);
+    }
+    let path = format!("/api/v1/authors/{}", current["handle"].as_str().unwrap());
+    let public = get(&app, &path, &[]).await;
+    public.assert_full();
+    assert_eq!(public.json()["author"]["pen_name"], current["pen_name"]);
+    assert_eq!(public.json()["bio"], current["bio"]);
+
+    // A same-field retry at the current version becomes the durable latest write.
+    let mut newer = payload(&current);
+    newer["bio"] = json!("Đoạn mới nhất");
+    assert_eq!(
+        save(newer.clone(), Some("https://other.example")).await.0,
+        403
+    );
+    assert_eq!(save(newer.clone(), Some(ORIGIN)).await.0, 200);
+    assert_eq!(save(newer, Some(ORIGIN)).await.0, 409);
+    let public = get(&app, &path, &[public.etag()]).await;
+    public.assert_full();
+    assert_eq!(public.json()["bio"], "Đoạn mới nhất");
+
+    // A request with otherwise valid authority and version still stops at the lifecycle fence.
+    sqlx::query(
+        "INSERT INTO principal_suspensions (id, principal_id, reason) VALUES ($1, $2, 'test')",
+    )
+    .bind(Uuid::new_v4())
+    .bind(actor)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let mut suspended = payload(&current);
+    suspended["expected_version"] = json!(3);
+    suspended["bio"] = json!("Không được ghi");
+    let (status, cache, _) = save(suspended, Some(ORIGIN)).await;
+    assert_eq!((status.as_u16(), cache.as_deref()), (403, Some("no-store")));
+    let persisted: (i64, Option<String>) =
+        sqlx::query_as("SELECT profile_version, bio FROM author_profiles WHERE principal_id = $1")
+            .bind(actor)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(persisted, (3, Some("Đoạn mới nhất".into())));
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
 async fn profile_owner_cas_revoke_and_public_page_share_the_current_projection(pool: PgPool) {
     use super::handle::create;
 
