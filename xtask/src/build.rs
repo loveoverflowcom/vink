@@ -1,5 +1,5 @@
 //! Artifact adapters: no migrations, servers or tests.
-use crate::plan::Artifact;
+use crate::plan::{Artifact, Operation};
 use crate::process::cargo;
 use crate::web_dag::WebArtifactId;
 use crate::{checks, doctor, env, process, root, web_assets::Package};
@@ -43,7 +43,7 @@ fn binary_command(artifact: Artifact, release: bool) -> Result<std::process::Com
     Ok(command)
 }
 
-pub fn bundle(release: bool, perf_probe: bool) -> Result<(), String> {
+pub fn bundle(release: bool, perf_probe: bool, operation: Operation) -> Result<(), String> {
     let site = root().join("target/site");
     let pkg = site.join("pkg");
     bundle_at(
@@ -51,6 +51,7 @@ pub fn bundle(release: bool, perf_probe: bool) -> Result<(), String> {
         if perf_probe { "perf-probe" } else { "hydrate" },
         &pkg,
         None,
+        release || operation == Operation::Verify,
     )?;
     link_avatar_namespaces(&site, &pkg)
 }
@@ -132,7 +133,7 @@ pub fn spa(release: bool, scratch: bool) -> Result<(), String> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
         Err(e) => return Err(format!("clear {}: {e}", entry.display())),
     }
-    bundle_at(release, "csr", &pkg, Some(&prefix))?;
+    bundle_at(release, "csr", &pkg, Some(&prefix), release || scratch)?;
     link_static_namespaces(&site, &pkg, &digests)?;
     link_avatar_namespaces(&site, &pkg)?;
     let index_started = Instant::now();
@@ -182,7 +183,13 @@ fn link_static_namespaces(site: &Path, pkg: &Path, digests: &str) -> Result<(), 
     Ok(())
 }
 
-fn bundle_at(release: bool, feature: &str, pkg: &Path, prefix: Option<&str>) -> Result<(), String> {
+fn bundle_at(
+    release: bool,
+    feature: &str,
+    pkg: &Path,
+    prefix: Option<&str>,
+    strip_names: bool,
+) -> Result<(), String> {
     let root = root();
     let rustc_version = doctor::toolchain(&root)?;
     let bindgen = doctor::require_wasm_bindgen(&root)?;
@@ -250,7 +257,7 @@ fn bundle_at(release: bool, feature: &str, pkg: &Path, prefix: Option<&str>) -> 
         .join(out_dir)
         .join("vink_web.wasm");
     let raw = package.record_rust_wasm(&root, &wasm_file, freshness, compile)?;
-    package.bindgen(&wasm_file, raw, release)?;
+    package.bindgen(&wasm_file, raw, strip_names)?;
     package.editor_js(&root, &node_version)?;
     package.tailwind_css(&root, release, &node_version, static_digests.as_deref())?;
 
@@ -394,7 +401,7 @@ fn link_avatar_namespaces(site: &Path, pkg: &Path) -> Result<(), String> {
 /// (layering generated `tailwind-theme.css` + `tokens.css`, legacy CSS, and allowlisted utilities).
 pub fn legacy(env: &env::Env, release: bool) -> Result<(), String> {
     let _ = env;
-    bundle(release, false)?;
+    bundle(release, false, Operation::Build)?;
     // SSR must render the same static URLs as the hydrated bundle.
     let static_digests = std::env::var_os("VINK_ASSET_PREFIX")
         .map(|_| static_digests(&root()))
