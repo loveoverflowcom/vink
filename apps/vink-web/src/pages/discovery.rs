@@ -1111,10 +1111,11 @@ fn DiscoveryFilters(
 
     let open_picker = move || {
         #[cfg(feature = "browser")]
-        if search_mode && !search_tag_picker_entry() {
-            if let Ok(history) = window().history() {
-                let _ = history.push_state_with_url(&SEARCH_TAG_PICKER_ENTRY.into(), "", None);
-            }
+        if search_mode
+            && !search_tag_picker_entry()
+            && let Ok(history) = window().history()
+        {
+            let _ = history.push_state_with_url(&SEARCH_TAG_PICKER_ENTRY.into(), "", None);
         }
         limited.set(None);
         open.set(true);
