@@ -62,7 +62,8 @@ StateFlow, Decompose/Circuit or extra libraries:
   only for real ports. Verify pinned Gradle artifacts/docs—AndroidX ≠ CMP `commonMain` or iOS.
 - **Tokens, Material3, insets & fonts:** use generated `VinkTokens.kt`, `VinkTheme`/`VinkScope` and
   `LocalVink` from [tokens.json](../../../packages/ui-system/shared/tokens.json) (never hand-edit
-  generated Kotlin or add a palette). Stay on pinned stable Material3 (no Expressive alpha). Reflow
+  generated Kotlin or add a palette); keep Vink's Lavender identity, semantic roles, typography and
+  Vietnamese copy. Stay on pinned stable Material3 (no Expressive alpha). Reflow
   for dp/sp and 200% scale so Vietnamese marks never clip. Host layer owns window/IME insets (no
   double-pad). Flow `systemDark`/`systemReducedMotion`/`hostActive` down so inactive/reduced-motion
   scopes stop loops (`loopsRun == false`) while keeping labels. `VinkFonts` are host-supplied
@@ -88,7 +89,8 @@ proportionate to risk:
 - **Pure rules & vectors:** `commonTest` (`Vink{State,Navigation,Toggle,Identity,Theme}Test`) via
   `cargo xtask ui-preview cmp verify` — independent golden-vector oracle, no rendering or OS claim.
 - **Compose semantics, focus, callbacks & layout:** `desktopTest` via `cargo xtask ui-preview cmp verify`
-  — assert roles, labels, `error()`, `stateDescription`, focus restore and intents; open cited PNGs
+  — assert roles, labels, headings, `error()`, `stateDescription`, disabled/pending reasons, focus
+  restore and intents (touch targets, insets and Back order need the owning host); open cited PNGs
   with sidecar (`light`/`dark`, narrow, 100%/200%). Screenshots ≠ interaction; unexposed bounds are
   `unavailable` (capture completeness: [#24](https://github.com/loveoverflowcom/vink/issues/24)).
 - **Native Android/iOS runtime, insets, Back & recreation:** require

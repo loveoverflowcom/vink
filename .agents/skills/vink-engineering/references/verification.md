@@ -17,16 +17,18 @@ browser). For stale maps or repeated workflow maintenance, use
 ## Start from the diff
 
 Plan an in-scope worktree with `cargo xtask verify changed --plan` (fingerprints staged, unstaged
-and untracked files), or a PR/committed range with
+and non-ignored untracked files), or a PR/committed range or checkout with unrelated local files with
 `cargo xtask verify changed --base BASE_SHA --head HEAD_SHA --plan` (account separately for post-head
 edits). Run the cheapest selected check while editing; at handoff account for every selected check
-and consumer. Execute a reviewed plan via `--expect PLAN_ID` (stops on drift). If prior evidence
+and consumer. Execute a reviewed plan by repeating its scope flags with `--expect PLAN_ID` in place
+of `--plan` (stops on drift). If prior evidence
 covers part of the plan, run the remainder and cite the original SHA/inputs; only an executed plan
 yields an overall planner result ([diff planner contract](../../../../docs/engineering/scoped-workflows.md#lập-kế-hoạch-theo-diff)).
 
 When a committed plan cannot inspect a clean checkout of its head, it emits a conservative fallback:
 record the reason, trace committed paths to owners, run applicable selectors separately and state
-unchecked obligations. Preserve actual integration and release gates.
+unchecked obligations. An unknown or shared input can require broader regression. Preserve actual
+integration and release gates.
 
 ## Scoped completion claims
 
@@ -86,9 +88,11 @@ Choose from **claim → failure mode → independent oracle → real boundary**:
 - **Dimensions, flakes & pilot:** keep **functional, visual, interaction and accessibility**
   distinct without making any optional. Prefer semantic/stable locators while allowing CSS/geometry
   assertions for real contracts (hit targets, clipping, focus rings). On flakes, diagnose readiness,
-  fixtures, input delivery, host limits and oracle—never drop coverage, weaken ACs or suppress
-  errors. Keep mandatory ACs separate from the advisory UX pilot (#174,
-  [UX quality §5](../../vink-ui-design/references/ux-quality.md#5-mức-bắt-buộc-hiện-tại)).
+  fixtures, input delivery, host limits and oracle—never drop coverage, weaken ACs, suppress
+  errors or move a required test to an unexecuted lane to obtain `PASS`. Never turn the advisory UX
+  pilot (#174, [UX quality §5](../../vink-ui-design/references/ux-quality.md#5-mức-bắt-buộc-hiện-tại))
+  into a universal merge gate or use it to excuse an unmet mandatory AC; propose any materially new
+  gate with its scope and cost.
 
 ## Evidence handoff and provenance
 
@@ -108,9 +112,11 @@ Separate cache HITs from executed assertions; keep raw logs/captures in CI artif
 preserved mtimes can predate old binaries—verify the changed producer with a regression the old
 binary fails.
 
-Compare tested inputs to the final delta: rerun whenever code, build, fixture or target changed in a
-relevant way; if unrelated (e.g. doc typo after a browser run on `A`), cite `A` and why it still
-applies; if uncertain, mark the current claim unverified. For UI edits, inspect runtime/hydration
+Keep each runner result on the inputs it executed; record a missing run on new inputs as `NOT_RUN`
+and name the prerequisite of any `UNSUPPORTED` boundary. Compare tested inputs to the final delta:
+rerun whenever code, build, fixture or target changed in a relevant way; if unrelated (e.g. doc typo
+after a browser run on `A`), cite `A` and why it still applies; if applicability is unknown, preserve
+the original result and mark the current claim unverified. For UI edits, inspect runtime/hydration
 errors and separate regressions from intentional failure fixtures or pre-existing host issues.
 
 ## Timing and unavailable dependencies

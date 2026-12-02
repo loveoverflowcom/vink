@@ -49,11 +49,13 @@ formatters ([UI ownership](../../../packages/ui-system/README.md#ranh-giới-ui-
 ## 3. PostgreSQL, workers, discussion and privacy
 
 - **CAS & transactions:** enforce concurrency in SQL constraints or conditional writes (read-then-write
-  outside a tx gives no guarantee). Reference pattern: `PgStore::save_draft` (`persistence/postgres.rs`)
-  puts standing fence, owner and version in one atomic `UPDATE` predicate, and the follow-up read
-  only classifies an unwritten save for that owner. Commit publication, audit and outbox atomically;
-  re-read authority, revision/hash, decision version and expected generation at write commit. Never
-  edit applied migrations; add new migrations with recovery paths; seed stays in `dev_seed.rs`.
+  outside a tx gives no guarantee): optimistic versions for drafts, locks/CAS for shared transitions.
+  Reference pattern: `PgStore::save_draft` (`persistence/postgres.rs`) takes the locked standing fence
+  (`require_active`) in the same tx, then puts owner, version and the active-publication guard in one
+  conditional `UPDATE`; the follow-up read only classifies an unwritten save for that owner. Commit
+  publication, audit and outbox atomically; re-read authority, revision/hash, decision version and
+  expected generation at write commit. Never edit applied migrations; add new migrations with
+  recovery paths; seed stays in `dev_seed.rs`.
 - **Workers, fencing & outbox:** claim jobs in short txs; run network calls outside DB locks.
   Re-check lease/version, automation mode and subject state at apply commit. Define attempts,
   deadlines, retryable errors and crash recovery. AI/provider output is untrusted/bounded—outages
@@ -94,6 +96,6 @@ from **claim → failure → independent oracle → owner**:
 - **Docs/skills only:** `cargo xtask verify static docs` + diff/link/anchor review; never demand
   runtime or DB lanes.
 
-Reproduce bugs before fixing when practical, scale negative controls to risk (no blanket mutation or
-coverage gates), and report owners/requirements, commands, boundary (`pure`, `fake adapter`,
+For a bug, reproduce it and add a regression asserting the exact outcome through the owning boundary;
+scale other negative controls to risk (no blanket mutation or coverage gates), and report owners/requirements, commands, boundary (`pure`, `fake adapter`,
 `real PostgreSQL`, `browser`), results and unrun prerequisites.

@@ -21,7 +21,7 @@ real reader/writer flows; example fixtures live in `apps/vink-preview/leptos`
 | Pure state lifecycles | `src/desk_state.rs` (`EditorSession`/`DraftSession`), `src/tag_state.rs`, `src/read_lifecycle.rs` (`ReadOwner`/`PageChain`), `src/navigation.rs` |
 | Auth mechanics vs Web projection | [`vink-web-auth`](../../../packages/web-auth/README.md) (no Leptos) → `src/{session,account}.rs` |
 | Document & CodeMirror 6 | `src/{document,editor}.rs` (`BodySource::snapshot`), `apps/vink-web/editor/` |
-| Primitives, patterns, tokens | `packages/ui-system/shared/tokens.json`, `vink-ui`, `vink-patterns`, `vink-intl` ([UI ownership](../../../packages/ui-system/README.md#ranh-giới-ui-định-dạng-và-nghiệp-vụ)) |
+| Primitives, patterns, tokens, time | `packages/ui-system/shared/tokens.json`, `vink-ui`, `vink-patterns`, `vink-intl` (RFC 3339; viewer zone and reactive clock come from the renderer) ([UI ownership](../../../packages/ui-system/README.md#ranh-giới-ui-định-dạng-và-nghiệp-vụ)) |
 
 - **CSR (`csr`, `mount()`):** static HTML boots the router and calls same-origin `/api/v1`. Build
   with `cargo xtask build spa`; verify with `--scenario standalone` (omitted from default `verify web`).
@@ -60,10 +60,12 @@ stores or reducers on simple controls:
 ## 3. Public, private and async correctness
 
 - **Public vs private:** render Reader from its authorized projection (including replacement
-  notices) across SSR, CSR, reads and caches. Load account-scoped data only via `LocalResource`;
-  private drafts, staff fields and credentials never enter public HTML, hydration payloads, error
-  pages, shared caches or browser config. Clear account state on logout/switch; sanitize rendered
-  Markdown and imported rich text (editor HTML is untrusted).
+  notices) across SSR, CSR, reads and caches. Load account-scoped data only through browser-only
+  reads (`LocalResource` or a `browser`-gated task); private drafts, staff fields and credentials
+  never enter public HTML, hydration payloads, error pages, shared caches or browser config. Public
+  caches (including `public_persistence`) key on revision identity and follow current
+  access/invalidation policy. Clear account state on logout/switch; sanitize rendered Markdown and
+  imported rich text (editor HTML is untrusted).
 - **Authority:** resolve acting principal on the server (never trust browser user ID/role/display
   name) and enforce session/CSRF/Origin policy. Take one `Session` owner/lane per surface from
   `vink-web-auth` and report refusals through its hook. An enabled button is a projection, never
@@ -71,7 +73,8 @@ stores or reducers on simple controls:
 - **Request identity & races:** bind requests to account, subject, version and request ID
   (`ReadTicket`/`SaveTicket`). Reject stale, ABA and post-disposal completions; dispose listeners
   and timers on teardown. Keep loading, empty, unavailable, validation, pending moderation, conflict
-  and uncertain states distinct; reconcile unkeyed uncertain writes rather than blindly replaying.
+  and uncertain states distinct. Each mutation defines duplicate-submit and retry behavior; reconcile
+  unkeyed uncertain writes rather than blindly replaying.
 
 ## 4. Load deeper guidance by trigger
 
