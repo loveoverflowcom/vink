@@ -99,7 +99,11 @@ pub fn build(root: &Path, release: bool) -> Result<(), String> {
     )
     .map_err(|e| e.to_string())?;
     if output.exists() {
-        fs::remove_dir_all(&output).map_err(|e| e.to_string())?;
+        let backup = output.with_file_name("previous");
+        web_assets::require_local_path(root, &backup)?;
+        web_assets::exchange_packages(&stage, &output, &backup)?;
+        fs::remove_dir_all(stage).map_err(|e| e.to_string())
+    } else {
+        fs::rename(stage, output).map_err(|e| e.to_string())
     }
-    fs::rename(stage, output).map_err(|e| e.to_string())
 }

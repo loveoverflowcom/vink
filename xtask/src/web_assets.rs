@@ -1439,7 +1439,7 @@ fn remove_dir(path: &Path) -> Result<(), String> {
 // Swap real directories without an interval where the served package is absent.
 // The old package stays in our private staging directory until the receipt commits.
 #[cfg(any(target_os = "linux", target_os = "macos"))]
-fn exchange_packages(stage: &Path, active: &Path, _backup: &Path) -> Result<(), String> {
+pub(crate) fn exchange_packages(stage: &Path, active: &Path, _backup: &Path) -> Result<(), String> {
     use rustix::fs::{CWD, RenameFlags, renameat_with};
     renameat_with(CWD, stage, CWD, active, RenameFlags::EXCHANGE).map_err(|error| {
         format!(
@@ -1452,7 +1452,7 @@ fn exchange_packages(stage: &Path, active: &Path, _backup: &Path) -> Result<(), 
 
 // Preserve the legacy lock-protected switch on other Unix hosts.
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]
-fn exchange_packages(stage: &Path, active: &Path, backup: &Path) -> Result<(), String> {
+pub(crate) fn exchange_packages(stage: &Path, active: &Path, backup: &Path) -> Result<(), String> {
     rename(active, backup)?;
     if let Err(error) = rename(stage, active) {
         rename(backup, active)?;
