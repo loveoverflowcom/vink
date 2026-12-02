@@ -1204,11 +1204,6 @@ mod tests {
                 )),
             )
             .await;
-            if purpose == "null" {
-                // `null` is the absent field: Product, and the staff credential is refused.
-                assert_eq!(answer["reason"], "wrong_purpose", "{purpose}");
-                continue;
-            }
             assert_eq!(status, StatusCode::BAD_REQUEST, "{purpose}");
             assert_eq!(code(&answer), "malformed_request", "{purpose}");
         }

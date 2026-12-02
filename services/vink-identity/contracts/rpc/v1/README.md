@@ -115,7 +115,7 @@ owns the policy; this section is the wire.
 
 - `verify-credential`, `sign-in/complete`, `password/sign-in` and `sessions/revoke` accept an optional `purpose`.
   Absent or `null` means `product`, so every pre-#744 caller keeps its meaning. Any other value is
-  `400 malformed_request`. The provider never infers a purpose from the caller.
+  `400 malformed_request`, including explicit JSON `null`. The provider never infers a purpose from the caller.
 - Issued sessions and email-code verification echo `session.purpose`. A caller that asked for
   `staff` must require the echo `staff`; a provider that does not echo it predates #744 and must be
   treated as unavailable, never as a Product answer.

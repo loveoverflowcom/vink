@@ -772,18 +772,27 @@ impl AccountStore {
     ) -> Result<NewSession, StoreError> {
         let credential = SessionCredential::generate(purpose)?;
         let session_id = Uuid::now_v7();
-        let row = sqlx::query(
-            "INSERT INTO sessions (id, account_id, token_hash, expires_at, purpose)
-             VALUES ($1, $2, $3, now() + make_interval(secs => $4), $5)
-             RETURNING created_at, expires_at",
-        )
-        .bind(session_id)
-        .bind(account_id)
-        .bind(credential.hash().as_slice())
-        .bind(self.policy.session_ttl.as_seconds_f64())
-        .bind(purpose.as_str())
-        .fetch_one(&mut **tx)
-        .await?;
+        // A Product row takes the column default, exactly as every binary before #744 wrote it,
+        // so issuing Product sessions does not depend on the purpose migration having run.
+        let insert = match purpose {
+            SessionPurpose::Product => {
+                "INSERT INTO sessions (id, account_id, token_hash, expires_at)
+                 VALUES ($1, $2, $3, now() + make_interval(secs => $4))
+                 RETURNING created_at, expires_at"
+            }
+            SessionPurpose::Staff => {
+                "INSERT INTO sessions (id, account_id, token_hash, expires_at, purpose)
+                 VALUES ($1, $2, $3, now() + make_interval(secs => $4), 'staff')
+                 RETURNING created_at, expires_at"
+            }
+        };
+        let row = sqlx::query(insert)
+            .bind(session_id)
+            .bind(account_id)
+            .bind(credential.hash().as_slice())
+            .bind(self.policy.session_ttl.as_seconds_f64())
+            .fetch_one(&mut **tx)
+            .await?;
         Ok(NewSession {
             session_id,
             account_id,
