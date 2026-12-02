@@ -81,7 +81,7 @@ done
 "${compose[@]}" up -d --wait notifications
 "${compose[@]}" up -d --wait app identity worker
 app() { "${compose[@]}" exec -T app curl --max-time 10 --silent --show-error "$@"; }
-app --fail http://127.0.0.1:3000/health/ready | jq -e '.status == "ready" and .checks == {database:"ok", role:"restricted", schema:"current"}'
+app --fail http://127.0.0.1:3000/health/ready | jq -e '.status == "ready" and .checks == {database:"ok", role:"restricted", schema:"current", recovery:"open"}'
 if [[ $app_image == api ]]; then
     for path in / /toi /pkg/vink.js; do
         [[ $(app -o /dev/null -w '%{http_code}' "http://127.0.0.1:3000$path") == 404 ]]

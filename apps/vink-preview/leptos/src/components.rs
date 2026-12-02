@@ -9,8 +9,8 @@ use vink_ui::{
     AvatarSize, Button, ButtonKind, ButtonVariant, Checkbox, ChoiceOption, Container, Direction,
     Divider, FieldMode, FieldVariant, FilterChip, FormSummary, Grid, GridMin, Heading,
     HeadingLevel, HiddenField, Icon, IconButton, IconName, ImageFrame, ImageState, Link,
-    LinkTarget, LinkVariant, Measure, Person, RadioGroup, RadioVariant, Radius, SearchField, Select,
-    SelectVariant, Space, Stack, Surface, SurfaceTone, Switch, Text, TextArea, TextField,
+    LinkTarget, LinkVariant, Measure, Person, RadioGroup, RadioVariant, Radius, SearchField,
+    Select, SelectVariant, Space, Stack, Surface, SurfaceTone, Switch, Text, TextArea, TextField,
     TextInput, TextKind, TextTag, TextTone, ThemePreference, ThemeScope, TypeRole,
 };
 

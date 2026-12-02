@@ -103,7 +103,12 @@ fn long_document_oversized_public_record_is_a_cache_miss_without_losing_the_snap
     assert!(envelope.encode().is_none());
     assert!(Envelope::decode(&raw, "https://vink.test", &key).is_none());
     match envelope.snapshot() {
-        Snapshot::Publication(kept) => assert_eq!(kept, publication),
+        Snapshot::Publication(kept) => {
+            // The v1 cache retains the public snapshot without the network-only author card.
+            assert!(publication.author.is_some());
+            publication.author = None;
+            assert_eq!(kept, publication);
+        }
         _ => panic!("cache quota must not change the accepted online snapshot"),
     }
 }
