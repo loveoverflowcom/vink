@@ -685,23 +685,88 @@ pub struct TagSheetRead {
     pub branch: BranchPage,
 }
 
-/// The sheet read for the URL's tags. In the browser a non-empty catalog page is reused across
-/// URLs of one sheet mount (`catalog`); an empty or failed one is read again.
+/// What one sheet mount already learned from its reads (AC-05): a non-empty catalog page, the
+/// facts of slugs it resolved or saw on a branch page, and branch pages by root. Later URLs of
+/// the same mount reuse them, so moving between a root, its children and a form re-reads none.
+/// It lives as long as the sheet (one Khám phá mode on one page); a failure is never kept, and
+/// “Thử lại” forgets what it retries.
+#[derive(Clone, Debug, Default)]
+pub struct SheetCache {
+    catalog: Option<crate::contract::TagList>,
+    facts: std::collections::HashMap<String, crate::contract::TagDto>,
+    branches: std::collections::HashMap<String, crate::contract::TagList>,
+}
+
+impl SheetCache {
+    /// Keep the usable parts of a read; failures and empty catalogs are read again next time.
+    pub fn learn(&mut self, read: &TagSheetRead) {
+        if let Ok(list) = &read.catalog
+            && !list.tags.is_empty()
+        {
+            self.catalog = Some(list.clone());
+        }
+        for (slug, tag) in &read.facts {
+            self.facts
+                .insert(crate::discovery::requested_slug(slug), tag.clone());
+        }
+        if let (_, Some((root, Ok(page)))) = &read.branch {
+            for child in &page.tags {
+                let mut child = child.clone();
+                child.parent.get_or_insert_with(|| root.clone());
+                self.facts
+                    .insert(crate::discovery::requested_slug(&child.slug), child);
+            }
+            self.branches.insert(root.tag_id.clone(), page.clone());
+        }
+    }
+
+    pub fn forget_catalog(&mut self) {
+        *self = Self::default();
+    }
+
+    pub fn forget_branches(&mut self) {
+        self.branches.clear();
+        self.facts.clear();
+    }
+
+    // Read only by the browser fetcher (and unit tests); SSR always asks the provider.
+    #[cfg_attr(feature = "ssr", allow(dead_code))]
+    fn catalog(&self) -> Option<crate::contract::TagList> {
+        self.catalog.clone()
+    }
+
+    #[cfg_attr(feature = "ssr", allow(dead_code))]
+    fn fact(&self, slug: &str) -> Option<crate::contract::TagDto> {
+        self.facts
+            .get(&crate::discovery::requested_slug(slug))
+            .cloned()
+    }
+
+    #[cfg_attr(feature = "ssr", allow(dead_code))]
+    fn branch(&self, root: &crate::contract::TagRefDto) -> Option<crate::contract::TagList> {
+        self.branches.get(&root.tag_id).cloned()
+    }
+}
+
+/// The sheet read for the URL's tags. In the browser what the mount already learned (`cache`)
+/// answers first; SSR always reads.
 pub fn tag_sheet_resource(
     tags: Memo<Vec<String>>,
-    catalog: StoredValue<Option<crate::contract::TagList>>,
+    cache: StoredValue<SheetCache>,
 ) -> Resource<TagSheetRead> {
     #[cfg(feature = "ssr")]
     let port = use_context::<crate::server::SharedPublicReads>();
     #[cfg(feature = "ssr")]
-    let _ = catalog;
+    let _ = cache;
     Resource::new(
         move || tags.get(),
         move |tags| {
             #[cfg(feature = "ssr")]
             let port = port.clone();
             #[cfg(not(feature = "ssr"))]
-            let cached = catalog.get_value().filter(|list| !list.tags.is_empty());
+            let known = cache.get_value();
+            #[cfg(not(feature = "ssr"))]
+            let cached = known.catalog();
             either_side(async move {
                 #[cfg(feature = "ssr")]
                 let read = match &port {
@@ -727,6 +792,11 @@ pub fn tag_sheet_resource(
                 };
                 let (mut facts, unknown) = crate::discovery::branch::listed_facts(&tags, &listed);
                 for slug in unknown {
+                    #[cfg(not(feature = "ssr"))]
+                    if let Some(tag) = known.fact(&slug) {
+                        facts.push((slug, tag));
+                        continue;
+                    }
                     #[cfg(feature = "ssr")]
                     let resolved = match &port {
                         Some(port) => port.resolve_tag(slug.clone()).await,
@@ -753,7 +823,10 @@ pub fn tag_sheet_resource(
                             None => Err(LoadError::Unavailable),
                         };
                         #[cfg(not(feature = "ssr"))]
-                        let page = public_get(tag_branch_path(&root.slug)).await;
+                        let page = match known.branch(&root) {
+                            Some(page) => Ok(page),
+                            None => public_get(tag_branch_path(&root.slug)).await,
+                        };
                         Some((root, page))
                     }
                 };
@@ -2077,5 +2150,99 @@ mod follow_path_tests {
             follow_membership_path(&["an-may".into(), "binh-yen".into()]),
             "/api/v1/me/follows/membership?handles=an-may,binh-yen"
         );
+    }
+}
+
+#[cfg(test)]
+mod sheet_cache_tests {
+    use super::{LoadError, SheetCache, TagSheetRead};
+    use crate::contract::{TagDto, TagList, TagRefDto};
+
+    fn reference(id: &str, slug: &str) -> TagRefDto {
+        TagRefDto {
+            tag_id: id.into(),
+            label: slug.into(),
+            slug: slug.into(),
+        }
+    }
+
+    fn tag(r: &TagRefDto, parent: Option<&TagRefDto>) -> TagDto {
+        TagDto {
+            tag_id: r.tag_id.clone(),
+            facet: "theme".into(),
+            label: r.label.clone(),
+            slug: r.slug.clone(),
+            description: None,
+            status: "active".into(),
+            successor: None,
+            parent: parent.cloned(),
+        }
+    }
+
+    fn list(tags: Vec<TagDto>) -> TagList {
+        TagList {
+            tags,
+            truncated: false,
+            next_cursor: None,
+            parent: None,
+        }
+    }
+
+    #[test]
+    fn a_mount_reuses_branch_pages_and_child_facts_but_never_a_failure_or_an_empty_catalog() {
+        let root = reference("r1", "gia-đình");
+        let me = reference("c1", "tình-mẹ");
+        let cha = reference("c2", "tình-cha");
+        let mut cache = SheetCache::default();
+        cache.learn(&TagSheetRead {
+            catalog: Ok(list(vec![])),
+            facts: vec![],
+            branch: (vec![], None),
+        });
+        assert!(cache.catalog().is_none(), "an empty catalog is read again");
+        cache.learn(&TagSheetRead {
+            catalog: Ok(list(vec![tag(&root, None)])),
+            facts: vec![("gia-đình".into(), tag(&root, None))],
+            // A branch page may omit `parent` on its items: the root it answers fills it.
+            branch: (
+                vec!["gia-đình".into()],
+                Some((
+                    root.clone(),
+                    Ok(list(vec![tag(&me, None), tag(&cha, Some(&root))])),
+                )),
+            ),
+        });
+        assert!(cache.catalog().is_some());
+        assert!(cache.branch(&root).is_some());
+        // Choosing a child next needs neither its slug resolution nor the branch page again.
+        let child = cache
+            .fact("TÌNH-MẸ")
+            .expect("child fact from the branch page");
+        assert_eq!(child.parent.map(|p| p.tag_id), Some("r1".into()));
+        assert!(cache.fact("tình-cha").is_some());
+
+        let other = reference("r2", "quê-hương");
+        cache.learn(&TagSheetRead {
+            catalog: Err(LoadError::Unavailable),
+            facts: vec![],
+            branch: (
+                vec!["quê-hương".into()],
+                Some((other.clone(), Err(LoadError::Unavailable))),
+            ),
+        });
+        assert!(
+            cache.branch(&other).is_none(),
+            "a failed branch is read again"
+        );
+        assert!(
+            cache.catalog().is_some(),
+            "a later failure keeps the good catalog"
+        );
+
+        cache.forget_branches();
+        assert!(cache.branch(&root).is_none() && cache.fact("tình-mẹ").is_none());
+        assert!(cache.catalog().is_some());
+        cache.forget_catalog();
+        assert!(cache.catalog().is_none());
     }
 }

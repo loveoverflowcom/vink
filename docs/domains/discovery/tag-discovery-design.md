@@ -212,5 +212,8 @@ Request theo bước (ledger [`discovery-taxonomy-ledger.mjs`](../../../apps/vin
 | Deep link con (document mới) | — | 0 đọc thẻ phía client |
 
 Mở trang hay mở sheet không tải nhánh nào và không tải toàn catalog; catalog không đọc lại khi
-đổi URL. Còn thừa: khi URL đang chọn một con, mỗi lựa chọn tiếp theo phân giải lại slug con và đọc
-lại cùng trang nhánh (2 request có thể tránh bằng cache phía client theo lượt mount).
+đổi URL. Bảng trên là #755. Sau đó sheet nhớ theo lượt mount (`api::SheetCache`: catalog không
+rỗng, facts của slug đã phân giải hoặc đã thấy trên trang nhánh, trang nhánh theo gốc); “Chọn
+Tình mẹ” và “Chọn Thơ khi đang ở con” chỉ còn works 1. Cache chỉ sống cùng sheet trên một trang,
+không giữ lỗi, “Thử lại” quên phần đang thử lại; một thẻ đổi tên/ngừng dùng trong lúc sheet đang
+mở hiện ở lần mở trang sau (kết quả `works` vẫn do server quyết định).
