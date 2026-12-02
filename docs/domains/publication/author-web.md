@@ -139,10 +139,22 @@ bàn phím, giảm chuyển động và cảm ứng Chrome mô phỏng. SHA ản
 `author_delete_erases_in_flight_view`, `author_delete_retires` và
 `author_delete_never_restores_another_readers_saved_row` đạt 5 ca. Fixture bản
 Removed giữ dữ liệu lịch sử nhưng trả 404/no-store cho bốn vai trò và bỏ hàng Đã lưu.
-Lượt xem sát thời điểm xóa bị dọn, replay không tạo lại receipt. Điểm Vink dùng
-fixture scratch. Còn thiếu lần chạy kết hợp các projection này trong cùng hành
-trình Chrome qua mọi trạng thái xóa, IME hệ điều hành và thiết bị cảm ứng thật.
-Rehearsal controller và nguồn production của #691 AC-06 có phần nghiệm thu riêng.
+Lượt xem sát thời điểm xóa bị dọn, replay không tạo lại receipt.
+
+`cargo xtask verify web --scenario evaluator-message --capture checks` đạt ở
+`779f9dfd7ce0ef9f0d52664b66657cdbd9cd38b7`. Chrome đọc đủ ngưỡng và bấm Thấm
+trên ba tác phẩm trước khi xóa trực tiếp, chuyển riêng tư rồi xóa, hoặc thu hồi
+xuất bản rồi xóa. Bàn viết và API cho thấy 1 lượt xem trước xóa, bốn bảng lượt xem
+về 0 sau xóa và replay không tạo lại hàng. Worker thật chốt entitlement terminal.
+Ấn trên hồ sơ, API và PostgreSQL đổi từ 1.010 xuống 1.000 qua mỗi hành trình.
+Ca đang chờ người duyệt chưa từng công khai kết thúc với 0 lượt xem và 0 entitlement.
+Gate Điểm Vink chỉ bật trong fixture scratch với người đọc đủ tuổi.
+
+IME hệ điều hành và cảm ứng trên thiết bị thật là NOT_RUN. Trên thiết bị thử có sẵn
+bộ gõ tiếng Việt, soạn một đoạn đang ghép dấu trong Editor, hoàn tất ghép dấu rồi mở
+xác nhận xóa. Dùng ngón tay bấm Hủy, kiểm chữ chưa lưu và focus, rồi xác nhận xóa
+một bài scratch và đối chiếu Bàn viết với Reader cũ. Rehearsal controller và nguồn
+production của #691 AC-06 có phần nghiệm thu riêng.
 
 ### Luồng công khai và gửi duyệt trước #692
 

@@ -277,8 +277,16 @@ CLI `vink-app admin add|list|remove` nhả connection trước khi đóng pool; 
   quyền non-owner, đóng hồ sơ khi riêng tư/xóa, và đảo R2 giữ ý định gửi R3 cùng
   con trỏ Reader R1. Chrome cũng kiểm lỗi validation giữ lý do chưa gửi và đổi
   phiên dọn dữ liệu riêng. Ma trận 320/390/834/1440 px × sáng/tối × chữ 100%/200%
-  chạy với giảm chuyển động. Cảm ứng và bộ gõ chỉ qua Chrome mô phỏng. IME hệ điều
-  hành và thiết bị thật vẫn chờ kiểm chứng.
+  chạy với giảm chuyển động. Cảm ứng và bộ gõ qua Chrome mô phỏng. Lượt tập trung
+  `cargo xtask verify web --scenario evaluator-message --capture checks` ở
+  `779f9dfd7ce0ef9f0d52664b66657cdbd9cd38b7` qua đủ bốn tổ hợp Bàn viết và
+  Thông báo, mỗi nơi gửi với lý do hoặc bỏ trống. So lý do trong biên nhận riêng,
+  xác nhận replay giữ payload đầu, và đếm outbox trước/sau lúc nộp.
+
+  IME hệ điều hành là NOT_RUN. Dùng bộ gõ tiếng Việt sẵn có trên thiết bị thử để
+  nhập “Đề nghị xem lại hồ sơ” trong form thật tại mỗi điểm vào. Trong lúc ghép dấu,
+  kiểm nút gửi đang khóa. Chốt composition, gửi một lần, rồi đọc lại chi tiết riêng
+  và đối chiếu nguyên văn lý do, một biên nhận và số sự kiện lúc nộp.
 - #536: `evaluation_worker::tests` phủ ma trận cấu hình (không biến/rỗng, `disabled`, `manual`,
   kịch bản production/local, giá trị sai, `manual` + kịch bản). `tests/postgres/work_moderation.rs`
   dùng đúng cài đặt production: request-public → mock → công khai đúng revision và đọc qua reader,
