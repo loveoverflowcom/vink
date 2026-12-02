@@ -28,9 +28,12 @@ function inspectAuth(mode) {
   const lead = dialog?.querySelector('#reader-auth-lead');
   const bounds = entry.getBoundingClientRect();
   const palette = document.createElement('canvas').getContext('2d');
-  const luminance = (color) => {
+  const normalize = (color) => {
     palette.fillStyle = color;
-    const rgb = palette.fillStyle.slice(1).match(/../g).map(value => parseInt(value, 16) / 255);
+    return palette.fillStyle;
+  };
+  const luminance = (color) => {
+    const rgb = normalize(color).slice(1).match(/../g).map(value => parseInt(value, 16) / 255);
     return rgb.map(c => c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4)
       .reduce((sum, c, i) => sum + c * [.2126, .7152, .0722][i], 0);
   };
@@ -103,14 +106,23 @@ function inspectAuth(mode) {
       const glyph = icon(el);
       const fill = style.backgroundColor;
       const edge = style.outlineColor;
+      const sharedFill = style.getPropertyValue('--vk-field-container').trim();
+      const mark = getComputedStyle(el, '::after');
+      const markVisible = mark.content === '""' && mark.display !== 'none' &&
+        parseFloat(mark.width) > 0 && mark.height === '2px';
+      const focused = inputs[i] === document.activeElement;
       return { height: box(el).height, fill, edge, outline: style.outlineWidth, border: style.borderTopWidth,
         radius: style.borderTopLeftRadius, outlineStyle: style.outlineStyle,
         fillContrast: contrast(fill, host), edgeContrast: contrast(edge, host),
+        sharedFill: Boolean(sharedFill) && normalize(fill) === normalize(sharedFill),
+        markVisible,
+        markContrast: markVisible ? Math.min(contrast(mark.backgroundColor, fill), contrast(mark.backgroundColor, host)) : null,
         textContrast: contrast(getComputedStyle(label).color, fill),
         inputContrast: contrast(getComputedStyle(inputs[i]).color, fill),
+        placeholderContrast: focused ? contrast(getComputedStyle(inputs[i], '::placeholder').color, fill) : null,
         revealContrast: el.querySelector('.vk-ui-field__reveal button')
           ? contrast(getComputedStyle(el.querySelector('.vk-ui-field__reveal button')).color, fill) : null,
-        focused: inputs[i] === document.activeElement,
+        focused,
         icon: glyph?.dataset.icon, iconContrast: glyph ? contrast(getComputedStyle(glyph).color, fill) : null,
         labelFits: (!glyph || box(label).left >= box(glyph).right) && label.scrollWidth <= label.clientWidth + 1,
         native: label.htmlFor === inputs[i].id && inputs[i].getAttribute('aria-required') === 'true',
@@ -141,8 +153,10 @@ export async function checkAuthR31(page, check, scene, mode = 'login') {
     result.actionGap && result.fits && result.heading && result.modalGeometry && result.sharedIdentity &&
     result.fields.every((f, i) => f.height >= 56 && f.radius === '16px' &&
       (f.focused ? f.outlineStyle === 'solid' && f.outline === '2px' : f.outlineStyle === 'none') && f.border === '0px' &&
-      f.fillContrast >= 3 && (!f.focused || f.edgeContrast >= 3) &&
+      f.sharedFill && f.fillContrast > 1 &&
+      (f.focused ? !f.markVisible && f.edgeContrast >= 3 : f.markVisible && f.markContrast >= 3) &&
       f.textContrast >= 4.5 && f.inputContrast >= 4.5 &&
+      (f.placeholderContrast === null || f.placeholderContrast >= 4.5) &&
       (f.revealContrast === null || f.revealContrast >= 3) &&
       (f.icon ?? null) === spec.icons[i] && (f.iconContrast === null || f.iconContrast >= 3) && f.native && f.labelFits) &&
     buttons.every(b => b.height >= 48 && b.radius >= b.height / 2 &&

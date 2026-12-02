@@ -53,14 +53,14 @@ bằng `aria-describedby`; reduced motion hiển thị arc tĩnh. Nút mở Auth
 Gửi, Lưu hoặc Theo dõi giữ vai trò và biểu tượng của ý định đó.
 
 **Màu và trạng thái.** [R5 #605](https://github.com/loveoverflowcom/vink/issues/605) thay góc
-`radius-xl` và viền lúc nghỉ của R3.1. Biến thể chung `AuthTonal` dùng hai token theo theme,
-`color.auth-field-fill` và `color.on-auth-field`. Nền field cần đạt 3:1 với cả trang `bg-page`
-và dialog `surface-container`. Ngưỡng này giới hạn tone Light ≤ 56 và Dark ≥ 47, nên hai theme
-buộc nằm ở dải tone trung bình. #699 giữ ngưỡng và chọn đầu dịu nhất của mỗi dải với sắc độ trung
-tính thấp: Light `neutral.55`, Dark `neutral.48`.
-Nhãn và nội dung nhập đạt 4,5:1 trên nền field. Field lúc nghỉ không có viền ở theme thường.
-Vành ngoài báo focus 2 px, lỗi 1 px hoặc lỗi đang focus 2 px. Nút hiện/ẩn có focus riêng.
-Forced colors dùng màu hệ thống để nhận biết field và focus. Filled và Tonal giữ trạng thái của Button.
+`radius-xl` và viền bao lúc nghỉ của R3.1. Trong follow-up [#699](https://github.com/loveoverflowcom/vink/issues/699),
+`AuthTonal` dùng nền `field.container` qua `color.auth-field-fill` và màu chữ `color.on-surface`
+qua `color.on-auth-field`. Nét đáy 2 px dùng `field.outline` để nhận biết ô nhập khi chưa focus.
+Nét đáy đạt ít nhất 3:1 với nền ô và nền liền kề (`bg-page` ở trang, `surface-container` ở dialog).
+Nhãn, nội dung nhập và placeholder đạt 4,5:1 trên nền ô. Icon dẫn và nút hiện mật khẩu đạt 3:1.
+Vành ngoài thay nét đáy khi focus (2 px) hoặc lỗi (1 px, tăng lên 2 px khi focus) và đạt 3:1
+với nền liền kề. Nút hiện/ẩn có focus riêng. Forced colors dùng viền và focus màu hệ thống.
+Filled và Tonal giữ trạng thái của Button.
 Điểm vào xóa thuộc [luồng quản lý tài khoản chuyên biệt](account-deletion-design.md).
 Spinner giữ chỗ trong nút đang gửi, có trạng thái truy cập. Lỗi tên đăng nhập, mật khẩu
 hoặc mã nằm tại trường; sai thông tin đăng nhập dùng một câu chung trong form. Thao tác chưa rõ

@@ -735,6 +735,27 @@ async function components(page) {
       paint.borderTopWidth === '0px' && paint.outlineStyle === 'none' &&
       icon.getBoundingClientRect().right < input.getBoundingClientRect().left + parseFloat(getComputedStyle(input).paddingInlineStart);
   })()`), 'TextField: an opted-in leading icon reserves space and keeps the native accessible label');
+  const authPaint = () => page.eval(`(() => {
+    const shell = document.getElementById('contact').parentElement;
+    const paint = getComputedStyle(shell);
+    const mark = getComputedStyle(shell, '::after');
+    return {
+      sharedFill: paint.backgroundColor === getComputedStyle(document.getElementById('title').parentElement).backgroundColor,
+      mark: mark.content === '""' && mark.display !== 'none' && mark.height === '2px',
+      border: paint.borderWidth,
+      outline: paint.outlineWidth,
+    };
+  })()`);
+  const authIdle = await authPaint();
+  check(authIdle.sharedFill && authIdle.mark, 'AuthTonal: shared quiet fill and a visible idle bottom indicator');
+  await page.click('label[for=contact]');
+  const authFocus = await authPaint();
+  check(authFocus.outline === '2px' && !authFocus.mark, 'AuthTonal: native input focus replaces the bottom indicator');
+  await page.eval(`document.getElementById('contact').blur()`);
+  await page.emulate('forced-colors', 'active');
+  const authForced = await authPaint();
+  check(authForced.border === '1px' && !authForced.mark, 'AuthTonal: forced colors uses the system border as the idle indicator');
+  await page.emulate('forced-colors', 'none');
   const fieldPaint = () => page.eval(`(() => {
     const i = document.getElementById('title'), shell = i.parentElement;
     const s = getComputedStyle(shell), c = getComputedStyle(i), l = getComputedStyle(document.querySelector('label[for=title]'));

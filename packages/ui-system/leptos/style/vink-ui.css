@@ -888,8 +888,8 @@
 }
 .vk-ui-field--floating[data-mode="disabled"] .vk-ui-field__control { background: var(--vk-disabled-container); }
 
-/* The Auth pair is tuned for a visible control against both the page and Reader
- * dialog. Keep the input/error perimeter outside the fill against the host. */
+/* A bottom indicator identifies the quiet Auth fill on both hosts.
+ * Focus and error replace it with the existing perimeter. */
 .vk-ui-field--auth .vk-ui-field__control {
   grid-template-columns: minmax(0, 1fr);
   min-block-size: 56px;
@@ -898,6 +898,15 @@
 }
 .vk-ui-field--auth[data-mode="editable"] .vk-ui-field__control {
   background: var(--vk-auth-field-fill);
+}
+.vk-ui-field--auth[data-mode="editable"]:not([data-invalid]) .vk-ui-field__control:not(:has(> .vk-ui-input:focus))::after {
+  content: "";
+  position: absolute;
+  inset-inline: var(--vk-radius-control-56);
+  inset-block-end: 0;
+  block-size: 2px;
+  background: var(--vk-field-outline);
+  pointer-events: none;
 }
 .vk-ui-field--auth.vk-ui-field--floating .vk-ui-field__control > .vk-ui-input {
   min-block-size: 0;
@@ -920,6 +929,7 @@
 }
 
 @media (forced-colors: active) {
+  .vk-ui-field--auth .vk-ui-field__control::after { display: none; }
   .vk-ui-field--auth .vk-ui-field__reveal .vk-ui-icon-button:focus-visible { outline-color: Highlight; }
   .vk-ui-field--auth .vk-ui-field__control:has(> .vk-ui-input:focus),
   .vk-ui-field--auth[data-invalid] .vk-ui-field__control { border-color: transparent; }
