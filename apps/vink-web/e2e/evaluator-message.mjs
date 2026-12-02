@@ -142,13 +142,24 @@ async function responsive(page, selector, verify) {
         {name:'prefers-color-scheme', value:theme}, {name:'prefers-reduced-motion', value:'reduce'},
       ]});
       await page.eval(`document.documentElement.dataset.theme='${theme}'; document.documentElement.style.fontSize='${scale}%'`);
-      assert.ok(await page.eval(`new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => {
+      const snapshot = `(() => {
         const panel=document.querySelector(${JSON.stringify(selector)});
-        resolve(innerWidth===${width} && matchMedia('(prefers-reduced-motion: reduce)').matches &&
-          matchMedia('(prefers-color-scheme: ${theme})').matches &&
-          Math.round(parseFloat(getComputedStyle(document.documentElement).fontSize) / 16 * 100)===${scale} &&
-          panel && panel.clientWidth>0 && panel.scrollWidth<=panel.clientWidth+1 && (${verify}));
-      })))`), `${selector} fits ${width}/${theme}/${scale} with reduced motion`);
+        const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const color=matchMedia('(prefers-color-scheme: ${theme})').matches;
+        const textScale=Math.round(parseFloat(getComputedStyle(document.documentElement).fontSize) / 16 * 100);
+        const content=Boolean(panel?.clientWidth && (${verify}));
+        const fits=panel?.scrollWidth<=panel?.clientWidth+1;
+        return {width:innerWidth, reduced, color, textScale, content, fits, panel:panel &&
+          {client:panel.clientWidth, scroll:panel.scrollWidth}};
+      })()`;
+      const label = `${selector} fits ${width}/${theme}/${scale} with reduced motion`;
+      try {
+        await page.waitFor(`(() => { const s=${snapshot}; return s.width===${width} && s.reduced && s.color &&
+          s.textScale===${scale} && s.content && s.fits; })()`, label, 2500);
+      } catch (error) {
+        console.error(label, await page.eval(snapshot));
+        throw error;
+      }
     }
   } finally {
     await page.send('Emulation.setEmulatedMedia', {features:[]});
