@@ -237,3 +237,5 @@ biên dịch manifest này. Chạy một harness:
 - Autosave khi offline, bản khôi phục cục bộ, paste từ Word/Docs, IME thật trên thiết bị (WR-01/02,
   S-01). Public IndexedDB nằm sau gate tắt.
 - Diễn tập vận hành dài hạn, restore production, hiệu năng trên thiết bị đích, screen reader.
+
+<!-- CI probe #726: docs-only -->
