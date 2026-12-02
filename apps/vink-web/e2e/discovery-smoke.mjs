@@ -540,6 +540,7 @@ export async function discoveryReading(page, { args, check, textContrast }) {
   await page.waitFor(`location.href === ${JSON.stringify(choices[0].href)} && JSON.stringify(${appliedLabels}) === ${JSON.stringify(JSON.stringify(['Bỏ lọc '+choices[0].label]))}`, 'Back restores first tag');
   await page.eval('history.forward()');
   await page.waitFor(`location.href === ${JSON.stringify(choices[1].href)} && ${appliedLabels}.includes(${JSON.stringify('Bỏ lọc '+choices[1].label)})`, 'Forward restores the added branch');
+  check(await page.eval("!document.querySelector('#tag-picker').open"), 'Forward to the applied branch keeps its finished picker closed');
   check(await page.eval("document.querySelectorAll('#applied-filters .vk-applied-tag').length === 2 && !!document.querySelector('#clear-applied-tags')"), 'applied filters are visible and removable');
   await page.waitFor("document.querySelector('#edit-search-tags')", 'applied catalog');
   await page.click('#edit-search-tags');

@@ -996,6 +996,13 @@ fn DiscoveryFilters(
         open.set(false);
         pending_focus.set(None);
     };
+    #[cfg(feature = "browser")]
+    let finish_moved_picker = move || {
+        picker_moved.set_value(false);
+        if let Ok(history) = window().history() {
+            let _ = history.replace_state(&wasm_bindgen::JsValue::NULL, "");
+        }
+    };
     let dismiss_picker = move || {
         #[cfg(feature = "browser")]
         if search_mode && search_tag_picker_entry() {
@@ -1005,10 +1012,7 @@ fn DiscoveryFilters(
             if picker_moved.get_value() {
                 // A root choice replaced the picker entry's URL: consume the entry in place,
                 // never step Back past the branch the reader just chose.
-                picker_moved.set_value(false);
-                if let Ok(history) = window().history() {
-                    let _ = history.replace_state(&wasm_bindgen::JsValue::NULL, "");
-                }
+                finish_moved_picker();
             } else if let Ok(history) = window().history() {
                 closing.set_value(true);
                 if history.back().is_ok() {
@@ -1095,6 +1099,10 @@ fn DiscoveryFilters(
                 };
                 request_animation_frame(move || focus_no_scroll(target));
             } else {
+                // The resolved leaf is an applied results URL, including on Back/Forward.
+                if search_mode && picker_moved.get_value() && search_tag_picker_entry() {
+                    finish_moved_picker();
+                }
                 open.set(false);
                 focus_recovery("community-stream");
             }
@@ -1185,9 +1193,9 @@ fn DiscoveryFilters(
             on_dismiss=move |_| dismiss_picker()
             header_action=move || view! { <IconButton id="close-tag-filters" label="Đóng lọc thẻ" icon=IconName::Close
                 surface=ActionSurface::Tonal on_press=move |_| dismiss_picker() /> }>
-            <Transition fallback=|| view! { <crate::ui::PendingRead label="Đang tải danh mục thẻ…" /> }>
+            <Suspense fallback=|| view! { <crate::ui::PendingRead label="Đang tải danh mục thẻ…" /> }>
                 {move || sheet_read.try_get().flatten().map(|read| form("modal", read, search_mode.then_some(Callback::new(move |()| dismiss_picker()))))}
-            </Transition>
+            </Suspense>
         </Dialog>
     }
 }
