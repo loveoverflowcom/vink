@@ -644,7 +644,12 @@ async fn set_work_facts(
              hidden_revision_id = CASE WHEN $6 THEN EXCLUDED.hidden_revision_id ELSE f.hidden_revision_id END,
              work_retired = EXCLUDED.work_retired,
              work_thread_readable = coalesce(EXCLUDED.work_thread_readable, f.work_thread_readable)
-         WHERE NOT f.work_retired",
+         WHERE NOT f.work_retired
+           AND (f.work_public IS DISTINCT FROM EXCLUDED.work_public
+                OR ($6 AND f.hidden_revision_id IS DISTINCT FROM EXCLUDED.hidden_revision_id)
+                OR EXCLUDED.work_retired
+                OR (EXCLUDED.work_thread_readable IS NOT NULL
+                    AND f.work_thread_readable IS DISTINCT FROM EXCLUDED.work_thread_readable))",
     )
     .bind(work)
     .bind(public)

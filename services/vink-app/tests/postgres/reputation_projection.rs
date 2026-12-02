@@ -164,6 +164,15 @@ async fn consumer_applies_community_changes_and_neutral_lifecycle(pool: PgPool) 
     age(&pool, reader_id(1)).await;
     ready(&pool).await;
     let owner = owner(&pool).await;
+    // PostgreSQL's tuple version detects an UPDATE even when the visible facts are identical.
+    let facts_version = || {
+        sqlx::query_scalar::<_, String>(
+            "SELECT xmin::text FROM reputation_work_facts WHERE work_id=$1",
+        )
+        .bind(dev_seed::SAMPLE_WORK)
+        .fetch_one(&pool)
+    };
+    let before = facts_version().await.unwrap();
     set(&vink, reader_id(1), 1, true).await;
     // Keep the exact accepted payload for a delayed retry after the public work is withdrawn.
     sqlx::query("CREATE TABLE saved_event AS SELECT * FROM reputation_events WHERE kind='tham'")
@@ -172,6 +181,11 @@ async fn consumer_applies_community_changes_and_neutral_lifecycle(pool: PgPool) 
         .unwrap();
     drain(&pool).await;
     assert_eq!(profile(&pool, owner).await.map(|p| p.0), Some(1));
+    assert_eq!(
+        facts_version().await.unwrap(),
+        before,
+        "unchanged facts keep their tuple"
+    );
     // Withdrawal: neutral, current only.
     sqlx::query("DELETE FROM publications WHERE work_id = $1")
         .bind(dev_seed::SAMPLE_WORK)
