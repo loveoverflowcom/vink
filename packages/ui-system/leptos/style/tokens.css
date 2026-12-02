@@ -182,7 +182,6 @@
   --vk-type-title-weight: 500;
   --vk-type-title-line-height: 1.3;
   --vk-type-title-tracking: 0;
-  --vk-auth-field-fill: #88818e;
   --vk-avatar-1: #ebddff;
   --vk-avatar-2: #eadcf3;
   --vk-avatar-3: #ffd9e8;
@@ -200,7 +199,6 @@
   --vk-info-container: #d6e6ff;
   --vk-inverse-on-surface: #fffaff;
   --vk-inverse-surface: #241d2d;
-  --vk-on-auth-field: #170f20;
   --vk-on-avatar-1: #35205a;
   --vk-on-avatar-2: #31233d;
   --vk-on-avatar-3: #3a1227;
@@ -256,7 +254,6 @@
 
 .vk-scope[data-theme="light"] {
   color-scheme: light;
-  --vk-auth-field-fill: #88818e;
   --vk-avatar-1: #ebddff;
   --vk-avatar-2: #eadcf3;
   --vk-avatar-3: #ffd9e8;
@@ -274,7 +271,6 @@
   --vk-info-container: #d6e6ff;
   --vk-inverse-on-surface: #fffaff;
   --vk-inverse-surface: #241d2d;
-  --vk-on-auth-field: #170f20;
   --vk-on-avatar-1: #35205a;
   --vk-on-avatar-2: #31233d;
   --vk-on-avatar-3: #3a1227;
@@ -327,7 +323,6 @@
 :root[data-theme="dark"],
 .vk-scope[data-theme="dark"] {
   color-scheme: dark;
-  --vk-auth-field-fill: #766f7c;
   --vk-avatar-1: #4e3477;
   --vk-avatar-2: #493c56;
   --vk-avatar-3: #65364d;
@@ -345,7 +340,6 @@
   --vk-info-container: #22466d;
   --vk-inverse-on-surface: #17121d;
   --vk-inverse-surface: #f0e7f8;
-  --vk-on-auth-field: #fffaff;
   --vk-on-avatar-1: #f0e3ff;
   --vk-on-avatar-2: #f2daff;
   --vk-on-avatar-3: #ffd9e8;
@@ -397,7 +391,6 @@
 
 .vk-scope[data-theme="system"] {
   color-scheme: light dark;
-  --vk-auth-field-fill: #88818e;
   --vk-avatar-1: #ebddff;
   --vk-avatar-2: #eadcf3;
   --vk-avatar-3: #ffd9e8;
@@ -415,7 +408,6 @@
   --vk-info-container: #d6e6ff;
   --vk-inverse-on-surface: #fffaff;
   --vk-inverse-surface: #241d2d;
-  --vk-on-auth-field: #170f20;
   --vk-on-avatar-1: #35205a;
   --vk-on-avatar-2: #31233d;
   --vk-on-avatar-3: #3a1227;
@@ -468,7 +460,6 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]),
   .vk-scope[data-theme="system"] {
-    --vk-auth-field-fill: #766f7c;
     --vk-avatar-1: #4e3477;
     --vk-avatar-2: #493c56;
     --vk-avatar-3: #65364d;
@@ -486,7 +477,6 @@
     --vk-info-container: #22466d;
     --vk-inverse-on-surface: #17121d;
     --vk-inverse-surface: #f0e7f8;
-    --vk-on-auth-field: #fffaff;
     --vk-on-avatar-1: #f0e3ff;
     --vk-on-avatar-2: #f2daff;
     --vk-on-avatar-3: #ffd9e8;
@@ -548,10 +538,12 @@
   --vk-action-toggle-selected-content: var(--vk-on-secondary-container);
   --vk-action-tonal-container: var(--vk-secondary-container);
   --vk-action-tonal-content: var(--vk-on-secondary-container);
+  --vk-auth-field-fill: var(--vk-field-container);
   --vk-badge: var(--vk-error);
   --vk-bg-content: var(--vk-surface-container-low);
   --vk-bg-inset: var(--vk-surface-container-high);
   --vk-bg-nav: var(--vk-bg-page);
+  --vk-on-auth-field: var(--vk-on-surface);
   --vk-on-badge: var(--vk-on-error);
   --vk-field-container: var(--vk-surface-container-high);
   --vk-field-outline: var(--vk-outline);

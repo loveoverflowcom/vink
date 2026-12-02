@@ -179,9 +179,10 @@ dùng cỡ chữ mặc định 100%, fixture cho CSS 150% của Product và stre
 Nguồn của nhóm hành động là `GuestAuth` và [Button](../../../packages/ui-system/leptos/src/action.rs).
 CSS Auth giới hạn hình học trong `.vk-auth-entry`; Filled, Tonal, Text và focus dùng recipe chung.
 R5 [#605](https://github.com/loveoverflowcom/vink/issues/605) chọn biến thể `AuthTonal` của
-TextField cho Tôi, Reader, email và luồng xóa chuyên biệt. Cặp nền/chữ được xác
-định ở recipe chung để nhận biết field trên cả nền trang lẫn dialog. Chỉnh hồ sơ và các caller
-ngoài Auth vẫn dùng `FloatingTonal` hoặc variant hiện có. Reader giữ native `dialog` với CSS sheet.
+TextField cho Tôi, Reader, email và luồng xóa chuyên biệt. Nền ô dùng màu tonal chung
+của UI System. Nét đáy 2 px xác định ô ở trạng thái nghỉ trên cả nền trang lẫn dialog.
+Chỉnh hồ sơ và các caller ngoài Auth dùng `FloatingTonal` hoặc variant của từng luồng.
+Reader giữ native `dialog` với CSS sheet.
 Điểm vào xóa Active thuộc Quản lý tài khoản (`/toi?quan-ly=tai-khoan`, #718). Hồ sơ đã đăng xuất và bị đình chỉ dùng liên kết hỗ trợ.
 Chế độ `/toi?quan-ly=xoa` trong `Me` sở hữu mount của `AccountDeletion` qua các thay đổi
 standing để đọc lại biên nhận trên cùng trang. Session/AuthGate vẫn sở hữu kiểm tra epoch và
