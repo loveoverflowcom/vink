@@ -56,6 +56,9 @@ Further judgment calls:
 - Public API is a maintenance commitment. For each `pub` item ask which consumer needs it, which
   external types appear in its signature and whether it leaks a representation. Check consumers
   and compatibility before narrowing an existing API.
+- Before moving a package, trace its public callers, reverse build edges and platform
+  dependencies. Judge compilation units separately from ownership: a small wrapper can keep a
+  semantic composition with its owner while the shared part moves.
 - Test a boundary by imagining a different representation behind it (a stored value becomes
   computed, a table splits, a provider changes). Following Parnas's information hiding (1972), hide
   the volatile design decision inside one owner so foreseeable changes do not amplify across
@@ -93,12 +96,12 @@ and edge kind (`normal` vs `dev`/`build`).
 | --- | --- | --- | --- |
 | **Fan-in (`Ca`), fan-out (`Ce`) & Instability `I = Ce / (Ca + Ce)`** | Direct edges in a fixed module or crate universe; `Ca`, `Ce` = count, `I` in `[0, 1]` unitless (**undefined when `Ca + Ce = 0`**) | Count direct edges from `cargo tree --depth 1` / `--invert --depth 1` or module graph | Edge adapters (`http`, `server`, entry binaries) lawfully have `I` near `1`; adding dummy callers or traits to lower `I` is gaming |
 | **Cycles / SCCs** | Strongly connected components with size > 1 (count & member size) | Cargo rejects crate cycles; inspect intra-crate `use` graph / owner `levels` tests | Acyclic is necessary, not sufficient; deep acyclic chains still carry large closures |
-| **Closure, reverse closure & depth** | Transitive reachable nodes, upstream dependents & longest DAG path (count) for fixed target/features | `cargo tree -p <pkg> -e normal` and `cargo tree --workspace -e normal --invert <pkg>` | Reverse closure is a structural upper bound on blast radius, **not** actual crates rebuilt (pipelining, feature gating and incremental reuse differ) |
+| **Closure, reverse closure & depth** | Transitive reachable nodes, upstream dependents & longest DAG path (count) for fixed target/features | `cargo tree -p <pkg> -e normal` and `cargo tree --workspace -e normal --invert <pkg>` | Reverse closure is a structural blast-radius proxy, **not** the crates a command rebuilds: it counts members that command skips and, on `normal` edges, misses dev/build edges (`vink-app` tests dev-depend on `vink-web` even API-only) |
 | **Lakos `CCD`, `ACD`, `NCCD`** | `CCD` = sum of reachable set sizes (including self) over all `N` components; `ACD = CCD / N`; `NCCD` normalized to a balanced binary tree of `N` | Compute on one fixed component definition before and after | Adding an insulating component usually **raises** `CCD`; `ACD`/`NCCD` still depend on granularity—never chase lower `CCD` blindly |
 | **Build & artifact cost** | Compilation-unit critical path & concurrency; wall time (s), sampled RSS (KiB), disk & raw/Brotli bytes | `cargo check/build --locked -p <pkg> --timings` (`target/cargo-timings/`); [local resource budget](../../../../docs/engineering/local-resource-budget.md) & [Web perf baseline](../../../../docs/engineering/web-performance-baseline.md) (`#497` when landed) | Compare only with identical profile, target, features, toolchain, host, stated warm/cold/incremental cache and no competing heavy job; never claim build/perf gains from a graph diagram |
 
 ```bash
-# Structural reverse closure (upper bound, not actual rebuild count).
+# Structural reverse closure on normal edges (not the set a command rebuilds).
 cargo tree --locked --workspace -e normal --invert vink-work-view-policy --prefix none | sort -u
 # Direct fan-out of one crate (normal edges).
 cargo tree --locked -p vink-identity -e normal --depth 1

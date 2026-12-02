@@ -22,10 +22,10 @@ improves one attribute while degrading another—e.g., Binaryen `-O2` cut V8 laz
 growing Brotli q11 WASM bytes +9.5% in
 [Web perf baseline](../../../../docs/engineering/web-performance-baseline.md)).
 
-**Change amplification / blast radius** (Parnas 1972): forecast which callers, HTTP/RPC/event
+**Change amplification / blast radius:** forecast which callers, HTTP/RPC/event
 contracts, SQL migrations, fixtures, build/WASM targets, test lanes and owners change together for
-a foreseeable delta. Prefer hiding a volatile decision inside one owner; compare predicted blast
-radius against actual touched owners when verified.
+a foreseeable delta. Prefer hiding a volatile decision inside one owner (Parnas 1972, information
+hiding); compare predicted blast radius against actual touched owners when verified.
 
 ## Estimation and cost boundaries
 
@@ -73,7 +73,7 @@ Reuse existing Vink fitness owners before proposing a new guard:
 | --- | --- | --- |
 | Cross-crate forbidden edges (`ARCH-*-DEPENDENCIES`) | [system-invariants.toml](../../../../docs/architecture/system-invariants.toml) (`verify static docs` / `repo`) | Rejects forbidden crate/alias; ignores longer own names |
 | Web/Preview/WASM purity, API-only no-Leptos, `vink-web-auth`/`vink-intl`, routes & scripts | [web-preview-boundary.md](../../../../docs/engineering/web-preview-boundary.md) (`xtask/src/web_boundary.rs`, `verify static repo`) | Resolved `cargo tree` tests with injected crates |
-| Intra-crate levels & SQL-free wire/outcome | Owner-local test (`services/vink-identity/src/lib.rs::levels`) | Scanner sanity test (`the_check_sees_real_edges`) |
+| Intra-crate levels & SQL-free wire/outcome | Owner-local test (`services/vink-identity/src/lib.rs::levels`) | Edge-scanner sanity test (`the_check_sees_real_edges`); the `sqlx` name scan has none |
 | Type-level boundaries | `compile_fail` doctest + lawful twin ([verification.md](../../vink-engineering/references/verification.md#select-evidence-by-the-claim)) | Twin prevents false pass from broken imports |
 | Specs, decision pins, skills & UI tokens | `verify static docs`, `verify static tokens`, `cargo xtask decision validate` | Drift, broken-link and invalid-pin checks |
 | Privacy, role fences, compatibility & concurrency (`INV-01..08`) | Real PostgreSQL tests (static table lints alone are not a DB fence), golden fixtures & Web scenarios ([verification.md](../../vink-engineering/references/verification.md#select-evidence-by-the-claim)) | Direct-SQL negatives, role-fence failures, refusal fixtures, races |

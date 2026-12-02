@@ -58,7 +58,7 @@ investigate, not automatic proof to rewrite. For each viable option, state:
 | Decision touches or raises uncertainty in | Open on demand |
 | --- | --- |
 | New credential, surface or privileged caller | [Caller-first contract](references/caller-first-contract.md) |
-| Module/crate splits, exports, dependency/build metrics or rebuilds | [Physical design](references/physical-design.md) · [Measuring](references/physical-design.md#measuring) |
+| Module/crate splits or package moves, exports, dependency/build metrics or rebuilds | [Physical design](references/physical-design.md) · [Measuring](references/physical-design.md#measuring) |
 | Product routes, Preview isolation or UI/formatting/policy moves | [Web/Preview boundary](../../../docs/engineering/web-preview-boundary.md) · [UI ownership](../../../packages/ui-system/README.md#ranh-giới-ui-định-dạng-và-nghiệp-vụ) |
 | Quality scenarios, sensitivity/tradeoff points or blast radius | [Quality scenarios and tradeoffs](references/tradeoffs-and-fitness.md#quality-scenarios-and-tradeoffs) |
 | Cost/perf forecasts, abstraction cost, uncertainty or Little's Law | [Estimation and cost boundaries](references/tradeoffs-and-fitness.md#estimation-and-cost-boundaries) |
