@@ -3,6 +3,7 @@
 import { discoveryChipGeometry } from './discovery-chip-geometry.mjs';
 import { holdAnswer } from './auth-browser-network.mjs';
 import { collectElementAccessibility } from './visual-evidence.mjs';
+import { taxonomyRequestLedger } from './discovery-taxonomy-ledger.mjs';
 
 // The fixture disables reputation reads. Following is available only to a member.
 function expectedExploreModes(member) {
@@ -1386,6 +1387,7 @@ export async function discoveryCorpus(page, { args, check, textContrast }) {
     page.cdp.listeners.splice(page.cdp.listeners.indexOf(gate),1);
   }
   await taxonomyBranches(page, { args, check });
+  await taxonomyRequestLedger(page, { args, check });
 }
 
 // #621 · Guest Product search through actual SSR reads and Chrome hydration.

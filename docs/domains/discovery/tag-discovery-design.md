@@ -177,5 +177,40 @@ cha sheet giữ nội dung trước rồi đổi một lần, không nháy skele
 dưới từng fieldset. Thẻ áp dụng giữ TagChip #99, thêm ngữ cảnh cha phía trước.
 
 **Đối chiếu còn mở.** Chưa chụp Product Web để so với canvas; chưa đo tương phản viền primary
-trên tonal; bàn phím/screen reader/IME hệ điều hành và kích thước WASM/JS (AC-05) cần phiên
-trình duyệt riêng.
+trên tonal; screen reader/IME hệ điều hành cần phiên riêng.
+
+### Số đo AC-05
+
+Lab ngày 02/12/2026 trên Mac arm64 dùng chung, Chrome 158.0.8127.91, PostgreSQL 17.11 scratch.
+Baseline `develop@5f11b294`, sau là `3538d9c1` (#755; lượt đo chạy trên cây giống hệt
+`896d94b0`). Bundle và thời gian lấy từ `cargo xtask verify web --scenario perf-baseline
+--release` (khách, 1280 × 900, 10 cold). Chạy ba block tuần tự: sau → baseline → sau.
+
+| Tệp (byte) | Baseline thô | Sau thô | Baseline brotli q11 | Sau brotli q11 | Δ brotli |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `vink_bg.wasm` | 10.823.759 | 10.892.780 | 2.104.101 | 2.118.479 | +14.378 (+0,68%) |
+| `vink.css` | 227.458 | 230.129 | 29.382 | 29.594 | +212 (+0,72%) |
+| `vink.js` | 112.563 | 112.563 | 13.044 | 13.004 | −40 |
+| `vink-editor.js` | 374.528 | 374.528 | 108.867 | 108.867 | 0 |
+
+HTML cold của Khám phá tăng 329 byte (dữ liệu sheet đã serialize cho hydrate). Median cold (ms,
+range trong ngoặc): hydrated 56,2 (46,9–207,2) / **45,4** (43,7–120,9) / 44,2 (41,4–120,7);
+first content 16,4 / **12,7** / 13,8; TTFB 7,1 / **4,7** / 5,9 (thứ tự sau → baseline → sau).
+Block sau thứ hai trùng baseline, block đầu lệch theo nhiễu máy; không thấy hồi quy hydrate
+vượt độ nhiễu. Mười mẫu mỗi block, không dùng p95 làm gate.
+
+Request theo bước (ledger [`discovery-taxonomy-ledger.mjs`](../../../apps/vink-web/e2e/discovery-taxonomy-ledger.mjs),
+`verify web --scenario discovery`, chỉ ghi loại path). Cùng kịch bản chạy trên baseline và sau:
+
+| Bước | Baseline | Sau |
+| --- | --- | --- |
+| Mở Khám phá (document mới) | 0 đọc thẻ phía client | 0 đọc thẻ phía client |
+| Mở sheet | 0 | 0 |
+| Chọn “Gia đình” | catalog 1, works 1 | nhánh 1, works 1 |
+| Chọn “Tình mẹ” | — (không có con) | phân giải slug 1, nhánh 1, works 1 |
+| Chọn “Thơ” khi đang ở con | catalog 1, works 1 | phân giải slug 1, nhánh 1, works 1 |
+| Deep link con (document mới) | — | 0 đọc thẻ phía client |
+
+Mở trang hay mở sheet không tải nhánh nào và không tải toàn catalog; catalog không đọc lại khi
+đổi URL. Còn thừa: khi URL đang chọn một con, mỗi lựa chọn tiếp theo phân giải lại slug con và đọc
+lại cùng trang nhánh (2 request có thể tránh bằng cache phía client theo lượt mount).
