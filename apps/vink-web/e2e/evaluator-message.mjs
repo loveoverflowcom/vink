@@ -219,11 +219,11 @@ async function fileFromReview(page, appDb, {work, revision, version, reason}) {
     await page.capture('appeal-heading-390-dark-200');
     await page.eval(`document.querySelector('${field}').scrollIntoView({block:'center'})`);
     await page.capture('appeal-reason-390-dark-200', {requiredTargets:[field, submit]});
+    await fill(page, field, 'ế'.repeat(2001));
+    await touchClick(page, submit);
+    await page.waitFor("document.querySelector('#desk-review-feedback')?.textContent.includes('Lý do chưa hợp lệ')", 'validation feedback from App after Chrome emulated touch');
     await page.send('Emulation.clearDeviceMetricsOverride');
     await page.eval("delete document.documentElement.dataset.theme; document.documentElement.style.fontSize=''");
-    await fill(page, field, 'ế'.repeat(2001));
-    await page.click(submit);
-    await page.waitFor("document.querySelector('#desk-review-feedback')?.textContent.includes('Lý do chưa hợp lệ')", 'validation feedback from App');
     assert.equal(await page.eval(`document.querySelector('${field}').value.length`), 2001, 'validation retains the entered reason');
     assert.equal(eventRows(appDb, revision).length, eventsBefore, 'invalid reason has no event');
     await fill(page, field, '');
