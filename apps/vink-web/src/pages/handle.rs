@@ -449,18 +449,18 @@ mod tests {
             "publications": publications,
         }))
         .unwrap();
+        let _ = any_spawner::Executor::init_futures_executor();
         clean(Owner::new().with(|| {
             leptos_meta::provide_meta_context();
             crate::account::Session::provide();
+            provide_context(leptos_router::location::RequestUrl::new("/@le-thu"));
             let status = crate::pages::ResponseStatus::capture();
-            render_profile(
-                Ok(resolution),
-                &status,
-                "le-thu",
-                cursor.map(str::to_owned),
-                RwSignal::new(None),
-                || {},
-            )
+            let cursor = cursor.map(str::to_owned);
+            view! {
+                <leptos_router::components::Router>
+                    {render_profile(Ok(resolution), &status, "le-thu", cursor, RwSignal::new(None), || {})}
+                </leptos_router::components::Router>
+            }
             .to_html()
         }))
     }

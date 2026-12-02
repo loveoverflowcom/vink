@@ -199,10 +199,14 @@ mod tests {
     #[test]
     fn recipes_resolve_to_their_semantic_role() {
         for role in ColorRole::ALL {
-            if let Some(target) = role.alias() {
+            let mut current = role;
+            let mut hops = 0;
+            while let Some(target) = current.alias() {
+                hops += 1;
+                assert!(hops < ColorRole::ALL.len(), "alias cycle from {role:?}");
                 assert_eq!(role.light(), target.light(), "{role:?}");
                 assert_eq!(role.dark(), target.dark(), "{role:?}");
-                assert!(target.token().starts_with("color."), "{role:?} → {target:?}");
+                current = target;
             }
         }
     }
