@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Playground phân loại · Vink</title>
+  <link rel="stylesheet" href="vink-preview.css">
+  <script type="module">
+    import init from "./pkg/vink_ui_preview.js";
+
+    // Transport belongs to this local App host. The renderer sends named intents only.
+    const api = "/api/v1/internal/taxonomy";
+    globalThis.vinkTaxonomyIntent = async (intent, revision, body) => {
+      const item = api + "/" + encodeURIComponent(revision);
+      const routes = {
+        fixtures: [api, "GET"],
+        snapshot: [item, "GET"],
+        run: [item, "POST"],
+        override: [item + "/override", "POST"]
+      };
+      const [url, method] = routes[intent];
+      const options = {method, mode: "same-origin", cache: "no-store"};
+      if (method === "POST") {
+        options.headers = {"Content-Type": "application/json"};
+        options.body = body;
+      }
+      const response = await fetch(url, options);
+      if (!response.ok) throw `Yêu cầu bị từ chối (HTTP ${response.status})`;
+      return response.text();
+    };
+    await init();
+    document.documentElement.dataset.ready = "true";
+  </script>
+</head>
+<body></body>
+</html>

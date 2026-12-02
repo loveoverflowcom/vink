@@ -58,6 +58,27 @@ pub struct Config {
     pub log_format: LogFormat,
 }
 
+impl Config {
+    /// A scratch name, loopback transport, explicit local opt-in and session-based identity.
+    /// A client cannot select this lane. The database additionally requires a revision grant.
+    pub fn taxonomy_playground(&self, enabled: Option<&str>) -> bool {
+        let Ok(options) = self
+            .database_url
+            .parse::<sqlx::postgres::PgConnectOptions>()
+        else {
+            return false;
+        };
+        self.profile == Profile::Local
+            && enabled == Some("enabled")
+            && self.bind.ip().is_loopback()
+            && self.dev_principal.is_none()
+            && matches!(options.get_host(), "127.0.0.1" | "::1" | "localhost")
+            && options
+                .get_database()
+                .is_some_and(|name| name.starts_with("vink_taxonomy_scratch"))
+    }
+}
+
 /// Loopback/local development key only. Never used in [`Profile::Production`].
 const LOCAL_WORK_VIEW_DIGEST_KEY: ViewDigestKey = ViewDigestKey::from_bytes([0x56; 32]);
 
@@ -410,6 +431,28 @@ mod tests {
 
     const URL: &str = "postgres://vink:secret@127.0.0.1:5432/vink";
     const DEV: &str = "11111111-1111-4111-8111-111111111111";
+
+    #[test]
+    fn taxonomy_simulation_requires_explicit_local_scratch_and_session_identity() {
+        let mut config = load(&[
+            ("VINK_PROFILE", "local"),
+            (
+                "DATABASE_URL",
+                "postgres://localhost/vink_taxonomy_scratch_test",
+            ),
+        ])
+        .unwrap();
+        assert!(config.taxonomy_playground(Some("enabled")));
+        assert!(!config.taxonomy_playground(None));
+        config.profile = Profile::Production;
+        assert!(!config.taxonomy_playground(Some("enabled")));
+        config.profile = Profile::Local;
+        config.dev_principal = PrincipalId::parse(DEV);
+        assert!(!config.taxonomy_playground(Some("enabled")));
+        config.dev_principal = None;
+        config.database_url = URL.into();
+        assert!(!config.taxonomy_playground(Some("enabled")));
+    }
 
     #[test]
     fn missing_settings_are_all_reported_without_secrets() {

@@ -18,6 +18,8 @@ mod notifications;
 mod screens;
 mod states;
 mod tags;
+#[cfg(feature = "csr")]
+mod taxonomy_playground;
 
 use leptos::prelude::*;
 use unicode_normalization::UnicodeNormalization;
@@ -792,7 +794,15 @@ fn read_effective() -> Vec<(String, String)> {
 #[wasm_bindgen::prelude::wasm_bindgen(start)]
 pub fn start() {
     console_error_panic_hook::set_once();
-    leptos::mount::mount_to_body(App);
+    if web_sys::window()
+        .and_then(|w| w.location().pathname().ok())
+        .as_deref()
+        == Some("/taxonomy-playground/")
+    {
+        leptos::mount::mount_to_body(taxonomy_playground::Playground);
+    } else {
+        leptos::mount::mount_to_body(App);
+    }
 }
 
 #[cfg(test)]

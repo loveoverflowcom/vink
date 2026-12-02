@@ -15,7 +15,7 @@
 
 use super::Vink;
 use super::ports::{ClassificationStore, OverrideStoreOutcome, RevisionOverrides, StoreError};
-use crate::domain::ids::{RevisionId, TagId, WorkId};
+use crate::domain::ids::{PrincipalId, RevisionId, TagId, WorkId};
 use crate::domain::taxonomy::{
     OverrideCommand, OverrideKind, OverrideOutcome, OverrideRefusal, OverrideVersion, OverrideWrite,
 };
@@ -29,6 +29,7 @@ pub struct ClassificationAuthority(Classifier);
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Classifier {
     Operator,
+    Scratch(PrincipalId),
 }
 
 impl ClassificationAuthority {
@@ -38,10 +39,21 @@ impl ClassificationAuthority {
         Self(Classifier::Operator)
     }
 
+    pub(crate) const fn scratch(actor: PrincipalId) -> Self {
+        Self(Classifier::Scratch(actor))
+    }
+    pub(crate) const fn scratch_actor(self) -> Option<PrincipalId> {
+        match self.0 {
+            Classifier::Operator => None,
+            Classifier::Scratch(actor) => Some(actor),
+        }
+    }
+
     /// The name stored in the audit row.
     pub const fn audit_name(self) -> &'static str {
         match self.0 {
             Classifier::Operator => "operator",
+            Classifier::Scratch(_) => "taxonomy_fixture",
         }
     }
 }

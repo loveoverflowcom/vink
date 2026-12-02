@@ -104,7 +104,7 @@ pub fn artifacts(plan: &Plan) -> Result<(), String> {
                     )
                 }),
             )?,
-            Artifact::Preview => return Err("preview build belongs to its adapter".into()),
+            Artifact::Preview => ui_preview::leptos_build(&root())?,
             other => build::binary(*other, plan.request.release)?,
         }
     }

@@ -1434,6 +1434,10 @@ async fn serve(config: Config, api_only: bool) -> Result<(), Failure> {
         &config.public_origin,
         &config.site_root,
     )
+    .with_taxonomy_playground(
+        &config,
+        std::env::var("VINK_TAXONOMY_PLAYGROUND").ok().as_deref(),
+    )
     .with_notification_inbox(inbox.map(|transport| {
         Arc::new(vink_app::notification_inbox::SocketInbox::new(transport))
             as Arc<dyn vink_app::notification_inbox::NotificationInbox>

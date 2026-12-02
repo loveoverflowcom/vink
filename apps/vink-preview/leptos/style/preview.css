@@ -14,6 +14,26 @@ body {
   box-sizing: border-box;
 }
 
+.taxonomy-playground {
+  display: grid;
+  gap: 1rem;
+  max-inline-size: 64rem;
+  margin: auto;
+  padding: clamp(1rem, 3vw, 2.5rem);
+  color: var(--vk-on-surface);
+  background: var(--vk-surface);
+  overflow-wrap: anywhere;
+}
+.taxonomy-playground section, .taxonomy-playground fieldset {
+  display: grid;
+  gap: .75rem;
+  padding: 1rem;
+  border: 1px solid var(--vk-outline-variant);
+  border-radius: 1rem;
+}
+.taxonomy-playground label { display: block; }
+.taxonomy-playground input, .taxonomy-playground select { max-inline-size: 100%; }
+
 /* .vkp-page and .vkp-header layout migrated to Tailwind utilities in preview/src/lib.rs. */
 .vkp-header p {
   margin: 0;

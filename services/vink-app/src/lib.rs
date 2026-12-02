@@ -19,3 +19,4 @@ pub mod outbox_worker;
 pub mod persistence;
 pub mod reputation_worker;
 pub mod runtime;
+pub mod taxonomy_worker;
