@@ -28,6 +28,7 @@ use crate::email_code::{AUTHORITY, ChallengeHandle, Code, EmailAddress};
 use crate::outcome::{
     ChallengeOutcome, DeletionReceipt, DeletionRejection, EmailChangeOutcome, EmailChangeStart,
     NewSession, PasswordRegistrationError, PasswordSignInRejection, SessionEmail, SignInOutcome,
+    StaffSignInRejection, StaffSignInStart,
 };
 use crate::password::{Password, Username};
 
@@ -221,14 +222,19 @@ impl Authority {
             .await?)
     }
 
+    /// The code of a Product sign-in, or the second factor of a Staff sign-in (both methods).
     pub(crate) async fn complete_sign_in(
         &self,
         handle: &ChallengeHandle,
         code: &Code,
         purpose: SessionPurpose,
     ) -> Result<SignInOutcome, AuthorityError> {
+        let method = match purpose {
+            SessionPurpose::Product => Method::EmailCode,
+            SessionPurpose::Staff => Method::EmailCodeAndPassword,
+        };
         Ok(self
-            .native(Method::EmailCode)?
+            .native(method)?
             .complete_sign_in_for(handle, code, purpose)
             .await?)
     }
@@ -258,24 +264,52 @@ impl Authority {
 
     // --- Password ---
 
-    /// Signs in with a username/password. A username outside the policy is checked against the
-    /// dummy hash first, so its answer takes as long as a wrong password for a real account.
+    /// Signs in with a username/password for a Product session. A username outside the policy
+    /// is checked against the dummy hash first, so its answer takes as long as a wrong password
+    /// for a real account.
     pub(crate) async fn sign_in_password(
         &self,
         username: &str,
         password: &str,
-        purpose: SessionPurpose,
     ) -> Result<Result<NewSession, PasswordSignInRejection>, AuthorityError> {
         let store = self.native(Method::Password)?;
-        let Ok(username) = Username::parse(username) else {
-            crate::password::verify_sign_in(None, password)
-                .await
-                .map_err(|_| AuthorityError::Unavailable)?;
+        let Some(username) = self.parse_username(username, password).await? else {
             return Ok(Err(PasswordSignInRejection::InvalidCredentials));
         };
-        Ok(store
-            .sign_in_password_for(&username, password, purpose)
-            .await?)
+        Ok(store.sign_in_password(&username, password).await?)
+    }
+
+    /// First factor of a Staff sign-in (#747 Q14). Needs both native methods: the password
+    /// here, the mailed code at [`Self::complete_sign_in`].
+    pub(crate) async fn start_staff_sign_in(
+        &self,
+        username: &str,
+        password: &str,
+    ) -> Result<StaffSignInStart, AuthorityError> {
+        let store = self.native(Method::EmailCodeAndPassword)?;
+        let Some(username) = self.parse_username(username, password).await? else {
+            return Ok(StaffSignInStart::Rejected(
+                StaffSignInRejection::InvalidCredentials,
+            ));
+        };
+        Ok(store.start_staff_sign_in(&username, password).await?)
+    }
+
+    /// `None` for a username outside the policy, after the same work as a wrong password.
+    async fn parse_username(
+        &self,
+        username: &str,
+        password: &str,
+    ) -> Result<Option<Username>, AuthorityError> {
+        match Username::parse(username) {
+            Ok(username) => Ok(Some(username)),
+            Err(_) => {
+                crate::password::verify_sign_in(None, password)
+                    .await
+                    .map_err(|_| AuthorityError::Unavailable)?;
+                Ok(None)
+            }
+        }
     }
 
     // --- Registration (both native methods) ---

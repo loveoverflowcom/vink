@@ -20,9 +20,9 @@ use sqlx::PgPool;
 
 use crate::authority::{Authority, AuthorityError, Method, subject};
 use crate::contract::{
-    CONTRACT, Capabilities, ChallengeIssued, ChallengeRejection, ContractError,
-    EmailChangeChallengeRequest, EmailChangeCompleteRequest, EmailChangeResponse, IssuedSession,
-    MAX_BODY_BYTES, MAX_PASSWORD_BODY_BYTES, Operations, RegisterPasswordRejection,
+    AuthenticationFactor, CONTRACT, Capabilities, ChallengeIssued, ChallengeRejection,
+    ContractError, EmailChangeChallengeRequest, EmailChangeCompleteRequest, EmailChangeResponse,
+    IssuedSession, MAX_BODY_BYTES, MAX_PASSWORD_BODY_BYTES, Operations, RegisterPasswordRejection,
     RegisterPasswordRequest, RegisterPasswordResponse, RevokeSessionRequest, RevokeSessionResponse,
     SessionPurpose, SignInChallengeRequest, SignInCompleteRequest, SignInPasswordRejection,
     SignInPasswordRequest, SignInPasswordResponse, SignInResponse, VerifiedEmail,
@@ -32,7 +32,7 @@ use crate::delivery;
 use crate::email_code::{ChallengeHandle, Code, EmailAddress};
 use crate::outcome::{
     ChallengeOutcome, EmailChangeOutcome, EmailChangeStart, NewSession, PasswordRegistrationError,
-    PasswordSignInRejection, SignInOutcome,
+    PasswordSignInRejection, SignInOutcome, StaffSignInRejection, StaffSignInStart,
 };
 use crate::password::{Password, Username};
 use crate::persistence::{SchemaState, role_is_privileged, schema_state};
@@ -403,10 +403,22 @@ async fn sign_in_complete(
                     purpose = session.credential.purpose().as_str(),
                     "session issued"
                 );
+                // A Staff session is only ever issued by the second factor of a Staff sign-in
+                // (`AccountStore::complete_staff_sign_in`), after its password step.
+                let factors = match session.credential.purpose() {
+                    SessionPurpose::Staff => {
+                        vec![
+                            AuthenticationFactor::Password,
+                            AuthenticationFactor::EmailCode,
+                        ]
+                    }
+                    SessionPurpose::Product => Vec::new(),
+                };
                 SignInResponse::Authenticated {
                     subject: subject(session.account_id),
                     authenticated_at: session.authenticated_at,
                     session: issued_session(&session),
+                    factors,
                 }
             }
             SignInOutcome::Rejected(reason) => SignInResponse::Rejected { reason },
@@ -567,14 +579,13 @@ async fn sign_in_password(
 ) -> Result<Response, ContractError> {
     let request: SignInPasswordRequest =
         read_json_with_limit(body, MAX_PASSWORD_BODY_BYTES).await?;
-    match state
-        .inner
-        .authority
-        .sign_in_password(
-            request.username.expose(),
-            request.password.expose(),
-            request.purpose,
-        )
+    let authority = &state.inner.authority;
+    if request.purpose == SessionPurpose::Staff {
+        return staff_first_factor(authority, &request).await;
+    }
+    let rejected = |reason| Ok(Json(SignInPasswordResponse::Rejected { reason }).into_response());
+    match authority
+        .sign_in_password(request.username.expose(), request.password.expose())
         .await?
     {
         Ok(session) => {
@@ -592,19 +603,52 @@ async fn sign_in_password(
             .into_response())
         }
         Err(PasswordSignInRejection::InvalidCredentials) => {
-            Ok(Json(SignInPasswordResponse::Rejected {
-                reason: SignInPasswordRejection::InvalidCredentials,
-            })
-            .into_response())
+            rejected(SignInPasswordRejection::InvalidCredentials)
         }
         Err(PasswordSignInRejection::AccountDisabled) => {
-            Ok(Json(SignInPasswordResponse::Rejected {
-                reason: SignInPasswordRejection::AccountDisabled,
-            })
-            .into_response())
+            rejected(SignInPasswordRejection::AccountDisabled)
         }
         Err(PasswordSignInRejection::RateLimited) => {
             tracing::warn!("password sign-in refused: rate limited");
+            Err(ContractError::RateLimited)
+        }
+    }
+}
+
+/// `password/sign-in` with `purpose: staff` (#747 Q14): only the first factor. A verified
+/// password mails a code and answers with its handle; it never issues a session.
+async fn staff_first_factor(
+    authority: &Authority,
+    request: &SignInPasswordRequest,
+) -> Result<Response, ContractError> {
+    let rejected = |reason| Ok(Json(SignInPasswordResponse::Rejected { reason }).into_response());
+    match authority
+        .start_staff_sign_in(request.username.expose(), request.password.expose())
+        .await?
+    {
+        StaffSignInStart::SecondFactor { handle, expires_at } => {
+            tracing::info!(challenge = %handle.id, "staff password verified; second factor mailed");
+            Ok(Json(SignInPasswordResponse::SecondFactorRequired {
+                challenge: handle.encode(),
+                expires_at,
+            })
+            .into_response())
+        }
+        StaffSignInStart::Rejected(StaffSignInRejection::InvalidCredentials) => {
+            rejected(SignInPasswordRejection::InvalidCredentials)
+        }
+        StaffSignInStart::Rejected(StaffSignInRejection::AccountDisabled) => {
+            rejected(SignInPasswordRejection::AccountDisabled)
+        }
+        StaffSignInStart::Rejected(StaffSignInRejection::RateLimited) => {
+            tracing::warn!("staff password sign-in refused: rate limited");
+            Err(ContractError::RateLimited)
+        }
+        StaffSignInStart::Rejected(StaffSignInRejection::CodeRateLimited(throttle)) => {
+            tracing::warn!(
+                throttle = throttle.label(),
+                "staff second factor refused: throttle"
+            );
             Err(ContractError::RateLimited)
         }
     }
@@ -1258,6 +1302,7 @@ mod tests {
                         expires_at: datetime!(2026-12-07 10:01:00 UTC),
                         purpose: SessionPurpose::Product,
                     },
+                    factors: Vec::new(),
                 })
                 .unwrap(),
             ),
@@ -1338,13 +1383,21 @@ mod tests {
             authority: "vink-identity".into(),
             id: "018f3c2e-0000-7000-8000-00000000a001".into(),
         };
-        let credential =
-            fixture("password.sign_in.authenticated.staff.json")["session"]["credential"]
-                .as_str()
-                .unwrap()
-                .to_string();
+        let credential = fixture("sign_in.authenticated.staff.json")["session"]["credential"]
+            .as_str()
+            .unwrap()
+            .to_string();
         assert!(credential.starts_with("vink_t1_"));
-        let shapes: [(&str, Value); 5] = [
+        let second_factor = fixture("password.sign_in.second_factor.staff.json")["challenge"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        assert_eq!(
+            fixture("sign_in.complete.request.staff.json")["challenge"],
+            second_factor.as_str(),
+            "the second factor answers the challenge the first factor issued"
+        );
+        let shapes: [(&str, Value); 4] = [
             (
                 "verify.authenticated.staff.json",
                 serde_json::to_value(VerifyCredentialResponse::Authenticated {
@@ -1352,7 +1405,7 @@ mod tests {
                     authenticated_at: datetime!(2026-12-02 09:00:00 UTC),
                     session: Some(SessionFacts {
                         id: "018f3c2e-0000-7000-8000-00000000b002".into(),
-                        expires_at: datetime!(2027-01-01 09:00:00 UTC),
+                        expires_at: datetime!(2026-12-02 17:00:00 UTC),
                         purpose: Some(SessionPurpose::Staff),
                     }),
                 })
@@ -1366,16 +1419,10 @@ mod tests {
                 .unwrap(),
             ),
             (
-                "password.sign_in.authenticated.staff.json",
-                serde_json::to_value(SignInPasswordResponse::Authenticated {
-                    subject: subject.clone(),
-                    authenticated_at: datetime!(2026-12-02 09:00:00 UTC),
-                    session: IssuedSession {
-                        id: "018f3c2e-0000-7000-8000-00000000b002".into(),
-                        credential: credential.clone(),
-                        expires_at: datetime!(2027-01-01 09:00:00 UTC),
-                        purpose: SessionPurpose::Staff,
-                    },
+                "password.sign_in.second_factor.staff.json",
+                serde_json::to_value(SignInPasswordResponse::SecondFactorRequired {
+                    challenge: second_factor,
+                    expires_at: datetime!(2026-12-02 09:10:00 UTC),
                 })
                 .unwrap(),
             ),
@@ -1387,16 +1434,13 @@ mod tests {
                     session: IssuedSession {
                         id: "018f3c2e-0000-7000-8000-00000000b002".into(),
                         credential,
-                        expires_at: datetime!(2027-01-01 09:00:00 UTC),
+                        expires_at: datetime!(2026-12-02 17:00:00 UTC),
                         purpose: SessionPurpose::Staff,
                     },
-                })
-                .unwrap(),
-            ),
-            (
-                "sign_in.rejected.no_account.json",
-                serde_json::to_value(SignInResponse::Rejected {
-                    reason: ChallengeRejection::NoAccount,
+                    factors: vec![
+                        AuthenticationFactor::Password,
+                        AuthenticationFactor::EmailCode,
+                    ],
                 })
                 .unwrap(),
             ),

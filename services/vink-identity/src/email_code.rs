@@ -69,8 +69,14 @@ pub struct Policy {
     pub challenge_ttl: Duration,
     /// Wrong codes allowed per challenge; the next wrong code closes it.
     pub max_attempts: i32,
-    /// Challenges per address within [`Policy::throttle_window`], any purpose.
+    /// Challenges per address within [`Policy::throttle_window`], any purpose except the Staff
+    /// second factor, which has its own ceiling.
     pub max_challenges_per_window: i64,
+    /// Staff second-factor codes per account within [`Policy::throttle_window`] (#747 Q14). A code
+    /// is mailed only after the password verified, and sensitive operations need a sign-in within
+    /// five minutes, so the shared per-address ceiling (3) would refuse an ordinary working
+    /// session. Proposed value, pending review with the Staff security parameters.
+    pub max_staff_codes_per_window: i64,
     pub throttle_window: Duration,
     /// Verified email changes an account may start within [`Policy::account_window`].
     pub max_email_changes_per_window: i64,
@@ -81,8 +87,21 @@ pub struct Policy {
     /// is the intended degradation under a flood.
     pub max_challenges_globally: i64,
     pub global_window: Duration,
-    /// Absolute session lifetime; there is no sliding renewal.
+    /// Absolute Product session lifetime; there is no sliding renewal.
     pub session_ttl: Duration,
+    /// Absolute Staff session lifetime (#747 Q14: shorter than Product, chosen by the owner on
+    /// 02/12/2026 as eight hours). No sliding renewal; signing in again issues a new session.
+    pub staff_session_ttl: Duration,
+}
+
+impl Policy {
+    /// The absolute lifetime of a session issued for `purpose`.
+    pub const fn session_ttl_for(&self, purpose: SessionPurpose) -> Duration {
+        match purpose {
+            SessionPurpose::Product => self.session_ttl,
+            SessionPurpose::Staff => self.staff_session_ttl,
+        }
+    }
 }
 
 impl Default for Policy {
@@ -91,12 +110,14 @@ impl Default for Policy {
             challenge_ttl: Duration::minutes(10),
             max_attempts: 5,
             max_challenges_per_window: 3,
+            max_staff_codes_per_window: 10,
             throttle_window: Duration::minutes(15),
             max_email_changes_per_window: 3,
             account_window: Duration::hours(1),
             max_challenges_globally: 200,
             global_window: Duration::minutes(10),
             session_ttl: Duration::days(30),
+            staff_session_ttl: Duration::hours(8),
         }
     }
 }

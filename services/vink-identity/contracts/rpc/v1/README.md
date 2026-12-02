@@ -48,14 +48,14 @@ nhận `account_id`. [Vòng đời](../../../../../docs/domains/accounts/account
 | `GET /identity/v1/capabilities` | `200` [not configured](fixtures/capabilities.not_configured.json), [email-code](fixtures/capabilities.email_code.json), [password](fixtures/capabilities.password.json) or [both](fixtures/capabilities.native.json) | `401` |
 | `POST /identity/v1/verify-credential` with [verify.request.json](fixtures/verify.request.json) | `200` [authenticated](fixtures/verify.authenticated.json) or [rejected](fixtures/verify.rejected.json); email-code adds [session facts](fixtures/verify.authenticated.session.json) or a [reason](fixtures/verify.rejected.revoked.json); [staff request](fixtures/verify.request.staff.json) → [staff facts](fixtures/verify.authenticated.staff.json) or [wrong purpose](fixtures/verify.rejected.wrong_purpose.json) | `401`, `400`, `413`, `501`, `503` |
 | `POST /identity/v1/sign-in/challenges` with [request](fixtures/sign_in.challenge.request.json) | `202` [challenge.issued.json](fixtures/challenge.issued.json) | `401`, `400`, `413`, `422 invalid_email`, `429 rate_limited`, `501`, `503` |
-| `POST /identity/v1/sign-in/complete` with [request](fixtures/sign_in.complete.request.json) | `200` [authenticated](fixtures/sign_in.authenticated.json) or [rejected](fixtures/sign_in.rejected.json); [staff request](fixtures/sign_in.complete.request.staff.json) → [staff session](fixtures/sign_in.authenticated.staff.json) or [no account](fixtures/sign_in.rejected.no_account.json) | `401`, `400`, `413`, `501`, `503` |
+| `POST /identity/v1/sign-in/complete` with [request](fixtures/sign_in.complete.request.json) | `200` [authenticated](fixtures/sign_in.authenticated.json) or [rejected](fixtures/sign_in.rejected.json); [staff second factor](fixtures/sign_in.complete.request.staff.json) → [staff session with both factors](fixtures/sign_in.authenticated.staff.json) | `401`, `400`, `413`, `501`, `503` |
 | `POST /identity/v1/sessions/revoke` with [Product request](fixtures/session.revoke.request.json) or [Staff request](fixtures/session.revoke.request.staff.json) | `200` [session.revoked.json](fixtures/session.revoked.json) | `401`, `400`, `413`, `501`, `503` |
 | `POST /identity/v1/email-change/challenges` with [request](fixtures/email_change.challenge.request.json) | `202` [challenge.issued.json](fixtures/challenge.issued.json) | as sign-in, plus `403 credential_rejected`, `409 address_unavailable` |
 | `POST /identity/v1/email-change/complete` with [request](fixtures/email_change.complete.request.json) | `200` [changed](fixtures/email_change.changed.json) or [rejected](fixtures/email_change.rejected.json) | `401`, `400`, `413`, `403 credential_rejected`, `501`, `503` |
 | `POST /identity/v1/password/register/challenges` with `{email}` | `202` [challenge issued](fixtures/challenge.issued.json) | `401`, `422 invalid_email`, `429`, `501`, `503` |
 | `POST /identity/v1/password/register` with [request](fixtures/password.register.request.json) | `200` [authenticated](fixtures/password.register.authenticated.json) or [rejected](fixtures/password.register.rejected.username_taken.json) | `401`, `400`, `413`, `422 invalid_username`, `422 invalid_password`, `429 rate_limited`, `501`, `503` |
 | `POST /identity/v1/email/verified` with `{credential}` | `200 {session_id, verified_email}` for the current session | `403`, `501`, `503` |
-| `POST /identity/v1/password/sign-in` with [request](fixtures/password.sign_in.request.json) | `200` [authenticated](fixtures/password.sign_in.authenticated.json) or [rejected](fixtures/password.sign_in.rejected.invalid_credentials.json); [staff request](fixtures/password.sign_in.request.staff.json) → [staff session](fixtures/password.sign_in.authenticated.staff.json) | `401`, `400`, `413`, `429 rate_limited`, `501`, `503` |
+| `POST /identity/v1/password/sign-in` with [request](fixtures/password.sign_in.request.json) | `200` [authenticated](fixtures/password.sign_in.authenticated.json) or [rejected](fixtures/password.sign_in.rejected.invalid_credentials.json); [staff request](fixtures/password.sign_in.request.staff.json) → [second factor required](fixtures/password.sign_in.second_factor.staff.json) (no session) | `401`, `400`, `413`, `429 rate_limited`, `501`, `503` |
 
 The email-code operations require email-code. Password sign-in requires password. Password registration requires both methods. The challenge uses the distinct `register_password` purpose. The commit verifies the handle, code and canonical address together, then creates the subject, email, password and session atomically. An occupied address closes this attempt without changing its owner. Wrong codes consume an attempt. A username collision rolls back without spending valid proof.
 
@@ -76,7 +76,8 @@ is informational and every value means "no authenticated subject".
   address changes and is never reused; a freed address that is proven again creates a new account.
 - **Challenges.** `sign-in/challenges` does not read accounts: the answer and the mail are the same
   for a new or existing address (no enumeration through this operation). At most 3 codes per
-  address per 15 minutes (any purpose; `429`). A code is 6 digits, valid 10 minutes, 5 wrong
+  address per 15 minutes (any purpose except the Staff second factor, which allows 10 per account;
+  `429`). A code is 6 digits, valid 10 minutes, 5 wrong
   attempts close the challenge. `challenge` is `vink_c1.<id>.<secret>`; the database keeps only
   `SHA-256(domain, secret, code)`, so the handle must stay with the client that asked (the App puts
   it in an HttpOnly cookie) and is useless without the mailed code, and vice versa.
@@ -123,8 +124,18 @@ owns the policy; this section is the wire.
   `reason: wrong_purpose`. Product credentials are `vink_s1_…`, Staff credentials `vink_t1_…`, and
   each purpose hashes with its own domain, so a pre-#744 verifier cannot accept a Staff credential
   even after a data restore.
-- Staff email-code completion never provisions an account: an address without one is `rejected`
-  with `reason: no_account` (the code is spent; `challenges` still reveals nothing).
+- **Staff needs two factors (#747 Q14).** `password/sign-in` with `purpose: staff` (both native
+  methods required) verifies the password with the Product throttle, then mails a code to the
+  account's verified address and answers `second_factor_required` with the `challenge` handle; it
+  never issues a session. `sign-in/complete` with `purpose: staff` accepts only such a
+  `staff_sign_in` challenge, bound to the account, its password version and its address
+  generation: a reset, an address change or a disable in between closes it (the code is spent).
+  An email-code `sign_in` challenge never completes a Staff session and a `staff_sign_in` one never
+  completes a Product session (`challenge_closed`, nothing spent). The Staff answer names
+  `factors: ["password", "email_code"]`; a caller that needs two factors requires it, so a provider
+  that predates #747 is treated as unavailable and its session revoked. Staff sessions last eight
+  hours (Product thirty days); `authenticated_at` of a verified Staff session is its sign-in time.
+  Staff sign-in never provisions an account.
 - `email/verified`, email change and registration are Product-only.
 - Logout revokes only an active credential of the requested purpose. A credential from the other
   surface returns `revoked: false`; the same rule covers replacement of a previous session.
@@ -173,8 +184,10 @@ it must never turn a `503` or `501` into an authenticated principal.
 - The optional request field `purpose` (#744) was added within v1 as a deliberate, fail-closed
   exception to "accepting new request fields needs `v2`": absent keeps the old meaning, so old
   callers are unaffected; a new caller sends it only for `staff`, and an old provider refuses it
-  (`400`), which the caller treats as unavailable. The new reasons `wrong_purpose` and `no_account`
-  mean "no authenticated subject" like every other reason.
+  (`400`), which the caller treats as unavailable. The new reason `wrong_purpose` means "no
+  authenticated subject" like every other reason. #747 removed the `no_account` rejection with the
+  email-only Staff sign-in; `second_factor_required` and `factors` are additive response members
+  that a Product caller never receives.
 - The email-code operations, the `capabilities.operations` fields, `verify` `session`/`reason`
   and the four new error codes were **added within v1** under the rules above: no field was
   removed or renamed, no existing code changed meaning, and every new request type rejects

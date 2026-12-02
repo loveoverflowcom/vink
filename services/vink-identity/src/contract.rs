@@ -304,10 +304,23 @@ pub enum SignInResponse {
         #[serde(with = "time::serde::rfc3339")]
         authenticated_at: OffsetDateTime,
         session: IssuedSession,
+        /// Added within v1 (#747 Q14), `staff` only: the factors this sign-in proved, always
+        /// `["password", "email_code"]`. A caller that needs two factors requires it; a binary
+        /// that predates Staff MFA never sends it.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        factors: Vec<AuthenticationFactor>,
     },
     Rejected {
         reason: ChallengeRejection,
     },
+}
+
+/// One proof a sign-in consumed (#747 Q14).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AuthenticationFactor {
+    Password,
+    EmailCode,
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -342,9 +355,6 @@ pub enum ChallengeRejection {
     AccountDisabled,
     /// Email change only: another account verified the address first.
     AddressUnavailable,
-    /// Added within v1 (#744), `staff` sign-in only: the proven address has no account, and a
-    /// Staff sign-in never creates one. The code is spent.
-    NoAccount,
 }
 
 /// Body of `POST /identity/v1/sessions/revoke`.
@@ -422,7 +432,8 @@ pub enum RegisterPasswordRejection {
     UsernameTaken,
 }
 
-/// Body of `POST /identity/v1/password/sign-in`. `purpose` as in [`SignInCompleteRequest`].
+/// Body of `POST /identity/v1/password/sign-in`. `purpose` as in [`SignInCompleteRequest`]:
+/// `staff` (#747 Q14) is only the first factor and answers `second_factor_required`.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SignInPasswordRequest {
@@ -435,11 +446,20 @@ pub struct SignInPasswordRequest {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "outcome", rename_all = "snake_case")]
 pub enum SignInPasswordResponse {
+    /// `product` only.
     Authenticated {
         subject: Subject,
         #[serde(with = "time::serde::rfc3339")]
         authenticated_at: OffsetDateTime,
         session: IssuedSession,
+    },
+    /// Added within v1 (#747 Q14), `staff` only: the password verified and a code went to the
+    /// account's verified address. `challenge` is the client-held handle that
+    /// `sign-in/complete` with `purpose: staff` needs together with the code. No session yet.
+    SecondFactorRequired {
+        challenge: String,
+        #[serde(with = "time::serde::rfc3339")]
+        expires_at: OffsetDateTime,
     },
     Rejected {
         reason: SignInPasswordRejection,
