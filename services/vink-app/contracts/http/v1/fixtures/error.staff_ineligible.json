@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "staff_ineligible",
+    "message": "this account cannot use the staff entrance"
+  }
+}

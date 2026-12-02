@@ -50,6 +50,7 @@ pub struct ActiveSession {
     pub account_id: Uuid,
     pub authenticated_at: OffsetDateTime,
     pub expires_at: OffsetDateTime,
+    pub purpose: crate::contract::SessionPurpose,
 }
 
 #[derive(Debug)]

@@ -21,7 +21,9 @@
 use uuid::Uuid;
 
 use crate::accounts::{AccountStore, StoreError};
-use crate::contract::{Availability, Credential, SessionFacts, Subject, VerifyCredentialResponse};
+use crate::contract::{
+    Availability, Credential, SessionFacts, SessionPurpose, Subject, VerifyCredentialResponse,
+};
 use crate::email_code::{AUTHORITY, ChallengeHandle, Code, EmailAddress};
 use crate::outcome::{
     ChallengeOutcome, DeletionReceipt, DeletionRejection, EmailChangeOutcome, EmailChangeStart,
@@ -155,35 +157,46 @@ impl Authority {
     pub(crate) async fn verify(
         &self,
         credential: &Credential,
+        expected: SessionPurpose,
     ) -> Result<VerifyCredentialResponse, AuthorityError> {
         match &self.kind {
             Kind::NotConfigured => {
-                let _ = credential;
+                let _ = (credential, expected);
                 Err(AuthorityError::NotConfigured)
             }
-            Kind::Native { store, .. } => Ok(match store.verify(credential.expose()).await? {
-                Ok(session) => VerifyCredentialResponse::Authenticated {
-                    subject: subject(session.account_id),
-                    authenticated_at: session.authenticated_at,
-                    session: Some(SessionFacts {
-                        id: session.session_id.to_string(),
-                        expires_at: session.expires_at,
-                    }),
+            Kind::Native { store, .. } => Ok(
+                match store.verify_for(credential.expose(), expected).await? {
+                    Ok(session) => VerifyCredentialResponse::Authenticated {
+                        subject: subject(session.account_id),
+                        authenticated_at: session.authenticated_at,
+                        session: Some(SessionFacts {
+                            id: session.session_id.to_string(),
+                            expires_at: session.expires_at,
+                            purpose: Some(session.purpose),
+                        }),
+                    },
+                    Err(reason) => VerifyCredentialResponse::Rejected {
+                        reason: Some(reason),
+                    },
                 },
-                Err(reason) => VerifyCredentialResponse::Rejected {
-                    reason: Some(reason),
-                },
-            }),
+            ),
             #[cfg(test)]
-            Kind::Fixture(fixture) => fixture.verify(credential),
+            Kind::Fixture(fixture) => fixture.verify(credential, expected),
         }
     }
 
     // --- Sessions ---
 
-    /// Logout. `true` only when an active session was revoked by this call.
-    pub(crate) async fn revoke(&self, credential: &str) -> Result<bool, AuthorityError> {
-        Ok(self.native(Method::Sessions)?.revoke(credential).await?)
+    /// Logout. `true` only when the credential names an active session of this purpose.
+    pub(crate) async fn revoke(
+        &self,
+        credential: &str,
+        purpose: SessionPurpose,
+    ) -> Result<bool, AuthorityError> {
+        Ok(self
+            .native(Method::Sessions)?
+            .revoke_for(credential, purpose)
+            .await?)
     }
 
     pub(crate) async fn verified_email(
@@ -212,10 +225,11 @@ impl Authority {
         &self,
         handle: &ChallengeHandle,
         code: &Code,
+        purpose: SessionPurpose,
     ) -> Result<SignInOutcome, AuthorityError> {
         Ok(self
             .native(Method::EmailCode)?
-            .complete_sign_in(handle, code)
+            .complete_sign_in_for(handle, code, purpose)
             .await?)
     }
 
@@ -250,6 +264,7 @@ impl Authority {
         &self,
         username: &str,
         password: &str,
+        purpose: SessionPurpose,
     ) -> Result<Result<NewSession, PasswordSignInRejection>, AuthorityError> {
         let store = self.native(Method::Password)?;
         let Ok(username) = Username::parse(username) else {
@@ -258,7 +273,9 @@ impl Authority {
                 .map_err(|_| AuthorityError::Unavailable)?;
             return Ok(Err(PasswordSignInRejection::InvalidCredentials));
         };
-        Ok(store.sign_in_password(&username, password).await?)
+        Ok(store
+            .sign_in_password_for(&username, password, purpose)
+            .await?)
     }
 
     // --- Registration (both native methods) ---
@@ -408,7 +425,9 @@ pub(crate) fn subject(account: Uuid) -> Subject {
 pub(crate) mod fixture {
     use time::macros::datetime;
 
-    use crate::contract::{Credential, Subject, VerifyCredentialResponse};
+    use crate::contract::{
+        Credential, CredentialRejection, SessionPurpose, Subject, VerifyCredentialResponse,
+    };
 
     use super::AuthorityError;
 
@@ -424,12 +443,20 @@ pub(crate) mod fixture {
     }
 
     impl Fixture {
+        /// Answers only for `product`: the fixture issues no purposes, so any other purpose is
+        /// `wrong_purpose`, as the native authority answers a credential of another purpose.
         pub fn verify(
             &self,
             credential: &Credential,
+            expected: SessionPurpose,
         ) -> Result<VerifyCredentialResponse, AuthorityError> {
             match self {
                 Fixture::Unavailable => Err(AuthorityError::Unavailable),
+                Fixture::Answers if expected != SessionPurpose::Product => {
+                    Ok(VerifyCredentialResponse::Rejected {
+                        reason: Some(CredentialRejection::WrongPurpose),
+                    })
+                }
                 Fixture::Answers if credential.expose() == ACCEPTED => {
                     Ok(VerifyCredentialResponse::Authenticated {
                         subject: Subject {

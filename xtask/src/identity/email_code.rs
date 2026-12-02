@@ -22,6 +22,7 @@ use super::{Run, expect, request, sql};
 use crate::lifecycle;
 
 mod password_cutover;
+mod staff_session;
 
 /// One HTTP/1.1 exchange over loopback TCP: status, `Set-Cookie` pairs and body.
 struct Reply {

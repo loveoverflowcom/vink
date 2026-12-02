@@ -281,6 +281,8 @@ pub fn routes(state: AppState) -> Router<AppState> {
         .layer(same_origin.clone())
         .merge(playground)
         .merge(super::collections::routes().layer(same_origin.clone()))
+        // #744: the Staff entrance has its own origin seam and never the Product one.
+        .merge(super::auth::staff::routes(&state))
         .merge(super::saved_works::routes().layer(same_origin).layer(
             SetResponseHeaderLayer::overriding(
                 header::CACHE_CONTROL,

@@ -17,6 +17,7 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền T�
 - [LayoutSpec · Quên mật khẩu (#181)](password-recovery-design.md)
 - [Khôi phục mật khẩu qua email — đặc tả #181](password-recovery.md)
 - [Reader · Đăng nhập để nhận xét hoặc lưu bài (Auth Web R3.1, #559)](reader-authentication-design.md)
+- [Phiên Product và Staff (#744)](staff-session.md)
 - [Auth Web: mật khẩu, mã email và trạng thái phiên](web-authentication.md)
 
 ## Quyết định theo revision

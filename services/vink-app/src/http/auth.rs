@@ -49,6 +49,7 @@ use crate::identity::{IdentityClient, Resolution, SESSION_COOKIE, bind, presente
 
 mod deletion;
 mod recovery;
+pub(super) mod staff;
 
 /// Holds the challenge handle between "send me a code" and "here is the code". `Strict`: the
 /// completion is a same-origin request, so no cross-site navigation ever carries it.
@@ -403,7 +404,10 @@ async fn complete_sign_in(
     let session = match client.complete_sign_in(handle, &code).await {
         Ok(SignIn::Authenticated(session)) => session,
         Ok(SignIn::Refused(ChallengeRefusal::InvalidCode)) => return Err(ApiError::CodeRejected),
-        Ok(SignIn::Refused(ChallengeRefusal::ChallengeClosed)) => return Ok(closed()),
+        // `NoAccount` answers only Staff sign-in; a Product one provisions the account.
+        Ok(SignIn::Refused(ChallengeRefusal::ChallengeClosed | ChallengeRefusal::NoAccount)) => {
+            return Ok(closed());
+        }
         Ok(SignIn::Refused(ChallengeRefusal::AccountDisabled)) => {
             return Ok(with_cleared(ApiError::AccountDisabled.into_response()));
         }

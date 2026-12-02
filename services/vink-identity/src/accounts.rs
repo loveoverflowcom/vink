@@ -17,7 +17,7 @@ use time::OffsetDateTime;
 use tokio::sync::Notify;
 use uuid::Uuid;
 
-use crate::contract::{ChallengeRejection, CredentialRejection};
+use crate::contract::{ChallengeRejection, CredentialRejection, SessionPurpose};
 use crate::delivery;
 use crate::email_code::{
     Attempt, ChallengeHandle, ChallengeState, Code, EmailAddress, Policy, RandomUnavailable,
@@ -156,7 +156,10 @@ impl AccountStore {
         if !still_valid {
             return closed;
         }
-        let session = self.issue_session(&mut tx, account_id).await?;
+        // Registration is a Product flow: no Staff account or session is ever self-registered.
+        let session = self
+            .issue_session(&mut tx, account_id, SessionPurpose::Product)
+            .await?;
         tx.commit().await?;
         Ok(Ok(session))
     }
@@ -215,10 +218,23 @@ impl AccountStore {
         )))
     }
 
+    /// Password sign-in for a Product session.
     pub async fn sign_in_password(
         &self,
         username: &Username,
         raw_password: &str,
+    ) -> Result<Result<NewSession, PasswordSignInRejection>, StoreError> {
+        self.sign_in_password_for(username, raw_password, SessionPurpose::Product)
+            .await
+    }
+
+    /// Password sign-in for `purpose`. Both purposes need the same proof; a Staff session is a
+    /// separate session, never an upgrade of a Product one.
+    pub async fn sign_in_password_for(
+        &self,
+        username: &Username,
+        raw_password: &str,
+        purpose: SessionPurpose,
     ) -> Result<Result<NewSession, PasswordSignInRejection>, StoreError> {
         let (account_id, expected_version, disabled) =
             match self.verify_password(username, raw_password).await? {
@@ -261,7 +277,7 @@ impl AccountStore {
             .execute(&mut *tx)
             .await;
 
-        let session = self.issue_session(&mut tx, account_id).await?;
+        let session = self.issue_session(&mut tx, account_id, purpose).await?;
         tx.commit().await?;
         Ok(Ok(session))
     }
@@ -278,12 +294,15 @@ impl AccountStore {
         &self,
         credential: &str,
     ) -> Result<Option<SessionEmail>, StoreError> {
-        let Some(credential) = SessionCredential::parse(credential) else {
+        // A Product account operation: a Staff credential never reads the private address.
+        let Some(credential) = SessionCredential::parse(credential)
+            .filter(|credential| credential.purpose() == SessionPurpose::Product)
+        else {
             return Ok(None);
         };
         let row: Option<(Uuid, String)> = sqlx::query_as("SELECT s.id, e.address FROM sessions s
             JOIN accounts a ON a.id = s.account_id JOIN account_emails e ON e.account_id = a.id
-            WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > clock_timestamp() AND a.disabled_at IS NULL")
+            WHERE s.token_hash = $1 AND s.purpose = 'product' AND s.revoked_at IS NULL AND s.expires_at > clock_timestamp() AND a.disabled_at IS NULL")
             .bind(credential.hash().as_slice()).fetch_optional(&self.pool).await?;
         Ok(row.map(|(session_id, address)| SessionEmail {
             session_id,
@@ -319,13 +338,25 @@ impl AccountStore {
         Ok(outcome)
     }
 
-    /// Answers a sign-in challenge. On success the challenge is consumed, the account for the
-    /// address is found or created (one account per address even under concurrent first
-    /// sign-ins) and a session is issued, all in one transaction.
+    /// Answers a sign-in challenge with a Product session. On success the challenge is
+    /// consumed, the account for the address is found or created (one account per address even
+    /// under concurrent first sign-ins) and a session is issued, all in one transaction.
     pub async fn complete_sign_in(
         &self,
         handle: &ChallengeHandle,
         code: &Code,
+    ) -> Result<SignInOutcome, StoreError> {
+        self.complete_sign_in_for(handle, code, SessionPurpose::Product)
+            .await
+    }
+
+    /// [`Self::complete_sign_in`] for `purpose`. A `staff` sign-in never creates an account: an
+    /// address without one spends the code and answers `no_account`.
+    pub async fn complete_sign_in_for(
+        &self,
+        handle: &ChallengeHandle,
+        code: &Code,
+        purpose: SessionPurpose,
     ) -> Result<SignInOutcome, StoreError> {
         let mut tx = self.pool.begin().await?;
         let address: Option<String> = sqlx::query_scalar(
@@ -337,7 +368,7 @@ impl AccountStore {
         let Some(address) = address else {
             return Ok(SignInOutcome::Rejected(ChallengeRejection::ChallengeClosed));
         };
-        deletion::lock_email_owner(&mut tx, &address).await?;
+        let locked_owner = deletion::lock_email_owner(&mut tx, &address).await?;
         let row = sqlx::query(
             "SELECT address, code_hash, failed_attempts, consumed_at IS NOT NULL AS consumed,
                     expires_at <= clock_timestamp() AS expired
@@ -354,7 +385,17 @@ impl AccountStore {
             tx.commit().await?;
             return Ok(SignInOutcome::Rejected(rejection));
         }
-        let account_id = provision_account(&mut tx, &address).await?;
+        let account_id = match purpose {
+            SessionPurpose::Product => provision_account(&mut tx, &address).await?,
+            SessionPurpose::Staff => {
+                // Issue only for the account whose email ownership was checked under lock.
+                let Some(account_id) = locked_owner else {
+                    tx.commit().await?;
+                    return Ok(SignInOutcome::Rejected(ChallengeRejection::NoAccount));
+                };
+                account_id
+            }
+        };
         let disabled: bool =
             sqlx::query_scalar("SELECT disabled_at IS NOT NULL FROM accounts WHERE id = $1")
                 .bind(account_id)
@@ -365,22 +406,35 @@ impl AccountStore {
             tx.commit().await?;
             return Ok(SignInOutcome::Rejected(ChallengeRejection::AccountDisabled));
         }
-        let session = self.issue_session(&mut tx, account_id).await?;
+        let session = self.issue_session(&mut tx, account_id, purpose).await?;
         tx.commit().await?;
         Ok(SignInOutcome::Authenticated(session))
     }
 
-    /// The session a credential names, if it is active now. An expired, revoked or disabled
-    /// session is reported with its reason; nothing is changed.
+    /// The Product session a credential names, if it is active now.
     pub async fn verify(
         &self,
         credential: &str,
     ) -> Result<Result<ActiveSession, CredentialRejection>, StoreError> {
+        self.verify_for(credential, SessionPurpose::Product).await
+    }
+
+    /// The session a credential names, if it is active now *for `expected`*. A credential of
+    /// another purpose is `wrong_purpose` before storage is read; an expired, revoked or disabled
+    /// session is reported with its reason; nothing is changed.
+    pub async fn verify_for(
+        &self,
+        credential: &str,
+        expected: SessionPurpose,
+    ) -> Result<Result<ActiveSession, CredentialRejection>, StoreError> {
         let Some(credential) = SessionCredential::parse(credential) else {
             return Ok(Err(CredentialRejection::Unknown));
         };
+        if credential.purpose() != expected {
+            return Ok(Err(CredentialRejection::WrongPurpose));
+        }
         let row = sqlx::query(
-            "SELECT s.id, s.account_id, s.created_at, s.expires_at,
+            "SELECT s.id, s.account_id, s.created_at, s.expires_at, s.purpose,
                     s.revoked_at IS NOT NULL AS revoked, s.expires_at <= now() AS expired,
                     a.disabled_at IS NOT NULL AS disabled
                FROM sessions s JOIN accounts a ON a.id = s.account_id
@@ -392,6 +446,11 @@ impl AccountStore {
         let Some(row) = row else {
             return Ok(Err(CredentialRejection::Unknown));
         };
+        // The hash domain already separates purposes; a stored row disagreeing with its own
+        // credential is not a session this authority issued.
+        if row.try_get::<&str, _>("purpose")? != expected.as_str() {
+            return Ok(Err(CredentialRejection::Unknown));
+        }
         // Disabled first: disabling also revokes, but the account state is the authority.
         if row.try_get::<bool, _>("disabled")? {
             return Ok(Err(CredentialRejection::AccountDisabled));
@@ -407,20 +466,33 @@ impl AccountStore {
             account_id: row.try_get("account_id")?,
             authenticated_at: row.try_get("created_at")?,
             expires_at: row.try_get("expires_at")?,
+            purpose: expected,
         }))
     }
 
-    /// Logout. `true` only when an active session was revoked by this call.
+    /// Logout of a Product session.
     pub async fn revoke(&self, credential: &str) -> Result<bool, StoreError> {
-        let Some(credential) = SessionCredential::parse(credential) else {
+        self.revoke_for(credential, SessionPurpose::Product).await
+    }
+
+    /// Logout of exactly the active session named by the credential at this surface.
+    pub async fn revoke_for(
+        &self,
+        credential: &str,
+        purpose: SessionPurpose,
+    ) -> Result<bool, StoreError> {
+        let Some(credential) = SessionCredential::parse(credential)
+            .filter(|credential| credential.purpose() == purpose)
+        else {
             return Ok(false);
         };
         let revoked: Option<Uuid> = sqlx::query_scalar(
             "UPDATE sessions SET revoked_at = now(), revoked_reason = 'logout'
-              WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > now()
+              WHERE token_hash = $1 AND purpose = $2 AND revoked_at IS NULL AND expires_at > now()
              RETURNING id",
         )
         .bind(credential.hash().as_slice())
+        .bind(purpose.as_str())
         .fetch_optional(&self.pool)
         .await?;
         Ok(revoked.is_some())
@@ -696,20 +768,31 @@ impl AccountStore {
         &self,
         tx: &mut Transaction<'_, Postgres>,
         account_id: Uuid,
+        purpose: SessionPurpose,
     ) -> Result<NewSession, StoreError> {
-        let credential = SessionCredential::generate()?;
+        let credential = SessionCredential::generate(purpose)?;
         let session_id = Uuid::now_v7();
-        let row = sqlx::query(
-            "INSERT INTO sessions (id, account_id, token_hash, expires_at)
-             VALUES ($1, $2, $3, now() + make_interval(secs => $4))
-             RETURNING created_at, expires_at",
-        )
-        .bind(session_id)
-        .bind(account_id)
-        .bind(credential.hash().as_slice())
-        .bind(self.policy.session_ttl.as_seconds_f64())
-        .fetch_one(&mut **tx)
-        .await?;
+        // A Product row takes the column default, exactly as every binary before #744 wrote it,
+        // so issuing Product sessions does not depend on the purpose migration having run.
+        let insert = match purpose {
+            SessionPurpose::Product => {
+                "INSERT INTO sessions (id, account_id, token_hash, expires_at)
+                 VALUES ($1, $2, $3, now() + make_interval(secs => $4))
+                 RETURNING created_at, expires_at"
+            }
+            SessionPurpose::Staff => {
+                "INSERT INTO sessions (id, account_id, token_hash, expires_at, purpose)
+                 VALUES ($1, $2, $3, now() + make_interval(secs => $4), 'staff')
+                 RETURNING created_at, expires_at"
+            }
+        };
+        let row = sqlx::query(insert)
+            .bind(session_id)
+            .bind(account_id)
+            .bind(credential.hash().as_slice())
+            .bind(self.policy.session_ttl.as_seconds_f64())
+            .fetch_one(&mut **tx)
+            .await?;
         Ok(NewSession {
             session_id,
             account_id,
@@ -839,6 +922,20 @@ pub async fn disable_account(pool: &PgPool, account: Uuid) -> Result<AccountChan
     };
     tx.commit().await?;
     Ok(change)
+}
+
+/// Operator command `vink-identity sessions revoke <purpose>`: closes every open session of one
+/// purpose (`purpose_retired`) in one statement, e.g. before an App/Identity rollback that must
+/// not see Staff sessions, or after a restore. Returns how many were closed; idempotent.
+pub async fn revoke_purpose(pool: &PgPool, purpose: SessionPurpose) -> Result<u64, StoreError> {
+    let revoked = sqlx::query(
+        "UPDATE sessions SET revoked_at = clock_timestamp(), revoked_reason = 'purpose_retired'
+          WHERE purpose = $1 AND revoked_at IS NULL",
+    )
+    .bind(purpose.as_str())
+    .execute(pool)
+    .await?;
+    Ok(revoked.rows_affected())
 }
 
 pub async fn enable_account(pool: &PgPool, account: Uuid) -> Result<AccountChange, StoreError> {

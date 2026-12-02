@@ -18,7 +18,7 @@
 //!
 //! | Level | Modules | Role |
 //! | --- | --- | --- |
-//! | 0 | `email_code`, `password`, `persistence` | Pure credential policy, migrator and pools |
+//! | 0 | `email_code`, `password`, `persistence` | Pure credential policy (incl. session purpose), migrator and pools |
 //! | 1 | `contract`, `mail` | Wire types; mail transports |
 //! | 2 | `outcome`, `delivery`, `config` | Use-case outcomes; outbox and worker; configuration |
 //! | 3 | `accounts` | Transactions over the Identity database |
@@ -52,7 +52,7 @@ mod levels {
         ("email_code", &[]),
         ("password", &[]),
         ("persistence", &[]),
-        ("contract", &["password"]),
+        ("contract", &["email_code", "password"]),
         ("mail", &["email_code"]),
         ("outcome", &["contract", "email_code"]),
         ("delivery", &["email_code", "mail"]),

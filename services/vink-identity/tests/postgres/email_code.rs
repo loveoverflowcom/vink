@@ -442,7 +442,10 @@ async fn expired_sessions_are_rejected_and_cannot_be_revoked_back_to_life(pool: 
     assert_eq!(h.verify(&session).await, Err(CredentialRejection::Expired));
     assert!(!h.store.revoke(&session.credential.encode()).await.unwrap());
     // A forged credential of the right shape is unknown.
-    let forged = vink_identity::email_code::SessionCredential::generate().unwrap();
+    let forged = vink_identity::email_code::SessionCredential::generate(
+        vink_identity::contract::SessionPurpose::Product,
+    )
+    .unwrap();
     assert_eq!(
         h.store.verify(&forged.encode()).await.unwrap(),
         Err(CredentialRejection::Unknown)

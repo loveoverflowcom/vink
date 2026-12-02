@@ -25,8 +25,8 @@ use std::sync::Arc;
 use axum::http::header;
 use axum::http::request::Parts;
 
-pub use client::IdentityClient;
 use client::{CallError, Verification};
+pub use client::{IdentityClient, SessionPurpose};
 
 use crate::application::Vink;
 use crate::application::ports::{BoundPrincipal, PrincipalStore};
@@ -37,6 +37,61 @@ use crate::domain::principal::{Standing, SubjectKey};
 /// The Web session cookie. `__Host-` forces `Secure`, `Path=/` and no `Domain`, so neither a
 /// subdomain nor plain HTTP can plant or read it; `HttpOnly` keeps it from page scripts.
 pub const SESSION_COOKIE: &str = "__Host-vink_session";
+
+/// The Staff session cookie (#744): its own name on its own host (`VINK_STAFF_ORIGIN`), the same
+/// `__Host-` guarantees, and `SameSite=Strict` because Staff sign-in is a same-origin form, never
+/// a cross-site navigation. It is only ever read by the Staff entrance.
+pub const STAFF_SESSION_COOKIE: &str = "__Host-vink_staff_session";
+
+/// What a request presents at the Staff entrance. The entrance has exactly one caller, the Staff
+/// browser surface, and one method, its cookie; it never falls back to another method.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StaffPresented<'a> {
+    None,
+    Cookie(&'a str),
+    /// A Bearer header, Cookie plus Bearer, or two Staff cookies: refused as a whole.
+    Ambiguous,
+}
+
+/// The Staff credential of a request: exactly one `__Host-vink_staff_session` cookie and no
+/// `Authorization` header. Product credentials are not read here.
+pub fn presented_staff_credential(parts: &Parts) -> StaffPresented<'_> {
+    if parts.headers.contains_key(header::AUTHORIZATION) {
+        return StaffPresented::Ambiguous;
+    }
+    let mut found = None;
+    for header in parts.headers.get_all(header::COOKIE) {
+        let Ok(text) = header.to_str() else { continue };
+        for pair in text.split(';') {
+            if let Some((name, value)) = pair.trim().split_once('=')
+                && name == STAFF_SESSION_COOKIE
+            {
+                if found.is_some() {
+                    return StaffPresented::Ambiguous;
+                }
+                found = Some(value);
+            }
+        }
+    }
+    match found {
+        None => StaffPresented::None,
+        Some(token) if acceptable(token) => StaffPresented::Cookie(token),
+        Some(_) => StaffPresented::Ambiguous,
+    }
+}
+
+/// Identity's answer for a Staff credential: the subject of an active Staff-purpose session,
+/// or why there is none. It is authentication only; the App then checks binding, standing and
+/// the admin seat on every request.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum StaffCredential {
+    Subject(SubjectKey),
+    /// Unknown, expired, revoked, disabled, or of another purpose.
+    Rejected,
+    /// Identity could not decide, or did not confirm the Staff purpose.
+    Unavailable,
+}
+pub type StaffFuture<'a> = Pin<Box<dyn Future<Output = StaffCredential> + Send + 'a>>;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Resolution {
@@ -90,6 +145,13 @@ pub trait IdentityResolver: Send + Sync + 'static {
                 _ => CommitCredential::Rejected,
             }
         })
+    }
+
+    /// Verifies a credential presented at the Staff entrance (#744). Only the Identity-backed
+    /// resolver can: every other resolver rejects it.
+    fn verify_staff<'a>(&'a self, credential: &'a str) -> StaffFuture<'a> {
+        let _ = credential;
+        Box::pin(std::future::ready(StaffCredential::Rejected))
     }
 
     /// Diagnostic host hint only. Production resolvers never expose a marker. It grants
@@ -239,6 +301,36 @@ pub fn presented_credential(parts: &Parts) -> Option<&str> {
 }
 
 impl IdentityResolver for IdentityService {
+    fn verify_staff<'a>(&'a self, credential: &'a str) -> StaffFuture<'a> {
+        Box::pin(async move {
+            match self
+                .client
+                .verify_for(credential, SessionPurpose::Staff)
+                .await
+            {
+                Ok(Verification::Authenticated { authority, subject }) => {
+                    match SubjectKey::new(&authority, &subject) {
+                        Some(subject) => StaffCredential::Subject(subject),
+                        None => {
+                            tracing::warn!("identity answered a subject outside the contract");
+                            StaffCredential::Unavailable
+                        }
+                    }
+                }
+                Ok(Verification::Rejected) | Err(CallError::NoAuthority) => {
+                    StaffCredential::Rejected
+                }
+                Err(CallError::Unavailable(failure)) => {
+                    tracing::warn!(
+                        reason = failure.label(),
+                        "identity could not decide a staff credential"
+                    );
+                    StaffCredential::Unavailable
+                }
+            }
+        })
+    }
+
     fn verify_for_commit<'a>(
         &'a self,
         parts: &'a Parts,
@@ -418,6 +510,78 @@ mod tests {
             ("cookie", "__Host-vink_session=vink_s1_abc"),
         ]);
         assert_eq!(presented_credential(&both), None);
+    }
+
+    /// #744 AC-09: the Staff entrance reads one Staff cookie and nothing else; Bearer, Cookie
+    /// plus Bearer and duplicates are refused as a whole, and Product credentials are invisible.
+    #[test]
+    fn the_staff_entrance_reads_exactly_one_staff_cookie() {
+        let with = |headers: &[(&str, &str)]| {
+            let mut builder = Request::builder();
+            for (name, value) in headers {
+                builder = builder.header(*name, *value);
+            }
+            builder.body(()).unwrap().into_parts().0
+        };
+        assert_eq!(presented_staff_credential(&parts()), StaffPresented::None);
+        assert_eq!(
+            presented_staff_credential(&with(&[(
+                "cookie",
+                "theme=dark; __Host-vink_staff_session=vink_t1_abc"
+            )])),
+            StaffPresented::Cookie("vink_t1_abc")
+        );
+        // A Product session is not a Staff credential, whatever it holds.
+        assert_eq!(
+            presented_staff_credential(&with(&[("cookie", "__Host-vink_session=vink_t1_abc")])),
+            StaffPresented::None
+        );
+        for headers in [
+            &[("authorization", "Bearer vink_t1_abc")][..],
+            &[
+                ("authorization", "Bearer vink_t1_abc"),
+                ("cookie", "__Host-vink_staff_session=vink_t1_abc"),
+            ][..],
+            &[(
+                "cookie",
+                "__Host-vink_staff_session=a; __Host-vink_staff_session=b",
+            )][..],
+            &[
+                ("cookie", "__Host-vink_staff_session=a"),
+                ("cookie", "__Host-vink_staff_session=b"),
+            ][..],
+            &[("cookie", "__Host-vink_staff_session=")][..],
+            &[("cookie", "__Host-vink_staff_session=a b")][..],
+        ] {
+            assert_eq!(
+                presented_staff_credential(&with(headers)),
+                StaffPresented::Ambiguous,
+                "{headers:?}"
+            );
+        }
+        // And the Product reader never reads the Staff cookie.
+        assert_eq!(
+            presented_credential(&with(&[(
+                "cookie",
+                "__Host-vink_staff_session=vink_t1_abc"
+            )])),
+            None
+        );
+    }
+
+    #[tokio::test]
+    async fn only_the_identity_backed_resolver_verifies_staff_credentials() {
+        let id = PrincipalId::parse("22222222-2222-4222-8222-222222222222").unwrap();
+        assert_eq!(
+            NoAuthority.verify_staff("vink_t1_abc").await,
+            StaffCredential::Rejected
+        );
+        assert_eq!(
+            LocalFixture { principal: id }
+                .verify_staff("vink_t1_abc")
+                .await,
+            StaffCredential::Rejected
+        );
     }
 
     /// Every directory answer × standing: only an active binding acts (exhaustive over the

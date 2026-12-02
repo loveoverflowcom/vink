@@ -23,7 +23,9 @@ Describe the intended experience, caller or API usage first, including an import
 case. Turn vague feedback into an observable problem before accepting its suggested fix.
 For an API or library seam, a short proposed usage example or contract sketch can reveal the
 design more clearly than a long component list; label it proposed and use the existing owner.
-Do not publish invented endpoints as an implemented contract.
+Do not publish invented endpoints as an implemented contract. For a new credential, surface or
+privileged caller, follow the worked sequence in [caller-first contract](references/caller-first-contract.md):
+caller and refused case → contract → owner and check → smallest implementation.
 
 Identify the few decisions this task actually needs: content ownership, commit boundary,
 browser/server separation, identity source, recovery, or operational cost. Record assumptions

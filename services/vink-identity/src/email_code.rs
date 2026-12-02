@@ -22,13 +22,44 @@ use time::Duration;
 use unicode_normalization::UnicodeNormalization;
 use uuid::Uuid;
 
+use serde::{Deserialize, Serialize};
+
 /// The authority identifier in every subject this service issues. It names the native account
 /// system, not a factor: a later passkey or password on the same account keeps the same subject.
 pub(crate) const AUTHORITY: &str = "vink-identity";
 
+/// The one surface a session is issued for (#744). Fixed at issuance, stored with the session
+/// and encoded in the credential's prefix and hash domain, so a credential is never valid for
+/// another purpose and a verifier that predates purposes cannot match a `staff` credential.
+/// It names an entrance, never a role: who may act there is the App's decision on every request.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SessionPurpose {
+    /// The product surface, also the default when the v1 caller omits the purpose.
+    #[default]
+    Product,
+    /// Platform administration (the Staff entrance).
+    Staff,
+}
+
+impl SessionPurpose {
+    pub const ALL: [Self; 2] = [Self::Product, Self::Staff];
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Product => "product",
+            Self::Staff => "staff",
+        }
+    }
+}
+
 const SECRET_BYTES: usize = 32;
 const CODE_DIGITS: usize = 6;
 const SESSION_PREFIX: &str = "vink_s1_";
+/// Staff credentials (#744) carry another prefix *and* hash domain: a verifier written before
+/// purposes existed strips only `vink_s1_`, and even a `vink_s1_` + staff secret forgery hashes
+/// into the product domain, which matches no stored staff row.
+const STAFF_SESSION_PREFIX: &str = "vink_t1_";
 const CHALLENGE_PREFIX: &str = "vink_c1.";
 
 /// Limits of the spike. Values follow the cited guidance where one exists (NIST SP 800-63B-4:
@@ -233,37 +264,66 @@ impl fmt::Debug for ChallengeHandle {
     }
 }
 
-/// An opaque session credential: 256 random bits. Only its hash is stored; the value exists in
-/// the response that issues it and in the client's HttpOnly cookie or secure storage.
+/// An opaque session credential: 256 random bits for one [`SessionPurpose`]. Only its hash is
+/// stored; the value exists in the response that issues it and in the client's HttpOnly cookie or
+/// secure storage.
 #[derive(Clone, PartialEq, Eq)]
-pub struct SessionCredential([u8; SECRET_BYTES]);
+pub struct SessionCredential {
+    purpose: SessionPurpose,
+    secret: [u8; SECRET_BYTES],
+}
 
 impl SessionCredential {
-    pub fn generate() -> Result<Self, RandomUnavailable> {
-        let mut bytes = [0; SECRET_BYTES];
-        random(&mut bytes)?;
-        Ok(Self(bytes))
+    pub fn generate(purpose: SessionPurpose) -> Result<Self, RandomUnavailable> {
+        let mut secret = [0; SECRET_BYTES];
+        random(&mut secret)?;
+        Ok(Self { purpose, secret })
     }
 
-    /// `vink_s1_<base64url>`; any other string is not a credential this authority issued.
+    const fn prefix(purpose: SessionPurpose) -> &'static str {
+        match purpose {
+            SessionPurpose::Product => SESSION_PREFIX,
+            SessionPurpose::Staff => STAFF_SESSION_PREFIX,
+        }
+    }
+
+    /// `vink_s1_<base64url>` (product) or `vink_t1_<base64url>` (staff); any other string is not
+    /// a credential this authority issued.
     pub fn parse(raw: &str) -> Option<Self> {
-        let bytes = URL_SAFE_NO_PAD
-            .decode(raw.strip_prefix(SESSION_PREFIX)?)
-            .ok()?;
-        Some(Self(bytes.try_into().ok()?))
+        SessionPurpose::ALL.into_iter().find_map(|purpose| {
+            let bytes = URL_SAFE_NO_PAD
+                .decode(raw.strip_prefix(Self::prefix(purpose))?)
+                .ok()?;
+            Some(Self {
+                purpose,
+                secret: bytes.try_into().ok()?,
+            })
+        })
+    }
+
+    pub const fn purpose(&self) -> SessionPurpose {
+        self.purpose
     }
 
     /// The value handed to the caller exactly once.
     pub fn encode(&self) -> String {
-        format!("{SESSION_PREFIX}{}", URL_SAFE_NO_PAD.encode(self.0))
+        format!(
+            "{}{}",
+            Self::prefix(self.purpose),
+            URL_SAFE_NO_PAD.encode(self.secret)
+        )
     }
 
     /// Lookup key in `sessions.token_hash`. The input has 256 bits of entropy, so an unsalted
-    /// hash is not guessable; it keeps a database leak from yielding usable credentials.
+    /// hash is not guessable; it keeps a database leak from yielding usable credentials. The
+    /// domain separates purposes: the product domain is the one every earlier binary uses.
     pub fn hash(&self) -> [u8; 32] {
         let mut hasher = Sha256::new();
-        hasher.update(b"vink-identity/session/v1\0");
-        hasher.update(self.0);
+        hasher.update(match self.purpose {
+            SessionPurpose::Product => b"vink-identity/session/v1\0".as_slice(),
+            SessionPurpose::Staff => b"vink-identity/staff-session/v1\0".as_slice(),
+        });
+        hasher.update(self.secret);
         hasher.finalize().into()
     }
 }
@@ -399,14 +459,16 @@ mod tests {
 
     #[test]
     fn session_credentials_are_opaque_and_hashed() {
-        let credential = SessionCredential::generate().unwrap();
+        let credential = SessionCredential::generate(SessionPurpose::Product).unwrap();
         let encoded = credential.encode();
         assert!(encoded.starts_with("vink_s1_"));
         assert_eq!(encoded.len(), "vink_s1_".len() + 43);
         assert_eq!(SessionCredential::parse(&encoded), Some(credential.clone()));
         assert_ne!(
             credential.hash(),
-            SessionCredential::generate().unwrap().hash()
+            SessionCredential::generate(SessionPurpose::Product)
+                .unwrap()
+                .hash()
         );
         assert!(!format!("{credential:?}").contains(&encoded[8..]));
         for bad in [
@@ -418,6 +480,39 @@ mod tests {
         ] {
             assert_eq!(SessionCredential::parse(bad), None, "{bad:?}");
         }
+    }
+
+    /// #744 AC-11: the purpose is part of the credential. A legacy verifier strips only
+    /// `vink_s1_` and hashes in the product domain, so neither the staff credential nor a
+    /// prefix-swapped forgery of it can match the stored staff hash.
+    #[test]
+    fn staff_credentials_have_their_own_prefix_and_hash_domain() {
+        let staff = SessionCredential::generate(SessionPurpose::Staff).unwrap();
+        let encoded = staff.encode();
+        assert!(encoded.starts_with("vink_t1_"));
+        assert_eq!(encoded.len(), "vink_t1_".len() + 43);
+        let parsed = SessionCredential::parse(&encoded).unwrap();
+        assert_eq!(parsed.purpose(), SessionPurpose::Staff);
+        assert_eq!(parsed.hash(), staff.hash());
+        let swapped = SessionCredential::parse(&encoded.replacen("vink_t1_", "vink_s1_", 1))
+            .expect("same secret, product prefix");
+        assert_eq!(swapped.purpose(), SessionPurpose::Product);
+        assert_ne!(swapped.hash(), staff.hash());
+        let legacy_hash = |secret: &str| -> [u8; 32] {
+            let bytes = URL_SAFE_NO_PAD.decode(secret).unwrap();
+            let mut hasher = Sha256::new();
+            hasher.update(b"vink-identity/session/v1\0");
+            hasher.update(bytes);
+            hasher.finalize().into()
+        };
+        assert!(encoded.strip_prefix("vink_s1_").is_none());
+        assert_ne!(legacy_hash(&encoded["vink_t1_".len()..]), staff.hash());
+        assert_eq!(
+            legacy_hash(&swapped.encode()["vink_s1_".len()..]),
+            swapped.hash(),
+            "product hashing is unchanged for every session issued before #744"
+        );
+        assert!(!format!("{staff:?}").contains(&encoded[8..]));
     }
 
     /// Every reachable state × answer within the attempt bound (a finite exhaustive check).

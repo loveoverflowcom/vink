@@ -37,6 +37,7 @@ use leptos::config::LeptosOptions;
 use sha2::{Digest, Sha256};
 use tower_http::trace::TraceLayer;
 
+pub use auth::staff::{StaffAdmin, StaffEntrance};
 pub use auth::{AdmitFuture, SignInLimiter};
 pub use error::ApiError;
 
@@ -123,6 +124,8 @@ pub struct AppState {
     pub require_restricted_role: bool,
     readiness_pool: Option<sqlx::PgPool>,
     pub public_origin: Arc<str>,
+    /// The Staff entrance (#744, `VINK_STAFF_ORIGIN`); `None` serves no Staff route.
+    pub staff: Option<StaffEntrance>,
     #[cfg(feature = "legacy-ssr")]
     pub leptos: LeptosOptions,
     /// The Notification Service inbox (#348); `None` answers `503 dependency_unavailable`.
@@ -175,6 +178,7 @@ impl AppState {
             require_restricted_role: false,
             readiness_pool: None,
             public_origin: Arc::from(public_origin),
+            staff: None,
             #[cfg(feature = "legacy-ssr")]
             leptos,
             notifications: None,
@@ -194,6 +198,11 @@ impl AppState {
         inbox: Option<Arc<dyn crate::notification_inbox::NotificationInbox>>,
     ) -> Self {
         self.notifications = inbox;
+        self
+    }
+
+    pub fn with_staff(mut self, staff: Option<StaffEntrance>) -> Self {
+        self.staff = staff;
         self
     }
 
@@ -877,6 +886,8 @@ mod identity_tests {
     static REVOKED: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
     /// Revocations of tests that must not race the exact assertions on [`REVOKED`].
     static REPLACED: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+    /// Staff revocations (#744), apart from the Product assertions.
+    static STAFF_REVOKED: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
 
     async fn fake_challenge(axum::Json(body): axum::Json<Value>) -> axum::response::Response {
         use axum::response::IntoResponse;
@@ -910,6 +921,25 @@ mod identity_tests {
         let rejected = |reason: &str| {
             axum::Json(json!({ "outcome": "rejected", "reason": reason })).into_response()
         };
+        if let Some(purpose) = body.get("purpose") {
+            assert_eq!(purpose, "staff", "only Staff sends a purpose");
+            if subject == "no-account" {
+                return rejected("no_account");
+            }
+            let echo = (subject != "no-echo").then_some("staff");
+            return axum::Json(json!({
+                "outcome": "authenticated",
+                "subject": { "authority": "vink-identity", "id": subject },
+                "authenticated_at": "2026-11-07T10:01:00Z",
+                "session": {
+                    "id": "s",
+                    "credential": format!("vink_t1_for-{subject}"),
+                    "expires_at": "2099-01-01T00:00:00Z",
+                    "purpose": echo
+                }
+            }))
+            .into_response();
+        }
         match body["code"].as_str().unwrap_or_default() {
             "000000" => rejected("invalid_code"),
             "111111" => rejected("challenge_closed"),
@@ -941,8 +971,16 @@ mod identity_tests {
             )
                 .into_response();
         }
+        let staff = body
+            .get("purpose")
+            .is_some_and(|purpose| purpose == "staff");
+        if credential.starts_with("vink_t1_") != staff {
+            return axum::Json(json!({ "revoked": false })).into_response();
+        }
         if credential.starts_with("vink_s1_isolated-") {
             REPLACED.lock().unwrap().push(credential);
+        } else if credential.starts_with("vink_t1_") {
+            STAFF_REVOKED.lock().unwrap().push(credential);
         } else {
             REVOKED.lock().unwrap().push(credential);
         }
@@ -959,7 +997,38 @@ mod identity_tests {
             )
                 .into_response()
         };
-        match body["credential"].as_str().unwrap_or_default() {
+        let credential = body["credential"].as_str().unwrap_or_default();
+        match body.get("purpose") {
+            // Product keeps the pre-#744 wire: no purpose field (AC-10).
+            None => {
+                if credential.starts_with("vink_t1_") {
+                    return axum::Json(json!({ "outcome": "rejected", "reason": "wrong_purpose" }))
+                        .into_response();
+                }
+            }
+            Some(purpose) => {
+                assert_eq!(purpose, "staff", "only Staff sends a purpose");
+                let staff = |subject: &str, echo: Option<&str>| {
+                    let mut answer = authenticated(subject);
+                    answer["session"]["purpose"] = json!(echo);
+                    axum::Json(answer).into_response()
+                };
+                return match credential {
+                    "staff-bound" => staff("bound-subject", Some("staff")),
+                    "staff-suspended" => staff("suspended-subject", Some("staff")),
+                    "staff-unbound" => staff("someone-new", Some("staff")),
+                    "staff-directory-down" => staff("directory-down", Some("staff")),
+                    "staff-no-echo" => staff("bound-subject", None),
+                    "staff-product-echo" => staff("bound-subject", Some("product")),
+                    // A pre-#744 provider rejects the unknown request field.
+                    "staff-old-identity" => error(400, "malformed_request"),
+                    "unavailable" => error(503, "dependency_unavailable"),
+                    _ => axum::Json(json!({ "outcome": "rejected", "reason": "wrong_purpose" }))
+                        .into_response(),
+                };
+            }
+        }
+        match credential {
             "rejected" => axum::Json(json!({ "outcome": "rejected" })).into_response(),
             "revoked" => {
                 axum::Json(json!({ "outcome": "rejected", "reason": "revoked" })).into_response()
@@ -1952,5 +2021,365 @@ mod identity_tests {
             assert_eq!(got, StatusCode::SERVICE_UNAVAILABLE, "{path}: {body}");
             assert_eq!(headers[header::CACHE_CONTROL], "no-store", "{path}");
         }
+    }
+
+    // ---- #744 Staff entrance ----------------------------------------------------------------
+
+    const STAFF_ORIGIN: &str = "http://localhost:3001";
+    const STAFF: (&str, &str) = ("origin", STAFF_ORIGIN);
+    const STAFF_SESSION: &str = "/api/v1/staff/auth/session";
+
+    fn staff_app(fake: &Fake, sign_in_enabled: bool) -> Router {
+        let client =
+            IdentityClient::with_timeout(fake.socket.clone(), fake.uid, Duration::from_millis(400));
+        with_peer(
+            state(&fake.socket, fake.uid).with_staff(Some(StaffEntrance::new(
+                STAFF_ORIGIN,
+                client,
+                sign_in_enabled,
+            ))),
+            SocketAddr::from(PEER),
+        )
+    }
+
+    fn staff_cookie(credential: &str) -> String {
+        format!("__Host-vink_staff_session={credential}")
+    }
+
+    #[tokio::test]
+    async fn staff_routes_exist_only_when_the_staff_origin_is_configured() {
+        let fake = fake_identity("staff-closed").await;
+        let closed = app(&fake.socket, fake.uid);
+        for (method, path) in [
+            ("GET", STAFF_SESSION),
+            ("DELETE", STAFF_SESSION),
+            ("POST", "/api/v1/staff/auth/login"),
+            ("POST", "/api/v1/staff/auth/sign-in/challenges"),
+            ("POST", "/api/v1/staff/auth/sign-in/complete"),
+        ] {
+            // No route: the API fallback answers (with the Product origin, so the Product
+            // origin seam lets unsafe methods reach it).
+            let (got, _, _) = call(&closed, method, path, &[ORIGIN], Some("{}")).await;
+            assert_eq!(got, StatusCode::NOT_FOUND, "{method} {path}");
+        }
+        let open = staff_app(&fake, true);
+        let (got, headers, body) = call(&open, "GET", STAFF_SESSION, &[], None).await;
+        assert_eq!(got, StatusCode::OK);
+        assert_eq!(headers[header::CACHE_CONTROL], "no-store");
+        assert_eq!(body, r#"{"state":"anonymous"}"#);
+        // Guest public reads are untouched by the Staff entrance.
+        let (got, _, _) = call(&open, "GET", "/api/v1/auth/session", &[], None).await;
+        assert_eq!(got, StatusCode::OK);
+    }
+
+    #[tokio::test]
+    async fn every_surface_accepts_writes_only_from_its_own_origin() {
+        let fake = fake_identity("staff-origin").await;
+        let router = staff_app(&fake, true);
+        let login = r#"{"username":"admin","password":"long enough password"}"#;
+        for headers in [
+            &[ORIGIN][..],
+            &[][..],
+            &[("origin", "https://evil.example")][..],
+            &[STAFF, ORIGIN][..],
+        ] {
+            let (got, _, _) = call(
+                &router,
+                "POST",
+                "/api/v1/staff/auth/login",
+                headers,
+                Some(login),
+            )
+            .await;
+            assert_eq!(got, StatusCode::FORBIDDEN, "{headers:?}");
+            let (got, _, _) = call(&router, "DELETE", STAFF_SESSION, headers, None).await;
+            assert_eq!(got, StatusCode::FORBIDDEN, "{headers:?}");
+        }
+        // A read that names a foreign origin is refused too; one without Origin is not.
+        let (got, _, _) = call(&router, "GET", STAFF_SESSION, &[ORIGIN], None).await;
+        assert_eq!(got, StatusCode::FORBIDDEN);
+        // The Product surface refuses the Staff origin.
+        let (got, _, _) = call(&router, "DELETE", "/api/v1/auth/session", &[STAFF], None).await;
+        assert_eq!(got, StatusCode::FORBIDDEN);
+    }
+
+    #[tokio::test]
+    async fn the_staff_gate_accepts_one_staff_cookie_and_nothing_else() {
+        let fake = fake_identity("staff-carrier").await;
+        let router = staff_app(&fake, true);
+        let two = format!(
+            "{}; {}",
+            staff_cookie("staff-bound"),
+            staff_cookie("staff-bound")
+        );
+        let mixed = staff_cookie("staff-suspended");
+        for headers in [
+            vec![("authorization", "Bearer staff-bound")],
+            vec![
+                ("authorization", "Bearer staff-bound"),
+                ("cookie", mixed.as_str()),
+            ],
+            vec![("cookie", two.as_str())],
+        ] {
+            let (got, _, body) = call(&router, "GET", STAFF_SESSION, &headers, None).await;
+            assert_eq!(got, StatusCode::UNPROCESSABLE_ENTITY, "{headers:?}");
+            assert!(body.contains(r#""field":"session""#), "{body}");
+            let mut write = headers.clone();
+            write.push(STAFF);
+            let (got, _, _) = call(&router, "DELETE", STAFF_SESSION, &write, None).await;
+            assert_eq!(got, StatusCode::UNPROCESSABLE_ENTITY, "{headers:?}");
+            let (got, _, _) = call(
+                &router,
+                "POST",
+                "/api/v1/staff/auth/sign-in/complete",
+                &write,
+                Some(r#"{"code":"123456"}"#),
+            )
+            .await;
+            assert_eq!(got, StatusCode::UNPROCESSABLE_ENTITY, "{headers:?}");
+        }
+        // A Product cookie is not a Staff credential, whatever it holds.
+        let (got, _, body) = call(
+            &router,
+            "GET",
+            STAFF_SESSION,
+            &[("cookie", "__Host-vink_session=bound")],
+            None,
+        )
+        .await;
+        assert_eq!(
+            (got, body.as_str()),
+            (StatusCode::OK, r#"{"state":"anonymous"}"#)
+        );
+    }
+
+    #[tokio::test]
+    async fn staff_admission_follows_identity_and_app_state_now() {
+        let fake = fake_identity("staff-admission").await;
+        let router = staff_app(&fake, true);
+        for (credential, status, body) in [
+            ("rejected", StatusCode::OK, r#"{"state":"anonymous"}"#),
+            (
+                "vink_s1_product",
+                StatusCode::OK,
+                r#"{"state":"anonymous"}"#,
+            ),
+            (
+                "staff-suspended",
+                StatusCode::OK,
+                r#"{"state":"ineligible"}"#,
+            ),
+            ("staff-unbound", StatusCode::OK, r#"{"state":"ineligible"}"#),
+        ] {
+            let cookie = staff_cookie(credential);
+            let (got, _, text) =
+                call(&router, "GET", STAFF_SESSION, &[("cookie", &cookie)], None).await;
+            assert_eq!((got, text.as_str()), (status, body), "{credential}");
+        }
+        // Dependency failures are not refusals: Identity down, an Identity that does not echo the
+        // purpose (an older build), the App directory down, or the admin-seat read down (this
+        // harness has no database) all answer 503 and never `active`.
+        for credential in [
+            "unavailable",
+            "staff-no-echo",
+            "staff-product-echo",
+            "staff-old-identity",
+            "staff-directory-down",
+            "staff-bound",
+        ] {
+            let cookie = staff_cookie(credential);
+            let (got, _, body) =
+                call(&router, "GET", STAFF_SESSION, &[("cookie", &cookie)], None).await;
+            assert_eq!(got, StatusCode::SERVICE_UNAVAILABLE, "{credential}: {body}");
+            assert!(
+                body.contains("dependency_unavailable"),
+                "{credential}: {body}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn staff_credentials_never_open_product_routes() {
+        let fake = fake_identity("staff-on-product").await;
+        let router = staff_app(&fake, true);
+        let staff = staff_cookie("staff-bound");
+        let (got, _, body) = call(
+            &router,
+            "GET",
+            "/api/v1/auth/session",
+            &[("authorization", "Bearer vink_t1_staff-credential")],
+            None,
+        )
+        .await;
+        assert_eq!(
+            (got, body.as_str()),
+            (StatusCode::OK, r#"{"state":"anonymous"}"#)
+        );
+        for headers in [
+            vec![("authorization", "Bearer vink_t1_staff-credential")],
+            vec![("cookie", staff.as_str())],
+        ] {
+            let (got, _, _) = call(
+                &router,
+                "GET",
+                "/api/v1/auth/session/account",
+                &headers,
+                None,
+            )
+            .await;
+            assert_eq!(got, StatusCode::UNAUTHORIZED, "{headers:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn staff_sign_in_never_provisions_and_revokes_what_it_does_not_deliver() {
+        let fake = fake_identity("staff-sign-in").await;
+        let router = staff_app(&fake, true);
+        let complete = "/api/v1/staff/auth/sign-in/complete";
+        let code = Some(r#"{"code":"123456"}"#);
+        let (got, headers, _) = call(
+            &router,
+            "POST",
+            "/api/v1/staff/auth/sign-in/challenges",
+            &[STAFF],
+            Some(r#"{"email":"admin@vi-du.vn"}"#),
+        )
+        .await;
+        assert_eq!(got, StatusCode::ACCEPTED);
+        assert_eq!(
+            set_cookies(&headers)[0].split("; Max-Age").next().unwrap(),
+            "__Host-vink_staff_sign_in=vink_c1.handle-for-tests; Path=/; Secure; HttpOnly; \
+             SameSite=Strict"
+        );
+        // No challenge on this host: closed, without calling Identity.
+        let (got, _, _) = call(&router, "POST", complete, &[STAFF], code).await;
+        assert_eq!(got, StatusCode::CONFLICT);
+        // An address without an account: no account, no session.
+        let challenge = |subject: &str| format!("__Host-vink_staff_sign_in={subject}");
+        let (got, headers, body) = call(
+            &router,
+            "POST",
+            complete,
+            &[STAFF, ("cookie", &challenge("no-account"))],
+            code,
+        )
+        .await;
+        assert_eq!(got, StatusCode::FORBIDDEN, "{body}");
+        assert!(body.contains("staff_ineligible"));
+        assert!(
+            set_cookies(&headers)
+                .iter()
+                .all(|c| c.starts_with("__Host-vink_staff_sign_in=;"))
+        );
+        // A suspended principal authenticates but never receives the session.
+        let (got, headers, body) = call(
+            &router,
+            "POST",
+            complete,
+            &[STAFF, ("cookie", &challenge("suspended-subject"))],
+            code,
+        )
+        .await;
+        assert_eq!(got, StatusCode::FORBIDDEN, "{body}");
+        assert!(
+            !set_cookies(&headers)
+                .iter()
+                .any(|c| c.starts_with("__Host-vink_staff_session=vink"))
+        );
+        // Older Identity (no purpose echo): fail closed and revoke what it issued.
+        let (got, _, _) = call(
+            &router,
+            "POST",
+            complete,
+            &[STAFF, ("cookie", &challenge("no-echo"))],
+            code,
+        )
+        .await;
+        assert_eq!(got, StatusCode::SERVICE_UNAVAILABLE);
+        let revoked = STAFF_REVOKED.lock().unwrap().clone();
+        for credential in ["vink_t1_for-suspended-subject", "vink_t1_for-no-echo"] {
+            assert!(revoked.iter().any(|c| c == credential), "{credential}");
+        }
+        // Production default: new Staff sessions closed, logout still works.
+        let closed = staff_app(&fake, false);
+        let (got, _, _) = call(&closed, "POST", complete, &[STAFF], code).await;
+        assert_eq!(got, StatusCode::NOT_IMPLEMENTED);
+        let staff = staff_cookie("vink_t1_logout-me");
+        let (got, _, _) = call(
+            &closed,
+            "DELETE",
+            STAFF_SESSION,
+            &[STAFF, ("cookie", &staff)],
+            None,
+        )
+        .await;
+        assert_eq!(got, StatusCode::NO_CONTENT);
+    }
+
+    #[tokio::test]
+    async fn staff_logout_ends_only_the_staff_session() {
+        let fake = fake_identity("staff-logout").await;
+        let router = staff_app(&fake, true);
+        let both = format!(
+            "{}; __Host-vink_session=vink_s1_keep-me",
+            staff_cookie("vink_t1_bye")
+        );
+        let (got, headers, _) = call(
+            &router,
+            "DELETE",
+            STAFF_SESSION,
+            &[STAFF, ("cookie", &both)],
+            None,
+        )
+        .await;
+        assert_eq!(got, StatusCode::NO_CONTENT);
+        assert_eq!(
+            set_cookies(&headers),
+            ["__Host-vink_staff_session=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0"]
+        );
+        assert!(
+            STAFF_REVOKED
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|c| c == "vink_t1_bye")
+        );
+        assert!(
+            !REVOKED
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|c| c == "vink_s1_keep-me")
+        );
+        // Identity down: the Staff cookie stays so logout can be retried.
+        let staff = staff_cookie("unavailable");
+        let (got, headers, _) = call(
+            &router,
+            "DELETE",
+            STAFF_SESSION,
+            &[STAFF, ("cookie", &staff)],
+            None,
+        )
+        .await;
+        assert_eq!(got, StatusCode::SERVICE_UNAVAILABLE);
+        assert!(set_cookies(&headers).is_empty());
+        // Product logout leaves the Staff cookie alone.
+        let (got, headers, _) = call(
+            &router,
+            "DELETE",
+            "/api/v1/auth/session",
+            &[
+                ORIGIN,
+                ("cookie", "__Host-vink_session=vink_s1_product-bye"),
+            ],
+            None,
+        )
+        .await;
+        assert_eq!(got, StatusCode::NO_CONTENT);
+        assert!(
+            set_cookies(&headers)
+                .iter()
+                .all(|c| !c.contains("vink_staff"))
+        );
     }
 }

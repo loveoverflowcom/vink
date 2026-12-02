@@ -21,9 +21,9 @@ use crate::application::ports::StoreError;
 use crate::domain::document::DocumentData;
 use crate::domain::ids::{CaseId, GrantId, GroupId, PrincipalId, RevisionId, WorkId};
 use crate::domain::moderation::authority::{
-    AdminSeat, AuthorityBasis, DirectoryAudit, DirectoryChange, DirectoryError, DirectoryFacts,
-    GrantFacts, GrantOrigin, GrantScope, GrantSpec, Grantee, GroupFacts, ModerationDirectory,
-    ReviewCapability, ReviewTarget,
+    AdminSeat, AuthorityBasis, AuthorityRefusal, DirectoryAudit, DirectoryChange, DirectoryError,
+    DirectoryFacts, GrantFacts, GrantOrigin, GrantScope, GrantSpec, Grantee, GroupFacts,
+    ModerationDirectory, ReviewCapability, ReviewTarget,
 };
 use crate::domain::moderation::automation::{
     Automation, AutomationError, AutomationMode, AutomationVersion,
@@ -52,6 +52,19 @@ pub(super) async fn load_directory_facts(
     conn: &mut PgConnection,
 ) -> Result<DirectoryFacts, StoreError> {
     load_directory_facts_scoped(conn, None).await
+}
+
+/// #744 Staff admission: whether `actor` holds a live admin seat and is not suspended or deleted,
+/// read now from the actor's own rows (the same policy as every admin-only command, which checks
+/// it again at its own commit). Nothing here is cached.
+pub async fn admin_seat_now(
+    conn: &mut PgConnection,
+    actor: PrincipalId,
+    now: OffsetDateTime,
+) -> Result<Result<AdminSeat, AuthorityRefusal>, StoreError> {
+    Ok(load_queue_directory(conn, actor)
+        .await?
+        .require_admin(actor, now))
 }
 
 pub(super) async fn load_queue_directory(

@@ -157,7 +157,10 @@ async fn cutover_fences_pending_mail_and_preserves_accounts_and_sessions(pool: P
     let migration = tokio::spawn(async move { migrate(&other_pool).await });
     wait_until_blocked(&pool).await;
     tx.commit().await.unwrap();
-    assert_eq!(migration.await.unwrap().unwrap().applied, [20261209000000]);
+    assert_eq!(
+        migration.await.unwrap().unwrap().applied,
+        [20261209000000, 20261210000000]
+    );
     assert!(migrate(&pool).await.unwrap().applied.is_empty());
     assert_eq!(h.worker.run_once().await.unwrap(), 0);
     for _ in 0..2 {

@@ -1,0 +1,551 @@
+//! #744 Product/Staff session isolation, end to end with the real `vink-identity` and `vink-app`
+//! binaries on the provisioned scratch databases: the Staff entrance closed by default and in
+//! production without `VINK_STAFF_SIGN_IN`, one account holding a Product and a Staff session at
+//! once, cross-use refused both ways, independent logout, admin seat removal and re-add,
+//! a grant-only Moderator, App suspension, an Identity outage and restart, the operator's
+//! `sessions revoke staff`, and Identity account disable.
+//!
+//! Like the email-code step this is process/socket/database evidence, not a browser: cookies are
+//! sent by this client exactly as the App set them, and the two origins are only names compared
+//! by the App's origin seams (both are served on one loopback port).
+
+use std::ffi::OsStr;
+use std::os::unix::fs::PermissionsExt;
+
+use super::{Client, Flow, Reply, exchange, operator};
+use crate::identity::{Run, sql};
+
+const STAFF_ORIGIN: &str = "http://staff.localhost";
+const STAFF_COOKIE: &str = "__Host-vink_staff_session";
+const STAFF_CHALLENGE: &str = "__Host-vink_staff_sign_in";
+const SESSION: &str = "/api/v1/staff/auth/session";
+const PASSWORD: &str = "mat-khau-thu-744";
+
+impl Run<'_> {
+    pub(in crate::identity) fn staff_session_end_to_end(&self) -> Result<(), String> {
+        let s = self.scratch;
+        let uid = self.uid()?;
+        let outbox = self.dir.join("staff-outbox");
+        let _ = std::fs::remove_dir_all(&outbox);
+        std::fs::create_dir(&outbox).map_err(|e| e.to_string())?;
+        std::fs::set_permissions(&outbox, std::fs::Permissions::from_mode(0o700))
+            .map_err(|e| e.to_string())?;
+        let authority: [(&str, &OsStr); 2] = [
+            ("VINK_IDENTITY_AUTHORITY", OsStr::new("native")),
+            ("VINK_IDENTITY_LOCAL_OUTBOX", outbox.as_os_str()),
+        ];
+        let identity =
+            self.start_with("staff-identity", &s.identity_runtime, Some(uid), &authority)?;
+        let product = [
+            ("VINK_AUTH_SIGN_IN", "enabled"),
+            ("VINK_TRUSTED_PROXIES", "127.0.0.1"),
+        ];
+
+        // Closed by default: no Staff origin, no Staff route.
+        let (closed, port) =
+            self.start_app_with("staff-app-closed", &s.app_runtime, uid, &product)?;
+        let absent = exchange(port, "GET", SESSION, &[], None);
+        self.stop(closed)?;
+        absent?.expect("no Staff route without VINK_STAFF_ORIGIN", 404, "not_found")?;
+        // Production with an origin but without VINK_STAFF_SIGN_IN: sessions are read, none start.
+        let mut locked_env = product.to_vec();
+        locked_env.push(("VINK_STAFF_ORIGIN", STAFF_ORIGIN));
+        let (locked, port) =
+            self.start_app_with("staff-app-locked", &s.app_runtime, uid, &locked_env)?;
+        let read = exchange(port, "GET", SESSION, &[], None);
+        let start = exchange(
+            port,
+            "POST",
+            "/api/v1/staff/auth/sign-in/challenges",
+            &[("Origin", STAFF_ORIGIN)],
+            Some(r#"{"email":"quan.tri@vi-du.vn"}"#),
+        );
+        self.stop(locked)?;
+        read?.expect(
+            "Staff session read while sign-in is locked",
+            200,
+            "anonymous",
+        )?;
+        start?.expect(
+            "production Staff sign-in stays closed until VINK_STAFF_SIGN_IN=enabled",
+            501,
+            "authority_not_configured",
+        )?;
+
+        let mut open_env = locked_env.clone();
+        open_env.push(("VINK_STAFF_SIGN_IN", "enabled"));
+        let (app, port) = self.start_app_with("staff-app", &s.app_runtime, uid, &open_env)?;
+        let mut flow = Flow {
+            run: self,
+            port,
+            origin: format!("http://127.0.0.1:{port}"),
+            outbox: &outbox,
+            client: "198.51.100.120".into(),
+            secrets: Vec::new(),
+        };
+        let mut identity = Some(identity);
+        let checked = flow.check_staff_isolation(&mut identity, &authority, uid);
+        self.stop(app)?;
+        if let Some(identity) = identity {
+            self.stop(identity)?;
+        }
+        let _ = std::fs::remove_dir_all(&outbox);
+        checked?;
+        for name in [
+            "staff-identity",
+            "staff-identity-restarted",
+            "staff-app-closed",
+            "staff-app-locked",
+            "staff-app",
+        ] {
+            let Ok(log) = std::fs::read_to_string(self.log(name)) else {
+                continue;
+            };
+            if flow.secrets.iter().any(|secret| log.contains(secret)) {
+                return Err(format!("{name}.log contains a credential, handle or code"));
+            }
+        }
+        println!(
+            "==> staff session: closed by default, production lock, two sessions per account, cross-use refused, independent logout, seat/suspension/outage/revoke/disable follow current state"
+        );
+        Ok(())
+    }
+}
+
+/// A Staff session cookie as the App set it.
+struct Staff(String);
+
+impl Staff {
+    fn cookie(&self) -> String {
+        format!("{STAFF_COOKIE}={}", self.0)
+    }
+}
+
+impl Flow<'_> {
+    fn staff_call(
+        &self,
+        method: &str,
+        path: &str,
+        headers: &[(&str, &str)],
+        body: Option<&str>,
+    ) -> Result<Reply, String> {
+        let mut all = vec![
+            ("Origin", STAFF_ORIGIN),
+            ("X-Forwarded-For", self.client.as_str()),
+        ];
+        all.extend_from_slice(headers);
+        exchange(self.port, method, path, &all, body)
+    }
+
+    fn staff_state(&self, staff: &Staff) -> Result<Reply, String> {
+        exchange(
+            self.port,
+            "GET",
+            SESSION,
+            &[("Cookie", &staff.cookie())],
+            None,
+        )
+    }
+
+    /// Email-code sign-in at the Staff entrance; the reply and, when delivered, the session.
+    fn staff_sign_in(&mut self, email: &str) -> Result<(Reply, Option<Staff>), String> {
+        self.next_client();
+        let reply = self.staff_call(
+            "POST",
+            "/api/v1/staff/auth/sign-in/challenges",
+            &[],
+            Some(&format!(r#"{{"email":"{email}"}}"#)),
+        )?;
+        reply.expect("staff challenge", 202, "expires_at")?;
+        if !reply.head.contains(&format!("{STAFF_CHALLENGE}="))
+            || !reply.head.contains("SameSite=Strict")
+        {
+            return Err(format!("staff challenge cookie: {}", reply.head));
+        }
+        let handle = reply
+            .cookie(STAFF_CHALLENGE)
+            .ok_or("no staff challenge cookie")?
+            .to_string();
+        self.secrets.push(handle.clone());
+        let code = self.code(&handle)?;
+        let challenge = format!("{STAFF_CHALLENGE}={handle}");
+        let reply = self.staff_call(
+            "POST",
+            "/api/v1/staff/auth/sign-in/complete",
+            &[("Cookie", &challenge)],
+            Some(&format!(r#"{{"code":"{code}"}}"#)),
+        )?;
+        self.staff_session_of(reply)
+    }
+
+    /// Username + password at the Staff entrance.
+    fn staff_login(&mut self, username: &str) -> Result<(Reply, Option<Staff>), String> {
+        self.next_client();
+        let reply = self.staff_call(
+            "POST",
+            "/api/v1/staff/auth/login",
+            &[],
+            Some(&format!(
+                r#"{{"username":"{username}","password":"{PASSWORD}"}}"#
+            )),
+        )?;
+        self.staff_session_of(reply)
+    }
+
+    /// The Staff session a sign-in reply delivered, after checking how it was delivered.
+    fn staff_session_of(&mut self, reply: Reply) -> Result<(Reply, Option<Staff>), String> {
+        let session = reply
+            .cookie(STAFF_COOKIE)
+            .filter(|v| !v.is_empty())
+            .map(str::to_string);
+        if let Some(session) = &session {
+            if reply.body.contains(session.as_str()) {
+                return Err("the staff credential reached the response body".into());
+            }
+            if !session.starts_with("vink_t1_") {
+                return Err("the staff credential does not carry the staff prefix".into());
+            }
+            let set = reply
+                .head
+                .lines()
+                .find(|line| {
+                    line.to_ascii_lowercase().starts_with("set-cookie")
+                        && line.contains(STAFF_COOKIE)
+                })
+                .unwrap_or_default();
+            for attribute in ["Path=/", "Secure", "HttpOnly", "SameSite=Strict"] {
+                if !set.contains(attribute) {
+                    return Err(format!("staff cookie lacks {attribute}: {set}"));
+                }
+            }
+            if set.to_ascii_lowercase().contains("domain=") {
+                return Err(format!("staff cookie names a Domain: {set}"));
+            }
+            self.secrets.push(session.clone());
+        }
+        Ok((reply, session.map(Staff)))
+    }
+
+    /// A new Product account with a password and a principal (one mailed code for the address).
+    fn product_principal(
+        &mut self,
+        email: &str,
+        username: &str,
+        pen_name: &str,
+    ) -> Result<(Client, String), String> {
+        self.next_client();
+        let reply = self.call(
+            "POST",
+            "/api/v1/auth/password/register/challenges",
+            None,
+            Some(&format!(r#"{{"email":"{email}"}}"#)),
+        )?;
+        reply.expect("registration challenge", 202, "expires_at")?;
+        let proof = reply
+            .cookie("__Host-vink_register")
+            .ok_or("no registration proof cookie")?
+            .to_string();
+        self.secrets.push(proof.clone());
+        let code = self.code(&proof)?;
+        let reply = self.call(
+            "POST",
+            "/api/v1/auth/register",
+            Some(&format!("__Host-vink_register={proof}")),
+            Some(&format!(
+                r#"{{"email":"{email}","code":"{code}","username":"{username}","password":"{PASSWORD}"}}"#
+            )),
+        )?;
+        reply.expect("registration", 200, "needs_principal")?;
+        let client = Client {
+            session: reply
+                .cookie("__Host-vink_session")
+                .ok_or("no product session after registration")?
+                .to_string(),
+        };
+        self.secrets.push(client.session.clone());
+        let provisioned = self.call(
+            "POST",
+            "/api/v1/auth/principal",
+            Some(&client.cookie()),
+            Some(&format!(r#"{{"pen_name":"{pen_name}"}}"#)),
+        )?;
+        let principal = provisioned.json()["principal_id"]
+            .as_str()
+            .ok_or_else(|| format!("provision: {}", provisioned.body))?
+            .to_string();
+        Ok((client, principal))
+    }
+
+    /// Username + password on the Product surface.
+    fn product_login(&mut self, username: &str) -> Result<Client, String> {
+        self.next_client();
+        let reply = self.call(
+            "POST",
+            "/api/v1/auth/login",
+            None,
+            Some(&format!(
+                r#"{{"username":"{username}","password":"{PASSWORD}"}}"#
+            )),
+        )?;
+        reply.expect("product login", 200, r#""state":"active""#)?;
+        let session = reply
+            .cookie("__Host-vink_session")
+            .ok_or("no product session after login")?
+            .to_string();
+        self.secrets.push(session.clone());
+        Ok(Client { session })
+    }
+
+    fn active_staff_rows(&self) -> Result<i64, String> {
+        sql(
+            &self.run.scratch.admin_identity,
+            "SELECT count(*) FROM sessions WHERE purpose = 'staff' AND revoked_at IS NULL",
+        )
+    }
+
+    fn check_staff_isolation(
+        &mut self,
+        identity: &mut Option<crate::lifecycle::Guard>,
+        authority: &[(&str, &OsStr)],
+        uid: u32,
+    ) -> Result<(), String> {
+        let run = self.run;
+        let s = run.scratch;
+        let origin = self.origin.clone();
+        let app_db = [
+            ("DATABASE_URL", s.app_runtime.as_str()),
+            ("VINK_PUBLIC_ORIGIN", origin.as_str()),
+        ];
+        let identity_db = [("VINK_IDENTITY_DATABASE_URL", s.identity_runtime.as_str())];
+        let app_cli = |args: &[&str]| operator(run, "vink-app", &app_db, args);
+
+        // 1. No account, no seat: authenticated or not, nothing is delivered or provisioned.
+        let accounts = sql(&s.admin_identity, "SELECT count(*) FROM accounts")?;
+        let (reply, staff) = self.staff_sign_in("chua.co.tai.khoan@vi-du.vn")?;
+        reply.expect("staff sign-in without an account", 403, "staff_ineligible")?;
+        if staff.is_some() || sql(&s.admin_identity, "SELECT count(*) FROM accounts")? != accounts {
+            return Err("staff sign-in provisioned an account or delivered a session".into());
+        }
+        let (product, admin) =
+            self.product_principal("quan.tri@vi-du.vn", "quan_tri_744", "Quản Trị Thử")?;
+        let (reply, staff) = self.staff_login("quan_tri_744")?;
+        reply.expect(
+            "staff sign-in before an admin seat",
+            403,
+            "staff_ineligible",
+        )?;
+        if staff.is_some() || self.active_staff_rows()? != 0 {
+            return Err("an undelivered staff session stayed open".into());
+        }
+        let (_, moderator) =
+            self.product_principal("kiem.duyet@vi-du.vn", "kiem_duyet_744", "Kiểm Duyệt Thử")?;
+        app_cli(&["moderator", "grant", &moderator, "#744 grant-only"])?;
+        let (reply, staff) = self.staff_login("kiem_duyet_744")?;
+        reply.expect("grant-only Moderator", 403, "staff_ineligible")?;
+        if staff.is_some() {
+            return Err("a grant-only Moderator received a staff session".into());
+        }
+
+        // 2. Seat added: the same account now holds two independent sessions.
+        app_cli(&["admin", "add", &admin, "#744 E2E"])?;
+        let (reply, staff) = self.staff_sign_in("quan.tri@vi-du.vn")?;
+        reply.expect(
+            "admin staff sign-in (email code)",
+            200,
+            r#""state":"active""#,
+        )?;
+        reply.expect("minimal staff projection", 200, &admin)?;
+        let staff = staff.ok_or("no staff session for the admin")?;
+        self.staff_state(&staff)?
+            .expect("staff session", 200, r#""state":"active""#)?;
+        self.call("GET", "/api/v1/auth/session", Some(&product.cookie()), None)?
+            .expect("product session beside it", 200, r#""state":"active""#)?;
+
+        // 3. Cross-use is refused both ways, with no fallback.
+        let staff_as_product = format!("__Host-vink_session={}", staff.0);
+        self.call("GET", "/api/v1/drafts", Some(&staff_as_product), None)?
+            .expect(
+                "staff credential in the product cookie",
+                401,
+                "unauthenticated",
+            )?;
+        let staff_bearer = format!("Bearer {}", staff.0);
+        exchange(
+            self.port,
+            "GET",
+            "/api/v1/drafts",
+            &[("Authorization", &staff_bearer)],
+            None,
+        )?
+        .expect(
+            "staff credential as a product bearer",
+            401,
+            "unauthenticated",
+        )?;
+        let product_as_staff = format!("{STAFF_COOKIE}={}", product.session);
+        exchange(
+            self.port,
+            "GET",
+            SESSION,
+            &[("Cookie", &product_as_staff)],
+            None,
+        )?
+        .expect(
+            "product credential in the staff cookie",
+            200,
+            r#""state":"anonymous""#,
+        )?;
+        let product_bearer = format!("Bearer {}", product.session);
+        exchange(
+            self.port,
+            "GET",
+            SESSION,
+            &[
+                ("Cookie", &staff.cookie()),
+                ("Authorization", &product_bearer),
+            ],
+            None,
+        )?
+        .expect("cookie plus bearer at the staff gate", 422, "session")?;
+        let doubled = format!("{}; {}", staff.cookie(), staff.cookie());
+        exchange(self.port, "GET", SESSION, &[("Cookie", &doubled)], None)?.expect(
+            "duplicate staff cookies",
+            422,
+            "session",
+        )?;
+        exchange(
+            self.port,
+            "DELETE",
+            SESSION,
+            &[("Origin", &self.origin), ("Cookie", &staff.cookie())],
+            None,
+        )?
+        .expect("staff logout from the product origin", 403, "forbidden")?;
+        self.staff_call(
+            "DELETE",
+            "/api/v1/auth/session",
+            &[("Cookie", &product.cookie())],
+            None,
+        )?
+        .expect("product logout from the staff origin", 403, "forbidden")?;
+
+        // 4. Logout is per session, including when the cookie carries the other purpose.
+        self.staff_call("DELETE", SESSION, &[("Cookie", &product_as_staff)], None)?
+            .expect("Staff logout with a Product credential", 204, "")?;
+        self.call("GET", "/api/v1/drafts", Some(&product.cookie()), None)?
+            .expect(
+                "Product session survives the wrong logout surface",
+                200,
+                "drafts",
+            )?;
+        self.call(
+            "DELETE",
+            "/api/v1/auth/session",
+            Some(&staff_as_product),
+            None,
+        )?
+        .expect("Product logout with a Staff credential", 204, "")?;
+        self.staff_state(&staff)?.expect(
+            "Staff session survives the wrong logout surface",
+            200,
+            "active",
+        )?;
+        let out = self.staff_call("DELETE", SESSION, &[("Cookie", &staff.cookie())], None)?;
+        out.expect("staff logout", 204, "")?;
+        self.staff_state(&staff)?
+            .expect("logged-out staff session", 200, "anonymous")?;
+        self.call("GET", "/api/v1/drafts", Some(&product.cookie()), None)?
+            .expect("product session survives staff logout", 200, "drafts")?;
+        let (reply, staff) = self.staff_login("quan_tri_744")?;
+        reply.expect("staff re-login", 200, "active")?;
+        let staff = staff.ok_or("no staff session after re-login")?;
+        self.call(
+            "DELETE",
+            "/api/v1/auth/session",
+            Some(&product.cookie()),
+            None,
+        )?
+        .expect("product logout", 204, "")?;
+        self.staff_state(&staff)?
+            .expect("staff session survives product logout", 200, "active")?;
+
+        // 5. Current App state decides every request.
+        app_cli(&["admin", "remove", &admin, "#744 E2E"])?;
+        self.staff_state(&staff)?
+            .expect("seat removed", 200, "ineligible")?;
+        app_cli(&["admin", "add", &admin, "#744 E2E"])?;
+        self.staff_state(&staff)?
+            .expect("seat re-added", 200, "active")?;
+        app_cli(&["principal", "suspend", &admin, "#744", "E2E"])?;
+        self.staff_state(&staff)?
+            .expect("suspended admin", 200, "ineligible")?;
+        app_cli(&["principal", "reinstate", &admin])?;
+        self.staff_state(&staff)?
+            .expect("reinstated admin", 200, "active")?;
+
+        // 6. Identity outage is a dependency error, not a refusal; restart restores the session.
+        if let Some(guard) = identity.take() {
+            self.run.stop(guard)?;
+        }
+        self.staff_state(&staff)?
+            .expect("identity down", 503, "dependency_unavailable")?;
+        *identity = Some(self.run.start_with(
+            "staff-identity-restarted",
+            &s.identity_runtime,
+            Some(uid),
+            authority,
+        )?);
+        self.staff_state(&staff)?
+            .expect("identity restarted", 200, "active")?;
+
+        // 7. Operator release stop: every open Staff session ends; Product sessions do not.
+        let product = self.product_login("quan_tri_744")?;
+        let out = operator(
+            self.run,
+            "vink-identity",
+            &identity_db,
+            &["sessions", "revoke", "staff"],
+        )?;
+        if !out.starts_with("staff: ") || self.active_staff_rows()? != 0 {
+            return Err(format!("sessions revoke staff: {out}"));
+        }
+        self.staff_state(&staff)?
+            .expect("staff session after release stop", 200, "anonymous")?;
+        self.call("GET", "/api/v1/drafts", Some(&product.cookie()), None)?
+            .expect("product session after release stop", 200, "drafts")?;
+
+        // 8. Identity disable closes both purposes at once.
+        let (reply, staff) = self.staff_login("quan_tri_744")?;
+        reply.expect("staff sign-in after release stop", 200, "active")?;
+        let staff = staff.ok_or("no staff session")?;
+        let subject = self.subject_of(&product)?;
+        operator(
+            self.run,
+            "vink-identity",
+            &identity_db,
+            &["account", "disable", &subject],
+        )?;
+        self.staff_state(&staff)?
+            .expect("disabled account's staff session", 200, "anonymous")?;
+        self.call("GET", "/api/v1/drafts", Some(&product.cookie()), None)?
+            .expect("disabled account's product session", 401, "unauthenticated")?;
+        let (reply, staff) = self.staff_login("quan_tri_744")?;
+        reply.expect(
+            "disabled account cannot sign in to staff",
+            403,
+            "account_disabled",
+        )?;
+        if staff.is_some() {
+            return Err("a disabled account received a staff session".into());
+        }
+        operator(
+            self.run,
+            "vink-identity",
+            &identity_db,
+            &["account", "enable", &subject],
+        )?;
+        let (reply, _) = self.staff_login("quan_tri_744")?;
+        reply.expect("re-enabled admin signs in again", 200, "active")?;
+        Ok(())
+    }
+}
