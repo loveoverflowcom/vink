@@ -670,6 +670,7 @@ async fn populated_schema_upgrades_once_without_public_changes(pool: PgPool) {
             AUTHOR_WORK_DELETION_MIGRATION,
             RECOVERY_FENCE_MIGRATION,
             TAXONOMY_V2_MIGRATION,
+            WORK_APPEAL_AUTHOR_REASON_MIGRATION,
         ]
     );
     assert!(migrate(&pool).await.unwrap().applied.is_empty());
