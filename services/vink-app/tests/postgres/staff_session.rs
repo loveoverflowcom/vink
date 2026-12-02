@@ -431,3 +431,86 @@ async fn staff_automation_rechecks_the_seat_after_request_admission(pool: PgPool
             .unwrap();
     assert_eq!(version, 1);
 }
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn staff_automation_and_suspension_serialize_at_commit(pool: PgPool) {
+    use vink_app::domain::principal::SuspensionReason;
+    use vink_app::persistence::{reinstate_principal, suspend_principal};
+
+    let app = app(&pool).await;
+    let admin = dev_seed::OTHER_PRINCIPAL;
+    let actor = PrincipalId::from_uuid(admin);
+    moderation::add_admin_seat(&mut pool.acquire().await.unwrap(), "test", actor, None)
+        .await
+        .unwrap();
+
+    let change_mode = || {
+        let app = app.clone();
+        tokio::spawn(async move {
+            call(
+                &app,
+                "POST",
+                "/api/v1/staff/moderation/automation/mode",
+                Some(admin),
+                Some(ORIGIN),
+                Some(json!({"expected_version":1,"mode":"paused","reason":"Kiểm tra đình chỉ"})),
+            )
+            .await
+        })
+    };
+    let mut suspending = pool.begin().await.unwrap();
+    let blocker = backend_pid(&mut suspending).await;
+    sqlx::query(
+        "INSERT INTO principal_suspensions (id, principal_id, reason)
+         VALUES ($1, $2, 'Đình chỉ trong ca kiểm thử Staff')",
+    )
+    .bind(Uuid::now_v7())
+    .bind(admin)
+    .execute(&mut *suspending)
+    .await
+    .unwrap();
+    let writing = change_mode();
+    wait_blocked_by(&pool, blocker).await;
+    suspending.commit().await.unwrap();
+    let (status, cache, body) = writing.await.unwrap();
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    assert_eq!(cache.as_deref(), Some("no-store"));
+    assert_eq!(json(&body)["error"]["code"], "principal_suspended");
+    let untouched: (i64, i64) = sqlx::query_as(
+        "SELECT version, (SELECT count(*) FROM moderation_automation_audit)
+         FROM moderation_automation_state WHERE id = 1",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(untouched, (1, 0));
+
+    reinstate_principal(&pool, actor).await.unwrap();
+    let mut pausing = pool.begin().await.unwrap();
+    let blocker = backend_pid(&mut pausing).await;
+    sqlx::query("SELECT id FROM moderation_automation_state WHERE id = 1 FOR UPDATE")
+        .execute(&mut *pausing)
+        .await
+        .unwrap();
+    let writing = change_mode();
+    wait_blocked_by(&pool, blocker).await;
+    let suspend = {
+        let pool = pool.clone();
+        tokio::spawn(async move {
+            let reason = SuspensionReason::parse("Đình chỉ trong ca kiểm thử Staff").unwrap();
+            suspend_principal(&pool, actor, &reason).await
+        })
+    };
+    wait_blocked(&pool, 2).await;
+    pausing.rollback().await.unwrap();
+    let (status, _, body) = writing.await.unwrap();
+    assert_eq!(status, StatusCode::OK, "{body}");
+    suspend.await.unwrap().unwrap();
+
+    let audit: (Uuid, i64) =
+        sqlx::query_as("SELECT admin_id, version FROM moderation_automation_audit")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(audit, (admin, 2));
+}
