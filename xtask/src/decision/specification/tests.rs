@@ -89,29 +89,47 @@ fn invalid_schema_and_meaning_are_rejected_at_the_owning_record() {
 #[test]
 fn decision_trace_distinguishes_current_from_head_across_revisions() {
     let (root, registry) = setup();
-    let id = "VDR-WORK-VIEWS";
-    let revisions: Vec<_> = registry
-        .entries
-        .iter()
-        .filter(|(key, _)| key.id == id)
-        .collect();
+    let docs = load(&root, &registry).unwrap();
     // Derive expectations from revision numbers and signoffs, independently of the projection.
-    let head = revisions.iter().map(|(key, _)| key.revision).max().unwrap();
-    let current = revisions
-        .iter()
-        .filter(|(_, entry)| {
-            entry
-                .signoff
-                .as_ref()
-                .is_some_and(|signed| signed.record.status != Status::Rejected)
+    // Pick a proposal-only decision whose head is still pending after its signed current
+    // revision, so a projection that swaps current and head cannot pass once data changes.
+    let ids: BTreeSet<_> = registry.entries.keys().map(|key| key.id.as_str()).collect();
+    let (scope, id, revisions, current, head) = ids
+        .into_iter()
+        .find_map(|id| {
+            let revisions: Vec<_> = registry
+                .entries
+                .iter()
+                .filter(|(key, _)| key.id == id)
+                .collect();
+            if !revisions
+                .iter()
+                .all(|(_, entry)| matches!(entry.origin, record::Origin::Proposal(_)))
+            {
+                return None;
+            }
+            let head = revisions.iter().map(|(key, _)| key.revision).max()?;
+            let current = revisions
+                .iter()
+                .filter(|(_, entry)| {
+                    entry
+                        .signoff
+                        .as_ref()
+                        .is_some_and(|signed| signed.record.status != Status::Rejected)
+                })
+                .map(|(key, _)| key.revision)
+                .max()?;
+            let domain = &revisions[0].1.content.domain;
+            let (scope, _) = docs
+                .iter()
+                .find(|(_, doc)| doc.data.decision_domains.contains(domain))?;
+            (current < head).then_some((scope.clone(), id, revisions, current, head))
         })
-        .map(|(key, _)| key.revision)
-        .max()
-        .expect("work views has a signed decision");
+        .expect("no signed decision has a later pending proposal; add a fixture that keeps current and head apart");
 
     // A requirement query can omit revisions that do not trace to that requirement.
     let mut out = Vec::new();
-    run(&root, &["query", "work-views"], &mut out).unwrap();
+    run(&root, &["query", &scope], &mut out).unwrap();
     let value: Value = serde_json::from_slice(&out).unwrap();
     let records: Vec<_> = value["decisions"]
         .as_array()
@@ -134,6 +152,47 @@ fn decision_trace_distinguishes_current_from_head_across_revisions() {
         };
         assert_eq!(trace["record"]["status"], status, "{revision}");
     }
+}
+
+#[test]
+fn requirement_query_returns_each_revision_linked_to_that_requirement() {
+    let (root, registry) = setup();
+    let docs = load(&root, &registry).unwrap();
+    let id = "VIEW-01";
+    let readings: BTreeSet<_> = docs["work-views"]
+        .data
+        .decision_reading
+        .iter()
+        .filter(|reading| reading.requirement_id == id)
+        .map(|reading| reading.revision.clone())
+        .collect();
+    let expected: BTreeSet<_> = registry
+        .entries
+        .iter()
+        .filter(|(key, entry)| {
+            entry.related_ids().any(|related| related == id) || readings.contains(&key.to_string())
+        })
+        .map(|(key, _)| key.to_string())
+        .collect();
+    // The fixture must both include linked revisions and exclude unrelated ones.
+    assert!(!readings.is_empty() && !expected.is_empty());
+    assert!(expected.len() < registry.entries.len());
+
+    let mut out = Vec::new();
+    run(&root, &["query", id], &mut out).unwrap();
+    let value: Value = serde_json::from_slice(&out).unwrap();
+    assert_eq!(value["requirement"]["id"], id);
+    assert_eq!(
+        value["decision_readings"].as_array().unwrap().len(),
+        readings.len()
+    );
+    let actual: BTreeSet<_> = value["decisions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|trace| trace["revision"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(actual, expected);
 }
 
 #[test]
