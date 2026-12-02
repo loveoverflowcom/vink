@@ -1500,7 +1500,7 @@ mod tests {
             href: "/@ten".into(),
         };
         let reference_bytes = author.pen_name.len() + author.handle.len() + author.href.len();
-        list.works[0].author = Some(AuthorProjection::Linked(author));
+        list.works[0].author = Some(AuthorProjection::Linked(Box::new(author)));
         assert!(stale.carries_linked_attribution());
         assert!(super::snapshot_weight_bytes(&stale) >= legacy_size + reference_bytes);
 
@@ -1534,12 +1534,12 @@ mod tests {
         let Snapshot::Works(list) = &mut linked else {
             unreachable!()
         };
-        list.works[0].author = Some(AuthorProjection::Linked(PublicAuthorRef {
+        list.works[0].author = Some(AuthorProjection::Linked(Box::new(PublicAuthorRef {
             avatar: None,
             pen_name: "Tên tác giả".into(),
             handle: "ten".into(),
             href: "/@ten".into(),
-        }));
+        })));
         let mut read = Coordinator::new(Policy::V1);
         read.follow_seed(key.clone(), linked.clone(), f64::NEG_INFINITY, 1.0);
         assert_eq!(read.status(&key).and_then(|s| s.data), Some(linked.clone()));
@@ -1561,12 +1561,12 @@ mod tests {
         let Snapshot::Publication(publication) = &mut linked else {
             unreachable!()
         };
-        publication.author = Some(AuthorProjection::Linked(PublicAuthorRef {
+        publication.author = Some(AuthorProjection::Linked(Box::new(PublicAuthorRef {
             avatar: None,
             pen_name: "Bút danh trước đó".into(),
             handle: "ten-cu".into(),
             href: "/@ten-cu".into(),
-        }));
+        })));
         let mut read = Coordinator::new(Policy::V1);
         read.follow_seed(key.clone(), linked.clone(), 1.0, 1.0);
         assert!(read.signal_all(2.0, true).fetches.is_empty());

@@ -114,7 +114,7 @@ async fn moderate(
     action: ModerationAction,
 ) -> Result<(), vink_app::application::discussion::DiscussionError> {
     vink.moderate_comment(
-        Some(PrincipalId::from_uuid(MODERATOR)).map(ReviewActor::Moderator),
+        Some(ReviewActor::Moderator(PrincipalId::from_uuid(MODERATOR))),
         ModerateComment {
             comment_id: comment,
             expected_version: expected,

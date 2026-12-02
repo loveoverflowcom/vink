@@ -41,7 +41,7 @@ pub struct AuthorRef {
     pub handle: String,
     pub href: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub avatar: Option<AvatarRef>,
+    pub avatar: Option<Box<AvatarRef>>,
 }
 
 impl AuthorRef {
@@ -55,7 +55,7 @@ impl AuthorRef {
     }
 
     pub(crate) fn with_avatar(mut self, id: Option<&str>) -> Self {
-        self.avatar = AvatarRef::resolve(id);
+        self.avatar = AvatarRef::resolve(id).map(Box::new);
         self
     }
 

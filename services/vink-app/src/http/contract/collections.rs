@@ -277,7 +277,7 @@ impl MetadataBinding {
         let mut digest = [0; 32];
         for (byte, hex) in digest
             .iter_mut()
-            .zip(self.metadata_digest.as_bytes().chunks_exact(2))
+            .zip(self.metadata_digest.as_bytes().as_chunks::<2>().0)
         {
             *byte = std::str::from_utf8(hex)
                 .ok()

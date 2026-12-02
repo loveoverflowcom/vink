@@ -1170,7 +1170,7 @@ pub fn classify_public_read_bytes(status: u16, body: Option<&[u8]>) -> crate::fr
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum AuthorProjection {
-    Linked(PublicAuthorRef),
+    Linked(Box<PublicAuthorRef>),
     Deleted {
         label: String,
     },
@@ -1229,7 +1229,7 @@ pub struct PublicAuthorPage {
 #[serde(tag = "state", rename_all = "snake_case")]
 pub enum AuthorResolution {
     Current {
-        author: PublicAuthorRef,
+        author: Box<PublicAuthorRef>,
         has_public_works: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         bio: Option<String>,
@@ -1367,12 +1367,12 @@ mod tests {
         assert_eq!(cached.name, "Tài khoản đã xóa");
         assert!(cached.profile.is_none());
         assert!(cached.neutral, "a deleted label never rebuilds initials");
-        let forged = AuthorProjection::Linked(PublicAuthorRef {
+        let forged = AuthorProjection::Linked(Box::new(PublicAuthorRef {
             avatar: None,
             pen_name: name,
             handle: "ngay-nang".into(),
             href: "/@ngay-nang?private=true".into(),
-        });
+        }));
         assert!(
             crate::ui::adapters::author_name("", Some(&forged))
                 .1

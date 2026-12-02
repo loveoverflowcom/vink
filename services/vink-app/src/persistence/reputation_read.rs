@@ -225,16 +225,16 @@ impl PgStore {
                 .filter(|&n| n > 0 && n < BOARD_SIZE)
                 .ok_or(ReadError::StaleCursor)?,
         };
-        let rows: Vec<(String, String, Option<String>, i64, Option<i64>)> =
-            sqlx::query_as(ENTRIES_SQL)
-                .bind(cal)
-                .bind(period)
-                .bind(name)
-                .bind(g.generation)
-                .bind(BOARD_SIZE as i64)
-                .fetch_all(&mut *tx)
-                .await
-                .map_err(classify)?;
+        type BoardEntryRow = (String, String, Option<String>, i64, Option<i64>);
+        let rows: Vec<BoardEntryRow> = sqlx::query_as(ENTRIES_SQL)
+            .bind(cal)
+            .bind(period)
+            .bind(name)
+            .bind(g.generation)
+            .bind(BOARD_SIZE as i64)
+            .fetch_all(&mut *tx)
+            .await
+            .map_err(classify)?;
         if rows.len() != BOARD_SIZE.min(g.candidates as usize) {
             return Err(ReadError::Incomplete);
         }
