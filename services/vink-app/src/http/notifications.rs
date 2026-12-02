@@ -282,8 +282,12 @@ async fn facts_for(
             } if identities => {
                 comments.insert(parent);
             }
-            InboxTarget::WorkDecision { work, revision, .. } => {
-                revisions.insert((work, revision));
+            InboxTarget::WorkDecision {
+                work,
+                revision,
+                decision_version,
+            } => {
+                revisions.insert((work, revision, decision_version));
             }
             InboxTarget::CommentDecision {
                 comment,
@@ -573,7 +577,21 @@ async fn list(
             {
                 let mut item = item_json(group, candidate.kind, &shown, &identities);
                 match shown.target {
-                    InboxTarget::WorkDecision { revision, .. } => {
+                    InboxTarget::WorkDecision {
+                        revision,
+                        decision_version,
+                        ..
+                    } => {
+                        use crate::domain::moderation::appeal::AppealVerdict;
+                        if let Some(verdict) =
+                            facts.appeal_resolutions.get(&(revision, decision_version))
+                        {
+                            item["summary"]["kind"] = json!(match verdict {
+                                AppealVerdict::Uphold => "work_appeal_upheld",
+                                AppealVerdict::Reverse => "work_appeal_reversed",
+                            });
+                            item["summary"]["action_required"] = json!(false);
+                        }
                         if let Some(date) = facts.revision_dates.get(&revision) {
                             item["target"]["revision_created_at"] = json!(rfc3339(*date));
                         }
@@ -784,7 +802,7 @@ async fn work_decision(
         .work_decision_detail(session.actor, work, revision, decision_version)
         .await?
         .ok_or(ApiError::NotFound)?;
-    Ok(Json(json!({
+    let mut body = json!({
         "kind": "work_moderation_decision",
         "work_id": work.as_uuid(),
         "work_title": detail.title,
@@ -796,8 +814,11 @@ async fn work_decision(
         "can_appeal": detail.can_appeal,
         "is_current": detail.is_current,
         "decided_at": rfc3339(detail.decided_at),
-    }))
-    .into_response())
+    });
+    if let Some((appeal_id, original_version)) = detail.appeal {
+        body["appeal"] = json!({ "id": appeal_id, "original_decision_version": original_version });
+    }
+    Ok(Json(body).into_response())
 }
 
 async fn comment_decision(

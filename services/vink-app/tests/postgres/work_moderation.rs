@@ -1454,6 +1454,24 @@ async fn work_appeal_deduplicates_and_only_admin_concludes_with_history(pool: Pg
     }
     assert_eq!(wire, golden);
     let id = a["appeal"]["id"].as_str().unwrap();
+    // Exercise the exact forward DDL on a populated, old-shape table.
+    sqlx::query("ALTER TABLE work_appeals DROP COLUMN author_reason")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::raw_sql(include_str!(
+        "../../migrations/20261218000000_work_appeal_author_reason.sql"
+    ))
+    .execute(&pool)
+    .await
+    .unwrap();
+    let prior: (String, Option<String>) =
+        sqlx::query_as("SELECT state, author_reason FROM work_appeals WHERE id = $1")
+            .bind(Uuid::parse_str(id).unwrap())
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(prior, ("open".into(), None));
     // Real pre-activation backout must refuse as soon as an appeal is owed.
     let mut conn = pool.acquire().await.unwrap();
     let refused = sqlx::raw_sql(include_str!(
@@ -1578,6 +1596,218 @@ async fn work_appeal_deduplicates_and_only_admin_concludes_with_history(pool: Pg
     .await;
     assert_eq!(status, StatusCode::CONFLICT);
     assert_eq!(json(&body)["error"]["code"], "final_decision");
+}
+
+async fn assert_first_optional_appeal_reason_is_absent(pool: PgPool, payload: Value) {
+    let app = app(&pool).await;
+    let work = dev_seed::SAMPLE_WORK;
+    let revision = reject_for_appeal(&pool, &app).await;
+    let path = format!("/api/v1/works/{work}/revisions/{revision}/appeals");
+    let send = |payload| {
+        call(
+            &app,
+            "POST",
+            &path,
+            Some(dev_seed::SAMPLE_AUTHOR),
+            Some(ORIGIN),
+            Some(payload),
+        )
+    };
+    let (status, cache, body) = send(payload).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(cache.as_deref(), Some("no-store"));
+    let filed = json(&body);
+    assert_eq!(filed["replayed"], false);
+    assert!(filed["appeal"].get("author_reason").is_none());
+    let id = Uuid::parse_str(filed["appeal"]["id"].as_str().unwrap()).unwrap();
+    let reason: Option<String> =
+        sqlx::query_scalar("SELECT author_reason FROM work_appeals WHERE id=$1")
+            .bind(id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(reason, None);
+    let (status, _, body) = send(json!({"expected_decision_version":2,"author_reason":"Lý do không thể bổ sung bằng replay"})).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let replay = json(&body);
+    assert_eq!(replay["replayed"], true);
+    assert_eq!(replay["appeal"], filed["appeal"]);
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn work_appeal_first_reason_explicit_null_stays_absent(pool: PgPool) {
+    assert_first_optional_appeal_reason_is_absent(
+        pool,
+        json!({"expected_decision_version":2,"author_reason":null}),
+    )
+    .await;
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn work_appeal_first_reason_whitespace_stays_absent(pool: PgPool) {
+    assert_first_optional_appeal_reason_is_absent(
+        pool,
+        json!({"expected_decision_version":2,"author_reason":" \t\n "}),
+    )
+    .await;
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn work_appeal_uphold_keeps_first_private_reason_and_enqueues_one_conclusion(pool: PgPool) {
+    let app = app(&pool).await;
+    let work = dev_seed::SAMPLE_WORK;
+    let author = dev_seed::SAMPLE_AUTHOR;
+    let admin = dev_seed::OTHER_PRINCIPAL;
+    vink_app::persistence::notification::set_activation(&pool, true, "#732 test")
+        .await
+        .unwrap();
+    let revision = reject_for_appeal(&pool, &app).await;
+    let path = format!("/api/v1/works/{work}/revisions/{revision}/appeals");
+    let send = |reason: Value| {
+        call(
+            &app,
+            "POST",
+            &path,
+            Some(author),
+            Some(ORIGIN),
+            Some(json!({"expected_decision_version": 2, "author_reason": reason})),
+        )
+    };
+    let (status, _, _) = send(json!("ế".repeat(2001))).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    let (one, two) = tokio::join!(send(json!("Đề nghị xem lại <b>chữ</b>")), send(Value::Null));
+    let results = [("Đề nghị xem lại <b>chữ</b>", one), ("", two)];
+    let mut id = None;
+    let mut reason = None;
+    for (candidate, (status, cache, body)) in &results {
+        assert_eq!(*status, StatusCode::OK, "{body}");
+        assert_eq!(cache.as_deref(), Some("no-store"));
+        let wire = json(body);
+        if wire["replayed"] == false {
+            reason = (!candidate.is_empty()).then_some(*candidate);
+        }
+        let found = wire["appeal"]["id"].as_str().unwrap().to_owned();
+        assert!(id.as_ref().is_none_or(|prev| prev == &found));
+        id = Some(found);
+    }
+    let id = id.unwrap();
+    for (_, (_, _, body)) in &results {
+        assert_eq!(json(body)["appeal"]["author_reason"].as_str(), reason);
+    }
+    let replay = send(json!("Chữ khác, không được thay bản đầu")).await;
+    assert_eq!(json(&replay.2)["appeal"]["author_reason"].as_str(), reason);
+    let replay_blank = send(json!(" \t\n ")).await;
+    assert_eq!(
+        json(&replay_blank.2)["appeal"]["author_reason"].as_str(),
+        reason
+    );
+
+    let decision_events = || async {
+        sqlx::query_scalar::<_, String>(
+            "SELECT envelope FROM notification_events WHERE event_type='work.moderation.decided'
+             AND envelope::jsonb->'target'->>'revision_id' = $1
+             ORDER BY envelope::jsonb->'target'->>'decision_version'",
+        )
+        .bind(&revision)
+        .fetch_all(&pool)
+        .await
+        .unwrap()
+    };
+    assert_eq!(
+        decision_events().await.len(),
+        1,
+        "filing and replay are silent"
+    );
+    add_admin_seat(
+        &mut pool.acquire().await.unwrap(),
+        "test",
+        PrincipalId::from_uuid(admin),
+        None,
+    )
+    .await
+    .unwrap();
+    let path = format!("/api/v1/moderation/appeals/{id}");
+    let details = call(&app, "GET", &path, Some(admin), None, None).await;
+    assert_eq!(details.0, StatusCode::OK);
+    assert_eq!(details.1.as_deref(), Some("no-store"));
+    assert_eq!(json(&details.2)["appeal"]["author_reason"].as_str(), reason);
+    let payload = json!({"expected_decision_version":2,"verdict":"uphold","reason":"Giữ nguyên theo chính sách"});
+    let conclude_path = format!("{path}/conclude");
+    sqlx::query(
+        "ALTER TABLE notification_events ADD CONSTRAINT refuse_new_decision
+                 CHECK (event_type <> 'work.moderation.decided') NOT VALID",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let failed = call(
+        &app,
+        "POST",
+        &conclude_path,
+        Some(admin),
+        Some(ORIGIN),
+        Some(payload.clone()),
+    )
+    .await;
+    assert_eq!(failed.0, StatusCode::INTERNAL_SERVER_ERROR);
+    let stored = call(&app, "GET", &path, Some(admin), None, None).await;
+    assert_eq!(json(&stored.2)["appeal"]["state"], "open");
+    assert_eq!(decision_events().await.len(), 1);
+    sqlx::query("ALTER TABLE notification_events DROP CONSTRAINT refuse_new_decision")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (status, _, body) = call(
+        &app,
+        "POST",
+        &conclude_path,
+        Some(admin),
+        Some(ORIGIN),
+        Some(payload),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let conclusion = json(&body);
+    assert_eq!(conclusion["state"], "upheld");
+    assert_eq!(conclusion["resulting_decision_version"], 3);
+    assert_eq!(conclusion["author_reason"].as_str(), reason);
+    let envelopes = decision_events().await;
+    assert_eq!(envelopes.len(), 2);
+    let event = json(&envelopes[1]);
+    assert_eq!(event["semantic_kind"], "rejected");
+    assert_eq!(event["action_required"], false);
+    assert_eq!(event["target"]["decision_version"], 3);
+    assert!(!envelopes[1].contains("Giữ nguyên theo chính sách"));
+    assert!(reason.is_none_or(|text| !envelopes[1].contains(text)));
+    assert_eq!(
+        conclusion["resolution_reason"],
+        "Giữ nguyên theo chính sách"
+    );
+    let history = call(
+        &app,
+        "GET",
+        &format!("/api/v1/works/{work}/publication/review"),
+        Some(author),
+        None,
+        None,
+    )
+    .await;
+    let history = json(&history.2);
+    let latest = history["decisions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|d| d["decision_version"] == 3)
+        .unwrap();
+    assert_eq!(latest["outcome"], "rejected");
+    assert_eq!(latest["action_required"], false);
+    let pointer: Option<Uuid> =
+        sqlx::query_scalar("SELECT revision_id FROM publications WHERE work_id=$1")
+            .bind(work)
+            .fetch_optional(&pool)
+            .await
+            .unwrap();
+    assert_ne!(pointer, Some(Uuid::parse_str(&revision).unwrap()));
 }
 
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]

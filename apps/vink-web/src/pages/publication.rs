@@ -315,7 +315,7 @@ fn pending_label(phase: Phase) -> &'static str {
 }
 
 /// 16 random bytes for command keys; `None` when the browser offers none.
-fn entropy() -> Option<[u8; 16]> {
+pub(super) fn entropy() -> Option<[u8; 16]> {
     #[cfg(feature = "browser")]
     {
         let mut bytes = [0_u8; 16];

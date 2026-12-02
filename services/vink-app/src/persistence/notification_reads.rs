@@ -15,6 +15,7 @@ use super::postgres::classify;
 use crate::application::ports::StoreError;
 use crate::application::profile::AuthorAttribution;
 use crate::domain::ids::{CommentId, PrincipalId, RevisionId, WorkId};
+use crate::domain::moderation::appeal::AppealVerdict;
 use crate::domain::notification_inbox::{CommentFacts, ReadFacts, Readable, WorkFacts};
 
 /// Largest page of the public Thấm list.
@@ -47,6 +48,7 @@ pub struct WorkDecisionDetail {
     pub reason_code: Option<String>,
     pub reason_message: Option<String>,
     pub can_appeal: bool,
+    pub appeal: Option<(Uuid, i64)>,
     /// Whether this decision is still the revision's current one (a later one reversed it).
     pub is_current: bool,
     pub decided_at: OffsetDateTime,
@@ -67,17 +69,23 @@ fn work_decision_query(
 ) -> sqlx::query::Query<'static, sqlx::Postgres, sqlx::postgres::PgArguments> {
     sqlx::query(
             "SELECT h.revision_id, h.decision_version, h.moderation, h.provenance_kind, h.policy_reason_code, h.evaluator_message, h.reason, h.created_at,
-                    r.title,
+                    r.title, a.id AS resolved_appeal, a.decision_version AS original_decision_version,
                     (m.decision_version = h.decision_version) AS is_current,
                     (m.decision_version = h.decision_version AND m.moderation = 'rejected'
                      AND m.provenance_kind IN ('ai_rejected', 'moderator')
-                     AND wp.audience = 'public' AND wp.lifecycle = 'active') AS can_appeal
+                     AND wp.audience = 'public' AND wp.lifecycle = 'active'
+                     AND NOT EXISTS (
+                         SELECT 1 FROM work_appeals filed WHERE filed.work_id = h.work_id
+                           AND filed.revision_id = h.revision_id AND filed.decision_version = h.decision_version
+                     )) AS can_appeal
              FROM work_revision_decision_history h
              JOIN works w ON w.id = h.work_id AND w.owner_id = $4
              JOIN revisions r ON r.work_id = h.work_id AND r.id = h.revision_id
              JOIN work_revision_moderation m
                ON m.work_id = h.work_id AND m.revision_id = h.revision_id
              LEFT JOIN work_publications wp ON wp.work_id = h.work_id
+             LEFT JOIN work_appeals a ON a.id = h.appeal_id AND a.work_id = h.work_id
+               AND a.revision_id = h.revision_id AND a.resulting_decision_version = h.decision_version
              WHERE h.work_id = $1 AND ($2::uuid IS NULL OR h.revision_id = $2)
                AND ($3::bigint IS NULL OR h.decision_version = $3)
                AND wp.lifecycle = 'active'
@@ -105,10 +113,14 @@ fn work_decision_from_row(row: &sqlx::postgres::PgRow) -> Result<WorkDecisionDet
         "admin" | "moderator" => (None, row.try_get("reason").map_err(classify)?),
         _ => (None, None),
     };
+    let appeal_id: Option<Uuid> = row.try_get("resolved_appeal").map_err(classify)?;
+    let original_version: Option<i64> =
+        row.try_get("original_decision_version").map_err(classify)?;
     Ok(WorkDecisionDetail {
         title: row.try_get("title").map_err(classify)?,
         outcome: if rejected { "rejected" } else { "approved" },
-        action_required: rejected,
+        action_required: rejected && appeal_id.is_none(),
+        appeal: appeal_id.zip(original_version),
         reason_code,
         reason_message,
         can_appeal: row
@@ -178,7 +190,7 @@ impl PgStore {
         viewer: PrincipalId,
         works: &[WorkId],
         comments: &[CommentId],
-        decision_revisions: &[(WorkId, RevisionId)],
+        work_decisions: &[(WorkId, RevisionId, i64)],
         comment_decisions: &[(CommentId, i64)],
         actors: &[PrincipalId],
     ) -> Result<(ReadFacts, HashMap<PrincipalId, AuthorAttribution>), StoreError> {
@@ -253,22 +265,29 @@ impl PgStore {
                 );
             }
         }
-        if !decision_revisions.is_empty() {
-            let (work_ids, revision_ids): (Vec<Uuid>, Vec<Uuid>) = decision_revisions
+        if !work_decisions.is_empty() {
+            let work_ids: Vec<_> = work_decisions.iter().map(|(w, _, _)| w.as_uuid()).collect();
+            let revision_ids: Vec<_> = work_decisions.iter().map(|(_, r, _)| r.as_uuid()).collect();
+            let versions: Vec<_> = work_decisions
                 .iter()
-                .map(|(w, r)| (w.as_uuid(), r.as_uuid()))
-                .unzip();
+                .map(|(_, _, version)| *version)
+                .collect();
             let rows = sqlx::query(
-                "SELECT r.id, r.title, r.created_at
-                 FROM unnest($1::uuid[], $2::uuid[]) AS wanted(work_id, revision_id)
+                "SELECT r.id, r.title, r.created_at, wanted.decision_version, a.state AS appeal_state
+                 FROM unnest($1::uuid[], $2::uuid[], $3::bigint[]) AS wanted(work_id, revision_id, decision_version)
                  JOIN revisions r ON r.work_id = wanted.work_id AND r.id = wanted.revision_id
-                 JOIN works w ON w.id = r.work_id AND w.owner_id = $3
+                 JOIN works w ON w.id = r.work_id AND w.owner_id = $4
+                 LEFT JOIN work_revision_decision_history h ON h.work_id = wanted.work_id
+                   AND h.revision_id = wanted.revision_id AND h.decision_version = wanted.decision_version
+                 LEFT JOIN work_appeals a ON a.id = h.appeal_id AND a.work_id = h.work_id
+                   AND a.revision_id = h.revision_id AND a.resulting_decision_version = h.decision_version
                  WHERE NOT EXISTS (SELECT 1 FROM work_publications p
                                     WHERE p.work_id = w.id AND p.lifecycle <> 'active')
                    AND NOT EXISTS (SELECT 1 FROM account_deletions a WHERE a.principal_id = w.owner_id)",
             )
             .bind(&work_ids)
             .bind(&revision_ids)
+            .bind(&versions)
             .bind(viewer.as_uuid())
             .fetch_all(&mut *tx)
             .await
@@ -281,6 +300,20 @@ impl PgStore {
                 facts
                     .revision_dates
                     .insert(revision, row.try_get("created_at").map_err(classify)?);
+                let resolution = match row
+                    .try_get::<Option<&str>, _>("appeal_state")
+                    .map_err(classify)?
+                {
+                    Some("upheld") => Some(AppealVerdict::Uphold),
+                    Some("reversed") => Some(AppealVerdict::Reverse),
+                    _ => None,
+                };
+                if let Some(resolution) = resolution {
+                    let version = row.try_get("decision_version").map_err(classify)?;
+                    facts
+                        .appeal_resolutions
+                        .insert((revision, version), resolution);
+                }
             }
         }
         if !comment_decisions.is_empty() {

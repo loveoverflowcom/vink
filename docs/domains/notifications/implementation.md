@@ -37,7 +37,7 @@ Bảng dưới tách rõ phần nền đã có trên `develop@1a0c4e31` và ph�
 | Miền / Hạ tầng | Đã có trên `develop` (chỉ là nền, chưa phát Notifications) | Chưa có (`NOT_IMPLEMENTED` cho Notifications v1) |
 | --- | --- | --- |
 | **Discussion & Outbox** | `EventKind::CommentSubmitted`, `OperatorReviewRequested` ([outbox.rs](../../../services/vink-app/src/domain/discussion/outbox.rs)); `EffectHandler` chạy trong App DB tx không network ([persistence/outbox.rs](../../../services/vink-app/src/persistence/outbox.rs)); `vink-worker` ([vink-worker.rs](../../../services/vink-app/src/bin/vink-worker.rs)) với 30 ngày retention; giao dịch `moderate_comment` ghi lịch sử `comment_moderation_decisions` theo `(comment_id, version)`, còn `remove_own_comment` xóa thân bình luận ([discussion.rs](../../../services/vink-app/src/persistence/discussion.rs)), `post_review::apply` ([post_review.rs](../../../services/vink-app/src/persistence/post_review.rs)); cấu trúc phẳng `CommentPlacement` & `ReplyContext`/`OwnOverlay`. | Producer và outbox/relay cho `comment.root.approved`, `comment.reply.approved`, `comment.moderation.adverse`, invalidation; cơ chế giữ/đồng bộ vượt 2 DB sang Notification Service (`#346`). |
-| **Publication & Moderation** | `request_public`, `set_private` ([publication.rs](../../../services/vink-app/src/persistence/publication.rs)), `finish_job` ([evaluation.rs](../../../services/vink-app/src/persistence/evaluation.rs)), `conclude_case` ([moderation.rs](../../../services/vink-app/src/persistence/moderation.rs)), `appeals::conclude` ([appeals.rs](../../../services/vink-app/src/persistence/appeals.rs)); [lịch sử quyết định theo revision](../../../services/vink-app/src/persistence/moderation_write.rs) và điều kiện thông báo đúng đợt công khai trong `Publication::should_notify_author` ([domain/publication.rs](../../../services/vink-app/src/domain/publication.rs)); trang `review_withdrawn` (`O-17@r2`) và `hidden` (`PUB-07`). | Producer `work.moderation.decided` (`P-11a/b`), đường đọc chi tiết quyết định riêng `P-12A` qua Gateway (`#346`, `#348`); runtime `PUB-04` tác giả xóa bài & `PUB-05 C` admin gỡ toàn bài (vẫn là phụ thuộc vòng đời bài). |
+| **Publication & Moderation** | `request_public`, `set_private` ([publication.rs](../../../services/vink-app/src/persistence/publication.rs)), `finish_job` ([evaluation.rs](../../../services/vink-app/src/persistence/evaluation.rs)), `conclude_case` ([moderation.rs](../../../services/vink-app/src/persistence/moderation.rs)), `appeals::conclude` ([appeals.rs](../../../services/vink-app/src/persistence/appeals.rs)); [lịch sử quyết định theo revision](../../../services/vink-app/src/persistence/moderation_write.rs) và điều kiện thông báo đúng đợt công khai trong `Publication::should_notify_author` ([domain/publication.rs](../../../services/vink-app/src/domain/publication.rs)); trang `review_withdrawn` (`O-17@r2`) và `hidden` (`PUB-07`). | Producer `work.moderation.decided` (`P-11a/b`), đường đọc chi tiết quyết định riêng `P-12A` qua Gateway (`#346`, `#348`); Gateway kiểm lifecycle khi tác giả xóa và ẩn đích không còn quyền đọc. Admin không có quyền xóa tác phẩm. |
 | **Endorsement (Thấm)** | `set_endorsement`, `endorsement_summaries` (tổng số), `own_endorsements` trên `work_endorsements` & `comment_endorsements` ([persistence/endorsement.rs](../../../services/vink-app/src/persistence/endorsement.rs), [HTTP v1](../../../services/vink-app/contracts/http/v1/README.md#literary-endorsement-lve-73)); pure `decide_endorsement` trả `EndorsementDelta` ([domain/endorsement.rs](../../../services/vink-app/src/domain/endorsement.rs)). | Producer `work.endorsement.tham.changed` (chỉ Thấm, bỏ `None`, bỏ Hữu ích — `#346`); endpoint danh sách người Thấm công khai có phân trang cho khách `P-08` (`#348`). |
 | **Profile, Follow & Identity** | `identity::Resolution` ([identity/mod.rs](../../../services/vink-app/src/identity/mod.rs)), [view public_author_attribution](../../../services/vink-app/migrations/20261125010000_public_author_attribution.sql) và [phép chiếu AuthorAttribution](../../../services/vink-app/src/application/profile.rs). [PR #331](https://github.com/loveoverflowcom/vink/pull/331) đã triển khai Follow của #294. Thông báo Follow vẫn `DEFERRED`. `services/postgres/provision.sh` (chỉ có DB `vink` & `vink_identity`) và `infra/production/backup.sh`. | DB PostgreSQL riêng + role migrate/runtime + binary `vink-notifications` + backup manifest mở rộng (`#347`, phần đầu đã có, xem §7); giao thức nội bộ xác thực peer/service (`T-07`, §7.1); `SOC-DEP-01` xóa tài khoản hai DB & `D-05` mở khóa đăng nhập production. |
 | **Web / Design / CMP** | Shell thích ứng, Reader `/tac-pham/:id`, Explore `/`, `/toi`. [LayoutSpec R4](design.md) và primitive trong preview ở §10. | Chuông trên shell, popover/trang inbox, chi tiết riêng cho quyết định bình luận, UI danh sách Thấm và polling 30–60s thuộc lát Web. CMP/native `DEFERRED`. |
@@ -403,6 +403,22 @@ hay đếm tăng dần. Purge một lần mỗi giờ với 100 000 dòng/lượ
 ngân sách nhưng sát trần hot key, nên số production phải đo lại trước khi coi ngân sách là đủ.
 
 ---
+
+### Kết luận yêu cầu xem xét lại (#732)
+
+Một event `work.moderation.decided` cho phiên bản kết luận của mỗi hồ sơ được giữ nguyên hoặc đảo.
+Reaffirmation cùng verdict ngoài appeal vẫn im lặng. Nhóm từ chối chưa đọc có thể nhận thêm đúng một
+mục. Đích và cờ hành động theo source order cao nhất. Gateway dùng phép nối theo lịch sử quyết định
+để phân biệt kết luận và chỉ nối dữ liệu đọc riêng của tác giả. Receiver giữ envelope v1, không phát bù
+kết luận trước thay đổi, giữ cutoff và retention hiện hành. Biên nhận nộp hồ sơ không xuất hiện trong inbox.
+
+`cargo xtask verify postgres notifications --filter ingest::` đạt 14 kiểm tra,
+gồm replay và giao ngược thứ tự. Chrome `evaluator-message` ở
+`81c3f22f8064902f80a87e535dc7da5b3221878c` kiểm outbox trước lúc restart và relay
+ACK thật sau restart. Khi thông báo bác gốc còn chưa đọc, DB receiver ghi một
+receipt kết luận và đúng một mục mới trong cùng nhóm. Đích mở hồ sơ giữ nguyên,
+phiên bản kết luận thắng và cờ Cần xử lý tắt. Hai ca đảo thêm đúng một mục cho mỗi
+kết luận, gồm ca có ý định công khai mới hơn. [Lệnh và bằng chứng PR #757](https://github.com/loveoverflowcom/vink/pull/757)
 
 ## 8. Hiện trạng `#348`: Gateway inbox, quyết định riêng và danh sách Thấm
 

@@ -25,6 +25,10 @@ pub struct AppealDto {
     state: String,
     notice: &'static str,
     resolution_reason: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    author_reason: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    resulting_decision_version: Option<i64>,
     #[serde(with = "time::serde::rfc3339")]
     created_at: OffsetDateTime,
 }
@@ -38,6 +42,8 @@ impl From<AppealRecord> for AppealDto {
             state: a.state,
             notice: "not_sent",
             resolution_reason: a.resolution_reason,
+            author_reason: a.author_reason,
+            resulting_decision_version: a.resulting_decision_version,
             created_at: a.created_at,
         }
     }
@@ -46,6 +52,7 @@ impl From<AppealRecord> for AppealDto {
 #[serde(deny_unknown_fields)]
 struct FileRequest {
     expected_decision_version: i64,
+    author_reason: Option<String>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -106,6 +113,7 @@ async fn file(
         WorkId::parse(&work).ok_or(ApiError::NotFound)?,
         RevisionId::parse(&revision).ok_or(ApiError::NotFound)?,
         version(request.expected_decision_version)?,
+        request.author_reason.as_deref(),
     )
     .await?;
     Ok(Json(FiledDto {

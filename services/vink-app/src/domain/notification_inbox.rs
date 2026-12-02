@@ -354,6 +354,8 @@ pub struct ReadFacts {
     /// Owner-visible titles of the revisions named by work decisions.
     pub revision_titles: HashMap<RevisionId, String>,
     pub revision_dates: HashMap<RevisionId, time::OffsetDateTime>,
+    /// Exact private conclusion type, independent of the inbox action flag.
+    pub appeal_resolutions: HashMap<(RevisionId, i64), super::moderation::appeal::AppealVerdict>,
     /// Adverse comment decisions named by inbox targets: `true` when the comment was removed,
     /// `false` when rejected. Read only for the comment's writer.
     pub comment_decisions: HashMap<(CommentId, i64), bool>,

@@ -606,12 +606,13 @@ pub struct WorkDecisionFacts {
     pub decision_version: i64,
     pub moderation: Moderation,
     pub prior: Option<Conclusion>,
+    pub appeal_concluded: bool,
 }
 
-/// P-11: a new conclusion of a revision tells its author; the same verdict again does not.
+/// P-11 and #732: new conclusions and appeal resolutions notify. Ordinary reaffirmations are silent.
 pub fn work_decided(facts: WorkDecisionFacts) -> Option<Notice> {
     let conclusion = Conclusion::of(facts.moderation)?;
-    if facts.prior == Some(conclusion) {
+    if facts.prior == Some(conclusion) && !facts.appeal_concluded {
         return None;
     }
     let semantic = match conclusion {
@@ -636,7 +637,7 @@ pub fn work_decided(facts: WorkDecisionFacts) -> Option<Notice> {
         first_selection: None,
         // P-11a: a rejection is the only conclusion that leaves the author something to do
         // (revise or appeal). An uncertain/needs-admin result never reaches the author.
-        action_required: conclusion == Conclusion::Rejected,
+        action_required: conclusion == Conclusion::Rejected && !facts.appeal_concluded,
     })
 }
 

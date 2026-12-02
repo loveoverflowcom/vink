@@ -8,7 +8,7 @@
 //! ([`super::WorkModeration::apply_appeal_conclusion`]); a reversal of an old revision publishes it
 //! only if the author's current public intent still names it (the publication guard decides).
 //!
-//! No notification channel exists: an appeal is recorded, never "sent" ([`Notice::NotSent`]).
+//! Filing records a receipt ([`Notice::NotSent`]). Only a committed conclusion owes an inbox event.
 
 use time::OffsetDateTime;
 
@@ -16,6 +16,33 @@ use super::DecisionReason;
 use super::authority::{AdminSeat, AuthorityRefusal, ModerationDirectory};
 use super::case::{CloseReason, ReviewSubject};
 use crate::domain::ids::{AppealId, PrincipalId};
+
+/// Optional explanation supplied by the author, independent of the reviewer’s decision reason.
+pub struct AppealReason(String);
+
+impl AppealReason {
+    pub const MAX_CHARS: usize = 2000;
+
+    pub fn parse(raw: &str) -> Result<Option<Self>, &'static str> {
+        let normalized = raw.replace("\r\n", "\n");
+        let text = normalized.trim();
+        if text.is_empty() {
+            return Ok(None);
+        }
+        if text.chars().count() > Self::MAX_CHARS
+            || text
+                .chars()
+                .any(|ch| ch.is_control() && !matches!(ch, '\n' | '\t'))
+        {
+            return Err("invalid_author_reason");
+        }
+        Ok(Some(Self(text.to_owned())))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
 
 /// Who made the decision under appeal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -283,5 +310,29 @@ impl AppealBook {
             }
         }
         next
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::AppealReason;
+
+    #[test]
+    fn author_reason_accepts_blank_and_bounds_unicode_plain_text() {
+        assert!(AppealReason::parse(" \t\n ").unwrap().is_none());
+        let unicode = "ế".repeat(AppealReason::MAX_CHARS);
+        assert_eq!(
+            AppealReason::parse(&unicode).unwrap().unwrap().as_str(),
+            unicode
+        );
+        assert!(AppealReason::parse(&format!("{unicode}ữ")).is_err());
+        assert!(AppealReason::parse("ý\0kiến").is_err());
+        assert_eq!(
+            AppealReason::parse("  Lời\r\n<b>nhắn</b>  ")
+                .unwrap()
+                .unwrap()
+                .as_str(),
+            "Lời\n<b>nhắn</b>",
+        );
     }
 }

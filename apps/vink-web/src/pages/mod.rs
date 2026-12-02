@@ -3,6 +3,7 @@ pub(crate) mod collections;
 mod desk;
 pub(crate) mod desk_review;
 mod discovery;
+mod work_deletion;
 pub use discovery::{Home, TagDetail};
 mod discussion;
 mod endorsement;

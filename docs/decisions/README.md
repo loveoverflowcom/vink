@@ -84,6 +84,12 @@ Revision này `PENDING` chờ signoff đúng revision/SHA-256. Phần mobile c�
 về bốn đích mobile và phạm vi thay thế. Bản ghi này chờ signoff revision/SHA-256 riêng với đề xuất
 màu badge và vị trí rail của R4.
 
+[#732](https://github.com/loveoverflowcom/vink/issues/732) chốt Q1–Q5 trong issue.
+[ADM-04@r2](proposals/moderation/ADM-04.r2.toml),
+[VDR-NOTIFICATIONS@r3](proposals/notifications/VDR-NOTIFICATIONS.r3.toml) và
+[VDR-NOTIFICATIONS-CONTRACT@r3](proposals/notifications/VDR-NOTIFICATIONS-CONTRACT.r3.toml)
+ghi delta yêu cầu xem xét lại và giữ `PENDING` đến khi ký đúng revision/digest.
+
 ## Nhận xét R4
 
 [VDR-DISCUSSION-R4@r1](proposals/discussion/VDR-DISCUSSION-R4.r1.toml) ghi bốn lựa chọn chủ sản phẩm chọn trong

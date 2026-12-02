@@ -208,7 +208,23 @@ ràng buộc duy nhất `(work_id, revision_id, decision_version)`; lịch sử 
   admin mới và lịch sử; chỉ khôi phục bản công khai khi ý định hiện hành vẫn trỏ đúng revision.
 - Ca duyệt thường có phản đối đang mở trả `409 appeal_open`; admin dùng đường kết luận phản đối.
   Chuyển riêng tư đóng phản đối cùng giao dịch, chặn snapshot và mọi kết luận muộn.
-- Không có kênh thông báo: `notice = not_sent`. UI nói rõ đã ghi nhận hồ sơ, chưa gửi thông báo.
+- [#732](https://github.com/loveoverflowcom/vink/issues/732) thêm migration tiến
+  `20261218000000_work_appeal_author_reason.sql` với cột nullable. Lý do tùy chọn giữ
+  payload đầu tiên, chỉ có trong phép chiếu riêng của tác giả và admin có quyền.
+- `notice = not_sent` giữ ngữ nghĩa tương thích của biên nhận nộp hồ sơ. Kết luận
+  dùng cùng outbox `work.moderation.decided`; tạo trong giao dịch ghi quyết định kết
+  luận. Gateway tra exact work/revision/version để đọc hồ sơ và kết quả. Đây là quyền
+  đọc kết luận, độc lập với trạng thái giao của relay.
+
+| Chuyển trạng thái | Bản ghi | Sự kiện tới tác giả |
+| --- | --- | --- |
+| Gửi hợp lệ, mở hồ sơ | Một hồ sơ trên quyết định gốc, lý do có thể trống | — |
+| Replay đồng thời hoặc mất ACK | Trả đúng hồ sơ và lý do đầu tiên | — |
+| Admin giữ nguyên | Lưu quyết định bác mới, lý do, hồ sơ và phiên bản kết luận | Một quyết định; tắt Cần xử lý |
+| Admin đảo | Lưu quyết định duyệt mới; chỉ phục hồi pointer đúng ý định | Một quyết định; tắt Cần xử lý |
+| Chuyển riêng tư hoặc xóa | Tự đóng hồ sơ mở; không có thao tác hủy riêng | — |
+| Callback trễ, lặp kết luận, no-op, stale/final | Fence giữ lịch sử và pointer; đích lịch sử chỉ đọc | — |
+| Reaffirmation cùng kết quả ngoài appeal | Lịch sử theo đường ghi hiện hành | — |
 
 ## 7. Web kiểm duyệt
 
@@ -251,6 +267,26 @@ CLI `vink-app admin add|list|remove` nhả connection trước khi đóng pool; 
 
 ## 9. Bằng chứng và giới hạn
 
+- #732: `cargo xtask verify postgres app --filter work_moderation` đạt 29 ca
+  với runtime đã báo ở [PR #757](https://github.com/loveoverflowcom/vink/pull/757).
+  Bao phủ quyền admin, payload đầu tiên, legacy bỏ trường, NULL, khoảng trắng và
+  rollback quyết định/outbox. Chrome `evaluator-message` ở
+  `81c3f22f8064902f80a87e535dc7da5b3221878c` dùng Identity, PostgreSQL, worker
+  với evaluator có kịch bản và relay thật. Cả giữ nguyên và đảo commit khi worker
+  và receiver dừng, rồi giao đúng sự kiện qua tiến trình mới. Kiểm phiên bản stale,
+  quyền non-owner, đóng hồ sơ khi riêng tư/xóa, và đảo R2 giữ ý định gửi R3 cùng
+  con trỏ Reader R1. Chrome cũng kiểm lỗi validation giữ lý do chưa gửi và đổi
+  phiên dọn dữ liệu riêng. Ma trận 320/390/834/1440 px × sáng/tối × chữ 100%/200%
+  chạy với giảm chuyển động. Cảm ứng và bộ gõ qua Chrome mô phỏng. Lượt tập trung
+  `cargo xtask verify web --scenario evaluator-message --capture checks` ở
+  `779f9dfd7ce0ef9f0d52664b66657cdbd9cd38b7` qua đủ bốn tổ hợp Bàn viết và
+  Thông báo, mỗi nơi gửi với lý do hoặc bỏ trống. So lý do trong biên nhận riêng,
+  xác nhận replay giữ payload đầu, và đếm outbox trước/sau lúc nộp.
+
+  IME hệ điều hành là NOT_RUN. Dùng bộ gõ tiếng Việt sẵn có trên thiết bị thử để
+  nhập “Đề nghị xem lại hồ sơ” trong form thật tại mỗi điểm vào. Trong lúc ghép dấu,
+  kiểm nút gửi đang khóa. Chốt composition, gửi một lần, rồi đọc lại chi tiết riêng
+  và đối chiếu nguyên văn lý do, một biên nhận và số sự kiện lúc nộp.
 - #536: `evaluation_worker::tests` phủ ma trận cấu hình (không biến/rỗng, `disabled`, `manual`,
   kịch bản production/local, giá trị sai, `manual` + kịch bản). `tests/postgres/work_moderation.rs`
   dùng đúng cài đặt production: request-public → mock → công khai đúng revision và đọc qua reader,

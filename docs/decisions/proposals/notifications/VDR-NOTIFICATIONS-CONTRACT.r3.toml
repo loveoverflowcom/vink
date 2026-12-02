@@ -1,0 +1,29 @@
+version = 1
+id = "VDR-NOTIFICATIONS-CONTRACT"
+revision = 3
+
+[base]
+revision = 2
+sha256 = "bb4e1a4423e01658c5ca1e84d6b4a19d6876353055afffa0c78fe5e19ebd68f2"
+
+[content]
+kind = "architecture"
+domain = "notifications"
+title = "Đích khai thác từ lịch sử kết luận yêu cầu xem xét lại (#732)"
+resolution = """
+Kế thừa VDR-NOTIFICATIONS-CONTRACT@r2. Giữ envelope v1 và nhóm theo work/revision/outcome. Quyết định kết luận và sự kiện đồng commit; action_required=false. Gateway dùng cùng phiên bản để nối lịch sử và hồ sơ trong phép đọc batch riêng của tác giả, trả summary.kind bổ sung và chỉ trả khóa hồ sơ trong chi tiết. Receiver tiếp tục xếp theo source_order và chống lặp bằng event ID; không backfill.
+"""
+rationale = "Hướng hợp đồng cho https://github.com/loveoverflowcom/vink/issues/732 giữ khả năng giải mã của receiver v1. Proposal chờ signoff đúng revision/digest."
+requires = [
+    "VDR-DECISION-SIGNOFF@r1",
+    "VDR-NOTIFICATIONS@r3",
+]
+related_ids = [
+    "NOTIF-01",
+    "NOTIF-03",
+    "NOTIF-05",
+    "NOTIF-06",
+    "NOTIF-07",
+    "NOTIF-08",
+    "NOTIF-10",
+]

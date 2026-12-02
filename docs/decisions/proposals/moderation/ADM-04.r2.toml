@@ -1,0 +1,18 @@
+version = 1
+id = "ADM-04"
+revision = 2
+
+[base]
+revision = 1
+sha256 = "6efec5348c6db6f8611fc49bf1dd1b94738c098331fc8a60fc733154d886ac0d"
+
+[content]
+kind = "product"
+domain = "moderation"
+title = "Lý do và kết luận yêu cầu xem xét lại (#732)"
+resolution = """
+Giữ quyền theo ADM-04@r1. Q1: tác giả được gửi lý do tùy chọn; đọc riêng theo quyền hồ sơ và giữ payload đầu tiên. Q2: khi nộp chỉ xác nhận trong chi tiết; kết luận giữ nguyên hoặc đảo phát một thông báo. Q3: chuyển riêng tư hoặc xóa tự đóng hồ sơ mở; không có hủy riêng. Q4: “Yêu cầu xem xét lại” ở cả Bàn viết và chi tiết Thông báo. Q5: không có SLA hay tự kết luận theo thời gian. Giữ quyết định gốc và kết luận đúng tác phẩm, bản gửi và phiên bản.
+"""
+rationale = "Q1–Q5 được chủ sản phẩm chốt tại https://github.com/loveoverflowcom/vink/issues/732. Proposal chờ signoff đúng revision và SHA-256."
+requires = ["VDR-DECISION-SIGNOFF@r1"]
+related_ids = ["MOD-10"]

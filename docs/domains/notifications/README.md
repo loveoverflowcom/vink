@@ -18,9 +18,11 @@ Các yêu cầu dưới đây ghi lựa chọn trong brief sản phẩm. Bảng 
 | Quyết định và nguồn | Loại | Trạng thái | Vị trí |
 | --- | --- | --- | --- |
 | [Phạm vi sản phẩm Notifications v1 và danh sách Thấm công khai](../../../docs/decisions/proposals/notifications/VDR-NOTIFICATIONS.r1.toml) · `VDR-NOTIFICATIONS@r1` | Sản phẩm | PENDING | Lịch sử |
-| [Bổ sung Ưng nhận xét và trích đoạn thông báo](../../../docs/decisions/proposals/notifications/VDR-NOTIFICATIONS.r2.toml) · `VDR-NOTIFICATIONS@r2` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
+| [Bổ sung Ưng nhận xét và trích đoạn thông báo](../../../docs/decisions/proposals/notifications/VDR-NOTIFICATIONS.r2.toml) · `VDR-NOTIFICATIONS@r2` | Sản phẩm | PENDING | Lịch sử |
+| [Thông báo kết luận yêu cầu xem xét lại (#732)](../../../docs/decisions/proposals/notifications/VDR-NOTIFICATIONS.r3.toml) · `VDR-NOTIFICATIONS@r3` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
 | [Hướng kiến trúc K1–K6, hợp đồng liên dịch vụ và phân giao T-01..T-08](../../../docs/decisions/proposals/notifications/VDR-NOTIFICATIONS-CONTRACT.r1.toml) · `VDR-NOTIFICATIONS-CONTRACT@r1` | Kiến trúc | PENDING | Lịch sử |
-| [Quét ứng viên hữu hạn, trích đoạn Gateway và hợp đồng Ưng (#348/#365)](../../../docs/decisions/proposals/notifications/VDR-NOTIFICATIONS-CONTRACT.r2.toml) · `VDR-NOTIFICATIONS-CONTRACT@r2` | Kiến trúc | PENDING | Mới nhất · ngoài hiệu lực |
+| [Quét ứng viên hữu hạn, trích đoạn Gateway và hợp đồng Ưng (#348/#365)](../../../docs/decisions/proposals/notifications/VDR-NOTIFICATIONS-CONTRACT.r2.toml) · `VDR-NOTIFICATIONS-CONTRACT@r2` | Kiến trúc | PENDING | Lịch sử |
+| [Đích khai thác từ lịch sử kết luận yêu cầu xem xét lại (#732)](../../../docs/decisions/proposals/notifications/VDR-NOTIFICATIONS-CONTRACT.r3.toml) · `VDR-NOTIFICATIONS-CONTRACT@r3` | Kiến trúc | PENDING | Mới nhất · ngoài hiệu lực |
 | [Badge và vị trí chuông Thông báo R4](../../../docs/decisions/proposals/notifications/VDR-NOTIFICATIONS-DESIGN.r1.toml) · `VDR-NOTIFICATIONS-DESIGN@r1` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
 | [Đích Thông báo trong thanh điều hướng mobile Web](../../../docs/decisions/proposals/notifications/VDR-NOTIFICATIONS-MOBILE-NAV.r1.toml) · `VDR-NOTIFICATIONS-MOBILE-NAV@r1` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
 
@@ -54,9 +56,9 @@ Bình luận gốc gửi tác giả tác phẩm. Phản hồi giữ một tầng
 
 ### NOTIF-03 · Khi nào người viết cần xử lý
 
-Chỉ gắn nhãn/trạng thái “Cần xử lý” khi tác giả thực sự phải hành động (`NeedsAdmin` hoặc hết retry không phải yêu cầu tác giả sửa). Tác phẩm `approved → rejected → approved` phát thông báo duyệt mới đúng decision và revision (`approved → approved`, reaffirmation, no-op hoặc retry không tạo sự kiện mới). Người viết mở màn chi tiết quyết định riêng của chính mình theo đúng decision/revision (tác phẩm) hoặc comment/version (bình luận) cùng lý do được phép hiển thị; không phục hồi thân bình luận đã gỡ và không lộ ghi chú nội bộ hay danh tính người duyệt.
+Chỉ gắn nhãn/trạng thái “Cần xử lý” khi tác giả thực sự phải hành động (`NeedsAdmin` hoặc hết retry không phải yêu cầu tác giả sửa). Tác phẩm `approved → rejected → approved` phát thông báo duyệt mới đúng decision và revision (`approved → approved`, reaffirmation, no-op hoặc retry không tạo sự kiện mới). Người viết mở màn chi tiết quyết định riêng của chính mình theo đúng decision/revision (tác phẩm) hoặc comment/version (bình luận) cùng lý do được phép hiển thị; không phục hồi thân bình luận đã gỡ và không lộ ghi chú nội bộ hay danh tính người duyệt. #732 dùng cùng loại quyết định để báo kết luận giữ nguyên hoặc đảo quyết định một lần, với đích riêng chính xác và cờ Cần xử lý tắt. Tạo hồ sơ, gửi lại, chuyển riêng tư hoặc xóa tự đóng hồ sơ đều không phát sự kiện kết luận.
 
-- **Mốc truy vết trong nguồn** — N3, P-11a/b, P-12A, MOD-10..13, PUB-03/05/07
+- **Mốc truy vết trong nguồn** — N3, P-11a/b, P-12A, MOD-10..13, PUB-03/05/07, #732
 - **Trạng thái trong brief** — PRODUCT_CONFIRMED
 
 <a name="notif-04"></a>

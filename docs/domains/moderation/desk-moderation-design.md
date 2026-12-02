@@ -56,6 +56,17 @@ Mở lại chi tiết tạo lượt đọc mới theo phiên và đích. Sau khi
 hoặc quyết định đã đổi, sheet đọc lại hồ sơ hiện tại. Nút “Thử lại” chỉ hiện cạnh lỗi đọc
 có thể phục hồi và chỉ gửi GET. Mỗi POST cần một lần nhấn rõ ràng trên quyết định đủ điều kiện.
 
+### Delta yêu cầu xem xét lại (#732)
+
+Desk và URL exact từ Thông báo dùng cùng hộp thoại và cùng vùng tương tác. Sau kết quả,
+lời nhắn và trạng thái công khai, đặt textarea “Lý do (không bắt buộc)” trước nút
+“Yêu cầu xem xét lại” khi quyết định đủ điều kiện. Giữ chữ trong cùng phiên và đúng
+đích khi lỗi có thể phục hồi. Không gửi khi IME còn tổ hợp. Khi ghi nhận, vùng hiển thị
+“Đã ghi nhận · Đang xem xét”; sau kết luận, hiển thị kết quả và lý do của người duyệt,
+tách khỏi lý do tác giả. Hộp thoại giữ lịch sử và phép chiếu pointer từ App. Đóng/Escape,
+Back và trả focus theo quy tắc trên; xử lý chữ dài, sáng/tối và cỡ chữ 200% với bề mặt,
+cuộn và wrapping hiện có. Hồ sơ đã nộp không có hủy riêng hay thời hạn xử lý.
+
 ## HOW và WHY
 
 Trước #477, PR #170 bổ sung `AuthorReviews`, tải publication state và hồ sơ phản đối cho một

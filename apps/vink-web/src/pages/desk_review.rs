@@ -1,9 +1,12 @@
 //! Private, on-demand review details for one Desk work.
+use std::collections::BTreeMap;
+
 use leptos::prelude::*;
 use leptos_meta::{Meta, Title};
 use leptos_router::hooks::{use_location, use_params_map};
 use vink_ui::{
     ActionState, ActionSurface, Button, ButtonVariant, Dialog, DialogKind, IconButton, IconName,
+    TextArea, TextInput,
 };
 
 use super::publication::decision_label;
@@ -373,9 +376,12 @@ async fn fetch_review(
     Ok(review)
 }
 
+type AppealTarget = (String, i64);
+
 #[derive(Clone, Copy)]
 struct AppealActions {
-    submit: Callback<(String, i64)>,
+    submit: Callback<AppealTarget>,
+    reasons: RwSignal<BTreeMap<AppealTarget, String>>,
     busy: RwSignal<bool>,
     receipts: RwSignal<Vec<Appeal>>,
 }
@@ -418,7 +424,8 @@ fn ReviewDetails(target: ReviewTarget, session: Session, scope: String) -> impl 
     let busy = RwSignal::new(false);
     let denied = RwSignal::new(None::<ApiError>);
     let receipts = RwSignal::new(Vec::<Appeal>::new());
-    let submit = Callback::new(move |(revision, version): (String, i64)| {
+    let reasons = RwSignal::new(BTreeMap::<AppealTarget, String>::new());
+    let submit = Callback::new(move |(revision, version): AppealTarget| {
         if busy.get_untracked()
             || denied.with_untracked(Option::is_some)
             || !data.with_untracked(|read| matches!(read, Some((attempt, Ok(_))) if *attempt == generation.get_untracked()))
@@ -436,18 +443,20 @@ fn ReviewDetails(target: ReviewTarget, session: Session, scope: String) -> impl 
         let expected_scope = scope.get_value();
         let generation_at_start = generation.get_untracked();
         let path = api::file_appeal_path(&work, &revision);
+        let key = (revision.clone(), version);
+        let mut request = serde_json::json!({"expected_decision_version": version});
+        if let Some(reason) = reasons.with_untracked(|values| values.get(&key).cloned()) {
+            request["author_reason"] = reason.into();
+        }
         busy.set(true);
         feedback.set("");
         leptos::task::spawn_local(async move {
-            let result = api::moderation_post(
-                &path,
-                &serde_json::json!({"expected_decision_version": version}),
-            )
-            .await
-            .and_then(|body| {
-                serde_json::from_value::<Filed>(body)
-                    .map_err(|_| ApiError::Unexpected { status: 200 })
-            });
+            let result = api::moderation_post(&path, &request)
+                .await
+                .and_then(|body| {
+                    serde_json::from_value::<Filed>(body)
+                        .map_err(|_| ApiError::Unexpected { status: 200 })
+                });
             if session.profile_scope.try_get_untracked().flatten() != Some(expected_scope)
                 || generation.try_get_untracked() != Some(generation_at_start)
             {
@@ -464,6 +473,9 @@ fn ReviewDetails(target: ReviewTarget, session: Session, scope: String) -> impl 
                         element.id() == format!("file-appeal-{revision}-{version}")
                     });
                     receipts.update(|rows| rows.push(filed.appeal));
+                    reasons.update(|values| {
+                        values.remove(&key);
+                    });
                     feedback.set(if filed.replayed {
                         "Yêu cầu xem xét đã có hồ sơ."
                     } else {
@@ -494,6 +506,11 @@ fn ReviewDetails(target: ReviewTarget, session: Session, scope: String) -> impl 
                     busy.set(false);
                     return;
                 }
+                Err(ApiError::Invalid { .. }) => {
+                    feedback.set("Lý do chưa hợp lệ. Hãy dùng tối đa 2.000 ký tự văn bản.");
+                    busy.set(false);
+                    return;
+                }
                 Err(ApiError::VersionConflict { .. } | ApiError::Unexpected { status: 409 }) => {
                     feedback.set("Quyết định đã thay đổi.")
                 }
@@ -509,6 +526,7 @@ fn ReviewDetails(target: ReviewTarget, session: Session, scope: String) -> impl 
 
     let actions = AppealActions {
         submit,
+        reasons,
         busy,
         receipts,
     };
@@ -607,12 +625,17 @@ fn review_content(
         })
     });
 
+    let main_version = main_decision
+        .map(|d| d.decision_version)
+        .or(selected_revision.decision_version);
+    let main_appeal =
+        appeal_for_decision(&data, &selected_revision.revision_id, main_version, true);
     let main = revision_review(&data, index, main_decision, actions, exact.is_some());
     let groups = history_projection(&data, index, main_decision);
     let history = groups.into_iter().map(|group| {
         let submitted = data.state.revisions[group.revision].created_at.clone();
         let rows = group.entries.into_iter().map(|entry| {
-            history_entry(&data, group.revision, entry, actions)
+            history_entry(&data, group.revision, entry, actions, main_appeal.map(|a| a.id.as_str()))
         }).collect_view();
         view! { <li class="vk-review-history__group">
             <p class="vk-review-history__caption">"Bản chụp lúc "
@@ -709,14 +732,20 @@ fn history_projection(
             .enumerate()
             .filter(|(_, a)| a.revision_id == revision.revision_id)
         {
-            let has_decision = data.decisions.iter().any(|d| {
-                d.revision_id == appeal.revision_id && d.decision_version == appeal.decision_version
-            });
+            let version = appeal
+                .resulting_decision_version
+                .unwrap_or(appeal.decision_version);
+            let has_decision = data
+                .decisions
+                .iter()
+                .any(|d| d.revision_id == appeal.revision_id && d.decision_version == version);
             let is_main = index == selected
                 && main
                     .map(|d| d.decision_version)
                     .or(revision.decision_version)
-                    == Some(appeal.decision_version);
+                    .is_some_and(|selected| {
+                        selected == version || selected == appeal.decision_version
+                    });
             if !has_decision && !is_main {
                 entries.push(HistoryEntry::Appeal(appeal_index));
             }
@@ -744,6 +773,7 @@ fn history_entry(
     index: usize,
     entry: HistoryEntry,
     actions: AppealActions,
+    main_appeal_id: Option<&str>,
 ) -> AnyView {
     let revision = &data.state.revisions[index];
     let decision = match entry {
@@ -778,12 +808,15 @@ fn history_entry(
         alias.as_deref(),
     )
     .map(str::to_owned);
-    let appeal = data
-        .appeals
-        .iter()
-        .find(|a| a.revision_id == revision.revision_id && Some(a.decision_version) == version)
+    let appeal = appeal_for_decision(data, &revision.revision_id, version, false);
+    let can_submit = can_file_appeal(revision, decision, appeal);
+    let reason = reason.filter(|_| {
+        !is_appeal_resolution(appeal, version)
+            || appeal.is_some_and(|a| Some(a.id.as_str()) == main_appeal_id)
+    });
+    let appeal = appeal
+        .filter(|a| Some(a.id.as_str()) != main_appeal_id)
         .cloned();
-    let can_submit = can_file_appeal(revision, decision, appeal.as_ref());
     let target = StoredValue::new(version.map(|v| (revision.revision_id.clone(), v)));
     let initial_appeal = StoredValue::new(appeal);
     let current_appeal = Memo::new(move |_| {
@@ -797,12 +830,6 @@ fn history_entry(
             })
         })
     });
-    let action_id = StoredValue::new(
-        target
-            .get_value()
-            .map(|(id, v)| format!("file-appeal-{id}-{v}"))
-            .unwrap_or_default(),
-    );
     let public = data
         .state
         .pointer
@@ -822,11 +849,7 @@ fn history_entry(
         {reason.map(|text| view! { <p class="wrap-anywhere">{text}</p> })}
         {move || current_appeal.get().map(appeal_summary)}
         <Show when=move || can_submit && current_appeal.with(Option::is_none)>
-            <Button id=action_id.get_value() variant=ButtonVariant::Filled
-                state=Signal::derive(move || if actions.busy.get() { ActionState::pending("Đang ghi nhận…") } else { ActionState::Enabled })
-                on_press=move |_| { if let Some(target) = target.get_value() { actions.submit.run(target); } }>
-                "Yêu cầu xem xét lại"
-            </Button>
+            {target.get_value().map(|target| view! { <AppealForm target actions /> })}
         </Show>
     </li> }.into_any()
 }
@@ -872,6 +895,34 @@ fn author_message<'a>(
             .then_some("Quyết định này không có lý do được lưu."))
 }
 
+/// Result links resolve through the exact work/revision/resulting-decision binding. The
+/// original decision link remains valid, including for records predating the result projection.
+fn appeal_for_decision<'a>(
+    review: &'a AuthorWorkReview,
+    revision: &str,
+    version: Option<i64>,
+    include_original: bool,
+) -> Option<&'a Appeal> {
+    let version = version?;
+    let mut appeals = review
+        .appeals
+        .iter()
+        .filter(|appeal| appeal.work_id == review.state.work_id && appeal.revision_id == revision);
+    appeals
+        .clone()
+        .find(|appeal| appeal.resulting_decision_version == Some(version))
+        .or_else(|| {
+            appeals.find(|appeal| {
+                appeal.decision_version == version
+                    && (include_original || appeal.resulting_decision_version.is_none())
+            })
+        })
+}
+
+fn is_appeal_resolution(appeal: Option<&Appeal>, version: Option<i64>) -> bool {
+    version.is_some() && appeal.is_some_and(|appeal| appeal.resulting_decision_version == version)
+}
+
 fn revision_review(
     data: &AuthorWorkReview,
     index: usize,
@@ -915,22 +966,11 @@ fn revision_review(
         .pointer
         .as_ref()
         .is_some_and(|pointer| pointer.revision_id != revision.revision_id);
-    let appeal = data
-        .appeals
-        .iter()
-        .find(|appeal| {
-            appeal.revision_id == revision.revision_id && Some(appeal.decision_version) == version
-        })
-        .cloned();
+    let appeal = appeal_for_decision(data, &revision.revision_id, version, true);
+    let reason = reason.filter(|_| !is_appeal_resolution(appeal, version));
     let appeal_target = version.map(|version| (revision.revision_id.clone(), version));
-    let can_submit = can_file_appeal(revision, decision, appeal.as_ref());
-    let appeal_button_id = StoredValue::new(
-        appeal_target
-            .as_ref()
-            .map(|(id, version)| format!("file-appeal-{id}-{version}"))
-            .unwrap_or_default(),
-    );
-    let appeal = StoredValue::new(appeal);
+    let can_submit = can_file_appeal(revision, decision, appeal);
+    let appeal = StoredValue::new(appeal.cloned());
     let appeal_target = StoredValue::new(appeal_target);
     let display_appeal = Memo::new(move |_| {
         if let Some((revision, version)) = appeal_target.get_value() {
@@ -948,7 +988,9 @@ fn revision_review(
         }
     });
 
-    let action_required = !historical && decision.is_some_and(|decision| decision.action_required);
+    let action_required = !historical
+        && decision.is_some_and(|decision| decision.action_required)
+        && appeal.with_value(Option::is_none);
     let submitted = revision.created_at.clone();
     let edit_href = format!("/ban-viet/{}", data.state.work_id);
     view! {
@@ -997,17 +1039,7 @@ fn revision_review(
             <div class="vk-notif-decision__actions">
             {(exact && action_required).then(|| view! { <a href=edit_href class=ButtonVariant::Filled.classes()>"Sửa trong Bàn viết"</a> })}
             <Show when=move || can_submit && display_appeal.with(Option::is_none)>
-                <Button id=appeal_button_id.get_value()
-                    variant=ButtonVariant::Filled
-                    state=Signal::derive(move || {
-                        if actions.busy.get() { ActionState::pending("Đang ghi nhận…") }
-                        else { ActionState::Enabled }
-                    })
-                    on_press=move |_| {
-                        if let Some(target) = appeal_target.get_value() {
-                            actions.submit.run(target);
-                        }
-                    }>"Yêu cầu xem xét lại"</Button>
+                {appeal_target.get_value().map(|target| view! { <AppealForm target actions /> })}
             </Show>
             </div>
             {(exact && historical).then(|| view! { <p>"Quyết định trước đây được lưu để đối chiếu."</p> })}
@@ -1015,19 +1047,57 @@ fn revision_review(
     }.into_any()
 }
 
+#[component]
+fn AppealForm(target: AppealTarget, actions: AppealActions) -> impl IntoView {
+    let button = format!("file-appeal-{}-{}", target.0, target.1);
+    let field = format!("appeal-reason-{}-{}", target.0, target.1);
+    let target = StoredValue::new(target);
+    let composing = RwSignal::new(false);
+    let reason = Signal::derive(move || {
+        target.with_value(|key| {
+            actions
+                .reasons
+                .with(|values| values.get(key).cloned().unwrap_or_default())
+        })
+    });
+    view! {
+        <div class=CONTENT_CLASS>
+            <TextArea id=field label="Lý do (không bắt buộc)" value=reason rows=3
+                on_input=move |input: TextInput| {
+                    composing.set(input.composing);
+                    if !actions.busy.get_untracked() {
+                        actions.reasons.update(|values| { values.insert(target.get_value(), input.value); });
+                    }
+                }
+                mode=Signal::derive(move || if actions.busy.get() { vink_ui::FieldMode::ReadOnly } else { vink_ui::FieldMode::Editable }) />
+            <Button id=button variant=ButtonVariant::Filled
+                state=Signal::derive(move || {
+                    if actions.busy.get() { ActionState::pending("Đang ghi nhận…") }
+                    else if composing.get() { ActionState::disabled("Hãy hoàn tất ký tự đang nhập.") }
+                    else { ActionState::Enabled }
+                })
+                on_press=move |_| {
+                    if !composing.get_untracked() { actions.submit.run(target.get_value()); }
+                }>
+                "Yêu cầu xem xét lại"
+            </Button>
+        </div>
+    }
+}
+
 fn appeal_summary(appeal: Appeal) -> impl IntoView {
     let status = match appeal.state.as_str() {
-        "open" => "Đã ghi nhận, chờ quản trị viên",
-        "upheld" => "Quản trị viên giữ quyết định",
-        "reversed" => "Quản trị viên đảo quyết định",
+        "open" => "Đã ghi nhận · Đang xem xét",
+        "upheld" => "Giữ nguyên quyết định",
+        "reversed" => "Chấp nhận yêu cầu xem xét lại",
         "closed" => "Hồ sơ đã đóng",
         _ => "Trạng thái hồ sơ chưa nhận diện được",
     };
     view! {
         <div class=CONTENT_CLASS>
             <p>{status}</p>
-            {(appeal.state == "open" && appeal.notice == "not_sent").then(|| view! {
-                <p>"Chưa có thông báo nào được gửi về hồ sơ này."</p>
+            {appeal.author_reason.map(|reason| view! {
+                <p class="wrap-anywhere whitespace-pre-wrap">"Lý do của bạn: " {reason}</p>
             })}
             {appeal.resolution_reason.map(|reason| view! { <p>"Lý do kết luận: " {reason}</p> })}
         </div>
@@ -1084,6 +1154,7 @@ mod tests {
     fn history_projection_handles_empty_unsubmitted_pending_and_multiple_revisions() {
         use crate::contract::publication::Decision;
         let mut data = fixture();
+        data.appeals[0].resulting_decision_version = None;
         data.decisions.truncate(1);
         assert_eq!(
             history_projection(&data, 0, Some(&data.decisions[0])),

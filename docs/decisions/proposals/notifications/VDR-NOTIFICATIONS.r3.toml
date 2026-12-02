@@ -1,0 +1,28 @@
+version = 1
+id = "VDR-NOTIFICATIONS"
+revision = 3
+
+[base]
+revision = 2
+sha256 = "92098b9188aa850cc3134dc04af3242b3cfabedc255caca87d80cbca33e53cb9"
+
+[content]
+kind = "product"
+domain = "notifications"
+title = "Thông báo kết luận yêu cầu xem xét lại (#732)"
+resolution = """
+Kế thừa VDR-NOTIFICATIONS@r2. Dùng loại quyết định tác phẩm để báo đúng một lần mỗi kết luận (giữ nguyên hoặc đảo) cho chủ tác phẩm. Đọc đúng phiên bản kết luận trong chi tiết riêng, tắt Cần xử lý. Nộp hồ sơ, replay, tự đóng, callback trễ và reaffirmation cùng kết quả ngoài appeal không phát thông báo.
+"""
+rationale = "Delta P-11a/b và P-12A được chốt tại https://github.com/loveoverflowcom/vink/issues/732. Proposal đang chờ signoff."
+requires = [
+    "ADM-04@r2",
+    "VDR-DECISION-SIGNOFF@r1",
+]
+related_ids = [
+    "NOTIF-01",
+    "NOTIF-03",
+    "NOTIF-04",
+    "NOTIF-05",
+    "NOTIF-07",
+    "NOTIF-08",
+]

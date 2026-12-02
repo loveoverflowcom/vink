@@ -1109,6 +1109,10 @@ pub fn set_private_path(work_id: &str) -> String {
     author_work_path(work_id, "publication/set-private")
 }
 
+pub fn delete_work_path(work_id: &str) -> String {
+    author_work_path(work_id, "delete")
+}
+
 /// The author's own publication state. Private (`no-store`) and read only in the browser.
 #[cfg(feature = "browser")]
 pub async fn load_publication_state(
@@ -1143,13 +1147,22 @@ pub async fn set_private(
     http::send("POST", &set_private_path(work_id), Some(request)).await
 }
 
+#[cfg(feature = "browser")]
+pub async fn delete_work(
+    work_id: &str,
+    request: &crate::contract::publication::SetPrivateRequest,
+) -> Result<crate::contract::publication::SetPrivateReceipt, ApiError> {
+    http::send("POST", &delete_work_path(work_id), Some(request)).await
+}
+
 /// Calls that end after 30 s: a lost answer to a write is then uncertain, never a rejection.
 /// Aborting a request proves nothing about the server, which may have committed it.
 #[cfg_attr(not(any(test, feature = "browser")), allow(dead_code))]
 fn bounded(path: &str) -> bool {
     let publication_command = path.ends_with("/snapshots")
         || path.ends_with("/publication/request-public")
-        || path.ends_with("/publication/set-private");
+        || path.ends_with("/publication/set-private")
+        || (path.starts_with("/api/v1/works/") && path.ends_with("/delete"));
     publication_command
         || path.ends_with("/publication/review")
         || path.contains("/appeals")
@@ -1627,12 +1640,17 @@ mod publication_path_tests {
             super::set_private_path(WORK),
             format!("/api/v1/works/{WORK}/publication/set-private")
         );
+        assert_eq!(
+            super::delete_work_path(WORK),
+            format!("/api/v1/works/{WORK}/delete")
+        );
         for hostile in ["../x?y=1#z", "a/b", "a b", "%2e%2e", "ế?"] {
             for path in [
                 super::publication_state_path(hostile),
                 super::snapshots_path(hostile),
                 super::request_public_path(hostile),
                 super::set_private_path(hostile),
+                super::delete_work_path(hostile),
             ] {
                 let parts = path.trim_start_matches("/api/v1/works/");
                 let (id, _) = parts.split_once('/').expect("a segment then the tail");
@@ -1656,6 +1674,7 @@ mod publication_path_tests {
             super::snapshots_path(WORK),
             super::request_public_path(WORK),
             super::set_private_path(WORK),
+            super::delete_work_path(WORK),
         ] {
             assert!(super::bounded(&path), "{path} has no deadline");
         }

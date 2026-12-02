@@ -720,18 +720,21 @@ Mọi response `no-store`; Origin và principal do server xác thực như lện
 
 | Method / path | Quyền và dữ liệu |
 | --- | --- |
-| `POST /works/{work_id}/revisions/{revision_id}/appeals` | Tác giả; `{"expected_decision_version": N}`. Trả hồ sơ `200` cùng `replayed`; một hồ sơ cho mỗi phiên bản quyết định, kể cả gửi lại không cùng key. |
+| `POST /works/{work_id}/revisions/{revision_id}/appeals` | Tác giả; `{"expected_decision_version": N, "author_reason": "…"}`. `author_reason` có thể bỏ, null hoặc trống; tối đa 2.000 ký tự Unicode sau khi trim. Trả hồ sơ `200` cùng `replayed`; replay trả payload đầu tiên theo đúng phiên bản. |
 | `GET /works/{work_id}/appeals` | Tác giả xem lịch sử của mình, không có ghi chú nội bộ hoặc danh tính người nhận. |
 | `GET /moderation/appeals` | Admin; chỉ hồ sơ mở, tự né bài của mình. |
 | `GET /moderation/appeals/{id}` | Admin không xung đột; snapshot chỉ trả khi hồ sơ mở và tác phẩm chưa chuyển riêng tư. |
 | `POST /moderation/appeals/{id}/conclude` | Admin; `{"expected_decision_version": N, "verdict": "uphold" hoặc "reverse", "reason": "…"}`. Kết luận và quyết định mới cùng commit; đọc lại hồ sơ khi mất ACK. |
 
 Hồ sơ: `id`, `work_id`, `revision_id`, `decision_version`, `state` (`open`, `upheld`, `reversed`, `closed`),
-`notice: "not_sent"`, `resolution_reason`, `created_at`. Chưa gửi mail/thông báo. Một phản đối mở
+`notice: "not_sent"`, `resolution_reason`, `created_at`. `author_reason` (khi có) và
+`resulting_decision_version` (khi kết luận) là trường bổ sung trong phép chiếu riêng tư.
+`notice` là trường tương thích cho bước nộp hồ sơ, không phải trạng thái giao kết luận.
+Cả `uphold` và `reverse` xếp một event cùng giao dịch. Một phản đối mở
 buộc người duyệt giải quyết qua luồng phản đối; lệnh kết luận ca thường trả `409 appeal_open`.
 `409 stale_decision`, `final_decision`, `nothing_to_appeal`, `withdrawn`, `already_resolved`;
 `403 recused`/`not_admin`; `422` khi thiếu lý do/phiên bản; `404` đối tượng không thuộc tác giả.
-Chuyển riêng tư đóng hồ sơ cùng ca/job. Kết luận bản cũ không đổi ý định công khai bản mới.
+Chuyển riêng tư hoặc xóa đóng hồ sơ cùng ca/job. Kết luận bản cũ không đổi ý định công khai bản mới.
 
 A receipt is history of one command, never the work's state: after every command the client reads
 `…/publication/state` again. Owner state preserves the complete oldest-first history (ties by

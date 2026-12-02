@@ -30,7 +30,7 @@ acceptance = "Worker chết, hết retry hoặc quá deadline tạo/đánh dấu
 id = "MOD-04"
 title = "Giải thích và khiếu nại"
 priority = "Must — Pilot"
-acceptance = "Tác giả xem lý do có thể hành động, gửi appeal; quyết định mới ghi người thực hiện và căn cứ; duplicate appeal không tạo nhiều case; được mở lại khi có bằng chứng mới theo quyền moderator. **10/11/2026:** đích xử lý là quản trị viên; kênh gửi chưa kết nối (MOD-10)"
+acceptance = "Tác giả xem lý do có thể hành động, gửi appeal; quyết định mới ghi người thực hiện và căn cứ; duplicate appeal không tạo nhiều case; được mở lại khi có bằng chứng mới theo quyền moderator. **10/11/2026:** đích xử lý là quản trị viên (MOD-10)"
 
 [[section.requirement]]
 id = "MOD-05"
@@ -74,9 +74,9 @@ design_proposal = "Quyết định lưu actor, căn cứ quyền (admin hoặc g
 [[section.requirement]]
 id = "MOD-10"
 title = "Phản đối kết quả duyệt"
-statement = "Chủ nội dung phản đối quyết định bất lợi của **trợ lý AI hoặc moderator**; đích cuối là quản trị viên. Một hồ sơ cho mỗi phiên bản quyết định bất lợi; gửi lại (cùng key hay key khác) trả hồ sơ đã có. Khi hồ sơ mở chỉ admin kết luận trên quyết định đó; giữ nguyên hay đảo đều ghi lý do và tạo phiên bản quyết định mới; kết luận admin là cấp cuối. Hiện tại **không** gửi mail/thông báo; phân biệt: mở dialog, tạo hồ sơ, gửi thông báo, admin nhận, admin xử lý"
-acceptance = "Phản đối trùng: một hồ sơ. Phản đối phiên bản quyết định cũ: `stale_decision`. Phản đối quyết định của admin: `final_decision`. Kết luận cho bản cũ chỉ công khai bản đó nếu ý định công khai hiện hành vẫn trỏ đúng bản. Không trạng thái nào báo “đã gửi” khi kênh chưa kết nối"
-design_proposal = "Copy: “Cần quản trị viên xem xét. Kênh gửi yêu cầu chưa được kết nối; chưa có thông báo được gửi.” Thay luật cũ “chỉ phản đối quyết định của AI”"
+statement = "Chủ nội dung phản đối quyết định bất lợi của **trợ lý AI hoặc moderator**; đích cuối là quản trị viên. Một hồ sơ cho mỗi phiên bản quyết định bất lợi; gửi lại (cùng key hay key khác) trả hồ sơ đã có. Khi hồ sơ mở chỉ admin kết luận trên quyết định đó; giữ nguyên hay đảo đều ghi lý do và tạo phiên bản quyết định mới; kết luận admin là cấp cuối. Tác giả có thể ghi lý do tùy chọn khi yêu cầu xem xét lại từ Bàn viết hoặc chi tiết Thông báo. Gửi chỉ ghi nhận hồ sơ và giữ nội dung của lần commit đầu tiên. Khi kết luận hợp lệ, tác giả nhận một thông báo riêng cho phiên bản kết luận, cả giữ nguyên lẫn đảo quyết định. Chuyển riêng tư hoặc xóa tác phẩm tự đóng hồ sơ mở. #732 chốt Q1–Q5, gồm không có nút hủy hồ sơ riêng hoặc SLA"
+acceptance = "Phản đối trùng: một hồ sơ. Phản đối phiên bản quyết định cũ: `stale_decision`. Phản đối quyết định của admin: `final_decision`. Kết luận cho bản cũ chỉ công khai bản đó nếu ý định công khai hiện hành vẫn trỏ đúng bản. Tiếp nhận, replay và tự đóng không phát thông báo. Đích riêng gắn đúng tác phẩm, bản gửi và quyết định. Nội dung lý do tác giả chỉ đọc được theo quyền hồ sơ"
+design_proposal = "CTA “Yêu cầu xem xét lại”, tiếp nhận “Đã ghi nhận · Đang xem xét”, kết luận “Giữ nguyên quyết định” hoặc “Chấp nhận yêu cầu xem xét lại”"
 
 [[section.requirement]]
 id = "MOD-11"

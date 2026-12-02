@@ -24,8 +24,7 @@ Liên kết đi qua cùng leave guard của Editor. Bảng bằng chứng bên d
    chưa chốt nào đổi quyền, privacy hay ngữ nghĩa publication nên không có blocker sản phẩm.
 2. **Architecture decision:** không ADR mới, không nâng quyết định nào lên `Accepted`. Các lựa chọn
    dưới đây là lựa chọn triển khai, đảo được.
-3. **Implementation level:** `web` (consumer của `persistence-api`). Chưa có CMP, xóa tác phẩm/
-   tombstone, AI provider thật, thông báo.
+3. **Implementation level:** `web` dùng `persistence-api` cho công khai, riêng tư và xóa tác phẩm.
 4. **Verification evidence:** mục [Bằng chứng](#bằng-chứng).
 
 ## Tác giả làm được gì (và chưa)
@@ -37,9 +36,12 @@ hiện ở Khám phá/reader đúng revision và thẻ → tác giả tắt **C�
 cần lưu, không mất chữ đang viết) → trang công khai ngừng phục vụ nội dung. Liên kết “Xem kết quả
 kiểm duyệt” chỉ hiện khi tác phẩm có ngữ cảnh kiểm duyệt.
 
-Chưa có: công khai lại một revision đã duyệt mà không chụp bản mới (hiện luôn chụp bản mới); polling;
-thông báo; xóa tác phẩm; CMP. Chuyển riêng tư không hứa xóa bản sao ngoài Vink hay ở tab chưa tải
-lại, và vùng nói rõ điều đó.
+Bàn viết và Editor dùng chung xác nhận xóa theo hợp đồng [#707](https://github.com/loveoverflowcom/vink/pull/707).
+Lệnh pin thế hệ công khai và key; mất ACK có thể gửi lại đúng thông tin đó để đọc biên nhận.
+Sau khi xác nhận, Web thu hồi snapshot công khai trong tab và làm mới danh sách Bàn viết.
+Chuyển riêng tư giữ bản nháp, và việc từ chối/thu hồi bản công khai giữ quyền tác giả.
+Công khai lại qua vùng này vẫn chụp bản mới. CMP và kiểm tra rehearsal recovery production
+thuộc phạm vi riêng.
 
 ## Cấu trúc
 
@@ -114,6 +116,47 @@ editor (thuộc `DraftSession`), không ở đâu khác. Key lệnh sinh từ 16
 trình duyệt; không có nguồn ngẫu nhiên thì nút khóa kèm lý do.
 
 ## Bằng chứng
+
+### Xóa tác phẩm (#692)
+
+Base `3538d9c1496192bb73c6191070da2baa908eef2d`. Chrome
+`cargo xtask verify web --scenario publication --scenario review` đạt ở
+`1c369b55ad947f68f7cca4d15e4dadd1755e4d47`. Kiểm tra nhận xét đủ điều kiện trên
+Reader O-17@r2, trang ẩn và tombstone. Người viết tự gỡ nhận xét ở tombstone,
+còn lần đọc SSR của người khác xác nhận nhận xét đã biến mất. Các trang thay thế
+giữ `no-store`, `noindex` và bỏ metadata của bản công khai.
+
+`cargo xtask verify web --scenario evaluator-message` kết nối Chrome, Identity,
+App, PostgreSQL 17.11, worker và relay trên scratch. Bàn viết và Editor mở cùng
+xác nhận, hủy giữ chữ chưa lưu, mất ACK đối soát từ biên nhận và tab cũ bị chặn ghi.
+Reader qua SSR/hydration, Back/Forward, URL cũ, ETag, Khám phá, hồ sơ, Đã lưu và đích
+Thông báo đọc lại quyền hiện hành. Kiểm khách, tác giả, người đọc khác và admin.
+Ma trận xác nhận chạy 320/390/834/1440 px × sáng/tối × chữ 100%/200%, gồm focus,
+bàn phím, giảm chuyển động và cảm ứng Chrome mô phỏng. SHA ảnh và kết quả nằm trong
+[PR #757](https://github.com/loveoverflowcom/vink/pull/757).
+
+`cargo xtask verify postgres app` với các filter `author_delete_legacy_removed`,
+`author_delete_erases_in_flight_view`, `author_delete_retires` và
+`author_delete_never_restores_another_readers_saved_row` đạt 5 ca. Fixture bản
+Removed giữ dữ liệu lịch sử nhưng trả 404/no-store cho bốn vai trò và bỏ hàng Đã lưu.
+Lượt xem sát thời điểm xóa bị dọn, replay không tạo lại receipt.
+
+`cargo xtask verify web --scenario evaluator-message --capture checks` đạt ở
+`779f9dfd7ce0ef9f0d52664b66657cdbd9cd38b7`. Chrome đọc đủ ngưỡng và bấm Thấm
+trên ba tác phẩm trước khi xóa trực tiếp, chuyển riêng tư rồi xóa, hoặc thu hồi
+xuất bản rồi xóa. Bàn viết và API cho thấy 1 lượt xem trước xóa, bốn bảng lượt xem
+về 0 sau xóa và replay không tạo lại hàng. Worker thật chốt entitlement terminal.
+Ấn trên hồ sơ, API và PostgreSQL đổi từ 1.010 xuống 1.000 qua mỗi hành trình.
+Ca đang chờ người duyệt chưa từng công khai kết thúc với 0 lượt xem và 0 entitlement.
+Gate Điểm Vink chỉ bật trong fixture scratch với người đọc đủ tuổi.
+
+IME hệ điều hành và cảm ứng trên thiết bị thật là NOT_RUN. Trên thiết bị thử có sẵn
+bộ gõ tiếng Việt, soạn một đoạn đang ghép dấu trong Editor, hoàn tất ghép dấu rồi mở
+xác nhận xóa. Dùng ngón tay bấm Hủy, kiểm chữ chưa lưu và focus, rồi xác nhận xóa
+một bài scratch và đối chiếu Bàn viết với Reader cũ. Rehearsal controller và nguồn
+production của #691 AC-06 có phần nghiệm thu riêng.
+
+### Luồng công khai và gửi duyệt trước #692
 
 Mọi lệnh chạy cục bộ trên macOS với PostgreSQL 17.11 cục bộ và Chrome headless; không dùng GitHub CI.
 

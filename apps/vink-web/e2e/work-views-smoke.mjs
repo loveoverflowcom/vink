@@ -23,7 +23,7 @@ async function readAuthorWorkViews(authorBase, title) {
   return card.views;
 }
 
-function attachViewLedger(page, origin) {
+export function attachViewLedger(page, origin) {
   const rows = [];
   const byId = new Map();
   const matchView = (url) => {
