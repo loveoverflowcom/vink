@@ -4,6 +4,7 @@
 // Three real people are signed in at the same time, each in its own browser context (its own cookie
 // jar): the author, a scoped reviewer and an admin. Sign-in goes through the
 // email-code form (codes are read from Identity's local outbox: the only non-production part).
+// The admin registers with a password and signs in to Vink Admin with both factors (#747 Q14).
 // The admin seat is granted through the operator CLI (`vink-app admin add`); pausing the
 // automatic evaluator, writing, saving, tagging, submitting, approving/rejecting and withdrawing
 // use the author UI or the authorized moderation API. No principal is a fixture, no publication row is inserted, no
@@ -17,7 +18,8 @@
 
 import { execFileSync } from 'node:child_process';
 import { rename } from 'node:fs/promises';
-import { EDITOR_READY, HYDRATED, STANDING, account, mailedCode, fabricate, fill, openAccount, q, signIn, signOut } from './auth-smoke.mjs';
+import { EDITOR_READY, HYDRATED, STANDING, account, mailedCode, fabricate, fill, openAccount, q, registrationProof, signIn, signOut } from './auth-smoke.mjs';
+import { ageStaffSessions } from './staff-session.mjs';
 import { paragraphs } from './document.mjs';
 import { holdEditorDebounce } from './editor-autosave.mjs';
 import { literaryFirstUse, literaryPopulated, seedLiteraryDrafts } from './literary-review-smoke.mjs';
@@ -181,6 +183,27 @@ export async function enter(page, ctx, address, penName) {
   return (await account(page)).body.principal_id;
 }
 
+/** #747 Q14: Vink Admin needs a password and the verified address, so an admin registers
+ * through Product with both (an email-code-only account has no password to prove). */
+export async function enterAdmin(page, ctx, address, penName) {
+  const local = address.split('@')[0].toLowerCase().replace(/[^a-z0-9]/g, '');
+  const username = ('qt' + local).slice(0, 28);
+  const password = 'mat-khau-quan-tri-' + local.slice(-8) + '-2026';
+  await openAccount(page, ctx.base, 'anonymous');
+  await page.waitFor(q('#use-registration'), 'registration entry for ' + address);
+  await page.click('#use-registration');
+  await registrationProof(page, ctx.args.outbox, address, ctx.seen);
+  await fill(page, '#password-register-username', username);
+  await fill(page, '#password-register-password', password);
+  await page.click('#password-register-submit');
+  await page.waitFor(`${STANDING} === 'needs_principal' && ${q('#pen-name')}`, `pen-name step for ${address}`);
+  await fill(page, '#pen-name', penName);
+  await page.click('#pen-name-save');
+  await page.waitFor(`${STANDING} === 'active'`, `active account ${penName}`);
+  const principal = (await account(page)).body.principal_id;
+  return { principal, staff: { username, password, email: address } };
+}
+
 export async function newDraft(page, base, title, body) {
   await page.goto(`${base}/ban-viet`);
   await page.waitFor(`${HYDRATED} && ${q('#create-draft')}`, 'the desk');
@@ -318,7 +341,7 @@ async function productLedger(page, base, standing, role, check) {
     await openAccount(page, base, standing);
     const count = path => paths.filter(candidate => candidate === path).length;
     const ledger = { session: count('/api/v1/auth/session'), fallback: count('/api/v1/auth/session/account'),
-      staff: paths.filter(path => path.startsWith('/api/v1/staff/') || path.includes('staff-fixture')).length };
+      staff: paths.filter(path => path.startsWith('/api/v1/staff/') || path.includes('vink-admin')).length };
     console.log('  #746 Product hydrate ' + role + ' ' + JSON.stringify(ledger));
     check(ledger.session === 1 && ledger.fallback === 0 && ledger.staff === 0,
       role + ' reads one session and loads only Product assets');
@@ -327,71 +350,158 @@ async function productLedger(page, base, standing, role, check) {
   }
 }
 
-// The two Staff documents share the Product admin's browser context (and cookie jar).
+// Both factors through the real Vink Admin form (`prefix` is the page or the reauth dialog).
+async function adminSignIn(page, prefix, account, ctx) {
+  await page.waitFor(q('#' + prefix + '-username'), 'Vink Admin password step (' + prefix + ')');
+  await fill(page, '#' + prefix + '-username', account.username);
+  await fill(page, '#' + prefix + '-password', account.password);
+  await page.click('#' + prefix + '-submit');
+  await page.waitFor(q('#' + prefix + '-code'), 'Vink Admin code step (' + prefix + ')');
+  await fill(page, '#' + prefix + '-code', await mailedCode(ctx.args.outbox, account.email, ctx.seen));
+  await page.click('#' + prefix + '-code-submit');
+}
+
+const ADMIN = "document.querySelector('#admin-session')";
+const adminState = (page, state) => page.waitFor(ADMIN + '?.dataset.state === ' + JSON.stringify(state),
+  'Vink Admin session: ' + state);
+const adminReads = page => page.eval('Number(' + ADMIN + '.dataset.reads)');
+
+/** A fresh two-factor sign-in from Hệ thống before a sensitive admin command (#747 Q14). */
+async function reauthenticate(page, account, ctx, check) {
+  await page.goto(process.env.VINK_STAFF_ORIGIN + '/he-thong');
+  await adminState(page, 'active');
+  await page.waitFor(q('#staff-reauthenticate'), 'Hệ thống session panel');
+  await page.click('#staff-reauthenticate');
+  await page.waitFor("document.querySelector('#reauth-dialog')?.open", 'reauthentication dialog');
+  await adminSignIn(page, 'reauth', account, ctx);
+  await page.waitFor("document.querySelector('#staff-session-facts') && document.body.innerText.includes('Đã xác thực lại')",
+    'reauthentication renewed the Staff session');
+  check(true, 'Hệ thống re-authenticates with both factors');
+}
+
+// The two Vink Admin documents share the Product admin's browser context (and cookie jar).
 // Chrome sends each host's HttpOnly cookies itself. Only the real local mail is read here.
-async function qualifyStaffBrowser(product, openTab, ctx, email, principal, check) {
+async function qualifyStaffBrowser(product, openTab, ctx, account, principal, check) {
   const origin = process.env.VINK_STAFF_ORIGIN;
   const session = '/api/v1/staff/auth/session';
-  const selector = "document.querySelector('#staff-standing')";
-  const waitState = (page, state) => page.waitFor(
-    selector + '?.dataset.state === ' + JSON.stringify(state), 'Staff projection: ' + state);
   const first = await openTab();
   const second = await openTab();
-  await first.goto(origin + '/');
-  await waitState(first, 'anonymous');
-  const authenticate = async () => {
-    check((await post(first, '/api/v1/staff/auth/sign-in/challenges', { email })).status === 202,
-      'Chrome starts a separate Staff OTP challenge');
-    const code = await mailedCode(ctx.args.outbox, email, ctx.seen);
-    check((await post(first, '/api/v1/staff/auth/sign-in/complete', { code })).status === 200,
-      'Chrome completes the real Staff OTP');
-    await first.click('#staff-read');
-    await waitState(first, 'active');
-    check((await call(first, session)).body.staff.principal_id === principal,
-      'Staff projection belongs to the same principal as Product');
-  };
-  await authenticate();
-  await second.goto(origin + '/');
-  await waitState(second, 'active');
+  // A deep link while signed out: the app asks for the sign-in in place and keeps the URL.
+  await first.goto(origin + '/thanh-vien');
+  await adminState(first, 'anonymous');
+  const headers = await first.eval(`fetch('/kiem-duyet').then(r => ({
+    csp: r.headers.get('content-security-policy'), type: r.headers.get('content-type'),
+    frame: r.headers.get('x-frame-options') }))`);
+  check(headers.csp.includes("script-src 'self' 'wasm-unsafe-eval'") && !headers.csp.includes('unsafe-inline') &&
+    headers.type.startsWith('text/html') && headers.frame === 'DENY',
+    'Vink Admin routes fall back to its own HTML with a strict policy (no inline script)');
+  check(await first.eval(`!performance.getEntriesByType('resource').some(entry =>
+      /\/pkg\/|vink_bg\.wasm|vink-editor|vink\.css/.test(new URL(entry.name).pathname))`),
+    'Vink Admin loads none of the Product artifacts');
+  await first.waitFor(q('#staff-sign-in-username'), 'Vink Admin sign-in form');
+  await fill(first, '#staff-sign-in-username', account.username);
+  await fill(first, '#staff-sign-in-password', account.password);
+  await first.click('#staff-sign-in-submit');
+  await first.waitFor(q('#staff-sign-in-code'), 'Vink Admin code step');
+  check((await call(first, session)).body.state === 'anonymous', 'a password alone opens no Staff session');
+  await fill(first, '#staff-sign-in-code', await mailedCode(ctx.args.outbox, account.email, ctx.seen));
+  await first.click('#staff-sign-in-code-submit');
+  await adminState(first, 'active');
+  check(await first.eval("location.pathname") === '/thanh-vien', 'the deep link survives the two-factor sign-in');
+  const projection = (await call(first, session)).body;
+  check(projection.staff.principal_id === principal, 'Staff projection belongs to the same principal as Product');
+  check(Date.parse(projection.session.expires_at) - Date.parse(projection.session.authenticated_at) === 8 * 3600 * 1000 &&
+    Date.parse(projection.session.recent_until) - Date.parse(projection.session.authenticated_at) === 5 * 60 * 1000,
+    'a Staff session lasts eight hours and admits sensitive operations for five minutes');
+  const labels = await first.eval("[...document.querySelectorAll('#admin-rail [data-destination]')].map(a => a.textContent.trim())");
+  check(JSON.stringify(labels) === JSON.stringify(['Thành viên', 'Kiểm duyệt & AI', 'Phản hồi', 'Hệ thống']),
+    'the rail lists exactly the four groups');
+  await second.goto(origin + '/he-thong/nhat-ky');
+  await adminState(second, 'active');
+  check(await second.eval("document.querySelector('#admin-page-title')?.textContent.trim()") === 'Nhật ký' &&
+    await second.eval("document.querySelector('#admin-rail [data-destination=system]')?.getAttribute('aria-current')") === 'page',
+    'a direct URL opens its page with its group current');
+  await second.goto(origin + '/khong-co');
+  await adminState(second, 'active');
+  check(await second.eval("document.querySelector('#admin-page-title')?.textContent.trim()") === 'Không tìm thấy trang',
+    'an unknown Admin route shows the Admin not-found state');
+  await first.click('#admin-rail [data-destination=moderation]');
+  await first.waitFor("location.pathname === '/kiem-duyet' && document.querySelector('#automation-mode')",
+    'the router opens Kiểm duyệt & AI with the real automation state');
   check((await call(first, '/api/v1/staff/moderation/automation')).status === 200,
     'Staff WASM document reaches the real admin router');
+
+  // #747 Q14 on the real stack: a session signed in ten minutes ago may still pause automation
+  // (MOD-14 emergency stop), but resuming asks for both factors again and is then applied once.
+  check(ageStaffSessions(10) >= 1, 'the scratch Staff session is outside the reauthentication window');
+  const mode = () => first.eval("document.querySelector('#automation-mode')?.dataset.mode");
+  const confirmMode = async (button, wanted, what) => {
+    await first.click(button);
+    await first.waitFor("document.querySelector('#automation-confirm')?.open", 'confirmation for ' + what);
+    await fill(first, '#automation-reason', 'verify web #747 ' + what);
+    await first.click('#automation-confirm-action');
+  };
+  if (await mode() === 'enabled') {
+    await confirmMode('#automation-pause', 'paused', 'pause');
+    await first.waitFor("document.querySelector('#automation-mode')?.dataset.mode === 'paused'", 'paused by a stale session');
+    check(true, 'a stale Staff session still pauses automation (MOD-14)');
+  }
+  const wire = new Wire(first);
+  try {
+    await confirmMode('#automation-resume', 'enabled', 'resume');
+    await first.waitFor("document.querySelector('#reauth-dialog')?.open && " + q('#reauth-username'),
+      'the reauthentication dialog after the refusal');
+    check(await mode() === 'paused', 'a refused resume changed nothing');
+    await adminSignIn(first, 'reauth', account, ctx);
+    await first.waitFor("document.querySelector('#automation-mode')?.dataset.mode === 'enabled'",
+      'the confirmed resume is sent once after the new sign-in');
+    check(wire.count('POST', '/api/v1/staff/moderation/automation/mode') === 2,
+      'one refused and one admitted resume, no duplicate');
+  } finally { await wire.close(); }
+  await confirmMode('#automation-pause', 'paused', 'pause again');
+  await first.waitFor("document.querySelector('#automation-mode')?.dataset.mode === 'paused'", 'paused for the scenario');
+
   // This process owns the local scratch socket. Identity stays alive so restoration is exact.
   const socket = process.env.VINK_IDENTITY_SOCKET;
+  const signal = (page, channel) => page.eval(`const channel = new BroadcastChannel(${JSON.stringify(channel)}); channel.postMessage('changed'); channel.close()`);
   await rename(socket, socket + '.offline');
   try {
     check((await call(first, session)).status === 503, 'real Identity outage is a dependency error');
-    await first.click('#staff-read');
-    await waitState(first, 'unavailable');
+    await signal(second, 'vink-admin-session');
+    await adminState(first, 'unavailable');
+    check(await first.eval("Boolean(document.querySelector('#main')) && document.body.innerText.includes('Chưa thể xác minh lại phiên')"),
+      'an outage keeps the shell and says the session could not be verified');
   } finally { await rename(socket + '.offline', socket); }
-  await first.click('#staff-read');
-  await waitState(first, 'active');
+  await signal(second, 'vink-admin-session');
+  await adminState(first, 'active');
   check((await call(first, session, { headers: { Authorization: 'Bearer fixture' } })).status === 422,
     'App refuses an ambiguous browser request');
-  const wire = new Wire(first);
+  const tabs = new Wire(first);
   try {
-    const initial = Number(await first.eval(selector + '.dataset.reads'));
-    await first.eval("const channel = new BroadcastChannel('vink-session'); channel.postMessage('changed'); channel.close()");
+    const initial = await adminReads(first);
+    await signal(second, 'vink-session');
     // Same-origin positive control fences the negative namespace test.
-    await second.eval("const channel = new BroadcastChannel('vink-staff-fixture-session'); channel.postMessage('changed'); channel.close()");
-    await first.waitFor('Number(' + selector + '.dataset.reads) > ' + initial, 'Staff channel is live');
-    check(wire.count('GET', session) === 1, 'only the Staff namespace caused a refresh');
-    wire.holdResponse = { method: 'GET', suffix: session };
-    await wire.enable(['*' + session]);
-    const before = Number(await first.eval(selector + '.dataset.reads'));
-    await first.click('#staff-read');
-    await wire.heldAnswer();
+    await signal(second, 'vink-admin-session');
+    await first.waitFor('Number(' + ADMIN + '.dataset.reads) > ' + initial, 'Admin channel is live');
+    check(tabs.count('GET', session) === 1, 'only the Admin namespace caused a refresh');
+    await second.goto(origin + '/he-thong');
+    await adminState(second, 'active');
+    tabs.holdResponse = { method: 'GET', suffix: session };
+    await tabs.enable(['*' + session]);
+    const before = await adminReads(first);
+    await signal(second, 'vink-admin-session');
+    await tabs.heldAnswer();
     await second.click('#staff-logout');
-    await waitState(second, 'anonymous');
-    await waitState(first, 'anonymous');
-    await wire.releaseAnswer();
-    await first.waitFor('Number(' + selector + '.dataset.reads) >= ' + (before + 2),
-      'both real Staff reads have settled');
-    check(await first.eval(selector + '.dataset.state') === 'anonymous',
-      'a late active Staff answer cannot restore the old session');
+    await adminState(second, 'anonymous');
+    await adminState(first, 'anonymous');
+    await tabs.releaseAnswer();
+    await first.waitFor('Number(' + ADMIN + '.dataset.reads) >= ' + (before + 2), 'both real Staff reads have settled');
+    check(await first.eval(ADMIN + '.dataset.state') === 'anonymous', 'a late active Staff answer cannot restore the old session');
     check((await call(product, '/api/v1/auth/session')).body.principal_id === principal,
       'Staff logout preserves the Product principal');
-  } finally { await wire.close(); }
-  await authenticate();
+  } finally { await tabs.close(); }
+  await adminSignIn(first, 'staff-sign-in', account, ctx);
+  await adminState(first, 'active');
   check((await call(product, '/api/v1/auth/session', {method: 'DELETE'})).status === 204,
     'Product logs out independently');
   check((await call(first, session)).body.staff.principal_id === principal,
@@ -420,8 +530,8 @@ export async function publicationAuthor(page, { args, check, openPage }) {
   await retiredRoutes(author, base, 'guest', check);
   check((await call(author, '/api/v1/moderation/works/queue')).status === 401, 'guest cannot read the staff queue');
   const principalA = await enter(author, ctx, `tac-gia-${stamp}@vi-du.vn`, 'Tác giả [Mẫu]');
-  const adminEmail = `quan-tri-${stamp}@vi-du.vn`;
-  const principalAdmin = await enter(admin, ctx, adminEmail, 'Quản trị [Mẫu]');
+  const { principal: principalAdmin, staff: adminAccount } =
+    await enterAdmin(admin, ctx, `quan-tri-${stamp}@vi-du.vn`, 'Quản trị [Mẫu]');
   const principalM = await enter(mod, ctx, `nguoi-duyet-${stamp}@vi-du.vn`, 'Người duyệt [Mẫu]');
   check(new Set([principalA, principalAdmin, principalM]).size === 3, 'the author, the admin and the moderator are three real principals with separate sessions');
   await productLedger(admin, base, 'active', 'Member', check);
@@ -432,7 +542,7 @@ export async function publicationAuthor(page, { args, check, openPage }) {
   check((await call(author, '/api/v1/moderation/works/queue')).status === 403, 'an ordinary author cannot read the staff queue');
   check((await call(admin, '/api/v1/moderation/automation')).status === 404, 'the old automation route is retired');
   check((await call(admin, '/api/v1/moderation/works/queue')).status === 403, 'the Product session cannot use the admin seat');
-  const staff = await qualifyStaffBrowser(admin, () => openPage(contexts[0]), ctx, adminEmail, principalAdmin, check);
+  const staff = await qualifyStaffBrowser(admin, () => openPage(contexts[0]), ctx, adminAccount, principalAdmin, check);
   const mode = await call(staff, '/api/v1/staff/moderation/automation');
   check(mode.status === 200, 'the authenticated admin can read automation');
   if (mode.body.mode !== 'paused') {
@@ -450,6 +560,7 @@ export async function publicationAuthor(page, { args, check, openPage }) {
   // ---- AC-01: write, tag, submit, approve, read ------------------------------------------------
   console.log('  author writes, tags and submits from Bàn viết:');
   const work = await newDraft(author, base, TITLE_1, '');
+  await reauthenticate(staff, adminAccount, ctx, check);
   const grant = await post(staff, '/api/v1/staff/moderation/grants', { grantee_kind: 'principal', grantee_id: principalM, capability: 'works', scope_kind: 'work', scope_work_id: work, expires_at: null });
   check(grant.status === 201, 'the admin grants the moderator work moderation for this work');
   await pickFormTag(author);

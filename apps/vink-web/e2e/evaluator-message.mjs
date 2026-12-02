@@ -7,7 +7,7 @@ import { once } from 'node:events';
 import { openSync, closeSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { enter, newDraft, pickFormTag } from './publication-author-smoke.mjs';
+import { enter, enterAdmin, newDraft, pickFormTag } from './publication-author-smoke.mjs';
 import { captureRequest, holdAnswer } from './auth-browser-network.mjs';
 import { fill, openAccount, signIn, signOut, STANDING } from './auth-smoke.mjs';
 import { attachViewLedger } from './work-views-smoke.mjs';
@@ -659,13 +659,13 @@ export async function evaluatorMessage(page, args, openPage) {
     const authorReader = await openPage();
     const adminContext = await page.cdp.send('Target.createBrowserContext', {disposeOnDetach:true});
     const adminProduct = await openPage(adminContext.browserContextId);
-    const adminEmail = `admin-${Date.now()}@vi-du.vn`;
-    const adminId = await enter(adminProduct, ctx, adminEmail, 'Quản trị thử nghiệm');
+    const { principal: adminId, staff: adminAccount } =
+      await enterAdmin(adminProduct, ctx, `admin-${Date.now()}@vi-du.vn`, 'Quản trị thử nghiệm');
     execFileSync(process.env.VINK_E2E_APP_BIN, ['admin', 'add', adminId, 'verify web appeal conclusion'], {
       env: {...common, DATABASE_URL:appDb, VINK_PUBLIC_ORIGIN:base},
       stdio:'pipe',
     });
-    const admin = await openStaffSession(adminEmail, ctx);
+    const admin = await openStaffSession(adminAccount, ctx);
     await page.send('Page.bringToFront');
     // A new author's Desk has no notification target until a decision actually exists.
     const emptyTitle = '[Mẫu] Chưa từng gửi kiểm duyệt';
