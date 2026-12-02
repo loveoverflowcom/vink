@@ -1085,8 +1085,10 @@ async function unifiedSearch(page, { args, check, textContrast }) {
     '#713 SSR confirms one global miss only when both sources are empty');
   await page.goto(base + '/');
   await page.waitFor(ready, 'Search SSR hydration');
-  check(await page.eval("!document.querySelector('#explore-mode-authors,#explore-mode-ranking,#explore-mode-following')"),
-    '#677 guest modes omit standalone authors, disabled rankings and private Following');
+  // This corpus runs with the loopback author. Hydration can precede session confirmation.
+  await page.waitFor("document.querySelector('#explore-mode-following')", 'confirmed member gets Following');
+  check(await page.eval("!document.querySelector('#explore-mode-authors,#explore-mode-ranking')"),
+    '#677 member modes omit standalone authors and disabled rankings');
 
   const requests = [];
   const observe = ({ sessionId, method, params }) => {
@@ -1408,6 +1410,8 @@ export async function searchR5(page, {base, check, textContrast}) {
     await page.goto(base + '/');
     await page.waitFor(ready, 'plain guest Discovery hydrates');
     await checkExploreModesTabAndAx(page, {check, label: 'R5 guest after hydration', member: false});
+    check(await page.eval("!document.querySelector('#explore-mode-authors,#explore-mode-ranking')"),
+      '#677 guest modes omit standalone authors and disabled rankings');
     check(await page.eval("window.followingModeExposed === false && !document.querySelector('#explore-mode-following')"),
       '#621 no Following link mounts during guest hydration');
   } finally {
