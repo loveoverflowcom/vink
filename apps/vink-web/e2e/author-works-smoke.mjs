@@ -106,9 +106,11 @@ export async function authorWorks(page, {args,check,DraftGate,sleep}) {
         [...list.querySelectorAll(interactive)].every(target => !target.querySelector(interactive));
     })()`), 'readonly counters offer no endorsement mutation or nested targets');
     check(await page.eval(`[...document.querySelectorAll('#draft-results [data-testid=draft-row]')].every(row => {
-      const buttons = row.querySelectorAll('button');
       const links = row.querySelectorAll('a');
       const workId = row.id.slice('draft-row-'.length);
+      const deleteAction = row.querySelector('details:not([open]) button[id="desk-delete-work-' + workId + '"]');
+      if (!deleteAction) return false;
+      const buttons = [...row.querySelectorAll('button')].filter(button => button !== deleteAction);
       const review = buttons[0];
       const noReaderLink = !row.querySelector('.vk-author-work__reader') && ![...links].some(a => a.pathname.startsWith('/tac-pham/') || a.textContent.trim()==='Đọc');
       if (workId === '${works[1].work_id}') return noReaderLink && buttons.length === 0;

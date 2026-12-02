@@ -3489,10 +3489,14 @@ async function checkTimestampPresentation(page) {
         await page.eval(`${row(0)}.querySelector('a').focus(); window.originalRow=${row(0)}; window.testNow+=61000; for (const tick of minuteTimers.values()) tick()`);
         await page.waitFor(`${time(1)}.textContent==='2 phút trước'`, 'one shared minute tick updates the label');
         check(await page.eval(`minuteTimers.size===1 && originalRow===${row(0)} && originalRow.contains(document.activeElement)`) && gate.requests.length === requests,'idle tick retains row, focus and data without another GET');
-        check(await page.eval(`!document.querySelector('.vk-time-list-toggle') &&
-          ${time(0)}.title.includes(${JSON.stringify(zone)}) && ${time(0)}.textContent !== ${time(0)}.title &&
-          ${time(0)}.getAttribute('aria-description').endsWith(${time(0)}.title) &&
-          !${row(0)}.querySelector('a button, a a')`), 'each Desk row keeps its short label and own exact accessible instant');
+        const offset = zone === 'Asia/Ho_Chi_Minh' ? 'GMT+07:00' : 'GMT-08:00';
+        check(await page.eval(`(() => {
+          const stamp = ${time(0)};
+          const viewerZone = new Intl.DateTimeFormat('vi-VN').resolvedOptions().timeZone;
+          return !document.querySelector('.vk-time-list-toggle') && stamp.title.includes('${offset}') &&
+            stamp.title.endsWith('(' + viewerZone + ')') && stamp.textContent !== stamp.title &&
+            stamp.getAttribute('aria-description').endsWith(stamp.title) && !${row(0)}.querySelector('a button, a a');
+        })()`), 'each Desk row keeps its short label and own exact accessible instant');
         await page.eval("Object.defineProperty(document,'visibilityState',{configurable:true,value:'hidden'}); document.dispatchEvent(new Event('visibilitychange'))");
         await page.waitFor('minuteTimers.size===0','hidden stops the presentation timer');
         await page.send('Emulation.setTimezoneOverride',{timezoneId:zone==='America/Los_Angeles'?'Asia/Ho_Chi_Minh':'America/Los_Angeles'});
