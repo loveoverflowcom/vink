@@ -9,7 +9,7 @@ use vink_ui::{
     AvatarSize, Button, ButtonKind, ButtonVariant, Checkbox, ChoiceOption, Container, Direction,
     Divider, FieldMode, FieldVariant, FilterChip, FormSummary, Grid, GridMin, Heading,
     HeadingLevel, HiddenField, Icon, IconButton, IconName, ImageFrame, ImageState, Link,
-    LinkTarget, LinkVariant, Measure, Person, RadioGroup, Radius, SearchField, Select,
+    LinkTarget, LinkVariant, Measure, Person, RadioGroup, RadioVariant, Radius, SearchField, Select,
     SelectVariant, Space, Stack, Surface, SurfaceTone, Switch, Text, TextArea, TextField,
     TextInput, TextKind, TextTag, TextTone, ThemePreference, ThemeScope, TypeRole,
 };
@@ -690,8 +690,37 @@ fn field_radio(scenario: &str) -> AnyView {
             required=true
             disabled=scenario == "disabled"
         />
+        <FieldSegmented scenario=scenario.to_owned() />
     }
     .into_any()
+}
+
+/// The segmented variant with the same scenarios: two short options with icons.
+#[component]
+fn FieldSegmented(scenario: String) -> impl IntoView {
+    let value = RwSignal::new((scenario != "invalid").then(|| "everyone".to_string()));
+    let error = (scenario == "invalid").then(|| "Chọn ai xem được.".to_string());
+    let disabled = scenario == "disabled";
+    let options = vec![
+        ChoiceOption::new("everyone", "Công khai").with_icon(IconName::Public),
+        ChoiceOption::new("self", "Chỉ mình tôi").with_icon(IconName::Lock),
+    ];
+    view! {
+        <RadioGroup
+            id="audience"
+            legend="Ai xem được giới thiệu"
+            options
+            value
+            on_change=move |v: String| {
+                log(format!("segmented audience = {v}"));
+                value.set(Some(v));
+            }
+            help="Mô tả ngắn có thể xuống dòng khi chữ phóng to."
+            error=Signal::stored(error)
+            disabled
+            variant=RadioVariant::Segmented
+        />
+    }
 }
 
 fn field_switch(disabled: bool) -> AnyView {

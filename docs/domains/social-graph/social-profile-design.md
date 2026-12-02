@@ -182,8 +182,10 @@ Mỗi vùng dùng sizing, theme, thứ tự focus, overlay và các trạng thá
   version; khách và người khác chỉ có lối được cấp ở bảng quyền. Focus H1 khi mở.
   Back về trigger Chỉnh hồ sơ của màn nguồn hoặc H1 Tôi khi vào trực tiếp. Giữ Tôi
   active và nháp trong cùng phiên.
-- **Nội dung và hành động.** Bút danh → ảnh đại diện → Bio và quyền → ngày sinh khi đủ
-  gate → quyền list/count → lối vào tác vụ Handle. Dùng luồng
+- **Nội dung và hành động.** Theo phương án A của [#778](https://github.com/loveoverflowcom/vink/issues/778):
+  Danh tính (ảnh đại diện → Bút danh → lối vào tác vụ Handle) → Giới thiệu và quyền của nó →
+  ngày sinh khi đủ gate → Quyền riêng tư (ảnh đại diện đến khi #762 gỡ, Người theo dõi bạn,
+  Bạn đang theo dõi). Dùng luồng
   [lưu riêng từng trường](../accounts/account-profile-design.md#layoutspec).
   Với preset, chỉ **Lưu ảnh** ghi lựa chọn đã xem trước, kể cả lựa chọn bỏ ảnh. Hủy giữ
   ảnh đang dùng. Chủ từng đặt `self` thấy thông tin preset công khai trước lần đầu chủ
@@ -194,7 +196,7 @@ Mỗi vùng dùng sizing, theme, thứ tự focus, overlay và các trạng thá
   Lỗi mạng giữ chữ. Theo #724, Bút danh và Giới thiệu lưu theo lần chốt hợp lệ sau cùng
   ở từng trường. Nếu mất phản hồi ghi, form giữ chữ và hiện Thử lại. Quyền riêng tư
   yêu cầu chọn lại khi phiên bản đã cũ. Đổi tài khoản xóa form và nháp của phiên cũ.
-- **Owner UI.** Dùng TextField, Select, Button, InlineNotice theo owner hiện có.
+- **Owner UI.** Dùng TextField, RadioGroup segmented, Button, InlineNotice theo owner hiện có.
   Cần form có version và state nháp theo phiên, dùng AccountPanel cho lối tài khoản.
 
 <a name="handle"></a>
@@ -230,11 +232,11 @@ Mỗi vùng dùng sizing, theme, thứ tự focus, overlay và các trạng thá
 | Bio | `everyone` | Giữ điều khiển riêng. |
 | Ngày sinh đầy đủ | `self` khi được phép thu thập | `USER-01@r1 DEFERRED` là revision có hiệu lực. Chỉ hiện trường thu thập sau khi ngoại lệ `USER-01@r2` có hiệu lực. Khi đó công khai cả ngày/tháng/năm cần xác nhận chủ động gắn đúng giá trị và version. |
 | Danh sách và số Người theo dõi | `everyone` cho từng mục | Hai điều khiển độc lập. |
-| Danh sách và số Đang theo dõi | `self` cho cả cặp | Một Select Đang theo dõi trong Quyền riêng tư, hai lựa chọn có biểu tượng khóa và quả địa cầu. Lời giải thích nêu cả số lượng và danh sách. Người có Đang theo dõi riêng tư vẫn có thể xuất hiện trong danh sách Người theo dõi công khai của người khác. |
+| Danh sách và số Đang theo dõi | `self` cho cả cặp | Một nhóm segmented “Số lượng và danh sách” dưới nhãn Bạn đang theo dõi trong Quyền riêng tư, hai lựa chọn có biểu tượng khóa và quả địa cầu (#778). Lời giải thích nêu cả số lượng và danh sách. Người có Đang theo dõi riêng tư vẫn có thể xuất hiện trong danh sách Người theo dõi công khai của người khác. |
 
 - **Interaction.** Chính chủ chọn “Chỉ mình tôi”/“Công khai” cạnh trường tương ứng, sau đó
   commit theo luồng Lưu của Profile. Đang theo dõi yêu cầu xác nhận cả số và danh sách
-  trước khi đổi chiều; Select giữ giá trị đã lưu qua Hủy, chờ ACK hoặc đối soát. Các mục còn
+  trước khi đổi chiều; segmented giữ giá trị đã lưu qua Hủy, chờ ACK hoặc đối soát. Các mục còn
   lại giữ luật đã có; phạm vi xác nhận khi mở lại những mục đó vẫn thuộc `SOC-OPEN-01`.
   Cancel giữ nháp, trả focus về control mở xác nhận; khi tiếp tục chỉnh, bản nháp
   vẫn khác dữ liệu đã lưu. ACK đổi quyền cập nhật own state và revalidate biểu diễn

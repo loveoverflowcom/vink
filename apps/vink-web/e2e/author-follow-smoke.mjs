@@ -607,14 +607,12 @@ async function followingVisibility(page, other, guest, handle, {base, check, hol
   const select = '#profile-following-visibility';
   const control = q(select);
   const indicator = '#profile-following-visibility-indicator';
-  const option = value => `${control}?.value === '${value}'`;
+  const option = value => `${q(select + '-' + value)}?.checked === true`;
   const choose = async (key) => {
-    await page.eval(`${control}.scrollIntoView({block:'center'}); ${control}.focus()`);
-    await page.key('Space');
-    await page.waitFor(`${control}.matches(':open')`, '#714 opens the native picker by keyboard');
+    await page.eval(`(${control}.querySelector('input:checked') ?? ${control}.querySelector('input')).scrollIntoView({block:'center'});
+      ${control}.querySelector('input:checked').focus()`);
     await page.key(key);
-    await page.key('Enter');
-    await page.waitFor(q(select + '-confirm'), '#714 selection shows a separate confirmation');
+    await page.waitFor(q(select + '-confirm'), '#714 an arrow key on the segmented radios shows a separate confirmation');
   };
   const assertPrivate = async (tab, label) => {
     await tab.goto(base + profile);
@@ -642,8 +640,8 @@ async function followingVisibility(page, other, guest, handle, {base, check, hol
   });
   await page.click(select + '-cancel');
   await page.waitFor(option('self') + ' && !' + q(select + '-confirm') +
-    ' && document.activeElement?.id === ' + JSON.stringify(select.slice(1)),
-    'Cancel keeps Privacy and restores focus to the picker');
+    ' && document.activeElement?.id === ' + JSON.stringify(select.slice(1) + '-self'),
+    'Cancel keeps Privacy and restores focus to the stored choice');
 
   await choose('ArrowUp');
   const change = await holdAnswer(page, 'PUT', api);

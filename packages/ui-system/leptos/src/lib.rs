@@ -50,6 +50,7 @@ pub use feedback::{
 };
 pub use field::{
     Checkbox, ChoiceOption, FieldMode, FieldVariant, FormSummary, HiddenField, RadioGroup,
+    RadioVariant,
     SearchField, SearchVariant, Select, SelectVariant, Switch, TextArea, TextField, TextFieldProps,
     TextInput, TextKind,
 };

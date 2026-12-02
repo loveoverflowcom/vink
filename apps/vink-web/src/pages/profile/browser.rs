@@ -3,7 +3,7 @@ mod handle;
 
 use super::{
     inline::{Editor, Field, Policy, Status},
-    privacy::PrivacySelect,
+    privacy::{PrivacySelect, choice_id},
 };
 use crate::{
     account::Session,
@@ -14,8 +14,8 @@ pub(crate) use driver::provide_draft;
 use driver::{Driver, Form};
 use leptos::prelude::*;
 use vink_ui::{
-    Button, ButtonVariant, Dialog, DismissPolicy, FieldVariant, Heading, HeadingLevel, TextArea,
-    TextField, TextInput, TypeRole,
+    Button, ButtonVariant, Dialog, DismissPolicy, FieldVariant, Heading, HeadingLevel, Icon,
+    IconName, IconSize, TextArea, TextField, TextInput, TypeRole,
 };
 use wasm_bindgen::JsCast;
 
@@ -160,24 +160,29 @@ fn ProfileForm(scope: StoredValue<String>, initial: OwnProfile) -> impl IntoView
         })
     });
     view! {
-        <div class="vk-profile-form grid min-w-0 gap-vk-4">
-            <div class="flex min-w-0 items-start gap-vk-3">
-                <div class="shrink-0"><crate::appearance::AccountAvatar /></div>
-                <div class="min-w-0 flex-1"><InlineText form field=Field::Name skip_blur /></div>
+        <div class="vk-profile-form grid min-w-0 gap-vk-8">
+            <div class="vk-profile-identity grid min-w-0 gap-vk-4">
+                <div class="grid justify-items-center py-vk-2 [&_.vk-ui-avatar]:[--vk-ui-avatar-size:calc(3*var(--vk-size-avatar-sm))]">
+                    <crate::appearance::AccountAvatar />
+                </div>
+                <InlineText form field=Field::Name skip_blur />
+                <handle::HandleRow controller=handle />
             </div>
-            <handle::HandleRow controller=handle />
-            <InlineText form field=Field::Bio skip_blur />
+            <div class="grid min-w-0 gap-vk-3">
+                <InlineText form field=Field::Bio skip_blur />
+                <PolicyField form policy=Policy::Bio />
+            </div>
             <div id="quyen-rieng-tu" node_ref=privacy tabindex="-1" role="group"
                 aria-labelledby="profile-privacy-heading"
-                class="grid min-w-0 gap-vk-2 rounded-vk-lg focus-visible:outline-2 focus-visible:[outline-color:var(--vk-focus-ring)]">
+                class="grid min-w-0 gap-vk-3 rounded-vk-lg focus-visible:outline-2 focus-visible:[outline-color:var(--vk-focus-ring)]">
                 <Heading id="profile-privacy-heading" level=HeadingLevel::H2 role=TypeRole::Title
                     attr:class="m-0">"Quyền riêng tư"</Heading>
-                {Policy::ALL.into_iter().map(|policy|view!{<PolicyField form policy />}).collect_view()}
-                <Show when=move ||form.read(|e|Policy::ALL.iter().any(|p|*p != Policy::Following && p.visibility(e.acked.policies)==Visibility::Owner))>
-                    <p id="profile-privacy-lock-note" class="m-0 text-vk-caption text-vk-on-surface-variant">
-                        "Với các mục riêng tư khác, trường đã đặt Chỉ mình tôi hiện chưa thể công khai lại."
-                    </p>
-                </Show>
+                // The avatar policy stays until the preset picker (#762) makes avatars always public.
+                <PolicyList form id="profile-privacy-profile" label="Hồ sơ" policies=&[Policy::Avatar] />
+                <PolicyList form id="profile-privacy-followers" label="Người theo dõi bạn"
+                    policies=&[Policy::FollowersList, Policy::FollowersCount] />
+                <PolicyList form id="profile-privacy-following" label="Bạn đang theo dõi"
+                    policies=&[Policy::Following] />
             </div>
             <p id="profile-message" role="status" aria-atomic="true" class="sr-only">{announcement}</p>
         </div>
@@ -270,12 +275,20 @@ fn InlineText(form: Form, field: Field, skip_blur: Signal<bool>) -> impl IntoVie
             on:focusin=move |_| pending_blur.set_value(false) on:focusout=blur on:keydown=keydown>
             {if field==Field::Name {
                 view!{<TextField id=field.id() label=field.label() value on_input=typed error required=true
-                    variant=FieldVariant::FloatingTonal help="Bút danh công khai, có thể trùng." />}.into_any()
+                    variant=FieldVariant::FloatingTonal help="Luôn công khai, có thể trùng tên." />
+                    <Feedback form field />}.into_any()
             } else {
-                view!{<TextArea id=field.id() label=field.label() value on_input=typed error rows=3 grow=true
-                    variant=FieldVariant::FloatingTonal />}.into_any()
+                // Giới thiệu is its own group: the save status sits beside its heading.
+                view!{
+                    <div class="flex min-w-0 flex-wrap items-center justify-between gap-x-vk-3 gap-y-vk-1">
+                        <Heading id="profile-bio-heading" level=HeadingLevel::H2 role=TypeRole::Title
+                            attr:class="m-0">{field.label()}</Heading>
+                        <Feedback form field />
+                    </div>
+                    <TextArea id=field.id() label="Nội dung giới thiệu" value on_input=typed error rows=3 grow=true
+                        variant=FieldVariant::FloatingTonal help="Lưu khi rời ô hoặc nhấn Ctrl + Enter." />
+                }.into_any()
             }}
-            <Feedback form field />
         </div>
     }
 }
@@ -302,10 +315,20 @@ fn Feedback(form: Form, field: Field) -> impl IntoView {
         Field::Policy(_) => super::super::focus_recovery(format!("{}-row", field.id())),
         _ => super::super::focus_recovery(field.id()),
     };
+    let icon = move || match status.get() {
+        Status::Saved => Some(IconName::Check),
+        Status::Retry | Status::Unconfirmed | Status::CheckFailed | Status::RefreshFailed => {
+            Some(IconName::Error)
+        }
+        _ => None,
+    };
     view! {
         <Show when=move ||!matches!(status.get(),Status::Idle|Status::Invalid)>
-            <div id=format!("{}-feedback",field.id()) class="grid min-w-0 gap-vk-1 text-vk-caption text-vk-on-surface-variant wrap-anywhere">
-                <span>{move ||feedback(status.get(),field)}</span>
+            <div id=format!("{}-feedback",field.id()) class="flex min-w-0 flex-wrap items-center gap-x-vk-2 gap-y-vk-1 text-vk-caption text-vk-on-surface-variant wrap-anywhere">
+                <span class="inline-flex min-w-0 items-center gap-vk-1">
+                    {move || icon().map(|name| view! { <Icon name size=IconSize::Small /> })}
+                    <span>{move ||feedback(status.get(),field)}</span>
+                </span>
                 <Show when=move ||matches!(status.get(),Status::Retry|Status::Unconfirmed|Status::CheckFailed|Status::RefreshFailed)>
                     <Button variant=ButtonVariant::Text accessible_label=format!("Thử lại: {}",field.label())
                         on_press=move |_|{form.retry(field);refocus();}>"Thử lại"</Button>
@@ -315,8 +338,77 @@ fn Feedback(form: Form, field: Field) -> impl IntoView {
     }
 }
 
+/// One tonal list of privacy rows under a short group label.
 #[component]
-fn PolicyField(form: Form, policy: Policy) -> impl IntoView {
+fn PolicyList(
+    form: Form,
+    id: &'static str,
+    label: &'static str,
+    policies: &'static [Policy],
+) -> impl IntoView {
+    let label_id = format!("{id}-label");
+    let labelled_by = label_id.clone();
+    view! {
+        <div id=id role="group" aria-labelledby=labelled_by class="grid min-w-0 gap-vk-2">
+            <p id=label_id class="m-0 px-vk-1 pt-vk-2 text-vk-label font-vk-role-label text-vk-on-surface-variant">{label}</p>
+            <div class="grid min-w-0 gap-vk-1 rounded-vk-xl bg-vk-surface-container-low p-vk-1">
+                {policies.iter().map(|&policy| view! { <PolicyField form policy listed=true /> }).collect_view()}
+            </div>
+        </div>
+    }
+}
+
+/// Row copy for the segmented choice; Field::label stays the full name for announcements.
+fn row_copy(policy: Policy) -> (&'static str, &'static str) {
+    match policy {
+        Policy::Avatar => ("Ảnh đại diện", "Ảnh trên trang tác giả của bạn"),
+        Policy::Bio => ("Ai xem được giới thiệu", "Áp dụng cho trang tác giả của bạn"),
+        Policy::FollowersList => ("Danh sách", "Ai đang theo dõi bạn"),
+        Policy::FollowersCount => ("Số lượng", "Hiện trên trang tác giả"),
+        Policy::Following => ("Số lượng và danh sách", "Đổi chiều nào cũng cần xác nhận"),
+    }
+}
+
+/// The confirmation names the concrete result of narrowing (or, for Following, of either way).
+fn confirmation(policy: Policy, visibility: Visibility) -> (&'static str, String, &'static str) {
+    if policy == Policy::Following {
+        return if visibility == Visibility::Everyone {
+            (
+                "Công khai người bạn đang theo dõi?",
+                "Mọi người sẽ thấy số lượng và danh sách người bạn đang theo dõi.".to_owned(),
+                "Công khai",
+            )
+        } else {
+            (
+                "Ẩn người bạn đang theo dõi?",
+                "Chỉ bạn sẽ thấy số lượng và danh sách người bạn đang theo dõi.".to_owned(),
+                "Chuyển sang Chỉ mình tôi",
+            )
+        };
+    }
+    let (title, action) = match policy {
+        Policy::Avatar => ("Ẩn ảnh đại diện?", "Ẩn ảnh đại diện"),
+        Policy::Bio => ("Ẩn giới thiệu?", "Ẩn giới thiệu"),
+        Policy::FollowersList => ("Ẩn danh sách người theo dõi?", "Ẩn danh sách"),
+        Policy::FollowersCount => ("Ẩn số người theo dõi?", "Ẩn số lượng"),
+        Policy::Following => unreachable!("handled above"),
+    };
+    (
+        title,
+        format!(
+            "Chuyển {} sang Chỉ mình tôi? Sau khi lưu, bạn chưa thể công khai lại trường này.",
+            Field::Policy(policy).label()
+        ),
+        action,
+    )
+}
+
+#[component]
+fn PolicyField(
+    form: Form,
+    policy: Policy,
+    #[prop(optional)] listed: bool,
+) -> impl IntoView {
     let field = Field::Policy(policy);
     let following = policy == Policy::Following;
     let proposed = RwSignal::new(None::<(Visibility, i64)>);
@@ -339,14 +431,14 @@ fn PolicyField(form: Form, policy: Policy) -> impl IntoView {
     });
     let cancel = move || {
         proposed.set(None);
-        super::super::focus_recovery(field.id());
+        super::super::focus_recovery(choice_id(field.id(), committed.get_untracked()));
     };
     let cancel_id = format!("{}-cancel", field.id());
     let focus_id = cancel_id.clone();
     let consequence_id = format!("{}-consequence", field.id());
     let row_id = format!("{}-row", field.id());
     let focus_row_id = row_id.clone();
-    let help = following.then_some("Số lượng và danh sách người bạn đang theo dõi");
+    let (label, help) = row_copy(policy);
     Effect::new(move |_| {
         if proposed
             .get()
@@ -356,7 +448,9 @@ fn PolicyField(form: Form, policy: Policy) -> impl IntoView {
         }
     });
     view! {
-        <div class="grid min-w-0 gap-vk-1" id=row_id.clone() tabindex="-1"
+        <div class="grid min-w-0 gap-vk-2 rounded-vk-lg focus-visible:outline-2 focus-visible:[outline-color:var(--vk-focus-ring)]"
+            class=("px-vk-3", listed) class=("py-vk-2", listed)
+            id=row_id.clone() tabindex="-1"
             role="group" aria-label=format!("Quyền riêng tư: {}",field.label())
             on:keydown=move |ev|{
                 if ev.key()=="Escape" && proposed.with_untracked(Option::is_some) {
@@ -364,31 +458,27 @@ fn PolicyField(form: Form, policy: Policy) -> impl IntoView {
                     cancel();
                 }
             }>
-            <PrivacySelect id=field.id() label=field.label() value locked
+            <PrivacySelect id=field.id() label help value locked
                 disabled=Signal::derive(move ||outstanding.get()||proposed.with(Option::is_some))
                 on_change=move |visibility|{
                     if visibility != committed.get_untracked() && !locked.get_untracked() {
                         proposed.set(Some((visibility, form.read(|e| e.acked.profile_version))));
                         super::super::focus_recovery(focus_id.clone());
                     }
-                } following help lock_description_id="profile-privacy-lock-note" />
+                } following />
             {move || proposed.get().map(|(visibility, version)| {
-                let (consequence, confirm_label) = if visibility == Visibility::Everyone {
-                    ("Mọi người sẽ thấy số lượng và danh sách người bạn đang theo dõi.".to_string(), "Công khai")
-                } else if following {
-                    ("Chỉ bạn sẽ thấy số lượng và danh sách người bạn đang theo dõi.".to_string(), "Chuyển sang Chỉ mình tôi")
-                } else {
-                    (format!("Chuyển {} sang Chỉ mình tôi? Sau khi lưu, bạn chưa thể công khai lại trường này.", field.label()), "Chuyển sang Chỉ mình tôi")
-                };
+                let (title, consequence, confirm_label) = confirmation(policy, visibility);
                 let refocus = focus_row_id.clone();
                 view! {
-                    <div class="grid min-w-0 gap-vk-2 rounded-vk-md bg-vk-warning-container p-vk-3 text-vk-on-warning-container">
-                        <p id=consequence_id.clone() class="m-0 wrap-anywhere">{consequence}</p>
-                        <div class="flex flex-wrap gap-vk-2">
+                    <div class="grid min-w-0 gap-vk-2 rounded-vk-lg bg-vk-surface p-vk-4 text-vk-on-surface shadow-[inset_0_0_0_1px_var(--vk-outline-variant)]">
+                        <p id=consequence_id.clone() class="m-0 wrap-anywhere">
+                            <strong class="font-vk-role-label">{title}</strong>" "{consequence}
+                        </p>
+                        <div class="flex flex-wrap justify-end gap-vk-2">
                             <Button id=cancel_id.clone() described_by=consequence_id.clone()
                                 variant=ButtonVariant::Text on_press=move |_|cancel()>"Hủy"</Button>
                             <Button id=format!("{}-confirm",field.id()) described_by=consequence_id.clone()
-                                variant=ButtonVariant::Tonal on_press=move |_|{
+                                variant=ButtonVariant::Filled on_press=move |_|{
                                     proposed.set(None);
                                     form.change(|e| e.set_policy(policy, visibility, version));
                                     form.pump();

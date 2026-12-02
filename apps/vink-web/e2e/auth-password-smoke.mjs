@@ -1453,13 +1453,10 @@ export async function standalone(page, {args, check, openPage}) {
   await page.click('#profile-privacy-link');
   await page.waitFor("document.activeElement?.id === 'quyen-rieng-tu'", 'CSR opens and focuses the privacy deep link');
   check(await page.eval("document.querySelector('#profile-back')?.getAttribute('href') === '/toi#edit-profile-link' && " +
-    "Boolean(document.querySelector('.vk-profile-form select.vk-ui-select--icon-tonal'))"),
-    'CSR mounts the profile and its actual icon-capable select');
-  await page.eval("document.querySelector('#profile-bio-policy').focus()");
-  await page.key('Space');
-  await page.waitFor("document.querySelector('#profile-bio-policy').matches(':open')", 'CSR privacy picker open');
+    "Boolean(document.querySelector('.vk-profile-form fieldset.vk-ui-group--segmented #profile-bio-policy-everyone[type=radio]'))"),
+    'CSR mounts the profile and its segmented privacy radios');
+  await page.eval("document.querySelector('#profile-bio-policy-everyone').focus()");
   await page.key('ArrowDown');
-  await page.key('Enter');
   await page.waitFor("document.activeElement?.id==='profile-bio-policy-cancel'", 'CSR Cancel receives focus');
   const ax=await page.send('Accessibility.getFullAXTree');
   check(ax.nodes.some(node=>node.role?.value==='button' && node.name?.value==='Hủy' &&
@@ -1508,13 +1505,11 @@ export async function standalone(page, {args, check, openPage}) {
   await awayAck.finish();
   await page.waitFor(`${q('#profile-pen-name')}?.value==='Đổi khi rời trang' && ${q('#profile-bio')}?.value==='Bản ghi khi rời trang'`,
     're-entry sees the peer change made off route after the delayed ACK settles');
-  await page.eval("document.querySelector('#profile-bio-policy').focus()");
-  await page.key('Space');
-  await page.waitFor("document.querySelector('#profile-bio-policy').matches(':open')",'CSR reopens privacy picker');
+  await page.eval("document.querySelector('#profile-bio-policy-everyone').focus()");
   await page.key('ArrowDown');
-  await page.key('Enter');
+  await page.waitFor("Boolean(document.querySelector('#profile-bio-policy-confirm'))",'CSR reopens the privacy confirmation');
   await page.click('#profile-bio-policy-confirm');
-  await page.waitFor("document.activeElement?.id==='profile-bio-policy-row' && !document.querySelector('select#profile-bio-policy')",
+  await page.waitFor("document.activeElement?.id==='profile-bio-policy-row' && document.querySelector('#profile-bio-policy-self')?.disabled",
     'confirmation retains focus at the newly locked privacy row');
   await fill(page,'#profile-pen-name',author.data.pen_name);
   await page.key('Enter');
