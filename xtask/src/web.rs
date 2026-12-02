@@ -504,7 +504,10 @@ fn auth_web(
             ("VINK_NOTIFICATIONS_SERVER_UID".into(), uid.to_string()),
         ]);
     }
-    if matches!(phase, IdentityPhase::Reputation) {
+    if matches!(
+        phase,
+        IdentityPhase::Reputation | IdentityPhase::EvaluatorMessage
+    ) {
         app.env
             .push(("VINK_REPUTATION_READS".into(), "enabled".into()));
     }
@@ -722,10 +725,28 @@ fn publication_author(
         let own = server.with_database(PUBLICATION_DATABASE)?;
         prepare_app(root, &own, true)?;
         seed_tag_catalog(root, &own)?;
+        if matches!(phase, IdentityPhase::EvaluatorMessage) {
+            initialize_scratch_reputation(root, &own, "author deletion lifecycle fixture")?;
+            crate::process::run(
+                &mut own.command(root, &["principal", "backfill-handles"]),
+                "provision public handles in author deletion scratch",
+            )?;
+        }
         auth_web(root, &own, admin_url, chrome, state, phase)
     })();
     let _ = crate::identity::sql(admin_url, &drop);
     result
+}
+
+fn initialize_scratch_reputation(root: &Path, app: &Server, note: &str) -> Result<(), String> {
+    crate::process::run(
+        &mut app.command(root, &["reputation", "activate", note]),
+        "activate scratch reputation",
+    )?;
+    crate::process::run(
+        &mut app.command(root, &["reputation", "backfill", "apply"]),
+        "backfill scratch reputation",
+    )
 }
 
 /// The email-code phase exhausts the App's network limiter. Password auth also uses email
@@ -775,14 +796,7 @@ fn native_auth_scratch(
             )?;
         }
         let _worker = if matches!(phase, IdentityPhase::Reputation) {
-            crate::process::run(
-                &mut app.command(root, &["reputation", "activate", "678 scratch"]),
-                "activate scratch reputation",
-            )?;
-            crate::process::run(
-                &mut app.command(root, &["reputation", "backfill", "apply"]),
-                "backfill scratch reputation",
-            )?;
+            initialize_scratch_reputation(root, &app, "678 scratch")?;
             crate::identity::sql(
                 &with_database(admin_url, PASSWORD_AUTH_DATABASE)?,
                 include_str!("../../apps/vink-web/e2e/fixtures/reputation.sql"),
