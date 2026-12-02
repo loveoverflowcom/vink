@@ -547,3 +547,63 @@ fn rendered_build_impact_covers_both_names_of_a_rename() {
         assert!(impact.contains(artifact), "{impact}");
     }
 }
+
+#[test]
+fn json_plan_pins_scope_and_keeps_fallback_and_prerequisites() {
+    let repo = Repo::new("json");
+    repo.write("AGENTS.md", "policy\n");
+    let base = repo.commit("base");
+    repo.write(DOMAIN, "changed domain\n");
+    repo.write("services/postgres/provision.sh", "changed provisioning\n");
+    repo.write("unclassified.unknown", "unknown input\n");
+    let head = repo.commit("feature");
+
+    let plan = repo
+        .plan(&["--base", &base, "--head", &head, "--plan", "--json"])
+        .unwrap();
+    let json = render_json(&plan);
+    assert_eq!(json["schema_version"], 1);
+    assert_eq!(json["plan_id"], plan.id);
+    assert_eq!(json["base"], base);
+    assert_eq!(json["head"], head);
+    assert_eq!(json["status"], "NOT_RUN");
+    assert_eq!(json["unknown"], serde_json::json!(["unclassified.unknown"]));
+    assert!(!json["fallback"].as_object().unwrap().is_empty());
+    let checks = json["checks"].as_array().unwrap();
+    let find = |command: &str| {
+        checks
+            .iter()
+            .find(|check| check["selector"] == command)
+            .unwrap()
+    };
+    assert_eq!(
+        find("verify postgres")["args"],
+        serde_json::json!(["verify", "postgres"])
+    );
+    assert!(
+        find("verify postgres")["prerequisites"]["databases"]
+            .as_array()
+            .unwrap()
+            .contains(&serde_json::json!(crate::TEST_DATABASE_URL))
+    );
+    assert!(
+        find("verify web")["prerequisites"]["services"]
+            .as_array()
+            .unwrap()
+            .contains(&serde_json::json!("app"))
+    );
+    assert!(
+        find("verify web")["prerequisites"]["tools"]
+            .as_array()
+            .unwrap()
+            .contains(&serde_json::json!("chrome"))
+    );
+
+    let empty = repo
+        .plan(&["--base", &head, "--head", &head, "--plan", "--json"])
+        .unwrap();
+    assert_eq!(render_json(&empty)["status"], "NO_WORK");
+    assert_eq!(render_json(&empty)["checks"], serde_json::json!([]));
+    assert!(parse(&["--json"]).is_err());
+    assert!(parse(&["--plan", "--only", "verify quick", "--json"]).is_err());
+}

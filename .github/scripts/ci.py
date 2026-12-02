@@ -1,0 +1,153 @@
+"""Project changed-verification selectors onto the existing GitHub Actions runners."""
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+
+FULL = {
+    "quick": [["verify", "quick"]],
+    "discussion": [["verify", "discussion"]],
+    "expressions": [["verify", "expressions"]],
+    "kani": [["verify", "kani"]],
+    "postgres": [["verify", "postgres"]],
+    "web": [["verify", "web"]],
+    "ui_preview": [["ui-preview", "leptos", "verify"]],
+    "ui_cmp": [["ui-preview", "cmp", "verify"]],
+    "ui_cmp_macos": [["ui-preview", "cmp", "verify"]],
+}
+
+
+class FullVerification(Exception):
+    """The event or plan requires the full CI baseline."""
+
+
+def ancestor(base, head):
+    return (
+        isinstance(base, str)
+        and isinstance(head, str)
+        and re.fullmatch(r"[0-9a-f]{40}", base)
+        and re.fullmatch(r"[0-9a-f]{40}", head)
+        and subprocess.run(["git", "merge-base", "--is-ancestor", base, head]).returncode == 0
+    )
+
+
+def event_base(event_name, event, head):
+    if event_name in ("schedule", "workflow_dispatch"):
+        raise FullVerification(event_name)
+    if event_name == "push":
+        if event.get("forced") is not False:
+            raise FullVerification("forced push or missing push metadata")
+        base = event["before"]
+    elif event_name == "pull_request":
+        pr = event["pull_request"]
+        if any(label["name"] == "ci:full" for label in pr.get("labels", [])):
+            raise FullVerification("ci:full label")
+        if event["action"] == "synchronize" and not ancestor(event.get("before"), event.get("after")):
+            raise FullVerification("non-fast-forward PR update or missing update range")
+        base = pr["base"]["sha"]
+    else:
+        raise FullVerification("unrecognized event")
+
+    if not ancestor(base, head) or base == head:
+        raise FullVerification("event base is not an ancestor of the checked-out head")
+    if event_name == "pull_request":
+        # Jobs test GitHub's merge commit. The diff starts at the exact base used to make it.
+        parents = subprocess.check_output(["git", "show", "-s", "--format=%P", head], text=True).split()
+        if parents != [base, pr["head"]["sha"]]:
+            raise FullVerification("pull request merge commit differs from the event")
+    return base
+
+
+def lane_commands(plan, base, head):
+    if (
+        plan["schema_version"] != 1
+        or plan["scope"] != "committed"
+        or (plan["base"], plan["merge_base"], plan["head"]) != (base, base, head)
+        or not re.fullmatch(r"[0-9a-f]{16}", plan["plan_id"])
+    ):
+        raise FullVerification("unexpected plan schema or scope")
+    if plan["unknown"] or plan["fallback"]:
+        raise FullVerification("changed-verification planner requested fallback")
+    if any(
+        path in ("xtask/src/changed.rs", "xtask/src/cli.rs", "xtask/src/main.rs", "xtask/src/plan.rs")
+        or path.startswith((".github/workflows/", ".github/actions/", ".github/scripts/", "xtask/src/changed/"))
+        for path in plan["paths"]
+    ):
+        raise FullVerification("CI or planner implementation changed")
+    if not plan["checks"] and (plan["status"] != "NO_WORK" or plan["paths"]):
+        raise FullVerification("nonempty diff has no automated selector")
+
+    lanes = {lane: [] for lane in FULL}
+    for check in plan["checks"]:
+        args = check["args"]
+        if args == ["ui-preview", "cmp", "verify"]:
+            for lane in ("ui_cmp", "ui_cmp_macos"):
+                lanes[lane].append(args)
+        elif args == ["verify", "preview"]:
+            # Keep the same preview command and capture as the former CI Web step.
+            lanes["ui_preview"].extend(FULL["ui_preview"])
+        elif args == ["verify", "staff-fixture"]:
+            lanes["web"].append(args)
+        elif args[0] == "verify" and args[1] in ("static", "check", "unit", "quick"):
+            lanes["quick"].append(args)
+        elif args[0] == "verify" and args[1] in ("discussion", "expressions", "kani", "postgres", "web"):
+            lanes[args[1]].append(args)
+        else:
+            raise FullVerification("selector has no CI lane")
+    return lanes
+
+
+def plan_workflow():
+    plan = None
+    try:
+        head = os.environ["GITHUB_SHA"]
+        if subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip() != head:
+            raise FullVerification("checkout does not match GITHUB_SHA")
+        event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
+        base = event_base(os.environ["GITHUB_EVENT_NAME"], event, head)
+        plan = json.loads(subprocess.check_output(
+            ["cargo", "xtask", "verify", "changed", "--base", base, "--head", head, "--plan", "--json"],
+            text=True,
+        ))
+        commands = lane_commands(plan, base, head)
+        mode = "scoped"
+        reason = "changed verification"
+    except FullVerification as error:
+        commands, mode, reason = FULL, "full", str(error)
+    except (OSError, ValueError, KeyError, IndexError, TypeError, subprocess.CalledProcessError) as error:
+        print(f"Could not compute a scoped CI plan: {error}", file=sys.stderr)
+        commands, mode, reason = FULL, "full", "planner or event input error"
+
+    report = {"mode": mode, "reason": reason, "commands": commands, "changed_plan": plan}
+    Path(os.environ["RUNNER_TEMP"], "vink-ci-plan.json").write_text(json.dumps(report, indent=2) + "\n")
+    with Path(os.environ["GITHUB_OUTPUT"]).open("a") as outputs:
+        for lane, args in commands.items():
+            print(f"{lane}={json.dumps(args, separators=(',', ':'))}", file=outputs)
+        print(f"mode={mode}", f"reason={reason}", sep="\n", file=outputs)
+    print(f"Verification plan: {mode} ({reason})")
+    for lane, args in commands.items():
+        print(f"  {lane}: {args}")
+
+
+def run_lane(lane):
+    # Missing outputs after plan job failure require the full baseline, never an empty run.
+    value = os.environ.get("CI_CHECKS")
+    commands = json.loads(value) if value else FULL[lane]
+    if not commands:
+        raise SystemExit(f"CI scheduled lane {lane} without a selector")
+    for args in commands:
+        print(f"+ cargo xtask {' '.join(args)}", flush=True)
+        subprocess.run(["cargo", "xtask", *args], check=True)
+
+
+if __name__ == "__main__":
+    match sys.argv[1:]:
+        case ["plan"]:
+            plan_workflow()
+        case ["run", lane] if lane in FULL:
+            run_lane(lane)
+        case _:
+            raise SystemExit("usage: ci.py plan | run LANE")

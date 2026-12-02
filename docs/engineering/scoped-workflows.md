@@ -96,6 +96,7 @@ thô thuộc GitHub Actions artifact, artwork và ảnh thuộc Drive
 cargo xtask verify changed --plan                      # mặc định: origin/develop, worktree
 cargo xtask verify changed --expect PLAN_ID            # chạy đúng plan đã xem
 cargo xtask verify changed --base BASE --head HEAD_SHA --plan
+cargo xtask verify changed --base BASE --head HEAD_SHA --plan --json
 cargo xtask verify changed --only "verify unit app"    # chạy một phần, kết quả PARTIAL
 ```
 
@@ -134,6 +135,23 @@ dựng lại, nghĩa vụ thủ công, phần không chọn kèm lý do, input k
 gian lập plan. `--plan` chỉ đọc Git, manifest Cargo và vài tệp entry. Lệnh không build,
 migrate, chạm database/browser hay network ngoài Cargo bootstrap của xtask. Diff rỗng in
 `NO_WORK`, không coi là PASS.
+
+`--plan --json` xuất JSON phiên bản 1 gồm `plan_id`, base/merge-base/head, fingerprint,
+đường dẫn, selector/argv, prerequisite có cấu trúc, lý do chọn và lý do fallback. Dùng
+`--expect` để đối chiếu ID. `--only` dành cho chế độ văn bản và thực thi.
+
+**GitHub Actions.** [CI](../../.github/workflows/ci.yml) lập plan trên merge commit của PR
+so với base của sự kiện, hoặc trên commit push lên `develop` so với `before`. Job `quick`
+chạy selector static, check và unit đã chọn. PostgreSQL và Web nhận phạm vi từ planner.
+Web sản phẩm và Preview Leptos chạy trên hai job độc lập, lưu artifact riêng.
+
+Diff không rõ, force push, thay đổi bộ máy CI, lockfile hoặc toolchain, và lỗi lập plan
+đều mở rộng sang bộ lane CI đầy đủ. Gắn nhãn `ci:full` vào PR hoặc dùng `workflow_dispatch`
+để yêu cầu bộ lane đầy đủ. `develop` chạy full hằng đêm lúc 03:23 giờ Việt Nam và giữ
+kết quả cho từng push. CI chỉ hủy run cũ của cùng một PR. `ci-gate` hiển thị kết quả
+từng lane, còn artifact `ci-plan` ghi selector và lý do chọn phạm vi. Lane được chọn
+luôn thực thi trên runner hiện tại. Kết quả plan, lane bỏ qua và cache build không
+chứng minh phép kiểm đã chạy.
 
 **Thực thi.** Không có `--plan`, xtask tính cùng plan và chạy từng selector qua executor hiện
 hữu, rẻ trước. `--expect PLAN_ID` từ chối nếu plan đã khác bản đã xem. Trước mỗi check và sau

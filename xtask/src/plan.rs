@@ -194,6 +194,21 @@ pub enum Artifact {
     Preview,
     StaffFixture,
 }
+
+impl Artifact {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::App => "app",
+            Self::Worker => "worker",
+            Self::Notifications => "notifications",
+            Self::Identity => "identity",
+            Self::Bundle => "bundle",
+            Self::Spa => "spa",
+            Self::Preview => "preview",
+            Self::StaffFixture => "staff_fixture",
+        }
+    }
+}
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tool {
     Rust,
@@ -206,6 +221,22 @@ pub enum Tool {
     Rustfmt,
     PgBackup,
 }
+
+impl Tool {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Rust => "rust",
+            Self::WasmTarget => "wasm_target",
+            Self::Bindgen => "bindgen",
+            Self::Node => "node",
+            Self::Npm => "npm",
+            Self::Chrome => "chrome",
+            Self::Psql => "psql",
+            Self::Rustfmt => "rustfmt",
+            Self::PgBackup => "pg_backup",
+        }
+    }
+}
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Service {
     Notifications,
@@ -213,6 +244,18 @@ pub enum Service {
     Identity,
     Worker,
     Preview,
+}
+
+impl Service {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Notifications => "notifications",
+            Self::App => "app",
+            Self::Identity => "identity",
+            Self::Worker => "worker",
+            Self::Preview => "preview",
+        }
+    }
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Capture {
