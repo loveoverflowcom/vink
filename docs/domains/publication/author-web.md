@@ -119,19 +119,30 @@ trình duyệt; không có nguồn ngẫu nhiên thì nút khóa kèm lý do.
 
 ### Xóa tác phẩm (#692)
 
-Với base `3538d9c1496192bb73c6191070da2baa908eef2d`, hai kịch bản Chrome
+Base `3538d9c1496192bb73c6191070da2baa908eef2d`. Chrome
 `cargo xtask verify web --scenario publication --scenario review` đạt ở
-`49f16ac0ff4b24f7a0bed9819c9d68ecfd5682a2`. Kịch bản
-`cargo xtask verify web --scenario evaluator-message` đạt ở
-`6058f874b791590f1832f634c63153a041b95eef` với Identity, App, PostgreSQL 17.11 và
-worker/relay trong scratch. Bàn viết và Editor mở cùng xác nhận, hủy giữ chữ chưa lưu,
-mất ACK được đối soát từ receipt, sửa từ tab cũ bị từ chối. Reader qua URL cũ và Back,
-Khám phá, hồ sơ, Đã lưu và đích Thông báo đọc lại trạng thái thật. Đã mở ảnh 320 px,
-tối, chữ 200% của đúng lượt chạy và kiểm tra trả focus. Còn thiếu ma trận thị giác và
-thiết bị đầy đủ, hợp đồng metadata/đọc lịch sử trên mọi trạng thái và một browser run
-nối đủ lượt xem/Điểm Vink. PostgreSQL đã kiểm xóa tranh chấp với ghi nháp/duyệt/Thấm,
-cùng việc dừng ghi Điểm Vink sau khi xóa. Rehearsal controller và nguồn production của
-#691 AC-06 giữ trạng thái nghiệm thu riêng.
+`1c369b55ad947f68f7cca4d15e4dadd1755e4d47`. Kiểm tra nhận xét đủ điều kiện trên
+Reader O-17@r2, trang ẩn và tombstone. Người viết tự gỡ nhận xét ở tombstone,
+còn lần đọc SSR của người khác xác nhận nhận xét đã biến mất. Các trang thay thế
+giữ `no-store`, `noindex` và bỏ metadata của bản công khai.
+
+`cargo xtask verify web --scenario evaluator-message` kết nối Chrome, Identity,
+App, PostgreSQL 17.11, worker và relay trên scratch. Bàn viết và Editor mở cùng
+xác nhận, hủy giữ chữ chưa lưu, mất ACK đối soát từ biên nhận và tab cũ bị chặn ghi.
+Reader qua SSR/hydration, Back/Forward, URL cũ, ETag, Khám phá, hồ sơ, Đã lưu và đích
+Thông báo đọc lại quyền hiện hành. Kiểm khách, tác giả, người đọc khác và admin.
+Ma trận xác nhận chạy 320/390/834/1440 px × sáng/tối × chữ 100%/200%, gồm focus,
+bàn phím, giảm chuyển động và cảm ứng Chrome mô phỏng. SHA ảnh và kết quả nằm trong
+[PR #757](https://github.com/loveoverflowcom/vink/pull/757).
+
+`cargo xtask verify postgres app` với các filter `author_delete_legacy_removed`,
+`author_delete_erases_in_flight_view`, `author_delete_retires` và
+`author_delete_never_restores_another_readers_saved_row` đạt 5 ca. Fixture bản
+Removed giữ dữ liệu lịch sử nhưng trả 404/no-store cho bốn vai trò và bỏ hàng Đã lưu.
+Lượt xem sát thời điểm xóa bị dọn, replay không tạo lại receipt. Điểm Vink dùng
+fixture scratch. Còn thiếu lần chạy kết hợp các projection này trong cùng hành
+trình Chrome qua mọi trạng thái xóa, IME hệ điều hành và thiết bị cảm ứng thật.
+Rehearsal controller và nguồn production của #691 AC-06 có phần nghiệm thu riêng.
 
 ### Luồng công khai và gửi duyệt trước #692
 

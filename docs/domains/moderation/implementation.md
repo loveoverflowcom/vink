@@ -267,14 +267,18 @@ CLI `vink-app admin add|list|remove` nhả connection trước khi đóng pool; 
 
 ## 9. Bằng chứng và giới hạn
 
-- #732: `cargo xtask verify postgres app --filter work_moderation` đạt 27 kiểm tra
-  ở `49f16ac0ff4b24f7a0bed9819c9d68ecfd5682a2`, gồm quyền admin, payload đầu tiên
-  và rollback giao dịch quyết định/outbox. `cargo xtask verify web --scenario
-  evaluator-message` đạt ở `6058f874b791590f1832f634c63153a041b95eef` với Chrome,
-  Identity, PostgreSQL và worker/relay thật dùng evaluator có kịch bản. Đọc lại DB/API/DOM
-  cho cả giữ nguyên và đảo, lý do trống và có chữ, replay, đóng hồ sơ khi xóa, đích riêng tư
-  theo phiên bản và con trỏ Reader. Còn thiếu ma trận cảm ứng/IME hệ điều hành đầy đủ và
-  lần chạy mở lại trình duyệt/dịch vụ sau kết luận kèm toàn bộ biến thể quyền/lifecycle.
+- #732: `cargo xtask verify postgres app --filter work_moderation` đạt 29 ca
+  với runtime đã báo ở [PR #757](https://github.com/loveoverflowcom/vink/pull/757).
+  Bao phủ quyền admin, payload đầu tiên, legacy bỏ trường, NULL, khoảng trắng và
+  rollback quyết định/outbox. Chrome `evaluator-message` ở
+  `81c3f22f8064902f80a87e535dc7da5b3221878c` dùng Identity, PostgreSQL, worker
+  với evaluator có kịch bản và relay thật. Cả giữ nguyên và đảo commit khi worker
+  và receiver dừng, rồi giao đúng sự kiện qua tiến trình mới. Kiểm phiên bản stale,
+  quyền non-owner, đóng hồ sơ khi riêng tư/xóa, và đảo R2 giữ ý định gửi R3 cùng
+  con trỏ Reader R1. Chrome cũng kiểm lỗi validation giữ lý do chưa gửi và đổi
+  phiên dọn dữ liệu riêng. Ma trận 320/390/834/1440 px × sáng/tối × chữ 100%/200%
+  chạy với giảm chuyển động. Cảm ứng và bộ gõ chỉ qua Chrome mô phỏng. IME hệ điều
+  hành và thiết bị thật vẫn chờ kiểm chứng.
 - #536: `evaluation_worker::tests` phủ ma trận cấu hình (không biến/rỗng, `disabled`, `manual`,
   kịch bản production/local, giá trị sai, `manual` + kịch bản). `tests/postgres/work_moderation.rs`
   dùng đúng cài đặt production: request-public → mock → công khai đúng revision và đọc qua reader,
