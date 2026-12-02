@@ -99,6 +99,9 @@ hay hồ sơ đóng; người đọc mất grant hay bị khóa đều chấm d�
 đọc nào là ngoại lệ: API, CLI, xuất dữ liệu, log hay bản sao lưu. Lịch sử quyết định giữ ID
 revision, digest, policy, actor, căn cứ quyền và mã lý do, không kèm thân bài.
 
+[Lịch sử dành cho Vink Admin](../moderation/community-moderation-v1.md#lịch-sử-và-dữ-liệu-được-xem)
+dùng metadata theo #747. Tra lịch sử không gia hạn quyền đọc thân bài sau khi ca hay hồ sơ đóng.
+
 ## 4. Ma trận vai trò × trạng thái (AC-03)
 
 “Người khác” gồm khách và thành viên không phải tác giả. Mã HTTP là reader hiện hành

@@ -1,0 +1,16 @@
+version = 1
+id = "O-15"
+revision = 3
+
+[base]
+revision = 2
+sha256 = "2616693d79f90a36745d30267bb3de8484d20e6e8ac2053fef85540c6ed01dc9"
+
+[content]
+kind = "product"
+domain = "moderation"
+title = "Admin là cấp kết luận cuối trong V1"
+resolution = "Trong V1, Admin có quyền kết luận phản đối quyết định của AI, Moderator và các ca đủ điều kiện theo MOD-10. Quyết định của Admin là cấp cuối; không có thêm cấp phản đối. Admin có thể chủ động sửa quyết định sai theo thẩm quyền, reason, exact target/version và audit, giữ lịch sử. Đây là nghiệp vụ riêng với kết luận phản đối."
+rationale = "Q09=B và mục IX của https://github.com/loveoverflowcom/vink/issues/747 xác nhận hướng V1. O-15@r2 là bản nhập OPEN, giữ nguyên cho đến khi có signoff của revision mới."
+requires = ["VDR-DECISION-SIGNOFF@r1"]
+related_ids = ["MOD-10"]

@@ -1,0 +1,22 @@
+version = 1
+id = "USER-05"
+revision = 2
+
+[base]
+revision = 1
+sha256 = "6980a8f24e1c61f8be64746cd5ec3961609e30c8eb3025ad60bada1557f5be02"
+
+[content]
+kind = "product"
+domain = "moderation"
+title = "Chế độ duyệt Works và đường chờ người"
+resolution = """
+Works có AI, Human và Hybrid, ưu tiên Hybrid sau khi AI thật đạt qualification tiếng Việt và các gate #182/MOD-06. Human dùng hàng chờ. AI/Hybrid chỉ áp dụng kết quả hợp lệ theo policy, binding và thẩm quyền của App. Timeout/lỗi retry trong giới hạn. Khi hết retry, output hỏng hoặc không đủ căn cứ thì giữ ca chờ người có quyền, không đổi bản đang công khai. Không giả định có người trực hoặc cam kết SLA. Giữ ngoại lệ mock #536 theo MOD-06. Comments vẫn thủ công và hậu kiểm trong V1.
+"""
+rationale = "Q06–Q07 và mục VII của https://github.com/loveoverflowcom/vink/issues/747 thay hướng AI mặc định của USER-05@r1. Giữ nguyên luật lỗi không thành duyệt và không tự đặt SLA."
+requires = ["VDR-DECISION-SIGNOFF@r1"]
+related_ids = [
+    "D-07",
+    "MOD-03",
+    "MOD-08",
+]

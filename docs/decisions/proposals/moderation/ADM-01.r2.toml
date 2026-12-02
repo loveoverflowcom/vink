@@ -1,0 +1,20 @@
+version = 1
+id = "ADM-01"
+revision = 2
+
+[base]
+revision = 1
+sha256 = "9d05965428195025bcc424a2ef8ddd57974e48fe5aebc53f027332d67e89770b"
+
+[content]
+kind = "product"
+domain = "moderation"
+title = "Preset Moderator toàn Vink trên Product"
+resolution = "Admin cấp một preset Moderator toàn Vink ghép Works và Comments qua grants/groups hiện có. Giữ nguyên khả năng biểu diễn grant độc lập cho cá nhân/nhóm/toàn Vink/WorkId, thời hạn và grant Comments kế thừa. Product Session hiện có chứng minh danh tính; xét quyền theo capability và target trên mỗi lần đọc và tại commit, kể cả đứng tên Admin cùng principal. Người giữ ghế cần preset tường minh để dùng trải nghiệm Moderator V1. Thu hồi preset dừng quyền do preset cấp kể cả khi phiên còn hiệu lực, đồng thời giữ quyền độc lập còn hợp lệ. Áp dụng tự né và audit cấp/thu hồi. Điểm Vink chỉ là tín hiệu bổ nhiệm."
+rationale = "Q02–Q05 và các mục I, III, V, XI của https://github.com/loveoverflowcom/vink/issues/747 xác nhận hướng sản phẩm V1. Delta này thêm preset và làm rõ quyền theo phiên, giữ authority và scope đã có trong ADM-01@r1."
+requires = ["VDR-DECISION-SIGNOFF@r1"]
+related_ids = [
+    "MOD-09",
+    "MOD-11",
+    "MOD-12",
+]

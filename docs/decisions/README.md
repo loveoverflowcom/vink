@@ -254,6 +254,38 @@ chưa phải signoff đúng revision/SHA-256.
 [O-17@r3](proposals/publication/O-17.r3.toml) đề xuất retention, khôi phục, câu thông báo “thu hồi xuất bản”
 và xóa khi bản công khai bị thu hồi. Cả sáu revision `PENDING`; revision cũ vẫn hiện hành. [Ma trận và hợp đồng](../domains/publication/author-authority.md).
 
+## Kiểm duyệt cộng đồng và Vink Admin
+
+[#747](https://github.com/loveoverflowcom/vink/issues/747) ghi lời chốt sản phẩm ngày 02/12/2026.
+[Đặc tả V1](../domains/moderation/community-moderation-v1.md) nối Q01–Q14 và các yêu cầu bổ sung tới
+owner và nghiệm thu. [#781](https://github.com/loveoverflowcom/vink/issues/781) cập nhật tài liệu.
+Lời chốt hướng sản phẩm không gắn signoff cho revision/SHA-256 của các proposal dưới đây.
+
+| ID | Current của registry | Proposal chờ ký và delta |
+| --- | --- | --- |
+| ADM-01 | r1 `PRODUCT_CONFIRMED` | [r2](proposals/moderation/ADM-01.r2.toml) thêm preset Works + Comments trên Product, giữ grants/groups và quyền cũ trong scope. |
+| ADM-03 | r1 `PRODUCT_CONFIRMED`, từng cho Admin gỡ cả bài | [r2](proposals/moderation/ADM-03.r2.toml) giữ quyền duyệt/ghi đè và hậu kiểm, bỏ gỡ cả bài theo #690, giữ việc xóa tác phẩm thuộc tác giả. Q10 không cần thêm revision. |
+| ADM-04 | r1 `PRODUCT_CONFIRMED`, Admin kết luận cuối | [r2](proposals/moderation/ADM-04.r2.toml) giữ Q1–Q5 của #732, còn `PENDING`. [r3](proposals/moderation/ADM-04.r3.toml) là head `PENDING`, kế thừa các điều kiện đó, bổ sung phân loại theo policy và tách sửa sai chủ động khỏi kết luận hồ sơ. |
+| ADM-09 | r1 `PRODUCT_CONFIRMED`, từng cho phép điều tra riêng | [r2](proposals/moderation/ADM-09.r2.toml) thu hẹp đọc theo #690/MOD-15. Metadata lịch sử #747 không mở lại quyền đọc nội dung cũ. |
+| ADM-10 | r1 `PRODUCT_CONFIRMED`, giữ retention và phạm vi đợt tích hợp | [r2](proposals/moderation/ADM-10.r2.toml) bỏ điều tra riêng, giữ thao tác ca và retention. Q11 định vị Báo cáo nội dung ở lát tích hợp riêng trong V1 sau lõi Moderator. |
+| O-15 | r2 `OPEN`, Admin là cấp cuối trong phần đã định hướng | [r3](proposals/moderation/O-15.r3.toml) ghi hướng V1 Q09=B, không mở thêm cấp phản đối; sửa sai chủ động có audit. |
+| USER-05 | r1 `PRODUCT_CONFIRMED`, AI mặc định | [r2](proposals/moderation/USER-05.r2.toml) thêm ba chế độ Works, ưu tiên Hybrid sau qualification. Giữ xử lý lỗi và không đặt SLA. |
+| VDR-COMMUNITY-MODERATION | Chưa có current | [r1](proposals/moderation/VDR-COMMUNITY-MODERATION.r1.toml) ghi bề mặt, phiên, chế độ, provenance, báo cáo, ghế cuối và điều kiện đo của V1. |
+
+Lấy SHA-256 của proposal bằng `cargo xtask decision query ID@rN`.
+
+| Revision `PENDING` | SHA-256 |
+| --- | --- |
+| ADM-01@r2 | `1ac2bd1b0ec0ef73e6aaaae28283684470c245325a6eeb96b61a46e0e51299e5` |
+| ADM-03@r2 | `2d6fe4cb380a82b570be88268e03168c79bdaea541b6e30d250f41e5ec16291a` |
+| ADM-04@r2 | `7426e10053ede69a2d03d77e7334d163457206760c82ebf28cabdfb3a6a1f035` |
+| ADM-04@r3 | `722cc4de5792ad0961ba895fac5939c3ba2b044e561df5dc28f1fc72d13c94eb` |
+| ADM-09@r2 | `8337967ae1d0269bdf1be69b94b322785094ee591b72c9382a30f9b3f0c1cf17` |
+| ADM-10@r2 | `da9389487b4761d3d52712e33c156731702e70902bdfe565d745c4e80e186c87` |
+| O-15@r3 | `5e6752a94b1fe2208f6d4d58e3246d00cc0a1671980cce0330a3344386f1e0c4` |
+| USER-05@r2 | `1b0fddad16b38c37991c24feddc8bb0ec5c9058a2278ede94bd6f748595e4426` |
+| VDR-COMMUNITY-MODERATION@r1 | `c26fef7166efcae39b4253739938607fecab8e9e2dcfed6c0be6fc12c1a7a6e8` |
+
 ## Tra cứu theo phạm vi công việc
 
 Đối soát PR 15–16/11/2026 ghi 7 proposal kiến trúc mới cho read lifecycle, storage, paging, author feedback, save projection
