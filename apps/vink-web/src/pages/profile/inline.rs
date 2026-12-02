@@ -360,6 +360,7 @@ impl Editor {
                     ..Edit::default()
                 };
             } else if edit.status == Status::Saved
+                && edit.notice_version < stored.profile_version
                 && field.stored(&self.acked) != field.stored(&stored)
             {
                 edit.status = Status::Idle;
@@ -477,6 +478,34 @@ mod tests {
         e.input(field, text.into());
         e.commit(field);
     }
+    #[test]
+    fn an_acknowledged_field_keeps_its_saved_notice_until_cleared() {
+        let mut editor = Editor::new(initial());
+        commit(&mut editor, Name, "Bút danh mới");
+        let name = editor.start().unwrap().command;
+        let mut stored = initial();
+        stored.pen_name = name.pen_name;
+        stored.profile_version += 1;
+        editor.acknowledge(stored.clone());
+        assert_eq!(editor.status(Name), Status::Saved);
+        assert!(!editor.unsaved());
+
+        let policy = Policy::Following;
+        let field = Field::Policy(policy);
+        editor.set_policy(policy, Visibility::Everyone, stored.profile_version);
+        let choice = editor.start().unwrap().command;
+        stored.policies = choice.policies;
+        stored.profile_version += 1;
+        editor.acknowledge(stored.clone());
+        assert_eq!(editor.status(field), Status::Saved);
+        assert_eq!(
+            policy.visibility(editor.acked.policies),
+            Visibility::Everyone
+        );
+        editor.clear_notices(stored.profile_version);
+        assert_eq!(editor.status(field), Status::Idle);
+    }
+
     #[test]
     fn exact_ack_keeps_newer_generation_even_when_normalized_text_matches() {
         let mut e = Editor::new(initial());

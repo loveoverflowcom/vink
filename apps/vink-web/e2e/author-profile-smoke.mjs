@@ -61,6 +61,9 @@ function fixture(a, b) {
   authorFixtureSql(`BEGIN;
     INSERT INTO tags(id,facet,label,slug,status) VALUES (${literal(ids.tag)},'form','Tản văn','tản-văn','active');
     INSERT INTO tag_names(slug,tag_id,kind) VALUES ('tản-văn',${literal(ids.tag)},'canonical');
+    UPDATE tag_catalog SET version = version + 1;
+    INSERT INTO tag_catalog_changes(catalog_version,operation,tag_id,slug,changed,authority)
+    SELECT version,'create',${literal(ids.tag)},'tản-văn',true,'operator' FROM tag_catalog;
     ${works.join('\n')}
     INSERT INTO discussion_threads(id,work_id) VALUES (${literal(ids.thread)},${literal(ids.a)});
     INSERT INTO comments(id,thread_id,kind,root_id,root_kind,reply_to_id,replied_to_reply,author_id,body,review,moderation_version,admission_policy,admission_reason,created_at)

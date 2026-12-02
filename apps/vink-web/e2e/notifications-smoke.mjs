@@ -500,11 +500,12 @@ async function notificationTime(page, {args,check}, controlled) {
     const ax=await page.send('Accessibility.getFullAXTree');
     check(ax.nodes.some(n=>n.role?.value==='link' && n.description?.value?.includes('GMT-08:00')),'Chrome AX describes the linked notification with the full local time and offset');
     check(await page.eval(`(() => {
-      const time = targetNotice.querySelector('time:last-of-type');
+      const times = [...targetNotice.querySelectorAll('time[datetime]')];
+      const updated = times.at(-1);
       const descriptions = targetNotice.getAttribute('aria-describedby')?.split(/\\s+/).map(id => document.getElementById(id));
-      return time?.getAttribute('datetime') === ${JSON.stringify(rows[0].updated_at)} && time.title.includes('GMT-08:00') &&
-        descriptions?.some(description => description?.textContent.endsWith(time.title)) && !targetNotice.querySelector('button, a') &&
-        !document.querySelector('main .vk-time-list-toggle');
+      return updated?.dateTime === ${JSON.stringify(rows[0].updated_at)} && updated.title.includes('GMT-08:00') &&
+        times.every(time => descriptions?.some(description => description?.textContent.endsWith(time.title))) &&
+        !targetNotice.querySelector('button, a') && !document.querySelector('main .vk-time-list-toggle');
     })()`),
     'the relative notification keeps its own exact instant and one native destination');
   } finally {
