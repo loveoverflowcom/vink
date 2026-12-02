@@ -82,7 +82,7 @@ Nguồn yêu cầu: [#213](https://github.com/loveoverflowcom/vink/issues/213), 
   Không nested target, không tooltip là đường đọc duy nhất. Metadata chỉ “Cập nhật” + thời gian;
   version vẫn nằm trong DTO, editor/recovery và CAS.
 - CHOICE-01 A ghi lại cách hiển thị tuyệt đối ở thời điểm #213. Từ #619, hàng dùng nhãn tương đối
-  theo lịch thiết bị và nút “Ngày giờ đầy đủ” của danh sách. SSR dùng UTC ghi rõ zone.
+  theo lịch thiết bị. Từ #724, mốc đầy đủ gắn vào từng hàng. SSR dùng UTC ghi rõ múi giờ.
   [Quy ước ngày giờ Product Web](../../design-system/time-formatting.md) quy định ngưỡng, fallback và nhịp cập nhật.
 - CHOICE-02 B: DraftRow compose metadata thời gian riêng, reuse formatter của DraftMetadata;
   DraftMetadata mặc định vẫn có version cho editor/specimen/resume pattern ngoài Desk.

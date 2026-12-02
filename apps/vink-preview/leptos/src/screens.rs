@@ -204,31 +204,29 @@ fn ScreenRecipe(id: String, scenario: String) -> impl IntoView {
                 <Heading level=HeadingLevel::H1>"Bàn viết"</Heading>
                 <SearchField id="sample-draft-search" label="Tìm bản thảo — mẫu" value=search on_input=move |e: TextInput| search.set(e.value) />
                 <Text role=TypeRole::Caption>"Mẫu hàng bản thảo · Không nối tìm kiếm/phân trang. Bàn viết Web tìm toàn bộ nháp, 24 mục/trang và tối đa 240 mục/phần."</Text>
-                <TimeList>
-                    <Surface tone=SurfaceTone::Low padding=Space::None>
-                        <DraftRow draft=draft(long) />
-                        <AuthorWorkRow work=AuthorWorkSummary {
-                            title: "[Dữ liệu mẫu] Bản đã đăng có bản sửa".into(),
-                            untitled: false,
-                            updated_at: "2026-11-15T12:00:00Z".into(),
-                            editor_href: Some("#sample-editor".into()),
-                            status: vec![
-                                AuthorWorkLabel::new("Đã đăng", "Đã đăng", IconName::Check, AuthorWorkLabelTone::Ok),
-                                AuthorWorkLabel::new("Có bản sửa", "Đã đăng · Có bản sửa", IconName::Edit, AuthorWorkLabelTone::Quiet),
-                                AuthorWorkLabel::new("Bản mới chờ duyệt", "Bản mới đang chờ duyệt", IconName::Schedule, AuthorWorkLabelTone::Attn),
-                            ],
-                            public: Some(AuthorWorkPublic {
-                                title: Some("[Dữ liệu mẫu] Bản đang công khai".into()),
-                                tham: Some(0),
-                                comments: Some(12),
-                            }),
-                            views: AuthorWorkViews::Counted {
-                                count: 1234,
-                                counted_since: Some("01/12/2026".into()),
-                            },
-                        } />
-                    </Surface>
-                </TimeList>
+                <Surface tone=SurfaceTone::Low padding=Space::None>
+                    <DraftRow draft=draft(long) />
+                    <AuthorWorkRow work=AuthorWorkSummary {
+                        title: "[Dữ liệu mẫu] Bản đã đăng có bản sửa".into(),
+                        untitled: false,
+                        updated_at: "2026-11-15T12:00:00Z".into(),
+                        editor_href: Some("#sample-editor".into()),
+                        status: vec![
+                            AuthorWorkLabel::new("Đã đăng", "Đã đăng", IconName::Check, AuthorWorkLabelTone::Ok),
+                            AuthorWorkLabel::new("Có bản sửa", "Đã đăng · Có bản sửa", IconName::Edit, AuthorWorkLabelTone::Quiet),
+                            AuthorWorkLabel::new("Bản mới chờ duyệt", "Bản mới đang chờ duyệt", IconName::Schedule, AuthorWorkLabelTone::Attn),
+                        ],
+                        public: Some(AuthorWorkPublic {
+                            title: Some("[Dữ liệu mẫu] Bản đang công khai".into()),
+                            tham: Some(0),
+                            comments: Some(12),
+                        }),
+                        views: AuthorWorkViews::Counted {
+                            count: 1234,
+                            counted_since: Some("01/12/2026".into()),
+                        },
+                    } />
+                </Surface>
             }.into_any(),
             "screen.editor" => {
                 let sample_token = match scenario.as_str() {

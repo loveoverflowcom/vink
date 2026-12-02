@@ -100,8 +100,7 @@ Overlay #notif-popover — dialog modal (OverlayLayer), neo #bell (đỉnh thẳ
       Ghi chú ngoại tuyến hoặc lỗi đếm; “Thử lại” chỉ hiện khi số đếm cũ hoặc chưa tải được
       List #groups — hàng có key ổn định, tiêu đề ngày xen giữa theo lịch thiết bị
         Hôm nay | 7 ngày qua | Cũ hơn; Sắp tới hoặc Chưa rõ thời gian nếu cần
-        NotificationRow × n
-      Toggle “Ngày giờ đầy đủ” sau danh sách
+        NotificationRow × n · link có mô tả giờ chính xác của từng sự kiện (#724)
       Region #state — Skeleton | StatePanel(empty) | thông báo lỗi trên nền chung + Button “Thử lại”
       Region #load-more — Xem thêm | Chưa tải thêm được + Thử lại
     Link #pop-more "Mở trang Thông báo →" (khi còn next_cursor)

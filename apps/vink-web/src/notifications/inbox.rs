@@ -209,31 +209,29 @@ fn InboxBody(owner: Notifications, #[prop(optional)] compact: bool) -> impl Into
                 })
             }}
             <Show when=move || owner.available()>
-                <vink_patterns::TimeList show=Signal::derive(move || entries.with(|g| !g.is_empty()))>
-                    <NotificationGroup label="Thông báo">
-                        <For each=move || entries.get() key=Clone::clone children=move |entry| match entry {
-                            Entry::Heading(_, day) => view! { <li class="vk-notif-day" role="presentation"><h3 class="vk-notif-group__heading">{day}</h3></li> }.into_any(),
-                            Entry::Item(row) => {
-                                let row = *row;
+                <NotificationGroup label="Thông báo">
+                    <For each=move || entries.get() key=Clone::clone children=move |entry| match entry {
+                        Entry::Heading(_, day) => view! { <li class="vk-notif-day" role="presentation"><h3 class="vk-notif-group__heading">{day}</h3></li> }.into_any(),
+                        Entry::Item(row) => {
+                            let row = *row;
+                            #[cfg(feature = "browser")]
+                            let href = row.facts.href.clone();
+                            let description_id = format!("notice-time-{}-{}", if compact {"popover"} else {"page"}, row.group_id);
+                            view! { <NotificationRow facts=row.facts description_id on_activate=Callback::new(move |event: leptos::ev::MouseEvent| {
                                 #[cfg(feature = "browser")]
-                                let href = row.facts.href.clone();
-                                let description_id = format!("notice-time-{}-{}", if compact {"popover"} else {"page"}, row.group_id);
-                                view! { <NotificationRow facts=row.facts description_id on_activate=Callback::new(move |event: leptos::ev::MouseEvent| {
-                                    #[cfg(feature = "browser")]
-                                    if event.button() == 0 && !event.default_prevented() {
-                                        owner.read(row.group_id.clone(), row.version);
-                                        if !(event.meta_key() || event.ctrl_key() || event.shift_key() || event.alt_key()) {
-                                            event.prevent_default();
-                                            navigation.navigate(&href);
-                                        }
+                                if event.button() == 0 && !event.default_prevented() {
+                                    owner.read(row.group_id.clone(), row.version);
+                                    if !(event.meta_key() || event.ctrl_key() || event.shift_key() || event.alt_key()) {
+                                        event.prevent_default();
+                                        navigation.navigate(&href);
                                     }
-                                    #[cfg(not(feature = "browser"))]
-                                    let _ = event;
-                                }) /> }.into_any()
-                            }
-                        } />
-                    </NotificationGroup>
-                </vink_patterns::TimeList>
+                                }
+                                #[cfg(not(feature = "browser"))]
+                                let _ = event;
+                            }) /> }.into_any()
+                        }
+                    } />
+                </NotificationGroup>
             </Show>
             <Show when=move || owner.available() && owner.inbox.with(|inbox| inbox.mark == Load::Failed)>
                 <ReadFailure message="Chưa đánh dấu được thông báo." inline=true retry=Callback::new(move |()| {

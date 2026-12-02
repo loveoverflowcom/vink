@@ -56,8 +56,7 @@ pub struct SaveProfile {
 }
 
 impl SaveProfile {
-    /// On a lost answer report what was observed, without attributing a concurrent save
-    /// to this tab. An independently advanced version is handled as a conflict.
+    /// Check the write response. A GET with this shape cannot prove this request committed.
     pub fn matches_successor(&self, stored: &OwnProfile) -> bool {
         self.principal_id == stored.principal_id
             && self.expected_version.checked_add(1) == Some(stored.profile_version)

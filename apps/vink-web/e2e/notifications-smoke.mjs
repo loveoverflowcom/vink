@@ -499,8 +499,14 @@ async function notificationTime(page, {args,check}, controlled) {
     check(await page.eval(`document.activeElement===targetNotice && targetNotice.isConnected`) && calls.filter(c=>c.path===inbox || c.method==='POST').length===reads,'rollover retains focus and sends no inbox read, Seen or Read');
     const ax=await page.send('Accessibility.getFullAXTree');
     check(ax.nodes.some(n=>n.role?.value==='link' && n.description?.value?.includes('GMT-08:00')),'Chrome AX describes the linked notification with the full local time and offset');
-    await page.click('main .vk-time-list-toggle');
-    check(await page.eval(`targetNotice.innerText.includes('GMT-08:00') && !targetNotice.querySelector('button')`),'the list disclosure exposes the correct exact instant without activating the notice');
+    check(await page.eval(`(() => {
+      const time = targetNotice.querySelector('time:last-of-type');
+      const descriptions = targetNotice.getAttribute('aria-describedby')?.split(/\\s+/).map(id => document.getElementById(id));
+      return time?.getAttribute('datetime') === ${JSON.stringify(rows[0].updated_at)} && time.title.includes('GMT-08:00') &&
+        descriptions?.some(description => description?.textContent.endsWith(time.title)) && !targetNotice.querySelector('button, a') &&
+        !document.querySelector('main .vk-time-list-toggle');
+    })()`),
+    'the relative notification keeps its own exact instant and one native destination');
   } finally {
     saved.forEach((t,i)=>rows[i].updated_at=t); state.pageSize=pageSize;
     await page.send('Page.removeScriptToEvaluateOnNewDocument',{identifier:setup.identifier});

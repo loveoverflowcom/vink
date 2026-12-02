@@ -1964,10 +1964,10 @@ fn PublicResults(
                                 <p class="[font-size:var(--vk-type-caption-size)] vk-muted vk-public-scope" class:vk-ui-visually-hidden=!show_inline_scope role="status" aria-atomic="true">
                                     {move || format!("{} tác phẩm", works.read().len())}
                                 </p>
-                                <vink_patterns::TimeList><ul class=EXPLORE_WORK_LIST_CLASS role="list">
+                                <ul class=EXPLORE_WORK_LIST_CLASS role="list">
                                     <For each=move || works.with(|works| works.iter().map(|work| work.work_id.clone()).collect::<Vec<_>>()) key=Clone::clone
                                         children=move |work_id| view! { <ResultRow work_id data cached_unverified context=context.clone() /> } />
-                                </ul></vink_patterns::TimeList>
+                                </ul>
                             }.into_any()
                         }}
                         // Continuation uses the same page that supplies the visible rows.

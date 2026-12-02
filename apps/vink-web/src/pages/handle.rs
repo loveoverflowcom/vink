@@ -186,9 +186,9 @@ fn works_region(
         Some(ProfileWorks::Page { works, next_cursor }) => {
             let next = next_cursor.map(|cursor| format!("{href}?cursor={cursor}"));
             let body = if !works.is_empty() {
-                view! { <vink_patterns::TimeList><ul class="vk-author-works">
+                view! { <ul class="vk-author-works">
                     {works.into_iter().map(|work| view! { <ProfileWorkItem work /> }).collect_view()}
-                </ul></vink_patterns::TimeList> }.into_any()
+                </ul> }.into_any()
             } else if continued || next.is_some() {
                 view! { <EmptyState compact=true hook="vk-author-works-empty"
                 message="Trang này không còn tác phẩm." /> }

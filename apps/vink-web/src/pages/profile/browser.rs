@@ -270,7 +270,7 @@ fn InlineText(form: Form, field: Field, skip_blur: Signal<bool>) -> impl IntoVie
             on:focusin=move |_| pending_blur.set_value(false) on:focusout=blur on:keydown=keydown>
             {if field==Field::Name {
                 view!{<TextField id=field.id() label=field.label() value on_input=typed error required=true
-                    variant=FieldVariant::FloatingTonal help="Luôn công khai, có thể trùng tên." />}.into_any()
+                    variant=FieldVariant::FloatingTonal help="Bút danh công khai, có thể trùng." />}.into_any()
             } else {
                 view!{<TextArea id=field.id() label=field.label() value on_input=typed error rows=3 grow=true
                     variant=FieldVariant::FloatingTonal />}.into_any()
@@ -285,12 +285,11 @@ fn feedback(status: Status, field: Field) -> &'static str {
         Status::Idle => "",
         Status::Queued => "Chờ lưu…",
         Status::Saving => "Đang lưu…",
-        Status::Checking => "Đang đối chiếu…",
-        Status::CheckFailed => "Chưa xác nhận được kết quả lưu.",
+        Status::CheckFailed | Status::Unconfirmed => "Chưa xác nhận được lần lưu.",
+        Status::RefreshFailed => "Chưa tải được hồ sơ mới nhất.",
         Status::Retry => "Chưa lưu được.",
         Status::Saved => "Đã lưu.",
-        Status::Observed => "Đã thấy giá trị này trên Vink.",
-        Status::Conflict => "Trường này đã thay đổi ở nơi khác.",
+        Status::ReviewPrivacy => "Hãy kiểm tra quyền hiện tại trước khi chọn lại.",
         Status::Invalid if field == Field::Name => "Nhập bút danh hợp lệ, tối đa 80 ký tự.",
         Status::Invalid => "Nhập Giới thiệu hợp lệ, tối đa 500 ký tự.",
     }
@@ -303,29 +302,13 @@ fn Feedback(form: Form, field: Field) -> impl IntoView {
         Field::Policy(_) => super::super::focus_recovery(format!("{}-row", field.id())),
         _ => super::super::focus_recovery(field.id()),
     };
-    let retry_text = move || {
-        if status.get() == Status::CheckFailed {
-            "Đối chiếu lại"
-        } else {
-            "Thử lại"
-        }
-    };
     view! {
         <Show when=move ||!matches!(status.get(),Status::Idle|Status::Invalid)>
             <div id=format!("{}-feedback",field.id()) class="grid min-w-0 gap-vk-1 text-vk-caption text-vk-on-surface-variant wrap-anywhere">
                 <span>{move ||feedback(status.get(),field)}</span>
-                <Show when=move ||matches!(status.get(),Status::Retry|Status::CheckFailed)>
-                    <Button variant=ButtonVariant::Text accessible_label=Signal::derive(move ||format!("{}: {}",retry_text(),field.label()))
-                        on_press=move |_|{form.retry(field);refocus();}>
-                        {retry_text}
-                    </Button>
-                </Show>
-                <Show when=move ||status.get()==Status::Conflict>
-                    <div class="whitespace-pre-wrap">{move ||format!("Đang lưu trên Vink: {}",form.read(|e|e.stored_text(field)))}</div>
-                    <div class="flex flex-wrap gap-vk-2">
-                        <Button variant=ButtonVariant::Text accessible_label=format!("Dùng bản trên Vink: {}",field.label()) on_press=move |_|{form.change(|e|e.resolve(field,false));refocus();}>"Dùng bản trên Vink"</Button>
-                        <Button variant=ButtonVariant::Tonal accessible_label=format!("Giữ thay đổi của tôi: {}",field.label()) on_press=move |_|{form.retry(field);refocus();}>"Giữ thay đổi của tôi"</Button>
-                    </div>
+                <Show when=move ||matches!(status.get(),Status::Retry|Status::Unconfirmed|Status::CheckFailed|Status::RefreshFailed)>
+                    <Button variant=ButtonVariant::Text accessible_label=format!("Thử lại: {}",field.label())
+                        on_press=move |_|{form.retry(field);refocus();}>"Thử lại"</Button>
                 </Show>
             </div>
         </Show>
@@ -336,14 +319,14 @@ fn Feedback(form: Form, field: Field) -> impl IntoView {
 fn PolicyField(form: Form, policy: Policy) -> impl IntoView {
     let field = Field::Policy(policy);
     let following = policy == Policy::Following;
-    let proposed = RwSignal::new(None::<Visibility>);
+    let proposed = RwSignal::new(None::<(Visibility, i64)>);
     let committed = Memo::new(move |_| form.read(|e| policy.visibility(e.acked.policies)));
     let locked = Signal::derive(move || !following && committed.get() == Visibility::Owner);
     let outstanding = Memo::new(move |_| {
         form.read(|e| {
             !matches!(
                 e.status(field),
-                Status::Idle | Status::Saved | Status::Observed
+                Status::Idle | Status::Saved | Status::ReviewPrivacy
             )
         })
     });
@@ -365,7 +348,10 @@ fn PolicyField(form: Form, policy: Policy) -> impl IntoView {
     let focus_row_id = row_id.clone();
     let help = following.then_some("Số lượng và danh sách người bạn đang theo dõi");
     Effect::new(move |_| {
-        if proposed.get() == Some(committed.get()) {
+        if proposed
+            .get()
+            .is_some_and(|(visibility, _)| visibility == committed.get())
+        {
             cancel();
         }
     });
@@ -382,11 +368,11 @@ fn PolicyField(form: Form, policy: Policy) -> impl IntoView {
                 disabled=Signal::derive(move ||outstanding.get()||proposed.with(Option::is_some))
                 on_change=move |visibility|{
                     if visibility != committed.get_untracked() && !locked.get_untracked() {
-                        proposed.set(Some(visibility));
+                        proposed.set(Some((visibility, form.read(|e| e.acked.profile_version))));
                         super::super::focus_recovery(focus_id.clone());
                     }
                 } following help lock_description_id="profile-privacy-lock-note" />
-            {move || proposed.get().map(|visibility| {
+            {move || proposed.get().map(|(visibility, version)| {
                 let (consequence, confirm_label) = if visibility == Visibility::Everyone {
                     ("Mọi người sẽ thấy số lượng và danh sách người bạn đang theo dõi.".to_string(), "Công khai")
                 } else if following {
@@ -404,7 +390,7 @@ fn PolicyField(form: Form, policy: Policy) -> impl IntoView {
                             <Button id=format!("{}-confirm",field.id()) described_by=consequence_id.clone()
                                 variant=ButtonVariant::Tonal on_press=move |_|{
                                     proposed.set(None);
-                                    form.change(|e| e.set_policy(policy, visibility));
+                                    form.change(|e| e.set_policy(policy, visibility, version));
                                     form.pump();
                                     super::super::focus_recovery(refocus.clone());
                                 }>{confirm_label}</Button>

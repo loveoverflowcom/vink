@@ -13,9 +13,9 @@ dùng dữ liệu minh họa. Product dùng token Vink và dữ liệu của phi
 | A2 Cài đặt | Cột thành viên dùng giới hạn chiều rộng `--vk-measure`. Tiêu đề Cài đặt, icon 24 px của các hàng và icon Giao diện dùng chung một trục. Thứ tự: Quyền riêng tư, **Quản lý tài khoản**, [Giao diện](../../design-system/appearance-preferences.md#giao-diện-thành-viên-413-576), Đăng xuất. Quyền riêng tư dẫn đến đúng vùng của form. Quản lý tài khoản (#718) là link toàn hàng có icon người và chevron. Giao diện và nhóm thao tác phiên có đường phân cách hết cột. Đăng xuất là nút chữ toàn hàng ở cuối. Trang Tài khoản không có hàng Email hay Xóa tài khoản. |
 | A3 Quản lý tài khoản (#718) | `/toi?quan-ly=tai-khoan`. BackLink về Tài khoản trả focus về hàng Quản lý tài khoản. Có một H1, cùng cột `--vk-measure` và hàng cài đặt của A2, không card, viền trang trí hay vùng nguy hiểm riêng. Nhóm **Đăng nhập và bảo mật** gồm Email đăng nhập, Phương thức đăng nhập, Thiết bị và phiên đăng nhập và Xác thực hai bước. Email là địa chỉ đã xác minh của phiên, chỉ đọc. Nhóm **Dữ liệu tài khoản** gồm Tải dữ liệu của bạn và [Xóa tài khoản](account-deletion-design.md). Bốn chức năng chưa có là hàng tĩnh “Chưa hỗ trợ”: không focus, không chevron, không request và không giả trạng thái. Xóa tài khoản là link thật duy nhất, dùng màu lỗi cho chữ và icon. Khách và tài khoản bị đình chỉ chỉ thấy lời nhắc đăng nhập và Hỗ trợ quản lý tài khoản. |
 | R1 Đầu trang | Một Back về Tài khoản. Pill có chữ trên desktop, tròn 48 CSS px trên mobile. Link về entry của Tài khoản có sẵn khi mở trang trực tiếp. |
-| R2 Nội dung | Avatar chữ từ phiên đã xác minh, Bút danh với trợ giúp ngắn, địa chỉ cạnh action Thiết lập/Đổi địa chỉ, Giới thiệu với ô nhiều dòng. |
+| R2 Nội dung | Avatar chữ từ phiên đã xác minh, Bút danh với trợ giúp ngắn, địa chỉ cạnh nút Thiết lập khi chưa chốt hoặc Chỉnh sửa khi đã chốt và còn lượt, Giới thiệu với ô nhiều dòng. |
 | R3 Quyền riêng tư | Năm điều khiển: Avatar, Bio, hai quyền Người theo dõi và một thiết lập Đang theo dõi cho cả số và danh sách ([#714](https://github.com/loveoverflowcom/vink/issues/714)). Đang theo dõi mặc định Chỉ mình tôi, yêu cầu xác nhận khi chuyển cả hai chiều và hiển thị trạng thái đã lưu trong lúc chờ. Label và giá trị xếp lại khi thiếu chỗ. Quyền đã khóa có lý do. Khi chọn thu hẹp quyền, hàng hiện tên trường, hệ quả, Hủy và nút xác nhận. Chỉ xác nhận mới bắt đầu lưu. |
-| R4 Chốt từng trường (#609, DESIGN_PROPOSED) | Bút danh chốt khi rời ô hoặc Enter. Giới thiệu chốt khi rời ô hoặc Ctrl/Cmd+Enter. Escape khôi phục phần chưa chốt. Mỗi trường hiện chờ, đối chiếu, lỗi hoặc xung đột tại chỗ. Bỏ footer Lưu của R5 ban đầu. |
+| R4 Chốt từng trường (#609, delta #724) | Bút danh chốt khi rời ô hoặc Enter. Giới thiệu chốt khi rời ô hoặc Ctrl/Cmd+Enter. Escape khôi phục phần chưa chốt. Trường đang lưu hoặc gặp lỗi hiện lời nhắc ngắn cạnh ô, kèm Thử lại khi có thể. |
 
 R2–R3 mô tả Web trước Avatar System. Khi triển khai [#762](https://github.com/loveoverflowcom/vink/issues/762),
 dùng [delta preset](../social-graph/social-profile-design.md#edit-profile) cho vùng ảnh,
@@ -59,6 +59,14 @@ tiếp tục theo phiên và điều hướng R5.
 | Auth, editor format, Desk, discovery filters | Các control dùng variant hiện hành. Giao diện giữ RadioGroup, theme/text/rail và storage scope theo thành viên. |
 | Microcopy | [PR #586](https://github.com/loveoverflowcom/vink/pull/586) là draft khi bắt đầu. Copy Bút danh, Giới thiệu, Thiết lập và Lưu trong các vùng R5 tương thích với PR đó. Auth và Following theo PR #586. |
 
-## Chỉnh từng trường (#609)
+## Chỉnh từng trường (#609, #724)
 
-CHOICE-01 (DESIGN_PROPOSED) dùng xác nhận hai bước ngay dưới hàng đang đổi. Hủy hoặc Escape trả focus về lựa chọn. PUT vẫn mang đủ hồ sơ và version đã xác nhận. Chỉ trường vừa chốt được đưa vào lệnh. Khi rời trang, người dùng có thể giữ nháp trong cùng phiên. API Handle và quy tắc SOC-OPEN-01 tiếp tục do owner hiện hành quản lý.
+[#724](https://github.com/loveoverflowcom/vink/issues/724) thay phần chọn phiên bản của #292/#336
+và #609 (PR #662). Bút danh và Giới thiệu lưu theo lần chốt hợp lệ sau cùng của từng ô. Bản lưu
+ở hai ô khác nhau được giữ đồng thời. Sau khi App từ chối vì phiên bản cũ, Web đọc hồ sơ hiện hành
+và thử lại tối đa một lần cho ý định nội dung đã chốt. Mất phản hồi giữ chữ và hiện Thử lại.
+“Đã lưu” chỉ xuất hiện khi nhận phản hồi ghi của lần lưu hiện tại.
+
+Quyền riêng tư xác nhận hai bước ngay dưới hàng đang đổi. Hủy hoặc Escape trả focus về lựa chọn.
+Nếu phiên bản đã cũ thì đọc quyền hiện tại và yêu cầu chọn lại. Khi rời trang, người dùng có thể
+giữ nháp trong cùng phiên. API Handle và quy tắc SOC-OPEN-01 tiếp tục do owner hiện hành quản lý.

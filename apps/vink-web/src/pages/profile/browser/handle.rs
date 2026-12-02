@@ -497,7 +497,7 @@ pub(super) fn HandleRow(controller: Controller) -> impl IntoView {
                         {move || if controller.pending.with(Option::is_some) {
                             "Kiểm tra kết quả"
                         } else if controller.confirmed.with(|own| own.as_ref().is_some_and(|own| own.setup_complete)) {
-                            "Đổi địa chỉ"
+                            "Chỉnh sửa"
                         } else {
                             "Thiết lập"
                         }}
@@ -635,7 +635,7 @@ pub(super) fn HandleDialog(controller: Controller) -> impl IntoView {
                     <p class="m-0 vk-muted">{if own.setup_complete {
                         format!("Hiện tại @{}. Còn {} lượt đổi. Các liên kết cũ vẫn dẫn đến bạn.", own.handle, own.remaining_changes)
                     } else {
-                        "Giữ gợi ý hoặc chọn tên riêng. Thiết lập không trừ lượt đổi.".to_string()
+                        "Dùng địa chỉ gợi ý hoặc chọn địa chỉ khác. Bạn vẫn giữ nguyên lượt đổi.".to_string()
                     }}</p>
                 })}
                 <p class="m-0" id="author-handle-proposed">{move || format!("@{}", controller.draft.get())}</p>

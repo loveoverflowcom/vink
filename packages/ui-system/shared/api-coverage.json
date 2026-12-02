@@ -335,12 +335,6 @@
     {
       "renderer": "leptos",
       "source": "packages/ui-system/patterns/leptos/src/timestamp.rs",
-      "symbol": "TimeList",
-      "entry": "screen.desk"
-    },
-    {
-      "renderer": "leptos",
-      "source": "packages/ui-system/patterns/leptos/src/timestamp.rs",
       "symbol": "Timestamp",
       "entry": "screen.desk"
     },

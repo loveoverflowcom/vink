@@ -124,25 +124,6 @@ pub fn inbox_day_group() -> impl Fn(&str) -> &'static str + Copy {
     }
 }
 
-#[derive(Clone, Copy)]
-struct ListExact(RwSignal<bool>);
-
-/// The disclosure belongs to the list so whole-row links keep their native activation and tab order.
-#[component]
-pub fn TimeList(children: Children, #[prop(optional)] show: Option<Signal<bool>>) -> impl IntoView {
-    let exact = RwSignal::new(false);
-    view! {
-        <leptos::context::Provider value=ListExact(exact)>
-            {children()}
-            <button class="vk-time-list-toggle" hidden=move || show.is_some_and(|show| !show.get()) type="button" aria-pressed=move || exact.get().to_string()
-                on:click=move |_| exact.update(|v| *v = !*v)
-                on:keydown=move |e| if e.key() == "Escape" && exact.get_untracked() { e.stop_propagation(); exact.set(false) }>
-                "Ngày giờ đầy đủ"
-            </button>
-        </leptos::context::Provider>
-    }
-}
-
 #[derive(Clone, PartialEq)]
 struct LocalTime {
     at: OffsetDateTime,
@@ -186,14 +167,9 @@ pub fn Timestamp(
                 .map_or_else(|| exact_utc.clone(), |v| v.exact.clone())
         })
     });
-    let expanded = if disclosure {
-        None
-    } else {
-        use_context::<ListExact>().map(|c| c.0)
-    }
-    .unwrap_or_else(|| RwSignal::new(false));
+    let expanded = disclosure.then(|| RwSignal::new(false));
     let label = Memo::new(move |_| {
-        if expanded.get() {
+        if expanded.is_some_and(|expanded| expanded.get()) {
             return exact.get();
         }
         local.with(|value| {
@@ -222,9 +198,9 @@ pub fn Timestamp(
             {move || label.get()}
         </time>
     };
-    if disclosure {
+    if let Some(expanded) = expanded {
         view! { <button type="button" class="vk-time-disclosure" aria-pressed=move || expanded.get().to_string()
-            aria-label=move || format!("Ngày giờ đầy đủ: {}", exact.get())
+            aria-label=move || format!("Thời điểm chính xác: {}", exact.get())
             on:click=move |_| expanded.update(|value| *value = !*value)
             on:keydown=move |e| if e.key() == "Escape" && expanded.get_untracked() { e.stop_propagation(); expanded.set(false) }>
             {time}
