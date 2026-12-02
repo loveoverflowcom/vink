@@ -72,6 +72,7 @@ fn current(path: &str, href: &str) -> bool {
 #[component]
 pub fn App() -> impl IntoView {
     let session = AdminSession::provide();
+    let gate_kind = Memo::new(move |_| session.gate.with(Gate::id));
     Reauth::provide();
     vink_patterns::provide_display_clock(vink_ui::document_visibility());
     // A tab coming back reads the session again: an expired or revoked one shows at once.
@@ -92,12 +93,16 @@ pub fn App() -> impl IntoView {
                 data-reads=move || session.reads.get()
             >
                 <Router>
-                    {move || match session.gate.get() {
-                        Gate::Checking => view! { <Checking /> }.into_any(),
-                        Gate::Anonymous => view! { <SignInPage /> }.into_any(),
-                        Gate::Ineligible => view! { <Ineligible /> }.into_any(),
-                        Gate::Unavailable => view! { <Unavailable /> }.into_any(),
-                        Gate::Active { .. } => view! { <Shell /> }.into_any(),
+                    // Only a change of kind swaps the screen: a new Active answer (after a
+                    // re-authentication, say) updates the shell in place, so open dialogs and
+                    // the operation waiting to be sent again survive, and a repeated
+                    // Anonymous answer keeps what the person typed in the sign-in form.
+                    {move || match gate_kind.get() {
+                        "checking" => view! { <Checking /> }.into_any(),
+                        "anonymous" => view! { <SignInPage /> }.into_any(),
+                        "ineligible" => view! { <Ineligible /> }.into_any(),
+                        "unavailable" => view! { <Unavailable /> }.into_any(),
+                        _ => view! { <Shell /> }.into_any(),
                     }}
                 </Router>
             </div>
