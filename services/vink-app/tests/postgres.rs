@@ -144,6 +144,8 @@ mod taxonomy;
 mod taxonomy_api;
 #[path = "postgres/taxonomy_bench.rs"]
 mod taxonomy_bench;
+#[path = "postgres/taxonomy_jobs.rs"]
+mod taxonomy_jobs;
 #[path = "postgres/taxonomy_v2.rs"]
 mod taxonomy_v2;
 #[path = "postgres/work_moderation.rs"]

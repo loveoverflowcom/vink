@@ -52,7 +52,7 @@ async fn curate(
         .await
 }
 
-async fn create(vink: &Vink<PgStore>, facet: &str, label: &str) -> TagId {
+pub(super) async fn create(vink: &Vink<PgStore>, facet: &str, label: &str) -> TagId {
     let changed = curate(
         vink,
         CatalogRequest::Create {
@@ -65,7 +65,7 @@ async fn create(vink: &Vink<PgStore>, facet: &str, label: &str) -> TagId {
     changed.subject
 }
 
-async fn create_child(vink: &Vink<PgStore>, parent: TagId, label: &str) -> TagId {
+pub(super) async fn create_child(vink: &Vink<PgStore>, parent: TagId, label: &str) -> TagId {
     curate(
         vink,
         CatalogRequest::CreateChild {
@@ -93,7 +93,7 @@ async fn merge(
     .await
 }
 
-async fn retire(
+pub(super) async fn retire(
     vink: &Vink<PgStore>,
     id: TagId,
     successor: Option<TagId>,

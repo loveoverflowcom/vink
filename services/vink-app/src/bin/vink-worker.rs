@@ -234,6 +234,20 @@ async fn run(
             .require_restricted_role(config.profile == Profile::Production);
         tokio::spawn(worker.run(stopped.clone()))
     });
+    let mut taxonomy = config.taxonomy_playground(std::env::var("VINK_TAXONOMY_PLAYGROUND").ok().as_deref()).then(|| {
+        let pool = pool.clone();
+        let mut stop = stopped.clone();
+        tokio::spawn(async move {
+            while !*stop.borrow() {
+                match vink_app::taxonomy_worker::process_one(&pool).await {
+                    Ok(true) => continue,
+                    Err(_) => tracing::warn!("taxonomy scratch worker could not finish a step"),
+                    Ok(false) => {}
+                }
+                tokio::select! { _ = stop.changed() => {}, _ = tokio::time::sleep(Duration::from_millis(250)) => {} }
+            }
+        })
+    });
     let mut evaluation = eval_settings.enabled.then(|| {
         let worker =
             vink_app::evaluation_worker::EvaluationWorker::new(pool.clone(), eval_settings);
@@ -296,6 +310,11 @@ async fn run(
                 code = ExitCode::FAILURE;
                 break;
             }
+            joined = async { taxonomy.as_mut().expect("guarded").await }, if taxonomy.is_some() => {
+                taxonomy = None;
+                if joined.is_err() || !*stopped.borrow() { code = ExitCode::FAILURE; }
+                break;
+            }
             joined = async { reputation.as_mut().expect("guarded").await }, if reputation.is_some() => {
                 match joined {
                     Ok(()) => tracing::info!("reputation consumer loop finished"),
@@ -337,7 +356,7 @@ async fn run(
     }
     if fenced {
         // A database restored underneath: stop every job now; open transactions roll back.
-        for task in [&outbox, &relay, &evaluation, &reputation]
+        for task in [&outbox, &relay, &evaluation, &reputation, &taxonomy]
             .into_iter()
             .flatten()
         {
@@ -346,6 +365,10 @@ async fn run(
         signals.abort();
         pool.close().await;
         return ExitCode::FAILURE;
+    }
+    if let Some(task) = taxonomy {
+        task.abort();
+        let _ = task.await;
     }
     // The outbox loop sees the same signal; wait for its drain.
     if let Some(task) = outbox

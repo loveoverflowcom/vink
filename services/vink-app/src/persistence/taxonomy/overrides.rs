@@ -129,7 +129,7 @@ async fn readable(
     .map_err(classify)
 }
 
-async fn lock_publication_prefix(
+pub(super) async fn lock_publication_prefix(
     tx: &mut Transaction<'_, Postgres>,
     work: WorkId,
 ) -> Result<(), StoreError> {
@@ -247,6 +247,7 @@ impl HistoryRow {
     fn record(self, revision: Uuid) -> Result<OverrideAuditRecord, StoreError> {
         let authority = match self.authority.as_str() {
             "operator" => ClassificationAuthority::operator().audit_name(),
+            "taxonomy_fixture" => "taxonomy_fixture",
             other => return Err(integrity("stored override authority", other)),
         };
         Ok(OverrideAuditRecord {
@@ -274,6 +275,18 @@ impl ClassificationStore for PgStore {
         let revision = command.revision.as_uuid();
         let mut tx = self.pool().begin().await.map_err(classify)?;
         lock_publication_prefix(&mut tx, work).await?;
+        if let Some(actor) = authority.scratch_actor() {
+            super::super::principal::require_active(&mut tx, actor).await?;
+        }
+        if let Some(actor) = authority.scratch_actor() {
+            let granted:Option<Uuid> = sqlx::query_scalar("SELECT id FROM taxonomy_fixture_grants WHERE work_id=$1 AND revision_id=$2 AND principal_id=$3 AND database_name=current_database() AND recovery_binding=taxonomy_scratch_binding() FOR SHARE")
+                .bind(work.as_uuid()).bind(revision).bind(actor.as_uuid()).fetch_optional(&mut *tx).await.map_err(classify)?;
+            if granted.is_none() {
+                return Ok(OverrideStoreOutcome::Decided(OverrideOutcome::Refused(
+                    crate::domain::taxonomy::OverrideRefusal::NotAuthorized,
+                )));
+            }
+        }
         // Read under the prefix locks: no pointer move, withdrawal or deletion can commit
         // between this check and the commit below.
         if !readable(&mut tx, work, command.revision).await? {
@@ -314,7 +327,7 @@ impl ClassificationStore for PgStore {
         ids.push(command.tag.as_uuid());
         let tree = CatalogTree::restore(resolution_nodes(&mut tx, &ids).await?)
             .map_err(|error| integrity("stored catalog tree", error))?;
-        // No AI source is stored yet (#739): the state holds the overrides and their version.
+        // Override decisions use only the override version and rows, independently of shadow.
         let state = RevisionClassification::restore(
             command.revision,
             EnrichmentGeneration::FIRST,
@@ -324,8 +337,7 @@ impl ClassificationStore for PgStore {
             version(raw, revision)?,
         )
         .ok_or_else(|| integrity("stored overrides", revision))?;
-        let can_classify = authority == ClassificationAuthority::operator();
-        let outcome = decide_override(can_classify, &state, command, &tree);
+        let outcome = decide_override(true, &state, command, &tree);
         if let OverrideOutcome::Accepted(write) = &outcome {
             write_override(&mut tx, work, command, &overrides, write, authority, reason).await?;
             tx.commit().await.map_err(classify)?;
@@ -412,6 +424,8 @@ pub(in crate::persistence) async fn erase_work_overrides(
     work: WorkId,
 ) -> Result<(), StoreError> {
     for statement in [
+        "DELETE FROM taxonomy_fixture_grants WHERE work_id = $1",
+        "DELETE FROM taxonomy_publication_events WHERE work_id = $1",
         "DELETE FROM revision_tag_overrides WHERE revision_id IN
            (SELECT revision_id FROM revision_tag_override_heads WHERE work_id = $1)",
         "UPDATE revision_tag_override_changes SET reason = NULL

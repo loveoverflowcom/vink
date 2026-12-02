@@ -53,6 +53,7 @@ macro_rules! tag_columns {
 
 mod assignment;
 mod catalog;
+pub mod jobs;
 mod overrides;
 mod query;
 

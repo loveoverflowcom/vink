@@ -67,7 +67,7 @@ pub fn verify(env: &Env, renderer: &str) -> std::process::ExitCode {
     report.finish()
 }
 
-fn leptos_build(root: &Path) -> Result<(), String> {
+pub(crate) fn leptos_build(root: &Path) -> Result<(), String> {
     crate::ui_tokens::run(root, true)?;
     crate::doctor::require_wasm_bindgen(root)?;
     crate::doctor::node_version()?;

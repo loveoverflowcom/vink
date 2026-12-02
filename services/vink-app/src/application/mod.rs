@@ -23,6 +23,7 @@ pub mod reputation;
 pub mod saved_works;
 pub mod social_retirement;
 pub mod taxonomy;
+pub mod taxonomy_provider;
 pub mod work_view;
 
 use time::OffsetDateTime;

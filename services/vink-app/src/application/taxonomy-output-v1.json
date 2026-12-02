@@ -1,0 +1,1 @@
+{"type":"object","additionalProperties":false,"required":["children"],"properties":{"children":{"type":"array","maxItems":10,"items":{"type":"string","format":"uuid"}}}}
