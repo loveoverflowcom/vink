@@ -1,4 +1,4 @@
 interface:
   display_name: "Vink Architect"
-  short_description: "Thiết kế thay đổi Vink dựa trên bằng chứng"
-  default_prompt: "Dùng $vink-architect để so sánh phương án autosave cho Bàn viết và chia lát cắt có thể kiểm chứng."
+  short_description: "So sánh trade-off, ranh giới và chia lát cắt Vink có bằng chứng"
+  default_prompt: "Dùng $vink-architect để so sánh phương án kiến trúc, đánh giá trade-off/ranh giới và chia lát cắt kiểm chứng được."

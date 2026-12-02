@@ -1,94 +1,85 @@
 ---
 name: vink-architect
-description: Design a substantial Vink change by comparing viable alternatives against current owners, product constraints and evidence, then define verifiable implementation slices. Use for architecture decisions or changes spanning boundaries; small fixes belong directly to vink-work-item.
+description: Design a substantial Vink change by comparing viable alternatives against current owners, product constraints, tradeoffs and evidence, then define verifiable implementation slices. Use for architecture decisions or changes spanning boundaries; small fixes belong directly to vink-work-item.
 ---
 
 # Vink architect
 
-Produce a design that answers a concrete product or engineering question. Begin with
-[AGENTS.md](../../../AGENTS.md), relevant [requirements](../../../docs/product/requirements.md),
-[decisions](../../../docs/architecture/decision-log.md), and actual code located through the
-[development guide](../../../docs/engineering/README.md). Read
-[vink-how](../vink-how/SKILL.md) or [vink-why](../vink-why/SKILL.md) only when the mechanism or
-past rationale is unclear. Resolve affected migrated decisions from the
-[TOML registry](../../../docs/decisions/README.md) before treating a choice as settled. Do not make
-every task run a fixed discovery ceremony.
+Answer a concrete product or engineering question from [AGENTS.md](../../../AGENTS.md), owning specs
+via the [domain index](../../../docs/domains/README.md),
+[system invariants](../../../docs/architecture/system-invariants.toml) and actual code. Query
+affected decisions with `cargo xtask decision query <ID>` to separate effective revisions from
+`OPEN`, `DESIGN_PROPOSED` or `PENDING` heads. Keep this skill primary; open references or sibling
+skills only by trigger instead of preloading monolithic docs.
 
-## Frame the choice through usage
+## Scope proportionately
 
-Choose the execution host and trace product authority, normal dependencies and shipped assets.
-See the [Web/Preview boundary](../../../docs/engineering/web-preview-boundary.md).
+- **Small single-owner fix** (no boundary, contract, invariant or cross-owner blast-radius shift):
+  skip scenarios, metrics and multi-option ceremony; go straight to
+  [vink-work-item](../vink-work-item/SKILL.md).
+- **Material boundary or ownership choice** (default): compare baseline and viable options
+  qualitatively against owners, invariants, tradeoffs and blast radius.
+- **Cost- or performance-differentiated choice**: add an observed baseline, workload/scope
+  assumptions, explicit range or unmeasured gap and the smallest discriminating check—never fake
+  numbers, invented SLOs, LOC-to-hours estimates or a full ATAM workshop.
+- **Unresolved decisive assumption** (when experiments are authorized): state the deciding
+  observation and stop rule, then run a bounded spike via [vink-prototype](../vink-prototype/SKILL.md);
+  for design-only work, specify the spike without implying it ran.
 
-Describe the intended experience, caller or API usage first, including an important failure
-case. Turn vague feedback into an observable problem before accepting its suggested fix.
-For an API or library seam, a short proposed usage example or contract sketch can reveal the
-design more clearly than a long component list; label it proposed and use the existing owner.
-Do not publish invented endpoints as an implemented contract. For a new credential, surface or
-privileged caller, follow the worked sequence in [caller-first contract](references/caller-first-contract.md):
-caller and refused case → contract → owner and check → smallest implementation.
+## Frame usage and owners
 
-Identify the few decisions this task actually needs: content ownership, commit boundary,
-browser/server separation, identity source, recovery, or operational cost. Record assumptions
-that remain provisional. Routine reversible implementation choices do not need a new approval;
-an unresolved product choice such as auth authority, account recovery (`O-11`) or tombstone
-purge policy (`O-08`) cannot be silently settled by a prototype. When an architectural tradeoff hinges on an
-undecided product rule, use [vink-shape](../vink-shape/SKILL.md) to separate owner product
-decisions from engineering choices; when recording a confirmed decision or updating specs/registries,
-use [vink-specify](../vink-specify/SKILL.md). Continue independent work while a necessary choice is clarified.
-
-Before moving a package, trace its public callers, reverse build edges and platform dependencies. A small wrapper can preserve a semantic composition. Compare compilation units separately from ownership using the [UI ownership contract](../../../packages/ui-system/README.md#ranh-giới-ui-định-dạng-và-nghiệp-vụ).
+Start from the real caller, execution host and primary failure or denial case before naming types
+or modules; turn vague feedback into an observable problem before accepting its fix. Sketch a
+labeled proposed contract for API/library seams without publishing invented endpoints as
+implemented. Isolate only the decisions this task needs (ownership, commit boundary,
+browser/server split, identity, recovery, cost) and record provisional assumptions. Routine
+reversible choices need no new approval; unresolved product rules (`O-11`, `O-08`, auth authority)
+cannot be settled silently by a prototype or benchmark. Continue independent work while product
+rules are clarified.
 
 ## Compare viable alternatives
 
-Use the current implementation or smallest extension as the baseline. Compare alternatives
-only where they differ materially; do not force multiple designs for an obvious local fix.
-For each viable option, name:
+Use current code or its smallest extension as baseline. Compare options only where they differ
+materially; treat repeated workarounds, duplicate rules or domain-bypassing casts as signals to
+investigate, not automatic proof to rewrite. For each viable option, state:
 
-- The user-visible result and which existing module owns each new responsibility.
-- Data and authority crossing each boundary; atomic writes, version checks and recovery.
-- Compatibility or migration work, operational burden, and how to back out safely.
-- Evidence already available, the largest uncertainty and the smallest discriminating check.
+- **Outcome & ownership:** user-visible result, existing owner per responsibility and quality
+  driver (brief scenario only when quality attributes govern the choice).
+- **Boundary & blast radius:** authority/data crossings, atomic commits, version/generation checks,
+  compatibility, migration/backout and predicted change amplification (callers, contracts, schemas,
+  events, builds, tests, owners).
+- **Tradeoffs & cost:** sensitivity/tradeoff points, abstraction cost (build, runtime, maintenance,
+  tests), assumptions and uncertainty (qualitative when unmeasured).
+- **Evidence & guards:** verified facts vs gaps, flipping evidence, smallest discriminating check
+  and authority-backed invariants reusing existing guards (never arbitrary targets or composite scores).
 
-Preserve Vink's boundaries: independent PostgreSQL data, pure domain rules, server-owned
-identity, separate draft/revision/publication/curation, and no browser secrets. Discussion is
-Vink-owned ([ADR](../../../docs/domains/discussion/ownership.md)); Discourse is a design
-reference, never a runtime integration or second comment store. Read
-[vink-publication](../vink-publication/SKILL.md) for lifecycle design and
-[vink-behavior](../vink-behavior/SKILL.md) only when state/race analysis adds value.
+## Load deeper references by trigger
 
-When evidence can settle the choice and implementation experiments are authorized, use
-[vink-prototype](../vink-prototype/SKILL.md). For design-only work, specify the experiment and
-its deciding observation without implying it ran. Delegation is optional only when authorized
-and available; this skill does not require subagents, multiple models, cloud machines or
-worktrees. Keep proposed collaborators' ownership separate if parallel work is requested.
-
-Repeated workarounds, duplicate business rules or casts that bypass domain types are reasons
-to revisit the owner or representation. Treat them as evidence to investigate, not automatic
-proof that the whole architecture must be replaced.
-
-When the choice is about module, crate or package boundaries, exports or dependency direction,
-judge it by the real dependency graph with [physical design](references/physical-design.md):
-levelization, escalation/demotion, insulation, minimal public API, hierarchical tests and
-measured physical cost. Prefer the smallest change that removes a named dependency over new
-layers, crates or traits.
+| Decision touches or raises uncertainty in | Open on demand |
+| --- | --- |
+| New credential, surface or privileged caller | [Caller-first contract](references/caller-first-contract.md) |
+| Module/crate splits, exports, dependency/build metrics or rebuilds | [Physical design](references/physical-design.md) · [Measuring](references/physical-design.md#measuring) |
+| Product routes, Preview isolation or UI/formatting/policy moves | [Web/Preview boundary](../../../docs/engineering/web-preview-boundary.md) · [UI ownership](../../../packages/ui-system/README.md#ranh-giới-ui-định-dạng-và-nghiệp-vụ) |
+| Quality scenarios, sensitivity/tradeoff points or blast radius | [Quality scenarios and tradeoffs](references/tradeoffs-and-fitness.md#quality-scenarios-and-tradeoffs) |
+| Cost/perf forecasts, abstraction cost, uncertainty or Little's Law | [Estimation and cost boundaries](references/tradeoffs-and-fitness.md#estimation-and-cost-boundaries) |
+| Enforcing invariants vs advisory metrics and Vink guards | [Fitness functions and guards](references/tradeoffs-and-fitness.md#fitness-functions-and-guards) |
+| Unclear current flow or historical rationale | [vink-how](../vink-how/SKILL.md) or [vink-why](../vink-why/SKILL.md) |
+| Undecided product rule or confirmed spec/decision update | [vink-shape](../vink-shape/SKILL.md) or [vink-specify](../vink-specify/SKILL.md) |
+| Publication lifecycle or state/concurrency races | [vink-publication](../vink-publication/SKILL.md) or [vink-behavior](../vink-behavior/SKILL.md) |
 
 ## Make the recommendation executable
 
-Explain the preferred option through a concrete before/after flow, its principal tradeoff,
-and what evidence would change the recommendation. Distinguish a provisional recommendation
-from an explicit user decision. Update the owning decision record when recording a decision
-is in scope; passing a check or merging a prototype alone does not make a D item Accepted.
+Present the preferred option via a before/after flow, principal tradeoff, assumptions, unmeasured
+gaps and what evidence would flip the recommendation. Keep provisional recommendations separate
+from confirmed decisions and update the owning record when in scope; passing a check or merging a
+prototype never makes a decision `Accepted`.
 
-Split larger work into independently reviewable slices with an owner, observable acceptance,
-dependency order and the verification boundary from
-[verification.md](../vink-engineering/references/verification.md). Name shared contract/file
-ownership when slices overlap. For a multi-PR journey, name the parent if it exists, the person
-or team responsible for integration, dependency order and final closure scenario. If exposing a
-slice early is unsafe, use an existing rollout control that covers the affected endpoints, jobs
-and data, or reorder the slices so the safe boundary lands first. Hiding a UI entry leaves direct
-callers able to reach the backend. Include migration and recovery where the change needs them.
-
-For a design request, return the recommendation, key evidence, open choices and slices. For a
-request that includes implementation, continue via [vink-work-item](../vink-work-item/SKILL.md).
-For a requested handoff, use [vink-prompt](../vink-prompt/SKILL.md). Planning alone does not
-create PRs, launch agents or authorize external mutations.
+Split larger work into independently reviewable slices with owner, observable acceptance,
+dependency order, shared contract/file owner, migration/recovery and verification boundary
+([verification.md](../vink-engineering/references/verification.md)). For multi-PR journeys, name
+parent, integration owner and closure scenario. When early exposure is unsafe, gate endpoints, jobs
+and data via an existing rollout control or land the safe boundary first—hiding UI leaves direct
+backend callers open. Delegation is optional only when authorized (keep ownership disjoint). Return
+recommendation, evidence, open choices and slices for design requests; continue via
+[vink-work-item](../vink-work-item/SKILL.md) to implement or [vink-prompt](../vink-prompt/SKILL.md)
+for handoff. Planning alone never creates PRs, launches agents or authorizes external mutations.
