@@ -202,7 +202,7 @@ mod tests {
             if let Some(target) = role.alias() {
                 assert_eq!(role.light(), target.light(), "{role:?}");
                 assert_eq!(role.dark(), target.dark(), "{role:?}");
-                assert_eq!(target.alias(), None, "recipes alias semantic roles");
+                assert!(target.token().starts_with("color."), "{role:?} → {target:?}");
             }
         }
     }

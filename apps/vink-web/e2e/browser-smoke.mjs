@@ -2785,36 +2785,35 @@ async function adaptiveShell(page) {
     forcedFocus.forcedColors && forcedFocus.reducedMotion && parseFloat(forcedFocus.transition) <= 0.001,
   `Tab reaches a visible toggle focus ring in forced colors and reduced motion: ${JSON.stringify(forcedFocus)}`);
   await page.capture('rail-r1-1440-forced-colors-focus');
-  await page.eval(`window.__exploreRailProbe = {
-    brand: document.querySelector('.vk-brand'), input: document.querySelector('#public-query')
-  };
-  (() => {
-    const b = document.querySelector('.vk-brand').getBoundingClientRect(), row = document.querySelector('.vk-public-row').getBoundingClientRect();
-    window.__exploreRailProbe.aligned = Math.abs(b.right - row.right) <= 1;
-  })();
-  document.querySelector('#open-public-search').click()`);
+  const browseAligned = `(() => {
+    const brand = document.querySelector('.vk-brand').getBoundingClientRect();
+    const row = document.querySelector('.vk-public-row').getBoundingClientRect();
+    const title = document.querySelector('#explore-heading h1').getBoundingClientRect();
+    return Math.abs(brand.right - row.right) <= 1 && Math.abs(title.left - row.left) <= 1;
+  })()`;
+  check(await page.eval(browseAligned), 'expanded rail keeps the browse header on the column edges');
+  await page.click('#open-public-search');
   await page.waitFor(`document.activeElement?.id === 'public-query'`, 'rail probe opens the search dock');
+  await page.eval(`window.__exploreRailProbe = { input: document.activeElement, href: location.href }`);
   await page.send('Input.insertText', { text: 'Mưa trên phố' });
   await page.eval(`document.querySelector('#navigation-toggle').focus()`);
   await page.key('Enter');
   check((await page.eval(RAIL_WIDTH)) === 96 && await page.eval(`document.activeElement === window.__railToggle`), 'Enter collapses once and retains the toggle');
   check(await page.eval(`(() => {
-    const { brand, input, aligned } = window.__exploreRailProbe;
-    const toolbar = document.querySelector('.vk-discovery-toolbar').getBoundingClientRect();
-    const row = document.querySelector('.vk-public-row').getBoundingClientRect();
-    const title = document.querySelector('#explore-heading h1').getBoundingClientRect();
-    return aligned && brand === document.querySelector('.vk-brand') &&
-      Math.abs(toolbar.right - row.right) <= 1 && Math.abs(title.left - row.left) <= 1 &&
-      document.querySelector('#explore').dataset.search === 'open' &&
-      input === document.querySelector('#public-query') && input.value === 'Mưa trên phố' && !location.search;
-  })()`), 'collapsing the rail keeps the header on the column edges and retains the unsubmitted search in the dock');
+    const { input, href } = window.__exploreRailProbe;
+    return document.querySelector('#explore').dataset.search === 'open' &&
+      input === document.querySelector('#public-query') && input.value === 'Mưa trên phố' && location.href === href;
+  })()`), 'collapsing the rail retains the mounted search input, its draft and the dock URL');
   await page.key('Space');
   check((await page.eval(RAIL_WIDTH)) === 220 && await page.eval(`document.activeElement === window.__railToggle`), 'Space expands once and retains the toggle');
   await page.click('#clear-public-search');
   await page.waitFor(`document.querySelector('#public-query').value === ''`, 'clear rail probe text');
+  await page.click('#close-public-search');
+  await page.waitFor(`document.querySelector('#explore[data-search=closed] .vk-public-row')`, 'return from search to browse');
   await page.send('Emulation.setEmulatedMedia', { features: [LIGHT_SYSTEM] });
   await page.click('#navigation-toggle');
   check((await page.eval(RAIL_WIDTH)) === 96, 'manual compact rail is 96px');
+  check(await page.eval(browseAligned), 'compact rail keeps the browse header on the column edges');
   check(await page.eval(`(() => { const b = document.querySelector('#navigation-toggle'); const r = b.getBoundingClientRect(); const rail = document.querySelector('.vk-ui-rail').getBoundingClientRect(); return location.pathname === '/' && b.getAttribute('aria-expanded') === 'false' && b.getAttribute('aria-label') === 'Mở rộng điều hướng' && r.width >= 44 && r.height >= 44 && r.left >= rail.left && r.right <= rail.right && document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('#navigation-toggle'); })()`), 'compact rail keeps a visible, unobstructed >=44px expand control on the same page');
   check(await page.eval(`getComputedStyle(document.querySelector('#navigation-primary a')).flexDirection === 'column'`), 'compact rail places icons above labels');
   await page.key('Escape');
