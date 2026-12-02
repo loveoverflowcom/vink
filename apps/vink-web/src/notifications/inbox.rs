@@ -391,16 +391,23 @@ fn row_facts(item: &Item) -> Option<NotificationRowFacts> {
             work_title,
             revision_created_at,
         } => {
-            let (leading, action) = if item.summary.kind == "work_moderation_rejected" {
-                (
+            let (leading, action) = match item.summary.kind.as_str() {
+                "work_appeal_upheld" => (
+                    system(Burst, ShapeTone::Tertiary, IconName::VerifiedUser),
+                    "Giữ nguyên quyết định kiểm duyệt",
+                ),
+                "work_appeal_reversed" => (
+                    system(Cookie, ShapeTone::PrimaryFixed, IconName::Check),
+                    "Chấp nhận yêu cầu xem xét lại",
+                ),
+                "work_moderation_rejected" => (
                     system(Burst, ShapeTone::Tertiary, IconName::Edit),
                     "Tác phẩm của bạn bị từ chối",
-                )
-            } else {
-                (
+                ),
+                _ => (
                     system(Cookie, ShapeTone::PrimaryFixed, IconName::Check),
                     "Tác phẩm của bạn đã được duyệt",
-                )
+                ),
             };
             (
                 crate::pages::desk_review::decision_review_href(

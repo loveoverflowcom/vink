@@ -62,6 +62,10 @@ pub(super) fn run(
         )?;
         let mut settings = vec![
             (
+                "VINK_E2E_APP_BIN".into(),
+                app.binary(root, "vink-app").display().to_string(),
+            ),
+            (
                 "VINK_E2E_WORKER_BIN".into(),
                 app.binary(root, "vink-worker").display().to_string(),
             ),
@@ -75,7 +79,17 @@ pub(super) fn run(
             ),
             ("VINK_E2E_SOCKET_DIR".into(), sockets.display().to_string()),
         ];
-        settings.extend(app.env.iter().filter(|(k, _)| k == "DATABASE_URL").cloned());
+        settings.extend(
+            app.env
+                .iter()
+                .filter(|(key, _)| {
+                    matches!(
+                        key.as_str(),
+                        "DATABASE_URL" | "VINK_PROFILE" | "VINK_PUBLIC_ORIGIN"
+                    )
+                })
+                .cloned(),
+        );
         smoke_with_env(
             root,
             &["--phase", "evaluator-message", "--outbox", outbox],

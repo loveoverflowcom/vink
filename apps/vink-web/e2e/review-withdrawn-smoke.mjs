@@ -197,8 +197,8 @@ export async function reviewWithdrawnPage(page, { args, check, openPage, capture
   check(appealRequests.count() === 1, '#706 a second pointer press while pending sends no duplicate appeal');
   await heldAppeal.finish(false, true);
   appealRequests.close();
-  await page.waitFor(`document.querySelector('#desk-review-content')?.textContent.includes('Đã ghi nhận, chờ quản trị viên')`, 'appeal recorded');
-  check(await page.eval(`document.body.textContent.includes('Chưa có thông báo nào được gửi')`), 'author is told that no notification was sent');
+  await page.waitFor(`document.querySelector('#desk-review-content')?.textContent.includes('Đã ghi nhận · Đang xem xét')`, 'appeal recorded');
+  check(await page.eval(`!document.querySelector('#desk-review-content [id^=file-appeal]')`), 'receipt replaces the appeal action');
   const appealQueue = await api(admin, '/api/v1/moderation/appeals');
   const appeal = appealQueue.body.find(a => a.work_id === work);
   check(appeal?.state === 'open', 'admin queue contains the actual recorded appeal');
@@ -227,6 +227,10 @@ export async function reviewWithdrawnPage(page, { args, check, openPage, capture
   // Presentation-only legacy fixture: retain the real response and appeal, but omit its
   // old decision record. This does not claim the real server returned legacy data.
   const legacyReview = structuredClone(ownReview.body);
+  for (const entry of legacyReview.appeals) {
+    delete entry.resulting_decision_version;
+    delete entry.author_reason;
+  }
   legacyReview.decisions = legacyReview.decisions.filter(d => !(d.revision_id === revision && d.decision_version === appeal.decision_version));
   const legacyListener = event => {
     if (event.sessionId !== page.sessionId || event.method !== 'Fetch.requestPaused') return;
@@ -241,7 +245,7 @@ export async function reviewWithdrawnPage(page, { args, check, openPage, capture
     await page.goto(`${author.base}/ban-viet?review=${work}`);
     await page.waitFor("document.querySelector('#desk-review-content details summary')", 'legacy fixture has meaningful history');
     await page.click('#desk-review-content details summary');
-    check(await page.eval("document.querySelector('#desk-review-content details').innerText.includes('Quản trị viên đảo quyết định') && !document.querySelector('#desk-review-content details [id^=file-appeal]')"),
+    check(await page.eval("document.querySelector('#desk-review-content details').innerText.includes('Chấp nhận yêu cầu xem xét lại') && !document.querySelector('#desk-review-content details [id^=file-appeal]')"),
       '#706 labelled legacy fixture preserves the appeal without inventing another action');
     await page.capture('review-history-legacy-fixture');
   } finally {
@@ -252,7 +256,7 @@ export async function reviewWithdrawnPage(page, { args, check, openPage, capture
   await page.waitFor(`document.querySelector('#desk-review-content')?.innerText.includes('Quyết định trước đây')`, 'an exact historical decision opens without looking up a Desk row');
   await page.waitFor(`document.activeElement?.id === 'desk-decision-back'`, 'exact decision places focus on its back link');
   check(await page.eval(`document.querySelector('#desk-review-content').innerText.includes('Cần xem lại chính sách')
-    && document.querySelector('#desk-review-content').innerText.includes('Quản trị viên đảo quyết định')
+    && document.querySelector('#desk-review-content').innerText.includes('Chấp nhận yêu cầu xem xét lại')
     && !document.querySelector('[id^="file-appeal"]')`), 'history renders the old reason and resolved appeal, without a new action');
   const historySelector = '#desk-review-content details.vk-review-history';
   check(await page.eval(`(() => { const d=document.querySelector('${historySelector}'); return d && !d.open && d.querySelector('summary').textContent.includes('Lịch sử kiểm duyệt') && d.querySelector('summary [data-icon="history"]'); })()`),

@@ -1,5 +1,5 @@
 //! Durable work appeals (MOD-10). Commands share the author/worker work lock, standing fence,
-//! and pure AppealBook. No notification or private-snapshot access is implied by an appeal.
+//! and pure AppealBook. Filing is silent; only a valid conclusion writes an outbox event.
 use sqlx::{PgConnection, PgPool, query, query_as, query_scalar};
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -16,8 +16,8 @@ use crate::application::ports::StoreError;
 use crate::domain::document::DocumentData;
 use crate::domain::ids::{AppealId, PrincipalId, RevisionId, WorkId};
 use crate::domain::moderation::appeal::{
-    AppealBook, AppealFacts, AppealRefusal, AppealState, AppealVerdict, CurrentDecision, DecidedBy,
-    Filed, Notice,
+    AppealBook, AppealFacts, AppealReason, AppealRefusal, AppealState, AppealVerdict,
+    CurrentDecision, DecidedBy, Filed, Notice,
 };
 use crate::domain::moderation::case::{CloseReason, ReviewSubject};
 use crate::domain::moderation::{
@@ -45,6 +45,8 @@ pub struct AppealRecord {
     pub decision_version: i64,
     pub state: String,
     pub resolution_reason: Option<String>,
+    pub author_reason: Option<String>,
+    pub resulting_decision_version: Option<i64>,
     pub created_at: OffsetDateTime,
     content_digest: String,
     appellant_id: Uuid,
@@ -157,6 +159,7 @@ pub async fn file(
     work: WorkId,
     revision: RevisionId,
     seen_version: DecisionVersion,
+    author_reason: Option<&str>,
 ) -> Result<(AppealRecord, bool), Error> {
     let mut tx = pool.begin().await.map_err(classify)?;
     let owner = lock_work(&mut tx, work).await?.ok_or(Error::NotFound)?;
@@ -164,6 +167,9 @@ pub async fn file(
         return Err(Error::NotFound);
     }
     require_active(&mut tx, actor).await?;
+    if super::publication::terminal_work(&mut tx, work).await? {
+        return Err(Error::NotFound);
+    }
     let (p, m, _) = super::publication::load_paired_state(&mut tx, owner, work).await?;
     let current = current(&p, &m, revision)?;
     let ReviewSubject::WorkRevision { digest, .. } = &current.subject else {
@@ -184,15 +190,19 @@ pub async fn file(
         Filed::Existing(id) => (id, true),
     };
     if !replayed {
+        // A replay belongs to the first committed payload, even if its replacement text differs.
+        let reason = AppealReason::parse(author_reason.unwrap_or_default())
+            .map_err(Error::ValidationFailed)?;
         let facts = next.get(id).ok_or(Error::Internal)?;
         let (by, moderator) = match facts.decided_by {
             DecidedBy::Evaluator => ("evaluator", None),
             DecidedBy::Moderator(p) => ("moderator", Some(p.as_uuid())),
             DecidedBy::Admin(_) => return Err(Error::Internal),
         };
-        query("INSERT INTO work_appeals (id, work_id, revision_id, decision_version, content_digest, appellant_id, decided_by, moderator_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)")
+        query("INSERT INTO work_appeals (id, work_id, revision_id, decision_version, content_digest, appellant_id, decided_by, moderator_id, author_reason) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)")
             .bind(id.as_uuid()).bind(work.as_uuid()).bind(revision.as_uuid()).bind(seen_version.get())
-            .bind(digest.as_str()).bind(actor.as_uuid()).bind(by).bind(moderator).execute(&mut *tx).await.map_err(classify)?;
+            .bind(digest.as_str()).bind(actor.as_uuid()).bind(by).bind(moderator)
+            .bind(reason.as_ref().map(AppealReason::as_str)).execute(&mut *tx).await.map_err(classify)?;
     }
     let record = records(&mut tx, work)
         .await?

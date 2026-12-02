@@ -311,6 +311,7 @@ fn decision(moderation: Moderation, prior: Option<Conclusion>, version: i64) -> 
         decision_version: version,
         moderation,
         prior,
+        appeal_concluded: false,
     })
 }
 

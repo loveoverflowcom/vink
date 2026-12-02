@@ -55,6 +55,26 @@ Screen #draft-editor — /ban-viet/{id}
       Link #editor-review-status — “Xem kết quả kiểm duyệt” → /ban-viet?review={id} (chỉ hiện khi cần)
 ```
 
+## Xóa tác phẩm từ Bàn viết và Editor (#692)
+
+Hàng tác phẩm → **Tùy chọn** → **Xóa tác phẩm**. Editor dùng cùng hành động cuối
+**Tùy chọn bài viết**, sau vùng Công khai. Hai nơi mở cùng `DialogKind::Sheet` với
+tiêu đề “Xóa tác phẩm?”, tên tác phẩm, phạm vi bản nháp/nội dung công khai và thông tin
+không thể hoàn tác. Nút “Hủy” đứng trước nút xác nhận destructive. Escape/Back trả
+focus về hành động mở hoặc mục Tùy chọn/tiêu đề nếu nút đã ẩn, giữ chữ và không gửi lệnh xóa.
+
+Đang đọc thế hệ công khai hoặc đang xóa thì khóa xác nhận. Mất phản hồi đưa tới
+“Kiểm tra lại” gắn đúng lệnh bao gồm key và thế hệ ban đầu. Nếu báo conflict, đọc lại
+rồi yêu cầu xác nhận lại. Khi App xác nhận xóa, thu hồi snapshot đọc công khai trong
+tab, làm mới danh sách Bàn viết và chuyển focus tới tiêu đề. Từ Editor, xác nhận xóa
+là xác nhận kết thúc phiên viết. Tác phẩm bị từ chối bản mới hoặc thu hồi xuất bản vẫn
+có các thao tác chỉnh sửa/gửi duyệt mà App cho phép.
+
+Dùng token bề mặt và destructive của Vink ở cả hai theme. Tên dài xuống dòng, các
+nút xuống hàng ở 320/390 px và chữ 200%; hộp thoại cuộn nội dung trong viewport. Reader
+dùng các phép chiếu xóa, ẩn, thu hồi và không khả dụng hiện có; Đã lưu và Thông báo đọc
+quyền hiện tại từ App. Không thêm action của nhân sự trong Product Web.
+
 ## Phương án đã chọn (và phương án bỏ)
 
 | Quyết định | Chọn | Bỏ | Lý do |

@@ -11,6 +11,10 @@ pub struct Appeal {
     pub state: String,
     pub notice: String,
     pub resolution_reason: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub author_reason: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resulting_decision_version: Option<i64>,
     pub created_at: String,
 }
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -68,6 +72,14 @@ fn decision_history_preserves_the_previous_outcome() {
     assert_eq!(
         review.appeals[0].decision_version,
         previous.decision_version
+    );
+    assert_eq!(
+        review.appeals[0].resulting_decision_version,
+        Some(current.decision_version)
+    );
+    assert_eq!(
+        review.appeals[0].author_reason.as_deref(),
+        Some("Xin xem lại đoạn đã gửi.")
     );
     assert_eq!(review.appeals[0].state, "reversed");
 }

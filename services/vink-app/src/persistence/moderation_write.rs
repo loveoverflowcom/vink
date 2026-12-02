@@ -320,7 +320,7 @@ pub(crate) async fn write_decision(
     .map_err(classify)?;
 
     // A resubmission keeps the version of a still-pending revision: the history already holds it.
-    query(
+    let inserted = query(
         "INSERT INTO work_revision_decision_history (
              id, work_id, revision_id, decision_version, moderation, policy_version,
              provenance_kind, policy_reason_code, needs_admin_cause, actor_id,
@@ -348,6 +348,15 @@ pub(crate) async fn write_decision(
     .execute(&mut *conn)
     .await
     .map_err(classify)?;
+    if inserted.rows_affected() == 0 {
+        if source.appeal.is_some() {
+            return Err(integrity(
+                "appeal conclusion must create a new decision",
+                revision,
+            ));
+        }
+        return Ok(());
+    }
     // Every decision path (evaluation, human case, appeal, author resubmission) passes here, so
     // the notice commits with the decision it reports or not at all.
     super::notification::emit(
@@ -359,6 +368,7 @@ pub(crate) async fn write_decision(
             decision_version: decision.version.get(),
             moderation: revision_moderation,
             prior,
+            appeal_concluded: source.appeal.is_some(),
         }),
     )
     .await?;

@@ -485,13 +485,13 @@ async function rest(env) {
     await author.waitFor("document.querySelector('#desk-review-retry')", 'a failed read offers contextual retry');
     await author.capture('desk-review-read-error');
     await author.click('#desk-review-retry');
-    await author.waitFor("document.querySelector('#desk-review-content')?.textContent.includes('Đã ghi nhận, chờ quản trị viên')", 'a fresh read recovers the committed appeal');
+    await author.waitFor("document.querySelector('#desk-review-content')?.textContent.includes('Đã ghi nhận · Đang xem xét')", 'a fresh read recovers the committed appeal');
     check(appealWire.dropped === 1 && appealWire.count('POST', '/appeals') === 1 && appealWire.count('GET', '/publication/review') === 2,
       'one explicit appeal POST followed by automatic and manual GET only');
   } finally {
     await appealWire.close();
   }
-  await author.waitFor(`document.querySelector('#desk-review-content')?.textContent.includes('Đã ghi nhận, chờ quản trị viên') && !document.querySelector('[id^="file-appeal-"]')`, 'the receipt shows the appeal and removes the duplicate action');
+  await author.waitFor(`document.querySelector('#desk-review-content')?.textContent.includes('Đã ghi nhận · Đang xem xét') && !document.querySelector('[id^="file-appeal-"]')`, 'the receipt shows the appeal and removes the duplicate action');
   await author.click('#desk-review-close');
   await author.waitFor(`location.pathname === '/ban-viet' && location.search === '' && !document.querySelector('#desk-review').open`, 'closing the Editor entry leaves the Desk list');
   const wire = new Wire(author);
@@ -504,7 +504,7 @@ async function rest(env) {
       wire.count('GET', '/appeals');
     check(countDetails() === 0, 'opening the list issues no per-card review reads');
     await author.click(trigger);
-    await author.waitFor(`location.search === '?review=${work}' && document.querySelector('#desk-review').open && document.querySelector('#desk-review-content')?.textContent.includes('Đã ghi nhận, chờ quản trị viên')`, 'opening the card keeps Desk and reads its recorded appeal');
+    await author.waitFor(`location.search === '?review=${work}' && document.querySelector('#desk-review').open && document.querySelector('#desk-review-content')?.textContent.includes('Đã ghi nhận · Đang xem xét')`, 'opening the card keeps Desk and reads its recorded appeal');
     check(countDetails() === 1 && wire.count('GET', `/works/${work}/publication/review`) === 1, 'the card reads one consistent detail snapshot for the selected work');
     await author.key('Escape');
     await author.waitFor(`location.search === '' && !document.querySelector('#desk-review').open && document.activeElement?.matches('${trigger}')`, 'Escape restores the work card trigger');

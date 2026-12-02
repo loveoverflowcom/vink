@@ -256,6 +256,15 @@ giữ phạm vi Thấm tác phẩm (`P-08a`); không có danh sách người Ưn
   luận đã thay thế quyết định này (đảo quyết định); `can_appeal` chỉ `true` với quyết định hiện hành
   đủ điều kiện kháng nghị. Phiên bản `pending`/`needs_admin` hoặc lần duyệt bình luận trả `404`.
 
+**Kết luận yêu cầu xem xét lại (#732).** Receiver giữ envelope v1, cùng đích
+`work_moderation_decision` và khóa nhóm hiện hành theo revision/kết quả. Gateway trả
+`summary.kind` là `work_appeal_upheld` hoặc `work_appeal_reversed` khi tìm được
+kết luận trên đúng work/revision/decision của tác giả. Đích chi tiết xác thực chủ sở
+hữu trả thêm `appeal: {id, original_decision_version}`; `decision_version` ở cấp ngoài
+là phiên bản kết luận. Các trường này không nằm trong event hoặc rollup. Cả hai kết
+luận tắt `action_required`. Không có sự kiện khi tiếp nhận hồ sơ, replay hoặc tự đóng.
+Xóa tác phẩm làm đích chi tiết không khả dụng (404 no-store).
+
 **Hiển thị Web R4 (#486).** Dòng quyết định tác phẩm có thể kèm
 `target.revision_created_at` (RFC 3339 của đúng revision). Dòng phản hồi có thể kèm
 `summary.reply_to_viewer` khi Gateway biết người nhận là người được trả lời trực tiếp hay chủ

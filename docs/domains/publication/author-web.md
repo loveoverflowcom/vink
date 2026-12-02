@@ -24,8 +24,7 @@ Liên kết đi qua cùng leave guard của Editor. Bảng bằng chứng bên d
    chưa chốt nào đổi quyền, privacy hay ngữ nghĩa publication nên không có blocker sản phẩm.
 2. **Architecture decision:** không ADR mới, không nâng quyết định nào lên `Accepted`. Các lựa chọn
    dưới đây là lựa chọn triển khai, đảo được.
-3. **Implementation level:** `web` (consumer của `persistence-api`). Chưa có CMP, xóa tác phẩm/
-   tombstone, AI provider thật, thông báo.
+3. **Implementation level:** `web` dùng `persistence-api` cho công khai, riêng tư và xóa tác phẩm.
 4. **Verification evidence:** mục [Bằng chứng](#bằng-chứng).
 
 ## Tác giả làm được gì (và chưa)
@@ -37,9 +36,12 @@ hiện ở Khám phá/reader đúng revision và thẻ → tác giả tắt **C�
 cần lưu, không mất chữ đang viết) → trang công khai ngừng phục vụ nội dung. Liên kết “Xem kết quả
 kiểm duyệt” chỉ hiện khi tác phẩm có ngữ cảnh kiểm duyệt.
 
-Chưa có: công khai lại một revision đã duyệt mà không chụp bản mới (hiện luôn chụp bản mới); polling;
-thông báo; xóa tác phẩm; CMP. Chuyển riêng tư không hứa xóa bản sao ngoài Vink hay ở tab chưa tải
-lại, và vùng nói rõ điều đó.
+Bàn viết và Editor dùng chung xác nhận xóa theo hợp đồng [#707](https://github.com/loveoverflowcom/vink/pull/707).
+Lệnh pin thế hệ công khai và key; mất ACK có thể gửi lại đúng thông tin đó để đọc biên nhận.
+Sau khi xác nhận, Web thu hồi snapshot công khai trong tab và làm mới danh sách Bàn viết.
+Chuyển riêng tư giữ bản nháp, và việc từ chối/thu hồi bản công khai giữ quyền tác giả.
+Công khai lại qua vùng này vẫn chụp bản mới. CMP và kiểm tra rehearsal recovery production
+thuộc phạm vi riêng.
 
 ## Cấu trúc
 

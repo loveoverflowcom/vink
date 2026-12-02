@@ -614,6 +614,31 @@ async fn decisions_count_items_per_outcome_and_late_events_never_signal(pool: Pg
 }
 
 #[sqlx::test(migrator = "vink_notifications::persistence::MIGRATOR")]
+async fn appeal_uphold_rollup_uses_latest_target_and_does_not_keep_old_action_required(
+    pool: PgPool,
+) {
+    let (owner, work, revision) = (id(OWNER), id(WORK), id(REVISION));
+    let original = decided(event_id(), owner, work, revision, 2, true, T0);
+    let mut conclusion: Value =
+        serde_json::from_str(&decided(event_id(), owner, work, revision, 3, true, T0)).unwrap();
+    conclusion["action_required"] = json!(false);
+    let conclusion = sign(conclusion);
+
+    applied(&pool, &conclusion, T0).await;
+    applied(&pool, &original, T0).await;
+    assert_eq!(
+        send(&pool, &conclusion, T0).await,
+        (IngestStatus::AlreadyApplied, None)
+    );
+    let groups = page(&pool, owner, T0).await.groups;
+    assert_eq!(groups.len(), 1);
+    assert_eq!(groups[0].item_count, 2);
+    assert_eq!(groups[0].target["decision_version"], 3);
+    assert!(!groups[0].action_required);
+    assert_eq!(badge(&pool, owner, T0).await, 1);
+}
+
+#[sqlx::test(migrator = "vink_notifications::persistence::MIGRATOR")]
 async fn the_ingest_route_answers_one_result_per_event_in_order(pool: PgPool) {
     let router = app(pool.clone(), Scope::Ingest);
     let first = event_id();

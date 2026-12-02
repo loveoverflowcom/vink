@@ -23,7 +23,8 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Ki
 | [Nhận ca](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L173) · `ADM-02@r1` | Sản phẩm | PRODUCT_CONFIRMED | Hiệu lực · mới nhất |
 | [Can thiệp](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L174) · `ADM-03@r1` | Sản phẩm | PRODUCT_CONFIRMED | Hiệu lực |
 | [Can thiệp](../../../docs/decisions/proposals/moderation/ADM-03.r2.toml) · `ADM-03@r2` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
-| [Phản đối](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L175) · `ADM-04@r1` | Sản phẩm | PRODUCT_CONFIRMED | Hiệu lực · mới nhất |
+| [Phản đối](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L175) · `ADM-04@r1` | Sản phẩm | PRODUCT_CONFIRMED | Hiệu lực |
+| [Lý do và kết luận yêu cầu xem xét lại (#732)](../../../docs/decisions/proposals/moderation/ADM-04.r2.toml) · `ADM-04@r2` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
 | [Dừng tự động](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L176) · `ADM-05@r1` | Sản phẩm | PRODUCT_CONFIRMED | Hiệu lực · mới nhất |
 | [Điều tra riêng](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L180) · `ADM-09@r1` | Sản phẩm | PRODUCT_CONFIRMED | Hiệu lực |
 | [Phạm vi đọc của kiểm duyệt (bỏ điều tra riêng)](../../../docs/decisions/proposals/moderation/ADM-09.r2.toml) · `ADM-09@r2` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
@@ -72,7 +73,7 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Ki
 ### MOD-04 · Giải thích và khiếu nại
 
 - **Ưu tiên** — Must — Pilot
-- **Nghiệm thu** — Tác giả xem lý do có thể hành động, gửi appeal; quyết định mới ghi người thực hiện và căn cứ; duplicate appeal không tạo nhiều case; được mở lại khi có bằng chứng mới theo quyền moderator. **10/11/2026:** đích xử lý là quản trị viên; kênh gửi chưa kết nối (MOD-10)
+- **Nghiệm thu** — Tác giả xem lý do có thể hành động, gửi appeal; quyết định mới ghi người thực hiện và căn cứ; duplicate appeal không tạo nhiều case; được mở lại khi có bằng chứng mới theo quyền moderator. **10/11/2026:** đích xử lý là quản trị viên (MOD-10)
 
 <a name="mod-05"></a>
 
@@ -124,10 +125,10 @@ Trợ lý AI là actor dịch vụ có capability giới hạn, không phải ad
 
 ### MOD-10 · Phản đối kết quả duyệt
 
-Chủ nội dung phản đối quyết định bất lợi của **trợ lý AI hoặc moderator**; đích cuối là quản trị viên. Một hồ sơ cho mỗi phiên bản quyết định bất lợi; gửi lại (cùng key hay key khác) trả hồ sơ đã có. Khi hồ sơ mở chỉ admin kết luận trên quyết định đó; giữ nguyên hay đảo đều ghi lý do và tạo phiên bản quyết định mới; kết luận admin là cấp cuối. Hiện tại **không** gửi mail/thông báo; phân biệt: mở dialog, tạo hồ sơ, gửi thông báo, admin nhận, admin xử lý
+Chủ nội dung phản đối quyết định bất lợi của **trợ lý AI hoặc moderator**; đích cuối là quản trị viên. Một hồ sơ cho mỗi phiên bản quyết định bất lợi; gửi lại (cùng key hay key khác) trả hồ sơ đã có. Khi hồ sơ mở chỉ admin kết luận trên quyết định đó; giữ nguyên hay đảo đều ghi lý do và tạo phiên bản quyết định mới; kết luận admin là cấp cuối. Tác giả có thể ghi lý do tùy chọn khi yêu cầu xem xét lại từ Bàn viết hoặc chi tiết Thông báo. Gửi chỉ ghi nhận hồ sơ và giữ nội dung của lần commit đầu tiên. Khi kết luận hợp lệ, tác giả nhận một thông báo riêng cho phiên bản kết luận, cả giữ nguyên lẫn đảo quyết định. Chuyển riêng tư hoặc xóa tác phẩm tự đóng hồ sơ mở. #732 chốt Q1–Q5, gồm không có nút hủy hồ sơ riêng hoặc SLA
 
-- **Nghiệm thu** — Phản đối trùng: một hồ sơ. Phản đối phiên bản quyết định cũ: `stale_decision`. Phản đối quyết định của admin: `final_decision`. Kết luận cho bản cũ chỉ công khai bản đó nếu ý định công khai hiện hành vẫn trỏ đúng bản. Không trạng thái nào báo “đã gửi” khi kênh chưa kết nối
-- **Đề xuất UX và dữ liệu** — Copy: “Cần quản trị viên xem xét. Kênh gửi yêu cầu chưa được kết nối; chưa có thông báo được gửi.” Thay luật cũ “chỉ phản đối quyết định của AI”
+- **Nghiệm thu** — Phản đối trùng: một hồ sơ. Phản đối phiên bản quyết định cũ: `stale_decision`. Phản đối quyết định của admin: `final_decision`. Kết luận cho bản cũ chỉ công khai bản đó nếu ý định công khai hiện hành vẫn trỏ đúng bản. Tiếp nhận, replay và tự đóng không phát thông báo. Đích riêng gắn đúng tác phẩm, bản gửi và quyết định. Nội dung lý do tác giả chỉ đọc được theo quyền hồ sơ
+- **Đề xuất UX và dữ liệu** — CTA “Yêu cầu xem xét lại”, tiếp nhận “Đã ghi nhận · Đang xem xét”, kết luận “Giữ nguyên quyết định” hoặc “Chấp nhận yêu cầu xem xét lại”
 
 <a name="mod-11"></a>
 

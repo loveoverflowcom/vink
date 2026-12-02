@@ -7,7 +7,8 @@ import { openSync, closeSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { enter, newDraft, pickFormTag } from './publication-author-smoke.mjs';
-import { holdAnswer } from './auth-browser-network.mjs';
+import { captureRequest, holdAnswer } from './auth-browser-network.mjs';
+import { fill } from './auth-smoke.mjs';
 
 async function get(page, path) {
   return page.eval(`fetch(${JSON.stringify(path)}).then(async r => ({status:r.status, cache:r.headers.get('cache-control'), body:await r.json()}))`);
@@ -109,6 +110,237 @@ async function reflow(page, message, title, surface) {
   await page.eval("delete document.documentElement.dataset.theme; document.documentElement.style.fontSize=''");
 }
 
+
+function post(page, path, payload) {
+  return page.eval(`fetch(${JSON.stringify(path)}, {method:'POST', headers:{'Content-Type':'application/json'},
+    body:JSON.stringify(${JSON.stringify(payload)})}).then(async r => ({status:r.status, body:await r.json()}))`);
+}
+
+const inboxPath = '/api/v1/me/notifications?limit=20';
+const appealLink = (work, revision, version) =>
+  `main .vk-notif-row__link[href*="review=${work}"][href*="revision=${revision}"][href*="decision=${version}"]`;
+
+function eventRows(db, revision) {
+  return JSON.parse(sql(db, `SELECT coalesce(json_agg(json_build_object(
+      'id', e.id, 'version', (e.envelope::jsonb->'target'->>'decision_version')::int,
+      'action', e.envelope::jsonb->'action_required', 'delivery', d.state, 'envelope', e.envelope::jsonb
+    ) ORDER BY e.envelope::jsonb->'target'->>'decision_version'), '[]')
+    FROM notification_events e JOIN notification_deliveries d ON d.event_id=e.id
+    WHERE e.event_type='work.moderation.decided' AND e.envelope::jsonb->'target'->>'revision_id'='${revision}'`));
+}
+
+async function awaitDelivery(db, revision, version) {
+  return eventually(() => eventRows(db, revision).find(row => row.version === version && row.delivery === 'succeeded'),
+    `relay ACK for decision ${version}`);
+}
+
+async function fileFromReview(page, appDb, {work, revision, version, reason}) {
+  const path = `/api/v1/works/${work}/revisions/${revision}/appeals`;
+  const eventsBefore = eventRows(appDb, revision).length;
+  const submit = `#file-appeal-${revision}-${version}`;
+  const field = `#appeal-reason-${revision}-${version}`;
+  await page.waitFor(`document.querySelector(${JSON.stringify(field)})`, 'optional reason on the shared review form');
+  if (reason) await fill(page, field, reason);
+  const requests = captureRequest(page, 'POST', path);
+  const network = await holdAnswer(page, 'POST', path);
+  await page.click(submit);
+  assert.equal(await network.held(), 200, 'App commits a receipt before Chrome receives it');
+  await page.waitFor(`document.querySelector('${submit}')?.getAttribute('aria-busy') === 'true'`, 'pending appeal');
+  await page.click(submit);
+  assert.equal(requests.count(), 1, 'pending appeal does not submit twice');
+  await network.finish(Boolean(reason), true);
+  requests.close();
+  await page.waitFor("document.querySelector('#desk-review-content')?.innerText.includes('Đã ghi nhận · Đang xem xét')",
+    'receipt is read back from App even when its response was dropped');
+  assert.equal(eventRows(appDb, revision).length, eventsBefore, 'filing has no inbox event');
+  const appeal = (await get(page, `/api/v1/works/${work}/appeals`)).body.find(a => a.revision_id === revision);
+  assert.equal(appeal.decision_version, version);
+  assert.equal(appeal.author_reason ?? null, reason ?? null);
+  assert.equal(appeal.state, 'open');
+  const replay = await post(page, path, {expected_decision_version: version, author_reason: 'Nội dung thay thế khi gửi lại'});
+  assert.equal(replay.status, 200);
+  assert.equal(replay.body.replayed, true);
+  assert.equal(replay.body.appeal.id, appeal.id);
+  assert.equal(replay.body.appeal.author_reason ?? null, reason ?? null);
+  assert.equal(eventRows(appDb, revision).length, eventsBefore, 'replay also has no event');
+  return uuid(appeal.id);
+}
+
+async function concludeAppeal(page, admin, other, settings) {
+  const {base, appDb, receiverDb, work, revision, version, appeal, verdict, reason, unread} = settings;
+  const basePath = `/api/v1/moderation/appeals/${appeal}`;
+  const adminDetail = await get(admin, basePath);
+  assert.equal(adminDetail.status, 200);
+  assert.equal(adminDetail.cache, 'no-store');
+  assert.equal(adminDetail.body.appeal.author_reason ?? null, reason ?? null);
+  const resolution = verdict === 'uphold' ? 'Giữ nguyên sau khi đối chiếu yêu cầu.' : 'Bản này đáp ứng chính sách xuất bản.';
+  const payload = {expected_decision_version: version, verdict, reason: resolution};
+  assert.equal((await post(other, basePath + '/conclude', payload)).status, 403);
+  const concluded = await post(admin, basePath + '/conclude', payload);
+  assert.equal(concluded.status, 200);
+  const finalVersion = concluded.body.resulting_decision_version;
+  assert.ok(finalVersion > version);
+  assert.equal(concluded.body.resolution_reason, resolution);
+  assert.equal((await post(admin, basePath + '/conclude', payload)).status, 409);
+  const event = await awaitDelivery(appDb, revision, finalVersion);
+  assert.equal(event.action, false);
+  const eventJson = JSON.stringify(event.envelope);
+  assert.ok(!eventJson.includes(resolution) && (!reason || !eventJson.includes(reason)));
+  assert.deepEqual(eventRows(appDb, revision).map(row => row.version), [version, finalVersion]);
+  assert.equal(sql(receiverDb, `SELECT count(*) FROM ingestion_receipts WHERE event_id='${uuid(event.id)}' AND effect='signal'`), '1');
+  const group = await eventually(async () => (await get(page, inboxPath)).body.items?.find(item =>
+    item.target.revision_id === revision && item.target.decision_version === finalVersion), 'Gateway conclusion');
+  assert.equal(group.summary.kind, verdict === 'uphold' ? 'work_appeal_upheld' : 'work_appeal_reversed');
+  assert.equal(group.summary.action_required, false);
+  if (unread) {
+    assert.equal(group.group_id, unread.group_id);
+    assert.equal(group.item_count, 2);
+    assert.equal(sql(receiverDb, `SELECT count(*) FROM notification_groups WHERE work_id='${work}'`), '1');
+    assert.equal(sql(receiverDb, `SELECT action_required FROM notification_groups WHERE group_id='${uuid(group.group_id)}'`), 'f');
+  } else {
+    assert.equal(group.item_count, 1);
+  }
+  const detailPath = `/api/v1/me/notifications/decisions/works/${work}/revisions/${revision}/${finalVersion}`;
+  const exact = await get(page, detailPath);
+  assert.equal(exact.status, 200);
+  assert.equal(exact.cache, 'no-store');
+  assert.equal(exact.body.reason.message, resolution);
+  assert.deepEqual(exact.body.appeal, {id: appeal, original_decision_version: version});
+  const hidden = await get(other, detailPath);
+  assert.equal(hidden.status, 404);
+  assert.equal(hidden.cache, 'no-store');
+  const history = (await get(page, `/api/v1/works/${work}/publication/review`)).body;
+  const original = history.decisions.find(d => d.revision_id === revision && d.decision_version === version);
+  assert.equal(original.is_current, false);
+  assert.equal(original.reason_code, 'safety_policy');
+  assert.equal(history.state.pointer?.revision_id ?? null, verdict === 'reverse' ? revision : null);
+  assert.equal((await fetch(`${base}/api/v1/works/${work}/publication`)).status, verdict === 'reverse' ? 200 : 404);
+  await page.goto(base + '/thong-bao');
+  const link = appealLink(work, revision, finalVersion);
+  await page.waitFor(`document.querySelector(${JSON.stringify(link)})`, 'one conclusion points to its exact decision');
+  await page.click(link);
+  await page.waitFor(`document.querySelector('#desk-review-content article')?.innerText.includes(${JSON.stringify(resolution)})`, 'exact conclusion in Chrome');
+  assert.equal(await page.eval("Boolean(document.querySelector('#desk-review-content article [id^=file-appeal]'))"), false);
+  await page.capture(`appeal-${verdict}-exact`);
+  return finalVersion;
+}
+
+async function submittedRejection(page, base, title) {
+  const work = uuid(await newDraft(page, base, title, 'Nội dung riêng dùng để kiểm vòng đời hồ sơ.'));
+  await pickFormTag(page);
+  await page.waitFor("document.querySelector('#publication')?.dataset.phase === 'ready'", 'draft ready');
+  await page.click('label:has(#audience-public)');
+  await page.waitFor("document.querySelector('#publication-primary') && !document.querySelector('#publication-primary').disabled", 'submit available');
+  await page.click('#publication-primary');
+  return eventually(async () => {
+    const state = (await get(page, `/api/v1/works/${work}/publication/state`)).body;
+    const row = state.revisions?.find(r => r.moderation === 'rejected');
+    return row && {work, revision: uuid(row.revision_id), version: row.decision_version};
+  }, 'worker rejects the real submission');
+}
+
+async function deleteAndCheck(page, other, base, work, {editor, wasPublic}) {
+  const path = `/api/v1/works/${work}/delete`;
+  const publicUrl = `${base}/api/v1/works/${work}/publication`;
+  const readerUrl = `${base}/tac-pham/${work}`;
+  const before = await fetch(publicUrl);
+  const etag = before.headers.get('etag');
+  assert.equal(before.status, wasPublic ? 200 : 404);
+  const published = wasPublic ? await before.json() : null;
+  const profileUrl = published?.author.handle ? `${base}/api/v1/authors/${encodeURIComponent(published.author.handle)}` : null;
+  if (profileUrl) {
+    const profile = await (await fetch(profileUrl)).json();
+    assert.ok(profile.publications.works.some(item => item.work_id === work), 'public profile lists the work');
+  }
+  const state = (await get(page, `/api/v1/works/${work}/publication/state`)).body;
+  assert.equal((await post(other, path, {expected_generation:state.generation, command_key:'other-cannot-delete'})).status, 404);
+  const stale = (await get(page, `/api/v1/drafts/${work}`)).body;
+  if (wasPublic) {
+    await other.goto(readerUrl);
+    await other.waitFor("document.querySelector('#save-work')?.getAttribute('aria-pressed') === 'false'", 'other reader can save the public work');
+    await other.click('#save-work');
+    await other.waitFor("document.querySelector('#save-work')?.getAttribute('aria-pressed') === 'true'", 'real Saved Works membership');
+    await other.goto(base + '/');
+  }
+  const entry = editor ? '#editor-delete-work' : `#desk-delete-work-${work}`;
+  await page.goto(editor ? `${base}/ban-viet/${work}` : `${base}/ban-viet`);
+  const options = editor ? '#work-options-toggle' : `#draft-row-${work} details > summary`;
+  await page.waitFor(`document.querySelector(${JSON.stringify(options)})`, 'author work options');
+  await page.eval(`document.querySelector(${JSON.stringify(options)}).parentElement.open=true`);
+  const pendingText = 'Chữ đang viết, giữ nguyên khi hủy.';
+  if (editor) await fill(page, '#draft-title', pendingText);
+  await page.click(entry);
+  await page.waitFor("document.querySelector('#delete-work-dialog')?.open", 'destructive confirmation');
+  if (editor) {
+    await page.viewport(320, 900);
+    await page.eval("document.documentElement.dataset.theme='dark'; document.documentElement.style.fontSize='200%'");
+    await page.capture('author-delete-confirm-dark-320-text200', {
+      requiredTargets:['#delete-work-dialog-title', '#cancel-work-deletion', '#confirm-work-deletion'],
+    });
+    assert.ok(await page.eval(`(() => {
+      const panel = document.querySelector('#delete-work-dialog .vk-ui-dialog__panel');
+      const context = document.querySelector('#delete-work-dialog-context');
+      return panel.scrollWidth <= panel.clientWidth + 1 && context.scrollWidth <= context.clientWidth + 1;
+    })()`), 'destructive confirmation reflows at 320px with 200% text');
+    await page.send('Emulation.clearDeviceMetricsOverride');
+    await page.eval("delete document.documentElement.dataset.theme; document.documentElement.style.fontSize=''");
+  }
+  await page.key('Escape');
+  await page.waitFor(`!document.querySelector('#delete-work-dialog')?.open && document.activeElement?.matches(
+    document.querySelector(${JSON.stringify(entry)})?.getClientRects().length ? ${JSON.stringify(entry)} : ${JSON.stringify(options)})`,
+    'cancel returns focus to the author action or its visible disclosure');
+  if (editor) assert.equal(await page.eval("document.querySelector('#draft-title').value"), pendingText);
+  assert.equal((await get(page, `/api/v1/drafts/${work}`)).status, 200);
+  await page.eval(`document.querySelector(${JSON.stringify(options)}).parentElement.open=true`);
+  await page.click(entry);
+  await page.waitFor("document.querySelector('#delete-work-dialog')?.open && document.querySelector('#confirm-work-deletion')?.getAttribute('aria-disabled') !== 'true'", 'confirm after reading generation');
+  const wire = captureRequest(page, 'POST', path);
+  const network = await holdAnswer(page, 'POST', path);
+  await page.click('#confirm-work-deletion');
+  assert.equal(await network.held(), 200);
+  await page.waitFor("document.querySelector('#confirm-work-deletion')?.getAttribute('aria-busy') === 'true'", 'destructive action pending');
+  await page.click('#confirm-work-deletion');
+  assert.equal(wire.count(), 1);
+  await network.finish(true, true);
+  await page.waitFor("document.querySelector('#confirm-work-deletion')?.innerText === 'Kiểm tra lại'", 'lost delete acknowledgement');
+  await page.click('#confirm-work-deletion');
+  await page.waitFor(`location.pathname === '/ban-viet' && !document.querySelector('#delete-work-dialog')?.open && !document.querySelector('#draft-row-${work}')`, 'receipt removes the deleted work and leaves Editor');
+  assert.equal(wire.count(), 2);
+  wire.close();
+  await page.capture(wasPublic ? 'author-deleted-public-desk' : 'author-deleted-private-desk');
+  const staleWrite = await page.eval(`fetch(${JSON.stringify(`/api/v1/drafts/${work}`)}, {method:'PUT',
+    headers:{'Content-Type':'application/json'}, body:JSON.stringify(${JSON.stringify({
+      expected_version: stale.version, title: stale.title, document: stale.document
+    })})}).then(r=>r.status)`);
+  assert.equal(staleWrite, 404, 'another editor holding the old draft cannot resurrect it');
+  const old = await fetch(publicUrl, etag ? {headers:{'If-None-Match':etag}} : {});
+  assert.equal(old.status, 404);
+  const html = await fetch(readerUrl);
+  assert.equal(html.status, wasPublic ? 200 : 404);
+  assert.equal(html.headers.get('cache-control'), 'no-store');
+  const rendered = await html.text();
+  assert.ok(!rendered.includes(stale.title) && !rendered.includes(stale.document.source));
+  if (wasPublic) {
+    const typed = await fetch(`${base}/api/v1/works/${work}/reader`);
+    assert.deepEqual(await typed.json(), {status:'author_deleted', work_id:work});
+    const saved = await get(other, '/api/v1/me/saved-works');
+    assert.equal(saved.cache, 'no-store');
+    const row = saved.body.items.find(item => item.work_id === work);
+    assert.equal(row.kind, 'author_deleted');
+    assert.ok(!('title' in row) && !('author' in row));
+    if (profileUrl) {
+      const profile = await (await fetch(profileUrl)).json();
+      assert.ok(!(profile.publications?.works ?? []).some(item => item.work_id === work));
+    }
+    assert.ok(!rendered.includes(published.title) && !rendered.includes(published.document.source));
+    const discovery = await fetch(`${base}/api/v1/works?q=${encodeURIComponent('Quyết định rejected')}`);
+    assert.ok(!(await discovery.json()).works.some(item => item.work_id === work));
+    await other.eval('history.back()');
+    await other.waitFor("document.querySelector('[data-testid=reader-author-deleted]')", 'Reader history traversal revalidates the lawful tombstone');
+    await other.capture('author-deleted-public-reader');
+  }
+}
+
 export async function evaluatorMessage(page, args, openPage) {
   const {base, state} = args;
   const ctx = {args, base, seen:new Set()};
@@ -140,6 +372,10 @@ export async function evaluatorMessage(page, args, openPage) {
     const context = await page.cdp.send('Target.createBrowserContext', {disposeOnDetach:true});
     const other = await openPage(context.browserContextId);
     await enter(other, ctx, `autre-${Date.now()}@vi-du.vn`, 'Bạn đọc thử nghiệm');
+    const adminContext = await page.cdp.send('Target.createBrowserContext', {disposeOnDetach:true});
+    const admin = await openPage(adminContext.browserContextId);
+    const adminId = await enter(admin, ctx, `admin-${Date.now()}@vi-du.vn`, 'Quản trị thử nghiệm');
+    execFileSync(process.env.VINK_E2E_APP_BIN, ['admin', 'add', adminId, 'verify web appeal conclusion'], {env:process.env, stdio:'pipe'});
     await page.send('Page.bringToFront');
     // A new author's Desk has no notification target until a decision actually exists.
     const emptyTitle = '[Mẫu] Chưa từng gửi kiểm duyệt';
@@ -392,7 +628,18 @@ export async function evaluatorMessage(page, args, openPage) {
       assert.equal(receipt(),'1');
       assert.equal(sql(receiverDb,`SELECT count(*) FROM notification_groups WHERE work_id='${work}'`),'1');
       console.log(JSON.stringify({work, revision, version, outcome, event, message, receiptCount:1, groups:1, matrix:24}));
-      if (!rejected) {
+      if (rejected) {
+        worker = startWorker('reject');
+        const reason = 'Tôi đề nghị xem lại căn cứ. <b>Chữ thuần</b>';
+        const appeal = await fileFromReview(page, appDb, {work, revision, version, reason});
+        const finalVersion = await concludeAppeal(page, admin, other, {
+          base, appDb, receiverDb, work, revision, version, appeal, reason, verdict:'reverse'
+        });
+        await deleteAndCheck(page, other, base, work, {editor:true, wasPublic:true});
+        assert.equal((await get(page, `/api/v1/me/notifications/decisions/works/${work}/revisions/${revision}/${finalVersion}`)).status, 404);
+        assert.ok(!(await get(page, inboxPath)).body.items.some(item => item.target.work_id === work));
+        await stop(worker); worker = undefined;
+      } else {
         // Submit the previously captured snapshot normally; a rejected newer revision must
         // not displace the already-public approved revision or inherit its decision.
         const beforeResubmit = (await get(page, statePath)).body;
@@ -431,6 +678,29 @@ export async function evaluatorMessage(page, args, openPage) {
         console.log('  #706 R1 remains public after real R2 rejection; Desk and exact preserve R2 decision');
       }
     }
+    worker = startWorker('reject');
+    const upheld = await submittedRejection(page, base, '[Mẫu] Yêu cầu được giữ nguyên');
+    await awaitDelivery(appDb, upheld.revision, upheld.version);
+    const unread = await eventually(async () => (await get(page, inboxPath)).body.items?.find(item =>
+      item.target.revision_id === upheld.revision && !item.is_read), 'initial rejection stays unread');
+    assert.equal(unread.summary.action_required, true);
+    await page.goto(`${base}/ban-viet?review=${upheld.work}`);
+    const upheldAppeal = await fileFromReview(page, appDb, upheld);
+    await concludeAppeal(page, admin, other, {
+      base, appDb, receiverDb, ...upheld, appeal:upheldAppeal, verdict:'uphold', unread
+    });
+    const removed = await submittedRejection(page, base, '[Mẫu] Xóa khi hồ sơ đang mở');
+    await awaitDelivery(appDb, removed.revision, removed.version);
+    await page.goto(`${base}/ban-viet?review=${removed.work}`);
+    const removedAppeal = await fileFromReview(page, appDb, removed);
+    await deleteAndCheck(page, other, base, removed.work, {editor:false, wasPublic:false});
+    assert.equal(sql(appDb, `SELECT state FROM work_appeals WHERE id='${removedAppeal}'`), 'closed');
+    assert.equal((await get(admin, `/api/v1/moderation/appeals/${removedAppeal}`)).status, 404);
+    const closedConclusion = await post(admin, `/api/v1/moderation/appeals/${removedAppeal}/conclude`, {
+      expected_decision_version:removed.version, verdict:'reverse', reason:'Hồ sơ đã đóng'
+    });
+    assert.ok([404,409].includes(closedConclusion.status));
+    assert.equal(eventRows(appDb, removed.revision).length, 1, 'author delete sends no moderation conclusion');
   } finally {
     await stop(worker);
     await stop(receiver);

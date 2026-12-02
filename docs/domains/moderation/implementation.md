@@ -208,7 +208,23 @@ ràng buộc duy nhất `(work_id, revision_id, decision_version)`; lịch sử 
   admin mới và lịch sử; chỉ khôi phục bản công khai khi ý định hiện hành vẫn trỏ đúng revision.
 - Ca duyệt thường có phản đối đang mở trả `409 appeal_open`; admin dùng đường kết luận phản đối.
   Chuyển riêng tư đóng phản đối cùng giao dịch, chặn snapshot và mọi kết luận muộn.
-- Không có kênh thông báo: `notice = not_sent`. UI nói rõ đã ghi nhận hồ sơ, chưa gửi thông báo.
+- [#732](https://github.com/loveoverflowcom/vink/issues/732) thêm migration tiến
+  `20261218000000_work_appeal_author_reason.sql` với cột nullable. Lý do tùy chọn giữ
+  payload đầu tiên, chỉ có trong phép chiếu riêng của tác giả và admin có quyền.
+- `notice = not_sent` giữ ngữ nghĩa tương thích của biên nhận nộp hồ sơ. Kết luận
+  dùng cùng outbox `work.moderation.decided`; tạo trong giao dịch ghi quyết định kết
+  luận. Gateway tra exact work/revision/version để đọc hồ sơ và kết quả. Đây là quyền
+  đọc kết luận, độc lập với trạng thái giao của relay.
+
+| Chuyển trạng thái | Bản ghi | Sự kiện tới tác giả |
+| --- | --- | --- |
+| Gửi hợp lệ, mở hồ sơ | Một hồ sơ trên quyết định gốc, lý do có thể trống | — |
+| Replay đồng thời hoặc mất ACK | Trả đúng hồ sơ và lý do đầu tiên | — |
+| Admin giữ nguyên | Lưu quyết định bác mới, lý do, hồ sơ và phiên bản kết luận | Một quyết định; tắt Cần xử lý |
+| Admin đảo | Lưu quyết định duyệt mới; chỉ phục hồi pointer đúng ý định | Một quyết định; tắt Cần xử lý |
+| Chuyển riêng tư hoặc xóa | Tự đóng hồ sơ mở; không có thao tác hủy riêng | — |
+| Callback trễ, lặp kết luận, no-op, stale/final | Fence giữ lịch sử và pointer; đích lịch sử chỉ đọc | — |
+| Reaffirmation cùng kết quả ngoài appeal | Lịch sử theo đường ghi hiện hành | — |
 
 ## 7. Web kiểm duyệt
 
