@@ -57,17 +57,10 @@ pub(super) fn staff_routes() -> Router<AppState> {
         .layer(DefaultBodyLimit::max(104 * 1024))
 }
 
-enum CollectionCredential {
-    Product {
-        request: Parts,
-        peer: Option<SocketAddr>,
-    },
-    Staff(String),
-}
-
 struct CollectionSession {
     resolver: Arc<dyn IdentityResolver>,
-    credential: CollectionCredential,
+    request: Parts,
+    peer: Option<SocketAddr>,
     principal: PrincipalId,
 }
 
@@ -91,13 +84,18 @@ impl FromRequestParts<AppState> for CollectionSession {
         request.headers = parts.headers.clone();
         Ok(Self {
             resolver: state.identity.clone(),
-            credential: CollectionCredential::Product { request, peer },
+            request,
+            peer,
             principal,
         })
     }
 }
 
-struct StaffCollectionSession(CollectionSession);
+struct StaffCollectionSession {
+    resolver: Arc<dyn IdentityResolver>,
+    credential: String,
+    principal: PrincipalId,
+}
 
 impl FromRequestParts<AppState> for StaffCollectionSession {
     type Rejection = ApiError;
@@ -108,11 +106,11 @@ impl FromRequestParts<AppState> for StaffCollectionSession {
         let StaffPresented::Cookie(credential) = presented_staff_credential(parts) else {
             return Err(ApiError::Unauthenticated);
         };
-        Ok(Self(CollectionSession {
+        Ok(Self {
             resolver: state.identity.clone(),
             principal,
-            credential: CollectionCredential::Staff(credential.to_owned()),
-        }))
+            credential: credential.to_owned(),
+        })
     }
 }
 
@@ -133,30 +131,43 @@ impl WriteAuthority for CollectionSession {
         &self,
     ) -> Pin<Box<dyn Future<Output = Result<CommitIdentity, CollectionError>> + Send + '_>> {
         Box::pin(async move {
-            let verified = match &self.credential {
-                CollectionCredential::Product { request, peer } => {
-                    self.resolver.verify_for_commit(request, *peer).await
-                }
-                CollectionCredential::Staff(credential) => {
-                    match self.resolver.verify_staff(credential).await {
-                        StaffCredential::Subject(subject) => CommitCredential::Subject(subject),
-                        StaffCredential::Rejected => CommitCredential::Rejected,
-                        StaffCredential::Unavailable => CommitCredential::Unavailable,
-                    }
-                }
-            };
-            match verified {
-                CommitCredential::Subject(subject) => Ok(CommitIdentity::Native(subject)),
-                CommitCredential::Principal(id) => Ok(CommitIdentity::Resolved(id)),
-                CommitCredential::Unavailable => {
-                    Err(crate::application::ports::StoreError::Unavailable(
-                        "identity could not reverify the collection command".into(),
-                    )
-                    .into())
-                }
-                CommitCredential::Rejected => Err(CollectionError::Unauthenticated),
-            }
+            commit_identity(
+                self.resolver
+                    .verify_for_commit(&self.request, self.peer)
+                    .await,
+            )
         })
+    }
+}
+
+impl WriteAuthority for StaffCollectionSession {
+    fn principal(&self) -> PrincipalId {
+        self.principal
+    }
+
+    fn verify(
+        &self,
+    ) -> Pin<Box<dyn Future<Output = Result<CommitIdentity, CollectionError>> + Send + '_>> {
+        Box::pin(async move {
+            let verified = match self.resolver.verify_staff(&self.credential).await {
+                StaffCredential::Subject(subject) => CommitCredential::Subject(subject),
+                StaffCredential::Rejected => CommitCredential::Rejected,
+                StaffCredential::Unavailable => CommitCredential::Unavailable,
+            };
+            commit_identity(verified)
+        })
+    }
+}
+
+fn commit_identity(verified: CommitCredential) -> Result<CommitIdentity, CollectionError> {
+    match verified {
+        CommitCredential::Subject(subject) => Ok(CommitIdentity::Native(subject)),
+        CommitCredential::Principal(id) => Ok(CommitIdentity::Resolved(id)),
+        CommitCredential::Unavailable => Err(crate::application::ports::StoreError::Unavailable(
+            "identity could not reverify the collection command".into(),
+        )
+        .into()),
+        CommitCredential::Rejected => Err(CollectionError::Unauthenticated),
     }
 }
 
@@ -419,7 +430,7 @@ async fn pending(
 
 async fn decide(
     State(app): State<AppState>,
-    StaffCollectionSession(session): StaffCollectionSession,
+    session: StaffCollectionSession,
     payload: Result<Json<wire::MetadataDecision>, JsonRejection>,
 ) -> Result<StatusCode, ApiError> {
     let decision = json(payload)?;
