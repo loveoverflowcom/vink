@@ -1,121 +1,103 @@
 ---
 name: vink-cmp-mobile
-description: Build, fix or review Vink Kotlin Compose Multiplatform UI for Android/iOS, shared primitives/patterns, native diagnostic hosts and Desktop previews. Use for Compose layout, controlled input, theme, navigation, lifecycle and native UI evidence; browser routes and CSS belong to vink-leptos-web.
+description: Build, fix or review Vink Kotlin Compose Multiplatform UI (:ui, :patterns, :diagnostics, Desktop preview and opt-in Android/iOS diagnostic hosts). Use for immutable/hoisted Compose state, controlled TextFieldValue input, tokens, lifecycle, dependency evaluation and target-specific CMP evidence; browser routes and CSS belong to vink-leptos-web.
 ---
 
 # Vink CMP mobile
 
-Use this beside [vink-ui-design](../vink-ui-design/SKILL.md) for visual criteria,
-[vink-ui-fix](../vink-ui-fix/SKILL.md) for a bounded repair and
-[vink-code-review](../vink-code-review/SKILL.md) for review-only work.
-For interaction UX tasks (cử chỉ vuốt/kéo, chuyển động, focus, bàn phím/IME tiếng Việt, dialog/sheet overlay,
-scroll restoration, reduced motion và hiệu năng cảm nhận), tuân thủ tiêu chuẩn tại
-[Interaction UX](../vink-ui-design/references/interaction-ux.md).
-Khi cần đánh giá, so sánh hoặc thêm thư viện ngoài cho CMP, bắt buộc áp dụng quy trình ba tầng và checklist tại
-[dependency evaluation](references/dependency-evaluation.md).
-Before changing UI, show the selected [LayoutSpec](../vink-layout-spec/SKILL.md), including the
-affected narrow/large-text state and interaction fields when applicable. Continue work already authorized by the user.
+Keep this skill primary; open references and sibling skills only by trigger.
 
-## Choose the actual owner
+## 1. Scope and actual owners
 
-Read [owners and evidence](references/owners-and-evidence.md) for source-set paths,
-target-specific checks and interaction verification boundaries; read
-[dependency evaluation](references/dependency-evaluation.md) before considering any
-Compose library. Inspect the current manifests and call sites.
-The [development guide](../../../docs/engineering/README.md) owns commands, prerequisites and
-the remaining native gaps; recorded runs belong to PRs and CI artifacts.
+Vink has shared `:ui`/`:patterns` libraries, `:diagnostics` specimens, JVM Desktop `:preview`
+(`apps/vink-preview/cmp`) and opt-in `androidDiagnostic`/`iosDiagnostic` hosts. There is **no native
+product app**, account/session, draft persistence or service-backed native editor; `[Mẫu]` recipes
+remain samples. Never scaffold a native app or copy Web/Cantos services.
 
-Vink currently has a shared `:ui` library, a `:patterns` library, common diagnostic
-specimens, a JVM Desktop preview and opt-in Android/iOS diagnostic hosts. There
-is **no native product app**, account/session, draft persistence or service-backed
-native editor. Recipes marked `[Mẫu]` remain samples. A task to fix a component
-does not authorize scaffolding a native product or copying Web/Cantos services.
+- `:ui` (`packages/ui-system/cmp/ui`): primitives, tokens, theme, pure state/navigation/toggle rules.
+- `:patterns` (`packages/ui-system/cmp/patterns`): DTO-free compositions (`:patterns → :ui`, never `:preview`).
+- `:diagnostics` (`packages/ui-system/cmp/diagnostics`): deterministic specimens, replay, inspector, recipes.
+- Native hosts (`androidDiagnostic`, `iosDiagnostic`): OS lifecycle, insets, keyboard, launch adapters.
+- Browser routes, CodeMirror, DOM, CSS: [vink-leptos-web](../vink-leptos-web/SKILL.md).
 
-- Primitive/state/theme/navigation API: `packages/ui-system/cmp/ui`.
-- DTO-free literary compositions: `packages/ui-system/cmp/patterns`.
-- Sample fixtures, replay, inspector and recipes: CMP `:diagnostics`.
-- OS lifecycle, insets, keyboard and launch adapters: the corresponding native host.
-- Browser resources, routes, CodeMirror, DOM and CSS: [vink-leptos-web](../vink-leptos-web/SKILL.md).
+Check [api-coverage.json](../../../packages/ui-system/shared/api-coverage.json),
+[preview-catalog.json](../../../packages/ui-system/shared/preview-catalog.json) and existing `Vink*`
+composables first. Public API edits follow [EXTENDING.md](../../../packages/ui-system/EXTENDING.md)
+(semantics, Leptos counterpart or unsupported reason, catalog scenario); shared API ≠ identical
+pixels or native acceptance.
 
-Search the [API admission map](../../../packages/ui-system/shared/api-coverage.json),
-[catalog](../../../packages/ui-system/shared/preview-catalog.json) and existing
-`Vink*` components before creating controls. Follow
-[EXTENDING](../../../packages/ui-system/EXTENDING.md) when changing a public API:
-declare semantics, keep the Leptos counterpart or an explicit unsupported reason,
-and register/replay the affected scenario. Shared API does not imply identical
-platform pixels or native acceptance.
+## 2. State, lifecycle and previewability
 
-## Compose and state boundaries
+Pick the smallest state shape fitting ownership and testability—never mandate MVI, ViewModel,
+StateFlow, Decompose/Circuit or extra libraries:
 
-Keep `commonMain` independent of platform APIs, HTTP, SQL, auth and service DTOs.
-Inject platform facts/effects from `androidMain`, `iosMain` or the host; use
-`expect`/`actual` only where an actual shared port needs it. Avoid a dependency or
-platform abstraction without a consumer. Check the pinned Gradle artifacts and
-official documentation before adopting an API; Android availability does not prove
-iOS or common availability.
+- **Immutable-first (`val` ≠ deep immutable):** model snapshots/events with `data class`, `sealed
+  interface` and `enum class` across independent axes (`Content` × `Phase` × `ActionState` in
+  `VinkState.kt`, per [states.md](../../../packages/ui-system/shared/states.md)). Kotlin `val` and
+  read-only `List`/`Map` are **not** deeply immutable: never pass mutable collections across
+  composable APIs; copy or encapsulate mutable backing inside one owner rather than forcing
+  `kotlinx.collections.immutable` or blanket `@Stable`/`@Immutable`.
+- **State hoisting & functional core:** keep transient visual state local (`remember`/`MutableState`,
+  or `rememberSaveable(TextFieldValue.Saver)` in samples). Hoist reusable state: immutable snapshots
+  down, typed intents up (`onValueChange`, `onRecover`, `onNavigate`, `onDismiss`). Keep pure rules
+  in `VinkState.kt`/`VinkNavigation.kt`/`VinkToggle.kt` without forcing reducers on simple controls.
+  Consumer owns fetch, retry, permission and uncertain-write reconciliation; sample reducers never
+  confirm server saves.
+- **Controlled input & composition lifecycle:** fields take/return `TextFieldValue` (no `String`
+  round-trips), preserving selection, IME composition, undo, NFC/NFD, paragraphs and poem stanzas.
+  Never send partial IME, overwrite typing with late ACK or remount inputs for visual transitions.
+  Never run side effects in composition (recomposition ≠ fetch); scope coroutines/listeners via
+  keyed `LaunchedEffect`/`DisposableEffect`/`rememberCoroutineScope`, preserve cancellation, dispose
+  observers and ignore stale completions. Keep stable call sites/keys across theme, size and
+  navigation changes; manage `FocusRequester` explicitly and restore dialog focus without stealing it.
+- **Previewability & deterministic fixtures:** `:diagnostics` (`StateSpecimens.kt`,
+  `NavigationSpecimens.kt`, `DiagnosticHost.kt`) and tests call the **same public `:ui`/`:patterns`
+  APIs** with fixed `VinkFixture.CLOCK`/`SEED` (or manual clock), `[Mẫu]` data and `LocalPreviewLog`.
+  Never clone UI or add mock product routes.
 
-Use immutable view values and typed intents with one authority at the correct
-lifetime. Pure Kotlin policies in `VinkState.kt`/`VinkNavigation.kt` own their
-invariants; renderers display facts and invoke caller callbacks. Keep fetch,
-retry, permission and uncertain-write reconciliation at the consumer. A sample
-reducer cannot confirm that a server saved or published anything.
+## 3. Platform, token and visual invariants
 
-Scope coroutines/listeners to their actual owner, dispose observers, preserve
-cancellation and ignore stale completions after owner/session changes. Recomposition
-is not permission to issue requests. Keep a stable composition call site and keys
-through theme, size and navigation changes; do not recreate state just to redraw.
-Do not steal focus across recomposition or refresh; manage `FocusRequester` explicitly
-and restore focus on dialog/sheet dismiss according to close reason and target existence.
+- **`commonMain` purity:** zero `java.*`, `javax.*`, `android.*`, `platform.*`, HTTP, SQL, auth or
+  DTO imports. Inject platform facts/effects from `androidMain`/`iosMain`/host; use `expect`/`actual`
+  only for real ports. Verify pinned Gradle artifacts/docs—AndroidX ≠ CMP `commonMain` or iOS.
+- **Tokens, Material3, insets & fonts:** use generated `VinkTokens.kt`, `VinkTheme`/`VinkScope` and
+  `LocalVink` from [tokens.json](../../../packages/ui-system/shared/tokens.json) (never hand-edit
+  generated Kotlin or add a palette); keep Vink's Lavender identity, semantic roles, typography and
+  Vietnamese copy. Stay on pinned stable Material3 (no Expressive alpha). Reflow
+  for dp/sp and 200% scale so Vietnamese marks never clip. Host layer owns window/IME insets (no
+  double-pad). Flow `systemDark`/`systemReducedMotion`/`hostActive` down so inactive/reduced-motion
+  scopes stop loops (`loopsRun == false`) while keeping labels. `VinkFonts` are host-supplied
+  (Desktop TTF derivatives vs native system fonts)—report real decode/fallback, never Web parity.
 
-Fields remain controlled `TextFieldValue` values. Preserve selection, composition,
-undo where supported, Vietnamese NFC/NFD, paragraphs and poem stanzas. Do not send
-partial IME composition, replace current input with a late acknowledgment, or remount
-an input node just to run a visual transition. Window insets and IME padding belong to
-their defined host layer; do not double-pad inner components. A
-native product editor, autosave or durable recovery requires its own explicit scope
-and owner; the current text-field sample does not implement them.
+## 4. Load deeper guidance by trigger
 
-## Vink visual and platform policy
+| Need | Open on demand |
+| --- | --- |
+| Source sets, Gradle pins, `VINK_UI_*` replay, sidecars/artifacts | [Owners & evidence](references/owners-and-evidence.md) |
+| Evaluating or adding any third-party CMP library (3-tier checklist) | [Dependency evaluation](references/dependency-evaluation.md) |
+| UI layout edit (show scope-appropriate spec before editing UI) | [vink-layout-spec](../vink-layout-spec/SKILL.md) |
+| Gestures, focus, IME, overlays, scroll, reduced motion | [Interaction UX](../vink-ui-design/references/interaction-ux.md) |
+| Visual rubric, 100%/200%, capture provenance | [UX quality](../vink-ui-design/references/ux-quality.md) · [vink-ui-capture](../vink-ui-capture/SKILL.md) |
+| Native commands, SDK/Xcode prerequisites, evidence policy | [Native hosts](../../../docs/engineering/README.md#host-chẩn-đoán-ui-native) · [Verification guide](../vink-engineering/references/verification.md#select-evidence-by-the-claim) |
 
-Use generated `VinkTokens.kt`, `VinkTheme`/`VinkScope` and `LocalVink`; values come
-from [tokens.json](../../../packages/ui-system/shared/tokens.json). Keep Vink's
-Lavender identity, semantic roles, typography and Vietnamese copy. Do not edit
-generated Kotlin or introduce a second palette. Host-injected system dark/motion,
-text scale and activity flow down; an inactive ancestor or reduced motion must
-stop loops without losing the state label.
+## 5. Verify the claimed boundary
 
-Use the pinned stable Material3 surface, not an assumed Expressive alpha API.
-Inspect real text measurement, dp bounds, density and OS font scale; reflow rather
-than fixing heights that clip Vietnamese marks. Test light/dark, narrow windows
-and 200% text for affected states. Preserve accessible names, headings, roles,
-disabled/pending reasons and visible focus. Touch targets, safe drawing/IME insets,
-Back/overlay order and focus return need evidence on the host that owns them.
+Choose from **claim → failure → independent oracle → target**, adding fail-before-fix or negative
+controls (unlawful `RegionState`/`Problem`/`NoticeSpec`, disabled suppression, `loopsRun == false`)
+proportionate to risk:
 
-Fonts are host-supplied `VinkFonts`. Desktop loads the pinned TTF derivatives of the
-self-hosted WOFF2 faces (one provenance owner in the web font asset directory);
-native currently uses system fonts until a licensed native font pipeline exists.
-Report actual decode/fallback, not parity inferred from the Web font files.
+- **Pure rules & vectors:** `commonTest` (`Vink{State,Navigation,Toggle,Identity,Theme}Test`) via
+  `cargo xtask ui-preview cmp verify` — independent golden-vector oracle, no rendering or OS claim.
+- **Compose semantics, focus, callbacks & layout:** `desktopTest` via `cargo xtask ui-preview cmp verify`
+  — assert roles, labels, headings, `error()`, `stateDescription`, disabled/pending reasons, focus
+  restore and intents (touch targets, insets and Back order need the owning host); open cited PNGs
+  with sidecar (`light`/`dark`, narrow, 100%/200%). Screenshots ≠ interaction; unexposed bounds are
+  `unavailable` (capture completeness: [#24](https://github.com/loveoverflowcom/vink/issues/24)).
+- **Native Android/iOS runtime, insets, Back & recreation:** require
+  `VINK_UI_NATIVE_TARGETS=1 cargo xtask ui-preview cmp verify` (compile) and
+  `cargo xtask ui-preview android|ios verify` on a named emulator/simulator/device. **Never infer
+  Android/iOS runtime PASS from Desktop JVM tests or screenshots.** Compile ≠ runtime; static tree ≠
+  TalkBack/VoiceOver or OS IME.
 
-## Verify the claimed boundary
-
-Choose the cheapest meaningful common/Compose regression, then the renderer/host
-needed by the change. Use [verification](../vink-engineering/references/verification.md)
-and the linked development commands. Do not create a runner just to validate this
-skill, or copy Cantos command/module names into Vink.
-
-For screenshots, use [vink-ui-capture](../vink-ui-capture/SKILL.md). Preserve catalog/
-scenario, source SHA/dirty fingerprint, fixture, renderer/host, requested/effective
-theme, logical dp versus image pixels, density, OS scale versus preview multiplier,
-insets, fonts and motion. Open cited images. Off-screen JVM, Android device/emulator
-and iOS simulator/device are distinct evidence. Use
-[UX quality](../vink-ui-design/references/ux-quality.md) for the review criteria, the separate
-100%/200% goals and the five-dimension result table. Semantics bounds answer the invariant
-they were read for, not the whole layout (merged nodes, touch versus drawn bounds, no glyph
-metrics); a field the API does not expose is `unavailable`. Missing CMP capture geometry or
-completeness belongs to [#24](https://github.com/loveoverflowcom/vink/issues/24). Compile proves no runtime; a static
-semantics tree proves no TalkBack/VoiceOver walkthrough or OS IME behavior.
-
-Report actual PASS/FAIL/NOT_RUN/UNSUPPORTED by command and target, preserve failed
-runner results and state the missing prerequisite. Device absence does not block
-independent source/common/Desktop work. Review-only requests return findings;
-publication, external messages and merge follow the user's actual authorization.
+Report `PASS`/`FAIL`/`NOT_RUN`/`UNSUPPORTED` per command/target with missing prerequisites; device
+absence never blocks independent `common`/Desktop work.

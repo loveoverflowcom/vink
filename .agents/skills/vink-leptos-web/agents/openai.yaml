@@ -1,4 +1,4 @@
 interface:
   display_name: "Vink Leptos Web"
-  short_description: "Leptos CSR standalone, SSR/hydration và editor tiếng Việt"
-  default_prompt: "Dùng $vink-leptos-web để sửa luồng Web trên CSR standalone hoặc SSR/hydration, giữ chữ đang soạn và kiểm tra bằng kịch bản của luồng đó."
+  short_description: "Leptos CSR/SSR, state thuần, preview component và editor tiếng Việt"
+  default_prompt: "Dùng $vink-leptos-web để sửa luồng Web trên CSR standalone hoặc SSR/hydration, thiết kế state/preview rõ owner và kiểm chứng theo kịch bản của luồng đó."

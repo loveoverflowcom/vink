@@ -1,121 +1,101 @@
 ---
 name: vink-engineering
-description: Implement or refactor Vink domain logic, Axum APIs, PostgreSQL persistence, the Vink-owned two-tier discussion module and moderation workers. Use for backend, contracts, concurrency and verification work; discover actual code and runners before applying the proposed stack.
+description: Implement or refactor Vink domain logic, Axum APIs, PostgreSQL persistence, Vink-owned two-tier discussion, workers and contracts. Use for backend, pure-core modeling, minimal boundaries, concurrency, privacy and claim-based verification; discover actual code and runners before editing.
 ---
 
 # Vink engineering
 
-Read [AGENTS.md](../../../AGENTS.md), the [documentation map](../../../docs/README.md),
-the task's requirement IDs and actual code before editing. The skeleton's layout, commands and
-limits are in [docs/engineering](../../../docs/engineering/README.md); the
-[tech stack](../../../docs/architecture/technology-stack.md) remains a conditional recommendation.
-Do not copy Cantos runtime assumptions or create infrastructure to satisfy this skill.
+Keep this skill primary; open references and sibling skills only by trigger. Inspect actual code,
+callers and runners before editing; never copy Cantos runtime assumptions or invent infrastructure.
 
-## Where code lives
+## 1. Discover owner and claim
 
-| Responsibility | Owner today |
+Locate domain specs in [docs/domains/README.md](../../../docs/domains/README.md), journeys/tests in
+[feature map](../../../docs/engineering/feature-map.md), and crate/dependency layout in
+[docs/engineering/README.md](../../../docs/engineering/README.md#cấu-trúc-và-chiều-phụ-thuộc):
+
+| Layer | Owner | Boundary |
+| --- | --- | --- |
+| Pure domain | `services/vink-app/src/domain/` | Zero Axum, SQLx, Leptos or tokio imports |
+| Use cases & ports | `services/vink-app/src/application/` | Actor checks + orchestration; handlers call use cases, never stores |
+| SQLx & migrations | `services/vink-app/src/persistence/`, `migrations/`, [`vink-store-postgres`](../../../packages/store-postgres/README.md) | Returns typed outcomes, not wire errors/DTOs; `store-postgres` has zero business SQL |
+| HTTP v1, SSR, auth | `services/vink-app/src/http/`, `contracts/http/v1/`, `src/identity/` | Provider owns schema/fixtures; async principal resolver (`principal`/`anonymous`/`unavailable`) |
+| Workers & services | `src/bin/vink-worker.rs`, [`vink-identity`](../../../services/vink-identity/README.md), [`vink-notifications`](../../../services/vink-notifications/README.md), [`postgres`](../../../services/postgres/README.md) | Separate DBs/roles; services never import each other or query another owner's tables |
+| Shared crates & Web | `packages/{web-auth,vink-intl,markdown-text,work-view-policy,expressions,ui-system}`, `apps/vink-web/` | Add a crate only for a concrete consumer; Web never imports services or SQLx |
+
+`verify quick` enforces `domain/`/`application/` import rules and Web isolation. State the rule,
+owner and prevented failure (one sentence for small fixes; `Claim | Failure | Owner | Check` for
+multi-claim work). Proposed rules stay proposed unless an effective decision or the user selects
+them. Keep eligibility/retry/retention durations in their feature and pass explicit values to pure
+formatters ([UI ownership](../../../packages/ui-system/README.md#ranh-giới-ui-định-dạng-và-nghiệp-vụ)).
+
+## 2. Pure core, types and minimal boundaries
+
+- **Immutable-first + owned mutation:** model facts, validated snapshots, settled decisions and pure
+  rules as value types (`&self`/value in → closed outcome out). Use owned `&mut` where single-owner
+  accumulation avoids copies; never add persistent collections, forced reducers or an artificial
+  domain layer over a thin adapter.
+- **Fallible typed construction:** separate IDs, validated snapshots and outcomes where mixing could
+  corrupt data or permissions. Enforce fallible parsing at JSON, SQL and AI-output boundaries too—a
+  private constructor fails if `serde` or row mapping bypasses it.
+- **Immutable history:** working drafts use versioned saves; settled snapshots and decisions keep
+  identity/history (corrections create a new snapshot or decision, never rewrite evidence).
+- **Closed outcomes & contracts:** preserve `Conflict`, `Unavailable`, `Rejected`, `Unknown` through
+  HTTP and UI; no panics on request paths. On API changes, update provider contract + fixtures first,
+  then each consumer's representation; both fixture suites must pass. No global Vink–Cantos package.
+- **Minimal surface:** dependencies point down (`http`, `persistence` → `application` → `domain`),
+  non-external items stay `pub(crate)`, and crates/traits/dependencies require a real consumer.
+
+## 3. PostgreSQL, workers, discussion and privacy
+
+- **CAS & transactions:** enforce concurrency in SQL constraints or conditional writes (read-then-write
+  outside a tx gives no guarantee): optimistic versions for drafts, locks/CAS for shared transitions.
+  Reference pattern: `PgStore::save_draft` (`persistence/postgres.rs`) takes the locked standing fence
+  (`require_active`) in the same tx, then puts owner, version and the active-publication guard in one
+  conditional `UPDATE`; the follow-up read only classifies an unwritten save for that owner. Commit
+  publication, audit and outbox atomically; re-read authority, revision/hash, decision version and
+  expected generation at write commit. Never edit applied migrations; add new migrations with
+  recovery paths; seed stays in `dev_seed.rs`.
+- **Workers, fencing & outbox:** claim jobs in short txs; run network calls outside DB locks.
+  Re-check lease/version, automation mode and subject state at apply commit. Define attempts,
+  deadlines, retryable errors and crash recovery. AI/provider output is untrusted/bounded—outages
+  never authorize publication. Outbox = local durability, **not** remote exactly-once: reconcile
+  uncertain creates, bind stable subject IDs/generations and state actual remote fencing.
+- **Authority & privacy:** derive acting principal strictly from server session/mapping (never trust
+  browser user ID, role or display name). Public reads, search and caches require current access
+  checks plus immutable keys; private/account data never enters shared caches. Keep keys, cookies,
+  raw manuscripts and staff webhook payloads out of logs/errors. Measure queries before indexing or
+  caching; test withdrawn/private content stays hidden.
+- **Vink-owned two-tier discussion (03/11/2026):** Discourse is design provenance only—never add a
+  Discourse adapter, sync outbox or second comment store. Persistence loads facts under locks and
+  calls pure decisions (`domain/discussion/`: `decide_submission`, lifecycle); PostgreSQL
+  independently enforces two tiers via composite keys and immutable placement. Work authors toggle
+  comments for their work only, never editing, removing or moderating others' comments.
+
+## 4. Load deeper guidance by trigger
+
+| Need | Open on demand |
 | --- | --- |
-| Pure rules (canonical document `{format, source}`, format-aware title, draft version, content hash) | `services/vink-app/src/domain/` — no Axum, SQLx, Leptos or tokio imports |
-| Discussion decisions (two tiers, body, lifecycle, comments mode, permissions, visibility, idempotency, paging) | `services/vink-app/src/domain/discussion.rs` + `domain/discussion/`; [ADR](../../../docs/domains/discussion/ownership.md), [registry](../../../docs/domains/discussion/core.md) |
-| Literary endorsement decisions (LVE #73: work revision/root/reply, accepted order, receipts) | `services/vink-app/src/domain/endorsement.rs` + `domain/endorsement/`; [decision record](../../../docs/domains/literary-endorsement/architecture.md), [registry](../../../docs/domains/literary-endorsement/core.md); use cases, routes and `PgStore` adapter: [runtime](../../../docs/domains/literary-endorsement/implementation.md) |
-| Work taxonomy (#95: Vietnamese label/slug/search key, curated catalog, draft tags, metadata snapshot) | `services/vink-app/src/domain/taxonomy.rs` + `domain/taxonomy/`; [decision record](../../../docs/domains/discovery/taxonomy.md), [registry](../../../docs/domains/discovery/taxonomy-core.md); PostgreSQL adapter: [storage](../../../docs/domains/discovery/taxonomy-storage.md) (#96); catalog use cases, HTTP routes, `vink-app tag` and audit: [API](../../../docs/domains/discovery/taxonomy-api.md) (#97) |
-| Publication, moderation and tombstone decisions (#150, #151, #157, #158; ADMIN-MODERATION-20261111 governance pure core in `domain/moderation/`) | `services/vink-app/src/domain/publication.rs`, `domain/moderation.rs` + `domain/moderation/`; [publication-core](../../../docs/domains/publication/core.md), [moderation-core](../../../docs/domains/moderation/core.md); persistence/API (#158): [publication-runtime](../../../docs/domains/publication/implementation.md) |
-| Use cases, actor checks, storage ports | `services/vink-app/src/application/` |
-| SQL, transactions, constraint classification | `services/vink-app/src/persistence/` (`postgres.rs`, `discussion.rs`, `publication.rs`, `taxonomy.rs`) and `migrations/` |
-| Pools, migration lifecycle, schema state, connection-error classes | `packages/store-postgres/` (caller supplies its `Migrator`; no business SQL) |
-| PostgreSQL container, owner databases, migrator/runtime roles | `services/postgres/` (`provision.sh`, runbook) |
-| Authentication facts (native email-code + username/password backend #152, verified-email registration and OTP-only accounts; D-05 Provisional), Identity migrations, private contract | `services/vink-identity/` (`password.rs`, `accounts.rs`) and `contracts/rpc/v1/`; never imported by `vink-app` ([ADR](../../../docs/domains/accounts/authentication-authority.md)) |
-| HTTP API v1, health, Origin check, SSR host | `services/vink-app/src/http/` |
-| Canonical API contract and fixtures | `services/vink-app/contracts/http/v1/` |
-| Principal resolution seam; App's Identity client | `services/vink-app/src/identity/` (async resolver: principal / anonymous / unavailable) |
-| Shared config, logging, shutdown; worker | `config.rs`, `runtime.rs`, `src/bin/vink-worker.rs` |
-| PostgreSQL tests (`#[sqlx::test]`, HTTP through the router) | `services/vink-app/tests/postgres.rs` |
-| Web session mechanics (owner, generation, auth write lane, auth error classes, auth client, tab signal; no Leptos/UI/copy) | `packages/web-auth/` (`vink-web-auth`); Product projection, policy and copy stay in `apps/vink-web/src/session.rs` |
-| Browser-side views and DTOs | `apps/vink-web/` (see [vink-leptos-web](../vink-leptos-web/SKILL.md)) |
+| Diff planner, claim→check matrix, provenance, statuses | [Verification guide](references/verification.md) |
+| State, permission, lifecycle or retry race impact | [vink-behavior](../vink-behavior/SKILL.md) |
+| Publication gates, revisions, moderation, tombstones | [vink-publication](../vink-publication/SKILL.md) |
+| Module/crate splits, boundary refactors, coupling cost | [Physical design](../vink-architect/references/physical-design.md) |
+| Conditional tech-stack ownership/job rules | [Technology stack](../../../docs/architecture/technology-stack.md) |
+| Leptos Web or CMP UI consumers | [vink-leptos-web](../vink-leptos-web/SKILL.md) · [vink-cmp-mobile](../vink-cmp-mobile/SKILL.md) |
 
-`verify quick` enforces the import boundaries for `domain/` and `application/` and that
-`vink-web` does not depend on the service or SQLx. Add a crate only for a real consumer.
+## 5. Verify and hand off
 
-Keep durations that govern eligibility, retries or retention in their feature. Pass explicit values to pure formatters under the [UI ownership contract](../../../packages/ui-system/README.md#ranh-giới-ui-định-dạng-và-nghiệp-vụ).
+Pick the smallest real check via [verification.md](references/verification.md#select-evidence-by-the-claim)
+from **claim → failure → independent oracle → owner**:
 
-## Find the owner and the claim
+- **Pure rules & type boundaries:** deterministic `cargo xtask verify unit <owner> --filter <name>`
+  (injected clock/IDs/inputs, negative/refusal cases, `compile_fail` + compiling lawful twin).
+- **CAS, roles, migrations & contracts:** real PostgreSQL (`cargo xtask verify postgres <owner>`)
+  with concurrent/stale-version and cross-owner refusals plus provider/consumer fixture tests—a fake
+  store never proves SQL locking, constraints or CAS.
+- **Docs/skills only:** `cargo xtask verify static docs` + diff/link/anchor review; never demand
+  runtime or DB lanes.
 
-State the observable rule being changed, its owner and the failure it prevents. Trace callers
-through domain, application, adapter and UI. For state, permission, lifecycle or retry changes,
-use [vink-behavior](../vink-behavior/SKILL.md) to classify the impact; that lookup need not create
-a model. Proposed rules remain proposed unless the user or a recorded decision selects them.
-
-For a small change, a sentence is enough. For several durable claims, use a short working table:
-
-| Claim / requirement | Failure mode | Owner | Check and boundary |
-| --- | --- | --- | --- |
-
-## Implementation method
-
-- Keep validation, publication eligibility, callback admission and state transitions callable
-  from deterministic tests without a server, database or AI provider. Thin adapters need no
-  artificial domain layer.
-- Make IDs, validated snapshots and outcomes distinct where mixing them could corrupt data or
-  permissions. Use fallible construction at JSON, SQL and AI-output boundaries as well as in
-  ordinary code. A private constructor is ineffective if deserialization bypasses it.
-- Settled snapshots and decisions retain identity and history. Working drafts use versioned
-  saves; a correction creates a new snapshot or decision rather than rewriting its evidence.
-- Use closed error/outcome variants. Preserve conflict, unavailable, rejected and unknown-result
-  distinctions through HTTP and UI; avoid panics and unchecked assumptions on request paths.
-  An API change updates the provider contract and fixtures first, then each consumer's own
-  representation; both sides' fixture tests must pass.
-- Add a crate, service, dependency or reusable abstraction for a concrete consumer. Domain code
-  imports neither HTTP/UI frameworks nor database/provider clients. Avoid a global Vink–Cantos
-  contracts package; each API provider owns its schema and consumers own their representations.
-- Keep dependencies pointing down: storage returns outcomes rather than wire errors or DTOs,
-  handlers call use cases rather than receiving stores, and items without an outside consumer
-  stay `pub(crate)`. For refactors that move boundaries, follow
-  [physical design](../vink-architect/references/physical-design.md) and report what knowledge
-  was removed and what new cost was accepted.
-
-## PostgreSQL and external effects
-
-Use the ownership and transaction rules in
-[tech stack](../../../docs/architecture/technology-stack.md), especially content, jobs and discussion.
-For a persistent change, identify the constraint or conditional write that enforces it under
-concurrency; a read-then-write check outside a transaction does not provide that guarantee.
-`PgStore::save_draft` is the reference pattern: owner and version sit in the UPDATE predicate,
-and the follow-up read only classifies an unwritten save. Add a new migration file for schema
-changes; never edit an applied one. Seed data stays in `dev_seed.rs`, not in migrations.
-
-Publication, audit and outbox changes commit together. Re-read authority, revision/hash,
-decision version and expected generation at the write boundary. Use optimistic concurrency
-for drafts and appropriate locking/CAS for shared transitions. Preserve applied migrations;
-add a migration with an upgrade/recovery path when schema work is in scope.
-
-Claim jobs in short transactions. Network calls run outside database locks. Late results must
-match the current lease/version and subject state before taking effect. Define attempts,
-deadlines, retryable errors and the recovery path after a worker crash. Keep provider output
-untrusted and bounded; an AI outage cannot authorize publication.
-
-An outbox is local durability, not remote exactly-once execution. Reconcile uncertain creates,
-bind events to stable subject IDs and generations, and describe the remote fencing actually
-available. Derive acting identity from the server session/mapping; never trust a user ID, role
-or display name sent by the browser.
-
-Discussion is owned by Vink (decision 03/11/2026); Discourse is only a design reference. Do not
-add a Discourse adapter, sync outbox or a second comment store. The adapter loads facts under
-locks and calls the pure decision (`decide_submission`, lifecycle transitions); the database
-independently enforces two tiers with composite keys and immutable placement. A work author
-toggles comments for that work but never edits, removes or moderates others' comments.
-
-Public reads, search and caches need current access checks as well as immutable content keys.
-Account-scoped responses and drafts must not enter shared public caches. Keep keys, cookies,
-raw manuscripts and staff-only webhook payloads out of logs and client-visible errors.
-Measure a query before adding an index/cache; test that withdrawn/private content stays hidden.
-
-## Verify and hand off
-
-Follow [verification.md](references/verification.md) to select checks proportional to the claim.
-For a bug, reproduce it and add a regression that checks the exact outcome through the relevant
-owner. Run focused checks while editing and the affected final checks once the change settles.
-Do not demand runtime tests for a documentation-only change.
-
-Report what changed, the owner/requirements affected, checks actually run and their scope,
-and material gaps. A fake adapter, pure test, real database, model run and browser run
-are different evidence. Name any unrun layer and the concrete prerequisite for checking it.
+For a bug, reproduce it and add a regression asserting the exact outcome through the owning boundary;
+scale other negative controls to risk (no blanket mutation or coverage gates), and report owners/requirements, commands, boundary (`pure`, `fake adapter`,
+`real PostgreSQL`, `browser`), results and unrun prerequisites.
