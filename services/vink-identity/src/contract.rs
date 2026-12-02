@@ -30,12 +30,19 @@ pub const MAX_PASSWORD_FIELD_BYTES: usize = crate::password::MAX_PASSWORD_INPUT_
 /// challenge and envelope. Keep the smaller existing body limit on the other RPCs.
 pub const MAX_PASSWORD_BODY_BYTES: usize = 32 * 1024;
 
+/// The session purpose (#744) is credential policy owned by [`crate::email_code`]; it is part of
+/// this wire contract as a snake_case string (`product` | `staff`).
+pub use crate::email_code::SessionPurpose;
+
 /// Body of `POST /identity/v1/verify-credential`. Unknown fields, such as a caller-chosen
-/// `subject`, are rejected rather than ignored.
+/// `subject`, are rejected rather than ignored. `purpose` (added within v1) is the surface the
+/// caller verifies for; absent is `product`.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct VerifyCredentialRequest {
     pub credential: Credential,
+    #[serde(default)]
+    pub purpose: Option<SessionPurpose>,
 }
 
 /// An opaque credential an end user presented to the caller (for example a session token issued
@@ -100,6 +107,10 @@ pub struct SessionFacts {
     pub id: String,
     #[serde(with = "time::serde::rfc3339")]
     pub expires_at: OffsetDateTime,
+    /// Added within v1 (#744): the purpose the session was issued for, always equal to the
+    /// purpose the caller verified for. A caller that needs `staff` requires it to be present.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub purpose: Option<SessionPurpose>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -111,6 +122,8 @@ pub enum CredentialRejection {
     /// Logged out, or closed by a verified email change.
     Revoked,
     AccountDisabled,
+    /// Added within v1 (#744): an active credential of another purpose than the one asked for.
+    WrongPurpose,
 }
 
 /// Stable identifier of a person within one authority. Never an email or pen name.
@@ -270,12 +283,15 @@ pub struct ChallengeIssued {
     pub expires_at: OffsetDateTime,
 }
 
-/// Body of `POST /identity/v1/sign-in/complete`.
+/// Body of `POST /identity/v1/sign-in/complete`. `purpose` (added within v1, absent =
+/// `product`) is the session to issue; `staff` never provisions an account.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SignInCompleteRequest {
     pub challenge: Bounded<256>,
     pub code: Bounded<16>,
+    #[serde(default)]
+    pub purpose: Option<SessionPurpose>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -300,6 +316,8 @@ pub struct IssuedSession {
     pub credential: String,
     #[serde(with = "time::serde::rfc3339")]
     pub expires_at: OffsetDateTime,
+    /// Added within v1 (#744): the purpose the session was issued for.
+    pub purpose: SessionPurpose,
 }
 
 impl std::fmt::Debug for IssuedSession {
@@ -308,6 +326,7 @@ impl std::fmt::Debug for IssuedSession {
             .field("id", &self.id)
             .field("credential", &"<redacted>")
             .field("expires_at", &self.expires_at)
+            .field("purpose", &self.purpose)
             .finish()
     }
 }
@@ -323,6 +342,9 @@ pub enum ChallengeRejection {
     AccountDisabled,
     /// Email change only: another account verified the address first.
     AddressUnavailable,
+    /// Added within v1 (#744), `staff` sign-in only: the proven address has no account, and a
+    /// Staff sign-in never creates one. The code is spent.
+    NoAccount,
 }
 
 /// Body of `POST /identity/v1/sessions/revoke`.
@@ -399,12 +421,14 @@ pub enum RegisterPasswordRejection {
     UsernameTaken,
 }
 
-/// Body of `POST /identity/v1/password/sign-in`.
+/// Body of `POST /identity/v1/password/sign-in`. `purpose` as in [`SignInCompleteRequest`].
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SignInPasswordRequest {
     pub username: Bounded<64>,
     pub password: Bounded<MAX_PASSWORD_FIELD_BYTES>,
+    #[serde(default)]
+    pub purpose: Option<SessionPurpose>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

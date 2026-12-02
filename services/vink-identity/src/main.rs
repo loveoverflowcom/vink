@@ -1,4 +1,4 @@
-//! `vink-identity [serve|migrate|account …|maintenance prune|mail status]` — private Identity
+//! `vink-identity [serve|migrate|account …|sessions revoke …|maintenance prune|mail status]` — private Identity
 //! server, its explicit migration command and operator commands.
 //!
 //! `serve` uses the runtime credential and never migrates; with the email-code authority it also
@@ -17,6 +17,7 @@ use vink_identity::authority::Authority;
 use vink_identity::config::{
     AuthorityChoice, MailChoice, MailConfig, MigrateConfig, OperatorConfig, ServeConfig,
 };
+use vink_identity::contract::SessionPurpose;
 use vink_identity::delivery::{self, DeliveryPolicy, Worker};
 use vink_identity::email_code::{Code, EmailAddress, Policy};
 use vink_identity::http::{IdentityState, router};
@@ -24,7 +25,7 @@ use vink_identity::mail::{LocalOutbox, Message, Purpose, Resend, Transport};
 use vink_identity::server::{self, SocketError};
 use vink_identity::{persistence, runtime};
 
-const USAGE: &str = "usage: vink-identity [serve|migrate]\n       vink-identity account disable <subject-uuid>\n       vink-identity account enable <subject-uuid>\n       vink-identity maintenance prune\n       vink-identity maintenance verified-email inventory|retire\n       vink-identity mail status\n       vink-identity mail test <address>";
+const USAGE: &str = "usage: vink-identity [serve|migrate]\n       vink-identity account disable <subject-uuid>\n       vink-identity account enable <subject-uuid>\n       vink-identity sessions revoke staff\n       vink-identity maintenance prune\n       vink-identity maintenance verified-email inventory|retire\n       vink-identity mail status\n       vink-identity mail test <address>";
 
 /// How often `serve` prunes closed records.
 const PRUNE_INTERVAL: Duration = Duration::from_secs(3600);
@@ -34,6 +35,15 @@ const PRUNE_INTERVAL: Duration = Duration::from_secs(3600);
 enum AccountCommand {
     Disable(Uuid),
     Enable(Uuid),
+}
+
+/// `sessions revoke staff`: close every open session of a purpose (#744 rollback/restore).
+/// Only `staff` is accepted: closing every Product session is not an operator shortcut.
+fn parse_sessions(args: &[String]) -> Result<SessionPurpose, String> {
+    match args {
+        [verb, purpose] if verb == "revoke" && purpose == "staff" => Ok(SessionPurpose::Staff),
+        _ => Err("expected `revoke staff`".into()),
+    }
 }
 
 fn parse_account(args: &[String]) -> Result<AccountCommand, String> {
@@ -85,6 +95,7 @@ enum Loaded {
     Serve(ServeConfig),
     Migrate(MigrateConfig),
     Account(OperatorConfig, AccountCommand),
+    RevokePurpose(OperatorConfig, SessionPurpose),
     Maintenance(OperatorConfig, Maintenance),
     MailTest(MailConfig, EmailAddress),
 }
@@ -107,6 +118,18 @@ fn main() -> ExitCode {
                 }
                 Err(error) => {
                     eprintln!("vink-identity account: {error}\n{USAGE}");
+                    return ExitCode::from(2);
+                }
+            }
+        }
+        "sessions" => {
+            let args: Vec<String> = std::env::args().skip(2).collect();
+            match parse_sessions(&args) {
+                Ok(purpose) => {
+                    OperatorConfig::from_env().map(|config| Loaded::RevokePurpose(config, purpose))
+                }
+                Err(error) => {
+                    eprintln!("vink-identity sessions: {error}\n{USAGE}");
                     return ExitCode::from(2);
                 }
             }
@@ -141,7 +164,9 @@ fn main() -> ExitCode {
     runtime::init_tracing(match &loaded {
         Loaded::Serve(config) => config.log_format,
         Loaded::Migrate(config) => config.log_format,
-        Loaded::Account(config, _) | Loaded::Maintenance(config, _) => config.log_format,
+        Loaded::Account(config, _)
+        | Loaded::Maintenance(config, _)
+        | Loaded::RevokePurpose(config, _) => config.log_format,
         Loaded::MailTest(config, _) => config.log_format,
     });
     let tokio = match tokio::runtime::Runtime::new() {
@@ -156,6 +181,7 @@ fn main() -> ExitCode {
             Loaded::Serve(config) => serve(config).await,
             Loaded::Migrate(config) => migrate(&config).await,
             Loaded::Account(config, operation) => account(&config, operation).await,
+            Loaded::RevokePurpose(config, purpose) => revoke_purpose(&config, purpose).await,
             Loaded::Maintenance(config, task) => maintenance(&config, task).await,
             Loaded::MailTest(config, to) => mail_test(&config, to).await,
         }
@@ -203,6 +229,17 @@ async fn account(config: &OperatorConfig, command: AccountCommand) -> Result<(),
             return Err(Failure::Usage(format!("{subject}: no such account")));
         }
     }
+    Ok(())
+}
+
+async fn revoke_purpose(config: &OperatorConfig, purpose: SessionPurpose) -> Result<(), Failure> {
+    let pool = persistence::connect(&config.database_url)
+        .await
+        .map_err(|error| Failure::Runtime(format!("cannot connect to PostgreSQL: {error}")))?;
+    let result = accounts::revoke_purpose(&pool, purpose).await;
+    pool.close().await;
+    let revoked = result.map_err(|_| Failure::Runtime("session revocation failed".into()))?;
+    println!("{}: {revoked} open session(s) revoked", purpose.as_str());
     Ok(())
 }
 
@@ -448,6 +485,24 @@ mod tests {
 
     fn args(raw: &[&str]) -> Vec<String> {
         raw.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn session_revocation_arguments_are_exact() {
+        assert_eq!(
+            parse_sessions(&args(&["revoke", "staff"])),
+            Ok(SessionPurpose::Staff)
+        );
+        for bad in [
+            &[][..],
+            &["revoke"][..],
+            &["revoke", "product"][..],
+            &["revoke", "Staff"][..],
+            &["revoke", "staff", "now"][..],
+            &["list", "staff"][..],
+        ] {
+            assert!(parse_sessions(&args(bad)).is_err(), "{bad:?}");
+        }
     }
 
     #[test]

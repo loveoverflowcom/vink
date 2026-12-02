@@ -1,0 +1,600 @@
+//! The Staff entrance (#744): platform administration's own sign-in, session and logout, served
+//! only when `VINK_STAFF_ORIGIN` is configured, and the [`StaffAdmin`] gate for its routes.
+//!
+//! One account may hold a Product session and a Staff session at once; they are independent.
+//! Identity issues and verifies the purpose (`staff`) and answers for authentication only. Every
+//! Staff request then re-reads, in the App, the subject's binding and standing and the admin seat
+//! *now* (`moderation_admin_seats`, suspensions, deletions). A moderation grant alone is not a seat.
+//! Nothing is cached and nothing the browser sends (host, path, scope, role) grants anything.
+//!
+//! Credential carrier: only the `__Host-vink_staff_session` cookie (Secure, HttpOnly, Path=/,
+//! no Domain, `SameSite=Strict`) on the Staff host. A Bearer header, Cookie plus Bearer, or two
+//! Staff cookies are refused as a whole, never resolved by trying another method. Every request
+//! that carries `Origin` must carry the Staff origin, and unsafe methods must carry it.
+//!
+//! Sign-in reuses the existing account flows (password, email code) with the `staff` purpose;
+//! it never registers or provisions an account or principal, and no Product session is ever
+//! exchanged for a Staff one. New Staff sessions also need `VINK_STAFF_SIGN_IN` (production
+//! default `disabled`, pending #747 Q14); logout and verification never depend on it.
+
+use std::sync::Arc;
+
+use axum::extract::{FromRequestParts, Request};
+use axum::http::Method;
+use axum::middleware::{self, Next};
+
+use super::*;
+use crate::domain::moderation::authority::AdminSeat;
+use crate::identity::{
+    STAFF_SESSION_COOKIE, SessionPurpose, StaffCredential, StaffPresented,
+    presented_staff_credential,
+};
+use crate::persistence::moderation as moderation_store;
+
+/// Holds the email-code challenge handle on the Staff host between the two steps.
+pub const STAFF_CHALLENGE_COOKIE: &str = "__Host-vink_staff_sign_in";
+
+// Staff sign-in has its own per-network windows, tighter than Product's, so neither surface can
+// exhaust the other's budget.
+const STAFF_CHALLENGE: RateLimit = RateLimit {
+    bucket: "staff.sign_in.challenge",
+    limit: 5,
+    ..SIGN_IN_CHALLENGE
+};
+const STAFF_COMPLETE: RateLimit = RateLimit {
+    bucket: "staff.sign_in.complete",
+    limit: 15,
+    ..SIGN_IN_COMPLETE
+};
+const STAFF_LOGIN: RateLimit = RateLimit {
+    bucket: "staff.password.login",
+    limit: 10,
+    ..PASSWORD_LOGIN
+};
+
+/// The configured Staff entrance. Its client is the same Identity process that verifies
+/// Product sessions; only the purpose differs.
+#[derive(Clone)]
+pub struct StaffEntrance {
+    origin: Arc<str>,
+    client: IdentityClient,
+    sign_in_enabled: bool,
+}
+
+impl StaffEntrance {
+    pub fn new(origin: &str, client: IdentityClient, sign_in_enabled: bool) -> Self {
+        Self {
+            origin: Arc::from(origin),
+            client,
+            sign_in_enabled,
+        }
+    }
+
+    pub fn origin(&self) -> &str {
+        &self.origin
+    }
+}
+
+impl std::fmt::Debug for StaffEntrance {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("StaffEntrance")
+            .field("origin", &self.origin)
+            .field("sign_in_enabled", &self.sign_in_enabled)
+            .finish_non_exhaustive()
+    }
+}
+
+/// `/staff/auth/*`, or nothing when the entrance is not configured (default closed).
+pub fn routes(state: &AppState) -> Router<AppState> {
+    if state.staff.is_none() {
+        return Router::new();
+    }
+    Router::new()
+        .route("/staff/auth/login", post(login))
+        .route("/staff/auth/sign-in/challenges", post(start_sign_in))
+        .route("/staff/auth/sign-in/complete", post(complete_sign_in))
+        .route("/staff/auth/session", get(session).delete(sign_out))
+        .layer(DefaultBodyLimit::max(AUTH_BODY_LIMIT))
+        .layer(SetResponseHeaderLayer::overriding(
+            header::CACHE_CONTROL,
+            HeaderValue::from_static("no-store"),
+        ))
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            require_staff_origin,
+        ))
+}
+
+/// Origin seam of the Staff entrance: a request that names an origin must name the Staff
+/// origin (reads included), and an unsafe request must name it.
+pub async fn require_staff_origin(
+    State(state): State<AppState>,
+    request: Request,
+    next: Next,
+) -> Response {
+    let origin = request
+        .headers()
+        .get(header::ORIGIN)
+        .map(|value| value.to_str().ok());
+    let unsafe_method = !matches!(
+        *request.method(),
+        Method::GET | Method::HEAD | Method::OPTIONS
+    );
+    let allowed = match (state.staff.as_ref(), origin) {
+        (None, _) => false,
+        (Some(staff), Some(origin)) => origin == Some(staff.origin()),
+        (Some(_), None) => !unsafe_method,
+    };
+    if allowed {
+        next.run(request).await
+    } else {
+        (
+            [(header::CACHE_CONTROL, HeaderValue::from_static("no-store"))],
+            ApiError::Forbidden,
+        )
+            .into_response()
+    }
+}
+
+/// What the Staff entrance decided about a request, right now.
+enum Admission {
+    Anonymous,
+    /// A valid Staff session whose account may not administer now.
+    Ineligible,
+    Admin(StaffAdmin),
+}
+
+/// Evidence that this request comes with an active Staff-purpose session of a principal who
+/// holds a live admin seat now. It is the entrance check for platform-administration routes
+/// (#745); it does not replace the per-command check each admin command repeats at its commit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StaffAdmin {
+    pub principal: PrincipalId,
+    pub seat: AdminSeat,
+}
+
+impl FromRequestParts<AppState> for StaffAdmin {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, ApiError> {
+        match admission(state, parts).await? {
+            Admission::Admin(admin) => Ok(admin),
+            Admission::Anonymous => Err(ApiError::Unauthenticated),
+            Admission::Ineligible => Err(ApiError::StaffIneligible),
+        }
+    }
+}
+
+fn ambiguous() -> ApiError {
+    ApiError::Validation {
+        field: "session",
+        message: "ambiguous session credential".into(),
+    }
+}
+
+async fn admission(state: &AppState, parts: &Parts) -> Result<Admission, ApiError> {
+    if state.staff.is_none() {
+        return Ok(Admission::Anonymous);
+    }
+    let credential = match presented_staff_credential(parts) {
+        StaffPresented::None => return Ok(Admission::Anonymous),
+        StaffPresented::Ambiguous => return Err(ambiguous()),
+        StaffPresented::Cookie(credential) => credential,
+    };
+    match state.identity.verify_staff(credential).await {
+        StaffCredential::Subject(subject) => admit_subject(state, subject).await,
+        StaffCredential::Rejected => Ok(Admission::Anonymous),
+        StaffCredential::Unavailable => Err(ApiError::DependencyUnavailable),
+    }
+}
+
+/// The App's decision for an authenticated Staff subject: bound, active, and seated now.
+async fn admit_subject(state: &AppState, subject: SubjectKey) -> Result<Admission, ApiError> {
+    let lookup = state.directory.lookup(&subject).await;
+    let principal = match bind(subject, lookup) {
+        Resolution::Principal(principal) => principal,
+        Resolution::Unbound(_) | Resolution::Suspended(_) | Resolution::Anonymous => {
+            return Ok(Admission::Ineligible);
+        }
+        Resolution::Unavailable => return Err(ApiError::DependencyUnavailable),
+    };
+    let mut conn = state
+        .vink
+        .store()
+        .pool()
+        .acquire()
+        .await
+        .map_err(|_| ApiError::DependencyUnavailable)?;
+    match moderation_store::admin_seat_now(&mut conn, principal, OffsetDateTime::now_utc()).await {
+        Ok(Ok(seat)) => Ok(Admission::Admin(StaffAdmin { principal, seat })),
+        Ok(Err(_)) => Ok(Admission::Ineligible),
+        Err(_) => Err(ApiError::DependencyUnavailable),
+    }
+}
+
+/// `GET /staff/auth/session`: the minimal Staff projection for an active admin. It is for
+/// display only and authorizes nothing later.
+#[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct StaffSession {
+    pub state: StaffSessionKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub staff: Option<StaffAccount>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum StaffSessionKind {
+    Anonymous,
+    Ineligible,
+    Active,
+}
+
+#[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct StaffAccount {
+    pub principal_id: String,
+    pub display_name: String,
+}
+
+async fn projection(state: &AppState, admin: StaffAdmin) -> Result<StaffSession, ApiError> {
+    let display_name = state
+        .vink
+        .principal_display_name(admin.principal)
+        .await
+        .map_err(|_| ApiError::DependencyUnavailable)?;
+    Ok(StaffSession {
+        state: StaffSessionKind::Active,
+        staff: Some(StaffAccount {
+            principal_id: admin.principal.to_string(),
+            display_name,
+        }),
+    })
+}
+
+async fn session(
+    State(state): State<AppState>,
+    request: axum::extract::Request,
+) -> Result<Json<StaffSession>, ApiError> {
+    let (parts, _) = request.into_parts();
+    Ok(Json(match admission(&state, &parts).await? {
+        Admission::Admin(admin) => projection(&state, admin).await?,
+        Admission::Anonymous => StaffSession {
+            state: StaffSessionKind::Anonymous,
+            staff: None,
+        },
+        Admission::Ineligible => StaffSession {
+            state: StaffSessionKind::Ineligible,
+            staff: None,
+        },
+    }))
+}
+
+/// The Staff sign-in client, only while new Staff sessions may start.
+fn staff_client(state: &AppState) -> Result<&IdentityClient, ApiError> {
+    state
+        .staff
+        .as_ref()
+        .filter(|staff| staff.sign_in_enabled)
+        .map(|staff| &staff.client)
+        .ok_or(ApiError::AuthorityNotConfigured)
+}
+
+/// A sign-in request carries no credential of its own: an `Authorization` header (a Product
+/// Bearer, say) is refused rather than exchanged.
+fn refuse_presented_bearer(parts: &Parts) -> Result<(), ApiError> {
+    if parts.headers.contains_key(header::AUTHORIZATION) {
+        return Err(ambiguous());
+    }
+    Ok(())
+}
+
+fn staff_cookie(credential: &str, max_age: i64) -> Option<HeaderValue> {
+    cookie(STAFF_SESSION_COOKIE, credential, "Strict", max_age)
+}
+
+fn clear_staff(name: &str) -> HeaderValue {
+    cookie(name, "", "Strict", 0).expect("static cookie")
+}
+
+/// `POST /staff/auth/login`: username + password, Staff purpose.
+async fn login(
+    State(state): State<AppState>,
+    request: axum::extract::Request,
+) -> Result<Response, ApiError> {
+    let client = staff_client(&state)?;
+    let (parts, body) = request.into_parts();
+    refuse_presented_bearer(&parts)?;
+    admit(&state, &parts, &STAFF_LOGIN).await?;
+    let previous = single_cookie(&parts.headers, STAFF_SESSION_COOKIE).map(str::to_string);
+    let request: LoginRequest = json(parts, body).await?;
+    let session = match client
+        .login_password_for(
+            request.username.trim(),
+            &request.password,
+            SessionPurpose::Staff,
+        )
+        .await
+    {
+        Ok(PasswordLoginOutcome::Authenticated(session)) => session,
+        Ok(PasswordLoginOutcome::InvalidCredentials) => return Err(ApiError::InvalidCredentials),
+        Ok(PasswordLoginOutcome::AccountDisabled) => return Err(ApiError::AccountDisabled),
+        Err(PasswordLoginError::InvalidUsername | PasswordLoginError::InvalidPassword) => {
+            return Err(ApiError::InvalidCredentials);
+        }
+        Err(PasswordLoginError::RateLimited) => {
+            return Err(ApiError::RateLimited {
+                retry_after_seconds: None,
+            });
+        }
+        Err(PasswordLoginError::Call(error)) => return Err(unavailable(error)),
+    };
+    establish(&state, client, session, previous, false).await
+}
+
+/// `POST /staff/auth/sign-in/challenges`: Identity mails a code (same operation as Product);
+/// the handle goes into the Staff host's own challenge cookie.
+async fn start_sign_in(
+    State(state): State<AppState>,
+    request: axum::extract::Request,
+) -> Result<Response, ApiError> {
+    let client = staff_client(&state)?;
+    let (parts, body) = request.into_parts();
+    refuse_presented_bearer(&parts)?;
+    admit(&state, &parts, &STAFF_CHALLENGE).await?;
+    let request: StartSignInRequest = json(parts, body).await?;
+    let challenge = match client.start_sign_in(request.email.trim()).await {
+        Ok(challenge) => challenge,
+        Err(StartError::InvalidEmail) => {
+            return Err(ApiError::Validation {
+                field: "email",
+                message: "email must be a mailbox address".into(),
+            });
+        }
+        Err(StartError::RateLimited) => {
+            return Err(ApiError::RateLimited {
+                retry_after_seconds: None,
+            });
+        }
+        Err(StartError::Call(error)) => return Err(unavailable(error)),
+    };
+    let set = cookie(
+        STAFF_CHALLENGE_COOKIE,
+        &challenge.handle,
+        "Strict",
+        seconds_until(challenge.expires_at),
+    )
+    .ok_or(ApiError::DependencyUnavailable)?;
+    Ok((
+        StatusCode::ACCEPTED,
+        [(header::SET_COOKIE, set)],
+        Json(ChallengeSent {
+            expires_at: challenge.expires_at,
+        }),
+    )
+        .into_response())
+}
+
+/// `POST /staff/auth/sign-in/complete`: the code for the Staff challenge, Staff purpose. An
+/// address without an account gets no account and no session.
+async fn complete_sign_in(
+    State(state): State<AppState>,
+    request: axum::extract::Request,
+) -> Result<Response, ApiError> {
+    let client = staff_client(&state)?;
+    let (parts, body) = request.into_parts();
+    refuse_presented_bearer(&parts)?;
+    admit(&state, &parts, &STAFF_COMPLETE).await?;
+    let previous = single_cookie(&parts.headers, STAFF_SESSION_COOKIE).map(str::to_string);
+    let handle = single_cookie(&parts.headers, STAFF_CHALLENGE_COOKIE).map(str::to_string);
+    let request: CompleteSignInRequest = json(parts, body).await?;
+    let code: String = request
+        .code
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect();
+    if code.len() != 6 || !code.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(ApiError::Validation {
+            field: "code",
+            message: "code must be the six digits from the email".into(),
+        });
+    }
+    let cleared = |error: ApiError| {
+        let mut response = error.into_response();
+        response
+            .headers_mut()
+            .append(header::SET_COOKIE, clear_staff(STAFF_CHALLENGE_COOKIE));
+        response
+    };
+    let Some(handle) = handle else {
+        return Ok(cleared(ApiError::ChallengeClosed));
+    };
+    let session = match client
+        .complete_sign_in_for(&handle, &code, SessionPurpose::Staff)
+        .await
+    {
+        Ok(SignIn::Authenticated(session)) => session,
+        Ok(SignIn::Refused(ChallengeRefusal::InvalidCode)) => return Err(ApiError::CodeRejected),
+        Ok(SignIn::Refused(ChallengeRefusal::ChallengeClosed)) => {
+            return Ok(cleared(ApiError::ChallengeClosed));
+        }
+        Ok(SignIn::Refused(ChallengeRefusal::AccountDisabled)) => {
+            return Ok(cleared(ApiError::AccountDisabled));
+        }
+        Ok(SignIn::Refused(ChallengeRefusal::NoAccount)) => {
+            return Ok(cleared(ApiError::StaffIneligible));
+        }
+        Err(error) => return Err(unavailable(error)),
+    };
+    establish(&state, client, session, previous, true).await
+}
+
+/// Delivers a fresh Staff session only to an account that may administer now; otherwise the
+/// session is revoked before anything leaves the server. A replaced Staff session is revoked
+/// after the new one is delivered.
+async fn establish(
+    state: &AppState,
+    client: &IdentityClient,
+    session: IssuedSession,
+    previous: Option<String>,
+    clear_challenge: bool,
+) -> Result<Response, ApiError> {
+    let revoke = || async {
+        if client.revoke(&session.credential).await.is_err() {
+            tracing::warn!("could not revoke an undelivered staff session; it expires on its own");
+        }
+    };
+    let Some(subject) = SubjectKey::new(&session.authority, &session.subject) else {
+        revoke().await;
+        return Err(ApiError::DependencyUnavailable);
+    };
+    let refused = |error: ApiError| {
+        let mut response = error.into_response();
+        if clear_challenge {
+            response
+                .headers_mut()
+                .append(header::SET_COOKIE, clear_staff(STAFF_CHALLENGE_COOKIE));
+        }
+        response
+    };
+    let admin = match admit_subject(state, subject).await {
+        Ok(Admission::Admin(admin)) => admin,
+        Ok(Admission::Ineligible | Admission::Anonymous) => {
+            revoke().await;
+            tracing::info!("staff sign-in refused: not an active platform admin");
+            return Ok(refused(ApiError::StaffIneligible));
+        }
+        Err(error) => {
+            revoke().await;
+            return Err(error);
+        }
+    };
+    let projection = match projection(state, admin).await {
+        Ok(projection) => projection,
+        Err(error) => {
+            revoke().await;
+            return Err(error);
+        }
+    };
+    let Some(set) = staff_cookie(&session.credential, seconds_until(session.expires_at)) else {
+        revoke().await;
+        return Err(ApiError::DependencyUnavailable);
+    };
+    tracing::info!(principal = %admin.principal, "staff session issued");
+    let mut response = Json(projection).into_response();
+    let headers = response.headers_mut();
+    headers.append(header::SET_COOKIE, set);
+    if clear_challenge {
+        headers.append(header::SET_COOKIE, clear_staff(STAFF_CHALLENGE_COOKIE));
+    }
+    if let Some(previous) = previous.filter(|previous| *previous != session.credential)
+        && client.revoke(&previous).await.is_err()
+    {
+        tracing::warn!("could not revoke the staff session replaced by a new sign-in");
+    }
+    Ok(response)
+}
+
+/// `DELETE /staff/auth/session`: logs out the Staff session only. During an outage the cookie
+/// stays so the person can retry; the session authorizes nothing it cannot verify meanwhile.
+async fn sign_out(
+    State(state): State<AppState>,
+    request: axum::extract::Request,
+) -> Result<Response, ApiError> {
+    let (parts, _) = request.into_parts();
+    match presented_staff_credential(&parts) {
+        StaffPresented::Ambiguous => return Err(ambiguous()),
+        StaffPresented::None => {}
+        StaffPresented::Cookie(credential) => {
+            if let Some(staff) = state.staff.as_ref() {
+                match staff.client.revoke(credential).await {
+                    Ok(_) | Err(CallError::NoAuthority) => {}
+                    Err(error) => return Err(unavailable(error)),
+                }
+            }
+        }
+    }
+    let mut response = StatusCode::NO_CONTENT.into_response();
+    response
+        .headers_mut()
+        .append(header::SET_COOKIE, clear_staff(STAFF_SESSION_COOKIE));
+    Ok(response)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use serde_json::Value;
+
+    use super::*;
+
+    fn fixture(name: &str) -> Value {
+        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("contracts/http/v1/fixtures")
+            .join(name);
+        serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn staff_shapes_and_errors_match_their_fixtures() {
+        for (name, value) in [
+            (
+                "staff.session.anonymous.json",
+                StaffSession {
+                    state: StaffSessionKind::Anonymous,
+                    staff: None,
+                },
+            ),
+            (
+                "staff.session.ineligible.json",
+                StaffSession {
+                    state: StaffSessionKind::Ineligible,
+                    staff: None,
+                },
+            ),
+            (
+                "staff.session.active.json",
+                StaffSession {
+                    state: StaffSessionKind::Active,
+                    staff: Some(StaffAccount {
+                        principal_id: "22222222-2222-4222-8222-222222222222".into(),
+                        display_name: "Quản trị viên mẫu".into(),
+                    }),
+                },
+            ),
+        ] {
+            assert_eq!(
+                serde_json::to_value(&value).unwrap(),
+                fixture(name),
+                "{name}"
+            );
+            assert_eq!(
+                serde_json::from_value::<StaffSession>(fixture(name)).unwrap(),
+                value
+            );
+        }
+        let error = ApiError::StaffIneligible;
+        assert_eq!(error.status(), StatusCode::FORBIDDEN);
+        assert_eq!(
+            serde_json::to_value(error.envelope()).unwrap(),
+            fixture("error.staff_ineligible.json")
+        );
+        // Staff sign-in takes the Product request bodies, which reject any extra claim.
+        let _: LoginRequest = serde_json::from_value(fixture("auth.login.request.json")).unwrap();
+        let mut raw = fixture("auth.login.request.json");
+        raw["purpose"] = "staff".into();
+        assert!(serde_json::from_value::<LoginRequest>(raw).is_err());
+    }
+
+    #[test]
+    fn staff_cookies_are_strict_and_host_prefixed() {
+        assert_eq!(
+            staff_cookie("vink_t1_x", 60).unwrap(),
+            "__Host-vink_staff_session=vink_t1_x; Path=/; Secure; HttpOnly; SameSite=Strict; \
+             Max-Age=60"
+        );
+        assert_eq!(
+            clear_staff(STAFF_CHALLENGE_COOKIE),
+            "__Host-vink_staff_sign_in=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0"
+        );
+    }
+}

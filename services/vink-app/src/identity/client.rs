@@ -36,6 +36,43 @@ const MAX_USERNAME_FIELD_BYTES: usize = 64;
 const MAX_PASSWORD_FIELD_BYTES: usize = 4096;
 const MAX_RESPONSE_BYTES: usize = 16 * 1024;
 
+/// The surface a session is issued for and verified at (#744): the App's own copy of the
+/// contract's `purpose`. `Product` requests keep the pre-#744 wire byte for byte (no field);
+/// `Staff` requests name the purpose and require Identity to confirm it in the answer, so a
+/// verifier that cannot distinguish purposes never yields a Staff subject.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SessionPurpose {
+    Product,
+    Staff,
+}
+
+impl SessionPurpose {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Product => "product",
+            Self::Staff => "staff",
+        }
+    }
+
+    /// Whether an answer's `purpose` confirms this purpose. A Product answer from an Identity
+    /// written before purposes has none; a Staff answer must state `staff`.
+    fn confirmed_by(self, echoed: Option<&str>) -> bool {
+        match (self, echoed) {
+            (Self::Product, None) => true,
+            (purpose, Some(echoed)) => echoed == purpose.as_str(),
+            (Self::Staff, None) => false,
+        }
+    }
+
+    /// The request body: `purpose` only when it is not Product.
+    fn body(self, mut value: serde_json::Value) -> serde_json::Value {
+        if self == Self::Staff {
+            value["purpose"] = serde_json::Value::from(self.as_str());
+        }
+        value
+    }
+}
+
 /// What the Identity service decided about a presented credential.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Verification {
@@ -67,6 +104,9 @@ pub enum Failure {
     DependencyUnavailable,
     UnexpectedStatus,
     MalformedResponse,
+    /// The answer did not confirm the purpose asked for (#744): an Identity that cannot
+    /// distinguish purposes, or a contract violation. Nothing is granted.
+    PurposeUnconfirmed,
 }
 
 impl Failure {
@@ -80,6 +120,7 @@ impl Failure {
             Failure::DependencyUnavailable => "dependency_unavailable",
             Failure::UnexpectedStatus => "unexpected_status",
             Failure::MalformedResponse => "malformed_response",
+            Failure::PurposeUnconfirmed => "purpose_unconfirmed",
         }
     }
 }
@@ -159,6 +200,8 @@ pub enum ChallengeRefusal {
     /// Expired, used, out of attempts or unknown: request a new code.
     ChallengeClosed,
     AccountDisabled,
+    /// Staff sign-in only (#744): the proven address has no account; none is created.
+    NoAccount,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -222,8 +265,17 @@ enum WireVerification {
         subject: WireSubject,
         #[allow(dead_code)]
         authenticated_at: String,
+        #[serde(default)]
+        session: Option<WireSessionFacts>,
     },
     Rejected,
+}
+
+/// The part of `session` this consumer reads: only the purpose (#744).
+#[derive(Debug, Deserialize)]
+struct WireSessionFacts {
+    #[serde(default)]
+    purpose: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -280,6 +332,8 @@ struct WireIssuedSession {
     credential: String,
     #[serde(with = "time::serde::rfc3339")]
     expires_at: OffsetDateTime,
+    #[serde(default)]
+    purpose: Option<String>,
 }
 
 impl std::fmt::Debug for WireIssuedSession {
@@ -342,16 +396,34 @@ impl IdentityClient {
         }
     }
 
-    /// `POST /identity/v1/verify-credential`. The credential is sent once and never logged.
+    /// `POST /identity/v1/verify-credential` for a Product session. The credential is sent once
+    /// and never logged.
     pub async fn verify(&self, credential: &str) -> Result<Verification, CallError> {
-        let body = serde_json::to_vec(&serde_json::json!({ "credential": credential }))
-            .map_err(|_| CallError::Unavailable(Failure::Transport))?;
+        self.verify_for(credential, SessionPurpose::Product).await
+    }
+
+    /// [`Self::verify`] at `purpose`'s surface. A credential of another purpose is `Rejected`;
+    /// an answer that does not confirm the purpose is `Unavailable`, never a subject.
+    pub async fn verify_for(
+        &self,
+        credential: &str,
+        purpose: SessionPurpose,
+    ) -> Result<Verification, CallError> {
+        let body =
+            serde_json::to_vec(&purpose.body(serde_json::json!({ "credential": credential })))
+                .map_err(|_| CallError::Unavailable(Failure::Transport))?;
         let (status, bytes) = self
             .call(Method::POST, "/identity/v1/verify-credential", body)
             .await?;
         match status {
             StatusCode::OK => match serde_json::from_slice::<WireVerification>(&bytes) {
-                Ok(WireVerification::Authenticated { subject, .. }) => {
+                Ok(WireVerification::Authenticated {
+                    subject, session, ..
+                }) => {
+                    let echoed = session.as_ref().and_then(|facts| facts.purpose.as_deref());
+                    if !purpose.confirmed_by(echoed) {
+                        return Err(CallError::Unavailable(Failure::PurposeUnconfirmed));
+                    }
                     Ok(Verification::Authenticated {
                         authority: subject.authority,
                         subject: subject.id,
@@ -400,10 +472,25 @@ impl IdentityClient {
         }
     }
 
-    /// `POST /identity/v1/sign-in/complete`. A refusal is an answer, not an outage.
+    /// `POST /identity/v1/sign-in/complete` for a Product session. A refusal is an answer, not
+    /// an outage.
     pub async fn complete_sign_in(&self, handle: &str, code: &str) -> Result<SignIn, CallError> {
-        let body = serde_json::to_vec(&serde_json::json!({ "challenge": handle, "code": code }))
-            .map_err(|_| CallError::Unavailable(Failure::Transport))?;
+        self.complete_sign_in_for(handle, code, SessionPurpose::Product)
+            .await
+    }
+
+    /// [`Self::complete_sign_in`] issuing a `purpose` session; a Staff one never creates an
+    /// account (`NoAccount`).
+    pub async fn complete_sign_in_for(
+        &self,
+        handle: &str,
+        code: &str,
+        purpose: SessionPurpose,
+    ) -> Result<SignIn, CallError> {
+        let body = serde_json::to_vec(
+            &purpose.body(serde_json::json!({ "challenge": handle, "code": code })),
+        )
+        .map_err(|_| CallError::Unavailable(Failure::Transport))?;
         let (status, bytes) = self
             .call_within(
                 self.write_timeout,
@@ -417,18 +504,14 @@ impl IdentityClient {
         }
         let malformed = CallError::Unavailable(Failure::MalformedResponse);
         match serde_json::from_slice::<WireSignIn>(&bytes).map_err(|_| malformed)? {
-            WireSignIn::Authenticated { subject, session } => {
-                Ok(SignIn::Authenticated(IssuedSession {
-                    authority: subject.authority,
-                    subject: subject.id,
-                    credential: session.credential,
-                    expires_at: session.expires_at,
-                }))
-            }
+            WireSignIn::Authenticated { subject, session } => Ok(SignIn::Authenticated(
+                self.accept_issued(purpose, subject, session).await?,
+            )),
             WireSignIn::Rejected { reason } => Ok(SignIn::Refused(match reason.as_str() {
                 "invalid_code" => ChallengeRefusal::InvalidCode,
                 "challenge_closed" => ChallengeRefusal::ChallengeClosed,
                 "account_disabled" => ChallengeRefusal::AccountDisabled,
+                "no_account" if purpose == SessionPurpose::Staff => ChallengeRefusal::NoAccount,
                 // An unknown reason is outside the contract: nothing is decided.
                 _ => return Err(malformed),
             })),
@@ -497,11 +580,22 @@ impl IdentityClient {
         }
     }
 
-    /// `POST /identity/v1/password/sign-in`.
+    /// `POST /identity/v1/password/sign-in` for a Product session.
     pub async fn login_password(
         &self,
         username: &str,
         password: &str,
+    ) -> Result<PasswordLoginOutcome, PasswordLoginError> {
+        self.login_password_for(username, password, SessionPurpose::Product)
+            .await
+    }
+
+    /// [`Self::login_password`] issuing a `purpose` session.
+    pub async fn login_password_for(
+        &self,
+        username: &str,
+        password: &str,
+        purpose: SessionPurpose,
     ) -> Result<PasswordLoginOutcome, PasswordLoginError> {
         if !fits_wire_field(username, MAX_USERNAME_FIELD_BYTES) {
             return Err(PasswordLoginError::InvalidUsername);
@@ -509,10 +603,10 @@ impl IdentityClient {
         if !fits_wire_field(password, MAX_PASSWORD_FIELD_BYTES) {
             return Err(PasswordLoginError::InvalidPassword);
         }
-        let body = serde_json::to_vec(&serde_json::json!({
+        let body = serde_json::to_vec(&purpose.body(serde_json::json!({
             "username": username,
             "password": password,
-        }))
+        })))
         .map_err(|_| PasswordLoginError::Call(CallError::Unavailable(Failure::Transport)))?;
         let (status, bytes) = self
             .call_within(
@@ -529,12 +623,11 @@ impl IdentityClient {
                     PasswordLoginError::Call(CallError::Unavailable(Failure::MalformedResponse));
                 match serde_json::from_slice::<WirePasswordSignIn>(&bytes).map_err(|_| malformed)? {
                     WirePasswordSignIn::Authenticated { subject, session } => {
-                        Ok(PasswordLoginOutcome::Authenticated(IssuedSession {
-                            authority: subject.authority,
-                            subject: subject.id,
-                            credential: session.credential,
-                            expires_at: session.expires_at,
-                        }))
+                        Ok(PasswordLoginOutcome::Authenticated(
+                            self.accept_issued(purpose, subject, session)
+                                .await
+                                .map_err(PasswordLoginError::Call)?,
+                        ))
                     }
                     WirePasswordSignIn::Rejected { reason } => match reason.as_str() {
                         "invalid_credentials" => Ok(PasswordLoginOutcome::InvalidCredentials),
@@ -570,6 +663,30 @@ impl IdentityClient {
         }
     }
 
+    /// A session issued just now, kept only if the answer confirms the purpose asked for.
+    /// Otherwise it is revoked at once (best effort: it never left the server) and nothing is
+    /// granted, so an Identity that cannot tell purposes apart issues no usable Staff session.
+    async fn accept_issued(
+        &self,
+        purpose: SessionPurpose,
+        subject: WireSubject,
+        session: WireIssuedSession,
+    ) -> Result<IssuedSession, CallError> {
+        if !purpose.confirmed_by(session.purpose.as_deref()) {
+            if self.revoke(&session.credential).await.is_err() {
+                tracing::warn!("could not revoke a session whose purpose was not confirmed");
+            }
+            return Err(CallError::Unavailable(Failure::PurposeUnconfirmed));
+        }
+        Ok(IssuedSession {
+            authority: subject.authority,
+            subject: subject.id,
+            credential: session.credential,
+            expires_at: session.expires_at,
+        })
+    }
+
+    /// Logout of exactly the session the credential names (any purpose).
     pub async fn revoke(&self, credential: &str) -> Result<bool, CallError> {
         let body = serde_json::to_vec(&serde_json::json!({ "credential": credential }))
             .map_err(|_| CallError::Unavailable(Failure::Transport))?;

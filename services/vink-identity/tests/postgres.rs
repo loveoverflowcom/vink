@@ -26,6 +26,8 @@ mod password;
 mod password_cutover;
 #[path = "postgres/registration.rs"]
 mod registration;
+#[path = "postgres/session_purpose.rs"]
+mod session_purpose;
 
 fn app(pool: PgPool, caller: Option<u32>) -> Router {
     router(IdentityState::new(
@@ -70,7 +72,8 @@ async fn serve_is_not_ready_until_identity_migrates_and_migrating_twice_is_a_no_
             20261206000000,
             20261207000000,
             20261208000000,
-            20261209000000
+            20261209000000,
+            20261210000000
         ]
     );
     assert!(migrate(&pool).await.unwrap().applied.is_empty());

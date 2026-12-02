@@ -93,6 +93,9 @@ pub enum ApiError {
     AlreadySignedIn,
     /// The principal is suspended by Vink.
     PrincipalSuspended,
+    /// #744: a valid Staff-purpose session whose account is not, right now, an active platform
+    /// admin (no seat, suspended, deleted, unbound, or only a moderation grant). Says no more.
+    StaffIneligible,
     /// The draft tags moved past `expected_version`; `observed` is what is stored now.
     TagConflict {
         current_version: i64,
@@ -177,6 +180,7 @@ impl ApiError {
             | Self::ModeratorRecused
             | Self::SelfEndorsement
             | Self::CaseForbidden(_)
+            | Self::StaffIneligible
             | Self::EndorsementNotPermitted => StatusCode::FORBIDDEN,
             Self::NotFound => StatusCode::NOT_FOUND,
             Self::VersionConflict { .. }
@@ -386,6 +390,12 @@ impl ApiError {
             Self::AlreadySignedIn => (
                 "already_signed_in",
                 "this browser is already signed in".to_string(),
+                None,
+                None,
+            ),
+            Self::StaffIneligible => (
+                "staff_ineligible",
+                "this account cannot use the staff entrance".to_string(),
                 None,
                 None,
             ),

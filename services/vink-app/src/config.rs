@@ -55,7 +55,24 @@ pub struct Config {
     /// `VINK_PROFILE=local` falls back to a fixed development key; production leaves `None` unless
     /// configured so missing secrets fail closed on view intake.
     pub work_view_digest_key: Option<ViewDigestKey>,
+    /// `VINK_STAFF_ORIGIN` (#744): the platform-administration entrance. `None` (the default)
+    /// mounts no Staff route; see [`StaffSettings`].
+    pub staff: Option<StaffSettings>,
     pub log_format: LogFormat,
+}
+
+/// The Staff entrance (#744). Present only when `VINK_STAFF_ORIGIN` names an origin on another
+/// host than `VINK_PUBLIC_ORIGIN` and the Identity process is configured. It grants nothing: each
+/// request still needs a Staff-purpose session and a current admin seat.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StaffSettings {
+    /// The only `Origin` Staff routes accept; the Staff cookie is host-only on it.
+    pub origin: String,
+    /// `VINK_STAFF_SIGN_IN`: whether new Staff sessions may start. Default `enabled` in the local
+    /// profile and `disabled` in production, where origin, MFA/step-up, TTL, bootstrap and edge
+    /// controls still await the owner's decision (#747 Q14). Existing Staff sessions are verified
+    /// and can log out either way.
+    pub sign_in_enabled: bool,
 }
 
 /// Loopback/local development key only. Never used in [`Profile::Production`].
@@ -89,6 +106,7 @@ impl fmt::Debug for Config {
                 "work_view_digest_key",
                 &self.work_view_digest_key.as_ref().map(|_| "<redacted>"),
             )
+            .field("staff", &self.staff)
             .field("log_format", &self.log_format)
             .finish()
     }
@@ -287,6 +305,18 @@ impl Config {
             None => None,
         };
 
+        let staff = staff_settings(
+            value("VINK_STAFF_ORIGIN"),
+            value("VINK_STAFF_SIGN_IN"),
+            StaffContext {
+                profile,
+                public_origin: &public_origin,
+                identity: identity.is_some(),
+                dev_fixture: dev_principal.is_some(),
+            },
+            &mut problems,
+        );
+
         let log_format = log_format(value("VINK_LOG_FORMAT"), &mut problems);
 
         if problems.is_empty() {
@@ -303,6 +333,7 @@ impl Config {
                 reputation_reads,
                 trusted_proxies,
                 work_view_digest_key,
+                staff,
                 log_format,
             })
         } else {
@@ -384,6 +415,77 @@ fn log_format(raw: Option<String>, problems: &mut Vec<String>) -> LogFormat {
             ));
             LogFormat::Text
         }
+    }
+}
+
+struct StaffContext<'a> {
+    profile: Profile,
+    public_origin: &'a str,
+    identity: bool,
+    dev_fixture: bool,
+}
+
+/// `VINK_STAFF_ORIGIN` / `VINK_STAFF_SIGN_IN` (#744). Closed unless an origin is named.
+fn staff_settings(
+    origin: Option<String>,
+    sign_in: Option<String>,
+    context: StaffContext<'_>,
+    problems: &mut Vec<String>,
+) -> Option<StaffSettings> {
+    let Some(raw) = origin else {
+        if sign_in.is_some() {
+            problems.push("VINK_STAFF_SIGN_IN: set without VINK_STAFF_ORIGIN".into());
+        }
+        return None;
+    };
+    let Some(origin) = normalize_origin(&raw) else {
+        problems.push("VINK_STAFF_ORIGIN: expected scheme://host[:port] without a path".into());
+        return None;
+    };
+    if origin_host(&origin) == origin_host(context.public_origin) {
+        problems.push(
+            "VINK_STAFF_ORIGIN: must use another host than VINK_PUBLIC_ORIGIN (cookies are not isolated by port)"
+                .into(),
+        );
+    }
+    if !context.identity {
+        problems.push(
+            "VINK_STAFF_ORIGIN: needs VINK_IDENTITY_SOCKET (Staff sessions are issued by Identity)"
+                .into(),
+        );
+    }
+    if context.dev_fixture {
+        problems.push(
+            "VINK_STAFF_ORIGIN: cannot be combined with VINK_DEV_PRINCIPAL (the local fixture authenticates no Staff session)"
+                .into(),
+        );
+    }
+    let sign_in_enabled = match sign_in.as_deref().map(str::trim) {
+        None => context.profile == Profile::Local,
+        Some("enabled") => true,
+        Some("disabled") => false,
+        Some(other) => {
+            problems.push(format!(
+                "VINK_STAFF_SIGN_IN: expected `enabled` or `disabled`, got `{other}`"
+            ));
+            false
+        }
+    };
+    Some(StaffSettings {
+        origin,
+        sign_in_enabled,
+    })
+}
+
+/// The host of a normalized origin, without scheme or port (cookie scope ignores both).
+fn origin_host(origin: &str) -> &str {
+    let rest = origin
+        .strip_prefix("https://")
+        .or_else(|| origin.strip_prefix("http://"))
+        .unwrap_or(origin);
+    match rest.strip_prefix('[') {
+        Some(v6) => v6.split(']').next().unwrap_or(v6),
+        None => rest.rsplit_once(':').map_or(rest, |(host, _)| host),
     }
 }
 
@@ -598,6 +700,91 @@ mod tests {
         let config = migrate(&[("VINK_MIGRATE_DATABASE_URL", URL)]).unwrap();
         assert_eq!(config.database_url, URL);
         assert!(!format!("{config:?}").contains("secret"));
+    }
+
+    /// #744 AC-03/AC-07: the Staff entrance is closed by default, needs its own host and the
+    /// Identity process, and production starts no Staff session without explicit activation.
+    #[test]
+    fn staff_entrance_is_closed_by_default_and_isolated_by_host() {
+        const SOCKET: (&str, &str) = ("VINK_IDENTITY_SOCKET", "/run/vink-identity/identity.sock");
+        const UID: (&str, &str) = ("VINK_IDENTITY_SERVER_UID", "990");
+        const PUBLIC: (&str, &str) = ("VINK_PUBLIC_ORIGIN", "https://vink.example");
+        let base = [("DATABASE_URL", URL), PUBLIC, SOCKET, UID];
+        assert_eq!(load(&base).unwrap().staff, None);
+        let with = |extra: &[(&'static str, &'static str)]| {
+            let mut env = base.to_vec();
+            env.extend_from_slice(extra);
+            load(&env)
+        };
+        let production = with(&[("VINK_STAFF_ORIGIN", "https://admin.vink.example/")]).unwrap();
+        assert_eq!(
+            production.staff,
+            Some(StaffSettings {
+                origin: "https://admin.vink.example".into(),
+                sign_in_enabled: false,
+            })
+        );
+        assert!(
+            with(&[
+                ("VINK_STAFF_ORIGIN", "https://admin.vink.example"),
+                ("VINK_STAFF_SIGN_IN", "enabled"),
+            ])
+            .unwrap()
+            .staff
+            .unwrap()
+            .sign_in_enabled
+        );
+        let local = load(&[
+            ("DATABASE_URL", URL),
+            ("VINK_PROFILE", "local"),
+            ("VINK_PUBLIC_ORIGIN", "http://127.0.0.1:3000"),
+            ("VINK_STAFF_ORIGIN", "http://localhost:3000"),
+            SOCKET,
+            UID,
+        ])
+        .unwrap();
+        assert!(local.staff.unwrap().sign_in_enabled);
+        for (extra, needle) in [
+            (
+                &[("VINK_STAFF_ORIGIN", "https://vink.example:8443")][..],
+                "another host",
+            ),
+            (
+                &[("VINK_STAFF_ORIGIN", "https://vink.example")][..],
+                "another host",
+            ),
+            (
+                &[("VINK_STAFF_ORIGIN", "admin.vink.example")][..],
+                "VINK_STAFF_ORIGIN: expected",
+            ),
+            (
+                &[("VINK_STAFF_SIGN_IN", "enabled")][..],
+                "VINK_STAFF_SIGN_IN: set without",
+            ),
+            (
+                &[
+                    ("VINK_STAFF_ORIGIN", "https://admin.vink.example"),
+                    ("VINK_STAFF_SIGN_IN", "yes"),
+                ][..],
+                "VINK_STAFF_SIGN_IN: expected",
+            ),
+        ] {
+            let error = with(extra).unwrap_err().to_string();
+            assert!(error.contains(needle), "{extra:?}: {error}");
+        }
+        let error = load(&[
+            ("DATABASE_URL", URL),
+            PUBLIC,
+            ("VINK_STAFF_ORIGIN", "https://admin.vink.example"),
+        ])
+        .unwrap_err()
+        .to_string();
+        assert!(error.contains("needs VINK_IDENTITY_SOCKET"), "{error}");
+        assert_eq!(origin_host("http://[::1]:3000"), "::1");
+        assert_eq!(
+            origin_host("https://admin.vink.example"),
+            "admin.vink.example"
+        );
     }
 
     #[test]

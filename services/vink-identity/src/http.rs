@@ -24,8 +24,9 @@ use crate::contract::{
     EmailChangeChallengeRequest, EmailChangeCompleteRequest, EmailChangeResponse, IssuedSession,
     MAX_BODY_BYTES, MAX_PASSWORD_BODY_BYTES, Operations, RegisterPasswordRejection,
     RegisterPasswordRequest, RegisterPasswordResponse, RevokeSessionRequest, RevokeSessionResponse,
-    SignInChallengeRequest, SignInCompleteRequest, SignInPasswordRejection, SignInPasswordRequest,
-    SignInPasswordResponse, SignInResponse, VerifiedEmail, VerifyCredentialRequest,
+    SessionPurpose, SignInChallengeRequest, SignInCompleteRequest, SignInPasswordRejection,
+    SignInPasswordRequest, SignInPasswordResponse, SignInResponse, VerifiedEmail,
+    VerifyCredentialRequest,
 };
 use crate::delivery;
 use crate::email_code::{ChallengeHandle, Code, EmailAddress};
@@ -324,7 +325,13 @@ async fn verify_credential(State(state): State<IdentityState>, body: Body) -> Re
         Ok(request) => request,
         Err(error) => return error.into_response(),
     };
-    match state.inner.authority.verify(&request.credential).await {
+    let expected = SessionPurpose::expected(request.purpose);
+    match state
+        .inner
+        .authority
+        .verify(&request.credential, expected)
+        .await
+    {
         Ok(answer) => Json(answer).into_response(),
         Err(error) => ContractError::from(error).into_response(),
     }
@@ -344,6 +351,7 @@ fn issued_session(session: &NewSession) -> IssuedSession {
         id: session.session_id.to_string(),
         credential: session.credential.encode(),
         expires_at: session.expires_at,
+        purpose: session.credential.purpose(),
     }
 }
 
@@ -384,11 +392,15 @@ async fn sign_in_complete(
         }));
     };
     Ok(Json(
-        match authority.complete_sign_in(&handle, &code).await? {
+        match authority
+            .complete_sign_in(&handle, &code, SessionPurpose::expected(request.purpose))
+            .await?
+        {
             SignInOutcome::Authenticated(session) => {
                 tracing::info!(
                     session = %session.session_id,
                     subject = %session.account_id,
+                    purpose = session.credential.purpose().as_str(),
                     "session issued"
                 );
                 SignInResponse::Authenticated {
@@ -476,6 +488,10 @@ async fn verified_email(
     body: Body,
 ) -> Result<Json<VerifiedEmail>, ContractError> {
     let request: VerifyCredentialRequest = read_json(body).await?;
+    // The private address belongs to Product account settings, never to a Staff session.
+    if SessionPurpose::expected(request.purpose) != SessionPurpose::Product {
+        return Err(ContractError::CredentialRejected);
+    }
     let email = state
         .inner
         .authority
@@ -554,13 +570,18 @@ async fn sign_in_password(
     match state
         .inner
         .authority
-        .sign_in_password(request.username.expose(), request.password.expose())
+        .sign_in_password(
+            request.username.expose(),
+            request.password.expose(),
+            SessionPurpose::expected(request.purpose),
+        )
         .await?
     {
         Ok(session) => {
             tracing::info!(
                 session = %session.session_id,
                 subject = %session.account_id,
+                purpose = session.credential.purpose().as_str(),
                 "password sign-in authenticated and session issued"
             );
             Ok(Json(SignInPasswordResponse::Authenticated {
@@ -1145,7 +1166,7 @@ mod tests {
             serde_json::json!({"outcome":"rejected","reason":"unknown"})
         );
         // A well-formed credential needs storage: an outage is never "rejected".
-        let credential = crate::email_code::SessionCredential::generate()
+        let credential = crate::email_code::SessionCredential::generate(SessionPurpose::Product)
             .unwrap()
             .encode();
         let (status, answer) = send(
@@ -1158,6 +1179,49 @@ mod tests {
             ["dependency_unavailable", "deadline_exceeded"].contains(&code(&answer)),
             "{answer}"
         );
+        // #744: a credential of another purpose is refused before storage is read, so even an
+        // outage answers `wrong_purpose`, never a fact; an unknown purpose is not the contract.
+        let staff = crate::email_code::SessionCredential::generate(SessionPurpose::Staff)
+            .unwrap()
+            .encode();
+        for body in [
+            format!(r#"{{"credential":"{staff}"}}"#),
+            format!(r#"{{"credential":"{staff}","purpose":"product"}}"#),
+            format!(r#"{{"credential":"{credential}","purpose":"staff"}}"#),
+        ] {
+            let (status, answer) = send(&router, verify(&body)).await;
+            assert_eq!(status, StatusCode::OK, "{answer}");
+            assert_eq!(
+                answer,
+                serde_json::json!({"outcome":"rejected","reason":"wrong_purpose"})
+            );
+        }
+        for purpose in [r#""admin""#, r#""Staff""#, "null", "1", r#"["staff"]"#] {
+            let (status, answer) = send(
+                &router,
+                verify(&format!(
+                    r#"{{"credential":"{staff}","purpose":{purpose}}}"#
+                )),
+            )
+            .await;
+            if purpose == "null" {
+                // `null` is the absent field: Product, and the staff credential is refused.
+                assert_eq!(answer["reason"], "wrong_purpose", "{purpose}");
+                continue;
+            }
+            assert_eq!(status, StatusCode::BAD_REQUEST, "{purpose}");
+            assert_eq!(code(&answer), "malformed_request", "{purpose}");
+        }
+        let (status, answer) = send(
+            &router,
+            post(
+                "/identity/v1/email/verified",
+                &format!(r#"{{"credential":"{credential}","purpose":"staff"}}"#),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{answer}");
+        assert_eq!(code(&answer), "credential_rejected");
         // Nothing reached the outbox.
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
         std::fs::remove_dir_all(&dir).unwrap();
@@ -1197,6 +1261,7 @@ mod tests {
                         id: "018f3c2e-0000-7000-8000-00000000b001".into(),
                         credential,
                         expires_at: datetime!(2026-12-07 10:01:00 UTC),
+                        purpose: SessionPurpose::Product,
                     },
                 })
                 .unwrap(),
@@ -1216,6 +1281,7 @@ mod tests {
                     session: Some(SessionFacts {
                         id: "018f3c2e-0000-7000-8000-00000000b001".into(),
                         expires_at: datetime!(2026-12-07 10:01:00 UTC),
+                        purpose: Some(SessionPurpose::Product),
                     }),
                 })
                 .unwrap(),
@@ -1267,6 +1333,121 @@ mod tests {
         assert!(!format!("{issued:?}").contains("FIXTURE"));
     }
 
+    /// #744: purpose on the wire. The request fields are optional (absent = `product`) and
+    /// strict; every issued or verified session states its purpose.
+    #[test]
+    fn session_purpose_shapes_match_their_fixtures() {
+        use crate::contract::*;
+        use time::macros::datetime;
+        let subject = Subject {
+            authority: "vink-identity".into(),
+            id: "018f3c2e-0000-7000-8000-00000000a001".into(),
+        };
+        let credential =
+            fixture("password.sign_in.authenticated.staff.json")["session"]["credential"]
+                .as_str()
+                .unwrap()
+                .to_string();
+        assert!(credential.starts_with("vink_t1_"));
+        let shapes: [(&str, Value); 5] = [
+            (
+                "verify.authenticated.staff.json",
+                serde_json::to_value(VerifyCredentialResponse::Authenticated {
+                    subject: subject.clone(),
+                    authenticated_at: datetime!(2026-12-02 09:00:00 UTC),
+                    session: Some(SessionFacts {
+                        id: "018f3c2e-0000-7000-8000-00000000b002".into(),
+                        expires_at: datetime!(2027-01-01 09:00:00 UTC),
+                        purpose: Some(SessionPurpose::Staff),
+                    }),
+                })
+                .unwrap(),
+            ),
+            (
+                "verify.rejected.wrong_purpose.json",
+                serde_json::to_value(VerifyCredentialResponse::Rejected {
+                    reason: Some(CredentialRejection::WrongPurpose),
+                })
+                .unwrap(),
+            ),
+            (
+                "password.sign_in.authenticated.staff.json",
+                serde_json::to_value(SignInPasswordResponse::Authenticated {
+                    subject: subject.clone(),
+                    authenticated_at: datetime!(2026-12-02 09:00:00 UTC),
+                    session: IssuedSession {
+                        id: "018f3c2e-0000-7000-8000-00000000b002".into(),
+                        credential: credential.clone(),
+                        expires_at: datetime!(2027-01-01 09:00:00 UTC),
+                        purpose: SessionPurpose::Staff,
+                    },
+                })
+                .unwrap(),
+            ),
+            (
+                "sign_in.authenticated.staff.json",
+                serde_json::to_value(SignInResponse::Authenticated {
+                    subject,
+                    authenticated_at: datetime!(2026-12-02 09:00:00 UTC),
+                    session: IssuedSession {
+                        id: "018f3c2e-0000-7000-8000-00000000b002".into(),
+                        credential,
+                        expires_at: datetime!(2027-01-01 09:00:00 UTC),
+                        purpose: SessionPurpose::Staff,
+                    },
+                })
+                .unwrap(),
+            ),
+            (
+                "sign_in.rejected.no_account.json",
+                serde_json::to_value(SignInResponse::Rejected {
+                    reason: ChallengeRejection::NoAccount,
+                })
+                .unwrap(),
+            ),
+        ];
+        for (name, value) in shapes {
+            assert_eq!(value, fixture(name), "{name}");
+        }
+        let verify: VerifyCredentialRequest =
+            serde_json::from_value(fixture("verify.request.staff.json")).unwrap();
+        assert_eq!(verify.purpose, Some(SessionPurpose::Staff));
+        let legacy: VerifyCredentialRequest =
+            serde_json::from_value(fixture("verify.request.json")).unwrap();
+        assert_eq!(
+            SessionPurpose::expected(legacy.purpose),
+            SessionPurpose::Product
+        );
+        let password: SignInPasswordRequest =
+            serde_json::from_value(fixture("password.sign_in.request.staff.json")).unwrap();
+        assert_eq!(password.purpose, Some(SessionPurpose::Staff));
+        let code: SignInCompleteRequest =
+            serde_json::from_value(fixture("sign_in.complete.request.staff.json")).unwrap();
+        assert_eq!(code.purpose, Some(SessionPurpose::Staff));
+        // Registration names no purpose: a Staff account is never self-registered.
+        let mut register = fixture("password.register.request.json");
+        register["purpose"] = "staff".into();
+        assert!(serde_json::from_value::<RegisterPasswordRequest>(register).is_err());
+        for name in [
+            "verify.request.staff.json",
+            "password.sign_in.request.staff.json",
+            "sign_in.complete.request.staff.json",
+        ] {
+            let mut raw = fixture(name);
+            raw["purpose"] = "admin".into();
+            let decodes = match name {
+                "verify.request.staff.json" => {
+                    serde_json::from_value::<VerifyCredentialRequest>(raw).is_ok()
+                }
+                "password.sign_in.request.staff.json" => {
+                    serde_json::from_value::<SignInPasswordRequest>(raw).is_ok()
+                }
+                _ => serde_json::from_value::<SignInCompleteRequest>(raw).is_ok(),
+            };
+            assert!(!decodes, "{name} accepted an unknown purpose");
+        }
+    }
+
     #[test]
     fn password_shapes_match_their_fixtures() {
         use crate::contract::*;
@@ -1290,6 +1471,7 @@ mod tests {
                         id: "018f3c2e-0000-7000-8000-00000000b001".into(),
                         credential: credential.clone(),
                         expires_at: datetime!(2026-12-13 10:00:00 UTC),
+                        purpose: SessionPurpose::Product,
                     },
                 })
                 .unwrap(),
@@ -1310,6 +1492,7 @@ mod tests {
                         id: "018f3c2e-0000-7000-8000-00000000b001".into(),
                         credential,
                         expires_at: datetime!(2026-12-13 10:00:00 UTC),
+                        purpose: SessionPurpose::Product,
                     },
                 })
                 .unwrap(),

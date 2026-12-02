@@ -34,7 +34,7 @@ use vink_app::domain::discussion::moderation::GrantNote;
 use vink_app::domain::ids::CommentId;
 use vink_app::domain::ids::PrincipalId;
 use vink_app::domain::principal::SuspensionReason;
-use vink_app::http::{AppState, router};
+use vink_app::http::{AppState, StaffEntrance, router};
 use vink_app::persistence::{self, PgStore, lazy_pool};
 use vink_app::{dev_seed, identity, runtime};
 
@@ -371,7 +371,8 @@ fn parse_principal(args: &[String]) -> Result<PrincipalCommand, String> {
 }
 
 enum Loaded {
-    App(Config),
+    // Boxed: the App configuration is much larger than the migration one.
+    App(Box<Config>),
     Migrate(MigrateConfig),
 }
 
@@ -539,7 +540,7 @@ fn main() -> ExitCode {
     }
     let loaded = match command.as_str() {
         "migrate" => MigrateConfig::from_env().map(Loaded::Migrate),
-        _ => Config::from_env().map(Loaded::App),
+        _ => Config::from_env().map(|config| Loaded::App(Box::new(config))),
     };
     let loaded = match loaded {
         Ok(loaded) => loaded,
@@ -591,7 +592,7 @@ fn main() -> ExitCode {
             Loaded::App(config) if let Some(operation) = recovery_command => {
                 recovery(&config, operation).await
             }
-            Loaded::App(config) => serve(config, command == "serve-api").await,
+            Loaded::App(config) => serve(*config, command == "serve-api").await,
         }
     });
     match result {
@@ -1440,6 +1441,15 @@ async fn serve(config: Config, api_only: bool) -> Result<(), Failure> {
     }))
     .with_sign_in(identity::sign_in_client(&config))
     .with_sign_in_enabled(config.sign_in_enabled)
+    .with_staff(
+        config
+            .staff
+            .as_ref()
+            .zip(identity::sign_in_client(&config))
+            .map(|(staff, client)| {
+                StaffEntrance::new(&staff.origin, client, staff.sign_in_enabled)
+            }),
+    )
     .with_reputation_reads(config.reputation_reads)
     .with_following_feed_enabled(config.following_feed_enabled)
     .with_trusted_proxies(config.trusted_proxies.clone())

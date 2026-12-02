@@ -46,16 +46,16 @@ nhận `account_id`. [Vòng đời](../../../../../docs/domains/accounts/account
 | Request | Success | Errors |
 | --- | --- | --- |
 | `GET /identity/v1/capabilities` | `200` [not configured](fixtures/capabilities.not_configured.json), [email-code](fixtures/capabilities.email_code.json), [password](fixtures/capabilities.password.json) or [both](fixtures/capabilities.native.json) | `401` |
-| `POST /identity/v1/verify-credential` with [verify.request.json](fixtures/verify.request.json) | `200` [authenticated](fixtures/verify.authenticated.json) or [rejected](fixtures/verify.rejected.json); email-code adds [session facts](fixtures/verify.authenticated.session.json) or a [reason](fixtures/verify.rejected.revoked.json) | `401`, `400`, `413`, `501`, `503` |
+| `POST /identity/v1/verify-credential` with [verify.request.json](fixtures/verify.request.json) | `200` [authenticated](fixtures/verify.authenticated.json) or [rejected](fixtures/verify.rejected.json); email-code adds [session facts](fixtures/verify.authenticated.session.json) or a [reason](fixtures/verify.rejected.revoked.json); [staff request](fixtures/verify.request.staff.json) → [staff facts](fixtures/verify.authenticated.staff.json) or [wrong purpose](fixtures/verify.rejected.wrong_purpose.json) | `401`, `400`, `413`, `501`, `503` |
 | `POST /identity/v1/sign-in/challenges` with [request](fixtures/sign_in.challenge.request.json) | `202` [challenge.issued.json](fixtures/challenge.issued.json) | `401`, `400`, `413`, `422 invalid_email`, `429 rate_limited`, `501`, `503` |
-| `POST /identity/v1/sign-in/complete` with [request](fixtures/sign_in.complete.request.json) | `200` [authenticated](fixtures/sign_in.authenticated.json) or [rejected](fixtures/sign_in.rejected.json) | `401`, `400`, `413`, `501`, `503` |
+| `POST /identity/v1/sign-in/complete` with [request](fixtures/sign_in.complete.request.json) | `200` [authenticated](fixtures/sign_in.authenticated.json) or [rejected](fixtures/sign_in.rejected.json); [staff request](fixtures/sign_in.complete.request.staff.json) → [staff session](fixtures/sign_in.authenticated.staff.json) or [no account](fixtures/sign_in.rejected.no_account.json) | `401`, `400`, `413`, `501`, `503` |
 | `POST /identity/v1/sessions/revoke` with [request](fixtures/session.revoke.request.json) | `200` [session.revoked.json](fixtures/session.revoked.json) | `401`, `400`, `413`, `501`, `503` |
 | `POST /identity/v1/email-change/challenges` with [request](fixtures/email_change.challenge.request.json) | `202` [challenge.issued.json](fixtures/challenge.issued.json) | as sign-in, plus `403 credential_rejected`, `409 address_unavailable` |
 | `POST /identity/v1/email-change/complete` with [request](fixtures/email_change.complete.request.json) | `200` [changed](fixtures/email_change.changed.json) or [rejected](fixtures/email_change.rejected.json) | `401`, `400`, `413`, `403 credential_rejected`, `501`, `503` |
 | `POST /identity/v1/password/register/challenges` with `{email}` | `202` [challenge issued](fixtures/challenge.issued.json) | `401`, `422 invalid_email`, `429`, `501`, `503` |
 | `POST /identity/v1/password/register` with [request](fixtures/password.register.request.json) | `200` [authenticated](fixtures/password.register.authenticated.json) or [rejected](fixtures/password.register.rejected.username_taken.json) | `401`, `400`, `413`, `422 invalid_username`, `422 invalid_password`, `429 rate_limited`, `501`, `503` |
 | `POST /identity/v1/email/verified` with `{credential}` | `200 {session_id, verified_email}` for the current session | `403`, `501`, `503` |
-| `POST /identity/v1/password/sign-in` with [request](fixtures/password.sign_in.request.json) | `200` [authenticated](fixtures/password.sign_in.authenticated.json) or [rejected](fixtures/password.sign_in.rejected.invalid_credentials.json) | `401`, `400`, `413`, `429 rate_limited`, `501`, `503` |
+| `POST /identity/v1/password/sign-in` with [request](fixtures/password.sign_in.request.json) | `200` [authenticated](fixtures/password.sign_in.authenticated.json) or [rejected](fixtures/password.sign_in.rejected.invalid_credentials.json); [staff request](fixtures/password.sign_in.request.staff.json) → [staff session](fixtures/password.sign_in.authenticated.staff.json) | `401`, `400`, `413`, `429 rate_limited`, `501`, `503` |
 
 The email-code operations require email-code. Password sign-in requires password. Password registration requires both methods. The challenge uses the distinct `register_password` purpose. The commit verifies the handle, code and canonical address together, then creates the subject, email, password and session atomically. An occupied address closes this attempt without changing its owner. Wrong codes consume an attempt. A username collision rolls back without spending valid proof.
 
@@ -67,7 +67,7 @@ supply `subject` or any other claim.
 that authority; never an email or pen name) and `authenticated_at` (RFC 3339, UTC: when the person
 proved control of the mailbox). It grants no Vink permission: mapping a subject to a Vink principal,
 suspension and every role belong to the App. `rejected` means the authority checked the credential
-and does not accept it; the optional `reason` (`unknown`, `expired`, `revoked`, `account_disabled`)
+and does not accept it; the optional `reason` (`unknown`, `expired`, `revoked`, `account_disabled`, `wrong_purpose`)
 is informational and every value means "no authenticated subject".
 
 ### Email-code authority (spike)
@@ -107,6 +107,29 @@ is informational and every value means "no authenticated subject".
   precedes the 10–128 code point check and Argon2id hash. Sign-in also verifies the original
   10–128 byte form for existing hashes written before normalization was introduced.
 
+### Session purpose (#744)
+
+Every session has an immutable `purpose`, fixed at issuance: `product` (the default) or `staff`
+(platform administration). [Phiên Product và Staff](../../../../../docs/domains/accounts/staff-session.md)
+owns the policy; this section is the wire.
+
+- `verify-credential`, `sign-in/complete` and `password/sign-in` accept an optional `purpose`.
+  Absent or `null` means `product`, so every pre-#744 caller keeps its meaning. Any other value is
+  `400 malformed_request`. The provider never infers a purpose from the caller.
+- Issued sessions and email-code verification echo `session.purpose`. A caller that asked for
+  `staff` must require the echo `staff`; a provider that does not echo it predates #744 and must be
+  treated as unavailable, never as a Product answer.
+- `verify-credential` with a credential of the other purpose is `rejected` with
+  `reason: wrong_purpose`. Product credentials are `vink_s1_…`, Staff credentials `vink_t1_…`, and
+  each purpose hashes with its own domain, so a pre-#744 verifier cannot accept a Staff credential
+  even after a data restore.
+- Staff email-code completion never provisions an account: an address without one is `rejected`
+  with `reason: no_account` (the code is spent; `challenges` still reveals nothing).
+- `email/verified`, email change and registration are Product-only.
+- Account-wide revocations (disable, password reset, email change) close sessions of both purposes.
+  `vink-identity sessions revoke staff` (operator, no contract operation) revokes every open Staff
+  session with `revoked_reason = purpose_retired` and leaves Product sessions alone.
+
 ## Errors
 
 Body: `{"error":{"code":"...","message":"..."}}` ([fixtures](fixtures/)). Messages are fixed
@@ -145,6 +168,11 @@ it must never turn a `503` or `501` into an authenticated principal.
 - The version is the path segment. Within `v1` the provider may add response fields and new
   operations; consumers must ignore unknown response fields. Removing or renaming a field, changing
   a code's meaning or accepting new request fields needs `v2`, served side by side until consumers move.
+- The optional request field `purpose` (#744) was added within v1 as a deliberate, fail-closed
+  exception to "accepting new request fields needs `v2`": absent keeps the old meaning, so old
+  callers are unaffected; a new caller sends it only for `staff`, and an old provider refuses it
+  (`400`), which the caller treats as unavailable. The new reasons `wrong_purpose` and `no_account`
+  mean "no authenticated subject" like every other reason.
 - The email-code operations, the `capabilities.operations` fields, `verify` `session`/`reason`
   and the four new error codes were **added within v1** under the rules above: no field was
   removed or renamed, no existing code changed meaning, and every new request type rejects

@@ -172,6 +172,11 @@ trở về hàng chờ:
 
 Còn căn cứ khác thì người nhận giữ ca, và kết luận ghi căn cứ đang dùng.
 
+Các route trên vẫn nhận phiên Product. Cửa quản trị nền tảng riêng (#744) đọc ghế admin bằng cùng
+chính sách `require_admin` ở mỗi request (`persistence::moderation::admin_seat_now`); grant
+Works/Comments không đủ vào cửa đó. Chuyển route admin sang cửa Staff thuộc #745; quyền và nơi
+làm việc của Moderator chờ #747 Q02/Q05. Xem [Phiên Product và Staff](../accounts/staff-session.md).
+
 ## 5. Trang ở URL cũ (`O-17@r2`)
 
 - `GET /api/v1/works/{id}/publication` trả `404` ngay khi con trỏ bị rút, trước khi xét ETag.

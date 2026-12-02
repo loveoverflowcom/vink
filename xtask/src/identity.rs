@@ -96,6 +96,9 @@ pub fn verify(report: &mut Report, scratch: &Scratch<'_>) -> bool {
     ) && report.step(
         "ACC-03 retired password routes, unchanged state and protected registration",
         || run.password_cutover_end_to_end(),
+    ) && report.step(
+        "#744 Product/Staff sessions, two real binaries: closed by default and locked in production, two sessions per account, cross-use and ambiguous carriers refused, independent logout, admin seat, grant-only Moderator, suspension, Identity outage, release stop and disable",
+        || run.staff_session_end_to_end(),
     ) && report.step("identity: logs contain no credential or password", || {
         run.no_secrets_in_logs()
     })

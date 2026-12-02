@@ -50,6 +50,7 @@ VINK_IDENTITY_SOCKET=/run/vink/identity.sock
 VINK_IDENTITY_SERVER_UID=<uid của vink-identity>
 VINK_TRUSTED_PROXIES=<IP/CIDR của reverse proxy>   # để trống nếu App nhận kết nối trực tiếp
 VINK_AUTH_SIGN_IN=disabled                          # mặc định ở production; xem §3
+# VINK_STAFF_ORIGIN / VINK_STAFF_SIGN_IN: chưa đặt trước gate Q14 (#747); xem staff-session.md
 ```
 
 `VINK_TRUSTED_PROXIES` chỉ được chứa proxy **của mình**; proxy phải **nối thêm** địa chỉ client vào
@@ -179,6 +180,12 @@ mail mới; đợi delivery hiện có xử lý xong hoặc hết hạn, dừng 
 [down migration Resend](../../../services/vink-identity/migrations-rollback/20261120000000_resend_payload_fence.down.sql).
 Không chạy lẫn worker SMTP cũ và worker Resend mới: worker cũ không hiểu ràng buộc payload,
 có thể gửi trùng; không rollback cả outbox hay chỉnh tài khoản chỉ để tắt auth.
+
+Phiên Staff (#744) có trình tự riêng: dừng phát hành bằng cách bỏ `VINK_STAFF_SIGN_IN`/
+`VINK_STAFF_ORIGIN` và chạy `vink-identity sessions revoke staff`; rollback binary dùng
+[down migration purpose](../../../services/vink-identity/migrations-rollback/20261210000000_session_purpose.down.sql)
+sau bước đó. Sau khi khôi phục Identity từ bản sao lưu, thu hồi phiên Staff trước khi mở lại cửa
+Staff. Xem [Phiên Product và Staff §5–§6](staff-session.md#5-nâng-cấp-dừng-phát-hành-rollback).
 
 ## Cutover email bắt buộc (#607)
 

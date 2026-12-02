@@ -138,6 +138,8 @@ mod reputation_statistics;
 mod saved_works;
 #[path = "postgres/social_retirement.rs"]
 mod social_retirement;
+#[path = "postgres/staff_session.rs"]
+mod staff_session;
 #[path = "postgres/taxonomy.rs"]
 mod taxonomy;
 #[path = "postgres/taxonomy_api.rs"]

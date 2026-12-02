@@ -28,8 +28,8 @@ const EMAIL: &str = "ban-thao@example.test";
 const PREFIX: &str = "/identity/v1/password/register";
 const CALLER: u32 = 501;
 
-struct Rig {
-    store: AccountStore,
+pub(super) struct Rig {
+    pub(super) store: AccountStore,
     http: Router,
     worker: Worker,
     outbox: PathBuf,
@@ -42,7 +42,7 @@ impl Drop for Rig {
 }
 
 impl Rig {
-    fn new(pool: &PgPool) -> Self {
+    pub(super) fn new(pool: &PgPool) -> Self {
         let outbox =
             std::env::temp_dir().join(format!("vink-registration-outbox-{}", Uuid::now_v7()));
         std::fs::DirBuilder::new()
@@ -78,7 +78,7 @@ impl Rig {
         }
     }
 
-    async fn rpc(&self, path: &str, payload: Value) -> (StatusCode, Value) {
+    pub(super) async fn rpc(&self, path: &str, payload: Value) -> (StatusCode, Value) {
         let response = self
             .http
             .clone()
@@ -102,7 +102,7 @@ impl Rig {
         )
     }
 
-    async fn code(&self, handle: &ChallengeHandle, purpose: &str) -> Code {
+    pub(super) async fn code(&self, handle: &ChallengeHandle, purpose: &str) -> Code {
         self.worker.run_once().await.unwrap();
         let text = std::fs::read_to_string(self.outbox.join(format!("{}.txt", handle.id.simple())))
             .unwrap();
@@ -118,7 +118,7 @@ impl Rig {
         .unwrap()
     }
 
-    async fn sign_in_proof(&self, email: &str) -> (ChallengeHandle, Code) {
+    pub(super) async fn sign_in_proof(&self, email: &str) -> (ChallengeHandle, Code) {
         let ChallengeOutcome::Issued { handle, .. } = self
             .store
             .start_sign_in(&EmailAddress::parse(email).unwrap())

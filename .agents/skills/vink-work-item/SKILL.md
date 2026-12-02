@@ -17,7 +17,9 @@ Check status, branch and starting SHA in the assigned worktree. [Repository work
 Follow the entrypoint in the [feature map](../../../docs/engineering/feature-map.md) through its
 caller, module and existing assertions. Confirm the behavior in source. For a bug, reproduce it
 at the affected boundary, then fix the owner. Use the [skill index](../README.md) for guidance
-specific to that module.
+specific to that module. When the change adds an authority boundary (a credential, surface or
+privileged caller), start from the refused case as in the
+[caller-first contract example](../vink-architect/references/caller-first-contract.md).
 
 Resolve decisions the task depends on in the [registry](../../../docs/decisions/README.md) and the
 [domain requirement and update owner](../../../docs/references/specification-ownership.md). Record current and head separately. Make reversible implementation choices within scope. If a missing rule changes

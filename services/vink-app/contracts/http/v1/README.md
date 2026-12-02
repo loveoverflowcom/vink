@@ -657,6 +657,46 @@ the session credential: they travel only in `__Host-` cookies (`Path=/; Secure; 
 - End-user email change remains in the Identity contract. Profile and pen-name edits use the
   [App Profile routes](social-graph.md#hồ-sơ-và-bút-danh-292293).
 
+## Staff entrance (#744)
+
+Platform administration's own sign-in and session, separate from Product. Contract, matrix,
+rollout and gates: [Phiên Product và Staff](../../../../../docs/domains/accounts/staff-session.md).
+The routes exist only when `VINK_STAFF_ORIGIN` names an origin on another host than
+`VINK_PUBLIC_ORIGIN` (otherwise `404`). New Staff sessions also need `VINK_STAFF_SIGN_IN`
+(local default `enabled`, production default `disabled`: `501 authority_not_configured`);
+session reads and logout never depend on it.
+
+- **Origin.** A request that carries `Origin` must carry the Staff origin (reads included); an
+  unsafe request must carry it. Otherwise `403 forbidden`. The Product routes refuse the Staff
+  origin in the same way.
+- **Carrier.** Only the `__Host-vink_staff_session` cookie (`Path=/; Secure; HttpOnly;
+  SameSite=Strict`, no `Domain`). An `Authorization` header, a cookie plus a Bearer, two Staff
+  cookies or a malformed value is `422 validation_failed` (`field: session`); no other method is
+  tried. A Product cookie is not a Staff credential, and a Staff credential is not a Product one
+  (Product routes answer as for an unknown credential).
+- **Admission, every request.** Identity verifies the `staff` purpose; the App then requires a bound,
+  unsuspended, undeleted principal holding an admin seat now. A moderation grant alone is not a seat.
+
+| Method and path | Success | Errors | Fixture |
+| --- | --- | --- | --- |
+| `POST /api/v1/staff/auth/login` `{username, password}` | `200` active projection + `Set-Cookie: __Host-vink_staff_session=…; SameSite=Strict` | `401 invalid_credentials`, `403`, `403 account_disabled`, `403 staff_ineligible`, `422`, `429 rate_limited`, `501`, `503` | [request](fixtures/auth.login.request.json), [active](fixtures/staff.session.active.json) |
+| `POST /api/v1/staff/auth/sign-in/challenges` `{email}` | `202 {expires_at}` + `Set-Cookie: __Host-vink_staff_sign_in=…; SameSite=Strict` | `403`, `422`, `429`, `501`, `503` | [request](fixtures/auth.challenge.request.json), [response](fixtures/auth.challenge.response.json) |
+| `POST /api/v1/staff/auth/sign-in/complete` `{code}` + Staff challenge cookie | `200` active projection + Staff session cookie, challenge cookie cleared | `403`, `403 account_disabled`, `403 staff_ineligible` (no account for the address, or not an active admin), `409 challenge_closed`, `422`, `422 code_rejected`, `429`, `501`, `503` | [request](fixtures/auth.complete.request.json), [ineligible](fixtures/error.staff_ineligible.json) |
+| `GET /api/v1/staff/auth/session` | `200 {state, staff?}`: `anonymous`, `ineligible` or `active` with `staff: {principal_id, display_name}` | `403`, `422`, `503` | [anonymous](fixtures/staff.session.anonymous.json), [ineligible](fixtures/staff.session.ineligible.json), [active](fixtures/staff.session.active.json) |
+| `DELETE /api/v1/staff/auth/session` | `204`, Staff cookie cleared (the Product session is untouched) | `403`, `422`, `503` (cookie kept, retry) | — |
+
+- Sign-in never registers an account or creates a principal, and never exchanges a Product session:
+  a request with `Authorization` is `422`. A session Identity issued for an account that may not
+  administer is revoked before the answer, and no cookie is set.
+- An Identity that does not confirm the `staff` purpose (an older build) is `503`, and anything it
+  issued is revoked. Identity, the App directory or PostgreSQL not answering is `503`, never
+  `anonymous` or `ineligible`.
+- Rate limits per client network, apart from Product: 5 code requests, 15 code answers and 10
+  password attempts per 15 minutes (buckets `staff.sign_in.challenge`, `staff.sign_in.complete`,
+  `staff.password.login`).
+- The projection is for display; it authorizes nothing later. Admin routes (#745) take the
+  `StaffAdmin` extractor and still check the seat at their own commit.
+
 ## Errors
 
 Every error body is `{"error": {"code", "message", "current_version"?, "field"?}}`, plus the
@@ -688,6 +728,7 @@ code-specific members named below. Branch on `code`; `message` is developer text
 | 422 | `code_rejected` | Wrong sign-in code; `field` is `code`; retry allowed | [error.code_rejected.json](fixtures/error.code_rejected.json) |
 | 409 | `challenge_closed` | Sign-in code expired, used, exhausted or no challenge cookie | [error.challenge_closed.json](fixtures/error.challenge_closed.json) |
 | 403 | `account_disabled` | The mailbox was proven but the Identity account is disabled | [error.account_disabled.json](fixtures/error.account_disabled.json) |
+| 403 | `staff_ineligible` | Staff entrance: the account has no active admin seat now (or, at sign-in, no account for the address) | [error.staff_ineligible.json](fixtures/error.staff_ineligible.json) |
 | 403 | `principal_suspended` | The Vink principal is suspended (sign-in, provisioning, and any protected write — draft create/save, draft tags, comment submission/removal, comments mode, moderation decision, endorsement — that commits after the suspension; a suspended writer's exact retry is refused too) | [error.principal_suspended.json](fixtures/error.principal_suspended.json) |
 | 503 | `dependency_unavailable` | PostgreSQL or Identity unreachable; retry later | [error.dependency_unavailable.json](fixtures/error.dependency_unavailable.json) |
 | 500 | `internal` | Stored data failed validation, an unexpected database error, or an exhausted endorsement token | — |
