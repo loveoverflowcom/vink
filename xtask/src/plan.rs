@@ -34,9 +34,11 @@ pub enum UnitOwner {
     Markdown,
     Preview,
     WorkViews,
+    WebAuth,
+    StaffFixture,
 }
 impl UnitOwner {
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 15] = [
         Self::App,
         Self::Identity,
         Self::Store,
@@ -50,6 +52,8 @@ impl UnitOwner {
         Self::Markdown,
         Self::Preview,
         Self::WorkViews,
+        Self::WebAuth,
+        Self::StaffFixture,
     ];
 
     pub fn name(self) -> &'static str {
@@ -67,6 +71,8 @@ impl UnitOwner {
             Self::Markdown => "markdown",
             Self::Preview => "preview",
             Self::WorkViews => "work-views",
+            Self::WebAuth => "web-auth",
+            Self::StaffFixture => "staff-fixture",
         }
     }
 
@@ -103,6 +109,8 @@ impl UnitOwner {
             Self::Markdown => "vink-markdown-text",
             Self::Preview => "vink-ui-preview",
             Self::WorkViews => "vink-work-view-policy",
+            Self::WebAuth => "vink-web-auth",
+            Self::StaffFixture => "vink-staff-fixture",
         }
     }
 }
@@ -130,7 +138,7 @@ impl CheckTarget {
             "api" if owner == U::App => Ok(Self::Api),
             "ssr" if matches!(owner, U::App | U::Web) => Ok(Self::Ssr),
             "hydrate" if owner == U::Web => Ok(Self::Hydrate),
-            "csr" if matches!(owner, U::Web | U::Preview) => Ok(Self::Csr),
+            "csr" if matches!(owner, U::Web | U::Preview | U::StaffFixture) => Ok(Self::Csr),
             _ => Err(format!(
                 "unsupported compile target `{target}` for {}",
                 owner.package()

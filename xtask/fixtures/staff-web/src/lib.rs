@@ -115,3 +115,34 @@ fn SessionProbe() -> impl IntoView {
 pub fn mount() {
     leptos::mount::mount_to_body(SessionProbe);
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn projection_decodes_the_app_owned_session_examples() {
+        let active = include_str!(
+            "../../../../services/vink-app/contracts/http/v1/fixtures/staff.session.active.json"
+        );
+        let anonymous = include_str!(
+            "../../../../services/vink-app/contracts/http/v1/fixtures/staff.session.anonymous.json"
+        );
+        let ineligible = include_str!(
+            "../../../../services/vink-app/contracts/http/v1/fixtures/staff.session.ineligible.json"
+        );
+        let Answer::Active { staff } = serde_json::from_str(active).unwrap() else {
+            panic!("expected active Staff")
+        };
+        assert!(!staff.principal_id().is_empty());
+        assert!(matches!(
+            serde_json::from_str(anonymous),
+            Ok(Answer::Anonymous)
+        ));
+        assert!(matches!(
+            serde_json::from_str(ineligible),
+            Ok(Answer::Ineligible)
+        ));
+        assert!(serde_json::from_str::<Answer>(r#"{"state":"active","account":{}}"#).is_err());
+    }
+}

@@ -328,7 +328,7 @@ pub const NODE_TESTS: [(&str, Option<&str>); 7] = [
     ),
 ];
 /// SQL fixtures that `web.rs` loads for specific scenarios.
-const WEB_SQL_FIXTURES: [(&str, &[Scenario]); 3] = [
+const WEB_SQL_FIXTURES: [(&str, &[Scenario]); 4] = [
     (
         "apps/vink-web/e2e/fixtures/discovery-publications.sql",
         &[
@@ -337,6 +337,10 @@ const WEB_SQL_FIXTURES: [(&str, &[Scenario]); 3] = [
             Scenario::PerfBaseline,
             Scenario::ReturnPosition,
         ],
+    ),
+    (
+        "apps/vink-web/e2e/fixtures/reputation.sql",
+        &[Scenario::Reputation],
     ),
     (
         "apps/vink-web/e2e/fixtures/reader-contextual-auth.sql",
@@ -1134,15 +1138,6 @@ fn owner_or_fallback(sel: &mut Selection, package: &Package, path: &str) -> Opti
 }
 
 fn direct_compile(sel: &mut Selection, package: &Package, path: &str, why: &str) {
-    if package.name == "vink-staff-fixture" {
-        sel.add("verify staff-fixture", why, path);
-        sel.scenario(
-            Scenario::Publication,
-            "consumer uses shared Rust source",
-            path,
-        );
-        return;
-    }
     let Some(owner) = owner_or_fallback(sel, package, path) else {
         return;
     };
@@ -1259,6 +1254,19 @@ fn package_lanes(sel: &mut Selection, package: &Package, local: &str, path: &str
                 path,
             );
         }
+        U::StaffFixture => {
+            sel.add("verify staff-fixture", "Staff CSR package", path);
+            sel.scenario(
+                Scenario::Publication,
+                "real Staff and Product sessions",
+                path,
+            );
+        }
+        U::WebAuth => sel.add(
+            "verify static repo",
+            "headless auth dependency boundary",
+            path,
+        ),
         U::Preview => sel.add("verify preview", "Leptos preview browser checks", path),
         U::Xtask => xtask_lanes(sel, local, path),
         U::Ui | U::Patterns | U::Intl | U::Markdown | U::WorkViews => {}
@@ -1377,6 +1385,10 @@ fn boundary(sel: &mut Selection, consumer: &Package, path: &str, why: &str) {
             sel.identity_web(why, path);
         }
         Some(U::Notifications) | Some(U::Store) => sel.add("verify postgres", why, path),
+        Some(U::StaffFixture) => {
+            sel.add("verify staff-fixture", why, path);
+            sel.scenario(Scenario::Publication, why, path);
+        }
         Some(U::Preview) => sel.add("verify preview", why, path),
         Some(U::Expressions) => sel.add("verify expressions", why, path),
         _ => {}

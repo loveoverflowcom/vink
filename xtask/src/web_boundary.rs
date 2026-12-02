@@ -465,6 +465,83 @@ mod tests {
     }
 
     #[test]
+    fn cargo_resolves_a_feature_gated_transitive_alias_for_the_guard() {
+        // No registry packages. Resolve the same graph twice, toggling a renamed server edge.
+        let dir = std::env::temp_dir().join(format!("vink-wasm-edges-{}", std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        struct Scratch<'a>(&'a Path);
+        impl Drop for Scratch<'_> {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(self.0);
+            }
+        }
+        let _scratch = Scratch(&dir);
+        let root = dir.canonicalize().unwrap();
+        std::fs::write(
+            root.join("Cargo.toml"),
+            "[workspace]\nresolver='3'\nmembers=['fixture','common','services/server']",
+        )
+        .unwrap();
+        for (where_, name, extra) in [
+            (
+                "fixture",
+                "vink-staff-fixture",
+                "[dependencies]\ncommon={path='../common'}\n[features]\nextra=['common/extra']",
+            ),
+            (
+                "common",
+                "common",
+                "[dependencies]\nwire={package='other',path='../services/server',optional=true}\n[features]\nextra=['dep:wire']",
+            ),
+            ("services/server", "other", ""),
+        ] {
+            let package = root.join(where_);
+            std::fs::create_dir_all(package.join("src")).unwrap();
+            std::fs::write(package.join("src/lib.rs"), "").unwrap();
+            std::fs::write(
+                package.join("Cargo.toml"),
+                format!("[package]\nname='{name}'\nversion='0.1.0'\nedition='2024'\n{extra}"),
+            )
+            .unwrap();
+        }
+        for forbidden in [false, true] {
+            let mut cargo = cargo(&root);
+            cargo.args([
+                "tree",
+                "--offline",
+                "-p",
+                "vink-staff-fixture",
+                "--target",
+                "wasm32-unknown-unknown",
+                "--edges",
+                "normal",
+                "--prefix",
+                "none",
+                "--format",
+                "{p}",
+            ]);
+            if forbidden {
+                cargo.args(["--features", "extra"]);
+            }
+            let result = cargo.output().unwrap();
+            assert!(
+                result.status.success(),
+                "{}",
+                String::from_utf8_lossy(&result.stderr)
+            );
+            assert_eq!(
+                browser_graph(
+                    &root,
+                    "Staff fixture",
+                    &String::from_utf8_lossy(&result.stdout)
+                )
+                .is_err(),
+                forbidden
+            );
+        }
+    }
+
+    #[test]
     fn generated_snippets_and_retired_pilot_assets_are_detected() {
         for file in [
             "staff-fixture_bg.wasm",

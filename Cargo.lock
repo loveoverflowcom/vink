@@ -3529,6 +3529,7 @@ dependencies = [
  "gloo-net 0.7.0",
  "leptos",
  "serde",
+ "serde_json",
  "vink-web-auth",
  "wasm-bindgen",
  "web-sys",
