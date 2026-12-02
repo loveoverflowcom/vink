@@ -21,7 +21,8 @@ impl Entry {
 
 /// Every lane CI runs, plus the explicit Web opt-ins. Used for unknown or repository-wide
 /// inputs; the merged Web command and the release performance pair are added separately.
-pub const BROAD: [&str; 7] = [
+pub const BROAD: [&str; 8] = [
+    "verify staff-fixture",
     "verify quick",
     "verify discussion",
     "verify expressions",
@@ -327,7 +328,7 @@ pub const NODE_TESTS: [(&str, Option<&str>); 7] = [
     ),
 ];
 /// SQL fixtures that `web.rs` loads for specific scenarios.
-const WEB_SQL_FIXTURES: [(&str, &[Scenario]); 3] = [
+const WEB_SQL_FIXTURES: [(&str, &[Scenario]); 4] = [
     (
         "apps/vink-web/e2e/fixtures/discovery-publications.sql",
         &[
@@ -336,6 +337,10 @@ const WEB_SQL_FIXTURES: [(&str, &[Scenario]); 3] = [
             Scenario::PerfBaseline,
             Scenario::ReturnPosition,
         ],
+    ),
+    (
+        "apps/vink-web/e2e/fixtures/reputation.sql",
+        &[Scenario::Reputation],
     ),
     (
         "apps/vink-web/e2e/fixtures/reader-contextual-auth.sql",
@@ -372,6 +377,7 @@ pub enum Role {
     Web,
     /// Hosts the release performance lab as well as the default Web scenarios.
     WebPerf,
+    StaffFixture,
     Preview,
     Cmp,
     Postgres,
@@ -405,7 +411,8 @@ pub const XTASK_MODULES: &[(&str, &[Role])] = {
         ("plan", &[R::Unit]),
         ("process", &[R::Shared]),
         ("provision", &[R::Postgres]),
-        ("tailwind", &[R::Web, R::Preview]),
+        ("staff_fixture", &[R::StaffFixture]),
+        ("tailwind", &[R::Web, R::Preview, R::StaffFixture]),
         ("tailwind_inputs.mjs", &[R::Web]),
         ("ui_navigation", &[R::Preview]),
         ("ui_preview", &[R::Preview, R::Cmp]),
@@ -442,6 +449,17 @@ pub fn discussion_sources() -> Vec<String> {
 }
 
 pub fn classify(sel: &mut Selection, g: &Graph, path: &str, includers: &[String]) {
+    if path.starts_with("xtask/fixtures/staff-web/") {
+        sel.owner(path, "Staff verification consumer");
+        sel.add("verify staff-fixture", "isolated Staff artifact", path);
+        sel.add("verify static repo", "resolved WASM dependency guard", path);
+        sel.scenario(
+            Scenario::Publication,
+            "real Staff and Product sessions",
+            path,
+        );
+        return;
+    }
     if WORKSPACE_FILES.contains(&path) || path.starts_with(".cargo/") {
         sel.owner(path, "workspace");
         sel.fallback(
@@ -608,6 +626,16 @@ fn tokens(sel: &mut Selection, path: &str) -> bool {
 fn stylesheet(sel: &mut Selection, g: &Graph, path: &str) -> bool {
     let mut hit = false;
     for sheet in &g.stylesheets {
+        if sheet.entry == crate::tailwind::STAFF_ENTRY {
+            if sheet.files.contains(path)
+                || path.starts_with(crate::tailwind::DIR) && path.contains("/package")
+            {
+                hit = true;
+                sel.add("verify staff-fixture", "Staff Tailwind input", path);
+                sel.add("verify static repo", "Staff Tailwind source roots", path);
+            }
+            continue;
+        }
         let web = sheet.entry == crate::tailwind::WEB_ENTRY;
         let artifact = if web {
             "Web stylesheet /pkg/vink.css (Tailwind)"
@@ -1226,6 +1254,19 @@ fn package_lanes(sel: &mut Selection, package: &Package, local: &str, path: &str
                 path,
             );
         }
+        U::StaffFixture => {
+            sel.add("verify staff-fixture", "Staff CSR package", path);
+            sel.scenario(
+                Scenario::Publication,
+                "real Staff and Product sessions",
+                path,
+            );
+        }
+        U::WebAuth => sel.add(
+            "verify static repo",
+            "headless auth dependency boundary",
+            path,
+        ),
         U::Preview => sel.add("verify preview", "Leptos preview browser checks", path),
         U::Xtask => xtask_lanes(sel, local, path),
         U::Ui | U::Patterns | U::Intl | U::Markdown | U::WorkViews => {}
@@ -1316,6 +1357,10 @@ fn xtask_lanes(sel: &mut Selection, local: &str, path: &str) {
                 sel.scenario(Scenario::PerfBaseline, &why, path);
                 sel.scenario(Scenario::ReturnPosition, &why, path);
             }
+            Role::StaffFixture => {
+                sel.add("verify staff-fixture", &why, path);
+                sel.scenario(Scenario::Publication, &why, path);
+            }
             Role::Preview => sel.add("verify preview", &why, path),
             Role::Cmp => sel.add("ui-preview cmp verify", &why, path),
             Role::Postgres => sel.add("verify postgres", &why, path),
@@ -1340,6 +1385,10 @@ fn boundary(sel: &mut Selection, consumer: &Package, path: &str, why: &str) {
             sel.identity_web(why, path);
         }
         Some(U::Notifications) | Some(U::Store) => sel.add("verify postgres", why, path),
+        Some(U::StaffFixture) => {
+            sel.add("verify staff-fixture", why, path);
+            sel.scenario(Scenario::Publication, why, path);
+        }
         Some(U::Preview) => sel.add("verify preview", why, path),
         Some(U::Expressions) => sel.add("verify expressions", why, path),
         _ => {}

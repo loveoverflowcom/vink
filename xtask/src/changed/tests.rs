@@ -25,6 +25,19 @@ fn select(paths: &[&str]) -> (rules::Selection, Vec<String>) {
     select_with(graph(), paths)
 }
 
+#[test]
+fn fixture_entry_selects_its_own_build_and_session_integration() {
+    let (selection, commands) = select(&["xtask/fixtures/staff-web/index.html"]);
+    assert!(selection.fallback.is_empty());
+    assert!(commands.contains(&"verify staff-fixture".to_string()));
+    assert!(
+        commands
+            .iter()
+            .any(|command| command.contains("--scenario publication"))
+    );
+    assert!(!commands.contains(&"verify preview".to_string()));
+}
+
 /// Required checks absent from `selected`: the planner regression oracle.
 fn missing<'a>(required: &[&'a str], selected: &[String]) -> Vec<&'a str> {
     required
@@ -227,7 +240,7 @@ fn matrix() -> Vec<Case> {
                 "verify unit identity",
                 "verify postgres identity",
                 "verify unit app",
-                "verify web --scenario auth --scenario password --scenario author-search --scenario publication",
+                "verify web --scenario review --scenario auth --scenario password --scenario author-search --scenario publication",
                 FULL_WEB[1],
             ],
             &["verify quick"],

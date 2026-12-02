@@ -15,6 +15,7 @@ members = [
     "services/vink-identity",
     "services/vink-notifications",
     "xtask",
+    "xtask/fixtures/staff-web",
 ]
 
 [workspace.package]

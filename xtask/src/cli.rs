@@ -2,7 +2,7 @@
 use crate::plan::*;
 use crate::verify::{PostgresScope, StaticScope};
 pub const HELP: &str = "Scoped workflows (PostgreSQL is attached, never started):
-  build api|spa|web|worker|identity|preview [--release] [--plan]
+  build api|spa|web|worker|identity|preview|staff-fixture [--release] [--plan]
   dev api|web [--auth none|identity|fixture] [--migrate] [--seed] [--plan]
   dev worker|identity [--migrate] [--plan]
   dev preview [--plan]                 Leptos UI preview, no business services
@@ -11,11 +11,12 @@ pub const HELP: &str = "Scoped workflows (PostgreSQL is attached, never started)
   verify unit OWNER [--test TARGET] [--filter NAME] [--plan]
   verify postgres [store|app|identity|notifications|lifecycle] [--filter NAME] [--plan]
   verify web [--scenario NAME]... [--capture full|checks] [--release] [--plan]
+  verify staff-fixture [--plan]         independent CSR package and inventory
   verify preview [--plan]               Leptos preview browser regression
   doctor <scoped command above>         check only that command's prerequisites
 
 Rust owners: app, identity, store, xtask, web, notifications, ui, patterns, intl, expressions, markdown,
-  preview, work-views (alias: work-view-policy). verify unit --test runs one integration target (not postgres).
+  preview, web-auth, staff-fixture, work-views (alias: work-view-policy). verify unit --test runs one integration target (not postgres).
 PostgreSQL without a selector runs the full lane. --filter applies to owner tests only.
 Web scenarios: main (alias), editor-first-draft, editor-chrome, editor, editor-format,
   desk, appearance, reader, discussion, storage, discovery, restart, endorsement, review,
@@ -89,6 +90,7 @@ pub fn parse(args: &[&str]) -> Result<Option<Invocation>, String> {
                 "worker" => Target::Worker,
                 "identity" => Target::Identity,
                 "preview" => Target::Preview,
+                "staff-fixture" if r.operation == Operation::Build => Target::StaffFixture,
                 _ => return Err(format!("unknown target `{target}`")),
             };
         }
@@ -115,6 +117,10 @@ pub fn parse(args: &[&str]) -> Result<Option<Invocation>, String> {
                 None => PostgresScope::Full,
             });
             i = args.len().min(3);
+        }
+        ["verify", "staff-fixture", ..] => {
+            r.operation = Operation::Verify;
+            r.target = Target::StaffFixture;
         }
         ["verify", "preview", ..] => {
             r.operation = Operation::Verify;

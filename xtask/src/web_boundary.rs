@@ -28,6 +28,14 @@ const APPROVED_ROUTES: &[&str] = &[
 ];
 
 pub fn check(root: &Path) -> Result<(), String> {
+    check_graphs(root, true)
+}
+
+pub fn product(root: &Path) -> Result<(), String> {
+    check_graphs(root, false)
+}
+
+fn check_graphs(root: &Path, include_test_consumers: bool) -> Result<(), String> {
     let router = root.join("apps/vink-web/src/lib.rs");
     let source =
         std::fs::read_to_string(&router).map_err(|e| format!("read {}: {e}", router.display()))?;
@@ -63,6 +71,28 @@ pub fn check(root: &Path) -> Result<(), String> {
                 "wasm32-unknown-unknown",
             ],
         ),
+        (
+            "Staff fixture",
+            &[
+                "-p",
+                "vink-staff-fixture",
+                "-F",
+                "csr",
+                "--target",
+                "wasm32-unknown-unknown",
+            ],
+        ),
+        (
+            "Preview CSR",
+            &[
+                "-p",
+                "vink-ui-preview",
+                "-F",
+                "csr",
+                "--target",
+                "wasm32-unknown-unknown",
+            ],
+        ),
         ("Intl", &["-p", "vink-intl", "--target", "all"]),
         // #733: the headless auth package stays below every UI, product and service crate.
         // The featureless core, the browser build and every optional edge on every target.
@@ -85,6 +115,9 @@ pub fn check(root: &Path) -> Result<(), String> {
         ("API only", &["-p", "vink-app", "--no-default-features"]),
         ("App default", &["-p", "vink-app"]),
     ] {
+        if !include_test_consumers && matches!(label, "Preview CSR" | "Staff fixture") {
+            continue;
+        }
         let output = cargo(root)
             .args([
                 "tree", "--locked", "--edges", "normal", "--prefix", "none", "--format", "{p}",
@@ -97,6 +130,16 @@ pub fn check(root: &Path) -> Result<(), String> {
                 "{label} cargo tree: {}",
                 String::from_utf8_lossy(&output.stderr)
             ));
+        }
+        let tree = String::from_utf8_lossy(&output.stdout);
+        if matches!(
+            label,
+            "Web hydrate" | "Web CSR" | "Staff fixture" | "Preview CSR"
+        ) {
+            browser_graph(root, label, &tree)?;
+        }
+        if matches!(label, "Preview CSR" | "Staff fixture") {
+            continue;
         }
         if label == "API only"
             && String::from_utf8_lossy(&output.stdout).lines().any(|line| {
@@ -196,6 +239,31 @@ fn routes(source: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Use Cargo's resolved package identity and local owner path, including transitive/renamed edges.
+fn browser_graph(root: &Path, label: &str, tree: &str) -> Result<(), String> {
+    for line in tree.lines() {
+        let package = line.split_whitespace().next().unwrap_or_default();
+        let owner = line
+            .split_once(" (")
+            .and_then(|(_, rest)| rest.split_once(')'))
+            .and_then(|(path, _)| Path::new(path).strip_prefix(root).ok());
+        let service = owner.is_some_and(|p| p.starts_with("services"))
+            || matches!(package, "axum" | "axum-core" | "sqlx")
+            || package.starts_with("sqlx-");
+        let foreign_app = match label {
+            "Staff fixture" => {
+                owner.is_some_and(|p| p.starts_with("apps")) || package == "vink-web"
+            }
+            "Preview CSR" => matches!(package, "vink-web" | "vink-staff-fixture"),
+            _ => package == "vink-staff-fixture",
+        };
+        if service || foreign_app {
+            return Err(format!("{label} WASM contains forbidden dependency {line}"));
+        }
+    }
+    Ok(())
+}
+
 fn graph(root: &Path, tree: &str) -> Result<(), String> {
     let mut count = 0;
     for line in tree.lines() {
@@ -256,6 +324,8 @@ fn forbidden_artifact(name: &str) -> bool {
     !scripts::shipped(&name)
         || parts.iter().any(|part| {
             matches!(*part, "expressions" | "preview" | "fixtures")
+                || part.starts_with("staff-fixture")
+                || part.starts_with("vink-staff-fixture")
                 || part.starts_with("vink-ui-preview-")
                 || part.starts_with("vink-preview")
                 || part.starts_with("vink_ui_preview")
@@ -366,8 +436,116 @@ mod tests {
     }
 
     #[test]
+    fn wasm_consumers_refuse_each_other_and_resolved_server_dependencies() {
+        let root = Path::new("/work");
+        let staff = "vink-staff-fixture v0.1 (/work/xtask/fixtures/staff-web)";
+        let product = "vink-web v0.1 (/work/apps/vink-web)";
+        for (label, lawful, other) in [
+            ("Staff fixture", staff, product),
+            ("Web CSR", product, staff),
+        ] {
+            let tree = format!("{lawful}\nvink-web-auth v0.1 (/work/packages/web-auth)");
+            assert!(browser_graph(root, label, &tree).is_ok());
+            for denied in [
+                other,
+                "unknown v0.1 (/work/services/added)",
+                "axum v0.8",
+                "sqlx-core v0.9",
+            ] {
+                assert!(browser_graph(root, label, &format!("{tree}\n{denied}")).is_err());
+            }
+        }
+        assert!(
+            graph(
+                root,
+                &format!("vink-app v0.1 (/work/services/vink-app)\n{product}")
+            )
+            .is_ok()
+        );
+    }
+
+    #[test]
+    fn cargo_resolves_a_feature_gated_transitive_alias_for_the_guard() {
+        // No registry packages. Resolve the same graph twice, toggling a renamed server edge.
+        let dir = std::env::temp_dir().join(format!("vink-wasm-edges-{}", std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        struct Scratch<'a>(&'a Path);
+        impl Drop for Scratch<'_> {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(self.0);
+            }
+        }
+        let _scratch = Scratch(&dir);
+        let root = dir.canonicalize().unwrap();
+        std::fs::write(
+            root.join("Cargo.toml"),
+            "[workspace]\nresolver='3'\nmembers=['fixture','common','services/server']",
+        )
+        .unwrap();
+        for (where_, name, extra) in [
+            (
+                "fixture",
+                "vink-staff-fixture",
+                "[dependencies]\ncommon={path='../common'}\n[features]\nextra=['common/extra']",
+            ),
+            (
+                "common",
+                "common",
+                "[dependencies]\nwire={package='other',path='../services/server',optional=true}\n[features]\nextra=['dep:wire']",
+            ),
+            ("services/server", "other", ""),
+        ] {
+            let package = root.join(where_);
+            std::fs::create_dir_all(package.join("src")).unwrap();
+            std::fs::write(package.join("src/lib.rs"), "").unwrap();
+            std::fs::write(
+                package.join("Cargo.toml"),
+                format!("[package]\nname='{name}'\nversion='0.1.0'\nedition='2024'\n{extra}"),
+            )
+            .unwrap();
+        }
+        for forbidden in [false, true] {
+            let mut cargo = cargo(&root);
+            cargo.args([
+                "tree",
+                "--offline",
+                "-p",
+                "vink-staff-fixture",
+                "--target",
+                "wasm32-unknown-unknown",
+                "--edges",
+                "normal",
+                "--prefix",
+                "none",
+                "--format",
+                "{p}",
+            ]);
+            if forbidden {
+                cargo.args(["--features", "extra"]);
+            }
+            let result = cargo.output().unwrap();
+            assert!(
+                result.status.success(),
+                "{}",
+                String::from_utf8_lossy(&result.stderr)
+            );
+            assert_eq!(
+                browser_graph(
+                    &root,
+                    "Staff fixture",
+                    &String::from_utf8_lossy(&result.stdout)
+                )
+                .is_err(),
+                forbidden
+            );
+        }
+    }
+
+    #[test]
     fn generated_snippets_and_retired_pilot_assets_are_detected() {
         for file in [
+            "staff-fixture_bg.wasm",
+            "staff-fixture-manifest.json",
             "expressions/pilot.js",
             "snippets/vink-web-f00/expressions/bridge.js",
             "snippets/vink-ui-preview-f00/runtime.js",

@@ -205,7 +205,7 @@ fn bundle_at(release: bool, feature: &str, pkg: &Path, prefix: Option<&str>) -> 
 
     package.tokens(&root)?;
     let boundary_started = Instant::now();
-    crate::web_boundary::check(&root)?;
+    crate::web_boundary::product(&root)?;
     package.record_step(
         WebArtifactId::WebBoundary,
         "VERIFIED",

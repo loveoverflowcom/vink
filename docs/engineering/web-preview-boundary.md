@@ -33,6 +33,16 @@ Nguồn: [router](../../apps/vink-web/src/lib.rs), [App Cargo](../../services/vi
 [Web CSS](../../packages/ui-system/leptos/tailwind/web.css), [Preview CSS](../../packages/ui-system/leptos/tailwind/preview.css)
 và [server identity](../../services/vink-app/src/identity/mod.rs).
 
+## Consumer kiểm chứng phiên Staff
+
+| Bề mặt | Entry, projection và client | CSS, artifact và phép kiểm |
+| --- | --- | --- |
+| Product | `apps/vink-web` sở hữu router, editor, CurrentAccount và client nghiệp vụ. Owner phiên dùng kênh `vink-session`. App có thể render SSR qua feature `legacy-ssr`. | `web.css`, `target/site/pkg` cho hydrate và `target/spa/_v/<revision>/pkg` cho CSR. Pages nhận inventory Product qua packager hiện hành. |
+| Preview | `apps/vink-preview/leptos` sở hữu catalog và specimen bằng dữ liệu mẫu. | `preview.css`, `target/ui-preview/leptos`. Chạy `cargo xtask verify preview`. |
+| Staff test-only | [Entry Leptos](../../xtask/fixtures/staff-web/src/lib.rs) dùng projection Staff tối thiểu, `SessionOwner`, scope `staff-fixture` và kênh `vink-staff-fixture-session`. App và Identity quyết định phiên, ghế và quyền đối với từng request. | `cargo xtask build staff-fixture` biên dịch CSR, CSS và HTML vào `target/verify-staff/site`. Manifest của fixture ghi profile, target, phiên bản bindgen và digest từng file. `verify web --scenario publication --capture checks` dùng host loopback riêng, OTP và DB scratch. |
+
+Mỗi bề mặt có entry cụ thể. Fixture dùng compiler Tailwind và cache biên dịch Cargo chung, dựng lại thư mục đóng gói riêng từ đầu. Product giữ quy trình phát hành editor, receipt theo output, prefix revision và namespace nội dung. Guard `verify static repo` đọc normal graph đã resolve của từng root và target. [#747](https://github.com/loveoverflowcom/vink/issues/747) ghi quyết định sản phẩm, [#781](https://github.com/loveoverflowcom/vink/issues/781) sở hữu việc đồng bộ đặc tả. Phát hành Vink Admin có gate vận hành riêng.
+
 ## Script trong Product Web
 
 Leptos sở hữu state và lifecycle. [History/focus](../../apps/vink-web/src/profile_return.rs) giữ locator theo entry và scope. NavigationGuard xử lý leave/overlay; read_events báo hint để route đọc lại. [Guard](../../xtask/src/web_boundary/scripts.rs) duyệt normal graph của Web, script trong Rust/HTML và snippet trong package.

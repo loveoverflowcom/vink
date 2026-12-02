@@ -13,6 +13,7 @@ pub enum Target {
     Worker,
     Identity,
     Preview,
+    StaffFixture,
     Unit(UnitOwner),
     Static(crate::verify::StaticScope),
     Check(UnitOwner, CheckTarget),
@@ -33,9 +34,11 @@ pub enum UnitOwner {
     Markdown,
     Preview,
     WorkViews,
+    WebAuth,
+    StaffFixture,
 }
 impl UnitOwner {
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 15] = [
         Self::App,
         Self::Identity,
         Self::Store,
@@ -49,6 +52,8 @@ impl UnitOwner {
         Self::Markdown,
         Self::Preview,
         Self::WorkViews,
+        Self::WebAuth,
+        Self::StaffFixture,
     ];
 
     pub fn name(self) -> &'static str {
@@ -66,6 +71,8 @@ impl UnitOwner {
             Self::Markdown => "markdown",
             Self::Preview => "preview",
             Self::WorkViews => "work-views",
+            Self::WebAuth => "web-auth",
+            Self::StaffFixture => "staff-fixture",
         }
     }
 
@@ -102,6 +109,8 @@ impl UnitOwner {
             Self::Markdown => "vink-markdown-text",
             Self::Preview => "vink-ui-preview",
             Self::WorkViews => "vink-work-view-policy",
+            Self::WebAuth => "vink-web-auth",
+            Self::StaffFixture => "vink-staff-fixture",
         }
     }
 }
@@ -129,7 +138,7 @@ impl CheckTarget {
             "api" if owner == U::App => Ok(Self::Api),
             "ssr" if matches!(owner, U::App | U::Web) => Ok(Self::Ssr),
             "hydrate" if owner == U::Web => Ok(Self::Hydrate),
-            "csr" if matches!(owner, U::Web | U::Preview) => Ok(Self::Csr),
+            "csr" if matches!(owner, U::Web | U::Preview | U::StaffFixture) => Ok(Self::Csr),
             _ => Err(format!(
                 "unsupported compile target `{target}` for {}",
                 owner.package()
@@ -183,6 +192,7 @@ pub enum Artifact {
     Bundle,
     Spa,
     Preview,
+    StaffFixture,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tool {
@@ -536,9 +546,10 @@ impl Plan {
             T::Worker => vec![A::Worker],
             T::Identity => vec![A::Identity],
             T::Preview => vec![A::Preview],
+            T::StaffFixture => vec![A::StaffFixture],
             T::Unit(_) | T::Static(_) | T::Check(_, _) | T::Postgres(_) => unreachable!(),
         };
-        if matches!(r.target, T::Web | T::Spa | T::Preview) {
+        if matches!(r.target, T::Web | T::Spa | T::Preview | T::StaffFixture) {
             plan.tools
                 .extend([P::WasmTarget, P::Bindgen, P::Node, P::Npm]);
         }
@@ -556,6 +567,9 @@ impl Plan {
                 } else {
                     plan.artifacts.push(A::Spa);
                 }
+            }
+            if plan.scenarios.contains(&Scenario::Publication) {
+                plan.artifacts.push(A::StaffFixture);
             }
             if plan.scenarios.contains(&Scenario::Collections) && !plan.artifacts.contains(&A::Spa)
             {

@@ -501,6 +501,12 @@ fn auth_web(
         )?;
     }
     let mut app = server.with_identity(free_port()?, &socket, uid);
+    // Bind the fixture to a different host so Chrome enforces host-only cookies on both origins.
+    let fixture_port = if matches!(phase, IdentityPhase::PublicationAuthor) {
+        Some(free_port()?)
+    } else {
+        None
+    };
     if matches!(
         phase,
         IdentityPhase::Review { .. }
@@ -510,7 +516,7 @@ fn auth_web(
     ) {
         app.env.push((
             "VINK_STAFF_ORIGIN".into(),
-            format!("http://localhost:{}", app.port),
+            format!("http://localhost:{}", fixture_port.unwrap_or(app.port)),
         ));
     }
     if matches!(phase, IdentityPhase::TaxonomyPlayground) {
@@ -765,6 +771,20 @@ fn auth_web(
             )
         }
         IdentityPhase::PublicationAuthor => {
+            let port = fixture_port.ok_or("missing Staff fixture port")?;
+            let mut host = Command::new("node");
+            crate::env::clear_capabilities(&mut host);
+            host.current_dir(root)
+                .args([
+                    "xtask/fixtures/staff-web/serve.mjs",
+                    crate::staff_fixture::SITE,
+                ])
+                .arg(port.to_string())
+                .arg(app.port.to_string());
+            let mut host = Guard(Some(host.spawn().map_err(|e| e.to_string())?));
+            crate::workflow::ready(&mut host, || {
+                std::net::TcpStream::connect(("127.0.0.1", port)).is_ok()
+            })?;
             let mut envs = app.env.clone();
             envs.push((
                 "VINK_E2E_APP_BIN".into(),
