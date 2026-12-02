@@ -35,4 +35,17 @@ Khi chạy thủ công, build `cargo xtask build preview` vào `target/ui-previe
 
 ## Nghiệm thu
 
+[PR #763](https://github.com/loveoverflowcom/vink/pull/763) dùng fixture synthetic trên Mac mini, PostgreSQL 17 và Chrome. Registry dưới đây ghi số test có thực thi. Lệnh Cargo unit/PG/static chạy dưới `./tools/local-budget run --low-memory --low-disk --`.
+
+| Kiểm chứng | Lệnh / oracle | Kết quả |
+| --- | --- | --- |
+| Contract và core | `cargo xtask verify unit app --filter taxonomy` | 76 pass. CommonMark giữ dòng, khổ, phủ định và lời trích. Catalog 210 con, budget, schema và luật canonical có ca riêng. |
+| Persistence, quyền và race | `cargo xtask verify postgres app --filter taxonomy` | 52 pass tại `df9024a`. Một benchmark catalog cũ đánh dấu ignored. Ép thứ tự claim/reclaim, mất ACK, Admin đổi trong lúc chạy, merge/retire, epoch, thu hồi grant, đình chỉ operator, restore và xóa. |
+| Độc lập với moderation | `cargo xtask verify postgres app --filter work_moderation` | 29 pass. Từ API tác giả đến worker, taxonomy chỉ tiêu thụ publication đã commit. |
+| Browser | `cargo xtask verify web --scenario taxonomy-playground --scenario evaluator-message --capture checks` | Hai scenario dùng Identity, App, worker, PG và Chrome thật. Đọc lại sau reload, Search theo cha/con, Reader DOM, hai trang DTO/cursor, ETag/304, cache và Admin cùng nhãn. |
+| Quan sát và chi phí | `cargo test --locked -p vink-app --test postgres taxonomy_scratch_measurement -- --nocapture` | 40 mẫu mỗi nhánh. p95 commit thay đổi pointer là 330 µs khi chưa cấp grant, 201 µs khi có grant. p95 enqueue → worker → commit PG là 4.397 ms. Số đo local, phụ thuộc cache và thứ tự chạy. |
+| Production | `production_routes_closed_even_with_environment_opt_in_and_grant` | GET/POST ở năm đường dẫn trả 404 dù operator có grant và cờ bật. Số job vẫn bằng 0. |
+
+Trên macOS, launcher trả `UNSUPPORTED` cho browser. Lượt Chrome chạy CLI nguyên bản dưới cùng một slot, Cargo một job, một test thread, có guard dừng ở 13.000.000 KiB cho toàn bộ cây tiến trình và PG scratch. Tham số WASM `-C opt-level=s -C debuginfo=0` giữ bản build thử trong ngân sách. Chạy lần lượt, không đòi hỏi đồng thời hai worker hệ thống để tái hiện race: ca PG điều phối hai connection độc lập.
+
 Bằng chứng ở [issue #739](https://github.com/loveoverflowcom/vink/issues/739). [#740](https://github.com/loveoverflowcom/vink/issues/740) nghiệm thu độc lập trên SHA tích hợp. Gate Luna thật cần corpus được cấp quyền, ngưỡng chất lượng/chi phí và một lượt đo riêng.
