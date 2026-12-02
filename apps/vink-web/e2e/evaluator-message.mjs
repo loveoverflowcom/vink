@@ -407,8 +407,10 @@ async function deleteAndCheck(page, other, base, work, {
       requiredTargets:['#cancel-work-deletion', '#confirm-work-deletion'],
     });
   }
-  if (editor) {
+  if (editor && matrix) {
     await touchClick(page, '#cancel-work-deletion');
+  } else if (editor) {
+    await page.click('#cancel-work-deletion');
   } else {
     await page.key('Escape');
   }
