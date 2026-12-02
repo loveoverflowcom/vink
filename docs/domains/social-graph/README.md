@@ -109,9 +109,9 @@ Handle dùng chữ ASCII thường, số và dấu nối. Sinh từ bút danh ch
 
 ### SOC-PRIV-01 · Quyền đọc hồ sơ
 
-Bút danh bắt buộc công khai. Bio, danh sách và số Người theo dõi có quyền `everyone`/`self` riêng, mặc định công khai. Ngày sinh mặc định riêng. Bio và ngày sinh là tùy chọn. Muốn công khai đủ ngày/tháng/năm cần chính chủ xác nhận. Theo [#714](https://github.com/loveoverflowcom/vink/issues/714), danh sách và số Đang theo dõi dùng chung một thiết lập, mặc định Chỉ mình tôi. Chính chủ đủ quyền có thể chọn Công khai hoặc thu hồi trong Chỉnh hồ sơ, xác nhận trước khi lưu theo version. Chỉ cặp cùng công khai mới cấp cả hai giá trị cho người ngoài; cặp cũ khác nhau hoặc thiếu quyền được coi là riêng tư. Theo [#724](https://github.com/loveoverflowcom/vink/issues/724), Bút danh và Giới thiệu dùng lần lưu hợp lệ sau cùng theo từng trường. Thay đổi quyền riêng tư cần xác nhận trên phiên bản hiện hành; khi phiên bản đã cũ, đọc quyền hiện tại trước khi chọn lại.
+Bút danh bắt buộc công khai. Bio, danh sách và số Người theo dõi có quyền `everyone`/`self` riêng, mặc định công khai. Ngày sinh mặc định riêng. Bio và ngày sinh là tùy chọn. Muốn công khai đủ ngày/tháng/năm cần chính chủ xác nhận. Theo [#714](https://github.com/loveoverflowcom/vink/issues/714), danh sách và số Đang theo dõi dùng chung một thiết lập, mặc định Chỉ mình tôi. Chính chủ đủ quyền có thể chọn Công khai hoặc thu hồi trong Chỉnh hồ sơ, xác nhận trước khi lưu theo version. Chỉ cặp cùng công khai mới cấp cả hai giá trị cho người ngoài; cặp cũ khác nhau hoặc thiếu quyền được coi là riêng tư. Theo [#724](https://github.com/loveoverflowcom/vink/issues/724), Bút danh và Giới thiệu dùng lần lưu hợp lệ sau cùng theo từng trường. Thay đổi quyền riêng tư cần xác nhận trên phiên bản hiện hành. Khi phiên bản đã cũ, đọc quyền hiện tại trước khi chọn lại.
 
-- **Mốc truy vết trong nguồn** — §2.3; delta #714 và #724 ngày 30/11/2026, #748 ngày 02/12/2026
+- **Mốc truy vết trong nguồn** — §2.3. Delta #714 và #724 ngày 30/11/2026, #748 ngày 02/12/2026
 - **Trạng thái trong brief** — PRODUCT_CONFIRMED
 
 <a name="soc-avatar-01"></a>
