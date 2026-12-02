@@ -128,11 +128,28 @@ kế tiếp. Khi quay lui phiên bản ứng dụng, giữ nguyên migration, re
 để ghi fence bằng operation ID đã xác minh. Adapter áp dụng cả với binding legacy chưa có
 hồ sơ tác giả.
 
+## Avatar preset #748
+
+| Chiều | Trạng thái và nguồn |
+| --- | --- |
+| Sản phẩm | [SOC-AVATAR-01](README.md#soc-avatar-01) theo quyết định 02/12/2026 ở [Epic #748](https://github.com/loveoverflowcom/vink/issues/748). [#292](https://github.com/loveoverflowcom/vink/issues/292) là nền Profile và policy cũ, [#662](https://github.com/loveoverflowcom/vink/issues/662) là nền lưu riêng từng trường. [#298](https://github.com/loveoverflowcom/vink/issues/298) chỉ áp dụng nếu có quyết định mở upload cá nhân. |
+| Registry | [VDR-SOCIAL-GRAPH@r4](../../decisions/proposals/social-graph/VDR-SOCIAL-GRAPH.r4.toml) là head `PENDING`, chưa có effective revision. CHOICE-01 dùng revision cùng ID vì delta thay chính điều khoản avatar của Social Graph. |
+| Thiết kế | Pilot B r1 được chủ sản phẩm duyệt ngày 02/12/2026. 16 mẫu pilot cho tuyển chọn, hướng V1 32. [Hồ sơ r1](https://drive.google.com/drive/folders/1x4E1hQ-Rpd-6THY54uJPxOyXWWVYH3wy), [prototype](https://claude.ai/artifact/16HzTPLUYaVs8ii6LBLuiz) và [bàn giao LayoutSpec/D-01–D-16](https://docs.google.com/document/d/1xNyad5SmIogfv-zQzgmRmPkSLGvEAVJKS4IuqvTzm_Q/edit) cung cấp đầu vào cho các lát tương ứng. Revision package SHA-256 `733bb539130ea5ccb76eb7eb164bcd46a03d48889d646a428ae3cdb7752d0868`, catalogue metadata SHA-256 `f4f717e3bad886502c1ba6136bd0d78794a46896f1a583ba2f488b3714d7a60d`. Các nhãn CANDIDATE trong hồ sơ là nội dung lịch sử của r1. ID phát hành cần được xác lập riêng. |
+| Triển khai | `NOT_IMPLEMENTED` cho preset. #759 giao đặc tả và [ma trận chuyển tiếp HTTP](../../../services/vink-app/contracts/http/v1/social-graph.md#chuyển-tiếp-avatar-preset-748). App và Web vẫn chạy hợp đồng hồ sơ hiện có. |
+| Bằng chứng | #759 kiểm nguồn, registry và bản đọc sinh từ TOML. Kiểm trên WebP riêng lẻ, runtime preset, capture Web sản phẩm và hiệu năng edge thuộc các lát sau. |
+
+| Lát và owner | AC của Epic #748 và bằng chứng cần thu |
+| --- | --- |
+| [#759](https://github.com/loveoverflowcom/vink/issues/759) · Social Graph / Profile contract | AC-04/06: so schema, DTO, CAS, attribution và hành vi legacy. Render và validate bản đọc. Ghi trạng thái registry riêng với quyết định sản phẩm. |
+| [#760](https://github.com/loveoverflowcom/vink/issues/760) · Catalogue và pipeline asset hiện có | AC-01/02/04/07: kiểm provenance, crop sáng/tối và kích thước thật trên artwork được chọn, decode/digest/bytes của từng WebP, ID không tái cấp, GET/404/cache và hai gói local/Pages để đối chiếu rollback. Tách kết quả fixture khỏi artwork thật. |
+| [#761](https://github.com/loveoverflowcom/vink/issues/761) · App Profile / PostgreSQL / HTTP | AC-04/05/07: kiểm migration nâng cấp, transaction/CAS/receipt, client cũ sửa Bio, owner/non-owner, đọc công khai và redaction. Kiểm giữ/đặt/bỏ, legacy self, retire, forced removal và fallback bằng API thật với scratch PostgreSQL. |
+| [#762](https://github.com/loveoverflowcom/vink/issues/762) · Leptos Profile và các consumer thực | AC-03/05/07: kiểm picker, thông báo và bỏ control quyền theo D-01–D-16. G-01/G-02 vào owner Dialog và G-03 vào owner chip hiện hành nếu cần thay. Kiểm full stack SSR/hydration/CSR, keyboard/touch, focus và capture, đo tải bài/picker cold/warm, rồi đối chiếu gói Pages/rollback local. Hiệu năng edge cần đo riêng khi có phiên chạy edge. |
+
 ## Hồ sơ và bút danh #292/#293
 
 - **Sản phẩm.** Các mặc định và ownership SOC theo #288. `USER-01@r1` còn `DEFERRED`,
-  `USER-01@r2` còn `PENDING`. SOC-OPEN-01 giữ phần công khai lại một trường, SOC-OPEN-04
-  giữ phạm vi giá trị Avatar và ảnh. Giao diện công khai dùng dấu chữ hiện có.
+  `USER-01@r2` còn `PENDING`. SOC-OPEN-01 giữ phần công khai lại cho các trường còn quyền.
+  SOC-OPEN-04 đã chốt [preset công khai](#avatar-preset-748) theo #748. Web hiện dùng fallback.
 - **Kiến trúc.** CHOICE-05 dùng SSR công khai và reads riêng sau hydrate vì cả Reader và
   Tôi đã có hai ranh giới này. App chiếu một snapshot cho API và SSR. Version hồ sơ riêng
   bao bọc Bio, tám policy và bút danh. Giao dịch lấy khóa Principal trước, cùng fence dùng

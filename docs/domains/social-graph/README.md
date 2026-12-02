@@ -24,7 +24,8 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền H�
 | [Ranh giới đọc, ghi và bàn giao Social Graph](../../../docs/decisions/proposals/social-graph/VDR-SOCIAL-CONTRACT.r1.toml) · `VDR-SOCIAL-CONTRACT@r1` | Kiến trúc | PENDING | Mới nhất · ngoài hiệu lực |
 | [Danh tính tác giả, quyền từng trường và quan hệ Theo dõi](../../../docs/decisions/proposals/social-graph/VDR-SOCIAL-GRAPH.r1.toml) · `VDR-SOCIAL-GRAPH@r1` | Sản phẩm | PENDING | Lịch sử |
 | [Danh tính tác giả, quyền từng trường và quan hệ Theo dõi](../../../docs/decisions/proposals/social-graph/VDR-SOCIAL-GRAPH.r2.toml) · `VDR-SOCIAL-GRAPH@r2` | Sản phẩm | PENDING | Lịch sử |
-| [Danh tính tác giả, quyền từng trường và quan hệ Theo dõi](../../../docs/decisions/proposals/social-graph/VDR-SOCIAL-GRAPH.r3.toml) · `VDR-SOCIAL-GRAPH@r3` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
+| [Danh tính tác giả, quyền từng trường và quan hệ Theo dõi](../../../docs/decisions/proposals/social-graph/VDR-SOCIAL-GRAPH.r3.toml) · `VDR-SOCIAL-GRAPH@r3` | Sản phẩm | PENDING | Lịch sử |
+| [Danh tính tác giả, quyền từng trường và quan hệ Theo dõi](../../../docs/decisions/proposals/social-graph/VDR-SOCIAL-GRAPH.r4.toml) · `VDR-SOCIAL-GRAPH@r4` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
 
 ## 7. Khám phá, tuyển chọn và trải nghiệm đọc
 
@@ -108,9 +109,18 @@ Handle dùng chữ ASCII thường, số và dấu nối. Sinh từ bút danh ch
 
 ### SOC-PRIV-01 · Quyền đọc hồ sơ
 
-Bút danh bắt buộc công khai. Avatar, bio, danh sách và số Người theo dõi có quyền `everyone`/`self` riêng, mặc định công khai. Ngày sinh mặc định riêng. Bio và ngày sinh là tùy chọn. Muốn công khai đủ ngày/tháng/năm cần chính chủ xác nhận. Theo [#714](https://github.com/loveoverflowcom/vink/issues/714), danh sách và số Đang theo dõi dùng chung một thiết lập, mặc định Chỉ mình tôi. Chính chủ đủ quyền có thể chọn Công khai hoặc thu hồi trong Chỉnh hồ sơ, xác nhận trước khi lưu theo version. Chỉ cặp cùng công khai mới cấp cả hai giá trị cho người ngoài; cặp cũ khác nhau hoặc thiếu quyền được coi là riêng tư.
+Bút danh bắt buộc công khai. Bio, danh sách và số Người theo dõi có quyền `everyone`/`self` riêng, mặc định công khai. Ngày sinh mặc định riêng. Bio và ngày sinh là tùy chọn. Muốn công khai đủ ngày/tháng/năm cần chính chủ xác nhận. Theo [#714](https://github.com/loveoverflowcom/vink/issues/714), danh sách và số Đang theo dõi dùng chung một thiết lập, mặc định Chỉ mình tôi. Chính chủ đủ quyền có thể chọn Công khai hoặc thu hồi trong Chỉnh hồ sơ, xác nhận trước khi lưu theo version. Chỉ cặp cùng công khai mới cấp cả hai giá trị cho người ngoài; cặp cũ khác nhau hoặc thiếu quyền được coi là riêng tư.
 
-- **Mốc truy vết trong nguồn** — §2.3; delta #714 ngày 30/11/2026
+- **Mốc truy vết trong nguồn** — §2.3; delta #714 ngày 30/11/2026 và #748 ngày 02/12/2026
+- **Trạng thái trong brief** — PRODUCT_CONFIRMED
+
+<a name="soc-avatar-01"></a>
+
+### SOC-AVATAR-01 · Ảnh đại diện preset công khai
+
+Ảnh đại diện là preset tự nguyện, công khai cho danh tính được phép hiển thị. Chính chủ chọn, đổi hoặc bỏ trong Chỉnh hồ sơ, xem trước và chỉ ghi khi bấm Lưu ảnh cho riêng trường. Hủy giữ giá trị đã lưu. Tài khoản chưa chọn tiếp tục dùng chữ theo bút danh hoặc biểu tượng trung tính hiện hành. Bản ghi cũ từng đặt `self` cần được thông báo preset là công khai trước lần đầu chủ động chọn và lưu. Không tự gán preset, không có quyền riêng theo ảnh, ảnh tự tải hay luồng bình luận trên ảnh. Danh tính neutral/deleted và quyền của các trường khác tiếp tục theo hợp đồng hiện hành.
+
+- **Mốc truy vết trong nguồn** — #748, quyết định ngày 02/12/2026; thay phần avatar của SOC-OPEN-04
 - **Trạng thái trong brief** — PRODUCT_CONFIRMED
 
 <a name="soc-fol-01"></a>
