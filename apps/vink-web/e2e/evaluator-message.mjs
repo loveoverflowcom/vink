@@ -258,7 +258,10 @@ async function fileFromReview(page, appDb, {work, revision, version, reason}) {
 }
 
 async function concludeAppeal(page, admin, other, settings) {
-  const {base, appDb, receiverDb, work, revision, version, appeal, verdict, reason, unread, stopDelivery, restartDelivery} = settings;
+  const {base, appDb, receiverDb, work, revision, version, appeal, verdict, reason, unread,
+    stopDelivery, restartDelivery, expectedPointer = verdict === 'reverse' ? revision : null,
+    capture = `appeal-${verdict}-exact`,
+  } = settings;
   const basePath = `/api/v1/moderation/appeals/${appeal}`;
   const adminDetail = await get(admin, basePath);
   assert.equal(adminDetail.status, 200);
@@ -268,6 +271,8 @@ async function concludeAppeal(page, admin, other, settings) {
   const payload = {expected_decision_version: version, verdict, reason: resolution};
   assert.equal((await post(other, basePath + '/conclude', payload)).status, 403);
   await stopDelivery();
+  assert.equal((await post(admin, basePath + '/conclude', {...payload, expected_decision_version:version-1})).status, 409);
+  assert.deepEqual(eventRows(appDb, revision).map(row => row.version), [version], 'stale conclusion cannot enqueue');
   const concluded = await post(admin, basePath + '/conclude', payload);
   assert.equal(concluded.status, 200);
   const finalVersion = concluded.body.resulting_decision_version;
@@ -311,15 +316,17 @@ async function concludeAppeal(page, admin, other, settings) {
   const original = history.decisions.find(d => d.revision_id === revision && d.decision_version === version);
   assert.equal(original.is_current, false);
   assert.equal(original.reason_code, 'safety_policy');
-  assert.equal(history.state.pointer?.revision_id ?? null, verdict === 'reverse' ? revision : null);
-  assert.equal((await fetch(`${base}/api/v1/works/${work}/publication`)).status, verdict === 'reverse' ? 200 : 404);
+  assert.equal(history.state.pointer?.revision_id ?? null, expectedPointer);
+  const published = await fetch(`${base}/api/v1/works/${work}/publication`);
+  assert.equal(published.status, expectedPointer ? 200 : 404);
+  if (expectedPointer) assert.equal((await published.json()).revision_id, expectedPointer);
   await page.goto(base + '/thong-bao');
   const link = appealLink(work, revision, finalVersion);
   await page.waitFor(`document.querySelector(${JSON.stringify(link)})`, 'one conclusion points to its exact decision');
   await page.click(link);
   await page.waitFor(`document.querySelector('#desk-review-content article')?.innerText.includes(${JSON.stringify(resolution)})`, 'exact conclusion in Chrome');
   assert.equal(await page.eval("Boolean(document.querySelector('#desk-review-content article [id^=file-appeal]'))"), false);
-  await page.capture(`appeal-${verdict}-exact`);
+  await page.capture(capture);
   return finalVersion;
 }
 
@@ -820,8 +827,35 @@ export async function evaluatorMessage(page, args, openPage) {
         assert.equal(await page.eval("document.querySelector('#desk-review-content .vk-review-status')?.dataset.tone"), 'error');
         assert.ok(await page.eval("Boolean(document.querySelector('#desk-review-content [id^=file-appeal]'))"));
         await page.capture('evaluator-r1-public-r2-rejected-exact');
-        await stop(worker); worker = undefined;
         console.log('  #706 R1 remains public after real R2 rejection; Desk and exact preserve R2 decision');
+
+        const appeal = await fileFromReview(page, appDb, {work, revision:unsent, version:newerRow.decision_version});
+        await stop(worker); worker = undefined;
+        const r3Draft = await page.eval(`fetch(${JSON.stringify(draftPath)}, {method:'PUT',
+          headers:{'Content-Type':'application/json'}, body:JSON.stringify(${JSON.stringify({
+            expected_version: saved.body.version, title: title + ' — bản gửi sau', document: draft.body.document,
+          })})}).then(async r => ({status:r.status, body:await r.json()}))`);
+        assert.equal(r3Draft.status, 200);
+        const r3Snapshot = await post(page, `/api/v1/works/${work}/snapshots`, {
+          expected_draft_version:r3Draft.body.version, expected_metadata_version:tags.body.version,
+          command_key:crypto.randomUUID(),
+        });
+        assert.equal(r3Snapshot.status, 201);
+        const r3 = uuid(r3Snapshot.body.revision_id);
+        const newest = (await get(page, statePath)).body;
+        assert.equal((await post(page, `/api/v1/works/${work}/publication/request-public`, {
+          expected_generation:newest.generation, command_key:crypto.randomUUID(), revision_id:r3,
+        })).status, 200);
+        await concludeAppeal(page, admin, other, {
+          base, appDb, receiverDb, work, revision:unsent, version:newerRow.decision_version,
+          appeal, verdict:'reverse', expectedPointer:revision, capture:'appeal-reverse-older-intent', ...delivery,
+        });
+        const after = (await get(page, statePath)).body;
+        assert.equal(after.intent?.revision_id, r3, 'older reversal keeps the newer publication intent');
+        assert.equal(after.pointer?.revision_id, revision, 'R1 stays public after reversing the older appeal');
+        assert.equal(after.revisions.find(item => item.revision_id === unsent).moderation, 'approved');
+        console.log('  #732 older R2 appeal concludes once and keeps R3 intent and R1 public pointer');
+        await stop(worker); worker = undefined;
       }
     }
     worker = startWorker('reject');
