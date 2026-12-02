@@ -112,22 +112,32 @@ impl WorkDeletion {
                 .target
                 .with_untracked(|target| target.as_ref().map(|target| target.trigger.clone()));
             request_animation_frame(move || {
-                if self.open.try_get_untracked() != Some(false)
-                    || !document()
-                        .active_element()
-                        .is_some_and(|el| el.tag_name() == "BODY")
-                {
-                    return;
-                }
-                // The shared dialog restores visible triggers. A resize or a refreshed row
-                // can hide one while the dialog is open, so use the owning disclosure/heading.
-                let target = trigger
-                    .as_deref()
-                    .into_iter()
-                    .chain([self.fallback_focus])
-                    .filter_map(|id| document().get_element_by_id(id))
-                    .find(|element| element.get_bounding_client_rect().height() > 0.0);
-                crate::shell::focus_without_scroll(target);
+                // The Editor's ResizeObserver settles its disclosure after the first frame.
+                request_animation_frame(move || {
+                    if self.open.try_get_untracked() != Some(false)
+                        || !document()
+                            .active_element()
+                            .is_some_and(|el| el.tag_name() == "BODY")
+                    {
+                        return;
+                    }
+                    for id in trigger
+                        .as_deref()
+                        .into_iter()
+                        .chain([self.fallback_focus, "noi-dung"])
+                    {
+                        let Some(element) = document().get_element_by_id(id) else {
+                            continue;
+                        };
+                        if element.get_bounding_client_rect().height() == 0.0 {
+                            continue;
+                        }
+                        crate::shell::focus_without_scroll(Some(element.clone()));
+                        if document().active_element() == Some(element) {
+                            break;
+                        }
+                    }
+                });
             });
         }
     }

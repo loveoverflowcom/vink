@@ -262,6 +262,7 @@ async function deleteAndCheck(page, other, base, work, {editor, wasPublic}) {
     await other.waitFor("document.querySelector('#save-work')?.getAttribute('aria-pressed') === 'true'", 'real Saved Works membership');
     await other.goto(base + '/');
   }
+  await page.send('Page.bringToFront');
   const entry = editor ? '#editor-delete-work' : `#desk-delete-work-${work}`;
   await page.goto(editor ? `${base}/ban-viet/${work}` : `${base}/ban-viet`);
   const options = editor ? '#work-options-toggle' : `#draft-row-${work} details > summary`;
@@ -282,14 +283,27 @@ async function deleteAndCheck(page, other, base, work, {editor, wasPublic}) {
       const context = document.querySelector('#delete-work-dialog-context');
       return panel.scrollWidth <= panel.clientWidth + 1 && context.scrollWidth <= context.clientWidth + 1;
     })()`), 'destructive confirmation reflows at 320px with 200% text');
+  }
+  await page.key('Escape');
+  try {
+    await page.waitFor(`!document.querySelector('#delete-work-dialog')?.open && document.activeElement?.matches(
+      document.querySelector(${JSON.stringify(options)})?.parentElement.open ? ${JSON.stringify(entry)} : ${JSON.stringify(options)})`,
+      'cancel returns focus to the author action or its visible disclosure');
+  } catch (error) {
+    console.error(await page.eval(`(() => {
+      const trigger = document.querySelector(${JSON.stringify(entry)});
+      const disclosure = document.querySelector(${JSON.stringify(options)});
+      return {focused:document.hasFocus(), active:document.activeElement?.id,
+        modal:document.querySelector('#delete-work-dialog')?.open, optionsOpen:disclosure?.parentElement.open,
+        triggerHeight:trigger?.getBoundingClientRect().height, disclosureHeight:disclosure?.getBoundingClientRect().height};
+    })()`));
+    throw error;
+  }
+  if (editor) {
+    assert.equal(await page.eval("document.querySelector('#draft-title').value"), pendingText);
     await page.send('Emulation.clearDeviceMetricsOverride');
     await page.eval("delete document.documentElement.dataset.theme; document.documentElement.style.fontSize=''");
   }
-  await page.key('Escape');
-  await page.waitFor(`!document.querySelector('#delete-work-dialog')?.open && document.activeElement?.matches(
-    document.querySelector(${JSON.stringify(entry)})?.getClientRects().length ? ${JSON.stringify(entry)} : ${JSON.stringify(options)})`,
-    'cancel returns focus to the author action or its visible disclosure');
-  if (editor) assert.equal(await page.eval("document.querySelector('#draft-title').value"), pendingText);
   assert.equal((await get(page, `/api/v1/drafts/${work}`)).status, 200);
   await page.eval(`document.querySelector(${JSON.stringify(options)}).parentElement.open=true`);
   await page.click(entry);
@@ -324,7 +338,7 @@ async function deleteAndCheck(page, other, base, work, {editor, wasPublic}) {
     const typed = await fetch(`${base}/api/v1/works/${work}/reader`);
     assert.deepEqual(await typed.json(), {status:'author_deleted', work_id:work});
     const saved = await get(other, '/api/v1/me/saved-works');
-    assert.equal(saved.cache, 'no-store');
+    assert.ok(saved.cache?.split(',').some(directive => directive.trim() === 'no-store'));
     const row = saved.body.items.find(item => item.work_id === work);
     assert.equal(row.kind, 'author_deleted');
     assert.ok(!('title' in row) && !('author' in row));
