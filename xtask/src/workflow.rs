@@ -105,7 +105,7 @@ pub fn artifacts(plan: &Plan) -> Result<(), String> {
                 }),
                 plan.request.operation,
             )?,
-            Artifact::StaffFixture => crate::staff_fixture::build(&root(), plan.request.release)?,
+            Artifact::Admin => crate::admin::build(&root(), plan.request.release)?,
             Artifact::Preview => ui_preview::leptos_build(&root())?,
             other => build::binary(*other, plan.request.release)?,
         }

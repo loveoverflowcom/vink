@@ -1,0 +1,166 @@
+/* Vink Admin layout. Tokens, components and patterns come from the UI System; this file only
+ * places the shell, the sign-in surface and the group pages. Calm, dense enough for work, and
+ * readable at 200% text: no fixed heights, logical properties, wrapping instead of clipping. */
+
+body {
+  margin: 0;
+  background: var(--vk-surface);
+  color: var(--vk-on-surface);
+  font-family: var(--vk-font-ui);
+}
+
+.vk-admin {
+  min-block-size: 100dvh;
+}
+
+.vk-admin-brand {
+  margin: 0;
+  font-weight: 600;
+  font-size: var(--vk-type-title-size);
+  line-height: var(--vk-type-title-line-height);
+  color: var(--vk-primary);
+  text-decoration: none;
+}
+
+.vk-admin-centered {
+  display: grid;
+  place-items: center;
+  min-block-size: 100dvh;
+  padding: var(--vk-space-4);
+  box-sizing: border-box;
+}
+
+.vk-admin-centered > * {
+  inline-size: min(100%, 28rem);
+}
+
+.vk-admin-checking {
+  display: flex;
+  align-items: center;
+  gap: var(--vk-space-3);
+}
+
+.vk-admin-main {
+  padding: var(--vk-space-6) var(--vk-space-4) var(--vk-space-8);
+  max-inline-size: 64rem;
+  box-sizing: border-box;
+  outline: none;
+}
+
+.vk-admin-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--vk-space-6);
+}
+
+.vk-admin-page__header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--vk-space-2);
+}
+
+.vk-admin-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: var(--vk-space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.vk-admin-group-card {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--vk-space-1) var(--vk-space-3);
+  padding: var(--vk-space-4);
+  border-radius: var(--vk-radius-lg);
+  background: var(--vk-surface-container-low);
+  color: inherit;
+  text-decoration: none;
+}
+
+.vk-admin-group-card:hover {
+  background: var(--vk-surface-container);
+}
+
+.vk-admin-group-card:focus-visible {
+  outline: 2px solid var(--vk-primary);
+  outline-offset: 2px;
+}
+
+.vk-admin-group-card__icon {
+  grid-row: span 2;
+  color: var(--vk-primary);
+}
+
+.vk-admin-group-card__label {
+  font-weight: 600;
+}
+
+.vk-admin-group-card__summary {
+  color: var(--vk-on-surface-variant);
+}
+
+.vk-admin-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--vk-space-2);
+}
+
+.vk-admin-status {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--vk-space-1);
+  align-items: baseline;
+}
+
+.vk-admin-facts {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+  gap: var(--vk-space-2) var(--vk-space-4);
+  margin: 0;
+}
+
+.vk-admin-facts dt {
+  color: var(--vk-on-surface-variant);
+}
+
+.vk-admin-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 40rem) {
+  .vk-admin-facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .vk-admin-facts dd {
+    margin-block-end: var(--vk-space-2);
+  }
+}
+
+.vk-admin-account {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--vk-space-2);
+  min-block-size: 48px;
+  padding-inline: var(--vk-space-2);
+  color: inherit;
+  text-decoration: none;
+  border-radius: var(--vk-radius-md);
+}
+
+.vk-admin-account:focus-visible {
+  outline: 2px solid var(--vk-primary);
+  outline-offset: 2px;
+}
+
+.vk-admin-account__name {
+  overflow-wrap: anywhere;
+}
+
+.vk-admin-more {
+  margin: 0;
+}

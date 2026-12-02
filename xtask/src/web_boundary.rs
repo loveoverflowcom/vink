@@ -5,6 +5,8 @@ use std::{collections::BTreeSet, path::Path};
 
 /// Root of the Preview app (#552): every package below it is preview-only, whatever its name.
 const PREVIEW_APP: &str = "apps/vink-preview";
+/// Root of Vink Admin (#747 Q01): the Staff surface's own app. Product never reaches it.
+const ADMIN_APP: &str = "apps/vink-admin";
 
 const APPROVED_ROUTES: &[&str] = &[
     "/",
@@ -72,10 +74,10 @@ fn check_graphs(root: &Path, include_test_consumers: bool) -> Result<(), String>
             ],
         ),
         (
-            "Staff fixture",
+            "Admin CSR",
             &[
                 "-p",
-                "vink-staff-fixture",
+                "vink-admin",
                 "-F",
                 "csr",
                 "--target",
@@ -115,7 +117,7 @@ fn check_graphs(root: &Path, include_test_consumers: bool) -> Result<(), String>
         ("API only", &["-p", "vink-app", "--no-default-features"]),
         ("App default", &["-p", "vink-app"]),
     ] {
-        if !include_test_consumers && matches!(label, "Preview CSR" | "Staff fixture") {
+        if !include_test_consumers && label == "Preview CSR" {
             continue;
         }
         let output = cargo(root)
@@ -134,11 +136,11 @@ fn check_graphs(root: &Path, include_test_consumers: bool) -> Result<(), String>
         let tree = String::from_utf8_lossy(&output.stdout);
         if matches!(
             label,
-            "Web hydrate" | "Web CSR" | "Staff fixture" | "Preview CSR"
+            "Web hydrate" | "Web CSR" | "Admin CSR" | "Preview CSR"
         ) {
             browser_graph(root, label, &tree)?;
         }
-        if matches!(label, "Preview CSR" | "Staff fixture") {
+        if label == "Preview CSR" {
             continue;
         }
         if label == "API only"
@@ -251,11 +253,13 @@ fn browser_graph(root: &Path, label: &str, tree: &str) -> Result<(), String> {
             || matches!(package, "axum" | "axum-core" | "sqlx")
             || package.starts_with("sqlx-");
         let foreign_app = match label {
-            "Staff fixture" => {
-                owner.is_some_and(|p| p.starts_with("apps")) || package == "vink-web"
+            // Admin may use packages, never another app (Product, Preview) or its editor.
+            "Admin CSR" => {
+                owner.is_some_and(|p| p.starts_with("apps") && !p.starts_with(ADMIN_APP))
+                    || matches!(package, "vink-web" | "vink-ui-preview")
             }
-            "Preview CSR" => matches!(package, "vink-web" | "vink-staff-fixture"),
-            _ => package == "vink-staff-fixture",
+            "Preview CSR" => matches!(package, "vink-web" | "vink-admin"),
+            _ => package == "vink-admin" || owner.is_some_and(|p| p.starts_with(ADMIN_APP)),
         };
         if service || foreign_app {
             return Err(format!("{label} WASM contains forbidden dependency {line}"));
@@ -324,8 +328,8 @@ fn forbidden_artifact(name: &str) -> bool {
     !scripts::shipped(&name)
         || parts.iter().any(|part| {
             matches!(*part, "expressions" | "preview" | "fixtures")
-                || part.starts_with("staff-fixture")
-                || part.starts_with("vink-staff-fixture")
+                || part.starts_with("vink-admin")
+                || part.starts_with("vink_admin")
                 || part.starts_with("vink-ui-preview-")
                 || part.starts_with("vink-preview")
                 || part.starts_with("vink_ui_preview")
@@ -438,11 +442,16 @@ mod tests {
     #[test]
     fn wasm_consumers_refuse_each_other_and_resolved_server_dependencies() {
         let root = Path::new("/work");
-        let staff = "vink-staff-fixture v0.1 (/work/xtask/fixtures/staff-web)";
+        let admin = "vink-admin v0.1 (/work/apps/vink-admin)";
         let product = "vink-web v0.1 (/work/apps/vink-web)";
         for (label, lawful, other) in [
-            ("Staff fixture", staff, product),
-            ("Web CSR", product, staff),
+            ("Admin CSR", admin, product),
+            ("Web CSR", product, admin),
+            (
+                "Admin CSR",
+                admin,
+                "gallery v0.1 (/work/apps/vink-preview/leptos)",
+            ),
         ] {
             let tree = format!("{lawful}\nvink-web-auth v0.1 (/work/packages/web-auth)");
             assert!(browser_graph(root, label, &tree).is_ok());
@@ -485,7 +494,7 @@ mod tests {
         for (where_, name, extra) in [
             (
                 "fixture",
-                "vink-staff-fixture",
+                "vink-admin",
                 "[dependencies]\ncommon={path='../common'}\n[features]\nextra=['common/extra']",
             ),
             (
@@ -510,7 +519,7 @@ mod tests {
                 "tree",
                 "--offline",
                 "-p",
-                "vink-staff-fixture",
+                "vink-admin",
                 "--target",
                 "wasm32-unknown-unknown",
                 "--edges",
@@ -530,12 +539,8 @@ mod tests {
                 String::from_utf8_lossy(&result.stderr)
             );
             assert_eq!(
-                browser_graph(
-                    &root,
-                    "Staff fixture",
-                    &String::from_utf8_lossy(&result.stdout)
-                )
-                .is_err(),
+                browser_graph(&root, "Admin CSR", &String::from_utf8_lossy(&result.stdout))
+                    .is_err(),
                 forbidden
             );
         }
@@ -544,8 +549,9 @@ mod tests {
     #[test]
     fn generated_snippets_and_retired_pilot_assets_are_detected() {
         for file in [
-            "staff-fixture_bg.wasm",
-            "staff-fixture-manifest.json",
+            "vink-admin_bg.wasm",
+            "vink-admin-manifest.json",
+            "vink-admin-boot.js",
             "expressions/pilot.js",
             "snippets/vink-web-f00/expressions/bridge.js",
             "snippets/vink-ui-preview-f00/runtime.js",

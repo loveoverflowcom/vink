@@ -1,0 +1,241 @@
+//! The Staff client: same-origin requests to the App's Staff entrance, and nothing else.
+//!
+//! Every request is same-origin (the browser sends the host-only `__Host-vink_staff_session`
+//! cookie itself and the App checks `Origin`), `no-store`, bounded by the auth package's
+//! deadline and limited to `/api/v1/staff/`. Secrets live only in the request body that consumes
+//! them. The App decides every refusal; this module only names it for the person.
+
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+
+/// Every path this app may call starts here (the App mounts Staff only on this host).
+pub const STAFF_PREFIX: &str = "/api/v1/staff/";
+pub const SESSION: &str = "/api/v1/staff/auth/session";
+pub const LOGIN: &str = "/api/v1/staff/auth/login";
+pub const SECOND_FACTOR: &str = "/api/v1/staff/auth/sign-in/complete";
+pub const AUTOMATION: &str = "/api/v1/staff/moderation/automation";
+pub const AUTOMATION_MODE: &str = "/api/v1/staff/moderation/automation/mode";
+
+/// Why a Staff request did not succeed, as the person needs to tell the cases apart.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Failure {
+    /// `401`: no valid Staff session (expired, revoked, another purpose). Sign in again.
+    Unauthenticated,
+    /// `401 invalid_credentials` of the password step.
+    InvalidCredentials,
+    /// `403 staff_ineligible`: the account may not administer now.
+    Ineligible,
+    /// `403 reauthentication_required`: sign in again (both factors), then repeat.
+    Reauthenticate,
+    /// `403 account_disabled`.
+    AccountDisabled,
+    /// Any other `403`.
+    Forbidden,
+    /// `409 challenge_closed`: the code expired, was used or ran out of attempts.
+    ChallengeClosed,
+    /// `409` on a versioned write: someone changed it first.
+    Conflict,
+    /// `422 code_rejected`: wrong code; the same challenge accepts another attempt.
+    CodeRejected,
+    /// `422` on an input field.
+    Invalid,
+    /// `429`.
+    RateLimited {
+        retry_after_seconds: Option<u32>,
+    },
+    /// `501 authority_not_configured`: new Staff sessions are not open on this deployment.
+    NotOpen,
+    /// `503`: Identity or the App cannot decide now. Never "signed out".
+    Unavailable,
+    /// No answer: a write may or may not have been applied; read again before retrying.
+    Network,
+    Unexpected {
+        status: u16,
+    },
+}
+
+impl Failure {
+    /// Classifies a non-success answer from its status and error `code`. Server text is
+    /// never kept.
+    pub fn from_response(status: u16, code: Option<&str>, retry_after: Option<&str>) -> Self {
+        match (status, code) {
+            (401, Some("invalid_credentials")) => Self::InvalidCredentials,
+            (401, _) => Self::Unauthenticated,
+            (403, Some("staff_ineligible")) => Self::Ineligible,
+            (403, Some("reauthentication_required")) => Self::Reauthenticate,
+            (403, Some("account_disabled")) => Self::AccountDisabled,
+            (403, _) => Self::Forbidden,
+            (409, Some("challenge_closed")) => Self::ChallengeClosed,
+            (409, _) => Self::Conflict,
+            (422, Some("code_rejected" | "invalid_code")) => Self::CodeRejected,
+            (422, _) => Self::Invalid,
+            (429, _) => Self::RateLimited {
+                retry_after_seconds: retry_after.and_then(vink_web_auth::retry_after_seconds),
+            },
+            (501, Some("authority_not_configured")) => Self::NotOpen,
+            (503, _) => Self::Unavailable,
+            (status, _) => Self::Unexpected { status },
+        }
+    }
+
+    /// Whether the session itself may have ended, so the shell must read it again.
+    pub fn ends_session(&self) -> bool {
+        matches!(self, Self::Unauthenticated | Self::Ineligible)
+    }
+
+    /// Vietnamese copy for the person. Recovery stays with the caller.
+    pub fn message(&self) -> String {
+        match self {
+            Self::Unauthenticated => "Phiên quản trị đã kết thúc. Hãy đăng nhập lại.".into(),
+            Self::InvalidCredentials => "Tên đăng nhập hoặc mật khẩu không đúng.".into(),
+            Self::Ineligible => "Tài khoản này không có quyền quản trị Vink.".into(),
+            Self::Reauthenticate => {
+                "Thao tác này cần xác thực lại. Nhập mật khẩu và mã email để tiếp tục.".into()
+            }
+            Self::AccountDisabled => "Tài khoản này đã bị vô hiệu hóa.".into(),
+            Self::Forbidden => "Bạn không có quyền thực hiện thao tác này.".into(),
+            Self::ChallengeClosed => {
+                "Mã đã hết hạn hoặc đã được dùng. Nhập lại mật khẩu để nhận mã mới.".into()
+            }
+            Self::Conflict => {
+                "Dữ liệu vừa được người khác thay đổi. Đã tải lại trạng thái mới.".into()
+            }
+            Self::CodeRejected => "Mã không đúng. Kiểm tra email rồi nhập lại.".into(),
+            Self::Invalid => "Thông tin chưa hợp lệ. Kiểm tra lại rồi thử tiếp.".into(),
+            Self::RateLimited {
+                retry_after_seconds: Some(seconds),
+            } => format!("Bạn đã thử quá nhiều lần. Thử lại sau {seconds} giây."),
+            Self::RateLimited { .. } => "Bạn đã thử quá nhiều lần. Thử lại sau ít phút.".into(),
+            Self::NotOpen => "Đăng nhập Vink Admin chưa được mở trên máy chủ này.".into(),
+            Self::Unavailable => "Máy chủ chưa thể xác minh lúc này. Thử lại sau ít phút.".into(),
+            Self::Network => "Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.".into(),
+            Self::Unexpected { .. } => "Có lỗi không mong muốn. Thử lại sau.".into(),
+        }
+    }
+}
+
+/// An empty success body (`204`) decodes as JSON `null`, so `()` is a lawful answer.
+fn decode_success<T: DeserializeOwned>(text: &str) -> Option<T> {
+    if text.trim().is_empty() {
+        serde_json::from_value(serde_json::Value::Null).ok()
+    } else {
+        serde_json::from_str(text).ok()
+    }
+}
+
+fn error_code(text: &str) -> Option<String> {
+    serde_json::from_str::<serde_json::Value>(text)
+        .ok()?
+        .get("error")?
+        .get("code")?
+        .as_str()
+        .map(str::to_owned)
+}
+
+/// One Staff request. `body` is JSON when present.
+pub async fn request<B: Serialize, T: DeserializeOwned>(
+    method: &str,
+    path: &str,
+    body: Option<&B>,
+) -> Result<T, Failure> {
+    use gloo_net::http::Request;
+    use web_sys::{RequestCache, RequestCredentials, RequestMode};
+
+    let unexpected = Failure::Unexpected { status: 0 };
+    if !path.starts_with(STAFF_PREFIX) {
+        return Err(unexpected);
+    }
+    let deadline = vink_web_auth::browser::Deadline::new().ok_or(Failure::Network)?;
+    let signal = deadline.signal();
+    let builder = match method {
+        "GET" => Request::get(path),
+        "POST" => Request::post(path),
+        "DELETE" => Request::delete(path),
+        _ => return Err(unexpected),
+    }
+    .abort_signal(Some(&signal))
+    .mode(RequestMode::SameOrigin)
+    .credentials(RequestCredentials::SameOrigin)
+    .cache(RequestCache::NoStore)
+    .header("accept", "application/json");
+    let request = match body {
+        Some(body) => builder.json(body),
+        None => builder.build(),
+    }
+    .map_err(|_| unexpected)?;
+    let response = request.send().await.map_err(|_| Failure::Network)?;
+    let status = response.status();
+    let retry_after = response.headers().get("retry-after");
+    let text = response.text().await.map_err(|_| Failure::Network)?;
+    drop(deadline);
+    if (200..300).contains(&status) {
+        return decode_success(&text).ok_or(Failure::Unexpected { status });
+    }
+    Err(Failure::from_response(
+        status,
+        error_code(&text).as_deref(),
+        retry_after.as_deref(),
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const FIXTURES: &str = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../services/vink-app/contracts/http/v1/fixtures"
+    );
+
+    fn code(name: &str) -> Option<String> {
+        error_code(&std::fs::read_to_string(format!("{FIXTURES}/{name}")).unwrap())
+    }
+
+    /// The App owns the error envelopes; this client reads only `error.code`.
+    #[test]
+    fn app_owned_error_envelopes_map_to_distinct_failures() {
+        for (status, name, expected) in [
+            (403, "error.staff_ineligible.json", Failure::Ineligible),
+            (
+                403,
+                "error.reauthentication_required.json",
+                Failure::Reauthenticate,
+            ),
+        ] {
+            assert_eq!(
+                Failure::from_response(status, code(name).as_deref(), None),
+                expected,
+                "{name}"
+            );
+        }
+        assert_eq!(
+            Failure::from_response(401, Some("invalid_credentials"), None),
+            Failure::InvalidCredentials
+        );
+        assert_eq!(
+            Failure::from_response(401, None, None),
+            Failure::Unauthenticated
+        );
+        assert_eq!(
+            Failure::from_response(429, Some("rate_limited"), Some("30")),
+            Failure::RateLimited {
+                retry_after_seconds: Some(30)
+            }
+        );
+        assert_eq!(
+            Failure::from_response(501, Some("authority_not_configured"), None),
+            Failure::NotOpen
+        );
+        assert!(Failure::Unauthenticated.ends_session());
+        assert!(Failure::Ineligible.ends_session());
+        assert!(!Failure::Reauthenticate.ends_session());
+        assert!(!Failure::Unavailable.ends_session());
+    }
+
+    #[test]
+    fn an_empty_success_body_is_a_lawful_unit() {
+        assert_eq!(decode_success::<()>(""), Some(()));
+        assert_eq!(decode_success::<u8>("7"), Some(7));
+        assert_eq!(decode_success::<u8>("{"), None);
+    }
+}

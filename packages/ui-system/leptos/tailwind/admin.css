@@ -1,0 +1,19 @@
+/* Vink Admin stylesheet entry (vink-admin.css).
+ *
+ * Same `@layer` order, `@theme inline` token mapping and `source(none)` contract as `web.css`,
+ * with the Admin app's own layout leaf. Product Web never reads this entry, and this entry never
+ * scans Product or Preview sources.
+ */
+@layer theme, base, legacy, components, utilities;
+
+@import "tailwindcss/theme.css" layer(theme);
+@import "../style/tailwind-theme.css";
+@import "../style/tokens.css" layer(base);
+@import "../style/vink-ui.css" layer(legacy);
+@import "../../patterns/leptos/patterns.css" layer(legacy);
+@import "../../../../apps/vink-admin/style/admin.css" layer(legacy);
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+
+@source "../../../../apps/vink-admin/src";
+@source "../src";
+@source "../../patterns/leptos/src";

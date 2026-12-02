@@ -5,6 +5,7 @@
 //! adapter only builds OCI artifacts; it never starts runtime services. A missing prerequisite is reported as a
 //! failure with a fix hint, never as a pass.
 
+mod admin;
 mod build;
 mod changed;
 mod checks;
@@ -24,7 +25,6 @@ mod pgurl;
 mod plan;
 mod process;
 mod provision;
-mod staff_fixture;
 mod tailwind;
 mod ui_navigation;
 mod ui_preview;

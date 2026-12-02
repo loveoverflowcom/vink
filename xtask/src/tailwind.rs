@@ -15,7 +15,12 @@ use crate::process;
 pub const DIR: &str = "packages/ui-system/leptos/tailwind";
 pub const WEB_ENTRY: &str = "packages/ui-system/leptos/tailwind/web.css";
 pub const PREVIEW_ENTRY: &str = "packages/ui-system/leptos/tailwind/preview.css";
-pub const STAFF_ENTRY: &str = "packages/ui-system/leptos/tailwind/staff-fixture.css";
+pub const ADMIN_ENTRY: &str = "packages/ui-system/leptos/tailwind/admin.css";
+pub const ADMIN_SOURCE_ROOTS: &[&str] = &[
+    "apps/vink-admin/src",
+    "packages/ui-system/leptos/src",
+    "packages/ui-system/patterns/leptos/src",
+];
 pub const WEB_SOURCE_ROOTS: &[&str] = &[
     "apps/vink-web/src",
     "packages/ui-system/leptos/src",
@@ -188,7 +193,7 @@ pub fn check(root: &Path, problems: &mut Vec<String>) {
     let expected = [
         (WEB_ENTRY, WEB_SOURCE_ROOTS),
         (PREVIEW_ENTRY, PREVIEW_SOURCE_ROOTS),
-        (STAFF_ENTRY, &["xtask/fixtures/staff-web/src"][..]),
+        (ADMIN_ENTRY, ADMIN_SOURCE_ROOTS),
     ];
     for (entry, required) in expected {
         check_entry(root, entry, required, problems);
