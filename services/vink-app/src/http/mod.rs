@@ -14,6 +14,7 @@ mod feed;
 mod follow;
 mod handle;
 mod health;
+mod moderation;
 mod moderation_queue;
 pub mod notifications;
 mod profile;
@@ -354,10 +355,21 @@ fn routes(state: &AppState) -> Router<AppState> {
     } else {
         Router::new()
     };
+    let mut api = api::routes(state.clone());
+    if state.staff.is_some() {
+        let staff_business = moderation::staff_routes()
+            .merge(appeals::staff_routes())
+            .merge(collections::staff_routes())
+            .route_layer(
+                axum::middleware::from_extractor_with_state::<StaffAdmin, _>(state.clone()),
+            );
+        let staff = auth::staff::routes().merge(staff_business);
+        api = api.nest("/staff", auth::staff::with_staff_policy(staff, state));
+    }
     Router::new()
         .merge(playground)
         .merge(health::routes())
-        .nest("/api/v1", api::routes(state.clone()))
+        .nest("/api/v1", api)
 }
 
 fn request_span<B>(request: &axum::http::Request<B>) -> tracing::Span {

@@ -680,3 +680,96 @@ async fn suspended_grantee_fences_dispatch_and_completion_for_another_authors_wo
             .unwrap();
     }
 }
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn local_taxonomy_needs_its_own_product_grant_even_with_staff_or_moderation(pool: PgPool) {
+    let vink = seeded(&pool).await;
+    let admin = dev_seed::OTHER_PRINCIPAL;
+    let mut conn = pool.acquire().await.unwrap();
+    vink_app::persistence::moderation::add_admin_seat(
+        &mut conn,
+        "taxonomy-boundary-test",
+        PrincipalId::from_uuid(admin),
+        None,
+    )
+    .await
+    .unwrap();
+    vink_app::persistence::moderation::create_moderation_grant(
+        &pool,
+        PrincipalId::from_uuid(admin),
+        vink_app::domain::moderation::authority::GrantSpec {
+            grantee: vink_app::domain::moderation::authority::Grantee::Principal(
+                PrincipalId::from_uuid(ACTOR),
+            ),
+            capability: vink_app::domain::moderation::authority::ReviewCapability::Works,
+            scope: vink_app::domain::moderation::authority::GrantScope::Global,
+            expires_at: None,
+        },
+        time::OffsetDateTime::now_utc(),
+    )
+    .await
+    .unwrap();
+    drop(conn);
+    let config = vink_app::config::Config::from_lookup(|key| match key {
+        "VINK_PROFILE" => Some("local".into()),
+        "DATABASE_URL" => Some("postgres://127.0.0.1/vink_taxonomy_scratch_test".into()),
+        _ => None,
+    })
+    .unwrap();
+    let app = vink_app::http::api_router(
+        AppState::new(
+            vink,
+            Arc::new(HeaderIdentity),
+            ORIGIN,
+            std::path::Path::new("target/site"),
+        )
+        .with_staff(Some(staff_test_entrance()))
+        .with_directory(Arc::new(StaffTestDirectory(Vink::new(PgStore::new(
+            pool.clone(),
+        )))))
+        .with_taxonomy_playground(&config, Some("enabled")),
+    );
+    let path = format!("/api/v1/internal/taxonomy/{REV}");
+    let (status, _, _) = call(&app, "GET", &path, Some(ACTOR), None, None).await;
+    assert_eq!(
+        status,
+        StatusCode::FORBIDDEN,
+        "Works grant has no taxonomy authority"
+    );
+
+    let response = app
+        .clone()
+        .oneshot(
+            Request::get(&path)
+                .header(
+                    header::COOKIE,
+                    format!("{STAFF_SESSION_COOKIE}=staff-{admin}"),
+                )
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        call(
+            &app,
+            "GET",
+            "/api/v1/staff/moderation/automation",
+            Some(admin),
+            None,
+            None
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+
+    grant(&pool).await;
+    let (status, _, _) = call(&app, "GET", &path, Some(ACTOR), None, None).await;
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "the scratch grant admits the same Product principal"
+    );
+}

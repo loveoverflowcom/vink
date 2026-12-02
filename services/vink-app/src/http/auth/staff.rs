@@ -84,24 +84,28 @@ impl std::fmt::Debug for StaffEntrance {
     }
 }
 
-/// `/staff/auth/*`, or nothing when the entrance is not configured (default closed).
-pub fn routes(state: &AppState) -> Router<AppState> {
-    if state.staff.is_none() {
-        return Router::new();
-    }
+pub(in super::super) fn routes() -> Router<AppState> {
     Router::new()
-        .route("/staff/auth/login", post(login))
-        .route("/staff/auth/sign-in/challenges", post(start_sign_in))
-        .route("/staff/auth/sign-in/complete", post(complete_sign_in))
-        .route("/staff/auth/session", get(session).delete(sign_out))
+        .route("/auth/login", post(login))
+        .route("/auth/sign-in/challenges", post(start_sign_in))
+        .route("/auth/sign-in/complete", post(complete_sign_in))
+        .route("/auth/session", get(session).delete(sign_out))
         .layer(DefaultBodyLimit::max(AUTH_BODY_LIMIT))
-        .layer(SetResponseHeaderLayer::overriding(
-            header::CACHE_CONTROL,
-            HeaderValue::from_static("no-store"),
-        ))
+}
+
+pub(in super::super) fn with_staff_policy(
+    routes: Router<AppState>,
+    state: &AppState,
+) -> Router<AppState> {
+    routes
+        .fallback(|| async { ApiError::NotFound })
         .layer(middleware::from_fn_with_state(
             state.clone(),
             require_staff_origin,
+        ))
+        .layer(SetResponseHeaderLayer::overriding(
+            header::CACHE_CONTROL,
+            HeaderValue::from_static("no-store"),
         ))
 }
 
@@ -156,8 +160,16 @@ impl FromRequestParts<AppState> for StaffAdmin {
     type Rejection = ApiError;
 
     async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, ApiError> {
+        // The business router admits once per request. Handlers reuse that same
+        // proof, while the writer independently checks durable authority.
+        if let Some(admin) = parts.extensions.get::<Self>() {
+            return Ok(*admin);
+        }
         match admission(state, parts).await? {
-            Admission::Admin(admin) => Ok(admin),
+            Admission::Admin(admin) => {
+                parts.extensions.insert(admin);
+                Ok(admin)
+            }
             Admission::Anonymous => Err(ApiError::Unauthenticated),
             Admission::Ineligible => Err(ApiError::StaffIneligible),
         }

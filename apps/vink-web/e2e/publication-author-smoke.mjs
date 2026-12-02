@@ -15,6 +15,7 @@
 // stands in for a success. Every outcome is read back from the server (state/draft/public reads)
 // and not from the page's own words.
 
+import { openStaffSession } from './staff-session.mjs';
 import { execFileSync } from 'node:child_process';
 import { EDITOR_READY, HYDRATED, STANDING, account, fabricate, fill, openAccount, q, signIn, signOut } from './auth-smoke.mjs';
 import { paragraphs } from './document.mjs';
@@ -34,8 +35,13 @@ const PUBLICATION = '#publication';
 
 // ---- small helpers -----------------------------------------------------------------------
 
-const call = (page, path, init) =>
-  page.eval(`fetch(${JSON.stringify(path)}, ${JSON.stringify(init ?? {})}).then(async (r) => ({ status: r.status, etag: r.headers.get('etag'), cache: r.headers.get('cache-control'), body: await r.json().catch(() => null) }))`);
+const call = async (page, path, init) => {
+  if (page.fetch) {
+    const response = await page.fetch(path, init);
+    return { status: response.status, etag: response.headers.get('etag'), cache: response.headers.get('cache-control'), body: await response.json().catch(() => null) };
+  }
+  return page.eval(`fetch(${JSON.stringify(path)}, ${JSON.stringify(init ?? {})}).then(async (r) => ({ status: r.status, etag: r.headers.get('etag'), cache: r.headers.get('cache-control'), body: await r.json().catch(() => null) }))`);
+};
 const post = (page, path, body) => call(page, path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 const stateOf = async (page, work) => (await call(page, `/api/v1/works/${work}/publication/state`)).body;
 const phase = (page) => page.eval(`document.querySelector('${PUBLICATION}')?.dataset.phase ?? null`);
@@ -320,7 +326,8 @@ export async function publicationAuthor(page, { args, check, openPage }) {
   await retiredRoutes(author, base, 'guest', check);
   check((await call(author, '/api/v1/moderation/works/queue')).status === 401, 'guest cannot read the staff queue');
   const principalA = await enter(author, ctx, `tac-gia-${stamp}@vi-du.vn`, 'Tác giả [Mẫu]');
-  const principalAdmin = await enter(admin, ctx, `quan-tri-${stamp}@vi-du.vn`, 'Quản trị [Mẫu]');
+  const adminEmail = `quan-tri-${stamp}@vi-du.vn`;
+  const principalAdmin = await enter(admin, ctx, adminEmail, 'Quản trị [Mẫu]');
   const principalM = await enter(mod, ctx, `nguoi-duyet-${stamp}@vi-du.vn`, 'Người duyệt [Mẫu]');
   check(new Set([principalA, principalAdmin, principalM]).size === 3, 'the author, the admin and the moderator are three real principals with separate sessions');
   // Setup through the operator CLI (the admin seat has no web way to be granted).
@@ -328,10 +335,13 @@ export async function publicationAuthor(page, { args, check, openPage }) {
   await retiredRoutes(admin, base, 'admin', check);
   await retiredRoutes(author, base, 'author', check);
   check((await call(author, '/api/v1/moderation/works/queue')).status === 403, 'an ordinary author cannot read the staff queue');
-  const mode = await call(admin, '/api/v1/moderation/automation');
+  check((await call(admin, '/api/v1/moderation/automation')).status === 404, 'the old automation route is retired');
+  check((await call(admin, '/api/v1/moderation/works/queue')).status === 403, 'the Product session cannot use the admin seat');
+  const staff = await openStaffSession(adminEmail, ctx);
+  const mode = await call(staff, '/api/v1/staff/moderation/automation');
   check(mode.status === 200, 'the authenticated admin can read automation');
   if (mode.body.mode !== 'paused') {
-    const paused = await post(admin, '/api/v1/moderation/automation/mode', {
+    const paused = await post(staff, '/api/v1/staff/moderation/automation/mode', {
       expected_version: mode.body.version, mode: 'paused', reason: 'verify web PUB-AUTHOR-WEB-01',
     });
     check(paused.status === 200 && paused.body.mode === 'paused', 'the admin pauses automation via the authorized API');
@@ -344,7 +354,7 @@ export async function publicationAuthor(page, { args, check, openPage }) {
   // ---- AC-01: write, tag, submit, approve, read ------------------------------------------------
   console.log('  author writes, tags and submits from Bàn viết:');
   const work = await newDraft(author, base, TITLE_1, '');
-  const grant = await post(admin, '/api/v1/moderation/grants', { grantee_kind: 'principal', grantee_id: principalM, capability: 'works', scope_kind: 'work', scope_work_id: work, expires_at: null });
+  const grant = await post(staff, '/api/v1/staff/moderation/grants', { grantee_kind: 'principal', grantee_id: principalM, capability: 'works', scope_kind: 'work', scope_work_id: work, expires_at: null });
   check(grant.status === 201, 'the admin grants the moderator work moderation for this work');
   await pickFormTag(author);
   await author.waitFor(`document.querySelector('${PUBLICATION}')?.dataset.phase === 'ready'`, 'the region has read the state');

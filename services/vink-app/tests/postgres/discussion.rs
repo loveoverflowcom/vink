@@ -2,6 +2,8 @@
 //! negatives bypass Rust with direct SQL, so the schema's own guarantees are what is tested.
 //! Constraints and triggers apply to every role; these run as the test-harness superuser.
 
+use vink_app::domain::moderation::authority::ReviewActor;
+
 use std::time::Duration;
 
 use sqlx::migrate::Migrator;
@@ -86,7 +88,7 @@ pub(super) async fn moderate(
 ) -> Result<CommentState, DiscussionError> {
     let reason = (action != ModerationAction::Approve).then(|| REASON.to_string());
     vink.moderate_comment(
-        moderator(),
+        moderator().map(ReviewActor::Moderator),
         ModerateComment {
             comment_id,
             expected_version,
@@ -538,7 +540,7 @@ async fn the_work_author_toggles_comments_but_has_no_power_over_others(pool: PgP
     // ...nor moderate them: there is no grant through ownership.
     assert_eq!(
         vink.moderate_comment(
-            author(),
+            author().map(ReviewActor::Moderator),
             ModerateComment {
                 comment_id: approved,
                 expected_version: 2,
@@ -1315,7 +1317,7 @@ async fn decide(
 ) -> Result<CommentState, DiscussionError> {
     let reason = (action != ModerationAction::Approve).then(|| REASON.to_string());
     vink.moderate_comment(
-        actor,
+        actor.map(ReviewActor::Moderator),
         ModerateComment {
             comment_id,
             expected_version,
@@ -1360,7 +1362,8 @@ async fn moderation_authority_is_a_revocable_grant_rechecked_at_commit(pool: PgP
         );
     }
     assert_eq!(
-        vink.moderation_queue(author(), None, None).await,
+        vink.moderation_queue(author().map(ReviewActor::Moderator), None, None)
+            .await,
         Err(DiscussionError::NotModerator)
     );
 
@@ -1422,7 +1425,8 @@ async fn moderation_authority_is_a_revocable_grant_rechecked_at_commit(pool: PgP
     );
     assert_eq!(review_of(&pool, third).await, ("pending".into(), 1));
     assert_eq!(
-        vink.moderation_queue(moderator(), None, None).await,
+        vink.moderation_queue(moderator().map(ReviewActor::Moderator), None, None)
+            .await,
         Err(DiscussionError::NotModerator)
     );
     assert_eq!(revoke_moderator(&pool, mod_id).await.unwrap(), None);
@@ -1485,7 +1489,7 @@ async fn moderators_recuse_from_their_own_comments_and_their_own_works(pool: PgP
         assert_eq!(review_of(&pool, id).await, ("pending".into(), 1));
     }
     let queue = vink
-        .moderation_queue(moderator(), None, None)
+        .moderation_queue(moderator().map(ReviewActor::Moderator), None, None)
         .await
         .unwrap();
     let flags: Vec<_> = queue
@@ -1495,7 +1499,10 @@ async fn moderators_recuse_from_their_own_comments_and_their_own_works(pool: PgP
         .collect();
     assert_eq!(queue.pending_total, 1);
     assert_eq!(flags, vec![(readers, true)]);
-    let authors_view = vink.moderation_queue(author(), None, None).await.unwrap();
+    let authors_view = vink
+        .moderation_queue(author().map(ReviewActor::Moderator), None, None)
+        .await
+        .unwrap();
     assert_eq!(authors_view.pending_total, 0);
     assert!(authors_view.items.is_empty());
     assert_eq!(
@@ -1513,7 +1520,7 @@ async fn rejection_reasons_reach_only_their_writer_and_are_required_in_sql(pool:
     let id = post(&vink, other(), None, "Tác giả thật là anh X ở phố Y.").await;
     assert_eq!(
         vink.moderate_comment(
-            moderator(),
+            moderator().map(ReviewActor::Moderator),
             ModerateComment {
                 comment_id: id,
                 expected_version: 1,
@@ -1595,7 +1602,11 @@ async fn the_queue_lists_pending_present_comments_oldest_first(pool: PgPool) {
     let mut cursor: Option<String> = None;
     loop {
         let queue = vink
-            .moderation_queue(moderator(), cursor.as_deref(), Some(2))
+            .moderation_queue(
+                moderator().map(ReviewActor::Moderator),
+                cursor.as_deref(),
+                Some(2),
+            )
             .await
             .unwrap();
         assert_eq!(queue.pending_total, 5);

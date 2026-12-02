@@ -370,6 +370,11 @@ cache may keep a body (or a `404`/`503`) past a removal, revocation or recovery.
 
 ## Work moderation (#159)
 
+The paths for work review below are mounted under Product (`/api/v1`) for existing Works
+grants, and under Staff (`/api/v1/staff`) for active admin seats. Takeover, directory management
+and automation are Staff-only. The [route inventory](../../../../../docs/domains/moderation/staff-router.md)
+covers both entrances, callers and rollback.
+
 Authority is server data: admin seats (`vink-app admin add|remove|list`, audited), admin-issued
 grants (`works`/`comments`, a principal or a group, all of Vink or one work, optional expiry) and
 groups. Every command runs in one transaction behind the standing fence and is audited; every
@@ -378,21 +383,21 @@ response is `no-store`. A reviewer never reads or takes a case on their own work
 
 | Method and path | Who | Success | Errors |
 | --- | --- | --- | --- |
-| `GET /api/v1/moderation/works/queue` | grant `works` or admin | `200` open cases the caller may review | `401`, `403` |
+| `GET /api/v1/moderation/works/queue` | Product Works grant or Staff admin | `200` open cases the caller may review | `401`, `403` |
 | `GET /api/v1/moderation/works/cases/{case_id}` | same | `200` case, notes and the exact submitted snapshot (`content_digest`, `title`, `document`) plus caller-scoped `viewer_is_admin` | `401`, `403` (`recused`, `not_authorized`), `404` |
 | `POST /api/v1/moderation/works/{work_id}/revisions/{revision_id}/cases` | authority on the work | `201` `{case_id, version: 1}` intervention case at the current decision version (MOD-13) | `401`, `403`, `404`, `409` `case_already_open` |
 | `POST …/cases/{case_id}/claim` · `release` · `escalate` `{expected_version}` | claimant rules of `ReviewCase` | `200` `{status, version}` | `401`, `403` (`not_claimant`, `escalated_to_admin`, authority codes), `404`, `409` (`case_version_stale`, `already_claimed`, `case_closed`) |
 | `POST …/cases/{case_id}/note` `{expected_version, note}` | claimant or admin | `200`; the note is stored only with the version change | same |
-| `POST …/cases/{case_id}/takeover` `{expected_version, reason}` | admin | `200` | same, `422` |
+| `POST /api/v1/staff/moderation/works/cases/{case_id}/takeover` `{expected_version, reason}` | admin | `200` | same, `422` |
 | `POST …/cases/{case_id}/conclude` `{expected_version, verdict: approved\|rejected, reason}` | claimant | `200` `{status, verdict}`; decision, history, pointer and jobs in one commit | same, `409` `stale_decision`; a claimant who lost every basis gets `403` and the case returns to the queue |
-| `GET /api/v1/moderation/grants` · `POST` `{grantee_kind, grantee_id, capability, scope_kind, scope_work_id?, expires_at?}` | admin | `200` list · `201` `{grant_id}` | `401`, `403`, `409`, `422` |
-| `POST /api/v1/moderation/grants/{grant_id}/revoke` | admin | `204`; claims resting on it are revalidated in the same commit | `401`, `403`, `404`, `409` |
-| `POST /api/v1/moderation/groups` `{name}` · `POST …/groups/{group_id}/members` `{principal_id}` · `DELETE …/members/{principal_id}` | admin | `201` `{group_id}` · `204` · `204` (removed member's claims revalidated) | `401`, `403`, `404`, `409`, `422` |
-| `GET /api/v1/moderation/automation` · `POST …/automation/mode` `{expected_version, mode: enabled\|paused, reason}` | admin | `200` `{mode, version}`; a pause reroutes open jobs to people in the same commit | `401`, `403`, `409` `automation_version_stale`, `422` |
+| `GET /api/v1/staff/moderation/grants` · `POST` `{grantee_kind, grantee_id, capability, scope_kind, scope_work_id?, expires_at?}` | admin | `200` list · `201` `{grant_id}` | `401`, `403`, `409`, `422` |
+| `POST /api/v1/staff/moderation/grants/{grant_id}/revoke` | admin | `204`; claims resting on it are revalidated in the same commit | `401`, `403`, `404`, `409` |
+| `POST /api/v1/staff/moderation/groups` `{name}` · `POST …/groups/{group_id}/members` `{principal_id}` · `DELETE …/members/{principal_id}` | admin | `201` `{group_id}` · `204` · `204` (removed member's claims revalidated) | `401`, `403`, `404`, `409`, `422` |
+| `GET /api/v1/staff/moderation/automation` · `POST …/automation/mode` `{expected_version, mode: enabled\|paused, reason}` | admin | `200` `{mode, version}`; a pause reroutes open jobs to people in the same commit | `401`, `403`, `409` `automation_version_stale`, `422` |
 
 ### Work/appeal queue continuation (#205)
 
-- `GET /api/v1/moderation/works/queue/page` và `GET /api/v1/moderation/appeals/page`
+- `GET /api/v1/moderation/works/queue/page`, bản Staff `GET /api/v1/staff/moderation/works/queue/page` và `GET /api/v1/staff/moderation/appeals/page`
   trả `{items, next_cursor, authority_key}`. Query duy nhất: `limit` (mặc định 50, 1–100) và `cursor`.
   `next_cursor: null` chỉ có nghĩa hết trang sau response 200. Không có total.
 - Cursor v1 hex chính tắc, ràng buộc actor + loại queue + limit + thứ tự cố định
@@ -406,7 +411,7 @@ response is `no-store`. A reviewer never reads or takes a case on their own work
   Anchor đã đóng không chặn đi tiếp. Refresh bắt đầu chuỗi mới; detail/command kiểm quyền riêng.
 - `authority_key` là fingerprint opaque của phạm vi quyền hiệu lực, không phải grant. Khi đổi
   (kể cả 200 sau mất một phần grant), Web bỏ chuỗi cũ và bắt đầu lại. Không suy diễn total hay ID từ key.
-- Tương thích dạng body: route array cũ `/moderation/works/queue`, `/moderation/appeals` vẫn
+- Tương thích dạng body: route array `/moderation/works/queue` (cả hai cửa) và `/staff/moderation/appeals` vẫn
   nhận cùng query, nay hữu hạn 50/100 và gửi `Link: <...>; rel="next"` nếu còn trang.
   Web mới chỉ dùng `/page`; client cũ vẫn parse được array, cần theo Link để duyệt hết.
   Bundle Web trước #205 bỏ qua Link, nên chỉ hiển thị trang đầu (tối đa 50), không thể duyệt hết
@@ -423,7 +428,7 @@ response is `no-store`. A reviewer never reads or takes a case on their own work
 
 Authority comes from active comment moderation governance in Vink's database: an active admin seat
 (`vink-app admin`), an active individual or group grant with capability `"comments"` in `global`
-or matching `work` scope (`/api/v1/moderation/grants`, `/api/v1/moderation/groups`), or an
+or matching `work` scope (`/api/v1/staff/moderation/grants`, `/api/v1/staff/moderation/groups`), or an
 inherited legacy operator grant (`vink-app moderator grant|revoke|list`). Owning a work never
 implies moderation authority. Each queue read checks live capability/membership/expiry/standing in
 its snapshot. Each decision resolves against locked authority rows and checks standing and expiry
@@ -431,7 +436,8 @@ after waiting on the comment and principal locks. A moderator **recuses** from c
 and from comments on works they own (`403 moderator_recused` on an otherwise authorized target).
 `403 not_moderator` covers missing `comments` authority and, for a work-scoped moderator, both
 out-of-scope and missing comment IDs. Global reviewers receive `404` for a missing ID. Both routes
-send `Cache-Control: no-store`.
+send `Cache-Control: no-store`. Product uses only current grants. Staff has the same two
+operations at `/api/v1/staff/moderation/comments…` and uses the live seat.
 
 | Method and path | Success | Errors | Fixture |
 | --- | --- | --- | --- |
@@ -667,8 +673,7 @@ The routes exist only when `VINK_STAFF_ORIGIN` names an origin on another host t
 session reads and logout never depend on it.
 
 - **Origin.** A request that carries `Origin` must carry exactly one value, the Staff origin
-  (reads included). An unsafe request must carry it. Otherwise `403 forbidden`. The Product routes refuse the Staff
-  origin in the same way.
+  (reads included). An unsafe request must carry it. Otherwise `403 forbidden`. Product writes check the Product origin.
 - **Carrier.** Only the `__Host-vink_staff_session` cookie (`Path=/; Secure; HttpOnly;
   SameSite=Strict`, no `Domain`). An `Authorization` header, a cookie plus a Bearer, two Staff
   cookies or a malformed value is `422 validation_failed` (`field: session`); no other method is
@@ -696,7 +701,9 @@ session reads and logout never depend on it.
   password attempts per 15 minutes (buckets `staff.sign_in.challenge`, `staff.sign_in.complete`,
   `staff.password.login`).
 - The projection is for display; it authorizes nothing later. Admin routes (#745) take the
-  `StaffAdmin` extractor and still check the seat at their own commit.
+  `StaffAdmin` extractor and still check the seat at their own commit. Business routes use
+  `401 unauthenticated` for rejected or absent credentials and `403 staff_ineligible` for an
+  authenticated account without a live seat. See the [inventory](../../../../../docs/domains/moderation/staff-router.md).
 
 ## Errors
 
@@ -764,9 +771,9 @@ Mọi response `no-store`; Origin và principal do server xác thực như lện
 | --- | --- |
 | `POST /works/{work_id}/revisions/{revision_id}/appeals` | Tác giả; `{"expected_decision_version": N, "author_reason": "…"}`. `author_reason` có thể bỏ, null hoặc trống; tối đa 2.000 ký tự Unicode sau khi trim. Trả hồ sơ `200` cùng `replayed`; replay trả payload đầu tiên theo đúng phiên bản. |
 | `GET /works/{work_id}/appeals` | Tác giả xem lịch sử của mình, không có ghi chú nội bộ hoặc danh tính người nhận. |
-| `GET /moderation/appeals` | Admin; chỉ hồ sơ mở, tự né bài của mình. |
-| `GET /moderation/appeals/{id}` | Admin không xung đột; snapshot chỉ trả khi hồ sơ mở và tác phẩm chưa chuyển riêng tư. |
-| `POST /moderation/appeals/{id}/conclude` | Admin; `{"expected_decision_version": N, "verdict": "uphold" hoặc "reverse", "reason": "…"}`. Kết luận và quyết định mới cùng commit; đọc lại hồ sơ khi mất ACK. |
+| `GET /staff/moderation/appeals` | Admin; chỉ hồ sơ mở, tự né bài của mình. |
+| `GET /staff/moderation/appeals/{id}` | Admin không xung đột; snapshot chỉ trả khi hồ sơ mở và tác phẩm chưa chuyển riêng tư. |
+| `POST /staff/moderation/appeals/{id}/conclude` | Admin; `{"expected_decision_version": N, "verdict": "uphold" hoặc "reverse", "reason": "…"}`. Kết luận và quyết định mới cùng commit; đọc lại hồ sơ khi mất ACK. |
 
 Hồ sơ: `id`, `work_id`, `revision_id`, `decision_version`, `state` (`open`, `upheld`, `reversed`, `closed`),
 `notice: "not_sent"`, `resolution_reason`, `created_at`. `author_reason` (khi có) và

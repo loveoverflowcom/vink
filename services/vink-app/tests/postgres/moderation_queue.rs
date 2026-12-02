@@ -1,10 +1,11 @@
 //! #205: real PostgreSQL, HTTP, domain-oracle parity and measured sparse queues.
 use super::*;
+use vink_app::domain::moderation::authority::ReviewActor;
 use vink_app::domain::moderation::authority::{ReviewCapability, ReviewTarget};
 use vink_app::persistence::{appeals, moderation};
 
 const WORKS: &str = "/api/v1/moderation/works/queue/page";
-const APPEALS: &str = "/api/v1/moderation/appeals/page";
+const APPEALS: &str = "/api/v1/staff/moderation/appeals/page";
 fn id(n: i32) -> Uuid {
     Uuid::from_u128(10_000 + n as u128)
 }
@@ -153,6 +154,21 @@ async fn moderation_queue_pages_filter_before_limit_and_recheck_live_authority(p
         )
         .await;
     }
+    refused(
+        &app,
+        &format!("{APPEALS}?limit=3&cursor={cursor}"),
+        actor,
+        StatusCode::FORBIDDEN,
+    )
+    .await;
+    moderation::add_admin_seat(
+        &mut pool.acquire().await.unwrap(),
+        "test",
+        PrincipalId::from_uuid(actor),
+        None,
+    )
+    .await
+    .unwrap();
     refused(
         &app,
         &format!("{APPEALS}?limit=3&cursor={cursor}"),
@@ -306,7 +322,7 @@ async fn moderation_queue_admin_appeal_paging_recusal_and_seat_revocation(pool: 
         .execute(&pool)
         .await
         .unwrap();
-    for path in [WORKS, APPEALS] {
+    for path in ["/api/v1/staff/moderation/works/queue/page", APPEALS] {
         // Legacy array clients must explicitly follow Link; ignoring it sees only page one.
         let mut uri = format!("{}?limit=2", path.strip_suffix("/page").unwrap());
         let mut legacy_ids = Vec::new();
@@ -316,7 +332,10 @@ async fn moderation_queue_admin_appeal_paging_recusal_and_seat_revocation(pool: 
                 .oneshot(
                     Request::builder()
                         .uri(&uri)
-                        .header("x-test-principal", actor.to_string())
+                        .header(
+                            header::COOKIE,
+                            format!("{STAFF_SESSION_COOKIE}=staff-{actor}"),
+                        )
                         .body(Body::empty())
                         .unwrap(),
                 )
@@ -349,6 +368,7 @@ async fn moderation_queue_admin_appeal_paging_recusal_and_seat_revocation(pool: 
                     !items.is_empty(),
                     "an empty page cannot advertise continuation"
                 );
+                assert!(next.starts_with("/api/v1/staff/moderation/"), "{next}");
                 uri = next;
             } else {
                 break;
@@ -400,7 +420,7 @@ async fn moderation_queue_admin_appeal_paging_recusal_and_seat_revocation(pool: 
     .await;
     refused(
         &app,
-        &format!("/api/v1/moderation/appeals/{}", id(5)),
+        &format!("/api/v1/staff/moderation/appeals/{}", id(5)),
         actor,
         StatusCode::FORBIDDEN,
     )
@@ -525,7 +545,7 @@ async fn moderation_queue_custom_plans_are_scoped_to_each_read_transaction(pool:
         let works = QueueQuery::parse(actor, QueueKind::Works, Some("2"), None).unwrap();
         let appeals = QueueQuery::parse(actor, QueueKind::Appeals, Some("2"), None).unwrap();
         assert_eq!(
-            moderation::list_open_work_cases(&pinned, actor, &works)
+            moderation::list_open_work_cases(&pinned, ReviewActor::Admin(actor), &works)
                 .await
                 .unwrap()
                 .0
@@ -572,7 +592,7 @@ async fn moderation_queue_custom_plans_are_scoped_to_each_read_transaction(pool:
         .unwrap();
     let works = QueueQuery::parse(actor, QueueKind::Works, None, None).unwrap();
     assert!(
-        moderation::list_open_work_cases(&pinned, actor, &works)
+        moderation::list_open_work_cases(&pinned, ReviewActor::Admin(actor), &works)
             .await
             .is_err()
     );

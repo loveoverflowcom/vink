@@ -1,0 +1,734 @@
+//! Routes for community review and platform administration. Both call the same writers with
+//! the authority basis that belongs to their entrance.
+use axum::extract::rejection::{JsonRejection, QueryRejection};
+use axum::extract::{FromRequestParts, OriginalUri, Path, Query, RawQuery, State};
+use axum::http::{HeaderValue, StatusCode, header, request::Parts};
+use axum::response::IntoResponse;
+use axum::routing::{get, post};
+use axum::{Json, Router};
+use time::OffsetDateTime;
+use tower_http::set_header::SetResponseHeaderLayer;
+
+use super::api::{comment_id, json_body, page_query, work_id};
+use super::auth::staff::StaffAdmin;
+use super::contract::{
+    AddNoteReq, AutomationStateDto, CaseDetailDto, CaseExpectedVersionReq, CaseOpenedDto,
+    CaseStatusDto, CaseSummaryDto, ConcludeOutcomeDto, ConcludeReq, CreateGrantReq, CreateGrantRes,
+    CreateGroupReq, CreateGroupRes, GrantFactsDto, GroupMemberReq, ModerationDecisionRequest,
+    ModerationDecisionResponse, ModerationQueueResponse, NoteRecordDto, PageQuery,
+    SetAutomationModeReq, TakeoverReq,
+};
+use super::{Actor, ApiError, AppState};
+use crate::application::discussion::ModerateComment;
+use crate::domain::ids::{CaseId, GrantId, GroupId, PrincipalId, RevisionId, WorkId};
+use crate::domain::moderation::DecisionReason;
+use crate::domain::moderation::authority::{
+    GrantScope, GrantSpec, Grantee, ReviewActor, ReviewCapability,
+};
+use crate::domain::moderation::automation::{AutomationMode, AutomationVersion};
+use crate::domain::moderation::case::{CaseVerdict, CaseVersion, InternalNote};
+use crate::persistence::moderation as moderation_store;
+
+pub(super) fn community_routes() -> Router<AppState> {
+    review_routes::<false>().layer(SetResponseHeaderLayer::overriding(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("no-store"),
+    ))
+}
+
+pub(super) fn staff_routes() -> Router<AppState> {
+    review_routes::<true>()
+        .route(
+            "/moderation/works/cases/{case_id}/takeover",
+            post(takeover_work_moderation_case),
+        )
+        .route("/moderation/grants", get(list_grants).post(create_grant))
+        .route("/moderation/grants/{grant_id}/revoke", post(revoke_grant))
+        .route("/moderation/groups", post(create_group))
+        .route(
+            "/moderation/groups/{group_id}/members",
+            post(add_group_member),
+        )
+        .route(
+            "/moderation/groups/{group_id}/members/{principal_id}",
+            axum::routing::delete(remove_group_member),
+        )
+        .route("/moderation/automation", get(get_automation_state))
+        .route("/moderation/automation/mode", post(set_automation_mode))
+}
+
+fn review_routes<const STAFF: bool>() -> Router<AppState> {
+    Router::new()
+        .route(
+            "/moderation/works/queue",
+            get(list_work_moderation_queue::<STAFF>),
+        )
+        .route(
+            "/moderation/works/queue/page",
+            get(list_work_moderation_page::<STAFF>),
+        )
+        .route(
+            "/moderation/works/{work_id}/revisions/{revision_id}/cases",
+            post(open_work_moderation_case::<STAFF>),
+        )
+        .route(
+            "/moderation/works/cases/{case_id}",
+            get(get_work_moderation_case::<STAFF>),
+        )
+        .route(
+            "/moderation/works/cases/{case_id}/claim",
+            post(claim_work_moderation_case::<STAFF>),
+        )
+        .route(
+            "/moderation/works/cases/{case_id}/release",
+            post(release_work_moderation_case::<STAFF>),
+        )
+        .route(
+            "/moderation/works/cases/{case_id}/note",
+            post(add_work_moderation_case_note::<STAFF>),
+        )
+        .route(
+            "/moderation/works/cases/{case_id}/escalate",
+            post(escalate_work_moderation_case::<STAFF>),
+        )
+        .route(
+            "/moderation/works/cases/{case_id}/conclude",
+            post(conclude_work_moderation_case::<STAFF>),
+        )
+        .route("/moderation/comments", get(get_moderation_queue::<STAFF>))
+        .route(
+            "/moderation/comments/{comment_id}/decisions",
+            post(decide_comment::<STAFF>),
+        )
+}
+
+// Route registration chooses exactly one credential; a rejection never tries the other surface.
+struct Reviewer<const STAFF: bool>(ReviewActor);
+
+impl<const STAFF: bool> FromRequestParts<AppState> for Reviewer<STAFF> {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, ApiError> {
+        let actor = if STAFF {
+            ReviewActor::Admin(
+                StaffAdmin::from_request_parts(parts, state)
+                    .await?
+                    .principal,
+            )
+        } else {
+            let Actor(principal) = Actor::from_request_parts(parts, state).await?;
+            ReviewActor::Moderator(principal.ok_or(ApiError::Unauthenticated)?)
+        };
+        Ok(Self(actor))
+    }
+}
+
+async fn get_moderation_queue<const STAFF: bool>(
+    State(state): State<AppState>,
+    Reviewer(actor): Reviewer<STAFF>,
+    query: Result<Query<PageQuery>, QueryRejection>,
+) -> Result<Json<ModerationQueueResponse>, ApiError> {
+    let query = page_query(query)?;
+    let queue = state
+        .vink
+        .moderation_queue(Some(actor), query.cursor.as_deref(), query.limit)
+        .await?;
+    Ok(Json(ModerationQueueResponse::from(&queue)))
+}
+
+async fn decide_comment<const STAFF: bool>(
+    State(state): State<AppState>,
+    Reviewer(actor): Reviewer<STAFF>,
+    Path(raw): Path<String>,
+    body: Result<Json<ModerationDecisionRequest>, JsonRejection>,
+) -> Result<Json<ModerationDecisionResponse>, ApiError> {
+    let comment_id = comment_id(&raw)?;
+    let body = json_body(body)?;
+    let decided = state
+        .vink
+        .moderate_comment(
+            Some(actor),
+            ModerateComment {
+                comment_id,
+                expected_version: body.expected_version,
+                action: body.action.into(),
+                reason: body.reason,
+            },
+        )
+        .await?;
+    Ok(Json(ModerationDecisionResponse::new(comment_id, decided)))
+}
+
+fn expected_case_version(raw: i64) -> Result<CaseVersion, ApiError> {
+    CaseVersion::new(raw).ok_or(ApiError::Validation {
+        field: "expected_version",
+        message: "invalid case version".into(),
+    })
+}
+
+async fn list_work_moderation_queue<const STAFF: bool>(
+    State(state): State<AppState>,
+    OriginalUri(uri): OriginalUri,
+    Reviewer(actor): Reviewer<STAFF>,
+    raw: RawQuery,
+) -> Result<impl IntoResponse, ApiError> {
+    let query = super::moderation_queue::query(
+        actor.principal(),
+        crate::domain::moderation_queue::QueueKind::Works,
+        raw,
+    )?;
+    let size = query.size();
+    let page = work_queue_page(&state, actor, &query).await?;
+    Ok(super::moderation_queue::legacy(page, uri.path(), size))
+}
+async fn list_work_moderation_page<const STAFF: bool>(
+    State(state): State<AppState>,
+    Reviewer(actor): Reviewer<STAFF>,
+    raw: RawQuery,
+) -> Result<Json<super::moderation_queue::QueuePage<CaseSummaryDto>>, ApiError> {
+    let query = super::moderation_queue::query(
+        actor.principal(),
+        crate::domain::moderation_queue::QueueKind::Works,
+        raw,
+    )?;
+    Ok(Json(work_queue_page(&state, actor, &query).await?))
+}
+async fn work_queue_page(
+    state: &AppState,
+    actor: ReviewActor,
+    query: &crate::domain::moderation_queue::QueueQuery,
+) -> Result<super::moderation_queue::QueuePage<CaseSummaryDto>, ApiError> {
+    let (mut cases, authority_key) =
+        moderation_store::list_open_work_cases(state.vink.store().pool(), actor, query).await?;
+    let more = cases.len() > query.size();
+    cases.truncate(query.size());
+    let next_cursor = more
+        .then(|| {
+            cases
+                .last()
+                .map(|c| query.cursor_after(c.created_at, c.id.as_uuid()))
+        })
+        .flatten();
+    Ok(super::moderation_queue::QueuePage {
+        authority_key,
+        next_cursor,
+        items: cases
+            .into_iter()
+            .map(|c| CaseSummaryDto {
+                title: c.title,
+                id: c.id.to_string(),
+                subject_kind: c.subject_kind,
+                work_id: c.work_id.to_string(),
+                revision_id: c.revision_id.map(|r| r.to_string()),
+                decision_version: c.decision_version,
+                origin: c.origin,
+                version: c.version,
+                state: c.state,
+                claimed_by: c.claimed_by.map(|p| p.to_string()),
+                created_at: c.created_at,
+            })
+            .collect(),
+    })
+}
+
+async fn get_work_moderation_case<const STAFF: bool>(
+    State(state): State<AppState>,
+    Reviewer(actor): Reviewer<STAFF>,
+    Path(raw): Path<String>,
+) -> Result<Json<CaseDetailDto>, ApiError> {
+    let case_id = CaseId::parse(&raw).ok_or(ApiError::NotFound)?;
+    let (detail, viewer_is_admin) =
+        moderation_store::get_case_detail(state.vink.store().pool(), actor, case_id).await?;
+    Ok(Json(CaseDetailDto {
+        viewer_is_admin,
+        id: detail.id.to_string(),
+        subject_kind: detail.subject_kind,
+        work_id: detail.work_id.to_string(),
+        revision_id: detail.revision_id.map(|r| r.to_string()),
+        content_digest: detail.content_digest,
+        title: detail.title,
+        document: detail.document,
+        author_id: detail.author_id.to_string(),
+        author_name: detail.author_name,
+        decision_version: detail.decision_version,
+        origin: detail.origin,
+        version: detail.version,
+        state: detail.state,
+        claimed_by: detail.claimed_by.map(|p| p.to_string()),
+        notes: detail
+            .notes
+            .into_iter()
+            .map(|n| NoteRecordDto {
+                id: n.id.to_string(),
+                author_id: n.author_id.to_string(),
+                note: n.note,
+                created_at: n.created_at,
+            })
+            .collect(),
+        created_at: detail.created_at,
+    }))
+}
+
+async fn open_work_moderation_case<const STAFF: bool>(
+    State(state): State<AppState>,
+    Reviewer(actor): Reviewer<STAFF>,
+    Path((raw_work, raw_revision)): Path<(String, String)>,
+) -> Result<(StatusCode, Json<CaseOpenedDto>), ApiError> {
+    let work = work_id(&raw_work)?;
+    let revision = RevisionId::parse(&raw_revision).ok_or(ApiError::NotFound)?;
+    let case = moderation_store::open_intervention_case(
+        state.vink.store().pool(),
+        actor,
+        work,
+        revision,
+        OffsetDateTime::now_utc(),
+    )
+    .await?;
+    Ok((
+        StatusCode::CREATED,
+        Json(CaseOpenedDto {
+            case_id: case.to_string(),
+            version: 1,
+        }),
+    ))
+}
+
+async fn run_case_command(
+    state: &AppState,
+    actor: ReviewActor,
+    raw: &str,
+    expected_version: i64,
+    command: moderation_store::CaseCommand,
+) -> Result<Json<CaseStatusDto>, ApiError> {
+    let case_id = CaseId::parse(raw).ok_or(ApiError::NotFound)?;
+    let expected = expected_case_version(expected_version)?;
+    let next = moderation_store::case_command(
+        state.vink.store().pool(),
+        actor,
+        case_id,
+        expected,
+        command,
+        OffsetDateTime::now_utc(),
+    )
+    .await?;
+    Ok(Json(CaseStatusDto {
+        status: "ok",
+        version: next.facts().version.get(),
+    }))
+}
+
+async fn claim_work_moderation_case<const STAFF: bool>(
+    State(state): State<AppState>,
+    Reviewer(actor): Reviewer<STAFF>,
+    Path(raw): Path<String>,
+    body: Result<Json<CaseExpectedVersionReq>, JsonRejection>,
+) -> Result<Json<CaseStatusDto>, ApiError> {
+    let body = json_body(body)?;
+    run_case_command(
+        &state,
+        actor,
+        &raw,
+        body.expected_version,
+        moderation_store::CaseCommand::Claim,
+    )
+    .await
+}
+
+async fn release_work_moderation_case<const STAFF: bool>(
+    State(state): State<AppState>,
+    Reviewer(actor): Reviewer<STAFF>,
+    Path(raw): Path<String>,
+    body: Result<Json<CaseExpectedVersionReq>, JsonRejection>,
+) -> Result<Json<CaseStatusDto>, ApiError> {
+    let body = json_body(body)?;
+    run_case_command(
+        &state,
+        actor,
+        &raw,
+        body.expected_version,
+        moderation_store::CaseCommand::Release,
+    )
+    .await
+}
+
+async fn add_work_moderation_case_note<const STAFF: bool>(
+    State(state): State<AppState>,
+    Reviewer(actor): Reviewer<STAFF>,
+    Path(raw): Path<String>,
+    body: Result<Json<AddNoteReq>, JsonRejection>,
+) -> Result<Json<CaseStatusDto>, ApiError> {
+    let body = json_body(body)?;
+    let note = InternalNote::parse(&body.note).map_err(|_| ApiError::Validation {
+        field: "note",
+        message: "invalid internal note".into(),
+    })?;
+    run_case_command(
+        &state,
+        actor,
+        &raw,
+        body.expected_version,
+        moderation_store::CaseCommand::Note(note),
+    )
+    .await
+}
+
+async fn escalate_work_moderation_case<const STAFF: bool>(
+    State(state): State<AppState>,
+    Reviewer(actor): Reviewer<STAFF>,
+    Path(raw): Path<String>,
+    body: Result<Json<CaseExpectedVersionReq>, JsonRejection>,
+) -> Result<Json<CaseStatusDto>, ApiError> {
+    let body = json_body(body)?;
+    run_case_command(
+        &state,
+        actor,
+        &raw,
+        body.expected_version,
+        moderation_store::CaseCommand::Escalate,
+    )
+    .await
+}
+
+async fn takeover_work_moderation_case(
+    State(state): State<AppState>,
+    StaffAdmin { principal, .. }: StaffAdmin,
+    Path(raw): Path<String>,
+    body: Result<Json<TakeoverReq>, JsonRejection>,
+) -> Result<Json<CaseStatusDto>, ApiError> {
+    let body = json_body(body)?;
+    let reason = DecisionReason::parse(&body.reason).map_err(|e| ApiError::Validation {
+        field: "reason",
+        message: e.to_string(),
+    })?;
+    run_case_command(
+        &state,
+        ReviewActor::Admin(principal),
+        &raw,
+        body.expected_version,
+        moderation_store::CaseCommand::TakeOver(reason),
+    )
+    .await
+}
+
+async fn conclude_work_moderation_case<const STAFF: bool>(
+    State(state): State<AppState>,
+    Reviewer(actor): Reviewer<STAFF>,
+    Path(raw): Path<String>,
+    body: Result<Json<ConcludeReq>, JsonRejection>,
+) -> Result<Json<ConcludeOutcomeDto>, ApiError> {
+    let case_id = CaseId::parse(&raw).ok_or(ApiError::NotFound)?;
+    let body = json_body(body)?;
+    let expected = expected_case_version(body.expected_version)?;
+    let verdict = match body.verdict.as_str() {
+        "approved" => CaseVerdict::Approve,
+        "rejected" => CaseVerdict::Reject,
+        other => {
+            return Err(ApiError::Validation {
+                field: "verdict",
+                message: format!("invalid verdict: {other}"),
+            });
+        }
+    };
+    let reason = body
+        .reason
+        .as_deref()
+        .map(DecisionReason::parse)
+        .transpose()
+        .map_err(|e| ApiError::Validation {
+            field: "reason",
+            message: e.to_string(),
+        })?;
+    moderation_store::conclude_case(
+        state.vink.store().pool(),
+        actor,
+        case_id,
+        expected,
+        verdict,
+        reason,
+        OffsetDateTime::now_utc(),
+    )
+    .await?;
+    Ok(Json(ConcludeOutcomeDto {
+        status: "ok",
+        verdict: body.verdict,
+    }))
+}
+
+async fn list_grants(
+    State(state): State<AppState>,
+    StaffAdmin {
+        principal: actor, ..
+    }: StaffAdmin,
+) -> Result<Json<Vec<GrantFactsDto>>, ApiError> {
+    let grants = moderation_store::list_moderation_grants(state.vink.store().pool(), actor).await?;
+    Ok(Json(
+        grants
+            .into_iter()
+            .map(|g| GrantFactsDto {
+                id: g.id.to_string(),
+                grantee_kind: match g.grantee {
+                    Grantee::Principal(_) => "principal".to_string(),
+                    Grantee::Group(_) => "group".to_string(),
+                },
+                grantee_id: match g.grantee {
+                    Grantee::Principal(p) => p.to_string(),
+                    Grantee::Group(grp) => grp.to_string(),
+                },
+                capability: g.capability.as_str().to_string(),
+                scope_kind: match g.scope {
+                    GrantScope::Global => "global".to_string(),
+                    GrantScope::Work(_) => "work".to_string(),
+                },
+                scope_work_id: match g.scope {
+                    GrantScope::Global => None,
+                    GrantScope::Work(w) => Some(w.to_string()),
+                },
+                expires_at: g.expires_at.map(|t| {
+                    t.format(&time::format_description::well_known::Rfc3339)
+                        .unwrap_or_default()
+                }),
+                revoked: g.revoked,
+                origin: match g.origin {
+                    crate::domain::moderation::authority::GrantOrigin::Admin => "admin".to_string(),
+                    crate::domain::moderation::authority::GrantOrigin::InheritedComment => {
+                        "inherited_comment".to_string()
+                    }
+                },
+            })
+            .collect(),
+    ))
+}
+
+async fn create_grant(
+    State(state): State<AppState>,
+    StaffAdmin {
+        principal: actor, ..
+    }: StaffAdmin,
+    body: Result<Json<CreateGrantReq>, JsonRejection>,
+) -> Result<(StatusCode, Json<CreateGrantRes>), ApiError> {
+    let body = json_body(body)?;
+    let grantee = match body.grantee_kind.as_str() {
+        "principal" => Grantee::Principal(PrincipalId::parse(&body.grantee_id).ok_or(
+            ApiError::Validation {
+                field: "grantee_id",
+                message: "invalid principal id".into(),
+            },
+        )?),
+        "group" => Grantee::Group(GroupId::parse(&body.grantee_id).ok_or(
+            ApiError::Validation {
+                field: "grantee_id",
+                message: "invalid group id".into(),
+            },
+        )?),
+        other => {
+            return Err(ApiError::Validation {
+                field: "grantee_kind",
+                message: format!("invalid grantee kind: {other}"),
+            });
+        }
+    };
+    let capability = match body.capability.as_str() {
+        "works" => ReviewCapability::Works,
+        "comments" => ReviewCapability::Comments,
+        other => {
+            return Err(ApiError::Validation {
+                field: "capability",
+                message: format!("invalid capability: {other}"),
+            });
+        }
+    };
+    let scope = match body.scope_kind.as_str() {
+        "global" => GrantScope::Global,
+        "work" => {
+            let raw = body.scope_work_id.as_deref().ok_or(ApiError::Validation {
+                field: "scope_work_id",
+                message: "missing work id for scoped grant".into(),
+            })?;
+            GrantScope::Work(WorkId::parse(raw).ok_or(ApiError::Validation {
+                field: "scope_work_id",
+                message: "invalid work id".into(),
+            })?)
+        }
+        other => {
+            return Err(ApiError::Validation {
+                field: "scope_kind",
+                message: format!("invalid scope kind: {other}"),
+            });
+        }
+    };
+    let expires_at = body
+        .expires_at
+        .as_deref()
+        .map(|raw| OffsetDateTime::parse(raw, &time::format_description::well_known::Rfc3339))
+        .transpose()
+        .map_err(|_| ApiError::Validation {
+            field: "expires_at",
+            message: "invalid rfc3339 timestamp".into(),
+        })?;
+    let grant_id = moderation_store::create_moderation_grant(
+        state.vink.store().pool(),
+        actor,
+        GrantSpec {
+            grantee,
+            capability,
+            scope,
+            expires_at,
+        },
+        OffsetDateTime::now_utc(),
+    )
+    .await?;
+    Ok((
+        StatusCode::CREATED,
+        Json(CreateGrantRes {
+            grant_id: grant_id.to_string(),
+        }),
+    ))
+}
+
+async fn revoke_grant(
+    State(state): State<AppState>,
+    StaffAdmin {
+        principal: actor, ..
+    }: StaffAdmin,
+    Path(raw): Path<String>,
+) -> Result<StatusCode, ApiError> {
+    let grant_id = GrantId::parse(&raw).ok_or(ApiError::NotFound)?;
+    moderation_store::revoke_moderation_grant(
+        state.vink.store().pool(),
+        actor,
+        grant_id,
+        OffsetDateTime::now_utc(),
+    )
+    .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn create_group(
+    State(state): State<AppState>,
+    StaffAdmin {
+        principal: actor, ..
+    }: StaffAdmin,
+    body: Result<Json<CreateGroupReq>, JsonRejection>,
+) -> Result<(StatusCode, Json<CreateGroupRes>), ApiError> {
+    let body = json_body(body)?;
+    let group_id = moderation_store::create_moderation_group(
+        state.vink.store().pool(),
+        actor,
+        &body.name,
+        OffsetDateTime::now_utc(),
+    )
+    .await?;
+    Ok((
+        StatusCode::CREATED,
+        Json(CreateGroupRes {
+            group_id: group_id.to_string(),
+        }),
+    ))
+}
+
+async fn set_group_member(
+    state: &AppState,
+    actor: PrincipalId,
+    raw_group: &str,
+    raw_member: &str,
+    present: bool,
+) -> Result<StatusCode, ApiError> {
+    let group = GroupId::parse(raw_group).ok_or(ApiError::NotFound)?;
+    let member = PrincipalId::parse(raw_member).ok_or(ApiError::Validation {
+        field: "principal_id",
+        message: "invalid principal id".into(),
+    })?;
+    moderation_store::set_group_membership(
+        state.vink.store().pool(),
+        actor,
+        group,
+        member,
+        present,
+        OffsetDateTime::now_utc(),
+    )
+    .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn add_group_member(
+    State(state): State<AppState>,
+    StaffAdmin {
+        principal: actor, ..
+    }: StaffAdmin,
+    Path(raw): Path<String>,
+    body: Result<Json<GroupMemberReq>, JsonRejection>,
+) -> Result<StatusCode, ApiError> {
+    let body = json_body(body)?;
+    set_group_member(&state, actor, &raw, &body.principal_id, true).await
+}
+
+async fn remove_group_member(
+    State(state): State<AppState>,
+    StaffAdmin {
+        principal: actor, ..
+    }: StaffAdmin,
+    Path((raw_group, raw_member)): Path<(String, String)>,
+) -> Result<StatusCode, ApiError> {
+    set_group_member(&state, actor, &raw_group, &raw_member, false).await
+}
+
+async fn get_automation_state(
+    State(state): State<AppState>,
+    StaffAdmin {
+        principal: actor, ..
+    }: StaffAdmin,
+) -> Result<Json<AutomationStateDto>, ApiError> {
+    let automation =
+        moderation_store::read_automation_for_admin(state.vink.store().pool(), actor).await?;
+    Ok(Json(AutomationStateDto {
+        mode: automation.mode().as_str(),
+        version: automation.version().get(),
+    }))
+}
+
+async fn set_automation_mode(
+    State(state): State<AppState>,
+    StaffAdmin {
+        principal: actor, ..
+    }: StaffAdmin,
+    body: Result<Json<SetAutomationModeReq>, JsonRejection>,
+) -> Result<Json<AutomationStateDto>, ApiError> {
+    let body = json_body(body)?;
+    let expected_version =
+        AutomationVersion::new(body.expected_version).ok_or(ApiError::Validation {
+            field: "expected_version",
+            message: "invalid automation version".into(),
+        })?;
+    let mode = match body.mode.as_str() {
+        "enabled" => AutomationMode::Enabled,
+        "paused" => AutomationMode::Paused,
+        other => {
+            return Err(ApiError::Validation {
+                field: "mode",
+                message: format!("invalid automation mode: {other}"),
+            });
+        }
+    };
+    let reason = body
+        .reason
+        .as_deref()
+        .map(DecisionReason::parse)
+        .transpose()
+        .map_err(|e| ApiError::Validation {
+            field: "reason",
+            message: e.to_string(),
+        })?;
+    let next = moderation_store::set_automation_mode(
+        state.vink.store().pool(),
+        actor,
+        expected_version,
+        mode,
+        reason,
+        OffsetDateTime::now_utc(),
+    )
+    .await?;
+    Ok(Json(AutomationStateDto {
+        mode: next.mode().as_str(),
+        version: next.version().get(),
+    }))
+}

@@ -10,6 +10,8 @@
 //! production cannot produce until D-05. Moderation authority is an active grant created by an
 //! operator and rechecked by the store at commit; it is never derived from work ownership.
 
+use crate::domain::moderation::authority::ReviewActor;
+
 use time::OffsetDateTime;
 
 use super::Vink;
@@ -678,7 +680,7 @@ where
     /// The pending queue, oldest first. Only an actor with an active grant may read it.
     pub async fn moderation_queue(
         &self,
-        actor: Option<PrincipalId>,
+        actor: Option<ReviewActor>,
         after: Option<&str>,
         limit: Option<u32>,
     ) -> Result<ModerationQueue, DiscussionError> {
@@ -694,7 +696,7 @@ where
     /// rechecks the actor's authority and recusal in the same transaction as the write.
     pub async fn moderate_comment(
         &self,
-        actor: Option<PrincipalId>,
+        actor: Option<ReviewActor>,
         command: ModerateComment,
     ) -> Result<CommentState, DiscussionError> {
         let actor = actor.ok_or(DiscussionError::Unauthenticated)?;

@@ -9,6 +9,8 @@
 //! the App side only; a two-process run needs #347. "Time travel" moves `available_at` into the
 //! past with SQL instead of sleeping through a lease or a backoff.
 
+use vink_app::domain::moderation::authority::ReviewActor;
+
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 use std::sync::Mutex;
@@ -112,7 +114,7 @@ async fn moderate(
     action: ModerationAction,
 ) -> Result<(), vink_app::application::discussion::DiscussionError> {
     vink.moderate_comment(
-        Some(PrincipalId::from_uuid(MODERATOR)),
+        Some(PrincipalId::from_uuid(MODERATOR)).map(ReviewActor::Moderator),
         ModerateComment {
             comment_id: comment,
             expected_version: expected,
@@ -739,7 +741,7 @@ async fn work_decisions_follow_p11_through_the_real_paths(pool: PgPool) {
         let (status, _, body) = call(
             &app,
             "POST",
-            &format!("/api/v1/moderation/works/cases/{case}/{tail}"),
+            &format!("/api/v1/staff/moderation/works/cases/{case}/{tail}"),
             Some(admin),
             Some(ORIGIN),
             Some(body),

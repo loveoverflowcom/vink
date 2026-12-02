@@ -14,7 +14,6 @@ use vink_app::persistence::moderation;
 
 use super::*;
 
-const STAFF_ORIGIN: &str = "http://localhost:3001";
 const SESSION: &str = "/api/v1/staff/auth/session";
 const MODERATOR: Uuid = uuid::uuid!("44444444-4444-4444-8444-444444444444");
 
@@ -232,4 +231,203 @@ async fn the_staff_admin_extractor_is_the_entrance_check_for_admin_routes(pool: 
         call(vec![cookie("down")]).await.0,
         StatusCode::SERVICE_UNAVAILABLE
     );
+}
+
+/// Inventory of business methods under Staff. Shared routes remain reachable on Product only
+/// through grants. The unprefixed copies of the other routes must stay retired.
+const STAFF_ROUTES: &[(&str, &str, bool)] = &[
+    ("GET", "/moderation/works/queue", true),
+    ("GET", "/moderation/works/queue/page", true),
+    ("POST", "/moderation/works/{id}/revisions/{id}/cases", true),
+    ("GET", "/moderation/works/cases/{id}", true),
+    ("POST", "/moderation/works/cases/{id}/claim", true),
+    ("POST", "/moderation/works/cases/{id}/release", true),
+    ("POST", "/moderation/works/cases/{id}/note", true),
+    ("POST", "/moderation/works/cases/{id}/escalate", true),
+    ("POST", "/moderation/works/cases/{id}/conclude", true),
+    ("GET", "/moderation/comments", true),
+    ("POST", "/moderation/comments/{id}/decisions", true),
+    ("POST", "/moderation/works/cases/{id}/takeover", false),
+    ("GET", "/moderation/grants", false),
+    ("POST", "/moderation/grants", false),
+    ("POST", "/moderation/grants/{id}/revoke", false),
+    ("POST", "/moderation/groups", false),
+    ("POST", "/moderation/groups/{id}/members", false),
+    ("DELETE", "/moderation/groups/{id}/members/{id}", false),
+    ("GET", "/moderation/automation", false),
+    ("POST", "/moderation/automation/mode", false),
+    ("GET", "/moderation/appeals", false),
+    ("GET", "/moderation/appeals/page", false),
+    ("GET", "/moderation/appeals/{id}", false),
+    ("POST", "/moderation/appeals/{id}/conclude", false),
+    ("GET", "/moderation/collection-metadata", false),
+    ("POST", "/moderation/collection-metadata/decisions", false),
+];
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn api_only_staff_methods_admit_one_purpose_and_retire_platform_aliases(pool: PgPool) {
+    seed(&pool).await;
+    let admin = dev_seed::OTHER_PRINCIPAL;
+    let author = dev_seed::SAMPLE_AUTHOR;
+    let state = AppState::new(
+        Vink::new(PgStore::new(pool.clone())),
+        Arc::new(HeaderIdentity),
+        ORIGIN,
+        std::path::Path::new("target/site"),
+    )
+    .with_directory(Arc::new(StaffTestDirectory(Vink::new(PgStore::new(
+        pool.clone(),
+    )))));
+    let closed = vink_app::http::api_router(state.clone());
+    let app = vink_app::http::api_router(state.with_staff(Some(staff_test_entrance())));
+    moderation::add_admin_seat(
+        &mut pool.acquire().await.unwrap(),
+        "test",
+        PrincipalId::from_uuid(admin),
+        None,
+    )
+    .await
+    .unwrap();
+
+    let staff_author = format!("{STAFF_SESSION_COOKIE}=staff-{author}");
+    let staff_admin = format!("{STAFF_SESSION_COOKIE}=staff-{admin}");
+    let product_admin = admin.to_string();
+    for &(method, path, shared) in STAFF_ROUTES {
+        let path = path.replace("{id}", &Uuid::nil().to_string());
+        let staff_path = format!("/api/v1/staff{path}");
+        let product_path = format!("/api/v1{path}");
+        let send = |app: &Router, path: &str, origin: &str, headers: &[(&str, &str)]| {
+            let mut request = Request::builder()
+                .method(method)
+                .uri(path)
+                .header(header::ORIGIN, origin);
+            for &(name, value) in headers {
+                request = request.header(name, value);
+            }
+            app.clone().oneshot(request.body(Body::empty()).unwrap())
+        };
+        for (label, origin, headers, status) in [
+            ("guest", STAFF_ORIGIN, vec![], StatusCode::UNAUTHORIZED),
+            (
+                "wrong origin",
+                ORIGIN,
+                vec![("cookie", staff_admin.as_str())],
+                StatusCode::FORBIDDEN,
+            ),
+            (
+                "Product",
+                STAFF_ORIGIN,
+                vec![("x-test-principal", product_admin.as_str())],
+                StatusCode::UNAUTHORIZED,
+            ),
+            (
+                "Bearer",
+                STAFF_ORIGIN,
+                vec![("authorization", "Bearer product")],
+                StatusCode::UNPROCESSABLE_ENTITY,
+            ),
+            (
+                "wrong purpose",
+                STAFF_ORIGIN,
+                vec![("cookie", "__Host-vink_staff_session=product")],
+                StatusCode::UNAUTHORIZED,
+            ),
+            (
+                "Identity outage",
+                STAFF_ORIGIN,
+                vec![("cookie", "__Host-vink_staff_session=down")],
+                StatusCode::SERVICE_UNAVAILABLE,
+            ),
+            (
+                "no seat",
+                STAFF_ORIGIN,
+                vec![("cookie", staff_author.as_str())],
+                StatusCode::FORBIDDEN,
+            ),
+        ] {
+            let response = send(&app, &staff_path, origin, &headers).await.unwrap();
+            assert_eq!(response.status(), status, "{method} {path}: {label}");
+            assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+        }
+        let response = send(&closed, &staff_path, ORIGIN, &[]).await.unwrap();
+        assert_eq!(
+            response.status(),
+            StatusCode::NOT_FOUND,
+            "{method} {path}: disabled"
+        );
+        if !shared {
+            let response = send(
+                &app,
+                &product_path,
+                ORIGIN,
+                &[("x-test-principal", &product_admin)],
+            )
+            .await
+            .unwrap();
+            assert_eq!(
+                response.status(),
+                StatusCode::NOT_FOUND,
+                "{method} {path}: old alias"
+            );
+        }
+    }
+
+    for suffix in ["/works/queue", "/works/queue/page", "/comments"] {
+        let path = format!("/api/v1/moderation{suffix}");
+        let (status, cache, _) = call(&app, "GET", &path, Some(admin), None, None).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "Product admin {path}");
+        assert_eq!(cache.as_deref(), Some("no-store"));
+        let path = format!("/api/v1/staff/moderation{suffix}");
+        let (status, cache, _) = call(&app, "GET", &path, Some(admin), None, None).await;
+        assert_eq!(status, StatusCode::OK, "Staff admin {path}");
+        assert_eq!(cache.as_deref(), Some("no-store"));
+    }
+    let (status, _, _) = call(&app, "GET", "/api/v1/staff/drafts", Some(admin), None, None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _, _) = call(&app, "GET", "/api/v1/works", None, None, None).await;
+    assert_eq!(status, StatusCode::OK);
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn staff_automation_rechecks_the_seat_after_request_admission(pool: PgPool) {
+    let app = app(&pool).await;
+    let admin = dev_seed::OTHER_PRINCIPAL;
+    moderation::add_admin_seat(
+        &mut pool.acquire().await.unwrap(),
+        "test",
+        PrincipalId::from_uuid(admin),
+        None,
+    )
+    .await
+    .unwrap();
+    let mut revoking = pool.begin().await.unwrap();
+    let blocker = backend_pid(&mut revoking).await;
+    sqlx::query("DELETE FROM moderation_admin_seats WHERE principal_id = $1")
+        .bind(admin)
+        .execute(&mut *revoking)
+        .await
+        .unwrap();
+    let command = json!({"expected_version":1,"mode":"paused","reason":"Kiểm chứng thu hồi"});
+    let writing = tokio::spawn(async move {
+        call(
+            &app,
+            "POST",
+            "/api/v1/staff/moderation/automation/mode",
+            Some(admin),
+            Some(ORIGIN),
+            Some(command),
+        )
+        .await
+    });
+    wait_blocked_by(&pool, blocker).await;
+    revoking.commit().await.unwrap();
+    let (status, _, body) = writing.await.unwrap();
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    assert_eq!(json(&body)["error"]["code"], "not_admin");
+    let version: i64 =
+        sqlx::query_scalar("SELECT version FROM moderation_automation_state WHERE id = 1")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(version, 1);
 }

@@ -313,7 +313,7 @@ async fn views_survive_review_withdrawal_and_count_on_after_republication(pool: 
     };
     let (status, _, body) = post(
         format!(
-            "/api/v1/moderation/works/{w}/revisions/{}/cases",
+            "/api/v1/staff/moderation/works/{w}/revisions/{}/cases",
             dev_seed::SAMPLE_REVISION
         ),
         json!({}),
@@ -321,7 +321,7 @@ async fn views_survive_review_withdrawal_and_count_on_after_republication(pool: 
     .await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
     let case = json(&body)["case_id"].as_str().unwrap().to_owned();
-    let cases = format!("/api/v1/moderation/works/cases/{case}");
+    let cases = format!("/api/v1/staff/moderation/works/cases/{case}");
     let (status, _, body) = post(format!("{cases}/claim"), json!({"expected_version": 1})).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let (status, _, body) = post(

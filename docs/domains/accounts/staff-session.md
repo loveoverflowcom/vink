@@ -1,10 +1,8 @@
 # Phiên Product và Staff (#744)
 
-Trạng thái: **đã triển khai và kiểm chứng cục bộ** (Identity + App + PostgreSQL thật, cấu hình
-mặc định đóng). Chưa có giao diện Staff, chưa chuyển route nghiệp vụ nào sang cửa Staff
-([#745](https://github.com/loveoverflowcom/vink/issues/745)), chưa tách build
-([#746](https://github.com/loveoverflowcom/vink/issues/746)) và **chưa bật trên production**
-(gate Q14 của [#747](https://github.com/loveoverflowcom/vink/issues/747)).
+Phiên Staff đã có tại Identity và App, cấu hình mặc định đóng. [Router nghiệp vụ #745](../moderation/staff-router.md)
+dùng hợp đồng này. Giao diện Staff, tách build ([#746](https://github.com/loveoverflowcom/vink/issues/746))
+và gate production Q14 ([#747](https://github.com/loveoverflowcom/vink/issues/747)) còn chờ.
 
 | Quyết định hiện hành | Trạng thái |
 | --- | --- |
@@ -161,7 +159,7 @@ rộng (nếu #747 mở) cần giới hạn tần suất, audit và step-up nế
 `VINK_STAFF_ORIGIN` thì không có route; production không có `VINK_STAFF_SIGN_IN` thì không có
 phiên mới.
 
-## 8. Bàn giao cho #745
+## 8. Hợp đồng router nghiệp vụ (#745)
 
 - Dùng `StaffAdmin` cho route quản trị nền tảng; giữ `require_admin` tại commit của từng lệnh.
 - Không dùng phiên Product cho route Staff, không thêm fallback sang Bearer.

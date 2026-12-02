@@ -3,6 +3,7 @@
 //! databases. Run with `cargo xtask verify postgres`, which passes `VINK_TEST_DATABASE_URL`.
 
 use std::net::SocketAddr;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -22,8 +23,11 @@ use vink_app::domain::document::{Document, DocumentData, DocumentFormat, Title, 
 use vink_app::domain::draft::DraftVersion;
 use vink_app::domain::ids::{PrincipalId, WorkId};
 use vink_app::domain::revision::RevisionContent;
-use vink_app::http::{AppState, router};
-use vink_app::identity::{IdentityResolver, Resolution, ResolveFuture};
+use vink_app::http::{AppState, StaffEntrance, router};
+use vink_app::identity::{
+    DirectoryFuture, IdentityClient, IdentityResolver, PrincipalDirectory, Resolution,
+    ResolveFuture, STAFF_SESSION_COOKIE, StaffCredential, StaffFuture,
+};
 use vink_app::persistence::{PgStore, SchemaState, schema_state};
 
 const PROFILE_FIELDS_MIGRATION: i64 = 20261125000000;
@@ -54,6 +58,8 @@ const WORK_APPEAL_AUTHOR_REASON_MIGRATION: i64 = 20261218000000;
 const TAXONOMY_SHADOW_MIGRATION: i64 = 20261219000000;
 const COMMENT_FORMAT_MIGRATION: i64 = 20261206000000;
 const ORIGIN: &str = "http://127.0.0.1:3000";
+const STAFF_TEST_AUTHORITY: &str = "vink-router-fixture";
+const STAFF_ORIGIN: &str = "http://localhost:3001";
 
 #[path = "postgres/abuse.rs"]
 mod abuse;
@@ -656,6 +662,55 @@ impl IdentityResolver for HeaderIdentity {
             .map_or(Resolution::Anonymous, Resolution::Principal);
         Box::pin(std::future::ready(resolution))
     }
+
+    fn verify_staff<'a>(&'a self, credential: &'a str) -> StaffFuture<'a> {
+        Box::pin(std::future::ready(staff_test_credential(
+            STAFF_TEST_AUTHORITY,
+            credential,
+        )))
+    }
+}
+
+fn staff_test_credential(authority: &str, credential: &str) -> StaffCredential {
+    use vink_app::domain::principal::SubjectKey;
+    match credential {
+        "down" => StaffCredential::Unavailable,
+        value => value
+            .strip_prefix("staff-")
+            .filter(|subject| PrincipalId::parse(subject).is_some())
+            .and_then(|subject| SubjectKey::new(authority, subject))
+            .map_or(StaffCredential::Rejected, StaffCredential::Subject),
+    }
+}
+
+/// Script the subject binding for these router tests; the seat and standing are still real rows.
+/// Staff session and collection-write tests also exercise the actual bound subject in PostgreSQL.
+struct StaffTestDirectory(Vink<PgStore>);
+
+impl PrincipalDirectory for StaffTestDirectory {
+    fn lookup<'a>(
+        &'a self,
+        subject: &'a vink_app::domain::principal::SubjectKey,
+    ) -> DirectoryFuture<'a> {
+        if subject.authority() != STAFF_TEST_AUTHORITY {
+            return self.0.lookup(subject);
+        }
+        Box::pin(std::future::ready(Ok(PrincipalId::parse(subject.id())
+            .map(|principal| {
+                vink_app::application::ports::BoundPrincipal {
+                    principal,
+                    standing: vink_app::domain::principal::Standing::Active,
+                }
+            }))))
+    }
+}
+
+fn staff_test_entrance() -> StaffEntrance {
+    StaffEntrance::new(
+        STAFF_ORIGIN,
+        IdentityClient::new(PathBuf::from("/nonexistent/identity.sock"), 0),
+        false,
+    )
 }
 
 async fn app(pool: &PgPool) -> Router {
@@ -664,12 +719,18 @@ async fn app(pool: &PgPool) -> Router {
 }
 
 fn app_router(pool: &PgPool) -> Router {
-    router(AppState::new(
-        Vink::new(PgStore::new(pool.clone())),
-        Arc::new(HeaderIdentity),
-        ORIGIN,
-        std::path::Path::new("target/site"),
-    ))
+    router(
+        AppState::new(
+            Vink::new(PgStore::new(pool.clone())),
+            Arc::new(HeaderIdentity),
+            ORIGIN,
+            std::path::Path::new("target/site"),
+        )
+        .with_staff(Some(staff_test_entrance()))
+        .with_directory(Arc::new(StaffTestDirectory(Vink::new(PgStore::new(
+            pool.clone(),
+        ))))),
+    )
 }
 
 async fn call(
@@ -681,11 +742,26 @@ async fn call(
     body: Option<Value>,
 ) -> (StatusCode, Option<String>, String) {
     let mut request = Request::builder().method(method).uri(path);
+    let staff = path.starts_with("/api/v1/staff/");
     if let Some(actor) = actor {
-        request = request.header("x-test-principal", actor.to_string());
+        request = if staff {
+            request.header(
+                header::COOKIE,
+                format!("{STAFF_SESSION_COOKIE}=staff-{actor}"),
+            )
+        } else {
+            request.header("x-test-principal", actor.to_string())
+        };
     }
     if let Some(origin) = origin {
-        request = request.header(header::ORIGIN, origin);
+        request = request.header(
+            header::ORIGIN,
+            if staff && origin == ORIGIN {
+                STAFF_ORIGIN
+            } else {
+                origin
+            },
+        );
     }
     let request = match body {
         Some(body) => request

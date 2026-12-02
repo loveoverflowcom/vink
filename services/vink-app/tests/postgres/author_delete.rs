@@ -37,7 +37,7 @@ async fn claim_public_review(app: &Router, pool: &PgPool) -> String {
     let (status, _, body) = call(
         app,
         "POST",
-        &format!("/api/v1/moderation/works/{WORK}/revisions/{REVISION}/cases"),
+        &format!("/api/v1/staff/moderation/works/{WORK}/revisions/{REVISION}/cases"),
         Some(READER),
         Some(ORIGIN),
         None,
@@ -45,7 +45,7 @@ async fn claim_public_review(app: &Router, pool: &PgPool) -> String {
     .await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
     let case = json(&body)["case_id"].as_str().unwrap().to_owned();
-    let prefix = format!("/api/v1/moderation/works/cases/{case}");
+    let prefix = format!("/api/v1/staff/moderation/works/cases/{case}");
     let (status, _, body) = call(
         app,
         "POST",

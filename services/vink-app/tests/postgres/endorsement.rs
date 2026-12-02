@@ -6,6 +6,8 @@
 //! are SQL fixtures: no publish/withdraw command exists yet, so these prove the durable boundary,
 //! not a product workflow.
 
+use vink_app::domain::moderation::authority::ReviewActor;
+
 use std::time::Duration;
 
 use vink_app::application::discussion::{
@@ -134,7 +136,7 @@ async fn decide(vink: &Vink<PgStore>, id: CommentId, expected: i64, action: Mode
     let reason = (action != ModerationAction::Approve)
         .then(|| "Không phù hợp quy tắc (dữ liệu kiểm thử).".to_string());
     vink.moderate_comment(
-        principal(MODERATOR),
+        principal(MODERATOR).map(ReviewActor::Moderator),
         ModerateComment {
             comment_id: id,
             expected_version: expected,

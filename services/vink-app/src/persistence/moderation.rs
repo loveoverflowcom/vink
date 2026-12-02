@@ -23,7 +23,7 @@ use crate::domain::ids::{CaseId, GrantId, GroupId, PrincipalId, RevisionId, Work
 use crate::domain::moderation::authority::{
     AdminSeat, AuthorityBasis, AuthorityRefusal, DirectoryAudit, DirectoryChange, DirectoryError,
     DirectoryFacts, GrantFacts, GrantOrigin, GrantScope, GrantSpec, Grantee, GroupFacts,
-    ModerationDirectory, ReviewCapability, ReviewTarget,
+    ModerationDirectory, ReviewActor, ReviewCapability, ReviewTarget,
 };
 use crate::domain::moderation::automation::{
     Automation, AutomationError, AutomationMode, AutomationVersion,
@@ -73,6 +73,41 @@ pub(super) async fn load_queue_directory(
 ) -> Result<ModerationDirectory, StoreError> {
     ModerationDirectory::restore(load_directory_facts_scoped(conn, Some(actor.as_uuid())).await?)
         .map_err(|e| integrity("queue directory restore", e))
+}
+
+/// Load the admitted actor's current rows in the caller's read snapshot, using only
+/// the source of authority available on that surface.
+pub(super) async fn review_directory(
+    conn: &mut PgConnection,
+    reviewer: ReviewActor,
+) -> Result<ModerationDirectory, StoreError> {
+    let mut facts = load_directory_facts_scoped(conn, Some(reviewer.principal().as_uuid())).await?;
+    match reviewer {
+        ReviewActor::Moderator(_) => facts.admins.clear(),
+        ReviewActor::Admin(_) => facts.grants.clear(),
+    }
+    ModerationDirectory::restore(facts).map_err(|e| integrity("review directory restore", e))
+}
+
+async fn admin_read_snapshot(
+    pool: &PgPool,
+    actor: PrincipalId,
+) -> Result<Transaction<'_, Postgres>, ModerationActionError> {
+    let mut tx = super::discussion::read_snapshot(pool).await?;
+    admin_seat_now(&mut tx, actor, OffsetDateTime::now_utc())
+        .await?
+        .map_err(|refusal| ModerationActionError::Forbidden(refusal.as_str()))?;
+    Ok(tx)
+}
+
+pub(crate) async fn read_automation_for_admin(
+    pool: &PgPool,
+    actor: PrincipalId,
+) -> Result<Automation, ModerationActionError> {
+    let mut tx = admin_read_snapshot(pool, actor).await?;
+    let state = load_automation(&mut tx).await?;
+    tx.commit().await.map_err(classify)?;
+    Ok(state)
 }
 
 /// Authorization selectivity varies by actor. Generic prepared plans can scan/sort the
@@ -243,6 +278,9 @@ async fn admin_seat(
     admin: PrincipalId,
     now: OffsetDateTime,
 ) -> Result<(ModerationDirectory, AdminSeat), ModerationActionError> {
+    if !lock_admin_seat(tx, admin).await? {
+        return Err(ModerationActionError::Forbidden("not_admin"));
+    }
     require_active(tx, admin).await?;
     let directory = load_moderation_directory(tx, now).await?;
     let seat = directory
@@ -270,11 +308,19 @@ pub(super) async fn lock_admin_seat(
 /// membership insertion can otherwise appear in a later READ COMMITTED statement without a fence.
 pub(super) async fn lock_actor_authority(
     conn: &mut sqlx::PgConnection,
-    actor: PrincipalId,
+    reviewer: ReviewActor,
     capability: ReviewCapability,
 ) -> Result<ModerationDirectory, StoreError> {
+    let actor = reviewer.principal();
+    if matches!(reviewer, ReviewActor::Admin(_)) {
+        let seat_locked = lock_admin_seat(conn, actor).await?;
+        let mut facts = load_directory_facts_scoped(conn, Some(actor.as_uuid())).await?;
+        facts.admins.retain(|_| seat_locked);
+        facts.grants.clear();
+        return ModerationDirectory::restore(facts)
+            .map_err(|e| integrity("locked admin review directory", e));
+    }
     let actor_id = actor.as_uuid();
-    let admin = lock_admin_seat(conn, actor).await?;
     let legacy: Option<Uuid> = if capability == ReviewCapability::Comments {
         sqlx::query_scalar(
             "SELECT id FROM discussion_moderator_grants
@@ -330,7 +376,7 @@ pub(super) async fn lock_actor_authority(
     .await
     .map_err(classify)?;
     let mut facts = load_directory_facts_scoped(conn, Some(actor_id)).await?;
-    facts.admins.retain(|p| admin && *p == actor);
+    facts.admins.clear();
     facts.suspended.retain(|p| *p == actor);
     facts.grants.retain(|grant| {
         let locked = match grant.origin {
@@ -542,8 +588,7 @@ pub async fn set_automation_mode(
     now: OffsetDateTime,
 ) -> Result<Automation, ModerationActionError> {
     let mut tx = pool.begin().await.map_err(classify)?;
-    require_active(&mut tx, admin).await?;
-    let directory = load_moderation_directory(&mut tx, now).await?;
+    let (directory, _) = admin_seat(&mut tx, admin, now).await?;
     // Exclusive lock on the mode row: workers applying a result hold it in share mode.
     let _: i32 = query_scalar("SELECT id FROM moderation_automation_state WHERE id = 1 FOR UPDATE")
         .fetch_one(&mut *tx)
@@ -629,15 +674,16 @@ impl CaseSummary {
 
 pub async fn list_open_work_cases(
     pool: &PgPool,
-    actor: PrincipalId,
+    reviewer: ReviewActor,
     page: &crate::domain::moderation_queue::QueueQuery,
 ) -> Result<(Vec<CaseSummary>, String), ModerationActionError> {
+    let actor = reviewer.principal();
     let mut tx = queue_snapshot(pool).await?;
     let now: OffsetDateTime = query_scalar("SELECT transaction_timestamp()")
         .fetch_one(&mut *tx)
         .await
         .map_err(classify)?;
-    let directory = load_queue_directory(&mut tx, actor).await?;
+    let directory = review_directory(&mut tx, reviewer).await?;
     let (global, works) = directory
         .capability_scope(actor, ReviewCapability::Works, now)
         .ok_or(ModerationActionError::Forbidden("not_authorized"))?;
@@ -744,15 +790,16 @@ pub struct CaseDetail {
 
 pub async fn get_case_detail(
     pool: &PgPool,
-    actor: PrincipalId,
+    reviewer: ReviewActor,
     case_id: CaseId,
 ) -> Result<(CaseDetail, bool), ModerationActionError> {
+    let actor = reviewer.principal();
     let mut tx = super::discussion::read_snapshot(pool).await?;
     let now: OffsetDateTime = query_scalar("SELECT transaction_timestamp()")
         .fetch_one(&mut *tx)
         .await
         .map_err(classify)?;
-    let directory = load_queue_directory(&mut tx, actor).await?;
+    let directory = review_directory(&mut tx, reviewer).await?;
     if !directory.has_any_capability(actor, ReviewCapability::Works, now) {
         return Err(ModerationActionError::Forbidden("not_authorized"));
     }
@@ -1099,12 +1146,13 @@ pub enum CaseCommand {
 /// command still answers forbidden (MOD-11).
 pub async fn case_command(
     pool: &PgPool,
-    actor: PrincipalId,
+    reviewer: ReviewActor,
     case_id: CaseId,
     expected: CaseVersion,
     command: CaseCommand,
     now: OffsetDateTime,
 ) -> Result<ReviewCase, ModerationActionError> {
+    let actor = reviewer.principal();
     let mut tx = pool.begin().await.map_err(classify)?;
     let work: Uuid = query_scalar(
         "SELECT work_id FROM moderation_cases WHERE id = $1 AND subject_kind = 'work_revision'",
@@ -1117,11 +1165,24 @@ pub async fn case_command(
     lock_work(&mut tx, WorkId::from_uuid(work))
         .await?
         .ok_or(ModerationActionError::NotFound)?;
-    let directory = lock_actor_authority(&mut tx, actor, ReviewCapability::Works).await?;
+    let directory = lock_actor_authority(&mut tx, reviewer, ReviewCapability::Works).await?;
     require_active(&mut tx, actor).await?;
+    if matches!(reviewer, ReviewActor::Admin(_)) && directory.facts().admins.is_empty() {
+        return Err(ModerationActionError::Forbidden("not_admin"));
+    }
     let case = load_case_locked(&mut tx, case_id)
         .await?
         .ok_or(ModerationActionError::NotFound)?;
+    if matches!(reviewer, ReviewActor::Moderator(_))
+        && matches!(case.state(), CaseState::Claimed { by, basis: AuthorityBasis::Admin } if by == actor)
+    {
+        return Err(ModerationActionError::Forbidden("not_authorized"));
+    }
+    let now = now.max(OffsetDateTime::now_utc());
+    if let Err(refusal) = directory.resolve(actor, &case.facts().target, now) {
+        requeue_if_authority_lost(tx, &case, actor, CaseRefusal::Authority(refusal), now).await?;
+        return Err(ModerationActionError::Forbidden(refusal.as_str()));
+    }
     if matches!(
         case.state(),
         CaseState::Queued | CaseState::Claimed { .. } | CaseState::Escalated
@@ -1141,7 +1202,6 @@ pub async fn case_command(
             return Err(ModerationActionError::Conflict("publication_changed"));
         }
     }
-    let now = now.max(OffsetDateTime::now_utc());
     let note = match &command {
         CaseCommand::Note(note) => Some(note.clone()),
         _ => None,
@@ -1158,7 +1218,7 @@ pub async fn case_command(
     let transition = match decided {
         Ok(transition) => transition,
         Err(refusal) => {
-            requeue_if_authority_lost(tx, &case, &directory, actor, refusal, now).await?;
+            requeue_if_authority_lost(tx, &case, actor, refusal, now).await?;
             return Err(case_refusal_to_action_error(refusal));
         }
     };
@@ -1187,7 +1247,6 @@ pub async fn case_command(
 async fn requeue_if_authority_lost(
     mut tx: Transaction<'_, Postgres>,
     case: &ReviewCase,
-    directory: &ModerationDirectory,
     actor: PrincipalId,
     refusal: CaseRefusal,
     now: OffsetDateTime,
@@ -1195,7 +1254,7 @@ async fn requeue_if_authority_lost(
     let claimed_by_actor = matches!(case.state(), CaseState::Claimed { by, .. } if by == actor);
     if matches!(refusal, CaseRefusal::Authority(_))
         && claimed_by_actor
-        && let Ok(revalidated) = case.revalidate(directory, now)
+        && let Ok(revalidated) = case.revalidate(&load_queue_directory(&mut tx, actor).await?, now)
         && revalidated.event == CaseEvent::AuthorityLost
         && write_case(&mut tx, &revalidated.next, case.version().get()).await?
     {
@@ -1212,16 +1271,17 @@ async fn requeue_if_authority_lost(
 /// revision; recusal and standing are checked in this commit.
 pub async fn open_intervention_case(
     pool: &PgPool,
-    actor: PrincipalId,
+    reviewer: ReviewActor,
     work: WorkId,
     revision: RevisionId,
     now: OffsetDateTime,
 ) -> Result<CaseId, ModerationActionError> {
+    let actor = reviewer.principal();
     let mut tx = pool.begin().await.map_err(classify)?;
     let owner = lock_work(&mut tx, work)
         .await?
         .ok_or(ModerationActionError::NotFound)?;
-    let directory = lock_actor_authority(&mut tx, actor, ReviewCapability::Works).await?;
+    let directory = lock_actor_authority(&mut tx, reviewer, ReviewCapability::Works).await?;
     require_active(&mut tx, actor).await?;
     let now = now.max(OffsetDateTime::now_utc());
     directory
@@ -1270,13 +1330,14 @@ pub async fn open_intervention_case(
 /// commit, then decision, history, pointers, job states and the case.
 pub async fn conclude_case(
     pool: &PgPool,
-    actor: PrincipalId,
+    reviewer: ReviewActor,
     case_id: CaseId,
     expected_case_version: CaseVersion,
     verdict: CaseVerdict,
     reason: Option<DecisionReason>,
     now: OffsetDateTime,
 ) -> Result<AdminTransition, ModerationActionError> {
+    let actor = reviewer.principal();
     let mut tx = pool.begin().await.map_err(classify)?;
 
     // The case's work, read unlocked only to know which work prefix to lock first.
@@ -1289,12 +1350,25 @@ pub async fn conclude_case(
     let owner = lock_work(&mut tx, work_id)
         .await?
         .ok_or(ModerationActionError::NotFound)?;
-    let directory = lock_actor_authority(&mut tx, actor, ReviewCapability::Works).await?;
+    let directory = lock_actor_authority(&mut tx, reviewer, ReviewCapability::Works).await?;
     require_active(&mut tx, actor).await?;
+    if matches!(reviewer, ReviewActor::Admin(_)) && directory.facts().admins.is_empty() {
+        return Err(ModerationActionError::Forbidden("not_admin"));
+    }
 
     let case = load_case_locked(&mut tx, case_id)
         .await?
         .ok_or(ModerationActionError::NotFound)?;
+    if matches!(reviewer, ReviewActor::Moderator(_))
+        && matches!(case.state(), CaseState::Claimed { by, basis: AuthorityBasis::Admin } if by == actor)
+    {
+        return Err(ModerationActionError::Forbidden("not_authorized"));
+    }
+    let now = now.max(OffsetDateTime::now_utc());
+    if let Err(refusal) = directory.resolve(actor, &case.facts().target, now) {
+        requeue_if_authority_lost(tx, &case, actor, CaseRefusal::Authority(refusal), now).await?;
+        return Err(ModerationActionError::Forbidden(refusal.as_str()));
+    }
     let rev_id = match &case.facts().subject {
         ReviewSubject::WorkRevision { work, revision, .. } if *work == work_id => *revision,
         ReviewSubject::WorkRevision { .. } => {
@@ -1364,7 +1438,7 @@ pub async fn conclude_case(
     ) {
         Ok(concluded) => concluded,
         Err(refusal) => {
-            requeue_if_authority_lost(tx, &case, &directory, actor, refusal, now).await?;
+            requeue_if_authority_lost(tx, &case, actor, refusal, now).await?;
             return Err(case_refusal_to_action_error(refusal));
         }
     };
@@ -1636,9 +1710,11 @@ pub async fn set_group_membership(
     Ok(())
 }
 
-pub async fn list_moderation_grants(
-    conn: &mut PgConnection,
-) -> Result<Vec<GrantFacts>, StoreError> {
+pub(crate) async fn list_moderation_grants(
+    pool: &PgPool,
+    actor: PrincipalId,
+) -> Result<Vec<GrantFacts>, ModerationActionError> {
+    let mut tx = admin_read_snapshot(pool, actor).await?;
     #[derive(sqlx::FromRow)]
     struct Row {
         id: Uuid,
@@ -1658,21 +1734,23 @@ pub async fn list_moderation_grants(
            FROM moderation_grants
           ORDER BY created_at ASC",
     )
-    .fetch_all(&mut *conn)
+    .fetch_all(&mut *tx)
     .await
     .map_err(classify)?;
+
+    tx.commit().await.map_err(classify)?;
 
     let mut grants = Vec::with_capacity(rows.len());
     for r in rows {
         let grantee = match r.grantee_kind.as_str() {
             "principal" => Grantee::Principal(PrincipalId::from_uuid(r.grantee_id)),
             "group" => Grantee::Group(GroupId::from_uuid(r.grantee_id)),
-            other => return Err(integrity("unknown grantee kind", other)),
+            other => return Err(integrity("unknown grantee kind", other).into()),
         };
         let capability = match r.capability.as_str() {
             "works" => ReviewCapability::Works,
             "comments" => ReviewCapability::Comments,
-            other => return Err(integrity("unknown capability", other)),
+            other => return Err(integrity("unknown capability", other).into()),
         };
         let scope = match r.scope_kind.as_str() {
             "global" => GrantScope::Global,
@@ -1682,12 +1760,12 @@ pub async fn list_moderation_grants(
                     .ok_or_else(|| integrity("work scope missing work_id", r.id))?;
                 GrantScope::Work(WorkId::from_uuid(w))
             }
-            other => return Err(integrity("unknown scope kind", other)),
+            other => return Err(integrity("unknown scope kind", other).into()),
         };
         let origin = match r.origin.as_str() {
             "admin" => GrantOrigin::Admin,
             "inherited_comment" => GrantOrigin::InheritedComment,
-            other => return Err(integrity("unknown grant origin", other)),
+            other => return Err(integrity("unknown grant origin", other).into()),
         };
         grants.push(GrantFacts {
             id: GrantId::from_uuid(r.id),

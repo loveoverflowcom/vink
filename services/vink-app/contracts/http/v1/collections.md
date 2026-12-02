@@ -72,8 +72,8 @@ tự chọn một trong các bộ liên quan.
 
 | Phương thức | Đường dẫn | Kết quả |
 | --- | --- | --- |
-| GET | `/moderation/collection-metadata` | Tối đa 20 mục `{binding,metadata}` cho admin đang có quyền, đã bỏ các mục của chính mình |
-| POST | `/moderation/collection-metadata/decisions` | `{binding,verdict}`, verdict là `approve` hoặc `reject` → 204 |
+| GET | `/staff/moderation/collection-metadata` | Tối đa 20 mục `{binding,metadata}` cho Staff Admin đang có ghế, đã bỏ các mục của chính mình |
+| POST | `/staff/moderation/collection-metadata/decisions` | `{binding,verdict}`, verdict là `approve` hoặc `reject` → 204 |
 
 Đường ghi gửi Origin và X-Vink-Expected-Principal. Echo toàn bộ binding đã đọc gồm
 `collection_id`, `metadata_version`, `review_generation`, `evaluation_id`,

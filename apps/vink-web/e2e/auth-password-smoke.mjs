@@ -856,7 +856,17 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   const draftA = await createDraft(page, '[Mẫu] Nháp tạo sau đăng ký');
   await expiredDesk(page, {base, check, openPage});
   const writerReview = captureRequest(page, 'HEAD', workQueuePath);
+  const sessionReads = captureRequest(page, 'GET', '/api/v1/auth/session');
+  const accountFallback = captureRequest(page, 'GET', '/api/v1/auth/session/account');
   await openAccount(page, base, 'active');
+  await page.waitFor(`${q('#profile-privacy-link')} && ${q('#account-management-link')}`,
+    'active account projection ready for the request ledger');
+  console.log('  #733 request ledger — active Product hydrate ' + JSON.stringify({
+    session: sessionReads.count(), accountFallback: accountFallback.count(),
+  }));
+  check(sessionReads.count() === 1 && accountFallback.count() === 0, 'active hydration reads the session and account together once');
+  sessionReads.close();
+  accountFallback.close();
   check(writerReview.count() === 0, 'Tôi makes no moderation probe for an ordinary writer');
   writerReview.close();
   check((await read(page, workQueuePath)).status === 403, 'the server refuses the ordinary writer’s queue read');
@@ -1570,7 +1580,7 @@ export async function standalone(page, {args, check, openPage}) {
     'a submitted comment appears only in its author’s overlay before approval');
   await page.goto(base + '/kiem-duyet');
   await page.waitFor(q('[data-panel="error:not-found"]'), 'retired moderation deep link');
-  check((await read(page, '/api/v1/moderation/automation')).status === 403,
+  check((await read(page, '/api/v1/moderation/automation')).status === 404,
     'the ordinary account cannot read the administrator’s automation controls');
   await page.goto(base + '/toi');
   await page.waitFor(q('#sign-out'), 'signed-in account');

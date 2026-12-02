@@ -1,5 +1,6 @@
 //! Real PostgreSQL evidence for the operator producer, result adapter and worker. SQL fault and
 //! time-travel fixtures are labelled; none is an evaluator or a production authority.
+
 use super::outbox::{MODERATOR, database_url, make_due, post, setup, spawn_worker};
 use super::*;
 use vink_app::application::discussion::{
@@ -14,6 +15,7 @@ use vink_app::domain::discussion::moderation::GrantNote;
 use vink_app::domain::discussion::outbox::{Completion, HandlerResult, OutboxPolicy, Transient};
 use vink_app::domain::discussion::post_review::CONSUMER;
 use vink_app::domain::ids::CommentId;
+use vink_app::domain::moderation::authority::ReviewActor;
 use vink_app::outbox_worker::{OutboxSettings, OutboxWorker};
 use vink_app::persistence::outbox::{
     self as queue, BoxFuture, Claimed, EffectHandler, OutboxEvent,
@@ -43,7 +45,7 @@ async fn moderate(
     action: ModerationAction,
 ) -> Result<vink_app::domain::discussion::lifecycle::CommentState, DiscussionError> {
     vink.moderate_comment(
-        principal(MODERATOR),
+        principal(MODERATOR).map(ReviewActor::Moderator),
         ModerateComment {
             comment_id: comment,
             expected_version: version,
@@ -318,7 +320,7 @@ async fn structured_result_is_exactly_replayed_and_hold_projects_through_existin
         .unwrap();
     assert_eq!(own.items[0].status, OwnStatus::Pending);
     let queue = vink
-        .moderation_queue(principal(MODERATOR), None, None)
+        .moderation_queue(principal(MODERATOR).map(ReviewActor::Moderator), None, None)
         .await
         .unwrap();
     assert!(queue.items.iter().any(|c| c.comment_id == id));

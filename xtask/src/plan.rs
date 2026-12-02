@@ -355,6 +355,7 @@ impl Scenario {
         matches!(
             self,
             Self::Auth
+                | Self::Review
                 | Self::Password
                 | Self::AccountDeletion
                 | Self::AuthorSearch
@@ -434,7 +435,7 @@ impl Scenario {
                 "App scratch; loopback author + second principal with moderator grant"
             }
             Self::Review => {
-                "App scratch with tag catalog; loopback author, moderator and reviewer/admin seat"
+                "App scratch with tag catalog; loopback Product fixtures and a real Staff session via Identity"
             }
             Self::Auth => {
                 "sample App scratch + separate real Identity scratch/local outbox; also sign-in-disabled guest"

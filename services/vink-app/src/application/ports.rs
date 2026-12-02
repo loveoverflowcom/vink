@@ -1,5 +1,7 @@
 //! Storage ports implemented by the PostgreSQL adapter.
 
+use crate::domain::moderation::authority::ReviewActor;
+
 use std::future::Future;
 
 use time::OffsetDateTime;
@@ -368,7 +370,7 @@ pub trait DiscussionStore: Send + Sync {
     /// comments (`Denied(NotModerator)` before any comment lookup).
     fn moderate_comment(
         &self,
-        actor: PrincipalId,
+        actor: ReviewActor,
         comment_id: CommentId,
         expected: ModerationVersion,
         action: ModerationAction,
@@ -379,7 +381,7 @@ pub trait DiscussionStore: Send + Sync {
     /// oldest first; `None` when `actor` holds no active comment-review authority.
     fn moderation_queue(
         &self,
-        actor: PrincipalId,
+        actor: ReviewActor,
         after: Option<PageCursor>,
         limit: PageLimit,
     ) -> impl Future<Output = Result<Option<ModerationQueue>, StoreError>> + Send;

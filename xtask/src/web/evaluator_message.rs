@@ -85,7 +85,10 @@ pub(super) fn run(
                 .filter(|(key, _)| {
                     matches!(
                         key.as_str(),
-                        "DATABASE_URL" | "VINK_PROFILE" | "VINK_PUBLIC_ORIGIN"
+                        "DATABASE_URL"
+                            | "VINK_PROFILE"
+                            | "VINK_PUBLIC_ORIGIN"
+                            | "VINK_STAFF_ORIGIN"
                     )
                 })
                 .cloned(),

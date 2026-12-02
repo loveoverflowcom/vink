@@ -1,5 +1,5 @@
 //! Collection regressions exercise the App router on a real migrated PostgreSQL database.
-//! Bearer identity is the only test seam in these tests; approval uses the live admin directory.
+//! Issuance is scripted; Staff purpose and the live binding, standing and seat gate approval.
 use super::*;
 use serde_json::json;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -9,7 +9,7 @@ const OWNER: Uuid = dev_seed::SAMPLE_AUTHOR;
 const ADMIN: Uuid = dev_seed::OTHER_PRINCIPAL;
 const WORK: Uuid = dev_seed::SAMPLE_WORK;
 const MINE: &str = "/api/v1/me/collections";
-const QUEUE: &str = "/api/v1/moderation/collection-metadata";
+const QUEUE: &str = "/api/v1/staff/moderation/collection-metadata";
 
 struct TestSession(AtomicBool);
 
@@ -24,17 +24,35 @@ impl IdentityResolver for TestSession {
             actor.map_or(Resolution::Anonymous, Resolution::Principal),
         ))
     }
+
+    fn verify_staff<'a>(&'a self, credential: &'a str) -> StaffFuture<'a> {
+        let answer = if self.0.load(Ordering::SeqCst) {
+            staff_test_credential("vink-identity", credential)
+        } else {
+            StaffCredential::Rejected
+        };
+        Box::pin(std::future::ready(answer))
+    }
 }
 
 async fn collections_app(pool: &PgPool) -> (Router, Arc<TestSession>) {
     seed(pool).await;
+    sqlx::query("INSERT INTO principal_bindings (principal_id, authority, subject_id) VALUES ($1, 'vink-identity', $2)")
+        .bind(ADMIN)
+        .bind(ADMIN.to_string())
+        .execute(pool)
+        .await
+        .unwrap();
     let sessions = Arc::new(TestSession(AtomicBool::new(true)));
-    let app = router(AppState::new(
-        Vink::new(PgStore::new(pool.clone())),
-        sessions.clone(),
-        ORIGIN,
-        std::path::Path::new("target/site"),
-    ));
+    let app = router(
+        AppState::new(
+            Vink::new(PgStore::new(pool.clone())),
+            sessions.clone(),
+            ORIGIN,
+            std::path::Path::new("target/site"),
+        )
+        .with_staff(Some(staff_test_entrance())),
+    );
     (app, sessions)
 }
 
@@ -47,13 +65,21 @@ async fn request(
     key: Option<Uuid>,
     body: Option<Value>,
 ) -> (StatusCode, Value) {
+    let staff = path.starts_with(QUEUE);
     let mut req = Request::builder()
         .method(method)
         .uri(path)
-        .header(header::ORIGIN, ORIGIN)
+        .header(header::ORIGIN, if staff { STAFF_ORIGIN } else { ORIGIN })
         .header(header::IF_NONE_MATCH, "*");
     if let Some(actor) = actor {
-        req = req.header(header::AUTHORIZATION, format!("Bearer {actor}"));
+        req = if staff {
+            req.header(
+                header::COOKIE,
+                format!("{STAFF_SESSION_COOKIE}=staff-{actor}"),
+            )
+        } else {
+            req.header(header::AUTHORIZATION, format!("Bearer {actor}"))
+        };
     }
     if let Some(expected) = expected {
         req = req.header("x-vink-expected-principal", expected.to_string());
