@@ -437,7 +437,7 @@ async fn collections_owner_titles_are_fenced_and_separate_from_the_public_revisi
 
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
 async fn collections_review_binding_authority_and_withdrawal(pool: PgPool) {
-    let (app, _) = collections_app(&pool).await;
+    let (app, sessions) = collections_app(&pool).await;
     let id = make(&app, "Một bộ").await;
     let missing = get(
         &app,
@@ -449,6 +449,12 @@ async fn collections_review_binding_authority_and_withdrawal(pool: PgPool) {
         missing,
         get(&app, &format!("{}?cursor=invalid", public(id)), Some(ADMIN)).await
     );
+    sqlx::query("INSERT INTO principal_bindings (principal_id, authority, subject_id) VALUES ($1, 'vink-identity', $2)")
+        .bind(OWNER)
+        .bind(OWNER.to_string())
+        .execute(&pool)
+        .await
+        .unwrap();
     set_admin(&pool, OWNER).await;
     set_admin(&pool, ADMIN).await;
     let key = Uuid::new_v4();
@@ -498,6 +504,26 @@ async fn collections_review_binding_authority_and_withdrawal(pool: PgPool) {
         StatusCode::FORBIDDEN
     );
     set_admin(&pool, ADMIN).await;
+    // The request is admitted while the Staff session is valid, then waits on the target.
+    let mut barrier = pool.begin().await.unwrap();
+    let blocker = backend_pid(&mut barrier).await;
+    sqlx::query("SELECT id FROM personal_collections WHERE id = $1 FOR UPDATE")
+        .bind(id)
+        .execute(&mut *barrier)
+        .await
+        .unwrap();
+    let writing = tokio::spawn({
+        let app = app.clone();
+        let token = token.clone();
+        async move { decision(&app, token, "approve").await }
+    });
+    wait_blocked_by(&pool, blocker).await;
+    sessions.0.store(false, Ordering::SeqCst);
+    barrier.commit().await.unwrap();
+    let (status, body) = writing.await.unwrap();
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
+    sessions.0.store(true, Ordering::SeqCst);
+    assert_eq!(get(&app, &public(id), None).await, missing);
     assert_eq!(
         decision(&app, token.clone(), "approve").await.0,
         StatusCode::NO_CONTENT
