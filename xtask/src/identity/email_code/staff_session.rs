@@ -429,7 +429,27 @@ impl Flow<'_> {
         )?
         .expect("product logout from the staff origin", 403, "forbidden")?;
 
-        // 4. Logout is per session.
+        // 4. Logout is per session, including when the cookie carries the other purpose.
+        self.staff_call("DELETE", SESSION, &[("Cookie", &product_as_staff)], None)?
+            .expect("Staff logout with a Product credential", 204, "")?;
+        self.call("GET", "/api/v1/drafts", Some(&product.cookie()), None)?
+            .expect(
+                "Product session survives the wrong logout surface",
+                200,
+                "drafts",
+            )?;
+        self.call(
+            "DELETE",
+            "/api/v1/auth/session",
+            Some(&staff_as_product),
+            None,
+        )?
+        .expect("Product logout with a Staff credential", 204, "")?;
+        self.staff_state(&staff)?.expect(
+            "Staff session survives the wrong logout surface",
+            200,
+            "active",
+        )?;
         let out = self.staff_call("DELETE", SESSION, &[("Cookie", &staff.cookie())], None)?;
         out.expect("staff logout", 204, "")?;
         self.staff_state(&staff)?

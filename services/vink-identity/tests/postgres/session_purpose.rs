@@ -148,8 +148,30 @@ async fn one_account_holds_two_independent_purpose_bound_sessions(pool: PgPool) 
         .to_string();
     assert!(second_staff.starts_with("vink_t1_"));
 
-    // Logout is per session, whatever its purpose.
-    assert!(rig.store.revoke(&staff.credential.encode()).await.unwrap());
+    // Logout is scoped to the requested surface even if the caller holds both credentials.
+    let revoke = "/identity/v1/sessions/revoke";
+    for payload in [
+        json!({ "credential": staff.credential.encode() }),
+        json!({ "credential": product.credential.encode(), "purpose": "staff" }),
+    ] {
+        let (status, answer) = rig.rpc(revoke, payload).await;
+        assert_eq!(status.as_u16(), 200);
+        assert_eq!(answer, json!({ "revoked": false }));
+    }
+    assert_eq!(verify(&rig, &staff, Staff).await, Ok(staff.account_id));
+    assert_eq!(
+        verify(&rig, &product, Product).await,
+        Ok(product.account_id)
+    );
+
+    let (status, answer) = rig
+        .rpc(
+            revoke,
+            json!({ "credential": staff.credential.encode(), "purpose": "staff" }),
+        )
+        .await;
+    assert_eq!(status.as_u16(), 200);
+    assert_eq!(answer, json!({ "revoked": true }));
     assert_eq!(
         verify(&rig, &staff, Staff).await,
         Err(CredentialRejection::Revoked)
@@ -410,6 +432,66 @@ async fn staff_sign_in_waits_for_a_concurrent_disable(pool: PgPool) {
     .await
     .unwrap();
     assert_eq!(active, 0);
+}
+
+/// A newly associated address must wait for fresh proof after the original lock found no owner.
+#[sqlx::test(migrator = "vink_identity::persistence::MIGRATOR")]
+async fn staff_email_code_requires_the_owner_seen_under_lock(pool: PgPool) {
+    let rig = Rig::new(&pool);
+    let address = "vua-dang-ky@example.test";
+    let (handle, code) = rig.sign_in_proof(address).await;
+    let mut registration = pool.begin().await.unwrap();
+    sqlx::query("SELECT 1 FROM email_challenges WHERE id = $1 FOR UPDATE")
+        .bind(handle.id)
+        .execute(&mut *registration)
+        .await
+        .unwrap();
+    let store = rig.store.clone();
+    let sign_in = tokio::spawn(async move {
+        store
+            .complete_sign_in_for(&handle, &code, SessionPurpose::Staff)
+            .await
+            .unwrap()
+    });
+
+    tokio::time::timeout(Duration::from_secs(10), async {
+        loop {
+            let waiting: bool = sqlx::query_scalar(
+                "SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+                 WHERE datname = current_database() AND cardinality(pg_blocking_pids(pid)) > 0)",
+            )
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            if waiting {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+    })
+    .await
+    .expect("Staff sign-in did not reach the challenge lock");
+
+    let account = Uuid::now_v7();
+    sqlx::query("INSERT INTO accounts (id) VALUES ($1)")
+        .bind(account)
+        .execute(&mut *registration)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO account_emails (account_id, address, verified_at) VALUES ($1, $2, now())",
+    )
+    .bind(account)
+    .bind(address)
+    .execute(&mut *registration)
+    .await
+    .unwrap();
+    registration.commit().await.unwrap();
+
+    assert!(matches!(
+        sign_in.await.unwrap(),
+        SignInOutcome::Rejected(ChallengeRejection::NoAccount)
+    ));
 }
 
 /// AC-11: sessions issued before purposes migrate as Product only; purpose is immutable; a

@@ -673,7 +673,15 @@ impl IdentityClient {
         session: WireIssuedSession,
     ) -> Result<IssuedSession, CallError> {
         if !purpose.confirmed_by(session.purpose.as_deref()) {
-            if self.revoke(&session.credential).await.is_err() {
+            // This credential came directly from issuance, so try both purposes for cleanup.
+            // Start with the legacy wire in case this Identity cannot distinguish purposes.
+            if !matches!(self.revoke(&session.credential).await, Ok(true))
+                && !matches!(
+                    self.revoke_for(&session.credential, SessionPurpose::Staff)
+                        .await,
+                    Ok(true)
+                )
+            {
                 tracing::warn!("could not revoke a session whose purpose was not confirmed");
             }
             return Err(CallError::Unavailable(Failure::PurposeUnconfirmed));
@@ -686,10 +694,19 @@ impl IdentityClient {
         })
     }
 
-    /// Logout of exactly the session the credential names (any purpose).
+    /// Logout of the Product session named by the credential, with the pre-#744 wire.
     pub async fn revoke(&self, credential: &str) -> Result<bool, CallError> {
-        let body = serde_json::to_vec(&serde_json::json!({ "credential": credential }))
-            .map_err(|_| CallError::Unavailable(Failure::Transport))?;
+        self.revoke_for(credential, SessionPurpose::Product).await
+    }
+
+    pub(crate) async fn revoke_for(
+        &self,
+        credential: &str,
+        purpose: SessionPurpose,
+    ) -> Result<bool, CallError> {
+        let body =
+            serde_json::to_vec(&purpose.body(serde_json::json!({ "credential": credential })))
+                .map_err(|_| CallError::Unavailable(Failure::Transport))?;
         let (status, bytes) = self
             .call_within(
                 self.write_timeout,

@@ -325,7 +325,7 @@ async fn verify_credential(State(state): State<IdentityState>, body: Body) -> Re
         Ok(request) => request,
         Err(error) => return error.into_response(),
     };
-    let expected = SessionPurpose::expected(request.purpose);
+    let expected = request.purpose;
     match state
         .inner
         .authority
@@ -393,7 +393,7 @@ async fn sign_in_complete(
     };
     Ok(Json(
         match authority
-            .complete_sign_in(&handle, &code, SessionPurpose::expected(request.purpose))
+            .complete_sign_in(&handle, &code, request.purpose)
             .await?
         {
             SignInOutcome::Authenticated(session) => {
@@ -422,7 +422,7 @@ async fn revoke_session(
     let revoked = state
         .inner
         .authority
-        .revoke(request.credential.expose())
+        .revoke(request.credential.expose(), request.purpose)
         .await?;
     if revoked {
         tracing::info!("session revoked (logout)");
@@ -489,7 +489,7 @@ async fn verified_email(
 ) -> Result<Json<VerifiedEmail>, ContractError> {
     let request: VerifyCredentialRequest = read_json(body).await?;
     // The private address belongs to Product account settings, never to a Staff session.
-    if SessionPurpose::expected(request.purpose) != SessionPurpose::Product {
+    if request.purpose != SessionPurpose::Product {
         return Err(ContractError::CredentialRejected);
     }
     let email = state
@@ -573,7 +573,7 @@ async fn sign_in_password(
         .sign_in_password(
             request.username.expose(),
             request.password.expose(),
-            SessionPurpose::expected(request.purpose),
+            request.purpose,
         )
         .await?
     {
@@ -1411,40 +1411,46 @@ mod tests {
         }
         let verify: VerifyCredentialRequest =
             serde_json::from_value(fixture("verify.request.staff.json")).unwrap();
-        assert_eq!(verify.purpose, Some(SessionPurpose::Staff));
+        assert_eq!(verify.purpose, SessionPurpose::Staff);
+        let revoke: RevokeSessionRequest =
+            serde_json::from_value(fixture("session.revoke.request.staff.json")).unwrap();
+        assert_eq!(revoke.purpose, SessionPurpose::Staff);
         let legacy: VerifyCredentialRequest =
             serde_json::from_value(fixture("verify.request.json")).unwrap();
-        assert_eq!(
-            SessionPurpose::expected(legacy.purpose),
-            SessionPurpose::Product
-        );
+        assert_eq!(legacy.purpose, SessionPurpose::Product);
         let password: SignInPasswordRequest =
             serde_json::from_value(fixture("password.sign_in.request.staff.json")).unwrap();
-        assert_eq!(password.purpose, Some(SessionPurpose::Staff));
+        assert_eq!(password.purpose, SessionPurpose::Staff);
         let code: SignInCompleteRequest =
             serde_json::from_value(fixture("sign_in.complete.request.staff.json")).unwrap();
-        assert_eq!(code.purpose, Some(SessionPurpose::Staff));
+        assert_eq!(code.purpose, SessionPurpose::Staff);
         // Registration names no purpose: a Staff account is never self-registered.
         let mut register = fixture("password.register.request.json");
         register["purpose"] = "staff".into();
         assert!(serde_json::from_value::<RegisterPasswordRequest>(register).is_err());
         for name in [
             "verify.request.staff.json",
+            "session.revoke.request.staff.json",
             "password.sign_in.request.staff.json",
             "sign_in.complete.request.staff.json",
         ] {
-            let mut raw = fixture(name);
-            raw["purpose"] = "admin".into();
-            let decodes = match name {
-                "verify.request.staff.json" => {
-                    serde_json::from_value::<VerifyCredentialRequest>(raw).is_ok()
-                }
-                "password.sign_in.request.staff.json" => {
-                    serde_json::from_value::<SignInPasswordRequest>(raw).is_ok()
-                }
-                _ => serde_json::from_value::<SignInCompleteRequest>(raw).is_ok(),
-            };
-            assert!(!decodes, "{name} accepted an unknown purpose");
+            for invalid in [Value::from("admin"), Value::Null] {
+                let mut raw = fixture(name);
+                raw["purpose"] = invalid.clone();
+                let decodes = match name {
+                    "verify.request.staff.json" => {
+                        serde_json::from_value::<VerifyCredentialRequest>(raw).is_ok()
+                    }
+                    "password.sign_in.request.staff.json" => {
+                        serde_json::from_value::<SignInPasswordRequest>(raw).is_ok()
+                    }
+                    "session.revoke.request.staff.json" => {
+                        serde_json::from_value::<RevokeSessionRequest>(raw).is_ok()
+                    }
+                    _ => serde_json::from_value::<SignInCompleteRequest>(raw).is_ok(),
+                };
+                assert!(!decodes, "{name} accepted {invalid} as a purpose");
+            }
         }
     }
 

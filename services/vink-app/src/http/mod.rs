@@ -971,6 +971,12 @@ mod identity_tests {
             )
                 .into_response();
         }
+        let staff = body
+            .get("purpose")
+            .is_some_and(|purpose| purpose == "staff");
+        if credential.starts_with("vink_t1_") != staff {
+            return axum::Json(json!({ "revoked": false })).into_response();
+        }
         if credential.starts_with("vink_s1_isolated-") {
             REPLACED.lock().unwrap().push(credential);
         } else if credential.starts_with("vink_t1_") {
@@ -2075,6 +2081,7 @@ mod identity_tests {
             &[ORIGIN][..],
             &[][..],
             &[("origin", "https://evil.example")][..],
+            &[STAFF, ORIGIN][..],
         ] {
             let (got, _, _) = call(
                 &router,
@@ -2121,6 +2128,15 @@ mod identity_tests {
             write.push(STAFF);
             let (got, _, _) = call(&router, "DELETE", STAFF_SESSION, &write, None).await;
             assert_eq!(got, StatusCode::UNPROCESSABLE_ENTITY, "{headers:?}");
+            let (got, _, _) = call(
+                &router,
+                "POST",
+                "/api/v1/staff/auth/sign-in/complete",
+                &write,
+                Some(r#"{"code":"123456"}"#),
+            )
+            .await;
+            assert_eq!(got, StatusCode::UNPROCESSABLE_ENTITY, "{headers:?}");
         }
         // A Product cookie is not a Staff credential, whatever it holds.
         let (got, _, body) = call(
@@ -2135,16 +2151,6 @@ mod identity_tests {
             (got, body.as_str()),
             (StatusCode::OK, r#"{"state":"anonymous"}"#)
         );
-        // Sign-in never exchanges a presented Product Bearer.
-        let (got, _, _) = call(
-            &router,
-            "POST",
-            "/api/v1/staff/auth/sign-in/complete",
-            &[STAFF, ("authorization", "Bearer bound")],
-            Some(r#"{"code":"123456"}"#),
-        )
-        .await;
-        assert_eq!(got, StatusCode::UNPROCESSABLE_ENTITY);
     }
 
     #[tokio::test]

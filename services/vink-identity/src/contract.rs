@@ -42,7 +42,7 @@ pub use crate::email_code::SessionPurpose;
 pub struct VerifyCredentialRequest {
     pub credential: Credential,
     #[serde(default)]
-    pub purpose: Option<SessionPurpose>,
+    pub purpose: SessionPurpose,
 }
 
 /// An opaque credential an end user presented to the caller (for example a session token issued
@@ -291,7 +291,7 @@ pub struct SignInCompleteRequest {
     pub challenge: Bounded<256>,
     pub code: Bounded<16>,
     #[serde(default)]
-    pub purpose: Option<SessionPurpose>,
+    pub purpose: SessionPurpose,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -352,10 +352,11 @@ pub enum ChallengeRejection {
 #[serde(deny_unknown_fields)]
 pub struct RevokeSessionRequest {
     pub credential: Credential,
+    #[serde(default)]
+    pub purpose: SessionPurpose,
 }
 
-/// `revoked: false` when the credential was unknown, expired or already revoked: logout is
-/// idempotent and the result is the same either way.
+/// `revoked: false` when no active session matches both the credential and the purpose.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RevokeSessionResponse {
     pub revoked: bool,
@@ -428,7 +429,7 @@ pub struct SignInPasswordRequest {
     pub username: Bounded<64>,
     pub password: Bounded<MAX_PASSWORD_FIELD_BYTES>,
     #[serde(default)]
-    pub purpose: Option<SessionPurpose>,
+    pub purpose: SessionPurpose,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

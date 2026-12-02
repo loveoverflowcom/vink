@@ -187,9 +187,16 @@ impl Authority {
 
     // --- Sessions ---
 
-    /// Logout. `true` only when an active session was revoked by this call.
-    pub(crate) async fn revoke(&self, credential: &str) -> Result<bool, AuthorityError> {
-        Ok(self.native(Method::Sessions)?.revoke(credential).await?)
+    /// Logout. `true` only when the credential names an active session of this purpose.
+    pub(crate) async fn revoke(
+        &self,
+        credential: &str,
+        purpose: SessionPurpose,
+    ) -> Result<bool, AuthorityError> {
+        Ok(self
+            .native(Method::Sessions)?
+            .revoke_for(credential, purpose)
+            .await?)
     }
 
     pub(crate) async fn verified_email(

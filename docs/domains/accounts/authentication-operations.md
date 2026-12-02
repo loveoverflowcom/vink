@@ -181,8 +181,9 @@ mail mới; đợi delivery hiện có xử lý xong hoặc hết hạn, dừng 
 Không chạy lẫn worker SMTP cũ và worker Resend mới: worker cũ không hiểu ràng buộc payload,
 có thể gửi trùng; không rollback cả outbox hay chỉnh tài khoản chỉ để tắt auth.
 
-Phiên Staff (#744) có trình tự riêng: dừng phát hành bằng cách bỏ `VINK_STAFF_SIGN_IN`/
-`VINK_STAFF_ORIGIN` và chạy `vink-identity sessions revoke staff`; rollback binary dùng
+Phiên Staff (#744) có trình tự riêng. Tắt phát hành trên mọi App bằng
+`VINK_STAFF_SIGN_IN=disabled` hoặc bỏ cả hai biến Staff. Khi các request đăng nhập đang chạy đã
+kết thúc, chạy `vink-identity sessions revoke staff`. Rollback binary dùng
 [down migration purpose](../../../services/vink-identity/migrations-rollback/20261210000000_session_purpose.down.sql)
 sau bước đó. Sau khi khôi phục Identity từ bản sao lưu, thu hồi phiên Staff trước khi mở lại cửa
 Staff. Xem [Phiên Product và Staff §5–§6](staff-session.md#5-nâng-cấp-dừng-phát-hành-rollback).

@@ -32,10 +32,11 @@ pub(crate) const AUTHORITY: &str = "vink-identity";
 /// and encoded in the credential's prefix and hash domain, so a credential is never valid for
 /// another purpose and a verifier that predates purposes cannot match a `staff` credential.
 /// It names an entrance, never a role: who may act there is the App's decision on every request.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SessionPurpose {
-    /// The product surface. Every session issued before purposes existed is `product`.
+    /// The product surface, also the default when the v1 caller omits the purpose.
+    #[default]
     Product,
     /// Platform administration (the Staff entrance).
     Staff,
@@ -49,12 +50,6 @@ impl SessionPurpose {
             Self::Product => "product",
             Self::Staff => "staff",
         }
-    }
-
-    /// The purpose a request names; absent means `product`, the only purpose a caller written
-    /// before purposes existed can mean (added within v1).
-    pub fn expected(requested: Option<Self>) -> Self {
-        requested.unwrap_or(Self::Product)
     }
 }
 

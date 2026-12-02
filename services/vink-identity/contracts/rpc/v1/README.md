@@ -49,7 +49,7 @@ nhận `account_id`. [Vòng đời](../../../../../docs/domains/accounts/account
 | `POST /identity/v1/verify-credential` with [verify.request.json](fixtures/verify.request.json) | `200` [authenticated](fixtures/verify.authenticated.json) or [rejected](fixtures/verify.rejected.json); email-code adds [session facts](fixtures/verify.authenticated.session.json) or a [reason](fixtures/verify.rejected.revoked.json); [staff request](fixtures/verify.request.staff.json) → [staff facts](fixtures/verify.authenticated.staff.json) or [wrong purpose](fixtures/verify.rejected.wrong_purpose.json) | `401`, `400`, `413`, `501`, `503` |
 | `POST /identity/v1/sign-in/challenges` with [request](fixtures/sign_in.challenge.request.json) | `202` [challenge.issued.json](fixtures/challenge.issued.json) | `401`, `400`, `413`, `422 invalid_email`, `429 rate_limited`, `501`, `503` |
 | `POST /identity/v1/sign-in/complete` with [request](fixtures/sign_in.complete.request.json) | `200` [authenticated](fixtures/sign_in.authenticated.json) or [rejected](fixtures/sign_in.rejected.json); [staff request](fixtures/sign_in.complete.request.staff.json) → [staff session](fixtures/sign_in.authenticated.staff.json) or [no account](fixtures/sign_in.rejected.no_account.json) | `401`, `400`, `413`, `501`, `503` |
-| `POST /identity/v1/sessions/revoke` with [request](fixtures/session.revoke.request.json) | `200` [session.revoked.json](fixtures/session.revoked.json) | `401`, `400`, `413`, `501`, `503` |
+| `POST /identity/v1/sessions/revoke` with [Product request](fixtures/session.revoke.request.json) or [Staff request](fixtures/session.revoke.request.staff.json) | `200` [session.revoked.json](fixtures/session.revoked.json) | `401`, `400`, `413`, `501`, `503` |
 | `POST /identity/v1/email-change/challenges` with [request](fixtures/email_change.challenge.request.json) | `202` [challenge.issued.json](fixtures/challenge.issued.json) | as sign-in, plus `403 credential_rejected`, `409 address_unavailable` |
 | `POST /identity/v1/email-change/complete` with [request](fixtures/email_change.complete.request.json) | `200` [changed](fixtures/email_change.changed.json) or [rejected](fixtures/email_change.rejected.json) | `401`, `400`, `413`, `403 credential_rejected`, `501`, `503` |
 | `POST /identity/v1/password/register/challenges` with `{email}` | `202` [challenge issued](fixtures/challenge.issued.json) | `401`, `422 invalid_email`, `429`, `501`, `503` |
@@ -113,7 +113,7 @@ Every session has an immutable `purpose`, fixed at issuance: `product` (the defa
 (platform administration). [Phiên Product và Staff](../../../../../docs/domains/accounts/staff-session.md)
 owns the policy; this section is the wire.
 
-- `verify-credential`, `sign-in/complete` and `password/sign-in` accept an optional `purpose`.
+- `verify-credential`, `sign-in/complete`, `password/sign-in` and `sessions/revoke` accept an optional `purpose`.
   Absent or `null` means `product`, so every pre-#744 caller keeps its meaning. Any other value is
   `400 malformed_request`. The provider never infers a purpose from the caller.
 - Issued sessions and email-code verification echo `session.purpose`. A caller that asked for
@@ -126,6 +126,8 @@ owns the policy; this section is the wire.
 - Staff email-code completion never provisions an account: an address without one is `rejected`
   with `reason: no_account` (the code is spent; `challenges` still reveals nothing).
 - `email/verified`, email change and registration are Product-only.
+- Logout revokes only an active credential of the requested purpose. A credential from the other
+  surface returns `revoked: false`; the same rule covers replacement of a previous session.
 - Account-wide revocations (disable, password reset, email change) close sessions of both purposes.
   `vink-identity sessions revoke staff` (operator, no contract operation) revokes every open Staff
   session with `revoked_reason = purpose_retired` and leaves Product sessions alone.

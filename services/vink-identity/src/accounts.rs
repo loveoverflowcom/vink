@@ -368,7 +368,7 @@ impl AccountStore {
         let Some(address) = address else {
             return Ok(SignInOutcome::Rejected(ChallengeRejection::ChallengeClosed));
         };
-        deletion::lock_email_owner(&mut tx, &address).await?;
+        let locked_owner = deletion::lock_email_owner(&mut tx, &address).await?;
         let row = sqlx::query(
             "SELECT address, code_hash, failed_attempts, consumed_at IS NOT NULL AS consumed,
                     expires_at <= clock_timestamp() AS expired
@@ -388,12 +388,8 @@ impl AccountStore {
         let account_id = match purpose {
             SessionPurpose::Product => provision_account(&mut tx, &address).await?,
             SessionPurpose::Staff => {
-                let existing: Option<Uuid> =
-                    sqlx::query_scalar("SELECT account_id FROM account_emails WHERE address = $1")
-                        .bind(&address)
-                        .fetch_optional(&mut *tx)
-                        .await?;
-                let Some(account_id) = existing else {
+                // Issue only for the account whose email ownership was checked under lock.
+                let Some(account_id) = locked_owner else {
                     tx.commit().await?;
                     return Ok(SignInOutcome::Rejected(ChallengeRejection::NoAccount));
                 };
@@ -474,18 +470,29 @@ impl AccountStore {
         }))
     }
 
-    /// Logout of exactly the session the credential names, whatever its purpose (the hash
-    /// domain is per purpose). `true` only when an active session was revoked by this call.
+    /// Logout of a Product session.
     pub async fn revoke(&self, credential: &str) -> Result<bool, StoreError> {
-        let Some(credential) = SessionCredential::parse(credential) else {
+        self.revoke_for(credential, SessionPurpose::Product).await
+    }
+
+    /// Logout of exactly the active session named by the credential at this surface.
+    pub async fn revoke_for(
+        &self,
+        credential: &str,
+        purpose: SessionPurpose,
+    ) -> Result<bool, StoreError> {
+        let Some(credential) = SessionCredential::parse(credential)
+            .filter(|credential| credential.purpose() == purpose)
+        else {
             return Ok(false);
         };
         let revoked: Option<Uuid> = sqlx::query_scalar(
             "UPDATE sessions SET revoked_at = now(), revoked_reason = 'logout'
-              WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > now()
+              WHERE token_hash = $1 AND purpose = $2 AND revoked_at IS NULL AND expires_at > now()
              RETURNING id",
         )
         .bind(credential.hash().as_slice())
+        .bind(purpose.as_str())
         .fetch_optional(&self.pool)
         .await?;
         Ok(revoked.is_some())
@@ -765,27 +772,18 @@ impl AccountStore {
     ) -> Result<NewSession, StoreError> {
         let credential = SessionCredential::generate(purpose)?;
         let session_id = Uuid::now_v7();
-        // A Product row takes the column default, exactly as every binary before #744 wrote it,
-        // so issuing Product sessions does not depend on the purpose migration having run.
-        let insert = match purpose {
-            SessionPurpose::Product => {
-                "INSERT INTO sessions (id, account_id, token_hash, expires_at)
-                 VALUES ($1, $2, $3, now() + make_interval(secs => $4))
-                 RETURNING created_at, expires_at"
-            }
-            SessionPurpose::Staff => {
-                "INSERT INTO sessions (id, account_id, token_hash, expires_at, purpose)
-                 VALUES ($1, $2, $3, now() + make_interval(secs => $4), 'staff')
-                 RETURNING created_at, expires_at"
-            }
-        };
-        let row = sqlx::query(insert)
-            .bind(session_id)
-            .bind(account_id)
-            .bind(credential.hash().as_slice())
-            .bind(self.policy.session_ttl.as_seconds_f64())
-            .fetch_one(&mut **tx)
-            .await?;
+        let row = sqlx::query(
+            "INSERT INTO sessions (id, account_id, token_hash, expires_at, purpose)
+             VALUES ($1, $2, $3, now() + make_interval(secs => $4), $5)
+             RETURNING created_at, expires_at",
+        )
+        .bind(session_id)
+        .bind(account_id)
+        .bind(credential.hash().as_slice())
+        .bind(self.policy.session_ttl.as_seconds_f64())
+        .bind(purpose.as_str())
+        .fetch_one(&mut **tx)
+        .await?;
         Ok(NewSession {
             session_id,
             account_id,

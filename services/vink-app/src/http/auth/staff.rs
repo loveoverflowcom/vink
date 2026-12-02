@@ -112,19 +112,18 @@ pub async fn require_staff_origin(
     request: Request,
     next: Next,
 ) -> Response {
-    let origin = request
-        .headers()
-        .get(header::ORIGIN)
-        .map(|value| value.to_str().ok());
+    let mut origins = request.headers().get_all(header::ORIGIN).iter();
+    let origin = origins.next();
     let unsafe_method = !matches!(
         *request.method(),
         Method::GET | Method::HEAD | Method::OPTIONS
     );
-    let allowed = match (state.staff.as_ref(), origin) {
-        (None, _) => false,
-        (Some(staff), Some(origin)) => origin == Some(staff.origin()),
-        (Some(_), None) => !unsafe_method,
-    };
+    let allowed = origins.next().is_none()
+        && match (state.staff.as_ref(), origin) {
+            (None, _) => false,
+            (Some(staff), Some(origin)) => origin == staff.origin(),
+            (Some(_), None) => !unsafe_method,
+        };
     if allowed {
         next.run(request).await
     } else {
@@ -278,13 +277,14 @@ fn staff_client(state: &AppState) -> Result<&IdentityClient, ApiError> {
         .ok_or(ApiError::AuthorityNotConfigured)
 }
 
-/// A sign-in request carries no credential of its own: an `Authorization` header (a Product
-/// Bearer, say) is refused rather than exchanged.
-fn refuse_presented_bearer(parts: &Parts) -> Result<(), ApiError> {
-    if parts.headers.contains_key(header::AUTHORIZATION) {
-        return Err(ambiguous());
+/// The current Staff cookie may be replaced after a new sign-in. The caller still needs
+/// separate proof, and an ambiguous carrier is refused before sign-in starts.
+fn previous_credential(parts: &Parts) -> Result<Option<String>, ApiError> {
+    match presented_staff_credential(parts) {
+        StaffPresented::None => Ok(None),
+        StaffPresented::Cookie(credential) => Ok(Some(credential.to_string())),
+        StaffPresented::Ambiguous => Err(ambiguous()),
     }
-    Ok(())
 }
 
 fn staff_cookie(credential: &str, max_age: i64) -> Option<HeaderValue> {
@@ -302,9 +302,8 @@ async fn login(
 ) -> Result<Response, ApiError> {
     let client = staff_client(&state)?;
     let (parts, body) = request.into_parts();
-    refuse_presented_bearer(&parts)?;
+    let previous = previous_credential(&parts)?;
     admit(&state, &parts, &STAFF_LOGIN).await?;
-    let previous = single_cookie(&parts.headers, STAFF_SESSION_COOKIE).map(str::to_string);
     let request: LoginRequest = json(parts, body).await?;
     let session = match client
         .login_password_for(
@@ -338,7 +337,7 @@ async fn start_sign_in(
 ) -> Result<Response, ApiError> {
     let client = staff_client(&state)?;
     let (parts, body) = request.into_parts();
-    refuse_presented_bearer(&parts)?;
+    previous_credential(&parts)?;
     admit(&state, &parts, &STAFF_CHALLENGE).await?;
     let request: StartSignInRequest = json(parts, body).await?;
     let challenge = match client.start_sign_in(request.email.trim()).await {
@@ -381,9 +380,8 @@ async fn complete_sign_in(
 ) -> Result<Response, ApiError> {
     let client = staff_client(&state)?;
     let (parts, body) = request.into_parts();
-    refuse_presented_bearer(&parts)?;
+    let previous = previous_credential(&parts)?;
     admit(&state, &parts, &STAFF_COMPLETE).await?;
-    let previous = single_cookie(&parts.headers, STAFF_SESSION_COOKIE).map(str::to_string);
     let handle = single_cookie(&parts.headers, STAFF_CHALLENGE_COOKIE).map(str::to_string);
     let request: CompleteSignInRequest = json(parts, body).await?;
     let code: String = request
@@ -429,7 +427,7 @@ async fn complete_sign_in(
 
 /// Delivers a fresh Staff session only to an account that may administer now; otherwise the
 /// session is revoked before anything leaves the server. A replaced Staff session is revoked
-/// after the new one is delivered.
+/// after the replacement response is prepared.
 async fn establish(
     state: &AppState,
     client: &IdentityClient,
@@ -438,7 +436,11 @@ async fn establish(
     clear_challenge: bool,
 ) -> Result<Response, ApiError> {
     let revoke = || async {
-        if client.revoke(&session.credential).await.is_err() {
+        if client
+            .revoke_for(&session.credential, SessionPurpose::Staff)
+            .await
+            .is_err()
+        {
             tracing::warn!("could not revoke an undelivered staff session; it expires on its own");
         }
     };
@@ -486,7 +488,10 @@ async fn establish(
         headers.append(header::SET_COOKIE, clear_staff(STAFF_CHALLENGE_COOKIE));
     }
     if let Some(previous) = previous.filter(|previous| *previous != session.credential)
-        && client.revoke(&previous).await.is_err()
+        && client
+            .revoke_for(&previous, SessionPurpose::Staff)
+            .await
+            .is_err()
     {
         tracing::warn!("could not revoke the staff session replaced by a new sign-in");
     }
@@ -505,7 +510,11 @@ async fn sign_out(
         StaffPresented::None => {}
         StaffPresented::Cookie(credential) => {
             if let Some(staff) = state.staff.as_ref() {
-                match staff.client.revoke(credential).await {
+                match staff
+                    .client
+                    .revoke_for(credential, SessionPurpose::Staff)
+                    .await
+                {
                     Ok(_) | Err(CallError::NoAuthority) => {}
                     Err(error) => return Err(unavailable(error)),
                 }

@@ -666,8 +666,8 @@ The routes exist only when `VINK_STAFF_ORIGIN` names an origin on another host t
 (local default `enabled`, production default `disabled`: `501 authority_not_configured`);
 session reads and logout never depend on it.
 
-- **Origin.** A request that carries `Origin` must carry the Staff origin (reads included); an
-  unsafe request must carry it. Otherwise `403 forbidden`. The Product routes refuse the Staff
+- **Origin.** A request that carries `Origin` must carry exactly one value, the Staff origin
+  (reads included). An unsafe request must carry it. Otherwise `403 forbidden`. The Product routes refuse the Staff
   origin in the same way.
 - **Carrier.** Only the `__Host-vink_staff_session` cookie (`Path=/; Secure; HttpOnly;
   SameSite=Strict`, no `Domain`). An `Authorization` header, a cookie plus a Bearer, two Staff
@@ -685,6 +685,7 @@ session reads and logout never depend on it.
 | `GET /api/v1/staff/auth/session` | `200 {state, staff?}`: `anonymous`, `ineligible` or `active` with `staff: {principal_id, display_name}` | `403`, `422`, `503` | [anonymous](fixtures/staff.session.anonymous.json), [ineligible](fixtures/staff.session.ineligible.json), [active](fixtures/staff.session.active.json) |
 | `DELETE /api/v1/staff/auth/session` | `204`, Staff cookie cleared (the Product session is untouched) | `403`, `422`, `503` (cookie kept, retry) | — |
 
+- Logout and replacement of a previous session are scoped to the purpose of the current route.
 - Sign-in never registers an account or creates a principal, and never exchanges a Product session:
   a request with `Authorization` is `422`. A session Identity issued for an account that may not
   administer is revoked before the answer, and no cookie is set.

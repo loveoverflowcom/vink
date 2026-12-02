@@ -22,7 +22,8 @@ xóa tài khoản) và ghế admin **ở mỗi request**, không cache, không �
 Projection trả về trình duyệt chỉ để hiển thị.
 
 Một tài khoản có thể giữ cùng lúc một phiên Product và một phiên Staff. Hai phiên đăng xuất,
-hết hạn và bị thu hồi riêng. Thu hồi theo tài khoản (vô hiệu hóa, reset mật khẩu, đổi email)
+hết hạn và bị thu hồi riêng. Đăng xuất hoặc thay thế phiên chỉ thu hồi credential có đúng
+purpose của bề mặt. Thu hồi theo tài khoản (vô hiệu hóa, reset mật khẩu, đổi email)
 đóng cả hai.
 
 ## 2. Phương án đã chọn (CHOICE-01 = A, có gia cố)
@@ -45,8 +46,9 @@ từ DEFAULT, đúng hợp đồng "chỉ phiên cũ từ migration tin cậy ti
 
 ### Identity RPC v1 (thêm field)
 
-- `verify-credential`, `sign-in/complete`, `password/sign-in` nhận `purpose` tùy chọn. Vắng là
-  `product`; giá trị lạ là `400 malformed_request`. Phiên trả về có `session.purpose`.
+- `verify-credential`, `sign-in/complete`, `password/sign-in` và `sessions/revoke` nhận `purpose`
+  tùy chọn. Vắng là `product`; giá trị lạ là `400 malformed_request`. Phiên trả về có
+  `session.purpose`. Thu hồi với credential của purpose khác trả `revoked: false`.
 - `rejected.reason`: thêm `wrong_purpose` (verify) và `no_account` (Staff không bao giờ tạo tài
   khoản qua mã email).
 - `email/verified`, đổi email, đăng ký chỉ dành cho phiên Product.
@@ -68,7 +70,7 @@ từ DEFAULT, đúng hợp đồng "chỉ phiên cũ từ migration tin cậy ti
 - Cookie `__Host-vink_staff_session`: `Secure`, `HttpOnly`, `Path=/`, không `Domain`,
   `SameSite=Strict` (đăng nhập là request cùng origin bằng `fetch`; không có điều hướng
   cross-site nào cần mang cookie). Challenge: `__Host-vink_staff_sign_in`, cũng `Strict`.
-- Request có `Origin` phải mang đúng origin Staff (kể cả GET); method không an toàn bắt buộc có.
+- Request có `Origin` phải mang đúng một giá trị origin Staff, kể cả GET. Method không an toàn bắt buộc có.
   Bề mặt Product từ chối origin Staff và ngược lại.
 - Cửa Staff chỉ nhận **đúng một** cookie Staff. Có `Authorization` (kể cả kèm cookie), hai cookie
   Staff hoặc giá trị sai định dạng: `422 validation_failed` (`field: session`), không thử phương
@@ -127,9 +129,9 @@ cũ để cho phép.
 | mới | cũ | như trước (wire cũ) | đóng: `400`/không echo → `503`, phiên đã cấp bị thu hồi |
 | mới | mới | như trước | mở theo cấu hình |
 
-**Dừng phát hành Staff** (không cần rollback binary): bỏ `VINK_STAFF_SIGN_IN` hoặc
-`VINK_STAFF_ORIGIN` và recreate App; chạy `vink-identity sessions revoke staff`. Phiên Product
-không bị ảnh hưởng.
+**Dừng phát hành Staff** (không cần rollback binary): đặt `VINK_STAFF_SIGN_IN=disabled` hoặc bỏ cả
+hai biến Staff. Khởi động lại mọi App và để các request đăng nhập đang chạy kết thúc trước khi
+chạy `vink-identity sessions revoke staff`. Phiên Product tiếp tục hoạt động.
 
 **Rollback binary sau khi đã phát Staff**: dừng phát hành như trên trước, sao lưu, rồi chạy
 [down migration](../../../services/vink-identity/migrations-rollback/20261210000000_session_purpose.down.sql)
