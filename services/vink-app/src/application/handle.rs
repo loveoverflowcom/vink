@@ -1,5 +1,5 @@
 //! The account owner and the public resolver expose disjoint facts.
-use super::ports::StoreError;
+use super::{ports::StoreError, profile::AvatarRef};
 use crate::domain::handle::Intent;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -40,6 +40,8 @@ pub struct AuthorRef {
     pub pen_name: String,
     pub handle: String,
     pub href: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub avatar: Option<AvatarRef>,
 }
 
 impl AuthorRef {
@@ -48,7 +50,13 @@ impl AuthorRef {
             href: Self::href_for(&handle),
             pen_name,
             handle,
+            avatar: None,
         }
+    }
+
+    pub(crate) fn with_avatar(mut self, id: Option<&str>) -> Self {
+        self.avatar = AvatarRef::resolve(id);
+        self
     }
 
     pub(crate) fn href_for(handle: &str) -> String {

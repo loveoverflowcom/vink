@@ -77,7 +77,7 @@ const CARDS_SQL: &str = concat!(
         "AND f.work_id = ANY($2::uuid[])"
     ),
     ")
-    SELECT p.work_id, p.revision_id, r.title, r.document, a.display_name, a.handle, a.retired,
+    SELECT p.work_id, p.revision_id, r.title, r.document, a.display_name, a.handle, a.retired, a.avatar_id,
            p.first_published_at AS published_at, p.metadata_snapshot_id, s.digest,
            p.first_published_at
       FROM eligible p

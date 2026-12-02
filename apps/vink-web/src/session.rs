@@ -221,6 +221,7 @@ mod tests {
     fn account(id: &str) -> CurrentAccount {
         CurrentAccount {
             notification_scope: None,
+            avatar: None,
             principal_id: id.into(),
             display_name: format!("Bút danh {id}"),
         }

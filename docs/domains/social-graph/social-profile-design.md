@@ -243,7 +243,7 @@ Mỗi vùng dùng sizing, theme, thứ tự focus, overlay và các trạng thá
   công khai liên quan. Lỗi/xung đột giữ lựa chọn của đúng phiên. Khách và người khác
   nhận cùng biểu diễn cho giá trị private và chưa điền.
 - **Owner UI.** Dùng Select, Dialog và InlineNotice cho các quyền còn chỉnh được.
-  Bỏ điều khiển quyền avatar khi triển khai picker #762. Khóa tương thích trong wire và
+  Bộ chọn thay điều khiển quyền bằng thông tin preset công khai. Xem [LayoutSpec Compact](avatar-picker-design.md). Khóa tương thích trong wire và
   PostgreSQL theo [hợp đồng chuyển tiếp](../../../services/vink-app/contracts/http/v1/social-graph.md#chuyển-tiếp-avatar-preset-748).
 
 <a name="follow"></a>
@@ -414,7 +414,7 @@ trước khi triển khai. Scope, dependency và thứ tự gộp ở [bàn giao
 | Vùng | Issue nhận bàn giao | Bằng chứng cần lấy |
 | --- | --- | --- |
 | `#profile`, `#edit-profile`, `#privacy` | [#292](https://github.com/loveoverflowcom/vink/issues/292); author ref tại [#293](https://github.com/loveoverflowcom/vink/issues/293); ảnh có điều kiện tại [#298](https://github.com/loveoverflowcom/vink/issues/298) | HTTP/SSR/no-JS và hydration cùng footprint hidden/absent; public/own hai phiên, revoke trước validator; fixture tên Việt trùng, chưa có bài, card/Reader/root/reply/context đúng ref. Browser 320 px/200%, focus, keyboard inset, conflict, A→B→A; thử bytes cũ nếu có upload. |
-| [`#edit-profile`](#edit-profile), [`#privacy`](#privacy) · avatar preset | [#762](https://github.com/loveoverflowcom/vink/issues/762) sau #761 | Đối chiếu LayoutSpec Pilot B r1, thông báo legacy self, lưu riêng trường, fallback và kiểm browser/API/PG theo [bàn giao #748](implementation.md#avatar-preset-748). |
+| [`#edit-profile`](#edit-profile), [`#privacy`](#privacy) · avatar preset | [#762](https://github.com/loveoverflowcom/vink/issues/762) cùng [#761](https://github.com/loveoverflowcom/vink/issues/761) | Đối chiếu LayoutSpec Pilot B r1, thông báo legacy self, lưu riêng trường, fallback và kiểm browser/API/PG theo [bàn giao #748](implementation.md#avatar-preset-748). |
 | [`#handle`](#handle), [`#profile-unavailable`](#profile-unavailable) | [#290 · preview Handle r2 đã duyệt](https://github.com/loveoverflowcom/vink/issues/290) | Dùng preview r2 của #290 cho giao diện Handle. Kiểm setup giữ hoặc sửa, quota, mất ACK và hai tab. Kiểm SSR/no-JS cho hồ sơ tối thiểu, GET/HEAD và Back qua hai lần đổi, query/fragment và tombstone ở resolver. |
 | [`#profile-unavailable`](#profile-unavailable) | [#297](https://github.com/loveoverflowcom/vink/issues/297) | Với `SOC-DEP-01`, kiểm xóa liên miền sau khi browser đã mở alias, các URL cũ dừng ở trang thay thế và attribution của root/reply/context dùng nhãn đã xóa. |
 | `#follow`, `#relationship-list` | [#294](https://github.com/loveoverflowcom/vink/issues/294), policy field từ [#292](https://github.com/loveoverflowcom/vink/issues/292) | Browser pending và mất ACK → Unfollow → ACK cũ; Mutual hai đầu/khách/người thứ ba, list có quyền/count ẩn và ngược lại, pagination đổi quyền. Race/receipt/count cần PG/HTTP theo #294. |

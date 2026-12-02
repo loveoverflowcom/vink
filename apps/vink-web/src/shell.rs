@@ -83,7 +83,12 @@ pub(crate) fn AdaptiveShell(children: Children) -> impl IntoView {
     let appearance = Appearance::provide(session);
     #[cfg(feature = "browser")]
     {
-        crate::pages::profile::observe_changes(crate::public_reads::invalidate_author_attribution);
+        crate::pages::profile::observe_changes(move || {
+            crate::public_reads::invalidate_author_attribution();
+            if session.profile_scope.get_untracked().is_some() {
+                session.refresh();
+            }
+        });
         crate::pages::profile::browser::provide_draft(session);
     }
     // SSR and the first browser render use the same anonymous-safe account link.

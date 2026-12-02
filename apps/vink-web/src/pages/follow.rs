@@ -123,6 +123,7 @@ pub(crate) enum RelationshipSummary {
 pub(super) fn ProfileSocial(
     handle: String,
     pen_name: String,
+    #[prop(optional)] image: vink_ui::ImageState,
     #[prop(optional_no_strip)] bio: Option<String>,
     public: Signal<RelationshipSummary>,
     on_summary: Callback<Option<PublicRelationships>>,
@@ -145,7 +146,7 @@ pub(super) fn ProfileSocial(
     view! {
         <header class="vk-author-identity vk-author-social vk-profile-surface">
           <div class="vk-author-identity__top">
-            <ProfileSeal pen_name=pen_name.get_value() />
+            <ProfileSeal pen_name=pen_name.get_value() image />
             <div id="follow" class="vk-follow-region">
             {move || match session.standing.get() {
                 // This native link carries no session authority. It is the SSR fallback while
@@ -500,6 +501,7 @@ fn RelationshipListProjection(
                 author.handle.clone(),
                 author.pen_name.clone(),
                 author.valid_href().map(str::to_owned),
+                author.avatar_image(true),
                 *is_own,
             )),
             _ => None,
@@ -510,8 +512,8 @@ fn RelationshipListProjection(
         <For
             each=move || page_key.get().into_iter()
             key=Clone::clone
-            children=move |(handle, pen_name, href, is_own)| view! {
-                <RelationshipResults handle pen_name href direction is_own
+            children=move |(handle, pen_name, href, image, is_own)| view! {
+                <RelationshipResults handle pen_name href image direction is_own
                     continued state hydrated append_generation on_append on_first />
             }
         />
@@ -534,6 +536,7 @@ fn RelationshipResults(
     handle: String,
     pen_name: String,
     #[prop(optional_no_strip)] href: Option<String>,
+    image: vink_ui::ImageState,
     direction: FollowDirection,
     is_own: bool,
     continued: bool,
@@ -620,7 +623,7 @@ fn RelationshipResults(
             })}
             <header class="vk-rel-header vk-profile-surface">
                 <div class="vk-rel-header__identity">
-                    <ProfileSeal pen_name=seal_name />
+                    <ProfileSeal pen_name=seal_name image />
                     <div class="vk-author-identity__name">
                         <Heading id="relationship-title" level=HeadingLevel::H1 role=TypeRole::Title
                             attr:tabindex="-1" attr:aria-label=heading
@@ -639,10 +642,11 @@ fn RelationshipResults(
                     <For
                         each=move || rows.get()
                         key=|row| (row.author.handle.clone(), row.author.pen_name.clone(),
-                            row.author.href.clone(), row.mutual, row.return_cursor.clone())
+                            row.author.href.clone(), row.author.avatar.clone(), row.mutual, row.return_cursor.clone())
                         children=move |row| {
                             let row_id = format!("rel-person-{}", row.author.handle);
                             let author = BylineAuthor {
+                                image: row.author.avatar_image(false),
                                 name: row.author.pen_name,
                                 key: None,
                                 published_at: String::new(),

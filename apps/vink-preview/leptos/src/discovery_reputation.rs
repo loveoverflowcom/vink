@@ -28,6 +28,7 @@ pub fn specimen(id: &str, scenario: &str) -> Option<AnyView> {
 
 fn author(name: &str, handle: &str) -> Author {
     Author {
+        image: Default::default(),
         name: name.into(),
         profile: Some(ProfileLink {
             href: format!("#{ENTRY}/profile"),

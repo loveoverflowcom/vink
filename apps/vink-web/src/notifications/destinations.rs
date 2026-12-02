@@ -328,7 +328,9 @@ fn EndorserList(work: String, revision: String, title: String, compact: bool) ->
                         let name = item.author.label().to_owned();
                         let handle = item.author.handle().map(str::to_owned);
                         let key = handle.clone().unwrap_or_default();
-                        let avatar = view! { <Avatar name=name.clone() identity_key=key size=AvatarSize::Reader decorative=true /> };
+                        let image = item.author.image();
+                        let avatar = view! { <Avatar name=handle.as_ref().map(|_| name.clone()).unwrap_or_default()
+                            identity_key=key size=AvatarSize::Reader image=Signal::stored(image) decorative=true /> };
                         view! { <li>
                             {if let Some(handle) = handle {
                                 let href = format!("/@{}", segment(&handle));

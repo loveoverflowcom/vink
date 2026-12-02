@@ -139,7 +139,7 @@ macro_rules! filter_slot {
 /// Public only so that the measurement test can `EXPLAIN` exactly this statement.
 pub const DISCOVERY_SEARCH_SQL: &str = concat!(
     "
-    SELECT p.work_id, p.revision_id, r.title, r.document, a.display_name, a.handle, a.retired,
+    SELECT p.work_id, p.revision_id, r.title, r.document, a.display_name, a.handle, a.retired, a.avatar_id,
            p.published_at, p.metadata_snapshot_id, s.digest, f.first_published_at
       FROM readable_work_publications p
       JOIN revisions r ON r.work_id = p.work_id AND r.id = p.revision_id
@@ -259,6 +259,7 @@ pub(super) struct CardRow {
     display_name: String,
     handle: Option<String>,
     retired: bool,
+    avatar_id: Option<String>,
     pub(super) published_at: OffsetDateTime,
     first_published_at: Option<OffsetDateTime>,
     metadata_snapshot_id: Option<Uuid>,
@@ -355,7 +356,12 @@ pub(super) async fn project_cards(
                 work_id: WorkId::from_uuid(row.work_id),
                 title: published.title().clone(),
                 excerpt: public_excerpt(published.document()),
-                author: AuthorAttribution::project(row.display_name, row.handle, row.retired),
+                author: AuthorAttribution::project_with_avatar(
+                    row.display_name,
+                    row.handle,
+                    row.retired,
+                    row.avatar_id.as_deref(),
+                ),
                 published_at: row.published_at,
                 first_published_at: row.first_published_at,
                 snapshot: row
@@ -477,13 +483,14 @@ impl PublicationStore for PgStore {
             String,
             Option<String>,
             bool,
+            Option<String>,
             OffsetDateTime,
             Json<DocumentData>,
             Option<Uuid>,
             Option<String>,
             String,
         )> = sqlx::query_as(
-            "SELECT p.work_id, r.id, r.title, a.display_name, a.handle, a.retired, p.published_at, r.document,
+            "SELECT p.work_id, r.id, r.title, a.display_name, a.handle, a.retired, a.avatar_id, p.published_at, r.document,
                     p.metadata_snapshot_id, s.digest, r.content_hash
                FROM readable_work_publications p
                JOIN revisions r ON r.work_id = p.work_id AND r.id = p.revision_id
@@ -504,6 +511,7 @@ impl PublicationStore for PgStore {
             author,
             handle,
             retired,
+            avatar_id,
             published_at,
             raw_document,
             id,
@@ -527,7 +535,12 @@ impl PublicationStore for PgStore {
             work_id: WorkId::from_uuid(work),
             revision_id: RevisionId::from_uuid(revision),
             content,
-            author: AuthorAttribution::project(author, handle, retired),
+            author: AuthorAttribution::project_with_avatar(
+                author,
+                handle,
+                retired,
+                avatar_id.as_deref(),
+            ),
             published_at,
             snapshot: id.and_then(|id| snapshots.remove(&id)),
             overrides: overrides.remove(&revision).unwrap_or_default(),
@@ -557,12 +570,13 @@ impl PgStore {
             display_name: String,
             handle: Option<String>,
             retired: bool,
+            avatar_id: Option<String>,
             hidden: bool,
             deleted: bool,
         }
 
         let row: Option<WithdrawnRow> = sqlx::query_as(
-            "SELECT a.display_name, a.handle, a.retired, (wp.hidden_revision_id IS NOT NULL) AS hidden,
+            "SELECT a.display_name, a.handle, a.retired, a.avatar_id, (wp.hidden_revision_id IS NOT NULL) AS hidden,
                     (wp.lifecycle = 'author_deleted') AS deleted
                FROM work_publications wp
                JOIN works w ON w.id = wp.work_id
@@ -586,7 +600,12 @@ impl PgStore {
             }
             return Ok(Some(ReaderWorkFacts::ReviewWithdrawn {
                 work_id,
-                author: AuthorAttribution::project(r.display_name, r.handle, r.retired),
+                author: AuthorAttribution::project_with_avatar(
+                    r.display_name,
+                    r.handle,
+                    r.retired,
+                    r.avatar_id.as_deref(),
+                ),
             }));
         }
 

@@ -3,7 +3,12 @@
 
 use std::sync::Arc;
 
-use axum::Router;
+use axum::{
+    Router,
+    http::{HeaderValue, StatusCode, header},
+    middleware,
+    response::Response,
+};
 use leptos::prelude::provide_context;
 use leptos_axum::{LeptosRoutes, file_and_error_handler_with_context, generate_route_list};
 use serde::Serialize;
@@ -346,7 +351,26 @@ pub fn routes(state: &AppState) -> Router<AppState> {
         }
     };
     let options = state.leptos.clone();
+    let content_root = std::path::Path::new(options.site_root.as_ref()).join("_h");
+    let content_assets = Router::new()
+        .nest_service("/_h", tower_http::services::ServeDir::new(content_root))
+        .layer(middleware::map_response(
+            |mut response: Response| async move {
+                let cache = if response.status().is_success()
+                    || response.status() == StatusCode::NOT_MODIFIED
+                {
+                    "public, max-age=31536000, immutable"
+                } else {
+                    "no-store"
+                };
+                response
+                    .headers_mut()
+                    .insert(header::CACHE_CONTROL, HeaderValue::from_static(cache));
+                response
+            },
+        ));
     Router::new()
+        .merge(content_assets)
         .leptos_routes_with_context(
             state,
             generate_route_list(App),

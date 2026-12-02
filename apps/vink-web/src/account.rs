@@ -531,6 +531,7 @@ mod tests {
     fn account_summary_names_every_standing_without_inventing_an_identity() {
         let active = Standing::Active(CurrentAccount {
             notification_scope: None,
+            avatar: None,
             principal_id: "p".into(),
             display_name: "An Nhiên".into(),
         });

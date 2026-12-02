@@ -423,6 +423,7 @@ fn search_author_identity(author: PublicAuthorRef, id: String, q: &str) -> AnyVi
     let name_view =
         (!handle_query).then(|| super::discovery::highlighted_text(&author.pen_name, q));
     let author = Author {
+        image: author.avatar_image(false),
         profile,
         name: author.pen_name,
         key: None,
@@ -549,6 +550,7 @@ mod tests {
             let render = |q| {
                 search_author_identity(
                     PublicAuthorRef {
+                        avatar: None,
                         pen_name: "Đỗ Ánh".into(),
                         handle: "do-anh".into(),
                         href: "/@do-anh".into(),

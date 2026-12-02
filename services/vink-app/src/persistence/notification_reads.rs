@@ -171,8 +171,14 @@ fn attribution(row: &sqlx::postgres::PgRow) -> Result<AuthorAttribution, sqlx::E
     let name: Option<String> = row.try_get("display_name")?;
     let handle: Option<String> = row.try_get("handle")?;
     let retired: Option<bool> = row.try_get("retired")?;
+    let avatar_id: Option<String> = row.try_get("avatar_id")?;
     Ok(match name {
-        Some(name) => AuthorAttribution::project(name, handle, retired.unwrap_or(false)),
+        Some(name) => AuthorAttribution::project_with_avatar(
+            name,
+            handle,
+            retired.unwrap_or(false),
+            avatar_id.as_deref(),
+        ),
         // No public profile row at all: a neutral label, never an identifier.
         None => AuthorAttribution::Unavailable(UNAVAILABLE_LABEL.into()),
     })
@@ -349,7 +355,7 @@ impl PgStore {
         if !actors.is_empty() {
             let ids: Vec<Uuid> = actors.iter().map(|a| a.as_uuid()).collect();
             let rows = sqlx::query(
-                "SELECT wanted.id, a.display_name, a.handle, a.retired
+                "SELECT wanted.id, a.display_name, a.handle, a.retired, a.avatar_id
                  FROM unnest($1::uuid[]) AS wanted(id)
                  LEFT JOIN public_author_attribution a ON a.id = wanted.id",
             )
@@ -483,7 +489,7 @@ impl PgStore {
                 .await
                 .map_err(classify)?;
                 let rows = sqlx::query(
-                    "SELECT e.cursor_key, a.display_name, a.handle, a.retired
+                    "SELECT e.cursor_key, a.display_name, a.handle, a.retired, a.avatar_id
                      FROM work_endorsements e
                      LEFT JOIN public_author_attribution a ON a.id = e.actor_id
                      WHERE e.work_id = $1 AND e.revision_id = $2 AND e.selected

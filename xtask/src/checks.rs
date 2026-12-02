@@ -460,7 +460,7 @@ const HEAVY_EXTENSIONS: [&str; 33] = [
     "pdf", "ttf", "otf", "woff", "woff2", "lottie", "wasm",
 ];
 /// Runtime and build inputs allowed to carry those kinds, each with the record that pins it.
-const HEAVY_OWNERS: [(&str, &str); 5] = [
+const HEAVY_OWNERS: [(&str, &str); 6] = [
     (
         "apps/vink-web/assets/brand/",
         "served logo, provenance.json",
@@ -472,6 +472,10 @@ const HEAVY_OWNERS: [(&str, &str); 5] = [
     (
         "apps/vink-web/assets/empty/",
         "served empty artwork, asset-manifest.json",
+    ),
+    (
+        "apps/vink-web/assets/avatars/",
+        "served avatar WebP, avatar-catalogue/pilot-b-r1.json",
     ),
     (
         "apps/vink-preview/cmp/fonts/",

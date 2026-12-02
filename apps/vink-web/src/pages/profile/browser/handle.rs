@@ -400,7 +400,7 @@ fn valid_handle(text: &str) -> bool {
         })
 }
 
-fn command_id() -> Option<String> {
+pub(super) fn command_id() -> Option<String> {
     let mut bytes = [0; 16];
     window()
         .crypto()

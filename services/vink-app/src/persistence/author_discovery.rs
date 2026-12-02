@@ -11,12 +11,12 @@ use crate::application::handle::AuthorRef;
 /// also matched by name from displacing another author. A missing pattern contributes nothing.
 /// Exposed for the plan test, which uses the same parameters as the adapter.
 pub const AUTHOR_SEARCH_SQL: &str = "
-    (SELECT p.display_name AS pen_name, s.current_handle AS handle
+    (SELECT p.display_name AS pen_name, s.current_handle AS handle, s.avatar_id
        FROM author_profiles s JOIN principals p ON p.id = s.principal_id
       WHERE s.current_handle > $3 AND s.current_handle LIKE $2
       ORDER BY s.current_handle LIMIT $4)
     UNION ALL
-    (SELECT p.display_name AS pen_name, s.current_handle AS handle
+    (SELECT p.display_name AS pen_name, s.current_handle AS handle, s.avatar_id
        FROM principals p JOIN author_profiles s ON s.principal_id = p.id
       WHERE p.display_name_search_key COLLATE \"C\" LIKE $1
         AND s.current_handle > $3
@@ -52,7 +52,7 @@ impl PgStore {
         let scope = search.scope(name_pattern.as_deref());
         let after = search.after(&scope)?;
         // The concrete prefix and absent branches need a custom plan even on a warm pool.
-        let rows: Vec<(String, String)> = sqlx::query_as(AUTHOR_SEARCH_SQL)
+        let rows: Vec<(String, String, Option<String>)> = sqlx::query_as(AUTHOR_SEARCH_SQL)
             .persistent(false)
             .bind(name_pattern.as_deref())
             .bind(search.handle_pattern.as_deref())
@@ -64,7 +64,9 @@ impl PgStore {
         tx.commit().await.map_err(classify)?;
         let authors = rows
             .into_iter()
-            .map(|(name, handle)| AuthorRef::new(name, handle))
+            .map(|(name, handle, avatar_id)| {
+                AuthorRef::new(name, handle).with_avatar(avatar_id.as_deref())
+            })
             .collect();
         Ok(scope.page(authors, search.size))
     }

@@ -20,6 +20,13 @@ pub fn author_name(
     }
 }
 
+pub(crate) fn author_image(author: Option<&AuthorProjection>) -> vink_ui::ImageState {
+    match author {
+        Some(AuthorProjection::Linked(person)) => person.avatar_image(false),
+        _ => vink_ui::ImageState::Absent,
+    }
+}
+
 fn byline(
     name: &str,
     author: Option<&AuthorProjection>,
@@ -35,6 +42,11 @@ fn byline(
         author_name(name, author)
     };
     Author {
+        image: if unverified {
+            Default::default()
+        } else {
+            author_image(author)
+        },
         name,
         key: None,
         published_at: instant.to_owned(),

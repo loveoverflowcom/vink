@@ -1,3 +1,4 @@
+mod avatar;
 mod driver;
 mod handle;
 
@@ -161,10 +162,8 @@ fn ProfileForm(scope: StoredValue<String>, initial: OwnProfile) -> impl IntoView
     });
     view! {
         <div class="vk-profile-form grid min-w-0 gap-vk-8">
-            <div class="vk-profile-identity grid min-w-0 gap-vk-4">
-                <div class="grid justify-items-center py-vk-2 [&_.vk-ui-avatar]:[--vk-ui-avatar-size:calc(3*var(--vk-size-avatar-sm))]">
-                    <crate::appearance::AccountAvatar />
-                </div>
+            <avatar::ProfileAvatar form />
+            <div id="profile-fields" class="vk-profile-identity grid min-w-0 gap-vk-4">
                 <InlineText form field=Field::Name skip_blur />
                 <handle::HandleRow controller=handle />
             </div>
@@ -177,8 +176,9 @@ fn ProfileForm(scope: StoredValue<String>, initial: OwnProfile) -> impl IntoView
                 class="grid min-w-0 gap-vk-3 rounded-vk-lg focus-visible:outline-2 focus-visible:[outline-color:var(--vk-focus-ring)]">
                 <Heading id="profile-privacy-heading" level=HeadingLevel::H2 role=TypeRole::Title
                     attr:class="m-0">"Quyền riêng tư"</Heading>
-                // The avatar policy stays until the preset picker (#762) makes avatars always public.
-                <PolicyList form id="profile-privacy-profile" label="Hồ sơ" policies=&[Policy::Avatar] />
+                <Show when=move || form.read(|e| e.acked.avatar_picker.is_some())>
+                    <p class="vk-profile-avatar-disclosure">"Ảnh đại diện · Luôn công khai"</p>
+                </Show>
                 <PolicyList form id="profile-privacy-followers" label="Người theo dõi bạn"
                     policies=&[Policy::FollowersList, Policy::FollowersCount] />
                 <PolicyList form id="profile-privacy-following" label="Bạn đang theo dõi"
@@ -361,7 +361,6 @@ fn PolicyList(
 /// Row copy for the segmented choice; Field::label stays the full name for announcements.
 fn row_copy(policy: Policy) -> (&'static str, &'static str) {
     match policy {
-        Policy::Avatar => ("Ảnh đại diện", "Ảnh trên trang tác giả của bạn"),
         Policy::Bio => ("Ai xem được giới thiệu", "Áp dụng cho trang tác giả của bạn"),
         Policy::FollowersList => ("Danh sách", "Ai đang theo dõi bạn"),
         Policy::FollowersCount => ("Số lượng", "Hiện trên trang tác giả"),
@@ -387,7 +386,6 @@ fn confirmation(policy: Policy, visibility: Visibility) -> (&'static str, String
         };
     }
     let (title, action) = match policy {
-        Policy::Avatar => ("Ẩn ảnh đại diện?", "Ẩn ảnh đại diện"),
         Policy::Bio => ("Ẩn giới thiệu?", "Ẩn giới thiệu"),
         Policy::FollowersList => ("Ẩn danh sách người theo dõi?", "Ẩn danh sách"),
         Policy::FollowersCount => ("Ẩn số người theo dõi?", "Ẩn số lượng"),

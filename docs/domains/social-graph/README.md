@@ -9,6 +9,7 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền H�
 
 - [Social Graph · hợp đồng liên miền r1](architecture.md)
 - [Địa chỉ tác giả trong Chỉnh hồ sơ · #480](author-address-design.md)
+- [LayoutSpec · Bộ chọn ảnh đại diện Compact](avatar-picker-design.md)
 - [Social Graph · truy vết và bàn giao #288](implementation.md)
 - [Người theo dõi và Đang theo dõi R6](relationship-list-design.md)
 - [Social Graph Web · LayoutSpec r2](social-profile-design.md)
@@ -118,7 +119,7 @@ Bút danh bắt buộc công khai. Bio, danh sách và số Người theo dõi c
 
 ### SOC-AVATAR-01 · Ảnh đại diện preset công khai
 
-Ảnh đại diện là preset tự nguyện, công khai cho danh tính được phép hiển thị. Chính chủ chọn, đổi hoặc bỏ trong Chỉnh hồ sơ, xem trước và chỉ ghi khi bấm Lưu ảnh cho riêng trường. Hủy giữ giá trị đã lưu. Tài khoản chưa chọn tiếp tục dùng chữ theo bút danh hoặc biểu tượng trung tính hiện hành. Bản ghi cũ từng đặt `self` cần được thông báo preset là công khai trước lần đầu chủ động chọn và lưu. Không tự gán preset, không có quyền riêng theo ảnh, ảnh tự tải hay luồng bình luận trên ảnh. Danh tính neutral/deleted và quyền của các trường khác tiếp tục theo hợp đồng hiện hành.
+Ảnh đại diện là preset tự nguyện, công khai cho danh tính được phép hiển thị. Chính chủ chọn, đổi hoặc bỏ trong Chỉnh hồ sơ, xem trước rồi bấm **Lưu** trong bộ chọn để áp dụng. Lệnh này chỉ ghi trường ảnh đại diện. Hủy giữ giá trị đã lưu. Tài khoản chưa chọn tiếp tục dùng chữ theo bút danh hoặc biểu tượng trung tính hiện hành. Bản ghi cũ từng đặt `self` cần được thông báo preset là công khai trước lần đầu chủ động chọn và lưu. Không tự gán preset, không có quyền riêng theo ảnh, ảnh tự tải hay luồng bình luận trên ảnh. Danh tính neutral/deleted và quyền của các trường khác tiếp tục theo hợp đồng hiện hành.
 
 - **Mốc truy vết trong nguồn** — #748, quyết định ngày 02/12/2026; thay phần avatar của SOC-OPEN-04
 - **Trạng thái trong brief** — PRODUCT_CONFIRMED

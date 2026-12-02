@@ -47,12 +47,31 @@ pub(super) struct Item {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub(super) enum Author {
-    Linked { pen_name: String, handle: String },
-    Deleted { label: String },
-    Unavailable { label: String },
+    Linked {
+        pen_name: String,
+        handle: String,
+        #[serde(default)]
+        avatar: Option<crate::contract::profile::AvatarRef>,
+    },
+    Deleted {
+        label: String,
+    },
+    Unavailable {
+        label: String,
+    },
 }
 
 impl Author {
+    pub fn image(&self) -> vink_ui::ImageState {
+        match self {
+            Self::Linked {
+                avatar: Some(avatar),
+                ..
+            } => avatar.image(false),
+            _ => vink_ui::ImageState::Absent,
+        }
+    }
+
     pub fn label(&self) -> &str {
         match self {
             Self::Linked { pen_name, .. } => pen_name,

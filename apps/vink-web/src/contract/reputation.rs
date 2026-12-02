@@ -10,6 +10,8 @@ pub(crate) struct Score {
 pub(crate) struct Row {
     pub handle: String,
     pub pen_name: String,
+    #[serde(default)]
+    pub avatar: Option<super::profile::AvatarRef>,
     pub score: i64,
     pub growth_tenths: Option<i64>,
 }

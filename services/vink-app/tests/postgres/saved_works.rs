@@ -635,11 +635,14 @@ async fn populated_schema_upgrades_once_without_public_changes(pool: PgPool) {
         .await
         .unwrap();
     legacy_publication_fixture(&pool).await;
-    // The current Reader also reads revision overrides. They did not exist in the
-    // staged schema, so expose an empty projection only for the pre-upgrade read.
-    sqlx::query(
+    // The current Reader expects revision overrides and an avatar column. Give the
+    // historical schema empty projections for these facts during the baseline read.
+    sqlx::raw_sql(
         "CREATE VIEW revision_tag_overrides AS
-         SELECT NULL::uuid AS revision_id, NULL::uuid AS tag_id, NULL::text AS action WHERE false",
+         SELECT NULL::uuid AS revision_id, NULL::uuid AS tag_id, NULL::text AS action WHERE false;
+         ALTER VIEW public_author_attribution RENAME TO legacy_public_author_attribution;
+         CREATE VIEW public_author_attribution AS
+         SELECT a.*, NULL::text AS avatar_id FROM legacy_public_author_attribution a",
     )
     .execute(&pool)
     .await
@@ -648,10 +651,13 @@ async fn populated_schema_upgrades_once_without_public_changes(pool: PgPool) {
     let path = format!("/api/v1/works/{WORK}/reader");
     let before = get_with_headers(&app, &path, None, &[]).await;
     assert_eq!(before.0, StatusCode::OK);
-    sqlx::query("DROP VIEW readable_work_publications, revision_tag_overrides")
-        .execute(&pool)
-        .await
-        .unwrap();
+    sqlx::raw_sql(
+        "DROP VIEW readable_work_publications, revision_tag_overrides, public_author_attribution;
+         ALTER VIEW legacy_public_author_attribution RENAME TO public_author_attribution",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
     assert_eq!(
         migrate(&pool).await.unwrap().applied,
         [
@@ -672,6 +678,7 @@ async fn populated_schema_upgrades_once_without_public_changes(pool: PgPool) {
             TAXONOMY_V2_MIGRATION,
             WORK_APPEAL_AUTHOR_REASON_MIGRATION,
             TAXONOMY_SHADOW_MIGRATION,
+            PROFILE_AVATAR_MIGRATION,
         ]
     );
     assert!(migrate(&pool).await.unwrap().applied.is_empty());

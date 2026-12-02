@@ -719,6 +719,7 @@ mod tests {
     fn follow_own_page_and_restart_require_the_canonical_owner_and_direction() {
         use crate::contract::{PublicAuthorRef, follow::OwnRelationshipList};
         let author = PublicAuthorRef {
+            avatar: None,
             pen_name: "Bút danh A".into(),
             handle: "an-may".into(),
             href: "/@an-may".into(),

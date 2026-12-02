@@ -1825,6 +1825,7 @@ mod tests {
         assert_matches(
             "author.profile.own.json",
             &OwnProfile {
+                avatar_picker: Default::default(),
                 principal_id: "11111111-1111-4111-8111-111111111111".parse().unwrap(),
                 pen_name: "Nhật Ánh".into(),
                 handle: "ngay-nang".into(),

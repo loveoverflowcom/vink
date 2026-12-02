@@ -180,6 +180,7 @@ fn reader_actions_render_only_the_supplied_reply_and_removal_capabilities() {
                 markdown: false,
                 id: id.into(),
                 author: Author {
+                    image: Default::default(),
                     name: "Người đọc".into(),
                     key: None,
                     profile: None,
@@ -235,6 +236,7 @@ fn r4_orders_endorsement_before_reply_and_keeps_read_only_static() {
     use vink_ui::{ActionState, CountFact, FieldMode, TogglePhase, ToggleValue};
 
     let author = Author {
+        image: Default::default(),
         name: "Người đọc".into(),
         key: None,
         profile: None,

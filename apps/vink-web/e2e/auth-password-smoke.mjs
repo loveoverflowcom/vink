@@ -10,6 +10,7 @@ import { followingFeed } from './following-feed-smoke.mjs';
 import { authorFollows, checkPrivateRelationship } from './author-follow-smoke.mjs';
 import { authorHandles } from './author-handle-smoke.mjs';
 import { authorProfiles } from './author-profile-smoke.mjs';
+import { avatarPicker } from './avatar-picker-smoke.mjs';
 import { EDITOR_READY, HYDRATED, STANDING, account, checkRetiredSettings, cookies, fabricate, fill, mailedCode, openAccount, q, registrationProof, signIn, signOut } from './auth-smoke.mjs';
 import { deskGuest } from './desk-empty-smoke.mjs';
 import { captureRequest, holdAnswer } from './auth-browser-network.mjs';
@@ -1435,6 +1436,7 @@ export async function standalone(page, {args, check, openPage}) {
   await credentials(page, REGISTER, username, SECRET_A);
   await page.click(REGISTER + '-submit');
   await setPenName(page, 'Người viết SPA');
+  await avatarPicker(page, {base, mode:'csr', check, openPage});
   await page.goto(base + '/toi');
   await page.waitFor(`${STANDING} === 'active'`, 'CSR account confirmation');
   await page.waitFor(q('#page-appearance'), 'CSR native member settings');

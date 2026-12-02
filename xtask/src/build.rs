@@ -44,12 +44,15 @@ fn binary_command(artifact: Artifact, release: bool) -> Result<std::process::Com
 }
 
 pub fn bundle(release: bool, perf_probe: bool) -> Result<(), String> {
+    let site = root().join("target/site");
+    let pkg = site.join("pkg");
     bundle_at(
         release,
         if perf_probe { "perf-probe" } else { "hydrate" },
-        &root().join("target/site/pkg"),
+        &pkg,
         None,
-    )
+    )?;
+    link_avatar_namespaces(&site, &pkg)
 }
 
 pub fn api(release: bool) -> Result<(), String> {
@@ -131,6 +134,7 @@ pub fn spa(release: bool, scratch: bool) -> Result<(), String> {
     }
     bundle_at(release, "csr", &pkg, Some(&prefix))?;
     link_static_namespaces(&site, &pkg, &digests)?;
+    link_avatar_namespaces(&site, &pkg)?;
     let index_started = Instant::now();
     let pending = site.join("index.tmp");
     // Unlink a pending entry left by an interrupted run (including a symlink).
@@ -263,7 +267,125 @@ fn bundle_at(release: bool, feature: &str, pkg: &Path, prefix: Option<&str>) -> 
                 .is_some_and(group.include)
         })?;
     }
+    let avatars = avatar_files(&root)?;
+    package.static_files(
+        WebArtifactId::StaticAvatars,
+        "avatars",
+        &root.join(AVATAR_DIR),
+        |path| {
+            path.file_name()
+                .is_some_and(|name| avatars.iter().any(|(file, _)| name == file.as_str()))
+        },
+    )?;
     package.publish()
+}
+
+pub(crate) const AVATAR_DIR: &str = "apps/vink-web/assets/avatars";
+pub(crate) const AVATAR_MANIFEST: &str =
+    "infra/cloudflare/production/avatar-catalogue/pilot-b-r1.json";
+
+#[derive(serde::Deserialize)]
+struct AvatarCatalogue {
+    avatars: Vec<AvatarAsset>,
+}
+
+#[derive(serde::Deserialize)]
+struct AvatarAsset {
+    id: String,
+    revision: u64,
+    selectable: bool,
+    retired: bool,
+    variants: Vec<AvatarVariant>,
+}
+
+#[derive(serde::Deserialize)]
+struct AvatarVariant {
+    width: u16,
+    file: String,
+    bytes: usize,
+    sha256: String,
+}
+
+/// Resolve the public runtime files from the owner manifest, never from a folder glob alone.
+pub(crate) fn avatar_files(root: &Path) -> Result<Vec<(String, String)>, String> {
+    use std::{collections::BTreeSet, fs};
+    let doc =
+        fs::read(root.join(AVATAR_MANIFEST)).map_err(|e| format!("{AVATAR_MANIFEST}: {e}"))?;
+    let doc: AvatarCatalogue = serde_json::from_slice(&doc).map_err(|e| e.to_string())?;
+    let mut ids = BTreeSet::new();
+    let mut files = Vec::new();
+    for row in doc.avatars {
+        if row.id.len() > 64
+            || !row.id.split('-').all(|part| {
+                !part.is_empty()
+                    && part
+                        .bytes()
+                        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+            })
+            || !ids.insert(row.id.clone())
+            || (row.selectable && row.retired)
+        {
+            return Err(format!("invalid or duplicate avatar ID: {}", row.id));
+        }
+        if !row.selectable && !row.retired {
+            continue;
+        }
+        if row.variants.len() != 2
+            || ![128, 256]
+                .into_iter()
+                .all(|width| row.variants.iter().any(|v| v.width == width))
+        {
+            return Err(format!("missing avatar variant: {}", row.id));
+        }
+        for variant in row.variants {
+            let width = variant.width;
+            if row.revision == 0
+                || variant.file != format!("{}.r{}.{width}.webp", row.id, row.revision)
+            {
+                return Err(format!("invalid avatar derivative: {}", variant.file));
+            }
+            let path = root.join(AVATAR_DIR).join(&variant.file);
+            let meta =
+                fs::symlink_metadata(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+            if !meta.is_file() {
+                return Err(format!("avatar must be a regular file: {}", path.display()));
+            }
+            let data = fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+            if data.len() != variant.bytes || checks::sha256_hex(&data) != variant.sha256 {
+                return Err(format!(
+                    "avatar digest or byte count changed: {}",
+                    path.display()
+                ));
+            }
+            files.push((
+                variant.file,
+                format!("_h/{}/avatars/{}-{width}.webp", variant.sha256, row.id),
+            ));
+        }
+    }
+    Ok(files)
+}
+
+fn link_avatar_namespaces(site: &Path, pkg: &Path) -> Result<(), String> {
+    use std::fs;
+    for (name, relative_path) in avatar_files(&root())? {
+        let source = pkg.join("avatars").join(name);
+        let target = site.join(relative_path);
+        let parent = target.parent().ok_or("avatar path has no directory")?;
+        crate::web_assets::require_local_path(&root(), parent)?;
+        fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
+        let pending = target.with_extension("tmp");
+        // A previous build may have stopped before publishing this generated derivative.
+        match fs::remove_file(&pending) {
+            Ok(()) => (),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => (),
+            Err(err) => return Err(format!("{}: {err}", pending.display())),
+        }
+        fs::copy(&source, &pending)
+            .and_then(|_| fs::rename(&pending, &target))
+            .map_err(|e| format!("{} → {}: {e}", source.display(), target.display()))?;
+    }
+    Ok(())
 }
 
 /// Server binaries plus

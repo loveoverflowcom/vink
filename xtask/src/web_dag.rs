@@ -21,6 +21,7 @@ pub enum WebArtifactId {
     StaticFonts,
     StaticBrand,
     StaticEmpty,
+    StaticAvatars,
     SpaIndex,
 }
 
@@ -36,6 +37,7 @@ impl WebArtifactId {
             Self::StaticFonts => "static-fonts",
             Self::StaticBrand => "static-brand",
             Self::StaticEmpty => "static-empty",
+            Self::StaticAvatars => "static-avatars",
             Self::SpaIndex => "spa-index",
         }
     }
@@ -320,6 +322,20 @@ const STATIC_EMPTY_SPEC: WebArtifactSpec = WebArtifactSpec {
     reuse_strategy: "direct-source-digest + webp-check",
 };
 
+const STATIC_AVATARS_SPEC: WebArtifactSpec = WebArtifactSpec {
+    id: WebArtifactId::StaticAvatars,
+    depends_on: &[],
+    input_files: &[crate::build::AVATAR_MANIFEST],
+    input_dirs: &["apps/vink-web/assets/avatars/"],
+    relevant_env: &[],
+    tools: &[],
+    profile_sensitive: false,
+    feature_sensitive: false,
+    prefix_sensitive: false,
+    outputs: &["avatars/**", "_h/*/avatars/**"],
+    reuse_strategy: "direct-source-digest + manifest-check",
+};
+
 const SPA_INDEX_SPEC: WebArtifactSpec = WebArtifactSpec {
     id: WebArtifactId::SpaIndex,
     depends_on: &[
@@ -329,6 +345,7 @@ const SPA_INDEX_SPEC: WebArtifactSpec = WebArtifactSpec {
         WebArtifactId::StaticFonts,
         WebArtifactId::StaticBrand,
         WebArtifactId::StaticEmpty,
+        WebArtifactId::StaticAvatars,
     ],
     input_files: &["apps/vink-web/index.html", "apps/vink-web/appearance.js"],
     input_dirs: &[],
@@ -355,6 +372,7 @@ const WEB_DAG: &[WebArtifactSpec] = &[
     STATIC_FONTS_SPEC,
     STATIC_BRAND_SPEC,
     STATIC_EMPTY_SPEC,
+    STATIC_AVATARS_SPEC,
 ];
 
 const SPA_DAG: &[WebArtifactSpec] = &[
@@ -367,6 +385,7 @@ const SPA_DAG: &[WebArtifactSpec] = &[
     STATIC_FONTS_SPEC,
     STATIC_BRAND_SPEC,
     STATIC_EMPTY_SPEC,
+    STATIC_AVATARS_SPEC,
     SPA_INDEX_SPEC,
 ];
 

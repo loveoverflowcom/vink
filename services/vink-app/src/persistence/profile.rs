@@ -14,13 +14,14 @@ use super::{
 use crate::application::discovery::summaries;
 use crate::application::handle::{AuthorRef, Resolution};
 use crate::application::profile::{
-    OwnProfile, ProfileError, ProfileWork, ProfileWorks, SaveProfile,
+    AvatarChoice, AvatarPicker, AvatarReceipt, AvatarRef, OwnProfile, ProfileError, ProfileWork,
+    ProfileWorks, SaveAvatar, SaveProfile,
 };
 use crate::domain::discovery::{DiscoveryCursor, PagePosition, PageSize, SearchScope, cut_page};
 use crate::domain::handle;
 use crate::domain::ids::{PrincipalId, WorkId};
 use crate::domain::principal::PenName;
-use crate::domain::profile::{Bio, ProfilePolicies};
+use crate::domain::profile::{Bio, ProfilePolicies, Visibility};
 
 #[derive(sqlx::FromRow)]
 struct OwnRow {
@@ -31,13 +32,15 @@ struct OwnRow {
     profile_version: i64,
     bio: Option<String>,
     policies: Json<ProfilePolicies>,
+    avatar_id: Option<String>,
+    avatar_notice_acknowledged: bool,
 }
 
 async fn own(conn: &mut PgConnection, principal: Uuid) -> Result<OwnProfile, ProfileError> {
     let row: OwnRow = sqlx::query_as(
         "SELECT p.display_name AS pen_name, s.current_handle AS handle,
                 s.setup_complete AS handle_setup_complete, s.remaining_changes AS remaining_handle_changes,
-                s.profile_version, s.bio, s.policies
+                s.profile_version, s.bio, s.policies, s.avatar_id, s.avatar_notice_acknowledged
            FROM author_profiles s JOIN principals p ON p.id = s.principal_id
           WHERE s.principal_id = $1 AND s.current_handle IS NOT NULL",
     )
@@ -55,6 +58,12 @@ async fn own(conn: &mut PgConnection, principal: Uuid) -> Result<OwnProfile, Pro
         profile_version: row.profile_version,
         bio: row.bio,
         policies: row.policies.0.normalized_following(),
+        avatar_picker: AvatarPicker {
+            current: AvatarChoice::resolve(row.avatar_id.as_deref()),
+            has_selection: row.avatar_id.is_some(),
+            legacy_notice: row.policies.0.avatar == Visibility::Owner
+                && !row.avatar_notice_acknowledged,
+        },
     })
 }
 
@@ -119,6 +128,96 @@ impl PgStore {
         Ok(saved)
     }
 
+    pub async fn save_avatar(
+        &self,
+        actor: PrincipalId,
+        command: SaveAvatar,
+    ) -> Result<AvatarReceipt, ProfileError> {
+        let id = actor.as_uuid();
+        let digest = command.validate(id)?;
+        let mut tx = self.pool().begin().await.map_err(classify)?;
+        require_active(&mut tx, actor).await?;
+        let current = own(&mut tx, id).await?;
+        if let Some((accepted_version, prior_digest)) =
+            avatar_receipt(&mut tx, id, command.command_id).await?
+        {
+            if prior_digest != digest {
+                return Err(ProfileError::KeyReused);
+            }
+            tx.commit().await.map_err(classify)?;
+            return Ok(AvatarReceipt {
+                command_id: command.command_id,
+                accepted_version,
+                profile: current,
+            });
+        }
+        if current.profile_version != command.expected_version {
+            return Err(ProfileError::Stale(current.profile_version));
+        }
+        command.require_selectable()?;
+        let accepted_version = sqlx::query_scalar(
+            "UPDATE author_profiles
+                SET avatar_id = $2,
+                    avatar_notice_acknowledged = avatar_notice_acknowledged OR $2 IS NOT NULL,
+                    avatar_command_id = $3, avatar_command_digest = $4,
+                    avatar_accepted_version = profile_version + 1,
+                    profile_version = profile_version + 1
+              WHERE principal_id = $1
+          RETURNING profile_version",
+        )
+        .bind(id)
+        .bind(command.avatar_id)
+        .bind(command.command_id)
+        .bind(digest.as_slice())
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(classify)?;
+        let profile = own(&mut tx, id).await?;
+        tx.commit().await.map_err(classify)?;
+        Ok(AvatarReceipt {
+            command_id: command.command_id,
+            accepted_version,
+            profile,
+        })
+    }
+
+    pub async fn load_avatar_receipt(
+        &self,
+        actor: PrincipalId,
+        command_id: Uuid,
+    ) -> Result<AvatarReceipt, ProfileError> {
+        let id = actor.as_uuid();
+        let mut tx = self.pool().begin().await.map_err(classify)?;
+        require_active(&mut tx, actor).await?;
+        let (accepted_version, _) = avatar_receipt(&mut tx, id, command_id)
+            .await?
+            .ok_or(ProfileError::Missing)?;
+        let profile = own(&mut tx, id).await?;
+        tx.commit().await.map_err(classify)?;
+        Ok(AvatarReceipt {
+            command_id,
+            accepted_version,
+            profile,
+        })
+    }
+
+    pub(crate) async fn account_identity(
+        &self,
+        owner: PrincipalId,
+    ) -> Result<(String, Option<AvatarRef>), crate::application::ports::StoreError> {
+        let (name, avatar_id): (String, Option<String>) = sqlx::query_as(
+            "SELECT p.display_name, a.avatar_id
+               FROM principals p JOIN public_author_attribution a ON a.id = p.id
+              WHERE p.id = $1",
+        )
+        .bind(owner.as_uuid())
+        .fetch_optional(self.pool())
+        .await
+        .map_err(classify)?
+        .ok_or(crate::application::ports::StoreError::UnknownPrincipal)?;
+        Ok((name, AvatarRef::resolve(avatar_id.as_deref())))
+    }
+
     pub async fn resolve_handle(
         &self,
         name: &str,
@@ -148,18 +247,19 @@ impl PgStore {
             bio: Option<String>,
             policies: Json<ProfilePolicies>,
             has_public_works: bool,
+            avatar_id: Option<String>,
         }
 
         // No private value or version is selected. The owner and all page rows share one snapshot.
         let row: Option<PublicRow> = sqlx::query_as(
-            "SELECT s.principal_id, p.display_name AS pen_name, s.current_handle,
+            "SELECT s.principal_id, a.display_name AS pen_name, a.handle AS current_handle,
                     CASE WHEN s.policies->>'bio' = 'everyone' THEN s.bio END AS bio,
-                    s.policies,
+                    s.policies, a.avatar_id,
                     EXISTS (SELECT FROM works w JOIN readable_work_publications pub ON pub.work_id = w.id
                              WHERE w.owner_id = s.principal_id) AS has_public_works
                FROM author_handle_names n
                JOIN author_profiles s USING (principal_id)
-               JOIN principals p ON p.id = s.principal_id
+               JOIN public_author_attribution a ON a.id = s.principal_id
               WHERE n.handle = $1",
         )
         .bind(name)
@@ -187,7 +287,8 @@ impl PgStore {
                 )
                 .await?;
                 Resolution::Current {
-                    author: AuthorRef::new(row.pen_name, name.to_owned()),
+                    author: AuthorRef::new(row.pen_name, name.to_owned())
+                        .with_avatar(row.avatar_id.as_deref()),
                     bio: row.bio,
                     has_public_works: row.has_public_works,
                     publications: public_works(&mut tx, row.principal_id, name, cursor).await?,
@@ -200,6 +301,22 @@ impl PgStore {
     }
 }
 
+async fn avatar_receipt(
+    conn: &mut PgConnection,
+    owner: Uuid,
+    command: Uuid,
+) -> Result<Option<(i64, Vec<u8>)>, ProfileError> {
+    Ok(sqlx::query_as(
+        "SELECT avatar_accepted_version, avatar_command_digest FROM author_profiles
+          WHERE principal_id = $1 AND avatar_command_id = $2 AND current_handle IS NOT NULL",
+    )
+    .bind(owner)
+    .bind(command)
+    .fetch_optional(conn)
+    .await
+    .map_err(classify)?)
+}
+
 /// One profile page (#587): the owner's currently public works, newest pointer first. Visibility
 /// is the `publications` join itself (set-private, withdrawal and hiding remove the pointer);
 /// `working_drafts` is never named, so a draft can neither match nor supply text. Each row reads
@@ -209,7 +326,7 @@ impl PgStore {
 /// `$1` owner, `$2`/`$3` the position to start after (or NULL), `$4` the rows to read.
 /// Public only so that the PostgreSQL test can `EXPLAIN` exactly this statement.
 pub const PROFILE_WORKS_SQL: &str = "
-    SELECT p.work_id, p.revision_id, r.title, r.document, a.display_name, a.handle, a.retired,
+    SELECT p.work_id, p.revision_id, r.title, r.document, a.display_name, a.handle, a.retired, a.avatar_id,
            p.published_at, p.metadata_snapshot_id, s.digest, f.first_published_at
       FROM works w
       JOIN readable_work_publications p ON p.work_id = w.id

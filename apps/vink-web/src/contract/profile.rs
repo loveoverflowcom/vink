@@ -1,5 +1,90 @@
 use serde::{Deserialize, Serialize};
 
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct AvatarRef {
+    pub id: String,
+    pub url_128: String,
+    pub url_256: String,
+}
+
+impl AvatarRef {
+    pub(crate) fn image(&self, large: bool) -> vink_ui::ImageState {
+        let (url, size) = if large {
+            (&self.url_256, 256)
+        } else {
+            (&self.url_128, 128)
+        };
+        let Some((hash, file)) = url
+            .strip_prefix("/_h/")
+            .and_then(|path| path.split_once("/avatars/"))
+        else {
+            return vink_ui::ImageState::Failed;
+        };
+        let valid_id = self.id.len() <= 64
+            && self.id.split('-').all(|part| {
+                !part.is_empty()
+                    && part
+                        .bytes()
+                        .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit())
+            });
+        if valid_id
+            && hash.len() == 64
+            && hash
+                .bytes()
+                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+            && file == format!("{}-{size}.webp", self.id)
+        {
+            vink_ui::ImageState::ready(url)
+        } else {
+            vink_ui::ImageState::Failed
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AvatarChoice {
+    #[serde(flatten)]
+    pub image: AvatarRef,
+    pub name: String,
+    pub accessible_name: String,
+    pub collection: String,
+    pub retired: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AvatarPicker {
+    pub current: Option<AvatarChoice>,
+    pub has_selection: bool,
+    pub legacy_notice: bool,
+}
+
+#[cfg(feature = "browser")]
+#[derive(Debug, Clone, Serialize)]
+pub(crate) struct SaveAvatar {
+    pub principal_id: String,
+    pub expected_version: i64,
+    pub command_id: String,
+    pub avatar_id: Option<String>,
+}
+
+#[cfg(feature = "browser")]
+#[derive(Debug, Deserialize)]
+pub(crate) struct AvatarReceipt {
+    pub command_id: String,
+    pub accepted_version: i64,
+    pub profile: OwnProfile,
+}
+
+#[cfg(feature = "browser")]
+impl AvatarReceipt {
+    pub(crate) fn confirms(&self, sent: &SaveAvatar) -> bool {
+        self.command_id == sent.command_id
+            && self.profile.principal_id == sent.principal_id
+            && sent.expected_version.checked_add(1) == Some(self.accepted_version)
+            && self.profile.profile_version >= self.accepted_version
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Visibility {
@@ -42,6 +127,8 @@ pub struct OwnProfile {
     pub profile_version: i64,
     pub bio: Option<String>,
     pub policies: Policies,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub avatar_picker: Option<AvatarPicker>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

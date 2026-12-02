@@ -20,6 +20,7 @@ pub use tags::{
 };
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Author {
+    pub image: ImageState,
     pub name: String,
     pub key: Option<String>,
     pub published_at: String,
@@ -80,7 +81,7 @@ pub fn AuthorIdentity(
     };
     view! {
         <AuthorByline name=author.name identity_key=author.key.unwrap_or_default() size
-            neutral=author.neutral href handle link_id=id link_label=label name_view highlight_handle />
+            neutral=author.neutral image=Signal::stored(author.image) href handle link_id=id link_label=label name_view highlight_handle />
     }
 }
 
@@ -1647,6 +1648,7 @@ mod tests {
 
     fn person(name: &str, handle: Option<&str>, neutral: bool) -> Author {
         Author {
+            image: Default::default(),
             name: name.into(),
             key: None,
             published_at: "2026-11-20T02:00:00Z".into(),
@@ -1748,7 +1750,7 @@ mod tests {
     fn public_composition_escapes_user_text_and_never_invents_a_profile() {
         let html = Owner::new().with(|| view! {
             <WorkCard title="<script>private()</script>".into()
-                author=Author { name: "<b>Tác giả</b>".into(), key: None, profile: None, published_at: "2026-11-02T02:00:00Z".into(), neutral: false }
+                author=Author { image: Default::default(), name: "<b>Tác giả</b>".into(), key: None, profile: None, published_at: "2026-11-02T02:00:00Z".into(), neutral: false }
                 href="/tac-pham/public?q=tho" />
         }.to_html());
         assert!(
@@ -2038,6 +2040,7 @@ mod tests {
             markdown: false,
             id: id.into(),
             author: Author {
+                image: Default::default(),
                 name: "Người viết".into(),
                 key: None,
                 profile: None,
@@ -2122,6 +2125,7 @@ mod tests {
             markdown: false,
             id: id.into(),
             author: Author {
+                image: Default::default(),
                 name: "Người đọc".into(),
                 key: None,
                 profile: None,

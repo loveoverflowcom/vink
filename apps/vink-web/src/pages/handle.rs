@@ -106,6 +106,7 @@ fn render_profile(
                     <MobileBrand />
                     <super::follow::ProfileSocial
                         handle=profile_handle
+                        image=author.avatar_image(true)
                         pen_name=author.pen_name
                         bio
                         public=public_summary.into()
@@ -365,14 +366,13 @@ pub(super) fn redirect_alias(status: &super::ResponseStatus, source_path: &str, 
 use crate::profile_return::replace_profile_alias;
 
 #[component]
-pub(super) fn ProfileSeal(pen_name: String) -> impl IntoView {
-    let initials = pen_name
-        .split_whitespace()
-        .filter_map(|s| s.chars().next())
-        .take(2)
-        .collect::<String>()
-        .to_uppercase();
-    view! { <span class="vk-author-seal" aria-hidden="true">{initials}</span> }
+pub(super) fn ProfileSeal(
+    pen_name: String,
+    #[prop(optional)] image: vink_ui::ImageState,
+) -> impl IntoView {
+    view! { <span class="vk-author-seal" aria-hidden="true">
+        <vink_ui::Avatar name=pen_name image=Signal::stored(image) decorative=true />
+    </span> }
 }
 
 #[component]

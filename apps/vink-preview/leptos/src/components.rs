@@ -691,6 +691,14 @@ fn field_radio(scenario: &str) -> AnyView {
             disabled=scenario == "disabled"
         />
         <FieldSegmented scenario=scenario.to_owned() />
+        <div role="radiogroup" aria-label="Ô chọn có minh họa">
+            <vink_ui::RadioTile value="tho" label="Thơ"
+                selected=Signal::derive(move || value.with(|choice| choice.as_deref() == Some("tho")))
+                focusable=true disabled=scenario == "disabled"
+                on_select=move |_| value.set(Some("tho".into()))>
+                <Icon name=IconName::EditOutline />
+            </vink_ui::RadioTile>
+        </div>
     }
     .into_any()
 }
@@ -1051,6 +1059,7 @@ fn identity_byline(long: bool) -> AnyView {
                 .collect_view()}
             <div data-byline="relationship">
                 <vink_patterns::AuthorIdentity size=AvatarSize::Medium author=vink_patterns::Author {
+                    image: Default::default(),
                     name: "[Mẫu] An Nhiên Bên Hiên Nhà Mùa Mưa".into(),
                     key: None,
                     published_at: String::new(),

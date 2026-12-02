@@ -1832,6 +1832,30 @@ pub(crate) async fn save_profile(
 }
 
 #[cfg(feature = "browser")]
+pub(crate) async fn load_avatar_catalogue()
+-> Result<Vec<crate::contract::profile::AvatarChoice>, ApiError> {
+    http::get("/api/v1/me/profile/avatar/catalogue").await
+}
+
+#[cfg(feature = "browser")]
+pub(crate) async fn save_avatar(
+    command: &crate::contract::profile::SaveAvatar,
+) -> Result<crate::contract::profile::AvatarReceipt, ApiError> {
+    http::send("PUT", "/api/v1/me/profile/avatar", Some(command)).await
+}
+
+#[cfg(feature = "browser")]
+pub(crate) async fn load_avatar_receipt(
+    command_id: &str,
+) -> Result<crate::contract::profile::AvatarReceipt, ApiError> {
+    http::get(&format!(
+        "/api/v1/me/profile/avatar/receipts/{}",
+        encode_segment(command_id)
+    ))
+    .await
+}
+
+#[cfg(feature = "browser")]
 pub(crate) async fn load_own_handle() -> Result<crate::contract::profile::OwnHandle, ApiError> {
     http::get("/api/v1/me/handle").await
 }

@@ -12,7 +12,6 @@ pub(super) enum Field {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Policy {
-    Avatar,
     Bio,
     FollowersList,
     FollowersCount,
@@ -20,8 +19,7 @@ pub(super) enum Policy {
 }
 
 impl Policy {
-    pub(super) const ALL: [Self; 5] = [
-        Self::Avatar,
+    pub(super) const ALL: [Self; 4] = [
         Self::Bio,
         Self::FollowersList,
         Self::FollowersCount,
@@ -29,7 +27,6 @@ impl Policy {
     ];
     pub fn visibility(self, policies: Policies) -> Visibility {
         match self {
-            Self::Avatar => policies.avatar,
             Self::Bio => policies.bio,
             Self::FollowersList => policies.followers_list,
             Self::FollowersCount => policies.followers_count,
@@ -40,7 +37,6 @@ impl Policy {
     fn apply(self, command: &mut SaveProfile, visibility: Visibility) {
         let policies = &mut command.policies;
         match self {
-            Self::Avatar => policies.avatar = visibility,
             Self::Bio => policies.bio = visibility,
             Self::FollowersList => policies.followers_list = visibility,
             Self::FollowersCount => policies.followers_count = visibility,
@@ -59,7 +55,6 @@ impl Field {
             Self::Name => "profile-pen-name",
             Self::Bio => "profile-bio",
             Self::Policy(p) => match p {
-                Policy::Avatar => "profile-avatar-policy",
                 Policy::Bio => "profile-bio-policy",
                 Policy::FollowersList => "profile-followers-list",
                 Policy::FollowersCount => "profile-followers-count",
@@ -73,7 +68,6 @@ impl Field {
             Self::Name => "Bút danh",
             Self::Bio => "Giới thiệu",
             Self::Policy(p) => match p {
-                Policy::Avatar => "Ảnh đại diện",
                 Policy::Bio => "Giới thiệu",
                 Policy::FollowersList => "Danh sách người theo dõi",
                 Policy::FollowersCount => "Số người theo dõi",
@@ -160,6 +154,7 @@ pub(super) struct Editor {
     pub reading: bool,
     pub recovery: Option<ReadBack>,
     pub refreshing: bool,
+    pub avatar_writing: bool,
     pub refresh_due: bool,
 }
 impl Editor {
@@ -171,6 +166,7 @@ impl Editor {
             reading: false,
             recovery: None,
             refreshing: false,
+            avatar_writing: false,
             refresh_due: false,
         }
     }
@@ -181,7 +177,7 @@ impl Editor {
             .unwrap_or_else(|| field.stored(&self.acked).display())
     }
     pub fn begin_refresh(&mut self) -> bool {
-        if !self.refresh_due || self.refreshing || self.flight.is_some() {
+        if !self.refresh_due || self.refreshing || self.flight.is_some() || self.avatar_writing {
             return false;
         }
         self.refresh_due = false;
@@ -302,13 +298,14 @@ impl Editor {
     }
     pub fn unsaved(&self) -> bool {
         self.flight.is_some()
+            || self.avatar_writing
             || self
                 .edits
                 .values()
                 .any(|e| e.raw.is_some() || e.intent.is_some())
     }
     pub fn start(&mut self) -> Option<Flight> {
-        if self.flight.is_some() {
+        if self.flight.is_some() || self.avatar_writing {
             return None;
         }
         let (&field, e) = self
@@ -341,7 +338,7 @@ impl Editor {
         {
             return;
         }
-        if self.flight.is_some() {
+        if self.flight.is_some() || self.avatar_writing {
             self.refresh_due = true;
         } else {
             self.apply_snapshot(stored);

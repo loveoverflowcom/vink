@@ -988,6 +988,34 @@ pub fn RadioGroup(
     }
 }
 
+/// A radio button with caller-provided visual content. The surrounding group owns focus
+/// movement and the checked value. Its label is independent of the rendered artwork.
+#[component]
+pub fn RadioTile(
+    #[prop(into)] value: String,
+    #[prop(into)] label: String,
+    #[prop(into)] selected: Signal<bool>,
+    #[prop(into)] focusable: Signal<bool>,
+    #[prop(optional, into)] disabled: Signal<bool>,
+    #[prop(into)] on_select: Callback<()>,
+    #[prop(optional, into)] on_focus: Option<Callback<()>>,
+    children: Children,
+) -> impl IntoView {
+    view! {
+        <button type="button" role="radio" class="vk-ui-radio-tile"
+            value=value data-label=label.clone() aria-label=label
+            aria-checked=move || selected.get().to_string()
+            tabindex=move || if focusable.get() { 0 } else { -1 }
+            disabled=move || disabled.get()
+            on:focus=move |_| {
+                if let Some(on_focus) = on_focus { on_focus.run(()); }
+            }
+            on:click=move |_| on_select.run(())>
+            {children()}
+        </button>
+    }
+}
+
 /// Native select geometry. This is presentation only; format/capability policy belongs to hosts.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum SelectVariant {

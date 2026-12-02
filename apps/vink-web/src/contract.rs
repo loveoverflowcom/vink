@@ -761,6 +761,8 @@ pub struct CurrentAccount {
     pub principal_id: String,
     pub display_name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub avatar: Option<profile::AvatarRef>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notification_scope: Option<String>,
 }
 
@@ -1187,6 +1189,12 @@ impl AuthorProjection {
 }
 
 impl PublicAuthorRef {
+    pub(crate) fn avatar_image(&self, large: bool) -> vink_ui::ImageState {
+        self.valid_href()
+            .and(self.avatar.as_ref())
+            .map_or_else(Default::default, |avatar| avatar.image(large))
+    }
+
     pub fn valid_href(&self) -> Option<&str> {
         let path = self.href.strip_prefix("/@")?;
         (path == self.handle
@@ -1206,6 +1214,8 @@ pub struct PublicAuthorRef {
     pub pen_name: String,
     pub handle: String,
     pub href: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub avatar: Option<profile::AvatarRef>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1358,6 +1368,7 @@ mod tests {
         assert!(cached.profile.is_none());
         assert!(cached.neutral, "a deleted label never rebuilds initials");
         let forged = AuthorProjection::Linked(PublicAuthorRef {
+            avatar: None,
             pen_name: name,
             handle: "ngay-nang".into(),
             href: "/@ngay-nang?private=true".into(),

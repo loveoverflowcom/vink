@@ -14,13 +14,14 @@ TYPES = {".js": "text/javascript", ".css": "text/css", ".wasm": "application/was
          ".woff2": "font/woff2", ".webp": "image/webp", ".png": "image/png",
          ".svg": "image/svg+xml", ".webmanifest": "application/manifest+json",
          ".json": "application/json", ".txt": "text/plain", ".md": "text/plain"}
+AVATAR_FILE = r"avatars/(?P<id>[a-z0-9]+(?:-[a-z0-9]+)*)\.r[1-9][0-9]*\.(?P<size>128|256)\.webp"
 # Only public build products. The old Handle assets remain allowlisted for retained rollback packages.
 FILES = re.compile(
     r"vink(?:-editor)?\.js|vink\.css|vink_bg\.wasm|author-landscape\.webp|"
     r"snippets/vink-web-[a-f0-9]+/(?:(?:editor|expressions)/bridge|public-cache/indexeddb|profile/(?:navigation|handle))\.js|"
     r"snippets/vink-patterns-[a-f0-9]+/inline[0-9]+\.js|"
     r"fonts/(?:[\w-]+\.woff2|OFL-[\w-]+\.txt)|brand/vpen-r1-[\w-]+\.(?:svg|png|webmanifest)|"
-    r"empty/vink-empty-[\w-]+\.webp|expressions/(?:build\.json|pilot\.js|NOTICE\.txt|"
+    + AVATAR_FILE + r"|empty/vink-empty-[\w-]+\.webp|expressions/(?:build\.json|pilot\.js|NOTICE\.txt|"
     r"LICENSE-(?:STATIC|DOTLOTTIE|THIRD-PARTY)\.txt|LICENSE-ANIMATED\.md|"
     r"assets/noto-[\w-]+\.(?:svg|json)|runtime/dotlottie-[\w-]+\.(?:wasm|js))", re.ASCII)
 # Static groups served at /_h/<group digest>/<group>/<file> (#491). Same groups and digest as
@@ -116,8 +117,13 @@ def content_paths(entries):
         group, _, file = name.partition("/")
         if group in CONTENT_GROUPS and file and "/" not in file:
             groups.setdefault(group, {})[file] = entry["sha256"]
-    return {f"/_h/{group_digest(files)}/{group}/{file}": f"{group}/{file}"
-            for group, files in groups.items() for file in files}
+    paths = {f"/_h/{group_digest(files)}/{group}/{file}": f"{group}/{file}"
+             for group, files in groups.items() for file in files}
+    for name, entry in entries.items():
+        avatar = re.fullmatch(AVATAR_FILE, name, re.ASCII)
+        if avatar:
+            paths[f"/_h/{entry['sha256']}/avatars/{avatar['id']}-{avatar['size']}.webp"] = name
+    return paths
 
 
 def add_release(build, index, version, pkg, entries):
