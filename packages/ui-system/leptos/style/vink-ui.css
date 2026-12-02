@@ -1019,35 +1019,36 @@
 
 .vk-ui-group > legend { margin-block-end: var(--vk-space-1); }
 
-/* Segmented RadioGroup: legend and help first, segments beside them when the group is wide. The
- * floated legend is not the rendered legend, so it takes part in the grid like its siblings. */
+/* Segmented RadioGroup: the same tiles as Giao diện in Tài khoản. Legend and help sit in the first
+ * column; at 35rem and wider the tiles share the second, twice-as-wide column. The floated legend
+ * is not the rendered legend, so it takes part in the grid like its siblings. */
 .vk-ui-group--segmented {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-auto-columns: auto;
   align-items: center;
   gap: var(--vk-space-1) var(--vk-space-3);
   container-type: inline-size;
 }
-.vk-ui-group--segmented > legend { float: inline-start; margin: 0; padding: 0; overflow-wrap: anywhere; }
+.vk-ui-group--segmented > legend {
+  float: inline-start;
+  margin: 0;
+  padding: 0;
+  overflow-wrap: anywhere;
+}
 .vk-ui-group--segmented > * { grid-column: 1; min-inline-size: 0; }
 .vk-ui-group--segmented > :is(.vk-ui-field__help, .vk-ui-group__note) { margin: 0; }
-/* Narrow: legend, help and note first, then the segments on their own line. */
+/* Narrow: legend, help and note first, then the tiles on their own line. */
 .vk-ui-group--segmented > .vk-ui-segmented { order: 1; }
-@container (min-width: 30rem) {
+@container (min-width: 35rem) {
+  .vk-ui-group--segmented { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
   .vk-ui-group--segmented > legend { grid-row: 1; }
   .vk-ui-group--segmented > .vk-ui-segmented { grid-column: 2; grid-row: 1 / span 3; }
-  /* Beside the legend each segment keeps its label on one line; narrow groups share the row. */
-  .vk-ui-group--segmented .vk-ui-segmented__target { flex: 0 0 auto; }
 }
 
 .vk-ui-segmented {
   display: flex;
-  gap: 2px;
+  gap: var(--vk-space-1);
   min-inline-size: 0;
-  padding: 2px;
-  border-radius: var(--vk-radius-full);
-  background: var(--vk-surface-container-high);
 }
 .vk-ui-segmented__target {
   position: relative;
@@ -1055,15 +1056,24 @@
   justify-content: center;
   align-items: center;
   gap: var(--vk-space-1);
-  min-inline-size: 44px;
-  min-block-size: 44px;
-  padding: var(--vk-space-1) var(--vk-space-3);
-  border-radius: var(--vk-radius-full);
-  color: var(--vk-on-surface-variant);
+  min-inline-size: 48px;
+  min-block-size: 48px;
+  padding: var(--vk-space-1) var(--vk-space-2);
+  border-radius: var(--vk-radius-sm);
+  background: var(--vk-surface-container-low);
+  color: var(--vk-on-surface);
   font: var(--vk-type-label-weight) var(--vk-type-label-size)/var(--vk-type-label-line-height) var(--vk-font-ui);
   text-align: center;
 }
-/* The native radio covers the segment: it stays the click, keyboard and focus target. */
+.vk-ui-segmented__target:first-child {
+  border-start-start-radius: var(--vk-radius-lg);
+  border-end-start-radius: var(--vk-radius-lg);
+}
+.vk-ui-segmented__target:last-child {
+  border-start-end-radius: var(--vk-radius-lg);
+  border-end-end-radius: var(--vk-radius-lg);
+}
+/* The native radio covers the tile: it stays the click, keyboard and focus target. */
 .vk-ui-segmented__target > .vk-ui-choice__input {
   position: absolute;
   inset: 0;
@@ -1072,36 +1082,44 @@
   margin: 0;
   opacity: 0;
 }
-.vk-ui-segmented__icon { display: inline-flex; flex: none; }
-.vk-ui-segmented__icon:empty { display: none; }
+.vk-ui-segmented__icon,
+.vk-ui-segmented__check { display: inline-flex; flex: none; }
+.vk-ui-segmented__check { visibility: hidden; }
 .vk-ui-segmented__target:has(:checked) {
-  background: var(--vk-surface);
-  color: var(--vk-on-surface);
-  box-shadow: inset 0 0 0 1px var(--vk-outline-variant);
+  background: var(--vk-primary-container);
+  color: var(--vk-on-primary-container);
 }
+.vk-ui-segmented__target:has(:checked) > .vk-ui-segmented__check { visibility: visible; }
 .vk-ui-segmented__target:hover:not(:has(:checked, :disabled)) {
-  background: var(--vk-surface-container-highest);
+  background: var(--vk-surface-container-high);
 }
 .vk-ui-segmented__target:has(:focus-visible) {
-  outline: var(--vk-size-focus-ring) solid var(--vk-focus-ring);
-  outline-offset: 0;
-  z-index: 1;
+  outline: 2px solid var(--vk-focus-ring);
+  outline-offset: -2px;
 }
-.vk-ui-segmented:has(:disabled) { background: var(--vk-disabled-container); }
-.vk-ui-segmented__target:has(:disabled) { color: var(--vk-disabled-content); }
+.vk-ui-segmented__target:has(:checked):has(:focus-visible) { outline-color: var(--vk-on-primary-container); }
+.vk-ui-segmented__target:has(:disabled) { color: var(--vk-disabled-content); cursor: not-allowed; }
 .vk-ui-segmented__target:has(:checked:disabled) {
-  background: var(--vk-surface-container-low);
+  background: var(--vk-surface-container-high);
   color: var(--vk-on-surface-variant);
-  box-shadow: none;
 }
+/* Give each word its full measure at narrow widths with larger text. */
 @container (max-width: 12rem) {
-  .vk-ui-segmented { flex-direction: column; border-radius: var(--vk-radius-lg); }
-  .vk-ui-segmented__target { flex: none; border-radius: var(--vk-radius-md); }
+  .vk-ui-segmented { flex-direction: column; }
+  .vk-ui-segmented__target { flex: none; border-radius: var(--vk-radius-sm); }
+  .vk-ui-segmented__target:first-child {
+    border-start-start-radius: var(--vk-radius-lg);
+    border-start-end-radius: var(--vk-radius-lg);
+  }
+  .vk-ui-segmented__target:last-child {
+    border-end-start-radius: var(--vk-radius-lg);
+    border-end-end-radius: var(--vk-radius-lg);
+  }
 }
 @media (forced-colors: active) {
-  .vk-ui-segmented__target { border: 1px solid ButtonText; }
-  .vk-ui-segmented__target:has(:checked) { border-width: 3px; }
-  .vk-ui-segmented__target:has(:focus-visible) { outline-color: Highlight; }
+  .vk-ui-segmented__target { outline: 1px solid ButtonText; outline-offset: -1px; }
+  .vk-ui-segmented__target:has(:checked) { background: Highlight; color: HighlightText; forced-color-adjust: none; }
+  .vk-ui-segmented__target:has(:focus-visible) { outline: 2px solid Highlight; }
 }
 
 /* FormSummary migrated to Tailwind utilities in field.rs. */

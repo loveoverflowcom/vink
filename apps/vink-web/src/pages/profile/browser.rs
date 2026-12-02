@@ -161,21 +161,20 @@ fn ProfileForm(scope: StoredValue<String>, initial: OwnProfile) -> impl IntoView
         })
     });
     view! {
-        <div class="vk-profile-form grid min-w-0 gap-vk-8">
+        <div class="vk-profile-form grid min-w-0 gap-vk-6">
             <avatar::ProfileAvatar form />
             <div id="profile-fields" class="vk-profile-identity grid min-w-0 gap-vk-4">
                 <InlineText form field=Field::Name skip_blur />
                 <handle::HandleRow controller=handle />
             </div>
-            <div class="grid min-w-0 gap-vk-3">
+            <div class="grid min-w-0 gap-vk-3 border-t border-vk-outline-variant pt-vk-6">
                 <InlineText form field=Field::Bio skip_blur />
                 <PolicyField form policy=Policy::Bio />
             </div>
             <div id="quyen-rieng-tu" node_ref=privacy tabindex="-1" role="group"
                 aria-labelledby="profile-privacy-heading"
-                class="grid min-w-0 gap-vk-3 rounded-vk-lg focus-visible:outline-2 focus-visible:[outline-color:var(--vk-focus-ring)]">
-                <Heading id="profile-privacy-heading" level=HeadingLevel::H2 role=TypeRole::Title
-                    attr:class="m-0">"Quyền riêng tư"</Heading>
+                class="grid min-w-0 gap-vk-4 border-t border-vk-outline-variant pt-vk-6 focus-visible:outline-2 focus-visible:[outline-color:var(--vk-focus-ring)]">
+                <Heading id="profile-privacy-heading" level=HeadingLevel::H2 role=TypeRole::Title>"Quyền riêng tư"</Heading>
                 <Show when=move || form.read(|e| e.acked.avatar_picker.is_some())>
                     <p class="vk-profile-avatar-disclosure">"Ảnh đại diện · Luôn công khai"</p>
                 </Show>
@@ -281,8 +280,7 @@ fn InlineText(form: Form, field: Field, skip_blur: Signal<bool>) -> impl IntoVie
                 // Giới thiệu is its own group: the save status sits beside its heading.
                 view!{
                     <div class="flex min-w-0 flex-wrap items-center justify-between gap-x-vk-3 gap-y-vk-1">
-                        <Heading id="profile-bio-heading" level=HeadingLevel::H2 role=TypeRole::Title
-                            attr:class="m-0">{field.label()}</Heading>
+                        <Heading id="profile-bio-heading" level=HeadingLevel::H2 role=TypeRole::Title>{field.label()}</Heading>
                         <Feedback form field />
                     </div>
                     <TextArea id=field.id() label="Nội dung giới thiệu" value on_input=typed error rows=3 grow=true
@@ -338,7 +336,7 @@ fn Feedback(form: Form, field: Field) -> impl IntoView {
     }
 }
 
-/// One tonal list of privacy rows under a short group label.
+/// Privacy rows under a short group label, laid out like the Giao diện rows.
 #[component]
 fn PolicyList(
     form: Form,
@@ -349,11 +347,9 @@ fn PolicyList(
     let label_id = format!("{id}-label");
     let labelled_by = label_id.clone();
     view! {
-        <div id=id role="group" aria-labelledby=labelled_by class="grid min-w-0 gap-vk-2">
-            <p id=label_id class="m-0 px-vk-1 pt-vk-2 text-vk-label font-vk-role-label text-vk-on-surface-variant">{label}</p>
-            <div class="grid min-w-0 gap-vk-1 rounded-vk-xl bg-vk-surface-container-low p-vk-1">
-                {policies.iter().map(|&policy| view! { <PolicyField form policy listed=true /> }).collect_view()}
-            </div>
+        <div id=id role="group" aria-labelledby=labelled_by class="grid min-w-0 gap-vk-3">
+            <p id=label_id class="m-0 text-vk-label font-vk-role-label text-vk-on-surface-variant">{label}</p>
+            {policies.iter().map(|&policy| view! { <PolicyField form policy /> }).collect_view()}
         </div>
     }
 }
@@ -402,11 +398,7 @@ fn confirmation(policy: Policy, visibility: Visibility) -> (&'static str, String
 }
 
 #[component]
-fn PolicyField(
-    form: Form,
-    policy: Policy,
-    #[prop(optional)] listed: bool,
-) -> impl IntoView {
+fn PolicyField(form: Form, policy: Policy) -> impl IntoView {
     let field = Field::Policy(policy);
     let following = policy == Policy::Following;
     let proposed = RwSignal::new(None::<(Visibility, i64)>);
@@ -447,7 +439,6 @@ fn PolicyField(
     });
     view! {
         <div class="grid min-w-0 gap-vk-2 rounded-vk-lg focus-visible:outline-2 focus-visible:[outline-color:var(--vk-focus-ring)]"
-            class=("px-vk-3", listed) class=("py-vk-2", listed)
             id=row_id.clone() tabindex="-1"
             role="group" aria-label=format!("Quyền riêng tư: {}",field.label())
             on:keydown=move |ev|{
