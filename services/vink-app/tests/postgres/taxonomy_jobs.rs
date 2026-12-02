@@ -441,3 +441,242 @@ async fn taxonomy_scratch_measurement(pool: PgPool) {
         off[37], on[37], worker[37]
     );
 }
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn only_committed_author_publication_dispatches_a_revision(pool: PgPool) {
+    let app = app(&pool).await;
+    let (status, _, body) = call(&app, "PUT", &format!("/api/v1/drafts/{WORK}"), Some(ACTOR), Some(ORIGIN),
+        Some(json!({"expected_version":1,"title":"Bản thử","document":{"format":"default","source":"Khổ thơ vừa lưu."}}))).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(!vink_app::taxonomy_worker::process_one(&pool).await.unwrap());
+    let (status, _, body) = call(&app, "POST", &format!("/api/v1/works/{WORK}/snapshots"),
+        Some(ACTOR), Some(ORIGIN), Some(json!({"command_key":"taxonomy-capture","expected_draft_version":2,"expected_metadata_version":1}))).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let revision = Uuid::parse_str(json(&body)["revision_id"].as_str().unwrap()).unwrap();
+    sqlx::query("INSERT INTO taxonomy_fixture_grants(work_id,revision_id,principal_id,basis) VALUES($1,$2,$3,'synthetic-taxonomy-local-v1')")
+        .bind(WORK).bind(revision).bind(ACTOR).execute(&pool).await.unwrap();
+    assert!(!vink_app::taxonomy_worker::process_one(&pool).await.unwrap());
+    let (status, _, body) = call(&app, "POST", &format!("/api/v1/works/{WORK}/publication/request-public"),
+        Some(ACTOR), Some(ORIGIN), Some(json!({"command_key":"taxonomy-publish","revision_id":revision,"expected_generation":2}))).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(!vink_app::taxonomy_worker::process_one(&pool).await.unwrap());
+    sqlx::query("UPDATE work_evaluation_jobs SET scenario='approve' WHERE work_id=$1")
+        .bind(WORK)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert!(
+        vink_app::evaluation_worker::EvaluationWorker::run_once(&pool, "taxonomy-author-flow")
+            .await
+            .unwrap()
+    );
+    assert!(vink_app::taxonomy_worker::process_one(&pool).await.unwrap());
+    let result = jobs::snapshot(&pool, revision, ACTOR).await.unwrap();
+    assert_eq!(result.revision_id, revision);
+    assert_eq!(result.jobs.len(), 1);
+    assert_eq!(result.jobs[0].state, "applied");
+    assert!(!vink_app::taxonomy_worker::process_one(&pool).await.unwrap());
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn admin_decision_during_dispatch_survives_completion(pool: PgPool) {
+    use super::taxonomy_v2::{act, create, create_child, merge};
+    use vink_app::domain::taxonomy::OverrideKind;
+    let app = seeded(&pool).await;
+    let parent = create(&app, "theme", "Gia đình thử").await;
+    let label = create_child(&app, parent, "Nếp nhà").await;
+    grant(&pool).await;
+    for (action, visible) in [
+        (OverrideKind::Exclude, false),
+        (OverrideKind::Add, true),
+        (OverrideKind::Clear, true),
+    ] {
+        let (claim, req) = process(&pool, Scenario::Late).await;
+        act(&app, action, label).await.unwrap();
+        jobs::complete(
+            &pool,
+            &claim,
+            provider::simulate(&req, Scenario::Manual, &[label.as_uuid()]),
+            req.bytes(),
+        )
+        .await
+        .unwrap();
+        let result = jobs::snapshot(&pool, REV, ACTOR).await.unwrap();
+        assert_eq!(result.shadow, vec![label.as_uuid()]);
+        assert_eq!(result.effective.contains(&label.as_uuid()), visible);
+    }
+    let target = create_child(&app, parent, "Nếp gia đình").await;
+    act(&app, OverrideKind::Exclude, label).await.unwrap();
+    let (old, req) = process(&pool, Scenario::Late).await;
+    merge(&app, label, target).await.unwrap();
+    jobs::complete(
+        &pool,
+        &old,
+        provider::simulate(&req, Scenario::Manual, &[label.as_uuid()]),
+        req.bytes(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(status(&pool, old.id).await, "stale");
+    let (fresh, req) = process(&pool, Scenario::Late).await;
+    jobs::complete(
+        &pool,
+        &fresh,
+        provider::simulate(&req, Scenario::Manual, &[target.as_uuid()]),
+        req.bytes(),
+    )
+    .await
+    .unwrap();
+    let current = jobs::snapshot(&pool, REV, ACTOR).await.unwrap();
+    assert_eq!(current.shadow, vec![target.as_uuid()]);
+    assert!(current.effective.is_empty());
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn production_routes_closed_even_with_environment_opt_in_and_grant(pool: PgPool) {
+    let vink = seeded(&pool).await;
+    grant(&pool).await;
+    let config = vink_app::config::Config::from_lookup(|key| match key {
+        "VINK_PROFILE" => Some("production".into()),
+        "VINK_PUBLIC_ORIGIN" => Some(ORIGIN.into()),
+        "DATABASE_URL" => Some("postgres://127.0.0.1/vink_taxonomy_scratch_test".into()),
+        _ => None,
+    })
+    .unwrap();
+    let state = AppState::new(
+        vink,
+        Arc::new(HeaderIdentity),
+        ORIGIN,
+        std::path::Path::new("target/site"),
+    )
+    .with_taxonomy_playground(&config, Some("enabled"));
+    let production = vink_app::http::api_router(state);
+    let item = format!("/api/v1/internal/taxonomy/{REV}");
+    for (method, path) in [
+        ("GET", "/taxonomy-playground/"),
+        ("GET", "/api/v1/internal/taxonomy"),
+        ("GET", item.as_str()),
+        ("POST", item.as_str()),
+        ("POST", &format!("{item}/override")),
+    ] {
+        let (status, _, _) = call(&production, method, path, Some(ACTOR), Some(ORIGIN), None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{method} {path}");
+    }
+    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM taxonomy_jobs")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(count, 0);
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn taxonomy_logs_errors_and_audit_omit_private_payloads(pool: PgPool) {
+    use tracing::instrument::WithSubscriber;
+    let vink = seeded(&pool).await;
+    grant(&pool).await;
+    let config = vink_app::config::Config::from_lookup(|key| match key {
+        "VINK_PROFILE" => Some("local".into()),
+        "DATABASE_URL" => Some("postgres://127.0.0.1/vink_taxonomy_scratch_test".into()),
+        _ => None,
+    })
+    .unwrap();
+    let app = vink_app::http::api_router(
+        AppState::new(
+            vink,
+            Arc::new(HeaderIdentity),
+            ORIGIN,
+            std::path::Path::new("target/site"),
+        )
+        .with_taxonomy_playground(&config, Some("enabled")),
+    );
+    let (buffer, subscriber) = super::test_trace();
+    let audit = async {
+        let (code, _, body) = call(
+            &app,
+            "POST",
+            &format!("/api/v1/internal/taxonomy/{REV}?key=SECRET-739-SENTINEL"),
+            Some(ACTOR),
+            Some(ORIGIN),
+            Some(json!({"scenario":"RAW-739-SENTINEL"})),
+        )
+        .await;
+        assert_eq!(code, StatusCode::UNPROCESSABLE_ENTITY);
+        assert!(!body.contains("SENTINEL"));
+        submit(&pool, Scenario::Malformed).await;
+        assert!(vink_app::taxonomy_worker::process_one(&pool).await.unwrap());
+        serde_json::to_string(&jobs::snapshot(&pool, REV, ACTOR).await.unwrap()).unwrap()
+    }
+    .with_subscriber(subscriber)
+    .await;
+    let logs = String::from_utf8(buffer.lock().unwrap().clone()).unwrap();
+    assert!(logs.contains("/api/v1/internal/taxonomy"));
+    assert!(
+        audit.contains("schema") && audit.contains("elapsed_ms") && audit.contains("input_bytes")
+    );
+    let source: String =
+        sqlx::query_scalar("SELECT document->>'source' FROM revisions WHERE id=$1")
+            .bind(REV)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(!source.is_empty());
+    for sensitive in ["SENTINEL", "Chọn từ 0 đến 5 chủ đề con", source.as_str()] {
+        assert!(!logs.contains(sensitive) && !audit.contains(sensitive));
+    }
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn suspended_grantee_fences_dispatch_and_completion_for_another_authors_work(pool: PgPool) {
+    seed(&pool).await;
+    let operator = dev_seed::OTHER_PRINCIPAL;
+    sqlx::query("INSERT INTO taxonomy_fixture_grants(work_id,revision_id,principal_id,basis) VALUES($1,$2,$3,'synthetic-taxonomy-local-v1')")
+        .bind(WORK).bind(REV).bind(operator).execute(&pool).await.unwrap();
+    for already_dispatched in [false, true] {
+        jobs::enqueue(
+            &pool,
+            REV,
+            operator,
+            Run {
+                request_id: Uuid::now_v7(),
+                scenario: Scenario::Empty,
+                children: vec![],
+            },
+        )
+        .await
+        .unwrap();
+        let ticket = jobs::claim(&pool).await.unwrap().unwrap();
+        let req = if already_dispatched {
+            jobs::dispatch(&pool, &ticket).await.unwrap().unwrap().ok()
+        } else {
+            None
+        };
+        let suspension = Uuid::now_v7();
+        sqlx::query(
+            "INSERT INTO principal_suspensions(id,principal_id,reason) VALUES($1,$2,'fixture')",
+        )
+        .bind(suspension)
+        .bind(operator)
+        .execute(&pool)
+        .await
+        .unwrap();
+        if let Some(req) = req {
+            jobs::complete(
+                &pool,
+                &ticket,
+                provider::simulate(&req, Scenario::Empty, &[]),
+                req.bytes(),
+            )
+            .await
+            .unwrap();
+        } else {
+            assert!(jobs::dispatch(&pool, &ticket).await.unwrap().is_none());
+        }
+        assert_eq!(status(&pool, ticket.id).await, "stale");
+        assert!(jobs::snapshot(&pool, REV, operator).await.is_err());
+        sqlx::query("UPDATE principal_suspensions SET lifted_at=now() WHERE id=$1")
+            .bind(suspension)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+}

@@ -326,9 +326,11 @@ fn routes(state: &AppState) -> Router<AppState> {
             use tower_http::services::{ServeDir, ServeFile};
             let root = Path::new("target/ui-preview/leptos");
             Router::new()
-                .route_service(
+                .route(
                     "/taxonomy-playground/",
-                    ServeFile::new(root.join("index.html")),
+                    axum::routing::get(async || {
+                        axum::response::Html(include_str!("taxonomy_playground.html"))
+                    }),
                 )
                 .route_service(
                     "/taxonomy-playground/vink-preview.css",

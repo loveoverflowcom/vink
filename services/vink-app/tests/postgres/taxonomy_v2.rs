@@ -78,7 +78,7 @@ pub(super) async fn create_child(vink: &Vink<PgStore>, parent: TagId, label: &st
     .subject
 }
 
-async fn merge(
+pub(super) async fn merge(
     vink: &Vink<PgStore>,
     source: TagId,
     target: TagId,
@@ -1053,7 +1053,7 @@ async fn command(
         .await
 }
 
-async fn act(
+pub(super) async fn act(
     vink: &Vink<PgStore>,
     kind: OverrideKind,
     tag: TagId,

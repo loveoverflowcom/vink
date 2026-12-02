@@ -163,7 +163,7 @@ là nguồn đọc hiện hành nay chỉ dẫn V2; “lịch sử” giữ nguy
 | Cột cha, trạng thái merged, nâng cấp V1 giữ ID/slug/slot/digest/URL; ràng buộc SQL cho cây, merge, retire; CAS và ghi đè Admin từng revision; audit | #736 ([đã triển khai](taxonomy-v2-catalog.md)) | PostgreSQL, CLI |
 | Lọc cha/con/`q`/nhiều tag AND, mỗi work một lần, keyset `published_at DESC, work_id ASC`, `422 cursor` khi tập canonical đổi, quyền đọc từng trang, ETag/cache READ-01/02 | #737 ([đã triển khai](taxonomy-v2-discovery.md)) | PostgreSQL, HTTP, đo SQL |
 | Sheet/chip cha–con, footer Reader ≤ 3 chip con, deep link, trình chọn chỉ dạng bài/gốc, mã lỗi riêng cho chủ đề con | #738 | Browser, SSR/hydrate |
-| Worker và provider, epoch khi công khai lại cùng R1, kiểm pointer/quyền/generation/catalog trước gửi và trước ghi, kill switch | #739 | Worker, PostgreSQL, gate AI thật |
+| Worker và provider, epoch khi công khai lại cùng R1, kiểm pointer/quyền/generation/catalog trước gửi và trước ghi, kill switch | [#739 · Playground](taxonomy-playground.md) | Worker mock/manual, PostgreSQL, Chrome; gate Luna thật PENDING |
 | E2E, rollback/restore, hiệu năng và SSOT cuối | #740 | Toàn hệ |
 
 ## 8. Lựa chọn của lát

@@ -277,8 +277,6 @@ impl ClassificationStore for PgStore {
         lock_publication_prefix(&mut tx, work).await?;
         if let Some(actor) = authority.scratch_actor() {
             super::super::principal::require_active(&mut tx, actor).await?;
-        }
-        if let Some(actor) = authority.scratch_actor() {
             let granted:Option<Uuid> = sqlx::query_scalar("SELECT id FROM taxonomy_fixture_grants WHERE work_id=$1 AND revision_id=$2 AND principal_id=$3 AND database_name=current_database() AND recovery_binding=taxonomy_scratch_binding() FOR SHARE")
                 .bind(work.as_uuid()).bind(revision).bind(actor.as_uuid()).fetch_optional(&mut *tx).await.map_err(classify)?;
             if granted.is_none() {

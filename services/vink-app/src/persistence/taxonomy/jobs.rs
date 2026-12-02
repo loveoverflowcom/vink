@@ -49,20 +49,32 @@ async fn fixture(
     revision: Uuid,
     actor: Option<Uuid>,
 ) -> Result<Fixture, Error> {
-    let work:Uuid=sqlx::query_scalar("SELECT work_id FROM taxonomy_fixture_grants WHERE revision_id=$1 AND database_name=current_database() AND recovery_binding=taxonomy_scratch_binding()")
-        .bind(revision).fetch_optional(&mut **tx).await?.ok_or(Error::Denied)?;
-    overrides::lock_publication_prefix(tx, WorkId::from_uuid(work)).await?;
-    if let Some(id) = actor {
-        super::super::principal::require_active(tx, crate::domain::ids::PrincipalId::from_uuid(id))
-            .await
-            .map_err(|_| Error::Denied)?;
+    // Read the grant identity without locking it first, then follow the publication writer's
+    // lock order. Pin this same principal in the locked lookup below, including worker calls.
+    let (work, owner): (Uuid, Uuid) = sqlx::query_as(
+        "SELECT work_id,principal_id FROM taxonomy_fixture_grants WHERE revision_id=$1
+         AND database_name=current_database() AND recovery_binding=taxonomy_scratch_binding()",
+    )
+    .bind(revision)
+    .fetch_optional(&mut **tx)
+    .await?
+    .ok_or(Error::Denied)?;
+    if actor.is_some_and(|id| id != owner) {
+        return Err(Error::Denied);
     }
+    overrides::lock_publication_prefix(tx, WorkId::from_uuid(work)).await?;
+    super::super::principal::require_active(tx, crate::domain::ids::PrincipalId::from_uuid(owner))
+        .await
+        .map_err(|e| match e {
+            StoreError::UnknownPrincipal | StoreError::PrincipalSuspended => Error::Denied,
+            _ => Error::Storage,
+        })?;
     let row: (Uuid,i64,i64,Uuid,bool,String) = sqlx::query_as(
         "SELECT g.id,wp.public_epoch,p.generation,g.control_id,g.enabled,g.basis FROM taxonomy_fixture_grants g
          JOIN work_publications wp USING(work_id) JOIN publications p ON p.work_id=g.work_id AND p.revision_id=g.revision_id JOIN readable_work_publications rp ON rp.work_id=g.work_id AND rp.revision_id=g.revision_id
-         WHERE g.revision_id=$1 AND g.database_name=current_database() AND g.recovery_binding=taxonomy_scratch_binding() AND ($2::uuid IS NULL OR g.principal_id=$2)
+         WHERE g.revision_id=$1 AND g.database_name=current_database() AND g.recovery_binding=taxonomy_scratch_binding() AND g.principal_id=$2
          FOR UPDATE OF g")
-        .bind(revision).bind(actor).fetch_optional(&mut **tx).await?.ok_or(Error::Denied)?;
+        .bind(revision).bind(owner).fetch_optional(&mut **tx).await?.ok_or(Error::Denied)?;
     let catalog_version = sqlx::query_scalar("SELECT version FROM tag_catalog FOR SHARE")
         .fetch_one(&mut **tx)
         .await?;

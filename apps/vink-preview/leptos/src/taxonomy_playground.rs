@@ -1,12 +1,17 @@
 //! Internal scratch surface. The server decides principal, revision grant and execution profile.
-use gloo_net::http::Request;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use vink_ui::Button;
+use wasm_bindgen::prelude::*;
 
-const API: &str = "/api/v1/internal/taxonomy";
+// The authenticated App host supplies this intent handler. The gallery owns no transport.
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(catch, js_name = vinkTaxonomyIntent)]
+    async fn host_intent(intent: &str, revision: &str, body: &str) -> Result<JsValue, JsValue>;
+}
 #[derive(Clone, Deserialize)]
 struct Child {
     id: String,
@@ -63,27 +68,19 @@ impl Snapshot {
         }
     }
 }
-async fn read<T: serde::de::DeserializeOwned>(path: &str) -> Result<T, String> {
-    let r = Request::get(path)
-        .send()
+async fn intent(action: &str, revision: &str, body: &str) -> Result<String, String> {
+    host_intent(action, revision, body)
         .await
-        .map_err(|_| "Mất kết nối".to_string())?;
-    if !r.ok() {
-        return Err(format!("Không đọc được dữ liệu (HTTP {})", r.status()));
-    }
-    r.json().await.map_err(|_| "Dữ liệu không hợp lệ".into())
+        .map_err(|e| e.as_string().unwrap_or_else(|| "Mất kết nối".into()))?
+        .as_string()
+        .ok_or_else(|| "Dữ liệu không hợp lệ".into())
 }
-async fn post(path: String, body: Value) -> Result<String, String> {
-    let r = Request::post(&path)
-        .json(&body)
-        .map_err(|_| "Dữ liệu không hợp lệ")?
-        .send()
-        .await
-        .map_err(|_| "Chưa nhận được phản hồi. Hãy đọc lại trạng thái.")?;
-    if !r.ok() {
-        return Err(format!("Yêu cầu bị từ chối (HTTP {})", r.status()));
-    }
-    Ok(r.text().await.unwrap_or_default())
+async fn read<T: serde::de::DeserializeOwned>(action: &str, revision: &str) -> Result<T, String> {
+    serde_json::from_str(&intent(action, revision, "").await?)
+        .map_err(|_| "Dữ liệu không hợp lệ".into())
+}
+async fn post(action: &str, revision: &str, body: Value) -> Result<String, String> {
+    intent(action, revision, &body.to_string()).await
 }
 #[component]
 pub fn Playground() -> impl IntoView {
@@ -98,7 +95,7 @@ pub fn Playground() -> impl IntoView {
     let reason = RwSignal::new(String::new());
     let refresh = RwSignal::new(0_u64);
     spawn_local(async move {
-        match read::<Vec<String>>(API).await {
+        match read::<Vec<String>>("fixtures", "").await {
             Ok(list) => {
                 if let Some(first) = list.first() {
                     revision.set(first.clone())
@@ -117,7 +114,7 @@ pub fn Playground() -> impl IntoView {
             return;
         }
         spawn_local(async move {
-            let res = read::<Snapshot>(&format!("{API}/{id}")).await;
+            let res = read::<Snapshot>("snapshot", &id).await;
             if revision.get_untracked() != id || refresh.get_untracked() != version {
                 return;
             }
@@ -157,10 +154,10 @@ pub fn Playground() -> impl IntoView {
         } else {
             vec![]
         };
-        let url = format!("{API}/{}", snapshot.revision_id);
         spawn_local(async move {
             match post(
-                url,
+                "run",
+                &snapshot.revision_id,
                 json!({"request_id":uuid,"scenario":scenario,"children":ids}),
             )
             .await
@@ -177,7 +174,7 @@ pub fn Playground() -> impl IntoView {
         };
         let body = json!({"work":s.work_id,"tag":tag.get_untracked(),"kind":kind.get_untracked(),"reason":reason.get_untracked(),"expected_version":s.override_version});
         spawn_local(async move {
-            match post(format!("{API}/{}/override", s.revision_id), body).await {
+            match post("override", &s.revision_id, body).await {
                 Ok(_) => status.set("Đã ghi quyết định Admin.".into()),
                 Err(e) => status.set(e),
             }

@@ -103,6 +103,10 @@ export async function taxonomyPlayground(page,args) {
     await view();assert.deepEqual(new Set((await wire()).shadow),new Set([mother,youth]),'reloaded shadow from manual result');
     await page.waitFor("document.querySelector('#taxonomy-shadow')?.textContent.includes('Tình mẹ') && document.querySelector('#taxonomy-shadow')?.textContent.includes('Tuổi thơ')",'reload renders committed shadow');
     assert.deepEqual(await publicState(),baseline);
+    assert.ok(baseline.every(r=>r.status===200 && r.etag && r.cache));
+    const validator=baseline[3].etag;
+    const conditional=await page.eval(`fetch('/api/v1/works/${work}/publication',{cache:'no-store',headers:{'If-None-Match':${JSON.stringify(validator)}}}).then(async r=>[r.status,await r.text()])`);
+    assert.deepEqual(conditional,[304,'']);
     assert.equal(await membership(slug(root)),true);
     assert.equal(await membership(slug(mother)),false);
     assert.equal(await membership(slug(family)),false);
