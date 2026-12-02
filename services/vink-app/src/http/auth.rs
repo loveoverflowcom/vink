@@ -864,6 +864,7 @@ mod tests {
                     state: SessionStateKind::Active,
                     principal_id: Some("11111111-1111-4111-8111-111111111111".into()),
                     account: Some(CurrentAccount {
+                        avatar: None,
                         notification_scope: None,
                         principal_id: "11111111-1111-4111-8111-111111111111".into(),
                         display_name: "An Nhiên".into(),
@@ -878,6 +879,7 @@ mod tests {
                     state: SessionStateKind::Active,
                     principal_id: Some("11111111-1111-4111-8111-111111111111".into()),
                     account: Some(CurrentAccount {
+                        avatar: None,
                         notification_scope: Some("Sk0yXVvhXl4tW0kQ2c8n1g".into()),
                         principal_id: "11111111-1111-4111-8111-111111111111".into(),
                         display_name: "An Nhiên".into(),
@@ -888,6 +890,7 @@ mod tests {
             (
                 "auth.session.account.json",
                 serde_json::to_value(CurrentAccount {
+                    avatar: None,
                     notification_scope: None,
                     principal_id: "11111111-1111-4111-8111-111111111111".into(),
                     display_name: "An Nhiên".into(),
