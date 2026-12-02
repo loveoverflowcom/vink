@@ -536,9 +536,11 @@ export async function authorProfiles(page, other, {base, openPage, check, holdAn
   check(await page.eval(`Boolean(
     ${control}.matches('fieldset[role="radiogroup"]') && ${control}.querySelector('legend') &&
     ${pub}.checked && !${priv}.checked &&
-    ${pub}.closest('label').querySelector('[data-icon="check"]') &&
-    ${priv}.closest('label').querySelector('[data-icon="lock"]')
-  )`), 'segmented radios expose a legend, the stored value with a check and the other option icon');
+    ${pub}.closest('label').querySelector('.vk-ui-segmented__icon [data-icon="public"]') &&
+    ${priv}.closest('label').querySelector('.vk-ui-segmented__icon [data-icon="lock"]') &&
+    getComputedStyle(${pub}.closest('label').querySelector('.vk-ui-segmented__check')).visibility === 'visible' &&
+    getComputedStyle(${priv}.closest('label').querySelector('.vk-ui-segmented__check')).visibility === 'hidden'
+  )`), 'segmented tiles lead with globe/lock and check only the stored value');
   await page.capture('r6-profile-privacy-segmented', {
     scenario:'#778 segmented privacy row focused by keyboard', requiredTargets:[BIO_SCOPE],
   });

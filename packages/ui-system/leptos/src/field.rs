@@ -868,9 +868,9 @@ pub enum RadioVariant {
     /// A vertical list of radios.
     #[default]
     Standard,
-    /// A row of joined buttons for two or three short options. The legend and help sit before the
-    /// segments and the segments move under them when the group is narrower than 30rem (this
-    /// also covers enlarged text). The checked segment shows a check instead of its own icon.
+    /// A row of tiles for two or three short options, matching Giao diện. The legend and help sit
+    /// before the tiles, which move under them when the group is narrower than 35rem (this also
+    /// covers enlarged text). Each tile keeps its option icon; the chosen one adds a check.
     Segmented,
 }
 
@@ -920,17 +920,17 @@ pub fn RadioGroup(
             let input_id = format!("{id}-{}", option.value);
             let selected = move || value.with(|v| v.as_deref() == Some(current.as_str()));
             let initially = selected();
-            let shown = selected.clone();
             let icon = option.icon;
-            let mark = segmented.then(|| {
-                view! {
-                    <span class="vk-ui-segmented__icon" aria-hidden="true">
-                        {move || {
-                            let name = if shown() { Some(IconName::Check) } else { icon };
-                            name.map(|name| view! { <Icon name size=IconSize::Small /> })
-                        }}
-                    </span>
-                }
+            // Segmented tiles keep the option icon first and show a check after the label when
+            // chosen, like Giao diện; the check is reserved so the label never shifts.
+            let lead = segmented
+                .then_some(icon)
+                .flatten()
+                .map(|name| view! {
+                    <span class="vk-ui-segmented__icon" aria-hidden="true"><Icon name size=IconSize::Small /></span>
+                });
+            let check = segmented.then(|| view! {
+                <span class="vk-ui-segmented__check" aria-hidden="true"><Icon name=IconName::Check size=IconSize::Small /></span>
             });
             view! {
                 <label class=if segmented { SEGMENT_TARGET_CLASS } else { CHOICE_TARGET_CLASS }>
@@ -955,8 +955,9 @@ pub fn RadioGroup(
                             }
                         }
                     />
-                    {mark}
+                    {lead}
                     <span class=CHOICE_LABEL_CLASS>{option.label}</span>
+                    {check}
                 </label>
             }
         })
@@ -1644,8 +1645,12 @@ mod segmented_tests {
         ] {
             assert!(html.contains(needle), "{needle}: {html}");
         }
-        // The checked option shows a check instead of its own lock icon.
-        assert!(!html.contains("data-icon=\"lock\""), "{html}");
+        // Every tile keeps its own icon first; the check is reserved on each tile and shown by CSS.
+        assert!(html.contains("data-icon=\"lock\""), "{html}");
+        assert_eq!(html.matches("vk-ui-segmented__check").count(), 2, "{html}");
+        let lock = html.find("data-icon=\"lock\"").unwrap();
+        let label = html.find("Chỉ mình tôi").unwrap();
+        assert!(lock < label, "lock leads its label: {html}");
         assert_eq!(html.matches("type=\"radio\"").count(), 2, "{html}");
         assert!(!html.contains("disabled"), "{html}");
     }
