@@ -51,6 +51,7 @@ const AUTHOR_WORK_DELETION_MIGRATION: i64 = 20261215000000;
 const RECOVERY_FENCE_MIGRATION: i64 = 20261216000000;
 const TAXONOMY_V2_MIGRATION: i64 = 20261217000000;
 const WORK_APPEAL_AUTHOR_REASON_MIGRATION: i64 = 20261218000000;
+const TAXONOMY_SHADOW_MIGRATION: i64 = 20261219000000;
 const COMMENT_FORMAT_MIGRATION: i64 = 20261206000000;
 const ORIGIN: &str = "http://127.0.0.1:3000";
 
@@ -146,6 +147,8 @@ mod taxonomy;
 mod taxonomy_api;
 #[path = "postgres/taxonomy_bench.rs"]
 mod taxonomy_bench;
+#[path = "postgres/taxonomy_jobs.rs"]
+mod taxonomy_jobs;
 #[path = "postgres/taxonomy_v2.rs"]
 mod taxonomy_v2;
 #[path = "postgres/work_moderation.rs"]
@@ -699,6 +702,34 @@ async fn call(
         .map(|v| v.to_str().unwrap().to_string());
     let bytes = response.into_body().collect().await.unwrap().to_bytes();
     (status, cache, String::from_utf8(bytes.to_vec()).unwrap())
+}
+
+fn test_trace() -> (
+    Arc<std::sync::Mutex<Vec<u8>>>,
+    impl tracing::Subscriber + Send + Sync,
+) {
+    use std::io::Write;
+    use std::sync::Mutex;
+    #[derive(Clone)]
+    struct Buffer(Arc<Mutex<Vec<u8>>>);
+    impl Write for Buffer {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(bytes);
+            Ok(bytes.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    let buffer = Buffer(Arc::new(Mutex::new(Vec::new())));
+    let writer = buffer.clone();
+    let subscriber = tracing_subscriber::fmt()
+        .with_ansi(false)
+        .without_time()
+        .with_max_level(tracing::Level::TRACE)
+        .with_writer(move || writer.clone())
+        .finish();
+    (buffer.0, subscriber)
 }
 
 fn json(body: &str) -> Value {

@@ -237,6 +237,18 @@ pub fn routes(state: AppState) -> Router<AppState> {
             HeaderValue::from_static("no-store"),
         ));
     let same_origin = middleware::from_fn_with_state(state.clone(), require_same_origin);
+    let playground = if state.taxonomy_playground {
+        super::taxonomy_playground::routes()
+    } else {
+        Router::new()
+    };
+    let playground =
+        playground
+            .layer(same_origin.clone())
+            .layer(SetResponseHeaderLayer::overriding(
+                header::CACHE_CONTROL,
+                HeaderValue::from_static("private, no-store"),
+            ));
     Router::new()
         .merge(public)
         .merge(super::author_discovery::routes())
@@ -267,6 +279,7 @@ pub fn routes(state: AppState) -> Router<AppState> {
         .merge(super::auth::routes())
         .fallback(|| async { ApiError::NotFound })
         .layer(same_origin.clone())
+        .merge(playground)
         .merge(super::collections::routes().layer(same_origin.clone()))
         // #744: the Staff entrance has its own origin seam and never the Product one.
         .merge(super::auth::staff::routes(&state))

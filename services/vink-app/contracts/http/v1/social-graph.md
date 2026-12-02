@@ -22,13 +22,13 @@ Owner và chuyển trạng thái nằm ở [đặc tả liên miền](../../../.
 
 ## Dữ liệu mỗi người được thấy
 
-Quyền thuộc từng trường; hai trường Đang theo dõi dùng chung một thiết lập. `self` chỉ cấp cho chủ đã xác thực. Handle chuẩn là địa chỉ
+Các trường có quyền đọc giữ policy riêng; hai trường Đang theo dõi dùng chung một thiết lập. `self` chỉ cấp cho chủ đã xác thực. Handle chuẩn là địa chỉ
 của Profile đang hoạt động. Đổi bút danh không xoay địa chỉ.
 
 | Trường | Mặc định | Chủ chỉnh quyền | Quy tắc đọc |
 | --- | --- | --- | --- |
 | Bút danh | everyone | Không | Bắt buộc và luôn công khai. |
-| Avatar | everyone | Có | Chỉ trả phần công khai đã có. SOC-OPEN-04 bao gồm đường đọc ảnh nếu chọn upload. |
+| Ảnh đại diện preset (#748, contract đích) | Chưa chọn | Quyền đọc cố định | Chỉ phát ID preset đã lưu khi được phép hiển thị danh tính. Xem [chuyển tiếp](#chuyển-tiếp-avatar-preset-748) cho `policies.avatar` cũ. |
 | Bio | everyone | Có | Tùy chọn, người ngoài chỉ nhận giá trị khi được phép. |
 | Ngày sinh đầy đủ | self | Có, sau gate ngày sinh | Tùy chọn. Công khai cả ngày/tháng/năm cần xác nhận chủ động, gắn với đúng giá trị/trường ở phiên bản lưu (OPEN-01). |
 | Followers list | everyone | Có | Cạnh vào. Có thể phân trang dù count riêng. |
@@ -94,12 +94,10 @@ hoặc suy Mutual từ hai cạnh công khai. Server chỉ cấp Mutual trực t
   kể cả A→B→A tạo generation mới. Bỏ request, page chain, receipt UI, dữ liệu form và Back cache
   của phiên cũ. Khi biết vừa thu hồi, xóa dữ liệu hiển thị liên quan ở cả tab, refetch khi
   focus/Back. Đường đọc mới có thể tiết lộ field phải revalidate trước khi hiển thị từ cache.
-- Nếu chọn upload, cùng policy/lifecycle tại GET và HEAD cho URL cũ/mới, ảnh gốc, resize,
-  thumbnail, CDN và validator. Đổi sang self, thay ảnh hoặc xóa tài khoản làm mất quyền với
-  bytes cũ ở lần kiểm mới. URL đoán được, URL đã sao chép, redirect hoặc cache hit không được
-  bỏ qua policy. Không phát URL bền truy cập thẳng storage. Placeholder, kích thước, alt text,
-  response phụ và metadata cũng không báo ảnh riêng có tồn tại. Khi chưa bảo vệ được đường
-  phát bytes thì giữ upload tắt. [Owner media #298](https://github.com/loveoverflowcom/vink/issues/298)
+- Association hồ sơ → preset được cấp qua projection hiện hành, kiểm lifecycle và quyền
+  đọc nội dung trước validator. Bytes WebP của catalogue dùng URL immutable khi phát hành.
+  Hai loại cache có vòng đời riêng. [Chuyển tiếp preset](#chuyển-tiếp-avatar-preset-748).
+  Upload và quyền đọc media cá nhân thuộc phạm vi có điều kiện của [#298](https://github.com/loveoverflowcom/vink/issues/298).
 
 ## Trang tiếp, lỗi và đối soát
 
@@ -158,7 +156,7 @@ diễn giải thận trọng là `self`. Bản ghi legacy mixed chiếu thành `
 lần lưu hợp lệ sau đó chuẩn hóa cặp dưới cùng fence của Principal và CAS.
 Avatar, Bio và hai quyền Followers vẫn chỉ thu hẹp từ `everyone → self` độc lập;
 chiều ngược trả `422` khi SOC-OPEN-01 còn mở. Ngày sinh chỉ có policy `self`; body có giá trị
-ngày sinh bị từ chối. API chỉ giữ policy Avatar; phần ảnh phụ thuộc SOC-OPEN-04.
+ngày sinh bị từ chối. API hiện chỉ giữ policy Avatar, chưa có giá trị ảnh.
 
 **Item tác phẩm trên hồ sơ (#587).** Chỉ tác phẩm còn publication pointer của đúng chủ hồ sơ
 mới vào trang; set-private, rút hoặc ẩn bài gỡ pointer nên bài và trích đoạn biến mất cùng
@@ -191,6 +189,44 @@ cùng snapshot với item; bản thân tác phẩm, revision và comment ID gi�
 vẽ nhãn an toàn. Client cũ kiểm schema Discussion nghiêm ngặt từ chối payload mới. Web mới
 đọc dữ liệu legacy dưới dạng chữ, và bỏ liên kết khi biến thể hoặc href chưa được xác nhận.
 Reader thay thế theo O-17 tiếp tục dùng nhãn đã lọc.
+
+## Chuyển tiếp avatar preset #748
+
+Hợp đồng đích của [SOC-AVATAR-01](../../../../../docs/domains/social-graph/README.md#soc-avatar-01).
+Các route và fixture ở phần #292/#293 mô tả wire hiện hành. Baseline
+[`7b67df13`](https://github.com/loveoverflowcom/vink/commit/7b67df1330a9b21db5eb1bcc2d2facea3cfb890f)
+ở App chỉ lưu một khóa policy avatar. [Migration](../../../migrations/20261125000000_profile_fields.sql)
+buộc đối tượng JSONB có đúng tám khóa, `avatar` nhận `everyone` hoặc `self`. [App DTO](../../../src/application/profile.rs)
+và [Web DTO](../../../../../apps/vink-web/src/contract/profile.rs) đọc/ghi shape đầy đủ.
+[Writer CAS](../../../src/persistence/profile.rs) ghi cả đối tượng policies trong cùng giao dịch.
+Profile và attribution hiện chỉ chiếu danh tính/giá trị hiện có, không có cột ID ảnh,
+URL ảnh, bytes hay đường upload để chuyển tiếp. Hai giá trị policy đều đi vào fallback.
+
+| Tình huống | Kết quả cần giữ khi chuyển tiếp |
+| --- | --- |
+| Hồ sơ cũ `everyone` | Chưa chọn preset. Giữ fallback. Mặc định cũ chỉ mô tả policy, không tạo liên kết tới ảnh. |
+| Hồ sơ cũ `self` | Chưa chọn preset. Giữ fallback. Giữ dấu hiệu riêng để chính chủ thấy thông báo preset sẽ công khai trước lần đầu chủ động chọn và lưu. Guest, người khác và cache công khai nhận cùng biểu diễn như hồ sơ chưa chọn. |
+| Hồ sơ mới hoặc chưa từng chọn | Chưa chọn preset. Giữ fallback; đăng ký và thao tác trên trường khác không chọn ảnh. |
+| PUT cũ thiếu ý định avatar preset | Giữ ID preset và trạng thái thông báo. Client cũ phải tiếp tục nhận `policies.avatar` và gửi đủ tám khóa. Ví dụ chính chủ phiên hiện hành đọc hồ sơ legacy `self`, rồi gửi PUT chỉ sửa Bio với version đúng và policy như đã đọc. Bio đổi qua CAS, preset và dấu hiệu `self` giữ nguyên. Khóa legacy không điều khiển quyền của preset. |
+| Chủ chọn ID hợp lệ và bấm Lưu ảnh | Ghi riêng ý định đặt ảnh dưới fence và version của Profile. Preview, Hủy, và lần lưu thất bại không thay đổi giá trị. Với legacy `self`, chỉ sau commit đặt preset đầu tiên thì mới kết thúc thông báo. Quyền đọc preset đã lưu đến từ lifecycle và danh tính hiện hành. |
+| Chủ bỏ lựa chọn rồi bấm Lưu ảnh | Ý định xóa tường minh đưa ID về trạng thái chưa chọn và giao diện về fallback. Phân biệt với payload cũ không gửi ý định. Xóa ảnh không khôi phục trạng thái phải báo lại thông tin đã được trình trước lần lưu đầu. |
+| Phiên cũ, đổi tài khoản hoặc version cũ | Hợp đồng phiên, Origin, principal và CAS tiếp tục áp dụng. Hết quyền thì từ chối. Version cũ thì báo xung đột, đọc lại trước lần gửi mới. Đổi generation bỏ preview, ACK và read của phiên cũ. Mất ACK đối soát kết quả cùng scope trước khi retry. |
+| Danh tính neutral/unavailable/ẩn danh hoặc đã xóa | Chỉ dùng biểu diễn hiện có cho biến thể đó. Không cấp ID preset, URL hay dấu hiệu từng có ảnh. Đã xóa giữ nhãn “Tài khoản đã xóa” nếu ngữ cảnh còn được phép đọc. |
+| Mẫu retired | Chặn lượt chọn mới. Hồ sơ đã lưu ID vẫn resolve khi bytes còn phát hành. |
+| Mẫu bị gỡ bắt buộc hoặc ID không resolve | Dùng fallback; không phát URL cũ qua projection mới, không tự chuyển sang một ID khác, không tái cấp ID đã dùng. |
+
+Chỉ tháo control quyền avatar ở Web theo #762. Việc thay shape wire hay constraint DB là
+một bài tương thích riêng ở #761; không suy ra từ việc tháo control. Migration bổ sung lựa chọn
+nullable, không backfill mẫu từ policy hay công khai ảnh cũ. #761 chọn biểu diễn wire cho ba ý
+định giữ / đặt / bỏ, và cách đối soát receipt, trên owner Profile hiện có. Trước tích hợp,
+kiểm client cũ với server mới và client mới với server cũ: PUT Bio cũ giữ preset, và Web chỉ
+mở picker khi server hỗ trợ. Preview và dữ liệu riêng giữ đúng phiên. Không gửi field ý định
+mới vào reader/writer cũ vốn từ chối field lạ.
+
+PostgreSQL chỉ lưu ID logic hiện hành cho lựa chọn ảnh. Catalogue giữ ID bền, cả ID đã nghỉ
+hoặc bị gỡ. Đổi bytes cùng căn tính tạo URL mới; một căn tính khác dùng ID mới. Local và
+Cloudflare Pages dùng cùng bytes WebP và đường dẫn ứng dụng trung lập. Thêm mẫu giữ nguyên URL
+các mẫu khác. Xem [owner kiểm chứng theo lát](../../../../../docs/domains/social-graph/implementation.md#avatar-preset-748).
 
 ## Theo dõi tác giả và danh sách quan hệ #294
 

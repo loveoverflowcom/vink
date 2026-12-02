@@ -60,6 +60,10 @@ signoff. [LayoutSpec delta](../domains/social-graph/author-address-design.md).
 [VDR-SOCIAL-GRAPH@r3](proposals/social-graph/VDR-SOCIAL-GRAPH.r3.toml) ghi delta
 [#714](https://github.com/loveoverflowcom/vink/issues/714) về hồ sơ phương án B, quyền Đang theo
 dõi dùng chung và nút Theo dõi cho khách. Revision r3 đang `PENDING`.
+[VDR-SOCIAL-GRAPH@r4](proposals/social-graph/VDR-SOCIAL-GRAPH.r4.toml) ghi delta preset công khai
+của [#748](https://github.com/loveoverflowcom/vink/issues/748) trong cùng miền. r4 là head
+`PENDING`, chưa có revision hiệu lực của ID này. Quyết định sản phẩm trong issue và phê duyệt
+Pilot B r1 có phạm vi riêng. Xem [đặc tả Profile](../domains/social-graph/README.md#soc-avatar-01).
 
 ## Thông báo (Notifications v1)
 

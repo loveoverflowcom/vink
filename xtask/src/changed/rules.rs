@@ -251,6 +251,7 @@ pub const BROWSER_MODULES: &[(&str, &[Scenario], &[&str])] = {
     use Scenario as S;
     &[
         // standaloneDiscussionReply calls captureRequest directly. Other uses map via importers.
+        ("apps/vink-preview/leptos/e2e/taxonomy-playground.mjs", &[S::TaxonomyPlayground], &[]),
         ("apps/vink-web/e2e/auth-browser-network.mjs", &[S::Standalone], &[]),
         ("apps/vink-web/e2e/auth-password-smoke.mjs", &[S::Auth, S::Password, S::Standalone, S::AccountDeletion], &[]),
         ("apps/vink-web/e2e/auth-smoke.mjs", &[S::Auth], &[]),
@@ -329,6 +330,7 @@ const WEB_SQL_FIXTURES: [(&str, &[Scenario]); 3] = [
         "apps/vink-web/e2e/fixtures/discovery-publications.sql",
         &[
             Scenario::Discovery,
+            Scenario::TaxonomyPlayground,
             Scenario::PerfBaseline,
             Scenario::ReturnPosition,
         ],

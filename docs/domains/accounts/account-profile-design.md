@@ -17,6 +17,10 @@ dùng dữ liệu minh họa. Product dùng token Vink và dữ liệu của phi
 | R3 Quyền riêng tư | Năm điều khiển: Avatar, Bio, hai quyền Người theo dõi và một thiết lập Đang theo dõi cho cả số và danh sách ([#714](https://github.com/loveoverflowcom/vink/issues/714)). Đang theo dõi mặc định Chỉ mình tôi, yêu cầu xác nhận khi chuyển cả hai chiều và hiển thị trạng thái đã lưu trong lúc chờ. Label và giá trị xếp lại khi thiếu chỗ. Quyền đã khóa có lý do. Khi chọn thu hẹp quyền, hàng hiện tên trường, hệ quả, Hủy và nút xác nhận. Chỉ xác nhận mới bắt đầu lưu. |
 | R4 Chốt từng trường (#609, DESIGN_PROPOSED) | Bút danh chốt khi rời ô hoặc Enter. Giới thiệu chốt khi rời ô hoặc Ctrl/Cmd+Enter. Escape khôi phục phần chưa chốt. Mỗi trường hiện chờ, đối chiếu, lỗi hoặc xung đột tại chỗ. Bỏ footer Lưu của R5 ban đầu. |
 
+R2–R3 mô tả Web trước Avatar System. Khi triển khai [#762](https://github.com/loveoverflowcom/vink/issues/762),
+dùng [delta preset](../social-graph/social-profile-design.md#edit-profile) cho vùng ảnh,
+Lưu ảnh và hàng quyền avatar. R4 tiếp tục điều khiển các trường còn lại.
+
 Back là link nội bộ với focus return của Product. Nháp được khôi phục trong cùng phiên.
 Dialog Handle giữ focus, quota và cảnh báo tại quyết định. Chrome hỗ trợ picker có icon và dấu
 chọn, theo thao tác bàn phím, Escape và light dismiss của trình duyệt. Trình duyệt thiếu

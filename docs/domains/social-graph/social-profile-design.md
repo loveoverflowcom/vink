@@ -15,6 +15,11 @@ SSR/hydration và responsive. Hồ sơ, Handle, Follow và Following Feed ở m�
 | [Bàn giao #288](implementation.md), [registry Social](../../decisions/README.md#social-graph), [thảo luận public/own](../../decisions/decision-dev-20261112.toml), [vòng đời đọc Web](../../decisions/proposals/platform/VDR-WEB-READ-LIFECYCLE.r1.toml) | Đối chiếu tại `develop@8c7afc946ae2b8769209808425237ed9996356d7`. `VDR-SOCIAL-GRAPH@r1`, `VDR-SOCIAL-CONTRACT@r1` và `VDR-WEB-READ-LIFECYCLE@r1` là `PENDING`. `DISC-WEB-CHOICE-01@r1` là tham chiếu `DESIGN_PROPOSED` cho tách dữ liệu public/own. |
 | [Lavender và typography](../../design-system/README.md), [token](../../../packages/ui-system/shared/tokens.json), [shell UIS-04](../../../packages/ui-system/shared/navigation.md), [trạng thái UIS-03](../../design-system/state-and-feedback.md), [Quay lại Khám phá #236](../discovery/return-position-design.md) | Dùng nền thiết kế và chỗ phục hồi focus/anchor hiện có. [Shell Web](../../../apps/vink-web/src/shell.rs) đang mở panel Giao diện từ chân rail. [Tôi](../../../apps/vink-web/src/pages/me.rs) đã có AccountPanel và Giao diện. [Khám phá](../../../apps/vink-web/src/pages/discovery.rs) đang dùng logo dạng link. Bảng dưới ghi đích thiết kế cho các vùng này. |
 
+Delta avatar ngày 02/12/2026 thuộc [#748](https://github.com/loveoverflowcom/vink/issues/748).
+Các mục [Chỉnh hồ sơ](#edit-profile) và [Quyền theo trường](#privacy) ghi hành vi đích.
+Cây vùng r2 dưới đây giữ mốc thiết kế gốc. Picker chi tiết thuộc LayoutSpec Pilot B r1
+và được đưa vào repo trong #762.
+
 ## Cây vùng và thứ tự đọc
 
 Các ID dưới đây là mốc bàn giao. Thứ tự bên trong mỗi vùng đồng thời là thứ tự đọc DOM.
@@ -177,8 +182,13 @@ Mỗi vùng dùng sizing, theme, thứ tự focus, overlay và các trạng thá
   version; khách và người khác chỉ có lối được cấp ở bảng quyền. Focus H1 khi mở.
   Back về trigger Chỉnh hồ sơ của màn nguồn hoặc H1 Tôi khi vào trực tiếp. Giữ Tôi
   active và nháp trong cùng phiên.
-- **Nội dung và hành động.** Bút danh → Avatar và quyền → Bio và quyền → ngày sinh
-  khi đủ gate → quyền list/count → lối vào tác vụ Handle → Lưu và trạng thái.
+- **Nội dung và hành động.** Bút danh → ảnh đại diện → Bio và quyền → ngày sinh khi đủ
+  gate → quyền list/count → lối vào tác vụ Handle. Dùng luồng
+  [lưu riêng từng trường](../accounts/account-profile-design.md#layoutspec).
+  Với preset, chỉ **Lưu ảnh** ghi lựa chọn đã xem trước, kể cả lựa chọn bỏ ảnh. Hủy giữ
+  ảnh đang dùng. Chủ từng đặt `self` thấy thông tin preset công khai trước lần đầu chủ
+  động chọn và lưu. Nội dung và bố cục picker dùng [bàn giao Pilot B r1](https://docs.google.com/document/d/1xNyad5SmIogfv-zQzgmRmPkSLGvEAVJKS4IuqvTzm_Q/edit)
+  cho [#762](https://github.com/loveoverflowcom/vink/issues/762).
   Dữ liệu đang tải có status trong form; lỗi đọc có Thử lại. Trường có nhãn và lỗi gắn
   với input. Lỗi validate đưa focus về trường lỗi đầu, giữ Unicode và những lựa chọn khác.
   Lỗi mạng giữ chữ. Khi hai tab xung đột, hiện bản hiện hành cạnh bản nháp đúng phiên để so,
@@ -213,10 +223,11 @@ Mỗi vùng dùng sizing, theme, thứ tự focus, overlay và các trạng thá
 
 ### 4. Quyền theo trường · `#privacy`
 
-| Trường | Mặc định theo r1 | Điều khiển của chính chủ |
+| Trường | Mặc định | Điều khiển của chính chủ |
 | --- | --- | --- |
 | Bút danh | `everyone` | Luôn công khai, hiển thị thông tin quyền ở cạnh trường. |
-| Avatar, Bio | `everyone` cho từng trường | Mỗi giá trị có lựa chọn riêng. Cách nhập Avatar theo `SOC-OPEN-04`. |
+| Ảnh đại diện preset (#748) | Chưa chọn, dùng fallback | Chọn, đổi hoặc bỏ ảnh trong Chỉnh hồ sơ. Preset đã lưu là công khai. Dòng thông tin quyền chỉ đọc theo r1. |
+| Bio | `everyone` | Giữ điều khiển riêng. |
 | Ngày sinh đầy đủ | `self` khi được phép thu thập | `USER-01@r1 DEFERRED` là revision có hiệu lực. Chỉ hiện trường thu thập sau khi ngoại lệ `USER-01@r2` có hiệu lực. Khi đó công khai cả ngày/tháng/năm cần xác nhận chủ động gắn đúng giá trị và version. |
 | Danh sách và số Người theo dõi | `everyone` cho từng mục | Hai điều khiển độc lập. |
 | Danh sách và số Đang theo dõi | `self` cho cả cặp | Một Select Đang theo dõi trong Quyền riêng tư, hai lựa chọn có biểu tượng khóa và quả địa cầu. Lời giải thích nêu cả số lượng và danh sách. Người có Đang theo dõi riêng tư vẫn có thể xuất hiện trong danh sách Người theo dõi công khai của người khác. |
@@ -229,9 +240,9 @@ Mỗi vùng dùng sizing, theme, thứ tự focus, overlay và các trạng thá
   vẫn khác dữ liệu đã lưu. ACK đổi quyền cập nhật own state và revalidate biểu diễn
   công khai liên quan. Lỗi/xung đột giữ lựa chọn của đúng phiên. Khách và người khác
   nhận cùng biểu diễn cho giá trị private và chưa điền.
-- **Owner UI.** Dùng Select, Dialog và InlineNotice. Cần điều khiển riêng cho từng
-  quyền và copy tiết lộ theo field. Nếu có ảnh tải lên, bytes và biến thể cũng theo
-  quyền hiện thời, bao gồm URL/validator cũ; #298 sở hữu đường phát ảnh.
+- **Owner UI.** Dùng Select, Dialog và InlineNotice cho các quyền còn chỉnh được.
+  Bỏ điều khiển quyền avatar khi triển khai picker #762. Khóa tương thích trong wire và
+  PostgreSQL theo [hợp đồng chuyển tiếp](../../../services/vink-app/contracts/http/v1/social-graph.md#chuyển-tiếp-avatar-preset-748).
 
 <a name="follow"></a>
 
@@ -388,7 +399,7 @@ vùng đã nêu. Các gate chỉ giữ phần phụ thuộc tương ứng.
 | `SOC-OPEN-01` · mở | A dùng chung dialog cho từng trường, ghi giá trị sắp lộ. B xác nhận cả lần lưu, liệt kê chính xác từng trường đã chọn công khai. Cả hai yêu cầu xác nhận chủ động với ngày sinh khi đủ gate. | `#privacy`: luồng self→everyone. |
 | `SOC-OPEN-02` · đã chốt A tại #290 r2 | A hoàn tất khi xác nhận thành công cả giữ gợi ý và nhập tên mới. B từng đề xuất đợi tên tự nhập được lưu mới hoàn tất. B là lịch sử; số lượt sau setup vẫn là 2. | `#handle`: triển khai/test cả giữ và đổi. |
 | `SOC-OPEN-03` · mở | A alias đã nghỉ vĩnh viễn không trở lại current. B chỉ chính Principal có thể dùng lại, tốn một lượt đổi thường sau setup. | `#handle`: giữ reclaim chưa mở; resolve alias và cấm tái cấp khác chủ áp trong cả hai. |
-| `SOC-OPEN-04` · mở | A Avatar chữ, điều chỉnh nghiệm thu media theo phạm vi v1 nếu được chọn. B upload kèm thay/xóa, ảnh gốc, biến thể và phục vụ bytes có kiểm quyền. | `#profile`/`#privacy`: chờ quyết định phạm vi Avatar; upload chỉ mở sau khi #298 kiểm được quyền. |
+| `SOC-OPEN-04` · đã chốt tại #748 | Preset công khai, tự nguyện. Chữ theo bút danh và biểu tượng trung tính tiếp tục làm fallback. | `#profile`/`#edit-profile`/`#privacy`: thực thi picker theo #762. Upload vẫn ngoài phạm vi. |
 | `SOC-OPEN-05` · đã chọn A ở #295 | A exact Handle, tìm bút danh/Handle hiện hành; alias chỉ resolve URL. B tìm thêm alias về cùng Principal, ghi rõ quan hệ lịch sử. Cân nhắc mode tác giả riêng (query/Back riêng) hoặc nhóm tác giả cùng truy vấn (anchor độc lập cho nhóm). Cùng thử người trùng tên và chưa có bài để so hai cách. | `#author-search`: khớp alias và cấu trúc kết quả. |
 | `SOC-OPEN-06` · đã chọn A ở #295 | A giữ tập/thứ tự gợi ý công khai, CTA theo viewer. B sau rank lọc chính mình/đã Follow bằng dữ liệu được viewer phép đọc. Candidate/score và DTO công khai bất biến khi đổi cạnh riêng. | `#author-search`: biến thể B/CTA theo viewer cần #294. |
 
@@ -401,6 +412,7 @@ trước khi triển khai. Scope, dependency và thứ tự gộp ở [bàn giao
 | Vùng | Issue nhận bàn giao | Bằng chứng cần lấy |
 | --- | --- | --- |
 | `#profile`, `#edit-profile`, `#privacy` | [#292](https://github.com/loveoverflowcom/vink/issues/292); author ref tại [#293](https://github.com/loveoverflowcom/vink/issues/293); ảnh có điều kiện tại [#298](https://github.com/loveoverflowcom/vink/issues/298) | HTTP/SSR/no-JS và hydration cùng footprint hidden/absent; public/own hai phiên, revoke trước validator; fixture tên Việt trùng, chưa có bài, card/Reader/root/reply/context đúng ref. Browser 320 px/200%, focus, keyboard inset, conflict, A→B→A; thử bytes cũ nếu có upload. |
+| [`#edit-profile`](#edit-profile), [`#privacy`](#privacy) · avatar preset | [#762](https://github.com/loveoverflowcom/vink/issues/762) sau #761 | Đối chiếu LayoutSpec Pilot B r1, thông báo legacy self, lưu riêng trường, fallback và kiểm browser/API/PG theo [bàn giao #748](implementation.md#avatar-preset-748). |
 | [`#handle`](#handle), [`#profile-unavailable`](#profile-unavailable) | [#290 · preview Handle r2 đã duyệt](https://github.com/loveoverflowcom/vink/issues/290) | Dùng preview r2 của #290 cho giao diện Handle. Kiểm setup giữ hoặc sửa, quota, mất ACK và hai tab. Kiểm SSR/no-JS cho hồ sơ tối thiểu, GET/HEAD và Back qua hai lần đổi, query/fragment và tombstone ở resolver. |
 | [`#profile-unavailable`](#profile-unavailable) | [#297](https://github.com/loveoverflowcom/vink/issues/297) | Với `SOC-DEP-01`, kiểm xóa liên miền sau khi browser đã mở alias, các URL cũ dừng ở trang thay thế và attribution của root/reply/context dùng nhãn đã xóa. |
 | `#follow`, `#relationship-list` | [#294](https://github.com/loveoverflowcom/vink/issues/294), policy field từ [#292](https://github.com/loveoverflowcom/vink/issues/292) | Browser pending và mất ACK → Unfollow → ACK cũ; Mutual hai đầu/khách/người thứ ba, list có quyền/count ẩn và ngược lại, pagination đổi quyền. Race/receipt/count cần PG/HTTP theo #294. |

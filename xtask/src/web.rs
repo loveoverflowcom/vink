@@ -364,6 +364,7 @@ enum IdentityPhase {
     Reputation,
     /// PUB-AUTHOR-WEB-01: the author's whole publication path with a second, granted moderator.
     EvaluatorMessage,
+    TaxonomyPlayground,
     PublicationAuthor,
     Collections,
 }
@@ -495,6 +496,10 @@ fn auth_web(
         )?;
     }
     let mut app = server.with_identity(free_port()?, &socket, uid);
+    if matches!(phase, IdentityPhase::TaxonomyPlayground) {
+        app.env
+            .push(("VINK_TAXONOMY_PLAYGROUND".into(), "enabled".into()));
+    }
     if matches!(phase, IdentityPhase::EvaluatorMessage) {
         app.env.extend([
             (
@@ -644,6 +649,34 @@ fn auth_web(
                     .clone(),
             )],
         ),
+        IdentityPhase::TaxonomyPlayground => {
+            let mut settings = app.env.clone();
+            settings.retain(|(k, _)| {
+                matches!(
+                    k.as_str(),
+                    "DATABASE_URL"
+                        | "VINK_PROFILE"
+                        | "VINK_PUBLIC_ORIGIN"
+                        | "VINK_TAXONOMY_PLAYGROUND"
+                )
+            });
+            settings.push((
+                "VINK_E2E_WORKER_BIN".into(),
+                app.binary(root, "vink-worker").display().to_string(),
+            ));
+            settings.push((
+                "VINK_E2E_APP_BIN".into(),
+                app.binary(root, "vink-app").display().to_string(),
+            ));
+            smoke_with_env(
+                root,
+                &["--phase", "taxonomy-playground", "--outbox", &outbox],
+                chrome,
+                &origin,
+                state,
+                &settings,
+            )
+        }
         IdentityPhase::EvaluatorMessage => evaluator_message::run(
             root, &app, admin_url, chrome, state, &outbox, &origin, &sock_dir,
         ),
@@ -714,15 +747,17 @@ fn publication_author(
     state: &Path,
     phase: IdentityPhase,
 ) -> Result<(), String> {
-    let drop = format!("DROP DATABASE IF EXISTS {PUBLICATION_DATABASE} WITH (FORCE)");
+    let database = if matches!(phase, IdentityPhase::TaxonomyPlayground) {
+        "vink_taxonomy_scratch_web"
+    } else {
+        PUBLICATION_DATABASE
+    };
+    let drop = format!("DROP DATABASE IF EXISTS {database} WITH (FORCE)");
     let _ = crate::identity::sql(admin_url, &drop);
-    crate::identity::sql(
-        admin_url,
-        &format!("CREATE DATABASE {PUBLICATION_DATABASE}"),
-    )
-    .map_err(|e| format!("publication scratch database: {e}"))?;
+    crate::identity::sql(admin_url, &format!("CREATE DATABASE {database}"))
+        .map_err(|e| format!("publication scratch database: {e}"))?;
     let result = (|| {
-        let own = server.with_database(PUBLICATION_DATABASE)?;
+        let own = server.with_database(database)?;
         prepare_app(root, &own, true)?;
         seed_tag_catalog(root, &own)?;
         if matches!(phase, IdentityPhase::EvaluatorMessage) {
@@ -1009,10 +1044,14 @@ pub fn verify_selected(report: &mut Report, env: &Env, plan: &Plan) -> bool {
                             _ => IdentityPhase::PasswordAuth,
                         },
                     ),
-                    Scenario::Publication | Scenario::EvaluatorMessage | Scenario::Collections => {
+                    Scenario::Publication
+                    | Scenario::EvaluatorMessage
+                    | Scenario::TaxonomyPlayground
+                    | Scenario::Collections => {
                         let phase = match scenario {
                             Scenario::Publication => IdentityPhase::PublicationAuthor,
                             Scenario::Collections => IdentityPhase::Collections,
+                            Scenario::TaxonomyPlayground => IdentityPhase::TaxonomyPlayground,
                             _ => IdentityPhase::EvaluatorMessage,
                         };
                         publication_author(&root, &server, &url, &chrome, &state, phase)

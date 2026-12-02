@@ -21,6 +21,7 @@ mod reputation;
 mod saved_works;
 #[cfg(feature = "legacy-ssr")]
 mod ssr;
+mod taxonomy_playground;
 mod work_views;
 
 use std::net::SocketAddr;
@@ -110,6 +111,7 @@ pub struct AppState {
     /// verification of existing sessions never depend on it.
     pub sign_in_enabled: bool,
     recovery_fixture: bool,
+    taxonomy_playground: bool,
     pub following_feed_enabled: bool,
     pub reputation_reads: bool,
     /// Rate limits of the sign-in routes; by default the App database.
@@ -168,6 +170,7 @@ impl AppState {
             sign_in: None,
             sign_in_enabled: true,
             recovery_fixture: false,
+            taxonomy_playground: false,
             following_feed_enabled: true,
             reputation_reads: false,
             trusted_proxies: Arc::default(),
@@ -249,6 +252,15 @@ impl AppState {
         self
     }
 
+    pub fn with_taxonomy_playground(
+        mut self,
+        config: &crate::config::Config,
+        enabled: Option<&str>,
+    ) -> Self {
+        self.taxonomy_playground = config.taxonomy_playground(enabled);
+        self
+    }
+
     pub fn with_readiness_pool(mut self, pool: sqlx::PgPool) -> Self {
         self.readiness_pool = Some(pool);
         self
@@ -318,7 +330,32 @@ impl FromRequestParts<AppState> for PrivateSession {
 
 /// Public API and health use exactly the same handlers and authorization in both modes.
 fn routes(state: &AppState) -> Router<AppState> {
+    let playground = if state.taxonomy_playground {
+        {
+            use tower_http::services::{ServeDir, ServeFile};
+            let root = Path::new("target/ui-preview/leptos");
+            Router::new()
+                .route(
+                    "/taxonomy-playground/",
+                    axum::routing::get(async || {
+                        axum::response::Html(include_str!("taxonomy_playground.html"))
+                    }),
+                )
+                .route_service(
+                    "/taxonomy-playground/vink-preview.css",
+                    ServeFile::new(root.join("vink-preview.css")),
+                )
+                .nest_service("/taxonomy-playground/pkg", ServeDir::new(root.join("pkg")))
+                .nest_service(
+                    "/taxonomy-playground/fonts",
+                    ServeDir::new(root.join("fonts")),
+                )
+        }
+    } else {
+        Router::new()
+    };
     Router::new()
+        .merge(playground)
         .merge(health::routes())
         .nest("/api/v1", api::routes(state.clone()))
 }

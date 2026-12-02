@@ -3547,6 +3547,7 @@ dependencies = [
  "console_error_panic_hook",
  "js-sys",
  "leptos",
+ "serde",
  "serde_json",
  "unicode-normalization",
  "vink-expressions",

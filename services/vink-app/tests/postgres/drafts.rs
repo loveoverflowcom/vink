@@ -420,29 +420,9 @@ async fn draft_keys_match_web_oracle_and_backfill_or_change_atomically(pool: PgP
 
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
 async fn draft_query_and_cursor_do_not_enter_debug_request_traces(pool: PgPool) {
-    use std::io::Write;
-    use std::sync::Mutex;
     use tracing::instrument::WithSubscriber;
-    #[derive(Clone)]
-    struct Buffer(Arc<Mutex<Vec<u8>>>);
-    impl Write for Buffer {
-        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-            self.0.lock().unwrap().extend_from_slice(bytes);
-            Ok(bytes.len())
-        }
-        fn flush(&mut self) -> std::io::Result<()> {
-            Ok(())
-        }
-    }
     let app = app(&pool).await;
-    let buffer = Buffer(Arc::new(Mutex::new(Vec::new())));
-    let writer = buffer.clone();
-    let subscriber = tracing_subscriber::fmt()
-        .with_ansi(false)
-        .without_time()
-        .with_max_level(tracing::Level::TRACE)
-        .with_writer(move || writer.clone())
-        .finish();
+    let (buffer, subscriber) = super::test_trace();
     let _ = call(
         &app,
         "GET",
@@ -453,7 +433,7 @@ async fn draft_query_and_cursor_do_not_enter_debug_request_traces(pool: PgPool) 
     )
     .with_subscriber(subscriber)
     .await;
-    let logs = String::from_utf8(buffer.0.lock().unwrap().clone()).unwrap();
+    let logs = String::from_utf8(buffer.lock().unwrap().clone()).unwrap();
     assert!(
         logs.contains("/api/v1/drafts"),
         "trace was actually captured"

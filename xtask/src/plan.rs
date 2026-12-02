@@ -252,6 +252,7 @@ pub enum Scenario {
     Publication,
     Collections,
     EvaluatorMessage,
+    TaxonomyPlayground,
     Notifications,
     PerfBaseline,
     ReturnPosition,
@@ -280,9 +281,10 @@ impl Scenario {
         Self::Publication,
         Self::Notifications,
     ];
-    const OPT_IN: [Self; 7] = [
+    const OPT_IN: [Self; 8] = [
         Self::Reputation,
         Self::EvaluatorMessage,
+        Self::TaxonomyPlayground,
         Self::PerfBaseline,
         Self::ReturnPosition,
         Self::Standalone,
@@ -334,6 +336,7 @@ impl Scenario {
             Self::AuthorSearch => "author-search",
             Self::Reputation => "reputation",
             Self::EvaluatorMessage => "evaluator-message",
+            Self::TaxonomyPlayground => "taxonomy-playground",
             Self::Publication => "publication",
             Self::Collections => "collections",
             Self::Notifications => "notifications",
@@ -357,6 +360,7 @@ impl Scenario {
                 | Self::AuthorSearch
                 | Self::Reputation
                 | Self::EvaluatorMessage
+                | Self::TaxonomyPlayground
                 | Self::Publication
                 | Self::Collections
                 | Self::Standalone
@@ -440,6 +444,9 @@ impl Scenario {
             }
             Self::Password | Self::AccountDeletion | Self::AuthorSearch => {
                 "separate fresh App and real Identity scratch; native credentials and local mail outbox"
+            }
+            Self::TaxonomyPlayground => {
+                "Leptos Preview, real App/Identity, taxonomy worker and isolated PostgreSQL grant"
             }
             Self::EvaluatorMessage => {
                 "authenticated Product Web, evaluation and relay worker, real Notifications database and gateway"
@@ -559,6 +566,11 @@ impl Plan {
             plan.services.push(S::App);
             if plan.scenarios.contains(&Scenario::Reputation) {
                 plan.artifacts.push(A::Worker);
+                plan.services.push(S::Worker);
+                plan.tools.push(P::Psql);
+            }
+            if plan.scenarios.contains(&Scenario::TaxonomyPlayground) {
+                plan.artifacts.extend([A::Worker, A::Preview]);
                 plan.services.push(S::Worker);
                 plan.tools.push(P::Psql);
             }
@@ -776,7 +788,12 @@ mod tests {
             assert_eq!(p.artifacts.contains(&Artifact::Identity), s.identity());
             assert_eq!(
                 p.artifacts.contains(&Artifact::Worker),
-                s == Scenario::EvaluatorMessage
+                matches!(
+                    s,
+                    Scenario::EvaluatorMessage
+                        | Scenario::TaxonomyPlayground
+                        | Scenario::Reputation
+                )
             );
             assert_eq!(
                 p.artifacts.contains(&Artifact::Notifications),
