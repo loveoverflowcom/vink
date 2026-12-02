@@ -1,0 +1,510 @@
+{
+  "release": 1,
+  "sources": {
+    "pilot-b-r1": {
+      "kind": "pilot-approved",
+      "reference": "https://drive.google.com/file/d/180y1zVoy7S8s090LzARluayK1b839J0j/view",
+      "author": "Claude (Anthropic) · SVG thủ tục theo brief Vink #748",
+      "rights": "Pilot B r1 được chủ sản phẩm duyệt ngày 02/12/2026 theo #760.",
+      "sha256": "f4f717e3bad886502c1ba6136bd0d78794a46896f1a583ba2f488b3714d7a60d"
+    }
+  },
+  "avatars": [
+    {
+      "id": "literary-fountain-nib",
+      "artwork_key": "pilot-b-literary-fountain-nib",
+      "name": "Ngòi bút",
+      "accessible_name": "Ngòi bút",
+      "collection": "literary",
+      "selectable": true,
+      "retired": false,
+      "revision": 1,
+      "source": "pilot-b-r1",
+      "master": {
+        "reference": "https://drive.google.com/file/d/1fMRJElaAq8kKBO5sb4QOBohEcyR0g5OF/view",
+        "sha256": "17cee1e99c0c757bb69f45b830ca21eb987b1652a2ec3914a896d28f771b5656"
+      },
+      "variants": [
+        {
+          "width": 128,
+          "height": 128,
+          "file": "literary-fountain-nib.r1.128.webp",
+          "bytes": 1730,
+          "sha256": "f4a95917ede0996db3ab198e3ebe8007a9c7e8e403398f63aa948ee989ea8dde"
+        },
+        {
+          "width": 256,
+          "height": 256,
+          "file": "literary-fountain-nib.r1.256.webp",
+          "bytes": 4074,
+          "sha256": "73b0d623711ed717bbd982ee0b5061e626e52d030c5775700d8473af78e6945a"
+        }
+      ]
+    },
+    {
+      "id": "literary-sealed-letter",
+      "artwork_key": "pilot-b-literary-sealed-letter",
+      "name": "Thư dán xi",
+      "accessible_name": "Thư dán xi",
+      "collection": "literary",
+      "selectable": true,
+      "retired": false,
+      "revision": 1,
+      "source": "pilot-b-r1",
+      "master": {
+        "reference": "https://drive.google.com/file/d/1A6yyARa_Bo2lESlWlLPat_20CiRyfH4R/view",
+        "sha256": "119068ffacb02d43e0bd336fbbcc025b8a3fc221e4b1b0939da172e1f0e9df3a"
+      },
+      "variants": [
+        {
+          "width": 128,
+          "height": 128,
+          "file": "literary-sealed-letter.r1.128.webp",
+          "bytes": 1176,
+          "sha256": "b705c0fcb0060aa9776e73f72156ad8bb3b477b3a55c209fe1440c05b526785e"
+        },
+        {
+          "width": 256,
+          "height": 256,
+          "file": "literary-sealed-letter.r1.256.webp",
+          "bytes": 2720,
+          "sha256": "f2bc6abacf445b0a97f5eafdbc0977c727993c2c4c55e1a80928c7a3be6b64ba"
+        }
+      ]
+    },
+    {
+      "id": "everyday-coffee-phin",
+      "artwork_key": "pilot-b-everyday-coffee-phin",
+      "name": "Phin cà phê",
+      "accessible_name": "Phin cà phê",
+      "collection": "heritage",
+      "selectable": true,
+      "retired": false,
+      "revision": 1,
+      "source": "pilot-b-r1",
+      "master": {
+        "reference": "https://drive.google.com/file/d/1XpgeLAEHsso1AWhuMSdwB8wEBQjTMONA/view",
+        "sha256": "953c40e6778664bd0c0e927b3bccd988bf94f98ea4fd7e8e6170f599ea11aefb"
+      },
+      "variants": [
+        {
+          "width": 128,
+          "height": 128,
+          "file": "everyday-coffee-phin.r1.128.webp",
+          "bytes": 1292,
+          "sha256": "21befba9b4b1b1596b98bcd4d8c38103f4c038ee42d67de4e8ebddf0e37ea472"
+        },
+        {
+          "width": 256,
+          "height": 256,
+          "file": "everyday-coffee-phin.r1.256.webp",
+          "bytes": 3196,
+          "sha256": "442cff8d00c78865d61dbf9f62ef5f4bdd5c59b896231fac46244fc7e59c69ae"
+        }
+      ]
+    },
+    {
+      "id": "heritage-bamboo",
+      "artwork_key": "pilot-b-heritage-bamboo",
+      "name": "Đốt tre",
+      "accessible_name": "Đốt tre",
+      "collection": "heritage",
+      "selectable": true,
+      "retired": false,
+      "revision": 1,
+      "source": "pilot-b-r1",
+      "master": {
+        "reference": "https://drive.google.com/file/d/1loyl7oDHcrYMaWKdRGtDoPMlNBqWSzZf/view",
+        "sha256": "423b433b9ecdb36bfe02841ba28cdeb2b9f70a6c4791d78dcaf8baf20117ab73"
+      },
+      "variants": [
+        {
+          "width": 128,
+          "height": 128,
+          "file": "heritage-bamboo.r1.128.webp",
+          "bytes": 2032,
+          "sha256": "f9bff281758c5303b294941636c042f00c084ef7212407200903dd186983e160"
+        },
+        {
+          "width": 256,
+          "height": 256,
+          "file": "heritage-bamboo.r1.256.webp",
+          "bytes": 4810,
+          "sha256": "6e9f54eefb8079eb99ed0c6c028c8aca44e316e90007601efdba5e16de21a931"
+        }
+      ]
+    },
+    {
+      "id": "fauna-fox",
+      "artwork_key": "pilot-b-fauna-fox",
+      "name": "Cáo tinh nghịch",
+      "accessible_name": "Cáo tinh nghịch",
+      "collection": "fauna",
+      "selectable": true,
+      "retired": false,
+      "revision": 1,
+      "source": "pilot-b-r1",
+      "master": {
+        "reference": "https://drive.google.com/file/d/1SbxA7vo9QbjAfkZ4tBx_9SfZKnpCZuG5/view",
+        "sha256": "16c29424f315c20feae008b1d590092b37278a33427939dc25bb611db7f2ab99"
+      },
+      "variants": [
+        {
+          "width": 128,
+          "height": 128,
+          "file": "fauna-fox.r1.128.webp",
+          "bytes": 1480,
+          "sha256": "c6d6de126cef37745488271c5938f72f5b9fdf2a55ed21b7f87ca11fa5b873ef"
+        },
+        {
+          "width": 256,
+          "height": 256,
+          "file": "fauna-fox.r1.256.webp",
+          "bytes": 3320,
+          "sha256": "429c3891c32a3f24479b896220497dbbf9c804fdf6a3810b0032ac469c99dc8a"
+        }
+      ]
+    },
+    {
+      "id": "fauna-black-cat",
+      "artwork_key": "pilot-b-fauna-black-cat",
+      "name": "Mèo mun",
+      "accessible_name": "Mèo mun",
+      "collection": "fauna",
+      "selectable": true,
+      "retired": false,
+      "revision": 1,
+      "source": "pilot-b-r1",
+      "master": {
+        "reference": "https://drive.google.com/file/d/1aJWTrY3-LfpLmEl1lTTBESHetsPYkWxE/view",
+        "sha256": "591e8f3beabc8d89827286a70e0f0d5a9a506665ea448a0dbc6120f723fab93c"
+      },
+      "variants": [
+        {
+          "width": 128,
+          "height": 128,
+          "file": "fauna-black-cat.r1.128.webp",
+          "bytes": 1752,
+          "sha256": "d7a2c2b4252f082c4a4cd9d5f9163a961ced58cf8f1a21176d8f5e7e2916da5c"
+        },
+        {
+          "width": 256,
+          "height": 256,
+          "file": "fauna-black-cat.r1.256.webp",
+          "bytes": 4186,
+          "sha256": "fe949560d0220fb4d0d6d9b3707d0420b87d984bee91354665841d2e3f6fb39d"
+        }
+      ]
+    },
+    {
+      "id": "nature-crescent-moon",
+      "artwork_key": "pilot-b-nature-crescent-moon",
+      "name": "Trăng khuyết",
+      "accessible_name": "Trăng khuyết",
+      "collection": "solitude",
+      "selectable": true,
+      "retired": false,
+      "revision": 1,
+      "source": "pilot-b-r1",
+      "master": {
+        "reference": "https://drive.google.com/file/d/1qy5iXXbGNmewHsTXgvIu5FVsw6tdTj3b/view",
+        "sha256": "db3e39ffedffba984832538f4fd125c5b1456b4f04ee115edcd6a1b5030f6fc9"
+      },
+      "variants": [
+        {
+          "width": 128,
+          "height": 128,
+          "file": "nature-crescent-moon.r1.128.webp",
+          "bytes": 1332,
+          "sha256": "77329b0f44396b87b9ca386524f4514a6cf3c72e64865c3247721dde38108a8d"
+        },
+        {
+          "width": 256,
+          "height": 256,
+          "file": "nature-crescent-moon.r1.256.webp",
+          "bytes": 3140,
+          "sha256": "7b089cbd9c22cfe7b1de0f4a4bc6f7d88de2732dd99f17eaf71693bf1a38f561"
+        }
+      ]
+    },
+    {
+      "id": "nature-night-lamp",
+      "artwork_key": "pilot-b-nature-night-lamp",
+      "name": "Đèn khuya",
+      "accessible_name": "Đèn khuya",
+      "collection": "solitude",
+      "selectable": true,
+      "retired": false,
+      "revision": 1,
+      "source": "pilot-b-r1",
+      "master": {
+        "reference": "https://drive.google.com/file/d/1muKrS1Ks5wNIbivS7nutEqylcPfBJJfp/view",
+        "sha256": "cce71441d14c5b22f722ddbf36312ce3ff57ad8eea0431a8b762fdd07200be9c"
+      },
+      "variants": [
+        {
+          "width": 128,
+          "height": 128,
+          "file": "nature-night-lamp.r1.128.webp",
+          "bytes": 1438,
+          "sha256": "2354738614662216d950bb9ef3047d70de1daf7e62d97d052563e9d7f0d29d87"
+        },
+        {
+          "width": 256,
+          "height": 256,
+          "file": "nature-night-lamp.r1.256.webp",
+          "bytes": 3694,
+          "sha256": "edfd4b8a35dacbdf7c11b9cafe57fd41163849b14dabbcba8a27bb94f15e63d7"
+        }
+      ]
+    },
+    {
+      "id": "archetype-poet",
+      "artwork_key": "pilot-b-archetype-poet",
+      "name": "Thi sĩ",
+      "accessible_name": "Thi sĩ",
+      "collection": "archetype",
+      "selectable": true,
+      "retired": false,
+      "revision": 1,
+      "source": "pilot-b-r1",
+      "master": {
+        "reference": "https://drive.google.com/file/d/1NivvV8VDNtnfWQqQ1zn6oms8g2WmeqJI/view",
+        "sha256": "51fc3eed5bfb3cc334f5f16b97d9d96410ac8e48b72bfe52f91311d475a4085b"
+      },
+      "variants": [
+        {
+          "width": 128,
+          "height": 128,
+          "file": "archetype-poet.r1.128.webp",
+          "bytes": 1556,
+          "sha256": "d036666b05b4705999926677dd1260efb74ca47695197155724a72b011b1edeb"
+        },
+        {
+          "width": 256,
+          "height": 256,
+          "file": "archetype-poet.r1.256.webp",
+          "bytes": 3624,
+          "sha256": "85b6c6d50a935210ef458109662cbdf522053b6b877f02bf8b66729dd4a8ab92"
+        }
+      ]
+    },
+    {
+      "id": "archetype-wanderer",
+      "artwork_key": "pilot-b-archetype-wanderer",
+      "name": "Lữ khách",
+      "accessible_name": "Lữ khách",
+      "collection": "archetype",
+      "selectable": true,
+      "retired": false,
+      "revision": 1,
+      "source": "pilot-b-r1",
+      "master": {
+        "reference": "https://drive.google.com/file/d/1Yy5Lh8oEgtPqx6EvTrtKG8VlUP-FeT5t/view",
+        "sha256": "4a640ea879bbbfeed2ff6f17865953f32f75fa27d2f134ddf05b3634b074223f"
+      },
+      "variants": [
+        {
+          "width": 128,
+          "height": 128,
+          "file": "archetype-wanderer.r1.128.webp",
+          "bytes": 1346,
+          "sha256": "af619bd0eae1db753ac3124278d50bddba78632823942cece0d5c69cbac7afdb"
+        },
+        {
+          "width": 256,
+          "height": 256,
+          "file": "archetype-wanderer.r1.256.webp",
+          "bytes": 3216,
+          "sha256": "50f17cd3cf04388c6e957fbe78cc56ff41d514351e7c0fb3baa3156bf66894d1"
+        }
+      ]
+    },
+    {
+      "id": "werewolf-seer",
+      "artwork_key": "pilot-b-werewolf-seer",
+      "name": "Tiên tri",
+      "accessible_name": "Tiên tri",
+      "collection": "werewolf",
+      "selectable": true,
+      "retired": false,
+      "revision": 1,
+      "source": "pilot-b-r1",
+      "master": {
+        "reference": "https://drive.google.com/file/d/1-T_y8SxFRbpnVniOoD42cceffXmXHuaF/view",
+        "sha256": "b478c69812b6f818712f327e92d974c93dc613b96696f439f82130d54345ad7a"
+      },
+      "variants": [
+        {
+          "width": 128,
+          "height": 128,
+          "file": "werewolf-seer.r1.128.webp",
+          "bytes": 1190,
+          "sha256": "37e1333d913356c7d27948cdacfb4ff527319087152f619dc5136da521a6de32"
+        },
+        {
+          "width": 256,
+          "height": 256,
+          "file": "werewolf-seer.r1.256.webp",
+          "bytes": 2874,
+          "sha256": "3569fdc45071f316a43d21feecabecb30c72aecd306883aaa0ab6571e1e99858"
+        }
+      ]
+    },
+    {
+      "id": "werewolf-hunter",
+      "artwork_key": "pilot-b-werewolf-hunter",
+      "name": "Thợ săn",
+      "accessible_name": "Thợ săn",
+      "collection": "werewolf",
+      "selectable": true,
+      "retired": false,
+      "revision": 1,
+      "source": "pilot-b-r1",
+      "master": {
+        "reference": "https://drive.google.com/file/d/12eNbnER9lC8SZzv3sRupgsQBRgNxLCsN/view",
+        "sha256": "7f2b7da09e64422fc712b38cdb34f9fbee07e00f3349967165140f3a4965db5a"
+      },
+      "variants": [
+        {
+          "width": 128,
+          "height": 128,
+          "file": "werewolf-hunter.r1.128.webp",
+          "bytes": 1404,
+          "sha256": "6f37a62c3ada39b0ef14c6e4b206694fd97bed2a414935cab7f9da38b9a37c5a"
+        },
+        {
+          "width": 256,
+          "height": 256,
+          "file": "werewolf-hunter.r1.256.webp",
+          "bytes": 3292,
+          "sha256": "6e844a28410ef9c2416ce28353889c1bc1d0dde7b5552e14d65088a937ea59e2"
+        }
+      ]
+    },
+    {
+      "id": "cubism-muse",
+      "artwork_key": "pilot-b-cubism-muse",
+      "name": "Nàng thơ lập thể",
+      "accessible_name": "Nàng thơ lập thể",
+      "collection": "art",
+      "selectable": true,
+      "retired": false,
+      "revision": 1,
+      "source": "pilot-b-r1",
+      "master": {
+        "reference": "https://drive.google.com/file/d/1xfCrCGzURbkMGvETGwKmpLt7fOJFwwIC/view",
+        "sha256": "afba6425ce1e88d21d8aadb0ae3da8e39f9b6f47001a99f66b7a756da2cde685"
+      },
+      "variants": [
+        {
+          "width": 128,
+          "height": 128,
+          "file": "cubism-muse.r1.128.webp",
+          "bytes": 1624,
+          "sha256": "8efb46eff533d17f52a59a4a106c59ca1b35d1694cdc5d2c7a65c6dc275a74bf"
+        },
+        {
+          "width": 256,
+          "height": 256,
+          "file": "cubism-muse.r1.256.webp",
+          "bytes": 3686,
+          "sha256": "f26918a7aae484be008774581256e1721dbb1ed336830dbb7a6b905810481a40"
+        }
+      ]
+    },
+    {
+      "id": "surreal-sky-door",
+      "artwork_key": "pilot-b-surreal-sky-door",
+      "name": "Cánh cửa giữa trời",
+      "accessible_name": "Cánh cửa giữa trời",
+      "collection": "art",
+      "selectable": true,
+      "retired": false,
+      "revision": 1,
+      "source": "pilot-b-r1",
+      "master": {
+        "reference": "https://drive.google.com/file/d/1VjdJ2skkpHHtridYCOmGb33r5HoS2UR_/view",
+        "sha256": "261e51f9f82d48053dc152b0884b00fd239cd5ef696bea5c5bb62c35e5ebcc0a"
+      },
+      "variants": [
+        {
+          "width": 128,
+          "height": 128,
+          "file": "surreal-sky-door.r1.128.webp",
+          "bytes": 1450,
+          "sha256": "009142711347ed7d248d81b2f914bbdc3414bc3b3449e2bfc30b4a1ca9b3b595"
+        },
+        {
+          "width": 256,
+          "height": 256,
+          "file": "surreal-sky-door.r1.256.webp",
+          "bytes": 3386,
+          "sha256": "5ccfc7ce4adb0bd5e9ce778c0732da2201cb5d67f1d0aa5ebb139da3e76e251e"
+        }
+      ]
+    },
+    {
+      "id": "horology-hourglass",
+      "artwork_key": "pilot-b-horology-hourglass",
+      "name": "Đồng hồ cát",
+      "accessible_name": "Đồng hồ cát",
+      "collection": "time-machine",
+      "selectable": true,
+      "retired": false,
+      "revision": 1,
+      "source": "pilot-b-r1",
+      "master": {
+        "reference": "https://drive.google.com/file/d/138_TCBNSUGoUKOOALf-HTpf4zIT6-lDj/view",
+        "sha256": "44e19a432b1a2884e6a17611289c47ec2c19819f5c8cad3456cc86ef4d1288b9"
+      },
+      "variants": [
+        {
+          "width": 128,
+          "height": 128,
+          "file": "horology-hourglass.r1.128.webp",
+          "bytes": 1006,
+          "sha256": "3823235fbdd1be4091f15807e2b89106ca6cbc437b9e7f3f8bc2bd62dd3ef0dd"
+        },
+        {
+          "width": 256,
+          "height": 256,
+          "file": "horology-hourglass.r1.256.webp",
+          "bytes": 2534,
+          "sha256": "b44616d5aa0543919ef5906848b953dbf4258c622293a83e9d36c2635c1ac95f"
+        }
+      ]
+    },
+    {
+      "id": "robotics-companion",
+      "artwork_key": "pilot-b-robotics-companion",
+      "name": "Bạn máy",
+      "accessible_name": "Bạn máy",
+      "collection": "time-machine",
+      "selectable": true,
+      "retired": false,
+      "revision": 1,
+      "source": "pilot-b-r1",
+      "master": {
+        "reference": "https://drive.google.com/file/d/1BggQUHVnB69AeWq2Poy4vRRivql8Xs_A/view",
+        "sha256": "39a330bed4168825e591d1032baa1ae9223b1c45964f6aec0427db3e969e4536"
+      },
+      "variants": [
+        {
+          "width": 128,
+          "height": 128,
+          "file": "robotics-companion.r1.128.webp",
+          "bytes": 1540,
+          "sha256": "80ebabc1e1e1ea9bf1d39d27282fe8cbb1b1acb04006c5363c520cf662ced567"
+        },
+        {
+          "width": 256,
+          "height": 256,
+          "file": "robotics-companion.r1.256.webp",
+          "bytes": 3504,
+          "sha256": "8bd87add00a00eeaef7beed0e939faae6fcdbad5d8c7e345fd44b5c7a3945827"
+        }
+      ]
+    }
+  ]
+}
