@@ -1,15 +1,17 @@
 # Phiên Product và Staff (#744)
 
 Phiên Staff đã có tại Identity và App, cấu hình mặc định đóng. [Router nghiệp vụ #745](../moderation/staff-router.md)
-dùng hợp đồng này. Giao diện Staff, tách build ([#746](https://github.com/loveoverflowcom/vink/issues/746))
-và gate production Q14 ([#747](https://github.com/loveoverflowcom/vink/issues/747)) còn chờ.
+dùng hợp đồng này. [#747](https://github.com/loveoverflowcom/vink/issues/747) đã chốt tên Vink Admin,
+phiên và các gate sản phẩm. [#746 / PR #782](https://github.com/loveoverflowcom/vink/pull/782)
+đã tích hợp consumer Staff kiểm thử tách build. Ứng dụng Vink Admin và kiểm chứng gate production
+thuộc các lát triển khai sau.
 
 | Quyết định hiện hành | Trạng thái |
 | --- | --- |
 | D-05@r1 — Identity là authority, phiên opaque | `PROVISIONAL` ([ADR](authentication-authority.md)) |
 | ADM-01@r1 — ghế admin do operator cấp | `PRODUCT_CONFIRMED` ([kiểm duyệt](../moderation/implementation.md)) |
-| #747 Q01–Q05 (tên, nơi làm việc, bộ quyền, ánh xạ grant, phiên Moderator) | `OPEN` — lát này không chọn thay |
-| #747 Q14 (origin, MFA/step-up, TTL, bootstrap, edge) | `OPEN` — chặn production |
+| #747 Q01–Q05, Q13 | `PRODUCT_CONFIRMED` — Vink Admin riêng, Moderator trên Product với preset Works + Comments qua grants/groups |
+| #747 Q14 | `PRODUCT_CONFIRMED` — Cloudflare Access, Staff TTL ngắn hơn, MFA và xác thực lại thao tác nhạy cảm. Gate runtime còn mở |
 | O-11@r1 / O-11@r3 (phiên sau reset mật khẩu) | `OPEN` / `PENDING` — không đổi ở đây |
 
 ## 1. Ai xác thực, ai quyết định
@@ -94,12 +96,10 @@ Thứ tự ở mỗi request Staff: carrier → Identity `verify(staff)` → bin
 | Staff | staff | Moderator chỉ có grant Works/Comments | — | — | `ineligible` / `403` |
 | Staff | staff | đình chỉ, đã xóa, chưa bound, mất ghế | — | — | `ineligible` / `403` |
 | Staff | product (cookie hoặc Bearer) | bất kỳ | — | — | `anonymous` / `422` |
-| Staff | staff | — | thao tác cộng đồng của Moderator | theo grant | **PENDING #747 Q02/Q05** |
+| Product | product | Moderator, kể cả người đồng thời giữ ghế Admin | Works/Comments theo preset hoặc grant sẵn có | đúng phạm vi và target | capability hiện hành, không kế thừa ghế Staff |
 
-So với #747: Q02 chọn nơi làm việc của Moderator, Q05 chọn bằng chứng phiên. Nếu Q05=A,
-Moderator làm việc bằng phiên Product với capability đúng target (đường hiện có). Nếu Q05=B,
-cần credential giới hạn sau xác thực bổ sung — khi đó thêm một purpose hoặc điều kiện step-up,
-không mở cửa Admin. Cả hai giữ cửa Admin như trên. Lát này không thêm quyền Moderator nào.
+Q02/Q05 chọn Product Session hiện có cho Moderator; cửa Staff dành cho Admin. Ma trận đầy đủ ở
+[đặc tả V1](../moderation/community-moderation-v1.md#quyền-theo-phiên-và-đối-tượng).
 
 Phép kiểm lặp lại khi ghi bền vững: mỗi lệnh admin của #745 vẫn gọi `require_admin` trong
 transaction ghi của chính nó (khóa ghế theo [moderation](../moderation/implementation.md)).
@@ -115,7 +115,7 @@ cũ để cho phép.
    `product`. Identity cũ đang chạy vẫn phục vụ Product (INSERT Product không ghi cột purpose).
 3. Thay **mọi** process Identity bằng bản mới. Kiểm readiness.
 4. Thay App. Product vẫn gửi wire cũ, nên App mới chạy được với Identity cũ và ngược lại.
-5. Chỉ khi mọi verifier còn nhận traffic đều là bản mới: đặt `VINK_STAFF_ORIGIN`, rồi (sau Q14)
+5. Chỉ khi mọi verifier còn nhận traffic đều là bản mới: đặt `VINK_STAFF_ORIGIN`, rồi (sau khi kiểm chứng gate Q14)
    `VINK_STAFF_SIGN_IN=enabled`.
 
 **Ma trận phiên bản**
@@ -152,12 +152,21 @@ Staff kể cả nếu một bản sao lưu còn chứa dòng Staff (miền băm 
 
 ## 7. Gate trước production (Q14)
 
-Chủ sản phẩm/vận hành còn chốt: origin Staff thật (host riêng, HTTPS), MFA/step-up, TTL phiên
-Staff (hiện dùng chung 30 ngày tuyệt đối của Identity), cách cấp ghế admin đầu tiên (hiện bằng
-`vink-app admin add`) và kiểm soát edge (allowlist IP, WAF, rate limit). Hành động Moderator diện
-rộng (nếu #747 mở) cần giới hạn tần suất, audit và step-up nếu được chọn. Mặc định: không có
-`VINK_STAFF_ORIGIN` thì không có route; production không có `VINK_STAFF_SIGN_IN` thì không có
-phiên mới.
+Q01/Q13/Q14 chốt Vink Admin tại `https://admin.vink.forum` (app đích `apps/vink-admin`).
+Bốn nhóm chức năng là Thành viên · Kiểm duyệt & AI · Phản hồi · Hệ thống (gồm Nhật ký).
+Cloudflare Access bảo vệ cửa vào; App vẫn xác minh riêng Staff Session và ghế. Phiên Staff
+có TTL ngắn hơn Product, yêu cầu MFA và xác thực lại thao tác nhạy cảm.
+
+Cho phép thu hồi ghế Admin cuối qua UI sau khi cảnh báo rõ mất quyền quản trị, người dùng xác
+nhận hậu quả và xác thực lại. Commit ghi audit và lần gọi sau kiểm lại ghế. Hệ thống không tự cấp
+lại ghế. Đề xuất cho lát vận hành: diễn tập bootstrap/recovery bằng `vink-app admin add|remove|list`
+với quyền operator độc lập khỏi UI, cookie và Cloudflare Access; kiểm cả trường hợp không còn ghế.
+
+Nền #744 cấp hai purpose độc lập nhưng hiện Staff vẫn dùng TTL tuyệt đối 30 ngày của Identity.
+Trước production cần cấu hình và kiểm chứng origin, TTL cụ thể, MFA, reauth (gồm ghế cuối),
+Cloudflare Access và đường phục hồi. Tại baseline không có `VINK_STAFF_ORIGIN` thì không mount
+Staff; production mặc định không cho đăng nhập Staff. Moderator dùng xác nhận, lý do theo
+policy, rate limit và audit trên Product.
 
 ## 8. Hợp đồng router nghiệp vụ (#745)
 

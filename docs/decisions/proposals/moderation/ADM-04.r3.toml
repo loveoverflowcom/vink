@@ -1,0 +1,22 @@
+version = 1
+id = "ADM-04"
+revision = 3
+
+[base]
+revision = 2
+sha256 = "7426e10053ede69a2d03d77e7334d163457206760c82ebf28cabdfb3a6a1f035"
+
+[content]
+kind = "product"
+domain = "moderation"
+title = "Kết luận phản đối V1 và sửa sai chủ động"
+resolution = """
+Giữ ADM-04@r1: quyết định bất lợi đủ điều kiện của AI hoặc Moderator có thể bị phản đối; một hồ sơ cho mỗi decision version. Chỉ Admin trên Staff kết luận hồ sơ mở, giữ hoặc đảo có lý do và phiên bản mới, chỉ công khai nếu ý định hiện hành còn trỏ đúng revision. Moderator có thể phân loại nếu policy cho phép, không có quyền kết luận hoặc đọc snapshot phản đối. Giữ Q1–Q5 của #732: lý do tùy chọn và payload đầu, xác nhận khi tiếp nhận và đúng một thông báo khi kết luận, tự đóng khi chuyển riêng tư/xóa và không hủy riêng, vào từ Bàn viết hoặc Thông báo, không SLA hoặc tự kết luận theo thời gian.
+
+Admin cũng có thể chủ động sửa sai theo quy trình thẩm quyền, exact target/version và audit, ghi quyết định kế tiếp và giữ lịch sử. Khi phản đối còn mở, dùng đường kết luận hồ sơ. Quyền sửa sai không tạo cấp phản đối sau kết luận của Admin."""
+rationale = "Q09=B và mục IX trong https://github.com/loveoverflowcom/vink/issues/747 bổ sung vai trò phân loại và sửa sai chủ động. Giữ nội dung và trạng thái lịch sử ADM-04@r2 từ https://github.com/loveoverflowcom/vink/issues/732."
+requires = ["VDR-DECISION-SIGNOFF@r1"]
+related_ids = [
+    "MOD-10",
+    "MOD-15",
+]

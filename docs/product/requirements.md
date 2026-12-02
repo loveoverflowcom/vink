@@ -206,6 +206,7 @@ Theo [quyết định M01–M09 ngày 28/11](https://github.com/loveoverflowcom/
 M04 hoãn hậu kiểm bài cũ khi đổi provider. M08 hoãn đánh giá lời giải thích. M05/M06 dành cho AI tương lai: khi từ chối, nêu căn cứ, đoạn liên quan và hướng xử lý nếu xác định được; khi duyệt, cảnh báo nhạy cảm chỉ mang tính tham khảo. M09 dành cho Nhận xét tương lai: dùng chung cấu trúc kết quả, với chính sách, quyền và phiên bản đích riêng. Các quy tắc gửi bản mới và can thiệp có thẩm quyền tiếp tục áp dụng.
 
 Yêu cầu và điều kiện liên quan: [Kiểm duyệt (MOD-07…MOD-15)](../domains/moderation/README.md#mod-07).
+Hành vi đích, truy vết và bằng chứng theo lát: [Kiểm duyệt cộng đồng và Vink Admin V1](../domains/moderation/community-moderation-v1.md).
 
 ### 14.3. Bình luận (COM-09..11)
 

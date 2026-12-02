@@ -7,6 +7,7 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Ki
 
 ## Đặc tả chi tiết, thiết kế và triển khai
 
+- [Kiểm duyệt cộng đồng và Vink Admin V1](community-moderation-v1.md)
 - [Moderation evaluator contract, scripted mock và quyền áp quyết định — MOD-CORE-01 (#151)](core.md)
 - [LayoutSpec R4.4 · Kiểm duyệt trong Bàn viết](desk-moderation-design.md)
 - [Đặc tả pilot AI kiểm duyệt tác phẩm bằng bài gửi thật (Shadow / Parallel Comparison)](evaluator-pilot.md)
@@ -20,24 +21,29 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Ki
 
 | Quyết định và nguồn | Loại | Trạng thái | Vị trí |
 | --- | --- | --- | --- |
-| [Admin tổng và moderator](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L172) · `ADM-01@r1` | Sản phẩm | PRODUCT_CONFIRMED | Hiệu lực · mới nhất |
+| [Admin tổng và moderator](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L172) · `ADM-01@r1` | Sản phẩm | PRODUCT_CONFIRMED | Hiệu lực |
+| [Preset Moderator toàn Vink trên Product](../../../docs/decisions/proposals/moderation/ADM-01.r2.toml) · `ADM-01@r2` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
 | [Nhận ca](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L173) · `ADM-02@r1` | Sản phẩm | PRODUCT_CONFIRMED | Hiệu lực · mới nhất |
 | [Can thiệp](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L174) · `ADM-03@r1` | Sản phẩm | PRODUCT_CONFIRMED | Hiệu lực |
 | [Can thiệp](../../../docs/decisions/proposals/moderation/ADM-03.r2.toml) · `ADM-03@r2` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
 | [Phản đối](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L175) · `ADM-04@r1` | Sản phẩm | PRODUCT_CONFIRMED | Hiệu lực |
-| [Lý do và kết luận yêu cầu xem xét lại (#732)](../../../docs/decisions/proposals/moderation/ADM-04.r2.toml) · `ADM-04@r2` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
+| [Lý do và kết luận yêu cầu xem xét lại (#732)](../../../docs/decisions/proposals/moderation/ADM-04.r2.toml) · `ADM-04@r2` | Sản phẩm | PENDING | Lịch sử |
+| [Kết luận phản đối V1 và sửa sai chủ động](../../../docs/decisions/proposals/moderation/ADM-04.r3.toml) · `ADM-04@r3` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
 | [Dừng tự động](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L176) · `ADM-05@r1` | Sản phẩm | PRODUCT_CONFIRMED | Hiệu lực · mới nhất |
 | [Điều tra riêng](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L180) · `ADM-09@r1` | Sản phẩm | PRODUCT_CONFIRMED | Hiệu lực |
 | [Phạm vi đọc của kiểm duyệt (bỏ điều tra riêng)](../../../docs/decisions/proposals/moderation/ADM-09.r2.toml) · `ADM-09@r2` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
 | [Mặc định và phạm vi](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L181) · `ADM-10@r1` | Sản phẩm | PRODUCT_CONFIRMED | Hiệu lực |
 | [Mặc định và phạm vi](../../../docs/decisions/proposals/moderation/ADM-10.r2.toml) · `ADM-10@r2` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
 | [Ai được phản đối quyết định của admin](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L91) · `O-15@r1` | Sản phẩm | OPEN | Lịch sử |
-| [Ai được phản đối quyết định của admin](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L189) · `O-15@r2` | Sản phẩm | OPEN | Hiệu lực · mới nhất |
+| [Ai được phản đối quyết định của admin](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L189) · `O-15@r2` | Sản phẩm | OPEN | Hiệu lực |
+| [Admin là cấp kết luận cuối trong V1](../../../docs/decisions/proposals/moderation/O-15.r3.toml) · `O-15@r3` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
 | [Thời hạn mặc định của grant và hồ sơ điều tra](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L191) · `O-18@r1` | Sản phẩm | OPEN | Hiệu lực · mới nhất |
 | [Kiểm duyệt bài bằng trợ lý AI, hiện dùng mock](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L36) · `USER-03@r1` | Sản phẩm | PRODUCT_CONFIRMED | Hiệu lực · mới nhất |
-| [AI là luồng mặc định, không tự đặt SLA](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L38) · `USER-05@r1` | Sản phẩm | PRODUCT_CONFIRMED | Hiệu lực · mới nhất |
+| [AI là luồng mặc định, không tự đặt SLA](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L38) · `USER-05@r1` | Sản phẩm | PRODUCT_CONFIRMED | Hiệu lực |
+| [Chế độ duyệt Works và đường chờ người](../../../docs/decisions/proposals/moderation/USER-05.r2.toml) · `USER-05@r2` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
 | [Phản đối AI chuyển về admin, chưa gửi thật](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L39) · `USER-06@r1` | Sản phẩm | PRODUCT_CONFIRMED | Hiệu lực · mới nhất |
 | [AI tự duyệt, admin cao hơn](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L47) · `USER-14@r1` | Sản phẩm | PRODUCT_CONFIRMED | Hiệu lực · mới nhất |
+| [Vink Admin và kiểm duyệt cộng đồng V1](../../../docs/decisions/proposals/moderation/VDR-COMMUNITY-MODERATION.r1.toml) · `VDR-COMMUNITY-MODERATION@r1` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
 | [Trang hữu hạn theo quyền hiện tại cho ca và phản đối](../../../docs/decisions/proposals/moderation/VDR-MODERATION-QUEUE-PAGINATION.r1.toml) · `VDR-MODERATION-QUEUE-PAGINATION@r1` | Kiến trúc | PENDING | Mới nhất · ngoài hiệu lực |
 | [Pilot AI kiểm duyệt tác phẩm song song trên môi trường cô lập bằng bài gửi thật](../../../docs/decisions/proposals/moderation/VDR-WORK-AI-MODERATION-PILOT.r1.toml) · `VDR-WORK-AI-MODERATION-PILOT@r1` | Kiến trúc | PENDING | Lịch sử |
 | [Pilot AI kiểm duyệt tác phẩm song song trên môi trường cô lập bằng bài gửi thật](../../../docs/decisions/proposals/moderation/VDR-WORK-AI-MODERATION-PILOT.r2.toml) · `VDR-WORK-AI-MODERATION-PILOT@r2` | Kiến trúc | PENDING | Mới nhất · ngoài hiệu lực |
@@ -74,7 +80,7 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Ki
 ### MOD-04 · Giải thích và khiếu nại
 
 - **Ưu tiên** — Must — Pilot
-- **Nghiệm thu** — Tác giả xem lý do có thể hành động, gửi appeal; quyết định mới ghi người thực hiện và căn cứ; duplicate appeal không tạo nhiều case; được mở lại khi có bằng chứng mới theo quyền moderator. **10/11/2026:** đích xử lý là quản trị viên (MOD-10)
+- **Nghiệm thu** — Tác giả xem lý do, lời nhắn và nguồn quyết định; duy nhất Admin có quyền tra danh tính người duyệt theo ca. Một hồ sơ phản đối cho mỗi phiên bản quyết định đủ điều kiện; chỉ Admin kết luận và ghi lịch sử mới theo MOD-10
 
 <a name="mod-05"></a>
 
@@ -107,10 +113,11 @@ Evaluator trả kết quả **có cấu trúc** gắn target, revision/content d
 
 ### MOD-08 · Đường xử lý khi bộ đánh giá lỗi
 
-AI là luồng duyệt **mặc định**; không mặc định có người trực; **không** cam kết thời hạn. Timeout, lỗi, output hỏng hoặc không đủ căn cứ: không công khai mới; giữ trạng thái retry được hoặc cần quản trị viên. Cờ “cần quản trị viên” không phải bằng chứng đã có người nhận
+Hướng V1 theo [#747 Q06–Q07](https://github.com/loveoverflowcom/vink/issues/747): Works có AI, Human và Hybrid; ưu tiên Hybrid sau qualification theo MOD-06. Lỗi/timeout retry trong giới hạn, hết retry hoặc cần xem thêm thì giữ ca chờ người có quyền. Comments thủ công/hậu kiểm. Giữ ngoại lệ mock #536 theo MOD-06. Trạng thái chờ không xác nhận đã có người nhận hoặc cam kết thời hạn
 
 - **Nghiệm thu** — Mọi outcome khác Approve giữ nguyên thứ đang công khai. Không có chuỗi “đã chuyển cho người duyệt” khi chưa có kênh
 - **Đề xuất UX và dữ liệu** — Chữ trạng thái không nêu thời hạn. Có đếm số lần thử và trần retry (giá trị để PR runtime đo)
+- **Mốc truy vết trong nguồn** — USER-05@r1 ghi AI mặc định. USER-05@r2 ghi delta Q06–Q07, PENDING đến khi có signoff đúng revision và SHA-256.
 
 <a name="mod-09"></a>
 
@@ -126,7 +133,7 @@ Trợ lý AI là actor dịch vụ có capability giới hạn, không phải ad
 
 ### MOD-10 · Phản đối kết quả duyệt
 
-Chủ nội dung phản đối quyết định bất lợi của **trợ lý AI hoặc moderator**; đích cuối là quản trị viên. Một hồ sơ cho mỗi phiên bản quyết định bất lợi; gửi lại (cùng key hay key khác) trả hồ sơ đã có. Khi hồ sơ mở chỉ admin kết luận trên quyết định đó; giữ nguyên hay đảo đều ghi lý do và tạo phiên bản quyết định mới; kết luận admin là cấp cuối. Tác giả có thể ghi lý do tùy chọn khi yêu cầu xem xét lại từ Bàn viết hoặc chi tiết Thông báo. Gửi chỉ ghi nhận hồ sơ và giữ nội dung của lần commit đầu tiên. Khi kết luận hợp lệ, tác giả nhận một thông báo riêng cho phiên bản kết luận, cả giữ nguyên lẫn đảo quyết định. Chuyển riêng tư hoặc xóa tác phẩm tự đóng hồ sơ mở. #732 chốt Q1–Q5, gồm không có nút hủy hồ sơ riêng hoặc SLA
+Chủ nội dung phản đối quyết định bất lợi đủ điều kiện của **trợ lý AI hoặc moderator**; Admin trên Staff là cấp kết luận cuối theo #747 Q09. Moderator được phân loại nếu policy cho phép; không có quyền kết luận hoặc đọc snapshot phản đối. Admin chủ động sửa sai theo thẩm quyền, audit và exact version; hồ sơ đang mở dùng đường kết luận riêng. Một hồ sơ cho mỗi phiên bản quyết định bất lợi; gửi lại (cùng key hay key khác) trả hồ sơ đã có. Khi hồ sơ mở chỉ admin kết luận trên quyết định đó; giữ nguyên hay đảo đều ghi lý do và tạo phiên bản quyết định mới; kết luận admin là cấp cuối. Tác giả có thể ghi lý do tùy chọn khi yêu cầu xem xét lại từ Bàn viết hoặc chi tiết Thông báo. Gửi chỉ ghi nhận hồ sơ và giữ nội dung của lần commit đầu tiên. Khi kết luận hợp lệ, tác giả nhận một thông báo riêng cho phiên bản kết luận, cả giữ nguyên lẫn đảo quyết định. Chuyển riêng tư hoặc xóa tác phẩm tự đóng hồ sơ mở. #732 chốt Q1–Q5, gồm không có nút hủy hồ sơ riêng hoặc SLA
 
 - **Nghiệm thu** — Phản đối trùng: một hồ sơ. Phản đối phiên bản quyết định cũ: `stale_decision`. Phản đối quyết định của admin: `final_decision`. Kết luận cho bản cũ chỉ công khai bản đó nếu ý định công khai hiện hành vẫn trỏ đúng bản. Tiếp nhận, replay và tự đóng không phát thông báo. Đích riêng gắn đúng tác phẩm, bản gửi và quyết định. Nội dung lý do tác giả chỉ đọc được theo quyền hồ sơ
 - **Đề xuất UX và dữ liệu** — CTA “Yêu cầu xem xét lại”, tiếp nhận “Đã ghi nhận · Đang xem xét”, kết luận “Giữ nguyên quyết định” hoặc “Chấp nhận yêu cầu xem xét lại”
@@ -135,9 +142,9 @@ Chủ nội dung phản đối quyết định bất lợi của **trợ lý AI 
 
 ### MOD-11 · Cấp và thu hồi quyền duyệt
 
-**Ủy quyền.** Admin cấp/thu hồi quyền duyệt tác phẩm và quyền duyệt bình luận **độc lập**, cho cá nhân hoặc nhóm do admin quản lý; mỗi grant áp toàn Vink hoặc một `WorkId`, có thể hết hạn. Grant bình luận hiện hành (`vink-app moderator grant`) được kế thừa trong phạm vi bình luận. Quyền, tư cách tài khoản và thành viên nhóm được kiểm lại ở mỗi lần đọc hoặc xử lý. Người duyệt tự né nội dung của mình và bình luận thuộc bài do mình viết
+**Ủy quyền.** Admin cấp/thu hồi quyền duyệt tác phẩm và quyền duyệt bình luận **độc lập**, cho cá nhân hoặc nhóm do admin quản lý; mỗi grant áp toàn Vink hoặc một `WorkId`, có thể hết hạn. Grant bình luận hiện hành (`vink-app moderator grant`) được kế thừa trong phạm vi bình luận. V1 có một preset toàn Vink ghép Works + Comments trên grants/groups hiện có. Người giữ ghế Admin trên Product chỉ làm nhiệm vụ Moderator V1 khi có preset tường minh; grant độc lập cũ vẫn giữ scope đã được cấp. Product Session không cần xác thực bổ sung riêng cho Moderator. Quyền, tư cách tài khoản và thành viên nhóm được kiểm lại ở mỗi lần đọc và tại commit. Người duyệt tự né nội dung của mình và bình luận thuộc bài do mình viết
 
-- **Nghiệm thu** — Grant bình luận không duyệt được tác phẩm; grant cho bài W không duyệt được bài khác; grant hết hạn, bị thu hồi, rời nhóm hoặc tài khoản bị khóa: từ chối ở lần kiểm kế tiếp
+- **Nghiệm thu** — Grant bình luận không duyệt được tác phẩm; grant cho bài W không duyệt được bài khác; grant hết hạn, bị thu hồi, rời nhóm hoặc tài khoản bị khóa: từ chối ở lần kiểm kế tiếp, kể cả khi Product Session còn hiệu lực; chỉ hiện huy hiệu theo vai trò hiện tại ở hồ sơ, nhận xét và phản hồi
 - **Đề xuất UX và dữ liệu** — Audit cấp/thu hồi ghi admin, grantee, capability, phạm vi, hạn, lý do
 
 <a name="mod-12"></a>

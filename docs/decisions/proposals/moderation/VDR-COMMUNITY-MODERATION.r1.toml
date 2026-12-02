@@ -1,0 +1,28 @@
+version = 1
+id = "VDR-COMMUNITY-MODERATION"
+revision = 1
+
+[content]
+kind = "product"
+domain = "moderation"
+title = "Vink Admin và kiểm duyệt cộng đồng V1"
+resolution = """
+Vink Admin tại admin.vink.forum (apps/vink-admin), có Thành viên, Kiểm duyệt & AI, Phản hồi, Hệ thống (gồm Nhật ký). Staff dùng Cloudflare Access, TTL ngắn hơn Product, MFA và xác thực lại thao tác nhạy cảm. Cho thu hồi ghế Admin cuối qua UI sau cảnh báo hậu quả, xác nhận và xác thực lại; không tự cấp lại. Đề xuất diễn tập bootstrap/recovery CLI độc lập.
+
+Moderator làm việc trên Product: thêm hàng chờ, menu Reader/Nhận xét, lối vào Tài khoản trên mobile bốn tab và rail/drawer trên desktop/tablet. Huy hiệu trên hồ sơ, nhận xét và phản hồi theo vai trò hiện tại. Tác giả xem lý do, lời nhắn và nguồn; Admin có quyền tra người/cơ chế theo ca và lịch sử xuyên revision từ nội dung hoặc ca. Áp dụng Author Authority, MOD-15 và retention; lịch sử không cấp quyền đọc thân bài.
+
+Works có AI/Human/Hybrid; ưu tiên Hybrid sau qualification #182/MOD-06. Kết quả evaluator không tự mang thẩm quyền. Lỗi/hết retry chuyển chờ người, dùng ReviewCase/CAS, giữ ưu tiên quyết định người và MOD-14. Giữ ngoại lệ mock #536 có nguồn riêng. Comments thủ công/hậu kiểm. User Report nội dung là PR riêng sau lõi Moderator trong V1; xử lý theo policy, hạn chế spam/trùng. Phản hồi nhạy cảm đến Admin.
+
+Giữ cách ly phiên/router/build của Staff. Product giữ một lượt session hiện có, không khởi tạo hàng chờ khi thiếu quyền. Đo cùng cấu hình release theo AC-09, ngưỡng mềm 25–30 KB Brotli hoặc 3–5% WASM nén. Quyết định cách đóng gói trong lát đo CHOICE-PERF-01."""
+rationale = "Q01–Q14 và yêu cầu bổ sung trong https://github.com/loveoverflowcom/vink/issues/747 nguồn ngày 02/12/2026. Bản đọc và đối chiếu từng mệnh đề ở docs/domains/moderation/community-moderation-v1.md. Phạm vi triển khai, qualification và bằng chứng giữ độc lập với việc xác nhận sản phẩm."
+requires = ["VDR-DECISION-SIGNOFF@r1"]
+related_ids = [
+    "MOD-04",
+    "MOD-06",
+    "MOD-08",
+    "MOD-11",
+    "MOD-12",
+    "MOD-13",
+    "MOD-14",
+    "MOD-15",
+]

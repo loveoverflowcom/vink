@@ -4,8 +4,9 @@ Mốc kiểm kê trước chuyển là `develop@52f3e9ac`, đã có [PR #767](ht
 Axum lắp Product tại `/api/v1` và Staff tại `/api/v1/staff` trong
 [`http/mod.rs`](../../../services/vink-app/src/http/mod.rs). Bản API-only và SSR dùng cùng
 composition. Origin và cookie Staff theo [hợp đồng #744](../accounts/staff-session.md).
-Q02–Q05 và Q14 của [#747](https://github.com/loveoverflowcom/vink/issues/747) đang mở.
-Product giữ capability cộng đồng đã có. ADM-03/04/09/10@r2 vẫn chờ signoff.
+Q02–Q05 và Q14 đã được chốt trong [#747](https://github.com/loveoverflowcom/vink/issues/747). Xem
+[đặc tả V1](community-moderation-v1.md) cho preset Product, phạm vi Staff và gate còn cần kiểm.
+Product giữ capability cộng đồng đã có. Xem [current và proposal chờ ký](../../decisions/README.md#kiểm-duyệt-cộng-đồng-và-vink-admin).
 
 ## Cửa vào và lỗi
 
@@ -98,5 +99,5 @@ các validator, status và cache policy của Reader, không mount Staff qua cá
    quản trị cũ ở ingress và xem xét lại quyền trước khi dùng binary đó trên môi trường chia sẻ.
    #745 không có migration.
 4. #746 tiếp nhận contract, inventory, và ca browser Staff hai tab/hai origin, namespace và
-   late response. Q02–Q05 cần chốt trước việc thay đổi quyền hoặc nơi làm việc cộng đồng.
-   Mở Staff production cần quyết định Q14 và diễn tập edge riêng.
+   late response. Lát Moderator thực hiện Q02–Q05 trên Product và kiểm từng capability, target,
+   preset và grant cũ. Mở Staff production sau khi kiểm chứng Q14 và diễn tập edge riêng.

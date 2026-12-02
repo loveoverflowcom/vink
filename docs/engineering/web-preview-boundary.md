@@ -15,7 +15,7 @@ còn `PENDING`; việc di chuyển không đổi trạng thái đó.
 | PRODUCT | `/`, `/the/:slug`, `/tac-pham/:id` | Khám phá/Reader gọi public reads có phân trang, SSR và cache. Giữ. |
 | PRODUCT | `/ban-viet/bo-suu-tap`, `/bo-suu-tap/:id` | Quản lý bộ của phiên đã xác nhận và trang đọc bộ sưu tập dùng projection Collections. |
 | PRODUCT | `/ban-viet`, `/ban-viet/:id`, `/ban-viet/:id/kiem-duyet` | Desk tác giả, DraftSession/CodeMirror, trạng thái kiểm duyệt và redirect tương thích. Giữ Markdown Live Preview, chuyển định dạng và guard sản phẩm. |
-| RETIRED | `/kiem-duyet`, `/kiem-duyet/ca/:id`, `/kiem-duyet/phan-doi/:id` | [#555](https://github.com/loveoverflowcom/vink/issues/555) gỡ các màn, link, probe quyền trên trang Tôi và CSS chỉ dùng cho staff. URL cũ về 404. Nhân sự dùng [API được phân quyền](../domains/moderation/implementation.md#7-web-kiểm-duyệt). Studio Admin được hoãn. |
+| RETIRED | `/kiem-duyet`, `/kiem-duyet/ca/:id`, `/kiem-duyet/phan-doi/:id` | [#555](https://github.com/loveoverflowcom/vink/issues/555) gỡ các màn, link, probe quyền trên trang Tôi và CSS chỉ dùng cho staff. URL cũ về 404. Nhân sự dùng [API được phân quyền](../domains/moderation/implementation.md#7-web-kiểm-duyệt). Vink Admin đích dùng bề mặt Staff riêng. |
 | PRODUCT | `/toi`, `/toi/chinh-ho-so`, `/toi/dia-chi` | Account/Profile/Handle và compatibility thuộc owner Profile. Giữ cho #488. |
 | PRODUCT | `/:author` và hai danh sách `nguoi-theo-doi`, `dang-theo-doi` | Public author/follow resolver kiểm tên, quyền danh sách, alias và tombstone. Giữ. |
 | PRODUCT | `/:author/da-luu` | [Đã lưu](../domains/saved-works/implementation.md#hồ-sơ-web-389) có caller Reader và chủ hồ sơ sau khi xác minh phiên. SSR dùng trang 404 chung. |
@@ -26,6 +26,12 @@ còn `PENDING`; việc di chuyển không đổi trạng thái đó.
 | TEST_ONLY | `perf-probe`, CDP fault fixtures và `LocalFixture` | Probe opt-in của browser lane. LocalFixture ràng `VINK_PROFILE=local`, loopback và fixture principal ở App server. Giữ gate hiện có. |
 | TEST_ONLY | EMO manifest/Quint/Kani, Rust replay và generated Unicode CMP | `packages/expressions` vẫn phục vụ Preview và lanes kiểm. Web/App không có normal edge. |
 | UNKNOWN | Các candidate tương lai chưa xác nhận authority | Ghi caller, nguồn và quyết định còn thiếu trước khi dọn. |
+
+[#747](https://github.com/loveoverflowcom/vink/issues/747) bổ sung giao diện Moderator cộng đồng
+có grant trong Product, giữ màn hình quản trị ở Vink Admin riêng. [Đặc tả V1](../domains/moderation/community-moderation-v1.md#phép-đo-của-lát-triển-khai)
+sở hữu phép đo AC-09 và CHOICE-PERF-01. [#746 / PR #782](https://github.com/loveoverflowcom/vink/pull/782)
+đã kiểm chứng cách ly entry, dependency và artifact bằng consumer Staff bên dưới. Vink Admin
+cần kiểm chứng bằng entry ứng dụng thật và gate Q14.
 
 Nguồn: [router](../../apps/vink-web/src/lib.rs), [App Cargo](../../services/vink-app/Cargo.toml),
 [Web build](../../xtask/src/build.rs), [Preview build](../../xtask/src/ui_preview.rs),

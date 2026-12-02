@@ -175,7 +175,7 @@ Còn căn cứ khác thì người nhận giữ ca, và kết luận ghi căn c�
 Các thao tác dùng ghế Admin đi qua `/api/v1/staff`. Hai cửa Works/Comments dùng chung writer,
 với nguồn quyền của bề mặt tương ứng. Takeover, phản đối của nhân sự, grant, nhóm, automation
 và metadata bộ sưu tập chỉ ở Staff. Chi tiết method, cache, alias và caller nằm trong
-[kiểm kê #745](staff-router.md). Nơi làm việc và phiên của Moderator chờ #747 Q02–Q05.
+[kiểm kê #745](staff-router.md). #747 Q02–Q05 chốt Product Session và preset cho lát Moderator V1.
 
 ## 5. Trang ở URL cũ (`O-17@r2`)
 
@@ -233,15 +233,16 @@ ràng buộc duy nhất `(work_id, revision_id, decision_version)`; lịch sử 
 
 ## 7. Web kiểm duyệt
 
-Từ [#555](https://github.com/loveoverflowcom/vink/issues/555), Product Web dành cho độc giả và tác giả.
+Từ [#555](https://github.com/loveoverflowcom/vink/issues/555), Product Web đã bỏ màn hình quản trị.
 Trang Tôi không thăm dò quyền hàng chờ. Ba URL cũ của nhân sự dẫn tới trang 404;
-`/:author` chỉ phân giải hồ sơ khi segment bắt đầu bằng `@`. Studio Admin được hoãn.
+`/:author` chỉ phân giải hồ sơ khi segment bắt đầu bằng `@`. [Đặc tả V1](community-moderation-v1.md)
+ghi trải nghiệm Moderator trên Product và lịch sử dành cho Vink Admin Staff còn cần triển khai.
 
 | Đường dẫn | Người dùng và chức năng |
 | --- | --- |
 | `/ban-viet?review={id}` | Tác giả mở chi tiết trong Bàn viết để xem trạng thái, lý do, lịch sử quyết định và phản đối. |
 | `/ban-viet/{id}/kiem-duyet` | URL tương thích chuyển đến chi tiết trong Bàn viết. |
-| `/api/v1/moderation/*` | Nhân sự dùng phiên được cấp quyền, theo hợp đồng các mục trên. Server kiểm standing, phạm vi, tự né và version tại lệnh. |
+| `/api/v1/moderation/*`, `/api/v1/staff/moderation/*` | Sau #745, Product dùng grant theo target tại các route được mount; Admin dùng Staff. [Kiểm kê router](staff-router.md) ghi từng method, bề mặt và phép kiểm. |
 
 Khi mở lại chi tiết hoặc sau khi gửi phản đối, Bàn viết đọc snapshot mới. Nếu kết quả ghi
 không rõ hoặc xung đột, chỉ đọc để đối chiếu. “Thử lại” xuất hiện khi lượt đọc có thể phục hồi.
