@@ -93,7 +93,7 @@ focus `outline` 3px lệch 2px (không dùng box-shadow), và viền hệ thốn
 
 - Hàng chip “Tất cả / Tản văn / Thơ” của ảnh tham khảo chưa có ở develop; là đề xuất IA riêng.
 - Trích đoạn, thể loại, ngày trên danh sách hồ sơ cần mở rộng `ProfileWork` (#336 loại trừ đổi DTO).
-- `SOC-OPEN-01` (công khai lại) và `SOC-OPEN-04` (tải ảnh đại diện) vẫn `OPEN`.
+- `SOC-OPEN-01` (công khai lại) vẫn mở. Hành vi ảnh đại diện cập nhật theo [#748](../domains/social-graph/social-profile-design.md#edit-profile).
 - Khung 320 px/200% không phải bằng chứng AC-04; cần đo trên Chrome theo SHA sau khi triển khai.
 
 ## Lưu ý khi triển khai
