@@ -103,6 +103,7 @@ pub fn artifacts(plan: &Plan) -> Result<(), String> {
                         Scenario::PerfBaseline | Scenario::ReturnPosition | Scenario::Storage
                     )
                 }),
+                plan.request.operation,
             )?,
             Artifact::StaffFixture => crate::staff_fixture::build(&root(), plan.request.release)?,
             Artifact::Preview => ui_preview::leptos_build(&root())?,

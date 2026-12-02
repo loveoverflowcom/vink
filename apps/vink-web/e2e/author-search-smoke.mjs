@@ -208,7 +208,7 @@ async function followingGuest(page, base, check, outbox, openSibling) {
     await page.waitFor(`${HYDRATED} && ${canonical} && ${publicView} && ${noGate}`, '#704 Forward restores public Tất cả');
 
     const query = 'mưa thu';
-    await page.goto(base + `${feed}&search=works&q=${encodeURIComponent(query)}&cursor=feed-private`);
+    await page.send('Page.navigate', {url: base + `${feed}&search=works&q=${encodeURIComponent(query)}&cursor=feed-private`});
     await page.waitFor(`${HYDRATED} && !${searchParam('mode')}
       && ${searchParam('search')} === 'works' && ${searchParam('q')} === ${JSON.stringify(query)}
       && !${searchParam('cursor')} && ${q('#explore')}?.dataset.search === 'open'
@@ -216,7 +216,7 @@ async function followingGuest(page, base, check, outbox, openSibling) {
       '#704 public search scope and query survive, the feed cursor does not');
     check(await page.eval(noGate) && privateReads === 0, '#704 public search fallback mounts no Following state');
 
-    await page.goto(base + feed);
+    await page.goto(base + feed, base + '/');
     await page.waitFor(`${HYDRATED} && ${canonical} && ${publicView}`, 'p0016 scene settles on public Tất cả');
     for (const [width, height, theme] of [[1440, 900, 'dark'], [390, 844, 'light']]) {
       await page.viewport(width, height);
@@ -257,7 +257,7 @@ async function followingGuest(page, base, check, outbox, openSibling) {
   await fill(page, '#password-register-password', password);
   await page.click('#password-register-submit');
   await page.waitFor(`${STANDING} === 'needs_principal' && ${q('#pen-name-form')}`, 'Identity registration needs a principal');
-  await page.goto(base + feed);
+  await page.goto(base + feed, base + '/');
   await page.waitFor(`${HYDRATED} && ${canonical} && ${publicView} && ${noGate}`,
     '#704 a session without a pen name reads public Tất cả, no completion gate in Explore');
   await page.goto(base + account);

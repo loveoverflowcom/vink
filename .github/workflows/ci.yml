@@ -111,7 +111,8 @@ jobs:
 
   web:
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    # This job runs both the full Product browser journeys and the separate Preview suite.
+    timeout-minutes: 75
     services:
       postgres:
         image: postgres:17.11-alpine

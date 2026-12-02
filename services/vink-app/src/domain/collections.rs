@@ -174,16 +174,14 @@ impl Collection {
         }
         if let MetadataReview::Pending(binding) | MetadataReview::Resolved(binding, _) =
             facts.review
-        {
-            if facts.audience != Audience::Public
+            && (facts.audience != Audience::Public
                 || facts.review_generation == 0
                 || binding.collection != facts.id
                 || binding.generation != facts.review_generation
                 || binding.metadata_version != facts.metadata_version
-                || binding.metadata_digest != facts.metadata.digest()
-            {
-                return Err(Error::InvalidStoredState);
-            }
+                || binding.metadata_digest != facts.metadata.digest())
+        {
+            return Err(Error::InvalidStoredState);
         }
         Ok(Self(facts))
     }

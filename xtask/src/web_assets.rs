@@ -320,14 +320,15 @@ impl Package {
         &mut self,
         wasm: &Path,
         raw: (String, bool),
-        release: bool,
+        strip_names: bool,
     ) -> Result<(), String> {
         let manifest = &self.next_manifest;
         let tool = reusable_bindgen(&manifest.wasm_bindgen_version);
+        // Repeated Chrome journeys need executable code, not hundreds of MB of symbol names.
         let args: Vec<_> = BINDGEN_FLAGS
             .iter()
             .copied()
-            .chain(release.then_some("--remove-name-section"))
+            .chain(strip_names.then_some("--remove-name-section"))
             .collect();
         let meta = serde_json::to_vec(&(
             &manifest.feature,
@@ -2130,7 +2131,7 @@ mod tests {
         fs::write(&wasm, bytes).unwrap();
         let mtime = fs::metadata(&wasm).unwrap().modified().unwrap();
         let active = fixture.0.join(SSR);
-        let build = |profile: &str, release: bool| {
+        let build = |profile: &str, strip_names: bool| {
             let mut p = Package::new(
                 &fixture.0,
                 &fixture.0.join(SSR),
@@ -2145,7 +2146,7 @@ mod tests {
             p.bindgen(
                 &wasm,
                 digest_and_check_bindgen_manifest(&wasm).unwrap(),
-                release,
+                strip_names,
             )
             .unwrap();
             stage_product_outputs(&p);
@@ -2169,6 +2170,10 @@ mod tests {
             .unwrap();
         let edited = build("dev", false);
         assert_ne!(warm.1, edited.1);
+        let probe = build("dev", true);
+        assert_ne!(edited.0, probe.0);
+        assert_eq!(probe, build("dev", true));
+        assert_eq!(edited.1, build("dev", false).1);
         let release = build("wasm-release", true);
         assert_ne!(release.0, edited.0);
         assert_eq!(build("wasm-release", true), release);

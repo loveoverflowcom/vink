@@ -2226,9 +2226,7 @@ fn Editor(draft: Draft) -> impl IntoView {
                             if let Some(data) = event.clipboard_data()
                                 && let Ok(text) = data.get_data("text/plain")
                                 && (text.contains('\r') || text.contains('\n'))
-                            {
-                                if insert_single_line(&text) { event.prevent_default(); }
-                            }
+                                && insert_single_line(&text) { event.prevent_default(); }
                             #[cfg(not(feature = "browser"))]
                             let _ = event;
                         }>

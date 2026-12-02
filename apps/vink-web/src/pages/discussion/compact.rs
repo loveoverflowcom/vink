@@ -89,20 +89,18 @@ pub(super) fn CompactField(
         let generation_at_mount = controller.read_untracked().draft_owner;
         // The shared field exposes its native mount; restore only this owner's draft.
         Effect::new(move |_| {
-            if native.with_value(Option::is_none) {
-                if let Some(node) = textarea_ref.get() {
-                    let field: web_sys::HtmlTextAreaElement = node;
-                    let draft = controller.read_untracked().draft(&composer.get_value());
-                    if controller.read_untracked().draft_owner == generation_at_mount
-                        && field.value() == draft.body
-                    {
-                        if let Some((start, end, direction)) = draft.native_selection {
-                            let _ =
-                                field.set_selection_range_with_direction(start, end, &direction);
-                        }
-                    }
-                    native.set_value(Some(field));
+            if native.with_value(Option::is_none)
+                && let Some(node) = textarea_ref.get()
+            {
+                let field: web_sys::HtmlTextAreaElement = node;
+                let draft = controller.read_untracked().draft(&composer.get_value());
+                if controller.read_untracked().draft_owner == generation_at_mount
+                    && field.value() == draft.body
+                    && let Some((start, end, direction)) = draft.native_selection
+                {
+                    let _ = field.set_selection_range_with_direction(start, end, &direction);
                 }
+                native.set_value(Some(field));
             }
         });
         let owner = Memo::new(move |_| controller.read().draft_owner);
@@ -423,18 +421,17 @@ pub(super) fn CompactField(
             failed.set(false);
             if active.get_untracked() {
                 handle.with_value(|view| {
-                    if let Some(view) = view {
-                        if !view.apply_inline_format(kind) {
-                            failed.set(true);
-                        }
-                    }
-                });
-            } else if native_ready.get_untracked() {
-                if let Some(field) = native.with_value(Clone::clone) {
-                    if !EditorHandle::apply_native_format(&field, kind) {
+                    if let Some(view) = view
+                        && !view.apply_inline_format(kind)
+                    {
                         failed.set(true);
                     }
-                }
+                });
+            } else if native_ready.get_untracked()
+                && let Some(field) = native.with_value(Clone::clone)
+                && !EditorHandle::apply_native_format(&field, kind)
+            {
+                failed.set(true);
             }
             refresh();
         };

@@ -357,7 +357,10 @@ fn PolicyList(
 /// Row copy for the segmented choice; Field::label stays the full name for announcements.
 fn row_copy(policy: Policy) -> (&'static str, &'static str) {
     match policy {
-        Policy::Bio => ("Ai xem được giới thiệu", "Áp dụng cho trang tác giả của bạn"),
+        Policy::Bio => (
+            "Ai xem được giới thiệu",
+            "Áp dụng cho trang tác giả của bạn",
+        ),
         Policy::FollowersList => ("Danh sách", "Ai đang theo dõi bạn"),
         Policy::FollowersCount => ("Số lượng", "Hiện trên trang tác giả"),
         Policy::Following => ("Số lượng và danh sách", "Đổi chiều nào cũng cần xác nhận"),

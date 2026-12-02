@@ -388,9 +388,9 @@ async fn first_public_keyset_live_revocation_cursor_and_no_store(pool: PgPool) {
         &[SESSION],
     )
     .await;
-    assert!(html.contains("data-feed-state=\"disabled\""));
+    assert!(html.contains(r#"href="/" aria-current="page""#));
+    assert!(!html.contains("data-feed-state="));
     assert!(!html.contains("id=\"explore-mode-following\""));
-    assert!(!html.contains("Tác phẩm trước Follow"));
     let response = get(&router, PATH, Some(viewer), SESSION, 200).await;
     assert_eq!(
         ids(&response, "works").len(),
@@ -406,13 +406,11 @@ async fn first_public_keyset_live_revocation_cursor_and_no_store(pool: PgPool) {
     .await;
     let (_, _, _, guest_ssr) = get_with_headers(&router, "/?mode=following", None, &[]).await;
     for html in [&ssr, &guest_ssr] {
-        assert!(html.contains("data-feed-state=\"checking\""));
-        // SSR has not confirmed a principal for either request. The browser
-        // exposes Following only after it confirms the active profile (#621).
-        assert!(html.contains(r#"id="explore-mode-works""#));
-        assert!(html.contains(r#"id="explore-mode-authors""#));
+        // Both documents show public Tất cả until the browser confirms membership (#704).
+        assert!(html.contains(r#"href="/" aria-current="page""#));
+        assert!(!html.contains("data-feed-state="));
+        assert!(!html.contains(r#"id="explore-mode-authors""#));
         assert!(!html.contains(r#"id="explore-mode-following""#));
-        assert!(!html.contains("Tác phẩm trước Follow"));
         assert!(!html.contains(&viewer.as_uuid().to_string()));
     }
 

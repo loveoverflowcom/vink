@@ -1,7 +1,7 @@
 use leptos::{prelude::*, task::spawn_local};
 use vink_ui::{
-    ActionState, Button, ButtonVariant, Dialog, DismissPolicy, FieldMode, Link,
-    TextField, TextInput,
+    ActionState, Button, ButtonVariant, Dialog, DismissPolicy, FieldMode, Link, TextField,
+    TextInput,
 };
 
 use crate::{

@@ -947,7 +947,7 @@ async fn old_events_never_overwrite_newer_human_decisions_or_revive_removed_comm
         (rejected, ModerationAction::Reject),
     ] {
         vink.moderate_comment(
-            Some(PrincipalId::from_uuid(MODERATOR)).map(ReviewActor::Moderator),
+            Some(ReviewActor::Moderator(PrincipalId::from_uuid(MODERATOR))),
             ModerateComment {
                 comment_id: id,
                 expected_version: 1,
@@ -1215,7 +1215,7 @@ async fn a_stuck_worker_never_blocks_public_reads_or_new_comments(pool: PgPool) 
     let vink = setup(&pool).await;
     let id = post(&vink, "Đã có trước").await;
     vink.moderate_comment(
-        Some(PrincipalId::from_uuid(MODERATOR)).map(ReviewActor::Moderator),
+        Some(ReviewActor::Moderator(PrincipalId::from_uuid(MODERATOR))),
         ModerateComment {
             comment_id: id,
             expected_version: 1,
