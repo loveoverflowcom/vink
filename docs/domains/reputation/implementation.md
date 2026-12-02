@@ -297,7 +297,16 @@ Worker giữ tối đa một profile đang thay đổi. Mỗi delta vẫn đư�
 | 100k · `df328030` | 1.586 → 1.935 | +22,01% | 1.836 → 1.578 | 14.788 | 1.237.048 | 198 / 209,3 |
 | 100k · `acb62c70` | 1.668 → 1.942 | +16,43% | 1.844 → 1.562 | 14.004 | 1.120.800 | 143 / 163,6 |
 
-10k giảm 9,38% WAL và 786 lượt SQL/cell; 100k giảm 9,40% WAL và 784 lượt SQL/cell. Ở 10k, 400 chuyển trạng thái còn 8 lượt lấy và 8 lượt ghi profile, 8 lượt đánh dấu kỳ và đủ 400 lượt ghi journal. Ở 100k, 400 chuyển trạng thái còn 8 lượt lấy và 8 lượt ghi profile, 8 lượt đánh dấu kỳ và đủ 400 lượt ghi journal. Mọi cell đầy đủ áp hết 400 event. Mục tiêu nghiên cứu p95 ghi ≤ +5% còn mở. Phạm vi tích hợp vào develop là code backend với cửa đọc và producer mặc định tắt. Quyết định mở public cần người có thẩm quyền chốt ngân sách trên workload đại diện. Lần đo tiếp cần ghim lịch đến ở tốc độ cả hai nhánh thực sự đạt, đo độ trễ từ lịch phát, và tách chi phí worker khỏi API đọc trên tiến trình phục vụ riêng.
+10k giảm 9,38% WAL và 786 lượt SQL/cell; 100k giảm 9,40% WAL và 784 lượt SQL/cell. Ở 10k, 400 chuyển trạng thái còn 8 lượt lấy và 8 lượt ghi profile, 8 lượt đánh dấu kỳ và đủ 400 lượt ghi journal. Ở 100k, 400 chuyển trạng thái còn 8 lượt lấy và 8 lượt ghi profile, 8 lượt đánh dấu kỳ và đủ 400 lượt ghi journal. Mọi cell đầy đủ áp hết 400 event.
+
+Đối chứng hiện hành cho AC-07 trên Mac mini và PostgreSQL 17.11 dùng base `14a984217dffebad19b73740f151906d3dcf8eee` và worker sửa tại `c7803c8f39a8f9945a4c5e2223b39616ed58500a`. Hai writer Thấm và ba reader HTTP qua TCP dùng cùng lịch mục tiêu 1.000 lượt ghi/giây, năm cặp OFF/ON đảo thứ tự, 400 ghi và 600 đọc đo mỗi cell. Độ trễ HTTP tính từ phát thực, độ trễ theo lịch tính cả thời gian chờ phát. Các giá trị độ trễ trong bảng tính bằng µs.
+
+| Corpus | Base p95 ghi OFF → ON | Worker sửa p95 ghi OFF → ON | Phát thực bản sửa, ghi/s OFF → ON | Worker sửa p95 từ lịch tới hoàn tất OFF → ON |
+| --- | ---: | ---: | ---: | ---: |
+| 10k | 1930 → 2265 (+17,36%) | 2921 → 3211 (+9,93%) | 998 → 999 | 58098 → 202399 |
+| 100k | 2029 → 2793 (+37,65%) | 1500 → 3019 (+101,27%) | 998 → 999 | 3146 → 68191 |
+
+Sau khi bỏ UPDATE khi dữ kiện tác phẩm đã khớp, WAL của riêng câu UPSERT work facts giảm từ 48.800 byte xuống 432–594 byte trong các cell ON đã đo. Worker vẫn áp đủ 400 event đo ở mỗi cell ON và hàng đợi về 0. Tốc độ từ lượt phát đầu đến cuối có thể che thời gian dồn lịch giữa cửa sổ, nên vẫn đối chiếu độ trễ từ lịch tới hoàn tất và từng cặp. P95 ghi vượt ngưỡng nghiên cứu +5% ở cả hai corpus. AC-07 còn mở và rollout OFF. Quyết định mở public cần người có thẩm quyền chốt ngân sách trên workload đại diện. Tải hỗn hợp dùng App router với worker cùng tiến trình test, pool độc lập. Phép đo tải hỗn hợp khi tách tiến trình App và worker, 1M và production vẫn chờ kiểm chứng.
 
 ## 5. Acceptance của epic theo lát
 
