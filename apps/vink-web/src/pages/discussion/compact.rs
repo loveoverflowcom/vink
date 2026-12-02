@@ -474,9 +474,9 @@ pub(super) fn CompactField(
         (activate, command, selected, refresh, reveal)
     };
     #[cfg(not(feature = "browser"))]
-    let (activate, command, selected, refresh, reveal) = {
+    let (activate, command, refresh) = {
         let _ = (controller, composer, field_id);
-        (|_: bool| {}, |_: &'static str| {}, || false, || {}, || {})
+        (|_: bool| {}, |_: &'static str| {}, || {})
     };
     view! {
         <div class="vk-compact-field" node_ref=wrapper

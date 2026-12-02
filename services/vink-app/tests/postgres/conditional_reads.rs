@@ -98,18 +98,136 @@ async fn get(app: &Router, path: &str, if_none_match: &[&str]) -> Reply {
     read(app, "GET", path, if_none_match).await
 }
 
-fn html_without_request_nonce(html: &str) -> String {
+#[derive(Debug, PartialEq, Eq)]
+struct ProfileHtml {
+    markup: String,
+    // Byte position in the retained markup, resource ID, and exact JS string contents.
+    resources: Vec<(usize, String, String)>,
+}
+
+fn profile_html(html: &str) -> ProfileHtml {
     // Leptos emits a fresh nonce per render, including on its resource preload tags.
-    let (_, rest) = html
+    let (_, nonce_tail) = html
         .split_once("<script nonce=\"")
         .expect("hydration nonce");
-    let (nonce, _) = rest.split_once('"').expect("end of hydration nonce");
+    let (nonce, _) = nonce_tail.split_once('"').expect("end of hydration nonce");
     assert!(!nonce.is_empty());
-    html.replace(&format!("nonce=\"{nonce}\""), "nonce=\"request-nonce\"")
-        .replace(
-            &format!("crossorigin=\"{nonce}\""),
-            "crossorigin=\"request-nonce\"",
+    let nonce_attr = format!("nonce=\"{nonce}\"");
+    let crossorigin = format!("crossorigin=\"{nonce}\"");
+    let normalize_nonce = |part: &str| {
+        part.replace(&nonce_attr, "nonce=\"request-nonce\"")
+            .replace(&crossorigin, "crossorigin=\"request-nonce\"")
+    };
+
+    // Only nonce-matched, assignment-only chunks can be combined by the SSR scheduler.
+    let open = format!("<script {nonce_attr}>");
+    const CLOSE: &str = "</script>";
+    let mut markup = String::new();
+    let mut resources = Vec::new();
+    let mut remaining = html;
+    while let Some((before, script)) = remaining.split_once(&open) {
+        let Some((body, after)) = script.split_once(CLOSE) else {
+            break;
+        };
+        markup.push_str(&normalize_nonce(before));
+        if let Some(assignments) = resolved_resource_assignments(body) {
+            let offset = markup.len();
+            resources.extend(
+                assignments
+                    .into_iter()
+                    .map(|(id, value)| (offset, id.to_owned(), value.to_owned())),
+            );
+        } else {
+            markup.push_str(&normalize_nonce(&open));
+            markup.push_str(&normalize_nonce(body));
+            markup.push_str(CLOSE);
+        }
+        remaining = after;
+    }
+    markup.push_str(&normalize_nonce(remaining));
+    // Stable for repeated assignments to the same ID. Count and order of writes to
+    // any one ID are observable, as is moving a chunk across other retained HTML.
+    resources.sort_by(|left, right| (&left.0, &left.1).cmp(&(&right.0, &right.1)));
+    ProfileHtml { markup, resources }
+}
+
+fn resolved_resource_assignments(mut body: &str) -> Option<Vec<(&str, &str)>> {
+    let mut assignments = Vec::new();
+    while !body.is_empty() {
+        let (id, value) = body
+            .strip_prefix("__RESOLVED_RESOURCES[")?
+            .split_once("] = \"")?;
+        if id.is_empty() || !id.bytes().all(|byte| byte.is_ascii_digit()) {
+            return None;
+        }
+        let mut escaped = false;
+        let end = value.bytes().position(|byte| {
+            if escaped {
+                escaped = false;
+                return false;
+            }
+            escaped = byte == b'\\';
+            byte == b'"'
+        })?;
+        let (literal, tail) = value.split_at(end);
+        body = tail.strip_prefix("\";")?;
+        assignments.push((id, literal));
+    }
+    (!assignments.is_empty()).then_some(assignments)
+}
+
+#[test]
+fn profile_html_only_reorders_recognized_resource_chunks() {
+    const ONE: &str = r#"__RESOLVED_RESOURCES[2] = "{\"text\":\"mưa; \u003c\"}";"#;
+    const TWO: &str = r#"__RESOLVED_RESOURCES[4] = "[]";"#;
+    let render = |nonce, chunks: &[&str]| {
+        let scripts: String = chunks
+            .iter()
+            .map(|chunk| format!(r#"<script nonce="{nonce}">{chunk}</script>"#))
+            .collect();
+        format!(
+            r#"<script nonce="{nonce}">__RESOLVED_RESOURCES=[];</script><main>Public</main>{scripts}<script nonce="{nonce}">__INCOMPLETE_CHUNKS=[];</script>"#
         )
+    };
+    let original = render("one", &[ONE, TWO]);
+    let regrouped = render("two", &[&format!("{TWO}{ONE}")]);
+    let expected = profile_html(&original);
+    assert_eq!(expected.resources.len(), 2);
+    assert_eq!(expected, profile_html(&regrouped));
+    assert_eq!(
+        profile_html(&render("one", &[ONE, ONE, TWO]))
+            .resources
+            .len(),
+        3
+    );
+    for changed in [
+        render("one", &[ONE]),
+        render("one", &[ONE, TWO, TWO]),
+        original.replace("[4] = ", "[5] = "),
+        original.replace(r#"[4] = "[]";"#, r#"[4] = "[false]";"#),
+        original.replace(
+            r#"nonce="one">__RESOLVED_RESOURCES[4]"#,
+            r#"nonce="other">__RESOLVED_RESOURCES[4]"#,
+        ),
+        original.replace(
+            r#"nonce="one">__RESOLVED_RESOURCES[4]"#,
+            r#"nonce="request-nonce">__RESOLVED_RESOURCES[4]"#,
+        ),
+        original.replace("</main><script", "<script").replace(
+            "[]\";</script><script nonce=\"one\">__INCOMPLETE_CHUNKS",
+            "[]\";</script></main><script nonce=\"one\">__INCOMPLETE_CHUNKS",
+        ),
+        original.replace("__INCOMPLETE_CHUNKS=[]", "__INCOMPLETE_CHUNKS=[4]"),
+        original.replace("Public", "Private"),
+        render("one", &[ONE, &format!("{TWO}window.extra = 'private';")]),
+    ] {
+        assert_ne!(expected, profile_html(&changed), "{changed}");
+    }
+    const OVERWRITE: &str = r#"__RESOLVED_RESOURCES[4] = "[1]";"#;
+    assert_ne!(
+        profile_html(&render("one", &[TWO, OVERWRITE])),
+        profile_html(&render("one", &[OVERWRITE, TWO]))
+    );
 }
 
 /// Fixture publish: an immutable revision plus the public pointer, as one transaction.
@@ -668,7 +786,11 @@ async fn profile_owner_cas_revoke_and_public_page_share_the_current_projection(p
     let web = format!("/@{handle}");
     let absent = get(&app, &path, &[]).await;
     let (status, cache, absent_html) = call(&app, "GET", &web, None, None, None).await;
-    let absent_html = html_without_request_nonce(&absent_html);
+    let absent_html = profile_html(&absent_html);
+    assert!(
+        !absent_html.resources.is_empty(),
+        "profile async hydration resources"
+    );
     assert_eq!(
         (status, cache.as_deref()),
         (StatusCode::OK, Some("no-store"))
@@ -759,7 +881,7 @@ async fn profile_owner_cas_revoke_and_public_page_share_the_current_projection(p
         let (status, _, html) = call(&app, "GET", &web, actor, None, None).await;
         assert_eq!(status, 200);
         assert_eq!(
-            html_without_request_nonce(&html),
+            profile_html(&html),
             absent_html,
             "HTML, head and hydration match the absent Bio"
         );

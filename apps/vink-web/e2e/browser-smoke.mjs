@@ -6226,7 +6226,41 @@ async function wakeDiscussion(page) {
   await page.eval("(() => { const now = performance.now.bind(performance); performance.now = () => now() + 121000; window.dispatchEvent(new Event('focus')); })()");
 }
 
+// Headless macOS Chrome can deliver Cmd+Z without routing the platform edit action.
+async function discussionUndoInput(page) {
+  await page.goto('about:blank');
+  await page.eval(`(() => {
+    const field = document.createElement('textarea');
+    document.body.append(field);
+    field.focus();
+  })()`);
+  const controlText = 'native undo control';
+  await page.send('Input.insertText', { text: controlText });
+  const controlHas = value => page.eval(`document.activeElement === document.querySelector('textarea') &&
+    document.activeElement.value === ${JSON.stringify(value)}`);
+  check(await controlHas(controlText), 'Undo control receives native text input');
+
+  const shortcut = () => page.key('z', page.mod);
+  await shortcut();
+  if (await controlHas('')) {
+    console.log('  ok  Undo control uses the headless CDP shortcut');
+    return { press: shortcut, label: 'CDP shortcut' };
+  }
+
+  check(page.mac && await controlHas(controlText),
+    'only a confirmed macOS headless shortcut miss can use the CDP edit command');
+  const editCommand = async () => {
+    const key = { key: 'z', code: 'KeyZ', modifiers: page.mod, windowsVirtualKeyCode: 90 };
+    await page.send('Input.dispatchKeyEvent', { ...key, type: 'rawKeyDown', commands: ['undo'] });
+    await page.send('Input.dispatchKeyEvent', { ...key, type: 'keyUp' });
+  };
+  await editCommand();
+  check(await controlHas(''), 'Undo control verifies the CDP edit command after the shortcut miss');
+  return { press: editCommand, label: 'CDP edit command' };
+}
+
 async function discussionReadingAndWrites(page) {
+  const nativeUndo = await discussionUndoInput(page);
   console.log('D2T-03: anonymous SSR, local discussion writes and exact keyed reconciliation:');
   const endpoint = `${args.base}/api/v1/works/${SAMPLE_WORK}/discussion`;
   const wirePattern = `${args.base}/api/v1/works/*/discussion`;
@@ -6378,8 +6412,11 @@ async function discussionReadingAndWrites(page) {
   check(undoApplied && await page.eval(`document.querySelector('#root-composer')?.value === ${JSON.stringify(text + newer)}`), 'native DOM undo command restores pre-format source');
   const redoApplied = await page.eval("document.execCommand('redo')");
   check(redoApplied && await page.eval(`document.querySelector('#root-composer')?.value === ${JSON.stringify('**' + (text + newer).slice(0,3) + '**' + (text + newer).slice(3))}`), 'native DOM redo command restores formatting');
-  await page.key('z', page.mod);
-  await page.waitFor(`document.querySelector('#root-composer')?.value === ${JSON.stringify(text + newer)}`, 'native formatting keyboard undo');
+  await nativeUndo.press();
+  await page.waitFor(`document.activeElement === window.vkNativeFormatOwner &&
+    document.querySelector('#root-composer') === window.vkNativeFormatOwner &&
+    document.activeElement.value === ${JSON.stringify(text + newer)}`, `native formatting Undo (${nativeUndo.label})`);
+  console.log(`  ok  native formatting Undo restores the pre-format source in the same textarea (${nativeUndo.label})`);
   await page.key('Escape');
   check(await page.eval(`!document.querySelector('.vk-compact-field:has(#root-composer) [role=group][aria-label="Định dạng nhận xét"]')?.checkVisibility()`), 'Escape closes the formatting surface');
 
