@@ -358,7 +358,9 @@ export async function collections(author, { args, check, openPage }) {
 
   await choose(author, 'Gửi duyệt để công khai');
   await author.waitFor("document.querySelector('[data-testid=collection-audience]')?.innerText.startsWith('Chờ kiểm duyệt')", 'pending owner message');
-  check((await request(author, QUEUE)).status === 403, 'the collection author has no moderation authority');
+  check((await request(author, QUEUE)).status === 401, 'the author’s Product cookie cannot read the Staff collection queue');
+  check((await request(adminProduct, QUEUE)).status === 401, 'the same seated account needs its Staff cookie for the queue');
+  check((await request(adminProduct, '/api/v1/moderation/collection-metadata')).status === 404, 'the old queue path is retired');
   check((await request(author, publicApi)).status === 404, 'pending is absent even when the caller owns the collection');
   const originalBinding = await decide(admin, reviewer, id, 'approve', check);
   await guest.goto(base + detailHref(id));

@@ -661,7 +661,10 @@ export async function evaluatorMessage(page, args, openPage) {
     const adminProduct = await openPage(adminContext.browserContextId);
     const adminEmail = `admin-${Date.now()}@vi-du.vn`;
     const adminId = await enter(adminProduct, ctx, adminEmail, 'Quản trị thử nghiệm');
-    execFileSync(process.env.VINK_E2E_APP_BIN, ['admin', 'add', adminId, 'verify web appeal conclusion'], {env:process.env, stdio:'pipe'});
+    execFileSync(process.env.VINK_E2E_APP_BIN, ['admin', 'add', adminId, 'verify web appeal conclusion'], {
+      env: {...common, DATABASE_URL:appDb, VINK_PUBLIC_ORIGIN:base},
+      stdio:'pipe',
+    });
     const admin = await openStaffSession(adminEmail, ctx);
     await page.send('Page.bringToFront');
     // A new author's Desk has no notification target until a decision actually exists.

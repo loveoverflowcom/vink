@@ -231,7 +231,7 @@ export async function reviewWithdrawnPage(page, { args, staff, check, openPage, 
     ownReview.body.decisions.some(d => d.revision_id === revision && d.is_current && d.outcome === 'approved') &&
     ownReview.body.appeals.some(a => a.id === appeal.id && a.decision_version === appeal.decision_version && a.state === 'reversed'),
     'the author review pairs the public pointer, exact decision history and resolved appeal');
-  check(deniedReview.status === 404 && deniedReview.cache === 'no-store', 'the staff account cannot read the private author review');
+  check(deniedReview.status === 404 && deniedReview.cache === 'no-store', 'another Product principal cannot read the private author review');
   // Presentation-only legacy fixture: retain the real response and appeal, but omit its
   // old decision record. This does not claim the real server returned legacy data.
   const legacyReview = structuredClone(ownReview.body);
