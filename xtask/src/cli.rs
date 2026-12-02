@@ -2,7 +2,7 @@
 use crate::plan::*;
 use crate::verify::{PostgresScope, StaticScope};
 pub const HELP: &str = "Scoped workflows (PostgreSQL is attached, never started):
-  build api|spa|web|worker|identity|preview [--release] [--plan]
+  build api|spa|web|worker|identity|preview|staff-fixture [--release] [--plan]
   dev api|web [--auth none|identity|fixture] [--migrate] [--seed] [--plan]
   dev worker|identity [--migrate] [--plan]
   dev preview [--plan]                 Leptos UI preview, no business services
@@ -89,6 +89,7 @@ pub fn parse(args: &[&str]) -> Result<Option<Invocation>, String> {
                 "worker" => Target::Worker,
                 "identity" => Target::Identity,
                 "preview" => Target::Preview,
+                "staff-fixture" if r.operation == Operation::Build => Target::StaffFixture,
                 _ => return Err(format!("unknown target `{target}`")),
             };
         }

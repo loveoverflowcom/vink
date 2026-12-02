@@ -15,9 +15,9 @@
 // stands in for a success. Every outcome is read back from the server (state/draft/public reads)
 // and not from the page's own words.
 
-import { openStaffSession } from './staff-session.mjs';
 import { execFileSync } from 'node:child_process';
-import { EDITOR_READY, HYDRATED, STANDING, account, fabricate, fill, openAccount, q, signIn, signOut } from './auth-smoke.mjs';
+import { rename } from 'node:fs/promises';
+import { EDITOR_READY, HYDRATED, STANDING, account, mailedCode, fabricate, fill, openAccount, q, signIn, signOut } from './auth-smoke.mjs';
 import { paragraphs } from './document.mjs';
 import { holdEditorDebounce } from './editor-autosave.mjs';
 import { literaryFirstUse, literaryPopulated, seedLiteraryDrafts } from './literary-review-smoke.mjs';
@@ -306,6 +306,99 @@ async function retiredRoutes(page, base, role, check) {
   }
 }
 
+async function productLedger(page, base, standing, role, check) {
+  const paths = [];
+  const listener = message => {
+    if (message.sessionId === page.sessionId && message.method === 'Network.requestWillBeSent') {
+      paths.push(new URL(message.params.request.url).pathname);
+    }
+  };
+  page.cdp.listeners.push(listener);
+  try {
+    await openAccount(page, base, standing);
+    const count = path => paths.filter(candidate => candidate === path).length;
+    const ledger = { session: count('/api/v1/auth/session'), fallback: count('/api/v1/auth/session/account'),
+      staff: paths.filter(path => path.startsWith('/api/v1/staff/') || path.includes('staff-fixture')).length };
+    console.log('  #746 Product hydrate ' + role + ' ' + JSON.stringify(ledger));
+    check(ledger.session === 1 && ledger.fallback === 0 && ledger.staff === 0,
+      role + ' reads one session and loads only Product assets');
+  } finally {
+    page.cdp.listeners = page.cdp.listeners.filter(item => item !== listener);
+  }
+}
+
+// The two Staff documents share the Product admin's browser context (and cookie jar).
+// Chrome sends each host's HttpOnly cookies itself. Only the real local mail is read here.
+async function qualifyStaffBrowser(product, openTab, ctx, email, principal, check) {
+  const origin = process.env.VINK_STAFF_ORIGIN;
+  const session = '/api/v1/staff/auth/session';
+  const selector = "document.querySelector('#staff-standing')";
+  const waitState = (page, state) => page.waitFor(
+    selector + '?.dataset.state === ' + JSON.stringify(state), 'Staff projection: ' + state);
+  const first = await openTab();
+  const second = await openTab();
+  await first.goto(origin + '/');
+  await waitState(first, 'anonymous');
+  const authenticate = async () => {
+    check((await post(first, '/api/v1/staff/auth/sign-in/challenges', { email })).status === 202,
+      'Chrome starts a separate Staff OTP challenge');
+    const code = await mailedCode(ctx.args.outbox, email, ctx.seen);
+    check((await post(first, '/api/v1/staff/auth/sign-in/complete', { code })).status === 200,
+      'Chrome completes the real Staff OTP');
+    await first.click('#staff-read');
+    await waitState(first, 'active');
+    check((await call(first, session)).body.staff.principal_id === principal,
+      'Staff projection belongs to the same principal as Product');
+  };
+  await authenticate();
+  await second.goto(origin + '/');
+  await waitState(second, 'active');
+  check((await call(first, '/api/v1/staff/moderation/automation')).status === 200,
+    'Staff WASM document reaches the real admin router');
+  // This process owns the local scratch socket. Identity stays alive so restoration is exact.
+  const socket = process.env.VINK_IDENTITY_SOCKET;
+  await rename(socket, socket + '.offline');
+  try {
+    check((await call(first, session)).status === 503, 'real Identity outage is a dependency error');
+    await first.click('#staff-read');
+    await waitState(first, 'unavailable');
+  } finally { await rename(socket + '.offline', socket); }
+  await first.click('#staff-read');
+  await waitState(first, 'active');
+  check((await call(first, session, { headers: { Authorization: 'Bearer fixture' } })).status === 422,
+    'App refuses an ambiguous browser request');
+  const wire = new Wire(first);
+  try {
+    const initial = Number(await first.eval(selector + '.dataset.reads'));
+    await first.eval("const channel = new BroadcastChannel('vink-session'); channel.postMessage('changed'); channel.close()");
+    // Same-origin positive control fences the negative namespace test.
+    await second.eval("const channel = new BroadcastChannel('vink-staff-fixture-session'); channel.postMessage('changed'); channel.close()");
+    await first.waitFor('Number(' + selector + '.dataset.reads) > ' + initial, 'Staff channel is live');
+    check(wire.count('GET', session) === 1, 'only the Staff namespace caused a refresh');
+    wire.holdResponse = { method: 'GET', suffix: session };
+    await wire.enable(['*' + session]);
+    const before = Number(await first.eval(selector + '.dataset.reads'));
+    await first.click('#staff-read');
+    await wire.heldAnswer();
+    await second.click('#staff-logout');
+    await waitState(second, 'anonymous');
+    await waitState(first, 'anonymous');
+    await wire.releaseAnswer();
+    await first.waitFor('Number(' + selector + '.dataset.reads) >= ' + (before + 2),
+      'both real Staff reads have settled');
+    check(await first.eval(selector + '.dataset.state') === 'anonymous',
+      'a late active Staff answer cannot restore the old session');
+    check((await call(product, '/api/v1/auth/session')).body.principal_id === principal,
+      'Staff logout preserves the Product principal');
+  } finally { await wire.close(); }
+  await authenticate();
+  check((await call(product, '/api/v1/auth/session', {method: 'DELETE'})).status === 204,
+    'Product logs out independently');
+  check((await call(first, session)).body.staff.principal_id === principal,
+    'Product logout preserves the Staff session');
+  return first;
+}
+
 export async function publicationAuthor(page, { args, check, openPage }) {
   if (!args.outbox) throw new Error('phase publication-author needs --outbox');
   if (!process.env.VINK_E2E_APP_BIN) throw new Error('phase publication-author needs VINK_E2E_APP_BIN (the operator CLI that seats the admin)');
@@ -323,6 +416,7 @@ export async function publicationAuthor(page, { args, check, openPage }) {
   for (let i = 0; i < 2; i++) contexts.push((await page.cdp.send('Target.createBrowserContext', { disposeOnDetach: false })).browserContextId);
   const admin = await openPage(contexts[0]);
   const mod = await openPage(contexts[1]);
+  await productLedger(author, base, 'anonymous', 'Guest', check);
   await retiredRoutes(author, base, 'guest', check);
   check((await call(author, '/api/v1/moderation/works/queue')).status === 401, 'guest cannot read the staff queue');
   const principalA = await enter(author, ctx, `tac-gia-${stamp}@vi-du.vn`, 'Tác giả [Mẫu]');
@@ -330,6 +424,7 @@ export async function publicationAuthor(page, { args, check, openPage }) {
   const principalAdmin = await enter(admin, ctx, adminEmail, 'Quản trị [Mẫu]');
   const principalM = await enter(mod, ctx, `nguoi-duyet-${stamp}@vi-du.vn`, 'Người duyệt [Mẫu]');
   check(new Set([principalA, principalAdmin, principalM]).size === 3, 'the author, the admin and the moderator are three real principals with separate sessions');
+  await productLedger(admin, base, 'active', 'Member', check);
   // Setup through the operator CLI (the admin seat has no web way to be granted).
   execFileSync(process.env.VINK_E2E_APP_BIN, ['admin', 'add', principalAdmin, 'verify web PUB-AUTHOR-WEB-01'], { env: process.env, stdio: 'pipe' });
   await retiredRoutes(admin, base, 'admin', check);
@@ -337,7 +432,7 @@ export async function publicationAuthor(page, { args, check, openPage }) {
   check((await call(author, '/api/v1/moderation/works/queue')).status === 403, 'an ordinary author cannot read the staff queue');
   check((await call(admin, '/api/v1/moderation/automation')).status === 404, 'the old automation route is retired');
   check((await call(admin, '/api/v1/moderation/works/queue')).status === 403, 'the Product session cannot use the admin seat');
-  const staff = await openStaffSession(adminEmail, ctx);
+  const staff = await qualifyStaffBrowser(admin, () => openPage(contexts[0]), ctx, adminEmail, principalAdmin, check);
   const mode = await call(staff, '/api/v1/staff/moderation/automation');
   check(mode.status === 200, 'the authenticated admin can read automation');
   if (mode.body.mode !== 'paused') {
@@ -350,6 +445,7 @@ export async function publicationAuthor(page, { args, check, openPage }) {
   await literaryFirstUse(author, { base, call, check });
   const fixtures = await seedLiteraryDrafts(author, call);
   const pending = await submissionStructure(author, base, check);
+  await productLedger(await openPage(), base, 'active', 'Author', check);
 
   // ---- AC-01: write, tag, submit, approve, read ------------------------------------------------
   console.log('  author writes, tags and submits from Bàn viết:');

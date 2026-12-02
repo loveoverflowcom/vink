@@ -1,7 +1,6 @@
 # vink-web-auth
 
-Cơ chế phiên headless cho một surface Web của Vink (#733). Product Web tiêu thụ ngay; surface
-khác (Studio) có thể dùng sau với `AuthConfig` riêng. Server vẫn là nơi duy nhất quyết định danh
+Cơ chế phiên headless cho một surface Web của Vink (#733). Product Web và [consumer Staff test-only](../../xtask/fixtures/staff-web/src/lib.rs) dùng owner, scope và kênh tab riêng. Server vẫn là nơi duy nhất quyết định danh
 tính, năng lực và quyền; gói này không lưu credential trong trình duyệt.
 
 ## Ranh giới

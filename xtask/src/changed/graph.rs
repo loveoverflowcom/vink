@@ -79,10 +79,14 @@ impl Graph {
                 }
             }
         }
-        let stylesheets = [crate::tailwind::WEB_ENTRY, crate::tailwind::PREVIEW_ENTRY]
-            .into_iter()
-            .map(|entry| stylesheet(root, entry))
-            .collect::<Result<_, _>>()?;
+        let stylesheets = [
+            crate::tailwind::WEB_ENTRY,
+            crate::tailwind::PREVIEW_ENTRY,
+            crate::tailwind::STAFF_ENTRY,
+        ]
+        .into_iter()
+        .map(|entry| stylesheet(root, entry))
+        .collect::<Result<_, _>>()?;
         let includes = compile_inputs(root, &packages)?;
         Ok(Self {
             packages,

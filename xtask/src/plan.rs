@@ -13,6 +13,7 @@ pub enum Target {
     Worker,
     Identity,
     Preview,
+    StaffFixture,
     Unit(UnitOwner),
     Static(crate::verify::StaticScope),
     Check(UnitOwner, CheckTarget),
@@ -183,6 +184,7 @@ pub enum Artifact {
     Bundle,
     Spa,
     Preview,
+    StaffFixture,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tool {
@@ -536,9 +538,10 @@ impl Plan {
             T::Worker => vec![A::Worker],
             T::Identity => vec![A::Identity],
             T::Preview => vec![A::Preview],
+            T::StaffFixture => vec![A::StaffFixture],
             T::Unit(_) | T::Static(_) | T::Check(_, _) | T::Postgres(_) => unreachable!(),
         };
-        if matches!(r.target, T::Web | T::Spa | T::Preview) {
+        if matches!(r.target, T::Web | T::Spa | T::Preview | T::StaffFixture) {
             plan.tools
                 .extend([P::WasmTarget, P::Bindgen, P::Node, P::Npm]);
         }
@@ -556,6 +559,9 @@ impl Plan {
                 } else {
                     plan.artifacts.push(A::Spa);
                 }
+            }
+            if plan.scenarios.contains(&Scenario::Publication) {
+                plan.artifacts.push(A::StaffFixture);
             }
             if plan.scenarios.contains(&Scenario::Collections) && !plan.artifacts.contains(&A::Spa)
             {

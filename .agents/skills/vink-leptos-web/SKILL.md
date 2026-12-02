@@ -88,6 +88,12 @@ stores or reducers on simple controls:
 | Visual rubric, 100%/200%, capture contract | [UX quality](../vink-ui-design/references/ux-quality.md) · [Evidence contract](../vink-ui-capture/references/evidence-contract.md) |
 | Scenarios & evidence policy | [Web scenarios](../../../docs/engineering/scoped-workflows.md#scenario-web-và-setup) · [Verification guide](../vink-engineering/references/verification.md#select-evidence-by-the-claim) |
 
+For a second browser consumer, follow the [Staff test entry and inventory](../../../docs/engineering/web-preview-boundary.md#consumer-kiểm-chứng-phiên-staff).
+Start with a Product member refused at the Staff entrance. Define the consumer's projection,
+scope/channel, client paths, HTML and CSS roots locally. Build its own WASM and inspect its
+manifest, then exercise outstanding session reads across logout with two real browser origins.
+Run `cargo xtask build staff-fixture` for the artifact and the publication scenario for the session.
+
 ## 5. Verify by claim
 
 Choose from **claim → failure → independent oracle → smallest real lane**; add fail-before-fix or

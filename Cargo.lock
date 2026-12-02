@@ -3523,6 +3523,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "vink-staff-fixture"
+version = "0.1.0"
+dependencies = [
+ "gloo-net 0.7.0",
+ "leptos",
+ "serde",
+ "vink-web-auth",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
 name = "vink-store-postgres"
 version = "0.1.0"
 dependencies = [

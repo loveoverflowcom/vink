@@ -24,6 +24,7 @@ mod pgurl;
 mod plan;
 mod process;
 mod provision;
+mod staff_fixture;
 mod tailwind;
 mod ui_navigation;
 mod ui_preview;
