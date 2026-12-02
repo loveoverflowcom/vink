@@ -651,28 +651,120 @@ pub fn works_resource(
     }
 }
 
-/// One no-store catalog read per discovery scope. The picker can explicitly retry it.
-pub fn catalog_resource() -> Resource<Result<crate::contract::TagList, LoadError>> {
+/// `GET /api/v1/tags?parent=`: the first page of one active root's children (Taxonomy V2 #738).
+pub fn tag_branch_path(parent: &str) -> String {
+    format!("/api/v1/tags?parent={}", crate::discovery::encode(parent))
+}
+
+/// `GET /api/v1/tags/slugs/{slug}`.
+pub fn tag_slug_path(slug: &str) -> String {
+    format!("/api/v1/tags/slugs/{}", crate::discovery::encode(slug))
+}
+
+/// The URL tags a branch read answers, and the selected root with its first child page.
+pub type BranchPage = (
+    Vec<String>,
+    Option<(
+        crate::contract::TagRefDto,
+        Result<crate::contract::TagList, LoadError>,
+    )>,
+);
+
+/// Everything the Khám phá “Lọc thẻ” sheet needs for one URL, read in one resource so SSR,
+/// hydration and CSR see the same facts (Taxonomy V2 #738):
+/// - the root catalog page (forms and roots, at most 200);
+/// - one slug resolution for each URL tag that page does not list (a deep-linked child, an
+///   alias, a retired or unknown slug), so a child opens its branch beyond the first page; a
+///   failed resolution leaves the tag unknown and the URL is kept whole;
+/// - the first page of the selected branch, only while the URL selects one (AC-05: opening the
+///   page never lists every branch or the whole catalog).
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct TagSheetRead {
+    pub catalog: Result<crate::contract::TagList, LoadError>,
+    pub facts: Vec<(String, crate::contract::TagDto)>,
+    pub branch: BranchPage,
+}
+
+/// The sheet read for the URL's tags. In the browser a non-empty catalog page is reused across
+/// URLs of one sheet mount (`catalog`); an empty or failed one is read again.
+pub fn tag_sheet_resource(
+    tags: Memo<Vec<String>>,
+    catalog: StoredValue<Option<crate::contract::TagList>>,
+) -> Resource<TagSheetRead> {
     #[cfg(feature = "ssr")]
-    {
-        let port = use_context::<crate::server::SharedPublicReads>();
-        Resource::new(
-            || (),
-            move |_| {
-                let port = port.clone();
-                async move {
-                    match port {
-                        Some(port) => port.catalog().await,
+    let port = use_context::<crate::server::SharedPublicReads>();
+    #[cfg(feature = "ssr")]
+    let _ = catalog;
+    Resource::new(
+        move || tags.get(),
+        move |tags| {
+            #[cfg(feature = "ssr")]
+            let port = port.clone();
+            #[cfg(not(feature = "ssr"))]
+            let cached = catalog.get_value().filter(|list| !list.tags.is_empty());
+            either_side(async move {
+                #[cfg(feature = "ssr")]
+                let read = match &port {
+                    Some(port) => port.catalog().await,
+                    None => Err(LoadError::Unavailable),
+                };
+                #[cfg(not(feature = "ssr"))]
+                let read = match cached {
+                    Some(list) => Ok(list),
+                    None => public_get("/api/v1/tags".into()).await,
+                };
+                // Without a usable catalog the sheet shows its own error or empty state; no
+                // lookups run for a sheet that cannot offer a choice.
+                let listed = match &read {
+                    Ok(list) if !list.tags.is_empty() => list.tags.clone(),
+                    _ => {
+                        return TagSheetRead {
+                            catalog: read,
+                            facts: Vec::new(),
+                            branch: (tags, None),
+                        };
+                    }
+                };
+                let (mut facts, unknown) = crate::discovery::branch::listed_facts(&tags, &listed);
+                for slug in unknown {
+                    #[cfg(feature = "ssr")]
+                    let resolved = match &port {
+                        Some(port) => port.resolve_tag(slug.clone()).await,
                         None => Err(LoadError::Unavailable),
+                    };
+                    #[cfg(not(feature = "ssr"))]
+                    let resolved: Result<
+                        crate::contract::TagResolution,
+                        LoadError,
+                    > = public_get(tag_slug_path(&slug)).await;
+                    if let Ok(resolution) = resolved {
+                        facts.push((slug, resolution.tag));
                     }
                 }
-            },
-        )
-    }
-    #[cfg(not(feature = "ssr"))]
-    {
-        Resource::new(|| (), |_| browser(public_get("/api/v1/tags".into())))
-    }
+                let root = crate::discovery::branch::Selection::from_facts(&tags, &facts)
+                    .branch()
+                    .map(|branch| branch.root);
+                let branch = match root {
+                    None => None,
+                    Some(root) => {
+                        #[cfg(feature = "ssr")]
+                        let page = match &port {
+                            Some(port) => port.tag_branch(root.slug.clone()).await,
+                            None => Err(LoadError::Unavailable),
+                        };
+                        #[cfg(not(feature = "ssr"))]
+                        let page = public_get(tag_branch_path(&root.slug)).await;
+                        Some((root, page))
+                    }
+                };
+                TagSheetRead {
+                    catalog: read,
+                    facts,
+                    branch: (tags, branch),
+                }
+            })
+        },
+    )
 }
 
 pub fn publication_resource(work_id: Memo<String>) -> Resource<Result<Publication, LoadError>> {
@@ -762,6 +854,19 @@ fn browser<F: std::future::Future + 'static>(
         drop(future);
         std::future::pending()
     }
+}
+
+/// A read that runs in-process during SSR and through the browser elsewhere.
+#[cfg(feature = "ssr")]
+fn either_side<F: std::future::Future + Send + 'static>(future: F) -> F {
+    future
+}
+
+#[cfg(not(feature = "ssr"))]
+fn either_side<F: std::future::Future + 'static>(
+    future: F,
+) -> impl std::future::Future<Output = F::Output> + Send {
+    browser(future)
 }
 
 /// Discussion stays `no-store` and outside the READ-02 store.

@@ -50,6 +50,21 @@ pub trait PublicReads: Send + Sync + 'static {
         query: crate::discovery::ExploreQuery,
     ) -> PortFuture<Result<WorkList, LoadError>>;
     fn catalog(&self) -> PortFuture<Result<crate::contract::TagList, LoadError>>;
+    /// First page of one active root's children (`GET /api/v1/tags?parent=`), so a selected
+    /// branch renders its child links without JavaScript. Never the whole catalog.
+    fn tag_branch(
+        &self,
+        _parent: String,
+    ) -> PortFuture<Result<crate::contract::TagList, LoadError>> {
+        Box::pin(std::future::ready(Err(LoadError::Unavailable)))
+    }
+    /// What one tag URL slug names (`GET /api/v1/tags/slugs/{slug}`), with a child's root.
+    fn resolve_tag(
+        &self,
+        _slug: String,
+    ) -> PortFuture<Result<crate::contract::TagResolution, LoadError>> {
+        Box::pin(std::future::ready(Err(LoadError::Unavailable)))
+    }
     fn publication(&self, work_id: String) -> PortFuture<Result<Publication, LoadError>>;
     fn reader(
         &self,

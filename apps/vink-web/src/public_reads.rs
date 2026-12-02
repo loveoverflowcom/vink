@@ -1459,6 +1459,7 @@ mod tests {
             author: None,
             published_at: "2026-11-15T00:00:00Z".into(),
             first_published_at: None,
+            child_tags: vec![],
             tags: vec![],
         }
     }
@@ -1608,6 +1609,7 @@ mod tests {
                 source: String::new(),
             },
             published_at: "2026-11-15T00:00:00Z".into(),
+            child_tags: vec![],
             tags: vec![],
         })
     }
@@ -2303,6 +2305,7 @@ mod tests {
             author: None,
             published_at: "2026-11-17T00:00:00Z".into(),
             document: crate::document::default_document(&vec![line; block_count].join("\n\n")),
+            child_tags: vec![],
             tags: Vec::new(),
         })
     }
@@ -2943,6 +2946,7 @@ mod tests {
                 author: None,
                 published_at: "2026-11-17T00:00:00Z".into(),
                 document: doc,
+                child_tags: vec![],
                 tags: vec![
                     PublicTagDto {
                         tag_id: "00000000-0000-4000-8000-000000000010".into(),
@@ -3026,6 +3030,7 @@ mod tests {
                         author: None,
                         published_at: "2026-11-17T00:00:00Z".into(),
                         first_published_at: Some("2026-11-16T00:00:00Z".into()),
+                        child_tags: vec![],
                         tags: vec![
                             PublicTagDto {
                                 tag_id: "00000000-0000-4000-8000-000000000010".into(),

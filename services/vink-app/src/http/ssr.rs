@@ -59,6 +59,15 @@ fn discovery_load_error(error: DiscoveryError) -> LoadError {
     }
 }
 
+/// A branch or slug that names no active root/tag is `NotFound`; everything else is an outage
+/// for the page (the client never turns it into an empty branch).
+fn catalog_load_error(error: crate::application::catalog::CatalogReadError) -> LoadError {
+    match error {
+        crate::application::catalog::CatalogReadError::NotFound => LoadError::NotFound,
+        _ => LoadError::Unavailable,
+    }
+}
+
 fn collection_load_error(error: crate::application::collections::CollectionError) -> LoadError {
     use crate::application::collections::CollectionError;
     use crate::domain::collections::Error;
@@ -189,6 +198,28 @@ impl PublicReads for PublicReadsAdapter {
                 .await
                 .map_err(|_| LoadError::Unavailable)?;
             to_web(&super::contract::TagList::from(&page))
+        })
+    }
+
+    fn tag_branch(&self, parent: String) -> PortFuture<Result<web::TagList, LoadError>> {
+        let vink = self.vink.clone();
+        Box::pin(async move {
+            let page = vink
+                .catalog_tags(crate::application::catalog::ListTags {
+                    parent: Some(parent),
+                    ..Default::default()
+                })
+                .await
+                .map_err(catalog_load_error)?;
+            to_web(&super::contract::TagList::from(&page))
+        })
+    }
+
+    fn resolve_tag(&self, slug: String) -> PortFuture<Result<web::TagResolution, LoadError>> {
+        let vink = self.vink.clone();
+        Box::pin(async move {
+            let resolved = vink.resolve_tag(&slug).await.map_err(catalog_load_error)?;
+            to_web(&super::contract::TagResolutionView::from(&resolved))
         })
     }
 

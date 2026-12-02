@@ -525,23 +525,27 @@ export async function discoveryReading(page, { args, check, textContrast }) {
     await textContrast(page, theme, 'filter');
     await page.eval(`document.getElementById(${JSON.stringify(choice.id)}).focus()`);
     await page.key('Enter');
-    await page.waitFor(`location.href === ${JSON.stringify(choice.href)} && document.querySelectorAll('#applied-filters .vk-applied-tag').length === 1 &&
-      document.querySelector('#applied-filters .vk-applied-tag').getAttribute('aria-label') === ${JSON.stringify('Bỏ lọc '+choice.label)} &&
-      !document.querySelector('#tag-picker')?.open && document.activeElement.id === 'community-stream'`, 'Enter applies one tag, closes picker and focuses results');
+    // #738: the form and the theme branch are independent conditions. The first choice is the
+    // applied form (one tag); a root without children then joins it and the sheet closes.
+    const expected = index + 1;
+    await page.waitFor(`location.href === ${JSON.stringify(choice.href)} && document.querySelectorAll('#applied-filters .vk-applied-tag').length === ${expected} &&
+      [...document.querySelectorAll('#applied-filters .vk-applied-tag')].some(a => a.getAttribute('aria-label') === ${JSON.stringify('Bỏ lọc '+choice.label)}) &&
+      !document.querySelector('#tag-picker')?.open && document.activeElement.id === 'community-stream'`, index ? '#738 a root without children keeps the form, closes picker and focuses results' : 'Enter applies one tag, closes picker and focuses results');
     const url = new URL(choice.href);
-    check(url.searchParams.get('q') === 'mua' && url.searchParams.getAll('tag').length === 1 && !url.searchParams.has('cursor'), 'replacement retains query and resets cursor');
+    check(url.searchParams.get('q') === 'mua' && url.searchParams.getAll('tag').length === expected && !url.searchParams.has('cursor'), 'choice retains query and the other facet, and resets cursor');
   }
+  const appliedLabels = "[...document.querySelectorAll('#applied-filters .vk-applied-tag')].map(a => a.getAttribute('aria-label'))";
   await page.eval('history.back()');
-  await page.waitFor(`location.href === ${JSON.stringify(choices[0].href)} && document.querySelector('#applied-filters a')?.getAttribute('aria-label') === ${JSON.stringify('Bỏ lọc '+choices[0].label)}`, 'Back restores first tag');
+  await page.waitFor(`location.href === ${JSON.stringify(choices[0].href)} && JSON.stringify(${appliedLabels}) === ${JSON.stringify(JSON.stringify(['Bỏ lọc '+choices[0].label]))}`, 'Back restores first tag');
   await page.eval('history.forward()');
-  await page.waitFor(`location.href === ${JSON.stringify(choices[1].href)} && document.querySelector('#applied-filters a')?.getAttribute('aria-label') === ${JSON.stringify('Bỏ lọc '+choices[1].label)}`, 'Forward restores replacement tag');
-  check(await page.eval("document.querySelectorAll('#applied-filters .vk-applied-tag').length === 1"), 'applied filter is visible and removable');
+  await page.waitFor(`location.href === ${JSON.stringify(choices[1].href)} && ${appliedLabels}.includes(${JSON.stringify('Bỏ lọc '+choices[1].label)})`, 'Forward restores the added branch');
+  check(await page.eval("document.querySelectorAll('#applied-filters .vk-applied-tag').length === 2 && !!document.querySelector('#clear-applied-tags')"), 'applied filters are visible and removable');
   await page.waitFor("document.querySelector('#edit-search-tags')", 'applied catalog');
   await page.click('#edit-search-tags');
   await page.waitFor("document.querySelector('#tag-picker').open", '#258 reopen unchanged picker for cancellation');
   await page.click('#close-tag-filters');
   await page.waitFor("!document.querySelector('#tag-picker').open && document.activeElement.id==='edit-search-tags'", '#308 Close restores the trigger');
-  await page.click('#applied-filters .vk-applied-tag');
+  await page.click('#clear-applied-tags');
   await page.waitFor("!new URL(location.href).searchParams.has('tag') && new URL(location.href).searchParams.get('q')==='mua' && document.querySelector('.vk-public-row')", 'remove filter and keep the query');
 
   // IME composition is simulated through CDP (`Input.imeSetComposition`); it is not a named OS IME
@@ -778,10 +782,16 @@ async function catalogRecovery(page, {args, check, goto}) {
       body:Buffer.from(JSON.stringify(body)).toString('base64')});
   };
   await page.viewport(390);
+  // #738: the sheet and its catalog read belong to the Khám phá mode, not to each URL, so a new
+  // query reuses the catalog; leaving the Works scope and coming back mounts a fresh read.
+  await page.eval("document.querySelector('#public-query').value='mot-tu-khoa-moi'; document.querySelector('#public-search').requestSubmit()");
+  await page.waitFor("new URL(location.href).searchParams.get('q')==='mot-tu-khoa-moi' && document.querySelector('#edit-search-tags')", '#738 a new query keeps the loaded catalog');
+  await page.click('#search-scope-authors');
+  await page.waitFor("!document.querySelector('#edit-search-tags') && document.querySelector('#author-search-results-heading')", 'Authors scope has no tag sheet');
   page.cdp.listeners.push(gate);
   await page.send('Fetch.enable', {patterns:[{urlPattern:args.base+'/api/v1/tags*',requestStage:'Request'}]});
   try {
-    await page.eval("document.querySelector('#public-query').value='mot-tu-khoa-moi'; document.querySelector('#public-search').requestSubmit()");
+    await page.click('#search-scope-works');
     await page.waitFor("document.querySelector('[data-testid=tag-catalog-loading]') && !document.querySelector('#edit-search-tags')", '#308 pending catalog announces loading');
     await answer(503, {error:{code:'dependency_unavailable'}});
     await page.waitFor("document.querySelector('#edit-search-tags')", '#308 failed catalog retains entry');
@@ -1194,6 +1204,40 @@ async function unifiedSearch(page, { args, check, textContrast }) {
   }
 }
 
+// #738: the sheet narrows from a root to a child and back with minimal URLs and focus targets.
+async function taxonomyBranches(page, { args, check }) {
+  const catalog = await (await fetch(args.base + '/api/v1/tags')).json();
+  const root = catalog.tags.find(t => t.label === 'Gia đình');
+  const branch = await (await fetch(args.base + '/api/v1/tags?parent=' + encodeURIComponent(root.slug))).json();
+  const child = branch.tags.find(t => t.label === 'Tình mẹ'), sibling = branch.tags.find(t => t.label === 'Tình cha');
+  check(!!child && !!sibling && !catalog.tags.some(t => t.parent), '#738 seed has a real branch and the default catalog lists no child');
+  const tags = "JSON.stringify(new URL(location.href).searchParams.getAll('tag'))";
+  const open = "document.querySelector('#tag-picker')?.open";
+  const html = await (await fetch(args.base + '/?q=mua&tag=' + encodeURIComponent(child.slug))).text();
+  check(html.includes('id="dock-tag-branch"') && html.includes('Trong Gia đình') && html.includes('data-path="true"')
+    && html.includes('tag=' + encodeURIComponent(sibling.slug)), '#738 SSR deep link to a child opens its branch with GET links (no JS)');
+  await page.viewport(1440);
+  await page.goto(args.base + '/');
+  await page.waitFor("document.documentElement.dataset.hydrated==='true' && document.querySelector('#open-tag-filters')", 'Khám phá browse with the tag sheet');
+  await page.click('#open-tag-filters');
+  await page.waitFor(`${open} && document.querySelector('#modal-tag-${root.tag_id}')`, 'sheet lists the root');
+  await page.click('#modal-tag-' + root.tag_id);
+  await page.waitFor(`${tags} === ${JSON.stringify(JSON.stringify([root.slug]))} && ${open}
+    && document.activeElement?.id === 'modal-tag-branch' && document.querySelector('#modal-tag-all[aria-current=true]')`, '#738 a root with children keeps the sheet open and focuses its branch');
+  await page.click('#modal-tag-' + child.tag_id);
+  await page.waitFor(`${tags} === ${JSON.stringify(JSON.stringify([child.slug]))} && !${open} && document.activeElement?.id === 'community-stream'
+    && document.querySelector('#applied-filters .vk-applied-tag')?.getAttribute('aria-label') === 'Bỏ lọc Tình mẹ, nhánh Gia đình'
+    && document.querySelector('#applied-filters .vk-applied-tag__context')?.textContent === 'Gia đình ›'`, '#738 a child replaces its root, closes the sheet and focuses results');
+  await page.click('#open-tag-filters');
+  await page.waitFor(`${open} && document.querySelector('#modal-tag-${root.tag_id}[data-path=true]') && document.querySelector('#modal-tag-${child.tag_id}[aria-current=true]')`, '#738 reopening shows the path and the selected child');
+  await page.click('#modal-tag-all');
+  await page.waitFor(`${tags} === ${JSON.stringify(JSON.stringify([root.slug]))} && ${open} && document.activeElement?.id === 'modal-tag-all'`, '#738 “Tất cả” widens to the branch and keeps the sheet open');
+  await page.click('#modal-tag-branch-clear');
+  await page.waitFor(`${tags} === '[]' && !${open} && document.activeElement?.id === 'community-stream'`, '#738 “Bỏ lọc Gia đình” drops the branch and closes the sheet');
+  await page.eval('history.back()');
+  await page.waitFor(`${tags} === ${JSON.stringify(JSON.stringify([root.slug]))}`, '#738 Back returns to the branch URL');
+}
+
 export async function discoveryCorpus(page, { args, check, textContrast }) {
   await unifiedSearch(page, { args, check, textContrast });
   await publicLoading(page, args, check);
@@ -1266,10 +1310,12 @@ export async function discoveryCorpus(page, { args, check, textContrast }) {
   await page.waitFor("document.documentElement.dataset.hydrated==='true' && new URL(location.href).searchParams.has('cursor') && document.querySelectorAll('.vk-public-row').length===2", '#717 return to legacy paginated fixture');
   await page.waitFor("document.querySelector('#edit-search-tags')", '#308 filter entry on the second page');
   await page.click('#edit-search-tags');
-  await page.waitFor("document.querySelector('#tag-picker')?.open && document.querySelector('#modal-tag-form a')", 'legacy URL opens single-tag picker');
-  check(await page.eval("document.querySelectorAll('#applied-filters .vk-applied-tag').length===2 && !document.querySelector('#modal-tag-form [aria-current]')"), 'legacy AND results retain both labels, with no single active option');
-  await page.click('#modal-tag-form a[href*='+JSON.stringify(encodeURIComponent(form.slug))+']');
-  await page.waitFor("!new URL(location.href).searchParams.has('cursor') && new URL(location.href).searchParams.get('q')==='kiem thu' && new URL(location.href).searchParams.getAll('tag').length===1 && document.querySelector('#public-results')", '#225 changed Apply resets second-page cursor and keeps q plus remaining tag');
+  await page.waitFor("document.querySelector('#tag-picker')?.open && document.querySelector('#modal-tag-form a')", 'form + theme URL opens the picker');
+  // #738: one form plus one root is the V2 shape: both are selected and independent.
+  check(await page.eval("document.querySelectorAll('#applied-filters .vk-applied-tag').length===2 && document.querySelectorAll('#modal-tag-form [aria-current=true]').length===2 && !document.querySelector('.vk-discovery-legacy')"), '#738 form and root both read as selected, with no legacy notice');
+  const otherForm = catalog.tags.find(t => t.facet === 'form' && t.slug !== form.slug);
+  await page.click('#modal-tag-'+otherForm.tag_id);
+  await page.waitFor(`!new URL(location.href).searchParams.has('cursor') && new URL(location.href).searchParams.get('q')==='kiem thu' && JSON.stringify(new URL(location.href).searchParams.getAll('tag').sort()) === ${JSON.stringify(JSON.stringify([otherForm.slug, theme.slug].sort()))} && document.querySelector('#public-results')`, '#738 another form resets the cursor and keeps q plus the theme');
 
   // Verify real non-zero browse scroll restoration on 390px across open -> close search.
   await page.goto(args.base + '/');
@@ -1339,6 +1385,7 @@ export async function discoveryCorpus(page, { args, check, textContrast }) {
     await page.send('Fetch.disable');
     page.cdp.listeners.splice(page.cdp.listeners.indexOf(gate),1);
   }
+  await taxonomyBranches(page, { args, check });
 }
 
 // #621 · Guest Product search through actual SSR reads and Chrome hydration.

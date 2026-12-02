@@ -121,3 +121,61 @@ Các assertion hẹp nằm trong [discovery smoke](../../../apps/vink-web/e2e/di
 305 px: khoảng cách header → văn bản 112 → 24 px, dòng đầu 683,94 → 498,75 px;
 Khám phá có stream 764,31 → 708,31 px, thẻ đầu 993,88 → 925,88 px, cột tên/ngày
 169 → 249 px, chiều cao thẻ 627,31 → 435,75 px. Các tọa độ theo viewport tại scrollY 0.
+
+## #738 · Lọc thẻ hai cấp, Reader footer
+
+LayoutSpec r3 cho Taxonomy V2 (Epic #734, PR 04/06), UX-01/02, TAG-UC, READ-01/02, Q05/Q12/Q16/Q19–Q24.
+Baseline: `FilterForm` ở `develop@cb48f43d`, [return-position-design.md](return-position-design.md)
+và footer Reader #711/PR #727. **Thiết kế trực quan là đề xuất r1, chưa có bằng chứng duyệt**:
+[thư mục Drive “Taxonomy V2 — #738 — Đề xuất”](https://drive.google.com/drive/folders/1GCxOVb-sq6HnzYFfCjTGVMD_PFu_d-CD),
+[00_HANDOFF](https://drive.google.com/file/d/1JTQ_9l7M9-FHpvkEVfd2kCRDNpvnPNVI/view),
+[nguồn canvas zip](https://drive.google.com/file/d/1ZQ0yR6jDscIIrJ7bhKWhUQjUSlJJ4PwI/view),
+canvas Claude Design `claude.ai/artifact/GrsXknaVRrmJy8zXiaeTkR` (riêng tư). Fidelity `PROPOSED_REFERENCE`.
+
+~~~text
+Overlay #tag-picker (Dialog sheet) · Region #tag-dock (no-JS, details)
+  #{id}-tag-form
+    .vk-discovery-legacy — chỉ URL V1 không theo dạng một Dạng bài + một nhánh
+    #{id}-tag-limit (alert) — lựa chọn vượt 4 thẻ, URL giữ nguyên
+    Fieldset Dạng bài — link GET, thay Dạng bài, giữ nhánh và q
+    Fieldset Chủ đề — link GET gốc; gốc thu hẹp có data-path (tonal + viền primary, ✓)
+      #{id}-tag-branch (group, label “Trong <cha>”) — chỉ khi nhánh có con/đang tải/lỗi
+        “Bỏ lọc <cha>” · “Tất cả” · con đang chọn ngoài trang đầu · các con (≤200 trang đầu)
+    .vk-discovery-sheet-footer — “Xóa lọc” khi không trùng “Bỏ lọc <cha>”
+Region #applied-filters — “Gia đình › Tình mẹ”; × bỏ cả nhánh
+Screen #reader footer — thẻ tác giả rồi tối đa 3 chủ đề con, khử trùng, không badge nguồn
+Search Tất cả — nhóm Tác giả ghi “Bộ lọc thẻ chỉ áp dụng cho tác phẩm.”
+~~~
+
+**Trạng thái và điều hướng.** URL giữ đúng điều kiện thực: chọn cha `tag=cha`, chọn con
+`tag=con` (không cộng cha suy ra), mọi lựa chọn bỏ `cursor`. Chọn lại cha hoặc “Tất cả” bỏ riêng
+con; đổi cha bỏ nhánh cũ; Dạng bài và nhánh độc lập, `q` luôn giữ. URL V1 nhiều chủ đề, thẻ
+ngừng dùng hoặc không tồn tại được giữ nguyên dưới dạng AND: lựa chọn chỉ cộng thêm, vượt 4 thẻ
+báo ngay tại lựa chọn (no-JS: link tới URL server từ chối 422 với đường phục hồi sẵn có).
+Phân loại lấy từ provider: trang catalog gốc, `GET /api/v1/tags/slugs/{slug}` cho thẻ ngoài
+trang đó (deep link con ngoài 200), rồi một trang `GET /api/v1/tags?parent=` của nhánh đang chọn.
+Không tải nhánh khi chưa chọn, không tải toàn catalog. SSR đọc cùng chuỗi qua port nên no-JS có
+link cha/con; hydrate dùng lại dữ liệu đã serialize.
+
+**Focus.** Mở sheet focus tiêu đề. Cha có con: sheet giữ mở (sheet gắn theo chế độ Khám phá,
+không theo URL), focus nhóm “Trong <cha>” sau khi nhánh của đúng URL đó tải xong; cha không con
+đóng sheet như Dạng bài. “Tất cả” focus chính nó. Con, Dạng bài, “Bỏ lọc”, “Xóa lọc” đóng sheet
+và focus `#community-stream`. Escape/Đóng trả focus nút mở. Trong Search, lựa chọn giữ entry
+lịch sử của picker; đóng sau khi đã chọn cha thay entry tại chỗ, không Back qua lựa chọn.
+Reader → Back giữ nguyên hợp đồng #236.
+
+**Chip.** Pill `radius-full`, nhãn căn giữa, ✓ chỉ chiếm chỗ khi chọn (thay quy ước “slot ✓ cố
+định” ở trên), nhấn morph về `radius-control-40`, tắt chuyển động khi reduced motion. Forced
+colors: viền ButtonText, chọn dùng Highlight, gốc thu hẹp viền Highlight 2px. Hệ quả đo được:
+khi chọn, chip rộng thêm phần ✓; ở 320px chữ 200% nhãn “Tản văn” xuống dòng (cao 83 → 134 px),
+các chip khác giữ kích thước.
+
+**Lệch so với design đề xuất.** “Xem thêm chủ đề con” chưa làm: nhánh hơn 200 con hiện ghi chú
+và giữ con đang chọn ngay sau “Tất cả”. Không có trạng thái riêng “Đang tải chủ đề con”: mỗi URL
+vẽ sheet một lần khi catalog, phân giải và nhánh đều xong (SSR có sẵn nhánh), nên trong lúc đổi
+cha sheet giữ nội dung trước rồi đổi một lần, không nháy skeleton. Lỗi vượt giới hạn hiện một thông báo ở đầu form thay vì
+dưới từng fieldset. Thẻ áp dụng giữ TagChip #99, thêm ngữ cảnh cha phía trước.
+
+**Đối chiếu còn mở.** Chưa chụp Product Web để so với canvas; chưa đo tương phản viền primary
+trên tonal; bàn phím/screen reader/IME hệ điều hành và kích thước WASM/JS (AC-05) cần phiên
+trình duyệt riêng.

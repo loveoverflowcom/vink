@@ -225,6 +225,7 @@ fn PublicationView(
                     || l.title != s.title
                     || l.document != s.document
                     || l.tags != s.tags
+                    || l.child_tags != s.child_tags
             })
         })
     });
@@ -371,7 +372,7 @@ fn PublicationContent(
             // #711: the work ends in one footer that owns its tags and Thấm/Lưu, so the
             // header leads straight into the text and Nhận xét starts as a separate surface.
             <footer class=READER_FOOTER_CLASS>
-                <discovery::PublicTags tags=publication.tags />
+                <discovery::PublicTags tags=publication.tags child_tags=publication.child_tags />
                 <Suspense fallback=|| ()>
                     {move || {
                         let revision = revision.clone();

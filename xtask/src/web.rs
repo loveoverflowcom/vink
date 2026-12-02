@@ -1162,6 +1162,16 @@ fn seed_tag_catalog(root: &Path, server: &Server) -> Result<TagSeed, String> {
         ],
     )?;
     version += 1;
+    // Taxonomy V2 (#738): two children under Gia đình, so the Khám phá sheet opens a real branch.
+    // The author's default list and suggestions never list them.
+    for label in ["Tình mẹ", "Tình cha"] {
+        tag_command(
+            root,
+            server,
+            &["create-child", &version.to_string(), &ids[3], label],
+        )?;
+        version += 1;
+    }
     println!("==> scratch tag catalog seeded at version {version}");
     Ok(TagSeed {
         city: ids[5].clone(),

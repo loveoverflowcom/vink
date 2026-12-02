@@ -12,7 +12,7 @@ Yêu cầu: [TAG-FR-14](README.md#tag-fr-14), [TAG-FR-15](README.md#tag-fr-15).
 | --- | --- |
 | Hướng sản phẩm | Q12, Q19, Q21–Q24 của Epic #734 là căn cứ giao việc. `USER-11@r2`, `D-15@r2` vẫn **PENDING** signoff; merge PR này không ký revision nào |
 | Kiến trúc | Lựa chọn ở mục 4 là lựa chọn triển khai của lát, có điều kiện xem lại |
-| Triển khai | Đọc công khai theo revision đang phục vụ (list, card, feed Đang theo dõi, `/publication`, `/reader`), lọc cha/con trong SQL, trường `child_tags`. Chưa có nguồn AI (#739) hay UI (#738) |
+| Triển khai | Đọc công khai theo revision đang phục vụ (list, card, feed Đang theo dõi, `/publication`, `/reader`), lọc cha/con trong SQL, trường `child_tags`. Web dùng các đọc này ở #738 ([LayoutSpec](tag-discovery-design.md)). Chưa có nguồn AI (#739) |
 | Bằng chứng | Unit thuần, store giả, PostgreSQL thật qua router production (hai kết nối, oracle độc lập), fixture provider và decoder Web, benchmark 20 000 tác phẩm (mục 7). Chưa chạy browser, CI hay production |
 
 ## 2. Owner
