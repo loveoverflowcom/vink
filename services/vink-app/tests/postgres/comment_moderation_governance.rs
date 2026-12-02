@@ -2,6 +2,8 @@
 //! `MOD-09`..`MOD-15`). Exercises HTTP routes, `PgStore`, migration upgrade/backout, SQL schema
 //! constraints and deterministic lock-order / revocation barrier tests against real PostgreSQL.
 
+use vink_app::domain::moderation::authority::ReviewActor;
+
 use axum::http::StatusCode;
 use serde_json::{Value, json};
 use sqlx::migrate::Migrator;
@@ -252,7 +254,7 @@ async fn create_grant_http(
     let (status, _, body) = call(
         app,
         "POST",
-        "/api/v1/moderation/grants",
+        "/api/v1/staff/moderation/grants",
         Some(admin_id),
         Some(ORIGIN),
         Some(payload),
@@ -266,7 +268,7 @@ async fn revoke_grant_http(app: &Router, admin_id: Uuid, grant_id: Uuid) {
     let (status, _, body) = call(
         app,
         "POST",
-        &format!("/api/v1/moderation/grants/{grant_id}/revoke"),
+        &format!("/api/v1/staff/moderation/grants/{grant_id}/revoke"),
         Some(admin_id),
         Some(ORIGIN),
         None,
@@ -283,7 +285,7 @@ async fn create_group_http(app: &Router, admin_id: Uuid, name: &str) -> Uuid {
     let (status, _, body) = call(
         app,
         "POST",
-        "/api/v1/moderation/groups",
+        "/api/v1/staff/moderation/groups",
         Some(admin_id),
         Some(ORIGIN),
         Some(json!({ "name": name })),
@@ -297,7 +299,7 @@ async fn add_member_http(app: &Router, admin_id: Uuid, group_id: Uuid, member_id
     let (status, _, body) = call(
         app,
         "POST",
-        &format!("/api/v1/moderation/groups/{group_id}/members"),
+        &format!("/api/v1/staff/moderation/groups/{group_id}/members"),
         Some(admin_id),
         Some(ORIGIN),
         Some(json!({ "principal_id": member_id.to_string() })),
@@ -310,7 +312,7 @@ async fn remove_member_http(app: &Router, admin_id: Uuid, group_id: Uuid, member
     let (status, _, body) = call(
         app,
         "DELETE",
-        &format!("/api/v1/moderation/groups/{group_id}/members/{member_id}"),
+        &format!("/api/v1/staff/moderation/groups/{group_id}/members/{member_id}"),
         Some(admin_id),
         Some(ORIGIN),
         None,
@@ -323,13 +325,26 @@ async fn remove_member_http(app: &Router, admin_id: Uuid, group_id: Uuid, member
     );
 }
 
+fn community(actor: Uuid) -> ReviewActor {
+    ReviewActor::Moderator(PrincipalId::from_uuid(actor))
+}
+
+fn staff(actor: Uuid) -> ReviewActor {
+    ReviewActor::Admin(PrincipalId::from_uuid(actor))
+}
+
 async fn get_queue_http(
     app: &Router,
-    actor_id: Uuid,
+    reviewer: ReviewActor,
     cursor: Option<&str>,
     limit: Option<u32>,
 ) -> (StatusCode, Option<String>, Value) {
-    let mut path = "/api/v1/moderation/comments".to_string();
+    let actor_id = reviewer.principal().as_uuid();
+    let surface = match reviewer {
+        ReviewActor::Admin(_) => "/api/v1/staff",
+        ReviewActor::Moderator(_) => "/api/v1",
+    };
+    let mut path = format!("{surface}/moderation/comments");
     let mut params = Vec::new();
     if let Some(c) = cursor {
         params.push(format!("cursor={c}"));
@@ -347,12 +362,17 @@ async fn get_queue_http(
 
 async fn decide_http(
     app: &Router,
-    actor_id: Uuid,
+    reviewer: ReviewActor,
     comment_id: CommentId,
     expected_version: i64,
     action: &str,
     reason: Option<&str>,
 ) -> (StatusCode, Option<String>, Value) {
+    let actor_id = reviewer.principal().as_uuid();
+    let surface = match reviewer {
+        ReviewActor::Admin(_) => "/api/v1/staff",
+        ReviewActor::Moderator(_) => "/api/v1",
+    };
     let mut payload = json!({
         "expected_version": expected_version,
         "action": action,
@@ -363,7 +383,7 @@ async fn decide_http(
     let (status, cache, body) = call(
         app,
         "POST",
-        &format!("/api/v1/moderation/comments/{comment_id}/decisions"),
+        &format!("{surface}/moderation/comments/{comment_id}/decisions"),
         Some(actor_id),
         Some(ORIGIN),
         Some(payload),
@@ -428,9 +448,14 @@ async fn admin_individual_group_and_legacy_authorities_work_and_record_provenanc
     let c4 = post(&vink, other(), None, "Duyệt bởi grant kế thừa").await;
 
     // All four distinct authorities see all 4 pending items in the queue with no-store.
-    for actor in [admin_id, ind_id, grp_member_id, legacy_id] {
-        let (st, cache, body) = get_queue_http(&app, actor, None, None).await;
-        assert_eq!(st, StatusCode::OK, "queue failed for {actor}: {body}");
+    for reviewer in [
+        staff(admin_id),
+        community(ind_id),
+        community(grp_member_id),
+        community(legacy_id),
+    ] {
+        let (st, cache, body) = get_queue_http(&app, reviewer, None, None).await;
+        assert_eq!(st, StatusCode::OK, "queue failed for {reviewer:?}: {body}");
         assert_eq!(cache.as_deref(), Some("no-store"));
         assert_eq!(body["pending_total"], 4);
         let items = body["items"].as_array().unwrap();
@@ -439,7 +464,7 @@ async fn admin_individual_group_and_legacy_authorities_work_and_record_provenanc
     }
 
     // Decide with each authority path & verify HTTP + provenance row.
-    let (st, cache, res) = decide_http(&app, ind_id, c1, 1, "approve", None).await;
+    let (st, cache, res) = decide_http(&app, community(ind_id), c1, 1, "approve", None).await;
     assert_eq!(st, StatusCode::OK, "{res}");
     assert_eq!(cache.as_deref(), Some("no-store"));
     assert_eq!(res["review"], "approved");
@@ -455,7 +480,15 @@ async fn admin_individual_group_and_legacy_authorities_work_and_record_provenanc
         )
     );
 
-    let (st, _, res) = decide_http(&app, grp_member_id, c2, 1, "reject", Some(REASON)).await;
+    let (st, _, res) = decide_http(
+        &app,
+        community(grp_member_id),
+        c2,
+        1,
+        "reject",
+        Some(REASON),
+    )
+    .await;
     assert_eq!(st, StatusCode::OK, "{res}");
     assert_eq!(res["review"], "rejected");
     assert_eq!(
@@ -469,7 +502,7 @@ async fn admin_individual_group_and_legacy_authorities_work_and_record_provenanc
         )
     );
 
-    let (st, _, res) = decide_http(&app, admin_id, c3, 1, "remove", Some(REASON)).await;
+    let (st, _, res) = decide_http(&app, staff(admin_id), c3, 1, "remove", Some(REASON)).await;
     assert_eq!(st, StatusCode::OK, "{res}");
     assert_eq!(res["removed"], true);
     let removed_kind: Option<String> =
@@ -484,7 +517,7 @@ async fn admin_individual_group_and_legacy_authorities_work_and_record_provenanc
         ("admin".into(), None, None, admin_id, Some(REASON.into()))
     );
 
-    let (st, _, res) = decide_http(&app, legacy_id, c4, 1, "approve", None).await;
+    let (st, _, res) = decide_http(&app, community(legacy_id), c4, 1, "approve", None).await;
     assert_eq!(st, StatusCode::OK, "{res}");
     assert_eq!(
         decision_provenance(&pool, c4, 2).await,
@@ -504,7 +537,7 @@ async fn admin_individual_group_and_legacy_authorities_work_and_record_provenanc
         .unwrap();
     assert_eq!(
         vink.moderate_comment(
-            principal(ind_id),
+            principal(ind_id).map(ReviewActor::Moderator),
             ModerateComment {
                 comment_id: c5,
                 expected_version: 1,
@@ -515,10 +548,10 @@ async fn admin_individual_group_and_legacy_authorities_work_and_record_provenanc
         .await,
         Err(DiscussionError::Suspended)
     );
-    let (st, _, body) = get_queue_http(&app, ind_id, None, None).await;
+    let (st, _, body) = get_queue_http(&app, community(ind_id), None, None).await;
     assert_eq!(st, StatusCode::FORBIDDEN, "{body}");
     assert_eq!(body["error"]["code"], "principal_suspended");
-    let (st, _, body) = decide_http(&app, ind_id, c5, 1, "approve", None).await;
+    let (st, _, body) = decide_http(&app, community(ind_id), c5, 1, "approve", None).await;
     assert_eq!(st, StatusCode::FORBIDDEN, "{body}");
     assert_eq!(body["error"]["code"], "principal_suspended");
     reinstate_principal(&pool, PrincipalId::from_uuid(ind_id))
@@ -536,14 +569,20 @@ async fn admin_individual_group_and_legacy_authorities_work_and_record_provenanc
                 .unwrap()
         );
     }
-    for lost in [grp_member_id, ind_id, admin_id] {
-        let (st, _, body) = get_queue_http(&app, lost, None, None).await;
+    for lost in [grp_member_id, ind_id] {
+        let (st, _, body) = get_queue_http(&app, community(lost), None, None).await;
         assert_eq!(st, StatusCode::FORBIDDEN, "lost queue {lost}: {body}");
         assert_eq!(body["error"]["code"], "not_moderator");
-        let (st, _, body) = decide_http(&app, lost, c5, 1, "approve", None).await;
+        let (st, _, body) = decide_http(&app, community(lost), c5, 1, "approve", None).await;
         assert_eq!(st, StatusCode::FORBIDDEN, "lost decide {lost}: {body}");
         assert_eq!(body["error"]["code"], "not_moderator");
     }
+    let (st, _, body) = get_queue_http(&app, staff(admin_id), None, None).await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+    assert_eq!(body["error"]["code"], "staff_ineligible");
+    let (st, _, body) = decide_http(&app, staff(admin_id), c5, 1, "approve", None).await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+    assert_eq!(body["error"]["code"], "staff_ineligible");
 }
 
 /// Capability separation (`works` != `comments`) and per-`WorkId` scope apply on both queue and
@@ -602,11 +641,12 @@ async fn capability_separation_and_work_scope_enforced_strictly(pool: PgPool) {
     .await;
 
     // Works-only grant is refused on comment queue, comment decision and missing comment ID.
-    let (st, _, body) = get_queue_http(&app, works_only_id, None, None).await;
+    let (st, _, body) = get_queue_http(&app, community(works_only_id), None, None).await;
     assert_eq!(st, StatusCode::FORBIDDEN);
     assert_eq!(body["error"]["code"], "not_moderator");
     for target in [c_w1, CommentId::from_uuid(Uuid::now_v7())] {
-        let (st, _, body) = decide_http(&app, works_only_id, target, 1, "approve", None).await;
+        let (st, _, body) =
+            decide_http(&app, community(works_only_id), target, 1, "approve", None).await;
         assert_eq!(st, StatusCode::FORBIDDEN);
         assert_eq!(body["error"]["code"], "not_moderator");
     }
@@ -624,16 +664,16 @@ async fn capability_separation_and_work_scope_enforced_strictly(pool: PgPool) {
     assert_eq!(st, StatusCode::FORBIDDEN, "works queue for legacy: {body}");
 
     // A scoped moderator sees only W1. An ID outside W1 has the same outcome as an absent ID.
-    let (st, _, body) = get_queue_http(&app, scoped_mod_id, None, None).await;
+    let (st, _, body) = get_queue_http(&app, community(scoped_mod_id), None, None).await;
     assert_eq!(st, StatusCode::OK, "{body}");
     assert_eq!(body["pending_total"], 1);
     assert_eq!(body["items"].as_array().unwrap().len(), 1);
     assert_eq!(body["items"][0]["comment_id"], c_w1.to_string());
 
-    let outside = decide_http(&app, scoped_mod_id, c_w2, 99, "approve", None).await;
+    let outside = decide_http(&app, community(scoped_mod_id), c_w2, 99, "approve", None).await;
     let missing = decide_http(
         &app,
-        scoped_mod_id,
+        community(scoped_mod_id),
         CommentId::from_uuid(Uuid::now_v7()),
         99,
         "approve",
@@ -645,7 +685,7 @@ async fn capability_separation_and_work_scope_enforced_strictly(pool: PgPool) {
     assert_eq!(outside.1.as_deref(), Some("no-store"));
     assert_eq!(outside.2["error"]["code"], "not_moderator");
 
-    let (st, _, body) = decide_http(&app, scoped_mod_id, c_w1, 1, "approve", None).await;
+    let (st, _, body) = decide_http(&app, community(scoped_mod_id), c_w1, 1, "approve", None).await;
     assert_eq!(st, StatusCode::OK, "{body}");
     assert_eq!(
         decision_provenance(&pool, c_w1, 2).await,
@@ -664,19 +704,20 @@ async fn capability_separation_and_work_scope_enforced_strictly(pool: PgPool) {
     add_member_http(&app, admin_id, grp, scoped_mod_id).await;
     let c_w1_b = post_on(&vink, dev_seed::OTHER_PRINCIPAL, w1, None, "Bài 1 tiếp").await;
 
-    let (st, _, body) = get_queue_http(&app, scoped_mod_id, None, None).await;
+    let (st, _, body) = get_queue_http(&app, community(scoped_mod_id), None, None).await;
     assert_eq!(st, StatusCode::OK);
     assert_eq!(body["pending_total"], 2);
     revoke_grant_http(&app, admin_id, scoped_w1).await;
 
-    let (st, _, body) = get_queue_http(&app, scoped_mod_id, None, None).await;
+    let (st, _, body) = get_queue_http(&app, community(scoped_mod_id), None, None).await;
     assert_eq!(st, StatusCode::OK);
     assert_eq!(body["pending_total"], 1);
     assert_eq!(body["items"][0]["comment_id"], c_w2.to_string());
-    let (st, _, body) = decide_http(&app, scoped_mod_id, c_w1_b, 1, "approve", None).await;
+    let (st, _, body) =
+        decide_http(&app, community(scoped_mod_id), c_w1_b, 1, "approve", None).await;
     assert_eq!(st, StatusCode::FORBIDDEN);
     assert_eq!(body["error"]["code"], "not_moderator");
-    let (st, _, body) = decide_http(&app, scoped_mod_id, c_w2, 1, "approve", None).await;
+    let (st, _, body) = decide_http(&app, community(scoped_mod_id), c_w2, 1, "approve", None).await;
     assert_eq!(st, StatusCode::OK, "{body}");
     assert_eq!(decision_provenance(&pool, c_w2, 2).await.2, Some(scoped_w2));
 }
@@ -728,7 +769,7 @@ async fn admin_and_governance_moderators_recuse_from_own_comments_and_works(pool
     let neutral_comment = post(&vink, other(), None, "Bình luận trung lập").await;
 
     // Admin sees only grp_comment_on_sample, reader_on_grp_work and neutral_comment (total = 3).
-    let (st, _, q_admin) = get_queue_http(&app, admin_id, None, None).await;
+    let (st, _, q_admin) = get_queue_http(&app, staff(admin_id), None, None).await;
     assert_eq!(st, StatusCode::OK);
     assert_eq!(q_admin["pending_total"], 3);
     let admin_ids: Vec<&str> = q_admin["items"]
@@ -741,23 +782,24 @@ async fn admin_and_governance_moderators_recuse_from_own_comments_and_works(pool
     assert!(!admin_ids.contains(&reader_on_admins_work.to_string().as_str()));
 
     for mine in [admins_comment_on_sample, reader_on_admins_work] {
-        let (st, _, body) = decide_http(&app, admin_id, mine, 1, "approve", None).await;
+        let (st, _, body) = decide_http(&app, staff(admin_id), mine, 1, "approve", None).await;
         assert_eq!(st, StatusCode::FORBIDDEN, "admin recuse on {mine}: {body}");
         assert_eq!(body["error"]["code"], "moderator_recused");
     }
 
     // Group moderator sees only admins_comment_on_sample, reader_on_admins_work, neutral (total = 3).
-    let (st, _, q_grp) = get_queue_http(&app, grp_mod_id, None, None).await;
+    let (st, _, q_grp) = get_queue_http(&app, community(grp_mod_id), None, None).await;
     assert_eq!(st, StatusCode::OK);
     assert_eq!(q_grp["pending_total"], 3);
     for mine in [grp_comment_on_sample, reader_on_grp_work] {
-        let (st, _, body) = decide_http(&app, grp_mod_id, mine, 1, "approve", None).await;
+        let (st, _, body) =
+            decide_http(&app, community(grp_mod_id), mine, 1, "approve", None).await;
         assert_eq!(st, StatusCode::FORBIDDEN, "grp recuse on {mine}: {body}");
         assert_eq!(body["error"]["code"], "moderator_recused");
     }
 
     // Independent peer sees and can approve all 5.
-    let (st, _, q_peer) = get_queue_http(&app, peer_id, None, None).await;
+    let (st, _, q_peer) = get_queue_http(&app, community(peer_id), None, None).await;
     assert_eq!(st, StatusCode::OK);
     assert_eq!(q_peer["pending_total"], 5);
     for c in [
@@ -767,7 +809,7 @@ async fn admin_and_governance_moderators_recuse_from_own_comments_and_works(pool
         reader_on_grp_work,
         neutral_comment,
     ] {
-        let (st, _, _) = decide_http(&app, peer_id, c, 1, "approve", None).await;
+        let (st, _, _) = decide_http(&app, community(peer_id), c, 1, "approve", None).await;
         assert_eq!(st, StatusCode::OK);
     }
 }
@@ -805,7 +847,9 @@ async fn fallback_records_surviving_live_authority_provenance(pool: PgPool) {
     let c4 = post(&vink, other(), None, "4: rơi về grant kế thừa").await;
 
     assert_eq!(
-        decide_http(&app, dual_id, c1, 1, "approve", None).await.0,
+        decide_http(&app, staff(dual_id), c1, 1, "approve", None)
+            .await
+            .0,
         StatusCode::OK
     );
     assert_eq!(decision_provenance(&pool, c1, 2).await.0, "admin");
@@ -817,7 +861,9 @@ async fn fallback_records_surviving_live_authority_provenance(pool: PgPool) {
             .unwrap();
     }
     assert_eq!(
-        decide_http(&app, dual_id, c2, 1, "approve", None).await.0,
+        decide_http(&app, community(dual_id), c2, 1, "approve", None)
+            .await
+            .0,
         StatusCode::OK
     );
     assert_eq!(
@@ -833,7 +879,9 @@ async fn fallback_records_surviving_live_authority_provenance(pool: PgPool) {
 
     revoke_grant_http(&app, admin_id, ind_grant).await;
     assert_eq!(
-        decide_http(&app, dual_id, c3, 1, "approve", None).await.0,
+        decide_http(&app, community(dual_id), c3, 1, "approve", None)
+            .await
+            .0,
         StatusCode::OK
     );
     assert_eq!(
@@ -849,7 +897,9 @@ async fn fallback_records_surviving_live_authority_provenance(pool: PgPool) {
 
     revoke_grant_http(&app, admin_id, grp_grant).await;
     assert_eq!(
-        decide_http(&app, dual_id, c4, 1, "approve", None).await.0,
+        decide_http(&app, community(dual_id), c4, 1, "approve", None)
+            .await
+            .0,
         StatusCode::OK
     );
     assert_eq!(
@@ -930,7 +980,7 @@ async fn scoped_pagination_cursors_handle_interleaving_hidden_works_and_stale_cu
     let (st, _, case_body) = call(
         &app,
         "POST",
-        &format!("/api/v1/moderation/works/{w4_withdrawn}/revisions/{w4_rev}/cases"),
+        &format!("/api/v1/staff/moderation/works/{w4_withdrawn}/revisions/{w4_rev}/cases"),
         Some(admin_id),
         Some(ORIGIN),
         None,
@@ -941,7 +991,7 @@ async fn scoped_pagination_cursors_handle_interleaving_hidden_works_and_stale_cu
     let (st, _, body) = call(
         &app,
         "POST",
-        &format!("/api/v1/moderation/works/cases/{case_id}/claim"),
+        &format!("/api/v1/staff/moderation/works/cases/{case_id}/claim"),
         Some(admin_id),
         Some(ORIGIN),
         Some(json!({ "expected_version": 1 })),
@@ -951,7 +1001,7 @@ async fn scoped_pagination_cursors_handle_interleaving_hidden_works_and_stale_cu
     let (st, _, body) = call(
         &app,
         "POST",
-        &format!("/api/v1/moderation/works/cases/{case_id}/conclude"),
+        &format!("/api/v1/staff/moderation/works/cases/{case_id}/conclude"),
         Some(admin_id),
         Some(ORIGIN),
         Some(json!({
@@ -993,7 +1043,7 @@ async fn scoped_pagination_cursors_handle_interleaving_hidden_works_and_stale_cu
     .await;
 
     // Walk limit=2 across the 4 eligible comments: no underfilled pages, no trailing empty page.
-    let (st, _, page1) = get_queue_http(&app, mod_id, None, Some(2)).await;
+    let (st, _, page1) = get_queue_http(&app, community(mod_id), None, Some(2)).await;
     assert_eq!(st, StatusCode::OK, "{page1}");
     assert_eq!(page1["pending_total"], 4);
     assert_eq!(page1["items"].as_array().unwrap().len(), 2);
@@ -1006,7 +1056,7 @@ async fn scoped_pagination_cursors_handle_interleaving_hidden_works_and_stale_cu
     assert_eq!(page1["items"][1]["work_title"], Value::Null);
     let cursor1 = page1["next_cursor"].as_str().unwrap().to_string();
 
-    let (st, _, page2) = get_queue_http(&app, mod_id, Some(&cursor1), Some(2)).await;
+    let (st, _, page2) = get_queue_http(&app, community(mod_id), Some(&cursor1), Some(2)).await;
     assert_eq!(st, StatusCode::OK, "{page2}");
     assert_eq!(page2["pending_total"], 4);
     assert_eq!(page2["items"].as_array().unwrap().len(), 2);
@@ -1017,18 +1067,22 @@ async fn scoped_pagination_cursors_handle_interleaving_hidden_works_and_stale_cu
 
     // Pending comments submitted earlier on hidden / review-withdrawn works can still be moderated.
     assert_eq!(
-        decide_http(&app, mod_id, c_w3, 1, "approve", None).await.0,
+        decide_http(&app, community(mod_id), c_w3, 1, "approve", None)
+            .await
+            .0,
         StatusCode::OK
     );
     assert_eq!(
-        decide_http(&app, mod_id, c_w4, 1, "approve", None).await.0,
+        decide_http(&app, community(mod_id), c_w4, 1, "approve", None)
+            .await
+            .0,
         StatusCode::OK
     );
 
     // Narrowing scope mid-pagination with old cursor drops revoked works and adjusts pending_total;
     // losing remaining comments authority fails closed (`403 not_moderator`) even with old cursor.
     revoke_grant_http(&app, admin_id, g_w1).await;
-    let (st, _, body) = get_queue_http(&app, mod_id, Some(&cursor1), Some(2)).await;
+    let (st, _, body) = get_queue_http(&app, community(mod_id), Some(&cursor1), Some(2)).await;
     assert_eq!(st, StatusCode::OK, "{body}");
     assert_eq!(body["pending_total"], 0);
     assert!(body["items"].as_array().unwrap().is_empty());
@@ -1036,7 +1090,7 @@ async fn scoped_pagination_cursors_handle_interleaving_hidden_works_and_stale_cu
     revoke_grant_http(&app, admin_id, g_w3).await;
     revoke_grant_http(&app, admin_id, g_w4).await;
     revoke_grant_http(&app, admin_id, _g_w5).await;
-    let (st, _, body) = get_queue_http(&app, mod_id, Some(&cursor1), Some(2)).await;
+    let (st, _, body) = get_queue_http(&app, community(mod_id), Some(&cursor1), Some(2)).await;
     assert_eq!(st, StatusCode::FORBIDDEN, "{body}");
     assert_eq!(body["error"]["code"], "not_moderator");
 }
@@ -1193,7 +1247,7 @@ async fn schema_provenance_atomicity_history_and_upgrade_backout(pool: PgPool) {
     .execute(&pool)
     .await
     .unwrap();
-    let (st, _, _) = decide_http(&app, gov_mod, bad_c, 1, "approve", None).await;
+    let (st, _, _) = decide_http(&app, community(gov_mod), bad_c, 1, "approve", None).await;
     assert_eq!(st, StatusCode::INTERNAL_SERVER_ERROR);
     assert_eq!(review_of(&pool, bad_c).await, ("pending".into(), 1));
     sqlx::raw_sql(
@@ -1207,13 +1261,13 @@ async fn schema_provenance_atomicity_history_and_upgrade_backout(pool: PgPool) {
     // Commit real governance + admin decisions; history survives revocation/seat removal, and
     // down migration refuses to drop the column once non-legacy provenance exists.
     assert_eq!(
-        decide_http(&app, gov_mod, bad_c, 1, "approve", None)
+        decide_http(&app, community(gov_mod), bad_c, 1, "approve", None)
             .await
             .0,
         StatusCode::OK
     );
     assert_eq!(
-        decide_http(&app, admin_id, bad_c, 2, "approve", None)
+        decide_http(&app, staff(admin_id), bad_c, 2, "approve", None)
             .await
             .0,
         StatusCode::OK
@@ -1270,10 +1324,10 @@ async fn reaffirmation_post_review_and_public_overlay_behave_honestly(pool: PgPo
     let c_rej = post(&vink, other(), None, "Sẽ bị từ chối").await;
 
     // Approve -> Reaffirm approve increments version 1 -> 2 -> 3.
-    let (st, _, res1) = decide_http(&app, mod_id, c_app, 1, "approve", None).await;
+    let (st, _, res1) = decide_http(&app, community(mod_id), c_app, 1, "approve", None).await;
     assert_eq!(st, StatusCode::OK);
     assert_eq!(res1["version"], 2);
-    let (st, _, res2) = decide_http(&app, mod_id, c_app, 2, "approve", None).await;
+    let (st, _, res2) = decide_http(&app, community(mod_id), c_app, 2, "approve", None).await;
     assert_eq!(st, StatusCode::OK);
     assert_eq!(res2["review"], "approved");
     assert_eq!(res2["version"], 3);
@@ -1309,7 +1363,7 @@ async fn reaffirmation_post_review_and_public_overlay_behave_honestly(pool: PgPo
     .unwrap();
     let (st, _, res3) = decide_http(
         &app,
-        admin_id,
+        staff(admin_id),
         c_app,
         3,
         "reject",
@@ -1349,9 +1403,9 @@ async fn reaffirmation_post_review_and_public_overlay_behave_honestly(pool: PgPo
 
     // Re-approve c_app and reject c_rej; public shows only c_app, own shows c_rej + reason ONLY to
     // the writer.
-    let (st, _, _) = decide_http(&app, mod_id, c_app, 4, "approve", None).await;
+    let (st, _, _) = decide_http(&app, community(mod_id), c_app, 4, "approve", None).await;
     assert_eq!(st, StatusCode::OK);
-    let (st, _, _) = decide_http(&app, mod_id, c_rej, 1, "reject", Some(REASON)).await;
+    let (st, _, _) = decide_http(&app, community(mod_id), c_rej, 1, "reject", Some(REASON)).await;
     assert_eq!(st, StatusCode::OK);
 
     let (_, _, pub_body) = call(
@@ -1401,7 +1455,7 @@ async fn reaffirmation_post_review_and_public_overlay_behave_honestly(pool: PgPo
     vink.remove_own_comment(other(), sample_work(), c_rm)
         .await
         .unwrap();
-    let (st, _, body) = decide_http(&app, mod_id, c_rm, 2, "approve", None).await;
+    let (st, _, body) = decide_http(&app, community(mod_id), c_rm, 2, "approve", None).await;
     assert_eq!(st, StatusCode::CONFLICT, "{body}");
     assert_eq!(body["error"]["code"], "comment_removed");
     let _ = batch.claimed.drain(..);
@@ -1447,7 +1501,7 @@ async fn concurrent_revocations_membership_seat_expiry_and_self_admin_races(pool
         let vink = Arc::clone(&vink);
         tokio::spawn(async move {
             vink.moderate_comment(
-                principal(solo_mod),
+                principal(solo_mod).map(ReviewActor::Moderator),
                 ModerateComment {
                     comment_id: c1,
                     expected_version: 1,
@@ -1532,7 +1586,7 @@ async fn concurrent_revocations_membership_seat_expiry_and_self_admin_races(pool
         let vink = Arc::clone(&vink);
         tokio::spawn(async move {
             vink.moderate_comment(
-                principal(admin_mod),
+                principal(admin_mod).map(ReviewActor::Moderator),
                 ModerateComment {
                     comment_id: c2,
                     expected_version: 1,
@@ -1619,7 +1673,7 @@ async fn concurrent_revocations_membership_seat_expiry_and_self_admin_races(pool
         let vink = Arc::clone(&vink);
         tokio::spawn(async move {
             vink.moderate_comment(
-                principal(solo_mod),
+                principal(solo_mod).map(ReviewActor::Moderator),
                 ModerateComment {
                     comment_id: c3,
                     expected_version: 1,
@@ -1702,7 +1756,7 @@ async fn concurrent_revocations_membership_seat_expiry_and_self_admin_races(pool
         let vink = Arc::clone(&vink);
         tokio::spawn(async move {
             vink.moderate_comment(
-                principal(solo_mod),
+                principal(solo_mod).map(ReviewActor::Moderator),
                 ModerateComment {
                     comment_id: c3_grp,
                     expected_version: 1,
@@ -1734,7 +1788,7 @@ async fn concurrent_revocations_membership_seat_expiry_and_self_admin_races(pool
         let vink = Arc::clone(&vink);
         tokio::spawn(async move {
             vink.moderate_comment(
-                principal(temp_admin),
+                principal(temp_admin).map(ReviewActor::Admin),
                 ModerateComment {
                     comment_id: c4_pause,
                     expected_version: 1,
@@ -1774,7 +1828,7 @@ async fn concurrent_revocations_membership_seat_expiry_and_self_admin_races(pool
         let vink = Arc::clone(&vink);
         tokio::spawn(async move {
             vink.moderate_comment(
-                principal(temp_admin),
+                principal(temp_admin).map(ReviewActor::Admin),
                 ModerateComment {
                     comment_id: c4,
                     expected_version: 1,
@@ -1821,7 +1875,7 @@ async fn concurrent_revocations_membership_seat_expiry_and_self_admin_races(pool
         let vink = Arc::clone(&vink);
         tokio::spawn(async move {
             vink.moderate_comment(
-                principal(solo_mod),
+                principal(solo_mod).map(ReviewActor::Moderator),
                 ModerateComment {
                     comment_id: c4,
                     expected_version: 1,
@@ -1891,7 +1945,7 @@ async fn concurrent_revocations_membership_seat_expiry_and_self_admin_races(pool
         let vink = Arc::clone(&vink);
         tokio::spawn(async move {
             vink.moderate_comment(
-                principal(solo_mod),
+                principal(solo_mod).map(ReviewActor::Moderator),
                 ModerateComment {
                     comment_id: c4,
                     expected_version: 1,
@@ -1931,7 +1985,7 @@ async fn concurrent_revocations_membership_seat_expiry_and_self_admin_races(pool
     let c5 = post(&vink, other(), None, "Race 5: đồng thời gỡ & hậu kiểm").await;
     let (res_mod, res_rm) = tokio::join!(
         vink.moderate_comment(
-            principal(solo_mod),
+            principal(solo_mod).map(ReviewActor::Moderator),
             ModerateComment {
                 comment_id: c5,
                 expected_version: 1,
@@ -1956,7 +2010,7 @@ async fn concurrent_revocations_membership_seat_expiry_and_self_admin_races(pool
     .await;
     assert_eq!(
         vink.moderate_comment(
-            principal(solo_mod),
+            principal(solo_mod).map(ReviewActor::Moderator),
             ModerateComment {
                 comment_id: c6,
                 expected_version: 1,
@@ -2006,7 +2060,7 @@ async fn concurrent_revocations_membership_seat_expiry_and_self_admin_races(pool
         .expect("claimed c6 delivery");
     let (res_human, res_worker) = tokio::join!(
         vink.moderate_comment(
-            principal(solo_mod),
+            principal(solo_mod).map(ReviewActor::Moderator),
             ModerateComment {
                 comment_id: c6,
                 expected_version: 2,
@@ -2071,7 +2125,7 @@ async fn concurrent_revocations_membership_seat_expiry_and_self_admin_races(pool
 }
 
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
-async fn a_seat_added_while_waiting_is_used_only_by_the_next_decision(pool: PgPool) {
+async fn a_seat_added_during_product_review_requires_a_staff_request(pool: PgPool) {
     let app = app(&pool).await;
     let vink = seeded(&pool).await;
     let admin = Uuid::now_v7();
@@ -2091,7 +2145,7 @@ async fn a_seat_added_while_waiting_is_used_only_by_the_next_decision(pool: PgPo
         .unwrap();
     let deciding = tokio::spawn({
         let app = app.clone();
-        async move { decide_http(&app, reviewer, comment, 1, "approve", None).await }
+        async move { decide_http(&app, community(reviewer), comment, 1, "approve", None).await }
     });
     wait_blocked_by(&pool, blocker).await;
     grant_admin(&pool, reviewer).await;
@@ -2103,7 +2157,7 @@ async fn a_seat_added_while_waiting_is_used_only_by_the_next_decision(pool: PgPo
         ("governance_grant".into(), None, Some(grant), reviewer, None)
     );
     assert_eq!(
-        decide_http(&app, reviewer, comment, 2, "approve", None)
+        decide_http(&app, staff(reviewer), comment, 2, "approve", None)
             .await
             .0,
         StatusCode::OK

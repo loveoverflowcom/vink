@@ -50,6 +50,12 @@ impl IdentityResolver for CookieIdentity {
         };
         Box::pin(std::future::ready(answer))
     }
+    fn verify_staff<'a>(&'a self, credential: &'a str) -> StaffFuture<'a> {
+        Box::pin(std::future::ready(staff_test_credential(
+            STAFF_TEST_AUTHORITY,
+            credential,
+        )))
+    }
 }
 
 /// A router whose identity resolves every request as a guest (no sessions).
@@ -71,6 +77,10 @@ fn app_with_peer(
         ORIGIN,
         Path::new("target/site"),
     )
+    .with_staff(Some(staff_test_entrance()))
+    .with_directory(Arc::new(StaffTestDirectory(Vink::new(PgStore::new(
+        pool.clone(),
+    )))))
     .with_work_view_digest_key(Some(KEY));
     let app = router(state.clone()).layer(axum::Extension(ConnectInfo(SocketAddr::new(
         IpAddr::V4(peer_ip),
@@ -409,13 +419,16 @@ async fn http_view_intake_drives_guest_member_dedup_retry_privacy_and_author_rea
         .clone()
         .oneshot(
             Request::post(format!(
-                "/api/v1/moderation/works/{}/revisions/{}/cases",
+                "/api/v1/staff/moderation/works/{}/revisions/{}/cases",
                 work.as_uuid(),
                 snap.revision_id.as_uuid()
             ))
-            .header(header::ORIGIN, ORIGIN)
+            .header(header::ORIGIN, STAFF_ORIGIN)
             .header(header::CONTENT_TYPE, "application/json")
-            .header(header::COOKIE, format!("{SESSION_COOKIE}=sess-admin"))
+            .header(
+                header::COOKIE,
+                format!("{STAFF_SESSION_COOKIE}=staff-{moderator_id}"),
+            )
             .body(Body::from("{}"))
             .unwrap(),
         )
@@ -429,12 +442,17 @@ async fn http_view_intake_drives_guest_member_dedup_retry_privacy_and_author_rea
     let claim_resp = app
         .clone()
         .oneshot(
-            Request::post(format!("/api/v1/moderation/works/cases/{case_id}/claim"))
-                .header(header::ORIGIN, ORIGIN)
-                .header(header::CONTENT_TYPE, "application/json")
-                .header(header::COOKIE, format!("{SESSION_COOKIE}=sess-admin"))
-                .body(Body::from(r#"{"expected_version":1}"#))
-                .unwrap(),
+            Request::post(format!(
+                "/api/v1/staff/moderation/works/cases/{case_id}/claim"
+            ))
+            .header(header::ORIGIN, STAFF_ORIGIN)
+            .header(header::CONTENT_TYPE, "application/json")
+            .header(
+                header::COOKIE,
+                format!("{STAFF_SESSION_COOKIE}=staff-{moderator_id}"),
+            )
+            .body(Body::from(r#"{"expected_version":1}"#))
+            .unwrap(),
         )
         .await
         .unwrap();
@@ -443,14 +461,19 @@ async fn http_view_intake_drives_guest_member_dedup_retry_privacy_and_author_rea
     let conclude_resp = app
         .clone()
         .oneshot(
-            Request::post(format!("/api/v1/moderation/works/cases/{case_id}/conclude"))
-                .header(header::ORIGIN, ORIGIN)
-                .header(header::CONTENT_TYPE, "application/json")
-                .header(header::COOKIE, format!("{SESSION_COOKIE}=sess-admin"))
-                .body(Body::from(
-                    r#"{"expected_version":2,"verdict":"rejected","reason":"Rút bản thử"}"#,
-                ))
-                .unwrap(),
+            Request::post(format!(
+                "/api/v1/staff/moderation/works/cases/{case_id}/conclude"
+            ))
+            .header(header::ORIGIN, STAFF_ORIGIN)
+            .header(header::CONTENT_TYPE, "application/json")
+            .header(
+                header::COOKIE,
+                format!("{STAFF_SESSION_COOKIE}=staff-{moderator_id}"),
+            )
+            .body(Body::from(
+                r#"{"expected_version":2,"verdict":"rejected","reason":"Rút bản thử"}"#,
+            ))
+            .unwrap(),
         )
         .await
         .unwrap();

@@ -2,6 +2,8 @@
 //! reaches storage, IDs are server-chosen and every store decision keeps a distinct outcome.
 //! The store's own rules are covered by domain tests and the real PostgreSQL suite, not here.
 
+use crate::domain::moderation::authority::ReviewActor;
+
 use std::sync::Mutex;
 
 use time::macros::datetime;
@@ -94,7 +96,7 @@ impl DiscussionStore for Script {
 
     async fn moderate_comment(
         &self,
-        actor: PrincipalId,
+        actor: ReviewActor,
         comment_id: CommentId,
         expected: ModerationVersion,
         action: ModerationAction,
@@ -102,19 +104,19 @@ impl DiscussionStore for Script {
     ) -> Result<Guarded<Transition, LifecycleError>, StoreError> {
         let reason = reason.map(|reason| reason.as_str().to_string());
         self.record(
-            Call::Moderate(actor, comment_id, expected, action, reason),
+            Call::Moderate(actor.principal(), comment_id, expected, action, reason),
             self.moderation,
         )
     }
 
     async fn moderation_queue(
         &self,
-        actor: PrincipalId,
+        actor: ReviewActor,
         _: Option<PageCursor>,
         _: PageLimit,
     ) -> Result<Option<ModerationQueue>, StoreError> {
         // `None`: the store found no active grant for this actor.
-        self.record(Call::Queue(actor), Some(None))
+        self.record(Call::Queue(actor.principal()), Some(None))
     }
 
     async fn root_page(
@@ -396,7 +398,8 @@ async fn work_ownership_grants_no_power_over_other_peoples_comments() {
         ..remove.clone()
     };
     assert_eq!(
-        vink.moderate_comment(Some(actor()), unexplained).await,
+        vink.moderate_comment(Some(ReviewActor::Moderator(actor())), unexplained)
+            .await,
         Err(DiscussionError::Invalid(DiscussionInput::Reason(
             ReasonError::Required
         )))
@@ -411,12 +414,14 @@ async fn work_ownership_grants_no_power_over_other_peoples_comments() {
             ..Script::default()
         });
         assert_eq!(
-            vink.moderate_comment(Some(actor()), remove.clone()).await,
+            vink.moderate_comment(Some(ReviewActor::Moderator(actor())), remove.clone())
+                .await,
             Err(expected)
         );
     }
     assert_eq!(
-        vink.moderation_queue(Some(actor()), None, None).await,
+        vink.moderation_queue(Some(ReviewActor::Moderator(actor())), None, None)
+            .await,
         Err(DiscussionError::NotModerator)
     );
     assert_eq!(calls(&vink), vec![Call::Queue(actor())]);
@@ -469,7 +474,7 @@ async fn mode_and_moderation_conflicts_report_the_current_version() {
             ..Script::default()
         });
         assert_eq!(
-            vink.moderate_comment(Some(moderator), moderate.clone())
+            vink.moderate_comment(Some(ReviewActor::Moderator(moderator)), moderate.clone())
                 .await,
             expected
         );

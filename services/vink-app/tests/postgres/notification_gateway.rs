@@ -5,6 +5,8 @@
 //! in-process fake of its socket contract (the App never links the service crate); the real
 //! socket client is covered by `notification_inbox` unit tests.
 
+use vink_app::domain::moderation::authority::ReviewActor;
+
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
@@ -301,7 +303,7 @@ async fn moderate(f: &Fixture, id: CommentId, expected: i64, action: ModerationA
         .then(|| "Lời lẽ công kích cá nhân (dữ liệu kiểm thử).".to_string());
     f.vink
         .moderate_comment(
-            principal(MODERATOR),
+            principal(MODERATOR).map(ReviewActor::Moderator),
             ModerateComment {
                 comment_id: id,
                 expected_version: expected,

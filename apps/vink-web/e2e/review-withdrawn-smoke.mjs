@@ -1,6 +1,6 @@
 // O-17@r2 / MOD-10 / PUB-07 browser checks against the real App and scratch PostgreSQL.
-// Three loopback fixture servers share the database: `--author-base` acts as the work's author, `--base` as a
-// second principal holding an admin seat (`vink-app admin add`). Every state change goes through
+// Loopback Product fixtures and a signed-in Staff admin share the scratch database.
+// Every state change goes through
 // the real HTTP API: the author publishes a new work while automation is paused, the admin
 // approves it from the human queue, a scoped moderator rejects it, the author appeals and
 // the admin reverses. One real appeal response is held briefly for the pending-action check;
@@ -15,10 +15,10 @@ const NOTICE = 'Bản này đã bị gỡ sau khi kiểm duyệt.';
 const publicationMetadata = /<meta[^>]+(?:property|name)="(?:og:title|og:description|twitter:title|twitter:description)"|<link[^>]+rel="canonical"/;
 
 async function api(actor, path, init = {}) {
-  const response = await fetch(`${actor.base}${path}`, {
-    ...init,
-    headers: { 'Content-Type': 'application/json', Origin: actor.base, ...(init.headers ?? {}) },
-  });
+  const headers = { 'Content-Type': 'application/json', ...(init.headers ?? {}) };
+  const response = actor.fetch
+    ? await actor.fetch(path, { ...init, headers })
+    : await fetch(`${actor.base}${path}`, { ...init, headers: { ...headers, Origin: actor.base } });
   const text = await response.text();
   let body = null;
   try { body = text ? JSON.parse(text) : null; } catch { body = text; }
@@ -33,7 +33,7 @@ async function historyAX(page, selector) {
   return {name:node?.name?.value, expanded:node?.properties?.find(property => property.name === 'expanded')?.value?.value};
 }
 
-export async function reviewWithdrawnPage(page, { args, check, openPage, captureMatrix }) {
+export async function reviewWithdrawnPage(page, { args, staff, check, openPage, captureMatrix }) {
   console.log('O-17@r2 review-withdrawn page (author + admin fixtures, real API):');
   const author = { base: args['author-base'] };
   const admin = { base: args.base };
@@ -43,10 +43,10 @@ export async function reviewWithdrawnPage(page, { args, check, openPage, capture
   const post = (actor, path, body) => api(actor, path, { method: 'POST', body: JSON.stringify(body ?? {}) });
 
   // 1. The author writes and submits a new work while automation is paused (no evaluator).
-  const automation = await api(admin, '/api/v1/moderation/automation');
+  const automation = await api(staff, '/api/v1/staff/moderation/automation');
   check(automation.status === 200, 'the admin fixture reads the automation mode');
   if (automation.body.mode !== 'paused') {
-    const paused = await post(admin, '/api/v1/moderation/automation/mode', { expected_version: automation.body.version, mode: 'paused', reason: 'verify web O-17' });
+    const paused = await post(staff, '/api/v1/staff/moderation/automation/mode', { expected_version: automation.body.version, mode: 'paused', reason: 'verify web O-17' });
     check(paused.status === 200 && paused.body.mode === 'paused', 'the admin pauses automation with a reason');
   }
   const draft = await post(author, '/api/v1/drafts');
@@ -63,26 +63,27 @@ export async function reviewWithdrawnPage(page, { args, check, openPage, capture
   check(requested.status === 200, 'the author asks to make it public');
 
   // 2. The admin approves it from the human queue.
-  const queue = await api(admin, '/api/v1/moderation/works/queue');
+  const queue = await api(staff, '/api/v1/staff/moderation/works/queue');
   const queued = queue.body.find((c) => c.work_id === work && c.revision_id === revision);
   check(queued?.origin === 'automation_paused', 'a paused submission waits in the human queue');
-  const detail = await api(admin, `/api/v1/moderation/works/cases/${queued.id}`);
+  const detail = await api(staff, `/api/v1/staff/moderation/works/cases/${queued.id}`);
   check(detail.status === 200 && detail.body.document.source === LINE, 'the reviewer reads the exact submitted snapshot');
   const casePath = `/api/v1/moderation/works/cases/${queued.id}`;
   const denied = await post(author, casePath + '/claim', { expected_version: detail.body.version });
   check([403, 404].includes(denied.status), 'the author cannot claim their own review case');
-  const claim = await post(admin, casePath + '/claim', { expected_version: detail.body.version });
+  const staffCasePath = `/api/v1/staff/moderation/works/cases/${queued.id}`;
+  const claim = await post(staff, staffCasePath + '/claim', { expected_version: detail.body.version });
   check(claim.status === 200, 'the authorized admin claims the exact queued case');
-  const approval = await post(admin, casePath + '/conclude', { expected_version: claim.body.version, verdict: 'approved', reason: 'Duyệt bản đã gửi' });
+  const approval = await post(staff, staffCasePath + '/conclude', { expected_version: claim.body.version, verdict: 'approved', reason: 'Duyệt bản đã gửi' });
   check(approval.status === 200 && (await api(admin, `/api/v1/works/${work}/publication`)).status === 200, 'the authorized conclusion publishes the revision');
 
   // A comment from the author, approved by the admin (a comment moderator grant from the
   // endorsement phase), stays after the rejection.
   const comment = await post(author, `/api/v1/works/${work}/discussion/comments`, { target_id: null, body: COMMENT, command_key: crypto.randomUUID() });
   check(comment.status === 201, 'the author leaves a comment for review');
-  const comments = await api(admin, '/api/v1/moderation/comments');
+  const comments = await api(staff, '/api/v1/staff/moderation/comments');
   const item = comments.body.items.find((entry) => entry.comment_id === comment.body.comment_id);
-  const decided = await post(admin, `/api/v1/moderation/comments/${comment.body.comment_id}/decisions`, { expected_version: item.version, action: 'approve' });
+  const decided = await post(staff, `/api/v1/staff/moderation/comments/${comment.body.comment_id}/decisions`, { expected_version: item.version, action: 'approve' });
   check(decided.status === 200, 'the comment is approved');
   const endorsed = await api(admin, `/api/v1/works/${work}/discussion/comments/${comment.body.comment_id}/endorsement/me`, {
     method: 'PUT',
@@ -102,7 +103,7 @@ export async function reviewWithdrawnPage(page, { args, check, openPage, capture
   const readerEtag = publicSsr.headers.get('etag');
   // The admin grants a third fixture principal Works authority. That moderator rejects;
   // an admin verdict would be final and could not be appealed (MOD-10).
-  const grant = await post(admin, '/api/v1/moderation/grants', { grantee_kind: 'principal', grantee_id: '77777777-7777-4777-8777-777777777777', capability: 'works', scope_kind: 'work', scope_work_id: work, expires_at: null });
+  const grant = await post(staff, '/api/v1/staff/moderation/grants', { grantee_kind: 'principal', grantee_id: '77777777-7777-4777-8777-777777777777', capability: 'works', scope_kind: 'work', scope_work_id: work, expires_at: null });
   check(grant.status === 201, 'the admin grants scoped work moderation');
   const opened = await post(reviewer, `/api/v1/moderation/works/${work}/revisions/${revision}/cases`);
   check(opened.status === 201, 'the moderator opens a case on the public revision');
@@ -206,11 +207,11 @@ export async function reviewWithdrawnPage(page, { args, check, openPage, capture
   appealRequests.close();
   await page.waitFor(`document.querySelector('#desk-review-content')?.textContent.includes('Đã ghi nhận · Đang xem xét')`, 'appeal recorded');
   check(await page.eval(`!document.querySelector('#desk-review-content [id^=file-appeal]')`), 'receipt replaces the appeal action');
-  const appealQueue = await api(admin, '/api/v1/moderation/appeals');
+  const appealQueue = await api(staff, '/api/v1/staff/moderation/appeals');
   const appeal = appealQueue.body.find(a => a.work_id === work);
   check(appeal?.state === 'open', 'admin queue contains the actual recorded appeal');
   await page.viewport(390, 844);
-  const conclusion = await post(admin, `/api/v1/moderation/appeals/${appeal.id}/conclude`, {
+  const conclusion = await post(staff, `/api/v1/staff/moderation/appeals/${appeal.id}/conclude`, {
     expected_decision_version: appeal.decision_version, verdict: 'reverse', reason: 'Đã xem xét lại, bản này phù hợp',
   });
   check(conclusion.status === 200, 'the admin reverses the recorded appeal');
@@ -230,7 +231,7 @@ export async function reviewWithdrawnPage(page, { args, check, openPage, capture
     ownReview.body.decisions.some(d => d.revision_id === revision && d.is_current && d.outcome === 'approved') &&
     ownReview.body.appeals.some(a => a.id === appeal.id && a.decision_version === appeal.decision_version && a.state === 'reversed'),
     'the author review pairs the public pointer, exact decision history and resolved appeal');
-  check(deniedReview.status === 404 && deniedReview.cache === 'no-store', 'the staff account cannot read the private author review');
+  check(deniedReview.status === 404 && deniedReview.cache === 'no-store', 'another Product principal cannot read the private author review');
   // Presentation-only legacy fixture: retain the real response and appeal, but omit its
   // old decision record. This does not claim the real server returned legacy data.
   const legacyReview = structuredClone(ownReview.body);
@@ -378,8 +379,8 @@ export async function reviewWithdrawnPage(page, { args, check, openPage, capture
     'another reader no longer receives the removed comment or old metadata');
 
   // Leave automation enabled for later phases.
-  const now = await api(admin, '/api/v1/moderation/automation');
-  const enabled = await post(admin, '/api/v1/moderation/automation/mode', { expected_version: now.body.version, mode: 'enabled', reason: 'verify web O-17 done' });
+  const now = await api(staff, '/api/v1/staff/moderation/automation');
+  const enabled = await post(staff, '/api/v1/staff/moderation/automation/mode', { expected_version: now.body.version, mode: 'enabled', reason: 'verify web O-17 done' });
   check(enabled.status === 200, 'the admin re-enables automation');
 
 }

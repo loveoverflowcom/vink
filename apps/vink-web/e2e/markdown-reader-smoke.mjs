@@ -14,10 +14,12 @@ const networkHost = 'preview-network.invalid';
 const ready = "document.documentElement.dataset.hydrated === 'true'";
 
 async function request(base, path, { method = 'GET', body, etag } = {}) {
-  const headers = { Origin: base };
+  const headers = {};
+  if (!base.fetch) headers.Origin = base;
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (etag) headers['If-None-Match'] = etag;
-  const response = await fetch(base + path, { method, headers, body: JSON.stringify(body) });
+  const init = { method, headers, body: JSON.stringify(body) };
+  const response = base.fetch ? await base.fetch(path, init) : await fetch(base + path, init);
   const text = await response.text();
   const data = text && response.headers.get('content-type')?.includes('application/json')
     ? JSON.parse(text) : null;
@@ -124,7 +126,7 @@ async function matrix(page, check, textContrast, mode, selector) {
   return cells;
 }
 
-export async function markdownReader(page, { args, check, textContrast }) {
+export async function markdownReader(page, { args, staff, check, textContrast }) {
   console.log('#264 Markdown reader / snapshot on App and PostgreSQL:');
   const admin = args.base;
   const author = args['author-base'];
@@ -190,26 +192,26 @@ export async function markdownReader(page, { args, check, textContrast }) {
     check(edited.status === 200 && newerDraft.data.title === privateTitle && changedTags.status === 200,
       'a later save changes the draft H1 and draft tag only');
 
-    const automation = await request(admin, '/api/v1/moderation/automation');
+    const automation = await request(staff, '/api/v1/staff/moderation/automation');
     if (automation.data.mode !== 'paused') {
-      const paused = await post(admin, '/api/v1/moderation/automation/mode', { expected_version: automation.data.version, mode: 'paused', reason: '#264 real human queue' });
+      const paused = await post(staff, '/api/v1/staff/moderation/automation/mode', { expected_version: automation.data.version, mode: 'paused', reason: '#264 real human queue' });
       check(paused.status === 200, 'the admin pauses automation for the human review fixture');
     }
     const initial = await request(author, workApi + '/publication/state');
     const sent = await submit(r1.data.revision_id, initial.data.generation, 'markdown-reader-submit-r1');
     check(sent.status === 200 && (await request(admin, readerAPI)).status === 404, 'request-public admits Markdown to review and keeps the body private');
     const reviewCase = async revision => {
-      const queue = await request(admin, '/api/v1/moderation/works/queue');
+      const queue = await request(staff, '/api/v1/staff/moderation/works/queue');
       return queue.data.find(c => c.work_id === work && c.revision_id === revision);
     };
     const queued = await reviewCase(r1.data.revision_id);
     check(queued?.origin === 'automation_paused', 'the exact Markdown snapshot goes to the human queue');
-    const caseAPI = '/api/v1/moderation/works/cases/' + queued.id;
-    const detail = await request(admin, caseAPI);
+    const caseAPI = '/api/v1/staff/moderation/works/cases/' + queued.id;
+    const detail = await request(staff, caseAPI);
     check(detail.status === 200 && detail.cache === 'no-store' && detail.data.title === poem.title && detail.data.document.source === source, 'staff sees captured r1 with no-store');
-    const firstClaim = await post(admin, caseAPI + '/claim', { expected_version: detail.data.version });
+    const firstClaim = await post(staff, caseAPI + '/claim', { expected_version: detail.data.version });
     check(firstClaim.status === 200, 'the admin claims the Markdown snapshot');
-    const firstApproval = await post(admin, caseAPI + '/conclude', { expected_version: firstClaim.data.version, verdict: 'approved', reason: 'Duyệt đúng bản đã chụp.' });
+    const firstApproval = await post(staff, caseAPI + '/conclude', { expected_version: firstClaim.data.version, verdict: 'approved', reason: 'Duyệt đúng bản đã chụp.' });
     check(firstApproval.status === 200, 'the admin approves the exact revision through the API');
 
     const live = await request(reviewer, readerAPI);
@@ -335,10 +337,10 @@ export async function markdownReader(page, { args, check, textContrast }) {
     await page.viewport(1440, 900);
     await page.eval(`document.documentElement.removeAttribute('data-theme'); document.documentElement.style.fontSize=''`);
     const next = await reviewCase(r2.data.revision_id);
-    const nextAPI = '/api/v1/moderation/works/cases/' + next.id;
-    const claim = await post(admin, nextAPI + '/claim', { expected_version: next.version });
+    const nextAPI = '/api/v1/staff/moderation/works/cases/' + next.id;
+    const claim = await post(staff, nextAPI + '/claim', { expected_version: next.version });
     const longReason = '#264 r2 review. ' + 'Cần điều chỉnh câu chữ cho rõ ràng và giữ nguyên ý tác giả. '.repeat(3).trim();
-    const approved = await post(admin, nextAPI + '/conclude', { expected_version: claim.data.version, verdict: 'approved', reason: longReason });
+    const approved = await post(staff, nextAPI + '/conclude', { expected_version: claim.data.version, verdict: 'approved', reason: longReason });
     check(approved.status === 200, 'r2 gets its own verdict');
     const changed = await request(reviewer, readerAPI, { etag: live.etag });
     check(changed.status === 200 && changed.etag !== live.etag && changed.data.work_id === work
@@ -414,7 +416,7 @@ export async function markdownReader(page, { args, check, textContrast }) {
     const beforeReject = await request(reviewer, readerAPI);
     check(restored.status === 200 && beforeReject.data.revision_id === r1.data.revision_id,
       'the author can request the previously approved revision again by its exact ID');
-    const grant = await post(admin, '/api/v1/moderation/grants', {
+    const grant = await post(staff, '/api/v1/staff/moderation/grants', {
       grantee_kind: 'principal', grantee_id: '77777777-7777-4777-8777-777777777777',
       capability: 'works', scope_kind: 'work', scope_work_id: work, expires_at: null,
     });

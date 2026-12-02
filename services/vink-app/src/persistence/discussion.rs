@@ -37,7 +37,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::PgStore;
-use super::moderation::{load_moderation_directory, lock_actor_authority};
+use super::moderation::{lock_actor_authority, review_directory};
 use super::notification;
 use super::outbox;
 use super::postgres::classify;
@@ -70,8 +70,8 @@ use crate::domain::discussion::visibility::{
 use crate::domain::discussion::{CommentPlacement, StoredPosition};
 use crate::domain::ids::{CommentId, PrincipalId, ThreadId, WorkId};
 use crate::domain::moderation::authority::{
-    AuthorityBasis, AuthorityRefusal, GrantOrigin, ModerationDirectory, ReviewCapability,
-    ReviewTarget,
+    AuthorityBasis, AuthorityRefusal, GrantOrigin, ModerationDirectory, ReviewActor,
+    ReviewCapability, ReviewTarget,
 };
 use crate::domain::notification::{
     CommentModerationFacts, PlacementFacts, ReplyTarget, comment_left_public, comment_moderated,
@@ -1072,14 +1072,15 @@ impl DiscussionStore for PgStore {
 
     async fn moderate_comment(
         &self,
-        actor: PrincipalId,
+        reviewer: ReviewActor,
         comment_id: CommentId,
         expected: ModerationVersion,
         action: ModerationAction,
         reason: Option<&ModerationReason>,
     ) -> Result<Guarded<Transition, LifecycleError>, StoreError> {
+        let actor = reviewer.principal();
         let mut tx = self.pool().begin().await.map_err(classify)?;
-        let directory = lock_actor_authority(&mut tx, actor, ReviewCapability::Comments).await?;
+        let directory = lock_actor_authority(&mut tx, reviewer, ReviewCapability::Comments).await?;
         let pre_now: OffsetDateTime = sqlx::query_scalar("SELECT clock_timestamp()")
             .fetch_one(&mut *tx)
             .await
@@ -1219,16 +1220,17 @@ impl DiscussionStore for PgStore {
 
     async fn moderation_queue(
         &self,
-        actor: PrincipalId,
+        reviewer: ReviewActor,
         after: Option<PageCursor>,
         limit: PageLimit,
     ) -> Result<Option<ModerationQueue>, StoreError> {
+        let actor = reviewer.principal();
         let mut tx = read_snapshot(self.pool()).await?;
         let now: OffsetDateTime = sqlx::query_scalar("SELECT clock_timestamp()")
             .fetch_one(&mut *tx)
             .await
             .map_err(classify)?;
-        let directory = load_moderation_directory(&mut tx, now).await?;
+        let directory = review_directory(&mut tx, reviewer).await?;
         if !directory.holds_live_capability(actor, ReviewCapability::Comments, now) {
             return Ok(None);
         }

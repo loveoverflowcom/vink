@@ -278,6 +278,22 @@ pub struct DirectoryAudit {
     pub at: OffsetDateTime,
 }
 
+/// The authority a review request may use. A principal may have both sources, but
+/// a grant can never exercise a seat, and an admitted admin never falls back to grants.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReviewActor {
+    Moderator(PrincipalId),
+    Admin(PrincipalId),
+}
+
+impl ReviewActor {
+    pub const fn principal(self) -> PrincipalId {
+        match self {
+            Self::Moderator(principal) | Self::Admin(principal) => principal,
+        }
+    }
+}
+
 /// Validated moderation directory.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ModerationDirectory(DirectoryFacts);

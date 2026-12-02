@@ -123,7 +123,7 @@ Giá trị khác làm `vink-worker` dừng khi khởi động (exit 2). Compose 
 tiền tố realm từ release env. `environment:` thắng `worker-runtime.env`, nên opt-out phải đặt trong
 release env (`/etc/vink-prod/release.env` hoặc env render của test).
 
-**Dừng nghiệp vụ** dùng admin dừng tự động (MOD-14, `POST /api/v1/moderation/automation/mode`).
+**Dừng nghiệp vụ** dùng admin dừng tự động (MOD-14, `POST /api/v1/staff/moderation/automation/mode`).
 Trạng thái nằm trong `moderation_automation_state`, thắng cấu hình và còn hiệu lực qua restart vì
 worker không ghi bảng này. Khi dừng, job đang chờ chuyển cho người. Bật lại chỉ áp cho lần gửi mới.
 Job đã `rerouted` và ca đã nhận không quay lại mock.
@@ -153,15 +153,15 @@ Kiểm duyệt không có lệnh xóa tác phẩm (PUB-08, 30/11/2026). Không t
 
 | Method | Path | Quyền |
 | --- | --- | --- |
-| `GET` | `/api/v1/moderation/works/queue` | Có grant `works` hoặc ghế admin. Chỉ liệt kê ca mà người gọi có quyền và không phải tự né. |
-| `GET` | `/api/v1/moderation/comments` | Có ghế admin, grant cá nhân/nhóm `comments` (global hoặc `WorkId`) hoặc grant kế thừa. Lọc sẵn phạm vi tác phẩm và tự né trước `pending_total` và phân trang (`can_decide` luôn `true` trên từng mục trả về). |
+| `GET` | `/api/v1/moderation/works/queue` | Product có grant `works`; Staff có ghế Admin. Chỉ liệt kê ca mà người gọi có quyền và không phải tự né. |
+| `GET` | `/api/v1/moderation/comments` | Staff có ghế Admin. Product có grant cá nhân/nhóm `comments` (global hoặc `WorkId`) hoặc grant kế thừa. Lọc sẵn phạm vi tác phẩm và tự né trước `pending_total` và phân trang (`can_decide` luôn `true` trên từng mục trả về). |
 | `POST` | `/api/v1/moderation/comments/{id}/decisions` | Kiểm lại standing, phạm vi, hạn và tự né (`403 moderator_recused`) sau khóa. Với grant theo tác phẩm, ID ngoài phạm vi và ID vắng mặt cùng trả `403 not_moderator`. Audit ghi provenance đã dùng. |
 | `GET` | `/api/v1/moderation/works/cases/{id}` | Như trên. Trả snapshot đã gửi (`document`, `content_digest`), lịch sử ghi chú. Ca trên tác phẩm của chính mình trả `403 recused`. Hiện vẫn trả snapshot cho ca đã kết luận hoặc đã đóng khi tác phẩm còn audience công khai; lệch MOD-15 từ 30/11/2026, PR2 của #690 sửa. |
 | `POST` | `.../cases/{id}/claim`, `release`, `note`, `escalate`, `takeover` | Theo core `ReviewCase`, fence `expected_version`. |
 | `POST` | `.../cases/{id}/conclude` | `approved`/`rejected` (bác cần lý do), fence ca + `DecisionVersion`. |
-| `GET`/`POST` | `/api/v1/moderation/grants`, `POST .../grants/{id}/revoke` | Admin. |
-| `POST` | `/api/v1/moderation/groups`, `.../groups/{id}/members`; `DELETE .../members/{principal}` | Admin. |
-| `GET` | `/api/v1/moderation/automation`; `POST .../automation/mode` | Admin; lý do bắt buộc khi dừng. |
+| `GET`/`POST` | `/api/v1/staff/moderation/grants`, `POST .../grants/{id}/revoke` | Admin. |
+| `POST` | `/api/v1/staff/moderation/groups`, `.../groups/{id}/members`; `DELETE .../members/{principal}` | Admin. |
+| `GET` | `/api/v1/staff/moderation/automation`; `POST .../automation/mode` | Admin; lý do bắt buộc khi dừng. |
 
 Mỗi lệnh là một giao dịch có fence standing và audit. Người nhận ca mất mọi căn cứ quyền thì ca
 trở về hàng chờ:
@@ -172,10 +172,10 @@ trở về hàng chờ:
 
 Còn căn cứ khác thì người nhận giữ ca, và kết luận ghi căn cứ đang dùng.
 
-Các route trên vẫn nhận phiên Product. Cửa quản trị nền tảng riêng (#744) đọc ghế admin bằng cùng
-chính sách `require_admin` ở mỗi request (`persistence::moderation::admin_seat_now`); grant
-Works/Comments không đủ vào cửa đó. Chuyển route admin sang cửa Staff thuộc #745; quyền và nơi
-làm việc của Moderator chờ #747 Q02/Q05. Xem [Phiên Product và Staff](../accounts/staff-session.md).
+Các thao tác dùng ghế Admin đi qua `/api/v1/staff`. Hai cửa Works/Comments dùng chung writer,
+với nguồn quyền của bề mặt tương ứng. Takeover, phản đối của nhân sự, grant, nhóm, automation
+và metadata bộ sưu tập chỉ ở Staff. Chi tiết method, cache, alias và caller nằm trong
+[kiểm kê #745](staff-router.md). Nơi làm việc và phiên của Moderator chờ #747 Q02–Q05.
 
 ## 5. Trang ở URL cũ (`O-17@r2`)
 

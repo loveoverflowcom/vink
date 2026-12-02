@@ -367,6 +367,11 @@ enum IdentityPhase {
     TaxonomyPlayground,
     PublicationAuthor,
     Collections,
+    Review {
+        author: u16,
+        reader: u16,
+        reviewer: u16,
+    },
 }
 
 /// Starts the real `vink-identity` (email-code or native authority) on its own scratch database and runs
@@ -496,6 +501,18 @@ fn auth_web(
         )?;
     }
     let mut app = server.with_identity(free_port()?, &socket, uid);
+    if matches!(
+        phase,
+        IdentityPhase::Review { .. }
+            | IdentityPhase::PublicationAuthor
+            | IdentityPhase::Collections
+            | IdentityPhase::EvaluatorMessage
+    ) {
+        app.env.push((
+            "VINK_STAFF_ORIGIN".into(),
+            format!("http://localhost:{}", app.port),
+        ));
+    }
     if matches!(phase, IdentityPhase::TaxonomyPlayground) {
         app.env
             .push(("VINK_TAXONOMY_PLAYGROUND".into(), "enabled".into()));
@@ -712,6 +729,37 @@ fn auth_web(
                 &["--phase", "collections", "--outbox", &outbox],
                 chrome,
                 &origin,
+                state,
+                &envs,
+            )
+        }
+        IdentityPhase::Review {
+            author,
+            reader,
+            reviewer,
+        } => {
+            let author = format!("http://127.0.0.1:{author}");
+            let reader = format!("http://127.0.0.1:{reader}");
+            let reviewer = format!("http://127.0.0.1:{reviewer}");
+            let mut envs = app.env.clone();
+            envs.push((
+                "VINK_E2E_APP_BIN".into(),
+                app.binary(root, "vink-app").display().to_string(),
+            ));
+            smoke_with_env(
+                root,
+                &[
+                    "--phase",
+                    "review-withdrawn",
+                    "--outbox",
+                    &outbox,
+                    "--author-base",
+                    &author,
+                    "--reviewer-base",
+                    &reviewer,
+                ],
+                chrome,
+                &reader,
                 state,
                 &envs,
             )
@@ -942,7 +990,7 @@ pub fn verify_selected(report: &mut Report, env: &Env, plan: &Plan) -> bool {
     let primary = plan
         .scenarios
         .iter()
-        .any(|s| !s.identity() || *s == Scenario::Auth);
+        .any(|s| !s.identity() || matches!(s, Scenario::Auth | Scenario::Review));
     let result = (|| -> Result<bool, String> {
         let scratch_url = if primary {
             recreate_scratch_database(&url)?
@@ -993,11 +1041,17 @@ pub fn verify_selected(report: &mut Report, env: &Env, plan: &Plan) -> bool {
             .scenarios
             .iter()
             .copied()
-            .filter(|s| !s.identity())
+            .filter(|s| !s.identity() || *s == Scenario::Review)
             .collect();
         let mut ok = fixture.is_empty()
-            || run_web_checks(report, &root, &server, &chrome, &origin, &state, &fixture);
-        for scenario in plan.scenarios.iter().filter(|s| s.identity()) {
+            || run_web_checks(
+                report, &root, &server, &url, &chrome, &origin, &state, &fixture,
+            );
+        for scenario in plan
+            .scenarios
+            .iter()
+            .filter(|s| s.identity() && **s != Scenario::Review)
+        {
             if !ok {
                 break;
             }
@@ -1377,10 +1431,12 @@ fn editor_first_drafts(
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 fn run_web_checks(
     report: &mut Report,
     root: &Path,
     server: &Server,
+    admin_url: &str,
     chrome: &Browser,
     origin: &str,
     state: &Path,
@@ -1625,17 +1681,11 @@ fn run_web_checks(
         report.fail("scratch database: moderator grant", &e);
         return false;
     }
-    // O-17@r2 (#159): the same second principal holds an admin seat for the review phase.
-    if selected.contains(&Scenario::Review) {
-        if let Err(e) = seed_review_fixture(server) {
-            report.fail("scratch review principal", &e);
-            return false;
-        }
-        let mut seat = reader.command(root, &["admin", "add", OTHER_PRINCIPAL, "verify web O-17"]);
-        if let Err(e) = crate::process::run(&mut seat, "vink-app admin add (scratch)") {
-            report.fail("scratch database: admin seat", &e);
-            return false;
-        }
+    if selected.contains(&Scenario::Review)
+        && let Err(e) = seed_review_fixture(server)
+    {
+        report.fail("scratch review principal", &e);
+        return false;
     }
     let mut author = match server.start(root) {
         Ok(guard) => guard,
@@ -1670,7 +1720,6 @@ fn run_web_checks(
     } else {
         None
     };
-    let reviewer_origin = format!("http://127.0.0.1:{}", reviewer.port);
     let reader_origin = format!("http://127.0.0.1:{}", reader.port);
     let ok = !selected.contains(&Scenario::Endorsement)
         || report.step(
@@ -1689,12 +1738,17 @@ fn run_web_checks(
         && (!selected.contains(&Scenario::Review) || report.step(
             "author review, authorized case/appeal API and Markdown: exact snapshots, Reader SSR/hydration and current visibility",
             || {
-                smoke(
+                auth_web(
                     root,
-                    &["--phase", "review-withdrawn", "--author-base", origin, "--reviewer-base", &reviewer_origin],
+                    server,
+                    admin_url,
                     chrome,
-                    &reader_origin,
                     &scenario_state(state, "review"),
+                    IdentityPhase::Review {
+                        author: server.port,
+                        reader: reader.port,
+                        reviewer: reviewer.port,
+                    },
                 )
             },
         ));

@@ -19,6 +19,7 @@ const STAFF_ORIGIN: &str = "http://staff.localhost";
 const STAFF_COOKIE: &str = "__Host-vink_staff_session";
 const STAFF_CHALLENGE: &str = "__Host-vink_staff_sign_in";
 const SESSION: &str = "/api/v1/staff/auth/session";
+const AUTOMATION: &str = "/api/v1/staff/moderation/automation";
 const PASSWORD: &str = "mat-khau-thu-744";
 
 impl Run<'_> {
@@ -145,6 +146,10 @@ impl Flow<'_> {
             &[("Cookie", &staff.cookie())],
             None,
         )
+    }
+
+    fn staff_automation(&self, staff: &Staff) -> Result<Reply, String> {
+        self.staff_call("GET", AUTOMATION, &[("Cookie", &staff.cookie())], None)
     }
 
     /// Email-code sign-in at the Staff entrance; the reply and, when delivered, the session.
@@ -361,6 +366,37 @@ impl Flow<'_> {
         self.call("GET", "/api/v1/auth/session", Some(&product.cookie()), None)?
             .expect("product session beside it", 200, r#""state":"active""#)?;
 
+        self.staff_automation(&staff)?
+            .expect("staff automation", 200, "version")?;
+        self.call(
+            "GET",
+            "/api/v1/moderation/automation",
+            Some(&product.cookie()),
+            None,
+        )?
+        .expect("retired automation alias", 404, "not_found")?;
+        self.call(
+            "GET",
+            "/api/v1/moderation/works/queue",
+            Some(&product.cookie()),
+            None,
+        )?
+        .expect("Product admin seat cannot review", 403, "not_authorized")?;
+        self.staff_call("GET", AUTOMATION, &[("Cookie", &product.cookie())], None)?
+            .expect(
+                "Product cookie cannot read Staff automation",
+                401,
+                "unauthenticated",
+            )?;
+        exchange(
+            self.port,
+            "GET",
+            AUTOMATION,
+            &[("Origin", &self.origin), ("Cookie", &staff.cookie())],
+            None,
+        )?
+        .expect("Staff automation from the Product origin", 403, "forbidden")?;
+
         // 3. Cross-use is refused both ways, with no fallback.
         let staff_as_product = format!("__Host-vink_session={}", staff.0);
         self.call("GET", "/api/v1/drafts", Some(&staff_as_product), None)?
@@ -395,6 +431,12 @@ impl Flow<'_> {
             200,
             r#""state":"anonymous""#,
         )?;
+        self.staff_call("GET", AUTOMATION, &[("Cookie", &product_as_staff)], None)?
+            .expect(
+                "wrong purpose cannot read Staff automation",
+                401,
+                "unauthenticated",
+            )?;
         let product_bearer = format!("Bearer {}", product.session);
         exchange(
             self.port,
@@ -473,12 +515,22 @@ impl Flow<'_> {
         app_cli(&["admin", "remove", &admin, "#744 E2E"])?;
         self.staff_state(&staff)?
             .expect("seat removed", 200, "ineligible")?;
+        self.staff_automation(&staff)?.expect(
+            "Staff automation after seat removal",
+            403,
+            "staff_ineligible",
+        )?;
         app_cli(&["admin", "add", &admin, "#744 E2E"])?;
         self.staff_state(&staff)?
             .expect("seat re-added", 200, "active")?;
         app_cli(&["principal", "suspend", &admin, "#744", "E2E"])?;
         self.staff_state(&staff)?
             .expect("suspended admin", 200, "ineligible")?;
+        self.staff_automation(&staff)?.expect(
+            "Staff automation while suspended",
+            403,
+            "staff_ineligible",
+        )?;
         app_cli(&["principal", "reinstate", &admin])?;
         self.staff_state(&staff)?
             .expect("reinstated admin", 200, "active")?;
@@ -489,6 +541,11 @@ impl Flow<'_> {
         }
         self.staff_state(&staff)?
             .expect("identity down", 503, "dependency_unavailable")?;
+        self.staff_automation(&staff)?.expect(
+            "Staff automation with Identity down",
+            503,
+            "dependency_unavailable",
+        )?;
         *identity = Some(self.run.start_with(
             "staff-identity-restarted",
             &s.identity_runtime,
@@ -511,6 +568,11 @@ impl Flow<'_> {
         }
         self.staff_state(&staff)?
             .expect("staff session after release stop", 200, "anonymous")?;
+        self.staff_automation(&staff)?.expect(
+            "Staff automation after revoke",
+            401,
+            "unauthenticated",
+        )?;
         self.call("GET", "/api/v1/drafts", Some(&product.cookie()), None)?
             .expect("product session after release stop", 200, "drafts")?;
 
@@ -544,8 +606,21 @@ impl Flow<'_> {
             &identity_db,
             &["account", "enable", &subject],
         )?;
-        let (reply, _) = self.staff_login("quan_tri_744")?;
+        let (reply, staff) = self.staff_login("quan_tri_744")?;
         reply.expect("re-enabled admin signs in again", 200, "active")?;
+        let staff = staff.ok_or("no Staff session for expiry check")?;
+        // Expire only disposable Staff rows in this dedicated scratch database. Move
+        // creation time back too, to respect the database's positive-lifetime constraint.
+        sql(
+            &s.admin_identity,
+            "UPDATE sessions SET created_at = now() - interval '2 days',
+            expires_at = now() - interval '1 day' WHERE purpose = 'staff' AND revoked_at IS NULL",
+        )?;
+        self.staff_automation(&staff)?.expect(
+            "Staff automation after expiry",
+            401,
+            "unauthenticated",
+        )?;
         Ok(())
     }
 }

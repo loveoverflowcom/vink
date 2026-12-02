@@ -4,10 +4,11 @@ import { randomUUID } from 'node:crypto';
 import { holdAnswer } from './auth-browser-network.mjs';
 import { EDITOR_READY, fill, HYDRATED } from './auth-smoke.mjs';
 import { defaultDocument } from './document.mjs';
+import { openStaffSession } from './staff-session.mjs';
 import { enter } from './publication-author-smoke.mjs';
 
 const OWN = '/api/v1/me/collections';
-const QUEUE = '/api/v1/moderation/collection-metadata';
+const QUEUE = '/api/v1/staff/moderation/collection-metadata';
 const DESK = '/ban-viet/bo-suu-tap';
 const HIDDEN = 'Bản nháp không xuất hiện công khai';
 const FIRST = 'Ánh đèn đầu ngõ';
@@ -27,6 +28,10 @@ async function request(page, path, { method = 'GET', body, principal, key } = {}
   }
   if (principal) init.headers['x-vink-expected-principal'] = principal;
   if (key) init.headers['idempotency-key'] = key;
+  if (page.fetch) {
+    const response = await page.fetch(path, init);
+    return { status: response.status, cache: response.headers.get('cache-control'), etag: response.headers.get('etag'), body: await response.json().catch(() => null) };
+  }
   return page.eval(`fetch(${JSON.stringify(path)}, ${JSON.stringify(init)}).then(async r => ({
     status:r.status, cache:r.headers.get('cache-control'), etag:r.headers.get('etag'),
     body:await r.json().catch(() => null)
@@ -61,10 +66,10 @@ async function publish(author, admin, work, form) {
   await accepted(author, path + '/publication/request-public', { method:'POST', body:{
     command_key:randomUUID(), expected_generation:state.generation, revision_id:revision.revision_id,
   } });
-  const queue = await accepted(admin, '/api/v1/moderation/works/queue');
+  const queue = await accepted(admin, '/api/v1/staff/moderation/works/queue');
   const item = queue.find(item => item.revision_id === revision.revision_id);
   if (!item) throw new Error('Test publication revision is missing from the real human queue');
-  const review = `/api/v1/moderation/works/cases/${item.id}`;
+  const review = `/api/v1/staff/moderation/works/cases/${item.id}`;
   const claim = await accepted(admin, review + '/claim', { method:'POST', body:{ expected_version:item.version } });
   await accepted(admin, review + '/conclude', { method:'POST', body:{
     expected_version:claim.version, verdict:'approved', reason:'Verdict thử nghiệm #696 dành cho tác phẩm fixture',
@@ -172,14 +177,16 @@ async function checkOwnerTitleBatch(author, { base, owner, work, check }) {
   }
 }
 
-async function seatAdmin(page, principal) {
+async function seatAdmin(principal, email, ctx) {
   execFileSync(process.env.VINK_E2E_APP_BIN, ['admin', 'add', principal, 'verify web #696 test-only admin'], { env:process.env, stdio:'pipe' });
-  const automation = await accepted(page, '/api/v1/moderation/automation');
+  const staff = await openStaffSession(email, ctx);
+  const automation = await accepted(staff, '/api/v1/staff/moderation/automation');
   if (automation.mode !== 'paused') {
-    await accepted(page, '/api/v1/moderation/automation/mode', { method:'POST', body:{
+    await accepted(staff, '/api/v1/staff/moderation/automation/mode', { method:'POST', body:{
       expected_version:automation.version, mode:'paused', reason:'verify web #696 test verdicts only',
     } });
   }
+  return staff;
 }
 
 async function decide(admin, principal, id, verdict, check) {
@@ -194,7 +201,7 @@ export async function collections(author, { args, check, openPage }) {
   const csr = process.env.VINK_COLLECTIONS_CSR;
   const ctx = { args, base, seen:new Set() };
   const isolated = async () => openPage((await author.cdp.send('Target.createBrowserContext', { disposeOnDetach:false })).browserContextId);
-  const admin = await isolated();
+  const adminProduct = await isolated();
   const guest = await isolated();
   const standalone = await isolated();
   await author.send('Network.setCacheDisabled', { cacheDisabled:true });
@@ -202,8 +209,9 @@ export async function collections(author, { args, check, openPage }) {
   const owner = await enter(author, ctx, 'collections-owner@example.test', 'Tác giả bộ sưu tập');
   const firstHydrateWasm = await wasmTiming(author);
   await author.send('Network.setCacheDisabled', { cacheDisabled:false });
-  const reviewer = await enter(admin, ctx, 'collections-moderator@example.test', 'Người duyệt thử nghiệm');
-  await seatAdmin(admin, reviewer);
+  const adminEmail = 'collections-moderator@example.test';
+  const reviewer = await enter(adminProduct, ctx, adminEmail, 'Người duyệt thử nghiệm');
+  const admin = await seatAdmin(reviewer, adminEmail, ctx);
   const ownHandle = await accepted(author, '/api/v1/me/handle');
   const handle = ownHandle.setup_complete ? ownHandle.handle : (await accepted(author, '/api/v1/me/handle', {
     method:'POST', body:{ principal_id:owner, command_id:randomUUID(), expected_version:ownHandle.version, intent:'setup', handle:'tap-viet-thu' },
@@ -232,8 +240,8 @@ export async function collections(author, { args, check, openPage }) {
   const id = saved.items[0].collection_id;
   const publicApi = '/api/v1/collections/' + id;
   check((await documentAt(base, detailHref(id))).status === 404, 'private SSR detail is missing');
-  check((await request(admin, OWN + '/' + id)).status === 404, 'a second authenticated principal cannot read the owner detail');
-  check((await request(admin, '/api/v1/author/works', { principal:owner })).status === 403, 'the picker refuses a crossed confirmed principal');
+  check((await request(adminProduct, OWN + '/' + id)).status === 404, 'a second authenticated principal cannot read the owner detail');
+  check((await request(adminProduct, '/api/v1/author/works', { principal:owner })).status === 403, 'the picker refuses a crossed confirmed principal');
   const ownerHtml = await author.eval(`fetch('${DESK}', {cache:'no-store'}).then(async reply => ({
     cache:reply.headers.get('cache-control'), html:await reply.text()
   }))`);
@@ -350,7 +358,9 @@ export async function collections(author, { args, check, openPage }) {
 
   await choose(author, 'Gửi duyệt để công khai');
   await author.waitFor("document.querySelector('[data-testid=collection-audience]')?.innerText.startsWith('Chờ kiểm duyệt')", 'pending owner message');
-  check((await request(author, QUEUE)).status === 403, 'the collection author has no moderation authority');
+  check((await request(author, QUEUE)).status === 401, 'the author’s Product cookie cannot read the Staff collection queue');
+  check((await request(adminProduct, QUEUE)).status === 401, 'the same seated account needs its Staff cookie for the queue');
+  check((await request(adminProduct, '/api/v1/moderation/collection-metadata')).status === 404, 'the old queue path is retired');
   check((await request(author, publicApi)).status === 404, 'pending is absent even when the caller owns the collection');
   const originalBinding = await decide(admin, reviewer, id, 'approve', check);
   await guest.goto(base + detailHref(id));

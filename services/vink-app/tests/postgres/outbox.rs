@@ -6,6 +6,8 @@
 //! failures; they are not a notification product. "Time travel" moves `available_at` or
 //! `deadline_from` into the past with SQL instead of sleeping through a lease or a deadline.
 
+use vink_app::domain::moderation::authority::ReviewActor;
+
 use std::collections::VecDeque;
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
@@ -945,7 +947,7 @@ async fn old_events_never_overwrite_newer_human_decisions_or_revive_removed_comm
         (rejected, ModerationAction::Reject),
     ] {
         vink.moderate_comment(
-            Some(PrincipalId::from_uuid(MODERATOR)),
+            Some(PrincipalId::from_uuid(MODERATOR)).map(ReviewActor::Moderator),
             ModerateComment {
                 comment_id: id,
                 expected_version: 1,
@@ -1213,7 +1215,7 @@ async fn a_stuck_worker_never_blocks_public_reads_or_new_comments(pool: PgPool) 
     let vink = setup(&pool).await;
     let id = post(&vink, "Đã có trước").await;
     vink.moderate_comment(
-        Some(PrincipalId::from_uuid(MODERATOR)),
+        Some(PrincipalId::from_uuid(MODERATOR)).map(ReviewActor::Moderator),
         ModerateComment {
             comment_id: id,
             expected_version: 1,

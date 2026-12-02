@@ -12,6 +12,7 @@ use axum::{
 use tower_http::set_header::SetResponseHeaderLayer;
 use uuid::Uuid;
 
+use super::auth::staff::StaffAdmin;
 use super::{
     Actor, ApiError, AppState, PrivateSession, contract::collections as wire, drafts::decode,
 };
@@ -24,7 +25,10 @@ use crate::{
         collections::Error,
         ids::{CollectionId, PrincipalId, WorkId},
     },
-    identity::{CommitCredential, IdentityResolver, presented_credential},
+    identity::{
+        CommitCredential, IdentityResolver, StaffCredential, StaffPresented, presented_credential,
+        presented_staff_credential,
+    },
 };
 
 pub(super) fn routes() -> Router<AppState> {
@@ -39,13 +43,18 @@ pub(super) fn routes() -> Router<AppState> {
             "/works/{work_id}/collections/{collection_id}/context",
             get(context),
         )
-        .route("/moderation/collection-metadata", get(pending))
-        .route("/moderation/collection-metadata/decisions", post(decide))
         .layer(DefaultBodyLimit::max(104 * 1024))
         .layer(SetResponseHeaderLayer::overriding(
             header::CACHE_CONTROL,
             HeaderValue::from_static("no-store"),
         ))
+}
+
+pub(super) fn staff_routes() -> Router<AppState> {
+    Router::new()
+        .route("/moderation/collection-metadata", get(pending))
+        .route("/moderation/collection-metadata/decisions", post(decide))
+        .layer(DefaultBodyLimit::max(104 * 1024))
 }
 
 struct CollectionSession {
@@ -66,14 +75,7 @@ impl FromRequestParts<AppState> for CollectionSession {
         {
             return Err(ApiError::Unauthenticated);
         }
-        let expected = header_uuid(
-            &parts.headers,
-            "x-vink-expected-principal",
-            "expected_principal",
-        )?;
-        if principal.as_uuid() != expected {
-            return Err(ApiError::CollectionForbidden);
-        }
+        check_write_principal(&parts.headers, principal)?;
         let peer = parts
             .extensions
             .get::<ConnectInfo<SocketAddr>>()
@@ -89,6 +91,37 @@ impl FromRequestParts<AppState> for CollectionSession {
     }
 }
 
+struct StaffCollectionSession {
+    resolver: Arc<dyn IdentityResolver>,
+    credential: String,
+    principal: PrincipalId,
+}
+
+impl FromRequestParts<AppState> for StaffCollectionSession {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, ApiError> {
+        let StaffAdmin { principal, .. } = StaffAdmin::from_request_parts(parts, state).await?;
+        check_write_principal(&parts.headers, principal)?;
+        let StaffPresented::Cookie(credential) = presented_staff_credential(parts) else {
+            return Err(ApiError::Unauthenticated);
+        };
+        Ok(Self {
+            resolver: state.identity.clone(),
+            principal,
+            credential: credential.to_owned(),
+        })
+    }
+}
+
+fn check_write_principal(headers: &HeaderMap, principal: PrincipalId) -> Result<(), ApiError> {
+    let expected = header_uuid(headers, "x-vink-expected-principal", "expected_principal")?;
+    if principal.as_uuid() != expected {
+        return Err(ApiError::CollectionForbidden);
+    }
+    Ok(())
+}
+
 impl WriteAuthority for CollectionSession {
     fn principal(&self) -> PrincipalId {
         self.principal
@@ -98,22 +131,43 @@ impl WriteAuthority for CollectionSession {
         &self,
     ) -> Pin<Box<dyn Future<Output = Result<CommitIdentity, CollectionError>> + Send + '_>> {
         Box::pin(async move {
-            match self
-                .resolver
-                .verify_for_commit(&self.request, self.peer)
-                .await
-            {
-                CommitCredential::Subject(subject) => Ok(CommitIdentity::Native(subject)),
-                CommitCredential::Principal(id) => Ok(CommitIdentity::Resolved(id)),
-                CommitCredential::Unavailable => {
-                    Err(crate::application::ports::StoreError::Unavailable(
-                        "identity could not reverify the collection command".into(),
-                    )
-                    .into())
-                }
-                CommitCredential::Rejected => Err(CollectionError::Unauthenticated),
-            }
+            commit_identity(
+                self.resolver
+                    .verify_for_commit(&self.request, self.peer)
+                    .await,
+            )
         })
+    }
+}
+
+impl WriteAuthority for StaffCollectionSession {
+    fn principal(&self) -> PrincipalId {
+        self.principal
+    }
+
+    fn verify(
+        &self,
+    ) -> Pin<Box<dyn Future<Output = Result<CommitIdentity, CollectionError>> + Send + '_>> {
+        Box::pin(async move {
+            let verified = match self.resolver.verify_staff(&self.credential).await {
+                StaffCredential::Subject(subject) => CommitCredential::Subject(subject),
+                StaffCredential::Rejected => CommitCredential::Rejected,
+                StaffCredential::Unavailable => CommitCredential::Unavailable,
+            };
+            commit_identity(verified)
+        })
+    }
+}
+
+fn commit_identity(verified: CommitCredential) -> Result<CommitIdentity, CollectionError> {
+    match verified {
+        CommitCredential::Subject(subject) => Ok(CommitIdentity::Native(subject)),
+        CommitCredential::Principal(id) => Ok(CommitIdentity::Resolved(id)),
+        CommitCredential::Unavailable => Err(crate::application::ports::StoreError::Unavailable(
+            "identity could not reverify the collection command".into(),
+        )
+        .into()),
+        CommitCredential::Rejected => Err(CollectionError::Unauthenticated),
     }
 }
 
@@ -357,10 +411,11 @@ async fn context(
 
 async fn pending(
     State(app): State<AppState>,
-    Actor(actor): Actor,
+    StaffAdmin {
+        principal: actor, ..
+    }: StaffAdmin,
     headers: HeaderMap,
 ) -> Result<Json<Vec<wire::PendingMetadata>>, ApiError> {
-    let actor = actor.ok_or(ApiError::Unauthenticated)?;
     check_read_principal(&headers, actor)?;
     Ok(Json(
         app.vink
@@ -375,7 +430,7 @@ async fn pending(
 
 async fn decide(
     State(app): State<AppState>,
-    session: CollectionSession,
+    session: StaffCollectionSession,
     payload: Result<Json<wire::MetadataDecision>, JsonRejection>,
 ) -> Result<StatusCode, ApiError> {
     let decision = json(payload)?;

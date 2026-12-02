@@ -1,5 +1,6 @@
 // Real author session, provider-only mock. The browser, App, Identity, worker, relay
 // and receiver use the same scratch deployment throughout this journey.
+import { openStaffSession } from './staff-session.mjs';
 import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
 import { once } from 'node:events';
@@ -12,6 +13,10 @@ import { fill, openAccount, signIn, signOut, STANDING } from './auth-smoke.mjs';
 import { attachViewLedger } from './work-views-smoke.mjs';
 
 async function get(page, path) {
+  if (page.fetch) {
+    const response = await page.fetch(path);
+    return { status: response.status, cache: response.headers.get('cache-control'), body: await response.json() };
+  }
   return page.eval(`fetch(${JSON.stringify(path)}).then(async r => ({status:r.status, cache:r.headers.get('cache-control'), body:await r.json()}))`);
 }
 
@@ -112,7 +117,11 @@ async function reflow(page, message, title, surface) {
 }
 
 
-function post(page, path, payload) {
+async function post(page, path, payload) {
+  if (page.fetch) {
+    const response = await page.fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) });
+    return { status: response.status, body: await response.json() };
+  }
   return page.eval(`fetch(${JSON.stringify(path)}, {method:'POST', headers:{'Content-Type':'application/json'},
     body:JSON.stringify(${JSON.stringify(payload)})}).then(async r => ({status:r.status, body:await r.json()}))`);
 }
@@ -269,7 +278,7 @@ async function concludeAppeal(page, admin, other, settings) {
     stopDelivery, restartDelivery, expectedPointer = verdict === 'reverse' ? revision : null,
     capture = `appeal-${verdict}-exact`,
   } = settings;
-  const basePath = `/api/v1/moderation/appeals/${appeal}`;
+  const basePath = `/api/v1/staff/moderation/appeals/${appeal}`;
   const adminDetail = await get(admin, basePath);
   assert.equal(adminDetail.status, 200);
   assert.equal(adminDetail.cache, 'no-store');
@@ -559,9 +568,9 @@ async function retireAndCheckMetrics(page, reader, base, db, people, work, {kind
       expected_generation:state.generation, command_key:crypto.randomUUID(),
     })).status, 200);
   } else if (kind === 'withdrawn') {
-    const opened = await post(admin, `/api/v1/moderation/works/${work}/revisions/${revision}/cases`, {});
+    const opened = await post(admin, `/api/v1/staff/moderation/works/${work}/revisions/${revision}/cases`, {});
     assert.equal(opened.status, 201);
-    const path = `/api/v1/moderation/works/cases/${uuid(opened.body.case_id)}`;
+    const path = `/api/v1/staff/moderation/works/cases/${uuid(opened.body.case_id)}`;
     const claimed = await post(admin, path + '/claim', {expected_version:1});
     assert.equal(claimed.status, 200);
     assert.equal((await post(admin, path + '/conclude', {
@@ -649,9 +658,14 @@ export async function evaluatorMessage(page, args, openPage) {
     const guest = await openPage(guestContext.browserContextId);
     const authorReader = await openPage();
     const adminContext = await page.cdp.send('Target.createBrowserContext', {disposeOnDetach:true});
-    const admin = await openPage(adminContext.browserContextId);
-    const adminId = await enter(admin, ctx, `admin-${Date.now()}@vi-du.vn`, 'Quản trị thử nghiệm');
-    execFileSync(process.env.VINK_E2E_APP_BIN, ['admin', 'add', adminId, 'verify web appeal conclusion'], {env:process.env, stdio:'pipe'});
+    const adminProduct = await openPage(adminContext.browserContextId);
+    const adminEmail = `admin-${Date.now()}@vi-du.vn`;
+    const adminId = await enter(adminProduct, ctx, adminEmail, 'Quản trị thử nghiệm');
+    execFileSync(process.env.VINK_E2E_APP_BIN, ['admin', 'add', adminId, 'verify web appeal conclusion'], {
+      env: {...common, DATABASE_URL:appDb, VINK_PUBLIC_ORIGIN:base},
+      stdio:'pipe',
+    });
+    const admin = await openStaffSession(adminEmail, ctx);
     await page.send('Page.bringToFront');
     // A new author's Desk has no notification target until a decision actually exists.
     const emptyTitle = '[Mẫu] Chưa từng gửi kiểm duyệt';
@@ -661,7 +675,7 @@ export async function evaluatorMessage(page, args, openPage) {
     await page.click('#save');
     await page.waitStatus('saved');
     await unavailableReader(base, emptyWork, [emptyTitle, emptyBody], {
-      status:404, state:'never-public', readers:[guest, authorReader, other, admin],
+      status:404, state:'never-public', readers:[guest, authorReader, other, adminProduct],
     });
     const emptyDraftPath = `/api/v1/drafts/${emptyWork}`;
     const emptyDraft = await eventually(async () => {
@@ -925,7 +939,7 @@ export async function evaluatorMessage(page, args, openPage) {
           base, appDb, receiverDb, work, revision, version, appeal, reason, verdict:'reverse', ...delivery
         });
         await retireAndCheckMetrics(page, other, base, appDb, people, work, {
-          kind:'public', revision, readerTabs:[guest, authorReader, admin], matrix,
+          kind:'public', revision, readerTabs:[guest, authorReader, adminProduct], matrix,
         });
         assert.equal((await get(page, `/api/v1/me/notifications/decisions/works/${work}/revisions/${revision}/${finalVersion}`)).status, 404);
         assert.ok(!(await get(page, inboxPath)).body.items.some(item => item.target.work_id === work));
@@ -1016,13 +1030,13 @@ export async function evaluatorMessage(page, args, openPage) {
     await page.goto(`${base}/ban-viet?review=${removed.work}`);
     const removedReason = 'Xin kiểm tra lại quyết định trước khi tôi xóa bài.';
     const removedAppeal = await fileFromReview(page, appDb, {...removed, reason:removedReason});
-    assert.equal((await get(admin, `/api/v1/moderation/appeals/${removedAppeal}`)).body.appeal.author_reason, removedReason);
+    assert.equal((await get(admin, `/api/v1/staff/moderation/appeals/${removedAppeal}`)).body.appeal.author_reason, removedReason);
     await page.capture('appeal-desk-with-reason-receipt');
     console.log('  #732 Bàn viết / có lý do: giữ lý do riêng đúng hồ sơ và payload đầu tiên');
     await deleteAndCheck(page, other, base, removed.work, {editor:false, wasPublic:false});
     assert.equal(sql(appDb, `SELECT state FROM work_appeals WHERE id='${removedAppeal}'`), 'closed');
-    assert.equal((await get(admin, `/api/v1/moderation/appeals/${removedAppeal}`)).status, 404);
-    const closedConclusion = await post(admin, `/api/v1/moderation/appeals/${removedAppeal}/conclude`, {
+    assert.equal((await get(admin, `/api/v1/staff/moderation/appeals/${removedAppeal}`)).status, 404);
+    const closedConclusion = await post(admin, `/api/v1/staff/moderation/appeals/${removedAppeal}/conclude`, {
       expected_decision_version:removed.version, verdict:'reverse', reason:'Hồ sơ đã đóng'
     });
     assert.ok([404,409].includes(closedConclusion.status));
@@ -1035,7 +1049,7 @@ export async function evaluatorMessage(page, args, openPage) {
     await page.waitFor(`document.querySelector(${JSON.stringify(privateLink)})`, 'real initial rejection in Thông báo');
     await page.click(privateLink);
     const privateAppeal = await fileFromReview(page, appDb, privateWork);
-    assert.ok(!('author_reason' in (await get(admin, `/api/v1/moderation/appeals/${privateAppeal}`)).body.appeal));
+    assert.ok(!('author_reason' in (await get(admin, `/api/v1/staff/moderation/appeals/${privateAppeal}`)).body.appeal));
     await page.capture('appeal-notification-without-reason-receipt');
     console.log('  #732 Thông báo / không lý do: giữ NULL trên replay');
     const privatePath = `/api/v1/works/${privateWork.work}/publication`;
@@ -1044,8 +1058,8 @@ export async function evaluatorMessage(page, args, openPage) {
       expected_generation:beforePrivate.body.generation, command_key:crypto.randomUUID(),
     })).status, 200);
     assert.equal(sql(appDb, `SELECT state FROM work_appeals WHERE id='${privateAppeal}'`), 'closed');
-    assert.equal((await get(admin, `/api/v1/moderation/appeals/${privateAppeal}`)).status, 404);
-    const late = await post(admin, `/api/v1/moderation/appeals/${privateAppeal}/conclude`, {
+    assert.equal((await get(admin, `/api/v1/staff/moderation/appeals/${privateAppeal}`)).status, 404);
+    const late = await post(admin, `/api/v1/staff/moderation/appeals/${privateAppeal}/conclude`, {
       expected_decision_version:privateWork.version, verdict:'reverse', reason:'Hồ sơ đã đóng',
     });
     assert.ok([404,409].includes(late.status));
@@ -1058,7 +1072,7 @@ export async function evaluatorMessage(page, args, openPage) {
     worker = startWorker(null);
     const withdrawal = await submittedWork(page, base, '[Mẫu] Xóa sau thu hồi xuất bản', 'approved');
     await retireAndCheckMetrics(page, other, base, appDb, people, withdrawal.work, {
-      kind:'withdrawn', admin, revision:withdrawal.revision, readerTabs:[guest, admin],
+      kind:'withdrawn', admin, revision:withdrawal.revision, readerTabs:[guest, adminProduct],
     });
     await stop(worker);
     worker = startWorker('reject');

@@ -3,6 +3,8 @@
 //! its locks), and the as-of markers written by triggers for publication, comment and principal
 //! changes. Publication pointer changes are SQL fixtures, as in the LVE tests.
 
+use vink_app::domain::moderation::authority::ReviewActor;
+
 use vink_app::application::discussion::{ModerateComment, ModerationAction, SubmitComment};
 use vink_app::application::endorsement::{
     EndorsementOutcomeView, EndorsementResult, SetCommentEndorsement, SetWorkEndorsement,
@@ -292,9 +294,12 @@ async fn ung_events_and_comment_markers_carry_comment_facts(pool: PgPool) {
         reason: (action != ModerationAction::Approve)
             .then(|| "Không phù hợp quy tắc (dữ liệu kiểm thử).".to_string()),
     };
-    vink.moderate_comment(principal(MODERATOR), moderate(ModerationAction::Approve, 1))
-        .await
-        .unwrap();
+    vink.moderate_comment(
+        principal(MODERATOR).map(ReviewActor::Moderator),
+        moderate(ModerationAction::Approve, 1),
+    )
+    .await
+    .unwrap();
     let ung =
         |key: &str, expected: i64, endorsed: bool, comment: CommentId| SetCommentEndorsement {
             work_id: sample_work(),
@@ -392,7 +397,7 @@ async fn recovery_rebuilds_ung_from_approved_comment_and_both_credit_machines(po
         .unwrap()
         .comment_id;
     vink.moderate_comment(
-        principal(MODERATOR),
+        principal(MODERATOR).map(ReviewActor::Moderator),
         ModerateComment {
             comment_id: comment,
             expected_version: 1,

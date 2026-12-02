@@ -193,7 +193,7 @@ async fn test_work_moderation_full_flow_and_review_withdrawn_page(pool: PgPool) 
     let (status, _, body) = call(
         &app,
         "POST",
-        &format!("/api/v1/moderation/works/cases/{case_id}/claim"),
+        &format!("/api/v1/staff/moderation/works/cases/{case_id}/claim"),
         Some(other_id),
         Some(ORIGIN),
         Some(json!({
@@ -207,7 +207,7 @@ async fn test_work_moderation_full_flow_and_review_withdrawn_page(pool: PgPool) 
     let (status, _, body) = call(
         &app,
         "POST",
-        &format!("/api/v1/moderation/works/cases/{case_id}/conclude"),
+        &format!("/api/v1/staff/moderation/works/cases/{case_id}/conclude"),
         Some(other_id),
         Some(ORIGIN),
         Some(json!({
@@ -323,7 +323,7 @@ async fn test_review_cases_lifecycle_and_grants(pool: PgPool) {
     let (status, _, body) = call(
         &app,
         "POST",
-        "/api/v1/moderation/grants",
+        "/api/v1/staff/moderation/grants",
         Some(admin_id),
         Some(ORIGIN),
         Some(json!({
@@ -434,11 +434,60 @@ async fn test_review_cases_lifecycle_and_grants(pool: PgPool) {
     assert_eq!(status, StatusCode::OK, "release failed: {body}");
     assert_eq!(json(&body)["version"], 4);
 
+    // A seated principal with a separate scoped Product grant can read as a moderator,
+    // but cannot use that Product session to mutate the claim they hold as Staff.
+    let (status, _, body) = call(
+        &app,
+        "POST",
+        "/api/v1/staff/moderation/grants",
+        Some(admin_id),
+        Some(ORIGIN),
+        Some(json!({
+            "grantee_kind": "principal",
+            "grantee_id": admin_id,
+            "capability": "works",
+            "scope_kind": "work",
+            "scope_work_id": work_id,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let staff_case = format!("/api/v1/staff/moderation/works/cases/{case_id}");
+    let product_case = format!("/api/v1/moderation/works/cases/{case_id}");
+    let (status, body) = post(
+        &app,
+        &format!("{staff_case}/claim"),
+        admin_id,
+        json!({"expected_version":4}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, _, body) = call(&app, "GET", &product_case, Some(admin_id), None, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(json(&body)["viewer_is_admin"], false);
+    let (status, _) = post(
+        &app,
+        &format!("{product_case}/release"),
+        admin_id,
+        json!({"expected_version":5}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(case_state(&pool, case_id).await, ("claimed".into(), 5));
+    let (status, body) = post(
+        &app,
+        &format!("{staff_case}/release"),
+        admin_id,
+        json!({"expected_version":5}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
     // 9. Admin revokes grant
     let (status, _, _) = call(
         &app,
         "POST",
-        &format!("/api/v1/moderation/grants/{grant_id}/revoke"),
+        &format!("/api/v1/staff/moderation/grants/{grant_id}/revoke"),
         Some(admin_id),
         Some(ORIGIN),
         None,
@@ -512,7 +561,7 @@ async fn test_automation_pause_reroutes_open_jobs(pool: PgPool) {
     let (status, _, body) = call(
         &app,
         "POST",
-        "/api/v1/moderation/automation/mode",
+        "/api/v1/staff/moderation/automation/mode",
         Some(admin_id),
         Some(ORIGIN),
         Some(json!({
@@ -797,7 +846,7 @@ async fn review_withdrawn_page_survives_a_pending_resubmission(pool: PgPool) {
 
     // The evaluator approved r2; an admin opens an intervention case on it (MOD-13). The author
     // holds no seat and could never review their own work.
-    let open_path = format!("/api/v1/moderation/works/{work}/revisions/{r2}/cases");
+    let open_path = format!("/api/v1/staff/moderation/works/{work}/revisions/{r2}/cases");
     let (status, _) = post(&app, &open_path, dev_seed::SAMPLE_AUTHOR, json!({})).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
     let (status, body) = post(&app, &open_path, admin, json!({})).await;
@@ -809,7 +858,7 @@ async fn review_withdrawn_page_survives_a_pending_resubmission(pool: PgPool) {
         StatusCode::CONFLICT,
         "one open case per revision: {body}"
     );
-    let cases = format!("/api/v1/moderation/works/cases/{case}");
+    let cases = format!("/api/v1/staff/moderation/works/cases/{case}");
     assert_eq!(
         post(
             &app,
@@ -948,7 +997,7 @@ async fn stale_claim_or_pause_before_finish_changes_nothing(pool: PgPool) {
     // A pause commits between the second claim and its finish: rerouted, case opened, no effect.
     let (status, body) = post(
         &app,
-        "/api/v1/moderation/automation/mode",
+        "/api/v1/staff/moderation/automation/mode",
         admin,
         json!({ "expected_version": 1, "mode": "paused", "reason": "Bảo trì" }),
     )
@@ -989,7 +1038,7 @@ async fn paused_submission_goes_to_the_human_queue(pool: PgPool) {
     seat_admin(&pool, admin).await;
     let (status, body) = post(
         &app,
-        "/api/v1/moderation/automation/mode",
+        "/api/v1/staff/moderation/automation/mode",
         admin,
         json!({ "expected_version": 1, "mode": "paused", "reason": "Bảo trì" }),
     )
@@ -1072,7 +1121,7 @@ async fn stale_note_and_lost_authority_are_persisted_honestly(pool: PgPool) {
     seat_admin(&pool, admin).await;
     let (status, body) = post(
         &app,
-        "/api/v1/moderation/grants",
+        "/api/v1/staff/moderation/grants",
         admin,
         json!({ "grantee_kind": "principal", "grantee_id": moderator, "capability": "works", "scope_kind": "work", "scope_work_id": work }),
     )
@@ -1150,6 +1199,7 @@ async fn stale_note_and_lost_authority_are_persisted_honestly(pool: PgPool) {
     assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
     assert_eq!(case_state(&pool, case).await, ("queued".to_owned(), 4));
 
+    let cases = format!("/api/v1/staff/moderation/works/cases/{case}");
     assert_eq!(
         post(
             &app,
@@ -1186,7 +1236,7 @@ async fn group_grants_recusal_and_membership_removal(pool: PgPool) {
 
     let (status, body) = post(
         &app,
-        "/api/v1/moderation/groups",
+        "/api/v1/staff/moderation/groups",
         admin,
         json!({ "name": "Ban biên tập" }),
     )
@@ -1196,7 +1246,7 @@ async fn group_grants_recusal_and_membership_removal(pool: PgPool) {
     for member in [moderator, author_id] {
         let (status, body) = post(
             &app,
-            &format!("/api/v1/moderation/groups/{group}/members"),
+            &format!("/api/v1/staff/moderation/groups/{group}/members"),
             admin,
             json!({ "principal_id": member }),
         )
@@ -1205,7 +1255,7 @@ async fn group_grants_recusal_and_membership_removal(pool: PgPool) {
     }
     let (status, body) = post(
         &app,
-        "/api/v1/moderation/grants",
+        "/api/v1/staff/moderation/grants",
         admin,
         json!({ "grantee_kind": "group", "grantee_id": group, "capability": "works", "scope_kind": "global" }),
     )
@@ -1260,7 +1310,7 @@ async fn group_grants_recusal_and_membership_removal(pool: PgPool) {
     let (status, _, body) = call(
         &app,
         "DELETE",
-        &format!("/api/v1/moderation/groups/{group}/members/{moderator}"),
+        &format!("/api/v1/staff/moderation/groups/{group}/members/{moderator}"),
         Some(admin),
         Some(ORIGIN),
         None,
@@ -1483,7 +1533,7 @@ async fn work_appeal_deduplicates_and_only_admin_concludes_with_history(pool: Pg
     assert!(refused.to_string().contains("roll forward"));
     sqlx::query("ROLLBACK").execute(&mut *conn).await.unwrap();
     drop(conn);
-    let path = format!("/api/v1/moderation/appeals/{id}/conclude");
+    let path = format!("/api/v1/staff/moderation/appeals/{id}/conclude");
     let request = json!({"expected_decision_version":2,"verdict":"reverse","reason":"Bản thảo phù hợp chính sách"});
     assert_eq!(
         call(
@@ -1509,7 +1559,7 @@ async fn work_appeal_deduplicates_and_only_admin_concludes_with_history(pool: Pg
     let (status, _, body) = call(
         &app,
         "GET",
-        &format!("/api/v1/moderation/appeals/{id}"),
+        &format!("/api/v1/staff/moderation/appeals/{id}"),
         Some(dev_seed::OTHER_PRINCIPAL),
         None,
         None,
@@ -1726,7 +1776,7 @@ async fn work_appeal_uphold_keeps_first_private_reason_and_enqueues_one_conclusi
     )
     .await
     .unwrap();
-    let path = format!("/api/v1/moderation/appeals/{id}");
+    let path = format!("/api/v1/staff/moderation/appeals/{id}");
     let details = call(&app, "GET", &path, Some(admin), None, None).await;
     assert_eq!(details.0, StatusCode::OK);
     assert_eq!(details.1.as_deref(), Some("no-store"));
@@ -1816,7 +1866,7 @@ async fn appeal_waits_for_seat_removal_before_taking_the_principal(pool: PgPool)
     let revision = reject_for_appeal(&pool, &app).await;
     let appeal = file_appeal(&app, &revision).await;
     let path = format!(
-        "/api/v1/moderation/appeals/{}/conclude",
+        "/api/v1/staff/moderation/appeals/{}/conclude",
         appeal["appeal"]["id"].as_str().unwrap()
     );
     let admin = dev_seed::OTHER_PRINCIPAL;
@@ -1890,7 +1940,7 @@ async fn private_closes_appeal_and_refuses_late_conclusion_and_snapshot_reads(po
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    let path = format!("/api/v1/moderation/appeals/{id}");
+    let path = format!("/api/v1/staff/moderation/appeals/{id}");
     assert_eq!(
         call(
             &app,
@@ -1969,7 +2019,7 @@ async fn appeal_reserves_decision_and_concurrent_conclusions_apply_once(pool: Pg
     .await
     .unwrap();
     let open = format!(
-        "/api/v1/moderation/works/{}/revisions/{revision}/cases",
+        "/api/v1/staff/moderation/works/{}/revisions/{revision}/cases",
         dev_seed::SAMPLE_WORK
     );
     let (status, _, body) = call(
@@ -1985,14 +2035,14 @@ async fn appeal_reserves_decision_and_concurrent_conclusions_apply_once(pool: Pg
     let (status, _, body) = call(
         &app,
         "GET",
-        &format!("/api/v1/moderation/appeals/{id}"),
+        &format!("/api/v1/staff/moderation/appeals/{id}"),
         Some(dev_seed::OTHER_PRINCIPAL),
         None,
         None,
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    let conclude = format!("/api/v1/moderation/appeals/{id}/conclude");
+    let conclude = format!("/api/v1/staff/moderation/appeals/{id}/conclude");
     let request = json!({"expected_decision_version":2,"verdict":"uphold","reason":"Giữ quyết định có căn cứ"});
     let (a, b) = tokio::join!(
         call(
@@ -2056,7 +2106,7 @@ async fn appeal_on_old_revision_never_overwrites_new_public_intent(pool: PgPool)
     let (status, _, body) = call(
         &app,
         "POST",
-        &format!("/api/v1/moderation/appeals/{id}/conclude"),
+        &format!("/api/v1/staff/moderation/appeals/{id}/conclude"),
         Some(dev_seed::OTHER_PRINCIPAL),
         Some(ORIGIN),
         Some(json!({"expected_decision_version":2,"verdict":"reverse","reason":"Bản cũ phù hợp"})),
@@ -2106,14 +2156,14 @@ async fn conclude_human_policy_rereview(pool: PgPool, use_work_grant: bool) {
         .unwrap();
     let (status, body) = post(
         &app,
-        &format!("/api/v1/moderation/works/{work}/revisions/{revision}/cases"),
+        &format!("/api/v1/staff/moderation/works/{work}/revisions/{revision}/cases"),
         admin,
         json!({}),
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
     let case = json(&body)["case_id"].as_str().unwrap().to_owned();
-    let path = format!("/api/v1/moderation/works/cases/{case}");
+    let path = format!("/api/v1/staff/moderation/works/cases/{case}");
     let (status, body) = post(
         &app,
         &format!("{path}/claim"),
@@ -2203,7 +2253,7 @@ async fn conclude_human_policy_rereview(pool: PgPool, use_work_grant: bool) {
         let moderator = new_principal(&pool, "Người duyệt theo tác phẩm").await;
         let (status, body) = post(
             &app,
-            "/api/v1/moderation/grants",
+            "/api/v1/staff/moderation/grants",
             admin,
             json!({"grantee_kind":"principal","grantee_id":moderator,"capability":"works",
                    "scope_kind":"work","scope_work_id":work}),
@@ -2215,7 +2265,12 @@ async fn conclude_human_policy_rereview(pool: PgPool, use_work_grant: bool) {
     } else {
         (admin, "admin", None)
     };
-    let path = format!("/api/v1/moderation/works/cases/{review_case}");
+    let surface = if use_work_grant {
+        "/api/v1"
+    } else {
+        "/api/v1/staff"
+    };
+    let path = format!("{surface}/moderation/works/cases/{review_case}");
     let claim = format!("{path}/claim");
     let (status, body) = post(
         &app,
@@ -2342,7 +2397,7 @@ async fn public_pointer(pool: &PgPool, work: Uuid) -> Option<Uuid> {
 async fn set_automation(app: &Router, admin: Uuid, expected: i64, mode: &str) {
     let (status, body) = post(
         app,
-        "/api/v1/moderation/automation/mode",
+        "/api/v1/staff/moderation/automation/mode",
         admin,
         json!({ "expected_version": expected, "mode": mode, "reason": "Bảo trì" }),
     )
@@ -2647,11 +2702,11 @@ async fn default_mock_never_publishes_after_withdrawal_or_human_decision(pool: P
         .await
         .unwrap()
         .unwrap();
-    let open_path = format!("/api/v1/moderation/works/{work}/revisions/{r2}/cases");
+    let open_path = format!("/api/v1/staff/moderation/works/{work}/revisions/{r2}/cases");
     let (status, body) = post(&app, &open_path, admin, json!({})).await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
     let case = json(&body)["case_id"].as_str().unwrap().to_owned();
-    let detail = format!("/api/v1/moderation/works/cases/{case}");
+    let detail = format!("/api/v1/staff/moderation/works/cases/{case}");
     let (status, _, body) = call(&app, "GET", &detail, Some(admin), None, None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let (status, body) = post(
@@ -2689,14 +2744,14 @@ async fn default_mock_never_publishes_after_withdrawal_or_human_decision(pool: P
         .unwrap();
     let (status, body) = post(
         &app,
-        &format!("/api/v1/moderation/works/{work}/revisions/{r2}/cases"),
+        &format!("/api/v1/staff/moderation/works/{work}/revisions/{r2}/cases"),
         admin,
         json!({}),
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
     let case = json(&body)["case_id"].as_str().unwrap().to_owned();
-    let path = format!("/api/v1/moderation/works/cases/{case}");
+    let path = format!("/api/v1/staff/moderation/works/cases/{case}");
     let (status, body) = post(
         &app,
         &format!("{path}/claim"),

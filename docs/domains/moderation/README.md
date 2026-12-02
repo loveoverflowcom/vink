@@ -12,6 +12,7 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Ki
 - [Đặc tả pilot AI kiểm duyệt tác phẩm bằng bài gửi thật (Shadow / Parallel Comparison)](evaluator-pilot.md)
 - [Work moderation runtime — MOD-RUNTIME-01 (#159 và phần hoàn thiện sau #170)](implementation.md)
 - [Xuất bản, audience và kiểm duyệt bằng trợ lý AI — đặc tả đích](publication-moderation.md)
+- [Cửa kiểm duyệt Product và Staff (#745)](staff-router.md)
 
 ## Quyết định theo revision
 

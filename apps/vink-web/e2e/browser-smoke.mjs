@@ -27,7 +27,8 @@ import { accountDeletion, closedAccountAppearance, passwordAuth, standalone } fr
 import { taxonomyPlayground } from '../../vink-preview/leptos/e2e/taxonomy-playground.mjs';
 import { evaluatorMessage } from './evaluator-message.mjs';
 import { collections } from './collections-smoke.mjs';
-import { publicationAuthor } from './publication-author-smoke.mjs';
+import { enter, publicationAuthor } from './publication-author-smoke.mjs';
+import { openStaffSession } from './staff-session.mjs';
 import { reviewWithdrawnPage } from './review-withdrawn-smoke.mjs';
 import { markdownReader } from './markdown-reader-smoke.mjs';
 import { publicStorage, storageReopened } from './public-storage-smoke.mjs';
@@ -7457,8 +7458,16 @@ try {
   else if (args.phase === 'after-restart') await afterRestartPhase(page);
   else if (args.phase === 'endorsement') await endorsementAsReader(page, { args, check, captureMatrix: captureDiscussionMatrix });
   else if (args.phase === 'review-withdrawn') {
-    await reviewWithdrawnPage(page, { args, check, openPage: () => openPage(cdp), captureMatrix: captureDiscussionMatrix });
-    await markdownReader(page, { args, check, textContrast });
+    const staffContext = (await cdp.send('Target.createBrowserContext', { disposeOnDetach: true })).browserContextId;
+    const enrolling = await openPage(cdp, staffContext);
+    const ctx = { args, base: process.env.VINK_PUBLIC_ORIGIN, seen: new Set() };
+    const email = 'review-staff@example.test';
+    const principal = await enter(enrolling, ctx, email, 'Quản trị kiểm thử');
+    execFileSync(process.env.VINK_E2E_APP_BIN, ['admin', 'add', principal, 'verify web O-17'], { env: process.env, stdio: 'pipe' });
+    const staff = await openStaffSession(email, ctx);
+    await page.send('Page.bringToFront');
+    await reviewWithdrawnPage(page, { args, staff, check, openPage: () => openPage(cdp), captureMatrix: captureDiscussionMatrix });
+    await markdownReader(page, { args, staff, check, textContrast });
   }
   else if (args.phase === 'auth') await authWeb(page, { args, check, openPage: (isolated) => openPage(cdp, isolated) });
   else if (args.phase === 'notifications' || args.phase === 'notification-time') await notifications(page, { args, check,

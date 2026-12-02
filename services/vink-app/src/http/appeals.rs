@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use tower_http::set_header::SetResponseHeaderLayer;
 
+use super::auth::staff::StaffAdmin;
 use super::{Actor, ApiError, AppState};
 use crate::domain::document::DocumentData;
 use crate::domain::ids::{AppealId, RevisionId, WorkId};
@@ -86,18 +87,22 @@ fn body<T>(body: Result<Json<T>, JsonRejection>) -> Result<T, ApiError> {
             message: "invalid JSON request".into(),
         })
 }
-pub(super) fn routes() -> Router<AppState> {
+pub(super) fn product_routes() -> Router<AppState> {
     Router::new()
         .route("/works/{work}/revisions/{revision}/appeals", post(file))
         .route("/works/{work}/appeals", get(own))
-        .route("/moderation/appeals", get(queue))
-        .route("/moderation/appeals/page", get(queue_page))
-        .route("/moderation/appeals/{id}", get(detail))
-        .route("/moderation/appeals/{id}/conclude", post(conclude))
         .layer(SetResponseHeaderLayer::overriding(
             header::CACHE_CONTROL,
             HeaderValue::from_static("no-store"),
         ))
+}
+
+pub(super) fn staff_routes() -> Router<AppState> {
+    Router::new()
+        .route("/moderation/appeals", get(queue))
+        .route("/moderation/appeals/page", get(queue_page))
+        .route("/moderation/appeals/{id}", get(detail))
+        .route("/moderation/appeals/{id}/conclude", post(conclude))
 }
 async fn file(
     State(state): State<AppState>,
@@ -136,10 +141,11 @@ async fn own(
 }
 async fn queue(
     State(state): State<AppState>,
-    Actor(actor): Actor,
+    StaffAdmin {
+        principal: actor, ..
+    }: StaffAdmin,
     raw: RawQuery,
 ) -> Result<impl axum::response::IntoResponse, ApiError> {
-    let actor = actor.ok_or(ApiError::Unauthenticated)?;
     let q = super::moderation_queue::query(
         actor,
         crate::domain::moderation_queue::QueueKind::Appeals,
@@ -148,16 +154,17 @@ async fn queue(
     let size = q.size();
     Ok(super::moderation_queue::legacy(
         load_page(&state, actor, &q).await?,
-        "/api/v1/moderation/appeals",
+        "/api/v1/staff/moderation/appeals",
         size,
     ))
 }
 async fn queue_page(
     State(state): State<AppState>,
-    Actor(actor): Actor,
+    StaffAdmin {
+        principal: actor, ..
+    }: StaffAdmin,
     raw: RawQuery,
 ) -> Result<Json<super::moderation_queue::QueuePage<AppealDto>>, ApiError> {
-    let actor = actor.ok_or(ApiError::Unauthenticated)?;
     let q = super::moderation_queue::query(
         actor,
         crate::domain::moderation_queue::QueueKind::Appeals,
@@ -185,12 +192,14 @@ async fn load_page(
 
 async fn detail(
     State(state): State<AppState>,
-    Actor(actor): Actor,
+    StaffAdmin {
+        principal: actor, ..
+    }: StaffAdmin,
     Path(raw): Path<String>,
 ) -> Result<Json<DetailDto>, ApiError> {
     let (appeal, title, document) = appeals::detail(
         state.vink.store().pool(),
-        actor.ok_or(ApiError::Unauthenticated)?,
+        actor,
         AppealId::parse(&raw).ok_or(ApiError::NotFound)?,
     )
     .await?;
@@ -202,11 +211,12 @@ async fn detail(
 }
 async fn conclude(
     State(state): State<AppState>,
-    Actor(actor): Actor,
+    StaffAdmin {
+        principal: actor, ..
+    }: StaffAdmin,
     Path(raw): Path<String>,
     request: Result<Json<ConcludeRequest>, JsonRejection>,
 ) -> Result<Json<AppealDto>, ApiError> {
-    let actor = actor.ok_or(ApiError::Unauthenticated)?;
     let request = body(request)?;
     let verdict = match request.verdict.as_str() {
         "uphold" => AppealVerdict::Uphold,
