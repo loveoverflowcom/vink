@@ -724,11 +724,24 @@ fn resync_checked(ev: &leptos::ev::Event, checked: bool) {
     }
 }
 
+/// A caller that keeps its value after a radio change also gets that radio checked again: the
+/// browser has already unchecked it when the picked radio became checked.
+fn recheck_radio(id: &str) {
+    use leptos::wasm_bindgen::JsCast;
+    if let Some(input) = document()
+        .get_element_by_id(id)
+        .and_then(|el| el.dyn_into::<leptos::web_sys::HtmlInputElement>().ok())
+    {
+        input.set_checked(true);
+    }
+}
+
 const CHOICE_TARGET_CLASS: &str =
     "vk-ui-choice__target items-center [inline-size:fit-content] [max-inline-size:100%]";
 const CHOICE_INPUT_CLASS: &str =
     "vk-ui-choice__input flex-none m-0 accent-vk-primary [cursor:inherit]";
 const CHOICE_LABEL_CLASS: &str = "vk-ui-choice__label wrap-anywhere";
+const SEGMENT_TARGET_CLASS: &str = "vk-ui-choice__target vk-ui-segmented__target";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Toggle {
@@ -849,7 +862,20 @@ pub fn Switch(
     )
 }
 
-/// One of several options, as a native radio group in a fieldset.
+/// RadioGroup presentation. Both keep native radios in a fieldset with a visible legend.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum RadioVariant {
+    /// A vertical list of radios.
+    #[default]
+    Standard,
+    /// A row of joined buttons for two or three short options. The legend and help sit before the
+    /// segments and the segments move under them when the group is narrower than 30rem (this
+    /// also covers enlarged text). The checked segment shows a check instead of its own icon.
+    Segmented,
+}
+
+/// One of several options, as a native radio group in a fieldset. Each radio has the id
+/// `{id}-{value}` so a host can restore focus to a specific option.
 #[component]
 pub fn RadioGroup(
     #[prop(into)] id: String,
@@ -861,18 +887,92 @@ pub fn RadioGroup(
     #[prop(optional, into)] error: Signal<Option<String>>,
     #[prop(optional)] required: bool,
     #[prop(optional, into)] disabled: Signal<bool>,
+    #[prop(optional)] variant: RadioVariant,
+    /// Extra description ids owned by the host, appended after help and error.
+    #[prop(optional, into, name = "described_by")]
+    extra_described: Signal<Option<String>>,
+    /// Host content after help, such as a reason the group is disabled. Segmented groups keep
+    /// it with the legend; give it an id and pass that id in `described_by`.
+    #[prop(optional)]
+    children: Option<Children>,
 ) -> impl IntoView {
     let invalid = Signal::derive(move || present(error.get()).is_some());
     let has_help = help.is_some();
     let described = {
         let id = id.clone();
-        move || described_by(&id, has_help, invalid.get())
+        move || {
+            let own = described_by(&id, has_help, invalid.get());
+            match (own, extra_described.get()) {
+                (Some(own), Some(extra)) => Some(format!("{own} {extra}")),
+                (own, extra) => own.or(extra),
+            }
+        }
     };
+    let segmented = variant == RadioVariant::Segmented;
     let name = id.clone();
     let group_id = id.clone();
+    let options = options
+        .into_iter()
+        .map(|option| {
+            let current = option.value.clone();
+            let picked = option.value.clone();
+            let off = option.disabled;
+            let input_id = format!("{id}-{}", option.value);
+            let selected = move || value.with(|v| v.as_deref() == Some(current.as_str()));
+            let initially = selected();
+            let shown = selected.clone();
+            let icon = option.icon;
+            let mark = segmented.then(|| {
+                view! {
+                    <span class="vk-ui-segmented__icon" aria-hidden="true">
+                        {move || {
+                            let name = if shown() { Some(IconName::Check) } else { icon };
+                            name.map(|name| view! { <Icon name size=IconSize::Small /> })
+                        }}
+                    </span>
+                }
+            });
+            view! {
+                <label class=if segmented { SEGMENT_TARGET_CLASS } else { CHOICE_TARGET_CLASS }>
+                    <input
+                        type="radio"
+                        class=CHOICE_INPUT_CLASS
+                        id=input_id
+                        name=name.clone()
+                        value=option.value
+                        checked=initially
+                        prop:checked=selected.clone()
+                        disabled=move || off || disabled.get()
+                        on:change={
+                            let group = id.clone();
+                            move |ev| {
+                                on_change.run(picked.clone());
+                                let kept = selected();
+                                resync_checked(&ev, kept);
+                                if !kept && let Some(current) = value.get_untracked() {
+                                    recheck_radio(&format!("{group}-{current}"));
+                                }
+                            }
+                        }
+                    />
+                    {mark}
+                    <span class=CHOICE_LABEL_CLASS>{option.label}</span>
+                </label>
+            }
+        })
+        .collect_view();
+    let options = if segmented {
+        view! { <div class="vk-ui-segmented">{options}</div> }.into_any()
+    } else {
+        options.into_any()
+    };
     view! {
         <fieldset
-            class="vk-ui-group flex [min-inline-size:0] m-0 p-0 [border:0]"
+            class=if segmented {
+                "vk-ui-group vk-ui-group--segmented [min-inline-size:0] m-0 p-0 [border:0]"
+            } else {
+                "vk-ui-group flex [min-inline-size:0] m-0 p-0 [border:0]"
+            }
             id=group_id
             role="radiogroup"
             aria-required=required.then_some("true")
@@ -881,35 +981,9 @@ pub fn RadioGroup(
             data-invalid=move || invalid.get().then_some("true")
         >
             <legend class="vk-ui-field__label">{legend}{required_mark(required)}</legend>
-            {options
-                .into_iter()
-                .map(|option| {
-                    let current = option.value.clone();
-                    let picked = option.value.clone();
-                    let off = option.disabled;
-                    let selected = move || value.with(|v| v.as_deref() == Some(current.as_str()));
-                    let initially = selected();
-                    view! {
-                        <label class=CHOICE_TARGET_CLASS>
-                            <input
-                                type="radio"
-                                class=CHOICE_INPUT_CLASS
-                                name=name.clone()
-                                value=option.value
-                                checked=initially
-                                prop:checked=selected.clone()
-                                disabled=move || off || disabled.get()
-                                on:change=move |ev| {
-                                    on_change.run(picked.clone());
-                                    resync_checked(&ev, selected());
-                                }
-                            />
-                            <span class=CHOICE_LABEL_CLASS>{option.label}</span>
-                        </label>
-                    }
-                })
-                .collect_view()}
+            {options}
             {messages(id, Signal::stored(help), error)}
+            {children.map(|children| view! { <div class="vk-ui-group__note">{children()}</div> })}
         </fieldset>
     }
 }
@@ -1494,6 +1568,70 @@ pub fn HiddenField(
     #[prop(into)] value: Signal<String>,
 ) -> impl IntoView {
     view! { <input type="hidden" name=name value=move || value.get() /> }
+}
+
+#[cfg(test)]
+mod segmented_tests {
+    use super::*;
+    use crate::tests::render;
+
+    fn audience(disabled: bool) -> String {
+        render(move || {
+            view! {
+                <RadioGroup
+                    id="aud"
+                    legend="Ai xem được"
+                    options=vec![
+                        ChoiceOption::new("everyone", "Công khai").with_icon(IconName::Public),
+                        ChoiceOption::new("self", "Chỉ mình tôi").with_icon(IconName::Lock),
+                    ]
+                    value=Signal::stored(Some("self".to_string()))
+                    on_change=|_| {}
+                    help="Mô tả"
+                    described_by=Signal::stored(disabled.then(|| "aud-lock".to_string()))
+                    disabled=disabled
+                    variant=RadioVariant::Segmented
+                >
+                    <span id="aud-lock">"Đã khóa"</span>
+                </RadioGroup>
+            }
+            .into_any()
+        })
+    }
+
+    #[test]
+    fn segmented_keeps_native_radios_with_ids_legend_and_selected_check() {
+        let html = audience(false);
+        for needle in [
+            "<fieldset",
+            "vk-ui-group--segmented",
+            "<legend",
+            "Ai xem được",
+            "class=\"vk-ui-segmented\"",
+            "id=\"aud-everyone\"",
+            "id=\"aud-self\"",
+            "aria-describedby=\"aud-help\"",
+            "data-icon=\"public\"",
+            "data-icon=\"check\"",
+        ] {
+            assert!(html.contains(needle), "{needle}: {html}");
+        }
+        // The checked option shows a check instead of its own lock icon.
+        assert!(!html.contains("data-icon=\"lock\""), "{html}");
+        assert_eq!(html.matches("type=\"radio\"").count(), 2, "{html}");
+        assert!(!html.contains("disabled"), "{html}");
+    }
+
+    #[test]
+    fn segmented_appends_host_description_and_disables_every_option() {
+        let html = audience(true);
+        assert!(
+            html.contains("aria-describedby=\"aud-help aud-lock\""),
+            "{html}"
+        );
+        assert!(html.contains("class=\"vk-ui-group__note\""), "{html}");
+        assert_eq!(html.matches("disabled").count(), 2, "{html}");
+    }
 }
 
 #[cfg(test)]

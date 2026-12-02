@@ -136,12 +136,13 @@ pub(crate) fn EditProfile() -> impl IntoView {
     view! {
         <Title text="Chỉnh hồ sơ · Vink" />
         <Meta name="robots" content="noindex" />
-        <section class="vk-me vk-profile-edit grid max-w-[42rem] min-w-0 gap-vk-4" aria-labelledby="edit-profile-heading">
-            <header class="flex min-w-0 flex-wrap items-center gap-vk-3">
+        // Layout A (#778): one centred column of --vk-measure, header Back above its own H1.
+        <section class="vk-me vk-profile-edit mx-auto grid w-full [max-inline-size:var(--vk-measure)] min-w-0 gap-vk-6" aria-labelledby="edit-profile-heading">
+            <header class="grid min-w-0 justify-items-start gap-vk-3">
                 <BackLink href="/toi#edit-profile-link" label="Tài khoản"
                     attr:id="profile-back" attr:data-profile-return="true" />
                 <Heading id="edit-profile-heading" level=HeadingLevel::H1 role=TypeRole::Title
-                    attr:class="m-0 min-w-0 flex-[1_1_8rem] wrap-anywhere" attr:tabindex="-1">
+                    attr:class="m-0 min-w-0 wrap-anywhere" attr:tabindex="-1">
                     "Chỉnh hồ sơ"
                 </Heading>
             </header>
