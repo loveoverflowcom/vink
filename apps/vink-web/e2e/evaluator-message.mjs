@@ -216,6 +216,8 @@ async function fileFromReview(page, appDb, {work, revision, version, reason}) {
       `Boolean(panel.querySelector('${field}') && panel.querySelector('${submit}'))`);
     await page.viewport(390, 900);
     await page.eval("document.documentElement.dataset.theme='dark'; document.documentElement.style.fontSize='200%'");
+    await page.capture('appeal-heading-390-dark-200');
+    await page.eval(`document.querySelector('${field}').scrollIntoView({block:'center'})`);
     await page.capture('appeal-reason-390-dark-200', {requiredTargets:[field, submit]});
     await page.send('Emulation.clearDeviceMetricsOverride');
     await page.eval("delete document.documentElement.dataset.theme; document.documentElement.style.fontSize=''");
@@ -392,6 +394,10 @@ async function deleteAndCheck(page, other, base, work, {editor, wasPublic, reade
       const context = document.querySelector('#delete-work-dialog-context');
       return panel.scrollWidth <= panel.clientWidth + 1 && context.scrollWidth <= context.clientWidth + 1;
     })()`), 'destructive confirmation reflows at 320px with 200% text');
+    await page.eval("document.querySelector('#confirm-work-deletion').scrollIntoView({block:'end'})");
+    await page.capture('author-delete-actions-dark-320-text200', {
+      requiredTargets:['#cancel-work-deletion', '#confirm-work-deletion'],
+    });
   }
   if (editor) {
     await touchClick(page, '#cancel-work-deletion');
