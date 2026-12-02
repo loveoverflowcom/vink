@@ -113,6 +113,10 @@ pub struct WorkCard {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub first_published_at: Option<String>,
     pub tags: Vec<PublicTagDto>,
+    /// At most three effective child themes of the served revision, in catalog order (Taxonomy
+    /// V2 #737, additive; absent when none). `tags` stays the author's own choice.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub child_tags: Vec<PublicTagDto>,
 }
 
 #[cfg(feature = "browser")]
@@ -154,6 +158,9 @@ pub struct Publication {
     pub published_at: String,
     pub document: DocumentDto,
     pub tags: Vec<PublicTagDto>,
+    /// As on a card: the served revision's child themes, at most three (Taxonomy V2, additive).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub child_tags: Vec<PublicTagDto>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -229,6 +236,14 @@ pub struct TagList {
     /// The root whose branch is listed (Taxonomy V2, additive).
     #[serde(default)]
     pub parent: Option<TagRefDto>,
+}
+
+/// `GET /api/v1/tags/slugs/{slug}`: `canonical`, `redirect` or `retired`, with the root of a
+/// child theme in `tag.parent`, so a deep link can open its branch.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TagResolution {
+    pub resolution: String,
+    pub tag: TagDto,
 }
 
 /// `GET /api/v1/tags/suggestions`: `query` echoes `q`, so an answer to older input is dropped.
@@ -1499,13 +1514,28 @@ mod tests {
             .map(|t| t.resolution.as_str())
             .collect();
         assert_eq!(resolutions, ["retired", "not_found"]);
-        // Taxonomy V2 (#737): `child_tags` is additive. This representation does not consume it
-        // yet (#738) and still decodes the answers that carry it, author `tags` unchanged.
-        let raw = |name: &str| std::fs::read_to_string(format!("{FIXTURES}/{name}")).unwrap();
-        let chips: WorkList = serde_json::from_str(&raw("works.search.children.json")).unwrap();
+        // Taxonomy V2 (#737, consumed by #738): `child_tags` is additive and kept apart from the
+        // author's `tags`; an answer without it decodes as no child and re-encodes byte-equal.
+        let chips: WorkList = round_trip("works.search.children.json");
         assert_eq!(chips.works[0].tags.len(), 2);
-        let chips: Publication = serde_json::from_str(&raw("publication.children.json")).unwrap();
+        let labels =
+            |tags: &[PublicTagDto]| tags.iter().map(|t| t.label.clone()).collect::<Vec<_>>();
+        assert_eq!(labels(&chips.works[0].child_tags), ["Tình mẹ", "Tuổi thơ"]);
+        let parent = chips.filters.tags[0]
+            .tag
+            .as_ref()
+            .and_then(|t| t.parent.as_ref());
+        assert_eq!(parent.map(|p| p.slug.as_str()), Some("gia-đình"));
+        let chips: Publication = round_trip("publication.children.json");
         assert_eq!(chips.tags.len(), 2);
+        assert!(!chips.child_tags.is_empty());
+        let resolved: TagResolution = round_trip("tag.resolve.child.json");
+        assert_eq!(
+            resolved.tag.parent.map(|p| p.label),
+            Some("Gia đình".into())
+        );
+        let branch: TagList = round_trip("tags.list.children.json");
+        assert!(branch.truncated && branch.next_cursor.is_some() && branch.parent.is_some());
         let publication: Publication = round_trip("publication.get.json");
         // The provider sends the exact source: line breaks, blank lines and indentation.
         assert_eq!(publication.document.format, DocumentFormatDto::Default);

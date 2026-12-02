@@ -6,7 +6,8 @@ use super::{
 };
 use crate::account::Session;
 use crate::api::{self, LoadError};
-use crate::contract::{PublicTagDto, TagDto, TagList, WorkCard, WorkList};
+use crate::contract::{PublicTagDto, TagDto, TagList, TagRefDto, WorkCard, WorkList};
+use crate::discovery::branch::{Branch, Limit, RootState, Selection};
 use crate::discovery::{
     ExploreContext, ExploreMode, ExploreQuery, FollowingAccess, SEARCH_GROUP_LIMIT, SearchScope,
     requested_slug, tag_href,
@@ -524,8 +525,10 @@ fn DiscoverShell(context: Memo<ExploreContext>, access: Memo<FollowingAccess>) -
                 </header>
                 <div class="vk-discovery-mode-row">
                     <ExploreModes mode access />
-                    <For each=move || [content.get()].into_iter().filter(|ctx| ctx.mode == ExploreMode::Works)
-                        key=|ctx| ctx.href(None) children=move |ctx| view! { <DiscoveryFilters context=ctx search_open /> } />
+                    // One sheet per mode, not per URL: a root choice moves the URL and the sheet stays.
+                    <Show when=move || content.with(|ctx| ctx.mode == ExploreMode::Works)>
+                        <DiscoveryFilters context=content search_open />
+                    </Show>
                 </div>
             </Show>
             <Show when=move || search_open.get()>
@@ -534,10 +537,11 @@ fn DiscoverShell(context: Memo<ExploreContext>, access: Memo<FollowingAccess>) -
                     <DiscoverySearch context authors=authored dock=search_dock />
                     <div class="vk-discovery-search-navigation">
                         <SearchScopes context search_open browse_scroll_y />
-                        <For each=move || [context.get()].into_iter().filter(|ctx| {
+                        <Show when=move || context.with(|ctx| {
                                 ctx.mode == ExploreMode::Works && ctx.scope != Some(SearchScope::Authors)
-                            }) key=|ctx| ctx.href(None)
-                            children=move |ctx| view! { <DiscoveryFilters context=ctx search_open search_mode=true /> } />
+                            })>
+                            <DiscoveryFilters context search_open search_mode=true />
+                        </Show>
                     </div>
                 </div>
             </Show>
@@ -915,9 +919,49 @@ fn search_tag_picker_entry() -> bool {
         == Some(SEARCH_TAG_PICKER_ENTRY)
 }
 
+/// Where focus lands once a choice that keeps the sheet open (a root, “Tất cả”) has loaded
+/// its branch; carries the URL tags it waits for, so an older read never moves focus.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct BranchFocus {
+    target: BranchTarget,
+    tags: Vec<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum BranchTarget {
+    Group,
+    All,
+}
+
+/// What a sheet choice does after its link: close the sheet, keep it open for the branch, or
+/// refuse past the provider's tag limit without changing the URL.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum After {
+    Close,
+    Stay(BranchTarget),
+    Refused(String),
+}
+
+/// The sheet's own state, shared by the dock and the dialog copies of the form. Server
+/// rendering only builds links with it: the fields drive enhanced clicks, focus and retry.
+#[derive(Clone, Copy)]
+#[cfg_attr(not(feature = "browser"), allow(dead_code))]
+struct Sheet {
+    open: RwSignal<bool>,
+    pending_focus: RwSignal<Option<BranchFocus>>,
+    limited: RwSignal<Option<String>>,
+    retry_branch: Callback<()>,
+    search_mode: bool,
+    dismiss_search_picker: Option<Callback<()>>,
+    #[cfg(feature = "browser")]
+    picker_moved: StoredValue<bool>,
+}
+
+type SheetRead = Resource<api::TagSheetRead>;
+
 #[component]
 fn DiscoveryFilters(
-    context: ExploreContext,
+    context: Memo<ExploreContext>,
     search_open: Memo<bool>,
     #[prop(optional)] search_mode: bool,
 ) -> impl IntoView {
@@ -926,15 +970,31 @@ fn DiscoveryFilters(
     } else {
         "open-tag-filters"
     };
-    let context = StoredValue::new(context);
-    let catalog = api::catalog_resource();
+    // One mount per Khám phá mode: the sheet stays open while a root choice moves the URL.
+    let tags = Memo::new(move |_| context.with(|ctx| ctx.query.tags.clone()));
+    let catalog_cache = StoredValue::new(None::<TagList>);
+    let sheet_read: SheetRead = api::tag_sheet_resource(tags, catalog_cache);
+    // Reuse a good catalog page (also one that arrived with the server's HTML) for later URLs.
+    Effect::new(move |_| {
+        if let Some(read) = sheet_read.try_get().flatten()
+            && let Ok(list) = read.catalog
+        {
+            catalog_cache.set_value(Some(list));
+        }
+    });
     let open = RwSignal::new(false);
+    let pending_focus = RwSignal::new(None::<BranchFocus>);
+    let limited = RwSignal::new(None::<String>);
+    Effect::watch(move || tags.get(), move |_, _, _| limited.set(None), false);
     #[cfg(feature = "browser")]
     let closing = StoredValue::new(false);
+    #[cfg(feature = "browser")]
+    let picker_moved = StoredValue::new(false);
     let catalog_retry_ready = super::client_read_action_ready();
     let catalog_retry = Signal::derive(move || super::read_retry_state(catalog_retry_ready.get()));
     let dismiss = move || {
         open.set(false);
+        pending_focus.set(None);
     };
     let dismiss_picker = move || {
         #[cfg(feature = "browser")]
@@ -942,7 +1002,14 @@ fn DiscoveryFilters(
             if closing.get_value() {
                 return;
             }
-            if let Ok(history) = window().history() {
+            if picker_moved.get_value() {
+                // A root choice replaced the picker entry's URL: consume the entry in place,
+                // never step Back past the branch the reader just chose.
+                picker_moved.set_value(false);
+                if let Ok(history) = window().history() {
+                    let _ = history.replace_state(&wasm_bindgen::JsValue::NULL, "");
+                }
+            } else if let Ok(history) = window().history() {
                 closing.set_value(true);
                 if history.back().is_ok() {
                     return;
@@ -1004,6 +1071,34 @@ fn DiscoveryFilters(
             let _ = window()
                 .remove_event_listener_with_callback("popstate", listener.as_ref().unchecked_ref());
         });
+        // A root or “Tất cả” keeps the sheet open: once its branch has loaded for the URL it
+        // chose, focus the branch (or “Tất cả”); a root without children closes like a form.
+        Effect::new(move |_| {
+            let Some(intent) = pending_focus.try_get().flatten() else {
+                return;
+            };
+            let Some(api::TagSheetRead {
+                branch: (read_tags, read),
+                ..
+            }) = sheet_read.try_get().flatten()
+            else {
+                return;
+            };
+            if read_tags != intent.tags || tags.try_get().as_ref() != Some(&intent.tags) {
+                return;
+            }
+            pending_focus.set(None);
+            if branch_row_shown(&read, false) {
+                let target = match intent.target {
+                    BranchTarget::Group => "modal-tag-branch",
+                    BranchTarget::All => "modal-tag-all",
+                };
+                request_animation_frame(move || focus_no_scroll(target));
+            } else {
+                open.set(false);
+                focus_recovery("community-stream");
+            }
+        });
     }
 
     let open_picker = move || {
@@ -1013,62 +1108,86 @@ fn DiscoveryFilters(
                 let _ = history.push_state_with_url(&SEARCH_TAG_PICKER_ENTRY.into(), "", None);
             }
         }
+        limited.set(None);
         open.set(true);
     };
+    let retry_branch = Callback::new(move |()| sheet_read.refetch());
+    let retry_catalog = move || {
+        catalog_cache.set_value(None);
+        sheet_read.refetch();
+    };
+    let sheet = move |dismiss_search_picker: Option<Callback<()>>| Sheet {
+        open,
+        pending_focus,
+        limited,
+        retry_branch,
+        search_mode,
+        dismiss_search_picker,
+        #[cfg(feature = "browser")]
+        picker_moved,
+    };
+    // One render per URL read with every fact it needs, in the same shape SSR produced: the
+    // root catalog, what the URL tags name and the selected branch. Until the read for a new URL
+    // lands, the sheet keeps describing the tags its facts belong to.
+    let form = move |id: &'static str,
+                     read: api::TagSheetRead,
+                     dismiss_search_picker: Option<Callback<()>>| {
+        let sheet = sheet(dismiss_search_picker);
+        let Some(mut context) = context.try_get() else {
+            return ().into_any();
+        };
+        context.query.tags = read.branch.0.clone();
+        match read.catalog {
+            Ok(list) if list.tags.is_empty() => view! {
+                <p role="status">"Chưa có thẻ để lọc."</p>
+            }
+            .into_any(),
+            Ok(list) => view! {
+                <FilterForm id context list facts=read.facts branch=read.branch sheet />
+            }
+            .into_any(),
+            Err(_) => view! {
+                <div class="vk-discovery-catalog-error grid justify-items-start gap-vk-3">
+                    <p role="alert">"Chưa tải được danh mục thẻ. Các thẻ đang áp dụng vẫn được giữ."</p>
+                    <Button variant=ButtonVariant::Tonal id=if id == "modal" { "retry-tag-catalog".to_owned() } else { format!("{id}-retry-tag-catalog") }
+                        state=catalog_retry on_press=move |_| {
+                        focus_recovery("tag-picker-title");
+                        retry_catalog();
+                    }>"Thử lại"</Button>
+                </div>
+            }
+            .into_any(),
+        }
+    };
+    let usable =
+        move |read: &api::TagSheetRead| !matches!(&read.catalog, Ok(list) if list.tags.is_empty());
     view! {
-        <Suspense fallback=|| view! {
+        <Transition fallback=|| view! {
             <p class="vk-ui-visually-hidden" role="status" data-testid="tag-catalog-loading">"Đang tải danh mục thẻ…"</p>
         }>
-            <Show when=move || catalog.map(|result| !matches!(result, Ok(list) if list.tags.is_empty())).unwrap_or(false)>
+            <Show when=move || sheet_read.try_with(|read| read.as_ref().is_some_and(usable)).unwrap_or(false)>
                 <span class="vk-tag-launcher">
                     <IconButton id=trigger_id icon=IconName::FilterList label=if search_mode { "Lọc thẻ tìm kiếm" } else { "Lọc thẻ" }
                         controls="tag-picker" expanded=Signal::from(open) on_press=move |_| open_picker() />
                 </span>
             </Show>
-        </Suspense>
-        <Suspense fallback=|| ()>
-            {move || catalog.get().and_then(|result| match result {
-                Ok(list) if list.tags.is_empty() => None,
-                Ok(list) => Some(view! {
-                    <details id="tag-dock" class="vk-tag-dock">
-                        <summary>"Lọc thẻ"</summary>
-                        <FilterForm id="dock" context list open />
-                    </details>
-                }.into_any()),
-                Err(_) => Some(view! {
-                    <details id="tag-dock" class="vk-tag-dock">
-                        <summary>"Lọc thẻ"</summary>
-                        <p role="alert">"Chưa tải được danh mục thẻ."</p>
-                        <Button variant=ButtonVariant::Tonal state=catalog_retry
-                            on_press=move |_| catalog.refetch()>"Thử lại"</Button>
-                    </details>
-                }.into_any()),
+        </Transition>
+        <Transition fallback=|| ()>
+            // Leaving the Works scope disposes this sheet while a pending render may still run.
+            {move || sheet_read.try_get().flatten().filter(usable).map(|read| view! {
+                <details id="tag-dock" class="vk-tag-dock">
+                    <summary>"Lọc thẻ"</summary>
+                    {form("dock", read, None)}
+                </details>
             })}
-        </Suspense>
+        </Transition>
         <Dialog id="tag-picker" open title="Lọc thẻ" kind=DialogKind::Sheet focus_title=true dismiss=DismissPolicy::EscapeAndOutside
             on_dismiss=move |_| dismiss_picker()
             header_action=move || view! { <IconButton id="close-tag-filters" label="Đóng lọc thẻ" icon=IconName::Close
                 surface=ActionSurface::Tonal on_press=move |_| dismiss_picker() /> }>
-            <Suspense fallback=|| view! { <crate::ui::PendingRead label="Đang tải danh mục thẻ…" /> }>
-                {move || catalog.get().map(|result| match result {
-                    Ok(list) if list.tags.is_empty() => view! {
-                        <p role="status">"Chưa có thẻ để lọc."</p>
-                    }.into_any(),
-                    Ok(list) => view! {
-                        <FilterForm id="modal" context list open
-                            dismiss_search_picker=search_mode.then_some(Callback::new(move |()| dismiss_picker())) />
-                    }.into_any(),
-                    Err(_) => view! {
-                        <div class="vk-discovery-catalog-error grid justify-items-start gap-vk-3">
-                            <p role="alert">"Chưa tải được danh mục thẻ. Các thẻ đang áp dụng vẫn được giữ."</p>
-                            <Button variant=ButtonVariant::Tonal id="retry-tag-catalog" state=catalog_retry on_press=move |_| {
-                                focus_recovery("tag-picker-title");
-                                catalog.refetch();
-                            }>"Thử lại"</Button>
-                        </div>
-                    }.into_any(),
-                })}
-            </Suspense>
+            <Transition fallback=|| view! { <crate::ui::PendingRead label="Đang tải danh mục thẻ…" /> }>
+                {move || sheet_read.try_get().flatten().map(|read| form("modal", read, search_mode.then_some(Callback::new(move |()| dismiss_picker()))))}
+            </Transition>
         </Dialog>
     }
 }
@@ -1263,8 +1382,6 @@ fn AppliedFilters(context: ExploreContext, list: Option<WorkList>) -> AnyView {
         return ().into_any();
     }
     let live = list.map(|list| public_reads::follow_works(context.query.clone(), list));
-    // Keep all labels and the clear-all recovery for legacy AND deep links.
-    let legacy = tags.len() > 1;
     let mut cleared = context.clone();
     cleared
         .query
@@ -1272,104 +1389,428 @@ fn AppliedFilters(context: ExploreContext, list: Option<WorkList>) -> AnyView {
         .retain(|tag| Some(tag) == context.tag_page.as_ref());
     cleared.query.cursor = None;
     let clear_all = cleared.href(None);
+    let several = tags.len() > 1;
     view! {
         <div id="applied-filters" class="vk-applied-filters flex flex-wrap items-center gap-vk-2 [margin-block:0_var(--vk-space-3)]">
-            {legacy.then(|| view! { <span>"Bộ lọc cũ · khớp tất cả thẻ"</span> })}
             {move || {
                 let resolved = live.as_ref().map(|live| live.data.with(|list| list.filters.tags.clone())).unwrap_or_default();
-                tags.iter().map(|slug| {
-                    let filter = resolved.iter().find(|filter| filter.requested == requested_slug(slug));
-                    let label = filter.and_then(|filter| filter.tag.as_ref().map(|tag| &tag.label)).unwrap_or(slug);
+                let filter_of = |slug: &str| resolved.iter().find(|filter| filter.requested == requested_slug(slug));
+                // A form plus one branch is the V2 shape; anything else is an older AND link
+                // and keeps every label with the clear-all recovery.
+                let selection = Selection::classify(&tags, |slug| filter_of(slug).and_then(|f| f.tag.as_ref()));
+                let legacy = several && !selection.structured();
+                let chips = tags.iter().map(|slug| {
+                    let filter = filter_of(slug);
+                    let label = filter.and_then(|filter| filter.tag.as_ref().map(|tag| tag.label.clone())).unwrap_or_else(|| slug.clone());
+                    let parent = selection.parent_of(slug).map(|parent| parent.label.clone());
                     let mut without = context.clone();
                     without.query = without.query.without_tag(slug);
-                    let mut facts = TagFacts::active(slug, label);
+                    let mut facts = TagFacts::active(slug, &label);
                     if let Some(filter) = filter {
                         facts.retired = filter.resolution == "retired";
                         if filter.resolution == "not_found" { facts.problem = Some("Không tìm thấy thẻ này.".into()); }
                     }
-                    view! { <a class="vk-applied-tag inline-flex items-center min-w-0 max-w-full" href=without.href(None) aria-label=format!("Bỏ lọc {label}")>
-                        <TagChip id=format!("applied-{}", crate::discovery::encode(slug)) tag=facts remove_label=format!("Bỏ lọc {label}") />
+                    // × on a child drops its whole branch: the URL never holds the inferred root.
+                    let remove = match &parent {
+                        Some(parent) => format!("Bỏ lọc {label}, nhánh {parent}"),
+                        None => format!("Bỏ lọc {label}"),
+                    };
+                    let aria = remove.clone();
+                    view! { <a class="vk-applied-tag inline-flex items-center min-w-0 max-w-full" href=without.href(None) aria-label=aria>
+                        {parent.map(|parent| view! { <span class="vk-applied-tag__context" aria-hidden="true">{format!("{parent} ›")}</span> })}
+                        <TagChip id=format!("applied-{}", crate::discovery::encode(slug)) tag=facts remove_label=remove />
                         <Icon name=IconName::Close />
                     </a> }
-                }).collect_view()
+                }).collect_view();
+                view! {
+                    {legacy.then(|| view! { <span>"Bộ lọc cũ · khớp tất cả thẻ"</span> })}
+                    {chips}
+                }
             }}
-            {legacy.then(|| view! { <a id="clear-applied-tags" class="vk-ui-link vk-applied-filters__clear inline-flex items-center px-vk-2 [min-block-size:var(--vk-size-hit-target)]" href=clear_all>"Xóa lọc"</a> })}
+            {several.then(|| view! { <a id="clear-applied-tags" class="vk-ui-link vk-applied-filters__clear inline-flex items-center px-vk-2 [min-block-size:var(--vk-size-hit-target)]" href=clear_all>"Xóa lọc"</a> })}
         </div>
     }.into_any()
+}
+
+fn tag_reference(tag: &TagDto) -> TagRefDto {
+    TagRefDto {
+        tag_id: tag.tag_id.clone(),
+        label: tag.label.clone(),
+        slug: tag.slug.clone(),
+    }
+}
+
+/// The page a sheet choice leads to: same `q` and scope, the chosen tags, first page.
+fn choice_destination(context: &ExploreContext, tags: Vec<String>) -> (String, Vec<String>) {
+    let mut next = context.clone();
+    next.tag_page = None;
+    next.query = ExploreQuery::new(context.query.q.clone(), tags, None);
+    (next.href(None), next.query.tags.clone())
+}
+
+/// A choice's link, URL tags and follow-up; past the limit the link still names the URL the
+/// server refuses (no-JS), while the enhanced sheet reports it at the choice.
+fn choice(
+    context: &ExploreContext,
+    result: Result<Vec<String>, Limit>,
+    label: &str,
+    after: After,
+) -> (String, Vec<String>, After) {
+    match result {
+        Ok(tags) => {
+            let (href, tags) = choice_destination(context, tags);
+            (href, tags, after)
+        }
+        Err(Limit(tags)) => {
+            let (href, tags) = choice_destination(context, tags);
+            (href, tags, After::Refused(label.to_owned()))
+        }
+    }
+}
+
+#[cfg(feature = "browser")]
+fn primary_click(event: &leptos::ev::MouseEvent) -> bool {
+    event.button() == 0
+        && !event.default_prevented()
+        && !(event.meta_key() || event.ctrl_key() || event.shift_key() || event.alt_key())
+}
+
+/// Run a sheet choice once its link was activated.
+#[cfg(feature = "browser")]
+fn run_choice(
+    event: &leptos::ev::MouseEvent,
+    href: &str,
+    tags: &[String],
+    after: &After,
+    sheet: Sheet,
+    navigate: &impl Fn(&str, leptos_router::NavigateOptions),
+) {
+    if !primary_click(event) {
+        return;
+    }
+    match after {
+        After::Refused(label) => {
+            event.prevent_default();
+            sheet.limited.set(Some(label.clone()));
+        }
+        After::Stay(target) => {
+            event.prevent_default();
+            sheet.limited.set(None);
+            sheet.pending_focus.set(Some(BranchFocus {
+                target: *target,
+                tags: tags.to_vec(),
+            }));
+            if sheet.search_mode && search_tag_picker_entry() {
+                // Keep the picker's history entry while the reader narrows within the sheet.
+                sheet.picker_moved.set_value(true);
+                navigate(
+                    href,
+                    leptos_router::NavigateOptions {
+                        replace: true,
+                        scroll: false,
+                        state: leptos_router::location::State::new(Some(
+                            SEARCH_TAG_PICKER_ENTRY.into(),
+                        )),
+                        ..Default::default()
+                    },
+                );
+            } else {
+                navigate(
+                    href,
+                    leptos_router::NavigateOptions {
+                        scroll: false,
+                        ..Default::default()
+                    },
+                );
+            }
+        }
+        After::Close => {
+            if let Some(dismiss) = sheet.dismiss_search_picker
+                && search_tag_picker_entry()
+            {
+                event.prevent_default();
+                let same_destination = window()
+                    .location()
+                    .href()
+                    .ok()
+                    .and_then(|current| url::Url::parse(&current).ok())
+                    .is_some_and(|current| current.join(href).is_ok_and(|next| next == current));
+                if same_destination {
+                    // Consume the overlay entry without leaving an identical Back stop.
+                    dismiss.run(());
+                    return;
+                }
+                sheet.picker_moved.set_value(false);
+                sheet.open.set(false);
+                sheet.pending_focus.set(None);
+                navigate(
+                    href,
+                    leptos_router::NavigateOptions {
+                        replace: true,
+                        scroll: false,
+                        ..Default::default()
+                    },
+                );
+                focus_recovery("community-stream");
+                return;
+            }
+            sheet.open.set(false);
+            sheet.pending_focus.set(None);
+            focus_recovery("community-stream");
+        }
+    }
+}
+
+/// One GET link of the sheet. Without JavaScript it is the whole interaction; enhanced, a
+/// root or “Tất cả” keeps the sheet open (managed navigation leaves the overlay mounted).
+#[component]
+fn SheetChoice(
+    #[prop(into)] id: String,
+    #[prop(into)] class: String,
+    href: String,
+    tags: Vec<String>,
+    after: After,
+    #[prop(optional)] selected: bool,
+    #[prop(optional)] path: bool,
+    sheet: Sheet,
+    children: Children,
+) -> impl IntoView {
+    #[cfg(feature = "browser")]
+    let navigate = leptos_router::hooks::use_navigate();
+    let managed = matches!(after, After::Stay(_) | After::Refused(_));
+    #[cfg(not(feature = "browser"))]
+    let _ = (&tags, sheet);
+    let link = href.clone();
+    view! {
+        <a class=class id=id href=link aria-current=selected.then_some("true")
+            data-path=path.then_some("true")
+            data-vink-managed-navigation=managed.then_some("")
+            on:click=move |event| {
+                #[cfg(feature = "browser")]
+                run_choice(&event, &href, &tags, &after, sheet, &navigate);
+                #[cfg(not(feature = "browser"))]
+                let _ = (event, &href, &after);
+            }>
+            {children()}
+        </a>
+    }
 }
 
 #[component]
 fn FilterForm(
     id: &'static str,
-    context: StoredValue<ExploreContext>,
+    context: ExploreContext,
     list: TagList,
-    open: RwSignal<bool>,
-    #[prop(optional_no_strip)] dismiss_search_picker: Option<Callback<()>>,
+    facts: Vec<(String, TagDto)>,
+    branch: api::BranchPage,
+    sheet: Sheet,
 ) -> impl IntoView {
-    #[cfg(feature = "browser")]
-    let navigate = leptos_router::hooks::use_navigate();
-    #[cfg(not(feature = "browser"))]
-    let _ = dismiss_search_picker;
+    let selection = Selection::from_facts(&context.query.tags, &facts);
+    // The branch read answers this URL's tags; an older answer never shapes the sheet.
+    let (read_tags, read) = branch;
+    let read = (read_tags == context.query.tags).then_some(read).flatten();
+    let count = context.query.tags.len();
+    let legacy = count > 1 && !selection.structured();
+    let option = |tag: &TagDto,
+                  (href, tags, after): (String, Vec<String>, After),
+                  selected: bool,
+                  path: bool| {
+        let label = tag.label.clone();
+        view! {
+            <SheetChoice id=format!("{id}-tag-{}", tag.tag_id) class="vk-discovery-option" href tags after selected path sheet>
+                <span>{label}</span>
+            </SheetChoice>
+        }
+    };
+    let forms = list
+        .tags
+        .iter()
+        .filter(|tag| tag.facet == "form")
+        .map(|tag| {
+            let chosen = choice(
+                &context,
+                selection.choose_form(&tag_reference(tag)),
+                &tag.label,
+                After::Close,
+            );
+            option(tag, chosen, selection.form_selected(&tag.tag_id), false)
+        })
+        .collect::<Vec<_>>();
+    let roots = list
+        .tags
+        .iter()
+        .filter(|tag| tag.facet == "theme" && tag.parent.is_none())
+        .map(|tag| {
+            let chosen = choice(
+                &context,
+                selection.choose_root(&tag_reference(tag)),
+                &tag.label,
+                After::Stay(BranchTarget::Group),
+            );
+            let state = selection.root_state(&tag.tag_id);
+            option(
+                tag,
+                chosen,
+                state == RootState::Selected,
+                state == RootState::Path,
+            )
+        })
+        .collect::<Vec<_>>();
+    let (clear_href, clear_tags) = choice_destination(&context, Vec::new());
+    let branch = selection.branch();
+    let branch_open = branch.is_some();
+    let child_selected = branch.as_ref().is_some_and(|branch| branch.child.is_some());
+    // “Bỏ lọc <cha>” already clears a lone branch: one control per action.
+    let row_shown = branch_open && branch_row_shown(&read, child_selected);
     view! {
         <div class="vk-discovery-filter-form grid min-w-0 gap-vk-4" id=format!("{id}-tag-form")>
-            {["form", "theme"].into_iter().filter_map(|facet| {
-                #[cfg(feature = "browser")]
-                let navigate = navigate.clone();
-                let options: Vec<TagDto> = list.tags.iter().filter(|tag| tag.facet == facet).cloned().collect();
-                (!options.is_empty()).then(|| view! {
-                    <fieldset class="m-0 min-w-0 p-0 [border:0]">
-                        <legend class="mb-vk-2 font-vk-role-label">{if facet == "form" { "Dạng bài" } else { "Chủ đề" }}</legend>
-                        <div class="vk-discovery-options flex flex-wrap gap-vk-2">
-                            {options.into_iter().map(|tag| {
-                                #[cfg(feature = "browser")]
-                                let navigate = navigate.clone();
-                                let slug = tag.slug;
-                                let selected = context.with_value(|ctx| ctx.query.tags.as_slice() == std::slice::from_ref(&slug));
-                                let href = context.with_value(|ctx| {
-                                    let mut next = ctx.clone();
-                                    next.tag_page = None;
-                                    next.query = ExploreQuery::new(ctx.query.q.clone(), vec![slug], None);
-                                    next.href(None)
-                                });
-                                view! {
-                                    <a class="vk-discovery-option" id=format!("{id}-tag-{}", tag.tag_id)
-                                        href=href.clone()
-                                        aria-current=selected.then_some("true")
-                                        on:click=move |event| {
-                                            if event.button() == 0 && !event.default_prevented() && !(event.meta_key() || event.ctrl_key() || event.shift_key() || event.alt_key()) {
-                                                #[cfg(feature = "browser")]
-                                                if let Some(dismiss) = dismiss_search_picker
-                                                    && search_tag_picker_entry()
-                                                {
-                                                    event.prevent_default();
-                                                    let same_destination = window().location().href().ok()
-                                                        .and_then(|current| url::Url::parse(&current).ok())
-                                                        .is_some_and(|current| current.join(&href).is_ok_and(|next| next == current));
-                                                    if same_destination {
-                                                        // Consume the overlay entry without leaving an identical Back stop.
-                                                        dismiss.run(());
-                                                        return;
-                                                    }
-                                                    open.set(false);
-                                                    navigate(&href, leptos_router::NavigateOptions { replace: true, scroll: false, ..Default::default() });
-                                                    focus_recovery("community-stream");
-                                                    return;
-                                                }
-                                                open.set(false);
-                                                focus_recovery("community-stream");
-                                            }
-                                        }>
-                                        <span>{tag.label}</span>
-                                    </a>
-                                }
-                            }).collect_view()}
-                        </div>
-                    </fieldset>
-                })
-            }).collect_view()}
+            {legacy.then(|| view! { <p class="vk-discovery-legacy">{format!("Bộ lọc cũ · khớp tất cả {count} thẻ đang áp dụng")}</p> })}
+            {move || sheet.limited.get().map(|label| view! {
+                <p id=format!("{id}-tag-limit") class="vk-discovery-limit" role="alert">
+                    {format!("Đã đủ {} thẻ. Bỏ bớt một thẻ đang áp dụng trước khi chọn {label}.", crate::discovery::branch::MAX_FILTER_TAGS)}
+                </p>
+            })}
+            {(!forms.is_empty()).then(|| view! {
+                <fieldset class="m-0 min-w-0 p-0 [border:0]">
+                    <legend class="mb-vk-2 font-vk-role-label">"Dạng bài"</legend>
+                    <div class="vk-discovery-options flex flex-wrap gap-vk-2">{forms}</div>
+                </fieldset>
+            })}
+            {(!roots.is_empty() || branch_open).then(|| view! {
+                <fieldset class="m-0 min-w-0 p-0 [border:0]">
+                    <legend class="mb-vk-2 font-vk-role-label">"Chủ đề"</legend>
+                    <div class="vk-discovery-options flex flex-wrap gap-vk-2">{roots}</div>
+                    {branch.map(|branch| view! { <BranchRow id branch read selection=selection.clone() context=context.clone() sheet /> })}
+                </fieldset>
+            })}
             {list.truncated.then(|| view! { <p>"Danh mục đang hiển thị 200 thẻ đầu. Thẻ khác vẫn có thể mở từ tác phẩm hoặc đường dẫn riêng."</p> })}
+            {
+                (count > 1 || (count == 1 && !row_shown)).then(|| view! {
+                    <div class="vk-discovery-sheet-footer">
+                        <SheetChoice id=format!("{id}-clear-tags") class="vk-ui-link vk-discovery-clear"
+                            href=clear_href tags=clear_tags after=After::Close sheet>"Xóa lọc"</SheetChoice>
+                    </div>
+                })
+            }
         </div>
     }
+}
+
+type BranchAnswer = Option<(TagRefDto, Result<TagList, LoadError>)>;
+
+/// The branch row renders while it has children, a selected child, more pages or a failure to
+/// retry; a root without children (or no longer active) has no row and no empty heading.
+fn branch_row_shown(read: &BranchAnswer, child_selected: bool) -> bool {
+    match read {
+        None | Some((_, Err(LoadError::NotFound))) => false,
+        Some((_, Err(_))) => true,
+        Some((_, Ok(list))) => child_selected || list.truncated || !list.tags.is_empty(),
+    }
+}
+
+#[component]
+fn BranchRow(
+    id: &'static str,
+    branch: Branch,
+    read: BranchAnswer,
+    selection: Selection,
+    context: ExploreContext,
+    sheet: Sheet,
+) -> AnyView {
+    if !branch_row_shown(&read, branch.child.is_some()) {
+        return ().into_any();
+    }
+    let root = branch.root.clone();
+    let (without_href, without_tags) =
+        choice_destination(&context, selection.without_branch(&root));
+    let clear = view! {
+        <SheetChoice id=format!("{id}-tag-branch-clear") class="vk-ui-link vk-discovery-branch__clear"
+            href=without_href tags=without_tags after=After::Close sheet>
+            {format!("Bỏ lọc {}", root.label)}
+        </SheetChoice>
+    }
+    .into_any();
+    let body = match read {
+        Some((_, Ok(list))) => {
+            let (all_href, all_tags, all_after) = choice(
+                &context,
+                selection.choose_root(&root),
+                &root.label,
+                After::Stay(BranchTarget::All),
+            );
+            // A deep-linked child past the first page still shows, right after “Tất cả”.
+            let pinned = branch
+                .child
+                .clone()
+                .filter(|child| !list.tags.iter().any(|tag| tag.tag_id == child.tag_id));
+            let children = pinned
+                .into_iter()
+                .map(|child| TagDto {
+                    tag_id: child.tag_id,
+                    facet: "theme".into(),
+                    label: child.label,
+                    slug: child.slug,
+                    description: None,
+                    status: "active".into(),
+                    successor: None,
+                    parent: Some(root.clone()),
+                })
+                .chain(list.tags)
+                .map(|tag| {
+                    let (href, tags, after) = choice(&context, selection.choose_child(&tag_reference(&tag), &root), &tag.label, After::Close);
+                    let selected = selection.child_selected(&tag.tag_id);
+                    let label = tag.label;
+                    view! {
+                        <SheetChoice id=format!("{id}-tag-{}", tag.tag_id) class="vk-discovery-option" href tags after selected sheet>
+                            <span>{label}</span>
+                        </SheetChoice>
+                    }
+                })
+                .collect_view();
+            view! {
+                <div class="vk-discovery-options flex flex-wrap gap-vk-2">
+                    <SheetChoice id=format!("{id}-tag-all") class="vk-discovery-option" href=all_href tags=all_tags after=all_after
+                        selected=branch.child.is_none() sheet>
+                        <span>"Tất cả"</span>
+                    </SheetChoice>
+                    {children}
+                </div>
+                {list.truncated.then(|| view! { <p>"Đang hiển thị 200 chủ đề con đầu. Chủ đề khác vẫn mở được từ tác phẩm hoặc đường dẫn riêng."</p> })}
+            }
+            .into_any()
+        }
+        _ => {
+            let scope = branch.child.as_ref().map_or_else(
+                || format!("cả nhánh {}", root.label),
+                |child| child.label.clone(),
+            );
+            view! {
+                <div class="vk-discovery-catalog-error grid justify-items-start gap-vk-3">
+                    <p role="alert">{format!("Chưa tải được chủ đề con. Kết quả vẫn lọc theo {scope}.")}</p>
+                    <Button variant=ButtonVariant::Tonal id=format!("{id}-retry-tag-branch") on_press=move |_| {
+                        focus_recovery(format!("{id}-tag-branch"));
+                        sheet.retry_branch.run(());
+                    }>"Thử lại"</Button>
+                </div>
+            }
+            .into_any()
+        }
+    };
+    branch_group(id, &root.label, clear, body)
+}
+
+fn branch_group(id: &'static str, root: &str, clear: AnyView, body: AnyView) -> AnyView {
+    view! {
+        <div id=format!("{id}-tag-branch") class="vk-discovery-branch" role="group"
+            aria-labelledby=format!("{id}-tag-branch-label") tabindex="-1">
+            <div class="vk-discovery-branch__head">
+                <p id=format!("{id}-tag-branch-label") class="vk-discovery-branch__label">{format!("Trong {root}")}</p>
+                {clear}
+            </div>
+            {body}
+        </div>
+    }
+    .into_any()
 }
 
 #[component]
@@ -1667,8 +2108,32 @@ fn WorkCardRow(
     }
 }
 
+/// At most this many child themes follow the author's tags in the Reader footer (#738).
+const READER_CHILD_TAGS: usize = 3;
+
+/// The author's tags, then up to three child themes in the server's order: each identity once,
+/// no inferred root and no source badge (Q24).
+fn reader_tags(tags: Vec<PublicTagDto>, child_tags: Vec<PublicTagDto>) -> Vec<PublicTagDto> {
+    let mut shown = tags;
+    let mut children = 0;
+    for tag in child_tags {
+        if children == READER_CHILD_TAGS {
+            break;
+        }
+        if shown.iter().all(|seen| seen.tag_id != tag.tag_id) {
+            shown.push(tag);
+            children += 1;
+        }
+    }
+    shown
+}
+
 #[component]
-pub(super) fn PublicTags(tags: Vec<PublicTagDto>) -> impl IntoView {
+pub(super) fn PublicTags(
+    tags: Vec<PublicTagDto>,
+    #[prop(optional)] child_tags: Vec<PublicTagDto>,
+) -> impl IntoView {
+    let tags = reader_tags(tags, child_tags);
     // A work without tags renders nothing, so the footer keeps no empty gap (#711).
     (!tags.is_empty()).then(|| view! { <ul class="vk-reader-tags flex flex-wrap [list-style:none] m-0 p-0 gap-vk-2" aria-label="Thẻ tác phẩm">
         {tags.into_iter().map(|tag| view! { <li class="flex min-w-0"><a class="vk-reader-tag" href=tag_href(&tag.slug)>{tag.label}</a></li> }).collect_view()}
@@ -2014,6 +2479,7 @@ mod tests {
             author: None,
             published_at: "2026-10-30T08:00:00Z".into(),
             first_published_at: Some("2026-10-28T18:00:00Z".into()),
+            child_tags: vec![],
             tags: vec![PublicTagDto {
                 tag_id: "11111111-1111-4111-8111-111111111111".into(),
                 facet: "form".into(),
@@ -2071,61 +2537,261 @@ mod tests {
     }
 
     #[test]
-    fn dock_and_sheet_offer_the_same_single_tag_get_links() {
-        let tags = [("form", "Thơ", "tho"), ("theme", "Ký ức", "ky-uc")];
-        for id in ["dock", "modal"] {
-            for selected in [
-                vec![],
-                vec!["tho".to_owned()],
-                vec!["tho".to_owned(), "ky-uc".to_owned()],
-            ] {
-                let one_selected = selected.len() == 1;
-                let html = Owner::new().with(|| {
-                    let mut ctx = context("mua", Some("old-page"));
-                    ctx.query.tags = selected;
-                    let context = StoredValue::new(ctx);
-                    let open = RwSignal::new(true);
-                    let list = TagList {
-                        tags: tags
-                            .iter()
-                            .map(|&(facet, label, slug)| TagDto {
-                                tag_id: slug.into(),
-                                facet: facet.into(),
-                                label: label.into(),
-                                slug: slug.into(),
-                                description: None,
-                                status: "active".into(),
-                                successor: None,
-                                parent: None,
-                            })
-                            .collect(),
-                        truncated: false,
-                        next_cursor: None,
-                        parent: None,
-                    };
-                    view! { <FilterForm id context list open /> }.to_html()
-                });
-                assert_eq!(html.matches("<a ").count(), 2, "{html}");
-                for (_, label, slug) in tags {
-                    assert!(
-                        html.contains(&format!(r#"href="/?q=mua&amp;tag={slug}""#)),
-                        "{html}"
-                    );
-                    assert!(html.contains(label), "{html}");
+    fn sheet_choices_keep_q_and_the_other_facet_and_narrow_a_branch_with_minimal_urls() {
+        let gia_dinh = TagRefDto {
+            tag_id: "r1".into(),
+            label: "Gia đình".into(),
+            slug: "gia-dinh".into(),
+        };
+        let tag =
+            |id: &str, facet: &str, label: &str, slug: &str, parent: Option<&TagRefDto>| TagDto {
+                tag_id: id.into(),
+                facet: facet.into(),
+                label: label.into(),
+                slug: slug.into(),
+                description: None,
+                status: "active".into(),
+                successor: None,
+                parent: parent.cloned(),
+            };
+        let catalog = vec![
+            tag("f1", "form", "Thơ", "tho", None),
+            tag("f2", "form", "Tản văn", "tan-van", None),
+            tag("r1", "theme", "Gia đình", "gia-dinh", None),
+            tag("r2", "theme", "Ký ức", "ky-uc", None),
+        ];
+        let child = tag("c1", "theme", "Tình mẹ", "tinh-me", Some(&gia_dinh));
+        let sibling = tag("c2", "theme", "Tình cha", "tinh-cha", Some(&gia_dinh));
+        let page = |tags: Vec<TagDto>| TagList {
+            tags,
+            truncated: false,
+            next_cursor: None,
+            parent: Some(gia_dinh.clone()),
+        };
+        let render_with = |id: &'static str, selected: &[&str], read: BranchAnswer| {
+            Owner::new().with(|| {
+                provide_context(leptos_router::location::RequestUrl::new("/"));
+                let mut ctx = context("mua", Some("old-page"));
+                ctx.query = ExploreQuery::new(
+                    ctx.query.q.clone(),
+                    selected.iter().map(|s| (*s).to_owned()).collect(),
+                    Some("old-page".into()),
+                );
+                let mut facts: Vec<(String, TagDto)> = catalog
+                    .iter()
+                    .map(|t| (t.slug.clone(), t.clone()))
+                    .collect();
+                facts.push(("tinh-me".into(), child.clone()));
+                let sheet = Sheet {
+                    open: RwSignal::new(true),
+                    pending_focus: RwSignal::new(None),
+                    limited: RwSignal::new(None),
+                    retry_branch: Callback::new(|()| ()),
+                    search_mode: false,
+                    dismiss_search_picker: None,
+                };
+                let list = TagList {
+                    tags: catalog.clone(),
+                    truncated: false,
+                    next_cursor: None,
+                    parent: None,
+                };
+                let branch = (ctx.query.tags.clone(), read);
+                view! {
+                    <leptos_router::components::Router>
+                        <FilterForm id context=ctx list facts branch sheet />
+                    </leptos_router::components::Router>
                 }
-                assert_eq!(
-                    html.matches(r#"aria-current="true""#).count(),
-                    usize::from(one_selected),
-                    "{html}"
-                );
-                assert!(
-                    !html.contains("old-page")
-                        && ["input", "button"]
-                            .iter()
-                            .all(|tag| !html.contains(&format!("<{tag}"))),
-                    "{html}"
-                );
-            }
+                .to_html()
+            })
+        };
+        let render = |id: &'static str, selected: &[&str]| render_with(id, selected, None);
+        let loaded = || {
+            Some((
+                gia_dinh.clone(),
+                Ok(page(vec![child.clone(), sibling.clone()])),
+            ))
+        };
+        for id in ["dock", "modal"] {
+            let none = render(id, &[]);
+            assert!(none.contains(r#"href="/?q=mua&amp;tag=tho""#), "{none}");
+            assert!(
+                none.contains(r#"href="/?q=mua&amp;tag=gia-dinh""#),
+                "{none}"
+            );
+            assert!(
+                !none.contains("aria-current") && !none.contains("data-path"),
+                "{none}"
+            );
+            assert!(
+                !none.contains("Trong ") && !none.contains("old-page"),
+                "{none}"
+            );
+            assert!(!none.contains("Xóa lọc"), "{none}");
+
+            // A form keeps the branch and a root keeps the form: two independent conditions.
+            let form = render(id, &["tho"]);
+            assert!(
+                form.contains(r#"href="/?q=mua&amp;tag=gia-dinh&amp;tag=tho""#),
+                "{form}"
+            );
+            assert!(form.contains(r#"href="/?q=mua&amp;tag=tan-van""#), "{form}");
+            assert_eq!(form.matches(r#"aria-current="true""#).count(), 1, "{form}");
+
+            // A root with children: “Tất cả” is current, children narrow with minimal URLs, the
+            // root and “Tất cả” keep the sheet open (managed), and “Bỏ lọc” keeps the form.
+            let root = render_with(id, &["gia-dinh", "tho"], loaded());
+            assert!(
+                root.contains(&format!(r#"id="{id}-tag-branch""#))
+                    && root.contains("Trong Gia đình"),
+                "{root}"
+            );
+            assert!(root.contains(&format!(r#"id="{id}-tag-all""#)), "{root}");
+            assert_eq!(root.matches(r#"aria-current="true""#).count(), 3, "{root}");
+            assert!(
+                root.contains(r#"href="/?q=mua&amp;tag=tho&amp;tag=tinh-me""#),
+                "{root}"
+            );
+            assert!(
+                root.contains(r#"href="/?q=mua&amp;tag=tho&amp;tag=tinh-cha""#),
+                "{root}"
+            );
+            assert!(
+                root.contains("Bỏ lọc Gia đình") && root.contains(r#"href="/?q=mua&amp;tag=tho""#),
+                "{root}"
+            );
+            assert_eq!(
+                root.matches("data-vink-managed-navigation").count(),
+                3,
+                "{root}"
+            );
+            // Switching roots replaces the branch and keeps Thơ.
+            assert!(
+                root.contains(r#"href="/?q=mua&amp;tag=ky-uc&amp;tag=tho""#),
+                "{root}"
+            );
+            // Two conditions: the footer clears both, distinct from “Bỏ lọc Gia đình”.
+            assert!(
+                root.contains(&format!(r#"id="{id}-clear-tags""#))
+                    && root.contains(r#"href="/?q=mua""#),
+                "{root}"
+            );
+
+            // A lone root with no children: no row or empty heading; the footer clears it.
+            let leaf = render_with(
+                id,
+                &["gia-dinh"],
+                Some((gia_dinh.clone(), Ok(page(vec![])))),
+            );
+            assert!(
+                !leaf.contains("Trong ") && leaf.contains(&format!(r#"id="{id}-clear-tags""#)),
+                "{leaf}"
+            );
+            // A lone root with children: “Bỏ lọc Gia đình” is the only clear control.
+            let lone = render_with(id, &["gia-dinh"], loaded());
+            assert!(
+                lone.contains("Bỏ lọc Gia đình")
+                    && !lone.contains(&format!(r#"id="{id}-clear-tags""#)),
+                "{lone}"
+            );
+            // A failed branch read keeps the branch filter and offers a retry in place.
+            let failed = render_with(
+                id,
+                &["gia-dinh"],
+                Some((gia_dinh.clone(), Err(LoadError::Unavailable))),
+            );
+            assert!(
+                failed
+                    .contains("Chưa tải được chủ đề con. Kết quả vẫn lọc theo cả nhánh Gia đình.")
+                    && failed.contains(&format!(r#"id="{id}-retry-tag-branch""#)),
+                "{failed}"
+            );
+
+            // A child: its root shows the path, never as a second selected root.
+            let narrowed = render_with(id, &["tinh-me", "tho"], loaded());
+            assert!(narrowed.contains(r#"data-path="true""#), "{narrowed}");
+            assert_eq!(
+                narrowed.matches(r#"aria-current="true""#).count(),
+                2,
+                "{narrowed}"
+            );
+            // Reselecting the root (or “Tất cả”) drops only the child.
+            assert!(
+                narrowed.contains(r#"href="/?q=mua&amp;tag=gia-dinh&amp;tag=tho""#),
+                "{narrowed}"
+            );
+            assert!(
+                !narrowed.contains("tag=gia-dinh&amp;tag=tinh-me"),
+                "{narrowed}"
+            );
+            // A deep-linked child missing from the first page still shows after “Tất cả”.
+            let pinned = render_with(
+                id,
+                &["tinh-me"],
+                Some((gia_dinh.clone(), Ok(page(vec![sibling.clone()])))),
+            );
+            let all = pinned.find(&format!(r#"id="{id}-tag-all""#)).unwrap();
+            let me = pinned.find(&format!(r#"id="{id}-tag-c1""#)).unwrap();
+            let cha = pinned.find(&format!(r#"id="{id}-tag-c2""#)).unwrap();
+            assert!(all < me && me < cha, "{pinned}");
+
+            // V1 AND link with two themes keeps everything and says so.
+            let legacy = render(id, &["gia-dinh", "ky-uc", "tho"]);
+            assert!(
+                legacy.contains("Bộ lọc cũ · khớp tất cả 3 thẻ đang áp dụng"),
+                "{legacy}"
+            );
+            assert!(
+                legacy.contains(
+                    r#"href="/?q=mua&amp;tag=gia-dinh&amp;tag=ky-uc&amp;tag=tan-van&amp;tag=tho""#
+                ),
+                "{legacy}"
+            );
+            assert!(
+                ["input", "button"]
+                    .iter()
+                    .all(|tag| !legacy.contains(&format!("<{tag}"))),
+                "{legacy}"
+            );
         }
+    }
+
+    #[test]
+    fn reader_footer_adds_at_most_three_distinct_children_after_the_author_tags() {
+        let tag = |id: &str| PublicTagDto {
+            tag_id: id.into(),
+            facet: "theme".into(),
+            label: id.into(),
+            slug: id.into(),
+        };
+        let ids = |tags: Vec<PublicTagDto>| tags.into_iter().map(|t| t.tag_id).collect::<Vec<_>>();
+        assert_eq!(
+            ids(reader_tags(vec![tag("tho"), tag("ky-uc")], vec![])),
+            ["tho", "ky-uc"]
+        );
+        assert_eq!(
+            ids(reader_tags(
+                vec![tag("tho")],
+                vec![tag("a"), tag("b"), tag("c"), tag("d"), tag("e")]
+            )),
+            ["tho", "a", "b", "c"]
+        );
+        // A label merged into an author's own tag, or sent twice, appears once.
+        assert_eq!(
+            ids(reader_tags(
+                vec![tag("tho"), tag("a")],
+                vec![tag("a"), tag("b"), tag("b")]
+            )),
+            ["tho", "a", "b"]
+        );
+        assert!(reader_tags(vec![], vec![]).is_empty());
+        let html = Owner::new().with(|| {
+            view! { <PublicTags tags=vec![tag("tho")] child_tags=vec![tag("a"), tag("b"), tag("c"), tag("d")] /> }.to_html()
+        });
+        assert_eq!(html.matches("<li").count(), 4, "{html}");
+        assert!(
+            html.contains(r#"href="/the/a""#) && !html.contains(r#"href="/the/d""#),
+            "{html}"
+        );
     }
 }

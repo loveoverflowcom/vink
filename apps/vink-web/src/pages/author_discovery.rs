@@ -57,6 +57,8 @@ pub(super) fn AuthorSearch(
     let status = ResponseStatus::capture();
     status.set_no_store();
     let combined = context.scope == Some(SearchScope::All);
+    // #738: in Tất cả, tag filters narrow the works group only; authors keep their own scope.
+    let tag_scope_note = combined && !context.query.tags.is_empty();
     let first = context.search_in(SearchScope::Authors);
     let all_href = first.href(None);
     let url_has_cursor = context.query.cursor.is_some();
@@ -153,6 +155,9 @@ pub(super) fn AuthorSearch(
                     };
                     view! {
                         {combined.then(author_group_heading)}
+                        {tag_scope_note.then(|| view! {
+                            <p id="author-search-tag-scope" class="vk-author-search__scope-note">"Bộ lọc thẻ chỉ áp dụng cho tác phẩm."</p>
+                        })}
                         {content}
                     }.into_any()
                 }}

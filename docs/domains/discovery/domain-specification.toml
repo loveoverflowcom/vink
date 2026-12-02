@@ -422,7 +422,7 @@ explanation = "Disposition đề xuất: không còn trần hashtag; trần củ
 requirement_id = "TAG-FR-02"
 implemented_scope = "core (#735): `decide_tag_change` từ chối chủ đề con; #736: adapter nạp cha từ schema, trigger chặn con trong slot tác giả với mọi writer, danh sách/gợi ý mặc định chỉ dạng bài và gốc"
 issue_ownership = "#735 core; #736 schema và API mặc định; #738 trình chọn chỉ cung cấp dạng bài/gốc"
-limitations = "Mã lỗi riêng cho chủ đề con chưa có trên wire: tạm trả `wrong_facet` ở `themes` (#738)"
+limitations = "Mã lỗi riêng cho chủ đề con chưa có trên wire: vẫn trả `wrong_facet` ở `themes`; #738 giữ trình chọn của Bàn viết chỉ dạng bài/gốc và không đổi hợp đồng tác giả"
 
 [[implementation]]
 requirement_id = "TAG-FR-11"
@@ -444,12 +444,12 @@ limitations = "Chưa có nguồn AI (bảng, provider); epoch khi công khai l�
 
 [[implementation]]
 requirement_id = "TAG-FR-14"
-implemented_scope = "core (#735): `Classification::matches`; #737: `filter_tags` rút gốc + con của nó về con, `DISCOVERY_SEARCH_SQL` lọc bằng các tập con không tương quan trước keyset (slot tác giả của snapshot bind; `add` của revision đang phục vụ cho con một danh tính qua `tags.parent_id`; nhóm merge do `filter_slots` mở rộng, `add` EXCEPT `exclude` theo con canonical); một snapshot đọc cho body, scope và ETag ([khám phá V2](taxonomy-v2-discovery.md))"
-issue_ownership = "#737 SQL, cursor, cache, phép đo; #738 sheet và deep link; #740 nghiệm thu độc lập"
+implemented_scope = "#738: sheet “Lọc thẻ” hai cấp trên Web (`discovery::branch::Selection` quyết định URL tối thiểu, dạng bài và nhánh độc lập, URL V1 giữ nguyên dạng AND), deep link con mở đúng nhánh qua phân giải slug, nhánh đọc theo cha ([LayoutSpec](tag-discovery-design.md)); core (#735): `Classification::matches`; #737: `filter_tags` rút gốc + con của nó về con, `DISCOVERY_SEARCH_SQL` lọc bằng các tập con không tương quan trước keyset (slot tác giả của snapshot bind; `add` của revision đang phục vụ cho con một danh tính qua `tags.parent_id`; nhóm merge do `filter_slots` mở rộng, `add` EXCEPT `exclude` theo con canonical); một snapshot đọc cho body, scope và ETag ([khám phá V2](taxonomy-v2-discovery.md))"
+issue_ownership = "#737 SQL, cursor, cache, phép đo; #738 sheet hai cấp và deep link trên Web; #740 nghiệm thu độc lập"
 limitations = "Chưa có nguồn AI (#739); bộ lọc có chủ đề con chậm hơn 2–13 ms p50 trên máy dev ([số đo](taxonomy-v2-discovery.md#7-số-đo)); p95 production chờ #740"
 
 [[implementation]]
 requirement_id = "TAG-FR-15"
-implemented_scope = "core (#735): `Classification` không mang nguồn; #737: `child_chips` (tối đa ba, thứ tự catalog), trường `child_tags` trên card, feed, `/publication` và `/reader`, vắng mặt khi rỗng; `tags` giữ nghĩa thẻ tác giả"
+implemented_scope = "#738: footer Reader thêm tối đa ba `child_tags` sau thẻ tác giả, khử trùng theo danh tính, không badge nguồn (`reader_tags`); core (#735): `Classification` không mang nguồn; #737: `child_chips` (tối đa ba, thứ tự catalog), trường `child_tags` trên card, feed, `/publication` và `/reader`, vắng mặt khi rỗng; `tags` giữ nghĩa thẻ tác giả"
 issue_ownership = "#737 hợp đồng HTTP; #738 chip Reader và sheet"
-limitations = "Web chưa hiển thị `child_tags` (#738)"
+limitations = "Card Khám phá giữ mật độ hiện hành, không hiển thị `child_tags`"

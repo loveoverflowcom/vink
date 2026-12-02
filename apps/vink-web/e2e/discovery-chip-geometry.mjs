@@ -1,4 +1,4 @@
-// #260: exercise the actual single-tag GET links, not preview FilterChip.
+// #260: exercise the actual GET links of the sheet (one form plus one theme since #738), not preview FilterChip.
 export async function discoveryChipGeometry(page, { args, check }) {
   const settle = async () => {
     await page.eval(`document.fonts.ready`);
@@ -20,9 +20,11 @@ export async function discoveryChipGeometry(page, { args, check }) {
         centerError:Math.abs(l.x+l.width/2-t.x-t.width/2),
         textCenterError:Math.abs((text.left+text.right)/2-t.x-t.width/2),
         textFits:text.left>=l.x-1 && text.right<=l.x+l.width+1 && text.top>=l.y-1 && text.bottom<=l.y+l.height+1,
-        markClear:mark.visibility==='hidden' || text.left>=t.x+reserved-1,
-        markVisible:mark.visibility==='visible',
-        native:target.matches('a[href]') && new URL(target.href).searchParams.getAll('tag').length===1 && !target.hasAttribute('role'),
+        // #738: the check is generated only on a chosen chip (no reserved empty slot).
+        markClear:!['none','normal'].includes(mark.content) ? text.left>=t.x+reserved-1 : true,
+        markVisible:!['none','normal'].includes(mark.content) && mark.visibility==='visible',
+        // #738: a root keeps the chosen form, so a link may carry the form plus one theme.
+        native:target.matches('a[href]') && [1,2].includes(new URL(target.href).searchParams.getAll('tag').length) && !target.hasAttribute('role'),
         inside:l.x>=t.x && l.x+l.width<=t.x+t.width+1};
     });
     const probe=document.createElement('span');
@@ -43,15 +45,14 @@ export async function discoveryChipGeometry(page, { args, check }) {
       overflow:document.documentElement.scrollWidth-document.documentElement.clientWidth,
       formOverflow:form.scrollWidth-form.clientWidth,selected:chips.filter(c=>c.checked).length};
   })()`);
-  const unchanged = (a,b) => a.chips.every((chip,i)=>['target','label'].every(key=>
-    ['x','y','width','height'].every(axis=>Math.abs(chip[key][axis]-b.chips[i][key][axis])<=1)));
   const geometry = (m,scene) => {
     console.log('  ..  #260/#406 measurements '+scene+' '+JSON.stringify(m));
-    check(m.chips.length>=6 && m.chips.every(c=>c.radius==='12px' && (!c.checked || (c.bg===m.primary.bg && c.color===m.primary.color)) &&
-      c.centerError<=1 && c.textCenterError<=1 && c.target.width>=48 && c.target.height>=48 &&
+    // #738 r1 proposal: pill chips; an unchosen label is centred, a chosen one moves aside for its check.
+    check(m.chips.length>=6 && m.chips.every(c=>parseFloat(c.radius)>=c.target.height/2 && (!c.checked || (c.bg===m.primary.bg && c.color===m.primary.color)) &&
+      (c.checked || (c.centerError<=1 && c.textCenterError<=1)) && c.target.width>=48 && c.target.height>=48 &&
       c.textFits && c.markClear && c.inside && c.native && c.markVisible===c.checked) &&
       m.actions.length===0 &&
-      !m.overlap && m.overflow<=1 && m.formOverflow<=1, '#260/#406 text-width bo-12 primary chips, no extra submit actions, >=48px nonoverlapping targets and reflow '+scene);
+      !m.overlap && m.overflow<=1 && m.formOverflow<=1, '#260/#406/#738 text-width pill primary chips, no extra submit actions, >=48px nonoverlapping targets and reflow '+scene);
   };
   for (const [width,height] of [[1440,900],[320,900],[390,844],[800,1112]]) {
     for (const theme of ['light','dark']) for (const scale of [100,200]) {
@@ -92,8 +93,16 @@ export async function discoveryChipGeometry(page, { args, check }) {
       await page.click('#open-tag-filters');
       await settle();
       const one=await inspect(form); geometry(one,scene+'/1');
-      check(one.selected===1 && one.chips[0].checked && unchanged(initial,one) && first!==url,
-        '#603 selected tag keeps its geometry after navigation '+scene);
+      // #738: a chosen chip grows by its check (wider, or a wrapped label at narrow/200%);
+      // every other chip keeps its size.
+      const sized = one.chips.every((chip,i)=>{
+        const before=initial.chips[i].target, after=chip.target;
+        return chip.checked
+          ? (after.width>before.width+1 || after.height>before.height+1) && after.width>=before.width-1 && after.height>=before.height-1
+          : Math.abs(after.width-before.width)<=1 && Math.abs(after.height-before.height)<=1;
+      });
+      check(one.selected===1 && one.chips[0].checked && sized && first!==url,
+        '#603/#738 selected tag only grows by its check after navigation '+scene);
       await page.capture('chip603-'+scene+'-1',{boundary:'real-FilterForm-native-link',scenario:'discovery-chip-geometry'});
       // Synthetic long Vietnamese strings exercise the same rendered label element/CSS.
       for (const normalization of ['NFC','NFD']) {
@@ -148,11 +157,14 @@ export async function discoveryChipGeometry(page, { args, check }) {
     await page.send('Emulation.setEmulatedMedia',{features:[{name:'forced-colors',value:forced?'active':'none'},{name:'prefers-reduced-motion',value:'reduce'}]});
     await page.eval(`document.querySelector('${form} a.vk-discovery-option').focus()`);
     await page.key('Tab'); await settle();
-    check(await page.eval(`(() => {const e=document.activeElement,s=getComputedStyle(e),selected=document.querySelector('${form} a[aria-current]');return e.matches('a.vk-discovery-option:focus-visible') && parseFloat(s.outlineWidth)>=2 && s.outlineStyle!=='none' && getComputedStyle(selected,'::before').visibility==='visible' && getComputedStyle(e,'::before').visibility===(e.hasAttribute('aria-current')?'visible':'hidden');})()`),
+    // #738: the ✓ is generated only on a chosen chip.
+    check(await page.eval(`(() => {const mark=x=>{const m=getComputedStyle(x,'::before');return !['none','normal'].includes(m.content) && m.visibility==='visible';};const e=document.activeElement,s=getComputedStyle(e),selected=document.querySelector('${form} a[aria-current]');return e.matches('a.vk-discovery-option:focus-visible') && parseFloat(s.outlineWidth)>=2 && s.outlineStyle!=='none' && mark(selected) && mark(e)===e.hasAttribute('aria-current');})()`),
       '#260 Tab/Space/focus and non-color selection cue under reduced motion / forced-colors='+forced);
     const ax=await page.send('Accessibility.getFullAXTree');
     const names=ax.nodes.filter(n=>!n.ignored && n.role?.value==='link').map(n=>n.name?.value);
-    const labels=await page.eval(`[...document.querySelectorAll('${form} .vk-discovery-option span')].map(e=>e.textContent)`);
+    // #738: besides chips the form may hold its one clear control (“Xóa lọc” / “Bỏ lọc <cha>”).
+    const labels=await page.eval(`[...document.querySelectorAll('${form} .vk-discovery-option span')].map(e=>e.textContent)
+      .concat([...document.querySelectorAll('${form} a:not(.vk-discovery-option)')].map(e=>e.textContent.trim()))`);
     // Same >=6 fixture floor as geometry; the page-wide AX names must equal this form's labels
     // exactly, so a missing, duplicated (e.g. hidden dock exposed) or "✓"-prefixed name fails.
     check(labels.length>=6 && names.length===labels.length && JSON.stringify(names.sort())===JSON.stringify(labels.sort()),
