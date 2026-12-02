@@ -16,6 +16,7 @@ pub fn PlainTooltip(
     #[prop(into)] text: Signal<String>,
     children: Children,
     #[prop(optional)] touch_disclosure: bool,
+    #[prop(optional)] click_disclosure: bool,
     #[prop(optional)] compact: bool,
     #[prop(optional)] prefer_above: bool,
     #[prop(optional)] fallback_enabled: bool,
@@ -62,7 +63,7 @@ pub fn PlainTooltip(
         // Pointer-only tooltips still close when the viewport moves.
         use web_sys::wasm_bindgen::JsCast;
         let outside = window_event_listener(leptos::ev::pointerdown, move |event| {
-            if touch_disclosure && touched.get_untracked() {
+            if (touch_disclosure || click_disclosure) && touched.get_untracked() {
                 let inside = event
                     .target()
                     .and_then(|target| target.dyn_into::<web_sys::Node>().ok())
@@ -114,7 +115,19 @@ pub fn PlainTooltip(
             }
             on:click=move |event: leptos::ev::MouseEvent| {
                 // IconButton cancels disabled/pending activations before they bubble here.
-                if !event.default_prevented() && fallback_enabled
+                if event.default_prevented() {
+                    return;
+                }
+                if click_disclosure {
+                    if touched.get_untracked() && !dismissed.get_untracked() {
+                        touched.set(false);
+                        dismissed.set(true);
+                    } else {
+                        touched.set(true);
+                        show();
+                    }
+                }
+                if fallback_enabled
                     && let (Some(state), Some(action)) = (fallback_state, fallback_action)
                 {
                     #[cfg(target_arch = "wasm32")]
@@ -245,6 +258,7 @@ pub fn TooltipIconButton(
     #[prop(optional, into)] pressed: Option<Signal<bool>>,
     #[prop(optional, into)] on_press: Option<Callback<()>>,
     #[prop(optional)] touch_disclosure: bool,
+    #[prop(optional)] click_disclosure: bool,
     #[prop(optional)] compact: bool,
     #[prop(optional)] prefer_above: bool,
     #[prop(optional)] fallback_dialog: bool,
@@ -270,7 +284,7 @@ pub fn TooltipIconButton(
     button.dialog_popup = fallback_dialog.then_some(Signal::derive(move || no_room.get()));
     button.controls = fallback_dialog.then_some(dialog_id.clone());
     view! {
-        <PlainTooltip id=tip_id.clone() text=Signal::stored(text) touch_disclosure=touch_disclosure compact=compact prefer_above=prefer_above
+        <PlainTooltip id=tip_id.clone() text=Signal::stored(text) touch_disclosure=touch_disclosure click_disclosure=click_disclosure compact=compact prefer_above=prefer_above
             fallback_enabled=fallback_dialog fallback_state=no_room fallback_action=move |()| {
                 if state.try_get_untracked().is_some_and(|current| current.is_enabled()) {
                     dialog_open.try_set(true);

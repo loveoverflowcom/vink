@@ -1,12 +1,16 @@
 //! Own profile commands and actor-free projections belong to Profile.
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::PublicWorkSummary;
 use super::catalog::PublicTag;
 use super::ports::StoreError;
-use crate::domain::profile::{ProfilePolicies, Visibility};
+use crate::domain::{
+    avatar,
+    profile::{ProfilePolicies, Visibility},
+};
 
 #[derive(Debug, Serialize)]
 pub struct OwnProfile {
@@ -18,6 +22,124 @@ pub struct OwnProfile {
     pub profile_version: i64,
     pub bio: Option<String>,
     pub policies: ProfilePolicies,
+    pub avatar_picker: AvatarPicker,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AvatarRef {
+    pub id: String,
+    pub url_128: String,
+    pub url_256: String,
+}
+
+impl AvatarRef {
+    pub(crate) fn resolve(id: Option<&str>) -> Option<Self> {
+        Self::from_preset(avatar::find(id?)?)
+    }
+
+    fn from_preset(preset: &avatar::Preset) -> Option<Self> {
+        Some(Self {
+            id: preset.id.clone(),
+            url_128: preset.url(128)?,
+            url_256: preset.url(256)?,
+        })
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct AvatarChoice {
+    #[serde(flatten)]
+    pub image: AvatarRef,
+    pub name: String,
+    pub accessible_name: String,
+    pub collection: String,
+    pub retired: bool,
+}
+
+impl AvatarChoice {
+    pub(crate) fn resolve(id: Option<&str>) -> Option<Self> {
+        Self::from_preset(avatar::find(id?)?)
+    }
+
+    fn from_preset(preset: &avatar::Preset) -> Option<Self> {
+        Some(Self {
+            image: AvatarRef::from_preset(preset)?,
+            name: preset.name.clone(),
+            accessible_name: preset.accessible_name.clone(),
+            collection: preset.collection.clone(),
+            retired: preset.retired,
+        })
+    }
+}
+
+pub(crate) fn avatar_choices() -> Vec<AvatarChoice> {
+    avatar::catalogue()
+        .iter()
+        .filter(|preset| preset.selectable)
+        .filter_map(AvatarChoice::from_preset)
+        .collect()
+}
+
+#[derive(Debug, Default, Serialize)]
+pub struct AvatarPicker {
+    pub current: Option<AvatarChoice>,
+    pub has_selection: bool,
+    pub legacy_notice: bool,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SaveAvatar {
+    pub principal_id: Uuid,
+    pub expected_version: i64,
+    pub command_id: Uuid,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub avatar_id: Option<String>,
+}
+
+impl SaveAvatar {
+    pub(crate) fn validate(&self, actor: Uuid) -> Result<[u8; 32], ProfileError> {
+        if self.principal_id != actor {
+            return Err(ProfileError::WrongOwner);
+        }
+        if self.command_id.is_nil() {
+            return Err(ProfileError::Invalid("command_id"));
+        }
+        if self.expected_version < 0 {
+            return Err(ProfileError::Invalid("expected_version"));
+        }
+        if self
+            .avatar_id
+            .as_deref()
+            .is_some_and(|id| !avatar::valid_id(id))
+        {
+            return Err(ProfileError::Invalid("avatar_id"));
+        }
+        let mut hash = Sha256::new();
+        hash.update(b"vink-profile-avatar-command-v1");
+        hash.update(self.command_id.as_bytes());
+        hash.update(self.expected_version.to_be_bytes());
+        if let Some(id) = &self.avatar_id {
+            hash.update(id.as_bytes());
+        }
+        Ok(hash.finalize().into())
+    }
+
+    pub(crate) fn require_selectable(&self) -> Result<(), ProfileError> {
+        if let Some(id) = &self.avatar_id
+            && !avatar::find(id).is_some_and(|preset| preset.selectable)
+        {
+            return Err(ProfileError::Invalid("avatar_id"));
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug, Serialize)]
+pub struct AvatarReceipt {
+    pub command_id: Uuid,
+    pub accepted_version: i64,
+    pub profile: OwnProfile,
 }
 
 #[derive(Debug, Deserialize)]
@@ -89,6 +211,7 @@ pub enum ProfileError {
     Invalid(&'static str),
     DisclosurePending,
     Stale(i64),
+    KeyReused,
 }
 
 impl From<StoreError> for ProfileError {
@@ -108,11 +231,22 @@ pub enum AuthorAttribution {
 
 impl AuthorAttribution {
     pub fn project(name: String, handle: Option<String>, retired: bool) -> Self {
+        Self::project_with_avatar(name, handle, retired, None)
+    }
+
+    pub(crate) fn project_with_avatar(
+        name: String,
+        handle: Option<String>,
+        retired: bool,
+        avatar_id: Option<&str>,
+    ) -> Self {
         if retired {
             return Self::Deleted;
         }
         match handle {
-            Some(handle) => Self::Linked(super::handle::AuthorRef::new(name, handle)),
+            Some(handle) => {
+                Self::Linked(super::handle::AuthorRef::new(name, handle).with_avatar(avatar_id))
+            }
             None => Self::Unavailable(name),
         }
     }

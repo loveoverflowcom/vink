@@ -43,8 +43,9 @@ pub(crate) fn RankingBoard(metric: &'static str, calendar: &'static str) -> impl
             </Show>
             <ol class="vk-rep-board__list" role="list" aria-label="Thứ hạng">
                 <For each=move || rows.get().into_iter().enumerate()
-                    key=|(_, row)| row.handle.clone() children=|(i, row)| {
+                    key=|(_, row)| (row.handle.clone(), row.avatar.clone()) children=|(i, row)| {
                         let author = Author {
+                            image: row.avatar.map_or_else(Default::default, |avatar| avatar.image(false)),
                             name: row.pen_name, key: Some(row.handle.clone()),
                             profile: Some(ProfileLink { href: format!("/@{}",row.handle), handle: row.handle }),
                             published_at: String::new(), neutral: false,

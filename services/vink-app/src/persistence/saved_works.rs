@@ -131,6 +131,7 @@ struct PageRow {
     form: Option<String>,
     display_name: Option<String>,
     handle: Option<String>,
+    avatar_id: Option<String>,
 }
 
 impl PageRow {
@@ -165,10 +166,11 @@ impl PageRow {
                 saved_at,
                 title: self.title.ok_or_else(invalid_row)?,
                 form: self.form,
-                author: AuthorAttribution::project(
+                author: AuthorAttribution::project_with_avatar(
                     self.display_name.ok_or_else(invalid_row)?,
                     self.handle,
                     false,
+                    self.avatar_id.as_deref(),
                 ),
             },
             SavedRow::Hidden { work, generation } => ListItem::Hidden {

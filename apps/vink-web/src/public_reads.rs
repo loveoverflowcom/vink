@@ -1494,6 +1494,7 @@ mod tests {
             unreachable!()
         };
         let author = PublicAuthorRef {
+            avatar: None,
             pen_name: "Tên tác giả".into(),
             handle: "ten".into(),
             href: "/@ten".into(),
@@ -1534,6 +1535,7 @@ mod tests {
             unreachable!()
         };
         list.works[0].author = Some(AuthorProjection::Linked(PublicAuthorRef {
+            avatar: None,
             pen_name: "Tên tác giả".into(),
             handle: "ten".into(),
             href: "/@ten".into(),
@@ -1560,6 +1562,7 @@ mod tests {
             unreachable!()
         };
         publication.author = Some(AuthorProjection::Linked(PublicAuthorRef {
+            avatar: None,
             pen_name: "Bút danh trước đó".into(),
             handle: "ten-cu".into(),
             href: "/@ten-cu".into(),

@@ -15,5 +15,6 @@
     "followers_count": "everyone",
     "following_list": "self",
     "following_count": "self"
-  }
+  },
+  "avatar_picker": {"current": null, "has_selection": false, "legacy_notice": false}
 }

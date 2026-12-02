@@ -47,7 +47,7 @@ impl Driver {
         slot.set(Some(d.clone()));
         d
     }
-    fn live(&self) -> bool {
+    pub(super) fn live(&self) -> bool {
         self.session
             .profile_scope
             .try_get_untracked()
@@ -92,7 +92,7 @@ impl Driver {
                     {
                         return None;
                     }
-                    if e.flight.is_some() {
+                    if e.flight.is_some() || e.avatar_writing {
                         // A remote broadcast can arrive between a durable local write and its ACK.
                         e.refresh_due = true;
                         return None;
@@ -107,6 +107,19 @@ impl Driver {
             }
             d.refresh_if_due();
         });
+    }
+
+    pub(super) fn finish_avatar(&self, stored: Option<OwnProfile>) {
+        if !self.live() {
+            return;
+        }
+        self.state.update(|editor| {
+            editor.avatar_writing = false;
+            if let Some(stored) = stored {
+                editor.observe(stored);
+            }
+        });
+        self.pump();
     }
 
     pub fn pump(&self) {
@@ -241,6 +254,21 @@ impl Form {
     pub fn change(self, f: impl FnOnce(&mut Editor)) {
         self.0.with_value(|d| d.state.update(f))
     }
+    pub fn begin_avatar(self) -> Option<Driver> {
+        let driver = self.0.try_get_value()?;
+        if !driver.live() {
+            return None;
+        }
+        driver.state.try_update(|editor| {
+            if editor.avatar_writing || editor.flight.is_some() {
+                return None;
+            }
+            editor.avatar_writing = true;
+            Some(())
+        })??;
+        Some(driver)
+    }
+
     pub fn commit(self, field: Field) {
         self.change(|e| e.commit(field));
         self.pump()

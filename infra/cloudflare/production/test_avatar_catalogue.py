@@ -188,6 +188,35 @@ class Catalogue(unittest.TestCase):
             avatars.stage(active, self.root, output, retained)
             self.assert_http(output, previous | current)
 
+    def test_product_pages_keeps_per_file_urls_on_forward_and_rollback(self):
+        sites = []
+        expected = []
+        for revision, rows in (("a" * 40, self.old), ("b" * 40, self.new)):
+            site = self.root / revision
+            package = site / "_v" / revision / "pkg"
+            for name in artifacts.REQUIRED:
+                path = package / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b"fixture")
+            dest = package / "avatars"
+            dest.mkdir()
+            edition = self.load(rows)
+            for row in edition[1].values():
+                for variant in row["variants"]:
+                    name = variant["file"]
+                    (dest / name).write_bytes((self.root / name).read_bytes())
+            (site / "index.html").write_text(f'<script src="/_v/{revision}/pkg/vink.js"></script>')
+            sites.append(site)
+            expected.append(dict(avatars.assets(edition, self.root)))
+
+        unchanged = set(expected[0]) & set(expected[1])
+        self.assertEqual(len(unchanged), 5)
+        for i, site in enumerate(sites):
+            output = self.root / f"product-{i}"
+            artifacts.stage_spa(site, [sites[1 - i]], output)
+            self.assertEqual((output / "index.html").read_bytes(), (site / "index.html").read_bytes())
+            self.assert_http(output, expected[0] | expected[1])
+
     def test_production_inventory_still_excludes_avatar_preview(self):
         pkg = self.root / "pkg"
         (pkg / "avatars").mkdir(parents=True)

@@ -117,9 +117,9 @@ pub(super) async fn public_relationships_summary(
 pub(super) async fn require_active_actor_read(
     conn: &mut PgConnection,
     actor: PrincipalId,
-) -> Result<(String, String), FollowError> {
-    let row: Option<(String, Option<String>, bool)> = sqlx::query_as(
-        "SELECT p.display_name, s.current_handle,
+) -> Result<(String, String, Option<String>), FollowError> {
+    let row: Option<(String, Option<String>, Option<String>, bool)> = sqlx::query_as(
+        "SELECT p.display_name, s.current_handle, s.avatar_id,
                 EXISTS (SELECT 1 FROM principal_suspensions ps
                          WHERE ps.principal_id = p.id AND ps.lifted_at IS NULL) AS suspended
            FROM principals p
@@ -130,7 +130,7 @@ pub(super) async fn require_active_actor_read(
     .fetch_optional(&mut *conn)
     .await
     .map_err(classify)?;
-    let Some((pen_name, current_handle, suspended)) = row else {
+    let Some((pen_name, current_handle, avatar_id, suspended)) = row else {
         return Err(StoreError::UnknownPrincipal.into());
     };
     if suspended {
@@ -139,7 +139,7 @@ pub(super) async fn require_active_actor_read(
     let Some(handle) = current_handle else {
         return Err(FollowError::ActorUnavailable);
     };
-    Ok((pen_name, handle))
+    Ok((pen_name, handle, avatar_id))
 }
 
 async fn lock_follow_row(
@@ -245,6 +245,7 @@ async fn write_receipt(
 struct PersonRow {
     display_name: String,
     handle: String,
+    avatar_id: Option<String>,
     cursor_key: Uuid,
 }
 
@@ -252,6 +253,7 @@ struct PersonRow {
 struct OwnPersonRow {
     display_name: String,
     handle: String,
+    avatar_id: Option<String>,
     cursor_key: Uuid,
     mutual: bool,
 }
@@ -299,7 +301,7 @@ async fn fetch_public_page(
 ) -> Result<Vec<PersonRow>, StoreError> {
     let sql = match (direction, after.is_some()) {
         (FollowDirection::Followers, false) => {
-            "SELECT p.display_name, ap.current_handle AS handle, f.cursor_key
+            "SELECT p.display_name, ap.current_handle AS handle, ap.avatar_id, f.cursor_key
                FROM author_follows f
                JOIN author_profiles ap ON ap.principal_id = f.follower_id
                JOIN principals p ON p.id = ap.principal_id
@@ -310,7 +312,7 @@ async fn fetch_public_page(
               LIMIT $2"
         }
         (FollowDirection::Followers, true) => {
-            "SELECT p.display_name, ap.current_handle AS handle, f.cursor_key
+            "SELECT p.display_name, ap.current_handle AS handle, ap.avatar_id, f.cursor_key
                FROM author_follows f
                JOIN author_profiles ap ON ap.principal_id = f.follower_id
                JOIN principals p ON p.id = ap.principal_id
@@ -323,7 +325,7 @@ async fn fetch_public_page(
               LIMIT $4"
         }
         (FollowDirection::Following, false) => {
-            "SELECT p.display_name, ap.current_handle AS handle, f.cursor_key
+            "SELECT p.display_name, ap.current_handle AS handle, ap.avatar_id, f.cursor_key
                FROM author_follows f
                JOIN author_profiles ap ON ap.principal_id = f.followee_id
                JOIN principals p ON p.id = ap.principal_id
@@ -334,7 +336,7 @@ async fn fetch_public_page(
               LIMIT $2"
         }
         (FollowDirection::Following, true) => {
-            "SELECT p.display_name, ap.current_handle AS handle, f.cursor_key
+            "SELECT p.display_name, ap.current_handle AS handle, ap.avatar_id, f.cursor_key
                FROM author_follows f
                JOIN author_profiles ap ON ap.principal_id = f.followee_id
                JOIN principals p ON p.id = ap.principal_id
@@ -375,7 +377,7 @@ async fn fetch_own_page(
 ) -> Result<Vec<OwnPersonRow>, StoreError> {
     let sql = match (direction, after.is_some()) {
         (FollowDirection::Followers, false) => {
-            "SELECT p.display_name, ap.current_handle AS handle, f.cursor_key,
+            "SELECT p.display_name, ap.current_handle AS handle, ap.avatar_id, f.cursor_key,
                     EXISTS (SELECT 1 FROM author_follows rev
                              WHERE rev.follower_id = $1
                                AND rev.followee_id = f.follower_id
@@ -390,7 +392,7 @@ async fn fetch_own_page(
               LIMIT $2"
         }
         (FollowDirection::Followers, true) => {
-            "SELECT p.display_name, ap.current_handle AS handle, f.cursor_key,
+            "SELECT p.display_name, ap.current_handle AS handle, ap.avatar_id, f.cursor_key,
                     EXISTS (SELECT 1 FROM author_follows rev
                              WHERE rev.follower_id = $1
                                AND rev.followee_id = f.follower_id
@@ -407,7 +409,7 @@ async fn fetch_own_page(
               LIMIT $4"
         }
         (FollowDirection::Following, false) => {
-            "SELECT p.display_name, ap.current_handle AS handle, f.cursor_key,
+            "SELECT p.display_name, ap.current_handle AS handle, ap.avatar_id, f.cursor_key,
                     EXISTS (SELECT 1 FROM author_follows rev
                              WHERE rev.follower_id = f.followee_id
                                AND rev.followee_id = $1
@@ -422,7 +424,7 @@ async fn fetch_own_page(
               LIMIT $2"
         }
         (FollowDirection::Following, true) => {
-            "SELECT p.display_name, ap.current_handle AS handle, f.cursor_key,
+            "SELECT p.display_name, ap.current_handle AS handle, ap.avatar_id, f.cursor_key,
                     EXISTS (SELECT 1 FROM author_follows rev
                              WHERE rev.follower_id = f.followee_id
                                AND rev.followee_id = $1
@@ -1072,9 +1074,10 @@ impl PgStore {
             pen_name: String,
             current_handle: Option<String>,
             policies: Json<ProfilePolicies>,
+            avatar_id: Option<String>,
         }
         let target: Option<TargetRow> = sqlx::query_as(
-            "SELECT s.principal_id, p.display_name AS pen_name, s.current_handle, s.policies
+            "SELECT s.principal_id, p.display_name AS pen_name, s.current_handle, s.policies, s.avatar_id
                FROM author_handle_names n
                JOIN author_profiles s USING (principal_id)
                JOIN principals p ON p.id = s.principal_id
@@ -1106,7 +1109,8 @@ impl PgStore {
         }
 
         let target_id = PrincipalId::from_uuid(target.principal_id);
-        let author = AuthorRef::new(target.pen_name, current_handle);
+        let author = AuthorRef::new(target.pen_name, current_handle)
+            .with_avatar(target.avatar_id.as_deref());
         let scope = FollowCursorScope::public(target_id, direction);
         let after = match cursor?.as_deref() {
             None | Some("") => None,
@@ -1158,7 +1162,10 @@ impl PgStore {
             count,
             people: rows
                 .into_iter()
-                .map(|row| AuthorRef::new(row.display_name, row.handle))
+                .map(|row| {
+                    AuthorRef::new(row.display_name, row.handle)
+                        .with_avatar(row.avatar_id.as_deref())
+                })
                 .collect(),
             next_cursor: next.map(|cursor| cursor.encode()),
         })
@@ -1173,8 +1180,8 @@ impl PgStore {
     ) -> Result<OwnRelationshipList, FollowError> {
         ready(self.pool()).await?;
         let mut tx = read_snapshot(self.pool()).await?;
-        let (pen_name, handle) = require_active_actor_read(&mut tx, actor).await?;
-        let author = AuthorRef::new(pen_name, handle);
+        let (pen_name, handle, avatar_id) = require_active_actor_read(&mut tx, actor).await?;
+        let author = AuthorRef::new(pen_name, handle).with_avatar(avatar_id.as_deref());
         let scope = FollowCursorScope::own(actor, direction, session_scope);
         let after = match cursor {
             None | Some("") => None,
@@ -1213,7 +1220,8 @@ impl PgStore {
             people: rows
                 .into_iter()
                 .map(|row| OwnRelationshipPerson {
-                    author: AuthorRef::new(row.display_name, row.handle),
+                    author: AuthorRef::new(row.display_name, row.handle)
+                        .with_avatar(row.avatar_id.as_deref()),
                     mutual: row.mutual,
                 })
                 .collect(),

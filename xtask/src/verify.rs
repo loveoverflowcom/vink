@@ -63,7 +63,7 @@ impl StaticScope {
             Self::Docs => "documentation checks (skills, decisions, links)",
             Self::Tokens => "ui tokens: source valid, generated CSS/Rust/Kotlin match",
             Self::Assets => {
-                "assets: empty artwork derivatives and expression manifest/hash/Unicode/drift"
+                "assets: empty artwork, avatar WebP and expression manifest/hash/Unicode/drift"
             }
             Self::Visual => {
                 "visual evidence oracles: manifest, PNG, overflow, AX, modal unit tests"
@@ -83,7 +83,9 @@ impl StaticScope {
         match self {
             Self::Docs => "xtask checks::docs",
             Self::Tokens => "xtask ui_tokens::run(check=true)",
-            Self::Assets => "xtask build::check_empty_artwork and expressions::check",
+            Self::Assets => {
+                "xtask build::check_empty_artwork, build::avatar_files and expressions::check"
+            }
             Self::Visual => "node --test apps/vink-web/e2e/visual-evidence.test.mjs",
             Self::Perf => "node --test apps/vink-web/e2e/web-perf-baseline.test.mjs",
             Self::Fmt => "cargo fmt --all -- --check",
@@ -97,9 +99,9 @@ impl StaticScope {
         report.step(self.label(), || match self {
             Self::Docs => checks::docs(&root),
             Self::Tokens => ui_tokens::run(&root, true),
-            Self::Assets => {
-                crate::build::check_empty_artwork(&root).and_then(|()| expressions::check(&root))
-            }
+            Self::Assets => crate::build::check_empty_artwork(&root)
+                .and_then(|()| crate::build::avatar_files(&root))
+                .and_then(|_| expressions::check(&root)),
             Self::Visual => web::visual_evidence_unit_tests(&root),
             Self::Perf => web::web_perf_analyzer_unit_tests(&root),
             Self::Fmt => process::run(cargo(&root).args(["fmt", "--all", "--", "--check"]), "fmt"),

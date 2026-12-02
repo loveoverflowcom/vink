@@ -174,6 +174,8 @@ pub struct CurrentAccount {
     principal_id: String,
     display_name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    avatar: Option<crate::application::profile::AvatarRef>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     notification_scope: Option<String>,
 }
 
@@ -711,9 +713,10 @@ async fn account(
     parts: &Parts,
     principal: PrincipalId,
 ) -> Result<CurrentAccount, ApiError> {
-    let display_name = state
+    let (display_name, avatar) = state
         .vink
-        .principal_display_name(principal)
+        .store()
+        .account_identity(principal)
         .await
         .map_err(|_| ApiError::DependencyUnavailable)?;
     let notification_scope = presented_credential(parts).map(|credential| {
@@ -724,6 +727,7 @@ async fn account(
     Ok(CurrentAccount {
         principal_id: principal.to_string(),
         display_name,
+        avatar,
         notification_scope,
     })
 }

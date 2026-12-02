@@ -52,6 +52,7 @@ const RECOVERY_FENCE_MIGRATION: i64 = 20261216000000;
 const TAXONOMY_V2_MIGRATION: i64 = 20261217000000;
 const WORK_APPEAL_AUTHOR_REASON_MIGRATION: i64 = 20261218000000;
 const TAXONOMY_SHADOW_MIGRATION: i64 = 20261219000000;
+const PROFILE_AVATAR_MIGRATION: i64 = 20261220000000;
 const COMMENT_FORMAT_MIGRATION: i64 = 20261206000000;
 const ORIGIN: &str = "http://127.0.0.1:3000";
 
@@ -113,6 +114,8 @@ mod outbox;
 mod post_review;
 #[path = "postgres/principal.rs"]
 mod principal;
+#[path = "postgres/profile_avatar.rs"]
+mod profile_avatar;
 #[path = "postgres/profile_works.rs"]
 mod profile_works;
 #[path = "postgres/publication.rs"]

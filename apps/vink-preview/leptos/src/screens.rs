@@ -14,6 +14,7 @@ Cho người về thấy ngõ.";
 
 fn author(long: bool) -> Author {
     Author {
+        image: Default::default(),
         name: if long {
             fixture::COMBINING
         } else {
@@ -29,6 +30,7 @@ fn author(long: bool) -> Author {
 
 fn discussion_sample(anchor: bool) -> DiscussionThreadFacts {
     let author = Author {
+        image: Default::default(),
         name: "[Mẫu] Lan Anh".into(),
         key: None,
         profile: None,

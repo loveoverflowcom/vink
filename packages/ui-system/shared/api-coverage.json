@@ -167,6 +167,12 @@
     {
       "renderer": "leptos",
       "source": "packages/ui-system/leptos/src/field.rs",
+      "symbol": "RadioTile",
+      "entry": "field.radio"
+    },
+    {
+      "renderer": "leptos",
+      "source": "packages/ui-system/leptos/src/field.rs",
       "symbol": "Select",
       "entry": "field.select"
     },

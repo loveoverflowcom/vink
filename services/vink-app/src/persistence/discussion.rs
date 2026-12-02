@@ -331,6 +331,7 @@ struct ItemRow {
     display_name: String,
     handle: Option<String>,
     retired: bool,
+    avatar_id: Option<String>,
     body_format: String,
     body: Option<String>,
     review: String,
@@ -396,10 +397,11 @@ impl ItemRow {
             view: seen,
             author: AuthorName {
                 id: PrincipalId::from_uuid(self.author_id),
-                attribution: AuthorAttribution::project(
+                attribution: AuthorAttribution::project_with_avatar(
                     self.display_name.clone(),
                     self.handle.clone(),
                     self.retired,
+                    self.avatar_id.as_deref(),
                 ),
             },
             body_format: stored_format(&self.body_format)?,
@@ -429,7 +431,7 @@ impl ItemRow {
 }
 
 /// Columns shared by root and reply reads. `$viewer` is the reading principal or NULL.
-const ITEM_COLUMNS: &str = "c.root_id, c.id, c.author_id, a.display_name, a.handle, a.retired, c.body, c.body_format, c.review, \
+const ITEM_COLUMNS: &str = "c.root_id, c.id, c.author_id, a.display_name, a.handle, a.retired, a.avatar_id, c.body, c.body_format, c.review, \
      c.removal, c.moderation_version, c.created_at, c.reply_to_id, c.replied_to_reply, \
      (SELECT d.reason FROM comment_moderation_decisions d WHERE d.comment_id = c.id \
        ORDER BY d.version DESC LIMIT 1) AS last_reason";

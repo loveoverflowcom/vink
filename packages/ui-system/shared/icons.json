@@ -136,6 +136,13 @@
       "use": "Ghi chú, gợi ý",
       "path": "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"
     },
+    "info-outline": {
+      "upstream": "src/action/info/materialiconsoutlined/24px.svg",
+      "frame": "M0 0h24v24H0V0z",
+      "sha256": "196cbf2420d05da17413907eb7ba67d66a799feb9e04fe60053394cf15af5225",
+      "use": "Giải thích bổ sung",
+      "path": "M11 7h2v2h-2zm0 4h2v6h-2zm1-9C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z"
+    },
     "key": {
       "upstream": "src/communication/key/materialicons/24px.svg",
       "sha256": "d51e2d789f77a78b33a3fa1dacb46166ba71b0b1941be638f7f907f41682a8cf",

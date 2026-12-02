@@ -4,18 +4,24 @@ use axum::{
     extract::{DefaultBodyLimit, Path, Query, State, rejection::JsonRejection},
     http::{HeaderMap, HeaderValue, header},
     response::{IntoResponse, Response},
-    routing::get,
+    routing::{get, put},
 };
 use serde::Deserialize;
 use tower_http::set_header::SetResponseHeaderLayer;
+use uuid::Uuid;
 
 use super::{Actor, ApiError, AppState, conditional};
 use crate::application::handle::Resolution;
-use crate::application::profile::{OwnProfile, ProfileError, SaveProfile};
+use crate::application::profile::{
+    AvatarChoice, AvatarReceipt, OwnProfile, ProfileError, SaveAvatar, SaveProfile, avatar_choices,
+};
 
 pub(super) fn routes() -> Router<AppState> {
     Router::new()
         .route("/me/profile", get(own).put(save))
+        .route("/me/profile/avatar", put(write_avatar))
+        .route("/me/profile/avatar/catalogue", get(catalogue))
+        .route("/me/profile/avatar/receipts/{command_id}", get(receipt))
         .route("/authors/{name}", get(resolve))
         .layer(DefaultBodyLimit::max(8192))
         .layer(SetResponseHeaderLayer::if_not_present(
@@ -39,6 +45,7 @@ impl From<ProfileError> for ApiError {
                 message: "profile disclosure requires a supported confirmation".into(),
             },
             ProfileError::Stale(current_version) => Self::VersionConflict { current_version },
+            ProfileError::KeyReused => Self::KeyReused,
         }
     }
 }
@@ -62,6 +69,35 @@ async fn save(
     let actor = actor.ok_or(ApiError::Unauthenticated)?;
     let command = super::api::json_body(body)?;
     Ok(Json(s.vink.store().save_profile(actor, command).await?))
+}
+
+async fn catalogue(Actor(actor): Actor) -> Result<Json<Vec<AvatarChoice>>, ApiError> {
+    actor.ok_or(ApiError::Unauthenticated)?;
+    Ok(Json(avatar_choices()))
+}
+
+async fn write_avatar(
+    State(s): State<AppState>,
+    Actor(actor): Actor,
+    body: Result<Json<SaveAvatar>, JsonRejection>,
+) -> Result<Json<AvatarReceipt>, ApiError> {
+    let actor = actor.ok_or(ApiError::Unauthenticated)?;
+    let command = super::api::json_body(body)?;
+    Ok(Json(s.vink.store().save_avatar(actor, command).await?))
+}
+
+async fn receipt(
+    State(s): State<AppState>,
+    Actor(actor): Actor,
+    Path(command_id): Path<Uuid>,
+) -> Result<Json<AvatarReceipt>, ApiError> {
+    let actor = actor.ok_or(ApiError::Unauthenticated)?;
+    Ok(Json(
+        s.vink
+            .store()
+            .load_avatar_receipt(actor, command_id)
+            .await?,
+    ))
 }
 
 #[derive(Deserialize)]

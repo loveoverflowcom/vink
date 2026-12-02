@@ -285,7 +285,9 @@ pub(super) async fn clear_current_handle(
     owner: PrincipalId,
 ) -> Result<bool, StoreError> {
     let changed = sqlx::query(
-        "UPDATE author_profiles SET current_handle = NULL, version = version + 1
+        "UPDATE author_profiles SET current_handle = NULL, version = version + 1,
+                    avatar_id = NULL, avatar_notice_acknowledged = false,
+                    avatar_command_id = NULL, avatar_command_digest = NULL, avatar_accepted_version = NULL
           WHERE principal_id = $1 AND current_handle IS NOT NULL",
     )
     .bind(owner.as_uuid())

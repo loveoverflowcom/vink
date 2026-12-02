@@ -318,8 +318,8 @@ fn row_facts(item: &Item) -> Option<NotificationRowFacts> {
             .iter()
             .map(|actor| Person {
                 key: actor.handle().map(str::to_owned),
-                name: Some(actor.label().into()),
-                ..Person::default()
+                name: actor.handle().map(|_| actor.label().into()),
+                image: actor.image(),
             })
             .collect(),
         glyph,

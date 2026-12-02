@@ -73,9 +73,9 @@ fn display(score: i64) -> Result<i64, ReadError> {
 }
 
 pub const ENTRIES_SQL: &str =
-    "SELECT visible.current_handle,visible.display_name,e.score,e.rating_micros FROM reputation_board_entries e
-    CROSS JOIN LATERAL (SELECT v.current_handle,p.display_name FROM reputation_visible_handles v
-        JOIN principals p ON p.id=v.principal_id
+    "SELECT visible.current_handle,visible.display_name,visible.avatar_id,e.score,e.rating_micros FROM reputation_board_entries e
+    CROSS JOIN LATERAL (SELECT v.current_handle,p.display_name,p.avatar_id FROM reputation_visible_handles v
+        JOIN public_author_attribution p ON p.id=v.principal_id
         WHERE v.principal_id=e.principal_id LIMIT 1) visible
     WHERE e.calendar=$1 AND e.period=$2 AND e.board=$3 AND e.generation=$4
     ORDER BY e.rank LIMIT $5";
@@ -225,20 +225,21 @@ impl PgStore {
                 .filter(|&n| n > 0 && n < BOARD_SIZE)
                 .ok_or(ReadError::StaleCursor)?,
         };
-        let rows: Vec<(String, String, i64, Option<i64>)> = sqlx::query_as(ENTRIES_SQL)
-            .bind(cal)
-            .bind(period)
-            .bind(name)
-            .bind(g.generation)
-            .bind(BOARD_SIZE as i64)
-            .fetch_all(&mut *tx)
-            .await
-            .map_err(classify)?;
+        let rows: Vec<(String, String, Option<String>, i64, Option<i64>)> =
+            sqlx::query_as(ENTRIES_SQL)
+                .bind(cal)
+                .bind(period)
+                .bind(name)
+                .bind(g.generation)
+                .bind(BOARD_SIZE as i64)
+                .fetch_all(&mut *tx)
+                .await
+                .map_err(classify)?;
         if rows.len() != BOARD_SIZE.min(g.candidates as usize) {
             return Err(ReadError::Incomplete);
         }
         // Qualify the whole visible cut before serving even the first page of a legacy snapshot.
-        if board == Board::Growth && !g.closed && rows.iter().any(|row| row.3.is_none()) {
+        if board == Board::Growth && !g.closed && rows.iter().any(|row| row.4.is_none()) {
             return Err(ReadError::Unavailable);
         }
         if start != 0 && start >= rows.len() {
@@ -250,7 +251,7 @@ impl PgStore {
             .into_iter()
             .skip(start)
             .take(limit)
-            .map(|(handle, pen_name, raw, rating)| {
+            .map(|(handle, pen_name, avatar_id, raw, rating)| {
                 let value = match board {
                     Board::Rating => BoardValue::Rating {
                         score: display(raw)?,
@@ -263,6 +264,7 @@ impl PgStore {
                 Ok(Entry {
                     handle,
                     pen_name,
+                    avatar: crate::application::profile::AvatarRef::resolve(avatar_id.as_deref()),
                     value,
                 })
             })

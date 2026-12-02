@@ -214,7 +214,7 @@ pub fn initials(display_name: Option<&str>) -> String {
 #[component]
 pub(crate) fn AccountAvatar(#[prop(optional)] navigation: bool) -> impl IntoView {
     // Account data stays out of SSR and browser storage; the tab's session owner supplies it.
-    let standing = crate::account::Session::current().standing;
+    let session = crate::account::Session::current();
     let size = if navigation {
         vink_ui::AvatarSize::Small
     } else {
@@ -223,11 +223,15 @@ pub(crate) fn AccountAvatar(#[prop(optional)] navigation: bool) -> impl IntoView
     view! {
         <span class=if navigation { "vk-ui-icon vk-nav-account-avatar" } else { "vk-account-avatar" } aria-hidden="true">
             {move || {
-                let (name, key) = match standing.get() {
-                    crate::session::Standing::Active(profile) => (profile.display_name, profile.principal_id),
+                let (name, key, image) = match session.standing.get() {
+                    crate::session::Standing::Active(profile) if session.profile_scope.get().is_some() => {
+                        let image = profile.avatar.map_or_else(Default::default, |ref_| ref_.image(false));
+                        (profile.display_name, profile.principal_id, image)
+                    }
                     _ => Default::default(),
                 };
-                view! { <vink_ui::Avatar name identity_key=key size=size kind=vink_ui::AvatarKind::Account decorative=true fallback_text="—" /> }
+                view! { <vink_ui::Avatar name identity_key=key size=size kind=vink_ui::AvatarKind::Account
+                    image=Signal::stored(image) decorative=true fallback_text="—" /> }
             }}
         </span>
     }

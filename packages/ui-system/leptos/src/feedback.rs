@@ -661,6 +661,9 @@ pub fn Dialog(
     open_with_pointer: Option<Signal<Option<bool>>>,
     #[prop(optional)] kind: DialogKind,
     #[prop(optional)] dismiss: DismissPolicy,
+    /// A pending action can temporarily hold all implicit dismiss gestures.
+    #[prop(optional, into)]
+    block_dismiss: Signal<bool>,
     #[prop(into)] on_dismiss: Callback<DismissReason>,
     #[prop(optional, into)] actions: ViewFn,
     #[prop(optional, into)] secondary_actions: Option<ViewFn>,
@@ -713,7 +716,7 @@ pub fn Dialog(
     let cancel = move |ev: leptos::ev::Event| {
         // Escape: never let the browser close a controlled dialog by itself.
         ev.prevent_default();
-        if dismiss.allows(DismissReason::Escape) {
+        if !block_dismiss.get_untracked() && dismiss.allows(DismissReason::Escape) {
             on_dismiss.run(DismissReason::Escape);
         }
     };
@@ -726,7 +729,7 @@ pub fn Dialog(
                 use leptos::wasm_bindgen::JsCast;
                 target.dyn_ref::<leptos::web_sys::Element>() == Some(el.as_ref())
             });
-        if on_backdrop && dismiss.allows(DismissReason::Outside) {
+        if on_backdrop && !block_dismiss.get_untracked() && dismiss.allows(DismissReason::Outside) {
             on_dismiss.run(DismissReason::Outside);
         }
     };
@@ -741,7 +744,7 @@ pub fn Dialog(
         if !open.get_untracked() {
             return;
         }
-        if dismiss.allows(DismissReason::Escape) {
+        if !block_dismiss.get_untracked() && dismiss.allows(DismissReason::Escape) {
             on_dismiss.run(DismissReason::Escape);
         } else if let Some(el) = node.get_untracked()
             && el.show_modal().is_ok()

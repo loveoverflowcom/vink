@@ -3,6 +3,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { authorFixtureSql } from './author-fixtures.mjs';
 import { fill, q } from './auth-smoke.mjs';
+import { avatarPicker, holdAvatarAccountSwitch } from './avatar-picker-smoke.mjs';
 
 const API = '/api/v1/me/profile';
 const EDIT = '/toi/chinh-ho-so';
@@ -311,10 +312,9 @@ async function inlineCommits(page, {check, holdAnswer, a, bio}) {
 
 }
 
-async function lateProfileWrites(page, staleTab, readTab, {base, check, holdAnswer, switchActor, b, bio}) {
-  // Keep both original A answers across the same real sign-out/sign-in cycle.
-  // One tab holds the initial GET. The editing tab holds its PUT first in the
-  // transport, then between receipt of its actual body and delivery to WASM.
+async function lateProfileWrites(page, staleTab, readTab, {base, check, holdAnswer, openPage, switchActor, b, bio}) {
+  // Hold the profile GET, profile PUT and avatar PUT across one sign-in cycle.
+  // Gate the profile PUT first at transport, then before WASM receives its body.
   const lateOwn=await holdAnswer(readTab,'GET',API);
   await readTab.goto(base+EDIT);
   check(await lateOwn.held()===200,'hold A’s real own profile');
@@ -341,6 +341,8 @@ async function lateProfileWrites(page, staleTab, readTab, {base, check, holdAnsw
   check((await own(page)).bio==='Chờ trả kết quả','A write reached durable commit before sign-out');
   await fill(staleTab,BIO,'Lệnh xếp hàng của phiên cũ');
   await staleTab.key('Enter',2);
+  const avatar = await holdAvatarAccountSwitch(await openPage(), {base, check});
+  await page.send('Page.bringToFront');
   await switchActor('b');
   await staleTab.waitFor(`!${q(BIO)} || ${q(BIO)}.value===''`,'old private UI fenced while the transport ACK is paused');
   await readTab.waitFor(`${q(BIO)}?.value===''`,'B has its own profile with the old GET outstanding');
@@ -349,6 +351,7 @@ async function lateProfileWrites(page, staleTab, readTab, {base, check, holdAnsw
   await transport.finish(false,true);
   await staleTab.waitFor("window.profileAckGate.status===200",'real PUT body is still gated before application delivery');
   await staleTab.waitFor(`${q(BIO)}?.value==='' && !${q(BIO+'-feedback')}`,'B never adopts A’s draft or pending status');
+  await avatar.checkReplacement(b.principal_id);
   await switchActor('a');
   await readTab.waitFor(`${q(BIO)}?.value==='Chờ trả kết quả'`,'A returns with a new generation');
   await fill(readTab,BIO,'Nháp của phiên mới');
@@ -369,6 +372,8 @@ async function lateProfileWrites(page, staleTab, readTab, {base, check, holdAnsw
   await staleTab.key('Enter',4);
   await staleTab.waitFor(`${q(BIO+'-feedback')}?.textContent.includes('Đã lưu')`,'Cmd+Enter commits in the new A session');
   check(staleTab.errors.length===0,'session switches with a focused editor and pending writes leave no browser errors');
+  await avatar.restoreOriginal();
+  await page.send('Page.bringToFront');
 }
 
 export async function authorProfiles(page, other, {base, openPage, check, holdAnswer, switchActor, textContrast}) {
@@ -465,6 +470,7 @@ export async function authorProfiles(page, other, {base, openPage, check, holdAn
   const readerPath = '/tac-pham/' + ids.a;
   const context = await page.cdp.send('Target.createBrowserContext', {disposeOnDetach:false});
   const guest = await openPage(context.browserContextId);
+  await avatarPicker(page, {base, mode:'hydrate', check, openPage, guest, work:ids.a, comment:ids.root});
   await guest.goto(base + aPath);
   await guest.waitFor(q('.vk-author-bio'), 'guest receives the public Bio');
   check(await guest.eval(`${q('.vk-author-bio')}.textContent===${JSON.stringify(bio)}
@@ -633,7 +639,7 @@ export async function authorProfiles(page, other, {base, openPage, check, holdAn
   await staleTab.key('Enter',2);
   await staleTab.waitFor(`${q(BIO+'-feedback')}?.textContent.includes('Đã lưu') && ${q(BIO)}?.value===${JSON.stringify(bio)}`,
     'restore the shared fixture for the late-write and account-switch checks');
-  await lateProfileWrites(page, staleTab, viewing, {base, check, holdAnswer, switchActor, b, bio});
+  await lateProfileWrites(page, staleTab, viewing, {base, check, holdAnswer, openPage, switchActor, b, bio});
 
   const discovery = '/?q=rieng&tag=' + encodeURIComponent('tản-văn');
   await guest.goto(base + discovery);

@@ -195,15 +195,29 @@ Reader thay thế theo O-17 tiếp tục dùng nhãn đã lọc.
 
 ## Chuyển tiếp avatar preset #748
 
-Hợp đồng đích của [SOC-AVATAR-01](../../../../../docs/domains/social-graph/README.md#soc-avatar-01).
-Các route và fixture ở phần #292/#293 mô tả wire hiện hành. Baseline
-[`7b67df13`](https://github.com/loveoverflowcom/vink/commit/7b67df1330a9b21db5eb1bcc2d2facea3cfb890f)
-ở App chỉ lưu một khóa policy avatar. [Migration](../../../migrations/20261125000000_profile_fields.sql)
-buộc đối tượng JSONB có đúng tám khóa, `avatar` nhận `everyone` hoặc `self`. [App DTO](../../../src/application/profile.rs)
-và [Web DTO](../../../../../apps/vink-web/src/contract/profile.rs) đọc/ghi shape đầy đủ.
-[Writer CAS](../../../src/persistence/profile.rs) ghi cả đối tượng policies trong cùng giao dịch.
-Profile và attribution hiện chỉ chiếu danh tính/giá trị hiện có, không có cột ID ảnh,
-URL ảnh, bytes hay đường upload để chuyển tiếp. Hai giá trị policy đều đi vào fallback.
+[SOC-AVATAR-01](../../../../../docs/domains/social-graph/README.md#soc-avatar-01) dùng
+cùng hàng Profile, version và khóa chính chủ như PUT Bio. Catalogue Pilot B r1 là nguồn ID,
+tên và SHA-256 của hai bản WebP. Own Profile bổ sung `avatar_picker` gồm
+`current` (mẫu hiện hành hoặc `null`), `has_selection` (có lựa chọn để bỏ, kể cả khi
+không resolve được) và `legacy_notice` (chỉ chính chủ). Client Web cũ đọc được tám policy;
+Web mới chỉ mở picker khi có `avatar_picker`.
+
+| Route | Hợp đồng |
+| --- | --- |
+| `GET /api/v1/me/profile/avatar/catalogue` | Phiên active. Trả danh sách mẫu hiện được chọn mới, theo thứ tự manifest. Mỗi mẫu có `id`, `url_128`, `url_256`, `name`, `accessible_name`, `collection`, `retired`. `no-store`. |
+| `PUT /api/v1/me/profile/avatar` | JSON `principal_id`, `expected_version`, `command_id` UUID khác rỗng và khóa bắt buộc `avatar_id`. ID đang phát hành đặt ảnh, `null` bỏ ảnh. Trường lạ hoặc ID chưa được cấp quyền chọn trả `422`. Tranh chấp version trả `409 version_conflict`. `200` trả `command_id`, `accepted_version` và `profile` hiện hành. `no-store`. |
+| `GET /api/v1/me/profile/avatar/receipts/{command_id}` | Chính chủ tra receipt của lệnh avatar mới nhất. Trả cùng shape với PUT hoặc `404` nếu receipt đã bị thay hoặc chưa có. `no-store`. |
+
+Controller giữ nguyên ID lệnh, version và payload để đối soát mất ACK. App giữ dấu vân
+tay của payload và version đã nhận của lệnh avatar mới nhất trên hàng Profile, cùng giao
+dịch với giá trị mới. PUT lại cùng lệnh trả receipt đó. Cùng ID lệnh với nội dung khác
+trả `422 idempotency_key_reused` khi receipt còn lưu. Nếu một lệnh avatar khác đã thay
+receipt, version cũ chặn ghi lại. Receipt không chứa lịch sử mẫu, URL hay bytes.
+
+Public `linked` và tài khoản của phiên active chỉ thêm `avatar` khi resolve được preset,
+gồm ID và hai URL gốc tương đối có hash. Các dạng `deleted`, `unavailable`, alias và
+gone dùng shape hiện hành. Không chiếu legacy notice, receipt hay lựa chọn chưa resolve
+ra public. Trong projection chưa xác minh lại từ cache, Web giữ fallback neutral.
 
 | Tình huống | Kết quả cần giữ khi chuyển tiếp |
 | --- | --- |
@@ -218,13 +232,9 @@ URL ảnh, bytes hay đường upload để chuyển tiếp. Hai giá trị poli
 | Mẫu retired | Chặn lượt chọn mới. Hồ sơ đã lưu ID vẫn resolve khi bytes còn phát hành. |
 | Mẫu bị gỡ bắt buộc hoặc ID không resolve | Dùng fallback; không phát URL cũ qua projection mới, không tự chuyển sang một ID khác, không tái cấp ID đã dùng. |
 
-Chỉ tháo control quyền avatar ở Web theo #762. Việc thay shape wire hay constraint DB là
-một bài tương thích riêng ở #761; không suy ra từ việc tháo control. Migration bổ sung lựa chọn
-nullable, không backfill mẫu từ policy hay công khai ảnh cũ. #761 chọn biểu diễn wire cho ba ý
-định giữ / đặt / bỏ, và cách đối soát receipt, trên owner Profile hiện có. Trước tích hợp,
-kiểm client cũ với server mới và client mới với server cũ: PUT Bio cũ giữ preset, và Web chỉ
-mở picker khi server hỗ trợ. Preview và dữ liệu riêng giữ đúng phiên. Không gửi field ý định
-mới vào reader/writer cũ vốn từ chối field lạ.
+PUT Profile hiện hành tương đương giữ nguyên avatar. PUT Avatar dùng command riêng để
+không gửi lại Bio, bút danh hoặc policy. Cả hai đi qua cùng fence của principal và
+dùng chung `profile_version`. Migration giữ nguyên policy legacy và không backfill mẫu.
 
 PostgreSQL chỉ lưu ID logic hiện hành cho lựa chọn ảnh. Catalogue giữ ID bền, cả ID đã nghỉ
 hoặc bị gỡ. Đổi bytes cùng căn tính tạo URL mới; một căn tính khác dùng ID mới. Local và

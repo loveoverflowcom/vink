@@ -530,6 +530,7 @@ fn Row(list: ListOwner, work: String) -> impl IntoView {
                     {move || match row.get() {
                         Some(SavedWorkRow::Readable { title, form, saved_at, author, .. }) => {
                             let work = id.get_value();
+                            let image = crate::ui::adapters::author_image(Some(&author));
                             let (byline, profile) = author_name("", Some(&author));
                             let handle = profile.map(|profile| format!("@{}", profile.handle));
                             let initials = (!crate::ui::adapters::neutral_label(Some(&author), false)).then(|| byline.clone());
@@ -550,7 +551,7 @@ fn Row(list: ListOwner, work: String) -> impl IntoView {
                                     "Đã lưu " <vink_patterns::Timestamp instant=saved_at />
                                 </p>
                                 <p class="vk-public-row__byline vk-saved-byline m-0">
-                                    <vink_ui::Avatar name=initials.unwrap_or_default() size=vink_ui::AvatarSize::Small decorative=true />
+                                    <vink_ui::Avatar name=initials.unwrap_or_default() image=Signal::stored(image) size=vink_ui::AvatarSize::Small decorative=true />
                                     <span class="vk-saved-byline__text">
                                         <span>{byline}</span>
                                         {handle.map(|handle| view! { <span class="vk-saved-byline__handle">{handle}</span> })}

@@ -2335,6 +2335,7 @@ mod tests {
     fn explore_modes_admit_following_only_for_an_enabled_confirmed_member() {
         use crate::session::Standing;
         let member = Standing::Active(crate::contract::CurrentAccount {
+            avatar: None,
             principal_id: "reader".into(),
             display_name: "Lan".into(),
             notification_scope: None,

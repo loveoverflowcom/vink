@@ -253,6 +253,7 @@ pub const BROWSER_MODULES: &[(&str, &[Scenario], &[&str])] = {
         // standaloneDiscussionReply calls captureRequest directly. Other uses map via importers.
         ("apps/vink-preview/leptos/e2e/taxonomy-playground.mjs", &[S::TaxonomyPlayground], &[]),
         ("apps/vink-web/e2e/auth-browser-network.mjs", &[S::Standalone], &[]),
+        ("apps/vink-web/e2e/avatar-picker-smoke.mjs", &[S::Password, S::Standalone], &[]),
         ("apps/vink-web/e2e/auth-password-smoke.mjs", &[S::Auth, S::Password, S::Standalone, S::AccountDeletion], &[]),
         ("apps/vink-web/e2e/auth-smoke.mjs", &[S::Auth], &[]),
         ("apps/vink-web/e2e/author-search-smoke.mjs", &[S::AuthorSearch], &[]),
@@ -678,6 +679,14 @@ fn web_assets(sel: &mut Selection, path: &str) -> bool {
             "font and brand provenance guards",
             path,
         );
+        sel.web_all(why, path);
+        return true;
+    }
+    if path.starts_with("apps/vink-web/assets/avatars/") || path == crate::build::AVATAR_MANIFEST {
+        let why = "avatar catalogue pins runtime derivatives and App's allowlist";
+        sel.owner(path, "web assets");
+        sel.artifact("Web preset avatar WebP", why, path);
+        sel.add("verify static assets", why, path);
         sel.web_all(why, path);
         return true;
     }

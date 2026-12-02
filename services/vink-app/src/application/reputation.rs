@@ -60,6 +60,8 @@ pub struct BoardPage {
 pub struct Entry {
     pub handle: String,
     pub pen_name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub avatar: Option<super::profile::AvatarRef>,
     #[serde(flatten)]
     pub value: BoardValue,
 }
