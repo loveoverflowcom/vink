@@ -1,5 +1,5 @@
 use super::*;
-use crate::decision::specification_model::Outcome;
+use crate::decision::{legacy::Status, specification_model::Outcome};
 use serde_json::Value;
 
 fn setup() -> (PathBuf, Registry) {
@@ -87,24 +87,53 @@ fn invalid_schema_and_meaning_are_rejected_at_the_owning_record() {
 }
 
 #[test]
-fn decision_trace_distinguishes_signed_current_and_pending_head() {
+fn decision_trace_distinguishes_current_from_head_across_revisions() {
+    let (root, registry) = setup();
+    let id = "VDR-WORK-VIEWS";
+    let revisions: Vec<_> = registry
+        .entries
+        .iter()
+        .filter(|(key, _)| key.id == id)
+        .collect();
+    // Derive expectations from revision numbers and signoffs, independently of the projection.
+    let head = revisions.iter().map(|(key, _)| key.revision).max().unwrap();
+    let current = revisions
+        .iter()
+        .filter(|(_, entry)| {
+            entry
+                .signoff
+                .as_ref()
+                .is_some_and(|signed| signed.record.status != Status::Rejected)
+        })
+        .map(|(key, _)| key.revision)
+        .max()
+        .expect("work views has a signed decision");
+
+    // A requirement query can omit revisions that do not trace to that requirement.
     let mut out = Vec::new();
-    run(&crate::root(), &["query", "VIEW-01"], &mut out).unwrap();
+    run(&root, &["query", "work-views"], &mut out).unwrap();
     let value: Value = serde_json::from_slice(&out).unwrap();
-    let records = value["decisions"].as_array().unwrap();
-    let pick = |revision| records.iter().find(|v| v["revision"] == revision).unwrap();
-    let old = pick("VDR-WORK-VIEWS@r1");
-    let pending = pick("VDR-WORK-VIEWS@r2");
-    assert_eq!(
-        (old["current"].as_bool(), old["head"].as_bool()),
-        (Some(true), Some(false))
-    );
-    assert_eq!(old["record"]["status"], "PRODUCT_CONFIRMED");
-    assert_eq!(
-        (pending["current"].as_bool(), pending["head"].as_bool()),
-        (Some(false), Some(true))
-    );
-    assert_eq!(pending["record"]["status"], "PENDING");
+    let records: Vec<_> = value["decisions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|trace| trace["record"]["id"] == id)
+        .collect();
+    assert_eq!(records.len(), revisions.len());
+    for (key, entry) in revisions {
+        let revision = key.to_string();
+        let trace = records
+            .iter()
+            .find(|trace| trace["revision"] == revision)
+            .unwrap_or_else(|| panic!("missing trace for {revision}"));
+        assert_eq!(trace["current"], key.revision == current, "{revision}");
+        assert_eq!(trace["head"], key.revision == head, "{revision}");
+        let status = match &entry.signoff {
+            Some(signed) => json!(signed.record.status),
+            None => json!("PENDING"),
+        };
+        assert_eq!(trace["record"]["status"], status, "{revision}");
+    }
 }
 
 #[test]
