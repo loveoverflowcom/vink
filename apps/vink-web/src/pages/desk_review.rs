@@ -302,11 +302,11 @@ pub(super) fn DeskReview(
     });
 
     view! {
-        <Dialog id="desk-review" open title="Kết quả kiểm duyệt" kind=DialogKind::Sheet focus_title=true
+        <Dialog id="desk-review" open title="Kiểm duyệt" kind=DialogKind::Sheet focus_title=true
             open_with_pointer=Signal::derive(move || Some(review_pointer.get().unwrap_or(false)))
             on_dismiss=move |_| close.run(())
             header_action=move || view! {
-                <IconButton id="desk-review-close" label="Đóng chi tiết kiểm duyệt" icon=IconName::Close
+                <IconButton id="desk-review-close" label="Đóng kiểm duyệt" icon=IconName::Close
                     surface=ActionSurface::Tonal on_press=move |_| close.run(()) />
             }>
             <Show when=move || target.with(|target| matches!(target, Some(Err(()))))>
@@ -378,12 +378,17 @@ async fn fetch_review(
 
 type AppealTarget = (String, i64);
 
+/// Transient UI owned by one opened detail. The reason field opens only for the decision the
+/// author chose; a draft reason survives Hủy until the scope or detail is disposed.
 #[derive(Clone, Copy)]
 struct AppealActions {
     submit: Callback<AppealTarget>,
     reasons: RwSignal<BTreeMap<AppealTarget, String>>,
     busy: RwSignal<bool>,
     receipts: RwSignal<Vec<Appeal>>,
+    composing: RwSignal<Option<AppealTarget>>,
+    ime: RwSignal<bool>,
+    history_open: RwSignal<bool>,
 }
 
 #[component]
@@ -425,6 +430,8 @@ fn ReviewDetails(target: ReviewTarget, session: Session, scope: String) -> impl 
     let denied = RwSignal::new(None::<ApiError>);
     let receipts = RwSignal::new(Vec::<Appeal>::new());
     let reasons = RwSignal::new(BTreeMap::<AppealTarget, String>::new());
+    let composing = RwSignal::new(None::<AppealTarget>);
+    let history_open = RwSignal::new(false);
     let submit = Callback::new(move |(revision, version): AppealTarget| {
         if busy.get_untracked()
             || denied.with_untracked(Option::is_some)
@@ -473,6 +480,7 @@ fn ReviewDetails(target: ReviewTarget, session: Session, scope: String) -> impl 
                         element.id() == format!("file-appeal-{revision}-{version}")
                     });
                     receipts.update(|rows| rows.push(filed.appeal));
+                    composing.set(None);
                     reasons.update(|values| {
                         values.remove(&key);
                     });
@@ -512,9 +520,11 @@ fn ReviewDetails(target: ReviewTarget, session: Session, scope: String) -> impl 
                     return;
                 }
                 Err(ApiError::VersionConflict { .. } | ApiError::Unexpected { status: 409 }) => {
+                    composing.set(None);
                     feedback.set("Quyết định đã thay đổi.")
                 }
                 _ => {
+                    composing.set(None);
                     unconfirmed.set(Some((revision, version)));
                     feedback.set("Chưa xác nhận được kết quả gửi yêu cầu.");
                 }
@@ -529,6 +539,9 @@ fn ReviewDetails(target: ReviewTarget, session: Session, scope: String) -> impl 
         reasons,
         busy,
         receipts,
+        composing,
+        ime: RwSignal::new(false),
+        history_open,
     };
     view! {
         <div id="desk-review-content" class=CONTENT_CLASS>
@@ -630,34 +643,21 @@ fn review_content(
         .or(selected_revision.decision_version);
     let main_appeal =
         appeal_for_decision(&data, &selected_revision.revision_id, main_version, true);
-    let main = revision_review(&data, index, main_decision, actions, exact.is_some());
     let groups = history_projection(&data, index, main_decision);
-    let history = groups.into_iter().map(|group| {
-        let submitted = data.state.revisions[group.revision].created_at.clone();
-        let rows = group.entries.into_iter().map(|entry| {
-            history_entry(&data, group.revision, entry, actions, main_appeal.map(|a| a.id.as_str()))
-        }).collect_view();
-        view! { <li class="vk-review-history__group">
-            <p class="vk-review-history__caption">"Bản chụp lúc "
-                <vink_patterns::Timestamp instant=submitted mode=vink_patterns::TimeMode::Absolute disclosure=true />
-            </p>
-            <ol class="vk-review-history__entries">{rows}</ol>
-        </li> }
-    }).collect_view();
-    view! {
-        {main}
-        {(!history.is_empty()).then(|| view! {
-            <details class="vk-review-history">
-                <summary class="vk-review-history__trigger">
-                    <vink_ui::Icon name=IconName::History />
-                    <span class="vk-review-history__label"><strong>"Lịch sử kiểm duyệt"</strong>
-                        <span>"Các lần gửi và kết quả trước đây"</span></span>
-                    <span class="vk-review-history__chevron"><vink_ui::Icon name=IconName::ExpandMore /></span>
-                </summary>
-                <ol class="vk-review-history__groups">{history}</ol>
-            </details>
-        })}
-    }.into_any()
+    let history = (!groups.is_empty()).then(|| {
+        let rows = groups
+            .into_iter()
+            .flat_map(|group| {
+                let revision = group.revision;
+                group.entries.into_iter().map(move |entry| (revision, entry))
+            })
+            .map(|(revision, entry)| {
+                history_entry(&data, revision, entry, actions, main_appeal.map(|a| a.id.as_str()))
+            })
+            .collect_view();
+        view! { <ol class="vk-review-history__entries">{rows}</ol> }.into_any()
+    });
+    revision_review(&data, index, main_decision, actions, exact.is_some(), history)
 }
 
 /// Pure projection: selection is a revision and optional exact decision version. A captured
@@ -776,12 +776,19 @@ fn history_entry(
     main_appeal_id: Option<&str>,
 ) -> AnyView {
     let revision = &data.state.revisions[index];
+    let ordinal = format!("Bản {}", index + 1);
     let decision = match entry {
         HistoryEntry::Decision(i) => Some(&data.decisions[i]),
         HistoryEntry::State => None,
         HistoryEntry::Appeal(i) => {
             let appeal = data.appeals[i].clone();
-            return view! { <li class="vk-review-history__entry"><strong>"Hồ sơ phản đối"</strong>{appeal_summary(appeal)}</li> }.into_any();
+            let date = appeal.created_at.clone();
+            return view! { <li class="vk-review-history__entry">
+                <span class="vk-review-tile" data-tone="attention" aria-hidden="true"><vink_ui::Icon name=IconName::ChatBubbleOutline /></span>
+                <p class="vk-review-history__top"><strong>{ordinal}" · Xem xét lại"</strong>
+                    <span class="vk-review-history__time"><vink_patterns::Timestamp instant=date mode=vink_patterns::TimeMode::Absolute disclosure=true /></span></p>
+                {appeal_summary(appeal)}
+            </li> }.into_any();
         }
     };
     let status = decision.map_or(revision.moderation, |d| d.outcome);
@@ -810,6 +817,7 @@ fn history_entry(
     .map(str::to_owned);
     let appeal = appeal_for_decision(data, &revision.revision_id, version, false);
     let can_submit = can_file_appeal(revision, decision, appeal);
+    let label = verdict_label(status, appeal, version);
     let reason = reason.filter(|_| {
         !is_appeal_resolution(appeal, version)
             || appeal.is_some_and(|a| Some(a.id.as_str()) == main_appeal_id)
@@ -830,26 +838,29 @@ fn history_entry(
             })
         })
     });
-    let public = data
-        .state
-        .pointer
-        .as_ref()
-        .is_some_and(|p| p.revision_id == revision.revision_id);
-    let icon = match status {
-        crate::contract::publication::Decision::Approved => IconName::Check,
-        crate::contract::publication::Decision::Rejected => IconName::Cancel,
-        crate::contract::publication::Decision::Pending => IconName::Schedule,
-        _ => IconName::Info,
-    };
+    let public = !historical
+        && data
+            .state
+            .pointer
+            .as_ref()
+            .is_some_and(|p| p.revision_id == revision.revision_id);
     view! { <li class="vk-review-history__entry">
-        <div class="vk-review-history__status"><vink_ui::Icon name=icon /> <strong>{decision_label(status)}</strong>
-            {historical.then_some(" · Quyết định trước đây")}</div>
-        <p class="vk-review-history__caption"><vink_patterns::Timestamp instant=date mode=vink_patterns::TimeMode::Absolute disclosure=true /></p>
-        {public.then(|| view! { <p>{if historical { "Bản này đang công khai theo quyết định hiện hành." } else { "Đang công khai." }}</p> })}
-        {reason.map(|text| view! { <p class="wrap-anywhere">{text}</p> })}
+        <span class="vk-review-tile" data-tone=review_tone(status) aria-hidden="true"><vink_ui::Icon name=status_icon(status) /></span>
+        <p class="vk-review-history__top"><strong>{ordinal}" · "{label}</strong>
+            <span class="vk-review-history__time"><vink_patterns::Timestamp instant=date mode=vink_patterns::TimeMode::Absolute disclosure=true /></span></p>
+        {historical.then(|| view! { <p class="vk-review-history__sub">"Quyết định cũ"</p> })}
+        {reason.map(|text| view! { <p class="vk-review-history__reason wrap-anywhere whitespace-pre-wrap">{text}</p> })}
+        {public.then(|| view! { <p class="vk-review-history__reason"><span class="vk-review-tag">"Công khai"</span></p> })}
         {move || current_appeal.get().map(appeal_summary)}
         <Show when=move || can_submit && current_appeal.with(Option::is_none)>
-            {target.get_value().map(|target| view! { <AppealForm target actions /> })}
+            {target.get_value().map(|target| view! {
+                <div class="vk-review-history__appeal">
+                    <AppealField target=target.clone() actions />
+                    <div class="vk-review-actions" data-layout="row">
+                        <AppealButtons target actions start=ButtonVariant::Text />
+                    </div>
+                </div>
+            })}
         </Show>
     </li> }.into_any()
 }
@@ -881,6 +892,8 @@ fn review_tone(status: crate::contract::publication::Decision) -> &'static str {
     }
 }
 
+const NO_MESSAGE: &str = "Không có lời nhắn.";
+
 /// Older Web contracts exposed one alias for either a message or a policy code.
 fn author_message<'a>(
     status: crate::contract::publication::Decision,
@@ -892,7 +905,7 @@ fn author_message<'a>(
         .or(alias.filter(|text| Some(*text) != code))
         .filter(|text| !text.trim().is_empty())
         .or((status == crate::contract::publication::Decision::Rejected)
-            .then_some("Quyết định này không có lý do được lưu."))
+            .then_some(NO_MESSAGE))
 }
 
 /// Result links resolve through the exact work/revision/resulting-decision binding. The
@@ -923,12 +936,42 @@ fn is_appeal_resolution(appeal: Option<&Appeal>, version: Option<i64>) -> bool {
     version.is_some() && appeal.is_some_and(|appeal| appeal.resulting_decision_version == version)
 }
 
+fn status_icon(status: crate::contract::publication::Decision) -> IconName {
+    use crate::contract::publication::Decision;
+    match status {
+        Decision::Approved => IconName::Check,
+        Decision::Rejected => IconName::Cancel,
+        Decision::Pending => IconName::Schedule,
+        _ => IconName::Info,
+    }
+}
+
+/// R1 short labels. An upheld appeal names the resulting decision "Giữ nguyên"; a reversed one
+/// carries the outcome the admin recorded.
+fn verdict_label(
+    status: crate::contract::publication::Decision,
+    appeal: Option<&Appeal>,
+    version: Option<i64>,
+) -> &'static str {
+    use crate::contract::publication::Decision;
+    if is_appeal_resolution(appeal, version) && appeal.is_some_and(|a| a.state == "upheld") {
+        return "Giữ nguyên";
+    }
+    match status {
+        Decision::Approved => "Đã duyệt",
+        Decision::Rejected => "Từ chối",
+        Decision::Pending => "Chờ duyệt",
+        other => decision_label(other),
+    }
+}
+
 fn revision_review(
     data: &AuthorWorkReview,
     index: usize,
     decision: Option<&AuthorWorkDecision>,
     actions: AppealActions,
     exact: bool,
+    history: Option<AnyView>,
 ) -> AnyView {
     let revision: &AuthorRevision = &data.state.revisions[index];
     let version = decision
@@ -956,18 +999,32 @@ fn revision_review(
     )
     .map(str::to_owned);
     let title = draft_list::display_title(&revision.title);
-    let public = data
-        .state
-        .pointer
-        .as_ref()
-        .is_some_and(|pointer| pointer.revision_id == revision.revision_id);
-    let public_is_other = data
-        .state
-        .pointer
-        .as_ref()
-        .is_some_and(|pointer| pointer.revision_id != revision.revision_id);
+    let public_note = data.state.pointer.as_ref().map_or(
+        "Chưa công khai".to_owned(),
+        |pointer| {
+            if pointer.revision_id == revision.revision_id {
+                "Đang công khai".to_owned()
+            } else {
+                data.state
+                    .revisions
+                    .iter()
+                    .position(|item| item.revision_id == pointer.revision_id)
+                    .map_or("Một bản khác đang công khai".to_owned(), |other| {
+                        format!("Bản {} đang công khai", other + 1)
+                    })
+            }
+        },
+    );
     let appeal = appeal_for_decision(data, &revision.revision_id, version, true);
-    let reason = reason.filter(|_| !is_appeal_resolution(appeal, version));
+    let resolution = is_appeal_resolution(appeal, version);
+    let label = verdict_label(status, appeal, version);
+    // The conclusion of a review replaces the original message; no reason stays a quiet fact.
+    let (message_prefix, message) = match (resolution, appeal.and_then(|a| a.resolution_reason.clone())) {
+        (true, Some(conclusion)) => ("Lý do kết luận: ", Some(conclusion)),
+        (true, None) => ("Lời nhắn kiểm duyệt: ", None),
+        (false, _) => ("Lời nhắn kiểm duyệt: ", reason),
+    };
+    let muted = message.as_deref() == Some(NO_MESSAGE);
     let appeal_target = version.map(|version| (revision.revision_id.clone(), version));
     let can_submit = can_file_appeal(revision, decision, appeal);
     let appeal = StoredValue::new(appeal.cloned());
@@ -987,72 +1044,124 @@ fn revision_review(
             None
         }
     });
-
-    let action_required = !historical
+    let composing_main = Memo::new(move |_| {
+        let target = appeal_target.get_value();
+        target.is_some() && actions.composing.with(|current| *current == target)
+    });
+    let can_start = move || can_submit && display_appeal.with(Option::is_none);
+    let action_required = exact
+        && !historical
         && decision.is_some_and(|decision| decision.action_required)
         && appeal.with_value(Option::is_none);
-    let submitted = revision.created_at.clone();
+    let has_history = history.is_some();
     let edit_href = format!("/ban-viet/{}", data.state.work_id);
+    let meta = view! {
+        <p class="vk-review__meta">{format!("Bản {} · ", index + 1)}
+            <vink_patterns::Timestamp instant=date mode=vink_patterns::TimeMode::Absolute disclosure=true />
+            {historical.then(|| view! { " · " <span class="vk-review__old">"Quyết định cũ"</span> })}
+        </p>
+    };
+    let history_button = move || has_history.then(|| view! {
+        <Show when=move || !composing_main.get()>
+            <Button id="desk-review-history-toggle" variant=ButtonVariant::Tonal leading=IconName::History
+                expanded=Signal::derive(move || actions.history_open.get())
+                on_press=move |_| actions.history_open.update(|open| *open = !*open)>
+                "Lịch sử"<span class="vk-review__chevron" aria-hidden="true"><vink_ui::Icon name=IconName::ExpandMore /></span>
+            </Button>
+        </Show>
+    });
+    let appeal_buttons = move |start: ButtonVariant| view! {
+        <Show when=can_start>
+            {appeal_target.get_value().map(|target| view! { <AppealButtons target actions start /> })}
+        </Show>
+    };
     view! {
-        <article class=if exact { "vk-notif-decision__panel" } else { CONTENT_CLASS }>
-            <div class="vk-review-status" data-tone=review_tone(status)>
-                <vink_ui::Icon name=match status {
-                    crate::contract::publication::Decision::Approved => IconName::Check,
-                    crate::contract::publication::Decision::Rejected => IconName::Cancel,
-                    crate::contract::publication::Decision::Pending => IconName::Schedule,
-                    _ => IconName::Info,
-                } />
-                <strong>{decision_label(status)}</strong>
-                {action_required.then_some(" · Cần xử lý")}
-                {historical.then_some(" · Đã có quyết định mới hơn")}
-            </div>
-            {if exact {
-                view! { <h1 class="vk-ui-heading vk-notif-title">{title}</h1> }.into_any()
-            } else {
-                view! { <h3 class="vk-ui-heading">{title}</h3> }.into_any()
-            }}
-            <p>
+        <article class="vk-review" data-exact=exact.then_some("true")>
+            <header class="vk-review__work">
                 {if exact {
-                    view! { "Bản chụp lúc " <vink_patterns::Timestamp instant=submitted mode=vink_patterns::TimeMode::Absolute disclosure=true /> " · Quyết định lúc " }.into_any()
+                    view! { <h1 class="vk-ui-heading vk-notif-title vk-review__title">{title}</h1> }.into_any()
                 } else {
-                    let source = if decision.is_some() { "Quyết định lúc " } else { "Bản chụp lúc " };
-                    format!("Bản {} · {}{source}", index + 1, version.map(|v| format!("Quyết định {v} · ")).unwrap_or_default()).into_any()
+                    view! { <h3 class="vk-ui-heading vk-review__title">{title}</h3> }.into_any()
                 }}
-                <vink_patterns::Timestamp instant=date mode=vink_patterns::TimeMode::Absolute disclosure=true />
-            </p>
-            {if public {
-                view! { <p>{if historical { "Bản này đang công khai theo quyết định hiện hành." } else { "Đang công khai." }}</p> }
-            } else if public_is_other {
-                view! { <p>"Một phiên bản khác của tác phẩm vẫn đang công khai."</p> }
-            } else {
-                view! { <p>"Bản này hiện chưa công khai."</p> }
-            }}
-            {reason.map(|text| view! { <div class="vk-notif-decision__reason vk-review-message">
+                {meta}
+            </header>
+            <section class="vk-review__verdict" aria-label="Kết quả kiểm duyệt">
+                <div class="vk-review-status" data-tone=review_tone(status)>
+                    <span class="vk-review-tile" data-tone=review_tone(status) aria-hidden="true"><vink_ui::Icon name=status_icon(status) /></span>
+                    <strong>{label}</strong>
+                </div>
+                {message.map(|text| view! {
+                    <p class="vk-review-message wrap-anywhere whitespace-pre-wrap" data-muted=muted.then_some("true")>
+                        <span class="sr-only">{message_prefix}</span><span class="vk-review-message__text">{text}</span>
+                    </p>
+                })}
+                {(!historical).then(|| view! {
+                    <p class="vk-review__note"><vink_ui::Icon name=IconName::PublicOutline />{public_note}</p>
+                })}
+                {move || display_appeal.get().filter(|_| !resolution).map(|appeal| view! {
+                    <div class="vk-review__appeal">{appeal_summary(appeal)}</div>
+                })}
+            </section>
+            {appeal_target.get_value().map(|target| view! { <AppealField target actions /> })}
+            {history.map(|rows| view! {
+                <section id="desk-review-history" class="vk-review-history" aria-label="Lịch sử kiểm duyệt"
+                    hidden=move || !actions.history_open.get() || composing_main.get()>
+                    {rows}
+                </section>
+            })}
+            <div class="vk-review-actions" data-layout=if exact { "stack" } else { "row" }>
                 {if exact {
-                    view! { <h2 class="vk-ui-heading">"Lời nhắn kiểm duyệt"</h2> }.into_any()
+                    view! {
+                        {action_required.then(|| view! {
+                            <Show when=move || !composing_main.get()>
+                                <a href=edit_href.clone() class=ButtonVariant::Filled.classes()>"Sửa bài"</a>
+                            </Show>
+                        })}
+                        {appeal_buttons(if action_required { ButtonVariant::Tonal } else { ButtonVariant::Filled })}
+                        {history_button()}
+                    }.into_any()
                 } else {
-                    view! { <h4 class="vk-ui-heading">"Lời nhắn kiểm duyệt"</h4> }.into_any()
+                    view! { {history_button()} {appeal_buttons(ButtonVariant::Filled)} }.into_any()
                 }}
-                <p class="wrap-anywhere">{text}</p>
-            </div> })}
-            {move || display_appeal.get().map(appeal_summary)}
-            <div class="vk-notif-decision__actions">
-            {(exact && action_required).then(|| view! { <a href=edit_href class=ButtonVariant::Filled.classes()>"Sửa trong Bàn viết"</a> })}
-            <Show when=move || can_submit && display_appeal.with(Option::is_none)>
-                {appeal_target.get_value().map(|target| view! { <AppealForm target actions /> })}
-            </Show>
             </div>
-            {(exact && historical).then(|| view! { <p>"Quyết định trước đây được lưu để đối chiếu."</p> })}
         </article>
     }.into_any()
 }
 
+#[cfg(feature = "browser")]
+fn focus_after_render(id: String) {
+    request_animation_frame(move || {
+        use wasm_bindgen::JsCast;
+        if let Some(element) = document()
+            .get_element_by_id(&id)
+            .and_then(|element| element.dyn_into::<web_sys::HtmlElement>().ok())
+        {
+            let _ = element.focus();
+        }
+    });
+}
+
+fn appeal_ids(target: &AppealTarget) -> [String; 4] {
+    let (revision, version) = target;
+    [
+        format!("start-appeal-{revision}-{version}"),
+        format!("appeal-reason-{revision}-{version}"),
+        format!("cancel-appeal-{revision}-{version}"),
+        format!("file-appeal-{revision}-{version}"),
+    ]
+}
+
+/// The reason field exists only while the author composes this decision's request.
 #[component]
-fn AppealForm(target: AppealTarget, actions: AppealActions) -> impl IntoView {
-    let button = format!("file-appeal-{}-{}", target.0, target.1);
-    let field = format!("appeal-reason-{}-{}", target.0, target.1);
+fn AppealField(target: AppealTarget, actions: AppealActions) -> impl IntoView {
+    let [_, field, _, _] = appeal_ids(&target);
+    let field = StoredValue::new(field);
     let target = StoredValue::new(target);
-    let composing = RwSignal::new(false);
+    let open = Memo::new(move |_| {
+        actions
+            .composing
+            .with(|current| target.with_value(|key| current.as_ref() == Some(key)))
+    });
     let reason = Signal::derive(move || {
         target.with_value(|key| {
             actions
@@ -1061,46 +1170,88 @@ fn AppealForm(target: AppealTarget, actions: AppealActions) -> impl IntoView {
         })
     });
     view! {
-        <div class=CONTENT_CLASS>
-            <TextArea id=field label="Lý do (không bắt buộc)" value=reason rows=3
-                on_input=move |input: TextInput| {
-                    composing.set(input.composing);
-                    if !actions.busy.get_untracked() {
-                        actions.reasons.update(|values| { values.insert(target.get_value(), input.value); });
+        <Show when=move || open.get()>
+            <div class="vk-review-field">
+                <TextArea id=field.get_value() label="Lý do (không bắt buộc)" value=reason rows=3
+                    on_input=move |input: TextInput| {
+                        actions.ime.set(input.composing);
+                        if !actions.busy.get_untracked() {
+                            actions.reasons.update(|values| { values.insert(target.get_value(), input.value); });
+                        }
                     }
-                }
-                mode=Signal::derive(move || if actions.busy.get() { vink_ui::FieldMode::ReadOnly } else { vink_ui::FieldMode::Editable }) />
-            <Button id=button variant=ButtonVariant::Filled
-                state=Signal::derive(move || {
-                    if actions.busy.get() { ActionState::pending("Đang ghi nhận…") }
-                    else if composing.get() { ActionState::disabled("Hãy hoàn tất ký tự đang nhập.") }
-                    else { ActionState::Enabled }
-                })
-                on_press=move |_| {
-                    if !composing.get_untracked() { actions.submit.run(target.get_value()); }
-                }>
-                "Yêu cầu xem xét lại"
-            </Button>
-        </div>
+                    mode=Signal::derive(move || if actions.busy.get() { vink_ui::FieldMode::ReadOnly } else { vink_ui::FieldMode::Editable }) />
+            </div>
+        </Show>
     }
 }
 
-fn appeal_summary(appeal: Appeal) -> impl IntoView {
-    let status = match appeal.state.as_str() {
-        "open" => "Đã ghi nhận · Đang xem xét",
-        "upheld" => "Giữ nguyên quyết định",
-        "reversed" => "Chấp nhận yêu cầu xem xét lại",
-        "closed" => "Hồ sơ đã đóng",
-        _ => "Trạng thái hồ sơ chưa nhận diện được",
+/// One step opens the field; Gửi files the request. Hủy keeps the typed reason for this detail.
+#[component]
+fn AppealButtons(target: AppealTarget, actions: AppealActions, start: ButtonVariant) -> impl IntoView {
+    let [start_id, field, cancel_id, send_id] = appeal_ids(&target);
+    let ids = StoredValue::new((start_id, field, cancel_id, send_id));
+    let target = StoredValue::new(target);
+    let open = Memo::new(move |_| {
+        actions
+            .composing
+            .with(|current| target.with_value(|key| current.as_ref() == Some(key)))
+    });
+    let begin = move |_| {
+        if actions.busy.get_untracked() {
+            return;
+        }
+        actions.history_open.set(false);
+        actions.ime.set(false);
+        actions.composing.set(Some(target.get_value()));
+        #[cfg(feature = "browser")]
+        focus_after_render(ids.with_value(|ids| ids.1.clone()));
+    };
+    let cancel = move |_| {
+        if actions.busy.get_untracked() {
+            return;
+        }
+        actions.composing.set(None);
+        actions.ime.set(false);
+        #[cfg(feature = "browser")]
+        focus_after_render(ids.with_value(|ids| ids.0.clone()));
     };
     view! {
-        <div class=CONTENT_CLASS>
-            <p>{status}</p>
-            {appeal.author_reason.map(|reason| view! {
-                <p class="wrap-anywhere whitespace-pre-wrap">"Lý do của bạn: " {reason}</p>
-            })}
-            {appeal.resolution_reason.map(|reason| view! { <p>"Lý do kết luận: " {reason}</p> })}
-        </div>
+        <Show when=move || open.get() fallback=move || view! {
+            <Button id=ids.with_value(|ids| ids.0.clone()) variant=start leading=IconName::ChatBubbleOutline
+                on_press=begin>"Xem xét lại"</Button>
+        }>
+            <Button id=ids.with_value(|ids| ids.2.clone()) variant=ButtonVariant::Tonal
+                state=Signal::derive(move || if actions.busy.get() { ActionState::disabled("Đang gửi yêu cầu.") } else { ActionState::Enabled })
+                on_press=cancel>"Hủy"</Button>
+            <Button id=ids.with_value(|ids| ids.3.clone()) variant=ButtonVariant::Filled leading=IconName::Send
+                state=Signal::derive(move || {
+                    if actions.busy.get() { ActionState::pending("Đang gửi…") }
+                    else if actions.ime.get() { ActionState::disabled("Hãy hoàn tất ký tự đang nhập.") }
+                    else { ActionState::Enabled }
+                })
+                on_press=move |_| {
+                    if !actions.ime.get_untracked() { actions.submit.run(target.get_value()); }
+                }>
+                "Gửi"
+            </Button>
+        </Show>
+    }
+}
+
+/// The author's own reason is not repeated after filing (R1); the conclusion's reason is.
+fn appeal_summary(appeal: Appeal) -> impl IntoView {
+    let status = match appeal.state.as_str() {
+        "open" => "Đang xem xét lại",
+        "upheld" => "Đã giữ nguyên sau xem xét lại",
+        "reversed" => "Đã chấp nhận xem xét lại",
+        "closed" => "Hồ sơ xem xét lại đã đóng",
+        _ => "Trạng thái xem xét lại chưa nhận diện được",
+    };
+    view! {
+        <p class="vk-review-appeal"><vink_ui::Icon name=IconName::Schedule />{status}</p>
+        {appeal.resolution_reason.map(|reason| view! {
+            <p class="vk-review-appeal__reason wrap-anywhere">"Lý do kết luận: " {reason}</p>
+        })}
     }
 }
 
@@ -1261,7 +1412,7 @@ mod tests {
         assert_eq!(author_message(Pending, None, None, None), None);
         assert_eq!(
             author_message(Rejected, None, Some("safety_policy"), Some("safety_policy")),
-            Some("Quyết định này không có lý do được lưu.")
+            Some(NO_MESSAGE)
         );
         assert_eq!(
             author_message(Approved, None, None, Some("Lý do đã lưu")),
@@ -1276,6 +1427,30 @@ mod tests {
             ),
             Some("Lời nhắn")
         );
+    }
+
+    #[test]
+    fn verdict_labels_are_short_and_name_only_an_upheld_conclusion() {
+        use crate::contract::publication::Decision::{Approved, NeedsAdmin, Pending, Rejected};
+        let data = fixture();
+        assert_eq!(verdict_label(Rejected, None, Some(1)), "Từ chối");
+        assert_eq!(verdict_label(Approved, None, Some(1)), "Đã duyệt");
+        assert_eq!(verdict_label(Pending, None, None), "Chờ duyệt");
+        assert_eq!(
+            verdict_label(NeedsAdmin, None, None),
+            "Đã chuyển cho người duyệt"
+        );
+        let mut appeal = data.appeals[0].clone();
+        appeal.resulting_decision_version = Some(3);
+        appeal.state = "upheld".into();
+        assert_eq!(verdict_label(Rejected, Some(&appeal), Some(3)), "Giữ nguyên");
+        // The original decision of an upheld appeal keeps its own outcome.
+        assert_eq!(
+            verdict_label(Rejected, Some(&appeal), Some(appeal.decision_version)),
+            "Từ chối"
+        );
+        appeal.state = "reversed".into();
+        assert_eq!(verdict_label(Approved, Some(&appeal), Some(3)), "Đã duyệt");
     }
 
     #[test]

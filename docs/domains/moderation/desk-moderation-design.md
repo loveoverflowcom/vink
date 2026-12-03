@@ -12,8 +12,9 @@ chưa được xem. DQ-05 và DQ-10 vẫn `OPEN`.
   theo delta 25/11 `D-02`, #323/#514 — xem [LayoutSpec Lượt xem r3](../work-views/design.md)). Hành động
   “Xem kiểm duyệt” (Text có icon `verified-user`) đứng cạnh liên kết mở bản thảo khi có
   ngữ cảnh hoặc chưa xác nhận được ngữ cảnh. Tên truy cập bao gồm tên tác phẩm.
-- `desk-review` → tiêu đề hộp thoại và nút Đóng → `desk-review-content` → tên/bản gửi,
-  trạng thái, lý do, hồ sơ và hành động hợp lệ → “Lịch sử kiểm duyệt” chỉ khi có mục sau lọc.
+- `desk-review` → tiêu đề “Kiểm duyệt” và nút Đóng → `desk-review-content` → tên/“Bản N · giờ”
+  → một khối kết luận (trạng thái, lời nhắn, bản đang công khai, hồ sơ) → ô lý do khi đang soạn
+  → lịch sử khi mở → hàng nút `[Lịch sử] [Xem xét lại]`. Nút Lịch sử chỉ có khi phép chiếu còn mục.
 - Bản hiện tại trong hộp thoại mặc định ưu tiên ý định gửi duyệt, sau đó đến bản công khai,
   rồi bản chụp gần nhất. Trạng thái “Đang công khai” gắn với pointer. Khi mở đích quyết định
   cụ thể, hiển thị đúng bản và số quyết định, kể cả khi quyết định đã được thay thế.
@@ -80,7 +81,22 @@ Bảng trên là mẫu thiết kế. Prototype render, ảnh và tương tác ru
 
 ### Lời nhắn trên từng quyết định (#638)
 
-Trong sheet Bàn viết và chi tiết mở từ hộp thư, đọc trạng thái → thời điểm → lời nhắn kiểm duyệt riêng tư → hành động hiện có. Thời điểm bản chụp lấy từ `revision.created_at`, giờ quyết định lấy từ `decided_at`; không suy thời điểm gửi duyệt từ thời điểm chụp. Chi tiết mở trực tiếp ghi rõ cả hai khi có quyết định. [Quy ước ngày giờ Product Web](../../design-system/time-formatting.md). “Đang công khai” lấy từ public pointer. Lời nhắn xuống dòng theo chiều rộng sheet. Bản duyệt cũ thiếu message chỉ hiện trạng thái. Bản từ chối thiếu lời nhắn ghi “Quyết định này không có lý do được lưu.” Focus, Back và lịch sử dùng cùng sheet hiện hành.
+Trong sheet Bàn viết và chi tiết mở từ hộp thư, đọc trạng thái → thời điểm → lời nhắn kiểm duyệt riêng tư → hành động hiện có. Thời điểm bản chụp lấy từ `revision.created_at`, giờ quyết định lấy từ `decided_at`; không suy thời điểm gửi duyệt từ thời điểm chụp. Chi tiết mở trực tiếp ghi rõ cả hai khi có quyết định. [Quy ước ngày giờ Product Web](../../design-system/time-formatting.md). “Đang công khai” lấy từ public pointer. Lời nhắn xuống dòng theo chiều rộng sheet. Bản duyệt cũ thiếu message chỉ hiện trạng thái. Bản từ chối thiếu lời nhắn ghi “Không có lời nhắn.” (R1). Focus, Back và lịch sử dùng cùng sheet hiện hành.
+
+### Delta dialog gọn R1 (#477, 03/12/2026)
+
+Theo phản hồi bố cục thiếu đối xứng, dài và nhiều chữ: một khối kết luận duy nhất trên nền
+`surface-container-low`, không tiêu đề phụ hay card lồng; lời nhắn có tiền tố chỉ dành cho trình
+đọc màn hình. Dòng phụ “Bản N · giờ”, quyết định đã bị thay thế thêm “Quyết định cũ”. Desktop là
+dialog 456 px, hai nút bằng nhau; dưới 760 px là bottom sheet, nút xếp dọc full width, nút chính dưới.
+Nhãn ngắn: Từ chối / Đã duyệt / Chờ duyệt / Giữ nguyên; trạng thái khác giữ nhãn hiện hành.
+“Xem xét lại” chỉ mở ô lý do tùy chọn và focus vào đó; “Gửi” mới tạo POST; “Hủy” đóng ô, giữ chữ
+trong phiên và trả focus. Không hiện số quyết định, không lặp lại lý do tác giả sau khi gửi; lý do
+kết luận vẫn hiện. Lịch sử là danh sách phẳng “Bản N · nhãn · giờ”, thu gọn mặc định, mở bằng nút
+có `aria-expanded`; mục công khai có thẻ “Công khai”. Trang exact từ Thông báo dùng cùng khung:
+`Sửa bài` (khi cần xử lý), `Xem xét lại`, `Lịch sử` xếp dọc. Thiết kế:
+[Drive R1](https://drive.google.com/drive/folders/12CeFrk3wVQGYBMetdCQIbixoERPRkCDU),
+[canvas](https://claude.ai/artifact/5bTbHpTbz2aN3q2HZWqPKD). Dark theme chưa có bản vẽ riêng; dùng token hiện hành.
 
 ### Delta dialog và lịch sử #706 (30/11/2026)
 
