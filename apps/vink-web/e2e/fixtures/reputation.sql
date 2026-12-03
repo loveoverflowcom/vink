@@ -21,8 +21,12 @@ UPDATE reputation_readiness SET ready_at=now()-interval '100 days',
     month_start=extract(year FROM now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::bigint * 12
         + extract(month FROM now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::bigint - 1;
 UPDATE reputation_statistics_state SET history_from=now()-interval '100 days';
+-- Formula v1 golden vector: both component counts give an exact score of 5.000.
 INSERT INTO reputation_profiles(principal_id,impact,contribution,score_micros,formula_version)
-SELECT id,1,0,CASE WHEN n=3 THEN 12450000000 ELSE 1009539383 END,1 FROM rep_people WHERE n<=104;
+SELECT id,CASE WHEN n=3 THEN 259374246000 ELSE 1 END,
+    CASE WHEN n=3 THEN 259374246000 ELSE 0 END,
+    CASE WHEN n=3 THEN 5000000000 ELSE 1009539383 END,1
+FROM rep_people WHERE n<=104;
 INSERT INTO reputation_ledger(calendar,period,component,actor_id,target_id,recipient_id,net)
 SELECT cal.name,cal.period,'impact',actor.id,gen_random_uuid(),recipient.id,1
 FROM reputation_readiness r CROSS JOIN LATERAL (VALUES ('week',r.week_start),('month',r.month_start)) cal(name,period)
@@ -40,4 +44,11 @@ INSERT INTO reputation_ledger(calendar,period,component,actor_id,target_id,recip
 SELECT 'month',r.month_start,'contribution',actor.id,gen_random_uuid(),recipient.id,1
 FROM reputation_readiness r CROSS JOIN rep_people actor CROSS JOIN rep_people recipient
 WHERE actor.n BETWEEN 101 AND 103 AND recipient.n=100;
+-- Three positive actors qualify; two reversals reduce the month net to +0.8.
+INSERT INTO reputation_ledger(calendar,period,component,actor_id,target_id,recipient_id,net)
+SELECT 'month',r.month_start,reversal.component,actor.id,gen_random_uuid(),recipient.id,-1
+FROM reputation_readiness r
+CROSS JOIN (VALUES (104,'impact'),(105,'contribution')) reversal(n,component)
+JOIN rep_people actor ON actor.n=reversal.n
+CROSS JOIN rep_people recipient WHERE recipient.n=100;
 COMMIT;

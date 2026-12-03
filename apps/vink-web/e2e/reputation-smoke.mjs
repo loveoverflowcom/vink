@@ -476,17 +476,18 @@ export async function reputation(page, { args, check }) {
       const ddsFirst = [...first.querySelectorAll('dd')];
       const ddsLast = [...last.querySelectorAll('dd')];
       return items.length === 100 &&
-        first.querySelector('dd')?.textContent === '12.450' &&
+        first.querySelector('dd')?.textContent === '5.000' &&
         first.querySelector('.vk-rep-growth')?.textContent === '+124,8' &&
         !!longAuthor &&
         ranks[99].textContent === 'Hạng 100' &&
         Math.abs(ranks[0].getBoundingClientRect().width - ranks[99].getBoundingClientRect().width) <= 1 &&
-        last.querySelector('.vk-rep-growth')?.textContent === '+4,8' &&
+        last.querySelector('dd')?.textContent === '1.010' &&
+        last.querySelector('.vk-rep-growth')?.textContent === '+0,8' &&
         Math.abs(ddsFirst[0].getBoundingClientRect().right - headerCols[0].getBoundingClientRect().right) <= 1 &&
         Math.abs(ddsLast[0].getBoundingClientRect().right - headerCols[0].getBoundingClientRect().right) <= 1 &&
         Math.abs(ddsFirst[1].getBoundingClientRect().right - headerCols[1].getBoundingClientRect().right) <= 1 &&
         Math.abs(ddsLast[1].getBoundingClientRect().right - headerCols[1].getBoundingClientRect().right) <= 1;
-    })()`), 'Growth/month renders varied 12.450/+124,8, long handle/name, and rank 100/+4,8 aligned to column headers');
+    })()`), 'Growth/month renders 5.000/+124,8, long handle/name, and rank 100 with 1.010/+0,8 aligned to column headers');
     await page.eval('window.scrollTo(0, 0)');
     await rankingVisuals(page, args, check, 'growth-month');
     await assertGrowthHelpInteractions(page, check);
