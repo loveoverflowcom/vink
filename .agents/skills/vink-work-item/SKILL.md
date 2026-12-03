@@ -20,6 +20,9 @@ at the affected boundary, then fix the owner. Use the [skill index](../README.md
 specific to that module. When the change adds an authority boundary (a credential, surface or
 privileged caller), start from the refused case as in the
 [caller-first contract example](../vink-architect/references/caller-first-contract.md).
+For HTTP or private RPC changes, follow [API contracts](../vink-engineering/references/api-contracts.md)
+to keep surface isolation, provider/consumer fixtures (`apps/vink-web`, `apps/vink-admin`) and
+refusal cases synchronized before UI work.
 
 Resolve decisions the task depends on in the [registry](../../../docs/decisions/README.md) and the
 [domain requirement and update owner](../../../docs/references/specification-ownership.md). Record current and head separately. Make reversible implementation choices within scope. If a missing rule changes
