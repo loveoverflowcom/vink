@@ -810,10 +810,14 @@ export async function authorSearch(page, { args, check, openPage, textContrast }
     && document.activeElement?.id === 'search-author-${secondPageAuthor}'`, 'Back restores mode, query, appended row and keyboard focus');
   check(await page.eval(`new URL(location.href).searchParams.get('q') === ${JSON.stringify(pen)}`),
     'Back keeps exact Vietnamese search query');
+  check(await page.eval(`!document.querySelector('#author-search-first')`),
+    '#804 valid restored cursor page omits permanent Về trang đầu');
 
+  await page.goto(base + queryUrl(pen) + '&cursor=stale-author-cursor');
+  await page.waitFor(`${HYDRATED} && ${q('#author-search-first')}`, 'stale author cursor offers Về trang đầu recovery');
   await page.eval(`${q('#author-search-first')}.focus()`);
   await enter(page);
-  await page.waitFor(`${HAS_ROWS} === 12 && ${q(row(currentAuthor))}`, 'first page action clears restored cursor');
+  await page.waitFor(`${HAS_ROWS} === 12 && ${q(row(currentAuthor))}`, 'first page recovery action clears stale cursor');
 
   await page.goto(base + queryUrl(pen));
   await page.waitFor(`${HYDRATED} && ${HAS_ROWS} === 12`, 'restore first page before auth');

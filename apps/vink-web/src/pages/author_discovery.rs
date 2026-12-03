@@ -233,7 +233,7 @@ fn SearchError(
             } else {
                 view! { <p>{message}</p> }.into_any()
             }}
-            <a class="vk-ui-link" href=href on:click=move |event| {
+            <a id=restart.then_some("author-search-first") class="vk-ui-link" href=href on:click=move |event| {
                 if restart && ordinary_click(&event) {
                     event.prevent_default();
                     on_restart.run(());
@@ -378,7 +378,10 @@ fn AuthorResults(
                     {restart.then(|| view! { <FirstSearchPage context on_restart /> })}
                 </div> }
             }))}
-            <Show when=move || results.with(|state| state.next.is_some())>
+            <Show when=move || results.with(|state| {
+                state.next.is_some()
+                    && state.append_error != Some(LoadError::Invalid(InvalidRead::RestartCursor))
+            })>
                 <div class="flex flex-wrap items-center gap-vk-2">
                     <a id="author-search-more" class="vk-ui-link"
                         aria-disabled=move || results.with(|state| state.appending).then_some("true")
@@ -400,8 +403,8 @@ fn AuthorResults(
                     </Show>
                 </div>
             </Show>
-            <Show when=move || has_cursor && !results.with(|state|
-                state.append_error == Some(LoadError::Invalid(InvalidRead::RestartCursor)))>
+            <Show when=move || has_cursor && results.with(|state| state.rows.is_empty()
+                && state.append_error != Some(LoadError::Invalid(InvalidRead::RestartCursor)))>
                 <FirstSearchPage context on_restart />
             </Show>
         </div>
@@ -577,6 +580,63 @@ mod tests {
             }
             assert!(!render("@do").contains("<mark"));
             assert!(render("do").contains("<mark class=\"vk-search-mark\">Đỗ</mark>"));
+        });
+    }
+
+    #[test]
+    fn valid_cursor_page_omits_first_page_link_while_empty_page_keeps_recovery() {
+        Owner::new().with(|| {
+            provide_context(leptos_router::location::RequestUrl::new("/"));
+            let mut ctx = author_context("đỗ").get_value();
+            ctx.query.cursor = Some("page-2".into());
+            let context = StoredValue::new(ctx);
+            let noop = Callback::new(|()| {});
+            let valid = view! {
+                <leptos_router::components::Router>
+                    <AuthorResults
+                        page=PublicAuthorPage {
+                            authors: vec![PublicAuthorRef {
+                                avatar: None,
+                                pen_name: "Đỗ Ánh".into(),
+                                handle: "do-anh".into(),
+                                href: "/@do-anh".into(),
+                            }],
+                            next_cursor: None,
+                        }
+                        q=StoredValue::new("đỗ".into())
+                        context
+                        combined=false
+                        cursor=Some("page-2".into())
+                        on_refresh=noop
+                        on_restart=noop
+                        own_handle=Signal::stored(None)
+                    />
+                </leptos_router::components::Router>
+            }
+            .to_html();
+            assert!(!valid.contains("id=\"author-search-first\""), "{valid}");
+            assert!(!valid.contains("Về trang đầu"), "{valid}");
+
+            let empty = view! {
+                <leptos_router::components::Router>
+                    <AuthorResults
+                        page=PublicAuthorPage {
+                            authors: vec![],
+                            next_cursor: None,
+                        }
+                        q=StoredValue::new("đỗ".into())
+                        context
+                        combined=false
+                        cursor=Some("page-2".into())
+                        on_refresh=noop
+                        on_restart=noop
+                        own_handle=Signal::stored(None)
+                    />
+                </leptos_router::components::Router>
+            }
+            .to_html();
+            assert!(empty.contains("id=\"author-search-first\""), "{empty}");
+            assert!(empty.contains("Về trang đầu"), "{empty}");
         });
     }
 }

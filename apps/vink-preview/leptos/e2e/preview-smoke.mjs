@@ -145,10 +145,18 @@ class Page {
   }
 
   async click(selector) {
+    const scrolled = await this.eval(`(() => {
+      const el = document.querySelector(${JSON.stringify(selector)});
+      if (!el) return false;
+      el.scrollIntoView({ block: 'center' });
+      return true;
+    })()`);
+    if (!scrolled) throw new Error(`no element ${selector}`);
+    // Let scroll-driven repositioning (e.g., focused PlainTooltip in rAF) settle before reading bounds.
+    await this.settle();
     const point = await this.eval(`(() => {
       const el = document.querySelector(${JSON.stringify(selector)});
       if (!el) return null;
-      el.scrollIntoView({ block: 'center' });
       const r = el.getBoundingClientRect();
       return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
     })()`);
@@ -2165,10 +2173,24 @@ async function discoveryReputation(page) {
 
     await page.open(entry);
     check(await emptyPeriod(), 'R1 Rating has no week or month selector');
+    check(await page.eval(`(() => {
+      const growth = document.querySelector('#rep-fixture-growth');
+      const rating = document.querySelector('#rep-fixture-rating');
+      const header = document.querySelector('.vk-rep-board__header');
+      return !!(growth && rating && (growth.compareDocumentPosition(rating) & Node.DOCUMENT_POSITION_FOLLOWING))
+        && !document.querySelector('#rep-fixture-growth-help')
+        && !header?.textContent.includes('Hạng · Tác giả');
+    })()`), 'R2 preview keeps Growth-first order, no Rating period help, and no redundant header');
     await capture('r1-rating-' + scene, 'default', theme === 'Sáng' ? 'light' : 'dark');
     await page.click('#rep-fixture-growth');
     check(await page.eval(`document.querySelector('${period} button[aria-pressed=true]').textContent.trim() === 'Tuần này'`),
       'R1 Growth enters open week');
+    check(await page.eval(`(() => {
+      const help = document.querySelector('#rep-fixture-growth-help');
+      const tip = document.querySelector('#rep-fixture-growth-help-tooltip');
+      return !!help && !!tip && tip.textContent.includes('Thấm và Ưng trong kỳ đang xem') &&
+        !document.querySelector('.vk-rep-growth [data-icon]');
+    })()`), 'R2 Growth preview exposes period help without per-row icons');
     await capture('r1-growth-week-' + scene, 'default', theme === 'Sáng' ? 'light' : 'dark');
     await page.click(period + ' button:last-child');
     check(await page.eval(`document.querySelector('${period} button[aria-pressed=true]').textContent.trim() === 'Tháng này' &&
@@ -2177,6 +2199,7 @@ async function discoveryReputation(page) {
       const root = document.querySelector('[data-fixture=discovery-reputation-r1]');
       const frame = root.getBoundingClientRect();
       return [...root.querySelectorAll('button,a,li')].every(node => {
+        if (node.closest('dialog:not([open])')) return true;
         const box = node.getBoundingClientRect();
         return box.left >= frame.left - 1 && box.right <= frame.right + 1;
       });

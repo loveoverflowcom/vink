@@ -143,3 +143,37 @@ light/dark, ở 100% và 200% chữ. Hai mức phải giữ nhãn/đích focus, 
 hay cắt dấu. Ở 200% cho phép reflow và tăng chiều cao. Kiểm keyboard, focus-visible,
 reduced motion, Enter/IME, Back/Forward, retry và thứ tự nhóm. Kiểm browser fixture
 ghi riêng với SSR/CSR thật, request count và số đo build, hydration hoặc mạng.
+
+## Delta #804 (03/12/2026) — Search pagination & Ranking R2 (`PRODUCT_DIRECTION_CONFIRMED`)
+
+Chủ sản phẩm chốt hướng thiết kế R2 ngày 03/12/2026 trong [#804](https://github.com/loveoverflowcom/vink/issues/804)
+(phê duyệt hướng trực quan/UX; không phải pixel signoff). Giữ nguyên route, hợp đồng API/DB,
+mặc định `Rating` khi thiếu `board`, và REP-05.
+
+- **Search nối tiếp (CHOICE-01 B):** Bỏ CTA thường trực “Về trang đầu” trên trang Search Tác phẩm và
+  Tác giả hợp lệ có kết quả (kể cả khi mở deep link có `cursor` hoặc quay lại từ Reader/Hồ sơ).
+  Sau hydrate, “Tải thêm tác phẩm” / “Tải thêm tác giả” nối tiếp kết quả tại chỗ theo `ReadOwner` +
+  `PageChain` (giới hạn tối đa 4 trang trong phiên hydrate rồi rơi về link GET native giữ `q`/`tag`/`cursor`
+  và ngữ cảnh từng hàng tới Reader). Lỗi tạm thời giữ kết quả đã tải và thử lại tại nút tiếp nối;
+  “Về trang đầu” chỉ hiện khi phục hồi trang rỗng sau `cursor` hoặc lỗi `RestartCursor` (422/stale).
+- **Ngữ cảnh Xếp hạng khi cuộn (CHOICE-02 A):** Giữ nguyên phân cấp đầu trang và tab “Tất cả” (`href="/"`).
+  Khi `.vk-ranking-controls` cuộn khỏi vùng nhìn, `.vk-explore__top` (desktop ≥ 760 px và mobile ≥ 480 px cao
+  ở cỡ chữ thường) hiển thị ngữ cảnh gọn (“Xếp hạng · Đánh giá cao” hoặc “Xếp hạng · Đang lên · Tuần này|Tháng này”)
+  kèm link native “Tất cả” (`/`). Ở cỡ chữ 150%/200% hoặc viewport thấp (< 480 px), giữ header không dính
+  và đặt dải định hướng `.vk-ranking-end-nav` ở cuối bảng.
+- **Hướng trực quan R2 Xếp hạng (CHOICE-03 B, CHOICE-04, CHOICE-05 A):**
+  - Đặt **Đang lên trước Đánh giá cao** trong DOM, thứ tự Tab và hiển thị ở cả Product Web lẫn Preview
+    (không đổi mặc định URL `/?mode=ranking` -> Rating).
+  - Hai ô metric dùng cùng kích thước/bo góc (`min-block-size: 60px`, `radius-lg` 20 px, gap `space-3` 12 px),
+    nền tonal dịu hơn baseline và không viền tím nặng khi chọn/hover (giữ `:focus-visible` và `forced-colors`).
+  - Căn trái chữ tab “Tất cả” thẳng trục với H1 “Khám phá” trong hàng chế độ Khám phá (giữ target ≥ 48 px,
+    không ảnh hưởng `.vk-profile-modes`).
+  - Bộ chọn kỳ “Tuần này / Tháng này” (chỉ hiện ở Đang lên) dùng capsule tonal bo tròn liền mép (`radius-full`,
+    viền nhẹ `outline-variant`, active `secondary-container` sát mép ngoài), kèm đúng một nút `TooltipIconButton`
+    (`Info`, REP-05: “Điểm ghi nhận từ Thấm và Ưng trong kỳ đang xem, không phải mức tăng của Ấn hay phần trăm.”)
+    ở mép phải hàng kỳ. Không thêm nút trợ giúp trong nhóm hai ô metric.
+  - Bỏ dòng chữ hiển thị “Hạng · Tác giả” ở header bảng (giữ số thứ hạng từng hàng, nhãn `Hạng` ẩn, `dt` và cột
+    căn phải `Ấn` / `Tăng trưởng`). Hàng tác giả nền tonal rất nhẹ gần nền trang (`min-block-size: 56px`,
+    padding `8px 16px`, gap `4px`, bo `12px`, cột hạng cố định `2.8ch`, cột số gọn `5.5em`/`6.5em`).
+  - Trong Đang lên, `Ấn` dùng vai trò phụ (`on-surface-variant`, weight thường) và `Tăng trưởng` nhấn bằng
+    tone `success`, weight đậm, dấu `+`, không lặp icon `TrendingUp` ở từng hàng. Trong Đánh giá cao, `Ấn` giữ weight nhấn.

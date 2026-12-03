@@ -6,7 +6,7 @@ use vink_ui::{
 };
 
 mod board;
-pub(super) use board::RankingBoard;
+pub(super) use board::{RankingBoard, ranking_summary};
 
 #[component]
 pub(super) fn ProfileScore(handle: String) -> impl IntoView {

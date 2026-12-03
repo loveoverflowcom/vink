@@ -92,20 +92,29 @@ async function rankingVisuals(page, args, check, view) {
 }
 
 function inspectRanking(growth, week, wide) {
-  const [ratingTile, growthTile] = document.querySelectorAll('.vk-ranking-metrics a');
+  const growthTile = document.querySelector('#ranking-metric-growth');
+  const ratingTile = document.querySelector('#ranking-metric-rating');
   const tile = growth ? growthTile : ratingTile;
   const otherTile = growth ? ratingTile : growthTile;
+  const periodGroup = document.querySelector('.vk-ranking-period');
   const [weekLink, monthLink] = document.querySelectorAll('.vk-ranking-period a');
   const period = week ? weekLink : monthLink;
   const otherPeriod = week ? monthLink : weekLink;
+  const helpBtn = document.querySelector('#ranking-growth-help');
+  const helpTip = document.querySelector('#ranking-growth-help-tooltip');
   const header = document.querySelector('.vk-rep-board__header');
   const list = document.querySelector('.vk-rep-board__list');
   const sample = [...list.children].slice(0, 3);
-  const columns = [...header.children].slice(1);
+  const columns = [...header.children];
   const rect = (element) => element.getBoundingClientRect();
   const style = (element) => getComputedStyle(element);
-  const near = (a, b) => Math.abs(a - b) <= 1;
+  const near = (a, b, tol = 1) => Math.abs(a - b) <= tol;
   const weight = (element) => Number(style(element).fontWeight);
+  const textLeft = (element) => {
+    const range = document.createRange();
+    range.selectNodeContents(element.firstChild);
+    return range.getBoundingClientRect().left;
+  };
   const token = (element, name) => {
     const probe = document.createElement('span');
     probe.style.color = 'var(' + name + ')';
@@ -114,8 +123,13 @@ function inspectRanking(growth, week, wide) {
     probe.remove();
     return color;
   };
-  const luminance = (rgb) => rgb.match(/[\d.]+/g).slice(0, 3).reduce((sum, channel, index) => {
-    const value = Number(channel) / 255;
+  const parseChannels = (css) => {
+    const srgb = css.match(/color\(\s*srgb\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)/i);
+    if (srgb) return [Number(srgb[1]) * 255, Number(srgb[2]) * 255, Number(srgb[3]) * 255];
+    return (css.match(/[\d.]+/g) || [0, 0, 0]).slice(0, 3).map(Number);
+  };
+  const luminance = (css) => parseChannels(css).reduce((sum, channel, index) => {
+    const value = channel / 255;
     return sum + (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4) *
       [0.2126, 0.7152, 0.0722][index];
   }, 0);
@@ -123,38 +137,61 @@ function inspectRanking(growth, week, wide) {
     const colors = [luminance(ink), luminance(paper)].sort((a, b) => b - a);
     return (colors[0] + 0.05) / (colors[1] + 0.05);
   };
+  const h1 = document.querySelector('#explore-heading h1');
+  const allTab = document.querySelector('#explore-mode-works');
+  const bgPage = token(document.body, '--vk-bg-page');
+  const bgContent = token(document.body, '--vk-bg-content');
   const first = sample[0];
   const growthValue = first.querySelector('.vk-rep-growth');
   const label = first.querySelector('dt');
+  const sameRowMetrics = near(rect(growthTile).top, rect(ratingTile).top);
   return {
-    'two native links carry distinct descriptions without a help button': document.querySelectorAll('.vk-ranking-metrics a').length === 2 && document.querySelectorAll('.vk-ranking-metrics :is(a,button,input)').length === 2 &&
-      !document.querySelector('#author-ranking-help') &&
-      [ratingTile, growthTile].every(a => document.getElementById(a.getAttribute('aria-describedby'))?.getAttribute('role') === 'tooltip') &&
+    'Growth-first DOM and visual order with distinct tooltips and no metric-nav help':
+      !!growthTile && !!ratingTile &&
+      Boolean(growthTile.compareDocumentPosition(ratingTile) & Node.DOCUMENT_POSITION_FOLLOWING) &&
+      (sameRowMetrics ? rect(growthTile).right <= rect(ratingTile).left + 1 : rect(growthTile).bottom <= rect(ratingTile).top + 1) &&
+      document.querySelectorAll('.vk-ranking-metrics a').length === 2 &&
+      document.querySelectorAll('.vk-ranking-metrics :is(a,button,input)').length === 2 &&
+      [growthTile, ratingTile].every(a => document.getElementById(a.getAttribute('aria-describedby'))?.getAttribute('role') === 'tooltip') &&
       ratingTile.getAttribute('aria-describedby') !== growthTile.getAttribute('aria-describedby') &&
       document.getElementById(ratingTile.getAttribute('aria-describedby')).textContent === 'Theo Ấn hiện tại' &&
       document.getElementById(growthTile.getAttribute('aria-describedby')).textContent === 'Theo tăng trưởng',
-    'two equal metric tiles with selected shape and glyphs': !!tile && !!otherTile &&
+    'two equal calm tonal metric tiles without heavy outline': !!tile && !!otherTile &&
       near(rect(tile).width, rect(otherTile).width) &&
-      rect(tile).height >= 72 && rect(otherTile).height >= 72 &&
-      (!wide || near(rect(tile).top, rect(otherTile).top)) &&
-      style(tile).backgroundColor === token(tile, '--vk-primary-container') &&
-      style(tile).borderRadius === '28px' && style(otherTile).borderRadius === '20px' &&
+      near(rect(tile).height, rect(otherTile).height) &&
+      rect(tile).height >= 60 && rect(otherTile).height >= 60 &&
+      (!wide || (sameRowMetrics && Math.abs(rect(ratingTile).left - rect(growthTile).right - 12) <= 2)) &&
+      style(tile).borderRadius === '20px' && style(otherTile).borderRadius === '20px' &&
+      style(tile).borderTopWidth === '0px' && style(tile).outlineStyle === 'none' && style(tile).boxShadow === 'none' &&
+      style(otherTile).borderTopWidth === '0px' && style(otherTile).outlineStyle === 'none' && style(otherTile).boxShadow === 'none' &&
       style(tile).textDecorationLine === 'none' &&
       tile.getAttribute('aria-current') === 'page' && !otherTile.hasAttribute('aria-current') &&
       ratingTile.querySelector('[data-icon="military-tech"]') &&
       growthTile.querySelector('[data-icon="trending-up"]') &&
-      contrast(style(tile).color, style(tile).backgroundColor) >= 4.5 ? true : false,
-    'period is neutral, lower emphasis, and Growth only': growth
-      ? !!period && !!otherPeriod &&
+      contrast(style(tile).color, style(tile).backgroundColor) >= 4.5 &&
+      contrast(style(otherTile).color, style(otherTile).backgroundColor) >= 4.5,
+    'Tất cả label aligns with H1 while preserving 48px target': !!h1 && !!allTab &&
+      rect(allTab).width >= 48 && rect(allTab).height >= 48 &&
+      (!wide || near(textLeft(allTab), textLeft(h1), 1.5)),
+    'period is connected tonal capsule with Growth-only REP-05 help': growth
+      ? !!periodGroup && !!period && !!otherPeriod && !!helpBtn && !!helpTip &&
         period.getAttribute('aria-current') === 'page' && !otherPeriod.hasAttribute('aria-current') &&
-        style(period).backgroundColor === token(period, '--vk-bg-inset') &&
+        style(periodGroup).paddingLeft === '0px' &&
+        parseFloat(style(periodGroup).borderTopWidth) >= 1 &&
+        parseFloat(style(periodGroup).borderRadius) >= 20 &&
+        style(period).backgroundColor === token(period, '--vk-secondary-container') &&
         style(otherPeriod).backgroundColor === 'rgba(0, 0, 0, 0)' &&
         style(period).textDecorationLine === 'none' && style(period).borderTopWidth === '0px' &&
         rect(period).height >= 44 && (!wide || rect(period).height < rect(tile).height) &&
         weight(period) > weight(otherPeriod) &&
-        contrast(style(period).color, style(period).backgroundColor) >= 4.5
-      : !weekLink && !monthLink,
-    'one aligned header and semantic terms at both widths': columns.length === (growth ? 2 : 1) &&
+        contrast(style(period).color, style(period).backgroundColor) >= 4.5 &&
+        contrast(style(otherPeriod).color, style(periodGroup).backgroundColor) >= 4.5 &&
+        helpTip.textContent === 'Điểm ghi nhận từ Thấm và Ưng trong kỳ đang xem, không phải mức tăng của Ấn hay phần trăm.' &&
+        (!wide || Math.abs(rect(helpBtn).right - rect(list).right) <= 2)
+      : !weekLink && !monthLink && !helpBtn,
+    'one aligned header without Hạng · Tác giả and semantic terms at both widths':
+      !header.textContent.includes('Hạng · Tác giả') &&
+      columns.length === (growth ? 2 : 1) &&
       (wide ? style(header).display === 'grid' && style(label).position === 'absolute'
         : style(header).display === 'none' && style(label).position === 'static') &&
       sample.every(row => {
@@ -163,37 +200,49 @@ function inspectRanking(growth, week, wide) {
           values.every((value, index) => style(value).fontVariantNumeric === 'tabular-nums' &&
             (!wide || near(rect(value).right, rect(columns[index]).right) && style(value).textAlign === 'end'));
       }),
-    'flat rows, 40px avatar, fixed rank track': sample.length === 3 &&
+    'calm tonal rows, 40px avatar, fixed rank track': sample.length === 3 &&
       near(rect(first.querySelector('.vk-ui-avatar')).width, 40) &&
       style(list).backgroundColor === 'rgba(0, 0, 0, 0)' &&
-      sample.every(row => style(row).backgroundColor === token(row, '--vk-bg-content') &&
-        style(row).borderRadius === '20px' && style(row).borderTopWidth === '0px' &&
-        near(rect(row.firstElementChild).right, rect(first.firstElementChild).right)),
-    'points remain legible and Growth is emphasized': growth
-      ? growthValue.textContent.startsWith('+') && growthValue.querySelector('[data-icon="trending-up"]') &&
+      sample.every(row => {
+        const rowBg = style(row).backgroundColor;
+        const deltaRow = Math.abs(luminance(rowBg) - luminance(bgPage));
+        const deltaBaseline = Math.abs(luminance(bgContent) - luminance(bgPage));
+        return rowBg !== bgPage && deltaRow < deltaBaseline &&
+          style(row).borderRadius === '12px' && style(row).borderTopWidth === '0px' &&
+          near(rect(row.firstElementChild).right, rect(first.firstElementChild).right);
+      }),
+    'points remain legible, Growth is emphasized without row icon, Ấn is secondary': growth
+      ? growthValue.textContent.startsWith('+') && !growthValue.querySelector('[data-icon]') &&
         weight(growthValue) > weight(first.querySelector('dd')) &&
-        contrast(style(growthValue).color, style(first).backgroundColor) >= 4.5 ? true : false
-      : weight(first.querySelector('dd')) === Number(style(first).getPropertyValue('--vk-type-section-weight')),
+        style(first.querySelector('dd')).color === token(first, '--vk-on-surface-variant') &&
+        contrast(style(first.querySelector('dd')).color, style(first).backgroundColor) >= 4.5 &&
+        contrast(style(growthValue).color, style(first).backgroundColor) >= 4.5
+      : weight(first.querySelector('dd')) === Number(style(first).getPropertyValue('--vk-type-section-weight')) &&
+        contrast(style(first.querySelector('dd')).color, style(first).backgroundColor) >= 4.5,
     'viewport and each metric label fit': document.documentElement.scrollWidth <= innerWidth + 1 &&
       [tile, otherTile].every(link => link.scrollWidth <= link.clientWidth + 1),
   };
 }
 
 async function assertRankingKeyboard(page, check) {
-  const focusTab = `document.querySelector('.vk-ranking-metrics a').focus()`;
+  const focusTab = `document.querySelector('#ranking-metric-growth').focus()`;
   for (const media of [[], [{ name: 'forced-colors', value: 'active' }, { name: 'prefers-reduced-motion', value: 'reduce' }]]) {
     await page.send('Emulation.setEmulatedMedia', { features: media });
     await page.eval(focusTab);
     await page.key('Tab');
     check(await page.eval(`(() => {
+      const growth = document.querySelector('#ranking-metric-growth');
       const active = document.activeElement;
       const ring = getComputedStyle(active);
       const current = getComputedStyle(document.querySelector('.vk-ranking-metrics a[aria-current="page"]'));
       const forced = matchMedia('(forced-colors: active)').matches;
+      const gRect = growth.getBoundingClientRect();
+      const aRect = active.getBoundingClientRect();
       return (!forced || current.outlineStyle === 'solid' && parseFloat(current.outlineWidth) >= 2) &&
-        active.matches('.vk-ranking-metrics a[href*=growth]:focus-visible') &&
+        active.matches('#ranking-metric-rating:focus-visible') &&
+        (aRect.left >= gRect.right - 1 || aRect.top >= gRect.bottom - 1) &&
         ring.outlineStyle === 'solid' && parseFloat(ring.outlineWidth) >= 2;
-    })()`), 'keyboard tab reaches Growth with visible focus');
+    })()`), 'keyboard tab moves from Đang lên to Đánh giá cao with visible focus');
   }
   await page.send('Emulation.setEmulatedMedia', { features: [] });
 }
@@ -214,7 +263,7 @@ async function assertRankingHelpKeyboard(page, check, args) {
         const savedTheme=await page.eval('document.documentElement.dataset.theme || null');
         for(const theme of ['light','dark']) {
           await page.eval(`document.documentElement.dataset.theme=${JSON.stringify(theme)}`);
-          const contrast=await page.eval(`([...document.querySelectorAll('.vk-ranking-metrics a')].map(a=>{const s=getComputedStyle(a),lum=c=>c.match(/[0-9.]+/g).slice(0,3).map(Number).map(v=>v/255).map(v=>v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4).reduce((x,v,i)=>x+v*[0.2126,0.7152,0.0722][i],0),p=[lum(s.color),lum(s.backgroundColor)].sort((a,b)=>b-a);return {ratio:(p[0]+0.05)/(p[1]+0.05),color:s.color,background:s.backgroundColor,outline:s.outlineStyle,outlineWidth:parseFloat(s.outlineWidth),focused:document.activeElement===a};}))`);
+          const contrast=await page.eval(`([...document.querySelectorAll('.vk-ranking-metrics a')].map(a=>{const s=getComputedStyle(a),parse=c=>{const m=c.match(/color\\(\\s*srgb\\s+([\\d.]+)\\s+([\\d.]+)\\s+([\\d.]+)/i);return m?[Number(m[1])*255,Number(m[2])*255,Number(m[3])*255]:(c.match(/[0-9.]+/g)||[0,0,0]).slice(0,3).map(Number);},lum=c=>parse(c).map(v=>v/255).map(v=>v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4).reduce((x,v,i)=>x+v*[0.2126,0.7152,0.0722][i],0),p=[lum(s.color),lum(s.backgroundColor)].sort((a,b)=>b-a);return {ratio:(p[0]+0.05)/(p[1]+0.05),color:s.color,background:s.backgroundColor,outline:s.outlineStyle,outlineWidth:parseFloat(s.outlineWidth),focused:document.activeElement===a};}))`);
           check(contrast.every(v=>v.ratio>=4.5) && contrast.some(v=>v.focused && v.outline==='solid' && v.outlineWidth>=2), 'short viewport '+theme+' text contrast and focused outline '+JSON.stringify(contrast));
         }
         await page.eval(`if (${JSON.stringify(savedTheme)} === null) delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme=${JSON.stringify(savedTheme)}`);
@@ -248,6 +297,84 @@ async function assertRankingHelpKeyboard(page, check, args) {
   }
   await page.viewport(1280, 800);
   await page.eval('delete document.documentElement.dataset.text');
+}
+
+async function assertGrowthHelpInteractions(page, check) {
+  const help = '#ranking-growth-help';
+  const tip = '#ranking-growth-help-tooltip';
+  const dlg = '#ranking-growth-help-dialog';
+  await page.viewport(1440, 820);
+  await page.eval("window.scrollTo(0, 0); document.activeElement.blur()");
+  const beforeUrl = await page.eval('location.href');
+  await page.eval(`document.querySelector('${help}').focus()`);
+  await page.waitFor(`!document.querySelector('${tip}').hidden && getComputedStyle(document.querySelector('${tip}')).visibility === 'visible'`,
+    'keyboard focus shows Growth period help tooltip');
+  await page.key('Escape');
+  check(await page.eval(`document.querySelector('${tip}').hidden && document.activeElement === document.querySelector('${help}') && location.href === ${JSON.stringify(beforeUrl)}`),
+    'Escape dismisses Growth help without moving focus or changing URL');
+  await page.eval('document.activeElement.blur()');
+  const point = await page.eval(`(() => { const r = document.querySelector('${help}').getBoundingClientRect(); return { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2, id: 1 }; })()`);
+  await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: point.x, y: point.y });
+  await page.waitFor(`!document.querySelector('${tip}').hidden && getComputedStyle(document.querySelector('${tip}')).visibility === 'visible'`,
+    'hover shows Growth period help tooltip');
+  await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
+  await page.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
+  await page.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+  await page.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await page.waitFor(`!document.querySelector('${tip}').hidden`, 'touch tap opens Growth help');
+  const outside = await page.eval(`(() => { const r = document.querySelector('#explore-heading h1').getBoundingClientRect(); return { x: r.left + 8, y: r.top + 8, id: 2 }; })()`);
+  await page.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [outside] });
+  await page.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await page.waitFor(`document.querySelector('${tip}').hidden`, 'outside tap dismisses Growth help');
+  await page.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+  check(await page.eval(`location.href === ${JSON.stringify(beforeUrl)}`), 'Growth help interactions preserve route and calendar');
+
+  // Short viewport fallback dialog check at 320x320 / 200%.
+  await page.viewport(320, 320);
+  await page.eval("document.documentElement.dataset.text='200'; document.querySelector('#ranking-growth-help').scrollIntoView({block:'center'})");
+  await page.eval('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))');
+  await page.eval(`document.querySelector('${help}').click()`);
+  await page.waitFor(`document.querySelector('${dlg}')?.open || (!document.querySelector('${tip}').hidden && getComputedStyle(document.querySelector('${tip}')).visibility === 'visible')`,
+    'short viewport Growth help opens accessible disclosure');
+  await page.key('Escape');
+  await page.viewport(1280, 800);
+  await page.eval("delete document.documentElement.dataset.text; window.scrollTo(0, 0)");
+}
+
+async function assertRankingScrolledContext(page, check, args, expectedSummary, captureLabel) {
+  await page.viewport(1440, 820);
+  for (const theme of ['light', 'dark']) {
+    await page.eval(`document.documentElement.dataset.theme=${JSON.stringify(theme)}; window.scrollTo(0, 0); document.fonts.ready`);
+    await page.eval('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))');
+    check(await page.eval("!document.querySelector('#ranking-scroll-context') && scrollY === 0"),
+      `${captureLabel} ${theme} top hides redundant scroll context`);
+    await page.eval("document.querySelector('.vk-rep-board li:nth-child(4)').scrollIntoView({block:'start'}); document.fonts.ready");
+    await page.waitFor("!!document.querySelector('#ranking-scroll-context')", `${captureLabel} ${theme} scrolled shows contextual header`);
+    const info = await page.eval(`(() => {
+      const top = document.querySelector('.vk-explore__top');
+      const ctx = document.querySelector('#ranking-scroll-context');
+      const allLink = document.querySelector('#ranking-context-all');
+      const rTop = top.getBoundingClientRect();
+      const rLink = allLink.getBoundingClientRect();
+      return {
+        url: location.href,
+        scrollY,
+        summary: ctx.querySelector('.vk-ranking-context__summary')?.textContent,
+        stickyPos: getComputedStyle(top).position,
+        topY: rTop.top,
+        allHref: allLink.getAttribute('href'),
+        allHeight: rLink.height,
+        noOverflow: document.documentElement.scrollWidth <= innerWidth + 1,
+      };
+    })()`);
+    console.log('ranking scrolled context ' + JSON.stringify({ captureLabel, theme, ...info }));
+    check(info.summary === expectedSummary && info.stickyPos === 'sticky' && Math.abs(info.topY) <= 1 &&
+      info.allHref === '/' && info.allHeight >= 44 && info.noOverflow,
+      `${captureLabel} ${theme} sticky contextual header stays aligned and actionable`);
+    const { data } = await page.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
+    writeFileSync(join(dirname(args.state), `rep-${captureLabel}-${theme}-1440-scrolled.png`), Buffer.from(data, 'base64'));
+  }
+  await page.eval("delete document.documentElement.dataset.theme; window.scrollTo(0, 0)");
 }
 
 export async function reputation(page, { args, check }) {
@@ -327,6 +454,7 @@ export async function reputation(page, { args, check }) {
       'same row includes real score',
     );
     await rankingVisuals(page, args, check, 'growth-week');
+    await assertRankingScrolledContext(page, check, args, 'Xếp hạng · Đang lên · Tuần này', 'growth-week');
     await page.click('nav[aria-label="Kỳ tăng trưởng"] a[href*="month"]');
     await page.waitFor(
       'document.querySelector(\'nav[aria-label="Kỳ tăng trưởng"] a[href*="month"][aria-current]\') && ' +
@@ -334,7 +462,45 @@ export async function reputation(page, { args, check }) {
         ' >= 20',
       'month ready',
     );
+    for (let n = 40; n <= 100; n += 20) {
+      await page.eval("document.querySelector('.vk-rep-sentinel').scrollIntoView({block:'end'})");
+      await page.waitFor(rows + ' === ' + n, 'growth/month cursor rows ' + n);
+    }
+    check(await page.eval(`(() => {
+      const items = [...document.querySelectorAll('.vk-rep-board__list > li')];
+      const first = items[0];
+      const last = items[99];
+      const longAuthor = document.querySelector('.vk-rep-board a[href="/@rep-4-tac-gia-co-handle-dai-kiem-thu"]');
+      const ranks = document.querySelectorAll('.vk-rep-board__rank');
+      const headerCols = [...document.querySelectorAll('.vk-rep-board__header > span')];
+      const ddsFirst = [...first.querySelectorAll('dd')];
+      const ddsLast = [...last.querySelectorAll('dd')];
+      return items.length === 100 &&
+        first.querySelector('dd')?.textContent === '12.450' &&
+        first.querySelector('.vk-rep-growth')?.textContent === '+124,8' &&
+        !!longAuthor &&
+        ranks[99].textContent === 'Hạng 100' &&
+        Math.abs(ranks[0].getBoundingClientRect().width - ranks[99].getBoundingClientRect().width) <= 1 &&
+        last.querySelector('.vk-rep-growth')?.textContent === '+4,8' &&
+        Math.abs(ddsFirst[0].getBoundingClientRect().right - headerCols[0].getBoundingClientRect().right) <= 1 &&
+        Math.abs(ddsLast[0].getBoundingClientRect().right - headerCols[0].getBoundingClientRect().right) <= 1 &&
+        Math.abs(ddsFirst[1].getBoundingClientRect().right - headerCols[1].getBoundingClientRect().right) <= 1 &&
+        Math.abs(ddsLast[1].getBoundingClientRect().right - headerCols[1].getBoundingClientRect().right) <= 1;
+    })()`), 'Growth/month renders varied 12.450/+124,8, long handle/name, and rank 100/+4,8 aligned to column headers');
+    await page.eval('window.scrollTo(0, 0)');
     await rankingVisuals(page, args, check, 'growth-month');
+    await assertGrowthHelpInteractions(page, check);
+    await assertRankingScrolledContext(page, check, args, 'Xếp hạng · Đang lên · Tháng này', 'growth-month');
+    await page.eval("document.querySelector('.vk-rep-board__list > li:last-child').scrollIntoView({block:'center'}); document.fonts.ready");
+    await page.waitFor("!!document.querySelector('#ranking-scroll-context')", 'end-of-board contextual header active');
+    const { data: endShot } = await page.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
+    writeFileSync(join(dirname(args.state), 'rep-growth-month-1440-light-end.png'), Buffer.from(endShot, 'base64'));
+    await page.viewport(320, 320);
+    await page.eval("document.documentElement.dataset.text='200'; document.querySelector('.vk-ranking-end-nav').scrollIntoView({block:'center'})");
+    check(await page.eval("getComputedStyle(document.querySelector('.vk-explore__top')).position === 'static' && getComputedStyle(document.querySelector('.vk-ranking-end-nav')).display === 'flex'"),
+      'short 200% viewport disables sticky header and shows end-of-board navigation');
+    await page.viewport(1440, 820);
+    await page.eval("delete document.documentElement.dataset.text; window.scrollTo(0, 0)");
     await assertRankingHelpKeyboard(page, check, args);
     await responsive(page, args, 'growth');
     check(
@@ -345,6 +511,16 @@ export async function reputation(page, { args, check }) {
     );
 
     phase = 'history';
+    // Verify clicking #ranking-context-all while scrolled navigates straight to Tất cả, then Back returns to Growth/month.
+    await page.eval("document.querySelector('.vk-rep-board li:nth-child(4)').scrollIntoView({block:'start'})");
+    await page.waitFor("!!document.querySelector('#ranking-context-all')", 'scrolled context link ready');
+    await page.click('#ranking-context-all');
+    await page.waitFor("location.pathname === '/' && !location.search.includes('mode=ranking') && document.querySelector('#explore-mode-works[aria-current=page]')",
+      'scrolled contextual Tất cả switches directly back to Khám phá Works');
+    await page.eval('history.back()');
+    await page.waitFor(`document.querySelector('.vk-ranking-period a:last-child[aria-current="page"]') && ${rows} >= 20`,
+      'Back from Tất cả restores Growth/month');
+    await page.eval('window.scrollTo(0, 0)');
     await page.eval('history.back()');
     await page.waitFor(`document.querySelector('.vk-ranking-period a:first-child[aria-current="page"]') &&
       ${rows} >= 20`, 'Back restores Growth/week');

@@ -17,7 +17,9 @@ Không tạo số lượng thẻ hoặc tổng số tác phẩm khi contract kh�
 
 Phân trang chọn link Trang tiếp và Về trang đầu: API chỉ có cursor tiến, không có cursor lùi.
 Back/Forward của trình duyệt vẫn đi đúng các trang URL đã ghé. Không dựng Trang trước giả
-hoặc giữ một danh sách tích lũy không giới hạn.
+hoặc giữ một danh sách tích lũy không giới hạn. (Từ delta [#804](search-reputation-r1.md#delta-804-03122026--search-pagination--ranking-r2-product_direction_confirmed),
+khi đã hydrate Search nối tiếp bằng “Tải thêm tác phẩm” giới hạn 4 trang rồi fallback sang GET;
+“Về trang đầu” chỉ giữ cho phục hồi cursor lỗi hoặc trang rỗng sau cursor.)
 
 ## Cây được chọn (xuất trước code)
 
