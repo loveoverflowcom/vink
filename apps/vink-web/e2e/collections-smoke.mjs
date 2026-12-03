@@ -203,7 +203,7 @@ async function checkOwnerTitleBatch(author, { base, owner, work, check }) {
     await author.click('#save');
     await author.waitStatus('saved');
     const saved = await accepted(author, '/api/v1/drafts/' + work.id);
-    check(saved.version > before.version && saved.title === title &&
+    check(saved.version > before.version && saved.title === title.normalize('NFC') &&
       saved.document.source === before.document.source + paragraph,
       'Editor saves the new Vietnamese title and exact paragraph to the real App');
     await author.click('#back-to-desk');
@@ -215,16 +215,19 @@ async function checkOwnerTitleBatch(author, { base, owner, work, check }) {
       more.push(member);
       await add((await draft(author, member)).id);
     }
-    await open([title, ...more.slice(0, 11)]);
+    await open([saved.title, ...more.slice(0, 11)]);
     await author.viewport(320, 850);
     await author.eval("document.documentElement.style.fontSize='200%'");
+    // The App stores NFC titles. Exercise decomposed glyph layout on the same rendered row.
+    await author.eval(`document.querySelector('${MEMBER}').textContent = ${JSON.stringify(title)}`);
     check(await author.eval(`(() => {
       const el = document.querySelector('${MEMBER}'), box = el.getBoundingClientRect();
       return document.documentElement.scrollWidth <= innerWidth + 1 && box.left >= 0 &&
         box.right <= innerWidth + 1 && el.scrollHeight <= el.clientHeight + 1;
     })()`), 'long NFD member reflows without clipping on the narrowest large-text lane');
     await author.capture('collections-long-nfd-320-200', {scenario:'collections-owner-stress',
-      boundary:'real owner title, App/Identity/PostgreSQL',textScaleLane:'dom-override-geometry-only',textScale:200});
+      boundary:'real owner row with equivalent NFD label injected for geometry',textScaleLane:'dom-override-geometry-only',textScale:200});
+    await author.eval(`document.querySelector('${MEMBER}').textContent = ${JSON.stringify(saved.title)}`);
     await author.eval("document.documentElement.style.removeProperty('font-size')");
 
     await choose(author, 'Trang tác phẩm sau');
