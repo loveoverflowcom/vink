@@ -62,6 +62,8 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền T�
 
 ### ACC-02 · Quyền và trạng thái khóa nhất quán
 
+Trên các bề mặt công khai, khách có thể kích hoạt Thấm, Ưng, Lưu, Gửi và Theo dõi. Chỉ sau thao tác mới mở Auth hoặc giải thích gate đóng. Đọc, focus, nhập và mở ô trả lời giữ nguyên ngữ cảnh. Auth giữ nháp và không phát lại lệnh. Máy chủ kiểm quyền khi người dùng chủ động thao tác tiếp.
+
 - **Ưu tiên** — Must — Pilot
 - **Nghiệm thu** — Đăng nhập không tự cấp quyền biên tập/admin; thử logout/ban/revoke qua Vink và mọi API đang bật; các trường hợp chưa đồng bộ có cơ chế đóng quyền phù hợp
 

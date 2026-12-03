@@ -2524,8 +2524,7 @@ async function accountNavigationGeometry(page, selector, labelVisible, scenario)
   `${scenario}: 32px circular account avatar and expected /toi label (${JSON.stringify(account)})`);
 }
 
-/** R4.3 (#427 AC-04, RAIL-R43-01): active destination uses filled icon, inactive uses outlined icon,
- * with distinct SVG path geometry besides the background container fill. */
+/** Navigation keeps its outlined glyph and identifies the selected route with aria-current. */
 async function assertNavIcons(page, scope, activeDestination, { guest = false, label }) {
   const report = await page.eval(`(() => {
     const root = document.querySelector(${JSON.stringify(scope)});
@@ -2545,9 +2544,9 @@ async function assertNavIcons(page, scope, activeDestination, { guest = false, l
     const signInOpen = Boolean(document.querySelector('meta[name=vink-sign-in]'));
     return { present: true, signInOpen, explore: inspect('explore'), desk: inspect('desk'), me: inspect('me') };
   })()`);
-  const wantExplore = activeDestination === 'explore' ? 'explore' : 'explore-outline';
-  const wantDesk = activeDestination === 'desk' ? 'edit' : 'edit-outline';
-  const wantMe = report.signInOpen ? 'key' : (activeDestination === 'me' ? 'person' : 'person-outline');
+  const wantExplore = 'explore-outline';
+  const wantDesk = 'edit-outline';
+  const wantMe = report.signInOpen ? 'key' : 'person-outline';
   const meOk = guest === true
     ? report.me?.icon === wantMe && Boolean(report.me?.path)
     : guest === false
@@ -2561,7 +2560,7 @@ async function assertNavIcons(page, scope, activeDestination, { guest = false, l
     report.explore.icon === wantExplore && Boolean(report.explore.path) &&
     report.desk.icon === wantDesk && Boolean(report.desk.path) &&
     meOk,
-  `#427 AC-04 ${label}: filled active / outlined inactive nav icons (${JSON.stringify(report)})`);
+  `#427 AC-04 ${label}: outlined current and inactive destinations (${JSON.stringify(report)})`);
   return report;
 }
 
@@ -2901,8 +2900,8 @@ async function adaptiveShell(page) {
   await page.goto(`${args.base}/`);
   await page.waitFor(`document.documentElement.dataset.hydrated === 'true'`, 'shell hydration after unknown routes');
   const homeIcons = await assertNavIcons(page, '#navigation', 'explore', { guest: 'auto', label: 'desktop rail /' });
-  check(homeIcons.explore.path !== deskIcons.explore.path && homeIcons.desk.path !== deskIcons.desk.path,
-    '#427 AC-04 filled vs outlined Explore and Desk icons render distinct SVG paths');
+  check(homeIcons.explore.path === deskIcons.explore.path && homeIcons.desk.path === deskIcons.desk.path,
+    '#809 current and inactive destinations keep their outlined SVG paths');
   await page.eval(`(() => { for (const href of ['/ban-viet', '/', '/ban-viet']) document.querySelector('#navigation-primary a[href="' + href + '"]').click(); })()`);
   await page.waitFor(`location.pathname === '/ban-viet' && document.querySelector('#create-draft')`, 'rapid navigations settle on the last intent');
   check(await page.eval(`document.querySelector('#navigation-primary a[href="/ban-viet"]').getAttribute('aria-current') === 'page' && [...document.querySelectorAll('[aria-current=page]')].filter(el => el.getClientRects().length).length === 1`), 'rapid navigations leave exactly the final destination active');

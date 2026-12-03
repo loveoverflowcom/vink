@@ -10,10 +10,13 @@ use crate::contract::EndorsementSummaries;
 use crate::endorsement_state::{EndorsementController, Scope, TargetKey};
 use crate::ui::patterns::{ActionPair, CommentEndorsements, EndorsementAction, EndorsementKind};
 
-fn authentication_available(host: bool, session: Option<crate::account::Session>) -> Signal<bool> {
-    let sign_in_open = crate::api::sign_in_open();
+fn authentication_available(
+    host: bool,
+    session: Option<crate::account::Session>,
+    controller: RwSignal<EndorsementController>,
+) -> Signal<bool> {
     Signal::derive(move || {
-        host && sign_in_open
+        host && controller.with(|owner| owner.scope().session.is_none())
             && session.is_some_and(|session| {
                 matches!(
                     session.standing.get(),
@@ -24,12 +27,21 @@ fn authentication_available(host: bool, session: Option<crate::account::Session>
 }
 
 fn authentication_pending(host: bool, session: Option<crate::account::Session>) -> Signal<bool> {
-    let sign_in_open = crate::api::sign_in_open();
     Signal::derive(move || {
-        host && sign_in_open
-            && session.is_some_and(|session| {
-                matches!(session.standing.get(), crate::session::Standing::Unknown)
-            })
+        host && session.is_some_and(|session| {
+            matches!(session.standing.get(), crate::session::Standing::Unknown)
+        })
+    })
+}
+
+// A rejected private read and an unavailable session are not an anonymous reader.
+fn session_refusal(session: Option<crate::account::Session>) -> Signal<Option<String>> {
+    Signal::derive(move || {
+        let message = match session.map(|s| s.standing.get()) {
+            Some(crate::session::Standing::Suspended) => "Tài khoản đang bị tạm khóa trên Vink.",
+            _ => "Chưa xác nhận được phiên. Tải lại để kiểm tra.",
+        };
+        Some(message.to_string())
     })
 }
 
@@ -113,7 +125,7 @@ impl Endorsements {
     pub(crate) fn comments(self) -> CommentEndorsements {
         let auth = super::discussion::ReaderAuth::current();
         let session = use_context::<crate::account::Session>();
-        let auth_available = authentication_available(auth.is_some(), session);
+        let auth_available = authentication_available(auth.is_some(), session, self.controller);
         let auth_pending = authentication_pending(auth.is_some(), session);
         CommentEndorsements {
             facts: Callback::new(move |id: String| self.facts(&TargetKey::comment(&id))),
@@ -123,9 +135,7 @@ impl Endorsements {
             on_recover: Callback::new(move |id: String| self.recover(TargetKey::comment(&id))),
             auth_available,
             auth_pending,
-            signed_out_reason: Signal::stored(
-                (!crate::api::sign_in_open()).then(|| "Vink chưa mở đăng nhập.".to_string()),
-            ),
+            signed_out_reason: session_refusal(session),
             on_auth: auth.map(|host| {
                 Callback::new(move |id: String| {
                     #[cfg(feature = "browser")]
@@ -151,7 +161,9 @@ impl Endorsements {
         purpose: super::discussion::ReaderAuthPurpose,
     ) {
         use crate::session::Standing;
-        if !crate::api::sign_in_open()
+        if self
+            .controller
+            .with_untracked(|owner| owner.scope().session.is_some())
             || !session.is_some_and(|session| {
                 matches!(
                     session.standing.get_untracked(),
@@ -335,7 +347,7 @@ pub(crate) fn WorkEndorsement(
     let save_work = work_id.clone();
     let auth = super::discussion::ReaderAuth::current();
     let session = use_context::<crate::account::Session>();
-    let auth_available = authentication_available(auth.is_some(), session);
+    let auth_available = authentication_available(auth.is_some(), session, endorsements.controller);
     let auth_pending = authentication_pending(auth.is_some(), session);
     let target = TargetKey::Work {
         revision_id: revision_id.clone(),
@@ -387,7 +399,7 @@ pub(crate) fn WorkEndorsement(
                     on_recover=move |_: RecoveryIntent| endorsements.recover(recover_target.clone())
                     auth_available
                     auth_pending
-                    signed_out_reason=(!crate::api::sign_in_open()).then(|| "Vink chưa mở đăng nhập.".to_string())
+                    signed_out_reason=session_refusal(session)
                     on_auth=auth.map(|host| Callback::new(move |()| {
                         #[cfg(feature = "browser")]
                         endorsements.open_auth(host, session, "endorse-work".into(), super::discussion::ReaderAuthPurpose::WorkEndorsement);
@@ -476,7 +488,7 @@ mod tests {
         let html = render(None, Some(summaries("r1", 1234)));
         assert!(html.contains("id=\"endorse-work\""), "{html}");
         assert!(html.contains("1.234"), "grouped public count: {html}");
-        assert!(html.contains("Vink chưa mở đăng nhập."), "{html}");
+        assert!(!html.contains("Vink chưa mở đăng nhập."), "{html}");
         assert!(html.contains("aria-disabled=\"true\""), "{html}");
         assert!(!html.contains("href=\"/toi"), "no fake login link: {html}");
         assert!(
@@ -565,10 +577,9 @@ mod tests {
                 "Thấm then Lưu: {html}"
             );
         }
-        let strip = |html: &str| html.replace("Vink chưa mở đăng nhập.", "");
         assert_eq!(
-            strip(&guest).split("id=\"save-work\"").nth(1),
-            strip(&fixture).split("id=\"save-work\"").nth(1),
+            guest.split("id=\"save-work\"").nth(1),
+            fixture.split("id=\"save-work\"").nth(1),
             "the save half does not depend on who renders it"
         );
     }

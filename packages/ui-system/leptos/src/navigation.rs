@@ -303,6 +303,16 @@ fn plain_click(event: &leptos::ev::MouseEvent) -> bool {
         && !(event.meta_key() || event.ctrl_key() || event.shift_key() || event.alt_key())
 }
 
+fn navigation_icon(icon: IconName) -> IconName {
+    match icon {
+        IconName::Explore => IconName::ExploreOutline,
+        IconName::Edit => IconName::EditOutline,
+        IconName::Person => IconName::PersonOutline,
+        IconName::Notifications => IconName::NotificationsNone,
+        other => other,
+    }
+}
+
 /// A route destination: a real link, `aria-current="page"` when active. With `on_navigate` (hosts
 /// whose router does not capture links, such as the preview) a plain click is dispatched instead.
 #[component]
@@ -350,14 +360,7 @@ pub fn NavItem(
         >
             <span class="vk-ui-nav-item__indicator">
                 {leading.map_or_else(|| (move || {
-                    let name = if active.get() { active_icon.unwrap_or(icon) } else {
-                        match icon {
-                            IconName::Explore => IconName::ExploreOutline,
-                            IconName::Edit => IconName::EditOutline,
-                            IconName::Person => IconName::PersonOutline,
-                            _ => icon,
-                        }
-                    };
+                    let name = navigation_icon(if active.get() { active_icon.unwrap_or(icon) } else { icon });
                     view! { <Icon name=name /> }
                 }).into_any(), |leading| leading.run())}
             </span>
@@ -373,7 +376,7 @@ pub fn NavUtility(
     #[prop(into)] id: String,
     #[prop(into)] label: String,
     icon: IconName,
-    /// Filled icon for an open or current utility.
+    /// Optional semantic icon for an open or current utility.
     #[prop(optional)]
     active_icon: Option<IconName>,
     #[prop(optional, into)] badge: Option<ViewFn>,
@@ -396,7 +399,7 @@ pub fn NavUtility(
             {match leading {
                 Some(leading) => leading.run(),
                 None => (move || {
-                    let name = active_icon.filter(|_| selected()).unwrap_or(icon);
+                    let name = navigation_icon(active_icon.filter(|_| selected()).unwrap_or(icon));
                     view! { <Icon name=name /> }
                 }).into_any(),
             }}
@@ -864,7 +867,7 @@ mod tests {
     }
 
     #[test]
-    fn nav_item_switches_between_filled_and_outlined_icons_by_active_state() {
+    fn nav_item_keeps_outlined_glyph_and_marks_only_the_current_destination() {
         for (key, label, icon, outlined, href) in [
             (
                 "explore",
@@ -905,11 +908,11 @@ mod tests {
                 "{inactive_html}"
             );
             assert!(
-                active_html.contains(&format!("data-icon=\"{}\"", icon.id())),
+                active_html.contains(&format!("data-icon=\"{}\"", outlined.id())),
                 "active {key}: {active_html}"
             );
             assert!(
-                active_html.contains(&format!("d=\"{}\"", icon.path())),
+                active_html.contains(&format!("d=\"{}\"", outlined.path())),
                 "active path {key}: {active_html}"
             );
             assert!(

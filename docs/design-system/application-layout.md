@@ -44,7 +44,7 @@ phiên được xác nhận, màu theo hệ thống, chữ 100% và rail theo ng
 và metadata riêng.
 
 [#427 AC-04](https://github.com/loveoverflowcom/vink/issues/427#acceptance) giữ tên đích và
-`aria-current="page"`, dùng icon outlined cho đích chưa chọn và filled cho đích đang chọn.
+`aria-current="page"`, theo [#809](https://github.com/loveoverflowcom/vink/issues/809) mọi đích dùng icon outlined cả khi chọn. Container, màu và chữ thể hiện trạng thái hiện hành.
 Áp dụng cho ba đích Khám phá (`explore`), Bàn viết (`edit`) và Tài khoản (`person` khi chưa có avatar). Phối hợp #413 để
 thêm biến thể outlined một lần vào [catalog icon](../../packages/ui-system/shared/icons.json),
 ghi nguồn Material Icons Outlined cùng commit upstream và kiểm generated output. Việc đổi

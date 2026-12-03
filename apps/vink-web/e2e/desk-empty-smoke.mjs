@@ -155,13 +155,13 @@ export async function deskGuest(page, {args, check}, signInOpen) {
       return { explore: get('explore'), desk: get('desk'), me: get('me') };
     })()`);
     const inactiveAccountIcon = signInOpen ? 'key' : 'person-outline';
-    const activeAccountIcon = signInOpen ? 'key' : 'person';
+    const activeAccountIcon = inactiveAccountIcon;
     const guestDeskRail = await guestIcons('#navigation');
     const guestDeskBar = await guestIcons('#bottom-navigation');
-    check(guestDeskRail.explore.icon === 'explore-outline' && guestDeskRail.desk.icon === 'edit' && guestDeskRail.desk.current &&
+    check(guestDeskRail.explore.icon === 'explore-outline' && guestDeskRail.desk.icon === 'edit-outline' && guestDeskRail.desk.current &&
       guestDeskRail.me.icon === inactiveAccountIcon && !guestDeskRail.me.current && Boolean(guestDeskRail.me.path) &&
-      guestDeskBar.explore.icon === 'explore-outline' && guestDeskBar.desk.icon === 'edit' && guestDeskBar.me.icon === inactiveAccountIcon,
-      `#427 AC-04 guest /ban-viet uses outlined Explore, filled Desk and the gate-appropriate account icon (${JSON.stringify({ guestDeskRail, guestDeskBar })})`);
+      guestDeskBar.explore.icon === 'explore-outline' && guestDeskBar.desk.icon === 'edit-outline' && guestDeskBar.me.icon === inactiveAccountIcon,
+      `#427 AC-04 guest /ban-viet uses outlined Explore, outlined Desk and the gate-appropriate account icon (${JSON.stringify({ guestDeskRail, guestDeskBar })})`);
     check(await page.eval(`!document.querySelector('#profile-trigger, #navigation .vk-ui-nav-utility')`),
       'no appearance utility button remains on the rail');
     await page.key('Tab');
@@ -175,7 +175,7 @@ export async function deskGuest(page, {args, check}, signInOpen) {
     const guestMeBar = await guestIcons('#bottom-navigation');
     check(guestMeRail.explore.icon === 'explore-outline' && guestMeRail.desk.icon === 'edit-outline' &&
       guestMeRail.me.icon === activeAccountIcon && guestMeRail.me.current && Boolean(guestMeRail.me.path) &&
-      (guestMeRail.me.path === guestDeskRail.me.path) === signInOpen && guestMeRail.desk.path !== guestDeskRail.desk.path &&
+      guestMeRail.me.path === guestDeskRail.me.path && guestMeRail.desk.path === guestDeskRail.desk.path &&
       guestMeBar.explore.icon === 'explore-outline' && guestMeBar.desk.icon === 'edit-outline' && guestMeBar.me.icon === activeAccountIcon,
       `#427 AC-04 guest /toi selects Account and keeps the correct gate-specific icon (${JSON.stringify({ guestMeRail, guestMeBar })})`);
     check(await page.eval(`!document.querySelector('#page-appearance, #auth-appearance') &&

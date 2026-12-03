@@ -76,7 +76,7 @@ context = "../../product/requirements.md#12-literary-endorsement-lve"
 [[section.requirement]]
 id = "LVE-UC-01"
 title = "Khách đọc theo quyền"
-statement = "Khách đọc có visibility; không giả đăng nhập/vote thành công"
+statement = "Khách xem số đếm công khai và kích hoạt Thấm hoặc Ưng để mở Auth. Gate đóng được giải thích sau thao tác. Kết thúc Auth giữ ngữ cảnh và không phát lại lệnh."
 
 [[section.requirement]]
 id = "LVE-UC-02"

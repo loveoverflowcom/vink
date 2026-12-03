@@ -23,8 +23,8 @@ use super::endorsement::Endorsements;
 use crate::api::{self, LoadError};
 use crate::contract::{ApiError, DiscussionPage, EndorsementSummaries, ReplyList};
 use crate::discussion_state::{
-    ComposerKey, ComposerStatus, Delivery, DiscussionController, Draft, NoticeTone, Receipt,
-    ReplyTarget, Scope, SendEmphasis, SendIntent, Target,
+    ComposerKey, Delivery, DiscussionController, Draft, NoticeTone, Receipt, ReplyTarget, Scope,
+    SendEmphasis, SendIntent, Target,
 };
 use crate::endorsement_state::page_targets;
 #[cfg(feature = "browser")]
@@ -1538,13 +1538,6 @@ fn DiscussionComposer(
                 SendEmphasis::Filled | SendEmphasis::Progress => ButtonVariant::Filled,
             },
         );
-    let send_icon = Signal::derive(move || {
-        if controller.read().status(&key.get_value()) == ComposerStatus::SignInClosed {
-            IconName::Lock
-        } else {
-            IconName::Send
-        }
-    });
     let reply_target = Memo::new(move |_| {
         let c = controller.read();
         let target = c.drafts.get(&key.get_value())?;
@@ -1606,7 +1599,7 @@ fn DiscussionComposer(
             <FeedbackComposer id=id.clone() field=field.clone() intent=FeedbackIntent::Unspecified value state=action tonal=true compact=true
                 field_label=if is_reply { "Viết phản hồi" } else { "Viết nhận xét" }
                 field_description=is_reply.then_some(context_id.clone())
-                field_mode send_variant send_icon
+                field_mode send_variant
                 on_input=edit
                 on_submit=move |_| match untrack(send_intent) {
                     SendIntent::Authenticate => host.open_for_comment(editor_id.get_value(), controller, state),
@@ -2550,7 +2543,11 @@ mod separated_read_regressions {
         assert!(!shows_private_tier(&state, &controller, true));
         controller.edit(&ComposerKey::Root, String::new(), false);
         assert!(!shows_private_tier(&state, &controller, false));
-        controller.drafts.entry(ComposerKey::Root).or_default().receipt = Some(Receipt::Pending);
+        controller
+            .drafts
+            .entry(ComposerKey::Root)
+            .or_default()
+            .receipt = Some(Receipt::Pending);
         assert!(shows_private_tier(&state, &controller, false));
         let mut loading = state.clone();
         controller.settings.comments_open = true;
