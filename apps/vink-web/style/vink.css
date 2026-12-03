@@ -1987,10 +1987,7 @@ html:has(.vk-discovery:not(.vk-discovery--tag), .vk-desk--index, .vk-me) { scrol
   gap: var(--vk-space-1);
   margin-block: var(--vk-space-2) var(--vk-space-6);
 }
-.vk-discovery-mode-row > .vk-explore-modes {
-  margin: 0;
-  margin-inline-start: calc(-1 * var(--vk-explore-mode-padding));
-}
+.vk-discovery-mode-row > .vk-explore-modes { margin: 0; }
 .vk-discovery-mode-row > :is(.vk-tag-launcher, .vk-tag-dock) { margin-inline-start: auto; }
 .vk-discovery[data-enhanced=true] .vk-tag-dock { display: none; }
 .vk-discovery[data-enhanced=true] .vk-tag-launcher { display: inline-flex; }

@@ -343,6 +343,7 @@ export async function discoveryReading(page, { args, check, textContrast }) {
         intrinsic,
         packed,
         aligned: near(boxes[0].left, owner.left) && near(boxes[0].left, row.left),
+        leftEdges: { firstTab: boxes[0].left, exploreHeader: owner.left, firstPublicWorkRow: row.left },
         endSpace: owner.right - Math.max(...boxes.map(box => box.right)),
         height: Math.min(...boxes.map(box => box.height)),
         indicator: indicator.height === '3px' && parseFloat(indicator.insetInlineStart) > 0
