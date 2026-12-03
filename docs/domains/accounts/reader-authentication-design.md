@@ -13,7 +13,7 @@ thứ tự hành động, lỗi và đối soát phiên.
 | Vùng | Bố cục và thứ tự đọc |
 | --- | --- |
 | Reader + composer | Giữ bài và ô soạn phía sau scrim. Khách và thành viên cùng dùng nút Gửi cho nhận xét gốc và phản hồi. Khách có thể bấm Gửi cả khi ô trống. Thấm, Ưng, Lưu và Gửi mở cùng Auth theo ngữ cảnh. Khi gate đóng, Auth giải thích tại đây sau thao tác. IME đang nhập, đích mất hiệu lực và nhận xét đóng vẫn chặn Gửi. Phiên đã xác thực nhưng thiếu bút danh vào thẳng bước Chọn bút danh. |
-| Sheet/dialog | Logo Vink căn giữa, Đóng ở góc trên bên phải. Tiêu đề và lời dẫn theo mục đích, căn giữa trước form. Tên đăng nhập → Mật khẩu → Đăng nhập (Filled) → Dùng mã email (Tonal, thư) → Chưa có tài khoản? Tạo tài khoản (Text). Khi đăng ký, Đã có tài khoản? Đăng nhập dùng Text. Ở bước nhập email, Gửi mã đăng nhập (Filled) đứng trước Dùng mật khẩu (Tonal, khóa). Các bước chuyển phương thức, OTP và bút danh dùng form chung. |
+| Sheet/dialog | Logo Vink căn giữa, Đóng ở góc trên bên phải. Tiêu đề và lời dẫn theo mục đích, căn giữa trước form. Tên đăng nhập → Mật khẩu → Đăng nhập (Filled) → Dùng mã email (Tonal, thư) → Chưa có tài khoản? Tạo tài khoản (Text). Khi đăng ký, Đã có tài khoản? Đăng nhập dùng Text. Ở bước nhập email, Gửi mã đăng nhập (Filled) đứng trước Dùng mật khẩu (Tonal, Key). Các bước chuyển phương thức, OTP và bút danh dùng form chung. |
 | Responsive | Sheet chạm đáy viewport dưới 760 CSS px. Từ 760 CSS px trở lên, dialog căn giữa, rộng tối đa 30rem. Cột Auth căn giữa, tối đa 24rem như Tôi. Cả hai dùng cùng kiểu chữ và kích thước logo (2,25rem ở màn hẹp, 2,5rem từ 760 CSS px). Tiêu đề overlay dùng cỡ Reader 1,625rem. Vùng form cuộn dọc bên trong dialog, chừa lề 20–24 px và giữ tiêu đề nhìn thấy khi mở ở 320 CSS px/chữ gốc 200%. Tab tới được nút cuối. |
 
 **Interaction.** Native dialog làm nền inert. Kích hoạt Gửi bằng chuột, chạm hoặc bàn phím mới mở dialog, focus đầu tại Đóng. Focus ô soạn, nhập chữ, Enter xuống dòng và mở ô trả lời không mở Auth.
@@ -24,7 +24,7 @@ có thể xuất hiện trước một nhánh; giữ vị trí của ô soạn s
 cũ không còn hợp lệ, không phục hồi quyền gửi cũ.
 Không dùng animation làm điều kiện đóng, không thêm vuốt để đóng hoặc nút recovery.
 
-**Hai điểm vào Reader.** #388 dùng lại dialog từ nút Lưu và truyền mục đích, điểm trả focus
+**Các điểm vào Reader.** #388 dùng lại dialog từ nút Lưu và truyền mục đích, điểm trả focus
 và điều kiện xác nhận phiên từ nơi gọi. [LayoutSpec Lưu bài](../saved-works/design.md) sở hữu copy và hành vi
 đó. #388 từng dùng viền 2 px cho hai nút phụ. R3 chuyển sang Tonal và R3.1 dành Tonal cho lựa chọn
 phương thức. Khi đăng nhập từ composer, focus về đúng ô soạn. Intent từ nút Gửi thuộc #328.

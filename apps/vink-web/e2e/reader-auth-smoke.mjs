@@ -44,9 +44,6 @@ function preserved(editor, key, text, includeScroll = true) {
 }
 
 export async function readerAuthClosed(page, { args, check }) {
-  await commentFormatState(page, {args, check});
-  await commentBudget(page, {args, check});
-  await delayedCommentImport(page,{args,check,workId:WORK});
   await page.goto(args.base + HERE);
   await page.waitFor(`${HYDRATED} && ${standing('anonymous')} && ${q(ROOT_EDITOR)}`, 'guest on disabled sign-in deployment');
   const comments = captureRequest(page, 'POST', DISCUSSION + '/comments');
@@ -63,6 +60,7 @@ export async function readerAuthClosed(page, { args, check }) {
     await page.eval(`${q(selector)}.focus()`);
     await page.key('Enter');
     await page.waitFor(`${isOpen} && ${q('#reader-auth #sign-in-closed')} && !${q('#password-login')}`, 'explicit intent explains closed gate');
+    if (selector === ROOT_SEND) await page.capture('809-closed-send', {target:'#reader-auth', boundary:'real-app-closed-guest'});
     await page.key('Escape');
     await page.waitFor(`${quiet} && ${active(selector.slice(1))}`, 'dismiss restores the trigger');
     check(writes.every(request => request.count() === 0), selector + ' sends no writes');
@@ -71,6 +69,10 @@ export async function readerAuthClosed(page, { args, check }) {
     await page.viewport(width, height);
     await page.eval(`document.documentElement.dataset.theme='${theme}'; document.documentElement.style.fontSize='100%'; window.scrollTo(0,0)`);
     await page.waitFor(`${quiet} && ${enabled('#endorse-work')} && ${enabled(ROOT_SEND)}`, 'Reader ready');
+    const nav = width < 600 ? '#bottom-navigation' : '#navigation';
+    check(await page.eval(`!!document.querySelector('${nav} [data-destination=explore][aria-current=page] svg[data-icon=explore-outline]') &&
+      !!document.querySelector('${nav} [data-destination=desk]:not([aria-current]) svg[data-icon=edit-outline]')`),
+      'current and inactive destinations stay outlined at ' + width);
     await page.capture(`809-reader-${width}-${theme}`, {boundary:'real-app-closed-guest', requestedScene:{width,height,theme,scale:100}});
   }
   for (const selector of ['#endorse-work', '#save-work', '#endorse-comment-' + ROOT, ROOT_SEND]) {
@@ -89,6 +91,9 @@ export async function readerAuthClosed(page, { args, check }) {
   await page.waitFor(`${q(REPLY_EDITOR)} && ${active(REPLY_EDITOR.slice(1))}`, 'guest reply opens without authentication');
   await checkClosedComposer(REPLY_EDITOR, REPLY_TEXT);
   for (const request of writes) request.close();
+  await commentFormatState(page, {args, check});
+  await commentBudget(page, {args, check});
+  await delayedCommentImport(page,{args,check,workId:WORK});
 }
 
 // Each intent starts in a fresh browser context and completes real email authentication.

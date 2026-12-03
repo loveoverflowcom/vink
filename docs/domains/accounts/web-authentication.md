@@ -89,9 +89,8 @@ và chuỗi đăng nhập/đăng xuất. [LayoutSpec](../../design-system/appear
 Reader [#328](https://github.com/loveoverflowcom/vink/issues/328) gắn cùng view trong
 [host nhận xét](../../../apps/vink-web/src/pages/discussion/auth.rs). #615 dùng chung cột,
 logo, kiểu chữ, trường `AuthTonal` và hành động với `/toi`. Tiêu đề theo mục đích, cỡ Reader
-và nút Đóng thuộc overlay. Nút Lưu và Gửi là hai điểm vào của overlay này.
-Khách soạn nhận xét gốc và trả lời bằng cùng nút Gửi như thành viên. Khi có nháp đủ điều kiện
-và người đọc kích hoạt Gửi, xác nhận gate, mode và đích trước khi mở Auth hoặc Chọn bút danh.
+và nút Đóng thuộc overlay. Thấm, Ưng, Lưu và Gửi mở cùng overlay từ Reader.
+Khách soạn nhận xét gốc và trả lời bằng cùng nút Gửi như thành viên. Kích hoạt Gửi mở Auth kể cả khi ô trống và gate đóng. Mode, đích trả lời, IME và lượt gửi đang xử lý vẫn được kiểm trước thao tác. Auth hiển thị form, bước Chọn bút danh hoặc lý do chưa mở đăng nhập theo trạng thái phiên và gate.
 Composer phân luồng qua `SendIntent`. Quyền ghi vẫn phải qua `DiscussionController::begin`
 và kiểm tra từ App. Khi máy chủ từ chối phiên, đọc lại qua SessionOwner để hành động Gửi tiếp
 theo dùng scope đã xác nhận. Reader giữ DOM của ô soạn. Sheet/dialog chỉ giữ điểm gọi
