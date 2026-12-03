@@ -445,7 +445,7 @@ Phản hồi ingestion của Notification Service về cho Relay (`#347` → `#3
   "freshness": {
     "status": "fresh",
     "unseen_group_count": 3,
-    "as_of_snapshot": "s1.42.4b913a781ee5aaf2ea6a66c619d26536",
+    "as_of_snapshot": "s1.42.cb2c19a8250f394e29a74ba138cc930c",
     "count_is_lower_bound": false,
     "max_staleness_seconds": 60
   }
@@ -458,7 +458,7 @@ Phản hồi ingestion của Notification Service về cho Relay (`#347` → `#3
     "status": "stale",
     "last_known_count": 3,
     "count_is_lower_bound": false,
-    "as_of_snapshot": "s1.42.4b913a781ee5aaf2ea6a66c619d26536",
+    "as_of_snapshot": "s1.42.cb2c19a8250f394e29a74ba138cc930c",
     "max_staleness_seconds": 60,
     "age_seconds": 35,
     "reason": "dependency_unavailable"
@@ -479,7 +479,7 @@ Phản hồi ingestion của Notification Service về cho Relay (`#347` → `#3
 
 ```json
 {
-  "inbox_snapshot": "s1.45.1c68207a491db2fe300352c026096576",
+  "inbox_snapshot": "s1.45.8db95ff8fb983ff4f4aa3338d4b27a30",
   "items": [
     {
       "group_id": "019a9b20-1111-7000-8000-000000000001",
@@ -546,7 +546,7 @@ Phản hồi ingestion của Notification Service về cho Relay (`#347` → `#3
       "expires_at": "2027-05-19T02:05:00Z"
     }
   ],
-  "next_cursor": "n1.40.019a9b20111170008000000000000002.c64f3779a42e88804f351b000a91528b",
+  "next_cursor": "n1.40.019a9b20111170008000000000000002.1f88f66f89354e9b9a187dc150d54ba6",
   "continuation_reason": "more_items"
 }
 ```
@@ -558,7 +558,7 @@ Lệnh ACK idempotent (Gateway nhận principal từ phiên):
 ```json
 {
   "command_key": "019a9b30-0001-7000-8000-000000000001",
-  "up_to_snapshot": "s1.45.1c68207a491db2fe300352c026096576"
+  "up_to_snapshot": "s1.45.8db95ff8fb983ff4f4aa3338d4b27a30"
 }
 ```
 
@@ -577,7 +577,7 @@ Lệnh ACK idempotent (Gateway nhận principal từ phiên):
 ```json
 {
   "command_key": "019a9b30-0003-7000-8000-000000000003",
-  "up_to_snapshot": "s1.45.1c68207a491db2fe300352c026096576"
+  "up_to_snapshot": "s1.45.8db95ff8fb983ff4f4aa3338d4b27a30"
 }
 ```
 
