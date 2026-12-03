@@ -551,6 +551,8 @@ fn postgres_run(
             env.apply(&mut tests);
         } else {
             env::clear_capabilities(&mut tests);
+            // The App backup fixture needs a client compatible with the scratch server.
+            env.copy(&mut tests, &["VINK_PG_BIN"]);
         }
         tests.env("DATABASE_URL", url);
         if !report.step(name, || process::run(&mut tests, name)) {

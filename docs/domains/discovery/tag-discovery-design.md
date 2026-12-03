@@ -155,7 +155,11 @@ báo ngay tại lựa chọn (no-JS: link tới URL server từ chối 422 với
 Phân loại lấy từ provider: trang catalog gốc, `GET /api/v1/tags/slugs/{slug}` cho thẻ ngoài
 trang đó (deep link con ngoài 200), rồi một trang `GET /api/v1/tags?parent=` của nhánh đang chọn.
 Không tải nhánh khi chưa chọn, không tải toàn catalog. SSR đọc cùng chuỗi qua port nên no-JS có
-link cha/con; hydrate dùng lại dữ liệu đã serialize.
+link cha/con. Hydrate dùng lại dữ liệu đã serialize. Sheet dùng lại trang nhánh thành công gần
+nhất và thẻ con canonical đã tải khi đổi Dạng bài trong cùng nhánh. Lần mở đầu lấy dữ liệu sẵn
+của trang. Mở lại đọc catalog, thẻ đang chọn và nhánh hiện hành từ App, kể cả khi URL giữ nguyên.
+Slug chưa biết, nhánh mới và nhánh được thử lại đều được đọc từ App. Search và Reader tiếp tục
+dựa vào lần đọc hiện hành của App.
 
 **Focus.** Mở sheet focus tiêu đề. Cha có con: sheet giữ mở (sheet gắn theo chế độ Khám phá,
 không theo URL), focus nhóm “Trong <cha>” sau khi nhánh của đúng URL đó tải xong; cha không con
@@ -211,6 +215,6 @@ Request theo bước (ledger [`discovery-taxonomy-ledger.mjs`](../../../apps/vin
 | Chọn “Thơ” khi đang ở con | catalog 1, works 1 | phân giải slug 1, nhánh 1, works 1 |
 | Deep link con (document mới) | — | 0 đọc thẻ phía client |
 
-Mở trang hay mở sheet không tải nhánh nào và không tải toàn catalog; catalog không đọc lại khi
-đổi URL. Còn thừa: khi URL đang chọn một con, mỗi lựa chọn tiếp theo phân giải lại slug con và đọc
-lại cùng trang nhánh (2 request có thể tránh bằng cache phía client theo lượt mount).
+Đây là baseline của #756. Hai lượt đọc lặp khi đổi Dạng bài từ URL đang chọn con được xử lý ở
+[#740](https://github.com/loveoverflowcom/vink/issues/740). Ledger kiểm cả chuyển từ cha sang con
+đã tải, đổi Dạng bài và mở deep link mới ở hai mode SSR/hydrate và CSR.

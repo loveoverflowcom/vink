@@ -685,23 +685,45 @@ pub struct TagSheetRead {
     pub branch: BranchPage,
 }
 
-/// The sheet read for the URL's tags. In the browser a non-empty catalog page is reused across
-/// URLs of one sheet mount (`catalog`); an empty or failed one is read again.
+#[cfg(not(feature = "ssr"))]
+impl TagSheetRead {
+    fn cached_branch(&self) -> Option<(&crate::contract::TagRefDto, &crate::contract::TagList)> {
+        let (root, page) = self.branch.1.as_ref()?;
+        Some((root, page.as_ref().ok()?))
+    }
+
+    fn cached_child(&self, slug: &str) -> Option<crate::contract::TagDto> {
+        let (root, page) = self.cached_branch()?;
+        let slug = crate::discovery::requested_slug(slug);
+        page.tags
+            .iter()
+            .chain(self.facts.iter().map(|(_, tag)| tag))
+            .find(|tag| {
+                tag.status == "active"
+                    && tag.parent.as_ref() == Some(root)
+                    && crate::discovery::requested_slug(&tag.slug) == slug
+            })
+            .cloned()
+    }
+}
+
+/// The browser reuses the last usable sheet snapshot until a reopen or retry clears it.
+/// Its catalog, active children and one branch page are UI facts. Work and Reader read live.
 pub fn tag_sheet_resource(
     tags: Memo<Vec<String>>,
-    catalog: StoredValue<Option<crate::contract::TagList>>,
+    previous_read: StoredValue<Option<TagSheetRead>>,
 ) -> Resource<TagSheetRead> {
     #[cfg(feature = "ssr")]
     let port = use_context::<crate::server::SharedPublicReads>();
     #[cfg(feature = "ssr")]
-    let _ = catalog;
+    let _ = previous_read;
     Resource::new(
         move || tags.get(),
         move |tags| {
             #[cfg(feature = "ssr")]
             let port = port.clone();
             #[cfg(not(feature = "ssr"))]
-            let cached = catalog.get_value().filter(|list| !list.tags.is_empty());
+            let cached = previous_read.get_value();
             either_side(async move {
                 #[cfg(feature = "ssr")]
                 let read = match &port {
@@ -709,14 +731,14 @@ pub fn tag_sheet_resource(
                     None => Err(LoadError::Unavailable),
                 };
                 #[cfg(not(feature = "ssr"))]
-                let read = match cached {
-                    Some(list) => Ok(list),
-                    None => public_get("/api/v1/tags".into()).await,
+                let read = match cached.as_ref().and_then(|read| read.catalog.as_ref().ok()) {
+                    Some(list) if !list.tags.is_empty() => Ok(list.clone()),
+                    _ => public_get("/api/v1/tags".into()).await,
                 };
                 // Without a usable catalog the sheet shows its own error or empty state; no
                 // lookups run for a sheet that cannot offer a choice.
                 let listed = match &read {
-                    Ok(list) if !list.tags.is_empty() => list.tags.clone(),
+                    Ok(list) if !list.tags.is_empty() => &list.tags,
                     _ => {
                         return TagSheetRead {
                             catalog: read,
@@ -725,8 +747,15 @@ pub fn tag_sheet_resource(
                         };
                     }
                 };
-                let (mut facts, unknown) = crate::discovery::branch::listed_facts(&tags, &listed);
+                let (mut facts, unknown) = crate::discovery::branch::listed_facts(&tags, listed);
+                #[cfg(not(feature = "ssr"))]
+                let mut looked_up_slug = false;
                 for slug in unknown {
+                    #[cfg(not(feature = "ssr"))]
+                    if let Some(tag) = cached.as_ref().and_then(|read| read.cached_child(&slug)) {
+                        facts.push((slug, tag));
+                        continue;
+                    }
                     #[cfg(feature = "ssr")]
                     let resolved = match &port {
                         Some(port) => port.resolve_tag(slug.clone()).await,
@@ -736,7 +765,10 @@ pub fn tag_sheet_resource(
                     let resolved: Result<
                         crate::contract::TagResolution,
                         LoadError,
-                    > = public_get(tag_slug_path(&slug)).await;
+                    > = {
+                        looked_up_slug = true;
+                        public_get(tag_slug_path(&slug)).await
+                    };
                     if let Ok(resolution) = resolved {
                         facts.push((slug, resolution.tag));
                     }
@@ -753,7 +785,14 @@ pub fn tag_sheet_resource(
                             None => Err(LoadError::Unavailable),
                         };
                         #[cfg(not(feature = "ssr"))]
-                        let page = public_get(tag_branch_path(&root.slug)).await;
+                        let page = match cached.as_ref().and_then(TagSheetRead::cached_branch) {
+                            Some((cached_root, page))
+                                if !looked_up_slug && cached_root == &root =>
+                            {
+                                Ok(page.clone())
+                            }
+                            _ => public_get(tag_branch_path(&root.slug)).await,
+                        };
                         Some((root, page))
                     }
                 };

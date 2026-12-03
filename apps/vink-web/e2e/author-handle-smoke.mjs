@@ -212,7 +212,8 @@ export async function authorHandles(page, { base, openPage, check, holdAnswer, t
   await tab.click(submit);
   await tab.waitFor(`${has('#author-handle-error')}?.textContent.includes('phiên khác')`,
     'stale tab reconciles the current version');
-  check(await tab.eval(`${has(field)}.value === 'mua-ngo' && document.activeElement === ${has(field)}`),
+  // The field error renders before the scheduled focus recovery.
+  await tab.waitFor(`${has(field)}?.value === 'mua-ngo' && document.activeElement === ${has(field)}`,
     'stale tab preserves input and focus');
   const context = await page.cdp.send('Target.createBrowserContext', { disposeOnDetach: false });
   const guest = await openPage(context.browserContextId);

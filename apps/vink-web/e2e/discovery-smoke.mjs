@@ -98,6 +98,7 @@ export async function searchTagHistoryAcrossDocuments(page, {args, check}) {
   await page.waitFor("document.documentElement.dataset.hydrated === 'true' && document.querySelector('#edit-search-tags')", 'Forward returns to deep link');
   await open();
   const selected = '#modal-tag-form a[aria-current="true"]';
+  await page.waitFor(`document.querySelector(${JSON.stringify(selected)})`, 'current tag is ready');
   check(await page.eval(`document.querySelector('${selected}')?.href === ${JSON.stringify(url)}`),
     'the catalog provides an already-active tag with the exact same destination');
   await page.click(selected);
@@ -111,6 +112,7 @@ export async function searchTagHistoryAcrossDocuments(page, {args, check}) {
   await page.waitFor("document.documentElement.dataset.hydrated === 'true' && document.querySelector('#edit-search-tags')", 'Forward restores the exact tagged query');
   await open();
   const other = '#modal-tag-form a:not([aria-current])';
+  await page.waitFor(`document.querySelector(${JSON.stringify(other)})`, 'another tag is ready');
   const destination = await page.eval(`document.querySelector('${other}')?.href`);
   await page.click(other);
   await page.waitFor(`location.href === ${JSON.stringify(destination)} && !document.querySelector('#tag-picker')?.open`, 'Apply selects tag and closes editor');
@@ -495,6 +497,7 @@ export async function discoveryReading(page, { args, check, textContrast }) {
   await page.waitFor(`new URL(location.href).searchParams.get('tag') === ${JSON.stringify(firstTag)}`, 'tagged query via in-app navigation');
   await page.waitFor("document.querySelector('#edit-search-tags')", 'editor for the applied query');
   await page.click('#edit-search-tags');
+  await page.waitFor("document.querySelector('#tag-picker[open] #modal-tag-form a')", 'catalog choices are available');
   const choices = await page.eval(`[...document.querySelectorAll('#modal-tag-form fieldset')].map(group => {
     const link = group.querySelector('a');
     return {id: link.id, href: link.href, label: link.textContent.trim()};
@@ -511,6 +514,7 @@ export async function discoveryReading(page, { args, check, textContrast }) {
   await page.waitFor("!document.querySelector('#tag-picker').open && document.activeElement.id==='edit-search-tags'", 'Back closes picker before navigating');
   check(await page.eval('location.href') === before, 'cancelling retains the query');
   await page.click('#edit-search-tags');
+  await page.waitFor("document.querySelector('#tag-picker')?.open", 'picker is ready for outside dismissal');
   const outside = await page.eval(`(() => {
     const rect = document.querySelector('#tag-picker').getBoundingClientRect();
     return { x: innerWidth / 2, y: Math.max(0, rect.top / 2) };
@@ -523,6 +527,7 @@ export async function discoveryReading(page, { args, check, textContrast }) {
     const theme = index === 0 ? 'light' : 'dark';
     await page.eval(`document.documentElement.dataset.theme = ${JSON.stringify(theme)}`);
     await page.click('#edit-search-tags');
+    await page.waitFor("document.querySelector('#tag-picker[open] #modal-tag-form a')", 'reopened catalog is ready for contrast and keyboard checks');
     await textContrast(page, theme, 'filter');
     await page.eval(`document.getElementById(${JSON.stringify(choice.id)}).focus()`);
     await page.key('Enter');
@@ -811,6 +816,10 @@ async function catalogRecovery(page, {args, check, goto}) {
     await answer(200, {tags:[tag],truncated:false});
     await page.waitFor("document.querySelector('#edit-search-tags')", '#308 one-facet catalog');
     await page.click('#edit-search-tags');
+    const renamed = { ...tag, label: 'Dạng bài đã đổi' };
+    await answer(200, {tags:[renamed],truncated:false});
+    await page.waitFor("document.querySelector('#modal-tag-form')?.textContent.includes('Dạng bài đã đổi')",
+      '#740 reopening the mounted sheet uses the updated catalog response');
     check(await page.eval(`(() => {
       const url = new URL(location.href), groups = document.querySelectorAll('#modal-tag-form legend');
       return url.searchParams.get('q')==='mot-tu-khoa-moi' && !url.searchParams.has('tag') &&
@@ -1228,6 +1237,12 @@ async function taxonomyBranches(page, { args, check }) {
   await page.click('#modal-tag-' + root.tag_id);
   await page.waitFor(`${tags} === ${JSON.stringify(JSON.stringify([root.slug]))} && ${open}
     && document.activeElement?.id === 'modal-tag-branch' && document.querySelector('#modal-tag-all[aria-current=true]')`, '#738 a root with children keeps the sheet open and focuses its branch');
+  await page.send('Accessibility.enable');
+  const group = await collectElementAccessibility(page, '#modal-tag-branch');
+  const childLink = await collectElementAccessibility(page, '#modal-tag-' + child.tag_id);
+  check(group.present && !group.ax.ignored && group.ax.role === 'group' && group.ax.name === 'Trong Gia đình'
+    && childLink.present && !childLink.ax.ignored && childLink.ax.role === 'link' && childLink.ax.name === 'Tình mẹ',
+    '#740 the Chrome AX tree exposes the named branch and its child link');
   await page.click('#modal-tag-' + child.tag_id);
   await page.waitFor(`${tags} === ${JSON.stringify(JSON.stringify([child.slug]))} && !${open} && document.activeElement?.id === 'community-stream'
     && document.querySelector('#applied-filters .vk-applied-tag')?.getAttribute('aria-label') === 'Bỏ lọc Tình mẹ, nhánh Gia đình'
@@ -1239,7 +1254,36 @@ async function taxonomyBranches(page, { args, check }) {
   await page.click('#modal-tag-branch-clear');
   await page.waitFor(`${tags} === '[]' && !${open} && document.activeElement?.id === 'community-stream'`, '#738 “Bỏ lọc Gia đình” drops the branch and closes the sheet');
   await page.eval('history.back()');
-  await page.waitFor(`${tags} === ${JSON.stringify(JSON.stringify([root.slug]))}`, '#738 Back returns to the branch URL');
+  await page.waitFor(`${tags} === ${JSON.stringify(JSON.stringify([root.slug]))}
+    && document.querySelector('#applied-filters .vk-applied-tag')
+    && document.querySelector('#dock-tag-${sibling.tag_id}')`, '#738 Back returns to the branch URL and settles its read');
+  // An unchanged URL must load the branch again on reopen; fail that one request
+  // at the transport boundary, then let explicit Retry reach the real App.
+  let attempts = 0;
+  const branchRequest = ({sessionId, method, params}) => {
+    if (sessionId !== page.sessionId || method !== 'Fetch.requestPaused') return;
+    const requestId = params.requestId;
+    if (++attempts === 1) {
+      page.send('Fetch.fulfillRequest', {requestId, responseCode:503, body:''}).catch(() => {});
+    } else {
+      page.send('Fetch.continueRequest', {requestId}).catch(() => {});
+    }
+  };
+  page.cdp.listeners.push(branchRequest);
+  await page.send('Fetch.enable', {patterns:[{urlPattern:args.base+'/api/v1/tags?parent=*',requestStage:'Request'}]});
+  try {
+    await page.click('#open-tag-filters');
+    await page.waitFor("document.querySelector('#modal-retry-tag-branch')", '#740 a reopened branch can offer Retry');
+    check(attempts === 1 && await page.eval(`${tags} === ${JSON.stringify(JSON.stringify([root.slug]))}
+      && !!document.querySelector('#applied-filters .vk-applied-tag')`), '#740 a sheet error preserves the applied filter');
+    await page.click('#modal-retry-tag-branch');
+    await page.waitFor(`document.querySelector('#modal-tag-${sibling.tag_id}')
+      && !document.querySelector('#modal-retry-tag-branch')`, '#740 Retry recovers the live branch');
+    check(attempts === 2, '#740 Retry performs one branch read');
+  } finally {
+    await page.send('Fetch.disable');
+    page.cdp.listeners = page.cdp.listeners.filter(listener => listener !== branchRequest);
+  }
 }
 
 export async function discoveryCorpus(page, { args, check, textContrast }) {

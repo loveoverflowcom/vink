@@ -4,7 +4,7 @@ use dev_seed::{SAMPLE_AUTHOR as ACTOR, SAMPLE_REVISION as REV, SAMPLE_WORK as WO
 use vink_app::application::taxonomy_provider::{self as provider, Scenario};
 use vink_app::persistence::taxonomy_jobs::{self as jobs, Run};
 
-async fn grant(pool: &PgPool) {
+pub(super) async fn grant(pool: &PgPool) {
     sqlx::query("INSERT INTO taxonomy_fixture_grants(work_id,revision_id,principal_id,basis) VALUES($1,$2,$3,'synthetic-taxonomy-local-v1')")
         .bind(WORK).bind(REV).bind(ACTOR).execute(pool).await.unwrap();
 }

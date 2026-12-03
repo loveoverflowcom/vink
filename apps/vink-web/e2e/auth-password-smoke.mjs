@@ -18,6 +18,7 @@ import { APPEARANCE_SETTLED } from './visual-evidence.mjs';
 import { nativeAuthorMetrics } from './work-view-author.mjs';
 import { standaloneWorkViewCheck } from './work-views-smoke.mjs';
 import { readerSave } from './saved-works-smoke.mjs';
+import { taxonomyRequestLedger } from './discovery-taxonomy-ledger.mjs';
 
 const API = '/api/v1/auth/password';
 const PANEL = '#account-session';
@@ -1370,6 +1371,7 @@ export async function standalone(page, {args, check, openPage}) {
   await page.waitFor(q('.vk-document'), 'retry obtains the current publication');
   check(await page.eval('performance.timeOrigin') === readerDocument, 'Reader recovery refetches without replacing the document');
 
+  await taxonomyRequestLedger(page, { args, check, ssr: false });
   await page.goto(base + '/the/' + encodeURIComponent('ký-ức'));
   await page.waitFor(`document.querySelector('main h1')?.textContent.includes('Ký ức')`, 'public tag deep link');
   await page.goto(base + '/@nguoi-chua-co');

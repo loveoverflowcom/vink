@@ -130,22 +130,24 @@ SELECT count(*) FROM work_metadata_snapshots;
 **Thứ tự triển khai rolling.**
 
 1. Backup theo owner ([runbook PostgreSQL](../../../services/postgres/README.md#backup-và-restore-theo-owner)).
+   Ghi phiên bản hai binary, điểm khôi phục và nguồn receipt xóa. Đưa App/worker cũ ra khỏi luồng phục vụ trước
+   khi migrate trên cùng database và dự kiến khoảng dừng cho lần chuyển.
 2. `vink-app migrate` bằng binary mới. Migration cộng thêm, một transaction; ghi lại `tags` và `tag_names`
-   một lần (cột khóa tìm kiếm STORED) dưới khóa `ACCESS EXCLUSIVE` ngắn; không đổi hàng nào khác. Chạy lại
-   preflight: mọi số đếm như trước, `SELECT count(*) FROM tags WHERE parent_id IS NOT NULL OR status = 'merged'` = 0.
-3. Thay mọi instance App bằng binary mới. Trong lúc còn instance cũ, catalog chỉ có dữ liệu V1 nên binary cũ
-   đọc/ghi đúng; mọi bất biến V2 do schema giữ (mục 4), kể cả với writer cũ.
-4. Xác nhận không còn instance cũ (inventory deploy), rồi mới chạy lệnh V2 (`create-child`, `merge`,
-   `override …`). Đây là thời điểm "mở ghi V2".
+   một lần (cột khóa tìm kiếm STORED) dưới khóa `ACCESS EXCLUSIVE`. Chạy lại preflight: mọi số đếm như trước,
+   `SELECT count(*) FROM tags WHERE parent_id IS NOT NULL OR status = 'merged'` = 0.
+3. Chỉ đưa instance App mới vào luồng khi `/health/ready` xác nhận schema current và recovery fence mở.
+   Kiểm client V1 trên App mới. Kiểm worker đã sẵn sàng trước khi phục vụ tải thực.
+4. Xác nhận inventory rồi mở ghi V2 (`create-child`, `merge`, `override …`).
 
-**Writer cũ sau khi đã có dữ liệu V2.** Lưu nháp gắn con: schema từ chối (`500` ở binary cũ, không ghi gì).
-Đổi tên/alias/retire thẻ merged: schema từ chối. Retire gốc còn con active: schema từ chối. Mọi thay đổi catalog
-của binary cũ vẫn bước version và có audit đúng (writer cũ đã luôn làm vậy).
+**Readiness của binary V1.** Ngay sau migration, binary V1 thấy version ngoài manifest và trả
+`503` với schema `diverged`. Pool phục vụ kiểm schema ở lần mở và lần lấy lại connection, kể cả
+khi catalog vẫn chỉ chứa hàng V1. Trigger của schema V2 tiếp tục bảo vệ bất biến khi kiểm SQL trực tiếp.
+Client V1 gọi App V2 vẫn dùng được hợp đồng đọc/ghi V1.
 
-**Rollback code trên schema mở rộng.** Trước khi có dữ liệu V2: binary cũ chạy bình thường (cột mới nullable,
-khóa tìm kiếm tự tính). Sau khi có dữ liệu V2: binary cũ liệt kê con như chủ đề (lưu thì bị từ chối), đọc hàng
-merged thì lỗi đóng (`500`) ở các đường nạp hàng đó. Khuyến nghị roll forward. Nếu buộc backout: giữ dữ liệu,
-không chạy lệnh V2 (binary cũ không có lệnh này), không xóa hàng, không tắt trigger.
+**Backout sau khi migrate.** Giữ schema và dữ liệu V2, rồi roll forward với binary hiểu schema hiện hành.
+Nếu cần quay về V1, chuẩn bị bản restore V1 ở database tách biệt và đối soát nguồn receipt xóa cùng điểm
+khôi phục trước khi phục vụ. Khi thiếu căn cứ khôi phục, giữ fence đóng. Các quy tắc kiểm history và recovery
+áp dụng cả trước và sau lần ghi dữ liệu V2 đầu tiên.
 
 **Backup/restore.** `pg_dump`/`pg_restore` tạo trigger sau khi nạp dữ liệu, nên dữ liệu V2 khôi phục nguyên
 vẹn và guard chạy lại cho mọi ghi sau đó; `tag_canonical` tái lập ánh xạ canonical từ `tags`. Ghi đè của tác
@@ -165,8 +167,8 @@ production, "SQL" là câu lệnh trực tiếp bỏ qua Rust, "binary" là `vin
 | AC-01 | `upgrading_a_v1_catalog_keeps_every_id_slug_slot_version_and_digest` (250 thẻ, alias, former, retired có kế nhiệm, nháp có thẻ retired, snapshot bind và không bind; so từng hàng trước/sau, digest, đọc lại qua V2, ghi V2 bước version thật); `an_empty_catalog_is_a_valid_state_for_every_read` | PG + SQL | Dữ liệu V1 dựng bằng SQL có nhãn fixture (binary V2 không chạy được code V1) |
 | AC-02 | `tree_and_merge_rules_hold_in_sql_without_rust`, `concurrent_operators_on_one_catalog_version_commit_once`, `renamed_and_chained_merges_resolve_every_old_slug_even_after_the_end_retires` (gồm chuỗi 40 merge), `search_keys_and_rankings_match_the_rust_core`; unit `catalog_v2_tests`, `tree_changes_run_the_core_rules_and_map_tree_refusals` | PG + SQL + unit | — |
 | AC-03 | `overrides_change_one_child_per_command_with_an_audit_and_touch_nothing_else` (6 Admin add, exclude, clear, cùng trạng thái, từ chối không ghi, pointer/hash/digest/nháp không đổi), `a_merge_collision_keeps_both_rows_until_a_new_command_decides_the_group`, `a_retry_after_a_lost_acknowledgement_conflicts_and_never_audits_twice` (binary), `pointer_and_readability_changes_before_commit_write_nothing` (hai kết nối, cả hai thứ tự), `catalog_changes_overrides_and_pointer_moves_interleave_without_deadlock`, `overrides_cannot_be_written_or_rewritten_by_direct_sql`, `erasing_a_work_removes_its_overrides_and_reasons_and_refuses_new_ones` | PG + SQL + binary | Authority theo người chưa có (D-05); audit quy về credential |
-| AC-04 | `v1_routes_never_offer_a_child_as_a_root_and_v2_reaches_every_child` (router production, 206 con qua nhiều trang, alias làm parent, deep link, 404/422), `a_failure_inside_a_change_rolls_back_rows_audit_and_version` (fault injection), fixture provider `catalog_reads_match_fixtures` | PG + unit | Consumer Web (#738) chưa dùng `parent`/`next_cursor` |
-| AC-05 | Mục 7; `a_dump_restores_the_canonical_map_and_overrides_and_keeps_erasures` (pg_dump/pg_restore thật); `upgrade_keeps_existing_untagged_works_readable_without_backfill` (schema cũ + binary mới) | PG + tài liệu | Chưa diễn tập rolling trên môi trường có nhiều instance |
+| AC-04 | `v1_routes_never_offer_a_child_as_a_root_and_v2_reaches_every_child` (router production, 206 con qua nhiều trang, alias làm parent, deep link, 404/422), `a_failure_inside_a_change_rolls_back_rows_audit_and_version` (fault injection), fixture provider `catalog_reads_match_fixtures` | PG + unit | Web #738 dùng `parent` cho trang đầu của nhánh và phân giải slug để ghim con ngoài trang. Hợp đồng API giữ `next_cursor` cho client phân trang. |
+| AC-05 | Mục 7; `a_dump_restores_the_canonical_map_and_overrides_and_keeps_erasures` (pg_dump/pg_restore thật); `upgrade_keeps_existing_untagged_works_readable_without_backfill` (schema cũ + binary mới) | PG, HTTP và CLI | [#790](https://github.com/loveoverflowcom/vink/pull/790) kiểm binary V1 và hai App V2 trên cùng PostgreSQL scratch. Binary V1 báo `diverged` sau migrate và khi restart. Bản restore cũ được áp receipt xóa trước khi phục vụ. Production chưa chạy. |
 
 ## 9. Bằng chứng phiên
 

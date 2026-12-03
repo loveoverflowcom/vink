@@ -91,6 +91,7 @@ export async function discoveryChipGeometry(page, { args, check }) {
       await page.click(form+' a');
       await page.waitFor(`location.href===${JSON.stringify(first)} && !document.querySelector('#tag-picker')?.open && document.querySelector('#applied-filters a')`, 'pointer commits the first tag');
       await page.click('#open-tag-filters');
+      await page.waitFor("document.querySelector('#tag-picker[open] #modal-tag-form a[aria-current=true]')", 'reopened chip catalog is ready');
       await settle();
       const one=await inspect(form); geometry(one,scene+'/1');
       // #738: a chosen chip grows by its check (wider, or a wrapped label at narrow/200%);
@@ -153,6 +154,7 @@ export async function discoveryChipGeometry(page, { args, check }) {
   await page.waitFor(`new URL(location.href).searchParams.getAll('tag').length===1 && !document.querySelector('#tag-picker')?.open && document.querySelector('#applied-filters a')`, '#603 touch commits one tag');
   await page.click('#open-tag-filters');
   await page.send('Emulation.setTouchEmulationEnabled',{enabled:false});
+  await page.waitFor("document.querySelector('#tag-picker[open] #modal-tag-form a[aria-current=true]')", 'reopened touch choice is ready for keyboard focus');
   for (const forced of [false,true]) {
     await page.send('Emulation.setEmulatedMedia',{features:[{name:'forced-colors',value:forced?'active':'none'},{name:'prefers-reduced-motion',value:'reduce'}]});
     await page.eval(`document.querySelector('${form} a.vk-discovery-option').focus()`);
