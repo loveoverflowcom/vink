@@ -8,8 +8,8 @@ before changing wire shapes ([HTTP v1 README](../../../../services/vink-app/cont
 
 | Surface | Entrance & transport | Credential & Origin | Authority & cache |
 | --- | --- | --- | --- |
-| **Product HTTP** | `/api/v1/*` | Guest, Product Session (`__Host-vink_session`), or Product Bearer; unsafe & private calls require Product `Origin` | Active standing / ownership / Moderator capability (`Reviewer<false>`) resolved at commit; private reads use `no-store` |
-| **Staff HTTP** | `/api/v1/staff/*` (mounted only when `VINK_STAFF_ORIGIN` is set) | Staff Session (`__Host-vink_staff_session`, 2FA, 8h TTL); requests with `Origin` or unsafe methods require exact `VINK_STAFF_ORIGIN` | `StaffAdmin` + `SensitiveOperation` (5m reauth window) + `FOR SHARE` on admin seats at commit; all responses `no-store` |
+| **Product HTTP** | `/api/v1/*` | Guest, Product Session (`__Host-vink_session`), or Product Bearer; unsafe methods require Product `Origin` | Active standing / ownership / Moderator capability (`Reviewer<false>`) resolved at commit; private reads use `no-store` |
+| **Staff HTTP** | `/api/v1/staff/*` (mounted only when `VINK_STAFF_ORIGIN` is set) | Staff Session (`__Host-vink_staff_session`, 2FA, 8h TTL); requests with `Origin` or unsafe methods require exact `VINK_STAFF_ORIGIN` | Business routes require `StaffAdmin`; designated sensitive operations also require sign-in within 5 minutes. Staff mutations recheck the seat at commit; all responses `no-store` |
 | **Private RPC** | Unix domain socket only (`vink-identity`, `vink-notifications`) | Peer UID (`VINK_IDENTITY_SERVER_UID` / configured caller) + per-call deadline | Never exposed over TCP, browser bundles or interactive Try-it docs |
 
 Do not cross-accept credentials between Product and Staff, fall back between surfaces on refusal,
@@ -25,8 +25,7 @@ fixtures):
 - **Business semantics & authority rules:** owning specs in `docs/domains/` and effective records
   in `docs/decisions/`.
 - **Wire shapes & dual-side fixtures:** provider `http/contract*.rs` (or service `contract.rs`),
-  contract Markdown, and JSON fixtures under `contracts/*/v1/fixtures/`. Both the provider
-  serializer and real consumers (`apps/vink-web`, `apps/vink-admin`) decode the same fixtures.
+  contract Markdown, and JSON fixtures under `contracts/*/v1/fixtures/`. Compare provider serialization to the fixture and decode that fixture in each affected consumer.
 - **Static API reference:** generated/indexed views pointing to code owners, never edited into a
   divergent spec.
 - **Runtime evidence:** unit/contract parity plus real PostgreSQL or multi-binary HTTP tests; schema
@@ -63,5 +62,4 @@ fixtures):
 ## Physical restraint
 
 Keep OpenAPI generators, static renderers and CLI helpers in `xtask/` or build/dev tooling—never add
-proc-macro schema crates to runtime services or WASM apps, and never expose Staff or Private RPC
-surfaces via public developer SDKs or browser-reachable endpoints.
+proc-macro schema crates to runtime services or WASM apps, and keep Staff HTTP on the dedicated Vink Admin origin and private RPC on service sockets.
