@@ -3346,7 +3346,7 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   text-align: start;
 }
 .vk-collections__choice button { white-space: normal; }
-.vk-collections__listing > a, .vk-collections__work-link { display: flex; align-items: center; font-weight: 600; }
+.vk-collections__listing > a, .vk-collections__work-link { display: flex; align-items: center; font-weight: var(--vk-type-section-weight); }
 .vk-collections__listing .vk-muted { margin-block-start: var(--vk-space-1); }
 .vk-collections__detail, .vk-collections__context {
   padding: var(--vk-space-4);
