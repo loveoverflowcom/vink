@@ -62,6 +62,7 @@ async function responsive(page, args, label) {
 
 
 async function rankingVisuals(page, args, check, view) {
+  await page.eval('document.activeElement.blur()');
   for (const [width, theme, scale] of [
     [1440, 'dark', '100'],
     [1440, 'light', '100'],
