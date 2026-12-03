@@ -331,10 +331,6 @@
   border-radius: var(--vk-radius-full);
   color: var(--vk-on-surface-variant);
 }
-.vk-discussion-replies .vk-endorsement[data-kind="comment"] .vk-ui-toggle__control[data-pressed="true"] {
-  background-color: var(--vk-primary-container);
-  color: var(--vk-on-primary-container);
-}
 .vk-discussion-static-endorsement {
   background: var(--vk-surface-container-high);
   color: var(--vk-on-surface-variant);
