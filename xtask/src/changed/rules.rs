@@ -871,6 +871,7 @@ fn contracts(sel: &mut Selection, path: &str) -> bool {
         );
         return true;
     }
+    // Defensive match retained for top-level `contracts/**` contract-spec changes (AC-05).
     if path.starts_with("contracts/") {
         sel.owner(path, "api contract");
         sel.add(

@@ -193,6 +193,7 @@ impl ApiDomain {
                     U::App,
                     Some("http::contract::tests::notifications_examples_match_fixture"),
                 ),
+                (U::App, Some("http::notifications::tests::")),
                 (U::Web, Some("notifications::")),
                 (U::Notifications, None),
             ],
@@ -210,6 +211,10 @@ impl ApiDomain {
                     Some(
                         "http::contract::tests::author_contract_matches_profile_and_attribution_fixtures",
                     ),
+                ),
+                (
+                    U::App,
+                    Some("http::saved_works::tests::saved_works_contract_fixtures"),
                 ),
                 (U::Web, Some("contract::tests::saved_work_contract_")),
                 (U::Web, Some("contract::tests::handle_resolver_")),
@@ -419,7 +424,7 @@ impl ApiVerifyScope {
             Self::Live(scenario) => format!("verify api live --scenario {}", scenario.name()),
         };
         if let Some(filter) = filter {
-            write!(out, " --filter {filter}").unwrap();
+            write!(out, " --filter {filter:?}").unwrap();
         }
         out
     }
@@ -851,7 +856,7 @@ fn mark_remaining_not_run(outcomes: &mut Vec<StepOutcome>, checks: &[PlannedChec
     }
 }
 
-pub fn execute(scope: ApiVerifyScope, filter: Option<&str>, env: &Env) -> Result<(), String> {
+pub fn execute(scope: ApiVerifyScope, filter: Option<&str>, env: &Env) -> Result<ExitCode, String> {
     let command = scope.command_label(filter);
     let checks = planned_checks(scope, filter);
     if checks.is_empty() {
@@ -892,8 +897,8 @@ pub fn execute(scope: ApiVerifyScope, filter: Option<&str>, env: &Env) -> Result
     }
     let (summary, code) = render_summary(&command, &outcomes);
     print!("{summary}");
-    if code == ExitCode::SUCCESS {
-        Ok(())
+    if code == ExitCode::SUCCESS || code == ExitCode::from(3) {
+        Ok(code)
     } else {
         Err(format!("{command} did not pass"))
     }
@@ -1532,13 +1537,24 @@ pub(crate) fn validate_local_staff_origin(
             "VINK_PUBLIC_ORIGIN: invalid origin while validating VINK_STAFF_ORIGIN isolation"
                 .to_string()
         })?;
-    if host.eq_ignore_ascii_case(public_host) {
+    if hosts_match(host, public_host) {
         return Err(
             "VINK_STAFF_ORIGIN: must use a different host than VINK_PUBLIC_ORIGIN (cookies are not isolated by port)"
                 .into(),
         );
     }
     Ok(origin.to_string())
+}
+
+fn hosts_match(a: &str, b: &str) -> bool {
+    let canonical = |ip: std::net::IpAddr| match ip {
+        std::net::IpAddr::V6(v6) => v6.to_ipv4_mapped().map_or(ip, std::net::IpAddr::V4),
+        std::net::IpAddr::V4(_) => ip,
+    };
+    match (a.parse::<std::net::IpAddr>(), b.parse::<std::net::IpAddr>()) {
+        (Ok(ip_a), Ok(ip_b)) => canonical(ip_a) == canonical(ip_b),
+        _ => a.eq_ignore_ascii_case(b),
+    }
 }
 
 fn origin_host_and_port(authority: &str) -> Result<&str, String> {
@@ -1564,7 +1580,8 @@ fn origin_host_and_port(authority: &str) -> Result<&str, String> {
         return Err("VINK_STAFF_ORIGIN: missing host".into());
     }
     if let Some(port) = port
-        && port.parse::<u16>().ok().filter(|p| *p != 0).is_none()
+        && (!port.bytes().all(|b| b.is_ascii_digit())
+            || port.parse::<u16>().ok().filter(|p| *p != 0).is_none())
     {
         return Err("VINK_STAFF_ORIGIN: invalid port".into());
     }
@@ -1908,6 +1925,7 @@ fn read_outbox_otp(
         ));
     }
     let deadline = Instant::now() + wait;
+    let mut last_error: Option<String> = None;
     loop {
         let candidate = match challenge_id {
             Some(id) => {
@@ -1917,11 +1935,20 @@ fn read_outbox_otp(
             None => latest_outbox_file(outbox)?,
         };
         if let Some((id, path)) = candidate {
-            let text = std::fs::read_to_string(&path)
-                .map_err(|e| format!("cannot read outbox entry {id}: {e}"))?;
-            return parse_outbox_message(&id, &text);
+            match std::fs::read_to_string(&path)
+                .map_err(|e| format!("cannot read outbox entry {id}: {e}"))
+                .and_then(|text| parse_outbox_message(&id, &text))
+            {
+                Ok(msg) => return Ok(msg),
+                // LocalOutbox::deliver uses create_new() before write_all(), so retry empty/partial
+                // reads until deadline instead of aborting --wait immediately.
+                Err(err) => last_error = Some(err),
+            }
         }
         if Instant::now() >= deadline {
+            if let Some(err) = last_error {
+                return Err(err);
+            }
             return match challenge_id {
                 Some(id) => Err(format!(
                     "no local outbox entry delivered for challenge {id} within {wait:?}"
@@ -2142,6 +2169,20 @@ mod tests {
             "trailing slash on public_origin must not bypass same-host refusal"
         );
         assert!(
+            validate_local_staff_origin("http://[0:0:0:0:0:0:0:1]:4000", "http://[::1]:3000")
+                .is_err(),
+            "non-canonical IPv6 form of same loopback address must fail closed"
+        );
+        assert!(
+            validate_local_staff_origin("http://[::ffff:127.0.0.1]:4000", "http://127.0.0.1:3000")
+                .is_err(),
+            "IPv4-mapped IPv6 form of same loopback address must fail closed"
+        );
+        assert!(
+            validate_local_staff_origin("http://localhost:+3000", "http://127.0.0.1:3000").is_err(),
+            "signed +port must be rejected"
+        );
+        assert!(
             validate_local_staff_origin("http://localhost:3000", "not-an-origin").is_err(),
             "unparseable public_origin must fail closed"
         );
@@ -2169,16 +2210,16 @@ mod tests {
         );
         for (bad_url, secret_marker) in [
             (
-                "postgres://vink_r:supersecret@127.0.0.1:5432/vink",
-                "supersecret",
+                "postgres://vink_r:supersecret-only@127.0.0.1:5432/vink",
+                "supersecret-only",
             ),
             (
-                "postgres://vink_r:supersecret@db.prod.internal:5432/vink_scratch_app",
-                "supersecret",
+                "postgres://vink_r:supersecret-only@db.prod.internal:5432/vink_scratch_app",
+                "supersecret-only",
             ),
             (
-                "mysql://vink_r:supersecret@127.0.0.1:5432/vink_scratch_app",
-                "supersecret",
+                "mysql://vink_r:supersecret-only@127.0.0.1:5432/vink_scratch_app",
+                "supersecret-only",
             ),
         ] {
             let err = validate_scratch_database_url("DATABASE_URL", bad_url)
@@ -2196,7 +2237,7 @@ Cookie: __Host-vink_session=vink_s1_xyz789; __Host-vink_staff_sign_in=vink_c1.01
 Authorization: Bearer vink_s1_bearer999\n\
 X-Vink-Code: 482910\n\
 body={\"username\":\"admin\",\"password\":\"mat-khau-bi-mat\",\"code\":\"482910\",\"credential\":\"vink_t1_raw\"}\n\
-url=postgres://vink:db-pass-secret@127.0.0.1:5432/vink_scratch_app\n";
+url=postgres://vink:db-pass-secret-only@127.0.0.1:5432/vink_scratch_app\n";
         let redacted = redact_sensitive(sample);
         for secret in [
             "vink_t1_abcdef123456",
@@ -2207,7 +2248,7 @@ url=postgres://vink:db-pass-secret@127.0.0.1:5432/vink_scratch_app\n";
             "482910",
             "mat-khau-bi-mat",
             "vink_t1_raw",
-            "db-pass-secret",
+            "db-pass-secret-only",
         ] {
             assert!(
                 !redacted.contains(secret),
@@ -2271,7 +2312,23 @@ url=postgres://vink:db-pass-secret@127.0.0.1:5432/vink_scratch_app\n";
         std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).unwrap();
         assert!(read_outbox_otp(&dir, Some(id), Duration::ZERO).is_err());
 
+        // 6. --wait retries transient empty/partial file creation before failing.
         std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let race_id = "019a9b10000170008000000000000043";
+        let race_path = dir.join(format!("{race_id}.txt"));
+        std::fs::write(&race_path, "").unwrap();
+        let writer = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(80));
+            std::fs::write(
+                &race_path,
+                "X-Vink-Purpose: registration\nX-Vink-Expires-At: 2026-12-03T10:10:00Z\nX-Vink-Code: 654321\n\n654321\n",
+            )
+            .unwrap();
+        });
+        let delayed = read_outbox_otp(&dir, Some(race_id), Duration::from_secs(2)).unwrap();
+        writer.join().unwrap();
+        assert_eq!(delayed.code, "654321");
+
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

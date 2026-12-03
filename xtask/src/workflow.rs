@@ -9,10 +9,17 @@ use crate::{
 };
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Command, ExitCode, Stdio};
 use std::time::{Duration, Instant};
 
 pub fn execute(plan: &Plan, env: &Env) -> Result<(), String> {
+    match execute_with_exit(plan, env)? {
+        ExitCode::SUCCESS => Ok(()),
+        _ => Err("selected checks did not pass (PARTIAL or FAIL)".into()),
+    }
+}
+
+pub fn execute_with_exit(plan: &Plan, env: &Env) -> Result<ExitCode, String> {
     if let Target::ApiVerify(scope) = plan.request.target {
         let _lock = Lock::acquire(&root().join("target/.xtask-artifacts.lock"))?;
         return crate::api_verify::execute(scope, plan.request.filter.as_deref(), env);
@@ -24,13 +31,14 @@ pub fn execute(plan: &Plan, env: &Env) -> Result<(), String> {
         let passed = web::verify_selected(&mut report, env, plan);
         let _ = report.finish();
         return if passed {
-            Ok(())
+            Ok(ExitCode::SUCCESS)
         } else {
             Err("selected Web verification failed (later checks NOT_RUN)".into())
         };
     }
     if let Target::Postgres(scope) = plan.request.target {
-        return verify::selected_postgres(scope, env, plan.request.filter.as_deref());
+        return verify::selected_postgres(scope, env, plan.request.filter.as_deref())
+            .map(|()| ExitCode::SUCCESS);
     }
     // Validate endpoint/capability/scratch boundaries BEFORE any DB probe, build or migration.
     let config =
@@ -46,14 +54,16 @@ pub fn execute(plan: &Plan, env: &Env) -> Result<(), String> {
                 owner,
                 plan.request.test.as_deref(),
                 plan.request.filter.as_deref(),
-            );
+            )
+            .map(|()| ExitCode::SUCCESS);
         }
-        Target::Static(scope) => return verify::static_checks(scope),
+        Target::Static(scope) => return verify::static_checks(scope).map(|()| ExitCode::SUCCESS),
         Target::Check(owner, target) => {
             let mut command = process::cargo(&root());
             command.args(target.args(owner));
             env::clear_capabilities(&mut command);
-            return process::run(&mut command, "selected compile check");
+            return process::run(&mut command, "selected compile check")
+                .map(|()| ExitCode::SUCCESS);
         }
         _ => {}
     }
@@ -62,8 +72,8 @@ pub fn execute(plan: &Plan, env: &Env) -> Result<(), String> {
     }
     if plan.request.target == Target::Preview {
         if plan.request.operation == Operation::Verify {
-            return if ui_preview::verify(env, "leptos") == std::process::ExitCode::SUCCESS {
-                Ok(())
+            return if ui_preview::verify(env, "leptos") == ExitCode::SUCCESS {
+                Ok(ExitCode::SUCCESS)
             } else {
                 Err("preview verification failed".into())
             };
@@ -76,13 +86,14 @@ pub fn execute(plan: &Plan, env: &Env) -> Result<(), String> {
             } else {
                 "run"
             },
-        );
+        )
+        .map(|()| ExitCode::SUCCESS);
     }
     artifacts(plan)?;
     if let Some(config) = config {
         run_local(plan, env, &config)?;
     }
-    Ok(())
+    Ok(ExitCode::SUCCESS)
 }
 
 pub fn artifacts(plan: &Plan) -> Result<(), String> {
@@ -583,29 +594,40 @@ impl Drop for PrivateEnvFile {
     }
 }
 
+fn shell_single_quote(value: &str) -> String {
+    format!("'{}'", value.replace('\'', "'\\''"))
+}
+
 fn write_private_operator_env(path: &Path, config: &Local) -> Result<(), String> {
     use std::io::Write;
     use std::os::unix::fs::OpenOptionsExt;
     let mut content = String::new();
-    content.push_str("VINK_PROFILE=local\n");
+    content.push_str("VINK_PROFILE='local'\n");
     if let Some(db) = &config.app_db_override {
-        content.push_str(&format!("DATABASE_URL={db}\n"));
+        content.push_str(&format!("DATABASE_URL={}\n", shell_single_quote(db)));
     }
     if let Some(db) = &config.identity_db_override {
-        content.push_str(&format!("VINK_IDENTITY_DATABASE_URL={db}\n"));
+        content.push_str(&format!(
+            "VINK_IDENTITY_DATABASE_URL={}\n",
+            shell_single_quote(db)
+        ));
     }
     content.push_str(&format!(
         "VINK_BIND={}\nVINK_PUBLIC_ORIGIN={}\n",
-        config.bind, config.origin
+        shell_single_quote(&config.bind.to_string()),
+        shell_single_quote(&config.origin),
     ));
     if let Some(staff) = &config.staff_origin {
-        content.push_str(&format!("VINK_STAFF_ORIGIN={staff}\n"));
+        content.push_str(&format!(
+            "VINK_STAFF_ORIGIN={}\n",
+            shell_single_quote(staff)
+        ));
     }
     content.push_str(&format!(
         "VINK_IDENTITY_SOCKET={}\nVINK_IDENTITY_SERVER_UID={}\nVINK_IDENTITY_LOCAL_OUTBOX={}\n",
-        config.socket.display(),
-        config.uid,
-        config.outbox.display()
+        shell_single_quote(&config.socket.display().to_string()),
+        shell_single_quote(&config.uid),
+        shell_single_quote(&config.outbox.display().to_string())
     ));
     let mut file = std::fs::OpenOptions::new()
         .create(true)
@@ -838,12 +860,15 @@ mod tests {
             origin: "http://127.0.0.1:3793".into(),
             staff_origin: Some("http://localhost:3793".into()),
             staff_sign_in: Some("enabled".into()),
-            socket: PathBuf::from("/tmp/identity.sock"),
-            outbox: PathBuf::from("/tmp/outbox"),
+            socket: PathBuf::from("/tmp/identity dir/identity.sock"),
+            outbox: PathBuf::from("/tmp/outbox'test"),
             uid: "501".into(),
-            app_db_override: Some("postgres://app_r:pw@127.0.0.1:5432/vink_scratch_dev_app".into()),
+            app_db_override: Some(
+                "postgres://app_r:pw@127.0.0.1:5432/vink_scratch_dev_app?sslmode=disable".into(),
+            ),
             identity_db_override: Some(
-                "postgres://id_r:pw@127.0.0.1:5432/vink_scratch_dev_identity".into(),
+                "postgres://id_r:pw@127.0.0.1:5432/vink_scratch_dev_identity?sslmode=disable"
+                    .into(),
             ),
         };
         write_private_operator_env(&path, &config).unwrap();
@@ -852,15 +877,15 @@ mod tests {
         let body = std::fs::read_to_string(&path).unwrap();
         std::fs::remove_file(&path).unwrap();
         for line in [
-            "VINK_PROFILE=local",
-            "VINK_BIND=127.0.0.1:3793",
-            "VINK_PUBLIC_ORIGIN=http://127.0.0.1:3793",
-            "VINK_STAFF_ORIGIN=http://localhost:3793",
-            "VINK_IDENTITY_SOCKET=/tmp/identity.sock",
-            "VINK_IDENTITY_SERVER_UID=501",
-            "VINK_IDENTITY_LOCAL_OUTBOX=/tmp/outbox",
-            "DATABASE_URL=postgres://app_r:pw@127.0.0.1:5432/vink_scratch_dev_app",
-            "VINK_IDENTITY_DATABASE_URL=postgres://id_r:pw@127.0.0.1:5432/vink_scratch_dev_identity",
+            "VINK_PROFILE='local'",
+            "VINK_BIND='127.0.0.1:3793'",
+            "VINK_PUBLIC_ORIGIN='http://127.0.0.1:3793'",
+            "VINK_STAFF_ORIGIN='http://localhost:3793'",
+            "VINK_IDENTITY_SOCKET='/tmp/identity dir/identity.sock'",
+            "VINK_IDENTITY_SERVER_UID='501'",
+            "VINK_IDENTITY_LOCAL_OUTBOX='/tmp/outbox'\\''test'",
+            "DATABASE_URL='postgres://app_r:pw@127.0.0.1:5432/vink_scratch_dev_app?sslmode=disable'",
+            "VINK_IDENTITY_DATABASE_URL='postgres://id_r:pw@127.0.0.1:5432/vink_scratch_dev_identity?sslmode=disable'",
         ] {
             assert!(body.contains(line), "missing `{line}` in:\n{body}");
         }

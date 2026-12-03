@@ -149,13 +149,46 @@ curl -sS -D "$TMP_DIR/member-login.hdr" -o "$TMP_DIR/member-login.json" \
   -d "$(json_body username "$MEMBER_USER" password "$VINK_TEST_PASSWORD")"
 chmod 600 "$TMP_DIR/member-login.hdr"
 MEMBER_SESSION="$(cookie_value __Host-vink_session "$TMP_DIR/member-login.hdr")"
+
+# Helper khởi tạo nhanh các tài khoản scratch tách vai trò cho các mục 3–7
+register_scratch_actor() {
+  local email="$1" user="$2" pen_name="$3" tag="$4"
+  curl -sS -D "$TMP_DIR/$tag-reg.hdr" -o /dev/null \
+    -X POST "$VINK_BASE/api/v1/auth/password/register/challenges" \
+    -H "Origin: $VINK_BASE" -H "Content-Type: application/json" \
+    -d "$(json_body email "$email")"
+  chmod 600 "$TMP_DIR/$tag-reg.hdr"
+  local reg_cookie otp session pid
+  reg_cookie="$(cookie_value __Host-vink_register "$TMP_DIR/$tag-reg.hdr")"
+  otp="$(cargo xtask api-otp --outbox "$VINK_IDENTITY_LOCAL_OUTBOX" \
+    --header-file "$TMP_DIR/$tag-reg.hdr" --cookie-name __Host-vink_register --wait 10 --raw)"
+  curl -sS -D "$TMP_DIR/$tag-auth.hdr" -o /dev/null \
+    -X POST "$VINK_BASE/api/v1/auth/password/register" \
+    -H "Origin: $VINK_BASE" -H "Content-Type: application/json" \
+    -H "Cookie: __Host-vink_register=$reg_cookie" \
+    -d "$(json_body email "$email" code "$otp" username "$user" password "$VINK_TEST_PASSWORD")"
+  chmod 600 "$TMP_DIR/$tag-auth.hdr"
+  session="$(cookie_value __Host-vink_session "$TMP_DIR/$tag-auth.hdr")"
+  curl -sS -X POST "$VINK_BASE/api/v1/auth/principal" \
+    -H "Origin: $VINK_BASE" -H "Content-Type: application/json" \
+    -H "Cookie: __Host-vink_session=$session" \
+    -d "$(json_body pen_name "$pen_name")" > "$TMP_DIR/$tag-principal.json"
+  pid="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["principal_id"])' "$TMP_DIR/$tag-principal.json")"
+  printf '%s %s\n' "$session" "$pid"
+}
+
+export AUTHOR_USER="tac_gia_curl" MOD_USER="kiem_duyet_curl" ADMIN_USER="quan_tri_curl"
+read -r AUTHOR_SESSION _ < <(register_scratch_actor "tac.gia@vi-du.vn" "$AUTHOR_USER" "Tác Giả Thử" "author")
+read -r MOD_SESSION MOD_PRINCIPAL_ID < <(register_scratch_actor "kiem.duyet@vi-du.vn" "$MOD_USER" "Kiểm Duyệt Thử" "mod")
+read -r _ ADMIN_PRINCIPAL_ID < <(register_scratch_actor "quan.tri@vi-du.vn" "$ADMIN_USER" "Quản Trị Thử" "admin")
+export RECIPIENT_ID="$MOD_PRINCIPAL_ID"
 ```
 
 ---
 
 ## 3. Author — tạo nháp, lưu văn bản CAS, chụp snapshot và xin công khai
 
-Sử dụng `AUTHOR_SESSION` của một tài khoản Product đã lập principal (có thể dùng lại luồng mục 2):
+Sử dụng `AUTHOR_SESSION` vừa khởi tạo ở cuối mục 2:
 
 ```bash
 # Tạo bản nháp mới (201)
@@ -214,58 +247,7 @@ curl -sS -H "Cookie: __Host-vink_session=$AUTHOR_SESSION" \
 
 ---
 
-## 4. Moderator + revoke — cấp quyền kiểm duyệt Product, đọc hàng chờ và thu hồi quyền
-
-Moderator hành động bằng **phiên Product** (`__Host-vink_session`) sau khi được Admin cấp grant (ở mục 5). Moderator chỉ có grant không đăng nhập được cửa Staff.
-
-```bash
-# Kiểm soát âm trước khi cấp grant: không được đọc hàng chờ tác phẩm (403 not_authorized)
-curl -sS -i -H "Cookie: __Host-vink_session=$MOD_SESSION" \
-  "$VINK_BASE/api/v1/moderation/works/queue"
-
-# Admin cấp grant toàn Vink cho Moderator (cần phiên Staff vừa xác thực trong 5 phút, xem mục 5)
-curl -sS -X POST "$VINK_BASE/api/v1/staff/moderation/grants" \
-  -H "Origin: $VINK_STAFF_ORIGIN" \
-  -H "Content-Type: application/json" \
-  -H "Cookie: __Host-vink_staff_session=$STAFF_SESSION" \
-  -d "{\"grantee_kind\":\"principal\",\"grantee_id\":\"$MOD_PRINCIPAL_ID\",\"capability\":\"works\",\"scope_kind\":\"global\"}" \
-  > "$TMP_DIR/grant.json"
-GRANT_ID="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["grant_id"])' "$TMP_DIR/grant.json")"
-
-# Sau khi có grant: Moderator đọc được hàng chờ kiểm duyệt trên Product (200)
-curl -sS -H "Cookie: __Host-vink_session=$MOD_SESSION" \
-  "$VINK_BASE/api/v1/moderation/works/queue"
-
-# Kiểm soát âm: Moderator chỉ có grant không qua được yếu tố thứ hai của cửa Staff (bước 1 trả 202 chống lộ ghế; bước 2 trả 403 staff_ineligible)
-curl -sS -D "$TMP_DIR/mod-staff1.hdr" -o /dev/null \
-  -X POST "$VINK_BASE/api/v1/staff/auth/login" \
-  -H "Origin: $VINK_STAFF_ORIGIN" \
-  -H "Content-Type: application/json" \
-  -d "$(json_body username "$MOD_USER" password "$VINK_TEST_PASSWORD")"
-chmod 600 "$TMP_DIR/mod-staff1.hdr"
-MOD_STAFF_CH="$(cookie_value __Host-vink_staff_sign_in "$TMP_DIR/mod-staff1.hdr")"
-MOD_STAFF_OTP="$(cargo xtask api-otp --outbox "$VINK_IDENTITY_LOCAL_OUTBOX" \
-  --header-file "$TMP_DIR/mod-staff1.hdr" --cookie-name __Host-vink_staff_sign_in --wait 10 --raw)"
-curl -sS -i -X POST "$VINK_BASE/api/v1/staff/auth/sign-in/complete" \
-  -H "Origin: $VINK_STAFF_ORIGIN" \
-  -H "Content-Type: application/json" \
-  -H "Cookie: __Host-vink_staff_sign_in=$MOD_STAFF_CH" \
-  -d "$(json_body code "$MOD_STAFF_OTP")"
-unset MOD_STAFF_CH MOD_STAFF_OTP
-
-# Admin thu hồi grant (204)
-curl -sS -i -X POST "$VINK_BASE/api/v1/staff/moderation/grants/$GRANT_ID/revoke" \
-  -H "Origin: $VINK_STAFF_ORIGIN" \
-  -H "Cookie: __Host-vink_staff_session=$STAFF_SESSION"
-
-# Sau khi thu hồi: quyền mất ngay lập tức ở lần gọi kế tiếp (403 not_authorized)
-curl -sS -i -H "Cookie: __Host-vink_session=$MOD_SESSION" \
-  "$VINK_BASE/api/v1/moderation/works/queue"
-```
-
----
-
-## 5. Staff 2FA + reauth 5 phút — đăng nhập hai yếu tố, tách phiên và thao tác nhạy cảm
+## 4. Staff 2FA + reauth 5 phút — đăng nhập hai yếu tố, tách phiên và thao tác nhạy cảm
 
 Cấp ghế Admin trên DB scratch trước khi đăng nhập Staff (thay `<operator-env>` bằng đường dẫn `scratch-operator.env` in ra lúc khởi động `--scratch`, hoặc dùng `DATABASE_URL` scratch của bạn):
 
@@ -320,28 +302,105 @@ curl -sS -i -H "Origin: $VINK_BASE" -H "Cookie: __Host-vink_staff_session=$STAFF
 # Kiểm soát reauth 5 phút (SensitiveOperation):
 # Sau 5 phút kể từ recent_until (hoặc khi mô phỏng quá hạn trên DB scratch Identity),
 # POST /api/v1/staff/moderation/grants trả 403 reauthentication_required,
-# còn dừng khẩn cấp (MOD-14) vẫn trả 200 paused:
+# còn dừng khẩn cấp (MOD-14) vẫn trả 200 paused (đồng thời chuyển chế độ duyệt tay cho mục 6):
 AUTO_VER="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$TMP_DIR/automation.json")"
 curl -sS -X POST "$VINK_BASE/api/v1/staff/moderation/automation/mode" \
   -H "Origin: $VINK_STAFF_ORIGIN" \
   -H "Content-Type: application/json" \
   -H "Cookie: __Host-vink_staff_session=$STAFF_SESSION" \
   -d "{\"mode\":\"paused\",\"expected_version\":$AUTO_VER,\"reason\":\"kiểm thử dừng khẩn cấp MOD-14\"}"
+```
 
-# Đăng xuất riêng phiên Staff (204); phiên Product cùng tài khoản không bị ảnh hưởng
-curl -sS -i -X DELETE "$VINK_BASE/api/v1/staff/auth/session" \
+---
+
+## 5. Moderator + revoke — cấp quyền kiểm duyệt Product, đọc hàng chờ và thu hồi quyền
+
+Moderator hành động bằng **phiên Product** (`__Host-vink_session`) sau khi được Admin cấp grant (dùng `$STAFF_SESSION` vừa mở ở mục 4). Moderator chỉ có grant không đăng nhập được cửa Staff.
+
+```bash
+# Kiểm soát âm trước khi cấp grant: không được đọc hàng chờ tác phẩm (403 not_authorized)
+curl -sS -i -H "Cookie: __Host-vink_session=$MOD_SESSION" \
+  "$VINK_BASE/api/v1/moderation/works/queue"
+
+# Admin cấp grant toàn Vink cho Moderator (cần phiên Staff vừa xác thực trong 5 phút)
+curl -sS -X POST "$VINK_BASE/api/v1/staff/moderation/grants" \
+  -H "Origin: $VINK_STAFF_ORIGIN" \
+  -H "Content-Type: application/json" \
+  -H "Cookie: __Host-vink_staff_session=$STAFF_SESSION" \
+  -d "{\"grantee_kind\":\"principal\",\"grantee_id\":\"$MOD_PRINCIPAL_ID\",\"capability\":\"works\",\"scope_kind\":\"global\"}" \
+  > "$TMP_DIR/grant.json"
+GRANT_ID="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["grant_id"])' "$TMP_DIR/grant.json")"
+
+# Sau khi có grant: Moderator đọc được hàng chờ kiểm duyệt trên Product (200)
+curl -sS -H "Cookie: __Host-vink_session=$MOD_SESSION" \
+  "$VINK_BASE/api/v1/moderation/works/queue"
+
+# Kiểm soát âm: Moderator chỉ có grant không qua được yếu tố thứ hai của cửa Staff (bước 1 trả 202 chống lộ ghế; bước 2 trả 403 staff_ineligible)
+curl -sS -D "$TMP_DIR/mod-staff1.hdr" -o /dev/null \
+  -X POST "$VINK_BASE/api/v1/staff/auth/login" \
+  -H "Origin: $VINK_STAFF_ORIGIN" \
+  -H "Content-Type: application/json" \
+  -d "$(json_body username "$MOD_USER" password "$VINK_TEST_PASSWORD")"
+chmod 600 "$TMP_DIR/mod-staff1.hdr"
+MOD_STAFF_CH="$(cookie_value __Host-vink_staff_sign_in "$TMP_DIR/mod-staff1.hdr")"
+MOD_STAFF_OTP="$(cargo xtask api-otp --outbox "$VINK_IDENTITY_LOCAL_OUTBOX" \
+  --header-file "$TMP_DIR/mod-staff1.hdr" --cookie-name __Host-vink_staff_sign_in --wait 10 --raw)"
+curl -sS -i -X POST "$VINK_BASE/api/v1/staff/auth/sign-in/complete" \
+  -H "Origin: $VINK_STAFF_ORIGIN" \
+  -H "Content-Type: application/json" \
+  -H "Cookie: __Host-vink_staff_sign_in=$MOD_STAFF_CH" \
+  -d "$(json_body code "$MOD_STAFF_OTP")"
+unset MOD_STAFF_CH MOD_STAFF_OTP
+
+# Admin thu hồi grant (204)
+curl -sS -i -X POST "$VINK_BASE/api/v1/staff/moderation/grants/$GRANT_ID/revoke" \
   -H "Origin: $VINK_STAFF_ORIGIN" \
   -H "Cookie: __Host-vink_staff_session=$STAFF_SESSION"
+
+# Sau khi thu hồi: quyền mất ngay lập tức ở lần gọi kế tiếp (403 not_authorized)
+curl -sS -i -H "Cookie: __Host-vink_session=$MOD_SESSION" \
+  "$VINK_BASE/api/v1/moderation/works/queue"
 ```
 
 ---
 
 ## 6. Works / Comments / Appeals — luồng duyệt tác phẩm, bình luận và phản đối
 
-AI thật vẫn đóng theo `MOD-06`/`#182`. Trên stack scratch có thể kiểm duyệt thủ công qua Moderator/Admin API (hoặc chạy riêng `cargo xtask dev worker` với evaluator mock cục bộ, `VINK_EVALUATOR=manual` để chuyển duyệt tay). Lưu ý: quyết định do **Admin** kết luận là chung thẩm (`409 final_decision`), còn quyết định do **Moderator** (hoặc evaluator) kết luận thì tác giả có thể nộp phản đối để Admin xem lại.
+AI thật vẫn đóng theo `MOD-06`/`#182`. Vì mục 4 đã chuyển kiểm duyệt sang `paused` (`MOD-14`), yêu cầu công khai mới gửi sẽ lập tức mở ca `human_review` trên hàng chờ mà không cần `vink-worker` (khi muốn thử evaluator mock cục bộ, chạy riêng `cargo xtask dev worker` với `VINK_EVALUATOR=manual`). Lưu ý: quyết định do **Admin** kết luận là chung thẩm (`409 final_decision`), còn quyết định do **Moderator** kết luận thì tác giả có thể nộp phản đối để Admin xem lại.
 
 ```bash
-# Moderator (cấp grant `works` trên Product nếu đã thu hồi ở mục 4) đọc hàng chờ để lấy case_id
+# Author tạo và gửi một tác phẩm mới sau khi automation đã paused để mở ca kiểm duyệt tay
+curl -sS -X POST "$VINK_BASE/api/v1/drafts" \
+  -H "Origin: $VINK_BASE" -H "Content-Type: application/json" \
+  -H "Cookie: __Host-vink_session=$AUTHOR_SESSION" \
+  -d '{"format":"default"}' > "$TMP_DIR/qdraft.json"
+QUEUE_WORK_ID="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["work_id"])' "$TMP_DIR/qdraft.json")"
+Q_VER="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$TMP_DIR/qdraft.json")"
+curl -sS -X PUT "$VINK_BASE/api/v1/drafts/$QUEUE_WORK_ID" \
+  -H "Origin: $VINK_BASE" -H "Content-Type: application/json" \
+  -H "Cookie: __Host-vink_session=$AUTHOR_SESSION" \
+  -d "{\"expected_version\":$Q_VER,\"title\":\"Sông vắng chiều nay\",\"document\":{\"format\":\"default\",\"source\":\"Một dòng trăng rọi xuống mái thuyền yên ả.\"}}" \
+  > "$TMP_DIR/qsaved.json"
+Q_VER="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$TMP_DIR/qsaved.json")"
+curl -sS -H "Cookie: __Host-vink_session=$AUTHOR_SESSION" \
+  "$VINK_BASE/api/v1/drafts/$QUEUE_WORK_ID/tags" > "$TMP_DIR/qtags.json"
+Q_META_VER="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$TMP_DIR/qtags.json")"
+curl -sS -X POST "$VINK_BASE/api/v1/works/$QUEUE_WORK_ID/snapshots" \
+  -H "Origin: $VINK_BASE" -H "Content-Type: application/json" \
+  -H "Cookie: __Host-vink_session=$AUTHOR_SESSION" \
+  -d "{\"command_key\":\"$(python3 -c 'import uuid; print(uuid.uuid4())')\",\"expected_draft_version\":$Q_VER,\"expected_metadata_version\":$Q_META_VER}" \
+  > "$TMP_DIR/qsnap.json"
+QUEUE_REV_ID="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["revision_id"])' "$TMP_DIR/qsnap.json")"
+curl -sS -H "Cookie: __Host-vink_session=$AUTHOR_SESSION" \
+  "$VINK_BASE/api/v1/works/$QUEUE_WORK_ID/publication/state" > "$TMP_DIR/qstate.json"
+Q_GEN="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["generation"])' "$TMP_DIR/qstate.json")"
+curl -sS -X POST "$VINK_BASE/api/v1/works/$QUEUE_WORK_ID/publication/request-public" \
+  -H "Origin: $VINK_BASE" -H "Content-Type: application/json" \
+  -H "Cookie: __Host-vink_session=$AUTHOR_SESSION" \
+  -d "{\"command_key\":\"$(python3 -c 'import uuid; print(uuid.uuid4())')\",\"revision_id\":\"$QUEUE_REV_ID\",\"expected_generation\":$Q_GEN}" \
+  > /dev/null
+
+# Moderator (cấp lại grant `works` sau khi thu hồi ở mục 5) đọc hàng chờ để lấy case_id
 curl -sS -X POST "$VINK_BASE/api/v1/staff/moderation/grants" \
   -H "Origin: $VINK_STAFF_ORIGIN" \
   -H "Content-Type: application/json" \
@@ -351,8 +410,8 @@ curl -sS -X POST "$VINK_BASE/api/v1/staff/moderation/grants" \
 
 curl -sS -H "Cookie: __Host-vink_session=$MOD_SESSION" \
   "$VINK_BASE/api/v1/moderation/works/queue" > "$TMP_DIR/works-queue.json"
-CASE_ID="$(python3 -c 'import json,sys; rows=json.load(open(sys.argv[1])); c=next(x for x in rows if x["work_id"]==sys.argv[2]); print(c["id"])' "$TMP_DIR/works-queue.json" "$AUTHOR_WORK_ID")"
-CASE_VER="$(python3 -c 'import json,sys; rows=json.load(open(sys.argv[1])); c=next(x for x in rows if x["work_id"]==sys.argv[2]); print(c["version"])' "$TMP_DIR/works-queue.json" "$AUTHOR_WORK_ID")"
+CASE_ID="$(python3 -c 'import json,sys; rows=json.load(open(sys.argv[1])); c=next(x for x in rows if x["work_id"]==sys.argv[2]); print(c["id"])' "$TMP_DIR/works-queue.json" "$QUEUE_WORK_ID")"
+CASE_VER="$(python3 -c 'import json,sys; rows=json.load(open(sys.argv[1])); c=next(x for x in rows if x["work_id"]==sys.argv[2]); print(c["version"])' "$TMP_DIR/works-queue.json" "$QUEUE_WORK_ID")"
 
 # Moderator nhận ca (claim) và kết luận từ chối (approved hoặc rejected) trên bề mặt Product
 curl -sS -X POST "$VINK_BASE/api/v1/moderation/works/cases/$CASE_ID/claim" \
@@ -370,10 +429,10 @@ curl -sS -X POST "$VINK_BASE/api/v1/moderation/works/cases/$CASE_ID/conclude" \
 
 # Tác giả xem kết quả duyệt để lấy decision_version hiện hành và nộp phản đối (appeals)
 curl -sS -H "Cookie: __Host-vink_session=$AUTHOR_SESSION" \
-  "$VINK_BASE/api/v1/works/$AUTHOR_WORK_ID/publication/review" > "$TMP_DIR/review.json"
+  "$VINK_BASE/api/v1/works/$QUEUE_WORK_ID/publication/review" > "$TMP_DIR/review.json"
 DECISION_VER="$(python3 -c 'import json,sys; ds=json.load(open(sys.argv[1]))["decisions"]; print(next(d["decision_version"] for d in ds if d["is_current"]))' "$TMP_DIR/review.json")"
 
-curl -sS -X POST "$VINK_BASE/api/v1/works/$AUTHOR_WORK_ID/revisions/$REV_ID/appeals" \
+curl -sS -X POST "$VINK_BASE/api/v1/works/$QUEUE_WORK_ID/revisions/$QUEUE_REV_ID/appeals" \
   -H "Origin: $VINK_BASE" \
   -H "Content-Type: application/json" \
   -H "Cookie: __Host-vink_session=$AUTHOR_SESSION" \
@@ -406,6 +465,11 @@ curl -sS -X POST "$VINK_BASE/api/v1/staff/moderation/comments/$COMMENT_ID/decisi
   -H "Content-Type: application/json" \
   -H "Cookie: __Host-vink_staff_session=$STAFF_SESSION" \
   -d '{"expected_version":1,"action":"approve","reason":null}'
+
+# Đăng xuất riêng phiên Staff (204); phiên Product cùng tài khoản không bị ảnh hưởng
+curl -sS -i -X DELETE "$VINK_BASE/api/v1/staff/auth/session" \
+  -H "Origin: $VINK_STAFF_ORIGIN" \
+  -H "Cookie: __Host-vink_staff_session=$STAFF_SESSION"
 ```
 
 ---

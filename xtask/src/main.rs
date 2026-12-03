@@ -180,7 +180,7 @@ fn main() -> ExitCode {
             if let Err(error) = lifecycle::install_signals() {
                 return finish(Err(error));
             }
-            return finish(workflow::execute(&invocation.plan, &env));
+            return finish_exit(workflow::execute_with_exit(&invocation.plan, &env));
         }
         Ok(None) => {}
     }
@@ -282,8 +282,12 @@ fn usage() -> ExitCode {
 }
 
 fn finish(result: Result<(), String>) -> ExitCode {
+    finish_exit(result.map(|()| ExitCode::SUCCESS))
+}
+
+fn finish_exit(result: Result<ExitCode, String>) -> ExitCode {
     match result {
-        Ok(()) => ExitCode::SUCCESS,
+        Ok(code) => code,
         Err(message) => {
             eprintln!("xtask: {message}");
             ExitCode::FAILURE

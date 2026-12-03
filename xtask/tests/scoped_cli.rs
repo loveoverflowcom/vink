@@ -265,6 +265,32 @@ fn dev_api_staff_fails_closed_on_non_scratch_db_or_non_loopback_origin_before_to
                 "postgres://vink:private-test-only@db.prod.example:5432/postgres",
             )],
         ),
+        (
+            vec!["doctor", "dev", "api", "--auth", "identity", "--staff"],
+            vec![
+                (
+                    "DATABASE_URL",
+                    "postgres://vink:private-test-only@127.0.0.1:5432/vink_scratch_app?host=prod.internal",
+                ),
+                (
+                    "VINK_IDENTITY_DATABASE_URL",
+                    "postgres://vink:private-test-only@127.0.0.1:5432/vink_scratch_identity",
+                ),
+            ],
+        ),
+        (
+            vec!["doctor", "dev", "api", "--auth", "identity", "--staff"],
+            vec![
+                (
+                    "DATABASE_URL",
+                    "postgres://vink:private-test-only@127.0.0.1:5432/vink_scratch_app",
+                ),
+                (
+                    "VINK_IDENTITY_DATABASE_URL",
+                    "postgres://vink:private-test-only@127.0.0.1:5432/vink_scratch_identity?dbname=vink_prod",
+                ),
+            ],
+        ),
     ] {
         let mut cmd = Command::new(bin);
         cmd.args(&args)
@@ -293,5 +319,56 @@ fn dev_api_staff_fails_closed_on_non_scratch_db_or_non_loopback_origin_before_to
             "fail-closed guard ran a tool for {args:?}"
         );
     }
+
+    // Binary boundary: verify api --plan --json emits clean parseable JSON without running tools.
+    let plan_out = Command::new(bin)
+        .args(["verify", "api", "--plan", "--json"])
+        .env("PATH", &dir)
+        .env("CARGO", dir.join("cargo"))
+        .output()
+        .unwrap();
+    assert_eq!(plan_out.status.code(), Some(0));
+    let plan_json = String::from_utf8_lossy(&plan_out.stdout);
+    assert!(plan_json.trim_start().starts_with('{'), "{plan_json}");
+    assert!(plan_json.contains("\"status\": \"NOT_RUN\""), "{plan_json}");
+    assert!(plan_json.contains("WASM build"), "{plan_json}");
+    assert!(!marker.exists(), "verify api --plan --json called a tool");
+
+    // Binary boundary: api-otp redacts OTP and secret handle by default without running tools.
+    let outbox = dir.join("outbox");
+    std::fs::create_dir(&outbox).unwrap();
+    std::fs::set_permissions(&outbox, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let challenge_id = "019a9b10000170008000000000000099";
+    std::fs::write(
+        outbox.join(format!("{challenge_id}.txt")),
+        "X-Vink-Purpose: staff_sign_in\nX-Vink-Expires-At: 2026-12-03T10:10:00Z\nX-Vink-Code: 849201\n\n849201\n",
+    )
+    .unwrap();
+    let otp_out = Command::new(bin)
+        .args([
+            "api-otp",
+            "--outbox",
+            outbox.to_str().unwrap(),
+            "--handle",
+            &format!("vink_c1.{challenge_id}.topsecret-handle-suffix"),
+        ])
+        .env("PATH", &dir)
+        .env("CARGO", dir.join("cargo"))
+        .output()
+        .unwrap();
+    assert_eq!(otp_out.status.code(), Some(0));
+    let otp_combined = format!(
+        "{}{}",
+        String::from_utf8_lossy(&otp_out.stdout),
+        String::from_utf8_lossy(&otp_out.stderr)
+    );
+    assert!(otp_combined.contains("otp=<redacted>"), "{otp_combined}");
+    assert!(!otp_combined.contains("849201"), "{otp_combined}");
+    assert!(
+        !otp_combined.contains("topsecret-handle-suffix"),
+        "{otp_combined}"
+    );
+    assert!(!marker.exists(), "api-otp called a tool");
+
     std::fs::remove_dir_all(dir).unwrap();
 }
