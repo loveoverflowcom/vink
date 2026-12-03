@@ -201,11 +201,14 @@ pub(super) fn Workspace(session: Session, scope: String) -> AnyView {
         }
     });
     view! {
-        <section class="vk-collections__workspace" aria-label="Các bộ của bạn">
-            <Button id="new-collection" variant=ButtonVariant::Filled leading=IconName::Add
+        <header class="vk-collections__owner-heading">
+            <super::WorkspaceTitle />
+            <Button id="new-collection" variant=ButtonVariant::Outlined leading=IconName::Add
                 state=move || action_state(editor.locked())
                 expanded=create_open
                 on_press=move |()| create_open.update(|open| *open = !*open)>"Tạo bộ sưu tập"</Button>
+        </header>
+        <section class="vk-collections__workspace" aria-label="Các bộ của bạn">
             <Show when=move || create_open.get()>
                 <MetadataForm prefix="new-collection" name=create_name description=create_description
                     locked=Signal::derive(move || editor.locked()) label="Tạo bộ"

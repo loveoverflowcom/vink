@@ -103,6 +103,62 @@ async function openMemberActions(page, title) {
   await page.waitFor(`(${buttonExpression(label)}).getAttribute('aria-expanded') === 'true'`, 'member actions expanded');
 }
 
+async function verifyCreateHeader(page, check) {
+  const original = await page.eval('({width:innerWidth, height:innerHeight, size:document.documentElement.style.fontSize})');
+  const ax = await page.send('Accessibility.getFullAXTree');
+  check(ax.nodes.filter(n => n.role?.value === 'button' && n.name?.value === 'Tạo bộ sưu tập').length === 1,
+    'owner has one named create action in the accessibility tree');
+  await page.eval("document.querySelector('.vk-collections--desk .vk-ui-back-link').focus()");
+  await page.key('Tab');
+  check(await page.eval("document.activeElement?.id === 'new-collection' && document.activeElement.matches(':focus-visible')"),
+    'Tab from Back reaches the visible create action');
+  try {
+    for (const width of [320, 390, 834, 1280]) {
+      await page.viewport(width, 900);
+      for (const theme of ['light', 'dark']) {
+        await page.send('Emulation.setEmulatedMedia', {features:[
+          {name:'prefers-color-scheme', value:theme}, {name:'prefers-reduced-motion', value:'reduce'},
+        ]});
+        for (const scale of [100, 150, 200]) {
+          await page.eval(`document.documentElement.style.fontSize = '${scale}%';
+            document.querySelector('.vk-collections__owner-heading').scrollIntoView({block:'center'});
+            new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))`);
+          const metrics = await page.eval(`(() => {
+            const header = document.querySelector('.vk-collections__owner-heading');
+            const title = header.querySelector('h1'), btn = header.querySelector('#new-collection');
+            const label = btn.querySelector('.vk-ui-button__label'), icon = btn.querySelector('svg');
+            const row = header.getBoundingClientRect(), t = title.getBoundingClientRect(), b = btn.getBoundingClientRect();
+            const range = document.createRange();
+            range.selectNodeContents(label);
+            const lines = [...range.getClientRects()];
+            return {edge:row.right-b.right, gap:b.left-t.right, centerDelta:Math.abs((b.top+b.bottom-t.top-t.bottom)/2),
+              hit:Math.min(b.width,b.height), font:parseFloat(getComputedStyle(document.documentElement).fontSize),
+              fits:document.documentElement.scrollWidth <= innerWidth+1 && b.bottom <= innerHeight && b.top >= 0 &&
+                title.scrollWidth <= title.clientWidth+1 && lines.length > 0 && lines.every(r =>
+                  r.left >= b.left-1 && r.right <= b.right+1 && r.top >= b.top-1 && r.bottom <= b.bottom+1),
+              leading:icon.dataset.icon === 'add' && icon.getBoundingClientRect().right <= lines[0].left+1,
+              outlined:btn.classList.contains('vk-ui-button--outlined'), focus:document.activeElement === btn};
+          })()`);
+          if (Math.abs(metrics.edge)>1 || metrics.gap<0 || metrics.centerDelta>1 || metrics.hit<44 ||
+              metrics.font!==16*scale/100 || !metrics.fits || !metrics.leading || !metrics.outlined || !metrics.focus) {
+            throw Error('owner create header '+JSON.stringify({width,theme,scale,metrics}));
+          }
+          console.log('Collections CTA', JSON.stringify({width,theme,scale,...metrics}));
+          await page.capture(`collections-cta-${width}-${theme}-${scale}`, {
+            scenario:'collections-owner-cta', boundary:'Product Web owner via Desk; App/Identity/PostgreSQL',
+            textScale:scale, textScaleLane:scale===100?'default-100':'dom-override-geometry-only',
+            requiredTargets:['#desk-collections-title','#new-collection'],
+          });
+        }
+      }
+    }
+  } finally {
+    await page.eval(`document.documentElement.style.fontSize = ${JSON.stringify(original.size)}`);
+    await page.send('Emulation.setEmulatedMedia',{features:[]});
+    await page.viewport(original.width,original.height);
+  }
+}
+
 async function captureCollectionRegion(page, name, anchor) {
   const original = await page.eval('({ width: innerWidth, height: innerHeight })');
   for (const width of [390, 1280]) {
@@ -325,13 +381,16 @@ export async function collections(author, { args, check, openPage }) {
   check(await author.eval("document.querySelector('#new-collection-name')?.value === 'Tên đang nhập'"), 'read retry retains the expanded form and its value');
   await choose(author, 'Tạo bộ sưu tập');
   await captureCollectionRegion(author, 'empty', '#desk-collections-title');
-  await choose(author, 'Tạo bộ sưu tập');
+  await verifyCreateHeader(author, check);
+  await author.key('Enter');
+  await author.waitFor("document.querySelector('#new-collection')?.getAttribute('aria-expanded') === 'true' && document.querySelector('#new-collection-name')", 'keyboard opens the create form from the header');
   await fill(author, '#new-collection-name', NAME);
   await fill(author, '#new-collection-description', 'Một nhóm tản văn về những buổi mưa ở phố.');
   await captureCollectionRegion(author, 'create', '#new-collection-name');
   const lost = await holdAnswer(author, 'POST', OWN);
   await choose(author, 'Tạo bộ');
   check(await lost.held() === 201, 'the actual App commits the create before the simulated lost response');
+  check(await author.eval("document.querySelector('#new-collection')?.getAttribute('aria-disabled') === 'true'"), 'create header is locked while the commit reply is pending');
   await lost.finish(true);
   await choose(author, 'Thử lại thao tác');
   await author.waitFor("document.querySelector('[data-testid=collection-audience]')?.innerText === 'Chỉ mình tôi'", 'private default after idempotent retry');

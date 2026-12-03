@@ -16,8 +16,8 @@ pub fn DeskCollections() -> AnyView {
         <Meta name="robots" content="noindex" />
         <section class="vk-collections vk-collections--desk" aria-labelledby="desk-collections-title">
             <BackLink href="/ban-viet" label="Bàn viết" show_destination=true />
-            <h1 id="desk-collections-title" class="vk-ui-heading vk-ui-type-page-title" tabindex="-1">"Bộ sưu tập"</h1>
             <Show when=move || session.profile_scope.with(Option::is_none)>
+                <WorkspaceTitle />
                 <super::super::desk::DeskSession session />
                 <noscript><p>"Bộ sưu tập riêng cần JavaScript."</p></noscript>
             </Show>
@@ -27,10 +27,15 @@ pub fn DeskCollections() -> AnyView {
     }.into_any()
 }
 
+#[component]
+fn WorkspaceTitle() -> impl IntoView {
+    view! { <h1 id="desk-collections-title" class="vk-ui-heading vk-ui-type-page-title" tabindex="-1">"Bộ sưu tập"</h1> }
+}
+
 fn private_workspace(_session: Session, _scope: String) -> impl IntoView {
     #[cfg(feature = "browser")]
     return view! { <browser::Workspace session=_session scope=_scope /> };
 
     #[cfg(not(feature = "browser"))]
-    ()
+    view! { <WorkspaceTitle /> }
 }

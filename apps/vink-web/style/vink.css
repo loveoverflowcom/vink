@@ -3305,6 +3305,17 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   max-inline-size: var(--vk-measure);
 }
 .vk-collections--desk { max-inline-size: 48rem; }
+.vk-collections__owner-heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(60%);
+  align-items: center;
+  gap: var(--vk-space-2);
+  margin-block: var(--vk-space-4);
+}
+.vk-collections__owner-heading h1 { margin: 0; }
+.vk-collections__owner-heading .vk-ui-action { min-inline-size: 0; justify-self: end; }
+.vk-collections__owner-heading button { max-inline-size: 100%; white-space: normal; padding-inline: var(--vk-space-3); }
+
 .vk-collections--region, .vk-collections__section { margin-block: var(--vk-space-6); }
 .vk-collections__workspace, .vk-collections__public-heading {
   display: grid;
