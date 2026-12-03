@@ -107,7 +107,7 @@ impl Receipt {
 
     pub fn message(&self) -> &'static str {
         match self {
-            Self::Pending => "Chờ duyệt · Chưa công khai",
+            Self::Pending => "Đã gửi · Chờ duyệt",
             Self::Approved => "Lần gửi này đã được duyệt.",
             Self::Rejected => "Lần gửi này không được duyệt. Xem chi tiết trong mục Bạn đã gửi.",
             Self::Removed => "Nhận xét của lần gửi này không còn hiển thị.",
@@ -720,7 +720,7 @@ mod tests {
         assert_eq!(c.draft(&key).body, "Chữ mới");
         assert_eq!(c.draft(&key).target.unwrap().id, "reply-b");
         assert_eq!(c.draft(&key).receipt, Some(Receipt::Pending));
-        assert!(Receipt::Pending.message().contains("Chưa công khai"));
+        assert_eq!(Receipt::Pending.message(), "Đã gửi · Chờ duyệt");
         assert!(!c.complete(&sent, ack()));
     }
     #[test]

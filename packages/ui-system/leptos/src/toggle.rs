@@ -301,7 +301,7 @@ pub fn ToggleAction(
     /// `Some(reason)` blocks presses and shows the reason (never hover-only).
     #[prop(optional, into)]
     blocked: Signal<Option<String>>,
-    /// A visible shared reason, used only while this target is idle and blocked.
+    /// An external reason, used only while this target is idle and blocked.
     #[prop(optional, into)]
     blocked_description: Signal<Option<String>>,
     /// Leading glyph from the registry (kept in every state); the check mark is separate.
@@ -362,6 +362,13 @@ pub fn ToggleAction(
             return Some(text);
         }
         blocked.with(|reason| copy.with_value(|c| c.note(note, reason.as_deref())))
+    });
+    let inline_note = Memo::new(move |_| {
+        note_text.get().filter(|_| {
+            !(view.get().note == Some(ToggleNote::Blocked)
+                && phase.get() == TogglePhase::Idle
+                && blocked_description.with(Option::is_some))
+        })
     });
     let reconcile = Memo::new(move |_| {
         view.get().reconcile
@@ -485,9 +492,9 @@ pub fn ToggleAction(
             <span
                 class="vk-ui-toggle__feedback"
                 aria-live="polite"
-                data-active=move || (note_text.with(Option::is_some) || reconcile.get() || shown_outcome.with(Option::is_some)).then_some("true")
+                data-active=move || (inline_note.with(Option::is_some) || reconcile.get() || shown_outcome.with(Option::is_some)).then_some("true")
             >
-                {move || note_text.get().filter(|_| !(view.get().note == Some(ToggleNote::Blocked) && phase.get() == TogglePhase::Idle && blocked_description.get().is_some())).map(|text| {
+                {move || inline_note.get().map(|text| {
                     let kind = view.get_untracked().note;
                     view! {
                         <span class="vk-ui-action__note" id=note_id.clone() data-note=kind.map(ToggleNote::id)>

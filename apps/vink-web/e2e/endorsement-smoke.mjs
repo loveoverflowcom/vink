@@ -55,7 +55,7 @@ export async function endorsementAsAuthor(page, { args, check }) {
   check(action.includes('data-pressed="unknown"') && !html.includes('Cần đăng nhập để Thấm'), 'SSR never claims an own state before the browser reads it, and a fixture session is not a guest');
   await page.goto(reader);
   await page.waitFor(`document.documentElement.dataset.hydrated==='true' && ${note('endorse-work')}.includes('tự Thấm')`, 'own-state read after hydration');
-  check(await page.eval(`(() => { const b = ${button('endorse-work')}; return b.getAttribute('aria-disabled')==='true' && b.dataset.state==='disabled' && b.getAttribute('aria-label')==='Thấm' && b.getAttribute('aria-describedby').includes('endorse-work-note'); })()`), 'the author reads a text reason (CHOICE-08 A); the action stays focusable and inert');
+  check(await page.eval(`(() => { const b = ${button('endorse-work')}; return b.getAttribute('aria-disabled')==='true' && b.dataset.state==='disabled' && b.getAttribute('aria-label')==='Thấm' && b.getAttribute('aria-describedby').includes('endorse-work-blocked') && document.getElementById('endorse-work-blocked').hidden; })()`), 'the author has an accessible reason (CHOICE-08 A) without an idle warning; the action stays inert');
   await page.click('#endorse-work');
   await sleep(300);
   check(await page.eval(`performance.getEntriesByType('resource').every(e => !e.name.includes('/endorsement/me'))`), 'pressing the blocked action sends no command');
@@ -165,7 +165,7 @@ export async function endorsementAsReader(page, { args, check, captureMatrix }) 
         };
         return {
           count: controls.length, nativeButton: target?.tagName === 'BUTTON',
-          pressed: target?.dataset.pressed, hasAriaPressed: target?.hasAttribute('aria-pressed'),
+          pressed: target?.dataset.pressed, ariaPressed: target?.getAttribute('aria-pressed'),
           icon: glyph?.dataset.icon, decorative: glyph?.getAttribute('aria-hidden') === 'true',
           glyphSize: dimensions(glyph), targetSize: dimensions(target),
         };
@@ -173,9 +173,8 @@ export async function endorsementAsReader(page, { args, check, captureMatrix }) 
       const context = `${region} ${phase}`;
       check(measured.count === 1 && measured.nativeButton, `${context}: exactly one native control (found ${measured.count})`);
       const selected = measured.pressed === 'true';
-      const name = selected ? `Bỏ ${action}` : action;
-      check(['true', 'false'].includes(measured.pressed) && !measured.hasAriaPressed &&
-        await matchesAXButton(page, '#' + id, { name }), `${context}: AX button “${name}” with action-name semantics`);
+      check(['true', 'false'].includes(measured.pressed) && measured.ariaPressed === measured.pressed &&
+        await matchesAXButton(page, '#' + id, { name: action }), `${context}: AX button “${action}” exposes the confirmed pressed state`);
 
       // The Reader Thấm · Lưu pair (#388) uses 24px at the wide measure and
       // 20px when compact. Comment hearts (#359) use 20px in both compositions.
@@ -261,7 +260,7 @@ export async function endorsementAsReader(page, { args, check, captureMatrix }) 
     await page.waitFor(`location.pathname.endsWith('${SAMPLE_WORK}') && (${ready})`, 'return to the Reader');
     await rememberTarget('endorse-work');
 
-    check(await page.eval(`${button('endorse-work')}.getAttribute('aria-label')==='Bỏ Thấm' && !!document.querySelector('#endorse-work .vk-ui-toggle__mark svg, #endorse-work .vk-ui-toggle__mark .vk-ui-icon')`), 'after the ACK: accessible name “Bỏ Thấm” and the check mark');
+    check(await page.eval(`${button('endorse-work')}.getAttribute('aria-label')==='Thấm' && ${button('endorse-work')}.getAttribute('aria-pressed')==='true' && !!document.querySelector('#endorse-work .vk-ui-toggle__mark svg, #endorse-work .vk-ui-toggle__mark .vk-ui-icon')`), 'after the ACK: the “Thấm” toggle is pressed and has a check mark');
 
     await checkControls('confirmed');
     check(await page.eval(`document.querySelector('#endorse-work .vk-ui-toggle__mark svg')?.dataset.icon === 'check'`), 'Pen Flight remains leading; confirmed check uses the trailing slot');
@@ -323,7 +322,7 @@ export async function endorsementAsReader(page, { args, check, captureMatrix }) 
     await gate.release(useful);
     await page.waitFor(`${button(`endorse-comment-${reply}`)}.dataset.pressed==='true' && ${count(`endorse-comment-${reply}`)}.startsWith('1')`, 'reply endorsement confirmed');
     await sameTarget(`endorse-comment-${reply}`, 'confirmed Ưng');
-    check(await page.eval(`${button(`endorse-comment-${reply}`)}.querySelector('[data-icon]')?.dataset.icon==='heart' && ${button(`endorse-comment-${reply}`)}.getAttribute('aria-label')==='Bỏ Ưng'`), '#359 confirmed Ưng shows the filled heart and names the next action');
+    check(await page.eval(`${button(`endorse-comment-${reply}`)}.querySelector('[data-icon]')?.dataset.icon==='heart' && ${button(`endorse-comment-${reply}`)}.getAttribute('aria-pressed')==='true'`), '#359 confirmed Ưng shows the filled heart and announces the pressed state');
     check(await page.eval(`document.activeElement?.id===${JSON.stringify(`endorse-comment-${reply}`)}`), 'focus stays on the same action after confirmation');
     check(await page.eval(`${count(`endorse-comment-${root}`)}.startsWith('0') && ${count('endorse-work')}.startsWith('1')`), 'the root and the work keep their own counts (no cascade)');
     await page.key('Space');
@@ -332,7 +331,8 @@ export async function endorsementAsReader(page, { args, check, captureMatrix }) 
     await gate.release(off);
     await page.waitFor(`${button(`endorse-comment-${reply}`)}.dataset.pressed==='false'`, 'reply endorsement removed');
     await sameTarget(`endorse-comment-${reply}`, 'removed Ưng');
-    check(await page.eval(`${button(`endorse-comment-${reply}`)}.querySelector('[data-icon]')?.dataset.icon==='heart-outline'`), '#359 removed Ưng returns to the outline heart');
+    check(await page.eval(`${button(`endorse-comment-${reply}`)}.querySelector('[data-icon]')?.dataset.icon==='heart-outline'
+      && ${button(`endorse-comment-${reply}`)}.getAttribute('aria-pressed')==='false'`), '#359 removed Ưng returns to the outline heart and unpressed state');
     check((await page.eval(order)) === before, 'endorsements never reorder roots or replies');
   } finally {
     await gate.disable();
@@ -355,6 +355,34 @@ export async function endorsementAsReader(page, { args, check, captureMatrix }) 
   await page.goto(reader);
   await page.waitFor(ready, 'hydrated before the responsive matrix');
   await captureMatrix(page, 'lve-local-postgres', '#work-endorsement', 'real-local-postgresql-with-fixture-identity');
+  const selectedComments = [root, reply].map(id => 'endorse-comment-' + id);
+  for (const id of selectedComments) {
+    await page.click('#' + id);
+    await page.waitFor(`${button(id)}.getAttribute('aria-pressed') === 'true' && ${exactCount(id, 1)}`,
+      'confirmed primary Ưng has its own public count');
+  }
+  for (const theme of ['light', 'dark']) {
+    await page.eval(`document.documentElement.dataset.theme=${JSON.stringify(theme)}`);
+    check(await page.eval(`(() => {
+      const primary = document.createElement('span');
+      primary.style.color = 'var(--vk-primary)';
+      document.querySelector('#feedback-region').append(primary);
+      const expected = getComputedStyle(primary).color;
+      primary.remove();
+      return getComputedStyle(${button('endorse-work')}).backgroundColor === expected
+        && ${JSON.stringify(selectedComments)}.every(id => {
+          const control = document.getElementById(id);
+          return getComputedStyle(control).color === expected
+            && control.querySelector('[data-icon]')?.dataset.icon === 'heart';
+        });
+    })()`), `#807 confirmed Thấm, root Ưng and reply Ưng use primary in ${theme}`);
+  }
+  await captureMatrix(page, 'lve-selected-comments', '#comment-' + root, 'real-local-postgresql-with-fixture-identity');
+  for (const id of selectedComments) {
+    await page.click('#' + id);
+    await page.waitFor(`${button(id)}.getAttribute('aria-pressed') === 'false' && ${exactCount(id, 0)}`,
+      'deselection readies the comment for the next scenario');
+  }
 
   // Real two-principal scratch: the work author changes policy while the reader has a reply draft.
   let policyPosts=0;

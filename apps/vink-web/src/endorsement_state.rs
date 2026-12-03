@@ -396,20 +396,20 @@ impl EndorsementController {
                 target.own = Own::Unavailable;
                 target.set_count(CountFact::Unavailable, stamp);
                 completion = Completion::RevisionChanged;
-                Phase::Idle
+                Phase::Failed
             }
             Err(ApiError::SelfEndorsement) => {
                 target.refused = Some(EndorsementBlock::OwnContent);
-                Phase::Idle
+                Phase::Failed
             }
             Err(ApiError::EndorsementNotPermitted) => {
                 target.refused = Some(EndorsementBlock::NotPermitted);
-                Phase::Idle
+                Phase::Failed
             }
             Err(ApiError::NotFound) => {
                 target.own = Own::Unavailable;
                 target.set_count(CountFact::Unavailable, stamp);
-                Phase::Idle
+                Phase::Failed
             }
             Err(ApiError::Unauthenticated) => Phase::Idle,
             Err(ApiError::KeyReused | ApiError::Invalid { .. } | ApiError::Forbidden) => {
@@ -1117,17 +1117,17 @@ mod tests {
             (
                 ApiError::SelfEndorsement,
                 Some(EndorsementBlock::OwnContent),
-                TogglePhase::Idle,
+                TogglePhase::Failed,
             ),
             (
                 ApiError::EndorsementNotPermitted,
                 Some(EndorsementBlock::NotPermitted),
-                TogglePhase::Idle,
+                TogglePhase::Failed,
             ),
             (
                 ApiError::NotFound,
                 Some(EndorsementBlock::Unavailable),
-                TogglePhase::Idle,
+                TogglePhase::Failed,
             ),
             (ApiError::KeyReused, None, TogglePhase::Failed),
             (

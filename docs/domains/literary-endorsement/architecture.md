@@ -228,6 +228,18 @@ hồi phẳng. Owner, luồng và bảng ánh xạ: [runtime](implementation.md#
 giữ thứ tự provider), CHOICE-12 B ghi danh, OPEN-R4. Production vẫn `401` cho ghi (D-05); lệnh thật
 chỉ chạy với LocalFixture loopback, có nhãn trên trang.
 
+## Reader Web — #807
+
+Thấm và Ưng có tên truy cập cố định; `aria-pressed` theo giá trị đã xác nhận và vắng mặt khi chưa
+biết. Nút Thấm đã chọn dùng `primary/on-primary`, Ưng đã chọn dùng tim đầy, chữ và viền primary.
+Tiến trình dùng slot trong nút. Lỗi ghi và đối soát hiện cạnh đích bị ảnh hưởng. Khi đọc được
+`own_content` hoặc dữ liệu ghi nhận tạm không khả dụng, nút giữ mô tả truy cập và bỏ dòng cảnh báo
+thường trực. Lý do tài khoản hoặc đăng nhập không khả dụng vẫn đọc được tại nút.
+
+[LVE-PR-01-CHOICE-08@r2](../../decisions/proposals/endorsement/LVE-PR-01-CHOICE-08.r2.toml)
+ghi hướng tự Thấm/Ưng và phương án tổng công khai từ [#807](https://github.com/loveoverflowcom/vink/issues/807).
+Bản này chờ duyệt đúng revision và SHA-256. LVE-PR-01-CHOICE-08@r1 vẫn hiện hành.
+
 ## Delta thuật ngữ 15/11/2026 — #213
 
 Chủ sản phẩm yêu cầu “bỏ từ đánh giá cao… thay thế thành ‘Thấm’… icon vẫn thế”,

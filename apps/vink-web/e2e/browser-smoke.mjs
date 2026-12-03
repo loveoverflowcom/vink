@@ -6600,7 +6600,7 @@ async function discussionReadingAndWrites(page) {
       && document.querySelector('${retrySelector}').getAttribute('aria-disabled') !== 'true'`,
       'initial read shows an actionable retry after the skeleton clears');
     await page.eval(`document.querySelector('${retrySelector}').scrollIntoView({block:'center', behavior:'instant'})`);
-    check(await page.eval(`document.querySelector('.vk-discussion-state-card[data-tone="adverse"]')?.textContent.includes('Chưa tải được nhận xét') && !document.querySelector('#feedback-region').textContent.includes('Chưa có nhận xét nào')`), 'initial error is distinct from empty state');
+    check(await page.eval(`document.querySelector('.vk-discussion-load-error[data-tone="adverse"]')?.textContent.includes('Không tải được nhận xét') && !document.querySelector('#feedback-region').textContent.includes('Chưa có nhận xét nào')`), 'initial error is distinct from empty state');
     check(await page.eval("!document.querySelector('#feedback-region #comments-mode, #feedback-region #root-composer-send')"),
       '#560 failed initial read makes no policy or send claim');
     const failedInitialReads = readCursors.length;
@@ -6611,12 +6611,12 @@ async function discussionReadingAndWrites(page) {
     await page.waitFor(`document.querySelector('#reply-to-${replyId}') && document.querySelector('#comments-mode')?.getAttribute('aria-busy') === 'false'`, 'initial retry completes with contract fixture projection');
     check(readCursors.length > failedInitialReads && !await page.eval(`!!document.querySelector('#discussion-load-retry')`), 'initial retry issues a new GET and replaces the error with loaded comments');
     // These projected IDs are absent from the real endorsement store. Its independent read
-    // replaces the inline recovery action with one shared reason, moving the adjacent reply.
-    const reasonId = `thread-${rootId}-endorsement-reason`;
+    // settles to a blocked reaction with an accessible description and no visible warning.
+    const reasonId = `endorse-comment-${replyId}-blocked`;
     await page.waitFor(`(() => {
       const reason = document.getElementById('${reasonId}');
       const endorse = document.getElementById('endorse-comment-${replyId}');
-      return reason?.checkVisibility() && reason.textContent === 'Tạm chưa thể Ưng.'
+      return reason?.hidden && reason.textContent === 'Tạm chưa thể Ưng.'
         && endorse?.getAttribute('aria-describedby')?.split(' ').includes('${reasonId}')
         && document.getElementById('reply-to-${replyId}')?.checkVisibility();
     })()`, 'the fixture reply is visible beside the confirmed unavailable endorsement');
@@ -6665,6 +6665,13 @@ async function discussionReadingAndWrites(page) {
     await page.send('Input.insertText', { text: 'đ' });
     check(await page.eval(`document.activeElement?.value === ${JSON.stringify(draft)}`) && replyRequests.length === 0,
       '#616 CDP composition commits Vietnamese in the native reply textarea without submitting');
+    check(await page.eval(`(() => {
+      const field = document.querySelector('${editorSelector}');
+      const rootLabel = document.querySelector('label[for="root-composer"]');
+      return field && rootLabel?.checkVisibility()
+        && !field.closest('.vk-feedback-composer').textContent.includes('Rời trang có thể mất nháp')
+        && !field.closest('.vk-feedback-composer').textContent.includes('Duyệt trước khi hiện công khai');
+    })()`), '#807 reply drafting stays quiet and the root composer keeps its visible label');
     await page.eval(`window.discussionReplyComposerNode = document.querySelector('${editorSelector}');
       window.discussionReplyComposerNode.setSelectionRange(1, 4, 'backward')`);
     check(await page.eval(`document.querySelector('#comment-${replyId}')?.dataset.replyTarget==='true' && document.querySelector('.vk-discussion-reply-target')?.dataset.target==='reply'`), 'targeted reply highlights inside the branch');
@@ -7161,7 +7168,13 @@ async function discussionR5Geometry(page, width, scale, scenario) {
       ratio(getComputedStyle(rootEndorse).color, getComputedStyle(rootEndorse).backgroundColor),
       ratio(getComputedStyle(rootReply).color, getComputedStyle(rootReply).backgroundColor),
     ];
-    const reasons = [...pattern.querySelectorAll('.vk-discussion-shared-reason')].filter(e=>!e.hidden);
+    const quietBlocks = controls.length >= 2 && controls.every(control => {
+      const ids = control.getAttribute('aria-describedby')?.split(' ') ?? [];
+      const reason = document.getElementById(control.id + '-blocked');
+      return control.getAttribute('aria-disabled') === 'true'
+        && ids.includes(reason?.id) && reason.hidden
+        && ids.every(id => document.getElementById(id));
+    });
     const segmentOrderOk = rootEndorse && rootReply && !!(rootEndorse.compareDocumentPosition(rootReply) & Node.DOCUMENT_POSITION_FOLLOWING);
     const segmentCornersOk = rootEndorse && rootReply &&
       getComputedStyle(rootEndorse).borderTopRightRadius === '6px' &&
@@ -7182,9 +7195,8 @@ async function discussionR5Geometry(page, width, scale, scenario) {
       gap:parseFloat(getComputedStyle(group.querySelector('ul')).rowGap),
       contrast:Math.min(...ratios),
       segmentOrderOk, segmentCornersOk, headingStatic,
-      reasons:reasons.length, targetReasons:pattern.querySelectorAll('.vk-ui-action__note').length,
-      descriptions:controls.every(b=>(b.getAttribute('aria-describedby')||'').split(' ').filter(Boolean).every(id=>!!document.getElementById(id))),
-      shared:controls.length>=2 && controls.every(b=>(b.getAttribute('aria-describedby')||'').includes(reasons[0]?.id)),
+      quietBlocks, visibleReasons: [...pattern.querySelectorAll('.vk-endorsement .vk-ui-action__note')]
+        .filter(note => note.checkVisibility()).length,
       field:composer.querySelectorAll('textarea').length===1 && !!composer.querySelector('label[for]')
         && composer.querySelector('textarea').rows === 1 && !composer.querySelector('.vk-ui-field__help'),
       surface:getComputedStyle(composer).backgroundColor,
@@ -7212,7 +7224,7 @@ async function discussionR5Geometry(page, width, scale, scenario) {
   await discussionReplyLane(page, rootId, { replies: 3, pageControl: true, composer: true });
   check(close(geometry.fieldPadLeft, geometry.fieldPadRight) && geometry.fieldSendGap >= 0 && geometry.gap===16, `${scenario}: symmetrical field-plus-send inset, no overlap and 16px reply spacing`);
   check(geometry.headingStatic && geometry.segmentOrderOk && geometry.segmentCornersOk, `${scenario}: quiet heading, semantic oldest-first order and R4 root segmented Ưng|Trả lời 6px inner corners`);
-  check(geometry.reasons===1 && geometry.targetReasons===0 && geometry.descriptions && geometry.shared, `${scenario}: one uniform branch reason describes every separate target`);
+  check(geometry.quietBlocks && geometry.visibleReasons === 0, `${scenario}: each target has an accessible reason and no passive warning takes space`);
   check(geometry.field && geometry.surface==='rgba(0, 0, 0, 0)' && geometry.rootSeg48 && geometry.buttons,
     `${scenario}: compact native field without an extra card, 48px root segment and >=44px targets`);
   check(geometry.readerAvatar === 44 && geometry.avatars.length > 1 && geometry.avatars.every((avatar, i) =>

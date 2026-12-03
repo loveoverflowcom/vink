@@ -1,0 +1,37 @@
+version = 1
+id = "LVE-PR-01-CHOICE-08"
+revision = 2
+
+[base]
+revision = 1
+sha256 = "6b8f565e8ad63c0bb2a437488bed76863bffeec0f89be5b26d298f73eaeb2a78"
+
+[content]
+kind = "architecture"
+domain = "endorsement"
+title = "Tách quyền tự Thấm và Ưng khỏi hiệu ứng cộng đồng"
+resolution = """
+Cho phép tác giả chọn/bỏ Thấm trên revision công khai hiện hành của tác phẩm và cho phép
+người viết chọn/bỏ Ưng trên nhận xét gốc hoặc phản hồi công khai đã duyệt của mình.
+Quyền được kiểm ở transaction nguồn như với người khác. Giữ điều kiện hiển thị,
+COM-11, đình chỉ, revision/anchor, order, receipt và cách đối soát hiện hành.
+Lượt tự ghi nhận đã xác nhận được tính vào tổng của đúng revision hoặc nhận xét trong
+LVE, cùng membership với lượt của người khác. Giữ chính sách xem danh tính hiện hành.
+Lượt tự ghi nhận không tạo Điểm Vink, Impact, Contribution, Growth, tín hiệu xếp hạng
+hay thông báo cho chính mình, kể cả khi bỏ lượt, replay, maturity, backfill hoặc rebuild.
+Không thay đổi luật của lượt từ người khác, không kích hoạt Reputation hay thay quy tắc
+của emoji, Lưu, công khai, kiểm duyệt hoặc thông báo.
+"""
+rationale = "Nguồn hướng sản phẩm và phạm vi: https://github.com/loveoverflowcom/vink/issues/807. Tổng LVE cho biết số lựa chọn lưu bền của đúng đối tượng. Điểm và xếp hạng cần tín hiệu từ người khác. Tổng công khai gồm lượt tự ghi nhận là phương án chờ chủ sản phẩm duyệt đúng revision và SHA-256."
+requires = [
+    "VDR-DECISION-SIGNOFF@r1",
+    "VDR-REPUTATION-CONTRACT@r1",
+    "VDR-REPUTATION@r1",
+]
+related_ids = [
+    "COM-11",
+    "LVE-FR-01",
+    "LVE-FR-02",
+    "LVE-FR-05",
+    "LVE-FR-09",
+]
