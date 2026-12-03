@@ -6,6 +6,7 @@
 //! failure with a fix hint, never as a pass.
 
 mod admin;
+mod api_reference;
 mod build;
 mod changed;
 mod checks;
@@ -76,6 +77,7 @@ usage: cargo xtask <command>
                          select (and run) the xtask checks a Git diff needs; see --help
   specification --help   browse typed requirements, decision scope and evidence
   decision --help        inspect, compare and propose versioned decisions
+  api-reference          regenerate docs/api from the HTTP pilot catalog
   ui-tokens [--check]    regenerate UI token CSS/Rust/Kotlin from packages/ui-system/shared
                          (--check: write nothing, fail on missing or drifted output)
   ui-preview leptos|cmp|android|ios build|verify|run
@@ -167,6 +169,7 @@ fn main() -> ExitCode {
             | ["build", "--release"]
             | ["db", "migrate" | "seed"]
             | ["dev"]
+            | ["api-reference"]
             | ["ui-tokens"]
             | ["ui-tokens", "--check"]
             | [
@@ -212,6 +215,7 @@ fn main() -> ExitCode {
         ["db", "migrate"] => finish(legacy::migrate_owners(&env)),
         ["db", "seed"] => finish(legacy::app_command(&env, "dev-seed")),
         ["dev"] => finish(legacy::dev(&env)),
+        ["api-reference"] => finish(api_reference::run(&root(), false)),
         ["ui-tokens"] => finish(ui_tokens::run(&root(), false)),
         ["ui-tokens", "--check"] => finish(ui_tokens::run(&root(), true)),
         [

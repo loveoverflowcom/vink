@@ -801,6 +801,45 @@ pub struct AuthorPublicationState {
     pub open_ticket: Option<OpenTicketView>,
 }
 
+#[derive(serde::Serialize)]
+pub(super) struct AuthorWorkDecisionView {
+    pub(super) revision_id: uuid::Uuid,
+    pub(super) decision_version: i64,
+    pub(super) outcome: &'static str,
+    pub(super) is_current: bool,
+    pub(super) action_required: bool,
+    pub(super) can_appeal: bool,
+    pub(super) reason: Option<String>,
+    pub(super) reason_message: Option<String>,
+    pub(super) reason_code: Option<String>,
+    #[serde(with = "time::serde::rfc3339")]
+    pub(super) decided_at: OffsetDateTime,
+}
+
+#[derive(serde::Serialize)]
+pub(super) struct AuthorWorkReviewView {
+    pub(super) state: AuthorPublicationState,
+    pub(super) decisions: Vec<AuthorWorkDecisionView>,
+    pub(super) appeals: Vec<AppealDto>,
+}
+
+#[derive(Debug, Serialize)]
+pub(super) struct AppealDto {
+    pub(super) id: String,
+    pub(super) work_id: String,
+    pub(super) revision_id: String,
+    pub(super) decision_version: i64,
+    pub(super) state: String,
+    pub(super) notice: &'static str,
+    pub(super) resolution_reason: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) author_reason: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) resulting_decision_version: Option<i64>,
+    #[serde(with = "time::serde::rfc3339")]
+    pub(super) created_at: OffsetDateTime,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct PublishIntentView {
     pub revision_id: String,
@@ -1838,6 +1877,14 @@ mod tests {
                     ..ProfilePolicies::default()
                 },
             },
+        );
+    }
+
+    #[test]
+    fn notifications_examples_match_fixture() {
+        assert_matches(
+            "notifications-examples.json",
+            &crate::http::notifications::examples::serialized(),
         );
     }
 
@@ -3234,6 +3281,85 @@ mod tests {
                 metadata_snapshot_id: Some(snapshot.to_string()),
                 created_at: at(minutes),
             }
+        }
+
+        #[test]
+        fn publication_review_matches_fixture() {
+            let accepted = "Đã xem xét lại";
+            let rejected = "Cần xem lại chính sách";
+            let mut rev = revision(
+                R1,
+                "[Mẫu] Mưa trên phố cũ",
+                "b1",
+                "approved",
+                Some(3),
+                "0192f3a1-0000-7000-8000-0000000000e1",
+                0,
+            );
+            rev.reason_message = Some(accepted.into());
+            rev.decision_reason = rev.reason_message.clone();
+            let decision =
+                |version, outcome, current, reason: &str, decided_at| AuthorWorkDecisionView {
+                    revision_id: uuid::Uuid::parse_str(R1).unwrap(),
+                    decision_version: version,
+                    outcome,
+                    is_current: current,
+                    action_required: !current,
+                    can_appeal: false,
+                    reason: Some(reason.into()),
+                    reason_message: Some(reason.into()),
+                    reason_code: None,
+                    decided_at,
+                };
+            assert_matches(
+                "publication.review.json",
+                &AuthorWorkReviewView {
+                    state: AuthorPublicationState {
+                        work_id: WORK.into(),
+                        audience: "public",
+                        lifecycle: "active",
+                        generation: 3,
+                        intent: Some(PublishIntentView {
+                            revision_id: R1.into(),
+                            generation: 3,
+                        }),
+                        pointer: Some(PublicPointerView {
+                            revision_id: R1.into(),
+                            intent_generation: 3,
+                        }),
+                        revisions: vec![rev],
+                        open_ticket: None,
+                    },
+                    decisions: vec![
+                        decision(
+                            3,
+                            "approved",
+                            true,
+                            accepted,
+                            datetime!(2026-11-24 10:15 UTC),
+                        ),
+                        decision(
+                            2,
+                            "rejected",
+                            false,
+                            rejected,
+                            datetime!(2026-11-24 09:00 UTC),
+                        ),
+                    ],
+                    appeals: vec![AppealDto {
+                        id: "0192f400-0000-7000-8000-000000000099".into(),
+                        work_id: WORK.into(),
+                        revision_id: R1.into(),
+                        decision_version: 2,
+                        state: "reversed".into(),
+                        notice: "not_sent",
+                        resolution_reason: Some(accepted.into()),
+                        author_reason: Some("Xin xem lại đoạn đã gửi.".into()),
+                        resulting_decision_version: Some(3),
+                        created_at: datetime!(2026-11-24 09:15 UTC),
+                    }],
+                },
+            );
         }
 
         #[test]

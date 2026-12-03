@@ -44,7 +44,9 @@ use crate::domain::notification_inbox::{
 use crate::notification_inbox::{
     InboxCommand, InboxFailure, NotificationInbox, WireGroup, WirePage, parse_snapshot,
 };
-use crate::persistence::notification_reads::{EndorserRead, MAX_ENDORSER_PAGE};
+use crate::persistence::notification_reads::{
+    CommentDecisionDetail, EndorserRead, MAX_ENDORSER_PAGE, WorkDecisionDetail,
+};
 
 /// Service groups per candidate batch (the service's own page maximum).
 pub const SCAN_BATCH: u8 = 50;
@@ -468,6 +470,32 @@ async fn verified_count(
     Ok((visible, false, snapshot.unwrap_or(raw_snapshot)))
 }
 
+fn fresh_count(count: i64, lower_bound: bool, snapshot: String) -> Value {
+    json!({
+        "freshness": {
+            "status": "fresh",
+            "unseen_group_count": count,
+            "count_is_lower_bound": lower_bound,
+            "as_of_snapshot": snapshot,
+            "max_staleness_seconds": MAX_STALENESS.as_secs(),
+        }
+    })
+}
+
+fn stale_count(known: Known, snapshot: String, age: Duration) -> Value {
+    json!({
+        "freshness": {
+            "status": "stale",
+            "last_known_count": known.count,
+            "count_is_lower_bound": known.lower_bound,
+            "as_of_snapshot": snapshot,
+            "max_staleness_seconds": MAX_STALENESS.as_secs(),
+            "age_seconds": age.as_secs(),
+            "reason": "dependency_unavailable",
+        }
+    })
+}
+
 async fn count(
     State(state): State<AppState>,
     NotificationSession(session): NotificationSession,
@@ -484,29 +512,19 @@ async fn count(
                     at: Instant::now(),
                 },
             );
-            Ok(Json(json!({
-                "freshness": {
-                    "status": "fresh",
-                    "unseen_group_count": count,
-                    "count_is_lower_bound": lower_bound,
-                    "as_of_snapshot": snapshot_token(&session, snapshot),
-                    "max_staleness_seconds": MAX_STALENESS.as_secs(),
-                }
-            }))
+            Ok(Json(fresh_count(
+                count,
+                lower_bound,
+                snapshot_token(&session, snapshot),
+            ))
             .into_response())
         }
         Err(ApiError::DependencyUnavailable) => match state.badges.recall(viewer) {
-            Some(known) => Ok(Json(json!({
-                "freshness": {
-                    "status": "stale",
-                    "last_known_count": known.count,
-                    "count_is_lower_bound": known.lower_bound,
-                    "as_of_snapshot": snapshot_token(&session, known.snapshot),
-                    "max_staleness_seconds": MAX_STALENESS.as_secs(),
-                    "age_seconds": known.at.elapsed().as_secs(),
-                    "reason": "dependency_unavailable",
-                }
-            }))
+            Some(known) => Ok(Json(stale_count(
+                known,
+                snapshot_token(&session, known.snapshot),
+                known.at.elapsed(),
+            ))
             .into_response()),
             None => Err(ApiError::DependencyUnavailable),
         },
@@ -648,13 +666,22 @@ async fn list(
         "inbox page"
     );
     let snapshot = snapshot.ok_or(ApiError::DependencyUnavailable)?;
-    Ok(Json(json!({
-        "inbox_snapshot": snapshot_token(&session, snapshot),
+    Ok(Json(inbox_page(&session, snapshot, items, next, reason)).into_response())
+}
+
+fn inbox_page(
+    session: &PrivateSession,
+    snapshot: i64,
+    items: Vec<Value>,
+    next: Option<(i64, Uuid)>,
+    reason: Option<&str>,
+) -> Value {
+    json!({
+        "inbox_snapshot": snapshot_token(session, snapshot),
         "items": items,
-        "next_cursor": next.map(|(seq, group)| cursor_token(&session, seq, group)),
+        "next_cursor": next.map(|(seq, group)| cursor_token(session, seq, group)),
         "continuation_reason": reason,
-    }))
-    .into_response())
+    })
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -802,6 +829,15 @@ async fn work_decision(
         .work_decision_detail(session.actor, work, revision, decision_version)
         .await?
         .ok_or(ApiError::NotFound)?;
+    Ok(Json(work_decision_json(work, revision, decision_version, detail)).into_response())
+}
+
+fn work_decision_json(
+    work: WorkId,
+    revision: RevisionId,
+    decision_version: i64,
+    detail: WorkDecisionDetail,
+) -> Value {
     let mut body = json!({
         "kind": "work_moderation_decision",
         "work_id": work.as_uuid(),
@@ -818,7 +854,7 @@ async fn work_decision(
     if let Some((appeal_id, original_version)) = detail.appeal {
         body["appeal"] = json!({ "id": appeal_id, "original_decision_version": original_version });
     }
-    Ok(Json(body).into_response())
+    body
 }
 
 async fn comment_decision(
@@ -834,7 +870,15 @@ async fn comment_decision(
         .comment_decision_detail(session.actor, comment, moderation_version)
         .await?
         .ok_or(ApiError::NotFound)?;
-    Ok(Json(json!({
+    Ok(Json(comment_decision_json(comment, moderation_version, detail)).into_response())
+}
+
+fn comment_decision_json(
+    comment: CommentId,
+    moderation_version: i64,
+    detail: CommentDecisionDetail,
+) -> Value {
+    json!({
         "kind": "comment_moderation_decision",
         "work_id": detail.work.as_uuid(),
         "work_title": detail.work_title,
@@ -847,8 +891,7 @@ async fn comment_decision(
         "reason": { "code": Value::Null, "message": detail.reason_message },
         "is_current": detail.is_current,
         "decided_at": rfc3339(detail.decided_at),
-    }))
-    .into_response())
+    })
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1124,3 +1167,6 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+pub(super) mod examples;

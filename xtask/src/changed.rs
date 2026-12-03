@@ -198,6 +198,7 @@ fn describe_check(command: &str) -> Result<(Cost, String, Prerequisites), String
     let plan = invocation.plan;
     use crate::plan::Target as T;
     let cost = match plan.request.target {
+        T::Static(crate::verify::StaticScope::Api | crate::verify::StaticScope::All) => Cost::Unit,
         T::Static(_) => Cost::Static,
         T::Check(_, _) | T::Admin => Cost::Compile,
         T::Unit(_) => Cost::Unit,

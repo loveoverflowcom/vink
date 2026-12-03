@@ -360,7 +360,7 @@ nhận `403 principal_suspended` và service không nhận lệnh. Chưa cấu h
 
 Ví dụ 2–4 có bản JSON tại [notifications-examples.json](fixtures/notifications-examples.json):
 test `vink-web` (`notifications::state`), `notifications-smoke.mjs` và specimen của app Preview
-đọc file này. Provider chưa có test đối chiếu riêng cho file này.
+đọc file này. Test provider `notifications_examples_match_fixture` đối chiếu toàn bộ JSON với dữ liệu Gateway tuần tự hóa.
 
 ### Ví dụ 1 — Event Envelope liên dịch vụ (`#346` → `#347`) & Receipt
 
@@ -445,7 +445,7 @@ Phản hồi ingestion của Notification Service về cho Relay (`#347` → `#3
   "freshness": {
     "status": "fresh",
     "unseen_group_count": 3,
-    "as_of_snapshot": "s1.42.9f2c41d07a6be38815c0e2d4a7b1f630",
+    "as_of_snapshot": "s1.42.4b913a781ee5aaf2ea6a66c619d26536",
     "count_is_lower_bound": false,
     "max_staleness_seconds": 60
   }
@@ -458,7 +458,7 @@ Phản hồi ingestion của Notification Service về cho Relay (`#347` → `#3
     "status": "stale",
     "last_known_count": 3,
     "count_is_lower_bound": false,
-    "as_of_snapshot": "s1.42.9f2c41d07a6be38815c0e2d4a7b1f630",
+    "as_of_snapshot": "s1.42.4b913a781ee5aaf2ea6a66c619d26536",
     "max_staleness_seconds": 60,
     "age_seconds": 35,
     "reason": "dependency_unavailable"
@@ -470,7 +470,7 @@ Phản hồi ingestion của Notification Service về cho Relay (`#347` → `#3
 {
   "error": {
     "code": "dependency_unavailable",
-    "message": "Không thể kiểm tra số thông báo chưa xem lúc này."
+    "message": "a required dependency is unavailable; retry later"
   }
 }
 ```
@@ -479,7 +479,7 @@ Phản hồi ingestion của Notification Service về cho Relay (`#347` → `#3
 
 ```json
 {
-  "inbox_snapshot": "s1.45.0b6e1d9c2f7a48e3a1c5d6e7f8091a2b",
+  "inbox_snapshot": "s1.45.1c68207a491db2fe300352c026096576",
   "items": [
     {
       "group_id": "019a9b20-1111-7000-8000-000000000001",
@@ -515,7 +515,6 @@ Phản hồi ingestion của Notification Service về cho Relay (`#347` → `#3
       },
       "summary": {
         "kind": "work_tham_rollup",
-        "total_actors": 4,
         "action_required": false
       },
       "created_at": "2026-11-18T10:00:00Z",
@@ -547,7 +546,7 @@ Phản hồi ingestion của Notification Service về cho Relay (`#347` → `#3
       "expires_at": "2027-05-19T02:05:00Z"
     }
   ],
-  "next_cursor": "n1.40.019a9b20111170008000000000000002.5d0c7f3e9a1b2c4d6e8f00112233aa44",
+  "next_cursor": "n1.40.019a9b20111170008000000000000002.c64f3779a42e88804f351b000a91528b",
   "continuation_reason": "more_items"
 }
 ```
@@ -559,7 +558,7 @@ Lệnh ACK idempotent (Gateway nhận principal từ phiên):
 ```json
 {
   "command_key": "019a9b30-0001-7000-8000-000000000001",
-  "up_to_snapshot": "s1.45.0b6e1d9c2f7a48e3a1c5d6e7f8091a2b"
+  "up_to_snapshot": "s1.45.1c68207a491db2fe300352c026096576"
 }
 ```
 
@@ -578,7 +577,7 @@ Lệnh ACK idempotent (Gateway nhận principal từ phiên):
 ```json
 {
   "command_key": "019a9b30-0003-7000-8000-000000000003",
-  "up_to_snapshot": "s1.45.0b6e1d9c2f7a48e3a1c5d6e7f8091a2b"
+  "up_to_snapshot": "s1.45.1c68207a491db2fe300352c026096576"
 }
 ```
 
@@ -673,6 +672,7 @@ Bình luận bị kiểm duyệt gỡ (không phục hồi thân chữ đã gỡ
   "outcome": "removed",
   "action_required": false,
   "comment_body": null,
+  "body_format": null,
   "reason": {
     "code": null,
     "message": "Bình luận chứa lời lẽ công kích cá nhân không phù hợp tiêu chuẩn cộng đồng."

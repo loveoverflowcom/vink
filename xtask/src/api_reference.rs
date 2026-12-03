@@ -1,0 +1,206 @@
+//! Static, Vietnamese views of the provider-owned pilot catalog.
+use serde::Deserialize;
+use std::collections::BTreeSet;
+use std::fmt::Write as _;
+use std::fs;
+use std::path::Path;
+
+const CONTRACT: &str = "services/vink-app/contracts/http/v1";
+const GUIDE: &str = "docs/engineering/api-engineering.md";
+const RPC_OWNERS: [&str; 2] = [
+    "services/vink-identity/contracts/rpc/v1/README.md",
+    "services/vink-notifications/contracts/rpc/v1/README.md",
+];
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Catalog {
+    operation: Vec<Operation>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Operation {
+    operation_id: String,
+    domain: String,
+    owner: String,
+    surface: String,
+    method: String,
+    path: String,
+    admission: String,
+    fixtures: Vec<String>,
+    test_selector: String,
+    disposition: String,
+}
+
+fn load(root: &Path) -> Result<Catalog, String> {
+    let file = format!("{CONTRACT}/catalog.toml");
+    let source = fs::read_to_string(root.join(&file)).map_err(|e| format!("{file}: {e}"))?;
+    toml::from_str(&source).map_err(|e| format!("{file}: {e}"))
+}
+
+fn validate(root: &Path, catalog: &Catalog) -> Result<(), String> {
+    let mut ids = BTreeSet::new();
+    let mut routes = BTreeSet::new();
+    let mut fixtures = BTreeSet::new();
+    for path in [GUIDE, RPC_OWNERS[0], RPC_OWNERS[1]] {
+        if !root.join(path).is_file() {
+            return Err(format!("missing {path}"));
+        }
+    }
+    for op in &catalog.operation {
+        let id = &op.operation_id;
+        let surface = if op.path.starts_with("/api/v1/staff/") {
+            "staff"
+        } else {
+            "product"
+        };
+        if op.surface != surface
+            || !op.path.starts_with("/api/v1/")
+            || !id.starts_with(&format!("{surface}.{}.", op.domain))
+            || !ids.insert(id)
+            || !routes.insert((&op.method, &op.path))
+            || op.fixtures.is_empty()
+            || op.domain.is_empty()
+            || op.admission.trim().is_empty()
+            || op.test_selector.trim().is_empty()
+            || op.disposition != "KEEP"
+            || !op.owner.starts_with("services/vink-app/src/http/")
+            || op.owner.contains("..")
+            || !root.join(&op.owner).is_file()
+            || !matches!(
+                op.method.as_str(),
+                "GET" | "POST" | "DELETE" | "PUT" | "PATCH"
+            )
+        {
+            return Err(format!(
+                "invalid or duplicate operation {id}: {} {}",
+                op.method, op.path
+            ));
+        }
+        for name in &op.fixtures {
+            if name.contains('/') || !name.ends_with(".json") {
+                return Err(format!("{id}: invalid fixture name {name}"));
+            }
+            if fixtures.insert(name.as_str()) {
+                let path = root.join(CONTRACT).join("fixtures").join(name);
+                let data = fs::read(&path).map_err(|e| format!("{id}: {name}: {e}"))?;
+                serde_json::from_slice::<serde_json::Value>(&data)
+                    .map_err(|e| format!("{id}: {name}: {e}"))?;
+            }
+        }
+    }
+    let dir = root.join(CONTRACT).join("fixtures");
+    for entry in fs::read_dir(dir).map_err(|e| e.to_string())? {
+        let name = entry.map_err(|e| e.to_string())?.file_name();
+        let name = name.to_string_lossy();
+        if [
+            "auth.",
+            "staff.",
+            "snapshot.",
+            "publication.",
+            "moderation.",
+        ]
+        .iter()
+        .any(|prefix| name.starts_with(prefix))
+            && name.ends_with(".json")
+            && !fixtures.contains(name.as_ref())
+        {
+            return Err(format!("unlisted pilot fixture: {name}"));
+        }
+    }
+    Ok(())
+}
+
+fn page(title: &str) -> String {
+    format!("# {title}\n\n<!-- Sinh bằng cargo xtask api-reference. -->\n\n")
+}
+
+fn surface_page(catalog: &Catalog, surface: &str, label: &str) -> String {
+    let mut out = page(label);
+    out.push_str("[Phạm vi pilot](README.md)\n\n");
+    let mut ops: Vec<_> = catalog
+        .operation
+        .iter()
+        .filter(|op| op.surface == surface)
+        .collect();
+    ops.sort_by_key(|op| (&op.domain, &op.path, &op.method));
+    for op in ops {
+        writeln!(out, "## `{} {}`\n", op.method, op.path).unwrap();
+        writeln!(out, "{}.\n", op.admission).unwrap();
+        writeln!(
+            out,
+            "- `{}` · {} · {} · [mã nguồn](../../{})",
+            op.operation_id, op.domain, op.disposition, op.owner
+        )
+        .unwrap();
+        writeln!(out, "- Bộ lọc test: `{}`", op.test_selector).unwrap();
+        let links: Vec<_> = op
+            .fixtures
+            .iter()
+            .map(|name| format!("[{name}](../../{CONTRACT}/fixtures/{name})"))
+            .collect();
+        writeln!(out, "- Fixture: {}\n", links.join(", ")).unwrap();
+    }
+    out.trim_end().to_owned() + "\n"
+}
+
+pub fn run(root: &Path, check: bool) -> Result<(), String> {
+    let catalog = load(root)?;
+    validate(root, &catalog)?;
+    let mut index = page("Tra cứu API Vink");
+    writeln!(
+        index,
+        "Pilot gồm {} cặp method/path. Các đường dẫn tương thích đang mount có mục riêng.\n",
+        catalog.operation.len()
+    )
+    .unwrap();
+    writeln!(index, "- [Product HTTP](product.md) — xác thực, phiên và xuất bản.\n- [Staff HTTP](staff.md) — xác thực, phiên và kiểm duyệt.\n- [Private RPC](private-rpc.md) — hợp đồng của hai dịch vụ qua Unix socket.\n\n[Catalog của provider](../../{CONTRACT}/catalog.toml) · [Quy trình cập nhật](../../{GUIDE})").unwrap();
+    let mut rpc = page("Private RPC");
+    writeln!(rpc, "Hai dịch vụ công bố hợp đồng tại thư mục của mình. Việc lập catalog theo từng thao tác RPC thuộc đợt mở rộng sau.\n\n- [Identity RPC](../../{})\n- [Notifications RPC](../../{})", RPC_OWNERS[0], RPC_OWNERS[1]).unwrap();
+    let dir = root.join("docs/api");
+    if !check {
+        fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    }
+    for (name, expected) in [
+        ("README.md", index),
+        (
+            "product.md",
+            surface_page(&catalog, "product", "Product HTTP"),
+        ),
+        ("staff.md", surface_page(&catalog, "staff", "Staff HTTP")),
+        ("private-rpc.md", rpc),
+    ] {
+        let path = dir.join(name);
+        if check {
+            if fs::read_to_string(&path).ok().as_ref() != Some(&expected) {
+                return Err(format!(
+                    "docs/api/{name}: regenerate with cargo xtask api-reference"
+                ));
+            }
+        } else {
+            fs::write(&path, expected).map_err(|e| format!("{}: {e}", path.display()))?;
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn catalog_rejects_an_omitted_pilot_fixture() {
+        let root = crate::root();
+        let mut catalog = load(&root).unwrap();
+        validate(&root, &catalog).unwrap();
+        for op in &mut catalog.operation {
+            op.fixtures
+                .retain(|name| name != "publication.children.json");
+        }
+        assert_eq!(
+            validate(&root, &catalog).unwrap_err(),
+            "unlisted pilot fixture: publication.children.json"
+        );
+    }
+}

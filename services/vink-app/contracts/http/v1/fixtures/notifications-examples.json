@@ -4,7 +4,7 @@
       "freshness": {
         "status": "fresh",
         "unseen_group_count": 3,
-        "as_of_snapshot": "s1.42.9f2c41d07a6be38815c0e2d4a7b1f630",
+        "as_of_snapshot": "s1.42.4b913a781ee5aaf2ea6a66c619d26536",
         "count_is_lower_bound": false,
         "max_staleness_seconds": 60
       }
@@ -14,7 +14,7 @@
         "status": "stale",
         "last_known_count": 3,
         "count_is_lower_bound": false,
-        "as_of_snapshot": "s1.42.9f2c41d07a6be38815c0e2d4a7b1f630",
+        "as_of_snapshot": "s1.42.4b913a781ee5aaf2ea6a66c619d26536",
         "max_staleness_seconds": 60,
         "age_seconds": 35,
         "reason": "dependency_unavailable"
@@ -23,12 +23,12 @@
     {
       "error": {
         "code": "dependency_unavailable",
-        "message": "Không thể kiểm tra số thông báo chưa xem lúc này."
+        "message": "a required dependency is unavailable; retry later"
       }
     }
   ],
   "inbox": {
-    "inbox_snapshot": "s1.45.0b6e1d9c2f7a48e3a1c5d6e7f8091a2b",
+    "inbox_snapshot": "s1.45.1c68207a491db2fe300352c026096576",
     "items": [
       {
         "group_id": "019a9b20-1111-7000-8000-000000000001",
@@ -64,7 +64,6 @@
         },
         "summary": {
           "kind": "work_tham_rollup",
-          "total_actors": 4,
           "action_required": false
         },
         "created_at": "2026-11-18T10:00:00Z",
@@ -96,7 +95,7 @@
         "expires_at": "2027-05-19T02:05:00Z"
       }
     ],
-    "next_cursor": "n1.40.019a9b20111170008000000000000002.5d0c7f3e9a1b2c4d6e8f00112233aa44",
+    "next_cursor": "n1.40.019a9b20111170008000000000000002.c64f3779a42e88804f351b000a91528b",
     "continuation_reason": "more_items"
   },
   "decisions": [
@@ -141,6 +140,7 @@
       "outcome": "removed",
       "action_required": false,
       "comment_body": null,
+      "body_format": null,
       "reason": {
         "code": null,
         "message": "Bình luận chứa lời lẽ công kích cá nhân không phù hợp tiêu chuẩn cộng đồng."

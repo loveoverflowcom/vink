@@ -1,24 +1,12 @@
 # Vink HTTP API v1 (bootstrap)
 
-**Owner:** `vink-app` (`services/vink-app/src/http/contract.rs`). **Status:** implemented for the
-skeleton; not a stable public API. Consumers keep their own types: the web app's live in
-`apps/vink-web/src/contract.rs`. Fixtures in [fixtures/](fixtures/) are checked on both sides:
-the provider serializes its responses and compares them field-for-field; the consumer decodes
-every fixture and must keep every field.
+App sở hữu wire types và [fixture HTTP](fixtures/). Web và Vink Admin giữ decoder riêng. Khi thay đổi hợp đồng, đối chiếu dữ liệu provider tuần tự hóa với fixture và chạy các test consumer liên quan.
 
-The endpoints below include author publication, [authentication and account
-session](#sign-in-d-05). Profile editing has no endpoint. Discussion
-(comments) is Vink-owned (owner decision 03/11/2026; no Discourse) and has the endpoints in
-[Discussion](#discussion-d2t-02b) and [Comment moderation](#comment-moderation-d2t-02c). Literary
-endorsement has the endpoints in [Literary endorsement](#literary-endorsement-lve-73); no web or
-native consumer uses them yet. Work tags have the endpoints in [Work tags](#work-tags-tag-pr-03):
-public catalog reads and the author's private draft tags; no route changes the catalog. The web
-desk (TAG-PR-05) consumes the catalog list, suggestions and draft tags; slug resolution has no
-consumer yet and no native consumer exists.
+[Danh mục API pilot](../../../../../docs/api/README.md) bao gồm các thao tác xác thực và xuất bản. [Hợp đồng hồ sơ](social-graph.md) ghi các route `GET/PUT /api/v1/me/profile` để đọc, sửa hồ sơ của chính mình, quản lý địa chỉ tác giả và theo dõi.
 
-The [proposed Social Graph contract r1](social-graph.md) defines public, own and viewer representations, authorization before conditional reads, and command reconciliation for #288. The [implemented author address routes](social-graph.md#địa-chỉ-tác-giả-290) serve the minimal public profile, setup, rename and receipt readback, and the [follow graph routes (#294)](social-graph.md#theo-dõi-tác-giả-và-danh-sách-quan-hệ-294) serve follow intent, counts, lists, receipts and batch viewer membership.
+Web Reader dùng các route [thảo luận](#discussion-d2t-02b) và [biểu cảm văn học](#literary-endorsement-lve-73). [Các route kiểm duyệt bình luận](#comment-moderation-d2t-02c) kiểm quyền theo bề mặt. Bàn viết dùng danh mục và gợi ý nhãn. Khám phá đọc `GET /api/v1/tags/slugs/{slug}` để phân giải liên kết theo nhãn. [Hợp đồng nhãn](#work-tags-tag-pr-03)
 
-The [proposed Notifications v1 contract](notifications.md) (`NOT_IMPLEMENTED`, #345) defines the shared inter-service envelope/receipt/ACK semantics, gateway badge/inbox/`Seen`/`Read`/private decision-detail semantics, and the proposed public paginated **Thấm** list for #346–#348 and non-Web consumers (`P-14A`).
+[Notifications v1](notifications.md) mô tả envelope liên dịch vụ và các route Gateway đã triển khai cho badge, hộp thư, Seen/Read, chi tiết quyết định riêng và danh sách Thấm có phân trang.
 
 ## Ấn · API đọc
 

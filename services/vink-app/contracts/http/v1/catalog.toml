@@ -1,0 +1,733 @@
+# Pilot #792. Sửa tại đây, sau đó chạy cargo xtask api-reference.
+
+[[operation]]
+operation_id = "product.auth.start"
+domain = "auth"
+owner = "services/vink-app/src/http/auth.rs"
+surface = "product"
+method = "POST"
+path = "/api/v1/auth/sign-in/challenges"
+admission = "Địa chỉ email, cửa đăng nhập mở"
+fixtures = ["auth.challenge.request.json", "auth.challenge.response.json", "error.rate_limited.json"]
+test_selector = "sign_in_keeps_secrets_in_host_cookies_and_never_grants_by_itself"
+disposition = "KEEP"
+
+[[operation]]
+operation_id = "product.auth.complete"
+domain = "auth"
+owner = "services/vink-app/src/http/auth.rs"
+surface = "product"
+method = "POST"
+path = "/api/v1/auth/sign-in/complete"
+admission = "Cookie challenge và mã email"
+fixtures = ["auth.complete.request.json", "auth.session.active.json", "auth.session.needs_principal.json", "error.code_rejected.json", "error.challenge_closed.json"]
+test_selector = "sign_in_keeps_secrets_in_host_cookies_and_never_grants_by_itself"
+disposition = "KEEP"
+
+[[operation]]
+operation_id = "product.auth.login"
+domain = "auth"
+owner = "services/vink-app/src/http/auth.rs"
+surface = "product"
+method = "POST"
+path = "/api/v1/auth/login"
+admission = "Tên đăng nhập và mật khẩu, cửa đăng nhập mở"
+fixtures = ["auth.login.request.json", "auth.session.active.json", "auth.session.needs_principal.json", "error.invalid_credentials.json", "error.account_disabled.json"]
+test_selector = "sign_in_keeps_secrets_in_host_cookies_and_never_grants_by_itself"
+disposition = "KEEP"
+
+[[operation]]
+operation_id = "product.auth.register"
+domain = "auth"
+owner = "services/vink-app/src/http/auth.rs"
+surface = "product"
+method = "POST"
+path = "/api/v1/auth/register"
+admission = "Chưa đăng nhập, cookie xác minh đăng ký và mã email"
+fixtures = ["auth.register.request.json", "auth.session.needs_principal.json", "error.already_signed_in.json", "error.username_taken.json"]
+test_selector = "sign_in_keeps_secrets_in_host_cookies_and_never_grants_by_itself"
+disposition = "KEEP"
+
+[[operation]]
+operation_id = "product.auth.password_login"
+domain = "auth"
+owner = "services/vink-app/src/http/auth.rs"
+surface = "product"
+method = "POST"
+path = "/api/v1/auth/password/login"
+admission = "Tên đăng nhập và mật khẩu, cửa đăng nhập mở"
+fixtures = ["auth.login.request.json", "auth.session.active.json", "auth.session.needs_principal.json", "error.invalid_credentials.json", "error.account_disabled.json"]
+test_selector = "sign_in_keeps_secrets_in_host_cookies_and_never_grants_by_itself"
+disposition = "KEEP"
+
+[[operation]]
+operation_id = "product.auth.password_register"
+domain = "auth"
+owner = "services/vink-app/src/http/auth.rs"
+surface = "product"
+method = "POST"
+path = "/api/v1/auth/password/register"
+admission = "Chưa đăng nhập, cookie xác minh đăng ký và mã email"
+fixtures = ["auth.register.request.json", "auth.session.needs_principal.json", "error.already_signed_in.json", "error.username_taken.json"]
+test_selector = "sign_in_keeps_secrets_in_host_cookies_and_never_grants_by_itself"
+disposition = "KEEP"
+
+[[operation]]
+operation_id = "product.auth.registration_challenge"
+domain = "auth"
+owner = "services/vink-app/src/http/auth.rs"
+surface = "product"
+method = "POST"
+path = "/api/v1/auth/password/register/challenges"
+admission = "Chưa đăng nhập, địa chỉ email"
+fixtures = ["auth.challenge.response.json", "error.already_signed_in.json"]
+test_selector = "sign_in_keeps_secrets_in_host_cookies_and_never_grants_by_itself"
+disposition = "KEEP"
+
+[[operation]]
+operation_id = "product.auth.email"
+domain = "auth"
+owner = "services/vink-app/src/http/auth.rs"
+surface = "product"
+method = "GET"
+path = "/api/v1/auth/email"
+admission = "Phiên Product đang hoạt động"
+fixtures = ["error.unauthenticated.json"]
+test_selector = "verified_email_is_private_and_no_store"
+disposition = "KEEP"
+
+[[operation]]
+operation_id = "product.auth.session"
+domain = "auth"
+owner = "services/vink-app/src/http/auth.rs"
+surface = "product"
+method = "GET"
+path = "/api/v1/auth/session"
+admission = "Khách hoặc phiên Product"
+fixtures = ["auth.session.active.json", "auth.session.needs_principal.json", "auth.session.active_account.json", "auth.session.active_account_notifications.json", "error.dependency_unavailable.json"]
+test_selector = "sign_in_keeps_secrets_in_host_cookies_and_never_grants_by_itself"
+disposition = "KEEP"
+
+[[operation]]
+operation_id = "product.auth.logout"
+domain = "auth"
+owner = "services/vink-app/src/http/auth.rs"
+surface = "product"
+method = "DELETE"
+path = "/api/v1/auth/session"
+admission = "Thu hồi phiên được trình, xóa cookie sau xác nhận"
+fixtures = ["error.dependency_unavailable.json"]
+test_selector = "logout_clears_the_cookie_only_after_identity_revoked"
+disposition = "KEEP"
+
+[[operation]]
+operation_id = "product.auth.account"
+domain = "auth"
+owner = "services/vink-app/src/http/auth.rs"
+surface = "product"
+method = "GET"
+path = "/api/v1/auth/session/account"
+admission = "Principal Product đang hoạt động"
+fixtures = ["auth.session.account.json", "error.unauthenticated.json"]
+test_selector = "sign_in_keeps_secrets_in_host_cookies_and_never_grants_by_itself"
+disposition = "KEEP"
+
+[[operation]]
+operation_id = "product.auth.principal"
+domain = "auth"
+owner = "services/vink-app/src/http/auth.rs"
+surface = "product"
+method = "POST"
+path = "/api/v1/auth/principal"
+admission = "Tài khoản đã xác thực, kiểm standing và liên kết hiện hành"
+fixtures = ["auth.principal.request.json", "auth.principal.response.json", "error.principal_suspended.json"]
+test_selector = "sign_in_keeps_secrets_in_host_cookies_and_never_grants_by_itself"
+disposition = "KEEP"
+
+[[operation]]
+operation_id = "product.auth.reset_challenges"
+domain = "auth"
+owner = "services/vink-app/src/http/auth/recovery.rs"
+surface = "product"
+method = "POST"
+path = "/api/v1/auth/password/reset/challenges"
+admission = "Địa chỉ email (chỉ mở trong fixture khôi phục)"
+fixtures = ["error.authority_not_configured.json"]
+test_selector = "recovery_routes_fail_closed_and_bind_the_operation_to_the_browser_context"
+disposition = "KEEP"
+
+[[operation]]
+operation_id = "product.auth.reset_complete"
+domain = "auth"
+owner = "services/vink-app/src/http/auth/recovery.rs"
+surface = "product"
+method = "POST"
+path = "/api/v1/auth/password/reset/complete"
+admission = "Cookie reset, mã và operation (chỉ mở trong fixture khôi phục)"
+fixtures = ["error.authority_not_configured.json"]
+test_selector = "recovery_routes_fail_closed_and_bind_the_operation_to_the_browser_context"
+disposition = "KEEP"
+
+[[operation]]
+operation_id = "product.auth.reset_status"
+domain = "auth"
+owner = "services/vink-app/src/http/auth/recovery.rs"
+surface = "product"
+method = "GET"
+path = "/api/v1/auth/password/reset/status"
+admission = "Cookie reset và cặp request/operation (chỉ mở trong fixture khôi phục)"
+fixtures = ["error.authority_not_configured.json"]
+test_selector = "recovery_routes_fail_closed_and_bind_the_operation_to_the_browser_context"
+disposition = "KEEP"
+
+[[operation]]
+operation_id = "product.auth.deletion_challenges"
+domain = "auth"
+owner = "services/vink-app/src/http/auth/deletion.rs"
+surface = "product"
+method = "POST"
+path = "/api/v1/auth/account-deletion/challenges"
+admission = "Email, ràng buộc với tài khoản khi có phiên"
+fixtures = ["error.rate_limited.json"]
+test_selector = "catalog_matches_api_router"
+disposition = "KEEP"
+
+[[operation]]
+operation_id = "product.auth.deletion_confirm"
+domain = "auth"
+owner = "services/vink-app/src/http/auth/deletion.rs"
+surface = "product"
+method = "POST"
+path = "/api/v1/auth/account-deletion/confirm"
+admission = "Mật khẩu hoặc proof mã email cho operation"
+fixtures = ["error.invalid_credentials.json", "error.code_rejected.json"]
+test_selector = "catalog_matches_api_router"
+disposition = "KEEP"
+
+[[operation]]
+operation_id = "product.auth.deletion_status"
+domain = "auth"
+owner = "services/vink-app/src/http/auth/deletion.rs"
+surface = "product"
+method = "POST"
+path = "/api/v1/auth/account-deletion/status"
+admission = "Đọc lại bằng operation ID"
+fixtures = ["error.challenge_closed.json"]
+test_selector = "catalog_matches_api_router"
+disposition = "KEEP"
+
+[[operation]]
+operation_id = "product.publication.public"
+domain = "publication"
+owner = "services/vink-app/src/http/api.rs"
+surface = "product"
+method = "GET"
+path = "/api/v1/works/{work_id}/publication"
+admission = "Khách, kiểm trạng thái xuất bản và khả năng đọc hiện tại"
+fixtures = ["publication.get.json", "publication.children.json"]
+test_selector = "public_responses_match_fixtures"
+disposition = "KEEP"
+
+[[operation]]
+operation_id = "product.publication.reader"
+domain = "publication"
+owner = "services/vink-app/src/http/api.rs"
+surface = "product"
+method = "GET"
+path = "/api/v1/works/{work_id}/reader"
+admission = "Khách, kiểm trạng thái xuất bản và khả năng đọc hiện tại"
+fixtures = ["reader.hidden.json"]
+test_selector = "public_responses_match_fixtures"
+disposition = "KEEP"
+
+[[operation]]
+operation_id = "product.publication.capture"
+domain = "publication"
+owner = "services/vink-app/src/http/api.rs"
+surface = "product"
+method = "POST"
+path = "/api/v1/works/{work_id}/snapshots"
+admission = "Tác giả đang hoạt động, kiểm phiên bản và command_key"
+fixtures = ["snapshot.capture.request.json", "snapshot.capture.response.json", "error.snapshot_draft_conflict.json", "error.snapshot_metadata_conflict.json", "error.submission_validation_failed.json"]
+test_selector = "contract::tests::author_publication::command_messages_match_fixtures"
+disposition = "KEEP"
+
+[[operation]]
+operation_id = "product.publication.submit"
+domain = "publication"
+owner = "services/vink-app/src/http/api.rs"
+surface = "product"
+method = "POST"
+path = "/api/v1/works/{work_id}/publication/submit"
+admission = "Tác giả đang hoạt động, kiểm phiên bản và command_key"
+fixtures = ["publication.request_public.request.json", "publication.request_public.response.json", "publication.request_public.response.replayed.json", "error.revision_rejected.json"]
+test_selector = "contract::tests::author_publication::command_messages_match_fixtures"
+disposition = "KEEP"
+
+[[operation]]
+operation_id = "product.publication.request_public"
+domain = "publication"
+owner = "services/vink-app/src/http/api.rs"
+surface = "product"
+method = "POST"
+path = "/api/v1/works/{work_id}/publication/request-public"
+admission = "Tác giả đang hoạt động, kiểm phiên bản và command_key"
+fixtures = ["publication.request_public.request.json", "publication.request_public.response.json", "publication.request_public.response.replayed.json", "error.publication_key_reused.json", "error.revision_rejected.json", "error.generation_conflict.json", "error.unknown_revision.json", "error.work_unavailable.json", "error.submission_validation_failed.json"]
+test_selector = "contract::tests::author_publication::command_messages_match_fixtures"
+disposition = "KEEP"
+
+[[operation]]
+operation_id = "product.publication.private"
+domain = "publication"
+owner = "services/vink-app/src/http/api.rs"
+surface = "product"
+method = "POST"
+path = "/api/v1/works/{work_id}/publication/private"
+admission = "Tác giả đang hoạt động, kiểm phiên bản và command_key"
+fixtures = ["publication.set_private.request.json", "publication.set_private.response.json"]
+test_selector = "contract::tests::author_publication::command_messages_match_fixtures"
+disposition = "KEEP"
+
+[[operation]]
+operation_id = "product.publication.set_private"
+domain = "publication"
+owner = "services/vink-app/src/http/api.rs"
+surface = "product"
+method = "POST"
+path = "/api/v1/works/{work_id}/publication/set-private"
+admission = "Tác giả đang hoạt động, kiểm phiên bản và command_key"
+fixtures = ["publication.set_private.request.json", "publication.set_private.response.json"]
+test_selector = "contract::tests::author_publication::command_messages_match_fixtures"
+disposition = "KEEP"
+
+[[operation]]
+operation_id = "product.publication.delete"
+domain = "publication"
+owner = "services/vink-app/src/http/api.rs"
+surface = "product"
+method = "POST"
+path = "/api/v1/works/{work_id}/delete"
+admission = "Tác giả đang hoạt động, kiểm phiên bản và command_key"
+fixtures = ["publication.delete.request.json", "publication.delete.response.json", "publication.delete.response.replayed.json"]
+test_selector = "contract::tests::author_publication::command_messages_match_fixtures"
+disposition = "KEEP"
+
+[[operation]]
+operation_id = "product.publication.state"
+domain = "publication"
+owner = "services/vink-app/src/http/api.rs"
+surface = "product"
+method = "GET"
+path = "/api/v1/works/{work_id}/publication/state"
+admission = "Chỉ tác giả của tác phẩm"
+fixtures = ["publication.state.private.json", "publication.state.public_r1_pending_r2.json", "publication.state.public_rejected.json"]
+test_selector = "author_state_messages_match_fixtures"
+disposition = "KEEP"
+
+[[operation]]
+operation_id = "product.publication.me"
+domain = "publication"
+owner = "services/vink-app/src/http/api.rs"
+surface = "product"
+method = "GET"
+path = "/api/v1/works/{work_id}/publication/me"
+admission = "Chỉ tác giả của tác phẩm"
+fixtures = ["publication.state.private.json", "publication.state.public_r1_pending_r2.json", "publication.state.public_rejected.json"]
+test_selector = "author_state_messages_match_fixtures"
+disposition = "KEEP"
+
+[[operation]]
+operation_id = "product.publication.review"
+domain = "publication"
+owner = "services/vink-app/src/http/api.rs"
+surface = "product"
+method = "GET"
+path = "/api/v1/works/{work_id}/publication/review"
+admission = "Chỉ tác giả của tác phẩm"
+fixtures = ["publication.review.json"]
+test_selector = "publication_review_matches_fixture"
+disposition = "KEEP"
+
+[[operation]]
+operation_id = "product.publication.file_appeal"
+domain = "publication"
+owner = "services/vink-app/src/http/appeals.rs"
+surface = "product"
+method = "POST"
+path = "/api/v1/works/{work}/revisions/{revision}/appeals"
+admission = "Tác giả, quyết định bị từ chối còn đủ điều kiện"
+fixtures = ["error.unauthenticated.json"]
+test_selector = "catalog_matches_api_router"
+disposition = "KEEP"
+
+[[operation]]
+operation_id = "product.publication.own_appeals"
+domain = "publication"
+owner = "services/vink-app/src/http/appeals.rs"
+surface = "product"
+method = "GET"
+path = "/api/v1/works/{work}/appeals"
+admission = "Chỉ tác giả của tác phẩm"
+fixtures = ["error.unauthenticated.json"]
+test_selector = "catalog_matches_api_router"
+disposition = "KEEP"
+
+[[operation]]
+operation_id = "staff.auth.login"
+domain = "auth"
+owner = "services/vink-app/src/http/auth/staff.rs"
+surface = "staff"
+method = "POST"
+path = "/api/v1/staff/auth/login"
+admission = "Cửa đăng nhập Staff mở, tài khoản hiện có và mật khẩu"
+fixtures = ["staff.login.second_factor.json", "error.invalid_credentials.json"]
+test_selector = "staff_sign_in_needs_both_factors_and_revokes_what_it_does_not_deliver"
+disposition = "KEEP"
+
+[[operation]]
+operation_id = "staff.auth.complete"
+domain = "auth"
+owner = "services/vink-app/src/http/auth/staff.rs"
+surface = "staff"
+method = "POST"
+path = "/api/v1/staff/auth/sign-in/complete"
+admission = "Cookie challenge Staff và mã email, kiểm ghế Admin"
+fixtures = ["staff.session.active.json", "error.staff_ineligible.json", "error.code_rejected.json"]
+test_selector = "staff_sign_in_needs_both_factors_and_revokes_what_it_does_not_deliver"
+disposition = "KEEP"
+
+[[operation]]
+operation_id = "staff.auth.session"
+domain = "auth"
+owner = "services/vink-app/src/http/auth/staff.rs"
+surface = "staff"
+method = "GET"
+path = "/api/v1/staff/auth/session"
+admission = "Cookie Staff khi có, đọc lại trạng thái hiện hành"
+fixtures = ["staff.session.active.json", "staff.session.anonymous.json", "staff.session.ineligible.json"]
+test_selector = "staff_admission_follows_identity_and_app_state_now"
+disposition = "KEEP"
+
+[[operation]]
+operation_id = "staff.auth.logout"
+domain = "auth"
+owner = "services/vink-app/src/http/auth/staff.rs"
+surface = "staff"
+method = "DELETE"
+path = "/api/v1/staff/auth/session"
+admission = "Thu hồi phiên Staff được trình"
+fixtures = ["error.dependency_unavailable.json"]
+test_selector = "staff_logout_ends_only_the_staff_session"
+disposition = "KEEP"
+
+[[operation]]
+operation_id = "staff.moderation.work_queue"
+domain = "moderation"
+owner = "services/vink-app/src/http/moderation.rs"
+surface = "staff"
+method = "GET"
+path = "/api/v1/staff/moderation/works/queue"
+admission = "Phiên Staff và ghế Admin hiện hành"
+fixtures = ["error.staff_ineligible.json"]
+test_selector = "catalog_matches_api_router"
+disposition = "KEEP"
+
+[[operation]]
+operation_id = "staff.moderation.work_page"
+domain = "moderation"
+owner = "services/vink-app/src/http/moderation.rs"
+surface = "staff"
+method = "GET"
+path = "/api/v1/staff/moderation/works/queue/page"
+admission = "Phiên Staff và ghế Admin hiện hành"
+fixtures = ["moderation.works.page.json", "moderation.works.end.json"]
+test_selector = "catalog_matches_api_router"
+disposition = "KEEP"
+
+[[operation]]
+operation_id = "staff.moderation.work_case"
+domain = "moderation"
+owner = "services/vink-app/src/http/moderation.rs"
+surface = "staff"
+method = "GET"
+path = "/api/v1/staff/moderation/works/cases/{case_id}"
+admission = "Phiên Staff và ghế Admin hiện hành"
+fixtures = ["error.staff_ineligible.json"]
+test_selector = "catalog_matches_api_router"
+disposition = "KEEP"
+
+[[operation]]
+operation_id = "staff.moderation.open_case"
+domain = "moderation"
+owner = "services/vink-app/src/http/moderation.rs"
+surface = "staff"
+method = "POST"
+path = "/api/v1/staff/moderation/works/{work_id}/revisions/{revision_id}/cases"
+admission = "Phiên Staff và ghế Admin hiện hành"
+fixtures = ["error.moderator_recused.json"]
+test_selector = "catalog_matches_api_router"
+disposition = "KEEP"
+
+[[operation]]
+operation_id = "staff.moderation.claim_case"
+domain = "moderation"
+owner = "services/vink-app/src/http/moderation.rs"
+surface = "staff"
+method = "POST"
+path = "/api/v1/staff/moderation/works/cases/{case_id}/claim"
+admission = "Phiên Staff và ghế Admin hiện hành, kiểm ca, phiên bản và tự né"
+fixtures = ["error.moderator_recused.json"]
+test_selector = "catalog_matches_api_router"
+disposition = "KEEP"
+
+[[operation]]
+operation_id = "staff.moderation.release_case"
+domain = "moderation"
+owner = "services/vink-app/src/http/moderation.rs"
+surface = "staff"
+method = "POST"
+path = "/api/v1/staff/moderation/works/cases/{case_id}/release"
+admission = "Phiên Staff và ghế Admin hiện hành, kiểm ca, phiên bản và tự né"
+fixtures = ["error.moderator_recused.json"]
+test_selector = "catalog_matches_api_router"
+disposition = "KEEP"
+
+[[operation]]
+operation_id = "staff.moderation.takeover_case"
+domain = "moderation"
+owner = "services/vink-app/src/http/moderation.rs"
+surface = "staff"
+method = "POST"
+path = "/api/v1/staff/moderation/works/cases/{case_id}/takeover"
+admission = "Phiên Staff và ghế Admin hiện hành, kiểm ca, phiên bản và tự né"
+fixtures = ["error.moderator_recused.json"]
+test_selector = "catalog_matches_api_router"
+disposition = "KEEP"
+
+[[operation]]
+operation_id = "staff.moderation.note_case"
+domain = "moderation"
+owner = "services/vink-app/src/http/moderation.rs"
+surface = "staff"
+method = "POST"
+path = "/api/v1/staff/moderation/works/cases/{case_id}/note"
+admission = "Phiên Staff và ghế Admin hiện hành, kiểm ca, phiên bản và tự né"
+fixtures = ["error.moderator_recused.json"]
+test_selector = "catalog_matches_api_router"
+disposition = "KEEP"
+
+[[operation]]
+operation_id = "staff.moderation.escalate_case"
+domain = "moderation"
+owner = "services/vink-app/src/http/moderation.rs"
+surface = "staff"
+method = "POST"
+path = "/api/v1/staff/moderation/works/cases/{case_id}/escalate"
+admission = "Phiên Staff và ghế Admin hiện hành, kiểm ca, phiên bản và tự né"
+fixtures = ["error.moderator_recused.json"]
+test_selector = "catalog_matches_api_router"
+disposition = "KEEP"
+
+[[operation]]
+operation_id = "staff.moderation.conclude_case"
+domain = "moderation"
+owner = "services/vink-app/src/http/moderation.rs"
+surface = "staff"
+method = "POST"
+path = "/api/v1/staff/moderation/works/cases/{case_id}/conclude"
+admission = "Phiên Staff và ghế Admin hiện hành, kiểm ca, phiên bản và tự né"
+fixtures = ["error.moderator_recused.json"]
+test_selector = "catalog_matches_api_router"
+disposition = "KEEP"
+
+[[operation]]
+operation_id = "staff.moderation.comments"
+domain = "moderation"
+owner = "services/vink-app/src/http/moderation.rs"
+surface = "staff"
+method = "GET"
+path = "/api/v1/staff/moderation/comments"
+admission = "Phiên Staff và ghế Admin hiện hành"
+fixtures = ["moderation.queue.json", "moderation.queue.empty.json"]
+test_selector = "catalog_matches_api_router"
+disposition = "KEEP"
+
+[[operation]]
+operation_id = "staff.moderation.comment_decision"
+domain = "moderation"
+owner = "services/vink-app/src/http/moderation.rs"
+surface = "staff"
+method = "POST"
+path = "/api/v1/staff/moderation/comments/{comment_id}/decisions"
+admission = "Phiên Staff và ghế Admin hiện hành"
+fixtures = ["moderation.decision.request.json", "moderation.decision.response.json", "error.moderation_conflict.json", "error.moderator_recused.json"]
+test_selector = "catalog_matches_api_router"
+disposition = "KEEP"
+
+[[operation]]
+operation_id = "staff.moderation.grants"
+domain = "moderation"
+owner = "services/vink-app/src/http/moderation.rs"
+surface = "staff"
+method = "GET"
+path = "/api/v1/staff/moderation/grants"
+admission = "Phiên Staff và ghế Admin hiện hành"
+fixtures = ["error.staff_ineligible.json"]
+test_selector = "catalog_matches_api_router"
+disposition = "KEEP"
+
+[[operation]]
+operation_id = "staff.moderation.create_grant"
+domain = "moderation"
+owner = "services/vink-app/src/http/moderation.rs"
+surface = "staff"
+method = "POST"
+path = "/api/v1/staff/moderation/grants"
+admission = "Phiên Staff và ghế Admin hiện hành, xác thực lại trong 5 phút"
+fixtures = ["error.reauthentication_required.json"]
+test_selector = "sensitive_staff_operations_need_a_recent_sign_in"
+disposition = "KEEP"
+
+[[operation]]
+operation_id = "staff.moderation.revoke_grant"
+domain = "moderation"
+owner = "services/vink-app/src/http/moderation.rs"
+surface = "staff"
+method = "POST"
+path = "/api/v1/staff/moderation/grants/{grant_id}/revoke"
+admission = "Phiên Staff và ghế Admin hiện hành, xác thực lại trong 5 phút"
+fixtures = ["error.reauthentication_required.json"]
+test_selector = "sensitive_staff_operations_need_a_recent_sign_in"
+disposition = "KEEP"
+
+[[operation]]
+operation_id = "staff.moderation.create_group"
+domain = "moderation"
+owner = "services/vink-app/src/http/moderation.rs"
+surface = "staff"
+method = "POST"
+path = "/api/v1/staff/moderation/groups"
+admission = "Phiên Staff và ghế Admin hiện hành, xác thực lại trong 5 phút"
+fixtures = ["error.reauthentication_required.json"]
+test_selector = "sensitive_staff_operations_need_a_recent_sign_in"
+disposition = "KEEP"
+
+[[operation]]
+operation_id = "staff.moderation.add_member"
+domain = "moderation"
+owner = "services/vink-app/src/http/moderation.rs"
+surface = "staff"
+method = "POST"
+path = "/api/v1/staff/moderation/groups/{group_id}/members"
+admission = "Phiên Staff và ghế Admin hiện hành, xác thực lại trong 5 phút"
+fixtures = ["error.reauthentication_required.json"]
+test_selector = "sensitive_staff_operations_need_a_recent_sign_in"
+disposition = "KEEP"
+
+[[operation]]
+operation_id = "staff.moderation.remove_member"
+domain = "moderation"
+owner = "services/vink-app/src/http/moderation.rs"
+surface = "staff"
+method = "DELETE"
+path = "/api/v1/staff/moderation/groups/{group_id}/members/{principal_id}"
+admission = "Phiên Staff và ghế Admin hiện hành, xác thực lại trong 5 phút"
+fixtures = ["error.reauthentication_required.json"]
+test_selector = "sensitive_staff_operations_need_a_recent_sign_in"
+disposition = "KEEP"
+
+[[operation]]
+operation_id = "staff.moderation.automation"
+domain = "moderation"
+owner = "services/vink-app/src/http/moderation.rs"
+surface = "staff"
+method = "GET"
+path = "/api/v1/staff/moderation/automation"
+admission = "Phiên Staff và ghế Admin hiện hành"
+fixtures = ["error.staff_ineligible.json"]
+test_selector = "catalog_matches_api_router"
+disposition = "KEEP"
+
+[[operation]]
+operation_id = "staff.moderation.automation_mode"
+domain = "moderation"
+owner = "services/vink-app/src/http/moderation.rs"
+surface = "staff"
+method = "POST"
+path = "/api/v1/staff/moderation/automation/mode"
+admission = "Phiên Staff và ghế Admin hiện hành, xác thực lại khi bật tự động"
+fixtures = ["error.reauthentication_required.json"]
+test_selector = "sensitive_staff_operations_need_a_recent_sign_in"
+disposition = "KEEP"
+
+[[operation]]
+operation_id = "staff.moderation.appeals"
+domain = "moderation"
+owner = "services/vink-app/src/http/appeals.rs"
+surface = "staff"
+method = "GET"
+path = "/api/v1/staff/moderation/appeals"
+admission = "Phiên Staff và ghế Admin hiện hành"
+fixtures = ["error.staff_ineligible.json"]
+test_selector = "moderation_queue_admin_appeal_paging_recusal_and_seat_revocation"
+disposition = "KEEP"
+
+[[operation]]
+operation_id = "staff.moderation.appeal_page"
+domain = "moderation"
+owner = "services/vink-app/src/http/appeals.rs"
+surface = "staff"
+method = "GET"
+path = "/api/v1/staff/moderation/appeals/page"
+admission = "Phiên Staff và ghế Admin hiện hành"
+fixtures = ["moderation.appeals.page.json"]
+test_selector = "moderation_queue_admin_appeal_paging_recusal_and_seat_revocation"
+disposition = "KEEP"
+
+[[operation]]
+operation_id = "staff.moderation.appeal"
+domain = "moderation"
+owner = "services/vink-app/src/http/appeals.rs"
+surface = "staff"
+method = "GET"
+path = "/api/v1/staff/moderation/appeals/{id}"
+admission = "Phiên Staff và ghế Admin hiện hành"
+fixtures = ["error.staff_ineligible.json"]
+test_selector = "moderation_queue_admin_appeal_paging_recusal_and_seat_revocation"
+disposition = "KEEP"
+
+[[operation]]
+operation_id = "staff.moderation.conclude_appeal"
+domain = "moderation"
+owner = "services/vink-app/src/http/appeals.rs"
+surface = "staff"
+method = "POST"
+path = "/api/v1/staff/moderation/appeals/{id}/conclude"
+admission = "Phiên Staff và ghế Admin hiện hành, xác thực lại trong 5 phút"
+fixtures = ["error.reauthentication_required.json"]
+test_selector = "sensitive_staff_operations_need_a_recent_sign_in"
+disposition = "KEEP"
+
+[[operation]]
+operation_id = "staff.moderation.collection_metadata"
+domain = "moderation"
+owner = "services/vink-app/src/http/collections.rs"
+surface = "staff"
+method = "GET"
+path = "/api/v1/staff/moderation/collection-metadata"
+admission = "Phiên Staff và ghế Admin hiện hành"
+fixtures = ["error.staff_ineligible.json"]
+test_selector = "catalog_matches_api_router"
+disposition = "KEEP"
+
+[[operation]]
+operation_id = "staff.moderation.collection_decision"
+domain = "moderation"
+owner = "services/vink-app/src/http/collections.rs"
+surface = "staff"
+method = "POST"
+path = "/api/v1/staff/moderation/collection-metadata/decisions"
+admission = "Phiên Staff và ghế Admin hiện hành"
+fixtures = ["error.staff_ineligible.json"]
+test_selector = "catalog_matches_api_router"
+disposition = "KEEP"

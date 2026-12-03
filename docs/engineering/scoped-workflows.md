@@ -43,8 +43,9 @@ với App, Identity native, worker và PostgreSQL scratch riêng của lane.
 
 ## Static, compile, unit và PostgreSQL
 
-- `verify static [docs|tokens|assets|visual|perf|fmt|repo|all]` mặc định là `all`. `docs`
-  kiểm skills, kho quyết định và link tương đối. `tokens` so CSS/Rust/Kotlin đã sinh,
+- `verify static [docs|api|tokens|assets|visual|perf|fmt|repo|all]` mặc định là `all`. `docs`
+  kiểm skills, kho quyết định, trang API sinh và link tương đối.
+  `api` so catalog và fixture, sau đó biên dịch test App để đối chiếu method/path trên router qua request trong bộ nhớ. `tokens` so CSS/Rust/Kotlin đã sinh,
   `assets` kiểm derivative artwork và manifest Expressions. `visual` và `perf` chạy
   oracle Node tương ứng. `fmt` cần rustfmt. `repo` gồm cả `docs` và các guard repository.
   `all` chạy các bước static của `quick`, tính `docs` trong `repo` một lần.
