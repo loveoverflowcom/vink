@@ -50,7 +50,11 @@ jobs:
       - id: selection
         name: Select verification lanes
         run: python3 -B .github/scripts/ci.py plan
+      - name: Verify scoped planner fixtures on the PR runner
+        if: github.event_name == 'pull_request' && steps.selection.outputs.reason == 'CI or planner implementation changed'
+        run: python3 -B .github/scripts/verify_ci_plan.py
       - name: Preserve verification plan
+        if: always() && steps.selection.outcome == 'success'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ci-plan
@@ -172,7 +176,6 @@ jobs:
     needs: plan
     if: ${{ !cancelled() && (needs.plan.result != 'success' || needs.plan.outputs.web != '[]') }}
     runs-on: ubuntu-24.04
-    # This job runs both the full Product browser journeys and the separate Preview suite.
     timeout-minutes: 75
     services:
       postgres:
