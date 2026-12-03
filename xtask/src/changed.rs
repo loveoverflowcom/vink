@@ -20,7 +20,7 @@ use sha2::{Digest, Sha256};
 
 /// The integration branch's remote-tracking ref; resolved locally, never fetched.
 pub const DEFAULT_BASE: &str = "origin/develop";
-const USAGE: &str = "usage: cargo xtask verify changed [--base REV] [--head REV | --worktree] [--only CHECK]... [--expect PLAN_ID] [--plan]";
+const USAGE: &str = "usage: cargo xtask verify changed [--base REV] [--head REV | --worktree] [--only CHECK]... [--expect PLAN_ID] [--plan [--json]]";
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Args {
@@ -28,6 +28,7 @@ pub struct Args {
     /// Committed scope ending at this revision; `None` is the worktree scope.
     pub head: Option<String>,
     pub plan: bool,
+    pub json: bool,
     pub only: Vec<String>,
     pub expect: Option<String>,
 }
@@ -72,6 +73,7 @@ pub fn parse(args: &[&str]) -> Result<Args, String> {
             "--head" if parsed.head.is_none() && !worktree => parsed.head = Some(value()?),
             "--worktree" if parsed.head.is_none() && !worktree => worktree = true,
             "--plan" if !parsed.plan => parsed.plan = true,
+            "--json" if !parsed.json => parsed.json = true,
             "--expect" if parsed.expect.is_none() => parsed.expect = Some(value()?),
             "--only" => {
                 let check = normalize(&value()?);
@@ -83,6 +85,9 @@ pub fn parse(args: &[&str]) -> Result<Args, String> {
             other => return Err(format!("unsupported or repeated option `{other}`; {USAGE}")),
         }
         i += 1;
+    }
+    if parsed.json && (!parsed.plan || !parsed.only.is_empty()) {
+        return Err(format!("--json requires --plan without --only; {USAGE}"));
     }
     Ok(parsed)
 }
@@ -134,34 +139,55 @@ pub struct Check {
     pub entry: rules::Entry,
     pub cost: Cost,
     pub needs: String,
+    prerequisites: Prerequisites,
+}
+
+#[derive(Clone, Debug, serde::Serialize)]
+struct Prerequisites {
+    tools: Vec<&'static str>,
+    artifacts: Vec<&'static str>,
+    services: Vec<&'static str>,
+    databases: Vec<&'static str>,
 }
 
 /// Validates a selector against the real CLI parser and summarizes its prerequisites.
-pub fn describe_check(command: &str) -> Result<(Cost, String), String> {
+fn describe_check(command: &str) -> Result<(Cost, String, Prerequisites), String> {
     let words: Vec<_> = command.split_ascii_whitespace().collect();
-    let fixed = match words.as_slice() {
-        ["verify", "quick"] => Some((Cost::Lane, "rustfmt, wasm32 target; no database or browser")),
+    let fixed: Option<(Cost, &str, &[&str])> = match words.as_slice() {
+        ["verify", "quick"] => Some((
+            Cost::Lane,
+            "rustfmt, wasm32 target; no database or browser",
+            &["rust", "rustfmt", "wasm_target", "clippy", "node", "npm"],
+        )),
         ["verify", "discussion"] => Some((
             Cost::Formal,
             "Node 22+/npm (pinned Quint); vink-app and vink-web replay tests",
+            &["rust", "node", "npm"],
         )),
         ["verify", "expressions"] => Some((
             Cost::Formal,
             "Node 22+/npm (pinned Quint); vink-expressions replay",
+            &["rust", "node", "npm"],
         )),
-        ["verify", "kani"] => Some((Cost::Formal, "pinned cargo-kani")),
-        ["verify", "postgres"] => Some((
-            Cost::Postgres,
-            "VINK_TEST_DATABASE_URL, psql 15+, pg_dump/pg_restore; four owners then lifecycle",
-        )),
+        ["verify", "kani"] => Some((Cost::Formal, "pinned cargo-kani", &["rust", "cargo_kani"])),
         ["ui-preview", "cmp", "verify"] => Some((
             Cost::Browser,
             "JDK 17 and the Gradle wrapper (Compose desktop preview)",
+            &["rust", "jdk", "gradle"],
         )),
         _ => None,
     };
-    if let Some((cost, needs)) = fixed {
-        return Ok((cost, needs.to_string()));
+    if let Some((cost, needs, tools)) = fixed {
+        return Ok((
+            cost,
+            needs.to_string(),
+            Prerequisites {
+                tools: tools.to_vec(),
+                artifacts: vec![],
+                services: vec![],
+                databases: vec![],
+            },
+        ));
     }
     let mut args = words.clone();
     args.push("--plan");
@@ -188,7 +214,33 @@ pub fn describe_check(command: &str) -> Result<(Cost, String), String> {
     if !plan.databases.is_empty() {
         needs.push(format!("databases {:?}", plan.databases));
     }
-    Ok((cost, needs.join("; ")))
+    let needs = if words == ["verify", "postgres"] {
+        "VINK_TEST_DATABASE_URL, psql 15+, pg_dump/pg_restore; four owners then lifecycle".into()
+    } else {
+        needs.join("; ")
+    };
+    Ok((
+        cost,
+        needs,
+        Prerequisites {
+            tools: plan
+                .tools
+                .into_iter()
+                .map(crate::plan::Tool::name)
+                .collect(),
+            artifacts: plan
+                .artifacts
+                .into_iter()
+                .map(crate::plan::Artifact::name)
+                .collect(),
+            services: plan
+                .services
+                .into_iter()
+                .map(crate::plan::Service::name)
+                .collect(),
+            databases: plan.databases,
+        },
+    ))
 }
 
 /// Merges Web scenarios, folds subsumed commands into the broader one and validates every
@@ -211,13 +263,14 @@ pub fn checks(
     }
     let mut checks = Vec::new();
     for (command, entry) in commands {
-        let (cost, needs) = describe_check(&command)
+        let (cost, needs, prerequisites) = describe_check(&command)
             .map_err(|e| format!("planner emitted an invalid selector: {e}"))?;
         checks.push(Check {
             command,
             entry,
             cost,
             needs,
+            prerequisites,
         });
     }
     checks.sort_by(|a, b| (a.cost, &a.command).cmp(&(b.cost, &b.command)));
@@ -304,6 +357,43 @@ pub fn compute(
         subsumed,
         id,
         graph: summary,
+    })
+}
+
+fn render_json(plan: &ChangedPlan) -> serde_json::Value {
+    use serde_json::json;
+
+    let snapshot = &plan.snapshot;
+    let checks: Vec<_> = plan
+        .checks
+        .iter()
+        .map(|check| {
+            json!({
+                "selector": check.command,
+                "args": check.command.split_ascii_whitespace().collect::<Vec<_>>(),
+                "cost": check.cost.name(),
+                "prerequisites": check.prerequisites,
+                "reasons": check.entry.reasons,
+                "paths": check.entry.paths,
+            })
+        })
+        .collect();
+    json!({
+        "schema_version": 1,
+        "plan_id": plan.id,
+        "status": if plan.is_no_work() { "NO_WORK" } else { "NOT_RUN" },
+        "scope": match snapshot.mode {
+            git::Mode::Committed => "committed",
+            git::Mode::Worktree => "worktree",
+        },
+        "base": snapshot.base,
+        "merge_base": snapshot.merge_base,
+        "head": snapshot.head,
+        "fingerprint": snapshot.fingerprint,
+        "paths": snapshot.changes.iter().flat_map(|change| &change.paths).collect::<BTreeSet<_>>(),
+        "checks": checks,
+        "unknown": plan.selection.unknown,
+        "fallback": plan.selection.fallback,
     })
 }
 
@@ -620,7 +710,11 @@ pub fn run(root: &Path, raw: &[&str]) -> ExitCode {
         .filter(|expected| **expected != plan.id);
     let only = select_only(&plan, &args.only);
     let runs = !args.plan && stale.is_none() && only.is_ok();
-    print!("{}", render(&plan, elapsed, runs));
+    if args.json {
+        println!("{}", render_json(&plan));
+    } else {
+        print!("{}", render(&plan, elapsed, runs));
+    }
     if let Some(expected) = stale {
         eprintln!(
             "xtask: plan changed since it was reviewed: expected {expected}, current {}; review the plan above and pass its id",

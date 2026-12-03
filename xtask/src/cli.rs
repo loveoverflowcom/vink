@@ -25,7 +25,7 @@ No selector runs full Web regression, excluding standalone and the two performan
 --capture checks requires explicit scenarios; it retains functional/a11y/DOM checks.
 --plan performs no selected task I/O.
 Diff-aware selection (docs/engineering/scoped-workflows.md#lập-kế-hoạch-theo-diff):
-  verify changed [--base REV] [--head REV | --worktree] [--only CHECK]... [--expect PLAN_ID] [--plan]
+  verify changed [--base REV] [--head REV | --worktree] [--only CHECK]... [--expect PLAN_ID] [--plan [--json]]
   Default --base origin/develop (never fetched) and worktree scope: merge-base..HEAD, staged,
   unstaged and non-ignored untracked files. --plan reads Git and Cargo manifests only; without it
   the same plan runs, stopping when inputs drift. Exit 0 only when every selected check passed.

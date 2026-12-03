@@ -6,19 +6,65 @@ on:
   push:
     branches: [develop]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
+  workflow_dispatch:
+  schedule:
+    - cron: '23 20 * * *'
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      mode: ${{ steps.selection.outputs.mode }}
+      reason: ${{ steps.selection.outputs.reason }}
+      quick: ${{ steps.selection.outputs.quick }}
+      discussion: ${{ steps.selection.outputs.discussion }}
+      expressions: ${{ steps.selection.outputs.expressions }}
+      kani: ${{ steps.selection.outputs.kani }}
+      postgres: ${{ steps.selection.outputs.postgres }}
+      web: ${{ steps.selection.outputs.web }}
+      ui_preview: ${{ steps.selection.outputs.ui_preview }}
+      ui_cmp: ${{ steps.selection.outputs.ui_cmp }}
+      ui_cmp_macos: ${{ steps.selection.outputs.ui_cmp_macos }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install the pinned Rust toolchain (rust-toolchain.toml)
+        run: rustup toolchain install
+        continue-on-error: true
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+      - run: python3 -B -m unittest discover -s .github/scripts
+      - id: selection
+        name: Select verification lanes
+        run: python3 -B .github/scripts/ci.py plan
+      - name: Verify scoped planner fixtures on the PR runner
+        if: github.event_name == 'pull_request' && steps.selection.outputs.mode == 'full'
+        run: python3 -B .github/scripts/verify_ci_plan.py
+      - name: Preserve verification plan
+        if: always() && steps.selection.outcome == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ci-plan
+          path: ${{ runner.temp }}/vink-ci-plan.json
+          if-no-files-found: error
+          retention-days: 14
+
   quick:
+    needs: plan
+    if: ${{ !cancelled() && (needs.plan.result != 'success' || needs.plan.outputs.quick != '[]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -29,9 +75,13 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
-      - run: cargo xtask verify quick
+      - run: python3 -B .github/scripts/ci.py run quick
+        env:
+          CI_CHECKS: ${{ needs.plan.result == 'success' && needs.plan.outputs.quick || '' }}
 
   discussion:
+    needs: plan
+    if: ${{ !cancelled() && (needs.plan.result != 'success' || needs.plan.outputs.discussion != '[]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -42,9 +92,13 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
-      - run: cargo xtask verify discussion
+      - run: python3 -B .github/scripts/ci.py run discussion
+        env:
+          CI_CHECKS: ${{ needs.plan.result == 'success' && needs.plan.outputs.discussion || '' }}
 
   expressions:
+    needs: plan
+    if: ${{ !cancelled() && (needs.plan.result != 'success' || needs.plan.outputs.expressions != '[]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -55,9 +109,13 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
-      - run: cargo xtask verify expressions
+      - run: python3 -B .github/scripts/ci.py run expressions
+        env:
+          CI_CHECKS: ${{ needs.plan.result == 'success' && needs.plan.outputs.expressions || '' }}
 
   kani:
+    needs: plan
+    if: ${{ !cancelled() && (needs.plan.result != 'success' || needs.plan.outputs.kani != '[]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -69,9 +127,13 @@ jobs:
       # matching release bundle and its nightly compiler.
       - name: Install the pinned Kani verifier
         run: cargo install --locked kani-verifier --version 0.67.0 && cargo kani setup
-      - run: cargo xtask verify kani
+      - run: python3 -B .github/scripts/ci.py run kani
+        env:
+          CI_CHECKS: ${{ needs.plan.result == 'success' && needs.plan.outputs.kani || '' }}
 
   postgres:
+    needs: plan
+    if: ${{ !cancelled() && (needs.plan.result != 'success' || needs.plan.outputs.postgres != '[]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     services:
@@ -105,13 +167,15 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends postgresql-client-17
       - run: psql --version && /usr/lib/postgresql/17/bin/pg_dump --version
-      - run: cargo xtask verify postgres
+      - run: python3 -B .github/scripts/ci.py run postgres
         env:
+          CI_CHECKS: ${{ needs.plan.result == 'success' && needs.plan.outputs.postgres || '' }}
           VINK_PG_BIN: /usr/lib/postgresql/17/bin
 
   web:
+    needs: plan
+    if: ${{ !cancelled() && (needs.plan.result != 'success' || needs.plan.outputs.web != '[]') }}
     runs-on: ubuntu-24.04
-    # This job runs both the full Product browser journeys and the separate Preview suite.
     timeout-minutes: 75
     services:
       postgres:
@@ -139,21 +203,49 @@ jobs:
         with:
           node-version: 24
       # Google Chrome is preinstalled on GitHub's ubuntu-24.04 image.
-      - run: cargo xtask verify web
-      - run: cargo xtask ui-preview leptos verify
+      - run: python3 -B .github/scripts/ci.py run web
         env:
-          VINK_UI_FOCUS_CAPTURE: "1"
+          CI_CHECKS: ${{ needs.plan.result == 'success' && needs.plan.outputs.web || '' }}
       - name: Preserve browser evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: browser-evidence
-          path: |
-            target/verify-web/
-            target/ui-preview/leptos/captures/
+          path: target/verify-web/
+          retention-days: 14
+
+  ui-preview:
+    needs: plan
+    if: ${{ !cancelled() && (needs.plan.result != 'success' || needs.plan.outputs.ui_preview != '[]') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install the pinned Rust toolchain (rust-toolchain.toml)
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+      # Must equal the wasm-bindgen version in Cargo.lock; `cargo xtask doctor` fails otherwise.
+      - uses: taiki-e/install-action@1168f6810a3cb30a3514bf5756a3b7f0422c6df8 # v2.87.28
+        with:
+          tool: wasm-bindgen-cli@0.2.129
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - run: python3 -B .github/scripts/ci.py run ui_preview
+        env:
+          CI_CHECKS: ${{ needs.plan.result == 'success' && needs.plan.outputs.ui_preview || '' }}
+          VINK_UI_FOCUS_CAPTURE: "1"
+      - name: Preserve Preview browser evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ui-preview-evidence
+          path: target/ui-preview/leptos/captures/
           retention-days: 14
 
   ui-cmp-macos:
+    needs: plan
+    if: ${{ !cancelled() && (needs.plan.result != 'success' || needs.plan.outputs.ui_cmp_macos != '[]') }}
     runs-on: macos-15
     timeout-minutes: 30
     steps:
@@ -163,7 +255,9 @@ jobs:
       - name: Verify CMP fonts and renderer on macOS as well as Linux
         run: |
           export JAVA_HOME="$(/usr/libexec/java_home -v 17)"
-          cargo xtask ui-preview cmp verify
+          python3 -B .github/scripts/ci.py run ui_cmp_macos
+        env:
+          CI_CHECKS: ${{ needs.plan.result == 'success' && needs.plan.outputs.ui_cmp_macos || '' }}
       - name: Preserve macOS CMP evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -176,6 +270,8 @@ jobs:
           retention-days: 14
 
   ui-cmp:
+    needs: plan
+    if: ${{ !cancelled() && (needs.plan.result != 'success' || needs.plan.outputs.ui_cmp != '[]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -187,7 +283,9 @@ jobs:
       - name: Verify actual CMP desktop renderer (no native SDK required)
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
-          cargo xtask ui-preview cmp verify
+          python3 -B .github/scripts/ci.py run ui_cmp
+        env:
+          CI_CHECKS: ${{ needs.plan.result == 'success' && needs.plan.outputs.ui_cmp || '' }}
       - name: Preserve CMP evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -198,3 +296,52 @@ jobs:
             apps/vink-preview/cmp/build/test-results/
             packages/ui-system/cmp/diagnostics/build/test-results/
           retention-days: 14
+
+  ci-gate:
+    if: always()
+    needs: [plan, quick, discussion, expressions, kani, postgres, web, ui-preview, ui-cmp, ui-cmp-macos]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Summarize verification
+        env:
+          CI_NEEDS: ${{ toJSON(needs) }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+
+          needs = json.loads(os.environ["CI_NEEDS"])
+          plan = needs.pop("plan")
+          outputs = plan["outputs"]
+          mode = outputs.get("mode", "unavailable")
+          reason = outputs.get("reason", "planner job produced no result")
+          passed = plan["result"] == "success" and mode in ("scoped", "full")
+          rows = [
+              "## CI verification",
+              "",
+              f"Plan: **{mode}** ({reason}) · **{plan['result']}**",
+              "",
+              "| Lane | Selection | GitHub result |",
+              "| --- | --- | --- |",
+          ]
+          for lane, job in needs.items():
+              try:
+                  checks = json.loads(outputs[lane.replace("-", "_")]) if plan["result"] == "success" else None
+                  if not isinstance(checks, list) or (mode == "full" and not checks):
+                      raise ValueError("invalid lane selection")
+              except (KeyError, ValueError):
+                  checks = None
+              result = job["result"]
+              selection = "unavailable (full fallback)" if checks is None else (
+                  "selected" if checks else "skipped by plan"
+              )
+              rows.append(f"| {lane} | {selection} | {result} |")
+              passed &= checks is not None and result == ("success" if checks else "skipped")
+
+          summary = "\n".join(rows) + "\n"
+          print(summary)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as output:
+              output.write(summary)
+          raise SystemExit(0 if passed else 1)
+          PY
