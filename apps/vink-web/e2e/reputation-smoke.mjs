@@ -341,38 +341,54 @@ async function assertGrowthHelpInteractions(page, check) {
   await page.eval("delete document.documentElement.dataset.text; window.scrollTo(0, 0)");
 }
 
-async function assertRankingScrolledContext(page, check, args, expectedSummary, captureLabel) {
-  await page.viewport(1440, 820);
-  for (const theme of ['light', 'dark']) {
+async function assertRankingScrolledContext(page, check, expectedSummary, board) {
+  const height = 820;
+  const scenes = [[1440, 'light'], [1440, 'dark']];
+  if (board === 'growth-month') scenes.push([390, 'light']);
+  for (const [width, theme] of scenes) {
+    await page.viewport(width, height);
     await page.eval(`document.documentElement.dataset.theme=${JSON.stringify(theme)}; window.scrollTo(0, 0); document.fonts.ready`);
     await page.eval('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))');
+    const label = `ranking-${board}-${width}-${height}-${theme}-100`;
+    const captureEvidence = {
+      scenario: 'ranking-scroll-context',
+      boundary: 'real App + scratch PostgreSQL',
+      requestedScene: { width, height, theme, scale: 100 },
+      url: await page.eval('location.pathname + location.search'),
+    };
     check(await page.eval("!document.querySelector('#ranking-scroll-context') && scrollY === 0"),
-      `${captureLabel} ${theme} top hides redundant scroll context`);
+      `${label} top hides redundant scroll context`);
+    await page.capture(label + '-top', {
+      ...captureEvidence, state: 'top', requiredTargets: ['#explore-mode-works', '.vk-ranking-metrics'],
+    });
     await page.eval("document.querySelector('.vk-rep-board li:nth-child(4)').scrollIntoView({block:'start'}); document.fonts.ready");
-    await page.waitFor("!!document.querySelector('#ranking-scroll-context')", `${captureLabel} ${theme} scrolled shows contextual header`);
+    await page.waitFor("!!document.querySelector('#ranking-scroll-context')", `${label} scrolled shows contextual header`);
     const info = await page.eval(`(() => {
       const top = document.querySelector('.vk-explore__top');
       const ctx = document.querySelector('#ranking-scroll-context');
       const allLink = document.querySelector('#ranking-context-all');
       const rTop = top.getBoundingClientRect();
       const rLink = allLink.getBoundingClientRect();
+      const hit = document.elementFromPoint(rLink.x + rLink.width / 2, rLink.y + rLink.height / 2);
       return {
-        url: location.href,
+        url: location.pathname + location.search,
         scrollY,
         summary: ctx.querySelector('.vk-ranking-context__summary')?.textContent,
         stickyPos: getComputedStyle(top).position,
         topY: rTop.top,
         allHref: allLink.getAttribute('href'),
         allHeight: rLink.height,
+        allHittable: hit === allLink || allLink.contains(hit),
         noOverflow: document.documentElement.scrollWidth <= innerWidth + 1,
       };
     })()`);
-    console.log('ranking scrolled context ' + JSON.stringify({ captureLabel, theme, ...info }));
-    check(info.summary === expectedSummary && info.stickyPos === 'sticky' && Math.abs(info.topY) <= 1 &&
-      info.allHref === '/' && info.allHeight >= 44 && info.noOverflow,
-      `${captureLabel} ${theme} sticky contextual header stays aligned and actionable`);
-    const { data } = await page.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
-    writeFileSync(join(dirname(args.state), `rep-${captureLabel}-${theme}-1440-scrolled.png`), Buffer.from(data, 'base64'));
+    check(info.url === captureEvidence.url && info.scrollY > 0 &&
+      info.summary === expectedSummary && info.stickyPos === 'sticky' && Math.abs(info.topY) <= 1 &&
+      info.allHref === '/' && info.allHeight >= 44 && info.allHittable && info.noOverflow,
+      `${label} sticky contextual header stays aligned and actionable`);
+    await page.capture(label + '-scrolled', {
+      ...captureEvidence, state: 'scrolled', rankingContext: info, requiredTargets: ['#ranking-context-all'],
+    });
   }
   await page.eval("delete document.documentElement.dataset.theme; window.scrollTo(0, 0)");
 }
@@ -440,6 +456,7 @@ export async function reputation(page, { args, check }) {
     check(termNodes.some(node => !node.ignored && node.name?.value === 'Ấn'),
       'visually hidden desktop term stays exposed to assistive technology');
     await rankingVisuals(page, args, check, 'rating');
+    await assertRankingScrolledContext(page, check, 'Xếp hạng · Đánh giá cao', 'rating');
     await assertRankingKeyboard(page, check);
     await assertRankingHelpKeyboard(page, check, args);
     phase = 'growth';
@@ -454,7 +471,7 @@ export async function reputation(page, { args, check }) {
       'same row includes real score',
     );
     await rankingVisuals(page, args, check, 'growth-week');
-    await assertRankingScrolledContext(page, check, args, 'Xếp hạng · Đang lên · Tuần này', 'growth-week');
+    await assertRankingScrolledContext(page, check, 'Xếp hạng · Đang lên · Tuần này', 'growth-week');
     await page.click('nav[aria-label="Kỳ tăng trưởng"] a[href*="month"]');
     await page.waitFor(
       'document.querySelector(\'nav[aria-label="Kỳ tăng trưởng"] a[href*="month"][aria-current]\') && ' +
@@ -491,7 +508,7 @@ export async function reputation(page, { args, check }) {
     await page.eval('window.scrollTo(0, 0)');
     await rankingVisuals(page, args, check, 'growth-month');
     await assertGrowthHelpInteractions(page, check);
-    await assertRankingScrolledContext(page, check, args, 'Xếp hạng · Đang lên · Tháng này', 'growth-month');
+    await assertRankingScrolledContext(page, check, 'Xếp hạng · Đang lên · Tháng này', 'growth-month');
     await page.eval("document.querySelector('.vk-rep-board__list > li:last-child').scrollIntoView({block:'center'}); document.fonts.ready");
     await page.waitFor("!!document.querySelector('#ranking-scroll-context')", 'end-of-board contextual header active');
     const { data: endShot } = await page.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
