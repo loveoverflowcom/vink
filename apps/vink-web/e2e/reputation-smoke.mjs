@@ -2,12 +2,86 @@
 import { dirname, join } from 'node:path';
 import { writeFileSync } from 'node:fs';
 import { fill, HYDRATED, registrationProof, STANDING } from './auth-smoke.mjs';
+import { holdAnswer } from './auth-browser-network.mjs';
 import { authorFixtureSql } from './author-fixtures.mjs';
 import { recordTransport } from './web-request-ledger.mjs';
 
 const rows = "document.querySelectorAll('.vk-rep-board ol > li').length";
 const score = '#profile-an';
-const value = "document.querySelector('.vk-rep-score__value')?.textContent";
+const value = "document.querySelector('.vk-profile-score__number')?.textContent";
+async function captureR7Profile(page, check, fixture, widths, scales) {
+  await page.waitFor("document.querySelector('#collections-title')", 'public collections settled');
+  for (const width of widths) {
+    for (const theme of ['light', 'dark']) {
+      for (const scale of scales) {
+        await page.viewport(width, 900);
+        await page.eval(`(async () => {
+          const root = document.documentElement;
+          root.dataset.theme = '${theme}';
+          root.dataset.text = '${scale}';
+          window.scrollTo(0, 0);
+          await document.fonts.ready;
+          await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+        })()`);
+        const scene = [fixture, width, theme, scale].join('-');
+        const layout = await page.eval(`(${measureR7Profile})()`);
+        for (const [assertion, passed] of Object.entries(layout)) check(passed, scene + ': ' + assertion);
+        await page.capture('r7-profile-' + scene, {
+          scenario: 'Author Profile R7', fixture, role: 'guest',
+          textScale: scale, textScaleLane: 'dom-override-geometry-only',
+          requiredTargets: ['#author-profile-heading', '#profile-an', '#author-works-heading', '#collections-title'],
+        });
+      }
+    }
+  }
+  await page.viewport(1280, 800);
+  await page.eval('delete document.documentElement.dataset.theme; delete document.documentElement.dataset.text');
+}
+
+function measureR7Profile() {
+  const by = selector => document.querySelector(selector);
+  const rect = el => el.getBoundingClientRect();
+  const type = el => {
+    const {fontFamily, fontSize, fontWeight, lineHeight} = getComputedStyle(el);
+    return [fontFamily, fontSize, fontWeight, lineHeight].join('/');
+  };
+  const header = by('.vk-profile-surface'), score = by('#profile-an');
+  const amount = score.querySelector('strong'), label = by('#profile-score-heading');
+  const follower = by('#profile-followers-link .vk-rel-num');
+  const following = by('#profile-following-link .vk-rel-num');
+  const rank = score.querySelector('a'), help = by('#profile-an-help');
+  const works = by('#author-works-heading'), collections = by('#collections-title');
+  const worksEmpty = works.closest('section').querySelector('.vk-profile-empty');
+  const collectionsEmpty = collections.closest('section').querySelector('.vk-profile-empty');
+  const contentFits = el => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const bounds = rect(header);
+    return [...range.getClientRects()].every(r => r.left >= bounds.left - 1 && r.right <= bounds.right + 1);
+  };
+  const overlaps = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+  return {
+    singleHeader: document.querySelectorAll('.vk-author-public .vk-profile-surface').length === 1 &&
+      score.parentElement === header.querySelector('.vk-author-social__facts') &&
+      getComputedStyle(score).backgroundColor === 'rgba(0, 0, 0, 0)',
+    identityFits: ['#author-profile-heading', '.vk-ui-identity-handle', '.vk-author-bio'].map(by).filter(Boolean).every(contentFits),
+    sharedMetrics: [follower, following].filter(Boolean).every(value => type(value) === type(amount) &&
+      (Math.abs(rect(score).top - rect(value.closest('.vk-rel-stat')).top) > 1 || Math.abs(rect(value).top - rect(amount).top) <= 1)) &&
+      rect(amount).bottom <= rect(label).top + 1 &&
+      Number.parseFloat(getComputedStyle(amount).fontSize) > Number.parseFloat(getComputedStyle(label).fontSize),
+    iconAndLink: Boolean(score.querySelector('.vk-ui-shape-mark[data-shape="cookie"] .vk-ui-shape-mark__icon path') && rank.pathname === '/' &&
+      rank.search === '?mode=ranking' && rank.textContent.trim() === 'Xếp hạng' && rank.querySelector('svg') &&
+      getComputedStyle(rank).textDecorationLine === 'none' && rect(rank).height >= 44 &&
+      !overlaps(rect(rank), rect(help)) && rect(rank).top - rect(help).bottom <= 2 &&
+      (rect(rank).top >= rect(help).bottom - 1 || rect(rank).left - rect(help).right <= 32)),
+    sectionRhythm: Boolean(type(works) === type(collections) && Math.abs(rect(works).left - rect(collections).left) <= 1 &&
+      Math.abs(rect(worksEmpty.querySelector('p')).left - rect(collectionsEmpty.querySelector('p')).left) <= 1 &&
+      worksEmpty.querySelector('img[alt=""]') && collectionsEmpty.querySelector('svg[aria-hidden="true"]')),
+    noOverflow: document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1 &&
+      contentFits(amount) && contentFits(rank),
+  };
+}
+
 const profileReady = "document.querySelector('#author-works-heading')";
 const ranking = '/?mode=ranking';
 
@@ -31,7 +105,7 @@ async function responsive(page, args, label) {
       throw new Error('horizontal overflow ' + [label, width, theme, scale].join('/'));
     }
     if (label === 'profile') {
-      const fit = await page.eval(`(() => { const value = document.querySelector('.vk-rep-score__value'); const card = document.querySelector('#profile-an'); const range = document.createRange(); range.selectNodeContents(value); const rects = [...range.getClientRects()]; const cardRect = card.getBoundingClientRect(); return rects.length === 1 && rects[0].left >= cardRect.left && rects[0].right <= cardRect.right; })()`);
+      const fit = await page.eval(`(() => { const value = document.querySelector('.vk-profile-score__number'); const card = document.querySelector('#profile-an'); const range = document.createRange(); range.selectNodeContents(value); const rects = [...range.getClientRects()]; const cardRect = card.getBoundingClientRect(); return rects.length === 1 && rects[0].left >= cardRect.left && rects[0].right <= cardRect.right; })()`);
       if (!fit) throw new Error('profile value wraps or overflows ' + [width, theme, scale].join('/'));
     }
     const { data } = await page.send('Page.captureScreenshot', {
@@ -319,6 +393,9 @@ async function assertGrowthHelpInteractions(page, check) {
   const dlg = '#ranking-growth-help-dialog';
   await page.viewport(1440, 820);
   await page.eval("window.scrollTo(0, 0); document.activeElement.blur()");
+  // Tooltips dismiss on resize. Let the CDP viewport and the responsive header settle
+  // before moving focus, so this test measures keyboard focus in the requested viewport.
+  await page.eval('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
   const beforeUrl = await page.eval('location.href');
   await page.eval(`document.querySelector('${help}').focus()`);
   await page.waitFor(`!document.querySelector('${tip}').hidden && getComputedStyle(document.querySelector('${tip}')).visibility === 'visible'`,
@@ -414,6 +491,28 @@ export async function reputation(page, { args, check }) {
   const reads = (key) =>
     transport.rows.filter((r) => r.phase === key && r.path.startsWith('/api/v1/reputation/'));
   try {
+    phase = 'r7-profile';
+    const loading = await holdAnswer(page, 'GET', '/api/v1/reputation/authors/rep-1');
+    await page.goto(base + '/@rep-1');
+    check(await loading.held() === 200, 'real profile score response held before app delivery');
+    try {
+      check(await page.eval(`Boolean(${profileReady} && document.querySelector('#profile-an [role=progressbar]') && !(${value}))`),
+        'independent score loading leaves the profile available without an invented count');
+    } finally {
+      await loading.finish(false, true);
+    }
+    await page.waitFor(value + " === '1.010'", 'guest profile score loaded');
+    await captureR7Profile(page, check, 'rep-1', [320, 390, 834, 1024, 1440], [100, 200]);
+    check(reads('r7-profile').filter(row => row.path.endsWith('/authors/rep-1')).length === 1,
+      'layout, theme, and scale changes issue no additional profile score reads');
+    phase = 'r7-long';
+    await page.goto(base + '/@rep-4-tac-gia-co-handle-dai-kiem-thu');
+    await page.waitFor(value + " === '1.010'", 'long-profile fixture scored');
+    await page.waitFor(`document.querySelector('#profile-followers-link .vk-rel-num')?.textContent === '100' &&
+      document.querySelector('#profile-following-link .vk-rel-num')?.textContent === '1' &&
+      document.querySelector('.vk-author-bio')?.textContent.includes('Một đoạn nữa')`, 'long bio and both visible count projections settled');
+    await captureR7Profile(page, check, 'rep-4', [320, 834, 1440], [200]);
+    phase = 'rating';
     const html = await fetch(base + ranking);
     check(html.ok && html.headers.get('cache-control') === 'no-store', 'ranking document no-store');
     await page.goto(base + ranking + '&calendar=month');
@@ -642,7 +741,7 @@ export async function reputation(page, { args, check }) {
     const tipPoint = await page.eval(`(() => { const r = document.querySelector('${tooltip}').getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2}; })()`);
     await page.send('Input.dispatchMouseEvent', {type:'mouseMoved', ...tipPoint});
     check(await page.eval(`!document.querySelector('${tooltip}').hidden`), 'pointer can enter tooltip');
-    check(await page.eval(`(() => { const l=document.querySelector('#profile-an .vk-rep-score__ranking'), r=l.getBoundingClientRect(), hit=document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2); return !!hit && (hit===l||l.contains(hit)); })()`), 'ranking link remains independently hittable while help is open');
+    check(await page.eval(`(() => { const l=document.querySelector('#profile-an .vk-profile-score__ranking'), r=l.getBoundingClientRect(), hit=document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2); return !!hit && (hit===l||l.contains(hit)); })()`), 'ranking link remains independently hittable while help is open');
     await page.send('Input.dispatchMouseEvent', {type:'mouseMoved', x:1, y:1});
     // Native DOM activation is a separate input path: no synthetic hover or prior focus.
     // It does not claim physical touch or a named screen reader.
@@ -695,10 +794,10 @@ export async function reputation(page, { args, check }) {
       await page.eval('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
       await page.waitFor(`!document.querySelector('${tooltip}').hidden && getComputedStyle(document.querySelector('${tooltip}')).visibility === 'visible'`, 'normal viewport help positioned');
       const geometry = await page.eval(`(() => {
-        const box=s=>document.querySelector(s).getBoundingClientRect(), t=box('${tooltip}'), h=box('${help}'), v=box('.vk-rep-score__value'), l=box('.vk-rep-score__ranking');
+        const box=s=>document.querySelector(s).getBoundingClientRect(), t=box('${tooltip}'), h=box('${help}'), v=box('.vk-profile-score__number'), l=box('.vk-profile-score__ranking');
         const overlap=(a,b)=>a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;
         const hit=(s,r)=>{const e=document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2), target=document.querySelector(s);return !!e&&(e===target||target.contains(e));};
-        return {tip:{left:t.left,right:t.right,top:t.top,bottom:t.bottom},score:{left:v.left,right:v.right,top:v.top,bottom:v.bottom},trigger:{left:h.left,right:h.right,top:h.top,bottom:h.bottom},link:{left:l.left,right:l.right,top:l.top,bottom:l.bottom},scoreClear:!overlap(t,v),triggerClear:!overlap(t,h),linkClear:!overlap(t,l),triggerHit:hit('${help}',h),linkHit:hit('.vk-rep-score__ranking',l)};
+        return {tip:{left:t.left,right:t.right,top:t.top,bottom:t.bottom},score:{left:v.left,right:v.right,top:v.top,bottom:v.bottom},trigger:{left:h.left,right:h.right,top:h.top,bottom:h.bottom},link:{left:l.left,right:l.right,top:l.top,bottom:l.bottom},scoreClear:!overlap(t,v),triggerClear:!overlap(t,h),linkClear:!overlap(t,l),triggerHit:hit('${help}',h),linkHit:hit('.vk-profile-score__ranking',l)};
       })()`);
       console.log('profile preferred placement '+width+'/'+scale+' '+JSON.stringify(geometry));
       const {data} = await page.send('Page.captureScreenshot', {format:'png', captureBeyondViewport:false});
@@ -709,7 +808,7 @@ export async function reputation(page, { args, check }) {
     await page.viewport(320, 320);
     await page.eval(`document.documentElement.dataset.text='200'; document.fonts.ready`);
     await page.eval('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
-    const scoreGeometry = await page.eval(`(() => { const v=document.querySelector('.vk-rep-score__value'), card=document.querySelector('#profile-an'), range=document.createRange(); range.selectNodeContents(v); const lines=[...range.getClientRects()], c=card.getBoundingClientRect(); return {lines:lines.length,left:lines[0].left,right:lines[0].right,cardLeft:c.left,cardRight:c.right}; })()`);
+    const scoreGeometry = await page.eval(`(() => { const v=document.querySelector('.vk-profile-score__number'), card=document.querySelector('#profile-an'), range=document.createRange(); range.selectNodeContents(v); const lines=[...range.getClientRects()], c=card.getBoundingClientRect(); return {lines:lines.length,left:lines[0].left,right:lines[0].right,cardLeft:c.left,cardRight:c.right}; })()`);
     const measurements = {};
     for (const placement of ['middle', 'lower', 'top', 'between', 'behind-nav']) {
       await page.eval(`document.activeElement.blur(); document.querySelector('${help}').focus()`);
@@ -721,7 +820,7 @@ export async function reputation(page, { args, check }) {
         await page.key('Tab');
         check(await page.eval(`document.activeElement === document.querySelector('${help}') && !document.querySelector('#profile-an-help-dialog').open`), 'Tab reaches help without opening fallback');
         await page.waitFor(`document.activeElement === document.querySelector('${help}') && getComputedStyle(document.querySelector('${tooltip}')).visibility === 'hidden' && !document.querySelector('#profile-an-help-dialog').open`, 'between focus hides unplaceable tooltip without opening dialog');
-        const initial = await page.eval(`(() => {const h=document.querySelector('${help}'),r=h.getBoundingClientRect(),v=document.querySelector('.vk-rep-score__value').getBoundingClientRect(),n=document.querySelector('.vk-ui-bottom-nav').getBoundingClientRect(),e=document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2);return {url:location.href,x:scrollX,y:scrollY,trigger:{top:r.top,bottom:r.bottom},score:{top:v.top,bottom:v.bottom,visible:v.top<n.top&&v.bottom>0,fullyVisible:v.top>=0&&v.bottom<=n.top},navTop:n.top,triggerHit:!!e&&(e===h||h.contains(e)),description:h.getAttribute('aria-describedby'),popup:h.getAttribute('aria-haspopup')};})()`);
+        const initial = await page.eval(`(() => {const h=document.querySelector('${help}'),r=h.getBoundingClientRect(),v=document.querySelector('.vk-profile-score__number').getBoundingClientRect(),n=document.querySelector('.vk-ui-bottom-nav').getBoundingClientRect(),e=document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2);return {url:location.href,x:scrollX,y:scrollY,trigger:{top:r.top,bottom:r.bottom},score:{top:v.top,bottom:v.bottom,visible:v.top<n.top&&v.bottom>0,fullyVisible:v.top>=0&&v.bottom<=n.top},navTop:n.top,triggerHit:!!e&&(e===h||h.contains(e)),description:h.getAttribute('aria-describedby'),popup:h.getAttribute('aria-haspopup')};})()`);
         check(initial.triggerHit && !initial.description && initial.popup==='dialog', 'fallback focus leaves trigger hittable without duplicate description or automatic dialog');
         await page.key('Enter');
         await page.waitFor(`document.querySelector('#profile-an-help-dialog').open`, 'keyboard activates fallback dialog');
@@ -761,7 +860,7 @@ export async function reputation(page, { args, check }) {
       }
       await page.waitFor(`!document.querySelector('${tooltip}').hidden && getComputedStyle(document.querySelector('${tooltip}')).visibility === 'visible'`, placement + ' viewport help positioned');
       measurements[placement] = await page.eval(`(() => {
-        const t=document.querySelector('${tooltip}'), h=document.querySelector('${help}'), l=document.querySelector('#profile-an .vk-rep-score__ranking'), nav=document.querySelector('.vk-ui-bottom-nav');
+        const t=document.querySelector('${tooltip}'), h=document.querySelector('${help}'), l=document.querySelector('#profile-an .vk-profile-score__ranking'), nav=document.querySelector('.vk-ui-bottom-nav');
         const box=e=>{const r=e.getBoundingClientRect();return {left:r.left,top:r.top,right:r.right,bottom:r.bottom,width:r.width,height:r.height}};
         const tip=box(t), trigger=box(h), link=box(l), navBox=box(nav), center={x:(trigger.left+trigger.right)/2,y:(trigger.top+trigger.bottom)/2};
         const overlap=(a,b)=>a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;
@@ -777,13 +876,13 @@ export async function reputation(page, { args, check }) {
       measurements[placement].closedHit = await page.eval(`(() => { const h=document.querySelector('${help}'), r=h.getBoundingClientRect(), e=document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2); return {trigger:!!e&&(e===h||h.contains(e)), owner:e?.closest('[class]')?.className?.toString() ?? e?.tagName ?? null}; })()`);
     }
     await page.key('Escape');
-    await page.eval(`document.querySelector('#profile-an .vk-rep-score__ranking').scrollIntoView({block:'center'})`);
-    const rankingHit = await page.eval(`(() => { const l=document.querySelector('#profile-an .vk-rep-score__ranking'), r=l.getBoundingClientRect(), hit=document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2); return !!hit && (hit===l||l.contains(hit)); })()`);
+    await page.eval(`document.querySelector('#profile-an .vk-profile-score__ranking').scrollIntoView({block:'center'})`);
+    const rankingHit = await page.eval(`(() => { const l=document.querySelector('#profile-an .vk-profile-score__ranking'), r=l.getBoundingClientRect(), hit=document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2); return !!hit && (hit===l||l.contains(hit)); })()`);
     console.log('profile 320x320/200 geometry ' + JSON.stringify({scoreGeometry, measurements, rankingHit}));
-    await page.click('#profile-an .vk-rep-score__ranking');
+    await page.click('#profile-an .vk-profile-score__ranking');
     await page.waitFor(`location.search.includes('ranking') && ${rows} >= 20`, 'ranking link navigates independently');
     check(rankingHit, 'ranking link receives independent hit after help dismissal');
-    check(scoreGeometry.lines===1 && scoreGeometry.left>=scoreGeometry.cardLeft && scoreGeometry.right<=scoreGeometry.cardRight, 'score remains on one line inside card at 320/200');
+    check(scoreGeometry.lines===1 && scoreGeometry.left>=scoreGeometry.cardLeft && scoreGeometry.right<=scoreGeometry.cardRight, 'score remains on one line inside the facts at 320/200');
     check(Math.abs((measurements.middle.trigger.top + measurements.middle.trigger.bottom)/2-160)<=2, 'trigger is centered in 320x320 viewport');
     check(Math.abs(measurements.lower.nav.top-measurements.lower.trigger.bottom-4)<=2, 'lower trigger is immediately above usable viewport boundary');
     for (const placement of ['lower', 'middle', 'top']) {
@@ -804,14 +903,14 @@ export async function reputation(page, { args, check }) {
     await page.goto(base + '/@rep-1');
     await page.waitFor(
       profileReady +
-        " && document.querySelector('#profile-an .vk-rep-score__content > .vk-ui-action > button') && !document.querySelector('.vk-rep-score__value')",
+        " && document.querySelector('#profile-an-retry') && !document.querySelector('.vk-profile-score__number')",
       'network failure leaves independent retry',
     );
     const {data: failedCapture} = await page.send('Page.captureScreenshot', {format:'png', captureBeyondViewport:false});
     writeFileSync(join(dirname(args.state), 'rep-profile-retry-1280.png'), Buffer.from(failedCapture, 'base64'));
     await page.send('Network.setBlockedURLs', { urls: [] });
     phase = 'retry';
-    await page.click('#profile-an .vk-rep-score__content > .vk-ui-action > button');
+    await page.click('#profile-an-retry');
     await page.waitFor(value + " === '1.010'", 'score-only retry succeeds');
     check(
       reads('retry').length === 1 &&
@@ -824,18 +923,20 @@ export async function reputation(page, { args, check }) {
     await page.send('Network.setBlockedURLs', { urls: [base + '/api/v1/reputation/authors/rep-1'] });
     await page.reload();
     await page.waitFor(
-      "document.querySelector('#profile-an .vk-rep-score__content > .vk-ui-action > button')",
+      "document.querySelector('#profile-an-retry')",
       'retry available on second failure',
     );
     await page.send('Network.setBlockedURLs', { urls: [] });
     authorFixtureSql(
       "INSERT INTO principal_suspensions(id,principal_id,reason) VALUES(gen_random_uuid(),md5('vink-678-1')::uuid,'scratch standing')",
     );
-    await page.click('#profile-an .vk-rep-score__content > .vk-ui-action > button');
+    await page.click('#profile-an-retry');
     await page.waitFor(
       profileReady + " && !document.querySelector('#profile-an')",
       'terminal retry hides score with profile intact',
     );
+    check(await page.eval("!document.querySelector('.vk-author-social__facts a[href*=ranking]')"),
+      'hidden score removes the entire group and ranking link');
     const {data: hiddenCapture} = await page.send('Page.captureScreenshot', {format:'png', captureBeyondViewport:false});
     writeFileSync(join(dirname(args.state), 'rep-profile-hidden-1280.png'), Buffer.from(hiddenCapture, 'base64'));
 

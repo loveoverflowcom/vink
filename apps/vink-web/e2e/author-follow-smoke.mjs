@@ -870,7 +870,11 @@ export async function authorFollows(page, other, { base, openPage, check, holdAn
   check(await other.eval(`${q('#follow-mutual')}.textContent.includes('Theo dõi lẫn nhau')`), 'Mutual badge text on B');
 
   await page.reload();
-  await page.waitFor(q('.vk-author-social__facts #follow-mutual'), 'A sees Mutual beside the count on B');
+  await page.waitFor(q('.vk-author-social > #follow-mutual'), 'A sees Mutual on its own row in B’s header');
+  check(await page.eval(`(() => {
+    const badge = ${q('#follow-mutual')}, metrics = ${q('.vk-author-social__facts')};
+    return badge.getBoundingClientRect().top >= metrics.getBoundingClientRect().bottom;
+  })()`), 'Mutual stays below the metrics without splitting the counters');
   await guest.goto(`${base}/@${handleB}`);
   await guest.waitFor(q('#follow-sign-in'), 'guest profile settles');
   check(await guest.eval(`!${q('#follow-mutual')}`), 'guest never sees Mutual badge');

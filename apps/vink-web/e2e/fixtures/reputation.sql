@@ -15,6 +15,16 @@ INSERT INTO principal_bindings(principal_id,authority,subject_id) SELECT id,'fix
 INSERT INTO author_handle_names(handle,principal_id) SELECT handle,id FROM rep_people;
 INSERT INTO author_handle_names(handle,principal_id) SELECT 'rep-ten-cu',id FROM rep_people WHERE n=1;
 INSERT INTO author_profiles(principal_id,current_handle) SELECT id,handle FROM rep_people;
+UPDATE author_profiles
+SET bio = 'Viết bằng mực tím về những con đường và những mùa mưa rất dài.
+
+Một đoạn nữa.',
+    policies = policies || '{"following_list":"everyone","following_count":"everyone"}'::jsonb
+WHERE principal_id = (SELECT id FROM rep_people WHERE n=4);
+INSERT INTO author_follows(follower_id,followee_id,active,version,accepted_order,active_since)
+SELECT actor.id,recipient.id,true,1,1,now()
+FROM rep_people actor CROSS JOIN rep_people recipient
+WHERE (actor.n BETWEEN 5 AND 104 AND recipient.n=4) OR (actor.n=4 AND recipient.n=5);
 UPDATE author_handle_rollout SET ready=true;
 UPDATE reputation_readiness SET ready_at=now()-interval '100 days',
     week_start=(((now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date - DATE '1970-01-05') / 7),

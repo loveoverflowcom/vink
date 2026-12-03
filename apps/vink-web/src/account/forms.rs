@@ -727,7 +727,7 @@ pub(super) fn SignedInSettings(epoch: u64, fixture: bool) -> impl IntoView {
             <Heading id="account-settings-title" level=HeadingLevel::H2 role=vink_ui::TypeRole::Title>"Cài đặt"</Heading>
             <Show when=move || session.profile_scope.with(Option::is_some)>
                 <Link attr:id="profile-privacy-link" attr:data-profile-return="true" attr:class="vk-account-setting-row vk-account-setting-link"
-                    variant=LinkVariant::Standalone leading=IconName::VerifiedUser href=crate::pages::profile::PRIVACY_PATH>
+                    variant=LinkVariant::Standalone leading=IconName::VerifiedUserOutline href=crate::pages::profile::PRIVACY_PATH>
                     <span class="vk-account-setting-label">"Quyền riêng tư"</span>
                     <span class="vk-account-setting-chevron"><Icon name=IconName::ExpandMore size=vink_ui::IconSize::Small /></span>
                 </Link>

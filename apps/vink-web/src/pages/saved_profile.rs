@@ -43,7 +43,7 @@ pub(super) fn PublicWorksSlot(handle: String) -> impl IntoView {
     let _ = handle;
     view! {
         <div id="profile-view-slot" class="vk-profile-view-slot">
-            <h2 id="author-works-heading" tabindex="-1"
+            <h2 id="author-works-heading" class="vk-profile-section__heading" tabindex="-1"
                 class:vk-ui-visually-hidden=move || {
                     #[cfg(feature = "browser")]
                     { owner.with(Option::is_some) }
