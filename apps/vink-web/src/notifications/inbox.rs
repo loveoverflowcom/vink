@@ -234,7 +234,7 @@ fn InboxBody(owner: Notifications, #[prop(optional)] compact: bool) -> impl Into
                 </NotificationGroup>
             </Show>
             <Show when=move || owner.available() && owner.inbox.with(|inbox| inbox.mark == Load::Failed)>
-                <ReadFailure message="Chưa đánh dấu được thông báo." inline=true retry=Callback::new(move |()| {
+                <ReadFailure message="Chưa đánh dấu được thông báo." inline=true write_retry=true retry=Callback::new(move |()| {
                     #[cfg(feature = "browser")]
                     {
                         // Retry disappears when the request starts. Keep its focus in this inbox.

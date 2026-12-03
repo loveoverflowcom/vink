@@ -1,6 +1,6 @@
 use leptos::prelude::*;
 use leptos_meta::{Meta, Title};
-use vink_ui::{Link, LinkVariant};
+use vink_ui::BackLink;
 
 use crate::account::Session;
 
@@ -15,7 +15,7 @@ pub fn DeskCollections() -> AnyView {
         <Title text="Bộ sưu tập · Bàn viết — Vink" />
         <Meta name="robots" content="noindex" />
         <section class="vk-collections vk-collections--desk" aria-labelledby="desk-collections-title">
-            <Link href="/ban-viet" variant=LinkVariant::Standalone>"Về Bàn viết"</Link>
+            <BackLink href="/ban-viet" label="Bàn viết" show_destination=true />
             <h1 id="desk-collections-title" class="vk-ui-heading vk-ui-type-page-title" tabindex="-1">"Bộ sưu tập"</h1>
             <Show when=move || session.profile_scope.with(Option::is_none)>
                 <super::super::desk::DeskSession session />

@@ -372,6 +372,33 @@
       "use": "Công khai Đang theo dõi",
       "path": "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zM4 12c0-.61.08-1.21.21-1.78L8.99 15v1c0 1.1.9 2 2 2v1.93C7.06 19.43 4 16.07 4 12zm13.89 5.4c-.26-.81-1-1.4-1.9-1.4h-1v-3c0-.55-.45-1-1-1h-6v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41C17.92 5.77 20 8.65 20 12c0 2.08-.81 3.98-2.11 5.4z",
       "frame": "M0 0h24v24H0V0z"
+    },
+    "drag-indicator": {
+      "upstream": "src/action/drag_indicator/materialicons/24px.svg",
+      "sha256": "5737806d54eae03d5cc02f2dbf7753ecb800fb8fba6ce93e5b1d1c3a9ed5b87b",
+      "use": "Tay nắm kéo để sắp xếp",
+      "path": "M11 18c0 1.1-.9 2-2 2s-2-.9-2-2 .9-2 2-2 2 .9 2 2zm-2-8c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0-6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm6 4c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z",
+      "frame": "M0 0h24v24H0V0z"
+    },
+    "more-vert": {
+      "upstream": "src/navigation/more_vert/materialicons/24px.svg",
+      "sha256": "4f59e208f5babcf58c07505356ca1f109a9e1972e839b991dff19f709a28eeba",
+      "use": "Tùy chọn tác phẩm",
+      "path": "M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"
+    },
+    "arrow-upward": {
+      "upstream": "src/navigation/arrow_upward/materialicons/24px.svg",
+      "sha256": "473799e3e3c53c8f7417f80fe797cf6c2a55886cc415f8a7972b8e55abd82ec1",
+      "use": "Di chuyển lên",
+      "path": "M4 12l1.41 1.41L11 7.83V20h2V7.83l5.58 5.59L20 12l-8-8-8 8z",
+      "frame": "M0 0h24v24H0V0z"
+    },
+    "arrow-downward": {
+      "upstream": "src/navigation/arrow_downward/materialicons/24px.svg",
+      "sha256": "61643262c55c5fe4022407585d2609a7e3e73420ff93267931148a5eb9782790",
+      "use": "Di chuyển xuống",
+      "path": "M20 12l-1.41-1.41L13 16.17V4h-2v12.17l-5.58-5.59L4 12l8 8 8-8z",
+      "frame": "M0 0h24v24H0V0z"
     }
   }
 }

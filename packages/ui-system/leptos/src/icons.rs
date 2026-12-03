@@ -14,6 +14,10 @@ pub enum IconName {
     Add,
     /// Quay lại
     ArrowBack,
+    /// Di chuyển xuống
+    ArrowDownward,
+    /// Di chuyển lên
+    ArrowUpward,
     /// Không có quyền
     Block,
     /// Đã lưu bài (Lưu đã xác nhận)
@@ -36,6 +40,8 @@ pub enum IconName {
     DoneAll,
     /// Tải bản thảo về máy
     Download,
+    /// Tay nắm kéo để sắp xếp
+    DragIndicator,
     /// Sửa
     Edit,
     /// Bàn viết chưa chọn
@@ -80,6 +86,8 @@ pub enum IconName {
     MenuOpen,
     /// Huy chương cho bảng Đánh giá cao
     MilitaryTech,
+    /// Tùy chọn tác phẩm
+    MoreVert,
     /// Thông báo đang mở
     Notifications,
     /// Mở thông báo
@@ -127,12 +135,14 @@ pub enum IconName {
 }
 
 impl IconName {
-    pub const ALL: [IconName; 57] = [Self::Add, Self::ArrowBack, Self::Block, Self::Bookmark, Self::BookmarkBorder, Self::Cancel, Self::ChatBubbleOutline, Self::Check, Self::Close, Self::ContentCopy, Self::Devices, Self::DoneAll, Self::Download, Self::Edit, Self::EditOutline, Self::Error, Self::ExpandMore, Self::Explore, Self::ExploreOutline, Self::FilterList, Self::Heart, Self::HeartOutline, Self::Help, Self::History, Self::Image, Self::Info, Self::InfoOutline, Self::Key, Self::Lock, Self::LockOutline, Self::Logout, Self::Mail, Self::Menu, Self::MenuOpen, Self::MilitaryTech, Self::Notifications, Self::NotificationsNone, Self::OpenInNew, Self::PenFlight, Self::Person, Self::PersonAdd, Self::PersonOutline, Self::PersonRemove, Self::Public, Self::PublicOutline, Self::Refresh, Self::Reply, Self::Schedule, Self::Search, Self::Send, Self::TrendingUp, Self::VerifiedUser, Self::VerifiedUserOutline, Self::Visibility, Self::VisibilityOff, Self::VisibilityOutline, Self::Warning];
+    pub const ALL: [IconName; 61] = [Self::Add, Self::ArrowBack, Self::ArrowDownward, Self::ArrowUpward, Self::Block, Self::Bookmark, Self::BookmarkBorder, Self::Cancel, Self::ChatBubbleOutline, Self::Check, Self::Close, Self::ContentCopy, Self::Devices, Self::DoneAll, Self::Download, Self::DragIndicator, Self::Edit, Self::EditOutline, Self::Error, Self::ExpandMore, Self::Explore, Self::ExploreOutline, Self::FilterList, Self::Heart, Self::HeartOutline, Self::Help, Self::History, Self::Image, Self::Info, Self::InfoOutline, Self::Key, Self::Lock, Self::LockOutline, Self::Logout, Self::Mail, Self::Menu, Self::MenuOpen, Self::MilitaryTech, Self::MoreVert, Self::Notifications, Self::NotificationsNone, Self::OpenInNew, Self::PenFlight, Self::Person, Self::PersonAdd, Self::PersonOutline, Self::PersonRemove, Self::Public, Self::PublicOutline, Self::Refresh, Self::Reply, Self::Schedule, Self::Search, Self::Send, Self::TrendingUp, Self::VerifiedUser, Self::VerifiedUserOutline, Self::Visibility, Self::VisibilityOff, Self::VisibilityOutline, Self::Warning];
 
     pub const fn id(self) -> &'static str {
         match self {
             Self::Add => "add",
             Self::ArrowBack => "arrow-back",
+            Self::ArrowDownward => "arrow-downward",
+            Self::ArrowUpward => "arrow-upward",
             Self::Block => "block",
             Self::Bookmark => "bookmark",
             Self::BookmarkBorder => "bookmark-border",
@@ -144,6 +154,7 @@ impl IconName {
             Self::Devices => "devices",
             Self::DoneAll => "done-all",
             Self::Download => "download",
+            Self::DragIndicator => "drag-indicator",
             Self::Edit => "edit",
             Self::EditOutline => "edit-outline",
             Self::Error => "error",
@@ -166,6 +177,7 @@ impl IconName {
             Self::Menu => "menu",
             Self::MenuOpen => "menu-open",
             Self::MilitaryTech => "military-tech",
+            Self::MoreVert => "more-vert",
             Self::Notifications => "notifications",
             Self::NotificationsNone => "notifications-none",
             Self::OpenInNew => "open-in-new",
@@ -195,6 +207,8 @@ impl IconName {
         match self {
             Self::Add => "M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z",
             Self::ArrowBack => "M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z",
+            Self::ArrowDownward => "M20 12l-1.41-1.41L13 16.17V4h-2v12.17l-5.58-5.59L4 12l8 8 8-8z",
+            Self::ArrowUpward => "M4 12l1.41 1.41L11 7.83V20h2V7.83l5.58 5.59L20 12l-8-8-8 8z",
             Self::Block => "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zM4 12c0-4.42 3.58-8 8-8 1.85 0 3.55.63 4.9 1.69L5.69 16.9C4.63 15.55 4 13.85 4 12zm8 8c-1.85 0-3.55-.63-4.9-1.69L18.31 7.1C19.37 8.45 20 10.15 20 12c0 4.42-3.58 8-8 8z",
             Self::Bookmark => "M17 3H7c-1.1 0-1.99.9-1.99 2L5 21l7-3 7 3V5c0-1.1-.9-2-2-2z",
             Self::BookmarkBorder => "M17 3H7c-1.1 0-1.99.9-1.99 2L5 21l7-3 7 3V5c0-1.1-.9-2-2-2zm0 15l-5-2.18L7 18V5h10v13z",
@@ -206,6 +220,7 @@ impl IconName {
             Self::Devices => "M4 6h18V4H4c-1.1 0-2 .9-2 2v11H0v3h14v-3H4V6zm19 2h-6c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h6c.55 0 1-.45 1-1V9c0-.55-.45-1-1-1zm-1 9h-4v-7h4v7z",
             Self::DoneAll => "M18 7l-1.41-1.41-6.34 6.34 1.41 1.41L18 7zm4.24-1.41L11.66 16.17 7.48 12l-1.41 1.41L11.66 19l12-12-1.42-1.41zM.41 13.41L6 19l1.41-1.41L1.83 12 .41 13.41z",
             Self::Download => "M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z",
+            Self::DragIndicator => "M11 18c0 1.1-.9 2-2 2s-2-.9-2-2 .9-2 2-2 2 .9 2 2zm-2-8c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0-6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm6 4c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z",
             Self::Edit => "M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z",
             Self::EditOutline => "M14.06 9.02l.92.92L5.92 19H5v-.92l9.06-9.06M17.66 3c-.25 0-.51.1-.7.29l-1.83 1.83 3.75 3.75 1.83-1.83c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.2-.2-.45-.29-.71-.29zm-3.6 3.19L3 17.25V21h3.75L17.81 9.94l-3.75-3.75z",
             Self::Error => "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z",
@@ -228,6 +243,7 @@ impl IconName {
             Self::Menu => "M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z",
             Self::MenuOpen => "M3 18h13v-2H3v2zm0-5h10v-2H3v2zm0-7v2h13V6H3zm18 9.59L17.42 12 21 8.41 19.59 7l-5 5 5 5L21 15.59z",
             Self::MilitaryTech => "M17,10.43V2H7v8.43c0,0.35,0.18,0.68,0.49,0.86l4.18,2.51l-0.99,2.34l-3.41,0.29l2.59,2.24L9.07,22L12,20.23L14.93,22 l-0.78-3.33l2.59-2.24l-3.41-0.29l-0.99-2.34l4.18-2.51C16.82,11.11,17,10.79,17,10.43z M13,12.23l-1,0.6l-1-0.6V3h2V12.23z",
+            Self::MoreVert => "M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z",
             Self::Notifications => "M12 22c1.1 0 2-.9 2-2h-4c0 1.1.89 2 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z",
             Self::NotificationsNone => "M12 22c1.1 0 2-.9 2-2h-4c0 1.1.9 2 2 2zm6-6v-5c0-3.07-1.63-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.64 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2zm-2 1H8v-6c0-2.48 1.51-4.5 4-4.5s4 2.02 4 4.5v6z",
             Self::OpenInNew => "M19 19H5V5h7V3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2v-7h-2v7zM14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3h-7z",
@@ -257,6 +273,8 @@ impl IconName {
         match self {
             Self::Add => "src/content/add/materialicons/24px.svg",
             Self::ArrowBack => "src/navigation/arrow_back/materialicons/24px.svg",
+            Self::ArrowDownward => "src/navigation/arrow_downward/materialicons/24px.svg",
+            Self::ArrowUpward => "src/navigation/arrow_upward/materialicons/24px.svg",
             Self::Block => "src/content/block/materialicons/24px.svg",
             Self::Bookmark => "src/action/bookmark/materialicons/24px.svg",
             Self::BookmarkBorder => "src/action/bookmark_border/materialicons/24px.svg",
@@ -268,6 +286,7 @@ impl IconName {
             Self::Devices => "src/device/devices/materialicons/24px.svg",
             Self::DoneAll => "src/action/done_all/materialicons/24px.svg",
             Self::Download => "src/file/file_download/materialicons/24px.svg",
+            Self::DragIndicator => "src/action/drag_indicator/materialicons/24px.svg",
             Self::Edit => "src/image/edit/materialicons/24px.svg",
             Self::EditOutline => "src/image/edit/materialiconsoutlined/24px.svg",
             Self::Error => "src/alert/error/materialicons/24px.svg",
@@ -290,6 +309,7 @@ impl IconName {
             Self::Menu => "src/navigation/menu/materialicons/24px.svg",
             Self::MenuOpen => "src/navigation/menu_open/materialicons/24px.svg",
             Self::MilitaryTech => "src/social/military_tech/materialicons/24px.svg",
+            Self::MoreVert => "src/navigation/more_vert/materialicons/24px.svg",
             Self::Notifications => "src/social/notifications/materialicons/24px.svg",
             Self::NotificationsNone => "src/social/notifications_none/materialicons/24px.svg",
             Self::OpenInNew => "src/action/open_in_new/materialicons/24px.svg",

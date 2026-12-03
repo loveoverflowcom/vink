@@ -1,7 +1,9 @@
 use leptos::prelude::*;
 use leptos_meta::{Meta, Title};
 use leptos_router::hooks::{use_location, use_params_map, use_query_map};
-use vink_ui::{Button, ButtonVariant, IconName, Link, LinkVariant};
+#[cfg(feature = "browser")]
+use vink_ui::{Button, ButtonVariant};
+use vink_ui::{IconName, Link, LinkVariant};
 
 use crate::api::{LoadError, collections};
 use crate::contract::collections::{Listing, PublicProjection, PublicRead, ReadingContext};
@@ -100,16 +102,18 @@ fn PublicRegion(read: PublicRead) -> AnyView {
                     view! {
                         <Title text=format!("{name} · Vink") />
                         <section class="vk-collections vk-collections--page" aria-labelledby="collection-title">
+                            <header class="vk-collections__public-heading">
                             <h1 id="collection-title" class="vk-ui-heading vk-ui-type-page-title">{name}</h1>
                             {summary.description.map(|text| view! { <p class="vk-collections__description">{text}</p> })}
                             <p class="vk-muted">{count_label(count)}</p>
+                            </header>
                             {if items.is_empty() {
                                 view! { <p>"Chưa có tác phẩm có thể đọc trong bộ này."</p> }.into_any()
                             } else {
                                 view! { <ol class="vk-collections__items">
                                     {items.into_iter().map(|item| {
                                         let href = work_href(&item.work_id, Some(&id));
-                                        view! { <li><Link href variant=LinkVariant::Standalone>{item.title}</Link></li> }
+                                        view! { <li><Link href variant=LinkVariant::Standalone class:vk-collections__work-link=true>{item.title}</Link></li> }
                                     }).collect_view()}
                                 </ol> }.into_any()
                             }}
@@ -160,16 +164,15 @@ fn PublicRegion(read: PublicRead) -> AnyView {
                     }
                     view! {
                         <section class="vk-collections vk-collections--region"
-                            class:vk-profile-section=is_profile aria-labelledby="collections-error">
-                            <h2 id="collections-error" class="vk-ui-heading" class:vk-profile-section__heading=is_profile>{
-                                if restart { "Danh sách đã thay đổi" }
-                                else if selected_reader { "Chưa tải được các bộ sưu tập liên quan" }
-                                else { "Chưa tải được bộ sưu tập" }
-                            }</h2>
+                            class:vk-profile-section=is_profile aria-label="Bộ sưu tập">
                             {if restart {
-                                view! { <PublicPaging next=None continued=true /> }.into_any()
+                                view! { <h2 id="collections-error" class="vk-ui-heading">"Danh sách đã thay đổi"</h2>
+                                    <PublicPaging next=None continued=true /> }.into_any()
                             } else {
-                                view! { <Button variant=ButtonVariant::Outlined on_press=retry>"Thử lại"</Button> }.into_any()
+                                let label = if selected_reader { "Chưa tải được các bộ sưu tập liên quan" }
+                                    else { "Không tải được bộ sưu tập" };
+                                view! { <crate::ui::empty_state::ReadFailure message=label compact=!is_detail
+                                    retry=Callback::new(retry) /> }.into_any()
                             }}
                         </section>
                     }.into_any()
@@ -248,7 +251,7 @@ fn Paging(
 fn ListingItem(listing: Listing) -> impl IntoView {
     let summary = listing.summary;
     view! {
-        <li>
+        <li class="vk-collections__listing">
             <Link href=collection_href(&summary.collection_id) variant=LinkVariant::Standalone>{summary.name}</Link>
             {summary.description.map(|text| view! { <p class="vk-collections__description">{text}</p> })}
             <p class="vk-muted">{count_label(listing.readable_count)}</p>
@@ -268,7 +271,7 @@ fn ReaderSequence(context: ReadingContext) -> impl IntoView {
         .as_deref()
         .map(|work| work_href(work, Some(id)));
     view! {
-        <nav class="vk-collections vk-collections--region" aria-labelledby="reader-collection-title" data-testid="collection-reader-context">
+        <nav class="vk-collections vk-collections--region vk-collections__context" aria-labelledby="reader-collection-title" data-testid="collection-reader-context">
             <h2 id="reader-collection-title" class="vk-ui-heading">
                 <Link href=collection_href(id) variant=LinkVariant::Standalone>{context.summary.name}</Link>
             </h2>

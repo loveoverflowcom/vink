@@ -131,6 +131,9 @@ pub(crate) fn ReadFailure(
     message: &'static str,
     retry: Callback<()>,
     #[prop(optional)] inline: bool,
+    /// Some historical callers reconcile a write through this presentation.
+    #[prop(optional)]
+    write_retry: bool,
     #[prop(optional)] compact: bool,
     #[prop(optional, into)] state: Signal<vink_ui::ActionState>,
 ) -> AnyView {
@@ -139,14 +142,18 @@ pub(crate) fn ReadFailure(
         return view! {
             <div class="vk-read-failure vk-read-failure-inline">
                 <p role="alert">{message}</p>
-                <Button variant=ButtonVariant::Text state on_press=move |_| retry.run(())>"Thử lại"</Button>
+                {if write_retry {
+                    view! { <Button variant=ButtonVariant::Text state on_press=move |_| retry.run(())>"Thử lại"</Button> }.into_any()
+                } else {
+                    view! { <Button variant=ButtonVariant::Text leading=IconName::Refresh state on_press=move |_| retry.run(())>"Thử lại"</Button> }.into_any()
+                }}
             </div>
         }.into_any();
     }
     view! {
         <EmptyState compact hook="vk-read-failure" icon=IconName::Error heading=if compact { HeadingLevel::H3 } else { HeadingLevel::H2 }
             title=message alert=true>
-            <Button variant=ButtonVariant::Tonal state on_press=move |_| retry.run(())>"Thử lại"</Button>
+            <Button variant=ButtonVariant::Tonal leading=IconName::Refresh state on_press=move |_| retry.run(())>"Thử lại"</Button>
         </EmptyState>
     }.into_any()
 }
