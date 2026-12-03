@@ -760,6 +760,11 @@ mod tests {
     use http_body_util::BodyExt;
     use tower::ServiceExt;
 
+    use super::*;
+    use crate::authority::fixture::{self, Fixture};
+    use crate::contract::{ErrorEnvelope, VerifyCredentialResponse};
+    use crate::persistence::lazy_pool;
+
     #[tokio::test]
     async fn catalog_matches_router() {
         use std::collections::{BTreeMap, BTreeSet};
