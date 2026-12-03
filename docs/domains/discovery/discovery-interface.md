@@ -150,3 +150,5 @@ Trong Tất cả, `WorkResults` sở hữu Suspense của public list. Trong Đa
 | Kiểm duyệt đang chờ, autosave, công khai, privacy | Trạng thái nghiệp vụ và xác nhận ghi | EXCLUDED · giữ thông điệp bền vững, xử lý lỗi và quyền của caller. Auth icon theo #625. |
 
 Recovery 422 xóa q vẫn giữ tag và trang thẻ; xóa tag vẫn giữ q. Khi lỗi thuộc cursor, URL mới chỉ bỏ cursor. 404 và 503 có trạng thái riêng; retry do caller cấp. Kiểm các đường native với SSR, sau đó chạy browser `discovery` và hành trình member Following trong `password`. Motion cần đo computed style khi đang giữ đúng request.
+
+Trong kết quả tác giả, khách hoặc người chưa lập bút danh có liên kết **Theo dõi** riêng bên cạnh hồ sơ khi phiên đã được xác nhận. Bấm liên kết mở Auth với đích trở về là hồ sơ công khai của tác giả. Back trở về truy vấn. Chỉ phiên có bút danh mới đọc trạng thái quan hệ và có thể gửi lệnh theo dõi.

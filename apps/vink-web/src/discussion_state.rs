@@ -465,7 +465,7 @@ impl DiscussionController {
         if let Some(reason) = self.delivery_or_policy_reason(key) {
             return SendIntent::Blocked(reason);
         }
-        let can_auth = self.sign_in_open
+        let can_auth = !self.session_invalid
             && self.scope.session.is_none()
             && matches!(standing, Standing::Anonymous | Standing::NeedsPrincipal);
         let reason = if owner_ready {
@@ -475,13 +475,14 @@ impl DiscussionController {
         } else if *standing == Standing::Suspended {
             Some("Tài khoản đang bị tạm khóa trên Vink.")
         } else if matches!(standing, Standing::Active(_))
-            || self.sign_in_open && matches!(standing, Standing::Unknown | Standing::Unavailable)
+            || matches!(standing, Standing::Unknown | Standing::Unavailable)
         {
             Some(SESSION_UNCONFIRMED)
         } else {
             self.reason(key)
         };
         match reason {
+            Some(EMPTY_DRAFT) if can_auth => SendIntent::Authenticate,
             Some(EMPTY_DRAFT) => SendIntent::Empty,
             Some(reason) => SendIntent::Blocked(reason),
             None if can_auth => SendIntent::Authenticate,
@@ -850,7 +851,11 @@ mod tests {
 
         for standing in [Standing::Anonymous, Standing::NeedsPrincipal] {
             c.edit(&root, " \n ".into(), false);
-            assert_eq!(c.send_intent(&root, &standing, false), SendIntent::Empty);
+            assert_eq!(
+                c.send_intent(&root, &standing, false),
+                SendIntent::Authenticate
+            );
+            assert!(c.begin(&root, "empty-guest".into()).is_none());
             c.edit(&root, "Chữ đang soạn".into(), true);
             assert!(matches!(
                 c.send_intent(&root, &standing, false),
@@ -894,10 +899,10 @@ mod tests {
         assert!(c.begin(&reply, "guest-reply".into()).is_none());
 
         c.sign_in_open = false;
-        assert!(matches!(
+        assert_eq!(
             c.send_intent(&root, &Standing::Anonymous, false),
-            SendIntent::Blocked(_)
-        ));
+            SendIntent::Authenticate
+        );
         c.sign_in_open = true;
         c.settings.comments_open = false;
         assert!(matches!(

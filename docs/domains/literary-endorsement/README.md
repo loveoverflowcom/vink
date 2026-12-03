@@ -128,7 +128,7 @@ Fixture/skeleton không giả success; production cần auth/authority/persisten
 
 ### LVE-UC-01 · Khách đọc theo quyền
 
-Khách đọc có visibility; không giả đăng nhập/vote thành công
+Khách xem số đếm công khai và kích hoạt Thấm hoặc Ưng để mở Auth. Gate đóng được giải thích sau thao tác. Kết thúc Auth giữ ngữ cảnh và không phát lại lệnh.
 
 
 <a name="lve-uc-02"></a>

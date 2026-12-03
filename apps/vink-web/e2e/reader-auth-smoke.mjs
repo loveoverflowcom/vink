@@ -44,34 +44,56 @@ function preserved(editor, key, text, includeScroll = true) {
 }
 
 export async function readerAuthClosed(page, { args, check }) {
-  await commentFormatState(page, {args, check});
-  await commentBudget(page, {args, check});
-  await delayedCommentImport(page,{args,check,workId:WORK});
   await page.goto(args.base + HERE);
   await page.waitFor(`${HYDRATED} && ${standing('anonymous')} && ${q(ROOT_EDITOR)}`, 'guest on disabled sign-in deployment');
   const comments = captureRequest(page, 'POST', DISCUSSION + '/comments');
-  check(await page.eval(`!document.body.textContent.includes('Cần đăng nhập để Thấm.') && !document.body.textContent.includes('Cần đăng nhập để Ưng.') && ${q('#endorse-work')}.getAttribute('aria-disabled') === 'true' && document.body.textContent.includes('Vink chưa mở đăng nhập.')`), '#722 disabled sign-in keeps a genuine availability reason without the guest reminder');
+  const writes = [
+    comments,
+    captureRequest(page, 'PUT', `/api/v1/works/${WORK}/endorsement/me`),
+    captureRequest(page, 'PUT', `${DISCUSSION}/comments/${ROOT}/endorsement/me`),
+    captureRequest(page, 'PUT', '/api/v1/me/saved-works/' + WORK),
+  ];
+  const quiet = `!${isOpen} && !document.body.innerText.includes('Vink chưa mở đăng nhập') &&
+    !document.body.innerText.includes('Cần đăng nhập để')`;
+  async function closedIntent(selector) {
+    await page.waitFor(`${enabled(selector)} && ${quiet}`, selector + ' available before intent');
+    await page.eval(`${q(selector)}.focus()`);
+    await page.key('Enter');
+    await page.waitFor(`${isOpen} && ${q('#reader-auth #sign-in-closed')} && !${q('#password-login')}`, 'explicit intent explains closed gate');
+    if (selector === ROOT_SEND) await page.capture('809-closed-send', {target:'#reader-auth', boundary:'real-app-closed-guest'});
+    await page.key('Escape');
+    await page.waitFor(`${quiet} && ${active(selector.slice(1))}`, 'dismiss restores the trigger');
+    check(writes.every(request => request.count() === 0), selector + ' sends no writes');
+  }
+  for (const [width, height, theme] of [[390,844,'dark'], [834,1112,'dark'], [1440,900,'light']]) {
+    await page.viewport(width, height);
+    await page.eval(`document.documentElement.dataset.theme='${theme}'; document.documentElement.style.fontSize='100%'; window.scrollTo(0,0)`);
+    await page.waitFor(`${quiet} && ${enabled('#endorse-work')} && ${enabled('#save-work')} && ${enabled(ROOT_SEND)}`, 'Reader actions ready');
+    const nav = width < 600 ? '#bottom-navigation' : '#navigation';
+    check(await page.eval(`!!document.querySelector('${nav} [data-destination=explore][aria-current=page] svg[data-icon=explore-outline]') &&
+      !!document.querySelector('${nav} [data-destination=desk]:not([aria-current]) svg[data-icon=edit-outline]')`),
+      'current and inactive destinations stay outlined at ' + width);
+    await page.capture(`809-reader-${width}-${theme}`, {boundary:'real-app-closed-guest', requestedScene:{width,height,theme,scale:100}});
+  }
+  for (const selector of ['#endorse-work', '#save-work', '#endorse-comment-' + ROOT, ROOT_SEND]) {
+    await closedIntent(selector);
+  }
   async function checkClosedComposer(editor, text) {
     await page.typeAtEnd(editor, text);
-    const send = editor + '-send';
-    const note = editor.slice(1) + '-send-note';
-    check(await page.eval(`
-      !${q('meta[name="vink-sign-in"]')} && !${q(editor+'-auth')} && !${isOpen} &&
-      !${q('#password-login')} && ${q(editor)}.value === ${JSON.stringify(text)} &&
-      ${q(send)}.getAttribute('aria-disabled') === 'true' &&
-      ${q(send)}.getAttribute('aria-describedby')?.split(/\\s+/).includes(${JSON.stringify(note)}) &&
-      !!${q(send+' svg[data-icon=lock][aria-hidden=true]')} &&
-      ${q('#'+note)}.textContent.includes('Vink chưa mở đăng nhập')
-    `), `#328 closed sign-in: ${editor} keeps the draft with a locked send control and its visible reason`);
+    check(await page.eval(`${quiet} && !!${q(editor+'-send svg[data-icon=send]')}`), 'typing keeps Send and the public Reader');
+    await page.eval(`${q(editor+'-send')}.focus()`);
+    await snapshot(page, editor, 'closedDraft');
+    await closedIntent(editor + '-send');
+    check(await page.eval(preserved(editor, 'closedDraft', text)), 'closed gate preserves draft, selection and scroll');
   }
   await checkClosedComposer(ROOT_EDITOR, ROOT_TEXT);
   await page.click('#reply-to-' + ROOT);
-  await page.waitFor(`${q(REPLY_EDITOR)} && ${active(REPLY_EDITOR.slice(1))}`, 'guest reply on disabled sign-in deployment');
+  await page.waitFor(`${q(REPLY_EDITOR)} && ${active(REPLY_EDITOR.slice(1))}`, 'guest reply opens without authentication');
   await checkClosedComposer(REPLY_EDITOR, REPLY_TEXT);
-  await page.click(ROOT_SEND);
-  await page.click(REPLY_SEND);
-  check(await page.eval('!' + isOpen) && comments.count() === 0, '#328 sign-in disabled blocks dialog and POST for both composers');
-  comments.close();
+  for (const request of writes) request.close();
+  await commentFormatState(page, {args, check});
+  await commentBudget(page, {args, check});
+  await delayedCommentImport(page,{args,check,workId:WORK});
 }
 
 // Each intent starts in a fresh browser context and completes real email authentication.
@@ -294,12 +316,15 @@ export async function contextualReaderAuth(owner, { args, check, openPage, seen 
     saveWrite.close();
 
     await page.click(ROOT_SEND);
+    await page.waitFor(isOpen, 'empty guest Send opens Auth');
+    await page.key('Escape');
+    await page.waitFor(`!${isOpen} && ${active(ROOT_SEND.slice(1))}`, 'empty intent returns to Send');
     await page.eval(`${q(ROOT_EDITOR)}.focus()`);
     await page.key('Enter');
     await page.typeAtEnd(ROOT_EDITOR, '  ');
-    check(await page.eval(`!${isOpen} && !${enabled(ROOT_SEND)} && ${q(ROOT_EDITOR)}.value === ${JSON.stringify(WHITESPACE)} &&
+    check(await page.eval(`!${isOpen} && ${enabled(ROOT_SEND)} && ${q(ROOT_EDITOR)}.value === ${JSON.stringify(WHITESPACE)} &&
       ${q(ROOT_SEND)}.classList.contains('vk-ui-button--tonal')`) && comments.count() === 0,
-      '#328 empty activation, focus, Enter for newline and whitespace do not open Auth or send');
+      '#809 only explicit Send opens Auth; focus, newline and whitespace send nothing');
     await fill(page, ROOT_EDITOR, ROOT_TEXT);
     await page.send('Input.imeSetComposition', { text: 'đ', selectionStart: 1, selectionEnd: 1 });
     await page.waitFor(`!${enabled(ROOT_SEND)} && ${q(ROOT_SEND+'-note')}?.textContent.includes('Hoàn tất nhập chữ')`,

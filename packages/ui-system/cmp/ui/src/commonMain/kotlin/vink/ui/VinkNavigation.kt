@@ -229,6 +229,13 @@ private fun NavTarget(
     role: Role,
     onClick: () -> Unit,
 ) {
+    val glyph = when (icon) {
+        IconName.Explore -> IconName.ExploreOutline
+        IconName.Edit -> IconName.EditOutline
+        IconName.Person -> IconName.PersonOutline
+        IconName.Notifications -> IconName.NotificationsNone
+        else -> icon
+    }
     val colors = LocalVink.current.colors
     val content = if (selected) colors[ColorRole.OnPrimaryContainer] else colors[ColorRole.OnSurfaceVariant]
     val shape = RoundedCornerShape(VinkDimens.RadiusXl)
@@ -241,12 +248,12 @@ private fun NavTarget(
     CompositionLocalProvider(LocalContentColor provides content) {
         if (compact) {
             Column(target.padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                VinkIcon(icon)
+                VinkIcon(glyph)
                 Text(label, color = content, fontSize = VinkTextRoles.Caption.size, fontWeight = FontWeight(VinkTextRoles.Label.weight), textAlign = TextAlign.Center)
             }
         } else {
             Row(target.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                VinkIcon(icon)
+                VinkIcon(glyph)
                 Text(label, color = content, fontWeight = FontWeight(VinkTextRoles.Label.weight))
             }
         }

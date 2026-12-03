@@ -9,6 +9,7 @@ use crate::contract::PublicAuthorPage;
 use crate::contract::follow::{MembershipItem, ViewerRelationship};
 use crate::follow_state::{FollowController, FollowEffect, FollowPhase, FollowScope};
 use crate::read_lifecycle::{Intent, PageChain, ReadOwner};
+use crate::session::Standing;
 
 use crate::profile_return::author_search_return_cursor;
 
@@ -266,7 +267,14 @@ pub(super) fn AuthorFollow(
     own_handle: Signal<Option<String>>,
     on_refresh: Callback<()>,
 ) -> impl IntoView {
+    let session = Session::current();
     let target = StoredValue::new(handle);
+    let guest_action = move || {
+        matches!(
+            session.standing.get(),
+            Standing::Anonymous | Standing::NeedsPrincipal
+        )
+    };
     let is_self =
         move || own_handle.with(|own| target.with_value(|target| own.as_ref() == Some(target)));
     let scope = Memo::new(move |_| {
@@ -281,6 +289,17 @@ pub(super) fn AuthorFollow(
         })
     });
     view! {
+        <Show when=guest_action>
+            <div class="vk-author-search__follow">
+                <a id=target.with_value(|handle| format!("search-follow-{handle}"))
+                    class=ButtonVariant::Tonal.classes()
+                    aria-describedby=target.with_value(|handle| format!("search-author-{handle}"))
+                    data-profile-return="true"
+                    href=target.with_value(|handle| super::super::follow::encode_next_target(handle))>
+                    <span class="vk-ui-button__label">"Theo dõi"</span>
+                </a>
+            </div>
+        </Show>
         <Show when=is_self>
             <span class="vk-author-search__self">"Bạn"</span>
         </Show>

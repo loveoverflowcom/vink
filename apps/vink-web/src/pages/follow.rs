@@ -99,7 +99,7 @@ impl From<AuthorRelationshipsLoad> for LiveListState {
     }
 }
 
-fn encode_next_target(handle: &str) -> String {
+pub(super) fn encode_next_target(handle: &str) -> String {
     let raw = format!("/@{handle}");
     match safe_profile_return(&raw) {
         Some(valid) => format!(
@@ -151,7 +151,7 @@ pub(super) fn ProfileSocial(
             {move || match session.standing.get() {
                 // This native link carries no session authority. It is the SSR fallback while
                 // the browser is checking standing, and remains the guest action after hydration.
-                Standing::Anonymous | Standing::Unknown => {
+                Standing::Anonymous | Standing::Unknown | Standing::NeedsPrincipal => {
                     let href = encode_next_target(&stored_handle.get_value());
                     view! {
                         // #714: Auth handles availability after activation.
@@ -160,18 +160,6 @@ pub(super) fn ProfileSocial(
                             <Icon name=IconName::PersonAdd size=IconSize::Small />
                             <span class="vk-ui-button__label">"Theo dõi"</span>
                         </a>
-                    }.into_any()
-                }
-                Standing::NeedsPrincipal => {
-                    let href = encode_next_target(&stored_handle.get_value());
-                    view! {
-                        <UiLink
-                            variant=LinkVariant::Standalone
-                            attr:id="follow-sign-in"
-                            attr:data-profile-return="true"
-                            href=href>
-                            "Hoàn tất bút danh để theo dõi"
-                        </UiLink>
                     }.into_any()
                 }
                 Standing::Active(_) => {

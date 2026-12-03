@@ -698,7 +698,7 @@ export async function authorSearch(page, { args, check, openPage, textContrast }
     && !${q(NOTE)} && !${textOf('.vk-author-search')}.includes('Ai cũng thấy')`),
     'S1 suggestions use the exact heading without a public-list note');
   check(await page.eval(`!${q('#author-search-list button, #author-search-list ' + SELF)}`),
-    'R5 guest suggestions display public identities without viewer actions');
+    'R5 guest suggestions read public identities without viewer membership controls');
   for (const [width, height, theme] of [[390, 844, 'light'], [834, 1112, 'light'], [834, 1112, 'dark']]) {
     await page.viewport(width, height);
     await page.eval(`document.documentElement.dataset.theme = '${theme}'`);
@@ -860,8 +860,16 @@ export async function authorSearch(page, { args, check, openPage, textContrast }
   check((await fetchInPage(page, ENDPOINTS.session, { method: 'DELETE' })).status === 204, 'first session signs out');
   await page.goto(own.url);
   await page.waitFor(`${HYDRATED} && ${ownLink}`, 'guest opens the same exact Handle result');
-  presentation(await page.eval(`!${selfInRow} && !${ownLink}.closest('li').querySelector('button')`),
-    'S7 guest sees neither Bạn nor a Follow button');
+  const guestFollow = q('#search-follow-' + own.handle);
+  await page.waitFor(`${guestFollow}?.textContent.trim() === 'Theo dõi' && !${selfInRow}`, 'guest sees the natural Follow action on an author result');
+  await page.capture('809-search-guest-follow', {boundary: 'real-app-guest-author-search'});
+  const followHref = await page.eval(`new URL(${guestFollow}.href).searchParams.get('next')`);
+  check(followHref === '/@' + own.handle, 'Follow carries only the public author target');
+  await page.eval(`${guestFollow}.focus()`);
+  await enter(page);
+  await page.waitFor(`location.pathname === '/toi' && ${q('#password-login')}`, 'explicit keyboard Follow opens real Auth');
+  await back(page);
+  await page.waitFor(`${guestFollow} && location.href === ${JSON.stringify(own.url)}`, 'Back returns to the same author search');
   await provision(page, 'beta', args.outbox);
   await page.goto(own.url);
   await page.waitFor(`${ownLink}?.closest('li').querySelector('button')?.textContent.trim() === 'Theo dõi'`,

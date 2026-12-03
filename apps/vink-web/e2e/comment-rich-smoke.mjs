@@ -191,15 +191,17 @@ export async function commentFormatState(page, {args, check}) {
   await page.eval(`(() => { const e = document.querySelector('${root}'); window.vkFormatNative = e;
     e.setSelectionRange(0, 3); e.dispatchEvent(new MouseEvent('mouseup', {bubbles:true})); })()`);
   await page.waitFor(`document.querySelector('${bold}')?.checkVisibility()`, 'native selection toolbar');
-  const geometry = await page.eval(`(() => {
-    const field = document.querySelector('${root}').closest('.vk-ui-field__control').getBoundingClientRect();
-    const button = document.querySelector('${root}-send').getBoundingClientRect();
-    const note = document.querySelector('${root}-send-note').getBoundingClientRect();
-    return {width:field.width, fieldBottom:field.bottom, buttonBottom:button.bottom, noteTop:note.top,
-      overflow:document.documentElement.scrollWidth > innerWidth + 1};
-  })()`);
-  check(geometry.width >= 160 && geometry.noteTop >= Math.max(geometry.fieldBottom, geometry.buttonBottom) - 1 && !geometry.overflow,
-    'disabled sign-in reason keeps compact field usable and does not overlap (' + JSON.stringify(geometry) + ')');
+  async function checkSendLayout(minFieldWidth) {
+    const geometry = await page.eval(`(() => {
+      const field = document.querySelector('${root}').closest('.vk-ui-field__control').getBoundingClientRect();
+      const button = document.querySelector('${root}-send').getBoundingClientRect();
+      return {width:field.width, separate:field.right <= button.left + 1 || field.bottom <= button.top + 1,
+        buttonWidth:button.width, note:!!document.querySelector('${root}-send-note'), overflow:document.documentElement.scrollWidth > innerWidth + 1};
+    })()`);
+    check(geometry.width >= minFieldWidth && geometry.buttonWidth >= 40 && geometry.separate && !geometry.note && !geometry.overflow,
+      'guest Send and field remain usable without a gate reminder ' + JSON.stringify(geometry));
+  }
+  await checkSendLayout(160);
   check(await page.eval(`document.querySelector('${bold}').getAttribute('aria-pressed') === 'false' &&
     document.querySelector('${italic}').getAttribute('aria-pressed') === 'false' &&
     !document.querySelector('${link}').hasAttribute('aria-pressed')`), 'native unformatted selection exposes toggle and action semantics');
@@ -255,13 +257,7 @@ export async function commentFormatState(page, {args, check}) {
   await page.send('Emulation.setTouchEmulationEnabled', {enabled:false});
   await page.viewport(320, 800);
   await page.eval("document.documentElement.style.fontSize = '200%'");
-  const large = await page.eval(`(() => { const field = document.querySelector('${root}').closest('.vk-ui-field__control').getBoundingClientRect();
-    const button = document.querySelector('${root}-send').getBoundingClientRect();
-    const note = document.querySelector('${root}-send-note').getBoundingClientRect();
-    return {width:field.width, bottom:Math.max(field.bottom,button.bottom), note:note.top,
-      overflow:document.documentElement.scrollWidth > innerWidth + 1}; })()`);
-  check(large.width >= 100 && large.note >= large.bottom - 1 && !large.overflow,
-    'disabled sign-in layout remains usable at 320/text200 (' + JSON.stringify(large) + ')');
+  await checkSendLayout(100);
   await page.eval("document.documentElement.style.fontSize = ''");
   await page.viewport(390, 844);
 
