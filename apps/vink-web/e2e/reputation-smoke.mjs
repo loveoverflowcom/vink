@@ -511,16 +511,22 @@ export async function reputation(page, { args, check }) {
     await rankingVisuals(page, args, check, 'growth-month');
     await assertGrowthHelpInteractions(page, check);
     await assertRankingScrolledContext(page, check, 'Xếp hạng · Đang lên · Tháng này', 'growth-month');
-    await page.eval("document.querySelector('.vk-rep-board__list > li:last-child').scrollIntoView({block:'center'}); document.fonts.ready");
+    await page.viewport(1440, 820);
+    await page.eval("document.documentElement.dataset.theme='light'; document.querySelector('.vk-rep-board__list > li:last-child').scrollIntoView({block:'center'}); document.fonts.ready");
     await page.waitFor("!!document.querySelector('#ranking-scroll-context')", 'end-of-board contextual header active');
-    const { data: endShot } = await page.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
-    writeFileSync(join(dirname(args.state), 'rep-growth-month-1440-light-end.png'), Buffer.from(endShot, 'base64'));
+    await page.capture('ranking-growth-month-1440-820-light-100-end', {
+      scenario: 'ranking-scroll-context', state: 'end',
+      boundary: 'real App + scratch PostgreSQL',
+      requestedScene: { width: 1440, height: 820, theme: 'light', scale: 100 },
+      url: await page.eval('location.pathname + location.search'),
+      requiredTargets: ['#ranking-context-all', '.vk-rep-board__list > li:last-child'],
+    });
     await page.viewport(320, 320);
     await page.eval("document.documentElement.dataset.text='200'; document.querySelector('.vk-ranking-end-nav').scrollIntoView({block:'center'})");
     check(await page.eval("getComputedStyle(document.querySelector('.vk-explore__top')).position === 'static' && getComputedStyle(document.querySelector('.vk-ranking-end-nav')).display === 'flex'"),
       'short 200% viewport disables sticky header and shows end-of-board navigation');
     await page.viewport(1440, 820);
-    await page.eval("delete document.documentElement.dataset.text; window.scrollTo(0, 0)");
+    await page.eval("delete document.documentElement.dataset.text; delete document.documentElement.dataset.theme; window.scrollTo(0, 0)");
     await assertRankingHelpKeyboard(page, check, args);
     await responsive(page, args, 'growth');
     check(
