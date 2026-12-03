@@ -813,7 +813,10 @@
    and below the second for their tooltips, within the bottom navigation. */
 @media (max-height: 720px) {
   @container vk-ranking-controls (max-width: 23em) {
-    .vk-ranking-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .vk-ranking-metrics {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: min(var(--vk-space-2), 8px);
+    }
     .vk-ranking-metrics > .vk-ui-plain-tooltip > .vk-ranking-choice {
       display: block;
       padding: min(var(--vk-space-1), 2px) min(var(--vk-space-1), 4px);
@@ -822,6 +825,9 @@
     .vk-ranking-metrics > .vk-ui-plain-tooltip > .vk-ranking-choice > .vk-ui-icon {
       vertical-align: middle;
       margin-inline-end: min(var(--vk-space-1), 4px);
+    }
+    .vk-ranking-metrics .vk-ui-plain-tooltip__text--compact {
+      padding-block: min(var(--vk-space-1), 4px);
     }
   }
 }
