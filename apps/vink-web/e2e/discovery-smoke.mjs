@@ -98,6 +98,7 @@ export async function searchTagHistoryAcrossDocuments(page, {args, check}) {
   await page.waitFor("document.documentElement.dataset.hydrated === 'true' && document.querySelector('#edit-search-tags')", 'Forward returns to deep link');
   await open();
   const selected = '#modal-tag-form a[aria-current="true"]';
+  await page.waitFor(`document.querySelector(${JSON.stringify(selected)})`, 'current tag is ready');
   check(await page.eval(`document.querySelector('${selected}')?.href === ${JSON.stringify(url)}`),
     'the catalog provides an already-active tag with the exact same destination');
   await page.click(selected);
@@ -111,6 +112,7 @@ export async function searchTagHistoryAcrossDocuments(page, {args, check}) {
   await page.waitFor("document.documentElement.dataset.hydrated === 'true' && document.querySelector('#edit-search-tags')", 'Forward restores the exact tagged query');
   await open();
   const other = '#modal-tag-form a:not([aria-current])';
+  await page.waitFor(`document.querySelector(${JSON.stringify(other)})`, 'another tag is ready');
   const destination = await page.eval(`document.querySelector('${other}')?.href`);
   await page.click(other);
   await page.waitFor(`location.href === ${JSON.stringify(destination)} && !document.querySelector('#tag-picker')?.open`, 'Apply selects tag and closes editor');
@@ -495,6 +497,7 @@ export async function discoveryReading(page, { args, check, textContrast }) {
   await page.waitFor(`new URL(location.href).searchParams.get('tag') === ${JSON.stringify(firstTag)}`, 'tagged query via in-app navigation');
   await page.waitFor("document.querySelector('#edit-search-tags')", 'editor for the applied query');
   await page.click('#edit-search-tags');
+  await page.waitFor("document.querySelector('#tag-picker[open] #modal-tag-form a')", 'catalog choices are available');
   const choices = await page.eval(`[...document.querySelectorAll('#modal-tag-form fieldset')].map(group => {
     const link = group.querySelector('a');
     return {id: link.id, href: link.href, label: link.textContent.trim()};
@@ -511,6 +514,7 @@ export async function discoveryReading(page, { args, check, textContrast }) {
   await page.waitFor("!document.querySelector('#tag-picker').open && document.activeElement.id==='edit-search-tags'", 'Back closes picker before navigating');
   check(await page.eval('location.href') === before, 'cancelling retains the query');
   await page.click('#edit-search-tags');
+  await page.waitFor("document.querySelector('#tag-picker')?.open", 'picker is ready for outside dismissal');
   const outside = await page.eval(`(() => {
     const rect = document.querySelector('#tag-picker').getBoundingClientRect();
     return { x: innerWidth / 2, y: Math.max(0, rect.top / 2) };
@@ -523,6 +527,7 @@ export async function discoveryReading(page, { args, check, textContrast }) {
     const theme = index === 0 ? 'light' : 'dark';
     await page.eval(`document.documentElement.dataset.theme = ${JSON.stringify(theme)}`);
     await page.click('#edit-search-tags');
+    await page.waitFor("document.querySelector('#tag-picker[open] #modal-tag-form a')", 'reopened catalog is ready for contrast and keyboard checks');
     await textContrast(page, theme, 'filter');
     await page.eval(`document.getElementById(${JSON.stringify(choice.id)}).focus()`);
     await page.key('Enter');
