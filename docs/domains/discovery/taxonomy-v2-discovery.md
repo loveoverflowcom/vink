@@ -12,8 +12,8 @@ Yêu cầu: [TAG-FR-14](README.md#tag-fr-14), [TAG-FR-15](README.md#tag-fr-15).
 | --- | --- |
 | Hướng sản phẩm | Q12, Q19, Q21–Q24 của Epic #734 là căn cứ giao việc. `USER-11@r2`, `D-15@r2` vẫn **PENDING** signoff; merge PR này không ký revision nào |
 | Kiến trúc | Lựa chọn ở mục 4 là lựa chọn triển khai của lát, có điều kiện xem lại |
-| Triển khai | Đọc công khai theo revision đang phục vụ (list, card, feed Đang theo dõi, `/publication`, `/reader`), lọc cha/con trong SQL, trường `child_tags`. Web dùng các đọc này ở #738 ([LayoutSpec](tag-discovery-design.md)). Chưa có nguồn AI (#739) |
-| Bằng chứng | Unit thuần, store giả, PostgreSQL thật qua router production (hai kết nối, oracle độc lập), fixture provider và decoder Web, benchmark 20 000 tác phẩm (mục 7). Chưa chạy browser, CI hay production |
+| Triển khai | Đọc công khai theo revision đang phục vụ (list, card, feed Đang theo dõi, `/publication`, `/reader`), lọc cha/con trong SQL, trường `child_tags`. Web dùng các đọc này ở #738 ([LayoutSpec](tag-discovery-design.md)). Worker mock/manual ghi shadow riêng cho Playground (#739) |
+| Bằng chứng | Unit thuần, store giả, PostgreSQL thật qua router production (hai kết nối, oracle độc lập), fixture provider và decoder Web, benchmark 20 000 tác phẩm (mục 7). [#790](https://github.com/loveoverflowcom/vink/pull/790) ghi bằng chứng tích hợp App/PostgreSQL/Chrome. p95 production chưa đo |
 
 ## 2. Owner
 
@@ -37,7 +37,8 @@ xóa). Trong cùng snapshot đó:
 - **Ghi đè Admin**: chỉ của `publications.revision_id` đang phục vụ. R2 chờ duyệt hoặc bị bác không lẫn vào R1
   (Q19); đổi pointer làm list, card và Reader cùng đổi. Công khai lại cùng R1 sau khi ẩn giữ ghi đè của R1 vì
   ghi đè gắn với revision.
-- **Nguồn AI**: chưa có bảng (#739), nên tập AI rỗng. Epoch của lượt công khai mới thuộc #739.
+- **Nguồn AI**: worker #739 ghi vào shadow Playground theo revision, epoch và generation.
+  Phép chiếu công khai dùng tập AI rỗng, kể cả khi Playground đã có kết quả.
 - **Phép chiếu**: `classify_sources(tác giả, AI = ∅, ghi đè, cây)`; con hiệu lực = canonical(thêm) −
   canonical(loại), chỉ con đang hoạt động; loại thắng khi merge làm hai hàng đụng nhau. `child_tags` là tối đa
   ba con theo `catalog_order`; mọi con hiệu lực vẫn lọc được.
@@ -130,8 +131,9 @@ dùng chung. [#790](https://github.com/loveoverflowcom/vink/pull/790) ghi phép 
 cùng corpus và môi trường cho hai phía. p95 production chưa đo. Ngưỡng xem lại CHOICE-1 là p95 thật của
 cha rộng vượt ngân sách trang Khám phá.
 
-## 8. Còn lại cho lát sau
+## 8. Phần còn mở
 
-- #738: Web dùng `child_tags`, sheet cha–con, deep link con, `/the/:slug`.
-- #739: nguồn AI (bảng riêng) thêm một nhánh vào slot con và vào `public_overrides`; epoch khi công khai lại.
-- #740: nghiệm thu độc lập và p95 trên môi trường thật.
+- Duyệt thiết kế và kiểm IME/screen reader hệ điều hành theo [#738](https://github.com/loveoverflowcom/vink/issues/738).
+- Provider thật và bất kỳ thay đổi phép chiếu công khai nào cần căn cứ, qualification và quyết định riêng
+  theo [Epic #734](https://github.com/loveoverflowcom/vink/issues/734). `REAL_AI=NOT_RUN`, phép chiếu AI công khai OFF.
+- p95 production tại trang Khám phá vẫn cần đo khi có môi trường phù hợp.
