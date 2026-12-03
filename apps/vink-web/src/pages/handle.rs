@@ -151,24 +151,26 @@ fn render_profile(
         ),
     };
     status.set(code);
+    let retry_path = format!("/@{name}");
     view! {
         <Title text=format!("{heading} · Vink") />
         <Meta name="robots" content="noindex" />
-        <section id="profile-unavailable" class="vk-author-public vk-profile-unavailable"
+        <section id="profile-unavailable" class="vk-state-page"
             aria-labelledby="author-profile-heading">
-            <h1 id="author-profile-heading" tabindex="-1">{heading}</h1>
-            <p>{detail}</p>
-            {if code == 503 {
-                view! {
-                    <RetryRead id="profile-retry" path=format!("/@{name}") cursor
-                        on_retry=Callback::new(move |()| retry()) />
-                }.into_any()
-            } else {
-                view! {
-                    <UiLink variant=vink_ui::LinkVariant::Standalone attr:id="profile-unavailable-explore"
-                        href="/">"Về Khám phá"</UiLink>
-                }.into_any()
-            }}
+            <EmptyState heading=vink_ui::HeadingLevel::H1 title=heading
+                title_id="author-profile-heading" message=detail>
+                {if code == 503 {
+                    view! {
+                        <RetryRead id="profile-retry" path=retry_path cursor
+                            on_retry=Callback::new(move |()| retry()) />
+                    }.into_any()
+                } else {
+                    view! {
+                        <UiLink variant=vink_ui::LinkVariant::Standalone attr:id="profile-unavailable-explore"
+                            href="/">"Về Khám phá"</UiLink>
+                    }.into_any()
+                }}
+            </EmptyState>
         </section>
     }
     .into_any()
@@ -395,6 +397,21 @@ mod tests {
         html.replace("<!---->", "").replace("<!>", "")
     }
 
+    fn find_true_empty_region(html: &str) -> Option<usize> {
+        let class_attr = "class=\"";
+        html.match_indices(class_attr).find_map(|(offset, _)| {
+            let classes = html[offset + class_attr.len()..].split_once('"')?.0;
+            let has_classes = ["vk-empty-state--region", "vk-author-works-empty"]
+                .iter()
+                .all(|class| {
+                    classes
+                        .split_ascii_whitespace()
+                        .any(|token| token == *class)
+                });
+            has_classes.then_some(offset)
+        })
+    }
+
     fn region(
         publications: Option<ProfileWorks>,
         has_public_works: bool,
@@ -480,9 +497,7 @@ mod tests {
         let heading = out
             .find("id=\"author-works-heading\"")
             .expect("works heading");
-        let state = out
-            .find("vk-empty-state--region vk-author-works-empty")
-            .expect("region state");
+        let state = find_true_empty_region(&out).expect("region state");
         let art = out.find(ART).expect("artwork");
         let message = out.find(NO_PUBLIC_WORKS).expect("message");
         assert!(
@@ -509,10 +524,7 @@ mod tests {
             region(page(vec![], None), false, false),
             region(None, false, false),
         ] {
-            assert!(
-                out.contains("vk-empty-state--region vk-author-works-empty"),
-                "{out}"
-            );
+            assert!(find_true_empty_region(&out).is_some(), "{out}");
             assert!(out.contains(ART) && out.contains(NO_PUBLIC_WORKS), "{out}");
             assert!(
                 !out.contains("<a") && !out.contains("vk-ui-button") && !out.contains("role="),

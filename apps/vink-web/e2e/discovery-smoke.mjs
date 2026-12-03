@@ -262,32 +262,40 @@ export async function discoveryReading(page, { args, check, textContrast }) {
         header.radius === (wide ? '16px' : '14px'),
         '#404 header: page title left, search and logo in header, filter trailing the modes above results ' + [theme,width,JSON.stringify(header)].join('/'));
     }
-    if ([320,390].includes(width) && [100,150].includes(scale)) {
+    if ([320,390].includes(width)) {
       const mobile = await page.eval(`(() => {
-        const h1=document.querySelector('#explore-heading h1').getBoundingClientRect();
-        const items=['#open-public-search','#discovery-tools .vk-brand'].map(s=>document.querySelector(s).getBoundingClientRect());
-        const first=document.querySelector('.vk-public-row__title').getBoundingClientRect();
-        const mid=r=>(r.top+r.bottom)/2;
-        return {hidden: h1.width<=1,
-          visible: items.every(r=>r.width>0 && r.left>=0 && r.right<=innerWidth),
-          oneRow: items.every(r=>Math.abs(mid(r)-mid(items[0]))<=2),
+        const heading = document.querySelector('#explore-heading');
+        const bounds = heading.getBoundingClientRect();
+        const style = getComputedStyle(heading);
+        const items = ['#open-public-search', '#discovery-tools .vk-brand']
+          .map(selector => document.querySelector(selector).getBoundingClientRect());
+        const first = document.querySelector('.vk-public-row__title').getBoundingClientRect();
+        const mid = rect => (rect.top + rect.bottom) / 2;
+        return {
+          clippedHeading: bounds.width <= 1 && bounds.height <= 1
+            && style.overflow === 'hidden' && style.clipPath === 'inset(50%)',
+          visible: items.every(rect => rect.width > 0 && rect.left >= 0 && rect.right <= innerWidth),
+          oneRow: items.every(rect => Math.abs(mid(rect) - mid(items[0])) <= 2),
           firstTop: first.top + scrollY,
-          usable: innerHeight - (document.querySelector('#bottom-navigation')?.getBoundingClientRect().height ?? 0)};
+          usable: innerHeight - (document.querySelector('#bottom-navigation')?.getBoundingClientRect().height ?? 0),
+        };
       })()`);
-      check(mobile.visible && mobile.oneRow && (scale !== 150 || mobile.firstTop < mobile.usable && (width !== 320 || mobile.hidden)),
-        '#427 AC-01 mobile ' + scale + '%: logo and both buttons stay on one row (and at 320px / 150% H1 is visually hidden with first work above bottom bar) ' + [theme,width,JSON.stringify(mobile)].join('/'));
-    }
-    if ([320,390].includes(width) && scale === 200) {
-      const narrow = await page.eval(`(() => {
-        const top=document.querySelector('.vk-explore__top').getBoundingClientRect();
-        const h1=document.querySelector('#explore-heading h1').getBoundingClientRect();
-        const items=['#open-public-search','#discovery-tools .vk-brand'].map(s=>document.querySelector(s).getBoundingClientRect());
-        const first=document.querySelector('.vk-public-row__title').getBoundingClientRect();
-        return {hidden: h1.width<=1, oneRow: items.every(r=>Math.abs(r.top+r.height/2-(items[0].top+items[0].height/2))<=2),
-          firstTop: first.top + scrollY, usable: innerHeight - (document.querySelector('#bottom-navigation')?.getBoundingClientRect().height ?? 0), top: top.height};
-      })()`);
-      check(narrow.firstTop < narrow.usable && (width !== 320 || narrow.hidden && narrow.oneRow),
-        '#404/#427 stress 200% (dom-override-geometry-only): first work starts above the bottom bar, and at 320px the title is visually hidden with the icons and logo on one row ' + [theme,width,JSON.stringify(narrow)].join('/'));
+      const label = [theme,width,scale].join('/');
+      if (scale <= 150 || width === 320) {
+        check(mobile.visible && mobile.oneRow,
+          '#427 search and logo are visible on the same row ' + label + '/' + JSON.stringify(mobile));
+      }
+      if (scale > 100) {
+        check(mobile.firstTop < mobile.usable,
+          '#404/#427 first work starts above the bottom bar ' + label + '/' + JSON.stringify(mobile));
+        if (width === 320) {
+          await page.send('Accessibility.enable');
+          const {present, ax} = await collectElementAccessibility(page, '#explore-heading h1');
+          check(mobile.clippedHeading && present && !ax.ignored && ax.role === 'heading' && ax.name === 'Khám phá',
+            '#404/#427 at 320px the heading is visually clipped and remains in Chrome AX ' + label + '/' +
+            JSON.stringify({mobile, ax}));
+        }
+      }
     }
     if ([320,390,834,1440].includes(width)) {
       check(await page.eval(`(() => {
@@ -321,10 +329,13 @@ export async function discoveryReading(page, { args, check, textContrast }) {
       const row = document.querySelector('.vk-public-row').getBoundingClientRect();
       const indicator = getComputedStyle(current[0], '::after');
       const near = (left, right) => Math.abs(left - right) <= 1;
-      const intrinsic = links.every((link, index) => {
+      const labels = links.map(link => {
         const range = document.createRange();
         range.selectNodeContents(link);
-        const text = range.getBoundingClientRect();
+        return range.getBoundingClientRect();
+      });
+      const intrinsic = links.every((link, index) => {
+        const text = labels[index];
         const style = getComputedStyle(link);
         const expected = text.width + parseFloat(style.paddingInlineStart) + parseFloat(style.paddingInlineEnd);
         return near(boxes[index].width, Math.max(parseFloat(style.minInlineSize), expected))
@@ -342,7 +353,9 @@ export async function discoveryReading(page, { args, check, textContrast }) {
         ids: links.map(link => link.id),
         intrinsic,
         packed,
-        aligned: near(boxes[0].left, owner.left) && near(boxes[0].left, row.left),
+        aligned: near(labels[0].left, owner.left) && near(labels[0].left, row.left),
+        targetsWithinViewport: boxes.every(box => box.left >= 0 && box.right <= innerWidth),
+        leftEdges: { firstTab: boxes[0].left, firstTabLabel: labels[0].left, exploreHeader: owner.left, firstPublicWorkRow: row.left },
         endSpace: owner.right - Math.max(...boxes.map(box => box.right)),
         height: Math.min(...boxes.map(box => box.height)),
         indicator: indicator.height === '3px' && parseFloat(indicator.insetInlineStart) > 0
@@ -351,8 +364,9 @@ export async function discoveryReading(page, { args, check, textContrast }) {
       };
     })()`);
     check(JSON.stringify(modes.ids) === JSON.stringify(expectedModeIds) && modes.current.join() === 'explore-mode-works'
-      && modes.intrinsic && modes.packed && modes.aligned && modes.endSpace >= -1 && modes.height >= 48 && modes.indicator && modes.icons === 0,
-      '#566 left-aligned intrinsic tabs with a local 3px underline ' + [theme,width,scale,JSON.stringify(modes)].join('/'));
+      && modes.intrinsic && modes.packed && modes.aligned && modes.targetsWithinViewport
+      && modes.endSpace >= -1 && modes.height >= 48 && modes.indicator && modes.icons === 0,
+      '#566 first label aligns with the Explore column and intrinsic tabs keep a local 3px underline ' + [theme,width,scale,JSON.stringify(modes)].join('/'));
     if (theme === 'light' && ([320,390,1440].includes(width) && [100,150].includes(scale) ||
         [320,390].includes(width) && scale === 200)) {
       await checkExploreModesTabAndAx(page, {check, label: `${width}px/${scale}%`});

@@ -623,13 +623,13 @@ export async function authorProfiles(page, other, {base, openPage, check, holdAn
   try {
     await guest.reload();
     await guest.waitFor(`${q('#author-profile-heading')}?.textContent==='Chưa tải được hồ sơ' &&
-      ${q('.vk-author-public button')}`, 'unavailable public profile offers retry');
+      ${q('#profile-retry')}`, 'unavailable public profile offers retry');
     await guest.capture('author-public-retry', {scenario:'real read gate unavailable', textScale:100});
   } finally {
     check(authorFixtureSql('UPDATE author_handle_rollout SET ready=true WHERE singleton AND NOT ready RETURNING 1;') === '1',
       'reopened the scratch profile read gate');
   }
-  await guest.click('.vk-author-public button');
+  await guest.click('#profile-retry');
   await guest.waitFor(`${q('#author-profile-heading')}?.textContent===${JSON.stringify(SAME_NAME)} &&
     ${q(selector('profile-work-' + ids.a))} && !${q('.vk-author-bio')}`, 'retry loads the current profile and works');
   check(await remoteRefresh.held()===200,'a real own-profile refresh is held after privacy changed');

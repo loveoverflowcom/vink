@@ -1,5 +1,6 @@
 // HANDLE-03/04. One real account, two owner tabs and an isolated guest in Chrome.
 import { authorFixtureSql } from './author-fixtures.mjs';
+import { profileUnavailablePlacement } from './author-follow-smoke.mjs';
 import { fabricate, fill, openAccount } from './auth-smoke.mjs';
 
 const field = '#author-handle';
@@ -362,6 +363,7 @@ export async function authorHandles(page, { base, openPage, check, holdAnswer, t
       (method !== 'GET' || (html.includes('Hồ sơ không còn trên Vink') && !html.includes('rel="canonical"'))),
       `${method} on a retired alias omits old byline links, canonical and handles`);
   }
+  await profileUnavailablePlacement(guest, check, `${base}/@${initial}`, '#profile-unavailable-explore');
   await guest.send('Emulation.setScriptExecutionDisabled', {value:true});
   try {
     await guest.goto(`${base}/@${initial}`);

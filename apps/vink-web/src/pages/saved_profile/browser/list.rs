@@ -546,15 +546,18 @@ fn Row(list: ListOwner, work: String) -> impl IntoView {
                                             }
                                         }>{title}</a>
                                 </h3>
-                                <p class="vk-public-row__eyebrow -order-1 m-0">
-                                    {form.map(|form| view! { <span class="vk-public-row__tag">{form}" · "</span> })}
-                                    "Đã lưu " <vink_patterns::Timestamp instant=saved_at />
-                                </p>
                                 <p class="vk-public-row__byline vk-saved-byline m-0">
                                     <vink_ui::Avatar name=initials.unwrap_or_default() image=Signal::stored(image) size=vink_ui::AvatarSize::Small decorative=true />
                                     <span class="vk-saved-byline__text">
                                         <span>{byline}</span>
                                         {handle.map(|handle| view! { <span class="vk-saved-byline__handle">{handle}</span> })}
+                                    </span>
+                                </p>
+                                <p class="vk-saved-row__meta">
+                                    {form.map(|form| view! { <span>{form}</span> })}
+                                    <span class="vk-saved-row__event">
+                                        <span class="vk-saved-row__event-label">"Đã lưu"</span>
+                                        <vink_patterns::Timestamp instant=saved_at class="vk-feed-date" context="Đã lưu" />
                                     </span>
                                 </p>
                             }.into_any()

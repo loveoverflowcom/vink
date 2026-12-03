@@ -649,15 +649,31 @@ fn review_content(
             .into_iter()
             .flat_map(|group| {
                 let revision = group.revision;
-                group.entries.into_iter().map(move |entry| (revision, entry))
+                group
+                    .entries
+                    .into_iter()
+                    .map(move |entry| (revision, entry))
             })
             .map(|(revision, entry)| {
-                history_entry(&data, revision, entry, actions, main_appeal.map(|a| a.id.as_str()))
+                history_entry(
+                    &data,
+                    revision,
+                    entry,
+                    actions,
+                    main_appeal.map(|a| a.id.as_str()),
+                )
             })
             .collect_view();
         view! { <ol class="vk-review-history__entries">{rows}</ol> }.into_any()
     });
-    revision_review(&data, index, main_decision, actions, exact.is_some(), history)
+    revision_review(
+        &data,
+        index,
+        main_decision,
+        actions,
+        exact.is_some(),
+        history,
+    )
 }
 
 /// Pure projection: selection is a revision and optional exact decision version. A captured
@@ -904,8 +920,7 @@ fn author_message<'a>(
     message
         .or(alias.filter(|text| Some(*text) != code))
         .filter(|text| !text.trim().is_empty())
-        .or((status == crate::contract::publication::Decision::Rejected)
-            .then_some(NO_MESSAGE))
+        .or((status == crate::contract::publication::Decision::Rejected).then_some(NO_MESSAGE))
 }
 
 /// Result links resolve through the exact work/revision/resulting-decision binding. The
@@ -999,9 +1014,11 @@ fn revision_review(
     )
     .map(str::to_owned);
     let title = draft_list::display_title(&revision.title);
-    let public_note = data.state.pointer.as_ref().map_or(
-        "Chưa công khai".to_owned(),
-        |pointer| {
+    let public_note = data
+        .state
+        .pointer
+        .as_ref()
+        .map_or("Chưa công khai".to_owned(), |pointer| {
             if pointer.revision_id == revision.revision_id {
                 "Đang công khai".to_owned()
             } else {
@@ -1013,17 +1030,17 @@ fn revision_review(
                         format!("Bản {} đang công khai", other + 1)
                     })
             }
-        },
-    );
+        });
     let appeal = appeal_for_decision(data, &revision.revision_id, version, true);
     let resolution = is_appeal_resolution(appeal, version);
     let label = verdict_label(status, appeal, version);
     // The conclusion of a review replaces the original message; no reason stays a quiet fact.
-    let (message_prefix, message) = match (resolution, appeal.and_then(|a| a.resolution_reason.clone())) {
-        (true, Some(conclusion)) => ("Lý do kết luận: ", Some(conclusion)),
-        (true, None) => ("Lời nhắn kiểm duyệt: ", None),
-        (false, _) => ("Lời nhắn kiểm duyệt: ", reason),
-    };
+    let (message_prefix, message) =
+        match (resolution, appeal.and_then(|a| a.resolution_reason.clone())) {
+            (true, Some(conclusion)) => ("Lý do kết luận: ", Some(conclusion)),
+            (true, None) => ("Lời nhắn kiểm duyệt: ", None),
+            (false, _) => ("Lời nhắn kiểm duyệt: ", reason),
+        };
     let muted = message.as_deref() == Some(NO_MESSAGE);
     let appeal_target = version.map(|version| (revision.revision_id.clone(), version));
     let can_submit = can_file_appeal(revision, decision, appeal);
@@ -1061,7 +1078,8 @@ fn revision_review(
             {historical.then(|| view! { " · " <span class="vk-review__old">"Quyết định cũ"</span> })}
         </p>
     };
-    let history_button = move || has_history.then(|| view! {
+    let history_button = move || {
+        has_history.then(|| view! {
         <Show when=move || !composing_main.get()>
             <Button id="desk-review-history-toggle" variant=ButtonVariant::Tonal leading=IconName::History
                 expanded=Signal::derive(move || actions.history_open.get())
@@ -1069,11 +1087,14 @@ fn revision_review(
                 "Lịch sử"<span class="vk-review__chevron" aria-hidden="true"><vink_ui::Icon name=IconName::ExpandMore /></span>
             </Button>
         </Show>
-    });
-    let appeal_buttons = move |start: ButtonVariant| view! {
-        <Show when=can_start>
-            {appeal_target.get_value().map(|target| view! { <AppealButtons target actions start /> })}
-        </Show>
+    })
+    };
+    let appeal_buttons = move |start: ButtonVariant| {
+        view! {
+            <Show when=can_start>
+                {appeal_target.get_value().map(|target| view! { <AppealButtons target actions start /> })}
+            </Show>
+        }
     };
     view! {
         <article class="vk-review" data-exact=exact.then_some("true")>
@@ -1187,7 +1208,11 @@ fn AppealField(target: AppealTarget, actions: AppealActions) -> impl IntoView {
 
 /// One step opens the field; Gửi files the request. Hủy keeps the typed reason for this detail.
 #[component]
-fn AppealButtons(target: AppealTarget, actions: AppealActions, start: ButtonVariant) -> impl IntoView {
+fn AppealButtons(
+    target: AppealTarget,
+    actions: AppealActions,
+    start: ButtonVariant,
+) -> impl IntoView {
     let [start_id, field, cancel_id, send_id] = appeal_ids(&target);
     let ids = StoredValue::new((start_id, field, cancel_id, send_id));
     let target = StoredValue::new(target);
@@ -1443,7 +1468,10 @@ mod tests {
         let mut appeal = data.appeals[0].clone();
         appeal.resulting_decision_version = Some(3);
         appeal.state = "upheld".into();
-        assert_eq!(verdict_label(Rejected, Some(&appeal), Some(3)), "Giữ nguyên");
+        assert_eq!(
+            verdict_label(Rejected, Some(&appeal), Some(3)),
+            "Giữ nguyên"
+        );
         // The original decision of an upheld appeal keeps its own outcome.
         assert_eq!(
             verdict_label(Rejected, Some(&appeal), Some(appeal.decision_version)),

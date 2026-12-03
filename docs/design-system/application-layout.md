@@ -81,10 +81,12 @@ Tham chiếu là hướng bố cục đã chọn trong #521. LayoutSpec R4.3 gi�
 
 - H1 Khám phá, nút tìm và logo V-pen dùng chung. Thanh chế độ có Tất cả, Đang theo
   dõi khi feed bật và Session xác nhận scope đủ quyền, và Xếp hạng tác giả khi cờ
-  Reputation bật. Các link căn trái, mục hiện hành dùng `aria-current` và gạch chân
-  3 CSS px. Link rộng theo nhãn, cao tối thiểu 48 CSS px và xuống hàng khi thiếu chỗ.
-- Dock mở dưới thanh chế độ, với phạm vi Tất cả / Tác phẩm / Tác giả. Điều hướng,
-  tải theo scope và trạng thái của từng nguồn theo [LayoutSpec R1](../domains/discovery/search-reputation-r1.md).
+  Reputation bật. Nhãn đầu tiên căn theo mép đầu của cột header và danh sách. Vùng bấm
+  vẫn giữ đệm bên trong viewport. Mục hiện hành dùng `aria-current` và gạch chân 3 CSS px.
+  Link rộng theo nhãn, cao tối thiểu 48 CSS px và xuống hàng khi thiếu chỗ.
+- Khi mở tìm (#717), dock thay header, logo và thanh chế độ duyệt. Dock có bộ chọn
+  phạm vi riêng Tất cả / Tác phẩm / Tác giả. Điều hướng, tải theo scope và trạng thái
+  của từng nguồn theo [LayoutSpec Search và Xếp hạng](../domains/discovery/search-reputation-r1.md).
 - **URL trực tiếp Đang theo dõi (#704, thay guard của #566/#621).** Khám phá là công khai.
   `/?mode=following`, kể cả có anchor `#work-…`, chỉ mở chế độ cho thành viên đã xác nhận khi feed
   bật. Khi phiên chưa xác nhận (SSR, no-JS, lần kiểm đầu hoặc chưa kiểm được), trang hiện Tất cả công

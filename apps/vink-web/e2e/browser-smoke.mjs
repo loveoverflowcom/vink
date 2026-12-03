@@ -6446,31 +6446,38 @@ async function discussionReadingAndWrites(page) {
   check(await page.eval(`!document.querySelector('#root-composer') && !document.querySelector('#root-composer-send') && document.querySelector('#comments-mode [role=status]')?.textContent.includes('Bạn đã tắt nhận xét.') && !!document.querySelector('[data-own-comment="${commentId}"]') && !document.querySelector('[id^=reply-to-]') && !document.querySelector('#comments-mode')?.textContent.includes('Nhận xét cũ vẫn hiển thị')`), 'closing removes composer and reply actions while retaining the notice and readable own projection');
   // #808 A: heading row, one quiet policy line, one recovery card, the receipt beside it and
   // two sibling sections. The unsent text is read apart from the submitted own snapshot.
-  check(await page.eval(`(() => {
+  const closedHierarchy = await page.eval(`(() => {
     const region = document.getElementById('feedback-region');
     const heading = document.getElementById('feedback-heading').getBoundingClientRect();
-    const toggle = document.getElementById('discussion-mode-toggle').getBoundingClientRect();
+    const button = document.getElementById('discussion-mode-toggle');
+    const toggle = button.getBoundingClientRect();
     const mode = document.getElementById('comments-mode');
     const card = region.querySelector('.vk-discussion-draft-recovery');
     const text = card?.querySelector('.vk-discussion-draft-text');
     const slot = region.querySelector('.vk-discussion-composer > .vk-discussion-delivery-slot');
     const receipt = slot?.querySelector('.vk-discussion-delivery');
     const own = document.querySelector('[data-own-comment="${commentId}"] .vk-discussion-own-body');
-    const toggleStyle = getComputedStyle(document.getElementById('discussion-mode-toggle'));
-    return toggle.top < heading.bottom && toggle.bottom > heading.top
-      && toggle.height === 40 && toggleStyle.borderTopLeftRadius === '20px'
-      && getComputedStyle(mode).backgroundColor === 'rgba(0, 0, 0, 0)'
-      && !!mode.querySelector('.vk-discussion-mode__status .vk-ui-icon')
-      && card?.querySelector('.vk-discussion-draft-recovery__title')?.textContent.trim() === 'Nháp chưa gửi'
-      && text?.textContent === ${JSON.stringify(closingDraft)} && text !== own && own?.textContent.trim() !== text.textContent.trim()
-      && !!card.querySelector('.vk-discussion-closed-actions button')
-      && slot?.querySelector('.vk-discussion-delivery__context')?.textContent === 'Lần gửi trước'
-      && receipt?.dataset.layout === 'chip' && receipt.dataset.tone === 'waiting'
-      && receipt.querySelector('[data-testid=discussion-receipt]')?.textContent === 'Chờ duyệt · Chưa công khai'
-      && document.querySelector('#own-comments .vk-discussion-own-head__note')?.textContent.includes('Chỉ bạn thấy trước khi được duyệt.')
-      && !!document.getElementById('public-comments-heading')
-      && document.getElementById('own-comments').compareDocumentPosition(document.getElementById('public-comments-heading')) & Node.DOCUMENT_POSITION_FOLLOWING;
-  })()`), '#808 closed hierarchy: pill in the heading row, line status, recovery card, labelled receipt, sibling Bạn đã gửi / Công khai');
+    const publicHeading = document.getElementById('public-comments-heading');
+    const ownRegion = document.getElementById('own-comments');
+    return {
+      headingRow: toggle.top < heading.bottom && toggle.bottom > heading.top,
+      compactPill: toggle.height === 40 && getComputedStyle(button).borderTopLeftRadius === '20px',
+      quietPolicy: getComputedStyle(mode).backgroundColor === 'rgba(0, 0, 0, 0)'
+        && !!mode.querySelector('.vk-discussion-mode__status .vk-ui-icon'),
+      recoveryCard: card?.querySelector('.vk-discussion-draft-recovery__title')?.textContent.trim() === 'Nháp chưa gửi'
+        && !!card.querySelector('.vk-discussion-closed-actions button'),
+      unsentDraft: text?.textContent === ${JSON.stringify(closingDraft)}
+        && text !== own && own?.textContent.trim() !== text.textContent.trim(),
+      receiptContext: slot?.querySelector('.vk-discussion-delivery__context')?.textContent === 'Lần gửi trước',
+      pendingReceipt: receipt?.dataset.layout === 'chip' && receipt.dataset.tone === 'waiting'
+        && receipt.querySelector('[data-testid=discussion-receipt]')?.textContent === 'Chờ duyệt · Chưa công khai',
+      privateSection: ownRegion?.querySelector('.vk-discussion-own-head__note')?.textContent.includes('Chỉ bạn thấy trước khi được duyệt.') ?? false,
+      publicSectionFollows: !!publicHeading && !!ownRegion
+        && !!(ownRegion.compareDocumentPosition(publicHeading) & Node.DOCUMENT_POSITION_FOLLOWING),
+    };
+  })()`);
+  check(Object.values(closedHierarchy).every(Boolean),
+    '#808 closed hierarchy: heading, policy, draft, receipt and private/public sections ' + JSON.stringify(closedHierarchy));
   await page.eval(`[...document.querySelectorAll('.vk-discussion-closed-actions button')].find(b=>b.textContent.includes('Sao chép nháp'))?.click()`);
   await page.waitFor(`document.querySelector('.vk-discussion-closed-actions [data-copied="true"]')?.textContent.includes('Đã sao chép nháp')`, 'closed draft copy confirmation');
   check(await page.eval('navigator.clipboard.readText()') === closingDraft, 'closed draft copy writes exact draft text to real clipboard');
