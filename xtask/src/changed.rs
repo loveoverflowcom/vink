@@ -201,8 +201,8 @@ fn describe_check(command: &str) -> Result<(Cost, String, Prerequisites), String
         T::Static(crate::verify::StaticScope::Api | crate::verify::StaticScope::All) => Cost::Unit,
         T::Static(_) => Cost::Static,
         T::Check(_, _) | T::Admin => Cost::Compile,
-        T::Unit(_) => Cost::Unit,
-        T::Postgres(_) => Cost::Postgres,
+        T::Unit(_) | T::ApiVerify(crate::api_verify::ApiVerifyScope::Contract(_)) => Cost::Unit,
+        T::Postgres(_) | T::ApiVerify(_) => Cost::Postgres,
         _ => Cost::Browser,
     };
     let mut needs = vec![format!("tools {:?}", plan.tools)];
@@ -569,6 +569,7 @@ pub fn render(plan: &ChangedPlan, elapsed: Duration, executing: bool) -> String 
     }
     for (lane, prefix) in [
         ("verify static", "verify static"),
+        ("verify api", "verify api"),
         ("verify check", "verify check"),
         ("verify unit", "verify unit"),
         ("verify postgres", "verify postgres"),

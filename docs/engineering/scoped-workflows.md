@@ -15,6 +15,7 @@ Tất cả ví dụ chạy ở repo root. Dùng `cargo xtask --help` để xem c
 | Việc | Lệnh | Prerequisite ngoài Rust | Tiến trình / dữ liệu |
 | --- | --- | --- | --- |
 | Static tài liệu hoặc token | `cargo xtask verify static docs` / `cargo xtask verify static tokens` | — | Chỉ checker nội bộ tương ứng |
+| Kiểm API không cần trình duyệt | `cargo xtask verify api --plan [--json]` / `contract [--domain D]` / `pg --domain D` / `live --scenario S` | `VINK_TEST_DATABASE_URL` cho `pg`/`live`, thêm `psql` 15+ cho `live` | Hợp đồng provider/consumer, PostgreSQL theo miền, hoặc binary API-only thật; không build WASM/Chrome |
 | Compile một package/target | `cargo xtask verify check app --target api` | WASM target chỉ cho `hydrate` hoặc `csr` | Cargo check, không link binary package hay chạy test |
 | PostgreSQL một owner | `cargo xtask verify postgres store --filter fresh_database` | Cluster test qua `VINK_TEST_DATABASE_URL` | Một test target, lock scratch, fixture thật |
 | PostgreSQL lifecycle | `cargo xtask verify postgres lifecycle` | Cluster test, `psql` 15+, `pg_dump`/`pg_restore` | Binary App/Identity/Notifications, config rejection, provision, role fences, backup/restore/recovery |
@@ -25,6 +26,7 @@ Tất cả ví dụ chạy ở repo root. Dùng `cargo xtask --help` để xem c
 | Build API | `cargo xtask build api` | Không tool frontend | Chỉ binary `vink-app` |
 | API công khai | `cargo xtask dev api` | App DB đã migrate, role runtime | App với health + API, ẩn danh |
 | API với đăng nhập thật | `cargo xtask dev api --auth identity` | App/Identity DB đã migrate, runtime roles | Identity native + App; local mail outbox, không gửi ra ngoài |
+| API + Staff scratch (`curl`) | `cargo xtask dev api --auth identity --staff [--scratch] [--seed]` | DB scratch loopback (hoặc `VINK_TEST_DATABASE_URL` + `psql` với `--scratch`) | Identity native + `vink-app serve-api` + `VINK_STAFF_ORIGIN` loopback; fail-closed ngoài loopback/scratch; đọc OTP bằng `cargo xtask api-otp` |
 | Worker | `cargo xtask dev worker` | App DB đã migrate, runtime role | Chỉ `vink-worker`; outbox/retention, evaluation chạy mock `approve` mặc định (#536), `VINK_EVALUATOR=manual` để chuyển người duyệt |
 | Identity riêng | `cargo xtask dev identity` | Identity DB đã migrate, runtime role | Chỉ Identity native/socket/local outbox |
 | Web thử tay | `cargo xtask dev web --auth identity` | App/Identity DB, wasm target/bindgen, Node/npm | App SSR + assets và Identity; không Chrome E2E |
@@ -63,6 +65,19 @@ với App, Identity native, worker và PostgreSQL scratch riêng của lane.
   Một số integration test còn yêu cầu Cargo build binary cùng package. Lượt `lifecycle`
   cần binary ba service hiện hữu để kiểm config, provision, migration/role và backup/recovery
   mà không chạy bốn test target. `verify postgres` không selector chạy cả bốn owner rồi lifecycle.
+- `verify api [--plan [--json]]`, `verify api contract [--domain <d>] [--filter NAME]`,
+  `verify api pg --domain <d> [--filter NAME]`, `verify api live --scenario <s|all>` kiểm API
+  không build WASM và không chạy Chrome. Miền hợp lệ: `all`, `auth`, `staff`, `publication`,
+  `moderation`, `discussion`, `drafts`, `endorsement`, `discovery`, `notifications`, `collections`,
+  `social`. Kịch bản live: `identity-rpc`, `staff-session`, `password-cutover`,
+  `notifications-gateway`, `all` (tái dùng harness hai/nhiều binary thật với `vink-app serve-api`
+  không SSR). Mọi lớp `contract`/`pg` đi qua `require_runnable` (từ chối 0 test khớp) và in bảng
+  trạng thái `PASS`/`FAIL`/`NOT_RUN`/`UNSUPPORTED`.
+- `dev api --auth identity --staff [--scratch]` chỉ chạy trên loopback + DB scratch xác nhận
+  (từ chối fail-closed nếu host không phải loopback, `VINK_STAFF_ORIGIN` trùng host hoặc ngoài
+  loopback, hoặc DB không thuộc namespace scratch). `cargo xtask api-otp` đọc mã OTP từ
+  local outbox theo `--handle`, `--header-file` hoặc `--latest`; mặc định redact OTP/handle khi in
+  log (`--raw` chỉ dùng khi gán biến shell). Xem [kịch bản curl](../api/curl-examples.md).
 
 `--filter` chọn substring libtest. Xtask liệt kê test khớp và test ignored trước khi
 chạy để chặn trường hợp zero match hoặc chỉ khớp test opt-in. PostgreSQL được probe
@@ -125,7 +140,7 @@ Registry kết hợp các dữ kiện đọc từ checkout ([graph.rs](../../xta
 Docs chọn `verify static docs`. Lane này đọc metadata skill, đối chiếu symlink Claude với thư mục canonical, kiểm đích link Markdown và anchor của heading hoặc thẻ neo trong tài liệu. Registry kiểm revision, hash, tham chiếu và drift của bản đọc. CSS chọn token/repo guard, toàn bộ Web và standalone. Editor
 chọn các scenario có editor. Domain App chọn unit, `discussion` hoặc Kani nếu bị replay hay compile.
 HTTP chọn biến thể `api` và `verify postgres app`. Migration chọn PostgreSQL của owner và `lifecycle`.
-Contract chọn test producer và consumer. `Cargo.lock`, toolchain, `.cargo/`, `.gitignore`, runner
+Contract chọn `verify static api`, `verify api contract` cùng test producer và consumer; thay đổi dưới `docs/api/**` chọn `verify static docs` và `verify static api` mà không fallback sang `BROAD`. `Cargo.lock`, toolchain, `.cargo/`, `.gitignore`, runner
 xtask dùng chung hoặc tệp không có rule mở rộng sang mọi lane CI cùng các opt-in Web. Consumer
 không chọn được ghi kèm điều kiện cần thêm. `verify quick` thay các selector nó đã chạy.
 `verify postgres` thay các owner PostgreSQL.

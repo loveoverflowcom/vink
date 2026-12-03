@@ -1,12 +1,19 @@
 //! Parse and reject incompatible selections before any executor is entered.
+use crate::api_verify::{ApiDomain, ApiLiveScenario, ApiVerifyScope};
 use crate::plan::*;
 use crate::verify::{PostgresScope, StaticScope};
 pub const HELP: &str = "Scoped workflows (PostgreSQL is attached, never started):
   build api|spa|web|worker|identity|preview|admin [--release] [--plan]
-  dev api|web [--auth none|identity|fixture] [--migrate] [--seed] [--plan]
+  dev api [--auth none|identity|fixture] [--staff] [--scratch] [--migrate] [--seed] [--plan]
+  dev web [--auth none|identity|fixture] [--migrate] [--seed] [--plan]
   dev worker|identity [--migrate] [--plan]
   dev preview [--plan]                 Leptos UI preview, no business services
+  api-otp [--outbox DIR] (--handle H | --header-file F [--cookie-name N] | --latest) [--wait S] [--raw]
   verify static [docs|api|tokens|assets|visual|perf|fmt|repo|all] [--plan]
+  verify api [--plan [--json]]         headless API verification plan/lane (no WASM, no Chrome)
+  verify api contract [--domain D] [--filter NAME] [--plan [--json]]
+  verify api pg [--domain D] [--filter NAME] [--plan [--json]]
+  verify api live [--scenario S|all] [--plan [--json]]
   verify check OWNER [--target lib|bins|all-targets|api|ssr|hydrate|csr] [--plan]
   verify unit OWNER [--test TARGET] [--filter NAME] [--plan]
   verify postgres [store|app|identity|notifications|lifecycle] [--filter NAME] [--plan]
@@ -17,6 +24,9 @@ pub const HELP: &str = "Scoped workflows (PostgreSQL is attached, never started)
 
 Rust owners: app, identity, store, xtask, web, notifications, ui, patterns, intl, expressions, markdown,
   preview, web-auth, admin, work-views (alias: work-view-policy). verify unit --test runs one integration target (not postgres).
+API domains: all, auth, staff, publication, moderation, discussion, drafts, endorsement, discovery,
+  notifications, collections, social.
+API live scenarios: all, identity-rpc, staff-session, password-cutover, notifications-gateway.
 PostgreSQL without a selector runs the full lane. --filter applies to owner tests only.
 Web scenarios: main (alias), editor-first-draft, editor-chrome, editor, editor-format,
   desk, appearance, reader, discussion, storage, discovery, restart, endorsement, review,
@@ -31,6 +41,8 @@ Diff-aware selection (docs/engineering/scoped-workflows.md#lập-kế-hoạch-th
   the same plan runs, stopping when inputs drift. Exit 0 only when every selected check passed.
 Auth defaults to none, independent of .env. fixture requires explicit VINK_DEV_PRINCIPAL.
 identity uses native credentials and local mail outbox; no fixture fallback or external mail.
+--staff on dev api requires --auth identity and fails closed outside loopback + scratch DBs.
+--scratch on dev api --auth identity provisions disposable loopback scratch DBs from VINK_TEST_DATABASE_URL.
 Dev defaults to prepared databases: --migrate explicitly migrates selected owners;
 --seed explicitly loads App sample data. Ctrl-C stops owned children and keeps logs.
 Legacy build/dev/doctor and db commands remain available with their original scope.
@@ -38,6 +50,7 @@ Legacy build/dev/doctor and db commands remain available with their original sco
 pub struct Invocation {
     pub plan: Plan,
     pub inspect: bool,
+    pub json: bool,
     pub doctor: bool,
 }
 /// None delegates only known legacy forms to their original dispatcher.
@@ -47,9 +60,23 @@ pub fn parse(args: &[&str]) -> Result<Option<Invocation>, String> {
         _ => (false, args),
     };
     let mut args = args.to_vec();
-    let inspect = args.last() == Some(&"--plan");
-    if inspect {
-        args.pop();
+    let mut inspect = false;
+    let mut json = false;
+    loop {
+        match args.last().copied() {
+            Some("--plan") if !inspect => {
+                inspect = true;
+                args.pop();
+            }
+            Some("--json") if !json => {
+                json = true;
+                args.pop();
+            }
+            _ => break,
+        }
+    }
+    if json && !inspect {
+        return Err("--json requires --plan".into());
     }
     if doctor && inspect {
         return Err("doctor and --plan are separate operations".into());
@@ -67,6 +94,8 @@ pub fn parse(args: &[&str]) -> Result<Option<Invocation>, String> {
         operation: Operation::Build,
         target: Target::Api,
         auth: Auth::None,
+        staff: false,
+        scratch: false,
         release: false,
         migrate: false,
         seed: false,
@@ -93,6 +122,25 @@ pub fn parse(args: &[&str]) -> Result<Option<Invocation>, String> {
                 "admin" if r.operation == Operation::Build => Target::Admin,
                 _ => return Err(format!("unknown target `{target}`")),
             };
+        }
+        ["verify", "api"] => {
+            r.operation = Operation::Verify;
+            r.target = Target::ApiVerify(ApiVerifyScope::Overview);
+            i = 2;
+        }
+        ["verify", "api", mode, ..] => {
+            r.operation = Operation::Verify;
+            r.target = Target::ApiVerify(match *mode {
+                "contract" => ApiVerifyScope::Contract(ApiDomain::All),
+                "pg" => ApiVerifyScope::Pg(ApiDomain::All),
+                "live" => ApiVerifyScope::Live(ApiLiveScenario::All),
+                _ => {
+                    return Err(format!(
+                        "unknown verify api mode `{mode}`; expected contract|pg|live"
+                    ));
+                }
+            });
+            i = 3;
         }
         ["verify", "static", ..] => {
             r.operation = Operation::Verify;
@@ -138,10 +186,14 @@ pub fn parse(args: &[&str]) -> Result<Option<Invocation>, String> {
         }
         _ => return Ok(None),
     }
+    if json && !matches!(r.target, Target::ApiVerify(_)) {
+        return Err("--json is only supported by verify api --plan".into());
+    }
     let mut seen = std::collections::BTreeSet::new();
     while i < args.len() {
         let flag = args[i];
-        if flag != "--scenario" && !seen.insert(flag) {
+        let allow_repeat = flag == "--scenario" && r.target == Target::Web;
+        if !allow_repeat && !seen.insert(flag) {
             return Err(format!("duplicate option {flag}"));
         }
         match flag {
@@ -160,6 +212,10 @@ pub fn parse(args: &[&str]) -> Result<Option<Invocation>, String> {
             {
                 r.seed = true
             }
+            "--staff" if r.operation == Operation::Dev && r.target == Target::Api => r.staff = true,
+            "--scratch" if r.operation == Operation::Dev && r.target == Target::Api => {
+                r.scratch = true
+            }
             "--auth"
                 if r.operation == Operation::Dev
                     && matches!(r.target, Target::Api | Target::Web) =>
@@ -172,6 +228,24 @@ pub fn parse(args: &[&str]) -> Result<Option<Invocation>, String> {
                     _ => return Err("--auth needs none|identity|fixture".into()),
                 };
             }
+            "--domain"
+                if matches!(
+                    r.target,
+                    Target::ApiVerify(ApiVerifyScope::Contract(_) | ApiVerifyScope::Pg(_))
+                ) =>
+            {
+                i += 1;
+                let domain = ApiDomain::parse(args.get(i).copied().unwrap_or(""))?;
+                r.target = match r.target {
+                    Target::ApiVerify(ApiVerifyScope::Contract(_)) => {
+                        Target::ApiVerify(ApiVerifyScope::Contract(domain))
+                    }
+                    Target::ApiVerify(ApiVerifyScope::Pg(_)) => {
+                        Target::ApiVerify(ApiVerifyScope::Pg(domain))
+                    }
+                    _ => unreachable!(),
+                };
+            }
             "--scenario" if r.operation == Operation::Verify && r.target == Target::Web => {
                 i += 1;
                 let s = Scenario::parse(args.get(i).copied().unwrap_or(""))?;
@@ -179,6 +253,11 @@ pub fn parse(args: &[&str]) -> Result<Option<Invocation>, String> {
                     return Err(format!("duplicate scenario {}", s.name()));
                 }
                 r.scenarios.push(s);
+            }
+            "--scenario" if matches!(r.target, Target::ApiVerify(ApiVerifyScope::Live(_))) => {
+                i += 1;
+                let scenario = ApiLiveScenario::parse(args.get(i).copied().unwrap_or(""))?;
+                r.target = Target::ApiVerify(ApiVerifyScope::Live(scenario));
             }
             "--capture" if r.operation == Operation::Verify && r.target == Target::Web => {
                 i += 1;
@@ -213,7 +292,9 @@ pub fn parse(args: &[&str]) -> Result<Option<Invocation>, String> {
             "--filter"
                 if matches!(
                     r.target,
-                    Target::Unit(_) | Target::Postgres(PostgresScope::Tests(_))
+                    Target::Unit(_)
+                        | Target::Postgres(PostgresScope::Tests(_))
+                        | Target::ApiVerify(ApiVerifyScope::Contract(_) | ApiVerifyScope::Pg(_))
                 ) =>
             {
                 i += 1;
@@ -230,6 +311,17 @@ pub fn parse(args: &[&str]) -> Result<Option<Invocation>, String> {
     if r.target == Target::Identity {
         r.auth = Auth::Identity;
     }
+    if r.staff && r.auth != Auth::Identity {
+        return Err("--staff requires --auth identity".into());
+    }
+    if r.scratch && r.auth != Auth::Identity {
+        return Err("--scratch requires --auth identity".into());
+    }
+    if r.scratch && r.migrate {
+        return Err(
+            "--scratch already migrates disposable scratch databases; omit --migrate".into(),
+        );
+    }
     if r.operation == Operation::Verify && r.target == Target::Web && r.scenarios.is_empty() {
         if r.capture == Capture::Checks {
             return Err("--capture checks requires explicit --scenario selectors".into());
@@ -239,6 +331,7 @@ pub fn parse(args: &[&str]) -> Result<Option<Invocation>, String> {
     Ok(Some(Invocation {
         plan: Plan::resolve(r),
         inspect,
+        json,
         doctor,
     }))
 }
@@ -482,5 +575,102 @@ mod tests {
                 .plan
         );
         assert!(parse(&["dev"]).unwrap().is_none());
+    }
+
+    #[test]
+    fn verify_api_and_dev_staff_selectors_parse_and_reject_invalid_options() {
+        let overview = parse(&["verify", "api", "--plan", "--json"])
+            .unwrap()
+            .unwrap();
+        assert!(overview.inspect && overview.json);
+        assert_eq!(
+            overview.plan.request.target,
+            Target::ApiVerify(ApiVerifyScope::Overview)
+        );
+        assert!(!overview.plan.tools.contains(&Tool::Chrome));
+        assert!(!overview.plan.tools.contains(&Tool::WasmTarget));
+
+        let contract = parse(&[
+            "verify", "api", "contract", "--domain", "auth", "--filter", "sign_in", "--plan",
+        ])
+        .unwrap()
+        .unwrap();
+        assert_eq!(
+            contract.plan.request.target,
+            Target::ApiVerify(ApiVerifyScope::Contract(ApiDomain::Auth))
+        );
+        assert_eq!(contract.plan.request.filter.as_deref(), Some("sign_in"));
+        assert!(contract.plan.databases.is_empty());
+
+        let pg = parse(&["verify", "api", "pg", "--domain", "staff"])
+            .unwrap()
+            .unwrap()
+            .plan;
+        assert_eq!(
+            pg.request.target,
+            Target::ApiVerify(ApiVerifyScope::Pg(ApiDomain::Staff))
+        );
+        assert_eq!(pg.databases, [crate::TEST_DATABASE_URL]);
+
+        let live = parse(&["verify", "api", "live", "--scenario", "staff-session"])
+            .unwrap()
+            .unwrap()
+            .plan;
+        assert_eq!(
+            live.request.target,
+            Target::ApiVerify(ApiVerifyScope::Live(ApiLiveScenario::StaffSession))
+        );
+        assert_eq!(live.artifacts, [Artifact::App, Artifact::Identity]);
+        assert_eq!(live.tools, [Tool::Rust, Tool::Psql]);
+
+        let staff_dev = parse(&["dev", "api", "--auth", "identity", "--staff", "--plan"])
+            .unwrap()
+            .unwrap()
+            .plan;
+        assert!(staff_dev.request.staff && !staff_dev.request.scratch);
+        assert!(staff_dev.describe().contains("fail-closed loopback"));
+
+        let staff_scratch = parse(&[
+            "dev",
+            "api",
+            "--auth",
+            "identity",
+            "--staff",
+            "--scratch",
+            "--seed",
+            "--plan",
+        ])
+        .unwrap()
+        .unwrap()
+        .plan;
+        assert!(staff_scratch.request.staff && staff_scratch.request.scratch);
+        assert_eq!(staff_scratch.databases, [crate::TEST_DATABASE_URL]);
+
+        for bad in [
+            vec!["verify", "api", "--json"],
+            vec!["verify", "api", "typo"],
+            vec!["verify", "api", "contract", "--domain", "typo"],
+            vec!["verify", "api", "contract", "--domain", ""],
+            vec!["verify", "api", "pg", "--scenario", "staff-session"],
+            vec!["verify", "api", "live", "--scenario", "typo"],
+            vec!["verify", "api", "live", "--domain", "auth"],
+            vec!["verify", "api", "live", "--filter", "foo"],
+            vec![
+                "verify",
+                "api",
+                "live",
+                "--scenario",
+                "staff-session",
+                "--scenario",
+                "all",
+            ],
+            vec!["dev", "api", "--staff"],
+            vec!["dev", "api", "--auth", "fixture", "--staff"],
+            vec!["dev", "web", "--auth", "identity", "--staff"],
+            vec!["dev", "api", "--auth", "identity", "--scratch", "--migrate"],
+            vec!["dev", "api", "--plan", "--json"],
+        ] {
+            assert!(parse(&bad).is_err(), "expected error for {bad:?}");
+        }
     }
 }

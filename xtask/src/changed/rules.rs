@@ -208,6 +208,7 @@ pub fn subsumed(commands: &BTreeMap<String, Entry>) -> BTreeMap<String, &'static
             // the three WASM configurations, workspace lib/bins tests, App doctests, the SSR
             // boundary test and every static step including docs.
             ["verify", "static", _] => Some("verify quick"),
+            ["verify", "api", "contract", ..] => Some("verify quick"),
             ["verify", "check", _, "--target", t] if *t != "api" => Some("verify quick"),
             ["verify", "unit", _] => Some("verify quick"),
             ["verify", "unit", "app", "--test", "ssr_boundary"] => Some("verify quick"),
@@ -368,6 +369,7 @@ const EDITOR_SCENARIOS: [Scenario; 8] = [
 pub enum Role {
     /// Pure parsing/planning/doctor code: the owner's tests are the boundary.
     Unit,
+    Api,
     Docs,
     Repo,
     Tokens,
@@ -391,7 +393,8 @@ pub enum Role {
 pub const XTASK_MODULES: &[(&str, &[Role])] = {
     use Role as R;
     &[
-        ("api_reference", &[R::Docs]),
+        ("api_reference", &[R::Docs, R::Api]),
+        ("api_verify", &[R::Unit, R::Api]),
         ("build", &[R::WebPerf, R::Preview]),
         ("changed", &[R::Unit]),
         ("checks", &[R::Repo, R::Docs]),
@@ -485,6 +488,15 @@ pub fn classify(sel: &mut Selection, g: &Graph, path: &str, includers: &[String]
         sel.add(
             "verify static docs",
             "docs/skills/decisions: skill metadata, decision registry and relative links",
+            path,
+        );
+    }
+    if path.starts_with("docs/api/") {
+        claimed = true;
+        sel.owner(path, "api docs");
+        sel.add(
+            "verify static api",
+            "docs/api: API reference, catalog/fixture parity and App router mounts",
             path,
         );
     }
@@ -859,10 +871,27 @@ fn contracts(sel: &mut Selection, path: &str) -> bool {
         );
         return true;
     }
+    // Defensive match retained for top-level `contracts/**` contract-spec changes (AC-05).
+    if path.starts_with("contracts/") {
+        sel.owner(path, "api contract");
+        sel.add(
+            "verify static api",
+            "contract: API catalog, fixture and router parity",
+            path,
+        );
+        sel.add(
+            "verify api contract",
+            "contract: provider and consumer fixture/shape tests",
+            path,
+        );
+        return true;
+    }
     let (owner, checks): (&str, &[&str]) = if path.starts_with("services/vink-app/contracts/") {
         (
             "app HTTP contract",
             &[
+                "verify static api",
+                "verify api contract",
                 "verify unit app",
                 "verify postgres app",
                 "verify unit web",
@@ -873,6 +902,7 @@ fn contracts(sel: &mut Selection, path: &str) -> bool {
         (
             "identity RPC contract",
             &[
+                "verify api contract --domain auth",
                 "verify unit identity",
                 "verify postgres identity",
                 "verify unit app",
@@ -882,6 +912,7 @@ fn contracts(sel: &mut Selection, path: &str) -> bool {
         (
             "notifications RPC contract",
             &[
+                "verify api contract --domain notifications",
                 "verify unit notifications",
                 "verify postgres",
                 "verify unit app",
@@ -1355,6 +1386,10 @@ fn xtask_lanes(sel: &mut Selection, local: &str, path: &str) {
         let why = format!("xtask `{stem}` implements this lane");
         match role {
             Role::Unit => {}
+            Role::Api => {
+                sel.add("verify static api", &why, path);
+                sel.add("verify api contract", &why, path);
+            }
             Role::Docs => sel.add("verify static docs", &why, path),
             Role::Repo => sel.add("verify static repo", &why, path),
             Role::Tokens => sel.add("verify static tokens", &why, path),

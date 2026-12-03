@@ -62,6 +62,7 @@ pub fn verify(report: &mut Report, scratch: &Scratch<'_>) -> bool {
         scratch,
         socket: socket_owner.0.join("identity.sock"),
         dir,
+        serve_api: false,
     };
     report.step(
         "identity: invalid configuration exits 2 without echoing credentials",
@@ -104,10 +105,35 @@ pub fn verify(report: &mut Report, scratch: &Scratch<'_>) -> bool {
     })
 }
 
+/// Runs one API-only live scenario reusing the real `vink-identity` (and `vink-app serve-api`)
+/// harness without building SSR/WASM or starting a browser.
+pub(crate) fn verify_live(scratch: &Scratch<'_>, scenario: &str) -> Result<(), String> {
+    let dir = lifecycle::run_directory(scratch.root, &format!("verify-api-{scenario}"))?;
+    let socket_owner = lifecycle::SocketDir::new()?;
+    let run = Run {
+        scratch,
+        socket: socket_owner.0.join("identity.sock"),
+        dir,
+        serve_api: true,
+    };
+    run.prepare()?;
+    match scenario {
+        "identity-rpc" => {
+            run.contract()?;
+            run.callers()?;
+        }
+        "staff-session" => run.staff_session_end_to_end()?,
+        "password-cutover" => run.password_cutover_end_to_end()?,
+        other => return Err(format!("unknown live identity scenario `{other}`")),
+    }
+    run.no_secrets_in_logs()
+}
+
 struct Run<'a> {
     scratch: &'a Scratch<'a>,
     dir: PathBuf,
     socket: PathBuf,
+    serve_api: bool,
 }
 
 /// Minimal HTTP/1.1 over the Unix socket: status code and body.
@@ -895,7 +921,7 @@ impl Run<'_> {
         let port = lifecycle::free_port()?;
         let log = std::fs::File::create(self.log(name)).map_err(|e| e.to_string())?;
         let child = Command::new(lifecycle::binary(self.scratch.root, "vink-app"))
-            .arg("serve")
+            .arg(if self.serve_api { "serve-api" } else { "serve" })
             .current_dir(self.scratch.root)
             .env_clear()
             .env("PATH", std::env::var_os("PATH").unwrap_or_default())

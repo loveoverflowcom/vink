@@ -7,6 +7,7 @@
 
 mod admin;
 mod api_reference;
+mod api_verify;
 mod build;
 mod changed;
 mod checks;
@@ -75,6 +76,9 @@ usage: cargo xtask <command>
   verify all             quick, discussion, expressions, postgres and web in order
   verify changed [--plan]
                          select (and run) the xtask checks a Git diff needs; see --help
+  verify api [--plan [--json]]
+                         headless API verification (contract, pg, live; no WASM/Chrome)
+  api-otp                read local-outbox OTP for scratch auth (redacted by default)
   specification --help   browse typed requirements, decision scope and evidence
   decision --help        inspect, compare and propose versioned decisions
   api-reference          regenerate docs/api from the HTTP pilot catalog
@@ -124,6 +128,9 @@ fn main() -> ExitCode {
         return finish(infra::run(&root(), rest));
     }
     let env = env::Env::load(&root());
+    if let ["api-otp", rest @ ..] = args.as_slice() {
+        return finish(api_verify::run_otp(rest, &env));
+    }
     match cli::parse(&args) {
         Err(error) => {
             eprintln!("xtask: {error}\n{}", cli::HELP);
@@ -131,6 +138,24 @@ fn main() -> ExitCode {
         }
         Ok(Some(invocation)) => {
             if invocation.inspect {
+                if let plan::Target::ApiVerify(scope) = invocation.plan.request.target {
+                    if invocation.json {
+                        println!(
+                            "{}",
+                            serde_json::to_string_pretty(&api_verify::describe_json(
+                                scope,
+                                invocation.plan.request.filter.as_deref(),
+                            ))
+                            .expect("serialize verify api plan")
+                        );
+                    } else {
+                        print!(
+                            "{}",
+                            api_verify::describe(scope, invocation.plan.request.filter.as_deref())
+                        );
+                    }
+                    return ExitCode::SUCCESS;
+                }
                 print!("{}", invocation.plan.describe());
                 for key in ["VINK_BIND", "VINK_UI_PREVIEW_BIND"] {
                     let default = if key == "VINK_BIND" {
@@ -155,7 +180,7 @@ fn main() -> ExitCode {
             if let Err(error) = lifecycle::install_signals() {
                 return finish(Err(error));
             }
-            return finish(workflow::execute(&invocation.plan, &env));
+            return finish_exit(workflow::execute_with_exit(&invocation.plan, &env));
         }
         Ok(None) => {}
     }
@@ -257,8 +282,12 @@ fn usage() -> ExitCode {
 }
 
 fn finish(result: Result<(), String>) -> ExitCode {
+    finish_exit(result.map(|()| ExitCode::SUCCESS))
+}
+
+fn finish_exit(result: Result<ExitCode, String>) -> ExitCode {
     match result {
-        Ok(()) => ExitCode::SUCCESS,
+        Ok(code) => code,
         Err(message) => {
             eprintln!("xtask: {message}");
             ExitCode::FAILURE

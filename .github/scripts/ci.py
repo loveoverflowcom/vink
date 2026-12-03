@@ -89,6 +89,13 @@ def lane_commands(plan, base, head):
             lanes["ui_preview"].extend(FULL["ui_preview"])
         elif args == ["verify", "admin"]:
             lanes["web"].append(args)
+        elif args[0] == "verify" and args[1] == "api":
+            if len(args) >= 3 and args[2] == "contract":
+                lanes["quick"].append(args)
+            elif len(args) >= 3 and args[2] in ("pg", "live"):
+                lanes["postgres"].append(args)
+            else:
+                raise FullVerification("verify api overview spans multiple CI lanes")
         elif args[0] == "verify" and args[1] in ("static", "check", "unit", "quick"):
             lanes["quick"].append(args)
         elif args[0] == "verify" and args[1] in ("discussion", "expressions", "kani", "postgres", "web"):

@@ -226,17 +226,38 @@ fn matrix() -> Vec<Case> {
             &["services/vink-app/contracts/http/v1/README.md"],
             &[
                 "verify static docs",
+                "verify static api",
+                "verify api contract",
                 "verify unit app",
                 "verify postgres app",
                 "verify unit web",
                 "verify unit notifications",
             ],
-            &[],
+            &["verify quick", "verify web"],
+            false,
+        ),
+        c(
+            &["services/vink-app/contracts/http/v1/catalog.toml"],
+            &["verify static api"],
+            &["verify quick", "verify web", "verify postgres"],
+            false,
+        ),
+        c(
+            &["contracts/http/v1/pilot.json"],
+            &["verify static api", "verify api contract"],
+            &["verify quick", "verify web", "verify postgres"],
+            false,
+        ),
+        c(
+            &["docs/api/product.md", "docs/api/curl-examples.md"],
+            &["verify static docs", "verify static api"],
+            &["verify quick", "verify web", "verify postgres"],
             false,
         ),
         c(
             &["services/vink-identity/contracts/rpc/v1/fixtures/capabilities.native.json"],
             &[
+                "verify api contract --domain auth",
                 "verify unit identity",
                 "verify postgres identity",
                 "verify unit app",
@@ -249,11 +270,12 @@ fn matrix() -> Vec<Case> {
         c(
             &["services/vink-notifications/contracts/rpc/v1/README.md"],
             &[
+                "verify api contract --domain notifications",
                 "verify unit notifications",
                 "verify postgres",
                 "verify unit app",
             ],
-            &[],
+            &["verify quick"],
             false,
         ),
         // Shared packages expand through the actual Cargo dependency closure.
@@ -512,6 +534,16 @@ fn matrix() -> Vec<Case> {
             &["xtask/src/discussion.rs"],
             &["verify discussion", "verify unit xtask"],
             &["verify web"],
+            false,
+        ),
+        c(
+            &["xtask/src/api_verify.rs"],
+            &[
+                "verify static api",
+                "verify api contract",
+                "verify unit xtask",
+            ],
+            &["verify web", "verify postgres", "verify quick"],
             false,
         ),
         c(
