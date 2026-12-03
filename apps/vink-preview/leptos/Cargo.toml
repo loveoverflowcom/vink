@@ -24,10 +24,10 @@ serde = { workspace = true, features = ["derive"] }
 vink-ui = { path = "../../../packages/ui-system/leptos" }
 unicode-normalization = "0.1.26"
 wasm-bindgen = { workspace = true, optional = true }
-js-sys = { version = "0.3.106", optional = true }
-wasm-bindgen-futures = { version = "0.4.79", optional = true }
+js-sys = { version = "0.3.107", optional = true }
+wasm-bindgen-futures = { version = "0.4.80", optional = true }
 console_error_panic_hook = { version = "0.1.7", optional = true }
-web-sys = { version = "0.3.106", optional = true, features = [
+web-sys = { version = "0.3.107", optional = true, features = [
     "Window", "Crypto", "Location", "Document", "Element", "HtmlElement", "CssStyleDeclaration", "HashChangeEvent",
     "MediaQueryList", "EventTarget", "ResizeObserver",
 ] }

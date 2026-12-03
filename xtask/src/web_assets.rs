@@ -27,7 +27,7 @@ const BINDGEN_FLAGS: &[&str] = &["--target", "web", "--no-typescript", "--out-na
 const PRODUCT_ASSETS: &[&str] = &["vink-editor.js", "vink.css", "fonts", "brand", "empty"];
 // The reviewed CLI reads npm manifests by path if the input contains package_json metadata.
 // Guard reuse to this CLI version and to modules without such references.
-const REVIEWED_BINDGEN: &str = "wasm-bindgen 0.2.129";
+const REVIEWED_BINDGEN: &str = "wasm-bindgen 0.2.130";
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 struct PackageManifest {
@@ -1495,7 +1495,7 @@ mod tests {
                 "dev",
                 "hydrate",
                 None,
-                "rustc 1.99.1",
+                "rustc 1.100.1",
                 "v26.12.0",
                 REVIEWED_BINDGEN,
             )
@@ -1801,7 +1801,7 @@ mod tests {
                 "dev",
                 "hydrate",
                 None,
-                "rustc 1.99.1",
+                "rustc 1.100.1",
                 "v26.12.0",
                 REVIEWED_BINDGEN
             )
@@ -2138,7 +2138,7 @@ mod tests {
                 profile,
                 "hydrate",
                 None,
-                "rustc 1.99.1",
+                "rustc 1.100.1",
                 "v26.12.0",
                 REVIEWED_BINDGEN,
             )
