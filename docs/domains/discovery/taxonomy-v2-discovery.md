@@ -126,8 +126,9 @@ Không có ghi nên không đo WAL.
 ba bộ lọc AND chậm hơn 13 ms: phần việc mới là tập con hiệu lực (tỉ lệ với số ghi đè khớp, không theo số tác
 phẩm), hai câu lệnh cố định (mở rộng bộ lọc, ghi đè của trang) và kế hoạch cho bốn slot. Bản nháp đầu dùng
 `NOT EXISTS` tương quan đo được 306 ms ở cha rộng và đã được thay (mục 5). Đây là một lần chạy trên máy dev
-dùng chung, chưa phải p95 production: **qualification hiệu năng còn chờ #740**; ngưỡng xem lại CHOICE-1 là
-p95 thật của cha rộng vượt ngân sách trang Khám phá.
+dùng chung. [#790](https://github.com/loveoverflowcom/vink/pull/790) ghi phép đối chiếu trên cây tích hợp,
+cùng corpus và môi trường cho hai phía. p95 production chưa đo. Ngưỡng xem lại CHOICE-1 là p95 thật của
+cha rộng vượt ngân sách trang Khám phá.
 
 ## 8. Còn lại cho lát sau
 

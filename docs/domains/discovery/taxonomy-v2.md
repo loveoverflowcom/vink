@@ -7,10 +7,11 @@ Register Q01–Q25 và các trường hợp biên của Epic; lát [#735](https:
 hàm → test ở [registry](taxonomy-core.md#v2-735).
 
 Độc giả tìm được một bài qua chủ đề chi tiết ngay cả khi tác giả chỉ chọn một chủ đề rộng. Tác giả
-chọn **Ký ức**; AI hoặc Admin gắn **Tình mẹ** thuộc **Gia đình** trên đúng revision đang công khai.
+chọn **Ký ức**. Admin gắn **Tình mẹ** thuộc **Gia đình** trên đúng revision đang công khai.
 Lọc **Gia đình** trả bài đúng một lần, lọc **Ký ức** vẫn trả bài, Bàn viết vẫn chỉ ghi **Ký ức**. Tác
-giả gửi bài được khi bỏ trống thẻ hoặc khi dịch vụ phân loại ngừng. Ví dụ là minh họa, không phải
-catalog được seed.
+giả gửi bài được khi bỏ trống thẻ hoặc khi dịch vụ phân loại ngừng. Kết quả worker mock/manual
+nằm trong shadow của Playground. Phép chiếu AI công khai đang OFF. Catalog của ví dụ chỉ dùng
+để minh họa.
 
 ## 1. Trạng thái theo bốn chiều
 
@@ -19,7 +20,7 @@ catalog được seed.
 | Hướng sản phẩm | Epic #734 là căn cứ giao việc: Q01–Q15 từ baseline người dùng đồng thuận, Q16–Q25 chốt theo ủy nhiệm ngày 01/12/2026. Registry: `USER-11@r2` **PENDING**; `USER-11@r1` (D-17, hashtag) vẫn là current `PRODUCT_CONFIRMED` cho tới signoff đúng revision/SHA-256 |
 | Kiến trúc | `D-15@r2` **PENDING**; `D-15@r1` vẫn là current `DESIGN_PROPOSED`. Disposition `O-13@r2` và `PRODUCT-DECISIONS-20261110-CHOICE-04@r2` **PENDING**; r1 vẫn là current (`OPEN`, `DESIGN_PROPOSED`) |
 | Triển khai | `core`: [`tree`](../../../services/vink-app/src/domain/taxonomy/tree.rs), [`enrichment`](../../../services/vink-app/src/domain/taxonomy/enrichment.rs), luật chủ đề gốc trong [`assignment`](../../../services/vink-app/src/domain/taxonomy/assignment.rs). #736: schema PostgreSQL, catalog có giới hạn, CLI quản trị cây và ghi đè theo revision ([catalog V2](taxonomy-v2-catalog.md)). #737: lọc cha/con và `child_tags` theo revision đang phục vụ ([khám phá V2](taxonomy-v2-discovery.md)). #738: sheet hai cấp, deep link con và footer Reader trên Web ([LayoutSpec](tag-discovery-design.md)). Nền worker mock/manual và [Playground nội bộ](taxonomy-playground.md) ở #739. Luna thật chờ qualification riêng. |
-| Bằng chứng | Unit test thuần và bảng sự thật ở [registry](taxonomy-core.md#v2-735); PostgreSQL thật và binary CLI cho #736 ([bằng chứng](taxonomy-v2-catalog.md#9-bằng-chứng-phiên)); PostgreSQL qua router và benchmark cho #737 ([khám phá V2](taxonomy-v2-discovery.md#6-ac--bằng-chứng)). Chưa chạy browser hay AI thật |
+| Bằng chứng | [Core và bảng sự thật](taxonomy-core.md#v2-735), [PostgreSQL và CLI](taxonomy-v2-catalog.md#9-bằng-chứng-phiên), [Search HTTP và số đo SQL](taxonomy-v2-discovery.md#6-ac--bằng-chứng), [Web](tag-discovery-design.md#số-đo-ac-05) và [worker mock/manual](taxonomy-playground.md#nghiệm-thu). [#790](https://github.com/loveoverflowcom/vink/pull/790) ghi kết quả trên cây tích hợp theo từng AC và các phần còn mở. `REAL_AI=NOT_RUN`. |
 
 Hai hướng không cùng là đích triển khai: mọi tài liệu hiện hành chỉ dẫn hướng V2; HTG-01..06 và
 [đặc tả hashtag](hashtags.md) là lịch sử có đích thay. Merge PR không phải signoff. Khi chủ sản phẩm
@@ -164,7 +165,7 @@ là nguồn đọc hiện hành nay chỉ dẫn V2; “lịch sử” giữ nguy
 | Lọc cha/con/`q`/nhiều tag AND, mỗi work một lần, keyset `published_at DESC, work_id ASC`, `422 cursor` khi tập canonical đổi, quyền đọc từng trang, ETag/cache READ-01/02 | #737 ([đã triển khai](taxonomy-v2-discovery.md)) | PostgreSQL, HTTP, đo SQL |
 | Sheet/chip cha–con, footer Reader ≤ 3 chip con, deep link, trình chọn chỉ dạng bài/gốc, mã lỗi riêng cho chủ đề con | #738 | Browser, SSR/hydrate |
 | Worker và provider, epoch khi công khai lại cùng R1, kiểm pointer/quyền/generation/catalog trước gửi và trước ghi, kill switch | [#739 · Playground](taxonomy-playground.md) | Worker mock/manual, PostgreSQL, Chrome; gate Luna thật PENDING |
-| E2E, rollback/restore, hiệu năng và SSOT cuối | #740 | Toàn hệ |
+| E2E, rollback/restore, hiệu năng và SSOT cuối | [#740](https://github.com/loveoverflowcom/vink/issues/740) | Toàn hệ deterministic. Gate Luna thật và signoff sản phẩm còn mở. |
 
 ## 8. Lựa chọn của lát
 
