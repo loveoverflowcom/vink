@@ -105,6 +105,7 @@ async function openMemberActions(page, title) {
 
 async function verifyCreateHeader(page, check) {
   const original = await page.eval('({width:innerWidth, height:innerHeight, size:document.documentElement.style.fontSize})');
+  const lightGeometry = new Map();
   const ax = await page.send('Accessibility.getFullAXTree');
   check(ax.nodes.filter(n => n.role?.value === 'button' && n.name?.value === 'Tạo bộ sưu tập').length === 1,
     'owner has one named create action in the accessibility tree');
@@ -132,6 +133,11 @@ async function verifyCreateHeader(page, check) {
               && Math.abs(gap - parseFloat(getComputedStyle(header).columnGap)) <= 1
               && matchMedia('(prefers-color-scheme: ${theme})').matches;
           })()`, 'requested owner viewport, theme and text layout');
+          await page.capture(`collections-cta-${width}-${theme}-${scale}`, {
+            scenario:'collections-owner-cta', boundary:'Product Web owner via Desk; App/Identity/PostgreSQL',
+            textScale:scale, textScaleLane:scale===100?'default-100':'dom-override-geometry-only',
+            requiredTargets:['#desk-collections-title','#new-collection'],
+          });
           const metrics = await page.eval(`(() => {
             const header = document.querySelector('.vk-collections__owner-heading');
             const title = header.querySelector('h1'), btn = header.querySelector('#new-collection');
@@ -152,12 +158,15 @@ async function verifyCreateHeader(page, check) {
               metrics.font!==16*scale/100 || !metrics.fits || !metrics.leading || !metrics.outlined || !metrics.focus) {
             throw Error('owner create header '+JSON.stringify({width,theme,scale,metrics}));
           }
+          const key = width + '/' + scale;
+          if (theme === 'light') {
+            lightGeometry.set(key, metrics);
+          } else {
+            const light = lightGeometry.get(key);
+            check(Math.abs(metrics.hit-light.hit)<=1 && Math.abs(metrics.gap-light.gap)<=1,
+              'create header preserves geometry across themes at '+key+' '+JSON.stringify({light, dark:metrics}));
+          }
           console.log('Collections CTA', JSON.stringify({width,theme,scale,...metrics}));
-          await page.capture(`collections-cta-${width}-${theme}-${scale}`, {
-            scenario:'collections-owner-cta', boundary:'Product Web owner via Desk; App/Identity/PostgreSQL',
-            textScale:scale, textScaleLane:scale===100?'default-100':'dom-override-geometry-only',
-            requiredTargets:['#desk-collections-title','#new-collection'],
-          });
         }
       }
     }
