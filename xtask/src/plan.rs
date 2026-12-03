@@ -205,7 +205,7 @@ impl Artifact {
             Self::Bundle => "bundle",
             Self::Spa => "spa",
             Self::Preview => "preview",
-            Self::StaffFixture => "staff_fixture",
+            Self::Admin => "admin",
         }
     }
 }

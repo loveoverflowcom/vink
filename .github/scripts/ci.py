@@ -87,7 +87,7 @@ def lane_commands(plan, base, head):
         elif args == ["verify", "preview"]:
             # Keep the same preview command and capture as the former CI Web step.
             lanes["ui_preview"].extend(FULL["ui_preview"])
-        elif args == ["verify", "staff-fixture"]:
+        elif args == ["verify", "admin"]:
             lanes["web"].append(args)
         elif args[0] == "verify" and args[1] in ("static", "check", "unit", "quick"):
             lanes["quick"].append(args)
