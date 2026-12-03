@@ -16,6 +16,10 @@ export async function authorWorks(page, {args,check,DraftGate,sleep}) {
   const real=await page.eval(`fetch('/api/v1/author/works?limit=24').then(async r=>({status:r.status,cache:r.headers.get('cache-control'),body:await r.json()}))`);
   check(real.status===200 && real.cache==='no-store' && !JSON.stringify(real.body).includes('document'), 'real author API is no-store and contains no manuscript');
   const published=real.body.works.find(w=>w.publication?.current_public);
+  check(await page.eval(`fetch('/ban-viet').then(r => r.text()).then(html => {
+    const ssr = new DOMParser().parseFromString(html, 'text/html');
+    return !ssr.querySelector('#delete-work-dialog, [id^=desk-delete-work-], #draft-results details');
+  })`), '#810 server-rendered Desk has no deletion entry or confirmation');
   const {nodes} = await page.send('Accessibility.getFullAXTree');
   const region = nodes.find(node => node.role?.value === 'region' && node.name?.value === 'Tác phẩm của bạn');
   check(region?.description?.value.includes('Bản nháp và số liệu chỉ mình bạn xem được.'),
@@ -24,7 +28,10 @@ export async function authorWorks(page, {args,check,DraftGate,sleep}) {
   if (published) {
     const trigger = '#desk-review-trigger-' + published.work_id;
     check(published.publication.has_review_context === true, '#614 owner API confirms review context for the published work');
-    await page.click(trigger);
+    await page.eval(`document.querySelector('#draft-row-${published.work_id} .vk-draft-row__link').focus()`);
+    await page.key('Tab');
+    await page.waitFor(`document.activeElement?.matches(${JSON.stringify(trigger)})`, '#810 Tab from Editor link reaches review');
+    await page.key('Enter');
     await page.waitFor("document.querySelector('#desk-review[open] #desk-review-content article')", '#614 real owner review detail loads');
     check(reviewReads.length === 1 && reviewReads[0].endsWith('/' + published.work_id + '/publication/review'),
       '#614 opening the sheet reads exactly one matching work');
@@ -75,8 +82,14 @@ export async function authorWorks(page, {args,check,DraftGate,sleep}) {
       const neverRow=document.querySelector('#draft-row-${works[1].work_id}');
       const histPriv=document.querySelector('#draft-row-${works[5].work_id}');
       const histWithdrawn=document.querySelector('#draft-row-${works[6].work_id}');
-      const notStarted=document.querySelector('#draft-row-${works[3].work_id}');
-      const unavail=document.querySelector('#draft-row-${works[4].work_id}');
+      const compact = (index, state, reason) => {
+        const metric = document.querySelector('#draft-row-' + index + ' [data-testid=author-work-views]');
+        const hidden = metric.querySelector('.vk-ui-visually-hidden');
+        return metric.dataset.viewsState === state && !metric.title &&
+          metric.querySelector('svg[data-icon=visibility-outline][aria-hidden=true]') &&
+          [...metric.children].filter(child => child !== hidden).map(child => child.textContent).join('') === '—' &&
+          hidden?.textContent === reason && getComputedStyle(hidden).clipPath === 'inset(50%)';
+      };
       return rows===7 && metrics===6 &&
         !neverRow.querySelector('[data-testid=author-work-metrics]') &&
         Boolean(neverRow.querySelector('[data-testid=author-work-views-never-public]')) &&
@@ -84,10 +97,8 @@ export async function authorWorks(page, {args,check,DraftGate,sleep}) {
         histPriv.querySelector('[data-testid=author-work-views]')?.classList.contains('vk-author-work__views--historical') &&
         !histPriv.querySelector('[data-icon=pen-flight], [data-icon=chat-bubble-outline]') &&
         histWithdrawn.querySelector('[data-testid=author-work-views]')?.textContent.includes('Tính từ 21/11/2026') &&
-        notStarted.querySelector('[data-testid=author-work-views]')?.dataset.viewsState==='not_started' &&
-        notStarted.querySelector('[data-testid=author-work-views]')?.textContent.includes('Chưa bắt đầu thống kê') &&
-        unavail.querySelector('[data-testid=author-work-views]')?.dataset.viewsState==='unavailable' &&
-        unavail.querySelector('[data-testid=author-work-views]')?.textContent.includes('Chưa tải được');
+        compact('${works[3].work_id}', 'not_started', 'Lượt xem: chưa bắt đầu thống kê') &&
+        compact('${works[4].work_id}', 'unavailable', 'Lượt xem: chưa tải được');
     })()`), '#514 all 4 view states (counted + since, zero, not_started, never_public, unavailable) and OQ-1=A historical views render distinctly');
     check(await page.eval(`(() => {
       const row=document.querySelector('#draft-row-${works[1].work_id}');
@@ -108,17 +119,23 @@ export async function authorWorks(page, {args,check,DraftGate,sleep}) {
     check(await page.eval(`[...document.querySelectorAll('#draft-results [data-testid=draft-row]')].every(row => {
       const links = row.querySelectorAll('a');
       const workId = row.id.slice('draft-row-'.length);
-      const deleteAction = row.querySelector('details:not([open]) button[id="desk-delete-work-' + workId + '"]');
-      if (!deleteAction) return false;
-      const buttons = [...row.querySelectorAll('button')].filter(button => button !== deleteAction);
+      if (row.querySelector('details, summary, [tabindex], [role=button]') || row.textContent.includes('Tùy chọn')) return false;
+      const buttons = row.querySelectorAll('button');
       const review = buttons[0];
       const noReaderLink = !row.querySelector('.vk-author-work__reader') && ![...links].some(a => a.pathname.startsWith('/tac-pham/') || a.textContent.trim()==='Đọc');
       if (workId === '${works[1].work_id}') return noReaderLink && buttons.length === 0;
       return noReaderLink && buttons.length === 1 && review.id === 'desk-review-trigger-' + workId &&
         review.classList.contains('vk-ui-button--text') &&
-        Boolean(review.querySelector('[data-icon=verified-user]')) &&
+        Boolean(review.querySelector('svg[data-icon=verified-user-outline][aria-hidden=true]')) &&
         review.getAttribute('aria-haspopup') === 'dialog' && review.textContent.trim() === 'Xem kiểm duyệt';
-    })`), '#514 D-02 zero Read button/link and #614 review is quiet, absent for confirmed never-submitted and retained for pending/rejected/withdrawn/history/unknown');
+    })`), '#810 card controls are the Editor link and conditional outlined review, without disclosure, delete or Read');
+    await page.eval(`document.querySelector('#draft-row-${works[0].work_id} button').focus()`);
+    await page.key('Tab');
+    check(await page.eval(`document.activeElement?.matches('#draft-row-${works[1].work_id} .vk-draft-row__link')`),
+      '#810 Tab moves directly from review to the next Editor link');
+    await page.key('Tab');
+    check(await page.eval(`document.activeElement?.matches('#draft-row-${works[2].work_id} .vk-draft-row__link')`),
+      '#810 row without review has no sibling tab stop');
     check(await page.eval(`(() => {
       const row=document.querySelector('#draft-row-${works[0].work_id}');
       const title=row.querySelector('.vk-draft-row__title'), metadata=row.querySelector('.vk-author-work__status');
@@ -169,13 +186,18 @@ export async function authorWorks(page, {args,check,DraftGate,sleep}) {
         !description.checkVisibility();
     })()`), '#706 shared semantics replaces the visible explainer without an extra control');
     const ax = await page.send('Accessibility.getFullAXTree');
+    check(ax.nodes.some(node => !node.ignored && node.role?.value === 'button' &&
+      node.name?.value?.normalize('NFC') === 'Xem kiểm duyệt của ' + title.normalize('NFC')),
+      '#810 review retains an accessible name with the work title');
+    check(!ax.nodes.some(node => !node.ignored && /^(Tùy chọn|Xóa tác phẩm)/.test(node.name?.value ?? '')),
+      '#810 accessibility tree has no list disclosure or delete action');
     const worksRegion = ax.nodes.find(node => node.role?.value === 'region' && node.name?.value === 'Tác phẩm của bạn');
     check(worksRegion?.description?.value.includes('Lượt xem cho biết') &&
       !['5 giây','24 giờ'].some(term => worksRegion.description.value.includes(term)),
       '#706 views semantics reaches the region accessibility description');
     const axById = new Map(ax.nodes.map(node => [node.nodeId, node]));
     const {root: domRoot} = await page.send('DOM.getDocument');
-    for (const [index, expected] of [[0, ['1.234', 'lượt xem']], [2, ['0', 'lượt xem']], [3, ['Lượt xem:', 'Chưa bắt đầu thống kê']], [4, ['Lượt xem:', 'Chưa tải được']]]) {
+    for (const [index, expected] of [[0, ['1.234', 'lượt xem']], [2, ['0', 'lượt xem']], [3, ['Lượt xem: chưa bắt đầu thống kê']], [4, ['Lượt xem: chưa tải được']]]) {
       const selector = `#draft-row-${works[index].work_id} [data-testid=author-work-views]`;
       const {nodeId} = await page.send('DOM.querySelector', {nodeId:domRoot.nodeId, selector});
       const {node} = await page.send('DOM.describeNode', {nodeId});
@@ -198,7 +220,7 @@ export async function authorWorks(page, {args,check,DraftGate,sleep}) {
     await page.waitFor(`document.querySelector('#desk-search-form')?.inert && document.activeElement?.id==='open-draft-search'`, 'search closes and restores focus');
 
     for (const width of [320,390,834,1024,1440]) for (const theme of ['light','dark']) for (const scale of [100,150,200]) {
-      await page.viewport(width);
+      await page.viewport(width, width === 834 ? 1112 : 900);
       await page.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:0,y:0});
       await page.eval(`document.documentElement.dataset.theme='${theme}';document.documentElement.style.fontSize='${scale}%';document.querySelector('#drafts').scrollIntoView({block:'start'})`);
       await page.eval(`document.fonts.ready.then(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))))`);

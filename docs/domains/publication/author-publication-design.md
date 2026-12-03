@@ -55,13 +55,13 @@ Screen #draft-editor — /ban-viet/{id}
       Link #editor-review-status — “Xem kết quả kiểm duyệt” → /ban-viet?review={id} (chỉ hiện khi cần)
 ```
 
-## Xóa tác phẩm từ Bàn viết và Editor (#692)
+## Xóa tác phẩm trong Editor (#692, #810)
 
-Hàng tác phẩm → **Tùy chọn** → **Xóa tác phẩm**. Editor dùng cùng hành động cuối
-**Tùy chọn bài viết**, sau vùng Công khai. Hai nơi mở cùng `DialogKind::Sheet` với
+Bàn viết → mở tác phẩm → **Tùy chọn bài viết** → **Xóa tác phẩm**, sau vùng Công khai.
+Editor mở `DialogKind::Sheet` với
 tiêu đề “Xóa tác phẩm?”, tên tác phẩm, phạm vi bản nháp/nội dung công khai và thông tin
 không thể hoàn tác. Nút “Hủy” đứng trước nút xác nhận destructive. Escape/Back trả
-focus về hành động mở hoặc mục Tùy chọn/tiêu đề nếu nút đã ẩn, giữ chữ và không gửi lệnh xóa.
+focus về hành động mở hoặc Tùy chọn bài viết nếu nút đã ẩn, giữ chữ và không gửi lệnh xóa.
 
 Đang đọc thế hệ công khai hoặc đang xóa thì khóa xác nhận. Mất phản hồi đưa tới
 “Kiểm tra lại” gắn đúng lệnh bao gồm key và thế hệ ban đầu. Nếu báo conflict, đọc lại

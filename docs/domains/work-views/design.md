@@ -45,7 +45,7 @@ Không thêm token màu mới vào `tokens.json`; chỉ thêm một icon chuẩn
 | Thẻ hàng | `bg-content`, `radius.card` (20px), khe giữa thẻ 8px; padding 16px trên/dưới, 20px hai bên (`space.4`, `space.4 + space.1`); gap tiêu đề → trạng thái 8px, trạng thái → số liệu 12px; hover tonal `color-mix(in srgb, var(--vk-bg-content), var(--vk-primary) 7%)`; không viền/bóng/gradient |
 | Nhãn trạng thái | Icon 18px + chữ `13/500`, `radius.sm` (8px), padding `3px 10px 3px 8px`. Tone chọn lọc: **ok** (“Đã đăng”) `success-container`/`on-success-container`; **attn** (“Bản mới chờ duyệt”, “Bản mới cần người duyệt”) `secondary-container`/`on-secondary-container`; **bad** (“Bản mới không được duyệt”, “Đã ẩn”, “Đã gỡ”, “Đã xóa”) `error-container`/`on-error-container`; **quiet** (“Nháp”, “Chỉ mình tôi”, “Chưa có bản công khai”, “Có bản sửa”, “Chưa rõ”, “Chưa rõ bản mới”) không nền, `on-surface-variant`. Luôn có icon + chữ |
 | Số liệu | `type.label` 14/500 + `tabular-nums`, định dạng dấu chấm hàng nghìn kiểu Việt (`1.234`, `12.345`, `1.234.567`), icon `on-surface-variant` (20px cho nhận xét & `visibility-outline`, 22px cho `pen-flight`), gap icon–số 6px, giữa mục 20px |
-| Xem kiểm duyệt | `ButtonVariant::Tonal`, 48px, `radius.control-48`, icon `verified-user` (`secondary-container`/`on-secondary-container`), giữ đích và quyền R4.4/#477 |
+| Xem kiểm duyệt | `ButtonVariant::Text`, `radius.control-48`, icon `verified-user-outline` (#810), giữ đích và quyền R4.4/#477 |
 | Giải thích (`UX-07`, #706) | Mô tả ngữ nghĩa không hiển thị gắn một lần với vùng danh sách, nêu ý nghĩa mà không nêu công thức hay thông số đếm; không có trigger hay sheet riêng. |
 
 ## 4. Ánh xạ `views.state`
@@ -55,8 +55,8 @@ Không thêm token màu mới vào `tokens.json`; chỉ thêm một icon chuẩn
 | `counted` (`count ≥ 0`) | có | `visibility-outline` + số Việt (`0` thật khi `count = 0`); kèm `Tính từ dd/mm/yyyy` (`Asia/Ho_Chi_Minh`) khi `counted_since != null` | `{n} lượt xem` (thêm ngày khi có `counted_since`) |
 | `counted` (`count ≥ 0`) | không (`Chỉ mình tôi`, `Đã ẩn`, `Đã gỡ`) | Số cũ màu `on-surface-variant`; không hiện Thấm/Nhận xét (`OQ-1 = A`, `D-06`) | `{n} lượt xem` (số cũ không tăng) |
 | `never_public` | — | Ẩn ô khỏi hàng số liệu (`D-03`), không hiện `0` | Chữ ẩn thị giác trong hàng: “Lượt xem: chưa có số vì tác phẩm chưa từng công khai” |
-| `not_started` | — | `visibility-outline` + `—` + caption `Chưa bắt đầu thống kê` | “Lượt xem: chưa bắt đầu thống kê” |
-| `unavailable` / trạng thái lạ / thiếu field | — | `visibility-outline` + `—` + caption `Chưa tải được` | “Lượt xem: chưa tải được” |
+| `not_started` | — | `visibility-outline` + `—` | “Lượt xem: chưa bắt đầu thống kê” |
+| `unavailable` / trạng thái lạ / thiếu field | — | `visibility-outline` + `—` | “Lượt xem: chưa tải được” |
 
 ## 5. Quyết định còn `OPEN` (không tự chốt trong PR này)
 

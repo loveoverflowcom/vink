@@ -359,7 +359,7 @@ async function submittedWork(page, base, title, moderation = 'rejected') {
 }
 
 async function deleteAndCheck(page, other, base, work, {
-  editor, wasPublic = false, tombstone = wasPublic, matrix = false, readerTabs = [], label,
+  cancelWithEscape = false, wasPublic = false, tombstone = wasPublic, matrix = false, readerTabs = [], label,
 }) {
   const path = `/api/v1/works/${work}/delete`;
   const publicUrl = `${base}/api/v1/works/${work}/publication`;
@@ -386,16 +386,23 @@ async function deleteAndCheck(page, other, base, work, {
     await other.goto(base + '/');
   }
   await page.send('Page.bringToFront');
-  const entry = editor ? '#editor-delete-work' : `#desk-delete-work-${work}`;
-  await page.goto(editor ? `${base}/ban-viet/${work}` : `${base}/ban-viet`);
-  const options = editor ? '#work-options-toggle' : `#draft-row-${work} details > summary`;
-  await page.waitFor(`document.querySelector(${JSON.stringify(options)})`, 'author work options');
-  await page.eval(`document.querySelector(${JSON.stringify(options)}).parentElement.open=true`);
+  const entry = '#editor-delete-work';
+  const options = '#work-options-toggle';
+  await page.goto(`${base}/ban-viet`);
+  const editorLink = `#draft-row-${work} .vk-draft-row__link`;
+  await page.waitFor(`document.querySelector('${editorLink}')`, 'author work in Desk');
+  assert.equal(await page.eval("Boolean(document.querySelector('#draft-results details, #delete-work-dialog'))"), false);
+  await page.click(editorLink);
+  await page.waitFor(`location.pathname === '/ban-viet/${work}' && document.querySelector('${options}')`, 'Desk link opens work detail');
+  await page.click(options);
   const pendingText = 'Chữ đang viết, giữ nguyên khi hủy.';
-  if (editor) await fill(page, '#draft-title', pendingText);
+  const cancelledDelete = captureRequest(page, 'POST', path);
+  await fill(page, '#draft-title', pendingText);
   await page.click(entry);
   await page.waitFor("document.querySelector('#delete-work-dialog')?.open", 'destructive confirmation');
-  if (editor && matrix) {
+  assert.notEqual((await get(page, `/api/v1/drafts/${work}`)).body.title, pendingText,
+    'the pending title is still unsaved when confirmation opens');
+  if (matrix) {
     await responsive(page, '#delete-work-dialog .vk-ui-dialog__panel', `Boolean(
       panel.querySelector('#cancel-work-deletion') && panel.querySelector('#confirm-work-deletion'))`);
     await page.viewport(320, 900);
@@ -413,12 +420,12 @@ async function deleteAndCheck(page, other, base, work, {
       requiredTargets:['#cancel-work-deletion', '#confirm-work-deletion'],
     });
   }
-  if (editor && matrix) {
+  if (matrix) {
     await touchClick(page, '#cancel-work-deletion');
-  } else if (editor) {
-    await page.click('#cancel-work-deletion');
-  } else {
+  } else if (cancelWithEscape) {
     await page.key('Escape');
+  } else {
+    await page.click('#cancel-work-deletion');
   }
   try {
     await page.waitFor(`!document.querySelector('#delete-work-dialog')?.open && document.activeElement?.matches(
@@ -434,8 +441,10 @@ async function deleteAndCheck(page, other, base, work, {
     })()`));
     throw error;
   }
-  if (editor) {
-    assert.equal(await page.eval("document.querySelector('#draft-title').value"), pendingText);
+  assert.equal(await page.eval("document.querySelector('#draft-title').value"), pendingText);
+  assert.equal(cancelledDelete.count(), 0, 'cancelling sends no delete request');
+  cancelledDelete.close();
+  if (matrix) {
     await page.send('Emulation.clearDeviceMetricsOverride');
     await page.eval("delete document.documentElement.dataset.theme; document.documentElement.style.fontSize=''");
   }
@@ -453,7 +462,12 @@ async function deleteAndCheck(page, other, base, work, {
   await network.finish(true, true);
   await page.waitFor("document.querySelector('#confirm-work-deletion')?.innerText === 'Kiểm tra lại'", 'lost delete acknowledgement');
   await page.click('#confirm-work-deletion');
-  await page.waitFor(`location.pathname === '/ban-viet' && !document.querySelector('#delete-work-dialog')?.open && !document.querySelector('#draft-row-${work}')`, 'receipt removes the deleted work and leaves Editor');
+  const refreshedDesk = `location.pathname === '/ban-viet' &&
+    document.querySelector('[data-testid=draft-content]')?.getAttribute('aria-busy') === 'false' &&
+    !document.querySelector('#delete-work-dialog, #draft-row-${work}')`;
+  await page.waitFor(refreshedDesk, 'receipt returns to Desk and the author list reloads without the work');
+  await page.reload();
+  await page.waitFor(refreshedDesk, 'deleted work stays absent after a full refresh');
   assert.equal(wire.count(), 2);
   wire.close();
   await page.capture(`author-deleted-${label ?? (wasPublic ? 'public' : 'private')}-desk`);
@@ -528,6 +542,16 @@ async function retireAndCheckMetrics(page, reader, base, db, people, work, {kind
   const statePath = `/api/v1/works/${work}/publication/state`;
   const viewPath = `/api/v1/works/${work}/views`;
   const readerPath = `/tac-pham/${work}`;
+  const authorWorks = '/api/v1/author/works';
+  if (kind === 'withdrawn') {
+    // The earlier scenarios started counting, and this new public work has had no reader yet.
+    const zero = (await get(page, authorWorks)).body.works.find(row => row.work_id === work)?.views;
+    assert.equal(zero?.state, 'counted');
+    assert.equal(zero.count, 0);
+    await page.goto(base + '/ban-viet');
+    await page.waitFor(`document.querySelector('#draft-row-${work} [data-views-state=counted]')?.title === '0 lượt xem'`,
+      '#810 a measured zero reaches the actual Desk');
+  }
   const ledger = attachViewLedger(reader, base);
   let event;
   try {
@@ -550,7 +574,6 @@ async function retireAndCheckMetrics(page, reader, base, db, people, work, {kind
     AND actor_id='${endorser}' AND component='impact'`);
   await eventually(() => impact() === 't|f', 'worker applies live Thấm');
   const before = await inspectScore(reader, base, db, author, handle, 1);
-  const authorWorks = '/api/v1/author/works';
   const card = (await get(page, authorWorks)).body.works.find(row => row.work_id === work);
   assert.equal(card?.views?.count, 1, 'author API reads the real view count');
   await page.send('Page.bringToFront');
@@ -584,7 +607,7 @@ async function retireAndCheckMetrics(page, reader, base, db, people, work, {kind
   }
 
   await deleteAndCheck(page, reader, base, work, {
-    editor:kind === 'public', wasPublic:kind === 'public', tombstone:kind !== 'withdrawn',
+    cancelWithEscape:kind !== 'public', wasPublic:kind === 'public', tombstone:kind !== 'withdrawn',
     label:kind, readerTabs, matrix,
   });
   await eventually(() => impact() === 'f|t' && sql(db, `SELECT work_public,work_retired,work_thread_readable
@@ -727,8 +750,20 @@ export async function evaluatorMessage(page, args, openPage) {
     assert.ok(!(await page.eval("document.querySelector('#desk-review-content').innerText")).includes('uncertain'), 'no internal reason code shown');
     await page.capture('evaluator-needs-admin-desk');
     console.log('  #706 real uncertain worker: needs_admin, no public pointer or appeal action');
+    // Deliberately inconsistent scratch facts exercise the real App's unavailable projection.
+    sql(appDb, `INSERT INTO work_view_totals (work_id, views, updated_at) VALUES ('${humanWork}', 1, now())`);
+    try {
+      const unavailable = (await get(page, '/api/v1/author/works')).body.works.find(row => row.work_id === humanWork)?.views;
+      assert.equal(unavailable?.state, 'unavailable');
+      assert.equal(unavailable.count, null);
+      await page.goto(base + '/ban-viet');
+      await page.waitFor(`document.querySelector('#draft-row-${humanWork} [data-views-state=unavailable] [aria-hidden=true]:not(svg)')?.textContent === '—'`,
+        '#810 an unavailable total reaches the actual Desk as a dash');
+    } finally {
+      sql(appDb, `DELETE FROM work_view_totals WHERE work_id='${humanWork}'`);
+    }
     worker = startWorker('needs_admin');
-    await deleteAndCheck(page, other, base, humanWork, {editor:false, label:'awaiting-human', readerTabs:[guest]});
+    await deleteAndCheck(page, other, base, humanWork, {cancelWithEscape:true, label:'awaiting-human', readerTabs:[guest]});
     await eventually(() => sql(appDb, `SELECT work_retired FROM reputation_work_facts WHERE work_id='${humanWork}'`) === 't',
       'worker retires a submission awaiting human review');
     assert.equal(viewRows(appDb, humanWork), '0|0|0|0');
@@ -1030,7 +1065,7 @@ export async function evaluatorMessage(page, args, openPage) {
     assert.equal((await get(admin, `/api/v1/staff/moderation/appeals/${removedAppeal}`)).body.appeal.author_reason, removedReason);
     await page.capture('appeal-desk-with-reason-receipt');
     console.log('  #732 Bàn viết / có lý do: giữ lý do riêng đúng hồ sơ và payload đầu tiên');
-    await deleteAndCheck(page, other, base, removed.work, {editor:false, wasPublic:false});
+    await deleteAndCheck(page, other, base, removed.work, {cancelWithEscape:true, wasPublic:false});
     assert.equal(sql(appDb, `SELECT state FROM work_appeals WHERE id='${removedAppeal}'`), 'closed');
     assert.equal((await get(admin, `/api/v1/staff/moderation/appeals/${removedAppeal}`)).status, 404);
     const closedConclusion = await post(admin, `/api/v1/staff/moderation/appeals/${removedAppeal}/conclude`, {

@@ -28,8 +28,11 @@ họ vẫn xem được kết quả trước đó trong cùng phiên và có cá
    làm kết quả muộn mất hiệu lực. Tìm/sắp xếp và phân trang vẫn do provider thực hiện.
 4. [DraftListView](../../../apps/vink-web/src/pages/desk.rs#L627) render danh sách đã đọc và
    `AuthorWorkRow` key bằng Work ID. Trang 24 mục, tối đa 240 mục mỗi phần. Hàng mở bản thảo;
-   không còn liên kết “Đọc” trên thẻ theo `D-02` ([LayoutSpec Lượt xem r3](../work-views/design.md)),
-   hàng số liệu theo thứ tự `Thấm → Nhận xét → Lượt xem` (`D-01`) kèm giải thích `#views-explainer`
+   Thẻ kết thúc sau nội dung và nút “Xem kiểm duyệt” khi có ngữ cảnh, dùng khiên dấu kiểm nét
+   viền (#810). Tác giả mở Editor để xóa. Hai trạng thái lượt xem chưa có số dùng mắt và dấu “—”,
+   với lý do phân biệt cho trình đọc màn hình. Giữ mốc ngày cho số đã thống kê khi có.
+   Không còn liên kết “Đọc” trên thẻ theo `D-02` ([LayoutSpec Lượt xem r3](../work-views/design.md)),
+   hàng số liệu theo thứ tự `Thấm → Nhận xét → Lượt xem` (`D-01`) kèm mô tả ngữ nghĩa `#draft-privacy-description`
    và [registry Lượt xem](../work-views/implementation.md). [Registry tác giả](author-feedback-implementation.md)
    sở hữu quy tắc Thấm/Nhận xét và quyền.
 5. [Desk R5](../../design-system/application-layout.md#54-desk-r5-614) tái dùng Button và Select. Hai trạng thái dùng

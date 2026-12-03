@@ -521,8 +521,7 @@
 .vk-author-work__views--off {
   color: var(--vk-on-surface-variant);
 }
-.vk-author-work__views-since,
-.vk-author-work__views-reason {
+.vk-author-work__views-since {
   color: var(--vk-on-surface-variant);
   font-size: var(--vk-type-caption-size);
   font-weight: var(--vk-type-caption-weight);

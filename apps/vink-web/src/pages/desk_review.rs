@@ -195,7 +195,7 @@ pub(super) fn ReviewTrigger(
                 button_ref=button
                 id=trigger_id(&work_id)
                 variant=ButtonVariant::Text
-                leading=IconName::VerifiedUser
+                leading=IconName::VerifiedUserOutline
                 has_popup="dialog"
                 accessible_label=Signal::derive(move || format!("Xem kiểm duyệt của {}", title.get()))
                 on_press=Callback::new(move |()| open.run(target.get_value()))
