@@ -6476,7 +6476,6 @@ async function discussionReadingAndWrites(page) {
         && !!(ownRegion.compareDocumentPosition(publicHeading) & Node.DOCUMENT_POSITION_FOLLOWING),
     };
   })()`);
-  await page.capture('discussion-closed-hierarchy', {boundary:'real-local-postgresql-with-fixture-identity'});
   check(Object.values(closedHierarchy).every(Boolean),
     '#808 closed hierarchy: heading, policy, draft, receipt and private/public sections ' + JSON.stringify(closedHierarchy));
   await page.eval(`[...document.querySelectorAll('.vk-discussion-closed-actions button')].find(b=>b.textContent.includes('Sao chép nháp'))?.click()`);
