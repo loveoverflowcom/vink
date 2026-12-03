@@ -161,7 +161,8 @@ async fn reader_async_waits_for_secondary_before_committing_headers() {
         assert!(body.contains("<title>Mưa &lt; nắng &amp;amp; gió — Vink</title>"));
         assert!(body.contains("http://vink.test/tac-pham/33333333-3333-4333-8333-333333333333"));
         assert!(body.contains("name=\"description\""));
-        assert!(body.contains("Chưa tải được nhận xét. Bạn vẫn có thể đọc tác phẩm."));
+        assert!(body.contains("Không tải được nhận xét."));
+        assert!(!body.contains("Chưa có nhận xét nào được hiển thị."));
         let retry = body
             .split("<button")
             .find(|button| {
