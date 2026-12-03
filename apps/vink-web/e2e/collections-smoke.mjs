@@ -220,10 +220,13 @@ async function checkOwnerTitleBatch(author, { base, owner, work, check }) {
     await author.eval("document.documentElement.style.fontSize='200%'");
     // The App stores NFC titles. Exercise decomposed glyph layout on the same rendered row.
     await author.eval(`document.querySelector('${MEMBER}').textContent = ${JSON.stringify(title)}`);
+    await author.eval(`document.querySelector('${MEMBER}').scrollIntoView({block:'start'});`
+      + 'new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))');
     check(await author.eval(`(() => {
       const el = document.querySelector('${MEMBER}'), box = el.getBoundingClientRect();
       return document.documentElement.scrollWidth <= innerWidth + 1 && box.left >= 0 &&
-        box.right <= innerWidth + 1 && el.scrollHeight <= el.clientHeight + 1;
+        box.top >= -1 && box.top < innerHeight / 2 && box.right <= innerWidth + 1 &&
+        box.width >= el.closest('li').clientWidth * .8 && el.scrollHeight <= el.clientHeight + 1;
     })()`), 'long NFD member reflows without clipping on the narrowest large-text lane');
     await author.capture('collections-long-nfd-320-200', {scenario:'collections-owner-stress',
       boundary:'real owner row with equivalent NFD label injected for geometry',textScaleLane:'dom-override-geometry-only',textScale:200});
@@ -294,6 +297,7 @@ export async function collections(author, { args, check, openPage }) {
   const initialRead = await holdAnswer(author, 'GET', OWN);
   await author.click(`a[href="${DESK}"]`);
   check(await initialRead.held() === 200, 'the authorized owner list responds before the test drops its first answer');
+  await author.waitFor("document.querySelector('.vk-pending-read .vk-ui-arc')?.checkVisibility()", 'initial owner read exposes its gated loading indicator');
   await captureCollectionRegion(author, 'owner-loading', '#desk-collections-title');
   await initialRead.finish(true);
   await author.waitFor(buttonExpression('Thử lại'), 'recoverable read error on entering from Bàn viết');

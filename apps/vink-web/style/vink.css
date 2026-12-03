@@ -3391,6 +3391,13 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
 .vk-collections__options button { min-block-size: var(--vk-size-hit-target); justify-content: start; inline-size: 100%; white-space: normal; }
 .vk-collections__options > :last-child { border-block-start: 1px solid var(--vk-outline-variant); }
 .vk-collections__picker-row { justify-content: space-between; }
+.vk-collections__detail ol.vk-collections__items { container: vk-collection-members / inline-size; }
+@container vk-collection-members (max-width: 12rem) {
+  .vk-collections__member { grid-template-columns: auto 1fr; }
+  .vk-collections__member-title { grid-column: 1 / -1; grid-row: 1; }
+  .vk-collections__member > .vk-ui-icon-button { justify-self: end; }
+}
+
 
 /* Kiểm duyệt gọn R1 (#477): one verdict block, equal actions, history and reason field on demand.
  * The same frame serves the Desk dialog and the exact decision page opened from Thông báo. */
