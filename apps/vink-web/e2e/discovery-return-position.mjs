@@ -64,8 +64,13 @@ export async function discoveryReturnPosition(page, { args, check }) {
       '&tag=' + encodeURIComponent(tags.find(tag => tag.label === label).slug)).join('');
     await page.goto(args.base + first);
     await page.waitFor(`${READY} && ${ROWS}===12`, 'first filtered page');
+    const secondPageHref = await page.eval("document.querySelector('#public-next')?.getAttribute('href')");
     await page.click('#public-next');
-    await page.waitFor(`new URLSearchParams(location.search).has('cursor') && ${ROWS}===12`, 'bounded second page with a real cursor');
+    await page.waitFor(`${ROWS}>12`, 'in-place append adds the second page');
+    // Also exercise the canonical cursor URL directly so the 50-cycle return checks keep
+    // testing the exact bounded 12-row page-two document and `observers === 3`.
+    await page.goto(args.base + secondPageHref);
+    await page.waitFor(`${READY} && new URLSearchParams(location.search).has('cursor') && ${ROWS}===12`, 'bounded second page with a real cursor');
     const scope = await page.eval('location.pathname+location.search');
     const anchor = await page.eval("document.querySelectorAll('.vk-public-row')[6].id");
     const href = scope + '#' + anchor;

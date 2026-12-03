@@ -104,26 +104,32 @@ fn BoardFixture() -> impl IntoView {
         <Heading level=HeadingLevel::H1 role=TypeRole::Headline>"Xếp hạng tác giả"</Heading>
         <div class="vk-ranking-controls">
             <div class="vk-ranking-metrics" role="group" aria-label="Chỉ số xếp hạng">
-                <vink_ui::PlainTooltip id="rep-fixture-rating-tooltip" text=Signal::stored("Theo Ấn hiện tại".to_owned()) compact=true prefer_above=true>
-                    <button type="button" class="vk-ranking-choice" id="rep-fixture-rating" aria-describedby="rep-fixture-rating-tooltip"
-                        aria-pressed=move || (board.get() == Board::Rating).to_string() on:click=move |_| board.set(Board::Rating)>
-                        <Icon name=IconName::MilitaryTech /><span>"Đánh giá cao"</span>
-                    </button>
-                </vink_ui::PlainTooltip>
-                <vink_ui::PlainTooltip id="rep-fixture-growth-tooltip" text=Signal::stored("Theo tăng trưởng".to_owned()) compact=true>
+                <vink_ui::PlainTooltip id="rep-fixture-growth-tooltip" text=Signal::stored("Theo tăng trưởng".to_owned()) compact=true prefer_above=true>
                     <button type="button" class="vk-ranking-choice" id="rep-fixture-growth" aria-describedby="rep-fixture-growth-tooltip"
                         aria-pressed=move || (board.get() != Board::Rating).to_string() on:click=move |_| board.set(Board::Week)>
                         <Icon name=IconName::TrendingUp /><span>"Đang lên"</span>
                     </button>
                 </vink_ui::PlainTooltip>
+                <vink_ui::PlainTooltip id="rep-fixture-rating-tooltip" text=Signal::stored("Theo Ấn hiện tại".to_owned()) compact=true>
+                    <button type="button" class="vk-ranking-choice" id="rep-fixture-rating" aria-describedby="rep-fixture-rating-tooltip"
+                        aria-pressed=move || (board.get() == Board::Rating).to_string() on:click=move |_| board.set(Board::Rating)>
+                        <Icon name=IconName::MilitaryTech /><span>"Đánh giá cao"</span>
+                    </button>
+                </vink_ui::PlainTooltip>
             </div>
             <Show when=move || board.get() != Board::Rating>
-                <div class="vk-ranking-period" role="group" id="rep-fixture-period" aria-label="Kỳ tăng trưởng">
-                    { [(Board::Week, "Tuần này"), (Board::Month, "Tháng này")].into_iter().map(|(period, title)| view! {
-                        <button type="button" class="vk-ranking-choice"
-                            aria-pressed=move || (board.get() == period).to_string()
-                            on:click=move |_| board.set(period)>{title}</button>
-                    }).collect_view() }
+                <div class="vk-ranking-period-row">
+                    <div class="vk-ranking-period" role="group" id="rep-fixture-period" aria-label="Kỳ tăng trưởng">
+                        { [(Board::Week, "Tuần này"), (Board::Month, "Tháng này")].into_iter().map(|(period, title)| view! {
+                            <button type="button" class="vk-ranking-choice"
+                                aria-pressed=move || (board.get() == period).to_string()
+                                on:click=move |_| board.set(period)>{title}</button>
+                        }).collect_view() }
+                    </div>
+                    <TooltipIconButton id="rep-fixture-growth-help" icon=IconName::Info
+                        label="Giải thích điểm Tăng trưởng"
+                        tooltip="Điểm ghi nhận từ Thấm và Ưng trong kỳ đang xem, không phải mức tăng của Ấn hay phần trăm."
+                        touch_disclosure=true compact=true prefer_above=true fallback_dialog=true />
                 </div>
             </Show>
         </div>
@@ -132,48 +138,57 @@ fn BoardFixture() -> impl IntoView {
 }
 
 fn board_rows(board: Board) -> impl IntoView {
-    let rows = match board {
-        Board::Rating => [
-            ("Lục Bình", "luc-binh", "1.412", ""),
+    let rows: Vec<(
+        usize,
+        &'static str,
+        &'static str,
+        &'static str,
+        &'static str,
+    )> = match board {
+        Board::Rating => vec![
+            (1, "Lục Bình", "luc-binh", "12.450", ""),
             (
-                "Nguyễn Hoàng Thiên Phương Uyên Nhi",
-                "nguyen-hoang-thien-phuong-uyen-nhi",
+                2,
+                "Nguyễn Hoàng Thiên Phương Uyên Nhi Trường Giang",
+                "nguyen-hoang-thien-phuong-uyen-nhi-truong-giang",
                 "1.398",
                 "",
             ),
+            (100, "Sương Mai", "suong-mai-100", "980", ""),
         ],
-        Board::Week => [
-            ("Mây Tre", "may-tre", "1.377", "+8,0"),
-            ("Lục Bình", "luc-binh", "1.412", "+4,8"),
+        Board::Week => vec![
+            (1, "Mây Tre", "may-tre", "12.450", "+8,0"),
+            (2, "Lục Bình", "luc-binh", "980", "+0,8"),
         ],
-        Board::Month => [
-            ("Đông Hạ", "dong-ha", "1.402", "+15,2"),
+        Board::Month => vec![
+            (1, "Đông Hạ", "dong-ha", "1.402", "+15,2"),
             (
-                "Nguyễn Hoàng Thiên Phương Uyên Nhi",
-                "nguyen-hoang-thien-phuong-uyen-nhi",
-                "1.398",
-                "+13,6",
+                2,
+                "Nguyễn Hoàng Thiên Phương Uyên Nhi Trường Giang",
+                "nguyen-hoang-thien-phuong-uyen-nhi-truong-giang",
+                "12.450",
+                "+124,8",
             ),
+            (100, "Sương Mai", "suong-mai-100", "980", "+0,8"),
         ],
     };
     let growth_board = board != Board::Rating;
     view! {
         <div class="vk-rep-board" data-growth=growth_board.then_some("true")>
             <div class="vk-rep-board__header" aria-hidden="true">
-                <span>"Hạng · Tác giả"</span>
-                <span>"Ấn"</span>
-                {growth_board.then(|| view! { <span>"Tăng trưởng"</span> })}
+                <span class="vk-rep-board__header-score">"Ấn"</span>
+                {growth_board.then(|| view! { <span class="vk-rep-board__header-growth">"Tăng trưởng"</span> })}
             </div>
             <ol class="vk-rep-board__list" role="list" aria-label="Xếp hạng tác giả">
-                {rows.into_iter().enumerate().map(|(index, (name, handle, score, growth))| {
+                {rows.into_iter().map(|(rank, name, handle, score, growth)| {
                     view! {
                         <li class="vk-rep-board__row">
-                            <span class="vk-rep-board__rank"><span class="vk-ui-visually-hidden">"Hạng "</span>{index+1}</span>
+                            <span class="vk-rep-board__rank"><span class="vk-ui-visually-hidden">"Hạng "</span>{rank}</span>
                             <AuthorIdentity author=author(name, handle) size=AvatarSize::Medium />
                             <dl class="vk-rep-board__values">
                                 <div><dt>"Ấn"</dt><dd>{score}</dd></div>
                                 {growth_board.then(|| view! {
-                                    <div><dt>"Tăng trưởng"</dt><dd class="vk-rep-growth"><Icon name=IconName::TrendingUp />{growth}</dd></div>
+                                    <div><dt>"Tăng trưởng"</dt><dd class="vk-rep-growth">{growth}</dd></div>
                                 })}
                             </dl>
                         </li>

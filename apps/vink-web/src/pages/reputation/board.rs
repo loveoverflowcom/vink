@@ -1,7 +1,15 @@
 use crate::contract::reputation::{Fault, Row};
 use leptos::prelude::*;
 use vink_patterns::{Author, AuthorIdentity, ProfileLink};
-use vink_ui::{AvatarSize, Button, ButtonVariant, Icon, IconName, LoadingIndicator};
+use vink_ui::{AvatarSize, Button, ButtonVariant, LoadingIndicator};
+
+pub(crate) fn ranking_summary(metric: &str, calendar: &str) -> &'static str {
+    match (metric, calendar) {
+        ("growth", "month") => "Xếp hạng · Đang lên · Tháng này",
+        ("growth", _) => "Xếp hạng · Đang lên · Tuần này",
+        _ => "Xếp hạng · Đánh giá cao",
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(
@@ -36,9 +44,8 @@ pub(crate) fn RankingBoard(metric: &'static str, calendar: &'static str) -> impl
         <section class="vk-rep-board" data-growth=growth.then_some("true") aria-label="Xếp hạng tác giả">
             <Show when=move || !rows.with(Vec::is_empty)>
                 <div class="vk-rep-board__header" aria-hidden="true">
-                    <span>"Hạng · Tác giả"</span>
-                    <span>"Ấn"</span>
-                    {growth.then(|| view! { <span>"Tăng trưởng"</span> })}
+                    <span class="vk-rep-board__header-score">"Ấn"</span>
+                    {growth.then(|| view! { <span class="vk-rep-board__header-growth">"Tăng trưởng"</span> })}
                 </div>
             </Show>
             <ol class="vk-rep-board__list" role="list" aria-label="Thứ hạng">
@@ -57,7 +64,7 @@ pub(crate) fn RankingBoard(metric: &'static str, calendar: &'static str) -> impl
                                 <dl class="vk-rep-board__values">
                                     <div><dt>"Ấn"</dt><dd>{vink_intl::format_vi_count(row.score)}</dd></div>
                                     {row.growth_tenths.map(|g| view! { <div><dt>"Tăng trưởng"</dt>
-                                        <dd class="vk-rep-growth"><Icon name=IconName::TrendingUp />{growth_label(g)}</dd></div> })}
+                                        <dd class="vk-rep-growth">{growth_label(g)}</dd></div> })}
                                 </dl>
                             </li>
                         }
@@ -80,6 +87,10 @@ pub(crate) fn RankingBoard(metric: &'static str, calendar: &'static str) -> impl
                 } else { "Đã hết bảng xếp hạng." }}</p> }.into_any(),
                 _ => ().into_any(),
             }}
+            <nav class="vk-ranking-end-nav" aria-label="Điều hướng cuối bảng">
+                <span class="vk-ranking-context__summary">{ranking_summary(metric, calendar)}</span>
+                <a class="vk-ranking-context__all" href="/">"Tất cả"</a>
+            </nav>
             <div node_ref=sentinel aria-hidden="true" class="vk-rep-sentinel"></div>
         </section>
     }
@@ -258,5 +269,24 @@ mod tests {
         assert_eq!(growth_label(152), "+15,2");
         assert_eq!(growth_label(80), "+8,0");
         assert_eq!(growth_label(10005), "+1.000,5");
+    }
+
+    #[test]
+    fn ranking_summary_and_board_omit_redundant_header_and_row_icons() {
+        assert_eq!(ranking_summary("rating", "week"), "Xếp hạng · Đánh giá cao");
+        assert_eq!(
+            ranking_summary("growth", "week"),
+            "Xếp hạng · Đang lên · Tuần này"
+        );
+        assert_eq!(
+            ranking_summary("growth", "month"),
+            "Xếp hạng · Đang lên · Tháng này"
+        );
+        let html = Owner::new()
+            .with(|| view! { <RankingBoard metric="growth" calendar="month" /> }.to_html());
+        assert!(!html.contains("Hạng · Tác giả"), "{html}");
+        assert!(!html.contains("data-icon=\"trending-up\""), "{html}");
+        assert!(html.contains("vk-ranking-end-nav"), "{html}");
+        assert!(html.contains("Xếp hạng · Đang lên · Tháng này"), "{html}");
     }
 }

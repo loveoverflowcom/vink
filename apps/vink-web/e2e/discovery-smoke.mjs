@@ -1301,25 +1301,107 @@ export async function discoveryCorpus(page, { args, check, textContrast }) {
   const tags = '&tag='+encodeURIComponent(form.slug)+'&tag='+encodeURIComponent(theme.slug);
   await page.goto(args.base+'/?q=kiem%20thu'+tags);
   await page.waitFor("document.documentElement.dataset.hydrated==='true' && document.querySelector('#public-next')", 'real filtered page');
-  check(await page.eval("document.querySelectorAll('.vk-public-row').length===12"), 'first filtered page renders 12 real rows');
-  await page.click('#public-next');
-  await page.waitFor("new URL(location.href).searchParams.has('cursor') && document.querySelectorAll('.vk-public-row').length===2", 'next real page');
-  check(await page.eval("document.querySelectorAll('#public-results [role=status]').length===1 && document.querySelector('.vk-public-scope.vk-ui-visually-hidden').textContent==='2 tác phẩm'"), '#225 final search page retains only an accessible status');
-  const context = await page.eval('location.pathname+location.search');
-  check(await page.eval("document.querySelector('#public-next')===null && [...document.querySelectorAll('.vk-public-row__link')].every(a=>a.hasAttribute('href'))"), '#225 continuation ends honestly and results remain native links');
-  await page.eval('history.back()');
-  await page.waitFor("!new URL(location.href).searchParams.has('cursor') && document.querySelectorAll('.vk-public-row').length===12", '#225 Back restores filtered first page');
-  await page.eval('history.forward()');
-  await page.waitFor("location.pathname+location.search==="+JSON.stringify(context)+" && document.querySelectorAll('.vk-public-row').length===2", '#225 Forward restores q/tags/cursor and second-page results');
-  await page.click('.vk-public-row__link');
-  await page.waitFor("document.querySelector('#reader-paper')", 'real fixture reader');
-  check(await page.eval("document.querySelector('#reader-return').getAttribute('href').startsWith("+JSON.stringify(context)+")"), 'reader retains query, both tags and opaque cursor');
+  check(await page.eval("document.querySelectorAll('.vk-public-row').length===12 && document.querySelector('#public-next').textContent.trim()==='Tải thêm tác phẩm' && !document.querySelector('#public-first')"),
+    '#804 first filtered page renders 12 real rows with Tải thêm tác phẩm and no Về trang đầu');
+
+  // Verify no-JS SSR GET fallback on page 2 returns valid rows without permanent Về trang đầu.
+  const pageTwoHref = await page.eval("document.querySelector('#public-next').getAttribute('href')");
+  const ssrPageTwo = await (await fetch(args.base + pageTwoHref)).text();
+  check(ssrPageTwo.includes('class="vk-public-row') && !ssrPageTwo.includes('id="public-first"') && !ssrPageTwo.includes('Về trang đầu'),
+    '#804 SSR GET page two preserves native cursor navigation without Về trang đầu');
+
+  // Transient 503 on append keeps existing 12 rows, preserves filter, and retries cleanly.
+  let failAppendOnce = true;
+  const appendBlocker = ({ sessionId, method, params }) => {
+    if (sessionId !== page.sessionId || method !== 'Fetch.requestPaused') return;
+    if (failAppendOnce && new URL(params.request.url).searchParams.has('cursor')) {
+      failAppendOnce = false;
+      page.send('Fetch.fulfillRequest', {
+        requestId: params.requestId,
+        responseCode: 503,
+        responseHeaders: [{ name: 'Content-Type', value: 'application/json' }],
+        body: Buffer.from(JSON.stringify({ error: { code: 'dependency_unavailable' } })).toString('base64'),
+      }).catch(() => {});
+    } else {
+      page.send('Fetch.continueRequest', { requestId: params.requestId }).catch(() => {});
+    }
+  };
+  page.cdp.listeners.push(appendBlocker);
+  await page.send('Fetch.enable', { patterns: [{ urlPattern: args.base + '/api/v1/works*', requestStage: 'Request' }] });
+  try {
+    await page.eval("document.querySelector('#public-next').focus()");
+    await page.key('Enter');
+    await page.waitFor("document.querySelector('.vk-public-pagination [role=alert]')?.textContent.includes('Chưa tải thêm được tác phẩm') && document.querySelector('#public-next')?.textContent.trim()==='Thử tải thêm'",
+      '#804 transient append failure keeps rows and offers retry');
+    check(await page.eval("document.querySelectorAll('.vk-public-row').length===12 && document.activeElement?.id==='public-next'"),
+      '#804 failed append keeps 12 rows and focus on retry');
+  } finally {
+    await page.send('Fetch.disable');
+    page.cdp.listeners = page.cdp.listeners.filter(listener => listener !== appendBlocker);
+  }
+  await page.key('Enter');
+  await page.waitFor("document.querySelectorAll('.vk-public-row').length===14 && document.querySelector('#public-next')===null && document.activeElement?.matches('.vk-public-row__link')",
+    '#804 retry appends page two in place to 14 rows and ends continuation honestly');
+  check(await page.eval("!location.search.includes('cursor=') && !document.querySelector('#public-first') && !document.body.innerText.includes('Về trang đầu') && document.activeElement?.matches('.vk-public-row__link') && [...document.querySelectorAll('.vk-public-row__link')].every(a=>a.hasAttribute('href'))"),
+    '#804 appended end removes Về trang đầu, focuses newly appended row, and keeps native links');
+  await page.capture('discovery-real-second-page', {boundary:'real-api+SQL-publication-fixture',scenario:'query-tags-append-continuation'});
+
+  // Clicking an appended row carries its page cursor into Reader and restores exact row on return.
+  await page.eval("document.querySelectorAll('.vk-public-row__link')[12].click()");
+  await page.waitFor("document.querySelector('#reader-paper')", 'real fixture reader from appended row');
+  const expectedPageTwo = await page.eval(`(() => { const u = new URL(${JSON.stringify(args.base + pageTwoHref)}); return u.pathname + u.search; })()`);
+  check(await page.eval("document.querySelector('#reader-return').getAttribute('href').startsWith("+JSON.stringify(expectedPageTwo)+")"),
+    '#804 appended row Reader return preserves query, both tags and page-two cursor');
   check(await page.eval("document.querySelectorAll('.vk-reader-tags a').length===2"), 'reader links the public tags supplied by the snapshot');
   await page.click('#reader-return');
-  await page.waitFor("document.activeElement?.matches('.vk-public-row__link')", 'second-page focus restoration');
+  await page.waitFor("new URL(location.href).searchParams.has('cursor') && document.querySelectorAll('.vk-public-row').length===2 && document.activeElement?.matches('.vk-public-row__link')",
+    'second-page focus restoration without Về trang đầu');
+  check(await page.eval("!document.querySelector('#public-first') && !document.body.innerText.includes('Về trang đầu')"),
+    '#804 restored valid cursor page omits Về trang đầu');
+  const context = await page.eval('location.pathname+location.search');
   await page.reload();
-  check(await page.eval('location.pathname+location.search')===context, 'reload preserves filtered second-page URL');
-  await page.capture('discovery-real-second-page', {boundary:'real-api+SQL-publication-fixture',scenario:'query-tags-pagination-reader-return'});
+  check(await page.eval('location.pathname+location.search')===context && await page.eval("!document.querySelector('#public-first')"),
+    'reload preserves filtered second-page URL without Về trang đầu');
+
+  for (const [label, responseCode, payload] of [
+    ['stale cursor', 422, { error: { code: 'validation_failed', field: 'cursor', message: 'invalid cursor' } }],
+    ['empty later page', 200, { ...initial, works: [], next_cursor: null }],
+  ]) {
+    await page.goto(args.base+'/?q=kiem%20thu'+tags);
+    await page.waitFor("document.documentElement.dataset.hydrated==='true' && document.querySelector('#public-next')", 'reload first page for ' + label);
+    const interceptAppend = ({ sessionId, method, params }) => {
+      if (sessionId !== page.sessionId || method !== 'Fetch.requestPaused') return;
+      if (new URL(params.request.url).searchParams.has('cursor')) {
+        page.send('Fetch.fulfillRequest', {
+          requestId: params.requestId,
+          responseCode,
+          responseHeaders: [{ name: 'Content-Type', value: 'application/json' }],
+          body: Buffer.from(JSON.stringify(payload)).toString('base64'),
+        }).catch(() => {});
+      } else {
+        page.send('Fetch.continueRequest', { requestId: params.requestId }).catch(() => {});
+      }
+    };
+    page.cdp.listeners.push(interceptAppend);
+    await page.send('Fetch.enable', { patterns: [{ urlPattern: args.base + '/api/v1/works*', requestStage: 'Request' }] });
+    try {
+      await page.eval("document.querySelector('#public-next').focus()");
+      await page.key('Enter');
+      await page.waitFor("document.querySelector('.vk-public-pagination [role=alert]')?.textContent.includes('Danh sách đã thay đổi') && document.activeElement?.id==='public-first'",
+        '#804 recovery link receives focus after ' + label);
+      check(await page.eval("document.querySelectorAll('.vk-public-row').length===12 && !document.querySelector('#public-next') && new URL(document.querySelector('#public-first').href).searchParams.get('q')==='kiem thu' && new URL(document.querySelector('#public-first').href).searchParams.getAll('tag').length===2"),
+        '#804 recovery preserves rows and filters after ' + label);
+    } finally {
+      await page.send('Fetch.disable');
+      page.cdp.listeners = page.cdp.listeners.filter(listener => listener !== interceptAppend);
+    }
+  }
+  await page.goto(args.base + context);
+  await page.waitFor("document.documentElement.dataset.hydrated==='true' && document.querySelectorAll('.vk-public-row').length===2", 'restore page-two URL before history checks');
+  await page.eval('history.back()');
+  await page.waitFor("document.documentElement.dataset.hydrated==='true' && !new URL(location.href).searchParams.has('cursor') && document.querySelectorAll('.vk-public-row').length===12", '#225 Back restores filtered first page');
+  await page.eval('history.forward()');
+  await page.waitFor("document.documentElement.dataset.hydrated==='true' && location.pathname+location.search==="+JSON.stringify(context)+" && document.querySelectorAll('.vk-public-row').length===2", '#225 Forward restores q/tags/cursor and second-page results');
   await page.viewport(1440);
   const retainedTags = [form.slug, theme.slug].sort();
   const clearsOnlySearch = params => !params.has('q') && !params.has('cursor') &&

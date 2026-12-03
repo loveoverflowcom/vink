@@ -322,6 +322,28 @@ fn DiscoverShell(context: Memo<ExploreContext>, access: Memo<FollowingAccess>) -
     let composing = StoredValue::new(false);
     let browse_scroll_y = RwSignal::new(None::<f64>);
     let author_refresh = RwSignal::new(0u64);
+    let ranking_stuck = RwSignal::new(false);
+    let params = use_query_map();
+    let ranking_summary = Memo::new(move |_| {
+        params.with(|params| {
+            let metric = if params.get("board").as_deref() == Some("growth") {
+                "growth"
+            } else {
+                "rating"
+            };
+            let calendar = if params.get("calendar").as_deref() == Some("month") {
+                "month"
+            } else {
+                "week"
+            };
+            super::reputation::ranking_summary(metric, calendar)
+        })
+    });
+    Effect::new(move |_| {
+        if mode.get() != ExploreMode::Ranking || search_open.get() {
+            ranking_stuck.set(false);
+        }
+    });
     let navigate = leptos_router::hooks::use_navigate();
     let query = Memo::new(move |_| context.with(|context| context.query.q.clone()));
     let buffer = RwSignal::new(query.get_untracked());
@@ -504,9 +526,16 @@ fn DiscoverShell(context: Memo<ExploreContext>, access: Memo<FollowingAccess>) -
             data-enhanced=move || enhanced.get().to_string()
             data-search=move || if search_open.get() { "open" } else { "closed" }>
             <Show when=move || !search_open.get()>
-                <header class=EXPLORE_TOP_CLASS>
+                <header class=EXPLORE_TOP_CLASS
+                    data-ranking-stuck=move || (mode.get() == ExploreMode::Ranking && ranking_stuck.get()).then_some("true")>
                     <div id="explore-heading" class=EXPLORE_HEADING_CLASS>
                         <h1 class="vk-ui-heading vk-ui-type-page-title">"Khám phá"</h1>
+                        <Show when=move || mode.get() == ExploreMode::Ranking && ranking_stuck.get()>
+                            <div id="ranking-scroll-context" class="vk-ranking-context">
+                                <span class="vk-ranking-context__summary">{move || ranking_summary.get()}</span>
+                                <a id="ranking-context-all" class="vk-ranking-context__all" href="/">"Tất cả"</a>
+                            </div>
+                        </Show>
                     </div>
                     <div class=DISCOVERY_TOOLBAR_CLASS>
                         <a id="open-public-search" class="vk-ui-icon-button" data-state="enabled"
@@ -548,13 +577,17 @@ fn DiscoverShell(context: Memo<ExploreContext>, access: Memo<FollowingAccess>) -
             // Each URL owns its independent reads. A result from a dropped URL
             // has no mounted panel or focus intent to update.
             <For each=move || [content.get()] key=|context| context.href(None)
-                children=move |context| view! { <DiscoveryContent context author_refresh /> } />
+                children=move |context| view! { <DiscoveryContent context author_refresh ranking_stuck /> } />
         </div>
     }
 }
 
 #[component]
-fn DiscoveryContent(context: ExploreContext, author_refresh: RwSignal<u64>) -> AnyView {
+fn DiscoveryContent(
+    context: ExploreContext,
+    author_refresh: RwSignal<u64>,
+    ranking_stuck: RwSignal<bool>,
+) -> AnyView {
     let combined = context.scope == Some(SearchScope::All);
     let query_empty = context.query.q.trim().is_empty();
     if context.scope.is_none() {
@@ -562,7 +595,9 @@ fn DiscoveryContent(context: ExploreContext, author_refresh: RwSignal<u64>) -> A
             ExploreMode::Following => {
                 return view! { <feed::FollowingFeed context /> }.into_any();
             }
-            ExploreMode::Ranking => return view! { <RankingNavigation /> }.into_any(),
+            ExploreMode::Ranking => {
+                return view! { <RankingNavigation ranking_stuck /> }.into_any();
+            }
             ExploreMode::Works => (),
         }
     }
@@ -635,34 +670,85 @@ fn SearchScopes(
 }
 
 #[component]
-fn RankingNavigation() -> impl IntoView {
+fn RankingNavigation(ranking_stuck: RwSignal<bool>) -> impl IntoView {
     let params = use_query_map();
     let growth = Memo::new(move |_| params.read().get("board").as_deref() == Some("growth"));
     let month = Memo::new(move |_| params.read().get("calendar").as_deref() == Some("month"));
+    let controls_ref = NodeRef::<leptos::html::Div>::new();
+    #[cfg(feature = "browser")]
+    {
+        use wasm_bindgen::{JsCast, closure::Closure};
+        Effect::new(move |_| {
+            let Some(node) = controls_ref.get() else {
+                return;
+            };
+            let callback =
+                Closure::<dyn FnMut(js_sys::Array)>::new(move |entries: js_sys::Array| {
+                    let Some(entry) = entries
+                        .get(0)
+                        .dyn_into::<web_sys::IntersectionObserverEntry>()
+                        .ok()
+                    else {
+                        return;
+                    };
+                    let stuck =
+                        !entry.is_intersecting() && entry.bounding_client_rect().bottom() <= 72.0;
+                    let context_focused = document()
+                        .active_element()
+                        .and_then(|active| active.closest("#ranking-scroll-context").ok().flatten())
+                        .is_some();
+                    if stuck || !context_focused {
+                        let _ = ranking_stuck.try_set(stuck);
+                    }
+                });
+            let options = web_sys::IntersectionObserverInit::new();
+            options.set_root_margin("-72px 0px 0px 0px");
+            if let Ok(observer) = web_sys::IntersectionObserver::new_with_options(
+                callback.as_ref().unchecked_ref(),
+                &options,
+            ) {
+                observer.observe(&node);
+                let cleanup = send_wrapper::SendWrapper::new((observer, callback));
+                on_cleanup(move || {
+                    let (observer, _callback) = cleanup.take();
+                    observer.disconnect();
+                    let _ = ranking_stuck.try_set(false);
+                });
+            }
+        });
+    }
+    #[cfg(not(feature = "browser"))]
+    let _ = ranking_stuck;
     view! {
         <Title text="Xếp hạng tác giả · Vink" />
-        <div class="vk-ranking-controls">
+        <div node_ref=controls_ref class="vk-ranking-controls">
             <nav class="vk-ranking-metrics" aria-label="Bảng xếp hạng tác giả">
-                <vink_ui::PlainTooltip id="ranking-rating-tooltip" text=Signal::stored("Theo Ấn hiện tại".to_owned()) compact=true prefer_above=true>
-                    <a class="vk-ranking-choice" href=ExploreMode::RANKING_HREF aria-describedby="ranking-rating-tooltip"
-                        aria-current=move || (!growth.get()).then_some("page")>
-                        <Icon name=IconName::MilitaryTech /><span>"Đánh giá cao"</span>
-                    </a>
-                </vink_ui::PlainTooltip>
-                <vink_ui::PlainTooltip id="ranking-growth-tooltip" text=Signal::stored("Theo tăng trưởng".to_owned()) compact=true>
-                    <a class="vk-ranking-choice" href="/?mode=ranking&board=growth" aria-describedby="ranking-growth-tooltip"
+                <vink_ui::PlainTooltip id="ranking-growth-tooltip" text=Signal::stored("Theo tăng trưởng".to_owned()) compact=true prefer_above=true>
+                    <a id="ranking-metric-growth" class="vk-ranking-choice" href="/?mode=ranking&board=growth" aria-describedby="ranking-growth-tooltip"
                         aria-current=move || growth.get().then_some("page")>
                         <Icon name=IconName::TrendingUp /><span>"Đang lên"</span>
                     </a>
                 </vink_ui::PlainTooltip>
+                <vink_ui::PlainTooltip id="ranking-rating-tooltip" text=Signal::stored("Theo Ấn hiện tại".to_owned()) compact=true>
+                    <a id="ranking-metric-rating" class="vk-ranking-choice" href=ExploreMode::RANKING_HREF aria-describedby="ranking-rating-tooltip"
+                        aria-current=move || (!growth.get()).then_some("page")>
+                        <Icon name=IconName::MilitaryTech /><span>"Đánh giá cao"</span>
+                    </a>
+                </vink_ui::PlainTooltip>
             </nav>
             <Show when=move || growth.get()>
-                <nav class="vk-ranking-period" aria-label="Kỳ tăng trưởng">
-                    <a class="vk-ranking-choice" href="/?mode=ranking&board=growth"
-                        aria-current=move || (!month.get()).then_some("page")>"Tuần này"</a>
-                    <a class="vk-ranking-choice" href="/?mode=ranking&board=growth&calendar=month"
-                        aria-current=move || month.get().then_some("page")>"Tháng này"</a>
-                </nav>
+                <div class="vk-ranking-period-row">
+                    <nav class="vk-ranking-period" aria-label="Kỳ tăng trưởng">
+                        <a class="vk-ranking-choice" href="/?mode=ranking&board=growth"
+                            aria-current=move || (!month.get()).then_some("page")>"Tuần này"</a>
+                        <a class="vk-ranking-choice" href="/?mode=ranking&board=growth&calendar=month"
+                            aria-current=move || month.get().then_some("page")>"Tháng này"</a>
+                    </nav>
+                    <vink_ui::TooltipIconButton id="ranking-growth-help" icon=IconName::Info
+                        label="Giải thích điểm Tăng trưởng"
+                        tooltip="Điểm ghi nhận từ Thấm và Ưng trong kỳ đang xem, không phải mức tăng của Ấn hay phần trăm."
+                        touch_disclosure=true compact=true prefer_above=true fallback_dialog=true />
+                </div>
             </Show>
         </div>
         <For each=move || [if !growth.get() { ("rating","week") } else if month.get() { ("growth","month") } else { ("growth","week") }]
@@ -1846,6 +1932,37 @@ fn branch_group(id: &'static str, root: &str, clear: AnyView, body: AnyView) -> 
     .into_any()
 }
 
+#[derive(Clone)]
+struct AppendedWorkPage {
+    cursor: String,
+    works: Vec<WorkCard>,
+}
+
+#[derive(Clone, Default)]
+struct AppendedWorks {
+    pages: Vec<AppendedWorkPage>,
+    next_cursor: Option<Option<String>>,
+    appending: bool,
+    append_error: Option<LoadError>,
+}
+
+#[cfg(feature = "browser")]
+fn focus_appended_work_row(work_id: Option<String>) {
+    request_animation_frame(move || {
+        use wasm_bindgen::JsCast;
+        let focused = work_id
+            .as_deref()
+            .map(crate::public_list::work_anchor)
+            .and_then(|row_id| document().get_element_by_id(&row_id))
+            .and_then(|row| row.query_selector(".vk-public-row__link").ok().flatten())
+            .and_then(|link| link.dyn_into::<web_sys::HtmlElement>().ok())
+            .is_some_and(|link| link.focus().is_ok());
+        if !focused {
+            focus_recovery("community-stream");
+        }
+    });
+}
+
 #[component]
 fn PublicResults(
     context: ExploreContext,
@@ -1859,7 +1976,8 @@ fn PublicResults(
     let rejected = live.rejected;
     let removed = live.removed;
     let combined = context.scope == Some(SearchScope::All);
-    let works = Memo::new(move |_| {
+    let appended = RwSignal::new(AppendedWorks::default());
+    let head_works = Memo::new(move |_| {
         data.with(|list| {
             if combined {
                 list.works
@@ -1872,7 +1990,33 @@ fn PublicResults(
             }
         })
     });
-    let empty = Memo::new(move |_| works.with(Vec::is_empty));
+    let row_context = context.clone();
+    let row_entries = Memo::new(move |_| {
+        let mut seen = std::collections::HashSet::new();
+        let mut entries = Vec::new();
+        head_works.with(|works| {
+            for work in works {
+                if seen.insert(work.work_id.clone()) {
+                    entries.push((work.work_id.clone(), row_context.clone()));
+                }
+            }
+        });
+        if !combined {
+            appended.with(|state| {
+                for page in &state.pages {
+                    let mut page_context = row_context.clone();
+                    page_context.query.cursor = Some(page.cursor.clone());
+                    for work in &page.works {
+                        if seen.insert(work.work_id.clone()) {
+                            entries.push((work.work_id.clone(), page_context.clone()));
+                        }
+                    }
+                }
+            });
+        }
+        entries
+    });
+    let empty = Memo::new(move |_| row_entries.with(Vec::is_empty));
     let unavailable_tag = Memo::new(move |_| {
         data.with(|list| {
             list.filters
@@ -1881,7 +2025,17 @@ fn PublicResults(
                 .any(|tag| matches!(tag.resolution.as_str(), "not_found" | "retired"))
         })
     });
-    let continuation = Memo::new(move |_| data.with(|list| list.next_cursor.is_some()));
+    let effective_next_cursor = Memo::new(move |_| {
+        if combined {
+            None
+        } else {
+            appended.with(|state| match &state.next_cursor {
+                Some(cursor) => cursor.clone(),
+                None => data.with(|list| list.next_cursor.clone()),
+            })
+        }
+    });
+    let continuation = Memo::new(move |_| effective_next_cursor.with(Option::is_some));
     let show_inline_scope = context.scope.is_none()
         && context.query.q.is_empty()
         && (context.tag_page.is_some() || !context.query.tags.is_empty());
@@ -1896,7 +2050,164 @@ fn PublicResults(
             && !retained()
     };
     let more_href = StoredValue::new(context.search_in(SearchScope::Works).href(None));
-    let list_context = context.clone();
+
+    let is_restart_error = Memo::new(move |_| {
+        appended.with(|state| {
+            state.append_error == Some(LoadError::Invalid(crate::api::InvalidRead::RestartCursor))
+        })
+    });
+    let show_next =
+        Memo::new(move |_| !is_restart_error.get() && effective_next_cursor.with(Option::is_some));
+
+    #[cfg(feature = "browser")]
+    let append = StoredValue::new({
+        use crate::api::InvalidRead;
+        use crate::read_lifecycle::{Intent, PageChain, ReadOwner};
+        const MAX_HYDRATED_PAGES: usize = 4;
+        let component_owner = Owner::current();
+        let query = context.query.clone();
+        let start_chain = move |list: &WorkList| {
+            let mut owner = ReadOwner::new(query.clone());
+            let mut chain = PageChain::default();
+            if let Some(ticket) = owner.begin(Intent::Initial, None) {
+                let ids = list.works.iter().map(|work| work.work_id.clone());
+                owner.accept_page(&ticket, &mut chain, ids, list.next_cursor.clone());
+                owner.finish(&ticket);
+            }
+            (owner, chain)
+        };
+        let paging = RwSignal::new(data.with_untracked(&start_chain));
+        if !combined {
+            // A changed head snapshot invalidates pages and requests issued from the previous head.
+            Effect::watch(
+                move || data.get(),
+                move |list, _, _| {
+                    paging.set(start_chain(list));
+                    appended.set(AppendedWorks::default());
+                },
+                false,
+            );
+        }
+        move || -> bool {
+            if combined || paging.with_untracked(|(_, chain)| chain.pages >= MAX_HYDRATED_PAGES) {
+                return false;
+            }
+            let Some(cursor) = effective_next_cursor.get_untracked() else {
+                return false;
+            };
+            if appended.with_untracked(|state| state.pages.is_empty())
+                && paging.with_untracked(|(_, chain)| {
+                    chain.next_cursor.as_deref() != Some(cursor.as_str())
+                })
+            {
+                paging.update(|(owner, chain)| {
+                    if let Some(ticket) = owner.begin(Intent::Initial, None) {
+                        data.with_untracked(|list| {
+                            let ids = list.works.iter().map(|work| work.work_id.clone());
+                            owner.accept_page(&ticket, chain, ids, list.next_cursor.clone());
+                        });
+                        owner.finish(&ticket);
+                    }
+                });
+            }
+            let Some(ticket) = paging
+                .try_update(|(owner, _)| owner.begin(Intent::Append, Some(cursor.clone())))
+                .flatten()
+            else {
+                return true;
+            };
+            appended.update(|state| {
+                state.appending = true;
+                state.append_error = None;
+            });
+            let mut next_query = ticket.scope.clone();
+            next_query.cursor = Some(cursor.clone());
+            let run_append = async move {
+                let outcome =
+                    match public_reads::load(public_reads::PublicKey::Works(next_query)).await {
+                        Ok(public_reads::Snapshot::Works(list)) if list.works.is_empty() => {
+                            Err(LoadError::Invalid(InvalidRead::RestartCursor))
+                        }
+                        Ok(public_reads::Snapshot::Works(list)) => Ok(list),
+                        Ok(_) => Err(LoadError::Unavailable),
+                        Err(error) => Err(error),
+                    };
+                if paging.try_with_untracked(|(owner, _)| owner.accepts(&ticket)) != Some(true) {
+                    return;
+                }
+                let mut focus_row: Option<Option<String>> = None;
+                let mut focus_restart = false;
+                appended.update(|state| {
+                    state.appending = false;
+                    match outcome {
+                        Ok(page) => {
+                            let first_new_id = page.works.first().map(|work| work.work_id.clone());
+                            let accepted = paging
+                                .try_update(|(owner, chain)| {
+                                    owner.accept_page(
+                                        &ticket,
+                                        chain,
+                                        page.works.iter().map(|work| work.work_id.clone()),
+                                        page.next_cursor.clone(),
+                                    )
+                                })
+                                .unwrap_or(false);
+                            if accepted {
+                                let ended = page.next_cursor.is_none();
+                                state.next_cursor = Some(page.next_cursor);
+                                if !page.works.is_empty() {
+                                    state.pages.push(AppendedWorkPage {
+                                        cursor: cursor.clone(),
+                                        works: page.works,
+                                    });
+                                }
+                                if ended
+                                    && document()
+                                        .active_element()
+                                        .is_some_and(|el| el.id() == "public-next")
+                                {
+                                    focus_row = Some(first_new_id);
+                                }
+                            } else {
+                                state.append_error =
+                                    Some(LoadError::Invalid(InvalidRead::RestartCursor));
+                                focus_restart = document()
+                                    .active_element()
+                                    .is_some_and(|el| el.id() == "public-next");
+                            }
+                        }
+                        Err(error) => {
+                            let is_restart =
+                                error == LoadError::Invalid(InvalidRead::RestartCursor);
+                            state.append_error = Some(error);
+                            if is_restart
+                                && document()
+                                    .active_element()
+                                    .is_some_and(|el| el.id() == "public-next")
+                            {
+                                focus_restart = true;
+                            }
+                        }
+                    }
+                });
+                paging.update(|(owner, _)| {
+                    owner.finish(&ticket);
+                });
+                if let Some(id) = focus_row {
+                    focus_appended_work_row(id);
+                } else if focus_restart {
+                    focus_recovery("public-first");
+                }
+            };
+            if let Some(owner) = component_owner.clone() {
+                owner.with(|| leptos::task::spawn_local_scoped_with_cancellation(run_append));
+            } else {
+                leptos::task::spawn_local(run_append);
+            }
+            true
+        }
+    });
+
     let page_context = context.clone();
     let empty_context = context.clone();
     let rejected_context = context.clone();
@@ -1913,13 +2224,13 @@ fn PublicResults(
                 <DiscoveryFailure context=removed_context.clone() error=LoadError::NotFound />
             }.into_any()
         } else {
-            let list_context = list_context.clone();
             let page_context = page_context.clone();
             let empty_context = empty_context.clone();
             let live = live.clone();
-            let retry_context_cursor = context.query.cursor.is_some();
             view! {
-                <div id="public-collection" aria-busy=move || refreshing.get().to_string() data-refreshing=move || refreshing.get().to_string()>
+                <div id="public-collection"
+                    aria-busy=move || (refreshing.get() || appended.with(|state| state.appending)).to_string()
+                    data-refreshing=move || refreshing.get().to_string()>
                     <Show when=move || combined && !plain_group_empty()>{work_group_heading()}</Show>
                     <crate::ui::RefreshProgress active=refreshing />
                     <Show when=move || failed.get()>
@@ -1992,14 +2303,15 @@ fn PublicResults(
                                 }
                             }
                         } else {
-                            let context = list_context.clone();
                             view! {
                                 <p class="[font-size:var(--vk-type-caption-size)] vk-muted vk-public-scope" class:vk-ui-visually-hidden=!show_inline_scope role="status" aria-atomic="true">
-                                    {move || format!("{} tác phẩm", works.read().len())}
+                                    {move || format!("{} tác phẩm", row_entries.read().len())}
                                 </p>
                                 <ul class=EXPLORE_WORK_LIST_CLASS role="list">
-                                    <For each=move || works.with(|works| works.iter().map(|work| work.work_id.clone()).collect::<Vec<_>>()) key=Clone::clone
-                                        children=move |work_id| view! { <ResultRow work_id data cached_unverified context=context.clone() /> } />
+                                    <For each=move || row_entries.get() key=|(work_id, _)| work_id.clone()
+                                        children=move |(work_id, row_context)| view! {
+                                            <ResultRow work_id data appended cached_unverified context=row_context />
+                                        } />
                                 </ul>
                             }.into_any()
                         }}
@@ -2008,19 +2320,87 @@ fn PublicResults(
                             && data.with(|list| list.works.len() > SEARCH_GROUP_LIMIT || list.next_cursor.is_some())>
                             <a id="search-more-works" class="vk-ui-link vk-search-more" href=more_href.get_value()>"Xem thêm tác phẩm"</a>
                         </Show>
-                        {(!combined || retry_context_cursor).then(|| view! { <nav class="vk-public-pagination flex-wrap gap-vk-4 [margin-block:var(--vk-space-6)]" aria-label="Trang kết quả">
-                            {
-                                let page_context = page_context.clone();
-                                move || (!combined).then(|| data.with(|list| list.next_cursor.clone())).flatten().map(|cursor| {
-                                    let mut next = page_context.clone(); next.query.cursor = Some(cursor);
-                                    view! { <a id="public-next" class="vk-ui-link" href=next.href(None)>"Trang tiếp →"</a> }
-                                })
-                            }
-                            {retry_context_cursor.then(|| {
-                                let mut first = page_context.clone(); first.query.cursor = None;
-                                view! { <a id="public-first" class="vk-ui-link" href=first.href(None)>"Về trang đầu"</a> }
-                            })}
-                        </nav> })}
+                        <Show when=move || !combined && (
+                            effective_next_cursor.with(Option::is_some)
+                            || (empty.get() && !unavailable_tag.get() && has_cursor)
+                            || appended.with(|state| state.append_error.is_some())
+                        )>
+                            <nav class="vk-public-pagination flex-wrap items-center gap-vk-4 [margin-block:var(--vk-space-6)]" aria-label="Trang kết quả">
+                                {
+                                    let page_context = page_context.clone();
+                                    move || appended.with(|state| state.append_error.as_ref().map(|error| {
+                                        let is_restart = *error == LoadError::Invalid(crate::api::InvalidRead::RestartCursor);
+                                        let message = if is_restart {
+                                            "Danh sách đã thay đổi. Hãy tìm lại từ trang đầu."
+                                        } else {
+                                            "Chưa tải thêm được tác phẩm."
+                                        };
+                                        let mut first = page_context.clone();
+                                        first.query.cursor = None;
+                                        view! {
+                                            <div class="grid justify-items-start gap-vk-2 [flex-basis:100%]" role="alert">
+                                                <p class="m-0">{message}</p>
+                                                {is_restart.then(|| view! {
+                                                    <a id="public-first" class="vk-ui-link" href=first.href(None)>"Về trang đầu"</a>
+                                                })}
+                                            </div>
+                                        }
+                                    }))
+                                }
+                                {
+                                    let next_context = page_context.clone();
+                                    view! {
+                                        <Show when=move || show_next.get()>
+                                            <div class="flex flex-wrap items-center gap-vk-3">
+                                                <a id="public-next" class="vk-ui-link"
+                                                    aria-disabled=move || appended.with(|state| state.appending).then_some("true")
+                                                    href={
+                                                        let next_context = next_context.clone();
+                                                        move || {
+                                                            let mut next = next_context.clone();
+                                                            next.query.cursor = effective_next_cursor.get();
+                                                            next.href(None)
+                                                        }
+                                                    }
+                                                    on:click=move |event: leptos::ev::MouseEvent| {
+                                                        #[cfg(feature = "browser")]
+                                                        if !event.default_prevented()
+                                                            && event.button() == 0
+                                                            && !(event.ctrl_key() || event.meta_key() || event.shift_key() || event.alt_key())
+                                                            && append.try_with_value(|f| f()).unwrap_or(false)
+                                                        {
+                                                            event.prevent_default();
+                                                        }
+                                                        #[cfg(not(feature = "browser"))]
+                                                        let _ = event;
+                                                    }>
+                                                    {move || appended.with(|state| if state.append_error.is_some() {
+                                                        "Thử tải thêm"
+                                                    } else {
+                                                        "Tải thêm tác phẩm"
+                                                    })}
+                                                </a>
+                                                <Show when=move || appended.with(|state| state.appending)>
+                                                    <crate::ui::PendingRead label="Đang tải thêm tác phẩm…" />
+                                                </Show>
+                                            </div>
+                                        </Show>
+                                    }
+                                }
+                                {
+                                    let page_context = page_context.clone();
+                                    move || (empty.get()
+                                        && !unavailable_tag.get()
+                                        && has_cursor
+                                        && !is_restart_error.get())
+                                        .then(|| {
+                                            let mut first = page_context.clone();
+                                            first.query.cursor = None;
+                                            view! { <a id="public-first" class="vk-ui-link" href=first.href(None)>"Về trang đầu"</a> }
+                                        })
+                                }
+                            </nav>
+                        </Show>
                     </div>
                 </div>
             }.into_any()
@@ -2046,12 +2426,23 @@ pub(super) fn highlighted_text(text: &str, query: &str) -> AnyView {
 fn ResultRow(
     work_id: String,
     data: Signal<WorkList>,
+    appended: RwSignal<AppendedWorks>,
     cached_unverified: Signal<bool>,
     context: ExploreContext,
 ) -> AnyView {
     let id = work_id.clone();
     let work = Memo::new(move |_| {
         data.with(|list| list.works.iter().find(|work| work.work_id == id).cloned())
+            .or_else(|| {
+                appended.with(|state| {
+                    state
+                        .pages
+                        .iter()
+                        .flat_map(|page| page.works.iter())
+                        .find(|work| work.work_id == id)
+                        .cloned()
+                })
+            })
     });
     view! { <WorkCardRow work_id work cached_unverified context /> }.into_any()
 }
@@ -2459,6 +2850,47 @@ mod tests {
             assert!(html.contains("alt=\"\""));
             assert!(!html.contains("<h3") && !html.contains("0 tác phẩm"));
         }
+    }
+    #[test]
+    fn valid_cursor_page_omits_first_page_link_and_uses_continuation_copy() {
+        let card = crate::contract::WorkCard {
+            work_id: "33333333-3333-4333-8333-333333333333".into(),
+            title: "Mưa trên phố cũ".into(),
+            excerpt: None,
+            author_display_name: "Lê Thu Mưa".into(),
+            author: None,
+            published_at: "2026-10-30T08:00:00Z".into(),
+            first_published_at: None,
+            child_tags: vec![],
+            tags: vec![],
+        };
+        let tail = WorkList {
+            works: vec![card.clone()],
+            filters: WorkFilters {
+                q: Some("mua".into()),
+                tags: vec![],
+            },
+            next_cursor: None,
+        };
+        let tail_html = render(context("mua", Some("page-2")), tail, false, false);
+        assert!(!tail_html.contains("id=\"public-first\""), "{tail_html}");
+        assert!(!tail_html.contains("Về trang đầu"), "{tail_html}");
+        assert!(!tail_html.contains("id=\"public-next\""), "{tail_html}");
+
+        let more = WorkList {
+            works: vec![card],
+            filters: WorkFilters {
+                q: Some("mua".into()),
+                tags: vec![],
+            },
+            next_cursor: Some("page-3".into()),
+        };
+        let more_html = render(context("mua", Some("page-2")), more, false, false);
+        assert!(!more_html.contains("id=\"public-first\""), "{more_html}");
+        assert!(!more_html.contains("Về trang đầu"), "{more_html}");
+        assert!(more_html.contains("id=\"public-next\""), "{more_html}");
+        assert!(more_html.contains("Tải thêm tác phẩm"), "{more_html}");
+        assert!(more_html.contains("cursor=page-3"), "{more_html}");
     }
     #[test]
     fn empty_cursor_page_and_continuation_never_claim_an_empty_corpus() {

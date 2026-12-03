@@ -162,6 +162,9 @@ pub(super) fn enhance(
             results.update(|state| {
                 state.appending = false;
                 match outcome {
+                    Ok(page) if page.authors.is_empty() => {
+                        state.append_error = Some(LoadError::Invalid(InvalidRead::RestartCursor));
+                    }
                     Ok(page) => {
                         let more = rows(page.authors, cursor);
                         let accepted = paging
@@ -193,6 +196,13 @@ pub(super) fn enhance(
                         }
                     }
                     Err(error) => state.append_error = Some(error),
+                }
+                if state.append_error == Some(LoadError::Invalid(InvalidRead::RestartCursor))
+                    && document()
+                        .active_element()
+                        .is_some_and(|el| el.id() == "author-search-more")
+                {
+                    focus = Some("author-search-first".into());
                 }
             });
             paging.update(|(owner, _)| {
