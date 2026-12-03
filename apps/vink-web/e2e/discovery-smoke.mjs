@@ -1250,7 +1250,8 @@ async function taxonomyBranches(page, { args, check }) {
   await page.waitFor(`${tags} === '[]' && !${open} && document.activeElement?.id === 'community-stream'`, '#738 “Bỏ lọc Gia đình” drops the branch and closes the sheet');
   await page.eval('history.back()');
   await page.waitFor(`${tags} === ${JSON.stringify(JSON.stringify([root.slug]))}
-    && document.querySelector('#applied-filters .vk-applied-tag')`, '#738 Back returns to the branch URL');
+    && document.querySelector('#applied-filters .vk-applied-tag')
+    && document.querySelector('#dock-tag-${sibling.tag_id}')`, '#738 Back returns to the branch URL and settles its read');
   // An unchanged URL must load the branch again on reopen; fail that one request
   // at the transport boundary, then let explicit Retry reach the real App.
   let attempts = 0;
