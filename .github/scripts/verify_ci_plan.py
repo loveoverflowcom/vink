@@ -59,6 +59,9 @@ def verify():
                 print(f"Testing planner fixture for {path}", flush=True)
                 subprocess.run([sys.executable, "-B", ".github/scripts/ci.py", "plan"], env=env, check=True)
                 result = json.loads((temp / "vink-ci-plan.json").read_text())
+                planned = result["changed_plan"]
+                if planned is None or (planned["base"], planned["head"]) != (base, merge):
+                    raise SystemExit(f"unexpected event refs in plan for {path}")
                 selected = {k: v for k, v in result["commands"].items() if v}
                 if result["mode"] != "scoped" or set(selected) != {lane} or command not in selected[lane]:
                     raise SystemExit(f"unexpected plan for {path}: {result['mode']} {selected}")
