@@ -110,6 +110,9 @@ Hồ sơ
   render 1.000 nếu API trả điểm đó. Khi lỗi tạm thời, bỏ số cũ, giữ khối và retry.
   Không hiển thị dòng `as_of` riêng trong card; field vẫn thuộc HTTP contract. Quy tắc bỏ giờ áp dụng với bảng.
 
+Bố cục hồ sơ hiện hành theo [R7 (#805)](../social-graph/social-profile-design.md#profile):
+Ấn dùng chung header với các chỉ số theo dõi. Quy tắc đọc điểm độc lập và xử lý từng trạng thái ở trên vẫn áp dụng.
+
 ## Đọc dữ liệu #678
 
 - Dùng một route mặc định cho Rating, `/api/v1/reputation/boards/rating/week`.

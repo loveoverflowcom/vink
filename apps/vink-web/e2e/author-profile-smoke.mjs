@@ -145,6 +145,23 @@ async function accountR5Layouts(page, check) {
         await page.capture(`r5-account-${width}-${theme}-${scale}`, {
           textScale:Number(scale), textScaleLane:'app-appearance-control', requiredTargets:['#me-title'],
         });
+        if (scale === '100') {
+          const link = '#profile-privacy-link';
+          const privacy = await page.eval(`(() => {
+            const row = ${q(link)}, icon = row.querySelector('[data-slot="leading"] svg');
+            row.scrollIntoView({block:'center'});
+            const r = row.getBoundingClientRect();
+            return {glyph:icon.dataset.icon, hidden:icon.getAttribute('aria-hidden'),
+              label:row.textContent.trim(), href:row.getAttribute('href'),
+              fits:r.left>=0 && r.right<=innerWidth && r.height>=44};
+          })()`);
+          check(privacy.glyph === 'verified-user-outline' && privacy.hidden === 'true' &&
+            privacy.label === 'Quyền riêng tư' && privacy.href === EDIT + '#quyen-rieng-tu' && privacy.fits,
+            `Account privacy link and outlined shield at ${width}/${theme}`);
+          await page.capture(`r7-account-privacy-${width}-${theme}`, {
+            scenario:'Author Profile R7', role:'signed-in owner', textScale:100, requiredTargets:[link],
+          });
+        }
         await page.click('#edit-profile-link');
         await page.waitFor(q(NAME), 'R5 opens from the account');
         const facts = await page.eval(`(() => {
@@ -383,6 +400,12 @@ export async function authorProfiles(page, other, {base, openPage, check, holdAn
   await page.goto(base + '/toi');
   await page.waitFor(q('#edit-profile-link'), 'Me shows the profile entry');
   await accountR5Layouts(page, check);
+  await page.eval(`${q('#profile-privacy-link')}.focus()`);
+  await page.key('Enter');
+  await page.waitFor("location.hash === '#quyen-rieng-tu' && document.querySelector('#quyen-rieng-tu')",
+    'keyboard opens the same privacy section from Account');
+  await page.click(BACK);
+  await page.waitFor(q('#profile-privacy-link'), 'Account restores the settings entry');
   await page.eval(`${q('#edit-profile-link')}.focus()`);
   await page.key('Enter');
   await page.waitFor(q(NAME), 'keyboard opens edit from Me');
@@ -510,6 +533,8 @@ export async function authorProfiles(page, other, {base, openPage, check, holdAn
     row.above && row.whole && !row.chevron && row.noByline && row.noCounters,
     `#587 editorial row keeps one link and shows only public facts ${JSON.stringify(row)}`);
   await guest.capture('author-public-desktop', {scenario:'guest with Bio and works', textScale:100});
+  check(await guest.eval("!document.querySelector('#profile-an') && !document.querySelector('.vk-author-social__facts a[href*=ranking]')"),
+    'with Reputation reads disabled, the public profile has no empty score slot or ranking link');
   await captureLayouts(guest, check, 'public', '#author-profile-heading, .vk-author-bio, #author-works-heading, .vk-author-works a, .vk-profile-work__excerpt');
   await guest.eval(`window.addEventListener('pageshow', event => {
     if (event.persisted) sessionStorage.setItem('fixture-public-bfcache', 'restored');

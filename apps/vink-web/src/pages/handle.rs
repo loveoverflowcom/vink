@@ -99,6 +99,7 @@ fn render_profile(
             let (public_summary, on_summary) =
                 profile_summary(author.handle.clone(), *relationships);
             let profile_handle = author.handle.clone();
+            let score_handle = profile_handle.clone();
             return view! {
                 <Title text=format!("{} · Vink", author.pen_name) />
                 <Link rel="canonical" href=crate::canonical_url(&author.href) />
@@ -112,12 +113,13 @@ fn render_profile(
                         public=public_summary.into()
                         on_summary
                         own_relationships
-                    />
-                    {crate::api::reputation_reads_enabled().then(|| view! {
-                        <super::reputation::ProfileScore handle=author.handle.clone() />
-                    })}
+                    >
+                        {crate::api::reputation_reads_enabled().then(|| view! {
+                            <super::reputation::ProfileScore handle=score_handle />
+                        })}
+                    </super::follow::ProfileSocial>
                     <section aria-labelledby="author-works-heading"
-                        class="vk-profile-works-section [&>.vk-ui-link]:inline-block [&>.vk-ui-link]:[margin-inline-end:var(--vk-space-3)]">
+                        class="vk-profile-section [&>.vk-ui-link]:inline-block [&>.vk-ui-link]:[margin-inline-end:var(--vk-space-3)]">
                         <super::saved_profile::PublicWorksSlot handle=author.handle.clone() />
                         {works_region(publications, has_public_works, continued, author.href, retry)}
                     </section>
@@ -224,8 +226,8 @@ fn works_region(
 /// is the Desk destination the shell already offers.
 fn no_public_works() -> AnyView {
     view! {
-        <EmptyState region=true artwork=EmptyArtwork::NoPublicWorks hook="vk-author-works-empty"
-            message=NO_PUBLIC_WORKS />
+        <EmptyState region=true artwork=EmptyArtwork::NoPublicWorks
+            hook="vk-profile-empty vk-author-works-empty" message=NO_PUBLIC_WORKS />
     }
     .into_any()
 }

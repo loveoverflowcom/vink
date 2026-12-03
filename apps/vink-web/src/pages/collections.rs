@@ -1,12 +1,12 @@
 use leptos::prelude::*;
 use leptos_meta::{Meta, Title};
 use leptos_router::hooks::{use_location, use_params_map, use_query_map};
-use vink_ui::{Button, ButtonVariant, Link, LinkVariant};
+use vink_ui::{Button, ButtonVariant, IconName, Link, LinkVariant};
 
 use crate::api::{LoadError, collections};
 use crate::contract::collections::{Listing, PublicProjection, PublicRead, ReadingContext};
 use crate::discovery::encode;
-use crate::ui::empty_state::NotFoundContent;
+use crate::ui::empty_state::{EmptyState, NotFoundContent};
 
 pub(crate) mod owner;
 
@@ -44,6 +44,7 @@ pub(super) fn ReaderCollections(work: String) -> AnyView {
 
 #[component]
 fn PublicRegion(read: PublicRead) -> AnyView {
+    let is_profile = matches!(read, PublicRead::Author(_));
     let is_detail = matches!(read, PublicRead::Detail(_));
     let is_reader = matches!(read, PublicRead::Reader { .. });
     let selected_reader = matches!(
@@ -123,10 +124,18 @@ fn PublicRegion(read: PublicRead) -> AnyView {
                     }
                     let heading = if is_reader { "Bộ sưu tập liên quan" } else { "Bộ sưu tập" };
                     view! {
-                        <section class="vk-collections vk-collections--region" aria-labelledby="collections-title">
-                            <h2 id="collections-title" class="vk-ui-heading">{heading}</h2>
-                            {if page.items.is_empty() {
-                                view! { <p class="vk-muted">"Chưa có bộ sưu tập công khai."</p> }.into_any()
+                        <section class="vk-collections vk-collections--region"
+                            class:vk-profile-section=is_profile aria-labelledby="collections-title">
+                            <h2 id="collections-title" class="vk-ui-heading" class:vk-profile-section__heading=is_profile>{heading}</h2>
+                            {if page.items.is_empty() && is_profile && !continued && page.next_cursor.is_none() {
+                                view! {
+                                    <EmptyState region=true icon=IconName::BookmarkBorder
+                                        hook="vk-profile-empty" message="Chưa có bộ sưu tập công khai." />
+                                }.into_any()
+                            } else if page.items.is_empty() {
+                                let message = if is_profile { "Trang này không còn bộ sưu tập." }
+                                    else { "Chưa có bộ sưu tập công khai." };
+                                view! { <p class="vk-muted">{message}</p> }.into_any()
                             } else {
                                 view! { <ul class="vk-collections__items">
                                     {page.items.into_iter().map(|listing| view! { <ListingItem listing /> }).collect_view()}
@@ -150,8 +159,9 @@ fn PublicRegion(read: PublicRead) -> AnyView {
                         status.set(if restart { 422 } else { 503 });
                     }
                     view! {
-                        <section class="vk-collections vk-collections--region" aria-labelledby="collections-error">
-                            <h2 id="collections-error" class="vk-ui-heading">{
+                        <section class="vk-collections vk-collections--region"
+                            class:vk-profile-section=is_profile aria-labelledby="collections-error">
+                            <h2 id="collections-error" class="vk-ui-heading" class:vk-profile-section__heading=is_profile>{
                                 if restart { "Danh sách đã thay đổi" }
                                 else if selected_reader { "Chưa tải được các bộ sưu tập liên quan" }
                                 else { "Chưa tải được bộ sưu tập" }

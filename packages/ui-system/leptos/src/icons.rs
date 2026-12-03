@@ -114,6 +114,8 @@ pub enum IconName {
     TrendingUp,
     /// Duyệt trước khi hiện công khai
     VerifiedUser,
+    /// Quyền riêng tư trong Cài đặt tài khoản
+    VerifiedUserOutline,
     /// Xem trước
     Visibility,
     /// Nội dung không còn hiển thị
@@ -125,7 +127,7 @@ pub enum IconName {
 }
 
 impl IconName {
-    pub const ALL: [IconName; 56] = [Self::Add, Self::ArrowBack, Self::Block, Self::Bookmark, Self::BookmarkBorder, Self::Cancel, Self::ChatBubbleOutline, Self::Check, Self::Close, Self::ContentCopy, Self::Devices, Self::DoneAll, Self::Download, Self::Edit, Self::EditOutline, Self::Error, Self::ExpandMore, Self::Explore, Self::ExploreOutline, Self::FilterList, Self::Heart, Self::HeartOutline, Self::Help, Self::History, Self::Image, Self::Info, Self::InfoOutline, Self::Key, Self::Lock, Self::LockOutline, Self::Logout, Self::Mail, Self::Menu, Self::MenuOpen, Self::MilitaryTech, Self::Notifications, Self::NotificationsNone, Self::OpenInNew, Self::PenFlight, Self::Person, Self::PersonAdd, Self::PersonOutline, Self::PersonRemove, Self::Public, Self::PublicOutline, Self::Refresh, Self::Reply, Self::Schedule, Self::Search, Self::Send, Self::TrendingUp, Self::VerifiedUser, Self::Visibility, Self::VisibilityOff, Self::VisibilityOutline, Self::Warning];
+    pub const ALL: [IconName; 57] = [Self::Add, Self::ArrowBack, Self::Block, Self::Bookmark, Self::BookmarkBorder, Self::Cancel, Self::ChatBubbleOutline, Self::Check, Self::Close, Self::ContentCopy, Self::Devices, Self::DoneAll, Self::Download, Self::Edit, Self::EditOutline, Self::Error, Self::ExpandMore, Self::Explore, Self::ExploreOutline, Self::FilterList, Self::Heart, Self::HeartOutline, Self::Help, Self::History, Self::Image, Self::Info, Self::InfoOutline, Self::Key, Self::Lock, Self::LockOutline, Self::Logout, Self::Mail, Self::Menu, Self::MenuOpen, Self::MilitaryTech, Self::Notifications, Self::NotificationsNone, Self::OpenInNew, Self::PenFlight, Self::Person, Self::PersonAdd, Self::PersonOutline, Self::PersonRemove, Self::Public, Self::PublicOutline, Self::Refresh, Self::Reply, Self::Schedule, Self::Search, Self::Send, Self::TrendingUp, Self::VerifiedUser, Self::VerifiedUserOutline, Self::Visibility, Self::VisibilityOff, Self::VisibilityOutline, Self::Warning];
 
     pub const fn id(self) -> &'static str {
         match self {
@@ -181,6 +183,7 @@ impl IconName {
             Self::Send => "send",
             Self::TrendingUp => "trending-up",
             Self::VerifiedUser => "verified-user",
+            Self::VerifiedUserOutline => "verified-user-outline",
             Self::Visibility => "visibility",
             Self::VisibilityOff => "visibility-off",
             Self::VisibilityOutline => "visibility-outline",
@@ -242,6 +245,7 @@ impl IconName {
             Self::Send => "M2.01 21L23 12 2.01 3 2 10l15 2-15 2z",
             Self::TrendingUp => "M16 6l2.29 2.29-4.88 4.88-4-4L2 16.59 3.41 18l6-6 4 4 6.3-6.29L22 12V6z",
             Self::VerifiedUser => "M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm-2 16l-4-4 1.41-1.41L10 14.17l6.59-6.59L18 9l-8 8z",
+            Self::VerifiedUserOutline => "M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm7 10c0 4.52-2.98 8.69-7 9.93-4.02-1.24-7-5.41-7-9.93V6.3l7-3.11 7 3.11V11zm-11.59.59L6 13l4 4 8-8-1.41-1.42L10 14.17z",
             Self::Visibility => "M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z",
             Self::VisibilityOff => "M12 7c2.76 0 5 2.24 5 5 0 .65-.13 1.26-.36 1.83l2.92 2.92c1.51-1.26 2.7-2.89 3.43-4.75-1.73-4.39-6-7.5-11-7.5-1.4 0-2.74.25-3.98.7l2.16 2.16C10.74 7.13 11.35 7 12 7zM2 4.27l2.28 2.28.46.46C3.08 8.3 1.78 10.02 1 12c1.73 4.39 6 7.5 11 7.5 1.55 0 3.03-.3 4.38-.84l.42.42L19.73 22 21 20.73 3.27 3 2 4.27zM7.53 9.8l1.55 1.55c-.05.21-.08.43-.08.65 0 1.66 1.34 3 3 3 .22 0 .44-.03.65-.08l1.55 1.55c-.67.33-1.41.53-2.2.53-2.76 0-5-2.24-5-5 0-.79.2-1.53.53-2.2zm4.31-.78l3.15 3.15.02-.16c0-1.66-1.34-3-3-3l-.17.01z",
             Self::VisibilityOutline => "M12 6c3.79 0 7.17 2.13 8.82 5.5C19.17 14.87 15.79 17 12 17s-7.17-2.13-8.82-5.5C4.83 8.13 8.21 6 12 6m0-2C7 4 2.73 7.11 1 11.5 2.73 15.89 7 19 12 19s9.27-3.11 11-7.5C21.27 7.11 17 4 12 4zm0 5c1.38 0 2.5 1.12 2.5 2.5S13.38 14 12 14s-2.5-1.12-2.5-2.5S10.62 9 12 9m0-2c-2.48 0-4.5 2.02-4.5 4.5S9.52 16 12 16s4.5-2.02 4.5-4.5S14.48 7 12 7z",
@@ -303,6 +307,7 @@ impl IconName {
             Self::Send => "src/content/send/materialicons/24px.svg",
             Self::TrendingUp => "src/action/trending_up/materialicons/24px.svg",
             Self::VerifiedUser => "src/action/verified_user/materialicons/24px.svg",
+            Self::VerifiedUserOutline => "src/action/verified_user/materialiconsoutlined/24px.svg",
             Self::Visibility => "src/action/visibility/materialicons/24px.svg",
             Self::VisibilityOff => "src/action/visibility_off/materialicons/24px.svg",
             Self::VisibilityOutline => "src/action/visibility/materialiconsoutlined/24px.svg",

@@ -128,6 +128,7 @@ pub(super) fn ProfileSocial(
     public: Signal<RelationshipSummary>,
     on_summary: Callback<Option<PublicRelationships>>,
     own_relationships: RwSignal<Option<(String, OwnRelationshipsSummary)>>,
+    #[prop(optional)] children: Option<Children>,
 ) -> impl IntoView {
     let session = Session::current();
     let display_handle = format!("@{handle}");
@@ -202,10 +203,11 @@ pub(super) fn ProfileSocial(
           <div class="vk-author-social__facts">
             <ProfileRelationships public own=own_relationships.read_only()
                 on_retry=Callback::new(move |()| on_summary.run(None)) />
-            <Show when=show_mutual>
-                <span id="follow-mutual" class="vk-follow-mutual">"Theo dõi lẫn nhau"</span>
-            </Show>
+            {children.map(|score| score())}
           </div>
+          <Show when=show_mutual>
+              <span id="follow-mutual" class="vk-follow-mutual">"Theo dõi lẫn nhau"</span>
+          </Show>
         </header>
     }
 }
@@ -314,13 +316,14 @@ fn RelationshipMetric(
             }
         });
         view! {
-            <span class="vk-rel-value">
-                <span class="vk-rel-num tabular-nums">{format_vi_count(value)}</span>
+            <span class="vk-profile-metric__value">
+                <span class="vk-rel-num vk-profile-metric__number tabular-nums">{format_vi_count(value)}</span>
                 {indicator}
             </span>
         }
     });
-    let content = view! { {number}<span class="vk-rel-label">{label}</span> };
+    let content =
+        view! { {number}<span class="vk-rel-label vk-profile-metric__label">{label}</span> };
     match href {
         Some(href) => view! {
             <UiLink variant=LinkVariant::Standalone attr:class="vk-rel-stat" attr:id=link_id

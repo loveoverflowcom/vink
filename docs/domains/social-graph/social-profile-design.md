@@ -157,15 +157,20 @@ Mỗi vùng dùng sizing, theme, thứ tự focus, overlay và các trạng thá
   Card có link bài và link tác giả độc lập, không lồng nhau. Dữ liệu cũ chỉ có tên hợp
   lệ hiển thị chữ; link đến từ ref có thật. Hai bút danh trùng phân biệt bằng Handle.
   Back về query/mode và đúng link đã mở nếu còn hợp lệ; thiếu anchor về heading của vùng nguồn.
-- **Nội dung và hành động.** LayoutSpec R6 theo [#714](https://github.com/loveoverflowcom/vink/issues/714)
-  dùng phương án B. Avatar khoảng 80 CSS px và hành động theo vai ở hàng trên. Bút danh, handle,
-  Bio được phép đọc và các số quan hệ xuống dưới, căn cùng mép trong một nền tonal bo khoảng 32 px.
-  Không có cover, viền hay bóng trang trí. Các số đậm khoảng 28 px, nhãn dưới số khoảng 14 px.
-  Chỉ chủ thấy biểu tượng khóa hoặc quả địa cầu outlined cạnh số Đang theo dõi, cùng tên tiếp cận
-  “Chỉ mình tôi” hoặc “Công khai”. Giữ khối Reputation nếu đang được phép đọc và thứ tự sau header.
-  **Tác phẩm** cách header hoặc vùng Reputation 32–48 px. Dùng typography văn học và khoảng cách
-  cho các hàng tác phẩm, không thêm card hay đường kẻ. Ở 320/390/834/1440 CSS px, chữ 100/200%,
-  các nhóm xuống dòng và vẫn giữ focus rõ trong light/dark. Khách dùng CTA Theo dõi từ SSR,
+- **Nội dung và hành động.** LayoutSpec R7 theo [#805](https://github.com/loveoverflowcom/vink/issues/805)
+  giữ danh tính và hành động theo vai của R6 ([#714](https://github.com/loveoverflowcom/vink/issues/714)).
+  Avatar khoảng 80 CSS px đứng cạnh hành động ở hàng trên. Bút danh, địa chỉ, giới thiệu được phép
+  đọc và cụm chỉ số cùng trục trái trong một header tonal. Chỉ số dùng chung chữ số lớn trước,
+  nhãn nhỏ phía dưới. Ấn có dấu Pen Flight trước số, trợ giúp cạnh nhãn và liên kết Xếp hạng
+  có chevron ở ngay bên cạnh. Ấn đọc độc lập sau mount; khi gate tắt hoặc điểm không công khai,
+  cả cụm Ấn vắng khỏi header. Loading và lỗi có thể thử lại giữ trạng thái riêng. Chỉ chủ thấy
+  biểu tượng khóa hoặc quả địa cầu outlined cạnh số Đang theo dõi, với tên tiếp cận “Chỉ mình tôi”
+  hoặc “Công khai”. Theo dõi lẫn nhau hiện ở dòng riêng.
+  **Tác phẩm** và **Bộ sưu tập** cùng kiểu tiêu đề và nhịp dọc dưới header. Trang đầu thực sự
+  rỗng dùng lời nhắc một dòng và minh họa sách hoặc biểu tượng bộ sưu tập ở bên trái. Các trạng
+  thái tải, lỗi và trang tiếp tục rỗng vẫn có thông tin riêng. Danh sách tác phẩm giữ typography
+  văn học và bố cục hàng phẳng. Các nhóm chỉ số và liên kết reflow ở 320/390/834/1440 CSS px,
+  chữ 100/200%, với focus nhìn thấy rõ trên cả nền sáng và tối. Khách dùng CTA Theo dõi từ SSR,
   `needs_principal` dùng luồng hoàn tất bút danh.
   Chủ vào Chỉnh hồ sơ; thành viên khác dùng `#follow`. Tác giả không bài vẫn mở được
   hồ sơ và nhận Follow nếu hợp lệ. Đặt loading/rỗng/lỗi của bài ngay dưới tiêu đề
