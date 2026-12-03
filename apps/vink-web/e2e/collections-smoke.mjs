@@ -120,9 +120,18 @@ async function verifyCreateHeader(page, check) {
           {name:'prefers-color-scheme', value:theme}, {name:'prefers-reduced-motion', value:'reduce'},
         ]});
         for (const scale of [100, 150, 200]) {
-          await page.eval(`document.documentElement.style.fontSize = '${scale}%';
+          await page.eval(`document.documentElement.style.fontSize = ${JSON.stringify(scale === 100 ? '' : scale+'%')};
             document.querySelector('.vk-collections__owner-heading').scrollIntoView({block:'center'});
             new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))`);
+          // Chrome may apply rem-dependent layout a frame after the root font changes.
+          await page.waitFor(`(() => {
+            const header = document.querySelector('.vk-collections__owner-heading');
+            const gap = header.querySelector('button').getBoundingClientRect().left -
+              header.querySelector('h1').getBoundingClientRect().right;
+            return innerWidth === ${width} && parseFloat(getComputedStyle(document.documentElement).fontSize) === ${16*scale/100}
+              && Math.abs(gap - parseFloat(getComputedStyle(header).columnGap)) <= 1
+              && matchMedia('(prefers-color-scheme: ${theme})').matches;
+          })()`, 'requested owner viewport, theme and text layout');
           const metrics = await page.eval(`(() => {
             const header = document.querySelector('.vk-collections__owner-heading');
             const title = header.querySelector('h1'), btn = header.querySelector('#new-collection');
