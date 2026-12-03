@@ -339,7 +339,14 @@ async function concludeAppeal(page, admin, other, settings) {
   await page.waitFor(`document.querySelector(${JSON.stringify(link)})`, 'one conclusion points to its exact decision');
   await page.click(link);
   await page.waitFor(`document.querySelector('#desk-review-content article')?.innerText.includes(${JSON.stringify(resolution)})`, 'exact conclusion in Chrome');
-  assert.equal(await page.eval("Boolean(document.querySelector('#desk-review-content article :is([id^=file-appeal],[id^=start-appeal])'))"), false);
+  const appealControls = await page.eval(`[...document.querySelectorAll(
+    '#desk-review-content article :is([id^=file-appeal],[id^=start-appeal])'
+  )].map(control => ({id:control.id, history:Boolean(control.closest('#desk-review-history'))}))`);
+  // A different revision can become eligible while the exact conclusion stays final.
+  const resolvedRevisionControls = appealControls.filter(({id, history}) => !history ||
+    ['file', 'start'].some(action => id.startsWith(`${action}-appeal-${revision}-`)));
+  assert.deepEqual(resolvedRevisionControls, [], 'no appeal control for the concluded revision or in the main decision');
+  if (appealControls.length) console.log('  #732 other revisions retain their own appeal actions in history');
   await page.capture(capture);
   return finalVersion;
 }
@@ -531,7 +538,7 @@ async function inspectScore(reader, base, db, author, handle, expectedImpact) {
   }, `profile score for impact ${expectedImpact} converges in App, PostgreSQL and worker`);
   await reader.goto(`${base}/@${handle}`);
   const shown = score.toLocaleString('vi-VN');
-  await reader.waitFor(`document.querySelector('#profile-an .vk-rep-score__value')?.textContent === ${JSON.stringify(shown)}`,
+  await reader.waitFor(`document.querySelector('#profile-an .vk-profile-score__number')?.textContent === ${JSON.stringify(shown)}`,
     `public Ấn DOM matches App and PostgreSQL (${shown})`);
   return score;
 }
@@ -1118,6 +1125,9 @@ export async function evaluatorMessage(page, args, openPage) {
     await awaitDelivery(appDb, sessionWork.revision, sessionWork.version);
     await page.goto(`${base}/ban-viet?review=${sessionWork.work}`);
     const privateText = 'Lý do chưa gửi chỉ của tác giả thử nghiệm.';
+    const startAppeal = `#start-appeal-${sessionWork.revision}-${sessionWork.version}`;
+    await page.waitFor(`document.querySelector('${startAppeal}')`, 'author can start composing the private reason');
+    await page.click(startAppeal);
     const reasonField = `#appeal-reason-${sessionWork.revision}-${sessionWork.version}`;
     await page.waitFor(`document.querySelector('${reasonField}')`, 'author reason field before session change');
     await fill(page, reasonField, privateText);
