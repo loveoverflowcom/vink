@@ -6275,7 +6275,7 @@ async function discussionReadingAndWrites(page) {
   const wirePattern = `${args.base}/api/v1/works/*/discussion`;
   await page.goto(`${args.base}/tac-pham/${SAMPLE_WORK}`);
   await page.waitFor(`document.documentElement.dataset.hydrated==='true' && document.querySelector('#discussion-mode-toggle') && document.querySelector('#comments-mode')?.getAttribute('aria-busy') === 'false'`, 'local fixture discussion readiness');
-  check(await page.eval(`!!document.querySelector('meta[name="vink-local-discussion-fixture"]') && document.querySelector('#comments-mode').textContent.includes('Định danh thử trên thiết bị này')`), 'fixture readiness is labelled and supplied by the trusted host');
+  check(await page.eval(`!!document.querySelector('meta[name="vink-local-discussion-fixture"]') && document.querySelector('#feedback-region > .vk-discussion-load > .vk-discussion-fixture-note:last-child')?.textContent.includes('Định danh thử trên thiết bị này')`), 'fixture readiness is labelled at the foot of the region and supplied by the trusted host');
   check(await page.eval("!document.querySelector('#discussion-refresh, #own-comments-refresh, #discussion-read-retry, #own-comments-retry')"), 'authenticated healthy discussion has no manual reload control');
   await page.waitFor("!document.getElementById('own-comments')", '#561 a loaded empty own projection leaves no private section');
   check(await page.eval("!document.getElementById('root-composer-help') && !document.querySelector('#feedback-region .vk-feedback-policy')"),
@@ -6445,6 +6445,33 @@ async function discussionReadingAndWrites(page) {
     '#560 closed policy exposes the reopen action without a disclosure state');
   await page.send('Browser.grantPermissions', { permissions: ['clipboardReadWrite', 'clipboardSanitizedWrite'] });
   check(await page.eval(`!document.querySelector('#root-composer') && !document.querySelector('#root-composer-send') && document.querySelector('#comments-mode [role=status]')?.textContent.includes('Bạn đã tắt nhận xét.') && !!document.querySelector('[data-own-comment="${commentId}"]') && !document.querySelector('[id^=reply-to-]') && !document.querySelector('#comments-mode')?.textContent.includes('Nhận xét cũ vẫn hiển thị')`), 'closing removes composer and reply actions while retaining the notice and readable own projection');
+  // #808 A: heading row, one quiet policy line, one recovery card, the receipt beside it and
+  // two sibling sections. The unsent text is read apart from the submitted own snapshot.
+  check(await page.eval(`(() => {
+    const region = document.getElementById('feedback-region');
+    const heading = document.getElementById('feedback-heading').getBoundingClientRect();
+    const toggle = document.getElementById('discussion-mode-toggle').getBoundingClientRect();
+    const mode = document.getElementById('comments-mode');
+    const card = region.querySelector('.vk-discussion-draft-recovery');
+    const text = card?.querySelector('.vk-discussion-draft-text');
+    const slot = region.querySelector('.vk-discussion-composer > .vk-discussion-delivery-slot');
+    const receipt = slot?.querySelector('.vk-discussion-delivery');
+    const own = document.querySelector('[data-own-comment="${commentId}"] .vk-discussion-own-body');
+    const toggleStyle = getComputedStyle(document.getElementById('discussion-mode-toggle'));
+    return toggle.top < heading.bottom && toggle.bottom > heading.top
+      && toggle.height === 40 && toggleStyle.borderTopLeftRadius === '20px'
+      && getComputedStyle(mode).backgroundColor === 'rgba(0, 0, 0, 0)'
+      && !!mode.querySelector('.vk-discussion-mode__status .vk-ui-icon')
+      && card?.querySelector('.vk-discussion-draft-recovery__title')?.textContent.trim() === 'Nháp chưa gửi'
+      && text?.textContent === ${JSON.stringify(closingDraft)} && text !== own && own?.textContent.trim() !== text.textContent.trim()
+      && !!card.querySelector('.vk-discussion-closed-actions button')
+      && slot?.querySelector('.vk-discussion-delivery__context')?.textContent === 'Lần gửi trước'
+      && receipt?.dataset.layout === 'chip' && receipt.dataset.tone === 'waiting'
+      && receipt.querySelector('[data-testid=discussion-receipt]')?.textContent === 'Chờ duyệt · Chưa công khai'
+      && document.querySelector('#own-comments .vk-discussion-own-head__note')?.textContent.includes('Chỉ bạn thấy trước khi được duyệt.')
+      && !!document.getElementById('public-comments-heading')
+      && document.getElementById('own-comments').compareDocumentPosition(document.getElementById('public-comments-heading')) & Node.DOCUMENT_POSITION_FOLLOWING;
+  })()`), '#808 closed hierarchy: pill in the heading row, line status, recovery card, labelled receipt, sibling Bạn đã gửi / Công khai');
   await page.eval(`[...document.querySelectorAll('.vk-discussion-closed-actions button')].find(b=>b.textContent.includes('Sao chép nháp'))?.click()`);
   await page.waitFor(`document.querySelector('.vk-discussion-closed-actions [data-copied="true"]')?.textContent.includes('Đã sao chép nháp')`, 'closed draft copy confirmation');
   check(await page.eval('navigator.clipboard.readText()') === closingDraft, 'closed draft copy writes exact draft text to real clipboard');
@@ -6453,11 +6480,13 @@ async function discussionReadingAndWrites(page) {
   try {
     await page.eval(`[...document.querySelectorAll('.vk-discussion-closed-actions button')].find(b=>b.textContent.includes('Sao chép nháp')).click()`);
     await page.waitFor(`(() => {
-      const fallback = document.querySelector('.vk-discussion-copy-fallback');
+      const fallback = document.querySelector('.vk-discussion-draft-recovery .vk-discussion-draft-text');
       const status = document.querySelector('.vk-discussion-closed-actions [role="status"]');
-      return status?.textContent.includes('Không thể tự động sao chép') && !status.hasAttribute('data-copied')
-        && fallback?.textContent === ${JSON.stringify(closingDraft)} && getComputedStyle(fallback).userSelect === 'text';
-    })()`, 'missing clipboard exposes the unchanged draft as selectable text');
+      return status?.textContent.includes('Không thể tự động sao chép. Đã chọn sẵn nháp') && !status.hasAttribute('data-copied')
+        && fallback?.textContent === ${JSON.stringify(closingDraft)} && getComputedStyle(fallback).userSelect === 'text'
+        && fallback.dataset.selected === 'true' && document.activeElement === fallback
+        && String(getSelection()) === ${JSON.stringify(closingDraft)};
+    })()`, 'missing clipboard preselects the unchanged draft in its recovery card');
   } finally {
     await page.eval(`delete navigator.clipboard`);
   }
