@@ -397,6 +397,21 @@ mod tests {
         html.replace("<!---->", "").replace("<!>", "")
     }
 
+    fn find_true_empty_region(html: &str) -> Option<usize> {
+        let class_attr = "class=\"";
+        html.match_indices(class_attr).find_map(|(offset, _)| {
+            let classes = html[offset + class_attr.len()..].split_once('"')?.0;
+            let has_classes = ["vk-empty-state--region", "vk-author-works-empty"]
+                .iter()
+                .all(|class| {
+                    classes
+                        .split_ascii_whitespace()
+                        .any(|token| token == *class)
+                });
+            has_classes.then_some(offset)
+        })
+    }
+
     fn region(
         publications: Option<ProfileWorks>,
         has_public_works: bool,
@@ -482,9 +497,7 @@ mod tests {
         let heading = out
             .find("id=\"author-works-heading\"")
             .expect("works heading");
-        let state = out
-            .find("vk-empty-state--region vk-author-works-empty")
-            .expect("region state");
+        let state = find_true_empty_region(&out).expect("region state");
         let art = out.find(ART).expect("artwork");
         let message = out.find(NO_PUBLIC_WORKS).expect("message");
         assert!(
@@ -511,10 +524,7 @@ mod tests {
             region(page(vec![], None), false, false),
             region(None, false, false),
         ] {
-            assert!(
-                out.contains("vk-empty-state--region vk-author-works-empty"),
-                "{out}"
-            );
+            assert!(find_true_empty_region(&out).is_some(), "{out}");
             assert!(out.contains(ART) && out.contains(NO_PUBLIC_WORKS), "{out}");
             assert!(
                 !out.contains("<a") && !out.contains("vk-ui-button") && !out.contains("role="),
