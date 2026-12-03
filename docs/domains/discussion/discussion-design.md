@@ -302,3 +302,67 @@ Enter xuống dòng; xác thực trả về nháp. Khi đóng nhận xét, contr
 ## Delta trạng thái đóng (#722)
 
 Quyết định sản phẩm trong #722 ngày 30/11/2026 thay cách trình bày `Closed` ở các phần lịch sử phía trên: notice ngắn và thread vẫn đọc được, không composer hoặc Trả lời; Ưng tiếp tục theo quyền riêng. Controller giữ nháp, đích và biên nhận, không tự gửi lại khi mở. Bản này không sửa các byte signoff cũ.
+
+## Bố cục hướng A (#808 r02)
+
+Chủ sản phẩm chọn [Design r02 — Hướng A](https://drive.google.com/drive/folders/141UiK-ESFi1MNG3kblx4lWrhWdOrp8vg)
+cho [#808](https://github.com/loveoverflowcom/vink/issues/808) ngày 03/12/2026. Lựa chọn này chỉ
+duyệt bố cục, không duyệt các lệch spec trong LayoutSpec r02. Phần này thay cách trình bày
+`#comments-mode`, phục hồi khi đóng, biên nhận và hai mục riêng/công khai ở các phần trên. Quyền ghi,
+premoderation, CAS, đối soát mất ACK, xác nhận gỡ, cursor, thứ tự và copy đã ký vẫn giữ nguyên.
+
+```text
+#feedback-region · flex wrap, mọi khối một hàng trừ hàng đầu
+  .vk-discussion-head h2 “Nhận xét”  ⟷  .vk-discussion-mode-action (chỉ tác giả, không read-only)
+                                         pill Tonal 40px, bo 20px, vùng chạm 44px; xuống hàng khi thiếu chỗ
+  .vk-discussion-readonly-notice · read-only: một dòng khóa + giải thích, không hộp
+  #comments-mode · ẩn khi open/system-locked; author-closed/changing là một dòng có icon, không nền;
+                   conflict giữ khối info + lý do + “Kiểm tra trạng thái bình luận”/“Thử lại”
+  .vk-discussion-live · sr-only, luôn mount: kết quả đổi mode/gỡ chỉ được đọc, lỗi hiện trong conflict
+  .vk-discussion-composer (Root/Reply)
+    open: FeedbackComposer như #618, disclosure kiểm duyệt khi có chữ
+    closed + có nháp: .vk-discussion-draft-recovery (surface-container, bo 28px)
+      “Nháp chưa gửi” | “Bản trả lời chưa gửi” · pre#<editor>-draft (Literata, nền bg-content, bo 16px)
+      .vk-discussion-closed-actions: Sao chép nháp + trạng thái; thất bại → chọn sẵn chữ, viền primary 2px
+    .vk-discussion-delivery-slot · khi closed có nhãn “Lần gửi trước”
+      .vk-discussion-delivery[data-layout=chip] Pending/Approved/Removed (bo 8px)
+      .vk-discussion-delivery[data-layout=block] Uncertain/Refused/Rejected/SessionChanged (bo 20px, hành động)
+  #own-comments · h3 “Bạn đã gửi” + VisibilityOff “Chỉ bạn thấy trước khi được duyệt.” cùng hàng
+    .vk-discussion-own-card surface-container bo 20px · chip R4 · thân · lý do Rejected · Gỡ (can_remove)
+    nhãn vị trí chỉ cho phản hồi
+  .vk-discussion-public-head h3 “Công khai” · chỉ khi có tầng riêng (Bạn đã gửi hoặc phục hồi gốc khi đóng)
+  EmptyState compact / #root-list / #root-pagination như R5, #616
+  .vk-discussion-recovered · nhánh ngoài trang: thẻ surface-container + tiêu đề “Bản trả lời được giữ lại”
+  .vk-discussion-fixture-note · chân vùng, chỉ với định danh thử cục bộ
+```
+
+- Khoảng cách: 12px giữa khối, dòng trạng thái cách tiêu đề 4px, hai mục riêng/công khai thêm 16px.
+  Không đường kẻ giữa mục. Tiêu đề mục dùng font UI 16px/600, dưới h2 Literata.
+- Responsive giữ #615/#616. Ở 320px hoặc chữ 200%, pill xuống hàng dưới tiêu đề; nút, chip và
+  trạng thái sao chép tự xuống dòng, `scrollWidth <= innerWidth + 1`.
+- Light/Dark dùng token hiện hành (`surface-container`, `bg-content`, `warning-container`,
+  `info-container`, `error-container`, `primary`); không thêm token.
+
+| Trạng thái | Trình bày |
+| --- | --- |
+| Ca khó: tác giả, đóng, nháp mới, biên nhận chờ duyệt, clipboard bị chặn, công khai rỗng | Dòng khóa · thẻ nháp chọn sẵn chữ · “Lần gửi trước” + chip · Bạn đã gửi · Công khai + EmptyState |
+| Mở lại | Ô soạn nhận đúng nháp, selection và đích; Gửi bật nhưng không tự gửi; biên nhận giữ cạnh ô |
+| Người khác/khách khi đóng | Dòng “Tác giả đã tắt nhận xét.”, không pill, composer hay Trả lời; Ưng theo quyền |
+| Read-only (`ReplacementView`) | Một dòng “Trang này chỉ đọc”; không lặp “Hệ thống đang khóa bình luận” |
+| Đang đổi mode | Dòng LoadingIndicator “Đang cập nhật thiết lập bình luận…”, pill pending |
+| Xung đột / lỗi đọc nền | Khối info với lý do và một hành động đọc lại |
+| Mất ACK | Khối Unknown “Chưa rõ kết quả gửi” + “Kiểm tra lần gửi” (cùng key) |
+| Skeleton / lỗi tải đầu | Giữ skeleton tĩnh và thẻ lỗi R4 |
+| Phản hồi ngoài trang | Thẻ “Bản trả lời được giữ lại” chứa composer bị chặn hoặc biên nhận |
+
+Khác r02, có chủ đích: giữ nguyên chữ biên nhận “Chờ duyệt · Chưa công khai” và biên nhận khi
+đóng (VDR-DISCUSSION-R4@r1 §3), câu đóng của #722, chip R4, câu xác nhận gỡ, “Chưa có nhận xét nào
+được hiển thị.”, disclosure kiểm duyệt dưới ô soạn và chữ “Chỉ bạn thấy…” (không thu về icon). Nhãn
+fixture giữ chữ cũ, chỉ chuyển xuống chân vùng. EmptyState compact giữ căn giữa theo #558.
+
+Bằng chứng hiện hành (03/12/2026, base `develop@4a0ecd08`): `cargo xtask verify web` cho
+discussion, endorsement, review, auth, notifications PASS trên App + Identity + PostgreSQL thật và
+Chrome; `verify unit web --filter discussion` PASS (41). Ảnh runtime before/after cùng fixture,
+viewport, theme và cỡ chữ ở [run Drive](https://drive.google.com/drive/folders/1lwaNJpDK4Bz85dBQPfWypPxbm3Kx8Gus)
+(38 ảnh, metadata đã đọc lại). Ảnh r02 là concept, không phải runtime. Chưa kiểm: IME hệ điều
+hành thật, trình đọc màn hình thật, Safari/Firefox.
