@@ -720,7 +720,7 @@ mod tests {
         assert_eq!(c.draft(&key).body, "Chữ mới");
         assert_eq!(c.draft(&key).target.unwrap().id, "reply-b");
         assert_eq!(c.draft(&key).receipt, Some(Receipt::Pending));
-        assert!(Receipt::Pending.message().contains("Chưa công khai"));
+        assert_eq!(Receipt::Pending.message(), "Đã gửi · Chờ duyệt");
         assert!(!c.complete(&sent, ack()));
     }
     #[test]
