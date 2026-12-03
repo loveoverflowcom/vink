@@ -240,7 +240,7 @@ async function checkLayoutAndA11y(page, check, textContrast, url, contrastSelect
             `${label} ${theme} settled`
           );
           const text = label === 'follow-list' ? ['.vk-ui-byline__name', '.vk-ui-byline__handle'] :
-            label === 'profile-read-unavailable' ? ['#profile-unavailable > h1', '#profile-unavailable > p'] : [];
+            label === 'profile-read-unavailable' ? ['#author-profile-heading', '#profile-unavailable p'] : [];
           await textContrast(page, theme, label, [...contrastSelectors, ...text]);
           await page.key('Tab');
           const focus = await page.eval(`(() => {
@@ -431,6 +431,80 @@ async function relationshipR6Layouts(page, base, handle, {check, chooseAppearanc
   }
 }
 
+export async function profileUnavailablePlacement(page, check, url, action) {
+  await page.send('Page.bringToFront');
+  for (const [width, height, theme, scale] of [
+    [1280, 900, 'light', 100], [390, 900, 'light', 100],
+    [834, 900, 'dark', 150], [320, 360, 'dark', 200],
+  ]) {
+    await page.viewport(width, height);
+    await page.goto(url);
+    await page.waitFor(`document.documentElement.dataset.hydrated === 'true' && ${q(action)}`,
+      'settled unavailable profile');
+    const facts = await page.eval(`(async () => {
+      const root = document.documentElement;
+      root.dataset.theme = '${theme}';
+      root.dataset.text = '${scale}';
+      await document.fonts.ready;
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const heading = document.querySelector('#author-profile-heading');
+      const recovery = ${q(action)};
+      const main = heading.closest('main');
+      const mainBox = main.getBoundingClientRect();
+      const style = getComputedStyle(main);
+      const left = mainBox.left + parseFloat(style.paddingLeft);
+      const right = mainBox.right - parseFloat(style.paddingRight);
+      const top = mainBox.top + parseFloat(style.paddingTop);
+      const bottom = mainBox.bottom - parseFloat(style.paddingBottom);
+      const nav = document.querySelector('#bottom-navigation').getBoundingClientRect();
+      const headingBox = heading.getBoundingClientRect();
+      const detail = heading.closest('#profile-unavailable').querySelector('p');
+      const range = document.createRange();
+      const textBox = element => {
+        range.selectNodeContents(element);
+        return range.getBoundingClientRect();
+      };
+      const actionBox = recovery.getBoundingClientRect();
+      const centers = [textBox(heading), textBox(detail), actionBox]
+        .map(box => (box.left + box.right - left - right) / 2);
+      return {
+        dx: Math.max(...centers.map(Math.abs)),
+        dy: (headingBox.top + actionBox.bottom - top - bottom) / 2,
+        content: {left, right, top, bottom}, scrollY,
+        headingTop: headingBox.top, headingHeight: headingBox.height,
+        navigationTop: nav.height ? nav.top : innerHeight,
+        overflow: root.scrollWidth - innerWidth,
+        scrollable: document.scrollingElement.scrollHeight > innerHeight,
+      };
+    })()`);
+    const scene = [action.slice(1), width, height, theme, scale].join('-');
+    console.log('#815 profile placement', scene, JSON.stringify(facts));
+    check(facts.scrollY <= 1 && facts.overflow <= 1 && facts.headingTop >= facts.content.top - 1 &&
+      facts.headingTop < facts.navigationTop,
+      `${scene} starts in normal reachable flow: ${JSON.stringify(facts)}`);
+    if (height === 900) {
+      check(Math.abs(facts.dx) <= 2 && Math.abs(facts.dy) <= 2 && facts.content.bottom <= facts.navigationTop + 1,
+        `${scene} centers the complete group in the shell's content box: ${JSON.stringify(facts)}`);
+    }
+    await page.capture(`815-${scene}`, {
+      scenario: 'profile-unavailable', textScale: scale,
+      requestedScene: {width, height, theme, scale}, requiredTargets: ['#author-profile-heading', action],
+    });
+    if (height < 900) {
+      await page.eval("document.querySelector('#author-profile-heading').focus({preventScroll: true})");
+      await page.key('Tab');
+      await page.waitFor(`(() => {
+        const button = ${q(action)};
+        const box = button.getBoundingClientRect();
+        const nav = document.querySelector('#bottom-navigation').getBoundingClientRect();
+        return document.activeElement === button && box.top >= 0 &&
+          box.bottom <= (nav.height ? nav.top : innerHeight) + 1;
+      })()`, 'short unavailable profile scrolls and reveals the focused recovery control');
+    }
+  }
+  await page.viewport(1280, 900);
+}
+
 async function profileRecovery(guest, base, handle, { check, textContrast }) {
   const missing = `${base}/@chu-chua-co-nguoi-o`;
   const lookup = `${base}/@${handle}?cursor=tiep`;
@@ -472,7 +546,13 @@ async function profileRecovery(guest, base, handle, { check, textContrast }) {
   authorFixtureSql("UPDATE author_handle_rollout SET ready=false WHERE singleton");
   try {
     for (const method of ['GET', 'HEAD']) {
-      check((await response(lookup, method)).status === 503, `${method} to temporarily unavailable profile returns 503`);
+      const result = await response(lookup, method);
+      check(result.status === 503 && result.headers.get('cache-control') === 'no-store',
+        `${method} to temporarily unavailable profile returns 503 and no-store`);
+      if (method === 'GET') {
+        const html = await result.text();
+        check(html.includes('name="robots" content="noindex"'), '503 SSR keeps robots noindex');
+      }
     }
     for (const [segment, apiDirection] of [['nguoi-theo-doi', 'followers'], ['dang-theo-doi', 'following']]) {
       const route = `${base}/@${handle}/${segment}?cursor=tiep`;
@@ -518,6 +598,7 @@ async function profileRecovery(guest, base, handle, { check, textContrast }) {
       await guest.send('Emulation.setScriptExecutionDisabled', {value: false});
       authorFixtureSql("UPDATE author_handle_rollout SET ready=false WHERE singleton");
     }
+    await profileUnavailablePlacement(guest, check, lookup, retry);
     await checkLayoutAndA11y(guest, check, textContrast, lookup, [retry], 'profile-read-unavailable');
 
     await guest.goto(base + '/');

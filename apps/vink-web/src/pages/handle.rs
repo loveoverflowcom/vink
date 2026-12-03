@@ -151,24 +151,26 @@ fn render_profile(
         ),
     };
     status.set(code);
+    let retry_path = format!("/@{name}");
     view! {
         <Title text=format!("{heading} · Vink") />
         <Meta name="robots" content="noindex" />
-        <section id="profile-unavailable" class="vk-author-public vk-profile-unavailable"
+        <section id="profile-unavailable" class="vk-state-page"
             aria-labelledby="author-profile-heading">
-            <h1 id="author-profile-heading" tabindex="-1">{heading}</h1>
-            <p>{detail}</p>
-            {if code == 503 {
-                view! {
-                    <RetryRead id="profile-retry" path=format!("/@{name}") cursor
-                        on_retry=Callback::new(move |()| retry()) />
-                }.into_any()
-            } else {
-                view! {
-                    <UiLink variant=vink_ui::LinkVariant::Standalone attr:id="profile-unavailable-explore"
-                        href="/">"Về Khám phá"</UiLink>
-                }.into_any()
-            }}
+            <EmptyState heading=vink_ui::HeadingLevel::H1 title=heading
+                title_id="author-profile-heading" message=detail>
+                {if code == 503 {
+                    view! {
+                        <RetryRead id="profile-retry" path=retry_path cursor
+                            on_retry=Callback::new(move |()| retry()) />
+                    }.into_any()
+                } else {
+                    view! {
+                        <UiLink variant=vink_ui::LinkVariant::Standalone attr:id="profile-unavailable-explore"
+                            href="/">"Về Khám phá"</UiLink>
+                    }.into_any()
+                }}
+            </EmptyState>
         </section>
     }
     .into_any()

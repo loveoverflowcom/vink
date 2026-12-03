@@ -99,8 +99,8 @@ export async function savedProfileJourney(page, { args, check, ssr = false, lost
   await chooseMode('saved');
   await page.waitFor(q(open), '#389 owner can open Đã lưu from the public profile');
   await savedModeAccessibility(page, check, '#profile-mode-saved');
+  await geometry(page, check);
   if (!ssr) {
-    await geometry(page, check);
     await page.viewport(320, 900);
     const disclosure = '#profile-modes summary';
     await savedModeAccessibility(page, check, disclosure);
@@ -171,17 +171,40 @@ async function geometry(page, check) {
           else delete document.documentElement.dataset.text;
           await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
           const a = ${q(open)}.getBoundingClientRect(), b = ${q(remove)}.getBoundingClientRect();
+          const row = ${q(open)}.closest('li');
+          const title = row.querySelector('h3'), author = row.querySelector('.vk-saved-byline');
+          const time = row.querySelector('time'), label = row.querySelector('.vk-saved-row__event-label');
+          const modes = document.querySelector('#profile-modes').getBoundingClientRect();
+          const timeBox = time.getBoundingClientRect(), eventBox = label?.getBoundingClientRect();
+          const authorBox = author.getBoundingClientRect();
+          const timeStyle = getComputedStyle(time), titleStyle = getComputedStyle(title);
+          const separated = eventBox && (timeBox.left >= eventBox.right + 4 || timeBox.top >= eventBox.bottom);
           return {fits:document.scrollingElement.scrollWidth <= innerWidth + 1 && b.right <= innerWidth + 1,
             sizing:a.height >= 43.5 && Math.abs(b.height - 48) < 0.5 && Math.abs(b.width - 48) < 0.5,
-            avatar:document.querySelector('.vk-saved-byline .vk-ui-avatar').getBoundingClientRect().width <= 36};
+            avatar:author.querySelector('.vk-ui-avatar').getBoundingClientRect().width <= 36,
+            groupGap:row.getBoundingClientRect().top - modes.bottom,
+            readingOrder:title.getBoundingClientRect().bottom <= authorBox.top && timeBox.top > authorBox.bottom,
+            titleLarger:parseFloat(titleStyle.fontSize) > parseFloat(timeStyle.fontSize),
+            metadataColors:{foreground:timeStyle.color, background:getComputedStyle(time.closest('.vk-saved-card')).backgroundColor},
+            metadataSplit:!!separated && label.textContent === 'Đã lưu' &&
+              Number(getComputedStyle(label).fontWeight) > Number(timeStyle.fontWeight),
+            eventContext:time.getAttribute('aria-description')?.startsWith('Đã lưu: ') &&
+              !time.closest('a, button') && !time.hasAttribute('tabindex')};
         })()`);
-        if (!(facts.fits && facts.sizing && facts.avatar)) bad.push([width, theme, scale, facts]);
-        if ((width === 390 && scale === 100) || (width === 320 && theme === 'dark' && scale === 200) ||
+        if (!(facts.fits && facts.sizing && facts.avatar && facts.groupGap >= 16 &&
+            facts.readingOrder && facts.titleLarger && facts.metadataSplit && facts.eventContext)) {
+          bad.push([width, theme, scale, facts]);
+        }
+        if ((width === 1440 && theme === 'light' && scale === 100) || (width === 390 && scale === 100) || (width === 320 && theme === 'dark' && scale === 200) ||
             (width === 834 && theme === 'light' && scale === 100)) {
           if (width === 320) {
             await page.eval("document.querySelector('#saved-list').scrollIntoView({block:'center',behavior:'instant'})");
           }
-          await page.capture(`saved-profile-${width}-${theme}-${scale}`, {requiredTargets:['#profile-modes', '#saved-list']});
+          console.log('#815 Saved geometry', width, theme, scale, JSON.stringify(facts));
+          await page.capture(`saved-profile-${width}-${theme}-${scale}`, {
+            requiredTargets:['#profile-modes', '#saved-list'], textScale:scale,
+            requestedScene:{width,height:width===834 ? 1112 : 900,theme,scale}, geometry:facts,
+          });
         }
       }
     }

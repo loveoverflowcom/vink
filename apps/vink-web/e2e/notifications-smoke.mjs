@@ -24,6 +24,7 @@ const denied = { error: { code: 'not_found', message: 'not found' } };
 const review = json('../../../services/vink-app/contracts/http/v1/fixtures/publication.review.json');
 const adverse = examples.decisions.find(decision => decision.kind === 'comment_moderation_decision');
 const apiReview = `/api/v1/works/${work}/publication/review`;
+const appealPath = `/api/v1/works/${work}/revisions/${review.state.revisions[0].revision_id}/appeals`;
 const unavailable = { error: { code: 'dependency_unavailable', message: 'unavailable' } };
 const sessionId = { A: '11111111-1111-4111-8111-111111111111', B: '22222222-2222-4222-8222-222222222222' };
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -86,6 +87,9 @@ async function fixture(page) {
         : [401, { error: { code: 'unauthenticated' } }];
     } else if (path.startsWith(inbox) && (!scope || expectScope !== scope)) {
       response = [401, { error: { code: 'unauthenticated' } }];
+    } else if (path === appealPath && request.method === 'POST') {
+      held.set('appeal', () => reply(requestId, 503, unavailable));
+      return;
     } else if (path === apiReview) {
       const fixture = structuredClone(review);
       // The source fixture is a reversal. Model a fresh rejection without its old public pointer or appeal.
@@ -94,6 +98,8 @@ async function fixture(page) {
       Object.assign(fixture.state.revisions[0], { title: privateTitle, moderation: 'rejected',
         reason_message: 'Lý do riêng của tác phẩm', decision_reason: 'Lý do riêng của tác phẩm', can_appeal: true });
       Object.assign(fixture.decisions[0], { outcome: 'rejected', action_required: true, can_appeal: true, reason_message: 'Lý do riêng của tác phẩm', reason: 'Lý do riêng của tác phẩm' });
+      const oldReason = 'Lời nhắn của quyết định trước ghi rõ nội dung cần sửa và đề nghị tác giả đọc lại bản đã gửi. '.repeat(5).trim();
+      Object.assign(fixture.decisions[1], {reason_message:oldReason, reason:oldReason});
       response = scope === 'A' ? [200, fixture] : [404, denied];
     } else if (path === `${inbox}/count`) {
       const [fresh, stale] = examples.counts;
@@ -167,7 +173,7 @@ async function fixture(page) {
   };
   page.cdp.listeners.push(listener);
   await page.send('Fetch.enable', { patterns: [
-    { urlPattern: '*/api/v1/auth/session*' }, { urlPattern: `*${inbox}*` }, { urlPattern: `*${apiReview}` },
+    { urlPattern: '*/api/v1/auth/session*' }, { urlPattern: `*${inbox}*` }, { urlPattern: `*${apiReview}` }, { urlPattern: `*${appealPath}` },
   ] });
   return { state, calls, trace, rows: source, held, async change(next) {
     state.session = next;
@@ -516,6 +522,122 @@ async function notificationTime(page, {args,check}, controlled) {
     await page.send('Page.removeScriptToEvaluateOnNewDocument',{identifier:setup.identifier});
     await page.send('Emulation.setTimezoneOverride',{timezoneId:''});
   }
+}
+
+async function workDecisionGeometry(page, check, editHref) {
+  const history = '#desk-review-history-toggle';
+  const start = 'main [id^="start-appeal-"]';
+  const cancel = 'main [id^="cancel-appeal-"]';
+  const measure = () => page.eval(`(() => {
+    const edit = document.querySelector(${JSON.stringify('main .vk-review-actions a[href="' + editHref + '"]')});
+    const actions = [...document.querySelectorAll('main .vk-review-actions :is(a,button)')];
+    const height = el => el?.getBoundingClientRect().height ?? null;
+    const intrinsicEditHeight = () => {
+      if (!edit) return null;
+      const css = getComputedStyle(edit);
+      const text = document.createRange();
+      text.selectNodeContents(edit);
+      const lines = text.getClientRects().length;
+      const verticalInsets = [css.paddingBlockStart, css.paddingBlockEnd,
+        css.borderBlockStartWidth, css.borderBlockEndWidth].reduce((total, value) => total + parseFloat(value), 0);
+      return Math.max(parseFloat(css.minBlockSize), lines * parseFloat(css.lineHeight) + verticalInsets);
+    };
+    return {
+      edit: height(edit),
+      intrinsicEditHeight: intrinsicEditHeight(),
+      controls: actions.map(el => [el.textContent.trim(), height(el)]),
+      field: height(document.querySelector('main textarea[id^="appeal-reason-"]')),
+      history: height(document.querySelector('#desk-review-history:not([hidden])')),
+      overflow: document.documentElement.scrollWidth - innerWidth,
+    };
+  })()`);
+  for (const [width, height, theme, scale] of [
+    [1440, 900, 'light', 100], [390, 900, 'dark', 100],
+    [834, 900, 'light', 150], [320, 440, 'dark', 200],
+  ]) {
+    await preferences(page, width, theme, scale, height);
+    const closed = await measure();
+    await page.click(history);
+    await page.waitFor("document.querySelector('#desk-review-history:not([hidden])')",
+      'exact-decision history opens');
+    const expanded = await measure();
+    if (width === 1440) {
+      await page.capture('815-work-decision-history-open', {
+        scenario:'exact-work-decision-history', requiredTargets:['#desk-review-history',history], geometry:expanded,
+      });
+    }
+    await page.click(history);
+    await page.click(start);
+    await page.waitFor("document.activeElement?.id.startsWith('appeal-reason-')",
+      'exact-decision reason opens and receives focus');
+    const composing = await measure();
+    if (width === 1440) {
+      await page.capture('815-work-decision-reason-open', {
+        scenario:'exact-work-decision-compose', requiredTargets:['main textarea[id^="appeal-reason-"]',cancel], geometry:composing,
+      });
+    }
+    await page.click(cancel);
+    await page.waitFor("document.activeElement?.id.startsWith('start-appeal-')",
+      'cancel restores focus to the exact-decision appeal action');
+    const restored = await measure();
+    const scene = `815-work-decision-${width}-${theme}-${scale}`;
+    const geometry = {closed, expanded, composing, restored};
+    console.log(scene, JSON.stringify(geometry));
+    check(closed.edit >= 44 && Math.abs(closed.edit - closed.intrinsicEditHeight) <= 1 &&
+      closed.controls.length === 3 && closed.controls.every(([, h]) => h >= 44) &&
+      expanded.history > closed.edit && Math.abs(expanded.edit - closed.edit) <= 1 &&
+      composing.edit === null && composing.field > closed.edit &&
+      Math.abs(restored.edit - closed.edit) <= 1 &&
+      Object.values(geometry).every(state => state.overflow <= 1),
+    `${scene}: action sizing follows its own label; history and compose states reflow independently`);
+    await preferences(page, width, theme, scale, height);
+    await page.capture(scene, {scenario: 'exact-work-decision', textScale:scale,
+      requestedScene:{width,height,theme,scale}, requiredTargets:['main .vk-review-actions a',start,history],
+      boundary:'Product Web · CDP decision fixture', geometry});
+  }
+}
+
+async function workDecisionAppealRecovery(page, check, {held, calls}) {
+  const start = 'main [id^="start-appeal-"]';
+  const cancel = 'main [id^="cancel-appeal-"]';
+  const send = 'main [id^="file-appeal-"]';
+  const field = 'main textarea[id^="appeal-reason-"]';
+  const intent = 'Xin xem lại phần kết của tác phẩm.';
+  const posts = () => calls.filter(call => call.path === appealPath && call.method === 'POST');
+  await preferences(page, 1440, 'light', 100);
+  await page.click(start);
+  await page.waitFor(`document.querySelector('${field}') === document.activeElement`, 'reason field takes focus');
+  await page.typeAtEnd(field, intent);
+  await page.click(cancel);
+  await page.waitFor(`document.querySelector('${start}') === document.activeElement`, 'cancel returns focus');
+  await page.click(start);
+  await page.waitFor(`document.querySelector('${field}') === document.activeElement`, 'reason returns after cancel');
+  check(posts().length === 0 && await page.eval(`document.querySelector('${field}').value === ${JSON.stringify(intent)}`),
+    '#815 opening and cancelling send nothing and preserve the reason');
+  await page.click(send);
+  await eventually(() => held.has('appeal'), 'held exact-decision POST');
+  check(posts().length === 1 && posts()[0].body.expected_decision_version === 3 &&
+    posts()[0].body.author_reason === intent && await page.eval(`(() => {
+      const button = document.querySelector('${send}');
+      return button.getAttribute('aria-busy') === 'true' && button.getBoundingClientRect().height >= 44 &&
+        document.querySelector('${field}').readOnly && !document.querySelector('main .vk-review-actions a');
+    })()`), '#815 exact-decision pending state keeps its own control height and intended decision');
+  await page.capture('815-work-decision-appeal-pending', {
+    scenario:'exact-work-decision-appeal-pending', requiredTargets:[field,send],
+  });
+  await held.get('appeal')();
+  held.delete('appeal');
+  await page.waitFor(`document.querySelector('#desk-review-feedback')?.textContent.includes('Chưa thấy hồ sơ phản đối') &&
+    document.querySelector('${start}')`, 'unconfirmed exact-decision appeal reconciles by reading current state');
+  check(posts().length === 1, '#815 reconciliation makes no repeat appeal POST');
+  await page.capture('815-work-decision-appeal-error', {
+    scenario:'exact-work-decision-appeal-error', requiredTargets:['#desk-review-feedback',start],
+  });
+  await page.click(start);
+  await page.waitFor(`document.querySelector('${field}') === document.activeElement`, 'reason returns after reconciliation');
+  check(await page.eval(`document.querySelector('${field}').value === ${JSON.stringify(intent)}`),
+    '#815 uncertain appeal recovery keeps the typed reason');
+  await page.click(cancel);
 }
 
 export async function notifications(page, { args, check, checkBottomNavigation, checkSafeArea }) {
@@ -957,7 +1079,7 @@ export async function notifications(page, { args, check, checkBottomNavigation, 
   await page.waitFor(`document.body.textContent.includes('Lý do riêng của tác phẩm')`, 'exact work decision');
   check(await page.eval(`document.querySelector('h1').textContent.includes('${privateTitle}')
       && document.querySelector('main [id^="start-appeal-"]')?.textContent.includes('Xem xét lại')
-      && !document.querySelector('main [id^="appeal-reason-"]')
+      && !document.querySelector('main textarea[id^="appeal-reason-"]')
       && document.querySelector('main a[href="/ban-viet/${work}"]').textContent.includes('Sửa bài')`),
     'AC-04 work decision uses the exact revision and eligible appeal action');
   check(await page.eval(`(() => { const actions=[...document.querySelectorAll('main .vk-review-actions > *')].map(el => el.textContent.trim()); return actions[0] === 'Sửa bài' && actions[1]?.includes('Xem xét lại'); })()`),
@@ -977,6 +1099,15 @@ export async function notifications(page, { args, check, checkBottomNavigation, 
   check(await page.eval(`document.activeElement === document.querySelector('${decisionTime}') &&
     document.activeElement.getAttribute('aria-pressed') === 'false'`), 'Escape restores the short decision label and retains focus');
   await screenshot('notifications-work-decision', 1440, 100, 'light');
+  await workDecisionGeometry(page, check, `/ban-viet/${work}`);
+  await workDecisionAppealRecovery(page, check, controlled);
+  await preferences(page, 1440, 'light', 100);
+  await page.goto(`${args.base}/ban-viet?review=${selectedWork.work_id}&revision=${selectedWork.revision_id}&decision=2`);
+  await page.waitFor("document.querySelector('main .vk-review__old')?.textContent === 'Quyết định cũ'",
+    'historical exact decision opens its own revision and decision');
+  check(await page.eval(`!document.querySelector('.vk-review[data-exact] > .vk-review-actions :is(a,[id^="start-appeal-"])')`),
+    '#815 the historical decision exposes no edit or appeal action for itself');
+  await screenshot('815-work-decision-historical', 1440, 100, 'light');
 
   const comment = examples.decisions.find(decision => decision.kind === 'comment_moderation_decision');
   await page.goto(`${args.base}/thong-bao/nhan-xet/${comment.comment_id}/${comment.moderation_version}`);

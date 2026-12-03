@@ -51,7 +51,7 @@ Chỉ đúng chủ thấy hai chế độ cùng vị trí tiêu đề “Tác ph
 
 | Tình huống | Giao diện và tương tác |
 | --- | --- |
-| Đọc được | Một cột thẻ cách 8 px. “{Thể loại} · lưu {dd/mm/yyyy}” (thiếu thể loại chỉ hiện ngày lưu), nhan đề, bút danh và @handle nếu có quyền. Link mở bài ≥ 44 px; nút Bỏ lưu 48 × 48 px là phần tử anh em của link, tên “Bỏ lưu: {nhan đề}”. |
+| Đọc được | Một cột thẻ cách 8 px, có khoảng cách với nhóm chuyển danh sách. Thứ tự trong thẻ: nhan đề, bút danh và @handle nếu có quyền, rồi thông tin phụ gồm thể loại (nếu có) và nhãn “Đã lưu” tách khỏi thời gian tương đối. Thời gian dùng `saved_at` của lượt lưu, múi giờ người xem và mô tả giờ chính xác theo [chuẩn hiển thị thời gian](../../design-system/time-formatting.md). Link mở bài ≥ 44 px; nút Bỏ lưu 48 × 48 px là phần tử anh em của link, tên “Bỏ lưu: {nhan đề}”. |
 | Ẩn / tác giả hoặc tài khoản tác giả đã xóa | Icon + đúng câu “Nội dung đã được ẩn” / “Nội dung đã được tác giả xoá” + Bỏ lưu với tên truy cập trung tính. Không ngày, liên kết đọc hay metadata. Admin gỡ/missing không chiếm hàng. Công khai lại thì chiếu lại như PRD. |
 | Trống / tải lần đầu | Chỉ sau trang thành công rỗng mới hiện “Chưa lưu bài nào.”, hướng dẫn “Bấm Lưu ở cuối một tác phẩm để đọc lại sau ở đây.” và “Khám phá tác phẩm”. Trong khi tải, skeleton sau 300 ms, “Vẫn đang tải…” sau 8 s. Lỗi đọc lần đầu có Thử lại. |
 | Tải thêm | Giữ hàng, focus và vị trí cuộn. “Đang tải thêm…”; khi lỗi “Chưa tải thêm được. Các bài đã tải vẫn ở nguyên.” + “Thử lại”. Khi hết trang, danh sách kết thúc ở hàng cuối và giữ đích focus của thao tác tải thêm (#612). |
