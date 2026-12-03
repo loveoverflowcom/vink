@@ -872,7 +872,7 @@ fn DraftListView(
                     <div class="vk-desk-list-error" class:vk-desk-list-error--retained=retained data-testid="desk-error" role="alert">
                         <EmptyState icon=IconName::Error title message>
                             {retryable.then(|| view! {
-                                <Button variant=ButtonVariant::Filled id="retry-drafts" on_press=move |_| refresh.run(())
+                                <Button variant=if retained { ButtonVariant::Text } else { ButtonVariant::Tonal } leading=IconName::Refresh id="retry-drafts" on_press=move |_| refresh.run(())
                                     state=Signal::derive(move || blocked(refresh_disabled.get()))>"Thử lại"</Button>
                             })}
                         </EmptyState>

@@ -36,7 +36,7 @@ pub(super) fn OwnProfileHost(scope: String) -> impl IntoView {
                     view! { <ProfileForm scope=key initial=profile /> }.into_any(),
                 _ => view! {
                     <p role="alert">"Chưa tải được hồ sơ của bạn."</p>
-                    <Button variant=ButtonVariant::Tonal
+                    <Button leading=vink_ui::IconName::Refresh variant=ButtonVariant::Tonal
                         on_press=Callback::new(move |()| attempt.update(|value| *value += 1))>"Thử lại"</Button>
                 }.into_any(),
             })}

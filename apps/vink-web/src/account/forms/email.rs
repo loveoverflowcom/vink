@@ -113,7 +113,7 @@ pub(in crate::account) fn EmailSettings(epoch: u64) -> impl IntoView {
                     None => view! { <crate::ui::PendingRead label="Đang tải…" /> }.into_any(),
                     Some(Ok(email)) => view! { <span class="vk-account-setting-value block wrap-anywhere">{email}</span><span class="vk-ui-visually-hidden">"Đã xác minh"</span> }.into_any(),
                     Some(Err(_)) => view! { <span role="status">"Chưa tải được email."</span>
-                        <Button variant=ButtonVariant::Text on_press=move |_| read()>"Thử lại"</Button> }.into_any(),
+                        <Button leading=vink_ui::IconName::Refresh variant=ButtonVariant::Text on_press=move |_| read()>"Thử lại"</Button> }.into_any(),
                 }}
             </span>
             {move || matches!(value.get(), Some(Ok(_))).then(|| view! { <Icon name=IconName::VerifiedUser size=vink_ui::IconSize::Small /> })}

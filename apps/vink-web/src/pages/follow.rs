@@ -258,7 +258,7 @@ fn ProfileRelationships(
                     {if failed {
                         view! {
                             <p role="status">"Chưa tải được danh sách và số đếm theo dõi."</p>
-                            <Button id="profile-relationships-retry" variant=ButtonVariant::Tonal on_press=on_retry>
+                            <Button id="profile-relationships-retry" leading=vink_ui::IconName::Refresh variant=ButtonVariant::Tonal on_press=on_retry>
                                 "Thử lại thông tin theo dõi"
                             </Button>
                         }.into_any()
@@ -818,7 +818,7 @@ fn RelationshipDirections(
                             <CurrentRelationshipDirection direction count />
                             <div class=RELATIONSHIP_DIRECTIONS_CLASS>
                                 <p class="m-0" role="status">"Chưa kiểm tra được danh sách theo dõi còn lại."</p>
-                                <Button id="rel-direction-retry" variant=ButtonVariant::Tonal
+                                <Button id="rel-direction-retry" leading=vink_ui::IconName::Refresh variant=ButtonVariant::Tonal
                                     on_press=Callback::new(move |()| advance.update(|n| *n += 1))>
                                     "Thử lại"
                                 </Button>

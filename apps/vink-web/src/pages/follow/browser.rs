@@ -461,7 +461,7 @@ pub(super) fn ActiveFollowRegion(
             </Show>
             <Show when=move || !is_owner.get() && controller.with(|c| matches!(c.phase(), FollowPhase::Error))>
                 <Button
-                    id="follow-retry"
+                    id="follow-retry" leading=vink_ui::IconName::Refresh
                     variant=ButtonVariant::Tonal
                     on_press=Callback::new(move |()| trigger_load())>
                     "Thử lại"

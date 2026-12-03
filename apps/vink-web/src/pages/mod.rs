@@ -411,7 +411,7 @@ pub(crate) fn Unavailable(
         <div data-testid="public-unavailable" role="alert">
             <StatePanel heading content=PanelContent { kind: PanelKind::Error(ProblemKind::Unavailable), title: "Tạm thời chưa đọc được nội dung.".into(), message: message.into(), actions: vec![], code: None }>
                 {on_retry.map(|on_retry| view! {
-                    <vink_ui::Button id="retry-public" variant=vink_ui::ButtonVariant::Tonal
+                    <vink_ui::Button id="retry-public" leading=vink_ui::IconName::Refresh variant=vink_ui::ButtonVariant::Tonal
                         state=Signal::derive(move || {
                             if retrying.get() {
                                 vink_ui::ActionState::pending("Đang tải…")

@@ -1268,7 +1268,7 @@ fn DiscoveryFilters(
             Err(_) => view! {
                 <div class="vk-discovery-catalog-error grid justify-items-start gap-vk-3">
                     <p role="alert">"Chưa tải được danh mục thẻ. Các thẻ đang áp dụng vẫn được giữ."</p>
-                    <Button variant=ButtonVariant::Tonal id=if id == "modal" { "retry-tag-catalog".to_owned() } else { format!("{id}-retry-tag-catalog") }
+                    <Button leading=vink_ui::IconName::Refresh variant=ButtonVariant::Tonal id=if id == "modal" { "retry-tag-catalog".to_owned() } else { format!("{id}-retry-tag-catalog") }
                         state=catalog_retry on_press=move |_| {
                         focus_recovery("tag-picker-title");
                         retry_catalog();
@@ -1906,7 +1906,7 @@ fn BranchRow(
             view! {
                 <div class="vk-discovery-catalog-error grid justify-items-start gap-vk-3">
                     <p role="alert">{format!("Chưa tải được chủ đề con. Kết quả vẫn lọc theo {scope}.")}</p>
-                    <Button variant=ButtonVariant::Tonal id=format!("{id}-retry-tag-branch") on_press=move |_| {
+                    <Button leading=vink_ui::IconName::Refresh variant=ButtonVariant::Tonal id=format!("{id}-retry-tag-branch") on_press=move |_| {
                         focus_recovery(format!("{id}-tag-branch"));
                         sheet.retry_branch.run(());
                     }>"Thử lại"</Button>
@@ -2589,7 +2589,7 @@ fn DiscoveryFailure(
                 <EmptyState icon=IconName::Error heading=HeadingLevel::H2 title="Chưa tải được tác phẩm" alert=true>
                     <noscript><a class=ButtonVariant::Tonal.classes() href=context.href(None)>"Thử lại"</a></noscript>
                     {on_retry.map(|retry| view! {
-                        <Show when=move || ready.get()><Button id="retry-public" variant=ButtonVariant::Tonal state=Signal::derive(move || {
+                        <Show when=move || ready.get()><Button id="retry-public" leading=vink_ui::IconName::Refresh variant=ButtonVariant::Tonal state=Signal::derive(move || {
                             if retrying.get() { vink_ui::ActionState::pending("Đang tải lại…") }
                             else { vink_ui::ActionState::Enabled }
                         }) on_press=move |_| {

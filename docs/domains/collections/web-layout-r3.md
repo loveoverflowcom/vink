@@ -29,3 +29,14 @@ Desktop owner tối đa 48rem, public và Reader dùng reading measure. Tablet g
 Product Web đi từ Bàn viết, Hồ sơ và Reader. Auth dùng App/Identity/PostgreSQL scratch; dữ liệu tổng hợp riêng. Kiểm fresh load, giữ quyền và no-store, retry, hàng đợi, CAS, lost ACK, đầu/cuối và qua trang. So ảnh Chrome trước/sau cùng route/fixture/viewport/theme/text scale. Concept không xác minh runtime. Luật nghiệp vụ theo COL-01..06 và Q1..Q9.
 
 [Source, render và README mapping trên Drive](https://drive.google.com/drive/folders/18kW1wcnxDgpC8sXdnyTPgCc5-yMCb_i4).
+
+## Caller Create, Retry và Back trên Product Web
+
+| Caller | Quy tắc áp dụng |
+|---|---|
+| Collections, từ Bàn viết | Tạo mới có leading Add, giữ form khi lỗi đọc. Back là link về Bàn viết. ReadFailure chung cho lỗi đọc, riêng cursor về trang đầu và lệnh ghi gửi lại cùng intent. |
+| Bàn viết, Editor, kiểm duyệt | Retry danh sách và chi tiết kiểm duyệt dùng Refresh. Form tạo nháp, lưu bản thảo, retry ghi thẻ, khôi phục cursor và điều hướng về Bàn viết giữ callback hiện hành. Thẻ tác phẩm giữ bố cục của #819. |
+| Khám phá, trang công khai, Reader | GET danh mục, nhánh thẻ và toàn trang dùng Refresh. Liên kết SSR/no-JS, tìm lại từ đầu, nút tải thêm và notice giữ kết quả đã đọc giữ semantics của caller. |
+| Hồ sơ, tài khoản, theo dõi, Đã lưu | Full/partial GET dùng Refresh ở trạng thái lỗi của danh sách, avatar, handle, số đếm và email. Form submit, đăng nhập, đối soát email, sửa hồ sơ và retry mutation giữ cơ chế riêng. Bố cục Hồ sơ đã đạt ở #818, navigation auth và trạng thái thành công giữ contract hiện hành. |
+| Thảo luận, Thông báo | GET danh sách, số đếm, ý kiến riêng và reconcile bằng read dùng Refresh. Ghi bình luận, đánh dấu đã đọc, thao tác chưa rõ ACK và phân trang giữ đúng action/label của owner. |
+| Reputation | Ngoài queue theo chỉ dẫn của chủ sản phẩm. |

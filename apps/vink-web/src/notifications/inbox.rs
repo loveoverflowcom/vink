@@ -173,7 +173,7 @@ fn InboxBody(owner: Notifications, #[prop(optional)] compact: bool) -> impl Into
                     } else {
                         "Số thông báo mới có thể chưa cập nhật."
                     }}</p>
-                    <Button id="notification-count-retry" variant=ButtonVariant::Text on_press=move |_| {
+                    <Button id="notification-count-retry" leading=vink_ui::IconName::Refresh variant=ButtonVariant::Text on_press=move |_| {
                         #[cfg(feature = "browser")]
                         owner.poll_now();
                     }>"Thử lại"</Button>
