@@ -34,8 +34,8 @@ kotlin {
             api(compose.runtime)
             api(compose.foundation)
             api(compose.ui)
-            // The stable Material3 that Compose 1.9 resolves; no Expressive alpha APIs.
-            api("org.jetbrains.compose.material3:material3:1.8.2")
+            // Material3 1.13.0 (aligned with Jetpack M3 1.5.0); Expressive refactor deferred to a follow-up PR.
+            api("org.jetbrains.compose.material3:material3:1.13.0")
         }
         commonTest.dependencies {
             implementation(kotlin("test"))

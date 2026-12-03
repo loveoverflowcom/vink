@@ -17,9 +17,9 @@ workspace = true
 serde.workspace = true
 serde_json.workspace = true
 wasm-bindgen = { workspace = true, optional = true }
-js-sys = { version = "0.3.106", optional = true }
+js-sys = { version = "0.3.107", optional = true }
 gloo-net = { version = "0.7.0", optional = true, default-features = false, features = ["http", "json"] }
-web-sys = { version = "0.3.106", optional = true, features = [
+web-sys = { version = "0.3.107", optional = true, features = [
     "Window", "AbortController", "AbortSignal", "BroadcastChannel", "MessageEvent",
     "RequestCache", "RequestCredentials",
 ] }

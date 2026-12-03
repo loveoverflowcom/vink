@@ -69,7 +69,7 @@ class FontCaptureTest {
         }
         for (face in VinkFontFaces) fingerprint.update(PreviewFonts.resource(PreviewFonts.desktopFile(face.file))!!)
         val hash = fingerprint.digest().joinToString("") { "%02x".format(it) }
-        File(out, "font-contexts.json").writeText("""{"captureMode":"offscreen","renderer":"CMP 1.9.0 / Skiko 0.9.22.2 ImageComposeScene","sourceSha":"$sha","buildFingerprint":"$hash","os":"${System.getProperty("os.name")} ${System.getProperty("os.version")} ${System.getProperty("os.arch")}","jvm":"${System.getProperty("java.vendor")} ${System.getProperty("java.version")}","before":"original WOFF2 inputs replayed through the loader seam; not an old screenshot relabelled","captures":{${contexts.joinToString(",")}}}""")
+        File(out, "font-contexts.json").writeText("""{"captureMode":"offscreen","renderer":"CMP 1.13.0 / Skiko 0.156.1 ImageComposeScene","sourceSha":"$sha","buildFingerprint":"$hash","os":"${System.getProperty("os.name")} ${System.getProperty("os.version")} ${System.getProperty("os.arch")}","jvm":"${System.getProperty("java.vendor")} ${System.getProperty("java.version")}","before":"original WOFF2 inputs replayed through the loader seam; not an old screenshot relabelled","captures":{${contexts.joinToString(",")}}}""")
         assertEquals(24, contexts.size)
     }
 }

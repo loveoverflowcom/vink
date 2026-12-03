@@ -70,6 +70,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
@@ -584,8 +585,14 @@ fun VinkDialog(
             ) {
                 if (dismiss.allows(DismissReason.Outside)) {
                     Box(Modifier.matchParentSize()
-                        .clickable(outside, indication = null) { requestDismiss(DismissReason.Outside) }
-                        .semantics { contentDescription = "Đóng $title" })
+                        .semantics {
+                            contentDescription = "Đóng $title"
+                            onClick {
+                                requestDismiss(DismissReason.Outside)
+                                true
+                            }
+                        }
+                        .clickable(outside, indication = null) { requestDismiss(DismissReason.Outside) })
                 }
                 panel(modifier.widthIn(max = 640.dp).fillMaxWidth())
             }

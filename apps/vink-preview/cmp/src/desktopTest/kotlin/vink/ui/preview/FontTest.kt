@@ -45,7 +45,7 @@ class FontTest {
 
     @Test
     fun packagedFacesHaveTheApprovedMetadataAndVietnameseGlyphs() {
-        val diagnostics = mutableListOf("${System.getProperty("os.name")} ${System.getProperty("os.arch")} · JDK ${System.getProperty("java.version")} · CMP 1.9.0 / Skiko 0.9.22.2")
+        val diagnostics = mutableListOf("${System.getProperty("os.name")} ${System.getProperty("os.arch")} · JDK ${System.getProperty("java.version")} · CMP 1.13.0 / Skiko 0.156.1")
         val vietnamese = (0x1ea0..0x1ef9).map { it.toChar() }.joinToString("") +
             "ÀÁÂÃÈÉÊÌÍÒÓÔÕÙÚÝàáâãèéêìíòóôõùúýĂăĐđĨĩŨũƠơƯư"
         val scalars = (vietnamese + Normalizer.normalize(vietnamese, Normalizer.Form.NFD)).codePoints().distinct().toArray()
@@ -60,7 +60,7 @@ class FontTest {
                     "be-vietnam-pro-600.ttf" -> 600
                     else -> 400
                 }
-                assertEquals(expectedWeight, native.fontStyle.weight, file)
+                assertEquals(expectedWeight, native.fontStyle.weight.value, file)
                 assertTrue(native.getUTF32Glyphs(scalars).all { it.toInt() != 0 }, "$file has missing Vietnamese NFC/NFD glyphs")
                 val axes = native.variationAxes.orEmpty().associate { it.tag to (it.minValue to it.maxValue) }
                 if (face.family == "Literata") {
@@ -68,14 +68,14 @@ class FontTest {
                 } else {
                     assertTrue(axes.isEmpty(), file)
                 }
-                diagnostics += "$file bytes=${bytes.size} sha256=${sha256(bytes)} family=${native.familyName} weight=${native.fontStyle.weight} axes=$axes VietnameseGlyphs=${scalars.size}/${scalars.size}"
+                diagnostics += "$file bytes=${bytes.size} sha256=${sha256(bytes)} family=${native.familyName} weight=${native.fontStyle.weight.value} axes=$axes VietnameseGlyphs=${scalars.size}/${scalars.size}"
             }
             // This is a probe, not an assertion that WOFF2 fails on every OS. Check packaging
             // independently of decoder support and keep the runtime's actual result in evidence.
             val web = assertNotNull(javaClass.getResourceAsStream("/vink-web-fonts/${face.file}")?.use { it.readBytes() })
             assertEquals("wOF2", web.take(4).map { it.toInt().toChar() }.joinToString(""))
             val decode = Data.makeFromBytes(web).use { data ->
-                FontMgr.default.makeFromData(data)?.use { "${it.familyName}/${it.fontStyle.weight}" } ?: "null"
+                FontMgr.default.makeFromData(data)?.use { "${it.familyName}/${it.fontStyle.weight.value}" } ?: "null"
             }
             diagnostics += "${face.file} bytes=${web.size} sha256=${sha256(web)} SkiaDecode=$decode"
         }

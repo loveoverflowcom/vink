@@ -33,10 +33,10 @@ sqlx.workspace = true
 uuid = { workspace = true, features = ["v4", "v7", "serde"] }
 time = { workspace = true, features = ["serde", "formatting", "parsing", "macros"] }
 thiserror.workspace = true
-hyper = { version = "1.12.0", features = ["http1", "client"] }
+hyper = { version = "1.13.0", features = ["http1", "client"] }
 hyper-util = { version = "0.1.21", features = ["tokio"] }
 http-body-util = "0.1.5"
-sha2 = "0.11.1"
+sha2 = "0.11.3"
 hmac = "0.13.0"
 unicode-segmentation = "1.13.3"
 form_urlencoded = "1.2.2"

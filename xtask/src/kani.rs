@@ -10,7 +10,7 @@ use std::process::Stdio;
 
 use crate::process::{Report, cargo};
 
-pub const VERSION: &str = "0.67.0";
+pub const VERSION: &str = "0.68.0";
 
 /// Each owner-local manifest and every file holding harnesses it compiles. A manifest verifies
 /// all harnesses in its crate, so a new proof file must be registered here or the count fails.
@@ -44,6 +44,12 @@ pub fn verify(report: &mut Report) -> bool {
     true
 }
 
+fn matches_version(printed: &str, expected: &str) -> bool {
+    let first_line = printed.trim().lines().next().unwrap_or("");
+    first_line == format!("cargo-kani {expected}")
+        || first_line == format!("Kani Rust Verifier {expected} (cargo plugin)")
+}
+
 fn version(root: &Path) -> Result<(), String> {
     let output = cargo(root)
         .args(["kani", "--version"])
@@ -53,7 +59,7 @@ fn version(root: &Path) -> Result<(), String> {
     let found = printed.trim();
     let install =
         format!("cargo install --locked kani-verifier --version {VERSION} && cargo kani setup");
-    if output.status.success() && found == format!("cargo-kani {VERSION}") {
+    if output.status.success() && matches_version(found, VERSION) {
         Ok(())
     } else if output.status.success() {
         Err(format!(
@@ -157,6 +163,19 @@ mod tests {
             assert!(check_summary(output, 3).is_err());
         }
         assert!(check_summary(ok.as_bytes(), 4).is_err());
+    }
+
+    #[test]
+    fn matches_both_legacy_and_068_version_formats() {
+        assert!(matches_version("cargo-kani 0.67.0\n", "0.67.0"));
+        assert!(matches_version(
+            "Kani Rust Verifier 0.68.0 (cargo plugin)\nCBMC 6.11.0\n",
+            "0.68.0"
+        ));
+        assert!(!matches_version(
+            "Kani Rust Verifier 0.67.0 (cargo plugin)\n",
+            "0.68.0"
+        ));
     }
 
     #[test]

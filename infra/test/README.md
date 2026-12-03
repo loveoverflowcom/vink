@@ -100,7 +100,7 @@ thêm override explicit và kiểm lại, không sửa default global hoặc dù
 
 Build không cần DB, DNS, Resend hoặc SSH. `.dockerignore` allowlist source; final image chỉ binary/site,
 CA certificates, curl và Debian runtime. Không Rust/Node/source/secrets trong final image.
-Toolchain1.99.1 và wasm-bindgen0.2.129 theo repo; khi nâng lockfile phải cập nhật pin rồi build lại.
+Toolchain1.100.1 và wasm-bindgen0.2.130 theo repo; khi nâng lockfile phải cập nhật pin rồi build lại.
 Kiểm linux libs bằng `ldd`, non-root, site đầy đủ, config-fail exit2, health và SIGTERM thật trước
 khi đánh dấu image-built/qualified. Base tags phải resolve và lưu digest ở lần build thật; không
 coi version tag hoặc local image ID là registry digest. Multiarch chỉ build platform được giao.
