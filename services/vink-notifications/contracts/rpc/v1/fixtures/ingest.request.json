@@ -1,0 +1,8 @@
+{
+  "events": [
+    {
+      "event_id": "019a9b10-0001-7000-8000-000000000101",
+      "envelope": "{\"action_required\":false,\"activation_epoch\":1,\"actor_id\":\"11111111-1111-4111-8111-111111111111\",\"event_id\":\"019a9b10-0001-7000-8000-000000000101\",\"event_type\":\"comment.root.approved\",\"occurred_at\":\"2026-11-21T00:00:00Z\",\"payload_digest\":\"51aeece9efbf1c647b25f4b3c464e0336200242541fe57accd3232f7f5543152\",\"publication_stamp\":{\"epoch\":1,\"readable\":true},\"recipients\":[\"22222222-2222-4222-8222-22222222222b\"],\"schema_version\":1,\"semantic_kind\":\"approved\",\"source_order\":1,\"source_owner\":\"discussion\",\"target\":{\"comment_id\":\"44444444-4444-4444-8444-444444444444\",\"kind\":\"work_comment_thread\",\"moderation_version\":1,\"work_id\":\"33333333-3333-4333-8333-333333333333\"}}"
+    }
+  ]
+}

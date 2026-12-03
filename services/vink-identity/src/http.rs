@@ -760,6 +760,93 @@ mod tests {
     use http_body_util::BodyExt;
     use tower::ServiceExt;
 
+    #[tokio::test]
+    async fn catalog_matches_router() {
+        use std::collections::{BTreeMap, BTreeSet};
+
+        #[derive(serde::Deserialize)]
+        struct Catalog {
+            operation: Vec<Operation>,
+        }
+        #[derive(serde::Deserialize)]
+        struct Operation {
+            surface: String,
+            method: String,
+            path: String,
+        }
+
+        let catalog: Catalog = toml::from_str(include_str!(
+            "../../vink-app/contracts/http/v1/catalog.toml"
+        ))
+        .unwrap();
+        let candidates: BTreeSet<_> = include_str!("http.rs")
+            .split("#[cfg(test)]")
+            .next()
+            .unwrap()
+            .split(".route(")
+            .skip(1)
+            .filter_map(|rest| {
+                rest.trim_start()
+                    .strip_prefix('"')?
+                    .split_once('"')
+                    .map(|(path, _)| path)
+            })
+            .filter(|path| !path.contains("{version}"))
+            .chain(
+                catalog
+                    .operation
+                    .iter()
+                    .filter(|op| op.surface == "identity-rpc")
+                    .map(|op| op.path.as_str()),
+            )
+            .collect();
+        for (router, _scope) in [(
+            app(Authority::not_configured(), Some(CALLER), Some(CALLER)),
+            "identity",
+        )] {
+            let mut actual = BTreeMap::new();
+            for &path in &candidates {
+                let url = path.replace("{recipient}", "22222222-2222-4222-8222-22222222222b");
+                let response = router
+                    .clone()
+                    .oneshot(
+                        axum::http::Request::builder()
+                            .method("OPTIONS")
+                            .uri(url)
+                            .body(Body::empty())
+                            .unwrap(),
+                    )
+                    .await
+                    .unwrap();
+                if let Some(allow) = response.headers().get(axum::http::header::ALLOW) {
+                    let methods: BTreeSet<_> = allow
+                        .to_str()
+                        .unwrap()
+                        .split(',')
+                        .map(str::trim)
+                        .filter(|method| *method != "HEAD" && !method.is_empty())
+                        .map(str::to_owned)
+                        .collect();
+                    if !methods.is_empty() {
+                        actual.insert(path.to_owned(), methods);
+                    }
+                }
+            }
+            let mut expected = BTreeMap::<String, BTreeSet<String>>::new();
+            for op in catalog
+                .operation
+                .iter()
+                .filter(|op| op.surface == "identity-rpc")
+            {
+                expected
+                    .entry(op.path.clone())
+                    .or_default()
+                    .insert(op.method.clone());
+            }
+            assert_eq!(actual, expected, "{_scope}");
+        }
+    }
+
     use super::*;
     use crate::authority::fixture::{self, Fixture};
     use crate::contract::{ErrorEnvelope, VerifyCredentialResponse};

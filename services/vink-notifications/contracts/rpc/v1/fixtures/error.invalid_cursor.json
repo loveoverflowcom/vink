@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "invalid_cursor",
+    "message": "unknown cursor"
+  }
+}

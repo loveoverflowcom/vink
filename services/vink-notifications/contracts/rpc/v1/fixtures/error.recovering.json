@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "recovering",
+    "message": "the inbox is being reconciled after a restore"
+  }
+}

@@ -1,6 +1,6 @@
 # Thiết kế và kiểm chứng API Vink
 
-[Tra cứu các thao tác đã lập catalog](../api/README.md). Mỗi dòng tương ứng với một method và đường dẫn đang mount. Pilot gồm xác thực và xuất bản trên Product, xác thực và kiểm duyệt trên Staff. Axum tự phục vụ HEAD cho GET.
+[Tra cứu các thao tác đã lập catalog](../api/README.md). Mỗi dòng tương ứng với một method và đường dẫn đang mount. Danh mục bao gồm Product, Staff và hai dịch vụ RPC, kể cả các probe sức khỏe. Asset và trang HTML thử nghiệm nằm ngoài phạm vi API. Axum tự phục vụ HEAD cho GET.
 
 ## Nguồn sở hữu
 
@@ -9,7 +9,7 @@
 | Ai có quyền và tác phẩm có thể chuyển sang trạng thái nào? | [Đặc tả miền](../domains/README.md), [quyết định có hiệu lực](../decisions/README.md) và domain của service sở hữu |
 | Method, đường dẫn và điều kiện mount thực tế? | [Composition root](../../services/vink-app/src/http/mod.rs) và router được gắn vào từng bề mặt |
 | Client gửi hoặc nhận gì? | [Hợp đồng HTTP và fixture](../../services/vink-app/contracts/http/v1/README.md), serializer của provider và decoder của caller. Hợp đồng RPC ở service cung cấp. |
-| Tìm thao tác, owner, fixture và test ở đâu? | [Catalog pilot](../../services/vink-app/contracts/http/v1/catalog.toml). Bốn trang trong `docs/api` do xtask sinh. |
+| Tìm thao tác, owner, fixture và test ở đâu? | [Catalog](../../services/vink-app/contracts/http/v1/catalog.toml). Bốn trang trong `docs/api` do xtask sinh. |
 | Khóa, kiểm lại quyền và thứ tự commit có tác dụng khi chạy đồng thời? | Test transaction trên PostgreSQL và kiểm chứng qua các tiến trình thật cho ranh giới liên dịch vụ. |
 
 ## Ba bề mặt
@@ -33,5 +33,9 @@ Khi thiết kế, lập bảng **Actor × Purpose × Carrier × Origin × Scope 
 1. Truy từ hành trình của caller tới owner. Chốt bề mặt, admission, lỗi, cache, replay và phiên bản kỳ vọng.
 2. Cập nhật hợp đồng của provider, fixture thành công và từ chối. Viết test so sánh serialization của provider và test decoder tại các caller chịu ảnh hưởng.
 3. Thêm adapter và use case theo yêu cầu của miền. Với lệnh ghi, kiểm lại principal, phạm vi và phiên bản ngay trước commit.
-4. Với thao tác thuộc pilot, cập nhật catalog, chạy `cargo xtask api-reference` rồi `cargo xtask verify static api`. Guard so bốn trang, kiểm owner và fixture, phát hiện fixture mang tiền tố miền bị bỏ sót và đối chiếu mẫu đường dẫn cùng method với Axum. `test_selector` là bộ lọc tên test của App, gồm cả test PostgreSQL khi hành vi phụ thuộc transaction.
+4. Khi thay đổi thao tác, cập nhật catalog, chạy `cargo xtask api-reference` rồi `cargo xtask verify static api`. Guard so bốn trang, kiểm owner và fixture, rồi đối chiếu mẫu đường dẫn cùng method với Axum. Staff chỉ mount khi có origin Staff. Taxonomy playground chỉ mount trong cấu hình scratch được phép. Following Feed và Ấn luôn mount, cờ runtime quyết định phản hồi. `test_selector` là bộ lọc tên test của App, gồm cả test PostgreSQL khi hành vi phụ thuộc transaction.
 5. Chạy `cargo xtask verify api contract [--domain <d>]`, `cargo xtask verify api pg --domain <d>` hoặc `cargo xtask verify api live --scenario <s|all>` theo ranh giới bị chạm, rồi gọi thử thủ công trên stack scratch theo [kịch bản curl](../api/curl-examples.md) khi cần. Ghi lệnh, SHA và phạm vi đã kiểm vào PR. Trên macOS dùng [launcher theo ngân sách local](local-resource-budget.md).
+
+## Đường dẫn tương thích
+
+Product Web vẫn dùng `POST /api/v1/auth/password/login` qua `vink-web-auth`. `POST /api/v1/auth/register` và `POST …/publication/submit` giữ tạm cho các caller đã có. Caller mới dùng `POST /api/v1/auth/password/register` và `POST …/publication/request-public`.

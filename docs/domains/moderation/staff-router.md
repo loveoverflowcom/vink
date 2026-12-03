@@ -72,8 +72,9 @@ Tất cả phản hồi trong bảng dùng `no-store`. Lỗi xác thực/capabil
 
 Product còn mount luồng Guest Reader/Khám phá, Bàn viết, thảo luận, phản đối của mình, bộ sưu
 tập, Thông báo, hồ sơ và auth theo [hợp đồng HTTP App](../../../services/vink-app/contracts/http/v1/README.md).
-Các alias Product của tác giả gồm `publication/submit` và `publication/request-public`,
-`publication/private` và `publication/set-private`, `publication/state` và `publication/me`.
+Product giữ alias `publication/submit` cho các ca kiểm hiện có. Caller mới dùng
+`publication/request-public`. Tác giả chuyển về riêng tư qua `publication/set-private` và đọc
+trạng thái qua `publication/state`.
 Hai route phản đối của tác giả (`GET /works/{id}/appeals`, `POST /works/{id}/revisions/{id}/appeals`)
 vẫn cùng owner/standing/revision, `no-store`, gồm replay lý do đầu và đích Thông báo. Product giữ
 các validator, status và cache policy của Reader, không mount Staff qua các module này.

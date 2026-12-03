@@ -58,7 +58,7 @@ pub struct AvatarPicker {
     pub legacy_notice: bool,
 }
 
-#[cfg(feature = "browser")]
+#[cfg(any(test, feature = "browser"))]
 #[derive(Debug, Clone, Serialize)]
 pub(crate) struct SaveAvatar {
     pub principal_id: String,
@@ -67,15 +67,15 @@ pub(crate) struct SaveAvatar {
     pub avatar_id: Option<String>,
 }
 
-#[cfg(feature = "browser")]
-#[derive(Debug, Deserialize)]
+#[cfg(any(test, feature = "browser"))]
+#[derive(Debug, Serialize, Deserialize)]
 pub(crate) struct AvatarReceipt {
     pub command_id: String,
     pub accepted_version: i64,
     pub profile: OwnProfile,
 }
 
-#[cfg(feature = "browser")]
+#[cfg(any(test, feature = "browser"))]
 impl AvatarReceipt {
     pub(crate) fn confirms(&self, sent: &SaveAvatar) -> bool {
         self.command_id == sent.command_id

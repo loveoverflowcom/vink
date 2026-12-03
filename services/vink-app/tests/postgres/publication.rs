@@ -43,6 +43,28 @@ async fn test_publication_state_and_snapshot_capture_lifecycle(pool: PgPool) {
     let other_id = dev_seed::OTHER_PRINCIPAL;
     let work_id = dev_seed::SAMPLE_WORK;
 
+    // An authorized caller on an existing work still gets the API fallback at retired URLs.
+    for (method, alias, request) in [
+        ("GET", "me", None),
+        (
+            "POST",
+            "private",
+            Some(json!({"command_key": "retired-0001", "expected_generation": 2})),
+        ),
+    ] {
+        let (status, _, body) = call(
+            &app,
+            method,
+            &format!("/api/v1/works/{work_id}/publication/{alias}"),
+            Some(author_id),
+            Some(ORIGIN),
+            request,
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{alias}: {body}");
+        assert_eq!(json(&body)["error"]["code"], "not_found", "{alias}");
+    }
+
     // 1. Author publication state access control
     let (status, _, body) = call(
         &app,

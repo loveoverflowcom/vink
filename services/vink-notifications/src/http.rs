@@ -492,6 +492,93 @@ mod tests {
     use http_body_util::BodyExt;
     use tower::ServiceExt;
 
+    #[tokio::test]
+    async fn catalog_matches_router() {
+        use std::collections::{BTreeMap, BTreeSet};
+
+        #[derive(serde::Deserialize)]
+        struct Catalog {
+            operation: Vec<Operation>,
+        }
+        #[derive(serde::Deserialize)]
+        struct Operation {
+            surface: String,
+            method: String,
+            path: String,
+            mount: Option<String>,
+        }
+
+        let catalog: Catalog = toml::from_str(include_str!(
+            "../../vink-app/contracts/http/v1/catalog.toml"
+        ))
+        .unwrap();
+        let candidates: BTreeSet<_> = include_str!("http.rs")
+            .split("#[cfg(test)]")
+            .next()
+            .unwrap()
+            .split(".route(")
+            .skip(1)
+            .filter_map(|rest| {
+                rest.trim_start()
+                    .strip_prefix('"')?
+                    .split_once('"')
+                    .map(|(path, _)| path)
+            })
+            .filter(|path| !path.contains("{version}"))
+            .chain(
+                catalog
+                    .operation
+                    .iter()
+                    .filter(|op| op.surface == "notifications-rpc")
+                    .map(|op| op.path.as_str()),
+            )
+            .collect();
+        for (router, _scope) in [
+            (app(Scope::Ingest, Some(501), Some(501)), "ingest_socket"),
+            (app(Scope::Inbox, Some(501), Some(501)), "inbox_socket"),
+        ] {
+            let mut actual = BTreeMap::new();
+            for &path in &candidates {
+                let url = path.replace("{recipient}", "22222222-2222-4222-8222-22222222222b");
+                let response = router
+                    .clone()
+                    .oneshot(
+                        axum::http::Request::builder()
+                            .method("OPTIONS")
+                            .uri(url)
+                            .body(Body::empty())
+                            .unwrap(),
+                    )
+                    .await
+                    .unwrap();
+                if let Some(allow) = response.headers().get(axum::http::header::ALLOW) {
+                    let methods: BTreeSet<_> = allow
+                        .to_str()
+                        .unwrap()
+                        .split(',')
+                        .map(str::trim)
+                        .filter(|method| *method != "HEAD" && !method.is_empty())
+                        .map(str::to_owned)
+                        .collect();
+                    if !methods.is_empty() {
+                        actual.insert(path.to_owned(), methods);
+                    }
+                }
+            }
+            let mut expected = BTreeMap::<String, BTreeSet<String>>::new();
+            for op in catalog.operation.iter().filter(|op| {
+                op.surface == "notifications-rpc"
+                    && op.mount.as_deref().is_none_or(|mount| mount == _scope)
+            }) {
+                expected
+                    .entry(op.path.clone())
+                    .or_default()
+                    .insert(op.method.clone());
+            }
+            assert_eq!(actual, expected, "{_scope}");
+        }
+    }
+
     fn app(scope: Scope, caller: Option<u32>, peer: Option<u32>) -> Router {
         // Nothing listens on port 1: only routes that never reach the database are exercised.
         let pool = persistence::lazy_pool("postgres://nobody:unused@127.0.0.1:1/none").unwrap();
@@ -520,6 +607,84 @@ mod tests {
             status,
             serde_json::from_slice(&bytes).unwrap_or(Value::Null),
         )
+    }
+
+    #[tokio::test]
+    async fn refusal_fixtures_keep_status_and_envelope() {
+        let cases = [
+            (
+                None,
+                StatusCode::UNAUTHORIZED,
+                include_str!("../contracts/rpc/v1/fixtures/error.caller_unauthenticated.json"),
+            ),
+            (
+                Some(501),
+                StatusCode::BAD_REQUEST,
+                include_str!("../contracts/rpc/v1/fixtures/error.invalid_request.json"),
+            ),
+        ];
+        for (peer, status, fixture) in cases {
+            let actual = call(
+                app(Scope::Ingest, Some(501), peer),
+                "POST",
+                "/v1/ingest",
+                "{}",
+            )
+            .await;
+            assert_eq!(actual, (status, serde_json::from_str(fixture).unwrap()));
+        }
+    }
+
+    #[tokio::test]
+    async fn every_other_rpc_error_matches_its_fixture() {
+        let cases = [
+            (
+                StatusCode::PAYLOAD_TOO_LARGE,
+                "batch_too_large",
+                include_str!("../contracts/rpc/v1/fixtures/error.batch_too_large.json"),
+            ),
+            (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "invalid_cursor",
+                include_str!("../contracts/rpc/v1/fixtures/error.invalid_cursor.json"),
+            ),
+            (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "invalid_group_version",
+                include_str!("../contracts/rpc/v1/fixtures/error.invalid_group_version.json"),
+            ),
+            (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "idempotency_key_reused",
+                include_str!("../contracts/rpc/v1/fixtures/error.idempotency_key_reused.json"),
+            ),
+            (
+                StatusCode::SERVICE_UNAVAILABLE,
+                "deadline_exceeded",
+                include_str!("../contracts/rpc/v1/fixtures/error.deadline_exceeded.json"),
+            ),
+            (
+                StatusCode::NOT_FOUND,
+                "unknown_route",
+                include_str!("../contracts/rpc/v1/fixtures/error.unknown_route.json"),
+            ),
+            (
+                StatusCode::SERVICE_UNAVAILABLE,
+                "dependency_unavailable",
+                include_str!("../contracts/rpc/v1/fixtures/error.dependency_unavailable.json"),
+            ),
+        ];
+        for (status, code, raw) in cases {
+            let response = error(status, code);
+            assert_eq!(response.status(), status, "{code}");
+            assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+            let body = response.into_body().collect().await.unwrap().to_bytes();
+            assert_eq!(
+                serde_json::from_slice::<Value>(&body).unwrap(),
+                serde_json::from_str::<Value>(raw).unwrap(),
+                "{code}"
+            );
+        }
     }
 
     const INBOX: &str = "/v1/inboxes/22222222-2222-4222-8222-22222222222b/count";

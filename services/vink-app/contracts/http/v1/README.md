@@ -2,11 +2,33 @@
 
 App sở hữu wire types và [fixture HTTP](fixtures/). Web và Vink Admin giữ decoder riêng. Khi thay đổi hợp đồng, đối chiếu dữ liệu provider tuần tự hóa với fixture và chạy các test consumer liên quan.
 
-[Danh mục API pilot](../../../../../docs/api/README.md) bao gồm các thao tác xác thực và xuất bản. [Hợp đồng hồ sơ](social-graph.md) ghi các route `GET/PUT /api/v1/me/profile` để đọc, sửa hồ sơ của chính mình, quản lý địa chỉ tác giả và theo dõi.
+[Danh mục API](../../../../../docs/api/README.md) tra theo method, đường dẫn, owner và fixture. [Social Graph](social-graph.md) sở hữu chi tiết về địa chỉ tác giả, theo dõi và quyền hiển thị.
 
 Web Reader dùng các route [thảo luận](#discussion-d2t-02b) và [biểu cảm văn học](#literary-endorsement-lve-73). [Các route kiểm duyệt bình luận](#comment-moderation-d2t-02c) kiểm quyền theo bề mặt. Bàn viết dùng danh mục và gợi ý nhãn. Khám phá đọc `GET /api/v1/tags/slugs/{slug}` để phân giải liên kết theo nhãn. [Hợp đồng nhãn](#work-tags-tag-pr-03)
 
 [Notifications v1](notifications.md) mô tả envelope liên dịch vụ và các route Gateway đã triển khai cho badge, hộp thư, Seen/Read, chi tiết quyết định riêng và danh sách Thấm có phân trang.
+
+## Hồ sơ, ảnh đại diện và tìm tác giả
+
+Các route của chủ tài khoản nhận credential Product (cookie phiên hoặc Bearer) và trả `no-store`. Lệnh ghi yêu cầu Origin Product và `principal_id` khớp với phiên hiện hành; `expected_version` bảo vệ hồ sơ khi có thay đổi đồng thời.
+
+| Thao tác | Hợp đồng |
+| --- | --- |
+| `GET /api/v1/me/profile` | Hồ sơ riêng gồm bút danh, bio, handle, version, chính sách hiển thị và trạng thái chọn avatar. [Hồ sơ](fixtures/author.profile.own.json) |
+| `PUT /api/v1/me/profile` | Trả hồ sơ sau khi lưu. `bio: null` xóa bio, thiếu trường bio bị từ chối. Chỉ gửi `following_visibility` để xác nhận thay đổi mức hiển thị của cặp danh sách và số người đang theo dõi. Version cũ trả `409 version_conflict`. [Lệnh lưu](fixtures/profile.save.request.json) |
+| `GET /api/v1/me/profile/avatar/catalogue` | Danh sách preset có thể chọn, gồm nhãn và URL bất biến theo hash. [Danh sách](fixtures/profile.avatar.catalogue.json) |
+| `PUT /api/v1/me/profile/avatar` | `avatar_id: null` gỡ ảnh. Gửi cùng `command_id` và payload để lấy lại biên nhận. Dùng lại ID với payload khác trả `422 idempotency_key_reused`. [Lệnh](fixtures/profile.avatar.request.json), [biên nhận](fixtures/profile.avatar.receipt.json) |
+| `GET /api/v1/me/profile/avatar/receipts/{command_id}` | Tra biên nhận theo chủ phiên; `accepted_version` thuộc lệnh, `profile` là hồ sơ hiện hành. [Biên nhận](fixtures/profile.avatar.receipt.json) |
+| `GET /api/v1/authors/{name}` | Giải địa chỉ hiện hành hoặc alias, phân trang bài đang công khai bằng cursor. Chỉ xét validator sau khi kiểm khả năng đọc hiện hành. [Hồ sơ](fixtures/author.profile.current.json), [trang bài](fixtures/author.profile.works.json) |
+| `GET /api/v1/authors` | Đọc công khai, `no-store`. Nhận `q`, `limit` và cursor cùng bộ lọc; `@handle` tra địa chỉ đầy đủ, tên/bí danh tìm theo bút danh hoặc tiền tố handle hợp lệ. Trả `authors`, có `next_cursor` khi còn trang. [Trang tác giả](fixtures/authors.search.json) |
+
+## Following Feed
+
+`GET /api/v1/me/following-feed` luôn mount. Khi `VINK_FOLLOWING_FEED=disabled` route trả `404 not_found`. Khi bật, route yêu cầu phiên Product và trả `private, no-store`. Thứ tự cố định, có thể gửi `around` cho trang đầu (hoặc để trống), `cursor` cho trang tiếp theo, hoặc `seen` để đối chiếu các mã tác phẩm đã thấy. Tham số lạ, trùng hay kết hợp sai trả `422 validation_failed`. Cursor gắn với phiên và trạng thái theo dõi, trả `restart` nếu cần đọc lại từ đầu. Header `X-Vink-Feed-Return-Scope` gắn gợi ý quay lại Reader với phiên đang dùng. [Trang](fixtures/following-feed.page.json), [đối chiếu](fixtures/following-feed.checked.json), [đọc lại](fixtures/following-feed.restart.json)
+
+## Xóa tác phẩm
+
+`POST /api/v1/works/{work_id}/delete` yêu cầu chủ tác phẩm, Origin Product, `command_key` và `expected_generation`. Thành công chuyển tác phẩm sang trạng thái đã gỡ, dừng quyền đọc công khai và trả biên nhận `deleted` với generation mới, `no-store`. Replay cùng lệnh trả biên nhận với `replayed: true`; dùng lại key với lệnh khác trả `422`; generation cũ trả `409`. [Lệnh](fixtures/publication.delete.request.json), [biên nhận](fixtures/publication.delete.response.json), [replay](fixtures/publication.delete.response.replayed.json)
 
 ## Ấn · API đọc
 
@@ -83,7 +105,7 @@ và hàng chờ metadata Moderation của App.
 | `POST /api/v1/drafts` | `201` a new empty draft at version 1 (`{"format":"default"\|"markdown"}` optional; omitted/empty = `default`) | `401`, `403`, `422`, `503` | [draft.get.json](fixtures/draft.get.json) (same shape) |
 | `GET /api/v1/drafts/{work_id}` | `200` the actor's draft | `401`, `404`, `503` | [draft.get.json](fixtures/draft.get.json) |
 | `PUT /api/v1/drafts/{work_id}` | `200` new version | `401`, `403`, `404`, `409`, `422`, `503` | [request](fixtures/draft.save.request.json), [response](fixtures/draft.save.response.json) |
-| `GET /api/v1/works/{work_id}/publication/state` (`/publication/me`) | `200` the author's own state, `no-store`: `audience`, `lifecycle`, `generation`, `intent`, `pointer`, `revisions` (oldest first, each with `moderation`, `decision_version`, `decision_reason`, `can_appeal`), `open_ticket` | `401`, `403`, `404`, `503` | [public r1 + pending r2](fixtures/publication.state.public_r1_pending_r2.json), [rejected](fixtures/publication.state.public_rejected.json), [private](fixtures/publication.state.private.json) |
+| `GET /api/v1/works/{work_id}/publication/state` | `200` the author's own state, `no-store`: `audience`, `lifecycle`, `generation`, `intent`, `pointer`, `revisions` (oldest first, each with `moderation`, `decision_version`, `decision_reason`, `can_appeal`), `open_ticket` | `401`, `403`, `404`, `503` | [public r1 + pending r2](fixtures/publication.state.public_r1_pending_r2.json), [rejected](fixtures/publication.state.public_rejected.json), [private](fixtures/publication.state.private.json) |
 | `GET /api/v1/works/{work_id}/publication/review` | `200` owner-only `{state, decisions, appeals}` from one snapshot, `no-store`. `state` has the shape of `/publication/state` and `appeals` has the shape of `/works/{work_id}/appeals`. Concluded `decisions` are sorted by revision ID then descending decision version and carry `revision_id`, `decision_version`, `outcome` (`approved` or `rejected`), `is_current`, `action_required`, `can_appeal`, author-visible `reason` (nullable), and `decided_at` (RFC 3339) | `401`, `404`, `503` | [review](fixtures/publication.review.json) |
 | `POST /api/v1/works/{work_id}/snapshots` | `201` (`200` on replay) a revision frozen at exactly `expected_draft_version` + `expected_metadata_version`; a replay with the same `command_key` and versions returns the first revision even after the draft moved on | `401`, `403`, `404`, `409` `version_conflict` (`field`: `expected_draft_version` or `expected_metadata_version`, with `current_version`), `422` (`idempotency_key_reused`, or `submission_validation_failed` for an untitled draft), `503` | [request](fixtures/snapshot.capture.request.json), [response](fixtures/snapshot.capture.response.json), [draft moved](fixtures/error.snapshot_draft_conflict.json), [tags moved](fixtures/error.snapshot_metadata_conflict.json) |
 | `POST /api/v1/works/{work_id}/publication/request-public` | `200` `submitted`/`waiting`/`published`/`reaffirmed` with the new `generation`; a replay (`replayed: true`) may omit `ticket_id`: read the state | `401`, `403`, `404` (`unknown_revision`), `409` (`version_conflict` with `field: expected_generation`, `revision_rejected`, `work_unavailable`), `422`, `503` | [request](fixtures/publication.request_public.request.json), [response](fixtures/publication.request_public.response.json), [replayed](fixtures/publication.request_public.response.replayed.json), [stale](fixtures/error.generation_conflict.json), [rejected](fixtures/error.revision_rejected.json), [unknown](fixtures/error.unknown_revision.json), [inactive](fixtures/error.work_unavailable.json), [key reused](fixtures/error.publication_key_reused.json) |
