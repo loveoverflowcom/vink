@@ -110,7 +110,7 @@ fn BoardFixture() -> impl IntoView {
                         <Icon name=IconName::TrendingUp /><span>"Đang lên"</span>
                     </button>
                 </vink_ui::PlainTooltip>
-                <vink_ui::PlainTooltip id="rep-fixture-rating-tooltip" text=Signal::stored("Theo Ấn hiện tại".to_owned()) compact=true prefer_above=true>
+                <vink_ui::PlainTooltip id="rep-fixture-rating-tooltip" text=Signal::stored("Theo Ấn hiện tại".to_owned()) compact=true>
                     <button type="button" class="vk-ranking-choice" id="rep-fixture-rating" aria-describedby="rep-fixture-rating-tooltip"
                         aria-pressed=move || (board.get() == Board::Rating).to_string() on:click=move |_| board.set(Board::Rating)>
                         <Icon name=IconName::MilitaryTech /><span>"Đánh giá cao"</span>

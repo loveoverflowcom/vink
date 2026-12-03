@@ -729,7 +729,7 @@ fn RankingNavigation(ranking_stuck: RwSignal<bool>) -> impl IntoView {
                         <Icon name=IconName::TrendingUp /><span>"Đang lên"</span>
                     </a>
                 </vink_ui::PlainTooltip>
-                <vink_ui::PlainTooltip id="ranking-rating-tooltip" text=Signal::stored("Theo Ấn hiện tại".to_owned()) compact=true prefer_above=true>
+                <vink_ui::PlainTooltip id="ranking-rating-tooltip" text=Signal::stored("Theo Ấn hiện tại".to_owned()) compact=true>
                     <a id="ranking-metric-rating" class="vk-ranking-choice" href=ExploreMode::RANKING_HREF aria-describedby="ranking-rating-tooltip"
                         aria-current=move || (!growth.get()).then_some("page")>
                         <Icon name=IconName::MilitaryTech /><span>"Đánh giá cao"</span>
