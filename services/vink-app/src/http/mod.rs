@@ -5,6 +5,8 @@ mod appeals;
 mod auth;
 mod author_discovery;
 mod author_works;
+#[cfg(test)]
+mod catalog_tests;
 mod collections;
 mod conditional;
 pub mod contract;

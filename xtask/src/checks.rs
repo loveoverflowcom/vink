@@ -55,6 +55,9 @@ fn docs_problems(root: &Path, problems: &mut Vec<String>) {
     if let Err(problem) = crate::decision::check(root) {
         problems.push(problem);
     }
+    if let Err(problem) = crate::api_reference::run(root, true) {
+        problems.push(problem);
+    }
     links(root, problems);
 }
 

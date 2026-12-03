@@ -8,10 +8,10 @@ use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
 use tower_http::set_header::SetResponseHeaderLayer;
 
-use super::appeals::AppealDto;
 use super::conditional::{self, PUBLIC_ERROR_CACHE_CONTROL};
 use super::contract::{
-    AuthorPublicationState, AuthorRevisionView, CaptureSnapshotRequest, CapturedSnapshotResponse,
+    AppealDto, AuthorPublicationState, AuthorRevisionView, AuthorWorkDecisionView,
+    AuthorWorkReviewView, CaptureSnapshotRequest, CapturedSnapshotResponse,
     CommentEndorsementRequest, CommentsSettings, CommentsSettingsRequest, CreateDraftRequest,
     DiscussionPage, Draft, DraftCard, DraftList, DraftTags, EndorsementQuery,
     EndorsementSummaryList, EndorsementWriteResponse, OpenTicketView, OwnCommentList,
@@ -34,7 +34,6 @@ use crate::domain::discovery::MAX_FILTER_REFS;
 use crate::domain::discussion::settings::CommentsMode;
 use crate::domain::document::DocumentFormat;
 use crate::domain::ids::{CommentId, RevisionId, WorkId};
-use time::OffsetDateTime;
 
 pub fn routes(state: AppState) -> Router<AppState> {
     let drafts = Router::new()
@@ -564,28 +563,6 @@ async fn delete_work(
         generation: outcome.generation.get(),
         replayed: outcome.replayed,
     }))
-}
-
-#[derive(serde::Serialize)]
-struct AuthorWorkDecisionView {
-    revision_id: uuid::Uuid,
-    decision_version: i64,
-    outcome: &'static str,
-    is_current: bool,
-    action_required: bool,
-    can_appeal: bool,
-    reason: Option<String>,
-    reason_message: Option<String>,
-    reason_code: Option<String>,
-    #[serde(with = "time::serde::rfc3339")]
-    decided_at: OffsetDateTime,
-}
-
-#[derive(serde::Serialize)]
-struct AuthorWorkReviewView {
-    state: AuthorPublicationState,
-    decisions: Vec<AuthorWorkDecisionView>,
-    appeals: Vec<AppealDto>,
 }
 
 async fn get_author_work_review(

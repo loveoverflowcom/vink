@@ -1,4 +1,5 @@
 //! HTTP contract for work appeals. All responses are private/no-store, including refusals.
+use super::contract::AppealDto;
 use axum::{
     Json, Router,
     extract::{Path, RawQuery, State, rejection::JsonRejection},
@@ -6,7 +7,6 @@ use axum::{
     routing::{get, post},
 };
 use serde::{Deserialize, Serialize};
-use time::OffsetDateTime;
 use tower_http::set_header::SetResponseHeaderLayer;
 
 use super::auth::staff::{SensitiveOperation, StaffAdmin};
@@ -17,22 +17,6 @@ use crate::domain::moderation::appeal::AppealVerdict;
 use crate::domain::moderation::{DecisionReason, DecisionVersion};
 use crate::persistence::appeals::{self, AppealRecord};
 
-#[derive(Debug, Serialize)]
-pub struct AppealDto {
-    id: String,
-    work_id: String,
-    revision_id: String,
-    decision_version: i64,
-    state: String,
-    notice: &'static str,
-    resolution_reason: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    author_reason: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    resulting_decision_version: Option<i64>,
-    #[serde(with = "time::serde::rfc3339")]
-    created_at: OffsetDateTime,
-}
 impl From<AppealRecord> for AppealDto {
     fn from(a: AppealRecord) -> Self {
         Self {

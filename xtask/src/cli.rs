@@ -6,7 +6,7 @@ pub const HELP: &str = "Scoped workflows (PostgreSQL is attached, never started)
   dev api|web [--auth none|identity|fixture] [--migrate] [--seed] [--plan]
   dev worker|identity [--migrate] [--plan]
   dev preview [--plan]                 Leptos UI preview, no business services
-  verify static [docs|tokens|assets|visual|perf|fmt|repo|all] [--plan]
+  verify static [docs|api|tokens|assets|visual|perf|fmt|repo|all] [--plan]
   verify check OWNER [--target lib|bins|all-targets|api|ssr|hydrate|csr] [--plan]
   verify unit OWNER [--test TARGET] [--filter NAME] [--plan]
   verify postgres [store|app|identity|notifications|lifecycle] [--filter NAME] [--plan]

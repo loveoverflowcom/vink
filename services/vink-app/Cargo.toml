@@ -46,6 +46,7 @@ vink-markdown-text = { path = "../../packages/markdown-text" }
 vink-work-view-policy = { path = "../../packages/work-view-policy" }
 
 [dev-dependencies]
+toml = "1.1.8"
 vink-web = { path = "../../apps/vink-web" }
 leptos_router.workspace = true
 tower = { workspace = true, features = ["util"] }

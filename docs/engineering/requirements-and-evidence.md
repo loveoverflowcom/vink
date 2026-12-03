@@ -8,6 +8,7 @@ Các yêu cầu vận hành mô tả khả năng phục hồi, sao lưu và quan
 ## Đặc tả chi tiết, thiết kế và triển khai
 
 - [Phát triển Vink: setup, lệnh và cấu trúc](README.md)
+- [Thiết kế và kiểm chứng API Vink](api-engineering.md)
 - [Frontend standalone cho Vink](edge-frontend-implementation.md)
 - [Bản đồ tính năng và đường kiểm chứng Vink](feature-map.md)
 - [Ngân sách build/test local trên macOS](local-resource-budget.md)

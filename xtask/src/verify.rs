@@ -9,6 +9,7 @@ use std::process::ExitCode;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StaticScope {
     Docs,
+    Api,
     Tokens,
     Assets,
     Visual,
@@ -18,7 +19,8 @@ pub enum StaticScope {
     All,
 }
 impl StaticScope {
-    const STATIC: [Self; 6] = [
+    const STATIC: [Self; 7] = [
+        Self::Api,
         Self::Tokens,
         Self::Assets,
         Self::Visual,
@@ -29,6 +31,7 @@ impl StaticScope {
 
     pub fn parse(scope: &str) -> Result<Self, String> {
         match scope {
+            "api" => Ok(Self::Api),
             "docs" => Ok(Self::Docs),
             "tokens" => Ok(Self::Tokens),
             "assets" => Ok(Self::Assets),
@@ -60,6 +63,7 @@ impl StaticScope {
 
     fn label(self) -> &'static str {
         match self {
+            Self::Api => "API reference and App router mounts",
             Self::Docs => "documentation checks (skills, decisions, links)",
             Self::Tokens => "ui tokens: source valid, generated CSS/Rust/Kotlin match",
             Self::Assets => {
@@ -81,6 +85,7 @@ impl StaticScope {
 
     fn command(self) -> &'static str {
         match self {
+            Self::Api => "xtask api_reference + vink-app http::catalog_tests",
             Self::Docs => "xtask checks::docs",
             Self::Tokens => "xtask ui_tokens::run(check=true)",
             Self::Assets => {
@@ -97,6 +102,8 @@ impl StaticScope {
     fn step(self, report: &mut Report) -> bool {
         let root = root();
         report.step(self.label(), || match self {
+            Self::Api => crate::api_reference::run(&root, true)
+                .and_then(|()| unit(UnitOwner::App, None, Some("http::catalog_tests::"))),
             Self::Docs => checks::docs(&root),
             Self::Tokens => ui_tokens::run(&root, true),
             Self::Assets => crate::build::check_empty_artwork(&root)
@@ -121,8 +128,18 @@ impl StaticScope {
             })
             .map(Self::label)
             .collect();
+        let boundary = if steps.contains(&Self::Api) {
+            "static reference plus compiled App router probes"
+        } else {
+            "static only"
+        };
+        let app = if steps.contains(&Self::Api) {
+            ""
+        } else {
+            "Rust app compile/link, "
+        };
         format!(
-            "coverage: static only\nselected: {selected:?}\nnot selected static checks: {excluded:?}\nnot selected: Rust app compile/link, App bundle, database, browser\n"
+            "coverage: {boundary}\nselected: {selected:?}\nnot selected static checks: {excluded:?}\nnot selected: {app}App bundle, database, browser\n"
         )
     }
 }
@@ -452,7 +469,7 @@ fn quick(report: &mut Report) -> bool {
     ];
     if !StaticScope::STATIC
         .into_iter()
-        .filter(|step| *step != StaticScope::Repo)
+        .filter(|step| !matches!(step, StaticScope::Repo | StaticScope::Api))
         .all(|step| step.step(report))
     {
         return false;
