@@ -329,10 +329,13 @@ export async function discoveryReading(page, { args, check, textContrast }) {
       const row = document.querySelector('.vk-public-row').getBoundingClientRect();
       const indicator = getComputedStyle(current[0], '::after');
       const near = (left, right) => Math.abs(left - right) <= 1;
-      const intrinsic = links.every((link, index) => {
+      const labels = links.map(link => {
         const range = document.createRange();
         range.selectNodeContents(link);
-        const text = range.getBoundingClientRect();
+        return range.getBoundingClientRect();
+      });
+      const intrinsic = links.every((link, index) => {
+        const text = labels[index];
         const style = getComputedStyle(link);
         const expected = text.width + parseFloat(style.paddingInlineStart) + parseFloat(style.paddingInlineEnd);
         return near(boxes[index].width, Math.max(parseFloat(style.minInlineSize), expected))
@@ -350,8 +353,9 @@ export async function discoveryReading(page, { args, check, textContrast }) {
         ids: links.map(link => link.id),
         intrinsic,
         packed,
-        aligned: near(boxes[0].left, owner.left) && near(boxes[0].left, row.left),
-        leftEdges: { firstTab: boxes[0].left, exploreHeader: owner.left, firstPublicWorkRow: row.left },
+        aligned: near(labels[0].left, owner.left) && near(labels[0].left, row.left),
+        targetsWithinViewport: boxes.every(box => box.left >= 0 && box.right <= innerWidth),
+        leftEdges: { firstTab: boxes[0].left, firstTabLabel: labels[0].left, exploreHeader: owner.left, firstPublicWorkRow: row.left },
         endSpace: owner.right - Math.max(...boxes.map(box => box.right)),
         height: Math.min(...boxes.map(box => box.height)),
         indicator: indicator.height === '3px' && parseFloat(indicator.insetInlineStart) > 0
@@ -360,8 +364,9 @@ export async function discoveryReading(page, { args, check, textContrast }) {
       };
     })()`);
     check(JSON.stringify(modes.ids) === JSON.stringify(expectedModeIds) && modes.current.join() === 'explore-mode-works'
-      && modes.intrinsic && modes.packed && modes.aligned && modes.endSpace >= -1 && modes.height >= 48 && modes.indicator && modes.icons === 0,
-      '#566 left-aligned intrinsic tabs with a local 3px underline ' + [theme,width,scale,JSON.stringify(modes)].join('/'));
+      && modes.intrinsic && modes.packed && modes.aligned && modes.targetsWithinViewport
+      && modes.endSpace >= -1 && modes.height >= 48 && modes.indicator && modes.icons === 0,
+      '#566 first label aligns with the Explore column and intrinsic tabs keep a local 3px underline ' + [theme,width,scale,JSON.stringify(modes)].join('/'));
     if (theme === 'light' && ([320,390,1440].includes(width) && [100,150].includes(scale) ||
         [320,390].includes(width) && scale === 200)) {
       await checkExploreModesTabAndAx(page, {check, label: `${width}px/${scale}%`});
