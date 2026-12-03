@@ -682,11 +682,12 @@ async function rest(env) {
   const deskReview = `/ban-viet?review=${work}`;
   check(await author.eval(`document.querySelector('#editor-review-status')?.getAttribute('href') === '${deskReview}'`), 'the Editor links to the selected work in Desk');
   await author.click('#editor-review-status');
-  await author.waitFor(`location.pathname + location.search === '${deskReview}' && document.querySelector('#desk-review').open && document.querySelector('[id^="file-appeal-"]')`, 'the Desk dialog offers the appeal');
+  await author.waitFor(`location.pathname + location.search === '${deskReview}' && document.querySelector('#desk-review').open && document.querySelector('[id^="start-appeal-"]') && !document.querySelector('[id^="appeal-reason-"]')`, 'the Desk dialog offers the appeal without an open reason field');
   const reviewText = await author.eval(`document.querySelector('#desk-review-content').innerText`);
-  check(reviewText.includes('vẫn đang công khai') && reviewText.includes('Bị từ chối') && reviewText.includes('Nội dung cần chỉnh theo chính sách'), 'Desk distinguishes public r1 from rejected r2 and shows its reason');
-  await author.click('#desk-review-content summary');
-  check(await author.eval(`document.querySelector('#desk-review-content details').innerText.includes('Đang công khai.')`), 'history identifies the public revision');
+  check(reviewText.includes('Bản 1 đang công khai') && reviewText.includes('Từ chối') && reviewText.includes('Nội dung cần chỉnh theo chính sách'), 'Desk distinguishes public r1 from rejected r2 and shows its reason');
+  check(await author.eval("document.querySelector('#desk-review-history')?.hidden === true"), 'history starts collapsed');
+  await author.click('#desk-review-history-toggle');
+  check(await author.eval(`document.querySelector('#desk-review-history-toggle').getAttribute('aria-expanded') === 'true' && !document.querySelector('#desk-review-history').hidden && document.querySelector('#desk-review-history').innerText.includes('Công khai')`), 'history identifies the public revision');
   check(await author.eval("!document.querySelector('#desk-review-retry,#desk-review-reload')"), 'healthy review has no permanent reload');
   await author.capture('desk-review-eligible');
   await author.viewport(390, 844);
@@ -698,17 +699,19 @@ async function rest(env) {
     // Lose the committed POST answer and fail the first reconciliation GET before it reaches App.
     appealWire.drop = { method: 'POST', suffix: '/appeals' };
     appealWire.failBefore = { method: 'GET', suffix: '/publication/review' };
+    await author.click('[id^="start-appeal-"]');
+    await author.waitFor(`document.querySelector('[id^="appeal-reason-"]') && document.querySelector('#desk-review-history').hidden && !document.querySelector('#desk-review-history-toggle')`, 'Xem xét lại opens the reason field and folds history');
     await author.click('[id^="file-appeal-"]');
     await author.waitFor("document.querySelector('#desk-review-retry')", 'a failed read offers contextual retry');
     await author.capture('desk-review-read-error');
     await author.click('#desk-review-retry');
-    await author.waitFor("document.querySelector('#desk-review-content')?.textContent.includes('Đã ghi nhận · Đang xem xét')", 'a fresh read recovers the committed appeal');
+    await author.waitFor("document.querySelector('#desk-review-content')?.textContent.includes('Đang xem xét lại')", 'a fresh read recovers the committed appeal');
     check(appealWire.dropped === 1 && appealWire.count('POST', '/appeals') === 1 && appealWire.count('GET', '/publication/review') === 2,
       'one explicit appeal POST followed by automatic and manual GET only');
   } finally {
     await appealWire.close();
   }
-  await author.waitFor(`document.querySelector('#desk-review-content')?.textContent.includes('Đã ghi nhận · Đang xem xét') && !document.querySelector('[id^="file-appeal-"]')`, 'the receipt shows the appeal and removes the duplicate action');
+  await author.waitFor(`document.querySelector('#desk-review-content')?.textContent.includes('Đang xem xét lại') && !document.querySelector('[id^="file-appeal-"],[id^="start-appeal-"],[id^="appeal-reason-"]')`, 'the receipt shows the appeal and removes the duplicate action');
   await author.click('#desk-review-close');
   await author.waitFor(`location.pathname === '/ban-viet' && location.search === '' && !document.querySelector('#desk-review').open`, 'closing the Editor entry leaves the Desk list');
   const wire = new Wire(author);
@@ -721,7 +724,7 @@ async function rest(env) {
       wire.count('GET', '/appeals');
     check(countDetails() === 0, 'opening the list issues no per-card review reads');
     await author.click(trigger);
-    await author.waitFor(`location.search === '?review=${work}' && document.querySelector('#desk-review').open && document.querySelector('#desk-review-content')?.textContent.includes('Đã ghi nhận · Đang xem xét')`, 'opening the card keeps Desk and reads its recorded appeal');
+    await author.waitFor(`location.search === '?review=${work}' && document.querySelector('#desk-review').open && document.querySelector('#desk-review-content')?.textContent.includes('Đang xem xét lại')`, 'opening the card keeps Desk and reads its recorded appeal');
     check(countDetails() === 1 && wire.count('GET', `/works/${work}/publication/review`) === 1, 'the card reads one consistent detail snapshot for the selected work');
     await author.key('Escape');
     await author.waitFor(`location.search === '' && !document.querySelector('#desk-review').open && document.activeElement?.matches('${trigger}')`, 'Escape restores the work card trigger');

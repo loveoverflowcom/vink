@@ -956,15 +956,16 @@ export async function notifications(page, { args, check, checkBottomNavigation, 
   await page.goto(`${args.base}/ban-viet?review=${selectedWork.work_id}&revision=${selectedWork.revision_id}&decision=3`);
   await page.waitFor(`document.body.textContent.includes('Lý do riêng của tác phẩm')`, 'exact work decision');
   check(await page.eval(`document.querySelector('h1').textContent.includes('${privateTitle}')
-      && document.body.textContent.includes('Cần xử lý')
-      && document.body.textContent.includes('Yêu cầu xem xét lại')
-      && document.querySelector('main a[href="/ban-viet/${work}"]').textContent.includes('Sửa trong Bàn viết')`),
+      && document.querySelector('main [id^="start-appeal-"]')?.textContent.includes('Xem xét lại')
+      && !document.querySelector('main [id^="appeal-reason-"]')
+      && document.querySelector('main a[href="/ban-viet/${work}"]').textContent.includes('Sửa bài')`),
     'AC-04 work decision uses the exact revision and eligible appeal action');
-  const workTimes = await page.eval(`Array.from(document.querySelectorAll('.vk-notif-decision__panel time'), t=>[t.dateTime,t.textContent])`);
-  check(workTimes.some(([s,l])=>s===review.state.revisions[0].created_at && l==='01:00, 30/10/2026') &&
-    workTimes.some(([s,l])=>s===review.decisions[0].decided_at && l==='02:15, 24/11/2026'),
-    'review preserves separate submission and decision instants, with DST at each event');
-  const decisionTime = '.vk-notif-decision__panel .vk-time-disclosure:last-child';
+  check(await page.eval(`(() => { const actions=[...document.querySelectorAll('main .vk-review-actions > *')].map(el => el.textContent.trim()); return actions[0] === 'Sửa bài' && actions[1]?.includes('Xem xét lại'); })()`),
+    '#477 R1 exact decision stacks Sửa bài before Xem xét lại');
+  const workTimes = await page.eval(`Array.from(document.querySelectorAll('.vk-review__meta time'), t=>[t.dateTime,t.textContent])`);
+  check(workTimes.length === 1 && workTimes.some(([s,l])=>s===review.decisions[0].decided_at && l==='02:15, 24/11/2026'),
+    'the R1 meta line shows the exact decision instant with DST');
+  const decisionTime = '.vk-review__meta .vk-time-disclosure';
   await page.eval(`document.querySelector('${decisionTime}').focus()`);
   await page.key('Enter');
   check(await page.eval(`(() => {

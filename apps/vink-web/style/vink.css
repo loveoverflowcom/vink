@@ -3026,18 +3026,7 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   overflow-wrap: anywhere;
 }
 /* At large text sizes a single title word or action must not size the grid track. */
-#desk-review-content,
-#desk-review-content .vk-notif-decision__panel { grid-template-columns: minmax(0, 1fr); }
-#desk-review-content .vk-notif-decision__panel > *,
-#desk-review-content .vk-notif-decision__actions > * {
-  min-inline-size: 0;
-  max-inline-size: 100%;
-  overflow-wrap: anywhere;
-}
-#desk-review-content .vk-notif-decision__actions :is(a, button, .vk-ui-button__label) {
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
+#desk-review-content { grid-template-columns: minmax(0, 1fr); }
 .vk-notif-decision__panel p { margin: 0; }
 .vk-notif-decision__chips,
 .vk-notif-decision__actions { display: flex; flex-wrap: wrap; gap: var(--vk-space-2); }
@@ -3168,31 +3157,48 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   font-weight: var(--vk-type-section-weight);
 }
 
-/* #706: scoped dialog layout and a native, keyboard-operable disclosure. */
+/* Kiểm duyệt gọn R1 (#477): one verdict block, equal actions, history and reason field on demand.
+ * The same frame serves the Desk dialog and the exact decision page opened from Thông báo. */
 #desk-review .vk-ui-dialog__panel { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
 #desk-review .vk-ui-dialog__title { font-family: var(--vk-font-ui); font-size: var(--vk-type-page-title-size); font-weight: var(--vk-type-page-title-weight); }
 #desk-review .vk-ui-dialog__content { grid-column: 1 / -1; min-inline-size: 0; }
+@media (min-width: 760px) { #desk-review.vk-ui-dialog { inline-size: min(28.5rem, calc(100% - 2 * var(--vk-overlay-margin))); } }
 #desk-review-content .vk-ui-heading { font-family: var(--vk-font-ui); }
-.vk-review-status { display: flex; align-items: center; gap: var(--vk-space-2); flex-wrap: wrap; width: fit-content; max-inline-size: 100%; padding: var(--vk-space-1) var(--vk-space-3); border-radius: var(--vk-radius-full); }
-.vk-review-status[data-tone="success"] { background: var(--vk-success-container); color: var(--vk-on-success-container); }
-.vk-review-status[data-tone="error"] { background: var(--vk-error-container); color: var(--vk-on-error-container); }
-.vk-review-status[data-tone="attention"] { background: var(--vk-secondary-container); color: var(--vk-on-secondary-container); }
-#desk-review-content article > .vk-ui-heading { font-size: var(--vk-type-section-size); font-weight: var(--vk-type-section-weight); }
-.vk-review-history__trigger:focus-visible { outline: var(--vk-size-focus-ring) solid var(--vk-focus-ring); outline-offset: var(--vk-size-focus-offset); }
-.vk-notif-decision__reason.vk-review-message { padding: 0; background: transparent; }
-.vk-review-message > .vk-ui-heading { margin: 0 0 var(--vk-space-2); font-family: var(--vk-font-ui); }
-.vk-review-message p { margin: 0; }
-.vk-review-history__trigger { display: flex; align-items: center; gap: var(--vk-space-3); min-block-size: 64px; padding: var(--vk-space-3); border-radius: var(--vk-radius-lg); background: var(--vk-surface-container); cursor: pointer; list-style: none; }
-.vk-review-history__trigger::-webkit-details-marker { display: none; }
-.vk-review-history__label { display: grid; flex: 1; min-inline-size: 0; }
-.vk-review-history__label > span, .vk-review-history__caption { color: var(--vk-on-surface-variant); font-size: var(--vk-type-caption-size); }
-.vk-review-history__chevron { transition: transform var(--vk-duration-short) var(--vk-ease-emphasized); }
-.vk-review-history[open] .vk-review-history__chevron { transform: rotate(180deg); }
-@media (prefers-reduced-motion: reduce) { .vk-review-history__chevron { transition: none; } }
-.vk-review-history__groups, .vk-review-history__entries { display: grid; gap: var(--vk-space-3); list-style: none; padding: 0; }
-.vk-review-history__group, .vk-review-history__entry { display: grid; gap: var(--vk-space-2); min-inline-size: 0; overflow-wrap: anywhere; }
-.vk-review-history__status { display: flex; align-items: center; flex-wrap: wrap; gap: var(--vk-space-2); }
-.vk-review-history p { margin: 0; }
+.vk-review { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--vk-space-4); min-inline-size: 0; overflow-wrap: anywhere; }
+.vk-review p { margin: 0; }
+.vk-review__work { display: grid; gap: 2px; min-inline-size: 0; }
+.vk-review__title { margin: 0; font-size: var(--vk-type-section-size); font-weight: var(--vk-type-section-weight); }
+.vk-review[data-exact] .vk-review__title { font-size: var(--vk-type-page-title-size); font-weight: var(--vk-type-page-title-weight); }
+.vk-review__meta { color: var(--vk-on-surface-variant); font-size: var(--vk-type-label-size); }
+.vk-review__old { color: var(--vk-error); font-weight: var(--vk-type-label-weight); }
+.vk-review__verdict { display: grid; gap: var(--vk-space-3); padding: var(--vk-space-4); border-radius: var(--vk-radius-lg); background: var(--vk-surface-container-low); min-inline-size: 0; }
+.vk-review-status { display: flex; align-items: center; gap: var(--vk-space-3); min-inline-size: 0; font-weight: var(--vk-type-section-weight); }
+.vk-review-tile { display: inline-flex; flex: none; align-items: center; justify-content: center; inline-size: 40px; block-size: 40px; border-radius: var(--vk-radius-md); background: var(--vk-surface-container); color: var(--vk-on-surface-variant); }
+.vk-review-tile[data-tone="success"] { background: var(--vk-success-container); color: var(--vk-on-success-container); }
+.vk-review-tile[data-tone="error"] { background: var(--vk-error-container); color: var(--vk-on-error-container); }
+.vk-review-tile[data-tone="attention"] { background: var(--vk-secondary-container); color: var(--vk-on-secondary-container); }
+.vk-review-message[data-muted] { color: var(--vk-on-surface-variant); }
+.vk-review__note, .vk-review-appeal { display: flex; align-items: center; gap: var(--vk-space-2); color: var(--vk-on-surface-variant); font-size: var(--vk-type-label-size); }
+.vk-review__appeal { display: grid; gap: var(--vk-space-2); padding-block-start: var(--vk-space-3); border-block-start: 1px solid var(--vk-outline-variant); }
+.vk-review__appeal .vk-review-appeal { color: var(--vk-on-surface); font-weight: var(--vk-type-label-weight); }
+.vk-review-field { min-inline-size: 0; }
+.vk-review-history__entries { display: grid; gap: var(--vk-space-1); margin: 0; padding: 0; list-style: none; }
+.vk-review-history__entry { display: grid; grid-template-columns: 32px minmax(0, 1fr); column-gap: var(--vk-space-3); row-gap: var(--vk-space-1); padding-block: var(--vk-space-2); min-inline-size: 0; }
+.vk-review-history__entry > :not(.vk-review-tile) { grid-column: 2; }
+.vk-review-history__entry > .vk-review-tile { grid-row: 1 / span 4; inline-size: 32px; block-size: 32px; }
+.vk-review-history__top { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--vk-space-1) var(--vk-space-2); }
+.vk-review-history__time, .vk-review-history__sub { color: var(--vk-on-surface-variant); font-size: var(--vk-type-caption-size); }
+.vk-review-tag { display: inline-flex; align-items: center; padding: 2px var(--vk-space-2); border-radius: var(--vk-radius-sm); background: var(--vk-success-container); color: var(--vk-on-success-container); font-size: var(--vk-type-caption-size); font-weight: var(--vk-type-section-weight); }
+.vk-review-history__appeal { display: grid; gap: var(--vk-space-2); }
+.vk-review-actions { --vk-ui-control-radius: var(--vk-radius-control-48); display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--vk-space-3); min-inline-size: 0; }
+.vk-review-actions:empty { display: none; }
+.vk-review-actions[data-layout="stack"] { grid-auto-flow: row; }
+.vk-review-actions > *, .vk-review-actions .vk-ui-button, .vk-review-actions a { inline-size: 100%; min-inline-size: 0; }
+.vk-review-actions :is(a, button, .vk-ui-button__label) { white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 759.98px) { .vk-review-actions { grid-auto-flow: row; } }
+.vk-review__chevron { display: inline-flex; vertical-align: middle; transition: transform var(--vk-duration-short) var(--vk-ease-emphasized); }
+[aria-expanded="true"] .vk-review__chevron { transform: rotate(180deg); }
+@media (prefers-reduced-motion: reduce) { .vk-review__chevron { transition: none; } }
 
 /* Bộ chọn ảnh đại diện r1 lấy các thành phần chung và định cỡ trong Chỉnh hồ sơ. */
 .vk-profile-avatar-hero {

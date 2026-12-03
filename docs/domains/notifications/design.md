@@ -181,11 +181,11 @@ Screen #decision-work — vùng Kết quả kiểm duyệt của Bàn viết (#4
   Column (≤ 768; panel bg-content bo 20, không card lồng)
   Link #back "← Kết quả kiểm duyệt"
   Panel #panel
-    Row #outcome — Chip(Bị từ chối | Đã được duyệt) + Chip "Cần xử lý" (action_required)
-    Heading h1 nhan đề (Literata 30) · Text #sub "Bản gửi ngày … · quyết định lúc …"
-    Region #reason "Lời nhắn kiểm duyệt" — đúng revision/version, ẩn khi bản duyệt cũ thiếu lời nhắn; bản từ chối thiếu lý do ghi rõ sự thiếu vắng
-    Row #actions — Button "Sửa trong Bàn viết" (filled) · Button "Gửi phản đối" (tonal, chỉ can_appeal)
-    Text #hint
+    Heading h1 nhan đề · Text #sub "Bản N · giờ quyết định" (+ "Quyết định cũ")
+    Region #verdict "Kết quả kiểm duyệt" — icon + nhãn ngắn (Từ chối | Đã duyệt | Chờ duyệt | Giữ nguyên),
+      lời nhắn đúng revision/version (bản từ chối thiếu lý do: "Không có lời nhắn."), "Bản N đang công khai", hồ sơ
+    Column #actions — "Sửa bài" (filled, action_required) · "Xem xét lại" (chỉ can_appeal; mở ô lý do + Hủy/Gửi) · "Lịch sử"
+    (khung dùng chung với dialog Bàn viết — #477 R1)
 Screen #decision-comment — như trên, không #actions, không chữ nhận xét
 Overlay/Screen #tham-list — Dialog 480 (desktop) | trang (mobile): Heading + tổng · List · Xem thêm
 Screen #gone — StatePanel: icon shape + h1 "Nội dung này không còn khả dụng." + CTA Về Khám phá
