@@ -395,7 +395,7 @@ async function qualifyStaffBrowser(product, openTab, ctx, account, principal, ch
   check(headers.csp.includes("script-src 'self' 'wasm-unsafe-eval'") && !headers.csp.includes('unsafe-inline') &&
     headers.type.startsWith('text/html') && headers.frame === 'DENY',
     'Vink Admin routes fall back to its own HTML with a strict policy (no inline script)');
-  check(await first.eval(`!performance.getEntriesByType('resource').some(entry =>
+  check(await first.eval(String.raw`!performance.getEntriesByType('resource').some(entry =>
       /\/pkg\/|vink_bg\.wasm|vink-editor|vink\.css/.test(new URL(entry.name).pathname))`),
     'Vink Admin loads none of the Product artifacts');
   await first.waitFor(q('#staff-sign-in-username'), 'Vink Admin sign-in form');
@@ -463,7 +463,7 @@ async function qualifyStaffBrowser(product, openTab, ctx, account, principal, ch
 
   // This process owns the local scratch socket. Identity stays alive so restoration is exact.
   const socket = process.env.VINK_IDENTITY_SOCKET;
-  const signal = (page, channel) => page.eval(`const channel = new BroadcastChannel(${JSON.stringify(channel)}); channel.postMessage('changed'); channel.close()`);
+  const signal = (page, channel) => page.eval(`(() => { const channel = new BroadcastChannel(${JSON.stringify(channel)}); channel.postMessage('changed'); channel.close(); })()`);
   await rename(socket, socket + '.offline');
   try {
     check((await call(first, session)).status === 503, 'real Identity outage is a dependency error');
