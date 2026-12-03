@@ -34,7 +34,6 @@ use crate::domain::discovery::MAX_FILTER_REFS;
 use crate::domain::discussion::settings::CommentsMode;
 use crate::domain::document::DocumentFormat;
 use crate::domain::ids::{CommentId, RevisionId, WorkId};
-use time::OffsetDateTime;
 
 pub fn routes(state: AppState) -> Router<AppState> {
     let drafts = Router::new()

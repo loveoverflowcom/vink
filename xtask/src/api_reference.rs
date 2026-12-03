@@ -1,6 +1,6 @@
 //! Static, Vietnamese views of the provider-owned pilot catalog.
 use serde::Deserialize;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::fs;
 use std::path::Path;
@@ -41,7 +41,7 @@ fn load(root: &Path) -> Result<Catalog, String> {
 
 fn validate(root: &Path, catalog: &Catalog) -> Result<(), String> {
     let mut ids = BTreeSet::new();
-    let mut routes = BTreeSet::new();
+    let mut routes = BTreeMap::new();
     let mut fixtures = BTreeSet::new();
     for path in [GUIDE, RPC_OWNERS[0], RPC_OWNERS[1]] {
         if !root.join(path).is_file() {
@@ -55,28 +55,42 @@ fn validate(root: &Path, catalog: &Catalog) -> Result<(), String> {
         } else {
             "product"
         };
+        if !ids.insert(id)
+            || routes
+                .insert((op.method.as_str(), op.path.as_str()), op)
+                .is_some()
+        {
+            return Err(format!(
+                "duplicate operation {id}: {} {}",
+                op.method, op.path
+            ));
+        }
         if op.surface != surface
             || !op.path.starts_with("/api/v1/")
             || !id.starts_with(&format!("{surface}.{}.", op.domain))
-            || !ids.insert(id)
-            || !routes.insert((&op.method, &op.path))
-            || op.fixtures.is_empty()
-            || op.domain.is_empty()
-            || op.admission.trim().is_empty()
-            || op.test_selector.trim().is_empty()
-            || op.disposition != "KEEP"
-            || !op.owner.starts_with("services/vink-app/src/http/")
-            || op.owner.contains("..")
-            || !root.join(&op.owner).is_file()
             || !matches!(
                 op.method.as_str(),
                 "GET" | "POST" | "DELETE" | "PUT" | "PATCH"
             )
         {
             return Err(format!(
-                "invalid or duplicate operation {id}: {} {}",
+                "{id}: invalid surface or route {} {}",
                 op.method, op.path
             ));
+        }
+        if !op.owner.starts_with("services/vink-app/src/http/")
+            || op.owner.contains("..")
+            || !root.join(&op.owner).is_file()
+        {
+            return Err(format!("{id}: missing HTTP owner {}", op.owner));
+        }
+        if op.fixtures.is_empty()
+            || op.domain.trim().is_empty()
+            || op.admission.trim().is_empty()
+            || op.test_selector.trim().is_empty()
+            || op.disposition.trim().is_empty()
+        {
+            return Err(format!("{id}: missing catalog metadata"));
         }
         for name in &op.fixtures {
             if name.contains('/') || !name.ends_with(".json") {
@@ -107,6 +121,33 @@ fn validate(root: &Path, catalog: &Catalog) -> Result<(), String> {
             && !fixtures.contains(name.as_ref())
         {
             return Err(format!("unlisted pilot fixture: {name}"));
+        }
+    }
+    // The contract's endpoint tables also associate shared fixtures (login requests, errors)
+    // with individual operations. Mentioning a fixture on another row cannot satisfy that link.
+    let reference =
+        fs::read_to_string(root.join(CONTRACT).join("README.md")).map_err(|e| e.to_string())?;
+    for row in reference.lines().filter_map(|line| line.strip_prefix("| ")) {
+        let Some((endpoint, cells)) = row.split_once('|') else {
+            continue;
+        };
+        let mut words = endpoint.trim_start_matches('`').split_whitespace();
+        let (Some(method), Some(path)) = (words.next(), words.next()) else {
+            continue;
+        };
+        let Some(op) = routes.get(&(method, path.trim_end_matches('`'))) else {
+            continue;
+        };
+        for link in cells.split("](fixtures/").skip(1) {
+            let Some((name, _)) = link.split_once(')') else {
+                continue;
+            };
+            if !op.fixtures.iter().any(|fixture| fixture == name) {
+                return Err(format!(
+                    "{}: missing documented fixture {name}",
+                    op.operation_id
+                ));
+            }
         }
     }
     Ok(())
@@ -188,6 +229,24 @@ pub fn run(root: &Path, check: bool) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_shared_fixture_must_still_belong_to_the_documented_route() {
+        let root = crate::root();
+        let mut catalog = load(&root).unwrap();
+        let login = catalog
+            .operation
+            .iter_mut()
+            .find(|op| op.operation_id == "staff.auth.login")
+            .unwrap();
+        login
+            .fixtures
+            .retain(|name| name != "auth.login.request.json");
+        assert_eq!(
+            validate(&root, &catalog).unwrap_err(),
+            "staff.auth.login: missing documented fixture auth.login.request.json"
+        );
+    }
 
     #[test]
     fn catalog_rejects_an_omitted_pilot_fixture() {

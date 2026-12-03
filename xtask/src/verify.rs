@@ -85,7 +85,7 @@ impl StaticScope {
 
     fn command(self) -> &'static str {
         match self {
-            Self::Api => "xtask api_reference + vink-app catalog_matches_api_router",
+            Self::Api => "xtask api_reference + vink-app http::catalog_tests",
             Self::Docs => "xtask checks::docs",
             Self::Tokens => "xtask ui_tokens::run(check=true)",
             Self::Assets => {
@@ -103,7 +103,7 @@ impl StaticScope {
         let root = root();
         report.step(self.label(), || match self {
             Self::Api => crate::api_reference::run(&root, true)
-                .and_then(|()| unit(UnitOwner::App, None, Some("catalog_matches_api_router"))),
+                .and_then(|()| unit(UnitOwner::App, None, Some("http::catalog_tests::"))),
             Self::Docs => checks::docs(&root),
             Self::Tokens => ui_tokens::run(&root, true),
             Self::Assets => crate::build::check_empty_artwork(&root)

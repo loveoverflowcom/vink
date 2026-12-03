@@ -10,7 +10,7 @@ Cửa đăng nhập Staff mở, tài khoản hiện có và mật khẩu.
 
 - `staff.auth.login` · auth · KEEP · [mã nguồn](../../services/vink-app/src/http/auth/staff.rs)
 - Bộ lọc test: `staff_sign_in_needs_both_factors_and_revokes_what_it_does_not_deliver`
-- Fixture: [staff.login.second_factor.json](../../services/vink-app/contracts/http/v1/fixtures/staff.login.second_factor.json), [error.invalid_credentials.json](../../services/vink-app/contracts/http/v1/fixtures/error.invalid_credentials.json)
+- Fixture: [auth.login.request.json](../../services/vink-app/contracts/http/v1/fixtures/auth.login.request.json), [staff.login.second_factor.json](../../services/vink-app/contracts/http/v1/fixtures/staff.login.second_factor.json), [error.invalid_credentials.json](../../services/vink-app/contracts/http/v1/fixtures/error.invalid_credentials.json)
 
 ## `DELETE /api/v1/staff/auth/session`
 
@@ -34,7 +34,7 @@ Cookie challenge Staff và mã email, kiểm ghế Admin.
 
 - `staff.auth.complete` · auth · KEEP · [mã nguồn](../../services/vink-app/src/http/auth/staff.rs)
 - Bộ lọc test: `staff_sign_in_needs_both_factors_and_revokes_what_it_does_not_deliver`
-- Fixture: [staff.session.active.json](../../services/vink-app/contracts/http/v1/fixtures/staff.session.active.json), [error.staff_ineligible.json](../../services/vink-app/contracts/http/v1/fixtures/error.staff_ineligible.json), [error.code_rejected.json](../../services/vink-app/contracts/http/v1/fixtures/error.code_rejected.json)
+- Fixture: [auth.complete.request.json](../../services/vink-app/contracts/http/v1/fixtures/auth.complete.request.json), [staff.session.active.json](../../services/vink-app/contracts/http/v1/fixtures/staff.session.active.json), [error.staff_ineligible.json](../../services/vink-app/contracts/http/v1/fixtures/error.staff_ineligible.json), [error.code_rejected.json](../../services/vink-app/contracts/http/v1/fixtures/error.code_rejected.json)
 
 ## `GET /api/v1/staff/moderation/appeals`
 

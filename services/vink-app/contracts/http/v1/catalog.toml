@@ -380,7 +380,7 @@ surface = "staff"
 method = "POST"
 path = "/api/v1/staff/auth/login"
 admission = "Cửa đăng nhập Staff mở, tài khoản hiện có và mật khẩu"
-fixtures = ["staff.login.second_factor.json", "error.invalid_credentials.json"]
+fixtures = ["auth.login.request.json", "staff.login.second_factor.json", "error.invalid_credentials.json"]
 test_selector = "staff_sign_in_needs_both_factors_and_revokes_what_it_does_not_deliver"
 disposition = "KEEP"
 
@@ -392,7 +392,7 @@ surface = "staff"
 method = "POST"
 path = "/api/v1/staff/auth/sign-in/complete"
 admission = "Cookie challenge Staff và mã email, kiểm ghế Admin"
-fixtures = ["staff.session.active.json", "error.staff_ineligible.json", "error.code_rejected.json"]
+fixtures = ["auth.complete.request.json", "staff.session.active.json", "error.staff_ineligible.json", "error.code_rejected.json"]
 test_selector = "staff_sign_in_needs_both_factors_and_revokes_what_it_does_not_deliver"
 disposition = "KEEP"
 
