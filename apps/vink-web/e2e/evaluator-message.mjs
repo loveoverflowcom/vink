@@ -394,7 +394,12 @@ async function deleteAndCheck(page, other, base, work, {
   assert.equal(await page.eval("Boolean(document.querySelector('#draft-results details, #delete-work-dialog'))"), false);
   await page.click(editorLink);
   await page.waitFor(`location.pathname === '/ban-viet/${work}' && document.querySelector('${options}')`, 'Desk link opens work detail');
-  await page.click(options);
+  const openOptions = async () => {
+    // The Editor already opens its options on a docked sidebar.
+    if (!await page.eval("document.querySelector('#work-options')?.open")) await page.click(options);
+    await page.waitFor("document.querySelector('#work-options')?.open", 'Editor work options open');
+  };
+  await openOptions();
   const pendingText = 'Chữ đang viết, giữ nguyên khi hủy.';
   const cancelledDelete = captureRequest(page, 'POST', path);
   await fill(page, '#draft-title', pendingText);
@@ -449,7 +454,7 @@ async function deleteAndCheck(page, other, base, work, {
     await page.eval("delete document.documentElement.dataset.theme; document.documentElement.style.fontSize=''");
   }
   assert.equal((await get(page, `/api/v1/drafts/${work}`)).status, 200);
-  await page.eval(`document.querySelector(${JSON.stringify(options)}).parentElement.open=true`);
+  await openOptions();
   await page.click(entry);
   await page.waitFor("document.querySelector('#delete-work-dialog')?.open && document.querySelector('#confirm-work-deletion')?.getAttribute('aria-disabled') !== 'true'", 'confirm after reading generation');
   const wire = captureRequest(page, 'POST', path);
