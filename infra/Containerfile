@@ -1,5 +1,5 @@
 # Same source/toolchain as local xtask. Build has no DB, provider, DNS or SSH input.
-ARG RUST_VERSION=1.99.1
+ARG RUST_VERSION=1.100.1
 FROM docker.io/library/node:24-bookworm-slim AS node
 FROM docker.io/library/rust:${RUST_VERSION}-bookworm AS source
 WORKDIR /src

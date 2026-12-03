@@ -18,7 +18,7 @@ recovery-fixture = []
 vink-store-postgres = { path = "../../packages/store-postgres" }
 axum.workspace = true
 http-body-util = "0.1.5"
-hyper = { version = "1.12.0", features = ["http1", "server"] }
+hyper = { version = "1.13.0", features = ["http1", "server"] }
 hyper-util = { version = "0.1.21", features = ["tokio", "server"] }
 tokio = { workspace = true, features = ["rt-multi-thread", "macros", "signal", "net", "time", "fs"] }
 tracing.workspace = true
@@ -32,12 +32,12 @@ uuid = { workspace = true, features = ["v7", "serde"] }
 base64 = "0.22.1"
 getrandom = "0.3.4"
 # Reuse the pinned Hyper/Rustls stack via a small HTTPS client, with web PKI roots.
-reqwest = { version = "0.12.15", default-features = false, features = ["rustls-tls-webpki-roots"] }
+reqwest = { version = "0.12.28", default-features = false, features = ["rustls-tls-webpki-roots"] }
 rustls = { version = "0.23", default-features = false }
 httpdate = "1"
 email_address = { version = "0.2.9", default-features = false }
 libc = "0.2"
-sha2 = "0.11.1"
+sha2 = "0.11.3"
 subtle = "2.6.1"
 unicode-normalization = "0.1.26"
 argon2 = "0.6.0"
