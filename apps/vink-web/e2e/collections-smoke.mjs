@@ -294,13 +294,30 @@ export async function collections(author, { args, check, openPage }) {
   const initialRead = await holdAnswer(author, 'GET', OWN);
   await author.click(`a[href="${DESK}"]`);
   check(await initialRead.held() === 200, 'the authorized owner list responds before the test drops its first answer');
+  await captureCollectionRegion(author, 'owner-loading', '#desk-collections-title');
   await initialRead.finish(true);
   await author.waitFor(buttonExpression('Thử lại'), 'recoverable read error on entering from Bàn viết');
   await captureCollectionRegion(author, 'read-error', '#desk-collections-title');
   await choose(author, 'Tạo bộ sưu tập');
   await fill(author, '#new-collection-name', 'Tên đang nhập');
-  await choose(author, 'Thử lại');
-  await author.waitFor("document.querySelector('main').innerText.includes('Bạn chưa có bộ sưu tập.')", 'real read recovers to true empty');
+  const retryRead = await holdAnswer(author, 'GET', OWN);
+  let retryCount = 0;
+  const countRetry = event => {
+    if (event.sessionId === author.sessionId && event.method === 'Network.requestWillBeSent' &&
+        event.params.request.method === 'GET' && new URL(event.params.request.url).pathname === OWN) retryCount++;
+  };
+  author.cdp.listeners.push(countRetry);
+  try {
+    await author.eval(`(() => { const retry = ${buttonExpression('Thử lại')}; retry.click(); retry.click(); })()`);
+    check(await retryRead.held() === 200, 'the recovery GET reaches the real App');
+    await author.eval("document.querySelector('#new-collection-name').focus()");
+    await retryRead.finish(false, true);
+    await author.waitFor("document.querySelector('main').innerText.includes('Bạn chưa có bộ sưu tập.')", 'real read recovers to true empty');
+    check(retryCount === 1 && await author.eval("document.activeElement?.id === 'new-collection-name'"),
+      'two retry clicks issue one GET and its completion preserves focus in the form');
+  } finally {
+    author.cdp.listeners = author.cdp.listeners.filter(item => item !== countRetry);
+  }
   check(await author.eval("document.querySelector('#new-collection-name')?.value === 'Tên đang nhập'"), 'read retry retains the expanded form and its value');
   await choose(author, 'Tạo bộ sưu tập');
   await captureCollectionRegion(author, 'empty', '#desk-collections-title');
@@ -589,6 +606,31 @@ export async function collections(author, { args, check, openPage }) {
     await decide(admin, reviewer, receipt.collection_id, 'approve', check);
     corpus.push(receipt.collection_id);
   }
+  // Deliver a stale cursor to the real App on owner page two. Only the request URL
+  // is changed; the invalid-cursor response, restart and first page come from the API.
+  await author.goto(base + DESK);
+  await author.waitFor(buttonExpression('Trang tiếp'), 'owner corpus has a second page');
+  const staleCursor = event => {
+    if (event.sessionId !== author.sessionId || event.method !== 'Fetch.requestPaused') return;
+    const {request, requestId} = event.params;
+    const url = new URL(request.url);
+    if (request.method === 'GET' && url.pathname === OWN && url.searchParams.has('cursor')) {
+      url.searchParams.set('cursor', 'expired-cursor-fixture');
+      void author.send('Fetch.continueRequest', {requestId, url:url.href});
+    } else void author.send('Fetch.continueRequest', {requestId});
+  };
+  author.cdp.listeners.push(staleCursor);
+  await author.send('Fetch.enable', {patterns:[{urlPattern:`*${OWN}?*`,requestStage:'Request'}]});
+  try {
+    await choose(author, 'Trang tiếp');
+    await author.waitFor("document.querySelector('main').innerText.includes('Danh sách đã thay đổi.')", 'App invalid cursor offers restart');
+  } finally {
+    author.cdp.listeners = author.cdp.listeners.filter(item => item !== staleCursor);
+    await author.send('Fetch.disable');
+  }
+  await choose(author, 'Về trang đầu');
+  await author.waitFor("document.querySelectorAll('.vk-collections__choice').length === 20", 'restart returns to the first authorized owner page');
+
   const empty = await documentAt(base, detailHref(corpus[0]));
   check(empty.status === 200 && empty.html.includes('0 tác phẩm'), 'approved empty collection is a true 200 with count zero');
   const profilePath = '/api/v1/authors/' + handle + '/collections';
