@@ -7,9 +7,9 @@ dev ngày 02/11/2026, khớp tổ hợp đang chạy ở Cantos — chỉ học,
 | --- | --- | --- |
 | Gradle | 8.14.3 (wrapper + `distributionSha256Sum`) | `org.gradle.java.installations.auto-download=false` |
 | JDK | 17+ của máy | Không tự tải toolchain |
-| Kotlin | 2.2.20 | `kotlin("multiplatform")`, compose compiler plugin cùng phiên bản |
-| Compose Multiplatform | 1.9.0 | Material3 1.8.2 ổn định, không dùng API Expressive alpha |
-| AGP | 8.11.1 | Chỉ áp dụng khi `-Pvink.ui.nativeTargets=true`; `compileSdk` 36, `minSdk` 24 |
+| Kotlin | 2.4.21 | `kotlin("multiplatform")`, compose compiler plugin cùng phiên bản |
+| Compose Multiplatform | 1.13.0 | Material3 1.13.0 ổn định (đồng bộ Jetpack M3 1.5.0) |
+| AGP | 8.11.1 | Chỉ áp dụng khi `-Pvink.ui.nativeTargets=true`; `compileSdk` 36 (`37.1` cho native target mới nếu nâng SDK), `minSdk` 24 |
 
 | Module | Target | Nội dung |
 | --- | --- | --- |

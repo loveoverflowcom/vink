@@ -107,7 +107,7 @@ class CaptureTest {
             capture("${entry.id}--long--dark--narrow--text200", 360, 14000, PreviewConfig(theme = ThemePreference.Dark, entry = entry.id, scenario = if (entry.scenarios.any { it.id == "long" }) "long" else "default", textScale = 2f))
         }
         File(out, "contexts.json").writeText(
-            "{\n  \"renderer\": \"Compose Multiplatform 1.9.0 desktop (Skia, offscreen ImageComposeScene)\",\n" +
+            "{\n  \"renderer\": \"Compose Multiplatform 1.13.0 desktop (Skia, offscreen ImageComposeScene)\",\n" +
                 "  \"os\": \"${System.getProperty("os.name")} ${System.getProperty("os.version")} ${System.getProperty("os.arch")}\",\n" +
                 "  \"jvm\": \"${System.getProperty("java.vendor")} ${System.getProperty("java.version")}\",\n" +
                 "  \"captures\": {\n    ${contexts.joinToString(",\n    ")}\n  }\n}\n",

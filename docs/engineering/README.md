@@ -11,14 +11,14 @@ trình người dùng tới source và test. Quyết định D-02–D-19 giữ t
 
 | Công cụ | Dùng cho | Ghi chú |
 | --- | --- | --- |
-| rustup | mọi lệnh | [rust-toolchain.toml](../../rust-toolchain.toml) (1.99.1, rustfmt, clippy, wasm32) |
-| `wasm-bindgen` CLI | build bundle | Bằng phiên bản trong `Cargo.lock`: `cargo install wasm-bindgen-cli --version 0.2.129 --locked` |
+| rustup | mọi lệnh | [rust-toolchain.toml](../../rust-toolchain.toml) (1.100.1, rustfmt, clippy, wasm32) |
+| `wasm-bindgen` CLI | build bundle | Bằng phiên bản trong `Cargo.lock`: `cargo install wasm-bindgen-cli --version 0.2.130 --locked` |
 | PostgreSQL 17 | dev, `verify postgres`, `verify web` | [services/postgres](../../services/postgres/README.md) qua Podman/Docker; `VINK_TEST_DATABASE_URL` là superuser của cluster local/CI |
 | `psql` 15+ | `provision.sh`, `verify postgres` | `brew install libpq` hoặc `postgresql-client` |
 | Node.js 22+ và npm | `build`, `dev`, `verify quick/web/expressions/discussion` | Dependency khóa theo lockfile; [editor runtime](../../apps/vink-web/editor/README.md) |
 | Chrome/Chromium | `verify web`, `ui-preview leptos verify` | Đặt `VINK_CHROME` nếu không nằm trong `PATH` |
 | JDK 17+ | `ui-preview cmp …` | Gradle wrapper 8.14.3 |
-| Android SDK, Xcode | chỉ `VINK_UI_NATIVE_TARGETS=1` và host chẩn đoán | `ANDROID_HOME` (platform 36); Xcode + Kotlin/Native 2.2.20 |
+| Android SDK, Xcode | chỉ `VINK_UI_NATIVE_TARGETS=1` và host chẩn đoán | `ANDROID_HOME` (platform 36); Xcode + Kotlin/Native 2.4.21 |
 
 Thiết lập lần đầu (chi tiết ở [services/postgres](../../services/postgres/README.md)):
 
@@ -73,7 +73,7 @@ Lệnh theo phạm vi (`build api`, `dev web`, `verify unit app --filter …`,
 | `cargo xtask verify discussion` | Quint (lockfile 0.33.1): typecheck, simulation, negative controls, drift, replay Rust production có tên |
 | `cargo xtask verify web` | Build, database tạm, server thật, Chrome headless, restart; scenario trong [plan.rs](../../xtask/src/plan.rs) |
 | `cargo xtask verify expressions` | Noto manifest/hash/drift, Quint lifecycle và replay |
-| `cargo xtask verify kani` | Kani pin 0.67.0 theo manifest owner-local; đòi đúng số `#[kani::proof]` |
+| `cargo xtask verify kani` | Kani pin 0.68.0 theo manifest owner-local; đòi đúng số `#[kani::proof]` |
 | `cargo xtask verify all` | `quick`, `discussion`, `expressions`, `postgres`, `web` (không gồm `kani`) |
 
 Mỗi lane in `PASS`/`FAIL`; bước sau bước lỗi là `NOT_RUN`; thiếu dependency là `FAIL`. `xtask` đọc
@@ -183,10 +183,10 @@ trong `services/vink-app/behavior/target` chạy trong `discussion` nhưng chưa
 
 ## Kani
 
-xtask không tự cài verifier. Pin `cargo-kani 0.67.0`:
+xtask không tự cài verifier. Pin `cargo-kani 0.68.0`:
 
 ```sh
-cargo install --locked kani-verifier --version 0.67.0 && cargo kani setup
+cargo install --locked kani-verifier --version 0.68.0 && cargo kani setup
 cargo xtask verify kani
 ```
 

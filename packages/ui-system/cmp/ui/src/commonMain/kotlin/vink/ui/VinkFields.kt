@@ -22,9 +22,10 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenu
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TextFieldColors
@@ -418,7 +419,7 @@ fun VinkSelect(
                 label = { Text(accessibleName(label, required)) },
                 modifier = Modifier.fillMaxWidth().heightIn(min = maxOf(48.dp, VinkDimens.DensityControlHeight))
                     .tonalPerimeter(focused, shown != null, enabled)
-                    .menuAnchor(MenuAnchorType.PrimaryNotEditable, enabled)
+                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, enabled)
                     .semantics { if (shown != null) error(shown) },
             )
             ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
