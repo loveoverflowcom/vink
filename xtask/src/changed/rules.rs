@@ -391,6 +391,7 @@ pub enum Role {
 pub const XTASK_MODULES: &[(&str, &[Role])] = {
     use Role as R;
     &[
+        ("api_reference", &[R::Docs]),
         ("build", &[R::WebPerf, R::Preview]),
         ("changed", &[R::Unit]),
         ("checks", &[R::Repo, R::Docs]),
@@ -849,6 +850,15 @@ fn node_test(sel: &mut Selection, test: &str, selector: Option<&str>, path: &str
 }
 
 fn contracts(sel: &mut Selection, path: &str) -> bool {
+    if path == "services/vink-app/contracts/http/v1/catalog.toml" {
+        sel.owner(path, "app HTTP catalog");
+        sel.add(
+            "verify static api",
+            "generated API pages, fixtures and mounted routes",
+            path,
+        );
+        return true;
+    }
     let (owner, checks): (&str, &[&str]) = if path.starts_with("services/vink-app/contracts/") {
         (
             "app HTTP contract",
