@@ -74,3 +74,13 @@ Name the boundary each claim needs: Identity PostgreSQL tests for purpose, revoc
 rollback; App tests with a fake Identity on a Unix socket for carriers and outages; App
 PostgreSQL tests for seats, grants and standing; two real binaries end to end. See
 [Phiên Product và Staff](../../../../docs/domains/accounts/staff-session.md).
+
+## API surfaces, SSOT and tooling restraint
+
+Keep Product (`/api/v1`), Staff (`/api/v1/staff`) and Private RPC (`vink-identity`,
+`vink-notifications` over Unix sockets) strictly separated. Assign one canonical owner per data
+kind—business rules in domain docs/decisions, wire shapes in provider contracts + dual-side JSON
+fixtures, and static references as generated views—instead of introducing a competing OpenAPI SSOT.
+Do not add runtime OpenAPI proc-macros, shared service-to-frontend DTO crates or external public
+API commitments unless a real caller and build boundary justify them; see
+[API contracts](../../vink-engineering/references/api-contracts.md).
