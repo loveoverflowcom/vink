@@ -155,19 +155,9 @@ fn validate(root: &Path, catalog: &Catalog) -> Result<(), String> {
     for entry in fs::read_dir(dir).map_err(|e| e.to_string())? {
         let name = entry.map_err(|e| e.to_string())?.file_name();
         let name = name.to_string_lossy();
-        if [
-            "auth.",
-            "staff.",
-            "snapshot.",
-            "publication.",
-            "moderation.",
-            "profile.",
-            "author.profile.",
-            "following-feed.",
-            "saved-works.",
-        ]
-        .iter()
-        .any(|prefix| name.starts_with(prefix))
+        // Resource fixtures belong to an operation. Shared error examples can also
+        // serve the consumer's classifier across routes and are linked where documented.
+        if !name.starts_with("error.")
             && name.ends_with(".json")
             && !fixtures.contains(&(CONTRACT, name.as_ref()))
         {

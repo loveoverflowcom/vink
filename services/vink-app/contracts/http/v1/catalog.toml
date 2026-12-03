@@ -332,7 +332,7 @@ surface = "product"
 method = "POST"
 path = "/api/v1/works/{work}/revisions/{revision}/appeals"
 admission = "Tác giả, quyết định bị từ chối còn đủ điều kiện"
-fixtures = ["error.unauthenticated.json"]
+fixtures = ["appeal.open.json", "error.unauthenticated.json"]
 test_selector = "catalog_matches_api_router"
 disposition = "KEEP"
 
@@ -1583,15 +1583,15 @@ test_selector = "http::catalog_tests::"
 disposition = "DOCUMENT"
 
 [[operation]]
-operation_id = "product.publication.list_works"
-domain = "publication"
+operation_id = "product.discovery.list_works"
+domain = "discovery"
 owner = "services/vink-app/src/http/api.rs"
 surface = "product"
 method = "GET"
 path = "/api/v1/works"
-admission = "Cửa xác thực Product"
-fixtures = []
-test_selector = "http::catalog_tests::"
+admission = "Đọc công khai theo quyền xuất bản hiện hành"
+fixtures = ["works.list.json", "works.search.json", "works.search.children.json", "works.search.unmatched.json", "author.attribution.json"]
+test_selector = "http::contract::tests::taxonomy::discovery_reads_match_fixtures"
 disposition = "DOCUMENT"
 
 [[operation]]

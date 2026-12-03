@@ -800,57 +800,47 @@ mod tests {
                     .map(|op| op.path.as_str()),
             )
             .collect();
-        for (router, _scope) in [(
-            app(Authority::not_configured(), Some(CALLER), Some(CALLER)),
-            "identity",
-        )] {
-            let mut actual = BTreeMap::new();
-            for &path in &candidates {
-                let url = path.replace("{recipient}", "22222222-2222-4222-8222-22222222222b");
-                let response = router
-                    .clone()
-                    .oneshot(
-                        axum::http::Request::builder()
-                            .method("OPTIONS")
-                            .uri(url)
-                            .body(Body::empty())
-                            .unwrap(),
-                    )
-                    .await
-                    .unwrap();
-                if let Some(allow) = response.headers().get(axum::http::header::ALLOW) {
-                    let methods: BTreeSet<_> = allow
-                        .to_str()
-                        .unwrap()
-                        .split(',')
-                        .map(str::trim)
-                        .filter(|method| *method != "HEAD" && !method.is_empty())
-                        .map(str::to_owned)
-                        .collect();
-                    if !methods.is_empty() {
-                        actual.insert(path.to_owned(), methods);
-                    }
+        let router = app(Authority::not_configured(), Some(CALLER), Some(CALLER));
+        let mut actual = BTreeMap::new();
+        for &path in &candidates {
+            let response = router
+                .clone()
+                .oneshot(
+                    axum::http::Request::builder()
+                        .method("OPTIONS")
+                        .uri(path)
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            if let Some(allow) = response.headers().get(axum::http::header::ALLOW) {
+                let methods: BTreeSet<_> = allow
+                    .to_str()
+                    .unwrap()
+                    .split(',')
+                    .map(str::trim)
+                    .filter(|method| *method != "HEAD" && !method.is_empty())
+                    .map(str::to_owned)
+                    .collect();
+                if !methods.is_empty() {
+                    actual.insert(path.to_owned(), methods);
                 }
             }
-            let mut expected = BTreeMap::<String, BTreeSet<String>>::new();
-            for op in catalog
-                .operation
-                .iter()
-                .filter(|op| op.surface == "identity-rpc")
-            {
-                expected
-                    .entry(op.path.clone())
-                    .or_default()
-                    .insert(op.method.clone());
-            }
-            assert_eq!(actual, expected, "{_scope}");
         }
+        let mut expected = BTreeMap::<String, BTreeSet<String>>::new();
+        for op in catalog
+            .operation
+            .iter()
+            .filter(|op| op.surface == "identity-rpc")
+        {
+            expected
+                .entry(op.path.clone())
+                .or_default()
+                .insert(op.method.clone());
+        }
+        assert_eq!(actual, expected);
     }
-
-    use super::*;
-    use crate::authority::fixture::{self, Fixture};
-    use crate::contract::{ErrorEnvelope, VerifyCredentialResponse};
-    use crate::persistence::lazy_pool;
 
     const CALLER: u32 = 501;
 

@@ -213,6 +213,14 @@ Quyền theo thao tác bộ sưu tập; ghi qua Origin Product.
 - `product.collections.context` · collections · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/collections.rs)
 - Bộ lọc test: `http::catalog_tests::`
 
+## `GET /api/v1/works`
+
+Đọc công khai theo quyền xuất bản hiện hành.
+
+- `product.discovery.list_works` · discovery · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/api.rs)
+- Bộ lọc test: `http::contract::tests::taxonomy::discovery_reads_match_fixtures`
+- Fixture: [works.list.json](../../services/vink-app/contracts/http/v1/fixtures/works.list.json), [works.search.json](../../services/vink-app/contracts/http/v1/fixtures/works.search.json), [works.search.children.json](../../services/vink-app/contracts/http/v1/fixtures/works.search.children.json), [works.search.unmatched.json](../../services/vink-app/contracts/http/v1/fixtures/works.search.unmatched.json), [author.attribution.json](../../services/vink-app/contracts/http/v1/fixtures/author.attribution.json)
+
 ## `GET /api/v1/works/{work_id}/discussion`
 
 Khách hoặc phiên Product, no-store.
@@ -653,13 +661,6 @@ Phiên Product; ghi qua Origin Product; no-store.
 - Bộ lọc test: `http::contract::tests::profile_and_avatar_match_provider_fixtures`
 - Fixture: [profile.avatar.receipt.json](../../services/vink-app/contracts/http/v1/fixtures/profile.avatar.receipt.json)
 
-## `GET /api/v1/works`
-
-Cửa xác thực Product.
-
-- `product.publication.list_works` · publication · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/api.rs)
-- Bộ lọc test: `http::catalog_tests::`
-
 ## `POST /api/v1/works/{work_id}/delete`
 
 Tác giả đang hoạt động, kiểm phiên bản và command_key.
@@ -746,7 +747,7 @@ Tác giả, quyết định bị từ chối còn đủ điều kiện.
 
 - `product.publication.file_appeal` · publication · KEEP · [mã nguồn](../../services/vink-app/src/http/appeals.rs)
 - Bộ lọc test: `catalog_matches_api_router`
-- Fixture: [error.unauthenticated.json](../../services/vink-app/contracts/http/v1/fixtures/error.unauthenticated.json)
+- Fixture: [appeal.open.json](../../services/vink-app/contracts/http/v1/fixtures/appeal.open.json), [error.unauthenticated.json](../../services/vink-app/contracts/http/v1/fixtures/error.unauthenticated.json)
 
 ## `GET /api/v1/reputation/authors/{handle}`
 
