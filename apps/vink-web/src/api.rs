@@ -707,8 +707,8 @@ impl TagSheetRead {
     }
 }
 
-/// The browser reuses the last usable sheet snapshot for this mount. Its catalog, active
-/// children and one successful branch page are UI facts. Work and Reader still read live.
+/// The browser reuses the last usable sheet snapshot until a reopen or retry clears it.
+/// Its catalog, active children and one branch page are UI facts. Work and Reader read live.
 pub fn tag_sheet_resource(
     tags: Memo<Vec<String>>,
     previous_read: StoredValue<Option<TagSheetRead>>,

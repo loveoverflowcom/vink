@@ -61,8 +61,12 @@ export async function taxonomyRequestLedger(page, { args, check, assert = true, 
         await page.waitFor(`${tags} === ${JSON.stringify(JSON.stringify([child.slug]))}`, 'ledger child chosen');
       });
     }
+    await step('sheet_reopen', async () => {
+      await page.waitFor("!document.querySelector('#tag-picker')?.open", 'choosing the child closes the sheet');
+      await page.click('#open-tag-filters');
+      await page.waitFor(`document.querySelector('#tag-picker')?.open && document.querySelector('#modal-tag-${child.tag_id}[aria-current=true]')`, 'reopened sheet has the selected child');
+    });
     await step('choose_form', async () => {
-      if (!(await page.eval("!!document.querySelector('#tag-picker')?.open"))) await page.click('#open-tag-filters');
       await page.waitFor(`document.querySelector('#modal-tag-${form.tag_id}')`, 'ledger form offered');
       await page.click('#modal-tag-' + form.tag_id);
       await page.waitFor(`${tags}.includes(${JSON.stringify(form.slug)})`, 'ledger form chosen');
@@ -95,9 +99,11 @@ export async function taxonomyRequestLedger(page, { args, check, assert = true, 
     `#740 ${mode} opens the sheet without duplicate reads ${JSON.stringify(steps)}`);
   check(n('choose_root', 'branch') === 1 && n('choose_root', 'catalog') === 0 && n('choose_root', 'slug') === 0,
     '#738 AC-05 choosing a root reads one branch page and reuses the catalog ' + JSON.stringify(steps.choose_root));
+  check(['catalog', 'slug', 'branch'].every(read => n('sheet_reopen', read) === 1) && n('sheet_reopen', 'works') === 0,
+    `#740 ${mode} reopens with fresh taxonomy and keeps the works result ${JSON.stringify(steps.sheet_reopen)}`);
   check(!!child && ['choose_child', 'choose_form', 'deep_link_choose_form']
-    .every(step => ['catalog', 'slug', 'branch'].every(read => n(step, read) === 0)),
-    `#740 ${mode} uses the loaded branch when narrowing or changing form ${JSON.stringify(steps)}`);
+    .every(step => n(step, 'works') === 1 && Object.keys(steps[step]).length === 1),
+    `#740 ${mode} reads only works when narrowing or changing form ${JSON.stringify(steps)}`);
   check(['catalog', 'slug', 'branch'].every(k => n('deep_link_child', k) === (ssr ? 0 : 1)),
     `#740 ${mode} loads fresh deep-link taxonomy facts once ${JSON.stringify(steps.deep_link_child)}`);
   return steps;

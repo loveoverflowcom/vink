@@ -155,10 +155,11 @@ báo ngay tại lựa chọn (no-JS: link tới URL server từ chối 422 với
 Phân loại lấy từ provider: trang catalog gốc, `GET /api/v1/tags/slugs/{slug}` cho thẻ ngoài
 trang đó (deep link con ngoài 200), rồi một trang `GET /api/v1/tags?parent=` của nhánh đang chọn.
 Không tải nhánh khi chưa chọn, không tải toàn catalog. SSR đọc cùng chuỗi qua port nên no-JS có
-link cha/con. Hydrate dùng lại dữ liệu đã serialize. Trong một lượt mở Khám phá, sheet dùng lại
-trang nhánh thành công gần nhất và thẻ con canonical đã tải khi đổi Dạng bài trong cùng nhánh.
-Slug chưa biết và nhánh mới được đọc từ App. Thao tác thử lại tải lại nhánh. Search và Reader
-tiếp tục dựa vào lần đọc hiện hành của App.
+link cha/con. Hydrate dùng lại dữ liệu đã serialize. Sheet dùng lại trang nhánh thành công gần
+nhất và thẻ con canonical đã tải khi đổi Dạng bài trong cùng nhánh. Lần mở đầu lấy dữ liệu sẵn
+của trang. Mở lại đọc catalog, thẻ đang chọn và nhánh hiện hành từ App, kể cả khi URL giữ nguyên.
+Slug chưa biết, nhánh mới và nhánh được thử lại đều được đọc từ App. Search và Reader tiếp tục
+dựa vào lần đọc hiện hành của App.
 
 **Focus.** Mở sheet focus tiêu đề. Cha có con: sheet giữ mở (sheet gắn theo chế độ Khám phá,
 không theo URL), focus nhóm “Trong <cha>” sau khi nhánh của đúng URL đó tải xong; cha không con

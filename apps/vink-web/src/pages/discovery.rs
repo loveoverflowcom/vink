@@ -986,6 +986,20 @@ fn DiscoveryFilters(
         }
     });
     let open = RwSignal::new(false);
+    let opened_once = StoredValue::new(false);
+    let show_picker = move || {
+        if open.get_untracked() {
+            return;
+        }
+        // The first open can use SSR/CSR's initial read. A later opening starts a
+        // fresh snapshot even when the URL did not change while the sheet was shut.
+        if opened_once.get_value() {
+            previous_read.set_value(None);
+            sheet_read.refetch();
+        }
+        opened_once.set_value(true);
+        open.set(true);
+    };
     let pending_focus = RwSignal::new(None::<BranchFocus>);
     let limited = RwSignal::new(None::<String>);
     Effect::watch(move || tags.get(), move |_, _, _| limited.set(None), false);
@@ -1063,13 +1077,13 @@ fn DiscoveryFilters(
         let on_popstate = Closure::<dyn Fn(web_sys::Event)>::new(move |_| {
             if search_mode && search_tag_picker_entry() {
                 closing.set_value(false);
-                open.set(true);
+                show_picker();
             }
         });
         let _ = window()
             .add_event_listener_with_callback("popstate", on_popstate.as_ref().unchecked_ref());
         if search_mode && search_tag_picker_entry() {
-            open.set(true);
+            show_picker();
         }
         let listener = send_wrapper::SendWrapper::new(on_popstate);
         on_cleanup(move || {
@@ -1121,7 +1135,7 @@ fn DiscoveryFilters(
             let _ = history.push_state_with_url(&SEARCH_TAG_PICKER_ENTRY.into(), "", None);
         }
         limited.set(None);
-        open.set(true);
+        show_picker();
     };
     let retry_branch = Callback::new(move |()| {
         previous_read.update_value(|cached| {

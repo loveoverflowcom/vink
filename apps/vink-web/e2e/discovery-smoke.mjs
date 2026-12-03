@@ -811,6 +811,10 @@ async function catalogRecovery(page, {args, check, goto}) {
     await answer(200, {tags:[tag],truncated:false});
     await page.waitFor("document.querySelector('#edit-search-tags')", '#308 one-facet catalog');
     await page.click('#edit-search-tags');
+    const renamed = { ...tag, label: 'Dạng bài đã đổi' };
+    await answer(200, {tags:[renamed],truncated:false});
+    await page.waitFor("document.querySelector('#modal-tag-form')?.textContent.includes('Dạng bài đã đổi')",
+      '#740 reopening the mounted sheet uses the updated catalog response');
     check(await page.eval(`(() => {
       const url = new URL(location.href), groups = document.querySelectorAll('#modal-tag-form legend');
       return url.searchParams.get('q')==='mot-tu-khoa-moi' && !url.searchParams.has('tag') &&
@@ -1245,7 +1249,35 @@ async function taxonomyBranches(page, { args, check }) {
   await page.click('#modal-tag-branch-clear');
   await page.waitFor(`${tags} === '[]' && !${open} && document.activeElement?.id === 'community-stream'`, '#738 “Bỏ lọc Gia đình” drops the branch and closes the sheet');
   await page.eval('history.back()');
-  await page.waitFor(`${tags} === ${JSON.stringify(JSON.stringify([root.slug]))}`, '#738 Back returns to the branch URL');
+  await page.waitFor(`${tags} === ${JSON.stringify(JSON.stringify([root.slug]))}
+    && document.querySelector('#applied-filters .vk-applied-tag')`, '#738 Back returns to the branch URL');
+  // An unchanged URL must load the branch again on reopen; fail that one request
+  // at the transport boundary, then let explicit Retry reach the real App.
+  let attempts = 0;
+  const branchRequest = ({sessionId, method, params}) => {
+    if (sessionId !== page.sessionId || method !== 'Fetch.requestPaused') return;
+    const requestId = params.requestId;
+    if (++attempts === 1) {
+      page.send('Fetch.fulfillRequest', {requestId, responseCode:503, body:''}).catch(() => {});
+    } else {
+      page.send('Fetch.continueRequest', {requestId}).catch(() => {});
+    }
+  };
+  page.cdp.listeners.push(branchRequest);
+  await page.send('Fetch.enable', {patterns:[{urlPattern:args.base+'/api/v1/tags?parent=*',requestStage:'Request'}]});
+  try {
+    await page.click('#open-tag-filters');
+    await page.waitFor("document.querySelector('#modal-retry-tag-branch')", '#740 a reopened branch can offer Retry');
+    check(attempts === 1 && await page.eval(`${tags} === ${JSON.stringify(JSON.stringify([root.slug]))}
+      && !!document.querySelector('#applied-filters .vk-applied-tag')`), '#740 a sheet error preserves the applied filter');
+    await page.click('#modal-retry-tag-branch');
+    await page.waitFor(`document.querySelector('#modal-tag-${sibling.tag_id}')
+      && !document.querySelector('#modal-retry-tag-branch')`, '#740 Retry recovers the live branch');
+    check(attempts === 2, '#740 Retry performs one branch read');
+  } finally {
+    await page.send('Fetch.disable');
+    page.cdp.listeners = page.cdp.listeners.filter(listener => listener !== branchRequest);
+  }
 }
 
 export async function discoveryCorpus(page, { args, check, textContrast }) {
