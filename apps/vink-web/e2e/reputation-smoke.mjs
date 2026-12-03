@@ -531,10 +531,22 @@ export async function reputation(page, { args, check }) {
     );
 
     phase = 'history';
-    // Verify clicking #ranking-context-all while scrolled navigates straight to Tất cả, then Back returns to Growth/month.
-    await page.eval("document.querySelector('.vk-rep-board li:nth-child(4)').scrollIntoView({block:'start'})");
+    await page.eval("document.activeElement.blur(); window.scrollTo(0, 0)");
+    await page.waitFor("scrollY === 0 && !document.querySelector('#ranking-context-all')", 'top context settled after responsive captures');
+    await page.eval("document.querySelector('.vk-rep-board li:nth-child(10)').scrollIntoView({block:'start'})");
     await page.waitFor("!!document.querySelector('#ranking-context-all')", 'scrolled context link ready');
-    await page.click('#ranking-context-all');
+    // Click the sticky link where the reader sees it. Scrolling the link into view would
+    // instead bring the header's original position into view and dismiss the link.
+    const contextPoint = await page.eval(`(() => {
+      const link = document.querySelector('#ranking-context-all');
+      const rect = link.getBoundingClientRect();
+      const x = rect.x + rect.width / 2, y = rect.y + rect.height / 2;
+      return link.contains(document.elementFromPoint(x, y)) ? { x, y } : null;
+    })()`);
+    check(!!contextPoint, 'scrolled Tất cả is hittable without moving the scroll position');
+    for (const type of ['mousePressed', 'mouseReleased']) {
+      await page.send('Input.dispatchMouseEvent', { type, ...contextPoint, button: 'left', clickCount: 1 });
+    }
     await page.waitFor("location.pathname === '/' && !location.search.includes('mode=ranking') && document.querySelector('#explore-mode-works[aria-current=page]')",
       'scrolled contextual Tất cả switches directly back to Khám phá Works');
     await page.eval('history.back()');
