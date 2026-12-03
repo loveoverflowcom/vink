@@ -174,6 +174,7 @@ mặc định `Rating` khi thiếu `board`, và REP-05.
     ở mép phải hàng kỳ. Không thêm nút trợ giúp trong nhóm hai ô metric.
   - Bỏ dòng chữ hiển thị “Hạng · Tác giả” ở header bảng (giữ số thứ hạng từng hàng, nhãn `Hạng` ẩn, `dt` và cột
     căn phải `Ấn` / `Tăng trưởng`). Hàng tác giả nền tonal rất nhẹ gần nền trang (`min-block-size: 56px`,
-    padding `8px 16px`, gap `4px`, bo `12px`, cột hạng cố định `2.8ch`, cột số gọn `5.5em`/`6.5em`).
+    padding dọc `8px`, lề đầu `12px` và lề cuối `16px`, gap hàng `4px`, bo `12px`). Số hạng căn giữa
+    cột `2.8ch`, với khoảng cách đến mép đầu hàng và đến avatar bằng nhau. Hai cột số dùng `5.5em`/`6.5em`.
   - Trong Đang lên, `Ấn` dùng vai trò phụ (`on-surface-variant`, weight thường) và `Tăng trưởng` nhấn bằng
     tone `success`, weight đậm, dấu `+`, không lặp icon `TrendingUp` ở từng hàng. Trong Đánh giá cao, `Ấn` giữ weight nhấn.

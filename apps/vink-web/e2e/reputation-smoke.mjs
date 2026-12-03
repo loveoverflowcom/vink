@@ -106,6 +106,7 @@ function inspectRanking(growth, week, wide) {
   const header = document.querySelector('.vk-rep-board__header');
   const list = document.querySelector('.vk-rep-board__list');
   const sample = [...list.children].slice(0, 3);
+  const rankSample = list.children.length === 100 ? [...sample, list.lastElementChild] : sample;
   const columns = [...header.children];
   const rect = (element) => element.getBoundingClientRect();
   const style = (element) => getComputedStyle(element);
@@ -212,6 +213,17 @@ function inspectRanking(growth, week, wide) {
           style(row).borderRadius === '12px' && style(row).borderTopWidth === '0px' &&
           near(rect(row.firstElementChild).right, rect(first.firstElementChild).right);
       }),
+    'visible rank is centered between the row edge and avatar, including rank 100': rankSample.every(row => {
+      const rank = row.querySelector('.vk-rep-board__rank');
+      const number = [...rank.childNodes].find(node => node.nodeType === Node.TEXT_NODE && node.textContent.trim());
+      if (!number) return false;
+      const range = document.createRange();
+      range.selectNodeContents(number);
+      const text = range.getBoundingClientRect();
+      const leftGap = text.left - rect(row).left;
+      const rightGap = rect(row.querySelector('.vk-ui-avatar')).left - text.right;
+      return text.width > 0 && leftGap > 0 && rightGap > 0 && near(leftGap, rightGap);
+    }),
     'points remain legible, Growth is emphasized without row icon, Ấn is secondary': growth
       ? growthValue.textContent.startsWith('+') && !growthValue.querySelector('[data-icon]') &&
         weight(growthValue) > weight(first.querySelector('dd')) &&
