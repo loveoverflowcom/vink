@@ -533,6 +533,8 @@ a {
 .vk-discussion-state-card__body p,
 .vk-discussion-inline-error p { margin: 2px 0 0; overflow-wrap: anywhere; }
 
+.vk-discussion-load-error > p { flex: 1 1 10rem; min-inline-size: 0; margin: 0; }
+
 .vk-discussion-copy-fallback { flex: 1 1 100%; min-inline-size: 0; max-block-size: 12rem; overflow: auto; margin: 0; font: inherit; text-align: start; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .vk-discussion-composer { display: grid; gap: var(--vk-space-2); min-width: 0; }
 .vk-discussion-mode > p, .vk-discussion-composer > p, .vk-discussion-root > p, .vk-discussion-reply-composer > p { margin: 0; }
@@ -3143,7 +3145,7 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
 .vk-comment-editor .cm-scroller { max-block-size: 12lh; }
 /* Discussion compact composer: keep the native field owner while exposing one Aa menu. */
 .vk-feedback-composer--compact { grid-template-columns: minmax(0, 1fr) 48px; grid-auto-flow: row dense; align-items: end; }
-.vk-feedback-composer--compact > :is(.vk-discussion-composer-heading, .vk-discussion-target-lost, .vk-feedback-draft-note, .vk-feedback-policy) { grid-column: 1 / -1; }
+.vk-feedback-composer--compact > :is(.vk-discussion-composer-heading, .vk-discussion-target-lost) { grid-column: 1 / -1; }
 .vk-feedback-composer--compact > .vk-compact-field { grid-column: 1; }
 .vk-feedback-composer--compact > .vk-feedback-composer__footer { display: contents !important; }
 .vk-feedback-composer--compact > .vk-feedback-composer__footer > .vk-ui-action { display: contents; }
@@ -3153,6 +3155,13 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
 .vk-compact-field { display: grid; gap: var(--vk-space-1); min-inline-size: 0; }
 .vk-compact-entry { position: relative; min-inline-size: 0; }
 .vk-feedback-composer--compact .vk-compact-entry .vk-ui-field__label { margin-inline-end: 64px; min-inline-size: 0; }
+.vk-compact-entry textarea:placeholder-shown:not(:focus) + .vk-ui-field__label {
+  grid-row: 1 / 3;
+  align-self: center;
+  margin-block: var(--vk-space-2);
+  font-size: var(--vk-type-body-size);
+  line-height: var(--vk-type-body-line-height);
+}
 .vk-compact-field .vk-ui-input--area { min-block-size: 1lh; max-block-size: 8lh; padding-block: 0; padding-inline-end: 56px; resize: none; }
 .vk-comment-editor .cm-content { min-block-size: 48px; padding-inline-end: 56px; }
 .vk-comment-format { position: absolute; inset-block-start: 2px; inset-inline-end: 2px; z-index: 2; }

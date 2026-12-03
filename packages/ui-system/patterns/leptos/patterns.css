@@ -104,8 +104,6 @@
   border-inline-start: 1px solid var(--vk-outline-variant);
   pointer-events: none;
 }
-.vk-discussion-shared-reason { margin: 0; padding-inline: 16px; font-size: var(--vk-type-caption-size); color: var(--vk-on-surface-variant); }
-.vk-discussion-root > .vk-discussion-thread > .vk-discussion-shared-reason { padding-inline: 0; }
 .vk-discussion-comment:focus { outline: var(--vk-size-focus-ring) solid var(--vk-focus-ring); outline-offset: var(--vk-size-focus-offset); }
 .vk-discussion-comment[data-reply-target="true"] { border-radius: var(--vk-radius-md); background: color-mix(in srgb, var(--vk-primary-container) 32%, transparent); }
 .vk-discussion-body {
@@ -153,6 +151,36 @@
 }
 .vk-endorsement[data-kind="comment"] .vk-ui-toggle__count { font-weight: inherit; }
 .vk-endorsement[data-kind="comment"] .vk-ui-toggle__count[data-count="known"]::before { content: "·\00a0"; }
+.vk-endorsement[data-kind="comment"] .vk-ui-toggle__control[data-pressed="true"]:not([data-state="disabled"]) {
+  color: var(--vk-primary);
+  background-color: var(--vk-surface-container-low);
+  border-color: var(--vk-primary);
+}
+/* Pending occupies the button's reserved arc slot. Keep its announcement without moving
+ * the surrounding actions or opening a feedback row. */
+.vk-endorsement .vk-ui-toggle:has([data-state="pending"]) .vk-ui-toggle__feedback[data-active] {
+  margin-block-start: 0;
+}
+.vk-endorsement .vk-ui-action__note:is([data-note="pending-on"], [data-note="pending-off"]) {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.vk-endorsement .vk-ui-action__note[data-note="failed"],
+.vk-endorsement .vk-ui-toggle[data-phase="failed"] .vk-ui-action__note[data-note="disabled"] {
+  color: var(--vk-error);
+}
+@media (forced-colors: active) {
+  .vk-endorsement[data-kind="comment"] .vk-ui-toggle__control[data-pressed="true"]:not([data-state="disabled"]) {
+    forced-color-adjust: none;
+    border-color: Highlight;
+    background-color: Highlight;
+    color: HighlightText;
+  }
+}
 /* Saved Works #388 (SAV-04, D1–D5): “Thấm · Lưu” as one connected M3 Expressive pair, 56px high,
  * equal halves, 2px gap, outer corners 28 and inner 8; a confirmed On grows into a full pill.
  * Both ToggleAction wrappers are `display: contents`, so the two buttons share row 1 and each
@@ -213,6 +241,11 @@
   background-color: var(--vk-action-toggle-selected-container);
   color: var(--vk-action-toggle-selected-content);
 }
+.vk-action-pair .vk-endorsement .vk-ui-toggle__control { transition-property: border-radius; }
+.vk-action-pair .vk-endorsement .vk-ui-toggle__control[data-pressed="true"]:not([data-state="disabled"]) {
+  background-color: var(--vk-primary);
+  color: var(--vk-on-primary);
+}
 .vk-action-pair .vk-ui-toggle__control:focus-visible {
   outline: var(--vk-size-focus-ring) solid var(--vk-focus-ring);
   outline-offset: var(--vk-size-focus-offset);
@@ -246,7 +279,8 @@
 }
 @media (forced-colors: active) {
   .vk-action-pair .vk-ui-toggle__control { border: 2px solid ButtonText; }
-  .vk-action-pair .vk-ui-toggle__control[data-pressed="true"] {
+  .vk-action-pair .vk-ui-toggle__control[data-pressed="true"],
+  .vk-action-pair .vk-endorsement .vk-ui-toggle__control[data-pressed="true"]:not([data-state="disabled"]) {
     forced-color-adjust: none;
     border-color: Highlight;
     background-color: Highlight;
@@ -257,18 +291,15 @@
 .vk-discussion-action-segment :is(.vk-ui-toggle__control, .vk-ui-button) { transition-property: border-color; }
 .vk-discussion-action-segment[data-root="true"] .vk-endorsement[data-kind="comment"] .vk-ui-toggle__control {
   padding: 0 14px 0 12px;
-  border: 0;
+  border-width: 1px;
   border-radius: 24px 6px 6px 24px;
+}
+.vk-discussion-action-segment[data-root="true"] .vk-endorsement[data-kind="comment"] .vk-ui-toggle__control:not([data-pressed="true"]) {
   background-color: var(--vk-secondary-container);
   color: var(--vk-on-secondary-container);
 }
 .vk-discussion-action-segment[data-root="true"] .vk-endorsement[data-kind="comment"]:only-child .vk-ui-toggle__control {
   border-radius: var(--vk-radius-full);
-}
-.vk-discussion-action-segment[data-root="true"] .vk-endorsement[data-kind="comment"] .vk-ui-toggle__control[data-pressed="true"] {
-  background-color: var(--vk-primary-container);
-  color: var(--vk-on-primary-container);
-  font-weight: var(--vk-type-section-weight);
 }
 .vk-discussion-action-segment[data-root="true"] .vk-endorsement[data-kind="comment"] .vk-ui-toggle__control[data-state="disabled"] {
   background-color: var(--vk-surface-container-highest);
@@ -413,16 +444,10 @@
   color: var(--vk-primary);
 }
 .vk-feedback-composer--tonal .vk-ui-input--area { min-block-size: var(--vk-density-control-height); }
-.vk-feedback-composer__footer { justify-content: space-between; }
-.vk-feedback-composer:not(.vk-feedback-composer--tonal) .vk-feedback-composer__footer { justify-content: flex-end; }
-.vk-feedback-composer__footer:not(:has(.vk-feedback-policy)) { justify-content: flex-end; }
-.vk-feedback-policy { display: inline-flex; color: var(--vk-on-surface-variant); font-size: var(--vk-type-caption-size); }
-.vk-feedback-composer--tonal:has(.vk-ui-action__note) .vk-feedback-policy { display: none; }
 .vk-feedback-composer--tonal .vk-feedback-composer__footer > .vk-ui-action { flex: 1 1 auto; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--vk-space-2); max-width: 100%; }
 .vk-feedback-composer--tonal .vk-ui-action__note { order: -1; margin-inline-end: auto; overflow-wrap: anywhere; }
-.vk-feedback-draft-note { color: var(--vk-on-surface-variant); font-size: var(--vk-type-caption-size); }
 @media (max-width: 359px) {
-  .vk-discussion-thread > .vk-discussion-comment, .vk-discussion-shared-reason { padding-inline: 12px; }
+  .vk-discussion-thread > .vk-discussion-comment { padding-inline: 12px; }
   .vk-discussion-root > .vk-discussion-thread > .vk-discussion-comment { padding-inline: 0; }
 }
 
@@ -450,6 +475,7 @@
 @media (forced-colors: active) {
   .vk-discussion-action-segment[data-root="true"] .vk-endorsement[data-kind="comment"] .vk-ui-toggle__control,
   .vk-discussion-action-segment[data-root="true"] > .vk-ui-action .vk-ui-button--tonal { border: 1px solid ButtonText; }
+  .vk-discussion-action-segment[data-root="true"] .vk-ui-toggle__control[data-pressed="true"]:not([data-state="disabled"]) { border-color: Highlight; }
   .vk-feedback-composer--tonal .vk-ui-field--floating .vk-ui-field__control { border: 1px solid ButtonText; }
   .vk-discussion-comment[data-reply-target="true"],
   .vk-discussion-remove-confirm { outline: 2px solid Highlight; }

@@ -316,10 +316,10 @@ export async function readerSave(page, { args, check, openPage, reader, other })
     // Thấm keeps its own state and feedback beside Lưu (no regression of the shared control).
     const endorse = await page.eval(`(() => {
       const t = ${q('#endorse-work')};
-      return { name: t.getAttribute('aria-label'), pressedAttr: t.hasAttribute('aria-pressed'), described: t.getAttribute('aria-describedby') };
+      return { name: t.getAttribute('aria-label'), pressed: t.getAttribute('aria-pressed'), state: t.dataset.pressed };
     })()`);
-    check(['Thấm', 'Bỏ Thấm'].includes(endorse.name) && !endorse.pressedAttr,
-      `#388 Thấm keeps its action-named contract in the pair (${JSON.stringify(endorse)})`);
+    check(endorse.name === 'Thấm' && endorse.pressed === (endorse.state === 'unknown' ? null : endorse.state),
+      `#388 Thấm keeps its own confirmed toggle state in the pair (${JSON.stringify(endorse)})`);
 
     // Reduced motion: the shape change is immediate.
     await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });

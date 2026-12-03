@@ -696,20 +696,7 @@ pub fn FeedbackComposer(
                 value on_input mode=field_mode variant=if tonal { FieldVariant::FloatingTonal } else { FieldVariant::ExternalLabel }
                 rows=if tonal { 2 } else { 4 }
                 help=if tonal { "" } else { "Tối đa 4.000 ký tự, 200 dòng. Enter xuống dòng; chỉ gửi khi bấm nút." } /> }.into_any())}
-            <Show when=move || tonal && !value.get().is_empty() && !comments_closed.get()><p class="vk-feedback-draft-note m-0 [padding-inline:6px]">"Rời trang có thể mất nháp."</p></Show>
-            <Show when=move || compact && tonal && !value.get().is_empty() && !comments_closed.get() && !show_alternative.get()>
-                <p class="vk-feedback-policy items-center gap-[6px] m-0 min-w-0">
-                    <Icon name=IconName::VerifiedUser size=IconSize::Small />
-                    <span>"Duyệt trước khi hiện công khai"</span>
-                </p>
-            </Show>
-            <div class="vk-feedback-composer__footer flex flex-wrap items-center gap-vk-2 [padding-inline:4px] min-w-0">
-                <Show when=move || !compact && tonal && !value.get().is_empty() && !comments_closed.get() && !show_alternative.get()>
-                    <p class="vk-feedback-policy items-center gap-[6px] m-0 min-w-0">
-                        <Icon name=IconName::VerifiedUser size=IconSize::Small />
-                        <span>"Duyệt trước khi hiện công khai"</span>
-                    </p>
-                </Show>
+            <div class="vk-feedback-composer__footer flex flex-wrap items-center justify-end gap-vk-2 [padding-inline:4px] min-w-0">
                 <Show when=move || show_alternative.get() fallback=move || {
                     if tonal {
                         let id = submit_id.clone();
@@ -851,37 +838,6 @@ pub fn DiscussionThread(
     removal: Option<RemoveConfirmation>,
 ) -> impl IntoView {
     let root = Memo::new(move |_| facts.get().root);
-    let shared_block = Memo::new(move |_| {
-        if read_only.get() {
-            return None;
-        }
-        let endorsements = endorsements?;
-        let thread = facts.get();
-        let block = uniform_endorsement_block(
-            thread
-                .root
-                .iter()
-                .chain(thread.replies.iter())
-                .filter(|comment| comment.status.is_none())
-                .map(|comment| endorsements.facts.run(comment.id.clone())),
-        );
-        if block == Some(EndorsementBlock::SignedOut)
-            && (endorsements.auth_available.get() || endorsements.auth_pending.get())
-            && endorsements.on_auth.is_some()
-        {
-            None
-        } else {
-            block
-        }
-    });
-    let reason_id = format!(
-        "thread-{}-endorsement-reason",
-        facts.get_untracked().root_id
-    );
-    let shared_description = {
-        let reason_id = reason_id.clone();
-        Signal::derive(move || shared_block.get().map(|_| reason_id.clone()))
-    };
     let ctx = ThreadCommentCtx {
         markdown_body,
         on_reply,
@@ -889,7 +845,6 @@ pub fn DiscussionThread(
         removal,
         state: action_state,
         endorsements,
-        shared_description,
         read_only,
         reply_target_id,
     };
@@ -910,11 +865,6 @@ pub fn DiscussionThread(
                 </div>
                 {reply_draft.map(|draft| draft())}
             </div>
-            <p class="vk-discussion-shared-reason" id=reason_id hidden=move || shared_block.get().is_none()>{move || shared_block.get().map(|block| {
-                if block == EndorsementBlock::SignedOut {
-                    endorsements.and_then(|e| e.signed_out_reason.get()).unwrap_or_else(|| EndorsementKind::Comment.reason(block).to_string())
-                } else { EndorsementKind::Comment.reason(block).to_string() }
-            })}</p>
         </div>
     }
 }
@@ -925,7 +875,6 @@ fn comment_endorsement(
     id: String,
     surface: vink_ui::ActionSurface,
     endorsements: CommentEndorsements,
-    shared_description: Signal<Option<String>>,
 ) -> impl IntoView {
     let facts = {
         let id = id.clone();
@@ -940,7 +889,6 @@ fn comment_endorsement(
                     id=format!("endorse-comment-{id}")
                     surface
                     kind=EndorsementKind::Comment
-                    blocked_description=shared_description
                     facts=Signal::derive(move || facts.get().unwrap_or_default())
                     on_set=move |desired: bool| endorsements.on_set.run((set_id.clone(), desired))
                     on_recover=move |_: RecoveryIntent| endorsements.on_recover.run(recover_id.clone())
@@ -962,7 +910,6 @@ struct ThreadCommentCtx {
     removal: Option<RemoveConfirmation>,
     state: Signal<ActionState>,
     endorsements: Option<CommentEndorsements>,
-    shared_description: Signal<Option<String>>,
     read_only: Signal<bool>,
     reply_target_id: Signal<Option<String>>,
 }
@@ -983,7 +930,6 @@ fn discussion_comment(
         removal,
         state,
         endorsements,
-        shared_description,
         read_only,
         reply_target_id,
     } = ctx;
@@ -1051,7 +997,7 @@ fn discussion_comment(
                             }.into_any()
                         } else {
                             endorsements.map(|endorsements| {
-                                comment_endorsement(endorsement_id.clone(), surface, endorsements, shared_description)
+                                comment_endorsement(endorsement_id.clone(), surface, endorsements)
                             }).into_any()
                         }
                     }}
@@ -1152,7 +1098,7 @@ impl EndorsementKind {
         }
     }
 
-    /// Visible text, never hover-only; no login button is implied (no auth authority yet).
+    /// Description for a blocked action, or visible feedback after a refused write.
     pub const fn reason(self, block: EndorsementBlock) -> &'static str {
         match (self, block) {
             (Self::Work, EndorsementBlock::OwnContent) => {
@@ -1182,34 +1128,6 @@ pub struct EndorsementFacts {
     pub block: Option<EndorsementBlock>,
 }
 
-/// Only complete, uniform idle facts can share a branch reason. None is an unread
-/// public target, so it vetoes grouping rather than being mistaken for zero or no target.
-fn uniform_endorsement_block(
-    facts: impl IntoIterator<Item = Option<EndorsementFacts>>,
-) -> Option<EndorsementBlock> {
-    let mut count = 0;
-    let mut shared = None;
-    for facts in facts {
-        let facts = facts?;
-        if facts.phase != TogglePhase::Idle {
-            return None;
-        }
-        let block = facts.block?;
-        if !matches!(
-            block,
-            EndorsementBlock::SignedOut | EndorsementBlock::Unavailable
-        ) {
-            return None;
-        }
-        if shared.is_some_and(|previous| previous != block) {
-            return None;
-        }
-        shared = Some(block);
-        count += 1;
-    }
-    (count >= 2).then_some(shared).flatten()
-}
-
 /// The endorsement control for one target. A press emits the desired selection; the adapter
 /// owns `command_key`, `expected_order`, session fencing and late answers. “Thấm” keeps the
 /// decorative Pen Flight R2 in every phase (CHOICE-07 A); “Ưng” shows an outline heart until
@@ -1222,7 +1140,6 @@ pub fn EndorsementAction(
     #[prop(into)] id: String,
     kind: EndorsementKind,
     #[prop(into)] facts: Signal<EndorsementFacts>,
-    #[prop(optional, into)] blocked_description: Signal<Option<String>>,
     #[prop(into)] on_set: Callback<bool>,
     #[prop(into)] on_recover: Callback<RecoveryIntent>,
     #[prop(optional, into)] auth_available: Signal<bool>,
@@ -1247,6 +1164,26 @@ pub fn EndorsementAction(
             }
         })
     });
+    let auth_waiting = Signal::derive(move || {
+        auth_pending.get() && facts.get().block == Some(EndorsementBlock::SignedOut)
+    });
+    let reason_id = StoredValue::new(format!("{id}-blocked"));
+    let idle_reason = Signal::derive(move || {
+        let facts = facts.get();
+        if facts.phase == TogglePhase::Idle
+            && matches!(
+                facts.block,
+                Some(EndorsementBlock::OwnContent | EndorsementBlock::Unavailable)
+            )
+        {
+            blocked.get()
+        } else {
+            None
+        }
+    });
+    let blocked_description = Signal::derive(move || {
+        idle_reason.with(|reason| reason.as_ref().map(|_| reason_id.get_value()))
+    });
     let kind_id = match kind {
         EndorsementKind::Work => "work",
         EndorsementKind::Comment => "comment",
@@ -1257,6 +1194,7 @@ pub fn EndorsementAction(
                 surface
                 id
                 copy=kind.copy()
+                pressed_semantics=true
                 icon=kind.icon(false)
                 selected_icon=kind.icon(true)
                 value=Signal::derive(move || facts.get().value)
@@ -1267,9 +1205,12 @@ pub fn EndorsementAction(
                 on_set
                 on_recover
                 alternative_intent=auth_intent
-                quiet_blocked=Signal::derive(move || auth_pending.get() && facts.get().block == Some(EndorsementBlock::SignedOut))
+                quiet_blocked=auth_waiting
                 on_alternative=on_auth
             />
+            {move || idle_reason.get().map(|reason| view! {
+                <span hidden id=reason_id.get_value()>{reason}</span>
+            })}
         </span>
     }
 }
@@ -1773,70 +1714,39 @@ mod tests {
     }
 
     #[test]
-    fn shared_reason_requires_complete_uniform_idle_targets() {
-        let guest = EndorsementFacts {
-            block: Some(EndorsementBlock::SignedOut),
-            count: CountFact::Known(3),
-            ..Default::default()
+    fn endorsement_exposes_idle_blocks_as_descriptions_and_write_refusals_as_feedback() {
+        let render = |phase| {
+            Owner::new().with(|| {
+                view! {
+                    <EndorsementAction id="comment" kind=EndorsementKind::Comment
+                        facts=EndorsementFacts {
+                            block: Some(EndorsementBlock::Unavailable),
+                            count: CountFact::Unavailable,
+                            phase,
+                            ..Default::default()
+                        }
+                        on_set=|_: bool| {} on_recover=|_: RecoveryIntent| {} />
+                }
+                .to_html()
+            })
         };
-        assert_eq!(
-            uniform_endorsement_block([Some(guest), Some(guest)]),
-            guest.block
-        );
-        for other in [
-            None,
-            Some(EndorsementFacts {
-                block: Some(EndorsementBlock::Unavailable),
-                ..guest
-            }),
-            Some(EndorsementFacts {
-                phase: TogglePhase::Pending { desired: true },
-                ..guest
-            }),
-            Some(EndorsementFacts {
-                phase: TogglePhase::Uncertain { desired: false },
-                ..guest
-            }),
-            Some(EndorsementFacts {
-                phase: TogglePhase::Failed,
-                ..guest
-            }),
-            Some(EndorsementFacts {
-                block: Some(EndorsementBlock::OwnContent),
-                ..guest
-            }),
-            Some(EndorsementFacts {
-                block: None,
-                ..guest
-            }),
-        ] {
-            assert_eq!(
-                uniform_endorsement_block([Some(guest), other]),
-                None,
-                "{other:?}"
-            );
-        }
-        assert_eq!(uniform_endorsement_block([Some(guest)]), None);
-        assert_eq!(uniform_endorsement_block([]), None);
-        let html = Owner::new().with(|| {
-            view! {
-                <EndorsementAction id="shared" kind=EndorsementKind::Comment facts=guest
-                    blocked_description=Some("branch-reason".to_string())
-                    on_set=|_: bool| {} on_recover=|_: RecoveryIntent| {} />
-            }
-            .to_html()
-        });
+        let idle = render(TogglePhase::Idle);
         assert!(
-            html.contains("aria-describedby=\"shared-count branch-reason\""),
-            "{html}"
+            idle.contains("aria-describedby=\"comment-count comment-blocked\""),
+            "{idle}"
         );
         assert!(
-            html.contains("aria-disabled=\"true\"") && html.contains(">3<"),
-            "{html}"
+            idle.contains("hidden") && !idle.contains("data-active"),
+            "{idle}"
+        );
+        let failed = render(TogglePhase::Failed);
+        assert!(
+            failed.contains("aria-describedby=\"comment-count comment-note\""),
+            "{failed}"
         );
         assert!(
-            !html.contains("Cần đăng nhập"),
-            "the branch owns the visible note: {html}"
+            failed.contains("data-active") && failed.contains("data-note=\"disabled\""),
+            "{failed}"
         );
     }
 
@@ -1889,7 +1799,9 @@ mod tests {
             },
         );
         assert!(
-            work.contains("aria-label=\"Bỏ Thấm\"") && work.contains(">Thấm<"),
+            work.contains("aria-label=\"Thấm\"")
+                && work.contains("aria-pressed=\"true\"")
+                && work.contains(">Thấm<"),
             "{work}"
         );
         assert!(
@@ -1924,7 +1836,8 @@ mod tests {
             },
         );
         assert!(
-            liked.contains("aria-label=\"Bỏ Ưng\"")
+            liked.contains("aria-label=\"Ưng\"")
+                && liked.contains("aria-pressed=\"true\"")
                 && liked.contains("lượt Ưng")
                 && liked.contains("data-icon=\"heart\""),
             "filled heart once confirmed: {liked}"

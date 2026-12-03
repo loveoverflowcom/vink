@@ -1264,7 +1264,7 @@ async function toggles(page) {
   await page.open('composition.endorsement');
   const ids = await page.eval(`[...document.querySelectorAll('.vk-ui-toggle__control')].map((b) => [b.id, b.getAttribute('aria-label')])`);
   check(ids.length === 4 && new Set(ids.map((i) => i[0])).size === 4, `EndorsementAction: one control per target (${JSON.stringify(ids)})`);
-  check(ids[0][1] === 'Thấm' && ids[1][1] === 'Ưng' && ids[2][1] === 'Bỏ Ưng', 'EndorsementAction: work and comment copy (#359 Ưng), name follows the confirmed value');
+  check(ids[0][1] === 'Thấm' && ids[1][1] === 'Ưng' && ids[2][1] === 'Ưng', 'EndorsementAction: stable Thấm and Ưng names');
   for (const scenario of ['default', 'selected', 'pending', 'uncertain', 'own-content', 'unavailable', 'signed-out']) {
     await page.open('composition.endorsement', scenario);
     check(await page.eval(`(() => {
@@ -1276,11 +1276,12 @@ async function toggles(page) {
         const expectedGlyph = kind === 'work' ? 'pen-flight' : on ? 'heart' : 'heart-outline';
         const label = kind === 'work' ? 'Thấm' : 'Ưng';
         return (kind === 'work' || kind === 'comment') && glyph?.dataset.icon === expectedGlyph
-          && glyph.getAttribute('aria-hidden') === 'true' && b.getAttribute('aria-label') === (on ? 'Bỏ ' + label : label)
+          && glyph.getAttribute('aria-hidden') === 'true' && b.getAttribute('aria-label') === label
+          && b.getAttribute('aria-pressed') === (b.dataset.pressed === 'unknown' ? null : b.dataset.pressed)
           && glyph.getBoundingClientRect().width === 20 && glyph.getBoundingClientRect().height === 20
           && b.getBoundingClientRect().width >= 48 && b.getBoundingClientRect().height >= 48;
       });
-    })()`), `Work Pen Flight and comment hearts: 20px decorative glyphs, 48px targets and confirmed action names in ${scenario}`);
+    })()`), `Work Pen Flight and comment hearts: 20px decorative glyphs, 48px targets and confirmed pressed states in ${scenario}`);
   }
   await page.open('composition.endorsement', 'signed-out');
   const guest = await page.eval(`[...document.querySelectorAll('.vk-ui-toggle__control')].map((b) => [b.getAttribute('aria-disabled'), b.dataset.pressed])`);

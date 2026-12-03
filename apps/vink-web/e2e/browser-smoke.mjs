@@ -6571,7 +6571,7 @@ async function discussionReadingAndWrites(page) {
       && document.querySelector('${retrySelector}').getAttribute('aria-disabled') !== 'true'`,
       'initial read shows an actionable retry after the skeleton clears');
     await page.eval(`document.querySelector('${retrySelector}').scrollIntoView({block:'center', behavior:'instant'})`);
-    check(await page.eval(`document.querySelector('.vk-discussion-state-card[data-tone="adverse"]')?.textContent.includes('Chưa tải được nhận xét') && !document.querySelector('#feedback-region').textContent.includes('Chưa có nhận xét nào')`), 'initial error is distinct from empty state');
+    check(await page.eval(`document.querySelector('.vk-discussion-load-error[data-tone="adverse"]')?.textContent.includes('Không tải được nhận xét') && !document.querySelector('#feedback-region').textContent.includes('Chưa có nhận xét nào')`), 'initial error is distinct from empty state');
     check(await page.eval("!document.querySelector('#feedback-region #comments-mode, #feedback-region #root-composer-send')"),
       '#560 failed initial read makes no policy or send claim');
     const failedInitialReads = readCursors.length;
@@ -6582,12 +6582,12 @@ async function discussionReadingAndWrites(page) {
     await page.waitFor(`document.querySelector('#reply-to-${replyId}') && document.querySelector('#comments-mode')?.getAttribute('aria-busy') === 'false'`, 'initial retry completes with contract fixture projection');
     check(readCursors.length > failedInitialReads && !await page.eval(`!!document.querySelector('#discussion-load-retry')`), 'initial retry issues a new GET and replaces the error with loaded comments');
     // These projected IDs are absent from the real endorsement store. Its independent read
-    // replaces the inline recovery action with one shared reason, moving the adjacent reply.
-    const reasonId = `thread-${rootId}-endorsement-reason`;
+    // settles to a blocked reaction with an accessible description and no visible warning.
+    const reasonId = `endorse-comment-${replyId}-blocked`;
     await page.waitFor(`(() => {
       const reason = document.getElementById('${reasonId}');
       const endorse = document.getElementById('endorse-comment-${replyId}');
-      return reason?.checkVisibility() && reason.textContent === 'Tạm chưa thể Ưng.'
+      return reason?.hidden && reason.textContent === 'Tạm chưa thể Ưng.'
         && endorse?.getAttribute('aria-describedby')?.split(' ').includes('${reasonId}')
         && document.getElementById('reply-to-${replyId}')?.checkVisibility();
     })()`, 'the fixture reply is visible beside the confirmed unavailable endorsement');
@@ -6636,6 +6636,13 @@ async function discussionReadingAndWrites(page) {
     await page.send('Input.insertText', { text: 'đ' });
     check(await page.eval(`document.activeElement?.value === ${JSON.stringify(draft)}`) && replyRequests.length === 0,
       '#616 CDP composition commits Vietnamese in the native reply textarea without submitting');
+    check(await page.eval(`(() => {
+      const field = document.querySelector('${editorSelector}');
+      const rootLabel = document.querySelector('label[for="root-composer"]');
+      return field && rootLabel?.checkVisibility()
+        && !field.closest('.vk-feedback-composer').textContent.includes('Rời trang có thể mất nháp')
+        && !field.closest('.vk-feedback-composer').textContent.includes('Duyệt trước khi hiện công khai');
+    })()`), '#807 reply drafting stays quiet and the root composer keeps its visible label');
     await page.eval(`window.discussionReplyComposerNode = document.querySelector('${editorSelector}');
       window.discussionReplyComposerNode.setSelectionRange(1, 4, 'backward')`);
     check(await page.eval(`document.querySelector('#comment-${replyId}')?.dataset.replyTarget==='true' && document.querySelector('.vk-discussion-reply-target')?.dataset.target==='reply'`), 'targeted reply highlights inside the branch');

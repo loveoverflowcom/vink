@@ -91,6 +91,14 @@ fn reader_actions_keep_confirmed_values_and_counts_in_every_mutation_phase() {
                 control.contains(&format!("data-pressed=\"{pressed}\"")),
                 "{html}"
             );
+            if pressed == "unknown" {
+                assert!(!control.contains("aria-pressed"), "{html}");
+            } else {
+                assert!(
+                    control.contains(&format!("aria-pressed=\"{pressed}\"")),
+                    "{html}"
+                );
+            }
             assert_eq!(
                 control.contains("aria-disabled=\"true\""),
                 disabled,
@@ -154,9 +162,21 @@ fn reader_actions_explain_every_block_without_inventing_own_state_or_zero() {
                     block: Some(block),
                 },
             );
-            assert!(html.contains(kind.reason(block)), "visible reason: {html}");
             assert!(
-                html.contains("aria-describedby=\"target-count target-note\""),
+                html.contains(kind.reason(block)),
+                "accessible reason: {html}"
+            );
+            assert!(
+                html.contains(
+                    if matches!(
+                        block,
+                        EndorsementBlock::OwnContent | EndorsementBlock::Unavailable
+                    ) {
+                        "aria-describedby=\"target-count target-blocked\""
+                    } else {
+                        "aria-describedby=\"target-count target-note\""
+                    }
+                ),
                 "{html}"
             );
             assert!(

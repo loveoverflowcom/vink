@@ -594,12 +594,10 @@ pub fn Discussion(work_id: String, #[prop(optional)] read_only: bool) -> impl In
                                 <p role="status">"Nhận xét không còn khả dụng."</p>
                             }.into_any(),
                             Err(LoadError::Unavailable) => view! {
-                                <div class="vk-discussion-state-card" data-tone="adverse" role="region" aria-label="Lỗi tải nhận xét">
+                                <div class="vk-discussion-inline-error vk-discussion-load-error" data-tone="adverse"
+                                    role="region" aria-label="Lỗi tải nhận xét">
                                     <Icon name=IconName::Error size=IconSize::Small />
-                                    <div class="vk-discussion-state-card__body">
-                                        <strong>"Lỗi tải nhận xét"</strong>
-                                        <p role="status">"Chưa tải được nhận xét. Bạn vẫn có thể đọc tác phẩm."</p>
-                                    </div>
+                                    <p role="status">"Không tải được nhận xét."</p>
                                     // A same-URL fragment link only scrolls and never re-runs the resource.
                                     <DiscussionLoadRetry on_retry=move |_| {
                                         if !initial_loading.get_untracked() {
