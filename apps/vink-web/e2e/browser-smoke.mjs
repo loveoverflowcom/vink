@@ -7139,7 +7139,13 @@ async function discussionR5Geometry(page, width, scale, scenario) {
       ratio(getComputedStyle(rootEndorse).color, getComputedStyle(rootEndorse).backgroundColor),
       ratio(getComputedStyle(rootReply).color, getComputedStyle(rootReply).backgroundColor),
     ];
-    const reasons = [...pattern.querySelectorAll('.vk-discussion-shared-reason')].filter(e=>!e.hidden);
+    const quietBlocks = controls.length >= 2 && controls.every(control => {
+      const ids = control.getAttribute('aria-describedby')?.split(' ') ?? [];
+      const reason = document.getElementById(control.id + '-blocked');
+      return control.getAttribute('aria-disabled') === 'true'
+        && ids.includes(reason?.id) && reason.hidden
+        && ids.every(id => document.getElementById(id));
+    });
     const segmentOrderOk = rootEndorse && rootReply && !!(rootEndorse.compareDocumentPosition(rootReply) & Node.DOCUMENT_POSITION_FOLLOWING);
     const segmentCornersOk = rootEndorse && rootReply &&
       getComputedStyle(rootEndorse).borderTopRightRadius === '6px' &&
@@ -7160,9 +7166,8 @@ async function discussionR5Geometry(page, width, scale, scenario) {
       gap:parseFloat(getComputedStyle(group.querySelector('ul')).rowGap),
       contrast:Math.min(...ratios),
       segmentOrderOk, segmentCornersOk, headingStatic,
-      reasons:reasons.length, targetReasons:pattern.querySelectorAll('.vk-ui-action__note').length,
-      descriptions:controls.every(b=>(b.getAttribute('aria-describedby')||'').split(' ').filter(Boolean).every(id=>!!document.getElementById(id))),
-      shared:controls.length>=2 && controls.every(b=>(b.getAttribute('aria-describedby')||'').includes(reasons[0]?.id)),
+      quietBlocks, visibleReasons: [...pattern.querySelectorAll('.vk-endorsement .vk-ui-action__note')]
+        .filter(note => note.checkVisibility()).length,
       field:composer.querySelectorAll('textarea').length===1 && !!composer.querySelector('label[for]')
         && composer.querySelector('textarea').rows === 1 && !composer.querySelector('.vk-ui-field__help'),
       surface:getComputedStyle(composer).backgroundColor,
@@ -7190,7 +7195,7 @@ async function discussionR5Geometry(page, width, scale, scenario) {
   await discussionReplyLane(page, rootId, { replies: 3, pageControl: true, composer: true });
   check(close(geometry.fieldPadLeft, geometry.fieldPadRight) && geometry.fieldSendGap >= 0 && geometry.gap===16, `${scenario}: symmetrical field-plus-send inset, no overlap and 16px reply spacing`);
   check(geometry.headingStatic && geometry.segmentOrderOk && geometry.segmentCornersOk, `${scenario}: quiet heading, semantic oldest-first order and R4 root segmented Ưng|Trả lời 6px inner corners`);
-  check(geometry.reasons===1 && geometry.targetReasons===0 && geometry.descriptions && geometry.shared, `${scenario}: one uniform branch reason describes every separate target`);
+  check(geometry.quietBlocks && geometry.visibleReasons === 0, `${scenario}: each target has an accessible reason and no passive warning takes space`);
   check(geometry.field && geometry.surface==='rgba(0, 0, 0, 0)' && geometry.rootSeg48 && geometry.buttons,
     `${scenario}: compact native field without an extra card, 48px root segment and >=44px targets`);
   check(geometry.readerAvatar === 44 && geometry.avatars.length > 1 && geometry.avatars.every((avatar, i) =>
