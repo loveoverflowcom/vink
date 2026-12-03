@@ -368,42 +368,25 @@ fn AuthorWorkViewsMetric(views: AuthorWorkViews, historical: bool) -> impl IntoV
             }
             .into_any()
         }
-        AuthorWorkViews::NotStarted => view! {
-            <span
-                class="vk-author-work__count vk-author-work__views vk-author-work__views--off inline-flex flex-wrap items-center gap-y-vk-1 [column-gap:8px] [max-inline-size:100%]"
-                data-testid="author-work-views"
-                data-views-state="not_started"
-                title="Lượt xem: chưa bắt đầu thống kê"
-            >
-                <span class="vk-author-work__views-value inline-flex items-center [gap:6px] [max-inline-size:100%]">
+        state @ (AuthorWorkViews::NotStarted | AuthorWorkViews::Unavailable) => {
+            let (state, reason) = if state == AuthorWorkViews::NotStarted {
+                ("not_started", "Lượt xem: chưa bắt đầu thống kê")
+            } else {
+                ("unavailable", "Lượt xem: chưa tải được")
+            };
+            view! {
+                <span
+                    class="vk-author-work__count vk-author-work__views vk-author-work__views--off inline-flex items-center [gap:6px] [max-inline-size:100%]"
+                    data-testid="author-work-views"
+                    data-views-state=state
+                >
                     <Icon name=IconName::VisibilityOutline />
                     <span aria-hidden="true">"—"</span>
+                    <span class="vk-ui-visually-hidden">{reason}</span>
                 </span>
-                <span class="vk-author-work__views-reason">
-                    <span class="vk-ui-visually-hidden">"Lượt xem: "</span>
-                    "Chưa bắt đầu thống kê"
-                </span>
-            </span>
+            }
+            .into_any()
         }
-        .into_any(),
-        AuthorWorkViews::Unavailable => view! {
-            <span
-                class="vk-author-work__count vk-author-work__views vk-author-work__views--off inline-flex flex-wrap items-center gap-y-vk-1 [column-gap:8px] [max-inline-size:100%]"
-                data-testid="author-work-views"
-                data-views-state="unavailable"
-                title="Lượt xem: chưa tải được"
-            >
-                <span class="vk-author-work__views-value inline-flex items-center [gap:6px] [max-inline-size:100%]">
-                    <Icon name=IconName::VisibilityOutline />
-                    <span aria-hidden="true">"—"</span>
-                </span>
-                <span class="vk-author-work__views-reason">
-                    <span class="vk-ui-visually-hidden">"Lượt xem: "</span>
-                    "Chưa tải được"
-                </span>
-            </span>
-        }
-        .into_any(),
         AuthorWorkViews::NeverPublic => ().into_any(),
     }
 }
@@ -2206,19 +2189,31 @@ mod tests {
             "OQ-1=A keeps historical views without Thấm/Nhận xét: {private_historical}"
         );
 
-        let not_started = render(base(None, AuthorWorkViews::NotStarted));
-        assert!(
-            not_started.contains("data-views-state=\"not_started\"")
-                && not_started.contains("Chưa bắt đầu thống kê"),
-            "{not_started}"
-        );
-
-        let unavailable = render(base(None, AuthorWorkViews::Unavailable));
-        assert!(
-            unavailable.contains("data-views-state=\"unavailable\"")
-                && unavailable.contains("Chưa tải được"),
-            "{unavailable}"
-        );
+        for (views, state, reason) in [
+            (
+                AuthorWorkViews::NotStarted,
+                "not_started",
+                "Lượt xem: chưa bắt đầu thống kê",
+            ),
+            (
+                AuthorWorkViews::Unavailable,
+                "unavailable",
+                "Lượt xem: chưa tải được",
+            ),
+        ] {
+            let off = render(base(None, views));
+            assert!(
+                off.contains(&format!("data-views-state=\"{state}\"")),
+                "{off}"
+            );
+            assert!(off.contains("data-icon=\"visibility-outline\""), "{off}");
+            assert!(off.contains("aria-hidden=\"true\">—</span>"), "{off}");
+            assert!(
+                off.contains(&format!("class=\"vk-ui-visually-hidden\">{reason}</span>"))
+                    && !off.contains(&format!("title=\"{reason}\"")),
+                "{off}"
+            );
+        }
 
         let never_public = render(base(None, AuthorWorkViews::NeverPublic));
         assert!(

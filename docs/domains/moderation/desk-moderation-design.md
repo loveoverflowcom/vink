@@ -10,7 +10,7 @@ chưa được xem. DQ-05 và DQ-10 vẫn `OPEN`.
 - `desk` → `draft-results` → một `draft-row-{WorkId}`. Giữ nhan đề, thời gian, tối đa
   ba nhãn sự thật có icon và cụm số liệu **Thấm → Nhận xét → Lượt xem** (đã bỏ nút/link “Đọc”
   theo delta 25/11 `D-02`, #323/#514 — xem [LayoutSpec Lượt xem r3](../work-views/design.md)). Hành động
-  “Xem kiểm duyệt” (Text có icon `verified-user`) đứng cạnh liên kết mở bản thảo khi có
+  “Xem kiểm duyệt” (Text có icon `verified-user-outline` theo #810) đứng cạnh liên kết mở bản thảo khi có
   ngữ cảnh hoặc chưa xác nhận được ngữ cảnh. Tên truy cập bao gồm tên tác phẩm.
 - `desk-review` → tiêu đề “Kiểm duyệt” và nút Đóng → `desk-review-content` → tên/“Bản N · giờ”
   → một khối kết luận (trạng thái, lời nhắn, bản đang công khai, hồ sơ) → ô lý do khi đang soạn

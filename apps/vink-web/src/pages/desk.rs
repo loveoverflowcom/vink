@@ -190,8 +190,6 @@ fn DeskWorks(scope: String, session: crate::account::Session) -> AnyView {
     #[cfg(feature = "browser")]
     use crate::draft_list::paging::PAGE_SIZE;
     use crate::read_lifecycle::{Intent, ReadOwner};
-    let deletion = WorkDeletion::new(session, "desk-title");
-    let deleted = RwSignal::new(false);
     let open_review = desk_review::use_open_review();
     let review_pointer = RwSignal::new(None::<bool>);
     let query = RwSignal::new(String::new());
@@ -453,15 +451,6 @@ fn DeskWorks(scope: String, session: crate::account::Session) -> AnyView {
     }
     #[cfg(not(feature = "browser"))]
     let _ = (session, scope, reads, wake, recovery_focus);
-    let on_deleted = Callback::new(move |work: String| {
-        reads.update_value(ReadOwner::invalidate);
-        pages.update(|pages| pages.drafts.retain(|draft| draft.work_id != work));
-        loading.set(false);
-        appending.set(false);
-        deleted.set(true);
-        super::focus_recovery("desk-title");
-        read_list.run(Intent::Refresh);
-    });
     let refresh_disabled = Signal::derive(move || {
         (loading.get() && !appending.get()) || creation.get() == CreateState::Pending
     });
@@ -605,11 +594,9 @@ fn DeskWorks(scope: String, session: crate::account::Session) -> AnyView {
                     // The tools/input retain one owner through loading, empty, query and error.
                     <DraftListView pages show_tools sort loading appending ready page_error load_error restarted
                         filtered=Signal::derive(move || applied.with(|q| !crate::draft_list::search_key(q).is_empty()))
-                        first_use no_results creation can_create create create_format clear more refresh refresh_disabled open_review review_pointer deletion />
+                        first_use no_results creation can_create create create_format clear more refresh refresh_disabled open_review review_pointer />
                 </div>
             </section>
-            <p class="vk-ui-visually-hidden" role="status">{move || if deleted.get() { "Đã xóa tác phẩm." } else { "" }}</p>
-            <DeleteWorkDialog deletion on_deleted />
             <DeskReview session review_pointer />
         </Show>
     }.into_any()
@@ -813,7 +800,6 @@ fn DraftListView(
     refresh_disabled: Signal<bool>,
     open_review: Callback<ReviewTarget>,
     review_pointer: RwSignal<Option<bool>>,
-    deletion: WorkDeletion,
 ) -> AnyView {
     let invalid_page = move || page_error.with(|e| matches!(e, Some(ApiError::Invalid { .. })));
     let stale = move || {
@@ -904,7 +890,6 @@ fn DraftListView(
                             .unwrap_or_else(|| fallback.clone())));
                         let work = Signal::derive(move || row.with(|(summary, _)| summary.clone()));
                         let review_work_id = draft.work_id.clone();
-                        let delete_work_id = draft.work_id.clone();
                         view! {
                             <li id=format!("draft-row-{}", draft.work_id) class="vk-draft-row [min-inline-size:0]" data-testid="draft-row">
                                 <AuthorWorkRow work review_action=Box::new(move || view! {
@@ -912,20 +897,6 @@ fn DraftListView(
                                         <ReviewTrigger work_id=review_work_id.clone()
                                             title=Signal::derive(move || row.with(|(w, _)| w.title.clone())) open=open_review review_pointer />
                                     </Show>
-                                    <details class="m-vk-2 min-w-0">
-                                        <summary class="cursor-pointer wrap-anywhere"
-                                            aria-label=move || format!("Tùy chọn cho {}", row.with(|(w, _)| w.title.clone()))>
-                                            "Tùy chọn"
-                                        </summary>
-                                        <Button variant=ButtonVariant::DangerText
-                                            id=format!("desk-delete-work-{delete_work_id}") has_popup="dialog"
-                                            on_press={
-                                                let id = delete_work_id.clone();
-                                                move |_| deletion.show(id.clone(), row.with_untracked(|(w, _)| w.title.clone()), format!("desk-delete-work-{id}"))
-                                            }>
-                                            "Xóa tác phẩm"
-                                        </Button>
-                                    </details>
                                 }.into_any()) />
                             </li>
                         }

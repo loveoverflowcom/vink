@@ -199,7 +199,10 @@ Các giá trị màu và kiểu chữ dùng token Vink. Hai Select native và n�
 danh sách, dùng nền nhẹ và góc 20 px cho mỗi tác phẩm. Vùng tác phẩm có mô tả riêng tư để công nghệ
 hỗ trợ đọc. Lần đầu dùng cùng cặp control, canh giữa cùng minh họa.
 
-Nút kiểm duyệt riêng khỏi liên kết sửa bản thảo. [Hợp đồng ngữ cảnh](../domains/writing/author-feedback-implementation.md#ngữ-cảnh-kiểm-duyệt-614)
+Thẻ kết thúc ở nội dung và nút “Xem kiểm duyệt” khi có ngữ cảnh (#810). Nút đứng riêng khỏi
+liên kết sửa bản thảo và dùng khiên dấu kiểm nét viền. Lượt xem chưa bắt đầu thống kê hoặc chưa
+tải được chỉ hiện mắt và “—”, với lý do khác nhau cho trình đọc màn hình. Tác giả mở bản thảo
+để xóa trong Tùy chọn bài viết. [Hợp đồng ngữ cảnh](../domains/writing/author-feedback-implementation.md#ngữ-cảnh-kiểm-duyệt-614)
 chỉ ẩn trigger khi đã xác nhận không có ngữ cảnh. Liên kết trực tiếp và sheet theo §5.3.
 Kiểm ở 320/390/834/1440 px, Light/Dark, 100%/150% và stress 200%. Kiểm Tab, focus, bàn phím native,
 vượt ngang và giữ trạng thái khi Search Dock/sheet mở hoặc đóng.

@@ -117,7 +117,11 @@ trình duyệt; không có nguồn ngẫu nhiên thì nút khóa kèm lý do.
 
 ## Bằng chứng
 
-### Xóa tác phẩm (#692)
+### Xóa tác phẩm (#692, #810)
+
+Từ Bàn viết, mở tác phẩm rồi chọn **Tùy chọn bài viết → Xóa tác phẩm** trong Editor.
+Hộp thoại xác nhận giữ chữ đang viết khi hủy. Khi xác nhận xóa thành công, Editor quay
+về Bàn viết, tải lại danh sách và đưa focus về tiêu đề trang.
 
 Base `3538d9c1496192bb73c6191070da2baa908eef2d`. Chrome
 `cargo xtask verify web --scenario publication --scenario review` đạt ở
@@ -127,7 +131,7 @@ còn lần đọc SSR của người khác xác nhận nhận xét đã biến m
 giữ `no-store`, `noindex` và bỏ metadata của bản công khai.
 
 `cargo xtask verify web --scenario evaluator-message` kết nối Chrome, Identity,
-App, PostgreSQL 17.11, worker và relay trên scratch. Bàn viết và Editor mở cùng
+App, PostgreSQL 17.11, worker và relay trên scratch. Tại PR #757, Bàn viết và Editor mở cùng
 xác nhận, hủy giữ chữ chưa lưu, mất ACK đối soát từ biên nhận và tab cũ bị chặn ghi.
 Reader qua SSR/hydration, Back/Forward, URL cũ, ETag, Khám phá, hồ sơ, Đã lưu và đích
 Thông báo đọc lại quyền hiện hành. Kiểm khách, tác giả, người đọc khác và admin.

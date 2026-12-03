@@ -79,7 +79,7 @@ statement = "Chỉ lưu tổng theo tác phẩm, tổng theo ngày theo tác ph�
 id = "VIEW-12"
 title = "Hiển thị và giải thích số lượt"
 source_note = "UX-01..10 + D-01/D-02"
-statement = "Chưa có số hoặc đọc số lỗi hiển thị “—” kèm lý do, khác với “0” thật (theo mẫu của `VDR-AUTHOR-WORK-FEEDBACK`). Số định dạng đầy đủ kiểu Việt (`1.234`), icon mắt Material Symbols (`visibility`), đặt cuối trong **Thấm → Nhận xét → Lượt xem**, giao diện trung tính R4/Tailwind. Mô tả ngữ nghĩa không hiển thị gắn một lần với vùng danh sách nêu ý nghĩa mà không nêu công thức hay thông số đếm; không có màn, tooltip hay tab stop riêng; nhãn “Tính từ dd/mm/yyyy” theo `Asia/Ho_Chi_Minh`. Cập nhật khi tải lại/làm mới (không realtime, không polling, không biểu đồ/dashboard, không thông báo)."
+statement = "Chưa bắt đầu thống kê hoặc đọc số lỗi hiển thị icon mắt và “—”, với lý do riêng cho trình đọc màn hình. Hai trạng thái này khác với “0” thật (theo mẫu của `VDR-AUTHOR-WORK-FEEDBACK`). Số định dạng đầy đủ kiểu Việt (`1.234`), icon mắt Material Symbols (`visibility`), đặt cuối trong **Thấm → Nhận xét → Lượt xem**, giao diện trung tính R4/Tailwind. Mô tả ngữ nghĩa không hiển thị gắn một lần với vùng danh sách nêu ý nghĩa mà không nêu công thức hay thông số đếm; không có màn, tooltip hay tab stop riêng; nhãn “Tính từ dd/mm/yyyy” theo `Asia/Ho_Chi_Minh`. Cập nhật khi tải lại/làm mới (không realtime, không polling, không biểu đồ/dashboard, không thông báo)."
 
 [[implementation]]
 requirement_id = "VIEW-01"
@@ -149,8 +149,8 @@ limitations = "Ba loại dữ liệu; cửa sổ và receipt xóa sau 24 giờ (
 
 [[implementation]]
 requirement_id = "VIEW-12"
-implemented_scope = "Trạng thái dữ liệu: `persistence-api` (`views.state`, #342). UI + copy: `web` (#514); delta semantics #706"
-issue_ownership = "#342 (dữ liệu), #514 (hiển thị & UX-01..10)"
+implemented_scope = "Trạng thái dữ liệu: `persistence-api` (`views.state`, #342). UI + copy: `web` (#514); mô tả ngữ nghĩa vùng danh sách #706 và trạng thái gọn #810"
+issue_ownership = "#342 (dữ liệu), #514 (hiển thị & UX-01..10), #810 (trạng thái gọn)"
 limitations = "Mô tả ngữ nghĩa `UX-07` không nêu công thức hay thông số đếm; không có màn giải thích riêng."
 
 [[decision_reading]]
