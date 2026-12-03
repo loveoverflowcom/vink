@@ -65,6 +65,19 @@ class LaneSelection(unittest.TestCase):
             },
         )
 
+    def test_admin_verify_runs_on_web_lane(self):
+        self.assertEqual(
+            self.selected(plan(
+                "apps/vink-admin/src/lib.rs",
+                "verify unit admin",
+                "verify admin",
+            )),
+            {
+                "quick": [["verify", "unit", "admin"]],
+                "web": [["verify", "admin"]],
+            },
+        )
+
     def test_risky_or_missing_input_chooses_full(self):
         for value in (
             plan(".github/workflows/ci.yml", "verify static repo"),

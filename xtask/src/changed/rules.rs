@@ -22,7 +22,7 @@ impl Entry {
 /// Every lane CI runs, plus the explicit Web opt-ins. Used for unknown or repository-wide
 /// inputs; the merged Web command and the release performance pair are added separately.
 pub const BROAD: [&str; 8] = [
-    "verify staff-fixture",
+    "verify admin",
     "verify quick",
     "verify discussion",
     "verify expressions",
@@ -377,7 +377,7 @@ pub enum Role {
     Web,
     /// Hosts the release performance lab as well as the default Web scenarios.
     WebPerf,
-    StaffFixture,
+    Admin,
     Preview,
     Cmp,
     Postgres,
@@ -411,8 +411,8 @@ pub const XTASK_MODULES: &[(&str, &[Role])] = {
         ("plan", &[R::Unit]),
         ("process", &[R::Shared]),
         ("provision", &[R::Postgres]),
-        ("staff_fixture", &[R::StaffFixture]),
-        ("tailwind", &[R::Web, R::Preview, R::StaffFixture]),
+        ("admin", &[R::Admin]),
+        ("tailwind", &[R::Web, R::Preview, R::Admin]),
         ("tailwind_inputs.mjs", &[R::Web]),
         ("ui_navigation", &[R::Preview]),
         ("ui_preview", &[R::Preview, R::Cmp]),
@@ -449,9 +449,9 @@ pub fn discussion_sources() -> Vec<String> {
 }
 
 pub fn classify(sel: &mut Selection, g: &Graph, path: &str, includers: &[String]) {
-    if path.starts_with("xtask/fixtures/staff-web/") {
-        sel.owner(path, "Staff verification consumer");
-        sel.add("verify staff-fixture", "isolated Staff artifact", path);
+    if path.starts_with("apps/vink-admin/") || path.starts_with("xtask/fixtures/admin-host/") {
+        sel.owner(path, "Vink Admin");
+        sel.add("verify admin", "Vink Admin package", path);
         sel.add("verify static repo", "resolved WASM dependency guard", path);
         sel.scenario(
             Scenario::Publication,
@@ -626,12 +626,12 @@ fn tokens(sel: &mut Selection, path: &str) -> bool {
 fn stylesheet(sel: &mut Selection, g: &Graph, path: &str) -> bool {
     let mut hit = false;
     for sheet in &g.stylesheets {
-        if sheet.entry == crate::tailwind::STAFF_ENTRY {
+        if sheet.entry == crate::tailwind::ADMIN_ENTRY {
             if sheet.files.contains(path)
                 || path.starts_with(crate::tailwind::DIR) && path.contains("/package")
             {
                 hit = true;
-                sel.add("verify staff-fixture", "Staff Tailwind input", path);
+                sel.add("verify admin", "Staff Tailwind input", path);
                 sel.add("verify static repo", "Staff Tailwind source roots", path);
             }
             continue;
@@ -1254,8 +1254,8 @@ fn package_lanes(sel: &mut Selection, package: &Package, local: &str, path: &str
                 path,
             );
         }
-        U::StaffFixture => {
-            sel.add("verify staff-fixture", "Staff CSR package", path);
+        U::Admin => {
+            sel.add("verify admin", "Staff CSR package", path);
             sel.scenario(
                 Scenario::Publication,
                 "real Staff and Product sessions",
@@ -1357,8 +1357,8 @@ fn xtask_lanes(sel: &mut Selection, local: &str, path: &str) {
                 sel.scenario(Scenario::PerfBaseline, &why, path);
                 sel.scenario(Scenario::ReturnPosition, &why, path);
             }
-            Role::StaffFixture => {
-                sel.add("verify staff-fixture", &why, path);
+            Role::Admin => {
+                sel.add("verify admin", &why, path);
                 sel.scenario(Scenario::Publication, &why, path);
             }
             Role::Preview => sel.add("verify preview", &why, path),
@@ -1385,8 +1385,8 @@ fn boundary(sel: &mut Selection, consumer: &Package, path: &str, why: &str) {
             sel.identity_web(why, path);
         }
         Some(U::Notifications) | Some(U::Store) => sel.add("verify postgres", why, path),
-        Some(U::StaffFixture) => {
-            sel.add("verify staff-fixture", why, path);
+        Some(U::Admin) => {
+            sel.add("verify admin", why, path);
             sel.scenario(Scenario::Publication, why, path);
         }
         Some(U::Preview) => sel.add("verify preview", why, path),

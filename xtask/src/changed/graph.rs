@@ -82,7 +82,7 @@ impl Graph {
         let stylesheets = [
             crate::tailwind::WEB_ENTRY,
             crate::tailwind::PREVIEW_ENTRY,
-            crate::tailwind::STAFF_ENTRY,
+            crate::tailwind::ADMIN_ENTRY,
         ]
         .into_iter()
         .map(|entry| stylesheet(root, entry))

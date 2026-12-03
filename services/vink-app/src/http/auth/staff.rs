@@ -12,10 +12,15 @@
 //! Staff cookies are refused as a whole, never resolved by trying another method. Every request
 //! that carries `Origin` must carry the Staff origin, and unsafe methods must carry it.
 //!
-//! Sign-in reuses the existing account flows (password, email code) with the `staff` purpose;
-//! it never registers or provisions an account or principal, and no Product session is ever
-//! exchanged for a Staff one. New Staff sessions also need `VINK_STAFF_SIGN_IN` (production
-//! default `disabled`, pending #747 Q14); logout and verification never depend on it.
+//! Sign-in (#747 Q14) needs two factors of an existing account: the password
+//! (`POST /staff/auth/login`), then the code Identity mails to the account's verified address
+//! (`POST /staff/auth/sign-in/complete`). It never registers or provisions an account or
+//! principal, and no Product session is ever exchanged for a Staff one. Identity issues Staff
+//! sessions for eight hours. New Staff sessions also need `VINK_STAFF_SIGN_IN` (production
+//! default `disabled` until the Q14 gates are verified); logout and verification never depend on it.
+//!
+//! Sensitive operations ([`SensitiveOperation`]) additionally need a recent sign-in
+//! ([`REAUTHENTICATION_WINDOW`]); signing in again issues a fresh Staff session.
 
 use std::sync::Arc;
 
@@ -25,8 +30,9 @@ use axum::middleware::{self, Next};
 
 use super::*;
 use crate::domain::moderation::authority::AdminSeat;
+use crate::identity::client::StaffFirstFactor;
 use crate::identity::{
-    STAFF_SESSION_COOKIE, SessionPurpose, StaffCredential, StaffPresented,
+    STAFF_SESSION_COOKIE, SessionPurpose, StaffCredential, StaffPresented, StaffSessionFacts,
     presented_staff_credential,
 };
 use crate::persistence::moderation as moderation_store;
@@ -36,11 +42,6 @@ pub const STAFF_CHALLENGE_COOKIE: &str = "__Host-vink_staff_sign_in";
 
 // Staff sign-in has its own per-network windows, tighter than Product's, so neither surface can
 // exhaust the other's budget.
-const STAFF_CHALLENGE: RateLimit = RateLimit {
-    bucket: "staff.sign_in.challenge",
-    limit: 5,
-    ..SIGN_IN_CHALLENGE
-};
 const STAFF_COMPLETE: RateLimit = RateLimit {
     bucket: "staff.sign_in.complete",
     limit: 15,
@@ -84,10 +85,42 @@ impl std::fmt::Debug for StaffEntrance {
     }
 }
 
+/// How recent a sign-in must be for a [`SensitiveOperation`] (#747 Q14, chosen by the owner on
+/// 02/12/2026: five minutes after the last two-factor sign-in, whether first or repeated).
+pub const REAUTHENTICATION_WINDOW: time::Duration = time::Duration::minutes(5);
+
+/// Whether a session signed in at `authenticated_at` is inside the window at `now` (inclusive).
+fn recently_authenticated(authenticated_at: OffsetDateTime, now: OffsetDateTime) -> bool {
+    now <= authenticated_at + REAUTHENTICATION_WINDOW
+}
+
+/// Staff operations that need a recent sign-in (#747 Q14, owner decision 02/12/2026): changes to
+/// moderation grants and groups, resuming automated moderation and concluding an appeal. Pausing
+/// automation (MOD-14 emergency stop), claim/release/takeover and ordinary review do not. Admin
+/// seat changes join this list when they get an HTTP route; revoking the last seat will need a
+/// reauthentication bound to that operation alone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SensitiveOperation {
+    GrantChange,
+    GroupChange,
+    AutomationResume,
+    AppealConclusion,
+}
+
+impl SensitiveOperation {
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::GrantChange => "grant_change",
+            Self::GroupChange => "group_change",
+            Self::AutomationResume => "automation_resume",
+            Self::AppealConclusion => "appeal_conclusion",
+        }
+    }
+}
+
 pub(in super::super) fn routes() -> Router<AppState> {
     Router::new()
         .route("/auth/login", post(login))
-        .route("/auth/sign-in/challenges", post(start_sign_in))
         .route("/auth/sign-in/complete", post(complete_sign_in))
         .route("/auth/session", get(session).delete(sign_out))
         .layer(DefaultBodyLimit::max(AUTH_BODY_LIMIT))
@@ -154,6 +187,34 @@ enum Admission {
 pub struct StaffAdmin {
     pub principal: PrincipalId,
     pub seat: AdminSeat,
+    /// When this Staff session's two factors were checked (Identity's issuance time).
+    pub authenticated_at: OffsetDateTime,
+    pub expires_at: OffsetDateTime,
+}
+
+impl StaffAdmin {
+    /// The end of the reauthentication window of this session.
+    pub fn recent_until(&self) -> OffsetDateTime {
+        self.authenticated_at + REAUTHENTICATION_WINDOW
+    }
+
+    /// Admits `operation` only within [`REAUTHENTICATION_WINDOW`] of the session's sign-in.
+    /// Authority is still rechecked by the command at its commit.
+    pub fn require_recent_authentication(
+        &self,
+        operation: SensitiveOperation,
+        now: OffsetDateTime,
+    ) -> Result<(), ApiError> {
+        if recently_authenticated(self.authenticated_at, now) {
+            return Ok(());
+        }
+        tracing::info!(
+            principal = %self.principal,
+            operation = operation.label(),
+            "staff operation refused: reauthentication required"
+        );
+        Err(ApiError::ReauthenticationRequired)
+    }
 }
 
 impl FromRequestParts<AppState> for StaffAdmin {
@@ -193,14 +254,19 @@ async fn admission(state: &AppState, parts: &Parts) -> Result<Admission, ApiErro
         StaffPresented::Cookie(credential) => credential,
     };
     match state.identity.verify_staff(credential).await {
-        StaffCredential::Subject(subject) => admit_subject(state, subject).await,
+        StaffCredential::Subject(facts) => admit_subject(state, facts).await,
         StaffCredential::Rejected => Ok(Admission::Anonymous),
         StaffCredential::Unavailable => Err(ApiError::DependencyUnavailable),
     }
 }
 
 /// The App's decision for an authenticated Staff subject: bound, active, and seated now.
-async fn admit_subject(state: &AppState, subject: SubjectKey) -> Result<Admission, ApiError> {
+async fn admit_subject(state: &AppState, facts: StaffSessionFacts) -> Result<Admission, ApiError> {
+    let StaffSessionFacts {
+        subject,
+        authenticated_at,
+        expires_at,
+    } = facts;
     let lookup = state.directory.lookup(&subject).await;
     let principal = match bind(subject, lookup) {
         Resolution::Principal(principal) => principal,
@@ -217,7 +283,12 @@ async fn admit_subject(state: &AppState, subject: SubjectKey) -> Result<Admissio
         .await
         .map_err(|_| ApiError::DependencyUnavailable)?;
     match moderation_store::admin_seat_now(&mut conn, principal, OffsetDateTime::now_utc()).await {
-        Ok(Ok(seat)) => Ok(Admission::Admin(StaffAdmin { principal, seat })),
+        Ok(Ok(seat)) => Ok(Admission::Admin(StaffAdmin {
+            principal,
+            seat,
+            authenticated_at,
+            expires_at,
+        })),
         Ok(Err(_)) => Ok(Admission::Ineligible),
         Err(_) => Err(ApiError::DependencyUnavailable),
     }
@@ -230,6 +301,20 @@ pub struct StaffSession {
     pub state: StaffSessionKind,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub staff: Option<StaffAccount>,
+    /// `active` only: when the session signed in, until when a sensitive operation is admitted
+    /// without signing in again, and its absolute expiry. Display only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session: Option<StaffSessionTimes>,
+}
+
+#[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct StaffSessionTimes {
+    #[serde(with = "time::serde::rfc3339")]
+    pub authenticated_at: OffsetDateTime,
+    #[serde(with = "time::serde::rfc3339")]
+    pub recent_until: OffsetDateTime,
+    #[serde(with = "time::serde::rfc3339")]
+    pub expires_at: OffsetDateTime,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -258,6 +343,11 @@ async fn projection(state: &AppState, admin: StaffAdmin) -> Result<StaffSession,
             principal_id: admin.principal.to_string(),
             display_name,
         }),
+        session: Some(StaffSessionTimes {
+            authenticated_at: admin.authenticated_at,
+            recent_until: admin.recent_until(),
+            expires_at: admin.expires_at,
+        }),
     })
 }
 
@@ -271,10 +361,12 @@ async fn session(
         Admission::Anonymous => StaffSession {
             state: StaffSessionKind::Anonymous,
             staff: None,
+            session: None,
         },
         Admission::Ineligible => StaffSession {
             state: StaffSessionKind::Ineligible,
             staff: None,
+            session: None,
         },
     }))
 }
@@ -307,27 +399,25 @@ fn clear_staff(name: &str) -> HeaderValue {
     cookie(name, "", "Strict", 0).expect("static cookie")
 }
 
-/// `POST /staff/auth/login`: username + password, Staff purpose.
+/// `POST /staff/auth/login`: the first factor (#747 Q14). A verified password makes Identity
+/// mail a code to the account's verified address; the handle goes into the Staff host's
+/// challenge cookie and the answer is `202` with its expiry. No session yet.
 async fn login(
     State(state): State<AppState>,
     request: axum::extract::Request,
 ) -> Result<Response, ApiError> {
     let client = staff_client(&state)?;
     let (parts, body) = request.into_parts();
-    let previous = previous_credential(&parts)?;
+    previous_credential(&parts)?;
     admit(&state, &parts, &STAFF_LOGIN).await?;
     let request: LoginRequest = json(parts, body).await?;
-    let session = match client
-        .login_password_for(
-            request.username.trim(),
-            &request.password,
-            SessionPurpose::Staff,
-        )
+    let challenge = match client
+        .start_staff_sign_in(request.username.trim(), &request.password)
         .await
     {
-        Ok(PasswordLoginOutcome::Authenticated(session)) => session,
-        Ok(PasswordLoginOutcome::InvalidCredentials) => return Err(ApiError::InvalidCredentials),
-        Ok(PasswordLoginOutcome::AccountDisabled) => return Err(ApiError::AccountDisabled),
+        Ok(StaffFirstFactor::SecondFactor(challenge)) => challenge,
+        Ok(StaffFirstFactor::InvalidCredentials) => return Err(ApiError::InvalidCredentials),
+        Ok(StaffFirstFactor::AccountDisabled) => return Err(ApiError::AccountDisabled),
         Err(PasswordLoginError::InvalidUsername | PasswordLoginError::InvalidPassword) => {
             return Err(ApiError::InvalidCredentials);
         }
@@ -337,35 +427,6 @@ async fn login(
             });
         }
         Err(PasswordLoginError::Call(error)) => return Err(unavailable(error)),
-    };
-    establish(&state, client, session, previous, false).await
-}
-
-/// `POST /staff/auth/sign-in/challenges`: Identity mails a code (same operation as Product);
-/// the handle goes into the Staff host's own challenge cookie.
-async fn start_sign_in(
-    State(state): State<AppState>,
-    request: axum::extract::Request,
-) -> Result<Response, ApiError> {
-    let client = staff_client(&state)?;
-    let (parts, body) = request.into_parts();
-    previous_credential(&parts)?;
-    admit(&state, &parts, &STAFF_CHALLENGE).await?;
-    let request: StartSignInRequest = json(parts, body).await?;
-    let challenge = match client.start_sign_in(request.email.trim()).await {
-        Ok(challenge) => challenge,
-        Err(StartError::InvalidEmail) => {
-            return Err(ApiError::Validation {
-                field: "email",
-                message: "email must be a mailbox address".into(),
-            });
-        }
-        Err(StartError::RateLimited) => {
-            return Err(ApiError::RateLimited {
-                retry_after_seconds: None,
-            });
-        }
-        Err(StartError::Call(error)) => return Err(unavailable(error)),
     };
     let set = cookie(
         STAFF_CHALLENGE_COOKIE,
@@ -384,8 +445,8 @@ async fn start_sign_in(
         .into_response())
 }
 
-/// `POST /staff/auth/sign-in/complete`: the code for the Staff challenge, Staff purpose. An
-/// address without an account gets no account and no session.
+/// `POST /staff/auth/sign-in/complete`: the second factor, the code for the challenge of the
+/// password step. Only then does Identity issue the Staff session (both factors confirmed).
 async fn complete_sign_in(
     State(state): State<AppState>,
     request: axum::extract::Request,
@@ -417,10 +478,7 @@ async fn complete_sign_in(
     let Some(handle) = handle else {
         return Ok(cleared(ApiError::ChallengeClosed));
     };
-    let session = match client
-        .complete_sign_in_for(&handle, &code, SessionPurpose::Staff)
-        .await
-    {
+    let session = match client.complete_staff_sign_in(&handle, &code).await {
         Ok(SignIn::Authenticated(session)) => session,
         Ok(SignIn::Refused(ChallengeRefusal::InvalidCode)) => return Err(ApiError::CodeRejected),
         Ok(SignIn::Refused(ChallengeRefusal::ChallengeClosed)) => {
@@ -429,12 +487,9 @@ async fn complete_sign_in(
         Ok(SignIn::Refused(ChallengeRefusal::AccountDisabled)) => {
             return Ok(cleared(ApiError::AccountDisabled));
         }
-        Ok(SignIn::Refused(ChallengeRefusal::NoAccount)) => {
-            return Ok(cleared(ApiError::StaffIneligible));
-        }
         Err(error) => return Err(unavailable(error)),
     };
-    establish(&state, client, session, previous, true).await
+    establish(&state, client, session, previous).await
 }
 
 /// Delivers a fresh Staff session only to an account that may administer now; otherwise the
@@ -445,7 +500,6 @@ async fn establish(
     client: &IdentityClient,
     session: IssuedSession,
     previous: Option<String>,
-    clear_challenge: bool,
 ) -> Result<Response, ApiError> {
     let revoke = || async {
         if client
@@ -462,14 +516,18 @@ async fn establish(
     };
     let refused = |error: ApiError| {
         let mut response = error.into_response();
-        if clear_challenge {
-            response
-                .headers_mut()
-                .append(header::SET_COOKIE, clear_staff(STAFF_CHALLENGE_COOKIE));
-        }
+        response
+            .headers_mut()
+            .append(header::SET_COOKIE, clear_staff(STAFF_CHALLENGE_COOKIE));
         response
     };
-    let admin = match admit_subject(state, subject).await {
+    // Identity just issued it: its own issuance time and expiry, verified on the next request.
+    let facts = StaffSessionFacts {
+        subject,
+        authenticated_at: OffsetDateTime::now_utc(),
+        expires_at: session.expires_at,
+    };
+    let admin = match admit_subject(state, facts).await {
         Ok(Admission::Admin(admin)) => admin,
         Ok(Admission::Ineligible | Admission::Anonymous) => {
             revoke().await;
@@ -496,9 +554,7 @@ async fn establish(
     let mut response = Json(projection).into_response();
     let headers = response.headers_mut();
     headers.append(header::SET_COOKIE, set);
-    if clear_challenge {
-        headers.append(header::SET_COOKIE, clear_staff(STAFF_CHALLENGE_COOKIE));
-    }
+    headers.append(header::SET_COOKIE, clear_staff(STAFF_CHALLENGE_COOKIE));
     if let Some(previous) = previous.filter(|previous| *previous != session.credential)
         && client
             .revoke_for(&previous, SessionPurpose::Staff)
@@ -563,6 +619,7 @@ mod tests {
                 StaffSession {
                     state: StaffSessionKind::Anonymous,
                     staff: None,
+                    session: None,
                 },
             ),
             (
@@ -570,6 +627,7 @@ mod tests {
                 StaffSession {
                     state: StaffSessionKind::Ineligible,
                     staff: None,
+                    session: None,
                 },
             ),
             (
@@ -579,6 +637,11 @@ mod tests {
                     staff: Some(StaffAccount {
                         principal_id: "22222222-2222-4222-8222-222222222222".into(),
                         display_name: "Quản trị viên mẫu".into(),
+                    }),
+                    session: Some(StaffSessionTimes {
+                        authenticated_at: time::macros::datetime!(2026-12-02 09:00:00 UTC),
+                        recent_until: time::macros::datetime!(2026-12-02 09:05:00 UTC),
+                        expires_at: time::macros::datetime!(2026-12-02 17:00:00 UTC),
                     }),
                 },
             ),
@@ -593,17 +656,52 @@ mod tests {
                 value
             );
         }
-        let error = ApiError::StaffIneligible;
-        assert_eq!(error.status(), StatusCode::FORBIDDEN);
+        for (error, name) in [
+            (ApiError::StaffIneligible, "error.staff_ineligible.json"),
+            (
+                ApiError::ReauthenticationRequired,
+                "error.reauthentication_required.json",
+            ),
+        ] {
+            assert_eq!(error.status(), StatusCode::FORBIDDEN);
+            assert_eq!(
+                serde_json::to_value(error.envelope()).unwrap(),
+                fixture(name)
+            );
+        }
+        // #747 Q14: the password step answers only the code's expiry (the handle is a cookie).
         assert_eq!(
-            serde_json::to_value(error.envelope()).unwrap(),
-            fixture("error.staff_ineligible.json")
+            serde_json::to_value(ChallengeSent {
+                expires_at: time::macros::datetime!(2026-12-02 09:10:00 UTC),
+            })
+            .unwrap(),
+            fixture("staff.login.second_factor.json")
         );
         // Staff sign-in takes the Product request bodies, which reject any extra claim.
         let _: LoginRequest = serde_json::from_value(fixture("auth.login.request.json")).unwrap();
         let mut raw = fixture("auth.login.request.json");
         raw["purpose"] = "staff".into();
         assert!(serde_json::from_value::<LoginRequest>(raw).is_err());
+    }
+
+    /// #747 Q14: five minutes after the two-factor sign-in, sensitive operations need a new
+    /// sign-in; the boundary instant itself is still inside the window.
+    #[test]
+    fn sensitive_operations_need_a_sign_in_within_five_minutes() {
+        use time::macros::datetime;
+        let signed_in = datetime!(2026-12-02 09:00:00 UTC);
+        for (now, admitted) in [
+            (datetime!(2026-12-02 09:00:00 UTC), true),
+            (datetime!(2026-12-02 09:05:00 UTC), true),
+            (datetime!(2026-12-02 09:05:01 UTC), false),
+            (datetime!(2026-12-02 16:59:59 UTC), false),
+        ] {
+            assert_eq!(recently_authenticated(signed_in, now), admitted, "{now}");
+        }
+        assert_eq!(
+            ApiError::ReauthenticationRequired.envelope().error.code,
+            "reauthentication_required"
+        );
     }
 
     #[test]

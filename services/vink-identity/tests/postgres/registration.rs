@@ -30,6 +30,7 @@ const CALLER: u32 = 501;
 
 pub(super) struct Rig {
     pub(super) store: AccountStore,
+    pub(super) pool: PgPool,
     http: Router,
     worker: Worker,
     outbox: PathBuf,
@@ -72,6 +73,7 @@ impl Rig {
         );
         Self {
             store,
+            pool: pool.clone(),
             http,
             worker,
             outbox,

@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use tower_http::set_header::SetResponseHeaderLayer;
 
-use super::auth::staff::StaffAdmin;
+use super::auth::staff::{SensitiveOperation, StaffAdmin};
 use super::{Actor, ApiError, AppState};
 use crate::domain::document::DocumentData;
 use crate::domain::ids::{AppealId, RevisionId, WorkId};
@@ -211,12 +211,16 @@ async fn detail(
 }
 async fn conclude(
     State(state): State<AppState>,
-    StaffAdmin {
+    admin @ StaffAdmin {
         principal: actor, ..
     }: StaffAdmin,
     Path(raw): Path<String>,
     request: Result<Json<ConcludeRequest>, JsonRejection>,
 ) -> Result<Json<AppealDto>, ApiError> {
+    admin.require_recent_authentication(
+        SensitiveOperation::AppealConclusion,
+        time::OffsetDateTime::now_utc(),
+    )?;
     let request = body(request)?;
     let verdict = match request.verdict.as_str() {
         "uphold" => AppealVerdict::Uphold,

@@ -453,11 +453,17 @@ fn auth_web(
         .env(
             "VINK_IDENTITY_AUTHORITY",
             match phase {
+                // Vink Admin's two factors (#747 Q14) need both native methods, as in
+                // production: every phase that opens a Staff session runs `native`.
                 IdentityPhase::PasswordAuth
                 | IdentityPhase::AccountDeletion
                 | IdentityPhase::AuthorSearch
                 | IdentityPhase::Reputation
-                | IdentityPhase::Standalone => "native",
+                | IdentityPhase::Standalone
+                | IdentityPhase::Review { .. }
+                | IdentityPhase::PublicationAuthor
+                | IdentityPhase::Collections
+                | IdentityPhase::EvaluatorMessage => "native",
                 _ => "email-code",
             },
         )
@@ -771,14 +777,11 @@ fn auth_web(
             )
         }
         IdentityPhase::PublicationAuthor => {
-            let port = fixture_port.ok_or("missing Staff fixture port")?;
+            let port = fixture_port.ok_or("missing Vink Admin host port")?;
             let mut host = Command::new("node");
             crate::env::clear_capabilities(&mut host);
             host.current_dir(root)
-                .args([
-                    "xtask/fixtures/staff-web/serve.mjs",
-                    crate::staff_fixture::SITE,
-                ])
+                .args(["xtask/fixtures/admin-host/serve.mjs", crate::admin::SITE])
                 .arg(port.to_string())
                 .arg(app.port.to_string());
             let mut host = Guard(Some(host.spawn().map_err(|e| e.to_string())?));
@@ -790,6 +793,8 @@ fn auth_web(
                 "VINK_E2E_APP_BIN".into(),
                 app.binary(root, "vink-app").display().to_string(),
             ));
+            // Scratch only: lets the scenario age a Staff session past the reauth window.
+            envs.push(("VINK_STAFF_IDENTITY_SCRATCH".into(), admin_identity.clone()));
             smoke_with_env(
                 root,
                 &["--phase", "publication-author", "--outbox", &outbox],

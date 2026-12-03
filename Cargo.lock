@@ -3404,6 +3404,22 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
+name = "vink-admin"
+version = "0.1.0"
+dependencies = [
+ "gloo-net 0.7.0",
+ "leptos",
+ "leptos_router",
+ "serde",
+ "serde_json",
+ "vink-patterns",
+ "vink-ui",
+ "vink-web-auth",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
 name = "vink-app"
 version = "0.1.0"
 dependencies = [
@@ -3520,19 +3536,6 @@ dependencies = [
  "vink-intl",
  "vink-ui",
  "wasm-bindgen",
-]
-
-[[package]]
-name = "vink-staff-fixture"
-version = "0.1.0"
-dependencies = [
- "gloo-net 0.7.0",
- "leptos",
- "serde",
- "serde_json",
- "vink-web-auth",
- "wasm-bindgen",
- "web-sys",
 ]
 
 [[package]]

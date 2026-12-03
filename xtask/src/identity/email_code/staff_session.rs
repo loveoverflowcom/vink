@@ -3,7 +3,9 @@
 //! production without `VINK_STAFF_SIGN_IN`, one account holding a Product and a Staff session at
 //! once, cross-use refused both ways, independent logout, admin seat removal and re-add,
 //! a grant-only Moderator, App suspension, an Identity outage and restart, the operator's
-//! `sessions revoke staff`, and Identity account disable.
+//! `sessions revoke staff`, and Identity account disable. #747 Q14: Staff sign-in needs the
+//! password and then the mailed code, Staff sessions last eight hours, and sensitive commands
+//! need a sign-in within five minutes.
 //!
 //! Like the email-code step this is process/socket/database evidence, not a browser: cookies are
 //! sent by this client exactly as the App set them, and the two origins are only names compared
@@ -57,9 +59,9 @@ impl Run<'_> {
         let start = exchange(
             port,
             "POST",
-            "/api/v1/staff/auth/sign-in/challenges",
+            "/api/v1/staff/auth/login",
             &[("Origin", STAFF_ORIGIN)],
-            Some(r#"{"email":"quan.tri@vi-du.vn"}"#),
+            Some(r#"{"username":"quan_tri_744","password":"mat-khau-thu-744"}"#),
         );
         self.stop(locked)?;
         read?.expect(
@@ -107,7 +109,7 @@ impl Run<'_> {
             }
         }
         println!(
-            "==> staff session: closed by default, production lock, two sessions per account, cross-use refused, independent logout, seat/suspension/outage/revoke/disable follow current state"
+            "==> staff session: closed by default, production lock, two factors, 8 h Staff lifetime, 5 min reauthentication, two sessions per account, cross-use refused, independent logout, seat/suspension/outage/revoke/disable follow current state"
         );
         Ok(())
     }
@@ -152,16 +154,26 @@ impl Flow<'_> {
         self.staff_call("GET", AUTOMATION, &[("Cookie", &staff.cookie())], None)
     }
 
-    /// Email-code sign-in at the Staff entrance; the reply and, when delivered, the session.
-    fn staff_sign_in(&mut self, email: &str) -> Result<(Reply, Option<Staff>), String> {
+    /// #747 Q14 two-factor sign-in at the Staff entrance: the password, then the code mailed
+    /// for it. A refused first step is returned as is; otherwise the second step's reply and,
+    /// when delivered, the session.
+    fn staff_login(&mut self, username: &str) -> Result<(Reply, Option<Staff>), String> {
         self.next_client();
         let reply = self.staff_call(
             "POST",
-            "/api/v1/staff/auth/sign-in/challenges",
+            "/api/v1/staff/auth/login",
             &[],
-            Some(&format!(r#"{{"email":"{email}"}}"#)),
+            Some(&format!(
+                r#"{{"username":"{username}","password":"{PASSWORD}"}}"#
+            )),
         )?;
-        reply.expect("staff challenge", 202, "expires_at")?;
+        if reply.status != 202 {
+            return Ok((reply, None));
+        }
+        reply.expect("staff first factor", 202, "expires_at")?;
+        if reply.cookie(STAFF_COOKIE).is_some_and(|v| !v.is_empty()) {
+            return Err("a password alone delivered a staff session".into());
+        }
         if !reply.head.contains(&format!("{STAFF_CHALLENGE}="))
             || !reply.head.contains("SameSite=Strict")
         {
@@ -179,20 +191,6 @@ impl Flow<'_> {
             "/api/v1/staff/auth/sign-in/complete",
             &[("Cookie", &challenge)],
             Some(&format!(r#"{{"code":"{code}"}}"#)),
-        )?;
-        self.staff_session_of(reply)
-    }
-
-    /// Username + password at the Staff entrance.
-    fn staff_login(&mut self, username: &str) -> Result<(Reply, Option<Staff>), String> {
-        self.next_client();
-        let reply = self.staff_call(
-            "POST",
-            "/api/v1/staff/auth/login",
-            &[],
-            Some(&format!(
-                r#"{{"username":"{username}","password":"{PASSWORD}"}}"#
-            )),
         )?;
         self.staff_session_of(reply)
     }
@@ -325,9 +323,21 @@ impl Flow<'_> {
         let app_cli = |args: &[&str]| operator(run, "vink-app", &app_db, args);
 
         // 1. No account, no seat: authenticated or not, nothing is delivered or provisioned.
+        // One factor (mailbox control) has no Staff route any more.
         let accounts = sql(&s.admin_identity, "SELECT count(*) FROM accounts")?;
-        let (reply, staff) = self.staff_sign_in("chua.co.tai.khoan@vi-du.vn")?;
-        reply.expect("staff sign-in without an account", 403, "staff_ineligible")?;
+        self.staff_call(
+            "POST",
+            "/api/v1/staff/auth/sign-in/challenges",
+            &[],
+            Some(r#"{"email":"chua.co.tai.khoan@vi-du.vn"}"#),
+        )?
+        .expect("email-only Staff sign-in is retired", 404, "not_found")?;
+        let (reply, staff) = self.staff_login("chua_co_tai_khoan")?;
+        reply.expect(
+            "staff sign-in without an account",
+            401,
+            "invalid_credentials",
+        )?;
         if staff.is_some() || sql(&s.admin_identity, "SELECT count(*) FROM accounts")? != accounts {
             return Err("staff sign-in provisioned an account or delivered a session".into());
         }
@@ -353,12 +363,45 @@ impl Flow<'_> {
 
         // 2. Seat added: the same account now holds two independent sessions.
         app_cli(&["admin", "add", &admin, "#744 E2E"])?;
-        let (reply, staff) = self.staff_sign_in("quan.tri@vi-du.vn")?;
+        // A Product email-code challenge planted in the Staff challenge cookie is not a second
+        // factor: the code proves the mailbox only, so no Staff session is issued.
+        let planted = self.call(
+            "POST",
+            "/api/v1/auth/sign-in/challenges",
+            None,
+            Some(r#"{"email":"quan.tri@vi-du.vn"}"#),
+        )?;
+        planted.expect("product email challenge", 202, "expires_at")?;
+        let handle = planted
+            .cookie("__Host-vink_sign_in")
+            .ok_or("no product challenge cookie")?
+            .to_string();
+        self.secrets.push(handle.clone());
+        let code = self.code(&handle)?;
+        let (reply, staff) = self.staff_session_of(self.staff_call(
+            "POST",
+            "/api/v1/staff/auth/sign-in/complete",
+            &[("Cookie", &format!("{STAFF_CHALLENGE}={handle}"))],
+            Some(&format!(r#"{{"code":"{code}"}}"#)),
+        )?)?;
+        reply.expect("one factor is not a Staff sign-in", 409, "challenge_closed")?;
+        if staff.is_some() || self.active_staff_rows()? != 0 {
+            return Err("an email code alone opened a staff session".into());
+        }
+        let (reply, staff) = self.staff_login("quan_tri_744")?;
         reply.expect(
-            "admin staff sign-in (email code)",
+            "admin staff sign-in (password + email code)",
             200,
             r#""state":"active""#,
         )?;
+        let lifetime = sql(
+            &s.admin_identity,
+            "SELECT extract(epoch FROM expires_at - created_at)::bigint FROM sessions
+              WHERE purpose = 'staff' AND revoked_at IS NULL",
+        )?;
+        if lifetime != 28800 {
+            return Err(format!("staff session lifetime is {lifetime} s, not 8 h"));
+        }
         reply.expect("minimal staff projection", 200, &admin)?;
         let staff = staff.ok_or("no staff session for the admin")?;
         self.staff_state(&staff)?
@@ -366,8 +409,53 @@ impl Flow<'_> {
         self.call("GET", "/api/v1/auth/session", Some(&product.cookie()), None)?
             .expect("product session beside it", 200, r#""state":"active""#)?;
 
-        self.staff_automation(&staff)?
-            .expect("staff automation", 200, "version")?;
+        let automation = self.staff_automation(&staff)?;
+        automation.expect("staff automation", 200, "version")?;
+        // #747 Q14: ten minutes after the sign-in, a grant needs a new sign-in; the emergency
+        // stop (pause) does not. Nothing is written by the refused command.
+        sql(
+            &s.admin_identity,
+            "UPDATE sessions SET created_at = created_at - interval '10 minutes'
+              WHERE purpose = 'staff' AND revoked_at IS NULL",
+        )?;
+        let grant = format!(
+            r#"{{"grantee_kind":"principal","grantee_id":"{moderator}","capability":"works","scope_kind":"global"}}"#
+        );
+        let grants = || sql(&s.admin_app, "SELECT count(*) FROM moderation_grants");
+        let before = grants()?;
+        self.staff_call(
+            "POST",
+            "/api/v1/staff/moderation/grants",
+            &[("Cookie", &staff.cookie())],
+            Some(&grant),
+        )?
+        .expect("stale grant", 403, "reauthentication_required")?;
+        if grants()? != before {
+            return Err("a refused grant was written".into());
+        }
+        let version = automation.json()["version"]
+            .as_i64()
+            .ok_or("automation version")?;
+        self.staff_call(
+            "POST",
+            "/api/v1/staff/moderation/automation/mode",
+            &[("Cookie", &staff.cookie())],
+            Some(&format!(
+                r##"{{"mode":"paused","expected_version":{version},"reason":"#747 dừng khẩn cấp"}}"##
+            )),
+        )?
+        .expect("stale session pauses automation (MOD-14)", 200, "paused")?;
+        let (reply, fresh) = self.staff_login("quan_tri_744")?;
+        reply.expect("reauthentication", 200, "recent_until")?;
+        let fresh = fresh.ok_or("no staff session after reauthentication")?;
+        self.staff_call(
+            "POST",
+            "/api/v1/staff/moderation/grants",
+            &[("Cookie", &fresh.cookie())],
+            Some(&grant),
+        )?
+        .expect("fresh grant", 201, "grant_id")?;
+        let staff = fresh;
         self.call(
             "GET",
             "/api/v1/moderation/automation",

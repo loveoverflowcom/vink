@@ -1,0 +1,311 @@
+//! Vink Admin (#747 Q01/Q13/Q14): platform administration at `admin.vink.forum`, a CSR app on
+//! the App's Staff entrance. It owns its routes, navigation, Staff projection, Staff client,
+//! stylesheet and artifact; it shares only the UI System and the headless session mechanics.
+//!
+//! The browser decides nothing: Identity verifies the Staff session (two factors, eight hours),
+//! the App re-reads binding, standing and the admin seat on every request and asks for a recent
+//! sign-in before sensitive operations. Cloudflare Access in front of the host (prepared, not
+//! active in this slice) is an extra edge check, never a substitute for those.
+
+#![recursion_limit = "512"]
+
+use leptos::prelude::*;
+use leptos_router::components::{Route, Router, Routes};
+use leptos_router::hooks::use_location;
+use leptos_router::path;
+use vink_ui::{
+    AdaptiveScaffold, BottomNavigation, Button, ButtonVariant, Heading, HeadingLevel, IconName,
+    LoadingIndicator, NavDestination, NavigationRail, Stack, Surface, SurfaceTone, Text, TextTone,
+    TopBar, TypeRole, UiRoot,
+};
+
+pub mod api;
+mod pages;
+mod reauth;
+pub mod session;
+mod sign_in;
+
+use pages::GROUPS;
+use reauth::{Reauth, ReauthDialog};
+use session::{AdminSession, Gate};
+use sign_in::TwoStepSignIn;
+
+/// The rail as CSS lays it out on load: expanded only in an expanded window (UI System bounds).
+fn rail_starts_expanded() -> bool {
+    #[cfg(target_arch = "wasm32")]
+    {
+        web_sys::window()
+            .and_then(|window| window.inner_width().ok())
+            .and_then(|width| width.as_f64())
+            .is_none_or(|width| {
+                vink_ui::WindowClass::from_css_px(width) == vink_ui::WindowClass::Expanded
+            })
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        true
+    }
+}
+
+/// The person's rail choice for this document (`:root[data-rail]`, read by the UI System CSS).
+/// It is not stored: Vink Admin keeps no browser storage.
+fn set_rail(expanded: bool) {
+    #[cfg(target_arch = "wasm32")]
+    if let Some(root) = web_sys::window()
+        .and_then(|window| window.document())
+        .and_then(|document| document.document_element())
+    {
+        let _ = root.set_attribute("data-rail", if expanded { "expanded" } else { "compact" });
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = expanded;
+}
+
+/// The route a destination is current for: the group root and everything under it.
+fn current(path: &str, href: &str) -> bool {
+    path == href
+        || path
+            .strip_prefix(href)
+            .is_some_and(|rest| rest.starts_with('/'))
+}
+
+#[component]
+pub fn App() -> impl IntoView {
+    let session = AdminSession::provide();
+    let gate_kind = Memo::new(move |_| session.gate.with(Gate::id));
+    Reauth::provide();
+    vink_patterns::provide_display_clock(vink_ui::document_visibility());
+    // A tab coming back reads the session again: an expired or revoked one shows at once.
+    let visible = vink_ui::document_visibility();
+    Effect::new(move |was: Option<bool>| {
+        let now = visible.get();
+        if was == Some(false) && now {
+            session.refresh();
+        }
+        now
+    });
+    view! {
+        <UiRoot preferences=Signal::stored(vink_ui::theme::Preferences::default()) label="Vink Admin">
+            <div
+                id="admin-session"
+                class="vk-admin"
+                data-state=move || session.state()
+                data-reads=move || session.reads.get()
+            >
+                <Router>
+                    // Only a change of kind swaps the screen: a new Active answer (after a
+                    // re-authentication, say) updates the shell in place, so open dialogs and
+                    // the operation waiting to be sent again survive, and a repeated
+                    // Anonymous answer keeps what the person typed in the sign-in form.
+                    {move || match gate_kind.get() {
+                        "checking" => view! { <Checking /> }.into_any(),
+                        "anonymous" => view! { <SignInPage /> }.into_any(),
+                        "ineligible" => view! { <Ineligible /> }.into_any(),
+                        "unavailable" => view! { <Unavailable /> }.into_any(),
+                        _ => view! { <Shell /> }.into_any(),
+                    }}
+                </Router>
+            </div>
+        </UiRoot>
+    }
+}
+
+#[component]
+fn Centered(children: Children) -> impl IntoView {
+    view! {
+        <main id="main" class="vk-admin-centered" tabindex="-1">
+            <Surface tone=SurfaceTone::Container padding=vink_ui::Space::S8 radius=vink_ui::Radius::Xl>
+                <Stack gap=vink_ui::Space::S6>
+                    <p class="vk-admin-brand">"Vink Admin"</p>
+                    {children()}
+                </Stack>
+            </Surface>
+        </main>
+    }
+}
+
+#[component]
+fn Checking() -> impl IntoView {
+    view! {
+        <Centered>
+            <div class="vk-admin-checking" role="status">
+                <LoadingIndicator />
+                <Text role=TypeRole::Body>"Đang kiểm tra phiên quản trị…"</Text>
+            </div>
+        </Centered>
+    }
+}
+
+#[component]
+fn SignInPage() -> impl IntoView {
+    view! {
+        <Centered>
+            <Stack gap=vink_ui::Space::S2>
+                <Heading level=HeadingLevel::H1>"Đăng nhập quản trị"</Heading>
+                <Text role=TypeRole::Body tone=TextTone::Muted>
+                    "Dùng tài khoản Vink có ghế Admin. Sau mật khẩu, Vink gửi mã một lần tới email đã xác minh của tài khoản. Phiên quản trị độc lập với phiên trên vink.forum."
+                </Text>
+            </Stack>
+            <TwoStepSignIn id="staff-sign-in" on_signed_in=|_| {} />
+        </Centered>
+    }
+}
+
+#[component]
+fn Ineligible() -> impl IntoView {
+    let session = AdminSession::get();
+    let pending = RwSignal::new(false);
+    view! {
+        <Centered>
+            <Heading level=HeadingLevel::H1>"Tài khoản không có quyền quản trị"</Heading>
+            <Text role=TypeRole::Body>
+                "Tài khoản này đã đăng nhập nhưng hiện không giữ ghế Admin, hoặc đang bị hạn chế. Quyền Moderator chỉ dùng trên vink.forum."
+            </Text>
+            <Button id="staff-ineligible-logout" variant=ButtonVariant::Outlined leading=IconName::Logout
+                on_press=move |_| {
+                    pending.set(true);
+                    leptos::task::spawn_local(async move {
+                        let _ = session.sign_out().await;
+                        pending.set(false);
+                    });
+                }>"Đăng xuất"</Button>
+        </Centered>
+    }
+}
+
+#[component]
+fn Unavailable() -> impl IntoView {
+    let session = AdminSession::get();
+    view! {
+        <Centered>
+            <Heading level=HeadingLevel::H1>"Chưa thể xác minh phiên"</Heading>
+            <Text role=TypeRole::Body>
+                "Máy chủ xác thực hoặc cơ sở dữ liệu chưa trả lời. Chưa có quyết định nào về phiên của bạn."
+            </Text>
+            <Button id="staff-read" variant=ButtonVariant::Filled leading=IconName::Refresh
+                on_press=move |_| session.refresh()>"Thử lại"</Button>
+        </Centered>
+    }
+}
+
+/// The adaptive shell: rail on medium and expanded windows, top bar and a four-item bottom bar
+/// on compact ones. Destinations are real links; the router keeps history.
+#[component]
+fn Shell() -> impl IntoView {
+    let session = AdminSession::get();
+    let location = use_location();
+    let path = Memo::new(move |_| location.pathname.get());
+    let expanded = RwSignal::new(rail_starts_expanded());
+    let destinations = move || {
+        GROUPS
+            .iter()
+            .map(|group| {
+                let href = group.href;
+                (
+                    NavDestination::new(group.key, group.label, group.icon, href),
+                    Signal::derive(move || current(&path.get(), href)),
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    let name = move || match session.gate.get() {
+        Gate::Active { staff, .. } => staff.display_name,
+        _ => String::new(),
+    };
+    view! {
+        <AdaptiveScaffold
+            id="admin-shell"
+            main_id="main"
+            skip_label="Bỏ qua điều hướng"
+            rail=move || view! {
+                <NavigationRail
+                    id="admin-rail"
+                    label="Vink Admin"
+                    nav_label="Nhóm quản trị"
+                    expanded=expanded
+                    expand_label="Mở rộng thanh điều hướng"
+                    collapse_label="Thu gọn thanh điều hướng"
+                    on_toggle=Callback::new(move |_| {
+                        let next = !expanded.get_untracked();
+                        expanded.set(next);
+                        set_rail(next);
+                    })
+                    destinations=destinations()
+                    brand=move || view! { <a class="vk-admin-brand" href="/">"Vink Admin"</a> }
+                    account=move || view! {
+                        <a class="vk-admin-account" href="/he-thong" id="admin-account">
+                            <vink_ui::Icon name=IconName::Person />
+                            <span class="vk-admin-account__name">{name}</span>
+                        </a>
+                    }
+                />
+            }
+            top_bar=move || view! {
+                <TopBar
+                    brand=move || view! { <a class="vk-admin-brand" href="/">"Vink Admin"</a> }
+                    actions=move || view! {
+                        <a class="vk-admin-account" href="/he-thong" aria-label="Phiên quản trị">
+                            <vink_ui::Icon name=IconName::Person />
+                        </a>
+                    }
+                />
+            }
+            bar=move || view! {
+                <BottomNavigation id="admin-bottom-nav" label="Nhóm quản trị" destinations=destinations() />
+            }
+            overlays=|| view! { <ReauthDialog /> }
+        >
+            {move || session.degraded.get().then(|| view! {
+                <vink_ui::Banner tone=vink_ui::Tone::Warning
+                    message="Chưa thể xác minh lại phiên quản trị. Các thao tác vẫn được máy chủ kiểm tra; thử lại sau ít phút." />
+            })}
+            <main id="main" class="vk-admin-main" tabindex="-1">
+                <Routes fallback=pages::NotFound>
+                    <Route path=path!("/") view=pages::Overview />
+                    <Route path=path!("/thanh-vien") view=pages::Members />
+                    <Route path=path!("/kiem-duyet") view=pages::Moderation />
+                    <Route path=path!("/phan-hoi") view=pages::Feedback />
+                    <Route path=path!("/he-thong") view=pages::System />
+                    <Route path=path!("/he-thong/nhat-ky") view=pages::AuditLog />
+                </Routes>
+            </main>
+        </AdaptiveScaffold>
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen::prelude::wasm_bindgen(start)]
+pub fn mount() {
+    leptos::mount::mount_to_body(App);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_destination_is_current_for_its_subtree_only() {
+        assert!(current("/he-thong", "/he-thong"));
+        assert!(current("/he-thong/nhat-ky", "/he-thong"));
+        assert!(!current("/he-thong-khac", "/he-thong"));
+        assert!(!current("/", "/he-thong"));
+    }
+
+    /// Q13: exactly four groups, each a route the router serves.
+    #[test]
+    fn the_four_groups_are_the_routed_destinations() {
+        let source = include_str!("lib.rs");
+        let labels: Vec<_> = GROUPS.iter().map(|group| group.label).collect();
+        assert_eq!(
+            labels,
+            ["Thành viên", "Kiểm duyệt & AI", "Phản hồi", "Hệ thống"]
+        );
+        for group in &GROUPS {
+            assert!(
+                source.contains(&format!("path!(\"{}\")", group.href)),
+                "{}",
+                group.href
+            );
+        }
+    }
+}

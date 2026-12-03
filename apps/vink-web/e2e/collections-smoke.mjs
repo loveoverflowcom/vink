@@ -5,7 +5,7 @@ import { holdAnswer } from './auth-browser-network.mjs';
 import { EDITOR_READY, fill, HYDRATED } from './auth-smoke.mjs';
 import { defaultDocument } from './document.mjs';
 import { openStaffSession } from './staff-session.mjs';
-import { enter } from './publication-author-smoke.mjs';
+import { enter, enterAdmin } from './publication-author-smoke.mjs';
 
 const OWN = '/api/v1/me/collections';
 const QUEUE = '/api/v1/staff/moderation/collection-metadata';
@@ -177,9 +177,9 @@ async function checkOwnerTitleBatch(author, { base, owner, work, check }) {
   }
 }
 
-async function seatAdmin(principal, email, ctx) {
+async function seatAdmin(principal, account, ctx) {
   execFileSync(process.env.VINK_E2E_APP_BIN, ['admin', 'add', principal, 'verify web #696 test-only admin'], { env:process.env, stdio:'pipe' });
-  const staff = await openStaffSession(email, ctx);
+  const staff = await openStaffSession(account, ctx);
   const automation = await accepted(staff, '/api/v1/staff/moderation/automation');
   if (automation.mode !== 'paused') {
     await accepted(staff, '/api/v1/staff/moderation/automation/mode', { method:'POST', body:{
@@ -209,9 +209,9 @@ export async function collections(author, { args, check, openPage }) {
   const owner = await enter(author, ctx, 'collections-owner@example.test', 'Tác giả bộ sưu tập');
   const firstHydrateWasm = await wasmTiming(author);
   await author.send('Network.setCacheDisabled', { cacheDisabled:false });
-  const adminEmail = 'collections-moderator@example.test';
-  const reviewer = await enter(adminProduct, ctx, adminEmail, 'Người duyệt thử nghiệm');
-  const admin = await seatAdmin(reviewer, adminEmail, ctx);
+  const { principal: reviewer, staff: adminAccount } =
+    await enterAdmin(adminProduct, ctx, 'collections-moderator@example.test', 'Người duyệt thử nghiệm');
+  const admin = await seatAdmin(reviewer, adminAccount, ctx);
   const ownHandle = await accepted(author, '/api/v1/me/handle');
   const handle = ownHandle.setup_complete ? ownHandle.handle : (await accepted(author, '/api/v1/me/handle', {
     method:'POST', body:{ principal_id:owner, command_id:randomUUID(), expected_version:ownHandle.version, intent:'setup', handle:'tap-viet-thu' },

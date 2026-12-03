@@ -80,9 +80,11 @@ async fn expected_account(
         return Ok(None);
     };
     match client.verify(credential).await.map_err(unavailable)? {
-        Verification::Authenticated { authority, subject } if authority == "vink-identity" => Ok(
-            Some(Uuid::parse_str(&subject).map_err(|_| ApiError::DependencyUnavailable)?),
-        ),
+        Verification::Authenticated {
+            authority, subject, ..
+        } if authority == "vink-identity" => Ok(Some(
+            Uuid::parse_str(&subject).map_err(|_| ApiError::DependencyUnavailable)?,
+        )),
         Verification::Rejected => Ok(None),
         Verification::Authenticated { .. } => Err(ApiError::AuthorityNotConfigured),
     }

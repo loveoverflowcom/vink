@@ -935,11 +935,14 @@ mod identity_tests {
         };
         if let Some(purpose) = body.get("purpose") {
             assert_eq!(purpose, "staff", "only Staff sends a purpose");
-            if subject == "no-account" {
-                return rejected("no_account");
-            }
             let echo = (subject != "no-echo").then_some("staff");
-            return axum::Json(json!({
+            // #747 Q14: a current Identity names both factors; `no-factors` is an older one.
+            let factors = if subject == "no-factors" {
+                json!(null)
+            } else {
+                json!(["password", "email_code"])
+            };
+            let mut answer = json!({
                 "outcome": "authenticated",
                 "subject": { "authority": "vink-identity", "id": subject },
                 "authenticated_at": "2026-11-07T10:01:00Z",
@@ -949,8 +952,11 @@ mod identity_tests {
                     "expires_at": "2099-01-01T00:00:00Z",
                     "purpose": echo
                 }
-            }))
-            .into_response();
+            });
+            if !factors.is_null() {
+                answer["factors"] = factors;
+            }
+            return axum::Json(answer).into_response();
         }
         match body["code"].as_str().unwrap_or_default() {
             "000000" => rejected("invalid_code"),
@@ -969,6 +975,56 @@ mod identity_tests {
             }))
             .into_response(),
         }
+    }
+
+    /// `password/sign-in`: Product answers a session; Staff (#747 Q14) answers the second-factor
+    /// handle, except `old-identity`, which plays an Identity that predates Staff MFA.
+    async fn fake_password(axum::Json(body): axum::Json<Value>) -> axum::response::Response {
+        use axum::response::IntoResponse;
+        let username = body["username"].as_str().unwrap_or_default().to_string();
+        let rejected = |reason: &str| {
+            axum::Json(json!({ "outcome": "rejected", "reason": reason })).into_response()
+        };
+        let staff = body
+            .get("purpose")
+            .is_some_and(|purpose| purpose == "staff");
+        match username.as_str() {
+            "wrong" => return rejected("invalid_credentials"),
+            "disabled" => return rejected("account_disabled"),
+            "limited" => {
+                return (
+                    StatusCode::TOO_MANY_REQUESTS,
+                    axum::Json(json!({ "error": { "code": "rate_limited", "message": "x" } })),
+                )
+                    .into_response();
+            }
+            _ => {}
+        }
+        if staff && username != "old-identity" {
+            return axum::Json(json!({
+                "outcome": "second_factor_required",
+                "challenge": format!("vink_c1.second-factor-for-{username}"),
+                "expires_at": "2099-01-01T00:00:00Z"
+            }))
+            .into_response();
+        }
+        let (prefix, purpose) = if staff {
+            ("vink_t1_for-", json!("staff"))
+        } else {
+            ("vink_s1_for-", json!(null))
+        };
+        axum::Json(json!({
+            "outcome": "authenticated",
+            "subject": { "authority": "vink-identity", "id": username },
+            "authenticated_at": "2026-11-07T10:01:00Z",
+            "session": {
+                "id": "s",
+                "credential": format!("{prefix}{username}"),
+                "expires_at": "2099-01-01T00:00:00Z",
+                "purpose": purpose
+            }
+        }))
+        .into_response()
     }
 
     async fn fake_revoke(axum::Json(body): axum::Json<Value>) -> axum::response::Response {
@@ -1092,6 +1148,7 @@ mod identity_tests {
             .route("/identity/v1/verify-credential", post(fake_verify))
             .route("/identity/v1/sign-in/challenges", post(fake_challenge))
             .route("/identity/v1/sign-in/complete", post(fake_complete))
+            .route("/identity/v1/password/sign-in", post(fake_password))
             .route("/identity/v1/sessions/revoke", post(fake_revoke))
             .route(
                 "/identity/v1/email/verified",
@@ -2066,7 +2123,6 @@ mod identity_tests {
             ("GET", STAFF_SESSION),
             ("DELETE", STAFF_SESSION),
             ("POST", "/api/v1/staff/auth/login"),
-            ("POST", "/api/v1/staff/auth/sign-in/challenges"),
             ("POST", "/api/v1/staff/auth/sign-in/complete"),
         ] {
             // No route: the API fallback answers (with the Product origin, so the Product
@@ -2244,12 +2300,52 @@ mod identity_tests {
     }
 
     #[tokio::test]
-    async fn staff_sign_in_never_provisions_and_revokes_what_it_does_not_deliver() {
+    async fn staff_sign_in_needs_both_factors_and_revokes_what_it_does_not_deliver() {
         let fake = fake_identity("staff-sign-in").await;
         let router = staff_app(&fake, true);
+        let login = "/api/v1/staff/auth/login";
         let complete = "/api/v1/staff/auth/sign-in/complete";
         let code = Some(r#"{"code":"123456"}"#);
+        let password = |username: &str| {
+            format!(r#"{{"username":"{username}","password":"long enough password"}}"#)
+        };
+        // #747 Q14: the password is the first factor only. The answer is the code's expiry and
+        // the challenge cookie, never a session.
+        let (got, headers, body) =
+            call(&router, "POST", login, &[STAFF], Some(&password("admin"))).await;
+        assert_eq!(got, StatusCode::ACCEPTED, "{body}");
+        assert!(body.contains("expires_at"), "{body}");
+        let cookies = set_cookies(&headers);
+        assert_eq!(cookies.len(), 1, "{cookies:?}");
+        assert_eq!(
+            cookies[0].split("; Max-Age").next().unwrap(),
+            "__Host-vink_staff_sign_in=vink_c1.second-factor-for-admin; Path=/; Secure; \
+             HttpOnly; SameSite=Strict"
+        );
+        for (username, status) in [
+            ("wrong", StatusCode::UNAUTHORIZED),
+            ("disabled", StatusCode::FORBIDDEN),
+            ("limited", StatusCode::TOO_MANY_REQUESTS),
+        ] {
+            let (got, headers, _) =
+                call(&router, "POST", login, &[STAFF], Some(&password(username))).await;
+            assert_eq!(got, status, "{username}");
+            assert!(set_cookies(&headers).is_empty(), "{username}");
+        }
+        // An Identity that predates Staff MFA issues a session for the password alone: the App
+        // revokes it, delivers nothing and answers a dependency error.
         let (got, headers, _) = call(
+            &router,
+            "POST",
+            login,
+            &[STAFF],
+            Some(&password("old-identity")),
+        )
+        .await;
+        assert_eq!(got, StatusCode::SERVICE_UNAVAILABLE);
+        assert!(set_cookies(&headers).is_empty());
+        // The email-only Staff sign-in is gone: one factor never starts a Staff session.
+        let (got, _, _) = call(
             &router,
             "POST",
             "/api/v1/staff/auth/sign-in/challenges",
@@ -2257,22 +2353,17 @@ mod identity_tests {
             Some(r#"{"email":"admin@vi-du.vn"}"#),
         )
         .await;
-        assert_eq!(got, StatusCode::ACCEPTED);
-        assert_eq!(
-            set_cookies(&headers)[0].split("; Max-Age").next().unwrap(),
-            "__Host-vink_staff_sign_in=vink_c1.handle-for-tests; Path=/; Secure; HttpOnly; \
-             SameSite=Strict"
-        );
+        assert_eq!(got, StatusCode::NOT_FOUND);
         // No challenge on this host: closed, without calling Identity.
         let (got, _, _) = call(&router, "POST", complete, &[STAFF], code).await;
         assert_eq!(got, StatusCode::CONFLICT);
-        // An address without an account: no account, no session.
         let challenge = |subject: &str| format!("__Host-vink_staff_sign_in={subject}");
+        // A suspended principal proves both factors but never receives the session.
         let (got, headers, body) = call(
             &router,
             "POST",
             complete,
-            &[STAFF, ("cookie", &challenge("no-account"))],
+            &[STAFF, ("cookie", &challenge("suspended-subject"))],
             code,
         )
         .await;
@@ -2283,37 +2374,38 @@ mod identity_tests {
                 .iter()
                 .all(|c| c.starts_with("__Host-vink_staff_sign_in=;"))
         );
-        // A suspended principal authenticates but never receives the session.
-        let (got, headers, body) = call(
-            &router,
-            "POST",
-            complete,
-            &[STAFF, ("cookie", &challenge("suspended-subject"))],
-            code,
-        )
-        .await;
-        assert_eq!(got, StatusCode::FORBIDDEN, "{body}");
-        assert!(
-            !set_cookies(&headers)
-                .iter()
-                .any(|c| c.starts_with("__Host-vink_staff_session=vink"))
-        );
-        // Older Identity (no purpose echo): fail closed and revoke what it issued.
-        let (got, _, _) = call(
-            &router,
-            "POST",
-            complete,
-            &[STAFF, ("cookie", &challenge("no-echo"))],
-            code,
-        )
-        .await;
-        assert_eq!(got, StatusCode::SERVICE_UNAVAILABLE);
+        // Older Identity at the second step (no purpose echo, or no factors): fail closed and
+        // revoke what it issued.
+        for subject in ["no-echo", "no-factors"] {
+            let (got, headers, _) = call(
+                &router,
+                "POST",
+                complete,
+                &[STAFF, ("cookie", &challenge(subject))],
+                code,
+            )
+            .await;
+            assert_eq!(got, StatusCode::SERVICE_UNAVAILABLE, "{subject}");
+            assert!(
+                !set_cookies(&headers)
+                    .iter()
+                    .any(|c| c.starts_with("__Host-vink_staff_session=vink")),
+                "{subject}"
+            );
+        }
         let revoked = STAFF_REVOKED.lock().unwrap().clone();
-        for credential in ["vink_t1_for-suspended-subject", "vink_t1_for-no-echo"] {
+        for credential in [
+            "vink_t1_for-old-identity",
+            "vink_t1_for-suspended-subject",
+            "vink_t1_for-no-echo",
+            "vink_t1_for-no-factors",
+        ] {
             assert!(revoked.iter().any(|c| c == credential), "{credential}");
         }
-        // Production default: new Staff sessions closed, logout still works.
+        // Production default: new Staff sessions closed at both steps, logout still works.
         let closed = staff_app(&fake, false);
+        let (got, _, _) = call(&closed, "POST", login, &[STAFF], Some(&password("admin"))).await;
+        assert_eq!(got, StatusCode::NOT_IMPLEMENTED);
         let (got, _, _) = call(&closed, "POST", complete, &[STAFF], code).await;
         assert_eq!(got, StatusCode::NOT_IMPLEMENTED);
         let staff = staff_cookie("vink_t1_logout-me");

@@ -81,6 +81,11 @@ pub enum Verification {
     Authenticated {
         authority: String,
         subject: String,
+        /// When the session was issued, i.e. when its sign-in proofs were checked. Staff
+        /// verification requires it (#747 Q14 recent authentication); Product ignores it.
+        authenticated_at: Option<OffsetDateTime>,
+        /// The session's absolute expiry, when Identity states it.
+        expires_at: Option<OffsetDateTime>,
     },
     Rejected,
 }
@@ -107,6 +112,9 @@ pub enum Failure {
     /// The answer did not confirm the purpose asked for (#744): an Identity that cannot
     /// distinguish purposes, or a contract violation. Nothing is granted.
     PurposeUnconfirmed,
+    /// A Staff sign-in answer did not confirm both factors (#747 Q14): an Identity that predates
+    /// Staff MFA, or a contract violation. Any session it issued is revoked; nothing is granted.
+    FactorsUnconfirmed,
 }
 
 impl Failure {
@@ -121,6 +129,7 @@ impl Failure {
             Failure::UnexpectedStatus => "unexpected_status",
             Failure::MalformedResponse => "malformed_response",
             Failure::PurposeUnconfirmed => "purpose_unconfirmed",
+            Failure::FactorsUnconfirmed => "factors_unconfirmed",
         }
     }
 }
@@ -200,8 +209,6 @@ pub enum ChallengeRefusal {
     /// Expired, used, out of attempts or unknown: request a new code.
     ChallengeClosed,
     AccountDisabled,
-    /// Staff sign-in only (#744): the proven address has no account; none is created.
-    NoAccount,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -230,6 +237,15 @@ pub enum PasswordRegisterError {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PasswordLoginOutcome {
     Authenticated(IssuedSession),
+    InvalidCredentials,
+    AccountDisabled,
+}
+
+/// The first factor of a Staff sign-in (#747 Q14). `SecondFactor` carries the client-held
+/// handle of the code Identity mailed to the account's verified address; no session exists yet.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum StaffFirstFactor {
+    SecondFactor(IssuedChallenge),
     InvalidCredentials,
     AccountDisabled,
 }
@@ -263,7 +279,6 @@ pub enum Authority {
 enum WireVerification {
     Authenticated {
         subject: WireSubject,
-        #[allow(dead_code)]
         authenticated_at: String,
         #[serde(default)]
         session: Option<WireSessionFacts>,
@@ -271,11 +286,17 @@ enum WireVerification {
     Rejected,
 }
 
-/// The part of `session` this consumer reads: only the purpose (#744).
+/// The part of `session` this consumer reads: the purpose (#744) and the expiry (#747).
 #[derive(Debug, Deserialize)]
 struct WireSessionFacts {
     #[serde(default)]
     purpose: Option<String>,
+    #[serde(default)]
+    expires_at: Option<String>,
+}
+
+fn rfc3339(raw: &str) -> Option<OffsetDateTime> {
+    OffsetDateTime::parse(raw, &time::format_description::well_known::Rfc3339).ok()
 }
 
 #[derive(Debug, Deserialize)]
@@ -297,6 +318,9 @@ enum WireSignIn {
     Authenticated {
         subject: WireSubject,
         session: WireIssuedSession,
+        /// #747 Q14: `["password", "email_code"]` on a Staff sign-in; absent on Product.
+        #[serde(default)]
+        factors: Vec<String>,
     },
     Rejected {
         reason: String,
@@ -321,6 +345,12 @@ enum WirePasswordSignIn {
     Authenticated {
         subject: WireSubject,
         session: WireIssuedSession,
+    },
+    /// #747 Q14, Staff only: the first factor verified; the code went to the account's address.
+    SecondFactorRequired {
+        challenge: String,
+        #[serde(with = "time::serde::rfc3339")]
+        expires_at: OffsetDateTime,
     },
     Rejected {
         reason: String,
@@ -418,7 +448,9 @@ impl IdentityClient {
         match status {
             StatusCode::OK => match serde_json::from_slice::<WireVerification>(&bytes) {
                 Ok(WireVerification::Authenticated {
-                    subject, session, ..
+                    subject,
+                    authenticated_at,
+                    session,
                 }) => {
                     let echoed = session.as_ref().and_then(|facts| facts.purpose.as_deref());
                     if !purpose.confirmed_by(echoed) {
@@ -427,6 +459,11 @@ impl IdentityClient {
                     Ok(Verification::Authenticated {
                         authority: subject.authority,
                         subject: subject.id,
+                        authenticated_at: rfc3339(&authenticated_at),
+                        expires_at: session
+                            .as_ref()
+                            .and_then(|facts| facts.expires_at.as_deref())
+                            .and_then(rfc3339),
                     })
                 }
                 Ok(WireVerification::Rejected) => Ok(Verification::Rejected),
@@ -479,9 +516,19 @@ impl IdentityClient {
             .await
     }
 
-    /// [`Self::complete_sign_in`] issuing a `purpose` session; a Staff one never creates an
-    /// account (`NoAccount`).
-    pub async fn complete_sign_in_for(
+    /// The second factor of a Staff sign-in (#747 Q14): the mailed code for the handle that
+    /// [`Self::start_staff_sign_in`] returned. The answer must confirm the `staff` purpose and
+    /// both factors; otherwise the issued session is revoked and nothing is granted.
+    pub async fn complete_staff_sign_in(
+        &self,
+        handle: &str,
+        code: &str,
+    ) -> Result<SignIn, CallError> {
+        self.complete_sign_in_for(handle, code, SessionPurpose::Staff)
+            .await
+    }
+
+    async fn complete_sign_in_for(
         &self,
         handle: &str,
         code: &str,
@@ -504,17 +551,40 @@ impl IdentityClient {
         }
         let malformed = CallError::Unavailable(Failure::MalformedResponse);
         match serde_json::from_slice::<WireSignIn>(&bytes).map_err(|_| malformed)? {
-            WireSignIn::Authenticated { subject, session } => Ok(SignIn::Authenticated(
-                self.accept_issued(purpose, subject, session).await?,
-            )),
+            WireSignIn::Authenticated {
+                subject,
+                session,
+                factors,
+            } => {
+                let both = ["password", "email_code"]
+                    .iter()
+                    .all(|factor| factors.iter().any(|named| named == factor));
+                if purpose == SessionPurpose::Staff && !both {
+                    self.discard_staff(&session.credential).await;
+                    return Err(CallError::Unavailable(Failure::FactorsUnconfirmed));
+                }
+                Ok(SignIn::Authenticated(
+                    self.accept_issued(purpose, subject, session).await?,
+                ))
+            }
             WireSignIn::Rejected { reason } => Ok(SignIn::Refused(match reason.as_str() {
                 "invalid_code" => ChallengeRefusal::InvalidCode,
                 "challenge_closed" => ChallengeRefusal::ChallengeClosed,
                 "account_disabled" => ChallengeRefusal::AccountDisabled,
-                "no_account" if purpose == SessionPurpose::Staff => ChallengeRefusal::NoAccount,
                 // An unknown reason is outside the contract: nothing is decided.
                 _ => return Err(malformed),
             })),
+        }
+    }
+
+    /// A Staff credential that must not be delivered (best effort: it never left the server).
+    async fn discard_staff(&self, credential: &str) {
+        if self
+            .revoke_for(credential, SessionPurpose::Staff)
+            .await
+            .is_err()
+        {
+            tracing::warn!("could not revoke an undelivered staff session; it expires on its own");
         }
     }
 
@@ -586,17 +656,70 @@ impl IdentityClient {
         username: &str,
         password: &str,
     ) -> Result<PasswordLoginOutcome, PasswordLoginError> {
-        self.login_password_for(username, password, SessionPurpose::Product)
-            .await
+        let bytes = self
+            .password_sign_in(username, password, SessionPurpose::Product)
+            .await?;
+        let malformed =
+            PasswordLoginError::Call(CallError::Unavailable(Failure::MalformedResponse));
+        match serde_json::from_slice::<WirePasswordSignIn>(&bytes).map_err(|_| malformed)? {
+            WirePasswordSignIn::Authenticated { subject, session } => {
+                Ok(PasswordLoginOutcome::Authenticated(
+                    self.accept_issued(SessionPurpose::Product, subject, session)
+                        .await
+                        .map_err(PasswordLoginError::Call)?,
+                ))
+            }
+            WirePasswordSignIn::SecondFactorRequired { .. } => Err(malformed),
+            WirePasswordSignIn::Rejected { reason } => match reason.as_str() {
+                "invalid_credentials" => Ok(PasswordLoginOutcome::InvalidCredentials),
+                "account_disabled" => Ok(PasswordLoginOutcome::AccountDisabled),
+                _ => Err(malformed),
+            },
+        }
     }
 
-    /// [`Self::login_password`] issuing a `purpose` session.
-    pub async fn login_password_for(
+    /// The first factor of a Staff sign-in (#747 Q14): `password/sign-in` with the `staff`
+    /// purpose. Identity mails a code and answers its handle. A session in the answer means an
+    /// Identity that predates Staff MFA: it is revoked at once and nothing is granted.
+    pub async fn start_staff_sign_in(
+        &self,
+        username: &str,
+        password: &str,
+    ) -> Result<StaffFirstFactor, PasswordLoginError> {
+        let bytes = self
+            .password_sign_in(username, password, SessionPurpose::Staff)
+            .await?;
+        let malformed =
+            PasswordLoginError::Call(CallError::Unavailable(Failure::MalformedResponse));
+        match serde_json::from_slice::<WirePasswordSignIn>(&bytes).map_err(|_| malformed)? {
+            WirePasswordSignIn::SecondFactorRequired {
+                challenge,
+                expires_at,
+            } => Ok(StaffFirstFactor::SecondFactor(IssuedChallenge {
+                handle: challenge,
+                expires_at,
+            })),
+            WirePasswordSignIn::Authenticated { session, .. } => {
+                self.discard_staff(&session.credential).await;
+                Err(PasswordLoginError::Call(CallError::Unavailable(
+                    Failure::FactorsUnconfirmed,
+                )))
+            }
+            WirePasswordSignIn::Rejected { reason } => match reason.as_str() {
+                "invalid_credentials" => Ok(StaffFirstFactor::InvalidCredentials),
+                "account_disabled" => Ok(StaffFirstFactor::AccountDisabled),
+                _ => Err(malformed),
+            },
+        }
+    }
+
+    /// One `password/sign-in` call; the `200` body is decoded by the caller for its purpose.
+    async fn password_sign_in(
         &self,
         username: &str,
         password: &str,
         purpose: SessionPurpose,
-    ) -> Result<PasswordLoginOutcome, PasswordLoginError> {
+    ) -> Result<Bytes, PasswordLoginError> {
         if !fits_wire_field(username, MAX_USERNAME_FIELD_BYTES) {
             return Err(PasswordLoginError::InvalidUsername);
         }
@@ -618,24 +741,7 @@ impl IdentityClient {
             .await
             .map_err(PasswordLoginError::Call)?;
         match (status.as_u16(), error_code(&bytes).as_str()) {
-            (200, _) => {
-                let malformed =
-                    PasswordLoginError::Call(CallError::Unavailable(Failure::MalformedResponse));
-                match serde_json::from_slice::<WirePasswordSignIn>(&bytes).map_err(|_| malformed)? {
-                    WirePasswordSignIn::Authenticated { subject, session } => {
-                        Ok(PasswordLoginOutcome::Authenticated(
-                            self.accept_issued(purpose, subject, session)
-                                .await
-                                .map_err(PasswordLoginError::Call)?,
-                        ))
-                    }
-                    WirePasswordSignIn::Rejected { reason } => match reason.as_str() {
-                        "invalid_credentials" => Ok(PasswordLoginOutcome::InvalidCredentials),
-                        "account_disabled" => Ok(PasswordLoginOutcome::AccountDisabled),
-                        _ => Err(malformed),
-                    },
-                }
-            }
+            (200, _) => Ok(bytes),
             (422, "invalid_username") => Err(PasswordLoginError::InvalidUsername),
             (422, "invalid_password") => Err(PasswordLoginError::InvalidPassword),
             (429, "rate_limited") => Err(PasswordLoginError::RateLimited),
@@ -870,10 +976,15 @@ mod tests {
         assert!(challenge.challenge.starts_with("vink_c1."));
         match serde_json::from_slice::<WireSignIn>(&fixture("sign_in.authenticated.json")).unwrap()
         {
-            WireSignIn::Authenticated { subject, session } => {
+            WireSignIn::Authenticated {
+                subject,
+                session,
+                factors,
+            } => {
                 assert_eq!(subject.authority, "vink-identity");
                 assert!(session.credential.starts_with("vink_s1_"));
                 assert!(!format!("{session:?}").contains("vink_s1_"));
+                assert!(factors.is_empty(), "Product sign-in names no factors");
             }
             other => panic!("{other:?}"),
         }
@@ -954,6 +1065,58 @@ mod tests {
             ("error.username_taken.json", "username_taken"),
         ] {
             assert_eq!(error_code(&fixture(name)), code);
+        }
+    }
+
+    /// #747 Q14: the Staff first factor answers a handle, never a session; the second factor
+    /// names both factors and the Staff purpose; verification states when and until when.
+    #[test]
+    fn staff_second_factor_fixtures_decode_into_the_app_representation() {
+        match serde_json::from_slice::<WirePasswordSignIn>(&fixture(
+            "password.sign_in.second_factor.staff.json",
+        ))
+        .unwrap()
+        {
+            WirePasswordSignIn::SecondFactorRequired { challenge, .. } => {
+                assert!(challenge.starts_with("vink_c1."));
+            }
+            other => panic!("{other:?}"),
+        }
+        match serde_json::from_slice::<WireSignIn>(&fixture("sign_in.authenticated.staff.json"))
+            .unwrap()
+        {
+            WireSignIn::Authenticated {
+                session, factors, ..
+            } => {
+                assert_eq!(session.purpose.as_deref(), Some("staff"));
+                assert_eq!(factors, ["password", "email_code"]);
+                assert_eq!(
+                    session.expires_at - time::macros::datetime!(2026-12-02 09:00:00 UTC),
+                    time::Duration::hours(8)
+                );
+            }
+            other => panic!("{other:?}"),
+        }
+        match serde_json::from_slice::<WireVerification>(&fixture(
+            "verify.authenticated.staff.json",
+        ))
+        .unwrap()
+        {
+            WireVerification::Authenticated {
+                authenticated_at,
+                session,
+                ..
+            } => {
+                assert!(rfc3339(&authenticated_at).is_some());
+                assert!(
+                    session
+                        .and_then(|facts| facts.expires_at)
+                        .as_deref()
+                        .and_then(rfc3339)
+                        .is_some()
+                );
+            }
+            other => panic!("{other:?}"),
         }
     }
 

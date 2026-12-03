@@ -3,5 +3,10 @@
   "staff": {
     "principal_id": "22222222-2222-4222-8222-222222222222",
     "display_name": "Quản trị viên mẫu"
+  },
+  "session": {
+    "authenticated_at": "2026-12-02T09:00:00Z",
+    "recent_until": "2026-12-02T09:05:00Z",
+    "expires_at": "2026-12-02T17:00:00Z"
   }
 }

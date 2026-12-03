@@ -27,6 +27,8 @@ pub enum Purpose {
     RegisterPassword,
     ResetPassword,
     DeleteAccount,
+    /// Second factor of a Staff sign-in (#747 Q14), mailed only after the password verified.
+    StaffSignIn,
     /// `vink-identity mail test`: proves the transport end to end. Never stored (the outbox
     /// schema accepts only the code purposes) and its text contains no usable code.
     TransportCheck,
@@ -40,6 +42,7 @@ impl Purpose {
             Purpose::RegisterPassword => "register_password",
             Purpose::ResetPassword => "reset_password",
             Purpose::DeleteAccount => "delete_account",
+            Purpose::StaffSignIn => "staff_sign_in",
             Purpose::TransportCheck => "transport_check",
         }
     }
@@ -51,6 +54,7 @@ impl Purpose {
             "register_password" => Some(Purpose::RegisterPassword),
             "reset_password" => Some(Purpose::ResetPassword),
             "delete_account" => Some(Purpose::DeleteAccount),
+            "staff_sign_in" => Some(Purpose::StaffSignIn),
             _ => None,
         }
     }
@@ -123,6 +127,7 @@ pub(crate) fn render(message: &Message) -> (String, String) {
         Purpose::RegisterPassword => "tạo tài khoản Vink",
         Purpose::ResetPassword => "đặt lại mật khẩu Vink",
         Purpose::DeleteAccount => "xác nhận xóa vĩnh viễn tài khoản Vink",
+        Purpose::StaffSignIn => "đăng nhập Vink Admin",
         Purpose::TransportCheck => {
             return (
                 "Vink: thư kiểm tra đường gửi".into(),
@@ -143,6 +148,9 @@ pub(crate) fn render(message: &Message) -> (String, String) {
         }
         Purpose::RegisterPassword => {
             "Nếu bạn không yêu cầu mã này, hãy bỏ qua thư; tài khoản sẽ chỉ được tạo sau khi xác minh."
+        }
+        Purpose::StaffSignIn => {
+            "Mã này chỉ được gửi sau khi mật khẩu của bạn được nhập đúng. Nếu không phải bạn, hãy đổi mật khẩu ngay và giữ riêng mã này."
         }
         _ => {
             "Nếu bạn không yêu cầu mã này, hãy bỏ qua thư; không ai đăng nhập được nếu không có mã."

@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "reauthentication_required",
+    "message": "sign in again to confirm this operation"
+  }
+}

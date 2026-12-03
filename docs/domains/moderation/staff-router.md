@@ -19,6 +19,12 @@ Product giữ capability cộng đồng đã có. Xem [current và proposal ch�
   vụ trả `401` nếu cookie vắng, hết hạn, đã thu hồi hoặc sai purpose, `403 staff_ineligible`
   nếu principal không còn đủ điều kiện, `422 validation_failed` nếu carrier mơ hồ, `503`
   nếu Identity hoặc App không thể xác minh. Các route Staff đều `no-store`, kể cả lỗi.
+- **Xác thực lại (#747 Q14).** `POST /moderation/grants`, `POST /moderation/grants/{id}/revoke`,
+  `POST /moderation/groups`, thêm/bớt thành viên nhóm, `POST /moderation/automation/mode` khi
+  bật lại (`enabled`) và `POST /moderation/appeals/{id}/conclude` trả `403
+  reauthentication_required` nếu phiên Staff đăng nhập quá 5 phút; không ghi gì. Dừng tự động
+  (`paused`, MOD-14), nhận/trả/tiếp quản ca, quyết định ca và đọc không cần. Quyền vẫn kiểm lại
+  tại commit. [Staff Session](../accounts/staff-session.md#3-hợp-đồng).
 - **Quyền hiện hành** được đọc lại trong snapshot đọc hoặc dưới khóa PostgreSQL khi ghi.
   Các lệnh Staff đồng bộ việc gỡ ghế bằng khóa chia sẻ trên ghế và kiểm standing trước khi
   commit. Lệnh của Moderator khóa grant/thành viên, kiểm hạn và tự né ở đúng tác phẩm hoặc

@@ -150,7 +150,7 @@ impl WriteAuthority for StaffCollectionSession {
     ) -> Pin<Box<dyn Future<Output = Result<CommitIdentity, CollectionError>> + Send + '_>> {
         Box::pin(async move {
             let verified = match self.resolver.verify_staff(&self.credential).await {
-                StaffCredential::Subject(subject) => CommitCredential::Subject(subject),
+                StaffCredential::Subject(facts) => CommitCredential::Subject(facts.subject),
                 StaffCredential::Rejected => CommitCredential::Rejected,
                 StaffCredential::Unavailable => CommitCredential::Unavailable,
             };

@@ -12,7 +12,8 @@ use vink_identity::accounts::{AccountChange, disable_account, revoke_purpose};
 use vink_identity::contract::{ChallengeRejection, CredentialRejection, SessionPurpose};
 use vink_identity::email_code::{EmailAddress, SessionCredential};
 use vink_identity::outcome::{
-    ChallengeOutcome, NewSession, PasswordSignInRejection, SignInOutcome,
+    ChallengeOutcome, NewSession, PasswordSignInRejection, SignInOutcome, StaffSignInRejection,
+    StaffSignInStart,
 };
 use vink_identity::password::{Password, Username};
 use vink_identity::persistence::{MIGRATOR, SchemaState, migrate, schema_state};
@@ -22,6 +23,8 @@ use super::registration::{Rig, register};
 const PASSWORD: &str = "mat-khau-quan-tri-2026";
 const DOWN: &str =
     include_str!("../../migrations-rollback/20261210000000_session_purpose.down.sql");
+const DOWN_SECOND_FACTOR: &str =
+    include_str!("../../migrations-rollback/20261211000000_staff_second_factor.down.sql");
 
 fn user(raw: &str) -> Username {
     Username::parse(raw).unwrap()
@@ -40,11 +43,54 @@ async fn account_with_password(pool: &PgPool, rig: &Rig, name: &str) -> NewSessi
 }
 
 async fn sign_in(rig: &Rig, name: &str, purpose: SessionPurpose) -> NewSession {
-    rig.store
-        .sign_in_password_for(&user(name), PASSWORD, purpose)
+    sign_in_with(rig, name, PASSWORD, purpose).await
+}
+
+/// These tests sign in many times from one address; the per-address code ceiling has its own
+/// tests, so its window is moved past before each Staff code here.
+pub(super) async fn forget_recent_codes(rig: &Rig) {
+    sqlx::query("UPDATE email_challenges SET created_at = created_at - interval '1 hour'")
+        .execute(&rig.pool)
         .await
-        .unwrap()
-        .unwrap()
+        .unwrap();
+}
+
+/// Product: one password. Staff (#747 Q14): password, then the code mailed for it.
+pub(super) async fn sign_in_with(
+    rig: &Rig,
+    name: &str,
+    password: &str,
+    purpose: SessionPurpose,
+) -> NewSession {
+    match purpose {
+        SessionPurpose::Product => rig
+            .store
+            .sign_in_password(&user(name), password)
+            .await
+            .unwrap()
+            .unwrap(),
+        SessionPurpose::Staff => {
+            forget_recent_codes(rig).await;
+            let StaffSignInStart::SecondFactor { handle, .. } = rig
+                .store
+                .start_staff_sign_in(&user(name), password)
+                .await
+                .unwrap()
+            else {
+                panic!("staff first factor");
+            };
+            let code = rig.code(&handle, "staff_sign_in").await;
+            let SignInOutcome::Authenticated(session) = rig
+                .store
+                .complete_staff_sign_in(&handle, &code)
+                .await
+                .unwrap()
+            else {
+                panic!("staff second factor");
+            };
+            session
+        }
+    }
 }
 
 async fn verify(
@@ -133,20 +179,55 @@ async fn one_account_holds_two_independent_purpose_bound_sessions(pool: PgPool) 
         (400, Value::from("malformed_request"))
     );
 
-    // Password sign-in through the wire issues exactly the purpose asked for.
-    let (status, issued) = rig
+    // Through the wire a Staff password only starts the sign-in; the session needs the code.
+    let sessions = || async {
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM sessions WHERE purpose = 'staff'")
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+    };
+    let before = sessions().await;
+    let (status, started) = rig
         .rpc(
             "/identity/v1/password/sign-in",
             json!({ "username": "quan_tri", "password": PASSWORD, "purpose": "staff" }),
         )
         .await;
     assert_eq!(status.as_u16(), 200);
+    assert_eq!(started["outcome"], "second_factor_required", "{started}");
+    assert!(started.get("session").is_none());
+    assert_eq!(
+        sessions().await,
+        before,
+        "a password alone issues no Staff session"
+    );
+    let handle =
+        vink_identity::email_code::ChallengeHandle::parse(started["challenge"].as_str().unwrap())
+            .unwrap();
+    let code = rig.code(&handle, "staff_sign_in").await;
+    let (status, issued) = rig
+        .rpc(
+            "/identity/v1/sign-in/complete",
+            json!({ "challenge": handle.encode(), "code": code.expose(), "purpose": "staff" }),
+        )
+        .await;
+    assert_eq!(status.as_u16(), 200, "{issued}");
     assert_eq!(issued["session"]["purpose"], "staff");
+    assert_eq!(issued["factors"], json!(["password", "email_code"]));
     let second_staff = issued["session"]["credential"]
         .as_str()
         .unwrap()
         .to_string();
     assert!(second_staff.starts_with("vink_t1_"));
+    // Product answers keep the wire they had: no factors.
+    let (_, product_answer) = rig
+        .rpc(
+            "/identity/v1/password/sign-in",
+            json!({ "username": "quan_tri", "password": PASSWORD }),
+        )
+        .await;
+    assert_eq!(product_answer["session"]["purpose"], "product");
+    assert!(product_answer.get("factors").is_none());
 
     // Logout is scoped to the requested surface even if the caller holds both credentials.
     let revoke = "/identity/v1/sessions/revoke";
@@ -219,10 +300,11 @@ async fn one_account_holds_two_independent_purpose_bound_sessions(pool: PgPool) 
     assert_eq!(status.as_u16(), 403);
 }
 
-/// AC-03: a Staff sign-in proves identity through an existing account flow and never creates an
-/// account; an unknown address spends the code.
+/// AC-03 and #747 Q14: a Staff session needs the password *and* the code mailed for it. An
+/// email-code `sign_in` challenge never opens a Staff session (nor provisions an account), and a
+/// Staff second factor never opens a Product session.
 #[sqlx::test(migrator = "vink_identity::persistence::MIGRATOR")]
-async fn staff_email_code_sign_in_never_provisions_an_account(pool: PgPool) {
+async fn staff_sessions_need_both_factors_and_never_provision_an_account(pool: PgPool) {
     let rig = Rig::new(&pool);
     let accounts = || async {
         sqlx::query_scalar::<_, i64>("SELECT count(*) FROM accounts")
@@ -230,6 +312,13 @@ async fn staff_email_code_sign_in_never_provisions_an_account(pool: PgPool) {
             .await
             .unwrap()
     };
+    let staff_sessions = || async {
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM sessions WHERE purpose = 'staff'")
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+    };
+    // One factor (mailbox control) is not a Staff sign-in, for a new or a known address.
     let (handle, code) = rig.sign_in_proof("chua-co@example.test").await;
     let before = accounts().await;
     let (status, answer) = rig
@@ -239,33 +328,94 @@ async fn staff_email_code_sign_in_never_provisions_an_account(pool: PgPool) {
         )
         .await;
     assert_eq!(status.as_u16(), 200);
-    assert_eq!(answer, json!({"outcome":"rejected","reason":"no_account"}));
+    assert_eq!(
+        answer,
+        json!({"outcome":"rejected","reason":"challenge_closed"})
+    );
     assert_eq!(accounts().await, before, "no account was created");
-    // The code is spent: it cannot then open a Product session either.
+    assert_eq!(staff_sessions().await, 0);
+    // The refused attempt did not touch the Product challenge: it still signs in to Product.
+    assert!(matches!(
+        rig.store.complete_sign_in(&handle, &code).await.unwrap(),
+        SignInOutcome::Authenticated(ref session)
+            if session.credential.purpose() == SessionPurpose::Product
+    ));
+
+    // A wrong password mails nothing and issues nothing.
+    account_with_password(&pool, &rig, "hai_buoc").await;
+    let mailed = || async {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM email_challenges WHERE purpose = 'staff_sign_in'",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+    };
+    assert!(matches!(
+        rig.store
+            .start_staff_sign_in(&user("hai_buoc"), "sai-mat-khau-2026")
+            .await
+            .unwrap(),
+        StaffSignInStart::Rejected(StaffSignInRejection::InvalidCredentials)
+    ));
+    assert_eq!(mailed().await, 0);
+
+    // The second factor of a Staff sign-in is never a Product proof, and a wrong code keeps the
+    // challenge open until the attempt bound.
+    let StaffSignInStart::SecondFactor { handle, expires_at } = rig
+        .store
+        .start_staff_sign_in(&user("hai_buoc"), PASSWORD)
+        .await
+        .unwrap()
+    else {
+        panic!("staff first factor");
+    };
+    assert!(expires_at > time::OffsetDateTime::now_utc());
+    let code = rig.code(&handle, "staff_sign_in").await;
     assert!(matches!(
         rig.store.complete_sign_in(&handle, &code).await.unwrap(),
         SignInOutcome::Rejected(ChallengeRejection::ChallengeClosed)
     ));
-
-    // A Product sign-in creates the account; a later Staff sign-in reuses it.
-    let (handle, code) = rig.sign_in_proof("co-roi@example.test").await;
-    let SignInOutcome::Authenticated(product) =
-        rig.store.complete_sign_in(&handle, &code).await.unwrap()
+    let wrong = vink_identity::email_code::Code::parse(if code.expose() == "000000" {
+        "000001"
+    } else {
+        "000000"
+    })
+    .unwrap();
+    assert!(matches!(
+        rig.store
+            .complete_staff_sign_in(&handle, &wrong)
+            .await
+            .unwrap(),
+        SignInOutcome::Rejected(ChallengeRejection::InvalidCode)
+    ));
+    let SignInOutcome::Authenticated(staff) = rig
+        .store
+        .complete_staff_sign_in(&handle, &code)
+        .await
+        .unwrap()
     else {
-        panic!("product sign-in");
+        panic!("staff second factor");
     };
-    let (handle, code) = rig.sign_in_proof("co-roi@example.test").await;
-    let (status, answer) = rig
-        .rpc(
-            "/identity/v1/sign-in/complete",
-            json!({ "challenge": handle.encode(), "code": code.expose(), "purpose": "staff" }),
-        )
-        .await;
-    assert_eq!(status.as_u16(), 200, "{answer}");
-    assert_eq!(answer["session"]["purpose"], "staff");
-    assert_eq!(answer["subject"]["id"], product.account_id.to_string());
-    let staff = answer["session"]["credential"].as_str().unwrap();
-    assert!(staff.starts_with("vink_t1_"));
+    // #747 Q14: eight hours, no sliding renewal; Product keeps thirty days.
+    let product = sign_in(&rig, "hai_buoc", SessionPurpose::Product).await;
+    assert_eq!(
+        staff.expires_at - staff.authenticated_at,
+        time::Duration::hours(8)
+    );
+    assert_eq!(
+        product.expires_at - product.authenticated_at,
+        time::Duration::days(30)
+    );
+    // The code is spent.
+    assert!(matches!(
+        rig.store
+            .complete_staff_sign_in(&handle, &code)
+            .await
+            .unwrap(),
+        SignInOutcome::Rejected(ChallengeRejection::ChallengeClosed)
+    ));
+
     // Registration knows no purpose: a Staff account cannot be self-registered.
     let (status, _) = rig
         .rpc(
@@ -275,6 +425,87 @@ async fn staff_email_code_sign_in_never_provisions_an_account(pool: PgPool) {
         )
         .await;
     assert_eq!(status.as_u16(), 400);
+}
+
+/// #747 Q14: the second factor is bound to the password version and the address generation the
+/// first factor read. A reset or a disable in between closes it; the code is spent.
+#[sqlx::test(migrator = "vink_identity::persistence::MIGRATOR")]
+async fn a_credential_change_between_the_factors_closes_the_staff_sign_in(pool: PgPool) {
+    let rig = Rig::new(&pool);
+    let first = account_with_password(&pool, &rig, "giua_hai_buoc").await;
+    let start = || async {
+        forget_recent_codes(&rig).await;
+        let StaffSignInStart::SecondFactor { handle, .. } = rig
+            .store
+            .start_staff_sign_in(&user("giua_hai_buoc"), PASSWORD)
+            .await
+            .unwrap()
+        else {
+            panic!("staff first factor");
+        };
+        let code = rig.code(&handle, "staff_sign_in").await;
+        (handle, code)
+    };
+    // Password changed after the first factor.
+    let (handle, code) = start().await;
+    sqlx::query("UPDATE account_passwords SET version = version + 1 WHERE account_id = $1")
+        .bind(first.account_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert!(matches!(
+        rig.store
+            .complete_staff_sign_in(&handle, &code)
+            .await
+            .unwrap(),
+        SignInOutcome::Rejected(ChallengeRejection::ChallengeClosed)
+    ));
+    sqlx::query("UPDATE account_passwords SET version = version - 1 WHERE account_id = $1")
+        .bind(first.account_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let consumed: bool =
+        sqlx::query_scalar("SELECT consumed_at IS NOT NULL FROM email_challenges WHERE id = $1")
+            .bind(handle.id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(consumed, "a refused second factor still spends its code");
+
+    // Address generation moved after the first factor.
+    let (handle, code) = start().await;
+    sqlx::query("UPDATE account_emails SET generation = generation + 1 WHERE account_id = $1")
+        .bind(first.account_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert!(matches!(
+        rig.store
+            .complete_staff_sign_in(&handle, &code)
+            .await
+            .unwrap(),
+        SignInOutcome::Rejected(ChallengeRejection::ChallengeClosed)
+    ));
+
+    // Disabled after the first factor.
+    let (handle, code) = start().await;
+    disable_account(&pool, first.account_id).await.unwrap();
+    assert!(matches!(
+        rig.store
+            .complete_staff_sign_in(&handle, &code)
+            .await
+            .unwrap(),
+        SignInOutcome::Rejected(ChallengeRejection::AccountDisabled)
+    ));
+    let staff: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM sessions WHERE account_id = $1 AND purpose = 'staff'",
+    )
+    .bind(first.account_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(staff, 0);
 }
 
 /// AC-04/AC-08: every account-wide revocation closes both purposes; a reset (fixture flow,
@@ -329,18 +560,8 @@ async fn account_wide_revocations_close_product_and_staff_sessions(pool: PgPool)
     assert_eq!(reasons, ["password_reset"]);
 
     // Disable (operator) closes both; signing in again needs the account enabled.
-    let product = rig
-        .store
-        .sign_in_password_for(&user("dat_lai"), "mat-khau-moi-sau-reset", Product)
-        .await
-        .unwrap()
-        .unwrap();
-    let staff = rig
-        .store
-        .sign_in_password_for(&user("dat_lai"), "mat-khau-moi-sau-reset", Staff)
-        .await
-        .unwrap()
-        .unwrap();
+    let product = sign_in_with(&rig, "dat_lai", "mat-khau-moi-sau-reset", Product).await;
+    let staff = sign_in_with(&rig, "dat_lai", "mat-khau-moi-sau-reset", Staff).await;
     assert_eq!(
         disable_account(&pool, first.account_id).await.unwrap(),
         AccountChange::Changed {
@@ -355,9 +576,16 @@ async fn account_wide_revocations_close_product_and_staff_sessions(pool: PgPool)
         verify(&rig, &product, Product).await,
         Err(CredentialRejection::AccountDisabled)
     );
+    assert!(matches!(
+        rig.store
+            .start_staff_sign_in(&user("dat_lai"), "mat-khau-moi-sau-reset")
+            .await
+            .unwrap(),
+        StaffSignInStart::Rejected(StaffSignInRejection::AccountDisabled)
+    ));
     assert_eq!(
         rig.store
-            .sign_in_password_for(&user("dat_lai"), "mat-khau-moi-sau-reset", Staff)
+            .sign_in_password(&user("dat_lai"), "mat-khau-moi-sau-reset")
             .await
             .unwrap()
             .unwrap_err(),
@@ -395,7 +623,7 @@ async fn staff_sign_in_waits_for_a_concurrent_disable(pool: PgPool) {
     let store = rig.store.clone();
     let racing = tokio::spawn(async move {
         store
-            .sign_in_password_for(&user("dua_lenh"), PASSWORD, SessionPurpose::Staff)
+            .start_staff_sign_in(&user("dua_lenh"), PASSWORD)
             .await
             .unwrap()
     });
@@ -420,10 +648,18 @@ async fn staff_sign_in_waits_for_a_concurrent_disable(pool: PgPool) {
         blocked,
         "the staff sign-in did not wait for the account lock"
     );
-    assert_eq!(
-        outcome.unwrap_err(),
-        PasswordSignInRejection::AccountDisabled
-    );
+    assert!(matches!(
+        outcome,
+        StaffSignInStart::Rejected(StaffSignInRejection::AccountDisabled)
+    ));
+    let mailed: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM email_challenges WHERE account_id = $1 AND purpose = 'staff_sign_in'",
+    )
+    .bind(account)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(mailed, 0, "a disabled account gets no second-factor code");
     let active: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM sessions WHERE account_id = $1 AND revoked_at IS NULL",
     )
@@ -432,66 +668,6 @@ async fn staff_sign_in_waits_for_a_concurrent_disable(pool: PgPool) {
     .await
     .unwrap();
     assert_eq!(active, 0);
-}
-
-/// A newly associated address must wait for fresh proof after the original lock found no owner.
-#[sqlx::test(migrator = "vink_identity::persistence::MIGRATOR")]
-async fn staff_email_code_requires_the_owner_seen_under_lock(pool: PgPool) {
-    let rig = Rig::new(&pool);
-    let address = "vua-dang-ky@example.test";
-    let (handle, code) = rig.sign_in_proof(address).await;
-    let mut registration = pool.begin().await.unwrap();
-    sqlx::query("SELECT 1 FROM email_challenges WHERE id = $1 FOR UPDATE")
-        .bind(handle.id)
-        .execute(&mut *registration)
-        .await
-        .unwrap();
-    let store = rig.store.clone();
-    let sign_in = tokio::spawn(async move {
-        store
-            .complete_sign_in_for(&handle, &code, SessionPurpose::Staff)
-            .await
-            .unwrap()
-    });
-
-    tokio::time::timeout(Duration::from_secs(10), async {
-        loop {
-            let waiting: bool = sqlx::query_scalar(
-                "SELECT EXISTS (SELECT 1 FROM pg_stat_activity
-                 WHERE datname = current_database() AND cardinality(pg_blocking_pids(pid)) > 0)",
-            )
-            .fetch_one(&pool)
-            .await
-            .unwrap();
-            if waiting {
-                break;
-            }
-            tokio::time::sleep(Duration::from_millis(25)).await;
-        }
-    })
-    .await
-    .expect("Staff sign-in did not reach the challenge lock");
-
-    let account = Uuid::now_v7();
-    sqlx::query("INSERT INTO accounts (id) VALUES ($1)")
-        .bind(account)
-        .execute(&mut *registration)
-        .await
-        .unwrap();
-    sqlx::query(
-        "INSERT INTO account_emails (account_id, address, verified_at) VALUES ($1, $2, now())",
-    )
-    .bind(account)
-    .bind(address)
-    .execute(&mut *registration)
-    .await
-    .unwrap();
-    registration.commit().await.unwrap();
-
-    assert!(matches!(
-        sign_in.await.unwrap(),
-        SignInOutcome::Rejected(ChallengeRejection::NoAccount)
-    ));
 }
 
 /// AC-11: sessions issued before purposes migrate as Product only; purpose is immutable; a
@@ -506,8 +682,8 @@ async fn legacy_sessions_stay_product_and_rollback_never_exposes_staff(pool: PgP
     let legacy = account_with_password(&pool, &rig, "phien_cu").await;
     assert_eq!(
         migrate(&pool).await.unwrap().applied,
-        [20261210000000],
-        "only the purpose migration was pending"
+        [20261210000000, 20261211000000],
+        "only the purpose and second-factor migrations were pending"
     );
     assert_eq!(verify(&rig, &legacy, Product).await, Ok(legacy.account_id));
     assert_eq!(
@@ -555,10 +731,13 @@ async fn legacy_sessions_stay_product_and_rollback_never_exposes_staff(pool: PgP
 
     // Down migration (with a live Staff session present): Staff rows go, Product rows stay,
     // the schema is the pre-#744 one again, and migrating forward restores the column.
+    // Rollback runs newest first: the second-factor down migration, then the purpose one.
     let live_staff = sign_in(&rig, "phien_cu", Staff).await;
-    let mut tx = pool.begin().await.unwrap();
-    sqlx::raw_sql(DOWN).execute(&mut *tx).await.unwrap();
-    tx.commit().await.unwrap();
+    for down in [DOWN_SECOND_FACTOR, DOWN] {
+        let mut tx = pool.begin().await.unwrap();
+        sqlx::raw_sql(down).execute(&mut *tx).await.unwrap();
+        tx.commit().await.unwrap();
+    }
     let rows: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM sessions WHERE account_id = $1")
         .bind(legacy.account_id)
         .fetch_all(&pool)
@@ -575,11 +754,144 @@ async fn legacy_sessions_stay_product_and_rollback_never_exposes_staff(pool: PgP
     .unwrap();
     assert_eq!(column, 0);
     assert_eq!(schema_state(&pool).await.unwrap(), SchemaState::Pending);
-    assert_eq!(migrate(&pool).await.unwrap().applied, [20261210000000]);
+    assert_eq!(
+        migrate(&pool).await.unwrap().applied,
+        [20261210000000, 20261211000000]
+    );
     assert_eq!(verify(&rig, &legacy, Product).await, Ok(legacy.account_id));
     assert_eq!(
         verify(&rig, &live_staff, Staff).await,
         Err(CredentialRejection::Unknown),
         "a Staff session deleted by rollback never comes back"
     );
+}
+
+/// #747 Q14 upgrade: every Staff session issued before Staff MFA (one factor, Product lifetime)
+/// is revoked by the migration; Product sessions stay. The down migration removes pending second
+/// factors and revokes Staff sessions again, so an older binary inherits none of them.
+#[sqlx::test(migrations = false)]
+async fn the_second_factor_migration_retires_single_factor_staff_sessions(pool: PgPool) {
+    use SessionPurpose::{Product, Staff};
+    MIGRATOR.run_to(20261210000000, &pool).await.unwrap();
+    let rig = Rig::new(&pool);
+    let product = account_with_password(&pool, &rig, "truoc_mfa").await;
+    // A Staff row exactly as the #744 binary wrote it: staff prefix and hash, 30 days.
+    let single = SessionCredential::generate(Staff).unwrap();
+    let single_id = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO sessions (id, account_id, token_hash, expires_at, purpose)
+         VALUES ($1, $2, $3, now() + interval '30 days', 'staff')",
+    )
+    .bind(single_id)
+    .bind(product.account_id)
+    .bind(single.hash().as_slice())
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert!(
+        rig.store
+            .verify_for(&single.encode(), Staff)
+            .await
+            .unwrap()
+            .is_ok()
+    );
+    assert_eq!(migrate(&pool).await.unwrap().applied, [20261211000000]);
+    assert_eq!(
+        rig.store.verify_for(&single.encode(), Staff).await.unwrap(),
+        Err(CredentialRejection::Revoked)
+    );
+    let reason: String = sqlx::query_scalar("SELECT revoked_reason FROM sessions WHERE id = $1")
+        .bind(single_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(reason, "purpose_retired");
+    assert_eq!(
+        verify(&rig, &product, Product).await,
+        Ok(product.account_id)
+    );
+
+    // A pending second factor and a two-factor Staff session, then rollback.
+    let staff = sign_in(&rig, "truoc_mfa", Staff).await;
+    let StaffSignInStart::SecondFactor { handle, .. } = rig
+        .store
+        .start_staff_sign_in(&user("truoc_mfa"), PASSWORD)
+        .await
+        .unwrap()
+    else {
+        panic!("staff first factor");
+    };
+    let mut tx = pool.begin().await.unwrap();
+    sqlx::raw_sql(DOWN_SECOND_FACTOR)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let pending: i64 = sqlx::query_scalar("SELECT count(*) FROM email_challenges WHERE id = $1")
+        .bind(handle.id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(pending, 0);
+    assert_eq!(
+        verify(&rig, &staff, Staff).await,
+        Err(CredentialRejection::Revoked)
+    );
+    assert_eq!(
+        verify(&rig, &product, Product).await,
+        Ok(product.account_id)
+    );
+    assert_eq!(schema_state(&pool).await.unwrap(), SchemaState::Pending);
+    assert_eq!(migrate(&pool).await.unwrap().applied, [20261211000000]);
+}
+
+/// #747 Q14 (proposed ceiling, under review): Staff second-factor codes count per account, ten
+/// per window, and do not use up the shared per-address ceiling of the other purposes; the eleventh
+/// is refused before anything is mailed.
+#[sqlx::test(migrator = "vink_identity::persistence::MIGRATOR")]
+async fn staff_codes_have_their_own_per_account_ceiling(pool: PgPool) {
+    let rig = Rig::new(&pool);
+    let first = account_with_password(&pool, &rig, "tran_ma").await;
+    forget_recent_codes(&rig).await;
+    for _ in 0..10 {
+        assert!(matches!(
+            rig.store
+                .start_staff_sign_in(&user("tran_ma"), PASSWORD)
+                .await
+                .unwrap(),
+            StaffSignInStart::SecondFactor { .. }
+        ));
+    }
+    let mailed = || async {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM email_challenges WHERE account_id = $1 AND purpose = 'staff_sign_in'",
+        )
+        .bind(first.account_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+    };
+    assert_eq!(mailed().await, 10);
+    assert!(matches!(
+        rig.store
+            .start_staff_sign_in(&user("tran_ma"), PASSWORD)
+            .await
+            .unwrap(),
+        StaffSignInStart::Rejected(StaffSignInRejection::CodeRateLimited(_))
+    ));
+    assert_eq!(mailed().await, 10, "a refused code is not mailed");
+    // The account's address still receives a Product code: Staff codes are counted apart.
+    let address: String =
+        sqlx::query_scalar("SELECT address FROM account_emails WHERE account_id = $1")
+            .bind(first.account_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(matches!(
+        rig.store
+            .start_sign_in(&EmailAddress::parse(&address).unwrap())
+            .await
+            .unwrap(),
+        ChallengeOutcome::Issued { .. }
+    ));
 }

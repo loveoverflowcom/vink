@@ -1,0 +1,17 @@
+version = 1
+id = "VDR-STAFF-SECURITY"
+revision = 1
+
+[content]
+kind = "product"
+domain = "account"
+title = "Tham số bảo mật của phiên Vink Admin (Staff)"
+resolution = """
+Đăng nhập Vink Admin cần hai yếu tố của tài khoản hiện có: mật khẩu, rồi mã một lần Identity gửi tới email đã xác minh của tài khoản. Identity chỉ cấp phiên Staff sau yếu tố thứ hai; mã email một mình không mở phiên Staff, mã của bước Staff không mở phiên Product. Tài khoản chỉ có mã email (không mật khẩu) không đăng nhập được Vink Admin.
+Phiên Staff có TTL tuyệt đối 8 giờ, không gia hạn trượt; Product giữ 30 ngày.
+Thao tác quản trị nhạy cảm chỉ được nhận trong 5 phút sau lần đăng nhập đủ hai yếu tố gần nhất, dù là đăng nhập đầu hay xác thực lại; quá hạn thì xác thực lại đủ hai yếu tố và nhận phiên Staff mới. Thao tác nhạy cảm: thay đổi grant/nhóm quyền, ghế Admin, bật lại kiểm duyệt tự động và kết luận phản đối. Không cần xác thực lại: dừng khẩn cấp MOD-14, nhận/trả/tiếp quản ca và thao tác kiểm duyệt thông thường. Thu hồi ghế Admin cuối cần xác thực lại riêng cho chính thao tác đó. Backend thực thi theo từng thao tác, kiểm quyền hiện hành tại commit và ghi audit.
+Cloudflare Access ở lát này chỉ gồm runbook và cấu hình edge cho admin.vink.forum, chưa kích hoạt production; App không đọc header Access. Việc App xác minh JWT của Access để mở cho lát kích hoạt.
+"""
+rationale = "Chủ sản phẩm chọn trong phiên triển khai PR 02 của https://github.com/loveoverflowcom/vink/issues/747 ngày 02/12/2026: MFA mật khẩu + mã email, 8 giờ, cửa sổ 5 phút cho mọi lần xác thực, danh sách thao tác nhạy cảm và phạm vi chuẩn bị Cloudflare Access. Đây là tham số cho Q14 đã chốt hướng; lời chọn trong phiên không thay signoff đúng revision/SHA-256."
+requires = ["VDR-DECISION-SIGNOFF@r1"]
+related_ids = ["D-05", "ADM-01", "MOD-14", "VDR-COMMUNITY-MODERATION"]

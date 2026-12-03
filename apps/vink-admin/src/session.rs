@@ -1,0 +1,252 @@
+//! The Staff session of this document: one [`SessionOwner`] (#733), its tab signal and the gate
+//! the shell renders. The App's `GET /api/v1/staff/auth/session` answers who acts and whether
+//! that account may administer *now*; this module only shows that answer and fences late ones.
+
+use leptos::prelude::*;
+use serde::Deserialize;
+use vink_web_auth::browser::TabChannel;
+use vink_web_auth::{
+    AppScope, AuthConfig, ChannelNamespace, Observation, Projection, SessionOwner, Settlement,
+};
+
+use crate::api::{self, Failure};
+
+/// Vink Admin's own owner scope and tab channel: never Product's `vink-session`.
+pub const AUTH: AuthConfig = AuthConfig {
+    app_scope: AppScope::new("vink-admin"),
+    channel: ChannelNamespace::new("vink-admin-session"),
+};
+
+/// The minimal Staff projection (display only).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Staff {
+    pub principal_id: String,
+    pub display_name: String,
+}
+
+impl Projection for Staff {
+    fn principal_id(&self) -> &str {
+        &self.principal_id
+    }
+}
+
+/// When the session signed in, until when a sensitive operation needs no new sign-in, and its
+/// absolute expiry (RFC 3339, UTC). Display only: the App decides at every request.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct SessionTimes {
+    pub authenticated_at: String,
+    pub recent_until: String,
+    pub expires_at: String,
+}
+
+/// `GET /api/v1/staff/auth/session` and the success answer of the second factor.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub enum Answer {
+    Anonymous,
+    Ineligible,
+    Active { staff: Staff, session: SessionTimes },
+}
+
+/// What the shell may assume now.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Gate {
+    /// Not answered yet.
+    Checking,
+    Anonymous,
+    /// A valid Staff session whose account may not administer now.
+    Ineligible,
+    Active {
+        staff: Staff,
+        times: SessionTimes,
+    },
+    /// The first read could not be answered: nothing is known.
+    Unavailable,
+}
+
+impl Gate {
+    pub fn id(&self) -> &'static str {
+        match self {
+            Self::Checking => "checking",
+            Self::Anonymous => "anonymous",
+            Self::Ineligible => "ineligible",
+            Self::Active { .. } => "active",
+            Self::Unavailable => "unavailable",
+        }
+    }
+}
+
+/// The document's session handle, provided once at the root.
+#[derive(Clone, Copy)]
+pub struct AdminSession {
+    owner: StoredValue<SessionOwner<Staff>>,
+    pub gate: RwSignal<Gate>,
+    /// The latest read failed while an earlier confirmed answer is still shown.
+    pub degraded: RwSignal<bool>,
+    /// Completed reads (a test and diagnostics hook; never a decision input).
+    pub reads: RwSignal<u32>,
+    channel: StoredValue<Option<TabChannel>, LocalStorage>,
+}
+
+impl AdminSession {
+    pub fn provide() -> Self {
+        let session = Self {
+            owner: StoredValue::new(SessionOwner::new(AUTH.app_scope)),
+            gate: RwSignal::new(Gate::Checking),
+            degraded: RwSignal::new(false),
+            reads: RwSignal::new(0),
+            channel: StoredValue::new_local(None),
+        };
+        session
+            .channel
+            .set_value(TabChannel::open(AUTH.channel, move || {
+                session.owner.write_value().expect_session_change();
+                session.refresh();
+            }));
+        provide_context(session);
+        session.refresh();
+        session
+    }
+
+    pub fn get() -> Self {
+        expect_context::<Self>()
+    }
+
+    /// The latest read's state for `data-state`: the gate, or `unavailable` when degraded.
+    pub fn state(self) -> &'static str {
+        if self.degraded.get() {
+            "unavailable"
+        } else {
+            self.gate.with(Gate::id)
+        }
+    }
+
+    /// Reads the session again. Only the newest read settles; an older answer arriving late
+    /// (after a logout in another tab, say) changes nothing.
+    pub fn refresh(self) {
+        let ticket = self.owner.write_value().begin_check();
+        leptos::task::spawn_local(async move {
+            let reply = api::request::<(), Answer>("GET", api::SESSION, None).await;
+            self.reads.update(|count| *count += 1);
+            self.settle(ticket, reply);
+        });
+    }
+
+    fn settle(self, ticket: vink_web_auth::CheckTicket, reply: Result<Answer, Failure>) {
+        let observation = match &reply {
+            Ok(Answer::Active { staff, .. }) => Observation::Active(staff.clone()),
+            Ok(Answer::Anonymous | Answer::Ineligible) => Observation::Anonymous,
+            Err(_) => Observation::Unavailable,
+        };
+        if self.owner.write_value().settle(ticket, observation) == Settlement::Stale {
+            return;
+        }
+        match reply {
+            Ok(Answer::Active { staff, session }) => {
+                self.degraded.set(false);
+                self.gate.set(Gate::Active {
+                    staff,
+                    times: session,
+                });
+            }
+            Ok(Answer::Anonymous) => {
+                self.degraded.set(false);
+                self.gate.set(Gate::Anonymous);
+            }
+            Ok(Answer::Ineligible) => {
+                self.degraded.set(false);
+                self.gate.set(Gate::Ineligible);
+            }
+            Err(_) => {
+                if matches!(
+                    self.gate.get_untracked(),
+                    Gate::Checking | Gate::Unavailable
+                ) {
+                    self.gate.set(Gate::Unavailable);
+                } else {
+                    self.degraded.set(true);
+                }
+            }
+        }
+    }
+
+    /// The second factor answered with the new session: apply it as the newest answer, tell
+    /// the other tabs, and keep no copy of anything secret.
+    pub fn signed_in(self, answer: Answer) {
+        self.owner.write_value().expect_session_change();
+        let ticket = self.owner.write_value().begin_check();
+        self.reads.update(|count| *count += 1);
+        self.settle(ticket, Ok(answer));
+        self.announce();
+    }
+
+    /// Logs out this Staff session only (Product keeps its own). The cookie stays during an
+    /// outage so the person can retry; either way the shell reads the session again.
+    pub async fn sign_out(self) -> Result<(), Failure> {
+        self.owner.write_value().expect_session_change();
+        let result = api::request::<(), ()>("DELETE", api::SESSION, None).await;
+        self.announce();
+        self.refresh();
+        result
+    }
+
+    /// A Staff request was refused in a way that may mean the session changed.
+    pub fn refused(self, failure: &Failure) {
+        if failure.ends_session() {
+            self.owner.write_value().expect_session_change();
+            self.refresh();
+        }
+    }
+
+    fn announce(self) {
+        self.channel.with_value(|channel| {
+            if let Some(channel) = channel {
+                channel.announce();
+            }
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fixture(name: &str) -> String {
+        std::fs::read_to_string(format!(
+            "{}/../../services/vink-app/contracts/http/v1/fixtures/{name}",
+            env!("CARGO_MANIFEST_DIR")
+        ))
+        .unwrap()
+    }
+
+    /// The App owns the Staff session examples; this app decodes them, and nothing else.
+    #[test]
+    fn projection_decodes_the_app_owned_session_examples() {
+        let Answer::Active { staff, session } =
+            serde_json::from_str(&fixture("staff.session.active.json")).unwrap()
+        else {
+            panic!("expected active Staff")
+        };
+        assert!(!staff.principal_id().is_empty());
+        assert_eq!(session.recent_until, "2026-12-02T09:05:00Z");
+        assert_eq!(session.expires_at, "2026-12-02T17:00:00Z");
+        assert_eq!(
+            serde_json::from_str::<Answer>(&fixture("staff.session.anonymous.json")).unwrap(),
+            Answer::Anonymous
+        );
+        assert_eq!(
+            serde_json::from_str::<Answer>(&fixture("staff.session.ineligible.json")).unwrap(),
+            Answer::Ineligible
+        );
+        // A Product account projection is not a Staff answer.
+        assert!(serde_json::from_str::<Answer>(r#"{"state":"active","account":{}}"#).is_err());
+        assert!(serde_json::from_str::<Answer>(r#"{"state":"needs_principal"}"#).is_err());
+    }
+
+    #[test]
+    fn the_auth_scope_and_channel_are_admin_only() {
+        assert_eq!(AUTH.app_scope.as_str(), "vink-admin");
+        assert_eq!(AUTH.channel.as_str(), "vink-admin-session");
+        assert_ne!(AUTH.channel.as_str(), "vink-session");
+    }
+}

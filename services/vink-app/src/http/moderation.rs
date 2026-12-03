@@ -10,7 +10,7 @@ use time::OffsetDateTime;
 use tower_http::set_header::SetResponseHeaderLayer;
 
 use super::api::{comment_id, json_body, page_query, work_id};
-use super::auth::staff::StaffAdmin;
+use super::auth::staff::{SensitiveOperation, StaffAdmin};
 use super::contract::{
     AddNoteReq, AutomationStateDto, CaseDetailDto, CaseExpectedVersionReq, CaseOpenedDto,
     CaseStatusDto, CaseSummaryDto, ConcludeOutcomeDto, ConcludeReq, CreateGrantReq, CreateGrantRes,
@@ -501,11 +501,15 @@ async fn list_grants(
 
 async fn create_grant(
     State(state): State<AppState>,
-    StaffAdmin {
+    admin @ StaffAdmin {
         principal: actor, ..
     }: StaffAdmin,
     body: Result<Json<CreateGrantReq>, JsonRejection>,
 ) -> Result<(StatusCode, Json<CreateGrantRes>), ApiError> {
+    admin.require_recent_authentication(
+        SensitiveOperation::GrantChange,
+        OffsetDateTime::now_utc(),
+    )?;
     let body = json_body(body)?;
     let grantee = match body.grantee_kind.as_str() {
         "principal" => Grantee::Principal(PrincipalId::parse(&body.grantee_id).ok_or(
@@ -587,11 +591,15 @@ async fn create_grant(
 
 async fn revoke_grant(
     State(state): State<AppState>,
-    StaffAdmin {
+    admin @ StaffAdmin {
         principal: actor, ..
     }: StaffAdmin,
     Path(raw): Path<String>,
 ) -> Result<StatusCode, ApiError> {
+    admin.require_recent_authentication(
+        SensitiveOperation::GrantChange,
+        OffsetDateTime::now_utc(),
+    )?;
     let grant_id = GrantId::parse(&raw).ok_or(ApiError::NotFound)?;
     moderation_store::revoke_moderation_grant(
         state.vink.store().pool(),
@@ -605,11 +613,15 @@ async fn revoke_grant(
 
 async fn create_group(
     State(state): State<AppState>,
-    StaffAdmin {
+    admin @ StaffAdmin {
         principal: actor, ..
     }: StaffAdmin,
     body: Result<Json<CreateGroupReq>, JsonRejection>,
 ) -> Result<(StatusCode, Json<CreateGroupRes>), ApiError> {
+    admin.require_recent_authentication(
+        SensitiveOperation::GroupChange,
+        OffsetDateTime::now_utc(),
+    )?;
     let body = json_body(body)?;
     let group_id = moderation_store::create_moderation_group(
         state.vink.store().pool(),
@@ -652,23 +664,31 @@ async fn set_group_member(
 
 async fn add_group_member(
     State(state): State<AppState>,
-    StaffAdmin {
+    admin @ StaffAdmin {
         principal: actor, ..
     }: StaffAdmin,
     Path(raw): Path<String>,
     body: Result<Json<GroupMemberReq>, JsonRejection>,
 ) -> Result<StatusCode, ApiError> {
+    admin.require_recent_authentication(
+        SensitiveOperation::GroupChange,
+        OffsetDateTime::now_utc(),
+    )?;
     let body = json_body(body)?;
     set_group_member(&state, actor, &raw, &body.principal_id, true).await
 }
 
 async fn remove_group_member(
     State(state): State<AppState>,
-    StaffAdmin {
+    admin @ StaffAdmin {
         principal: actor, ..
     }: StaffAdmin,
     Path((raw_group, raw_member)): Path<(String, String)>,
 ) -> Result<StatusCode, ApiError> {
+    admin.require_recent_authentication(
+        SensitiveOperation::GroupChange,
+        OffsetDateTime::now_utc(),
+    )?;
     set_group_member(&state, actor, &raw_group, &raw_member, false).await
 }
 
@@ -688,7 +708,7 @@ async fn get_automation_state(
 
 async fn set_automation_mode(
     State(state): State<AppState>,
-    StaffAdmin {
+    admin @ StaffAdmin {
         principal: actor, ..
     }: StaffAdmin,
     body: Result<Json<SetAutomationModeReq>, JsonRejection>,
@@ -709,6 +729,13 @@ async fn set_automation_mode(
             });
         }
     };
+    // MOD-14: pausing is the emergency stop and never waits for a sign-in; resuming does.
+    if mode == AutomationMode::Enabled {
+        admin.require_recent_authentication(
+            SensitiveOperation::AutomationResume,
+            OffsetDateTime::now_utc(),
+        )?;
+    }
     let reason = body
         .reason
         .as_deref()

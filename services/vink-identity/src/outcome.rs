@@ -105,6 +105,27 @@ pub enum PasswordSignInRejection {
     RateLimited,
 }
 
+/// The first step of a Staff sign-in (#747 Q14): the password verified and a second-factor code
+/// went to the account's verified address, or why not. No session exists yet in any case.
+#[derive(Debug)]
+pub enum StaffSignInStart {
+    SecondFactor {
+        handle: ChallengeHandle,
+        expires_at: OffsetDateTime,
+    },
+    Rejected(StaffSignInRejection),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StaffSignInRejection {
+    InvalidCredentials,
+    AccountDisabled,
+    /// Too many wrong passwords for this username.
+    RateLimited,
+    /// The password verified, but a code ceiling refused another code.
+    CodeRateLimited(Throttle),
+}
+
 /// Replayable receipt of an accepted account deletion. The stable operation ID links the Identity
 /// commit with the App's later commit; the wire form is `contract::AccountDeletion`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
