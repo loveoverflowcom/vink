@@ -944,3 +944,294 @@ async fn app_runtime(url: &str) -> Result<(), String> {
     )
     .await
 }
+
+struct OwnedDb {
+    database: String,
+    migrator: String,
+    runtime: String,
+}
+
+impl OwnedDb {
+    fn new(database: String) -> Self {
+        Self {
+            migrator: format!("{database}_migrator"),
+            runtime: format!("{database}_runtime"),
+            database,
+        }
+    }
+}
+
+/// Disposable loopback scratch cluster (App, Identity, Notifications + restricted roles) created
+/// via `services/postgres/provision.sh`. Caller holds [`lifecycle::ScratchLock`].
+pub(crate) struct ScratchCluster {
+    admin: PgUrl,
+    admin_url: String,
+    password: String,
+    app: OwnedDb,
+    identity: OwnedDb,
+    notifications: OwnedDb,
+    notifications_copy: String,
+    cleaned: std::cell::Cell<bool>,
+}
+
+impl ScratchCluster {
+    /// Provisions fresh scratch databases under `prefix` on a verified loopback PostgreSQL server.
+    pub(crate) fn provision(root: &Path, admin_url: &str, prefix: &str) -> Result<Self, String> {
+        let admin =
+            PgUrl::parse(admin_url).map_err(|error| format!("VINK_TEST_DATABASE_URL: {error}"))?;
+        if !admin.is_loopback() {
+            return Err(
+                "VINK_TEST_DATABASE_URL must target a loopback PostgreSQL host for scratch workflows"
+                    .into(),
+            );
+        }
+        psql_version()?;
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or_default();
+        let cluster = Self {
+            admin,
+            admin_url: admin_url.to_string(),
+            password: format!("scratch-{:x}-{nonce:x}", std::process::id()),
+            app: OwnedDb::new(format!("{prefix}_app")),
+            identity: OwnedDb::new(format!("{prefix}_identity")),
+            notifications: OwnedDb::new(format!("{prefix}_notifications")),
+            notifications_copy: format!("{prefix}_notifications_copy"),
+            cleaned: std::cell::Cell::new(false),
+        };
+        cluster.cleanup_now()?;
+        cluster.run_provision_script(root)?;
+        Ok(cluster)
+    }
+
+    fn url(&self, role: &str, database: &str) -> String {
+        self.admin.with(role, &self.password, database)
+    }
+
+    fn admin_on(&self, database: &str) -> String {
+        self.admin.with_database(database)
+    }
+
+    pub(crate) fn app_runtime(&self) -> String {
+        self.url(&self.app.runtime, &self.app.database)
+    }
+
+    pub(crate) fn identity_runtime(&self) -> String {
+        self.url(&self.identity.runtime, &self.identity.database)
+    }
+
+    fn run_provision_script(&self, root: &Path) -> Result<(), String> {
+        let script = root.join("services/postgres/provision.sh");
+        let mut command = Command::new("sh");
+        command
+            .arg(&script)
+            .current_dir(root)
+            .env_clear()
+            .env("PATH", std::env::var_os("PATH").unwrap_or_default())
+            .env("HOME", std::env::var_os("HOME").unwrap_or_default())
+            .envs(self.admin.psql_env())
+            .env("VINK_APP_DATABASE", &self.app.database)
+            .env("VINK_APP_MIGRATOR_ROLE", &self.app.migrator)
+            .env("VINK_APP_RUNTIME_ROLE", &self.app.runtime)
+            .env("VINK_IDENTITY_DATABASE", &self.identity.database)
+            .env("VINK_IDENTITY_MIGRATOR_ROLE", &self.identity.migrator)
+            .env("VINK_IDENTITY_RUNTIME_ROLE", &self.identity.runtime)
+            .env("VINK_NOTIFICATIONS_DATABASE", &self.notifications.database)
+            .env(
+                "VINK_NOTIFICATIONS_MIGRATOR_ROLE",
+                &self.notifications.migrator,
+            )
+            .env(
+                "VINK_NOTIFICATIONS_RUNTIME_ROLE",
+                &self.notifications.runtime,
+            )
+            .stdout(Stdio::inherit())
+            .stderr(Stdio::piped());
+        for key in [
+            "VINK_APP_MIGRATOR_PASSWORD",
+            "VINK_APP_RUNTIME_PASSWORD",
+            "VINK_IDENTITY_MIGRATOR_PASSWORD",
+            "VINK_IDENTITY_RUNTIME_PASSWORD",
+            "VINK_NOTIFICATIONS_MIGRATOR_PASSWORD",
+            "VINK_NOTIFICATIONS_RUNTIME_PASSWORD",
+        ] {
+            command.env(key, &self.password);
+        }
+        let out = command
+            .output()
+            .map_err(|e| format!("{}: {e}", script.display()))?;
+        if out.status.success() {
+            Ok(())
+        } else {
+            Err(format!(
+                "provision.sh exited with {}:\n    {}",
+                out.status,
+                tail(&out.stderr)
+            ))
+        }
+    }
+
+    fn run_binary(
+        root: &Path,
+        binary: &str,
+        args: &[&str],
+        env: &[(&str, String)],
+    ) -> Result<(), String> {
+        let out = Command::new(lifecycle::binary(root, binary))
+            .args(args)
+            .current_dir(root)
+            .env_clear()
+            .env("PATH", std::env::var_os("PATH").unwrap_or_default())
+            .env("VINK_LOG_FORMAT", "text")
+            .envs(env.iter().map(|(k, v)| (k, v)))
+            .output()
+            .map_err(|e| format!("{binary} {}: {e}", args.join(" ")))?;
+        if out.status.success() {
+            println!("==> {binary} {} ok", args.join(" "));
+            Ok(())
+        } else {
+            Err(format!(
+                "{binary} {} exited with {}:\n    {}",
+                args.join(" "),
+                out.status,
+                tail(&out.stderr)
+            ))
+        }
+    }
+
+    pub(crate) fn migrate_app(&self, root: &Path) -> Result<(), String> {
+        Self::run_binary(
+            root,
+            "vink-app",
+            &["migrate"],
+            &[(
+                "VINK_MIGRATE_DATABASE_URL",
+                self.url(&self.app.migrator, &self.app.database),
+            )],
+        )
+    }
+
+    pub(crate) fn seed_app(&self, root: &Path) -> Result<(), String> {
+        Self::run_binary(
+            root,
+            "vink-app",
+            &["dev-seed"],
+            &[
+                ("DATABASE_URL", self.app_runtime()),
+                ("VINK_PROFILE", "local".into()),
+            ],
+        )
+    }
+
+    pub(crate) fn migrate_identity(&self, root: &Path) -> Result<(), String> {
+        Self::run_binary(
+            root,
+            "vink-identity",
+            &["migrate"],
+            &[(
+                "VINK_IDENTITY_MIGRATE_DATABASE_URL",
+                self.url(&self.identity.migrator, &self.identity.database),
+            )],
+        )
+    }
+
+    pub(crate) fn migrate_notifications(&self, root: &Path) -> Result<(), String> {
+        Self::run_binary(
+            root,
+            "vink-notifications",
+            &["migrate"],
+            &[(
+                "VINK_NOTIFICATIONS_MIGRATE_DATABASE_URL",
+                self.url(&self.notifications.migrator, &self.notifications.database),
+            )],
+        )
+    }
+
+    pub(crate) fn identity_scratch<'a>(&'a self, root: &'a Path) -> crate::identity::Scratch<'a> {
+        let mut secrets = vec![self.password.clone()];
+        secrets.extend(self.admin.password().map(str::to_string));
+        crate::identity::Scratch {
+            root,
+            admin: self.admin_url.clone(),
+            admin_identity: self.admin_on(&self.identity.database),
+            identity_database: &self.identity.database,
+            admin_app: self.admin_on(&self.app.database),
+            identity_runtime: self.identity_runtime(),
+            identity_migrator: self.url(&self.identity.migrator, &self.identity.database),
+            identity_runtime_on_app: self.url(&self.identity.runtime, &self.app.database),
+            identity_migrator_on_app: self.url(&self.identity.migrator, &self.app.database),
+            app_runtime: self.app_runtime(),
+            app_migrator: self.url(&self.app.migrator, &self.app.database),
+            secrets,
+        }
+    }
+
+    pub(crate) fn notifications_scratch<'a>(
+        &'a self,
+        root: &'a Path,
+    ) -> crate::notifications::Scratch<'a> {
+        let mut secrets = vec![self.password.clone()];
+        secrets.extend(self.admin.password().map(str::to_string));
+        crate::notifications::Scratch {
+            root,
+            admin_notifications: self.admin_on(&self.notifications.database),
+            runtime: self.url(&self.notifications.runtime, &self.notifications.database),
+            migrator: self.url(&self.notifications.migrator, &self.notifications.database),
+            crossings: vec![],
+            admin_app: self.admin_on(&self.app.database),
+            app_runtime: self.app_runtime(),
+            app_database: &self.app.database,
+            notifications_database: &self.notifications.database,
+            copy_database: &self.notifications_copy,
+            admin_copy: self.admin_on(&self.notifications_copy),
+            pg_env: self.admin.psql_env(),
+            secrets,
+        }
+    }
+
+    pub(crate) fn cleanup(&self) -> Result<(), String> {
+        if self.cleaned.get() {
+            return Ok(());
+        }
+        self.cleanup_now()?;
+        self.cleaned.set(true);
+        Ok(())
+    }
+
+    fn cleanup_now(&self) -> Result<(), String> {
+        let admin = self.admin_url.clone();
+        let mut statements: Vec<String> = [
+            &self.app.database,
+            &self.identity.database,
+            &self.notifications.database,
+            &self.notifications_copy,
+        ]
+        .iter()
+        .map(|db| format!("DROP DATABASE IF EXISTS {db} WITH (FORCE)"))
+        .collect();
+        for owner in [&self.app, &self.identity, &self.notifications] {
+            for role in [&owner.migrator, &owner.runtime] {
+                statements.push(format!("DROP ROLE IF EXISTS {role}"));
+            }
+        }
+        block_on(async move {
+            let mut connection = connect(&admin).await?;
+            for statement in statements {
+                connection
+                    .execute(AssertSqlSafe(statement.clone()))
+                    .await
+                    .map_err(|e| format!("{statement}: {e}"))?;
+            }
+            Ok(())
+        })
+    }
+}
+
+impl Drop for ScratchCluster {
+    fn drop(&mut self) {
+        if !self.cleaned.get() {
+            let _ = self.cleanup();
+        }
+    }
+}

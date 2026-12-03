@@ -101,6 +101,22 @@ pub fn verify(report: &mut Report, scratch: &Scratch<'_>) -> bool {
     })
 }
 
+/// Runs the API-only live Notifications Gateway + Unix-socket harness (`vink-app serve-api`,
+/// `vink-worker`, `vink-notifications`) with no WASM/browser dependencies.
+pub(crate) fn verify_live_gateway(scratch: &Scratch<'_>) -> Result<(), String> {
+    let dir = lifecycle::run_directory(scratch.root, "verify-api-notifications-gateway")?;
+    let sockets = lifecycle::SocketDir::new()?;
+    let run = Run {
+        scratch,
+        ingest: sockets.0.join("ingest.sock"),
+        inbox: sockets.0.join("inbox.sock"),
+        dir,
+    };
+    run.sockets()?;
+    run.gateway_end_to_end()?;
+    run.no_secrets_in_logs()
+}
+
 struct Run<'a> {
     scratch: &'a Scratch<'a>,
     ingest: PathBuf,

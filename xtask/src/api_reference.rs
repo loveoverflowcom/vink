@@ -196,7 +196,7 @@ pub fn run(root: &Path, check: bool) -> Result<(), String> {
         catalog.operation.len()
     )
     .unwrap();
-    writeln!(index, "- [Product HTTP](product.md) — xác thực, phiên và xuất bản.\n- [Staff HTTP](staff.md) — xác thực, phiên và kiểm duyệt.\n- [Private RPC](private-rpc.md) — hợp đồng của hai dịch vụ qua Unix socket.\n\n[Catalog của provider](../../{CONTRACT}/catalog.toml) · [Quy trình cập nhật](../../{GUIDE})").unwrap();
+    writeln!(index, "- [Product HTTP](product.md) — xác thực, phiên và xuất bản.\n- [Staff HTTP](staff.md) — xác thực, phiên và kiểm duyệt.\n- [Private RPC](private-rpc.md) — hợp đồng của hai dịch vụ qua Unix socket.\n- [Kịch bản gọi thử bằng `curl`](curl-examples.md) — 7 hành trình caller trên stack scratch loopback (không lưu secret).\n\n[Catalog của provider](../../{CONTRACT}/catalog.toml) · [Quy trình cập nhật](../../{GUIDE})").unwrap();
     let mut rpc = page("Private RPC");
     writeln!(rpc, "Hai dịch vụ công bố hợp đồng tại thư mục của mình. Việc lập catalog theo từng thao tác RPC thuộc đợt mở rộng sau.\n\n- [Identity RPC](../../{})\n- [Notifications RPC](../../{})", RPC_OWNERS[0], RPC_OWNERS[1]).unwrap();
     let dir = root.join("docs/api");

@@ -13,6 +13,10 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 pub fn execute(plan: &Plan, env: &Env) -> Result<(), String> {
+    if let Target::ApiVerify(scope) = plan.request.target {
+        let _lock = Lock::acquire(&root().join("target/.xtask-artifacts.lock"))?;
+        return crate::api_verify::execute(scope, plan.request.filter.as_deref(), env);
+    }
     println!("{}", plan.describe());
     let _lock = Lock::acquire(&root().join("target/.xtask-artifacts.lock"))?;
     if plan.request.operation == Operation::Verify && plan.request.target == Target::Web {
@@ -28,6 +32,13 @@ pub fn execute(plan: &Plan, env: &Env) -> Result<(), String> {
     if let Target::Postgres(scope) = plan.request.target {
         return verify::selected_postgres(scope, env, plan.request.filter.as_deref());
     }
+    // Validate endpoint/capability/scratch boundaries BEFORE any DB probe, build or migration.
+    let config =
+        if plan.request.operation == Operation::Dev && plan.request.target != Target::Preview {
+            Some(Local::resolve(plan, env)?)
+        } else {
+            None
+        };
     doctor::scoped(plan, env)?;
     match plan.request.target {
         Target::Unit(owner) => {
@@ -46,13 +57,6 @@ pub fn execute(plan: &Plan, env: &Env) -> Result<(), String> {
         }
         _ => {}
     }
-    // Validate endpoint/capability configuration before building or migrating anything.
-    let config =
-        if plan.request.operation == Operation::Dev && plan.request.target != Target::Preview {
-            Some(Local::resolve(plan, env)?)
-        } else {
-            None
-        };
     if let Some(config) = &config {
         config.available(plan)?;
     }
@@ -113,12 +117,20 @@ pub fn artifacts(plan: &Plan) -> Result<(), String> {
     Ok(())
 }
 
+pub(crate) fn validate_local_config(plan: &Plan, env: &Env) -> Result<(), String> {
+    Local::resolve(plan, env).map(|_| ())
+}
+
 struct Local {
     bind: SocketAddr,
     origin: String,
+    staff_origin: Option<String>,
+    staff_sign_in: Option<String>,
     socket: PathBuf,
     outbox: PathBuf,
     uid: String,
+    app_db_override: Option<String>,
+    identity_db_override: Option<String>,
 }
 impl Local {
     fn resolve(plan: &Plan, env: &Env) -> Result<Self, String> {
@@ -144,6 +156,59 @@ impl Local {
             .unwrap_or_else(|| format!("http://{bind}"));
         if origin != format!("http://{bind}") {
             return Err("dev requires VINK_PUBLIC_ORIGIN to equal http://VINK_BIND".into());
+        }
+        let (staff_origin, staff_sign_in) = if plan.request.staff {
+            let raw = env
+                .get("VINK_STAFF_ORIGIN")
+                .unwrap_or_else(|| format!("http://localhost:{}", bind.port()));
+            let validated = crate::api_verify::validate_local_staff_origin(&raw, &origin)?;
+            let sign_in = env
+                .get("VINK_STAFF_SIGN_IN")
+                .unwrap_or_else(|| "enabled".into());
+            if !matches!(sign_in.as_str(), "enabled" | "disabled") {
+                return Err("VINK_STAFF_SIGN_IN must be `enabled` or `disabled`".into());
+            }
+            (Some(validated), Some(sign_in))
+        } else {
+            (None, None)
+        };
+        if plan.request.scratch {
+            let test_url = env
+                .get(crate::TEST_DATABASE_URL)
+                .ok_or(crate::TEST_DATABASE_URL_MISSING)?;
+            let parsed = crate::pgurl::PgUrl::parse(&test_url).map_err(|_| {
+                format!(
+                    "{}: invalid PostgreSQL URL (credentials hidden)",
+                    crate::TEST_DATABASE_URL
+                )
+            })?;
+            if !parsed.is_loopback() {
+                return Err(format!(
+                    "{}: --scratch refuses non-loopback PostgreSQL host `{}`",
+                    crate::TEST_DATABASE_URL,
+                    parsed.host()
+                ));
+            }
+        } else if plan.request.staff {
+            let mut app_db_name = None;
+            let mut identity_db_name = None;
+            for key in &plan.databases {
+                let url = env.get(key).ok_or_else(|| {
+                    format!("{key} is required by dev api --auth identity --staff")
+                })?;
+                let parsed = crate::api_verify::validate_scratch_database_url(key, &url)?;
+                if *key == "DATABASE_URL" {
+                    app_db_name = Some(parsed.database().to_string());
+                } else if *key == "VINK_IDENTITY_DATABASE_URL" {
+                    identity_db_name = Some(parsed.database().to_string());
+                }
+            }
+            if app_db_name.is_some() && app_db_name == identity_db_name {
+                return Err(
+                    "DATABASE_URL and VINK_IDENTITY_DATABASE_URL must name distinct scratch databases"
+                        .into(),
+                );
+            }
         }
         let socket = root().join(
             env.get("VINK_IDENTITY_SOCKET")
@@ -183,9 +248,13 @@ impl Local {
         Ok(Self {
             bind,
             origin,
+            staff_origin,
+            staff_sign_in,
             socket,
             outbox,
             uid,
+            app_db_override: None,
+            identity_db_override: None,
         })
     }
     fn available(&self, plan: &Plan) -> Result<(), String> {
@@ -242,6 +311,9 @@ fn command(plan: &Plan, env: &Env, config: &Local, artifact: Artifact, operation
             &mut cmd,
             &["VINK_IDENTITY_DATABASE_URL", "VINK_IDENTITY_CALLER_UID"],
         );
+        if let Some(url) = &config.identity_db_override {
+            cmd.env("VINK_IDENTITY_DATABASE_URL", url);
+        }
         cmd.env("VINK_IDENTITY_SOCKET", &config.socket)
             .env("VINK_IDENTITY_AUTHORITY", "native")
             .env("VINK_IDENTITY_MAIL_TRANSPORT", "local-outbox")
@@ -251,6 +323,9 @@ fn command(plan: &Plan, env: &Env, config: &Local, artifact: Artifact, operation
         }
     } else {
         env.copy(&mut cmd, &["DATABASE_URL", "VINK_TRUSTED_PROXIES"]);
+        if let Some(url) = &config.app_db_override {
+            cmd.env("DATABASE_URL", url);
+        }
         cmd.env("VINK_BIND", config.bind.to_string())
             .env("VINK_PUBLIC_ORIGIN", &config.origin)
             .env("VINK_AUTH_SIGN_IN", "disabled");
@@ -277,6 +352,12 @@ fn command(plan: &Plan, env: &Env, config: &Local, artifact: Artifact, operation
                             env.get("VINK_AUTH_SIGN_IN")
                                 .unwrap_or_else(|| "enabled".into()),
                         );
+                    if let Some(staff_origin) = &config.staff_origin {
+                        cmd.env("VINK_STAFF_ORIGIN", staff_origin).env(
+                            "VINK_STAFF_SIGN_IN",
+                            config.staff_sign_in.as_deref().unwrap_or("enabled"),
+                        );
+                    }
                 }
             }
         }
@@ -348,7 +429,6 @@ fn ready_with_timeout(
 }
 fn run_local(plan: &Plan, env: &Env, config: &Local) -> Result<(), String> {
     let logs = lifecycle::run_directory(&root(), "dev-runs")?;
-    let mut children = vec![];
     let _socket_lock = if plan.services.contains(&Service::Identity) {
         private_directory(config.socket.parent().ok_or("socket parent missing")?)?;
         Some(Lock::acquire(&config.socket.with_extension("xtask.lock"))?)
@@ -356,34 +436,77 @@ fn run_local(plan: &Plan, env: &Env, config: &Local) -> Result<(), String> {
         None
     };
     config.available(plan)?;
-    for owner in &plan.migrations {
-        let artifact = if *owner == "Identity" {
-            Artifact::Identity
-        } else {
-            Artifact::App
-        };
-        process::run(
-            &mut command(plan, env, config, artifact, "migrate"),
-            &format!("migrate {owner}"),
-        )?;
-    }
-    if plan.request.seed {
-        process::run(
-            &mut command(plan, env, config, Artifact::App, "dev-seed"),
-            "explicit App sample seed",
-        )?;
-    }
+    let mut owned_config = Local {
+        bind: config.bind,
+        origin: config.origin.clone(),
+        staff_origin: config.staff_origin.clone(),
+        staff_sign_in: config.staff_sign_in.clone(),
+        socket: config.socket.clone(),
+        outbox: config.outbox.clone(),
+        uid: config.uid.clone(),
+        app_db_override: None,
+        identity_db_override: None,
+    };
+    // Acquired before `children` so reverse drop order stops child processes first,
+    // removes the temporary operator env file next, then drops scratch DBs and releases the lock.
+    let (_scratch_lock, _scratch_cluster, _operator_env_file) = if plan.request.scratch {
+        let test_url = env
+            .get(crate::TEST_DATABASE_URL)
+            .ok_or(crate::TEST_DATABASE_URL_MISSING)?;
+        let lock = lifecycle::ScratchLock::acquire(&test_url)?;
+        let cluster =
+            crate::provision::ScratchCluster::provision(&root(), &test_url, "vink_scratch_dev")?;
+        cluster.migrate_app(&root())?;
+        cluster.migrate_identity(&root())?;
+        if plan.request.seed {
+            cluster.seed_app(&root())?;
+        }
+        owned_config.app_db_override = Some(cluster.app_runtime());
+        owned_config.identity_db_override = Some(cluster.identity_runtime());
+        let env_path = logs.join("scratch-operator.env");
+        write_private_operator_env(&env_path, &owned_config)?;
+        println!(
+            "==> scratch operator env (chmod 0600, runtime roles only, removed on stop): {}",
+            env_path.display()
+        );
+        (Some(lock), Some(cluster), Some(PrivateEnvFile(env_path)))
+    } else {
+        for owner in &plan.migrations {
+            let artifact = if *owner == "Identity" {
+                Artifact::Identity
+            } else {
+                Artifact::App
+            };
+            process::run(
+                &mut command(plan, env, &owned_config, artifact, "migrate"),
+                &format!("migrate {owner}"),
+            )?;
+        }
+        if plan.request.seed {
+            process::run(
+                &mut command(plan, env, &owned_config, Artifact::App, "dev-seed"),
+                "explicit App sample seed",
+            )?;
+        }
+        (None, None, None)
+    };
+    let mut children = vec![];
     for service in &plan.services {
         match service {
             Service::Identity => {
-                private_directory(config.socket.parent().ok_or("socket parent missing")?)?;
-                private_directory(&config.outbox)?;
+                private_directory(
+                    owned_config
+                        .socket
+                        .parent()
+                        .ok_or("socket parent missing")?,
+                )?;
+                private_directory(&owned_config.outbox)?;
                 let mut child = spawn(
-                    command(plan, env, config, Artifact::Identity, "serve"),
+                    command(plan, env, &owned_config, Artifact::Identity, "serve"),
                     &logs.join("identity.log"),
                 )?;
                 ready(&mut child, || {
-                    identity::request(&config.socket, "GET", "/health/ready", &[], b"")
+                    identity::request(&owned_config.socket, "GET", "/health/ready", &[], b"")
                         .is_ok_and(|(s, _)| s == 200)
                 })?;
                 children.push(child);
@@ -393,7 +516,7 @@ fn run_local(plan: &Plan, env: &Env, config: &Local) -> Result<(), String> {
                     command(
                         plan,
                         env,
-                        config,
+                        &owned_config,
                         Artifact::App,
                         if plan.request.target == Target::Api {
                             "serve-api"
@@ -404,14 +527,26 @@ fn run_local(plan: &Plan, env: &Env, config: &Local) -> Result<(), String> {
                     &logs.join("app.log"),
                 )?;
                 ready(&mut child, || {
-                    lifecycle::http_status_at(config.bind, "/health/ready") == Some(200)
+                    lifecycle::http_status_at(owned_config.bind, "/health/ready") == Some(200)
                 })?;
                 children.push(child);
-                println!("==> ready {} auth={:?}", config.origin, plan.request.auth);
+                if let Some(staff_origin) = &owned_config.staff_origin {
+                    println!(
+                        "==> ready {} staff_origin={staff_origin} auth={:?} outbox={}",
+                        owned_config.origin,
+                        plan.request.auth,
+                        owned_config.outbox.display()
+                    );
+                } else {
+                    println!(
+                        "==> ready {} auth={:?}",
+                        owned_config.origin, plan.request.auth
+                    );
+                }
             }
             Service::Worker => {
                 let log = logs.join("worker.log");
-                let mut cmd = command(plan, env, config, Artifact::Worker, "");
+                let mut cmd = command(plan, env, &owned_config, Artifact::Worker, "");
                 cmd.env("RUST_LOG", "info,sqlx=warn");
                 let mut child = spawn(cmd, &log)?;
                 ready(&mut child, || {
@@ -436,7 +571,51 @@ fn run_local(plan: &Plan, env: &Env, config: &Local) -> Result<(), String> {
     for child in children.iter_mut().rev() {
         let _ = child.terminate(Duration::from_secs(10));
     }
+    drop(_operator_env_file);
     result
+}
+
+struct PrivateEnvFile(PathBuf);
+
+impl Drop for PrivateEnvFile {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+fn write_private_operator_env(path: &Path, config: &Local) -> Result<(), String> {
+    use std::io::Write;
+    use std::os::unix::fs::OpenOptionsExt;
+    let mut content = String::new();
+    content.push_str("VINK_PROFILE=local\n");
+    if let Some(db) = &config.app_db_override {
+        content.push_str(&format!("DATABASE_URL={db}\n"));
+    }
+    if let Some(db) = &config.identity_db_override {
+        content.push_str(&format!("VINK_IDENTITY_DATABASE_URL={db}\n"));
+    }
+    content.push_str(&format!(
+        "VINK_BIND={}\nVINK_PUBLIC_ORIGIN={}\n",
+        config.bind, config.origin
+    ));
+    if let Some(staff) = &config.staff_origin {
+        content.push_str(&format!("VINK_STAFF_ORIGIN={staff}\n"));
+    }
+    content.push_str(&format!(
+        "VINK_IDENTITY_SOCKET={}\nVINK_IDENTITY_SERVER_UID={}\nVINK_IDENTITY_LOCAL_OUTBOX={}\n",
+        config.socket.display(),
+        config.uid,
+        config.outbox.display()
+    ));
+    let mut file = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(true)
+        .write(true)
+        .mode(0o600)
+        .open(path)
+        .map_err(|e| format!("write {}: {e}", path.display()))?;
+    file.write_all(content.as_bytes())
+        .map_err(|e| format!("write {}: {e}", path.display()))
 }
 
 #[cfg(test)]
@@ -485,9 +664,13 @@ mod tests {
         let config = Local {
             bind: "127.0.0.1:3000".parse().unwrap(),
             origin: "http://127.0.0.1:3000".into(),
+            staff_origin: None,
+            staff_sign_in: None,
             socket: "a.sock".into(),
             outbox: "outbox".into(),
             uid: "1".into(),
+            app_db_override: None,
+            identity_db_override: None,
         };
         let cmd = command(&plan, &env, &config, Artifact::App, "serve-api");
         let vars: std::collections::BTreeMap<_, _> = cmd
@@ -504,5 +687,182 @@ mod tests {
         assert_eq!(vars["VINK_AUTH_SIGN_IN"], Some("disabled".into()));
         assert_eq!(vars["VINK_MIGRATE_DATABASE_URL"], None);
         assert_eq!(vars[crate::TEST_DATABASE_URL], None);
+    }
+
+    #[test]
+    fn dev_api_staff_fails_closed_for_non_scratch_db_or_non_loopback_origin() {
+        let plan = crate::cli::parse(&["dev", "api", "--auth", "identity", "--staff"])
+            .unwrap()
+            .unwrap()
+            .plan;
+        // Valid loopback + distinct scratch databases pass and wire VINK_STAFF_ORIGIN.
+        let valid = Env::fixture(&[
+            ("VINK_PROFILE", "local"),
+            ("VINK_BIND", "127.0.0.1:3000"),
+            ("VINK_PUBLIC_ORIGIN", "http://127.0.0.1:3000"),
+            ("VINK_STAFF_ORIGIN", "http://localhost:3000"),
+            (
+                "DATABASE_URL",
+                "postgres://r:p@127.0.0.1:5432/vink_scratch_app",
+            ),
+            (
+                "VINK_IDENTITY_DATABASE_URL",
+                "postgres://r:p@127.0.0.1:5432/vink_scratch_identity",
+            ),
+        ]);
+        let resolved = Local::resolve(&plan, &valid).unwrap();
+        assert_eq!(
+            resolved.staff_origin.as_deref(),
+            Some("http://localhost:3000")
+        );
+        let cmd = command(&plan, &valid, &resolved, Artifact::App, "serve-api");
+        let vars: std::collections::BTreeMap<_, _> = cmd
+            .get_envs()
+            .map(|(k, v)| {
+                (
+                    k.to_string_lossy().into_owned(),
+                    v.map(|v| v.to_string_lossy().into_owned()),
+                )
+            })
+            .collect();
+        assert_eq!(
+            vars.get("VINK_STAFF_ORIGIN").and_then(|v| v.as_deref()),
+            Some("http://localhost:3000")
+        );
+        assert_eq!(
+            vars.get("VINK_STAFF_SIGN_IN").and_then(|v| v.as_deref()),
+            Some("enabled")
+        );
+
+        // Without --staff, ambient VINK_STAFF_ORIGIN is never passed to vink-app.
+        let no_staff_plan = crate::cli::parse(&["dev", "api", "--auth", "identity"])
+            .unwrap()
+            .unwrap()
+            .plan;
+        let no_staff_local = Local::resolve(&no_staff_plan, &valid).unwrap();
+        let no_staff_cmd = command(
+            &no_staff_plan,
+            &valid,
+            &no_staff_local,
+            Artifact::App,
+            "serve-api",
+        );
+        assert!(
+            !no_staff_cmd
+                .get_envs()
+                .any(|(k, v)| k == "VINK_STAFF_ORIGIN" && v.is_some())
+        );
+
+        // Negative controls: non-scratch DB, remote DB, same DB, non-loopback bind/origin, remote staff origin.
+        for bad in [
+            Env::fixture(&[
+                ("DATABASE_URL", "postgres://r:p@127.0.0.1:5432/vink"),
+                (
+                    "VINK_IDENTITY_DATABASE_URL",
+                    "postgres://r:p@127.0.0.1:5432/vink_scratch_identity",
+                ),
+            ]),
+            Env::fixture(&[
+                (
+                    "DATABASE_URL",
+                    "postgres://r:p@db.prod.example:5432/vink_scratch_app",
+                ),
+                (
+                    "VINK_IDENTITY_DATABASE_URL",
+                    "postgres://r:p@127.0.0.1:5432/vink_scratch_identity",
+                ),
+            ]),
+            Env::fixture(&[
+                (
+                    "DATABASE_URL",
+                    "postgres://r:p@127.0.0.1:5432/vink_scratch_same",
+                ),
+                (
+                    "VINK_IDENTITY_DATABASE_URL",
+                    "postgres://r:p@127.0.0.1:5432/vink_scratch_same",
+                ),
+            ]),
+            Env::fixture(&[
+                ("VINK_STAFF_ORIGIN", "https://admin.vink.forum"),
+                (
+                    "DATABASE_URL",
+                    "postgres://r:p@127.0.0.1:5432/vink_scratch_app",
+                ),
+                (
+                    "VINK_IDENTITY_DATABASE_URL",
+                    "postgres://r:p@127.0.0.1:5432/vink_scratch_identity",
+                ),
+            ]),
+            Env::fixture(&[
+                ("VINK_BIND", "0.0.0.0:3000"),
+                ("VINK_PUBLIC_ORIGIN", "http://0.0.0.0:3000"),
+                (
+                    "DATABASE_URL",
+                    "postgres://r:p@127.0.0.1:5432/vink_scratch_app",
+                ),
+                (
+                    "VINK_IDENTITY_DATABASE_URL",
+                    "postgres://r:p@127.0.0.1:5432/vink_scratch_identity",
+                ),
+            ]),
+        ] {
+            assert!(Local::resolve(&plan, &bad).is_err());
+        }
+
+        // --scratch fails closed when VINK_TEST_DATABASE_URL targets a non-loopback host.
+        let scratch_plan =
+            crate::cli::parse(&["dev", "api", "--auth", "identity", "--staff", "--scratch"])
+                .unwrap()
+                .unwrap()
+                .plan;
+        let remote_test = Env::fixture(&[(
+            crate::TEST_DATABASE_URL,
+            "postgres://vink:p@db.remote.example:5432/postgres",
+        )]);
+        assert!(Local::resolve(&scratch_plan, &remote_test).is_err());
+    }
+
+    #[test]
+    fn scratch_operator_env_includes_local_profile_uid_and_is_private() {
+        use std::os::unix::fs::PermissionsExt;
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let path = std::env::temp_dir().join(format!(
+            "vink-operator-env-{}-{stamp}.env",
+            std::process::id()
+        ));
+        let config = Local {
+            bind: "127.0.0.1:3793".parse().unwrap(),
+            origin: "http://127.0.0.1:3793".into(),
+            staff_origin: Some("http://localhost:3793".into()),
+            staff_sign_in: Some("enabled".into()),
+            socket: PathBuf::from("/tmp/identity.sock"),
+            outbox: PathBuf::from("/tmp/outbox"),
+            uid: "501".into(),
+            app_db_override: Some("postgres://app_r:pw@127.0.0.1:5432/vink_scratch_dev_app".into()),
+            identity_db_override: Some(
+                "postgres://id_r:pw@127.0.0.1:5432/vink_scratch_dev_identity".into(),
+            ),
+        };
+        write_private_operator_env(&path, &config).unwrap();
+        let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600);
+        let body = std::fs::read_to_string(&path).unwrap();
+        std::fs::remove_file(&path).unwrap();
+        for line in [
+            "VINK_PROFILE=local",
+            "VINK_BIND=127.0.0.1:3793",
+            "VINK_PUBLIC_ORIGIN=http://127.0.0.1:3793",
+            "VINK_STAFF_ORIGIN=http://localhost:3793",
+            "VINK_IDENTITY_SOCKET=/tmp/identity.sock",
+            "VINK_IDENTITY_SERVER_UID=501",
+            "VINK_IDENTITY_LOCAL_OUTBOX=/tmp/outbox",
+            "DATABASE_URL=postgres://app_r:pw@127.0.0.1:5432/vink_scratch_dev_app",
+            "VINK_IDENTITY_DATABASE_URL=postgres://id_r:pw@127.0.0.1:5432/vink_scratch_dev_identity",
+        ] {
+            assert!(body.contains(line), "missing `{line}` in:\n{body}");
+        }
     }
 }

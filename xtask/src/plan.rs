@@ -8,6 +8,7 @@ pub enum Operation {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Target {
     Api,
+    ApiVerify(crate::api_verify::ApiVerifyScope),
     Spa,
     Web,
     Worker,
@@ -529,6 +530,8 @@ pub struct Request {
     pub operation: Operation,
     pub target: Target,
     pub auth: Auth,
+    pub staff: bool,
+    pub scratch: bool,
     pub release: bool,
     pub migrate: bool,
     pub seed: bool,
@@ -562,6 +565,14 @@ impl Plan {
         };
         let r = &plan.request;
         match r.target {
+            T::ApiVerify(scope) => {
+                plan.tools = scope.tools();
+                plan.artifacts = scope.artifacts();
+                plan.services = scope.services();
+                plan.databases = scope.databases();
+                plan.migrations = scope.migrations();
+                return plan;
+            }
             T::Static(scope) => {
                 plan.tools.extend(scope.tools());
                 return plan;
@@ -590,7 +601,9 @@ impl Plan {
             T::Identity => vec![A::Identity],
             T::Preview => vec![A::Preview],
             T::Admin => vec![A::Admin],
-            T::Unit(_) | T::Static(_) | T::Check(_, _) | T::Postgres(_) => unreachable!(),
+            T::ApiVerify(_) | T::Unit(_) | T::Static(_) | T::Check(_, _) | T::Postgres(_) => {
+                unreachable!()
+            }
         };
         if matches!(r.target, T::Web | T::Spa | T::Preview | T::Admin) {
             plan.tools
@@ -647,6 +660,14 @@ impl Plan {
             plan.tools.push(P::Chrome);
             plan.services.push(S::Preview);
         } else if r.operation == O::Dev {
+            if r.scratch {
+                plan.tools.push(P::Psql);
+                plan.artifacts = vec![A::App, A::Identity];
+                plan.services = vec![S::Identity, S::App];
+                plan.databases.push(crate::TEST_DATABASE_URL);
+                plan.migrations.extend(["App scratch", "Identity scratch"]);
+                return plan;
+            }
             match r.target {
                 T::Api | T::Web => {
                     plan.services.push(S::App);
@@ -684,6 +705,9 @@ impl Plan {
         plan
     }
     pub fn describe(&self) -> String {
+        if let Target::ApiVerify(scope) = self.request.target {
+            return crate::api_verify::describe(scope, self.request.filter.as_deref());
+        }
         let rust_scope = match self.request.target {
             Target::Static(scope) => Some(scope.describe()),
             Target::Check(owner, target) => Some(format!(
@@ -792,10 +816,17 @@ impl Plan {
                 feature,
             ));
         }
+        let staff_note = if self.request.staff {
+            "staff: enabled (fail-closed loopback + scratch database only; local-outbox OTP)\n"
+        } else {
+            ""
+        };
         format!(
-            "coverage: {coverage}\noperation: {:?}; target: {:?}; auth: {auth}\nbuild: {:?}; profile: {}\nrequired tools: {:?}\nowned services: {:?}\nattached database configuration (values hidden): {:?}\nmigrations: {:?}; dev seed: {} (Web fixtures follow the scenario catalog)\nselected checks: {selected:?}\nalias expansion: {dependencies:?}\nnot selected Web checks: {excluded:?}\n{fixtures}{dag}API target isolation: no bundle, no SSR dependencies or static routes.\ndata: dev attaches prepared databases; Web verification owns scratch only. No containers.\nartifacts: build from current source; Web bundles may reuse verified bindgen, CSS, editor JS and static outputs.\n",
+            "coverage: {coverage}\noperation: {:?}; target: {:?}; auth: {auth}; staff: {}; scratch: {}\nbuild: {:?}; profile: {}\nrequired tools: {:?}\nowned services: {:?}\nattached database configuration (values hidden): {:?}\nmigrations: {:?}; dev seed: {} (Web fixtures follow the scenario catalog)\nselected checks: {selected:?}\nalias expansion: {dependencies:?}\nnot selected Web checks: {excluded:?}\n{staff_note}{fixtures}{dag}API target isolation: no bundle, no SSR dependencies or static routes.\ndata: dev attaches prepared databases (--scratch provisions disposable loopback scratch); Web verification owns scratch only. No containers.\nartifacts: build from current source; Web bundles may reuse verified bindgen, CSS, editor JS and static outputs.\n",
             self.request.operation,
             self.request.target,
+            self.request.staff,
+            self.request.scratch,
             self.artifacts,
             if self.request.release {
                 "release (wasm-release for bundle)"
@@ -818,6 +849,8 @@ mod tests {
             operation,
             target,
             auth: Auth::None,
+            staff: false,
+            scratch: false,
             release: false,
             migrate: false,
             seed: false,

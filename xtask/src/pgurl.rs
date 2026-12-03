@@ -67,6 +67,31 @@ impl PgUrl {
         self.password.as_deref()
     }
 
+    pub fn host(&self) -> &str {
+        &self.host
+    }
+
+    pub fn database(&self) -> &str {
+        &self.database
+    }
+
+    /// True only when the TCP host targets the local loopback interface.
+    pub fn is_loopback(&self) -> bool {
+        self.host.eq_ignore_ascii_case("localhost")
+            || self
+                .host
+                .parse::<std::net::IpAddr>()
+                .is_ok_and(|ip| ip.is_loopback())
+    }
+
+    /// True only when the database name uses an explicit scratch or verification namespace.
+    pub fn is_scratch_database(&self) -> bool {
+        !self.database.is_empty()
+            && (self.database.starts_with("vink_verify_")
+                || self.database.starts_with("vink_scratch")
+                || self.database.split('_').any(|part| part == "scratch"))
+    }
+
     /// The same server with another role and database.
     pub fn with(&self, user: &str, password: &str, database: &str) -> String {
         let host = if self.host.contains(':') {
@@ -175,5 +200,40 @@ mod tests {
         assert!(!url.psql_env().iter().any(|(k, _)| *k == "PGPASSWORD"));
         assert!(PgUrl::parse("mysql://u@h/d").is_err());
         assert!(PgUrl::parse("postgres:///d").is_err());
+    }
+
+    #[test]
+    fn loopback_and_scratch_database_guards_fail_closed() {
+        for ok in [
+            "postgres://u:p@127.0.0.1:5432/vink_scratch_app",
+            "postgres://u:p@localhost:55432/vink_api_scratch",
+            "postgres://u:p@[::1]:5432/vink_verify_api_app",
+            "postgres://u:p@127.0.0.2:5432/app_scratch_identity",
+        ] {
+            let parsed = PgUrl::parse(ok).unwrap();
+            assert!(parsed.is_loopback(), "{ok}");
+            assert!(parsed.is_scratch_database(), "{ok}");
+        }
+        for bad_host in [
+            "postgres://u:p@0.0.0.0:5432/vink_scratch_app",
+            "postgres://u:p@192.168.1.5:5432/vink_scratch_app",
+            "postgres://u:p@db.vink.forum:5432/vink_scratch_app",
+            "postgres://u:p@localhost.example.com:5432/vink_scratch_app",
+        ] {
+            assert!(!PgUrl::parse(bad_host).unwrap().is_loopback(), "{bad_host}");
+        }
+        for bad_db in [
+            "postgres://u:p@127.0.0.1:5432/vink",
+            "postgres://u:p@127.0.0.1:5432/vink_identity",
+            "postgres://u:p@127.0.0.1:5432/postgres",
+            "postgres://u:p@127.0.0.1:5432/vink_prod",
+            "postgres://u:p@127.0.0.1:5432/myscratch",
+            "postgres://u:p@127.0.0.1:5432/",
+        ] {
+            assert!(
+                !PgUrl::parse(bad_db).unwrap().is_scratch_database(),
+                "{bad_db}"
+            );
+        }
     }
 }

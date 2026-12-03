@@ -275,7 +275,7 @@ pub fn unit_args<'a>(
     test_args(owner, &targets, filter)
 }
 
-fn postgres_args(owner: UnitOwner, filter: Option<&str>) -> Vec<&str> {
+pub(crate) fn postgres_args(owner: UnitOwner, filter: Option<&str>) -> Vec<&str> {
     test_args(owner, &["--test", "postgres"], filter)
 }
 
@@ -295,7 +295,7 @@ pub fn display_args(args: &[&str]) -> String {
         .join(" ")
 }
 
-fn listed_tests(args: &[&str], ignored: bool) -> Result<usize, String> {
+pub(crate) fn listed_tests(args: &[&str], ignored: bool) -> Result<usize, String> {
     let mut command = cargo(&root());
     command.args(args).arg("--list");
     if ignored {
@@ -315,7 +315,7 @@ fn listed_tests(args: &[&str], ignored: bool) -> Result<usize, String> {
         .count())
 }
 
-fn require_runnable(args: &[&str]) -> Result<usize, String> {
+pub(crate) fn require_runnable(args: &[&str]) -> Result<usize, String> {
     println!(
         "==> cargo {} --list (compile/link required)",
         display_args(args)

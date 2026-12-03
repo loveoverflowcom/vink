@@ -78,6 +78,27 @@ class LaneSelection(unittest.TestCase):
             },
         )
 
+    def test_api_verify_selectors_route_to_quick_and_postgres(self):
+        self.assertEqual(
+            self.selected(plan(
+                "services/vink-app/contracts/http/v1/fixtures/auth.login.request.json",
+                "verify static api",
+                "verify api contract",
+                "verify api pg --domain auth",
+                "verify api live --scenario staff-session",
+            )),
+            {
+                "quick": [
+                    ["verify", "static", "api"],
+                    ["verify", "api", "contract"],
+                ],
+                "postgres": [
+                    ["verify", "api", "pg", "--domain", "auth"],
+                    ["verify", "api", "live", "--scenario", "staff-session"],
+                ],
+            },
+        )
+
     def test_risky_or_missing_input_chooses_full(self):
         for value in (
             plan(".github/workflows/ci.yml", "verify static repo"),

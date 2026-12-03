@@ -289,6 +289,12 @@ pub fn chrome_binary(env: &Env) -> Option<String> {
 /// The same resolved plan drives both preflight and execution; no optional tool can fail an
 /// unrelated scope. This function probes dependencies but never builds/migrates/starts services.
 pub fn scoped(plan: &crate::plan::Plan, env: &Env) -> Result<(), String> {
+    if plan.request.operation == crate::plan::Operation::Dev
+        && plan.request.target != crate::plan::Target::Preview
+        && (plan.request.staff || plan.request.scratch)
+    {
+        crate::workflow::validate_local_config(plan, env)?;
+    }
     use crate::plan::Tool;
     for tool in &plan.tools {
         let detail = match tool {

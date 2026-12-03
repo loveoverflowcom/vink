@@ -1,0 +1,455 @@
+# Kịch bản gọi API Vink bằng `curl` trên stack scratch
+
+Tài liệu này mô tả 7 hành trình caller chạy trực tiếp bằng `curl` và `cargo xtask` trên môi trường **loopback + scratch DB** mà không cần trình duyệt, không cài công cụ ngoài (Hurl/Bruno/Postman) và không mở cổng TCP cho dịch vụ RPC nội bộ.
+
+> [!IMPORTANT]
+> Chỉ chạy trên loopback và cơ sở dữ liệu scratch. Không dán mật khẩu, cookie phiên, challenge handle hoặc mã OTP vào nhật ký hay bản báo cáo.
+
+## Chuẩn bị stack scratch và biến môi trường
+
+Khởi động API-only (`vink-app serve-api`) cùng `vink-identity` native + local mail outbox và cửa Staff trên loopback:
+
+```bash
+# Cách 1 (khuyến nghị): tự tạo và dọn DB scratch tạm thời từ VINK_TEST_DATABASE_URL loopback
+export VINK_TEST_DATABASE_URL="postgres://<user>@127.0.0.1:5432/postgres"
+cargo xtask dev api --auth identity --staff --scratch --seed
+
+# Cách 2: dùng DB scratch đã provision sẵn (tên DB phải thuộc namespace scratch, vd vink_scratch_*)
+# DATABASE_URL / VINK_IDENTITY_DATABASE_URL không phải scratch hoặc ngoài loopback sẽ fail closed.
+cargo xtask dev api --auth identity --staff --migrate --seed
+```
+
+Ở terminal thứ hai, thiết lập các biến chung (không bật `set -x` để tránh lộ cookie/mật khẩu/OTP ra log):
+
+```bash
+export VINK_BASE="${VINK_BASE:-http://127.0.0.1:3000}"
+export VINK_STAFF_ORIGIN="${VINK_STAFF_ORIGIN:-http://localhost:3000}"
+export VINK_IDENTITY_SOCKET="${VINK_IDENTITY_SOCKET:-target/identity/identity.sock}"
+export VINK_IDENTITY_LOCAL_OUTBOX="${VINK_IDENTITY_LOCAL_OUTBOX:-target/identity/outbox}"
+
+# Mật khẩu chỉ dùng cho tài khoản scratch trong phiên hiện tại (tối thiểu 10 ký tự theo O-12@r2).
+read -r -s -p "VINK_TEST_PASSWORD (scratch only): " VINK_TEST_PASSWORD; echo
+
+TMP_DIR="$(mktemp -d)"
+chmod 700 "$TMP_DIR"
+trap 'rm -rf "$TMP_DIR"' EXIT
+
+# Trích giá trị cookie từ file header -D (Vink luôn đặt Secure; HttpOnly trên __Host-*,
+# nên trên http://127.0.0.1 cần gửi qua -H "Cookie: ..." thay vì -b cookiejar).
+cookie_value() {
+  awk -v name="$1" 'BEGIN{IGNORECASE=1} /^set-cookie:/ {
+    sub(/^set-cookie:[ \t]*/, "");
+    split($0, parts, ";");
+    idx = index(parts[1], "=");
+    if (idx > 0 && substr(parts[1], 1, idx - 1) == name) {
+      val = substr(parts[1], idx + 1);
+      sub(/\r$/, "", val);
+      print val;
+      exit;
+    }
+  }' "$2"
+}
+
+# Helper tạo JSON an toàn từ biến shell (không in mật khẩu/OTP ra stdout).
+json_body() {
+  python3 -c 'import json, sys; print(json.dumps(dict(zip(sys.argv[1::2], sys.argv[2::2]))))' "$@"
+}
+```
+
+Khi dùng `--scratch`, lệnh `dev api` ghi một tệp `scratch-operator.env` (`chmod 0600`, chỉ chứa role runtime hạn chế và tự xóa khi dừng) trong `target/dev-runs/<run-id>/` để terminal thứ hai chạy lệnh vận hành như `vink-app admin add` hoặc `vink-app moderator grant` mà không in credential ra màn hình.
+
+Để kiểm tra trạng thái OTP trong local outbox mà **không lộ mã**:
+
+```bash
+cargo xtask api-otp --outbox "$VINK_IDENTITY_LOCAL_OUTBOX" --header-file "$TMP_DIR/challenge.hdr" --wait 10
+# Kết quả đã redact: challenge_id=<32-hex> purpose=staff_sign_in expires_at=... otp=<redacted>
+```
+
+---
+
+## 1. Guest — đọc công khai và kiểm soát âm đường riêng tư
+
+```bash
+# Kiểm tra sẵn sàng dịch vụ
+curl -sS "$VINK_BASE/health/ready"
+
+# Danh sách tác phẩm công khai (có tác phẩm mẫu khi chạy kèm --seed)
+curl -sS "$VINK_BASE/api/v1/works"
+
+export WORK_ID="33333333-3333-4333-8333-333333333333"
+curl -sS "$VINK_BASE/api/v1/works/$WORK_ID/publication"
+curl -sS "$VINK_BASE/api/v1/works/$WORK_ID/discussion/public"
+
+# Kiểm soát âm: khách không đọc được bản nháp (401 unauthenticated)
+curl -sS -i "$VINK_BASE/api/v1/drafts"
+
+# Kiểm soát âm trên cửa Staff: session trả 200 anonymous; nghiệp vụ trả 401 unauthenticated
+curl -sS -H "Origin: $VINK_STAFF_ORIGIN" "$VINK_BASE/api/v1/staff/auth/session"
+curl -sS -i -H "Origin: $VINK_STAFF_ORIGIN" "$VINK_BASE/api/v1/staff/moderation/automation"
+```
+
+---
+
+## 2. Member — đăng ký/đăng nhập Product, lập principal và đăng xuất
+
+```bash
+export MEMBER_EMAIL="thanh.vien@vi-du.vn"
+export MEMBER_USER="thanh_vien_curl"
+
+# Bước 1: gửi yêu cầu mã đăng ký (202 + cookie __Host-vink_register)
+curl -sS -D "$TMP_DIR/member-reg.hdr" -o "$TMP_DIR/member-reg.json" \
+  -X POST "$VINK_BASE/api/v1/auth/password/register/challenges" \
+  -H "Origin: $VINK_BASE" \
+  -H "Content-Type: application/json" \
+  -d "$(json_body email "$MEMBER_EMAIL")"
+chmod 600 "$TMP_DIR/member-reg.hdr"
+
+# Xem log trạng thái đã redact (không in mã OTP)
+cargo xtask api-otp --outbox "$VINK_IDENTITY_LOCAL_OUTBOX" \
+  --header-file "$TMP_DIR/member-reg.hdr" --cookie-name __Host-vink_register --wait 10
+
+# Bước 2: đọc OTP vào biến shell (--raw) và hoàn tất đăng ký (200 needs_principal)
+REG_COOKIE="$(cookie_value __Host-vink_register "$TMP_DIR/member-reg.hdr")"
+REG_OTP="$(cargo xtask api-otp --outbox "$VINK_IDENTITY_LOCAL_OUTBOX" \
+  --header-file "$TMP_DIR/member-reg.hdr" --cookie-name __Host-vink_register --wait 10 --raw)"
+
+curl -sS -D "$TMP_DIR/member-auth.hdr" -o "$TMP_DIR/member-auth.json" \
+  -X POST "$VINK_BASE/api/v1/auth/password/register" \
+  -H "Origin: $VINK_BASE" \
+  -H "Content-Type: application/json" \
+  -H "Cookie: __Host-vink_register=$REG_COOKIE" \
+  -d "$(json_body email "$MEMBER_EMAIL" code "$REG_OTP" username "$MEMBER_USER" password "$VINK_TEST_PASSWORD")"
+chmod 600 "$TMP_DIR/member-auth.hdr"
+unset REG_COOKIE REG_OTP
+
+MEMBER_SESSION="$(cookie_value __Host-vink_session "$TMP_DIR/member-auth.hdr")"
+
+# Bước 3: lập principal Vink (201 created)
+curl -sS -X POST "$VINK_BASE/api/v1/auth/principal" \
+  -H "Origin: $VINK_BASE" \
+  -H "Content-Type: application/json" \
+  -H "Cookie: __Host-vink_session=$MEMBER_SESSION" \
+  -d '{"pen_name":"Thành Viên Thử"}' | tee "$TMP_DIR/member-principal.json"
+
+# Đọc phiên và tài khoản hiện hành
+curl -sS -H "Cookie: __Host-vink_session=$MEMBER_SESSION" "$VINK_BASE/api/v1/auth/session"
+curl -sS -H "Cookie: __Host-vink_session=$MEMBER_SESSION" "$VINK_BASE/api/v1/auth/session/account"
+
+# Đăng xuất phiên hiện tại (204) và kiểm soát âm (401)
+curl -sS -i -X DELETE "$VINK_BASE/api/v1/auth/session" \
+  -H "Origin: $VINK_BASE" \
+  -H "Cookie: __Host-vink_session=$MEMBER_SESSION"
+curl -sS -i -H "Cookie: __Host-vink_session=$MEMBER_SESSION" "$VINK_BASE/api/v1/drafts"
+
+# Đăng nhập lại bằng username + password (200 active)
+curl -sS -D "$TMP_DIR/member-login.hdr" -o "$TMP_DIR/member-login.json" \
+  -X POST "$VINK_BASE/api/v1/auth/login" \
+  -H "Origin: $VINK_BASE" \
+  -H "Content-Type: application/json" \
+  -d "$(json_body username "$MEMBER_USER" password "$VINK_TEST_PASSWORD")"
+chmod 600 "$TMP_DIR/member-login.hdr"
+MEMBER_SESSION="$(cookie_value __Host-vink_session "$TMP_DIR/member-login.hdr")"
+```
+
+---
+
+## 3. Author — tạo nháp, lưu văn bản CAS, chụp snapshot và xin công khai
+
+Sử dụng `AUTHOR_SESSION` của một tài khoản Product đã lập principal (có thể dùng lại luồng mục 2):
+
+```bash
+# Tạo bản nháp mới (201)
+curl -sS -X POST "$VINK_BASE/api/v1/drafts" \
+  -H "Origin: $VINK_BASE" \
+  -H "Content-Type: application/json" \
+  -H "Cookie: __Host-vink_session=$AUTHOR_SESSION" \
+  -d '{"format":"default"}' > "$TMP_DIR/draft.json"
+
+AUTHOR_WORK_ID="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["work_id"])' "$TMP_DIR/draft.json")"
+DRAFT_VER="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$TMP_DIR/draft.json")"
+
+# Lưu nội dung tiếng Việt có dấu với CAS expected_version (200)
+curl -sS -X PUT "$VINK_BASE/api/v1/drafts/$AUTHOR_WORK_ID" \
+  -H "Origin: $VINK_BASE" \
+  -H "Content-Type: application/json" \
+  -H "Cookie: __Host-vink_session=$AUTHOR_SESSION" \
+  -d "{\"expected_version\":$DRAFT_VER,\"title\":\"Chiều qua bến cũ\",\"document\":{\"format\":\"default\",\"source\":\"Nắng nghiêng qua mái ngói,\ncon đò neo lặng bên sông.\"}}" \
+  > "$TMP_DIR/draft-saved.json"
+
+SAVED_VER="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$TMP_DIR/draft-saved.json")"
+
+# Lấy version metadata hiện tại của thẻ bản nháp
+curl -sS -H "Cookie: __Host-vink_session=$AUTHOR_SESSION" \
+  "$VINK_BASE/api/v1/drafts/$AUTHOR_WORK_ID/tags" > "$TMP_DIR/draft-tags.json"
+META_VER="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$TMP_DIR/draft-tags.json")"
+
+# Chụp snapshot bất biến (201)
+SNAP_KEY="$(python3 -c 'import uuid; print(uuid.uuid4())')"
+curl -sS -X POST "$VINK_BASE/api/v1/works/$AUTHOR_WORK_ID/snapshots" \
+  -H "Origin: $VINK_BASE" \
+  -H "Content-Type: application/json" \
+  -H "Cookie: __Host-vink_session=$AUTHOR_SESSION" \
+  -d "{\"command_key\":\"$SNAP_KEY\",\"expected_draft_version\":$SAVED_VER,\"expected_metadata_version\":$META_VER}" \
+  > "$TMP_DIR/snapshot.json"
+REV_ID="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["revision_id"])' "$TMP_DIR/snapshot.json")"
+
+# Đọc trạng thái xuất bản để lấy generation hiện tại, rồi gửi yêu cầu công khai
+curl -sS -H "Cookie: __Host-vink_session=$AUTHOR_SESSION" \
+  "$VINK_BASE/api/v1/works/$AUTHOR_WORK_ID/publication/state" > "$TMP_DIR/pub-state.json"
+PUB_GEN="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["generation"])' "$TMP_DIR/pub-state.json")"
+
+REQ_KEY="$(python3 -c 'import uuid; print(uuid.uuid4())')"
+curl -sS -X POST "$VINK_BASE/api/v1/works/$AUTHOR_WORK_ID/publication/request-public" \
+  -H "Origin: $VINK_BASE" \
+  -H "Content-Type: application/json" \
+  -H "Cookie: __Host-vink_session=$AUTHOR_SESSION" \
+  -d "{\"command_key\":\"$REQ_KEY\",\"revision_id\":\"$REV_ID\",\"expected_generation\":$PUB_GEN}"
+
+# Đọc lại trạng thái xuất bản & kết quả duyệt của tác giả
+curl -sS -H "Cookie: __Host-vink_session=$AUTHOR_SESSION" \
+  "$VINK_BASE/api/v1/works/$AUTHOR_WORK_ID/publication/state"
+curl -sS -H "Cookie: __Host-vink_session=$AUTHOR_SESSION" \
+  "$VINK_BASE/api/v1/works/$AUTHOR_WORK_ID/publication/review"
+```
+
+---
+
+## 4. Moderator + revoke — cấp quyền kiểm duyệt Product, đọc hàng chờ và thu hồi quyền
+
+Moderator hành động bằng **phiên Product** (`__Host-vink_session`) sau khi được Admin cấp grant (ở mục 5). Moderator chỉ có grant không đăng nhập được cửa Staff.
+
+```bash
+# Kiểm soát âm trước khi cấp grant: không được đọc hàng chờ tác phẩm (403 not_authorized)
+curl -sS -i -H "Cookie: __Host-vink_session=$MOD_SESSION" \
+  "$VINK_BASE/api/v1/moderation/works/queue"
+
+# Admin cấp grant toàn Vink cho Moderator (cần phiên Staff vừa xác thực trong 5 phút, xem mục 5)
+curl -sS -X POST "$VINK_BASE/api/v1/staff/moderation/grants" \
+  -H "Origin: $VINK_STAFF_ORIGIN" \
+  -H "Content-Type: application/json" \
+  -H "Cookie: __Host-vink_staff_session=$STAFF_SESSION" \
+  -d "{\"grantee_kind\":\"principal\",\"grantee_id\":\"$MOD_PRINCIPAL_ID\",\"capability\":\"works\",\"scope_kind\":\"global\"}" \
+  > "$TMP_DIR/grant.json"
+GRANT_ID="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["grant_id"])' "$TMP_DIR/grant.json")"
+
+# Sau khi có grant: Moderator đọc được hàng chờ kiểm duyệt trên Product (200)
+curl -sS -H "Cookie: __Host-vink_session=$MOD_SESSION" \
+  "$VINK_BASE/api/v1/moderation/works/queue"
+
+# Kiểm soát âm: Moderator chỉ có grant không qua được yếu tố thứ hai của cửa Staff (bước 1 trả 202 chống lộ ghế; bước 2 trả 403 staff_ineligible)
+curl -sS -D "$TMP_DIR/mod-staff1.hdr" -o /dev/null \
+  -X POST "$VINK_BASE/api/v1/staff/auth/login" \
+  -H "Origin: $VINK_STAFF_ORIGIN" \
+  -H "Content-Type: application/json" \
+  -d "$(json_body username "$MOD_USER" password "$VINK_TEST_PASSWORD")"
+chmod 600 "$TMP_DIR/mod-staff1.hdr"
+MOD_STAFF_CH="$(cookie_value __Host-vink_staff_sign_in "$TMP_DIR/mod-staff1.hdr")"
+MOD_STAFF_OTP="$(cargo xtask api-otp --outbox "$VINK_IDENTITY_LOCAL_OUTBOX" \
+  --header-file "$TMP_DIR/mod-staff1.hdr" --cookie-name __Host-vink_staff_sign_in --wait 10 --raw)"
+curl -sS -i -X POST "$VINK_BASE/api/v1/staff/auth/sign-in/complete" \
+  -H "Origin: $VINK_STAFF_ORIGIN" \
+  -H "Content-Type: application/json" \
+  -H "Cookie: __Host-vink_staff_sign_in=$MOD_STAFF_CH" \
+  -d "$(json_body code "$MOD_STAFF_OTP")"
+unset MOD_STAFF_CH MOD_STAFF_OTP
+
+# Admin thu hồi grant (204)
+curl -sS -i -X POST "$VINK_BASE/api/v1/staff/moderation/grants/$GRANT_ID/revoke" \
+  -H "Origin: $VINK_STAFF_ORIGIN" \
+  -H "Cookie: __Host-vink_staff_session=$STAFF_SESSION"
+
+# Sau khi thu hồi: quyền mất ngay lập tức ở lần gọi kế tiếp (403 not_authorized)
+curl -sS -i -H "Cookie: __Host-vink_session=$MOD_SESSION" \
+  "$VINK_BASE/api/v1/moderation/works/queue"
+```
+
+---
+
+## 5. Staff 2FA + reauth 5 phút — đăng nhập hai yếu tố, tách phiên và thao tác nhạy cảm
+
+Cấp ghế Admin trên DB scratch trước khi đăng nhập Staff (thay `<operator-env>` bằng đường dẫn `scratch-operator.env` in ra lúc khởi động `--scratch`, hoặc dùng `DATABASE_URL` scratch của bạn):
+
+```bash
+(set -a; . "<operator-env>"; set +a; target/debug/vink-app admin add "$ADMIN_PRINCIPAL_ID" "local curl scratch")
+```
+
+Đăng nhập Staff hai yếu tố (mật khẩu → OTP qua local outbox):
+
+```bash
+# Bước 1: mật khẩu trên cửa Staff (202 + cookie __Host-vink_staff_sign_in; chưa cấp phiên)
+curl -sS -D "$TMP_DIR/staff-step1.hdr" -o "$TMP_DIR/staff-step1.json" \
+  -X POST "$VINK_BASE/api/v1/staff/auth/login" \
+  -H "Origin: $VINK_STAFF_ORIGIN" \
+  -H "Content-Type: application/json" \
+  -d "$(json_body username "$ADMIN_USER" password "$VINK_TEST_PASSWORD")"
+chmod 600 "$TMP_DIR/staff-step1.hdr"
+
+# Log trạng thái OTP đã redact
+cargo xtask api-otp --outbox "$VINK_IDENTITY_LOCAL_OUTBOX" \
+  --header-file "$TMP_DIR/staff-step1.hdr" --cookie-name __Host-vink_staff_sign_in --wait 10
+
+# Bước 2: hoàn tất yếu tố thứ hai (200 active, trả recent_until và __Host-vink_staff_session)
+STAFF_CHALLENGE="$(cookie_value __Host-vink_staff_sign_in "$TMP_DIR/staff-step1.hdr")"
+STAFF_OTP="$(cargo xtask api-otp --outbox "$VINK_IDENTITY_LOCAL_OUTBOX" \
+  --header-file "$TMP_DIR/staff-step1.hdr" --cookie-name __Host-vink_staff_sign_in --wait 10 --raw)"
+
+curl -sS -D "$TMP_DIR/staff-step2.hdr" -o "$TMP_DIR/staff-step2.json" \
+  -X POST "$VINK_BASE/api/v1/staff/auth/sign-in/complete" \
+  -H "Origin: $VINK_STAFF_ORIGIN" \
+  -H "Content-Type: application/json" \
+  -H "Cookie: __Host-vink_staff_sign_in=$STAFF_CHALLENGE" \
+  -d "$(json_body code "$STAFF_OTP")"
+chmod 600 "$TMP_DIR/staff-step2.hdr"
+unset STAFF_CHALLENGE STAFF_OTP
+
+STAFF_SESSION="$(cookie_value __Host-vink_staff_session "$TMP_DIR/staff-step2.hdr")"
+
+# Đọc phiên Staff và trạng thái tự động kiểm duyệt
+curl -sS -H "Origin: $VINK_STAFF_ORIGIN" \
+  -H "Cookie: __Host-vink_staff_session=$STAFF_SESSION" \
+  "$VINK_BASE/api/v1/staff/auth/session"
+curl -sS -H "Origin: $VINK_STAFF_ORIGIN" \
+  -H "Cookie: __Host-vink_staff_session=$STAFF_SESSION" \
+  "$VINK_BASE/api/v1/staff/moderation/automation" > "$TMP_DIR/automation.json"
+
+# Kiểm soát âm tách bề mặt: cookie Staff không gọi được Product; Origin Product bị từ chối ở Staff
+curl -sS -i -H "Cookie: __Host-vink_session=$STAFF_SESSION" "$VINK_BASE/api/v1/drafts"
+curl -sS -i -H "Origin: $VINK_BASE" -H "Cookie: __Host-vink_staff_session=$STAFF_SESSION" \
+  "$VINK_BASE/api/v1/staff/moderation/automation"
+
+# Kiểm soát reauth 5 phút (SensitiveOperation):
+# Sau 5 phút kể từ recent_until (hoặc khi mô phỏng quá hạn trên DB scratch Identity),
+# POST /api/v1/staff/moderation/grants trả 403 reauthentication_required,
+# còn dừng khẩn cấp (MOD-14) vẫn trả 200 paused:
+AUTO_VER="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$TMP_DIR/automation.json")"
+curl -sS -X POST "$VINK_BASE/api/v1/staff/moderation/automation/mode" \
+  -H "Origin: $VINK_STAFF_ORIGIN" \
+  -H "Content-Type: application/json" \
+  -H "Cookie: __Host-vink_staff_session=$STAFF_SESSION" \
+  -d "{\"mode\":\"paused\",\"expected_version\":$AUTO_VER,\"reason\":\"kiểm thử dừng khẩn cấp MOD-14\"}"
+
+# Đăng xuất riêng phiên Staff (204); phiên Product cùng tài khoản không bị ảnh hưởng
+curl -sS -i -X DELETE "$VINK_BASE/api/v1/staff/auth/session" \
+  -H "Origin: $VINK_STAFF_ORIGIN" \
+  -H "Cookie: __Host-vink_staff_session=$STAFF_SESSION"
+```
+
+---
+
+## 6. Works / Comments / Appeals — luồng duyệt tác phẩm, bình luận và phản đối
+
+AI thật vẫn đóng theo `MOD-06`/`#182`. Trên stack scratch có thể kiểm duyệt thủ công qua Moderator/Admin API (hoặc chạy riêng `cargo xtask dev worker` với evaluator mock cục bộ, `VINK_EVALUATOR=manual` để chuyển duyệt tay). Lưu ý: quyết định do **Admin** kết luận là chung thẩm (`409 final_decision`), còn quyết định do **Moderator** (hoặc evaluator) kết luận thì tác giả có thể nộp phản đối để Admin xem lại.
+
+```bash
+# Moderator (cấp grant `works` trên Product nếu đã thu hồi ở mục 4) đọc hàng chờ để lấy case_id
+curl -sS -X POST "$VINK_BASE/api/v1/staff/moderation/grants" \
+  -H "Origin: $VINK_STAFF_ORIGIN" \
+  -H "Content-Type: application/json" \
+  -H "Cookie: __Host-vink_staff_session=$STAFF_SESSION" \
+  -d "{\"grantee_kind\":\"principal\",\"grantee_id\":\"$MOD_PRINCIPAL_ID\",\"capability\":\"works\",\"scope_kind\":\"global\"}" \
+  > "$TMP_DIR/mod-works-grant.json"
+
+curl -sS -H "Cookie: __Host-vink_session=$MOD_SESSION" \
+  "$VINK_BASE/api/v1/moderation/works/queue" > "$TMP_DIR/works-queue.json"
+CASE_ID="$(python3 -c 'import json,sys; rows=json.load(open(sys.argv[1])); c=next(x for x in rows if x["work_id"]==sys.argv[2]); print(c["id"])' "$TMP_DIR/works-queue.json" "$AUTHOR_WORK_ID")"
+CASE_VER="$(python3 -c 'import json,sys; rows=json.load(open(sys.argv[1])); c=next(x for x in rows if x["work_id"]==sys.argv[2]); print(c["version"])' "$TMP_DIR/works-queue.json" "$AUTHOR_WORK_ID")"
+
+# Moderator nhận ca (claim) và kết luận từ chối (approved hoặc rejected) trên bề mặt Product
+curl -sS -X POST "$VINK_BASE/api/v1/moderation/works/cases/$CASE_ID/claim" \
+  -H "Origin: $VINK_BASE" \
+  -H "Content-Type: application/json" \
+  -H "Cookie: __Host-vink_session=$MOD_SESSION" \
+  -d "{\"expected_version\":$CASE_VER}" > "$TMP_DIR/case-claimed.json"
+CASE_VER="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$TMP_DIR/case-claimed.json")"
+
+curl -sS -X POST "$VINK_BASE/api/v1/moderation/works/cases/$CASE_ID/conclude" \
+  -H "Origin: $VINK_BASE" \
+  -H "Content-Type: application/json" \
+  -H "Cookie: __Host-vink_session=$MOD_SESSION" \
+  -d "{\"expected_version\":$CASE_VER,\"verdict\":\"rejected\",\"reason\":\"Cần bổ sung ngữ cảnh trước khi công khai.\"}"
+
+# Tác giả xem kết quả duyệt để lấy decision_version hiện hành và nộp phản đối (appeals)
+curl -sS -H "Cookie: __Host-vink_session=$AUTHOR_SESSION" \
+  "$VINK_BASE/api/v1/works/$AUTHOR_WORK_ID/publication/review" > "$TMP_DIR/review.json"
+DECISION_VER="$(python3 -c 'import json,sys; ds=json.load(open(sys.argv[1]))["decisions"]; print(next(d["decision_version"] for d in ds if d["is_current"]))' "$TMP_DIR/review.json")"
+
+curl -sS -X POST "$VINK_BASE/api/v1/works/$AUTHOR_WORK_ID/revisions/$REV_ID/appeals" \
+  -H "Origin: $VINK_BASE" \
+  -H "Content-Type: application/json" \
+  -H "Cookie: __Host-vink_session=$AUTHOR_SESSION" \
+  -d "{\"expected_decision_version\":$DECISION_VER,\"author_reason\":\"Đoạn trích thuộc bối cảnh hư cấu, xin xem lại.\"}" \
+  > "$TMP_DIR/appeal.json"
+APPEAL_ID="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["appeal"]["id"])' "$TMP_DIR/appeal.json")"
+
+# Admin đọc hàng chờ phản đối và kết luận (uphold | reverse; yêu cầu reauth 5 phút)
+curl -sS -H "Origin: $VINK_STAFF_ORIGIN" \
+  -H "Cookie: __Host-vink_staff_session=$STAFF_SESSION" \
+  "$VINK_BASE/api/v1/staff/moderation/appeals/$APPEAL_ID"
+curl -sS -X POST "$VINK_BASE/api/v1/staff/moderation/appeals/$APPEAL_ID/conclude" \
+  -H "Origin: $VINK_STAFF_ORIGIN" \
+  -H "Content-Type: application/json" \
+  -H "Cookie: __Host-vink_staff_session=$STAFF_SESSION" \
+  -d "{\"expected_decision_version\":$DECISION_VER,\"verdict\":\"reverse\",\"reason\":\"Nội dung hợp lệ sau khi đối chiếu.\"}"
+
+# Bình luận trên tác phẩm công khai (Member gửi → Staff/Moderator duyệt)
+COMMENT_KEY="$(python3 -c 'import uuid; print(uuid.uuid4())')"
+curl -sS -X POST "$VINK_BASE/api/v1/works/$WORK_ID/discussion/comments" \
+  -H "Origin: $VINK_BASE" \
+  -H "Content-Type: application/json" \
+  -H "Cookie: __Host-vink_session=$MEMBER_SESSION" \
+  -d "{\"target_id\":null,\"body_format\":\"plain\",\"body\":\"Câu mở đầu đọc rất lắng.\",\"command_key\":\"$COMMENT_KEY\"}" \
+  > "$TMP_DIR/comment.json"
+COMMENT_ID="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["comment_id"])' "$TMP_DIR/comment.json")"
+
+curl -sS -X POST "$VINK_BASE/api/v1/staff/moderation/comments/$COMMENT_ID/decisions" \
+  -H "Origin: $VINK_STAFF_ORIGIN" \
+  -H "Content-Type: application/json" \
+  -H "Cookie: __Host-vink_staff_session=$STAFF_SESSION" \
+  -d '{"expected_version":1,"action":"approve","reason":null}'
+```
+
+---
+
+## 7. Private RPC — Unix socket + xác thực peer-UID (không mở TCP)
+
+`vink-identity` và `vink-notifications` chỉ lắng nghe trên Unix domain socket và xác thực người gọi theo OS peer UID (`SO_PEERCRED` / `getpeereid`); các header giả mạo như `X-User-Id` hay `Authorization` không cấp quyền.
+
+```bash
+# Identity RPC qua Unix socket (chạy cùng UID với VINK_IDENTITY_CALLER_UID)
+curl -sS --unix-socket "$VINK_IDENTITY_SOCKET" http://identity/health/ready
+curl -sS --unix-socket "$VINK_IDENTITY_SOCKET" http://identity/identity/v1/capabilities
+
+# Kiểm soát âm: credential sai trả 200 rejected; header giả mạo không đổi kết quả
+curl -sS --unix-socket "$VINK_IDENTITY_SOCKET" \
+  -X POST http://identity/identity/v1/verify-credential \
+  -H "Content-Type: application/json" \
+  -H "X-User-Id: 11111111-1111-4111-8111-111111111111" \
+  -d '{"credential":"invalid-scratch-probe"}'
+
+# Notifications RPC (khi chạy vink-notifications serve với hai socket riêng ingest/inbox):
+# export VINK_NOTIFICATIONS_INGEST_SOCKET="target/notifications/ingest.sock"
+# export VINK_NOTIFICATIONS_INBOX_SOCKET="target/notifications/inbox.sock"
+curl -sS --unix-socket "$VINK_NOTIFICATIONS_INGEST_SOCKET" http://notifications/health/ready
+curl -sS --unix-socket "$VINK_NOTIFICATIONS_INGEST_SOCKET" \
+  -X POST http://notifications/v1/ingest \
+  -H "Content-Type: application/json" \
+  -d '{"events":[]}'
+curl -sS --unix-socket "$VINK_NOTIFICATIONS_INBOX_SOCKET" \
+  "http://notifications/v1/inboxes/$RECIPIENT_ID/count"
+
+# Kiểm soát âm phân tách phạm vi: gọi route inbox trên ingest socket trả 404;
+# tiến trình khác UID cấu hình bị từ chối với 401 caller_unauthenticated.
+curl -sS -i --unix-socket "$VINK_NOTIFICATIONS_INGEST_SOCKET" \
+  "http://notifications/v1/inboxes/$RECIPIENT_ID/count"
+```
+
+---
+
+## Đối chiếu nhanh với kiểm chứng tự động
+
+- Xem kế hoạch kiểm API không chạm DB/WASM/Chrome: `cargo xtask verify api --plan` (hoặc `--plan --json`)
+- Chạy hợp đồng thuần (provider + consumer): `cargo xtask verify api contract [--domain <d>]`
+- Chạy kiểm PostgreSQL theo miền: `cargo xtask verify api pg --domain <d>`
+- Chạy kiểm live hai/nhiều binary trên scratch DB: `cargo xtask verify api live --scenario <staff-session|password-cutover|identity-rpc|notifications-gateway|all>`
+
+Tham khảo thêm: [Quy trình kiểm chứng theo phạm vi](../engineering/scoped-workflows.md) · [Thiết kế và kiểm chứng API](../engineering/api-engineering.md) · [Tra cứu API](README.md)
