@@ -60,14 +60,36 @@ export async function taxonomyPlayground(page,args) {
     assert.ok(assets.status===404 || !(await assets.text()).includes('Index of'));
     const view=async()=>{await page.goto(url);await page.waitFor("document.querySelector('#taxonomy-run')","authorized Preview");};
     const wire=async()=>{const r=await get(page,endpoint);assert.equal(r.status,200);assert.match(r.cache,/no-store/);return JSON.parse(r.body);};
-    const run=async(scenario,ids=[],expected='applied')=>{
-      const before=(await wire()).jobs[0]?.generation??0;
-      await choose(page,'#taxonomy-scenario',scenario);
-      for (const id of ids) await page.click('input[value="'+id+'"]');
+    const statusText = "document.querySelector('.taxonomy-playground > [role=status]')?.textContent.trim()";
+    const acknowledgedId = `(${statusText})?.match(/^Đã nhận job "?([0-9a-f-]+)"?$/)?.[1]`;
+    async function waitPlayground(expression, label) {
+      try {
+        await page.waitFor(expression, label);
+      } catch (error) {
+        const snapshot = await wire().catch(() => null);
+        const jobs = snapshot?.jobs.map(({id, generation, provenance, state, reason}) =>
+          ({id, generation, provenance, state, reason}));
+        throw new Error(`${error.message}. Playground status ${await page.eval(statusText)}. Jobs ${JSON.stringify(jobs)}`, {cause: error});
+      }
+    }
+    async function submit(scenario, ids) {
+      const previousId = (await page.eval(acknowledgedId)) ?? null;
+      await choose(page, '#taxonomy-scenario', scenario);
+      for (const id of ids) await page.click('input[value="' + id + '"]');
       await page.click('#taxonomy-run');
-      await page.waitFor(`document.querySelector('#taxonomy-jobs li')?.dataset.state===${JSON.stringify(expected)} && document.querySelector('#taxonomy-jobs li').textContent.includes('lượt ${before+1} ·')`,'job '+scenario);
-      return (await wire()).jobs[0];
-    };
+      await waitPlayground(`Boolean(${acknowledgedId}) && ${acknowledgedId} !== ${JSON.stringify(previousId)}`, 'enqueue ' + scenario);
+      return uuid(await page.eval(acknowledgedId));
+    }
+    async function waitJob(id, expected, scenario) {
+      await waitPlayground(`Array.from(document.querySelectorAll('#taxonomy-jobs li')).some(row =>
+        row.textContent.startsWith(${JSON.stringify(id + ' · ')}) && row.dataset.state === ${JSON.stringify(expected)})`,
+        'job ' + scenario + ' ' + expected);
+      const job = (await wire()).jobs.find(job => job.id === id);
+      assert.equal(job?.state, expected, scenario);
+      return job;
+    }
+    const run = async (scenario, ids = [], expected = 'applied') =>
+      waitJob(await submit(scenario, ids), expected, scenario);
     async function overrides(tag,kind){
       const before=(await wire()).override_version;
       await choose(page,'#taxonomy-tag',tag);await choose(page,'#taxonomy-action',kind);
@@ -99,7 +121,18 @@ export async function taxonomyPlayground(page,args) {
     await view();
     const baseline=await publicState();
     assert.equal((await get(page,endpoint)).cache,'private, no-store');
-    await run('manual',[mother,youth]);
+    // The publication event can materialize between a read and an explicit submit, so
+    // verify its completion separately and follow each manual action's acknowledged ID.
+    await waitPlayground(`fetch(${JSON.stringify(endpoint)}, {cache:'no-store'}).then(async response =>
+      response.ok && (await response.json()).jobs.some(job => job.generation === 1 &&
+        job.provenance === 'MOCK' && job.state === 'applied'))`, 'publication-triggered mock completion');
+    await view();
+    const [automatic] = (await wire()).jobs;
+    assert.equal(automatic.generation, 1);
+    assert.equal(automatic.provenance, 'MOCK');
+    assert.deepEqual(await publicState(), baseline);
+    const manual = await run('manual',[mother,youth]);
+    assert.equal(manual.provenance, 'MANUAL');
     await view();assert.deepEqual(new Set((await wire()).shadow),new Set([mother,youth]),'reloaded shadow from manual result');
     await page.waitFor("document.querySelector('#taxonomy-shadow')?.textContent.includes('Tình mẹ') && document.querySelector('#taxonomy-shadow')?.textContent.includes('Tuổi thơ')",'reload renders committed shadow');
     assert.deepEqual(await publicState(),baseline);
@@ -124,10 +157,10 @@ export async function taxonomyPlayground(page,args) {
       assert.deepEqual(new Set((await wire()).shadow),new Set([mother,youth]));
     }
     await run('empty');assert.deepEqual((await wire()).shadow,[]);
-    await choose(page,'#taxonomy-scenario','late');await page.click('#taxonomy-run');
-    await page.waitFor("document.querySelector('#taxonomy-jobs li')?.dataset.state==='running'",'delayed dispatch');
+    const lateId = await submit('late', []);
+    await waitJob(lateId, 'running', 'late');
     sql("UPDATE taxonomy_fixture_grants SET enabled=false");sql("UPDATE taxonomy_fixture_grants SET enabled=true");
-    await page.waitFor("document.querySelector('#taxonomy-jobs li')?.dataset.state==='stale'",'stale completion visible');
+    await waitJob(lateId, 'stale', 'late');
     assert.equal(sql("SELECT count(*) FROM taxonomy_jobs WHERE state='stale'"),'1');
 
     // Grow a real catalog past the page cap with the operator CLI. The linked child must
