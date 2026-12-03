@@ -68,7 +68,7 @@ export async function readerAuthClosed(page, { args, check }) {
   for (const [width, height, theme] of [[390,844,'dark'], [834,1112,'dark'], [1440,900,'light']]) {
     await page.viewport(width, height);
     await page.eval(`document.documentElement.dataset.theme='${theme}'; document.documentElement.style.fontSize='100%'; window.scrollTo(0,0)`);
-    await page.waitFor(`${quiet} && ${enabled('#endorse-work')} && ${enabled(ROOT_SEND)}`, 'Reader ready');
+    await page.waitFor(`${quiet} && ${enabled('#endorse-work')} && ${enabled('#save-work')} && ${enabled(ROOT_SEND)}`, 'Reader actions ready');
     const nav = width < 600 ? '#bottom-navigation' : '#navigation';
     check(await page.eval(`!!document.querySelector('${nav} [data-destination=explore][aria-current=page] svg[data-icon=explore-outline]') &&
       !!document.querySelector('${nav} [data-destination=desk]:not([aria-current]) svg[data-icon=edit-outline]')`),

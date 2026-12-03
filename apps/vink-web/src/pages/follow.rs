@@ -99,7 +99,7 @@ impl From<AuthorRelationshipsLoad> for LiveListState {
     }
 }
 
-fn encode_next_target(handle: &str) -> String {
+pub(super) fn encode_next_target(handle: &str) -> String {
     let raw = format!("/@{handle}");
     match safe_profile_return(&raw) {
         Some(valid) => format!(
