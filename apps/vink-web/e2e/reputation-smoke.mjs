@@ -249,6 +249,7 @@ async function assertRankingKeyboard(page, check) {
 
 async function assertRankingHelpKeyboard(page, check, args) {
   for (const [width, height, scale] of [[1280, 800, '100'], [390, 800, '200'], [320, 800, '200'], [390, 641, '200'], [390, 640, '200'], [320, 641, '200'], [320, 640, '200'], [320, 320, '200']]) {
+    await page.eval('document.activeElement.blur()');
     await page.viewport(width, height);
     await page.eval('document.documentElement.dataset.text = ' + JSON.stringify(scale) + '; window.scrollTo(0,0)');
     await page.eval('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
