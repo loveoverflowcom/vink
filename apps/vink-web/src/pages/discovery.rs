@@ -972,14 +972,17 @@ fn DiscoveryFilters(
     };
     // One mount per Khám phá mode: the sheet stays open while a root choice moves the URL.
     let tags = Memo::new(move |_| context.with(|ctx| ctx.query.tags.clone()));
-    let catalog_cache = StoredValue::new(None::<TagList>);
-    let sheet_read: SheetRead = api::tag_sheet_resource(tags, catalog_cache);
-    // Reuse a good catalog page (also one that arrived with the server's HTML) for later URLs.
+    let previous_read = StoredValue::new(None::<api::TagSheetRead>);
+    let sheet_read: SheetRead = api::tag_sheet_resource(tags, previous_read);
+    // Hydration also supplies a snapshot the next in-mount navigation can reuse.
     Effect::new(move |_| {
         if let Some(read) = sheet_read.try_get().flatten()
-            && let Ok(list) = read.catalog
+            && read
+                .catalog
+                .as_ref()
+                .is_ok_and(|list| !list.tags.is_empty())
         {
-            catalog_cache.set_value(Some(list));
+            previous_read.set_value(Some(read));
         }
     });
     let open = RwSignal::new(false);
@@ -1120,9 +1123,16 @@ fn DiscoveryFilters(
         limited.set(None);
         open.set(true);
     };
-    let retry_branch = Callback::new(move |()| sheet_read.refetch());
+    let retry_branch = Callback::new(move |()| {
+        previous_read.update_value(|cached| {
+            if let Some(read) = cached {
+                read.branch.1 = None;
+            }
+        });
+        sheet_read.refetch();
+    });
     let retry_catalog = move || {
-        catalog_cache.set_value(None);
+        previous_read.set_value(None);
         sheet_read.refetch();
     };
     let sheet = move |dismiss_search_picker: Option<Callback<()>>| Sheet {

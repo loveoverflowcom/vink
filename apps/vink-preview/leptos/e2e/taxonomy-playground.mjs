@@ -129,7 +129,27 @@ export async function taxonomyPlayground(page,args) {
     sql("UPDATE taxonomy_fixture_grants SET enabled=false");sql("UPDATE taxonomy_fixture_grants SET enabled=true");
     await page.waitFor("document.querySelector('#taxonomy-jobs li')?.dataset.state==='stale'",'stale completion visible');
     assert.equal(sql("SELECT count(*) FROM taxonomy_jobs WHERE state='stale'"),'1');
-    console.log('PASS taxonomy Playground: real Identity/worker/PG, reload, 5 invalid/retry presets, empty, late, CAS overrides, Reader DOM, parent/child Search, DTO/page 2/ETag/cache equality');
+
+    // Grow a real catalog past the page cap with the operator CLI. The linked child must
+    // still be selected in SSR and after hydration even though the first page omits it.
+    for (let n = 0; n < 201; n++) child(family, 'Ánh ' + String(n).padStart(3, '0'));
+    const branchPath = '/api/v1/tags?parent=' + encodeURIComponent(slug(family));
+    const branchReply = await get(page, branchPath);
+    assert.equal(branchReply.status, 200);
+    const firstBranchPage = JSON.parse(branchReply.body);
+    assert.equal(firstBranchPage.tags.length, 200);
+    assert.ok(firstBranchPage.truncated && firstBranchPage.next_cursor);
+    assert.ok(!firstBranchPage.tags.some(tag => tag.tag_id === mother));
+    const deepLink = base + '/?tag=' + encodeURIComponent(slug(mother));
+    const ssr = await fetch(deepLink);
+    assert.equal(ssr.status, 200);
+    assert.ok((await ssr.text()).includes(`id="dock-tag-${mother}"`), 'SSR pins the child from a later page');
+    await page.goto(deepLink);
+    await page.waitFor("document.documentElement.dataset.hydrated==='true' && document.querySelector('#open-tag-filters')", 'large branch hydrated');
+    await page.click('#open-tag-filters');
+    await page.waitFor(`document.querySelector('#tag-picker[open] #modal-tag-${mother}[aria-current=true]')`, 'later-page child stays selected');
+
+    console.log('PASS taxonomy Playground: real Identity/worker/PG, reload, 5 invalid/retry presets, empty, late, CAS overrides, Reader DOM, parent/child Search, DTO/page 2/ETag/cache equality and pinned child beyond cap');
   } finally {
     if(worker.exitCode===null && worker.signalCode===null){const done=once(worker,'exit');worker.kill('SIGTERM');await done;}
   }

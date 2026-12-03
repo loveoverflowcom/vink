@@ -130,22 +130,24 @@ SELECT count(*) FROM work_metadata_snapshots;
 **Thứ tự triển khai rolling.**
 
 1. Backup theo owner ([runbook PostgreSQL](../../../services/postgres/README.md#backup-và-restore-theo-owner)).
+   Ghi phiên bản hai binary, điểm khôi phục và nguồn receipt xóa. Đưa App/worker cũ ra khỏi luồng phục vụ trước
+   khi migrate trên cùng database và dự kiến khoảng dừng cho lần chuyển.
 2. `vink-app migrate` bằng binary mới. Migration cộng thêm, một transaction; ghi lại `tags` và `tag_names`
-   một lần (cột khóa tìm kiếm STORED) dưới khóa `ACCESS EXCLUSIVE` ngắn; không đổi hàng nào khác. Chạy lại
-   preflight: mọi số đếm như trước, `SELECT count(*) FROM tags WHERE parent_id IS NOT NULL OR status = 'merged'` = 0.
-3. Thay mọi instance App bằng binary mới. Trong lúc còn instance cũ, catalog chỉ có dữ liệu V1 nên binary cũ
-   đọc/ghi đúng; mọi bất biến V2 do schema giữ (mục 4), kể cả với writer cũ.
-4. Xác nhận không còn instance cũ (inventory deploy), rồi mới chạy lệnh V2 (`create-child`, `merge`,
-   `override …`). Đây là thời điểm "mở ghi V2".
+   một lần (cột khóa tìm kiếm STORED) dưới khóa `ACCESS EXCLUSIVE`. Chạy lại preflight: mọi số đếm như trước,
+   `SELECT count(*) FROM tags WHERE parent_id IS NOT NULL OR status = 'merged'` = 0.
+3. Chỉ đưa instance App mới vào luồng khi `/health/ready` xác nhận schema current và recovery fence mở.
+   Kiểm client V1 trên App mới. Kiểm worker đã sẵn sàng trước khi phục vụ tải thực.
+4. Xác nhận inventory rồi mở ghi V2 (`create-child`, `merge`, `override …`).
 
-**Writer cũ sau khi đã có dữ liệu V2.** Lưu nháp gắn con: schema từ chối (`500` ở binary cũ, không ghi gì).
-Đổi tên/alias/retire thẻ merged: schema từ chối. Retire gốc còn con active: schema từ chối. Mọi thay đổi catalog
-của binary cũ vẫn bước version và có audit đúng (writer cũ đã luôn làm vậy).
+**Readiness của binary V1.** Ngay sau migration, binary V1 thấy version ngoài manifest và trả
+`503` với schema `diverged`. Pool phục vụ kiểm schema ở lần mở và lần lấy lại connection, kể cả
+khi catalog vẫn chỉ chứa hàng V1. Trigger của schema V2 tiếp tục bảo vệ bất biến khi kiểm SQL trực tiếp.
+Client V1 gọi App V2 vẫn dùng được hợp đồng đọc/ghi V1.
 
-**Rollback code trên schema mở rộng.** Trước khi có dữ liệu V2: binary cũ chạy bình thường (cột mới nullable,
-khóa tìm kiếm tự tính). Sau khi có dữ liệu V2: binary cũ liệt kê con như chủ đề (lưu thì bị từ chối), đọc hàng
-merged thì lỗi đóng (`500`) ở các đường nạp hàng đó. Khuyến nghị roll forward. Nếu buộc backout: giữ dữ liệu,
-không chạy lệnh V2 (binary cũ không có lệnh này), không xóa hàng, không tắt trigger.
+**Backout sau khi migrate.** Giữ schema và dữ liệu V2, rồi roll forward với binary hiểu schema hiện hành.
+Nếu cần quay về V1, chuẩn bị bản restore V1 ở database tách biệt và đối soát nguồn receipt xóa cùng điểm
+khôi phục trước khi phục vụ. Khi thiếu căn cứ khôi phục, giữ fence đóng. Các quy tắc kiểm history và recovery
+áp dụng cả trước và sau lần ghi dữ liệu V2 đầu tiên.
 
 **Backup/restore.** `pg_dump`/`pg_restore` tạo trigger sau khi nạp dữ liệu, nên dữ liệu V2 khôi phục nguyên
 vẹn và guard chạy lại cho mọi ghi sau đó; `tag_canonical` tái lập ánh xạ canonical từ `tags`. Ghi đè của tác

@@ -1228,6 +1228,12 @@ async function taxonomyBranches(page, { args, check }) {
   await page.click('#modal-tag-' + root.tag_id);
   await page.waitFor(`${tags} === ${JSON.stringify(JSON.stringify([root.slug]))} && ${open}
     && document.activeElement?.id === 'modal-tag-branch' && document.querySelector('#modal-tag-all[aria-current=true]')`, '#738 a root with children keeps the sheet open and focuses its branch');
+  await page.send('Accessibility.enable');
+  const group = await collectElementAccessibility(page, '#modal-tag-branch');
+  const childLink = await collectElementAccessibility(page, '#modal-tag-' + child.tag_id);
+  check(group.present && !group.ax.ignored && group.ax.role === 'group' && group.ax.name === 'Trong Gia đình'
+    && childLink.present && !childLink.ax.ignored && childLink.ax.role === 'link' && childLink.ax.name === 'Tình mẹ',
+    '#740 the Chrome AX tree exposes the named branch and its child link');
   await page.click('#modal-tag-' + child.tag_id);
   await page.waitFor(`${tags} === ${JSON.stringify(JSON.stringify([child.slug]))} && !${open} && document.activeElement?.id === 'community-stream'
     && document.querySelector('#applied-filters .vk-applied-tag')?.getAttribute('aria-label') === 'Bỏ lọc Tình mẹ, nhánh Gia đình'

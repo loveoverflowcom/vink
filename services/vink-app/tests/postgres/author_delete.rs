@@ -940,9 +940,68 @@ async fn ready(app: &Router) -> (StatusCode, Value) {
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
 #[ignore = "local backup fixture: requires pg_dump, pg_restore and credentials for the SQLx test cluster"]
 async fn author_delete_restore_stays_closed_until_newer_receipts_are_reapplied(pool: PgPool) {
+    use vink_app::application::taxonomy_provider::Scenario;
+    use vink_app::domain::taxonomy::OverrideKind;
     use vink_app::persistence::recovery::{self, Closed, Evidence, Fence, RecoveryError};
+    use vink_app::persistence::taxonomy_jobs::{self as jobs, Run};
 
     let original = app(&pool).await;
+    let vink = Vink::new(PgStore::new(pool.clone()));
+    let root = taxonomy_v2::create(&vink, "theme", "Làng ven sông").await;
+    let chip = taxonomy_v2::create_child(&vink, root, "Bến nước").await;
+    let shadow = taxonomy_v2::create_child(&vink, root, "Con đò").await;
+    taxonomy_v2::act(&vink, OverrideKind::Add, chip)
+        .await
+        .unwrap();
+    taxonomy_jobs::grant(&pool).await;
+    jobs::enqueue(
+        &pool,
+        REVISION,
+        AUTHOR,
+        Run {
+            request_id: Uuid::now_v7(),
+            scenario: Scenario::Manual,
+            children: vec![shadow.as_uuid()],
+        },
+    )
+    .await
+    .unwrap();
+    assert!(vink_app::taxonomy_worker::process_one(&pool).await.unwrap());
+    assert_eq!(
+        jobs::snapshot(&pool, REVISION, AUTHOR)
+            .await
+            .unwrap()
+            .shadow,
+        vec![shadow.as_uuid()]
+    );
+
+    // The complete fixture must be present before taking the stale backup.
+    let article = work_path("publication");
+    let published = discovery::get(&original, &article, None).await;
+    assert_eq!(published.status, StatusCode::OK);
+    assert_eq!(published.json()["child_tags"][0]["slug"], "bến-nước");
+    assert_eq!(published.json()["child_tags"].as_array().unwrap().len(), 1);
+    let public_etag = published.headers[header::ETAG].to_str().unwrap();
+    let child_search = discovery::search(None, &["bến-nước"], None, None);
+    let found = discovery::get(&original, &child_search, None).await;
+    assert_eq!(found.status, StatusCode::OK);
+    assert_eq!(found.json()["works"][0]["work_id"], json!(WORK));
+    let search_etag = found.headers[header::ETAG].to_str().unwrap();
+    let taxonomy_rows = |copy: PgPool| async move {
+        sqlx::query_as::<_, (i64, i64, i64, i64, i64)>(
+            "SELECT
+                (SELECT count(*) FROM revision_tag_overrides WHERE revision_id = $1),
+                (SELECT count(*) FROM revision_tag_override_changes WHERE revision_id = $1),
+                (SELECT count(reason) FROM revision_tag_override_changes WHERE revision_id = $1),
+                (SELECT count(*) FROM taxonomy_fixture_grants WHERE revision_id = $1),
+                (SELECT count(*) FROM taxonomy_jobs WHERE revision_id = $1)",
+        )
+        .bind(REVISION)
+        .fetch_one(&copy)
+        .await
+        .unwrap()
+    };
+    assert_eq!(taxonomy_rows(pool.clone()).await, (1, 1, 1, 1, 1));
     assert_eq!(ready(&original).await.1["checks"]["recovery"], "open");
     assert_eq!(
         saved_works::change(&original, "PUT", WORK, 1).await.0,
@@ -1002,6 +1061,8 @@ async fn author_delete_restore_stays_closed_until_newer_receipts_are_reapplied(p
         .unwrap()
     };
     assert_eq!(lifecycle(before.pool.clone()).await, "active");
+    assert_eq!(taxonomy_rows(before.pool.clone()).await, (1, 1, 1, 1, 1));
+    assert_eq!(taxonomy_rows(after.pool.clone()).await, (0, 1, 0, 0, 0));
 
     // A source that lacks a deletion the copy already holds is older or diverged.
     let refusal = recovery::reapply(
@@ -1060,6 +1121,19 @@ async fn author_delete_restore_stays_closed_until_newer_receipts_are_reapplied(p
 
     let reopened = app_router(&before.pool);
     assert_eq!(ready(&reopened).await.1["checks"]["recovery"], "open");
+    assert_eq!(taxonomy_rows(before.pool.clone()).await, (0, 1, 0, 0, 0));
+    assert!(
+        jobs::snapshot(&before.pool, REVISION, AUTHOR)
+            .await
+            .is_err()
+    );
+    let projection = discovery::get(&reopened, &article, Some(public_etag)).await;
+    assert_eq!(projection.status, StatusCode::NOT_FOUND);
+    assert!(!projection.headers.contains_key(header::ETAG));
+    let filtered = discovery::get(&reopened, &child_search, Some(search_etag)).await;
+    assert_eq!(filtered.status, StatusCode::OK);
+    assert_eq!(filtered.json()["works"], json!([]));
+    assert_ne!(filtered.headers[header::ETAG], search_etag);
     let (status, _, body) = call(&reopened, "GET", &work_path("reader"), None, None, None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(

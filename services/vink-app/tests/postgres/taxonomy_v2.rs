@@ -365,6 +365,12 @@ async fn upgrading_a_v1_catalog_keeps_every_id_slug_slot_version_and_digest(pool
             .collect(),
     );
     previous.run(&pool).await.unwrap();
+    assert_eq!(
+        vink_store_postgres::schema_state(&pool, &previous)
+            .await
+            .unwrap(),
+        SchemaState::Current
+    );
     seed(&pool).await;
     v1_fixture(&pool).await;
     let before = v1_state(&pool).await;
@@ -373,6 +379,15 @@ async fn upgrading_a_v1_catalog_keeps_every_id_slug_slot_version_and_digest(pool
 
     MIGRATOR.run(&pool).await.unwrap();
     assert_eq!(schema_state(&pool).await.unwrap(), SchemaState::Current);
+    // The old readiness probe uses this same comparison with its embedded V1 manifest.
+    assert!(matches!(
+        vink_store_postgres::schema_state(&pool, &previous)
+            .await
+            .unwrap(),
+        SchemaState::Diverged(vink_store_postgres::Divergence::Unknown {
+            version: TAXONOMY_V2_MIGRATION
+        })
+    ));
     let after = v1_state(&pool).await;
     assert_eq!(before, after, "the upgrade changes no V1 byte");
     // Forms stay forms, every theme is a root, nothing is merged, tagged or seeded.
