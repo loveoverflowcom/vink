@@ -710,7 +710,7 @@ fn DiscussionLoadRetry(#[prop(into)] on_retry: Callback<()>) -> impl IntoView {
     let ready = client_action_ready();
     let state = Signal::derive(move || discussion_retry_state(ready.get(), false));
     view! {
-        <Button id="discussion-load-retry" variant=ButtonVariant::Tonal state on_press=on_retry>"Thử lại"</Button>
+        <Button id="discussion-load-retry" leading=vink_ui::IconName::Refresh variant=ButtonVariant::Tonal state on_press=on_retry>"Thử lại"</Button>
     }
 }
 
@@ -937,7 +937,7 @@ fn DiscussionLoaded(
                 </div>
             </Show>
             <Show when=move || !state.read().unavailable && (state.read().error.is_some() || state.read().mutation_needs_refresh)>
-                <Button id="discussion-read-retry" variant=ButtonVariant::Tonal
+                <Button id="discussion-read-retry" leading=vink_ui::IconName::Refresh variant=ButtonVariant::Tonal
                     state=Signal::derive(move || discussion_retry_state(client_ready.get(), state.read().loading || state.read().mutation.is_some()))
                     on_press=move |_| refresh.run(())>
                     {move || if state.read().mutation_needs_refresh { "Kiểm tra trạng thái bình luận" } else { "Thử lại" }}
@@ -1080,7 +1080,7 @@ fn OwnComments(
                             let s = state.read();
                             s.own.error.as_ref().or(s.own.capability_error.as_ref()).is_some_and(can_retry_discussion_read)
                         }>
-                            <Button id="own-comments-retry" variant=ButtonVariant::Tonal
+                            <Button id="own-comments-retry" leading=vink_ui::IconName::Refresh variant=ButtonVariant::Tonal
                                 state=Signal::derive(move || discussion_retry_state(client_ready.get(), busy.get()))
                                 on_press=move |_| read_private(state, controller, false)>"Thử lại"</Button>
                         </Show>

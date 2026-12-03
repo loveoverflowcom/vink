@@ -452,7 +452,7 @@ pub(super) fn SavedList(owner: VerifiedOwner) -> impl IntoView {
                 {move || if state.with(|list| list.initial_error) {
                     view! {
                         <p role="alert">"Chưa tải được danh sách Đã lưu."</p>
-                        <Button id="saved-retry" variant=ButtonVariant::Tonal on_press=move |_| list.read(Intent::Initial)>"Thử lại"</Button>
+                        <Button id="saved-retry" leading=vink_ui::IconName::Refresh variant=ButtonVariant::Tonal on_press=move |_| list.read(Intent::Initial)>"Thử lại"</Button>
                     }.into_any()
                 } else {
                     view! {

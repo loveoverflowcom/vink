@@ -3300,66 +3300,115 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   min-inline-size: 0;
   overflow-wrap: anywhere;
 }
-.vk-collections--page {
+.vk-collections--page, .vk-collections--desk {
+  margin: var(--vk-space-6) auto;
   max-inline-size: var(--vk-measure);
-  margin-inline: auto;
-  margin-block: var(--vk-space-6);
 }
-.vk-collections--region {
-  margin-block: var(--vk-space-6);
+.vk-collections--desk { max-inline-size: 48rem; }
+.vk-collections__owner-heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(60%);
+  align-items: center;
+  gap: var(--vk-space-2);
+  margin-block: var(--vk-space-4);
 }
+.vk-collections__owner-heading h1 { margin: 0; }
+.vk-collections__owner-heading .vk-ui-action { min-inline-size: 0; justify-self: end; }
+.vk-collections__owner-heading button { max-inline-size: 100%; white-space: normal; padding-inline: var(--vk-space-3); }
+
+.vk-collections--region, .vk-collections__section { margin-block: var(--vk-space-6); }
+.vk-collections__workspace, .vk-collections__public-heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--vk-space-3);
+  margin-block: var(--vk-space-4);
+}
+.vk-collections__public-heading > *, .vk-collections__items p { margin-block: 0; }
 .vk-collections__items {
   display: grid;
-  gap: var(--vk-space-3);
-  padding-inline-start: var(--vk-space-6);
+  min-inline-size: 0;
+  gap: var(--vk-space-2);
+  list-style: none;
+  padding: 0;
+  margin-block: var(--vk-space-3);
 }
-.vk-collections__items p {
-  margin-block: var(--vk-space-1);
-}
-.vk-collections__description {
-  white-space: pre-wrap;
-}
-.vk-collections__actions {
+.vk-collections__description { white-space: pre-wrap; color: var(--vk-on-surface-variant); }
+.vk-collections__actions, .vk-collections__picker-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--vk-space-2);
 }
-.vk-collections__actions :is(a, button) {
-  min-block-size: 44px;
+.vk-collections__actions :is(a, button), .vk-collections__work-link, .vk-collections__listing > a {
+  min-block-size: var(--vk-size-hit-target);
   max-inline-size: 100%;
 }
-.vk-collections--desk {
-  max-inline-size: 48rem;
-  margin-inline: auto;
-  margin-block: var(--vk-space-6);
+.vk-collections__choice, .vk-collections__listing, .vk-collections__work-link,
+.vk-collections__member, .vk-collections__picker-row {
+  border-radius: var(--vk-radius-control-48);
+  background: var(--vk-surface-container-low);
+  padding: var(--vk-space-2) var(--vk-space-3);
 }
-.vk-collections__section {
-  margin-block: var(--vk-space-6);
+.vk-collections__choice:has([aria-pressed="true"]) { background: var(--vk-secondary-container); }
+.vk-collections__choice .vk-ui-action, .vk-collections__choice button, .vk-collections__work-link {
+  inline-size: 100%;
+  max-inline-size: 100%;
+  justify-content: start;
+  text-align: start;
 }
-.vk-collections__form {
-  display: grid;
-  gap: var(--vk-space-3);
-  justify-items: start;
-  margin-block: var(--vk-space-4);
+.vk-collections__choice button { white-space: normal; }
+.vk-collections__listing > a, .vk-collections__work-link { display: flex; align-items: center; font-weight: var(--vk-type-section-weight); }
+.vk-collections__listing .vk-muted { margin-block-start: var(--vk-space-1); }
+.vk-collections__detail, .vk-collections__context {
+  padding: var(--vk-space-4);
+  border-radius: var(--vk-radius-xl);
+  background: var(--vk-surface-container-low);
 }
-.vk-collections__form > .vk-ui-field {
-  inline-size: min(100%, var(--vk-measure));
+.vk-collections__detail .vk-collections__member, .vk-collections__detail .vk-collections__picker-row {
+  background: var(--vk-surface);
 }
+.vk-collections__detail > :first-child, .vk-collections__context > :first-child { margin-block-start: 0; }
+.vk-collections__context .vk-collections__actions { justify-content: space-between; }
+.vk-collections__context .vk-collections__actions a:only-child[rel="next"] { margin-inline-start: auto; }
+.vk-collections__form { display: grid; gap: var(--vk-space-3); justify-items: start; margin-block: var(--vk-space-4); }
+.vk-collections__form > .vk-ui-field { inline-size: min(100%, var(--vk-measure)); }
 .vk-collections__member {
-  padding-block: var(--vk-space-1);
+  display: grid;
+  grid-template-columns: var(--vk-size-hit-target) minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--vk-space-1);
+  padding-inline: var(--vk-space-1);
 }
-.vk-collections__member--dragging {
-  background: var(--vk-surface-container-high);
+.vk-collections__detail .vk-collections__member--dragging { background: var(--vk-secondary-container); }
+.vk-collections__grip { cursor: grab; color: var(--vk-on-surface-variant); }
+.vk-collections__grip, .vk-collections__member .vk-ui-icon-button {
+  display: inline-grid;
+  place-items: center;
+  min-block-size: var(--vk-size-hit-target);
+  min-inline-size: var(--vk-size-hit-target);
 }
-.vk-collections__grip {
-  cursor: grab;
-  margin-inline-end: var(--vk-space-2);
-  color: var(--vk-on-surface-variant);
+.vk-collections__grip[draggable="false"] { cursor: default; }
+.vk-collections__member-title { font-weight: var(--vk-type-section-weight); }
+.vk-collections__options:not([hidden]) {
+  grid-column: 1 / -1;
+  justify-self: end;
+  display: grid;
+  max-inline-size: 100%;
+  margin: var(--vk-space-1);
+  padding: var(--vk-space-1);
+  background: var(--vk-surface-container);
+  border-radius: var(--vk-radius-md);
 }
-.vk-collections__member-title {
-  font-weight: var(--vk-type-section-weight);
+.vk-collections__options button { min-block-size: var(--vk-size-hit-target); justify-content: start; inline-size: 100%; white-space: normal; }
+.vk-collections__options > :last-child { border-block-start: 1px solid var(--vk-outline-variant); }
+.vk-collections__picker-row { justify-content: space-between; }
+.vk-collections__detail ol.vk-collections__items { container: vk-collection-members / inline-size; }
+@container vk-collection-members (max-width: 12rem) {
+  .vk-collections__member { grid-template-columns: auto 1fr; }
+  .vk-collections__member-title { grid-column: 1 / -1; grid-row: 1; }
+  .vk-collections__member > .vk-ui-icon-button { justify-self: end; }
 }
+
 
 /* Kiểm duyệt gọn R1 (#477): one verdict block, equal actions, history and reason field on demand.
  * The same frame serves the Desk dialog and the exact decision page opened from Thông báo. */

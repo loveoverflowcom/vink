@@ -519,7 +519,7 @@ pub(super) fn HandleRow(controller: Controller) -> impl IntoView {
                 }
             }}</p>
             <Show when=move || controller.unavailable.get() && !controller.opened.get()>
-                <Button id="author-handle-refresh" variant=ButtonVariant::Text
+                <Button id="author-handle-refresh" leading=vink_ui::IconName::Refresh variant=ButtonVariant::Text
                     state=Signal::derive(move || button_state(controller.busy.get()))
                     on_press=Callback::new(move |()| controller.refresh())>"Thử lại"</Button>
             </Show>

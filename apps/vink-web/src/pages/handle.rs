@@ -214,7 +214,7 @@ fn works_region(
         None if !has_public_works => no_public_works(),
         None => view! {
             <p role="alert">"Chưa tải được danh sách tác phẩm."</p>
-            <vink_ui::Button variant=vink_ui::ButtonVariant::Tonal
+            <vink_ui::Button leading=vink_ui::IconName::Refresh variant=vink_ui::ButtonVariant::Tonal
                 on_press=Callback::new(move |()| retry())>"Thử lại"</vink_ui::Button>
         }
         .into_any(),
@@ -344,7 +344,7 @@ pub(super) fn RetryRead(
             on_retry.run(());
         }>
             {cursor.map(|value| view! { <HiddenField name="cursor" value=Signal::stored(value) /> })}
-            <vink_ui::Button id=id variant=vink_ui::ButtonVariant::Tonal kind=vink_ui::ButtonKind::Submit>
+            <vink_ui::Button id=id leading=vink_ui::IconName::Refresh variant=vink_ui::ButtonVariant::Tonal kind=vink_ui::ButtonKind::Submit>
                 "Thử lại"
             </vink_ui::Button>
         </form>

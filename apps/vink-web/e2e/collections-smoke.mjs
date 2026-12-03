@@ -94,6 +94,128 @@ async function choose(page, label) {
   await page.click(await targetButton(page, label));
 }
 
+async function openMemberActions(page, title) {
+  const label = 'Tùy chọn · ' + title;
+  const trigger = await targetButton(page, label);
+  if (await page.eval(`document.querySelector('${trigger}').getAttribute('aria-expanded') !== 'true'`)) {
+    await page.click(trigger);
+  }
+  await page.waitFor(`(${buttonExpression(label)}).getAttribute('aria-expanded') === 'true'`, 'member actions expanded');
+}
+
+async function verifyCreateHeader(page, check) {
+  const original = await page.eval('({width:innerWidth, height:innerHeight, size:document.documentElement.style.fontSize})');
+  const lightGeometry = new Map();
+  const ax = await page.send('Accessibility.getFullAXTree');
+  check(ax.nodes.filter(n => n.role?.value === 'button' && n.name?.value === 'Tạo bộ sưu tập').length === 1,
+    'owner has one named create action in the accessibility tree');
+  await page.eval("document.querySelector('.vk-collections--desk .vk-ui-back-link').focus()");
+  await page.key('Tab');
+  check(await page.eval("document.activeElement?.id === 'new-collection' && document.activeElement.matches(':focus-visible')"),
+    'Tab from Back reaches the visible create action');
+  try {
+    for (const width of [320, 390, 834, 1280]) {
+      await page.viewport(width, 900);
+      for (const theme of ['light', 'dark']) {
+        await page.send('Emulation.setEmulatedMedia', {features:[
+          {name:'prefers-color-scheme', value:theme}, {name:'prefers-reduced-motion', value:'reduce'},
+        ]});
+        for (const scale of [100, 150, 200]) {
+          await page.eval(`document.documentElement.style.fontSize = ${JSON.stringify(scale === 100 ? '' : scale+'%')};
+            document.querySelector('.vk-collections__owner-heading').scrollIntoView({block:'center'});
+            new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))`);
+          // Chrome may apply rem-dependent layout a frame after the root font changes.
+          await page.waitFor(`(() => {
+            const header = document.querySelector('.vk-collections__owner-heading');
+            const gap = header.querySelector('button').getBoundingClientRect().left -
+              header.querySelector('h1').getBoundingClientRect().right;
+            return innerWidth === ${width} && parseFloat(getComputedStyle(document.documentElement).fontSize) === ${16*scale/100}
+              && Math.abs(gap - parseFloat(getComputedStyle(header).columnGap)) <= 1
+              && matchMedia('(prefers-color-scheme: ${theme})').matches;
+          })()`, 'requested owner viewport, theme and text layout');
+          await page.capture(`collections-cta-${width}-${theme}-${scale}`, {
+            scenario:'collections-owner-cta', boundary:'Product Web owner via Desk; App/Identity/PostgreSQL',
+            textScale:scale, textScaleLane:scale===100?'default-100':'dom-override-geometry-only',
+            requiredTargets:['#desk-collections-title','#new-collection'],
+          });
+          const metrics = await page.eval(`(() => {
+            const header = document.querySelector('.vk-collections__owner-heading');
+            const title = header.querySelector('h1'), btn = header.querySelector('#new-collection');
+            const label = btn.querySelector('.vk-ui-button__label'), icon = btn.querySelector('svg');
+            const row = header.getBoundingClientRect(), t = title.getBoundingClientRect(), b = btn.getBoundingClientRect();
+            const range = document.createRange();
+            range.selectNodeContents(label);
+            const lines = [...range.getClientRects()];
+            return {edge:row.right-b.right, gap:b.left-t.right, centerDelta:Math.abs((b.top+b.bottom-t.top-t.bottom)/2),
+              hit:Math.min(b.width,b.height), font:parseFloat(getComputedStyle(document.documentElement).fontSize),
+              fits:document.documentElement.scrollWidth <= innerWidth+1 && b.bottom <= innerHeight && b.top >= 0 &&
+                title.scrollWidth <= title.clientWidth+1 && lines.length > 0 && lines.every(r =>
+                  r.left >= b.left-1 && r.right <= b.right+1 && r.top >= b.top-1 && r.bottom <= b.bottom+1),
+              leading:icon.dataset.icon === 'add' && icon.getBoundingClientRect().right <= lines[0].left+1,
+              outlined:btn.classList.contains('vk-ui-button--outlined'), focus:document.activeElement === btn};
+          })()`);
+          if (Math.abs(metrics.edge)>1 || metrics.gap<0 || metrics.centerDelta>1 || metrics.hit<44 ||
+              metrics.font!==16*scale/100 || !metrics.fits || !metrics.leading || !metrics.outlined || !metrics.focus) {
+            throw Error('owner create header '+JSON.stringify({width,theme,scale,metrics}));
+          }
+          const key = width + '/' + scale;
+          if (theme === 'light') {
+            lightGeometry.set(key, metrics);
+          } else {
+            const light = lightGeometry.get(key);
+            check(Math.abs(metrics.hit-light.hit)<=1 && Math.abs(metrics.gap-light.gap)<=1,
+              'create header preserves geometry across themes at '+key+' '+JSON.stringify({light, dark:metrics}));
+          }
+          console.log('Collections CTA', JSON.stringify({width,theme,scale,...metrics}));
+        }
+      }
+    }
+  } finally {
+    await page.eval(`document.documentElement.style.fontSize = ${JSON.stringify(original.size)}`);
+    await page.send('Emulation.setEmulatedMedia',{features:[]});
+    await page.viewport(original.width,original.height);
+  }
+}
+
+async function captureCollectionRegion(page, name, anchor) {
+  const original = await page.eval('({ width: innerWidth, height: innerHeight })');
+  for (const width of [390, 1280]) {
+    await page.viewport(width, 900);
+    for (const theme of ['light', 'dark']) {
+      await page.send('Emulation.setEmulatedMedia', {features:[
+        {name:'prefers-color-scheme', value:theme},
+        {name:'prefers-reduced-motion', value:'reduce'},
+      ]});
+      await page.eval(`document.querySelector(${JSON.stringify(anchor)}).scrollIntoView({block:'start'});`
+        + 'new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))');
+      if (name === 'read-error') {
+        const measurement = await page.eval(`(() => {
+          const target = [...document.querySelectorAll('main button')].find(el => el.innerText.trim() === 'Thử lại');
+          const style = getComputedStyle(target);
+          const lum = color => color.match(/[0-9.]+/g).slice(0,3).map(Number).map(n => n/255)
+            .map(n => n <= .04045 ? n/12.92 : ((n+.055)/1.055)**2.4)
+            .reduce((sum, v, i) => sum + v*[.2126,.7152,.0722][i], 0);
+          const values = [lum(style.color),lum(style.backgroundColor)].sort((a,b) => a-b);
+          return {ratio:(values[1]+.05)/(values[0]+.05), glyph:target.querySelector('svg')?.dataset.icon,
+            count:document.querySelectorAll('main h1').length,
+            back:document.querySelector('main .vk-ui-back-link svg')?.dataset.icon,
+            add:document.querySelector('#new-collection svg')?.dataset.icon};
+        })()`);
+        if (measurement.ratio < 4.5 || measurement.glyph !== 'refresh' || measurement.add !== 'add' ||
+            measurement.back !== 'arrow-back' || measurement.count !== 1) {
+          throw Error('owner recovery ' + JSON.stringify(measurement));
+        }
+        console.log('Collections recovery', width, theme, JSON.stringify(measurement));
+      }
+      await page.capture(`collections-${name}-${width}-${theme}`, {
+        scenario:'collections-' + name, boundary:'Product Web, App, Identity and scratch PostgreSQL',
+      });
+    }
+  }
+  await page.send('Emulation.setEmulatedMedia', {features:[]});
+  await page.viewport(original.width, original.height);
+}
+
 async function assertReader(page, path, expected, excluded) {
   await page.goto(path);
   await page.waitFor(expected, 'authorized Reader projection');
@@ -145,7 +267,7 @@ async function checkOwnerTitleBatch(author, { base, owner, work, check }) {
 
     // Save through the actual editor, then verify the owner detail projects the
     // new title when reopened. This also exercises draft save/return navigation.
-    const title = 'Tựa đề riêng lưu từ Editor';
+    const title = 'Tựa đề riêng lưu từ Editor — Những cơn mưa rất muộn trên con đường về phố cũ'.normalize('NFD');
     await author.goto(base + '/ban-viet/' + work.id);
     await author.waitFor(EDITOR_READY, 'real editor opens the collection member draft');
     const before = await accepted(author, '/api/v1/drafts/' + work.id);
@@ -155,7 +277,7 @@ async function checkOwnerTitleBatch(author, { base, owner, work, check }) {
     await author.click('#save');
     await author.waitStatus('saved');
     const saved = await accepted(author, '/api/v1/drafts/' + work.id);
-    check(saved.version > before.version && saved.title === title &&
+    check(saved.version > before.version && saved.title === title.normalize('NFC') &&
       saved.document.source === before.document.source + paragraph,
       'Editor saves the new Vietnamese title and exact paragraph to the real App');
     await author.click('#back-to-desk');
@@ -167,11 +289,32 @@ async function checkOwnerTitleBatch(author, { base, owner, work, check }) {
       more.push(member);
       await add((await draft(author, member)).id);
     }
-    await open([title, ...more.slice(0, 11)]);
+    await open([saved.title, ...more.slice(0, 11)]);
+    await author.viewport(320, 850);
+    await author.eval("document.documentElement.style.fontSize='200%'");
+    // The App stores NFC titles. Exercise decomposed glyph layout on the same rendered row.
+    await author.eval(`document.querySelector('${MEMBER}').textContent = ${JSON.stringify(title)}`);
+    await author.eval(`document.querySelector('${MEMBER}').scrollIntoView({block:'start'});`
+      + 'new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))');
+    check(await author.eval(`(() => {
+      const el = document.querySelector('${MEMBER}'), box = el.getBoundingClientRect();
+      return document.documentElement.scrollWidth <= innerWidth + 1 && box.left >= 0 &&
+        box.top >= -1 && box.top < innerHeight / 2 && box.right <= innerWidth + 1 &&
+        box.width >= el.closest('li').clientWidth * .8 && el.scrollHeight <= el.clientHeight + 1;
+    })()`), 'long NFD member reflows without clipping on the narrowest large-text lane');
+    await author.capture('collections-long-nfd-320-200', {scenario:'collections-owner-stress',
+      boundary:'real owner row with equivalent NFD label injected for geometry',textScaleLane:'dom-override-geometry-only',textScale:200});
+    await author.eval(`document.querySelector('${MEMBER}').textContent = ${JSON.stringify(saved.title)}`);
+    await author.eval("document.documentElement.style.removeProperty('font-size')");
+
     await choose(author, 'Trang tác phẩm sau');
     await author.waitFor(`[...document.querySelectorAll('${MEMBER}')].map(row => row.innerText).join() ===
       ${JSON.stringify(more[11])}`, 'thirteenth member renders from the same owner response');
     check(reads.length === 1, 'moving to the second owner page issues no title or detail GET');
+    await openMemberActions(author, more[11]);
+    await choose(author, 'Lên · ' + more[11]);
+    await author.waitFor(`document.querySelectorAll('${MEMBER}').length === 12 && [...document.querySelectorAll('${MEMBER}')].at(-1).innerText === ${JSON.stringify(more[11])}`, 'cross-page move follows the confirmed member onto the first page');
+    await author.waitFor(`document.activeElement?.getAttribute('aria-label') === ${JSON.stringify('Tùy chọn · ' + more[11])}`, 'cross-page focus returns to the same work');
   } finally {
     author.cdp.listeners = author.cdp.listeners.filter(listener => listener !== record);
   }
@@ -225,13 +368,47 @@ export async function collections(author, { args, check, openPage }) {
 
   await author.goto(base + '/ban-viet');
   await author.waitFor(`${HYDRATED} && document.querySelector('a[href="${DESK}"]')`, 'real Bàn viết collection entry');
+  const initialRead = await holdAnswer(author, 'GET', OWN);
   await author.click(`a[href="${DESK}"]`);
+  check(await initialRead.held() === 200, 'the authorized owner list responds before the test drops its first answer');
+  await author.waitFor("document.querySelector('.vk-pending-read .vk-ui-arc')?.checkVisibility()", 'initial owner read exposes its gated loading indicator');
+  await captureCollectionRegion(author, 'owner-loading', '#desk-collections-title');
+  await initialRead.finish(true);
+  await author.waitFor(buttonExpression('Thử lại'), 'recoverable read error on entering from Bàn viết');
+  await captureCollectionRegion(author, 'read-error', '#desk-collections-title');
   await choose(author, 'Tạo bộ sưu tập');
+  await fill(author, '#new-collection-name', 'Tên đang nhập');
+  const retryRead = await holdAnswer(author, 'GET', OWN);
+  let retryCount = 0;
+  const countRetry = event => {
+    if (event.sessionId === author.sessionId && event.method === 'Network.requestWillBeSent' &&
+        event.params.request.method === 'GET' && new URL(event.params.request.url).pathname === OWN) retryCount++;
+  };
+  author.cdp.listeners.push(countRetry);
+  try {
+    await author.eval(`(() => { const retry = ${buttonExpression('Thử lại')}; retry.click(); retry.click(); })()`);
+    check(await retryRead.held() === 200, 'the recovery GET reaches the real App');
+    await author.eval("document.querySelector('#new-collection-name').focus()");
+    await retryRead.finish(false, true);
+    await author.waitFor("document.querySelector('main').innerText.includes('Bạn chưa có bộ sưu tập.')", 'real read recovers to true empty');
+    check(retryCount === 1 && await author.eval("document.activeElement?.id === 'new-collection-name'"),
+      'two retry clicks issue one GET and its completion preserves focus in the form');
+  } finally {
+    author.cdp.listeners = author.cdp.listeners.filter(item => item !== countRetry);
+  }
+  check(await author.eval("document.querySelector('#new-collection-name')?.value === 'Tên đang nhập'"), 'read retry retains the expanded form and its value');
+  await choose(author, 'Tạo bộ sưu tập');
+  await captureCollectionRegion(author, 'empty', '#desk-collections-title');
+  await verifyCreateHeader(author, check);
+  await author.key('Enter');
+  await author.waitFor("document.querySelector('#new-collection')?.getAttribute('aria-expanded') === 'true' && document.querySelector('#new-collection-name')", 'keyboard opens the create form from the header');
   await fill(author, '#new-collection-name', NAME);
   await fill(author, '#new-collection-description', 'Một nhóm tản văn về những buổi mưa ở phố.');
+  await captureCollectionRegion(author, 'create', '#new-collection-name');
   const lost = await holdAnswer(author, 'POST', OWN);
   await choose(author, 'Tạo bộ');
   check(await lost.held() === 201, 'the actual App commits the create before the simulated lost response');
+  check(await author.eval("document.querySelector('#new-collection')?.getAttribute('aria-disabled') === 'true'"), 'create header is locked while the commit reply is pending');
   await lost.finish(true);
   await choose(author, 'Thử lại thao tác');
   await author.waitFor("document.querySelector('[data-testid=collection-audience]')?.innerText === 'Chỉ mình tôi'", 'private default after idempotent retry');
@@ -248,12 +425,19 @@ export async function collections(author, { args, check, openPage }) {
   check(ownerHtml.cache === 'no-store' && !ownerHtml.html.includes(NAME) && !ownerHtml.html.includes(id), 'private workbench HTML carries no owner data');
 
   await choose(author, 'Chọn tác phẩm của tôi');
+  await author.waitFor(buttonExpression('Thêm · ' + FIRST), 'picker has the owner work');
+  await captureCollectionRegion(author, 'picker', '#collection-picker-title');
   for (const title of [FIRST, HIDDEN, LAST]) {
     await choose(author, 'Thêm · ' + title);
     await author.waitFor(`[...document.querySelectorAll('${MEMBER}')].some(row => row.innerText === ${JSON.stringify(title)})`, 'member confirmed from the owner APIs');
   }
   const order = async () => (await accepted(author, OWN + '/' + id)).members.map(member => member.work_id);
   check((await order()).join() === [first.id, hidden.id, last.id].join(), 'new private and public works append in the same order');
+  await captureCollectionRegion(author, 'members', '#collection-members-title');
+  await openMemberActions(author, FIRST);
+  check(await author.eval(`document.getElementById('collection-move-up-${first.id}').getAttribute('aria-disabled') === 'true'`), 'first member cannot move up');
+  await openMemberActions(author, LAST);
+  check(await author.eval(`document.getElementById('collection-move-down-${last.id}').getAttribute('aria-disabled') === 'true'`), 'last member cannot move down');
   const ax = await author.send('Accessibility.getFullAXTree');
   check(ax.nodes.some(node => node.role?.value === 'button' && node.name?.value === 'Lên · ' + LAST),
     'the rendered accessibility tree names the reorder button and its work');
@@ -264,13 +448,16 @@ export async function collections(author, { args, check, openPage }) {
     rows[1].dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:payload}));
   })()`);
   await author.waitFor(`[...document.querySelectorAll('${MEMBER}')][1]?.innerText === ${JSON.stringify(LAST)}`, 'browser drag events reorder through the real App');
+  await openMemberActions(author, LAST);
   await choose(author, 'Xuống · ' + LAST);
   await author.waitFor(`[...document.querySelectorAll('${MEMBER}')][2]?.innerText === ${JSON.stringify(LAST)}`, 'restore order for keyboard test');
+  await openMemberActions(author, LAST);
   const up = await targetButton(author, 'Lên · ' + LAST);
   await author.eval(`document.querySelector('${up}').focus()`);
   await author.key('Enter');
   await author.waitFor(`[...document.querySelectorAll('${MEMBER}')][1]?.innerText === ${JSON.stringify(LAST)}`, 'keyboard move is rendered after confirmed reorder');
-  await author.waitFor("document.activeElement?.getAttribute('aria-label')?.startsWith('Lên')", 'keyboard reorder preserves focus on the member action');
+  await author.waitFor(`document.activeElement?.getAttribute('aria-label') === ${JSON.stringify('Tùy chọn · ' + LAST)}`, 'keyboard reorder preserves focus on the member action');
+  await openMemberActions(author, LAST);
   const touch = await targetButton(author, 'Xuống · ' + LAST);
   await author.viewport(390, 900);
   await author.send('Emulation.setTouchEmulationEnabled', { enabled:true, maxTouchPoints:1 });
@@ -296,8 +483,12 @@ export async function collections(author, { args, check, openPage }) {
   author.cdp.listeners.push(recordIntent);
   try {
     const answer = await holdAnswer(author, 'POST', commands);
+    await openMemberActions(author, LAST);
     await choose(author, 'Lên · ' + LAST);
     check(await answer.held() === 200, 'the App commits a reorder before CDP drops its answer');
+    check(await author.eval(`[...document.querySelectorAll('${MEMBER}')].map(row => row.innerText).join() === ${JSON.stringify([FIRST,HIDDEN,LAST].join())}`), 'local order stays committed-to-view until ACK arrives');
+    await author.eval(`document.getElementById('collection-move-up-${last.id}').click()`);
+    check(intents.length === 1, 'a duplicate click while the response is held issues no second command');
     const committed = await accepted(sibling, OWN + '/' + id);
     check(committed.members.map(member => member.work_id).join() === [first.id,last.id,hidden.id].join(),
       'another tab reads the committed first order while the first reply is held');
@@ -316,15 +507,31 @@ export async function collections(author, { args, check, openPage }) {
   } finally {
     author.cdp.listeners = author.cdp.listeners.filter(listener => listener !== recordIntent);
   }
+  const previous = await accepted(sibling, OWN + '/' + id);
+  await accepted(sibling, commands, {method:'POST', principal:owner, key:randomUUID(), body:{
+    command:'reorder', expected_order_version:previous.order_version, work_ids:[first.id,hidden.id,last.id],
+  }});
+  await openMemberActions(author, LAST);
+  await choose(author, 'Lên · ' + LAST);
+  await author.waitFor("document.querySelector('[data-testid=collection-write-status]')?.innerText.includes('đã thay đổi')", 'stale reorder gets a conflict');
+  await author.waitFor(`[...document.querySelectorAll('${MEMBER}')].map(row => row.innerText).join() === ${JSON.stringify([FIRST,HIDDEN,LAST].join())}`, 'conflict reload presents the sibling order');
+  await captureCollectionRegion(author, 'conflict', '[data-testid=collection-write-status]');
   await sibling.send('Page.close');
 
   await author.send('Emulation.setEmulatedMedia', { features:[{name:'prefers-color-scheme',value:'light'}] });
   await author.eval("document.querySelector('#collection-members-title').scrollIntoView({block:'start'})");
+  await openMemberActions(author, LAST);
   check(await author.eval(`(() => {
-    const list = document.querySelector('#collection-members-title ~ ol');
-    const heights = Array.from(list.querySelectorAll('.vk-collections__actions button'), button => button.getBoundingClientRect().height);
-    return parseFloat(getComputedStyle(list).paddingInlineStart) >= 20 && heights.length === 9 && heights.every(height => height >= 44);
-  })()`), 'the mobile ordered list has room for markers and 44px move/remove targets');
+    const row = document.querySelector('.vk-collections__member:has([aria-expanded="true"])');
+    const controls = [...row.querySelectorAll('button')];
+    return controls.length === 4 && controls.every(el => {
+      const {width,height} = el.getBoundingClientRect();
+      return width >= 44 && height >= 44;
+    });
+  })()`), 'mobile trigger, move and removal actions each have a 44px target');
+  await captureCollectionRegion(author, 'actions', '#collection-members-title');
+  await author.key('Escape');
+  await author.waitFor(`document.activeElement?.getAttribute('aria-label') === ${JSON.stringify('Tùy chọn · ' + LAST)} && document.activeElement.getAttribute('aria-expanded') === 'false'`, 'Escape closes the disclosure and returns focus');
   await author.capture('collections-owner-mobile-light', { scenario:'collections-owner', boundary:'Product Web, App, Identity, PostgreSQL; CDP touch' });
 
   await author.goto(base + '/toi');
@@ -369,6 +576,7 @@ export async function collections(author, { args, check, openPage }) {
   await guest.send('Emulation.setEmulatedMedia', { features:[{name:'prefers-color-scheme',value:'light'}] });
   check(await guest.eval('document.documentElement.scrollWidth <= innerWidth + 1'), 'public collection fits the desktop viewport');
   await guest.capture('collections-detail-desktop-light', { scenario:'collections-detail', boundary:'Product Web SSR/hydration, App and PostgreSQL' });
+  await captureCollectionRegion(guest, 'public', '#collection-title');
   const html = await documentAt(base, detailHref(id));
   check(html.status === 200 && html.cache === 'no-store' && html.html.includes(FIRST) && !html.html.includes(HIDDEN) && !html.html.includes(hidden.id), 'SSR body and hydration payload contain only readable work facts');
   const wire = await request(guest, publicApi);
@@ -385,6 +593,7 @@ export async function collections(author, { args, check, openPage }) {
     !invalidHtml.html.includes('data-testid="collection-reader-context"'), 'invalid SSR context publishes no requested ID or navigation');
   await guest.click(`a[href="${contextHref(first.id, id)}"]`);
   await guest.waitFor(`location.search.includes(${JSON.stringify(id)}) && document.querySelector('${UI_CONTEXT}')?.innerText.includes('Bài 1 / 2')`, 'hydrated Reader selected context');
+  await captureCollectionRegion(guest, 'reader', UI_CONTEXT);
   await guest.click(`${UI_CONTEXT} a[rel=next]`);
   await guest.waitFor(`location.pathname.endsWith(${JSON.stringify(last.id)}) && document.querySelector('${UI_CONTEXT}')?.innerText.includes('Bài 2 / 2')`, 'next skips the private draft');
   check(await guest.eval(`document.querySelector('${UI_CONTEXT} a[rel=prev]')?.getAttribute('href') === ${JSON.stringify(contextHref(first.id,id))}`), 'previous remains in that same context');
@@ -401,6 +610,20 @@ export async function collections(author, { args, check, openPage }) {
   // Revoke a public work without touching collection membership. The visible index/count must
   // change both in a fresh server document and on a mounted Reader when its tab wakes.
   const lastStatePath = `/api/v1/works/${last.id}/publication`;
+  const readingSelection = await standalone.eval(`(() => {
+    const paper = document.querySelector('#reader-paper');
+    const text = document.createTreeWalker(paper, NodeFilter.SHOW_TEXT);
+    let node;
+    while ((node = text.nextNode()) && !node.textContent.trim()) {}
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const selection = getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    window.__collectionPaper = paper;
+    window.__collectionFocus = document.activeElement;
+    return selection.toString();
+  })()`);
   const lastState = await accepted(author, lastStatePath + '/state');
   await accepted(author, lastStatePath + '/set-private', {
     method:'POST', body:{ command_key:randomUUID(), expected_generation:lastState.generation },
@@ -412,7 +635,21 @@ export async function collections(author, { args, check, openPage }) {
   await standalone.waitFor(`document.querySelector('${UI_CONTEXT}')?.innerText.includes('Bài 1 / 1') &&
     !document.querySelector('${UI_CONTEXT} a[rel=next]')`, 'mounted standalone Reader removes the revoked next link after revalidation');
 
+  check(Boolean(readingSelection) && await standalone.eval(`document.querySelector('#reader-paper') === window.__collectionPaper
+    && document.activeElement === window.__collectionFocus && getSelection().toString() === ${JSON.stringify(readingSelection)}`),
+    'refreshing the filtered context preserves the Reader node, active element and text selection');
+
   await author.waitFor("document.querySelector('#edit-collection-name')", 'owner edit field');
+  await author.eval(`(() => {
+    const field = document.getElementById('edit-collection-name');
+    field.focus();
+    field.dispatchEvent(new CompositionEvent('compositionstart', {bubbles:true}));
+    field.value = ${JSON.stringify(CANDIDATE.normalize('NFD'))};
+    field.dispatchEvent(new InputEvent('input', {bubbles:true,isComposing:true}));
+    field.form.requestSubmit();
+  })()`);
+  check((await accepted(author, OWN + '/' + id)).name === NAME, 'submitting during Vietnamese IME composition leaves persisted metadata unchanged');
+  await author.eval("document.getElementById('edit-collection-name').dispatchEvent(new CompositionEvent('compositionend',{bubbles:true}))");
   await fill(author, '#edit-collection-name', CANDIDATE);
   await choose(author, 'Lưu tên và mô tả');
   await author.waitFor("document.querySelector('[data-testid=collection-audience]')?.innerText.startsWith('Đang ẩn')", 'owner sees the withdrawn baseline after metadata edit');
@@ -429,6 +666,7 @@ export async function collections(author, { args, check, openPage }) {
   await author.waitFor("document.querySelector('[data-testid=collection-audience]')?.innerText === 'Tên hoặc mô tả chưa được duyệt'", 'author sees real rejection');
   await choose(author, 'Chuyển về Chỉ mình tôi');
   await author.waitFor("document.querySelector('[data-testid=collection-audience]')?.innerText === 'Chỉ mình tôi'", 'author withdrawal confirmed');
+  await openMemberActions(author, HIDDEN);
   await choose(author, 'Bỏ khỏi bộ · ' + HIDDEN);
   await author.waitFor(`![...document.querySelectorAll('${MEMBER}')].some(row => row.innerText === ${JSON.stringify(HIDDEN)})`, 'member removal');
   await choose(author, 'Xóa bộ sưu tập');
@@ -449,6 +687,31 @@ export async function collections(author, { args, check, openPage }) {
     await decide(admin, reviewer, receipt.collection_id, 'approve', check);
     corpus.push(receipt.collection_id);
   }
+  // Deliver a stale cursor to the real App on owner page two. Only the request URL
+  // is changed; the invalid-cursor response, restart and first page come from the API.
+  await author.goto(base + DESK);
+  await author.waitFor(buttonExpression('Trang tiếp'), 'owner corpus has a second page');
+  const staleCursor = event => {
+    if (event.sessionId !== author.sessionId || event.method !== 'Fetch.requestPaused') return;
+    const {request, requestId} = event.params;
+    const url = new URL(request.url);
+    if (request.method === 'GET' && url.pathname === OWN && url.searchParams.has('cursor')) {
+      url.searchParams.set('cursor', 'expired-cursor-fixture');
+      void author.send('Fetch.continueRequest', {requestId, url:url.href});
+    } else void author.send('Fetch.continueRequest', {requestId});
+  };
+  author.cdp.listeners.push(staleCursor);
+  await author.send('Fetch.enable', {patterns:[{urlPattern:`*${OWN}?*`,requestStage:'Request'}]});
+  try {
+    await choose(author, 'Trang tiếp');
+    await author.waitFor("document.querySelector('main').innerText.includes('Danh sách đã thay đổi.')", 'App invalid cursor offers restart');
+  } finally {
+    author.cdp.listeners = author.cdp.listeners.filter(item => item !== staleCursor);
+    await author.send('Fetch.disable');
+  }
+  await choose(author, 'Về trang đầu');
+  await author.waitFor("document.querySelectorAll('.vk-collections__choice').length === 20", 'restart returns to the first authorized owner page');
+
   const empty = await documentAt(base, detailHref(corpus[0]));
   check(empty.status === 200 && empty.html.includes('0 tác phẩm'), 'approved empty collection is a true 200 with count zero');
   const profilePath = '/api/v1/authors/' + handle + '/collections';
@@ -458,6 +721,7 @@ export async function collections(author, { args, check, openPage }) {
     new Set([...head.items,...tail.items].map(item => item.collection_id)).size === 21, 'profile cursor is bounded to 20 and has no duplicate results');
   await guest.goto(base + '/@' + handle);
   await guest.waitFor(`${HYDRATED} && document.querySelectorAll('#collections-title + ul > li').length === 20`, 'profile first page SSR and hydration');
+  await captureCollectionRegion(guest, 'profile', '#collections-title');
   const nextPage = '#collections-title ~ nav a[href*="trang-bo-suu-tap="]';
   const nextHref = await guest.eval(`document.querySelector('${nextPage}')?.getAttribute('href')`);
   check((await documentAt(base, nextHref)).status === 200, 'the continuation works as a server document without JavaScript');

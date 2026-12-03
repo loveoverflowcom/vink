@@ -173,7 +173,7 @@ fn InboxBody(owner: Notifications, #[prop(optional)] compact: bool) -> impl Into
                     } else {
                         "Số thông báo mới có thể chưa cập nhật."
                     }}</p>
-                    <Button id="notification-count-retry" variant=ButtonVariant::Text on_press=move |_| {
+                    <Button id="notification-count-retry" leading=vink_ui::IconName::Refresh variant=ButtonVariant::Text on_press=move |_| {
                         #[cfg(feature = "browser")]
                         owner.poll_now();
                     }>"Thử lại"</Button>
@@ -234,7 +234,7 @@ fn InboxBody(owner: Notifications, #[prop(optional)] compact: bool) -> impl Into
                 </NotificationGroup>
             </Show>
             <Show when=move || owner.available() && owner.inbox.with(|inbox| inbox.mark == Load::Failed)>
-                <ReadFailure message="Chưa đánh dấu được thông báo." inline=true retry=Callback::new(move |()| {
+                <ReadFailure message="Chưa đánh dấu được thông báo." inline=true write_retry=true retry=Callback::new(move |()| {
                     #[cfg(feature = "browser")]
                     {
                         // Retry disappears when the request starts. Keep its focus in this inbox.

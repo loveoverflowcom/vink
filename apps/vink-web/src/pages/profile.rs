@@ -115,7 +115,7 @@ fn OwnProfileLink() -> impl IntoView {
                         _ => view! {
                             <div class="vk-account-profile-note flex flex-wrap items-center gap-vk-2">
                                 <p role="status" class="m-0">"Chưa tải được địa chỉ tác giả."</p>
-                                <Button id="own-profile-link-retry" variant=ButtonVariant::Text
+                                <Button id="own-profile-link-retry" leading=vink_ui::IconName::Refresh variant=ButtonVariant::Text
                                     on_press=move |_| renew()>"Thử lại"</Button>
                             </div>
                         }.into_any(),

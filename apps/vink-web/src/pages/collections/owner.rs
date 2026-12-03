@@ -1,6 +1,6 @@
 use leptos::prelude::*;
 use leptos_meta::{Meta, Title};
-use vink_ui::{Link, LinkVariant};
+use vink_ui::BackLink;
 
 use crate::account::Session;
 
@@ -15,9 +15,9 @@ pub fn DeskCollections() -> AnyView {
         <Title text="Bộ sưu tập · Bàn viết — Vink" />
         <Meta name="robots" content="noindex" />
         <section class="vk-collections vk-collections--desk" aria-labelledby="desk-collections-title">
-            <Link href="/ban-viet" variant=LinkVariant::Standalone>"Về Bàn viết"</Link>
-            <h1 id="desk-collections-title" class="vk-ui-heading vk-ui-type-page-title" tabindex="-1">"Bộ sưu tập"</h1>
+            <BackLink href="/ban-viet" label="Bàn viết" show_destination=true />
             <Show when=move || session.profile_scope.with(Option::is_none)>
+                <WorkspaceTitle />
                 <super::super::desk::DeskSession session />
                 <noscript><p>"Bộ sưu tập riêng cần JavaScript."</p></noscript>
             </Show>
@@ -27,10 +27,15 @@ pub fn DeskCollections() -> AnyView {
     }.into_any()
 }
 
+#[component]
+fn WorkspaceTitle() -> impl IntoView {
+    view! { <h1 id="desk-collections-title" class="vk-ui-heading vk-ui-type-page-title" tabindex="-1">"Bộ sưu tập"</h1> }
+}
+
 fn private_workspace(_session: Session, _scope: String) -> impl IntoView {
     #[cfg(feature = "browser")]
     return view! { <browser::Workspace session=_session scope=_scope /> };
 
     #[cfg(not(feature = "browser"))]
-    ()
+    view! { <WorkspaceTitle /> }
 }

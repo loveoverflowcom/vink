@@ -1,5 +1,5 @@
 use leptos::prelude::*;
-use vink_ui::{Button, ButtonVariant};
+use vink_ui::{Button, ButtonVariant, Icon, IconButton, IconName};
 
 use super::{Editor, ReadProblem, action_state};
 use crate::api::collections as api;
@@ -20,6 +20,8 @@ pub(super) fn Members(
 ) -> AnyView {
     let offset = RwSignal::new(0_usize);
     let dragging = RwSignal::new(None::<String>);
+    let open_actions = RwSignal::new(None::<String>);
+    let follow_move = RwSignal::new(None::<(String, i64)>);
     let size = Memo::new(move |_| {
         detail.with(|value| value.as_ref().map_or(0, |value| value.members.len()))
     });
@@ -30,6 +32,48 @@ pub(super) fn Members(
         }
     });
 
+    // Follow the actual member when a confirmed move crosses the page boundary.
+    Effect::new(move |_| {
+        let Some((work, version)) = follow_move.get() else {
+            return;
+        };
+        if locked.get() {
+            return;
+        }
+        let Some((next_version, index)) = detail.with(|value| {
+            value.as_ref().and_then(|value| {
+                value
+                    .members
+                    .iter()
+                    .position(|item| item.work_id == work)
+                    .map(|index| (value.order_version, index))
+            })
+        }) else {
+            follow_move.set(None);
+            return;
+        };
+        follow_move.set(None);
+        if next_version == version {
+            return;
+        }
+        let trigger = format!("collection-actions-{work}");
+        if document()
+            .active_element()
+            .is_some_and(|el| el.tag_name() != "BODY" && el.id() != trigger)
+        {
+            return;
+        }
+        offset.set(index / VISIBLE_MEMBERS * VISIBLE_MEMBERS);
+        request_animation_frame(move || {
+            if id.try_get_value().is_some()
+                && document()
+                    .active_element()
+                    .is_none_or(|el| el.tag_name() == "BODY" || el.id() == trigger)
+            {
+                crate::shell::focus_without_scroll(document().get_element_by_id(&trigger));
+            }
+        });
+    });
     let reorder = Callback::new(move |(source, target): (String, usize)| {
         if locked.get_untracked() {
             return;
@@ -40,6 +84,11 @@ pub(super) fn Members(
         let Some(work_ids) = move_to(&value, &source, target) else {
             return;
         };
+        follow_move.set(Some((source.clone(), value.order_version)));
+        open_actions.set(None);
+        crate::shell::focus_without_scroll(
+            document().get_element_by_id(&format!("collection-actions-{source}")),
+        );
         editor.command(
             id.get_value(),
             Command::Reorder {
@@ -62,7 +111,7 @@ pub(super) fn Members(
                             .map(|member| member.work_id.clone()).collect::<Vec<_>>()
                     }).unwrap_or_default())
                     key=Clone::clone
-                    children=move |work| view! { <MemberRow work detail editor id locked dragging reorder /> } />
+                    children=move |work| view! { <MemberRow work detail editor id locked dragging reorder open_actions /> } />
             </ol>
             <div class="vk-collections__actions">
                 <Show when=move || { size.get() > VISIBLE_MEMBERS }>
@@ -76,7 +125,7 @@ pub(super) fn Members(
                         "Trang tác phẩm sau"
                     </Button>
                 </Show>
-                <Button variant=ButtonVariant::Outlined expanded=picker_open state=move || action_state(locked.get())
+                <Button variant=ButtonVariant::Outlined leading=IconName::Add expanded=picker_open state=move || action_state(locked.get())
                     on_press=move |()| picker_open.update(|open| *open = !*open)>"Chọn tác phẩm của tôi"</Button>
             </div>
             <Show when=move || picker_open.get()>
@@ -110,6 +159,7 @@ fn MemberRow(
     locked: Signal<bool>,
     dragging: RwSignal<Option<String>>,
     reorder: Callback<(String, usize)>,
+    open_actions: RwSignal<Option<String>>,
 ) -> AnyView {
     let work = StoredValue::new(work);
     let position = Memo::new(move |_| {
@@ -145,6 +195,10 @@ fn MemberRow(
                 )
         })
     });
+    let trigger_id = StoredValue::new(format!("collection-actions-{}", work.get_value()));
+    let panel_id = format!("collection-options-{}", work.get_value());
+    let expanded =
+        Signal::derive(move || open_actions.with(|id| id.as_ref() == Some(&work.get_value())));
     let move_by = move |delta| {
         if let Some(target) = position
             .get_untracked()
@@ -155,6 +209,13 @@ fn MemberRow(
     };
     view! {
         <li class="vk-collections__member"
+            on:keydown=move |event: web_sys::KeyboardEvent| {
+                if event.key() == "Escape" && expanded.get_untracked() {
+                    event.prevent_default();
+                    open_actions.set(None);
+                    crate::shell::focus_without_scroll(document().get_element_by_id(&trigger_id.get_value()));
+                }
+            }
             class:vk-collections__member--dragging=move || dragging.with(|drag| drag.as_ref() == Some(&work.get_value()))
             on:dragover=move |event: web_sys::DragEvent| {
                 if !locked.get_untracked() && dragging.with_untracked(Option::is_some) {
@@ -184,20 +245,23 @@ fn MemberRow(
                         dragging.set(Some(work.get_value()));
                     }
                 }
-                on:dragend=move |_| dragging.set(None)>"⠿"</span>
+                on:dragend=move |_| dragging.set(None)><Icon name=IconName::DragIndicator /></span>
             <span class="vk-collections__member-title">{move || title.get()}</span>
-            <div class="vk-collections__actions">
-                <Button variant=ButtonVariant::Text
+            <IconButton icon=IconName::MoreVert label=Signal::derive(move || format!("Tùy chọn · {}", title.get()))
+                id=Signal::stored(trigger_id.get_value()) controls=panel_id.clone() expanded state=move || action_state(locked.get())
+                on_press=move |()| open_actions.set((!expanded.get_untracked()).then(|| work.get_value())) />
+            <div id=panel_id class="vk-collections__options" hidden=move || !expanded.get()>
+                <Button variant=ButtonVariant::Text leading=IconName::ArrowUpward
                     id=format!("collection-move-up-{}", work.get_value())
                     accessible_label=Signal::derive(move || format!("Lên · {}", title.get()))
                     state=move || action_state(locked.get() || position.get().is_none_or(|index| index == 0))
                     on_press=move |()| move_by(-1)>"Lên"</Button>
-                <Button variant=ButtonVariant::Text
+                <Button variant=ButtonVariant::Text leading=IconName::ArrowDownward
                     id=format!("collection-move-down-{}", work.get_value())
                     accessible_label=Signal::derive(move || format!("Xuống · {}", title.get()))
                     state=move || action_state(locked.get() || position.get().is_none_or(|index| index + 1 >= size.get()))
                     on_press=move |()| move_by(1)>"Xuống"</Button>
-                <Button variant=ButtonVariant::Text accessible_label=Signal::derive(move || format!("Bỏ khỏi bộ · {}", title.get()))
+                <Button variant=ButtonVariant::DangerText accessible_label=Signal::derive(move || format!("Bỏ khỏi bộ · {}", title.get()))
                     state=move || action_state(locked.get())
                     on_press=move |()| editor.command(id.get_value(), Command::Remove { work_id: work.get_value() })>"Bỏ khỏi bộ"</Button>
             </div>
@@ -235,9 +299,9 @@ fn WorkPicker(
                                 {available.into_iter().map(|work| {
                                     let title = display_title(&work.title).to_string();
                                     let label = format!("Thêm · {title}");
-                                    view! { <li class="vk-collections__member">
+                                    view! { <li class="vk-collections__picker-row">
                                         <span>{title}</span>
-                                        <Button variant=ButtonVariant::Text
+                                        <Button variant=ButtonVariant::Text leading=IconName::Add
                                             accessible_label=Signal::stored(label)
                                             state=move || action_state(locked.get())
                                             on_press=move |()| editor.command(id.get_value(), Command::Add { work_id: work.work_id.clone() })>

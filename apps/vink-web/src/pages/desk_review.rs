@@ -558,7 +558,7 @@ fn ReviewDetails(target: ReviewTarget, session: Session, scope: String) -> impl 
                         Some((attempt, Err(error))) if current == attempt => view! {
                             <p role="alert">{read_error(&error)}</p>
                             {(!access_error(&error)).then(move || view! {
-                                <Button id="desk-review-retry" variant=ButtonVariant::Tonal
+                                <Button id="desk-review-retry" leading=vink_ui::IconName::Refresh variant=ButtonVariant::Tonal
                                     on_press=move |_| {
                                         if generation.get_untracked() == attempt {
                                             generation.update(|n| *n += 1);

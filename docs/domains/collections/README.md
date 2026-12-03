@@ -9,6 +9,7 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền B�
 
 - [Bộ sưu tập cá nhân](specification.md)
 - [LayoutSpec R1 · Bộ sưu tập trên Web](web-layout-r1.md)
+- [Bộ sưu tập · LayoutSpec R3.2](web-layout-r3.md)
 
 ## Quyết định theo revision
 

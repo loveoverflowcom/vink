@@ -589,7 +589,7 @@ fn PickerContent(picker: Picker) -> impl IntoView {
             <Show when=move || picker.catalogue.with(|c| matches!(c, Catalogue::Failed))>
                 <div class="vk-avatar-picker-unavailable">
                     <InlineNotice tone=Tone::Warning announce=Announce::Assertive message="Chưa tải được bộ ảnh." />
-                    <Button id="avatar-catalogue-retry" variant=ButtonVariant::Tonal on_press=move |_| picker.load()>"Thử lại"</Button>
+                    <Button id="avatar-catalogue-retry" leading=vink_ui::IconName::Refresh variant=ButtonVariant::Tonal on_press=move |_| picker.load()>"Thử lại"</Button>
                 </div>
             </Show>
         </div>

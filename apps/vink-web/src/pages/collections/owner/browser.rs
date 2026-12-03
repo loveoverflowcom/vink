@@ -1,5 +1,7 @@
 use leptos::prelude::*;
-use vink_ui::{ActionState, Button, ButtonKind, ButtonVariant, FieldMode, TextArea, TextField};
+use vink_ui::{
+    ActionState, Button, ButtonKind, ButtonVariant, FieldMode, IconName, TextArea, TextField,
+};
 
 use crate::account::Session;
 use crate::api::collections as api;
@@ -185,6 +187,12 @@ pub(super) fn Workspace(session: Session, scope: String) -> AnyView {
     let create_description = RwSignal::new(String::new());
     let was_creating = RwSignal::new(false);
     Effect::new(move |_| {
+        if was_creating.get()
+            && editor.error.with(Option::is_some)
+            && editor.pending.with(Option::is_none)
+        {
+            was_creating.set(false);
+        }
         if was_creating.get() && editor.notice.get() == "Đã lưu thay đổi." {
             create_open.set(false);
             was_creating.set(false);
@@ -193,12 +201,14 @@ pub(super) fn Workspace(session: Session, scope: String) -> AnyView {
         }
     });
     view! {
-        <section class="vk-collections__section" aria-labelledby="own-collections-list">
-            <h2 id="own-collections-list" class="vk-ui-heading">"Các bộ của bạn"</h2>
-            <Button id="new-collection" variant=ButtonVariant::Filled
+        <header class="vk-collections__owner-heading">
+            <super::WorkspaceTitle />
+            <Button id="new-collection" variant=ButtonVariant::Outlined leading=IconName::Add
                 state=move || action_state(editor.locked())
                 expanded=create_open
                 on_press=move |()| create_open.update(|open| *open = !*open)>"Tạo bộ sưu tập"</Button>
+        </header>
+        <section class="vk-collections__workspace" aria-label="Các bộ của bạn">
             <Show when=move || create_open.get()>
                 <MetadataForm prefix="new-collection" name=create_name description=create_description
                     locked=Signal::derive(move || editor.locked()) label="Tạo bộ"
@@ -211,14 +221,17 @@ pub(super) fn Workspace(session: Session, scope: String) -> AnyView {
             <Suspense fallback=|| view! { <crate::ui::PendingRead label="Đang tải danh sách…" /> }>
                 {move || match list.get() {
                     Some(Ok(page)) => view! {
-                        {page.items.is_empty().then(|| view! { <p>"Bạn chưa có bộ sưu tập."</p> })}
+                        {page.items.is_empty().then(|| view! { <crate::ui::empty_state::EmptyState compact=true
+                            message=if cursor.get().is_some() { "Trang này không còn bộ sưu tập." } else { "Bạn chưa có bộ sưu tập." } /> })}
                         <ul class="vk-collections__items">
                         {page.items.into_iter().map(|item| {
                             let id = StoredValue::new(item.collection_id);
                             view! {
-                                <li><Button variant=ButtonVariant::Text state=move || action_state(editor.locked())
+                                <li class="vk-collections__choice"><Button variant=ButtonVariant::Text state=move || action_state(editor.locked())
                                     pressed=Signal::derive(move || editor.selection.with(|value| value.as_ref() == Some(&id.get_value())))
-                                    on_press=move |()| editor.select(id.get_value())>{item.name}</Button></li>
+                                    on_press=move |()| editor.select(id.get_value())>{item.name}</Button>
+                                    {item.description.map(|text| view! { <p class="vk-collections__description">{text}</p> })}
+                                </li>
                             }
                         }).collect_view()}
                         </ul>
@@ -227,7 +240,7 @@ pub(super) fn Workspace(session: Session, scope: String) -> AnyView {
                     }.into_any(),
                     Some(Err(error)) => {
                         let restart = matches!(error, ApiError::Invalid { ref field } if field.as_deref() == Some("cursor"));
-                        view! { <ReadProblem label=if restart { "Danh sách đã thay đổi." } else { "Chưa tải được các bộ của bạn." }
+                        view! { <ReadProblem label=if restart { "Danh sách đã thay đổi." } else { "Không tải được bộ sưu tập" }
                             action=if restart { "Về trang đầu" } else { "Thử lại" }
                             retry=Callback::new(move |()| if restart { cursor.set(None) } else { list.refetch() }) /> }.into_any()
                     }
@@ -284,30 +297,7 @@ fn Detail(id: String, editor: Editor) -> AnyView {
                 }) {
                     description.set(value.summary.description.clone().unwrap_or_default());
                 }
-                let moved = old
-                    .as_ref()
-                    .is_some_and(|old| old.order_version != value.order_version);
-                let focused = moved
-                    .then(|| document().active_element().map(|element| element.id()))
-                    .flatten()
-                    .filter(|id| id.starts_with("collection-move-"));
                 detail.set(Some(value));
-                if let Some(focused) = focused {
-                    // A keyed row may leave the document briefly while its position changes.
-                    request_animation_frame(move || {
-                        if id.try_get_value().is_some()
-                            && document()
-                                .active_element()
-                                .is_none_or(|active| active.tag_name() == "BODY")
-                        {
-                            crate::shell::focus_without_scroll(
-                                document().get_element_by_id(&focused).or_else(|| {
-                                    document().get_element_by_id("collection-members-title")
-                                }),
-                            );
-                        }
-                    });
-                }
                 fault.set(None);
             }
             Err(error) => {
@@ -345,7 +335,7 @@ fn Detail(id: String, editor: Editor) -> AnyView {
     });
     let confirm_delete = RwSignal::new(false);
     view! {
-        <section class="vk-collections__section" aria-labelledby="edit-collection-heading">
+        <section class="vk-collections__section vk-collections__detail" aria-labelledby="edit-collection-heading">
             <h2 id="edit-collection-heading" class="vk-ui-heading">{
                 move || detail.with(|detail| detail.as_ref().map_or_else(|| "Chỉnh bộ sưu tập".into(), |value| value.summary.name.clone()))
             }</h2>
@@ -354,9 +344,12 @@ fn Detail(id: String, editor: Editor) -> AnyView {
             </Show>
             {move || fault.get().map(|error| view! {
                 <ReadProblem label=if error == ApiError::NotFound { "Bộ sưu tập không còn khả dụng." } else { "Chưa tải được bộ sưu tập." }
-                    retry=Callback::new(move |()| editor.reload()) />
+                    inline=detail.with_untracked(Option::is_some) retry=Callback::new(move |()| editor.reload()) />
             })}
             <Show when=move || detail.with(Option::is_some)>
+                <p class="vk-muted">{move || detail.with(|item| item.as_ref().map(|item| format!("{} tác phẩm · {}", item.members.len(), audience_label(item))))}</p>
+                <members::Members detail editor id locked />
+                <h3 class="vk-ui-heading">"Thông tin bộ sưu tập"</h3>
                 <MetadataForm prefix="edit-collection" name description locked label="Lưu tên và mô tả"
                     submit=Callback::new(move |metadata| {
                         if let Some(expected_metadata_version) = metadata_version() {
@@ -389,10 +382,12 @@ fn Detail(id: String, editor: Editor) -> AnyView {
                     <Show when=move || metadata_dirty.get()>
                         <p class="vk-muted">"Lưu tên và mô tả trước khi gửi duyệt."</p>
                     </Show>
-                    <Button variant=ButtonVariant::Text state=move || action_state(editor.locked())
-                        on_press=move |()| editor.reload()>"Tải lại trạng thái"</Button>
+                    <Show when=move || detail.with(|value| value.as_ref().is_some_and(|value| value.review == Review::Pending))>
+                        <Button variant=ButtonVariant::Text state=move || action_state(locked.get())
+                            on_press=move |()| editor.reload()>"Tải lại trạng thái"</Button>
+                    </Show>
                 </section>
-                <members::Members detail editor id locked />
+
                 <div class="vk-collections__section">
                     <Button id="delete-collection" variant=ButtonVariant::DangerText expanded=confirm_delete
                         state=move || action_state(locked.get()) on_press=move |()| confirm_delete.update(|open| *open = !*open)>
@@ -477,11 +472,25 @@ fn ReadProblem(
     label: &'static str,
     #[prop(default = "Thử lại")] action: &'static str,
     retry: Callback<()>,
-) -> impl IntoView {
-    view! {
-        <div role="status">
-            <p>{label}</p>
-            <Button variant=ButtonVariant::Outlined on_press=retry>{action}</Button>
-        </div>
+    #[prop(optional)] inline: bool,
+) -> AnyView {
+    if action == "Về trang đầu" {
+        return view! {
+            <div class="vk-collections__recovery">
+                <p role="status">{label}</p>
+                <Button variant=ButtonVariant::Text on_press=retry>{action}</Button>
+            </div>
+        }
+        .into_any();
     }
+    let requested = RwSignal::new(false);
+    view! { <crate::ui::empty_state::ReadFailure message=label inline compact=true
+    state=move || action_state(requested.get())
+    retry=Callback::new(move |()| {
+        if !requested.get_untracked() {
+            requested.set(true);
+            retry.run(());
+        }
+    }) /> }
+    .into_any()
 }
