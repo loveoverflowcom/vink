@@ -1507,7 +1507,7 @@ pub(crate) async fn revoke_moderation_grant_with_deadline(
         "revoked",
         "admin",
         row.and_then(|(_, expiry)| expiry),
-        Some(admin),
+        None,
     )
     .await?;
     write_directory_audit(&mut tx, audit).await?;

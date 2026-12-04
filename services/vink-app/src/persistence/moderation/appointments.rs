@@ -77,7 +77,7 @@ pub(super) async fn appoint_in(
     sqlx::query("INSERT INTO moderation_grants(id, grantee_kind, grantee_id, capability, scope_kind,
         expires_at, origin, created_by) VALUES ($1, 'principal', $2, 'moderator', 'global', $3, 'admin',$4)")
         .bind(id).bind(principal.as_uuid()).bind(expires_at).bind(admin.map(|p| p.as_uuid())).execute(&mut *tx).await.map_err(classify)?;
-    appointment_event(tx, id, "appointed", note, expires_at, admin).await?;
+    appointment_event(tx, id, "appointed", note, expires_at, None).await?;
     Ok(Some(GrantOutcome::Granted(id)))
 }
 
@@ -181,7 +181,7 @@ pub(super) async fn revoke_moderator_in(
     .await
     .map_err(classify)?;
     if let Some((id, expiry)) = revoked {
-        appointment_event(conn, id, "revoked", note, expiry, admin).await?;
+        appointment_event(conn, id, "revoked", note, expiry, None).await?;
         let now = OffsetDateTime::now_utc();
         let directory = super::load_moderation_directory(conn, now).await?;
         crate::persistence::moderation_write::revalidate_claims(

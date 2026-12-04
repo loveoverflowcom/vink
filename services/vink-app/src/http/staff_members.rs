@@ -350,6 +350,11 @@ mod tests {
                 .join(name);
             serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap()
         }
+        let refusal = ApiError::CaseConflict("last_seat_confirmation_required").envelope();
+        assert_eq!(
+            to_value(refusal).unwrap(),
+            fixture("error.last_seat_confirmation_required.json")
+        );
         let principal_id = Uuid::parse_str("11111111-1111-4111-8111-111111111111").unwrap();
         let group_id = Uuid::parse_str("33333333-3333-4333-8333-333333333333").unwrap();
         let grant_id = Uuid::parse_str("44444444-4444-4444-8444-444444444444").unwrap();

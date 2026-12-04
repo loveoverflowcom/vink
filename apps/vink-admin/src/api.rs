@@ -72,6 +72,8 @@ pub enum Failure {
     Forbidden,
     /// `409 challenge_closed`: the code expired, was used or ran out of attempts.
     ChallengeClosed,
+    /// The last seat requires explicit confirmation and its own second factor.
+    LastSeatConfirmationRequired,
     /// `409` on a versioned write: someone changed it first.
     Conflict,
     /// `422 code_rejected`: wrong code; the same challenge accepts another attempt.
@@ -105,6 +107,7 @@ impl Failure {
             (403, Some("account_disabled")) => Self::AccountDisabled,
             (403, _) => Self::Forbidden,
             (409, Some("challenge_closed")) => Self::ChallengeClosed,
+            (409, Some("last_seat_confirmation_required")) => Self::LastSeatConfirmationRequired,
             (409, _) => Self::Conflict,
             (422, Some("code_rejected" | "invalid_code")) => Self::CodeRejected,
             (422, _) => Self::Invalid,
@@ -136,6 +139,7 @@ impl Failure {
             Self::ChallengeClosed => {
                 "Mã đã hết hạn hoặc đã được dùng. Nhập lại mật khẩu để nhận mã mới.".into()
             }
+            Self::LastSeatConfirmationRequired => "Đây là ghế Admin cuối cùng. Thu hồi ghế sẽ đóng cửa quản trị cho đến khi operator khôi phục bằng CLI.".into(),
             Self::Conflict => {
                 "Dữ liệu vừa được người khác thay đổi. Đã tải lại trạng thái mới.".into()
             }
@@ -261,6 +265,11 @@ mod tests {
     fn app_owned_error_envelopes_map_to_distinct_failures() {
         for (status, name, expected) in [
             (403, "error.staff_ineligible.json", Failure::Ineligible),
+            (
+                409,
+                "error.last_seat_confirmation_required.json",
+                Failure::LastSeatConfirmationRequired,
+            ),
             (
                 403,
                 "error.reauthentication_required.json",

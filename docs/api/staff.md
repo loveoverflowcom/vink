@@ -65,7 +65,7 @@ Phiên Staff và ghế Admin hiện hành, xác thực lại trong 5 phút, xác
 - `staff.moderation.seat_remove` · moderation · NEW · [mã nguồn](../../services/vink-app/src/http/staff_members.rs)
 - Bộ lọc test: `staff_session::`
 - Điều kiện mount: `staff_origin`
-- Fixture: [error.reauthentication_required.json](../../services/vink-app/contracts/http/v1/fixtures/error.reauthentication_required.json)
+- Fixture: [error.reauthentication_required.json](../../services/vink-app/contracts/http/v1/fixtures/error.reauthentication_required.json), [error.last_seat_confirmation_required.json](../../services/vink-app/contracts/http/v1/fixtures/error.last_seat_confirmation_required.json)
 
 ## `POST /api/v1/staff/admin-seats/{principal_id}/reauth`
 
