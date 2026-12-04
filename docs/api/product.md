@@ -494,6 +494,14 @@ Bổ nhiệm Moderator toàn Vink còn hiệu lực, phiên và Origin Product. 
 - Bộ lọc test: `catalog_matches_api_router`
 - Fixture: [moderation.hide.request.json](../../services/vink-app/contracts/http/v1/fixtures/moderation.hide.request.json), [moderation.hide.response.json](../../services/vink-app/contracts/http/v1/fixtures/moderation.hide.response.json)
 
+## `GET /api/v1/moderation/comments/{comment_id}/post-review`
+
+Phiên Product có quyền hậu kiểm, tự né, no-store. Chỉ trả phiên bản để gửi lại khi ghi.
+
+- `product.moderation.comment_post_review` · moderation · NEW · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
+- Bộ lọc test: `catalog_matches_api_router`
+- Fixture: [moderation.comment.post_review.json](../../services/vink-app/contracts/http/v1/fixtures/moderation.comment.post_review.json)
+
 ## `POST /api/v1/moderation/comments/{comment_id}/restore`
 
 Bổ nhiệm Moderator toàn Vink còn hiệu lực, phiên và Origin Product. OP-03 chờ xác nhận, yêu cầu khôi phục hợp lệ trả 403 restore_policy_pending.
@@ -557,6 +565,14 @@ Moderator Product được bổ nhiệm toàn Vink; Origin Product khi ghi; no-s
 
 - `product.moderation.list_work_moderation_page` · moderation · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
 - Bộ lọc test: `http::catalog_tests::`
+
+## `GET /api/v1/moderation/works/{work_id}/post-review`
+
+Phiên Product có quyền hậu kiểm, tự né, no-store. Chỉ trả phiên bản để gửi lại khi ghi.
+
+- `product.moderation.work_post_review` · moderation · NEW · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
+- Bộ lọc test: `catalog_matches_api_router`
+- Fixture: [moderation.work.post_review.json](../../services/vink-app/contracts/http/v1/fixtures/moderation.work.post_review.json)
 
 ## `POST /api/v1/moderation/works/{work_id}/revisions/{revision_id}/cases`
 

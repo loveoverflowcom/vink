@@ -688,6 +688,9 @@ impl From<DiscussionInput> for ApiError {
 impl From<DiscussionError> for ApiError {
     fn from(error: DiscussionError) -> Self {
         match error {
+            DiscussionError::RateLimited(seconds) => Self::RateLimited {
+                retry_after_seconds: Some(seconds),
+            },
             DiscussionError::Unauthenticated => Self::Unauthenticated,
             DiscussionError::Suspended => Self::PrincipalSuspended,
             DiscussionError::NotFound => Self::NotFound,
@@ -859,6 +862,9 @@ impl From<ModerationActionError> for ApiError {
             ModerationActionError::ValidationFailed(field) => Self::Validation {
                 field: "body",
                 message: field.to_string(),
+            },
+            ModerationActionError::RateLimited(seconds) => Self::RateLimited {
+                retry_after_seconds: Some(seconds),
             },
             ModerationActionError::Unauthenticated => Self::Unauthenticated,
             ModerationActionError::Suspended => Self::PrincipalSuspended,

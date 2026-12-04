@@ -1560,6 +1560,21 @@ async fn post_moderation(
     (status, json(&body))
 }
 
+async fn observed_version(app: &Router, actor: Uuid, path: &str) -> Value {
+    let (status, cache, body) = call(
+        app,
+        "GET",
+        &format!("/api/v1/moderation/{path}/post-review"),
+        Some(actor),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(cache.as_deref(), Some("no-store"));
+    json(&body)
+}
+
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
 async fn post_moderation_cas_and_visibility_through_both_surfaces(pool: PgPool) {
     let app = app(&pool).await;
@@ -1570,6 +1585,9 @@ async fn post_moderation_cas_and_visibility_through_both_surfaces(pool: PgPool) 
     let owner = dev_seed::SAMPLE_AUTHOR;
     let admin = dev_seed::OTHER_PRINCIPAL;
     grant_admin(&pool, admin).await;
+    vink_app::persistence::notification::set_activation(&pool, true, "Kiểm outbox hậu kiểm")
+        .await
+        .unwrap();
     let (work, revision) = publish_work(&pool, &vink, owner, "Phiên bản công khai").await;
     let comment = post_on(&vink, owner, work, None, "Chữ đã duyệt").await;
     let (status, _, _) = decide_http(&app, community(moderator), comment, 1, "approve", None).await;
@@ -1577,7 +1595,9 @@ async fn post_moderation_cas_and_visibility_through_both_surfaces(pool: PgPool) 
     let hide = format!("comments/{comment}/hide");
     let restore = format!("comments/{comment}/restore");
     let reason = "Lý do thử nghiệm";
-    let cmd = json!({"expected_version":2, "reason":reason});
+    let mut cmd = observed_version(&app, moderator, &format!("comments/{comment}")).await;
+    assert_eq!(cmd, json!({"expected_version":2}));
+    cmd["reason"] = json!(reason);
     assert_eq!(
         post_moderation(&app, community(admin), &hide, cmd.clone())
             .await
@@ -1656,15 +1676,12 @@ async fn post_moderation_cas_and_visibility_through_both_surfaces(pool: PgPool) 
         .1["error"]["code"],
         "comment_removed"
     );
-    let version: i64 = sqlx::query_scalar(
-        "SELECT decision_version FROM work_revision_moderation WHERE revision_id=$1",
-    )
-    .bind(revision)
-    .fetch_one(&pool)
-    .await
-    .unwrap();
+    let mut command = observed_version(&app, moderator, &format!("works/{work}")).await;
+    assert_eq!(command["expected_revision_id"], revision.to_string());
+    assert_eq!(command.as_object().unwrap().len(), 2);
+    let version = command["expected_decision_version"].as_i64().unwrap();
+    command["reason"] = json!(reason);
     let withdraw = format!("works/{work}/unpublish");
-    let command = json!({"expected_revision_id":revision,"expected_decision_version":version,"reason":reason});
     let denied = post_moderation(&app, staff(owner), &withdraw, command.clone()).await;
     assert_eq!(denied.1["error"]["code"], "moderator_recused");
     let mut stale = command.clone();
@@ -1675,6 +1692,32 @@ async fn post_moderation_cas_and_visibility_through_both_surfaces(pool: PgPool) 
             .0,
         StatusCode::CONFLICT
     );
+    let mut wrong_decision = command.clone();
+    wrong_decision["expected_decision_version"] = json!(version + 1);
+    assert_eq!(
+        post_moderation(&app, community(moderator), &withdraw, wrong_decision)
+            .await
+            .0,
+        StatusCode::CONFLICT
+    );
+    // A refused outbox insert rolls back the case, history and pointer in the same transaction.
+    sqlx::raw_sql(
+        "ALTER TABLE notification_events ADD CONSTRAINT test_797_outbox
+        CHECK (event_type <> 'work.moderation.decided') NOT VALID",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let failed = post_moderation(&app, staff(admin), &withdraw, command.clone()).await;
+    assert!(failed.0.is_server_error(), "{failed:?}");
+    assert_eq!(
+        observed_version(&app, moderator, &format!("works/{work}")).await["expected_decision_version"],
+        version
+    );
+    sqlx::raw_sql("ALTER TABLE notification_events DROP CONSTRAINT test_797_outbox")
+        .execute(&pool)
+        .await
+        .unwrap();
     let (a, b) = tokio::join!(
         post_moderation(&app, staff(admin), &withdraw, command.clone()),
         post_moderation(&app, community(moderator), &withdraw, command)
@@ -1698,6 +1741,23 @@ async fn post_moderation_cas_and_visibility_through_both_surfaces(pool: PgPool) 
             .1["error"]["code"],
         "work_not_public"
     );
+    for (event, kind, id) in [
+        ("work.moderation.decided", "revision_id", revision),
+        (
+            "comment.moderation.adverse",
+            "comment_id",
+            comment.as_uuid(),
+        ),
+    ] {
+        let envelopes: Vec<String> = sqlx::query_scalar("SELECT e.envelope FROM notification_events e
+            JOIN notification_deliveries d ON d.event_id=e.id WHERE e.event_type=$1 AND e.envelope::jsonb->'target'->>$2=$3
+              AND e.envelope::jsonb->>'semantic_kind'='rejected'")
+            .bind(event).bind(kind).bind(id.to_string()).fetch_all(&pool).await.unwrap();
+        assert_eq!(envelopes.len(), 1, "{event}: {envelopes:?}");
+        let envelope = json(&envelopes[0]);
+        assert_eq!(envelope["recipients"], json!([owner]));
+        assert_eq!(envelope["actor_id"], Value::Null);
+    }
     let history: (String, String, String) = sqlx::query_as("SELECT r.title, h.reason, h.moderation FROM revisions r JOIN work_revision_decision_history h ON h.revision_id=r.id WHERE r.id=$1 AND h.decision_version=$2 AND h.case_id IS NOT NULL")
         .bind(revision).bind(version+1).fetch_one(&pool).await.unwrap();
     assert_eq!(

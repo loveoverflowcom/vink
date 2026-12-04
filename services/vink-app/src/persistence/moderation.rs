@@ -1403,6 +1403,14 @@ async fn conclude_in(
             _ => ModerationActionError::Internal,
         })?;
 
+    if admin_trans.effects.pointer == crate::domain::publication::PointerEffect::Clear
+        && let crate::domain::abuse::Admission::Refused {
+            retry_after_seconds,
+        } = super::abuse::post_review_limit(&mut tx, actor).await?
+    {
+        return Err(ModerationActionError::RateLimited(retry_after_seconds));
+    }
+
     if !write_case(&mut tx, &transition.next, expected_case_version.get()).await? {
         return Err(ModerationActionError::Conflict("case_version_stale"));
     }
@@ -1426,14 +1434,90 @@ async fn conclude_in(
     super::moderation_write::close_stale_work_cases(&mut tx, work_id).await?;
     sync_job_states(&mut tx, next_mod).await?;
 
+    let commit_at = query_scalar("SELECT clock_timestamp()")
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(classify)?;
     directory
-        .resolve(actor, &case.facts().target, OffsetDateTime::now_utc())
+        .resolve(actor, &case.facts().target, commit_at)
         .map_err(|refusal| ModerationActionError::Forbidden(refusal.as_str()))?;
     tx.commit().await.map_err(classify)?;
     Ok(admin_trans)
 }
 
+fn post_review_denied(reason: AuthorityRefusal) -> ModerationActionError {
+    ModerationActionError::Forbidden(if reason == AuthorityRefusal::Recused {
+        "moderator_recused"
+    } else {
+        reason.as_str()
+    })
+}
+
 impl crate::application::moderation::PostPublicationStore for super::PgStore {
+    async fn post_review_version(
+        &self,
+        reviewer: ReviewActor,
+        requested: crate::application::moderation::PostReviewTarget,
+    ) -> Result<crate::application::moderation::PostReviewVersion, ModerationActionError> {
+        use crate::application::moderation::{PostReviewTarget, PostReviewVersion};
+        let mut tx = super::discussion::read_snapshot(self.pool()).await?;
+        let actor = reviewer.principal();
+        let directory = review_directory(&mut tx, reviewer).await?;
+        let now = query_scalar("SELECT clock_timestamp()")
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(classify)?;
+        let capability = match requested {
+            PostReviewTarget::Work(_) => ReviewCapability::Works,
+            PostReviewTarget::Comment(_) => ReviewCapability::Comments,
+        };
+        if !directory.holds_live_capability(actor, capability, now) {
+            return Err(ModerationActionError::Forbidden("not_authorized"));
+        }
+        let (target, version) = match requested {
+            PostReviewTarget::Work(work) => {
+                let (owner, revision, version): (Uuid, Uuid, i64) = query_as(
+                    "SELECT t.owner_id,t.revision_id,t.decision_version FROM work_review_targets t
+                     JOIN work_publications wp USING (work_id)
+                     WHERE t.work_id=$1 AND t.readable AND t.revision_id=wp.intent_revision_id",
+                )
+                .bind(work.as_uuid())
+                .fetch_optional(&mut *tx)
+                .await
+                .map_err(classify)?
+                .ok_or(ModerationActionError::NotFound)?;
+                (
+                    ReviewTarget::work(work, PrincipalId::from_uuid(owner)),
+                    PostReviewVersion::Work(RevisionId::from_uuid(revision), version),
+                )
+            }
+            PostReviewTarget::Comment(comment) => {
+                let (work, owner, writer, version): (Uuid,Uuid,Uuid,i64) = query_as(
+                    "SELECT t.work_id,w.owner_id,c.author_id,c.moderation_version FROM comments c
+                     JOIN discussion_threads t ON t.id=c.thread_id
+                     JOIN works w ON w.id=t.work_id JOIN readable_work_publications p ON p.work_id=t.work_id
+                     WHERE c.id=$1 AND c.removal IS NULL AND (c.review='approved' OR EXISTS
+                       (SELECT FROM comment_moderation_decisions d WHERE d.comment_id=c.id
+                        AND d.version=c.moderation_version AND d.action='hide'))")
+                    .bind(comment.as_uuid()).fetch_optional(&mut *tx).await.map_err(classify)?
+                    .ok_or(ModerationActionError::NotFound)?;
+                (
+                    ReviewTarget::comment(
+                        WorkId::from_uuid(work),
+                        PrincipalId::from_uuid(writer),
+                        PrincipalId::from_uuid(owner),
+                    ),
+                    PostReviewVersion::Comment(version),
+                )
+            }
+        };
+        directory
+            .resolve(actor, &target, now)
+            .map_err(post_review_denied)?;
+        tx.commit().await.map_err(classify)?;
+        Ok(version)
+    }
+
     async fn unpublish_work(
         &self,
         reviewer: ReviewActor,
@@ -1452,10 +1536,7 @@ impl crate::application::moderation::PostPublicationStore for super::PgStore {
         let target = ReviewTarget::work(command.work, owner);
         directory
             .resolve(actor, &target, now)
-            .map_err(|e| match e {
-                AuthorityRefusal::Recused => ModerationActionError::Forbidden("moderator_recused"),
-                other => ModerationActionError::Forbidden(other.as_str()),
-            })?;
+            .map_err(post_review_denied)?;
         let case_id = CaseId::from_uuid(Uuid::now_v7());
         let opened: Option<Uuid> = query_scalar(
             "INSERT INTO moderation_cases

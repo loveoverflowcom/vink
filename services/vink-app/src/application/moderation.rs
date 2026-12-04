@@ -113,6 +113,8 @@ pub fn plan_work_admin_decision(
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ModerationActionError {
+    #[error("post-moderation rate limit exceeded")]
+    RateLimited(u32),
     #[error("not found")]
     NotFound,
     #[error("forbidden: {0}")]
@@ -172,7 +174,24 @@ pub struct UnpublishWork {
     pub reason: crate::domain::moderation::DecisionReason,
 }
 
+/// Minimal context for CAS on content already in a reader's viewport.
+pub enum PostReviewTarget {
+    Work(WorkId),
+    Comment(crate::domain::ids::CommentId),
+}
+
+pub enum PostReviewVersion {
+    Work(RevisionId, i64),
+    Comment(i64),
+}
+
 pub trait PostPublicationStore: Send + Sync {
+    fn post_review_version(
+        &self,
+        reviewer: crate::domain::moderation::authority::ReviewActor,
+        target: PostReviewTarget,
+    ) -> impl std::future::Future<Output = Result<PostReviewVersion, ModerationActionError>> + Send;
+
     fn unpublish_work(
         &self,
         reviewer: crate::domain::moderation::authority::ReviewActor,
@@ -181,6 +200,14 @@ pub trait PostPublicationStore: Send + Sync {
 }
 
 impl<S: PostPublicationStore> super::Vink<S> {
+    pub(crate) async fn post_review_version(
+        &self,
+        reviewer: crate::domain::moderation::authority::ReviewActor,
+        target: PostReviewTarget,
+    ) -> Result<PostReviewVersion, ModerationActionError> {
+        self.store().post_review_version(reviewer, target).await
+    }
+
     pub(crate) async fn unpublish_work(
         &self,
         reviewer: crate::domain::moderation::authority::ReviewActor,

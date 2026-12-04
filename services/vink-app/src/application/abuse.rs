@@ -28,25 +28,6 @@ where
         Ok(decide(limit, count.hits, count.seconds_left))
     }
 
-    /// One actor budget across Product and Staff, independent of client network.
-    pub(crate) async fn admit_post_moderation(
-        &self,
-        actor: crate::domain::ids::PrincipalId,
-    ) -> Result<Admission, StoreError> {
-        use sha2::{Digest, Sha256};
-        const LIMIT: RateLimit = RateLimit {
-            bucket: "moderation.post_review",
-            limit: 30,
-            window_seconds: 60,
-        };
-        let key = Sha256::digest(actor.as_uuid().as_bytes()).into();
-        let count = self
-            .store()
-            .count_request(LIMIT.bucket, &key, LIMIT.window_seconds)
-            .await?;
-        Ok(decide(&LIMIT, count.hits, count.seconds_left))
-    }
-
     pub async fn prune_rate_limits(&self) -> Result<u64, StoreError> {
         self.store().prune_rate_limits().await
     }

@@ -918,6 +918,31 @@ async fn decision_details_are_private_to_the_owner_and_the_writer(pool: PgPool) 
     )
     .await;
     let path = |c: Uuid, v: i64| format!("/api/v1/me/notifications/decisions/comments/{c}/{v}");
+    let approved = comment(&f, r1, "Nhận xét đã duyệt", Some(ModerationAction::Approve)).await;
+    let hide = send(
+        &f.app,
+        "POST",
+        &format!("/api/v1/moderation/comments/{approved}/hide"),
+        Some(MODERATOR),
+        Some(SESSION),
+        true,
+        Some(json!({"expected_version":2,"reason":"Lý do riêng của người viết"})),
+        None,
+    )
+    .await;
+    assert_eq!(hide.status, StatusCode::OK, "{}", hide.body);
+    let detail = get_as(&f, &path(approved, 3), r1, SESSION).await;
+    assert_eq!(detail.status, StatusCode::OK);
+    assert_eq!(
+        detail.body["reason"]["message"],
+        "Lý do riêng của người viết"
+    );
+    assert_eq!(detail.body["outcome"], "rejected");
+    assert!(!detail.body.to_string().contains(&MODERATOR.to_string()));
+    assert_eq!(
+        get_as(&f, &path(approved, 3), r2, SESSION).await.status,
+        StatusCode::NOT_FOUND
+    );
     let own = get_as(&f, &path(rejected, 2), r1, SESSION).await;
     assert_eq!(own.status, StatusCode::OK, "{}", own.body);
     assert_eq!(own.body["outcome"], "rejected");

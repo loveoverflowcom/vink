@@ -436,6 +436,8 @@ impl DiscussionInput {
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum DiscussionError {
+    #[error("post-moderation rate limit exceeded")]
+    RateLimited(u32),
     #[error("unauthenticated")]
     Unauthenticated,
     /// Suspended by Vink at the write's commit (#120 standing fence).

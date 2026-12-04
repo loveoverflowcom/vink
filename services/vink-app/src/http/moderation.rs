@@ -63,6 +63,14 @@ pub(super) fn staff_routes() -> Router<AppState> {
 fn review_routes<const STAFF: bool>() -> Router<AppState> {
     Router::new()
         .route(
+            "/moderation/works/{work_id}/post-review",
+            get(work_post_review::<STAFF>),
+        )
+        .route(
+            "/moderation/comments/{comment_id}/post-review",
+            get(comment_post_review::<STAFF>),
+        )
+        .route(
             "/moderation/works/{work_id}/unpublish",
             post(unpublish_work::<STAFF>),
         )
@@ -151,6 +159,62 @@ async fn get_moderation_queue<const STAFF: bool>(
     Ok(Json(ModerationQueueResponse::from(&queue)))
 }
 
+#[derive(serde::Serialize)]
+#[serde(untagged)]
+pub(super) enum PostReviewContext {
+    Work {
+        expected_revision_id: String,
+        expected_decision_version: i64,
+    },
+    Comment {
+        expected_version: i64,
+    },
+}
+
+async fn post_review_context(
+    state: AppState,
+    actor: ReviewActor,
+    target: crate::application::moderation::PostReviewTarget,
+) -> Result<Json<PostReviewContext>, ApiError> {
+    use crate::application::moderation::PostReviewVersion;
+    let token = match state.vink.post_review_version(actor, target).await? {
+        PostReviewVersion::Work(revision, version) => PostReviewContext::Work {
+            expected_revision_id: revision.to_string(),
+            expected_decision_version: version,
+        },
+        PostReviewVersion::Comment(version) => PostReviewContext::Comment {
+            expected_version: version,
+        },
+    };
+    Ok(Json(token))
+}
+
+async fn work_post_review<const STAFF: bool>(
+    State(state): State<AppState>,
+    Reviewer(actor): Reviewer<STAFF>,
+    Path(raw): Path<String>,
+) -> Result<Json<PostReviewContext>, ApiError> {
+    post_review_context(
+        state,
+        actor,
+        crate::application::moderation::PostReviewTarget::Work(work_id(&raw)?),
+    )
+    .await
+}
+
+async fn comment_post_review<const STAFF: bool>(
+    State(state): State<AppState>,
+    Reviewer(actor): Reviewer<STAFF>,
+    Path(raw): Path<String>,
+) -> Result<Json<PostReviewContext>, ApiError> {
+    post_review_context(
+        state,
+        actor,
+        crate::application::moderation::PostReviewTarget::Comment(comment_id(&raw)?),
+    )
+    .await
+}
+
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct UnpublishRequest {
@@ -180,21 +244,6 @@ fn invalid(field: &'static str) -> ApiError {
     }
 }
 
-async fn admit_post_review(state: &AppState, reviewer: ReviewActor) -> Result<(), ApiError> {
-    match state
-        .vink
-        .admit_post_moderation(reviewer.principal())
-        .await?
-    {
-        crate::domain::abuse::Admission::Admitted => Ok(()),
-        crate::domain::abuse::Admission::Refused {
-            retry_after_seconds,
-        } => Err(ApiError::RateLimited {
-            retry_after_seconds: Some(retry_after_seconds),
-        }),
-    }
-}
-
 async fn unpublish_work<const STAFF: bool>(
     State(state): State<AppState>,
     Reviewer(actor): Reviewer<STAFF>,
@@ -209,7 +258,6 @@ async fn unpublish_work<const STAFF: bool>(
         .ok_or_else(|| invalid("expected_decision_version"))?;
     let reason = DecisionReason::parse(body.reason.as_deref().unwrap_or(""))
         .map_err(|_| invalid("reason"))?;
-    admit_post_review(&state, actor).await?;
     let version = state
         .vink
         .unpublish_work(
@@ -276,7 +324,6 @@ async fn post_comment(
         body.reason.as_deref().unwrap_or(""),
     )
     .map_err(|_| invalid("reason"))?;
-    admit_post_review(state, actor).await?;
     let next = state
         .vink
         .review_comment(actor, comment, expected, action, Some(&reason))

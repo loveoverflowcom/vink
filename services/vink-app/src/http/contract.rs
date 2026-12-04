@@ -2599,7 +2599,21 @@ mod tests {
                 "moderation.queue.json",
                 &ModerationQueueResponse::from(&queue),
             );
+            use crate::http::moderation::PostReviewContext;
             use crate::http::moderation::{PostCommentRequest, UnpublishRequest, UnpublishedWork};
+            assert_matches(
+                "moderation.work.post_review.json",
+                &PostReviewContext::Work {
+                    expected_revision_id: "0192f3a1-0000-7000-8000-0000000000b1".into(),
+                    expected_decision_version: 2,
+                },
+            );
+            assert_matches(
+                "moderation.comment.post_review.json",
+                &PostReviewContext::Comment {
+                    expected_version: 2,
+                },
+            );
             let hide: PostCommentRequest = parse("moderation.hide.request.json");
             let restore: PostCommentRequest = parse("moderation.restore.request.json");
             assert_eq!(restore.expected_version, hide.expected_version + 1);

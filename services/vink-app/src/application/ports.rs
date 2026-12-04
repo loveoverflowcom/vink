@@ -362,12 +362,8 @@ pub trait DiscussionStore: Send + Sync {
         mode: CommentsMode,
     ) -> impl Future<Output = Result<Guarded<ModeChange, SettingsError>, StoreError>> + Send;
 
-    /// In one transaction: acquire directory share locks, lock the comment row, verify actor
-    /// standing and resolve `ModerationDirectory` at post-lock commit time (admin seat, global or
-    /// work-scoped `comments` grant via principal/group, or inherited legacy grant; recusing on own
-    /// comment or own work), then `ModerationAction::apply` and write an append-only audit row with
-    /// exact authority provenance. A principal with no live comment capability learns nothing about
-    /// comments (`Denied(NotModerator)` before any comment lookup).
+    /// Resolve the current Product appointment or Staff seat under the decision's locks.
+    /// The writer owns recusal, CAS, public visibility, quota, audit and notification outbox.
     fn moderate_comment(
         &self,
         actor: ReviewActor,

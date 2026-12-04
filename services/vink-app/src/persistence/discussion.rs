@@ -1101,7 +1101,7 @@ impl DiscussionStore for PgStore {
         let stamp = match (&row, action) {
             (
                 Some(row),
-                CommentReview::Decision(ModerationAction::Approve)
+                CommentReview::Decision(ModerationAction::Approve | ModerationAction::Reject)
                 | CommentReview::Hide
                 | CommentReview::Restore,
             ) => Some(notification::locked_stamp(&mut tx, WorkId::from_uuid(row.work_id)).await?),
@@ -1155,8 +1155,8 @@ impl DiscussionStore for PgStore {
         let current = state(&raw_review, raw_removal.as_deref(), version)?;
         // Read the hide record after the row lock. A single SELECT that waits on an
         // updated comment could otherwise use a pre-wait snapshot for its audit join.
-        let hidden: Option<(Uuid, String, bool)> = sqlx::query_as(
-            "SELECT d.moderator_id, d.reason,
+        let hidden: Option<(Uuid, String, i64, bool)> = sqlx::query_as(
+            "SELECT d.moderator_id, d.reason, d.hidden_approved_version,
                     d.hidden_content_hash = sha256(convert_to(c.body_format || ':' || c.body, 'UTF8'))
              FROM comment_moderation_decisions d JOIN comments c ON c.id = d.comment_id
              WHERE d.comment_id = $1 AND d.version = $2 AND d.action = 'hide'",
@@ -1167,6 +1167,23 @@ impl DiscussionStore for PgStore {
         .await
         .map_err(classify)?;
         let conflict = DiscussionError::PostReviewConflict;
+        // Ordinary review retains its legacy success shape. After publication a
+        // rejection is a hide, including a reaffirmation of the same hidden text.
+        let legacy_reject = action == CommentReview::Decision(ModerationAction::Reject);
+        let reaffirm_hide = legacy_reject && hidden.is_some();
+        let action = if legacy_reject && (current.is_public() || reaffirm_hide) {
+            CommentReview::Hide
+        } else {
+            action
+        };
+        if matches!(action, CommentReview::Hide | CommentReview::Restore)
+            && let crate::domain::abuse::Admission::Refused {
+                retry_after_seconds,
+            } = super::abuse::post_review_limit(&mut tx, actor).await?
+        {
+            return Err(DiscussionError::RateLimited(retry_after_seconds));
+        }
+        let approved_version = hidden.as_ref().map_or(version, |r| r.2);
         let decided = match action {
             CommentReview::Decision(_) if hidden.is_some() => {
                 return Err(conflict("comment_hidden_by_moderation"));
@@ -1188,17 +1205,28 @@ impl DiscussionStore for PgStore {
                     ),
                 ))?;
                 use crate::domain::discussion::hide;
-                let next = if action == CommentReview::Hide {
+                let next = if reaffirm_hide {
+                    if !hidden.as_ref().is_some_and(|r| r.3) {
+                        return Err(conflict("hidden_approval_changed"));
+                    }
+                    match current.decide(
+                        expected,
+                        crate::domain::discussion::lifecycle::Decision::Reject,
+                    ) {
+                        Ok(Transition::Changed(next)) => next,
+                        _ => return Err(conflict("hidden_approval_changed")),
+                    }
+                } else if action == CommentReview::Hide {
                     hide::hide(comment_id, current, expected, actor, reason.clone())
                         .map_err(|e| conflict(e.as_str()))?
                         .0
                 } else {
-                    let Some((by, recorded_reason, true)) = hidden else {
+                    let Some((by, recorded_reason, approved, true)) = hidden else {
                         return Err(conflict("hidden_approval_changed"));
                     };
                     let record = hide::HiddenApproval {
                         comment: comment_id,
-                        approved_version: ModerationVersion::new(version - 1)
+                        approved_version: ModerationVersion::new(approved)
                             .ok_or(DiscussionError::Internal)?,
                         hidden_version: expected,
                         by: PrincipalId::from_uuid(by),
@@ -1232,9 +1260,9 @@ impl DiscussionStore for PgStore {
             sqlx::query(
                 "INSERT INTO comment_moderation_decisions
                         (comment_id, version, action, moderator_id, authority_kind,
-                         governance_grant_id, reason, decided_at, hidden_content_hash)
+                         governance_grant_id, reason, decided_at, hidden_content_hash, hidden_approved_version)
                  SELECT $1, $2, $3, $4, $5, $6, $7, $8,
-                        CASE WHEN $3 = 'hide' THEN sha256(convert_to(body_format || ':' || body, 'UTF8')) END
+                        CASE WHEN $3 = 'hide' THEN sha256(convert_to(body_format || ':' || body, 'UTF8')) END, $9
                    FROM comments WHERE id = $1",
             )
             .bind(comment_id.as_uuid())
@@ -1245,6 +1273,7 @@ impl DiscussionStore for PgStore {
             .bind(governance_grant_id)
             .bind(reason.map(ModerationReason::as_str))
             .bind(verified.checked_at())
+            .bind((action == CommentReview::Hide).then_some(approved_version))
             .execute(&mut *tx)
             .await
             .map_err(classify)?;
@@ -1262,7 +1291,10 @@ impl DiscussionStore for PgStore {
                 }),
             )
             .await?;
-            let commit_at = OffsetDateTime::now_utc();
+            let commit_at = sqlx::query_scalar("SELECT clock_timestamp()")
+                .fetch_one(&mut *tx)
+                .await
+                .map_err(classify)?;
             if !directory.holds_live_capability(actor, capability, commit_at) {
                 return Ok(Guarded::Denied(Denied::NotModerator));
             }
