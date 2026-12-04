@@ -385,6 +385,62 @@ overlay Resend. Lệnh mở dùng đúng tập Compose của unit đã đối ch
 - Nếu lỗi hoặc mất ACK, chạy `status`, đối chiếu Pages canonical ID/marker, alias và bytes với archive, `readlink -f /opt/vink-prod/current`, image ID/revision từng container, readiness, release.env và backup đã giữ. `resume` với **cùng input** nhận lại kết quả đã thực hiện rồi chạy phần còn lại. Với upload chưa đến provider, deployment khác marker hoặc origin chỉ đổi một phần, controller dừng. Đối chiếu request/deployment tại provider và dữ liệu VPS. Chỉ sau khi chứng minh thao tác chưa thực hiện hoặc đã khôi phục **cả hai** predecessor, lưu nhật ký cũ vào hồ sơ sự cố rồi mở lượt mới. Không tự retry khi kết quả chưa rõ.
 - Rollback ứng dụng bằng cùng entry point từ tree A với receipt image A và predecessor B thực tế. Vẫn đóng gói A+B. Không rollback riêng deployment Pages cũ thiếu asset B. Nếu lỗi ở chính edge bootstrap, khôi phục vhost canonical trước đó, validate/reload, kiểm trực tiếp bằng `--resolve`, rồi phục hồi record apex/www theo snapshot mới đọc. Backup và restore khi có writes mới cần đối soát trên database riêng.
 
+## Tương thích đăng nhập khi phát hành và rollback (#824)
+
+Product Web mới gửi `POST /api/v1/auth/login`. Bản App chứa [#824](https://github.com/loveoverflowcom/vink/issues/824)
+giữ `POST /api/v1/auth/password/login` cho bundle cũ. Cả hai đường dẫn trỏ thẳng tới cùng handler Product,
+dùng chung kiểm Origin, gate xác thực, bộ đếm đăng nhập và cookie phiên. `GET /api/v1/auth/session`
+đọc phiên trên cùng origin sau một lần gửi mật khẩu.
+
+### Kiểm kê revision
+
+Quan sát công khai ngày 04/12/2026. HTML apex trả `no-store` và trỏ tới `/_v/2f5cacfc…/pkg/`.
+JS và WASM của cả hai bản Web lịch sử bên dưới trả `200`, `X-Vink-Asset-Revision` khớp SHA và
+`Cache-Control: public, max-age=31536000, immutable`. SHA-256 của WASM tải về khớp ETag và cả hai
+binary chứa URL cũ. `OPTIONS` qua apex trả `405` với `Allow: POST` và `no-store` cho cả hai route.
+Revision App đang chạy, digest OCI, deployment ID, lượt gọi URL cũ và danh sách rollback còn chờ
+đối chiếu qua receipt và access log của môi trường trước đợt phát hành.
+
+| Web và nguồn | URL đăng nhập Web | App lịch sử có cả hai route (source `a9d6a4f9`, `2f5cacfc`) | App [#823](https://github.com/loveoverflowcom/vink/commit/4ac6c9b3d013b4c2ab487e2e3c14349ec3343dac) chỉ có route mới | App chứa #824 |
+| --- | --- | --- | --- | --- |
+| [`2f5cacfc6e810828422391cec654ec40e0464130`](https://github.com/loveoverflowcom/vink/blob/2f5cacfc6e810828422391cec654ec40e0464130/apps/vink-web/src/api.rs#L136-L147), HTML apex đang trỏ tới. ETag identity của WASM `cba3855785aae4a9560aa67de419cfae47fa5690cac318e52945c77df5bb90ed` | `/api/v1/auth/password/login` | Tương thích đường dẫn | `404 not_found`, chặn cặp này | Tương thích đường dẫn |
+| [`a9d6a4f9fb0a35b1e0e56f843132d4e3fe5dbb20`](https://github.com/loveoverflowcom/vink/blob/a9d6a4f9fb0a35b1e0e56f843132d4e3fe5dbb20/apps/vink-web/src/api.rs#L136-L147), asset bootstrap còn truy cập được. ETag identity của WASM `e00ebff36d29ba60c0e1cc7dd60b674948a9c94e6022d9a4c8103a0c6fe02fa8` | `/api/v1/auth/password/login` | Tương thích đường dẫn | `404 not_found`, chặn cặp này | Tương thích đường dẫn |
+| [`4ac6c9b3d013b4c2ab487e2e3c14349ec3343dac`](https://github.com/loveoverflowcom/vink/blob/4ac6c9b3d013b4c2ab487e2e3c14349ec3343dac/packages/web-auth/src/browser.rs#L154-L159), đại diện Web mới theo source, chưa có receipt artifact | `/api/v1/auth/login` | Tương thích đường dẫn | Tương thích đường dẫn | Tương thích đường dẫn |
+
+Ma trận ghi tương thích **đường dẫn** theo source. Asset còn tải được cho biết có khả năng tồn tại
+caller cũ, còn tư cách rollback được xác định theo receipt và lần diễn tập tương ứng. Giữ archive,
+alias và asset của các revision còn trong cửa sổ hỗ trợ. Cache một năm là thời gian freshness,
+tab đã nạp WASM có thể chạy lâu hơn. Với HTML cũ còn dùng `/pkg/`, đọc lại header revalidation và
+đối chiếu alias với archive bootstrap.
+
+### Điều kiện chuyển bản và khôi phục
+
+1. Ghi SHA, digest/receipt, đường dẫn login, tình trạng hỗ trợ và ngày giữ đến của Web/API đích,
+   bản đang phục vụ, predecessor được phép quay lại và các bundle cũ còn có thể hoạt động. Dùng
+   `release.py plan` với đường ghép image hoặc inventory và packager của [đường SPA](../../docs/engineering/edge-frontend-implementation.md#đóng-gói-phát-hành-và-rollback-fe).
+   Dừng promote nếu thiếu receipt của cặp sẽ phục vụ hoặc một tổ hợp chuyển tiếp, cache hay rollback
+   chưa xác minh được. Với lượt đổi API trước, kiểm API đích phục vụ cả hai URL trước khi đổi HTML.
+   Với controller đưa asset lên trước, giữ HTML của origin cũ cho tới khi đủ asset hai bản và xác nhận
+   App đích hiểu URL của HTML cũ lẫn HTML mới.
+2. Diễn tập trên App/Identity và PostgreSQL scratch. `cargo xtask verify api live --scenario staff-session`
+   kiểm hai URL qua HTTP, đọc lại phiên và đếm đúng một bản ghi phiên Product mỗi POST. Với các artifact
+   đã chốt, đóng gói hai chiều bằng `artifacts.py` và `--retain` như runbook SPA. Dùng host loopback
+   cùng origin với API cho từng pha forward và rollback. Giữ cùng địa chỉ browser khi đổi bản phục vụ.
+   Thử tab mới cache lạnh, tab mới với cache đã làm ấm, tab cũ đã mở trước khi chuyển và cả hai thế hệ
+   tab sau rollback. Ở mỗi ca, ghi SHA của HTML, JS/WASM, header cache và kết quả đăng nhập bằng tài
+   khoản scratch. Kiểm một `POST` tới URL bundle dùng, một lần tạo phiên, `GET /api/v1/auth/session`
+   trả cùng principal và cookie chỉ thuộc origin đang thử. Một lần đọc phiên lúc tải trang có thể
+   diễn ra trước khi gửi mật khẩu. Lưu số đếm và trạng thái, bỏ dữ liệu đăng nhập và cookie khỏi trace.
+3. Nếu cặp không tương thích, giữ hoặc phục hồi bản App phục vụ cả hai URL với schema đã xác minh.
+   Chọn lại cặp Web/API đã diễn tập trước khi mở phục vụ. Khi rollback Web độc lập, dùng artifact A+B
+   để tab B còn tải được import, rồi đọc lại deployment ID, SHA/digest App, HTML `no-store`, revision
+   và ETag của asset hai bản. Lặp kiểm cache lạnh, cache ấm và tab cũ ở scratch cho đúng cặp rollback.
+4. Chỉ gỡ alias sau khi Web hiện hành và mọi artifact được phép rollback đã chuyển sang URL mới,
+   không còn HTML phục vụ bundle cũ, cửa sổ cache đã hết tính từ lần cuối có thể nhận bundle cũ và
+   telemetry method/path xác nhận hết caller cũ trong cửa sổ quan sát ghi ở receipt. Tính cả tab đã
+   mở lâu khi đánh giá các lượt gọi còn lại. Giữ alias nếu thiếu nguồn xác nhận và chốt mốc gỡ trong
+   lượt phát hành kế tiếp sau khi đủ bằng chứng.
+
 ## Ngừng public test sau qualification
 
 1. Lập bảng JSON riêng với `public_origin`, `production_receipt` và `resources`. Mỗi dòng gồm `kind, id, owner, callers, action, evidence`. Danh sách loại bắt buộc thuộc [retirement.py](../cloudflare/production/retirement.py). Inventory cả deployment hash, preview alias và `pages.dev`, DNS record kể cả origin-test, Caddy vhost, systemd/container/network, volume/DB/backup, GCS bucket, config-reader, credentials, CI, build và Auth qualification. Với tài nguyên đã vắng, lưu readback và dùng `gone`. Đối chiếu access log/caller trong cửa sổ vận hành; xóa dependency từng caller trước khi ghi danh sách rỗng.

@@ -38,4 +38,4 @@ Khi thiết kế, lập bảng **Actor × Purpose × Carrier × Origin × Scope 
 
 ## Đường dẫn tương thích
 
-Product Web dùng `POST /api/v1/auth/login` qua `vink-web-auth`. `POST /api/v1/auth/register` và `POST …/publication/submit` giữ tạm cho các caller đã có. Caller mới dùng `POST /api/v1/auth/password/register` và `POST …/publication/request-public`.
+Product Web dùng `POST /api/v1/auth/login` qua `vink-web-auth`. `POST /api/v1/auth/password/login` dùng cùng handler Product cho bundle còn hiệu lực trong [cửa sổ tương thích và rollback](../../infra/production/cloudflare-edge.md#tương-thích-đăng-nhập-khi-phát-hành-và-rollback-824). `POST /api/v1/auth/register` và `POST …/publication/submit` giữ tạm cho các caller đã có. Caller mới dùng `POST /api/v1/auth/password/register` và `POST …/publication/request-public`.

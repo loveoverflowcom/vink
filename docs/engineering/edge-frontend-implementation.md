@@ -39,6 +39,8 @@ Mỗi lệnh tạo một thư mục mới, xác thực inventory, giới hạn f
 
 Dùng `npm ci --prefix infra/cloudflare` rồi chạy `node infra/cloudflare/production/local-edge.mjs "$PAGES_B" http://127.0.0.1:3000 8080` để diễn tập local bằng workerd. Kiểm Reader hiện văn bản của `GET /api/v1/works/{id}/reader`, guest không đọc được nháp, cookie/Origin, `/health/ready`, asset A/B và hành vi API down. Xác nhận backend đang phục vụ DTO v1 mà cả hai artifact sử dụng trước mỗi promote/rollback. `serve-api` không phục vụ document hoặc asset.
 
+Đối chiếu URL đăng nhập của từng bundle, cả ở tab đang mở và khi rollback Web với App giữ nguyên, theo [ma trận tương thích đăng nhập #824](../../infra/production/cloudflare-edge.md#tương-thích-đăng-nhập-khi-phát-hành-và-rollback-824).
+
 Sau signoff r2 và quyền cutover, dùng Wrangler đã pin trong `infra/cloudflare/node_modules/.bin/` để upload thư mục đã stage vào project `vink-production`. Stage alias `r-<26 ký tự đầu của SHA>` để kiểm byte theo revision, đối chiếu predecessor thực tế, sau đó dùng `wrangler pages deploy "$PAGES_B" --project-name vink-production --branch main`. Khi cần quay lại, upload `"$PAGES_ROLLBACK"` qua cùng quy trình. Các lần đổi UI sau cutover không cần restart VPS. [Runbook production hiện tại](../../infra/production/cloudflare-edge.md)
 
 ### Kiểm chứng trên trình duyệt

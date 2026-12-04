@@ -33,8 +33,20 @@ method = "POST"
 path = "/api/v1/auth/login"
 admission = "Tên đăng nhập và mật khẩu, cửa đăng nhập mở"
 fixtures = ["auth.login.request.json", "auth.session.active.json", "auth.session.needs_principal.json", "error.invalid_credentials.json", "error.account_disabled.json"]
-test_selector = "sign_in_keeps_secrets_in_host_cookies_and_never_grants_by_itself"
+test_selector = "password_login_paths_keep_product_guard"
 disposition = "KEEP"
+
+[[operation]]
+operation_id = "product.auth.password_login_compat"
+domain = "auth"
+owner = "services/vink-app/src/http/auth.rs"
+surface = "product"
+method = "POST"
+path = "/api/v1/auth/password/login"
+admission = "Tên đăng nhập và mật khẩu, cửa đăng nhập mở. Tương thích bundle Web cũ trong cửa sổ rollback (#824)"
+fixtures = ["auth.login.request.json", "auth.session.active.json", "auth.session.needs_principal.json", "error.invalid_credentials.json", "error.account_disabled.json"]
+test_selector = "password_login_paths_keep_product_guard"
+disposition = "DEPRECATE"
 
 [[operation]]
 operation_id = "product.auth.register"
