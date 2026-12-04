@@ -1295,6 +1295,25 @@ pub mod follow;
 pub mod profile;
 pub(crate) mod reputation;
 
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+pub struct WorkPostReview {
+    pub expected_revision_id: String,
+    pub expected_decision_version: i64,
+}
+
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+pub struct CommentPostReview {
+    pub expected_version: i64,
+}
+
+/// Result of withdrawing the exact public revision at the observed decision version.
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+pub struct UnpublishedWork {
+    pub work_id: String,
+    pub revision_id: String,
+    pub decision_version: i64,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1697,6 +1716,19 @@ mod tests {
         let decision: ModerationDecisionRequest = round_trip("moderation.decision.request.json");
         assert_eq!(decision.action, "reject");
         let _: ModerationDecision = round_trip("moderation.decision.response.json");
+        let work: WorkPostReview = round_trip("moderation.work.post_review.json");
+        let comment: CommentPostReview = round_trip("moderation.comment.post_review.json");
+        assert_eq!(work.expected_decision_version, 2);
+        assert_eq!(comment.expected_version, 2);
+        let hidden: ModerationDecision = round_trip("moderation.hide.response.json");
+        assert!(!hidden.removed);
+        assert_eq!(hidden.version, 3);
+        let restored: ModerationDecision = round_trip("moderation.restore.response.json");
+        assert_eq!(restored.review, "approved");
+        assert!(!restored.removed);
+        assert_eq!(restored.version, 4);
+        let withdrawn: UnpublishedWork = round_trip("moderation.unpublish.response.json");
+        assert_eq!(withdrawn.decision_version, 3);
     }
 
     #[test]

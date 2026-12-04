@@ -25,8 +25,8 @@ pub trait PostReviewStore: Send + Sync {
 use super::catalog::{CatalogOperation, CuratorAuthority};
 use super::classification::{ClassificationAuthority, OverrideReason};
 use super::discussion::{
-    Guarded, ModerationAction, ModerationQueue, NewComment, OwnPage, OwnRead, ReplyPage, RootPage,
-    SubmitOutcome,
+    CommentReview, DiscussionError, Guarded, ModerationQueue, NewComment, OwnPage, OwnRead,
+    ReplyPage, RootPage, SubmitOutcome,
 };
 use super::endorsement::CommentBatch;
 use crate::domain::discovery::{PagePosition, PageSize, TagFilter, WorkQuery};
@@ -362,20 +362,16 @@ pub trait DiscussionStore: Send + Sync {
         mode: CommentsMode,
     ) -> impl Future<Output = Result<Guarded<ModeChange, SettingsError>, StoreError>> + Send;
 
-    /// In one transaction: acquire directory share locks, lock the comment row, verify actor
-    /// standing and resolve `ModerationDirectory` at post-lock commit time (admin seat, global or
-    /// work-scoped `comments` grant via principal/group, or inherited legacy grant; recusing on own
-    /// comment or own work), then `ModerationAction::apply` and write an append-only audit row with
-    /// exact authority provenance. A principal with no live comment capability learns nothing about
-    /// comments (`Denied(NotModerator)` before any comment lookup).
+    /// Resolve the current Product appointment or Staff seat under the decision's locks.
+    /// The writer owns recusal, CAS, public visibility, quota, audit and notification outbox.
     fn moderate_comment(
         &self,
         actor: ReviewActor,
         comment_id: CommentId,
         expected: ModerationVersion,
-        action: ModerationAction,
+        action: CommentReview,
         reason: Option<&ModerationReason>,
-    ) -> impl Future<Output = Result<Guarded<Transition, LifecycleError>, StoreError>> + Send;
+    ) -> impl Future<Output = Result<Guarded<Transition, LifecycleError>, DiscussionError>> + Send;
 
     /// Pending, present comments within `actor`'s comment-review scope (excluding recused items),
     /// oldest first; `None` when `actor` holds no active comment-review authority.

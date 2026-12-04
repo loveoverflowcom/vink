@@ -222,6 +222,33 @@ pub async fn request<B: Serialize, T: DeserializeOwned>(
     ))
 }
 
+#[derive(Debug, serde::Deserialize)]
+pub struct CommentDecision {
+    pub comment_id: String,
+    pub review: String,
+    pub removed: bool,
+    pub version: i64,
+}
+
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+pub struct WorkPostReview {
+    pub expected_revision_id: String,
+    pub expected_decision_version: i64,
+}
+
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+pub struct CommentPostReview {
+    pub expected_version: i64,
+}
+
+/// Result of withdrawing the exact public revision at the observed decision version.
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+pub struct UnpublishedWork {
+    pub work_id: String,
+    pub revision_id: String,
+    pub decision_version: i64,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -236,6 +263,19 @@ mod tests {
         fn decode<T: DeserializeOwned>(name: &str) -> T {
             decode_success(&std::fs::read_to_string(format!("{FIXTURES}/{name}")).unwrap()).unwrap()
         }
+        let work: WorkPostReview = decode("moderation.work.post_review.json");
+        let comment: CommentPostReview = decode("moderation.comment.post_review.json");
+        assert_eq!(work.expected_decision_version, 2);
+        assert_eq!(comment.expected_version, 2);
+        let hidden: CommentDecision = decode("moderation.hide.response.json");
+        assert!(!hidden.removed);
+        assert_eq!(hidden.version, 3);
+        let restored: CommentDecision = decode("moderation.restore.response.json");
+        assert_eq!(restored.review, "approved");
+        assert!(!restored.removed);
+        assert_eq!(restored.version, 4);
+        let work: UnpublishedWork = decode("moderation.unpublish.response.json");
+        assert_eq!(work.decision_version, 3);
         let page: MemberPage = decode("staff.members.page.json");
         let groups: Vec<ModerationGroup> = decode("staff.moderation.groups.json");
         let group: ModerationGroup = decode("staff.moderation.group.json");

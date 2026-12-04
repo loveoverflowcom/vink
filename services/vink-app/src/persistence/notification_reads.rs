@@ -333,7 +333,7 @@ impl PgStore {
                  JOIN comment_moderation_decisions d
                    ON d.comment_id = wanted.comment_id AND d.version = wanted.version
                  JOIN comments c ON c.id = d.comment_id AND c.author_id = $3
-                 WHERE d.action IN ('reject', 'remove')",
+                 WHERE d.action IN ('reject', 'remove', 'hide')",
             )
             .bind(&comment_ids)
             .bind(&versions)
@@ -418,7 +418,7 @@ impl PgStore {
              FROM comment_moderation_decisions d
              JOIN comments c ON c.id = d.comment_id AND c.author_id = $3
              JOIN discussion_threads t ON t.id = c.thread_id
-             WHERE d.comment_id = $1 AND d.version = $2 AND d.action IN ('reject', 'remove')",
+             WHERE d.comment_id = $1 AND d.version = $2 AND d.action IN ('reject', 'remove', 'hide')",
         )
         .bind(comment.as_uuid())
         .bind(moderation_version)

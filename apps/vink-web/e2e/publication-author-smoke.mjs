@@ -564,6 +564,16 @@ export async function publicationAuthor(page, { args, check, openPage }) {
   execFileSync(process.env.VINK_E2E_APP_BIN,
     ['moderator', 'appoint', principalM, 'never', 'Publication author fixture'],
     { env: process.env, stdio: 'pipe' });
+  const staffEntry = await openPage(contexts[1]);
+  await staffEntry.goto(process.env.VINK_STAFF_ORIGIN + '/kiem-duyet');
+  await adminState(staffEntry, 'anonymous');
+  check(await staffEntry.eval("location.pathname === '/kiem-duyet' && !!document.querySelector('#staff-sign-in-username') && !document.querySelector('#admin-rail')"),
+    'a Moderator signed in on Product sees sign-in at the Staff deep link');
+  const gatedSession = await call(staffEntry, '/api/v1/staff/auth/session');
+  check(gatedSession.status === 200 && gatedSession.body.state === 'anonymous' &&
+    (await call(staffEntry, '/api/v1/staff/moderation/automation')).status === 401,
+    'the Moderator Product session opens neither Staff session nor Staff data');
+
   await pickFormTag(author);
   await author.waitFor(`document.querySelector('${PUBLICATION}')?.dataset.phase === 'ready'`, 'the region has read the state');
   check((await primary(author)) === null, 'a private draft offers no action before the author chooses');

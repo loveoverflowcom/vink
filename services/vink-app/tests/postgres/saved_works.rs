@@ -680,6 +680,8 @@ async fn populated_schema_upgrades_once_without_public_changes(pool: PgPool) {
             TAXONOMY_SHADOW_MIGRATION,
             PROFILE_AVATAR_MIGRATION,
             PRODUCT_MODERATION_MIGRATION,
+            STAFF_AUTHORITY_MIGRATION,
+            POST_MODERATION_MIGRATION,
         ]
     );
     assert!(migrate(&pool).await.unwrap().applied.is_empty());

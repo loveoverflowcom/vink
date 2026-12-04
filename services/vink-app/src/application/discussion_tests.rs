@@ -99,14 +99,18 @@ impl DiscussionStore for Script {
         actor: ReviewActor,
         comment_id: CommentId,
         expected: ModerationVersion,
-        action: ModerationAction,
+        action: CommentReview,
         reason: Option<&ModerationReason>,
-    ) -> Result<Guarded<Transition, LifecycleError>, StoreError> {
+    ) -> Result<Guarded<Transition, LifecycleError>, DiscussionError> {
+        let CommentReview::Decision(action) = action else {
+            panic!("this fixture expects an ordinary moderation decision");
+        };
         let reason = reason.map(|reason| reason.as_str().to_string());
         self.record(
             Call::Moderate(actor.principal(), comment_id, expected, action, reason),
             self.moderation,
         )
+        .map_err(Into::into)
     }
 
     async fn moderation_queue(

@@ -2599,6 +2599,56 @@ mod tests {
                 "moderation.queue.json",
                 &ModerationQueueResponse::from(&queue),
             );
+            use crate::http::moderation::PostReviewContext;
+            use crate::http::moderation::{PostCommentRequest, UnpublishRequest, UnpublishedWork};
+            assert_matches(
+                "moderation.work.post_review.json",
+                &PostReviewContext::Work {
+                    expected_revision_id: "0192f3a1-0000-7000-8000-0000000000b1".into(),
+                    expected_decision_version: 2,
+                },
+            );
+            assert_matches(
+                "moderation.comment.post_review.json",
+                &PostReviewContext::Comment {
+                    expected_version: 2,
+                },
+            );
+            let hide: PostCommentRequest = parse("moderation.hide.request.json");
+            let restore: PostCommentRequest = parse("moderation.restore.request.json");
+            assert_eq!(restore.expected_version, hide.expected_version + 1);
+            assert!(hide.reason.is_some() && restore.reason.is_some());
+            let request: UnpublishRequest = parse("moderation.unpublish.request.json");
+            assert_matches(
+                "moderation.unpublish.response.json",
+                &UnpublishedWork {
+                    work_id: "0192f3a1-0000-7000-8000-000000000001".into(),
+                    revision_id: request.expected_revision_id,
+                    decision_version: request.expected_decision_version + 1,
+                },
+            );
+            assert_matches(
+                "moderation.hide.response.json",
+                &ModerationDecisionResponse::new(
+                    cid(10),
+                    CommentState::restore(
+                        Review::Rejected,
+                        None,
+                        ModerationVersion::new(3).unwrap(),
+                    ),
+                ),
+            );
+            assert_matches(
+                "moderation.restore.response.json",
+                &ModerationDecisionResponse::new(
+                    cid(10),
+                    CommentState::restore(
+                        Review::Approved,
+                        None,
+                        ModerationVersion::new(4).unwrap(),
+                    ),
+                ),
+            );
             let request: ModerationDecisionRequest = parse("moderation.decision.request.json");
             assert_eq!(request.action, ModerationActionDto::Reject);
             assert_eq!(request.reason.as_deref(), Some(REASON));

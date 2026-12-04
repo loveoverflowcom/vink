@@ -320,6 +320,85 @@ impl Flow<'_> {
         Ok(client)
     }
 
+    /// Exercise post-publication moderation through each origin on real Identity sessions.
+    fn check_comment_restore(
+        &mut self,
+        product: &Client,
+        moderator: &Client,
+        admin: &Staff,
+    ) -> Result<(), String> {
+        let (writer, _) =
+            self.product_principal("nhan.xet@vi-du.vn", "nhan_xet_797", "Người viết thử")?;
+        let submitted = self.call("POST", "/api/v1/works/33333333-3333-4333-8333-333333333333/discussion/comments",
+            Some(&writer.cookie()), Some(r#"{"target_id":null,"body":"Nhận xét thử hậu kiểm","command_key":"restore-live-797"}"#))?;
+        submitted.expect("submitted comment", 201, "pending")?;
+        let row = submitted.json();
+        let id = row["comment_id"].as_str().ok_or("missing comment ID")?;
+        let path = format!("/moderation/comments/{id}");
+        let review = |surface: &str, suffix: &str| format!("/api/v1{surface}{path}/{suffix}");
+        let staff = |action: &str, body: &str| {
+            self.staff_call(
+                "POST",
+                &review("/staff", action),
+                &[("Cookie", &admin.cookie())],
+                Some(body),
+            )
+        };
+        let forum = |actor: &Client, action: &str, body: &str| {
+            self.call(
+                "POST",
+                &review("", action),
+                Some(&actor.cookie()),
+                Some(body),
+            )
+        };
+        let hide = |version| {
+            serde_json::json!({"expected_version":version,"reason":"Ẩn đúng bản đã duyệt"})
+                .to_string()
+        };
+        let restore = |version| {
+            serde_json::json!({"expected_version":version,"reason":"Khôi phục bản đã đối chiếu"})
+                .to_string()
+        };
+        forum(
+            moderator,
+            "decisions",
+            r#"{"expected_version":1,"action":"approve"}"#,
+        )?
+        .expect("initial approval", 200, "approved")?;
+        staff("hide", &hide(2))?.expect("Staff hides approved comment", 200, "rejected")?;
+        self.staff_call("GET", SESSION, &[("Cookie", &moderator.cookie())], None)?
+            .expect(
+                "Moderator-only Product session at Staff entrance",
+                200,
+                r#""state":"anonymous""#,
+            )?;
+        self.staff_call(
+            "POST",
+            &review("/staff", "restore"),
+            &[("Cookie", &moderator.cookie())],
+            Some(&restore(3)),
+        )?
+        .expect(
+            "Moderator-only Product cookie at Staff restore",
+            401,
+            "unauthenticated",
+        )?;
+        forum(product, "restore", &restore(3))?.expect(
+            "Admin seat alone on Product restore",
+            403,
+            "not_moderator",
+        )?;
+        forum(moderator, "restore", &restore(3))?.expect(
+            "Product Moderator restores",
+            200,
+            r#""version":4"#,
+        )?;
+        forum(moderator, "hide", &hide(4))?.expect("Product Moderator hides", 200, "rejected")?;
+        staff("restore", &restore(5))?.expect("Staff Admin restores", 200, r#""version":6"#)?;
+        Ok(())
+    }
+
     fn staff_appointments(
         &self,
         staff: &Staff,
@@ -594,6 +673,7 @@ impl Flow<'_> {
         self.call("GET", "/api/v1/auth/session", Some(&product.cookie()), None)?
             .expect("product session beside it", 200, r#""state":"active""#)?;
 
+        self.check_comment_restore(&product, &moderator_session, &staff)?;
         let automation = self.staff_automation(&staff)?;
         automation.expect("staff automation", 200, "version")?;
         // #747 Q14: ten minutes after the sign-in, a grant needs a new sign-in; the emergency
@@ -801,6 +881,20 @@ impl Flow<'_> {
             .expect("staff session survives product logout", 200, "active")?;
 
         // 5. Current App state decides every request.
+        sql(
+            &s.admin_app,
+            "WITH inserted AS (INSERT INTO principals (id, display_name) VALUES (gen_random_uuid(), 'kiem duyet vi du vn'), (gen_random_uuid(), 'absent example invalid') RETURNING id) SELECT count(*) FROM inserted",
+        )?;
+        let unresolved = self.staff_call(
+            "GET",
+            "/api/v1/staff/members?q=absent%40example.invalid",
+            &[("Cookie", &staff.cookie())],
+            None,
+        )?;
+        unresolved.expect("Staff unresolved exact email", 200, "items")?;
+        if unresolved.json()["items"].as_array().map(Vec::len) != Some(0) {
+            return Err("an unverified email matched a folded display name".into());
+        }
         let members = self.staff_call(
             "GET",
             "/api/v1/staff/members?q=kiem.duyet%40vi-du.vn",

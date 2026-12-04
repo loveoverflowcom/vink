@@ -47,6 +47,27 @@ cũ được giữ. Ở Product, hồ sơ, nhận xét, phản hồi chỉ trả
 Script rollback từ chối chạy khi đã có ca, grant, nhóm, ghế admin, audit, lịch sử quyết định,
 provenance chỉ con người tạo, trạng thái job mới hay trang bị gỡ đang được phục vụ.
 
+### Hậu kiểm sau công khai (#797)
+
+GET `post-review` trên tác phẩm hoặc nhận xét trả CAS trong ngữ cảnh của reviewer.
+Product và Staff dùng cùng writer cho ba lệnh POST trong catalog. Thu hồi khóa
+con trỏ đang đọc được, revision và decision version. Ca đang mở hoặc ý định mới
+trả 409. Quyết định trên bản đã xuất bản đi qua owner của ca, lịch sử và outbox
+trong một giao dịch. URL Reader chuyển sang `review_withdrawn` theo O-17@r2.
+
+Ẩn chỉ nhận bình luận đang được công khai trên bài đang đọc được. Bản ghi ẩn
+giữ version, digest của định dạng và nội dung, actor, căn cứ và lý do. Gỡ của tác
+giả và gỡ theo cơ chế cũ vẫn terminal. Dữ liệu lịch sử không có căn cứ ẩn mới.
+Hai surface dùng chung hạn mức kỹ thuật thử nghiệm 30 thay đổi hậu kiểm/phút/người, kể cả yêu cầu reject hoặc conclude qua route cũ.
+<!-- vdr: active VDR-MODERATION-COMMENT-RESTORE@r1 -->
+
+OP-03 A cho phép Moderator khác khôi phục đúng bản trên Product; Admin thực hiện qua phiên Staff và ghế còn hiệu lực.
+Writer kiểm tự né, version, hash, khả năng đọc tác phẩm và quyền ở commit. Mỗi quyết định thêm một dòng audit
+với actor, căn cứ, thời điểm và lý do. Khôi phục áp dụng lại quy tắc hiển thị và outbox duyệt hiện hành. Sau lần ẩn đầu tiên, giữ lịch sử
+bằng roll-forward. Trước lần đó có thể chạy down migration của #797. Dừng các
+writer App cũ trong lúc nâng/hạ schema. Binary trước #797 chỉ biết ghi reject
+cho lần thu hồi đầu tiên và không tạo căn cứ ẩn để khôi phục.
+
 ## 2. Thứ tự khóa
 
 Mọi đường ghi cùng chiều với lệnh tác giả #158, discussion và endorsement

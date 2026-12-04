@@ -1264,8 +1264,29 @@ pub async fn conclude_case(
     reason: Option<DecisionReason>,
     now: OffsetDateTime,
 ) -> Result<AdminTransition, ModerationActionError> {
+    let tx = pool.begin().await.map_err(classify)?;
+    conclude_in(
+        tx,
+        reviewer,
+        case_id,
+        expected_case_version,
+        verdict,
+        reason,
+        now,
+    )
+    .await
+}
+
+async fn conclude_in(
+    mut tx: Transaction<'_, Postgres>,
+    reviewer: ReviewActor,
+    case_id: CaseId,
+    expected_case_version: CaseVersion,
+    verdict: CaseVerdict,
+    reason: Option<DecisionReason>,
+    now: OffsetDateTime,
+) -> Result<AdminTransition, ModerationActionError> {
     let actor = reviewer.principal();
-    let mut tx = pool.begin().await.map_err(classify)?;
 
     // The case's work, read unlocked only to know which work prefix to lock first.
     let work: Option<Uuid> = query_scalar("SELECT work_id FROM moderation_cases WHERE id = $1")
@@ -1382,6 +1403,14 @@ pub async fn conclude_case(
             _ => ModerationActionError::Internal,
         })?;
 
+    if admin_trans.effects.pointer == crate::domain::publication::PointerEffect::Clear
+        && let crate::domain::abuse::Admission::Refused {
+            retry_after_seconds,
+        } = super::abuse::post_review_limit(&mut tx, actor).await?
+    {
+        return Err(ModerationActionError::RateLimited(retry_after_seconds));
+    }
+
     if !write_case(&mut tx, &transition.next, expected_case_version.get()).await? {
         return Err(ModerationActionError::Conflict("case_version_stale"));
     }
@@ -1405,8 +1434,156 @@ pub async fn conclude_case(
     super::moderation_write::close_stale_work_cases(&mut tx, work_id).await?;
     sync_job_states(&mut tx, next_mod).await?;
 
+    let commit_at = query_scalar("SELECT clock_timestamp()")
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(classify)?;
+    directory
+        .resolve(actor, &case.facts().target, commit_at)
+        .map_err(|refusal| ModerationActionError::Forbidden(refusal.as_str()))?;
     tx.commit().await.map_err(classify)?;
     Ok(admin_trans)
+}
+
+fn post_review_denied(reason: AuthorityRefusal) -> ModerationActionError {
+    ModerationActionError::Forbidden(if reason == AuthorityRefusal::Recused {
+        "moderator_recused"
+    } else {
+        reason.as_str()
+    })
+}
+
+impl crate::application::moderation::PostPublicationStore for super::PgStore {
+    async fn post_review_version(
+        &self,
+        reviewer: ReviewActor,
+        requested: crate::application::moderation::PostReviewTarget,
+    ) -> Result<crate::application::moderation::PostReviewVersion, ModerationActionError> {
+        use crate::application::moderation::{PostReviewTarget, PostReviewVersion};
+        let mut tx = super::discussion::read_snapshot(self.pool()).await?;
+        let actor = reviewer.principal();
+        let directory = review_directory(&mut tx, reviewer).await?;
+        let now = query_scalar("SELECT clock_timestamp()")
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(classify)?;
+        let capability = match requested {
+            PostReviewTarget::Work(_) => ReviewCapability::Works,
+            PostReviewTarget::Comment(_) => ReviewCapability::Comments,
+        };
+        if !directory.has_any_capability(actor, capability, now) {
+            return Err(ModerationActionError::Forbidden("not_authorized"));
+        }
+        let (target, version) = match requested {
+            PostReviewTarget::Work(work) => {
+                let (owner, revision, version): (Uuid, Uuid, i64) = query_as(
+                    "SELECT t.owner_id,t.revision_id,t.decision_version FROM work_review_targets t
+                     JOIN work_publications wp USING (work_id)
+                     WHERE t.work_id=$1 AND t.readable AND t.revision_id=wp.intent_revision_id",
+                )
+                .bind(work.as_uuid())
+                .fetch_optional(&mut *tx)
+                .await
+                .map_err(classify)?
+                .ok_or(ModerationActionError::NotFound)?;
+                (
+                    ReviewTarget::work(work, PrincipalId::from_uuid(owner)),
+                    PostReviewVersion::Work(RevisionId::from_uuid(revision), version),
+                )
+            }
+            PostReviewTarget::Comment(comment) => {
+                let (work, owner, writer, version): (Uuid,Uuid,Uuid,i64) = query_as(
+                    "SELECT t.work_id,w.owner_id,c.author_id,c.moderation_version FROM comments c
+                     JOIN discussion_threads t ON t.id=c.thread_id
+                     JOIN works w ON w.id=t.work_id JOIN readable_work_publications p ON p.work_id=t.work_id
+                     WHERE c.id=$1 AND c.removal IS NULL AND (c.review='approved' OR EXISTS
+                       (SELECT FROM comment_moderation_decisions d WHERE d.comment_id=c.id
+                        AND d.version=c.moderation_version AND d.action='hide'))")
+                    .bind(comment.as_uuid()).fetch_optional(&mut *tx).await.map_err(classify)?
+                    .ok_or(ModerationActionError::NotFound)?;
+                (
+                    ReviewTarget::comment(
+                        WorkId::from_uuid(work),
+                        PrincipalId::from_uuid(writer),
+                        PrincipalId::from_uuid(owner),
+                    ),
+                    PostReviewVersion::Comment(version),
+                )
+            }
+        };
+        directory
+            .resolve(actor, &target, now)
+            .map_err(post_review_denied)?;
+        tx.commit().await.map_err(classify)?;
+        Ok(version)
+    }
+
+    async fn unpublish_work(
+        &self,
+        reviewer: ReviewActor,
+        command: crate::application::moderation::UnpublishWork,
+    ) -> Result<i64, ModerationActionError> {
+        let actor = reviewer.principal();
+        let mut tx = self.pool().begin().await.map_err(classify)?;
+        let owner = lock_work(&mut tx, command.work).await?;
+        let directory = lock_actor_authority(&mut tx, reviewer).await?;
+        require_active(&mut tx, actor).await?;
+        let now = OffsetDateTime::now_utc();
+        if !directory.holds_live_capability(actor, ReviewCapability::Works, now) {
+            return Err(ModerationActionError::Forbidden("not_authorized"));
+        }
+        let owner = owner.ok_or(ModerationActionError::NotFound)?;
+        let target = ReviewTarget::work(command.work, owner);
+        directory
+            .resolve(actor, &target, now)
+            .map_err(post_review_denied)?;
+        let case_id = CaseId::from_uuid(Uuid::now_v7());
+        let opened: Option<Uuid> = query_scalar(
+            "INSERT INTO moderation_cases
+             (id, subject_kind, work_id, revision_id, content_digest, decision_version,
+              target_content_owner, target_work_owner, origin, version, state, created_at, updated_at)
+             SELECT $1, 'work_revision', t.work_id, t.revision_id, t.content_hash, t.decision_version,
+                    t.owner_id, t.owner_id, 'reviewer_intervention', 1, 'queued', now(), now()
+             FROM work_review_targets t JOIN work_publications wp USING (work_id)
+             WHERE t.work_id=$2 AND t.revision_id=$3 AND t.decision_version=$4 AND t.readable
+               AND wp.intent_revision_id=t.revision_id
+             ON CONFLICT DO NOTHING RETURNING id",
+        )
+        .bind(case_id.as_uuid()).bind(command.work.as_uuid()).bind(command.revision.as_uuid())
+        .bind(command.decision.get()).fetch_optional(&mut *tx).await.map_err(classify)?;
+        if opened.is_none() {
+            return Err(ModerationActionError::Conflict(
+                "publication_changed_or_case_open",
+            ));
+        }
+        let case = load_case_locked(&mut tx, case_id)
+            .await?
+            .ok_or(ModerationActionError::Internal)?;
+        let claimed = case
+            .claim(&directory, actor, CaseVersion::FIRST, now)
+            .map_err(case_refusal_to_action_error)?
+            .next;
+        if !write_case(&mut tx, &claimed, CaseVersion::FIRST.get()).await? {
+            return Err(ModerationActionError::Conflict("case_version_stale"));
+        }
+        let next = conclude_in(
+            tx,
+            reviewer,
+            case_id,
+            claimed.version(),
+            CaseVerdict::Reject,
+            Some(command.reason),
+            now,
+        )
+        .await?;
+        next.moderation
+            .facts()
+            .revisions
+            .iter()
+            .find(|r| r.revision == command.revision)
+            .map(|r| r.version.get())
+            .ok_or(ModerationActionError::Internal)
+    }
 }
 
 // ---------------------------------------------------------------------------

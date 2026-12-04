@@ -401,6 +401,71 @@ disposition = "KEEP"
 mount = "staff_origin"
 
 [[operation]]
+operation_id = "staff.moderation.work_post_review"
+domain = "moderation"
+owner = "services/vink-app/src/http/moderation.rs"
+surface = "staff"
+method = "GET"
+path = "/api/v1/staff/moderation/works/{work_id}/post-review"
+admission = "Phiên Staff có quyền hậu kiểm, tự né, no-store. Chỉ trả phiên bản để gửi lại khi ghi"
+fixtures = ["moderation.work.post_review.json"]
+test_selector = "catalog_matches_api_router"
+disposition = "NEW"
+mount = "staff_origin"
+
+[[operation]]
+operation_id = "staff.moderation.unpublish"
+domain = "moderation"
+owner = "services/vink-app/src/http/moderation.rs"
+surface = "staff"
+method = "POST"
+path = "/api/v1/staff/moderation/works/{work_id}/unpublish"
+admission = "Phiên Staff, Origin Staff và ghế Admin còn hiệu lực. Tự né, yêu cầu lý do và CAS, cùng hạn mức theo người thực hiện"
+fixtures = ["moderation.unpublish.request.json", "moderation.unpublish.response.json"]
+test_selector = "catalog_matches_api_router"
+disposition = "NEW"
+mount = "staff_origin"
+
+[[operation]]
+operation_id = "staff.moderation.comment_post_review"
+domain = "moderation"
+owner = "services/vink-app/src/http/moderation.rs"
+surface = "staff"
+method = "GET"
+path = "/api/v1/staff/moderation/comments/{comment_id}/post-review"
+admission = "Phiên Staff có quyền hậu kiểm, tự né, no-store. Chỉ trả phiên bản để gửi lại khi ghi"
+fixtures = ["moderation.comment.post_review.json"]
+test_selector = "catalog_matches_api_router"
+disposition = "NEW"
+mount = "staff_origin"
+
+[[operation]]
+operation_id = "staff.moderation.hide"
+domain = "moderation"
+owner = "services/vink-app/src/http/moderation.rs"
+surface = "staff"
+method = "POST"
+path = "/api/v1/staff/moderation/comments/{comment_id}/hide"
+admission = "Phiên Staff, Origin Staff và ghế Admin còn hiệu lực. Tự né, yêu cầu lý do và CAS, cùng hạn mức theo người thực hiện"
+fixtures = ["moderation.hide.request.json", "moderation.hide.response.json"]
+test_selector = "catalog_matches_api_router"
+disposition = "NEW"
+mount = "staff_origin"
+
+[[operation]]
+operation_id = "staff.moderation.restore"
+domain = "moderation"
+owner = "services/vink-app/src/http/moderation.rs"
+surface = "staff"
+method = "POST"
+path = "/api/v1/staff/moderation/comments/{comment_id}/restore"
+admission = "Phiên Staff, Origin Staff và ghế Admin còn hiệu lực. Khôi phục đúng bản đã ẩn theo version và lý do, kể cả do người khác ẩn. Tự né khi là tác giả bài hoặc nhận xét"
+fixtures = ["moderation.restore.request.json", "moderation.restore.response.json"]
+test_selector = "catalog_matches_api_router"
+disposition = "NEW"
+mount = "staff_origin"
+
+[[operation]]
 operation_id = "staff.moderation.work_queue"
 domain = "moderation"
 owner = "services/vink-app/src/http/moderation.rs"
@@ -1605,6 +1670,66 @@ admission = "Tác phẩm đang công khai, Origin Product, no-store"
 fixtures = []
 test_selector = "http::catalog_tests::"
 disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "product.moderation.work_post_review"
+domain = "moderation"
+owner = "services/vink-app/src/http/moderation.rs"
+surface = "product"
+method = "GET"
+path = "/api/v1/moderation/works/{work_id}/post-review"
+admission = "Phiên Product có quyền hậu kiểm, tự né, no-store. Chỉ trả phiên bản để gửi lại khi ghi"
+fixtures = ["moderation.work.post_review.json"]
+test_selector = "catalog_matches_api_router"
+disposition = "NEW"
+
+[[operation]]
+operation_id = "product.moderation.unpublish"
+domain = "moderation"
+owner = "services/vink-app/src/http/moderation.rs"
+surface = "product"
+method = "POST"
+path = "/api/v1/moderation/works/{work_id}/unpublish"
+admission = "Bổ nhiệm Moderator toàn Vink còn hiệu lực, phiên và Origin Product. Tự né, yêu cầu lý do và CAS, cùng hạn mức theo người thực hiện"
+fixtures = ["moderation.unpublish.request.json", "moderation.unpublish.response.json"]
+test_selector = "catalog_matches_api_router"
+disposition = "NEW"
+
+[[operation]]
+operation_id = "product.moderation.comment_post_review"
+domain = "moderation"
+owner = "services/vink-app/src/http/moderation.rs"
+surface = "product"
+method = "GET"
+path = "/api/v1/moderation/comments/{comment_id}/post-review"
+admission = "Phiên Product có quyền hậu kiểm, tự né, no-store. Chỉ trả phiên bản để gửi lại khi ghi"
+fixtures = ["moderation.comment.post_review.json"]
+test_selector = "catalog_matches_api_router"
+disposition = "NEW"
+
+[[operation]]
+operation_id = "product.moderation.hide"
+domain = "moderation"
+owner = "services/vink-app/src/http/moderation.rs"
+surface = "product"
+method = "POST"
+path = "/api/v1/moderation/comments/{comment_id}/hide"
+admission = "Bổ nhiệm Moderator toàn Vink còn hiệu lực, phiên và Origin Product. Tự né, yêu cầu lý do và CAS, cùng hạn mức theo người thực hiện"
+fixtures = ["moderation.hide.request.json", "moderation.hide.response.json"]
+test_selector = "catalog_matches_api_router"
+disposition = "NEW"
+
+[[operation]]
+operation_id = "product.moderation.restore"
+domain = "moderation"
+owner = "services/vink-app/src/http/moderation.rs"
+surface = "product"
+method = "POST"
+path = "/api/v1/moderation/comments/{comment_id}/restore"
+admission = "Bổ nhiệm Moderator toàn Vink còn hiệu lực, phiên và Origin Product. Khôi phục đúng bản đã ẩn theo version và lý do, kể cả do người khác ẩn. Tự né khi là tác giả bài hoặc nhận xét"
+fixtures = ["moderation.restore.request.json", "moderation.restore.response.json"]
+test_selector = "catalog_matches_api_router"
+disposition = "NEW"
 
 [[operation]]
 operation_id = "product.moderation.list_work_moderation_queue"
