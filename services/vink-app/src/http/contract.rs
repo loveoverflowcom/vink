@@ -2638,6 +2638,17 @@ mod tests {
                     ),
                 ),
             );
+            assert_matches(
+                "moderation.restore.response.json",
+                &ModerationDecisionResponse::new(
+                    cid(10),
+                    CommentState::restore(
+                        Review::Approved,
+                        None,
+                        ModerationVersion::new(4).unwrap(),
+                    ),
+                ),
+            );
             let request: ModerationDecisionRequest = parse("moderation.decision.request.json");
             assert_eq!(request.action, ModerationActionDto::Reject);
             assert_eq!(request.reason.as_deref(), Some(REASON));

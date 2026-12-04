@@ -256,6 +256,8 @@ và xóa khi bản công khai bị thu hồi. Cả sáu revision `PENDING`; revi
 
 ## Kiểm duyệt cộng đồng và Vink Admin
 
+OP-03 A của [#797](https://github.com/loveoverflowcom/vink/issues/797) đã có hiệu lực theo [VDR-MODERATION-COMMENT-RESTORE@r1](signoffs/moderation/VDR-MODERATION-COMMENT-RESTORE.r1.toml). Quyền khôi phục trên Vink Forum và trên Staff có hai căn cứ riêng.
+
 [#747](https://github.com/loveoverflowcom/vink/issues/747) ghi lời chốt sản phẩm ngày 02/12/2026.
 [Đặc tả V1](../domains/moderation/community-moderation-v1.md) nối Q01–Q14 và các yêu cầu bổ sung tới
 owner và nghiệm thu. [#781](https://github.com/loveoverflowcom/vink/issues/781) cập nhật tài liệu.

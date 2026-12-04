@@ -97,9 +97,9 @@ design_proposal = "Ghi chú nội bộ tách khỏi lý do gửi người viết
 id = "MOD-13"
 brief_status = "product_confirmed"
 title = "Can thiệp theo thẩm quyền"
-source_note = "ADM-03@r1. Luật “chỉ admin gỡ cả bài (kết thúc quyền đọc qua URL cũ)” bị bỏ ngày 30/11/2026 ([#690](https://github.com/loveoverflowcom/vink/issues/690)); delta ở ADM-03@r2 `PENDING`"
-statement = "**Can thiệp.** Moderator duyệt, từ chối xuất bản hoặc ghi đè AI theo bổ nhiệm còn hiệu lực, trên bản tác giả đã gửi duyệt. Moderator và admin thu hồi xuất bản bản đang công khai; URL cũ theo O-17@r2 và tác phẩm vẫn thuộc tác giả. Không lệnh kiểm duyệt nào xóa tác phẩm (PUB-08). Moderator ẩn và khôi phục **đúng bản đã duyệt**; gỡ của người viết và gỡ theo cơ chế cũ vẫn có hiệu lực; khôi phục dùng lại quy tắc hiển thị gốc và phản hồi hiện hành"
-acceptance = "Moderator hoặc admin xóa tác phẩm: không có lệnh (thay mã `not_admin` cũ). Thu hồi xuất bản qua ca trên bản không phải bản đang công khai: từ chối. Khôi phục sau khi bình luận đổi phiên bản hoặc người viết đã gỡ: từ chối"
+source_note = "OP-03 A: VDR-MODERATION-COMMENT-RESTORE@r1 (#797, 04/12/2026). ADM-03@r1. Luật “chỉ admin gỡ cả bài (kết thúc quyền đọc qua URL cũ)” bị bỏ ngày 30/11/2026 ([#690](https://github.com/loveoverflowcom/vink/issues/690)); delta ở ADM-03@r2 `PENDING`"
+statement = "**Can thiệp.** Moderator duyệt, từ chối xuất bản hoặc ghi đè AI theo bổ nhiệm còn hiệu lực, trên bản tác giả đã gửi duyệt. Moderator và admin thu hồi xuất bản bản đang công khai; URL cũ theo O-17@r2 và tác phẩm vẫn thuộc tác giả. Không lệnh kiểm duyệt nào xóa tác phẩm (PUB-08). Moderator toàn Vink còn hiệu lực trên Vink Forum hoặc Admin có ghế và phiên Staff hợp lệ được ẩn và khôi phục **đúng bản đã duyệt**, kể cả bản do Moderator khác ẩn; gỡ của người viết và gỡ theo cơ chế cũ vẫn có hiệu lực; khôi phục dùng lại quy tắc hiển thị gốc và phản hồi hiện hành"
+acceptance = "Moderator hoặc admin xóa tác phẩm: không có lệnh (thay mã `not_admin` cũ). Thu hồi xuất bản qua ca trên bản không phải bản đang công khai: từ chối. Moderator chỉ có bổ nhiệm Product không vào được Vink Admin hoặc Staff API. Tự né khi là tác giả bài hoặc người viết nhận xét. Hai lệnh khôi phục cùng version chỉ một lệnh thành công. Mỗi lần ẩn hoặc khôi phục thêm một quyết định có người thực hiện, thời điểm và lý do. Từ chối khi bản ẩn đã đổi, người viết đã gỡ hoặc bài không còn công khai"
 design_proposal = "Lý do bắt buộc với từ chối xuất bản, thu hồi xuất bản, ẩn hoặc gỡ bình luận"
 
 [[section.requirement]]

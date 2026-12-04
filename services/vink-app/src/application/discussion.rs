@@ -472,8 +472,6 @@ pub enum DiscussionError {
     Removed,
     #[error("post-review conflict: {0}")]
     PostReviewConflict(&'static str),
-    #[error("restore policy awaits a product decision")]
-    RestorePolicyPending,
     #[error("invalid input: {0}")]
     Invalid(#[from] DiscussionInput),
     #[error("storage unavailable")]

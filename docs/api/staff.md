@@ -222,12 +222,12 @@ Phiên Staff có quyền hậu kiểm, tự né, no-store. Chỉ trả phiên b�
 
 ## `POST /api/v1/staff/moderation/comments/{comment_id}/restore`
 
-Phiên Staff, Origin Staff và ghế Admin còn hiệu lực. OP-03 chờ xác nhận, yêu cầu khôi phục hợp lệ trả 403 restore_policy_pending.
+Phiên Staff, Origin Staff và ghế Admin còn hiệu lực. Khôi phục đúng bản đã ẩn theo version và lý do, kể cả do người khác ẩn. Tự né khi là tác giả bài hoặc nhận xét.
 
 - `staff.moderation.restore` · moderation · NEW · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
 - Bộ lọc test: `catalog_matches_api_router`
 - Điều kiện mount: `staff_origin`
-- Fixture: [moderation.restore.request.json](../../services/vink-app/contracts/http/v1/fixtures/moderation.restore.request.json), [error.restore_policy_pending.json](../../services/vink-app/contracts/http/v1/fixtures/error.restore_policy_pending.json)
+- Fixture: [moderation.restore.request.json](../../services/vink-app/contracts/http/v1/fixtures/moderation.restore.request.json), [moderation.restore.response.json](../../services/vink-app/contracts/http/v1/fixtures/moderation.restore.response.json)
 
 ## `GET /api/v1/staff/moderation/grants`
 

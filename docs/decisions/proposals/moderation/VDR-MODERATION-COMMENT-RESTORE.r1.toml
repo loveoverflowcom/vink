@@ -1,0 +1,28 @@
+version = 1
+id = "VDR-MODERATION-COMMENT-RESTORE"
+revision = 1
+
+[content]
+kind = "product"
+domain = "moderation"
+title = "OP-03 A · Khôi phục nhận xét đã ẩn do hậu kiểm"
+resolution = """
+Chốt **OP-03 theo phương án A**, với các điều kiện sau:
+
+- Moderator toàn Vink còn hiệu lực được phép khôi phục nhận xét bị ẩn do hậu kiểm, kể cả quyết định ẩn của Moderator khác.
+- Moderator chỉ thực hiện nghiệp vụ kiểm duyệt thông qua Vink Forum (Product), **không được cấp quyền truy cập Web Admin (Staff) chỉ vì có vai trò Moderator**.
+- Web Admin chỉ dành cho tài khoản có quyền Admin và phiên Staff hợp lệ.
+- Admin được phép thực hiện nghiệp vụ kiểm duyệt và khôi phục nhận xét trên Web Admin.
+- Không khôi phục nhận xét do chính tác giả tự gỡ.
+- Giữ nguyên nguyên tắc tự né khi có xung đột lợi ích.
+- Mọi quyết định ẩn và khôi phục phải lưu đầy đủ lịch sử, người thực hiện, thời điểm và lý do; không ghi đè lịch sử quyết định trước đó.
+"""
+rationale = "Phương án A của #797. Quyền trên Product và Staff theo từng căn cứ độc lập."
+requires = [
+    "ADM-01@r3",
+    "ADM-03@r1",
+]
+related_ids = [
+    "D2T-INV-07",
+    "MOD-13",
+]

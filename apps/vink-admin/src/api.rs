@@ -270,6 +270,10 @@ mod tests {
         let hidden: CommentDecision = decode("moderation.hide.response.json");
         assert!(!hidden.removed);
         assert_eq!(hidden.version, 3);
+        let restored: CommentDecision = decode("moderation.restore.response.json");
+        assert_eq!(restored.review, "approved");
+        assert!(!restored.removed);
+        assert_eq!(restored.version, 4);
         let work: UnpublishedWork = decode("moderation.unpublish.response.json");
         assert_eq!(work.decision_version, 3);
         let page: MemberPage = decode("staff.members.page.json");

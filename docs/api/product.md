@@ -504,11 +504,11 @@ Phiên Product có quyền hậu kiểm, tự né, no-store. Chỉ trả phiên 
 
 ## `POST /api/v1/moderation/comments/{comment_id}/restore`
 
-Bổ nhiệm Moderator toàn Vink còn hiệu lực, phiên và Origin Product. OP-03 chờ xác nhận, yêu cầu khôi phục hợp lệ trả 403 restore_policy_pending.
+Bổ nhiệm Moderator toàn Vink còn hiệu lực, phiên và Origin Product. Khôi phục đúng bản đã ẩn theo version và lý do, kể cả do người khác ẩn. Tự né khi là tác giả bài hoặc nhận xét.
 
 - `product.moderation.restore` · moderation · NEW · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
 - Bộ lọc test: `catalog_matches_api_router`
-- Fixture: [moderation.restore.request.json](../../services/vink-app/contracts/http/v1/fixtures/moderation.restore.request.json), [error.restore_policy_pending.json](../../services/vink-app/contracts/http/v1/fixtures/error.restore_policy_pending.json)
+- Fixture: [moderation.restore.request.json](../../services/vink-app/contracts/http/v1/fixtures/moderation.restore.request.json), [moderation.restore.response.json](../../services/vink-app/contracts/http/v1/fixtures/moderation.restore.response.json)
 
 ## `GET /api/v1/moderation/works/cases/{case_id}`
 

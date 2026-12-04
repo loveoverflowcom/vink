@@ -1235,12 +1235,7 @@ impl DiscussionStore for PgStore {
                         reason: ModerationReason::parse(&recorded_reason)
                             .map_err(|_| DiscussionError::Internal)?,
                     };
-                    let restored = hide::restore(comment_id, current, &record)
-                        .map_err(|e| conflict(e.as_str()))?;
-                    if !hide::restore_permitted(reviewer) {
-                        return Err(DiscussionError::RestorePolicyPending);
-                    }
-                    restored
+                    hide::restore(comment_id, current, &record).map_err(|e| conflict(e.as_str()))?
                 };
                 Ok(Transition::Changed(next))
             }

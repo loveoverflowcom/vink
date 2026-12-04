@@ -59,8 +59,11 @@ trong một giao dịch. URL Reader chuyển sang `review_withdrawn` theo O-17@r
 giữ version, digest của định dạng và nội dung, actor, căn cứ và lý do. Gỡ của tác
 giả và gỡ theo cơ chế cũ vẫn terminal. Dữ liệu lịch sử không có căn cứ ẩn mới.
 Hai surface dùng chung hạn mức kỹ thuật thử nghiệm 30 thay đổi hậu kiểm/phút/người, kể cả yêu cầu reject hoặc conclude qua route cũ.
-OP-03 của #797 đang chờ xác nhận. Yêu cầu khôi phục đúng bản nhận
-`403 restore_policy_pending` khi gate đóng. Sau lần ẩn đầu tiên, giữ lịch sử
+<!-- vdr: active VDR-MODERATION-COMMENT-RESTORE@r1 -->
+
+OP-03 A cho phép Moderator khác khôi phục đúng bản trên Product; Admin thực hiện qua phiên Staff và ghế còn hiệu lực.
+Writer kiểm tự né, version, hash, khả năng đọc tác phẩm và quyền ở commit. Mỗi quyết định thêm một dòng audit
+với actor, căn cứ, thời điểm và lý do. Khôi phục áp dụng lại quy tắc hiển thị và outbox duyệt hiện hành. Sau lần ẩn đầu tiên, giữ lịch sử
 bằng roll-forward. Trước lần đó có thể chạy down migration của #797. Dừng các
 writer App cũ trong lúc nâng/hạ schema. Binary trước #797 chỉ biết ghi reject
 cho lần thu hồi đầu tiên và không tạo căn cứ ẩn để khôi phục.

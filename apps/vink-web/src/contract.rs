@@ -1723,6 +1723,10 @@ mod tests {
         let hidden: ModerationDecision = round_trip("moderation.hide.response.json");
         assert!(!hidden.removed);
         assert_eq!(hidden.version, 3);
+        let restored: ModerationDecision = round_trip("moderation.restore.response.json");
+        assert_eq!(restored.review, "approved");
+        assert!(!restored.removed);
+        assert_eq!(restored.version, 4);
         let withdrawn: UnpublishedWork = round_trip("moderation.unpublish.response.json");
         assert_eq!(withdrawn.decision_version, 3);
     }
