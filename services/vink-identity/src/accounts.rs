@@ -420,8 +420,7 @@ impl AccountStore {
         }
     }
 
-    /// The verified address of the account behind an active session. `None` for any credential
-    /// that does not name an active session of an enabled account with a verified address.
+    /// Resolve an exact verified address for the Staff directory's admitted private RPC.
     pub(crate) async fn account_for_verified_email(
         &self,
         email: &EmailAddress,
@@ -434,6 +433,8 @@ impl AccountStore {
         )
     }
 
+    /// The verified address of the account behind an active session. `None` for any credential
+    /// that does not name an active session of an enabled account with a verified address.
     pub async fn verified_email(
         &self,
         credential: &str,

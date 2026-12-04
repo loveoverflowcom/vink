@@ -81,12 +81,10 @@ pub(crate) async fn change_appointment(
     locked_admin(&mut tx, actor).await?;
     let id = match change {
         Appointment::Appoint(expiry) => {
-            if expiry.is_some_and(|at| at <= OffsetDateTime::now_utc()) {
-                return Err(ModerationActionError::ValidationFailed("expires_at"));
-            }
             match appointments::appoint_in(&mut tx, target, reason.as_str(), expiry, Some(actor))
                 .await
                 .map_err(target_error)?
+                .ok_or(ModerationActionError::ValidationFailed("expires_at"))?
             {
                 GrantOutcome::Granted(id) => id,
                 GrantOutcome::Existing(_) => {
@@ -190,6 +188,19 @@ pub(crate) async fn change_seat(
         }
     }
     commit_recent(tx, until).await
+}
+
+pub(crate) async fn is_only_seat(
+    pool: &PgPool,
+    actor: PrincipalId,
+) -> Result<bool, ModerationActionError> {
+    let mut tx = admin_read_snapshot(pool, actor).await?;
+    let only: bool = query_scalar("SELECT count(*)=1 FROM moderation_admin_seats")
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(classify)?;
+    tx.commit().await.map_err(classify)?;
+    Ok(only)
 }
 
 pub(crate) async fn begin_last_seat_intent(

@@ -1439,7 +1439,8 @@ pub async fn create_moderation_grant(
                     ModerationActionError::ValidationFailed("unknown_principal")
                 }
                 other => other.into(),
-            })?;
+            })?
+            .ok_or(ModerationActionError::ValidationFailed("expires_in_past"))?;
     let appointments::GrantOutcome::Granted(raw) = outcome else {
         return Err(ModerationActionError::Conflict("duplicate_grant"));
     };

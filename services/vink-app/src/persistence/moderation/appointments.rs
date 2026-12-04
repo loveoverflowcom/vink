@@ -32,18 +32,21 @@ pub async fn appoint_moderator(
     expires_at: Option<OffsetDateTime>,
 ) -> Result<GrantOutcome, StoreError> {
     let mut tx = pool.begin().await.map_err(classify)?;
-    let outcome = appoint_in(&mut tx, principal, note.as_str(), expires_at, None).await?;
+    let outcome = appoint_in(&mut tx, principal, note.as_str(), expires_at, None)
+        .await?
+        .ok_or_else(|| StoreError::Integrity("appointment expiry must be in the future".into()))?;
     tx.commit().await.map_err(classify)?;
     Ok(outcome)
 }
 
+/// A term that elapsed while waiting for the principal lock is refused before insertion.
 pub(super) async fn appoint_in(
     tx: &mut sqlx::PgConnection,
     principal: PrincipalId,
     note: &str,
     expires_at: Option<OffsetDateTime>,
     admin: Option<PrincipalId>,
-) -> Result<GrantOutcome, StoreError> {
+) -> Result<Option<GrantOutcome>, StoreError> {
     let known: Option<Uuid> =
         sqlx::query_scalar("SELECT id FROM principals WHERE id = $1 FOR UPDATE")
             .bind(principal.as_uuid())
@@ -61,23 +64,21 @@ pub(super) async fn appoint_in(
     .await
     .map_err(classify)?;
     if let Some(existing) = existing {
-        return Ok(GrantOutcome::Existing(existing));
+        return Ok(Some(GrantOutcome::Existing(existing)));
     }
     let now: OffsetDateTime = sqlx::query_scalar("SELECT clock_timestamp()")
         .fetch_one(&mut *tx)
         .await
         .map_err(classify)?;
     if expires_at.is_some_and(|expiry| expiry <= now) {
-        return Err(StoreError::Integrity(
-            "appointment expiry must be in the future".into(),
-        ));
+        return Ok(None);
     }
     let id = Uuid::now_v7();
     sqlx::query("INSERT INTO moderation_grants(id, grantee_kind, grantee_id, capability, scope_kind,
         expires_at, origin, created_by) VALUES ($1, 'principal', $2, 'moderator', 'global', $3, 'admin',$4)")
         .bind(id).bind(principal.as_uuid()).bind(expires_at).bind(admin.map(|p| p.as_uuid())).execute(&mut *tx).await.map_err(classify)?;
     appointment_event(tx, id, "appointed", note, expires_at, admin).await?;
-    Ok(GrantOutcome::Granted(id))
+    Ok(Some(GrantOutcome::Granted(id)))
 }
 
 pub(super) async fn appointment_event(

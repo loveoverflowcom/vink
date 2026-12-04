@@ -237,12 +237,18 @@ mod tests {
         let group: ModerationGroup = decode("staff.moderation.group.json");
         let seats: Vec<AdminSeat> = decode("staff.admin_seats.json");
         let appointment: ModeratorAppointment = decode("staff.moderator.appointed.json");
-        assert_eq!(page.items[0].group_ids, [group.group_id.clone()]);
+        assert_eq!(
+            page.items[0].group_ids,
+            std::slice::from_ref(&group.group_id)
+        );
         assert_eq!(page.items[0].grant_ids, [appointment.grant_id]);
         assert!(page.items[0].is_moderator && !page.items[0].admin_seat);
         assert!(page.next_cursor.is_none());
         assert_eq!(groups[0].members, group.members);
-        assert_eq!(group.members, [page.items[0].principal_id.clone()]);
+        assert_eq!(
+            group.members,
+            std::slice::from_ref(&page.items[0].principal_id)
+        );
         assert_eq!(seats[0].display_name, "Quản trị thử");
     }
 

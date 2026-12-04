@@ -473,6 +473,9 @@ pub(in crate::http) async fn start_last_seat(
     let session = staff_digest(&parts)?;
     admit(&state, &parts, &STAFF_LOGIN).await?;
     let request = json(parts, body).await?;
+    if !moderation_store::staff::is_only_seat(state.vink.store().pool(), admin.principal).await? {
+        return Err(ApiError::CaseConflict("not_last_seat"));
+    }
     let challenge = start_second_factor(staff_client(&state)?, request).await?;
     let expires_at = challenge
         .expires_at

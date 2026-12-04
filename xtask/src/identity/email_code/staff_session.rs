@@ -299,6 +299,46 @@ impl Flow<'_> {
         Ok(Client { session })
     }
 
+    fn staff_appointments(
+        &self,
+        staff: &Staff,
+        admin: &str,
+        moderator: &str,
+        product: &Client,
+    ) -> Result<(), String> {
+        let cookie = staff.cookie();
+        let headers = [("Cookie", cookie.as_str())];
+        let change = |method, target, body, status, expected| {
+            let path = format!("/api/v1/staff/members/{target}/moderator");
+            self.staff_call(method, &path, &headers, Some(body))?
+                .expect("Staff appointment lifecycle", status, expected)
+        };
+        let why = r#"{"reason":"Bổ nhiệm trên scratch"}"#;
+        let term = r#"{"reason":"Bổ nhiệm có hạn","expires_at":"2099-01-01T00:00:00Z"}"#;
+        let read = |active: bool| {
+            let session =
+                self.call("GET", "/api/v1/auth/session", Some(&product.cookie()), None)?;
+            session.expect("Moderator Product session", 200, "active")?;
+            if session.json()["account"].get("moderation")
+                != active
+                    .then(|| serde_json::json!({"works":true,"comments":true}))
+                    .as_ref()
+            {
+                return Err("Product session did not reflect Staff appointment".to_owned());
+            }
+            Ok(())
+        };
+        change("DELETE", moderator, why, 204, "")?;
+        read(false)?;
+        change("POST", moderator, term, 201, "grant_id")?;
+        change("POST", admin, why, 201, "grant_id")?;
+        read(true)?;
+        change("PATCH", moderator, why, 200, "grant_id")?;
+        change("DELETE", admin, why, 204, "")?;
+        read(true)?;
+        Ok(())
+    }
+
     /// The operator receives the dedicated code in the isolated local outbox. The HTTP
     /// challenge exposes neither its Identity handle nor a general-purpose session.
     fn revoke_last_seat(&mut self, staff: &Staff, admin: &str) -> Result<(), String> {
@@ -595,6 +635,7 @@ impl Flow<'_> {
             "moderator_appointment_required",
         )?;
         let staff = fresh;
+        self.staff_appointments(&staff, &admin, &moderator, &moderator_session)?;
         self.call(
             "GET",
             "/api/v1/moderation/automation",

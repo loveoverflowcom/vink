@@ -995,6 +995,12 @@ mod tests {
 
     #[test]
     fn email_code_fixtures_decode_into_the_app_representation() {
+        let matched: Option<WireSubject> =
+            serde_json::from_slice(&fixture("staff.member.subject.json")).unwrap();
+        let subject = matched.unwrap();
+        assert_eq!(subject.authority, "vink-identity");
+        assert_eq!(subject.id, "11111111-1111-4111-8111-111111111111");
+
         let challenge: WireChallenge =
             serde_json::from_slice(&fixture("challenge.issued.json")).unwrap();
         assert!(challenge.challenge.starts_with("vink_c1."));
