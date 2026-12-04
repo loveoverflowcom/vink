@@ -846,6 +846,22 @@ impl Publication {
         &self,
         review: ReviewedRevision,
     ) -> Result<ReviewTransition, PublicationError> {
+        self.record_review_with_promotion(review, true)
+    }
+
+    pub(crate) fn record_correction(
+        &self,
+        review: ReviewedRevision,
+    ) -> Result<ReviewTransition, PublicationError> {
+        let may_promote = self.0.pointer.is_none_or(|p| p.revision == review.revision);
+        self.record_review_with_promotion(review, may_promote)
+    }
+
+    fn record_review_with_promotion(
+        &self,
+        review: ReviewedRevision,
+        may_promote: bool,
+    ) -> Result<ReviewTransition, PublicationError> {
         self.active()?;
         if review.work != self.0.work {
             return Err(PublicationError::WrongWork);
@@ -890,7 +906,7 @@ impl Publication {
         }
         // Only this decision's revision may be promoted; an unrelated callback cannot retry a
         // different revision's publication as an accidental side effect.
-        if next.0.intent.is_some_and(|i| i.revision == review.revision) {
+        if may_promote && next.0.intent.is_some_and(|i| i.revision == review.revision) {
             next.promote(&mut effects);
         }
         Ok(ReviewTransition { next, effects })

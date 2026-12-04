@@ -99,7 +99,8 @@ fn recently_authenticated(authenticated_at: OffsetDateTime, now: OffsetDateTime)
 }
 
 /// Staff operations that need a recent sign-in (#747 Q14, owner decision 02/12/2026): changes to
-/// moderation grants and groups, resuming automated moderation and concluding an appeal. Pausing
+/// moderation grants and groups, resuming automated moderation, concluding an appeal and
+/// proactively correcting a decision. Pausing
 /// automation (MOD-14 emergency stop), claim/release/takeover and ordinary review do not. Seat
 /// changes require the same five-minute window. The last removal also consumes its dedicated proof.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -109,6 +110,7 @@ pub enum SensitiveOperation {
     GroupChange,
     AutomationResume,
     AppealConclusion,
+    ProactiveCorrection,
 }
 
 impl SensitiveOperation {
@@ -119,6 +121,7 @@ impl SensitiveOperation {
             Self::GroupChange => "group_change",
             Self::AutomationResume => "automation_resume",
             Self::AppealConclusion => "appeal_conclusion",
+            Self::ProactiveCorrection => "proactive_correction",
         }
     }
 }

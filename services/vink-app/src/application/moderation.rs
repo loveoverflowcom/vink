@@ -174,6 +174,15 @@ pub struct UnpublishWork {
     pub reason: crate::domain::moderation::DecisionReason,
 }
 
+/// Correct an exact, settled work decision under a recently authenticated Staff Admin.
+pub(crate) struct WorkCorrection {
+    pub work: WorkId,
+    pub revision: RevisionId,
+    pub expected: crate::domain::moderation::DecisionVersion,
+    pub verdict: crate::domain::moderation::AdminVerdict,
+    pub reason: crate::domain::moderation::DecisionReason,
+}
+
 /// Minimal context for CAS on content already in a reader's viewport.
 pub enum PostReviewTarget {
     Work(WorkId),

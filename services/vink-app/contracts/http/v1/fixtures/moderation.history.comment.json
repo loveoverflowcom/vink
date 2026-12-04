@@ -1,0 +1,52 @@
+{
+  "work_id": "0192f400-0000-7000-8000-000000000010",
+  "comment_id": "0192f400-0000-7000-8000-000000000033",
+  "events": [
+    {
+      "revision_id": null,
+      "decision_version": null,
+      "case_id": null,
+      "case_version": null,
+      "moderation_version": 1,
+      "action": "admit",
+      "outcome": "pending",
+      "source_kind": "system",
+      "provenance_kind": "admission",
+      "actor_id": null,
+      "grant_id": null,
+      "policy": "premoderation.v1",
+      "evaluation_id": null,
+      "evaluator_model": null,
+      "appeal_id": null,
+      "reason_code": "policy_premoderation",
+      "reason": null,
+      "author_message": null,
+      "publicly_withdrawn": false,
+      "missing_legacy_evidence": false,
+      "occurred_at": "2026-11-12T00:00:00Z"
+    },
+    {
+      "revision_id": null,
+      "decision_version": null,
+      "case_id": null,
+      "case_version": null,
+      "moderation_version": 2,
+      "action": "reject",
+      "outcome": "rejected",
+      "source_kind": "human",
+      "provenance_kind": "admin",
+      "actor_id": "0192f400-0000-7000-8000-000000000022",
+      "grant_id": null,
+      "policy": null,
+      "evaluation_id": null,
+      "evaluator_model": null,
+      "appeal_id": null,
+      "reason_code": null,
+      "reason": "Đã đối chiếu đúng bản gửi.",
+      "author_message": "Đã đối chiếu đúng bản gửi.",
+      "publicly_withdrawn": false,
+      "missing_legacy_evidence": false,
+      "occurred_at": "2026-11-12T00:00:00Z"
+    }
+  ]
+}

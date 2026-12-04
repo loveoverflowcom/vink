@@ -185,6 +185,10 @@ pub(crate) struct DecisionSource<'a> {
     pub appeal: Option<AppealId>,
     pub evaluation: Option<EvaluationId>,
     pub case: Option<CaseId>,
+    pub correction: bool,
+    pub historical_correction: bool,
+    pub publicly_withdrawn: bool,
+    pub evaluator_kind: Option<&'static str>,
 }
 
 /// Write the revision's decision exactly as the core holds it (version, policy, provenance and
@@ -282,6 +286,28 @@ pub(crate) async fn write_decision(
         Some(DecisionProvenance::LegacyBootstrap) => kind = Some("legacy_bootstrap"),
     }
 
+    // Legacy approvals may only have a current row. Preserve the exact recorded predecessor
+    // before any writer replaces it. A missing evaluator or case stays missing.
+    query(
+        "INSERT INTO work_revision_decision_history
+            (id, work_id, revision_id, decision_version, moderation, policy_version,
+             provenance_kind, policy_reason_code, needs_admin_cause, actor_id,
+             moderator_grant_id, reason, created_at, legacy_evidence)
+         SELECT $4, work_id, revision_id, decision_version, moderation, policy_version,
+                provenance_kind, policy_reason_code, needs_admin_cause, admin_actor,
+                moderator_grant_id, admin_reason, updated_at, true
+           FROM work_revision_moderation
+          WHERE work_id = $1 AND revision_id = $2 AND decision_version < $3
+         ON CONFLICT (work_id, revision_id, decision_version) DO NOTHING",
+    )
+    .bind(publication.work.as_uuid())
+    .bind(revision.as_uuid())
+    .bind(decision.version.get())
+    .bind(Uuid::now_v7())
+    .execute(&mut *conn)
+    .await
+    .map_err(classify)?;
+
     query(
         "INSERT INTO work_revision_moderation (
              work_id, revision_id, decision_version, moderation, policy_version,
@@ -324,9 +350,11 @@ pub(crate) async fn write_decision(
         "INSERT INTO work_revision_decision_history (
              id, work_id, revision_id, decision_version, moderation, policy_version,
              provenance_kind, policy_reason_code, needs_admin_cause, actor_id,
-             moderator_grant_id, reason, evaluation_id, case_id, appeal_id, evaluator_message, created_at
+             moderator_grant_id, reason, evaluation_id, case_id, appeal_id, evaluator_message,
+             is_correction, publicly_withdrawn, evaluator_kind, created_at
          )
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, now())
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16,
+                 $17, $18, $19, now())
          ON CONFLICT (work_id, revision_id, decision_version) DO NOTHING",
     )
     .bind(Uuid::now_v7())
@@ -345,16 +373,23 @@ pub(crate) async fn write_decision(
     .bind(source.case.map(|c| c.as_uuid()))
     .bind(source.appeal.map(|a| a.as_uuid()))
     .bind(source.evaluator_message.map(|message| message.as_str()))
+    .bind(source.correction)
+    .bind(source.publicly_withdrawn)
+    .bind(source.evaluator_kind)
     .execute(&mut *conn)
     .await
     .map_err(classify)?;
     if inserted.rows_affected() == 0 {
-        if source.appeal.is_some() {
+        if source.appeal.is_some() || source.correction {
             return Err(integrity(
-                "appeal conclusion must create a new decision",
+                "appeal conclusion or correction must create a new decision",
                 revision,
             ));
         }
+        return Ok(());
+    }
+    // A correction to an older revision while another is public stays in the review record.
+    if source.historical_correction {
         return Ok(());
     }
     // Every decision path (evaluation, human case, appeal, author resubmission) passes here, so

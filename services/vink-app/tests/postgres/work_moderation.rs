@@ -2986,3 +2986,192 @@ async fn inconclusive_evaluations_emit_neither_message_nor_decision_notice(pool:
         generation = json(&body)["generation"].as_i64().unwrap();
     }
 }
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn work_moderation_history_and_proactive_correction_preserve_newer_pointer(pool: PgPool) {
+    let app = app(&pool).await;
+    let work = dev_seed::SAMPLE_WORK;
+    let author = dev_seed::SAMPLE_AUTHOR;
+    let admin = dev_seed::OTHER_PRINCIPAL;
+    seat_admin(&pool, admin).await;
+    vink_app::persistence::notification::set_activation(&pool, true, "#798 test")
+        .await
+        .unwrap();
+    let history_path = format!("/api/v1/staff/moderation/history/works/{work}");
+    let r1 = dev_seed::SAMPLE_REVISION;
+    let r2 = reject_for_appeal(&pool, &app).await;
+    let filed = file_appeal(&app, &r2).await;
+    let appeal_id = filed["appeal"]["id"].as_str().unwrap();
+    let (status, _, body) = call(
+        &app, "PUT", &format!("/api/v1/drafts/{work}"), Some(author), Some(ORIGIN),
+        Some(json!({"expected_version":1,"title":"Bản công khai ba","document":{"format":"default","source":"Thân bài ba cần bảo vệ."}})),
+    ).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let r3 = snapshot(&app, work, "history-snapshot-three", 2).await;
+    let generation = request_public(&app, work, &r3, 3, "history-submit-three").await;
+    set_scenario(&pool, work, "approve").await;
+    assert!(
+        EvaluationWorker::run_once(&pool, "history-worker")
+            .await
+            .unwrap()
+    );
+
+    let (status, _, body) = call(
+        &app, "PUT", &format!("/api/v1/drafts/{work}"), Some(author), Some(ORIGIN),
+        Some(json!({"expected_version":2,"title":"Đang viết riêng","document":{"format":"default","source":"Nháp riêng không được xuất ra."}})),
+    ).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let private = snapshot(&app, work, "history-private-snapshot", 3).await;
+    for (actor, expected) in [
+        (None, StatusCode::UNAUTHORIZED),
+        (Some(author), StatusCode::FORBIDDEN),
+    ] {
+        let (status, cache, _) = call(&app, "GET", &history_path, actor, None, None).await;
+        assert_eq!((status, cache.as_deref()), (expected, Some("no-store")));
+    }
+    let (status, _, _) = call(
+        &app,
+        "GET",
+        &history_path.replace("/staff", ""),
+        Some(admin),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let correction = |revision: &str| {
+        format!("/api/v1/staff/moderation/works/{work}/revisions/{revision}/corrections")
+    };
+    let payload = json!({"expected_decision_version":2,"verdict":"rejected","reason":"Quyết định cũ cần sửa."});
+    let stale_auth = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri(correction(&r1.to_string()))
+                .header(
+                    header::COOKIE,
+                    format!("{STAFF_SESSION_COOKIE}=stale-staff-{admin}"),
+                )
+                .header(header::ORIGIN, STAFF_ORIGIN)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(payload.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(stale_auth.status(), StatusCode::FORBIDDEN);
+    let bytes = stale_auth.into_body().collect().await.unwrap().to_bytes();
+    assert_eq!(
+        serde_json::from_slice::<Value>(&bytes).unwrap()["error"]["code"],
+        "reauthentication_required"
+    );
+    let (status, body) = post(
+        &app,
+        &correction(&r2),
+        admin,
+        json!({"expected_decision_version":2,"verdict":"approved","reason":"Đã đọc lại."}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(json(&body)["error"]["code"], "appeal_open");
+    let (status, _) = post(&app, &correction(&private), admin, payload.clone()).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _) = post(
+        &app,
+        &correction(&r1.to_string()),
+        admin,
+        json!({"expected_decision_version":2,"verdict":"rejected","reason":" "}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    let r1_path = correction(&r1.to_string());
+    let (left, right) = tokio::join!(
+        post(&app, &r1_path, admin, payload.clone()),
+        post(&app, &r1_path, admin, payload)
+    );
+    let (accepted, conflict) = if left.0 == StatusCode::OK {
+        (left, right)
+    } else {
+        (right, left)
+    };
+    assert_eq!(accepted.0, StatusCode::OK, "{}", accepted.1);
+    assert_eq!(conflict.0, StatusCode::CONFLICT, "{}", conflict.1);
+    assert_eq!(json(&conflict.1)["error"]["code"], "stale_decision");
+    let notices: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM notification_events WHERE event_type='work.moderation.decided'
+         AND envelope::jsonb->'target'->>'revision_id' = $1",
+    )
+    .bind(r1.to_string())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        notices, 0,
+        "correction of the old revision is recorded without a notice"
+    );
+    let result = json(&accepted.1);
+    assert_eq!(
+        result,
+        json!({"work_id":work,"revision_id":r1,"decision_version":3,"outcome":"rejected"})
+    );
+    let (status, _, body) = call(&app, "GET", &public_read_path(work), None, None, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(json(&body)["revision_id"], r3);
+
+    let (status, cache, body) = call(&app, "GET", &history_path, Some(admin), None, None).await;
+    assert_eq!(
+        (status, cache.as_deref()),
+        (StatusCode::OK, Some("no-store")),
+        "{body}"
+    );
+    let wire = json(&body);
+    let events = wire["events"].as_array().unwrap();
+    let r1_events: Vec<_> = events
+        .iter()
+        .filter(|e| e["revision_id"] == r1.to_string())
+        .collect();
+    assert_eq!(r1_events.len(), 2);
+    assert_eq!(r1_events[0]["action"], "approve");
+    assert_eq!(r1_events[0]["missing_legacy_evidence"], true);
+    assert_eq!(r1_events[0]["actor_id"], Value::Null);
+    assert_eq!(r1_events[1]["action"], "correction");
+    assert_eq!(r1_events[1]["source_kind"], "human");
+    assert_eq!(r1_events[1]["actor_id"], admin.to_string());
+    assert_eq!(r1_events[1]["publicly_withdrawn"], false);
+    assert!(events.iter().any(|e| e["revision_id"] == r3
+        && e["source_kind"] == "ai_mock"
+        && e["author_message"].is_string()));
+    assert!(
+        events
+            .iter()
+            .any(|e| e["action"] == "appeal_filed" && e["appeal_id"] == appeal_id)
+    );
+    assert!(
+        !body.contains(&private) && !body.contains("Nháp riêng") && !body.contains("Thân bài ba")
+    );
+
+    let (status, body) = post(
+        &app,
+        &format!("/api/v1/works/{work}/delete"),
+        author,
+        json!({"command_key":"delete-after-history","expected_generation":generation}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, _, body) = call(&app, "GET", &history_path, Some(admin), None, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let wire = json(&body);
+    assert!(
+        wire["events"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|e| e["reason"].is_null() && e["author_message"].is_null())
+    );
+    assert!(!body.contains("Thân bài ba") && !body.contains("Đang viết riêng"));
+    let (status, _) = post(&app, &r1_path, admin, json!({"expected_decision_version":3,"verdict":"approved","reason":"Không khôi phục nội dung đã xóa."})).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}

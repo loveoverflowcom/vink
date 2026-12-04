@@ -153,18 +153,11 @@ Trạng thái nằm trong `moderation_automation_state`, thắng cấu hình và
 worker không ghi bảng này. Khi dừng, job đang chờ chuyển cho người. Bật lại chỉ áp cho lần gửi mới.
 Job đã `rerouted` và ca đã nhận không quay lại mock.
 
-**Provenance.** `provenance_kind = 'ai_approved'` là nhãn vai trò actor evaluator. Nhãn này không
-chứng minh có AI. Truy nguồn theo `work_revision_decision_history.evaluation_id` → `work_evaluation_jobs.id`.
-`scenario` khác `NULL` nghĩa là verdict đến từ mock kịch bản: kịch bản được gắn trong commit claim,
-trước khi áp. Chọn `CHOICE-02 A` (dùng liên kết hiện có, không migration). Job và lịch sử cùng xóa
-theo tác phẩm. PR nối provider thật phải thêm provenance riêng và không dùng `scenario` làm dấu.
-
-```sql
-SELECT h.work_id, h.revision_id, h.decision_version, h.provenance_kind, j.id AS job, j.scenario
-  FROM work_revision_decision_history h
-  JOIN work_evaluation_jobs j ON j.id = h.evaluation_id
- WHERE h.provenance_kind LIKE 'ai_%';
-```
+**Provenance.** Từ [#798](https://github.com/loveoverflowcom/vink/issues/798), quyết định của worker
+mock ghi rõ `evaluator_kind = 'ai_mock'` trên dòng lịch sử cùng `evaluation_id`. Lịch sử cũ truy
+được mock nếu job đã áp kết quả và còn kịch bản mock gắn đúng quyết định. Khi thiếu bằng chứng,
+API Staff trả `source_kind: null` cùng `missing_legacy_evidence: true`. `ai_real` chỉ có nghĩa
+khi dấu nguồn được ghi rõ. Worker hiện hỗ trợ mock và điều phối sang người duyệt theo MOD-06.
 
 Log khởi động ghi `evaluation`, `evaluator` (`scripted_mock` hoặc `manual`), `evaluation_mock` và
 `ai_moderation=not_implemented`. Mỗi job ghi `evaluator`, `scripted_verdict`, `scenario` và outcome;
@@ -228,8 +221,8 @@ ràng buộc duy nhất `(work_id, revision_id, decision_version)`; lịch sử 
   `POST /api/v1/works/{work}/revisions/{revision}/appeals`, kèm `expected_decision_version`.
   Gửi lặp hoặc đồng thời trả cùng hồ sơ. Quyết định admin là cuối cùng.
 - Tác giả đọc lịch sử bằng `GET /api/v1/works/{work}/appeals`. Admin đọc hàng chờ, snapshot đã gửi
-  và kết luận bằng `GET /api/v1/moderation/appeals`, `GET .../{id}`, `POST .../{id}/conclude`.
-  Mọi response là `no-store`; snapshot không vào HTML SSR. Admin tự né tác phẩm của mình.
+  và kết luận qua `/api/v1/staff/moderation/appeals` với `GET`, `GET .../page`,
+  `GET .../{id}` và `POST .../{id}/conclude`. Mọi response là `no-store`; snapshot không vào HTML SSR. Admin tự né tác phẩm của mình.
 - Adapter gọi `AppealBook` và `apply_appeal_conclusion`, khóa tác phẩm cùng thứ tự ở mục 2,
   fence standing/ghế admin/phiên bản quyết định trong commit. `uphold`/`reverse` tạo quyết định
   admin mới và lịch sử; chỉ khôi phục bản công khai khi ý định hiện hành vẫn trỏ đúng revision.
@@ -252,6 +245,28 @@ ràng buộc duy nhất `(work_id, revision_id, decision_version)`; lịch sử 
 | Chuyển riêng tư hoặc xóa | Tự đóng hồ sơ mở; không có thao tác hủy riêng | — |
 | Callback trễ, lặp kết luận, no-op, stale/final | Fence giữ lịch sử và pointer; đích lịch sử chỉ đọc | — |
 | Reaffirmation cùng kết quả ngoài appeal | Lịch sử theo đường ghi hiện hành | — |
+
+### 6.1. Lịch sử Staff và sửa sai chủ động (#798)
+
+- `GET /api/v1/staff/moderation/history/works/{work_id}` sắp lịch sử theo thứ tự tạo revision
+  rồi phiên bản quyết định. Khi có ca đã kết luận, sự kiện kèm ID và phiên bản ca. Phản đối hiển thị
+  lần nộp ở phiên bản gốc và lần kết luận ở phiên bản mới. Hồ sơ tự đóng giữ mã lý do.
+- `GET /api/v1/staff/moderation/history/comments/{comment_id}` sắp theo `moderation_version`.
+  Các sự kiện dùng dữ liệu admission, quyết định append-only và lần giữ lại để duyệt có biên nhận.
+  Hai route chỉ dành cho Staff Admin và phục vụ `no-store`. `actor_id` và `grant_id` lấy từ
+  bằng chứng lúc ghi. Các dòng cũ thiếu nguồn hoặc căn cứ gắn cờ `missing_legacy_evidence`.
+- Phép chiếu lịch sử đọc định danh và metadata, có thể kèm mã lý do, lý do và lời nhắn đã ghi.
+  Tác phẩm riêng tư, tác phẩm bị xóa và nhận xét do tác giả gỡ chỉ trả metadata và mã có cấu trúc.
+  Bản nháp chưa gửi duyệt không có sự kiện kiểm duyệt. Cả hai phép chiếu bỏ tiêu đề và văn bản gốc.
+- `POST /api/v1/staff/moderation/works/{work_id}/revisions/{revision_id}/corrections` nhận
+  `expected_decision_version`, `verdict` (`approved` hoặc `rejected`) và `reason`. Route dành
+  cho Admin đã xác thực hai yếu tố trong 5 phút. Giao dịch kiểm lại ghế, standing, tự né, quyết
+  định đã kết luận và phiên bản của đúng revision. Hồ sơ phản đối mở trả `409 appeal_open`.
+  Khi còn con trỏ công khai trên revision khác, quyết định sửa sai chỉ cập nhật hồ sơ của bản đích
+  và không phát thông báo. Dòng quyết định mới, con trỏ và thông báo nếu có cùng chốt trong PostgreSQL.
+- Decoder Vink Admin dùng fixtures App cho bốn route phản đối và các route lịch sử, sửa sai.
+  Chỗ sử dụng UI thuộc lát sau. Quyền phân loại phản đối của Product Moderator vẫn theo OP-02
+  đang mở. Các proposal `ADM-04@r3` và `O-15@r3` vẫn ở `PENDING` trong registry.
 
 ## 7. Web kiểm duyệt
 

@@ -68,6 +68,9 @@ Tất cả phản hồi trong bảng dùng `no-store`. Lỗi xác thực/capabil
 | DELETE | `/moderation/groups/{group_id}/members/{principal_id}` | Staff Admin | `204`, `404`, `409`. Cùng khóa và revalidate claim của thành viên. |
 | GET | `/moderation/automation` | Staff Admin. E2E publication/review/collections | `200` mode/version cùng snapshot ghế. |
 | POST | `/moderation/automation/mode` | Staff Admin. E2E publication/review/collections | `200`, `409`, `422`. Khóa ghế và mode, version, reroute và audit cùng commit. |
+| GET | `/moderation/history/works/{work_id}` | Staff Admin | Lịch sử quyết định theo revision/version. `404` nếu thiếu lịch sử kiểm duyệt. |
+| GET | `/moderation/history/comments/{comment_id}` | Staff Admin | Lịch sử admission và quyết định theo version, áp dụng che lý do khi tác giả đã gỡ. |
+| POST | `/moderation/works/{work_id}/revisions/{revision_id}/corrections` | Staff Admin, xác thực lại trong 5 phút | Lý do và CAS quyết định bắt buộc. Tự né và kiểm hồ sơ phản đối đang mở. Sửa bản cũ giữ con trỏ công khai trên revision khác. |
 | GET | `/moderation/appeals` | Staff Admin. E2E review | `200` array hồ sơ mở, tự né và phân trang Link cùng bề mặt. |
 | GET | `/moderation/appeals/page` | Staff Admin. API trực tiếp | `200` page + cursor + authority key, `422`. Snapshot ghế và hàng chờ. |
 | GET | `/moderation/appeals/{id}` | Staff Admin. E2E evaluator-message | Chỉ snapshot gắn hồ sơ mở còn quyền đọc, `200`, `403`, `404`. |

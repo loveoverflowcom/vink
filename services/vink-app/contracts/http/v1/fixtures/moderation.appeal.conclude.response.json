@@ -1,0 +1,12 @@
+{
+  "id": "0192f400-0000-7000-8000-000000000099",
+  "work_id": "0192f400-0000-7000-8000-000000000010",
+  "revision_id": "0192f400-0000-7000-8000-000000000011",
+  "decision_version": 2,
+  "state": "reversed",
+  "notice": "not_sent",
+  "resolution_reason": "Đã đối chiếu đúng bản gửi.",
+  "created_at": "2026-11-12T00:00:00Z",
+  "author_reason": "Xin đọc lại đoạn đã gửi.",
+  "resulting_decision_version": 3
+}

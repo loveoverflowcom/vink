@@ -733,9 +733,9 @@ surface = "staff"
 method = "GET"
 path = "/api/v1/staff/moderation/appeals"
 admission = "Phiên Staff và ghế Admin hiện hành"
-fixtures = ["error.staff_ineligible.json"]
+fixtures = ["moderation.appeals.queue.json", "error.staff_ineligible.json"]
 test_selector = "moderation_queue_admin_appeal_paging_recusal_and_seat_revocation"
-disposition = "KEEP"
+disposition = "REPAIR"
 mount = "staff_origin"
 
 [[operation]]
@@ -748,7 +748,7 @@ path = "/api/v1/staff/moderation/appeals/page"
 admission = "Phiên Staff và ghế Admin hiện hành"
 fixtures = ["moderation.appeals.page.json"]
 test_selector = "moderation_queue_admin_appeal_paging_recusal_and_seat_revocation"
-disposition = "KEEP"
+disposition = "REPAIR"
 mount = "staff_origin"
 
 [[operation]]
@@ -759,9 +759,9 @@ surface = "staff"
 method = "GET"
 path = "/api/v1/staff/moderation/appeals/{id}"
 admission = "Phiên Staff và ghế Admin hiện hành"
-fixtures = ["error.staff_ineligible.json"]
+fixtures = ["moderation.appeal.detail.json", "error.staff_ineligible.json"]
 test_selector = "moderation_queue_admin_appeal_paging_recusal_and_seat_revocation"
-disposition = "KEEP"
+disposition = "REPAIR"
 mount = "staff_origin"
 
 [[operation]]
@@ -772,9 +772,48 @@ surface = "staff"
 method = "POST"
 path = "/api/v1/staff/moderation/appeals/{id}/conclude"
 admission = "Phiên Staff và ghế Admin hiện hành, xác thực lại trong 5 phút"
-fixtures = ["error.reauthentication_required.json"]
-test_selector = "sensitive_staff_operations_need_a_recent_sign_in"
-disposition = "KEEP"
+fixtures = ["moderation.appeal.conclude.request.json", "moderation.appeal.conclude.response.json", "error.reauthentication_required.json"]
+test_selector = "work_appeal_deduplicates_and_only_admin_concludes_with_history"
+disposition = "REPAIR"
+mount = "staff_origin"
+
+[[operation]]
+operation_id = "staff.moderation.work_history"
+domain = "moderation"
+owner = "services/vink-app/src/http/moderation_history.rs"
+surface = "staff"
+method = "GET"
+path = "/api/v1/staff/moderation/history/works/{work_id}"
+admission = "Phiên Staff và ghế Admin hiện hành. Lịch sử theo revision và phiên bản quyết định. Che lời nhắn và lý do tự do khi tác phẩm riêng tư hoặc đã xóa."
+fixtures = ["moderation.history.work.json", "error.staff_ineligible.json", "error.not_found.json"]
+test_selector = "work_moderation_history_and_proactive_correction_preserve_newer_pointer"
+disposition = "NEW"
+mount = "staff_origin"
+
+[[operation]]
+operation_id = "staff.moderation.comment_history"
+domain = "moderation"
+owner = "services/vink-app/src/http/moderation_history.rs"
+surface = "staff"
+method = "GET"
+path = "/api/v1/staff/moderation/history/comments/{comment_id}"
+admission = "Phiên Staff và ghế Admin hiện hành. Lịch sử theo moderation_version. Che lý do tự do khi tác giả gỡ nhận xét hoặc tác phẩm riêng tư, đã xóa."
+fixtures = ["moderation.history.comment.json", "error.staff_ineligible.json"]
+test_selector = "post_moderation_history_keeps_the_actor_after_handle_change_and_grant_revocation"
+disposition = "NEW"
+mount = "staff_origin"
+
+[[operation]]
+operation_id = "staff.moderation.correct_work"
+domain = "moderation"
+owner = "services/vink-app/src/http/moderation_history.rs"
+surface = "staff"
+method = "POST"
+path = "/api/v1/staff/moderation/works/{work_id}/revisions/{revision_id}/corrections"
+admission = "Phiên Staff và ghế Admin hiện hành, xác thực lại trong 5 phút, tự né, lý do bắt buộc và CAS phiên bản quyết định. Hồ sơ phản đối đang mở đi qua luồng kết luận phản đối."
+fixtures = ["moderation.correction.request.json", "moderation.correction.response.json", "error.reauthentication_required.json"]
+test_selector = "work_moderation_history_and_proactive_correction_preserve_newer_pointer"
+disposition = "NEW"
 mount = "staff_origin"
 
 [[operation]]

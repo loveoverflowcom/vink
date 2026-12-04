@@ -5,6 +5,7 @@
 //! acting principal before it reads the directory, and writes its audit in the same commit.
 
 pub mod appointments;
+pub(crate) mod history;
 pub(crate) mod staff;
 
 use sqlx::{
@@ -1368,9 +1369,7 @@ async fn conclude_in(
         decision: dec_facts.version,
     };
 
-    let appeal_open: bool = query_scalar("SELECT EXISTS (SELECT 1 FROM work_appeals WHERE work_id = $1 AND revision_id = $2 AND decision_version = $3 AND state = 'open')")
-        .bind(work_id.as_uuid()).bind(rev_id.as_uuid()).bind(dec_facts.version.get()).fetch_one(&mut *tx).await.map_err(classify)?;
-    if appeal_open {
+    if super::appeals::has_open(&mut tx, work_id, rev_id, dec_facts.version).await? {
         return Err(ModerationActionError::Conflict("appeal_open"));
     }
     let now = now.max(OffsetDateTime::now_utc());
@@ -1422,10 +1421,10 @@ async fn conclude_in(
         next_mod,
         rev_id,
         DecisionSource {
-            evaluator_message: None,
-            appeal: None,
-            evaluation: None,
             case: Some(case_id),
+            publicly_withdrawn: admin_trans.effects.pointer
+                == crate::domain::publication::PointerEffect::Clear,
+            ..Default::default()
         },
     )
     .await?;

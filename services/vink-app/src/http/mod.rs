@@ -17,6 +17,7 @@ mod follow;
 mod handle;
 mod health;
 mod moderation;
+mod moderation_history;
 mod moderation_queue;
 pub mod notifications;
 mod profile;
@@ -363,6 +364,7 @@ fn routes(state: &AppState) -> Router<AppState> {
         let staff_business = moderation::staff_routes()
             .merge(staff_members::routes())
             .merge(appeals::staff_routes())
+            .merge(moderation_history::staff_routes())
             .merge(collections::staff_routes())
             .route_layer(
                 axum::middleware::from_extractor_with_state::<StaffAdmin, _>(state.clone()),

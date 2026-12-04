@@ -2305,3 +2305,116 @@ async fn post_moderation_restore_refuses_expired_authority_after_lock_wait(pool:
     assert_eq!(post_review_history(&pool, id).await, original);
     assert_eq!(review_of(&pool, id).await, ("rejected".into(), 3));
 }
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn post_moderation_history_keeps_the_actor_after_handle_change_and_grant_revocation(
+    pool: PgPool,
+) {
+    let app = app(&pool).await;
+    let vink = seeded(&pool).await;
+    let owner = dev_seed::SAMPLE_AUTHOR;
+    let reviewer = super::super::handle::create(&pool, "moderation-history", "Kiểm duyệt lịch sử")
+        .await
+        .as_uuid();
+    let admin = Uuid::now_v7();
+    insert_principal(&pool, admin, "Quản trị lịch sử").await;
+    grant_admin(&pool, admin).await;
+    let grant = appoint(&pool, reviewer).await;
+    let comment = post(
+        &vink,
+        principal(owner),
+        None,
+        "Thân nhận xét riêng sau khi gỡ",
+    )
+    .await;
+    let history = format!("/api/v1/staff/moderation/history/comments/{comment}");
+    let (status, _, _) = call(&app, "GET", &history, Some(reviewer), None, None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, _, _) = call(
+        &app,
+        "GET",
+        &history.replace("/staff", ""),
+        Some(reviewer),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let (status, body) = decide_http(&app, community(reviewer), comment, 1, "approve", None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, body) = post_moderation(
+        &app,
+        community(reviewer),
+        &format!("comments/{comment}/hide"),
+        json!({"expected_version":2,"reason":"Ẩn để đối chiếu."}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, body) = post_moderation(
+        &app,
+        staff(admin),
+        &format!("comments/{comment}/restore"),
+        json!({"expected_version":3,"reason":"Đã đối chiếu."}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    let (status, _, body) = call(&app, "GET", &history, Some(admin), None, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let before = json(&body);
+    let events = before["events"].as_array().unwrap();
+    let actions: Vec<_> = events
+        .iter()
+        .map(|e| {
+            (
+                e["moderation_version"].as_i64().unwrap(),
+                e["action"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        actions,
+        [(1, "admit"), (2, "approve"), (3, "hide"), (4, "restore")]
+    );
+    assert_eq!(events[2]["actor_id"], reviewer.to_string());
+    assert_eq!(events[2]["grant_id"], grant.to_string());
+    assert_eq!(events[2]["author_message"], "Ẩn để đối chiếu.");
+    assert_eq!(events[3]["actor_id"], admin.to_string());
+    assert!(!body.contains("Thân nhận xét"));
+
+    for (intent, handle) in [("setup", "reviewer-cu"), ("rename", "reviewer-moi")] {
+        let own = PgStore::new(pool.clone())
+            .own_handle(principal(reviewer))
+            .await
+            .unwrap();
+        let (status, _, body) = call(
+            &app, "POST", "/api/v1/me/handle", Some(reviewer), Some(ORIGIN),
+            Some(json!({"principal_id":reviewer,"command_id":Uuid::now_v7(),"expected_version":own.version,"intent":intent,"handle":handle})),
+        ).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(json(&body)["handle"], handle);
+    }
+    revoke_grant_http(&app, admin, grant).await;
+    let (status, cache, body) = call(&app, "GET", &history, Some(admin), None, None).await;
+    assert_eq!(
+        (status, cache.as_deref()),
+        (StatusCode::OK, Some("no-store"))
+    );
+    assert_eq!(json(&body), before);
+
+    vink.remove_own_comment(principal(owner), sample_work(), comment)
+        .await
+        .unwrap();
+    let (status, _, body) = call(&app, "GET", &history, Some(admin), None, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let after = json(&body);
+    assert_eq!(after["events"][2]["actor_id"], reviewer.to_string());
+    assert!(
+        after["events"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|e| e["reason"].is_null() && e["author_message"].is_null())
+    );
+}

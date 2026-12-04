@@ -980,6 +980,13 @@ fn validate_moderation_facts(
     Ok(())
 }
 
+#[derive(Clone, Copy)]
+enum HumanReview {
+    LiveCase,
+    Appeal,
+    Correction,
+}
+
 impl WorkModeration {
     pub fn new(work: WorkId) -> Self {
         Self(WorkModerationFacts {
@@ -1437,7 +1444,7 @@ impl WorkModeration {
         publication: &Publication,
         decision: AdminDecision,
         provenance: DecisionProvenance,
-        from_appeal: bool,
+        kind: HumanReview,
     ) -> Result<AdminTransition, ModerationError> {
         let pub_facts = publication.facts();
         let Some(pub_rev) = pub_facts
@@ -1455,7 +1462,8 @@ impl WorkModeration {
         }
         // PUB-06: making the work private closed its review cases and appeals.
         if pub_facts.audience == Audience::Private
-            || (!from_appeal && !pub_facts.reviewable_revision(decision.revision))
+            || (matches!(kind, HumanReview::LiveCase)
+                && !pub_facts.reviewable_revision(decision.revision))
         {
             return Err(ModerationError::CaseClosed);
         }
@@ -1484,13 +1492,17 @@ impl WorkModeration {
             AdminVerdict::Approve => ReviewOutcome::Approved,
             AdminVerdict::Reject => ReviewOutcome::Rejected,
         };
-        let review = publication.record_review(ReviewedRevision {
+        let reviewed = ReviewedRevision {
             work: self.0.work,
             revision: decision.revision,
             hash: decision.digest,
             expected: pub_rev.moderation,
             outcome: review_outcome,
-        })?;
+        };
+        let review = match kind {
+            HumanReview::Correction => publication.record_correction(reviewed)?,
+            _ => publication.record_review(reviewed)?,
+        };
 
         let outcome = match decision.verdict {
             AdminVerdict::Approve => {
@@ -1549,7 +1561,7 @@ impl WorkModeration {
             verdict: decision.verdict,
             reason: decision.reason.clone(),
         };
-        self.apply_human(publication, decision, provenance, false)
+        self.apply_human(publication, decision, provenance, HumanReview::LiveCase)
     }
 
     /// A human decision under a freshly [`VerifiedAuthority`] of work review for this work
@@ -1583,7 +1595,7 @@ impl WorkModeration {
                 reason: decision.reason.clone(),
             },
         };
-        self.apply_human(publication, decision, provenance, false)
+        self.apply_human(publication, decision, provenance, HumanReview::LiveCase)
     }
 
     /// Apply a concluded case on a work revision (MOD-12). The case already fenced its own
@@ -1677,8 +1689,41 @@ impl WorkModeration {
                 reason: conclusion.reason.clone(),
             },
             provenance,
-            true,
+            HumanReview::Appeal,
         )
+    }
+
+    /// An Admin may correct a settled decision on a previously submitted revision.
+    pub(crate) fn correct_decision(
+        &self,
+        publication: &Publication,
+        authority: AdminAuthority,
+        decision: AdminDecision,
+    ) -> Result<AdminTransition, ModerationError> {
+        if self.0.work != publication.facts().work
+            || authority.work() != self.0.work
+            || authority.actor() == publication.facts().owner
+        {
+            return Err(ModerationError::NotAdmin);
+        }
+        let current = publication
+            .facts()
+            .revisions
+            .iter()
+            .find(|r| r.snapshot.revision == decision.revision)
+            .ok_or(ModerationError::UnknownRevision)?;
+        if !matches!(
+            current.moderation,
+            Moderation::Approved | Moderation::Rejected
+        ) {
+            return Err(ModerationError::StaleDecision);
+        }
+        let provenance = DecisionProvenance::Admin {
+            actor: authority.actor(),
+            verdict: decision.verdict,
+            reason: decision.reason.clone(),
+        };
+        self.apply_human(publication, decision, provenance, HumanReview::Correction)
     }
 }
 

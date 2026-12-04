@@ -345,10 +345,14 @@ pub async fn finish_job(
         next_mod,
         revision,
         DecisionSource {
-            appeal: None,
             evaluation: Some(evaluation),
             evaluator_message: answer.message(),
-            case: None,
+            evaluator_kind: claim
+                .scenario
+                .as_deref()
+                .filter(|scenario| MOCK_SCENARIOS.contains(scenario))
+                .map(|_| "ai_mock"),
+            ..Default::default()
         },
     )
     .await?;

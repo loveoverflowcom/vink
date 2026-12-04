@@ -93,6 +93,22 @@ impl AppealRecord {
     }
 }
 
+pub(super) async fn has_open(
+    conn: &mut PgConnection,
+    work: WorkId,
+    revision: RevisionId,
+    version: DecisionVersion,
+) -> Result<bool, StoreError> {
+    query_scalar("SELECT EXISTS (SELECT FROM work_appeals
+                  WHERE work_id = $1 AND revision_id = $2 AND decision_version = $3 AND state = 'open')")
+        .bind(work.as_uuid())
+        .bind(revision.as_uuid())
+        .bind(version.get())
+        .fetch_one(conn)
+        .await
+        .map_err(classify)
+}
+
 pub(super) async fn records(
     conn: &mut PgConnection,
     work: WorkId,
