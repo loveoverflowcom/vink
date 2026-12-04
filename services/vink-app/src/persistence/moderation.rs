@@ -1429,8 +1429,7 @@ pub async fn create_moderation_grant(
     Ok(id)
 }
 
-/// Revoke an admin-issued grant. Claims that rested on it are revalidated in the same commit:
-/// another live basis keeps the claimant, none returns the case to the queue.
+/// Revoke a V1 appointment and return claims tied to that appointment to the queue.
 pub async fn revoke_moderation_grant(
     pool: &PgPool,
     admin: PrincipalId,

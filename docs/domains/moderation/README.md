@@ -124,7 +124,7 @@ Hướng V1 theo [#747 Q06–Q07](https://github.com/loveoverflowcom/vink/issues
 
 ### MOD-09 · Quyền của trợ lý AI
 
-Trợ lý AI là actor dịch vụ có capability giới hạn, không phải admin hay moderator. **Admin tổng** quản lý quyền kiểm duyệt, xử lý phản đối cuối cùng và vận hành chế độ duyệt tự động; **moderator** quyết định trong phạm vi grant (MOD-11). Quyết định của người (admin hoặc moderator) trên phiên bản đang xét **thắng** callback AI đến muộn hoặc retry; quyết định của phiên bản cũ không áp cho nội dung mới; callback không hồi sinh nội dung đã xóa/bị chặn. Người duyệt không vượt privacy/audit: không quyết định trên bản chỉ lưu riêng, không đọc nội dung riêng tư theo chức vụ (MOD-15), không xóa tác phẩm và không công khai thay tác giả (PUB-08)
+Trợ lý AI là actor dịch vụ có capability giới hạn, không phải admin hay moderator. **Admin tổng** quản lý quyền kiểm duyệt, xử lý phản đối cuối cùng và vận hành chế độ duyệt tự động; **moderator** quyết định trên Works và Comments theo bổ nhiệm còn hiệu lực (MOD-11). Quyết định của người (admin hoặc moderator) trên phiên bản đang xét **thắng** callback AI đến muộn hoặc retry; quyết định của phiên bản cũ không áp cho nội dung mới; callback không hồi sinh nội dung đã xóa/bị chặn. Người duyệt không vượt privacy/audit: không quyết định trên bản chỉ lưu riêng, không đọc nội dung riêng tư theo chức vụ (MOD-15), không xóa tác phẩm và không công khai thay tác giả (PUB-08)
 
 - **Nghiệm thu** — AI reject tới sau moderator/admin approve cùng revision: không đổi. Duyệt bản không có ý định công khai: không công khai
 - **Đề xuất UX và dữ liệu** — Quyết định lưu actor, căn cứ quyền (admin hoặc grant), lý do bắt buộc, revision/decision version được xét
@@ -161,7 +161,7 @@ ADM-01@r3 (04/12/2026). Mỗi bổ nhiệm Moderator áp dụng cho một thành
 
 ### MOD-13 · Can thiệp theo thẩm quyền
 
-**Can thiệp.** Moderator duyệt, từ chối xuất bản hoặc ghi đè AI trong phạm vi grant, trên bản tác giả đã gửi duyệt. Moderator tác phẩm và admin thu hồi xuất bản bản đang công khai; URL cũ theo O-17@r2 và tác phẩm vẫn thuộc tác giả. Không lệnh kiểm duyệt nào xóa tác phẩm (PUB-08). Moderator bình luận ẩn và khôi phục **đúng bản đã duyệt**; gỡ của người viết và gỡ theo cơ chế cũ vẫn có hiệu lực; khôi phục dùng lại quy tắc hiển thị gốc và phản hồi hiện hành
+**Can thiệp.** Moderator duyệt, từ chối xuất bản hoặc ghi đè AI theo bổ nhiệm còn hiệu lực, trên bản tác giả đã gửi duyệt. Moderator và admin thu hồi xuất bản bản đang công khai; URL cũ theo O-17@r2 và tác phẩm vẫn thuộc tác giả. Không lệnh kiểm duyệt nào xóa tác phẩm (PUB-08). Moderator ẩn và khôi phục **đúng bản đã duyệt**; gỡ của người viết và gỡ theo cơ chế cũ vẫn có hiệu lực; khôi phục dùng lại quy tắc hiển thị gốc và phản hồi hiện hành
 
 - **Nghiệm thu** — Moderator hoặc admin xóa tác phẩm: không có lệnh (thay mã `not_admin` cũ). Thu hồi xuất bản qua ca trên bản không phải bản đang công khai: từ chối. Khôi phục sau khi bình luận đổi phiên bản hoặc người viết đã gỡ: từ chối
 - **Đề xuất UX và dữ liệu** — Lý do bắt buộc với từ chối xuất bản, thu hồi xuất bản, ẩn hoặc gỡ bình luận

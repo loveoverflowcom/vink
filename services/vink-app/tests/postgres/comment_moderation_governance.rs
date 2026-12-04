@@ -572,8 +572,7 @@ async fn admin_and_governance_moderators_recuse_from_own_comments_and_works(pool
     }
 }
 
-/// When an actor holds multiple overlapping bases and one is revoked or expires, decisions continue
-/// via a surviving basis and audit records that live basis (never the revoked/expired one).
+/// Paginate the whole-Vink queue after recusal and apply current visibility to titles.
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
 async fn scoped_pagination_cursors_handle_interleaving_hidden_works_and_stale_cursors(
     pool: PgPool,
@@ -1081,9 +1080,7 @@ async fn reaffirmation_post_review_and_public_overlay_behave_honestly(pool: PgPo
     let _ = batch.claimed.drain(..);
 }
 
-/// Real PostgreSQL barrier races covering uncommitted revocations, membership removal, seat removal,
-/// in-flight decisions blocking self-revocation/group-leave without AB-BA deadlocks, post-lock
-/// expiry clock recheck with surviving basis fallback, and concurrent writer removal / post-review.
+/// Verify revocation, standing, expiry and Staff seat changes at the decision boundary.
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
 async fn concurrent_revocations_membership_seat_expiry_and_self_admin_races(pool: PgPool) {
     let vink = Arc::new(seeded(&pool).await);
@@ -1094,8 +1091,7 @@ async fn concurrent_revocations_membership_seat_expiry_and_self_admin_races(pool
     grant_admin(&pool, admin_mod).await;
 
     let now = OffsetDateTime::now_utc();
-    // 1. Uncommitted governance grant revoke waits -> commits -> moderate refuses (and falls back
-    //    when another grant survives).
+    // A concurrent decision observes the committed revocation.
     let revoke_only_g = create_moderation_grant(
         &pool,
         PrincipalId::from_uuid(admin_mod),
@@ -1236,8 +1232,7 @@ async fn concurrent_revocations_membership_seat_expiry_and_self_admin_races(pool
     assert_eq!(deciding.await.unwrap(), Err(DiscussionError::NotModerator));
 
     // 4. Expiry advancing WHILE `moderate_comment` waits on `comments FOR UPDATE`: post-lock
-    //    clock recheck catches expiration (`clock_timestamp() >= expires_at`), refuses when sole
-    //    basis expires AND falls back cleanly to a surviving live grant when available.
+    //    clock recheck refuses the decision after expiry.
     let db_now: OffsetDateTime = sqlx::query_scalar("SELECT clock_timestamp()")
         .fetch_one(&pool)
         .await

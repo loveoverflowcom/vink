@@ -501,8 +501,7 @@ impl ReviewCase {
         )
     }
 
-    /// Re-check the claimant's authority (after a revocation, expiry, group change or
-    /// suspension). Lost every basis → back to the queue; another live basis → kept on it.
+    /// Return the case to the queue when the original claimant or authority basis is no longer eligible.
     pub fn revalidate(
         &self,
         directory: &ModerationDirectory,
