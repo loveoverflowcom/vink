@@ -30,7 +30,7 @@ async fn auth_moderation_profile_and_discussion_follow_live_grants(pool: PgPool)
     let base = format!("/api/v1/works/{}/discussion", dev_seed::SAMPLE_WORK);
     let session = async |expected: Option<(bool, bool)>| {
         let now = OffsetDateTime::now_utc();
-        let directory = load_moderation_directory(&mut *pool.acquire().await.unwrap(), now)
+        let directory = load_moderation_directory(&mut pool.acquire().await.unwrap(), now)
             .await
             .unwrap();
         let mut product = directory.facts().clone();
