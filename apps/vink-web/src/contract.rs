@@ -119,8 +119,8 @@ pub struct WorkCard {
     pub child_tags: Vec<PublicTagDto>,
 }
 
-#[cfg(feature = "browser")]
-#[derive(Debug, Deserialize)]
+#[cfg(any(test, feature = "browser"))]
+#[derive(Debug, Serialize, Deserialize)]
 #[serde(tag = "state", rename_all = "snake_case")]
 pub(crate) enum FeedResponse {
     Page {
@@ -1286,11 +1286,15 @@ mod tests {
         "/../../services/vink-app/contracts/http/v1/fixtures"
     );
 
-    /// Decodes a provider fixture and checks that this representation keeps every field.
-    fn round_trip<T: DeserializeOwned + Serialize>(name: &str) -> T {
+    fn fixture(name: &str) -> serde_json::Value {
         let path = format!("{FIXTURES}/{name}");
         let raw = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
-        let json: serde_json::Value = serde_json::from_str(&raw).unwrap();
+        serde_json::from_str(&raw).unwrap()
+    }
+
+    /// Decodes a provider fixture and checks that this representation keeps every field.
+    fn round_trip<T: DeserializeOwned + Serialize>(name: &str) -> T {
+        let json = fixture(name);
         let value: T = serde_json::from_value(json.clone()).unwrap();
         assert_eq!(serde_json::to_value(&value).unwrap(), json, "{name}");
         value
@@ -1381,6 +1385,63 @@ mod tests {
         let own: profile::OwnProfile = round_trip("author.profile.own.json");
         assert_eq!(own.bio.as_deref(), Some("Một dòng riêng"));
         assert_eq!(own.policies.bio, profile::Visibility::Owner);
+    }
+
+    #[test]
+    fn feed_and_saved_page_decode_provider_fixtures() {
+        let page: SavedWorksPage = round_trip("saved-works.page.json");
+        assert_eq!(page.items.len(), 3);
+        assert!(matches!(page.items[1], SavedWorkRow::Hidden { .. }));
+        let feed: FeedResponse = round_trip("following-feed.page.json");
+        assert!(matches!(
+            feed,
+            FeedResponse::Page {
+                has_following: true,
+                ..
+            }
+        ));
+        assert!(matches!(
+            round_trip::<FeedResponse>("following-feed.checked.json"),
+            FeedResponse::Checked { .. }
+        ));
+        assert!(matches!(
+            round_trip::<FeedResponse>("following-feed.restart.json"),
+            FeedResponse::Restart
+        ));
+    }
+
+    #[test]
+    fn profile_and_avatar_use_the_provider_fixtures() {
+        let own: profile::OwnProfile = round_trip("author.profile.own.json");
+        let save = profile::SaveProfile {
+            principal_id: own.principal_id.clone(),
+            expected_version: 2,
+            pen_name: own.pen_name,
+            bio: own.bio,
+            following_visibility: None,
+            policies: own.policies,
+        };
+        assert_eq!(
+            serde_json::to_value(save).unwrap(),
+            fixture("profile.save.request.json")
+        );
+        let choices: Vec<profile::AvatarChoice> = round_trip("profile.avatar.catalogue.json");
+        let sent = profile::SaveAvatar {
+            principal_id: own.principal_id,
+            expected_version: own.profile_version,
+            command_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa".into(),
+            avatar_id: Some(choices[0].image.id.clone()),
+        };
+        assert_eq!(
+            serde_json::to_value(&sent).unwrap(),
+            fixture("profile.avatar.request.json")
+        );
+        let receipt: profile::AvatarReceipt = round_trip("profile.avatar.receipt.json");
+        assert!(receipt.confirms(&sent));
+        assert_eq!(
+            receipt.profile.avatar_picker.unwrap().current.as_ref(),
+            choices.first()
+        );
     }
 
     #[test]

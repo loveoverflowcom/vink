@@ -143,7 +143,6 @@ pub fn routes(state: AppState) -> Router<AppState> {
             "/works/{work_id}/publication/request-public",
             post(request_public),
         )
-        .route("/works/{work_id}/publication/private", post(set_private))
         .route("/works/{work_id}/delete", post(delete_work))
         .route(
             "/works/{work_id}/publication/set-private",
@@ -156,10 +155,6 @@ pub fn routes(state: AppState) -> Router<AppState> {
         .route(
             "/works/{work_id}/publication/review",
             get(get_author_work_review),
-        )
-        .route(
-            "/works/{work_id}/publication/me",
-            get(get_author_publication_state),
         )
         .layer(SetResponseHeaderLayer::overriding(
             header::CACHE_CONTROL,

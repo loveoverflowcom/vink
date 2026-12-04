@@ -390,3 +390,93 @@ async fn the_service_owns_only_inbox_tables(pool: PgPool) {
         ]
     );
 }
+
+#[sqlx::test(migrator = "vink_notifications::persistence::MIGRATOR")]
+async fn rpc_fixtures_match_provider_routes(pool: PgPool) {
+    fn fixture(name: &str) -> Value {
+        let path = format!(
+            "{}/contracts/rpc/v1/fixtures/{name}.json",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+    }
+    let router = |scope| {
+        router(
+            NotificationState::new(pool.clone(), scope, Some(CALLER))
+                .with_clock(std::sync::Arc::new(|| T0)),
+        )
+        .layer(axum::Extension(ConnectInfo(Peer { uid: Some(CALLER) })))
+    };
+    let inbox = router(Scope::Inbox);
+    let base = "/v1/inboxes/22222222-2222-4222-8222-22222222222b";
+    for route in ["count", "groups"] {
+        let actual = call(&inbox, "GET", &format!("{base}/{route}"), Value::Null).await;
+        assert_eq!(
+            actual,
+            (StatusCode::OK, fixture(&format!("{route}.response")))
+        );
+    }
+    let actual = call(
+        &router(Scope::Ingest),
+        "POST",
+        "/v1/ingest",
+        fixture("ingest.request"),
+    )
+    .await;
+    assert_eq!(actual, (StatusCode::OK, fixture("ingest.response")));
+    let (status, page) = call(&inbox, "GET", &format!("{base}/groups"), Value::Null).await;
+    assert_eq!(status, StatusCode::OK);
+    let group = &page["groups"][0];
+    let group_id = group["group_id"].as_str().unwrap().parse::<Uuid>().unwrap();
+    let mut expected_page = fixture("groups.populated.response");
+    expected_page["groups"][0]["group_id"] = json!(group_id);
+    assert_eq!(page, expected_page);
+    let actual = call(
+        &inbox,
+        "POST",
+        &format!("{base}/read"),
+        fixture("read.request"),
+    )
+    .await;
+    assert_eq!(actual, (StatusCode::NOT_FOUND, fixture("error.not_found")));
+    let mut read = fixture("read.request");
+    read["group_id"] = json!(group_id);
+    let mut expected = fixture("read.response");
+    expected["group_id"] = json!(group_id);
+    assert_eq!(
+        call(&inbox, "POST", &format!("{base}/read"), read).await,
+        (StatusCode::OK, expected)
+    );
+    for (route, name) in [("seen", "seen"), ("mark-all-read", "mark_all_read")] {
+        let actual = call(
+            &inbox,
+            "POST",
+            &format!("{base}/{route}"),
+            fixture(&format!("{name}.request")),
+        )
+        .await;
+        assert_eq!(
+            actual,
+            (StatusCode::OK, fixture(&format!("{name}.response")))
+        );
+    }
+    let mut future = fixture("seen.request");
+    future["command_key"] = json!("future");
+    future["up_to_snapshot"] = json!("s99");
+    let actual = call(&inbox, "POST", &format!("{base}/seen"), future).await;
+    assert_eq!(
+        actual,
+        (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            fixture("error.invalid_snapshot")
+        )
+    );
+    store::set_recovery(&pool, true, "contract fixture recovery")
+        .await
+        .unwrap();
+    let actual = call(&inbox, "GET", &format!("{base}/count"), Value::Null).await;
+    assert_eq!(
+        actual,
+        (StatusCode::SERVICE_UNAVAILABLE, fixture("error.recovering"))
+    );
+}

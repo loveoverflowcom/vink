@@ -2,7 +2,7 @@
 
 <!-- Sinh bằng cargo xtask api-reference. -->
 
-[Phạm vi pilot](README.md)
+[Danh mục API](README.md)
 
 ## `POST /api/v1/auth/account-deletion/challenges`
 
@@ -41,14 +41,6 @@ Phiên Product đang hoạt động.
 Tên đăng nhập và mật khẩu, cửa đăng nhập mở.
 
 - `product.auth.login` · auth · KEEP · [mã nguồn](../../services/vink-app/src/http/auth.rs)
-- Bộ lọc test: `sign_in_keeps_secrets_in_host_cookies_and_never_grants_by_itself`
-- Fixture: [auth.login.request.json](../../services/vink-app/contracts/http/v1/fixtures/auth.login.request.json), [auth.session.active.json](../../services/vink-app/contracts/http/v1/fixtures/auth.session.active.json), [auth.session.needs_principal.json](../../services/vink-app/contracts/http/v1/fixtures/auth.session.needs_principal.json), [error.invalid_credentials.json](../../services/vink-app/contracts/http/v1/fixtures/error.invalid_credentials.json), [error.account_disabled.json](../../services/vink-app/contracts/http/v1/fixtures/error.account_disabled.json)
-
-## `POST /api/v1/auth/password/login`
-
-Tên đăng nhập và mật khẩu, cửa đăng nhập mở.
-
-- `product.auth.password_login` · auth · KEEP · [mã nguồn](../../services/vink-app/src/http/auth.rs)
 - Bộ lọc test: `sign_in_keeps_secrets_in_host_cookies_and_never_grants_by_itself`
 - Fixture: [auth.login.request.json](../../services/vink-app/contracts/http/v1/fixtures/auth.login.request.json), [auth.session.active.json](../../services/vink-app/contracts/http/v1/fixtures/auth.session.active.json), [auth.session.needs_principal.json](../../services/vink-app/contracts/http/v1/fixtures/auth.session.needs_principal.json), [error.invalid_credentials.json](../../services/vink-app/contracts/http/v1/fixtures/error.invalid_credentials.json), [error.account_disabled.json](../../services/vink-app/contracts/http/v1/fixtures/error.account_disabled.json)
 
@@ -104,7 +96,7 @@ Tài khoản đã xác thực, kiểm standing và liên kết hiện hành.
 
 Chưa đăng nhập, cookie xác minh đăng ký và mã email.
 
-- `product.auth.register` · auth · KEEP · [mã nguồn](../../services/vink-app/src/http/auth.rs)
+- `product.auth.register` · auth · DEPRECATE · [mã nguồn](../../services/vink-app/src/http/auth.rs)
 - Bộ lọc test: `sign_in_keeps_secrets_in_host_cookies_and_never_grants_by_itself`
 - Fixture: [auth.register.request.json](../../services/vink-app/contracts/http/v1/fixtures/auth.register.request.json), [auth.session.needs_principal.json](../../services/vink-app/contracts/http/v1/fixtures/auth.session.needs_principal.json), [error.already_signed_in.json](../../services/vink-app/contracts/http/v1/fixtures/error.already_signed_in.json), [error.username_taken.json](../../services/vink-app/contracts/http/v1/fixtures/error.username_taken.json)
 
@@ -148,6 +140,519 @@ Cookie challenge và mã email.
 - Bộ lọc test: `sign_in_keeps_secrets_in_host_cookies_and_never_grants_by_itself`
 - Fixture: [auth.complete.request.json](../../services/vink-app/contracts/http/v1/fixtures/auth.complete.request.json), [auth.session.active.json](../../services/vink-app/contracts/http/v1/fixtures/auth.session.active.json), [auth.session.needs_principal.json](../../services/vink-app/contracts/http/v1/fixtures/auth.session.needs_principal.json), [error.code_rejected.json](../../services/vink-app/contracts/http/v1/fixtures/error.code_rejected.json), [error.challenge_closed.json](../../services/vink-app/contracts/http/v1/fixtures/error.challenge_closed.json)
 
+## `GET /api/v1/authors`
+
+Đọc công khai, no-store.
+
+- `product.author_discovery.search` · author_discovery · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/author_discovery.rs)
+- Bộ lọc test: `http::contract::tests::author_search_uses_the_public_reference_contract`
+- Fixture: [authors.search.json](../../services/vink-app/contracts/http/v1/fixtures/authors.search.json)
+
+## `GET /api/v1/authors/{handle}/collections`
+
+Quyền theo thao tác bộ sưu tập; ghi qua Origin Product.
+
+- `product.collections.author_list` · collections · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/collections.rs)
+- Bộ lọc test: `http::catalog_tests::`
+
+## `GET /api/v1/collections/{collection_id}`
+
+Quyền theo thao tác bộ sưu tập; ghi qua Origin Product.
+
+- `product.collections.public_detail` · collections · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/collections.rs)
+- Bộ lọc test: `http::catalog_tests::`
+- Fixture: [collections.public-page.json](../../services/vink-app/contracts/http/v1/fixtures/collections.public-page.json)
+
+## `GET /api/v1/me/collections`
+
+Quyền theo thao tác bộ sưu tập; ghi qua Origin Product.
+
+- `product.collections.owner_list` · collections · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/collections.rs)
+- Bộ lọc test: `http::catalog_tests::`
+
+## `POST /api/v1/me/collections`
+
+Quyền theo thao tác bộ sưu tập; ghi qua Origin Product.
+
+- `product.collections.create` · collections · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/collections.rs)
+- Bộ lọc test: `http::catalog_tests::`
+
+## `GET /api/v1/me/collections/{collection_id}`
+
+Quyền theo thao tác bộ sưu tập; ghi qua Origin Product.
+
+- `product.collections.owner_detail` · collections · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/collections.rs)
+- Bộ lọc test: `http::catalog_tests::`
+
+## `POST /api/v1/me/collections/{collection_id}/commands`
+
+Quyền theo thao tác bộ sưu tập; ghi qua Origin Product.
+
+- `product.collections.change` · collections · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/collections.rs)
+- Bộ lọc test: `http::catalog_tests::`
+
+## `GET /api/v1/works/{work_id}/collections`
+
+Quyền theo thao tác bộ sưu tập; ghi qua Origin Product.
+
+- `product.collections.related` · collections · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/collections.rs)
+- Bộ lọc test: `http::catalog_tests::`
+
+## `GET /api/v1/works/{work_id}/collections/{collection_id}/context`
+
+Quyền theo thao tác bộ sưu tập; ghi qua Origin Product.
+
+- `product.collections.context` · collections · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/collections.rs)
+- Bộ lọc test: `http::catalog_tests::`
+
+## `GET /api/v1/works`
+
+Đọc công khai theo quyền xuất bản hiện hành.
+
+- `product.discovery.list_works` · discovery · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/api.rs)
+- Bộ lọc test: `http::contract::tests::taxonomy::discovery_reads_match_fixtures`
+- Fixture: [works.list.json](../../services/vink-app/contracts/http/v1/fixtures/works.list.json), [works.search.json](../../services/vink-app/contracts/http/v1/fixtures/works.search.json), [works.search.children.json](../../services/vink-app/contracts/http/v1/fixtures/works.search.children.json), [works.search.unmatched.json](../../services/vink-app/contracts/http/v1/fixtures/works.search.unmatched.json), [author.attribution.json](../../services/vink-app/contracts/http/v1/fixtures/author.attribution.json)
+
+## `GET /api/v1/works/{work_id}/discussion`
+
+Khách hoặc phiên Product, no-store.
+
+- `product.discussion.get_discussion` · discussion · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/api.rs)
+- Bộ lọc test: `http::catalog_tests::`
+- Fixture: [discussion.get.json](../../services/vink-app/contracts/http/v1/fixtures/discussion.get.json)
+
+## `POST /api/v1/works/{work_id}/discussion/comments`
+
+Phiên Product; ghi qua Origin Product; no-store.
+
+- `product.discussion.submit_comment` · discussion · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/api.rs)
+- Bộ lọc test: `http::catalog_tests::`
+- Fixture: [discussion.comment.submit.request.json](../../services/vink-app/contracts/http/v1/fixtures/discussion.comment.submit.request.json), [discussion.comment.submit.response.json](../../services/vink-app/contracts/http/v1/fixtures/discussion.comment.submit.response.json)
+
+## `DELETE /api/v1/works/{work_id}/discussion/comments/{comment_id}`
+
+Phiên Product; ghi qua Origin Product; no-store.
+
+- `product.discussion.remove_comment` · discussion · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/api.rs)
+- Bộ lọc test: `http::catalog_tests::`
+- Fixture: [discussion.comment.remove.response.json](../../services/vink-app/contracts/http/v1/fixtures/discussion.comment.remove.response.json)
+
+## `GET /api/v1/works/{work_id}/discussion/me`
+
+Phiên Product; ghi qua Origin Product; no-store.
+
+- `product.discussion.get_own_comments` · discussion · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/api.rs)
+- Bộ lọc test: `http::catalog_tests::`
+- Fixture: [discussion.me.get.json](../../services/vink-app/contracts/http/v1/fixtures/discussion.me.get.json), [discussion.me.ids.json](../../services/vink-app/contracts/http/v1/fixtures/discussion.me.ids.json)
+
+## `GET /api/v1/works/{work_id}/discussion/public`
+
+Đọc công khai, no-store.
+
+- `product.discussion.get_public_discussion` · discussion · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/api.rs)
+- Bộ lọc test: `http::catalog_tests::`
+- Fixture: [discussion.public.get.json](../../services/vink-app/contracts/http/v1/fixtures/discussion.public.get.json)
+
+## `GET /api/v1/works/{work_id}/discussion/public/comments/{comment_id}`
+
+Đọc công khai, no-store.
+
+- `product.discussion.get_linked_public_comment` · discussion · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/api.rs)
+- Bộ lọc test: `http::catalog_tests::`
+
+## `GET /api/v1/works/{work_id}/discussion/public/roots/{root_id}/replies`
+
+Đọc công khai, no-store.
+
+- `product.discussion.get_public_replies` · discussion · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/api.rs)
+- Bộ lọc test: `http::catalog_tests::`
+- Fixture: [discussion.public.replies.json](../../services/vink-app/contracts/http/v1/fixtures/discussion.public.replies.json)
+
+## `GET /api/v1/works/{work_id}/discussion/roots/{root_id}/replies`
+
+Khách hoặc phiên Product, no-store.
+
+- `product.discussion.get_replies` · discussion · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/api.rs)
+- Bộ lọc test: `http::catalog_tests::`
+- Fixture: [discussion.replies.json](../../services/vink-app/contracts/http/v1/fixtures/discussion.replies.json)
+
+## `PUT /api/v1/works/{work_id}/discussion/settings`
+
+Phiên Product; ghi qua Origin Product; no-store.
+
+- `product.discussion.set_settings` · discussion · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/api.rs)
+- Bộ lọc test: `http::catalog_tests::`
+- Fixture: [discussion.settings.request.json](../../services/vink-app/contracts/http/v1/fixtures/discussion.settings.request.json), [discussion.settings.response.json](../../services/vink-app/contracts/http/v1/fixtures/discussion.settings.response.json)
+
+## `GET /api/v1/author/works`
+
+Phiên tác giả; ghi qua Origin Product; no-store.
+
+- `product.drafts.list_author_works` · drafts · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/api.rs)
+- Bộ lọc test: `http::catalog_tests::`
+- Fixture: [author.works.page.json](../../services/vink-app/contracts/http/v1/fixtures/author.works.page.json), [author.works.views.json](../../services/vink-app/contracts/http/v1/fixtures/author.works.views.json), [author.works.views-not-started.json](../../services/vink-app/contracts/http/v1/fixtures/author.works.views-not-started.json)
+
+## `GET /api/v1/drafts`
+
+Phiên tác giả; ghi qua Origin Product; no-store.
+
+- `product.drafts.list_drafts` · drafts · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/api.rs)
+- Bộ lọc test: `http::catalog_tests::`
+- Fixture: [drafts.list.json](../../services/vink-app/contracts/http/v1/fixtures/drafts.list.json), [drafts.page.json](../../services/vink-app/contracts/http/v1/fixtures/drafts.page.json)
+
+## `POST /api/v1/drafts`
+
+Phiên tác giả; ghi qua Origin Product; no-store.
+
+- `product.drafts.create_draft` · drafts · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/api.rs)
+- Bộ lọc test: `http::catalog_tests::`
+- Fixture: [draft.get.json](../../services/vink-app/contracts/http/v1/fixtures/draft.get.json)
+
+## `GET /api/v1/drafts/{work_id}`
+
+Phiên tác giả; ghi qua Origin Product; no-store.
+
+- `product.drafts.get_draft` · drafts · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/api.rs)
+- Bộ lọc test: `http::catalog_tests::`
+- Fixture: [draft.get.json](../../services/vink-app/contracts/http/v1/fixtures/draft.get.json)
+
+## `PUT /api/v1/drafts/{work_id}`
+
+Phiên tác giả; ghi qua Origin Product; no-store.
+
+- `product.drafts.save_draft` · drafts · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/api.rs)
+- Bộ lọc test: `http::catalog_tests::`
+- Fixture: [draft.save.request.json](../../services/vink-app/contracts/http/v1/fixtures/draft.save.request.json), [draft.save.response.json](../../services/vink-app/contracts/http/v1/fixtures/draft.save.response.json)
+
+## `PUT /api/v1/works/{work_id}/discussion/comments/{comment_id}/endorsement/me`
+
+Phiên Product; ghi qua Origin Product; no-store.
+
+- `product.endorsement.set_comment_endorsement` · endorsement · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/api.rs)
+- Bộ lọc test: `http::catalog_tests::`
+- Fixture: [endorsement.comment.put.request.json](../../services/vink-app/contracts/http/v1/fixtures/endorsement.comment.put.request.json), [endorsement.comment.put.response.json](../../services/vink-app/contracts/http/v1/fixtures/endorsement.comment.put.response.json)
+
+## `PUT /api/v1/works/{work_id}/endorsement/me`
+
+Phiên Product; ghi qua Origin Product; no-store.
+
+- `product.endorsement.set_work_endorsement` · endorsement · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/api.rs)
+- Bộ lọc test: `http::catalog_tests::`
+- Fixture: [endorsement.work.put.request.json](../../services/vink-app/contracts/http/v1/fixtures/endorsement.work.put.request.json), [endorsement.work.put.response.json](../../services/vink-app/contracts/http/v1/fixtures/endorsement.work.put.response.json)
+
+## `GET /api/v1/works/{work_id}/endorsements`
+
+Đọc công khai, no-store.
+
+- `product.endorsement.get_endorsement_summaries` · endorsement · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/api.rs)
+- Bộ lọc test: `http::catalog_tests::`
+- Fixture: [endorsements.get.json](../../services/vink-app/contracts/http/v1/fixtures/endorsements.get.json)
+
+## `GET /api/v1/works/{work_id}/endorsements/me`
+
+Phiên Product; ghi qua Origin Product; no-store.
+
+- `product.endorsement.get_own_endorsements` · endorsement · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/api.rs)
+- Bộ lọc test: `http::catalog_tests::`
+- Fixture: [endorsements.me.get.json](../../services/vink-app/contracts/http/v1/fixtures/endorsements.me.get.json)
+
+## `GET /api/v1/me/following-feed`
+
+Phiên Product; private, no-store; trả 404 khi tắt VINK_FOLLOWING_FEED.
+
+- `product.feed.following_feed` · feed · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/feed.rs)
+- Bộ lọc test: `http::feed::tests::`
+- Fixture: [following-feed.page.json](../../services/vink-app/contracts/http/v1/fixtures/following-feed.page.json), [following-feed.checked.json](../../services/vink-app/contracts/http/v1/fixtures/following-feed.checked.json), [following-feed.restart.json](../../services/vink-app/contracts/http/v1/fixtures/following-feed.restart.json)
+
+## `GET /api/v1/authors/{name}/followers`
+
+Đọc danh sách công khai theo thiết lập của tác giả.
+
+- `product.follow.public_followers` · follow · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/follow.rs)
+- Bộ lọc test: `http::catalog_tests::`
+- Fixture: [author.relationship.list.public.json](../../services/vink-app/contracts/http/v1/fixtures/author.relationship.list.public.json)
+
+## `GET /api/v1/authors/{name}/following`
+
+Đọc danh sách công khai theo thiết lập của tác giả.
+
+- `product.follow.public_following` · follow · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/follow.rs)
+- Bộ lọc test: `http::catalog_tests::`
+- Fixture: [author.relationship.list.public.json](../../services/vink-app/contracts/http/v1/fixtures/author.relationship.list.public.json)
+
+## `GET /api/v1/authors/{name}/relationship/me`
+
+Tài khoản Product; ghi qua Origin Product; no-store.
+
+- `product.follow.viewer_relationship` · follow · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/follow.rs)
+- Bộ lọc test: `http::catalog_tests::`
+- Fixture: [author.relationship.me.json](../../services/vink-app/contracts/http/v1/fixtures/author.relationship.me.json)
+
+## `PUT /api/v1/authors/{name}/relationship/me`
+
+Tài khoản Product; ghi qua Origin Product; no-store.
+
+- `product.follow.set_follow` · follow · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/follow.rs)
+- Bộ lọc test: `http::catalog_tests::`
+- Fixture: [author.relationship.set.json](../../services/vink-app/contracts/http/v1/fixtures/author.relationship.set.json), [author.follow.receipt.json](../../services/vink-app/contracts/http/v1/fixtures/author.follow.receipt.json), [error.follow_key_reused.json](../../services/vink-app/contracts/http/v1/fixtures/error.follow_key_reused.json), [error.follow_version_conflict.json](../../services/vink-app/contracts/http/v1/fixtures/error.follow_version_conflict.json), [error.self_follow.json](../../services/vink-app/contracts/http/v1/fixtures/error.self_follow.json)
+
+## `GET /api/v1/me/follows/membership`
+
+Tài khoản Product; ghi qua Origin Product; no-store.
+
+- `product.follow.membership` · follow · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/follow.rs)
+- Bộ lọc test: `http::catalog_tests::`
+- Fixture: [author.follow.membership.json](../../services/vink-app/contracts/http/v1/fixtures/author.follow.membership.json)
+
+## `GET /api/v1/me/follows/receipts/{command_id}`
+
+Tài khoản Product; ghi qua Origin Product; no-store.
+
+- `product.follow.receipt` · follow · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/follow.rs)
+- Bộ lọc test: `http::catalog_tests::`
+- Fixture: [author.follow.receipt.json](../../services/vink-app/contracts/http/v1/fixtures/author.follow.receipt.json)
+
+## `GET /api/v1/me/relationships/followers`
+
+Tài khoản Product; ghi qua Origin Product; no-store.
+
+- `product.follow.own_followers` · follow · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/follow.rs)
+- Bộ lọc test: `http::catalog_tests::`
+- Fixture: [author.relationship.list.own.json](../../services/vink-app/contracts/http/v1/fixtures/author.relationship.list.own.json)
+
+## `GET /api/v1/me/relationships/following`
+
+Tài khoản Product; ghi qua Origin Product; no-store.
+
+- `product.follow.own_following` · follow · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/follow.rs)
+- Bộ lọc test: `http::catalog_tests::`
+- Fixture: [author.relationship.list.own.json](../../services/vink-app/contracts/http/v1/fixtures/author.relationship.list.own.json)
+
+## `GET /api/v1/me/handle`
+
+Tài khoản Product; ghi qua Origin Product; no-store.
+
+- `product.handle.own` · handle · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/handle.rs)
+- Bộ lọc test: `http::catalog_tests::`
+
+## `POST /api/v1/me/handle`
+
+Tài khoản Product; ghi qua Origin Product; no-store.
+
+- `product.handle.write` · handle · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/handle.rs)
+- Bộ lọc test: `http::catalog_tests::`
+
+## `GET /api/v1/me/handle/receipts/{id}`
+
+Tài khoản Product; ghi qua Origin Product; no-store.
+
+- `product.handle.receipt` · handle · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/handle.rs)
+- Bộ lọc test: `http::catalog_tests::`
+
+## `GET /health/live`
+
+Probe sức khỏe tiến trình HTTP.
+
+- `product.health.live` · health · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/health.rs)
+- Bộ lọc test: `http::catalog_tests::`
+
+## `GET /health/ready`
+
+Probe sức khỏe tiến trình HTTP.
+
+- `product.health.ready` · health · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/health.rs)
+- Bộ lọc test: `http::catalog_tests::`
+
+## `GET /api/v1/moderation/comments`
+
+Moderator Product đúng phạm vi; Origin Product khi ghi; no-store.
+
+- `product.moderation.get_moderation_queue` · moderation · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
+- Bộ lọc test: `http::catalog_tests::`
+
+## `POST /api/v1/moderation/comments/{comment_id}/decisions`
+
+Moderator Product đúng phạm vi; Origin Product khi ghi; no-store.
+
+- `product.moderation.decide_comment` · moderation · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
+- Bộ lọc test: `http::catalog_tests::`
+- Fixture: [moderation.decision.request.json](../../services/vink-app/contracts/http/v1/fixtures/moderation.decision.request.json), [moderation.decision.response.json](../../services/vink-app/contracts/http/v1/fixtures/moderation.decision.response.json)
+
+## `GET /api/v1/moderation/works/cases/{case_id}`
+
+Moderator Product đúng phạm vi; Origin Product khi ghi; no-store.
+
+- `product.moderation.get_work_moderation_case` · moderation · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
+- Bộ lọc test: `http::catalog_tests::`
+
+## `POST /api/v1/moderation/works/cases/{case_id}/claim`
+
+Moderator Product đúng phạm vi; Origin Product khi ghi; no-store.
+
+- `product.moderation.claim_work_moderation_case` · moderation · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
+- Bộ lọc test: `http::catalog_tests::`
+
+## `POST /api/v1/moderation/works/cases/{case_id}/conclude`
+
+Moderator Product đúng phạm vi; Origin Product khi ghi; no-store.
+
+- `product.moderation.conclude_work_moderation_case` · moderation · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
+- Bộ lọc test: `http::catalog_tests::`
+
+## `POST /api/v1/moderation/works/cases/{case_id}/escalate`
+
+Moderator Product đúng phạm vi; Origin Product khi ghi; no-store.
+
+- `product.moderation.escalate_work_moderation_case` · moderation · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
+- Bộ lọc test: `http::catalog_tests::`
+
+## `POST /api/v1/moderation/works/cases/{case_id}/note`
+
+Moderator Product đúng phạm vi; Origin Product khi ghi; no-store.
+
+- `product.moderation.add_work_moderation_case_note` · moderation · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
+- Bộ lọc test: `http::catalog_tests::`
+
+## `POST /api/v1/moderation/works/cases/{case_id}/release`
+
+Moderator Product đúng phạm vi; Origin Product khi ghi; no-store.
+
+- `product.moderation.release_work_moderation_case` · moderation · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
+- Bộ lọc test: `http::catalog_tests::`
+
+## `GET /api/v1/moderation/works/queue`
+
+Moderator Product đúng phạm vi; Origin Product khi ghi; no-store.
+
+- `product.moderation.list_work_moderation_queue` · moderation · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
+- Bộ lọc test: `http::catalog_tests::`
+
+## `GET /api/v1/moderation/works/queue/page`
+
+Moderator Product đúng phạm vi; Origin Product khi ghi; no-store.
+
+- `product.moderation.list_work_moderation_page` · moderation · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
+- Bộ lọc test: `http::catalog_tests::`
+
+## `POST /api/v1/moderation/works/{work_id}/revisions/{revision_id}/cases`
+
+Moderator Product đúng phạm vi; Origin Product khi ghi; no-store.
+
+- `product.moderation.open_work_moderation_case` · moderation · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
+- Bộ lọc test: `http::catalog_tests::`
+
+## `GET /api/v1/me/notifications`
+
+Phiên Product; ghi qua Origin Product; no-store.
+
+- `product.notifications.list` · notifications · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/notifications.rs)
+- Bộ lọc test: `http::catalog_tests::`
+- Fixture: [notifications-gateway.json](../../services/vink-app/contracts/http/v1/fixtures/notifications-gateway.json), [notifications-examples.json](../../services/vink-app/contracts/http/v1/fixtures/notifications-examples.json)
+
+## `GET /api/v1/me/notifications/count`
+
+Phiên Product; ghi qua Origin Product; no-store.
+
+- `product.notifications.count` · notifications · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/notifications.rs)
+- Bộ lọc test: `http::catalog_tests::`
+- Fixture: [notifications-gateway.json](../../services/vink-app/contracts/http/v1/fixtures/notifications-gateway.json)
+
+## `GET /api/v1/me/notifications/decisions/comments/{comment_id}/{moderation_version}`
+
+Phiên Product; ghi qua Origin Product; no-store.
+
+- `product.notifications.comment_decision` · notifications · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/notifications.rs)
+- Bộ lọc test: `http::catalog_tests::`
+- Fixture: [notifications-gateway.json](../../services/vink-app/contracts/http/v1/fixtures/notifications-gateway.json)
+
+## `GET /api/v1/me/notifications/decisions/works/{work_id}/revisions/{revision_id}/{decision_version}`
+
+Phiên Product; ghi qua Origin Product; no-store.
+
+- `product.notifications.work_decision` · notifications · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/notifications.rs)
+- Bộ lọc test: `http::catalog_tests::`
+- Fixture: [notifications-gateway.json](../../services/vink-app/contracts/http/v1/fixtures/notifications-gateway.json)
+
+## `POST /api/v1/me/notifications/mark-all-read`
+
+Phiên Product; ghi qua Origin Product; no-store.
+
+- `product.notifications.mark_all_read` · notifications · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/notifications.rs)
+- Bộ lọc test: `http::catalog_tests::`
+- Fixture: [notifications-gateway.json](../../services/vink-app/contracts/http/v1/fixtures/notifications-gateway.json)
+
+## `POST /api/v1/me/notifications/read`
+
+Phiên Product; ghi qua Origin Product; no-store.
+
+- `product.notifications.read` · notifications · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/notifications.rs)
+- Bộ lọc test: `http::catalog_tests::`
+- Fixture: [notifications-gateway.json](../../services/vink-app/contracts/http/v1/fixtures/notifications-gateway.json)
+
+## `POST /api/v1/me/notifications/seen`
+
+Phiên Product; ghi qua Origin Product; no-store.
+
+- `product.notifications.seen` · notifications · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/notifications.rs)
+- Bộ lọc test: `http::catalog_tests::`
+- Fixture: [notifications-gateway.json](../../services/vink-app/contracts/http/v1/fixtures/notifications-gateway.json)
+
+## `GET /api/v1/works/{work_id}/revisions/{revision_id}/endorsers`
+
+Đọc công khai theo quyền đọc bản xuất bản hiện hành.
+
+- `product.notifications.endorsers` · notifications · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/notifications.rs)
+- Bộ lọc test: `http::catalog_tests::`
+- Fixture: [notifications-gateway.json](../../services/vink-app/contracts/http/v1/fixtures/notifications-gateway.json)
+
+## `GET /api/v1/authors/{name}`
+
+Trang công khai; validator chỉ sau khi xác minh quyền đọc.
+
+- `product.profile.resolve` · profile · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/profile.rs)
+- Bộ lọc test: `http::contract::tests::profile_and_avatar_match_provider_fixtures`
+- Fixture: [author.profile.current.json](../../services/vink-app/contracts/http/v1/fixtures/author.profile.current.json), [author.profile.works.json](../../services/vink-app/contracts/http/v1/fixtures/author.profile.works.json), [error.profile_gone.json](../../services/vink-app/contracts/http/v1/fixtures/error.profile_gone.json)
+
+## `GET /api/v1/me/profile`
+
+Phiên Product; ghi qua Origin Product; no-store.
+
+- `product.profile.own` · profile · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/profile.rs)
+- Bộ lọc test: `http::contract::tests::profile_and_avatar_match_provider_fixtures`
+- Fixture: [author.profile.own.json](../../services/vink-app/contracts/http/v1/fixtures/author.profile.own.json)
+
+## `PUT /api/v1/me/profile`
+
+Phiên Product; ghi qua Origin Product; no-store.
+
+- `product.profile.save` · profile · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/profile.rs)
+- Bộ lọc test: `http::contract::tests::profile_and_avatar_match_provider_fixtures`
+- Fixture: [profile.save.request.json](../../services/vink-app/contracts/http/v1/fixtures/profile.save.request.json), [author.profile.own.json](../../services/vink-app/contracts/http/v1/fixtures/author.profile.own.json)
+
+## `PUT /api/v1/me/profile/avatar`
+
+Phiên Product; ghi qua Origin Product; no-store.
+
+- `product.profile.write_avatar` · profile · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/profile.rs)
+- Bộ lọc test: `http::contract::tests::profile_and_avatar_match_provider_fixtures`
+- Fixture: [profile.avatar.request.json](../../services/vink-app/contracts/http/v1/fixtures/profile.avatar.request.json), [profile.avatar.receipt.json](../../services/vink-app/contracts/http/v1/fixtures/profile.avatar.receipt.json)
+
+## `GET /api/v1/me/profile/avatar/catalogue`
+
+Phiên Product; ghi qua Origin Product; no-store.
+
+- `product.profile.catalogue` · profile · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/profile.rs)
+- Bộ lọc test: `http::contract::tests::profile_and_avatar_match_provider_fixtures`
+- Fixture: [profile.avatar.catalogue.json](../../services/vink-app/contracts/http/v1/fixtures/profile.avatar.catalogue.json)
+
+## `GET /api/v1/me/profile/avatar/receipts/{command_id}`
+
+Phiên Product; ghi qua Origin Product; no-store.
+
+- `product.profile.receipt` · profile · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/profile.rs)
+- Bộ lọc test: `http::contract::tests::profile_and_avatar_match_provider_fixtures`
+- Fixture: [profile.avatar.receipt.json](../../services/vink-app/contracts/http/v1/fixtures/profile.avatar.receipt.json)
+
 ## `POST /api/v1/works/{work_id}/delete`
 
 Tác giả đang hoạt động, kiểm phiên bản và command_key.
@@ -163,22 +668,6 @@ Khách, kiểm trạng thái xuất bản và khả năng đọc hiện tại.
 - `product.publication.public` · publication · KEEP · [mã nguồn](../../services/vink-app/src/http/api.rs)
 - Bộ lọc test: `public_responses_match_fixtures`
 - Fixture: [publication.get.json](../../services/vink-app/contracts/http/v1/fixtures/publication.get.json), [publication.children.json](../../services/vink-app/contracts/http/v1/fixtures/publication.children.json)
-
-## `GET /api/v1/works/{work_id}/publication/me`
-
-Chỉ tác giả của tác phẩm.
-
-- `product.publication.me` · publication · KEEP · [mã nguồn](../../services/vink-app/src/http/api.rs)
-- Bộ lọc test: `author_state_messages_match_fixtures`
-- Fixture: [publication.state.private.json](../../services/vink-app/contracts/http/v1/fixtures/publication.state.private.json), [publication.state.public_r1_pending_r2.json](../../services/vink-app/contracts/http/v1/fixtures/publication.state.public_r1_pending_r2.json), [publication.state.public_rejected.json](../../services/vink-app/contracts/http/v1/fixtures/publication.state.public_rejected.json)
-
-## `POST /api/v1/works/{work_id}/publication/private`
-
-Tác giả đang hoạt động, kiểm phiên bản và command_key.
-
-- `product.publication.private` · publication · KEEP · [mã nguồn](../../services/vink-app/src/http/api.rs)
-- Bộ lọc test: `contract::tests::author_publication::command_messages_match_fixtures`
-- Fixture: [publication.set_private.request.json](../../services/vink-app/contracts/http/v1/fixtures/publication.set_private.request.json), [publication.set_private.response.json](../../services/vink-app/contracts/http/v1/fixtures/publication.set_private.response.json)
 
 ## `POST /api/v1/works/{work_id}/publication/request-public`
 
@@ -216,7 +705,7 @@ Chỉ tác giả của tác phẩm.
 
 Tác giả đang hoạt động, kiểm phiên bản và command_key.
 
-- `product.publication.submit` · publication · KEEP · [mã nguồn](../../services/vink-app/src/http/api.rs)
+- `product.publication.submit` · publication · DEPRECATE · [mã nguồn](../../services/vink-app/src/http/api.rs)
 - Bộ lọc test: `contract::tests::author_publication::command_messages_match_fixtures`
 - Fixture: [publication.request_public.request.json](../../services/vink-app/contracts/http/v1/fixtures/publication.request_public.request.json), [publication.request_public.response.json](../../services/vink-app/contracts/http/v1/fixtures/publication.request_public.response.json), [publication.request_public.response.replayed.json](../../services/vink-app/contracts/http/v1/fixtures/publication.request_public.response.replayed.json), [error.revision_rejected.json](../../services/vink-app/contracts/http/v1/fixtures/error.revision_rejected.json)
 
@@ -250,4 +739,131 @@ Tác giả, quyết định bị từ chối còn đủ điều kiện.
 
 - `product.publication.file_appeal` · publication · KEEP · [mã nguồn](../../services/vink-app/src/http/appeals.rs)
 - Bộ lọc test: `catalog_matches_api_router`
-- Fixture: [error.unauthenticated.json](../../services/vink-app/contracts/http/v1/fixtures/error.unauthenticated.json)
+- Fixture: [appeal.open.json](../../services/vink-app/contracts/http/v1/fixtures/appeal.open.json), [error.unauthenticated.json](../../services/vink-app/contracts/http/v1/fixtures/error.unauthenticated.json)
+
+## `GET /api/v1/reputation/authors/{handle}`
+
+Đọc công khai, no-store; trả 503 disabled khi tắt VINK_REPUTATION_READS.
+
+- `product.reputation.score` · reputation · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/reputation.rs)
+- Bộ lọc test: `http::catalog_tests::`
+- Fixture: [reputation-score.json](../../services/vink-app/contracts/http/v1/fixtures/reputation-score.json), [reputation-growth.json](../../services/vink-app/contracts/http/v1/fixtures/reputation-growth.json), [reputation-rating.json](../../services/vink-app/contracts/http/v1/fixtures/reputation-rating.json)
+
+## `GET /api/v1/reputation/boards/{board}/{calendar}`
+
+Đọc công khai, no-store; trả 503 disabled khi tắt VINK_REPUTATION_READS.
+
+- `product.reputation.board_page` · reputation · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/reputation.rs)
+- Bộ lọc test: `http::catalog_tests::`
+- Fixture: [reputation-growth.json](../../services/vink-app/contracts/http/v1/fixtures/reputation-growth.json), [reputation-rating.json](../../services/vink-app/contracts/http/v1/fixtures/reputation-rating.json)
+
+## `GET /api/v1/me/saved-works`
+
+Phiên Product; ghi qua Origin Product; private, no-store.
+
+- `product.saved_works.list` · saved_works · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/saved_works.rs)
+- Bộ lọc test: `http::saved_works::tests::`
+- Fixture: [saved-works.page.json](../../services/vink-app/contracts/http/v1/fixtures/saved-works.page.json)
+
+## `DELETE /api/v1/me/saved-works/{work_id}`
+
+Phiên Product; ghi qua Origin Product; private, no-store.
+
+- `product.saved_works.set_delete` · saved_works · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/saved_works.rs)
+- Bộ lọc test: `http::saved_works::tests::`
+- Fixture: [saved-work.state.json](../../services/vink-app/contracts/http/v1/fixtures/saved-work.state.json), [error.saved-work-conflict.json](../../services/vink-app/contracts/http/v1/fixtures/error.saved-work-conflict.json), [error.saved-works-limit.json](../../services/vink-app/contracts/http/v1/fixtures/error.saved-works-limit.json)
+
+## `GET /api/v1/me/saved-works/{work_id}`
+
+Phiên Product; ghi qua Origin Product; private, no-store.
+
+- `product.saved_works.state` · saved_works · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/saved_works.rs)
+- Bộ lọc test: `http::saved_works::tests::`
+- Fixture: [saved-work.state.json](../../services/vink-app/contracts/http/v1/fixtures/saved-work.state.json)
+
+## `PUT /api/v1/me/saved-works/{work_id}`
+
+Phiên Product; ghi qua Origin Product; private, no-store.
+
+- `product.saved_works.set_put` · saved_works · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/saved_works.rs)
+- Bộ lọc test: `http::saved_works::tests::`
+- Fixture: [saved-work.state.json](../../services/vink-app/contracts/http/v1/fixtures/saved-work.state.json), [error.saved-work-conflict.json](../../services/vink-app/contracts/http/v1/fixtures/error.saved-work-conflict.json), [error.saved-works-limit.json](../../services/vink-app/contracts/http/v1/fixtures/error.saved-works-limit.json)
+
+## `GET /api/v1/drafts/{work_id}/tags`
+
+Phiên tác giả; ghi qua Origin Product; no-store.
+
+- `product.tags.get_draft_tags` · tags · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/api.rs)
+- Bộ lọc test: `http::catalog_tests::`
+- Fixture: [draft.tags.get.json](../../services/vink-app/contracts/http/v1/fixtures/draft.tags.get.json)
+
+## `PUT /api/v1/drafts/{work_id}/tags`
+
+Phiên tác giả; ghi qua Origin Product; no-store.
+
+- `product.tags.save_draft_tags` · tags · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/api.rs)
+- Bộ lọc test: `http::catalog_tests::`
+- Fixture: [draft.tags.put.request.json](../../services/vink-app/contracts/http/v1/fixtures/draft.tags.put.request.json), [draft.tags.put.response.json](../../services/vink-app/contracts/http/v1/fixtures/draft.tags.put.response.json)
+
+## `GET /api/v1/tags`
+
+Đọc catalog công khai, no-store.
+
+- `product.tags.list_tags` · tags · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/api.rs)
+- Bộ lọc test: `http::catalog_tests::`
+- Fixture: [tags.list.json](../../services/vink-app/contracts/http/v1/fixtures/tags.list.json), [tags.list.children.json](../../services/vink-app/contracts/http/v1/fixtures/tags.list.children.json)
+
+## `GET /api/v1/tags/slugs/{slug}`
+
+Đọc catalog công khai, no-store.
+
+- `product.tags.resolve_tag` · tags · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/api.rs)
+- Bộ lọc test: `http::catalog_tests::`
+- Fixture: [tag.resolve.child.json](../../services/vink-app/contracts/http/v1/fixtures/tag.resolve.child.json), [tag.resolve.redirect.json](../../services/vink-app/contracts/http/v1/fixtures/tag.resolve.redirect.json), [tag.resolve.retired.json](../../services/vink-app/contracts/http/v1/fixtures/tag.resolve.retired.json)
+
+## `GET /api/v1/tags/suggestions`
+
+Đọc catalog công khai, no-store.
+
+- `product.tags.suggest_tags` · tags · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/api.rs)
+- Bộ lọc test: `http::catalog_tests::`
+- Fixture: [tags.suggestions.json](../../services/vink-app/contracts/http/v1/fixtures/tags.suggestions.json)
+
+## `GET /api/v1/internal/taxonomy`
+
+Chỉ môi trường scratch với taxonomy playground bật; tài khoản Product.
+
+- `product.taxonomy_playground.fixtures` · taxonomy_playground · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/taxonomy_playground.rs)
+- Bộ lọc test: `http::catalog_tests::`
+- Điều kiện mount: `taxonomy_playground`
+
+## `GET /api/v1/internal/taxonomy/{revision}`
+
+Chỉ môi trường scratch với taxonomy playground bật; tài khoản Product.
+
+- `product.taxonomy_playground.snapshot` · taxonomy_playground · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/taxonomy_playground.rs)
+- Bộ lọc test: `http::catalog_tests::`
+- Điều kiện mount: `taxonomy_playground`
+
+## `POST /api/v1/internal/taxonomy/{revision}`
+
+Chỉ môi trường scratch với taxonomy playground bật; tài khoản Product.
+
+- `product.taxonomy_playground.run` · taxonomy_playground · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/taxonomy_playground.rs)
+- Bộ lọc test: `http::catalog_tests::`
+- Điều kiện mount: `taxonomy_playground`
+
+## `POST /api/v1/internal/taxonomy/{revision}/override`
+
+Chỉ môi trường scratch với taxonomy playground bật; tài khoản Product.
+
+- `product.taxonomy_playground.change` · taxonomy_playground · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/taxonomy_playground.rs)
+- Bộ lọc test: `http::catalog_tests::`
+- Điều kiện mount: `taxonomy_playground`
+
+## `POST /api/v1/works/{work_id}/views`
+
+Tác phẩm đang công khai, Origin Product, no-store.
+
+- `product.work_views.record_work_view` · work_views · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/api.rs)
+- Bộ lọc test: `http::catalog_tests::`

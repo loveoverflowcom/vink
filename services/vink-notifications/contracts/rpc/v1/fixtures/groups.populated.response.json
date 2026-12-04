@@ -1,0 +1,40 @@
+{
+  "inbox_snapshot": "s1",
+  "seen_snapshot": "s0",
+  "next_cursor": null,
+  "groups": [
+    {
+      "group_id": "55555555-5555-4555-8555-555555555555",
+      "event_type": "comment.root.approved",
+      "target": {
+        "comment_id": "44444444-4444-4444-8444-444444444444",
+        "kind": "work_comment_thread",
+        "moderation_version": 1,
+        "work_id": "33333333-3333-4333-8333-333333333333"
+      },
+      "group_version": 1,
+      "signal_version": 1,
+      "unread": true,
+      "unseen": true,
+      "actor_count": 1,
+      "item_count": 0,
+      "actors_preview": [
+        "11111111-1111-4111-8111-111111111111"
+      ],
+      "contributions": {
+        "newest": [
+          {
+            "actor_id": "11111111-1111-4111-8111-111111111111",
+            "comment_id": "44444444-4444-4444-8444-444444444444"
+          }
+        ],
+        "total": 1
+      },
+      "action_required": false,
+      "publication_epoch": 1,
+      "created_at": "2026-11-21T00:00:00Z",
+      "last_signal_at": "2026-11-21T00:00:00Z",
+      "expires_at": "2027-05-20T00:00:00Z"
+    }
+  ]
+}

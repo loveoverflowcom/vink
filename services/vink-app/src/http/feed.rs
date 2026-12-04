@@ -174,6 +174,53 @@ mod tests {
     use super::*;
 
     #[test]
+    fn following_feed_matches_its_provider_fixtures() {
+        use serde_json::Value;
+        let viewer = Uuid::parse_str("11111111-1111-4111-8111-111111111111").unwrap();
+        let card = || WorkCard {
+            work_id: "33333333-3333-4333-8333-333333333333".into(),
+            title: "[Mẫu] Mưa trên phố cũ".into(),
+            excerpt: Some("Mưa rơi nhẹ qua phố cũ.".into()),
+            author_display_name: "Tác giả mẫu (dữ liệu phát triển)".into(),
+            author: super::super::contract::AuthorProjection::Unavailable {
+                label: "Tác giả mẫu (dữ liệu phát triển)".into(),
+            },
+            published_at: time::macros::datetime!(2026-10-30 08:00 UTC),
+            first_published_at: Some(time::macros::datetime!(2026-10-29 08:00 UTC)),
+            tags: vec![],
+            child_tags: vec![],
+        };
+        for (response, fixture) in [
+            (
+                FeedResponse::Page {
+                    viewer,
+                    has_following: true,
+                    works: vec![card()],
+                    retained: vec![],
+                    next_cursor: None,
+                },
+                include_str!("../../contracts/http/v1/fixtures/following-feed.page.json"),
+            ),
+            (
+                FeedResponse::Checked {
+                    viewer,
+                    retained: vec![card()],
+                },
+                include_str!("../../contracts/http/v1/fixtures/following-feed.checked.json"),
+            ),
+            (
+                FeedResponse::Restart,
+                include_str!("../../contracts/http/v1/fixtures/following-feed.restart.json"),
+            ),
+        ] {
+            assert_eq!(
+                serde_json::to_value(response).unwrap(),
+                serde_json::from_str::<Value>(fixture).unwrap()
+            );
+        }
+    }
+
+    #[test]
     fn only_fixed_feed_query_is_accepted() {
         for raw in [
             "q=Vink",

@@ -1881,6 +1881,51 @@ mod tests {
     }
 
     #[test]
+    fn profile_and_avatar_match_provider_fixtures() {
+        use crate::application::profile::{
+            AvatarPicker, AvatarReceipt, SaveAvatar, SaveProfile, avatar_choices,
+        };
+
+        let save: SaveProfile = parse("profile.save.request.json");
+        assert_eq!(save.expected_version, 2);
+        assert_eq!(save.pen_name, "Nhật Ánh");
+        assert_eq!(save.bio.as_deref(), Some("Một dòng riêng"));
+        let avatar: SaveAvatar = parse("profile.avatar.request.json");
+        assert_eq!(avatar.principal_id, save.principal_id);
+        assert_eq!(avatar.expected_version, 3);
+        avatar.validate(save.principal_id).unwrap();
+        avatar.require_selectable().unwrap();
+        let choices = avatar_choices();
+        assert_matches("profile.avatar.catalogue.json", &choices);
+        let current = choices
+            .into_iter()
+            .find(|choice| Some(choice.image.id.as_str()) == avatar.avatar_id.as_deref())
+            .unwrap();
+        assert_matches(
+            "profile.avatar.receipt.json",
+            &AvatarReceipt {
+                command_id: avatar.command_id,
+                accepted_version: 4,
+                profile: crate::application::profile::OwnProfile {
+                    principal_id: save.principal_id,
+                    pen_name: save.pen_name,
+                    handle: "ngay-nang".into(),
+                    handle_setup_complete: true,
+                    remaining_handle_changes: 1,
+                    profile_version: 4,
+                    bio: save.bio,
+                    policies: save.policies,
+                    avatar_picker: AvatarPicker {
+                        current: Some(current),
+                        has_selection: true,
+                        legacy_notice: false,
+                    },
+                },
+            },
+        );
+    }
+
+    #[test]
     fn notifications_examples_match_fixture() {
         assert_matches(
             "notifications-examples.json",

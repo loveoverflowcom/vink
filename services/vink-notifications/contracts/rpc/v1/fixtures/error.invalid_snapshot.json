@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "invalid_snapshot",
+    "message": "unknown or future inbox snapshot"
+  }
+}

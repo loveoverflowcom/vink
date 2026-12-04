@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "idempotency_key_reused",
+    "message": "this command key was used for another command"
+  }
+}

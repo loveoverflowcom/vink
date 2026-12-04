@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "unknown_route",
+    "message": "this socket has no such route"
+  }
+}

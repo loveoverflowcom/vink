@@ -102,6 +102,10 @@ impl ApiDomain {
                 (U::App, Some("http::auth::tests::")),
                 (U::App, Some("http::auth::staff::tests::")),
                 (U::App, Some("identity::client::tests::")),
+                (U::App, Some("http::feed::tests::")),
+                (U::App, Some("http::saved_works::tests::")),
+                (U::App, Some("notification_inbox::tests::")),
+                (U::App, Some("notification_transport::tests::")),
                 (U::Identity, Some("http::tests::")),
                 (U::Notifications, None),
                 (U::Web, Some("contract::")),
@@ -194,6 +198,8 @@ impl ApiDomain {
                     Some("http::contract::tests::notifications_examples_match_fixture"),
                 ),
                 (U::App, Some("http::notifications::tests::")),
+                (U::App, Some("notification_inbox::tests::")),
+                (U::App, Some("notification_transport::tests::")),
                 (U::Web, Some("notifications::")),
                 (U::Notifications, None),
             ],
@@ -215,6 +221,19 @@ impl ApiDomain {
                 (
                     U::App,
                     Some("http::saved_works::tests::saved_works_contract_fixtures"),
+                ),
+                (
+                    U::App,
+                    Some("http::contract::tests::profile_and_avatar_match_provider_fixtures"),
+                ),
+                (U::App, Some("http::feed::tests::")),
+                (
+                    U::Web,
+                    Some("contract::tests::feed_and_saved_page_decode_provider_fixtures"),
+                ),
+                (
+                    U::Web,
+                    Some("contract::tests::profile_and_avatar_use_the_provider_fixtures"),
                 ),
                 (U::Web, Some("contract::tests::saved_work_contract_")),
                 (U::Web, Some("contract::tests::handle_resolver_")),
@@ -558,7 +577,7 @@ fn planned_checks(scope: ApiVerifyScope, filter: Option<&str>) -> Vec<PlannedChe
             kind: "static",
             owner: "vink-app / docs/api".into(),
             command: "cargo xtask verify static api".into(),
-            cost: "unit (api_reference + App router mount probes, no DB)",
+            cost: "unit (api_reference + App and RPC router mount probes, no DB)",
             boundary: "static catalog/fixture validation + in-memory Axum router",
             prerequisites: vec!["rust"],
         });
