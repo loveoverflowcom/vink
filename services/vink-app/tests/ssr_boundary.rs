@@ -255,6 +255,95 @@ async fn reader_control_and_errors_commit_safe_status_and_metadata() {
     }
 }
 
+async fn reader_long_default_document_ssr_streams_full_chunked_html() {
+    let mut work = publication();
+    let mut blocks = Vec::with_capacity(320);
+    for i in 1..=320 {
+        match i {
+            1 => blocks.push("CHUNK_PROBE_START\n  \tdòng thơ lùi đầu dòng".to_string()),
+            100 => blocks.push("CHUNK_BOUNDARY_100 Vie\u{0323}\u{0302}t 👩‍👩‍👧‍👦".to_string()),
+            101 => {
+                blocks.push("CHUNK_BOUNDARY_101 <script>alert(1)</script> & \"quote\"".to_string())
+            }
+            320 => blocks.push("CHUNK_PROBE_END".to_string()),
+            _ => blocks.push(format!("Đoạn số {i}")),
+        }
+    }
+    work.document.source = blocks.join("\n\n");
+    let expected_revision = work.revision_id.clone();
+
+    let probe = probe(Ok(ReaderResponse::Published(work)));
+    probe.release.add_permits(1);
+    let response = router(probe)
+        .oneshot(
+            Request::get(format!("/tac-pham/{WORK}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = String::from_utf8(
+        response
+            .into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes()
+            .to_vec(),
+    )
+    .unwrap();
+    assert!(body.contains(&format!("data-revision=\"{expected_revision}\"")));
+    let doc_start = body
+        .find("class=\"vk-document\"")
+        .expect("Reader SSR HTML must render .vk-document");
+    let tag_start = body[..doc_start]
+        .rfind("<div")
+        .expect("Reader SSR .vk-document must be a <div>");
+    let tag_end = body[tag_start..]
+        .find('>')
+        .expect("Reader SSR .vk-document opening tag must close");
+    let open_tag = &body[tag_start..tag_start + tag_end + 1];
+    assert!(
+        open_tag.contains("data-format=\"default\""),
+        "unexpected .vk-document opening tag: {open_tag}"
+    );
+    let rest = &body[tag_start + tag_end + 1..];
+    // Find the matching `</div>` closing `.vk-document` (excluding `<footer class="vk-reader-footer">`).
+    let mut depth = 1usize;
+    let mut cursor = 0usize;
+    let doc_end = loop {
+        let next_open = rest[cursor..].find("<div").map(|i| cursor + i);
+        let next_close = rest[cursor..].find("</div>").map(|i| cursor + i);
+        match (next_open, next_close) {
+            (Some(o), Some(c)) if o < c => {
+                depth += 1;
+                cursor = o + 4;
+            }
+            (_, Some(c)) => {
+                depth -= 1;
+                if depth == 0 {
+                    break c;
+                }
+                cursor = c + 6;
+            }
+            _ => panic!("Reader SSR .vk-document must have balanced <div> tags"),
+        }
+    };
+    let doc_html = &rest[..doc_end];
+    assert_eq!(doc_html.matches("<div class=\"vk-doc-chunk\">").count(), 4);
+    assert_eq!(doc_html.matches("<p>").count(), 320);
+    assert!(!doc_html.contains("<!>"));
+    assert!(doc_html.contains("CHUNK_PROBE_START\n  \tdòng thơ lùi đầu dòng"));
+    assert!(doc_html.contains("CHUNK_BOUNDARY_100 Vie\u{0323}\u{0302}t 👩‍👩‍👧‍👦"));
+    assert!(
+        doc_html
+            .contains("CHUNK_BOUNDARY_101 &lt;script&gt;alert(1)&lt;/script&gt; &amp; \"quote\"")
+    );
+    assert!(!doc_html.contains("<script>"));
+    assert!(doc_html.contains("CHUNK_PROBE_END"));
+}
+
 // Leptos 0.8.8 SuppressResourceLoad uses a process-global AtomicBool while generating
 // routes. Keep this HTTP/scheduling matrix in its own integration-test process: concurrent
 // library tests generate the real App route list and can otherwise suppress a pending read.
@@ -263,6 +352,7 @@ async fn reader_ssr_boundary() {
     reader_route_retains_async_as_the_rollback_baseline();
     tokio::time::timeout(Duration::from_secs(30), async {
         reader_async_waits_for_secondary_before_committing_headers().await;
+        reader_long_default_document_ssr_streams_full_chunked_html().await;
         reader_control_and_errors_commit_safe_status_and_metadata().await;
     })
     .await

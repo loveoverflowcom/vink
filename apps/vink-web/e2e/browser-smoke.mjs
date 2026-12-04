@@ -40,7 +40,7 @@ import { editorPaperFirst, writingFocus } from './editor-paper-first-smoke.mjs';
 import { editorDeskRegressions, firstDraftFormat } from './editor-desk-regressions.mjs';
 import { editorCoreContracts } from './editor-core-contracts.mjs';
 import { deskBudget, markdownBudget } from './editor-markdown-budget.mjs';
-import { documentBudget } from './document-budget.mjs';
+import { documentBudget, readerLongDocumentBudget } from './document-budget.mjs';
 import { readerIntentCost } from './reader-intent-cost.mjs';
 import { webPerfBaseline } from './web-perf-baseline.mjs';
 import { readerContainment } from './reader-containment.mjs';
@@ -7433,6 +7433,7 @@ try {
     await deskStartup(page, {args, check, newPage: () => openPage(cdp)});
   }
   else if (args.phase === 'document-budget') await documentBudget(page, { args, check });
+  else if (args.phase === 'reader-document-budget') await readerLongDocumentBudget(page, { args, check, chromePid: chrome.child.pid });
   else if (args.phase === 'reader-intent-cost') await readerIntentCost(page, { args, check });
   else if (args.phase === 'perf-baseline') await webPerfBaseline(page, { args, check });
   else if (args.phase === 'reader-containment') await readerContainment(page, { args, check });

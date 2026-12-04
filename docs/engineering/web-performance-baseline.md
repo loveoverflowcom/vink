@@ -180,3 +180,40 @@ Chưa đo phiên production, Identity thật, edge và thiết bị thật.
 ## Nhận xét Markdown (#618)
 
 Corpus Reader gồm 4.000 Unicode scalar tiếng Việt và emoji trong 200 dòng. Đo textarea SSR, thời gian từ nhấn Định dạng đến Comment view, input/caret trên trang tác phẩm và kích thước asset thực từ release. Xem hồ sơ cùng máy trước và sau.
+
+## Reader nhiều đoạn (#274)
+
+Scenario `perf-baseline` ở trên chỉ seed bài một dòng từ `web-perf-journey.sql`, nên không bao phủ bài có nhiều đoạn. Lane opt-in `reader_long_document_budget` trong [document_budget.rs](../../services/vink-app/tests/postgres/document_budget.rs) cùng phase `reader-document-budget` ở [document-budget.mjs](../../apps/vink-web/e2e/document-budget.mjs) đo bản release (`vink-app` release + `vink-web` `wasm-release`, khách ẩn danh không fixture principal, PostgreSQL scratch thật, HTTP loopback không nén) trên corpus đại diện (`ordinary_poem` 20 khổ, `ordinary_essay` 80 đoạn, `ordinary_long_story` 400 đoạn, `ordinary_markdown`), `boundary_probe` (320 đoạn có thụt lề thơ, NFC/NFD, emoji ZWJ, ký tự HTML) và các ca stress 200.000 ký tự gồm `tiny_blocks-200000` (200.000 đoạn một ký tự), `tiny_blocks-50000`, `poem_tabs-200000`, `vi_nfd-200000`, `emoji-200000` và `escaping-200000`.
+
+**Phương án đã chọn (Candidate A2):** giữ toàn văn SSR và 100% DOM văn bản, không dùng virtualization. Nhánh `Default` tại [document.rs](../../apps/vink-web/src/document.rs) render qua `DefaultDocumentHtml` (`InnerHtmlValue` có escape `&`, `<`, `>`): SSR ghi thẳng thẻ `<p>` không chèn marker hydrate `<!>` cho từng đoạn; hydration (`FROM_SERVER = true`) bỏ duyệt từng nút `<p>` và chỉ giữ `(Element, (len, sha256))` cho cập nhật revision tường minh; SPA/CSR gọi `set_inner_html` một lần. Bài `≤ 200` đoạn giữ nguyên `<p class="vk-block">` phẳng; bài `> 200` đoạn gom mỗi 100 đoạn vào `<div class="vk-doc-chunk">` với thẻ `<p>` gọn và áp `@media screen { .vk-doc-chunk { content-visibility: auto; contain-intrinsic-block-size: auto 320rem; } }` tại [vink.css](../../apps/vink-web/style/vink.css) (`@media print` đặt `content-visibility: visible`). Nhánh Markdown của [#264](https://github.com/loveoverflowcom/vink/issues/264) và layout thường của `#root-list` ở [#238](../domains/discussion/web-reads.md#layout-danh-sách-nhận-xét-238) không thay đổi.
+
+**Môi trường và lấy mẫu:** Apple M4 arm64, 16 GiB RAM, macOS 26.5.2 (Darwin 25.5.0), Rust 1.100.1, wasm-bindgen 0.2.130, Node v26.12.0, PostgreSQL 17.11, Google Chrome `158.0.8127.108` (`--headless=new`, V8 `15.8.62.84`). Lấy median của 5 mẫu HTTP SSR, 5 mẫu cold desktop `1440×900` (xóa HTTP cache), 5 mẫu warm reload, 3 mẫu lab viewport hẹp `390×844` + 4× CDP CPU và 5 chu kỳ SPA lặp Khám phá ↔ Reader (`HeapProfiler.collectGarbage` sau mỗi vòng). Baseline đo trên `develop@532354ee` chưa sửa Reader; A1 chỉ bỏ chi phí hydrate/HTML; A2 thêm `.vk-doc-chunk` + `content-visibility: auto`.
+
+| Chỉ số `tiny_blocks-200000` (median release) | Baseline (`532354ee`) | A1 (chỉ HTML/hydrate) | A2 (A1 + chunk containment) | Ngân sách chốt |
+| --- | ---: | ---: | ---: | ---: |
+| HTTP SSR (ms) | 97,5 | 37,9 | **38,7** (-60,3%) | `≤ 150 ms` |
+| SSR HTML thô (byte) | 6.427.474 | 3.027.471 | **3.091.471** (-51,9%) | `≤ 3,0 MiB` |
+| SSR HTML `gzip -6` / `brotli q11` (KiB) | 380,0 / 293,5 | 339,7 / 262,4 | **346,0 / 266,3** | `≤ 600 KiB` |
+| Cold desktop FCP / Ready wall (ms) | 232 / 3.044 | 316 / 2.638 | **120 / 387** (-87,3%) | `≤ 1.000 ms` |
+| Cold desktop Hydration sau response (ms) | 2.292 | 2.175 | **296** (-87,1%) | `≤ 350 ms` |
+| Cold desktop Long tasks tổng (ms) | 1.042 | 942 | **127** (-87,8%) | `≤ 500 ms` |
+| Cold desktop Layout + RecalcStyle (ms) | 424 + 514 | 415 + 505 | **5,6 + 52,4** (-93,8%) | `≤ 250 ms` |
+| Warm reload Ready / Hydration / LT (ms) | 3.090 / 1.970 / 1.075 | 2.857 / 2.000 / 846 | **378 / 281 / 72** | — |
+| Warm SPA Click→Article / Settle / Return (ms) | 826 / 2.037 / 1.110 | 588 / 1.731 / 985 | **107 / 158 / 89** (-92,2%) | `≤ 800 ms` |
+| Layout probe: chữ 200% / resize 1440→390 (ms) | 1.392 / 1.756 | 1.376 / 1.554 | **49,7 / 103,2** | `≤ 250 ms` |
+| V8 heap / WASM linear / Chrome tree RSS (MiB) | 18,7 / 31,1 / 2.430 | 5,1 / 7,6 / 2.320 | **6,3 / 7,6 / 1.155** | Phẳng sau 5 vòng |
+| Mobile `390×844` · 4× CPU: FCP / Hyd / Wall (ms) | 756 / 7.998 / 11.406 | 252 / 6.462 / 8.509 | **156 / 3.996 / 4.398** (-61,4%) | Lab sensitivity |
+
+Corpus thường (`ordinary_poem`, `ordinary_essay`, `ordinary_long_story`, `ordinary_markdown`) không hồi quy SSR, byte, FCP, hydration, long task hay số nút DOM (`≤ 200` đoạn giữ nguyên số nút và selector `.vk-block`); 5 vòng SPA lặp trả số nút DOM và bộ nhớ về mức phẳng; `vink_bg.wasm` giảm 2.838 byte thô (-1.850 byte Brotli q11) và `vink.css` tăng 250 byte thô (+5 byte Brotli q11). Tất cả 19 kiểm tra chức năng đọc (SHA-256 toàn văn, chọn/sao chép xuyên chunk, `window.find`, in PDF, fragment `#feedback-region`/`#muc-2`, nhịp dọc `delta = 0 px`, bàn phím, AX tree, `history.back()`, ma trận 40 ô `320–1440 px` sáng/tối `100%/200%` và SSR tắt JS) đều đạt.
+
+**Giới hạn phép đo, fallback và rollback:**
+- Trace Blink trên Chrome 158 xác nhận phần trễ còn lại ở `cold_mobile_4x` (`Layout 1.131 ms + RecalcStyle 1.097 ms`) đến từ tiến trình nền `AIPageContentAgent::ContentBuilder::Build` của Chrome tạm mở khóa display-lock sau `Document::FinishedParsing` (~320–500 ms sau parse; trên 1× CPU chạy khoảng 370 ms ở hậu cảnh rồi khóa lại nên `resize_390` chỉ còn 3,4 ms layout). Hai ca một đoạn 200.000 ký tự (`vi_nfd-200000`, `emoji-200000`) bị giới hạn bởi HarfBuzz shaping trong một `<p>` duy nhất và vẫn cải thiện nhẹ so với baseline.
+- Chưa đo trên điện thoại Android/iOS thật, Safari/WebKit, Firefox/Gecko, screen reader hệ điều hành, zoom trình duyệt thật và mạng production/CDN.
+- **Fallback:** trình duyệt không hỗ trợ `content-visibility: auto` tự quay về layout luồng chuẩn trong khi vẫn giữ lợi ích A1 (SSR/HTML/hydration/WASM) và toàn văn không cần JS.
+- **Rollback:** gỡ khối `@media screen { .vk-doc-chunk { … } }` trong `apps/vink-web/style/vink.css` để tắt containment độc lập, hoặc revert nhánh `Default` trong `apps/vink-web/src/document.rs` về vòng lặp `<p class="vk-block">` của `paragraphs()` mà không ảnh hưởng API, schema, cache hay dữ liệu lưu. [Issue #274](https://github.com/loveoverflowcom/vink/issues/274)
+
+~~~sh
+VINK_TEST_DATABASE_URL="postgres://…" VINK_CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
+  VINK_READER_BUDGET_OUT=target/reader-budget-release.json \
+  cargo test --locked --release -p vink-app --test postgres reader_long_document_budget -- --ignored --nocapture
+~~~

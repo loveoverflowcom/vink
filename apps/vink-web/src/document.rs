@@ -3,7 +3,12 @@
 //! The editor sends its text verbatim: no blank-line collapsing, no line-ending or Unicode
 //! rewriting. Reading paragraphs out of a default document is a presentation projection only.
 
+use std::sync::Arc;
+
 use leptos::prelude::*;
+use leptos::tachys::html::element::InnerHtmlValue;
+use leptos::tachys::renderer::Rndr;
+use sha2::{Digest, Sha256};
 use unicode_normalization::UnicodeNormalization;
 
 use crate::contract::{DocumentDto, DocumentFormatDto};
@@ -168,20 +173,221 @@ pub fn paragraphs(source: &str) -> Vec<Vec<&str>> {
     blocks
 }
 
+/// Above this paragraph count, switch to compact `<p>` markup (styled by
+/// `.vk-document[data-format="default"] p`) grouped into `.vk-doc-chunk` containers so CSS
+/// `content-visibility: auto` can skip off-screen layout/paint without dropping DOM text (#274).
+const CHUNK_BLOCK_THRESHOLD: usize = 200;
+/// Paragraphs per `.vk-doc-chunk` wrapper when `total_blocks > CHUNK_BLOCK_THRESHOLD`.
+const CHUNK_BLOCK_SIZE: usize = 100;
+
 /// Ephemeral reading projection. Only the source DTO is stored or cached.
 pub(crate) struct ReadingDocument<'a> {
     body: ReadingBody<'a>,
 }
 
 enum ReadingBody<'a> {
-    Default(Vec<Vec<&'a str>>),
+    Default(&'a str),
     Markdown(markdown::Markdown),
+}
+
+fn first_default_line(source: &str) -> Option<&str> {
+    source
+        .lines()
+        .flat_map(|line| line.split('\r'))
+        .find(|line| !line.trim().is_empty())
+}
+
+fn count_default_blocks(source: &str) -> usize {
+    let mut blocks = 0usize;
+    let mut in_block = false;
+    for line in source.lines().flat_map(|line| line.split('\r')) {
+        if line.trim().is_empty() {
+            in_block = false;
+        } else if !in_block {
+            blocks += 1;
+            in_block = true;
+        }
+    }
+    blocks
+}
+
+fn push_escaped_text(out: &mut String, text: &str) {
+    let mut last = 0;
+    for (index, byte) in text.bytes().enumerate() {
+        let escaped = match byte {
+            b'&' => "&amp;",
+            b'<' => "&lt;",
+            b'>' => "&gt;",
+            _ => continue,
+        };
+        out.push_str(&text[last..index]);
+        out.push_str(escaped);
+        last = index + 1;
+    }
+    out.push_str(&text[last..]);
+}
+
+/// Renders a canonical Default document directly into closed `<p>` tags with strict HTML
+/// text escaping. Keeps the exact paragraph/stanza/line/indentation semantics of `paragraphs()`.
+///
+/// Ordinary documents (`<= CHUNK_BLOCK_THRESHOLD` paragraphs) emit flat `<p class="vk-block">`
+/// elements with zero wrapper overhead. Larger documents group every `CHUNK_BLOCK_SIZE`
+/// paragraphs inside `<div class="vk-doc-chunk">` so screen layout/paint containment can skip
+/// off-screen chunks while keeping 100% of the manuscript in SSR HTML and DOM.
+fn write_default_document_html(source: &str, out: &mut String) {
+    let total_blocks = count_default_blocks(source);
+    if total_blocks == 0 {
+        return;
+    }
+    let chunked = total_blocks > CHUNK_BLOCK_THRESHOLD;
+    let open_tag = if chunked {
+        "<p>"
+    } else {
+        "<p class=\"vk-block\">"
+    };
+    let chunk_overhead = if chunked {
+        total_blocks.div_ceil(CHUNK_BLOCK_SIZE) * "<div class=\"vk-doc-chunk\"></div>".len()
+    } else {
+        0
+    };
+    out.reserve(source.len() + total_blocks * (open_tag.len() + 4) + chunk_overhead);
+
+    let mut in_block = false;
+    let mut in_chunk = false;
+    let mut blocks_in_chunk = 0usize;
+
+    for line in source.lines().flat_map(|line| line.split('\r')) {
+        if line.trim().is_empty() {
+            if in_block {
+                out.push_str("</p>");
+                in_block = false;
+                if chunked {
+                    blocks_in_chunk += 1;
+                    if blocks_in_chunk == CHUNK_BLOCK_SIZE {
+                        out.push_str("</div>");
+                        in_chunk = false;
+                        blocks_in_chunk = 0;
+                    }
+                }
+            }
+        } else {
+            if !in_block {
+                if chunked && !in_chunk {
+                    out.push_str("<div class=\"vk-doc-chunk\">");
+                    in_chunk = true;
+                }
+                out.push_str(open_tag);
+                in_block = true;
+            } else {
+                out.push('\n');
+            }
+            push_escaped_text(out, line);
+        }
+    }
+    if in_block {
+        out.push_str("</p>");
+    }
+    if in_chunk {
+        out.push_str("</div>");
+    }
+}
+
+fn source_fingerprint(source: &str) -> (usize, [u8; 32]) {
+    let digest: [u8; 32] = Sha256::digest(source.as_bytes()).into();
+    (source.len(), digest)
+}
+
+/// Static escaped HTML boundary for Default manuscripts (#274).
+///
+/// - SSR (`to_html`): streams closed escaped `<p>` markup directly into the response buffer
+///   with zero per-paragraph hydration markers.
+/// - Hydration (`FROM_SERVER = true`): skips walking/retaining per-paragraph DOM handles and
+///   avoids even allocating the HTML string; retains only the container element and a 32-byte
+///   fingerprint for explicit revision updates ("Xem bản mới").
+/// - SPA/CSR (`build` / `rebuild`): parses the escaped HTML once via native `innerHTML` and
+///   drops the temporary string immediately.
+#[derive(Clone)]
+struct DefaultDocumentHtml {
+    source: Arc<str>,
+}
+
+impl DefaultDocumentHtml {
+    fn new(source: &str) -> Self {
+        Self {
+            source: Arc::from(source),
+        }
+    }
+
+    fn render_string(&self) -> String {
+        let mut html = String::new();
+        write_default_document_html(&self.source, &mut html);
+        html
+    }
+}
+
+impl InnerHtmlValue for DefaultDocumentHtml {
+    type AsyncOutput = Self;
+    type State = (leptos::tachys::renderer::types::Element, (usize, [u8; 32]));
+    type Cloneable = Self;
+    type CloneableOwned = Self;
+
+    fn html_len(&self) -> usize {
+        self.source.len()
+    }
+
+    fn to_html(self, buf: &mut String) {
+        write_default_document_html(&self.source, buf);
+    }
+
+    fn to_template(_buf: &mut String) {}
+
+    fn hydrate<const FROM_SERVER: bool>(
+        self,
+        el: &leptos::tachys::renderer::types::Element,
+    ) -> Self::State {
+        let fingerprint = source_fingerprint(&self.source);
+        if !FROM_SERVER {
+            let html = self.render_string();
+            Rndr::set_inner_html(el, &html);
+        }
+        (el.clone(), fingerprint)
+    }
+
+    fn build(self, el: &leptos::tachys::renderer::types::Element) -> Self::State {
+        let fingerprint = source_fingerprint(&self.source);
+        let html = self.render_string();
+        Rndr::set_inner_html(el, &html);
+        (el.clone(), fingerprint)
+    }
+
+    fn rebuild(self, state: &mut Self::State) {
+        let fingerprint = source_fingerprint(&self.source);
+        if fingerprint != state.1 {
+            let html = self.render_string();
+            Rndr::set_inner_html(&state.0, &html);
+            state.1 = fingerprint;
+        }
+    }
+
+    fn into_cloneable(self) -> Self::Cloneable {
+        self
+    }
+
+    fn into_cloneable_owned(self) -> Self::CloneableOwned {
+        self
+    }
+
+    fn dry_resolve(&mut self) {}
+
+    async fn resolve(self) -> Self::AsyncOutput {
+        self
+    }
 }
 
 impl<'a> ReadingDocument<'a> {
     pub(crate) fn new(document: &'a DocumentDto) -> Self {
         let body = match document.format {
-            DocumentFormatDto::Default => ReadingBody::Default(paragraphs(&document.source)),
+            DocumentFormatDto::Default => ReadingBody::Default(&document.source),
             DocumentFormatDto::Markdown => {
                 ReadingBody::Markdown(markdown::Markdown::parse(&document.source))
             }
@@ -200,10 +406,8 @@ impl<'a> ReadingDocument<'a> {
 
     pub(crate) fn description(&self) -> String {
         match &self.body {
-            ReadingBody::Default(blocks) => blocks
-                .first()
-                .and_then(|lines| lines.first())
-                .map(|line| (*line).to_owned())
+            ReadingBody::Default(source) => first_default_line(source)
+                .map(str::to_owned)
                 .unwrap_or_default(),
             ReadingBody::Markdown(markdown) => markdown.description(),
         }
@@ -211,19 +415,14 @@ impl<'a> ReadingDocument<'a> {
 
     pub(crate) fn render(self, title: &str) -> AnyView {
         match self.body {
-            ReadingBody::Default(blocks) => {
-                let blocks = blocks
-                    .into_iter()
-                    .map(|lines| {
-                        let class = if lines.len() > 1 {
-                            "vk-block vk-block--lines"
-                        } else {
-                            "vk-block"
-                        };
-                        view! { <p class=class>{lines.join("\n")}</p> }
-                    })
-                    .collect_view();
-                view! { <div class="vk-document" data-format="default">{blocks}</div> }.into_any()
+            ReadingBody::Default(source) => {
+                use leptos::tachys::html::element::InnerHtmlAttribute;
+                let html = DefaultDocumentHtml::new(source);
+                leptos::html::div()
+                    .class("vk-document")
+                    .attr("data-format", "default")
+                    .inner_html(html)
+                    .into_any()
             }
             ReadingBody::Markdown(markdown) => markdown.render(title),
         }
@@ -490,5 +689,81 @@ mod tests {
         ] {
             assert!(serde_json::from_str::<DocumentDto>(raw).is_err(), "{raw}");
         }
+    }
+
+    #[test]
+    fn default_html_matches_paragraphs_escapes_markup_and_chunks_large_documents() {
+        let poem = "Phố cũ mưa giăng,\r\n  mái ngói rêu.\n\n\tVie\u{0323}\u{0302}t 👩‍👩‍👧‍👦 <script>alert(1)</script> & \"quote\" </p><img src=x>";
+        let doc = default_document(poem);
+        let reading = ReadingDocument::new(&doc);
+        assert_eq!(reading.description(), "Phố cũ mưa giăng,");
+        assert!(!reading.title_in_body());
+
+        let mut html = String::new();
+        write_default_document_html(poem, &mut html);
+        assert_eq!(
+            html,
+            "<p class=\"vk-block\">Phố cũ mưa giăng,\n  mái ngói rêu.</p><p class=\"vk-block\">\tVie\u{0323}\u{0302}t 👩‍👩‍👧‍👦 &lt;script&gt;alert(1)&lt;/script&gt; &amp; \"quote\" &lt;/p&gt;&lt;img src=x&gt;</p>"
+        );
+        assert!(!html.contains("<script>"));
+        assert!(!html.contains("<img"));
+        assert!(!html.contains("vk-doc-chunk"));
+
+        // Exact threshold boundary: 200 stays unchunked, 201 switches to chunked compact <p>.
+        let at_limit = (0..CHUNK_BLOCK_THRESHOLD)
+            .map(|i| format!("b{i}"))
+            .collect::<Vec<_>>()
+            .join("\n\n");
+        let mut at_html = String::new();
+        write_default_document_html(&at_limit, &mut at_html);
+        assert_eq!(
+            at_html.matches("<p class=\"vk-block\">").count(),
+            CHUNK_BLOCK_THRESHOLD
+        );
+        assert!(!at_html.contains("vk-doc-chunk"));
+
+        let over_limit = (0..=CHUNK_BLOCK_THRESHOLD)
+            .map(|i| format!("b{i}"))
+            .collect::<Vec<_>>()
+            .join("\n\n");
+        let mut over_html = String::new();
+        write_default_document_html(&over_limit, &mut over_html);
+        assert_eq!(over_html.matches("<p>").count(), CHUNK_BLOCK_THRESHOLD + 1);
+        assert_eq!(
+            over_html.matches("<div class=\"vk-doc-chunk\">").count(),
+            (CHUNK_BLOCK_THRESHOLD + 1).div_ceil(CHUNK_BLOCK_SIZE)
+        );
+        assert_eq!(
+            over_html.matches("</div>").count(),
+            (CHUNK_BLOCK_THRESHOLD + 1).div_ceil(CHUNK_BLOCK_SIZE)
+        );
+        assert!(!over_html.contains("vk-block"));
+        assert!(!over_html.contains("<!>"));
+
+        // Empty / whitespace-only source renders empty without dangling tags.
+        let mut empty = String::new();
+        write_default_document_html("  \n\n\t\r\n ", &mut empty);
+        assert!(empty.is_empty());
+    }
+
+    #[cfg(feature = "ssr")]
+    #[test]
+    fn default_ssr_renders_200k_blocks_without_hydration_markers_or_class_bloat() {
+        use leptos::tachys::view::RenderHtml;
+
+        let source = (0..200_000).map(|_| "a").collect::<Vec<_>>().join("\n\n");
+        let doc = default_document(&source);
+        let html = Owner::new().with(|| ReadingDocument::new(&doc).render("200k").to_html());
+        assert_eq!(html.matches("<p>a</p>").count(), 200_000);
+        assert_eq!(html.matches("<div class=\"vk-doc-chunk\">").count(), 2_000);
+        assert_eq!(html.matches("</div>").count(), 2_001);
+        assert!(!html.contains("<!>"));
+        assert!(!html.contains("vk-block"));
+        // 200k * 8B + 2k * 31B + outer wrapper = ~1.66 MB (down from ~5+ MB of paragraph markup).
+        assert!(
+            html.len() < 1_800_000,
+            "unexpected html bytes: {}",
+            html.len()
+        );
     }
 }
