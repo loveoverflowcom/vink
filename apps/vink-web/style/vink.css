@@ -768,10 +768,31 @@ a {
   line-height: var(--vk-leading-reading);
 }
 
-.vk-block {
+.vk-block,
+.vk-document[data-format="default"] p {
   margin: 0 0 1.4em;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/* #274: screen-only layout/paint containment on large chunked Default manuscripts (> 200 blocks).
+ * Full text stays in SSR HTML and DOM; Find in Page, selection/copy, focus and accessibility remain
+ * native. Rollback: remove this @media screen block to restore uncontained flow layout. */
+@media screen {
+  .vk-doc-chunk {
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto 320rem;
+  }
+
+  .vk-doc-chunk:last-child {
+    contain-intrinsic-block-size: auto 40rem;
+  }
+}
+
+@media print {
+  .vk-doc-chunk {
+    content-visibility: visible;
+  }
 }
 
 /* Reading presentation shared by the Reader, the draft preview and review snapshots. */

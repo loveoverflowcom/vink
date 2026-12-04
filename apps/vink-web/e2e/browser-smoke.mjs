@@ -40,7 +40,7 @@ import { editorPaperFirst, writingFocus } from './editor-paper-first-smoke.mjs';
 import { editorDeskRegressions, firstDraftFormat } from './editor-desk-regressions.mjs';
 import { editorCoreContracts } from './editor-core-contracts.mjs';
 import { deskBudget, markdownBudget } from './editor-markdown-budget.mjs';
-import { documentBudget } from './document-budget.mjs';
+import { documentBudget, readerLongDocumentBudget } from './document-budget.mjs';
 import { readerIntentCost } from './reader-intent-cost.mjs';
 import { webPerfBaseline } from './web-perf-baseline.mjs';
 import { readerContainment } from './reader-containment.mjs';
@@ -1666,7 +1666,11 @@ async function cacheFirstPublicReads(page, note) {
     await page.click('.vk-public-row__link');
     await page.waitFor(`document.querySelector('.vk-reader')?.dataset.revision === '${original.revision_id}'`, 'reader again');
     await settled('#reader-freshness', 'reader revalidation on mount');
-    const updated = { ...original, revision_id: '[mẫu-kiểm-tra]-revision', title: '[Mẫu kiểm tra] Mưa trên phố cũ (bản cập nhật)', document: defaultDocument('Khổ thay thế chỉ có trong fixture kiểm tra.') };
+    const revisedLine = PUBLISHED_LINE.replace(',', '.');
+    const updatedSource = original.document.source.replace(PUBLISHED_LINE, revisedLine);
+    check(updatedSource !== original.document.source && Buffer.byteLength(updatedSource) === Buffer.byteLength(original.document.source),
+      'fixture changes the published text without changing its byte length');
+    const updated = { ...original, revision_id: '[mẫu-kiểm-tra]-revision', title: '[Mẫu kiểm tra] Mưa trên phố cũ (bản cập nhật)', document: defaultDocument(updatedSource) };
     fixtures.set(publicationPath, { status: 200, body: { ...updated, status: "published" } });
     await page.waitFor(`document.querySelector('#root-composer')`, 'Reader layout loaded before choosing a reading anchor');
     await page.eval(`window.__readingArticle = document.querySelector('#reader-paper'); window.__readingAnchor = document.querySelector('.vk-document'); const r = document.createRange(); r.selectNodeContents(window.__readingAnchor); const selection = getSelection(); selection.removeAllRanges(); selection.addRange(r); window.__readingSelection = selection.toString(); scrollTo({top:scrollY + window.__readingAnchor.getBoundingClientRect().top - 80, behavior:'instant'})`);
@@ -1695,7 +1699,7 @@ async function cacheFirstPublicReads(page, note) {
     await page.capture('reader-update-available');
     await page.click('[data-testid=reader-update] button');
     await page.waitFor(`document.querySelector('.vk-reader')?.dataset.revision === '${updated.revision_id}' && !document.querySelector('[data-testid=reader-update]')`, 'applied new version');
-    check(await page.eval(`document.querySelectorAll('.vk-reader').length === 1 && document.querySelector('.vk-document').textContent.includes('Khổ thay thế') && !document.querySelector('.vk-document').textContent.includes(${JSON.stringify(PUBLISHED_LINE)})`), 'the reader applies the new version only on request, replacing the whole text once');
+    check(await page.eval(`document.querySelectorAll('.vk-reader').length === 1 && document.querySelector('.vk-document').textContent.includes(${JSON.stringify(revisedLine)}) && !document.querySelector('.vk-document').textContent.includes(${JSON.stringify(PUBLISHED_LINE)})`), 'the reader applies the new version only on request, replacing the whole text once');
     await page.waitFor(`document.activeElement?.id === 'noi-dung'`, 'focus moves to the content start after applying');
 
     // The update/composition checks advance more than the 5-minute unobserved retention
@@ -2140,7 +2144,7 @@ async function textContrast(page, theme, surface = 'shell', targets) {
     filter: ['#modal-tag-form legend', '#modal-tag-form a'],
     empty: ['.vk-empty-state__message', '.vk-empty-state__actions .vk-ui-button'],
     'desk-empty': ['.vk-empty-state__message', '.vk-empty-state__actions .vk-ui-button'],
-    reader: ['#reader-return', '#reader-header h1', '#reader-header .vk-work-byline', '#reader-header .vk-ui-type-caption', '.vk-reader .vk-block'],
+    reader: ['#reader-return', '#reader-header h1', '#reader-header .vk-work-byline', '#reader-header .vk-ui-type-caption', '.vk-reader .vk-document[data-format="default"] p'],
     me: ['#me-title', '#page-appearance-title', '#page-theme-title', '#page-text-title', '#page-rail-title', ...['light', 'dark', 'system'].map(value => `#page-theme label:has([value="${value}"])`)],
   }[surface] ?? ['#navigation-toggle', '#navigation-primary a', RAIL_ME]);
   const pairs = await page.eval(`(() => {
@@ -5183,7 +5187,7 @@ async function readerRendering(page) {
   await page.waitFor(`document.documentElement.dataset.hydrated === 'true'`, 'hydration');
   check(true, 'page hydrated');
   check(await page.eval(`document.querySelector('#navigation-primary a[href="/"]').getAttribute('aria-current') === 'page'`), 'reader belongs to the Khám phá destination');
-  const blocks = await page.eval(`[...document.querySelectorAll('.vk-block')].map((b) => b.textContent)`);
+  const blocks = await page.eval(`[...document.querySelectorAll('.vk-reader .vk-document[data-format="default"] p')].map((b) => b.textContent)`);
   check(blocks.length === 2, 'two stanzas render as two blocks');
   check(blocks[1].split('\n').length === 4 && blocks[1].includes(INDENTED_LINE), 'line breaks and indentation survive rendering');
   check(await page.eval(`[...document.querySelectorAll('.vk-discussion [role="status"]:empty')].every((el) => getComputedStyle(el).display === 'none')`), 'empty discussion status nodes collapse without adding dead grid gaps');
@@ -7433,6 +7437,7 @@ try {
     await deskStartup(page, {args, check, newPage: () => openPage(cdp)});
   }
   else if (args.phase === 'document-budget') await documentBudget(page, { args, check });
+  else if (args.phase === 'reader-document-budget') await readerLongDocumentBudget(page, { args, check, chromePid: chrome.child.pid });
   else if (args.phase === 'reader-intent-cost') await readerIntentCost(page, { args, check });
   else if (args.phase === 'perf-baseline') await webPerfBaseline(page, { args, check });
   else if (args.phase === 'reader-containment') await readerContainment(page, { args, check });

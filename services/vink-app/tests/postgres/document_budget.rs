@@ -747,3 +747,229 @@ async fn draft_http_budget_browser(pool: PgPool) {
     write_json(&out, "fixtures.json", &json!(fixtures));
     run_budget_browser(vink, root, out).await;
 }
+
+/// #274: release guest Reader benchmark + native reading checks on representative & 200k corpus.
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+#[ignore = "opt-in #274 release benchmark: build web --release, set VINK_CHROME and VINK_READER_BUDGET_OUTPUT"]
+async fn reader_long_document_budget(pool: PgPool) {
+    let allow_dev = std::env::var("VINK_ALLOW_DEV_BUDGET").as_deref() == Ok("1");
+    assert!(
+        !cfg!(debug_assertions) || allow_dev,
+        "reader_long_document_budget requires --release (or explicit VINK_ALLOW_DEV_BUDGET=1)"
+    );
+    let build_profile = if cfg!(debug_assertions) {
+        "dev"
+    } else {
+        "release"
+    };
+    let chrome = std::env::var("VINK_CHROME").expect("VINK_CHROME required");
+    let out = PathBuf::from(
+        std::env::var("VINK_READER_BUDGET_OUTPUT").expect("VINK_READER_BUDGET_OUTPUT required"),
+    );
+    assert!(out.is_absolute(), "output must be an absolute path");
+    std::fs::create_dir_all(&out).unwrap();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .unwrap();
+    let wasm_path = root.join("target/site/pkg/vink_bg.wasm");
+    assert!(
+        wasm_path.is_file(),
+        "missing built site bundle at {}; run `cargo xtask build web --release` first",
+        wasm_path.display()
+    );
+
+    let vink = seeded(&pool).await;
+    let app = app(&pool).await;
+
+    let mut specs: Vec<(String, String, String, DocumentData)> = Vec::new();
+    for (category, name) in [
+        ("ordinary", "ordinary_poem"),
+        ("ordinary", "ordinary_essay"),
+        ("ordinary", "ordinary_long_story"),
+        ("ordinary", "ordinary_markdown"),
+        ("probe", "boundary_probe"),
+    ] {
+        let (title, doc) = corpus::ordinary_fixture(name);
+        specs.push((category.into(), name.into(), title, doc));
+    }
+    for (shape, size) in [
+        ("poem_tabs", 200_000),
+        ("vi_nfd", 200_000),
+        ("emoji", 200_000),
+        ("escaping", 200_000),
+        ("tiny_blocks", 50_000),
+        ("tiny_blocks", 200_000),
+    ] {
+        let name = format!("{shape}-{size}");
+        let title = format!("[Mẫu #274] {name}");
+        let doc = corpus::corpus(shape, size);
+        specs.push(("stress".into(), name, title, doc));
+    }
+
+    let mut fixtures = Vec::new();
+    for (idx, (category, name, title, raw)) in specs.into_iter().enumerate() {
+        let parsed = Document::parse(raw.clone()).unwrap();
+        let doc = parsed.to_data();
+        let draft = if doc.format == "markdown" {
+            vink.create_draft_with_format(author(), DocumentFormat::Markdown)
+                .await
+                .unwrap()
+        } else {
+            vink.create_draft(author()).await.unwrap()
+        };
+        let work = draft.work_id;
+        let save_input = SaveDraft {
+            work_id: work,
+            expected_version: 1,
+            title: (doc.format != "markdown").then(|| title.clone()),
+            document: doc.clone(),
+        };
+        vink.save_draft(author(), save_input).await.unwrap();
+        let captured = vink
+            .capture_snapshot(author(), work, &format!("reader-274-{idx:02}"), 2, 1)
+            .await
+            .unwrap();
+        // Deterministic descending publication timestamps so all fixtures appear on `/` Explore.
+        sqlx::query(
+            "INSERT INTO publications(work_id, revision_id, generation, published_at)
+             VALUES($1, $2, 1, now() - ($3 * interval '1 second'))",
+        )
+        .bind(work.as_uuid())
+        .bind(captured.revision_id.as_uuid())
+        .bind((idx as i32) + 1)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        // Measure pure in-process SSR handler time (5 samples) and verify conditional read ETag/304.
+        let reader_api = format!("/api/v1/works/{work}/reader");
+        let api_resp = app
+            .clone()
+            .oneshot(Request::get(&reader_api).body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(
+            api_resp.status(),
+            StatusCode::OK,
+            "{name}: reader API status"
+        );
+        let etag = api_resp
+            .headers()
+            .get(header::ETAG)
+            .and_then(|v| v.to_str().ok())
+            .expect("published reader API ETag")
+            .to_owned();
+        let api_body_bytes = api_resp.into_body().collect().await.unwrap().to_bytes();
+        let req_304 = Request::builder()
+            .method("GET")
+            .uri(&reader_api)
+            .header(header::IF_NONE_MATCH, &etag)
+            .body(Body::empty())
+            .unwrap();
+        let resp_304 = app.clone().oneshot(req_304).await.unwrap();
+        assert_eq!(
+            resp_304.status(),
+            StatusCode::NOT_MODIFIED,
+            "{name}: conditional read 304"
+        );
+
+        let ssr_path = format!("/tac-pham/{work}");
+        let mut ssr_samples_ms = Vec::with_capacity(5);
+        let mut ssr_html_bytes = 0usize;
+        for _ in 0..5 {
+            let start = Instant::now();
+            let (status, cache_control, html) =
+                call(&app, "GET", &ssr_path, None, None, None).await;
+            let elapsed = start.elapsed().as_secs_f64() * 1_000.0;
+            assert_eq!(status, StatusCode::OK, "{name}: SSR status");
+            assert_eq!(
+                cache_control.as_deref(),
+                Some("no-store"),
+                "{name}: SSR Cache-Control no-store"
+            );
+            ssr_html_bytes = html.len();
+            ssr_samples_ms.push(elapsed);
+        }
+        let expected_blocks = if doc.format == "default" {
+            vink_web::document::paragraphs(&doc.source).len()
+        } else {
+            0
+        };
+        fixtures.push(json!({
+            "case": name,
+            "category": category,
+            "work_id": work.to_string(),
+            "revision_id": captured.revision_id.to_string(),
+            "title": title,
+            "document": doc,
+            "expected_blocks": expected_blocks,
+            "reader_api_bytes": api_body_bytes.len(),
+            "reader_api_etag": etag,
+            "in_process_ssr_ms": ssr_samples_ms,
+            "in_process_ssr_html_bytes": ssr_html_bytes,
+        }));
+    }
+    write_json(&out, "fixtures.json", &json!(fixtures));
+
+    struct AnonymousIdentity;
+    impl IdentityResolver for AnonymousIdentity {
+        fn resolve<'a>(
+            &'a self,
+            _parts: &'a Parts,
+            _peer: Option<SocketAddr>,
+        ) -> ResolveFuture<'a> {
+            Box::pin(std::future::ready(Resolution::Anonymous))
+        }
+    }
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let origin = format!("http://{address}");
+    let server_app = router(AppState::new(
+        vink,
+        Arc::new(AnonymousIdentity),
+        &origin,
+        &root.join("target/site"),
+    ));
+    let server_runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_all()
+        .build()
+        .unwrap();
+    let task = server_runtime.spawn(async move {
+        axum::serve(
+            listener,
+            server_app.into_make_service_with_connect_info::<SocketAddr>(),
+        )
+        .await
+        .unwrap()
+    });
+    let state = out.join("browser-state.json");
+    let result = tokio::task::spawn_blocking(move || {
+        std::process::Command::new("node")
+            .current_dir(root)
+            .args([
+                "apps/vink-web/e2e/browser-smoke.mjs",
+                "--phase",
+                "reader-document-budget",
+                "--build-profile",
+                build_profile,
+                "--base",
+                &origin,
+                "--chrome",
+                &chrome,
+                "--state",
+                state.to_str().unwrap(),
+            ])
+            .status()
+            .unwrap()
+    })
+    .await
+    .unwrap();
+    task.abort();
+    server_runtime.shutdown_background();
+    assert!(
+        result.success(),
+        "reader-document-budget browser phase failed"
+    );
+}

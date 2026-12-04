@@ -51,7 +51,7 @@ Cột “Kiểm” ghi scenario của `cargo xtask verify web --scenario <tên>`
 | Thông báo | Chuông, `/thong-bao`, `/thong-bao/nhan-xet/:id/:version` | [registry](../domains/notifications/implementation.md), [LayoutSpec R4](../domains/notifications/design.md) | `notifications`; PG `notification*` |
 | Làm mới và phục hồi | Loading/lỗi/thử lại trên mọi route | [product web refresh](product-web-refresh.md), [state & feedback](../design-system/state-and-feedback.md) | `main`, `desk`, `reader` |
 | Ngày giờ theo lịch người xem | Mọi `Timestamp` | [human time](../design-system/time-formatting.md) | unit `vink-patterns` |
-| Hiệu năng Khám phá → Reader → Back | Opt-in | [perf baseline](web-performance-baseline.md) | `perf-baseline` |
+| Hiệu năng Khám phá → Reader → Back và Reader nhiều đoạn (#274) | Opt-in release | [perf baseline](web-performance-baseline.md) · [Reader #274](web-performance-baseline.md#reader-nhiều-đoạn-274) | `perf-baseline`; PG opt-in `document_budget::reader_long_document_budget` |
 
 Thứ tự scenario, các alias (`main` gồm `editor-first-draft`, `reader`, `discussion`, `appearance`,
 `desk`, `editor-chrome`, `editor`, `editor-format`, `storage`) và scenario cần Identity thật nằm ở
