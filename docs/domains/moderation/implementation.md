@@ -61,7 +61,9 @@ giả và gỡ theo cơ chế cũ vẫn terminal. Dữ liệu lịch sử không
 Hai surface dùng chung hạn mức kỹ thuật thử nghiệm 30 thay đổi hậu kiểm/phút/người, kể cả yêu cầu reject hoặc conclude qua route cũ.
 OP-03 của #797 đang chờ xác nhận. Yêu cầu khôi phục đúng bản nhận
 `403 restore_policy_pending` khi gate đóng. Sau lần ẩn đầu tiên, giữ lịch sử
-bằng roll-forward. Trước lần đó có thể chạy down migration của #797.
+bằng roll-forward. Trước lần đó có thể chạy down migration của #797. Dừng các
+writer App cũ trong lúc nâng/hạ schema. Binary trước #797 chỉ biết ghi reject
+cho lần thu hồi đầu tiên và không tạo căn cứ ẩn để khôi phục.
 
 ## 2. Thứ tự khóa
 

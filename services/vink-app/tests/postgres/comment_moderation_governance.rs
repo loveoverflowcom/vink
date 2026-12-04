@@ -1834,11 +1834,34 @@ async fn post_moderation_upgrade_backout_and_actor_budget(pool: PgPool) {
             .await
             .unwrap();
     assert_eq!(count, 1);
+    let visible_legacy = post(&vink, principal(writer), None, "Bài kiểm hạn mức gỡ cũ").await;
+    assert_eq!(
+        decide_http(&app, staff(reviewer), visible_legacy, 1, "approve", None)
+            .await
+            .0,
+        StatusCode::OK
+    );
     // Pin both adjacent windows so the HTTP assertion is stable at a minute boundary.
     sqlx::query("INSERT INTO auth_rate_limits(bucket,network_key,window_start,window_seconds,hits)
         SELECT 'moderation.post_review',sha256(uuid_send($1)),to_timestamp(floor(extract(epoch FROM now())/60)*60)+n*interval '1 minute',60,30 FROM generate_series(0,1) n
         ON CONFLICT (bucket,network_key,window_start) DO UPDATE SET hits=30")
         .bind(reviewer).execute(&pool).await.unwrap();
+    assert_eq!(
+        decide_http(
+            &app,
+            staff(reviewer),
+            visible_legacy,
+            2,
+            "remove",
+            Some("Kiểm hạn mức")
+        )
+        .await
+        .0,
+        StatusCode::TOO_MANY_REQUESTS
+    );
+    let remains: bool=sqlx::query_scalar("SELECT review='approved' AND removal IS NULL AND moderation_version=2 FROM comments WHERE id=$1")
+        .bind(visible_legacy.as_uuid()).fetch_one(&pool).await.unwrap();
+    assert!(remains);
     assert_eq!(
         post_moderation(
             &app,

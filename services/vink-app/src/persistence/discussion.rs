@@ -1176,7 +1176,9 @@ impl DiscussionStore for PgStore {
         } else {
             action
         };
-        if matches!(action, CommentReview::Hide | CommentReview::Restore)
+        let withdraws =
+            current.is_public() && action == CommentReview::Decision(ModerationAction::Remove);
+        if (withdraws || matches!(action, CommentReview::Hide | CommentReview::Restore))
             && let crate::domain::abuse::Admission::Refused {
                 retry_after_seconds,
             } = super::abuse::post_review_limit(&mut tx, actor).await?

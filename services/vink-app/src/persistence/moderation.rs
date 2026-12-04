@@ -1471,7 +1471,7 @@ impl crate::application::moderation::PostPublicationStore for super::PgStore {
             PostReviewTarget::Work(_) => ReviewCapability::Works,
             PostReviewTarget::Comment(_) => ReviewCapability::Comments,
         };
-        if !directory.holds_live_capability(actor, capability, now) {
+        if !directory.has_any_capability(actor, capability, now) {
             return Err(ModerationActionError::Forbidden("not_authorized"));
         }
         let (target, version) = match requested {
