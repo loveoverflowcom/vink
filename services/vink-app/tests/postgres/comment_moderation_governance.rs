@@ -491,20 +491,21 @@ async fn admin_and_governance_moderators_recuse_from_own_comments_and_works(pool
     let app = app(&pool).await;
     let vink = seeded(&pool).await;
     let admin_id = Uuid::now_v7();
-    let grp_mod_id = Uuid::now_v7();
+    let author_mod_id = Uuid::now_v7();
     let peer_id = Uuid::now_v7();
     for (id, name) in [
         (admin_id, "Admin kiêm tác giả"),
-        (grp_mod_id, "Duyệt nhóm kiêm tác giả"),
+        (author_mod_id, "Moderator kiêm tác giả"),
         (peer_id, "Duyệt viên độc lập"),
     ] {
         insert_principal(&pool, id, name).await;
     }
     grant_admin(&pool, admin_id).await;
-    appoint(&pool, grp_mod_id).await;
+    appoint(&pool, author_mod_id).await;
 
     let (w_admin, _) = publish_work(&pool, &vink, admin_id, "Tác phẩm của Admin").await;
-    let (w_grp, _) = publish_work(&pool, &vink, grp_mod_id, "Tác phẩm của Mod nhóm").await;
+    let (moderated_author_work, _) =
+        publish_work(&pool, &vink, author_mod_id, "Tác phẩm của Moderator").await;
 
     let admins_comment_on_sample = post(&vink, principal(admin_id), None, "Admin tự viết").await;
     let reader_on_admins_work = post_on(
@@ -515,18 +516,18 @@ async fn admin_and_governance_moderators_recuse_from_own_comments_and_works(pool
         "Độc giả ở bài Admin",
     )
     .await;
-    let grp_comment_on_sample = post(&vink, principal(grp_mod_id), None, "Mod nhóm tự viết").await;
-    let reader_on_grp_work = post_on(
+    let moderator_comment = post(&vink, principal(author_mod_id), None, "Moderator tự viết").await;
+    let reader_on_moderator_work = post_on(
         &vink,
         dev_seed::OTHER_PRINCIPAL,
-        w_grp,
+        moderated_author_work,
         None,
-        "Độc giả ở bài Mod nhóm",
+        "Độc giả ở bài Moderator",
     )
     .await;
     let neutral_comment = post(&vink, other(), None, "Bình luận trung lập").await;
 
-    // Admin sees only grp_comment_on_sample, reader_on_grp_work and neutral_comment (total = 3).
+    // Admin sees only moderator_comment, reader_on_moderator_work and neutral_comment (total = 3).
     let (st, _, q_admin) = get_queue_http(&app, staff(admin_id), None, None).await;
     assert_eq!(st, StatusCode::OK);
     assert_eq!(q_admin["pending_total"], 3);
@@ -545,26 +546,35 @@ async fn admin_and_governance_moderators_recuse_from_own_comments_and_works(pool
         assert_eq!(body["error"]["code"], "moderator_recused");
     }
 
-    // Group moderator sees only admins_comment_on_sample, reader_on_admins_work, neutral (total = 3).
-    let (st, _, q_grp) = get_queue_http(&app, community(grp_mod_id), None, None).await;
+    // Appointed moderator sees only admins_comment_on_sample, reader_on_admins_work, neutral (total = 3).
+    let (st, _, moderator_queue) = get_queue_http(&app, community(author_mod_id), None, None).await;
     assert_eq!(st, StatusCode::OK);
-    assert_eq!(q_grp["pending_total"], 3);
-    for mine in [grp_comment_on_sample, reader_on_grp_work] {
+    assert_eq!(moderator_queue["pending_total"], 3);
+    for mine in [moderator_comment, reader_on_moderator_work] {
         let (st, _, body) =
-            decide_http(&app, community(grp_mod_id), mine, 1, "approve", None).await;
-        assert_eq!(st, StatusCode::FORBIDDEN, "grp recuse on {mine}: {body}");
+            decide_http(&app, community(author_mod_id), mine, 1, "approve", None).await;
+        assert_eq!(
+            st,
+            StatusCode::FORBIDDEN,
+            "moderator recuse on {mine}: {body}"
+        );
         assert_eq!(body["error"]["code"], "moderator_recused");
     }
 
-    // Independent peer sees and can approve all 5.
+    // The independent peer acquires both permissions only after explicit appointment.
+    assert_eq!(
+        get_queue_http(&app, community(peer_id), None, None).await.0,
+        StatusCode::FORBIDDEN
+    );
+    appoint(&pool, peer_id).await;
     let (st, _, q_peer) = get_queue_http(&app, community(peer_id), None, None).await;
     assert_eq!(st, StatusCode::OK);
     assert_eq!(q_peer["pending_total"], 5);
     for c in [
         admins_comment_on_sample,
         reader_on_admins_work,
-        grp_comment_on_sample,
-        reader_on_grp_work,
+        moderator_comment,
+        reader_on_moderator_work,
         neutral_comment,
     ] {
         let (st, _, _) = decide_http(&app, community(peer_id), c, 1, "approve", None).await;
