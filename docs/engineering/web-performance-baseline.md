@@ -213,7 +213,9 @@ Corpus thường (`ordinary_poem`, `ordinary_essay`, `ordinary_long_story`, `ord
 - **Rollback:** gỡ khối `@media screen { .vk-doc-chunk { … } }` trong `apps/vink-web/style/vink.css` để tắt containment độc lập, hoặc revert nhánh `Default` trong `apps/vink-web/src/document.rs` về vòng lặp `<p class="vk-block">` của `paragraphs()` mà không ảnh hưởng API, schema, cache hay dữ liệu lưu. [Issue #274](https://github.com/loveoverflowcom/vink/issues/274)
 
 ~~~sh
-VINK_TEST_DATABASE_URL="postgres://…" VINK_CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
-  VINK_READER_BUDGET_OUT=target/reader-budget-release.json \
-  cargo test --locked --release -p vink-app --test postgres reader_long_document_budget -- --ignored --nocapture
+# Chạy tại gốc checkout, dùng cluster PostgreSQL scratch và Chrome của host.
+cargo xtask build web --release
+DATABASE_URL="${VINK_TEST_DATABASE_URL:?}" VINK_CHROME="${VINK_CHROME:?}" \
+  VINK_READER_BUDGET_OUTPUT="$PWD/target/reader-budget-release" \
+  cargo test --locked --release -p vink-app --test postgres document_budget::reader_long_document_budget -- --ignored --exact --nocapture
 ~~~

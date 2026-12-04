@@ -69,7 +69,7 @@ export async function documentBudget(page, { args, check }) {
             const bytes=s=>new TextEncoder().encode(s).length;
             return { navigation:nav, hydrated_flag_ms:window.__budgetHydratedAt,
               hydration_after_response_ms:window.__budgetHydratedAt-nav.responseEnd,
-              blocks:body.children.length, body_text_scalars:[...body.textContent].length,
+              blocks:body.querySelectorAll('p').length, body_text_scalars:[...body.textContent].length,
               inline_script_bytes:scripts.reduce((n,s)=>n+bytes(s.textContent),0),
               hydration_resource_script_bytes:scripts.filter(s=>s.textContent.includes('__RESOLVED_RESOURCES')).reduce((n,s)=>n+bytes(s.textContent),0),
               inline_script_sizes:scripts.map(s=>({id:s.id,type:s.type,bytes:bytes(s.textContent)})),
@@ -378,7 +378,7 @@ export async function readerLongDocumentBudget(page, { args, check, chromePid })
     responsive_matrix: [],
     no_js_checks: [],
     limitations: [
-      'Desktop Chrome headless via CDP on loopback macOS ARM64; not physical mobile hardware, Safari, Firefox, real OS screen reader or production network/CDN.',
+      `Desktop Chrome headless via CDP on loopback (${process.platform} ${process.arch}); physical mobile hardware, Safari, Firefox, OS screen readers and production networks are untested.`,
       'Mobile sensitivity probe uses 390x844 CSS viewport with CDP 4x CPU throttle; CDP throttle is a lab proxy, not an Android/iOS SLA.',
       '200% text scale uses root html font-size 200% (32px), not native browser zoom.',
       'Chrome OS process-tree RSS from ps may double-count shared pages across processes; V8 heap (Runtime.getHeapUsage) and WASM linear memory (WebAssembly.Memory.buffer.byteLength) are recorded separately.',
@@ -766,7 +766,12 @@ export async function readerLongDocumentBudget(page, { args, check, chromePid })
     await page.waitFor(`location.pathname === '/tac-pham/${probeFix.work_id}' && document.querySelectorAll('.vk-document p').length === 320`, 'probe mounted via SPA');
     await page.eval(frames);
 
-    // Cross-boundary selection & clipboard copy (paragraphs 48..52 spanning index 50 & chunk boundaries, and 98..102 spanning 100)
+    // Compare both browser outputs with the fixture, including interior tabs and indentation.
+    const probeParagraphs = paragraphs(probeFix.document).map(block => block.lines.join('\n'));
+    const tinyParagraphs = paragraphs(tinyFix.document).map(block => block.lines.join('\n'));
+    // Browsers insert platform-dependent line breaks between block elements when copying.
+    const selectionText = text => text.replace(/\r\n?/g, '\n').replace(/\n+/g, '\n');
+
     for (const [label, startIdx, endIdx] of [['para_48_52', 47, 51], ['para_98_102', 97, 101]]) {
       const selected = await page.eval(`(() => {
         const ps = document.querySelectorAll('.vk-document p');
@@ -785,9 +790,9 @@ export async function readerLongDocumentBudget(page, { args, check, chromePid })
       await page.send('Input.dispatchKeyEvent', { ...copyKey, type: 'rawKeyDown', commands: ['copy'] });
       await page.send('Input.dispatchKeyEvent', { ...copyKey, type: 'keyUp' });
       const copied = await page.eval('navigator.clipboard.readText()');
-      const norm = s => s.replace(/\s+/gu, ' ').trim();
+      const expected = selectionText(probeParagraphs.slice(startIdx, endIdx + 1).join('\n'));
       recordCheck(`boundary_probe ${label}: cross-paragraph/chunk selection & clipboard copy`,
-        selected.length > 0 && norm(copied) === norm(selected),
+        selectionText(selected) === expected && selectionText(copied) === expected,
         { selected_chars: selected.length, copied_chars: copied.length });
     }
     await page.eval('getSelection().removeAllRanges(); window.scrollTo(0, 0);');
@@ -811,7 +816,9 @@ export async function readerLongDocumentBudget(page, { args, check, chromePid })
       return ps.length === 320 && chunks.every(c => getComputedStyle(c).contentVisibility === 'visible');
     })()`);
     const pdf = await page.send('Page.printToPDF', { printBackground: false });
-    const pdfBytes = Buffer.from(pdf.data, 'base64').length;
+    const pdfBuffer = Buffer.from(pdf.data, 'base64');
+    writeFileSync(join(dir, 'boundary-probe.pdf'), pdfBuffer);
+    const pdfBytes = pdfBuffer.length;
     await page.send('Emulation.setEmulatedMedia', { media: 'screen' });
     recordCheck('boundary_probe: print media disables containment and generates non-empty PDF', printVisible && pdfBytes > 1000, { pdf_bytes: pdfBytes });
 
@@ -850,7 +857,12 @@ export async function readerLongDocumentBudget(page, { args, check, chromePid })
     const axNodes = axTree.nodes ?? [];
     const hasArticle = axNodes.some(n => n.role?.value === 'article');
     const hasHeading = axNodes.some(n => n.role?.value === 'heading' && String(n.name?.value ?? '').includes('Kiểm ranh giới đọc bản địa'));
-    const hasParagraph = axNodes.some(n => n.role?.value === 'paragraph');
+    const {root} = await page.send('DOM.getDocument');
+    const {nodeId} = await page.send('DOM.querySelector', {
+      nodeId: root.nodeId, selector: '.vk-document > p:last-child, .vk-document > .vk-doc-chunk:last-child > p:last-child',
+    });
+    const {nodes: [paragraph]} = await page.send('Accessibility.getPartialAXTree', {nodeId, fetchRelatives: false});
+    const hasParagraph = paragraph?.role?.value === 'paragraph' && !paragraph.ignored;
     recordCheck('boundary_probe: AX tree exposes article, H1 heading, and paragraph semantics', hasArticle && hasHeading && hasParagraph,
       { ax_nodes: axNodes.length, hasArticle, hasHeading, hasParagraph });
 
@@ -905,9 +917,9 @@ export async function readerLongDocumentBudget(page, { args, check, chromePid })
       await page.send('Input.dispatchKeyEvent', { ...tinyCopyKey, type: 'rawKeyDown', commands: ['copy'] });
       await page.send('Input.dispatchKeyEvent', { ...tinyCopyKey, type: 'keyUp' });
       const tinyCopied = await page.eval('navigator.clipboard.readText()');
-      const norm = s => s.replace(/\s+/gu, ' ').trim();
+      const expected = tinyParagraphs.slice(sIdx, eIdx + 1).join('\n');
       recordCheck(`tiny_blocks-200000 ${label}: cross-chunk selection & clipboard copy`,
-        tinySel.length > 0 && norm(tinyCopied) === norm(tinySel));
+        selectionText(tinySel) === expected && selectionText(tinyCopied) === expected);
     }
     await page.send('Emulation.setEmulatedMedia', { media: 'print' });
     await page.eval(frames);
