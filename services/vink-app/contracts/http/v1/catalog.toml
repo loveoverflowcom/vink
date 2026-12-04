@@ -707,9 +707,9 @@ surface = "staff"
 method = "GET"
 path = "/api/v1/staff/moderation/automation"
 admission = "Phiên Staff và ghế Admin hiện hành"
-fixtures = ["error.staff_ineligible.json"]
+fixtures = ["staff.automation.response.json", "error.staff_ineligible.json"]
 test_selector = "catalog_matches_api_router"
-disposition = "KEEP"
+disposition = "EXTEND"
 mount = "staff_origin"
 
 [[operation]]
@@ -719,10 +719,36 @@ owner = "services/vink-app/src/http/moderation.rs"
 surface = "staff"
 method = "POST"
 path = "/api/v1/staff/moderation/automation/mode"
-admission = "Phiên Staff và ghế Admin hiện hành, xác thực lại khi bật tự động"
-fixtures = ["error.reauthentication_required.json"]
+admission = "Phiên Staff và ghế Admin hiện hành, xác thực lại khi bật tự động hoặc chọn AI/Hybrid"
+fixtures = ["staff.automation.pause.request.json", "staff.automation.paused.json", "staff.automation.policy.request.json", "error.reauthentication_required.json"]
 test_selector = "sensitive_staff_operations_need_a_recent_sign_in"
-disposition = "KEEP"
+disposition = "EXTEND"
+mount = "staff_origin"
+
+[[operation]]
+operation_id = "staff.moderation.system_audit"
+domain = "moderation"
+owner = "services/vink-app/src/http/staff_system.rs"
+surface = "staff"
+method = "GET"
+path = "/api/v1/staff/system/audit"
+admission = "Phiên Staff và ghế Admin hiện hành"
+fixtures = ["staff.system.audit.json", "error.staff_ineligible.json"]
+test_selector = "staff_system_audit_is_authorized_paginated_and_redacted"
+disposition = "NEW"
+mount = "staff_origin"
+
+[[operation]]
+operation_id = "staff.moderation.system_status"
+domain = "moderation"
+owner = "services/vink-app/src/http/staff_system.rs"
+surface = "staff"
+method = "GET"
+path = "/api/v1/staff/system/status"
+admission = "Phiên Staff và ghế Admin hiện hành"
+fixtures = ["staff.system.status.json", "error.staff_ineligible.json"]
+test_selector = "staff_system_status_reports_only_safe_operational_facts"
+disposition = "NEW"
 mount = "staff_origin"
 
 [[operation]]

@@ -1456,8 +1456,14 @@ async fn serve(config: Config, api_only: bool) -> Result<(), Failure> {
         },
         "notification inbox transport"
     );
+    let evaluator =
+        vink_app::evaluation_worker::EvaluationSettings::from_lookup(config.profile, |key| {
+            std::env::var(key).ok()
+        })
+        .map_err(Failure::Usage)?
+        .readiness();
     let state = AppState::new(
-        Vink::new(PgStore::new(pool.clone())),
+        Vink::new(PgStore::new(pool.clone()).with_evaluator(evaluator)),
         Arc::from(resolver),
         &config.public_origin,
         &config.site_root,

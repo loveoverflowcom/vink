@@ -117,7 +117,8 @@ dùng bản sửa hoặc migration roll-forward giữ ba dạng audit.
   với mã lý do.
 - **Thử lại nghiệp vụ** (`timeout`, `provider_error`): job hiện tại chuyển `failed` và `reevaluate`
   mở `EvaluationId` mới cho cùng lần gửi, mang theo số lượt. Hết 3 lượt thì revision vẫn `pending`
-  và có ca `retries_exhausted`.
+  và có ca `retries_exhausted`. Lease hết hạn cũng tiêu hao lượt. Lần nhận lại sau khi hết
+  lượt chỉ chuyển ca sang người. Commit từ chối áp verdict vào ca đã hết lượt.
 - **Không có kết quả** (không có evaluator hoặc đang dừng): job chuyển `rerouted` và người duyệt
   quyết định. Không bao giờ duyệt thay evaluator.
 - **Cấu hình:** xem [mục 3.1](#31-mock-bootstrap-và-công-tắc-vận-hành-536).
@@ -140,18 +141,30 @@ quyết định. Lưu nháp và snapshot đơn thuần không tạo job. Bình l
 
 | Biến (compose) | Giá trị | Ý nghĩa |
 | --- | --- | --- |
-| `VINK_WORKER_EVALUATION` (`VINK_PROD_WORKER_EVALUATION` / `VINK_TEST_WORKER_EVALUATION`) | `enabled` (mặc định, cả khi rỗng), `disabled` | Dừng kỹ thuật consumer. Khi `disabled`, job mới nằm `open`, không ai xét và không có ca người cho tới khi consumer chạy lại. |
-| `VINK_EVALUATOR` (`VINK_PROD_EVALUATOR` / `VINK_TEST_EVALUATOR`) | `mock` (mặc định), `manual` | Với `manual`, consumer vẫn chạy nhưng không có evaluator. Mỗi job chuyển `rerouted` và mở ca `evaluator_uncertain`. Kịch bản đã gắn khi mock còn chạy không được dùng lại. |
+| `VINK_WORKER_EVALUATION` (`VINK_PROD_WORKER_EVALUATION` / `VINK_TEST_WORKER_EVALUATION`) | `enabled` (mặc định, cả khi rỗng), `disabled` | Dừng kỹ thuật consumer. App có cùng cấu hình chuyển lượt gửi mới sang hàng chờ người. Các job cũ đang mở chờ consumer chạy lại hoặc Admin chuyển chúng qua MOD-14. |
+| `VINK_EVALUATOR` (`VINK_PROD_EVALUATOR` / `VINK_TEST_EVALUATOR`) | `mock` (mặc định), `manual` | Với `manual`, consumer vẫn chạy nhưng không có evaluator. App mở ca `evaluator_uncertain` cho lượt gửi mới. Consumer chuyển job cũ thành `rerouted` và mở ca người. Kịch bản đã gắn khi mock còn chạy không được dùng lại. |
 | `VINK_MOCK_EVALUATION_SCENARIO` | production: chỉ `approve`; local: thêm `reject`, `needs_admin`, `invalid_output`, `timeout`, `provider_error` | Kịch bản gắn vào job ở lần claim đầu. Đặt cùng `manual` thì worker từ chối khởi động. Ở production, job mang kịch bản khác `approve` được chuyển cho người duyệt. |
 
 Giá trị khác làm `vink-worker` dừng khi khởi động (exit 2). Compose production/test lấy hai biến có
-tiền tố realm từ release env. `environment:` thắng `worker-runtime.env`, nên opt-out phải đặt trong
+tiền tố realm từ release env và truyền cùng giá trị cho App và worker. Đặt opt-out trong
 release env (`/etc/vink-prod/release.env` hoặc env render của test).
 
 **Dừng nghiệp vụ** dùng admin dừng tự động (MOD-14, `POST /api/v1/staff/moderation/automation/mode`).
 Trạng thái nằm trong `moderation_automation_state`, thắng cấu hình và còn hiệu lực qua restart vì
 worker không ghi bảng này. Khi dừng, job đang chờ chuyển cho người. Bật lại chỉ áp cho lần gửi mới.
-Job đã `rerouted` và ca đã nhận không quay lại mock.
+Job đã `rerouted` và ca đã nhận tiếp tục ở hàng chờ người.
+
+**Policy Works** dùng chung CAS với MOD-14. `human` mở ca `human_policy` cho lượt gửi mới và chuyển
+job đang mở hoặc đã claim sang người trong cùng giao dịch. `ai` và `hybrid` dùng mock kịch bản khi
+cấu hình cho phép. Khi evaluator chưa cấu hình, hàng chờ người nhận lượt gửi mới. App trả
+`work_review_policy`, `evaluator_readiness` và `work_routing`. Trạng thái `mock_#536` chỉ biểu thị
+cấu hình mock. Qualification `qualified_#182` cần bộ đánh giá thật đạt MOD-06 trước khi hỗ trợ.
+Dừng luôn ưu tiên hơn policy. Bật lại và chọn AI/Hybrid cần xác thực lại 5 phút, lý do và CAS.
+
+Migration `20261225000000_staff_system` ghi mặc định `hybrid` để giữ bootstrap #536 khi nâng cấp
+và giữ `mode` cùng version hiện tại. Khi áp dụng ở môi trường sau, cần cập nhật cả App và worker
+trước khi cho Staff thay policy. Script rollback giữ bằng chứng bằng cách từ chối nếu đã ghi
+policy, ca `human_policy` hoặc actor ghế Staff theo schema mới.
 
 **Provenance.** Từ [#798](https://github.com/loveoverflowcom/vink/issues/798), quyết định của worker
 mock ghi rõ `evaluator_kind = 'ai_mock'` trên dòng lịch sử cùng `evaluation_id`. Lịch sử cũ truy
@@ -179,7 +192,8 @@ Kiểm duyệt không có lệnh xóa tác phẩm (PUB-08, 30/11/2026). Không t
 | `POST` | `.../cases/{id}/conclude` | `approved`/`rejected` (bác cần lý do), fence ca + `DecisionVersion`. |
 | `GET`/`POST` | `/api/v1/staff/moderation/grants`, `POST .../grants/{id}/revoke` | Admin. |
 | `POST` | `/api/v1/staff/moderation/groups`, `.../groups/{id}/members`; `DELETE .../members/{principal}` | Admin. |
-| `GET` | `/api/v1/staff/moderation/automation`; `POST .../automation/mode` | Admin; lý do bắt buộc khi dừng. |
+| `GET` | `/api/v1/staff/moderation/automation`; `POST .../automation/mode` | Admin. POST đổi một trong hai trường `mode` và `work_review_policy`, kèm lý do và CAS. |
+| `GET` | `/api/v1/staff/system/audit`, `/api/v1/staff/system/status` | Staff Admin. Đọc các nguồn audit hiện có và số liệu vận hành đã giới hạn trường. |
 
 Mỗi lệnh kiểm standing và ghi audit trong cùng giao dịch. Ca đã nhận gắn với đúng ID bổ nhiệm
 hoặc ghế Admin ban đầu. Thu hồi bổ nhiệm hay bỏ ghế trả ca mất căn cứ về hàng chờ trong giao

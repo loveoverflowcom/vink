@@ -1,0 +1,7 @@
+{
+  "mode": "paused",
+  "version": 2,
+  "work_review_policy": "hybrid",
+  "evaluator_readiness": "mock_#536",
+  "work_routing": "human_queue"
+}

@@ -141,7 +141,7 @@ pub(crate) async fn change_seat(
     match change {
         SeatChange::Add => {
             locked_admin(&mut tx, actor).await?;
-            if !add_admin_seat_in(&mut tx, &operator, target, reason)
+            if !add_admin_seat_in(&mut tx, &operator, Some(actor), target, reason)
                 .await
                 .map_err(target_error)?
             {
@@ -193,7 +193,7 @@ pub(crate) async fn change_seat(
                     ));
                 }
             }
-            remove_admin_seat_in(&mut tx, &operator, target, reason).await?;
+            remove_admin_seat_in(&mut tx, &operator, Some(actor), target, reason).await?;
         }
     }
     commit_recent(tx, until).await

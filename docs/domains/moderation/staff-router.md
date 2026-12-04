@@ -20,7 +20,7 @@ Product V1 xét bổ nhiệm Moderator toàn Vink theo ADM-01@r3. Xem [current v
   nếu Identity hoặc App không thể xác minh. Các route Staff đều `no-store`, kể cả lỗi.
 - **Xác thực lại (#747 Q14).** `POST /moderation/grants`, `POST /moderation/grants/{id}/revoke`,
   `POST /moderation/groups`, thêm/bớt thành viên nhóm, `POST /moderation/automation/mode` khi
-  bật lại (`enabled`) và `POST /moderation/appeals/{id}/conclude` trả `403
+  bật lại (`enabled`) hoặc chọn policy Works `ai`/`hybrid`, và `POST /moderation/appeals/{id}/conclude` trả `403
   reauthentication_required` nếu phiên Staff đăng nhập quá 5 phút; không ghi gì. Dừng tự động
   (`paused`, MOD-14), nhận/trả/tiếp quản ca, quyết định ca và đọc không cần. Quyền vẫn kiểm lại
   tại commit. [Staff Session](../accounts/staff-session.md#3-hợp-đồng).
@@ -66,8 +66,10 @@ Tất cả phản hồi trong bảng dùng `no-store`. Lỗi xác thực/capabil
 | POST | `/moderation/groups` | Staff Admin | `201`, `422`. Ghi nhóm và audit cùng giao dịch. |
 | POST | `/moderation/groups/{group_id}/members` | Staff Admin | `204`, `404`, `409`, `422`. Khóa nhóm và ghế, ghi thành viên và audit. |
 | DELETE | `/moderation/groups/{group_id}/members/{principal_id}` | Staff Admin | `204`, `404`, `409`. Cùng khóa và revalidate claim của thành viên. |
-| GET | `/moderation/automation` | Staff Admin. E2E publication/review/collections | `200` mode/version cùng snapshot ghế. |
-| POST | `/moderation/automation/mode` | Staff Admin. E2E publication/review/collections | `200`, `409`, `422`. Khóa ghế và mode, version, reroute và audit cùng commit. |
+| GET | `/moderation/automation` | Staff Admin | `200` mode, policy Works, evaluator, đường xử lý và version cùng snapshot ghế. |
+| POST | `/moderation/automation/mode` | Staff Admin, xác thực lại khi bật hoặc chọn AI/Hybrid | `200`, `403`, `409`, `422`. Khóa ghế và trạng thái, CAS và ghi audit trong cùng giao dịch. |
+| GET | `/system/audit` | Staff Admin | Nhật ký cấu trúc, cursor theo phiên bản hợp đồng và bộ lọc, chỉ đọc. |
+| GET | `/system/status` | Staff Admin | Automation, trạng thái cấu hình evaluator, tổng số delivery dead và trạng thái mở đăng nhập Staff. |
 | GET | `/moderation/history/works/{work_id}` | Staff Admin | Lịch sử quyết định theo revision/version. `404` nếu thiếu lịch sử kiểm duyệt. |
 | GET | `/moderation/history/comments/{comment_id}` | Staff Admin | Lịch sử admission và quyết định theo version, áp dụng che lý do khi tác giả đã gỡ. |
 | POST | `/moderation/works/{work_id}/revisions/{revision_id}/corrections` | Staff Admin, xác thực lại trong 5 phút | Lý do và CAS quyết định bắt buộc. Tự né và kiểm hồ sơ phản đối đang mở. Sửa bản cũ giữ con trỏ công khai trên revision khác. |

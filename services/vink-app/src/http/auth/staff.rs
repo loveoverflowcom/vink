@@ -78,6 +78,10 @@ impl StaffEntrance {
     pub fn origin(&self) -> &str {
         &self.origin
     }
+
+    pub(in crate::http) fn sign_in_enabled(&self) -> bool {
+        self.sign_in_enabled
+    }
 }
 
 impl std::fmt::Debug for StaffEntrance {

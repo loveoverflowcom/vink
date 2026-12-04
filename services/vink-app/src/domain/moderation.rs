@@ -26,6 +26,7 @@ pub mod appeal;
 pub mod authority;
 pub mod automation;
 pub mod case;
+pub(crate) mod system_audit;
 
 use self::appeal::{AppealConclusion, AppealVerdict};
 use self::authority::{AuthorityBasis, ReviewCapability, VerifiedAuthority};
@@ -1013,7 +1014,7 @@ impl WorkModeration {
         self.0.revisions.iter().find(|r| r.revision == revision)
     }
 
-    /// Execute an author command with automation enabled. See [`Self::decide_author_with`].
+    /// Execute an author command with the evaluator available. See [`Self::decide_author_with`].
     pub fn decide_author(
         &self,
         publication: &Publication,
@@ -1021,13 +1022,7 @@ impl WorkModeration {
         command: AuthorCommand,
         new_evaluation_id: Option<EvaluationId>,
     ) -> Result<AuthorModerationTransition, ModerationError> {
-        self.decide_author_with(
-            publication,
-            actor,
-            command,
-            new_evaluation_id,
-            AutomationMode::Enabled,
-        )
+        self.decide_author_with(publication, actor, command, new_evaluation_id, false)
     }
 
     fn open_job(
@@ -1061,7 +1056,7 @@ impl WorkModeration {
     /// MOD-14, INV-08):
     /// - a private save opens nothing;
     /// - a first submission, or a pending revision whose job was withdrawn, goes to the
-    ///   evaluator (or to the human queue while automation is paused);
+    ///   evaluator (or to the human queue under the effective routing);
     /// - republishing an approval of an older policy re-reviews the exact snapshot: an AI (or
     ///   legacy) approval goes back to the evaluator, a human approval to the human queue;
     /// - making the work private withdraws every open job and tells the caller to close the
@@ -1072,7 +1067,7 @@ impl WorkModeration {
         actor: PrincipalId,
         command: AuthorCommand,
         new_evaluation_id: Option<EvaluationId>,
-        automation: AutomationMode,
+        route_to_humans: bool,
     ) -> Result<AuthorModerationTransition, ModerationError> {
         if self.0.work != publication.facts().work {
             return Err(ModerationError::InvalidFacts);
@@ -1178,7 +1173,7 @@ impl WorkModeration {
             let AuthorCommand::RequestPublic { revision, .. } = &command else {
                 return Err(ModerationError::InvalidFacts);
             };
-            if automation == AutomationMode::Paused {
+            if route_to_humans {
                 human_review = Some(*revision);
                 None
             } else {

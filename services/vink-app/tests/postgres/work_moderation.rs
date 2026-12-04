@@ -1027,6 +1027,143 @@ async fn stale_claim_or_pause_before_finish_changes_nothing(pool: PgPool) {
     );
 }
 
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn work_review_policy_human_fences_a_leased_mock_and_keeps_cases_after_policy_change(
+    pool: PgPool,
+) {
+    use vink_app::persistence::evaluation::{JobOutcome, claim_job, finish_job, scripted_outcome};
+    let app = app(&pool).await;
+    let work = dev_seed::SAMPLE_WORK;
+    let admin = new_principal(&pool, "Quản trị").await;
+    seat_admin(&pool, admin).await;
+    let revision = snapshot(&app, work, "human-policy-snapshot", 1).await;
+    request_public(&app, work, &revision, 2, "human-policy-submit").await;
+    let claim = claim_job(&pool, "mock", 30, Some("approve"))
+        .await
+        .unwrap()
+        .unwrap();
+
+    let (status, human) = post(
+        &app,
+        "/api/v1/staff/moderation/automation/mode",
+        admin,
+        json!({"expected_version":1,"work_review_policy":"human","reason":"Chuyển người duyệt"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{human}");
+    assert_eq!(json(&human)["mode"], "enabled");
+    assert_eq!(json(&human)["work_routing"], "human_queue");
+
+    let outcome = scripted_outcome(&claim, &["approve"]);
+    assert_eq!(
+        finish_job(&pool, "mock", &claim, outcome, 0).await.unwrap(),
+        JobOutcome::Stale
+    );
+    let row: (String, String) =
+        sqlx::query_as("SELECT origin, state FROM moderation_cases WHERE revision_id = $1")
+            .bind(Uuid::parse_str(&revision).unwrap())
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(row, ("human_policy".to_owned(), "queued".to_owned()));
+    let (status, hybrid) = post(&app, "/api/v1/staff/moderation/automation/mode", admin,
+        json!({"expected_version":2,"work_review_policy":"hybrid","reason":"Khôi phục mock bootstrap"})).await;
+    assert_eq!(status, StatusCode::OK, "{hybrid}");
+    assert_eq!(json(&hybrid)["mode"], "enabled");
+    assert!(!EvaluationWorker::run_once(&pool, "mock").await.unwrap());
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn work_moderation_without_configured_evaluator_routes_ai_policy_to_people(pool: PgPool) {
+    use vink_app::domain::moderation::automation::EvaluatorReadiness;
+
+    seed(&pool).await;
+    let store = PgStore::new(pool.clone()).with_evaluator(EvaluatorReadiness::NotConfigured);
+    let app = router(
+        AppState::new(
+            Vink::new(store),
+            Arc::new(HeaderIdentity),
+            ORIGIN,
+            std::path::Path::new("target/site"),
+        )
+        .with_staff(Some(staff_test_entrance()))
+        .with_directory(Arc::new(StaffTestDirectory(Vink::new(PgStore::new(
+            pool.clone(),
+        ))))),
+    );
+    let work = dev_seed::SAMPLE_WORK;
+    let admin = new_principal(&pool, "Quản trị").await;
+    seat_admin(&pool, admin).await;
+    let (status, state) = post(
+        &app,
+        "/api/v1/staff/moderation/automation/mode",
+        admin,
+        json!({"work_review_policy":"ai", "expected_version":1, "reason":"Kiểm cấu hình"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{state}");
+    assert_eq!(json(&state)["mode"], "enabled");
+    assert_eq!(json(&state)["evaluator_readiness"], "not_configured");
+    assert_eq!(json(&state)["work_routing"], "human_queue");
+
+    let revision = snapshot(&app, work, "no-evaluator-snapshot", 1).await;
+    request_public(&app, work, &revision, 2, "no-evaluator-submit").await;
+    let (origin, state): (String, String) =
+        sqlx::query_as("SELECT origin, state FROM moderation_cases WHERE revision_id = $1")
+            .bind(Uuid::parse_str(&revision).unwrap())
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(
+        (origin.as_str(), state.as_str()),
+        ("evaluator_uncertain", "queued")
+    );
+    assert!(!EvaluationWorker::run_once(&pool, "mock").await.unwrap());
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn work_moderation_exhausted_leases_never_apply_a_mock_approval(pool: PgPool) {
+    use vink_app::persistence::evaluation::{JobOutcome, claim_job, finish_job, scripted_outcome};
+
+    let app = app(&pool).await;
+    let work = dev_seed::SAMPLE_WORK;
+    let revision = snapshot(&app, work, "expired-lease-snapshot", 1).await;
+    request_public(&app, work, &revision, 2, "expired-lease-submit").await;
+    for _ in 0..3 {
+        let claim = claim_job(&pool, "failed-worker", 30, Some("approve"))
+            .await
+            .unwrap()
+            .unwrap();
+        sqlx::query("UPDATE work_evaluation_jobs SET lease_expires_at = now() WHERE id = $1")
+            .bind(claim.id)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+    let claim = claim_job(&pool, "cleanup-worker", 30, Some("approve"))
+        .await
+        .unwrap()
+        .unwrap();
+    let answer = scripted_outcome(&claim, &["approve"]);
+    assert_eq!(
+        finish_job(&pool, "cleanup-worker", &claim, answer, 0)
+            .await
+            .unwrap(),
+        JobOutcome::Exhausted
+    );
+    let (origin, state): (String, String) =
+        sqlx::query_as("SELECT origin, state FROM moderation_cases WHERE revision_id = $1")
+            .bind(Uuid::parse_str(&revision).unwrap())
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(
+        (origin.as_str(), state.as_str()),
+        ("retries_exhausted", "queued")
+    );
+    assert!(!EvaluationWorker::run_once(&pool, "mock").await.unwrap());
+}
+
 /// MOD-14: a submission while automation is paused goes straight to the human queue.
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
 async fn paused_submission_goes_to_the_human_queue(pool: PgPool) {
@@ -3141,6 +3278,32 @@ async fn work_moderation_history_and_proactive_correction_preserve_newer_pointer
     assert_eq!(r1_events[1]["source_kind"], "human");
     assert_eq!(r1_events[1]["actor_id"], admin.to_string());
     assert_eq!(r1_events[1]["publicly_withdrawn"], false);
+    let (status, _, audit) = call(
+        &app,
+        "GET",
+        "/api/v1/staff/system/audit?action_kind=correction",
+        Some(admin),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{audit}");
+    let event = &json(&audit)["items"][0];
+    assert_eq!(event["target_type"], "work_revision");
+    assert_eq!(event["target_id"], r1.to_string());
+    assert_eq!(event["actor_id"], admin.to_string());
+    assert!(event.get("reason").is_none());
+    let (status, _, audit) = call(
+        &app,
+        "GET",
+        "/api/v1/staff/system/audit?action_kind=appeal_filed&target_type=appeal",
+        Some(admin),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{audit}");
+    assert_eq!(json(&audit)["items"][0]["target_id"], appeal_id);
     assert!(events.iter().any(|e| e["revision_id"] == r3
         && e["source_kind"] == "ai_mock"
         && e["author_message"].is_string()));

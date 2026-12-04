@@ -29,6 +29,8 @@ services:
       VINK_BIND: 0.0.0.0:3000
       VINK_PUBLIC_ORIGIN: https://vink.forum
       VINK_SITE_ROOT: /opt/vink/site
+      VINK_WORKER_EVALUATION: ${VINK_PROD_WORKER_EVALUATION:-enabled}
+      VINK_EVALUATOR: ${VINK_PROD_EVALUATOR:-mock}
       VINK_TRUSTED_PROXIES: 10.89.4.2/32
       VINK_AUTH_SIGN_IN: disabled
       VINK_IDENTITY_SOCKET: /run/vink-identity/identity.sock

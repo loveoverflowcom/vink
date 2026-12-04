@@ -8,15 +8,25 @@ use crate::application::ports::{DraftStore, SaveOutcome, StoreError};
 use crate::domain::document::{Document, DocumentData, DocumentFormat, Title, TitledDocument};
 use crate::domain::draft::{DraftChange, DraftVersion, WorkingDraft};
 use crate::domain::ids::{PrincipalId, WorkId};
+use crate::domain::moderation::automation::EvaluatorReadiness;
 
 #[derive(Debug, Clone)]
 pub struct PgStore {
     pool: PgPool,
+    pub(crate) evaluator: EvaluatorReadiness,
 }
 
 impl PgStore {
     pub fn new(pool: PgPool) -> Self {
-        Self { pool }
+        Self {
+            pool,
+            evaluator: EvaluatorReadiness::Mock536,
+        }
+    }
+
+    pub fn with_evaluator(mut self, evaluator: EvaluatorReadiness) -> Self {
+        self.evaluator = evaluator;
+        self
     }
 
     pub fn pool(&self) -> &PgPool {

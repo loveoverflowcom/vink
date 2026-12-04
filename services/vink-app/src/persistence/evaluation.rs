@@ -12,13 +12,13 @@ use sqlx::{PgPool, query, query_as};
 use uuid::Uuid;
 
 use super::moderation_write::{
-    DecisionSource, apply_pointer_effect, lock_work, locked_automation_mode, open_work_case,
-    sync_job_states, write_decision, write_publication_pointers,
+    DecisionSource, apply_pointer_effect, lock_work, open_work_case, sync_job_states,
+    write_decision, write_publication_pointers,
 };
 use super::postgres::{classify, integrity};
 use crate::application::ports::StoreError;
 use crate::domain::ids::{EvaluationId, RevisionId, WorkId};
-use crate::domain::moderation::automation::AutomationMode;
+use crate::domain::moderation::automation::EvaluatorReadiness;
 use crate::domain::moderation::case::CaseOrigin;
 use crate::domain::moderation::{
     AppliedEvaluation, EvaluationRefusal, EvaluationTarget, EvaluatorCapability, EvaluatorOutcome,
@@ -38,6 +38,13 @@ pub struct ClaimedJob {
     pub attempts: i32,
     pub max_attempts: i32,
     pub scenario: Option<String>,
+}
+
+impl ClaimedJob {
+    /// A reclaim can take a lease to route an exhausted job, but spends no more evaluator calls.
+    pub(crate) fn exceeded_attempt_budget(&self) -> bool {
+        self.attempts > self.max_attempts
+    }
 }
 
 /// What finishing a claim did (for logs and tests).
@@ -87,7 +94,7 @@ pub async fn claim_job(
               WHERE j.available_at <= now()
                 AND (j.state = 'open' OR (j.state = 'leased' AND j.lease_expires_at <= now()))
                 AND EXISTS (SELECT 1 FROM moderation_automation_state a
-                             WHERE a.id = 1 AND a.mode = 'enabled')
+                             WHERE a.id = 1 AND a.mode = 'enabled' AND a.work_review_policy <> 'human')
                 AND EXISTS (SELECT 1 FROM work_review_targets t
                              WHERE t.work_id = j.work_id AND t.revision_id = j.revision_id
                                AND t.content_hash = j.content_digest AND t.policy_version = j.policy_version AND t.submitted)
@@ -162,7 +169,14 @@ pub async fn finish_job(
     if super::publication::terminal_work(&mut tx, work).await? {
         return Ok(JobOutcome::Refused(EvaluationRefusal::TargetGone));
     }
-    let mode = locked_automation_mode(&mut tx).await?;
+    let automation = super::moderation::locked_automation(&mut tx).await?;
+    let human_origin = automation
+        .human_queue_origin(EvaluatorReadiness::Mock536)
+        .or_else(|| {
+            claim
+                .exceeded_attempt_budget()
+                .then_some(CaseOrigin::RetriesExhausted)
+        });
 
     // The claim fence: still leased by this exact claim.
     let held: Option<(String, i64, Option<String>)> = query_as(
@@ -193,11 +207,11 @@ pub async fn finish_job(
     let (publication, moderation, _) =
         super::publication::load_paired_state(&mut tx, owner, work).await?;
 
-    // No verdict (no evaluator configured) or paused: the human queue decides; the revision stays
-    // pending and nothing is decided on the evaluator's behalf.
-    let outcome = match (mode, outcome) {
-        (AutomationMode::Paused, _) => None,
-        (_, outcome) => outcome,
+    // Human routing or no verdict leaves the revision pending for a human decision.
+    let outcome = if human_origin.is_some() {
+        None
+    } else {
+        outcome
     };
     let Some(answer) = outcome else {
         let public = publication.facts().has_public_intent(revision)
@@ -213,16 +227,16 @@ pub async fn finish_job(
         .execute(&mut *tx)
         .await
         .map_err(classify)?;
+        let origin = human_origin.unwrap_or(CaseOrigin::EvaluatorUncertain);
         if public && undecided.contains(&revision) {
-            let origin = if mode == AutomationMode::Paused {
-                CaseOrigin::AutomationPaused
-            } else {
-                CaseOrigin::EvaluatorUncertain
-            };
             open_work_case(&mut tx, rerouted.facts(), owner, revision, origin).await?;
         }
         tx.commit().await.map_err(classify)?;
-        return Ok(JobOutcome::Rerouted);
+        return Ok(if origin == CaseOrigin::RetriesExhausted {
+            JobOutcome::Exhausted
+        } else {
+            JobOutcome::Rerouted
+        });
     };
 
     let digest = ContentHash::parse(&claim.content_digest)
@@ -243,7 +257,7 @@ pub async fn finish_job(
 
     let transition = match moderation.apply_evaluator_result(
         &publication,
-        Some(EvaluatorCapability::under(mode)),
+        Some(EvaluatorCapability::under(automation.mode())),
         &result,
     ) {
         Ok(t) => t,

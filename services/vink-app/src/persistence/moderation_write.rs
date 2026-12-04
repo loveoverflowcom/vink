@@ -18,7 +18,6 @@ use super::postgres::{classify, integrity};
 use crate::application::ports::StoreError;
 use crate::domain::ids::{AppealId, CaseId, EvaluationId, PrincipalId, RevisionId, WorkId};
 use crate::domain::moderation::authority::{AuthorityBasis, ModerationDirectory};
-use crate::domain::moderation::automation::AutomationMode;
 use crate::domain::moderation::case::{CaseOrigin, CaseState, CaseVerdict, ReviewCase};
 use crate::domain::moderation::{
     AdminVerdict, DecisionProvenance, JobState, NeedsAdminCause, RevisionDecisionFacts,
@@ -54,23 +53,6 @@ pub(crate) async fn lock_work(
     .await
     .map_err(classify)?;
     Ok(owner.map(PrincipalId::from_uuid))
-}
-
-/// The automation mode read in the applying commit (MOD-14). A share lock: a pause (UPDATE of
-/// this row) waits for this commit, or this commit waits for the pause and then sees it.
-pub(crate) async fn locked_automation_mode(
-    conn: &mut PgConnection,
-) -> Result<AutomationMode, StoreError> {
-    let mode: String =
-        query_scalar("SELECT mode FROM moderation_automation_state WHERE id = 1 FOR SHARE")
-            .fetch_one(&mut *conn)
-            .await
-            .map_err(classify)?;
-    match mode.as_str() {
-        "enabled" => Ok(AutomationMode::Enabled),
-        "paused" => Ok(AutomationMode::Paused),
-        other => Err(integrity("unknown automation mode", other)),
-    }
 }
 
 /// Persist the publication pointers the core produced (readable, hidden, review-withdrawn page,
@@ -440,6 +422,7 @@ pub(crate) const fn origin_str(origin: CaseOrigin) -> &'static str {
         CaseOrigin::InvalidOutput => "invalid_output",
         CaseOrigin::RetriesExhausted => "retries_exhausted",
         CaseOrigin::AutomationPaused => "automation_paused",
+        CaseOrigin::HumanPolicy => "human_policy",
         CaseOrigin::PolicyRereview => "policy_rereview",
         CaseOrigin::ReviewerIntervention => "reviewer_intervention",
     }
@@ -614,7 +597,10 @@ pub(crate) struct ReroutedRevision {
 
 /// Pause reroute (MOD-14) in the pausing commit: every open or leased job leaves the evaluator
 /// and each still-undecided revision gets a human case at its current decision version.
-pub(crate) async fn reroute_open_jobs(conn: &mut PgConnection) -> Result<usize, StoreError> {
+pub(crate) async fn reroute_open_jobs(
+    conn: &mut PgConnection,
+    origin: CaseOrigin,
+) -> Result<usize, StoreError> {
     let rows: Vec<ReroutedRevision> = query_as(
         "WITH rerouted AS (
              UPDATE work_evaluation_jobs
@@ -643,7 +629,7 @@ pub(crate) async fn reroute_open_jobs(conn: &mut PgConnection) -> Result<usize, 
                  target_content_owner, target_work_owner, origin, version, state,
                  created_at, updated_at
              )
-             VALUES ($1, 'work_revision', $2, $3, $4, $5, $6, $6, 'automation_paused', 1, 'queued', now(), now())
+             VALUES ($1, 'work_revision', $2, $3, $4, $5, $6, $6, $7, 1, 'queued', now(), now())
              ON CONFLICT (work_id, revision_id) WHERE (state IN ('queued', 'claimed', 'escalated') AND subject_kind = 'work_revision')
              DO NOTHING",
         )
@@ -653,6 +639,7 @@ pub(crate) async fn reroute_open_jobs(conn: &mut PgConnection) -> Result<usize, 
         .bind(&row.content_digest)
         .bind(row.decision_version)
         .bind(row.owner_id)
+        .bind(origin_str(origin))
         .execute(&mut *conn)
         .await
         .map_err(classify)?;
