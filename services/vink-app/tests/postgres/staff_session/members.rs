@@ -412,3 +412,38 @@ async fn staff_seat_write_rolls_back_when_reauth_expires_in_lock_queue(pool: PgP
     .unwrap();
     assert_eq!(counts, (0, 0));
 }
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn staff_self_removal_drains_existing_seat_reader_before_standing_lock(pool: PgPool) {
+    let app = app(&pool).await;
+    let actor = dev_seed::OTHER_PRINCIPAL;
+    seat_fixture(&pool, actor).await;
+    seat_fixture(&pool, dev_seed::SAMPLE_AUTHOR).await;
+    let mut admitted = pool.begin().await.unwrap();
+    let blocker = backend_pid(&mut admitted).await;
+    sqlx::query("SELECT principal_id FROM moderation_admin_seats WHERE principal_id=$1 FOR SHARE")
+        .bind(actor)
+        .fetch_one(&mut *admitted)
+        .await
+        .unwrap();
+    let deleting = tokio::spawn(async move {
+        staff_resource(
+            &app,
+            "DELETE",
+            &format!("/admin-seats/{actor}"),
+            actor,
+            Some(json!({"reason":"Thu hồi sau giao dịch đã nhận"})),
+            StatusCode::NO_CONTENT,
+        )
+        .await
+    });
+    wait_blocked_by(&pool, blocker).await;
+    // The earlier admitted writer can finish taking its normal standing fence.
+    sqlx::query("SELECT id FROM principals WHERE id=$1 FOR UPDATE NOWAIT")
+        .bind(actor)
+        .fetch_one(&mut *admitted)
+        .await
+        .unwrap();
+    admitted.commit().await.unwrap();
+    deleting.await.unwrap();
+}

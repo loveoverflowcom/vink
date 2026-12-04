@@ -136,11 +136,11 @@ pub(crate) async fn change_seat(
 ) -> Result<(), ModerationActionError> {
     let mut tx = pool.begin().await.map_err(classify)?;
     lock_seats(&mut tx).await?;
-    locked_admin(&mut tx, actor).await?;
     let operator = format!("staff:{actor}");
     let reason = Some(reason.as_str());
     match change {
         SeatChange::Add => {
+            locked_admin(&mut tx, actor).await?;
             if !add_admin_seat_in(&mut tx, &operator, target, reason)
                 .await
                 .map_err(target_error)?
@@ -153,8 +153,17 @@ pub(crate) async fn change_seat(
             proof,
             session_digest,
         } => {
-            let seated = lock_admin_seat(&mut tx, target).await?;
-            if !seated {
+            // Existing Staff commands lock their seat before their principal. Drain those
+            // readers before taking the actor's standing fence, including a self-removal.
+            let seated: Option<Uuid> = query_scalar(
+                "SELECT principal_id FROM moderation_admin_seats WHERE principal_id=$1 FOR UPDATE",
+            )
+            .bind(target.as_uuid())
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(classify)?;
+            locked_admin(&mut tx, actor).await?;
+            if seated.is_none() {
                 return Err(ModerationActionError::NotFound);
             }
             let n: i64 = query_scalar("SELECT count(*) FROM moderation_admin_seats")
