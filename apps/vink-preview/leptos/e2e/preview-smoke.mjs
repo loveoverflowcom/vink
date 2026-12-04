@@ -9,6 +9,7 @@
 // Root font size 200% stands in for a user text-size setting. Captures are written for a person
 // to open; this script asserts structure and computed values, not visual quality.
 
+import { adminDraft } from './admin-draft.mjs';
 import { expressionPilot } from './expressions-smoke.mjs';
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -2240,7 +2241,8 @@ try {
   const version = await cdp.send('Browser.getVersion');
   const literaryOnly = args['literary-only'] === '1';
   const reputationOnly = args['reputation-only'] === '1';
-  const fullSuite = !literaryOnly && !reputationOnly &&
+  const adminOnly = args['admin-only'] === '1';
+  const fullSuite = !literaryOnly && !reputationOnly && !adminOnly &&
     args['overlays-only'] !== '1' && args['actions-only'] !== '1' && args['selects-only'] !== '1';
   if (fullSuite) {
     await mediaHydration(page);
@@ -2251,12 +2253,14 @@ try {
   // The debug WASM can be large after the separate hydration fixture. Give bootstrap its own
   // bounded wait; interaction assertions retain the shorter default timeout.
   await page.waitFor(`document.documentElement.dataset.ready === 'true' && document.getElementById('specimen-scope')`, 'preview mounted', 60000);
-  if (reputationOnly) await discoveryReputation(page);
+  if (adminOnly) await adminDraft(page, { check, capture: true });
+  else if (reputationOnly) await discoveryReputation(page);
   else if (literaryOnly) await literarySpecimens(page);
   else if (args['selects-only'] === '1') { await selectChevron(page); await formatSelect(page); }
   else if (args['actions-only'] === '1') { await actionSurfaces(page); await toggles(page); }
   else await overlayCaptures(page, {out:args.out, version, check});
   if (fullSuite) {
+    await adminDraft(page, { check, capture: true });
     await discoveryReputation(page);
     await structure(page);
     await meSelection(page);

@@ -7,6 +7,7 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Ki
 
 ## Đặc tả chi tiết, thiết kế và triển khai
 
+- [LayoutSpec · Vink Admin — bốn nhóm, shell và Thành viên (bản nháp Preview)](admin-layout-spec.md)
 - [Kiểm duyệt cộng đồng và Vink Admin V1](community-moderation-v1.md)
 - [Moderation evaluator contract, scripted mock và quyền áp quyết định — MOD-CORE-01 (#151)](core.md)
 - [LayoutSpec R4.4 · Kiểm duyệt trong Bàn viết](desk-moderation-design.md)
