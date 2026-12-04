@@ -71,6 +71,10 @@ impl StaffEntrance {
         }
     }
 
+    pub(in crate::http) fn client(&self) -> &IdentityClient {
+        &self.client
+    }
+
     pub fn origin(&self) -> &str {
         &self.origin
     }
@@ -91,17 +95,17 @@ pub const REAUTHENTICATION_WINDOW: time::Duration = time::Duration::minutes(5);
 
 /// Whether a session signed in at `authenticated_at` is inside the window at `now` (inclusive).
 fn recently_authenticated(authenticated_at: OffsetDateTime, now: OffsetDateTime) -> bool {
-    now <= authenticated_at + REAUTHENTICATION_WINDOW
+    authenticated_at <= now && now <= authenticated_at + REAUTHENTICATION_WINDOW
 }
 
 /// Staff operations that need a recent sign-in (#747 Q14, owner decision 02/12/2026): changes to
 /// moderation grants and groups, resuming automated moderation and concluding an appeal. Pausing
-/// automation (MOD-14 emergency stop), claim/release/takeover and ordinary review do not. Admin
-/// seat changes join this list when they get an HTTP route; revoking the last seat will need a
-/// reauthentication bound to that operation alone.
+/// automation (MOD-14 emergency stop), claim/release/takeover and ordinary review do not. Seat
+/// changes require the same five-minute window. The last removal also consumes its dedicated proof.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SensitiveOperation {
     GrantChange,
+    AdminSeatChange,
     GroupChange,
     AutomationResume,
     AppealConclusion,
@@ -110,6 +114,7 @@ pub enum SensitiveOperation {
 impl SensitiveOperation {
     pub const fn label(self) -> &'static str {
         match self {
+            Self::AdminSeatChange => "admin_seat_change",
             Self::GrantChange => "grant_change",
             Self::GroupChange => "group_change",
             Self::AutomationResume => "automation_resume",
@@ -195,7 +200,7 @@ pub struct StaffAdmin {
 impl StaffAdmin {
     /// The end of the reauthentication window of this session.
     pub fn recent_until(&self) -> OffsetDateTime {
-        self.authenticated_at + REAUTHENTICATION_WINDOW
+        (self.authenticated_at + REAUTHENTICATION_WINDOW).min(self.expires_at)
     }
 
     /// Admits `operation` only within [`REAUTHENTICATION_WINDOW`] of the session's sign-in.
@@ -205,7 +210,7 @@ impl StaffAdmin {
         operation: SensitiveOperation,
         now: OffsetDateTime,
     ) -> Result<(), ApiError> {
-        if recently_authenticated(self.authenticated_at, now) {
+        if now < self.expires_at && recently_authenticated(self.authenticated_at, now) {
             return Ok(());
         }
         tracing::info!(
@@ -411,23 +416,7 @@ async fn login(
     previous_credential(&parts)?;
     admit(&state, &parts, &STAFF_LOGIN).await?;
     let request: LoginRequest = json(parts, body).await?;
-    let challenge = match client
-        .start_staff_sign_in(request.username.trim(), &request.password)
-        .await
-    {
-        Ok(StaffFirstFactor::SecondFactor(challenge)) => challenge,
-        Ok(StaffFirstFactor::InvalidCredentials) => return Err(ApiError::InvalidCredentials),
-        Ok(StaffFirstFactor::AccountDisabled) => return Err(ApiError::AccountDisabled),
-        Err(PasswordLoginError::InvalidUsername | PasswordLoginError::InvalidPassword) => {
-            return Err(ApiError::InvalidCredentials);
-        }
-        Err(PasswordLoginError::RateLimited) => {
-            return Err(ApiError::RateLimited {
-                retry_after_seconds: None,
-            });
-        }
-        Err(PasswordLoginError::Call(error)) => return Err(unavailable(error)),
-    };
+    let challenge = start_second_factor(client, request).await?;
     let set = cookie(
         STAFF_CHALLENGE_COOKIE,
         &challenge.handle,
@@ -443,6 +432,114 @@ async fn login(
         }),
     )
         .into_response())
+}
+
+async fn start_second_factor(
+    client: &IdentityClient,
+    request: LoginRequest,
+) -> Result<crate::identity::client::IssuedChallenge, ApiError> {
+    match client
+        .start_staff_sign_in(request.username.trim(), &request.password)
+        .await
+    {
+        Ok(StaffFirstFactor::SecondFactor(challenge)) => Ok(challenge),
+        Ok(StaffFirstFactor::InvalidCredentials) => Err(ApiError::InvalidCredentials),
+        Ok(StaffFirstFactor::AccountDisabled) => Err(ApiError::AccountDisabled),
+        Err(PasswordLoginError::InvalidUsername | PasswordLoginError::InvalidPassword) => {
+            Err(ApiError::InvalidCredentials)
+        }
+        Err(PasswordLoginError::RateLimited) => Err(ApiError::RateLimited {
+            retry_after_seconds: None,
+        }),
+        Err(PasswordLoginError::Call(error)) => Err(unavailable(error)),
+    }
+}
+
+pub(in crate::http) async fn start_last_seat(
+    State(state): State<AppState>,
+    admin: StaffAdmin,
+    axum::extract::Path(raw): axum::extract::Path<String>,
+    request: Request,
+) -> Result<(StatusCode, Json<ChallengeSent>), ApiError> {
+    let target = PrincipalId::parse(&raw).ok_or(ApiError::NotFound)?;
+    if target != admin.principal {
+        return Err(ApiError::CaseConflict("not_last_seat"));
+    }
+    admin.require_recent_authentication(
+        SensitiveOperation::AdminSeatChange,
+        OffsetDateTime::now_utc(),
+    )?;
+    let (parts, body) = request.into_parts();
+    let session = staff_digest(&parts)?;
+    admit(&state, &parts, &STAFF_LOGIN).await?;
+    let request = json(parts, body).await?;
+    let challenge = start_second_factor(staff_client(&state)?, request).await?;
+    let expires_at = challenge
+        .expires_at
+        .min(OffsetDateTime::now_utc() + REAUTHENTICATION_WINDOW);
+    moderation_store::staff::begin_last_seat_intent(
+        state.vink.store().pool(),
+        admin.principal,
+        target,
+        &session,
+        &challenge.handle,
+        expires_at,
+    )
+    .await?;
+    Ok((StatusCode::ACCEPTED, Json(ChallengeSent { expires_at })))
+}
+
+pub(in crate::http) fn staff_digest(parts: &Parts) -> Result<[u8; 32], ApiError> {
+    use sha2::{Digest, Sha256};
+    let StaffPresented::Cookie(session) = presented_staff_credential(parts) else {
+        return Err(ApiError::Unauthenticated);
+    };
+    Ok(Sha256::digest(session.as_bytes()).into())
+}
+
+/// Redeem the separate challenge without delivering a new general-purpose session.
+pub(in crate::http) async fn last_seat_proof(
+    state: &AppState,
+    admin: StaffAdmin,
+    target: PrincipalId,
+    session: &[u8],
+    parts: &Parts,
+    code: &str,
+) -> Result<Uuid, ApiError> {
+    admit(state, parts, &STAFF_COMPLETE).await?;
+    let (intent, handle) = moderation_store::staff::pending_last_seat(
+        state.vink.store().pool(),
+        admin.principal,
+        target,
+        session,
+    )
+    .await?
+    .ok_or(ApiError::ReauthenticationRequired)?;
+    let client = staff_client(state)?;
+    let issued = match client
+        .complete_staff_sign_in(&handle, code)
+        .await
+        .map_err(unavailable)?
+    {
+        SignIn::Authenticated(issued) => issued,
+        SignIn::Refused(ChallengeRefusal::InvalidCode) => return Err(ApiError::CodeRejected),
+        SignIn::Refused(_) => return Err(ApiError::ChallengeClosed),
+    };
+    if !client
+        .revoke_for(&issued.credential, SessionPurpose::Staff)
+        .await
+        .map_err(unavailable)?
+    {
+        return Err(ApiError::StaffIneligible);
+    }
+    let subject = SubjectKey::new(&issued.authority, &issued.subject)
+        .ok_or(ApiError::DependencyUnavailable)?;
+    let lookup = state.directory.lookup(&subject).await;
+    match bind(subject, lookup) {
+        Resolution::Principal(p) if p == admin.principal => Ok(intent),
+        Resolution::Unavailable => Err(ApiError::DependencyUnavailable),
+        _ => Err(ApiError::StaffIneligible),
+    }
 }
 
 /// `POST /staff/auth/sign-in/complete`: the second factor, the code for the challenge of the
@@ -691,6 +788,7 @@ mod tests {
         use time::macros::datetime;
         let signed_in = datetime!(2026-12-02 09:00:00 UTC);
         for (now, admitted) in [
+            (datetime!(2026-12-02 08:59:59 UTC), false),
             (datetime!(2026-12-02 09:00:00 UTC), true),
             (datetime!(2026-12-02 09:05:00 UTC), true),
             (datetime!(2026-12-02 09:05:01 UTC), false),

@@ -24,7 +24,7 @@ Bốn chiều trạng thái:
 
 Lệnh nội bộ `vink-app moderator appoint|renew <principal> <RFC3339|never> <note>` và
 `revoke <principal>` dùng owner `persistence::moderation::appointments`. Lệnh cấp Comments cũ
-đã nghỉ. #796 sở hữu ánh xạ Staff HTTP và reauthentication. Owner Staff sẽ rà bỏ các trường scope
+đã nghỉ. Staff HTTP dùng cùng owner để bổ nhiệm, gia hạn, thu hồi và ghi căn cứ tại commit. Owner Staff sẽ rà bỏ các trường scope
 cũ khỏi DTO quản trị khi kiểm xong các caller đọc lịch sử. Trước khi xóa `GrantScope::Work` và nhánh SQL phân trang theo danh sách WorkId, owner App/Moderation phải thay oracle kế hoạch truy vấn và đối chiếu decoder Staff. Resolver V1 luôn trả toàn Vink cho bổ nhiệm hợp lệ. Nhóm và các FK giải thích quyết định
 cũ được giữ. Ở Product, hồ sơ, nhận xét, phản hồi chỉ trả huy hiệu của người viết.
 
@@ -36,9 +36,9 @@ cũ được giữ. Ở Product, hồ sơ, nhận xét, phản hồi chỉ trả
 | `work_revision_moderation` | Mỗi quyết định giữ `policy_version`, provenance `moderator` (kèm `moderator_grant_id`) và `policy_rereview`. Gửi lại một quyết định pending giữ version. Mở lại approval dưới policy mới tăng đúng một version theo [quy tắc re-review và backout](../publication/implementation.md#duyệt-lại-khi-policy-thay-đổi-275). |
 | `work_revision_decision_history` | Mỗi `decision_version` một dòng chỉ thêm: trạng thái, provenance, người quyết, grant, lý do, `evaluation_id`, `case_id` hoặc `appeal_id`. |
 | `work_evaluation_jobs` | Thêm `leased`, `withdrawn`, `rerouted`, `quarantined`, `claim_generation`, `claimed_by`, lease, `available_at`, `attempts` / `max_attempts` (3), `scenario`, `last_error`. |
-| `moderation_admin_seats` / `_audit` | Ghế admin do CLI cấp. Chỉ thay đổi thật mới ghi audit. |
+| `moderation_admin_seats` / `_audit` | CLI operator và HTTP Staff dùng cùng giao dịch cấp/thu hồi ghế. Audit ghi actor, đích và lý do khi có thay đổi. |
 | `moderation_groups`, `moderation_group_members`, `moderation_grants` | Bổ nhiệm có `capability=moderator` và FK principal, tối đa một dòng chưa thu hồi mỗi người. ID cấp cũ vẫn được truy từ lịch sử. |
-| `moderator_appointment_events` | Sự kiện bổ nhiệm, gia hạn, thu hồi và thời hạn. Work/Comment decisions giữ actor và FK của căn cứ đã dùng. |
+| `moderator_appointment_events` | Sự kiện bổ nhiệm, gia hạn, thu hồi và thời hạn. Lệnh Staff lưu principal của Admin thực hiện. Work/Comment decisions giữ actor và FK của căn cứ đã dùng. |
 | `moderation_directory_audit` | Cấp, thu hồi, tạo nhóm, thêm/bớt thành viên. |
 | `comment_moderation_decisions` (`20261119000000`) | Audit chỉ thêm. `CHECK` và hai FK buộc đúng dạng `legacy_grant`, `governance_grant` hoặc `admin`. Trigger khi ghi kiểm tra actor, ghế hoặc grant, capability, phạm vi và hiệu lực tại `decided_at`. Dòng legacy giữ nguyên ID grant và lịch sử. |
 | `moderation_cases`, `moderation_case_notes` | Tối đa một ca mở mỗi revision. Ca gắn digest và `decision_version`. Ghi chú nội bộ chỉ được lưu khi CAS version thành công. |

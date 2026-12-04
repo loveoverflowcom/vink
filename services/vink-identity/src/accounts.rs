@@ -422,6 +422,18 @@ impl AccountStore {
 
     /// The verified address of the account behind an active session. `None` for any credential
     /// that does not name an active session of an enabled account with a verified address.
+    pub(crate) async fn account_for_verified_email(
+        &self,
+        email: &EmailAddress,
+    ) -> Result<Option<Uuid>, StoreError> {
+        Ok(
+            sqlx::query_scalar("SELECT account_id FROM account_emails WHERE address=$1")
+                .bind(email.as_str())
+                .fetch_optional(&self.pool)
+                .await?,
+        )
+    }
+
     pub async fn verified_email(
         &self,
         credential: &str,

@@ -1,0 +1,414 @@
+use super::*;
+
+async fn seat_fixture(pool: &PgPool, admin: Uuid) {
+    moderation::add_admin_seat(
+        &mut pool.acquire().await.unwrap(),
+        "fixture",
+        PrincipalId::from_uuid(admin),
+        None,
+    )
+    .await
+    .unwrap();
+}
+
+async fn staff_resource(
+    app: &Router,
+    method: &str,
+    path: &str,
+    actor: Uuid,
+    body: Option<Value>,
+    expected: StatusCode,
+) -> Value {
+    let (status, cache, body) = call(
+        app,
+        method,
+        &format!("/api/v1/staff{path}"),
+        Some(actor),
+        Some(ORIGIN),
+        body,
+    )
+    .await;
+    assert_eq!(status, expected, "{method} {path}: {body}");
+    assert_eq!(cache.as_deref(), Some("no-store"));
+    if body.is_empty() {
+        Value::Null
+    } else {
+        json(&body)
+    }
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn staff_members_appointments_and_history_share_the_existing_directory(pool: PgPool) {
+    let app = app(&pool).await;
+    let admin = dev_seed::OTHER_PRINCIPAL;
+    let first = dev_seed::SAMPLE_AUTHOR;
+    let second = MODERATOR;
+    sqlx::query("INSERT INTO principals(id,display_name) VALUES($1,'Thành viên thử')")
+        .bind(second)
+        .execute(&pool)
+        .await
+        .unwrap();
+    seat_fixture(&pool, admin).await;
+    let group = staff_resource(
+        &app,
+        "POST",
+        "/moderation/groups",
+        admin,
+        Some(json!({"name":"Nhóm thử"})),
+        StatusCode::CREATED,
+    )
+    .await;
+    let group = group["group_id"].as_str().unwrap();
+    let path = format!("/moderation/groups/{group}");
+    staff_resource(
+        &app,
+        "POST",
+        &format!("{path}/members"),
+        admin,
+        Some(json!({"principal_id":first})),
+        StatusCode::NO_CONTENT,
+    )
+    .await;
+    let detail = staff_resource(&app, "GET", &path, admin, None, StatusCode::OK).await;
+    assert_eq!(detail["members"], json!([first]));
+    let groups = staff_resource(
+        &app,
+        "GET",
+        "/moderation/groups",
+        admin,
+        None,
+        StatusCode::OK,
+    )
+    .await;
+    assert!(groups.as_array().unwrap().contains(&detail));
+    let legacy = [Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7()];
+    for (id, kind, grantee, cap, origin) in [
+        (legacy[0], "principal", first, "works", "admin"),
+        (
+            legacy[1],
+            "principal",
+            first,
+            "comments",
+            "inherited_comment",
+        ),
+        (
+            legacy[2],
+            "group",
+            Uuid::parse_str(group).unwrap(),
+            "comments",
+            "admin",
+        ),
+    ] {
+        sqlx::query("INSERT INTO moderation_grants(id,grantee_kind,grantee_id,capability,scope_kind,origin) VALUES($1,$2,$3,$4,'global',$5)")
+            .bind(id).bind(kind).bind(grantee).bind(cap).bind(origin).execute(&pool).await.unwrap();
+    }
+    let role = |subject| format!("/members/{subject}/moderator");
+    let expiry = (time::OffsetDateTime::now_utc() + time::Duration::days(1))
+        .format(&time::format_description::well_known::Rfc3339)
+        .unwrap();
+    let why = json!({"reason":"Bổ nhiệm thử"});
+    let appointment = staff_resource(
+        &app,
+        "POST",
+        &role(first),
+        admin,
+        Some(json!({"reason":"Có hạn","expires_at":expiry})),
+        StatusCode::CREATED,
+    )
+    .await;
+    staff_resource(
+        &app,
+        "POST",
+        &role(second),
+        admin,
+        Some(why.clone()),
+        StatusCode::CREATED,
+    )
+    .await;
+    let renewed = staff_resource(
+        &app,
+        "PATCH",
+        &role(first),
+        admin,
+        Some(why.clone()),
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(renewed, appointment);
+    let page = staff_resource(&app, "GET", "/members", admin, None, StatusCode::OK).await;
+    let find = |id: Uuid| {
+        page["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|m| m["principal_id"] == id.to_string())
+            .unwrap()
+    };
+    assert_eq!(find(first)["is_moderator"], true);
+    assert_eq!(find(second)["is_moderator"], true);
+    assert_eq!(find(admin)["is_moderator"], false);
+    let old = staff_resource(
+        &app,
+        "GET",
+        "/moderation/grants",
+        admin,
+        None,
+        StatusCode::OK,
+    )
+    .await;
+    staff_resource(
+        &app,
+        "DELETE",
+        &role(first),
+        admin,
+        Some(why),
+        StatusCode::NO_CONTENT,
+    )
+    .await;
+    let page = staff_resource(&app, "GET", "/members", admin, None, StatusCode::OK).await;
+    let row = page["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["principal_id"] == first.to_string())
+        .unwrap();
+    assert_eq!(row["is_moderator"], false);
+    assert_eq!(row["group_ids"], json!([group]));
+    for id in legacy {
+        assert!(row["grant_ids"].as_array().unwrap().contains(&json!(id)));
+    }
+    let history = staff_resource(
+        &app,
+        "GET",
+        "/moderation/grants",
+        admin,
+        None,
+        StatusCode::OK,
+    )
+    .await;
+    for id in legacy {
+        let before = old
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|g| g["id"] == id.to_string())
+            .unwrap();
+        assert!(history.as_array().unwrap().contains(before));
+    }
+    let events:Vec<String>=sqlx::query_scalar("SELECT action FROM moderator_appointment_events WHERE grant_id=$1 AND admin_id=$2 ORDER BY recorded_at,id")
+        .bind(Uuid::parse_str(appointment["grant_id"].as_str().unwrap()).unwrap()).bind(admin).fetch_all(&pool).await.unwrap();
+    assert_eq!(events, ["appointed", "renewed", "revoked"]);
+
+    let page1 = staff_resource(&app, "GET", "/members?limit=1", admin, None, StatusCode::OK).await;
+    let cursor = page1["next_cursor"].as_str().unwrap();
+    let page2 = staff_resource(
+        &app,
+        "GET",
+        &format!("/members?limit=1&cursor={cursor}"),
+        admin,
+        None,
+        StatusCode::OK,
+    )
+    .await;
+    assert_ne!(
+        page1["items"][0]["principal_id"],
+        page2["items"][0]["principal_id"]
+    );
+    staff_resource(
+        &app,
+        "GET",
+        &format!("/members?q=changed&limit=1&cursor={cursor}"),
+        admin,
+        None,
+        StatusCode::UNPROCESSABLE_ENTITY,
+    )
+    .await;
+    let named = staff_resource(
+        &app,
+        "GET",
+        "/members?q=Th%C3%A0nh%20vi%C3%AAn",
+        admin,
+        None,
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(named["items"].as_array().unwrap().len(), 1);
+    assert_eq!(named["items"][0]["principal_id"], second.to_string());
+    assert_eq!(named["items"][0]["is_moderator"], true);
+    let mut fields: Vec<_> = named["items"][0]
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    fields.sort();
+    assert_eq!(
+        fields,
+        [
+            "admin_seat",
+            "appointment_expires_at",
+            "appointment_id",
+            "display_name",
+            "grant_ids",
+            "group_ids",
+            "handle",
+            "is_moderator",
+            "principal_id",
+            "standing"
+        ]
+    );
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn simultaneous_staff_seat_revocations_leave_one_seat_and_one_audit(pool: PgPool) {
+    let app = app(&pool).await;
+    let a = dev_seed::OTHER_PRINCIPAL;
+    let b = dev_seed::SAMPLE_AUTHOR;
+    seat_fixture(&pool, a).await;
+    staff_resource(
+        &app,
+        "POST",
+        "/admin-seats",
+        a,
+        Some(json!({"principal_id":b,"reason":"Cùng quản trị"})),
+        StatusCode::CREATED,
+    )
+    .await;
+    let list = staff_resource(&app, "GET", "/admin-seats", a, None, StatusCode::OK).await;
+    assert_eq!(list.as_array().unwrap().len(), 2);
+    let mut barrier = pool.begin().await.unwrap();
+    sqlx::query("LOCK TABLE moderation_admin_seats IN SHARE ROW EXCLUSIVE MODE")
+        .execute(&mut *barrier)
+        .await
+        .unwrap();
+    let removing = |actor: Uuid| {
+        let app = app.clone();
+        tokio::spawn(async move {
+            call(
+                &app,
+                "DELETE",
+                &format!("/api/v1/staff/admin-seats/{actor}"),
+                Some(actor),
+                Some(ORIGIN),
+                Some(json!({"reason":"Thu hồi đồng thời","confirm_last_seat_revocation":true})),
+            )
+            .await
+        })
+    };
+    let first = removing(a);
+    let second = removing(b);
+    wait_blocked(&pool, 2).await;
+    barrier.commit().await.unwrap();
+    let responses = [first.await.unwrap(), second.await.unwrap()];
+    assert_eq!(
+        responses
+            .iter()
+            .filter(|r| r.0 == StatusCode::NO_CONTENT)
+            .count(),
+        1,
+        "{responses:?}"
+    );
+    let refused = responses
+        .iter()
+        .find(|r| r.0 == StatusCode::FORBIDDEN)
+        .unwrap();
+    assert_eq!(
+        json(&refused.2)["error"]["code"],
+        "reauthentication_required"
+    );
+    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM moderation_admin_seats")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(count, 1);
+    let changes:Vec<(String,Uuid)>=sqlx::query_as("SELECT operator,principal_id FROM moderation_admin_audit WHERE action='remove' AND reason='Thu hồi đồng thời'")
+        .fetch_all(&pool).await.unwrap();
+    assert_eq!(changes.len(), 1);
+    assert_eq!(changes[0].0, format!("staff:{}", changes[0].1));
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn staff_appointment_waiting_for_revoked_actor_rolls_back(pool: PgPool) {
+    let app = app(&pool).await;
+    let actor = dev_seed::OTHER_PRINCIPAL;
+    let target = dev_seed::SAMPLE_AUTHOR;
+    seat_fixture(&pool, actor).await;
+    let mut revoking = pool.begin().await.unwrap();
+    let blocker = backend_pid(&mut revoking).await;
+    sqlx::query("DELETE FROM moderation_admin_seats WHERE principal_id=$1")
+        .bind(actor)
+        .execute(&mut *revoking)
+        .await
+        .unwrap();
+    let write = tokio::spawn(async move {
+        call(
+            &app,
+            "POST",
+            &format!("/api/v1/staff/members/{target}/moderator"),
+            Some(actor),
+            Some(ORIGIN),
+            Some(json!({"reason":"Thử khóa"})),
+        )
+        .await
+    });
+    wait_blocked_by(&pool, blocker).await;
+    revoking.commit().await.unwrap();
+    let (status, _, body) = write.await.unwrap();
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(json(&body)["error"]["code"], "staff_ineligible");
+    let events: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM moderator_appointment_events WHERE admin_id=$1")
+            .bind(actor)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(events, 0);
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn staff_seat_write_rolls_back_when_reauth_expires_in_lock_queue(pool: PgPool) {
+    let app = app(&pool).await;
+    let admin = dev_seed::OTHER_PRINCIPAL;
+    seat_fixture(&pool, admin).await;
+    let target = dev_seed::SAMPLE_AUTHOR;
+    let mut held = pool.begin().await.unwrap();
+    let blocker = backend_pid(&mut held).await;
+    sqlx::query("LOCK TABLE moderation_admin_seats IN SHARE ROW EXCLUSIVE MODE")
+        .execute(&mut *held)
+        .await
+        .unwrap();
+    let request = Request::builder()
+        .method("POST")
+        .uri("/api/v1/staff/admin-seats")
+        .header(header::ORIGIN, STAFF_ORIGIN)
+        .header(header::CONTENT_TYPE, "application/json")
+        .header(
+            header::COOKIE,
+            format!("{STAFF_SESSION_COOKIE}=expiring-staff-{admin}"),
+        )
+        .body(Body::from(
+            json!({"principal_id":target,"reason":"Thử hết cửa sổ xác thực"}).to_string(),
+        ))
+        .unwrap();
+    let write = tokio::spawn(async move { app.oneshot(request).await.unwrap() });
+    wait_blocked_by(&pool, blocker).await;
+    tokio::time::sleep(std::time::Duration::from_millis(2050)).await;
+    held.commit().await.unwrap();
+    let response = write.await.unwrap();
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+    let body = response.into_body().collect().await.unwrap().to_bytes();
+    assert_eq!(
+        serde_json::from_slice::<Value>(&body).unwrap()["error"]["code"],
+        "reauthentication_required"
+    );
+    let counts: (i64, i64) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM moderation_admin_seats WHERE principal_id=$1),
+        (SELECT count(*) FROM moderation_admin_audit WHERE principal_id=$1)",
+    )
+    .bind(target)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(counts, (0, 0));
+}

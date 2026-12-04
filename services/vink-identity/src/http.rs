@@ -172,6 +172,10 @@ pub fn router(state: IdentityState) -> Router {
         )
         .route("/identity/v1/email/verified", post(verified_email))
         .route(
+            "/identity/v1/staff/members/by-email",
+            post(staff_member_by_email),
+        )
+        .route(
             "/identity/v1/password/register/challenges",
             post(registration_challenge),
         )
@@ -493,6 +497,27 @@ async fn email_change_complete(
         EmailChangeOutcome::Rejected(reason) => Ok(Json(EmailChangeResponse::Rejected { reason })),
         EmailChangeOutcome::CredentialRejected => Err(ContractError::CredentialRejected),
     }
+}
+
+async fn staff_member_by_email(
+    State(state): State<IdentityState>,
+    body: Body,
+) -> Result<Json<Option<crate::contract::Subject>>, ContractError> {
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Lookup {
+        credential: crate::contract::Credential,
+        email: String,
+    }
+    let request: Lookup = read_json(body).await?;
+    Ok(Json(
+        state
+            .inner
+            .authority
+            .staff_member_by_email(&request.credential, &request.email)
+            .await?
+            .map_err(|()| ContractError::CredentialRejected)?,
+    ))
 }
 
 async fn verified_email(
@@ -1458,6 +1483,12 @@ mod tests {
     /// strict; every issued or verified session states its purpose.
     #[test]
     fn session_purpose_shapes_match_their_fixtures() {
+        let account = uuid::uuid!("11111111-1111-4111-8111-111111111111");
+        assert_eq!(
+            serde_json::to_value(Some(subject(account))).unwrap(),
+            fixture("staff.member.subject.json")
+        );
+
         use crate::contract::*;
         use time::macros::datetime;
         let subject = Subject {

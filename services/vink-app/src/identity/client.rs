@@ -749,6 +749,30 @@ impl IdentityClient {
         }
     }
 
+    pub(crate) async fn staff_member_by_email(
+        &self,
+        credential: &str,
+        email: &str,
+    ) -> Result<Option<crate::domain::principal::SubjectKey>, CallError> {
+        let body =
+            serde_json::to_vec(&serde_json::json!({ "credential": credential, "email": email }))
+                .map_err(|_| CallError::Unavailable(Failure::Transport))?;
+        let (status, bytes) = self
+            .call(Method::POST, "/identity/v1/staff/members/by-email", body)
+            .await?;
+        if status != StatusCode::OK {
+            return Err(error_for(status, &bytes));
+        }
+        let malformed = || CallError::Unavailable(Failure::MalformedResponse);
+        let subject: Option<WireSubject> =
+            serde_json::from_slice(&bytes).map_err(|_| malformed())?;
+        subject
+            .map(|s| {
+                crate::domain::principal::SubjectKey::new(&s.authority, &s.id).ok_or_else(malformed)
+            })
+            .transpose()
+    }
+
     pub async fn verified_email(
         &self,
         credential: &str,

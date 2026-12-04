@@ -1,0 +1,304 @@
+//! Staff adapters for the existing directory, appointments and operator seat writers.
+use super::appointments::{self, GrantOutcome};
+use super::*;
+use crate::domain::discussion::moderation::GrantNote;
+use serde::Serialize;
+
+pub(super) async fn lock_seats(conn: &mut PgConnection) -> Result<(), StoreError> {
+    query("LOCK TABLE moderation_admin_seats IN SHARE ROW EXCLUSIVE MODE")
+        .execute(conn)
+        .await
+        .map_err(classify)?;
+    Ok(())
+}
+
+async fn locked_admin(
+    tx: &mut Transaction<'_, Postgres>,
+    actor: PrincipalId,
+) -> Result<(), ModerationActionError> {
+    if !lock_admin_seat(tx, actor).await? {
+        return Err(ModerationActionError::Forbidden("staff_ineligible"));
+    }
+    require_active(tx, actor)
+        .await
+        .map_err(|error| match error {
+            StoreError::UnknownPrincipal | StoreError::PrincipalSuspended => {
+                ModerationActionError::Forbidden("staff_ineligible")
+            }
+            other => other.into(),
+        })?;
+    admin_seat_now(tx, actor, OffsetDateTime::now_utc())
+        .await?
+        .map_err(|_| ModerationActionError::Forbidden("staff_ineligible"))?;
+    Ok(())
+}
+
+pub(super) async fn commit_recent(
+    mut tx: Transaction<'_, Postgres>,
+    until: OffsetDateTime,
+) -> Result<(), ModerationActionError> {
+    let fresh: bool = query_scalar("SELECT clock_timestamp() <= $1")
+        .bind(until)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(classify)?;
+    if !fresh {
+        return Err(ModerationActionError::Forbidden(
+            "reauthentication_required",
+        ));
+    }
+    tx.commit().await.map_err(classify)?;
+    Ok(())
+}
+
+fn target_error(error: StoreError) -> ModerationActionError {
+    match error {
+        StoreError::UnknownPrincipal => ModerationActionError::NotFound,
+        other => other.into(),
+    }
+}
+
+pub(crate) enum Appointment {
+    Appoint(Option<OffsetDateTime>),
+    Renew(Option<OffsetDateTime>),
+    Revoke,
+}
+
+pub(crate) async fn change_appointment(
+    pool: &PgPool,
+    actor: PrincipalId,
+    until: OffsetDateTime,
+    target: PrincipalId,
+    reason: GrantNote,
+    change: Appointment,
+) -> Result<Uuid, ModerationActionError> {
+    let mut tx = pool.begin().await.map_err(classify)?;
+    // Serialise Staff directory writers with seat changes before taking any principal locks.
+    lock_seats(&mut tx).await?;
+    // Product review locks a grant before the reviewer's standing row.
+    query("SELECT id FROM moderation_grants WHERE appointment_principal_id=$1 AND NOT revoked FOR NO KEY UPDATE")
+        .bind(target.as_uuid()).fetch_all(&mut *tx).await.map_err(classify)?;
+    locked_admin(&mut tx, actor).await?;
+    let id = match change {
+        Appointment::Appoint(expiry) => {
+            if expiry.is_some_and(|at| at <= OffsetDateTime::now_utc()) {
+                return Err(ModerationActionError::ValidationFailed("expires_at"));
+            }
+            match appointments::appoint_in(&mut tx, target, reason.as_str(), expiry, Some(actor))
+                .await
+                .map_err(target_error)?
+            {
+                GrantOutcome::Granted(id) => id,
+                GrantOutcome::Existing(_) => {
+                    return Err(ModerationActionError::Conflict("duplicate_grant"));
+                }
+            }
+        }
+        Appointment::Renew(expiry) => {
+            appointments::renew_moderator_in(&mut tx, target, reason.as_str(), expiry, Some(actor))
+                .await?
+                .ok_or(ModerationActionError::Conflict("appointment_not_renewable"))?
+        }
+        Appointment::Revoke => {
+            appointments::revoke_moderator_in(&mut tx, target, reason.as_str(), Some(actor))
+                .await?
+                .ok_or(ModerationActionError::NotFound)?
+        }
+    };
+    commit_recent(tx, until).await?;
+    Ok(id)
+}
+
+pub(crate) async fn seats(
+    pool: &PgPool,
+    actor: PrincipalId,
+) -> Result<Vec<AdminSeatRecord>, ModerationActionError> {
+    let mut tx = admin_read_snapshot(pool, actor).await?;
+    let rows = list_admin_seats(&mut tx).await?;
+    tx.commit().await.map_err(classify)?;
+    Ok(rows)
+}
+
+pub(crate) enum SeatChange {
+    Add,
+    Remove {
+        confirmed: bool,
+        proof: Option<Uuid>,
+        session_digest: [u8; 32],
+    },
+}
+
+pub(crate) async fn change_seat(
+    pool: &PgPool,
+    actor: PrincipalId,
+    until: OffsetDateTime,
+    target: PrincipalId,
+    reason: GrantNote,
+    change: SeatChange,
+) -> Result<(), ModerationActionError> {
+    let mut tx = pool.begin().await.map_err(classify)?;
+    lock_seats(&mut tx).await?;
+    locked_admin(&mut tx, actor).await?;
+    let operator = format!("staff:{actor}");
+    let reason = Some(reason.as_str());
+    match change {
+        SeatChange::Add => {
+            if !add_admin_seat_in(&mut tx, &operator, target, reason)
+                .await
+                .map_err(target_error)?
+            {
+                return Err(ModerationActionError::Conflict("already_seated"));
+            }
+        }
+        SeatChange::Remove {
+            confirmed,
+            proof,
+            session_digest,
+        } => {
+            let seated = lock_admin_seat(&mut tx, target).await?;
+            if !seated {
+                return Err(ModerationActionError::NotFound);
+            }
+            let n: i64 = query_scalar("SELECT count(*) FROM moderation_admin_seats")
+                .fetch_one(&mut *tx)
+                .await
+                .map_err(classify)?;
+            if n == 1 {
+                if !confirmed {
+                    return Err(ModerationActionError::Conflict(
+                        "last_seat_confirmation_required",
+                    ));
+                }
+                let proof = query(
+                    "DELETE FROM staff_last_seat_intents WHERE actor=$1 AND target=$2
+                    AND session_digest=$3 AND intent_id=$4 AND expires_at >= clock_timestamp()",
+                )
+                .bind(actor.as_uuid())
+                .bind(target.as_uuid())
+                .bind(session_digest.as_slice())
+                .bind(proof)
+                .execute(&mut *tx)
+                .await
+                .map_err(classify)?;
+                if proof.rows_affected() != 1 {
+                    return Err(ModerationActionError::Forbidden(
+                        "reauthentication_required",
+                    ));
+                }
+            }
+            remove_admin_seat_in(&mut tx, &operator, target, reason).await?;
+        }
+    }
+    commit_recent(tx, until).await
+}
+
+pub(crate) async fn begin_last_seat_intent(
+    pool: &PgPool,
+    actor: PrincipalId,
+    target: PrincipalId,
+    session: &[u8],
+    handle: &str,
+    expires_at: OffsetDateTime,
+) -> Result<(), ModerationActionError> {
+    let mut tx = pool.begin().await.map_err(classify)?;
+    lock_seats(&mut tx).await?;
+    locked_admin(&mut tx, actor).await?;
+    let seats: i64 = query_scalar("SELECT count(*) FROM moderation_admin_seats")
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(classify)?;
+    if actor != target || seats != 1 {
+        return Err(ModerationActionError::Conflict("not_last_seat"));
+    }
+    query("INSERT INTO staff_last_seat_intents(actor,target,intent_id,session_digest,challenge_handle,expires_at)
+        VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT(actor,target) DO UPDATE SET
+        intent_id=EXCLUDED.intent_id,session_digest=EXCLUDED.session_digest,challenge_handle=EXCLUDED.challenge_handle,expires_at=EXCLUDED.expires_at")
+        .bind(actor.as_uuid()).bind(target.as_uuid()).bind(Uuid::new_v4()).bind(session).bind(handle).bind(expires_at)
+        .execute(&mut *tx).await.map_err(classify)?;
+    tx.commit().await.map_err(classify)?;
+    Ok(())
+}
+
+pub(crate) async fn pending_last_seat(
+    pool: &PgPool,
+    actor: PrincipalId,
+    target: PrincipalId,
+    session: &[u8],
+) -> Result<Option<(Uuid, String)>, ModerationActionError> {
+    Ok(query_as(
+        "SELECT intent_id,challenge_handle FROM staff_last_seat_intents
+        WHERE actor=$1 AND target=$2 AND session_digest=$3 AND expires_at>=clock_timestamp()",
+    )
+    .bind(actor.as_uuid())
+    .bind(target.as_uuid())
+    .bind(session)
+    .fetch_optional(pool)
+    .await
+    .map_err(classify)?)
+}
+
+#[derive(Serialize, sqlx::FromRow)]
+pub(crate) struct Group {
+    pub group_id: Uuid,
+    pub name: String,
+    pub members: Vec<Uuid>,
+}
+
+pub(crate) async fn groups(
+    pool: &PgPool,
+    actor: PrincipalId,
+    id: Option<Uuid>,
+) -> Result<Vec<Group>, ModerationActionError> {
+    let mut tx = admin_read_snapshot(pool, actor).await?;
+    let rows = query_as("SELECT g.id AS group_id, g.name, ARRAY(SELECT m.principal_id FROM moderation_group_members m
+        WHERE m.group_id=g.id ORDER BY m.principal_id) AS members FROM moderation_groups g
+        WHERE $1::uuid IS NULL OR g.id=$1 ORDER BY g.name,g.id").bind(id).fetch_all(&mut *tx).await.map_err(classify)?;
+    tx.commit().await.map_err(classify)?;
+    Ok(rows)
+}
+
+#[derive(Serialize, sqlx::FromRow)]
+pub(crate) struct Member {
+    pub principal_id: Uuid,
+    pub display_name: String,
+    pub handle: Option<String>,
+    pub standing: String,
+    pub admin_seat: bool,
+    pub is_moderator: bool,
+    pub appointment_id: Option<Uuid>,
+    #[serde(with = "time::serde::rfc3339::option")]
+    pub appointment_expires_at: Option<OffsetDateTime>,
+    pub grant_ids: Vec<Uuid>,
+    pub group_ids: Vec<Uuid>,
+}
+
+pub(crate) async fn members(
+    pool: &PgPool,
+    actor: PrincipalId,
+    q: &str,
+    subject: Option<&crate::domain::principal::SubjectKey>,
+    after: Option<Uuid>,
+    limit: i64,
+) -> Result<Vec<Member>, ModerationActionError> {
+    let mut tx = admin_read_snapshot(pool, actor).await?;
+    let rows = query_as("SELECT p.id AS principal_id,p.display_name,h.current_handle AS handle,
+        CASE WHEN EXISTS(SELECT FROM account_deletions d WHERE d.principal_id=p.id) THEN 'deleted'
+             WHEN EXISTS(SELECT FROM principal_suspensions s WHERE s.principal_id=p.id AND s.lifted_at IS NULL) THEN 'suspended'
+             ELSE 'active' END AS standing,
+        EXISTS(SELECT FROM moderation_admin_seats a WHERE a.principal_id=p.id) AS admin_seat,
+        public_moderator_badge(p.id) AS is_moderator, appointment.id AS appointment_id, appointment.expires_at AS appointment_expires_at,
+        ARRAY(SELECT g.id FROM moderation_grants g WHERE NOT g.revoked AND (g.expires_at IS NULL OR g.expires_at > CURRENT_TIMESTAMP)
+            AND ((g.grantee_kind='principal' AND g.grantee_id=p.id) OR (g.grantee_kind='group' AND EXISTS
+                 (SELECT FROM moderation_group_members m WHERE m.group_id=g.grantee_id AND m.principal_id=p.id))) ORDER BY g.id) AS grant_ids,
+        ARRAY(SELECT m.group_id FROM moderation_group_members m WHERE m.principal_id=p.id ORDER BY m.group_id) AS group_ids
+        FROM principals p LEFT JOIN author_profiles h ON h.principal_id=p.id
+        LEFT JOIN moderation_grants appointment ON appointment.capability='moderator' AND appointment.appointment_principal_id=p.id AND NOT appointment.revoked
+        WHERE ($2::uuid IS NULL OR p.id>$2)
+        AND ($1='' OR strpos(p.display_name_search_key,vink_search_key($1))>0
+            OR strpos(h.current_handle,lower($1))>0 OR EXISTS(SELECT FROM principal_bindings b
+                WHERE b.principal_id=p.id AND b.authority=$3 AND b.subject_id=$4))
+        ORDER BY p.id LIMIT $5").bind(q).bind(after).bind(subject.map(|s| s.authority()))
+        .bind(subject.map(|s| s.id())).bind(limit).fetch_all(&mut *tx).await.map_err(classify)?;
+    tx.commit().await.map_err(classify)?;
+    Ok(rows)
+}

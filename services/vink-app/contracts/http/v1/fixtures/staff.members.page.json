@@ -1,0 +1,21 @@
+{
+  "items": [
+    {
+      "principal_id": "11111111-1111-4111-8111-111111111111",
+      "display_name": "Thành viên thử",
+      "handle": "thanh-vien-thu",
+      "standing": "active",
+      "admin_seat": false,
+      "is_moderator": true,
+      "appointment_id": "44444444-4444-4444-8444-444444444444",
+      "appointment_expires_at": null,
+      "grant_ids": [
+        "44444444-4444-4444-8444-444444444444"
+      ],
+      "group_ids": [
+        "33333333-3333-4333-8333-333333333333"
+      ]
+    }
+  ],
+  "next_cursor": null
+}

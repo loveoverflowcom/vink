@@ -299,6 +299,82 @@ impl Flow<'_> {
         Ok(Client { session })
     }
 
+    /// The operator receives the dedicated code in the isolated local outbox. The HTTP
+    /// challenge exposes neither its Identity handle nor a general-purpose session.
+    fn revoke_last_seat(&mut self, staff: &Staff, admin: &str) -> Result<(), String> {
+        use std::collections::BTreeSet;
+        let files = || -> Result<BTreeSet<std::path::PathBuf>, String> {
+            std::fs::read_dir(self.outbox)
+                .map_err(|e| e.to_string())?
+                .map(|entry| entry.map(|e| e.path()).map_err(|e| e.to_string()))
+                .filter(|p| {
+                    p.as_ref()
+                        .map_or(true, |p| p.extension().is_some_and(|e| e == "txt"))
+                })
+                .collect()
+        };
+        let before = files()?;
+        let path = format!("/api/v1/staff/admin-seats/{admin}");
+        let cookie = staff.cookie();
+        let headers = [("Cookie", cookie.as_str())];
+        let call =
+            |method, path: &str, body: &str| self.staff_call(method, path, &headers, Some(body));
+        let reason = r#"{"reason":"Diễn tập phục hồi CLI"}"#;
+        call("DELETE", &path, reason)?.expect(
+            "last seat needs confirmation",
+            409,
+            "last_seat_confirmation_required",
+        )?;
+        let confirmed = r#"{"reason":"Diễn tập phục hồi CLI","confirm_last_seat_revocation":true}"#;
+        call("DELETE", &path, confirmed)?.expect(
+            "new Staff sign-in alone cannot revoke last seat",
+            403,
+            "reauthentication_required",
+        )?;
+        let start = call(
+            "POST",
+            &format!("{path}/reauth"),
+            &format!(r#"{{"username":"quan_tri_744","password":"{PASSWORD}"}}"#),
+        )?;
+        start.expect("last-seat first factor", 202, "expires_at")?;
+        if !start.cookies.is_empty() || start.body.contains("vink_c1.") {
+            return Err("dedicated challenge exposed a credential".into());
+        }
+        let end = std::time::Instant::now() + std::time::Duration::from_secs(15);
+        let code = loop {
+            let current = files()?;
+            let mut new = current.difference(&before);
+            if let Some(file) = new.next() {
+                if new.next().is_some() {
+                    return Err("unexpected second delivery in private outbox".into());
+                }
+                if let Some(code) = std::fs::read_to_string(file).ok().and_then(|s| {
+                    s.lines()
+                        .find_map(|l| l.strip_prefix("X-Vink-Code: ").map(str::to_owned))
+                }) {
+                    break code;
+                }
+            }
+            if std::time::Instant::now() >= end {
+                return Err("dedicated second factor was not delivered".into());
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        };
+        let body=serde_json::json!({"reason":"Diễn tập phục hồi CLI","confirm_last_seat_revocation":true,"code":code}).to_string();
+        self.secrets.push(code);
+        let reply = self.staff_call("DELETE", &path, &headers, Some(&body))?;
+        reply.expect("dedicated last-seat revocation", 204, "")?;
+        if !reply.cookies.is_empty()
+            || sql(
+                &self.run.scratch.admin_app,
+                "SELECT count(*) FROM moderation_admin_seats",
+            )? != 0
+        {
+            return Err("last-seat revocation left an admin seat or issued a session".into());
+        }
+        Ok(())
+    }
+
     fn active_staff_rows(&self) -> Result<i64, String> {
         sql(
             &self.run.scratch.admin_identity,
@@ -469,6 +545,17 @@ impl Flow<'_> {
         let grant = format!(
             r#"{{"grantee_kind":"principal","grantee_id":"{moderator}","capability":"works","scope_kind":"global"}}"#
         );
+        let stale_seat = self.staff_call(
+            "DELETE",
+            &format!("/api/v1/staff/admin-seats/{admin}"),
+            &[("Cookie", &staff.cookie())],
+            Some(r#"{"reason":"Kiểm cửa sổ đã hết"}"#),
+        )?;
+        stale_seat.expect(
+            "expired seat reauthentication",
+            403,
+            "reauthentication_required",
+        )?;
         let grants = || sql(&s.admin_app, "SELECT count(*) FROM moderation_grants");
         let before = grants()?;
         self.staff_call(
@@ -652,7 +739,19 @@ impl Flow<'_> {
             .expect("staff session survives product logout", 200, "active")?;
 
         // 5. Current App state decides every request.
-        app_cli(&["admin", "remove", &admin, "#744 E2E"])?;
+        let members = self.staff_call(
+            "GET",
+            "/api/v1/staff/members?q=kiem.duyet%40vi-du.vn",
+            &[("Cookie", &staff.cookie())],
+            None,
+        )?;
+        members.expect("Staff exact verified email lookup", 200, &moderator)?;
+        if members.json()["items"].as_array().map(Vec::len) != Some(1)
+            || members.body.contains("@vi-du.vn")
+        {
+            return Err("Staff directory returned an incorrect or excessive projection".into());
+        }
+        self.revoke_last_seat(&staff, &admin)?;
         self.staff_state(&staff)?
             .expect("seat removed", 200, "ineligible")?;
         self.staff_automation(&staff)?.expect(
@@ -660,7 +759,12 @@ impl Flow<'_> {
             403,
             "staff_ineligible",
         )?;
-        app_cli(&["admin", "add", &admin, "#744 E2E"])?;
+        app_cli(&["admin", "list"])?;
+        app_cli(&["admin", "add", &admin, "Khôi phục sau khi thu hồi ghế cuối"])?;
+        if sql(&s.admin_app, "SELECT count(*) FROM moderation_admin_seats")? != 1 {
+            return Err("operator recovery did not restore exactly one seat".into());
+        }
+        println!("Staff HTTP removed last seat; zero confirmed; operator CLI restored one seat.");
         self.staff_state(&staff)?
             .expect("seat re-added", 200, "active")?;
         app_cli(&["principal", "suspend", &admin, "#744", "E2E"])?;

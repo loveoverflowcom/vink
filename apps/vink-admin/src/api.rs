@@ -14,6 +14,45 @@ pub const SESSION: &str = "/api/v1/staff/auth/session";
 pub const LOGIN: &str = "/api/v1/staff/auth/login";
 pub const SECOND_FACTOR: &str = "/api/v1/staff/auth/sign-in/complete";
 pub const AUTOMATION: &str = "/api/v1/staff/moderation/automation";
+pub const MEMBERS: &str = "/api/v1/staff/members";
+pub const GROUPS: &str = "/api/v1/staff/moderation/groups";
+pub const ADMIN_SEATS: &str = "/api/v1/staff/admin-seats";
+
+#[derive(serde::Deserialize)]
+pub struct MemberPage {
+    pub items: Vec<Member>,
+    pub next_cursor: Option<String>,
+}
+#[derive(serde::Deserialize)]
+pub struct Member {
+    pub principal_id: String,
+    pub display_name: String,
+    pub handle: Option<String>,
+    pub standing: String,
+    pub admin_seat: bool,
+    pub is_moderator: bool,
+    pub appointment_id: Option<String>,
+    pub appointment_expires_at: Option<String>,
+    pub grant_ids: Vec<String>,
+    pub group_ids: Vec<String>,
+}
+#[derive(serde::Deserialize)]
+pub struct ModerationGroup {
+    pub group_id: String,
+    pub name: String,
+    pub members: Vec<String>,
+}
+#[derive(serde::Deserialize)]
+pub struct AdminSeat {
+    pub principal_id: String,
+    pub display_name: String,
+    pub created_at: String,
+}
+#[derive(serde::Deserialize)]
+pub struct ModeratorAppointment {
+    pub grant_id: String,
+}
+
 pub const AUTOMATION_MODE: &str = "/api/v1/staff/moderation/automation/mode";
 
 /// Why a Staff request did not succeed, as the person needs to tell the cases apart.
@@ -150,6 +189,7 @@ pub async fn request<B: Serialize, T: DeserializeOwned>(
     let builder = match method {
         "GET" => Request::get(path),
         "POST" => Request::post(path),
+        "PATCH" => Request::patch(path),
         "DELETE" => Request::delete(path),
         _ => return Err(unexpected),
     }
@@ -186,6 +226,25 @@ mod tests {
         env!("CARGO_MANIFEST_DIR"),
         "/../../services/vink-app/contracts/http/v1/fixtures"
     );
+
+    #[test]
+    fn member_directory_decodes_provider_resources() {
+        fn decode<T: DeserializeOwned>(name: &str) -> T {
+            decode_success(&std::fs::read_to_string(format!("{FIXTURES}/{name}")).unwrap()).unwrap()
+        }
+        let page: MemberPage = decode("staff.members.page.json");
+        let groups: Vec<ModerationGroup> = decode("staff.moderation.groups.json");
+        let group: ModerationGroup = decode("staff.moderation.group.json");
+        let seats: Vec<AdminSeat> = decode("staff.admin_seats.json");
+        let appointment: ModeratorAppointment = decode("staff.moderator.appointed.json");
+        assert_eq!(page.items[0].group_ids, [group.group_id.clone()]);
+        assert_eq!(page.items[0].grant_ids, [appointment.grant_id]);
+        assert!(page.items[0].is_moderator && !page.items[0].admin_seat);
+        assert!(page.next_cursor.is_none());
+        assert_eq!(groups[0].members, group.members);
+        assert_eq!(group.members, [page.items[0].principal_id.clone()]);
+        assert_eq!(seats[0].display_name, "Quản trị thử");
+    }
 
     fn code(name: &str) -> Option<String> {
         error_code(&std::fs::read_to_string(format!("{FIXTURES}/{name}")).unwrap())

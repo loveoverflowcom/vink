@@ -212,3 +212,10 @@ The product server keeps these private operations closed (`501 authority_not_con
 - `challenges` takes `{email, previous?}` and returns the existing private `202 {challenge, expires_at}` shape.
 - `complete` takes `{challenge, code, password, operation_id}`. It returns an empty 204 after commit. Invalid password/code returns 422, closed proof returns 409.
 - `status` takes `{challenge, operation_id}` and returns a JSON boolean for the same live handle, or 409 for a lost/expired context. It performs no credential or session write.
+
+### Tra thành viên Staff bằng email
+
+`POST /identity/v1/staff/members/by-email` nhận `{credential,email}` trên Unix socket của App.
+App kiểm ghế trước khi gọi và đọc lại ghế cùng snapshot trả kết quả. Identity xác minh credential
+Staff và chỉ trả subject của email đã xác minh trùng khớp, hoặc `null`. Cookie Product bị từ chối.
+[Fixture subject](fixtures/staff.member.subject.json).

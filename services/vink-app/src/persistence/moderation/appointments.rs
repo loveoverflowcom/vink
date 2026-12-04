@@ -76,7 +76,7 @@ pub(super) async fn appoint_in(
     sqlx::query("INSERT INTO moderation_grants(id, grantee_kind, grantee_id, capability, scope_kind,
         expires_at, origin, created_by) VALUES ($1, 'principal', $2, 'moderator', 'global', $3, 'admin',$4)")
         .bind(id).bind(principal.as_uuid()).bind(expires_at).bind(admin.map(|p| p.as_uuid())).execute(&mut *tx).await.map_err(classify)?;
-    appointment_event(tx, id, "appointed", note, expires_at).await?;
+    appointment_event(tx, id, "appointed", note, expires_at, admin).await?;
     Ok(GrantOutcome::Granted(id))
 }
 
@@ -86,19 +86,33 @@ pub(super) async fn appointment_event(
     action: &str,
     note: &str,
     expires_at: Option<OffsetDateTime>,
+    admin: Option<PrincipalId>,
 ) -> Result<(), StoreError> {
-    sqlx::query(
-        "INSERT INTO moderator_appointment_events(id,grant_id,action,note,expires_at)
-        VALUES ($1,$2,$3,$4,$5)",
-    )
-    .bind(Uuid::now_v7())
-    .bind(grant)
-    .bind(action)
-    .bind(note)
-    .bind(expires_at)
-    .execute(conn)
-    .await
-    .map_err(classify)?;
+    // Operator recovery also runs on the prior appointment schema during a staged upgrade.
+    let id = Uuid::now_v7();
+    let insert = if let Some(admin) = admin {
+        sqlx::query(
+            "INSERT INTO moderator_appointment_events(id,grant_id,action,note,expires_at,admin_id)
+            VALUES ($1,$2,$3,$4,$5,$6)",
+        )
+        .bind(id)
+        .bind(grant)
+        .bind(action)
+        .bind(note)
+        .bind(expires_at)
+        .bind(admin.as_uuid())
+    } else {
+        sqlx::query(
+            "INSERT INTO moderator_appointment_events(id,grant_id,action,note,expires_at)
+            VALUES ($1,$2,$3,$4,$5)",
+        )
+        .bind(id)
+        .bind(grant)
+        .bind(action)
+        .bind(note)
+        .bind(expires_at)
+    };
+    insert.execute(conn).await.map_err(classify)?;
     Ok(())
 }
 
@@ -110,6 +124,18 @@ pub async fn renew_moderator(
     expires_at: Option<OffsetDateTime>,
 ) -> Result<Option<Uuid>, StoreError> {
     let mut tx = pool.begin().await.map_err(classify)?;
+    let result = renew_moderator_in(&mut tx, principal, note.as_str(), expires_at, None).await?;
+    tx.commit().await.map_err(classify)?;
+    Ok(result)
+}
+
+pub(super) async fn renew_moderator_in(
+    conn: &mut sqlx::PgConnection,
+    principal: PrincipalId,
+    note: &str,
+    expires_at: Option<OffsetDateTime>,
+    admin: Option<PrincipalId>,
+) -> Result<Option<Uuid>, StoreError> {
     let renewed: Option<Uuid> = sqlx::query_scalar(
         "UPDATE moderation_grants SET expires_at=$2
         WHERE appointment_principal_id=$1 AND NOT revoked
@@ -119,13 +145,12 @@ pub async fn renew_moderator(
     )
     .bind(principal.as_uuid())
     .bind(expires_at)
-    .fetch_optional(&mut *tx)
+    .fetch_optional(&mut *conn)
     .await
     .map_err(classify)?;
     if let Some(id) = renewed {
-        appointment_event(&mut tx, id, "renewed", note.as_str(), expires_at).await?;
+        appointment_event(conn, id, "renewed", note, expires_at, admin).await?;
     }
-    tx.commit().await.map_err(classify)?;
     Ok(renewed)
 }
 
@@ -134,27 +159,38 @@ pub async fn revoke_moderator(
     principal: PrincipalId,
 ) -> Result<Option<Uuid>, StoreError> {
     let mut tx = pool.begin().await.map_err(classify)?;
+    let result = revoke_moderator_in(&mut tx, principal, "operator", None).await?;
+    tx.commit().await.map_err(classify)?;
+    Ok(result)
+}
+
+pub(super) async fn revoke_moderator_in(
+    conn: &mut sqlx::PgConnection,
+    principal: PrincipalId,
+    note: &str,
+    admin: Option<PrincipalId>,
+) -> Result<Option<Uuid>, StoreError> {
     let revoked: Option<(Uuid, Option<OffsetDateTime>)> = sqlx::query_as(
-        "UPDATE moderation_grants SET revoked = true, revoked_at = clock_timestamp()
+        "UPDATE moderation_grants SET revoked = true, revoked_by=$2, revoked_at = clock_timestamp()
           WHERE appointment_principal_id = $1 AND NOT revoked RETURNING id, expires_at",
     )
     .bind(principal.as_uuid())
-    .fetch_optional(&mut *tx)
+    .bind(admin.map(|actor| actor.as_uuid()))
+    .fetch_optional(&mut *conn)
     .await
     .map_err(classify)?;
     if let Some((id, expiry)) = revoked {
-        appointment_event(&mut tx, id, "revoked", "operator", expiry).await?;
+        appointment_event(conn, id, "revoked", note, expiry, admin).await?;
         let now = OffsetDateTime::now_utc();
-        let directory = super::load_moderation_directory(&mut tx, now).await?;
+        let directory = super::load_moderation_directory(conn, now).await?;
         crate::persistence::moderation_write::revalidate_claims(
-            &mut tx,
+            conn,
             &directory,
             Some(principal),
             now,
         )
         .await?;
     }
-    tx.commit().await.map_err(classify)?;
     Ok(revoked.map(|(id, _)| id))
 }
 

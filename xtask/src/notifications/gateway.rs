@@ -305,8 +305,9 @@ impl Run<'_> {
         sql(&self.scratch.admin_app, &principals)?;
         drill.app_cli(&[
             "moderator",
-            "grant",
+            "appoint",
             MODERATOR,
+            "never",
             "verify postgres gateway drill",
         ])?;
         drill.app_cli(&["notifications", "activate", "verify postgres gateway drill"])?;
