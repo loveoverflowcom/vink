@@ -233,3 +233,82 @@ async fn conclude(
         .into(),
     ))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::{Value, from_str, to_value};
+    use time::macros::datetime;
+
+    fn sample_appeal() -> AppealDto {
+        AppealDto {
+            id: "0192f400-0000-7000-8000-000000000099".into(),
+            work_id: "0192f400-0000-7000-8000-000000000010".into(),
+            revision_id: "0192f400-0000-7000-8000-000000000011".into(),
+            decision_version: 2,
+            state: "open".into(),
+            notice: "not_sent",
+            resolution_reason: None,
+            author_reason: None,
+            resulting_decision_version: None,
+            created_at: datetime!(2026-11-12 00:00 UTC),
+        }
+    }
+
+    #[test]
+    fn staff_appeal_resources_match_admin_fixtures() {
+        let queue = to_value([sample_appeal()]).unwrap();
+        let expected: Value = from_str(include_str!(
+            "../../contracts/http/v1/fixtures/moderation.appeals.queue.json"
+        ))
+        .unwrap();
+        assert_eq!(queue, expected);
+
+        let paged = super::super::moderation_queue::QueuePage {
+            items: vec![sample_appeal()],
+            next_cursor: None,
+            authority_key: "c4f9059bf0769b555dc612165be844550f91e70aab018bb210eb42c946da05e0"
+                .into(),
+        };
+        let expected: Value = from_str(include_str!(
+            "../../contracts/http/v1/fixtures/moderation.appeals.page.json"
+        ))
+        .unwrap();
+        assert_eq!(to_value(paged).unwrap(), expected);
+
+        let mut appeal = sample_appeal();
+        appeal.author_reason = Some("Xin đọc lại đoạn đã gửi.".into());
+        let detail = DetailDto {
+            appeal,
+            title: "Bản gửi duyệt".into(),
+            document: DocumentData {
+                format: "default".into(),
+                source: "Nội dung bản gửi duyệt.".into(),
+            },
+        };
+        let expected: Value = from_str(include_str!(
+            "../../contracts/http/v1/fixtures/moderation.appeal.detail.json"
+        ))
+        .unwrap();
+        assert_eq!(to_value(&detail).unwrap(), expected);
+
+        let request: ConcludeRequest = from_str(include_str!(
+            "../../contracts/http/v1/fixtures/moderation.appeal.conclude.request.json"
+        ))
+        .unwrap();
+        assert_eq!(request.verdict, "reverse");
+        let mut concluded = detail.appeal;
+        assert_eq!(
+            concluded.decision_version,
+            request.expected_decision_version
+        );
+        concluded.state = "reversed".into();
+        concluded.resolution_reason = Some(request.reason);
+        concluded.resulting_decision_version = Some(request.expected_decision_version + 1);
+        let expected: Value = from_str(include_str!(
+            "../../contracts/http/v1/fixtures/moderation.appeal.conclude.response.json"
+        ))
+        .unwrap();
+        assert_eq!(to_value(concluded).unwrap(), expected);
+    }
+}

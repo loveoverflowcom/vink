@@ -249,6 +249,117 @@ pub struct UnpublishedWork {
     pub decision_version: i64,
 }
 
+#[derive(Debug, serde::Deserialize)]
+pub struct Appeal {
+    pub id: String,
+    pub work_id: String,
+    pub revision_id: String,
+    pub decision_version: i64,
+    pub state: String,
+    pub notice: String,
+    pub resolution_reason: Option<String>,
+    pub author_reason: Option<String>,
+    pub resulting_decision_version: Option<i64>,
+    pub created_at: String,
+}
+
+#[derive(Debug, serde::Deserialize)]
+pub struct AppealPage {
+    pub items: Vec<Appeal>,
+    pub next_cursor: Option<String>,
+    pub authority_key: String,
+}
+
+#[derive(Debug, serde::Deserialize)]
+pub struct AppealDetail {
+    pub appeal: Appeal,
+    pub title: String,
+    pub document: AppealDocument,
+}
+
+#[derive(Debug, serde::Deserialize)]
+pub struct AppealDocument {
+    pub format: String,
+    pub source: String,
+}
+
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+pub struct ConcludeAppeal {
+    pub expected_decision_version: i64,
+    pub verdict: AppealVerdict,
+    pub reason: String,
+}
+
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AppealVerdict {
+    Uphold,
+    Reverse,
+}
+
+#[derive(Debug, serde::Deserialize)]
+pub struct ModerationHistory {
+    pub work_id: String,
+    pub comment_id: Option<String>,
+    pub events: Vec<ModerationEvent>,
+}
+
+#[derive(Debug, serde::Deserialize)]
+pub struct ModerationEvent {
+    pub revision_id: Option<String>,
+    pub decision_version: Option<i64>,
+    pub case_id: Option<String>,
+    pub case_version: Option<i64>,
+    pub moderation_version: Option<i64>,
+    pub action: String,
+    pub outcome: String,
+    pub source_kind: Option<ModerationSource>,
+    pub provenance_kind: Option<String>,
+    pub actor_id: Option<String>,
+    pub grant_id: Option<String>,
+    pub policy: Option<String>,
+    pub evaluation_id: Option<String>,
+    pub evaluator_model: Option<String>,
+    pub appeal_id: Option<String>,
+    pub reason_code: Option<String>,
+    pub reason: Option<String>,
+    pub author_message: Option<String>,
+    pub publicly_withdrawn: bool,
+    pub missing_legacy_evidence: bool,
+    pub occurred_at: String,
+}
+
+#[derive(Debug, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ModerationSource {
+    AiReal,
+    AiMock,
+    Human,
+    System,
+}
+
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+pub struct CorrectWork {
+    pub expected_decision_version: i64,
+    pub verdict: CorrectionVerdict,
+    pub reason: String,
+}
+
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CorrectionVerdict {
+    Approved,
+    Rejected,
+}
+
+#[derive(Debug, serde::Deserialize)]
+pub struct WorkCorrection {
+    pub work_id: String,
+    pub revision_id: String,
+    pub decision_version: i64,
+    pub outcome: String,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -258,11 +369,63 @@ mod tests {
         "/../../services/vink-app/contracts/http/v1/fixtures"
     );
 
+    fn decode<T: DeserializeOwned>(name: &str) -> T {
+        decode_success(&std::fs::read_to_string(format!("{FIXTURES}/{name}")).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn moderation_decodes_history_correction_and_all_appeal_resources() {
+        let queue: Vec<Appeal> = decode("moderation.appeals.queue.json");
+        let page: AppealPage = decode("moderation.appeals.page.json");
+        let detail: AppealDetail = decode("moderation.appeal.detail.json");
+        let request: ConcludeAppeal = decode("moderation.appeal.conclude.request.json");
+        let concluded: Appeal = decode("moderation.appeal.conclude.response.json");
+        assert_eq!(queue[0].id, page.items[0].id);
+        assert_eq!(queue[0].id, detail.appeal.id);
+        assert_eq!(queue[0].id, concluded.id);
+        assert_eq!(detail.document.format, "default");
+        assert_eq!(detail.document.source, "Nội dung bản gửi duyệt.");
+        assert!(matches!(request.verdict, AppealVerdict::Reverse));
+        assert_eq!(
+            concluded.resulting_decision_version,
+            Some(request.expected_decision_version + 1)
+        );
+        assert_eq!(
+            concluded.resolution_reason.as_deref(),
+            Some(request.reason.as_str())
+        );
+        assert!(concluded.author_reason.is_some());
+
+        let work: ModerationHistory = decode("moderation.history.work.json");
+        let comment: ModerationHistory = decode("moderation.history.comment.json");
+        let fix: CorrectWork = decode("moderation.correction.request.json");
+        let result: WorkCorrection = decode("moderation.correction.response.json");
+        assert_eq!(work.work_id, result.work_id);
+        assert!(work.comment_id.is_none());
+        assert!(comment.comment_id.is_some());
+        assert_eq!(
+            comment.events[0].source_kind,
+            Some(ModerationSource::System)
+        );
+        assert_eq!(work.events[0].source_kind, Some(ModerationSource::AiMock));
+        assert_eq!(work.events[1].source_kind, Some(ModerationSource::AiReal));
+        assert!(work.events[2].missing_legacy_evidence && work.events[2].source_kind.is_none());
+        let correction = &work.events[3];
+        assert_eq!(correction.source_kind, Some(ModerationSource::Human));
+        assert_eq!(
+            correction.revision_id.as_deref(),
+            Some(result.revision_id.as_str())
+        );
+        assert_eq!(
+            correction.decision_version,
+            Some(fix.expected_decision_version + 1)
+        );
+        assert_eq!(correction.decision_version, Some(result.decision_version));
+        assert!(!correction.publicly_withdrawn);
+    }
+
     #[test]
     fn member_directory_decodes_provider_resources() {
-        fn decode<T: DeserializeOwned>(name: &str) -> T {
-            decode_success(&std::fs::read_to_string(format!("{FIXTURES}/{name}")).unwrap()).unwrap()
-        }
         let work: WorkPostReview = decode("moderation.work.post_review.json");
         let comment: CommentPostReview = decode("moderation.comment.post_review.json");
         assert_eq!(work.expected_decision_version, 2);

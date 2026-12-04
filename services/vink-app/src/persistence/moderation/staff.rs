@@ -12,7 +12,7 @@ pub(super) async fn lock_seats(conn: &mut PgConnection) -> Result<(), StoreError
     Ok(())
 }
 
-async fn locked_admin(
+pub(super) async fn locked_admin(
     tx: &mut Transaction<'_, Postgres>,
     actor: PrincipalId,
 ) -> Result<(), ModerationActionError> {
