@@ -2341,7 +2341,8 @@ async fn post_moderation_history_keeps_the_actor_after_handle_change_and_grant_r
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 
-    let (status, body) = decide_http(&app, community(reviewer), comment, 1, "approve", None).await;
+    let (status, _, body) =
+        decide_http(&app, community(reviewer), comment, 1, "approve", None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let (status, body) = post_moderation(
         &app,
@@ -2385,7 +2386,7 @@ async fn post_moderation_history_keeps_the_actor_after_handle_change_and_grant_r
 
     for (intent, handle) in [("setup", "reviewer-cu"), ("rename", "reviewer-moi")] {
         let own = PgStore::new(pool.clone())
-            .own_handle(principal(reviewer))
+            .own_handle(PrincipalId::from_uuid(reviewer))
             .await
             .unwrap();
         let (status, _, body) = call(
