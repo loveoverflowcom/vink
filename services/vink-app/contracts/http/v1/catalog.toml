@@ -49,18 +49,6 @@ test_selector = "sign_in_keeps_secrets_in_host_cookies_and_never_grants_by_itsel
 disposition = "DEPRECATE"
 
 [[operation]]
-operation_id = "product.auth.password_login"
-domain = "auth"
-owner = "services/vink-app/src/http/auth.rs"
-surface = "product"
-method = "POST"
-path = "/api/v1/auth/password/login"
-admission = "Tên đăng nhập và mật khẩu, cửa đăng nhập mở; Product Web vẫn gọi qua vink-web-auth"
-fixtures = ["auth.login.request.json", "auth.session.active.json", "auth.session.needs_principal.json", "error.invalid_credentials.json", "error.account_disabled.json"]
-test_selector = "sign_in_keeps_secrets_in_host_cookies_and_never_grants_by_itself"
-disposition = "KEEP"
-
-[[operation]]
 operation_id = "product.auth.password_register"
 domain = "auth"
 owner = "services/vink-app/src/http/auth.rs"

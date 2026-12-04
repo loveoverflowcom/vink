@@ -21,6 +21,7 @@ import { readerSave } from './saved-works-smoke.mjs';
 import { taxonomyRequestLedger } from './discovery-taxonomy-ledger.mjs';
 
 const API = '/api/v1/auth/password';
+const LOGIN_URL = '/api/v1/auth/login';
 const PANEL = '#account-session';
 const LOGIN = '#password-login';
 const REGISTER = '#password-register';
@@ -719,7 +720,7 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
     `${loginField(name)}.getAttribute('aria-invalid') === 'true' &&
     ${loginField(name)}.getAttribute('aria-describedby').split(' ').some(id =>
       document.getElementById(id)?.textContent.includes(${JSON.stringify(message)}))`;
-  const blankLogin = captureRequest(page, 'POST', `${API}/login`);
+  const blankLogin = captureRequest(page, 'POST', LOGIN_URL);
   await page.click(LOGIN + '-submit');
   await page.waitFor(`${invalid('username', 'Hãy nhập tên đăng nhập.')} &&
     ${invalid('password', 'Hãy nhập mật khẩu.')} && document.activeElement === ${loginField('username')}`,
@@ -981,7 +982,7 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   await page.eval(`${q(LOGIN + '-username')}.value = ''; ${q(LOGIN + '-password')}.value = ''`);
   await matrix(page, 'invalid-credentials', LOGIN, check);
   await credentials(page, LOGIN, userA, SECRET_A);
-  const throttled = await fabricate(page, 'POST', `${API}/login`, 429,
+  const throttled = await fabricate(page, 'POST', LOGIN_URL, 429,
     { error: { code: 'rate_limited', message: 'fixture' } }, [{ name: 'Retry-After', value: '8' }]);
   await page.click(LOGIN + '-submit');
   await throttled();
@@ -995,7 +996,7 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   await page.click('#desk-sign-in');
   await page.waitFor(`location.pathname === '/toi' && ${q(LOGIN)}`, 'F-06 returning guest opens contextual sign-in');
   await credentials(page, LOGIN, userA, SECRET_A);
-  const late = await holdAnswer(page, 'POST', `${API}/login`);
+  const late = await holdAnswer(page, 'POST', LOGIN_URL);
   await page.click(LOGIN + '-submit');
   check(await late.held() === 200, 'real NFC login matches NFD registration');
   await page.click('#use-email-code');
@@ -1095,8 +1096,8 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
 
   console.log('Auth password: a lost registration ACK does not imply the account was not created:');
   await signOut(page, base);
-  const lostLogin = await holdAnswer(page, 'POST', `${API}/login`);
-  const loginLoss = captureRequest(page, 'POST', `${API}/login`);
+  const lostLogin = await holdAnswer(page, 'POST', LOGIN_URL);
+  const loginLoss = captureRequest(page, 'POST', LOGIN_URL);
   await credentials(page, LOGIN, userA, SECRET_A);
   const login = await snapshotAuthAction(page, LOGIN + '-submit');
   await page.click(LOGIN + '-submit');

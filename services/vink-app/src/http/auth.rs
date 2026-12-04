@@ -67,7 +67,6 @@ pub fn routes() -> Router<AppState> {
         .route("/auth/register", post(register))
         .route("/auth/password/register", post(register))
         .route("/auth/login", post(login))
-        .route("/auth/password/login", post(login))
         .route("/auth/email", get(verified_email))
         .route(
             "/auth/password/register/challenges",
@@ -508,7 +507,7 @@ async fn require_registration_guest(
     Ok(())
 }
 
-/// `POST /auth/login` (and `/auth/password/login`): native username/password sign-in.
+/// `POST /auth/login`: native username/password sign-in.
 async fn login(
     State(state): State<AppState>,
     request: axum::extract::Request,

@@ -645,6 +645,18 @@ impl Flow<'_> {
 
         // 7. Operator release stop: every open Staff session ends; Product sessions do not.
         let product = self.product_login("quan_tri_744")?;
+        let retired = self.call(
+            "POST",
+            "/api/v1/auth/password/login",
+            Some(&product.cookie()),
+            Some(&format!(
+                r#"{{"username":"quan_tri_744","password":"{PASSWORD}"}}"#
+            )),
+        )?;
+        retired.expect("retired product password login alias", 404, "not_found")?;
+        if !retired.cookies.is_empty() {
+            return Err("retired login alias set a cookie".into());
+        }
         let out = operator(
             self.run,
             "vink-identity",

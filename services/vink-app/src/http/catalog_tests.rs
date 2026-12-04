@@ -133,8 +133,10 @@ async fn mounted(router: &Router, paths: BTreeSet<String>) -> Mounts {
 
 #[tokio::test]
 async fn catalog_matches_api_router() {
-    let catalog: Catalog =
-        toml::from_str(include_str!("../../contracts/http/v1/catalog.toml")).unwrap();
+    // Static API checks run this probe for catalog edits. Reading the file here keeps
+    // a catalog-only change out of the App compilation and runtime lanes in verify changed.
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("contracts/http/v1/catalog.toml");
+    let catalog: Catalog = toml::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
     let mut candidates = candidate_paths();
     candidates.extend(
         catalog
@@ -184,17 +186,25 @@ async fn catalog_probe_distinguishes_methods_and_missing_paths() {
 }
 
 #[tokio::test]
-async fn retired_publication_aliases_return_not_found() {
+async fn retired_aliases_return_not_found() {
     let router = router_for(false, false, false);
-    for (method, alias) in [("POST", "private"), ("GET", "me")] {
+    for (method, alias) in [
+        (
+            "POST",
+            "/api/v1/works/00000000-0000-4000-8000-000000000001/publication/private",
+        ),
+        (
+            "GET",
+            "/api/v1/works/00000000-0000-4000-8000-000000000001/publication/me",
+        ),
+        ("POST", "/api/v1/auth/password/login"),
+    ] {
         let response = router
             .clone()
             .oneshot(
                 Request::builder()
                     .method(method)
-                    .uri(format!(
-                        "/api/v1/works/00000000-0000-4000-8000-000000000001/publication/{alias}"
-                    ))
+                    .uri(alias)
                     .header(header::ORIGIN, "https://product.example")
                     .body(Body::empty())
                     .unwrap(),

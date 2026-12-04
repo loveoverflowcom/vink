@@ -508,10 +508,9 @@ mod tests {
             mount: Option<String>,
         }
 
-        let catalog: Catalog = toml::from_str(include_str!(
-            "../../vink-app/contracts/http/v1/catalog.toml"
-        ))
-        .unwrap();
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../vink-app/contracts/http/v1/catalog.toml");
+        let catalog: Catalog = toml::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
         let candidates: BTreeSet<_> = include_str!("http.rs")
             .split("#[cfg(test)]")
             .next()

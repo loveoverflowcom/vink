@@ -243,6 +243,20 @@ fn matrix() -> Vec<Case> {
             false,
         ),
         c(
+            &[
+                "services/vink-app/contracts/http/v1/catalog.toml",
+                "services/vink-app/src/http/auth.rs",
+            ],
+            &[
+                "verify static api",
+                "verify postgres app",
+                APP_DIRECT[1],
+                "verify web",
+            ],
+            &["verify quick", "verify postgres"],
+            false,
+        ),
+        c(
             &["contracts/http/v1/pilot.json"],
             &["verify static api", "verify api contract"],
             &["verify quick", "verify web", "verify postgres"],
@@ -646,6 +660,10 @@ fn matrix_selects_required_checks_and_keeps_narrow_changes_narrow() {
 #[test]
 fn narrow_inputs_select_exactly_their_owner() {
     for (path, expected) in [
+        (
+            "services/vink-app/contracts/http/v1/catalog.toml",
+            &["verify static api"][..],
+        ),
         (
             "docs/engineering/feature-map.md",
             &["verify static docs"][..],

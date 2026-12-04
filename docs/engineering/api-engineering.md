@@ -38,4 +38,4 @@ Khi thiết kế, lập bảng **Actor × Purpose × Carrier × Origin × Scope 
 
 ## Đường dẫn tương thích
 
-Product Web vẫn dùng `POST /api/v1/auth/password/login` qua `vink-web-auth`. `POST /api/v1/auth/register` và `POST …/publication/submit` giữ tạm cho các caller đã có. Caller mới dùng `POST /api/v1/auth/password/register` và `POST …/publication/request-public`.
+Product Web dùng `POST /api/v1/auth/login` qua `vink-web-auth`. `POST /api/v1/auth/register` và `POST …/publication/submit` giữ tạm cho các caller đã có. Caller mới dùng `POST /api/v1/auth/password/register` và `POST …/publication/request-public`.
