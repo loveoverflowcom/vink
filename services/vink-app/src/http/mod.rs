@@ -21,6 +21,7 @@ mod moderation_history;
 mod moderation_queue;
 pub mod notifications;
 mod profile;
+mod reports;
 mod reputation;
 mod saved_works;
 #[cfg(feature = "legacy-ssr")]
@@ -365,6 +366,7 @@ fn routes(state: &AppState) -> Router<AppState> {
         let staff_business = moderation::staff_routes()
             .merge(staff_members::routes())
             .merge(staff_system::routes())
+            .merge(reports::staff_routes())
             .merge(appeals::staff_routes())
             .merge(moderation_history::staff_routes())
             .merge(collections::staff_routes())
@@ -385,6 +387,11 @@ fn request_span<B>(request: &axum::http::Request<B>) -> tracing::Span {
     let path = request.uri().path();
     let path = if path.starts_with("/api/v1/me/saved-works/") {
         "/api/v1/me/saved-works/{work_id}"
+    } else if path.starts_with("/api/v1/moderation/reports/")
+        || path.starts_with("/api/v1/staff/moderation/reports/")
+        || path.starts_with("/api/v1/staff/feedback/")
+    {
+        "/api/v1/{report_route}"
     } else if path.contains("/collections") || path.contains("/collection-metadata") {
         "/api/v1/{collections_route}"
     } else {

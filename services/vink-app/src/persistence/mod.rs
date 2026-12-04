@@ -31,6 +31,7 @@ mod principal;
 mod profile;
 pub(crate) mod publication;
 pub mod recovery;
+mod reports;
 pub mod reputation;
 pub mod reputation_projection;
 pub mod reputation_read;

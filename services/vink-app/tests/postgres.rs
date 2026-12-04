@@ -135,6 +135,8 @@ mod publication_policy;
 mod publication_state;
 #[path = "postgres/publication_state_budget.rs"]
 mod publication_state_budget;
+#[path = "postgres/reports.rs"]
+mod reports;
 #[path = "postgres/reputation_factorial.rs"]
 mod reputation_factorial;
 #[path = "postgres/reputation_http.rs"]

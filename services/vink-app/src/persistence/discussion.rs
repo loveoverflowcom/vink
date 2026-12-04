@@ -31,7 +31,7 @@
 
 use sqlx::postgres::PgPool;
 // Dynamic statements below are concatenations of this module's constants, never input.
-use sqlx::{AssertSqlSafe, Postgres, Transaction};
+use sqlx::{AssertSqlSafe, PgConnection, Postgres, Transaction};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -555,10 +555,10 @@ const OWN_FROM: &str = "comments c
 const OWN_UNPUBLISHED: &str = "c.removal IS NULL AND c.review <> 'approved'";
 
 /// Reads whether the work is public and its thread, if any. `None`: missing or not public.
-async fn readable_thread(
-    tx: &mut Transaction<'_, Postgres>,
+pub(super) async fn readable_thread_owner(
+    conn: &mut PgConnection,
     work_id: WorkId,
-) -> Result<Option<(PrincipalId, Option<ThreadRow>)>, StoreError> {
+) -> Result<Option<PrincipalId>, StoreError> {
     let work: Option<(Uuid, bool)> = sqlx::query_as(
         "SELECT w.owner_id, (p.work_id IS NOT NULL OR (wp.lifecycle = 'active' AND
                       (wp.hidden_revision_id IS NOT NULL OR
@@ -570,10 +570,19 @@ async fn readable_thread(
           WHERE w.id = $1",
     )
     .bind(work_id.as_uuid())
-    .fetch_optional(&mut **tx)
+    .fetch_optional(conn)
     .await
     .map_err(classify)?;
-    let Some((owner, true)) = work else {
+    Ok(work
+        .filter(|(_, readable)| *readable)
+        .map(|(owner, _)| PrincipalId::from_uuid(owner)))
+}
+
+async fn readable_thread(
+    tx: &mut Transaction<'_, Postgres>,
+    work_id: WorkId,
+) -> Result<Option<(PrincipalId, Option<ThreadRow>)>, StoreError> {
+    let Some(owner) = readable_thread_owner(tx, work_id).await? else {
         return Ok(None);
     };
     let thread: Option<ThreadRow> = sqlx::query_as(
@@ -583,7 +592,7 @@ async fn readable_thread(
     .fetch_optional(&mut **tx)
     .await
     .map_err(classify)?;
-    Ok(Some((PrincipalId::from_uuid(owner), thread)))
+    Ok(Some((owner, thread)))
 }
 
 /// One consistent snapshot for a page: settings, roots, counts and previews agree.

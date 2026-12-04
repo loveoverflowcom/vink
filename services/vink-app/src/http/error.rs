@@ -77,6 +77,7 @@ pub enum ApiError {
     RateLimited {
         retry_after_seconds: Option<u32>,
     },
+    ReportRateLimited(u32),
     /// Wrong code; the same sign-in accepts another attempt.
     CodeRejected,
     /// A different request now owns this browser's recovery cookie.
@@ -214,7 +215,7 @@ impl ApiError {
             | Self::CollectionKeyReused => StatusCode::UNPROCESSABLE_ENTITY,
             Self::UnknownRevision => StatusCode::NOT_FOUND,
             Self::AuthorityNotConfigured => StatusCode::NOT_IMPLEMENTED,
-            Self::RateLimited { .. } => StatusCode::TOO_MANY_REQUESTS,
+            Self::RateLimited { .. } | Self::ReportRateLimited(_) => StatusCode::TOO_MANY_REQUESTS,
             Self::CodeRejected => StatusCode::UNPROCESSABLE_ENTITY,
             Self::InvalidCredentials => StatusCode::UNAUTHORIZED,
             Self::UsernameTaken => StatusCode::CONFLICT,
@@ -365,6 +366,12 @@ impl ApiError {
             Self::AuthorityNotConfigured => (
                 "authority_not_configured",
                 "sign-in is not available in this deployment".to_string(),
+                None,
+                None,
+            ),
+            Self::ReportRateLimited(_) => (
+                "rate_limited",
+                "too many report requests; try again later".to_string(),
                 None,
                 None,
             ),
@@ -615,7 +622,8 @@ impl IntoResponse for ApiError {
         let mut response = (self.status(), Json(self.envelope())).into_response();
         if let Self::RateLimited {
             retry_after_seconds: Some(seconds),
-        } = self
+        }
+        | Self::ReportRateLimited(seconds) = self
             && let Ok(value) = axum::http::HeaderValue::from_str(&seconds.to_string())
         {
             response

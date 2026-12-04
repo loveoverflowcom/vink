@@ -789,6 +789,38 @@ Tác giả, quyết định bị từ chối còn đủ điều kiện.
 - Bộ lọc test: `catalog_matches_api_router`
 - Fixture: [appeal.open.json](../../services/vink-app/contracts/http/v1/fixtures/appeal.open.json), [error.unauthenticated.json](../../services/vink-app/contracts/http/v1/fixtures/error.unauthenticated.json)
 
+## `GET /api/v1/moderation/reports`
+
+Moderator toàn Vink còn hiệu lực, chỉ báo cáo nội dung còn mở và đủ điều kiện tự né.
+
+- `product.reports.queue` · reports · NEW · [mã nguồn](../../services/vink-app/src/http/reports.rs)
+- Bộ lọc test: `reports_queues_isolate_staff_and_enforce_recusal`
+- Fixture: [reports.product.page.json](../../services/vink-app/contracts/http/v1/fixtures/reports.product.page.json), [error.unauthenticated.json](../../services/vink-app/contracts/http/v1/fixtures/error.unauthenticated.json)
+
+## `GET /api/v1/moderation/reports/{report_id}`
+
+Quyền hàng chờ Product. Chỉ metadata báo cáo.
+
+- `product.reports.detail` · reports · NEW · [mã nguồn](../../services/vink-app/src/http/reports.rs)
+- Bộ lọc test: `reports_queues_isolate_staff_and_enforce_recusal`
+- Fixture: [reports.product.detail.json](../../services/vink-app/contracts/http/v1/fixtures/reports.product.detail.json), [error.not_found.json](../../services/vink-app/contracts/http/v1/fixtures/error.not_found.json)
+
+## `POST /api/v1/moderation/reports/{report_id}/resolve`
+
+Quyền hàng chờ Product và Origin Product, xét lại tại commit.
+
+- `product.reports.resolve` · reports · NEW · [mã nguồn](../../services/vink-app/src/http/reports.rs)
+- Bộ lọc test: `reports_resolution_checks_revocation_expiry_and_exact_moderation_action`
+- Fixture: [reports.resolve.request.json](../../services/vink-app/contracts/http/v1/fixtures/reports.resolve.request.json), [reports.resolve.response.json](../../services/vink-app/contracts/http/v1/fixtures/reports.resolve.response.json), [error.report_version_stale.json](../../services/vink-app/contracts/http/v1/fixtures/error.report_version_stale.json), [error.report_decision_mismatch.json](../../services/vink-app/contracts/http/v1/fixtures/error.report_decision_mismatch.json), [error.not_found.json](../../services/vink-app/contracts/http/v1/fixtures/error.not_found.json)
+
+## `POST /api/v1/reports`
+
+Phương án A đang chờ OP-05. Phiên Product, standing Active, Origin Product và giới hạn theo tài khoản/mạng.
+
+- `product.reports.submit` · reports · NEW · [mã nguồn](../../services/vink-app/src/http/reports.rs)
+- Bộ lọc test: `reports_intake_is_private_idempotent_and_rate_limited`
+- Fixture: [reports.submit.work.json](../../services/vink-app/contracts/http/v1/fixtures/reports.submit.work.json), [reports.submit.comment.json](../../services/vink-app/contracts/http/v1/fixtures/reports.submit.comment.json), [reports.submit.feedback.json](../../services/vink-app/contracts/http/v1/fixtures/reports.submit.feedback.json), [reports.receipt.json](../../services/vink-app/contracts/http/v1/fixtures/reports.receipt.json), [error.unauthenticated.json](../../services/vink-app/contracts/http/v1/fixtures/error.unauthenticated.json), [error.not_found.json](../../services/vink-app/contracts/http/v1/fixtures/error.not_found.json), [error.reports_rate_limited.json](../../services/vink-app/contracts/http/v1/fixtures/error.reports_rate_limited.json), [error.report_key_reused.json](../../services/vink-app/contracts/http/v1/fixtures/error.report_key_reused.json)
+
 ## `GET /api/v1/reputation/authors/{handle}`
 
 Đọc công khai, no-store; trả 503 disabled khi tắt VINK_REPUTATION_READS.

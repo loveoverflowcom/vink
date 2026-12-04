@@ -1,0 +1,17 @@
+{
+  "items": [
+    {
+      "report_id": "a0000000-0000-7000-8000-000000000003",
+      "kind": "content_comment",
+      "work_id": "33333333-3333-4333-8333-333333333333",
+      "revision_id": null,
+      "comment_id": "55555555-5555-4555-8555-555555555555",
+      "observed_version": 2,
+      "reason": "harassment",
+      "status": "open",
+      "version": 1,
+      "created_at": "2026-12-04T12:00:00Z"
+    }
+  ],
+  "next_cursor": "a0000000-0000-7000-8000-000000000003"
+}

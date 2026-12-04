@@ -275,6 +275,9 @@ Lời chốt hướng sản phẩm không gắn signoff cho revision/SHA-256 c�
 | VDR-COMMUNITY-MODERATION | Chưa có current | [r1](proposals/moderation/VDR-COMMUNITY-MODERATION.r1.toml) ghi bề mặt, phiên, chế độ, provenance, báo cáo, ghế cuối và điều kiện đo của V1. |
 | VDR-STAFF-SECURITY | Chưa có current | [r1](proposals/account/VDR-STAFF-SECURITY.r1.toml) ghi tham số Q14 chủ sản phẩm chọn khi triển khai Vink Admin: mật khẩu + mã email, phiên Staff 8 giờ, xác thực lại 5 phút cho thao tác nhạy cảm, Cloudflare Access chỉ chuẩn bị. |
 
+**OP-05 · Quyền gửi User Report V1** đang chờ Mạnh chốt trong [#800](https://github.com/loveoverflowcom/vink/issues/800).
+Phương án A đề xuất dùng phiên Product của Member còn standing Active. Phương án B cho Guest gửi và cần biện pháp chống spam ẩn danh trước khi mở quyền. Q11 B xác định người xử lý. Chỉ tích hợp lát #800 sau khi OP-05 có quyết định và các phép kiểm bắt buộc đạt.
+
 ADM-01@r3 có digest `42846cb2d0965908b88625baa7d097c12a18529b0e2da915029b86bced8b5ff7`. Lời chốt ngày 04/12/2026 chỉ áp dụng cho mô hình Moderator V1.
 
 Lấy SHA-256 của proposal bằng `cargo xtask decision query ID@rN`.
