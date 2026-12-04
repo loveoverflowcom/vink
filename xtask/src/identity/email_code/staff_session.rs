@@ -801,6 +801,20 @@ impl Flow<'_> {
             .expect("staff session survives product logout", 200, "active")?;
 
         // 5. Current App state decides every request.
+        sql(
+            &s.admin_app,
+            "WITH inserted AS (INSERT INTO principals (id, display_name) VALUES (gen_random_uuid(), 'kiem duyet vi du vn'), (gen_random_uuid(), 'absent example invalid') RETURNING id) SELECT count(*) FROM inserted",
+        )?;
+        let unresolved = self.staff_call(
+            "GET",
+            "/api/v1/staff/members?q=absent%40example.invalid",
+            &[("Cookie", &staff.cookie())],
+            None,
+        )?;
+        unresolved.expect("Staff unresolved exact email", 200, "items")?;
+        if unresolved.json()["items"].as_array().map(Vec::len) != Some(0) {
+            return Err("an unverified email matched a folded display name".into());
+        }
         let members = self.staff_call(
             "GET",
             "/api/v1/staff/members?q=kiem.duyet%40vi-du.vn",

@@ -95,7 +95,8 @@ async fn members(
         })
         .transpose()?;
     let (parts, _) = request.into_parts();
-    let subject = if q.contains('@') && !q.starts_with('@') {
+    let email_search = q.contains('@') && !q.starts_with('@');
+    let subject = if email_search {
         let StaffPresented::Cookie(cookie) = presented_staff_credential(&parts) else {
             return Err(ApiError::Unauthenticated);
         };
@@ -106,14 +107,24 @@ async fn members(
             .client()
             .staff_member_by_email(cookie, q)
             .await
-            .map_err(|_| ApiError::DependencyUnavailable)?
+            .map_err(|error| match error {
+                crate::identity::client::VerifiedEmailError::CredentialRejected => {
+                    ApiError::Unauthenticated
+                }
+                crate::identity::client::VerifiedEmailError::AccountDisabled => {
+                    ApiError::StaffIneligible
+                }
+                crate::identity::client::VerifiedEmailError::Call(_) => {
+                    ApiError::DependencyUnavailable
+                }
+            })?
     } else {
         None
     };
     let mut items = store::members(
         state.vink.store().pool(),
         admin.principal,
-        q.strip_prefix('@').filter(|s| !s.is_empty()).unwrap_or(q),
+        (!email_search).then(|| q.strip_prefix('@').filter(|s| !s.is_empty()).unwrap_or(q)),
         subject.as_ref(),
         after,
         i64::from(limit) + 1,

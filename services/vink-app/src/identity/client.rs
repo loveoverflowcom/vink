@@ -753,17 +753,24 @@ impl IdentityClient {
         &self,
         credential: &str,
         email: &str,
-    ) -> Result<Option<crate::domain::principal::SubjectKey>, CallError> {
+    ) -> Result<Option<crate::domain::principal::SubjectKey>, VerifiedEmailError> {
         let body =
             serde_json::to_vec(&serde_json::json!({ "credential": credential, "email": email }))
-                .map_err(|_| CallError::Unavailable(Failure::Transport))?;
+                .map_err(|_| {
+                    VerifiedEmailError::Call(CallError::Unavailable(Failure::Transport))
+                })?;
         let (status, bytes) = self
             .call(Method::POST, "/identity/v1/staff/members/by-email", body)
-            .await?;
-        if status != StatusCode::OK {
-            return Err(error_for(status, &bytes));
+            .await
+            .map_err(VerifiedEmailError::Call)?;
+        match (status.as_u16(), error_code(&bytes).as_str()) {
+            (200, _) => {}
+            (403, "credential_rejected") => return Err(VerifiedEmailError::CredentialRejected),
+            (403, "account_disabled") => return Err(VerifiedEmailError::AccountDisabled),
+            _ => return Err(VerifiedEmailError::Call(error_for(status, &bytes))),
         }
-        let malformed = || CallError::Unavailable(Failure::MalformedResponse);
+        let malformed =
+            || VerifiedEmailError::Call(CallError::Unavailable(Failure::MalformedResponse));
         let subject: Option<WireSubject> =
             serde_json::from_slice(&bytes).map_err(|_| malformed())?;
         subject

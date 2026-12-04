@@ -295,7 +295,7 @@ pub(crate) struct Member {
 pub(crate) async fn members(
     pool: &PgPool,
     actor: PrincipalId,
-    q: &str,
+    q: Option<&str>,
     subject: Option<&crate::domain::principal::SubjectKey>,
     after: Option<Uuid>,
     limit: i64,
@@ -314,8 +314,8 @@ pub(crate) async fn members(
         FROM principals p LEFT JOIN author_profiles h ON h.principal_id=p.id
         LEFT JOIN moderation_grants appointment ON appointment.capability='moderator' AND appointment.appointment_principal_id=p.id AND NOT appointment.revoked
         WHERE ($2::uuid IS NULL OR p.id>$2)
-        AND ($1='' OR strpos(p.display_name_search_key,vink_search_key($1))>0
-            OR strpos(h.current_handle,lower($1))>0 OR EXISTS(SELECT FROM principal_bindings b
+        AND (($1::text IS NOT NULL AND ($1='' OR strpos(p.display_name_search_key,vink_search_key($1))>0
+            OR strpos(h.current_handle,lower($1))>0)) OR EXISTS(SELECT FROM principal_bindings b
                 WHERE b.principal_id=p.id AND b.authority=$3 AND b.subject_id=$4))
         ORDER BY p.id LIMIT $5").bind(q).bind(after).bind(subject.map(|s| s.authority()))
         .bind(subject.map(|s| s.id())).bind(limit).fetch_all(&mut *tx).await.map_err(classify)?;
