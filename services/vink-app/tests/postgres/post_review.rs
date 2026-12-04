@@ -1018,19 +1018,20 @@ async fn upgrade_and_unused_backout_preserve_comments_and_human_audit(pool: PgPo
             .collect(),
     );
     previous.run(&pool).await.unwrap();
-    let vink = setup(&pool).await;
-    // A comment approved + audited by the pre-governance binary (before 20261117/20261119 tables).
+    let vink = seeded(&pool).await;
+    // Use the grant row and decision format written by the pre-governance binary.
+    sqlx::query("INSERT INTO principals(id, display_name) VALUES ($1, 'Kiểm duyệt viên')")
+        .bind(MODERATOR)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let grant_id = Uuid::now_v7();
+    sqlx::query("INSERT INTO discussion_moderator_grants(id, principal_id, note) VALUES ($1,$2,'Trước nâng cấp')")
+        .bind(grant_id).bind(MODERATOR).execute(&pool).await.unwrap();
     legacy_standing_fixture(&pool).await;
     legacy_publication_fixture(&pool).await;
     legacy_comment_format_fixture(&pool).await;
     let id = post(&vink, "Nội dung cần kiểm lại, không ghi vào log").await;
-    let grant_id: Uuid = sqlx::query_scalar(
-        "SELECT id FROM discussion_moderator_grants WHERE principal_id = $1 AND revoked_at IS NULL",
-    )
-    .bind(MODERATOR)
-    .fetch_one(&pool)
-    .await
-    .unwrap();
     sqlx::query("UPDATE comments SET review = 'approved', moderation_version = 2 WHERE id = $1")
         .bind(id.as_uuid())
         .execute(&pool)
