@@ -526,6 +526,7 @@ fn page_with(view: CommentView, viewer_is_work_author: bool) -> RootPage {
         viewer_is_work_author,
         roots: vec![RootItem {
             entry: RootEntry::Comment(CommentItem {
+                is_moderator: false,
                 id: comment(),
                 view,
                 author: AuthorName {

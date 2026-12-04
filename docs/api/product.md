@@ -110,17 +110,17 @@ Thu hồi phiên được trình, xóa cookie sau xác nhận.
 
 ## `GET /api/v1/auth/session`
 
-Khách hoặc phiên Product.
+Khách hoặc phiên Product. Quyền Works/Comments trong account, cùng lượt đọc, no-store.
 
-- `product.auth.session` · auth · KEEP · [mã nguồn](../../services/vink-app/src/http/auth.rs)
+- `product.auth.session` · auth · EXTEND · [mã nguồn](../../services/vink-app/src/http/auth.rs)
 - Bộ lọc test: `sign_in_keeps_secrets_in_host_cookies_and_never_grants_by_itself`
 - Fixture: [auth.session.active.json](../../services/vink-app/contracts/http/v1/fixtures/auth.session.active.json), [auth.session.needs_principal.json](../../services/vink-app/contracts/http/v1/fixtures/auth.session.needs_principal.json), [auth.session.active_account.json](../../services/vink-app/contracts/http/v1/fixtures/auth.session.active_account.json), [auth.session.active_account_notifications.json](../../services/vink-app/contracts/http/v1/fixtures/auth.session.active_account_notifications.json), [error.dependency_unavailable.json](../../services/vink-app/contracts/http/v1/fixtures/error.dependency_unavailable.json)
 
 ## `GET /api/v1/auth/session/account`
 
-Principal Product đang hoạt động.
+Principal Product đang hoạt động. Quyền Works/Comments trong account, cùng lượt đọc, no-store.
 
-- `product.auth.account` · auth · KEEP · [mã nguồn](../../services/vink-app/src/http/auth.rs)
+- `product.auth.account` · auth · EXTEND · [mã nguồn](../../services/vink-app/src/http/auth.rs)
 - Bộ lọc test: `sign_in_keeps_secrets_in_host_cookies_and_never_grants_by_itself`
 - Fixture: [auth.session.account.json](../../services/vink-app/contracts/http/v1/fixtures/auth.session.account.json), [error.unauthenticated.json](../../services/vink-app/contracts/http/v1/fixtures/error.unauthenticated.json)
 
@@ -215,9 +215,9 @@ Quyền theo thao tác bộ sưu tập; ghi qua Origin Product.
 
 ## `GET /api/v1/works/{work_id}/discussion`
 
-Khách hoặc phiên Product, no-store.
+Khách hoặc phiên Product, no-store. Huy hiệu hiện hành của người viết tại author.is_moderator.
 
-- `product.discussion.get_discussion` · discussion · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/api.rs)
+- `product.discussion.get_discussion` · discussion · EXTEND · [mã nguồn](../../services/vink-app/src/http/api.rs)
 - Bộ lọc test: `http::catalog_tests::`
 - Fixture: [discussion.get.json](../../services/vink-app/contracts/http/v1/fixtures/discussion.get.json)
 
@@ -247,32 +247,32 @@ Phiên Product; ghi qua Origin Product; no-store.
 
 ## `GET /api/v1/works/{work_id}/discussion/public`
 
-Đọc công khai, no-store.
+Đọc công khai, no-store. Huy hiệu hiện hành của người viết tại author.is_moderator.
 
-- `product.discussion.get_public_discussion` · discussion · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/api.rs)
+- `product.discussion.get_public_discussion` · discussion · EXTEND · [mã nguồn](../../services/vink-app/src/http/api.rs)
 - Bộ lọc test: `http::catalog_tests::`
 - Fixture: [discussion.public.get.json](../../services/vink-app/contracts/http/v1/fixtures/discussion.public.get.json)
 
 ## `GET /api/v1/works/{work_id}/discussion/public/comments/{comment_id}`
 
-Đọc công khai, no-store.
+Đọc công khai, no-store. Huy hiệu hiện hành của người viết tại author.is_moderator.
 
-- `product.discussion.get_linked_public_comment` · discussion · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/api.rs)
+- `product.discussion.get_linked_public_comment` · discussion · EXTEND · [mã nguồn](../../services/vink-app/src/http/api.rs)
 - Bộ lọc test: `http::catalog_tests::`
 
 ## `GET /api/v1/works/{work_id}/discussion/public/roots/{root_id}/replies`
 
-Đọc công khai, no-store.
+Đọc công khai, no-store. Huy hiệu hiện hành của người viết tại author.is_moderator.
 
-- `product.discussion.get_public_replies` · discussion · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/api.rs)
+- `product.discussion.get_public_replies` · discussion · EXTEND · [mã nguồn](../../services/vink-app/src/http/api.rs)
 - Bộ lọc test: `http::catalog_tests::`
 - Fixture: [discussion.public.replies.json](../../services/vink-app/contracts/http/v1/fixtures/discussion.public.replies.json)
 
 ## `GET /api/v1/works/{work_id}/discussion/roots/{root_id}/replies`
 
-Khách hoặc phiên Product, no-store.
+Khách hoặc phiên Product, no-store. Huy hiệu hiện hành của người viết tại author.is_moderator.
 
-- `product.discussion.get_replies` · discussion · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/api.rs)
+- `product.discussion.get_replies` · discussion · EXTEND · [mã nguồn](../../services/vink-app/src/http/api.rs)
 - Bộ lọc test: `http::catalog_tests::`
 - Fixture: [discussion.replies.json](../../services/vink-app/contracts/http/v1/fixtures/discussion.replies.json)
 
@@ -607,25 +607,25 @@ Phiên Product; ghi qua Origin Product; no-store.
 
 ## `GET /api/v1/authors/{name}`
 
-Trang công khai; validator chỉ sau khi xác minh quyền đọc.
+Trang công khai; validator chỉ sau khi xác minh quyền đọc. Huy hiệu is_moderator theo grant hiện hành.
 
-- `product.profile.resolve` · profile · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/profile.rs)
+- `product.profile.resolve` · profile · EXTEND · [mã nguồn](../../services/vink-app/src/http/profile.rs)
 - Bộ lọc test: `http::contract::tests::profile_and_avatar_match_provider_fixtures`
 - Fixture: [author.profile.current.json](../../services/vink-app/contracts/http/v1/fixtures/author.profile.current.json), [author.profile.works.json](../../services/vink-app/contracts/http/v1/fixtures/author.profile.works.json), [error.profile_gone.json](../../services/vink-app/contracts/http/v1/fixtures/error.profile_gone.json)
 
 ## `GET /api/v1/me/profile`
 
-Phiên Product; ghi qua Origin Product; no-store.
+Phiên Product; ghi qua Origin Product; no-store. Huy hiệu is_moderator theo grant hiện hành.
 
-- `product.profile.own` · profile · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/profile.rs)
+- `product.profile.own` · profile · EXTEND · [mã nguồn](../../services/vink-app/src/http/profile.rs)
 - Bộ lọc test: `http::contract::tests::profile_and_avatar_match_provider_fixtures`
 - Fixture: [author.profile.own.json](../../services/vink-app/contracts/http/v1/fixtures/author.profile.own.json)
 
 ## `PUT /api/v1/me/profile`
 
-Phiên Product; ghi qua Origin Product; no-store.
+Phiên Product; ghi qua Origin Product; no-store. Huy hiệu is_moderator theo grant hiện hành.
 
-- `product.profile.save` · profile · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/profile.rs)
+- `product.profile.save` · profile · EXTEND · [mã nguồn](../../services/vink-app/src/http/profile.rs)
 - Bộ lọc test: `http::contract::tests::profile_and_avatar_match_provider_fixtures`
 - Fixture: [profile.save.request.json](../../services/vink-app/contracts/http/v1/fixtures/profile.save.request.json), [author.profile.own.json](../../services/vink-app/contracts/http/v1/fixtures/author.profile.own.json)
 

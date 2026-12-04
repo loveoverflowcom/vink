@@ -1167,3 +1167,6 @@ async fn profile_owner_cas_revoke_and_public_page_share_the_current_projection(p
     );
     assert!(handle_state.aliases.is_empty());
 }
+
+#[path = "conditional_reads/product_moderation.rs"]
+mod product_moderation;

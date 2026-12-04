@@ -5,7 +5,8 @@
       "author_display_name": "Minh",
       "author": {
         "kind": "unavailable",
-        "label": "Minh"
+        "label": "Minh",
+        "is_moderator": false
       },
       "body_format": "plain",
       "body": "Câu này gợi nhớ phố cũ.",

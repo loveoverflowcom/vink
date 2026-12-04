@@ -35,5 +35,6 @@
         "tags": []
       }
     ]
-  }
+  },
+  "is_moderator": true
 }

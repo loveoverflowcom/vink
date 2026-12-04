@@ -641,9 +641,19 @@ the session credential: they travel only in `__Host-` cookies (`Path=/; Secure; 
 | `POST /api/v1/auth/login` `{username, password}` | `200 {state}` (`needs_principal` or `active` + `principal_id`) + `Set-Cookie: __Host-vink_session=…; SameSite=Lax` | `401 invalid_credentials`, `403`, `422 validation_failed`, `429 rate_limited`, `501`, `503` | [request](fixtures/auth.login.request.json), [needs principal](fixtures/auth.session.needs_principal.json), [active](fixtures/auth.session.active.json) |
 | `GET /api/v1/auth/email` | `200 {principal_id, session_id, verified_email}` | `401`, `403`, `501`, `503` | Private, verified address of the active browser session. |
 | `GET /api/v1/auth/session` | `200 {state, principal_id?, account?}`: `anonymous`, `needs_principal`, `suspended` or `active`. For `active`, `account` is the `/auth/session/account` body from the same resolution (#492), so a page needs one read; it is absent when the account could not be read, and the client then reads `/auth/session/account` | `503` | [active with account](fixtures/auth.session.active_account.json), [with notification scope](fixtures/auth.session.active_account_notifications.json), other shapes as above |
-| `GET /api/v1/auth/session/account` | `200 {principal_id, display_name, notification_scope?}` for the current active Vink principal, `Cache-Control: no-store`. [Notifications scope](notifications.md#21-hai-ranh-giới-xác-thực--bộ-nhớ-đệm-tách-biệt) | `401` without an active principal, `503` if the account cannot be read | [account](fixtures/auth.session.account.json) |
+| `GET /api/v1/auth/session/account` | `200 {principal_id, display_name, avatar?, notification_scope?, moderation?}` for the current active Vink principal, `Cache-Control: no-store`. [Notifications scope](notifications.md#21-hai-ranh-giới-xác-thực--bộ-nhớ-đệm-tách-biệt) | `401` without an active principal, `503` if the account cannot be read | [account](fixtures/auth.session.account.json) |
 | `POST /api/v1/auth/principal` `{pen_name}` | `201 {principal_id, created: true}`; `200 … created: false` when already bound (pen name unchanged) | `401`, `403`, `403 principal_suspended`, `422` (`field: pen_name`), `503` | [request](fixtures/auth.principal.request.json), [response](fixtures/auth.principal.response.json) |
 | `DELETE /api/v1/auth/session` | `204`, session cookie cleared | `403`, `503` (cookie kept, retry) | — |
+
+Projection Product (#795). Khi principal đang hoạt động có grant Works hoặc Comments còn hiệu lực,
+`account.moderation` trả cả hai cờ `works` và `comments` trong cùng lượt đọc session. Grant theo
+tác phẩm cũng được tính. Backend kiểm lại quyền của thao tác tại lúc ghi. Ghế Admin riêng lẻ cho
+kết quả như thành viên thường, không có trường `moderation`.
+
+Hồ sơ riêng và hồ sơ công khai ở trạng thái `current` trả `is_moderator`. Nhận xét và phản hồi
+trả `author.is_moderator` cho người viết. Khi quyền thay đổi, lần đọc tiếp theo tính lại huy hiệu
+trước khi so ETag của hồ sơ. Trong bản draft, OP-04 dùng phương án A cho grant toàn Vink, kể cả
+grant qua nhóm và quyền Comments kế thừa.
 
 - The code may contain spaces (`"042 917"`); it must be six digits. A wrong code keeps the
   challenge cookie (`code_rejected`); a closed challenge, a disabled account or a suspended

@@ -298,6 +298,15 @@ pub struct StoredTags {
     pub themes: Vec<String>,
 }
 
+/// The badge belongs to the writer of this comment.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CommentAuthor {
+    #[serde(flatten)]
+    pub attribution: AuthorProjection,
+    #[serde(default)]
+    pub is_moderator: bool,
+}
+
 /// Actor-free wire DTOs. Only these enter the SSR resource/hydration payload.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -343,7 +352,7 @@ pub struct PublicComment {
     pub comment_id: String,
     pub author_display_name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub author: Option<AuthorProjection>,
+    pub author: Option<CommentAuthor>,
     #[serde(default)]
     pub body_format: CommentFormat,
     pub body: String,
@@ -506,7 +515,7 @@ pub struct CommentDto {
     pub visibility: String,
     pub author_display_name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub author: Option<AuthorProjection>,
+    pub author: Option<CommentAuthor>,
     #[serde(default)]
     pub body_format: CommentFormat,
     pub body: String,
@@ -756,8 +765,16 @@ pub struct ErrorBody {
     pub follow: Option<follow::FollowObserved>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ModeratorCapabilities {
+    pub works: bool,
+    pub comments: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CurrentAccount {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub moderation: Option<ModeratorCapabilities>,
     pub principal_id: String,
     pub display_name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1229,6 +1246,8 @@ pub struct PublicAuthorPage {
 #[serde(tag = "state", rename_all = "snake_case")]
 pub enum AuthorResolution {
     Current {
+        #[serde(default)]
+        is_moderator: bool,
         author: Box<PublicAuthorRef>,
         has_public_works: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1540,11 +1559,22 @@ mod tests {
         let scoped: SessionState = round_trip("auth.session.active_account_notifications.json");
         let account = scoped.account.as_ref().unwrap();
         assert_eq!(Some(&account.principal_id), scoped.principal_id.as_ref());
+        assert_eq!(
+            account.moderation,
+            Some(ModeratorCapabilities {
+                works: true,
+                comments: false
+            })
+        );
         assert!(account.notification_scope.is_some());
         assert_eq!(
             vink_web_auth::Projection::private_fence(account),
             account.notification_scope.as_deref()
         );
+        assert!(matches!(
+            vink_web_auth::SessionRead::from_answer(scoped),
+            vink_web_auth::SessionRead::Settled(vink_web_auth::Observation::Active(_))
+        ));
         let _: StartSignInRequest = round_trip("auth.challenge.request.json");
         let sent: ChallengeSent = round_trip("auth.challenge.response.json");
         assert_eq!(sent.expires_at, "2026-11-07T10:10:00Z");
@@ -2087,7 +2117,19 @@ mod separated_discussion_tests {
             "../../../services/vink-app/contracts/http/v1/fixtures/discussion.public.replies.json"
         ))
         .unwrap();
-        assert!(!replies.replies.is_empty());
+        let PublicRootView::Comment { comment } = &page.roots[0].root else {
+            panic!("expected public root")
+        };
+        assert!(comment.author.as_ref().unwrap().is_moderator);
+        assert!(!replies.replies[0].author.as_ref().unwrap().is_moderator);
+
+        let mut older = serde_json::to_value(comment).unwrap();
+        older["author"]
+            .as_object_mut()
+            .unwrap()
+            .remove("is_moderator");
+        let old: PublicComment = serde_json::from_value(older).unwrap();
+        assert!(!old.author.unwrap().is_moderator);
         let mut wire = serde_json::to_value(&page).unwrap();
         let text = wire.to_string();
         for private in [

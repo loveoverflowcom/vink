@@ -195,7 +195,10 @@ impl ViewState {
         }
         fn comment(row: &mut CommentDto) {
             row.author_display_name.clear();
-            row.author = Some(AuthorProjection::Unsupported);
+            row.author = Some(crate::contract::CommentAuthor {
+                attribution: AuthorProjection::Unsupported,
+                is_moderator: false,
+            });
             if let Some(reply_to) = &mut row.reply_to {
                 context(reply_to);
             }

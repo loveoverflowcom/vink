@@ -93,6 +93,7 @@ fn render_profile(
             publications,
             has_public_works,
             relationships,
+            ..
         }) if author.valid_href().is_some() => {
             // The overlay belongs to this exact public projection. An authoritative refresh
             // may have revoked a list or count since the write; no old overlay may outlive it.

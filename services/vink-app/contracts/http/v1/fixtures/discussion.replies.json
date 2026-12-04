@@ -6,7 +6,8 @@
       "author_display_name": "Lan Anh",
       "author": {
         "kind": "unavailable",
-        "label": "Lan Anh"
+        "label": "Lan Anh",
+        "is_moderator": true
       },
       "body_format": "plain",
       "body": "Đọc lại vẫn thấy hay.",
@@ -23,7 +24,8 @@
       "author_display_name": "Bạn đọc",
       "author": {
         "kind": "unavailable",
-        "label": "Bạn đọc"
+        "label": "Bạn đọc",
+        "is_moderator": false
       },
       "body_format": "plain",
       "body": "Tác giả thật là anh X ở phố Y.",

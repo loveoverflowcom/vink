@@ -325,6 +325,7 @@ impl StateRow {
 /// A root or reply as read for a viewer, with its context when it is a reply.
 #[derive(sqlx::FromRow)]
 struct ItemRow {
+    is_moderator: bool,
     root_id: Option<Uuid>,
     id: Uuid,
     author_id: Uuid,
@@ -393,6 +394,7 @@ impl ItemRow {
             ));
         }
         Ok(CommentItem {
+            is_moderator: !self.retired && self.is_moderator,
             id: CommentId::from_uuid(self.id),
             view: seen,
             author: AuthorName {
@@ -431,7 +433,7 @@ impl ItemRow {
 }
 
 /// Columns shared by root and reply reads. `$viewer` is the reading principal or NULL.
-const ITEM_COLUMNS: &str = "c.root_id, c.id, c.author_id, a.display_name, a.handle, a.retired, a.avatar_id, c.body, c.body_format, c.review, \
+const ITEM_COLUMNS: &str = "public_moderator_badge(c.author_id) AS is_moderator, c.root_id, c.id, c.author_id, a.display_name, a.handle, a.retired, a.avatar_id, c.body, c.body_format, c.review, \
      c.removal, c.moderation_version, c.created_at, c.reply_to_id, c.replied_to_reply, \
      (SELECT d.reason FROM comment_moderation_decisions d WHERE d.comment_id = c.id \
        ORDER BY d.version DESC LIMIT 1) AS last_reason";

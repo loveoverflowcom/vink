@@ -248,6 +248,14 @@ pub enum RootView {
     },
 }
 
+/// The badge belongs to the writer of this comment.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct CommentAuthor {
+    #[serde(flatten)]
+    pub attribution: AuthorProjection,
+    pub is_moderator: bool,
+}
+
 /// One readable comment. Named `CommentView1` to keep the wire type apart from the domain's
 /// `CommentView` projection it is built from.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -256,7 +264,7 @@ pub struct CommentView1 {
     /// `public`, `own_pending` or `own_rejected`.
     pub visibility: &'static str,
     pub author_display_name: String,
-    pub author: AuthorProjection,
+    pub author: CommentAuthor,
     pub body_format: CommentFormat,
     pub body: String,
     #[serde(with = "time::serde::rfc3339")]
@@ -334,7 +342,7 @@ pub enum PublicRootView {
 pub struct PublicComment {
     pub comment_id: String,
     pub author_display_name: String,
-    pub author: AuthorProjection,
+    pub author: CommentAuthor,
     pub body_format: CommentFormat,
     pub body: String,
     #[serde(with = "time::serde::rfc3339")]
@@ -1262,7 +1270,10 @@ impl CommentView1 {
                 CommentView::Unavailable => "unavailable",
             },
             author_display_name: item.author.attribution.label().to_owned(),
-            author: (&item.author.attribution).into(),
+            author: CommentAuthor {
+                attribution: (&item.author.attribution).into(),
+                is_moderator: item.is_moderator,
+            },
             body_format: item.body_format,
             body: item.body.clone(),
             created_at: item.created_at,
@@ -1334,7 +1345,10 @@ impl PublicComment {
         Self {
             comment_id: item.id.to_string(),
             author_display_name: item.author.attribution.label().to_owned(),
-            author: (&item.author.attribution).into(),
+            author: CommentAuthor {
+                attribution: (&item.author.attribution).into(),
+                is_moderator: item.is_moderator,
+            },
             body_format: item.body_format,
             body: item.body.clone(),
             created_at: item.created_at,
@@ -1864,6 +1878,7 @@ mod tests {
         assert_matches(
             "author.profile.own.json",
             &OwnProfile {
+                is_moderator: true,
                 avatar_picker: Default::default(),
                 principal_id: "11111111-1111-4111-8111-111111111111".parse().unwrap(),
                 pen_name: "Nhật Ánh".into(),
@@ -1907,6 +1922,7 @@ mod tests {
                 command_id: avatar.command_id,
                 accepted_version: 4,
                 profile: crate::application::profile::OwnProfile {
+                    is_moderator: false,
                     principal_id: save.principal_id,
                     pen_name: save.pen_name,
                     handle: "ngay-nang".into(),
@@ -2114,6 +2130,7 @@ mod tests {
             context_author: Option<&str>,
         ) -> CommentItem {
             CommentItem {
+                is_moderator: author.id.as_uuid() == Uuid::from_u128(1),
                 id: cid(n),
                 view,
                 author,
@@ -2952,6 +2969,7 @@ mod tests {
                 card(2, "Những lá thư không gửi", None, None, vec![]),
             ];
             let resolution = Resolution::Current {
+                is_moderator: true,
                 author: AuthorRef::new("Lê Thu".into(), "le-thu".into()),
                 bio: None,
                 publications: ProfileWorks::Page {

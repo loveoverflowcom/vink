@@ -15,7 +15,8 @@
           "author_display_name": "Lan Anh",
           "author": {
             "kind": "unavailable",
-            "label": "Lan Anh"
+            "label": "Lan Anh",
+            "is_moderator": true
           },
           "body_format": "plain",
           "body": "Khổ cuối đọc mà nghe mưa thật 🌧️",
@@ -33,7 +34,8 @@
           "author_display_name": "Minh",
           "author": {
             "kind": "unavailable",
-            "label": "Minh"
+            "label": "Minh",
+            "is_moderator": false
           },
           "body_format": "plain",
           "body": "Mình thích nhịp lục bát ở đây.",
@@ -50,7 +52,8 @@
           "author_display_name": "Hà",
           "author": {
             "kind": "unavailable",
-            "label": "Hà"
+            "label": "Hà",
+            "is_moderator": false
           },
           "body_format": "plain",
           "body": "Đồng ý,\nnhất là câu “mái ngói rêu xanh”.",
@@ -73,7 +76,8 @@
           "author_display_name": "Bạn đọc",
           "author": {
             "kind": "unavailable",
-            "label": "Bạn đọc"
+            "label": "Bạn đọc",
+            "is_moderator": false
           },
           "body_format": "plain",
           "body": "Cảm ơn hai bạn 👩‍💻",
@@ -101,7 +105,8 @@
           "author_display_name": "Minh",
           "author": {
             "kind": "unavailable",
-            "label": "Minh"
+            "label": "Minh",
+            "is_moderator": false
           },
           "body_format": "plain",
           "body": "Vẫn muốn giữ đoạn này.",

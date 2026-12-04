@@ -12,8 +12,21 @@ use crate::domain::{
     profile::{ProfilePolicies, Visibility},
 };
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ModeratorCapabilities {
+    pub works: bool,
+    pub comments: bool,
+}
+
+pub(crate) struct AccountIdentity {
+    pub display_name: String,
+    pub avatar: Option<AvatarRef>,
+    pub moderation: Option<ModeratorCapabilities>,
+}
+
 #[derive(Debug, Serialize)]
 pub struct OwnProfile {
+    pub is_moderator: bool,
     pub principal_id: Uuid,
     pub pen_name: String,
     pub handle: String,
