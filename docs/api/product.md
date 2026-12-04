@@ -815,7 +815,7 @@ Quyền hàng chờ Product và Origin Product, xét lại tại commit.
 
 ## `POST /api/v1/reports`
 
-Phương án A đang chờ OP-05. Phiên Product, standing Active, Origin Product và giới hạn theo tài khoản/mạng.
+OP-05 A. Thành viên có phiên Product, standing Active, Origin Product và giới hạn theo tài khoản/mạng.
 
 - `product.reports.submit` · reports · NEW · [mã nguồn](../../services/vink-app/src/http/reports.rs)
 - Bộ lọc test: `reports_intake_is_private_idempotent_and_rate_limited`

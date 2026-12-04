@@ -30,7 +30,8 @@ cũ được giữ. Ở Product, hồ sơ, nhận xét, phản hồi chỉ trả
 
 ### User Report V1 (#800)
 
-Bản chuẩn bị `persistence-api` theo phương án A, [OP-05 đang chờ](../../decisions/README.md#kiểm-duyệt-cộng-đồng-và-vink-admin).
+Mức triển khai `persistence-api` của #800 áp dụng [OP-05 A](../../decisions/README.md#kiểm-duyệt-cộng-đồng-và-vink-admin) theo lựa chọn
+của Mạnh ngày 04/12/2026. App yêu cầu phiên Product và standing Active theo [MOD-16](README.md#mod-16).
 App ghim phiên bản đích khi gửi. PostgreSQL nhận biên nhận theo người gửi và key, gom báo cáo nội dung
 chưa kết thúc theo phiên bản, và dùng bộ đếm hạn mức hiện có. Hàng chờ Product đòi một bổ nhiệm Moderator
 còn hiệu lực. Hàng chờ Staff đòi ghế Admin và đứng riêng theo loại phản hồi hoặc chuyển cấp.

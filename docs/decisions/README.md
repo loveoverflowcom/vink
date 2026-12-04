@@ -275,8 +275,12 @@ Lời chốt hướng sản phẩm không gắn signoff cho revision/SHA-256 c�
 | VDR-COMMUNITY-MODERATION | Chưa có current | [r1](proposals/moderation/VDR-COMMUNITY-MODERATION.r1.toml) ghi bề mặt, phiên, chế độ, provenance, báo cáo, ghế cuối và điều kiện đo của V1. |
 | VDR-STAFF-SECURITY | Chưa có current | [r1](proposals/account/VDR-STAFF-SECURITY.r1.toml) ghi tham số Q14 chủ sản phẩm chọn khi triển khai Vink Admin: mật khẩu + mã email, phiên Staff 8 giờ, xác thực lại 5 phút cho thao tác nhạy cảm, Cloudflare Access chỉ chuẩn bị. |
 
-**OP-05 · Quyền gửi User Report V1** đang chờ Mạnh chốt trong [#800](https://github.com/loveoverflowcom/vink/issues/800).
-Phương án A đề xuất dùng phiên Product của Member còn standing Active. Phương án B cho Guest gửi và cần biện pháp chống spam ẩn danh trước khi mở quyền. Q11 B xác định người xử lý. Chỉ tích hợp lát #800 sau khi OP-05 có quyết định và các phép kiểm bắt buộc đạt.
+**OP-05 · Quyền gửi User Report V1.** Mạnh chọn ngày 04/12/2026 trong Work Chat 02 của
+[#800](https://github.com/loveoverflowcom/vink/issues/800): “A — Chỉ thành viên đang đăng nhập, trạng thái Active”.
+Câu trả lời `Sentinel_07e1c98b212081918b5c0d1485b367f3` thuộc picker `Sentinel_851952182fe481918fa1a18010a0cdea`.
+Đây là căn cứ sản phẩm cho [MOD-16](../domains/moderation/README.md#mod-16).
+[VDR-USER-REPORT-ADMISSION@r1](proposals/moderation/VDR-USER-REPORT-ADMISSION.r1.toml) ghi lại đúng phạm vi quyền gửi.
+Revision theo registry vẫn `PENDING` cho tới khi có signoff đúng ID và digest. Q11 B xác định người xử lý.
 
 ADM-01@r3 có digest `42846cb2d0965908b88625baa7d097c12a18529b0e2da915029b86bced8b5ff7`. Lời chốt ngày 04/12/2026 chỉ áp dụng cho mô hình Moderator V1.
 
@@ -294,6 +298,7 @@ Lấy SHA-256 của proposal bằng `cargo xtask decision query ID@rN`.
 | USER-05@r2 | `1b0fddad16b38c37991c24feddc8bb0ec5c9058a2278ede94bd6f748595e4426` |
 | VDR-COMMUNITY-MODERATION@r1 | `c26fef7166efcae39b4253739938607fecab8e9e2dcfed6c0be6fc12c1a7a6e8` |
 | VDR-STAFF-SECURITY@r1 | `4da6ae375b998317fb4bf1dda28bce6b407defc0940b8ef7b1e53dfd9d0dd937` |
+| VDR-USER-REPORT-ADMISSION@r1 | `29836661d87ce92ac7bc95b8327dde07be8b3a630b86ca376df54e484f403221` |
 
 ## Tra cứu theo phạm vi công việc
 

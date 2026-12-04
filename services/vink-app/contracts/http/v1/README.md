@@ -45,7 +45,7 @@ và hàng chờ metadata Moderation của App.
 
 ## User Report V1 (#800)
 
-Phương án A đang chờ quyết định [OP-05](../../../../../docs/decisions/README.md#kiểm-duyệt-cộng-đồng-và-vink-admin). Bản chuẩn bị yêu cầu phiên Product và standing Active. Các phản hồi đều dùng `no-store`. Lệnh ghi yêu cầu đúng Origin trên từng bề mặt. Phân loại nội dung dùng `content_work` hoặc `content_comment` và một UUID đích. Mã lý do gồm `spam`, `harassment`, `policy_violation`, `other`. Phản hồi `account_privacy_tech` dùng lý do `account`, `privacy` hoặc `technical`, kèm chi tiết và không có UUID đích.
+Theo [OP-05 A](../../../../../docs/domains/moderation/README.md#mod-16), chỉ thành viên có phiên Product và standing Active được gửi báo cáo V1. Các phản hồi đều dùng `no-store`. Lệnh ghi yêu cầu đúng Origin trên từng bề mặt. Phân loại nội dung dùng `content_work` hoặc `content_comment` và một UUID đích. Mã lý do gồm `spam`, `harassment`, `policy_violation`, `other`. Phản hồi `account_privacy_tech` dùng lý do `account`, `privacy` hoặc `technical`, kèm chi tiết và không có UUID đích.
 
 `command_key` có 8–128 ký tự ASCII chữ, số, `-` hoặc `_`. Gửi lại cùng payload sau chuẩn hóa trả cùng `report_id`. Dùng lại key với payload khác trả `409 idempotency_key_reused`. Key mới cùng người gửi và cùng phiên bản nội dung đang mở/chuyển cấp trả ID cũ. Hạn mức cố định 5 yêu cầu mới/10 phút theo tài khoản và 30/10 phút theo mạng đã quy thuộc. Vượt giới hạn trả `429` với `Retry-After`. Tác phẩm riêng tư và đích không tồn tại dùng cùng `404 not_found`. Product chỉ trả biên nhận khi gửi, không có API đọc phản hồi của Member.
 

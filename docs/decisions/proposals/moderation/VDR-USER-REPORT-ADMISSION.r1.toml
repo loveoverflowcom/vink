@@ -1,0 +1,14 @@
+version = 1
+id = "VDR-USER-REPORT-ADMISSION"
+revision = 1
+
+[content]
+kind = "product"
+domain = "moderation"
+title = "OP-05 A · Quyền gửi User Report V1"
+resolution = "Chỉ thành viên đang đăng nhập, trạng thái Active, được gửi User Report V1 trên Product."
+rationale = """
+Mạnh chọn A ngày 04/12/2026 lúc 18:11:19 UTC trong Work Chat 02, qua trả lời picker OP-05 (Sentinel_851952182fe481918fa1a18010a0cdea). Nguồn trả lời Sentinel_07e1c98b212081918b5c0d1485b367f3, nguyên văn “A — Chỉ thành viên đang đăng nhập, trạng thái Active”.
+Phạm vi là quyền gửi của #800. Q11 B của #747 quy định phân vai xử lý.
+"""
+related_ids = ["MOD-16"]

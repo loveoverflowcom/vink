@@ -123,8 +123,9 @@ xử lý nội dung theo policy với các phép kiểm thẩm quyền và versi
 hạn chế spam, gom/chặn báo cáo trùng và chứng minh số lượng báo cáo tự nó không đổi nội dung.
 Phản hồi kỹ thuật, tài khoản và quyền riêng tư chuyển Admin. Dữ liệu nhạy cảm không đi vào
 queue Moderator. Báo cáo nội dung và phản đối của tác giả là hai luồng riêng.
-Phương án A cho quyền gửi đang chờ [OP-05](../../decisions/README.md#kiểm-duyệt-cộng-đồng-và-vink-admin).
-Bản chuẩn bị dùng Member Active và giữ biên nhận theo người gửi. Moderator toàn Vink thấy Works và
+Mạnh chọn [OP-05 A](../../decisions/README.md#kiểm-duyệt-cộng-đồng-và-vink-admin) ngày 04/12/2026.
+Chỉ thành viên có phiên Product và standing Active được gửi theo [MOD-16](README.md#mod-16).
+Biên nhận gắn với người gửi. Moderator toàn Vink thấy Works và
 Comments trong một hàng chờ sau kiểm tự né, với metadata và mã lý do. Staff đọc lời gửi và lịch sử
 cho phản hồi tài khoản, quyền riêng tư, kỹ thuật và báo cáo đã được chuyển cấp. Đóng nội dung với
 `actioned` liên kết quyết định hậu kiểm trên đích đúng phiên bản. [Hợp đồng HTTP](../../../services/vink-app/contracts/http/v1/README.md#user-report-v1-800)
