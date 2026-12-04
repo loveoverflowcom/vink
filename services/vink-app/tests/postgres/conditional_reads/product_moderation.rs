@@ -176,6 +176,21 @@ async fn auth_moderation_profile_and_discussion_follow_live_grants(pool: PgPool)
     sqlx::query("UPDATE moderation_grants SET scope_kind='global', scope_work_id=NULL, expires_at=NULL WHERE grantee_id=$1")
         .bind(id).execute(&pool).await.unwrap();
     session(Some((true, false))).await;
+    sqlx::query("UPDATE moderation_grants SET expires_at=CURRENT_TIMESTAMP WHERE grantee_id=$1")
+        .bind(id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    session(None).await;
+    let expired = get(&app, &path, &[present.etag()]).await;
+    expired.assert_full();
+    assert_eq!(expired.json()["is_moderator"], false);
+    sqlx::query("UPDATE moderation_grants SET expires_at=NULL WHERE grantee_id=$1")
+        .bind(id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    session(Some((true, false))).await;
     sqlx::query("UPDATE moderation_grants SET revoked=true WHERE grantee_id=$1")
         .bind(id)
         .execute(&pool)

@@ -13,7 +13,8 @@ LANGUAGE sql STABLE AS $$
     ), live AS (
         SELECT g.capability, g.scope_kind
         FROM grantees JOIN moderation_grants g ON (g.grantee_kind, g.grantee_id) = (grantees.kind, grantees.id)
-        WHERE NOT g.revoked AND (g.expires_at IS NULL OR g.expires_at > statement_timestamp())
+        -- Root, preview and reply reads share one transaction and expiry cutoff.
+        WHERE NOT g.revoked AND (g.expires_at IS NULL OR g.expires_at > CURRENT_TIMESTAMP)
         UNION ALL
         SELECT 'comments', 'global' FROM discussion_moderator_grants
         WHERE principal_id = subject AND revoked_at IS NULL
