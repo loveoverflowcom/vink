@@ -186,6 +186,31 @@ async fn catalog_probe_distinguishes_methods_and_missing_paths() {
 }
 
 #[tokio::test]
+async fn password_login_paths_keep_product_guard() {
+    let router = router_for(true, false, false);
+    for path in ["/api/v1/auth/login", "/api/v1/auth/password/login"] {
+        for (origin, status) in [
+            ("https://product.example", StatusCode::NOT_IMPLEMENTED),
+            ("https://staff.example", StatusCode::FORBIDDEN),
+        ] {
+            let response = router
+                .clone()
+                .oneshot(
+                    Request::post(path)
+                        .header(header::ORIGIN, origin)
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(response.status(), status, "{path} from {origin}");
+            assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+            assert!(!response.headers().contains_key(header::SET_COOKIE));
+        }
+    }
+}
+
+#[tokio::test]
 async fn retired_aliases_return_not_found() {
     let router = router_for(false, false, false);
     for (method, alias) in [
@@ -197,7 +222,6 @@ async fn retired_aliases_return_not_found() {
             "GET",
             "/api/v1/works/00000000-0000-4000-8000-000000000001/publication/me",
         ),
-        ("POST", "/api/v1/auth/password/login"),
     ] {
         let response = router
             .clone()

@@ -41,7 +41,15 @@ Phiên Product đang hoạt động.
 Tên đăng nhập và mật khẩu, cửa đăng nhập mở.
 
 - `product.auth.login` · auth · KEEP · [mã nguồn](../../services/vink-app/src/http/auth.rs)
-- Bộ lọc test: `sign_in_keeps_secrets_in_host_cookies_and_never_grants_by_itself`
+- Bộ lọc test: `password_login_paths_keep_product_guard`
+- Fixture: [auth.login.request.json](../../services/vink-app/contracts/http/v1/fixtures/auth.login.request.json), [auth.session.active.json](../../services/vink-app/contracts/http/v1/fixtures/auth.session.active.json), [auth.session.needs_principal.json](../../services/vink-app/contracts/http/v1/fixtures/auth.session.needs_principal.json), [error.invalid_credentials.json](../../services/vink-app/contracts/http/v1/fixtures/error.invalid_credentials.json), [error.account_disabled.json](../../services/vink-app/contracts/http/v1/fixtures/error.account_disabled.json)
+
+## `POST /api/v1/auth/password/login`
+
+Tên đăng nhập và mật khẩu, cửa đăng nhập mở. Tương thích bundle Web cũ trong cửa sổ rollback (#824).
+
+- `product.auth.password_login_compat` · auth · DEPRECATE · [mã nguồn](../../services/vink-app/src/http/auth.rs)
+- Bộ lọc test: `password_login_paths_keep_product_guard`
 - Fixture: [auth.login.request.json](../../services/vink-app/contracts/http/v1/fixtures/auth.login.request.json), [auth.session.active.json](../../services/vink-app/contracts/http/v1/fixtures/auth.session.active.json), [auth.session.needs_principal.json](../../services/vink-app/contracts/http/v1/fixtures/auth.session.needs_principal.json), [error.invalid_credentials.json](../../services/vink-app/contracts/http/v1/fixtures/error.invalid_credentials.json), [error.account_disabled.json](../../services/vink-app/contracts/http/v1/fixtures/error.account_disabled.json)
 
 ## `POST /api/v1/auth/password/register`

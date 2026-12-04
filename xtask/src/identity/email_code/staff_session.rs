@@ -279,24 +279,45 @@ impl Flow<'_> {
         Ok((client, principal))
     }
 
-    /// Username + password on the Product surface.
-    fn product_login(&mut self, username: &str) -> Result<Client, String> {
+    /// One Product session per login request, readable on the same origin.
+    fn product_login(&mut self, path: &str, username: &str) -> Result<Client, String> {
+        let db = &self.run.scratch.admin_identity;
+        let product_sessions = || {
+            sql(
+                db,
+                "SELECT count(*) FROM sessions WHERE purpose = 'product'",
+            )
+        };
+        let before = product_sessions()?;
         self.next_client();
         let reply = self.call(
             "POST",
-            "/api/v1/auth/login",
+            path,
             None,
             Some(&format!(
                 r#"{{"username":"{username}","password":"{PASSWORD}"}}"#
             )),
         )?;
-        reply.expect("product login", 200, r#""state":"active""#)?;
+        reply.expect(path, 200, r#""state":"active""#)?;
         let session = reply
             .cookie("__Host-vink_session")
             .ok_or("no product session after login")?
             .to_string();
         self.secrets.push(session.clone());
-        Ok(Client { session })
+        let client = Client { session };
+        let read = self.call("GET", "/api/v1/auth/session", Some(&client.cookie()), None)?;
+        read.expect("read Product session", 200, r#""state":"active""#)?;
+        let login = reply.json();
+        if read.json()["principal_id"] != login["principal_id"]
+            || !login["principal_id"].is_string()
+            || product_sessions()? != before + 1
+        {
+            return Err(format!(
+                "{path} must create exactly one readable Product session"
+            ));
+        }
+        println!("PASS POST {path} and GET /api/v1/auth/session; one Product session inserted");
+        Ok(client)
     }
 
     fn staff_appointments(
@@ -841,19 +862,8 @@ impl Flow<'_> {
             .expect("identity restarted", 200, "active")?;
 
         // 7. Operator release stop: every open Staff session ends; Product sessions do not.
-        let product = self.product_login("quan_tri_744")?;
-        let retired = self.call(
-            "POST",
-            "/api/v1/auth/password/login",
-            Some(&product.cookie()),
-            Some(&format!(
-                r#"{{"username":"quan_tri_744","password":"{PASSWORD}"}}"#
-            )),
-        )?;
-        retired.expect("retired product password login alias", 404, "not_found")?;
-        if !retired.cookies.is_empty() {
-            return Err("retired login alias set a cookie".into());
-        }
+        self.product_login("/api/v1/auth/login", "quan_tri_744")?;
+        let product = self.product_login("/api/v1/auth/password/login", "quan_tri_744")?;
         let out = operator(
             self.run,
             "vink-identity",

@@ -68,6 +68,8 @@ pub fn routes() -> Router<AppState> {
         .route("/auth/register", post(register))
         .route("/auth/password/register", post(register))
         .route("/auth/login", post(login))
+        // Kept for cached and rollback Web revisions. Retirement criteria: #824.
+        .route("/auth/password/login", post(login))
         .route("/auth/email", get(verified_email))
         .route(
             "/auth/password/register/challenges",
