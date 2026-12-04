@@ -383,6 +383,7 @@ mod tests {
         use crate::contract::CurrentAccount;
         use crate::session::Standing;
         let member = Standing::Active(CurrentAccount {
+            moderation: None,
             avatar: None,
             principal_id: "p".into(),
             display_name: "Lan".into(),

@@ -22,7 +22,7 @@ use vink_app::domain::discussion::visibility::{
 use vink_app::domain::ids::CommentId;
 use vink_app::domain::principal::SuspensionReason;
 use vink_app::persistence::{
-    GrantOutcome, MIGRATOR, active_moderators, grant_moderator, reinstate_principal,
+    GrantOutcome, MIGRATOR, active_moderators, appoint_moderator, reinstate_principal,
     revoke_moderator, suspend_principal,
 };
 
@@ -38,7 +38,7 @@ pub(super) async fn discussion(pool: &PgPool) -> Vink<PgStore> {
         .await
         .unwrap();
     let note = GrantNote::parse("Kiểm duyệt viên của bộ test").unwrap();
-    let granted = grant_moderator(pool, PrincipalId::from_uuid(MODERATOR), &note)
+    let granted = appoint_moderator(pool, PrincipalId::from_uuid(MODERATOR), &note, None)
         .await
         .unwrap();
     assert!(matches!(granted, GrantOutcome::Granted(_)));
@@ -738,9 +738,9 @@ async fn moderation_is_version_bound_audited_and_cannot_revive_removed_comments(
         assert!(listed_ids(&roots(&vink, viewer).await).is_empty());
     }
     let audit: Vec<(i64, String, Uuid, Option<String>, bool)> = sqlx::query_as(
-        "SELECT d.version, d.action, d.moderator_id, d.reason, g.principal_id = d.moderator_id
+        "SELECT d.version, d.action, d.moderator_id, d.reason, g.appointment_principal_id = d.moderator_id
            FROM comment_moderation_decisions d
-           JOIN discussion_moderator_grants g ON g.id = d.grant_id
+           JOIN moderation_grants g ON g.id = d.governance_grant_id
           WHERE d.comment_id = $1 ORDER BY d.version",
     )
     .bind(id.as_uuid())
@@ -1344,12 +1344,12 @@ async fn moderation_authority_is_a_revocable_grant_rechecked_at_commit(pool: PgP
     let active = active_moderators(&pool).await.unwrap();
     assert_eq!(active.len(), 1);
     assert_eq!(
-        grant_moderator(&pool, mod_id, &note).await.unwrap(),
-        GrantOutcome::AlreadyActive(active[0].grant_id),
+        appoint_moderator(&pool, mod_id, &note, None).await.unwrap(),
+        GrantOutcome::Existing(active[0].grant_id),
         "granting twice keeps one active grant"
     );
     assert_eq!(
-        grant_moderator(&pool, PrincipalId::from_uuid(Uuid::now_v7()), &note).await,
+        appoint_moderator(&pool, PrincipalId::from_uuid(Uuid::now_v7()), &note, None).await,
         Err(vink_app::application::ports::StoreError::UnknownPrincipal)
     );
 
@@ -1371,8 +1371,8 @@ async fn moderation_authority_is_a_revocable_grant_rechecked_at_commit(pool: PgP
     let mut revoking = pool.begin().await.unwrap();
     let revoker = backend_pid(&mut revoking).await;
     sqlx::query(
-        "UPDATE discussion_moderator_grants SET revoked_at = now()
-          WHERE principal_id = $1 AND revoked_at IS NULL",
+        "UPDATE moderation_grants SET revoked = true, revoked_at = now()
+          WHERE appointment_principal_id = $1 AND NOT revoked",
     )
     .bind(MODERATOR)
     .execute(&mut *revoking)
@@ -1430,13 +1430,14 @@ async fn moderation_authority_is_a_revocable_grant_rechecked_at_commit(pool: PgP
         Err(DiscussionError::NotModerator)
     );
     assert_eq!(revoke_moderator(&pool, mod_id).await.unwrap(), None);
-    let error = sqlx::query("UPDATE discussion_moderator_grants SET revoked_at = NULL")
-        .execute(&pool)
-        .await
-        .unwrap_err();
+    let error =
+        sqlx::query("UPDATE moderation_grants SET revoked=false, revoked_at=NULL WHERE revoked")
+            .execute(&pool)
+            .await
+            .unwrap_err();
     assert!(constraint(error).contains("only be revoked once"));
     assert!(matches!(
-        grant_moderator(&pool, mod_id, &note).await.unwrap(),
+        appoint_moderator(&pool, mod_id, &note, None).await.unwrap(),
         GrantOutcome::Granted(_)
     ));
     assert_eq!(
@@ -1447,11 +1448,12 @@ async fn moderation_authority_is_a_revocable_grant_rechecked_at_commit(pool: PgP
         Review::Approved
     );
     // Each decision names the grant that authorized it.
-    let grants: i64 =
-        sqlx::query_scalar("SELECT count(DISTINCT grant_id) FROM comment_moderation_decisions")
-            .fetch_one(&pool)
-            .await
-            .unwrap();
+    let grants: i64 = sqlx::query_scalar(
+        "SELECT count(DISTINCT governance_grant_id) FROM comment_moderation_decisions",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
     assert_eq!(grants, 2);
 }
 
@@ -1460,10 +1462,11 @@ async fn moderators_recuse_from_their_own_comments_and_their_own_works(pool: PgP
     let vink = discussion(&pool).await;
     // The work's author is ALSO a moderator: ownership still grants nothing over its discussion.
     let note = GrantNote::parse("Tác giả kiêm kiểm duyệt").unwrap();
-    grant_moderator(
+    appoint_moderator(
         &pool,
         PrincipalId::from_uuid(dev_seed::SAMPLE_AUTHOR),
         &note,
+        None,
     )
     .await
     .unwrap();
@@ -1565,8 +1568,8 @@ async fn rejection_reasons_reach_only_their_writer_and_are_required_in_sql(pool:
     // The schema itself refuses unexplained or unauthorized decisions.
     for (statement, expected) in [
         (
-            "INSERT INTO comment_moderation_decisions (comment_id, version, action, moderator_id, grant_id)
-             SELECT $1, 9, 'reject', $2, id FROM discussion_moderator_grants LIMIT 1",
+            "INSERT INTO comment_moderation_decisions (comment_id, version, action, moderator_id, authority_kind, governance_grant_id)
+             SELECT $1, 9, 'reject', $2, 'governance_grant', id FROM moderation_grants WHERE appointment_principal_id=$2 LIMIT 1",
             "comment_moderation_decisions_reason_required",
         ),
         (

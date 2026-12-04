@@ -1,0 +1,27 @@
+version = 1
+id = "ADM-01"
+revision = 3
+
+[base]
+revision = 2
+sha256 = "1ac2bd1b0ec0ef73e6aaaae28283684470c245325a6eeb96b61a46e0e51299e5"
+
+[content]
+kind = "product"
+domain = "moderation"
+title = "Bổ nhiệm Moderator toàn Vink V1 và huy hiệu công khai"
+resolution = """
+Chỉ có một vai trò Moderator chính thức, bao gồm Works + Comments trên toàn Vink.
+Không hỗ trợ cấp quyền kiểm duyệt theo từng tác phẩm hoặc bổ nhiệm riêng Moderator Works/Comments trong V1.
+Hỗ trợ bổ nhiệm không thời hạn hoặc có thời hạn, gia hạn và thu hồi quyền.
+Huy hiệu Moderator xuất hiện khi quyền Moderator còn hiệu lực; tự mất khi hết hạn hoặc bị thu hồi.
+Không tự động nâng các grant giới hạn cũ thành quyền toàn hệ thống.
+Có thể có nhiều moderator cùng 1 thời điểm, và các quyết định được duyệt cần truy lại lịch sử được
+"""
+rationale = "Mạnh chốt OP-04 ngày 04/12/2026 cho #747 và #795. Thay phạm vi bổ nhiệm của ADM-01; các quyết định khác giữ trạng thái riêng."
+requires = ["VDR-DECISION-SIGNOFF@r1"]
+related_ids = [
+    "MOD-09",
+    "MOD-11",
+    "MOD-12",
+]

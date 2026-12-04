@@ -1,7 +1,7 @@
 //! `vink-app [serve|migrate|dev-seed|moderator …]` — HTTP/SSR server and explicit database commands.
 //!
 //! `serve`, `dev-seed` and `moderator` use the runtime credential (`DATABASE_URL`); `migrate` uses
-//! only the migration credential (`VINK_MIGRATE_DATABASE_URL`). `moderator grant|revoke|list` is
+//! only the migration credential (`VINK_MIGRATE_DATABASE_URL`). `moderator appoint|renew|revoke|list` is
 //! the operator's only way to give or take comment-moderation authority; no HTTP route does it.
 //! `principal suspend|reinstate|list` likewise is the only way to suspend a principal (D-05/S-03
 //! spike). `tag list|history|create|create-child|rename|describe|alias|retire|merge` is the only
@@ -38,7 +38,7 @@ use vink_app::http::{AppState, StaffEntrance, router};
 use vink_app::persistence::{self, PgStore, lazy_pool};
 use vink_app::{dev_seed, identity, runtime};
 
-const USAGE: &str = "usage: vink-app [serve|serve-api|migrate|dev-seed]\n       vink-app migrate --open-live <note>\n       vink-app admin add <principal-uuid> [<reason>]\n       vink-app admin remove <principal-uuid> [<reason>]\n       vink-app admin list\n       vink-app moderator grant <principal-uuid> <note>\n       vink-app moderator revoke <principal-uuid>\n       vink-app moderator list\n       vink-app principal suspend <principal-uuid> <reason>\n       vink-app principal reinstate <principal-uuid>\n       vink-app principal list|backfill-handles\n       vink-app tag list\n       vink-app tag history [<limit>]\n       vink-app tag create <catalog-version> <form|theme> <label>\n       vink-app tag create-child <catalog-version> <parent-uuid> <label>\n       vink-app tag rename <catalog-version> <tag-uuid> <label>\n       vink-app tag describe <catalog-version> <tag-uuid> [<description>]\n       vink-app tag alias <catalog-version> <tag-uuid> <label>\n       vink-app tag retire <catalog-version> <tag-uuid> [<successor-uuid>]\n       vink-app tag merge <catalog-version> <source-uuid> <target-uuid>\n       vink-app tag overrides <work-uuid> <revision-uuid>\n       vink-app tag override add|exclude|clear <override-version> <work-uuid> <revision-uuid> <tag-uuid> <reason>\n       vink-app outbox status\n       vink-app outbox dead [<limit>]\n       vink-app outbox requeue <event-uuid> <consumer> <note>\n       vink-app notifications status\n       vink-app notifications activate|deactivate <note>\n       vink-app notifications dead [<limit>]\n       vink-app notifications requeue <event-uuid> <note>\n       vink-app notifications replay <since-rfc3339> <note>\n       vink-app reputation status\n       vink-app reputation activate|deactivate <note>\n       vink-app reputation backfill dry-run|apply\n       vink-app reputation recover dry-run|apply\n       vink-app reputation coverage\n       vink-app reputation reconcile check|fix\n       vink-app reputation correct dry-run|apply <key> <impact|contribution|pair>:<uuid>:<uuid> <note>\n       vink-app post-review request|result|status|pending\n       vink-app maintenance prune\n       vink-app recovery status|close <note>|export <file>|reapply <file> <note>\n       vink-app recovery open live|reapplied <note>|open physical <end-lsn> <note>";
+const USAGE: &str = "usage: vink-app [serve|serve-api|migrate|dev-seed]\n       vink-app migrate --open-live <note>\n       vink-app admin add <principal-uuid> [<reason>]\n       vink-app admin remove <principal-uuid> [<reason>]\n       vink-app admin list\n       vink-app moderator appoint|renew <principal-uuid> <RFC3339|never> <note>\n       vink-app moderator revoke <principal-uuid>\n       vink-app moderator list\n       vink-app principal suspend <principal-uuid> <reason>\n       vink-app principal reinstate <principal-uuid>\n       vink-app principal list|backfill-handles\n       vink-app tag list\n       vink-app tag history [<limit>]\n       vink-app tag create <catalog-version> <form|theme> <label>\n       vink-app tag create-child <catalog-version> <parent-uuid> <label>\n       vink-app tag rename <catalog-version> <tag-uuid> <label>\n       vink-app tag describe <catalog-version> <tag-uuid> [<description>]\n       vink-app tag alias <catalog-version> <tag-uuid> <label>\n       vink-app tag retire <catalog-version> <tag-uuid> [<successor-uuid>]\n       vink-app tag merge <catalog-version> <source-uuid> <target-uuid>\n       vink-app tag overrides <work-uuid> <revision-uuid>\n       vink-app tag override add|exclude|clear <override-version> <work-uuid> <revision-uuid> <tag-uuid> <reason>\n       vink-app outbox status\n       vink-app outbox dead [<limit>]\n       vink-app outbox requeue <event-uuid> <consumer> <note>\n       vink-app notifications status\n       vink-app notifications activate|deactivate <note>\n       vink-app notifications dead [<limit>]\n       vink-app notifications requeue <event-uuid> <note>\n       vink-app notifications replay <since-rfc3339> <note>\n       vink-app reputation status\n       vink-app reputation activate|deactivate <note>\n       vink-app reputation backfill dry-run|apply\n       vink-app reputation recover dry-run|apply\n       vink-app reputation coverage\n       vink-app reputation reconcile check|fix\n       vink-app reputation correct dry-run|apply <key> <impact|contribution|pair>:<uuid>:<uuid> <note>\n       vink-app post-review request|result|status|pending\n       vink-app maintenance prune\n       vink-app recovery status|close <note>|export <file>|reapply <file> <note>\n       vink-app recovery open live|reapplied <note>|open physical <end-lsn> <note>";
 
 #[derive(Debug, PartialEq, Eq)]
 enum AdminCommand {
@@ -314,10 +314,11 @@ fn parse_reputation(args: &[String]) -> Result<ReputationCommand, String> {
 /// Default number of rows `tag history`, `outbox dead` and `notifications dead` print.
 const DEFAULT_HISTORY: i64 = 50;
 
-/// Operator command on comment-moderation grants, parsed before any configuration is read.
+/// Operator command on whole-Vink Moderator appointments, parsed before any configuration is read.
 #[derive(Debug, PartialEq, Eq)]
 enum ModeratorCommand {
-    Grant(PrincipalId, GrantNote),
+    Appoint(PrincipalId, GrantNote, Option<time::OffsetDateTime>),
+    Renew(PrincipalId, GrantNote, Option<time::OffsetDateTime>),
     Revoke(PrincipalId),
     List,
 }
@@ -328,14 +329,25 @@ fn parse_moderator(args: &[String]) -> Result<ModeratorCommand, String> {
             .ok_or_else(|| "expected a principal UUID".to_string())
     };
     match args.first().map(String::as_str) {
-        Some("grant") => {
-            let note = GrantNote::parse(&args.get(2..).unwrap_or_default().join(" "))
-                .ok_or("grant needs a one-line note of at most 200 characters")?;
-            Ok(ModeratorCommand::Grant(principal(args.get(1))?, note))
+        Some(verb @ ("appoint" | "renew")) => {
+            let expiry = match args.get(2).map(String::as_str) {
+                Some("never") => None,
+                Some(raw) => Some(time::OffsetDateTime::parse(raw, &time::format_description::well_known::Rfc3339)
+                    .map_err(|_| "expected RFC3339 or never")?),
+                None => return Err("missing expiry or never".into()),
+            };
+            if expiry.is_some_and(|at| at <= time::OffsetDateTime::now_utc()) {
+                return Err("expiry must be in the future".into());
+            }
+            let note = GrantNote::parse(&args.get(3..).unwrap_or_default().join(" "))
+                .ok_or("expected a one-line appointment note of at most 200 characters")?;
+            let id = principal(args.get(1))?;
+            Ok(if verb == "appoint" { ModeratorCommand::Appoint(id, note, expiry) }
+               else { ModeratorCommand::Renew(id, note, expiry) })
         }
         Some("revoke") if args.len() == 2 => Ok(ModeratorCommand::Revoke(principal(args.get(1))?)),
         Some("list") if args.len() == 1 => Ok(ModeratorCommand::List),
-        _ => Err("expected `grant <principal> <note>`, `revoke <principal>` or `list`".into()),
+        _ => Err("expected `appoint|renew <principal> <RFC3339|never> <note>`, `revoke <principal>` or `list`".into()),
     }
 }
 
@@ -724,16 +736,31 @@ async fn moderator(config: &Config, command: ModeratorCommand) -> Result<(), Fai
         other => Failure::Runtime(format!("moderator command failed: {other}")),
     };
     match command {
-        ModeratorCommand::Grant(principal, note) => {
-            match persistence::grant_moderator(&pool, principal, &note)
+        ModeratorCommand::Appoint(principal, note, expiry) => {
+            match persistence::appoint_moderator(&pool, principal, &note, expiry)
                 .await
                 .map_err(unavailable)?
             {
                 persistence::GrantOutcome::Granted(grant) => {
                     println!("granted {grant} to {principal}");
                 }
-                persistence::GrantOutcome::AlreadyActive(grant) => {
-                    println!("{principal} already holds active grant {grant}; nothing changed");
+                persistence::GrantOutcome::Existing(grant) => {
+                    println!(
+                        "{principal} has an existing appointment {grant}; use renew to extend"
+                    );
+                }
+            }
+        }
+        ModeratorCommand::Renew(principal, note, expiry) => {
+            let updated = persistence::renew_moderator(&pool, principal, &note, expiry)
+                .await
+                .map_err(unavailable)?;
+            match updated {
+                Some(grant) => println!("renewed {grant} for {principal}"),
+                None => {
+                    return Err(Failure::Usage(
+                        "no renewable appointment or expiry extension".into(),
+                    ));
                 }
             }
         }
@@ -1650,10 +1677,13 @@ mod tests {
         let principal = "22222222-2222-4222-8222-222222222222";
         let id = PrincipalId::parse(principal).unwrap();
         assert_eq!(
-            parse_moderator(&args(&["grant", principal, "Ban", "biên", "tập"])),
-            Ok(ModeratorCommand::Grant(
+            parse_moderator(&args(&[
+                "appoint", principal, "never", "Ban", "biên", "tập"
+            ])),
+            Ok(ModeratorCommand::Appoint(
                 id,
-                GrantNote::parse("Ban biên tập").unwrap()
+                GrantNote::parse("Ban biên tập").unwrap(),
+                None
             ))
         );
         assert_eq!(
@@ -1664,8 +1694,15 @@ mod tests {
             parse_moderator(&args(&["list"])),
             Ok(ModeratorCommand::List)
         );
+        assert!(
+            matches!(parse_moderator(&args(&["renew", principal, "2099-12-01T00:00:00Z", "Gia hạn"])),
+            Ok(ModeratorCommand::Renew(principal_id,_,Some(_))) if principal_id == id)
+        );
         for bad in [
             &["grant", principal][..],
+            &["grant", principal, "old comment-only grant"],
+            &["appoint", principal, "2000-01-01T00:00:00Z", "past"],
+            &["renew", principal, "tomorrow", "invalid"],
             &["grant", "not-a-uuid", "note"],
             &["revoke"],
             &["revoke", principal, "extra"],

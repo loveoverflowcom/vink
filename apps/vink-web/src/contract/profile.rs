@@ -119,6 +119,8 @@ impl Policies {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OwnProfile {
+    #[serde(default)]
+    pub is_moderator: bool,
     pub principal_id: String,
     pub pen_name: String,
     pub handle: String,

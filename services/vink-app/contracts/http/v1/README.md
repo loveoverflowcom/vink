@@ -380,27 +380,25 @@ cache may keep a body (or a `404`/`503`) past a removal, revocation or recovery.
 
 ## Work moderation (#159)
 
-The paths for work review below are mounted under Product (`/api/v1`) for existing Works
-grants, and under Staff (`/api/v1/staff`) for active admin seats. Takeover, directory management
+The paths for work review below are mounted under Product (`/api/v1`) for explicit V1 Moderator appointments, and under Staff (`/api/v1/staff`) for active admin seats. Takeover, directory management
 and automation are Staff-only. The [route inventory](../../../../../docs/domains/moderation/staff-router.md)
 covers both entrances, callers and rollback.
 
-Authority is server data: admin seats (`vink-app admin add|remove|list`, audited), admin-issued
-grants (`works`/`comments`, a principal or a group, all of Vink or one work, optional expiry) and
-groups. Every command runs in one transaction behind the standing fence and is audited; every
+The operator appoints a principal across Works and Comments for a fixed or unlimited term.
+Historical groups and single-domain grants remain available for Staff audit. Every command runs in one transaction behind the standing fence and is audited; every
 response is `no-store`. A reviewer never reads or takes a case on their own work (`403` code
 `recused`). Details and lock order: [moderation runtime](../../../../../docs/domains/moderation/implementation.md).
 
 | Method and path | Who | Success | Errors |
 | --- | --- | --- | --- |
-| `GET /api/v1/moderation/works/queue` | Product Works grant or Staff admin | `200` open cases the caller may review | `401`, `403` |
+| `GET /api/v1/moderation/works/queue` | Product Moderator or Staff admin | `200` open cases the caller may review | `401`, `403` |
 | `GET /api/v1/moderation/works/cases/{case_id}` | same | `200` case, notes and the exact submitted snapshot (`content_digest`, `title`, `document`) plus caller-scoped `viewer_is_admin` | `401`, `403` (`recused`, `not_authorized`), `404` |
 | `POST /api/v1/moderation/works/{work_id}/revisions/{revision_id}/cases` | authority on the work | `201` `{case_id, version: 1}` intervention case at the current decision version (MOD-13) | `401`, `403`, `404`, `409` `case_already_open` |
 | `POST …/cases/{case_id}/claim` · `release` · `escalate` `{expected_version}` | claimant rules of `ReviewCase` | `200` `{status, version}` | `401`, `403` (`not_claimant`, `escalated_to_admin`, authority codes), `404`, `409` (`case_version_stale`, `already_claimed`, `case_closed`) |
 | `POST …/cases/{case_id}/note` `{expected_version, note}` | claimant or admin | `200`; the note is stored only with the version change | same |
 | `POST /api/v1/staff/moderation/works/cases/{case_id}/takeover` `{expected_version, reason}` | admin | `200` | same, `422` |
 | `POST …/cases/{case_id}/conclude` `{expected_version, verdict: approved\|rejected, reason}` | claimant | `200` `{status, verdict}`; decision, history, pointer and jobs in one commit | same, `409` `stale_decision`; a claimant who lost every basis gets `403` and the case returns to the queue |
-| `GET /api/v1/staff/moderation/grants` · `POST` `{grantee_kind, grantee_id, capability, scope_kind, scope_work_id?, expires_at?}` | admin | `200` list · `201` `{grant_id}` | `401`, `403`, `409`, `422` |
+| `GET /api/v1/staff/moderation/grants` · `POST` `{grantee_kind, grantee_id, capability, scope_kind, scope_work_id?, expires_at?}` | admin | `200` list · single-domain creation returns `422` | `401`, `403`, `409`, `422` |
 | `POST /api/v1/staff/moderation/grants/{grant_id}/revoke` | admin | `204`; claims resting on it are revalidated in the same commit | `401`, `403`, `404`, `409` |
 | `POST /api/v1/staff/moderation/groups` `{name}` · `POST …/groups/{group_id}/members` `{principal_id}` · `DELETE …/members/{principal_id}` | admin | `201` `{group_id}` · `204` · `204` (removed member's claims revalidated) | `401`, `403`, `404`, `409`, `422` |
 | `GET /api/v1/staff/moderation/automation` · `POST …/automation/mode` `{expected_version, mode: enabled\|paused, reason}` | admin | `200` `{mode, version}`; a pause reroutes open jobs to people in the same commit | `401`, `403`, `409` `automation_version_stale`, `422` |
@@ -436,17 +434,13 @@ response is `no-store`. A reviewer never reads or takes a case on their own work
 
 ## Comment moderation (D2T-02c)
 
-Authority comes from active comment moderation governance in Vink's database: an active admin seat
-(`vink-app admin`), an active individual or group grant with capability `"comments"` in `global`
-or matching `work` scope (`/api/v1/staff/moderation/grants`, `/api/v1/staff/moderation/groups`), or an
-inherited legacy operator grant (`vink-app moderator grant|revoke|list`). Owning a work never
-implies moderation authority. Each queue read checks live capability/membership/expiry/standing in
-its snapshot. Each decision resolves against locked authority rows and checks standing and expiry
-after waiting on the comment and principal locks. A moderator **recuses** from comments they wrote
-and from comments on works they own (`403 moderator_recused` on an otherwise authorized target).
-`403 not_moderator` covers missing `comments` authority and, for a work-scoped moderator, both
-out-of-scope and missing comment IDs. Global reviewers receive `404` for a missing ID. Both routes
-send `Cache-Control: no-store`. Product uses only current grants. Staff has the same two
+Product requires a live V1 appointment. Staff requires an active admin seat.
+Work ownership conveys no moderation authority. Each queue read checks the appointment, expiry and
+standing in its snapshot. Each decision resolves against locked authority rows and checks standing
+and expiry after waiting on the comment and principal locks. A moderator recuses from comments
+they wrote and comments on works they own (`403 moderator_recused`). Missing Product authority
+returns `403 not_moderator`. An authorized reviewer receives `404` for a missing comment ID.
+Both routes send `Cache-Control: no-store`. Staff has the same two
 operations at `/api/v1/staff/moderation/comments…` and uses the live seat.
 
 | Method and path | Success | Errors | Fixture |
@@ -641,9 +635,15 @@ the session credential: they travel only in `__Host-` cookies (`Path=/; Secure; 
 | `POST /api/v1/auth/login` `{username, password}` | `200 {state}` (`needs_principal` or `active` + `principal_id`) + `Set-Cookie: __Host-vink_session=…; SameSite=Lax` | `401 invalid_credentials`, `403`, `422 validation_failed`, `429 rate_limited`, `501`, `503` | [request](fixtures/auth.login.request.json), [needs principal](fixtures/auth.session.needs_principal.json), [active](fixtures/auth.session.active.json) |
 | `GET /api/v1/auth/email` | `200 {principal_id, session_id, verified_email}` | `401`, `403`, `501`, `503` | Private, verified address of the active browser session. |
 | `GET /api/v1/auth/session` | `200 {state, principal_id?, account?}`: `anonymous`, `needs_principal`, `suspended` or `active`. For `active`, `account` is the `/auth/session/account` body from the same resolution (#492), so a page needs one read; it is absent when the account could not be read, and the client then reads `/auth/session/account` | `503` | [active with account](fixtures/auth.session.active_account.json), [with notification scope](fixtures/auth.session.active_account_notifications.json), other shapes as above |
-| `GET /api/v1/auth/session/account` | `200 {principal_id, display_name, notification_scope?}` for the current active Vink principal, `Cache-Control: no-store`. [Notifications scope](notifications.md#21-hai-ranh-giới-xác-thực--bộ-nhớ-đệm-tách-biệt) | `401` without an active principal, `503` if the account cannot be read | [account](fixtures/auth.session.account.json) |
+| `GET /api/v1/auth/session/account` | `200 {principal_id, display_name, avatar?, notification_scope?, moderation?}` for the current active Vink principal, `Cache-Control: no-store`. [Notifications scope](notifications.md#21-hai-ranh-giới-xác-thực--bộ-nhớ-đệm-tách-biệt) | `401` without an active principal, `503` if the account cannot be read | [account](fixtures/auth.session.account.json) |
 | `POST /api/v1/auth/principal` `{pen_name}` | `201 {principal_id, created: true}`; `200 … created: false` when already bound (pen name unchanged) | `401`, `403`, `403 principal_suspended`, `422` (`field: pen_name`), `503` | [request](fixtures/auth.principal.request.json), [response](fixtures/auth.principal.response.json) |
 | `DELETE /api/v1/auth/session` | `204`, session cookie cleared | `403`, `503` (cookie kept, retry) | — |
+
+Projection Product (#795, ADM-01@r3). Một lượt GET session trả
+`account.moderation: {"works":true,"comments":true}` cho Moderator được bổ nhiệm còn hiệu lực.
+Các tài khoản khác không có trường này. Hồ sơ hiện tại có `is_moderator`; nhận xét và phản hồi
+trả `author.is_moderator` của người viết. Tác giả đã xóa giữ nhãn tombstone. Mỗi lần đọc xét lại
+standing, hạn và thu hồi trước khi so ETag. Danh tính người xử lý ca thuộc lịch sử nội bộ.
 
 - The code may contain spaces (`"042 917"`); it must be six digits. A wrong code keeps the
   challenge cookie (`code_rejected`); a closed challenge, a disabled account or a suspended

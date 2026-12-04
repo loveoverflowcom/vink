@@ -1700,9 +1700,15 @@ fn run_web_checks(
     };
     let mut grant = reader.command(
         root,
-        &["moderator", "grant", OTHER_PRINCIPAL, "verify web LVE"],
+        &[
+            "moderator",
+            "appoint",
+            OTHER_PRINCIPAL,
+            "never",
+            "verify web LVE",
+        ],
     );
-    if let Err(e) = crate::process::run(&mut grant, "vink-app moderator grant (scratch)") {
+    if let Err(e) = crate::process::run(&mut grant, "vink-app moderator appoint (scratch)") {
         report.fail("scratch database: moderator grant", &e);
         return false;
     }
@@ -1711,6 +1717,22 @@ fn run_web_checks(
     {
         report.fail("scratch review principal", &e);
         return false;
+    }
+    if selected.contains(&Scenario::Review) {
+        let mut appointment = server.command(
+            root,
+            &[
+                "moderator",
+                "appoint",
+                "77777777-7777-4777-8777-777777777777",
+                "never",
+                "Review fixture",
+            ],
+        );
+        if let Err(e) = crate::process::run(&mut appointment, "appoint review fixture") {
+            report.fail("scratch review appointment", &e);
+            return false;
+        }
     }
     let mut author = match server.start(root) {
         Ok(guard) => guard,

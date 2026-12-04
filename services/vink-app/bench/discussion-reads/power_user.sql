@@ -19,9 +19,9 @@ SELECT p.id, '44444444-4444-4444-8444-444444444444',
        (SELECT created_at FROM comments WHERE id = p.root_id) + make_interval(secs => 30 + g)
   FROM p_rows p;
 UPDATE comments SET review = 'rejected', moderation_version = 2
- WHERE author_id = '00000000-0000-4000-8000-000000000002' AND body LIKE '%5';
-INSERT INTO comment_moderation_decisions (comment_id, version, action, moderator_id, grant_id, reason)
-SELECT id, 2, 'reject', '55555555-5555-4555-8555-555555555555', '77777777-7777-4777-8777-777777777777', 'Lý do thử nghiệm.'
-  FROM comments WHERE author_id = '00000000-0000-4000-8000-000000000002' AND review = 'rejected';
+ WHERE author_id = '00000000-0000-4000-8000-000000000002' AND id IN (SELECT id FROM p_rows WHERE g % 10 = 5);
+INSERT INTO comment_moderation_decisions (comment_id, version, action, moderator_id, authority_kind, governance_grant_id, reason)
+SELECT id, 2, 'reject', '55555555-5555-4555-8555-555555555555', 'governance_grant', '77777777-7777-4777-8777-777777777777', 'Lý do thử nghiệm.'
+  FROM comments WHERE author_id = '00000000-0000-4000-8000-000000000002' AND review = 'rejected' AND id IN (SELECT id FROM p_rows);
 VACUUM (ANALYZE) comments;
 SELECT review, count(*) FROM comments WHERE author_id = '00000000-0000-4000-8000-000000000002' GROUP BY 1;

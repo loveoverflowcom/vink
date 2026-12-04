@@ -21,8 +21,9 @@ const status = 'TARGET_SPEC_NOT_IMPLEMENTED';
 const flags = process.argv.slice(2);
 const write = flags.includes('--write');
 const onlyCollections = flags.includes('--collections');
-assert(flags.every(arg => ['--write', '--collections'].includes(arg)),
-  'Usage: node verify.mjs [--write] [--collections]');
+const onlyGovernance = flags.includes('--governance');
+assert(flags.every(arg => ['--write', '--collections', '--governance'].includes(arg)),
+  'Usage: node verify.mjs [--write] [--collections|--governance]');
 const temporary = mkdtempSync(join(tmpdir(), 'vink-target-'));
 
 function run(args, expectedExit = 0) {
@@ -338,7 +339,7 @@ const models = [
     check(all) {
       const [claims, automation, appeals, reads] = all;
       reached(all.flat(), ['granted', 'revoked', 'joined', 'left', 'ticked', 'submitted_ai', 'needs_human',
-        'applied', 'claimed', 'released', 'noted', 'escalated', 'taken_over', 'basis_changed', 'authority_lost',
+        'applied', 'claimed', 'released', 'noted', 'escalated', 'taken_over', 'authority_lost',
         'concluded', 'intervened', 'paused', 'resumed', 'made_private', 'appeal_recorded',
         'upheld', 'reversed', 'snapshot_read', 'snapshot_unavailable', 'deleted', 'not_admin',
         'not_authorized', 'recused', 'stale_case', 'already_claimed', 'not_claimant', 'escalated_to_admin',
@@ -347,7 +348,7 @@ const models = [
       // The race: one claimant, the other is stale.
       assert.deepEqual(at(claims, 'stale_case').state.cases[1].claimant, 2);
       // Kept through another grant, then lost and queued.
-      assert.deepEqual(at(claims, 'basis_changed').state.cases[1].basis, 4);
+      assert.equal(claims[13].outcome, 'unchanged');
       const lost = at(claims, 'authority_lost');
       assert.deepEqual([lost.state.cases[1].state, lost.state.cases[1].claimant], ['queued', 0]);
       assert.deepEqual(at(claims, 'concluded').state.decisions[1], { version: 3, verdict: 'approved', by: 'admin' });
@@ -548,7 +549,7 @@ function evaluatorVectors(results) {
 try {
   assert.equal(run(['--version']).trim(), version, 'Use the Quint version pinned in ../discussion');
   const results = [];
-  for (const model of models.filter(model => !onlyCollections || model.file.endsWith('/collections.qnt'))) {
+  for (const model of models.filter(model => (!onlyCollections || model.file.endsWith('/collections.qnt')) && (!onlyGovernance || model.file.endsWith('/governance.qnt')))) {
     run(['typecheck', model.file]);
     simulation(model.file, 'step', maxSteps, samples, model.safe);
     console.log(`PASS ${model.file}: typecheck; simulation ${model.safe} seed=${seed}, samples=${samples}, max_steps=${maxSteps}, ${model.bounds}`);
@@ -575,7 +576,7 @@ try {
     }
     if (['publication', 'comment_edit'].includes(name)) results.push([basename(model.file), scenarios]);
   }
-  if (!onlyCollections) {
+  if (!onlyCollections && !onlyGovernance) {
     const vectors = evaluatorVectors(results);
     fixture('evaluator-vectors.json', { format: 'vink-moderation-evaluator-script-v1', status,
       quint_version: version, note: 'Scripted evaluator results from the model traces; no provider, network or clock.' },

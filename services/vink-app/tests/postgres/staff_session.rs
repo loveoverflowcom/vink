@@ -108,7 +108,7 @@ async fn staff_admission_rereads_binding_standing_and_admin_seat_on_every_reques
     // A global moderation grant is not an admin seat (#747 keeps Moderator Staff access OPEN).
     sqlx::query(
         "INSERT INTO moderation_grants (id, grantee_kind, grantee_id, capability, scope_kind, origin)
-         VALUES ($1, 'principal', $2, 'works', 'global', 'admin')",
+         VALUES ($1, 'principal', $2, 'moderator', 'global', 'admin')",
     )
     .bind(Uuid::now_v7())
     .bind(MODERATOR)
@@ -668,8 +668,8 @@ async fn sensitive_staff_operations_need_a_recent_sign_in(pool: PgPool) {
 
     // A fresh sign-in is admitted for the same commands.
     let (status, created) = call("POST", format!("{staff}/grants"), "admin-subject", grant).await;
-    assert_eq!(status, StatusCode::CREATED, "{created}");
-    assert_eq!(grants().await, before + 1);
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{created}");
+    assert_eq!(grants().await, before);
     let (status, resumed) = call(
         "POST",
         format!("{staff}/automation/mode"),

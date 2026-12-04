@@ -21,8 +21,9 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Ki
 
 | Quyết định và nguồn | Loại | Trạng thái | Vị trí |
 | --- | --- | --- | --- |
-| [Admin tổng và moderator](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L172) · `ADM-01@r1` | Sản phẩm | PRODUCT_CONFIRMED | Hiệu lực |
-| [Preset Moderator toàn Vink trên Product](../../../docs/decisions/proposals/moderation/ADM-01.r2.toml) · `ADM-01@r2` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
+| [Admin tổng và moderator](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L172) · `ADM-01@r1` | Sản phẩm | PRODUCT_CONFIRMED | Lịch sử |
+| [Preset Moderator toàn Vink trên Product](../../../docs/decisions/proposals/moderation/ADM-01.r2.toml) · `ADM-01@r2` | Sản phẩm | PENDING | Lịch sử |
+| [Bổ nhiệm Moderator toàn Vink V1 và huy hiệu công khai](../../../docs/decisions/proposals/moderation/ADM-01.r3.toml) · `ADM-01@r3` | Sản phẩm | [PRODUCT_CONFIRMED](../../../docs/decisions/signoffs/moderation/ADM-01.r3.toml) | Hiệu lực · mới nhất |
 | [Nhận ca](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L173) · `ADM-02@r1` | Sản phẩm | PRODUCT_CONFIRMED | Hiệu lực · mới nhất |
 | [Can thiệp](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L174) · `ADM-03@r1` | Sản phẩm | PRODUCT_CONFIRMED | Hiệu lực |
 | [Can thiệp](../../../docs/decisions/proposals/moderation/ADM-03.r2.toml) · `ADM-03@r2` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
@@ -123,7 +124,7 @@ Hướng V1 theo [#747 Q06–Q07](https://github.com/loveoverflowcom/vink/issues
 
 ### MOD-09 · Quyền của trợ lý AI
 
-Trợ lý AI là actor dịch vụ có capability giới hạn, không phải admin hay moderator. **Admin tổng** quản lý quyền kiểm duyệt, xử lý phản đối cuối cùng và vận hành chế độ duyệt tự động; **moderator** quyết định trong phạm vi grant (MOD-11). Quyết định của người (admin hoặc moderator) trên phiên bản đang xét **thắng** callback AI đến muộn hoặc retry; quyết định của phiên bản cũ không áp cho nội dung mới; callback không hồi sinh nội dung đã xóa/bị chặn. Người duyệt không vượt privacy/audit: không quyết định trên bản chỉ lưu riêng, không đọc nội dung riêng tư theo chức vụ (MOD-15), không xóa tác phẩm và không công khai thay tác giả (PUB-08)
+Trợ lý AI là actor dịch vụ có capability giới hạn, không phải admin hay moderator. **Admin tổng** quản lý quyền kiểm duyệt, xử lý phản đối cuối cùng và vận hành chế độ duyệt tự động; **moderator** quyết định trên Works và Comments theo bổ nhiệm còn hiệu lực (MOD-11). Quyết định của người (admin hoặc moderator) trên phiên bản đang xét **thắng** callback AI đến muộn hoặc retry; quyết định của phiên bản cũ không áp cho nội dung mới; callback không hồi sinh nội dung đã xóa/bị chặn. Người duyệt không vượt privacy/audit: không quyết định trên bản chỉ lưu riêng, không đọc nội dung riêng tư theo chức vụ (MOD-15), không xóa tác phẩm và không công khai thay tác giả (PUB-08)
 
 - **Nghiệm thu** — AI reject tới sau moderator/admin approve cùng revision: không đổi. Duyệt bản không có ý định công khai: không công khai
 - **Đề xuất UX và dữ liệu** — Quyết định lưu actor, căn cứ quyền (admin hoặc grant), lý do bắt buộc, revision/decision version được xét
@@ -142,25 +143,25 @@ Chủ nội dung phản đối quyết định bất lợi đủ điều kiện 
 
 ### MOD-11 · Cấp và thu hồi quyền duyệt
 
-**Ủy quyền.** Admin cấp/thu hồi quyền duyệt tác phẩm và quyền duyệt bình luận **độc lập**, cho cá nhân hoặc nhóm do admin quản lý; mỗi grant áp toàn Vink hoặc một `WorkId`, có thể hết hạn. Grant bình luận hiện hành (`vink-app moderator grant`) được kế thừa trong phạm vi bình luận. V1 có một preset toàn Vink ghép Works + Comments trên grants/groups hiện có. Người giữ ghế Admin trên Product chỉ làm nhiệm vụ Moderator V1 khi có preset tường minh; grant độc lập cũ vẫn giữ scope đã được cấp. Product Session không cần xác thực bổ sung riêng cho Moderator. Quyền, tư cách tài khoản và thành viên nhóm được kiểm lại ở mỗi lần đọc và tại commit. Người duyệt tự né nội dung của mình và bình luận thuộc bài do mình viết
+ADM-01@r3 (04/12/2026). Mỗi bổ nhiệm Moderator áp dụng cho một thành viên trên toàn Vink, đồng thời cho Works và Comments. Nhiều thành viên có thể giữ vai trò cùng lúc. Có thể bổ nhiệm có hạn hoặc vô hạn, gia hạn và thu hồi. Ghế Admin riêng lẻ không mở quyền Product.
 
-- **Nghiệm thu** — Grant bình luận không duyệt được tác phẩm; grant cho bài W không duyệt được bài khác; grant hết hạn, bị thu hồi, rời nhóm hoặc tài khoản bị khóa: từ chối ở lần kiểm kế tiếp, kể cả khi Product Session còn hiệu lực; chỉ hiện huy hiệu theo vai trò hiện tại ở hồ sơ, nhận xét và phản hồi
-- **Đề xuất UX và dữ liệu** — Audit cấp/thu hồi ghi admin, grantee, capability, phạm vi, hạn, lý do
+- **Nghiệm thu** — Một GET session trả cả hai cờ khi bổ nhiệm còn hiệu lực và standing cho phép. Hết hạn hoặc thu hồi làm mất quyền và huy hiệu ở lần đọc kế tiếp. Grant một miền, theo tác phẩm, theo nhóm hoặc kế thừa, kể cả khi kết hợp, không thành bổ nhiệm. Lưu căn cứ cùng reviewer của mỗi quyết định để Staff tra cứu. Các projection công khai chỉ hiện huy hiệu của người viết.
+- **Đề xuất UX và dữ liệu** — Lưu ID bổ nhiệm ổn định, principal, thời hạn và sự kiện bổ nhiệm/gia hạn/thu hồi. Kiểm lại quyền và tự né khi xử lý ca.
 
 <a name="mod-12"></a>
 
 ### MOD-12 · Nhận và trả ca
 
-**Nhận ca.** Mỗi ca có tối đa một người nhận; người nhận trả ca, ghi chú nội bộ hoặc chuyển lên admin. Người nhận mất quyền thực tế → ca về hàng chờ, trừ khi họ còn một grant hợp lệ khác. Admin nhận lại ca với lý do. Mọi kết luận kiểm phiên bản ca và phiên bản quyết định: hai thao tác đồng thời chỉ một được áp dụng
+**Nhận ca.** Mỗi ca có tối đa một người nhận; người nhận trả ca, ghi chú nội bộ hoặc chuyển lên admin. Ca trở về hàng chờ khi căn cứ mà người nhận đã dùng hết hiệu lực. Admin nhận lại ca với lý do. Mọi kết luận kiểm phiên bản ca và phiên bản quyết định: hai thao tác đồng thời chỉ một được áp dụng
 
-- **Nghiệm thu** — Hai moderator tranh ca: người sau `stale_case`. Thu hồi grant/rời nhóm khi đang xử lý: kết luận bị từ chối và ca về hàng chờ. Lịch sử phân biệt đã ghi nhận / đã có người nhận / đã có kết luận
+- **Nghiệm thu** — Hai moderator tranh ca: người sau `stale_case`. Hết hạn hoặc thu hồi bổ nhiệm khi đang xử lý: kết luận bị từ chối và ca về hàng chờ. Lịch sử phân biệt đã ghi nhận / đã có người nhận / đã có kết luận
 - **Đề xuất UX và dữ liệu** — Ghi chú nội bộ tách khỏi lý do gửi người viết; không hiển thị tên người nhận cho người viết
 
 <a name="mod-13"></a>
 
 ### MOD-13 · Can thiệp theo thẩm quyền
 
-**Can thiệp.** Moderator duyệt, từ chối xuất bản hoặc ghi đè AI trong phạm vi grant, trên bản tác giả đã gửi duyệt. Moderator tác phẩm và admin thu hồi xuất bản bản đang công khai; URL cũ theo O-17@r2 và tác phẩm vẫn thuộc tác giả. Không lệnh kiểm duyệt nào xóa tác phẩm (PUB-08). Moderator bình luận ẩn và khôi phục **đúng bản đã duyệt**; gỡ của người viết và gỡ theo cơ chế cũ vẫn có hiệu lực; khôi phục dùng lại quy tắc hiển thị gốc và phản hồi hiện hành
+**Can thiệp.** Moderator duyệt, từ chối xuất bản hoặc ghi đè AI theo bổ nhiệm còn hiệu lực, trên bản tác giả đã gửi duyệt. Moderator và admin thu hồi xuất bản bản đang công khai; URL cũ theo O-17@r2 và tác phẩm vẫn thuộc tác giả. Không lệnh kiểm duyệt nào xóa tác phẩm (PUB-08). Moderator ẩn và khôi phục **đúng bản đã duyệt**; gỡ của người viết và gỡ theo cơ chế cũ vẫn có hiệu lực; khôi phục dùng lại quy tắc hiển thị gốc và phản hồi hiện hành
 
 - **Nghiệm thu** — Moderator hoặc admin xóa tác phẩm: không có lệnh (thay mã `not_admin` cũ). Thu hồi xuất bản qua ca trên bản không phải bản đang công khai: từ chối. Khôi phục sau khi bình luận đổi phiên bản hoặc người viết đã gỡ: từ chối
 - **Đề xuất UX và dữ liệu** — Lý do bắt buộc với từ chối xuất bản, thu hồi xuất bản, ẩn hoặc gỡ bình luận

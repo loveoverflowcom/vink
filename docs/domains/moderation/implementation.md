@@ -18,11 +18,15 @@ Bốn chiều trạng thái:
    thiết kế triển khai, không phải quyết định `Accepted`.
 3. **Implementation level:** `persistence-api` + `worker-provider` (chỉ evaluator kịch bản; từ
    #536 chạy mặc định ở mọi profile, production chỉ có `approve`) + `web` + governance cho bình luận: reader thay thế, hàng ca tác phẩm, phản đối,
-   dừng/bật tự động, và nối quyền kiểm duyệt bình luận (`admin` seat, grant cá nhân/nhóm
-   `comments` toàn Vink hoặc theo `WorkId`, kế thừa `discussion_moderator_grants`, hàng chờ theo
-   phạm vi + tự né và provenance quyết định). Chưa có AI provider thật, ca bình
+   dừng/bật tự động và kiểm quyền tại commit. ADM-01@r3 dùng bổ nhiệm cho một principal trên cả Works và Comments. Chưa có AI provider thật, ca bình
    luận, UI kiểm duyệt bình luận hay UI quản lý grant/nhóm.
 4. **Verification evidence:** xem mục 7.
+
+Lệnh nội bộ `vink-app moderator appoint|renew <principal> <RFC3339|never> <note>` và
+`revoke <principal>` dùng owner `persistence::moderation::appointments`. Lệnh cấp Comments cũ
+đã nghỉ. #796 sở hữu ánh xạ Staff HTTP và reauthentication. Owner Staff sẽ rà bỏ các trường scope
+cũ khỏi DTO quản trị khi kiểm xong các caller đọc lịch sử. Trước khi xóa `GrantScope::Work` và nhánh SQL phân trang theo danh sách WorkId, owner App/Moderation phải thay oracle kế hoạch truy vấn và đối chiếu decoder Staff. Resolver V1 luôn trả toàn Vink cho bổ nhiệm hợp lệ. Nhóm và các FK giải thích quyết định
+cũ được giữ. Ở Product, hồ sơ, nhận xét, phản hồi chỉ trả huy hiệu của người viết.
 
 ## 1. Lưu trữ (`20261117000000_work_moderation_runtime.sql`)
 
@@ -33,7 +37,8 @@ Bốn chiều trạng thái:
 | `work_revision_decision_history` | Mỗi `decision_version` một dòng chỉ thêm: trạng thái, provenance, người quyết, grant, lý do, `evaluation_id`, `case_id` hoặc `appeal_id`. |
 | `work_evaluation_jobs` | Thêm `leased`, `withdrawn`, `rerouted`, `quarantined`, `claim_generation`, `claimed_by`, lease, `available_at`, `attempts` / `max_attempts` (3), `scenario`, `last_error`. |
 | `moderation_admin_seats` / `_audit` | Ghế admin do CLI cấp. Chỉ thay đổi thật mới ghi audit. |
-| `moderation_groups`, `moderation_group_members`, `moderation_grants` | Grant `works`/`comments` cho người hoặc nhóm, toàn Vink hoặc một `WorkId`, có thể có hạn. Grant bình luận cũ trong `discussion_moderator_grants` được đọc như grant kế thừa. |
+| `moderation_groups`, `moderation_group_members`, `moderation_grants` | Bổ nhiệm có `capability=moderator` và FK principal, tối đa một dòng chưa thu hồi mỗi người. ID cấp cũ vẫn được truy từ lịch sử. |
+| `moderator_appointment_events` | Sự kiện bổ nhiệm, gia hạn, thu hồi và thời hạn. Work/Comment decisions giữ actor và FK của căn cứ đã dùng. |
 | `moderation_directory_audit` | Cấp, thu hồi, tạo nhóm, thêm/bớt thành viên. |
 | `comment_moderation_decisions` (`20261119000000`) | Audit chỉ thêm. `CHECK` và hai FK buộc đúng dạng `legacy_grant`, `governance_grant` hoặc `admin`. Trigger khi ghi kiểm tra actor, ghế hoặc grant, capability, phạm vi và hiệu lực tại `decided_at`. Dòng legacy giữ nguyên ID grant và lịch sử. |
 | `moderation_cases`, `moderation_case_notes` | Tối đa một ca mở mỗi revision. Ca gắn digest và `decision_version`. Ghi chú nội bộ chỉ được lưu khi CAS version thành công. |
@@ -59,9 +64,9 @@ Mọi đường ghi cùng chiều với lệnh tác giả #158, discussion và e
 
 | Đường ghi | Thứ tự khóa liên quan tới duyệt bình luận |
 | --- | --- |
-| Quyết định bình luận | `FOR SHARE` trên ghế admin → grant legacy → nhóm → thành viên → grant governance, theo ID khi có nhiều dòng → `comments FOR UPDATE` trong phạm vi → `principals FOR UPDATE` → đọc standing bằng statement riêng → lấy `clock_timestamp()` → quyết định và audit trong một commit. |
+| Quyết định bình luận | `FOR SHARE` trên ghế Staff hoặc dòng bổ nhiệm Product → `comments FOR UPDATE` trong phạm vi → `principals FOR UPDATE` → đọc standing bằng statement riêng → lấy `clock_timestamp()` → quyết định và audit trong một commit. |
 | Thu hồi grant governance | Grant `FOR NO KEY UPDATE` → standing của admin → cập nhật grant, audit và kiểm lại ca. `FOR NO KEY UPDATE` chặn quyết định bình luận, đồng thời cho phép FK của ca lấy `FOR KEY SHARE`. |
-| Thu hồi grant legacy | `UPDATE` grant đang hiệu lực. |
+| Gia hạn hoặc thu hồi bổ nhiệm | Khóa dòng bổ nhiệm và ghi sự kiện trong cùng giao dịch. Thu hồi kiểm lại ca đang nhận. |
 | Xóa thành viên nhóm | Nhóm `FOR NO KEY UPDATE` → standing của admin → xóa thành viên, audit và kiểm lại ca. |
 | Bỏ ghế admin | `DELETE` ghế → audit (FK lấy `FOR KEY SHARE` trên principal) → kiểm lại ca. Kết luận phản đối tác phẩm lấy khóa ghế trước standing để giữ cùng chiều. |
 | Đình chỉ principal | Ghi suspension lấy `FOR KEY SHARE` trên principal qua FK, xung đột với standing `FOR UPDATE`. |
@@ -70,9 +75,8 @@ Mọi đường ghi cùng chiều với lệnh tác giả #158, discussion và e
 
 Nếu thay đổi quyền hoặc đình chỉ commit trước khi lấy được khóa tương ứng, lần duyệt thấy trạng thái
 mới. Khi quyết định đã giữ khóa, thay đổi cạnh tranh chờ giao dịch kết thúc. Quyết định chỉ xét các
-ghế, grant và thành viên đã khóa. Quyền mới xuất hiện trong lúc chờ có hiệu lực khi được khóa ở lần
-kiểm kế tiếp. Grant hết hạn khi chờ bị loại tại mốc `decided_at`. Core có thể chọn grant hợp lệ khác
-trong cùng giao dịch, và audit ghi căn cứ đã chọn.
+ghế hoặc bổ nhiệm đã khóa. Quyền mới xuất hiện trong lúc chờ có hiệu lực khi được khóa ở lần
+kiểm kế tiếp. Grant hết hạn khi chờ bị loại tại mốc `decided_at`. Quyết định lưu chính xác căn cứ đã khóa.
 
 Down script lấy `ACCESS EXCLUSIVE` trên bảng audit và cho phép backout khi chỉ có provenance
 legacy. Sau quyết định bằng ghế admin hoặc grant governance, script từ chối để giữ lịch sử. Khi đó
@@ -153,9 +157,9 @@ Kiểm duyệt không có lệnh xóa tác phẩm (PUB-08, 30/11/2026). Không t
 
 | Method | Path | Quyền |
 | --- | --- | --- |
-| `GET` | `/api/v1/moderation/works/queue` | Product có grant `works`; Staff có ghế Admin. Chỉ liệt kê ca mà người gọi có quyền và không phải tự né. |
-| `GET` | `/api/v1/moderation/comments` | Staff có ghế Admin. Product có grant cá nhân/nhóm `comments` (global hoặc `WorkId`) hoặc grant kế thừa. Lọc sẵn phạm vi tác phẩm và tự né trước `pending_total` và phân trang (`can_decide` luôn `true` trên từng mục trả về). |
-| `POST` | `/api/v1/moderation/comments/{id}/decisions` | Kiểm lại standing, phạm vi, hạn và tự né (`403 moderator_recused`) sau khóa. Với grant theo tác phẩm, ID ngoài phạm vi và ID vắng mặt cùng trả `403 not_moderator`. Audit ghi provenance đã dùng. |
+| `GET` | `/api/v1/moderation/works/queue` | Product có bổ nhiệm còn hiệu lực; Staff có ghế Admin. Chỉ liệt kê ca mà người gọi có quyền và không phải tự né. |
+| `GET` | `/api/v1/moderation/comments` | Staff có ghế Admin. Product cần bổ nhiệm Moderator còn hiệu lực. Lọc sẵn phạm vi tác phẩm và tự né trước `pending_total` và phân trang (`can_decide` luôn `true` trên từng mục trả về). |
+| `POST` | `/api/v1/moderation/comments/{id}/decisions` | Kiểm lại standing, phạm vi, hạn và tự né (`403 moderator_recused`) sau khóa. Audit ghi provenance đã dùng. |
 | `GET` | `/api/v1/moderation/works/cases/{id}` | Như trên. Trả snapshot đã gửi (`document`, `content_digest`), lịch sử ghi chú. Ca trên tác phẩm của chính mình trả `403 recused`. Hiện vẫn trả snapshot cho ca đã kết luận hoặc đã đóng khi tác phẩm còn audience công khai; lệch MOD-15 từ 30/11/2026, PR2 của #690 sửa. |
 | `POST` | `.../cases/{id}/claim`, `release`, `note`, `escalate`, `takeover` | Theo core `ReviewCase`, fence `expected_version`. |
 | `POST` | `.../cases/{id}/conclude` | `approved`/`rejected` (bác cần lý do), fence ca + `DecisionVersion`. |
@@ -163,14 +167,11 @@ Kiểm duyệt không có lệnh xóa tác phẩm (PUB-08, 30/11/2026). Không t
 | `POST` | `/api/v1/staff/moderation/groups`, `.../groups/{id}/members`; `DELETE .../members/{principal}` | Admin. |
 | `GET` | `/api/v1/staff/moderation/automation`; `POST .../automation/mode` | Admin; lý do bắt buộc khi dừng. |
 
-Mỗi lệnh là một giao dịch có fence standing và audit. Người nhận ca mất mọi căn cứ quyền thì ca
-trở về hàng chờ:
-
-- thu hồi grant, bỏ ghế admin hoặc bớt thành viên nhóm: chuyển ngay trong commit đó;
-- grant hết hạn hoặc bị đình chỉ: chuyển khi lệnh tiếp theo của họ bị từ chối, và lệnh đó vẫn trả
-  `403`.
-
-Còn căn cứ khác thì người nhận giữ ca, và kết luận ghi căn cứ đang dùng.
+Mỗi lệnh kiểm standing và ghi audit trong cùng giao dịch. Ca đã nhận gắn với đúng ID bổ nhiệm
+hoặc ghế Admin ban đầu. Thu hồi bổ nhiệm hay bỏ ghế trả ca mất căn cứ về hàng chờ trong giao
+dịch đó. Với hết hạn hoặc đình chỉ, lệnh tiếp theo kiểm lại căn cứ. Người giữ mất quyền nhận
+`403`. Moderator đủ quyền có thể yêu cầu nhận lại ca với phiên bản mới sau khi ca về hàng chờ.
+Ghi chú và lịch sử quyết định đã duyệt vẫn giữ người thực hiện và căn cứ gốc.
 
 Các thao tác dùng ghế Admin đi qua `/api/v1/staff`. Hai cửa Works/Comments dùng chung writer,
 với nguồn quyền của bề mặt tương ứng. Takeover, phản đối của nhân sự, grant, nhóm, automation

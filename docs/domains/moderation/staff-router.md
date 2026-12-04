@@ -6,12 +6,11 @@ Axum lắp Product tại `/api/v1` và Staff tại `/api/v1/staff` trong
 composition. Origin và cookie Staff theo [hợp đồng #744](../accounts/staff-session.md).
 Q02–Q05 và Q14 đã được chốt trong [#747](https://github.com/loveoverflowcom/vink/issues/747). Xem
 [đặc tả V1](community-moderation-v1.md) cho preset Product, phạm vi Staff và gate còn cần kiểm.
-Product giữ capability cộng đồng đã có. Xem [current và proposal chờ ký](../../decisions/README.md#kiểm-duyệt-cộng-đồng-và-vink-admin).
+Product V1 xét bổ nhiệm Moderator toàn Vink theo ADM-01@r3. Xem [current và proposal chờ ký](../../decisions/README.md#kiểm-duyệt-cộng-đồng-và-vink-admin).
 
 ## Cửa vào và lỗi
 
-- **Product** dùng phiên Product hoặc Guest tùy route. Đối với review cộng đồng, chỉ grant cá
-  nhân, nhóm hoặc grant Comments kế thừa mới cấp quyền theo đúng capability/target. Ghi từ
+- **Product** dùng phiên Product hoặc Guest tùy route. Đối với review cộng đồng, chỉ bổ nhiệm Moderator toàn Vink còn hiệu lực cấp quyền, với standing và tự né theo target. Ghi từ
   browser đòi Origin Product. Ghế Admin cấp quyền qua Staff.
 - **Staff** dùng cookie Staff và ghế Admin đang hiệu lực. Mỗi method yêu cầu `StaffAdmin`,
   trực tiếp hoặc qua extractor review Staff. GET/HEAD chấp nhận request không gửi Origin,
@@ -27,7 +26,7 @@ Product giữ capability cộng đồng đã có. Xem [current và proposal ch�
   tại commit. [Staff Session](../accounts/staff-session.md#3-hợp-đồng).
 - **Quyền hiện hành** được đọc lại trong snapshot đọc hoặc dưới khóa PostgreSQL khi ghi.
   Các lệnh Staff đồng bộ việc gỡ ghế bằng khóa chia sẻ trên ghế và kiểm standing trước khi
-  commit. Lệnh của Moderator khóa grant/thành viên, kiểm hạn và tự né ở đúng tác phẩm hoặc
+  commit. Lệnh của Moderator khóa bổ nhiệm, kiểm hạn và tự né ở đúng tác phẩm hoặc
   nhận xét. Quyền Product của cùng principal không dùng được ca họ đã giữ bằng ghế Admin.
   Grant vẫn có thể tồn tại song song với ghế. Thu hồi phiên ở Identity có hiệu lực tại lần
   xác minh sau, gồm phép xác minh lại trước commit của metadata bộ sưu tập.
@@ -43,9 +42,9 @@ Tất cả phản hồi trong bảng dùng `no-store`. Lỗi xác thực/capabil
 
 | Method | Path | Bề mặt và caller | Đích, kết quả và biên kiểm lại |
 | --- | --- | --- | --- |
-| GET | `/moderation/works/queue` | Product Works grant, Staff Admin. E2E publication/review/collections | Hàng chờ đúng phạm vi và tự né, `200` array, Link trỏ cùng bề mặt. |
+| GET | `/moderation/works/queue` | Product Moderator V1, Staff Admin. E2E publication/review/collections | Hàng chờ toàn Vink sau khi lọc tự né, `200` array, Link trỏ cùng bề mặt. |
 | GET | `/moderation/works/queue/page` | Hai cửa như queue. API trực tiếp | `200` page + cursor + authority key, `422` query/cursor. Snapshot cùng quyền và mục. |
-| GET | `/moderation/works/cases/{case_id}` | Hai cửa như queue. E2E publication/review | `200` snapshot đã gửi, notes, `403` sai phạm vi/tự né, `404` target không còn đọc được. |
+| GET | `/moderation/works/cases/{case_id}` | Hai cửa như queue. E2E publication/review | `200` snapshot đã gửi, ghi chú theo bề mặt, `403` thiếu quyền/tự né, `404` target không còn đọc được. |
 | POST | `/moderation/works/{work_id}/revisions/{revision_id}/cases` | Hai cửa như queue. E2E review/evaluator-message | Khóa work, kiểm revision đã gửi, `201`, `404`, `409 case_already_open`. |
 | POST | `/moderation/works/cases/{case_id}/claim` | Hai cửa như queue. E2E publication/review/collections/evaluator-message | Khóa work/quyền/ca, kiểm target và expected version. `200`, `403`, `404`, `409`. |
 | POST | `/moderation/works/cases/{case_id}/release` | Hai cửa như queue. API trực tiếp | Cùng khóa, kiểm target và người giữ, `200`, `403`, `404`, `409`. |
@@ -53,10 +52,10 @@ Tất cả phản hồi trong bảng dùng `no-store`. Lỗi xác thực/capabil
 | POST | `/moderation/works/cases/{case_id}/escalate` | Hai cửa như queue. API trực tiếp | Cùng khóa, đúng người giữ và target, `200`, `403`, `404`, `409`. |
 | POST | `/moderation/works/cases/{case_id}/takeover` | Staff Admin | Cùng khóa và tự né, bắt buộc lý do, `200`, `403`, `404`, `409`, `422`. |
 | POST | `/moderation/works/cases/{case_id}/conclude` | Hai cửa như queue. E2E publication/review/collections/evaluator-message | Quyết định đúng ca, revision/hash và version, history, pointer, job và thông báo trong giao dịch. `200`, `403`, `404`, `409`, `422`. |
-| GET | `/moderation/comments` | Product Comments grant, Staff Admin. E2E endorsement/review | Hàng chờ pending, lọc phạm vi và tự né trước count/phân trang. `200`, `403`, `422`. |
+| GET | `/moderation/comments` | Product Moderator V1, Staff Admin. E2E endorsement/review | Hàng chờ pending, lọc tự né trước count/phân trang. `200`, `403`, `422`. |
 | POST | `/moderation/comments/{comment_id}/decisions` | Hai cửa như queue nhận xét. E2E endorsement/review | Khóa quyền/nhận xét/standing. `200`, `403`, `404` (quyền global), `409`, `422`. Audit ghế hoặc ID grant. |
 | GET | `/moderation/grants` | Staff Admin. API trực tiếp | `200` directory, ghế và dữ liệu đọc cùng snapshot. |
-| POST | `/moderation/grants` | Staff Admin. E2E publication/review | `201` grant Works/Comments cho principal/nhóm, scope global/work, `409`, `422`. |
+| POST | `/moderation/grants` | Staff Admin. API tương thích | Payload Works/Comments cũ trả `422` sau khi kiểm ghế và xác thực lại. Cấp bổ nhiệm qua lệnh nội bộ của App. |
 | POST | `/moderation/grants/{grant_id}/revoke` | Staff Admin | `204`, `404`, `409`. Khóa grant, ghế và revalidate claim trong giao dịch. |
 | POST | `/moderation/groups` | Staff Admin | `201`, `422`. Ghi nhóm và audit cùng giao dịch. |
 | POST | `/moderation/groups/{group_id}/members` | Staff Admin | `204`, `404`, `409`, `422`. Khóa nhóm và ghế, ghi thành viên và audit. |
@@ -82,7 +81,7 @@ các validator, status và cache policy của Reader, không mount Staff qua cá
 ## Vận hành và #734/#739
 
 - `vink-app admin add|remove|list` quản lý ghế qua operator PostgreSQL đã cấp quyền.
-  `vink-app moderator grant|revoke|list` quản lý grant Comments kế thừa. CLI không dùng cookie HTTP.
+  `vink-app moderator appoint|renew|revoke|list` quản lý bổ nhiệm toàn Vink. CLI không dùng cookie HTTP.
 - `vink-app tag …` sở hữu catalog và override Taxonomy theo revision. Playground có trang
   `/taxonomy-playground/` (CSS, pkg, fonts) và `GET /api/v1/internal/taxonomy`,
   `GET|POST /api/v1/internal/taxonomy/{revision}`, `POST /api/v1/internal/taxonomy/{revision}/override`
@@ -107,4 +106,4 @@ các validator, status và cache policy của Reader, không mount Staff qua cá
    #745 không có migration.
 4. #746 tiếp nhận contract, inventory, và ca browser Staff hai tab/hai origin, namespace và
    late response. Lát Moderator thực hiện Q02–Q05 trên Product và kiểm từng capability, target,
-   preset và grant cũ. Mở Staff production sau khi kiểm chứng Q14 và diễn tập edge riêng.
+   bổ nhiệm và các negative control cho grant cũ. Mở Staff production sau khi kiểm chứng Q14 và diễn tập edge riêng.

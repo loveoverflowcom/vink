@@ -45,10 +45,11 @@ use sqlx::postgres::PgPool;
 use vink_store_postgres::PoolSettings;
 
 pub use discovery::{DISCOVERY_SEARCH_SQL, FilterSlot, filter_slots};
-pub use discussion::{
-    GrantOutcome, ModeratorRecord, active_moderators, grant_moderator, revoke_moderator,
-};
 pub use drafts::{DRAFT_RECENT_SQL, DRAFT_TITLE_SQL};
+pub use moderation::appointments::{
+    GrantOutcome, ModeratorRecord, active_moderators, appoint_moderator, renew_moderator,
+    revoke_moderator,
+};
 pub use postgres::PgStore;
 pub use principal::{
     SuspensionOutcome, SuspensionRecord, active_suspensions, reinstate_principal, suspend_principal,

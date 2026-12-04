@@ -68,6 +68,7 @@ impl AuthorRef {
 #[serde(tag = "state", rename_all = "snake_case")]
 pub enum Resolution {
     Current {
+        is_moderator: bool,
         author: AuthorRef,
         #[serde(skip_serializing_if = "Option::is_none")]
         bio: Option<String>,

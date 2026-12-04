@@ -224,7 +224,10 @@ async fn work_queue_page(
                 origin: c.origin,
                 version: c.version,
                 state: c.state,
-                claimed_by: c.claimed_by.map(|p| p.to_string()),
+                claimed_by: c
+                    .claimed_by
+                    .filter(|p| matches!(actor, ReviewActor::Admin(_)) || *p == actor.principal())
+                    .map(|p| p.to_string()),
                 created_at: c.created_at,
             })
             .collect(),
@@ -254,10 +257,14 @@ async fn get_work_moderation_case<const STAFF: bool>(
         origin: detail.origin,
         version: detail.version,
         state: detail.state,
-        claimed_by: detail.claimed_by.map(|p| p.to_string()),
+        claimed_by: detail
+            .claimed_by
+            .filter(|p| STAFF || *p == actor.principal())
+            .map(|p| p.to_string()),
         notes: detail
             .notes
             .into_iter()
+            .filter(|n| STAFF || n.author_id == actor.principal())
             .map(|n| NoteRecordDto {
                 id: n.id.to_string(),
                 author_id: n.author_id.to_string(),

@@ -56,6 +56,7 @@ const RECOVERY_FENCE_MIGRATION: i64 = 20261216000000;
 const TAXONOMY_V2_MIGRATION: i64 = 20261217000000;
 const WORK_APPEAL_AUTHOR_REASON_MIGRATION: i64 = 20261218000000;
 const TAXONOMY_SHADOW_MIGRATION: i64 = 20261219000000;
+const PRODUCT_MODERATION_MIGRATION: i64 = 20261221000000;
 const PROFILE_AVATAR_MIGRATION: i64 = 20261220000000;
 const COMMENT_FORMAT_MIGRATION: i64 = 20261206000000;
 const ORIGIN: &str = "http://127.0.0.1:3000";
@@ -1162,4 +1163,21 @@ async fn no_publications_is_an_empty_collection_and_not_an_outage(pool: PgPool) 
     )
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+/// Appoint through the operator owner; historical-grant controls seed the old rows explicitly.
+async fn appoint(pool: &PgPool, actor: Uuid) -> Uuid {
+    use vink_app::domain::discussion::moderation::GrantNote;
+    use vink_app::persistence::{GrantOutcome, appoint_moderator};
+    let result = appoint_moderator(
+        pool,
+        PrincipalId::from_uuid(actor),
+        &GrantNote::parse("Moderator fixture").unwrap(),
+        None,
+    )
+    .await
+    .unwrap();
+    match result {
+        GrantOutcome::Granted(id) | GrantOutcome::Existing(id) => id,
+    }
 }

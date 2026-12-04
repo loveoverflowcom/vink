@@ -220,6 +220,7 @@ mod tests {
 
     fn account(id: &str) -> CurrentAccount {
         CurrentAccount {
+            moderation: None,
             notification_scope: None,
             avatar: None,
             principal_id: id.into(),

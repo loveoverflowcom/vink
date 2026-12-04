@@ -68,7 +68,7 @@ design_proposal = "Chữ trạng thái không nêu thời hạn. Có đếm số
 id = "MOD-09"
 title = "Quyền của trợ lý AI"
 source_note = "Mệnh đề không đọc nội dung riêng tư và không xóa tác phẩm thêm ngày 30/11/2026 ([#690](https://github.com/loveoverflowcom/vink/issues/690))"
-statement = "Trợ lý AI là actor dịch vụ có capability giới hạn, không phải admin hay moderator. **Admin tổng** quản lý quyền kiểm duyệt, xử lý phản đối cuối cùng và vận hành chế độ duyệt tự động; **moderator** quyết định trong phạm vi grant (MOD-11). Quyết định của người (admin hoặc moderator) trên phiên bản đang xét **thắng** callback AI đến muộn hoặc retry; quyết định của phiên bản cũ không áp cho nội dung mới; callback không hồi sinh nội dung đã xóa/bị chặn. Người duyệt không vượt privacy/audit: không quyết định trên bản chỉ lưu riêng, không đọc nội dung riêng tư theo chức vụ (MOD-15), không xóa tác phẩm và không công khai thay tác giả (PUB-08)"
+statement = "Trợ lý AI là actor dịch vụ có capability giới hạn, không phải admin hay moderator. **Admin tổng** quản lý quyền kiểm duyệt, xử lý phản đối cuối cùng và vận hành chế độ duyệt tự động; **moderator** quyết định trên Works và Comments theo bổ nhiệm còn hiệu lực (MOD-11). Quyết định của người (admin hoặc moderator) trên phiên bản đang xét **thắng** callback AI đến muộn hoặc retry; quyết định của phiên bản cũ không áp cho nội dung mới; callback không hồi sinh nội dung đã xóa/bị chặn. Người duyệt không vượt privacy/audit: không quyết định trên bản chỉ lưu riêng, không đọc nội dung riêng tư theo chức vụ (MOD-15), không xóa tác phẩm và không công khai thay tác giả (PUB-08)"
 acceptance = "AI reject tới sau moderator/admin approve cùng revision: không đổi. Duyệt bản không có ý định công khai: không công khai"
 design_proposal = "Quyết định lưu actor, căn cứ quyền (admin hoặc grant), lý do bắt buộc, revision/decision version được xét"
 
@@ -82,15 +82,15 @@ design_proposal = "Nút “Xem xét lại” mở ô lý do tùy chọn với �
 [[section.requirement]]
 id = "MOD-11"
 title = "Cấp và thu hồi quyền duyệt"
-statement = "**Ủy quyền.** Admin cấp/thu hồi quyền duyệt tác phẩm và quyền duyệt bình luận **độc lập**, cho cá nhân hoặc nhóm do admin quản lý; mỗi grant áp toàn Vink hoặc một `WorkId`, có thể hết hạn. Grant bình luận hiện hành (`vink-app moderator grant`) được kế thừa trong phạm vi bình luận. V1 có một preset toàn Vink ghép Works + Comments trên grants/groups hiện có. Người giữ ghế Admin trên Product chỉ làm nhiệm vụ Moderator V1 khi có preset tường minh; grant độc lập cũ vẫn giữ scope đã được cấp. Product Session không cần xác thực bổ sung riêng cho Moderator. Quyền, tư cách tài khoản và thành viên nhóm được kiểm lại ở mỗi lần đọc và tại commit. Người duyệt tự né nội dung của mình và bình luận thuộc bài do mình viết"
-acceptance = "Grant bình luận không duyệt được tác phẩm; grant cho bài W không duyệt được bài khác; grant hết hạn, bị thu hồi, rời nhóm hoặc tài khoản bị khóa: từ chối ở lần kiểm kế tiếp, kể cả khi Product Session còn hiệu lực; chỉ hiện huy hiệu theo vai trò hiện tại ở hồ sơ, nhận xét và phản hồi"
-design_proposal = "Audit cấp/thu hồi ghi admin, grantee, capability, phạm vi, hạn, lý do"
+statement = "ADM-01@r3 (04/12/2026). Mỗi bổ nhiệm Moderator áp dụng cho một thành viên trên toàn Vink, đồng thời cho Works và Comments. Nhiều thành viên có thể giữ vai trò cùng lúc. Có thể bổ nhiệm có hạn hoặc vô hạn, gia hạn và thu hồi. Ghế Admin riêng lẻ không mở quyền Product."
+acceptance = "Một GET session trả cả hai cờ khi bổ nhiệm còn hiệu lực và standing cho phép. Hết hạn hoặc thu hồi làm mất quyền và huy hiệu ở lần đọc kế tiếp. Grant một miền, theo tác phẩm, theo nhóm hoặc kế thừa, kể cả khi kết hợp, không thành bổ nhiệm. Lưu căn cứ cùng reviewer của mỗi quyết định để Staff tra cứu. Các projection công khai chỉ hiện huy hiệu của người viết."
+design_proposal = "Lưu ID bổ nhiệm ổn định, principal, thời hạn và sự kiện bổ nhiệm/gia hạn/thu hồi. Kiểm lại quyền và tự né khi xử lý ca."
 
 [[section.requirement]]
 id = "MOD-12"
 title = "Nhận và trả ca"
-statement = "**Nhận ca.** Mỗi ca có tối đa một người nhận; người nhận trả ca, ghi chú nội bộ hoặc chuyển lên admin. Người nhận mất quyền thực tế → ca về hàng chờ, trừ khi họ còn một grant hợp lệ khác. Admin nhận lại ca với lý do. Mọi kết luận kiểm phiên bản ca và phiên bản quyết định: hai thao tác đồng thời chỉ một được áp dụng"
-acceptance = "Hai moderator tranh ca: người sau `stale_case`. Thu hồi grant/rời nhóm khi đang xử lý: kết luận bị từ chối và ca về hàng chờ. Lịch sử phân biệt đã ghi nhận / đã có người nhận / đã có kết luận"
+statement = "**Nhận ca.** Mỗi ca có tối đa một người nhận; người nhận trả ca, ghi chú nội bộ hoặc chuyển lên admin. Ca trở về hàng chờ khi căn cứ mà người nhận đã dùng hết hiệu lực. Admin nhận lại ca với lý do. Mọi kết luận kiểm phiên bản ca và phiên bản quyết định: hai thao tác đồng thời chỉ một được áp dụng"
+acceptance = "Hai moderator tranh ca: người sau `stale_case`. Hết hạn hoặc thu hồi bổ nhiệm khi đang xử lý: kết luận bị từ chối và ca về hàng chờ. Lịch sử phân biệt đã ghi nhận / đã có người nhận / đã có kết luận"
 design_proposal = "Ghi chú nội bộ tách khỏi lý do gửi người viết; không hiển thị tên người nhận cho người viết"
 
 [[section.requirement]]
@@ -98,7 +98,7 @@ id = "MOD-13"
 brief_status = "product_confirmed"
 title = "Can thiệp theo thẩm quyền"
 source_note = "ADM-03@r1. Luật “chỉ admin gỡ cả bài (kết thúc quyền đọc qua URL cũ)” bị bỏ ngày 30/11/2026 ([#690](https://github.com/loveoverflowcom/vink/issues/690)); delta ở ADM-03@r2 `PENDING`"
-statement = "**Can thiệp.** Moderator duyệt, từ chối xuất bản hoặc ghi đè AI trong phạm vi grant, trên bản tác giả đã gửi duyệt. Moderator tác phẩm và admin thu hồi xuất bản bản đang công khai; URL cũ theo O-17@r2 và tác phẩm vẫn thuộc tác giả. Không lệnh kiểm duyệt nào xóa tác phẩm (PUB-08). Moderator bình luận ẩn và khôi phục **đúng bản đã duyệt**; gỡ của người viết và gỡ theo cơ chế cũ vẫn có hiệu lực; khôi phục dùng lại quy tắc hiển thị gốc và phản hồi hiện hành"
+statement = "**Can thiệp.** Moderator duyệt, từ chối xuất bản hoặc ghi đè AI theo bổ nhiệm còn hiệu lực, trên bản tác giả đã gửi duyệt. Moderator và admin thu hồi xuất bản bản đang công khai; URL cũ theo O-17@r2 và tác phẩm vẫn thuộc tác giả. Không lệnh kiểm duyệt nào xóa tác phẩm (PUB-08). Moderator ẩn và khôi phục **đúng bản đã duyệt**; gỡ của người viết và gỡ theo cơ chế cũ vẫn có hiệu lực; khôi phục dùng lại quy tắc hiển thị gốc và phản hồi hiện hành"
 acceptance = "Moderator hoặc admin xóa tác phẩm: không có lệnh (thay mã `not_admin` cũ). Thu hồi xuất bản qua ca trên bản không phải bản đang công khai: từ chối. Khôi phục sau khi bình luận đổi phiên bản hoặc người viết đã gỡ: từ chối"
 design_proposal = "Lý do bắt buộc với từ chối xuất bản, thu hồi xuất bản, ẩn hoặc gỡ bình luận"
 

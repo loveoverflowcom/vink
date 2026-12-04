@@ -423,7 +423,7 @@ export async function markdownReader(page, { args, staff, check, textContrast })
       grantee_kind: 'principal', grantee_id: '77777777-7777-4777-8777-777777777777',
       capability: 'works', scope_kind: 'work', scope_work_id: work, expires_at: null,
     });
-    check(grant.status === 201, 'the admin grants the independent reviewer authority on the Markdown work');
+    check(grant.status === 422, 'a per-work appointment is refused for the Markdown work');
     const reviewPath = `/api/v1/moderation/works/${work}/revisions/${r1.data.revision_id}/cases`;
     const intervention = await post(reviewer, reviewPath);
     check(intervention.status === 201, 'the reviewer opens a case on the public Markdown revision');

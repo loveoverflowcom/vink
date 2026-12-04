@@ -14,8 +14,8 @@ use super::{
 use crate::application::discovery::summaries;
 use crate::application::handle::{AuthorRef, Resolution};
 use crate::application::profile::{
-    AvatarChoice, AvatarPicker, AvatarReceipt, AvatarRef, OwnProfile, ProfileError, ProfileWork,
-    ProfileWorks, SaveAvatar, SaveProfile,
+    AccountIdentity, AvatarChoice, AvatarPicker, AvatarReceipt, AvatarRef, ModeratorCapabilities,
+    OwnProfile, ProfileError, ProfileWork, ProfileWorks, SaveAvatar, SaveProfile,
 };
 use crate::domain::discovery::{DiscoveryCursor, PagePosition, PageSize, SearchScope, cut_page};
 use crate::domain::handle;
@@ -25,6 +25,7 @@ use crate::domain::profile::{Bio, ProfilePolicies, Visibility};
 
 #[derive(sqlx::FromRow)]
 struct OwnRow {
+    is_moderator: bool,
     pen_name: String,
     handle: String,
     handle_setup_complete: bool,
@@ -38,7 +39,7 @@ struct OwnRow {
 
 async fn own(conn: &mut PgConnection, principal: Uuid) -> Result<OwnProfile, ProfileError> {
     let row: OwnRow = sqlx::query_as(
-        "SELECT p.display_name AS pen_name, s.current_handle AS handle,
+        "SELECT public_moderator_badge(p.id) AS is_moderator, p.display_name AS pen_name, s.current_handle AS handle,
                 s.setup_complete AS handle_setup_complete, s.remaining_changes AS remaining_handle_changes,
                 s.profile_version, s.bio, s.policies, s.avatar_id, s.avatar_notice_acknowledged
            FROM author_profiles s JOIN principals p ON p.id = s.principal_id
@@ -50,6 +51,7 @@ async fn own(conn: &mut PgConnection, principal: Uuid) -> Result<OwnProfile, Pro
     .map_err(classify)?
     .ok_or(ProfileError::Missing)?;
     Ok(OwnProfile {
+        is_moderator: row.is_moderator,
         principal_id: principal,
         pen_name: row.pen_name,
         handle: row.handle,
@@ -204,9 +206,9 @@ impl PgStore {
     pub(crate) async fn account_identity(
         &self,
         owner: PrincipalId,
-    ) -> Result<(String, Option<AvatarRef>), crate::application::ports::StoreError> {
-        let (name, avatar_id): (String, Option<String>) = sqlx::query_as(
-            "SELECT p.display_name, a.avatar_id
+    ) -> Result<AccountIdentity, crate::application::ports::StoreError> {
+        let (name, avatar_id, moderator): (String, Option<String>, bool) = sqlx::query_as(
+            "SELECT p.display_name, a.avatar_id, public_moderator_badge(p.id)
                FROM principals p JOIN public_author_attribution a ON a.id = p.id
               WHERE p.id = $1",
         )
@@ -215,7 +217,14 @@ impl PgStore {
         .await
         .map_err(classify)?
         .ok_or(crate::application::ports::StoreError::UnknownPrincipal)?;
-        Ok((name, AvatarRef::resolve(avatar_id.as_deref())))
+        Ok(AccountIdentity {
+            display_name: name,
+            avatar: AvatarRef::resolve(avatar_id.as_deref()),
+            moderation: moderator.then_some(ModeratorCapabilities {
+                works: true,
+                comments: true,
+            }),
+        })
     }
 
     pub async fn resolve_handle(
@@ -241,6 +250,7 @@ impl PgStore {
 
         #[derive(sqlx::FromRow)]
         struct PublicRow {
+            is_moderator: bool,
             principal_id: Uuid,
             pen_name: String,
             current_handle: Option<String>,
@@ -252,7 +262,7 @@ impl PgStore {
 
         // No private value or version is selected. The owner and all page rows share one snapshot.
         let row: Option<PublicRow> = sqlx::query_as(
-            "SELECT s.principal_id, a.display_name AS pen_name, a.handle AS current_handle,
+            "SELECT public_moderator_badge(s.principal_id) AS is_moderator, s.principal_id, a.display_name AS pen_name, a.handle AS current_handle,
                     CASE WHEN s.policies->>'bio' = 'everyone' THEN s.bio END AS bio,
                     s.policies, a.avatar_id,
                     EXISTS (SELECT FROM works w JOIN readable_work_publications pub ON pub.work_id = w.id
@@ -287,6 +297,7 @@ impl PgStore {
                 )
                 .await?;
                 Resolution::Current {
+                    is_moderator: row.is_moderator,
                     author: AuthorRef::new(row.pen_name, name.to_owned())
                         .with_avatar(row.avatar_id.as_deref()),
                     bio: row.bio,

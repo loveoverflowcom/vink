@@ -141,7 +141,7 @@ Phiên Staff và ghế Admin hiện hành.
 
 ## `POST /api/v1/staff/moderation/grants`
 
-Phiên Staff và ghế Admin hiện hành, xác thực lại trong 5 phút.
+Staff Admin, xác thực lại trong 5 phút. Yêu cầu cấp Works/Comments riêng trả 422; #796 sở hữu API bổ nhiệm..
 
 - `staff.moderation.create_grant` · moderation · KEEP · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
 - Bộ lọc test: `sensitive_staff_operations_need_a_recent_sign_in`

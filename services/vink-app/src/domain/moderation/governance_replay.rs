@@ -175,14 +175,14 @@ fn grant_spec(g: u128) -> GrantSpec {
     let (grantee, capability, scope, expires) = match g {
         1 => (
             Grantee::Principal(p(2)),
-            ReviewCapability::Works,
+            ReviewCapability::Moderator,
             GrantScope::Global,
             None,
         ),
         2 => (
             Grantee::Principal(p(3)),
-            ReviewCapability::Works,
-            GrantScope::Work(work(1)),
+            ReviewCapability::Moderator,
+            GrantScope::Global,
             Some(tick(3)),
         ),
         3 => (
