@@ -401,7 +401,42 @@ response is `no-store`. A reviewer never reads or takes a case on their own work
 | `GET /api/v1/staff/moderation/grants` · `POST` `{grantee_kind, grantee_id, capability, scope_kind, scope_work_id?, expires_at?}` | admin | `200` list · single-domain creation returns `422` | `401`, `403`, `409`, `422` |
 | `POST /api/v1/staff/moderation/grants/{grant_id}/revoke` | admin | `204`; claims resting on it are revalidated in the same commit | `401`, `403`, `404`, `409` |
 | `POST /api/v1/staff/moderation/groups` `{name}` · `POST …/groups/{group_id}/members` `{principal_id}` · `DELETE …/members/{principal_id}` | admin | `201` `{group_id}` · `204` · `204` (removed member's claims revalidated) | `401`, `403`, `404`, `409`, `422` |
-| `GET /api/v1/staff/moderation/automation` · `POST …/automation/mode` `{expected_version, mode: enabled\|paused, reason}` | admin | `200` `{mode, version}`; a pause reroutes open jobs to people in the same commit | `401`, `403`, `409` `automation_version_stale`, `422` |
+| `GET /api/v1/staff/moderation/automation` · `POST …/automation/mode` | Staff Admin | `200` [automation state](fixtures/staff.automation.response.json). | `401`, `403`, `409 automation_version_stale`, `422` |
+| `GET /api/v1/staff/system/audit` | Staff Admin | `200` [audit page](fixtures/staff.system.audit.json). | `401`, `403`, `422`, `503` |
+| `GET /api/v1/staff/system/status` | Staff Admin | `200` [safe system status](fixtures/staff.system.status.json). | `401`, `403`, `503` |
+
+### Trạng thái kiểm duyệt và hệ thống Staff
+
+Lệnh thay trạng thái cần `expected_version`, lý do và đúng một trường. `mode` nhận
+`paused` hoặc `enabled`. `work_review_policy` nhận `ai`, `human` hoặc `hybrid`. Pause
+dùng phiên Staff hiện hành và không cần xác thực lại. Resume và chọn AI/Hybrid yêu cầu đăng nhập
+đủ hai yếu tố trong 5 phút. Chuyển Human hoặc Pause mở hàng chờ người cho các job chưa quyết định.
+Một thao tác thay đổi không làm chạy lại job đã chuyển.
+
+`evaluator_readiness` nhận `not_configured` hoặc `mock_#536`. Giá trị dành cho evaluator thật
+là `qualified_#182` sau khi đạt MOD-06. Cả AI và Hybrid hiện chỉ có thể dùng `scripted_mock`
+hoặc `human_queue` theo trường `work_routing`. Comments V1 duyệt thủ công và hậu kiểm.
+
+Audit mới nhất trước, với khóa phụ ổn định cho sự kiện trùng thời điểm. Query nhận `actor`
+(UUID principal), `action_kind`, `target_type`, `from` (gồm) và `until` (không gồm)
+theo RFC 3339 với tối đa 6 chữ số thập phân, `limit` (mặc định 50, tối đa 100), `cursor`.
+Giữ nguyên bộ lọc và limit khi gửi `next_cursor` của trang trước. `null` báo hết trang.
+Cursor theo người đọc và truy vấn, có thể bị từ chối với `422` khi dùng sai truy vấn.
+`target_type` gồm `grant`, `group`, `seat`, `automation`, `work_revision`, `appeal`, `comment`.
+Các hành động gồm `grant_created`, `grant_revoked`, `group_created`, `group_member_added`,
+`group_member_removed`, `moderator_appointed`, `moderator_renewed`, `moderator_revoked`,
+`seat_added`, `seat_removed`, `automation_paused`, `automation_resumed`, `work_policy_changed`,
+`work_approved`, `work_rejected`, `work_escalated`, `appeal_filed`, `appeal_closed`,
+`appeal_upheld`, `appeal_reversed`, `unpublish`, `correction`, `comment_approved`,
+`comment_rejected`, `comment_removed`, `hide` và `restore`.
+Các sự kiện CLI hoặc lịch sử thiếu actor Staff có `actor_id: null`. Audit chỉ trả ID, thời điểm,
+loại hành động và kết quả theo tập giá trị của nghiệp vụ. Lý do tự do, nội dung bài,
+token, cookie, OTP và nhãn operator đều vắng khỏi phản hồi.
+
+Status trả automation, số delivery ở trạng thái `dead` từ hai outbox của App (discussion và
+notifications) và trạng thái cấu hình cho phép đăng nhập Staff kèm số giây xác thực lại.
+Evaluator readiness là cấu hình của App, không phải phép đo worker đang sống.
+Cả hai route đọc cùng bề mặt Staff có `Cache-Control: no-store`.
 
 ### Work/appeal queue continuation (#205)
 

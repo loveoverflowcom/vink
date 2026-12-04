@@ -14,7 +14,9 @@ use super::authority::{
     GrantOrigin, GrantScope, GrantSpec, Grantee, GroupFacts, ModerationDirectory, ReviewCapability,
     ReviewTarget,
 };
-use super::automation::{Automation, AutomationError, AutomationMode, AutomationVersion};
+use super::automation::{
+    Automation, AutomationError, AutomationMode, AutomationVersion, WorkReviewPolicy,
+};
 use super::case::{
     CaseEvent, CaseFacts, CaseOrigin, CaseRefusal, CaseState, CaseVerdict, CaseVersion,
     CloseReason, InternalNote, ReviewCase, ReviewSubject,
@@ -1038,11 +1040,16 @@ fn automation_mode_changes_are_admin_only_versioned_and_reasoned() {
         .unwrap();
     assert_eq!(
         resumed,
-        Automation::restore(AutomationMode::Enabled, AutomationVersion::new(3).unwrap())
+        Automation::restore(
+            AutomationMode::Enabled,
+            WorkReviewPolicy::Hybrid,
+            AutomationVersion::new(3).unwrap()
+        )
     );
     assert_eq!(
         Automation::restore(
             AutomationMode::Paused,
+            WorkReviewPolicy::Hybrid,
             AutomationVersion::new(i64::MAX).unwrap()
         )
         .set(

@@ -9,8 +9,8 @@
 //! calls no network and approves each valid submission (`approve` bound to the job on its first
 //! claim). It is not content moderation. Three switches stay apart:
 //!
-//! - `VINK_WORKER_EVALUATION=disabled` stops the consumer (technical stop): new jobs wait `open`
-//!   and nobody reviews them until it runs again.
+//! - `VINK_WORKER_EVALUATION=disabled` stops the consumer. With the matching App setting, new
+//!   submissions go to people and existing jobs wait for the consumer or a Staff reroute.
 //! - `VINK_EVALUATOR=manual` keeps the consumer running without an evaluator: every claimed job
 //!   goes to the human queue and a scenario bound earlier is never reused.
 //! - An admin pause (MOD-14, `moderation_automation_state`) is the business stop. It lives in the
@@ -84,6 +84,15 @@ impl Default for EvaluationSettings {
 }
 
 impl EvaluationSettings {
+    pub fn readiness(&self) -> crate::domain::moderation::automation::EvaluatorReadiness {
+        use crate::domain::moderation::automation::EvaluatorReadiness;
+        if self.enabled && self.evaluator == Evaluator::Mock {
+            EvaluatorReadiness::Mock536
+        } else {
+            EvaluatorReadiness::NotConfigured
+        }
+    }
+
     pub fn from_lookup(
         profile: Profile,
         get: impl Fn(&str) -> Option<String>,
@@ -216,7 +225,11 @@ impl EvaluationWorker {
         else {
             return Ok(None);
         };
-        let outcome = Self::evaluate(&claim, settings);
+        let outcome = if claim.exceeded_attempt_budget() {
+            None
+        } else {
+            Self::evaluate(&claim, settings)
+        };
         let backoff = i64::try_from(settings.retry_backoff.as_secs()).unwrap_or(0);
         let scripted_verdict = outcome.is_some();
         let finished = finish_job(pool, worker_id, &claim, outcome, backoff).await?;
@@ -245,8 +258,7 @@ impl EvaluationWorker {
     pub async fn run(self, mut stopped: watch::Receiver<bool>) {
         if !self.settings.enabled {
             tracing::warn!(
-                "evaluation consumer disabled by configuration: new submissions wait as open jobs \
-                 and reach nobody; use VINK_EVALUATOR=manual or an admin pause to route them to people"
+                "evaluation consumer disabled: existing jobs wait for the consumer or a Staff reroute"
             );
             return;
         }

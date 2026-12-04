@@ -2403,6 +2403,23 @@ async fn post_moderation_history_keeps_the_actor_after_handle_change_and_grant_r
         (StatusCode::OK, Some("no-store"))
     );
     assert_eq!(json(&body), before);
+    let (status, _, audit) = call(
+        &app,
+        "GET",
+        &format!(
+            "/api/v1/staff/system/audit?actor={reviewer}&action_kind=hide&target_type=comment"
+        ),
+        Some(admin),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{audit}");
+    assert_eq!(
+        json(&audit)["items"][0]["target_id"],
+        comment.as_uuid().to_string()
+    );
+    assert!(!audit.contains("Ẩn để đối chiếu."));
 
     vink.remove_own_comment(principal(owner), sample_work(), comment)
         .await

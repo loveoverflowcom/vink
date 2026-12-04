@@ -8,7 +8,6 @@
 
 use super::ports::{BoundPrincipal, StoreError};
 use crate::domain::ids::{EvaluationId, RevisionId, WorkId};
-use crate::domain::moderation::automation::AutomationMode;
 use crate::domain::moderation::case::CaseRefusal;
 use crate::domain::moderation::{
     AdminAuthority, AdminDecision, AdminTransition, AuthorModerationTransition, EvaluationTicket,
@@ -45,15 +44,14 @@ pub fn plan_author_publication(
     Ok(moderation.decide_author(publication, actor.principal, command, new_evaluation_id)?)
 }
 
-/// [`plan_author_publication`] under the automation mode read in the same commit (MOD-14): a
-/// submission while automation is paused goes to the human queue instead of the evaluator.
+/// [`plan_author_publication`] with the effective Work routing read in the same commit.
 pub fn plan_author_publication_under(
     actor: Option<BoundPrincipal>,
     publication: &Publication,
     moderation: &WorkModeration,
     command: AuthorCommand,
     new_evaluation_id: Option<EvaluationId>,
-    automation: AutomationMode,
+    route_to_humans: bool,
 ) -> Result<AuthorModerationTransition, ModerationPlanError> {
     let actor = actor.ok_or(ModerationPlanError::Unauthenticated)?;
     if actor.standing != Standing::Active {
@@ -64,7 +62,7 @@ pub fn plan_author_publication_under(
         actor.principal,
         command,
         new_evaluation_id,
-        automation,
+        route_to_humans,
     )?)
 }
 

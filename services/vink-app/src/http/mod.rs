@@ -26,6 +26,7 @@ mod saved_works;
 #[cfg(feature = "legacy-ssr")]
 mod ssr;
 mod staff_members;
+mod staff_system;
 mod taxonomy_playground;
 mod work_views;
 
@@ -363,6 +364,7 @@ fn routes(state: &AppState) -> Router<AppState> {
     if state.staff.is_some() {
         let staff_business = moderation::staff_routes()
             .merge(staff_members::routes())
+            .merge(staff_system::routes())
             .merge(appeals::staff_routes())
             .merge(moderation_history::staff_routes())
             .merge(collections::staff_routes())

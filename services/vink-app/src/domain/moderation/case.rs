@@ -121,6 +121,7 @@ pub enum CaseOrigin {
     InvalidOutput,
     RetriesExhausted,
     AutomationPaused,
+    HumanPolicy,
     PolicyRereview,
     ReviewerIntervention,
 }

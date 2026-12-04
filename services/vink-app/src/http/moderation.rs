@@ -25,7 +25,9 @@ use crate::domain::moderation::DecisionReason;
 use crate::domain::moderation::authority::{
     GrantScope, GrantSpec, Grantee, ReviewActor, ReviewCapability,
 };
-use crate::domain::moderation::automation::{AutomationMode, AutomationVersion};
+use crate::domain::moderation::automation::{
+    AutomationChange, AutomationMode, AutomationVersion, WorkReviewPolicy,
+};
 use crate::domain::moderation::case::{CaseVerdict, CaseVersion, InternalNote};
 use crate::persistence::moderation as moderation_store;
 
@@ -903,10 +905,10 @@ async fn get_automation_state(
 ) -> Result<Json<AutomationStateDto>, ApiError> {
     let automation =
         moderation_store::read_automation_for_admin(state.vink.store().pool(), actor).await?;
-    Ok(Json(AutomationStateDto {
-        mode: automation.mode().as_str(),
-        version: automation.version().get(),
-    }))
+    Ok(Json(AutomationStateDto::new(
+        automation,
+        state.vink.store().evaluator,
+    )))
 }
 
 async fn set_automation_mode(
@@ -922,23 +924,32 @@ async fn set_automation_mode(
             field: "expected_version",
             message: "invalid automation version".into(),
         })?;
-    let mode = match body.mode.as_str() {
-        "enabled" => AutomationMode::Enabled,
-        "paused" => AutomationMode::Paused,
-        other => {
+    let change = match (body.mode.as_deref(), body.work_review_policy.as_deref()) {
+        (Some("enabled"), None) => AutomationChange::Mode(AutomationMode::Enabled),
+        (Some("paused"), None) => AutomationChange::Mode(AutomationMode::Paused),
+        (None, Some(policy)) => AutomationChange::WorkReviewPolicy(
+            WorkReviewPolicy::parse(policy).ok_or(ApiError::Validation {
+                field: "work_review_policy",
+                message: "invalid Work review policy".into(),
+            })?,
+        ),
+        _ => {
             return Err(ApiError::Validation {
                 field: "mode",
-                message: format!("invalid automation mode: {other}"),
+                message: "provide exactly one valid mode or work_review_policy".into(),
             });
         }
     };
-    // MOD-14: pausing is the emergency stop and never waits for a sign-in; resuming does.
-    if mode == AutomationMode::Enabled {
+    // A MOD-14 pause is admissible throughout the active Staff session.
+    let recent_until = if change.requires_reauthentication() {
         admin.require_recent_authentication(
             SensitiveOperation::AutomationResume,
             OffsetDateTime::now_utc(),
         )?;
-    }
+        Some(admin.recent_until())
+    } else {
+        None
+    };
     let reason = body
         .reason
         .as_deref()
@@ -948,17 +959,18 @@ async fn set_automation_mode(
             field: "reason",
             message: e.to_string(),
         })?;
-    let next = moderation_store::set_automation_mode(
+    let next = moderation_store::change_automation(
         state.vink.store().pool(),
         actor,
         expected_version,
-        mode,
+        change,
         reason,
-        OffsetDateTime::now_utc(),
+        recent_until,
+        state.vink.store().evaluator,
     )
     .await?;
-    Ok(Json(AutomationStateDto {
-        mode: next.mode().as_str(),
-        version: next.version().get(),
-    }))
+    Ok(Json(AutomationStateDto::new(
+        next,
+        state.vink.store().evaluator,
+    )))
 }

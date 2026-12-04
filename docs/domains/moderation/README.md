@@ -118,7 +118,7 @@ Evaluator trả kết quả **có cấu trúc** gắn target, revision/content d
 
 Hướng V1 theo [#747 Q06–Q07](https://github.com/loveoverflowcom/vink/issues/747): Works có AI, Human và Hybrid; ưu tiên Hybrid sau qualification theo MOD-06. Lỗi/timeout retry trong giới hạn, hết retry hoặc cần xem thêm thì giữ ca chờ người có quyền. Comments thủ công/hậu kiểm. Giữ ngoại lệ mock #536 theo MOD-06. Trạng thái chờ không xác nhận đã có người nhận hoặc cam kết thời hạn
 
-- **Nghiệm thu** — Mọi outcome khác Approve giữ nguyên thứ đang công khai. Không có chuỗi “đã chuyển cho người duyệt” khi chưa có kênh
+- **Nghiệm thu** — Mọi outcome khác Approve giữ nguyên thứ đang công khai. Không có chuỗi “đã chuyển cho người duyệt” khi chưa có kênh. Human chuyển thẳng ca Works cho người duyệt; AI và Hybrid dùng mock bootstrap khi cấu hình cho phép, hoặc hàng chờ người nếu chưa cấu hình. API báo riêng policy, evaluator và đường xử lý. Qualification #182/MOD-06 cần được hoàn tất trước khi runtime có evaluator thật
 - **Đề xuất UX và dữ liệu** — Chữ trạng thái không nêu thời hạn. Có đếm số lần thử và trần retry (giá trị để PR runtime đo)
 - **Mốc truy vết trong nguồn** — USER-05@r1 ghi AI mặc định. USER-05@r2 ghi delta Q06–Q07, PENDING đến khi có signoff đúng revision và SHA-256.
 
@@ -177,7 +177,7 @@ ADM-01@r3 (04/12/2026). Mỗi bổ nhiệm Moderator áp dụng cho một thành
 **Dừng tự động.** Admin dừng AI áp quyết định: việc mới và việc AI đang chờ sang hàng chờ người có quyền; kết quả AI đang chạy mất hiệu lực. Bật lại chỉ áp cho lượt gửi mới; ca đã chuyển tiếp tục theo luồng người duyệt
 
 - **Nghiệm thu** — Kết quả AI tới sau khi dừng: `automation_paused`, không mutation. Bật lại: job cũ đã chuyển không quay về AI
-- **Đề xuất UX và dữ liệu** — Trạng thái dừng/bật có phiên bản, actor và lý do
+- **Đề xuất UX và dữ liệu** — Trạng thái dừng/bật và policy Works dùng chung phiên bản CAS, mỗi lệnh ghi actor và lý do. Dừng khẩn cấp dùng phiên Staff còn hiệu lực. Bật lại hoặc chọn AI/Hybrid yêu cầu đăng nhập đủ hai yếu tố trong 5 phút
 
 <a name="mod-15"></a>
 

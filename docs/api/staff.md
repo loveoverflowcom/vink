@@ -152,19 +152,19 @@ Phiên Staff và ghế Admin hiện hành, xác thực lại trong 5 phút.
 
 Phiên Staff và ghế Admin hiện hành.
 
-- `staff.moderation.automation` · moderation · KEEP · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
+- `staff.moderation.automation` · moderation · EXTEND · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
 - Bộ lọc test: `catalog_matches_api_router`
 - Điều kiện mount: `staff_origin`
-- Fixture: [error.staff_ineligible.json](../../services/vink-app/contracts/http/v1/fixtures/error.staff_ineligible.json)
+- Fixture: [staff.automation.response.json](../../services/vink-app/contracts/http/v1/fixtures/staff.automation.response.json), [error.staff_ineligible.json](../../services/vink-app/contracts/http/v1/fixtures/error.staff_ineligible.json)
 
 ## `POST /api/v1/staff/moderation/automation/mode`
 
-Phiên Staff và ghế Admin hiện hành, xác thực lại khi bật tự động.
+Phiên Staff và ghế Admin hiện hành, xác thực lại khi bật tự động hoặc chọn AI/Hybrid.
 
-- `staff.moderation.automation_mode` · moderation · KEEP · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
+- `staff.moderation.automation_mode` · moderation · EXTEND · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
 - Bộ lọc test: `sensitive_staff_operations_need_a_recent_sign_in`
 - Điều kiện mount: `staff_origin`
-- Fixture: [error.reauthentication_required.json](../../services/vink-app/contracts/http/v1/fixtures/error.reauthentication_required.json)
+- Fixture: [staff.automation.pause.request.json](../../services/vink-app/contracts/http/v1/fixtures/staff.automation.pause.request.json), [staff.automation.paused.json](../../services/vink-app/contracts/http/v1/fixtures/staff.automation.paused.json), [staff.automation.policy.request.json](../../services/vink-app/contracts/http/v1/fixtures/staff.automation.policy.request.json), [error.reauthentication_required.json](../../services/vink-app/contracts/http/v1/fixtures/error.reauthentication_required.json)
 
 ## `GET /api/v1/staff/moderation/collection-metadata`
 
@@ -435,3 +435,21 @@ Phiên Staff, Origin Staff và ghế Admin còn hiệu lực. Tự né, yêu c�
 - Bộ lọc test: `catalog_matches_api_router`
 - Điều kiện mount: `staff_origin`
 - Fixture: [moderation.unpublish.request.json](../../services/vink-app/contracts/http/v1/fixtures/moderation.unpublish.request.json), [moderation.unpublish.response.json](../../services/vink-app/contracts/http/v1/fixtures/moderation.unpublish.response.json)
+
+## `GET /api/v1/staff/system/audit`
+
+Phiên Staff và ghế Admin hiện hành.
+
+- `staff.moderation.system_audit` · moderation · NEW · [mã nguồn](../../services/vink-app/src/http/staff_system.rs)
+- Bộ lọc test: `staff_system_audit_is_authorized_paginated_and_redacted`
+- Điều kiện mount: `staff_origin`
+- Fixture: [staff.system.audit.json](../../services/vink-app/contracts/http/v1/fixtures/staff.system.audit.json), [error.staff_ineligible.json](../../services/vink-app/contracts/http/v1/fixtures/error.staff_ineligible.json)
+
+## `GET /api/v1/staff/system/status`
+
+Phiên Staff và ghế Admin hiện hành.
+
+- `staff.moderation.system_status` · moderation · NEW · [mã nguồn](../../services/vink-app/src/http/staff_system.rs)
+- Bộ lọc test: `staff_system_status_reports_only_safe_operational_facts`
+- Điều kiện mount: `staff_origin`
+- Fixture: [staff.system.status.json](../../services/vink-app/contracts/http/v1/fixtures/staff.system.status.json), [error.staff_ineligible.json](../../services/vink-app/contracts/http/v1/fixtures/error.staff_ineligible.json)

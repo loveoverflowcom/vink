@@ -3,7 +3,7 @@
 //! (automated moderation, MOD-14). The other groups state honestly what is not available here yet.
 
 use leptos::prelude::*;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use vink_patterns::{TimeMode, Timestamp};
 use vink_ui::{
     ActionState, Button, ButtonVariant, Dialog, DialogRole, DismissPolicy, DismissReason, Heading,
@@ -136,12 +136,6 @@ pub fn Moderation() -> impl IntoView {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-struct Automation {
-    mode: String,
-    version: i64,
-}
-
 #[derive(Serialize)]
 struct ModeChange<'a> {
     mode: &'a str,
@@ -156,7 +150,7 @@ struct ModeChange<'a> {
 fn AutomationPanel() -> impl IntoView {
     let session = AdminSession::get();
     let reauth = Reauth::get();
-    let state = RwSignal::new(None::<Automation>);
+    let state = RwSignal::new(None::<api::Automation>);
     let load_error = RwSignal::new(None::<String>);
     let notice = RwSignal::new(None::<(Tone, String)>);
     let confirm = RwSignal::new(None::<&'static str>);
@@ -166,7 +160,7 @@ fn AutomationPanel() -> impl IntoView {
 
     let load = move || {
         leptos::task::spawn_local(async move {
-            match api::request::<(), Automation>("GET", api::AUTOMATION, None).await {
+            match api::request::<(), api::Automation>("GET", api::AUTOMATION, None).await {
                 Ok(automation) => {
                     load_error.set(None);
                     state.set(Some(automation));
@@ -204,7 +198,7 @@ fn AutomationPanel() -> impl IntoView {
                 reason: &note,
             };
             let reply =
-                api::request::<_, Automation>("POST", api::AUTOMATION_MODE, Some(&body)).await;
+                api::request::<_, api::Automation>("POST", api::AUTOMATION_MODE, Some(&body)).await;
             pending.set(false);
             match reply {
                 Ok(next) => {

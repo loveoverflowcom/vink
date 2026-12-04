@@ -286,6 +286,8 @@ const STAFF_ROUTES: &[(&str, &str, bool)] = &[
     ("POST", "/moderation/groups", false),
     ("POST", "/moderation/groups/{id}/members", false),
     ("DELETE", "/moderation/groups/{id}/members/{id}", false),
+    ("GET", "/system/audit", false),
+    ("GET", "/system/status", false),
     ("GET", "/moderation/automation", false),
     ("POST", "/moderation/automation/mode", false),
     ("GET", "/moderation/appeals", false),
@@ -647,6 +649,12 @@ async fn sensitive_staff_operations_need_a_recent_sign_in(pool: PgPool) {
         )
         .await,
     );
+    for policy in ["ai", "hybrid"] {
+        reauth(call(
+            "POST", format!("{staff}/automation/mode"), "stale:admin-subject",
+            json!({"work_review_policy": policy, "expected_version": paused["version"], "reason": "Thử cấu hình"}),
+        ).await);
+    }
     reauth(
         call(
             "POST",
@@ -696,6 +704,33 @@ async fn sensitive_staff_operations_need_a_recent_sign_in(pool: PgPool) {
     .await;
     assert_eq!(status, StatusCode::OK, "{resumed}");
     assert_eq!(resumed["mode"], "enabled");
+    assert_eq!(resumed["work_review_policy"], "hybrid");
+    let mode_path = format!("{staff}/automation/mode");
+    let (status, missed_cas) = call(
+        "POST",
+        mode_path.clone(),
+        "admin-subject",
+        json!({
+            "work_review_policy":"ai", "expected_version":paused["version"], "reason":"Thử CAS"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(missed_cas["error"]["code"], "automation_version_stale");
+    for invalid in [
+        json!({"work_review_policy":"ai","expected_version":resumed["version"]}),
+        json!({"work_review_policy":"ai","expected_version":resumed["version"],"reason":"Thử","evaluator_readiness":"qualified_#182"}),
+        json!({"mode":"paused","work_review_policy":"ai","expected_version":resumed["version"],"reason":"Thử"}),
+    ] {
+        let (status, body) = call("POST", mode_path.clone(), "admin-subject", invalid).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    }
+    let (status, mock_only) = call("POST", mode_path, "admin-subject", json!({
+        "work_review_policy":"ai", "expected_version":resumed["version"], "reason":"Thử cấu hình"
+    })).await;
+    assert_eq!(status, StatusCode::OK, "{mock_only}");
+    assert_eq!(mock_only["evaluator_readiness"], "mock_#536");
+    assert_eq!(mock_only["work_routing"], "scripted_mock");
 
     // The seat is still checked at commit: a fresh session of a removed seat is refused.
     moderation::remove_admin_seat(&mut conn, "test", PrincipalId::from_uuid(admin), None)
@@ -710,6 +745,9 @@ async fn sensitive_staff_operations_need_a_recent_sign_in(pool: PgPool) {
     .await;
     assert_eq!(status, StatusCode::FORBIDDEN);
 }
+
+#[path = "staff_session/system.rs"]
+mod system;
 
 #[path = "staff_session/members.rs"]
 mod members;

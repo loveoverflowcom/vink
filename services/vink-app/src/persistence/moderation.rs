@@ -7,6 +7,7 @@
 pub mod appointments;
 pub(crate) mod history;
 pub(crate) mod staff;
+pub(crate) mod system;
 
 use sqlx::{
     Connection, PgConnection, PgPool, Postgres, Transaction, query, query_as, query_scalar,
@@ -30,7 +31,8 @@ use crate::domain::moderation::authority::{
     ModerationDirectory, ReviewActor, ReviewCapability, ReviewTarget,
 };
 use crate::domain::moderation::automation::{
-    Automation, AutomationError, AutomationMode, AutomationVersion,
+    Automation, AutomationChange, AutomationError, AutomationMode, AutomationVersion,
+    EvaluatorReadiness, WorkReviewPolicy,
 };
 use crate::domain::moderation::case::{
     CaseEvent, CaseFacts, CaseOrigin, CaseRefusal, CaseState, CaseTransition, CaseVerdict,
@@ -327,7 +329,7 @@ pub async fn add_admin_seat(
 ) -> Result<bool, StoreError> {
     let mut tx = conn.begin().await.map_err(classify)?;
     staff::lock_seats(&mut tx).await?;
-    let changed = add_admin_seat_in(&mut tx, operator, principal, reason).await?;
+    let changed = add_admin_seat_in(&mut tx, operator, None, principal, reason).await?;
     tx.commit().await.map_err(classify)?;
     Ok(changed)
 }
@@ -335,6 +337,7 @@ pub async fn add_admin_seat(
 async fn add_admin_seat_in(
     conn: &mut PgConnection,
     operator: &str,
+    admin: Option<PrincipalId>,
     principal: PrincipalId,
     reason: Option<&str>,
 ) -> Result<bool, StoreError> {
@@ -357,7 +360,7 @@ async fn add_admin_seat_in(
     .await
     .map_err(classify)?;
     if added.is_some() {
-        insert_admin_audit(conn, operator, "add", principal, reason).await?;
+        insert_admin_audit(conn, operator, admin, "add", principal, reason).await?;
     }
     Ok(added.is_some())
 }
@@ -372,7 +375,7 @@ pub async fn remove_admin_seat(
 ) -> Result<bool, StoreError> {
     let mut tx = conn.begin().await.map_err(classify)?;
     staff::lock_seats(&mut tx).await?;
-    let changed = remove_admin_seat_in(&mut tx, operator, principal, reason).await?;
+    let changed = remove_admin_seat_in(&mut tx, operator, None, principal, reason).await?;
     tx.commit().await.map_err(classify)?;
     Ok(changed)
 }
@@ -380,6 +383,7 @@ pub async fn remove_admin_seat(
 async fn remove_admin_seat_in(
     conn: &mut PgConnection,
     operator: &str,
+    admin: Option<PrincipalId>,
     principal: PrincipalId,
     reason: Option<&str>,
 ) -> Result<bool, StoreError> {
@@ -391,7 +395,7 @@ async fn remove_admin_seat_in(
     .await
     .map_err(classify)?;
     if removed.is_some() {
-        insert_admin_audit(conn, operator, "remove", principal, reason).await?;
+        insert_admin_audit(conn, operator, admin, "remove", principal, reason).await?;
         let now = OffsetDateTime::now_utc();
         let directory = load_moderation_directory(conn, now).await?;
         revalidate_claims(conn, &directory, Some(principal), now).await?;
@@ -402,22 +406,30 @@ async fn remove_admin_seat_in(
 async fn insert_admin_audit(
     conn: &mut PgConnection,
     operator: &str,
+    admin: Option<PrincipalId>,
     action: &str,
     principal: PrincipalId,
     reason: Option<&str>,
 ) -> Result<(), StoreError> {
-    query(
+    // Recovery CLI keeps working against the schema that predates structured Staff actors.
+    let sql = if admin.is_some() {
+        "INSERT INTO moderation_admin_audit (id, operator, action, principal_id, reason, created_at, admin_id)
+         VALUES ($1, $2, $3, $4, $5, now(), $6)"
+    } else {
         "INSERT INTO moderation_admin_audit (id, operator, action, principal_id, reason, created_at)
-         VALUES ($1, $2, $3, $4, $5, now())",
-    )
-    .bind(Uuid::now_v7())
-    .bind(operator)
-    .bind(action)
-    .bind(principal.as_uuid())
-    .bind(reason)
-    .execute(&mut *conn)
-    .await
-    .map_err(classify)?;
+         VALUES ($1, $2, $3, $4, $5, now())"
+    };
+    let insert = query(sql)
+        .bind(Uuid::now_v7())
+        .bind(operator)
+        .bind(action)
+        .bind(principal.as_uuid())
+        .bind(reason);
+    let insert = match admin {
+        Some(actor) => insert.bind(actor.as_uuid()),
+        None => insert,
+    };
+    insert.execute(&mut *conn).await.map_err(classify)?;
     Ok(())
 }
 
@@ -461,51 +473,70 @@ pub async fn list_admin_seats(conn: &mut PgConnection) -> Result<Vec<AdminSeatRe
 // ---------------------------------------------------------------------------
 
 pub async fn load_automation(conn: &mut PgConnection) -> Result<Automation, StoreError> {
-    #[derive(sqlx::FromRow)]
-    struct Row {
-        mode: String,
-        version: i64,
-    }
+    select_automation(conn, false).await
+}
 
-    let row: Row = query_as("SELECT mode, version FROM moderation_automation_state WHERE id = 1")
+/// A share lock fences author submissions and worker results against concurrent policy changes.
+pub(crate) async fn locked_automation(conn: &mut PgConnection) -> Result<Automation, StoreError> {
+    select_automation(conn, true).await
+}
+
+async fn select_automation(conn: &mut PgConnection, lock: bool) -> Result<Automation, StoreError> {
+    let sql = if lock {
+        "SELECT mode, work_review_policy, version FROM moderation_automation_state WHERE id = 1 FOR SHARE"
+    } else {
+        "SELECT mode, work_review_policy, version FROM moderation_automation_state WHERE id = 1"
+    };
+    let (mode, policy, version): (String, String, i64) = query_as(sql)
         .fetch_one(&mut *conn)
         .await
         .map_err(classify)?;
-
-    let mode = match row.mode.as_str() {
+    let mode = match mode.as_str() {
         "enabled" => AutomationMode::Enabled,
         "paused" => AutomationMode::Paused,
         other => return Err(integrity("unknown automation mode", other)),
     };
-    let version = AutomationVersion::new(row.version)
-        .ok_or_else(|| integrity("invalid automation version", row.version))?;
-
-    Ok(Automation::restore(mode, version))
+    let policy = WorkReviewPolicy::parse(&policy)
+        .ok_or_else(|| integrity("invalid Work review policy", policy))?;
+    let version = AutomationVersion::new(version)
+        .ok_or_else(|| integrity("invalid automation version", version))?;
+    Ok(Automation::restore(mode, policy, version))
 }
 
-/// Pause or re-enable automatic moderation with version, actor and reason. A pause reroutes
-/// every open or leased job to the human queue in the same commit, so a result that arrives
-/// later is refused (`AutomationPaused`) and a restart has nothing left to finish. Re-enabling
-/// applies to submissions made afterwards.
-pub async fn set_automation_mode(
+/// Apply one policy or switch change. Routing to humans drains open or leased jobs in the same
+/// commit. Resuming or selecting another policy applies to new submissions only.
+pub(crate) async fn change_automation(
     pool: &PgPool,
     admin: PrincipalId,
     expected: AutomationVersion,
-    mode: AutomationMode,
+    change: AutomationChange,
     reason: Option<DecisionReason>,
-    now: OffsetDateTime,
+    recent_until: Option<OffsetDateTime>,
+    evaluator: EvaluatorReadiness,
 ) -> Result<Automation, ModerationActionError> {
+    if change.requires_reauthentication() && recent_until.is_none() {
+        return Err(ModerationActionError::Forbidden(
+            "reauthentication_required",
+        ));
+    }
     let mut tx = pool.begin().await.map_err(classify)?;
-    let (directory, _) = admin_seat(&mut tx, admin, now).await?;
-    // Exclusive lock on the mode row: workers applying a result hold it in share mode.
+    let (directory, _) = admin_seat(&mut tx, admin, OffsetDateTime::now_utc()).await?;
     let _: i32 = query_scalar("SELECT id FROM moderation_automation_state WHERE id = 1 FOR UPDATE")
         .fetch_one(&mut *tx)
         .await
         .map_err(classify)?;
     let current = load_automation(&mut tx).await?;
-
+    let now: OffsetDateTime = query_scalar("SELECT clock_timestamp()")
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(classify)?;
+    if recent_until.is_some_and(|until| now > until) {
+        return Err(ModerationActionError::Forbidden(
+            "reauthentication_required",
+        ));
+    }
     let (next, audit) = current
-        .set(&directory, admin, expected, mode, reason, now)
+        .change(&directory, admin, expected, change, reason, now)
         .map_err(|e| match e {
             AutomationError::Authority(a) => ModerationActionError::Forbidden(a.as_str()),
             AutomationError::Stale => ModerationActionError::Conflict("automation_version_stale"),
@@ -518,33 +549,46 @@ pub async fn set_automation_mode(
 
     query(
         "UPDATE moderation_automation_state
-            SET mode = $1, version = $2, updated_at = now()
+            SET mode = $1, work_review_policy = $2, version = $3, updated_at = $4
           WHERE id = 1",
     )
-    .bind(mode.as_str())
+    .bind(next.mode().as_str())
+    .bind(next.work_review_policy().as_str())
     .bind(next.version().get())
+    .bind(audit.at)
     .execute(&mut *tx)
     .await
     .map_err(classify)?;
 
+    let change_kind = match audit.change {
+        AutomationChange::Mode(_) => "mode",
+        AutomationChange::WorkReviewPolicy(_) => "policy",
+    };
     query(
-        "INSERT INTO moderation_automation_audit (id, admin_id, mode, version, reason, created_at)
-         VALUES ($1, $2, $3, $4, $5, $6)",
+        "INSERT INTO moderation_automation_audit
+             (id, admin_id, mode, work_review_policy, change_kind, version, reason, created_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
     )
     .bind(Uuid::now_v7())
-    .bind(admin.as_uuid())
-    .bind(mode.as_str())
-    .bind(next.version().get())
+    .bind(audit.admin.as_uuid())
+    .bind(next.mode().as_str())
+    .bind(next.work_review_policy().as_str())
+    .bind(change_kind)
+    .bind(audit.version.get())
     .bind(audit.reason.as_str())
     .bind(audit.at)
     .execute(&mut *tx)
     .await
     .map_err(classify)?;
 
-    if mode == AutomationMode::Paused {
-        reroute_open_jobs(&mut tx).await?;
+    if let Some(origin) = next.human_queue_origin(evaluator) {
+        reroute_open_jobs(&mut tx, origin).await?;
     }
-    tx.commit().await.map_err(classify)?;
+    if let Some(until) = recent_until {
+        staff::commit_recent(tx, until).await?;
+    } else {
+        tx.commit().await.map_err(classify)?;
+    }
     Ok(next)
 }
 
@@ -952,6 +996,7 @@ pub async fn load_case_locked(
         "invalid_output" => CaseOrigin::InvalidOutput,
         "retries_exhausted" => CaseOrigin::RetriesExhausted,
         "automation_paused" => CaseOrigin::AutomationPaused,
+        "human_policy" => CaseOrigin::HumanPolicy,
         "policy_rereview" => CaseOrigin::PolicyRereview,
         "reviewer_intervention" => CaseOrigin::ReviewerIntervention,
         other => return Err(integrity("unknown case origin", other)),

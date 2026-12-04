@@ -11,7 +11,7 @@ use uuid::Uuid;
 use super::appeals::{self, AppealRecord};
 use super::discussion::read_snapshot;
 use super::moderation_write::{
-    DecisionSource, apply_pointer_effect, locked_automation_mode, open_work_case, write_decision,
+    DecisionSource, apply_pointer_effect, open_work_case, write_decision,
 };
 use super::notification_reads::{VersionedWorkDecision, author_work_decisions};
 use super::postgres::{PgStore, classify, integrity};
@@ -29,7 +29,6 @@ use crate::domain::document::{DocumentData, Title};
 use crate::domain::draft::DraftVersion;
 use crate::domain::ids::{EvaluationId, GrantId, PrincipalId, RevisionId, WorkId};
 use crate::domain::moderation::ReviewRequest;
-use crate::domain::moderation::automation::AutomationMode;
 use crate::domain::moderation::case::CaseOrigin;
 use crate::domain::moderation::{
     AdminVerdict, DecisionProvenance, DecisionReason, DecisionVersion, EvaluationJobFacts,
@@ -999,7 +998,8 @@ impl AuthorPublicationStore for PgStore {
 
             // MOD-14: the mode is read under a share lock in this commit, after the actor's
             // standing fence (lock order in `moderation_write`).
-            let automation = locked_automation_mode(&mut tx).await?;
+            let automation = super::moderation::locked_automation(&mut tx).await?;
+            let human_origin = automation.human_queue_origin(self.evaluator);
             let new_eval_id = EvaluationId::generate();
             let transition = match plan_author_publication_under(
                 Some(BoundPrincipal {
@@ -1013,7 +1013,7 @@ impl AuthorPublicationStore for PgStore {
                     expected: expected_generation,
                 },
                 Some(new_eval_id),
-                automation,
+                human_origin.is_some(),
             ) {
                 Ok(t) => t,
                 Err(ModerationPlanError::Rejected(ModerationError::Publication(
@@ -1162,10 +1162,8 @@ impl AuthorPublicationStore for PgStore {
             if let Some(human) = transition.human_review {
                 let origin = match transition.review {
                     ReviewRequest::PolicyRereview => CaseOrigin::PolicyRereview,
-                    ReviewRequest::Fresh | ReviewRequest::Resubmitted
-                        if automation == AutomationMode::Paused =>
-                    {
-                        CaseOrigin::AutomationPaused
+                    ReviewRequest::Fresh | ReviewRequest::Resubmitted => {
+                        human_origin.unwrap_or(CaseOrigin::EvaluatorUncertain)
                     }
                     _ => CaseOrigin::EvaluatorUncertain,
                 };

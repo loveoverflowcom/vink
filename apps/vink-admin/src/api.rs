@@ -14,9 +14,75 @@ pub const SESSION: &str = "/api/v1/staff/auth/session";
 pub const LOGIN: &str = "/api/v1/staff/auth/login";
 pub const SECOND_FACTOR: &str = "/api/v1/staff/auth/sign-in/complete";
 pub const AUTOMATION: &str = "/api/v1/staff/moderation/automation";
+pub const SYSTEM_AUDIT: &str = "/api/v1/staff/system/audit";
+pub const SYSTEM_STATUS: &str = "/api/v1/staff/system/status";
 pub const MEMBERS: &str = "/api/v1/staff/members";
 pub const GROUPS: &str = "/api/v1/staff/moderation/groups";
 pub const ADMIN_SEATS: &str = "/api/v1/staff/admin-seats";
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+pub struct Automation {
+    pub mode: String,
+    pub version: i64,
+    pub work_review_policy: Option<WorkReviewPolicy>,
+    pub evaluator_readiness: Option<EvaluatorReadiness>,
+    pub work_routing: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WorkReviewPolicy {
+    Ai,
+    Human,
+    Hybrid,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+pub enum EvaluatorReadiness {
+    #[serde(rename = "not_configured")]
+    NotConfigured,
+    #[serde(rename = "mock_#536")]
+    Mock536,
+    #[serde(rename = "qualified_#182")]
+    Qualified182,
+}
+
+#[derive(Debug, serde::Deserialize, serde::Serialize)]
+pub struct AutomationPolicyChange {
+    pub work_review_policy: WorkReviewPolicy,
+    pub expected_version: i64,
+    pub reason: String,
+}
+
+#[derive(Debug, serde::Deserialize)]
+pub struct SystemAuditPage {
+    pub items: Vec<SystemAuditEvent>,
+    pub next_cursor: Option<String>,
+}
+
+#[derive(Debug, serde::Deserialize)]
+pub struct SystemAuditEvent {
+    pub occurred_at: String,
+    pub actor_id: Option<String>,
+    pub action_kind: String,
+    pub target_type: String,
+    pub target_id: Option<String>,
+    pub related_id: Option<String>,
+    pub result: Option<String>,
+}
+
+#[derive(Debug, serde::Deserialize)]
+pub struct SystemStatus {
+    pub automation: Automation,
+    pub outbox_dead_count: i64,
+    pub staff: StaffConfigPosture,
+}
+
+#[derive(Debug, serde::Deserialize)]
+pub struct StaffConfigPosture {
+    pub sign_in_enabled: bool,
+    pub reauthentication_window_seconds: i64,
+}
 
 #[derive(serde::Deserialize)]
 pub struct MemberPage {
@@ -371,6 +437,38 @@ mod tests {
 
     fn decode<T: DeserializeOwned>(name: &str) -> T {
         decode_success(&std::fs::read_to_string(format!("{FIXTURES}/{name}")).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn staff_system_and_automation_decode_provider_fixtures() {
+        let current: Automation = decode("staff.automation.response.json");
+        assert_eq!(current.work_review_policy, Some(WorkReviewPolicy::Hybrid));
+        assert_eq!(
+            current.evaluator_readiness,
+            Some(EvaluatorReadiness::Mock536)
+        );
+        let paused: Automation = decode("staff.automation.paused.json");
+        assert_eq!((paused.mode.as_str(), paused.version), ("paused", 2));
+        assert_eq!(paused.work_routing.as_deref(), Some("human_queue"));
+        let legacy: Automation = decode_success(r#"{"mode":"paused","version":2}"#).unwrap();
+        assert_eq!(legacy.evaluator_readiness, None);
+        let policy: AutomationPolicyChange = decode("staff.automation.policy.request.json");
+        assert_eq!(policy.work_review_policy, WorkReviewPolicy::Human);
+        assert_eq!(
+            serde_json::to_value(policy).unwrap(),
+            decode::<serde_json::Value>("staff.automation.policy.request.json")
+        );
+        let page: SystemAuditPage = decode("staff.system.audit.json");
+        assert_eq!(page.items[0].action_kind, "work_policy_changed");
+        assert!(page.items[0].target_id.is_none());
+        let status: SystemStatus = decode("staff.system.status.json");
+        assert_eq!(
+            status.automation.evaluator_readiness,
+            Some(EvaluatorReadiness::NotConfigured)
+        );
+        assert!(!status.staff.sign_in_enabled);
+        assert_eq!(status.staff.reauthentication_window_seconds, 300);
+        assert_eq!(status.outbox_dead_count, 2);
     }
 
     #[test]

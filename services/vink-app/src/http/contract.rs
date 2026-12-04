@@ -1026,13 +1026,68 @@ pub struct GroupMemberReq {
 pub struct AutomationStateDto {
     pub mode: &'static str,
     pub version: i64,
+    pub work_review_policy: &'static str,
+    pub evaluator_readiness: &'static str,
+    pub work_routing: &'static str,
+}
+
+impl AutomationStateDto {
+    pub(crate) fn new(
+        automation: crate::domain::moderation::automation::Automation,
+        evaluator: crate::domain::moderation::automation::EvaluatorReadiness,
+    ) -> Self {
+        Self {
+            mode: automation.mode().as_str(),
+            version: automation.version().get(),
+            work_review_policy: automation.work_review_policy().as_str(),
+            evaluator_readiness: evaluator.as_str(),
+            work_routing: if automation.human_queue_origin(evaluator).is_some() {
+                "human_queue"
+            } else {
+                "scripted_mock"
+            },
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct SetAutomationModeReq {
     pub expected_version: i64,
-    pub mode: String,
+    pub mode: Option<String>,
+    pub work_review_policy: Option<String>,
     pub reason: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct StaffAuditEventDto {
+    #[serde(with = "time::serde::rfc3339")]
+    pub occurred_at: OffsetDateTime,
+    pub actor_id: Option<String>,
+    pub action_kind: String,
+    pub target_type: String,
+    pub target_id: Option<String>,
+    pub related_id: Option<String>,
+    pub result: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct StaffAuditPageDto {
+    pub items: Vec<StaffAuditEventDto>,
+    pub next_cursor: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct StaffConfigPostureDto {
+    pub sign_in_enabled: bool,
+    pub reauthentication_window_seconds: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct StaffSystemStatusDto {
+    pub automation: AutomationStateDto,
+    pub outbox_dead_count: i64,
+    pub staff: StaffConfigPostureDto,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -1786,6 +1841,52 @@ impl From<&SavedWorkTags> for SavedDraftTagsResponse {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn staff_automation_fixtures_match_provider_types() {
+        use super::{AutomationStateDto, SetAutomationModeReq};
+        use crate::domain::moderation::automation::{
+            Automation, AutomationMode, AutomationVersion, EvaluatorReadiness, WorkReviewPolicy,
+        };
+        use serde_json::{Value, from_str, to_value};
+
+        let initial = AutomationStateDto::new(Automation::INITIAL, EvaluatorReadiness::Mock536);
+        let paused = AutomationStateDto::new(
+            Automation::restore(
+                AutomationMode::Paused,
+                WorkReviewPolicy::Hybrid,
+                AutomationVersion::new(2).unwrap(),
+            ),
+            EvaluatorReadiness::Mock536,
+        );
+        for (state, fixture) in [
+            (
+                initial,
+                include_str!("../../contracts/http/v1/fixtures/staff.automation.response.json"),
+            ),
+            (
+                paused,
+                include_str!("../../contracts/http/v1/fixtures/staff.automation.paused.json"),
+            ),
+        ] {
+            assert_eq!(
+                to_value(state).unwrap(),
+                from_str::<Value>(fixture).unwrap()
+            );
+        }
+        let pause: SetAutomationModeReq = from_str(include_str!(
+            "../../contracts/http/v1/fixtures/staff.automation.pause.request.json"
+        ))
+        .unwrap();
+        assert_eq!(pause.mode.as_deref(), Some("paused"));
+        assert!(pause.work_review_policy.is_none());
+        let policy: SetAutomationModeReq = from_str(include_str!(
+            "../../contracts/http/v1/fixtures/staff.automation.policy.request.json"
+        ))
+        .unwrap();
+        assert_eq!(policy.work_review_policy.as_deref(), Some("human"));
+        assert!(policy.mode.is_none());
+    }
+
     use serde::Serialize;
     use serde::de::DeserializeOwned;
     use serde_json::Value;

@@ -1,0 +1,14 @@
+{
+  "items": [
+    {
+      "occurred_at": "2026-12-04T10:00:00Z",
+      "actor_id": "44444444-4444-4444-8444-444444444444",
+      "action_kind": "work_policy_changed",
+      "target_type": "automation",
+      "target_id": null,
+      "related_id": null,
+      "result": "human"
+    }
+  ],
+  "next_cursor": null
+}

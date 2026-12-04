@@ -1,0 +1,14 @@
+{
+  "automation": {
+    "mode": "enabled",
+    "version": 2,
+    "work_review_policy": "human",
+    "evaluator_readiness": "not_configured",
+    "work_routing": "human_queue"
+  },
+  "outbox_dead_count": 2,
+  "staff": {
+    "sign_in_enabled": false,
+    "reauthentication_window_seconds": 300
+  }
+}

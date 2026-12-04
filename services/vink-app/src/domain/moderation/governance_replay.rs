@@ -538,7 +538,10 @@ impl World {
                     now,
                 ) {
                     Ok((next, audit)) => {
-                        assert_eq!(audit.mode, mode);
+                        assert_eq!(
+                            audit.change,
+                            super::automation::AutomationChange::Mode(mode)
+                        );
                         self.automation = next;
                         if mode == AutomationMode::Paused {
                             self.reroute();
@@ -601,7 +604,7 @@ impl World {
                     expected: publication.facts().generation,
                 },
                 Some(eval),
-                self.automation.mode(),
+                self.automation.mode() == AutomationMode::Paused,
             )
             .unwrap();
         assert_eq!(transition.outcome, AuthorOutcome::Submitted);
@@ -749,7 +752,13 @@ impl World {
         };
         let transition = self
             .mod1
-            .decide_author_with(&self.pub1, owner(), command, None, self.automation.mode())
+            .decide_author_with(
+                &self.pub1,
+                owner(),
+                command,
+                None,
+                self.automation.mode() == AutomationMode::Paused,
+            )
             .unwrap();
         assert!(transition.withdrawn_reviews);
         self.pub1 = transition.publication;
