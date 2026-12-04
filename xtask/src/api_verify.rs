@@ -98,6 +98,7 @@ impl ApiDomain {
         use UnitOwner as U;
         match self {
             Self::All => &[
+                (U::App, Some("http::staff_members::tests::")),
                 (U::App, Some("http::contract::")),
                 (U::App, Some("http::auth::tests::")),
                 (U::App, Some("http::auth::staff::tests::")),
@@ -119,6 +120,7 @@ impl ApiDomain {
                 (U::Web, Some("contract::tests::decodes_auth")),
             ],
             Self::Staff => &[
+                (U::App, Some("http::staff_members::tests::")),
                 (U::App, Some("http::auth::staff::tests::")),
                 (U::App, Some("http::catalog_tests::")),
                 (U::Identity, Some("http::tests::session_purpose")),
@@ -138,6 +140,7 @@ impl ApiDomain {
                 ),
             ],
             Self::Moderation => &[
+                (U::App, Some("http::staff_members::tests::")),
                 (
                     U::App,
                     Some(

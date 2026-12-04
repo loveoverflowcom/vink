@@ -44,7 +44,10 @@ pub(super) fn staff_routes() -> Router<AppState> {
         )
         .route("/moderation/grants", get(list_grants).post(create_grant))
         .route("/moderation/grants/{grant_id}/revoke", post(revoke_grant))
-        .route("/moderation/groups", post(create_group))
+        .route(
+            "/moderation/groups",
+            get(super::staff_members::list_groups).post(create_group),
+        )
         .route(
             "/moderation/groups/{group_id}/members",
             post(add_group_member),
@@ -608,11 +611,12 @@ async fn revoke_grant(
         OffsetDateTime::now_utc(),
     )?;
     let grant_id = GrantId::parse(&raw).ok_or(ApiError::NotFound)?;
-    moderation_store::revoke_moderation_grant(
+    moderation_store::revoke_moderation_grant_with_deadline(
         state.vink.store().pool(),
         actor,
         grant_id,
         OffsetDateTime::now_utc(),
+        Some(admin.recent_until()),
     )
     .await?;
     Ok(StatusCode::NO_CONTENT)

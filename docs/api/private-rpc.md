@@ -162,6 +162,14 @@ Unix socket; UID caller được cấu hình; no-store.
 - Bộ lọc test: `http::tests::catalog_matches_router`
 - Fixture: [error.caller_unauthenticated.json](../../services/vink-identity/contracts/rpc/v1/fixtures/error.caller_unauthenticated.json), [error.deadline_exceeded.json](../../services/vink-identity/contracts/rpc/v1/fixtures/error.deadline_exceeded.json), [sign_in.authenticated.json](../../services/vink-identity/contracts/rpc/v1/fixtures/sign_in.authenticated.json), [sign_in.authenticated.staff.json](../../services/vink-identity/contracts/rpc/v1/fixtures/sign_in.authenticated.staff.json), [sign_in.complete.request.json](../../services/vink-identity/contracts/rpc/v1/fixtures/sign_in.complete.request.json), [sign_in.complete.request.staff.json](../../services/vink-identity/contracts/rpc/v1/fixtures/sign_in.complete.request.staff.json), [sign_in.rejected.json](../../services/vink-identity/contracts/rpc/v1/fixtures/sign_in.rejected.json)
 
+## Identity · `POST /identity/v1/staff/members/by-email`
+
+Unix peer UID của App và credential Staff hiện hành. Tra đúng email đã xác minh, trả subject hoặc null..
+
+- `identity-rpc.identity.staff_member_by_email` · identity · NEW · [mã nguồn](../../services/vink-identity/src/http.rs)
+- Bộ lọc test: `staff_session`
+- Fixture: [staff.member.subject.json](../../services/vink-identity/contracts/rpc/v1/fixtures/staff.member.subject.json)
+
 ## Identity · `POST /identity/v1/verify-credential`
 
 Unix socket; UID caller được cấu hình; no-store.

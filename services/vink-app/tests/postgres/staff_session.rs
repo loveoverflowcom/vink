@@ -273,6 +273,16 @@ const STAFF_ROUTES: &[(&str, &str, bool)] = &[
     ("GET", "/moderation/grants", false),
     ("POST", "/moderation/grants", false),
     ("POST", "/moderation/grants/{id}/revoke", false),
+    ("GET", "/members", false),
+    ("GET", "/moderation/groups", false),
+    ("GET", "/moderation/groups/{id}", false),
+    ("POST", "/members/{id}/moderator", false),
+    ("PATCH", "/members/{id}/moderator", false),
+    ("DELETE", "/members/{id}/moderator", false),
+    ("GET", "/admin-seats", false),
+    ("POST", "/admin-seats", false),
+    ("DELETE", "/admin-seats/{id}", false),
+    ("POST", "/admin-seats/{id}/reauth", false),
     ("POST", "/moderation/groups", false),
     ("POST", "/moderation/groups/{id}/members", false),
     ("DELETE", "/moderation/groups/{id}/members/{id}", false),
@@ -314,6 +324,7 @@ async fn api_only_staff_methods_admit_one_purpose_and_retire_platform_aliases(po
     let staff_author = format!("{STAFF_SESSION_COOKIE}=staff-{author}");
     let staff_admin = format!("{STAFF_SESSION_COOKIE}=staff-{admin}");
     let product_admin = admin.to_string();
+    let mixed = format!("__Host-vink_session=product; {staff_author}");
     for &(method, path, shared) in STAFF_ROUTES {
         let path = path.replace("{id}", &Uuid::nil().to_string());
         let staff_path = format!("/api/v1/staff{path}");
@@ -359,6 +370,12 @@ async fn api_only_staff_methods_admit_one_purpose_and_retire_platform_aliases(po
                 STAFF_ORIGIN,
                 vec![("cookie", "__Host-vink_staff_session=down")],
                 StatusCode::SERVICE_UNAVAILABLE,
+            ),
+            (
+                "Product cookie alongside ineligible Staff",
+                STAFF_ORIGIN,
+                vec![("cookie", mixed.as_str())],
+                StatusCode::FORBIDDEN,
             ),
             (
                 "no seat",
@@ -693,3 +710,6 @@ async fn sensitive_staff_operations_need_a_recent_sign_in(pool: PgPool) {
     .await;
     assert_eq!(status, StatusCode::FORBIDDEN);
 }
+
+#[path = "staff_session/members.rs"]
+mod members;

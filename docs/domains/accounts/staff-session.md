@@ -91,10 +91,10 @@ từ DEFAULT, đúng hợp đồng "chỉ phiên cũ từ migration tin cậy ti
   nhất của phiên (`authenticated_at` do Identity trả khi xác minh). Quá hạn: `403
   reauthentication_required`; phiên vẫn dùng được cho việc khác. Đăng nhập lại đủ hai yếu tố cấp
   phiên mới và thu hồi phiên đang trình. Danh sách thao tác nằm ở `SensitiveOperation` trong
-  [`http/auth/staff.rs`](../../../services/vink-app/src/http/auth/staff.rs): đổi grant, đổi nhóm,
-  bật lại tự động duyệt, kết luận phản đối. Không cần: đọc, dừng tự động duyệt (MOD-14),
-  nhận/trả/tiếp quản ca, kiểm duyệt thông thường. Đổi ghế Admin vào danh sách khi có route HTTP;
-  thu hồi ghế cuối cần xác thực lại riêng cho thao tác đó (lát Thành viên).
+  [`http/auth/staff.rs`](../../../services/vink-app/src/http/auth/staff.rs): đổi bổ nhiệm, grant, nhóm và ghế Admin,
+  bật lại tự động duyệt và kết luận phản đối. Đọc, dừng tự động duyệt (MOD-14), nhận/trả/tiếp
+  quản ca và kiểm duyệt thông thường dùng phiên Staff hiện hành. Thu hồi ghế cuối còn cần lý do,
+  xác nhận hậu quả và hai yếu tố riêng gắn với chính phiên và ghế đó. [Hợp đồng HTTP Staff](../../../services/vink-app/contracts/http/v1/README.md#staff-members-and-admin-seats).
 - Projection `active` thêm `session: {authenticated_at, recent_until, expires_at}`, chỉ để hiển thị.
 - `StaffAdmin` (extractor) là phép kiểm cửa vào cho route quản trị của #745: phiên Staff hợp lệ,
   principal bound, không đình chỉ/xóa, đang giữ ghế admin **tại thời điểm request**.

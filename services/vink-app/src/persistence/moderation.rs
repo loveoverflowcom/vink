@@ -5,6 +5,7 @@
 //! acting principal before it reads the directory, and writes its audit in the same commit.
 
 pub mod appointments;
+pub(crate) mod staff;
 
 use sqlx::{
     Connection, PgConnection, PgPool, Postgres, Transaction, query, query_as, query_scalar,
@@ -324,9 +325,21 @@ pub async fn add_admin_seat(
     reason: Option<&str>,
 ) -> Result<bool, StoreError> {
     let mut tx = conn.begin().await.map_err(classify)?;
+    staff::lock_seats(&mut tx).await?;
+    let changed = add_admin_seat_in(&mut tx, operator, principal, reason).await?;
+    tx.commit().await.map_err(classify)?;
+    Ok(changed)
+}
+
+async fn add_admin_seat_in(
+    conn: &mut PgConnection,
+    operator: &str,
+    principal: PrincipalId,
+    reason: Option<&str>,
+) -> Result<bool, StoreError> {
     let known: Option<i32> = query_scalar("SELECT 1 FROM principals WHERE id = $1 FOR SHARE")
         .bind(principal.as_uuid())
-        .fetch_optional(&mut *tx)
+        .fetch_optional(&mut *conn)
         .await
         .map_err(classify)?;
     if known.is_none() {
@@ -339,13 +352,12 @@ pub async fn add_admin_seat(
          RETURNING principal_id",
     )
     .bind(principal.as_uuid())
-    .fetch_optional(&mut *tx)
+    .fetch_optional(&mut *conn)
     .await
     .map_err(classify)?;
     if added.is_some() {
-        insert_admin_audit(&mut tx, operator, "add", principal, reason).await?;
+        insert_admin_audit(conn, operator, "add", principal, reason).await?;
     }
-    tx.commit().await.map_err(classify)?;
     Ok(added.is_some())
 }
 
@@ -358,20 +370,31 @@ pub async fn remove_admin_seat(
     reason: Option<&str>,
 ) -> Result<bool, StoreError> {
     let mut tx = conn.begin().await.map_err(classify)?;
+    staff::lock_seats(&mut tx).await?;
+    let changed = remove_admin_seat_in(&mut tx, operator, principal, reason).await?;
+    tx.commit().await.map_err(classify)?;
+    Ok(changed)
+}
+
+async fn remove_admin_seat_in(
+    conn: &mut PgConnection,
+    operator: &str,
+    principal: PrincipalId,
+    reason: Option<&str>,
+) -> Result<bool, StoreError> {
     let removed: Option<Uuid> = query_scalar(
         "DELETE FROM moderation_admin_seats WHERE principal_id = $1 RETURNING principal_id",
     )
     .bind(principal.as_uuid())
-    .fetch_optional(&mut *tx)
+    .fetch_optional(&mut *conn)
     .await
     .map_err(classify)?;
     if removed.is_some() {
-        insert_admin_audit(&mut tx, operator, "remove", principal, reason).await?;
+        insert_admin_audit(conn, operator, "remove", principal, reason).await?;
         let now = OffsetDateTime::now_utc();
-        let directory = load_moderation_directory(&mut tx, now).await?;
-        revalidate_claims(&mut tx, &directory, Some(principal), now).await?;
+        let directory = load_moderation_directory(conn, now).await?;
+        revalidate_claims(conn, &directory, Some(principal), now).await?;
     }
-    tx.commit().await.map_err(classify)?;
     Ok(removed.is_some())
 }
 
@@ -416,7 +439,7 @@ pub async fn list_admin_seats(conn: &mut PgConnection) -> Result<Vec<AdminSeatRe
         "SELECT s.principal_id, p.display_name, s.created_at
            FROM moderation_admin_seats s
            JOIN principals p ON p.id = s.principal_id
-          ORDER BY s.created_at ASC",
+          ORDER BY s.created_at, s.principal_id",
     )
     .fetch_all(&mut *conn)
     .await
@@ -1416,7 +1439,8 @@ pub async fn create_moderation_grant(
                     ModerationActionError::ValidationFailed("unknown_principal")
                 }
                 other => other.into(),
-            })?;
+            })?
+            .ok_or(ModerationActionError::ValidationFailed("expires_in_past"))?;
     let appointments::GrantOutcome::Granted(raw) = outcome else {
         return Err(ModerationActionError::Conflict("duplicate_grant"));
     };
@@ -1435,6 +1459,16 @@ pub async fn revoke_moderation_grant(
     admin: PrincipalId,
     grant_id: GrantId,
     now: OffsetDateTime,
+) -> Result<(), ModerationActionError> {
+    revoke_moderation_grant_with_deadline(pool, admin, grant_id, now, None).await
+}
+
+pub(crate) async fn revoke_moderation_grant_with_deadline(
+    pool: &PgPool,
+    admin: PrincipalId,
+    grant_id: GrantId,
+    now: OffsetDateTime,
+    deadline: Option<OffsetDateTime>,
 ) -> Result<(), ModerationActionError> {
     let mut tx = pool.begin().await.map_err(classify)?;
     // A comment decision can hold this grant while waiting for the same admin's principal row.
@@ -1473,10 +1507,14 @@ pub async fn revoke_moderation_grant(
         "revoked",
         "admin",
         row.and_then(|(_, expiry)| expiry),
+        None,
     )
     .await?;
     write_directory_audit(&mut tx, audit).await?;
     revalidate_claims(&mut tx, &after, None, now).await?;
+    if let Some(until) = deadline {
+        return staff::commit_recent(tx, until).await;
+    }
     tx.commit().await.map_err(classify)?;
     Ok(())
 }

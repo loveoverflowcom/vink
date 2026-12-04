@@ -2079,3 +2079,145 @@ admission = "Tiến trình có thể kết nối Unix socket"
 fixtures = []
 test_selector = "http::tests::catalog_matches_router"
 disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "staff.moderation.members"
+domain = "moderation"
+owner = "services/vink-app/src/http/staff_members.rs"
+surface = "staff"
+method = "GET"
+path = "/api/v1/staff/members"
+admission = "Phiên Staff và ghế Admin hiện hành"
+fixtures = ["staff.members.page.json"]
+test_selector = "staff_session::"
+disposition = "NEW"
+mount = "staff_origin"
+
+[[operation]]
+operation_id = "staff.moderation.groups"
+domain = "moderation"
+owner = "services/vink-app/src/http/staff_members.rs"
+surface = "staff"
+method = "GET"
+path = "/api/v1/staff/moderation/groups"
+admission = "Phiên Staff và ghế Admin hiện hành"
+fixtures = ["staff.moderation.groups.json"]
+test_selector = "staff_session::"
+disposition = "NEW"
+mount = "staff_origin"
+
+[[operation]]
+operation_id = "staff.moderation.group"
+domain = "moderation"
+owner = "services/vink-app/src/http/staff_members.rs"
+surface = "staff"
+method = "GET"
+path = "/api/v1/staff/moderation/groups/{group_id}"
+admission = "Phiên Staff và ghế Admin hiện hành"
+fixtures = ["staff.moderation.group.json"]
+test_selector = "staff_session::"
+disposition = "NEW"
+mount = "staff_origin"
+
+[[operation]]
+operation_id = "staff.moderation.appoint"
+domain = "moderation"
+owner = "services/vink-app/src/http/staff_members.rs"
+surface = "staff"
+method = "POST"
+path = "/api/v1/staff/members/{principal_id}/moderator"
+admission = "Phiên Staff và ghế Admin hiện hành, xác thực lại trong 5 phút"
+fixtures = ["staff.moderator.appointed.json"]
+test_selector = "staff_session::"
+disposition = "NEW"
+mount = "staff_origin"
+
+[[operation]]
+operation_id = "staff.moderation.renew"
+domain = "moderation"
+owner = "services/vink-app/src/http/staff_members.rs"
+surface = "staff"
+method = "PATCH"
+path = "/api/v1/staff/members/{principal_id}/moderator"
+admission = "Phiên Staff và ghế Admin hiện hành, xác thực lại trong 5 phút"
+fixtures = ["staff.moderator.appointed.json"]
+test_selector = "staff_session::"
+disposition = "NEW"
+mount = "staff_origin"
+
+[[operation]]
+operation_id = "staff.moderation.revoke_appointment"
+domain = "moderation"
+owner = "services/vink-app/src/http/staff_members.rs"
+surface = "staff"
+method = "DELETE"
+path = "/api/v1/staff/members/{principal_id}/moderator"
+admission = "Phiên Staff và ghế Admin hiện hành, xác thực lại trong 5 phút"
+fixtures = ["error.reauthentication_required.json"]
+test_selector = "staff_session::"
+disposition = "NEW"
+mount = "staff_origin"
+
+[[operation]]
+operation_id = "staff.moderation.seats"
+domain = "moderation"
+owner = "services/vink-app/src/http/staff_members.rs"
+surface = "staff"
+method = "GET"
+path = "/api/v1/staff/admin-seats"
+admission = "Phiên Staff và ghế Admin hiện hành"
+fixtures = ["staff.admin_seats.json"]
+test_selector = "staff_session::"
+disposition = "NEW"
+mount = "staff_origin"
+
+[[operation]]
+operation_id = "staff.moderation.seat_add"
+domain = "moderation"
+owner = "services/vink-app/src/http/staff_members.rs"
+surface = "staff"
+method = "POST"
+path = "/api/v1/staff/admin-seats"
+admission = "Phiên Staff và ghế Admin hiện hành, xác thực lại trong 5 phút"
+fixtures = ["error.reauthentication_required.json"]
+test_selector = "staff_session::"
+disposition = "NEW"
+mount = "staff_origin"
+
+[[operation]]
+operation_id = "staff.moderation.seat_remove"
+domain = "moderation"
+owner = "services/vink-app/src/http/staff_members.rs"
+surface = "staff"
+method = "DELETE"
+path = "/api/v1/staff/admin-seats/{principal_id}"
+admission = "Phiên Staff và ghế Admin hiện hành, xác thực lại trong 5 phút, xác thực hai yếu tố riêng cho đích thu hồi ghế cuối"
+fixtures = ["error.reauthentication_required.json", "error.last_seat_confirmation_required.json"]
+test_selector = "staff_session::"
+disposition = "NEW"
+mount = "staff_origin"
+
+[[operation]]
+operation_id = "staff.moderation.seat_reauth"
+domain = "moderation"
+owner = "services/vink-app/src/http/auth/staff.rs"
+surface = "staff"
+method = "POST"
+path = "/api/v1/staff/admin-seats/{principal_id}/reauth"
+admission = "Phiên Staff và ghế Admin hiện hành, xác thực lại trong 5 phút, xác thực hai yếu tố riêng cho đích thu hồi ghế cuối"
+fixtures = ["staff.login.second_factor.json"]
+test_selector = "staff_session::"
+disposition = "NEW"
+mount = "staff_origin"
+
+[[operation]]
+operation_id = "identity-rpc.identity.staff_member_by_email"
+domain = "identity"
+owner = "services/vink-identity/src/http.rs"
+surface = "identity-rpc"
+method = "POST"
+path = "/identity/v1/staff/members/by-email"
+admission = "Unix peer UID của App và credential Staff hiện hành. Tra đúng email đã xác minh, trả subject hoặc null."
+fixtures = ["staff.member.subject.json"]
+test_selector = "staff_session"
+disposition = "NEW"

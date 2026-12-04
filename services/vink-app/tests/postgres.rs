@@ -681,6 +681,8 @@ fn staff_test_credential(authority: &str, credential: &str) -> StaffCredential {
         "down" => StaffCredential::Unavailable,
         value => {
             // `stale-staff-<id>`: signed in ten minutes ago, outside the reauthentication window.
+            let short = value.starts_with("expiring-");
+            let value = value.strip_prefix("expiring-").unwrap_or(value);
             let (stale, value) = match value.strip_prefix("stale-") {
                 Some(rest) => (true, rest),
                 None => (false, value),
@@ -690,7 +692,13 @@ fn staff_test_credential(authority: &str, credential: &str) -> StaffCredential {
                 .filter(|subject| PrincipalId::parse(subject).is_some())
                 .and_then(|subject| SubjectKey::new(authority, subject))
                 .map_or(StaffCredential::Rejected, |subject| {
-                    StaffCredential::Subject(staff_session_facts(subject, stale))
+                    let mut facts = staff_session_facts(subject, stale);
+                    if short {
+                        facts.authenticated_at -=
+                            time::Duration::minutes(5) - time::Duration::seconds(2);
+                        facts.expires_at = facts.authenticated_at + time::Duration::hours(8);
+                    }
+                    StaffCredential::Subject(facts)
                 })
         }
     }
