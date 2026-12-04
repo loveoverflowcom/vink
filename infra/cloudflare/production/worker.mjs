@@ -6,6 +6,8 @@ const origin = "https://origin-prod.vink.forum";
 // Fonts and images are already compressed and keep no-transform, so their bytes stay exact.
 const encodable = new Set(["text/javascript", "text/css", "application/wasm", "image/svg+xml",
   "application/manifest+json", "application/json", "text/plain"]);
+// Product request scopes are checked against the session resolved by App.
+const productScopes = new Set(["x-vink-expected-principal", "x-vink-feed-return-scope", "x-vink-notification-scope"]);
 // /_v/<sha>/pkg/ holds release-bound outputs, /_h/<group digest>/ unchanged static groups (#491)
 // and /_z/<sha256>.br the packager's Brotli q11 variants. Only inventory paths are served.
 const assetSpace = /^\/(?:pkg|_v|_h|_z)(?:\/|$)/;
@@ -125,7 +127,7 @@ export function handler(inventory, originFetch = fetch, assetFetch = fetch) {
     const headers = new Headers(request.headers);
     for (const name of [...headers.keys()]) {
       if (
-        name.toLowerCase() !== "x-vink-notification-scope" &&
+        !productScopes.has(name.toLowerCase()) &&
         /^(host$|forwarded$|x-forwarded-|x-real-ip$|x-vink-|cf-)/i.test(name)
       ) {
         headers.delete(name);

@@ -302,3 +302,27 @@ test('reserved asset spaces never become documents', async () => {
   const { spaRoute } = await import('./worker.mjs');
   for (const path of ['/_h/x', '/_z', '/_z/a.br', '/_h']) assert.equal(spaRoute(path, 'GET', 'text/html'), 'missing');
 });
+
+test('Product API request scopes reach the App without trusting internal headers', async () => {
+  const writes = [
+    ['/api/v1/me/saved-works/work?expected_generation=1', 'PUT', 'X-Vink-Expected-Principal'],
+    ['/api/v1/me/collections/collection/commands', 'POST', 'X-Vink-Expected-Principal'],
+    ['/api/v1/me/following-feed?around=work', 'GET', 'X-Vink-Feed-Return-Scope'],
+  ];
+  for (const [path, method, scope] of writes) {
+    let forwarded;
+    const serve = handler({}, request => {
+      forwarded = request;
+      return new Response(null, {status:204});
+    });
+    const response = await send(serve, path, {method, headers:{
+      [scope]: 'product-scope', 'X-Vink-Principal': 'untrusted-principal',
+      'X-Vink-Origin-Key': 'untrusted-key', 'X-Vink-Client-IP': 'untrusted-ip',
+    }});
+    assert.equal(response.status, 204);
+    assert.equal(forwarded.headers.get(scope), 'product-scope', path);
+    assert.equal(forwarded.headers.get('X-Vink-Principal'), null);
+    assert.equal(forwarded.headers.get('X-Vink-Origin-Key'), env.ORIGIN_KEY);
+    assert.equal(forwarded.headers.get('X-Vink-Client-IP'), '192.0.2.2');
+  }
+});
