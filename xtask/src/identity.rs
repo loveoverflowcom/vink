@@ -99,7 +99,7 @@ pub fn verify(report: &mut Report, scratch: &Scratch<'_>) -> bool {
         || run.password_cutover_end_to_end(),
     ) && report.step(
         "#744 Product/Staff sessions, two real binaries: closed by default and locked in production, two sessions per account, cross-use and ambiguous carriers refused, independent logout, admin seat, grant-only Moderator, suspension, Identity outage, release stop and disable",
-        || run.staff_session_end_to_end(),
+        || run.staff_session_end_to_end(false),
     ) && report.step("identity: logs contain no credential or password", || {
         run.no_secrets_in_logs()
     })
@@ -122,7 +122,7 @@ pub(crate) fn verify_live(scratch: &Scratch<'_>, scenario: &str) -> Result<(), S
             run.contract()?;
             run.callers()?;
         }
-        "staff-session" => run.staff_session_end_to_end()?,
+        "staff-session" => run.staff_session_end_to_end(true)?,
         "password-cutover" => run.password_cutover_end_to_end()?,
         other => return Err(format!("unknown live identity scenario `{other}`")),
     }

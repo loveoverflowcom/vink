@@ -17,6 +17,8 @@ use std::os::unix::fs::PermissionsExt;
 use super::{Client, Flow, Reply, exchange, operator};
 use crate::identity::{Run, sql};
 
+mod editorial;
+
 const STAFF_ORIGIN: &str = "http://staff.localhost";
 const STAFF_COOKIE: &str = "__Host-vink_staff_session";
 const STAFF_CHALLENGE: &str = "__Host-vink_staff_sign_in";
@@ -25,7 +27,10 @@ const AUTOMATION: &str = "/api/v1/staff/moderation/automation";
 const PASSWORD: &str = "mat-khau-thu-744";
 
 impl Run<'_> {
-    pub(in crate::identity) fn staff_session_end_to_end(&self) -> Result<(), String> {
+    pub(in crate::identity) fn staff_session_end_to_end(
+        &self,
+        editorial: bool,
+    ) -> Result<(), String> {
         let s = self.scratch;
         let uid = self.uid()?;
         let outbox = self.dir.join("staff-outbox");
@@ -87,7 +92,7 @@ impl Run<'_> {
             secrets: Vec::new(),
         };
         let mut identity = Some(identity);
-        let checked = flow.check_staff_isolation(&mut identity, &authority, uid);
+        let checked = flow.check_staff_isolation(&mut identity, &authority, uid, editorial);
         self.stop(app)?;
         if let Some(identity) = identity {
             self.stop(identity)?;
@@ -100,6 +105,7 @@ impl Run<'_> {
             "staff-app-closed",
             "staff-app-locked",
             "staff-app",
+            "editorial-worker",
         ] {
             let Ok(log) = std::fs::read_to_string(self.log(name)) else {
                 continue;
@@ -326,7 +332,7 @@ impl Flow<'_> {
         product: &Client,
         moderator: &Client,
         admin: &Staff,
-    ) -> Result<(), String> {
+    ) -> Result<(Client, String), String> {
         let (writer, _) =
             self.product_principal("nhan.xet@vi-du.vn", "nhan_xet_797", "Người viết thử")?;
         let submitted = self.call("POST", "/api/v1/works/33333333-3333-4333-8333-333333333333/discussion/comments",
@@ -396,7 +402,7 @@ impl Flow<'_> {
         )?;
         forum(moderator, "hide", &hide(4))?.expect("Product Moderator hides", 200, "rejected")?;
         staff("restore", &restore(5))?.expect("Staff Admin restores", 200, r#""version":6"#)?;
-        Ok(())
+        Ok((writer, id.into()))
     }
 
     fn staff_appointments(
@@ -527,6 +533,7 @@ impl Flow<'_> {
         identity: &mut Option<crate::lifecycle::Guard>,
         authority: &[(&str, &OsStr)],
         uid: u32,
+        editorial: bool,
     ) -> Result<(), String> {
         let run = self.run;
         let s = run.scratch;
@@ -673,7 +680,17 @@ impl Flow<'_> {
         self.call("GET", "/api/v1/auth/session", Some(&product.cookie()), None)?
             .expect("product session beside it", 200, r#""state":"active""#)?;
 
-        self.check_comment_restore(&product, &moderator_session, &staff)?;
+        let (author, comment) = self.check_comment_restore(&product, &moderator_session, &staff)?;
+        if editorial {
+            self.editorial(
+                &author,
+                &product,
+                &moderator_session,
+                &moderator,
+                &staff,
+                &comment,
+            )?;
+        }
         let automation = self.staff_automation(&staff)?;
         automation.expect("staff automation", 200, "version")?;
         // #747 Q14: ten minutes after the sign-in, a grant needs a new sign-in; the emergency

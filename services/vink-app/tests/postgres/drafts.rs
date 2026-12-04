@@ -5,6 +5,58 @@ use vink_app::application::drafts::SearchDrafts;
 use vink_app::domain::draft_query::{DraftQueryError, search_key, title_key};
 
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn draft_unicode18_migration_rekeys_existing_drafts_without_changing_content(pool: PgPool) {
+    let app = app(&pool).await;
+    let work = dev_seed::SAMPLE_WORK;
+    let owner = Some(dev_seed::SAMPLE_AUTHOR);
+    let down =
+        include_str!("../../migrations-rollback/20261227000000_draft_key_unicode18.down.sql");
+    let up = include_str!("../../migrations/20261227000000_draft_key_unicode18.sql");
+    sqlx::raw_sql(down).execute(&pool).await.unwrap();
+    sqlx::query("UPDATE working_drafts SET title = $1 WHERE work_id = $2")
+        .bind("  Đường \u{a7dd} về  ")
+        .bind(work)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let row = || {
+        sqlx::query_as::<_, (String, Value)>(
+            "SELECT desk_title_key, to_jsonb(d) - 'desk_title_key'
+             FROM working_drafts d WHERE work_id = $1",
+        )
+        .bind(work)
+        .fetch_one(&pool)
+    };
+    let (old_key, authored) = row().await.unwrap();
+    assert_eq!(old_key, "duong \u{a7dd} ve");
+
+    sqlx::raw_sql(up).execute(&pool).await.unwrap();
+    assert_eq!(
+        row().await.unwrap(),
+        ("duong \u{277} ve".into(), authored.clone())
+    );
+
+    for query in ["%EA%9F%9D", "%C9%B7"] {
+        let (status, _, body) = call(
+            &app,
+            "GET",
+            &format!("/api/v1/drafts?q={query}"),
+            owner,
+            None,
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        let page: vink_web::contract::DraftList = serde_json::from_str(&body).unwrap();
+        assert_eq!(page.drafts.len(), 1);
+        assert_eq!(page.drafts[0].work_id, work.to_string());
+    }
+
+    sqlx::raw_sql(down).execute(&pool).await.unwrap();
+    assert_eq!(row().await.unwrap(), (old_key, authored));
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
 async fn draft_unicode_tables_match_pinned_rust_and_postgres(pool: PgPool) {
     // Every scalar affected by NFD, mark stripping, per-character lowercase or whitespace.
     // This catches a Unicode-table/toolchain/DB upgrade changing comparison semantics.
@@ -313,7 +365,13 @@ async fn draft_keys_match_web_oracle_and_backfill_or_change_atomically(pool: PgP
         assert_eq!(key, vink_web::search::search_key(&text), "{text:?}");
         assert_eq!(key, search_key(&text));
     }
-    // Apply the new migration to an existing corpus, rather than only an empty schema.
+    // Recheck the original migration against an already populated corpus.
+    sqlx::raw_sql(include_str!(
+        "../../migrations-rollback/20261227000000_draft_key_unicode18.down.sql"
+    ))
+    .execute(&pool)
+    .await
+    .unwrap();
     sqlx::raw_sql(
         "ALTER TABLE working_drafts DROP COLUMN desk_title_key; DROP FUNCTION vink_desk_key(text)",
     )
