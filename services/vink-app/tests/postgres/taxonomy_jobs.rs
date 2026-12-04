@@ -701,7 +701,7 @@ async fn local_taxonomy_needs_its_own_product_grant_even_with_staff_or_moderatio
             grantee: vink_app::domain::moderation::authority::Grantee::Principal(
                 PrincipalId::from_uuid(ACTOR),
             ),
-            capability: vink_app::domain::moderation::authority::ReviewCapability::Works,
+            capability: vink_app::domain::moderation::authority::ReviewCapability::Moderator,
             scope: vink_app::domain::moderation::authority::GrantScope::Global,
             expires_at: None,
         },

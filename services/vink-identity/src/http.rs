@@ -765,6 +765,87 @@ mod tests {
     use crate::contract::{ErrorEnvelope, VerifyCredentialResponse};
     use crate::persistence::lazy_pool;
 
+    #[tokio::test]
+    async fn catalog_matches_router() {
+        use std::collections::{BTreeMap, BTreeSet};
+
+        #[derive(serde::Deserialize)]
+        struct Catalog {
+            operation: Vec<Operation>,
+        }
+        #[derive(serde::Deserialize)]
+        struct Operation {
+            surface: String,
+            method: String,
+            path: String,
+        }
+
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../vink-app/contracts/http/v1/catalog.toml");
+        let catalog: Catalog = toml::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+        let candidates: BTreeSet<_> = include_str!("http.rs")
+            .split("#[cfg(test)]")
+            .next()
+            .unwrap()
+            .split(".route(")
+            .skip(1)
+            .filter_map(|rest| {
+                rest.trim_start()
+                    .strip_prefix('"')?
+                    .split_once('"')
+                    .map(|(path, _)| path)
+            })
+            .filter(|path| !path.contains("{version}"))
+            .chain(
+                catalog
+                    .operation
+                    .iter()
+                    .filter(|op| op.surface == "identity-rpc")
+                    .map(|op| op.path.as_str()),
+            )
+            .collect();
+        let router = app(Authority::not_configured(), Some(CALLER), Some(CALLER));
+        let mut actual = BTreeMap::new();
+        for &path in &candidates {
+            let response = router
+                .clone()
+                .oneshot(
+                    axum::http::Request::builder()
+                        .method("OPTIONS")
+                        .uri(path)
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            if let Some(allow) = response.headers().get(axum::http::header::ALLOW) {
+                let methods: BTreeSet<_> = allow
+                    .to_str()
+                    .unwrap()
+                    .split(',')
+                    .map(str::trim)
+                    .filter(|method| *method != "HEAD" && !method.is_empty())
+                    .map(str::to_owned)
+                    .collect();
+                if !methods.is_empty() {
+                    actual.insert(path.to_owned(), methods);
+                }
+            }
+        }
+        let mut expected = BTreeMap::<String, BTreeSet<String>>::new();
+        for op in catalog
+            .operation
+            .iter()
+            .filter(|op| op.surface == "identity-rpc")
+        {
+            expected
+                .entry(op.path.clone())
+                .or_default()
+                .insert(op.method.clone());
+        }
+        assert_eq!(actual, expected);
+    }
+
     const CALLER: u32 = 501;
 
     /// Nothing listens on port 1, so every database call fails like an outage.

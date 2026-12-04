@@ -9,7 +9,7 @@ Chủ sản phẩm chốt Q01–Q14 và các mục I–XII ngày 02/12/2026 tron
 | Q01 A | [Staff Session](../accounts/staff-session.md) và [Web boundary](../../engineering/web-preview-boundary.md). Vink Admin tại `admin.vink.forum`, app đích `apps/vink-admin`. | 05 / 06 |
 | Q02 A | MOD-11, [cửa Product/Staff](staff-router.md). Moderator làm việc tại `vink.forum` với capability theo target. | 02 / 04, 06 |
 | Q03 A | MOD-11, ADM-01. Một preset toàn Vink cấp Works và Comments. | 02 / 02 |
-| Q04 | ADM-01, MOD-11/12. Tái sử dụng grants/groups, giữ phạm vi và grant kế thừa. | 02 / 02 |
+| Q04 | ADM-01, MOD-11/12. ADM-01@r3 thay phạm vi grant cũ ngày 04/12/2026. Giữ căn cứ đã ghi cho audit. | 02 / 02 |
 | Q05 A | [Staff Session](../accounts/staff-session.md), MOD-11. Moderator giữ Product Session, xét lại quyền tại commit. | 02 / 02, 06 |
 | Q06 | MOD-06/07/08, USER-05. Works AI/Human/Hybrid, ưu tiên Hybrid khi AI thật đạt qualification. Comments thủ công/hậu kiểm. | 03 / 03 |
 | Q07 A | MOD-03/08/14. Lỗi hoặc hết retry để ca chờ người, giữ bản đang công khai. | 03 / 03 |
@@ -31,19 +31,21 @@ Chủ sản phẩm chốt Q01–Q14 và các mục I–XII ngày 02/12/2026 tron
 | Actor | Phiên / nguồn quyền | Thao tác và đối tượng |
 | --- | --- | --- |
 | Member / tác giả | Product, standing và quyền sở hữu | Đọc phần công khai, sửa/xóa tác phẩm của mình, quyết định audience và gửi đúng revision. Tác giả phản đối quyết định đủ điều kiện của mình. Member báo tác phẩm/nhận xét sau lát User Report. |
-| Moderator | Product, preset toàn Vink hoặc grant hợp lệ đúng capability/phạm vi | Nhận/trả ca, duyệt/từ chối revision Works đã gửi, ghi đè evaluator, thu hồi xuất bản trên con trỏ đang công khai theo policy. Với Comments, xử lý hàng chờ, ẩn/khôi phục đúng phiên bản. Trong lát User Report, xem/xử lý báo cáo nội dung theo quyền trên target. Có thể phân loại phản đối nếu policy cho phép. |
-| Người giữ ghế Admin, không có preset | Product | Ghế không cấp quyền nào trên Product. Quyền Member/tác giả như trên. Grant độc lập có sẵn chỉ có tác dụng theo capability và target của chính grant đó. |
+| Moderator | Product, bổ nhiệm toàn Vink còn hiệu lực | Nhận/trả ca, duyệt/từ chối revision Works đã gửi, ghi đè evaluator, thu hồi xuất bản trên con trỏ đang công khai theo policy. Với Comments, xử lý hàng chờ, ẩn/khôi phục đúng phiên bản. Trong lát User Report, xem/xử lý báo cáo nội dung theo quyền trên target. Có thể phân loại phản đối nếu policy cho phép. |
+| Người giữ ghế Admin, không có preset | Product | Ghế không cấp quyền nào trên Product. Quyền Member/tác giả như trên. |
 | Người giữ ghế Admin, có preset | Product | Cùng quyền, tự né và giới hạn của Moderator đối với Works + Comments. Không dùng ghế để tiếp quản hoặc kết luận phản đối. |
 | Admin có quyền | Staff, ghế hiện hành và standing | Quản lý grants/groups, tiếp quản ca có lý do, xử lý theo capability Staff và đúng revision, kết luận phản đối, dừng tự động, tra audit và danh tính theo ca, tiếp nhận phản hồi ngoài phạm vi nội dung. |
 | Evaluator | Danh tính dịch vụ, job còn mở | Nhận đúng snapshot Works tác giả gửi và nộp kết quả gắn phiên bản. App quyết định áp dụng dưới policy, binding và fences hiện hành. |
 
-Admin cấp hoặc thu hồi preset qua grants/groups hiện có, với hai capability Works và Comments,
-audit và phạm vi toàn Vink. Grant riêng theo người/nhóm/WorkId, hết hạn và grant Comments kế thừa
-tiếp tục được phân giải trong phạm vi vốn có. Thu hồi preset loại quyền do preset cấp ngay cả khi
-Product Session còn sống. Quyền độc lập còn hiệu lực vẫn được xét riêng. Điểm Vink có thể là tín
-hiệu để cân nhắc bổ nhiệm. Việc cấp hoặc thu hồi do Admin thực hiện.
+<!-- vdr: active ADM-01@r3 -->
 
-Mỗi lần đọc kiểm standing, grant/thành viên nhóm, phạm vi, target và tự né. Khi ghi, App kiểm
+Mạnh chốt OP-04 ngày 04/12/2026. Một bổ nhiệm gắn với một thành viên, áp dụng đồng thời
+cho Works và Comments trên toàn Vink. Có thể bổ nhiệm nhiều người, chọn hạn hoặc vô hạn,
+gia hạn, thu hồi. Lần đọc kế tiếp xét lại standing và thời hạn trước khi trả quyền, huy hiệu và ETag.
+Các grant theo nhóm, tác phẩm, một miền hoặc kế thừa vẫn lưu lịch sử. Kể cả khi kết hợp,
+chúng không cấp quyền V1. Mỗi quyết định giữ reviewer và căn cứ cho Staff tra cứu. Khi hai Moderator cùng xem một ca, Product chỉ trả danh tính người nhận và ghi chú của chính người xem. Staff được tra đầy đủ.
+
+Khi ghi, App kiểm
 lại các điều kiện dưới khóa của owner và so phiên bản ca/quyết định trước commit. Tự né nội dung
 của mình và nhận xét trên bài của mình, cùng các xung đột policy cấm. Thao tác nhạy cảm có xác
 nhận, lý do theo policy, giới hạn tần suất và audit. Moderator V1 dùng luồng xác thực Product hiện
@@ -78,7 +80,7 @@ mất hiệu lực. Bật lại chỉ áp lượt gửi mới. Tắt consumer b�
 được chuyển khi consumer ngừng, theo [sổ triển khai](implementation.md).
 
 ReviewCase có hàng chờ, nhận ca độc quyền, trả ca, chuyển lên Admin và Admin tiếp quản có lý do.
-Khi người nhận mất quyền thực tế, ca trở về hàng chờ nếu họ không còn grant thay thế hợp lệ.
+Khi người nhận mất quyền thực tế, ca trở về hàng chờ khi bổ nhiệm hết hiệu lực.
 CAS trên ca và decision version chặn hai người cùng nhận hoặc kết luận, đồng thời giữ audit và
 lý do khi một kết luận thành công. Từ chối revision mới không dời con trỏ bản cũ đang công khai.
 Hậu kiểm trên bản công khai hoặc nhận xét kiểm đúng target/version và giới hạn của MOD-13/15.

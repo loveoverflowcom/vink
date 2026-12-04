@@ -530,6 +530,7 @@ mod tests {
     #[test]
     fn account_summary_names_every_standing_without_inventing_an_identity() {
         let active = Standing::Active(CurrentAccount {
+            moderation: None,
             notification_scope: None,
             avatar: None,
             principal_id: "p".into(),

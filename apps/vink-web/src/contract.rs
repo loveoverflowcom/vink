@@ -119,8 +119,8 @@ pub struct WorkCard {
     pub child_tags: Vec<PublicTagDto>,
 }
 
-#[cfg(feature = "browser")]
-#[derive(Debug, Deserialize)]
+#[cfg(any(test, feature = "browser"))]
+#[derive(Debug, Serialize, Deserialize)]
 #[serde(tag = "state", rename_all = "snake_case")]
 pub(crate) enum FeedResponse {
     Page {
@@ -298,6 +298,15 @@ pub struct StoredTags {
     pub themes: Vec<String>,
 }
 
+/// The badge belongs to the writer of this comment.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CommentAuthor {
+    #[serde(flatten)]
+    pub attribution: AuthorProjection,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub is_moderator: Option<bool>,
+}
+
 /// Actor-free wire DTOs. Only these enter the SSR resource/hydration payload.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -343,7 +352,7 @@ pub struct PublicComment {
     pub comment_id: String,
     pub author_display_name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub author: Option<AuthorProjection>,
+    pub author: Option<CommentAuthor>,
     #[serde(default)]
     pub body_format: CommentFormat,
     pub body: String,
@@ -506,7 +515,7 @@ pub struct CommentDto {
     pub visibility: String,
     pub author_display_name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub author: Option<AuthorProjection>,
+    pub author: Option<CommentAuthor>,
     #[serde(default)]
     pub body_format: CommentFormat,
     pub body: String,
@@ -756,8 +765,16 @@ pub struct ErrorBody {
     pub follow: Option<follow::FollowObserved>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ModeratorCapabilities {
+    pub works: bool,
+    pub comments: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CurrentAccount {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub moderation: Option<ModeratorCapabilities>,
     pub principal_id: String,
     pub display_name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1229,6 +1246,8 @@ pub struct PublicAuthorPage {
 #[serde(tag = "state", rename_all = "snake_case")]
 pub enum AuthorResolution {
     Current {
+        #[serde(default)]
+        is_moderator: bool,
         author: Box<PublicAuthorRef>,
         has_public_works: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1286,11 +1305,15 @@ mod tests {
         "/../../services/vink-app/contracts/http/v1/fixtures"
     );
 
-    /// Decodes a provider fixture and checks that this representation keeps every field.
-    fn round_trip<T: DeserializeOwned + Serialize>(name: &str) -> T {
+    fn fixture(name: &str) -> serde_json::Value {
         let path = format!("{FIXTURES}/{name}");
         let raw = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
-        let json: serde_json::Value = serde_json::from_str(&raw).unwrap();
+        serde_json::from_str(&raw).unwrap()
+    }
+
+    /// Decodes a provider fixture and checks that this representation keeps every field.
+    fn round_trip<T: DeserializeOwned + Serialize>(name: &str) -> T {
+        let json = fixture(name);
         let value: T = serde_json::from_value(json.clone()).unwrap();
         assert_eq!(serde_json::to_value(&value).unwrap(), json, "{name}");
         value
@@ -1381,6 +1404,63 @@ mod tests {
         let own: profile::OwnProfile = round_trip("author.profile.own.json");
         assert_eq!(own.bio.as_deref(), Some("Một dòng riêng"));
         assert_eq!(own.policies.bio, profile::Visibility::Owner);
+    }
+
+    #[test]
+    fn feed_and_saved_page_decode_provider_fixtures() {
+        let page: SavedWorksPage = round_trip("saved-works.page.json");
+        assert_eq!(page.items.len(), 3);
+        assert!(matches!(page.items[1], SavedWorkRow::Hidden { .. }));
+        let feed: FeedResponse = round_trip("following-feed.page.json");
+        assert!(matches!(
+            feed,
+            FeedResponse::Page {
+                has_following: true,
+                ..
+            }
+        ));
+        assert!(matches!(
+            round_trip::<FeedResponse>("following-feed.checked.json"),
+            FeedResponse::Checked { .. }
+        ));
+        assert!(matches!(
+            round_trip::<FeedResponse>("following-feed.restart.json"),
+            FeedResponse::Restart
+        ));
+    }
+
+    #[test]
+    fn profile_and_avatar_use_the_provider_fixtures() {
+        let own: profile::OwnProfile = round_trip("author.profile.own.json");
+        let save = profile::SaveProfile {
+            principal_id: own.principal_id.clone(),
+            expected_version: 2,
+            pen_name: own.pen_name,
+            bio: own.bio,
+            following_visibility: None,
+            policies: own.policies,
+        };
+        assert_eq!(
+            serde_json::to_value(save).unwrap(),
+            fixture("profile.save.request.json")
+        );
+        let choices: Vec<profile::AvatarChoice> = round_trip("profile.avatar.catalogue.json");
+        let sent = profile::SaveAvatar {
+            principal_id: own.principal_id,
+            expected_version: own.profile_version,
+            command_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa".into(),
+            avatar_id: Some(choices[0].image.id.clone()),
+        };
+        assert_eq!(
+            serde_json::to_value(&sent).unwrap(),
+            fixture("profile.avatar.request.json")
+        );
+        let receipt: profile::AvatarReceipt = round_trip("profile.avatar.receipt.json");
+        assert!(receipt.confirms(&sent));
+        assert_eq!(
+            receipt.profile.avatar_picker.unwrap().current.as_ref(),
+            choices.first()
+        );
     }
 
     #[test]
@@ -1479,11 +1559,22 @@ mod tests {
         let scoped: SessionState = round_trip("auth.session.active_account_notifications.json");
         let account = scoped.account.as_ref().unwrap();
         assert_eq!(Some(&account.principal_id), scoped.principal_id.as_ref());
+        assert_eq!(
+            account.moderation,
+            Some(ModeratorCapabilities {
+                works: true,
+                comments: true
+            })
+        );
         assert!(account.notification_scope.is_some());
         assert_eq!(
             vink_web_auth::Projection::private_fence(account),
             account.notification_scope.as_deref()
         );
+        assert!(matches!(
+            vink_web_auth::SessionRead::from_answer(scoped),
+            vink_web_auth::SessionRead::Settled(vink_web_auth::Observation::Active(_))
+        ));
         let _: StartSignInRequest = round_trip("auth.challenge.request.json");
         let sent: ChallengeSent = round_trip("auth.challenge.response.json");
         assert_eq!(sent.expires_at, "2026-11-07T10:10:00Z");
@@ -2026,7 +2117,22 @@ mod separated_discussion_tests {
             "../../../services/vink-app/contracts/http/v1/fixtures/discussion.public.replies.json"
         ))
         .unwrap();
-        assert!(!replies.replies.is_empty());
+        let PublicRootView::Comment { comment } = &page.roots[0].root else {
+            panic!("expected public root")
+        };
+        assert_eq!(comment.author.as_ref().unwrap().is_moderator, Some(true));
+        assert_eq!(
+            replies.replies[0].author.as_ref().unwrap().is_moderator,
+            Some(false)
+        );
+
+        let mut older = serde_json::to_value(comment).unwrap();
+        older["author"]
+            .as_object_mut()
+            .unwrap()
+            .remove("is_moderator");
+        let old: PublicComment = serde_json::from_value(older).unwrap();
+        assert_eq!(old.author.unwrap().is_moderator, None);
         let mut wire = serde_json::to_value(&page).unwrap();
         let text = wire.to_string();
         for private in [

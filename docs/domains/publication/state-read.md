@@ -1,6 +1,6 @@
 # Đọc trạng thái xuất bản từ metadata — #230
 
-`GET /api/v1/works/{id}/publication/state` (alias `/publication/me`) đọc đủ lịch sử metadata,
+`GET /api/v1/works/{id}/publication/state` đọc đủ lịch sử metadata,
 không lấy, deserialize, NFC hay hash manuscript của các revision. Đây là projection riêng cho
 chủ tác phẩm; **không phải bằng chứng toàn vẹn body hoặc quyền approve/publish**.
 

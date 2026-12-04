@@ -63,7 +63,7 @@ impl StaticScope {
 
     fn label(self) -> &'static str {
         match self {
-            Self::Api => "API reference and App router mounts",
+            Self::Api => "API reference and Product, Staff and RPC router mounts",
             Self::Docs => "documentation checks (skills, decisions, links)",
             Self::Tokens => "ui tokens: source valid, generated CSS/Rust/Kotlin match",
             Self::Assets => {
@@ -85,7 +85,9 @@ impl StaticScope {
 
     fn command(self) -> &'static str {
         match self {
-            Self::Api => "xtask api_reference + vink-app http::catalog_tests",
+            Self::Api => {
+                "xtask api_reference + App, Identity and Notifications router mount probes"
+            }
             Self::Docs => "xtask checks::docs",
             Self::Tokens => "xtask ui_tokens::run(check=true)",
             Self::Assets => {
@@ -103,7 +105,21 @@ impl StaticScope {
         let root = root();
         report.step(self.label(), || match self {
             Self::Api => crate::api_reference::run(&root, true)
-                .and_then(|()| unit(UnitOwner::App, None, Some("http::catalog_tests::"))),
+                .and_then(|()| unit(UnitOwner::App, None, Some("http::catalog_tests::")))
+                .and_then(|()| {
+                    unit(
+                        UnitOwner::Identity,
+                        None,
+                        Some("http::tests::catalog_matches_router"),
+                    )
+                })
+                .and_then(|()| {
+                    unit(
+                        UnitOwner::Notifications,
+                        None,
+                        Some("http::tests::catalog_matches_router"),
+                    )
+                }),
             Self::Docs => checks::docs(&root),
             Self::Tokens => ui_tokens::run(&root, true),
             Self::Assets => crate::build::check_empty_artwork(&root)
@@ -129,7 +145,7 @@ impl StaticScope {
             .map(Self::label)
             .collect();
         let boundary = if steps.contains(&Self::Api) {
-            "static reference plus compiled App router probes"
+            "static reference plus compiled App and RPC router probes"
         } else {
             "static only"
         };

@@ -4,6 +4,8 @@
 //! [`super::moderation_write`], places the standing fence (`principal::require_active`) on the
 //! acting principal before it reads the directory, and writes its audit in the same commit.
 
+pub mod appointments;
+
 use sqlx::{
     Connection, PgConnection, PgPool, Postgres, Transaction, query, query_as, query_scalar,
 };
@@ -150,94 +152,38 @@ async fn load_directory_facts_scoped(
         .map(PrincipalId::from_uuid)
         .collect();
 
-    // 3. Grants from moderation_grants
-    #[derive(sqlx::FromRow)]
-    struct GrantRow {
-        id: Uuid,
-        grantee_kind: String,
-        grantee_id: Uuid,
-        capability: String,
-        scope_kind: String,
-        scope_work_id: Option<Uuid>,
-        expires_at: Option<OffsetDateTime>,
-        revoked: bool,
-        origin: String,
-    }
-
-    let grant_rows: Vec<GrantRow> = query_as(
-        "SELECT id, grantee_kind, grantee_id, capability, scope_kind,
-                scope_work_id, expires_at, revoked, origin
-           FROM moderation_grants WHERE ($1::uuid IS NULL OR (grantee_kind = 'principal' AND grantee_id = $1) OR (grantee_kind = 'group' AND EXISTS (SELECT 1 FROM moderation_group_members m WHERE m.group_id = grantee_id AND m.principal_id = $1))) ORDER BY id",
+    // Only purpose-issued V1 appointments participate in current authority.
+    let rows: Vec<(Uuid, Uuid, Option<OffsetDateTime>, bool)> = query_as(
+        "SELECT id, appointment_principal_id, expires_at, revoked FROM moderation_grants
+          WHERE capability = 'moderator' AND ($1::uuid IS NULL OR (appointment_principal_id = $1 AND NOT revoked))
+          ORDER BY id",
     )
     .bind(actor)
     .fetch_all(&mut *conn)
     .await
     .map_err(classify)?;
-
-    let mut grants = Vec::with_capacity(grant_rows.len());
-    for row in grant_rows {
-        let grantee = match row.grantee_kind.as_str() {
-            "principal" => Grantee::Principal(PrincipalId::from_uuid(row.grantee_id)),
-            "group" => Grantee::Group(GroupId::from_uuid(row.grantee_id)),
-            other => return Err(integrity("unknown grantee kind", other)),
-        };
-        let capability = match row.capability.as_str() {
-            "works" => ReviewCapability::Works,
-            "comments" => ReviewCapability::Comments,
-            other => return Err(integrity("unknown capability", other)),
-        };
-        let scope = match row.scope_kind.as_str() {
-            "global" => GrantScope::Global,
-            "work" => {
-                let work_id = row
-                    .scope_work_id
-                    .ok_or_else(|| integrity("scoped grant missing work id", row.id))?;
-                GrantScope::Work(WorkId::from_uuid(work_id))
-            }
-            other => return Err(integrity("unknown scope kind", other)),
-        };
-        let origin = match row.origin.as_str() {
-            "admin" => GrantOrigin::Admin,
-            "inherited_comment" => GrantOrigin::InheritedComment,
-            other => return Err(integrity("unknown grant origin", other)),
-        };
-        grants.push(GrantFacts {
-            id: GrantId::from_uuid(row.id),
-            grantee,
-            capability,
-            scope,
-            expires_at: row.expires_at,
-            revoked: row.revoked,
-            origin,
-        });
-    }
-
-    // 4. Inherited comment grants from discussion_moderator_grants
-    #[derive(sqlx::FromRow)]
-    struct InheritedGrantRow {
-        id: Uuid,
-        principal_id: Uuid,
-        revoked_at: Option<OffsetDateTime>,
-    }
-
-    let inherited_rows: Vec<InheritedGrantRow> =
-        query_as("SELECT id, principal_id, revoked_at FROM discussion_moderator_grants WHERE ($1::uuid IS NULL OR principal_id = $1)").bind(actor)
-            .fetch_all(&mut *conn)
-            .await
-            .map_err(classify)?;
-
-    for row in inherited_rows {
-        grants.push(GrantFacts {
-            id: GrantId::from_uuid(row.id),
-            grantee: Grantee::Principal(PrincipalId::from_uuid(row.principal_id)),
-            capability: ReviewCapability::Comments,
+    let grants = rows
+        .into_iter()
+        .map(|(id, principal, expires_at, revoked)| GrantFacts {
+            id: GrantId::from_uuid(id),
+            grantee: Grantee::Principal(PrincipalId::from_uuid(principal)),
+            capability: ReviewCapability::Moderator,
             scope: GrantScope::Global,
-            expires_at: None,
-            revoked: row.revoked_at.is_some(),
-            origin: GrantOrigin::InheritedComment,
+            expires_at,
+            revoked,
+            origin: GrantOrigin::Admin,
+        })
+        .collect();
+
+    // Group membership is Staff directory data and never grants review authority in V1.
+    if actor.is_some() {
+        return Ok(DirectoryFacts {
+            admins,
+            suspended,
+            grants,
+            groups: Vec::new(),
         });
     }
-
     // 5. Groups and members
     #[derive(sqlx::FromRow)]
     struct GroupRow {
@@ -249,9 +195,8 @@ async fn load_directory_facts_scoped(
         "SELECT g.id, coalesce(array_agg(m.principal_id) FILTER (WHERE m.principal_id IS NOT NULL), '{}') AS members
            FROM moderation_groups g
            LEFT JOIN moderation_group_members m ON m.group_id = g.id
-          WHERE ($1::uuid IS NULL OR m.principal_id = $1) GROUP BY g.id",
+          GROUP BY g.id",
     )
-    .bind(actor)
     .fetch_all(&mut *conn)
     .await
     .map_err(classify)?;
@@ -309,7 +254,6 @@ pub(super) async fn lock_admin_seat(
 pub(super) async fn lock_actor_authority(
     conn: &mut sqlx::PgConnection,
     reviewer: ReviewActor,
-    capability: ReviewCapability,
 ) -> Result<ModerationDirectory, StoreError> {
     let actor = reviewer.principal();
     if matches!(reviewer, ReviewActor::Admin(_)) {
@@ -321,80 +265,20 @@ pub(super) async fn lock_actor_authority(
             .map_err(|e| integrity("locked admin review directory", e));
     }
     let actor_id = actor.as_uuid();
-    let legacy: Option<Uuid> = if capability == ReviewCapability::Comments {
-        sqlx::query_scalar(
-            "SELECT id FROM discussion_moderator_grants
-          WHERE principal_id = $1 AND revoked_at IS NULL FOR SHARE",
-        )
-        .bind(actor_id)
-        .fetch_optional(&mut *conn)
-        .await
-        .map_err(classify)?
-    } else {
-        None
-    };
-    let group_ids: Vec<Uuid> = sqlx::query_scalar(
-        "SELECT g.id
-           FROM moderation_groups g
-           JOIN moderation_group_members m ON m.group_id = g.id
-          WHERE m.principal_id = $1
-          ORDER BY g.id FOR SHARE OF g",
-    )
-    .bind(actor_id)
-    .fetch_all(&mut *conn)
-    .await
-    .map_err(classify)?;
-    let memberships: Vec<Uuid> = sqlx::query_scalar(
-        "SELECT group_id FROM moderation_group_members
-          WHERE principal_id = $1 AND group_id = ANY($2)
-          ORDER BY group_id FOR SHARE",
-    )
-    .bind(actor_id)
-    .bind(&group_ids)
-    .fetch_all(&mut *conn)
-    .await
-    .map_err(classify)?;
-    // Group commands hold the group row before changing membership. Use only memberships
-    // observed under both row locks when selecting grants.
-    let governance: Vec<Uuid> = sqlx::query_scalar(
+    let locked: Vec<Uuid> = query_scalar(
         "SELECT id FROM moderation_grants
-          WHERE NOT revoked
-            AND capability = $3
-            AND (
-                (grantee_kind = 'principal' AND grantee_id = $1)
-                OR (grantee_kind = 'group' AND grantee_id = ANY($2))
-            )
+          WHERE appointment_principal_id = $1 AND capability = 'moderator' AND NOT revoked
           ORDER BY id FOR SHARE",
     )
     .bind(actor_id)
-    .bind(&memberships)
-    .bind(match capability {
-        ReviewCapability::Works => "works",
-        ReviewCapability::Comments => "comments",
-    })
     .fetch_all(&mut *conn)
     .await
     .map_err(classify)?;
     let mut facts = load_directory_facts_scoped(conn, Some(actor_id)).await?;
     facts.admins.clear();
-    facts.suspended.retain(|p| *p == actor);
-    facts.grants.retain(|grant| {
-        let locked = match grant.origin {
-            GrantOrigin::Admin => governance.contains(&grant.id.as_uuid()),
-            GrantOrigin::InheritedComment => Some(grant.id.as_uuid()) == legacy,
-        };
-        locked
-            && match grant.grantee {
-                Grantee::Principal(principal) => principal == actor,
-                Grantee::Group(group) => memberships.contains(&group.as_uuid()),
-            }
-    });
     facts
-        .groups
-        .retain(|g| memberships.contains(&g.id.as_uuid()));
-    for group in &mut facts.groups {
-        group.members.retain(|member| *member == actor);
-    }
+        .grants
+        .retain(|grant| locked.contains(&grant.id.as_uuid()));
     ModerationDirectory::restore(facts).map_err(|e| integrity("locked moderation directory", e))
 }
 
@@ -1165,7 +1049,7 @@ pub async fn case_command(
     lock_work(&mut tx, WorkId::from_uuid(work))
         .await?
         .ok_or(ModerationActionError::NotFound)?;
-    let directory = lock_actor_authority(&mut tx, reviewer, ReviewCapability::Works).await?;
+    let directory = lock_actor_authority(&mut tx, reviewer).await?;
     require_active(&mut tx, actor).await?;
     if matches!(reviewer, ReviewActor::Admin(_)) && directory.facts().admins.is_empty() {
         return Err(ModerationActionError::Forbidden("not_admin"));
@@ -1200,6 +1084,26 @@ pub async fn case_command(
         .map_err(classify)?;
         if !reviewable {
             return Err(ModerationActionError::Conflict("publication_changed"));
+        }
+    }
+    // An expired claimant need not return to release the case. The next eligible claimant
+    // observes the completed requeue and retries against its new version.
+    if matches!(command, CaseCommand::Claim)
+        && expected == case.version()
+        && let CaseState::Claimed {
+            by,
+            basis: AuthorityBasis::Grant(_),
+        } = case.state()
+        && by != actor
+    {
+        let current = review_directory(&mut tx, ReviewActor::Moderator(by)).await?;
+        let checked = case
+            .revalidate(&current, now)
+            .map_err(case_refusal_to_action_error)?;
+        if checked.event == CaseEvent::AuthorityLost {
+            write_case(&mut tx, &checked.next, case.version().get()).await?;
+            tx.commit().await.map_err(classify)?;
+            return Err(ModerationActionError::Conflict("case_version_stale"));
         }
     }
     let note = match &command {
@@ -1281,7 +1185,7 @@ pub async fn open_intervention_case(
     let owner = lock_work(&mut tx, work)
         .await?
         .ok_or(ModerationActionError::NotFound)?;
-    let directory = lock_actor_authority(&mut tx, reviewer, ReviewCapability::Works).await?;
+    let directory = lock_actor_authority(&mut tx, reviewer).await?;
     require_active(&mut tx, actor).await?;
     let now = now.max(OffsetDateTime::now_utc());
     directory
@@ -1350,7 +1254,7 @@ pub async fn conclude_case(
     let owner = lock_work(&mut tx, work_id)
         .await?
         .ok_or(ModerationActionError::NotFound)?;
-    let directory = lock_actor_authority(&mut tx, reviewer, ReviewCapability::Works).await?;
+    let directory = lock_actor_authority(&mut tx, reviewer).await?;
     require_active(&mut tx, actor).await?;
     if matches!(reviewer, ReviewActor::Admin(_)) && directory.facts().admins.is_empty() {
         return Err(ModerationActionError::Forbidden("not_admin"));
@@ -1494,69 +1398,38 @@ pub async fn create_moderation_grant(
 ) -> Result<GrantId, ModerationActionError> {
     let mut tx = pool.begin().await.map_err(classify)?;
     let (directory, seat) = admin_seat(&mut tx, admin, now).await?;
-    if spec.expires_at.is_some_and(|at| at <= now) {
+    let (Grantee::Principal(principal), ReviewCapability::Moderator, GrantScope::Global) =
+        (spec.grantee, spec.capability, spec.scope)
+    else {
+        return Err(ModerationActionError::ValidationFailed(
+            "moderator_appointment_required",
+        ));
+    };
+    if spec.expires_at.is_some_and(|expiry| expiry <= now) {
         return Err(ModerationActionError::ValidationFailed("expires_in_past"));
     }
-    if let Grantee::Principal(p) = spec.grantee {
-        let known: Option<i32> = query_scalar("SELECT 1 FROM principals WHERE id = $1")
-            .bind(p.as_uuid())
-            .fetch_optional(&mut *tx)
+    let outcome =
+        appointments::appoint_in(&mut tx, principal, "admin", spec.expires_at, Some(admin))
             .await
-            .map_err(classify)?;
-        if known.is_none() {
-            return Err(ModerationActionError::ValidationFailed("unknown_principal"));
-        }
-    }
-    if let GrantScope::Work(w) = spec.scope {
-        let known: Option<i32> = query_scalar("SELECT 1 FROM works WHERE id = $1")
-            .bind(w.as_uuid())
-            .fetch_optional(&mut *tx)
-            .await
-            .map_err(classify)?;
-        if known.is_none() {
-            return Err(ModerationActionError::ValidationFailed("unknown_work"));
-        }
-    }
-    let id = GrantId::from_uuid(Uuid::now_v7());
-    let (_, audit) = directory.grant(seat, id, spec).map_err(|e| match e {
-        DirectoryError::UnknownGroup => ModerationActionError::ValidationFailed("unknown_group"),
-        DirectoryError::DuplicateGrant => ModerationActionError::Conflict("duplicate_grant"),
-        DirectoryError::Refused(a) => ModerationActionError::Forbidden(a.as_str()),
-        _ => ModerationActionError::Internal,
-    })?;
-    let (grantee_kind, grantee_id) = match spec.grantee {
-        Grantee::Principal(p) => ("principal", p.as_uuid()),
-        Grantee::Group(g) => ("group", g.as_uuid()),
+            .map_err(|error| match error {
+                StoreError::UnknownPrincipal => {
+                    ModerationActionError::ValidationFailed("unknown_principal")
+                }
+                other => other.into(),
+            })?;
+    let appointments::GrantOutcome::Granted(raw) = outcome else {
+        return Err(ModerationActionError::Conflict("duplicate_grant"));
     };
-    let (scope_kind, scope_work) = match spec.scope {
-        GrantScope::Global => ("global", None),
-        GrantScope::Work(w) => ("work", Some(w.as_uuid())),
-    };
-    query(
-        "INSERT INTO moderation_grants (
-             id, grantee_kind, grantee_id, capability, scope_kind, scope_work_id,
-             expires_at, revoked, origin, created_by, created_at
-         )
-         VALUES ($1, $2, $3, $4, $5, $6, $7, false, 'admin', $8, now())",
-    )
-    .bind(id.as_uuid())
-    .bind(grantee_kind)
-    .bind(grantee_id)
-    .bind(spec.capability.as_str())
-    .bind(scope_kind)
-    .bind(scope_work)
-    .bind(spec.expires_at)
-    .bind(admin.as_uuid())
-    .execute(&mut *tx)
-    .await
-    .map_err(classify)?;
+    let id = GrantId::from_uuid(raw);
+    let (_, audit) = directory
+        .grant(seat, id, spec)
+        .map_err(|e| integrity("new appointment", e))?;
     write_directory_audit(&mut tx, audit).await?;
     tx.commit().await.map_err(classify)?;
     Ok(id)
 }
 
-/// Revoke an admin-issued grant. Claims that rested on it are revalidated in the same commit:
-/// another live basis keeps the claimant, none returns the case to the queue.
+/// Revoke a V1 appointment and return claims tied to that appointment to the queue.
 pub async fn revoke_moderation_grant(
     pool: &PgPool,
     admin: PrincipalId,
@@ -1566,15 +1439,15 @@ pub async fn revoke_moderation_grant(
     let mut tx = pool.begin().await.map_err(classify)?;
     // A comment decision can hold this grant while waiting for the same admin's principal row.
     // Use NO KEY UPDATE so case writes holding a principal/case row can still check their grant FK.
-    let row: Option<String> =
-        query_scalar("SELECT origin FROM moderation_grants WHERE id = $1 FOR NO KEY UPDATE")
+    let row: Option<(String,Option<OffsetDateTime>)> =
+        query_as("SELECT origin,expires_at FROM moderation_grants WHERE id = $1 AND capability='moderator' FOR NO KEY UPDATE")
             .bind(grant_id.as_uuid())
             .fetch_optional(&mut *tx)
             .await
             .map_err(classify)?;
     let (_, seat) = admin_seat(&mut tx, admin, now).await?;
-    // Inherited comment grants are revoked through `vink-app moderator revoke`.
-    if row.as_deref() != Some("admin") {
+    // Only an explicit V1 appointment can be revoked through this command.
+    if !row.as_ref().is_some_and(|(origin, _)| origin == "admin") {
         return Err(ModerationActionError::NotFound);
     }
     let directory = load_moderation_directory(&mut tx, now).await?;
@@ -1594,6 +1467,14 @@ pub async fn revoke_moderation_grant(
     .execute(&mut *tx)
     .await
     .map_err(classify)?;
+    appointments::appointment_event(
+        &mut tx,
+        grant_id.as_uuid(),
+        "revoked",
+        "admin",
+        row.and_then(|(_, expiry)| expiry),
+    )
+    .await?;
     write_directory_audit(&mut tx, audit).await?;
     revalidate_claims(&mut tx, &after, None, now).await?;
     tx.commit().await.map_err(classify)?;
@@ -1748,6 +1629,7 @@ pub(crate) async fn list_moderation_grants(
             other => return Err(integrity("unknown grantee kind", other).into()),
         };
         let capability = match r.capability.as_str() {
+            "moderator" => ReviewCapability::Moderator,
             "works" => ReviewCapability::Works,
             "comments" => ReviewCapability::Comments,
             other => return Err(integrity("unknown capability", other).into()),

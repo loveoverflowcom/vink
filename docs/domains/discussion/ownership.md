@@ -90,7 +90,7 @@ không tạo bản thứ hai; cùng khóa nhưng nội dung khác bị từ ch�
 | Duyệt/từ chối | Không | Không | Có, gắn version; tự né bình luận của mình và tác phẩm của mình | Không |
 
 **Người kiểm duyệt** là principal có grant đang hiệu lực, do operator cấp bằng
-`vink-app moderator grant` và thu hồi bằng `revoke`. Mỗi quyết định kiểm lại grant trong chính
+`vink-app moderator appoint` (Works + Comments toàn Vink) và thu hồi bằng `revoke`. Mỗi quyết định kiểm lại grant trong chính
 transaction ghi (khóa chia sẻ), nên lệnh thu hồi commit trước thì thắng, lệnh đang chạy dở thì chờ.
 Tác giả tác phẩm dù có grant vẫn **tự né** mọi bình luận trên tác phẩm của mình (chủ sản phẩm
 xác nhận 03/11/2026): không duyệt, từ chối, gỡ hay sửa bình luận của người khác trên tác phẩm đó,

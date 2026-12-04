@@ -22,7 +22,7 @@ use vink_app::domain::discussion::settings::CommentsMode;
 use vink_app::domain::endorsement::{EndorsementCount, EndorsementState, EndorsementTarget};
 use vink_app::domain::ids::{CommentId, RevisionId};
 use vink_app::identity::{IdentityResolver, Resolution, ResolveFuture};
-use vink_app::persistence::grant_moderator;
+use vink_app::persistence::appoint_moderator;
 
 use super::*;
 
@@ -54,7 +54,7 @@ async fn setup(pool: &PgPool) -> Arc<Vink<PgStore>> {
             .unwrap();
     }
     let note = GrantNote::parse("Kiểm duyệt viên của bộ test LVE").unwrap();
-    grant_moderator(pool, PrincipalId::from_uuid(MODERATOR), &note)
+    appoint_moderator(pool, PrincipalId::from_uuid(MODERATOR), &note, None)
         .await
         .unwrap();
     Arc::new(vink)

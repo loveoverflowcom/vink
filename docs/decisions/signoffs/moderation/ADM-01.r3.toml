@@ -1,0 +1,15 @@
+version = 1
+id = "ADM-01"
+revision = 3
+sha256 = "42846cb2d0965908b88625baa7d097c12a18529b0e2da915029b86bced8b5ff7"
+status = "PRODUCT_CONFIRMED"
+decided_on = "2026-12-04"
+source = """
+Mạnh, Work Chat 02 / PR #825, 04/12/2026 (Sentinel_8bbfe89d003081919c305c0e3fdd062b). Trích các dòng chốt mô hình Moderator Vink V1 và OP-04:
+Chỉ có một vai trò Moderator chính thức, bao gồm Works + Comments trên toàn Vink.
+Không hỗ trợ cấp quyền kiểm duyệt theo từng tác phẩm hoặc bổ nhiệm riêng Moderator Works/Comments trong V1.
+Hỗ trợ bổ nhiệm không thời hạn hoặc có thời hạn, gia hạn và thu hồi quyền.
+Huy hiệu Moderator xuất hiện khi quyền Moderator còn hiệu lực; tự mất khi hết hạn hoặc bị thu hồi.
+Không tự động nâng các grant giới hạn cũ thành quyền toàn hệ thống.
+Có thể có nhiều moderator cùng 1 thời điểm, và các quyết định được duyệt cần truy lại lịch sử được
+"""

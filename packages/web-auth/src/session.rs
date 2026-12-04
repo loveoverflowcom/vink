@@ -66,7 +66,7 @@ pub struct SessionAnswer<P> {
     pub account: Option<P>,
 }
 
-/// `POST /auth/password/login` input. It exists only in the form and the request that
+/// `POST /auth/login` input. It exists only in the form and the request that
 /// consumes it, so it has no `Debug` or `Clone`. `Deserialize` serves contract tests of
 /// request bodies that embed it.
 #[derive(Serialize, Deserialize)]

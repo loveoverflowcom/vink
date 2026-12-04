@@ -420,6 +420,112 @@ mod tests {
     }
 
     #[test]
+    fn provider_response_fixtures_use_the_gateway_decoders() {
+        macro_rules! fixture {
+            ($name:literal) => {
+                include_bytes!(concat!(
+                    "../../vink-notifications/contracts/rpc/v1/fixtures/",
+                    $name,
+                    ".json"
+                ))
+            };
+        }
+        let count: WireCount = answer(StatusCode::OK, fixture!("count.response")).unwrap();
+        assert_eq!(
+            (
+                count.status.as_str(),
+                count.unseen_group_count,
+                parse_snapshot(&count.as_of_snapshot)
+            ),
+            ("fresh", 0, Some(0))
+        );
+        let groups: WirePage = answer(StatusCode::OK, fixture!("groups.response")).unwrap();
+        assert!(groups.groups.is_empty() && groups.next_cursor.is_none());
+        let groups: WirePage =
+            answer(StatusCode::OK, fixture!("groups.populated.response")).unwrap();
+        assert_eq!(groups.groups.len(), 1);
+        let group = &groups.groups[0];
+        assert_eq!(group.event_type, "comment.root.approved");
+        assert_eq!(group.publication_epoch, Some(1));
+        assert_eq!(group.contributions.as_ref().unwrap().newest.len(), 1);
+        for (bytes, field, expected) in [
+            (
+                fixture!("seen.response").as_slice(),
+                "seen_snapshot",
+                json!("s1"),
+            ),
+            (fixture!("read.response").as_slice(), "unread", json!(false)),
+            (
+                fixture!("mark_all_read.response").as_slice(),
+                "groups_marked",
+                json!(0),
+            ),
+        ] {
+            let value: Value = answer(StatusCode::OK, bytes).unwrap();
+            assert_eq!(value[field], expected);
+        }
+        for (status, bytes, error) in [
+            (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                fixture!("error.invalid_snapshot").as_slice(),
+                InboxFailure::InvalidSnapshot,
+            ),
+            (
+                StatusCode::NOT_FOUND,
+                fixture!("error.not_found").as_slice(),
+                InboxFailure::NotFound,
+            ),
+            (
+                StatusCode::SERVICE_UNAVAILABLE,
+                fixture!("error.recovering").as_slice(),
+                InboxFailure::Unavailable,
+            ),
+            (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                fixture!("error.invalid_cursor").as_slice(),
+                InboxFailure::InvalidCursor,
+            ),
+            (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                fixture!("error.invalid_group_version").as_slice(),
+                InboxFailure::InvalidVersion,
+            ),
+            (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                fixture!("error.idempotency_key_reused").as_slice(),
+                InboxFailure::KeyReused,
+            ),
+            (
+                StatusCode::SERVICE_UNAVAILABLE,
+                fixture!("error.dependency_unavailable").as_slice(),
+                InboxFailure::Unavailable,
+            ),
+            (
+                StatusCode::SERVICE_UNAVAILABLE,
+                fixture!("error.deadline_exceeded").as_slice(),
+                InboxFailure::Unavailable,
+            ),
+            (
+                StatusCode::NOT_FOUND,
+                fixture!("error.unknown_route").as_slice(),
+                InboxFailure::Unavailable,
+            ),
+            (
+                StatusCode::BAD_REQUEST,
+                fixture!("error.invalid_request").as_slice(),
+                InboxFailure::Unavailable,
+            ),
+            (
+                StatusCode::UNAUTHORIZED,
+                fixture!("error.caller_unauthenticated").as_slice(),
+                InboxFailure::Unavailable,
+            ),
+        ] {
+            assert_eq!(answer::<Value>(status, bytes), Err(error));
+        }
+    }
+
+    #[test]
     fn contract_errors_are_told_apart_from_an_outage() {
         let error = |status: StatusCode, code: &str| {
             answer::<Value>(
@@ -466,6 +572,21 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("b.sock");
         let listener = tokio::net::UnixListener::bind(&path).unwrap();
+        async fn fixture_command(name: &str, body: Bytes) -> axum::Json<Value> {
+            let directory = concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../vink-notifications/contracts/rpc/v1/fixtures"
+            );
+            let fixture = |kind| -> Value {
+                let path = format!("{directory}/{name}.{kind}.json");
+                serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap()
+            };
+            assert_eq!(
+                serde_json::from_slice::<Value>(&body).unwrap(),
+                fixture("request")
+            );
+            axum::Json(fixture("response"))
+        }
         let router = axum::Router::new()
             .route(
                 "/v1/inboxes/{recipient}/count",
@@ -482,10 +603,15 @@ mod tests {
             )
             .route(
                 "/v1/inboxes/{recipient}/seen",
-                axum::routing::post(|body: Bytes| async move {
-                    let request: Value = serde_json::from_slice(&body).unwrap();
-                    axum::Json(json!({ "seen_snapshot": request["up_to_snapshot"] }))
-                }),
+                axum::routing::post(|body: Bytes| fixture_command("seen", body)),
+            )
+            .route(
+                "/v1/inboxes/{recipient}/read",
+                axum::routing::post(|body: Bytes| fixture_command("read", body)),
+            )
+            .route(
+                "/v1/inboxes/{recipient}/mark-all-read",
+                axum::routing::post(|body: Bytes| fixture_command("mark_all_read", body)),
             );
         let server = tokio::spawn(async move { axum::serve(listener, router).await });
         let owner = std::fs::metadata(&path).unwrap().uid();
@@ -498,10 +624,32 @@ mod tests {
         assert_eq!(count.unseen_group_count, 2);
         assert_eq!(parse_snapshot(&count.as_of_snapshot), Some(7));
         let seen = inbox
-            .command(recipient, "k-1", &InboxCommand::Seen { up_to: 7 })
+            .command(recipient, "fixture-seen", &InboxCommand::Seen { up_to: 1 })
             .await
             .unwrap();
-        assert_eq!(seen["seen_snapshot"], "s7");
+        assert_eq!(seen["seen_snapshot"], "s1");
+        let group_id = "55555555-5555-4555-8555-555555555555".parse().unwrap();
+        let read = inbox
+            .command(
+                recipient,
+                "fixture-read",
+                &InboxCommand::Read {
+                    group_id,
+                    observed_version: 1,
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(read["unread"], false);
+        let all = inbox
+            .command(
+                recipient,
+                "fixture-mark-all",
+                &InboxCommand::MarkAllRead { up_to: 1 },
+            )
+            .await
+            .unwrap();
+        assert_eq!(all["groups_marked"], 0);
         let impostor = SocketInbox::new(InboxTransport {
             socket: path.clone(),
             server_uid: owner.wrapping_add(1),

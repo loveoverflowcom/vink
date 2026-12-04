@@ -14,7 +14,7 @@ use vink_app::application::catalog::{
 };
 use vink_app::domain::discussion::moderation::GrantNote;
 use vink_app::domain::principal::SuspensionReason;
-use vink_app::persistence::{grant_moderator, reinstate_principal, suspend_principal};
+use vink_app::persistence::{appoint_moderator, reinstate_principal, suspend_principal};
 
 use super::*;
 
@@ -853,7 +853,9 @@ async fn comment_moderators_get_no_catalog_authority(pool: PgPool) {
     let (_, tags) = catalog(&pool).await;
     let moderator = PrincipalId::from_uuid(dev_seed::OTHER_PRINCIPAL);
     let note = GrantNote::parse("Kiểm duyệt bình luận trong test").unwrap();
-    grant_moderator(&pool, moderator, &note).await.unwrap();
+    appoint_moderator(&pool, moderator, &note, None)
+        .await
+        .unwrap();
     let app = router_with(&pool, Arc::new(HeaderIdentity));
     let before = (catalog_version(&pool).await, audit(&pool).await.len());
     for (method, path) in [

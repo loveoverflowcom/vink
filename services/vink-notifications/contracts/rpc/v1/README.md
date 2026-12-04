@@ -92,6 +92,10 @@ Invalidation bình luận không đụng nhóm Ưng: Gateway lọc theo quyền 
   không thì `503`), không bao giờ thành `0`. Ingest không bị chặn. `/health/ready` báo
   `checks.recovery = "serving" | "recovering" | "unknown"` nhưng không vì thế mà not ready.
 
+## Fixture cho provider và caller
+
+[Fixture RPC](fixtures/) bao gồm request cho Ingest và ba lệnh Inbox, response của sáu thao tác và các lỗi mẫu. Provider đối chiếu response qua router thật với PostgreSQL scratch. Gateway và relay kiểm cùng fixture bằng bộ xử lý wire của mình. Ba lệnh Inbox nhận path recipient do Gateway xác thực.
+
 ## 4. Hạn công bố
 
 | Hạn | Giá trị | Ý nghĩa |

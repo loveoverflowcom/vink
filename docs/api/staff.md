@@ -2,7 +2,7 @@
 
 <!-- Sinh bằng cargo xtask api-reference. -->
 
-[Phạm vi pilot](README.md)
+[Danh mục API](README.md)
 
 ## `POST /api/v1/staff/auth/login`
 
@@ -10,6 +10,7 @@ Cửa đăng nhập Staff mở, tài khoản hiện có và mật khẩu.
 
 - `staff.auth.login` · auth · KEEP · [mã nguồn](../../services/vink-app/src/http/auth/staff.rs)
 - Bộ lọc test: `staff_sign_in_needs_both_factors_and_revokes_what_it_does_not_deliver`
+- Điều kiện mount: `staff_origin`
 - Fixture: [auth.login.request.json](../../services/vink-app/contracts/http/v1/fixtures/auth.login.request.json), [staff.login.second_factor.json](../../services/vink-app/contracts/http/v1/fixtures/staff.login.second_factor.json), [error.invalid_credentials.json](../../services/vink-app/contracts/http/v1/fixtures/error.invalid_credentials.json)
 
 ## `DELETE /api/v1/staff/auth/session`
@@ -18,6 +19,7 @@ Thu hồi phiên Staff được trình.
 
 - `staff.auth.logout` · auth · KEEP · [mã nguồn](../../services/vink-app/src/http/auth/staff.rs)
 - Bộ lọc test: `staff_logout_ends_only_the_staff_session`
+- Điều kiện mount: `staff_origin`
 - Fixture: [error.dependency_unavailable.json](../../services/vink-app/contracts/http/v1/fixtures/error.dependency_unavailable.json)
 
 ## `GET /api/v1/staff/auth/session`
@@ -26,6 +28,7 @@ Cookie Staff khi có, đọc lại trạng thái hiện hành.
 
 - `staff.auth.session` · auth · KEEP · [mã nguồn](../../services/vink-app/src/http/auth/staff.rs)
 - Bộ lọc test: `staff_admission_follows_identity_and_app_state_now`
+- Điều kiện mount: `staff_origin`
 - Fixture: [staff.session.active.json](../../services/vink-app/contracts/http/v1/fixtures/staff.session.active.json), [staff.session.anonymous.json](../../services/vink-app/contracts/http/v1/fixtures/staff.session.anonymous.json), [staff.session.ineligible.json](../../services/vink-app/contracts/http/v1/fixtures/staff.session.ineligible.json)
 
 ## `POST /api/v1/staff/auth/sign-in/complete`
@@ -34,6 +37,7 @@ Cookie challenge Staff và mã email, kiểm ghế Admin.
 
 - `staff.auth.complete` · auth · KEEP · [mã nguồn](../../services/vink-app/src/http/auth/staff.rs)
 - Bộ lọc test: `staff_sign_in_needs_both_factors_and_revokes_what_it_does_not_deliver`
+- Điều kiện mount: `staff_origin`
 - Fixture: [auth.complete.request.json](../../services/vink-app/contracts/http/v1/fixtures/auth.complete.request.json), [staff.session.active.json](../../services/vink-app/contracts/http/v1/fixtures/staff.session.active.json), [error.staff_ineligible.json](../../services/vink-app/contracts/http/v1/fixtures/error.staff_ineligible.json), [error.code_rejected.json](../../services/vink-app/contracts/http/v1/fixtures/error.code_rejected.json)
 
 ## `GET /api/v1/staff/moderation/appeals`
@@ -42,6 +46,7 @@ Phiên Staff và ghế Admin hiện hành.
 
 - `staff.moderation.appeals` · moderation · KEEP · [mã nguồn](../../services/vink-app/src/http/appeals.rs)
 - Bộ lọc test: `moderation_queue_admin_appeal_paging_recusal_and_seat_revocation`
+- Điều kiện mount: `staff_origin`
 - Fixture: [error.staff_ineligible.json](../../services/vink-app/contracts/http/v1/fixtures/error.staff_ineligible.json)
 
 ## `GET /api/v1/staff/moderation/appeals/page`
@@ -50,6 +55,7 @@ Phiên Staff và ghế Admin hiện hành.
 
 - `staff.moderation.appeal_page` · moderation · KEEP · [mã nguồn](../../services/vink-app/src/http/appeals.rs)
 - Bộ lọc test: `moderation_queue_admin_appeal_paging_recusal_and_seat_revocation`
+- Điều kiện mount: `staff_origin`
 - Fixture: [moderation.appeals.page.json](../../services/vink-app/contracts/http/v1/fixtures/moderation.appeals.page.json)
 
 ## `GET /api/v1/staff/moderation/appeals/{id}`
@@ -58,6 +64,7 @@ Phiên Staff và ghế Admin hiện hành.
 
 - `staff.moderation.appeal` · moderation · KEEP · [mã nguồn](../../services/vink-app/src/http/appeals.rs)
 - Bộ lọc test: `moderation_queue_admin_appeal_paging_recusal_and_seat_revocation`
+- Điều kiện mount: `staff_origin`
 - Fixture: [error.staff_ineligible.json](../../services/vink-app/contracts/http/v1/fixtures/error.staff_ineligible.json)
 
 ## `POST /api/v1/staff/moderation/appeals/{id}/conclude`
@@ -66,6 +73,7 @@ Phiên Staff và ghế Admin hiện hành, xác thực lại trong 5 phút.
 
 - `staff.moderation.conclude_appeal` · moderation · KEEP · [mã nguồn](../../services/vink-app/src/http/appeals.rs)
 - Bộ lọc test: `sensitive_staff_operations_need_a_recent_sign_in`
+- Điều kiện mount: `staff_origin`
 - Fixture: [error.reauthentication_required.json](../../services/vink-app/contracts/http/v1/fixtures/error.reauthentication_required.json)
 
 ## `GET /api/v1/staff/moderation/automation`
@@ -74,6 +82,7 @@ Phiên Staff và ghế Admin hiện hành.
 
 - `staff.moderation.automation` · moderation · KEEP · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
 - Bộ lọc test: `catalog_matches_api_router`
+- Điều kiện mount: `staff_origin`
 - Fixture: [error.staff_ineligible.json](../../services/vink-app/contracts/http/v1/fixtures/error.staff_ineligible.json)
 
 ## `POST /api/v1/staff/moderation/automation/mode`
@@ -82,6 +91,7 @@ Phiên Staff và ghế Admin hiện hành, xác thực lại khi bật tự đ�
 
 - `staff.moderation.automation_mode` · moderation · KEEP · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
 - Bộ lọc test: `sensitive_staff_operations_need_a_recent_sign_in`
+- Điều kiện mount: `staff_origin`
 - Fixture: [error.reauthentication_required.json](../../services/vink-app/contracts/http/v1/fixtures/error.reauthentication_required.json)
 
 ## `GET /api/v1/staff/moderation/collection-metadata`
@@ -90,6 +100,7 @@ Phiên Staff và ghế Admin hiện hành.
 
 - `staff.moderation.collection_metadata` · moderation · KEEP · [mã nguồn](../../services/vink-app/src/http/collections.rs)
 - Bộ lọc test: `catalog_matches_api_router`
+- Điều kiện mount: `staff_origin`
 - Fixture: [error.staff_ineligible.json](../../services/vink-app/contracts/http/v1/fixtures/error.staff_ineligible.json)
 
 ## `POST /api/v1/staff/moderation/collection-metadata/decisions`
@@ -98,6 +109,7 @@ Phiên Staff và ghế Admin hiện hành.
 
 - `staff.moderation.collection_decision` · moderation · KEEP · [mã nguồn](../../services/vink-app/src/http/collections.rs)
 - Bộ lọc test: `catalog_matches_api_router`
+- Điều kiện mount: `staff_origin`
 - Fixture: [error.staff_ineligible.json](../../services/vink-app/contracts/http/v1/fixtures/error.staff_ineligible.json)
 
 ## `GET /api/v1/staff/moderation/comments`
@@ -106,6 +118,7 @@ Phiên Staff và ghế Admin hiện hành.
 
 - `staff.moderation.comments` · moderation · KEEP · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
 - Bộ lọc test: `catalog_matches_api_router`
+- Điều kiện mount: `staff_origin`
 - Fixture: [moderation.queue.json](../../services/vink-app/contracts/http/v1/fixtures/moderation.queue.json), [moderation.queue.empty.json](../../services/vink-app/contracts/http/v1/fixtures/moderation.queue.empty.json)
 
 ## `POST /api/v1/staff/moderation/comments/{comment_id}/decisions`
@@ -114,6 +127,7 @@ Phiên Staff và ghế Admin hiện hành.
 
 - `staff.moderation.comment_decision` · moderation · KEEP · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
 - Bộ lọc test: `catalog_matches_api_router`
+- Điều kiện mount: `staff_origin`
 - Fixture: [moderation.decision.request.json](../../services/vink-app/contracts/http/v1/fixtures/moderation.decision.request.json), [moderation.decision.response.json](../../services/vink-app/contracts/http/v1/fixtures/moderation.decision.response.json), [error.moderation_conflict.json](../../services/vink-app/contracts/http/v1/fixtures/error.moderation_conflict.json), [error.moderator_recused.json](../../services/vink-app/contracts/http/v1/fixtures/error.moderator_recused.json)
 
 ## `GET /api/v1/staff/moderation/grants`
@@ -122,14 +136,16 @@ Phiên Staff và ghế Admin hiện hành.
 
 - `staff.moderation.grants` · moderation · KEEP · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
 - Bộ lọc test: `catalog_matches_api_router`
+- Điều kiện mount: `staff_origin`
 - Fixture: [error.staff_ineligible.json](../../services/vink-app/contracts/http/v1/fixtures/error.staff_ineligible.json)
 
 ## `POST /api/v1/staff/moderation/grants`
 
-Phiên Staff và ghế Admin hiện hành, xác thực lại trong 5 phút.
+Staff Admin, xác thực lại trong 5 phút. Yêu cầu cấp Works/Comments riêng trả 422; #796 sở hữu API bổ nhiệm..
 
 - `staff.moderation.create_grant` · moderation · KEEP · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
 - Bộ lọc test: `sensitive_staff_operations_need_a_recent_sign_in`
+- Điều kiện mount: `staff_origin`
 - Fixture: [error.reauthentication_required.json](../../services/vink-app/contracts/http/v1/fixtures/error.reauthentication_required.json)
 
 ## `POST /api/v1/staff/moderation/grants/{grant_id}/revoke`
@@ -138,6 +154,7 @@ Phiên Staff và ghế Admin hiện hành, xác thực lại trong 5 phút.
 
 - `staff.moderation.revoke_grant` · moderation · KEEP · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
 - Bộ lọc test: `sensitive_staff_operations_need_a_recent_sign_in`
+- Điều kiện mount: `staff_origin`
 - Fixture: [error.reauthentication_required.json](../../services/vink-app/contracts/http/v1/fixtures/error.reauthentication_required.json)
 
 ## `POST /api/v1/staff/moderation/groups`
@@ -146,6 +163,7 @@ Phiên Staff và ghế Admin hiện hành, xác thực lại trong 5 phút.
 
 - `staff.moderation.create_group` · moderation · KEEP · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
 - Bộ lọc test: `sensitive_staff_operations_need_a_recent_sign_in`
+- Điều kiện mount: `staff_origin`
 - Fixture: [error.reauthentication_required.json](../../services/vink-app/contracts/http/v1/fixtures/error.reauthentication_required.json)
 
 ## `POST /api/v1/staff/moderation/groups/{group_id}/members`
@@ -154,6 +172,7 @@ Phiên Staff và ghế Admin hiện hành, xác thực lại trong 5 phút.
 
 - `staff.moderation.add_member` · moderation · KEEP · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
 - Bộ lọc test: `sensitive_staff_operations_need_a_recent_sign_in`
+- Điều kiện mount: `staff_origin`
 - Fixture: [error.reauthentication_required.json](../../services/vink-app/contracts/http/v1/fixtures/error.reauthentication_required.json)
 
 ## `DELETE /api/v1/staff/moderation/groups/{group_id}/members/{principal_id}`
@@ -162,6 +181,7 @@ Phiên Staff và ghế Admin hiện hành, xác thực lại trong 5 phút.
 
 - `staff.moderation.remove_member` · moderation · KEEP · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
 - Bộ lọc test: `sensitive_staff_operations_need_a_recent_sign_in`
+- Điều kiện mount: `staff_origin`
 - Fixture: [error.reauthentication_required.json](../../services/vink-app/contracts/http/v1/fixtures/error.reauthentication_required.json)
 
 ## `GET /api/v1/staff/moderation/works/cases/{case_id}`
@@ -170,6 +190,7 @@ Phiên Staff và ghế Admin hiện hành.
 
 - `staff.moderation.work_case` · moderation · KEEP · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
 - Bộ lọc test: `catalog_matches_api_router`
+- Điều kiện mount: `staff_origin`
 - Fixture: [error.staff_ineligible.json](../../services/vink-app/contracts/http/v1/fixtures/error.staff_ineligible.json)
 
 ## `POST /api/v1/staff/moderation/works/cases/{case_id}/claim`
@@ -178,6 +199,7 @@ Phiên Staff và ghế Admin hiện hành, kiểm ca, phiên bản và tự né.
 
 - `staff.moderation.claim_case` · moderation · KEEP · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
 - Bộ lọc test: `catalog_matches_api_router`
+- Điều kiện mount: `staff_origin`
 - Fixture: [error.moderator_recused.json](../../services/vink-app/contracts/http/v1/fixtures/error.moderator_recused.json)
 
 ## `POST /api/v1/staff/moderation/works/cases/{case_id}/conclude`
@@ -186,6 +208,7 @@ Phiên Staff và ghế Admin hiện hành, kiểm ca, phiên bản và tự né.
 
 - `staff.moderation.conclude_case` · moderation · KEEP · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
 - Bộ lọc test: `catalog_matches_api_router`
+- Điều kiện mount: `staff_origin`
 - Fixture: [error.moderator_recused.json](../../services/vink-app/contracts/http/v1/fixtures/error.moderator_recused.json)
 
 ## `POST /api/v1/staff/moderation/works/cases/{case_id}/escalate`
@@ -194,6 +217,7 @@ Phiên Staff và ghế Admin hiện hành, kiểm ca, phiên bản và tự né.
 
 - `staff.moderation.escalate_case` · moderation · KEEP · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
 - Bộ lọc test: `catalog_matches_api_router`
+- Điều kiện mount: `staff_origin`
 - Fixture: [error.moderator_recused.json](../../services/vink-app/contracts/http/v1/fixtures/error.moderator_recused.json)
 
 ## `POST /api/v1/staff/moderation/works/cases/{case_id}/note`
@@ -202,6 +226,7 @@ Phiên Staff và ghế Admin hiện hành, kiểm ca, phiên bản và tự né.
 
 - `staff.moderation.note_case` · moderation · KEEP · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
 - Bộ lọc test: `catalog_matches_api_router`
+- Điều kiện mount: `staff_origin`
 - Fixture: [error.moderator_recused.json](../../services/vink-app/contracts/http/v1/fixtures/error.moderator_recused.json)
 
 ## `POST /api/v1/staff/moderation/works/cases/{case_id}/release`
@@ -210,6 +235,7 @@ Phiên Staff và ghế Admin hiện hành, kiểm ca, phiên bản và tự né.
 
 - `staff.moderation.release_case` · moderation · KEEP · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
 - Bộ lọc test: `catalog_matches_api_router`
+- Điều kiện mount: `staff_origin`
 - Fixture: [error.moderator_recused.json](../../services/vink-app/contracts/http/v1/fixtures/error.moderator_recused.json)
 
 ## `POST /api/v1/staff/moderation/works/cases/{case_id}/takeover`
@@ -218,6 +244,7 @@ Phiên Staff và ghế Admin hiện hành, kiểm ca, phiên bản và tự né.
 
 - `staff.moderation.takeover_case` · moderation · KEEP · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
 - Bộ lọc test: `catalog_matches_api_router`
+- Điều kiện mount: `staff_origin`
 - Fixture: [error.moderator_recused.json](../../services/vink-app/contracts/http/v1/fixtures/error.moderator_recused.json)
 
 ## `GET /api/v1/staff/moderation/works/queue`
@@ -226,6 +253,7 @@ Phiên Staff và ghế Admin hiện hành.
 
 - `staff.moderation.work_queue` · moderation · KEEP · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
 - Bộ lọc test: `catalog_matches_api_router`
+- Điều kiện mount: `staff_origin`
 - Fixture: [error.staff_ineligible.json](../../services/vink-app/contracts/http/v1/fixtures/error.staff_ineligible.json)
 
 ## `GET /api/v1/staff/moderation/works/queue/page`
@@ -234,6 +262,7 @@ Phiên Staff và ghế Admin hiện hành.
 
 - `staff.moderation.work_page` · moderation · KEEP · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
 - Bộ lọc test: `catalog_matches_api_router`
+- Điều kiện mount: `staff_origin`
 - Fixture: [moderation.works.page.json](../../services/vink-app/contracts/http/v1/fixtures/moderation.works.page.json), [moderation.works.end.json](../../services/vink-app/contracts/http/v1/fixtures/moderation.works.end.json)
 
 ## `POST /api/v1/staff/moderation/works/{work_id}/revisions/{revision_id}/cases`
@@ -242,4 +271,5 @@ Phiên Staff và ghế Admin hiện hành.
 
 - `staff.moderation.open_case` · moderation · KEEP · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
 - Bộ lọc test: `catalog_matches_api_router`
+- Điều kiện mount: `staff_origin`
 - Fixture: [error.moderator_recused.json](../../services/vink-app/contracts/http/v1/fixtures/error.moderator_recused.json)

@@ -561,8 +561,9 @@ export async function publicationAuthor(page, { args, check, openPage }) {
   console.log('  author writes, tags and submits from Bàn viết:');
   const work = await newDraft(author, base, TITLE_1, '');
   await reauthenticate(staff, adminAccount, ctx, check);
-  const grant = await post(staff, '/api/v1/staff/moderation/grants', { grantee_kind: 'principal', grantee_id: principalM, capability: 'works', scope_kind: 'work', scope_work_id: work, expires_at: null });
-  check(grant.status === 201, 'the admin grants the moderator work moderation for this work');
+  execFileSync(process.env.VINK_E2E_APP_BIN,
+    ['moderator', 'appoint', principalM, 'never', 'Publication author fixture'],
+    { env: process.env, stdio: 'pipe' });
   await pickFormTag(author);
   await author.waitFor(`document.querySelector('${PUBLICATION}')?.dataset.phase === 'ready'`, 'the region has read the state');
   check((await primary(author)) === null, 'a private draft offers no action before the author chooses');

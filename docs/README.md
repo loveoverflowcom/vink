@@ -55,7 +55,7 @@ thành `Accepted`.
 | Ghi nhận văn học, phân loại | [LVE](domains/literary-endorsement/architecture.md), [taxonomy](domains/discovery/taxonomy.md) |
 | Ấn (#600, backend S06 đã tích hợp ở #672, mặc định tắt; gate công khai AC-07 còn mở) | [PRD §19](product/requirements.md#19-điểm-vink-reputation-v1), [đặc tả](domains/reputation/specification.md), [registry](domains/reputation/implementation.md), [SR-01](domains/reputation/scoring-research.md) |
 | Social, thông báo, lượt xem, tài khoản | [Social Graph](domains/social-graph/architecture.md), [notifications](domains/notifications/architecture.md), [work views](domains/work-views/specification.md), [xóa tài khoản](domains/accounts/account-deletion.md), [khôi phục mật khẩu](domains/accounts/password-recovery.md) |
-| API | [Danh mục API pilot](api/README.md), [hướng dẫn API Engineering](engineering/api-engineering.md), [App HTTP v1](../services/vink-app/contracts/http/v1/README.md), [Identity RPC v1](../services/vink-identity/contracts/rpc/v1/README.md) |
+| API | [Danh mục API](api/README.md), [hướng dẫn API Engineering](engineering/api-engineering.md), [App HTTP v1](../services/vink-app/contracts/http/v1/README.md), [Identity RPC v1](../services/vink-identity/contracts/rpc/v1/README.md) |
 | Vận hành | [production](../infra/production/README.md), [Cloudflare edge](../infra/production/cloudflare-edge.md), [auth operations](domains/accounts/authentication-operations.md) |
 | Hướng dẫn agent | [AGENTS.md](../AGENTS.md), [skills](../.agents/skills/README.md) |
 | Nguồn nghiên cứu nền | [sources](references/sources.md) |

@@ -14,7 +14,7 @@ use vink_app::domain::ids::CommentId;
 use vink_app::domain::principal::SuspensionReason;
 use vink_app::domain::reputation::outbox::ActivationChange;
 use vink_app::persistence::reputation;
-use vink_app::persistence::{grant_moderator, reinstate_principal, suspend_principal};
+use vink_app::persistence::{appoint_moderator, reinstate_principal, suspend_principal};
 
 use super::*;
 
@@ -41,7 +41,7 @@ async fn setup(pool: &PgPool) -> Vink<PgStore> {
             .unwrap();
     }
     let note = GrantNote::parse("Kiểm duyệt viên của bộ test #645").unwrap();
-    grant_moderator(pool, PrincipalId::from_uuid(MODERATOR), &note)
+    appoint_moderator(pool, PrincipalId::from_uuid(MODERATOR), &note, None)
         .await
         .unwrap();
     vink

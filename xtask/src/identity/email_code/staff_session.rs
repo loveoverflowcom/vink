@@ -352,9 +352,57 @@ impl Flow<'_> {
         if staff.is_some() || self.active_staff_rows()? != 0 {
             return Err("an undelivered staff session stayed open".into());
         }
-        let (_, moderator) =
+        let (moderator_session, moderator) =
             self.product_principal("kiem.duyet@vi-du.vn", "kiem_duyet_744", "Kiểm Duyệt Thử")?;
-        app_cli(&["moderator", "grant", &moderator, "#744 grant-only"])?;
+        let read_role = |expected: bool| -> Result<usize, String> {
+            let reply = self.call(
+                "GET",
+                "/api/v1/auth/session",
+                Some(&moderator_session.cookie()),
+                None,
+            )?;
+            reply.expect("Product Moderator session", 200, "active")?;
+            if !reply
+                .head
+                .to_ascii_lowercase()
+                .lines()
+                .any(|line| line.trim() == "cache-control: no-store")
+            {
+                return Err("Product session must be no-store".into());
+            }
+            let body = reply.json();
+            let actual = body["account"].get("moderation");
+            if actual
+                != expected
+                    .then(|| serde_json::json!({"works":true,"comments":true}))
+                    .as_ref()
+            {
+                return Err("Product Moderator session projection differs from appointment".into());
+            }
+            Ok(reply.body.len())
+        };
+        let before = read_role(false)?;
+        app_cli(&[
+            "moderator",
+            "appoint",
+            &moderator,
+            "never",
+            "Work Chat 02 fixture",
+        ])?;
+        let appointed = read_role(true)?;
+        app_cli(&["moderator", "revoke", &moderator])?;
+        let revoked = read_role(false)?;
+        if before != revoked {
+            return Err("revoked session payload size changed".into());
+        }
+        println!("Product GET /auth/session bytes: {before} -> {appointed} -> {revoked}");
+        app_cli(&[
+            "moderator",
+            "appoint",
+            &moderator,
+            "never",
+            "#744 grant-only",
+        ])?;
         let (reply, staff) = self.staff_login("kiem_duyet_744")?;
         reply.expect("grant-only Moderator", 403, "staff_ineligible")?;
         if staff.is_some() {
@@ -454,7 +502,11 @@ impl Flow<'_> {
             &[("Cookie", &fresh.cookie())],
             Some(&grant),
         )?
-        .expect("fresh grant", 201, "grant_id")?;
+        .expect(
+            "fresh staff cannot appoint a Works-only moderator",
+            422,
+            "moderator_appointment_required",
+        )?;
         let staff = fresh;
         self.call(
             "GET",
@@ -645,6 +697,18 @@ impl Flow<'_> {
 
         // 7. Operator release stop: every open Staff session ends; Product sessions do not.
         let product = self.product_login("quan_tri_744")?;
+        let retired = self.call(
+            "POST",
+            "/api/v1/auth/password/login",
+            Some(&product.cookie()),
+            Some(&format!(
+                r#"{{"username":"quan_tri_744","password":"{PASSWORD}"}}"#
+            )),
+        )?;
+        retired.expect("retired product password login alias", 404, "not_found")?;
+        if !retired.cookies.is_empty() {
+            return Err("retired login alias set a cookie".into());
+        }
         let out = operator(
             self.run,
             "vink-identity",

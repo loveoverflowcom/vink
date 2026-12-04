@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "invalid_group_version",
+    "message": "the group never had that version"
+  }
+}

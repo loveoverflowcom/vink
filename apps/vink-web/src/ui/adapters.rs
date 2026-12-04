@@ -140,7 +140,7 @@ fn discussion_comment(
         id: comment.comment_id.clone(),
         author: byline(
             &comment.author_display_name,
-            comment.author.as_ref(),
+            comment.author.as_ref().map(|author| &author.attribution),
             &comment.created_at,
             false,
         ),

@@ -10,8 +10,8 @@ SELECT ('00000000-0000-4000-8000-' || lpad(to_hex(g), 12, '0'))::uuid, 'Người
   FROM generate_series(1, 5000) g;
 INSERT INTO principals (id, display_name)
 VALUES ('55555555-5555-4555-8555-555555555555', 'Kiểm duyệt viên');
-INSERT INTO discussion_moderator_grants (id, principal_id, note)
-VALUES ('77777777-7777-4777-8777-777777777777', '55555555-5555-4555-8555-555555555555', 'bench');
+INSERT INTO moderation_grants (id, grantee_id, grantee_kind, capability, scope_kind, origin)
+VALUES ('77777777-7777-4777-8777-777777777777', '55555555-5555-4555-8555-555555555555', 'principal', 'moderator', 'global', 'admin');
 
 -- Threads: hot one plus background works without publication.
 INSERT INTO discussion_threads (id, work_id)
@@ -98,10 +98,10 @@ UPDATE comments c SET review = s.review, removal = s.removal, moderation_version
 UPDATE comments SET review = 'approved', moderation_version = 2
  WHERE thread_id <> '44444444-4444-4444-8444-444444444444' AND random() < 0.9;
 
-INSERT INTO comment_moderation_decisions (comment_id, version, action, moderator_id, grant_id, reason)
+INSERT INTO comment_moderation_decisions (comment_id, version, action, moderator_id, authority_kind, governance_grant_id, reason)
 SELECT id, 2,
        CASE WHEN removal IS NOT NULL THEN 'remove' WHEN review = 'rejected' THEN 'reject' ELSE 'approve' END,
-       '55555555-5555-4555-8555-555555555555', '77777777-7777-4777-8777-777777777777',
+       '55555555-5555-4555-8555-555555555555', 'governance_grant', '77777777-7777-4777-8777-777777777777',
        CASE WHEN removal IS NOT NULL OR review = 'rejected' THEN 'Lý do thử nghiệm.' END
   FROM comments WHERE moderation_version = 2;
 

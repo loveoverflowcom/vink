@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "caller_unauthenticated",
+    "message": "this socket answers only its configured caller"
+  }
+}

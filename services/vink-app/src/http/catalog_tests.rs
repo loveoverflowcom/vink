@@ -2,7 +2,7 @@
 use super::*;
 use axum::body::Body;
 use axum::extract::MatchedPath;
-use axum::http::{Method, Request};
+use axum::http::{Method, Request, StatusCode};
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 use tower::ServiceExt;
@@ -16,11 +16,13 @@ struct Catalog {
 struct Operation {
     method: String,
     path: String,
+    surface: String,
+    mount: Option<String>,
 }
 
 type Mounts = BTreeMap<String, BTreeSet<String>>;
 
-fn router_with_staff() -> Router {
+fn router_for(staff_enabled: bool, playground: bool, reads: bool) -> Router {
     let pool = crate::persistence::lazy_pool("postgres://unused@127.0.0.1:1/unused").unwrap();
     let state = AppState::new(
         Vink::new(PgStore::new(pool)),
@@ -33,42 +35,53 @@ fn router_with_staff() -> Router {
         IdentityClient::with_timeout("unused.sock".into(), 0, Duration::from_millis(10)),
         true,
     );
-    api_router(state.with_staff(Some(staff))).method_not_allowed_fallback(
-        |matched: MatchedPath| async move { matched.as_str().to_owned() },
-    )
+    let mut state = state
+        .with_staff(staff_enabled.then_some(staff))
+        .with_following_feed_enabled(reads)
+        .with_reputation_reads(reads);
+    state.taxonomy_playground = playground;
+    api_router(state).method_not_allowed_fallback(|matched: MatchedPath| async move {
+        matched.as_str().to_owned()
+    })
 }
 
 // Include independently discovered paths so dropping the only row for a mounted path fails.
 // Source literals only supply candidate URLs. Axum decides the template and methods.
 fn candidate_paths() -> BTreeSet<String> {
-    let mut paths = BTreeSet::new();
-    for source in [
-        include_str!("auth.rs"),
-        include_str!("auth/staff.rs"),
-        include_str!("api.rs"),
-        include_str!("moderation.rs"),
-        include_str!("collections.rs"),
-        include_str!("appeals.rs"),
-    ] {
-        for part in source
-            .split('"')
-            .filter(|s| s.starts_with('/') && !s.contains(char::is_whitespace))
-        {
-            if part.starts_with("/auth/") {
-                paths.insert(format!("/api/v1{part}"));
-                paths.insert(format!("/api/v1/staff{part}"));
-            } else if part.starts_with("/moderation/") {
-                paths.insert(format!("/api/v1/staff{part}"));
-            } else if part.starts_with("/works/")
-                && (part.contains("/publication")
-                    || ["/reader", "/snapshots", "/delete", "/appeals"]
-                        .iter()
-                        .any(|suffix| part.ends_with(suffix)))
-            {
-                paths.insert(format!("/api/v1{part}"));
+    fn collect(dir: &Path, paths: &mut BTreeSet<String>) {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let file = entry.unwrap().path();
+            if file.is_dir() {
+                collect(&file, paths);
+            } else if file.extension().is_some_and(|ext| ext == "rs") {
+                let source = std::fs::read_to_string(file).unwrap();
+                for route in source.split(".route(").skip(1) {
+                    let Some((path, _)) = route
+                        .trim_start()
+                        .strip_prefix('"')
+                        .and_then(|literal| literal.split_once('"'))
+                    else {
+                        continue;
+                    };
+                    // Root health routes belong to App. Playground HTML is a dev asset, and
+                    // the Product/Staff routes are nested under their respective API roots.
+                    if path.starts_with("/health/") {
+                        paths.insert(path.to_owned());
+                    } else if path.starts_with('/') && !path.starts_with("/taxonomy-playground/") {
+                        paths.insert(format!("/api/v1{path}"));
+                        paths.insert(format!("/api/v1/staff{path}"));
+                    }
+                }
             }
         }
     }
+    let mut paths = BTreeSet::new();
+    collect(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("src/http")
+            .as_path(),
+        &mut paths,
+    );
     paths
 }
 
@@ -120,21 +133,89 @@ async fn mounted(router: &Router, paths: BTreeSet<String>) -> Mounts {
 
 #[tokio::test]
 async fn catalog_matches_api_router() {
-    let catalog: Catalog =
-        toml::from_str(include_str!("../../contracts/http/v1/catalog.toml")).unwrap();
-    let mut expected = Mounts::new();
-    for op in catalog.operation {
-        expected.entry(op.path).or_default().insert(op.method);
-    }
+    // Static API checks run this probe for catalog edits. Reading the file here keeps
+    // a catalog-only change out of the App compilation and runtime lanes in verify changed.
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("contracts/http/v1/catalog.toml");
+    let catalog: Catalog = toml::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
     let mut candidates = candidate_paths();
-    candidates.extend(expected.keys().cloned());
-    assert_eq!(mounted(&router_with_staff(), candidates).await, expected);
+    candidates.extend(
+        catalog
+            .operation
+            .iter()
+            .filter(|op| matches!(op.surface.as_str(), "product" | "staff"))
+            .map(|op| op.path.clone()),
+    );
+    for (staff, playground, reads) in [(true, true, true), (false, false, false)] {
+        let mut expected = Mounts::new();
+        for op in catalog
+            .operation
+            .iter()
+            .filter(|op| match op.surface.as_str() {
+                "product" => op.mount.as_deref() != Some("taxonomy_playground") || playground,
+                "staff" => staff,
+                _ => false,
+            })
+        {
+            expected
+                .entry(op.path.clone())
+                .or_default()
+                .insert(op.method.clone());
+        }
+        let actual = mounted(&router_for(staff, playground, reads), candidates.clone()).await;
+        let missing: Vec<_> = expected
+            .iter()
+            .filter(|(path, methods)| actual.get(*path) != Some(*methods))
+            .collect();
+        let extra: Vec<_> = actual
+            .iter()
+            .filter(|(path, methods)| expected.get(*path) != Some(*methods))
+            .collect();
+        assert!(
+            missing.is_empty() && extra.is_empty(),
+            "staff={staff} playground={playground} missing={missing:?} extra={extra:?}"
+        );
+    }
 }
 
 #[tokio::test]
 async fn catalog_probe_distinguishes_methods_and_missing_paths() {
     let paths = ["/api/v1/auth/session", "/api/v1/auth/nonexistent"].map(String::from);
-    let actual = mounted(&router_with_staff(), paths.clone().into()).await;
+    let actual = mounted(&router_for(true, false, false), paths.clone().into()).await;
     assert_eq!(actual[&paths[0]], ["DELETE".into(), "GET".into()].into());
     assert!(!actual.contains_key(&paths[1]));
+}
+
+#[tokio::test]
+async fn retired_aliases_return_not_found() {
+    let router = router_for(false, false, false);
+    for (method, alias) in [
+        (
+            "POST",
+            "/api/v1/works/00000000-0000-4000-8000-000000000001/publication/private",
+        ),
+        (
+            "GET",
+            "/api/v1/works/00000000-0000-4000-8000-000000000001/publication/me",
+        ),
+        ("POST", "/api/v1/auth/password/login"),
+    ] {
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(method)
+                    .uri(alias)
+                    .header(header::ORIGIN, "https://product.example")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::NOT_FOUND, "{alias}");
+        let body = axum::body::to_bytes(response.into_body(), 1024)
+            .await
+            .unwrap();
+        let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(json["error"]["code"], "not_found", "{alias}");
+    }
 }

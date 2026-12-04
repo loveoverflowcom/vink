@@ -18,7 +18,7 @@ use vink_app::domain::revision::RevisionContent;
 use vink_app::notification_inbox::{
     InboxCommand, InboxFailure, InboxFuture, NotificationInbox, WireCount, WireGroup, WirePage,
 };
-use vink_app::persistence::grant_moderator;
+use vink_app::persistence::appoint_moderator;
 
 use super::*;
 
@@ -247,7 +247,7 @@ async fn fixture(pool: PgPool) -> Fixture {
             .unwrap();
     }
     let note = GrantNote::parse("Kiểm duyệt viên của bộ test #348").unwrap();
-    grant_moderator(&pool, PrincipalId::from_uuid(MODERATOR), &note)
+    appoint_moderator(&pool, PrincipalId::from_uuid(MODERATOR), &note, None)
         .await
         .unwrap();
     let epoch: i64 = sqlx::query_scalar(

@@ -151,18 +151,11 @@ pub async fn observe<P: Projection + DeserializeOwned>() -> Observation<P> {
     Observation::Unavailable
 }
 
-/// `POST /auth/password/login`. The answer is the new session decision, never a credential.
+/// `POST /auth/login`. The answer is the new session decision, never a credential.
 pub async fn login_password<P: DeserializeOwned>(
     credentials: &PasswordCredentials,
 ) -> Result<SessionAnswer<P>, AuthError> {
-    request(
-        "POST",
-        "/api/v1/auth/password/login",
-        &[200],
-        Some(credentials),
-        &[],
-    )
-    .await
+    request("POST", "/api/v1/auth/login", &[200], Some(credentials), &[]).await
 }
 
 /// `DELETE /auth/session` answers `204` only when the session is revoked (or there was none).

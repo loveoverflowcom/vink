@@ -1,4 +1,4 @@
-# Pilot #792. Sửa tại đây, sau đó chạy cargo xtask api-reference.
+# Danh mục route HTTP và RPC Vink. Sửa tại đây, sau đó chạy cargo xtask api-reference.
 
 [[operation]]
 operation_id = "product.auth.start"
@@ -46,19 +46,7 @@ path = "/api/v1/auth/register"
 admission = "Chưa đăng nhập, cookie xác minh đăng ký và mã email"
 fixtures = ["auth.register.request.json", "auth.session.needs_principal.json", "error.already_signed_in.json", "error.username_taken.json"]
 test_selector = "sign_in_keeps_secrets_in_host_cookies_and_never_grants_by_itself"
-disposition = "KEEP"
-
-[[operation]]
-operation_id = "product.auth.password_login"
-domain = "auth"
-owner = "services/vink-app/src/http/auth.rs"
-surface = "product"
-method = "POST"
-path = "/api/v1/auth/password/login"
-admission = "Tên đăng nhập và mật khẩu, cửa đăng nhập mở"
-fixtures = ["auth.login.request.json", "auth.session.active.json", "auth.session.needs_principal.json", "error.invalid_credentials.json", "error.account_disabled.json"]
-test_selector = "sign_in_keeps_secrets_in_host_cookies_and_never_grants_by_itself"
-disposition = "KEEP"
+disposition = "DEPRECATE"
 
 [[operation]]
 operation_id = "product.auth.password_register"
@@ -103,10 +91,10 @@ owner = "services/vink-app/src/http/auth.rs"
 surface = "product"
 method = "GET"
 path = "/api/v1/auth/session"
-admission = "Khách hoặc phiên Product"
+admission = "Khách hoặc phiên Product. Quyền Works/Comments trong account, cùng lượt đọc, no-store"
 fixtures = ["auth.session.active.json", "auth.session.needs_principal.json", "auth.session.active_account.json", "auth.session.active_account_notifications.json", "error.dependency_unavailable.json"]
 test_selector = "sign_in_keeps_secrets_in_host_cookies_and_never_grants_by_itself"
-disposition = "KEEP"
+disposition = "EXTEND"
 
 [[operation]]
 operation_id = "product.auth.logout"
@@ -127,10 +115,10 @@ owner = "services/vink-app/src/http/auth.rs"
 surface = "product"
 method = "GET"
 path = "/api/v1/auth/session/account"
-admission = "Principal Product đang hoạt động"
+admission = "Principal Product đang hoạt động. Quyền Works/Comments trong account, cùng lượt đọc, no-store"
 fixtures = ["auth.session.account.json", "error.unauthenticated.json"]
 test_selector = "sign_in_keeps_secrets_in_host_cookies_and_never_grants_by_itself"
-disposition = "KEEP"
+disposition = "EXTEND"
 
 [[operation]]
 operation_id = "product.auth.principal"
@@ -262,7 +250,7 @@ path = "/api/v1/works/{work_id}/publication/submit"
 admission = "Tác giả đang hoạt động, kiểm phiên bản và command_key"
 fixtures = ["publication.request_public.request.json", "publication.request_public.response.json", "publication.request_public.response.replayed.json", "error.revision_rejected.json"]
 test_selector = "contract::tests::author_publication::command_messages_match_fixtures"
-disposition = "KEEP"
+disposition = "DEPRECATE"
 
 [[operation]]
 operation_id = "product.publication.request_public"
@@ -273,18 +261,6 @@ method = "POST"
 path = "/api/v1/works/{work_id}/publication/request-public"
 admission = "Tác giả đang hoạt động, kiểm phiên bản và command_key"
 fixtures = ["publication.request_public.request.json", "publication.request_public.response.json", "publication.request_public.response.replayed.json", "error.publication_key_reused.json", "error.revision_rejected.json", "error.generation_conflict.json", "error.unknown_revision.json", "error.work_unavailable.json", "error.submission_validation_failed.json"]
-test_selector = "contract::tests::author_publication::command_messages_match_fixtures"
-disposition = "KEEP"
-
-[[operation]]
-operation_id = "product.publication.private"
-domain = "publication"
-owner = "services/vink-app/src/http/api.rs"
-surface = "product"
-method = "POST"
-path = "/api/v1/works/{work_id}/publication/private"
-admission = "Tác giả đang hoạt động, kiểm phiên bản và command_key"
-fixtures = ["publication.set_private.request.json", "publication.set_private.response.json"]
 test_selector = "contract::tests::author_publication::command_messages_match_fixtures"
 disposition = "KEEP"
 
@@ -325,18 +301,6 @@ test_selector = "author_state_messages_match_fixtures"
 disposition = "KEEP"
 
 [[operation]]
-operation_id = "product.publication.me"
-domain = "publication"
-owner = "services/vink-app/src/http/api.rs"
-surface = "product"
-method = "GET"
-path = "/api/v1/works/{work_id}/publication/me"
-admission = "Chỉ tác giả của tác phẩm"
-fixtures = ["publication.state.private.json", "publication.state.public_r1_pending_r2.json", "publication.state.public_rejected.json"]
-test_selector = "author_state_messages_match_fixtures"
-disposition = "KEEP"
-
-[[operation]]
 operation_id = "product.publication.review"
 domain = "publication"
 owner = "services/vink-app/src/http/api.rs"
@@ -356,7 +320,7 @@ surface = "product"
 method = "POST"
 path = "/api/v1/works/{work}/revisions/{revision}/appeals"
 admission = "Tác giả, quyết định bị từ chối còn đủ điều kiện"
-fixtures = ["error.unauthenticated.json"]
+fixtures = ["appeal.open.json", "error.unauthenticated.json"]
 test_selector = "catalog_matches_api_router"
 disposition = "KEEP"
 
@@ -383,6 +347,7 @@ admission = "Cửa đăng nhập Staff mở, tài khoản hiện có và mật k
 fixtures = ["auth.login.request.json", "staff.login.second_factor.json", "error.invalid_credentials.json"]
 test_selector = "staff_sign_in_needs_both_factors_and_revokes_what_it_does_not_deliver"
 disposition = "KEEP"
+mount = "staff_origin"
 
 [[operation]]
 operation_id = "staff.auth.complete"
@@ -395,6 +360,7 @@ admission = "Cookie challenge Staff và mã email, kiểm ghế Admin"
 fixtures = ["auth.complete.request.json", "staff.session.active.json", "error.staff_ineligible.json", "error.code_rejected.json"]
 test_selector = "staff_sign_in_needs_both_factors_and_revokes_what_it_does_not_deliver"
 disposition = "KEEP"
+mount = "staff_origin"
 
 [[operation]]
 operation_id = "staff.auth.session"
@@ -407,6 +373,7 @@ admission = "Cookie Staff khi có, đọc lại trạng thái hiện hành"
 fixtures = ["staff.session.active.json", "staff.session.anonymous.json", "staff.session.ineligible.json"]
 test_selector = "staff_admission_follows_identity_and_app_state_now"
 disposition = "KEEP"
+mount = "staff_origin"
 
 [[operation]]
 operation_id = "staff.auth.logout"
@@ -419,6 +386,7 @@ admission = "Thu hồi phiên Staff được trình"
 fixtures = ["error.dependency_unavailable.json"]
 test_selector = "staff_logout_ends_only_the_staff_session"
 disposition = "KEEP"
+mount = "staff_origin"
 
 [[operation]]
 operation_id = "staff.moderation.work_queue"
@@ -431,6 +399,7 @@ admission = "Phiên Staff và ghế Admin hiện hành"
 fixtures = ["error.staff_ineligible.json"]
 test_selector = "catalog_matches_api_router"
 disposition = "KEEP"
+mount = "staff_origin"
 
 [[operation]]
 operation_id = "staff.moderation.work_page"
@@ -443,6 +412,7 @@ admission = "Phiên Staff và ghế Admin hiện hành"
 fixtures = ["moderation.works.page.json", "moderation.works.end.json"]
 test_selector = "catalog_matches_api_router"
 disposition = "KEEP"
+mount = "staff_origin"
 
 [[operation]]
 operation_id = "staff.moderation.work_case"
@@ -455,6 +425,7 @@ admission = "Phiên Staff và ghế Admin hiện hành"
 fixtures = ["error.staff_ineligible.json"]
 test_selector = "catalog_matches_api_router"
 disposition = "KEEP"
+mount = "staff_origin"
 
 [[operation]]
 operation_id = "staff.moderation.open_case"
@@ -467,6 +438,7 @@ admission = "Phiên Staff và ghế Admin hiện hành"
 fixtures = ["error.moderator_recused.json"]
 test_selector = "catalog_matches_api_router"
 disposition = "KEEP"
+mount = "staff_origin"
 
 [[operation]]
 operation_id = "staff.moderation.claim_case"
@@ -479,6 +451,7 @@ admission = "Phiên Staff và ghế Admin hiện hành, kiểm ca, phiên bản 
 fixtures = ["error.moderator_recused.json"]
 test_selector = "catalog_matches_api_router"
 disposition = "KEEP"
+mount = "staff_origin"
 
 [[operation]]
 operation_id = "staff.moderation.release_case"
@@ -491,6 +464,7 @@ admission = "Phiên Staff và ghế Admin hiện hành, kiểm ca, phiên bản 
 fixtures = ["error.moderator_recused.json"]
 test_selector = "catalog_matches_api_router"
 disposition = "KEEP"
+mount = "staff_origin"
 
 [[operation]]
 operation_id = "staff.moderation.takeover_case"
@@ -503,6 +477,7 @@ admission = "Phiên Staff và ghế Admin hiện hành, kiểm ca, phiên bản 
 fixtures = ["error.moderator_recused.json"]
 test_selector = "catalog_matches_api_router"
 disposition = "KEEP"
+mount = "staff_origin"
 
 [[operation]]
 operation_id = "staff.moderation.note_case"
@@ -515,6 +490,7 @@ admission = "Phiên Staff và ghế Admin hiện hành, kiểm ca, phiên bản 
 fixtures = ["error.moderator_recused.json"]
 test_selector = "catalog_matches_api_router"
 disposition = "KEEP"
+mount = "staff_origin"
 
 [[operation]]
 operation_id = "staff.moderation.escalate_case"
@@ -527,6 +503,7 @@ admission = "Phiên Staff và ghế Admin hiện hành, kiểm ca, phiên bản 
 fixtures = ["error.moderator_recused.json"]
 test_selector = "catalog_matches_api_router"
 disposition = "KEEP"
+mount = "staff_origin"
 
 [[operation]]
 operation_id = "staff.moderation.conclude_case"
@@ -539,6 +516,7 @@ admission = "Phiên Staff và ghế Admin hiện hành, kiểm ca, phiên bản 
 fixtures = ["error.moderator_recused.json"]
 test_selector = "catalog_matches_api_router"
 disposition = "KEEP"
+mount = "staff_origin"
 
 [[operation]]
 operation_id = "staff.moderation.comments"
@@ -551,6 +529,7 @@ admission = "Phiên Staff và ghế Admin hiện hành"
 fixtures = ["moderation.queue.json", "moderation.queue.empty.json"]
 test_selector = "catalog_matches_api_router"
 disposition = "KEEP"
+mount = "staff_origin"
 
 [[operation]]
 operation_id = "staff.moderation.comment_decision"
@@ -563,6 +542,7 @@ admission = "Phiên Staff và ghế Admin hiện hành"
 fixtures = ["moderation.decision.request.json", "moderation.decision.response.json", "error.moderation_conflict.json", "error.moderator_recused.json"]
 test_selector = "catalog_matches_api_router"
 disposition = "KEEP"
+mount = "staff_origin"
 
 [[operation]]
 operation_id = "staff.moderation.grants"
@@ -575,6 +555,7 @@ admission = "Phiên Staff và ghế Admin hiện hành"
 fixtures = ["error.staff_ineligible.json"]
 test_selector = "catalog_matches_api_router"
 disposition = "KEEP"
+mount = "staff_origin"
 
 [[operation]]
 operation_id = "staff.moderation.create_grant"
@@ -583,10 +564,11 @@ owner = "services/vink-app/src/http/moderation.rs"
 surface = "staff"
 method = "POST"
 path = "/api/v1/staff/moderation/grants"
-admission = "Phiên Staff và ghế Admin hiện hành, xác thực lại trong 5 phút"
+admission = "Staff Admin, xác thực lại trong 5 phút. Yêu cầu cấp Works/Comments riêng trả 422; #796 sở hữu API bổ nhiệm."
 fixtures = ["error.reauthentication_required.json"]
 test_selector = "sensitive_staff_operations_need_a_recent_sign_in"
 disposition = "KEEP"
+mount = "staff_origin"
 
 [[operation]]
 operation_id = "staff.moderation.revoke_grant"
@@ -599,6 +581,7 @@ admission = "Phiên Staff và ghế Admin hiện hành, xác thực lại trong 
 fixtures = ["error.reauthentication_required.json"]
 test_selector = "sensitive_staff_operations_need_a_recent_sign_in"
 disposition = "KEEP"
+mount = "staff_origin"
 
 [[operation]]
 operation_id = "staff.moderation.create_group"
@@ -611,6 +594,7 @@ admission = "Phiên Staff và ghế Admin hiện hành, xác thực lại trong 
 fixtures = ["error.reauthentication_required.json"]
 test_selector = "sensitive_staff_operations_need_a_recent_sign_in"
 disposition = "KEEP"
+mount = "staff_origin"
 
 [[operation]]
 operation_id = "staff.moderation.add_member"
@@ -623,6 +607,7 @@ admission = "Phiên Staff và ghế Admin hiện hành, xác thực lại trong 
 fixtures = ["error.reauthentication_required.json"]
 test_selector = "sensitive_staff_operations_need_a_recent_sign_in"
 disposition = "KEEP"
+mount = "staff_origin"
 
 [[operation]]
 operation_id = "staff.moderation.remove_member"
@@ -635,6 +620,7 @@ admission = "Phiên Staff và ghế Admin hiện hành, xác thực lại trong 
 fixtures = ["error.reauthentication_required.json"]
 test_selector = "sensitive_staff_operations_need_a_recent_sign_in"
 disposition = "KEEP"
+mount = "staff_origin"
 
 [[operation]]
 operation_id = "staff.moderation.automation"
@@ -647,6 +633,7 @@ admission = "Phiên Staff và ghế Admin hiện hành"
 fixtures = ["error.staff_ineligible.json"]
 test_selector = "catalog_matches_api_router"
 disposition = "KEEP"
+mount = "staff_origin"
 
 [[operation]]
 operation_id = "staff.moderation.automation_mode"
@@ -659,6 +646,7 @@ admission = "Phiên Staff và ghế Admin hiện hành, xác thực lại khi b�
 fixtures = ["error.reauthentication_required.json"]
 test_selector = "sensitive_staff_operations_need_a_recent_sign_in"
 disposition = "KEEP"
+mount = "staff_origin"
 
 [[operation]]
 operation_id = "staff.moderation.appeals"
@@ -671,6 +659,7 @@ admission = "Phiên Staff và ghế Admin hiện hành"
 fixtures = ["error.staff_ineligible.json"]
 test_selector = "moderation_queue_admin_appeal_paging_recusal_and_seat_revocation"
 disposition = "KEEP"
+mount = "staff_origin"
 
 [[operation]]
 operation_id = "staff.moderation.appeal_page"
@@ -683,6 +672,7 @@ admission = "Phiên Staff và ghế Admin hiện hành"
 fixtures = ["moderation.appeals.page.json"]
 test_selector = "moderation_queue_admin_appeal_paging_recusal_and_seat_revocation"
 disposition = "KEEP"
+mount = "staff_origin"
 
 [[operation]]
 operation_id = "staff.moderation.appeal"
@@ -695,6 +685,7 @@ admission = "Phiên Staff và ghế Admin hiện hành"
 fixtures = ["error.staff_ineligible.json"]
 test_selector = "moderation_queue_admin_appeal_paging_recusal_and_seat_revocation"
 disposition = "KEEP"
+mount = "staff_origin"
 
 [[operation]]
 operation_id = "staff.moderation.conclude_appeal"
@@ -707,6 +698,7 @@ admission = "Phiên Staff và ghế Admin hiện hành, xác thực lại trong 
 fixtures = ["error.reauthentication_required.json"]
 test_selector = "sensitive_staff_operations_need_a_recent_sign_in"
 disposition = "KEEP"
+mount = "staff_origin"
 
 [[operation]]
 operation_id = "staff.moderation.collection_metadata"
@@ -719,6 +711,7 @@ admission = "Phiên Staff và ghế Admin hiện hành"
 fixtures = ["error.staff_ineligible.json"]
 test_selector = "catalog_matches_api_router"
 disposition = "KEEP"
+mount = "staff_origin"
 
 [[operation]]
 operation_id = "staff.moderation.collection_decision"
@@ -731,3 +724,1358 @@ admission = "Phiên Staff và ghế Admin hiện hành"
 fixtures = ["error.staff_ineligible.json"]
 test_selector = "catalog_matches_api_router"
 disposition = "KEEP"
+mount = "staff_origin"
+
+[[operation]]
+operation_id = "product.profile.own"
+domain = "profile"
+owner = "services/vink-app/src/http/profile.rs"
+surface = "product"
+method = "GET"
+path = "/api/v1/me/profile"
+admission = "Phiên Product; ghi qua Origin Product; no-store. Huy hiệu is_moderator theo bổ nhiệm toàn Vink còn hiệu lực"
+fixtures = ["author.profile.own.json"]
+test_selector = "http::contract::tests::profile_and_avatar_match_provider_fixtures"
+disposition = "EXTEND"
+
+[[operation]]
+operation_id = "product.profile.save"
+domain = "profile"
+owner = "services/vink-app/src/http/profile.rs"
+surface = "product"
+method = "PUT"
+path = "/api/v1/me/profile"
+admission = "Phiên Product; ghi qua Origin Product; no-store. Huy hiệu is_moderator theo bổ nhiệm toàn Vink còn hiệu lực"
+fixtures = ["profile.save.request.json", "author.profile.own.json"]
+test_selector = "http::contract::tests::profile_and_avatar_match_provider_fixtures"
+disposition = "EXTEND"
+
+[[operation]]
+operation_id = "product.profile.write_avatar"
+domain = "profile"
+owner = "services/vink-app/src/http/profile.rs"
+surface = "product"
+method = "PUT"
+path = "/api/v1/me/profile/avatar"
+admission = "Phiên Product; ghi qua Origin Product; no-store"
+fixtures = ["profile.avatar.request.json", "profile.avatar.receipt.json"]
+test_selector = "http::contract::tests::profile_and_avatar_match_provider_fixtures"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "product.profile.catalogue"
+domain = "profile"
+owner = "services/vink-app/src/http/profile.rs"
+surface = "product"
+method = "GET"
+path = "/api/v1/me/profile/avatar/catalogue"
+admission = "Phiên Product; ghi qua Origin Product; no-store"
+fixtures = ["profile.avatar.catalogue.json"]
+test_selector = "http::contract::tests::profile_and_avatar_match_provider_fixtures"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "product.profile.receipt"
+domain = "profile"
+owner = "services/vink-app/src/http/profile.rs"
+surface = "product"
+method = "GET"
+path = "/api/v1/me/profile/avatar/receipts/{command_id}"
+admission = "Phiên Product; ghi qua Origin Product; no-store"
+fixtures = ["profile.avatar.receipt.json"]
+test_selector = "http::contract::tests::profile_and_avatar_match_provider_fixtures"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "product.profile.resolve"
+domain = "profile"
+owner = "services/vink-app/src/http/profile.rs"
+surface = "product"
+method = "GET"
+path = "/api/v1/authors/{name}"
+admission = "Trang công khai; validator chỉ sau khi xác minh quyền đọc. Huy hiệu is_moderator theo bổ nhiệm toàn Vink còn hiệu lực"
+fixtures = ["author.profile.current.json", "author.profile.works.json", "error.profile_gone.json"]
+test_selector = "http::contract::tests::profile_and_avatar_match_provider_fixtures"
+disposition = "EXTEND"
+
+[[operation]]
+operation_id = "product.handle.own"
+domain = "handle"
+owner = "services/vink-app/src/http/handle.rs"
+surface = "product"
+method = "GET"
+path = "/api/v1/me/handle"
+admission = "Tài khoản Product; ghi qua Origin Product; no-store"
+fixtures = []
+test_selector = "http::catalog_tests::"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "product.handle.write"
+domain = "handle"
+owner = "services/vink-app/src/http/handle.rs"
+surface = "product"
+method = "POST"
+path = "/api/v1/me/handle"
+admission = "Tài khoản Product; ghi qua Origin Product; no-store"
+fixtures = []
+test_selector = "http::catalog_tests::"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "product.handle.receipt"
+domain = "handle"
+owner = "services/vink-app/src/http/handle.rs"
+surface = "product"
+method = "GET"
+path = "/api/v1/me/handle/receipts/{id}"
+admission = "Tài khoản Product; ghi qua Origin Product; no-store"
+fixtures = []
+test_selector = "http::catalog_tests::"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "product.author_discovery.search"
+domain = "author_discovery"
+owner = "services/vink-app/src/http/author_discovery.rs"
+surface = "product"
+method = "GET"
+path = "/api/v1/authors"
+admission = "Đọc công khai, no-store"
+fixtures = ["authors.search.json"]
+test_selector = "http::contract::tests::author_search_uses_the_public_reference_contract"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "product.follow.public_followers"
+domain = "follow"
+owner = "services/vink-app/src/http/follow.rs"
+surface = "product"
+method = "GET"
+path = "/api/v1/authors/{name}/followers"
+admission = "Đọc danh sách công khai theo thiết lập của tác giả"
+fixtures = ["author.relationship.list.public.json"]
+test_selector = "http::catalog_tests::"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "product.follow.public_following"
+domain = "follow"
+owner = "services/vink-app/src/http/follow.rs"
+surface = "product"
+method = "GET"
+path = "/api/v1/authors/{name}/following"
+admission = "Đọc danh sách công khai theo thiết lập của tác giả"
+fixtures = ["author.relationship.list.public.json"]
+test_selector = "http::catalog_tests::"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "product.follow.viewer_relationship"
+domain = "follow"
+owner = "services/vink-app/src/http/follow.rs"
+surface = "product"
+method = "GET"
+path = "/api/v1/authors/{name}/relationship/me"
+admission = "Tài khoản Product; ghi qua Origin Product; no-store"
+fixtures = ["author.relationship.me.json"]
+test_selector = "http::catalog_tests::"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "product.follow.set_follow"
+domain = "follow"
+owner = "services/vink-app/src/http/follow.rs"
+surface = "product"
+method = "PUT"
+path = "/api/v1/authors/{name}/relationship/me"
+admission = "Tài khoản Product; ghi qua Origin Product; no-store"
+fixtures = ["author.relationship.set.json", "author.follow.receipt.json", "error.follow_key_reused.json", "error.follow_version_conflict.json", "error.self_follow.json"]
+test_selector = "http::catalog_tests::"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "product.follow.receipt"
+domain = "follow"
+owner = "services/vink-app/src/http/follow.rs"
+surface = "product"
+method = "GET"
+path = "/api/v1/me/follows/receipts/{command_id}"
+admission = "Tài khoản Product; ghi qua Origin Product; no-store"
+fixtures = ["author.follow.receipt.json"]
+test_selector = "http::catalog_tests::"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "product.follow.membership"
+domain = "follow"
+owner = "services/vink-app/src/http/follow.rs"
+surface = "product"
+method = "GET"
+path = "/api/v1/me/follows/membership"
+admission = "Tài khoản Product; ghi qua Origin Product; no-store"
+fixtures = ["author.follow.membership.json"]
+test_selector = "http::catalog_tests::"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "product.follow.own_followers"
+domain = "follow"
+owner = "services/vink-app/src/http/follow.rs"
+surface = "product"
+method = "GET"
+path = "/api/v1/me/relationships/followers"
+admission = "Tài khoản Product; ghi qua Origin Product; no-store"
+fixtures = ["author.relationship.list.own.json"]
+test_selector = "http::catalog_tests::"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "product.follow.own_following"
+domain = "follow"
+owner = "services/vink-app/src/http/follow.rs"
+surface = "product"
+method = "GET"
+path = "/api/v1/me/relationships/following"
+admission = "Tài khoản Product; ghi qua Origin Product; no-store"
+fixtures = ["author.relationship.list.own.json"]
+test_selector = "http::catalog_tests::"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "product.feed.following_feed"
+domain = "feed"
+owner = "services/vink-app/src/http/feed.rs"
+surface = "product"
+method = "GET"
+path = "/api/v1/me/following-feed"
+admission = "Phiên Product; private, no-store; trả 404 khi tắt VINK_FOLLOWING_FEED"
+fixtures = ["following-feed.page.json", "following-feed.checked.json", "following-feed.restart.json"]
+test_selector = "http::feed::tests::"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "product.saved_works.list"
+domain = "saved_works"
+owner = "services/vink-app/src/http/saved_works.rs"
+surface = "product"
+method = "GET"
+path = "/api/v1/me/saved-works"
+admission = "Phiên Product; ghi qua Origin Product; private, no-store"
+fixtures = ["saved-works.page.json"]
+test_selector = "http::saved_works::tests::"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "product.saved_works.state"
+domain = "saved_works"
+owner = "services/vink-app/src/http/saved_works.rs"
+surface = "product"
+method = "GET"
+path = "/api/v1/me/saved-works/{work_id}"
+admission = "Phiên Product; ghi qua Origin Product; private, no-store"
+fixtures = ["saved-work.state.json"]
+test_selector = "http::saved_works::tests::"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "product.saved_works.set_put"
+domain = "saved_works"
+owner = "services/vink-app/src/http/saved_works.rs"
+surface = "product"
+method = "PUT"
+path = "/api/v1/me/saved-works/{work_id}"
+admission = "Phiên Product; ghi qua Origin Product; private, no-store"
+fixtures = ["saved-work.state.json", "error.saved-work-conflict.json", "error.saved-works-limit.json"]
+test_selector = "http::saved_works::tests::"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "product.saved_works.set_delete"
+domain = "saved_works"
+owner = "services/vink-app/src/http/saved_works.rs"
+surface = "product"
+method = "DELETE"
+path = "/api/v1/me/saved-works/{work_id}"
+admission = "Phiên Product; ghi qua Origin Product; private, no-store"
+fixtures = ["saved-work.state.json", "error.saved-work-conflict.json", "error.saved-works-limit.json"]
+test_selector = "http::saved_works::tests::"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "product.collections.owner_list"
+domain = "collections"
+owner = "services/vink-app/src/http/collections.rs"
+surface = "product"
+method = "GET"
+path = "/api/v1/me/collections"
+admission = "Quyền theo thao tác bộ sưu tập; ghi qua Origin Product"
+fixtures = []
+test_selector = "http::catalog_tests::"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "product.collections.create"
+domain = "collections"
+owner = "services/vink-app/src/http/collections.rs"
+surface = "product"
+method = "POST"
+path = "/api/v1/me/collections"
+admission = "Quyền theo thao tác bộ sưu tập; ghi qua Origin Product"
+fixtures = []
+test_selector = "http::catalog_tests::"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "product.collections.owner_detail"
+domain = "collections"
+owner = "services/vink-app/src/http/collections.rs"
+surface = "product"
+method = "GET"
+path = "/api/v1/me/collections/{collection_id}"
+admission = "Quyền theo thao tác bộ sưu tập; ghi qua Origin Product"
+fixtures = []
+test_selector = "http::catalog_tests::"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "product.collections.change"
+domain = "collections"
+owner = "services/vink-app/src/http/collections.rs"
+surface = "product"
+method = "POST"
+path = "/api/v1/me/collections/{collection_id}/commands"
+admission = "Quyền theo thao tác bộ sưu tập; ghi qua Origin Product"
+fixtures = []
+test_selector = "http::catalog_tests::"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "product.collections.public_detail"
+domain = "collections"
+owner = "services/vink-app/src/http/collections.rs"
+surface = "product"
+method = "GET"
+path = "/api/v1/collections/{collection_id}"
+admission = "Quyền theo thao tác bộ sưu tập; ghi qua Origin Product"
+fixtures = ["collections.public-page.json"]
+test_selector = "http::catalog_tests::"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "product.collections.author_list"
+domain = "collections"
+owner = "services/vink-app/src/http/collections.rs"
+surface = "product"
+method = "GET"
+path = "/api/v1/authors/{handle}/collections"
+admission = "Quyền theo thao tác bộ sưu tập; ghi qua Origin Product"
+fixtures = []
+test_selector = "http::catalog_tests::"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "product.collections.related"
+domain = "collections"
+owner = "services/vink-app/src/http/collections.rs"
+surface = "product"
+method = "GET"
+path = "/api/v1/works/{work_id}/collections"
+admission = "Quyền theo thao tác bộ sưu tập; ghi qua Origin Product"
+fixtures = []
+test_selector = "http::catalog_tests::"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "product.collections.context"
+domain = "collections"
+owner = "services/vink-app/src/http/collections.rs"
+surface = "product"
+method = "GET"
+path = "/api/v1/works/{work_id}/collections/{collection_id}/context"
+admission = "Quyền theo thao tác bộ sưu tập; ghi qua Origin Product"
+fixtures = []
+test_selector = "http::catalog_tests::"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "product.notifications.list"
+domain = "notifications"
+owner = "services/vink-app/src/http/notifications.rs"
+surface = "product"
+method = "GET"
+path = "/api/v1/me/notifications"
+admission = "Phiên Product; ghi qua Origin Product; no-store"
+fixtures = ["notifications-gateway.json", "notifications-examples.json"]
+test_selector = "http::catalog_tests::"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "product.notifications.count"
+domain = "notifications"
+owner = "services/vink-app/src/http/notifications.rs"
+surface = "product"
+method = "GET"
+path = "/api/v1/me/notifications/count"
+admission = "Phiên Product; ghi qua Origin Product; no-store"
+fixtures = ["notifications-gateway.json"]
+test_selector = "http::catalog_tests::"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "product.notifications.seen"
+domain = "notifications"
+owner = "services/vink-app/src/http/notifications.rs"
+surface = "product"
+method = "POST"
+path = "/api/v1/me/notifications/seen"
+admission = "Phiên Product; ghi qua Origin Product; no-store"
+fixtures = ["notifications-gateway.json"]
+test_selector = "http::catalog_tests::"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "product.notifications.read"
+domain = "notifications"
+owner = "services/vink-app/src/http/notifications.rs"
+surface = "product"
+method = "POST"
+path = "/api/v1/me/notifications/read"
+admission = "Phiên Product; ghi qua Origin Product; no-store"
+fixtures = ["notifications-gateway.json"]
+test_selector = "http::catalog_tests::"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "product.notifications.mark_all_read"
+domain = "notifications"
+owner = "services/vink-app/src/http/notifications.rs"
+surface = "product"
+method = "POST"
+path = "/api/v1/me/notifications/mark-all-read"
+admission = "Phiên Product; ghi qua Origin Product; no-store"
+fixtures = ["notifications-gateway.json"]
+test_selector = "http::catalog_tests::"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "product.notifications.work_decision"
+domain = "notifications"
+owner = "services/vink-app/src/http/notifications.rs"
+surface = "product"
+method = "GET"
+path = "/api/v1/me/notifications/decisions/works/{work_id}/revisions/{revision_id}/{decision_version}"
+admission = "Phiên Product; ghi qua Origin Product; no-store"
+fixtures = ["notifications-gateway.json"]
+test_selector = "http::catalog_tests::"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "product.notifications.comment_decision"
+domain = "notifications"
+owner = "services/vink-app/src/http/notifications.rs"
+surface = "product"
+method = "GET"
+path = "/api/v1/me/notifications/decisions/comments/{comment_id}/{moderation_version}"
+admission = "Phiên Product; ghi qua Origin Product; no-store"
+fixtures = ["notifications-gateway.json"]
+test_selector = "http::catalog_tests::"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "product.notifications.endorsers"
+domain = "notifications"
+owner = "services/vink-app/src/http/notifications.rs"
+surface = "product"
+method = "GET"
+path = "/api/v1/works/{work_id}/revisions/{revision_id}/endorsers"
+admission = "Đọc công khai theo quyền đọc bản xuất bản hiện hành"
+fixtures = ["notifications-gateway.json"]
+test_selector = "http::catalog_tests::"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "product.reputation.score"
+domain = "reputation"
+owner = "services/vink-app/src/http/reputation.rs"
+surface = "product"
+method = "GET"
+path = "/api/v1/reputation/authors/{handle}"
+admission = "Đọc công khai, no-store; trả 503 disabled khi tắt VINK_REPUTATION_READS"
+fixtures = ["reputation-score.json", "reputation-growth.json", "reputation-rating.json"]
+test_selector = "http::catalog_tests::"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "product.reputation.board_page"
+domain = "reputation"
+owner = "services/vink-app/src/http/reputation.rs"
+surface = "product"
+method = "GET"
+path = "/api/v1/reputation/boards/{board}/{calendar}"
+admission = "Đọc công khai, no-store; trả 503 disabled khi tắt VINK_REPUTATION_READS"
+fixtures = ["reputation-growth.json", "reputation-rating.json"]
+test_selector = "http::catalog_tests::"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "product.health.live"
+domain = "health"
+owner = "services/vink-app/src/http/health.rs"
+surface = "product"
+method = "GET"
+path = "/health/live"
+admission = "Probe sức khỏe tiến trình HTTP"
+fixtures = []
+test_selector = "http::catalog_tests::"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "product.health.ready"
+domain = "health"
+owner = "services/vink-app/src/http/health.rs"
+surface = "product"
+method = "GET"
+path = "/health/ready"
+admission = "Probe sức khỏe tiến trình HTTP"
+fixtures = []
+test_selector = "http::catalog_tests::"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "product.taxonomy_playground.fixtures"
+domain = "taxonomy_playground"
+owner = "services/vink-app/src/http/taxonomy_playground.rs"
+surface = "product"
+method = "GET"
+path = "/api/v1/internal/taxonomy"
+admission = "Chỉ môi trường scratch với taxonomy playground bật; tài khoản Product"
+fixtures = []
+test_selector = "http::catalog_tests::"
+disposition = "DOCUMENT"
+mount = "taxonomy_playground"
+
+[[operation]]
+operation_id = "product.taxonomy_playground.snapshot"
+domain = "taxonomy_playground"
+owner = "services/vink-app/src/http/taxonomy_playground.rs"
+surface = "product"
+method = "GET"
+path = "/api/v1/internal/taxonomy/{revision}"
+admission = "Chỉ môi trường scratch với taxonomy playground bật; tài khoản Product"
+fixtures = []
+test_selector = "http::catalog_tests::"
+disposition = "DOCUMENT"
+mount = "taxonomy_playground"
+
+[[operation]]
+operation_id = "product.taxonomy_playground.run"
+domain = "taxonomy_playground"
+owner = "services/vink-app/src/http/taxonomy_playground.rs"
+surface = "product"
+method = "POST"
+path = "/api/v1/internal/taxonomy/{revision}"
+admission = "Chỉ môi trường scratch với taxonomy playground bật; tài khoản Product"
+fixtures = []
+test_selector = "http::catalog_tests::"
+disposition = "DOCUMENT"
+mount = "taxonomy_playground"
+
+[[operation]]
+operation_id = "product.taxonomy_playground.change"
+domain = "taxonomy_playground"
+owner = "services/vink-app/src/http/taxonomy_playground.rs"
+surface = "product"
+method = "POST"
+path = "/api/v1/internal/taxonomy/{revision}/override"
+admission = "Chỉ môi trường scratch với taxonomy playground bật; tài khoản Product"
+fixtures = []
+test_selector = "http::catalog_tests::"
+disposition = "DOCUMENT"
+mount = "taxonomy_playground"
+
+[[operation]]
+operation_id = "product.drafts.list_drafts"
+domain = "drafts"
+owner = "services/vink-app/src/http/api.rs"
+surface = "product"
+method = "GET"
+path = "/api/v1/drafts"
+admission = "Phiên tác giả; ghi qua Origin Product; no-store"
+fixtures = ["drafts.list.json", "drafts.page.json"]
+test_selector = "http::catalog_tests::"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "product.drafts.create_draft"
+domain = "drafts"
+owner = "services/vink-app/src/http/api.rs"
+surface = "product"
+method = "POST"
+path = "/api/v1/drafts"
+admission = "Phiên tác giả; ghi qua Origin Product; no-store"
+fixtures = ["draft.get.json"]
+test_selector = "http::catalog_tests::"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "product.drafts.list_author_works"
+domain = "drafts"
+owner = "services/vink-app/src/http/api.rs"
+surface = "product"
+method = "GET"
+path = "/api/v1/author/works"
+admission = "Phiên tác giả; ghi qua Origin Product; no-store"
+fixtures = ["author.works.page.json", "author.works.views.json", "author.works.views-not-started.json"]
+test_selector = "http::catalog_tests::"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "product.drafts.get_draft"
+domain = "drafts"
+owner = "services/vink-app/src/http/api.rs"
+surface = "product"
+method = "GET"
+path = "/api/v1/drafts/{work_id}"
+admission = "Phiên tác giả; ghi qua Origin Product; no-store"
+fixtures = ["draft.get.json"]
+test_selector = "http::catalog_tests::"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "product.drafts.save_draft"
+domain = "drafts"
+owner = "services/vink-app/src/http/api.rs"
+surface = "product"
+method = "PUT"
+path = "/api/v1/drafts/{work_id}"
+admission = "Phiên tác giả; ghi qua Origin Product; no-store"
+fixtures = ["draft.save.request.json", "draft.save.response.json"]
+test_selector = "http::catalog_tests::"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "product.tags.get_draft_tags"
+domain = "tags"
+owner = "services/vink-app/src/http/api.rs"
+surface = "product"
+method = "GET"
+path = "/api/v1/drafts/{work_id}/tags"
+admission = "Phiên tác giả; ghi qua Origin Product; no-store"
+fixtures = ["draft.tags.get.json"]
+test_selector = "http::catalog_tests::"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "product.tags.save_draft_tags"
+domain = "tags"
+owner = "services/vink-app/src/http/api.rs"
+surface = "product"
+method = "PUT"
+path = "/api/v1/drafts/{work_id}/tags"
+admission = "Phiên tác giả; ghi qua Origin Product; no-store"
+fixtures = ["draft.tags.put.request.json", "draft.tags.put.response.json"]
+test_selector = "http::catalog_tests::"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "product.discussion.get_discussion"
+domain = "discussion"
+owner = "services/vink-app/src/http/api.rs"
+surface = "product"
+method = "GET"
+path = "/api/v1/works/{work_id}/discussion"
+admission = "Khách hoặc phiên Product, no-store. Huy hiệu hiện hành của người viết tại author.is_moderator"
+fixtures = ["discussion.get.json"]
+test_selector = "http::catalog_tests::"
+disposition = "EXTEND"
+
+[[operation]]
+operation_id = "product.discussion.get_public_discussion"
+domain = "discussion"
+owner = "services/vink-app/src/http/api.rs"
+surface = "product"
+method = "GET"
+path = "/api/v1/works/{work_id}/discussion/public"
+admission = "Đọc công khai, no-store. Huy hiệu hiện hành của người viết tại author.is_moderator"
+fixtures = ["discussion.public.get.json"]
+test_selector = "http::catalog_tests::"
+disposition = "EXTEND"
+
+[[operation]]
+operation_id = "product.discussion.get_linked_public_comment"
+domain = "discussion"
+owner = "services/vink-app/src/http/api.rs"
+surface = "product"
+method = "GET"
+path = "/api/v1/works/{work_id}/discussion/public/comments/{comment_id}"
+admission = "Đọc công khai, no-store. Huy hiệu hiện hành của người viết tại author.is_moderator"
+fixtures = []
+test_selector = "http::catalog_tests::"
+disposition = "EXTEND"
+
+[[operation]]
+operation_id = "product.discussion.get_public_replies"
+domain = "discussion"
+owner = "services/vink-app/src/http/api.rs"
+surface = "product"
+method = "GET"
+path = "/api/v1/works/{work_id}/discussion/public/roots/{root_id}/replies"
+admission = "Đọc công khai, no-store. Huy hiệu hiện hành của người viết tại author.is_moderator"
+fixtures = ["discussion.public.replies.json"]
+test_selector = "http::catalog_tests::"
+disposition = "EXTEND"
+
+[[operation]]
+operation_id = "product.discussion.get_own_comments"
+domain = "discussion"
+owner = "services/vink-app/src/http/api.rs"
+surface = "product"
+method = "GET"
+path = "/api/v1/works/{work_id}/discussion/me"
+admission = "Phiên Product; ghi qua Origin Product; no-store"
+fixtures = ["discussion.me.get.json", "discussion.me.ids.json"]
+test_selector = "http::catalog_tests::"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "product.discussion.get_replies"
+domain = "discussion"
+owner = "services/vink-app/src/http/api.rs"
+surface = "product"
+method = "GET"
+path = "/api/v1/works/{work_id}/discussion/roots/{root_id}/replies"
+admission = "Khách hoặc phiên Product, no-store. Huy hiệu hiện hành của người viết tại author.is_moderator"
+fixtures = ["discussion.replies.json"]
+test_selector = "http::catalog_tests::"
+disposition = "EXTEND"
+
+[[operation]]
+operation_id = "product.discussion.submit_comment"
+domain = "discussion"
+owner = "services/vink-app/src/http/api.rs"
+surface = "product"
+method = "POST"
+path = "/api/v1/works/{work_id}/discussion/comments"
+admission = "Phiên Product; ghi qua Origin Product; no-store"
+fixtures = ["discussion.comment.submit.request.json", "discussion.comment.submit.response.json"]
+test_selector = "http::catalog_tests::"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "product.discussion.remove_comment"
+domain = "discussion"
+owner = "services/vink-app/src/http/api.rs"
+surface = "product"
+method = "DELETE"
+path = "/api/v1/works/{work_id}/discussion/comments/{comment_id}"
+admission = "Phiên Product; ghi qua Origin Product; no-store"
+fixtures = ["discussion.comment.remove.response.json"]
+test_selector = "http::catalog_tests::"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "product.discussion.set_settings"
+domain = "discussion"
+owner = "services/vink-app/src/http/api.rs"
+surface = "product"
+method = "PUT"
+path = "/api/v1/works/{work_id}/discussion/settings"
+admission = "Phiên Product; ghi qua Origin Product; no-store"
+fixtures = ["discussion.settings.request.json", "discussion.settings.response.json"]
+test_selector = "http::catalog_tests::"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "product.endorsement.get_endorsement_summaries"
+domain = "endorsement"
+owner = "services/vink-app/src/http/api.rs"
+surface = "product"
+method = "GET"
+path = "/api/v1/works/{work_id}/endorsements"
+admission = "Đọc công khai, no-store"
+fixtures = ["endorsements.get.json"]
+test_selector = "http::catalog_tests::"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "product.endorsement.get_own_endorsements"
+domain = "endorsement"
+owner = "services/vink-app/src/http/api.rs"
+surface = "product"
+method = "GET"
+path = "/api/v1/works/{work_id}/endorsements/me"
+admission = "Phiên Product; ghi qua Origin Product; no-store"
+fixtures = ["endorsements.me.get.json"]
+test_selector = "http::catalog_tests::"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "product.endorsement.set_work_endorsement"
+domain = "endorsement"
+owner = "services/vink-app/src/http/api.rs"
+surface = "product"
+method = "PUT"
+path = "/api/v1/works/{work_id}/endorsement/me"
+admission = "Phiên Product; ghi qua Origin Product; no-store"
+fixtures = ["endorsement.work.put.request.json", "endorsement.work.put.response.json"]
+test_selector = "http::catalog_tests::"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "product.endorsement.set_comment_endorsement"
+domain = "endorsement"
+owner = "services/vink-app/src/http/api.rs"
+surface = "product"
+method = "PUT"
+path = "/api/v1/works/{work_id}/discussion/comments/{comment_id}/endorsement/me"
+admission = "Phiên Product; ghi qua Origin Product; no-store"
+fixtures = ["endorsement.comment.put.request.json", "endorsement.comment.put.response.json"]
+test_selector = "http::catalog_tests::"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "product.tags.list_tags"
+domain = "tags"
+owner = "services/vink-app/src/http/api.rs"
+surface = "product"
+method = "GET"
+path = "/api/v1/tags"
+admission = "Đọc catalog công khai, no-store"
+fixtures = ["tags.list.json", "tags.list.children.json"]
+test_selector = "http::catalog_tests::"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "product.tags.suggest_tags"
+domain = "tags"
+owner = "services/vink-app/src/http/api.rs"
+surface = "product"
+method = "GET"
+path = "/api/v1/tags/suggestions"
+admission = "Đọc catalog công khai, no-store"
+fixtures = ["tags.suggestions.json"]
+test_selector = "http::catalog_tests::"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "product.tags.resolve_tag"
+domain = "tags"
+owner = "services/vink-app/src/http/api.rs"
+surface = "product"
+method = "GET"
+path = "/api/v1/tags/slugs/{slug}"
+admission = "Đọc catalog công khai, no-store"
+fixtures = ["tag.resolve.child.json", "tag.resolve.redirect.json", "tag.resolve.retired.json"]
+test_selector = "http::catalog_tests::"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "product.discovery.list_works"
+domain = "discovery"
+owner = "services/vink-app/src/http/api.rs"
+surface = "product"
+method = "GET"
+path = "/api/v1/works"
+admission = "Đọc công khai theo quyền xuất bản hiện hành"
+fixtures = ["works.list.json", "works.search.json", "works.search.children.json", "works.search.unmatched.json", "author.attribution.json"]
+test_selector = "http::contract::tests::taxonomy::discovery_reads_match_fixtures"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "product.work_views.record_work_view"
+domain = "work_views"
+owner = "services/vink-app/src/http/api.rs"
+surface = "product"
+method = "POST"
+path = "/api/v1/works/{work_id}/views"
+admission = "Tác phẩm đang công khai, Origin Product, no-store"
+fixtures = []
+test_selector = "http::catalog_tests::"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "product.moderation.list_work_moderation_queue"
+domain = "moderation"
+owner = "services/vink-app/src/http/moderation.rs"
+surface = "product"
+method = "GET"
+path = "/api/v1/moderation/works/queue"
+admission = "Moderator Product được bổ nhiệm toàn Vink; Origin Product khi ghi; no-store"
+fixtures = []
+test_selector = "http::catalog_tests::"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "product.moderation.list_work_moderation_page"
+domain = "moderation"
+owner = "services/vink-app/src/http/moderation.rs"
+surface = "product"
+method = "GET"
+path = "/api/v1/moderation/works/queue/page"
+admission = "Moderator Product được bổ nhiệm toàn Vink; Origin Product khi ghi; no-store"
+fixtures = []
+test_selector = "http::catalog_tests::"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "product.moderation.open_work_moderation_case"
+domain = "moderation"
+owner = "services/vink-app/src/http/moderation.rs"
+surface = "product"
+method = "POST"
+path = "/api/v1/moderation/works/{work_id}/revisions/{revision_id}/cases"
+admission = "Moderator Product được bổ nhiệm toàn Vink; Origin Product khi ghi; no-store"
+fixtures = []
+test_selector = "http::catalog_tests::"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "product.moderation.get_work_moderation_case"
+domain = "moderation"
+owner = "services/vink-app/src/http/moderation.rs"
+surface = "product"
+method = "GET"
+path = "/api/v1/moderation/works/cases/{case_id}"
+admission = "Moderator Product được bổ nhiệm toàn Vink; Origin Product khi ghi; no-store"
+fixtures = []
+test_selector = "http::catalog_tests::"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "product.moderation.claim_work_moderation_case"
+domain = "moderation"
+owner = "services/vink-app/src/http/moderation.rs"
+surface = "product"
+method = "POST"
+path = "/api/v1/moderation/works/cases/{case_id}/claim"
+admission = "Moderator Product được bổ nhiệm toàn Vink; Origin Product khi ghi; no-store"
+fixtures = []
+test_selector = "http::catalog_tests::"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "product.moderation.release_work_moderation_case"
+domain = "moderation"
+owner = "services/vink-app/src/http/moderation.rs"
+surface = "product"
+method = "POST"
+path = "/api/v1/moderation/works/cases/{case_id}/release"
+admission = "Moderator Product được bổ nhiệm toàn Vink; Origin Product khi ghi; no-store"
+fixtures = []
+test_selector = "http::catalog_tests::"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "product.moderation.add_work_moderation_case_note"
+domain = "moderation"
+owner = "services/vink-app/src/http/moderation.rs"
+surface = "product"
+method = "POST"
+path = "/api/v1/moderation/works/cases/{case_id}/note"
+admission = "Moderator Product được bổ nhiệm toàn Vink; Origin Product khi ghi; no-store"
+fixtures = []
+test_selector = "http::catalog_tests::"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "product.moderation.escalate_work_moderation_case"
+domain = "moderation"
+owner = "services/vink-app/src/http/moderation.rs"
+surface = "product"
+method = "POST"
+path = "/api/v1/moderation/works/cases/{case_id}/escalate"
+admission = "Moderator Product được bổ nhiệm toàn Vink; Origin Product khi ghi; no-store"
+fixtures = []
+test_selector = "http::catalog_tests::"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "product.moderation.conclude_work_moderation_case"
+domain = "moderation"
+owner = "services/vink-app/src/http/moderation.rs"
+surface = "product"
+method = "POST"
+path = "/api/v1/moderation/works/cases/{case_id}/conclude"
+admission = "Moderator Product được bổ nhiệm toàn Vink; Origin Product khi ghi; no-store"
+fixtures = []
+test_selector = "http::catalog_tests::"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "product.moderation.get_moderation_queue"
+domain = "moderation"
+owner = "services/vink-app/src/http/moderation.rs"
+surface = "product"
+method = "GET"
+path = "/api/v1/moderation/comments"
+admission = "Moderator Product được bổ nhiệm toàn Vink; Origin Product khi ghi; no-store"
+fixtures = []
+test_selector = "http::catalog_tests::"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "product.moderation.decide_comment"
+domain = "moderation"
+owner = "services/vink-app/src/http/moderation.rs"
+surface = "product"
+method = "POST"
+path = "/api/v1/moderation/comments/{comment_id}/decisions"
+admission = "Moderator Product được bổ nhiệm toàn Vink; Origin Product khi ghi; no-store"
+fixtures = ["moderation.decision.request.json", "moderation.decision.response.json"]
+test_selector = "http::catalog_tests::"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "identity-rpc.identity.capabilities"
+domain = "identity"
+owner = "services/vink-identity/src/http.rs"
+surface = "identity-rpc"
+method = "GET"
+path = "/identity/v1/capabilities"
+admission = "Unix socket; UID caller được cấu hình; no-store"
+fixtures = ["error.caller_unauthenticated.json", "error.deadline_exceeded.json", "capabilities.email_code.json", "capabilities.native.json", "capabilities.not_configured.json", "capabilities.password.json"]
+test_selector = "http::tests::catalog_matches_router"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "identity-rpc.identity.verify_credential"
+domain = "identity"
+owner = "services/vink-identity/src/http.rs"
+surface = "identity-rpc"
+method = "POST"
+path = "/identity/v1/verify-credential"
+admission = "Unix socket; UID caller được cấu hình; no-store"
+fixtures = ["error.caller_unauthenticated.json", "error.deadline_exceeded.json", "verify.authenticated.json", "verify.authenticated.session.json", "verify.authenticated.staff.json", "verify.rejected.json", "verify.rejected.revoked.json", "verify.rejected.wrong_purpose.json", "verify.request.json", "verify.request.staff.json"]
+test_selector = "http::tests::catalog_matches_router"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "identity-rpc.identity.sign_in_challenges"
+domain = "identity"
+owner = "services/vink-identity/src/http.rs"
+surface = "identity-rpc"
+method = "POST"
+path = "/identity/v1/sign-in/challenges"
+admission = "Unix socket; UID caller được cấu hình; no-store"
+fixtures = ["error.caller_unauthenticated.json", "error.deadline_exceeded.json", "challenge.issued.json", "sign_in.challenge.request.json"]
+test_selector = "http::tests::catalog_matches_router"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "identity-rpc.identity.sign_in_complete"
+domain = "identity"
+owner = "services/vink-identity/src/http.rs"
+surface = "identity-rpc"
+method = "POST"
+path = "/identity/v1/sign-in/complete"
+admission = "Unix socket; UID caller được cấu hình; no-store"
+fixtures = ["error.caller_unauthenticated.json", "error.deadline_exceeded.json", "sign_in.authenticated.json", "sign_in.authenticated.staff.json", "sign_in.complete.request.json", "sign_in.complete.request.staff.json", "sign_in.rejected.json"]
+test_selector = "http::tests::catalog_matches_router"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "identity-rpc.identity.sessions_revoke"
+domain = "identity"
+owner = "services/vink-identity/src/http.rs"
+surface = "identity-rpc"
+method = "POST"
+path = "/identity/v1/sessions/revoke"
+admission = "Unix socket; UID caller được cấu hình; no-store"
+fixtures = ["error.caller_unauthenticated.json", "error.deadline_exceeded.json", "session.revoke.request.json", "session.revoke.request.staff.json", "session.revoked.json"]
+test_selector = "http::tests::catalog_matches_router"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "identity-rpc.identity.email_change_challenges"
+domain = "identity"
+owner = "services/vink-identity/src/http.rs"
+surface = "identity-rpc"
+method = "POST"
+path = "/identity/v1/email-change/challenges"
+admission = "Unix socket; UID caller được cấu hình; no-store"
+fixtures = ["error.caller_unauthenticated.json", "error.deadline_exceeded.json", "challenge.issued.json", "email_change.challenge.request.json"]
+test_selector = "http::tests::catalog_matches_router"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "identity-rpc.identity.email_change_complete"
+domain = "identity"
+owner = "services/vink-identity/src/http.rs"
+surface = "identity-rpc"
+method = "POST"
+path = "/identity/v1/email-change/complete"
+admission = "Unix socket; UID caller được cấu hình; no-store"
+fixtures = ["error.caller_unauthenticated.json", "error.deadline_exceeded.json", "email_change.changed.json", "email_change.complete.request.json", "email_change.rejected.json"]
+test_selector = "http::tests::catalog_matches_router"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "identity-rpc.identity.email_verified"
+domain = "identity"
+owner = "services/vink-identity/src/http.rs"
+surface = "identity-rpc"
+method = "POST"
+path = "/identity/v1/email/verified"
+admission = "Unix socket; UID caller được cấu hình; no-store"
+fixtures = ["error.caller_unauthenticated.json", "error.deadline_exceeded.json"]
+test_selector = "http::tests::catalog_matches_router"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "identity-rpc.identity.password_register_challenges"
+domain = "identity"
+owner = "services/vink-identity/src/http.rs"
+surface = "identity-rpc"
+method = "POST"
+path = "/identity/v1/password/register/challenges"
+admission = "Unix socket; UID caller được cấu hình; no-store"
+fixtures = ["error.caller_unauthenticated.json", "error.deadline_exceeded.json", "challenge.issued.json", "sign_in.challenge.request.json"]
+test_selector = "http::tests::catalog_matches_router"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "identity-rpc.identity.password_reset_challenges"
+domain = "identity"
+owner = "services/vink-identity/src/http.rs"
+surface = "identity-rpc"
+method = "POST"
+path = "/identity/v1/password/reset/challenges"
+admission = "Unix socket; UID caller được cấu hình; no-store"
+fixtures = ["error.caller_unauthenticated.json", "error.deadline_exceeded.json"]
+test_selector = "http::tests::catalog_matches_router"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "identity-rpc.identity.password_reset_complete"
+domain = "identity"
+owner = "services/vink-identity/src/http.rs"
+surface = "identity-rpc"
+method = "POST"
+path = "/identity/v1/password/reset/complete"
+admission = "Unix socket; UID caller được cấu hình; no-store"
+fixtures = ["error.caller_unauthenticated.json", "error.deadline_exceeded.json"]
+test_selector = "http::tests::catalog_matches_router"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "identity-rpc.identity.password_reset_status"
+domain = "identity"
+owner = "services/vink-identity/src/http.rs"
+surface = "identity-rpc"
+method = "POST"
+path = "/identity/v1/password/reset/status"
+admission = "Unix socket; UID caller được cấu hình; no-store"
+fixtures = ["error.caller_unauthenticated.json", "error.deadline_exceeded.json"]
+test_selector = "http::tests::catalog_matches_router"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "identity-rpc.identity.password_register"
+domain = "identity"
+owner = "services/vink-identity/src/http.rs"
+surface = "identity-rpc"
+method = "POST"
+path = "/identity/v1/password/register"
+admission = "Unix socket; UID caller được cấu hình; no-store"
+fixtures = ["error.caller_unauthenticated.json", "error.deadline_exceeded.json", "password.register.authenticated.json", "password.register.rejected.username_taken.json", "password.register.request.json"]
+test_selector = "http::tests::catalog_matches_router"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "identity-rpc.identity.password_sign_in"
+domain = "identity"
+owner = "services/vink-identity/src/http.rs"
+surface = "identity-rpc"
+method = "POST"
+path = "/identity/v1/password/sign-in"
+admission = "Unix socket; UID caller được cấu hình; no-store"
+fixtures = ["error.caller_unauthenticated.json", "error.deadline_exceeded.json", "password.sign_in.authenticated.json", "password.sign_in.rejected.invalid_credentials.json", "password.sign_in.request.json", "password.sign_in.request.staff.json", "password.sign_in.second_factor.staff.json"]
+test_selector = "http::tests::catalog_matches_router"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "identity-rpc.identity.account_deletion_challenges"
+domain = "identity"
+owner = "services/vink-identity/src/http.rs"
+surface = "identity-rpc"
+method = "POST"
+path = "/identity/v1/account-deletion/challenges"
+admission = "Unix socket; UID caller được cấu hình; no-store"
+fixtures = ["error.caller_unauthenticated.json", "error.deadline_exceeded.json"]
+test_selector = "http::tests::catalog_matches_router"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "identity-rpc.identity.account_deletion_confirm"
+domain = "identity"
+owner = "services/vink-identity/src/http.rs"
+surface = "identity-rpc"
+method = "POST"
+path = "/identity/v1/account-deletion/confirm"
+admission = "Unix socket; UID caller được cấu hình; no-store"
+fixtures = ["error.caller_unauthenticated.json", "error.deadline_exceeded.json"]
+test_selector = "http::tests::catalog_matches_router"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "identity-rpc.identity.account_deletion_status"
+domain = "identity"
+owner = "services/vink-identity/src/http.rs"
+surface = "identity-rpc"
+method = "POST"
+path = "/identity/v1/account-deletion/status"
+admission = "Unix socket; UID caller được cấu hình; no-store"
+fixtures = ["error.caller_unauthenticated.json", "error.deadline_exceeded.json"]
+test_selector = "http::tests::catalog_matches_router"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "identity-rpc.identity.account_deletion_pending"
+domain = "identity"
+owner = "services/vink-identity/src/http.rs"
+surface = "identity-rpc"
+method = "GET"
+path = "/identity/v1/account-deletion/pending"
+admission = "Unix socket; UID caller được cấu hình; no-store"
+fixtures = ["error.caller_unauthenticated.json", "error.deadline_exceeded.json"]
+test_selector = "http::tests::catalog_matches_router"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "identity-rpc.identity.account_deletion_finish"
+domain = "identity"
+owner = "services/vink-identity/src/http.rs"
+surface = "identity-rpc"
+method = "POST"
+path = "/identity/v1/account-deletion/finish"
+admission = "Unix socket; UID caller được cấu hình; no-store"
+fixtures = ["error.caller_unauthenticated.json", "error.deadline_exceeded.json"]
+test_selector = "http::tests::catalog_matches_router"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "identity-rpc.health.live"
+domain = "health"
+owner = "services/vink-identity/src/http.rs"
+surface = "identity-rpc"
+method = "GET"
+path = "/health/live"
+admission = "Tiến trình có thể kết nối Unix socket"
+fixtures = []
+test_selector = "http::tests::catalog_matches_router"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "identity-rpc.health.ready"
+domain = "health"
+owner = "services/vink-identity/src/http.rs"
+surface = "identity-rpc"
+method = "GET"
+path = "/health/ready"
+admission = "Tiến trình có thể kết nối Unix socket"
+fixtures = []
+test_selector = "http::tests::catalog_matches_router"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "notifications-rpc.notifications.ingest"
+domain = "notifications"
+owner = "services/vink-notifications/src/http.rs"
+surface = "notifications-rpc"
+method = "POST"
+path = "/v1/ingest"
+admission = "Unix socket; UID caller được cấu hình; no-store"
+fixtures = ["ingest.request.json", "ingest.response.json", "error.caller_unauthenticated.json", "error.invalid_request.json", "error.deadline_exceeded.json", "error.unknown_route.json", "error.dependency_unavailable.json", "error.batch_too_large.json"]
+test_selector = "http::tests::catalog_matches_router"
+disposition = "DOCUMENT"
+mount = "ingest_socket"
+
+[[operation]]
+operation_id = "notifications-rpc.notifications.count"
+domain = "notifications"
+owner = "services/vink-notifications/src/http.rs"
+surface = "notifications-rpc"
+method = "GET"
+path = "/v1/inboxes/{recipient}/count"
+admission = "Unix socket; UID caller được cấu hình; no-store"
+fixtures = ["count.response.json", "error.caller_unauthenticated.json", "error.invalid_request.json", "error.recovering.json", "error.deadline_exceeded.json", "error.unknown_route.json", "error.dependency_unavailable.json"]
+test_selector = "http::tests::catalog_matches_router"
+disposition = "DOCUMENT"
+mount = "inbox_socket"
+
+[[operation]]
+operation_id = "notifications-rpc.notifications.groups"
+domain = "notifications"
+owner = "services/vink-notifications/src/http.rs"
+surface = "notifications-rpc"
+method = "GET"
+path = "/v1/inboxes/{recipient}/groups"
+admission = "Unix socket; UID caller được cấu hình; no-store"
+fixtures = ["groups.response.json", "groups.populated.response.json", "error.caller_unauthenticated.json", "error.invalid_request.json", "error.recovering.json", "error.deadline_exceeded.json", "error.unknown_route.json", "error.dependency_unavailable.json", "error.invalid_cursor.json"]
+test_selector = "http::tests::catalog_matches_router"
+disposition = "DOCUMENT"
+mount = "inbox_socket"
+
+[[operation]]
+operation_id = "notifications-rpc.notifications.seen"
+domain = "notifications"
+owner = "services/vink-notifications/src/http.rs"
+surface = "notifications-rpc"
+method = "POST"
+path = "/v1/inboxes/{recipient}/seen"
+admission = "Unix socket; UID caller được cấu hình; no-store"
+fixtures = ["seen.request.json", "seen.response.json", "error.caller_unauthenticated.json", "error.invalid_request.json", "error.recovering.json", "error.invalid_snapshot.json", "error.deadline_exceeded.json", "error.unknown_route.json", "error.dependency_unavailable.json", "error.idempotency_key_reused.json"]
+test_selector = "http::tests::catalog_matches_router"
+disposition = "DOCUMENT"
+mount = "inbox_socket"
+
+[[operation]]
+operation_id = "notifications-rpc.notifications.read"
+domain = "notifications"
+owner = "services/vink-notifications/src/http.rs"
+surface = "notifications-rpc"
+method = "POST"
+path = "/v1/inboxes/{recipient}/read"
+admission = "Unix socket; UID caller được cấu hình; no-store"
+fixtures = ["read.request.json", "read.response.json", "error.caller_unauthenticated.json", "error.invalid_request.json", "error.recovering.json", "error.not_found.json", "error.deadline_exceeded.json", "error.unknown_route.json", "error.dependency_unavailable.json", "error.invalid_group_version.json", "error.idempotency_key_reused.json"]
+test_selector = "http::tests::catalog_matches_router"
+disposition = "DOCUMENT"
+mount = "inbox_socket"
+
+[[operation]]
+operation_id = "notifications-rpc.notifications.mark_all_read"
+domain = "notifications"
+owner = "services/vink-notifications/src/http.rs"
+surface = "notifications-rpc"
+method = "POST"
+path = "/v1/inboxes/{recipient}/mark-all-read"
+admission = "Unix socket; UID caller được cấu hình; no-store"
+fixtures = ["mark_all_read.request.json", "mark_all_read.response.json", "error.caller_unauthenticated.json", "error.invalid_request.json", "error.recovering.json", "error.invalid_snapshot.json", "error.deadline_exceeded.json", "error.unknown_route.json", "error.dependency_unavailable.json", "error.idempotency_key_reused.json"]
+test_selector = "http::tests::catalog_matches_router"
+disposition = "DOCUMENT"
+mount = "inbox_socket"
+
+[[operation]]
+operation_id = "notifications-rpc.health.live"
+domain = "health"
+owner = "services/vink-notifications/src/http.rs"
+surface = "notifications-rpc"
+method = "GET"
+path = "/health/live"
+admission = "Tiến trình có thể kết nối Unix socket"
+fixtures = []
+test_selector = "http::tests::catalog_matches_router"
+disposition = "DOCUMENT"
+
+[[operation]]
+operation_id = "notifications-rpc.health.ready"
+domain = "health"
+owner = "services/vink-notifications/src/http.rs"
+surface = "notifications-rpc"
+method = "GET"
+path = "/health/ready"
+admission = "Tiến trình có thể kết nối Unix socket"
+fixtures = []
+test_selector = "http::tests::catalog_matches_router"
+disposition = "DOCUMENT"

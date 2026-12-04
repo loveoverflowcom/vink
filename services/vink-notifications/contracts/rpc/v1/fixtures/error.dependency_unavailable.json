@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "dependency_unavailable",
+    "message": "the notification store is unavailable"
+  }
+}

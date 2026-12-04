@@ -49,7 +49,7 @@ Mọi mục dưới đây mô tả hành vi **đích**; phạm vi lõi thuần �
 | Vòng đời (lifecycle) | Đang hoạt động / tác giả đã xóa; `removed` chỉ còn ở dữ liệu có sẵn | Audience; bản công khai bị thu hồi |
 | Evaluator | Trợ lý AI: actor dịch vụ, chỉ nộp kết quả đánh giá | Admin; nguồn authority |
 | Quản trị viên (admin) | Admin tổng: quản lý quyền kiểm duyệt, kết luận phản đối, dừng/bật tự động, thu hồi bản đang công khai | Người trực có SLA; người được xóa tác phẩm hay đọc nội dung riêng tư |
-| Moderator | Người có grant duyệt tác phẩm hoặc bình luận, trong phạm vi grant | Vai trò ngầm định của tài khoản, tác giả bài |
+| Moderator | Thành viên được bổ nhiệm duyệt cả tác phẩm và bình luận trên toàn Vink | Vai trò ngầm định của tài khoản, tác giả bài |
 | Grant | Quyền duyệt `works` hoặc `comments`, cho cá nhân hoặc nhóm, toàn Vink hoặc một `WorkId`, có thể hết hạn | Cờ boolean toàn cục |
 | Ca (review case) | Một việc duyệt cho đúng một bản của tác phẩm hoặc bình luận, có phiên bản ca và tối đa một người nhận | Quyết định |
 | Hồ sơ phản đối (appeal) | Yêu cầu của chủ nội dung trên đúng một phiên bản quyết định bất lợi | Ca duyệt bản mới |
@@ -174,13 +174,10 @@ chứng có người đã nhận. Không chuỗi nào hứa thời hạn.
 - **Admin tổng** quản lý quyền kiểm duyệt (cấp/thu hồi grant, quản lý nhóm), kết luận phản đối và
   dừng/bật chế độ tự động. Admin cũng làm được mọi việc của moderator. **30/11/2026:** admin không
   xóa tác phẩm và không mở hồ sơ điều tra (PUB-08, MOD-15).
-- **Grant** gồm: grantee (một principal hoặc một nhóm do admin quản lý), capability `works` hoặc
-  `comments` (độc lập: grant bình luận không duyệt được tác phẩm và ngược lại), phạm vi toàn Vink
-  hoặc một `WorkId` (bình luận của bài W thuộc phạm vi W), hạn tùy chọn. Grant bình luận hiện hành
-  (`vink-app moderator grant`, bảng `moderator_grants`) được **kế thừa** như grant `comments` toàn Vink.
-- **Kiểm lại mỗi lần đọc hoặc xử lý:** admin còn hiệu lực hoặc có ít nhất một grant chưa thu hồi,
-  chưa hết hạn, đúng capability và phạm vi, và (với nhóm) người đó **hiện** là thành viên; tài khoản
-  không bị khóa. Căn cứ quyền (admin hoặc grant cụ thể) được ghi cùng mỗi kết luận.
+- **Bổ nhiệm Moderator V1.** ADM-01@r3, ngày 04/12/2026, thay phạm vi cấp cũ. Mỗi người được
+  bổ nhiệm duyệt cả Works và Comments trên toàn Vink. Xem [vòng đời, huy hiệu và quyền theo phiên](community-moderation-v1.md#quyền-theo-phiên-và-đối-tượng).
+- Mỗi lần đọc và mỗi quyết định kiểm standing và hiệu lực bổ nhiệm. Staff tra được actor và
+  ID căn cứ của quyết định sau khi bổ nhiệm hết hạn hoặc bị thu hồi.
 - **Tự né:** không ai duyệt nội dung do mình viết; không ai duyệt bình luận thuộc bài do mình
   viết (kể cả admin). Mã: `recused`.
 
@@ -199,7 +196,7 @@ thêm `escalated` (chờ admin) và `closed` (đóng vì tác giả chuyển ri�
 | Ghi chú nội bộ | Người nhận, admin | Ca chưa đóng | Ghi chú tách khỏi lý do gửi người viết |
 | Chuyển lên admin | Người nhận | `claimed` bởi chính họ | `escalated`; chỉ admin nhận được |
 | Admin nhận lại | Admin | Ca chưa kết luận/đóng; lý do bắt buộc | `claimed` bởi admin |
-| Kiểm lại quyền | Hệ thống | Người nhận mất quyền thực tế | `queued` (`authority_lost`); nếu còn grant hợp lệ khác thì giữ ca và đổi căn cứ |
+| Kiểm lại quyền | Hệ thống | Người nhận mất quyền thực tế | `queued` (`authority_lost`); tăng phiên bản để người đủ quyền nhận lại |
 | Kết luận | Người nhận | `claimed` bởi chính họ, quyền còn hiệu lực, `expected` ca + phiên bản quyết định khớp | `concluded`; quyết định mới áp qua owner (publication hoặc discussion) |
 
 Mọi lệnh đổi trạng thái tăng phiên bản ca; lệnh mang phiên bản cũ nhận `stale_case`, nên hai
@@ -207,8 +204,8 @@ moderator tranh ca hay kết luận đồng thời thì chỉ một được áp
 
 ### 5.3. Can thiệp (MOD-13)
 
-- Moderator `works` duyệt, từ chối hoặc ghi đè quyết định AI của một bản đã gửi duyệt. Moderator
-  `works` và admin **thu hồi xuất bản** bản đang đăng; ca can thiệp phải trên đúng bản đang công khai. Quyết định của người (`moderator` hoặc `admin`) trên
+- Moderator V1 duyệt, từ chối hoặc ghi đè quyết định AI của một bản đã gửi duyệt. Moderator V1
+  và admin **thu hồi xuất bản** bản đang đăng; ca can thiệp phải trên đúng bản đang công khai. Quyết định của người (`moderator` hoặc `admin`) trên
   một bản thắng mọi kết quả AI tới sau hoặc retry cho cùng bản.
 - **30/11/2026:** không ai ngoài tác giả xóa tác phẩm (PUB-08). Thay luật cũ “chỉ admin gỡ cả bài”;
   case C ở §6 chỉ còn ở dữ liệu có sẵn.
@@ -346,7 +343,7 @@ Bốn trường hợp phải tách (PUB-05, đã chốt; B đổi ngày 11/11/20
 | 10 | Bài đang công khai chuyển riêng tư rồi mở link cũ | Trang ẩn + bình luận đã duyệt; gửi mới bị chặn; công khai lại thì bài trở lại | scenario B |
 | 11 | Ẩn rồi xóa | Bình luận vẫn đọc qua URL cũ | scenario B |
 | 12 | Bản AI duyệt ở policy cũ, bản người duyệt ở policy cũ, rồi công khai lại | AI duyệt lại đúng snapshot / về hàng chờ người; không công khai trước kết luận | `publication` `policy_rereview` |
-| 13 | Thu hồi grant hoặc rời nhóm khi đang xử lý | Kết luận bị từ chối; ca về hàng chờ (trừ khi còn grant khác) | `governance` `grants_and_claims` |
+| 13 | Thu hồi bổ nhiệm khi đang xử lý | Kết luận bị từ chối; ca về hàng chờ | `governance` `grants_and_claims` |
 | 14 | Hai moderator tranh ca | Người sau `stale_case` | `governance` `grants_and_claims` |
 | 15 | AI đến muộn sau người duyệt, sau dừng tự động, sau chuyển riêng tư | `overridden` / `automation_paused` / `withdrawn` | `governance` `automation_and_late_results`, `publication` |
 | 16 | Phản đối trùng, phản đối bản cũ, phản đối quyết định của moderator | Một hồ sơ; `stale_decision`; admin kết luận cuối | `governance` `appeals` |

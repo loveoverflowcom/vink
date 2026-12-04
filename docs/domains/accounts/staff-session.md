@@ -9,7 +9,7 @@ Kích hoạt production (Cloudflare Access, host thật) vẫn đóng theo mục
 | Quyết định hiện hành | Trạng thái |
 | --- | --- |
 | D-05@r1 — Identity là authority, phiên opaque | `PROVISIONAL` ([ADR](authentication-authority.md)) |
-| ADM-01@r1 — ghế admin do operator cấp | `PRODUCT_CONFIRMED` ([kiểm duyệt](../moderation/implementation.md)) |
+| ADM-01@r3 — bổ nhiệm Moderator độc lập với ghế Admin | `PRODUCT_CONFIRMED` ([kiểm duyệt](../moderation/implementation.md)) |
 | #747 Q01–Q05, Q13 | `PRODUCT_CONFIRMED` — Vink Admin riêng, Moderator trên Product với preset Works + Comments qua grants/groups |
 | #747 Q14 | `PRODUCT_CONFIRMED` — Cloudflare Access, Staff TTL ngắn hơn, MFA và xác thực lại thao tác nhạy cảm |
 | [VDR-STAFF-SECURITY@r1](../../decisions/proposals/account/VDR-STAFF-SECURITY.r1.toml) — tham số Q14: mật khẩu + mã email, 8 giờ, cửa sổ 5 phút, danh sách thao tác nhạy cảm, Access chỉ chuẩn bị | `PENDING` (chủ sản phẩm chọn ngày 02/12/2026, chưa ký đúng revision/SHA-256) |
@@ -114,7 +114,7 @@ Thứ tự ở mỗi request Staff: carrier → Identity `verify(staff)` → bin
 | Staff | staff | Moderator chỉ có grant Works/Comments | — | — | `ineligible` / `403` |
 | Staff | staff | đình chỉ, đã xóa, chưa bound, mất ghế | — | — | `ineligible` / `403` |
 | Staff | product (cookie hoặc Bearer) | bất kỳ | — | — | `anonymous` / `422` |
-| Product | product | Moderator, kể cả người đồng thời giữ ghế Admin | Works/Comments theo preset hoặc grant sẵn có | đúng phạm vi và target | capability hiện hành, không kế thừa ghế Staff |
+| Product | product | Moderator, kể cả người đồng thời giữ ghế Admin | Works và Comments theo bổ nhiệm toàn Vink | đúng phạm vi và target | capability hiện hành, không kế thừa ghế Staff |
 
 Q02/Q05 chọn Product Session hiện có cho Moderator; cửa Staff dành cho Admin. Ma trận đầy đủ ở
 [đặc tả V1](../moderation/community-moderation-v1.md#quyền-theo-phiên-và-đối-tượng).

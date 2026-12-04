@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "batch_too_large",
+    "message": "too many events in one call"
+  }
+}

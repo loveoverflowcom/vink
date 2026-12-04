@@ -34,6 +34,7 @@ use super::{Actor, ApiError, AppState, client_network, cookie, cookie_values, si
 use crate::application::Vink;
 use crate::application::account::AccountError;
 use crate::application::ports::{RateLimitStore, StoreError};
+use crate::application::profile::ModeratorCapabilities;
 use crate::domain::abuse::{
     Admission, Network, PASSWORD_LOGIN, PASSWORD_REGISTER, REGISTER_CHALLENGE, RateLimit,
     SIGN_IN_CHALLENGE, SIGN_IN_COMPLETE,
@@ -67,7 +68,6 @@ pub fn routes() -> Router<AppState> {
         .route("/auth/register", post(register))
         .route("/auth/password/register", post(register))
         .route("/auth/login", post(login))
-        .route("/auth/password/login", post(login))
         .route("/auth/email", get(verified_email))
         .route(
             "/auth/password/register/challenges",
@@ -171,6 +171,8 @@ pub enum SessionStateKind {
 
 #[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct CurrentAccount {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub moderation: Option<ModeratorCapabilities>,
     principal_id: String,
     display_name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -508,7 +510,7 @@ async fn require_registration_guest(
     Ok(())
 }
 
-/// `POST /auth/login` (and `/auth/password/login`): native username/password sign-in.
+/// `POST /auth/login`: native username/password sign-in.
 async fn login(
     State(state): State<AppState>,
     request: axum::extract::Request,
@@ -710,7 +712,7 @@ async fn account(
     parts: &Parts,
     principal: PrincipalId,
 ) -> Result<CurrentAccount, ApiError> {
-    let (display_name, avatar) = state
+    let identity = state
         .vink
         .store()
         .account_identity(principal)
@@ -722,9 +724,10 @@ async fn account(
         ))
     });
     Ok(CurrentAccount {
+        moderation: identity.moderation,
         principal_id: principal.to_string(),
-        display_name,
-        avatar,
+        display_name: identity.display_name,
+        avatar: identity.avatar,
         notification_scope,
     })
 }
@@ -861,6 +864,7 @@ mod tests {
                     state: SessionStateKind::Active,
                     principal_id: Some("11111111-1111-4111-8111-111111111111".into()),
                     account: Some(CurrentAccount {
+                        moderation: None,
                         avatar: None,
                         notification_scope: None,
                         principal_id: "11111111-1111-4111-8111-111111111111".into(),
@@ -876,6 +880,10 @@ mod tests {
                     state: SessionStateKind::Active,
                     principal_id: Some("11111111-1111-4111-8111-111111111111".into()),
                     account: Some(CurrentAccount {
+                        moderation: Some(ModeratorCapabilities {
+                            works: true,
+                            comments: true,
+                        }),
                         avatar: None,
                         notification_scope: Some("Sk0yXVvhXl4tW0kQ2c8n1g".into()),
                         principal_id: "11111111-1111-4111-8111-111111111111".into(),
@@ -887,6 +895,7 @@ mod tests {
             (
                 "auth.session.account.json",
                 serde_json::to_value(CurrentAccount {
+                    moderation: None,
                     avatar: None,
                     notification_scope: None,
                     principal_id: "11111111-1111-4111-8111-111111111111".into(),

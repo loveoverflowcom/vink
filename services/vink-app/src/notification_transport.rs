@@ -252,12 +252,23 @@ mod tests {
 
     #[test]
     fn the_contract_answer_maps_to_receipts_and_anything_else_fails_the_call() {
-        let body = br#"{"results":[{"event_id":"019a9b10-0001-7000-8000-000000000101","status":"applied"},{"event_id":"019a9b10-0002-7000-8000-000000000102","status":"already_applied"}]}"#;
+        let body = include_bytes!(
+            "../../vink-notifications/contracts/rpc/v1/fixtures/ingest.response.json"
+        );
         let answered = receipts(StatusCode::OK, body).unwrap();
-        assert_eq!(answered.len(), 2);
-        assert_eq!(answered[1].status, IngestStatus::AlreadyApplied);
+        assert_eq!(answered.len(), 1);
+        assert_eq!(answered[0].status, IngestStatus::Applied);
         assert_eq!(
-            receipts(StatusCode::UNAUTHORIZED, br#"{"error":{}}"#),
+            answered[0].event_id.to_string(),
+            "019a9b10-0001-7000-8000-000000000101"
+        );
+        assert_eq!(
+            receipts(
+                StatusCode::UNAUTHORIZED,
+                include_bytes!(
+                    "../../vink-notifications/contracts/rpc/v1/fixtures/error.caller_unauthenticated.json"
+                )
+            ),
             Err(SinkFailure::Unavailable)
         );
         let unknown = br#"{"results":[{"event_id":"019a9b10-0001-7000-8000-000000000101","status":"maybe"}]}"#;
@@ -284,12 +295,20 @@ mod tests {
         let listener = tokio::net::UnixListener::bind(&path).unwrap();
         let seen: Arc<Mutex<Vec<String>>> = Arc::default();
         let recorded = seen.clone();
+        let fixture: serde_json::Value = serde_json::from_str(include_str!(
+            "../../vink-notifications/contracts/rpc/v1/fixtures/ingest.request.json"
+        ))
+        .unwrap();
+        let expected = fixture.clone();
         let router = axum::Router::new().route(
             "/v1/ingest",
             axum::routing::post(move |body: Bytes| {
                 let recorded = recorded.clone();
+                let expected = expected.clone();
                 async move {
                     let request: serde_json::Value = serde_json::from_slice(&body).unwrap();
+                    assert_eq!(request, expected);
+
                     let mut results = Vec::new();
                     for event in request["events"].as_array().unwrap() {
                         recorded
@@ -306,10 +325,15 @@ mod tests {
         );
         let server = tokio::spawn(async move { axum::serve(listener, router).await });
         let owner = std::fs::metadata(&path).unwrap().uid();
-        let wire = r#"{"event_id":"019a9b10-0001-7000-8000-000000000101","payload_digest":"ab","x":"Thấm"}"#;
+        let wire = fixture["events"][0]["envelope"].as_str().unwrap();
+        let envelope: serde_json::Value = serde_json::from_str(wire).unwrap();
         let outgoing = [Outgoing {
-            event_id: Uuid::parse_str("019a9b10-0001-7000-8000-000000000101").unwrap(),
-            payload_digest: "ab".into(),
+            event_id: fixture["events"][0]["event_id"]
+                .as_str()
+                .unwrap()
+                .parse()
+                .unwrap(),
+            payload_digest: envelope["payload_digest"].as_str().unwrap().into(),
             wire: wire.into(),
         }];
         let sink = SocketSink::new(

@@ -221,6 +221,17 @@ mod tests {
     }
 
     #[test]
+    fn delete_command_and_replay_use_the_author_wire_contract() {
+        let request: SetPrivateRequest = round_trip("publication.delete.request.json");
+        assert_eq!(request.expected_generation, 2);
+        let first: SetPrivateReceipt = round_trip("publication.delete.response.json");
+        let replay: SetPrivateReceipt = round_trip("publication.delete.response.replayed.json");
+        assert_eq!(first.outcome, "deleted");
+        assert_eq!(first.generation, replay.generation);
+        assert!(!first.replayed && replay.replayed);
+    }
+
+    #[test]
     fn a_value_this_build_does_not_know_is_unknown_not_a_known_state() {
         let mut state = fixture("publication.state.public_r1_pending_r2.json");
         state["audience"] = "unlisted".into();

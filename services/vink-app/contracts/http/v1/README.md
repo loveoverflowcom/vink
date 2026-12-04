@@ -2,11 +2,33 @@
 
 App sở hữu wire types và [fixture HTTP](fixtures/). Web và Vink Admin giữ decoder riêng. Khi thay đổi hợp đồng, đối chiếu dữ liệu provider tuần tự hóa với fixture và chạy các test consumer liên quan.
 
-[Danh mục API pilot](../../../../../docs/api/README.md) bao gồm các thao tác xác thực và xuất bản. [Hợp đồng hồ sơ](social-graph.md) ghi các route `GET/PUT /api/v1/me/profile` để đọc, sửa hồ sơ của chính mình, quản lý địa chỉ tác giả và theo dõi.
+[Danh mục API](../../../../../docs/api/README.md) tra theo method, đường dẫn, owner và fixture. [Social Graph](social-graph.md) sở hữu chi tiết về địa chỉ tác giả, theo dõi và quyền hiển thị.
 
 Web Reader dùng các route [thảo luận](#discussion-d2t-02b) và [biểu cảm văn học](#literary-endorsement-lve-73). [Các route kiểm duyệt bình luận](#comment-moderation-d2t-02c) kiểm quyền theo bề mặt. Bàn viết dùng danh mục và gợi ý nhãn. Khám phá đọc `GET /api/v1/tags/slugs/{slug}` để phân giải liên kết theo nhãn. [Hợp đồng nhãn](#work-tags-tag-pr-03)
 
 [Notifications v1](notifications.md) mô tả envelope liên dịch vụ và các route Gateway đã triển khai cho badge, hộp thư, Seen/Read, chi tiết quyết định riêng và danh sách Thấm có phân trang.
+
+## Hồ sơ, ảnh đại diện và tìm tác giả
+
+Các route của chủ tài khoản nhận credential Product (cookie phiên hoặc Bearer) và trả `no-store`. Lệnh ghi yêu cầu Origin Product và `principal_id` khớp với phiên hiện hành; `expected_version` bảo vệ hồ sơ khi có thay đổi đồng thời.
+
+| Thao tác | Hợp đồng |
+| --- | --- |
+| `GET /api/v1/me/profile` | Hồ sơ riêng gồm bút danh, bio, handle, version, chính sách hiển thị và trạng thái chọn avatar. [Hồ sơ](fixtures/author.profile.own.json) |
+| `PUT /api/v1/me/profile` | Trả hồ sơ sau khi lưu. `bio: null` xóa bio, thiếu trường bio bị từ chối. Chỉ gửi `following_visibility` để xác nhận thay đổi mức hiển thị của cặp danh sách và số người đang theo dõi. Version cũ trả `409 version_conflict`. [Lệnh lưu](fixtures/profile.save.request.json) |
+| `GET /api/v1/me/profile/avatar/catalogue` | Danh sách preset có thể chọn, gồm nhãn và URL bất biến theo hash. [Danh sách](fixtures/profile.avatar.catalogue.json) |
+| `PUT /api/v1/me/profile/avatar` | `avatar_id: null` gỡ ảnh. Gửi cùng `command_id` và payload để lấy lại biên nhận. Dùng lại ID với payload khác trả `422 idempotency_key_reused`. [Lệnh](fixtures/profile.avatar.request.json), [biên nhận](fixtures/profile.avatar.receipt.json) |
+| `GET /api/v1/me/profile/avatar/receipts/{command_id}` | Tra biên nhận theo chủ phiên; `accepted_version` thuộc lệnh, `profile` là hồ sơ hiện hành. [Biên nhận](fixtures/profile.avatar.receipt.json) |
+| `GET /api/v1/authors/{name}` | Giải địa chỉ hiện hành hoặc alias, phân trang bài đang công khai bằng cursor. Chỉ xét validator sau khi kiểm khả năng đọc hiện hành. [Hồ sơ](fixtures/author.profile.current.json), [trang bài](fixtures/author.profile.works.json) |
+| `GET /api/v1/authors` | Đọc công khai, `no-store`. Nhận `q`, `limit` và cursor cùng bộ lọc; `@handle` tra địa chỉ đầy đủ, tên/bí danh tìm theo bút danh hoặc tiền tố handle hợp lệ. Trả `authors`, có `next_cursor` khi còn trang. [Trang tác giả](fixtures/authors.search.json) |
+
+## Following Feed
+
+`GET /api/v1/me/following-feed` luôn mount. Khi `VINK_FOLLOWING_FEED=disabled` route trả `404 not_found`. Khi bật, route yêu cầu phiên Product và trả `private, no-store`. Thứ tự cố định, có thể gửi `around` cho trang đầu (hoặc để trống), `cursor` cho trang tiếp theo, hoặc `seen` để đối chiếu các mã tác phẩm đã thấy. Tham số lạ, trùng hay kết hợp sai trả `422 validation_failed`. Cursor gắn với phiên và trạng thái theo dõi, trả `restart` nếu cần đọc lại từ đầu. Header `X-Vink-Feed-Return-Scope` gắn gợi ý quay lại Reader với phiên đang dùng. [Trang](fixtures/following-feed.page.json), [đối chiếu](fixtures/following-feed.checked.json), [đọc lại](fixtures/following-feed.restart.json)
+
+## Xóa tác phẩm
+
+`POST /api/v1/works/{work_id}/delete` yêu cầu chủ tác phẩm, Origin Product, `command_key` và `expected_generation`. Thành công chuyển tác phẩm sang trạng thái đã gỡ, dừng quyền đọc công khai và trả biên nhận `deleted` với generation mới, `no-store`. Replay cùng lệnh trả biên nhận với `replayed: true`; dùng lại key với lệnh khác trả `422`; generation cũ trả `409`. [Lệnh](fixtures/publication.delete.request.json), [biên nhận](fixtures/publication.delete.response.json), [replay](fixtures/publication.delete.response.replayed.json)
 
 ## Ấn · API đọc
 
@@ -83,7 +105,7 @@ và hàng chờ metadata Moderation của App.
 | `POST /api/v1/drafts` | `201` a new empty draft at version 1 (`{"format":"default"\|"markdown"}` optional; omitted/empty = `default`) | `401`, `403`, `422`, `503` | [draft.get.json](fixtures/draft.get.json) (same shape) |
 | `GET /api/v1/drafts/{work_id}` | `200` the actor's draft | `401`, `404`, `503` | [draft.get.json](fixtures/draft.get.json) |
 | `PUT /api/v1/drafts/{work_id}` | `200` new version | `401`, `403`, `404`, `409`, `422`, `503` | [request](fixtures/draft.save.request.json), [response](fixtures/draft.save.response.json) |
-| `GET /api/v1/works/{work_id}/publication/state` (`/publication/me`) | `200` the author's own state, `no-store`: `audience`, `lifecycle`, `generation`, `intent`, `pointer`, `revisions` (oldest first, each with `moderation`, `decision_version`, `decision_reason`, `can_appeal`), `open_ticket` | `401`, `403`, `404`, `503` | [public r1 + pending r2](fixtures/publication.state.public_r1_pending_r2.json), [rejected](fixtures/publication.state.public_rejected.json), [private](fixtures/publication.state.private.json) |
+| `GET /api/v1/works/{work_id}/publication/state` | `200` the author's own state, `no-store`: `audience`, `lifecycle`, `generation`, `intent`, `pointer`, `revisions` (oldest first, each with `moderation`, `decision_version`, `decision_reason`, `can_appeal`), `open_ticket` | `401`, `403`, `404`, `503` | [public r1 + pending r2](fixtures/publication.state.public_r1_pending_r2.json), [rejected](fixtures/publication.state.public_rejected.json), [private](fixtures/publication.state.private.json) |
 | `GET /api/v1/works/{work_id}/publication/review` | `200` owner-only `{state, decisions, appeals}` from one snapshot, `no-store`. `state` has the shape of `/publication/state` and `appeals` has the shape of `/works/{work_id}/appeals`. Concluded `decisions` are sorted by revision ID then descending decision version and carry `revision_id`, `decision_version`, `outcome` (`approved` or `rejected`), `is_current`, `action_required`, `can_appeal`, author-visible `reason` (nullable), and `decided_at` (RFC 3339) | `401`, `404`, `503` | [review](fixtures/publication.review.json) |
 | `POST /api/v1/works/{work_id}/snapshots` | `201` (`200` on replay) a revision frozen at exactly `expected_draft_version` + `expected_metadata_version`; a replay with the same `command_key` and versions returns the first revision even after the draft moved on | `401`, `403`, `404`, `409` `version_conflict` (`field`: `expected_draft_version` or `expected_metadata_version`, with `current_version`), `422` (`idempotency_key_reused`, or `submission_validation_failed` for an untitled draft), `503` | [request](fixtures/snapshot.capture.request.json), [response](fixtures/snapshot.capture.response.json), [draft moved](fixtures/error.snapshot_draft_conflict.json), [tags moved](fixtures/error.snapshot_metadata_conflict.json) |
 | `POST /api/v1/works/{work_id}/publication/request-public` | `200` `submitted`/`waiting`/`published`/`reaffirmed` with the new `generation`; a replay (`replayed: true`) may omit `ticket_id`: read the state | `401`, `403`, `404` (`unknown_revision`), `409` (`version_conflict` with `field: expected_generation`, `revision_rejected`, `work_unavailable`), `422`, `503` | [request](fixtures/publication.request_public.request.json), [response](fixtures/publication.request_public.response.json), [replayed](fixtures/publication.request_public.response.replayed.json), [stale](fixtures/error.generation_conflict.json), [rejected](fixtures/error.revision_rejected.json), [unknown](fixtures/error.unknown_revision.json), [inactive](fixtures/error.work_unavailable.json), [key reused](fixtures/error.publication_key_reused.json) |
@@ -358,27 +380,25 @@ cache may keep a body (or a `404`/`503`) past a removal, revocation or recovery.
 
 ## Work moderation (#159)
 
-The paths for work review below are mounted under Product (`/api/v1`) for existing Works
-grants, and under Staff (`/api/v1/staff`) for active admin seats. Takeover, directory management
+The paths for work review below are mounted under Product (`/api/v1`) for explicit V1 Moderator appointments, and under Staff (`/api/v1/staff`) for active admin seats. Takeover, directory management
 and automation are Staff-only. The [route inventory](../../../../../docs/domains/moderation/staff-router.md)
 covers both entrances, callers and rollback.
 
-Authority is server data: admin seats (`vink-app admin add|remove|list`, audited), admin-issued
-grants (`works`/`comments`, a principal or a group, all of Vink or one work, optional expiry) and
-groups. Every command runs in one transaction behind the standing fence and is audited; every
+The operator appoints a principal across Works and Comments for a fixed or unlimited term.
+Historical groups and single-domain grants remain available for Staff audit. Every command runs in one transaction behind the standing fence and is audited; every
 response is `no-store`. A reviewer never reads or takes a case on their own work (`403` code
 `recused`). Details and lock order: [moderation runtime](../../../../../docs/domains/moderation/implementation.md).
 
 | Method and path | Who | Success | Errors |
 | --- | --- | --- | --- |
-| `GET /api/v1/moderation/works/queue` | Product Works grant or Staff admin | `200` open cases the caller may review | `401`, `403` |
+| `GET /api/v1/moderation/works/queue` | Product Moderator or Staff admin | `200` open cases the caller may review | `401`, `403` |
 | `GET /api/v1/moderation/works/cases/{case_id}` | same | `200` case, notes and the exact submitted snapshot (`content_digest`, `title`, `document`) plus caller-scoped `viewer_is_admin` | `401`, `403` (`recused`, `not_authorized`), `404` |
 | `POST /api/v1/moderation/works/{work_id}/revisions/{revision_id}/cases` | authority on the work | `201` `{case_id, version: 1}` intervention case at the current decision version (MOD-13) | `401`, `403`, `404`, `409` `case_already_open` |
 | `POST …/cases/{case_id}/claim` · `release` · `escalate` `{expected_version}` | claimant rules of `ReviewCase` | `200` `{status, version}` | `401`, `403` (`not_claimant`, `escalated_to_admin`, authority codes), `404`, `409` (`case_version_stale`, `already_claimed`, `case_closed`) |
 | `POST …/cases/{case_id}/note` `{expected_version, note}` | claimant or admin | `200`; the note is stored only with the version change | same |
 | `POST /api/v1/staff/moderation/works/cases/{case_id}/takeover` `{expected_version, reason}` | admin | `200` | same, `422` |
 | `POST …/cases/{case_id}/conclude` `{expected_version, verdict: approved\|rejected, reason}` | claimant | `200` `{status, verdict}`; decision, history, pointer and jobs in one commit | same, `409` `stale_decision`; a claimant who lost every basis gets `403` and the case returns to the queue |
-| `GET /api/v1/staff/moderation/grants` · `POST` `{grantee_kind, grantee_id, capability, scope_kind, scope_work_id?, expires_at?}` | admin | `200` list · `201` `{grant_id}` | `401`, `403`, `409`, `422` |
+| `GET /api/v1/staff/moderation/grants` · `POST` `{grantee_kind, grantee_id, capability, scope_kind, scope_work_id?, expires_at?}` | admin | `200` list · single-domain creation returns `422` | `401`, `403`, `409`, `422` |
 | `POST /api/v1/staff/moderation/grants/{grant_id}/revoke` | admin | `204`; claims resting on it are revalidated in the same commit | `401`, `403`, `404`, `409` |
 | `POST /api/v1/staff/moderation/groups` `{name}` · `POST …/groups/{group_id}/members` `{principal_id}` · `DELETE …/members/{principal_id}` | admin | `201` `{group_id}` · `204` · `204` (removed member's claims revalidated) | `401`, `403`, `404`, `409`, `422` |
 | `GET /api/v1/staff/moderation/automation` · `POST …/automation/mode` `{expected_version, mode: enabled\|paused, reason}` | admin | `200` `{mode, version}`; a pause reroutes open jobs to people in the same commit | `401`, `403`, `409` `automation_version_stale`, `422` |
@@ -414,17 +434,13 @@ response is `no-store`. A reviewer never reads or takes a case on their own work
 
 ## Comment moderation (D2T-02c)
 
-Authority comes from active comment moderation governance in Vink's database: an active admin seat
-(`vink-app admin`), an active individual or group grant with capability `"comments"` in `global`
-or matching `work` scope (`/api/v1/staff/moderation/grants`, `/api/v1/staff/moderation/groups`), or an
-inherited legacy operator grant (`vink-app moderator grant|revoke|list`). Owning a work never
-implies moderation authority. Each queue read checks live capability/membership/expiry/standing in
-its snapshot. Each decision resolves against locked authority rows and checks standing and expiry
-after waiting on the comment and principal locks. A moderator **recuses** from comments they wrote
-and from comments on works they own (`403 moderator_recused` on an otherwise authorized target).
-`403 not_moderator` covers missing `comments` authority and, for a work-scoped moderator, both
-out-of-scope and missing comment IDs. Global reviewers receive `404` for a missing ID. Both routes
-send `Cache-Control: no-store`. Product uses only current grants. Staff has the same two
+Product requires a live V1 appointment. Staff requires an active admin seat.
+Work ownership conveys no moderation authority. Each queue read checks the appointment, expiry and
+standing in its snapshot. Each decision resolves against locked authority rows and checks standing
+and expiry after waiting on the comment and principal locks. A moderator recuses from comments
+they wrote and comments on works they own (`403 moderator_recused`). Missing Product authority
+returns `403 not_moderator`. An authorized reviewer receives `404` for a missing comment ID.
+Both routes send `Cache-Control: no-store`. Staff has the same two
 operations at `/api/v1/staff/moderation/comments…` and uses the live seat.
 
 | Method and path | Success | Errors | Fixture |
@@ -616,12 +632,18 @@ the session credential: they travel only in `__Host-` cookies (`Path=/; Secure; 
 | `POST /api/v1/auth/sign-in/complete` `{code}` + challenge cookie | `200 {state}` (`needs_principal` or `active` + `principal_id`) + `Set-Cookie: __Host-vink_session=…; SameSite=Lax`, challenge cookie cleared | `403`, `422 validation_failed` (`field: code`), `422 code_rejected`, `409 challenge_closed`, `403 account_disabled`, `403 principal_suspended`, `429 rate_limited` + `Retry-After`, `501`, `503` | [request](fixtures/auth.complete.request.json), [needs principal](fixtures/auth.session.needs_principal.json), [active](fixtures/auth.session.active.json) |
 | `POST /api/v1/auth/password/register/challenges` with `{email}` | `202 {expires_at}` and private `__Host-vink_register` proof cookie | `403`, `409 already_signed_in`, `422`, `429`, `501`, `503` | [response](fixtures/auth.challenge.response.json) |
 | `POST /api/v1/auth/register` or `/api/v1/auth/password/register` `{email, code, username, password}` | `200 {state: "needs_principal"}` + session cookie | `403`, `422 validation_failed`, `409 username_taken` or `already_signed_in`, `429 rate_limited`, `501`, `503` | [request](fixtures/auth.register.request.json), [response](fixtures/auth.session.needs_principal.json), [already signed in](fixtures/error.already_signed_in.json) |
-| `POST /api/v1/auth/login` or `/api/v1/auth/password/login` `{username, password}` | `200 {state}` (`needs_principal` or `active` + `principal_id`) + `Set-Cookie: __Host-vink_session=…; SameSite=Lax` | `401 invalid_credentials`, `403`, `422 validation_failed`, `429 rate_limited`, `501`, `503` | [request](fixtures/auth.login.request.json), [needs principal](fixtures/auth.session.needs_principal.json), [active](fixtures/auth.session.active.json) |
+| `POST /api/v1/auth/login` `{username, password}` | `200 {state}` (`needs_principal` or `active` + `principal_id`) + `Set-Cookie: __Host-vink_session=…; SameSite=Lax` | `401 invalid_credentials`, `403`, `422 validation_failed`, `429 rate_limited`, `501`, `503` | [request](fixtures/auth.login.request.json), [needs principal](fixtures/auth.session.needs_principal.json), [active](fixtures/auth.session.active.json) |
 | `GET /api/v1/auth/email` | `200 {principal_id, session_id, verified_email}` | `401`, `403`, `501`, `503` | Private, verified address of the active browser session. |
 | `GET /api/v1/auth/session` | `200 {state, principal_id?, account?}`: `anonymous`, `needs_principal`, `suspended` or `active`. For `active`, `account` is the `/auth/session/account` body from the same resolution (#492), so a page needs one read; it is absent when the account could not be read, and the client then reads `/auth/session/account` | `503` | [active with account](fixtures/auth.session.active_account.json), [with notification scope](fixtures/auth.session.active_account_notifications.json), other shapes as above |
-| `GET /api/v1/auth/session/account` | `200 {principal_id, display_name, notification_scope?}` for the current active Vink principal, `Cache-Control: no-store`. [Notifications scope](notifications.md#21-hai-ranh-giới-xác-thực--bộ-nhớ-đệm-tách-biệt) | `401` without an active principal, `503` if the account cannot be read | [account](fixtures/auth.session.account.json) |
+| `GET /api/v1/auth/session/account` | `200 {principal_id, display_name, avatar?, notification_scope?, moderation?}` for the current active Vink principal, `Cache-Control: no-store`. [Notifications scope](notifications.md#21-hai-ranh-giới-xác-thực--bộ-nhớ-đệm-tách-biệt) | `401` without an active principal, `503` if the account cannot be read | [account](fixtures/auth.session.account.json) |
 | `POST /api/v1/auth/principal` `{pen_name}` | `201 {principal_id, created: true}`; `200 … created: false` when already bound (pen name unchanged) | `401`, `403`, `403 principal_suspended`, `422` (`field: pen_name`), `503` | [request](fixtures/auth.principal.request.json), [response](fixtures/auth.principal.response.json) |
 | `DELETE /api/v1/auth/session` | `204`, session cookie cleared | `403`, `503` (cookie kept, retry) | — |
+
+Projection Product (#795, ADM-01@r3). Một lượt GET session trả
+`account.moderation: {"works":true,"comments":true}` cho Moderator được bổ nhiệm còn hiệu lực.
+Các tài khoản khác không có trường này. Hồ sơ hiện tại có `is_moderator`; nhận xét và phản hồi
+trả `author.is_moderator` của người viết. Tác giả đã xóa giữ nhãn tombstone. Mỗi lần đọc xét lại
+standing, hạn và thu hồi trước khi so ETag. Danh tính người xử lý ca thuộc lịch sử nội bộ.
 
 - The code may contain spaces (`"042 917"`); it must be six digits. A wrong code keeps the
   challenge cookie (`code_rejected`); a closed challenge, a disabled account or a suspended

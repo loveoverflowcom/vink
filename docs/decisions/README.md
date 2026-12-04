@@ -263,7 +263,7 @@ Lời chốt hướng sản phẩm không gắn signoff cho revision/SHA-256 c�
 
 | ID | Current của registry | Proposal chờ ký và delta |
 | --- | --- | --- |
-| ADM-01 | r1 `PRODUCT_CONFIRMED` | [r2](proposals/moderation/ADM-01.r2.toml) thêm preset Works + Comments trên Product, giữ grants/groups và quyền cũ trong scope. |
+| ADM-01 | [r3](signoffs/moderation/ADM-01.r3.toml) `PRODUCT_CONFIRMED` ngày 04/12/2026, bổ nhiệm Works + Comments toàn Vink. | Đề xuất lịch sử [r2](proposals/moderation/ADM-01.r2.toml) thêm preset Works + Comments trên Product, giữ grants/groups và quyền cũ trong scope. |
 | ADM-03 | r1 `PRODUCT_CONFIRMED`, từng cho Admin gỡ cả bài | [r2](proposals/moderation/ADM-03.r2.toml) giữ quyền duyệt/ghi đè và hậu kiểm, bỏ gỡ cả bài theo #690, giữ việc xóa tác phẩm thuộc tác giả. Q10 không cần thêm revision. |
 | ADM-04 | r1 `PRODUCT_CONFIRMED`, Admin kết luận cuối | [r2](proposals/moderation/ADM-04.r2.toml) giữ Q1–Q5 của #732, còn `PENDING`. [r3](proposals/moderation/ADM-04.r3.toml) là head `PENDING`, kế thừa các điều kiện đó, bổ sung phân loại theo policy và tách sửa sai chủ động khỏi kết luận hồ sơ. |
 | ADM-09 | r1 `PRODUCT_CONFIRMED`, từng cho phép điều tra riêng | [r2](proposals/moderation/ADM-09.r2.toml) thu hẹp đọc theo #690/MOD-15. Metadata lịch sử #747 không mở lại quyền đọc nội dung cũ. |
@@ -272,6 +272,8 @@ Lời chốt hướng sản phẩm không gắn signoff cho revision/SHA-256 c�
 | USER-05 | r1 `PRODUCT_CONFIRMED`, AI mặc định | [r2](proposals/moderation/USER-05.r2.toml) thêm ba chế độ Works, ưu tiên Hybrid sau qualification. Giữ xử lý lỗi và không đặt SLA. |
 | VDR-COMMUNITY-MODERATION | Chưa có current | [r1](proposals/moderation/VDR-COMMUNITY-MODERATION.r1.toml) ghi bề mặt, phiên, chế độ, provenance, báo cáo, ghế cuối và điều kiện đo của V1. |
 | VDR-STAFF-SECURITY | Chưa có current | [r1](proposals/account/VDR-STAFF-SECURITY.r1.toml) ghi tham số Q14 chủ sản phẩm chọn khi triển khai Vink Admin: mật khẩu + mã email, phiên Staff 8 giờ, xác thực lại 5 phút cho thao tác nhạy cảm, Cloudflare Access chỉ chuẩn bị. |
+
+ADM-01@r3 có digest `42846cb2d0965908b88625baa7d097c12a18529b0e2da915029b86bced8b5ff7`. Lời chốt ngày 04/12/2026 chỉ áp dụng cho mô hình Moderator V1.
 
 Lấy SHA-256 của proposal bằng `cargo xtask decision query ID@rN`.
 
