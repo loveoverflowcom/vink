@@ -262,7 +262,7 @@ async fn admit_network(
     }
 }
 
-async fn json<T: serde::de::DeserializeOwned>(
+pub(super) async fn json<T: serde::de::DeserializeOwned>(
     parts: Parts,
     body: axum::body::Body,
 ) -> Result<T, ApiError> {

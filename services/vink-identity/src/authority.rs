@@ -200,6 +200,28 @@ impl Authority {
             .await?)
     }
 
+    pub(crate) async fn staff_member_by_email(
+        &self,
+        credential: &Credential,
+        address: &str,
+    ) -> Result<Result<Option<Subject>, ()>, AuthorityError> {
+        let store = self.native(Method::Sessions)?;
+        if store
+            .verify_for(credential.expose(), SessionPurpose::Staff)
+            .await?
+            .is_err()
+        {
+            return Ok(Err(()));
+        }
+        let Some(email) = EmailAddress::parse(address) else {
+            return Ok(Ok(None));
+        };
+        Ok(Ok(store
+            .account_for_verified_email(&email)
+            .await?
+            .map(subject)))
+    }
+
     pub(crate) async fn verified_email(
         &self,
         credential: &str,

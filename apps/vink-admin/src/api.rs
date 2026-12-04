@@ -14,6 +14,45 @@ pub const SESSION: &str = "/api/v1/staff/auth/session";
 pub const LOGIN: &str = "/api/v1/staff/auth/login";
 pub const SECOND_FACTOR: &str = "/api/v1/staff/auth/sign-in/complete";
 pub const AUTOMATION: &str = "/api/v1/staff/moderation/automation";
+pub const MEMBERS: &str = "/api/v1/staff/members";
+pub const GROUPS: &str = "/api/v1/staff/moderation/groups";
+pub const ADMIN_SEATS: &str = "/api/v1/staff/admin-seats";
+
+#[derive(serde::Deserialize)]
+pub struct MemberPage {
+    pub items: Vec<Member>,
+    pub next_cursor: Option<String>,
+}
+#[derive(serde::Deserialize)]
+pub struct Member {
+    pub principal_id: String,
+    pub display_name: String,
+    pub handle: Option<String>,
+    pub standing: String,
+    pub admin_seat: bool,
+    pub is_moderator: bool,
+    pub appointment_id: Option<String>,
+    pub appointment_expires_at: Option<String>,
+    pub grant_ids: Vec<String>,
+    pub group_ids: Vec<String>,
+}
+#[derive(serde::Deserialize)]
+pub struct ModerationGroup {
+    pub group_id: String,
+    pub name: String,
+    pub members: Vec<String>,
+}
+#[derive(serde::Deserialize)]
+pub struct AdminSeat {
+    pub principal_id: String,
+    pub display_name: String,
+    pub created_at: String,
+}
+#[derive(serde::Deserialize)]
+pub struct ModeratorAppointment {
+    pub grant_id: String,
+}
+
 pub const AUTOMATION_MODE: &str = "/api/v1/staff/moderation/automation/mode";
 
 /// Why a Staff request did not succeed, as the person needs to tell the cases apart.
@@ -33,6 +72,8 @@ pub enum Failure {
     Forbidden,
     /// `409 challenge_closed`: the code expired, was used or ran out of attempts.
     ChallengeClosed,
+    /// The last seat requires explicit confirmation and its own second factor.
+    LastSeatConfirmationRequired,
     /// `409` on a versioned write: someone changed it first.
     Conflict,
     /// `422 code_rejected`: wrong code; the same challenge accepts another attempt.
@@ -66,6 +107,7 @@ impl Failure {
             (403, Some("account_disabled")) => Self::AccountDisabled,
             (403, _) => Self::Forbidden,
             (409, Some("challenge_closed")) => Self::ChallengeClosed,
+            (409, Some("last_seat_confirmation_required")) => Self::LastSeatConfirmationRequired,
             (409, _) => Self::Conflict,
             (422, Some("code_rejected" | "invalid_code")) => Self::CodeRejected,
             (422, _) => Self::Invalid,
@@ -97,6 +139,7 @@ impl Failure {
             Self::ChallengeClosed => {
                 "Mã đã hết hạn hoặc đã được dùng. Nhập lại mật khẩu để nhận mã mới.".into()
             }
+            Self::LastSeatConfirmationRequired => "Đây là ghế Admin cuối cùng. Thu hồi ghế sẽ đóng cửa quản trị cho đến khi operator khôi phục bằng CLI.".into(),
             Self::Conflict => {
                 "Dữ liệu vừa được người khác thay đổi. Đã tải lại trạng thái mới.".into()
             }
@@ -150,6 +193,7 @@ pub async fn request<B: Serialize, T: DeserializeOwned>(
     let builder = match method {
         "GET" => Request::get(path),
         "POST" => Request::post(path),
+        "PATCH" => Request::patch(path),
         "DELETE" => Request::delete(path),
         _ => return Err(unexpected),
     }
@@ -187,6 +231,31 @@ mod tests {
         "/../../services/vink-app/contracts/http/v1/fixtures"
     );
 
+    #[test]
+    fn member_directory_decodes_provider_resources() {
+        fn decode<T: DeserializeOwned>(name: &str) -> T {
+            decode_success(&std::fs::read_to_string(format!("{FIXTURES}/{name}")).unwrap()).unwrap()
+        }
+        let page: MemberPage = decode("staff.members.page.json");
+        let groups: Vec<ModerationGroup> = decode("staff.moderation.groups.json");
+        let group: ModerationGroup = decode("staff.moderation.group.json");
+        let seats: Vec<AdminSeat> = decode("staff.admin_seats.json");
+        let appointment: ModeratorAppointment = decode("staff.moderator.appointed.json");
+        assert_eq!(
+            page.items[0].group_ids,
+            std::slice::from_ref(&group.group_id)
+        );
+        assert_eq!(page.items[0].grant_ids, [appointment.grant_id]);
+        assert!(page.items[0].is_moderator && !page.items[0].admin_seat);
+        assert!(page.next_cursor.is_none());
+        assert_eq!(groups[0].members, group.members);
+        assert_eq!(
+            group.members,
+            std::slice::from_ref(&page.items[0].principal_id)
+        );
+        assert_eq!(seats[0].display_name, "Quản trị thử");
+    }
+
     fn code(name: &str) -> Option<String> {
         error_code(&std::fs::read_to_string(format!("{FIXTURES}/{name}")).unwrap())
     }
@@ -196,6 +265,11 @@ mod tests {
     fn app_owned_error_envelopes_map_to_distinct_failures() {
         for (status, name, expected) in [
             (403, "error.staff_ineligible.json", Failure::Ineligible),
+            (
+                409,
+                "error.last_seat_confirmation_required.json",
+                Failure::LastSeatConfirmationRequired,
+            ),
             (
                 403,
                 "error.reauthentication_required.json",

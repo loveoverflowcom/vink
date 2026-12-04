@@ -723,6 +723,26 @@ session reads and logout never depend on it.
   `401 unauthenticated` for rejected or absent credentials and `403 staff_ineligible` for an
   authenticated account without a live seat. See the [inventory](../../../../../docs/domains/moderation/staff-router.md).
 
+### Staff members and admin seats
+
+Đường dẫn dưới đây tính từ `/api/v1/staff`. Mọi phản hồi, kể cả lỗi, mang `Cache-Control: no-store`.
+Các phép ghi dùng cookie Staff cùng Origin Staff, xét lại ghế và standing của người thực hiện.
+Ghế Admin và bổ nhiệm Moderator có vòng đời riêng.
+
+| Method và đường dẫn | Đầu vào và kết quả |
+| --- | --- |
+| `GET /members` | `q` tìm theo handle, tên hiển thị hoặc email đầy đủ đã xác minh. Identity tra email chính xác qua RPC riêng. Trả `items` và `next_cursor`, theo UUID principal tăng dần. `limit` mặc định 30, từ 1 đến 100. Cursor dùng cho cùng query, người gọi và limit. |
+| `GET /moderation/groups`, `GET /moderation/groups/{group_id}` | Danh sách nhóm hoặc chi tiết một nhóm, gồm ID, tên và các ID thành viên. Nhóm chưa tồn tại trả 404. |
+| `POST /members/{principal_id}/moderator`, `PATCH /members/{principal_id}/moderator` | `{reason,expires_at?}`. POST bổ nhiệm trên cả Works và Comments (201). PATCH kéo dài hạn hoặc chuyển thành vô hạn (200). Hạn là RFC 3339, null là vô hạn. Cả hai trả `grant_id`. |
+| `DELETE /members/{principal_id}/moderator` | `{reason}`, thu hồi bổ nhiệm hiện hành (204). Các dòng grant lịch sử còn tra được qua `GET /moderation/grants`. |
+| `GET /admin-seats`, `POST /admin-seats` | GET trả danh sách ghế. POST nhận `{principal_id,reason}` và trả 201 khi cấp ghế mới. |
+| `DELETE /admin-seats/{principal_id}` | Ghế thường nhận `{reason}` và trả 204. Ghế cuối trả 409 `last_seat_confirmation_required` nếu thiếu xác nhận và 403 `reauthentication_required` nếu thiếu xác thực riêng. |
+| `POST /admin-seats/{principal_id}/reauth` | Với ghế cuối, cùng phiên Staff gửi `{username,password}`, nhận 202 và `expires_at`. Sau khi nhận mã email, gửi DELETE với `{reason,confirm_last_seat_revocation:true,code}`. Hai yếu tố này chỉ xác nhận thao tác trên đúng ghế. |
+
+Khi đã thu hồi ghế cuối, lần gọi Staff nghiệp vụ tiếp theo trả 403 `staff_ineligible`. Operator
+khôi phục qua `vink-app admin list` và `vink-app admin add <principal> <reason>` trên DB App.
+Ghế, audit và việc trả ca về hàng chờ thay đổi cùng giao dịch. Xem [gate Q14](../../../../../docs/domains/accounts/staff-session.md#7-gate-trước-production-q14).
+
 ## Errors
 
 Every error body is `{"error": {"code", "message", "current_version"?, "field"?}}`, plus the

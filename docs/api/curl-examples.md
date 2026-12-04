@@ -56,7 +56,7 @@ json_body() {
 }
 ```
 
-Khi dùng `--scratch`, lệnh `dev api` ghi một tệp `scratch-operator.env` (`chmod 0600`, chỉ chứa role runtime hạn chế và tự xóa khi dừng) trong `target/dev-runs/<run-id>/` để terminal thứ hai chạy lệnh vận hành như `vink-app admin add` hoặc `vink-app moderator grant` mà không in credential ra màn hình.
+Khi dùng `--scratch`, lệnh `dev api` ghi một tệp `scratch-operator.env` (`chmod 0600`, chỉ chứa role runtime hạn chế và tự xóa khi dừng) trong `target/dev-runs/<run-id>/` để terminal thứ hai chạy lệnh vận hành như `vink-app admin add` hoặc `vink-app moderator appoint` mà không in credential ra màn hình.
 
 Để kiểm tra trạng thái OTP trong local outbox mà **không lộ mã**:
 
@@ -322,14 +322,13 @@ Moderator hành động bằng **phiên Product** (`__Host-vink_session`) sau kh
 curl -sS -i -H "Cookie: __Host-vink_session=$MOD_SESSION" \
   "$VINK_BASE/api/v1/moderation/works/queue"
 
-# Admin cấp grant toàn Vink cho Moderator (cần phiên Staff vừa xác thực trong 5 phút)
-curl -sS -X POST "$VINK_BASE/api/v1/staff/moderation/grants" \
+# Admin bổ nhiệm Moderator cho cả Works và Comments trên toàn Vink (cần phiên Staff vừa xác thực trong 5 phút)
+curl -fsS -X POST "$VINK_BASE/api/v1/staff/members/$MOD_PRINCIPAL_ID/moderator" \
   -H "Origin: $VINK_STAFF_ORIGIN" \
   -H "Content-Type: application/json" \
   -H "Cookie: __Host-vink_staff_session=$STAFF_SESSION" \
-  -d "{\"grantee_kind\":\"principal\",\"grantee_id\":\"$MOD_PRINCIPAL_ID\",\"capability\":\"works\",\"scope_kind\":\"global\"}" \
+  -d '{"reason":"Bổ nhiệm Moderator cho diễn tập scratch"}' \
   > "$TMP_DIR/grant.json"
-GRANT_ID="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["grant_id"])' "$TMP_DIR/grant.json")"
 
 # Sau khi có grant: Moderator đọc được hàng chờ kiểm duyệt trên Product (200)
 curl -sS -H "Cookie: __Host-vink_session=$MOD_SESSION" \
@@ -352,10 +351,12 @@ curl -sS -i -X POST "$VINK_BASE/api/v1/staff/auth/sign-in/complete" \
   -d "$(json_body code "$MOD_STAFF_OTP")"
 unset MOD_STAFF_CH MOD_STAFF_OTP
 
-# Admin thu hồi grant (204)
-curl -sS -i -X POST "$VINK_BASE/api/v1/staff/moderation/grants/$GRANT_ID/revoke" \
+# Admin thu hồi bổ nhiệm (204)
+curl -fsS -i -X DELETE "$VINK_BASE/api/v1/staff/members/$MOD_PRINCIPAL_ID/moderator" \
   -H "Origin: $VINK_STAFF_ORIGIN" \
-  -H "Cookie: __Host-vink_staff_session=$STAFF_SESSION"
+  -H "Content-Type: application/json" \
+  -H "Cookie: __Host-vink_staff_session=$STAFF_SESSION" \
+  -d '{"reason":"Hoàn tất diễn tập scratch"}'
 
 # Sau khi thu hồi: quyền mất ngay lập tức ở lần gọi kế tiếp (403 not_authorized)
 curl -sS -i -H "Cookie: __Host-vink_session=$MOD_SESSION" \
@@ -400,12 +401,12 @@ curl -sS -X POST "$VINK_BASE/api/v1/works/$QUEUE_WORK_ID/publication/request-pub
   -d "{\"command_key\":\"$(python3 -c 'import uuid; print(uuid.uuid4())')\",\"revision_id\":\"$QUEUE_REV_ID\",\"expected_generation\":$Q_GEN}" \
   > /dev/null
 
-# Moderator (cấp lại grant `works` sau khi thu hồi ở mục 5) đọc hàng chờ để lấy case_id
-curl -sS -X POST "$VINK_BASE/api/v1/staff/moderation/grants" \
+# Moderator (bổ nhiệm lại trên toàn Vink sau khi thu hồi ở mục 5) đọc hàng chờ để lấy case_id
+curl -fsS -X POST "$VINK_BASE/api/v1/staff/members/$MOD_PRINCIPAL_ID/moderator" \
   -H "Origin: $VINK_STAFF_ORIGIN" \
   -H "Content-Type: application/json" \
   -H "Cookie: __Host-vink_staff_session=$STAFF_SESSION" \
-  -d "{\"grantee_kind\":\"principal\",\"grantee_id\":\"$MOD_PRINCIPAL_ID\",\"capability\":\"works\",\"scope_kind\":\"global\"}" \
+  -d '{"reason":"Bổ nhiệm Moderator cho diễn tập scratch"}' \
   > "$TMP_DIR/mod-works-grant.json"
 
 curl -sS -H "Cookie: __Host-vink_session=$MOD_SESSION" \

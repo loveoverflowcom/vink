@@ -40,6 +40,78 @@ Cookie challenge Staff và mã email, kiểm ghế Admin.
 - Điều kiện mount: `staff_origin`
 - Fixture: [auth.complete.request.json](../../services/vink-app/contracts/http/v1/fixtures/auth.complete.request.json), [staff.session.active.json](../../services/vink-app/contracts/http/v1/fixtures/staff.session.active.json), [error.staff_ineligible.json](../../services/vink-app/contracts/http/v1/fixtures/error.staff_ineligible.json), [error.code_rejected.json](../../services/vink-app/contracts/http/v1/fixtures/error.code_rejected.json)
 
+## `GET /api/v1/staff/admin-seats`
+
+Phiên Staff và ghế Admin hiện hành.
+
+- `staff.moderation.seats` · moderation · NEW · [mã nguồn](../../services/vink-app/src/http/staff_members.rs)
+- Bộ lọc test: `staff_session::`
+- Điều kiện mount: `staff_origin`
+- Fixture: [staff.admin_seats.json](../../services/vink-app/contracts/http/v1/fixtures/staff.admin_seats.json)
+
+## `POST /api/v1/staff/admin-seats`
+
+Phiên Staff và ghế Admin hiện hành, xác thực lại trong 5 phút.
+
+- `staff.moderation.seat_add` · moderation · NEW · [mã nguồn](../../services/vink-app/src/http/staff_members.rs)
+- Bộ lọc test: `staff_session::`
+- Điều kiện mount: `staff_origin`
+- Fixture: [error.reauthentication_required.json](../../services/vink-app/contracts/http/v1/fixtures/error.reauthentication_required.json)
+
+## `DELETE /api/v1/staff/admin-seats/{principal_id}`
+
+Phiên Staff và ghế Admin hiện hành, xác thực lại trong 5 phút, xác thực hai yếu tố riêng cho đích thu hồi ghế cuối.
+
+- `staff.moderation.seat_remove` · moderation · NEW · [mã nguồn](../../services/vink-app/src/http/staff_members.rs)
+- Bộ lọc test: `staff_session::`
+- Điều kiện mount: `staff_origin`
+- Fixture: [error.reauthentication_required.json](../../services/vink-app/contracts/http/v1/fixtures/error.reauthentication_required.json), [error.last_seat_confirmation_required.json](../../services/vink-app/contracts/http/v1/fixtures/error.last_seat_confirmation_required.json)
+
+## `POST /api/v1/staff/admin-seats/{principal_id}/reauth`
+
+Phiên Staff và ghế Admin hiện hành, xác thực lại trong 5 phút, xác thực hai yếu tố riêng cho đích thu hồi ghế cuối.
+
+- `staff.moderation.seat_reauth` · moderation · NEW · [mã nguồn](../../services/vink-app/src/http/auth/staff.rs)
+- Bộ lọc test: `staff_session::`
+- Điều kiện mount: `staff_origin`
+- Fixture: [staff.login.second_factor.json](../../services/vink-app/contracts/http/v1/fixtures/staff.login.second_factor.json)
+
+## `GET /api/v1/staff/members`
+
+Phiên Staff và ghế Admin hiện hành.
+
+- `staff.moderation.members` · moderation · NEW · [mã nguồn](../../services/vink-app/src/http/staff_members.rs)
+- Bộ lọc test: `staff_session::`
+- Điều kiện mount: `staff_origin`
+- Fixture: [staff.members.page.json](../../services/vink-app/contracts/http/v1/fixtures/staff.members.page.json)
+
+## `DELETE /api/v1/staff/members/{principal_id}/moderator`
+
+Phiên Staff và ghế Admin hiện hành, xác thực lại trong 5 phút.
+
+- `staff.moderation.revoke_appointment` · moderation · NEW · [mã nguồn](../../services/vink-app/src/http/staff_members.rs)
+- Bộ lọc test: `staff_session::`
+- Điều kiện mount: `staff_origin`
+- Fixture: [error.reauthentication_required.json](../../services/vink-app/contracts/http/v1/fixtures/error.reauthentication_required.json)
+
+## `PATCH /api/v1/staff/members/{principal_id}/moderator`
+
+Phiên Staff và ghế Admin hiện hành, xác thực lại trong 5 phút.
+
+- `staff.moderation.renew` · moderation · NEW · [mã nguồn](../../services/vink-app/src/http/staff_members.rs)
+- Bộ lọc test: `staff_session::`
+- Điều kiện mount: `staff_origin`
+- Fixture: [staff.moderator.appointed.json](../../services/vink-app/contracts/http/v1/fixtures/staff.moderator.appointed.json)
+
+## `POST /api/v1/staff/members/{principal_id}/moderator`
+
+Phiên Staff và ghế Admin hiện hành, xác thực lại trong 5 phút.
+
+- `staff.moderation.appoint` · moderation · NEW · [mã nguồn](../../services/vink-app/src/http/staff_members.rs)
+- Bộ lọc test: `staff_session::`
+- Điều kiện mount: `staff_origin`
+- Fixture: [staff.moderator.appointed.json](../../services/vink-app/contracts/http/v1/fixtures/staff.moderator.appointed.json)
+
 ## `GET /api/v1/staff/moderation/appeals`
 
 Phiên Staff và ghế Admin hiện hành.
@@ -157,6 +229,15 @@ Phiên Staff và ghế Admin hiện hành, xác thực lại trong 5 phút.
 - Điều kiện mount: `staff_origin`
 - Fixture: [error.reauthentication_required.json](../../services/vink-app/contracts/http/v1/fixtures/error.reauthentication_required.json)
 
+## `GET /api/v1/staff/moderation/groups`
+
+Phiên Staff và ghế Admin hiện hành.
+
+- `staff.moderation.groups` · moderation · NEW · [mã nguồn](../../services/vink-app/src/http/staff_members.rs)
+- Bộ lọc test: `staff_session::`
+- Điều kiện mount: `staff_origin`
+- Fixture: [staff.moderation.groups.json](../../services/vink-app/contracts/http/v1/fixtures/staff.moderation.groups.json)
+
 ## `POST /api/v1/staff/moderation/groups`
 
 Phiên Staff và ghế Admin hiện hành, xác thực lại trong 5 phút.
@@ -165,6 +246,15 @@ Phiên Staff và ghế Admin hiện hành, xác thực lại trong 5 phút.
 - Bộ lọc test: `sensitive_staff_operations_need_a_recent_sign_in`
 - Điều kiện mount: `staff_origin`
 - Fixture: [error.reauthentication_required.json](../../services/vink-app/contracts/http/v1/fixtures/error.reauthentication_required.json)
+
+## `GET /api/v1/staff/moderation/groups/{group_id}`
+
+Phiên Staff và ghế Admin hiện hành.
+
+- `staff.moderation.group` · moderation · NEW · [mã nguồn](../../services/vink-app/src/http/staff_members.rs)
+- Bộ lọc test: `staff_session::`
+- Điều kiện mount: `staff_origin`
+- Fixture: [staff.moderation.group.json](../../services/vink-app/contracts/http/v1/fixtures/staff.moderation.group.json)
 
 ## `POST /api/v1/staff/moderation/groups/{group_id}/members`
 

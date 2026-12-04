@@ -55,8 +55,14 @@ Tất cả phản hồi trong bảng dùng `no-store`. Lỗi xác thực/capabil
 | GET | `/moderation/comments` | Product Moderator V1, Staff Admin. E2E endorsement/review | Hàng chờ pending, lọc tự né trước count/phân trang. `200`, `403`, `422`. |
 | POST | `/moderation/comments/{comment_id}/decisions` | Hai cửa như queue nhận xét. E2E endorsement/review | Khóa quyền/nhận xét/standing. `200`, `403`, `404` (quyền global), `409`, `422`. Audit ghế hoặc ID grant. |
 | GET | `/moderation/grants` | Staff Admin. API trực tiếp | `200` directory, ghế và dữ liệu đọc cùng snapshot. |
-| POST | `/moderation/grants` | Staff Admin. API tương thích | Payload Works/Comments cũ trả `422` sau khi kiểm ghế và xác thực lại. Cấp bổ nhiệm qua lệnh nội bộ của App. |
+| POST | `/moderation/grants` | Staff Admin. API tương thích | Payload Works/Comments cũ trả `422` sau khi kiểm ghế và xác thực lại. Staff bổ nhiệm qua `/members/{principal_id}/moderator`. |
 | POST | `/moderation/grants/{grant_id}/revoke` | Staff Admin | `204`, `404`, `409`. Khóa grant, ghế và revalidate claim trong giao dịch. |
+| GET | `/members` | Staff Admin | Tra handle, tên hiển thị hoặc email đã xác minh. Cursor gắn với actor, query và limit. |
+| POST/PATCH/DELETE | `/members/{principal_id}/moderator` | Staff Admin | Bổ nhiệm, gia hạn hoặc thu hồi đúng vai trò Works + Comments và ghi audit. |
+| GET | `/moderation/groups`, `/moderation/groups/{group_id}` | Staff Admin | Nhóm và danh sách principal thành viên ở cùng snapshot với ghế người đọc. |
+| GET/POST | `/admin-seats` | Staff Admin | Danh sách ghế hoặc cấp ghế kèm lý do và xác thực lại trong 5 phút. |
+| POST | `/admin-seats/{principal_id}/reauth` | Staff Admin | Bắt đầu hai yếu tố dành riêng cho thu hồi ghế cuối. |
+| DELETE | `/admin-seats/{principal_id}` | Staff Admin | Kiểm và khóa ghế, ghi lý do. Ghế cuối cần xác nhận hậu quả và mã của đúng thao tác. |
 | POST | `/moderation/groups` | Staff Admin | `201`, `422`. Ghi nhóm và audit cùng giao dịch. |
 | POST | `/moderation/groups/{group_id}/members` | Staff Admin | `204`, `404`, `409`, `422`. Khóa nhóm và ghế, ghi thành viên và audit. |
 | DELETE | `/moderation/groups/{group_id}/members/{principal_id}` | Staff Admin | `204`, `404`, `409`. Cùng khóa và revalidate claim của thành viên. |

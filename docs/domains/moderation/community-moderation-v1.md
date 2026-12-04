@@ -59,6 +59,23 @@ Mobile giữ Khám phá · Bàn viết · Thông báo · Tài khoản. Mục Ki�
 dùng rail hoặc drawer. Moderator vào hàng chờ hoặc mở menu ba chấm tại Reader/Nhận xét, với thao tác
 đúng quyền và target. Huy hiệu ở hồ sơ, tên trong nhận xét và phản hồi thể hiện vai trò hiện tại. Khi thu hồi vai trò, huy hiệu biến mất. Huy hiệu không tiết lộ người đã xử lý một ca.
 
+### Huy hiệu Moderator — hướng A (#796, 04/12/2026)
+
+Mạnh chọn hướng A trong ba phương án concept; đây là hướng thiết kế, không phải signoff VDR.
+Concept ở Claude Design chưa là bằng chứng triển khai.
+
+| Mục | Đặc tả |
+| --- | --- |
+| Vùng | Hồ sơ, tên trong nhận xét gốc và phản hồi. Không đặt ở byline tác phẩm hay thẻ feed khi chưa có quyết định riêng. |
+| Hình thức | Viên không tương tác, ngay sau bút danh: icon khiên-dấu-tích 14px (16px ở hồ sơ), chữ “Moderator” 12px (13px ở hồ sơ) đậm 600, cao 22px (26px ở hồ sơ), bo `radius.full`. |
+| Màu | `secondary-container` / `on-secondary-container`, viền trong 1px `outline-variant`. Không dùng `error`, `tertiary` hay `primary-container`. |
+| Tương phản | Chữ trên nền viên: 11,14:1 (sáng), 7,87:1 (tối), tính từ giá trị `tokens.css` ngày 04/12/2026. Ranh giới viên so với thẻ chỉ 1,09–1,67:1; chữ mang nhận diện nên chấp nhận, không dựa vào màu. |
+| Truy cập | Chữ thật, không `title`, không tooltip, không liên kết. Tên truy cập đọc “Bút danh, Moderator”. Icon `aria-hidden`. |
+| Cột hẹp | Khi byline hẹp (container ≤ 14rem), viên xuống dòng dưới bút danh theo container query hiện có. |
+| Không hiện | Hạn, người cấp, nguồn cấp, reviewer, ca đã xử lý; tác giả đã xóa hoặc nhãn trung tính. Sau hết hạn hoặc thu hồi, lần đọc kế tiếp không còn viên. |
+
+Chạy preview và browser thật để kiểm sáng/tối, 320px, chữ 200% và bút danh dài có dấu thuộc lát triển khai.
+
 [#555](https://github.com/loveoverflowcom/vink/issues/555) giữ màn hình Staff ở ngoài Product, giữ
 luồng tác giả và URL cũ đã retire. Lát Moderator bổ sung trải nghiệm cộng đồng theo quyền. Kiểm
 responsive, bàn phím/focus, direct URL, đăng xuất/thu hồi, phản hồi đến muộn và cache theo phạm vi
