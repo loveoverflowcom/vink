@@ -18,6 +18,25 @@ use super::lifecycle::{
 use super::moderation::ModerationReason;
 use crate::domain::ids::{CommentId, PrincipalId};
 
+/// OP-03 remains open. Both surfaces share this closed gate until the owner
+/// chooses the authorized reviewer class. Legacy removals never reach it.
+pub(crate) fn restore_permitted(
+    reviewer: crate::domain::moderation::authority::ReviewActor,
+) -> bool {
+    restore_authority(None, reviewer)
+}
+
+fn restore_authority(
+    product_may_restore: Option<bool>,
+    reviewer: crate::domain::moderation::authority::ReviewActor,
+) -> bool {
+    use crate::domain::moderation::authority::ReviewActor;
+    match product_may_restore {
+        None => false,
+        Some(allow_product) => allow_product || matches!(reviewer, ReviewActor::Admin(_)),
+    }
+}
+
 /// Record of one hide: which comment, at which approved version, the hidden version it produced,
 /// who hid it and why (shown to the writer).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -127,6 +146,16 @@ mod tests {
             Ok(Transition::Changed(state)) => state,
             other => panic!("{other:?}"),
         }
+    }
+
+    #[test]
+    fn proposed_restore_permissions_do_not_activate_the_pending_gate() {
+        use crate::domain::moderation::authority::ReviewActor;
+        let product = ReviewActor::Moderator(principal(1));
+        let staff = ReviewActor::Admin(principal(1));
+        assert!(!restore_permitted(product) && !restore_permitted(staff));
+        assert!(restore_authority(Some(true), product) && restore_authority(Some(true), staff));
+        assert!(!restore_authority(Some(false), product) && restore_authority(Some(false), staff));
     }
 
     fn reason() -> ModerationReason {

@@ -162,3 +162,30 @@ pub fn case_refusal_to_action_error(e: CaseRefusal) -> ModerationActionError {
 
 #[cfg(test)]
 mod tests;
+
+/// CAS for the public revision observed by the reviewer. The store owns the
+/// transaction spanning the case, immutable decision, pointer and notification.
+pub struct UnpublishWork {
+    pub work: WorkId,
+    pub revision: RevisionId,
+    pub decision: crate::domain::moderation::DecisionVersion,
+    pub reason: crate::domain::moderation::DecisionReason,
+}
+
+pub trait PostPublicationStore: Send + Sync {
+    fn unpublish_work(
+        &self,
+        reviewer: crate::domain::moderation::authority::ReviewActor,
+        command: UnpublishWork,
+    ) -> impl std::future::Future<Output = Result<i64, ModerationActionError>> + Send;
+}
+
+impl<S: PostPublicationStore> super::Vink<S> {
+    pub(crate) async fn unpublish_work(
+        &self,
+        reviewer: crate::domain::moderation::authority::ReviewActor,
+        command: UnpublishWork,
+    ) -> Result<i64, ModerationActionError> {
+        self.store().unpublish_work(reviewer, command).await
+    }
+}

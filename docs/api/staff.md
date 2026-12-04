@@ -202,6 +202,24 @@ Phiên Staff và ghế Admin hiện hành.
 - Điều kiện mount: `staff_origin`
 - Fixture: [moderation.decision.request.json](../../services/vink-app/contracts/http/v1/fixtures/moderation.decision.request.json), [moderation.decision.response.json](../../services/vink-app/contracts/http/v1/fixtures/moderation.decision.response.json), [error.moderation_conflict.json](../../services/vink-app/contracts/http/v1/fixtures/error.moderation_conflict.json), [error.moderator_recused.json](../../services/vink-app/contracts/http/v1/fixtures/error.moderator_recused.json)
 
+## `POST /api/v1/staff/moderation/comments/{comment_id}/hide`
+
+Phiên Staff, Origin Staff và ghế Admin còn hiệu lực. Tự né, yêu cầu lý do và CAS, cùng hạn mức theo người thực hiện.
+
+- `staff.moderation.hide` · moderation · NEW · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
+- Bộ lọc test: `catalog_matches_api_router`
+- Điều kiện mount: `staff_origin`
+- Fixture: [moderation.hide.request.json](../../services/vink-app/contracts/http/v1/fixtures/moderation.hide.request.json), [moderation.hide.response.json](../../services/vink-app/contracts/http/v1/fixtures/moderation.hide.response.json)
+
+## `POST /api/v1/staff/moderation/comments/{comment_id}/restore`
+
+Phiên Staff, Origin Staff và ghế Admin còn hiệu lực. OP-03 chờ xác nhận, yêu cầu khôi phục hợp lệ trả 403 restore_policy_pending.
+
+- `staff.moderation.restore` · moderation · NEW · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
+- Bộ lọc test: `catalog_matches_api_router`
+- Điều kiện mount: `staff_origin`
+- Fixture: [moderation.restore.request.json](../../services/vink-app/contracts/http/v1/fixtures/moderation.restore.request.json), [error.restore_policy_pending.json](../../services/vink-app/contracts/http/v1/fixtures/error.restore_policy_pending.json)
+
 ## `GET /api/v1/staff/moderation/grants`
 
 Phiên Staff và ghế Admin hiện hành.
@@ -363,3 +381,12 @@ Phiên Staff và ghế Admin hiện hành.
 - Bộ lọc test: `catalog_matches_api_router`
 - Điều kiện mount: `staff_origin`
 - Fixture: [error.moderator_recused.json](../../services/vink-app/contracts/http/v1/fixtures/error.moderator_recused.json)
+
+## `POST /api/v1/staff/moderation/works/{work_id}/unpublish`
+
+Phiên Staff, Origin Staff và ghế Admin còn hiệu lực. Tự né, yêu cầu lý do và CAS, cùng hạn mức theo người thực hiện.
+
+- `staff.moderation.unpublish` · moderation · NEW · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
+- Bộ lọc test: `catalog_matches_api_router`
+- Điều kiện mount: `staff_origin`
+- Fixture: [moderation.unpublish.request.json](../../services/vink-app/contracts/http/v1/fixtures/moderation.unpublish.request.json), [moderation.unpublish.response.json](../../services/vink-app/contracts/http/v1/fixtures/moderation.unpublish.response.json)

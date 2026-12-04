@@ -105,6 +105,14 @@ pub struct ModerateComment {
     pub reason: Option<String>,
 }
 
+/// The existing review writer also owns post-publication transitions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CommentReview {
+    Decision(ModerationAction),
+    Hide,
+    Restore,
+}
+
 /// A pending comment as a moderator reviews it. Shows the text and its writer's display name;
 /// `can_decide` is false where this moderator must recuse.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -460,6 +468,10 @@ pub enum DiscussionError {
     ModerationConflict { current: i64 },
     #[error("comment was removed")]
     Removed,
+    #[error("post-review conflict: {0}")]
+    PostReviewConflict(&'static str),
+    #[error("restore policy awaits a product decision")]
+    RestorePolicyPending,
     #[error("invalid input: {0}")]
     Invalid(#[from] DiscussionInput),
     #[error("storage unavailable")]
@@ -707,15 +719,27 @@ where
         let reason: Option<ModerationReason> =
             decision_reason(command.action, command.reason.as_deref())
                 .map_err(DiscussionInput::from)?;
+        self.review_comment(
+            actor,
+            command.comment_id,
+            expected,
+            CommentReview::Decision(command.action),
+            reason.as_ref(),
+        )
+        .await
+    }
+
+    pub(crate) async fn review_comment(
+        &self,
+        actor: ReviewActor,
+        comment_id: CommentId,
+        expected: ModerationVersion,
+        action: CommentReview,
+        reason: Option<&ModerationReason>,
+    ) -> Result<CommentState, DiscussionError> {
         match self
             .store
-            .moderate_comment(
-                actor,
-                command.comment_id,
-                expected,
-                command.action,
-                reason.as_ref(),
-            )
+            .moderate_comment(actor, comment_id, expected, action, reason)
             .await?
         {
             Guarded::NotFound => Err(DiscussionError::NotFound),

@@ -2599,6 +2599,31 @@ mod tests {
                 "moderation.queue.json",
                 &ModerationQueueResponse::from(&queue),
             );
+            use crate::http::moderation::{PostCommentRequest, UnpublishRequest, UnpublishedWork};
+            let hide: PostCommentRequest = parse("moderation.hide.request.json");
+            let restore: PostCommentRequest = parse("moderation.restore.request.json");
+            assert_eq!(restore.expected_version, hide.expected_version + 1);
+            assert!(hide.reason.is_some() && restore.reason.is_some());
+            let request: UnpublishRequest = parse("moderation.unpublish.request.json");
+            assert_matches(
+                "moderation.unpublish.response.json",
+                &UnpublishedWork {
+                    work_id: "0192f3a1-0000-7000-8000-000000000001".into(),
+                    revision_id: request.expected_revision_id,
+                    decision_version: request.expected_decision_version + 1,
+                },
+            );
+            assert_matches(
+                "moderation.hide.response.json",
+                &ModerationDecisionResponse::new(
+                    cid(10),
+                    CommentState::restore(
+                        Review::Rejected,
+                        None,
+                        ModerationVersion::new(3).unwrap(),
+                    ),
+                ),
+            );
             let request: ModerationDecisionRequest = parse("moderation.decision.request.json");
             assert_eq!(request.action, ModerationActionDto::Reject);
             assert_eq!(request.reason.as_deref(), Some(REASON));

@@ -47,6 +47,21 @@ cũ được giữ. Ở Product, hồ sơ, nhận xét, phản hồi chỉ trả
 Script rollback từ chối chạy khi đã có ca, grant, nhóm, ghế admin, audit, lịch sử quyết định,
 provenance chỉ con người tạo, trạng thái job mới hay trang bị gỡ đang được phục vụ.
 
+### Hậu kiểm sau công khai (#797)
+
+Product và Staff dùng cùng writer cho ba lệnh POST trong catalog. Thu hồi khóa
+con trỏ đang đọc được, revision và decision version. Ca đang mở hoặc ý định mới
+trả 409. Quyết định trên bản đã xuất bản đi qua owner của ca, lịch sử và outbox
+trong một giao dịch. URL Reader chuyển sang `review_withdrawn` theo O-17@r2.
+
+Ẩn chỉ nhận bình luận đang được công khai trên bài đang đọc được. Bản ghi ẩn
+giữ version, digest của định dạng và nội dung, actor, căn cứ và lý do. Gỡ của tác
+giả và gỡ theo cơ chế cũ vẫn terminal. Dữ liệu lịch sử không có căn cứ ẩn mới.
+Hai surface dùng chung hạn mức kỹ thuật thử nghiệm 30 yêu cầu hậu kiểm/phút/người.
+OP-03 của #797 đang chờ xác nhận. Yêu cầu khôi phục đúng bản nhận
+`403 restore_policy_pending` khi gate đóng. Sau lần ẩn đầu tiên, giữ lịch sử
+bằng roll-forward. Trước lần đó có thể chạy down migration của #797.
+
 ## 2. Thứ tự khóa
 
 Mọi đường ghi cùng chiều với lệnh tác giả #158, discussion và endorsement

@@ -486,6 +486,22 @@ Moderator Product được bổ nhiệm toàn Vink; Origin Product khi ghi; no-s
 - Bộ lọc test: `http::catalog_tests::`
 - Fixture: [moderation.decision.request.json](../../services/vink-app/contracts/http/v1/fixtures/moderation.decision.request.json), [moderation.decision.response.json](../../services/vink-app/contracts/http/v1/fixtures/moderation.decision.response.json)
 
+## `POST /api/v1/moderation/comments/{comment_id}/hide`
+
+Bổ nhiệm Moderator toàn Vink còn hiệu lực, phiên và Origin Product. Tự né, yêu cầu lý do và CAS, cùng hạn mức theo người thực hiện.
+
+- `product.moderation.hide` · moderation · NEW · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
+- Bộ lọc test: `catalog_matches_api_router`
+- Fixture: [moderation.hide.request.json](../../services/vink-app/contracts/http/v1/fixtures/moderation.hide.request.json), [moderation.hide.response.json](../../services/vink-app/contracts/http/v1/fixtures/moderation.hide.response.json)
+
+## `POST /api/v1/moderation/comments/{comment_id}/restore`
+
+Bổ nhiệm Moderator toàn Vink còn hiệu lực, phiên và Origin Product. OP-03 chờ xác nhận, yêu cầu khôi phục hợp lệ trả 403 restore_policy_pending.
+
+- `product.moderation.restore` · moderation · NEW · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
+- Bộ lọc test: `catalog_matches_api_router`
+- Fixture: [moderation.restore.request.json](../../services/vink-app/contracts/http/v1/fixtures/moderation.restore.request.json), [error.restore_policy_pending.json](../../services/vink-app/contracts/http/v1/fixtures/error.restore_policy_pending.json)
+
 ## `GET /api/v1/moderation/works/cases/{case_id}`
 
 Moderator Product được bổ nhiệm toàn Vink; Origin Product khi ghi; no-store.
@@ -548,6 +564,14 @@ Moderator Product được bổ nhiệm toàn Vink; Origin Product khi ghi; no-s
 
 - `product.moderation.open_work_moderation_case` · moderation · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
 - Bộ lọc test: `http::catalog_tests::`
+
+## `POST /api/v1/moderation/works/{work_id}/unpublish`
+
+Bổ nhiệm Moderator toàn Vink còn hiệu lực, phiên và Origin Product. Tự né, yêu cầu lý do và CAS, cùng hạn mức theo người thực hiện.
+
+- `product.moderation.unpublish` · moderation · NEW · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
+- Bộ lọc test: `catalog_matches_api_router`
+- Fixture: [moderation.unpublish.request.json](../../services/vink-app/contracts/http/v1/fixtures/moderation.unpublish.request.json), [moderation.unpublish.response.json](../../services/vink-app/contracts/http/v1/fixtures/moderation.unpublish.response.json)
 
 ## `GET /api/v1/me/notifications`
 

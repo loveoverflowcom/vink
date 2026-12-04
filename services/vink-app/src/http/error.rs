@@ -704,6 +704,8 @@ impl From<DiscussionError> for ApiError {
             DiscussionError::NotModerator => Self::NotModerator,
             DiscussionError::Recused => Self::ModeratorRecused,
             DiscussionError::Removed => Self::CommentRemoved,
+            DiscussionError::PostReviewConflict(code) => Self::CaseConflict(code),
+            DiscussionError::RestorePolicyPending => Self::CaseForbidden("restore_policy_pending"),
             DiscussionError::ModerationConflict { current } => Self::ModerationConflict {
                 current_version: current,
             },

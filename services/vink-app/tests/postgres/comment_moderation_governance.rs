@@ -807,6 +807,12 @@ async fn schema_provenance_atomicity_history_and_upgrade_backout(pool: PgPool) {
     .execute(&pool)
     .await
     .unwrap();
+    sqlx::raw_sql(include_str!(
+        "../../migrations/20261223000000_post_moderation.sql"
+    ))
+    .execute(&pool)
+    .await
+    .unwrap();
     // Governance provenance constraints reject every invalid/contradictory provenance combination.
     let app = app(&pool).await;
     let admin_id = Uuid::now_v7();
@@ -1529,4 +1535,326 @@ async fn governance_revocation_can_wait_on_the_admin_without_blocking_a_case_gra
         .unwrap();
     case_write.commit().await.unwrap();
     revoking.await.unwrap();
+}
+
+async fn post_moderation(
+    app: &Router,
+    reviewer: ReviewActor,
+    path: &str,
+    payload: Value,
+) -> (StatusCode, Value) {
+    let prefix = match reviewer {
+        ReviewActor::Moderator(_) => "/api/v1",
+        ReviewActor::Admin(_) => "/api/v1/staff",
+    };
+    let (status, cache, body) = call(
+        app,
+        "POST",
+        &format!("{prefix}/moderation/{path}"),
+        Some(reviewer.principal().as_uuid()),
+        Some(ORIGIN),
+        Some(payload),
+    )
+    .await;
+    assert_eq!(cache.as_deref(), Some("no-store"));
+    (status, json(&body))
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn post_moderation_cas_and_visibility_through_both_surfaces(pool: PgPool) {
+    let app = app(&pool).await;
+    let vink = seeded(&pool).await;
+    let moderator = Uuid::now_v7();
+    insert_principal(&pool, moderator, "Người hậu kiểm thử").await;
+    let grant = appoint(&pool, moderator).await;
+    let owner = dev_seed::SAMPLE_AUTHOR;
+    let admin = dev_seed::OTHER_PRINCIPAL;
+    grant_admin(&pool, admin).await;
+    let (work, revision) = publish_work(&pool, &vink, owner, "Phiên bản công khai").await;
+    let comment = post_on(&vink, owner, work, None, "Chữ đã duyệt").await;
+    let (status, _, _) = decide_http(&app, community(moderator), comment, 1, "approve", None).await;
+    assert_eq!(status, StatusCode::OK);
+    let hide = format!("comments/{comment}/hide");
+    let restore = format!("comments/{comment}/restore");
+    let reason = "Lý do thử nghiệm";
+    let cmd = json!({"expected_version":2, "reason":reason});
+    assert_eq!(
+        post_moderation(&app, community(admin), &hide, cmd.clone())
+            .await
+            .0,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        post_moderation(
+            &app,
+            community(moderator),
+            &hide,
+            json!({"expected_version":2})
+        )
+        .await
+        .0,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    grant_admin(&pool, owner).await;
+    let recused = post_moderation(&app, staff(owner), &hide, cmd.clone()).await;
+    assert_eq!(recused.0, StatusCode::FORBIDDEN);
+    assert_eq!(recused.1["error"]["code"], "moderator_recused");
+    let (first, second) = tokio::join!(
+        post_moderation(&app, community(moderator), &hide, cmd.clone()),
+        post_moderation(&app, staff(admin), &hide, cmd)
+    );
+    assert!(
+        [first.0, second.0].contains(&StatusCode::OK),
+        "{first:?} {second:?}"
+    );
+    assert!([first.0, second.0].contains(&StatusCode::CONFLICT));
+    let persisted: (String, Option<Uuid>, i64) = sqlx::query_as("SELECT authority_kind, governance_grant_id, version FROM comment_moderation_decisions WHERE comment_id=$1 AND action='hide'")
+        .bind(comment.as_uuid()).fetch_one(&pool).await.unwrap();
+    assert_eq!(persisted.2, 3);
+    if first.0 == StatusCode::OK {
+        assert_eq!(persisted.1, Some(grant));
+    } else {
+        assert_eq!(persisted.0, "admin");
+    }
+    let request = json!({"expected_version":3,"reason":reason});
+    assert_eq!(
+        post_moderation(&app, staff(admin), &restore, request.clone())
+            .await
+            .1["error"]["code"],
+        "restore_policy_pending"
+    );
+    assert_eq!(
+        decide_http(&app, staff(admin), comment, 3, "approve", None)
+            .await
+            .0,
+        StatusCode::CONFLICT
+    );
+    // Synthetic edit on the scratch row: a matching version alone cannot restore other text.
+    sqlx::query("UPDATE comments SET body='Đã sửa' WHERE id=$1")
+        .bind(comment.as_uuid())
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        post_moderation(&app, staff(admin), &restore, request.clone())
+            .await
+            .1["error"]["code"],
+        "hidden_approval_changed"
+    );
+    let ordinary = post_on(&vink, owner, work, None, "Gỡ bởi tác giả").await;
+    vink.remove_own_comment(principal(owner), work, ordinary)
+        .await
+        .unwrap();
+    assert_eq!(
+        post_moderation(
+            &app,
+            staff(admin),
+            &format!("comments/{ordinary}/restore"),
+            json!({"expected_version":2,"reason":reason})
+        )
+        .await
+        .1["error"]["code"],
+        "comment_removed"
+    );
+    let version: i64 = sqlx::query_scalar(
+        "SELECT decision_version FROM work_revision_moderation WHERE revision_id=$1",
+    )
+    .bind(revision)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let withdraw = format!("works/{work}/unpublish");
+    let command = json!({"expected_revision_id":revision,"expected_decision_version":version,"reason":reason});
+    let denied = post_moderation(&app, staff(owner), &withdraw, command.clone()).await;
+    assert_eq!(denied.1["error"]["code"], "moderator_recused");
+    let mut stale = command.clone();
+    stale["expected_revision_id"] = json!(Uuid::now_v7());
+    assert_eq!(
+        post_moderation(&app, staff(admin), &withdraw, stale)
+            .await
+            .0,
+        StatusCode::CONFLICT
+    );
+    let (a, b) = tokio::join!(
+        post_moderation(&app, staff(admin), &withdraw, command.clone()),
+        post_moderation(&app, community(moderator), &withdraw, command)
+    );
+    assert!([a.0, b.0].contains(&StatusCode::OK), "{a:?} {b:?}");
+    assert!([a.0, b.0].contains(&StatusCode::CONFLICT));
+    let (_, _, body) = call(
+        &app,
+        "GET",
+        &format!("/api/v1/works/{work}/reader"),
+        None,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(json(&body)["status"], "review_withdrawn", "{body}");
+    assert!(json(&body).get("document").is_none());
+    assert_eq!(
+        post_moderation(&app, staff(admin), &restore, request)
+            .await
+            .1["error"]["code"],
+        "work_not_public"
+    );
+    let history: (String, String, String) = sqlx::query_as("SELECT r.title, h.reason, h.moderation FROM revisions r JOIN work_revision_decision_history h ON h.revision_id=r.id WHERE r.id=$1 AND h.decision_version=$2 AND h.case_id IS NOT NULL")
+        .bind(revision).bind(version+1).fetch_one(&pool).await.unwrap();
+    assert_eq!(
+        history,
+        (
+            "Phiên bản công khai".into(),
+            reason.into(),
+            "rejected".into()
+        )
+    );
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn post_moderation_upgrade_backout_and_actor_budget(pool: PgPool) {
+    let app = app(&pool).await;
+    let vink = seeded(&pool).await;
+    let writer = dev_seed::SAMPLE_AUTHOR;
+    let reviewer = dev_seed::OTHER_PRINCIPAL;
+    grant_admin(&pool, reviewer).await;
+    let comment = post(&vink, principal(writer), None, "Bản ẩn cũ").await;
+    assert_eq!(
+        decide_http(
+            &app,
+            staff(reviewer),
+            comment,
+            1,
+            "remove",
+            Some("gỡ theo cơ chế cũ")
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+    const DOWN: &str =
+        include_str!("../../migrations-rollback/20261223000000_post_moderation.down.sql");
+    sqlx::raw_sql(DOWN).execute(&pool).await.unwrap();
+    MIGRATOR.run(&pool).await.unwrap();
+    let path = format!("comments/{comment}/restore");
+    assert_eq!(
+        post_moderation(
+            &app,
+            staff(reviewer),
+            &path,
+            json!({"expected_version":2,"reason":"đối chiếu"})
+        )
+        .await
+        .1["error"]["code"],
+        "comment_removed"
+    );
+    let visible = post(&vink, principal(writer), None, "Đã duyệt").await;
+    assert_eq!(
+        decide_http(&app, staff(reviewer), visible, 1, "approve", None)
+            .await
+            .0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        post_moderation(
+            &app,
+            staff(reviewer),
+            &format!("comments/{visible}/hide"),
+            json!({"expected_version":2,"reason":"ẩn thử"})
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+    let mut conn = pool.acquire().await.unwrap();
+    assert!(sqlx::raw_sql(DOWN).execute(&mut *conn).await.is_err());
+    sqlx::query("ROLLBACK").execute(&mut *conn).await.unwrap();
+    let count: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM comment_moderation_decisions WHERE action='hide'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(count, 1);
+    // Pin both adjacent windows so the HTTP assertion is stable at a minute boundary.
+    sqlx::query("INSERT INTO auth_rate_limits(bucket,network_key,window_start,window_seconds,hits)
+        SELECT 'moderation.post_review',sha256(uuid_send($1)),to_timestamp(floor(extract(epoch FROM now())/60)*60)+n*interval '1 minute',60,30 FROM generate_series(0,1) n
+        ON CONFLICT (bucket,network_key,window_start) DO UPDATE SET hits=30")
+        .bind(reviewer).execute(&pool).await.unwrap();
+    assert_eq!(
+        post_moderation(
+            &app,
+            staff(reviewer),
+            &path,
+            json!({"expected_version":2,"reason":"kiểm hạn mức"})
+        )
+        .await
+        .0,
+        StatusCode::TOO_MANY_REQUESTS
+    );
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn post_moderation_in_flight_revocation_preserves_both_targets(pool: PgPool) {
+    let app = app(&pool).await;
+    let vink = seeded(&pool).await;
+    let actor = Uuid::now_v7();
+    insert_principal(&pool, actor, "Người duyệt bị thu hồi").await;
+    let grant = appoint(&pool, actor).await;
+    let (work, revision) =
+        publish_work(&pool, &vink, dev_seed::SAMPLE_AUTHOR, "Kiểm khóa giao dịch").await;
+    let id = post_on(
+        &vink,
+        dev_seed::OTHER_PRINCIPAL,
+        work,
+        None,
+        "Còn công khai",
+    )
+    .await;
+    assert_eq!(
+        decide_http(&app, community(actor), id, 1, "approve", None)
+            .await
+            .0,
+        StatusCode::OK
+    );
+    let version: i64 = sqlx::query_scalar(
+        "SELECT decision_version FROM work_revision_moderation WHERE revision_id=$1",
+    )
+    .bind(revision)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let mut revoking = pool.begin().await.unwrap();
+    let blocker = backend_pid(&mut revoking).await;
+    sqlx::query("UPDATE moderation_grants SET revoked=true,revoked_at=now() WHERE id=$1")
+        .bind(grant)
+        .execute(&mut *revoking)
+        .await
+        .unwrap();
+    let hide = {
+        let app = app.clone();
+        tokio::spawn(async move {
+            post_moderation(
+                &app,
+                community(actor),
+                &format!("comments/{id}/hide"),
+                json!({"expected_version":2,"reason":"kiểm quyền"}),
+            )
+            .await
+        })
+    };
+    wait_blocked_by(&pool, blocker).await;
+    let withdraw = {
+        let app = app.clone();
+        tokio::spawn(async move {
+            post_moderation(&app,community(actor),&format!("works/{work}/unpublish"),json!({"expected_revision_id":revision,"expected_decision_version":version,"reason":"kiểm quyền"})).await
+        })
+    };
+    wait_blocked(&pool, 2).await;
+    revoking.commit().await.unwrap();
+    assert_eq!(hide.await.unwrap().0, StatusCode::FORBIDDEN);
+    assert_eq!(withdraw.await.unwrap().0, StatusCode::FORBIDDEN);
+    let intact:bool=sqlx::query_scalar("SELECT EXISTS (SELECT FROM readable_work_publications WHERE work_id=$1 AND revision_id=$2)
+        AND EXISTS(SELECT FROM comments WHERE id=$3 AND review='approved' AND moderation_version=2)
+        AND NOT EXISTS(SELECT FROM comment_moderation_decisions WHERE comment_id=$3 AND action='hide')")
+        .bind(work.as_uuid()).bind(revision).bind(id.as_uuid()).fetch_one(&pool).await.unwrap();
+    assert!(intact);
 }

@@ -42,9 +42,9 @@ use super::outbox;
 use super::postgres::classify;
 use super::principal::{locked_standing, require_active};
 use crate::application::discussion::{
-    AuthorName, CommentItem, Guarded, ModerationAction, ModerationQueue, NewComment, OwnComment,
-    OwnPage, OwnPlacement, OwnRead, OwnStatus, QueueItem, ReplyPage, RootEntry, RootItem, RootPage,
-    SubmitOutcome,
+    AuthorName, CommentItem, CommentReview, DiscussionError, Guarded, ModerationAction,
+    ModerationQueue, NewComment, OwnComment, OwnPage, OwnPlacement, OwnRead, OwnStatus, QueueItem,
+    ReplyPage, RootEntry, RootItem, RootPage, SubmitOutcome,
 };
 use crate::application::ports::{DiscussionStore, StoreError};
 use crate::application::profile::AuthorAttribution;
@@ -83,11 +83,13 @@ fn now_micros(now: OffsetDateTime) -> i64 {
     i64::try_from(now.unix_timestamp_nanos() / 1_000).unwrap_or(i64::MAX)
 }
 
-const fn action_code(action: ModerationAction) -> &'static str {
+const fn action_code(action: CommentReview) -> &'static str {
     match action {
-        ModerationAction::Approve => "approve",
-        ModerationAction::Reject => "reject",
-        ModerationAction::Remove => "remove",
+        CommentReview::Decision(ModerationAction::Approve) => "approve",
+        CommentReview::Decision(ModerationAction::Reject) => "reject",
+        CommentReview::Decision(ModerationAction::Remove) => "remove",
+        CommentReview::Hide => "hide",
+        CommentReview::Restore => "restore",
     }
 }
 
@@ -1055,9 +1057,9 @@ impl DiscussionStore for PgStore {
         reviewer: ReviewActor,
         comment_id: CommentId,
         expected: ModerationVersion,
-        action: ModerationAction,
+        action: CommentReview,
         reason: Option<&ModerationReason>,
-    ) -> Result<Guarded<Transition, LifecycleError>, StoreError> {
+    ) -> Result<Guarded<Transition, LifecycleError>, DiscussionError> {
         let actor = reviewer.principal();
         let mut tx = self.pool().begin().await.map_err(classify)?;
         let directory = lock_actor_authority(&mut tx, reviewer).await?;
@@ -1070,7 +1072,7 @@ impl DiscussionStore for PgStore {
             return Ok(Guarded::Denied(Denied::NotModerator));
         }
         let Some((global, works)) = directory.capability_scope(actor, capability, pre_now) else {
-            return Err(StoreError::PrincipalSuspended);
+            return Err(DiscussionError::Suspended);
         };
         let work_ids: Vec<Uuid> = works.iter().map(WorkId::as_uuid).collect();
 
@@ -1097,9 +1099,12 @@ impl DiscussionStore for PgStore {
         // decision commits (COM-11). The pointer's share lock comes after the comment lock and
         // before the standing fence; publication paths never wait on a comment.
         let stamp = match (&row, action) {
-            (Some(row), ModerationAction::Approve) => {
-                Some(notification::locked_stamp(&mut tx, WorkId::from_uuid(row.work_id)).await?)
-            }
+            (
+                Some(row),
+                CommentReview::Decision(ModerationAction::Approve)
+                | CommentReview::Hide
+                | CommentReview::Restore,
+            ) => Some(notification::locked_stamp(&mut tx, WorkId::from_uuid(row.work_id)).await?),
             _ => None,
         };
         // Standing fence after comment lock: an uncommitted suspension waits here and refuses.
@@ -1136,7 +1141,7 @@ impl DiscussionStore for PgStore {
             commit_now,
         ) {
             Ok(verified) => verified,
-            Err(AuthorityRefusal::Suspended) => return Err(StoreError::PrincipalSuspended),
+            Err(AuthorityRefusal::Suspended) => return Err(DiscussionError::Suspended),
             Err(AuthorityRefusal::Recused) => return Ok(Guarded::Denied(Denied::Recused)),
             Err(AuthorityRefusal::NotAuthorized | AuthorityRefusal::NotAdmin) => {
                 return Ok(Guarded::Denied(Denied::NotModerator));
@@ -1148,7 +1153,68 @@ impl DiscussionStore for PgStore {
         };
 
         let current = state(&raw_review, raw_removal.as_deref(), version)?;
-        let decided = action.apply(current, expected);
+        // Read the hide record after the row lock. A single SELECT that waits on an
+        // updated comment could otherwise use a pre-wait snapshot for its audit join.
+        let hidden: Option<(Uuid, String, bool)> = sqlx::query_as(
+            "SELECT d.moderator_id, d.reason,
+                    d.hidden_content_hash = sha256(convert_to(c.body_format || ':' || c.body, 'UTF8'))
+             FROM comment_moderation_decisions d JOIN comments c ON c.id = d.comment_id
+             WHERE d.comment_id = $1 AND d.version = $2 AND d.action = 'hide'",
+        )
+        .bind(comment_id.as_uuid())
+        .bind(version)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(classify)?;
+        let conflict = DiscussionError::PostReviewConflict;
+        let decided = match action {
+            CommentReview::Decision(_) if hidden.is_some() => {
+                return Err(conflict("comment_hidden_by_moderation"));
+            }
+            CommentReview::Decision(action) => action.apply(current, expected),
+            CommentReview::Hide | CommentReview::Restore => {
+                if !current.is_present() {
+                    return Err(DiscussionError::Removed);
+                }
+                if current.version() != expected {
+                    return Err(DiscussionError::ModerationConflict { current: version });
+                }
+                if !stamp.is_some_and(|stamp| stamp.readable) {
+                    return Err(conflict("work_not_public"));
+                }
+                let reason = reason.ok_or(DiscussionError::Invalid(
+                    crate::application::discussion::DiscussionInput::Reason(
+                        crate::domain::discussion::moderation::ReasonError::Required,
+                    ),
+                ))?;
+                use crate::domain::discussion::hide;
+                let next = if action == CommentReview::Hide {
+                    hide::hide(comment_id, current, expected, actor, reason.clone())
+                        .map_err(|e| conflict(e.as_str()))?
+                        .0
+                } else {
+                    let Some((by, recorded_reason, true)) = hidden else {
+                        return Err(conflict("hidden_approval_changed"));
+                    };
+                    let record = hide::HiddenApproval {
+                        comment: comment_id,
+                        approved_version: ModerationVersion::new(version - 1)
+                            .ok_or(DiscussionError::Internal)?,
+                        hidden_version: expected,
+                        by: PrincipalId::from_uuid(by),
+                        reason: ModerationReason::parse(&recorded_reason)
+                            .map_err(|_| DiscussionError::Internal)?,
+                    };
+                    let restored = hide::restore(comment_id, current, &record)
+                        .map_err(|e| conflict(e.as_str()))?;
+                    if !hide::restore_permitted(reviewer) {
+                        return Err(DiscussionError::RestorePolicyPending);
+                    }
+                    restored
+                };
+                Ok(Transition::Changed(next))
+            }
+        };
         if let Ok(Transition::Changed(next)) = decided {
             sqlx::query(
                 "UPDATE comments SET review = $2, removal = $3, moderation_version = $4,
@@ -1166,8 +1232,10 @@ impl DiscussionStore for PgStore {
             sqlx::query(
                 "INSERT INTO comment_moderation_decisions
                         (comment_id, version, action, moderator_id, authority_kind,
-                         governance_grant_id, reason, decided_at)
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+                         governance_grant_id, reason, decided_at, hidden_content_hash)
+                 SELECT $1, $2, $3, $4, $5, $6, $7, $8,
+                        CASE WHEN $3 = 'hide' THEN sha256(convert_to(body_format || ':' || body, 'UTF8')) END
+                   FROM comments WHERE id = $1",
             )
             .bind(comment_id.as_uuid())
             .bind(next.version().get())
@@ -1194,6 +1262,10 @@ impl DiscussionStore for PgStore {
                 }),
             )
             .await?;
+            let commit_at = OffsetDateTime::now_utc();
+            if !directory.holds_live_capability(actor, capability, commit_at) {
+                return Ok(Guarded::Denied(Denied::NotModerator));
+            }
             tx.commit().await.map_err(classify)?;
         }
         Ok(Guarded::Decided(decided))
