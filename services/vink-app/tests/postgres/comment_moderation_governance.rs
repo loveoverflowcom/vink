@@ -1036,10 +1036,19 @@ async fn reaffirmation_post_review_and_public_overlay_behave_honestly(pool: PgPo
     assert_eq!(outcome, ("superseded".into(), 4, 4));
     assert_eq!(review_of(&pool, c_app).await, ("rejected".into(), 4));
 
-    // Re-approve c_app and reject c_rej; public shows only c_app, own shows c_rej + reason ONLY to
-    // the writer.
-    let (st, _, _) = decide_http(&app, community(mod_id), c_app, 4, "approve", None).await;
+    // The legacy reject on a public version now owns a hide binding (#797).
+    // An ordinary approval cannot restore it. Reversing a prepublication rejection
+    // still works with its current version and the same public/own overlay rules.
+    let (st, _, blocked) = decide_http(&app, community(mod_id), c_app, 4, "approve", None).await;
+    assert_eq!(st, StatusCode::CONFLICT);
+    assert_eq!(blocked["error"]["code"], "comment_hidden_by_moderation");
+    let ordinary = post(&vink, other(), None, "Bản tiền kiểm được duyệt lại").await;
+    let (st, _, _) =
+        decide_http(&app, community(mod_id), ordinary, 1, "reject", Some(REASON)).await;
     assert_eq!(st, StatusCode::OK);
+    let (st, _, again) = decide_http(&app, community(mod_id), ordinary, 2, "approve", None).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(again["version"], 3);
     let (st, _, _) = decide_http(&app, community(mod_id), c_rej, 1, "reject", Some(REASON)).await;
     assert_eq!(st, StatusCode::OK);
 
@@ -1052,7 +1061,8 @@ async fn reaffirmation_post_review_and_public_overlay_behave_honestly(pool: PgPo
         None,
     )
     .await;
-    assert!(pub_body.contains("Duyệt rồi tái xác nhận"));
+    assert!(!pub_body.contains("Duyệt rồi tái xác nhận"));
+    assert!(pub_body.contains("Bản tiền kiểm được duyệt lại"));
     assert!(!pub_body.contains("Sẽ bị từ chối"));
     assert!(!pub_body.contains(REASON));
 
