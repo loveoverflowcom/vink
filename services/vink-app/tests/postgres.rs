@@ -1164,3 +1164,20 @@ async fn no_publications_is_an_empty_collection_and_not_an_outage(pool: PgPool) 
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
+
+/// Appoint through the operator owner; historical-grant controls seed the old rows explicitly.
+async fn appoint(pool: &PgPool, actor: Uuid) -> Uuid {
+    use vink_app::domain::discussion::moderation::GrantNote;
+    use vink_app::persistence::{GrantOutcome, appoint_moderator};
+    let result = appoint_moderator(
+        pool,
+        PrincipalId::from_uuid(actor),
+        &GrantNote::parse("Moderator fixture").unwrap(),
+        None,
+    )
+    .await
+    .unwrap();
+    match result {
+        GrantOutcome::Granted(id) | GrantOutcome::Existing(id) => id,
+    }
+}

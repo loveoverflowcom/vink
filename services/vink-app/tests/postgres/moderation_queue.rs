@@ -91,6 +91,15 @@ async fn moderation_queue_pages_filter_before_limit_and_recheck_live_authority(p
     }
     grant(&pool, g, Some(id(111)), true, false).await; // duplicate grants must never duplicate rows
     grant(&pool, actor, Some(id(1)), false, true).await;
+    refused(&app, WORKS, actor, StatusCode::FORBIDDEN).await;
+    let remaining = appoint(&pool, actor).await;
+    sqlx::query(
+        "UPDATE moderation_cases SET state='closed',close_reason='superseded' WHERE id < $1",
+    )
+    .bind(id(111))
+    .execute(&pool)
+    .await
+    .unwrap();
     // Same domain oracle as commands, evaluated independently against every target.
     let mut conn = pool.acquire().await.unwrap();
     let now = time::OffsetDateTime::now_utc();
@@ -100,17 +109,18 @@ async fn moderation_queue_pages_filter_before_limit_and_recheck_live_authority(p
     drop(conn);
     let expected: Vec<_> = (1..=120)
         .filter(|n| {
-            d.resolve(
-                PrincipalId::from_uuid(actor),
-                &ReviewTarget {
-                    capability: ReviewCapability::Works,
-                    work: WorkId::from_uuid(id(*n)),
-                    content_owner: PrincipalId::from_uuid(dev_seed::SAMPLE_AUTHOR),
-                    work_owner: PrincipalId::from_uuid(dev_seed::SAMPLE_AUTHOR),
-                },
-                now,
-            )
-            .is_ok()
+            *n >= 111
+                && d.resolve(
+                    PrincipalId::from_uuid(actor),
+                    &ReviewTarget {
+                        capability: ReviewCapability::Works,
+                        work: WorkId::from_uuid(id(*n)),
+                        content_owner: PrincipalId::from_uuid(dev_seed::SAMPLE_AUTHOR),
+                        work_owner: PrincipalId::from_uuid(dev_seed::SAMPLE_AUTHOR),
+                    },
+                    now,
+                )
+                .is_ok()
         })
         .map(id)
         .collect();
@@ -196,12 +206,17 @@ async fn moderation_queue_pages_filter_before_limit_and_recheck_live_authority(p
         .execute(&pool)
         .await
         .unwrap();
-    sqlx::query("UPDATE moderation_cases SET state='claimed',claimed_by=$1 WHERE id=$2")
-        .bind(actor)
-        .bind(id(114))
-        .execute(&pool)
-        .await
-        .unwrap();
+    let path = format!("/api/v1/moderation/works/cases/{}/claim", id(114));
+    let (status, _, body) = call(
+        &app,
+        "POST",
+        &path,
+        Some(actor),
+        Some(ORIGIN),
+        Some(json!({"expected_version":1})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
     sqlx::query("UPDATE work_publications SET audience='private',intent_revision_id=NULL,intent_generation=NULL WHERE work_id=$1")
         .bind(id(115))
         .execute(&pool)
@@ -210,15 +225,15 @@ async fn moderation_queue_pages_filter_before_limit_and_recheck_live_authority(p
     let next = page(&app, &format!("{WORKS}?limit=3&cursor={cursor}"), actor).await;
     assert_eq!(next["items"][0]["id"], id(114).to_string());
     assert_eq!(next["items"][1]["id"], id(116).to_string());
-    let remaining = grant(&pool, actor, Some(id(120)), false, false).await;
+
     sqlx::query("DELETE FROM moderation_group_members WHERE group_id=$1")
         .bind(g)
         .execute(&pool)
         .await
         .unwrap();
     let narrowed = page(&app, &format!("{WORKS}?limit=3&cursor={cursor}"), actor).await;
-    assert_eq!(narrowed["items"][0]["id"], id(120).to_string());
-    assert_ne!(narrowed["authority_key"], first["authority_key"]);
+    assert_eq!(narrowed["items"], next["items"]);
+    assert_eq!(narrowed["authority_key"], first["authority_key"]);
     sqlx::query("UPDATE moderation_grants SET expires_at=now() WHERE id=$1")
         .bind(remaining)
         .execute(&pool)
@@ -231,7 +246,15 @@ async fn moderation_queue_pages_filter_before_limit_and_recheck_live_authority(p
         StatusCode::FORBIDDEN,
     )
     .await;
-    let live = grant(&pool, actor, None, false, false).await;
+    vink_app::persistence::revoke_moderator(&pool, PrincipalId::from_uuid(actor))
+        .await
+        .unwrap();
+    let live = appoint(&pool, actor).await;
+    sqlx::query("UPDATE moderation_cases SET state='queued',close_reason=NULL WHERE id < $1")
+        .bind(id(111))
+        .execute(&pool)
+        .await
+        .unwrap();
     assert_eq!(
         page(&app, WORKS, actor).await["items"]
             .as_array()
@@ -282,7 +305,7 @@ async fn moderation_queue_pages_filter_before_limit_and_recheck_live_authority(p
         .await
         .unwrap();
     refused(&app, WORKS, actor, StatusCode::FORBIDDEN).await;
-    grant(&pool, actor, None, false, false).await;
+    appoint(&pool, actor).await;
     sqlx::query("INSERT INTO principal_suspensions(id,principal_id,reason) VALUES ($1,$2,'test')")
         .bind(Uuid::now_v7())
         .bind(actor)
@@ -432,10 +455,12 @@ async fn moderation_queue_large_sparse_query_plans(pool: PgPool) {
     corpus(&pool, 6000).await;
     let actor = dev_seed::OTHER_PRINCIPAL;
     grant(&pool, actor, Some(id(5999)), false, false).await;
+    refused(&app, WORKS, actor, StatusCode::FORBIDDEN).await;
+    appoint(&pool, actor).await;
     sqlx::raw_sql("ANALYZE moderation_cases; ANALYZE work_publications; ANALYZE revisions; ANALYZE work_appeals;").execute(&pool).await.unwrap();
     assert_eq!(
         page(&app, &format!("{WORKS}?limit=1"), actor).await["items"][0]["id"],
-        id(5999).to_string()
+        id(1).to_string()
     );
     let sql = format!(
         "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) {}",

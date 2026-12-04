@@ -28,7 +28,7 @@ use vink_app::outbox_worker::{OutboxSettings, OutboxWorker};
 use vink_app::persistence::outbox::{
     self, AdmissionShadow, BoxFuture, Claimed, EffectHandler, OutboxEvent, RequeueOutcome,
 };
-use vink_app::persistence::{MIGRATOR, grant_moderator, suspend_principal};
+use vink_app::persistence::{MIGRATOR, appoint_moderator, suspend_principal};
 
 use super::*;
 
@@ -57,7 +57,7 @@ pub(super) async fn setup(pool: &PgPool) -> Vink<PgStore> {
         .await
         .unwrap();
     let note = GrantNote::parse("Kiểm duyệt viên của bộ test").unwrap();
-    grant_moderator(pool, PrincipalId::from_uuid(MODERATOR), &note)
+    appoint_moderator(pool, PrincipalId::from_uuid(MODERATOR), &note, None)
         .await
         .unwrap();
     vink

@@ -19,13 +19,12 @@ use vink_app::domain::discussion::lifecycle::{ModerationVersion, Review};
 use vink_app::domain::discussion::moderation::GrantNote;
 use vink_app::domain::discussion::outbox::{Completion, OutboxPolicy};
 use vink_app::domain::discussion::post_review::CONSUMER as POST_REVIEW_CONSUMER;
-use vink_app::domain::ids::GrantId;
+
 use vink_app::domain::moderation::authority::{GrantScope, GrantSpec, Grantee, ReviewCapability};
 use vink_app::evaluation_worker::EvaluationWorker;
 use vink_app::persistence::MIGRATOR;
 use vink_app::persistence::moderation::{
-    add_admin_seat, create_moderation_grant, remove_admin_seat, revoke_moderation_grant,
-    set_group_membership,
+    add_admin_seat, create_moderation_grant, remove_admin_seat, set_group_membership,
 };
 use vink_app::persistence::outbox as queue;
 use vink_app::persistence::post_review::OperatorPostReview;
@@ -51,7 +50,7 @@ async fn a_new_grant_cannot_bypass_the_in_flight_authority_fence(pool: PgPool) {
             .unwrap();
     let spec = GrantSpec {
         grantee: Grantee::Principal(PrincipalId::from_uuid(reviewer)),
-        capability: ReviewCapability::Comments,
+        capability: ReviewCapability::Moderator,
         scope: GrantScope::Global,
         expires_at: Some(expires_at),
     };
@@ -85,26 +84,16 @@ async fn a_new_grant_cannot_bypass_the_in_flight_authority_fence(pool: PgPool) {
         })
     };
     wait_blocked_by(&pool, pauser_pid).await;
-    let new_grant = create_moderation_grant(
-        &pool,
-        PrincipalId::from_uuid(admin),
-        GrantSpec {
-            expires_at: None,
-            ..spec
-        },
-        OffsetDateTime::now_utc(),
-    )
-    .await
-    .unwrap();
+    let new_grant = legacy_grant(&pool, reviewer, "comments", None, false).await;
     let mut revoking = pool.begin().await.unwrap();
     let revoke_pid = backend_pid(&mut revoking).await;
     sqlx::query("SELECT id FROM moderation_grants WHERE id = $1 FOR UPDATE")
-        .bind(new_grant.as_uuid())
+        .bind(new_grant)
         .execute(&mut *revoking)
         .await
         .unwrap();
     sqlx::query("UPDATE moderation_grants SET revoked = true, revoked_at = now() WHERE id = $1")
-        .bind(new_grant.as_uuid())
+        .bind(new_grant)
         .execute(&mut *revoking)
         .await
         .unwrap();
@@ -234,34 +223,19 @@ async fn publish_work(
     (draft.work_id, snap.revision_id.as_uuid())
 }
 
-async fn create_grant_http(
-    app: &Router,
-    admin_id: Uuid,
-    grantee_kind: &str,
-    grantee_id: Uuid,
+async fn legacy_grant(
+    pool: &PgPool,
+    actor: Uuid,
     capability: &str,
-    scope_work: Option<WorkId>,
+    work: Option<Uuid>,
+    group: bool,
 ) -> Uuid {
-    let mut payload = json!({
-        "grantee_kind": grantee_kind,
-        "grantee_id": grantee_id.to_string(),
-        "capability": capability,
-        "scope_kind": if scope_work.is_some() { "work" } else { "global" },
-    });
-    if let Some(w) = scope_work {
-        payload["scope_work_id"] = json!(w.to_string());
-    }
-    let (status, _, body) = call(
-        app,
-        "POST",
-        "/api/v1/staff/moderation/grants",
-        Some(admin_id),
-        Some(ORIGIN),
-        Some(payload),
-    )
-    .await;
-    assert_eq!(status, StatusCode::CREATED, "create grant failed: {body}");
-    Uuid::parse_str(json(&body)["grant_id"].as_str().unwrap()).unwrap()
+    let id = Uuid::now_v7();
+    sqlx::query("INSERT INTO moderation_grants(id,grantee_kind,grantee_id,capability,scope_kind,scope_work_id,origin)
+        VALUES($1,$2,$3,$4,$5,$6,'admin')").bind(id).bind(if group {"group"} else {"principal"})
+        .bind(actor).bind(capability).bind(if work.is_some() {"work"} else {"global"}).bind(work)
+        .execute(pool).await.unwrap();
+    id
 }
 
 async fn revoke_grant_http(app: &Router, admin_id: Uuid, grant_id: Uuid) {
@@ -306,23 +280,6 @@ async fn add_member_http(app: &Router, admin_id: Uuid, group_id: Uuid, member_id
     )
     .await;
     assert_eq!(status, StatusCode::NO_CONTENT, "add member failed: {body}");
-}
-
-async fn remove_member_http(app: &Router, admin_id: Uuid, group_id: Uuid, member_id: Uuid) {
-    let (status, _, body) = call(
-        app,
-        "DELETE",
-        &format!("/api/v1/staff/moderation/groups/{group_id}/members/{member_id}"),
-        Some(admin_id),
-        Some(ORIGIN),
-        None,
-    )
-    .await;
-    assert_eq!(
-        status,
-        StatusCode::NO_CONTENT,
-        "remove member failed: {body}"
-    );
 }
 
 fn community(actor: Uuid) -> ReviewActor {
@@ -409,322 +366,126 @@ async fn decision_provenance(
     .unwrap()
 }
 
-/// Admin seat, individual `comments` grant, group `comments` grant and legacy grant each operate
-/// queue + decisions without a legacy supplement, record exact provenance, respect standing and
-/// lose access immediately upon revocation / removal.
+/// Old grants are kept for provenance, including a complete pair of independent global grants.
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
-async fn admin_individual_group_and_legacy_authorities_work_and_record_provenance(pool: PgPool) {
+async fn product_queues_and_writes_require_an_explicit_appointment(pool: PgPool) {
     let app = app(&pool).await;
     let vink = seeded(&pool).await;
-    let admin_id = Uuid::now_v7();
-    let ind_id = Uuid::now_v7();
-    let grp_member_id = Uuid::now_v7();
-    let legacy_id = Uuid::now_v7();
-    for (id, name) in [
-        (admin_id, "Quản trị viên"),
-        (ind_id, "Duyệt viên cá nhân"),
-        (grp_member_id, "Duyệt viên nhóm"),
-        (legacy_id, "Duyệt viên kế thừa"),
-    ] {
-        insert_principal(&pool, id, name).await;
-    }
-    grant_admin(&pool, admin_id).await;
-    let ind_grant = create_grant_http(&app, admin_id, "principal", ind_id, "comments", None).await;
-    let group_id = create_group_http(&app, admin_id, "Tổ bình luận").await;
-    let grp_grant = create_grant_http(&app, admin_id, "group", group_id, "comments", None).await;
-    add_member_http(&app, admin_id, group_id, grp_member_id).await;
-    let legacy_note = GrantNote::parse("Grant bình luận kế thừa").unwrap();
-    let GrantOutcome::Granted(legacy_grant) =
-        grant_moderator(&pool, PrincipalId::from_uuid(legacy_id), &legacy_note)
-            .await
-            .unwrap()
-    else {
-        panic!("expected fresh legacy grant");
-    };
-
-    let c1 = post(&vink, other(), None, "Duyệt bởi grant cá nhân").await;
-    let c2 = post(&vink, other(), None, "Từ chối bởi grant nhóm").await;
-    let c3 = post(&vink, other(), None, "Gỡ bởi ghế admin").await;
-    let c4 = post(&vink, other(), None, "Duyệt bởi grant kế thừa").await;
-
-    // All four distinct authorities see all 4 pending items in the queue with no-store.
-    for reviewer in [
-        staff(admin_id),
-        community(ind_id),
-        community(grp_member_id),
-        community(legacy_id),
-    ] {
-        let (st, cache, body) = get_queue_http(&app, reviewer, None, None).await;
-        assert_eq!(st, StatusCode::OK, "queue failed for {reviewer:?}: {body}");
-        assert_eq!(cache.as_deref(), Some("no-store"));
-        assert_eq!(body["pending_total"], 4);
-        let items = body["items"].as_array().unwrap();
-        assert_eq!(items.len(), 4);
-        assert!(items.iter().all(|item| item["can_decide"] == true));
-    }
-
-    // Decide with each authority path & verify HTTP + provenance row.
-    let (st, cache, res) = decide_http(&app, community(ind_id), c1, 1, "approve", None).await;
-    assert_eq!(st, StatusCode::OK, "{res}");
-    assert_eq!(cache.as_deref(), Some("no-store"));
-    assert_eq!(res["review"], "approved");
-    assert_eq!(res["version"], 2);
-    assert_eq!(
-        decision_provenance(&pool, c1, 2).await,
-        (
-            "governance_grant".into(),
-            None,
-            Some(ind_grant),
-            ind_id,
-            None
-        )
+    let admin = Uuid::now_v7();
+    insert_principal(&pool, admin, "Admin").await;
+    grant_admin(&pool, admin).await;
+    let group = create_group_http(&app, admin, "Nhóm cũ").await;
+    let target = post(&vink, other(), None, "Một nhận xét").await;
+    let open = format!(
+        "/api/v1/moderation/works/{}/revisions/{}/cases",
+        dev_seed::SAMPLE_WORK,
+        dev_seed::SAMPLE_REVISION
     );
-
-    let (st, _, res) = decide_http(
-        &app,
-        community(grp_member_id),
-        c2,
-        1,
-        "reject",
-        Some(REASON),
-    )
-    .await;
-    assert_eq!(st, StatusCode::OK, "{res}");
-    assert_eq!(res["review"], "rejected");
-    assert_eq!(
-        decision_provenance(&pool, c2, 2).await,
-        (
-            "governance_grant".into(),
-            None,
-            Some(grp_grant),
-            grp_member_id,
-            Some(REASON.into())
-        )
-    );
-
-    let (st, _, res) = decide_http(&app, staff(admin_id), c3, 1, "remove", Some(REASON)).await;
-    assert_eq!(st, StatusCode::OK, "{res}");
-    assert_eq!(res["removed"], true);
-    let removed_kind: Option<String> =
-        sqlx::query_scalar("SELECT removal FROM comments WHERE id = $1")
-            .bind(c3.as_uuid())
-            .fetch_one(&pool)
-            .await
-            .unwrap();
-    assert_eq!(removed_kind.as_deref(), Some("moderation"));
-    assert_eq!(
-        decision_provenance(&pool, c3, 2).await,
-        ("admin".into(), None, None, admin_id, Some(REASON.into()))
-    );
-
-    let (st, _, res) = decide_http(&app, community(legacy_id), c4, 1, "approve", None).await;
-    assert_eq!(st, StatusCode::OK, "{res}");
-    assert_eq!(
-        decision_provenance(&pool, c4, 2).await,
-        (
-            "legacy_grant".into(),
-            Some(legacy_grant),
-            None,
-            legacy_id,
-            None
-        )
-    );
-
-    // Suspended governance moderator is refused (both store and HTTP) and writes nothing.
-    let c5 = post(&vink, other(), None, "Sau khi đình chỉ").await;
-    suspend_principal(&pool, PrincipalId::from_uuid(ind_id), &suspension_reason())
-        .await
-        .unwrap();
-    assert_eq!(
-        vink.moderate_comment(
-            principal(ind_id).map(ReviewActor::Moderator),
-            ModerateComment {
-                comment_id: c5,
-                expected_version: 1,
-                action: ModerationAction::Approve,
-                reason: None,
-            },
-        )
-        .await,
-        Err(DiscussionError::Suspended)
-    );
-    let (st, _, body) = get_queue_http(&app, community(ind_id), None, None).await;
-    assert_eq!(st, StatusCode::FORBIDDEN, "{body}");
-    assert_eq!(body["error"]["code"], "principal_suspended");
-    let (st, _, body) = decide_http(&app, community(ind_id), c5, 1, "approve", None).await;
-    assert_eq!(st, StatusCode::FORBIDDEN, "{body}");
-    assert_eq!(body["error"]["code"], "principal_suspended");
-    reinstate_principal(&pool, PrincipalId::from_uuid(ind_id))
-        .await
-        .unwrap();
-
-    // Removing group membership / revoking individual grant / removing admin seat removes access.
-    remove_member_http(&app, admin_id, group_id, grp_member_id).await;
-    revoke_grant_http(&app, admin_id, ind_grant).await;
-    {
-        let mut conn = pool.acquire().await.unwrap();
-        assert!(
-            remove_admin_seat(&mut conn, "op", PrincipalId::from_uuid(admin_id), None)
+    for kind in ["admin", "inherited", "pair", "group", "work"] {
+        let actor = if kind == "admin" {
+            admin
+        } else {
+            let id = Uuid::now_v7();
+            insert_principal(&pool, id, kind).await;
+            id
+        };
+        match kind {
+            "inherited" => {
+                sqlx::query("INSERT INTO discussion_moderator_grants(id,principal_id,note) VALUES(gen_random_uuid(),$1,'legacy')").bind(actor).execute(&pool).await.unwrap();
+            }
+            "pair" => {
+                for cap in ["works", "comments"] {
+                    legacy_grant(&pool, actor, cap, None, false).await;
+                }
+            }
+            "group" => {
+                add_member_http(&app, admin, group, actor).await;
+                legacy_grant(&pool, group, "comments", None, true).await;
+            }
+            "work" => {
+                legacy_grant(&pool, actor, "works", Some(dev_seed::SAMPLE_WORK), false).await;
+            }
+            _ => {}
+        }
+        assert_eq!(
+            get_queue_http(&app, community(actor), None, None).await.0,
+            StatusCode::FORBIDDEN,
+            "{kind}"
+        );
+        assert_eq!(
+            decide_http(&app, community(actor), target, 1, "approve", None)
                 .await
-                .unwrap()
+                .0,
+            StatusCode::FORBIDDEN,
+            "{kind}"
+        );
+        assert_eq!(
+            call(
+                &app,
+                "GET",
+                "/api/v1/moderation/works/queue",
+                Some(actor),
+                None,
+                None
+            )
+            .await
+            .0,
+            StatusCode::FORBIDDEN,
+            "{kind}"
+        );
+        assert_eq!(
+            call(&app, "POST", &open, Some(actor), Some(ORIGIN), None)
+                .await
+                .0,
+            StatusCode::FORBIDDEN,
+            "{kind}"
         );
     }
-    for lost in [grp_member_id, ind_id] {
-        let (st, _, body) = get_queue_http(&app, community(lost), None, None).await;
-        assert_eq!(st, StatusCode::FORBIDDEN, "lost queue {lost}: {body}");
-        assert_eq!(body["error"]["code"], "not_moderator");
-        let (st, _, body) = decide_http(&app, community(lost), c5, 1, "approve", None).await;
-        assert_eq!(st, StatusCode::FORBIDDEN, "lost decide {lost}: {body}");
-        assert_eq!(body["error"]["code"], "not_moderator");
+    assert_eq!(review_of(&pool, target).await, ("pending".into(), 1));
+    let mut decisions = Vec::new();
+    for name in ["Moderator một", "Moderator hai"] {
+        let actor = Uuid::now_v7();
+        insert_principal(&pool, actor, name).await;
+        let grant = appoint(&pool, actor).await;
+        let comment = post(&vink, other(), None, name).await;
+        assert_eq!(
+            get_queue_http(&app, community(actor), None, None).await.0,
+            StatusCode::OK
+        );
+        assert_eq!(
+            call(
+                &app,
+                "GET",
+                "/api/v1/moderation/works/queue",
+                Some(actor),
+                None,
+                None
+            )
+            .await
+            .0,
+            StatusCode::OK
+        );
+        assert_eq!(
+            decide_http(&app, community(actor), comment, 1, "approve", None)
+                .await
+                .0,
+            StatusCode::OK
+        );
+        decisions.push((actor, grant, comment));
     }
-    let (st, _, body) = get_queue_http(&app, staff(admin_id), None, None).await;
-    assert_eq!(st, StatusCode::FORBIDDEN);
-    assert_eq!(body["error"]["code"], "staff_ineligible");
-    let (st, _, body) = decide_http(&app, staff(admin_id), c5, 1, "approve", None).await;
-    assert_eq!(st, StatusCode::FORBIDDEN);
-    assert_eq!(body["error"]["code"], "staff_ineligible");
+    for (actor, grant, comment) in decisions {
+        revoke_grant_http(&app, admin, grant).await;
+        assert_eq!(
+            decision_provenance(&pool, comment, 2).await,
+            ("governance_grant".into(), None, Some(grant), actor, None)
+        );
+        assert_eq!(
+            get_queue_http(&app, community(actor), None, None).await.0,
+            StatusCode::FORBIDDEN
+        );
+    }
 }
 
-/// Capability separation (`works` != `comments`) and per-`WorkId` scope apply on both queue and
-/// decisions; inherited legacy comment grants do not grant work review.
-#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
-async fn capability_separation_and_work_scope_enforced_strictly(pool: PgPool) {
-    let app = app(&pool).await;
-    let vink = seeded(&pool).await;
-    let admin_id = Uuid::now_v7();
-    let works_only_id = Uuid::now_v7();
-    let scoped_mod_id = Uuid::now_v7();
-    let author2_id = Uuid::now_v7();
-    let legacy_id = Uuid::now_v7();
-    for (id, name) in [
-        (admin_id, "Admin"),
-        (works_only_id, "Chỉ duyệt tác phẩm"),
-        (scoped_mod_id, "Duyệt theo bài"),
-        (author2_id, "Tác giả hai"),
-        (legacy_id, "Kế thừa cũ"),
-    ] {
-        insert_principal(&pool, id, name).await;
-    }
-    grant_admin(&pool, admin_id).await;
-    create_grant_http(&app, admin_id, "principal", works_only_id, "works", None).await;
-    let w1 = sample_work();
-    let (w2, _) = publish_work(&pool, &vink, author2_id, "Tác phẩm hai").await;
-    let scoped_w1 = create_grant_http(
-        &app,
-        admin_id,
-        "principal",
-        scoped_mod_id,
-        "comments",
-        Some(w1),
-    )
-    .await;
-    let legacy_note = GrantNote::parse("Chỉ bình luận").unwrap();
-    grant_moderator(&pool, PrincipalId::from_uuid(legacy_id), &legacy_note)
-        .await
-        .unwrap();
-
-    let c_w1 = post_on(
-        &vink,
-        dev_seed::OTHER_PRINCIPAL,
-        w1,
-        None,
-        "Bình luận bài 1",
-    )
-    .await;
-    let c_w2 = post_on(
-        &vink,
-        dev_seed::OTHER_PRINCIPAL,
-        w2,
-        None,
-        "Bình luận bài 2",
-    )
-    .await;
-
-    // Works-only grant is refused on comment queue, comment decision and missing comment ID.
-    let (st, _, body) = get_queue_http(&app, community(works_only_id), None, None).await;
-    assert_eq!(st, StatusCode::FORBIDDEN);
-    assert_eq!(body["error"]["code"], "not_moderator");
-    for target in [c_w1, CommentId::from_uuid(Uuid::now_v7())] {
-        let (st, _, body) =
-            decide_http(&app, community(works_only_id), target, 1, "approve", None).await;
-        assert_eq!(st, StatusCode::FORBIDDEN);
-        assert_eq!(body["error"]["code"], "not_moderator");
-    }
-
-    // Inherited comment grant is refused on works moderation queue.
-    let (st, _, body) = call(
-        &app,
-        "GET",
-        "/api/v1/moderation/works/queue",
-        Some(legacy_id),
-        None,
-        None,
-    )
-    .await;
-    assert_eq!(st, StatusCode::FORBIDDEN, "works queue for legacy: {body}");
-
-    // A scoped moderator sees only W1. An ID outside W1 has the same outcome as an absent ID.
-    let (st, _, body) = get_queue_http(&app, community(scoped_mod_id), None, None).await;
-    assert_eq!(st, StatusCode::OK, "{body}");
-    assert_eq!(body["pending_total"], 1);
-    assert_eq!(body["items"].as_array().unwrap().len(), 1);
-    assert_eq!(body["items"][0]["comment_id"], c_w1.to_string());
-
-    let outside = decide_http(&app, community(scoped_mod_id), c_w2, 99, "approve", None).await;
-    let missing = decide_http(
-        &app,
-        community(scoped_mod_id),
-        CommentId::from_uuid(Uuid::now_v7()),
-        99,
-        "approve",
-        None,
-    )
-    .await;
-    assert_eq!(outside, missing);
-    assert_eq!(outside.0, StatusCode::FORBIDDEN);
-    assert_eq!(outside.1.as_deref(), Some("no-store"));
-    assert_eq!(outside.2["error"]["code"], "not_moderator");
-
-    let (st, _, body) = decide_http(&app, community(scoped_mod_id), c_w1, 1, "approve", None).await;
-    assert_eq!(st, StatusCode::OK, "{body}");
-    assert_eq!(
-        decision_provenance(&pool, c_w1, 2).await,
-        (
-            "governance_grant".into(),
-            None,
-            Some(scoped_w1),
-            scoped_mod_id,
-            None
-        )
-    );
-
-    // Granting a group grant scoped to W2 widens queue & allows deciding c_w2; revoking W1 shrinks.
-    let grp = create_group_http(&app, admin_id, "Nhóm bài 2").await;
-    let scoped_w2 = create_grant_http(&app, admin_id, "group", grp, "comments", Some(w2)).await;
-    add_member_http(&app, admin_id, grp, scoped_mod_id).await;
-    let c_w1_b = post_on(&vink, dev_seed::OTHER_PRINCIPAL, w1, None, "Bài 1 tiếp").await;
-
-    let (st, _, body) = get_queue_http(&app, community(scoped_mod_id), None, None).await;
-    assert_eq!(st, StatusCode::OK);
-    assert_eq!(body["pending_total"], 2);
-    revoke_grant_http(&app, admin_id, scoped_w1).await;
-
-    let (st, _, body) = get_queue_http(&app, community(scoped_mod_id), None, None).await;
-    assert_eq!(st, StatusCode::OK);
-    assert_eq!(body["pending_total"], 1);
-    assert_eq!(body["items"][0]["comment_id"], c_w2.to_string());
-    let (st, _, body) =
-        decide_http(&app, community(scoped_mod_id), c_w1_b, 1, "approve", None).await;
-    assert_eq!(st, StatusCode::FORBIDDEN);
-    assert_eq!(body["error"]["code"], "not_moderator");
-    let (st, _, body) = decide_http(&app, community(scoped_mod_id), c_w2, 1, "approve", None).await;
-    assert_eq!(st, StatusCode::OK, "{body}");
-    assert_eq!(decision_provenance(&pool, c_w2, 2).await.2, Some(scoped_w2));
-}
-
-/// Admin seat, individual grant, work-scoped grant and group grant all enforce strict recusal on
-/// own comments and comments on own works (excluded from queue & `pending_total`, `403
-/// moderator_recused` on decision).
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
 async fn admin_and_governance_moderators_recuse_from_own_comments_and_works(pool: PgPool) {
     let app = app(&pool).await;
@@ -740,10 +501,7 @@ async fn admin_and_governance_moderators_recuse_from_own_comments_and_works(pool
         insert_principal(&pool, id, name).await;
     }
     grant_admin(&pool, admin_id).await;
-    let group_id = create_group_http(&app, admin_id, "Nhóm duyệt").await;
-    create_grant_http(&app, admin_id, "group", group_id, "comments", None).await;
-    add_member_http(&app, admin_id, group_id, grp_mod_id).await;
-    create_grant_http(&app, admin_id, "principal", peer_id, "comments", None).await;
+    appoint(&pool, grp_mod_id).await;
 
     let (w_admin, _) = publish_work(&pool, &vink, admin_id, "Tác phẩm của Admin").await;
     let (w_grp, _) = publish_work(&pool, &vink, grp_mod_id, "Tác phẩm của Mod nhóm").await;
@@ -817,107 +575,6 @@ async fn admin_and_governance_moderators_recuse_from_own_comments_and_works(pool
 /// When an actor holds multiple overlapping bases and one is revoked or expires, decisions continue
 /// via a surviving basis and audit records that live basis (never the revoked/expired one).
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
-async fn fallback_records_surviving_live_authority_provenance(pool: PgPool) {
-    let app = app(&pool).await;
-    let vink = seeded(&pool).await;
-    let admin_id = Uuid::now_v7();
-    let dual_id = Uuid::now_v7();
-    insert_principal(&pool, admin_id, "Admin").await;
-    insert_principal(&pool, dual_id, "Đa căn cứ").await;
-    grant_admin(&pool, admin_id).await;
-    grant_admin(&pool, dual_id).await;
-
-    // Give dual_id: admin seat + individual global grant + group grant + legacy grant.
-    let ind_grant = create_grant_http(&app, admin_id, "principal", dual_id, "comments", None).await;
-    let grp = create_group_http(&app, admin_id, "Nhóm dự phòng").await;
-    let grp_grant = create_grant_http(&app, admin_id, "group", grp, "comments", None).await;
-    add_member_http(&app, admin_id, grp, dual_id).await;
-    let legacy_note = GrantNote::parse("Grant kế thừa").unwrap();
-    let GrantOutcome::Granted(legacy_grant) =
-        grant_moderator(&pool, PrincipalId::from_uuid(dual_id), &legacy_note)
-            .await
-            .unwrap()
-    else {
-        panic!("expected legacy grant");
-    };
-
-    let c1 = post(&vink, other(), None, "1: ưu tiên admin").await;
-    let c2 = post(&vink, other(), None, "2: rơi về grant cá nhân").await;
-    let c3 = post(&vink, other(), None, "3: rơi về grant nhóm").await;
-    let c4 = post(&vink, other(), None, "4: rơi về grant kế thừa").await;
-
-    assert_eq!(
-        decide_http(&app, staff(dual_id), c1, 1, "approve", None)
-            .await
-            .0,
-        StatusCode::OK
-    );
-    assert_eq!(decision_provenance(&pool, c1, 2).await.0, "admin");
-
-    {
-        let mut conn = pool.acquire().await.unwrap();
-        remove_admin_seat(&mut conn, "op", PrincipalId::from_uuid(dual_id), None)
-            .await
-            .unwrap();
-    }
-    assert_eq!(
-        decide_http(&app, community(dual_id), c2, 1, "approve", None)
-            .await
-            .0,
-        StatusCode::OK
-    );
-    assert_eq!(
-        decision_provenance(&pool, c2, 2).await,
-        (
-            "governance_grant".into(),
-            None,
-            Some(ind_grant),
-            dual_id,
-            None
-        )
-    );
-
-    revoke_grant_http(&app, admin_id, ind_grant).await;
-    assert_eq!(
-        decide_http(&app, community(dual_id), c3, 1, "approve", None)
-            .await
-            .0,
-        StatusCode::OK
-    );
-    assert_eq!(
-        decision_provenance(&pool, c3, 2).await,
-        (
-            "governance_grant".into(),
-            None,
-            Some(grp_grant),
-            dual_id,
-            None
-        )
-    );
-
-    revoke_grant_http(&app, admin_id, grp_grant).await;
-    assert_eq!(
-        decide_http(&app, community(dual_id), c4, 1, "approve", None)
-            .await
-            .0,
-        StatusCode::OK
-    );
-    assert_eq!(
-        decision_provenance(&pool, c4, 2).await,
-        (
-            "legacy_grant".into(),
-            Some(legacy_grant),
-            None,
-            dual_id,
-            None
-        )
-    );
-}
-
-/// Queue pagination (`limit`, `cursor`, `pending_total`) stays exact across interleaved scoped,
-/// out-of-scope, recused, author-hidden and review-withdrawn works (`O-03@r2`), and refuses stale
-/// cursors cleanly when authority ends mid-pagination.
-#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
 async fn scoped_pagination_cursors_handle_interleaving_hidden_works_and_stale_cursors(
     pool: PgPool,
 ) {
@@ -944,7 +601,7 @@ async fn scoped_pagination_cursors_handle_interleaving_hidden_works_and_stale_cu
 
     // Interleave comments across eligible, disallowed and recused works.
     let c_w1_1 = post_on(&vink, dev_seed::OTHER_PRINCIPAL, w1, None, "E1").await;
-    let _c_w2_a = post_on(&vink, dev_seed::OTHER_PRINCIPAL, w2_disallowed, None, "D1").await;
+    let _c_w2_a = post_on(&vink, mod_id, w2_disallowed, None, "D1").await;
     let _c_recused_author = post_on(&vink, mod_id, w1, None, "R1: mod viết").await;
     let c_w3 = post_on(
         &vink,
@@ -970,7 +627,7 @@ async fn scoped_pagination_cursors_handle_interleaving_hidden_works_and_stale_cu
         "E3: trước rút",
     )
     .await;
-    let _c_w2_b = post_on(&vink, dev_seed::OTHER_PRINCIPAL, w2_disallowed, None, "D2").await;
+    let _c_w2_b = post_on(&vink, mod_id, w2_disallowed, None, "D2").await;
     let c_w1_2 = post_on(&vink, dev_seed::OTHER_PRINCIPAL, w1, None, "E4").await;
 
     // Hide w3 via author `set_private`, and review-withdraw w4 via moderation case reject.
@@ -1013,35 +670,7 @@ async fn scoped_pagination_cursors_handle_interleaving_hidden_works_and_stale_cu
     .await;
     assert_eq!(st, StatusCode::OK, "conclude: {body}");
 
-    let g_w1 = create_grant_http(&app, admin_id, "principal", mod_id, "comments", Some(w1)).await;
-    let g_w3 = create_grant_http(
-        &app,
-        admin_id,
-        "principal",
-        mod_id,
-        "comments",
-        Some(w3_hidden),
-    )
-    .await;
-    let g_w4 = create_grant_http(
-        &app,
-        admin_id,
-        "principal",
-        mod_id,
-        "comments",
-        Some(w4_withdrawn),
-    )
-    .await;
-    let _g_w5 = create_grant_http(
-        &app,
-        admin_id,
-        "principal",
-        mod_id,
-        "comments",
-        Some(w5_mods_own),
-    )
-    .await;
-
+    let g_w1 = appoint(&pool, mod_id).await;
     // Walk limit=2 across the 4 eligible comments: no underfilled pages, no trailing empty page.
     let (st, _, page1) = get_queue_http(&app, community(mod_id), None, Some(2)).await;
     assert_eq!(st, StatusCode::OK, "{page1}");
@@ -1079,17 +708,7 @@ async fn scoped_pagination_cursors_handle_interleaving_hidden_works_and_stale_cu
         StatusCode::OK
     );
 
-    // Narrowing scope mid-pagination with old cursor drops revoked works and adjusts pending_total;
-    // losing remaining comments authority fails closed (`403 not_moderator`) even with old cursor.
     revoke_grant_http(&app, admin_id, g_w1).await;
-    let (st, _, body) = get_queue_http(&app, community(mod_id), Some(&cursor1), Some(2)).await;
-    assert_eq!(st, StatusCode::OK, "{body}");
-    assert_eq!(body["pending_total"], 0);
-    assert!(body["items"].as_array().unwrap().is_empty());
-
-    revoke_grant_http(&app, admin_id, g_w3).await;
-    revoke_grant_http(&app, admin_id, g_w4).await;
-    revoke_grant_http(&app, admin_id, _g_w5).await;
     let (st, _, body) = get_queue_http(&app, community(mod_id), Some(&cursor1), Some(2)).await;
     assert_eq!(st, StatusCode::FORBIDDEN, "{body}");
     assert_eq!(body["error"]["code"], "not_moderator");
@@ -1112,14 +731,9 @@ async fn schema_provenance_atomicity_history_and_upgrade_backout(pool: PgPool) {
     let vink = seeded(&pool).await;
     let legacy_mod = Uuid::now_v7();
     insert_principal(&pool, legacy_mod, "Legacy trước nâng cấp").await;
-    let note = GrantNote::parse("Trước nâng cấp").unwrap();
-    let GrantOutcome::Granted(legacy_grant) =
-        grant_moderator(&pool, PrincipalId::from_uuid(legacy_mod), &note)
-            .await
-            .unwrap()
-    else {
-        panic!("expected grant");
-    };
+    let legacy_grant = Uuid::now_v7();
+    sqlx::query("INSERT INTO discussion_moderator_grants(id,principal_id,note) VALUES($1,$2,'Trước nâng cấp')")
+        .bind(legacy_grant).bind(legacy_mod).execute(&pool).await.unwrap();
     // This test isolates the governance upgrade/backout while submitting through today's writer.
     sqlx::raw_sql(include_str!(
         "../../migrations/20261206000000_comment_body_format.sql"
@@ -1178,6 +792,12 @@ async fn schema_provenance_atomicity_history_and_upgrade_backout(pool: PgPool) {
     let migrated = upgrade_before_cutover(&pool).await;
     assert_eq!(migrated.applied, vec![COMMENT_GOVERNANCE_MIGRATION]);
 
+    sqlx::raw_sql(include_str!(
+        "../../migrations/20261221000000_product_moderation_projection.sql"
+    ))
+    .execute(&pool)
+    .await
+    .unwrap();
     // Governance provenance constraints reject every invalid/contradictory provenance combination.
     let app = app(&pool).await;
     let admin_id = Uuid::now_v7();
@@ -1185,8 +805,8 @@ async fn schema_provenance_atomicity_history_and_upgrade_backout(pool: PgPool) {
     insert_principal(&pool, admin_id, "Admin schema").await;
     insert_principal(&pool, gov_mod, "Gov schema").await;
     grant_admin(&pool, admin_id).await;
-    let gov_grant = create_grant_http(&app, admin_id, "principal", gov_mod, "comments", None).await;
-    let work_grant = create_grant_http(&app, admin_id, "principal", gov_mod, "works", None).await;
+    let gov_grant = appoint(&pool, gov_mod).await;
+    let work_grant = self::legacy_grant(&pool, gov_mod, "works", None, false).await;
 
     let bad_c = post(&vink, other(), None, "Kiểm ràng buộc SQL").await;
     let shape = "comment_moderation_decisions_provenance_required";
@@ -1318,7 +938,7 @@ async fn reaffirmation_post_review_and_public_overlay_behave_honestly(pool: PgPo
     insert_principal(&pool, admin_id, "Admin").await;
     insert_principal(&pool, mod_id, "Mod PR").await;
     grant_admin(&pool, admin_id).await;
-    create_grant_http(&app, admin_id, "principal", mod_id, "comments", None).await;
+    appoint(&pool, mod_id).await;
 
     let c_app = post(&vink, other(), None, "Duyệt rồi tái xác nhận").await;
     let c_rej = post(&vink, other(), None, "Sẽ bị từ chối").await;
@@ -1481,7 +1101,7 @@ async fn concurrent_revocations_membership_seat_expiry_and_self_admin_races(pool
         PrincipalId::from_uuid(admin_mod),
         GrantSpec {
             grantee: Grantee::Principal(PrincipalId::from_uuid(solo_mod)),
-            capability: ReviewCapability::Comments,
+            capability: ReviewCapability::Moderator,
             scope: GrantScope::Global,
             expires_at: None,
         },
@@ -1516,263 +1136,35 @@ async fn concurrent_revocations_membership_seat_expiry_and_self_admin_races(pool
     revoking.commit().await.unwrap();
     assert_eq!(deciding.await.unwrap(), Err(DiscussionError::NotModerator));
 
-    // 2. SAME principal `admin_mod` holds Level 1 FOR SHARE via paused `moderate_comment`, while
-    //    `admin_mod` concurrently calls `revoke_moderation_grant` & `set_group_membership(false)`:
-    //    zero AB-BA deadlock; decision completes under held grant, then revoke/leave succeed!
-    let grp = vink_app::persistence::moderation::create_moderation_group(
+    // A membership change cannot revoke an explicit appointment, even for a seated moderator.
+    let group = vink_app::persistence::moderation::create_moderation_group(
         &pool,
         PrincipalId::from_uuid(admin_mod),
-        "Nhóm race",
+        "Lịch sử",
         now,
     )
     .await
     .unwrap();
-    set_group_membership(
-        &pool,
-        PrincipalId::from_uuid(admin_mod),
-        grp,
-        PrincipalId::from_uuid(admin_mod),
-        true,
-        now,
-    )
-    .await
-    .unwrap();
-    let g_self_grp = create_moderation_grant(
-        &pool,
-        PrincipalId::from_uuid(admin_mod),
-        GrantSpec {
-            grantee: Grantee::Group(grp),
-            capability: ReviewCapability::Comments,
-            scope: GrantScope::Global,
-            expires_at: None,
-        },
-        now,
-    )
-    .await
-    .unwrap();
-    // Temporarily remove admin_mod's admin seat so decision rests directly on `g_self_grp`.
-    // Use another admin `second_admin` or grant/restore admin seat via SQL/helper:
-    // Actually keep admin_mod WITH admin seat during revoke_grant/set_group_membership so BOTH
-    // `moderate_comment` (Level 1 -> 2 -> 3(admin_mod)) AND `revoke_moderation_grant` (Level 1 ->
-    // 3(admin_mod)) contend on BOTH Level 1 (`g_self_grp`/`grp`) AND Level 3 (`principals(admin_mod)`).
-    let g_self_ind = create_moderation_grant(
-        &pool,
-        PrincipalId::from_uuid(admin_mod),
-        GrantSpec {
-            grantee: Grantee::Principal(PrincipalId::from_uuid(admin_mod)),
-            capability: ReviewCapability::Comments,
-            scope: GrantScope::Global,
-            expires_at: None,
-        },
-        now,
-    )
-    .await
-    .unwrap();
-    let c2 = post(
-        &vink,
-        other(),
-        None,
-        "Race 2: không deadlock với chính admin",
-    )
-    .await;
-    let mut pauser = pool.begin().await.unwrap();
-    let pauser_pid = backend_pid(&mut pauser).await;
-    sqlx::query("SELECT 1 FROM comments WHERE id = $1 FOR UPDATE")
-        .bind(c2.as_uuid())
-        .execute(&mut *pauser)
+    let pid = PrincipalId::from_uuid(admin_mod);
+    appoint(&pool, admin_mod).await;
+    set_group_membership(&pool, pid, group, pid, true, now)
         .await
         .unwrap();
-    let deciding = {
-        let vink = Arc::clone(&vink);
-        tokio::spawn(async move {
-            vink.moderate_comment(
-                principal(admin_mod).map(ReviewActor::Moderator),
-                ModerateComment {
-                    comment_id: c2,
-                    expected_version: 1,
-                    action: ModerationAction::Approve,
-                    reason: None,
-                },
-            )
-            .await
-        })
-    };
-    wait_blocked_by(&pool, pauser_pid).await;
-    let self_revoke = {
-        let pool = pool.clone();
-        tokio::spawn(async move {
-            revoke_moderation_grant(
-                &pool,
-                PrincipalId::from_uuid(admin_mod),
-                g_self_ind,
-                OffsetDateTime::now_utc(),
-            )
-            .await
-        })
-    };
-    let self_leave = {
-        let pool = pool.clone();
-        tokio::spawn(async move {
-            set_group_membership(
-                &pool,
-                PrincipalId::from_uuid(admin_mod),
-                grp,
-                PrincipalId::from_uuid(admin_mod),
-                false,
-                OffsetDateTime::now_utc(),
-            )
-            .await
-        })
-    };
-    // Both revocation AND group leave wait cleanly behind the in-flight decision with 0 deadlocks.
-    wait_blocked(&pool, 3).await;
-    pauser.rollback().await.unwrap();
-    assert_eq!(deciding.await.unwrap().unwrap().review(), Review::Approved);
-    self_revoke.await.unwrap().unwrap();
-    self_leave.await.unwrap().unwrap();
-    let _ = g_self_grp;
-
-    // 3. Uncommitted group removal + uncommitted admin seat removal both block then refuse/fallback.
-    let g_fallback = create_moderation_grant(
-        &pool,
-        PrincipalId::from_uuid(admin_mod),
-        GrantSpec {
-            grantee: Grantee::Principal(PrincipalId::from_uuid(solo_mod)),
-            capability: ReviewCapability::Comments,
-            scope: GrantScope::Global,
-            expires_at: None,
-        },
-        OffsetDateTime::now_utc(),
-    )
-    .await
-    .unwrap();
-    let g_primary = create_moderation_grant(
-        &pool,
-        PrincipalId::from_uuid(admin_mod),
-        GrantSpec {
-            grantee: Grantee::Principal(PrincipalId::from_uuid(solo_mod)),
-            capability: ReviewCapability::Comments,
-            scope: GrantScope::Global,
-            expires_at: None,
-        },
-        OffsetDateTime::now_utc(),
-    )
-    .await
-    .unwrap();
-    // Make g_fallback second in creation/directory order vs g_primary first: grant order in table
-    // is insertion order, so revoking g_fallback leaves g_primary as fallback cleanly.
-    let c3 = post(&vink, other(), None, "Race 3: rơi về grant còn sống").await;
-    let mut rev_primary = pool.begin().await.unwrap();
-    let rev_primary_pid = backend_pid(&mut rev_primary).await;
-    sqlx::query("UPDATE moderation_grants SET revoked = true, revoked_at = now() WHERE id = $1")
-        .bind(g_fallback.as_uuid())
-        .execute(&mut *rev_primary)
+    set_group_membership(&pool, pid, group, pid, false, now)
         .await
         .unwrap();
-    let deciding = {
-        let vink = Arc::clone(&vink);
-        tokio::spawn(async move {
-            vink.moderate_comment(
-                principal(solo_mod).map(ReviewActor::Moderator),
-                ModerateComment {
-                    comment_id: c3,
-                    expected_version: 1,
-                    action: ModerationAction::Approve,
-                    reason: None,
-                },
-            )
-            .await
-        })
-    };
-    wait_blocked_by(&pool, rev_primary_pid).await;
-    rev_primary.commit().await.unwrap();
-    assert_eq!(deciding.await.unwrap().unwrap().review(), Review::Approved);
-    assert_eq!(
-        decision_provenance(&pool, c3, 2).await,
-        (
-            "governance_grant".into(),
-            None,
-            Some(g_primary.as_uuid()),
-            solo_mod,
-            None
+    assert!(
+        decide(
+            &vink,
+            principal(admin_mod),
+            c1,
+            1,
+            ModerationAction::Approve
         )
+        .await
+        .is_ok()
     );
-    revoke_moderation_grant(
-        &pool,
-        PrincipalId::from_uuid(admin_mod),
-        g_primary,
-        OffsetDateTime::now_utc(),
-    )
-    .await
-    .unwrap();
 
-    // Uncommitted group membership removal blocks `moderate_comment`, commits -> NotModerator.
-    let grp_barrier = vink_app::persistence::moderation::create_moderation_group(
-        &pool,
-        PrincipalId::from_uuid(admin_mod),
-        "Nhóm barrier",
-        OffsetDateTime::now_utc(),
-    )
-    .await
-    .unwrap();
-    set_group_membership(
-        &pool,
-        PrincipalId::from_uuid(admin_mod),
-        grp_barrier,
-        PrincipalId::from_uuid(solo_mod),
-        true,
-        OffsetDateTime::now_utc(),
-    )
-    .await
-    .unwrap();
-    create_moderation_grant(
-        &pool,
-        PrincipalId::from_uuid(admin_mod),
-        GrantSpec {
-            grantee: Grantee::Group(grp_barrier),
-            capability: ReviewCapability::Comments,
-            scope: GrantScope::Global,
-            expires_at: None,
-        },
-        OffsetDateTime::now_utc(),
-    )
-    .await
-    .unwrap();
-    let c3_grp = post(&vink, other(), None, "Race 3b: rời nhóm đang mở").await;
-    let mut rem_member = pool.begin().await.unwrap();
-    let rem_member_pid = backend_pid(&mut rem_member).await;
-    sqlx::query("SELECT id FROM moderation_groups WHERE id = $1 FOR UPDATE")
-        .bind(grp_barrier.as_uuid())
-        .execute(&mut *rem_member)
-        .await
-        .unwrap();
-    sqlx::query("DELETE FROM moderation_group_members WHERE group_id = $1 AND principal_id = $2")
-        .bind(grp_barrier.as_uuid())
-        .bind(solo_mod)
-        .execute(&mut *rem_member)
-        .await
-        .unwrap();
-    let deciding = {
-        let vink = Arc::clone(&vink);
-        tokio::spawn(async move {
-            vink.moderate_comment(
-                principal(solo_mod).map(ReviewActor::Moderator),
-                ModerateComment {
-                    comment_id: c3_grp,
-                    expected_version: 1,
-                    action: ModerationAction::Approve,
-                    reason: None,
-                },
-            )
-            .await
-        })
-    };
-    wait_blocked_by(&pool, rem_member_pid).await;
-    rem_member.commit().await.unwrap();
-    assert_eq!(deciding.await.unwrap(), Err(DiscussionError::NotModerator));
-
-    // Uncommitted admin seat removal (when temp_admin ONLY has admin seat) blocks and refuses,
-    // AND paused in-flight admin decision blocks `remove_admin_seat` then completes before removal.
     let temp_admin = Uuid::now_v7();
     insert_principal(&pool, temp_admin, "Admin tạm").await;
     grant_admin(&pool, temp_admin).await;
@@ -1856,7 +1248,7 @@ async fn concurrent_revocations_membership_seat_expiry_and_self_admin_races(pool
         PrincipalId::from_uuid(admin_mod),
         GrantSpec {
             grantee: Grantee::Principal(PrincipalId::from_uuid(solo_mod)),
-            capability: ReviewCapability::Comments,
+            capability: ReviewCapability::Moderator,
             scope: GrantScope::Global,
             expires_at: Some(exp),
         },
@@ -1901,84 +1293,17 @@ async fn concurrent_revocations_membership_seat_expiry_and_self_admin_races(pool
     pauser.rollback().await.unwrap();
     assert_eq!(deciding.await.unwrap(), Err(DiscussionError::NotModerator));
 
-    // Same expiry barrier, now paired with a live surviving grant -> uses live grant provenance.
-    let db_now2: OffsetDateTime = sqlx::query_scalar("SELECT clock_timestamp()")
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-    let exp2 = db_now2 + TimeDuration::milliseconds(800);
-    let g_exp_first = create_moderation_grant(
-        &pool,
-        PrincipalId::from_uuid(admin_mod),
-        GrantSpec {
-            grantee: Grantee::Principal(PrincipalId::from_uuid(solo_mod)),
-            capability: ReviewCapability::Comments,
-            scope: GrantScope::Global,
-            expires_at: Some(exp2),
-        },
-        db_now2 - TimeDuration::seconds(1),
-    )
-    .await
-    .unwrap();
-    let g_live = create_moderation_grant(
-        &pool,
-        PrincipalId::from_uuid(admin_mod),
-        GrantSpec {
-            grantee: Grantee::Principal(PrincipalId::from_uuid(solo_mod)),
-            capability: ReviewCapability::Comments,
-            scope: GrantScope::Global,
-            expires_at: None,
-        },
-        db_now2,
-    )
-    .await
-    .unwrap();
-    let _ = g_exp_first;
-    let mut pauser2 = pool.begin().await.unwrap();
-    let pauser2_pid = backend_pid(&mut pauser2).await;
-    sqlx::query("SELECT 1 FROM comments WHERE id = $1 FOR UPDATE")
-        .bind(c4.as_uuid())
-        .execute(&mut *pauser2)
-        .await
-        .unwrap();
-    let deciding2 = {
-        let vink = Arc::clone(&vink);
-        tokio::spawn(async move {
-            vink.moderate_comment(
-                principal(solo_mod).map(ReviewActor::Moderator),
-                ModerateComment {
-                    comment_id: c4,
-                    expected_version: 1,
-                    action: ModerationAction::Approve,
-                    reason: None,
-                },
-            )
-            .await
-        })
-    };
-    wait_blocked_by(&pool, pauser2_pid).await;
-    loop {
-        let passed: bool = sqlx::query_scalar("SELECT clock_timestamp() >= $1")
-            .bind(exp2)
-            .fetch_one(&pool)
-            .await
-            .unwrap();
-        if passed {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
-    pauser2.rollback().await.unwrap();
-    assert_eq!(deciding2.await.unwrap().unwrap().review(), Review::Approved);
-    assert_eq!(
-        decision_provenance(&pool, c4, 2).await,
-        (
-            "governance_grant".into(),
-            None,
-            Some(g_live.as_uuid()),
-            solo_mod,
+    // An explicit renewal of the expired appointment allows subsequent decisions.
+    assert!(
+        vink_app::persistence::renew_moderator(
+            &pool,
+            PrincipalId::from_uuid(solo_mod),
+            &GrantNote::parse("Gia hạn").unwrap(),
             None
         )
+        .await
+        .unwrap()
+        .is_some()
     );
 
     // 5. Concurrent `moderate_comment` vs writer `remove_own_comment` and vs `PostReview`: 0 deadlocks.
@@ -2121,7 +1446,6 @@ async fn concurrent_revocations_membership_seat_expiry_and_self_admin_races(pool
     .await
     .unwrap();
     assert_eq!(count, audits);
-    let _: GrantId = g_live;
 }
 
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
@@ -2133,7 +1457,7 @@ async fn a_seat_added_during_product_review_requires_a_staff_request(pool: PgPoo
     insert_principal(&pool, admin, "Quản trị viên").await;
     insert_principal(&pool, reviewer, "Người duyệt").await;
     grant_admin(&pool, admin).await;
-    let grant = create_grant_http(&app, admin, "principal", reviewer, "comments", None).await;
+    let grant = appoint(&pool, reviewer).await;
     let comment = post(&vink, other(), None, "Chờ kiểm duyệt").await;
 
     let mut barrier = pool.begin().await.unwrap();
@@ -2176,7 +1500,7 @@ async fn governance_revocation_can_wait_on_the_admin_without_blocking_a_case_gra
     let admin = Uuid::now_v7();
     insert_principal(&pool, admin, "Quản trị viên").await;
     grant_admin(&pool, admin).await;
-    let grant = create_grant_http(&app, admin, "principal", admin, "works", None).await;
+    let grant = appoint(&pool, admin).await;
 
     let mut case_write = pool.begin().await.unwrap();
     let blocker = backend_pid(&mut case_write).await;

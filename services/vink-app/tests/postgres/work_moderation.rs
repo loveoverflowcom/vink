@@ -319,23 +319,7 @@ async fn test_review_cases_lifecycle_and_grants(pool: PgPool) {
         .unwrap();
     }
 
-    // 2. Admin creates a Works moderation grant for mod_id
-    let (status, _, body) = call(
-        &app,
-        "POST",
-        "/api/v1/staff/moderation/grants",
-        Some(admin_id),
-        Some(ORIGIN),
-        Some(json!({
-            "grantee_kind": "principal",
-            "grantee_id": mod_id.to_string(),
-            "capability": "works",
-            "scope_kind": "global",
-        })),
-    )
-    .await;
-    assert_eq!(status, StatusCode::CREATED, "create grant failed: {body}");
-    let grant_id = json(&body)["grant_id"].as_str().unwrap().to_string();
+    let grant_id = appoint(&pool, mod_id).await;
 
     // 3. Open the case on the current publication through the staff endpoint.
     let (status, _, body) = call(
@@ -434,24 +418,8 @@ async fn test_review_cases_lifecycle_and_grants(pool: PgPool) {
     assert_eq!(status, StatusCode::OK, "release failed: {body}");
     assert_eq!(json(&body)["version"], 4);
 
-    // A seated principal with a separate scoped Product grant can read as a moderator,
-    // but cannot use that Product session to mutate the claim they hold as Staff.
-    let (status, _, body) = call(
-        &app,
-        "POST",
-        "/api/v1/staff/moderation/grants",
-        Some(admin_id),
-        Some(ORIGIN),
-        Some(json!({
-            "grantee_kind": "principal",
-            "grantee_id": admin_id,
-            "capability": "works",
-            "scope_kind": "work",
-            "scope_work_id": work_id,
-        })),
-    )
-    .await;
-    assert_eq!(status, StatusCode::CREATED, "{body}");
+    // A dual-role principal cannot use Product to mutate a claim held through Staff.
+    appoint(&pool, admin_id).await;
     let staff_case = format!("/api/v1/staff/moderation/works/cases/{case_id}");
     let product_case = format!("/api/v1/moderation/works/cases/{case_id}");
     let (status, body) = post(
@@ -474,14 +442,44 @@ async fn test_review_cases_lifecycle_and_grants(pool: PgPool) {
     .await;
     assert_eq!(status, StatusCode::FORBIDDEN);
     assert_eq!(case_state(&pool, case_id).await, ("claimed".into(), 5));
-    let (status, body) = post(
-        &app,
-        &format!("{staff_case}/release"),
-        admin_id,
-        json!({"expected_version":5}),
+    // Losing a Staff seat releases the Staff claim despite the surviving Product appointment.
+    vink_app::persistence::moderation::remove_admin_seat(
+        &mut pool.acquire().await.unwrap(),
+        "test",
+        PrincipalId::from_uuid(admin_id),
+        Some("dual role fixture"),
     )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{body}");
+    .await
+    .unwrap();
+    assert_eq!(case_state(&pool, case_id).await, ("queued".into(), 6));
+    seat_admin(&pool, admin_id).await;
+    assert_eq!(
+        post(
+            &app,
+            &format!("{product_case}/claim"),
+            admin_id,
+            json!({"expected_version":6})
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+    // The reverse transition also releases the claim. There is no automatic switch to Staff.
+    vink_app::persistence::revoke_moderator(&pool, PrincipalId::from_uuid(admin_id))
+        .await
+        .unwrap();
+    assert_eq!(case_state(&pool, case_id).await, ("queued".into(), 8));
+    assert_eq!(
+        post(
+            &app,
+            &format!("{product_case}/claim"),
+            mod_id,
+            json!({"expected_version":8})
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
 
     // 9. Admin revokes grant
     let (status, _, _) = call(
@@ -1119,16 +1117,7 @@ async fn stale_note_and_lost_authority_are_persisted_honestly(pool: PgPool) {
     let admin = new_principal(&pool, "Quản trị").await;
     let moderator = new_principal(&pool, "Người duyệt").await;
     seat_admin(&pool, admin).await;
-    let (status, body) = post(
-        &app,
-        "/api/v1/staff/moderation/grants",
-        admin,
-        json!({ "grantee_kind": "principal", "grantee_id": moderator, "capability": "works", "scope_kind": "work", "scope_work_id": work }),
-    )
-    .await;
-    assert_eq!(status, StatusCode::CREATED, "{body}");
-    let grant = json(&body)["grant_id"].as_str().unwrap().to_owned();
-
+    let grant = appoint(&pool, moderator).await;
     let r2 = snapshot(&app, work, "snapshot-r2", 1).await;
     request_public(&app, work, &r2, 2, "publish-r2").await;
     set_scenario(&pool, work, "needs_admin").await;
@@ -1182,10 +1171,25 @@ async fn stale_note_and_lost_authority_are_persisted_honestly(pool: PgPool) {
         StatusCode::OK
     );
 
+    let peer = new_principal(&pool, "Moderator thứ hai").await;
+    appoint(&pool, peer).await;
+    let (status, _, other_view) = call(&app, "GET", &cases, Some(peer), None, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(!other_view.contains(&moderator.to_string()));
+    let (_, _, staff_view) = call(
+        &app,
+        "GET",
+        &cases.replace("/api/v1/", "/api/v1/staff/"),
+        Some(admin),
+        None,
+        None,
+    )
+    .await;
+    assert!(staff_view.contains(&moderator.to_string()));
     sqlx::query(
         "UPDATE moderation_grants SET expires_at = now() - interval '1 second' WHERE id = $1::uuid",
     )
-    .bind(&grant)
+    .bind(grant)
     .execute(&pool)
     .await
     .unwrap();
@@ -1223,8 +1227,51 @@ async fn stale_note_and_lost_authority_are_persisted_honestly(pool: PgPool) {
     assert_eq!(page["revision_id"], r2);
 }
 
-/// Group grants work through the API; recusal hides one's own work; removing a member returns
-/// their claim to the queue in the same commit.
+/// Expiry can free an open claim even when the former reviewer never returns.
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn moderation_peer_reclaims_an_expired_appointment_on_a_new_case_version(pool: PgPool) {
+    let app = app(&pool).await;
+    let first = new_principal(&pool, "Moderator hữu hạn").await;
+    let second = new_principal(&pool, "Moderator vô hạn").await;
+    let grant = appoint(&pool, first).await;
+    appoint(&pool, second).await;
+    let work = dev_seed::SAMPLE_WORK;
+    let revision = snapshot(&app, work, "role-expiry", 1).await;
+    request_public(&app, work, &revision, 2, "role-expiry-public").await;
+    set_scenario(&pool, work, "needs_admin").await;
+    assert!(EvaluationWorker::run_once(&pool, "fixture").await.unwrap());
+    let (case, version) = open_case(&pool, work).await;
+    let path = format!("/api/v1/moderation/works/cases/{case}/claim");
+    assert_eq!(
+        post(&app, &path, first, json!({"expected_version":version}))
+            .await
+            .0,
+        StatusCode::OK
+    );
+    sqlx::query("UPDATE moderation_grants SET expires_at=clock_timestamp() WHERE id=$1")
+        .bind(grant)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        post(&app, &path, second, json!({"expected_version":version+1}))
+            .await
+            .0,
+        StatusCode::CONFLICT
+    );
+    assert_eq!(
+        case_state(&pool, case).await,
+        ("queued".to_owned(), version + 2)
+    );
+    assert_eq!(
+        post(&app, &path, second, json!({"expected_version":version+2}))
+            .await
+            .0,
+        StatusCode::OK
+    );
+}
+
+/// A group grants no review authority. Individual appointees recuse and revocation requeues claims.
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
 async fn group_grants_recusal_and_membership_removal(pool: PgPool) {
     let app = app(&pool).await;
@@ -1260,8 +1307,10 @@ async fn group_grants_recusal_and_membership_removal(pool: PgPool) {
         json!({ "grantee_kind": "group", "grantee_id": group, "capability": "works", "scope_kind": "global" }),
     )
     .await;
-    assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
 
+    appoint(&pool, moderator).await;
+    appoint(&pool, author_id).await;
     let r2 = snapshot(&app, work, "snapshot-r2", 1).await;
     request_public(&app, work, &r2, 2, "publish-r2").await;
     set_scenario(&pool, work, "needs_admin").await;
@@ -1317,10 +1366,14 @@ async fn group_grants_recusal_and_membership_removal(pool: PgPool) {
     )
     .await;
     assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    assert_eq!(case_state(&pool, case).await, ("claimed".to_owned(), 2));
+    vink_app::persistence::revoke_moderator(&pool, PrincipalId::from_uuid(moderator))
+        .await
+        .unwrap();
     assert_eq!(case_state(&pool, case).await, ("queued".to_owned(), 3));
     assert_eq!(
         scalar_i64(&pool, "SELECT count(*) FROM moderation_directory_audit WHERE change IN ('group_created', 'joined', 'left', 'granted') AND $1::uuid IS NOT NULL", work).await,
-        5
+        4
     );
 }
 
@@ -2251,16 +2304,7 @@ async fn conclude_human_policy_rereview(pool: PgPool, use_work_grant: bool) {
     assert_eq!(case_version, 1);
     let (reviewer, basis, expected_grant) = if use_work_grant {
         let moderator = new_principal(&pool, "Người duyệt theo tác phẩm").await;
-        let (status, body) = post(
-            &app,
-            "/api/v1/staff/moderation/grants",
-            admin,
-            json!({"grantee_kind":"principal","grantee_id":moderator,"capability":"works",
-                   "scope_kind":"work","scope_work_id":work}),
-        )
-        .await;
-        assert_eq!(status, StatusCode::CREATED, "{body}");
-        let grant = Uuid::parse_str(json(&body)["grant_id"].as_str().unwrap()).unwrap();
+        let grant = appoint(&pool, moderator).await;
         (moderator, "moderator", Some(grant))
     } else {
         (admin, "admin", None)

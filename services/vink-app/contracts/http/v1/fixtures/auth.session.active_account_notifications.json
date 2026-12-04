@@ -7,7 +7,7 @@
     "notification_scope": "Sk0yXVvhXl4tW0kQ2c8n1g",
     "moderation": {
       "works": true,
-      "comments": false
+      "comments": true
     }
   }
 }

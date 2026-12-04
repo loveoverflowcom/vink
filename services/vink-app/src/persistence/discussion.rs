@@ -5,8 +5,7 @@
 //!
 //! Lock order, shared by every path:
 //! - Discussion writes: publication -> thread -> comment row -> principal row (`FOR UPDATE`).
-//! - Moderation decisions: directory `FOR SHARE` locks (admin seat -> legacy grant -> group ->
-//!   membership -> governance grant) -> comment `FOR UPDATE` -> (approve only) public pointer
+//! - Moderation decisions: `FOR SHARE` on the admitted Staff seat or Product appointment -> comment `FOR UPDATE` -> (approve only) public pointer
 //!   `FOR SHARE` -> actor standing fence. The final authority check only uses facts covered by
 //!   these locks and samples expiry after waiting. Publication paths never lock a comment, so
 //!   the pointer share lock after the comment lock adds no reverse edge.
@@ -53,7 +52,7 @@ use crate::domain::discussion::admission::AdmissionFacts;
 use crate::domain::discussion::lifecycle::{
     CommentState, LifecycleError, ModerationVersion, Removal, Review, Transition,
 };
-use crate::domain::discussion::moderation::{GrantNote, ModerationReason};
+use crate::domain::discussion::moderation::ModerationReason;
 use crate::domain::discussion::outbox::EventKind;
 use crate::domain::discussion::page::{PREVIEW_REPLIES, PageCursor, PageLimit};
 use crate::domain::discussion::policy::{Denied, authorize_mode_change, authorize_writer_removal};
@@ -70,8 +69,8 @@ use crate::domain::discussion::visibility::{
 use crate::domain::discussion::{CommentPlacement, StoredPosition};
 use crate::domain::ids::{CommentId, PrincipalId, ThreadId, WorkId};
 use crate::domain::moderation::authority::{
-    AuthorityBasis, AuthorityRefusal, GrantOrigin, ModerationDirectory, ReviewActor,
-    ReviewCapability, ReviewTarget,
+    AuthorityBasis, AuthorityRefusal, ModerationDirectory, ReviewActor, ReviewCapability,
+    ReviewTarget,
 };
 use crate::domain::notification::{
     CommentModerationFacts, PlacementFacts, ReplyTarget, comment_left_public, comment_moderated,
@@ -197,29 +196,6 @@ impl QueueRow {
                 .ok_or_else(|| integrity("stored version", self.moderation_version))?,
             can_decide: true,
         })
-    }
-}
-
-fn provenance_for_authority(
-    directory: &ModerationDirectory,
-    basis: AuthorityBasis,
-) -> Result<(&'static str, Option<Uuid>, Option<Uuid>), StoreError> {
-    match basis {
-        AuthorityBasis::Admin => Ok(("admin", None, None)),
-        AuthorityBasis::Grant(grant_id) => {
-            let grant = directory
-                .facts()
-                .grants
-                .iter()
-                .find(|g| g.id == grant_id)
-                .ok_or_else(|| integrity("verified grant missing from directory", grant_id))?;
-            match grant.origin {
-                GrantOrigin::InheritedComment => {
-                    Ok(("legacy_grant", Some(grant_id.as_uuid()), None))
-                }
-                GrantOrigin::Admin => Ok(("governance_grant", None, Some(grant_id.as_uuid()))),
-            }
-        }
     }
 }
 
@@ -1084,7 +1060,7 @@ impl DiscussionStore for PgStore {
     ) -> Result<Guarded<Transition, LifecycleError>, StoreError> {
         let actor = reviewer.principal();
         let mut tx = self.pool().begin().await.map_err(classify)?;
-        let directory = lock_actor_authority(&mut tx, reviewer, ReviewCapability::Comments).await?;
+        let directory = lock_actor_authority(&mut tx, reviewer).await?;
         let pre_now: OffsetDateTime = sqlx::query_scalar("SELECT clock_timestamp()")
             .fetch_one(&mut *tx)
             .await
@@ -1166,8 +1142,10 @@ impl DiscussionStore for PgStore {
                 return Ok(Guarded::Denied(Denied::NotModerator));
             }
         };
-        let (authority_kind, grant_id, governance_grant_id) =
-            provenance_for_authority(&directory, verified.basis())?;
+        let (authority_kind, governance_grant_id) = match verified.basis() {
+            AuthorityBasis::Admin => ("admin", None),
+            AuthorityBasis::Grant(id) => ("governance_grant", Some(id.as_uuid())),
+        };
 
         let current = state(&raw_review, raw_removal.as_deref(), version)?;
         let decided = action.apply(current, expected);
@@ -1187,16 +1165,15 @@ impl DiscussionStore for PgStore {
             .map_err(classify)?;
             sqlx::query(
                 "INSERT INTO comment_moderation_decisions
-                        (comment_id, version, action, moderator_id, authority_kind, grant_id,
+                        (comment_id, version, action, moderator_id, authority_kind,
                          governance_grant_id, reason, decided_at)
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
             )
             .bind(comment_id.as_uuid())
             .bind(next.version().get())
             .bind(action_code(action))
             .bind(actor.as_uuid())
             .bind(authority_kind)
-            .bind(grant_id)
             .bind(governance_grant_id)
             .bind(reason.map(ModerationReason::as_str))
             .bind(verified.checked_at())
@@ -1551,93 +1528,4 @@ fn target_facts(thread_id: ThreadId, row: TargetRow) -> Result<TargetFacts, Stor
         placement,
         state: state(&row.review, row.removal.as_deref(), row.moderation_version)?,
     })
-}
-
-/// Result of the operator's grant command.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum GrantOutcome {
-    Granted(Uuid),
-    /// The principal already holds this active grant; nothing was written.
-    AlreadyActive(Uuid),
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ModeratorRecord {
-    pub grant_id: Uuid,
-    pub principal: PrincipalId,
-    pub display_name: String,
-    pub note: String,
-    pub granted_at: OffsetDateTime,
-}
-
-/// Operator command: makes `principal` a comment moderator. Not reachable from HTTP; the binary's
-/// `moderator grant` subcommand calls it with the runtime credential.
-pub async fn grant_moderator(
-    pool: &PgPool,
-    principal: PrincipalId,
-    note: &GrantNote,
-) -> Result<GrantOutcome, StoreError> {
-    let inserted: Option<Uuid> = sqlx::query_scalar(
-        "INSERT INTO discussion_moderator_grants (id, principal_id, note) VALUES ($1, $2, $3)
-         ON CONFLICT (principal_id) WHERE revoked_at IS NULL DO NOTHING
-         RETURNING id",
-    )
-    .bind(Uuid::now_v7())
-    .bind(principal.as_uuid())
-    .bind(note.as_str())
-    .fetch_optional(pool)
-    .await
-    .map_err(classify)?;
-    if let Some(id) = inserted {
-        return Ok(GrantOutcome::Granted(id));
-    }
-    let active: Uuid = sqlx::query_scalar(
-        "SELECT id FROM discussion_moderator_grants WHERE principal_id = $1 AND revoked_at IS NULL",
-    )
-    .bind(principal.as_uuid())
-    .fetch_one(pool)
-    .await
-    .map_err(classify)?;
-    Ok(GrantOutcome::AlreadyActive(active))
-}
-
-/// Operator command: ends `principal`'s active grant. Decisions already committed keep naming it;
-/// a decision still in flight either commits first or sees the revocation. `None`: nothing active.
-pub async fn revoke_moderator(
-    pool: &PgPool,
-    principal: PrincipalId,
-) -> Result<Option<Uuid>, StoreError> {
-    sqlx::query_scalar(
-        "UPDATE discussion_moderator_grants SET revoked_at = now()
-          WHERE principal_id = $1 AND revoked_at IS NULL
-         RETURNING id",
-    )
-    .bind(principal.as_uuid())
-    .fetch_optional(pool)
-    .await
-    .map_err(classify)
-}
-
-pub async fn active_moderators(pool: &PgPool) -> Result<Vec<ModeratorRecord>, StoreError> {
-    let rows: Vec<(Uuid, Uuid, String, String, OffsetDateTime)> = sqlx::query_as(
-        "SELECT g.id, g.principal_id, p.display_name, g.note, g.granted_at
-           FROM discussion_moderator_grants g JOIN principals p ON p.id = g.principal_id
-          WHERE g.revoked_at IS NULL
-          ORDER BY g.granted_at, g.id",
-    )
-    .fetch_all(pool)
-    .await
-    .map_err(classify)?;
-    Ok(rows
-        .into_iter()
-        .map(
-            |(grant_id, principal, display_name, note, granted_at)| ModeratorRecord {
-                grant_id,
-                principal: PrincipalId::from_uuid(principal),
-                display_name,
-                note,
-                granted_at,
-            },
-        )
-        .collect())
 }

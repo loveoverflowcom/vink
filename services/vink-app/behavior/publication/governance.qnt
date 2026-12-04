@@ -26,11 +26,11 @@ module governance {
   pure val admins = Set(1, 4)
   pure val group = 7
   pure val maxTick = 6
-  // g1: 2 reviews works everywhere; g2: 3 reviews work 1 until tick 3; g3: group 7 reviews
-  // comments everywhere; g4: 3 reviews works everywhere; g5: 2's inherited comment grant.
+  // g1 and g2 are explicit V1 appointments. g2 expires at tick 3.
+  // g3..g5 model historical shapes refused by the V1 writer.
   pure val grantTable: int -> Grant = Map(
-    1 -> { holder: 2, group: false, cap: "works", scope: 0, expires: 0 },
-    2 -> { holder: 3, group: false, cap: "works", scope: 1, expires: 3 },
+    1 -> { holder: 2, group: false, cap: "moderator", scope: 0, expires: 0 },
+    2 -> { holder: 3, group: false, cap: "moderator", scope: 0, expires: 3 },
     3 -> { holder: group, group: true, cap: "comments", scope: 0, expires: 0 },
     4 -> { holder: 3, group: false, cap: "works", scope: 0, expires: 0 },
     5 -> { holder: 2, group: false, cap: "comments", scope: 0, expires: 0 },
@@ -93,15 +93,13 @@ module governance {
   }
   action refuse(c: Command, result: str): bool = commit(c, result, current)
 
-  // The authority rule, re-read at each command (MOD-11): an admin seat or a live grant of the
-  // right capability and scope held directly or through current group membership.
+  // Each command checks a live direct V1 appointment or the admin basis.
   pure def bases(s: Snapshot, p: int, t: int): Set[int] = {
     val tg = targets.get(t)
     val viaGrants = s.granted.filter(g => {
       val spec = grantTable.get(g)
-      spec.cap == tg.cap and (spec.scope == 0 or spec.scope == tg.work) and
-      (spec.expires == 0 or s.now < spec.expires) and
-      (if (spec.group) s.members.contains(p) else spec.holder == p)
+      spec.cap == "moderator" and spec.scope == 0 and not(spec.group) and
+      (spec.expires == 0 or s.now < spec.expires) and spec.holder == p
     })
     if (admins.contains(p)) viaGrants.union(Set(0)) else viaGrants
   }
@@ -141,7 +139,7 @@ module governance {
   // ---- directory (admin only) ----
   action grantCmd(c: Command): bool =
     if (not(admins.contains(c.actor))) refuse(c, "not_admin")
-    else if (granted.contains(c.a)) refuse(c, "unchanged")
+    else if (grantTable.get(c.a).cap != "moderator" or granted.contains(c.a)) refuse(c, "unchanged")
     else commit(c, "granted", current.with("granted", granted.union(Set(c.a))))
   action revokeCmd(c: Command): bool =
     if (not(admins.contains(c.actor))) refuse(c, "not_admin")
@@ -306,10 +304,9 @@ module governance {
   action revalidateCmd(c: Command): bool = {
     val x = caseOf(current, c.a)
     if (x.state != "claimed") refuse(c, "not_claimant")
-    else if (authority(current, x.claimant, x.target) != "ok")
+    else if (authority(current, x.claimant, x.target) != "ok" or not(bases(current, x.claimant, x.target).contains(x.basis)))
       commit(c, "authority_lost", bump(current, c.a, x.with("state", "queued").with("claimant", 0).with("basis", 0)))
-    else if (bases(current, x.claimant, x.target).contains(x.basis)) refuse(c, "authority_kept")
-    else commit(c, "basis_changed", bump(current, c.a, x.with("basis", pick(current, x.claimant, x.target, x.basis))))
+    else refuse(c, "authority_kept")
   }
   pure def appealOpenOn(s: Snapshot, t: int, version: int): bool = s.appeals.keys().exists(k =>
     s.appeals.get(k).target == t and s.appeals.get(k).decision == version and s.appeals.get(k).state == "open")
@@ -323,6 +320,7 @@ module governance {
     if (f != "") refuse(c, f)
     else if (x.state != "claimed" or x.claimant != c.actor) refuse(c, "not_claimant")
     else if (authorityGuard and auth != "ok") refuse(c, auth)
+    else if (authorityGuard and not(bases(current, c.actor, x.target).contains(x.basis))) refuse(c, "not_authorized")
     else if (d.version != x.fence) refuse(c, "stale_decision")
     else if (appealOpenOn(current, x.target, d.version) and not(admins.contains(c.actor))) refuse(c, "appeal_open")
     else commit(c, "concluded", decide(bump(current, c.a, x.with("state", "concluded").with("basis", basis)), x.target,
@@ -474,30 +472,31 @@ module governance {
     release(3, 1, 3),      // not_claimant
     release(2, 1, 3),      // released: back to the queue, version 4
     claim(3, 1, 4),        // claimed by 3 (grant 2), version 5
-    grant(4, 4),           // granted: 3 also reviews works everywhere
-    tick, tick, tick,      // grant 2 expires
-    revalidate(1),         // basis_changed: 3 keeps the case through grant 4, version 6
-    revoke(4, 4),          // revoked
-    conclude(3, 1, 6, "approve"), // not_authorized: no live basis at the conclusion
-    revalidate(1),         // authority_lost: back to the queue, version 7
-    claim(2, 1, 7),        // claimed by 2, version 8
-    escalate(2, 1, 8),     // escalated, version 9
-    claim(2, 1, 9),        // escalated_to_admin
-    takeover(2, 1, 9),     // not_admin
-    takeover(1, 1, 9),     // recused: admin 1 wrote this work
-    takeover(4, 1, 9),     // taken_over by admin 4, version 10
-    conclude(4, 1, 10, "approve"), // concluded: decision version 3, by the admin
+    grant(4, 4),           // single-domain grant cannot confer the role
+    tick, tick, tick,      // finite appointment expires
+    conclude(3, 1, 5, "approve"),
+    revalidate(1),         // queued, version 6
+    revoke(4, 2),
+    revalidate(1),
+    claim(2, 1, 6),
+    escalate(2, 1, 7),
+    claim(2, 1, 8),
+    takeover(2, 1, 8),
+    takeover(1, 1, 8),
+    takeover(4, 1, 8),
+    conclude(4, 1, 9, "approve"),
     submit(3),             // submitted_ai: job 2 (work 2 of moderator 2)
     ai(2, "uncertain"),    // needs_human: case 2
     claim(2, 2, 1),        // recused: moderator 2 wrote work 2
-    grant(4, 3),           // granted: group 7 reviews comments
-    submit(2),             // submitted_ai: job 3 (comment of 5)
-    intervene(2, 2),       // not_authorized: a works grant does not review comments
-    join(4, 3),            // joined: 3 in group 7
-    intervene(3, 2),       // intervened: case 3 held by 3 through the group
-    leave(4, 3),           // left
-    conclude(3, 3, 2, "reject"), // not_authorized: membership is re-read
-    revalidate(3),         // authority_lost
+    grant(4, 3),           // group grant refused
+    submit(2),
+    intervene(2, 2),       // role also covers Comments
+    join(4, 3),
+    intervene(3, 2),       // membership supplies no appointment
+    leave(4, 3),
+    revoke(4, 1),
+    revalidate(3),
+
   )
   action claimsStep = all { cursor < claimsScenario.length(), dispatch(claimsScenario.nth(cursor)) }
 
@@ -583,7 +582,7 @@ module governance {
     cursor < lostAuthority.length(),
     dispatchWith(lostAuthority.nth(cursor), lawful.set("authority", false)),
   }
-  pure val stolenClaim = List(grant(4, 1), grant(4, 4), submit(1), ai(1, "uncertain"),
+  pure val stolenClaim = List(grant(4, 1), grant(4, 2), submit(1), ai(1, "uncertain"),
     claim(2, 1, 1), claim(3, 1, 1))
   action mutatedClaimStep = all {
     cursor < stolenClaim.length(), dispatchWith(stolenClaim.nth(cursor), lawful.set("cas", false)),

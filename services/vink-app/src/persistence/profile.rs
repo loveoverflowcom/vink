@@ -207,22 +207,23 @@ impl PgStore {
         &self,
         owner: PrincipalId,
     ) -> Result<AccountIdentity, crate::application::ports::StoreError> {
-        let (name, avatar_id, works, comments): (String, Option<String>, bool, bool) =
-            sqlx::query_as(
-                "SELECT p.display_name, a.avatar_id, m.works, m.comments
+        let (name, avatar_id, moderator): (String, Option<String>, bool) = sqlx::query_as(
+            "SELECT p.display_name, a.avatar_id, public_moderator_badge(p.id)
                FROM principals p JOIN public_author_attribution a ON a.id = p.id
-               CROSS JOIN LATERAL product_moderation(p.id) m
               WHERE p.id = $1",
-            )
-            .bind(owner.as_uuid())
-            .fetch_optional(self.pool())
-            .await
-            .map_err(classify)?
-            .ok_or(crate::application::ports::StoreError::UnknownPrincipal)?;
+        )
+        .bind(owner.as_uuid())
+        .fetch_optional(self.pool())
+        .await
+        .map_err(classify)?
+        .ok_or(crate::application::ports::StoreError::UnknownPrincipal)?;
         Ok(AccountIdentity {
             display_name: name,
             avatar: AvatarRef::resolve(avatar_id.as_deref()),
-            moderation: (works || comments).then_some(ModeratorCapabilities { works, comments }),
+            moderation: moderator.then_some(ModeratorCapabilities {
+                works: true,
+                comments: true,
+            }),
         })
     }
 

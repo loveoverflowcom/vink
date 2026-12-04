@@ -131,91 +131,131 @@ async fn auth_moderation_profile_and_discussion_follow_live_grants(pool: PgPool)
     sqlx::query("INSERT INTO moderation_grants(id, grantee_kind, grantee_id, capability, scope_kind, scope_work_id, origin)
                  VALUES (gen_random_uuid(),'principal',$1,'works','work',$2,'admin')")
         .bind(id).bind(dev_seed::SAMPLE_WORK).execute(&pool).await.unwrap();
-    session(Some((true, false))).await;
+    sqlx::query("INSERT INTO moderation_grants(id, grantee_kind, grantee_id, capability, scope_kind, origin)
+                 VALUES (gen_random_uuid(),'group',$1,'comments','global','admin'),
+                        (gen_random_uuid(),'principal',$2,'works','global','admin'),
+                        (gen_random_uuid(),'principal',$2,'comments','global','admin')")
+        .bind(group).bind(id).execute(&pool).await.unwrap();
+    sqlx::query("INSERT INTO discussion_moderator_grants(id,principal_id,note) VALUES(gen_random_uuid(),$1,'legacy')")
+        .bind(id).execute(&pool).await.unwrap();
+    session(None).await;
+    badges(false).await;
     get(&app, &path, &[absent.etag()])
         .await
         .assert_not_modified(absent.etag());
-    sqlx::query("INSERT INTO moderation_grants(id, grantee_kind, grantee_id, capability, scope_kind, origin)
-                 VALUES (gen_random_uuid(),'group',$1,'comments','global','admin')")
-        .bind(group).execute(&pool).await.unwrap();
-    session(Some((true, true))).await;
-    badges(true).await;
-    let present = get(&app, &path, &[absent.etag()]).await;
-    present.assert_full();
-    assert_eq!(present.json()["is_moderator"], true);
-    assert_ne!(present.etag(), absent.etag());
     sqlx::query("DELETE FROM moderation_group_members WHERE group_id=$1 AND principal_id=$2")
         .bind(group)
         .bind(id)
         .execute(&pool)
         .await
         .unwrap();
-    session(Some((true, false))).await;
-    let removed = get(&app, &path, &[present.etag()]).await;
-    removed.assert_full();
-    assert_eq!(removed.etag(), absent.etag());
-    sqlx::query("UPDATE moderation_grants SET expires_at = now() WHERE grantee_id=$1")
-        .bind(id)
-        .execute(&pool)
-        .await
-        .unwrap();
     session(None).await;
 
-    sqlx::query("INSERT INTO discussion_moderator_grants(id,principal_id,note) VALUES(gen_random_uuid(),$1,'fixture')")
-        .bind(id).execute(&pool).await.unwrap();
-    session(Some((false, true))).await;
+    let note = vink_app::domain::discussion::moderation::GrantNote::parse("Bổ nhiệm V1").unwrap();
+    let expiry = OffsetDateTime::now_utc() + time::Duration::seconds(5);
+    let vink_app::persistence::GrantOutcome::Granted(grant) =
+        vink_app::persistence::appoint_moderator(&pool, writer, &note, Some(expiry))
+            .await
+            .unwrap()
+    else {
+        panic!("new appointment expected")
+    };
+    session(Some((true, true))).await;
     badges(true).await;
-    sqlx::query("UPDATE discussion_moderator_grants SET revoked_at=now() WHERE principal_id=$1")
-        .bind(id)
-        .execute(&pool)
+    let present = get(&app, &path, &[absent.etag()]).await;
+    present.assert_full();
+    assert_eq!(present.json()["is_moderator"], true);
+    assert_ne!(present.etag(), absent.etag());
+    // The independent moderator approved both the root and its reply with another appointment.
+    let history = async || -> Vec<(Uuid, Uuid)> {
+        sqlx::query_as(
+            "SELECT d.moderator_id,d.governance_grant_id FROM comment_moderation_decisions d
+            JOIN comments c ON c.id=d.comment_id WHERE c.id=$1 OR c.root_id=$1 ORDER BY c.id",
+        )
+        .bind(root.as_uuid())
+        .fetch_all(&pool)
         .await
-        .unwrap();
+        .unwrap()
+    };
+    let approved = history().await;
+    assert_eq!(approved.len(), 2);
+    assert!(
+        approved
+            .iter()
+            .all(|(actor, basis)| *actor == reviewer && *basis != grant)
+    );
+    assert!(
+        sqlx::query_scalar::<_, bool>("SELECT public_moderator_badge($1)")
+            .bind(reviewer)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+    );
+
+    let renewed = expiry + time::Duration::seconds(1);
+    assert_eq!(
+        vink_app::persistence::renew_moderator(&pool, writer, &note, Some(renewed))
+            .await
+            .unwrap(),
+        Some(grant)
+    );
+    assert_eq!(
+        vink_app::persistence::renew_moderator(&pool, writer, &note, Some(expiry))
+            .await
+            .unwrap(),
+        None
+    );
+    sqlx::query("SELECT pg_sleep(GREATEST(EXTRACT(EPOCH FROM ($1::timestamptz-clock_timestamp())),0)::float8 + 0.02)")
+        .bind(renewed).execute(&pool).await.unwrap();
     session(None).await;
     badges(false).await;
-    get(&app, &path, &[present.etag()]).await.assert_full();
-    sqlx::query("UPDATE moderation_grants SET scope_kind='global', scope_work_id=NULL, expires_at=NULL WHERE grantee_id=$1")
-        .bind(id).execute(&pool).await.unwrap();
-    session(Some((true, false))).await;
-    sqlx::query("UPDATE moderation_grants SET expires_at=CURRENT_TIMESTAMP WHERE grantee_id=$1")
-        .bind(id)
-        .execute(&pool)
-        .await
-        .unwrap();
-    session(None).await;
     let expired = get(&app, &path, &[present.etag()]).await;
     expired.assert_full();
-    assert_eq!(expired.json()["is_moderator"], false);
-    sqlx::query("UPDATE moderation_grants SET expires_at=NULL WHERE grantee_id=$1")
-        .bind(id)
-        .execute(&pool)
-        .await
-        .unwrap();
-    session(Some((true, false))).await;
-    sqlx::query("UPDATE moderation_grants SET revoked=true WHERE grantee_id=$1")
-        .bind(id)
-        .execute(&pool)
-        .await
-        .unwrap();
-    session(None).await;
+    assert_eq!(expired.etag(), absent.etag());
     assert_eq!(
-        get(&app, &path, &[present.etag()]).await.json()["is_moderator"],
-        false
+        vink_app::persistence::renew_moderator(&pool, writer, &note, None)
+            .await
+            .unwrap(),
+        Some(grant)
     );
-    sqlx::query(
-        "INSERT INTO moderation_grants(id,grantee_kind,grantee_id,capability,scope_kind,origin)
-                 VALUES(gen_random_uuid(),'principal',$1,'comments','global','admin')",
-    )
-    .bind(id)
-    .execute(&pool)
-    .await
-    .unwrap();
-    session(Some((false, true))).await;
+    session(Some((true, true))).await;
+    badges(true).await;
     sqlx::query("INSERT INTO principal_suspensions(id,principal_id,reason) VALUES(gen_random_uuid(),$1,'fixture')")
         .bind(id).execute(&pool).await.unwrap();
-    // HeaderIdentity keeps presenting this principal even while suspended. The read model
-    // must independently suppress all grants; production identity also checks standing.
     session(None).await;
     let suspended = get(&app, &path, &[present.etag()]).await;
     suspended.assert_full();
     assert_eq!(suspended.json()["is_moderator"], false);
+    sqlx::query("UPDATE principal_suspensions SET lifted_at=now() WHERE principal_id=$1")
+        .bind(id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        vink_app::persistence::revoke_moderator(&pool, writer)
+            .await
+            .unwrap(),
+        Some(grant)
+    );
+    session(None).await;
+    badges(false).await;
+    get(&app, &path, &[present.etag()]).await.assert_full();
+    assert_eq!(
+        vink_app::persistence::renew_moderator(&pool, writer, &note, None)
+            .await
+            .unwrap(),
+        None
+    );
+    vink_app::persistence::revoke_moderator(&pool, PrincipalId::from_uuid(reviewer))
+        .await
+        .unwrap();
+    let events: Vec<String> = sqlx::query_scalar(
+        "SELECT action FROM moderator_appointment_events WHERE grant_id=$1 ORDER BY recorded_at,id",
+    )
+    .bind(grant)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(events, ["appointed", "renewed", "renewed", "revoked"]);
+    assert_eq!(history().await, approved);
 }

@@ -1563,7 +1563,7 @@ mod tests {
             account.moderation,
             Some(ModeratorCapabilities {
                 works: true,
-                comments: false
+                comments: true
             })
         );
         assert!(account.notification_scope.is_some());

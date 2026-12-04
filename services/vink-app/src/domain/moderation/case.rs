@@ -512,17 +512,10 @@ impl ReviewCase {
             return Err(CaseRefusal::NotClaimant);
         };
         match directory.resolve_preferring(by, &self.0.target, now, Some(basis)) {
-            Ok(authority) if authority.basis() == basis => Ok(CaseTransition {
+            Ok(_) => Ok(CaseTransition {
                 next: self.clone(),
                 event: CaseEvent::AuthorityKept,
             }),
-            Ok(authority) => self.advance(
-                CaseState::Claimed {
-                    by,
-                    basis: authority.basis(),
-                },
-                CaseEvent::AuthorityKept,
-            ),
             Err(_) => self.advance(CaseState::Queued, CaseEvent::AuthorityLost),
         }
     }

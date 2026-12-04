@@ -1,15 +1,9 @@
 //! Moderation authority: admins, grants and groups (ADMIN-MODERATION-20261111, MOD-09, MOD-11).
 //!
 //! The directory is loaded by an adapter and re-read at every read or decision; nothing here is
-//! cached authority. [`ModerationDirectory::resolve`] answers whether one actor may review one
-//! exact target *now*: an active admin, or at least one unrevoked, unexpired grant of the right
-//! capability and scope held directly or through a group the actor is a member of *now*. A
-//! suspended account holds nothing. Reviewers recuse from content they wrote and from comments on
-//! their own works, admins included.
-//!
-//! Comment grants created by the existing operator command (`vink-app moderator grant`) are
-//! inherited as global [`ReviewCapability::Comments`] grants ([`GrantOrigin::InheritedComment`]);
-//! they never confer work review.
+//! cached authority. The V1 Moderator appointment covers works and comments across Vink.
+//! Historical scoped, group and single-domain grants remain identifiable for audit.
+//! Standing, self-recusal and the surface-specific Admin seat are checked independently.
 //!
 //! A [`VerifiedAuthority`] is evidence of one check and has no public constructor:
 //! ```compile_fail
@@ -43,11 +37,13 @@ use time::OffsetDateTime;
 
 use crate::domain::ids::{GrantId, GroupId, PrincipalId, WorkId};
 
-/// What a grant lets its holder review. Work and comment review are independent (MOD-11).
+/// Review target kinds and the distinct V1 appointment stored in the grant registry.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReviewCapability {
     Works,
     Comments,
+    /// A V1 appointment covering both review targets.
+    Moderator,
 }
 
 impl ReviewCapability {
@@ -55,6 +51,7 @@ impl ReviewCapability {
         match self {
             Self::Works => "works",
             Self::Comments => "comments",
+            Self::Moderator => "moderator",
         }
     }
 }
@@ -66,22 +63,13 @@ pub enum GrantScope {
     Work(WorkId),
 }
 
-impl GrantScope {
-    const fn covers(self, work: WorkId) -> bool {
-        match self {
-            Self::Global => true,
-            Self::Work(scoped) => scoped.as_uuid().as_u128() == work.as_uuid().as_u128(),
-        }
-    }
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Grantee {
     Principal(PrincipalId),
     Group(GroupId),
 }
 
-/// An admin-issued grant, or a comment moderator grant inherited from the operator command.
+/// Persisted origins, including historical comment-only grants.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GrantOrigin {
     Admin,
@@ -304,6 +292,19 @@ impl ModerationDirectory {
             if facts.grants[..i].iter().any(|g| g.id == grant.id) {
                 return Err(DirectoryError::InvalidFacts);
             }
+            if grant.capability == ReviewCapability::Moderator
+                && (grant.scope != GrantScope::Global
+                    || !matches!(grant.grantee, Grantee::Principal(_))
+                    || grant.origin != GrantOrigin::Admin
+                    || (!grant.revoked
+                        && facts.grants[..i].iter().any(|previous| {
+                            !previous.revoked
+                                && previous.capability == ReviewCapability::Moderator
+                                && previous.grantee == grant.grantee
+                        })))
+            {
+                return Err(DirectoryError::InvalidFacts);
+            }
             if let Grantee::Group(group) = grant.grantee
                 && !facts.groups.iter().any(|g| g.id == group)
             {
@@ -338,41 +339,18 @@ impl ModerationDirectory {
         self.0.suspended.contains(&actor)
     }
 
-    fn holds(&self, actor: PrincipalId, grantee: Grantee) -> bool {
-        match grantee {
-            Grantee::Principal(holder) => holder == actor,
-            Grantee::Group(group) => self
-                .0
-                .groups
-                .iter()
-                .any(|g| g.id == group && g.members.contains(&actor)),
-        }
-    }
-
-    /// Every basis this actor has for this target now, admin first, then grants in stored order.
-    fn bases(
-        &self,
-        actor: PrincipalId,
-        target: &ReviewTarget,
-        now: OffsetDateTime,
-    ) -> Vec<AuthorityBasis> {
-        let mut bases = Vec::new();
-        if self.0.admins.contains(&actor) {
-            bases.push(AuthorityBasis::Admin);
-        }
-        bases.extend(
-            self.0
-                .grants
-                .iter()
-                .filter(|g| {
-                    g.live(now)
-                        && g.capability == target.capability
-                        && g.scope.covers(target.work)
-                        && self.holds(actor, g.grantee)
-                })
-                .map(|g| AuthorityBasis::Grant(g.id)),
-        );
-        bases
+    fn appointment(&self, actor: PrincipalId, now: OffsetDateTime) -> Option<GrantId> {
+        self.0
+            .grants
+            .iter()
+            .find(|grant| {
+                grant.grantee == Grantee::Principal(actor)
+                    && grant.capability == ReviewCapability::Moderator
+                    && grant.scope == GrantScope::Global
+                    && grant.origin == GrantOrigin::Admin
+                    && grant.live(now)
+            })
+            .map(|grant| grant.id)
     }
 
     /// Fresh check for one actor and one target (MOD-11).
@@ -385,9 +363,7 @@ impl ModerationDirectory {
         self.resolve_preferring(actor, target, now, None)
     }
 
-    /// Like [`Self::resolve`], keeping `prefer` as the basis when it is still live. Used when a
-    /// claimed case is re-checked: a moderator who lost one grant keeps the case through another
-    /// valid one (MOD-12).
+    /// A recorded claim keeps its exact admission basis until release, takeover or requeue.
     pub fn resolve_preferring(
         &self,
         actor: PrincipalId,
@@ -398,14 +374,22 @@ impl ModerationDirectory {
         if self.suspended(actor) {
             return Err(AuthorityRefusal::Suspended);
         }
-        let bases = self.bases(actor, target, now);
-        if bases.is_empty() {
-            return Err(AuthorityRefusal::NotAuthorized);
-        }
+        let admin = self.0.admins.contains(&actor);
+        let basis = match prefer {
+            Some(AuthorityBasis::Admin) if admin => AuthorityBasis::Admin,
+            Some(AuthorityBasis::Grant(id)) if self.appointment(actor, now) == Some(id) => {
+                AuthorityBasis::Grant(id)
+            }
+            Some(_) => return Err(AuthorityRefusal::NotAuthorized),
+            None if admin => AuthorityBasis::Admin,
+            None => AuthorityBasis::Grant(
+                self.appointment(actor, now)
+                    .ok_or(AuthorityRefusal::NotAuthorized)?,
+            ),
+        };
         if target.conflicted(actor) {
             return Err(AuthorityRefusal::Recused);
         }
-        let basis = prefer.filter(|p| bases.contains(p)).unwrap_or(bases[0]);
         Ok(VerifiedAuthority {
             actor,
             basis,
@@ -436,15 +420,10 @@ impl ModerationDirectory {
     pub fn holds_live_capability(
         &self,
         actor: PrincipalId,
-        capability: ReviewCapability,
+        _capability: ReviewCapability,
         now: OffsetDateTime,
     ) -> bool {
-        self.0.admins.contains(&actor)
-            || self
-                .0
-                .grants
-                .iter()
-                .any(|g| g.live(now) && g.capability == capability && self.holds(actor, g.grantee))
+        self.0.admins.contains(&actor) || self.appointment(actor, now).is_some()
     }
 
     /// Whether this actor has at least one active grant for this capability, or is an admin.
@@ -465,25 +444,8 @@ impl ModerationDirectory {
         capability: ReviewCapability,
         now: OffsetDateTime,
     ) -> Option<(bool, Vec<WorkId>)> {
-        if self.suspended(actor) {
-            return None;
-        }
-        let mut global = self.0.admins.contains(&actor);
-        let mut work_ids = Vec::new();
-        for grant in &self.0.grants {
-            if grant.live(now) && grant.capability == capability && self.holds(actor, grant.grantee)
-            {
-                match grant.scope {
-                    GrantScope::Global => global = true,
-                    GrantScope::Work(work) => {
-                        if !work_ids.contains(&work) {
-                            work_ids.push(work);
-                        }
-                    }
-                }
-            }
-        }
-        (global || !work_ids.is_empty()).then_some((global, work_ids))
+        self.has_any_capability(actor, capability, now)
+            .then(|| (true, Vec::new()))
     }
 
     fn audit(seat: AdminSeat, change: DirectoryChange) -> DirectoryAudit {
@@ -494,8 +456,7 @@ impl ModerationDirectory {
         }
     }
 
-    /// Admin creates a grant. Inherited comment grants come only from the existing operator
-    /// store; an admin-created grant is always [`GrantOrigin::Admin`].
+    /// Admin appoints a principal for both review domains.
     pub fn grant(
         &self,
         seat: AdminSeat,
@@ -503,13 +464,19 @@ impl ModerationDirectory {
         spec: GrantSpec,
     ) -> Result<(Self, DirectoryAudit), DirectoryError> {
         self.require_admin(seat.actor, seat.checked_at)?;
-        if self.0.grants.iter().any(|g| g.id == id) {
+        if self.0.grants.iter().any(|g| {
+            g.id == id
+                || (!g.revoked
+                    && g.capability == ReviewCapability::Moderator
+                    && g.grantee == spec.grantee)
+        }) {
             return Err(DirectoryError::DuplicateGrant);
         }
-        if let Grantee::Group(group) = spec.grantee
-            && !self.0.groups.iter().any(|g| g.id == group)
+        if spec.capability != ReviewCapability::Moderator
+            || spec.scope != GrantScope::Global
+            || !matches!(spec.grantee, Grantee::Principal(_))
         {
-            return Err(DirectoryError::UnknownGroup);
+            return Err(DirectoryError::InvalidFacts);
         }
         let mut next = self.clone();
         next.0.grants.push(GrantFacts {

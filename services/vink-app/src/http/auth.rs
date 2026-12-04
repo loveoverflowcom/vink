@@ -882,7 +882,7 @@ mod tests {
                     account: Some(CurrentAccount {
                         moderation: Some(ModeratorCapabilities {
                             works: true,
-                            comments: false,
+                            comments: true,
                         }),
                         avatar: None,
                         notification_scope: Some("Sk0yXVvhXl4tW0kQ2c8n1g".into()),

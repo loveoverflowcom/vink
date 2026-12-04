@@ -73,20 +73,20 @@ fn directory(grants: Vec<GrantFacts>) -> ModerationDirectory {
     ModerationDirectory::restore(facts(grants, vec![])).unwrap()
 }
 
-/// MOD_A holds global work review (grant 1) and MOD_B holds work review on work 1 (grant 2).
+/// Two independently appointed V1 Moderators.
 fn staffed() -> ModerationDirectory {
     directory(vec![
         grant(
             1,
             Grantee::Principal(p(MOD_A)),
-            ReviewCapability::Works,
+            ReviewCapability::Moderator,
             GrantScope::Global,
         ),
         grant(
             2,
             Grantee::Principal(p(MOD_B)),
-            ReviewCapability::Works,
-            GrantScope::Work(work(1)),
+            ReviewCapability::Moderator,
+            GrantScope::Global,
         ),
     ])
 }
@@ -133,7 +133,7 @@ fn directory_restore_refuses_inconsistent_rows() {
 }
 
 #[test]
-fn an_inherited_comment_grant_is_only_global_comment_review_for_one_principal() {
+fn an_inherited_comment_grant_is_historical_and_opens_neither_review_domain() {
     let inherited = |grantee, capability, scope| GrantFacts {
         origin: GrantOrigin::InheritedComment,
         ..grant(1, grantee, capability, scope)
@@ -168,8 +168,8 @@ fn an_inherited_comment_grant_is_only_global_comment_review_for_one_principal() 
     )]);
     let comment = ReviewTarget::comment(work(9), p(WRITER), owner());
     assert_eq!(
-        restored.resolve(p(MOD_A), &comment, at(0)).unwrap().basis(),
-        AuthorityBasis::Grant(gid(1))
+        restored.resolve(p(MOD_A), &comment, at(0)),
+        Err(AuthorityRefusal::NotAuthorized)
     );
     assert_eq!(
         restored.resolve(p(MOD_A), &ReviewTarget::work(work(9), owner()), at(0)),
@@ -183,7 +183,7 @@ fn resolve_matches_capability_scope_liveness_and_membership_at_the_moment_of_the
     let mut expiring = grant(
         3,
         Grantee::Principal(p(WRITER)),
-        ReviewCapability::Works,
+        ReviewCapability::Moderator,
         GrantScope::Global,
     );
     expiring.expires_at = Some(at(2));
@@ -219,20 +219,14 @@ fn resolve_matches_capability_scope_liveness_and_membership_at_the_moment_of_the
             .basis(),
         AuthorityBasis::Grant(gid(2))
     );
+    assert!(dir.resolve(p(MOD_B), &other_work, at(0)).is_ok());
     assert_eq!(
-        dir.resolve(p(MOD_B), &other_work, at(0)),
-        Err(AuthorityRefusal::NotAuthorized),
-        "a work-scoped grant covers only its work"
-    );
-    assert_eq!(
-        dir.resolve(p(MOD_B), &comment, at(0)),
-        Err(AuthorityRefusal::NotAuthorized),
-        "a revoked grant confers nothing; work review never confers comment review"
+        dir.resolve(p(MOD_B), &comment, at(0)).unwrap().basis(),
+        AuthorityBasis::Grant(gid(2))
     );
     assert_eq!(
         dir.resolve(p(MOD_A), &comment, at(0)).unwrap().basis(),
-        AuthorityBasis::Grant(gid(5)),
-        "a group grant confers through current membership"
+        AuthorityBasis::Grant(gid(1))
     );
     assert!(dir.resolve(p(WRITER), &other_work, at(1)).is_ok());
     assert_eq!(
@@ -251,8 +245,8 @@ fn resolve_matches_capability_scope_liveness_and_membership_at_the_moment_of_the
         }
     );
     assert_eq!(
-        left.resolve(p(MOD_A), &comment, at(0)),
-        Err(AuthorityRefusal::NotAuthorized)
+        left.resolve(p(MOD_A), &comment, at(0)).unwrap().basis(),
+        AuthorityBasis::Grant(gid(1))
     );
 }
 
@@ -303,33 +297,29 @@ fn suspension_and_recusal_override_every_basis() {
 }
 
 #[test]
-fn resolve_preferring_keeps_a_live_preferred_basis_and_falls_back_otherwise() {
-    let mut rows = staffed().facts().grants.clone();
-    rows.push(grant(
-        3,
-        Grantee::Principal(p(MOD_B)),
-        ReviewCapability::Works,
-        GrantScope::Global,
-    ));
-    let dir = directory(rows);
-    let preferred = Some(AuthorityBasis::Grant(gid(3)));
+fn a_claim_cannot_change_appointment_or_surface_after_the_basis_is_lost() {
+    let mut facts = staffed().facts().clone();
+    facts.admins.push(p(MOD_B));
+    let dir = ModerationDirectory::restore(facts).unwrap();
     assert_eq!(
-        dir.resolve_preferring(p(MOD_B), &work_target(), at(0), preferred)
-            .unwrap()
-            .basis(),
-        AuthorityBasis::Grant(gid(3))
+        dir.resolve_preferring(
+            p(MOD_B),
+            &work_target(),
+            at(0),
+            Some(AuthorityBasis::Grant(gid(3)))
+        ),
+        Err(AuthorityRefusal::NotAuthorized)
     );
     assert_eq!(
         dir.resolve_preferring(
             p(MOD_B),
             &work_target(),
             at(0),
-            Some(AuthorityBasis::Grant(gid(1)))
+            Some(AuthorityBasis::Grant(gid(2)))
         )
         .unwrap()
         .basis(),
-        AuthorityBasis::Grant(gid(2)),
-        "a basis the actor does not hold falls back to stored order"
+        AuthorityBasis::Grant(gid(2))
     );
 }
 
@@ -338,8 +328,8 @@ fn admin_directory_changes_recheck_the_seat_and_keep_rows_for_audit() {
     let dir = staffed();
     let seat = dir.require_admin(p(ADMIN), at(1)).unwrap();
     let spec = GrantSpec {
-        grantee: Grantee::Group(group()),
-        capability: ReviewCapability::Comments,
+        grantee: Grantee::Principal(p(WRITER)),
+        capability: ReviewCapability::Moderator,
         scope: GrantScope::Global,
         expires_at: None,
     };
@@ -365,7 +355,7 @@ fn admin_directory_changes_recheck_the_seat_and_keep_rows_for_audit() {
                 ..spec
             }
         ),
-        Err(DirectoryError::UnknownGroup)
+        Err(DirectoryError::InvalidFacts)
     );
 
     let (revoked, audit) = granted.revoke(seat, gid(9)).unwrap();
@@ -614,18 +604,8 @@ fn revalidation_requeues_only_a_claimant_without_any_live_basis() {
     assert_eq!(same.next, case, "nothing changed, nothing advanced");
 
     let (without_scoped, _) = dir.revoke(seat, gid(2)).unwrap();
-    let kept = case.revalidate(&without_scoped, at(0)).unwrap();
-    assert_eq!(kept.event, CaseEvent::AuthorityKept);
-    assert_eq!(
-        kept.next.state(),
-        CaseState::Claimed {
-            by: p(MOD_B),
-            basis: AuthorityBasis::Grant(gid(3))
-        }
-    );
-    assert_eq!(kept.next.version().get(), case.version().get() + 1);
-
-    let (without_any, _) = without_scoped.revoke(seat, gid(3)).unwrap();
+    // Historical single-domain grants cannot take over a V1 claim.
+    let without_any = without_scoped;
     let lost = case.revalidate(&without_any, at(0)).unwrap();
     assert_eq!(lost.event, CaseEvent::AuthorityLost);
     assert_eq!(lost.next.state(), CaseState::Queued);

@@ -104,7 +104,7 @@ export async function reviewWithdrawnPage(page, { args, staff, check, openPage, 
   // The admin grants a third fixture principal Works authority. That moderator rejects;
   // an admin verdict would be final and could not be appealed (MOD-10).
   const grant = await post(staff, '/api/v1/staff/moderation/grants', { grantee_kind: 'principal', grantee_id: '77777777-7777-4777-8777-777777777777', capability: 'works', scope_kind: 'work', scope_work_id: work, expires_at: null });
-  check(grant.status === 201, 'the admin grants scoped work moderation');
+  check(grant.status === 422, 'a scoped Works grant is refused');
   const opened = await post(reviewer, `/api/v1/moderation/works/${work}/revisions/${revision}/cases`);
   check(opened.status === 201, 'the moderator opens a case on the public revision');
   const claimed = await post(reviewer, `/api/v1/moderation/works/cases/${opened.body.case_id}/claim`, { expected_version: 1 });
