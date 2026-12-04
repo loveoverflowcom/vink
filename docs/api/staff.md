@@ -453,3 +453,57 @@ Phiên Staff và ghế Admin hiện hành.
 - Bộ lọc test: `staff_system_status_reports_only_safe_operational_facts`
 - Điều kiện mount: `staff_origin`
 - Fixture: [staff.system.status.json](../../services/vink-app/contracts/http/v1/fixtures/staff.system.status.json), [error.staff_ineligible.json](../../services/vink-app/contracts/http/v1/fixtures/error.staff_ineligible.json)
+
+## `GET /api/v1/staff/feedback`
+
+Staff Admin. Hàng phản hồi tài khoản, quyền riêng tư và kỹ thuật.
+
+- `staff.reports.feedback.queue` · reports · NEW · [mã nguồn](../../services/vink-app/src/http/reports.rs)
+- Bộ lọc test: `reports_queues_isolate_staff_and_enforce_recusal`
+- Điều kiện mount: `staff_origin`
+- Fixture: [reports.staff.feedback.page.json](../../services/vink-app/contracts/http/v1/fixtures/reports.staff.feedback.page.json), [error.unauthenticated.json](../../services/vink-app/contracts/http/v1/fixtures/error.unauthenticated.json)
+
+## `GET /api/v1/staff/feedback/{report_id}`
+
+Staff Admin. Chi tiết và lịch sử của phản hồi.
+
+- `staff.reports.feedback.detail` · reports · NEW · [mã nguồn](../../services/vink-app/src/http/reports.rs)
+- Bộ lọc test: `reports_queues_isolate_staff_and_enforce_recusal`
+- Điều kiện mount: `staff_origin`
+- Fixture: [reports.staff.feedback.detail.json](../../services/vink-app/contracts/http/v1/fixtures/reports.staff.feedback.detail.json), [error.not_found.json](../../services/vink-app/contracts/http/v1/fixtures/error.not_found.json)
+
+## `POST /api/v1/staff/feedback/{report_id}/resolve`
+
+Staff Admin và Origin Staff. Kết luận phiên bản hiện hành.
+
+- `staff.reports.feedback.resolve` · reports · NEW · [mã nguồn](../../services/vink-app/src/http/reports.rs)
+- Bộ lọc test: `reports_queues_isolate_staff_and_enforce_recusal`
+- Điều kiện mount: `staff_origin`
+- Fixture: [reports.staff.feedback.resolve.request.json](../../services/vink-app/contracts/http/v1/fixtures/reports.staff.feedback.resolve.request.json), [reports.staff.feedback.resolve.response.json](../../services/vink-app/contracts/http/v1/fixtures/reports.staff.feedback.resolve.response.json), [error.report_version_stale.json](../../services/vink-app/contracts/http/v1/fixtures/error.report_version_stale.json), [error.not_found.json](../../services/vink-app/contracts/http/v1/fixtures/error.not_found.json)
+
+## `GET /api/v1/staff/moderation/reports`
+
+Staff Admin. Báo cáo nội dung đã được chuyển cấp.
+
+- `staff.reports.queue` · reports · NEW · [mã nguồn](../../services/vink-app/src/http/reports.rs)
+- Bộ lọc test: `reports_queues_isolate_staff_and_enforce_recusal`
+- Điều kiện mount: `staff_origin`
+- Fixture: [reports.staff.escalated.page.json](../../services/vink-app/contracts/http/v1/fixtures/reports.staff.escalated.page.json), [error.unauthenticated.json](../../services/vink-app/contracts/http/v1/fixtures/error.unauthenticated.json)
+
+## `GET /api/v1/staff/moderation/reports/{report_id}`
+
+Staff Admin. Chi tiết và lịch sử của báo cáo đã chuyển cấp.
+
+- `staff.reports.detail` · reports · NEW · [mã nguồn](../../services/vink-app/src/http/reports.rs)
+- Bộ lọc test: `reports_queues_isolate_staff_and_enforce_recusal`
+- Điều kiện mount: `staff_origin`
+- Fixture: [reports.staff.escalated.detail.json](../../services/vink-app/contracts/http/v1/fixtures/reports.staff.escalated.detail.json), [error.not_found.json](../../services/vink-app/contracts/http/v1/fixtures/error.not_found.json)
+
+## `POST /api/v1/staff/moderation/reports/{report_id}/resolve`
+
+Staff Admin, Origin Staff và tự né. Kết luận báo cáo đã chuyển cấp.
+
+- `staff.reports.resolve` · reports · NEW · [mã nguồn](../../services/vink-app/src/http/reports.rs)
+- Bộ lọc test: `reports_resolution_checks_revocation_expiry_and_exact_moderation_action`
+- Điều kiện mount: `staff_origin`
+- Fixture: [reports.staff.escalated.resolve.request.json](../../services/vink-app/contracts/http/v1/fixtures/reports.staff.escalated.resolve.request.json), [reports.staff.escalated.resolve.response.json](../../services/vink-app/contracts/http/v1/fixtures/reports.staff.escalated.resolve.response.json), [error.report_version_stale.json](../../services/vink-app/contracts/http/v1/fixtures/error.report_version_stale.json), [error.report_decision_mismatch.json](../../services/vink-app/contracts/http/v1/fixtures/error.report_decision_mismatch.json), [error.not_found.json](../../services/vink-app/contracts/http/v1/fixtures/error.not_found.json)

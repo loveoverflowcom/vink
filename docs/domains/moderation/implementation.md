@@ -28,6 +28,20 @@ Lệnh nội bộ `vink-app moderator appoint|renew <principal> <RFC3339|never> 
 cũ khỏi DTO quản trị khi kiểm xong các caller đọc lịch sử. Trước khi xóa `GrantScope::Work` và nhánh SQL phân trang theo danh sách WorkId, owner App/Moderation phải thay oracle kế hoạch truy vấn và đối chiếu decoder Staff. Resolver V1 luôn trả toàn Vink cho bổ nhiệm hợp lệ. Nhóm và các FK giải thích quyết định
 cũ được giữ. Ở Product, hồ sơ, nhận xét, phản hồi chỉ trả huy hiệu của người viết.
 
+### User Report V1 (#800)
+
+Mức triển khai `persistence-api` của #800 áp dụng [OP-05 A](../../decisions/README.md#kiểm-duyệt-cộng-đồng-và-vink-admin) theo lựa chọn
+của Mạnh ngày 04/12/2026. App yêu cầu phiên Product và standing Active theo [MOD-16](README.md#mod-16).
+App ghim phiên bản đích khi gửi. PostgreSQL nhận biên nhận theo người gửi và key, gom báo cáo nội dung
+chưa kết thúc theo phiên bản, và dùng bộ đếm hạn mức hiện có. Hàng chờ Product đòi một bổ nhiệm Moderator
+còn hiệu lực. Hàng chờ Staff đòi ghế Admin và đứng riêng theo loại phản hồi hoặc chuyển cấp.
+Cả hai đường kiểm lại standing và thẩm quyền dưới khóa trước commit, kèm version và lý do xử lý.
+Metadata của hành động vào Nhật ký Staff. Lời gửi và lý do chi tiết chỉ qua hàng Staff tương ứng.
+
+Migration `20261226000000` thêm báo cáo, biên nhận và lịch sử xử lý ghi nối tiếp. Dừng App và chuyển về binary cũ trước khi hạ schema. Down script từ chối khi có dữ liệu
+báo cáo. Sau lần nhận đầu tiên, giữ schema và dùng roll-forward. [Hợp đồng](../../../services/vink-app/contracts/http/v1/README.md#user-report-v1-800)
+và lane `cargo xtask verify api pg --domain reports` sở hữu thao tác và phép kiểm.
+
 ## 1. Lưu trữ (`20261117000000_work_moderation_runtime.sql`)
 
 | Bảng/cột | Nội dung |

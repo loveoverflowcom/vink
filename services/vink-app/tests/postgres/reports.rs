@@ -1,0 +1,734 @@
+//! Report V1 comes through the mounted router with scripted Identity and real App PostgreSQL.
+use axum::extract::ConnectInfo;
+use vink_app::application::discussion::SubmitComment;
+use vink_app::domain::abuse::Network;
+use vink_app::domain::discussion::moderation::GrantNote;
+use vink_app::domain::ids::CommentId;
+use vink_app::evaluation_worker::EvaluationWorker;
+use vink_app::persistence::{GrantOutcome, appoint_moderator, moderation};
+
+use super::*;
+
+const SUBMIT: &str = "/api/v1/reports";
+const PRODUCT: &str = "/api/v1/moderation/reports";
+const ESCALATED: &str = "/api/v1/staff/moderation/reports";
+const FEEDBACK: &str = "/api/v1/staff/feedback";
+const OWNER: Uuid = dev_seed::SAMPLE_AUTHOR;
+const REPORTER: Uuid = dev_seed::OTHER_PRINCIPAL;
+const SECRET: &str = "PRIVATE_FEEDBACK_CANARY_800";
+
+async fn member(pool: &PgPool) -> Uuid {
+    let id = Uuid::now_v7();
+    sqlx::query("INSERT INTO principals(id, display_name) VALUES ($1, 'Thành viên thử')")
+        .bind(id)
+        .execute(pool)
+        .await
+        .unwrap();
+    id
+}
+
+async fn seat(pool: &PgPool, actor: Uuid) {
+    moderation::add_admin_seat(
+        &mut pool.acquire().await.unwrap(),
+        "fixture",
+        PrincipalId::from_uuid(actor),
+        None,
+    )
+    .await
+    .unwrap();
+}
+
+fn content(command_key: &str, kind: &str, target: Uuid) -> Value {
+    json!({ "kind": kind, "target_id": target, "reason": "spam", "details": SECRET, "command_key": command_key })
+}
+
+fn feedback(command_key: &str, reason: &str) -> Value {
+    json!({ "kind": "account_privacy_tech", "reason": reason, "details": SECRET, "command_key": command_key })
+}
+
+fn outcome(version: i64, disposition: &str, related: Option<i64>) -> Value {
+    json!({ "expected_version":version, "disposition":disposition,
+            "reason":"Lý do xử lý thử", "related_decision_version":related })
+}
+
+async fn submit(
+    app: &Router,
+    actor: Option<Uuid>,
+    ip: u8,
+    payload: Value,
+) -> (StatusCode, Value, Option<String>) {
+    let mut builder = Request::post(SUBMIT)
+        .header(header::ORIGIN, ORIGIN)
+        .header(header::CONTENT_TYPE, "application/json")
+        .extension(ConnectInfo(SocketAddr::from(([192, 0, 2, ip], 30000))))
+        .header("x-forwarded-for", "203.0.113.91");
+    if let Some(id) = actor {
+        builder = builder.header("x-test-principal", id.to_string());
+    }
+    let request = builder.body(Body::from(payload.to_string())).unwrap();
+    let response = app.clone().oneshot(request).await.unwrap();
+    let status = response.status();
+    assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+    let retry = response
+        .headers()
+        .get(header::RETRY_AFTER)
+        .map(|value| value.to_str().unwrap().to_string());
+    let data = response.into_body().collect().await.unwrap().to_bytes();
+    (status, serde_json::from_slice(&data).unwrap(), retry)
+}
+
+async fn report_call(
+    app: &Router,
+    method: &str,
+    path: &str,
+    actor: Uuid,
+    payload: Option<Value>,
+) -> (StatusCode, Value) {
+    let (status, cache, body) = call(app, method, path, Some(actor), Some(ORIGIN), payload).await;
+    assert_eq!(cache.as_deref(), Some("no-store"), "{path}: {body}");
+    (status, json(&body))
+}
+
+async fn report(app: &Router, actor: Uuid, payload: Value) -> Uuid {
+    let (status, body, _) = submit(app, Some(actor), 1, payload).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body.as_object().unwrap().len(), 1);
+    Uuid::parse_str(body["report_id"].as_str().unwrap()).unwrap()
+}
+
+async fn post_action(app: &Router, path: &str, actor: Uuid, payload: Value) -> Value {
+    let (status, body) = report_call(app, "POST", path, actor, Some(payload)).await;
+    assert_eq!(status, StatusCode::OK, "{path}: {body}");
+    body
+}
+
+async fn approved_comment(
+    app: &Router,
+    pool: &PgPool,
+    work: WorkId,
+    author: Uuid,
+    moderator: Uuid,
+) -> CommentId {
+    let submitted = Vink::new(PgStore::new(pool.clone()))
+        .submit_comment(
+            Some(PrincipalId::from_uuid(author)),
+            SubmitComment {
+                work_id: work,
+                target: None,
+                body_format: Default::default(),
+                body: "Nhận xét kiểm chứng".into(),
+                command_key: Uuid::now_v7().simple().to_string(),
+            },
+        )
+        .await
+        .unwrap();
+    let id = submitted.comment_id;
+    post_action(
+        app,
+        &format!("/api/v1/moderation/comments/{id}/decisions"),
+        moderator,
+        json!({"expected_version":1, "action":"approve"}),
+    )
+    .await;
+    id
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn reports_intake_is_private_idempotent_and_rate_limited(pool: PgPool) {
+    let app = app(&pool).await;
+    let private = Uuid::now_v7();
+    sqlx::query("INSERT INTO works(id, owner_id) VALUES ($1,$2)")
+        .bind(private)
+        .bind(OWNER)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let payload = content("report-work-1", "content_work", dev_seed::SAMPLE_WORK);
+    assert_eq!(
+        submit(&app, None, 1, payload.clone()).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+    let owner = Some(REPORTER);
+    let (left, right) = tokio::join!(
+        submit(&app, owner, 1, payload.clone()),
+        submit(&app, owner, 1, payload.clone()),
+    );
+    assert_eq!(left, right);
+    assert_eq!(left.0, StatusCode::OK);
+    let report_id = left.1["report_id"].as_str().unwrap();
+    let mut other = payload.clone();
+    other["reason"] = json!("other");
+    assert_eq!(
+        submit(&app, owner, 1, other.clone()).await.1["error"]["code"],
+        "idempotency_key_reused"
+    );
+    other["command_key"] = json!("report-work-2");
+    let mut third = other.clone();
+    third["command_key"] = json!("report-work-3");
+    let (second, third) =
+        tokio::join!(submit(&app, owner, 1, other), submit(&app, owner, 1, third),);
+    assert_eq!(second.1, left.1);
+    assert_eq!(third.1, left.1);
+    assert_eq!(submit(&app, owner, 1, payload.clone()).await.1, left.1);
+
+    let private = submit(
+        &app,
+        owner,
+        1,
+        content("report-look-1", "content_work", private),
+    )
+    .await;
+    let absent = submit(
+        &app,
+        owner,
+        1,
+        content("report-look-2", "content_work", Uuid::now_v7()),
+    )
+    .await;
+    assert_eq!(private, absent);
+    assert_eq!(private.0, StatusCode::NOT_FOUND);
+    assert!(!private.1.to_string().contains(SECRET));
+    let limited = submit(&app, owner, 1, feedback("report-tech-2", "technical")).await;
+    assert_eq!(limited.0, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(limited.1["error"]["code"], "rate_limited");
+    assert!(limited.2.unwrap().parse::<u32>().unwrap() > 0);
+    assert_eq!(submit(&app, owner, 1, payload).await.1, left.1);
+    let (read, _, _) = call(
+        &app,
+        "GET",
+        &format!("{SUBMIT}/{report_id}"),
+        Some(OWNER),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(read, StatusCode::NOT_FOUND);
+
+    let (count, visible): (i64, bool) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM user_reports WHERE kind = 'content_work'),
+                EXISTS (SELECT FROM readable_work_publications WHERE work_id = $1)",
+    )
+    .bind(dev_seed::SAMPLE_WORK)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!((count, visible), (1, true));
+
+    // Complete the current (or next) fixed-window network budget with a fixture, then use
+    // another account. The TCP peer stays the same even with a client forwarding header.
+    let shared = Network::of("192.0.2.1".parse().unwrap());
+    sqlx::query(
+        "INSERT INTO auth_rate_limits(bucket, network_key, window_start, window_seconds, hits)
+         SELECT 'reports.submit.network', $1,
+            to_timestamp(floor(extract(epoch FROM clock_timestamp())/600)*600+offset_s), 600, 30
+         FROM (VALUES (0), (600)) AS v(offset_s)
+         ON CONFLICT (bucket, network_key, window_start) DO UPDATE SET hits=30",
+    )
+    .bind(shared.key("reports.submit.network").as_slice())
+    .execute(&pool)
+    .await
+    .unwrap();
+    let second_actor = member(&pool).await;
+    let same_network = submit(
+        &app,
+        Some(second_actor),
+        1,
+        feedback("another-001", "account"),
+    )
+    .await;
+    assert_eq!(same_network.0, StatusCode::TOO_MANY_REQUESTS);
+    let other_network = submit(
+        &app,
+        Some(second_actor),
+        2,
+        feedback("another-001", "account"),
+    )
+    .await;
+    assert_eq!(other_network.0, StatusCode::OK, "{other_network:?}");
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn reports_queues_isolate_staff_and_enforce_recusal(pool: PgPool) {
+    let app = app(&pool).await;
+    let moderator = member(&pool).await;
+    let admin = member(&pool).await;
+    let writer = member(&pool).await;
+    let legacy = member(&pool).await;
+    let grant = appoint(&pool, moderator).await;
+    appoint(&pool, REPORTER).await;
+    appoint(&pool, OWNER).await;
+    appoint(&pool, writer).await;
+    sqlx::query(
+        "INSERT INTO moderation_grants (id,grantee_kind,grantee_id,capability,scope_kind,origin)
+                 VALUES ($1,'principal',$2,'comments','global','admin')",
+    )
+    .bind(Uuid::now_v7())
+    .bind(legacy)
+    .execute(&pool)
+    .await
+    .unwrap();
+    seat(&pool, admin).await;
+    let comment = approved_comment(&app, &pool, sample_work(), writer, moderator).await;
+    let work = report(
+        &app,
+        REPORTER,
+        content("private-note-1", "content_work", dev_seed::SAMPLE_WORK),
+    )
+    .await;
+    let ab = report(
+        &app,
+        REPORTER,
+        content("private-note-2", "content_comment", comment.as_uuid()),
+    )
+    .await;
+    let account = report(&app, REPORTER, feedback("feedback-01", "account")).await;
+    let privacy = report(&app, REPORTER, feedback("feedback-02", "privacy")).await;
+    let _technical = report(&app, REPORTER, feedback("feedback-03", "technical")).await;
+
+    let (status, page) =
+        report_call(&app, "GET", &format!("{PRODUCT}?limit=1"), moderator, None).await;
+    assert_eq!(status, StatusCode::OK);
+    let first = page["items"][0]["report_id"].as_str().unwrap();
+    assert!(first == work.to_string() || first == ab.to_string());
+    let cursor = page["next_cursor"].as_str().unwrap();
+    let (_, page2) = report_call(
+        &app,
+        "GET",
+        &format!("{PRODUCT}?cursor={cursor}"),
+        moderator,
+        None,
+    )
+    .await;
+    assert_eq!(page2["items"].as_array().unwrap().len(), 1);
+    assert_ne!(page2["items"][0]["report_id"], first);
+    for actor in [REPORTER, OWNER] {
+        let (_, entries) = report_call(&app, "GET", PRODUCT, actor, None).await;
+        assert_eq!(entries["items"], json!([]));
+        let refused = report_call(
+            &app,
+            "POST",
+            &format!("{PRODUCT}/{ab}/resolve"),
+            actor,
+            Some(outcome(1, "dismissed", None)),
+        )
+        .await;
+        assert_eq!(refused.0, StatusCode::NOT_FOUND);
+    }
+    let (_, entries) = report_call(&app, "GET", PRODUCT, writer, None).await;
+    assert_eq!(entries["items"].as_array().unwrap().len(), 1);
+    assert_eq!(entries["items"][0]["report_id"], work.to_string());
+    assert_eq!(
+        report_call(&app, "GET", &format!("{PRODUCT}/{ab}"), writer, None)
+            .await
+            .0,
+        StatusCode::NOT_FOUND,
+    );
+    assert_eq!(
+        report_call(&app, "GET", PRODUCT, legacy, None).await.0,
+        StatusCode::FORBIDDEN
+    );
+    let detail = report_call(&app, "GET", &format!("{PRODUCT}/{work}"), moderator, None).await;
+    assert_eq!(detail.0, StatusCode::OK);
+    assert!(detail.1.get("staff").is_none());
+    assert!(!detail.1.to_string().contains(SECRET));
+    assert!(!detail.1.to_string().contains(&REPORTER.to_string()));
+    for (path, who, expected) in [
+        (
+            format!("{PRODUCT}/{privacy}"),
+            moderator,
+            StatusCode::NOT_FOUND,
+        ),
+        (PRODUCT.to_string(), admin, StatusCode::FORBIDDEN),
+        (
+            format!("{FEEDBACK}/{privacy}"),
+            moderator,
+            StatusCode::FORBIDDEN,
+        ),
+        (format!("{ESCALATED}/{work}"), admin, StatusCode::NOT_FOUND),
+        (format!("{FEEDBACK}/{work}"), admin, StatusCode::NOT_FOUND),
+        (
+            format!("{ESCALATED}/{privacy}"),
+            admin,
+            StatusCode::NOT_FOUND,
+        ),
+    ] {
+        let (status, body) = report_call(&app, "GET", &path, who, None).await;
+        assert_eq!(status, expected, "{path}: {body}");
+        assert!(!body.to_string().contains(SECRET));
+    }
+
+    let product_credential_only = Request::get(format!("{FEEDBACK}/{privacy}"))
+        .header("x-test-principal", admin.to_string())
+        .body(Body::empty())
+        .unwrap();
+    let res = app.clone().oneshot(product_credential_only).await.unwrap();
+    assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
+    let staff_credential_only = Request::get(format!("{PRODUCT}/{work}"))
+        .header(
+            header::COOKIE,
+            format!("{STAFF_SESSION_COOKIE}=staff-{admin}"),
+        )
+        .body(Body::empty())
+        .unwrap();
+    assert_eq!(
+        app.clone()
+            .oneshot(staff_credential_only)
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::UNAUTHORIZED
+    );
+
+    let (status, queue) = report_call(&app, "GET", FEEDBACK, admin, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(queue["items"].as_array().unwrap().len(), 3);
+    assert!(!queue.to_string().contains(SECRET));
+    let (_, detail) = report_call(&app, "GET", &format!("{FEEDBACK}/{privacy}"), admin, None).await;
+    assert_eq!(detail["staff"]["details"], SECRET);
+    assert_eq!(detail["staff"]["reporter_id"], REPORTER.to_string());
+
+    let route = format!("{PRODUCT}/{work}/resolve");
+    let (bad_origin, _, _) = call(
+        &app,
+        "POST",
+        &route,
+        Some(moderator),
+        Some(STAFF_ORIGIN),
+        Some(outcome(1, "escalated", None)),
+    )
+    .await;
+    assert_eq!(bad_origin, StatusCode::FORBIDDEN);
+    let escalated = post_action(&app, &route, moderator, outcome(1, "escalated", None)).await;
+    assert_eq!(escalated["version"], 2);
+    assert_eq!(
+        report_call(&app, "GET", &format!("{PRODUCT}/{work}"), moderator, None)
+            .await
+            .0,
+        StatusCode::NOT_FOUND
+    );
+    let (_, escrow) = report_call(&app, "GET", &format!("{ESCALATED}/{work}"), admin, None).await;
+    assert_eq!(
+        escrow["staff"]["history"][0]["moderator_grant_id"],
+        grant.to_string()
+    );
+    let resolution = post_action(
+        &app,
+        &format!("{ESCALATED}/{work}/resolve"),
+        admin,
+        outcome(2, "dismissed", None),
+    )
+    .await;
+    assert_eq!(resolution["version"], 3);
+    assert_eq!(
+        post_action(
+            &app,
+            &format!("{FEEDBACK}/{account}/resolve"),
+            admin,
+            outcome(1, "actioned", None)
+        )
+        .await["version"],
+        2
+    );
+    let stale = report_call(
+        &app,
+        "POST",
+        &format!("{FEEDBACK}/{account}/resolve"),
+        admin,
+        Some(outcome(1, "dismissed", None)),
+    )
+    .await;
+    assert_eq!(stale.0, StatusCode::CONFLICT);
+    assert_eq!(stale.1["error"]["code"], "report_version_stale");
+    let (_, audit) = report_call(
+        &app,
+        "GET",
+        "/api/v1/staff/system/audit?target_type=report",
+        admin,
+        None,
+    )
+    .await;
+    assert_eq!(audit["items"].as_array().unwrap().len(), 3);
+    assert!(!audit.to_string().contains(SECRET));
+    assert!(!audit.to_string().contains("Lý do xử lý thử"));
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn reports_resolution_checks_revocation_expiry_and_exact_moderation_action(pool: PgPool) {
+    use time::{Duration as TimeDuration, OffsetDateTime};
+    let app = app(&pool).await;
+    let moderator = member(&pool).await;
+    let grant = appoint(&pool, moderator).await;
+    let later = member(&pool).await;
+    appoint(&pool, later).await;
+    let comment = approved_comment(&app, &pool, sample_work(), OWNER, moderator).await;
+    let other = approved_comment(&app, &pool, sample_work(), OWNER, moderator).await;
+    let id = report(
+        &app,
+        REPORTER,
+        content("comment-report-1", "content_comment", comment.as_uuid()),
+    )
+    .await;
+    let route = format!("{PRODUCT}/{id}/resolve");
+    let hide_other = format!("/api/v1/moderation/comments/{other}/hide");
+    let hide = format!("/api/v1/moderation/comments/{comment}/hide");
+    post_action(
+        &app,
+        &hide_other,
+        moderator,
+        json!({"expected_version":2,"reason":"Hậu kiểm thử"}),
+    )
+    .await;
+    let mismatched = report_call(
+        &app,
+        "POST",
+        &route,
+        moderator,
+        Some(outcome(1, "actioned", Some(3))),
+    )
+    .await;
+    assert_eq!(mismatched.0, StatusCode::CONFLICT);
+    assert_eq!(mismatched.1["error"]["code"], "report_decision_mismatch");
+    post_action(
+        &app,
+        &hide,
+        moderator,
+        json!({"expected_version":2,"reason":"Hậu kiểm thử"}),
+    )
+    .await;
+
+    let mut revo = pool.begin().await.unwrap();
+    let pid = backend_pid(&mut revo).await;
+    sqlx::query("UPDATE moderation_grants SET revoked=true WHERE id=$1")
+        .bind(grant)
+        .execute(&mut *revo)
+        .await
+        .unwrap();
+    let inflight = {
+        let app = app.clone();
+        let route = route.clone();
+        tokio::spawn(async move {
+            report_call(
+                &app,
+                "POST",
+                &route,
+                moderator,
+                Some(outcome(1, "actioned", Some(3))),
+            )
+            .await
+        })
+    };
+    wait_blocked_by(&pool, pid).await;
+    revo.commit().await.unwrap();
+    assert_eq!(inflight.await.unwrap().0, StatusCode::FORBIDDEN);
+    assert_eq!(
+        report_call(&app, "GET", PRODUCT, moderator, None).await.0,
+        StatusCode::FORBIDDEN
+    );
+
+    let expiring = member(&pool).await;
+    let expires = OffsetDateTime::now_utc() + TimeDuration::seconds(3);
+    let grant_expiring = appoint_moderator(
+        &pool,
+        PrincipalId::from_uuid(expiring),
+        &GrantNote::parse("Bổ nhiệm có hạn thử").unwrap(),
+        Some(expires),
+    )
+    .await
+    .unwrap();
+    assert!(matches!(grant_expiring, GrantOutcome::Granted(_)));
+    let mut row = pool.begin().await.unwrap();
+    let row_pid = backend_pid(&mut row).await;
+    sqlx::query("SELECT 1 FROM user_reports WHERE id=$1 FOR UPDATE")
+        .bind(id)
+        .execute(&mut *row)
+        .await
+        .unwrap();
+    let inflight = {
+        let app = app.clone();
+        let route = route.clone();
+        tokio::spawn(async move {
+            report_call(
+                &app,
+                "POST",
+                &route,
+                expiring,
+                Some(outcome(1, "actioned", Some(3))),
+            )
+            .await
+        })
+    };
+    wait_blocked_by(&pool, row_pid).await;
+    sqlx::query("SELECT pg_sleep(greatest(0, extract(epoch FROM $1::timestamptz - clock_timestamp())) + 0.05)")
+        .bind(expires).execute(&mut *row).await.unwrap();
+    row.commit().await.unwrap();
+    assert_eq!(inflight.await.unwrap().0, StatusCode::FORBIDDEN);
+
+    let audit_count: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM user_report_events WHERE report_id=$1")
+            .bind(id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(audit_count, 0);
+    let actioned = post_action(&app, &route, later, outcome(1, "actioned", Some(3))).await;
+    assert_eq!(actioned["status"], "actioned");
+    let persisted: (i64, String) = sqlx::query_as(
+        "SELECT related_decision_version, disposition FROM user_report_events WHERE report_id=$1",
+    )
+    .bind(id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(persisted, (3, "actioned".into()));
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn reports_work_actioned_links_the_exact_public_revision(pool: PgPool) {
+    let app = app(&pool).await;
+    let moderator = member(&pool).await;
+    appoint(&pool, moderator).await;
+    let vink = Vink::new(PgStore::new(pool.clone()));
+    let owner = Some(PrincipalId::from_uuid(OWNER));
+    let draft = vink.create_draft(owner).await.unwrap();
+    vink.save_draft(
+        owner,
+        save(
+            draft.work_id,
+            1,
+            "Bản để báo cáo",
+            doc(&[&["Tác phẩm kiểm chứng"]]),
+        ),
+    )
+    .await
+    .unwrap();
+    let revision = vink
+        .capture_snapshot(owner, draft.work_id, "work-capture-800", 2, 1)
+        .await
+        .unwrap()
+        .revision_id;
+    vink.request_public(owner, draft.work_id, "work-publish-800", revision, 1)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE work_evaluation_jobs SET scenario='approve' WHERE work_id=$1")
+        .bind(draft.work_id.as_uuid())
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert!(
+        EvaluationWorker::run_once(&pool, "reports-test")
+            .await
+            .unwrap()
+    );
+    let id = report(
+        &app,
+        REPORTER,
+        content("work-target-001", "content_work", draft.work_id.as_uuid()),
+    )
+    .await;
+    let comment = approved_comment(&app, &pool, draft.work_id, OWNER, moderator).await;
+    let visible: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT FROM readable_work_publications WHERE work_id=$1)",
+    )
+    .bind(draft.work_id.as_uuid())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(visible);
+    let (_, bound) = report_call(&app, "GET", &format!("{PRODUCT}/{id}"), moderator, None).await;
+    assert_eq!(bound["revision_id"], revision.to_string());
+    let before = bound["observed_version"].as_i64().unwrap();
+    let result = post_action(&app, &format!("/api/v1/moderation/works/{}/unpublish",draft.work_id), moderator,
+        json!({"expected_revision_id":revision.to_string(),"expected_decision_version":before,"reason":"Hậu kiểm bản công khai"})).await;
+    let version = result["decision_version"].as_i64().unwrap();
+    let done = post_action(
+        &app,
+        &format!("{PRODUCT}/{id}/resolve"),
+        moderator,
+        outcome(1, "actioned", Some(version)),
+    )
+    .await;
+    assert_eq!(done["status"], "actioned");
+    let reported_comment = report(
+        &app,
+        REPORTER,
+        content("public-thread-01", "content_comment", comment.as_uuid()),
+    )
+    .await;
+    let (_, reported) = report_call(
+        &app,
+        "GET",
+        &format!("{PRODUCT}/{reported_comment}"),
+        moderator,
+        None,
+    )
+    .await;
+    assert_eq!(reported["comment_id"], comment.as_uuid().to_string());
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn reports_staff_seat_and_submitter_standing_are_fenced(pool: PgPool) {
+    let app = app(&pool).await;
+    let admin = member(&pool).await;
+    seat(&pool, admin).await;
+    let id = report(&app, REPORTER, feedback("account-fence-01", "account")).await;
+
+    let mut standing = pool.begin().await.unwrap();
+    let pid = backend_pid(&mut standing).await;
+    sqlx::query(
+        "INSERT INTO principal_suspensions(id, principal_id, reason) VALUES($1,$2,'Fixture')",
+    )
+    .bind(Uuid::now_v7())
+    .bind(REPORTER)
+    .execute(&mut *standing)
+    .await
+    .unwrap();
+    let pending = {
+        let app = app.clone();
+        tokio::spawn(async move {
+            submit(
+                &app,
+                Some(REPORTER),
+                1,
+                feedback("account-fence-02", "technical"),
+            )
+            .await
+        })
+    };
+    wait_blocked_by(&pool, pid).await;
+    standing.commit().await.unwrap();
+    let refused = pending.await.unwrap();
+    assert_eq!(refused.0, StatusCode::FORBIDDEN);
+    assert_eq!(refused.1["error"]["code"], "principal_suspended");
+
+    let mut seat_change = pool.begin().await.unwrap();
+    let pid = backend_pid(&mut seat_change).await;
+    sqlx::query("DELETE FROM moderation_admin_seats WHERE principal_id = $1")
+        .bind(admin)
+        .execute(&mut *seat_change)
+        .await
+        .unwrap();
+    let pending = {
+        let app = app.clone();
+        tokio::spawn(async move {
+            report_call(
+                &app,
+                "POST",
+                &format!("{FEEDBACK}/{id}/resolve"),
+                admin,
+                Some(outcome(1, "actioned", None)),
+            )
+            .await
+        })
+    };
+    wait_blocked_by(&pool, pid).await;
+    seat_change.commit().await.unwrap();
+    assert_eq!(pending.await.unwrap().0, StatusCode::FORBIDDEN);
+
+    let count: (i64, i64) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM user_reports), (SELECT count(*) FROM user_report_events)",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(count, (1, 0));
+}

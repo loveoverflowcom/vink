@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "idempotency_key_reused",
+    "message": "idempotency_key_reused"
+  }
+}

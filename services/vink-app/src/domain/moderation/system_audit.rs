@@ -34,6 +34,9 @@ const ACTIONS: &[&str] = &[
     "comment_removed",
     "hide",
     "restore",
+    "report_escalated",
+    "report_dismissed",
+    "report_actioned",
 ];
 
 const TARGETS: &[&str] = &[
@@ -44,6 +47,7 @@ const TARGETS: &[&str] = &[
     "work_revision",
     "appeal",
     "comment",
+    "report",
 ];
 const CURSOR_BYTES: usize = 67;
 

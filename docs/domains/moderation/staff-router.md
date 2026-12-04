@@ -68,6 +68,9 @@ Tất cả phản hồi trong bảng dùng `no-store`. Lỗi xác thực/capabil
 | DELETE | `/moderation/groups/{group_id}/members/{principal_id}` | Staff Admin | `204`, `404`, `409`. Cùng khóa và revalidate claim của thành viên. |
 | GET | `/moderation/automation` | Staff Admin | `200` mode, policy Works, evaluator, đường xử lý và version cùng snapshot ghế. |
 | POST | `/moderation/automation/mode` | Staff Admin, xác thực lại khi bật hoặc chọn AI/Hybrid | `200`, `403`, `409`, `422`. Khóa ghế và trạng thái, CAS và ghi audit trong cùng giao dịch. |
+| POST | `/reports` | Product Member Active (OP-05 A) | Đích công khai, biên nhận riêng, chống trùng và giới hạn theo tài khoản/mạng. |
+| GET/POST | `/moderation/reports*` | Product Moderator V1 hoặc Staff Admin theo bề mặt | Product nhìn báo cáo nội dung đang mở kèm tự né. Staff xử lý báo cáo đã chuyển cấp. Quyết định có version, lý do và audit cùng commit. |
+| GET/POST | `/feedback*` | Staff Admin | Phản hồi tài khoản, quyền riêng tư và kỹ thuật. Danh sách chỉ có metadata. Chi tiết có lời gửi và lịch sử. |
 | GET | `/system/audit` | Staff Admin | Nhật ký cấu trúc, cursor theo phiên bản hợp đồng và bộ lọc, chỉ đọc. |
 | GET | `/system/status` | Staff Admin | Automation, trạng thái cấu hình evaluator, tổng số delivery dead và trạng thái mở đăng nhập Staff. |
 | GET | `/moderation/history/works/{work_id}` | Staff Admin | Lịch sử quyết định theo revision/version. `404` nếu thiếu lịch sử kiểm duyệt. |

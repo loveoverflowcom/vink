@@ -72,6 +72,73 @@ pub struct SystemAuditEvent {
 }
 
 #[derive(Debug, serde::Deserialize)]
+pub struct StaffReportSummary {
+    pub report_id: String,
+    pub kind: String,
+    pub work_id: Option<String>,
+    pub revision_id: Option<String>,
+    pub comment_id: Option<String>,
+    pub observed_version: Option<i64>,
+    pub reason: String,
+    pub status: String,
+    pub version: i64,
+    pub created_at: String,
+}
+
+#[derive(Debug, serde::Deserialize)]
+pub struct StaffReportQueue {
+    pub items: Vec<StaffReportSummary>,
+    pub next_cursor: Option<String>,
+}
+
+#[derive(Debug, serde::Deserialize)]
+pub struct StaffReportDetail {
+    #[serde(flatten)]
+    pub report: StaffReportSummary,
+    pub staff: StaffReportData,
+}
+
+#[derive(Debug, serde::Deserialize)]
+pub struct StaffReportData {
+    pub reporter_id: String,
+    pub details: Option<String>,
+    pub history: Vec<StaffReportEvent>,
+}
+
+#[derive(Debug, serde::Deserialize)]
+pub struct StaffReportEvent {
+    pub version: i64,
+    pub disposition: String,
+    pub actor_id: String,
+    pub moderator_grant_id: Option<String>,
+    pub reason: String,
+    pub related_decision_version: Option<i64>,
+    pub created_at: String,
+}
+
+#[derive(Debug, PartialEq, Eq, serde::Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StaffReportDisposition {
+    Dismissed,
+    Actioned,
+}
+
+#[derive(Debug, serde::Deserialize, Serialize)]
+pub struct ResolveStaffReport {
+    pub expected_version: i64,
+    pub disposition: StaffReportDisposition,
+    pub reason: String,
+    pub related_decision_version: Option<i64>,
+}
+
+#[derive(Debug, serde::Deserialize)]
+pub struct StaffReportResolution {
+    pub report_id: String,
+    pub status: String,
+    pub version: i64,
+}
+
+#[derive(Debug, serde::Deserialize)]
 pub struct SystemStatus {
     pub automation: Automation,
     pub outbox_dead_count: i64,
@@ -437,6 +504,38 @@ mod tests {
 
     fn decode<T: DeserializeOwned>(name: &str) -> T {
         decode_success(&std::fs::read_to_string(format!("{FIXTURES}/{name}")).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn reports_staff_contract_matches_feedback_and_escalation_fixtures() {
+        for (lane, reason, disposition, version) in [
+            ("feedback", "privacy", "open", 2),
+            ("escalated", "spam", "escalated", 3),
+        ] {
+            let detail: StaffReportDetail = decode(&format!("reports.staff.{lane}.detail.json"));
+            let page: StaffReportQueue = decode(&format!("reports.staff.{lane}.page.json"));
+            assert_eq!(detail.report.report_id, page.items[0].report_id);
+            assert_eq!(detail.report.reason, reason);
+            assert_eq!(detail.report.status, disposition);
+            assert!(detail.staff.details.is_some());
+            assert_eq!(detail.staff.history.len(), usize::from(lane == "escalated"));
+            if let Some(event) = detail.staff.history.first() {
+                assert_eq!(event.disposition, "escalated");
+                assert!(event.moderator_grant_id.is_some());
+            }
+            let wire: serde_json::Value =
+                decode(&format!("reports.staff.{lane}.resolve.request.json"));
+            let request: ResolveStaffReport = serde_json::from_value(wire.clone()).unwrap();
+            assert_eq!(request.disposition, StaffReportDisposition::Actioned);
+            assert_eq!(serde_json::to_value(request).unwrap(), wire);
+            let resolution: StaffReportResolution =
+                decode(&format!("reports.staff.{lane}.resolve.response.json"));
+            assert_eq!(resolution.report_id, detail.report.report_id);
+            assert_eq!(resolution.version, version);
+            assert_eq!(resolution.status, "actioned");
+        }
+        let product: serde_json::Value = decode("reports.product.detail.json");
+        assert!(serde_json::from_value::<StaffReportDetail>(product).is_err());
     }
 
     #[test]

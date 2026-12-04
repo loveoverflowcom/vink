@@ -59,6 +59,10 @@ WITH audit AS (
                 WHEN 'remove' THEN 'comment_removed' WHEN 'hide' THEN 'hide' WHEN 'restore' THEN 'restore' END,
            'comment', d.comment_id, NULL, NULL
     FROM comment_moderation_decisions d
+    UNION ALL
+    SELECT e.created_at, 9::smallint, e.report_id, e.version, e.actor_id,
+           'report_' || e.disposition, 'report', e.report_id, NULL, e.disposition
+    FROM user_report_events e
 )
 SELECT occurred_at, source_order, id, position_version, actor_id, action_kind,
        target_type, target_id, related_id, result

@@ -31,7 +31,7 @@ impl RateLimitStore for PgStore {
     }
 }
 
-async fn count(
+pub(super) async fn count(
     conn: &mut sqlx::PgConnection,
     bucket: &str,
     network_key: &[u8; 32],

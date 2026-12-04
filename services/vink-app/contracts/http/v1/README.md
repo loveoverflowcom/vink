@@ -43,6 +43,27 @@ Các route của chủ tài khoản nhận credential Product (cookie phiên ho�
 [Hợp đồng Bộ sưu tập](collections.md) mô tả lệnh owner, trang công khai, ngữ cảnh Reader
 và hàng chờ metadata Moderation của App.
 
+## User Report V1 (#800)
+
+Theo [OP-05 A](../../../../../docs/domains/moderation/README.md#mod-16), chỉ thành viên có phiên Product và standing Active được gửi báo cáo V1. Các phản hồi đều dùng `no-store`. Lệnh ghi yêu cầu đúng Origin trên từng bề mặt. Phân loại nội dung dùng `content_work` hoặc `content_comment` và một UUID đích. Mã lý do gồm `spam`, `harassment`, `policy_violation`, `other`. Phản hồi `account_privacy_tech` dùng lý do `account`, `privacy` hoặc `technical`, kèm chi tiết và không có UUID đích.
+
+`command_key` có 8–128 ký tự ASCII chữ, số, `-` hoặc `_`. Gửi lại cùng payload sau chuẩn hóa trả cùng `report_id`. Dùng lại key với payload khác trả `409 idempotency_key_reused`. Key mới cùng người gửi và cùng phiên bản nội dung đang mở/chuyển cấp trả ID cũ. Hạn mức cố định 5 yêu cầu mới/10 phút theo tài khoản và 30/10 phút theo mạng đã quy thuộc. Vượt giới hạn trả `429` với `Retry-After`. Tác phẩm riêng tư và đích không tồn tại dùng cùng `404 not_found`. Product chỉ trả biên nhận khi gửi, không có API đọc phản hồi của Member.
+
+Hàng chờ nhận `limit` từ 1 đến 50, mặc định 20, và `cursor` từ `next_cursor`. Product thấy metadata của báo cáo nội dung còn mở sau khi loại báo cáo do mình gửi, tác phẩm của mình và nhận xét do mình viết. Staff xem chi tiết người gửi (UUID Vink), lời gửi và lịch sử theo đúng hàng chờ. Các trang danh sách chỉ trả metadata. Lệnh xử lý có `expected_version`, `disposition` và lý do 1–240 ký tự. Chỉ Moderator chuyển cấp. `actioned` cho nội dung cần `related_decision_version` trỏ đúng quyết định hậu kiểm đã ghi, trên phiên bản được báo cáo. Lệnh đóng hoặc chuyển cấp không tự thay đổi nội dung.
+
+| Thao tác | Hợp đồng |
+| --- | --- |
+| `POST /api/v1/reports` | Gửi và nhận biên nhận riêng. [1](fixtures/reports.submit.work.json), [2](fixtures/reports.submit.comment.json), [3](fixtures/reports.submit.feedback.json), [4](fixtures/reports.receipt.json) |
+| `GET /api/v1/moderation/reports` | Hàng chờ nội dung Product. [1](fixtures/reports.product.page.json) |
+| `GET /api/v1/moderation/reports/{report_id}` | Metadata báo cáo đang mở. [1](fixtures/reports.product.detail.json) |
+| `POST /api/v1/moderation/reports/{report_id}/resolve` | Đóng hoặc chuyển cấp. [1](fixtures/reports.resolve.request.json), [2](fixtures/reports.resolve.response.json) |
+| `GET /api/v1/staff/feedback` | Hàng phản hồi Staff. [1](fixtures/reports.staff.feedback.page.json) |
+| `GET /api/v1/staff/feedback/{report_id}` | Chi tiết phản hồi và lịch sử. [1](fixtures/reports.staff.feedback.detail.json) |
+| `POST /api/v1/staff/feedback/{report_id}/resolve` | Kết luận phản hồi. [1](fixtures/reports.staff.feedback.resolve.request.json), [2](fixtures/reports.staff.feedback.resolve.response.json) |
+| `GET /api/v1/staff/moderation/reports` | Hàng chuyển cấp Staff. [1](fixtures/reports.staff.escalated.page.json) |
+| `GET /api/v1/staff/moderation/reports/{report_id}` | Chi tiết báo cáo chuyển cấp và lịch sử. [1](fixtures/reports.staff.escalated.detail.json) |
+| `POST /api/v1/staff/moderation/reports/{report_id}/resolve` | Kết luận báo cáo chuyển cấp. [1](fixtures/reports.staff.escalated.resolve.request.json), [2](fixtures/reports.staff.escalated.resolve.response.json) |
+
 ## Conventions
 
 - JSON, UTF-8. Identifiers are UUID strings; timestamps are RFC 3339 in UTC.

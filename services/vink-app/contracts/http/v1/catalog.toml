@@ -2423,3 +2423,129 @@ admission = "Unix peer UID của App và credential Staff hiện hành. Tra đú
 fixtures = ["staff.member.subject.json"]
 test_selector = "staff_session"
 disposition = "NEW"
+
+[[operation]]
+operation_id = "product.reports.submit"
+domain = "reports"
+owner = "services/vink-app/src/http/reports.rs"
+surface = "product"
+method = "POST"
+path = "/api/v1/reports"
+admission = "OP-05 A. Thành viên có phiên Product, standing Active, Origin Product và giới hạn theo tài khoản/mạng"
+fixtures = ["reports.submit.work.json", "reports.submit.comment.json", "reports.submit.feedback.json", "reports.receipt.json", "error.unauthenticated.json", "error.not_found.json", "error.reports_rate_limited.json", "error.report_key_reused.json"]
+test_selector = "reports_intake_is_private_idempotent_and_rate_limited"
+disposition = "NEW"
+
+[[operation]]
+operation_id = "product.reports.queue"
+domain = "reports"
+owner = "services/vink-app/src/http/reports.rs"
+surface = "product"
+method = "GET"
+path = "/api/v1/moderation/reports"
+admission = "Moderator toàn Vink còn hiệu lực, chỉ báo cáo nội dung còn mở và đủ điều kiện tự né"
+fixtures = ["reports.product.page.json", "error.unauthenticated.json"]
+test_selector = "reports_queues_isolate_staff_and_enforce_recusal"
+disposition = "NEW"
+
+[[operation]]
+operation_id = "product.reports.detail"
+domain = "reports"
+owner = "services/vink-app/src/http/reports.rs"
+surface = "product"
+method = "GET"
+path = "/api/v1/moderation/reports/{report_id}"
+admission = "Quyền hàng chờ Product. Chỉ metadata báo cáo"
+fixtures = ["reports.product.detail.json", "error.not_found.json"]
+test_selector = "reports_queues_isolate_staff_and_enforce_recusal"
+disposition = "NEW"
+
+[[operation]]
+operation_id = "product.reports.resolve"
+domain = "reports"
+owner = "services/vink-app/src/http/reports.rs"
+surface = "product"
+method = "POST"
+path = "/api/v1/moderation/reports/{report_id}/resolve"
+admission = "Quyền hàng chờ Product và Origin Product, xét lại tại commit"
+fixtures = ["reports.resolve.request.json", "reports.resolve.response.json", "error.report_version_stale.json", "error.report_decision_mismatch.json", "error.not_found.json"]
+test_selector = "reports_resolution_checks_revocation_expiry_and_exact_moderation_action"
+disposition = "NEW"
+
+[[operation]]
+operation_id = "staff.reports.feedback.queue"
+domain = "reports"
+owner = "services/vink-app/src/http/reports.rs"
+surface = "staff"
+mount = "staff_origin"
+method = "GET"
+path = "/api/v1/staff/feedback"
+admission = "Staff Admin. Hàng phản hồi tài khoản, quyền riêng tư và kỹ thuật"
+fixtures = ["reports.staff.feedback.page.json", "error.unauthenticated.json"]
+test_selector = "reports_queues_isolate_staff_and_enforce_recusal"
+disposition = "NEW"
+
+[[operation]]
+operation_id = "staff.reports.feedback.detail"
+domain = "reports"
+owner = "services/vink-app/src/http/reports.rs"
+surface = "staff"
+mount = "staff_origin"
+method = "GET"
+path = "/api/v1/staff/feedback/{report_id}"
+admission = "Staff Admin. Chi tiết và lịch sử của phản hồi"
+fixtures = ["reports.staff.feedback.detail.json", "error.not_found.json"]
+test_selector = "reports_queues_isolate_staff_and_enforce_recusal"
+disposition = "NEW"
+
+[[operation]]
+operation_id = "staff.reports.feedback.resolve"
+domain = "reports"
+owner = "services/vink-app/src/http/reports.rs"
+surface = "staff"
+mount = "staff_origin"
+method = "POST"
+path = "/api/v1/staff/feedback/{report_id}/resolve"
+admission = "Staff Admin và Origin Staff. Kết luận phiên bản hiện hành"
+fixtures = ["reports.staff.feedback.resolve.request.json", "reports.staff.feedback.resolve.response.json", "error.report_version_stale.json", "error.not_found.json"]
+test_selector = "reports_queues_isolate_staff_and_enforce_recusal"
+disposition = "NEW"
+
+[[operation]]
+operation_id = "staff.reports.queue"
+domain = "reports"
+owner = "services/vink-app/src/http/reports.rs"
+surface = "staff"
+mount = "staff_origin"
+method = "GET"
+path = "/api/v1/staff/moderation/reports"
+admission = "Staff Admin. Báo cáo nội dung đã được chuyển cấp"
+fixtures = ["reports.staff.escalated.page.json", "error.unauthenticated.json"]
+test_selector = "reports_queues_isolate_staff_and_enforce_recusal"
+disposition = "NEW"
+
+[[operation]]
+operation_id = "staff.reports.detail"
+domain = "reports"
+owner = "services/vink-app/src/http/reports.rs"
+surface = "staff"
+mount = "staff_origin"
+method = "GET"
+path = "/api/v1/staff/moderation/reports/{report_id}"
+admission = "Staff Admin. Chi tiết và lịch sử của báo cáo đã chuyển cấp"
+fixtures = ["reports.staff.escalated.detail.json", "error.not_found.json"]
+test_selector = "reports_queues_isolate_staff_and_enforce_recusal"
+disposition = "NEW"
+
+[[operation]]
+operation_id = "staff.reports.resolve"
+domain = "reports"
+owner = "services/vink-app/src/http/reports.rs"
+surface = "staff"
+mount = "staff_origin"
+method = "POST"
+path = "/api/v1/staff/moderation/reports/{report_id}/resolve"
+admission = "Staff Admin, Origin Staff và tự né. Kết luận báo cáo đã chuyển cấp"
+fixtures = ["reports.staff.escalated.resolve.request.json", "reports.staff.escalated.resolve.response.json", "error.report_version_stale.json", "error.report_decision_mismatch.json", "error.not_found.json"]
+test_selector = "reports_resolution_checks_revocation_expiry_and_exact_moderation_action"
+disposition = "NEW"

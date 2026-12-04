@@ -10,6 +10,7 @@ pub mod author_works;
 pub mod collections;
 pub mod moderation;
 pub mod publication;
+pub mod reports;
 
 /// The one document shape (`VDR-DOCUMENT-SOURCE-FORMAT@r2`): an explicit format and the
 /// author's exact source. An unknown format fails to decode instead of being guessed.

@@ -197,6 +197,7 @@ pub fn routes(state: AppState) -> Router<AppState> {
         .merge(publication_author)
         .merge(super::moderation::community_routes())
         .merge(super::appeals::product_routes())
+        .merge(super::reports::product_routes())
         .merge(discussion)
         .merge(endorsement)
         .merge(catalog)

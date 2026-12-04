@@ -1,0 +1,7 @@
+{
+  "kind": "account_privacy_tech",
+  "target_id": null,
+  "reason": "privacy",
+  "details": "Xin kiểm tra quyền riêng tư",
+  "command_key": "report-key-03"
+}

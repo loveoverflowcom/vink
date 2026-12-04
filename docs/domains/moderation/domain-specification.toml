@@ -118,3 +118,23 @@ statement = "Admin, moderator và evaluator không đọc thân bài theo chức
 acceptance = "Qua ca đã kết luận hoặc đã đóng, đọc một bản không đang công khai: từ chối. Đọc bản bị thu hồi khi không có phản đối mở, bản từng công khai của bài đã riêng tư, bản nháp: từ chối. Tác giả chuyển riêng tư lúc ca đang mở: lần đọc kế tiếp bị từ chối. Admin đọc snapshot đang bị phản đối khi hồ sơ mở; moderator, hồ sơ đã đóng hoặc revision khác: từ chối"
 design_proposal = "Không hồ sơ điều tra, không quyền đọc hàng loạt, không ngoại lệ theo chức vụ. Ma trận ở [PUB-AUTHORITY-01](../publication/author-authority.md#3-phạm-vi-đọc-của-kiểm-duyệt-mod-15)"
 verification_needed = "Mỗi đường đọc của kiểm duyệt (API, CLI, xuất dữ liệu) có negative control cho từng trạng thái bị cấm. Model giữ invariant kiểm quyền đọc theo luật mới; bỏ điều tra riêng không làm giảm độ bao phủ"
+
+[[section]]
+kind = "requirement"
+title = "User Report V1 (#800)"
+context = "community-moderation-v1.md#phản-đối-và-báo-cáo-nội-dung"
+
+[[section.requirement]]
+id = "MOD-16"
+brief_status = "product_confirmed"
+title = "Quyền gửi User Report V1"
+source_note = 'OP-05 A. Mạnh chọn ngày 04/12/2026 trong Work Chat 02 của [#800](https://github.com/loveoverflowcom/vink/issues/800), trả lời picker OP-05 (Sentinel_07e1c98b212081918b5c0d1485b367f3): “A — Chỉ thành viên đang đăng nhập, trạng thái Active”.'
+statement = "Chỉ thành viên đã đăng nhập qua phiên Product và có standing Active được gửi User Report V1, gồm báo cáo tác phẩm, nhận xét và phản hồi tài khoản, quyền riêng tư hoặc kỹ thuật. App kiểm lại standing tại commit."
+acceptance = "Member Active gửi hợp lệ nhận biên nhận. Guest, thành viên mất standing Active và caller chỉ có phiên Staff bị từ chối và không tạo báo cáo."
+verification_needed = "Kiểm qua router Product với PostgreSQL scratch, gồm Member Active, Guest, đổi standing khi request còn đang chạy và cách ly phiên Staff."
+
+[[decision_reading]]
+requirement_id = "MOD-16"
+revision = "VDR-USER-REPORT-ADMISSION@r1"
+payload_sha256 = "29836661d87ce92ac7bc95b8327dde07be8b3a630b86ca376df54e484f403221"
+explanation = "Proposal ghi lại lựa chọn OP-05 A từ Work Chat 02. Trạng thái PENDING của revision phản ánh việc chờ signoff theo registry."

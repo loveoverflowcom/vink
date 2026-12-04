@@ -48,6 +48,7 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Ki
 | [Vink Admin và kiểm duyệt cộng đồng V1](../../../docs/decisions/proposals/moderation/VDR-COMMUNITY-MODERATION.r1.toml) · `VDR-COMMUNITY-MODERATION@r1` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
 | [OP-03 A · Khôi phục nhận xét đã ẩn do hậu kiểm](../../../docs/decisions/proposals/moderation/VDR-MODERATION-COMMENT-RESTORE.r1.toml) · `VDR-MODERATION-COMMENT-RESTORE@r1` | Sản phẩm | [PRODUCT_CONFIRMED](../../../docs/decisions/signoffs/moderation/VDR-MODERATION-COMMENT-RESTORE.r1.toml) | Hiệu lực · mới nhất |
 | [Trang hữu hạn theo quyền hiện tại cho ca và phản đối](../../../docs/decisions/proposals/moderation/VDR-MODERATION-QUEUE-PAGINATION.r1.toml) · `VDR-MODERATION-QUEUE-PAGINATION@r1` | Kiến trúc | PENDING | Mới nhất · ngoài hiệu lực |
+| [OP-05 A · Quyền gửi User Report V1](../../../docs/decisions/proposals/moderation/VDR-USER-REPORT-ADMISSION.r1.toml) · `VDR-USER-REPORT-ADMISSION@r1` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
 | [Pilot AI kiểm duyệt tác phẩm song song trên môi trường cô lập bằng bài gửi thật](../../../docs/decisions/proposals/moderation/VDR-WORK-AI-MODERATION-PILOT.r1.toml) · `VDR-WORK-AI-MODERATION-PILOT@r1` | Kiến trúc | PENDING | Lịch sử |
 | [Pilot AI kiểm duyệt tác phẩm song song trên môi trường cô lập bằng bài gửi thật](../../../docs/decisions/proposals/moderation/VDR-WORK-AI-MODERATION-PILOT.r2.toml) · `VDR-WORK-AI-MODERATION-PILOT@r2` | Kiến trúc | PENDING | Mới nhất · ngoài hiệu lực |
 | [Mock evaluator duyệt mặc định cho tác phẩm ở mọi môi trường, kể cả production (bootstrap)](../../../docs/decisions/proposals/moderation/VDR-WORK-MOCK-EVALUATOR-BOOTSTRAP.r1.toml) · `VDR-WORK-MOCK-EVALUATOR-BOOTSTRAP@r1` | Sản phẩm | PENDING | Lịch sử |
@@ -189,4 +190,21 @@ Admin, moderator và evaluator không đọc thân bài theo chức vụ. Kiểm
 - **Đề xuất UX và dữ liệu** — Không hồ sơ điều tra, không quyền đọc hàng loạt, không ngoại lệ theo chức vụ. Ma trận ở [PUB-AUTHORITY-01](../publication/author-authority.md#3-phạm-vi-đọc-của-kiểm-duyệt-mod-15)
 - **Bằng chứng cần có** — Mỗi đường đọc của kiểm duyệt (API, CLI, xuất dữ liệu) có negative control cho từng trạng thái bị cấm. Model giữ invariant kiểm quyền đọc theo luật mới; bỏ điều tra riêng không làm giảm độ bao phủ
 - **Mốc truy vết trong nguồn** — Thay điều tra riêng của 11/11/2026 (ADM-09@r1: admin mở hồ sơ, đọc từng lần bản từng công khai của bài đã chuyển riêng tư) theo [#690](https://github.com/loveoverflowcom/vink/issues/690) ngày 30/11/2026; registry ADM-09@r2, ADM-10@r2 `PENDING`
+- **Trạng thái trong brief** — PRODUCT_CONFIRMED
+
+## User Report V1 (#800)
+
+[Bối cảnh, ngoại lệ và nguồn của mục này](community-moderation-v1.md#phản-đối-và-báo-cáo-nội-dung)
+
+<a name="mod-16"></a>
+
+### MOD-16 · Quyền gửi User Report V1
+
+**VDR-USER-REPORT-ADMISSION@r1 · PENDING** — Proposal ghi lại lựa chọn OP-05 A từ Work Chat 02. Trạng thái PENDING của revision phản ánh việc chờ signoff theo registry.
+
+Chỉ thành viên đã đăng nhập qua phiên Product và có standing Active được gửi User Report V1, gồm báo cáo tác phẩm, nhận xét và phản hồi tài khoản, quyền riêng tư hoặc kỹ thuật. App kiểm lại standing tại commit.
+
+- **Nghiệm thu** — Member Active gửi hợp lệ nhận biên nhận. Guest, thành viên mất standing Active và caller chỉ có phiên Staff bị từ chối và không tạo báo cáo.
+- **Bằng chứng cần có** — Kiểm qua router Product với PostgreSQL scratch, gồm Member Active, Guest, đổi standing khi request còn đang chạy và cách ly phiên Staff.
+- **Mốc truy vết trong nguồn** — OP-05 A. Mạnh chọn ngày 04/12/2026 trong Work Chat 02 của [#800](https://github.com/loveoverflowcom/vink/issues/800), trả lời picker OP-05 (Sentinel_07e1c98b212081918b5c0d1485b367f3): “A — Chỉ thành viên đang đăng nhập, trạng thái Active”.
 - **Trạng thái trong brief** — PRODUCT_CONFIRMED

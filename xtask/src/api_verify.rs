@@ -24,6 +24,7 @@ pub enum ApiDomain {
     Staff,
     Publication,
     Moderation,
+    Reports,
     Discussion,
     Drafts,
     Endorsement,
@@ -34,12 +35,13 @@ pub enum ApiDomain {
 }
 
 impl ApiDomain {
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::All,
         Self::Auth,
         Self::Staff,
         Self::Publication,
         Self::Moderation,
+        Self::Reports,
         Self::Discussion,
         Self::Drafts,
         Self::Endorsement,
@@ -49,11 +51,12 @@ impl ApiDomain {
         Self::Social,
     ];
 
-    pub const CONCRETE: [Self; 11] = [
+    pub const CONCRETE: [Self; 12] = [
         Self::Auth,
         Self::Staff,
         Self::Publication,
         Self::Moderation,
+        Self::Reports,
         Self::Discussion,
         Self::Drafts,
         Self::Endorsement,
@@ -70,6 +73,7 @@ impl ApiDomain {
             Self::Staff => "staff",
             Self::Publication => "publication",
             Self::Moderation => "moderation",
+            Self::Reports => "reports",
             Self::Discussion => "discussion",
             Self::Drafts => "drafts",
             Self::Endorsement => "endorsement",
@@ -100,6 +104,7 @@ impl ApiDomain {
             Self::All => &[
                 (U::App, Some("http::staff_members::tests::")),
                 (U::App, Some("http::contract::")),
+                (U::App, Some("http::reports::tests::")),
                 (U::App, Some("http::auth::tests::")),
                 (U::App, Some("http::auth::staff::tests::")),
                 (U::App, Some("identity::client::tests::")),
@@ -153,6 +158,11 @@ impl ApiDomain {
                     U::Web,
                     Some("contract::tests::decodes_hidden_reader_and_appeal_without_staff_fields"),
                 ),
+            ],
+            Self::Reports => &[
+                (U::App, Some("http::reports::tests::")),
+                (U::Web, Some("contract::reports::")),
+                (U::Admin, Some("api::tests::reports_")),
             ],
             Self::Discussion => &[
                 (U::App, Some("http::contract::tests::discussion::")),
@@ -278,6 +288,7 @@ impl ApiDomain {
                 (U::App, Some("post_review::")),
                 (U::App, Some("discussion::governance::")),
             ],
+            Self::Reports => &[(U::App, Some("reports::"))],
             Self::Discussion => &[(U::App, Some("discussion::"))],
             Self::Drafts => &[
                 (U::App, Some("drafts::")),
