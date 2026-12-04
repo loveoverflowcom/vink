@@ -394,7 +394,7 @@ impl ItemRow {
             ));
         }
         Ok(CommentItem {
-            is_moderator: !self.retired && self.is_moderator,
+            is_moderator: (!self.retired).then_some(self.is_moderator),
             id: CommentId::from_uuid(self.id),
             view: seen,
             author: AuthorName {

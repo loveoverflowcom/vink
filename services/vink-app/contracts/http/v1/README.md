@@ -651,7 +651,7 @@ tác phẩm cũng được tính. Backend kiểm lại quyền của thao tác t
 kết quả như thành viên thường, không có trường `moderation`.
 
 Hồ sơ riêng và hồ sơ công khai ở trạng thái `current` trả `is_moderator`. Nhận xét và phản hồi
-trả `author.is_moderator` cho người viết. Khi quyền thay đổi, lần đọc tiếp theo tính lại huy hiệu
+trả `author.is_moderator` cho người viết. Tác giả đã xóa chỉ còn nhãn tombstone. Khi quyền thay đổi, lần đọc tiếp theo tính lại huy hiệu
 trước khi so ETag của hồ sơ. Trong bản draft, OP-04 dùng phương án A cho grant toàn Vink, kể cả
 grant qua nhóm và quyền Comments kế thừa.
 

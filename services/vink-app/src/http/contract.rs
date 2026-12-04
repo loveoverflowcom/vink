@@ -253,7 +253,8 @@ pub enum RootView {
 pub struct CommentAuthor {
     #[serde(flatten)]
     pub attribution: AuthorProjection,
-    pub is_moderator: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub is_moderator: Option<bool>,
 }
 
 /// One readable comment. Named `CommentView1` to keep the wire type apart from the domain's
@@ -2130,7 +2131,7 @@ mod tests {
             context_author: Option<&str>,
         ) -> CommentItem {
             CommentItem {
-                is_moderator: author.id.as_uuid() == Uuid::from_u128(1),
+                is_moderator: Some(author.id.as_uuid() == Uuid::from_u128(1)),
                 id: cid(n),
                 view,
                 author,

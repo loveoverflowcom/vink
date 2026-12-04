@@ -303,8 +303,8 @@ pub struct StoredTags {
 pub struct CommentAuthor {
     #[serde(flatten)]
     pub attribution: AuthorProjection,
-    #[serde(default)]
-    pub is_moderator: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub is_moderator: Option<bool>,
 }
 
 /// Actor-free wire DTOs. Only these enter the SSR resource/hydration payload.
@@ -2120,8 +2120,11 @@ mod separated_discussion_tests {
         let PublicRootView::Comment { comment } = &page.roots[0].root else {
             panic!("expected public root")
         };
-        assert!(comment.author.as_ref().unwrap().is_moderator);
-        assert!(!replies.replies[0].author.as_ref().unwrap().is_moderator);
+        assert_eq!(comment.author.as_ref().unwrap().is_moderator, Some(true));
+        assert_eq!(
+            replies.replies[0].author.as_ref().unwrap().is_moderator,
+            Some(false)
+        );
 
         let mut older = serde_json::to_value(comment).unwrap();
         older["author"]
@@ -2129,7 +2132,7 @@ mod separated_discussion_tests {
             .unwrap()
             .remove("is_moderator");
         let old: PublicComment = serde_json::from_value(older).unwrap();
-        assert!(!old.author.unwrap().is_moderator);
+        assert_eq!(old.author.unwrap().is_moderator, None);
         let mut wire = serde_json::to_value(&page).unwrap();
         let text = wire.to_string();
         for private in [

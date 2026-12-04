@@ -175,7 +175,8 @@ pub struct AuthorName {
 /// A comment the viewer may read. `view` is never [`CommentView::Unavailable`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CommentItem {
-    pub is_moderator: bool,
+    /// Absent for a retired writer, whose public attribution is a tombstone.
+    pub is_moderator: Option<bool>,
     pub id: CommentId,
     pub view: CommentView,
     pub author: AuthorName,
