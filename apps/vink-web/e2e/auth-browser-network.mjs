@@ -34,6 +34,15 @@ export async function holdAnswer(page, method, path) {
   };
   page.cdp.listeners.push(listener);
   await page.send('Fetch.enable', { patterns: [{ urlPattern: `*${path}*`, requestStage: 'Response' }] });
+  const waitForDisposition = async () => {
+    for (let i = 0; !networkDone && i < 100; i++) await sleep(50);
+    if (!networkDone) throw new Error(`no network disposition for ${method} ${path}`);
+    return networkDone;
+  };
+  const dispose = async () => {
+    page.cdp.listeners = page.cdp.listeners.filter((item) => item !== listener);
+    await page.send('Fetch.disable');
+  };
   return {
     async held() {
       for (let i = 0; !held && i < 160; i++) await sleep(50);
@@ -47,14 +56,21 @@ export async function holdAnswer(page, method, path) {
           await page.send('Fetch.continueRequest', { requestId: held.requestId });
         }
         if (waitForDelivery) {
-          for (let i = 0; !networkDone && i < 100; i++) await sleep(50);
-          if (!networkDone) throw new Error(`no network disposition for ${method} ${path}`);
+          await waitForDisposition();
           await page.eval('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
         }
         return networkDone;
       } finally {
-        page.cdp.listeners = page.cdp.listeners.filter((item) => item !== listener);
-        await page.send('Fetch.disable');
+        await dispose();
+      }
+    },
+    // The app should abort a pending read on teardown. Releasing its response first can
+    // race Chrome removing the interception and does not demonstrate the abort.
+    async cancelled() {
+      try {
+        return await waitForDisposition() === 'Network.loadingFailed';
+      } finally {
+        await dispose();
       }
     },
   };

@@ -518,20 +518,21 @@ async function navigationFrames(page, from, path, heading, ready) {
         sourceScroll: Math.round(document.scrollingElement.scrollTop),
         firstFrameMs: null, readyFrameMs: null,
       };
-      const observe = (now) => {
+      const observe = () => {
+        const elapsed = performance.now() - start;
         if (location.pathname + location.search === ${JSON.stringify(path)} && ${q(heading)}) {
           if (frames.firstFrameMs === null) {
-            frames.firstFrameMs = Math.round(now - start);
+            frames.firstFrameMs = Math.round(elapsed);
             frames.firstScroll = Math.round(document.scrollingElement.scrollTop);
             frames.sameShell = shell === document.querySelector('#noi-dung');
             frames.indicator = !!document.querySelector('.vk-pending-read .vk-ui-arc');
           }
           if (${q(ready)}) {
-            frames.readyFrameMs = Math.round(now - start);
+            frames.readyFrameMs = Math.round(elapsed);
             return;
           }
         }
-        if (now - start < 5000) requestAnimationFrame(observe);
+        if (elapsed < 5000) requestAnimationFrame(observe);
       };
       requestAnimationFrame(observe);
     }, {once:true});
@@ -597,7 +598,7 @@ async function privacyNavigation(page, { base, check, mode }) {
       check(await late.held() === 200, '#858 a second real response is held before Back');
       await page.eval('history.back()');
       await account();
-      check(await late.finish(false, true) === 'Network.loadingFailed', '#858 leaving cancels the owned fetch');
+      check(await late.cancelled(), '#858 leaving cancels the owned fetch');
       check(await page.eval(`!${q(heading)} && document.activeElement?.id === 'profile-privacy-link'`),
         '#858 the late response cannot remount privacy or take focus');
       await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
