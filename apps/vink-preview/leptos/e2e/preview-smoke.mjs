@@ -489,7 +489,14 @@ async function densityAndMotion(page) {
 // Resolved-colour helpers evaluated in the page: WCAG 2.x on computed colours, walking up to the
 // first opaque background.
 const CONTRAST_JS = `
-  const rgb = (c) => { const m = c.match(/[\\d.]+/g).map(Number); return { r: m[0], g: m[1], b: m[2], a: m.length > 3 ? m[3] : 1 }; };
+  const rgb = (c) => {
+    // Computed color-mix(in srgb, ...) uses fractional sRGB channels in Chrome.
+    const srgb = c.startsWith('color(srgb ');
+    const scale = srgb ? 255 : 1;
+    const [r, g, b, a = 1] = (srgb ? c.slice('color(srgb '.length) : c)
+      .match(/-?[\\d.]+(?:e[+-]?[\\d]+)?/gi).map(Number);
+    return { r: r * scale, g: g * scale, b: b * scale, a };
+  };
   const lin = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
   const lum = (c) => 0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b);
   const over = (top, below) => ({ r: top.r * top.a + below.r * (1 - top.a), g: top.g * top.a + below.g * (1 - top.a), b: top.b * top.a + below.b * (1 - top.a), a: 1 });
@@ -748,26 +755,91 @@ async function components(page) {
       icon.getBoundingClientRect().right < input.getBoundingClientRect().left + parseFloat(getComputedStyle(input).paddingInlineStart);
   })()`), 'TextField: an opted-in leading icon reserves space and keeps the native accessible label');
   const authPaint = () => page.eval(`(() => {
-    const shell = document.getElementById('contact').parentElement;
+    ${CONTRAST_JS}
+    const input = document.getElementById('contact');
+    const shell = input.parentElement;
+    const label = input.labels[0];
     const paint = getComputedStyle(shell);
+    const inputPaint = getComputedStyle(input);
     const mark = getComputedStyle(shell, '::after');
+    const host = bgOf(shell.parentElement);
+    const fill = bgOf(shell);
+    const contrast = (first, second) => {
+      const [low, high] = [lum(first), lum(second)].sort((a, b) => a - b);
+      return (high + 0.05) / (low + 0.05);
+    };
     return {
-      sharedFill: paint.backgroundColor === getComputedStyle(document.getElementById('title').parentElement).backgroundColor,
-      mark: mark.content === '""' && mark.display !== 'none' && mark.height === '2px',
+      fillContrast: contrast(fill, host),
+      labelContrast: ratio(label),
+      inkContrast: contrast(rgb(inputPaint.webkitTextFillColor), fill),
+      focusContrast: contrast(rgb(paint.outlineColor), host),
+      mark: !['none', 'normal'].includes(mark.content) && mark.display !== 'none',
       border: paint.borderWidth,
       outline: paint.outlineWidth,
+      outlineStyle: paint.outlineStyle,
+      outlineColor: paint.outlineColor,
+      inputOutline: inputPaint.outlineWidth,
+      labelSize: getComputedStyle(label).fontSize,
+      autofill: input.matches(':autofill'),
+      inputShadow: inputPaint.boxShadow,
+      focused: document.activeElement === input,
     };
   })()`);
-  const authIdle = await authPaint();
-  check(authIdle.sharedFill && authIdle.mark, 'AuthTonal: shared quiet fill and a visible idle bottom indicator');
-  await page.click('label[for=contact]');
-  const authFocus = await authPaint();
-  check(authFocus.outline === '2px' && !authFocus.mark, 'AuthTonal: native input focus replaces the bottom indicator');
+  for (const theme of ['Sáng', 'Tối']) {
+    await page.choose('theme', theme);
+    await page.eval(`document.getElementById('contact').blur()`);
+    const idle = await authPaint();
+    check(idle.border === '0px' && idle.outlineStyle === 'none' && !idle.mark,
+      `AuthTonal (${theme}): idle control has no border, outline or bottom mark`);
+    check(idle.fillContrast >= 3 && idle.labelContrast >= 4.5 && idle.inkContrast >= 4.5,
+      `AuthTonal (${theme}): resolved fill/host ≥3 and label/ink ≥4.5 (${idle.fillContrast.toFixed(2)}, ${idle.labelContrast.toFixed(2)}, ${idle.inkContrast.toFixed(2)})`);
+    await page.click('label[for=contact]');
+    const focused = await authPaint();
+    check(focused.focused && focused.outline === '2px' && focused.outlineStyle === 'solid' &&
+      focused.inputOutline === '0px' && focused.focusContrast >= 3 && !focused.mark,
+    `AuthTonal (${theme}): native focus paints one perimeter with contrast ≥3 against the host`);
+  }
+  await page.choose('theme', 'Hệ thống');
   await page.eval(`document.getElementById('contact').blur()`);
+  await page.send('DOM.enable');
+  await page.send('CSS.enable');
+  const authDocument = await page.send('DOM.getDocument');
+  const contactNode = await page.send('DOM.querySelector', { nodeId: authDocument.root.nodeId, selector: '#contact' });
+  const emptyAuth = await authPaint();
+  await page.send('CSS.forcePseudoState', { nodeId: contactNode.nodeId, forcedPseudoClasses: ['autofill'] });
+  try {
+    const autofill = await authPaint();
+    check(autofill.autofill && !autofill.focused && parseFloat(autofill.labelSize) < parseFloat(emptyAuth.labelSize) &&
+      autofill.inputShadow.includes('inset') && autofill.inkContrast >= 4.5 && !autofill.mark,
+    'AuthTonal: autofill floats the label and retains legible ink and the tonal fill');
+  } finally {
+    await page.send('CSS.forcePseudoState', { nodeId: contactNode.nodeId, forcedPseudoClasses: [] });
+  }
   await page.emulate('forced-colors', 'active');
-  const authForced = await authPaint();
-  check(authForced.border === '1px' && !authForced.mark, 'AuthTonal: forced colors uses the system border as the idle indicator');
+  const forcedIdle = await authPaint();
+  check(forcedIdle.border === '1px' && forcedIdle.outlineStyle === 'none' && !forcedIdle.mark,
+    'AuthTonal: forced colors shows the system border with no bottom mark');
+  await page.click('label[for=contact]');
+  const forcedFocus = await authPaint();
+  check(forcedFocus.focused && forcedFocus.outline === '2px' && forcedFocus.outlineStyle === 'solid' &&
+    forcedFocus.inputOutline === '0px' && !forcedFocus.mark, 'AuthTonal: forced colors preserves one focus perimeter');
   await page.emulate('forced-colors', 'none');
+
+  await page.open('field.text-field', 'invalid');
+  await page.eval(`document.activeElement?.blur()`);
+  const invalidAuth = await authPaint();
+  await page.click('label[for=contact]');
+  const invalidFocus = await authPaint();
+  check(invalidAuth.outline === '1px' && invalidFocus.outline === '2px' &&
+    invalidAuth.outlineColor === invalidFocus.outlineColor && invalidFocus.inputOutline === '0px' &&
+    !invalidAuth.mark && !invalidFocus.mark, 'AuthTonal: invalid and focused-invalid use one error perimeter');
+  check(await page.eval(`(() => {
+    const input = document.getElementById('contact');
+    return input.getAttribute('aria-invalid') === 'true' &&
+      input.getAttribute('aria-describedby').split(' ').includes('contact-error') &&
+      document.getElementById('contact-error').textContent.includes('Cần kiểm tra địa chỉ email');
+  })()`), 'AuthTonal: invalid email exposes its linked error description');
+  await page.open('field.text-field');
   const fieldPaint = () => page.eval(`(() => {
     const i = document.getElementById('title'), shell = i.parentElement;
     const s = getComputedStyle(shell), c = getComputedStyle(i), l = getComputedStyle(document.querySelector('label[for=title]'));
