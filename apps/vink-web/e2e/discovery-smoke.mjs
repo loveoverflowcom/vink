@@ -34,6 +34,24 @@ async function publicLoading(page, args, check) {
   await page.send('Emulation.setEmulatedMedia', {features:[]});
 }
 
+async function appliedFiltersLoading(page, args, check, tag) {
+  const entry = '/?search=authors&q=mua&tag=' + encodeURIComponent(tag);
+  await page.goto(args.base + entry);
+  const scope = '#search-scope-works';
+  await page.waitFor('document.documentElement.dataset.hydrated === "true" && document.querySelector("#search-scope-works")',
+    'Authors are ready to switch to the URL-filtered Works scope');
+  const held = await holdAnswer(page, 'GET', '/api/v1/works', url => url.searchParams.getAll('tag').includes(tag));
+  await page.click(scope);
+  check(await held.held() === 200, '#860 held the tagged work result');
+  await page.waitFor('document.querySelector("#community-stream [data-testid=discovery-loading]")', 'Works stream mounts while it waits for tag facts');
+  const before = await page.eval('window.vink860Stream = document.querySelector("#community-stream"); window.vink860Stream.getBoundingClientRect().top + scrollY');
+  await held.finish(false, true);
+  await page.waitFor('!!document.querySelector("#applied-filters a") && !!document.querySelector("#public-results")', 'applied filters and matching result render');
+  const after = await page.eval('({ y: window.vink860Stream.getBoundingClientRect().top + scrollY, same: window.vink860Stream === document.querySelector("#community-stream"), containsFilters: !!window.vink860Stream.querySelector("#applied-filters") })');
+  check(after.same && after.containsFilters && Math.abs(before - after.y) <= 1,
+    '#860 resolved filter labels stay within the mounted results region ' + JSON.stringify({ before, after }));
+}
+
 async function invalidCursorRecovery(page, args, check) {
   const invalid = await fetch(args.base + '/?cursor=khong-hop-le');
   check(invalid.status === 422 && (await invalid.text()).includes('Về trang đầu'), 'invalid cursor is recoverable SSR 422');
@@ -1315,6 +1333,7 @@ export async function discoveryCorpus(page, { args, check, textContrast }) {
   const load = async path => (await fetch(args.base+path)).json();
   const catalog = await load('/api/v1/tags');
   const form = catalog.tags.find(t=>t.label==='Thơ'), theme = catalog.tags.find(t=>t.label==='Ký ức');
+  await appliedFiltersLoading(page, args, check, form.slug);
   const initial = await load('/api/v1/works');
   check(initial.works.length === 12 && initial.next_cursor, 'real corpus has a bounded first page and a real cursor');
   const found = await load('/api/v1/works?q=ben%20hiem%20sau%20trang%20dau');
