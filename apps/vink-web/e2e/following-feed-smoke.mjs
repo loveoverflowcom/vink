@@ -12,6 +12,7 @@ const HEADING = '#following-feed-heading';
 const EMPTY_HEADING = '#following-feed-empty-heading';
 const NO_FOLLOWS = '[data-feed-state="no-follows"]';
 const DISCOVER_AUTHORS = NO_FOLLOWS + ' a';
+const NO_FOLLOWS_TITLE = 'Bạn chưa theo dõi tác giả nào.';
 const ROWS = "document.querySelectorAll('#following-cards > li').length";
 const FRAME = 'new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))';
 const state = (name) => q(`[data-feed-state="${name}"]`);
@@ -149,7 +150,7 @@ async function noFollowsLayout(page, check, textContrast) {
         check(got.tabs.map(([id]) => id).join(',') === 'explore-mode-works,explore-mode-following' &&
           got.tabs.every(([, fits, reachable]) => fits && reachable), `${name}: two eligible modes fit (${JSON.stringify(got.tabs)})`);
         check(got.checked && got.overflow === 0 && got.centerDelta <= 1 && got.height >= 48 &&
-          got.radius === '14px' && got.decoration === 'none' && got.title === 'Chưa theo dõi tác giả nào' &&
+          got.radius === '14px' && got.decoration === 'none' && got.title === NO_FOLLOWS_TITLE &&
           got.link === 'Khám phá tác giả', `${name}: centered empty state and tonal link (${JSON.stringify(got)})`);
         const inView = await page.eval(`(() => {
           const action = ${q(DISCOVER_AUTHORS)};
@@ -176,7 +177,7 @@ async function noFollowsLayout(page, check, textContrast) {
   }
   const {nodes} = await page.send('Accessibility.getFullAXTree');
   check(nodes.some(node => node.role?.value === 'region' && node.name?.value === 'Đang theo dõi') &&
-    nodes.some(node => node.role?.value === 'heading' && node.name?.value === 'Chưa theo dõi tác giả nào') &&
+    nodes.some(node => node.role?.value === 'heading' && node.name?.value === NO_FOLLOWS_TITLE) &&
     nodes.some(node => node.role?.value === 'link' && node.name?.value === 'Khám phá tác giả'),
     'no-follows exposes the named region, current heading and native link in the accessibility tree');
   await setFeedAppearance(page, 'light', 100);
@@ -306,8 +307,10 @@ export async function followingFeed(control, other, {base, openPage, check, hold
   await page.waitFor(q('#explore-mode-following'), 'Following is reachable after closing Search');
   await page.click('#explore-mode-following');
   await page.waitFor(state('no-works'), 'the newly followed author has no eligible work');
-  check(await page.eval(`!${q(DISCOVER_AUTHORS)} && !!${q(HEADING)}`),
-    'no-works retains its state and heading without the discovery CTA');
+  check(await page.eval(`!${q(DISCOVER_AUTHORS)} && !!${q(HEADING)} &&
+    ${q('[data-feed-state="no-works"] [role="status"]')}?.textContent.trim() ===
+      'Chưa có tác phẩm từ các tác giả bạn theo dõi.'`),
+    'no-works announces its message and retains the Feed heading without the discovery CTA');
   await page.capture('feed-355-no-works', {requiredTargets: ['[data-feed-state="no-works"]']});
 
   const bWorks = publish(b.principal_id, 16, 'Feed riêng · tác phẩm đã theo dõi');

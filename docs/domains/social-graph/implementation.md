@@ -258,7 +258,9 @@ toàn dùng bản có cả migration lẫn redaction, ưu tiên tắt entry form
   công khai và dấu điều hướng mờ của phiên, không giữ thẻ hay cursor. Sau lần đọc
   được chấp nhận, Back trả về link nhan đề hoặc bút danh còn hợp lệ, kể cả qua
   document mới. Khi anchor mất, focus về H2 của trạng thái đang hiện. Các trạng thái
-  Feed dùng “Đang theo dõi”, riêng trạng thái chưa theo dõi ai dùng “Chưa theo dõi tác giả nào”.
+  Feed dùng tiêu đề “Đang theo dõi”, riêng trạng thái chưa theo dõi ai dùng tiêu đề
+  “Bạn chưa theo dõi tác giả nào.” Khi đã theo dõi nhưng danh sách tác phẩm rỗng, Feed báo
+  “Chưa có tác phẩm từ các tác giả bạn theo dõi.”
   Lỗi mạng giữ ý định quay lại để thử đọc mới. Thay đổi Follow trong lúc chờ focus cần một
   lần đọc mới. Thay phiên loại dữ liệu và kết quả đang bay; dấu cũ mất hiệu lực.
   Khi Back nhanh đổi entry trước hydrate, Web đối chiếu mã băm tuyến SSR rồi tải

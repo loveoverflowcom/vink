@@ -301,10 +301,11 @@ Mỗi vùng dùng sizing, theme, thứ tự focus, overlay và các trạng thá
   thấy thẻ bài có tiêu đề, tác giả, thẻ hiện hành và mốc lần đầu công khai. Pilot
   chọn `exact` theo #291/#296. Bài có trước Follow vẫn hợp lệ; mỗi WorkId một dòng
   theo snapshot còn public, mới trước theo mốc đầu và khóa phụ ổn định do provider.
-- **States.** Đang tải/lỗi đầu trong vùng kết quả. Phân biệt “Chưa theo dõi tác giả
-  nào” (lối tìm tác giả khi khả dụng) và “Chưa có tác phẩm công khai đủ điều kiện”
-  khi đã theo dõi. Append lỗi giữ dòng hợp lệ. Khi biết vừa Unfollow hoặc bài rút,
-  bỏ item không còn quyền và kết quả cũ đang bay. `CHOICE-06` còn mở giữa live
+- **States.** Đang tải/lỗi đầu trong vùng kết quả. Chưa theo dõi ai hiện “Bạn chưa theo dõi
+  tác giả nào.” và lối tìm tác giả khi khả dụng. Đã theo dõi nhưng danh sách tác phẩm rỗng
+  hiện “Chưa có tác phẩm từ các tác giả bạn theo dõi.” Append lỗi giữ dòng hợp lệ.
+  Khi biết vừa Unfollow hoặc bài rút, bỏ item không còn quyền và kết quả cũ đang bay.
+  `CHOICE-06` còn mở giữa live
   membership mỗi trang với restart sau mutation, và cursor gắn graph revision với
   reject/restart khi graph đổi. Cả hai đọc lại quyền theo lần đọc hiện tại.
 - **Interaction và owner UI.** WorkCard mở Reader. Back dùng mode, scope phiên và
@@ -318,7 +319,7 @@ Chỉ hiện khi lượt đọc theo phiên trả về trạng thái sẵn sàng
 `has_following=false`. Vùng `community-stream` vẫn có tên “Đang theo dõi”. Cây hiển thị gồm hai phần.
 
 - **Khám phá** → nhóm chọn mode → **Đang theo dõi**.
-- **Vùng kết quả** → biểu tượng người trang trí → H2 “Chưa theo dõi tác giả nào”
+- **Vùng kết quả** → biểu tượng người trang trí → H2 “Bạn chưa theo dõi tác giả nào.”
   → “Khám phá những cây bút bạn yêu thích.”
   → link tonal có biểu tượng tìm kiếm “Khám phá tác giả” (`/?mode=authors`).
 
