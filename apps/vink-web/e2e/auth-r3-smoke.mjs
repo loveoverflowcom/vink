@@ -8,6 +8,11 @@ const modes = {
   registration: { form: '#registration-email', inputs: ['#registration-address'],
     icons: [null], primary: ['#registration-send', 'Gửi mã xác minh', 'mail'],
     account: ['#use-password', 'Đăng nhập', 'Đã có tài khoản?', 'key'] },
+  'registration-complete': { form: '#password-register',
+    inputs: ['#registration-code', '#password-register-username', '#password-register-password'],
+    icons: [null, 'person-outline', 'lock'],
+    primary: ['#password-register-submit', 'Tạo tài khoản', 'person-add'],
+    account: ['#use-password', 'Đăng nhập', 'Đã có tài khoản?', 'key'] },
   email: { form: '#sign-in-email', inputs: ['#sign-in-address'], icons: [null],
     primary: ['#sign-in-send', 'Gửi mã đăng nhập', 'mail'], method: ['#use-password', 'Dùng mật khẩu', 'key'] },
 };
@@ -28,12 +33,11 @@ function inspectAuth(mode) {
   const lead = dialog?.querySelector('#reader-auth-lead');
   const bounds = entry.getBoundingClientRect();
   const palette = document.createElement('canvas').getContext('2d');
-  const normalize = (color) => {
-    palette.fillStyle = color;
-    return palette.fillStyle;
-  };
   const luminance = (color) => {
-    const rgb = normalize(color).slice(1).match(/../g).map(value => parseInt(value, 16) / 255);
+    palette.clearRect(0, 0, 1, 1);
+    palette.fillStyle = color;
+    palette.fillRect(0, 0, 1, 1);
+    const rgb = [...palette.getImageData(0, 0, 1, 1).data.slice(0, 3)].map(value => value / 255);
     return rgb.map(c => c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4)
       .reduce((sum, c, i) => sum + c * [.2126, .7152, .0722][i], 0);
   };
@@ -106,17 +110,13 @@ function inspectAuth(mode) {
       const glyph = icon(el);
       const fill = style.backgroundColor;
       const edge = style.outlineColor;
-      const sharedFill = style.getPropertyValue('--vk-field-container').trim();
       const mark = getComputedStyle(el, '::after');
-      const markVisible = mark.content === '""' && mark.display !== 'none' &&
-        parseFloat(mark.width) > 0 && mark.height === '2px';
+      const markVisible = mark.content !== 'none' && mark.display !== 'none';
       const focused = inputs[i] === document.activeElement;
       return { height: box(el).height, fill, edge, outline: style.outlineWidth, border: style.borderTopWidth,
         radius: style.borderTopLeftRadius, outlineStyle: style.outlineStyle,
         fillContrast: contrast(fill, host), edgeContrast: contrast(edge, host),
-        sharedFill: Boolean(sharedFill) && normalize(fill) === normalize(sharedFill),
         markVisible,
-        markContrast: markVisible ? Math.min(contrast(mark.backgroundColor, fill), contrast(mark.backgroundColor, host)) : null,
         textContrast: contrast(getComputedStyle(label).color, fill),
         inputContrast: contrast(getComputedStyle(inputs[i]).color, fill),
         placeholderContrast: focused ? contrast(getComputedStyle(inputs[i], '::placeholder').color, fill) : null,
@@ -153,8 +153,7 @@ export async function checkAuthR31(page, check, scene, mode = 'login') {
     result.actionGap && result.fits && result.heading && result.modalGeometry && result.sharedIdentity &&
     result.fields.every((f, i) => f.height >= 56 && f.radius === '16px' &&
       (f.focused ? f.outlineStyle === 'solid' && f.outline === '2px' : f.outlineStyle === 'none') && f.border === '0px' &&
-      f.sharedFill && f.fillContrast > 1 &&
-      (f.focused ? !f.markVisible && f.edgeContrast >= 3 : f.markVisible && f.markContrast >= 3) &&
+      !f.markVisible && f.fillContrast >= 3 && (!f.focused || f.edgeContrast >= 3) &&
       f.textContrast >= 4.5 && f.inputContrast >= 4.5 &&
       (f.placeholderContrast === null || f.placeholderContrast >= 4.5) &&
       (f.revealContrast === null || f.revealContrast >= 3) &&

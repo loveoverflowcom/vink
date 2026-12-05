@@ -66,7 +66,9 @@ export async function registrationProof(page, outbox, address, seen = new Set())
   await fill(page, '#registration-address', address);
   await page.click('#registration-send');
   await page.waitFor(q('#registration-code'), 'registration challenge issued');
-  await fill(page, '#registration-code', await mailedCode(outbox, address, seen));
+  const code = await mailedCode(outbox, address, seen);
+  await fill(page, '#registration-code', code);
+  return code;
 }
 
 export async function cookies(page, base) {

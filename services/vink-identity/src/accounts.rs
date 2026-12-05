@@ -133,7 +133,7 @@ impl AccountStore {
                 .execute(&mut *tx)
                 .await?;
             tx.commit().await?;
-            return closed;
+            return Ok(Err(PasswordRegistrationError::EmailAlreadyOwned));
         }
         let insert_result = sqlx::query(
             "INSERT INTO account_passwords (account_id, username, password_hash)

@@ -18,7 +18,7 @@ pub enum AuthError {
     InvalidCode,
     /// `422 code_rejected`: wrong code; the same challenge accepts another attempt.
     CodeRejected,
-    /// `409 challenge_closed`: expired, used, exhausted or missing.
+    /// `409 challenge_closed`: the current proof cannot be used. The reply does not identify why.
     ChallengeClosed,
     RecoveryContextChanged,
     /// `403 account_disabled`.

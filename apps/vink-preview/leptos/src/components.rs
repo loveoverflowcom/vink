@@ -538,6 +538,7 @@ fn field_text(scenario: &str) -> AnyView {
     };
     let text = RwSignal::new(value.to_string());
     let email = RwSignal::new(String::new());
+    let email_error = (scenario == "invalid").then(|| "Cần kiểm tra địa chỉ email.".to_owned());
     let variant = if scenario == "external-label" {
         FieldVariant::ExternalLabel
     } else {
@@ -563,6 +564,7 @@ fn field_text(scenario: &str) -> AnyView {
                 variant=FieldVariant::AuthTonal
                 value=email
                 on_input=text_logger("contact", email)
+                error=Signal::stored(email_error)
                 autocomplete="email"
                 leading=IconName::Mail
             />

@@ -1815,9 +1815,16 @@ async function serverHtml() {
   const desk = await (await fetch(`${args.base}/ban-viet/${SAMPLE_WORK}`)).text();
   check(!desk.includes(DRAFT_ONLY_LINE), 'desk HTML is a shell without draft text');
   const index = await (await fetch(`${args.base}/ban-viet`)).text();
-  const me = await (await fetch(`${args.base}/toi`)).text();
+  const meResponse = await fetch(`${args.base}/toi`);
+  const me = await meResponse.text();
   check([html, desk, index, me].every(text => !text.includes('class="vk-brand"') && !text.includes('vk-ui-top-bar')), 'direct reader, editor, Desk and Tôi HTML has no global brand or empty header');
-  check(!me.includes('Tác giả mẫu (dữ liệu phát triển)') && me.includes('data-initials=""'), 'Tôi SSR uses a neutral avatar and omits current account details');
+  const pendingAccount = /<span\b(?=[^>]*\bclass="vk-pending-read")(?=[^>]*\brole="status")[^>]*>\s*<span[^>]*>Đang kiểm tra phiên…<\/span>/;
+  check(meResponse.ok && me.includes('data-standing="unknown"') && pendingAccount.test(me) &&
+    !me.includes('vk-account-hero') && !me.includes('vk-account-avatar') && !me.includes('data-initials='),
+  '#848 Tôi SSR exposes neutral session loading without an account hero or avatar');
+  check(!me.includes('Tác giả mẫu (dữ liệu phát triển)') &&
+    ['account-email', 'account-settings-title', 'account-management-link'].every(id => !me.includes(`id="${id}"`)),
+  'Tôi SSR excludes the confirmed account name and private account controls');
   const privateList = await (await fetch(`${args.base}/api/v1/drafts`)).json();
   check(!index.includes(DRAFT_ONLY_LINE) && privateList.drafts.every(d => !d.title || !index.includes(d.title)), 'dashboard SSR contains no private title/body or list hydration payload');
   const anonymous = await fetch(`${args.base}/api/v1/drafts`);
@@ -2280,7 +2287,9 @@ async function preferenceSurfaces(page) {
   for (const theme of ['light', 'dark']) {
     await page.viewport(390, 844);
     await chooseTheme(page, theme, 'page-theme');
-    await page.waitFor(`document.querySelector('#page-account [data-kind=account]')?.dataset.initials === 'TT'`, 'current account name loaded');
+    await page.waitFor(`document.querySelector('#account-session')?.dataset.standing === 'active' &&
+      document.querySelector('#page-account .vk-account-hero [data-kind=account]')?.dataset.initials === 'TT'`,
+    'confirmed Active account shows the real avatar initials');
     await page.eval(`document.querySelector('#page-theme input:checked').focus()`);
     await page.key('Space');
     await appearanceFocusContrast(page, theme);
@@ -2302,9 +2311,13 @@ async function preferenceSurfaces(page) {
   try {
     await page.goto(`${args.base}/toi`);
     check(await page.eval(`document.documentElement.dataset.hydrated !== 'true' &&
-      document.querySelector('#page-account .vk-account-status h1')?.textContent === 'Tài khoản' &&
-      !document.querySelector('#build-info, #page-appearance, #auth-appearance')`),
-    'no-JS SSR /toi renders the generic account heading without appearance controls');
+      document.querySelector('#page-account #me-title')?.textContent === 'Tài khoản' &&
+      document.querySelector('#account-session[data-standing="unknown"] .vk-pending-read[role="status"]')?.textContent.includes('Đang kiểm tra phiên…') &&
+      !document.querySelector('#page-account :is(.vk-account-hero, .vk-account-avatar, [data-initials])')`),
+    '#848 no-JS SSR /toi exposes a neutral loading status and generic heading');
+    check(await page.eval(`!document.querySelector('#build-info, #page-appearance, #auth-appearance, #account-email, #account-settings-title') &&
+      !document.querySelector('#page-account').textContent.includes('Tác giả mẫu (dữ liệu phát triển)')`),
+    'no-JS SSR /toi omits private account details and appearance controls');
   } finally {
     await page.send('Emulation.setScriptExecutionDisabled', { value: false });
     await page.send('Network.setBlockedURLs', { urls: [] });

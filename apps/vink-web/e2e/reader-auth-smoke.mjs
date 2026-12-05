@@ -1,5 +1,5 @@
 // #328: real Chrome, App, email-code Identity and scratch PostgreSQL. The runner seeds a
-// public root and a closed publication; no application responses are fabricated here.
+// public root and a closed publication; the session failure is a Chrome transport fault.
 import { richDiscussion, delayedCommentImport, commentFormatState } from './comment-rich-smoke.mjs';
 import { commentBudget } from './comment-budget.mjs';
 import { account, fill, HYDRATED, mailedCode, q } from './auth-smoke.mjs';
@@ -352,6 +352,24 @@ export async function contextualReaderAuth(owner, { args, check, openPage, seen 
     await page.key('Tab');
     check(await page.eval(active('reader-auth-close')), '#328 Tab from the last action wraps to Close');
     await checkModeSwitches(page, check, 'Reader comment');
+    // Reach terminal session recovery through the real Product dialog and shared lane.
+    // An initially unresolved session can block Send before the dialog can be opened.
+    const connection = { latency: 0, downloadThroughput: -1, uploadThroughput: -1 };
+    await fill(page, '#password-login-username', 'reader.recheck');
+    await fill(page, '#password-login-password', 'local browser fixture only');
+    await page.send('Network.emulateNetworkConditions', { ...connection, offline: true });
+    try {
+      await page.click('#password-login-submit');
+      await page.waitFor(`${q('#auth-session-retry')} && ${isOpen} &&
+        ${q(DIALOG)}.innerText.includes('Chưa kiểm tra được phiên đăng nhập.')`,
+        '#848 failed Reader session readback settles with retry in the dialog');
+    } finally {
+      await page.send('Network.emulateNetworkConditions', { ...connection, offline: false });
+    }
+    await page.click('#auth-session-retry');
+    await page.waitFor(`!${q('#auth-session-retry')} && ${isOpen} && ${standing('anonymous')}`,
+      '#848 Reader retry reads the session and keeps the dialog open for the guest');
+    check(comments.count() === 0, '#848 Reader session recovery never submits the composer');
     await page.key('Escape');
     await page.waitFor(`!${isOpen} && ${active(ROOT_SEND.slice(1))}`, 'Escape returns to root trigger');
     check(await page.eval(preserved(ROOT_EDITOR, 'readerAuthRoot', ROOT_TEXT)), '#328 Escape preserves Reader, textarea identity, text, selection and window scroll');

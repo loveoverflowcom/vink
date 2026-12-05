@@ -217,8 +217,10 @@ impl Session {
             self.auth.with(|gate| {
                 if gate.active() == Some(operation) {
                     ActionState::pending(operation.status())
-                } else if gate.active().is_some() || gate.needs_check() {
-                    ActionState::Disabled { reason: None }
+                } else if gate.active().is_some() {
+                    ActionState::disabled("Vui lòng đợi thao tác trước hoàn tất.")
+                } else if gate.needs_check() {
+                    ActionState::disabled("Hãy kiểm tra phiên đăng nhập để tiếp tục.")
                 } else if let Some(seconds) = gate.wait(operation, now.get()) {
                     let verb = if matches!(
                         operation,
@@ -263,6 +265,21 @@ pub(crate) fn standing_id(standing: &Standing) -> &'static str {
 }
 
 #[component]
+pub(crate) fn UnavailableSession(id: &'static str) -> impl IntoView {
+    let session = Session::current();
+    view! {
+        <p role="status">"Chưa kiểm tra được phiên đăng nhập."</p>
+        <Button id variant=ButtonVariant::Tonal pending_in_leading=true leading=IconName::Refresh
+            state=Signal::derive(move || if session.checking.get() {
+                ActionState::pending("Đang kiểm tra phiên…")
+            } else {
+                ActionState::Enabled
+            })
+            on_press=move |_| session.refresh()>"Kiểm tra lại"</Button>
+    }
+}
+
+#[component]
 fn SessionRetry() -> impl IntoView {
     let session = Session::current();
     move || {
@@ -271,6 +288,7 @@ fn SessionRetry() -> impl IntoView {
             && !session.checking.get())
         .then(|| {
             view! {
+                <p role="status">"Chưa kiểm tra được phiên đăng nhập."</p>
                 <Button id="auth-session-retry" variant=ButtonVariant::Tonal
                     on_press=move |_| session.refresh()>"Kiểm tra lại phiên"</Button>
             }
@@ -429,16 +447,11 @@ pub(crate) fn AccountHub(children: Children) -> impl IntoView {
     let session = Session::current();
     let standing = session.standing;
     let fixture = crate::api::local_discussion_fixture_scope().is_some();
-    let entry = move || {
-        matches!(
-            standing.get(),
-            Standing::Anonymous | Standing::NeedsPrincipal
-        )
-    };
+    let active = move || matches!(standing.get(), Standing::Active(_));
     let lifetime = session.epoch;
     view! {
         <div id="page-account" class="vk-account grid gap-vk-4 min-w-0">
-            <Show when=move || !entry() fallback=|| view! {
+            <Show when=active fallback=|| view! {
                 <h1 id="me-title" class="vk-ui-visually-hidden" tabindex="-1">"Tài khoản"</h1>
             }>
                 <div class="vk-account-hero grid min-w-0 gap-vk-4 rounded-vk-xl bg-vk-surface-container-low p-vk-4">
@@ -447,16 +460,8 @@ pub(crate) fn AccountHub(children: Children) -> impl IntoView {
                         <div class="vk-account-identity min-w-0 wrap-anywhere">
                             <vink_ui::Heading id="me-title" level=vink_ui::HeadingLevel::H1
                                 role=vink_ui::TypeRole::Title attr:tabindex="-1" class:vk-ui-identity-name=true>
-                                {move || standing.with(|current| match current {
-                                    Standing::Active(account) => account.display_name.clone(),
-                                    _ => "Tài khoản".into(),
-                                })}
+                                {move || standing.with(summary)}
                             </vink_ui::Heading>
-                            <Show when=move || !matches!(standing.get(), Standing::Active(_))>
-                                <vink_ui::Text tone=vink_ui::TextTone::Muted>
-                                    {move || standing.with(summary)}
-                                </vink_ui::Text>
-                            </Show>
                         </div>
                     </div>
                     <Show when=move || session.profile_scope.with(Option::is_some)>
@@ -472,16 +477,19 @@ pub(crate) fn AccountHub(children: Children) -> impl IntoView {
                     // the same standing or principal. Quiet focus checks leave the DOM alone.
                     let epoch = lifetime.get();
                     match standing.get() {
-                    Standing::Unknown => ().into_any(),
-                    Standing::Unavailable => view! {
-                        <Button id="session-retry" variant=ButtonVariant::Tonal on_press=move |_| session.refresh()>"Kiểm tra lại"</Button>
+                    Standing::Unknown => view! {
+                        <div class="grid w-full justify-items-center">
+                            <crate::ui::PendingRead label="Đang kiểm tra phiên…" />
+                        </div>
                     }.into_any(),
+                    Standing::Unavailable => view! { <UnavailableSession id="session-retry" /> }.into_any(),
                     Standing::Anonymous => ().into_any(),
                     // Signing out abandons onboarding; it is a page utility, not a form action.
                     Standing::NeedsPrincipal => view! {
                         <div class="vk-auth-exit"><SignOut epoch /></div>
                     }.into_any(),
                     Standing::Suspended => view! {
+                        <p role="status">"Tài khoản đang bị tạm khóa trên Vink."</p>
                         <p class="vk-muted">"Bạn vẫn có thể đọc các tác phẩm công khai. Hãy liên hệ Vink nếu cần được xem xét lại."</p>
                         <SignOut epoch />
                     }.into_any(),
@@ -490,12 +498,12 @@ pub(crate) fn AccountHub(children: Children) -> impl IntoView {
                     }.into_any(),
                     }
                 }}
-                <Show when=move || !fixture && matches!(standing.get(), Standing::Anonymous | Standing::Suspended)>
+                <Show when=move || !fixture && standing.get() == Standing::Suspended>
                     <Link attr:id="account-management-help" variant=LinkVariant::Standalone href=ACCOUNT_DELETION_HREF attr:data-profile-return="true">
                         "Hỗ trợ quản lý tài khoản"
                     </Link>
                 </Show>
-                <Show when=move || !entry()><SessionRetry /></Show>
+                <Show when=move || matches!(standing.get(), Standing::Suspended | Standing::Active(_))><SessionRetry /></Show>
             </div>
             <noscript><p class="vk-muted">"Đăng nhập cần JavaScript. Bạn vẫn có thể đọc các tác phẩm công khai."</p></noscript>
         </div>

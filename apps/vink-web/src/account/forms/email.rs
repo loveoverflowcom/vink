@@ -11,8 +11,15 @@ pub(super) fn RegistrationForm(
     let email = InputValue::new();
     email.focus_on_mount(focus);
     let error = RwSignal::new(None);
-    let issued = RwSignal::new(None::<(String, Millis)>);
+    let step = RegistrationStep {
+        address: RwSignal::new(String::new()),
+        expires: RwSignal::new(None),
+    };
+    let verifying = RwSignal::new(false);
+    let generation = StoredValue::new(0u64);
     let state = session.action(Operation::RegistrationChallenge, now);
+    let waiting = session.retry_wait(Operation::RegistrationChallenge, now);
+    let in_cooldown = Memo::new(move |_| waiting.with(Option::is_some));
     let send = move |address: String| {
         let address = address.trim().to_owned();
         if address.is_empty() {
@@ -20,22 +27,30 @@ pub(super) fn RegistrationForm(
             email.focus();
             return;
         }
-        let previous_step = issued.get_untracked();
+        let previous_step = generation.get_value();
+        let email_revision = email.revision.get_value();
         session.dispatch(
             epoch,
             Command::RequestRegistrationCode(address.clone()),
             move |result| {
-                if issued.try_get_untracked() != Some(previous_step) {
+                if generation.try_get_value() != Some(previous_step) {
                     return;
                 }
                 match result {
                     Ok(Reply::Challenge(expires)) => {
                         error.set(None);
-                        issued.set(Some((address, expires)));
+                        step.address.set(address);
+                        step.expires.set(Some(expires));
+                        verifying.set(true);
                     }
                     Err(e) => {
+                        if e == AuthError::InvalidEmail && !email.show_error(email_revision) {
+                            return;
+                        }
                         if e.uncertain() {
-                            issued.set(None);
+                            // The browser may already have replaced the proof cookie. Keep
+                            // the verification form mounted and require another explicit request.
+                            step.expires.set(None);
                         }
                         error.set(Some(e));
                     }
@@ -46,33 +61,46 @@ pub(super) fn RegistrationForm(
     };
     move || {
         let problem = move || {
-            error.get().map(|e| {
-                let field = issued.with(Option::is_none) && e == AuthError::InvalidEmail;
-                view! { <p class=if field { "vk-ui-visually-hidden" } else { "vk-account-error" } role="alert">
+            error.get().and_then(|e| {
+                if matches!(e, AuthError::RateLimited { retry_after_seconds: Some(_) }) {
+                    return in_cooldown.get().then(|| view! {
+                        <p class="vk-ui-visually-hidden" role="alert">"Có quá nhiều yêu cầu."</p>
+                    }.into_any());
+                }
+                let field = !verifying.get() && e == AuthError::InvalidEmail;
+                Some(view! { <p class=if field { "vk-ui-visually-hidden" } else { "vk-account-error" } role="alert">
                     {action_error(Operation::RegistrationChallenge, &e)}
-                </p> }
+                </p> }.into_any())
             })
         };
-        match issued.get() {
-            Some(proof) => view! {
-                <GuestPassword epoch now focus=true switch mode=Mode::Register registration=proof.clone() />
+        match verifying.get() {
+            true => view! {
+                <GuestPassword epoch now focus=true switch mode=Mode::Register registration=step />
                 {problem}
                 <div class="vk-account-actions">
                     <Button id="registration-resend" variant=ButtonVariant::Text
                         leading=IconName::Mail pending_in_leading=true state=state
-                        on_press=move |_| send(proof.0.clone())>"Gửi lại mã"</Button>
+                        on_press=move |_| send(step.address.get_untracked())>"Gửi lại mã"</Button>
                     <Button id="registration-back" variant=ButtonVariant::Text
-                        on_press=move |_| { issued.set(None); error.set(None); email.focus_on_mount(true); }>"Dùng email khác"</Button>
+                        on_press=move |_| {
+                            generation.update_value(|value| *value += 1);
+                            step.expires.set(None);
+                            error.set(None);
+                            email.focus_on_mount(true);
+                            verifying.set(false);
+                        }>"Dùng email khác"</Button>
                 </div>
             }.into_any(),
-            None => view! {
+            false => view! {
                 <AuthHeading title="Tạo tài khoản" />
                 <form id="registration-email" class="vk-account-form" method="post" novalidate on:submit=move |ev| {
                     ev.prevent_default(); if let Some(address) = email.read() { send(address); }
                 }>
                     <TextField id="registration-address" name="email" label="Email" autocomplete="email"
                         kind=TextKind::Email required=true max_length=254 variant=FieldVariant::AuthTonal
-                        input_ref=email.node value=empty_value() on_input=email.edit() error=field_error(error, |e| *e == AuthError::InvalidEmail) />
+                        input_ref=email.node value=Signal::stored(step.address.get_untracked())
+                        on_input=email.edit_error(error, |e| *e == AuthError::InvalidEmail)
+                        error=field_error(error, |e| *e == AuthError::InvalidEmail) />
                     {problem}
                     <div class="vk-account-actions">
                         <Button id="registration-send" variant=ButtonVariant::Filled kind=ButtonKind::Submit

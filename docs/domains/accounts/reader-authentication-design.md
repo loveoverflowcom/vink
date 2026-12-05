@@ -22,7 +22,9 @@ về nút Gửi đã gọi hoặc về ô soạn nếu nút đã biến mất. S
 có thể xuất hiện trước một nhánh; giữ vị trí của ô soạn so với viewport thay vì đơn thuần giữ
 `scrollY` khi bố cục phía trên ô thay đổi. Việc trả focus không dựng lại input; nếu ngữ cảnh
 cũ không còn hợp lệ, không phục hồi quyền gửi cũ.
-Không dùng animation làm điều kiện đóng, không thêm vuốt để đóng hoặc nút recovery.
+Không dùng animation làm điều kiện đóng và không thêm vuốt để đóng.
+Nếu kiểm tra phiên thất bại khi dialog đang mở, báo chưa kiểm tra được và cho **Kiểm tra lại**.
+Đóng hoặc Escape vẫn trả focus và giữ nháp. Kiểm tra lại chỉ đọc phiên.
 
 **Các điểm vào Reader.** #388 dùng lại dialog từ nút Lưu và truyền mục đích, điểm trả focus
 và điều kiện xác nhận phiên từ nơi gọi. [LayoutSpec Lưu bài](../saved-works/design.md) sở hữu copy và hành vi

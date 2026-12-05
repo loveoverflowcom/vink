@@ -888,8 +888,8 @@
 }
 .vk-ui-field--floating[data-mode="disabled"] .vk-ui-field__control { background: var(--vk-disabled-container); }
 
-/* A bottom indicator identifies the quiet Auth fill on both hosts.
- * Focus and error replace it with the existing perimeter. */
+/* AuthTonal uses fill contrast to define the editable control against the
+ * Account and Reader surfaces. Focus and error keep their own perimeter. */
 .vk-ui-field--auth .vk-ui-field__control {
   grid-template-columns: minmax(0, 1fr);
   min-block-size: 56px;
@@ -897,16 +897,15 @@
   outline-width: 0;
 }
 .vk-ui-field--auth[data-mode="editable"] .vk-ui-field__control {
-  background: var(--vk-auth-field-fill);
-}
-.vk-ui-field--auth[data-mode="editable"]:not([data-invalid]) .vk-ui-field__control:not(:has(> .vk-ui-input:focus))::after {
-  content: "";
-  position: absolute;
-  inset-inline: var(--vk-radius-control-56);
-  inset-block-end: 0;
-  block-size: 2px;
-  background: var(--vk-field-outline);
-  pointer-events: none;
+  --vk-auth-web-ink: light-dark(
+    color-mix(in srgb, var(--vk-inverse-surface) 65%, black),
+    color-mix(in srgb, var(--vk-inverse-surface) 25%, white)
+  );
+  --vk-auth-web-fill: light-dark(
+    color-mix(in srgb, var(--vk-outline) 92%, var(--vk-surface)),
+    color-mix(in srgb, var(--vk-outline) 70%, var(--vk-surface))
+  );
+  background: var(--vk-auth-web-fill);
 }
 .vk-ui-field--auth.vk-ui-field--floating .vk-ui-field__control > .vk-ui-input {
   min-block-size: 0;
@@ -914,22 +913,29 @@
   border-radius: 0 0 var(--vk-radius-control-56) var(--vk-radius-control-56);
 }
 .vk-ui-field--auth[data-mode="editable"] :is(.vk-ui-input, .vk-ui-field__label, .vk-ui-icon-button, .vk-ui-field__control > .vk-ui-icon) {
-  color: var(--vk-on-auth-field);
+  color: var(--vk-auth-web-ink);
 }
 .vk-ui-field--auth[data-mode="editable"] .vk-ui-input::placeholder {
-  color: var(--vk-on-auth-field);
+  color: var(--vk-auth-web-ink);
+}
+.vk-ui-field--auth[data-mode="editable"] .vk-ui-input:autofill {
+  box-shadow: inset 0 0 0 100px var(--vk-auth-web-fill);
+  -webkit-text-fill-color: var(--vk-auth-web-ink);
 }
 .vk-ui-field--auth.vk-ui-field--floating .vk-ui-field__control {
   outline-offset: 0;
 }
 .vk-ui-field--auth .vk-ui-field__reveal { inset-block: 0; inset-inline-end: var(--vk-space-1); }
 .vk-ui-field--auth .vk-ui-field__reveal .vk-ui-icon-button:focus-visible {
-  outline-color: var(--vk-on-auth-field);
+  outline-color: var(--vk-auth-web-ink, var(--vk-on-auth-field));
   outline-offset: -2px;
 }
 
 @media (forced-colors: active) {
-  .vk-ui-field--auth .vk-ui-field__control::after { display: none; }
+  .vk-ui-field--auth[data-mode="editable"] .vk-ui-input:autofill {
+    box-shadow: none;
+    -webkit-text-fill-color: CanvasText;
+  }
   .vk-ui-field--auth .vk-ui-field__reveal .vk-ui-icon-button:focus-visible { outline-color: Highlight; }
   .vk-ui-field--auth .vk-ui-field__control:has(> .vk-ui-input:focus),
   .vk-ui-field--auth[data-invalid] .vk-ui-field__control { border-color: transparent; }
