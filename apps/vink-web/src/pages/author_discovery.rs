@@ -432,6 +432,7 @@ fn search_author_identity(author: PublicAuthorRef, id: String, q: &str) -> AnyVi
         key: None,
         published_at: String::new(),
         neutral: false,
+        is_moderator: false,
     };
     view! { <AuthorIdentity author id=Some(id) name_view highlight_handle /> }.into_any()
 }
@@ -553,6 +554,7 @@ mod tests {
             let render = |q| {
                 search_author_identity(
                     PublicAuthorRef {
+                        is_moderator: None,
                         avatar: None,
                         pen_name: "Đỗ Ánh".into(),
                         handle: "do-anh".into(),
@@ -596,6 +598,7 @@ mod tests {
                     <AuthorResults
                         page=PublicAuthorPage {
                             authors: vec![PublicAuthorRef {
+                                is_moderator: None,
                                 avatar: None,
                                 pen_name: "Đỗ Ánh".into(),
                                 handle: "do-anh".into(),

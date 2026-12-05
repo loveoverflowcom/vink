@@ -9,7 +9,7 @@ use vink_ui::{
 use crate::{
     account::Session,
     api,
-    contract::{ApiError, FeedResponse, WorkCard},
+    contract::{ApiError, AuthorProjection, FeedResponse, WorkCard},
     discovery::{ExploreContext, author_search_href, encode},
     pages::ExploreRestore,
     read_lifecycle::{Intent, PageChain, ReadOwner, ReadTicket},
@@ -92,7 +92,15 @@ impl Feed {
             ApiError::Unauthenticated => self.reset(Phase::Expired),
             ApiError::Forbidden | ApiError::FollowActorUnavailable => self.reset(Phase::Restricted),
             ApiError::NotFound => self.reset(Phase::Disabled),
-            _ if intent == Intent::Append => self.append_error = true,
+            _ if intent == Intent::Append => {
+                self.append_error = true;
+                // Keep the retained rows, but a failed check cannot confirm their badges.
+                for work in &mut self.works {
+                    if let Some(AuthorProjection::Linked(author)) = &mut work.author {
+                        author.is_moderator = None;
+                    }
+                }
+            }
             _ => self.reset(Phase::Unavailable),
         }
     }

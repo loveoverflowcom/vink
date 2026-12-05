@@ -25,17 +25,19 @@ fn author(long: bool) -> Author {
         profile: None,
         published_at: "2026-11-02T02:00:00Z".into(),
         neutral: false,
+        is_moderator: long,
     }
 }
 
 fn discussion_sample(anchor: bool) -> DiscussionThreadFacts {
     let author = Author {
         image: Default::default(),
-        name: "[Mẫu] Lan Anh".into(),
+        name: "[Mẫu] Nguyễn Thị Ánh Tuyết".into(),
         key: None,
         profile: None,
         published_at: "2026-11-03T08:00:00Z".into(),
         neutral: false,
+        is_moderator: true,
     };
     let comment = |id: &str, context| DiscussionComment {
         markdown: false,
@@ -55,7 +57,7 @@ fn discussion_sample(anchor: bool) -> DiscussionThreadFacts {
             comment(
                 "sample-context",
                 Some(DiscussionContext::Reply {
-                    name: "[Mẫu] Lan Anh".into(),
+                    name: "[Mẫu] Nguyễn Thị Ánh Tuyết".into(),
                     href: Some("#comment-sample-reply".into()),
                     profile: None,
                 }),

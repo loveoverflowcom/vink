@@ -1070,6 +1070,7 @@ fn identity_byline(long: bool) -> AnyView {
                         handle: "mau-an-nhien".into(),
                     }),
                     neutral: false,
+                    is_moderator: false,
                 } />
             </div>
             <div data-byline="blank"><AuthorByline name="  " meta=vec!["Tên trống được nói rõ".to_string()] /></div>

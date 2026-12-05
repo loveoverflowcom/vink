@@ -215,7 +215,7 @@ Quyền theo thao tác bộ sưu tập; ghi qua Origin Product.
 
 ## `GET /api/v1/works`
 
-Đọc công khai theo quyền xuất bản hiện hành.
+Đọc công khai theo quyền xuất bản hiện hành. Cờ author.is_moderator tùy chọn theo bổ nhiệm còn hiệu lực.
 
 - `product.discovery.list_works` · discovery · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/api.rs)
 - Bộ lọc test: `http::contract::tests::taxonomy::discovery_reads_match_fixtures`
@@ -366,7 +366,7 @@ Phiên Product; ghi qua Origin Product; no-store.
 
 ## `GET /api/v1/me/following-feed`
 
-Phiên Product; private, no-store; trả 404 khi tắt VINK_FOLLOWING_FEED.
+Phiên Product với private, no-store. Trả 404 khi tắt VINK_FOLLOWING_FEED. Cờ author.is_moderator tùy chọn theo bổ nhiệm còn hiệu lực trong works và retained.
 
 - `product.feed.following_feed` · feed · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/feed.rs)
 - Bộ lọc test: `http::feed::tests::`
@@ -711,7 +711,7 @@ Tác giả đang hoạt động, kiểm phiên bản và command_key.
 
 ## `GET /api/v1/works/{work_id}/publication`
 
-Khách, kiểm trạng thái xuất bản và khả năng đọc hiện tại.
+Khách. Kiểm khả năng đọc trước ETag. Cờ author.is_moderator tùy chọn theo bổ nhiệm còn hiệu lực trên bản công khai.
 
 - `product.publication.public` · publication · KEEP · [mã nguồn](../../services/vink-app/src/http/api.rs)
 - Bộ lọc test: `public_responses_match_fixtures`
@@ -759,7 +759,7 @@ Tác giả đang hoạt động, kiểm phiên bản và command_key.
 
 ## `GET /api/v1/works/{work_id}/reader`
 
-Khách, kiểm trạng thái xuất bản và khả năng đọc hiện tại.
+Khách. Kiểm khả năng đọc trước ETag. Cờ author.is_moderator tùy chọn theo bổ nhiệm còn hiệu lực trên bản công khai.
 
 - `product.publication.reader` · publication · KEEP · [mã nguồn](../../services/vink-app/src/http/api.rs)
 - Bộ lọc test: `public_responses_match_fixtures`

@@ -89,6 +89,7 @@ fn render_profile(
     let (code, heading, detail) = match result {
         Ok(AuthorResolution::Current {
             author,
+            is_moderator,
             bio,
             publications,
             has_public_works,
@@ -110,6 +111,7 @@ fn render_profile(
                         handle=profile_handle
                         image=author.avatar_image(true)
                         pen_name=author.pen_name
+                        is_moderator
                         bio
                         public=public_summary.into()
                         on_summary

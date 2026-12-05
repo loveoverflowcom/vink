@@ -3162,14 +3162,18 @@ mod tests {
                 tags,
                 children: vec![],
             };
+            let mut featured = card(
+                1,
+                "Mưa tháng Bảy",
+                Some("Trời ngả chiều qua mái ngói cũ."),
+                0,
+                vec![tan_van(), ky_uc()],
+            );
+            featured.author =
+                AuthorAttribution::project(author.clone(), Some("le-thu".into()), false)
+                    .with_moderator_badge(true);
             let works = vec![
-                card(
-                    1,
-                    "Mưa tháng Bảy",
-                    Some("Trời ngả chiều qua mái ngói cũ."),
-                    0,
-                    vec![tan_van(), ky_uc()],
-                ),
+                featured,
                 card(2, "Mùa mưa ở phố cũ", None, 90, vec![ky_uc()]),
             ];
             let last = &works[1];
@@ -3248,6 +3252,12 @@ mod tests {
             };
             assert_matches("works.search.children.json", &WorkList::from(&page));
             let public = PublicWork {
+                author: AuthorAttribution::project(
+                    public.author.label().into(),
+                    Some("tac-gia-mau".into()),
+                    false,
+                )
+                .with_moderator_badge(true),
                 children: vec![tinh_me, tuoi_tho],
                 ..public
             };

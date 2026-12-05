@@ -140,6 +140,7 @@ macro_rules! filter_slot {
 pub const DISCOVERY_SEARCH_SQL: &str = concat!(
     "
     SELECT p.work_id, p.revision_id, r.title, r.document, a.display_name, a.handle, a.retired, a.avatar_id,
+           public_moderator_badge(a.id) AS is_moderator,
            p.published_at, p.metadata_snapshot_id, s.digest, f.first_published_at
       FROM readable_work_publications p
       JOIN revisions r ON r.work_id = p.work_id AND r.id = p.revision_id
@@ -260,6 +261,7 @@ pub(super) struct CardRow {
     handle: Option<String>,
     retired: bool,
     avatar_id: Option<String>,
+    is_moderator: bool,
     pub(super) published_at: OffsetDateTime,
     first_published_at: Option<OffsetDateTime>,
     metadata_snapshot_id: Option<Uuid>,
@@ -361,7 +363,8 @@ pub(super) async fn project_cards(
                     row.handle,
                     row.retired,
                     row.avatar_id.as_deref(),
-                ),
+                )
+                .with_moderator_badge(row.is_moderator),
                 published_at: row.published_at,
                 first_published_at: row.first_published_at,
                 snapshot: row
@@ -484,13 +487,15 @@ impl PublicationStore for PgStore {
             Option<String>,
             bool,
             Option<String>,
+            bool,
             OffsetDateTime,
             Json<DocumentData>,
             Option<Uuid>,
             Option<String>,
             String,
         )> = sqlx::query_as(
-            "SELECT p.work_id, r.id, r.title, a.display_name, a.handle, a.retired, a.avatar_id, p.published_at, r.document,
+            "SELECT p.work_id, r.id, r.title, a.display_name, a.handle, a.retired, a.avatar_id,
+                    public_moderator_badge(a.id), p.published_at, r.document,
                     p.metadata_snapshot_id, s.digest, r.content_hash
                FROM readable_work_publications p
                JOIN revisions r ON r.work_id = p.work_id AND r.id = p.revision_id
@@ -512,6 +517,7 @@ impl PublicationStore for PgStore {
             handle,
             retired,
             avatar_id,
+            is_moderator,
             published_at,
             raw_document,
             id,
@@ -540,7 +546,8 @@ impl PublicationStore for PgStore {
                 handle,
                 retired,
                 avatar_id.as_deref(),
-            ),
+            )
+            .with_moderator_badge(is_moderator),
             published_at,
             snapshot: id.and_then(|id| snapshots.remove(&id)),
             overrides: overrides.remove(&revision).unwrap_or_default(),

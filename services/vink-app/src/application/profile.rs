@@ -264,6 +264,13 @@ impl AuthorAttribution {
         }
     }
 
+    pub(crate) fn with_moderator_badge(mut self, is_moderator: bool) -> Self {
+        if let Self::Linked(author) = &mut self {
+            author.is_moderator = is_moderator.then_some(true);
+        }
+        self
+    }
+
     pub fn label(&self) -> &str {
         match self {
             Self::Linked(author) => &author.pen_name,

@@ -2385,6 +2385,15 @@ html:has(.vk-explore__top[data-ranking-stuck="true"]) {
   z-index: 1;
   scroll-margin-block-start: 5.5rem;
 }
+/* The pill and the author link each own their hit area above the title overlay. */
+.vk-public-row__byline .vk-ui-byline[data-moderator] {
+  position: relative;
+  z-index: 1;
+  pointer-events: none;
+}
+.vk-public-row__byline [data-moderator] :is(a.vk-ui-byline__identity, .vk-ui-moderator-badge) {
+  pointer-events: auto;
+}
 .vk-public-row__tag { color: inherit; }
 .vk-public-row__title {
   font-family: var(--vk-type-title-font);
@@ -2743,6 +2752,12 @@ html:has(.vk-explore__top[data-ranking-stuck="true"]) {
 }
 .vk-author-identity__top .vk-author-seal > .vk-ui-avatar { --vk-ui-avatar-size: 80px; }
 .vk-author-identity__name { min-inline-size: 0; }
+.vk-author-identity__name-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--vk-space-1) var(--vk-space-2);
+}
 .vk-author-identity__name :is(h1, .vk-ui-identity-handle) {
   display: block;
   overflow: visible;

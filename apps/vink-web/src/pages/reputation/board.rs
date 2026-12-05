@@ -55,7 +55,7 @@ pub(crate) fn RankingBoard(metric: &'static str, calendar: &'static str) -> impl
                             image: row.avatar.map_or_else(Default::default, |avatar| avatar.image(false)),
                             name: row.pen_name, key: Some(row.handle.clone()),
                             profile: Some(ProfileLink { href: format!("/@{}",row.handle), handle: row.handle }),
-                            published_at: String::new(), neutral: false,
+                            published_at: String::new(), neutral: false, is_moderator: false,
                         };
                         view! {
                             <li class="vk-rep-board__row">

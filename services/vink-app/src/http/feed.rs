@@ -177,14 +177,19 @@ mod tests {
     fn following_feed_matches_its_provider_fixtures() {
         use serde_json::Value;
         let viewer = Uuid::parse_str("11111111-1111-4111-8111-111111111111").unwrap();
-        let card = || WorkCard {
+        let card = |is_moderator: bool| WorkCard {
             work_id: "33333333-3333-4333-8333-333333333333".into(),
             title: "[Mẫu] Mưa trên phố cũ".into(),
             excerpt: Some("Mưa rơi nhẹ qua phố cũ.".into()),
             author_display_name: "Tác giả mẫu (dữ liệu phát triển)".into(),
-            author: super::super::contract::AuthorProjection::Unavailable {
-                label: "Tác giả mẫu (dữ liệu phát triển)".into(),
-            },
+            author: super::super::contract::AuthorProjection::from(
+                &crate::application::profile::AuthorAttribution::project(
+                    "Tác giả mẫu (dữ liệu phát triển)".into(),
+                    is_moderator.then(|| "tac-gia-mau".into()),
+                    false,
+                )
+                .with_moderator_badge(is_moderator),
+            ),
             published_at: time::macros::datetime!(2026-10-30 08:00 UTC),
             first_published_at: Some(time::macros::datetime!(2026-10-29 08:00 UTC)),
             tags: vec![],
@@ -195,7 +200,7 @@ mod tests {
                 FeedResponse::Page {
                     viewer,
                     has_following: true,
-                    works: vec![card()],
+                    works: vec![card(false)],
                     retained: vec![],
                     next_cursor: None,
                 },
@@ -204,7 +209,7 @@ mod tests {
             (
                 FeedResponse::Checked {
                     viewer,
-                    retained: vec![card()],
+                    retained: vec![card(true)],
                 },
                 include_str!("../../contracts/http/v1/fixtures/following-feed.checked.json"),
             ),

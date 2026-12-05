@@ -1234,6 +1234,8 @@ pub struct PublicAuthorRef {
     pub href: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub avatar: Option<profile::AvatarRef>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub is_moderator: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1366,6 +1368,37 @@ mod tests {
     }
 
     #[test]
+    fn moderator_badge_requires_a_live_linked_work_author() {
+        use crate::ui::adapters::{card_author, publication_author};
+        let list: WorkList = round_trip("works.search.json");
+        assert!(card_author(&list.works[0], false).is_moderator);
+        assert!(!card_author(&list.works[0], true).is_moderator);
+        assert!(!card_author(&list.works[1], false).is_moderator);
+
+        let publication: Publication = round_trip("publication.children.json");
+        let mut card = list.works[0].clone();
+        let Some(AuthorProjection::Linked(author)) = &mut card.author else {
+            panic!("linked fixture expected")
+        };
+        author.is_moderator = Some(false);
+        assert!(!card_author(&card, false).is_moderator);
+        let Some(AuthorProjection::Linked(author)) = &mut card.author else {
+            panic!("linked fixture expected")
+        };
+        author.is_moderator = Some(true);
+        author.href = "/@someone-else".into();
+        assert!(!card_author(&card, false).is_moderator);
+        assert!(publication_author(&publication, false).is_moderator);
+        assert!(!publication_author(&publication, true).is_moderator);
+
+        let checked: FeedResponse = round_trip("following-feed.checked.json");
+        let FeedResponse::Checked { retained, .. } = checked else {
+            panic!("retained cards expected")
+        };
+        assert!(card_author(&retained[0], false).is_moderator);
+    }
+
+    #[test]
     fn author_contract_keeps_current_href_distinct_from_deleted_and_legacy() {
         let projections: Vec<AuthorProjection> = round_trip("author.attribution.json");
         let (name, link) = crate::ui::adapters::author_name("legacy", Some(&projections[0]));
@@ -1411,6 +1444,7 @@ mod tests {
         assert!(cached.profile.is_none());
         assert!(cached.neutral, "a deleted label never rebuilds initials");
         let forged = AuthorProjection::Linked(Box::new(PublicAuthorRef {
+            is_moderator: None,
             avatar: None,
             pen_name: name,
             handle: "ngay-nang".into(),

@@ -32,10 +32,10 @@ fn byline(
     author: Option<&AuthorProjection>,
     instant: &str,
     unverified: bool,
+    is_moderator: bool,
 ) -> Author {
-    // Only a profile link is an authority claim that a cached, unverified snapshot cannot make:
-    // the link is withheld until the immediate re-read (`public_reads::follow`). A pen name is
-    // always public, so an unlinked label keeps READ-02 freshness like the rest of the card.
+    // A cached, unverified linked author needs a fresh read before showing the identity
+    // and role. An unlinked public label keeps the same READ-02 freshness as the card.
     let (name, profile) = if unverified && matches!(author, Some(AuthorProjection::Linked(_))) {
         author_name("", Some(&AuthorProjection::Unsupported))
     } else {
@@ -50,6 +50,7 @@ fn byline(
         name,
         key: None,
         published_at: instant.to_owned(),
+        is_moderator: is_moderator && !unverified && profile.is_some(),
         profile,
         neutral: neutral_label(author, unverified),
     }
@@ -65,12 +66,17 @@ pub fn neutral_label(author: Option<&AuthorProjection>, unverified: bool) -> boo
     }
 }
 
+fn work_moderator(author: Option<&AuthorProjection>) -> bool {
+    matches!(author, Some(AuthorProjection::Linked(author)) if author.is_moderator == Some(true))
+}
+
 pub fn card_author(card: &WorkCard, unverified: bool) -> Author {
     byline(
         &card.author_display_name,
         card.author.as_ref(),
         &card.published_at,
         unverified,
+        work_moderator(card.author.as_ref()),
     )
 }
 
@@ -80,6 +86,7 @@ pub fn publication_author(publication: &Publication, unverified: bool) -> Author
         publication.author.as_ref(),
         &publication.published_at,
         unverified,
+        work_moderator(publication.author.as_ref()),
     )
 }
 
@@ -143,6 +150,12 @@ fn discussion_comment(
             comment.author.as_ref().map(|author| &author.attribution),
             &comment.created_at,
             false,
+            comment.visibility == "public"
+                && comment
+                    .author
+                    .as_ref()
+                    .and_then(|author| author.is_moderator)
+                    == Some(true),
         ),
         markdown: comment.body_format == crate::contract::CommentFormat::Markdown,
         body: comment.body.clone(),
@@ -414,12 +427,44 @@ mod discussion_tests {
     use super::*;
     #[test]
     fn d2t_03_projection_keeps_anchor_private_states_and_context_scope_distinct() {
+        use crate::contract::RootView;
         let page: crate::contract::DiscussionPage = serde_json::from_str(include_str!(
             "../../../../services/vink-app/contracts/http/v1/fixtures/discussion.get.json"
         ))
         .unwrap();
         let first = discussion_thread(&page.roots[0], &page.roots[0].preview);
-        assert!(first.root.as_ref().unwrap().author.key.is_none());
+        let root = &first.root.as_ref().unwrap().author;
+        assert!(root.key.is_none());
+        assert!(
+            !root.is_moderator,
+            "an unavailable attribution cannot show a badge"
+        );
+        assert!(!first.replies[2].author.is_moderator);
+        let RootView::Comment { comment } = &page.roots[0].root else {
+            panic!("comment fixture expected")
+        };
+        let mut linked = comment.clone();
+        linked.author.as_mut().unwrap().attribution =
+            AuthorProjection::Linked(Box::new(crate::contract::PublicAuthorRef {
+                pen_name: "Lan Anh".into(),
+                handle: "lan-anh".into(),
+                href: "/@lan-anh".into(),
+                avatar: None,
+                is_moderator: None,
+            }));
+        assert!(
+            discussion_comment(&linked, &[])
+                .unwrap()
+                .author
+                .is_moderator
+        );
+        linked.author.as_mut().unwrap().is_moderator = None;
+        assert!(
+            !discussion_comment(&linked, &[])
+                .unwrap()
+                .author
+                .is_moderator
+        );
         assert!(
             first.replies[2]
                 .status

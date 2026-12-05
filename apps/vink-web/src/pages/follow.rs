@@ -123,6 +123,7 @@ pub(crate) enum RelationshipSummary {
 pub(super) fn ProfileSocial(
     handle: String,
     pen_name: String,
+    #[prop(optional)] is_moderator: bool,
     #[prop(optional)] image: vink_ui::ImageState,
     #[prop(optional_no_strip)] bio: Option<String>,
     public: Signal<RelationshipSummary>,
@@ -133,6 +134,7 @@ pub(super) fn ProfileSocial(
     let session = Session::current();
     let display_handle = format!("@{handle}");
     let stored_handle = StoredValue::new(handle);
+    let is_moderator = is_moderator && !pen_name.trim().is_empty();
     let pen_name = StoredValue::new(pen_name);
     let mutual_scope = RwSignal::new(None::<String>);
     let show_mutual =
@@ -196,7 +198,10 @@ pub(super) fn ProfileSocial(
             </div>
           </div>
           <div class="vk-author-identity__name">
-            <h1 id="author-profile-heading" class="vk-ui-identity-name" tabindex="-1">{pen_name.get_value()}</h1>
+            <div class="vk-author-identity__name-row">
+                <h1 id="author-profile-heading" class="vk-ui-identity-name" tabindex="-1">{pen_name.get_value()}</h1>
+                {is_moderator.then(|| view! { <vink_ui::ModeratorBadge profile=true /> })}
+            </div>
             <p class="vk-ui-identity-handle">{display_handle}</p>
           </div>
           {bio.map(|text| view! { <p class="vk-author-bio">{text}</p> })}
@@ -643,6 +648,7 @@ fn RelationshipResults(
                                 published_at: String::new(),
                                 profile: Some(ProfileLink { href: row.author.href, handle: row.author.handle }),
                                 neutral: false,
+                                is_moderator: false,
                             };
                             view! {
                                 <li class=r"vk-rel-item flex min-w-0 flex-wrap items-center gap-vk-2 py-vk-2 [&>.vk-ui-byline]:flex-[1_1_12rem] [&_.vk-ui-byline\_\_identity]:w-full"
