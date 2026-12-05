@@ -52,7 +52,9 @@ commit. Focus chuyển tới H1 mà không cuộn thêm. BackLink mang fragment 
 Browser Back/Forward tiếp tục khôi phục vị trí của entry, và focus return chỉ đợi hàng hoặc
 tiêu đề tương ứng khi người dùng chưa đổi focus hoặc bắt đầu thao tác khác.
 `/toi/chinh-ho-so#quyen-rieng-tu` vẫn mở Chỉnh hồ sơ và đưa cuộn lẫn focus đến đúng nhóm R3 khi
-nhóm xuất hiện. Màn A4 dùng cùng bộ điều khiển hồ sơ theo phiên với R3 và chỉ đọc hồ sơ khi vào màn.
+nhóm xuất hiện. Khi đi theo lịch sử, focus đợi nhóm xuất hiện và giữ vị trí cuộn do trình duyệt
+khôi phục. Điều hướng hoặc thao tác mới hủy lần chờ đó. Màn A4 dùng cùng bộ
+điều khiển hồ sơ theo phiên với R3 và chỉ đọc hồ sơ khi vào màn.
 
 Hàng A2 phản hồi bằng trạng thái pressed của link. Nội dung A3 và nhóm quyền A4 xuất hiện với
 hiệu ứng opacity nhẹ dùng token thời lượng ngắn. Shell và header giữ nguyên vị trí trong lúc
