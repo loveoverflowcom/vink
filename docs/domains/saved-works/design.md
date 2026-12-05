@@ -45,6 +45,10 @@ Hồ sơ /@handle
   - *“Mở Đã lưu”:* trỏ tới `/@handle/da-luu` theo handle hiện hành của principal, kể cả khi địa chỉ chưa hoàn tất thiết lập. Trang này thuộc #389; trước khi #389 merge, địa chỉ trả NotFound như mọi URL chưa có.
   - *Thấm của khách:* quyết định #722 ngày 30/11 thay quy ước guest của #388: khi đăng nhập mở, bấm Thấm mở host Reader, giữ count công khai và không giả trạng thái riêng. Sau đăng nhập chờ phiên được xác nhận rồi người đọc tự bấm lại; không tự phát lệnh. Lý do quyền thực vẫn hiện, không mở host khi đăng nhập đóng.
   - Nhóm có id `#sv-pair`; mỗi nút có vùng phản hồi riêng (`save-work-note` cho Lưu) thay cho một `#sv-note` chung.
+  - [#860](https://github.com/loveoverflowcom/vink/issues/860), 05/12/2026. Chân Reader giữ
+    `#work-endorsement` khi chuyển từ placeholder sang cặp thật. Hàng “N người đã Thấm” bên
+    dưới giữ tối thiểu chiều cao của liên kết một dòng, kể cả khi chưa có lượt Thấm. Số đếm và
+    liên kết chỉ hiện theo dữ liệu công khai đã xác nhận.
 
 ## Danh sách và quay lại bài
 

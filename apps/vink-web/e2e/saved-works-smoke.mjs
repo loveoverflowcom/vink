@@ -1,6 +1,7 @@
 // #388 Reader “Thấm · Lưu”: real Chrome, real App API, native Identity and scratch PostgreSQL.
 // Faults hold or drop a real answer; no success is fabricated. Geometry rows that need a long
 // count replace only the count text in the DOM (`dom-override-geometry-only`).
+import { layoutDrift, layoutShifts, measureLayout, observeLayoutShifts, readerActionAnchors } from './reader-layout.mjs';
 import { HYDRATED, fill, q } from './auth-smoke.mjs';
 import { captureRequest, holdAnswer } from './auth-browser-network.mjs';
 import { checkAuthR31, checkModeSwitches } from './auth-r3-smoke.mjs';
@@ -48,15 +49,6 @@ async function openReader(page, base, state) {
   await page.waitFor(`document.querySelector('.vk-document') && ${settled} && ${state}`, `Reader save control: ${state}`);
 }
 
-/** #860: rects of the pair, its group and the next surfaces, to compare across one action. */
-const anchors = (page) => page.eval(`(() => {
-  const rect = (sel) => { const r = document.querySelector(sel)?.getBoundingClientRect(); return r && [r.x, r.y, r.width, r.height]; };
-  return { scroll: scrollY, pair: rect('#sv-pair'), group: rect('#work-endorsement'), save: rect('${SAVE}'),
-    endorse: rect('#endorse-work'), discussion: rect('#feedback-region'), heading: rect('#feedback-heading') };
-})()`);
-const drift = (a, b) => Math.max(...['pair', 'group', 'save', 'endorse', 'discussion', 'heading'].flatMap(k =>
-  a[k] && b[k] ? a[k].map((v, i) => Math.abs((i === 1 ? v + a.scroll : v) - (i === 1 ? b[k][i] + b.scroll : b[k][i]))) : [Infinity]));
-
 /** Pair geometry and overflow at the current viewport/theme/text size. */
 async function pairFacts(page) {
   return page.eval(`(() => {
@@ -87,7 +79,7 @@ async function geometryMatrix(page, check, base) {
   const rows = [];
   const fail = [];
   const pageOverflow = [];
-  for (const [width, height] of [[320, 800], [390, 844], [1024, 900]]) {
+  for (const [width, height] of [[320, 800], [390, 844], [834, 1024], [1024, 900], [1440, 900]]) {
     for (const theme of ['light', 'dark']) {
       for (const scale of ['100', '150', '200', '300']) {
         await page.viewport(width, height);
@@ -105,7 +97,7 @@ async function geometryMatrix(page, check, base) {
         const base100 = scale !== '100' || (Math.abs(f.heights[0] - 48) <= 0.5 && f.pairWidth <= 336.5 && Math.abs(f.gap - 2) <= 0.5);
         const stackRule = f.stacked === (f.hostRem < 20);
         if (!(equal && base100 && stackRule && !f.overflow && (extreme || f.oneLine))) fail.push(`${id}: ${JSON.stringify(f)}`);
-        if (['390-light-100', '390-dark-100', '320-dark-200', '1024-light-100', '320-light-300'].includes(id)) {
+        if ((width !== 1024 && scale !== '300') || id === '1024-light-100' || id === '320-light-300') {
           await page.eval(settledPaint);
           await page.capture(`reader-save-${id}`, { boundary: 'real-reader-save-pair', requiredTargets: ['#sv-pair'] });
         }
@@ -195,10 +187,11 @@ export async function readerSave(page, { args, check, openPage, reader, other })
     // D11: pending holds the confirmed look until the real ACK.
     const put = await holdAnswer(page, 'PUT', STATE);
     await page.eval(`${q(SAVE)}.focus()`);
-    const idleAnchors = await anchors(page);
+    await observeLayoutShifts(page);
+    const idleAnchors = await measureLayout(page, readerActionAnchors);
     await page.key('Enter');
     check(await put.held() === 200, '#388 holds the real successful PUT before delivery');
-    const pendingAnchors = await anchors(page);
+    const pendingAnchors = await measureLayout(page, readerActionAnchors);
     const pending = await page.eval(`(() => {
       const b = ${q(SAVE)};
       return { pressed: b.getAttribute('aria-pressed'), busy: b.getAttribute('aria-busy'), focus: document.activeElement === b,
@@ -220,10 +213,11 @@ export async function readerSave(page, { args, check, openPage, reader, other })
         link: link && [link.textContent.trim(), link.getAttribute('href'), Math.round(link.getBoundingClientRect().height)],
         live: ${feedback}.getAttribute('aria-live'), focus: document.activeElement === b };
     })()`);
-    const ackAnchors = await anchors(page);
-    const actionDrift = [drift(idleAnchors, pendingAnchors), drift(idleAnchors, ackAnchors)];
+    const ackAnchors = await measureLayout(page, readerActionAnchors);
+    const actionDrift = [layoutDrift(idleAnchors, pendingAnchors), layoutDrift(idleAnchors, ackAnchors)];
+    const shifts = await layoutShifts(page);
     check(actionDrift.every(d => d <= 1),
-      `#860 AC-03: idle → pending → ACK keeps Thấm, Lưu, the group and Nhận xét within 1 CSS px (${JSON.stringify({ actionDrift, idleAnchors, ackAnchors })})`);
+      `#860 AC-03: idle → pending → ACK keeps Thấm, Lưu, the group and Nhận xét within 1 CSS px (${JSON.stringify({ actionDrift, idleAnchors, pendingAnchors, ackAnchors, shifts })})`);
     check(sent.seen.length === 1 && sent.seen[0].method === 'PUT' && sent.seen[0].generation === server.body.generation &&
       /^[0-9a-f-]{36}$/.test(sent.seen[0].principal ?? ''),
       `#388 one PUT with the confirmed generation and the acting principal, even after a second Enter while pending (${JSON.stringify(sent.seen)})`);

@@ -70,14 +70,15 @@ Product Web. Bảng trên nói vùng hiện gì; mục này nói vùng đó **kh
 - **Tiêu chí đo.** Ở cùng viewport, theme và cỡ chữ, các mốc ổn định (nút đang bấm, nhóm chứa nó,
   heading và ô soạn của vùng kế tiếp) lệch không quá 1 CSS px qua: pending → kết quả của một hành
   động, refresh giữ nội dung, retry sau lỗi đọc, placeholder → nội dung đầu tiên khi owner đã biết
-  hình học. Đo bằng `getBoundingClientRect` trước/trong/sau và giữ cùng DOM node; ghi các entry
+  hình học. Đo bằng `getBoundingClientRect` trước/trong/sau và kiểm DOM identity ở shell hoặc control
+  đã mount. Placeholder nhường chỗ cho control thật trong cùng shell. Ghi các entry
   `layout-shift` (kể cả `hadRecentInput`) khi trình duyệt hỗ trợ. CLS ≤ 0,1 chỉ là ngân sách tổng,
   không thay cho đo theo mốc.
 - **Cách giữ.** Shell của vùng mount ổn định; chỉ báo nằm trong slot đã dành (slot `status` của nút,
   slot dấu/MicroArc của ToggleAction, dòng phản hồi dùng chung dưới nhóm hành động). Khi owner đã biết
   hình học nhưng chưa mount được control thật, dùng placeholder cùng hình học, ẩn với trợ năng,
-  không tên, không focus (vd. `ActionPairPlaceholder`). Retry sau lỗi đọc giữ thẻ lỗi với nút ở
-  trạng thái pending (Leptos `Transition`), không thu vùng rồi hiện skeleton.
+  không tên, không focus (vd. `ActionPairPlaceholder`). Retry sau lỗi đọc giữ cùng thẻ lỗi và nút
+  pending. Khi kết quả thay thẻ, chỉ chuyển focus nếu nút vẫn đang giữ focus.
 - **Không làm.** Không đặt chiều cao cố định cho nội dung, không trì hoãn nhân tạo, không giấu lỗi,
   không thay cả trang bằng spinner cho hành động cục bộ, không tạo framework tải/cache mới.
 - **Ngoại lệ.** Authority thắng hình học: nội dung bị ẩn, rút, xóa, mất quyền hoặc revision đổi theo

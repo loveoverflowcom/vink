@@ -9,6 +9,8 @@
 // author (writes a root, then a flat reply once the root is public) and `--base` as a second
 // principal holding a moderator grant, who approves both and then endorses in the browser.
 
+import { holdAnswer } from './auth-browser-network.mjs';
+import { layoutDrift, layoutShifts, measureLayout, observeLayoutShifts, readerActionAnchors } from './reader-layout.mjs';
 import { matchesAXButton } from './visual-evidence.mjs';
 
 const SAMPLE_WORK = '33333333-3333-4333-8333-333333333333';
@@ -140,7 +142,27 @@ export async function endorsementAsReader(page, { args, check, captureMatrix }) 
     })()`), `#558 empty Thấm list is one centred state without a zero count at ${width}px`);
   }
   await page.viewport(1440);
-  await page.goto(reader);
+  // Hold only the work summary; discussion can independently load its own public facts.
+  await page.goto(args.base + '/');
+  await page.waitFor('document.documentElement.dataset.hydrated === "true"', 'explore is hydrated before client navigation');
+  await observeLayoutShifts(page);
+  const heldSummary = await holdAnswer(page, 'GET', '/api/v1/works/' + SAMPLE_WORK + '/endorsements', url => !url.search);
+  const readerLink = 'a[href="/tac-pham/' + SAMPLE_WORK + '"]';
+  const shellAnchors = { pair: '#work-endorsement .vk-action-pair', group: '#work-endorsement', heading: '#feedback-heading', composer: '#root-composer' };
+  await page.waitFor('!!document.querySelector(' + JSON.stringify(readerLink) + ')', 'sample Reader link');
+  await page.click(readerLink);
+  check(await heldSummary.held() === 200, '#860 held the successful work summary before client delivery');
+  await page.waitFor('document.querySelector("#work-endorsement [data-placeholder]")?.checkVisibility() && !!document.querySelector("#root-composer")',
+    'Reader shows an action placeholder while discussion loads independently');
+  const placeholder = await measureLayout(page, shellAnchors);
+  check(await page.eval('!document.querySelector("#endorse-work, #save-work") && !!document.querySelector("#work-endorsement [aria-hidden=true] [data-placeholder]")'),
+    '#860 placeholder has no interactive controls');
+  await page.capture('reader-860-summary-pending', { target: '#work-endorsement [data-placeholder]', boundary: 'held-real-public-summary' });
+  await heldSummary.finish(false, true);
+  await page.waitFor('!!document.querySelector("#endorse-work")', 'real pair replaces the placeholder');
+  const mounted = await measureLayout(page, shellAnchors);
+  check(layoutDrift(placeholder, mounted) <= 1,
+    '#860 placeholder → controls: pair, footer, heading and composer stay within 1 CSS px ' + JSON.stringify({ placeholder, mounted, shifts: await layoutShifts(page) }));
   const controls = [
     { id: 'endorse-work', region: 'work', action: 'Thấm' },
     { id: `endorse-comment-${root}`, region: 'root', action: 'Ưng' },
@@ -219,6 +241,9 @@ export async function endorsementAsReader(page, { args, check, captureMatrix }) 
   try {
     console.log('  double tap, pending, confirmation only after the ACK:');
     await rememberTarget('endorse-work');
+    await observeLayoutShifts(page);
+    const workAnchors = { ...readerActionAnchors, composer: '#root-composer' };
+    const idleWork = await measureLayout(page, workAnchors);
     await page.click('#endorse-work');
     await page.waitFor(`${button('endorse-work')}.dataset.state==='pending' && ${button('endorse-work')}.getAttribute('aria-busy')==='true'`, 'pending state');
     await page.click('#endorse-work');
@@ -228,12 +253,18 @@ export async function endorsementAsReader(page, { args, check, captureMatrix }) 
     check(await page.eval(`${button('endorse-work')}.dataset.pressed==='false' && ${note('endorse-work')}.includes('Đang gửi')`), 'CHOICE-10 A: no optimistic selection while the command is pending');
     check(await page.eval(`${exactCount('endorse-work', 0)}`), '#226 pending On keeps the last confirmed count at 0');
     await sameTarget('endorse-work', 'pending On');
+    const pendingWork = await measureLayout(page, workAnchors);
     await checkControls('pending');
     const firstBody = JSON.parse(first.request.postData);
     check(first.responseStatusCode === 200 && firstBody.expected_order === 1 && firstBody.endorsed === true && firstBody.revision_id === SAMPLE_REVISION && /^[0-9a-f]{8}-[0-9a-f]{4}-4/.test(firstBody.command_key), 'the command names the shown revision, the shown order and a UUID key');
     await gate.release(first);
     await page.waitFor(`${button('endorse-work')}.dataset.pressed==='true' && ${count('endorse-work')}.startsWith('1')`, 'confirmed selection');
     await sameTarget('endorse-work', 'confirmed On');
+    await page.waitFor('!!document.querySelector(".vk-reader-endorsers a")', 'public endorsers link appears on the confirmed count');
+    const confirmedWork = await measureLayout(page, workAnchors);
+    check(layoutDrift(idleWork, pendingWork) <= 1 && layoutDrift(idleWork, confirmedWork) <= 1,
+      '#860 Thấm 0 → 1: pending and ACK (including the new public link) keep layout within 1 CSS px ' +
+      JSON.stringify({ idleWork, pendingWork, confirmedWork, shifts: await layoutShifts(page) }));
     await page.viewport(1440);
     await page.click('#work-endorsement a[href*="/tham/"]');
     await page.waitFor(`document.querySelector('#work-endorsers')?.open
