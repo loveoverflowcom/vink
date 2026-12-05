@@ -182,7 +182,7 @@ pub fn SystemGroupPage() -> impl IntoView {
                 </div>
             </header>
 
-            <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Lg>
+            <Surface tone=SurfaceTone::Low padding=Space::S3 radius=Radius::Lg>
                 <Stack gap=Space::S4>
                     <Heading level=HeadingLevel::H2 role=TypeRole::Title>
                         "Phiên quản trị [Mẫu]"
@@ -227,7 +227,7 @@ pub fn SystemGroupPage() -> impl IntoView {
                 </Stack>
             </Surface>
 
-            <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Lg>
+            <Surface tone=SurfaceTone::Low padding=Space::S3 radius=Radius::Lg>
                 <Stack gap=Space::S3>
                     <Heading level=HeadingLevel::H2 role=TypeRole::Title>
                         "Nhật ký"

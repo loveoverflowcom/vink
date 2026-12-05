@@ -260,7 +260,7 @@ pub fn AuditEventPage(id: &'static str) -> impl IntoView {
                     <Heading level=HeadingLevel::H1>"Chi tiết sự kiện"</Heading>
                 </div>
             </header>
-            <Surface tone=SurfaceTone::Low padding=Space::S4 radius=Radius::Lg>
+            <Surface tone=SurfaceTone::Low padding=Space::S3 radius=Radius::Lg>
                 {move || match event.get() {
                     Some(event) => view! {
                         <Stack gap=Space::S4>
