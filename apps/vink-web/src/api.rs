@@ -313,17 +313,17 @@ pub fn discussion_resource(work_id: String) -> Resource<Result<DiscussionLoad, L
     {
         Resource::new(
             move || work_id.clone(),
-            |id| {
-                browser(async move {
-                    let page: crate::contract::PublicDiscussionPage =
-                        public_get(public_discussion_path(&id, None, None)).await?;
-                    let endorsements =
-                        public_get(endorsements_path(&id, false, &first_batch(&page))).await;
-                    Ok(DiscussionLoad { page, endorsements })
-                })
-            },
+            |id| browser(async move { browser_discussion_load(&id).await }),
         )
     }
+}
+
+#[cfg(any(feature = "browser", not(feature = "ssr")))]
+pub(crate) async fn browser_discussion_load(work: &str) -> Result<DiscussionLoad, LoadError> {
+    let page: crate::contract::PublicDiscussionPage =
+        public_get(public_discussion_path(work, None, None)).await?;
+    let endorsements = public_get(endorsements_path(work, false, &first_batch(&page))).await;
+    Ok(DiscussionLoad { page, endorsements })
 }
 
 /// Public endorsement summary of the work's current revision (no comments), for the reader.

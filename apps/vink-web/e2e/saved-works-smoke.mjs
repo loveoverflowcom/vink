@@ -1,6 +1,7 @@
 // #388 Reader “Thấm · Lưu”: real Chrome, real App API, native Identity and scratch PostgreSQL.
 // Faults hold or drop a real answer; no success is fabricated. Geometry rows that need a long
 // count replace only the count text in the DOM (`dom-override-geometry-only`).
+import { layoutDrift, layoutShifts, measureLayout, observeLayoutShifts, readerActionAnchors } from './reader-layout.mjs';
 import { HYDRATED, fill, q } from './auth-smoke.mjs';
 import { captureRequest, holdAnswer } from './auth-browser-network.mjs';
 import { checkAuthR31, checkModeSwitches } from './auth-r3-smoke.mjs';
@@ -78,7 +79,7 @@ async function geometryMatrix(page, check, base) {
   const rows = [];
   const fail = [];
   const pageOverflow = [];
-  for (const [width, height] of [[320, 800], [390, 844], [1024, 900]]) {
+  for (const [width, height] of [[320, 800], [390, 844], [834, 1024], [1024, 900], [1440, 900]]) {
     for (const theme of ['light', 'dark']) {
       for (const scale of ['100', '150', '200', '300']) {
         await page.viewport(width, height);
@@ -93,10 +94,10 @@ async function geometryMatrix(page, check, base) {
         // D5 keeps “Thấm + số” on one line up to 200%; at 150% app × 200% browser it may wrap.
         const extreme = scale === '300';
         const equal = (extreme || Math.abs(f.heights[0] - f.heights[1]) <= 0.5) && Math.abs(f.widths[0] - f.widths[1]) <= 0.5;
-        const base100 = scale !== '100' || (Math.abs(f.heights[0] - 56) <= 0.5 && f.pairWidth <= 400.5 && Math.abs(f.gap - 2) <= 0.5);
+        const base100 = scale !== '100' || (Math.abs(f.heights[0] - 48) <= 0.5 && f.pairWidth <= 336.5 && Math.abs(f.gap - 2) <= 0.5);
         const stackRule = f.stacked === (f.hostRem < 20);
         if (!(equal && base100 && stackRule && !f.overflow && (extreme || f.oneLine))) fail.push(`${id}: ${JSON.stringify(f)}`);
-        if (['390-light-100', '390-dark-100', '320-dark-200', '1024-light-100', '320-light-300'].includes(id)) {
+        if ((width !== 1024 && scale !== '300') || id === '1024-light-100' || id === '320-light-300') {
           await page.eval(settledPaint);
           await page.capture(`reader-save-${id}`, { boundary: 'real-reader-save-pair', requiredTargets: ['#sv-pair'] });
         }
@@ -104,7 +105,7 @@ async function geometryMatrix(page, check, base) {
     }
   }
   if (pageOverflow.length) console.log(`  ..  page-level horizontal overflow outside the pair (not this AC): ${pageOverflow.join(', ')}`);
-  check(fail.length === 0, `#388 pair: equal halves, 56px/≤400px/2px gap at 100%, stacks exactly when its host is below 20rem, no horizontal overflow, Thấm + count on one line across ${rows.length} viewport/theme/text rows${fail.length ? ' — ' + fail.join(' | ') : ''}`);
+  check(fail.length === 0, `#388/#860 pair: equal halves, 48px/≤336px/2px gap at 100%, stacks exactly when its host is below 20rem, no horizontal overflow, Thấm + count on one line across ${rows.length} viewport/theme/text rows${fail.length ? ' — ' + fail.join(' | ') : ''}`);
   // Long counts: only the count text changes, to measure the reflow of the real component.
   const longFail = [];
   for (const digits of ['12.480', '1.234.567']) {
@@ -186,8 +187,11 @@ export async function readerSave(page, { args, check, openPage, reader, other })
     // D11: pending holds the confirmed look until the real ACK.
     const put = await holdAnswer(page, 'PUT', STATE);
     await page.eval(`${q(SAVE)}.focus()`);
+    await observeLayoutShifts(page);
+    const idleAnchors = await measureLayout(page, readerActionAnchors);
     await page.key('Enter');
     check(await put.held() === 200, '#388 holds the real successful PUT before delivery');
+    const pendingAnchors = await measureLayout(page, readerActionAnchors);
     const pending = await page.eval(`(() => {
       const b = ${q(SAVE)};
       return { pressed: b.getAttribute('aria-pressed'), busy: b.getAttribute('aria-busy'), focus: document.activeElement === b,
@@ -209,6 +213,11 @@ export async function readerSave(page, { args, check, openPage, reader, other })
         link: link && [link.textContent.trim(), link.getAttribute('href'), Math.round(link.getBoundingClientRect().height)],
         live: ${feedback}.getAttribute('aria-live'), focus: document.activeElement === b };
     })()`);
+    const ackAnchors = await measureLayout(page, readerActionAnchors);
+    const actionDrift = [layoutDrift(idleAnchors, pendingAnchors), layoutDrift(idleAnchors, ackAnchors)];
+    const shifts = await layoutShifts(page);
+    check(actionDrift.every(d => d <= 1),
+      `#860 AC-03: idle → pending → ACK keeps Thấm, Lưu, the group and Nhận xét within 1 CSS px (${JSON.stringify({ actionDrift, idleAnchors, pendingAnchors, ackAnchors, shifts })})`);
     check(sent.seen.length === 1 && sent.seen[0].method === 'PUT' && sent.seen[0].generation === server.body.generation &&
       /^[0-9a-f-]{36}$/.test(sent.seen[0].principal ?? ''),
       `#388 one PUT with the confirmed generation and the acting principal, even after a second Enter while pending (${JSON.stringify(sent.seen)})`);
@@ -250,11 +259,15 @@ export async function readerSave(page, { args, check, openPage, reader, other })
 
     // Lost ACK: a real committed PUT whose answer never reaches the page.
     const lost = await holdAnswer(page, 'PUT', STATE);
+    await observeLayoutShifts(page);
+    const beforeLostSave = await measureLayout(page, readerActionAnchors);
     await page.click(SAVE);
     check(await lost.held() === 200, '#388 the lost-ACK PUT was committed by the server');
+    const pendingLostSave = await measureLayout(page, readerActionAnchors);
     await lost.finish(true, true);
     await page.waitFor(`${says('Chưa xác nhận được lượt lưu.')} && ${pressed('false')} && ${q(SAVE)}.getAttribute('aria-disabled') === 'true'`,
       'lost ACK keeps the known state and blocks presses');
+    const uncertainSave = await measureLayout(page, readerActionAnchors);
     const reconcile = `[...${feedback}.querySelectorAll('button')].find(b => b.textContent.trim() === 'Kiểm tra lại')`;
     const beforeRecover = sent.seen.length;
     await page.click(SAVE); // ignored while uncertain
@@ -263,6 +276,12 @@ export async function readerSave(page, { args, check, openPage, reader, other })
     await page.waitFor(`${pressed('true')} && ${says('Đã lưu vào hồ sơ của bạn.')} && ${active('save-work')}`,
       '“Kiểm tra lại” reads the committed state and returns focus to Lưu');
     check(sent.seen.length === beforeRecover, '#388 reconcile is a read, not a second PUT');
+    const recoveredSave = await measureLayout(page, readerActionAnchors);
+    check(layoutDrift(beforeLostSave, pendingLostSave) <= 1 &&
+      layoutDrift(beforeLostSave, uncertainSave, ['save', 'endorse']) <= 1 &&
+      layoutDrift(beforeLostSave, recoveredSave) <= 1,
+      '#860 lost Lưu ACK: controls stay put while recovery reflows, then normal geometry returns ' +
+      JSON.stringify({ beforeLostSave, pendingLostSave, uncertainSave, recoveredSave, shifts: await layoutShifts(page) }));
 
     // Two tabs of one account: a stale tab cannot undo a newer state. A fresh mount keeps
     // tab 1 inside its 15 s wake window, so only the press can learn the newer state.
@@ -277,9 +296,13 @@ export async function readerSave(page, { args, check, openPage, reader, other })
       await second.waitFor(`${pressed('true')} && ${says('Đã lưu vào hồ sơ của bạn.')}`, 'tab 2 saves again');
       const newest = (await readState(second)).body;
       const staleFrom = sent.seen.length;
+      const beforeStaleSave = await measureLayout(page, readerActionAnchors);
       // Tab 1 still shows the older Saved; it never got the focus that would refresh it.
       await page.eval(`${q(SAVE)}.click()`);
       await page.waitFor(`${settled} && ${pressed('true')} && ${says('Chưa bỏ lưu được. Bạn có thể thử lại.')}`, 'stale tab refused, shows the newer state');
+      const failedSave = await measureLayout(page, readerActionAnchors);
+      check(layoutDrift(beforeStaleSave, failedSave) <= 1,
+        '#860 failed Lưu remains in the reserved feedback line ' + JSON.stringify({ beforeStaleSave, failedSave }));
       const stale = sent.seen[staleFrom];
       const after = (await readState(page)).body;
       check(stale?.method === 'DELETE' && stale.generation < newest.generation && after.saved === true && after.generation === newest.generation,

@@ -15,7 +15,7 @@ export function captureRequest(page, method, path) {
 }
 
 /** Hold the first matching real answer before delivery. Can release it or lose the ACK. */
-export async function holdAnswer(page, method, path) {
+export async function holdAnswer(page, method, path, matchesUrl = () => true) {
   let held;
   let networkDone;
   const listener = (event) => {
@@ -26,7 +26,8 @@ export async function holdAnswer(page, method, path) {
     }
     if (event.method !== 'Fetch.requestPaused') return;
     const { request, requestId, networkId, responseStatusCode } = event.params;
-    if (!held && request.method === method && new URL(request.url).pathname === path) {
+    const url = new URL(request.url);
+    if (!held && request.method === method && url.pathname === path && matchesUrl(url)) {
       held = { requestId, networkId, status: responseStatusCode };
     } else {
       page.send('Fetch.continueRequest', { requestId }).catch(() => {});

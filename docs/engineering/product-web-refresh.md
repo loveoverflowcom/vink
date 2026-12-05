@@ -28,6 +28,14 @@ cuối là vị trí regression tương ứng trong [Web E2E](../../apps/vink-we
 | Menu điều hướng, giao diện, fallback 404 ([shell.rs](../../apps/vink-web/src/shell.rs), [lib.rs](../../apps/vink-web/src/lib.rs)) | Menu chọn đích/giao diện, đóng overlay và link quay về là điều hướng hoặc thiết lập người dùng. Audit cả nhãn icon và action slot. | `appearance`, `reader` |
 | `/kiem-duyet*`, `/ban-viet/:id/kiem-duyet` và phần review tác giả | Chi tiết tác giả đọc khi mở và sau lệnh, retry GET khi lỗi. Các route nhân sự đã gỡ. | [Owner](../domains/moderation/implementation.md#7-web-kiểm-duyệt) |
 
+Mọi surface trên cũng theo [hình học ổn định UIS-03](../../packages/ui-system/shared/states.md#hình-học-ổn-định-khi-tải-làm-mới-và-ghi)
+(#860): retry, refresh giữ nội dung và hành động cục bộ không làm vùng xung quanh dịch chuyển.
+Reader dành chỗ cho cặp Thấm · Lưu và liên kết người đã Thấm trong khi trình duyệt đọc summary.
+Thử lại Nhận xét giữ thẻ lỗi và nút pending đến khi có kết quả. Các scenario `discussion`,
+`endorsement` và `standalone` đo mốc trước, trong và sau các chuyển tiếp này. Khám phá gắn hàng bộ lọc
+đã áp dụng cùng dữ liệu hiện tại bên trong vùng kết quả. Scenario `discovery` giữ một lần đọc
+có bộ lọc và đo vị trí vùng khi nhãn thẻ được phân giải.
+
 ## Native mobile về sau
 
 Pull-to-refresh và Refresh Indicator thuộc host native. Cử chỉ và thao tác tương đương có thể

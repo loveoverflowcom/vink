@@ -1334,17 +1334,7 @@ fn WorkResults(
             }),
         );
     }
-    let chip_context = context.clone();
     view! {
-        <Suspense fallback=|| ()>
-            {move || {
-                let context = chip_context.clone();
-                Suspend::new(async move {
-                    let (_, result) = works.await;
-                    view! { <AppliedFilters context list=result.ok() /> }
-                })
-            }}
-        </Suspense>
         <section node_ref=stream id="community-stream"
             aria-label=if combined { "Kết quả tìm kiếm" } else { "Tác phẩm khám phá" } tabindex="-1">
             <Suspense fallback=move || view! {
@@ -1356,7 +1346,10 @@ fn WorkResults(
                     let context = context.clone();
                     Suspend::new(async move {
                         let (_, result) = works.await;
-                        match result {
+                        // Commit the filter row with its results inside the enduring stream.
+                        // Resolved labels then cannot insert a new row above the focus anchor.
+                        let filters = view! { <AppliedFilters context=context.clone() list=result.as_ref().ok().cloned() /> };
+                        let body = match result {
                             Ok(list) => {
                                 let live = public_reads::follow_works(context.query.clone(), list);
                                 view! { <PublicResults context live combined_author_read /> }.into_any()
@@ -1365,7 +1358,8 @@ fn WorkResults(
                                 {combined.then(work_group_heading)}
                                 <DiscoveryFailure context error on_retry=Callback::new(move |()| works.refetch()) />
                             }.into_any(),
-                        }
+                        };
+                        view! { {filters}{body} }
                     })
                 }}
             </Suspense>

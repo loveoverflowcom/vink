@@ -183,7 +183,7 @@ Delta [#328](https://github.com/loveoverflowcom/vink/issues/328) ngày 26/11/202
   - **`.vk-discussion-remove` (`OwnRemoveAction`)**: khi mở xác nhận, chuyển thành khung cảnh báo viền `2px solid var(--vk-error)` tại chỗ với `"Gỡ nhận xét này? Sau khi gỡ, bạn không thể khôi phục."`, `"Giữ lại"` (nhận focus) và `"Gỡ"` (`ButtonVariant::Danger`), không thêm modal hay toast hoàn tác.
   - **Đọc / Skeleton / Lỗi / Phân trang**:
     - Skeleton tĩnh (`use_loading_gate`: trễ `300 ms`, hiện tối thiểu `500 ms`; không dùng pulse/shimmer, không mang class `.vk-discussion-comment`) + `role="status"` cho screen reader.
-    - Lỗi đọc lần đầu hiện “Không tải được nhận xét.” và “Thử lại” sau hydration. Rỗng hiện “Chưa có nhận xét công khai”. Khi nhận xét không còn được cấp, trang hiện trạng thái không khả dụng.
+    - Lỗi đọc lần đầu hiện “Không tải được nhận xét.” và “Thử lại” sau hydration. Từ [#860](https://github.com/loveoverflowcom/vink/issues/860) ngày 05/12/2026, nút giữ cùng DOM node và hiện tiến trình trong khi đọc lại. Lỗi tạm thời lặp lại giữ thẻ tại chỗ. Khi kết quả thay thẻ, chuyển focus tới tiêu đề Nhận xét nếu focus vẫn ở nút, giữ vị trí cuộn. Rỗng hiện “Chưa có nhận xét công khai”. Khi nhận xét không còn được cấp, trang hiện trạng thái không khả dụng.
     - Ô soạn giữ giới hạn nhập, Unicode, Enter xuống dòng và nháp khi trạng thái gửi thay đổi.
     - Lỗi tải thêm nằm ngay trên nút `"Xem thêm nhận xét"`, giữ nguyên các nhận xét đã tải và cursor cũ; lỗi nhánh nằm trong `.vk-discussion-reply-group` kèm `"Thử lại"`.
   - **`#root-list` (`.vk-discussion-root` + `.vk-discussion-thread`)**:

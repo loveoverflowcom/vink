@@ -78,5 +78,7 @@ nền hoặc vùng không hoạt động → không vòng lặp nào chạy. Kh�
 - Màn chiếu nguồn thật (`LoadError`, `ApiError`, `CreateState`, `EditorSession`) vào trạng thái;
   thư viện không fetch, không retry, không điều hướng, không xóa chữ.
 - Mọi hành động phục hồi do màn cấp; khi chưa có auth không cấp "Đăng nhập lại".
+- Hình học ổn định (#860): pending, ACK, lỗi, retry và refresh giữ nội dung không làm mốc xung quanh
+  lệch quá 1 CSS px; xem [tiêu chí và ngoại lệ authority](../../packages/ui-system/shared/states.md#hình-học-ổn-định-khi-tải-làm-mới-và-ghi).
 - Xem cả hai preview ở `#state.<họ>/<kịch bản>` (hẹp/rộng, Sáng/Tối, chữ 200%, giảm chuyển động) và
   sân thử `#state.playground/<recipe>`.

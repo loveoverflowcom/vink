@@ -389,29 +389,29 @@ pub(crate) fn WorkEndorsement(
         }
     });
     view! {
-        <div id="work-endorsement" tabindex="-1" class="vk-reader-endorsement flex min-w-0">
-            <ActionPair id="sv-pair" label="Thấm và lưu tác phẩm">
-                <EndorsementAction
-                    id="endorse-work"
-                    kind=EndorsementKind::Work
-                    facts
-                    on_set=move |desired: bool| endorsements.press(set_target.clone(), desired)
-                    on_recover=move |_: RecoveryIntent| endorsements.recover(recover_target.clone())
-                    auth_available
-                    auth_pending
-                    signed_out_reason=session_refusal(session)
-                    on_auth=auth.map(|host| Callback::new(move |()| {
-                        #[cfg(feature = "browser")]
-                        endorsements.open_auth(host, session, "endorse-work".into(), super::discussion::ReaderAuthPurpose::WorkEndorsement);
-                        #[cfg(not(feature = "browser"))]
-                        let _ = (host, session);
-                    }))
-                />
-                <super::saved_work::ReaderSave work_id=save_work />
-            </ActionPair>
-            <Show when=move || previous_revision.get()>
-                <p class="vk-notif-note">"Lượt Thấm trong thông báo thuộc một bản trước. Bạn đang xem bản công khai hiện tại."</p>
-            </Show>
+        <ActionPair id="sv-pair" label="Thấm và lưu tác phẩm">
+            <EndorsementAction
+                id="endorse-work"
+                kind=EndorsementKind::Work
+                facts
+                on_set=move |desired: bool| endorsements.press(set_target.clone(), desired)
+                on_recover=move |_: RecoveryIntent| endorsements.recover(recover_target.clone())
+                auth_available
+                auth_pending
+                signed_out_reason=session_refusal(session)
+                on_auth=auth.map(|host| Callback::new(move |()| {
+                    #[cfg(feature = "browser")]
+                    endorsements.open_auth(host, session, "endorse-work".into(), super::discussion::ReaderAuthPurpose::WorkEndorsement);
+                    #[cfg(not(feature = "browser"))]
+                    let _ = (host, session);
+                }))
+            />
+            <super::saved_work::ReaderSave work_id=save_work />
+        </ActionPair>
+        <Show when=move || previous_revision.get()>
+            <p class="vk-notif-note">"Lượt Thấm trong thông báo thuộc một bản trước. Bạn đang xem bản công khai hiện tại."</p>
+        </Show>
+        <div class="vk-reader-endorsers">
             <crate::notifications::EndorsersTrigger work=work_id revision=revision_id title
                 total=Signal::derive(move || match facts.get().count {
                     vink_ui::CountFact::Known(count) => count,

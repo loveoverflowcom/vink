@@ -2073,6 +2073,21 @@ async function literarySpecimens(page) {
     })()`), 'screen.editor/long preserves two stanzas in the controlled specimen');
     await page.eval("document.getElementById('specimen-scope').scrollIntoView()");
     await page.capture('screen.editor--long--dark--390x844', { fullPage: false });
+    await page.eval('document.getElementById("specimen-scope").scrollIntoView()');
+    for (const scale of ['100%', '200%']) {
+      await page.choose('scale', scale);
+      await page.open('composition.save-pair', 'summary-loading');
+      const placeholder = await page.eval('document.querySelector("#specimen-scope [data-placeholder]").getBoundingClientRect().toJSON()');
+      check(await page.eval('!!document.querySelector("#specimen-scope [aria-hidden=true] [data-placeholder]") && !document.querySelector("#specimen-scope :is(button, a, [tabindex])")'),
+        'the summary placeholder exposes no interaction at ' + scale);
+      await page.eval('document.getElementById("specimen-scope").scrollIntoView()');
+      await page.capture('composition.save-pair--summary-loading--dark--390--text' + parseInt(scale), { fullPage: false });
+      await page.open('composition.save-pair');
+      const pair = await page.eval('document.getElementById("sample-pair").getBoundingClientRect().toJSON()');
+      check(Math.abs(pair.width - placeholder.width) <= 1 && Math.abs(pair.height - placeholder.height) <= 1,
+        'the Reader placeholder and controls agree at ' + scale + ' (' + JSON.stringify({ placeholder, pair }) + ')');
+    }
+    await page.choose('scale', '100%');
     check(appRequests.length === 0, 'literary Preview specimens call no Product API');
   } finally {
     page.cdp.listeners = page.cdp.listeners.filter(item => item !== listener);

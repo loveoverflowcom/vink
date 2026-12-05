@@ -59,6 +59,36 @@ Ngoại lệ ✗ (`Unlawful`):
 Refresh giữ nội dung, focus và vị trí cuộn: `Content` vẫn mount, chỉ thêm progress và
 `aria-busy`; lỗi refresh là notice, không xóa trang. Huỷ không thành lỗi đỏ.
 
+## Hình học ổn định khi tải, làm mới và ghi
+
+Delta 05/12/2026 ([#860](https://github.com/loveoverflowcom/vink/issues/860)), áp dụng cho mọi màn
+Product Web. Bảng trên nói vùng hiện gì; mục này nói vùng đó **không được xê dịch** ra sao.
+
+- **Bốn loại thay đổi.** Nội dung đến lần đầu, làm mới giữ nội dung, hành động cục bộ
+  (pending → ACK/lỗi/uncertain) và thay đổi có chủ ý (thêm/bớt mục thật, authority đổi). Chỉ loại
+  cuối được phép đẩy phần còn lại của trang.
+- **Tiêu chí đo.** Ở cùng viewport, theme và cỡ chữ, các mốc ổn định (nút đang bấm, nhóm chứa nó,
+  heading và ô soạn của vùng kế tiếp) lệch không quá 1 CSS px qua: pending → kết quả của một hành
+  động, refresh giữ nội dung, retry sau lỗi đọc, placeholder → nội dung đầu tiên khi owner đã biết
+  hình học. Đo bằng `getBoundingClientRect` trước/trong/sau và kiểm DOM identity ở shell hoặc control
+  đã mount. Placeholder nhường chỗ cho control thật trong cùng shell. Ghi các entry
+  `layout-shift` (kể cả `hadRecentInput`) khi trình duyệt hỗ trợ. CLS ≤ 0,1 chỉ là ngân sách tổng,
+  không thay cho đo theo mốc.
+- **Cách giữ.** Shell của vùng mount ổn định; chỉ báo nằm trong slot đã dành (slot `status` của nút,
+  slot dấu/MicroArc của ToggleAction, dòng phản hồi dùng chung dưới nhóm hành động). Khi owner đã biết
+  hình học nhưng chưa mount được control thật, dùng placeholder cùng hình học, ẩn với trợ năng,
+  không tên, không focus (vd. `ActionPairPlaceholder`). Retry sau lỗi đọc giữ cùng thẻ lỗi và nút
+  pending. Khi kết quả thay thẻ, chỉ chuyển focus nếu nút vẫn đang giữ focus.
+- **Không làm.** Không đặt chiều cao cố định cho nội dung, không trì hoãn nhân tạo, không giấu lỗi,
+  không thay cả trang bằng spinner cho hành động cục bộ, không tạo framework tải/cache mới.
+- **Ngoại lệ.** Authority thắng hình học: nội dung bị ẩn, rút, xóa, mất quyền hoặc revision đổi theo
+  READ-02 được bỏ ngay dù trang dịch chuyển. Dòng phản hồi thứ hai, nút đối soát và chữ lớn
+  được reflow tự nhiên, không cắt chữ.
+- **Owner hiện hành.** Cặp Thấm · Lưu và placeholder: `packages/ui-system/patterns/leptos`
+  (`ActionPair`, `ActionPairPlaceholder`, `patterns.css`). Chân Reader: `apps/vink-web/src/pages/mod.rs`.
+  Retry Nhận xét: `apps/vink-web/src/pages/discussion.rs`. Các vùng còn lại giữ owner trong
+  [Làm mới và phục hồi trên Product Web](../../../docs/engineering/product-web-refresh.md).
+
 ## Vấn đề (Problem) và hành động phục hồi
 
 `Problem { kind, title, message, code, actions }` là **phép chiếu an toàn**: tiêu đề/thông điệp đã

@@ -287,6 +287,8 @@ pub const BROWSER_MODULES: &[(&str, &[Scenario], &[&str])] = {
         ("apps/vink-web/e2e/comment-rich-smoke.mjs", &[S::Auth], &[]),
         ("apps/vink-web/e2e/comment-budget.mjs", &[S::Auth], &[]),
         ("apps/vink-web/e2e/reader-auth-smoke.mjs", &[S::Auth], &[]),
+        // The discussion retry measures layout directly in the dispatcher. Other calls map via imports.
+        ("apps/vink-web/e2e/reader-layout.mjs", &[S::Discussion], &[]),
         ("apps/vink-web/e2e/reader-containment.mjs", &[], &["reader-containment"]),
         ("apps/vink-web/e2e/reader-intent-cost.mjs", &[], &["reader-intent-cost"]),
         ("apps/vink-web/e2e/reputation-smoke.mjs", &[S::Reputation], &[]),
