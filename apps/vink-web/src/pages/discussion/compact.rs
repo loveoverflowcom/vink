@@ -483,9 +483,9 @@ pub(super) fn CompactField(
     };
     view! {
         <div class="vk-compact-field" node_ref=wrapper
-            data-pointer-focus=move || pointer_focus.get().then_some("true")
-            data-editor-engaged=move || editor_engaged.get().then_some("true")
-            on:pointerdown=move |_| pointer_focus.set(true)
+            data-pointer-focus=move || pointer_focus.try_get().unwrap_or(false).then_some("true")
+            data-editor-engaged=move || editor_engaged.try_get().unwrap_or(false).then_some("true")
+            on:pointerdown=move |_| { pointer_focus.try_set(true); }
             on:focusin=move |event| {
                 #[cfg(feature = "browser")]
                 {
@@ -493,12 +493,12 @@ pub(super) fn CompactField(
                     if event.target().and_then(|target| target.dyn_into::<web_sys::Element>().ok())
                         .is_some_and(|element| element.matches("textarea, .cm-content").unwrap_or(false))
                     {
-                        editor_engaged.set(true);
+                        editor_engaged.try_set(true);
                     }
                 }
                 #[cfg(not(feature = "browser"))] let _ = event;
             }
-            on:pointercancel=move |_| pointer_focus.set(false)
+            on:pointercancel=move |_| { pointer_focus.try_set(false); }
             on:mouseup=move |event| {
                 #[cfg(feature = "browser")]
                 {
@@ -525,7 +525,7 @@ pub(super) fn CompactField(
             on:compositionend=move |_| { if format_open.get_untracked() { request_animation_frame(refresh); } }
             on:keydown=move |event| {
                 if event.key() == "Tab" {
-                    pointer_focus.set(false);
+                    pointer_focus.try_set(false);
                 }
                 if event.key() == "Escape"
                     && !event.default_prevented()
@@ -547,11 +547,11 @@ pub(super) fn CompactField(
                     let inside = event.related_target().and_then(|target| target.dyn_into::<web_sys::Node>().ok())
                         .is_some_and(|node| wrapper.get_untracked().is_some_and(|root| root.contains(Some(&node))));
                     if !inside {
-                        pointer_focus.set(false);
-                        editor_engaged.set(false);
-                        format_epoch.update(|epoch| *epoch += 1);
-                        loading.set(false);
-                        format_open.set(false);
+                        pointer_focus.try_set(false);
+                        editor_engaged.try_set(false);
+                        format_epoch.try_update(|epoch| *epoch += 1);
+                        loading.try_set(false);
+                        format_open.try_set(false);
                     }
                 }
                 #[cfg(not(feature = "browser"))]
