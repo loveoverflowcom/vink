@@ -572,6 +572,14 @@ a {
 .vk-discussion-inline-error p { margin: 2px 0 0; overflow-wrap: anywhere; }
 
 .vk-discussion-load-error > p { flex: 1 1 10rem; min-inline-size: 0; margin: 0; }
+/* The button already shows progress in place. Keep its description available to AT. */
+.vk-discussion-load-error .vk-ui-button[aria-busy="true"] + .vk-ui-action__note {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
 
 /* #808 A: the unsent draft, its copy action and the copy outcome form one recovery card. */
 .vk-discussion-draft-recovery__title {

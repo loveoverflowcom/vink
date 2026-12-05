@@ -9,6 +9,7 @@
 // Input.dispatchKeyEvent, which is programmatic input, not a real OS IME or keyboard layout. One
 // headless Chrome is used at desktop/tablet/mobile CSS viewport sizes. Save responses are held or failed with the Fetch domain.
 
+import { layoutDrift, layoutShifts, measureLayout, observeLayoutShifts } from './reader-layout.mjs';
 import { wakeDesk } from './desk-lifecycle.mjs';
 import { defaultDocument, paragraphs } from './document.mjs';
 import { execFileSync, spawn } from 'node:child_process';
@@ -6625,10 +6626,60 @@ async function discussionReadingAndWrites(page) {
     const failedInitialReads = readCursors.length;
     check(failedInitialReads === 1, 'one failed initial GET exposes the retry button');
     await page.capture('discussion-contract-fixture-initial-error', { scenario: 'D2T-03-load-retry', target: retrySelector, boundary: 'intercepted-provider-contract-fixture-no-persistence' });
+    const retryAnchors = {
+      section: '#feedback-region',
+      heading: '#feedback-heading',
+      card: '.vk-discussion-load-error',
+      button: retrySelector,
+    };
+    const retry = async key => {
+      heldInitialPublic = null;
+      holdInitialRead = true;
+      await page.key(key);
+      await page.waitFor('document.querySelector("#discussion-load-retry")?.getAttribute("aria-busy") === "true"',
+        'the retry button shows progress while its GET is held');
+      const deadline = Date.now() + 5000;
+      while (!heldInitialPublic && Date.now() < deadline) await sleep(20);
+      if (!heldInitialPublic) throw new Error('retry did not send a public GET');
+    };
+    const answerRetry = (responseCode, body) => page.send('Fetch.fulfillRequest', {
+      requestId: heldInitialPublic,
+      responseCode,
+      responseHeaders: [{ name: 'Content-Type', value: 'application/json' }, { name: 'Cache-Control', value: 'no-store' }],
+      body: Buffer.from(JSON.stringify(body)).toString('base64'),
+    });
+    await page.eval('window.vinkDiscussionRetry = document.querySelector("#discussion-load-retry"); window.vinkDiscussionRetry.focus({preventScroll:true})');
+    await observeLayoutShifts(page);
+    const idleRetry = await measureLayout(page, retryAnchors);
+    await retry('Space');
+    await page.key('Space');
+    check(readCursors.length === failedInitialReads + 1, '#860 one GET while the retry is pending');
+    const pendingRetry = await measureLayout(page, retryAnchors);
+    check(await page.eval('document.activeElement === window.vinkDiscussionRetry && !document.querySelector(".vk-discussion-skeleton-list")') &&
+      pendingRetry.scroll[1] === idleRetry.scroll[1] && layoutDrift(idleRetry, pendingRetry) <= 1,
+      '#860 503 → held retry: same focused button and card geometry, no skeleton or scroll ' + JSON.stringify({ idleRetry, pendingRetry }));
+    await page.capture('discussion-860-retry-pending', { target: retrySelector, boundary: 'intercepted-provider-contract-fixture-no-persistence' });
+    await page.key('Tab');
+    check(await page.eval('window.vinkDiscussionNextFocus = document.activeElement; document.activeElement !== window.vinkDiscussionRetry'),
+      '#860 the reader can move focus while the retry is held');
+    const movedScroll = await page.eval('scrollY');
+    await answerRetry(503, { error: { code: 'unavailable', message: 'fixture outage' } });
+    await page.waitFor('document.querySelector("#discussion-load-retry")?.dataset.state === "enabled"', 'repeated failure enables the same retry');
+    const failedRetry = await measureLayout(page, retryAnchors);
+    check(await page.eval('document.querySelector("#discussion-load-retry") === window.vinkDiscussionRetry && document.activeElement === window.vinkDiscussionNextFocus') &&
+      failedRetry.scroll[1] === movedScroll && layoutDrift(idleRetry, failedRetry) <= 1,
+      '#860 503 → 503: same error, geometry, and independently moved focus ' + JSON.stringify({ failedRetry, shifts: await layoutShifts(page) }));
+
+    await page.eval('window.vinkDiscussionRetry.focus()');
+    const successScroll = await page.eval('scrollY');
+    await retry('Enter');
+    check(readCursors.length === failedInitialReads + 2, '#860 the next intentional retry sends one GET');
+    await answerRetry(200, currentFixture);
     failRead = false;
-    await page.click(retrySelector);
-    await page.waitFor(`document.querySelector('#reply-to-${replyId}') && document.querySelector('#comments-mode')?.getAttribute('aria-busy') === 'false'`, 'initial retry completes with contract fixture projection');
-    check(readCursors.length > failedInitialReads && !await page.eval(`!!document.querySelector('#discussion-load-retry')`), 'initial retry issues a new GET and replaces the error with loaded comments');
+    await page.waitFor('document.querySelector("#reply-to-' + replyId + '") && document.querySelector("#comments-mode")?.getAttribute("aria-busy") === "false"', 'initial retry completes with contract fixture projection');
+    check(!await page.eval('!!document.querySelector("#discussion-load-retry")'), 'successful retry replaces the error with the loaded comments');
+    check(await page.eval('document.activeElement.id === "feedback-heading" && scrollY === ' + successScroll),
+      '#860 503 → 200: focus moves to the existing heading without scrolling');
     // These projected IDs are absent from the real endorsement store. Its independent read
     // settles to a blocked reaction with an accessible description and no visible warning.
     const reasonId = `endorse-comment-${replyId}-blocked`;

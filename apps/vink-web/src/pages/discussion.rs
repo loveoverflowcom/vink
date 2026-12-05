@@ -631,16 +631,12 @@ fn LinkedComment(work_id: String, comment: String) -> impl IntoView {
 
 #[component]
 pub fn Discussion(work_id: String, #[prop(optional)] read_only: bool) -> impl IntoView {
-    let resource = api::discussion_resource(work_id);
+    let resource = api::discussion_resource(work_id.clone());
     let fixture = StoredValue::new(api::local_discussion_fixture_scope());
     // Reading the resource outside the nested Suspense also suspends the entire reader.
     // Keep its future mounted while the discussion-only gate shows its minimum interval.
     let initial_loading = RwSignal::new(true);
     let initial_skeleton = discussion_skeleton_visibility(initial_loading.into());
-    // #860: a retry after a failed first read keeps the error card mounted, with the arc in
-    // its own “Thử lại” button, until the new answer replaces it: no collapse, no skeleton.
-    let retrying = RwSignal::new(false);
-    let retry_focused = StoredValue::new(false);
     view! {
         <section id="feedback-region" class=DISCUSSION_REGION_CLASS aria-labelledby="feedback-heading"
             data-readonly=read_only.then_some("true")>
@@ -660,55 +656,16 @@ pub fn Discussion(work_id: String, #[prop(optional)] read_only: bool) -> impl In
             })}
             <Show when=move || initial_skeleton.get()><DiscussionSkeleton /></Show>
             <div class="vk-discussion-load" hidden=move || initial_skeleton.get()>
-            // The first load shows the gated skeleton above. A retry shows the same error card
-            // with its “Thử lại” pending, so the region neither collapses nor flashes a skeleton.
-            <Suspense fallback=move || if retrying.get_untracked() {
-                if retry_focused.get_value() {
-                    #[cfg(feature = "browser")]
-                    focus_without_scroll("discussion-load-retry");
-                }
-                view! { <DiscussionLoadError busy=true on_retry=|_| {} /> }.into_any()
-            } else {
-                view! { <p role="status" class="vk-ui-visually-hidden">"Đang tải nhận xét…"</p> }.into_any()
+            <Suspense fallback=|| view! {
+                <p role="status" class="vk-ui-visually-hidden">"Đang tải nhận xét…"</p>
             }>
                 {move || {
                     let fixture = fixture.get_value();
+                    let work_id = work_id.clone();
                     Suspend::new(async move {
                         let result = resource.await;
                         initial_loading.try_set(false);
-                        retrying.try_set(false);
-                        // The answer replaces the card that held focus: a repeated failure
-                        // returns it to the new “Thử lại”, any other answer to the heading.
-                        #[cfg(feature = "browser")]
-                        if retry_focused.try_get_value() == Some(true) {
-                            let target = if matches!(result, Err(LoadError::Unavailable)) {
-                                "discussion-load-retry"
-                            } else {
-                                "feedback-heading"
-                            };
-                            focus_without_scroll(target);
-                        }
-                        let _ = retry_focused.try_set_value(false);
-                        match result {
-                            Ok(load) => view! { <DiscussionLoaded page=load.page.into() endorsements=load.endorsements fixture read_only /> }.into_any(),
-                            Err(LoadError::NotFound | LoadError::Invalid(_)) => view! {
-                                <p role="status">"Nhận xét không còn khả dụng."</p>
-                            }.into_any(),
-                            Err(LoadError::Unavailable) => view! {
-                                // This card never reads `retrying`: the refetch unmounts it in
-                                // the same turn, so only the fallback's copy shows the arc.
-                                <DiscussionLoadError busy=false on_retry=move |_| {
-                                    if !initial_loading.get_untracked() && !retrying.get_untracked() {
-                                        #[cfg(feature = "browser")]
-                                        retry_focused.set_value(
-                                            document().active_element().is_some_and(|e| e.id() == "discussion-load-retry"),
-                                        );
-                                        retrying.set(true);
-                                        resource.refetch();
-                                    }
-                                } />
-                            }.into_any(),
-                        }
+                        view! { <DiscussionInitialResult work_id result fixture read_only /> }
                     })
                 }}
             </Suspense>
@@ -739,29 +696,71 @@ fn can_retry_discussion_read(error: &ApiError) -> bool {
     )
 }
 
-/// A failed first read of the region; the same card stands in while its retry reads again.
+// The first result resolves through SSR Suspense. Retrying a failed read must keep its
+// existing error and button owners mounted, so the retry uses the same browser read directly.
 #[component]
-fn DiscussionLoadError(busy: bool, #[prop(into)] on_retry: Callback<()>) -> impl IntoView {
-    view! {
-        <div class="vk-discussion-inline-error vk-discussion-load-error" data-tone="adverse"
-            role="region" aria-label="Lỗi tải nhận xét">
-            <Icon name=IconName::Error size=IconSize::Small />
-            <p role="status">"Không tải được nhận xét."</p>
-            // A same-URL fragment link only scrolls and never re-runs the resource.
-            <DiscussionLoadRetry busy=busy on_retry />
-        </div>
+fn DiscussionInitialResult(
+    work_id: String,
+    result: Result<api::DiscussionLoad, LoadError>,
+    fixture: Option<String>,
+    read_only: bool,
+) -> impl IntoView {
+    let result = RwSignal::new(result);
+    let busy = RwSignal::new(false);
+    #[cfg(feature = "browser")]
+    let owner = Owner::current().map(|owner| owner.downgrade());
+    #[cfg(not(feature = "browser"))]
+    let _ = work_id;
+    let on_retry = Callback::new(move |()| {
+        #[cfg(feature = "browser")]
+        if !busy.get_untracked()
+            && let Some(owner) = owner.as_ref().and_then(|owner| owner.upgrade())
+        {
+            busy.set(true);
+            let work_id = work_id.clone();
+            owner.with(|| {
+                leptos::task::spawn_local_scoped_with_cancellation(async move {
+                    let next = api::browser_discussion_load(&work_id).await;
+                    if matches!(next, Err(LoadError::Unavailable)) {
+                        // The same error and button remain, including any focus the user left there.
+                        busy.try_set(false);
+                    } else {
+                        // The heading already exists. Move focus before removing the retry button
+                        // only if it still owns focus at the time the response arrives.
+                        focus_discussion_heading_after_retry();
+                        result.try_set(next);
+                    }
+                })
+            });
+        }
+    });
+    move || {
+        match result.get() {
+        Ok(load) => view! {
+            <DiscussionLoaded page=load.page.into() endorsements=load.endorsements fixture=fixture.clone() read_only />
+        }.into_any(),
+        Err(LoadError::NotFound | LoadError::Invalid(_)) => view! {
+            <p role="status">"Nhận xét không còn khả dụng."</p>
+        }.into_any(),
+        Err(LoadError::Unavailable) => view! {
+            <div class="vk-discussion-inline-error vk-discussion-load-error" data-tone="adverse"
+                role="region" aria-label="Lỗi tải nhận xét">
+                <Icon name=IconName::Error size=IconSize::Small />
+                <p role="status">"Không tải được nhận xét."</p>
+                <DiscussionLoadRetry busy=Signal::from(busy) on_retry />
+            </div>
+        }.into_any(),
+    }
     }
 }
 
 #[component]
 fn DiscussionLoadRetry(
     #[prop(into)] on_retry: Callback<()>,
-    /// The read this retry started is in flight: the button holds its label and shows the arc.
-    #[prop(optional)]
-    busy: bool,
+    #[prop(optional, into)] busy: Signal<bool>,
 ) -> impl IntoView {
     let ready = client_action_ready();
-    let state = Signal::derive(move || discussion_retry_state(ready.get(), busy));
+    let state = Signal::derive(move || discussion_retry_state(ready.get(), busy.get()));
     view! {
         <Button id="discussion-load-retry" leading=vink_ui::IconName::Refresh variant=ButtonVariant::Tonal state on_press=on_retry>"Thử lại"</Button>
     }
@@ -1802,20 +1801,20 @@ fn focus_discussion_control(id: String) {
     });
 }
 
-/// Moves focus off a control that an answer just replaced, without scrolling the reader (#860).
 #[cfg(feature = "browser")]
-fn focus_without_scroll(id: &'static str) {
+fn focus_discussion_heading_after_retry() {
     use wasm_bindgen::JsCast;
-    request_animation_frame(move || {
-        if let Some(target) = document()
-            .get_element_by_id(id)
-            .and_then(|e| e.dyn_into::<web_sys::HtmlElement>().ok())
-        {
-            let options = web_sys::FocusOptions::new();
-            options.set_prevent_scroll(true);
-            let _ = target.focus_with_options(&options);
-        }
-    });
+    if document()
+        .active_element()
+        .is_some_and(|active| active.id() == "discussion-load-retry")
+        && let Some(heading) = document()
+            .get_element_by_id("feedback-heading")
+            .and_then(|element| element.dyn_into::<web_sys::HtmlElement>().ok())
+    {
+        let options = web_sys::FocusOptions::new();
+        options.set_prevent_scroll(true);
+        let _ = heading.focus_with_options(&options);
+    }
 }
 
 fn next_reply_cursor(state: &ViewState, root: &str) -> Option<String> {
