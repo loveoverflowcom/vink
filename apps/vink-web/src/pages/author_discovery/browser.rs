@@ -7,7 +7,7 @@ use crate::account::Session;
 use crate::api::{self, InvalidRead, LoadError};
 use crate::contract::PublicAuthorPage;
 use crate::contract::follow::{MembershipItem, ViewerRelationship};
-use crate::follow_state::{FollowController, FollowEffect, FollowPhase, FollowScope};
+use crate::follow_state::{FollowController, FollowEffect, FollowNotice, FollowPhase, FollowScope};
 use crate::read_lifecycle::{Intent, PageChain, ReadOwner};
 use crate::session::Standing;
 
@@ -291,6 +291,7 @@ pub(super) fn AuthorFollow(
     view! {
         <Show when=guest_action>
             <div class="vk-author-search__follow">
+                <FollowSizer />
                 <a id=target.with_value(|handle| format!("search-follow-{handle}"))
                     class=ButtonVariant::Tonal.classes()
                     aria-describedby=target.with_value(|handle| format!("search-author-{handle}"))
@@ -455,8 +456,29 @@ fn ActiveAuthorFollow(
             _ => ActionState::Disabled { reason: None },
         })
     });
+    // A transient pending note stays in the accessible description; reconciling keeps it visible.
+    let phase = move || {
+        controller.with(|owner| match owner.phase() {
+            FollowPhase::Pending { .. } => "pending",
+            FollowPhase::Reconciling { .. } => "reconciling",
+            _ => "ready",
+        })
+    };
+    // The row's own invalidation reloads membership and `finish_load` drops the controller
+    // notice; keep the last outcome so a reload neither flashes nor silences it (#851).
+    let notice = RwSignal::new(None::<FollowNotice>);
+    Effect::new(move |_| {
+        controller.with(|owner| match owner.phase() {
+            FollowPhase::Ready {
+                notice: Some(next), ..
+            } => notice.set(Some(next.clone())),
+            FollowPhase::Pending { .. } => notice.set(None),
+            _ => {}
+        });
+    });
     view! {
-        <div class="vk-author-search__follow">
+        <div class="vk-author-search__follow" data-phase=phase>
+            <FollowSizer />
             <Button variant state on_press=press
                 id=target.with_value(|handle| format!("search-follow-{handle}"))
                 described_by=target.with_value(|handle| format!("search-author-{handle}"))>
@@ -466,11 +488,25 @@ fn ActiveAuthorFollow(
                     _ => "Theo dõi",
                 })}
             </Button>
-            {move || controller.with(|owner| match owner.phase() {
-                FollowPhase::Ready { notice: Some(notice), .. } =>
-                    Some(view! { <p role="status">{notice.text}</p> }),
-                _ => None,
-            })}
+            // One persistent live region per row: the button label already shows a confirmed
+            // state, so a success ACK is announced only; errors stay visible beside the action.
+            <p role="status" class="vk-author-search__follow-status"
+                class:vk-ui-visually-hidden=move || notice.with(|n| !n.as_ref().is_some_and(|n| n.is_error))
+                data-error=move || notice.with(|n| n.as_ref().is_some_and(|n| n.is_error)).then_some("true")>
+                {move || notice.with(|n| n.as_ref().map(|n| n.text))}
+            </p>
         </div>
+    }
+}
+
+/// Reserves the inline size of the longest Follow label in the shared action column, so
+/// Theo dõi, Bỏ theo dõi, Đối chiếu, pending and hover never change the button's geometry.
+#[component]
+fn FollowSizer() -> impl IntoView {
+    view! {
+        <span class=format!("vk-author-search__follow-sizer {}", ButtonVariant::Outlined.classes())
+            aria-hidden="true">
+            <span class="vk-ui-button__label">"Bỏ theo dõi"</span>
+        </span>
     }
 }

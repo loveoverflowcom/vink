@@ -830,10 +830,30 @@ export async function authorSearch(page, { args, check, openPage, textContrast }
     return paths.filter(path => path === '/api/v1/me/follows/membership').length === 1
       && !paths.some(path => path.endsWith('/relationship/me'));
   })()`), 'the visible author page uses one membership batch and no per-row reads');
+  const followGeometry = `(() => {
+    const button = ${action};
+    const {x, y, width, height} = button.getBoundingClientRect();
+    const row = button.closest('li').getBoundingClientRect();
+    const status = button.closest('.vk-author-search__follow').querySelector('[role="status"]');
+    return {x, y, width, height, row: row.height, status: status?.getBoundingClientRect().height ?? -1,
+      statuses: [...button.closest('.vk-author-search__follow').querySelectorAll('[role="status"]')]
+        .map(node => node.className + ':' + node.textContent.trim())};
+  })()`;
+  const idleGeometry = await page.eval(followGeometry);
   await page.eval(`${action}.focus()`);
   await enter(page);
   await page.waitFor(`${action}?.textContent.trim() === 'Bỏ theo dõi'`,
     'Follow writes through the Graph owner and reflects committed membership');
+  // The row's own invalidation reloads membership; the ACK must survive that reload (#851).
+  await page.waitFor(`performance.getEntriesByType('resource').filter(entry =>
+    new URL(entry.name).pathname === '/api/v1/me/follows/membership').length >= 2`,
+    '#851 Follow invalidation reloads the membership batch');
+  await new Promise(resolve => setTimeout(resolve, 300));
+  const ackGeometry = await page.eval(followGeometry);
+  check(['x', 'y', 'width', 'height', 'row'].every(key => Math.abs(idleGeometry[key] - ackGeometry[key]) <= 1)
+      && ackGeometry.status <= 1 && await page.eval(`${action}.closest('.vk-author-search__follow')
+        .querySelector('[role="status"]')?.textContent.trim() === 'Đã theo dõi tác giả.'`),
+    `#851 Follow keeps its action geometry and announces the ACK without visible copy (${JSON.stringify({idleGeometry, ackGeometry})})`);
   const relationship = await fetchInPage(page, SEARCH + '/' + currentAuthor + '/relationship/me');
   check(relationship.status === 200 && JSON.parse(relationship.body).following,
     'the first viewer’s confirmed membership is persisted by Graph');

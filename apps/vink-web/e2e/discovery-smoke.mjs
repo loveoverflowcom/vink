@@ -1191,6 +1191,13 @@ async function unifiedSearch(page, { args, check, textContrast }) {
           && document.querySelectorAll('.vk-search-scopes [aria-current=page]').length === 1;
       })()`), `#677 scope labels reflow at ${width}/${theme}/${size}`);
       await textContrast(page, theme, 'Search R1 scopes', [allLink, workLink, authorLink]);
+      const inset = await page.eval(`(() => {
+        const dock = document.querySelector('#discovery-search-dock');
+        const shell = dock.querySelector('.vk-ui-search__shell').getBoundingClientRect();
+        return {inset: shell.top - dock.getBoundingClientRect().top, shellTop: shell.top + scrollY};
+      })()`);
+      check(inset.inset >= 12 && inset.inset <= 17 && inset.shellTop >= 12,
+        `#851 Search Dock keeps a 12–16px top inset at ${width}/${theme}/${size} ${JSON.stringify(inset)}`);
       if (width === 1440) {
         const geometry = await page.eval(`(() => {
           const dock = document.querySelector('#discovery-search-dock').getBoundingClientRect();

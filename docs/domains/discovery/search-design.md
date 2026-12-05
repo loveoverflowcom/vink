@@ -76,6 +76,16 @@ cũ, status báo đó là bản đã tải. Ba chip giữ q khi chuyển phạm 
 là thao tác xóa q và cursor, giữ tag. Native href hoạt động trước hydrate. Hành động “Bỏ lọc thẻ”
 xử lý điều kiện lọc riêng. Trang kế rỗng, thẻ không khả dụng, corpus rỗng và lỗi tải có trạng thái riêng.
 
+### Delta #851
+
+[#851](https://github.com/loveoverflowcom/vink/issues/851): dock thay header duyệt (#717) nên nhận
+khoảng đệm trên 16 CSS px như header (`min(--vk-space-4, 16px)`, không phình theo cỡ chữ),
+khi mở qua nút tìm hoặc URL trực tiếp.
+Hành động Theo dõi ở hàng tác giả (Search Tất cả, Tác giả, gợi ý) giữ một cột ổn định: độ rộng
+bằng nhãn dài nhất “Bỏ theo dõi” ở mọi trạng thái idle/pending/ACK/đối chiếu, chỉ chuyển màu theo
+token. Ghi chú pending ngắn chỉ nằm trong mô tả trợ năng; ACK thành công chỉ được announce qua
+một live region bền của hàng. Lỗi và trạng thái đối chiếu vẫn hiện cạnh nút để thử lại.
+
 Điều kiện hiện mode và URL trực tiếp Đang theo dõi (#704) thuộc [LayoutSpec Khám phá](../../design-system/application-layout.md#4-khám-phá).
 
 ## Owners và consumer tiếp theo

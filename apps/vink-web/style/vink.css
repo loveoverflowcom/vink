@@ -1820,7 +1820,9 @@ html:has(.vk-discovery:not(.vk-discovery--tag), .vk-desk--index, .vk-me) { scrol
 .vk-discovery-tools { display: inline-flex; }
 .vk-search-launcher,
 .vk-search-close { display: none; }
-#discovery-search-dock { margin-block-end: var(--vk-space-4); }
+/* #851: the dock replaces the browse header (#717), so it inherits its 16px top inset;
+ * min() keeps it compact at enlarged root text instead of doubling with rem. */
+#discovery-search-dock { padding-block-start: min(var(--vk-space-4), 16px); margin-block-end: var(--vk-space-4); }
 #discovery-search-dock .vk-public-search { inline-size: 100%; }
 .vk-discovery-search-navigation { display: flex; flex-wrap: wrap; align-items: center; gap: var(--vk-space-2); margin-block: var(--vk-space-3); }
 .vk-discovery-search-navigation > .vk-search-scopes { margin: 0; }
@@ -3105,10 +3107,42 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
 .vk-author-search__row a.vk-ui-byline__identity:active {
   background-color: var(--vk-state-pressed);
 }
+/* #851: one stable action column. The sizer and the action share a grid cell, so every label
+ * and state keeps the width of the longest label; a success ACK is announced, not rendered. */
 .vk-author-search__follow {
+  display: inline-grid;
+  position: relative;
+  grid-template-columns: minmax(0, auto);
+  justify-items: stretch;
   min-inline-size: 0;
   margin-inline-start: auto;
   max-inline-size: 100%;
+}
+.vk-author-search__follow > :is(.vk-author-search__follow-sizer, .vk-ui-action, a) {
+  grid-area: 1 / 1;
+}
+.vk-author-search__follow-sizer {
+  visibility: hidden;
+  pointer-events: none;
+}
+.vk-author-search__follow > .vk-ui-action { align-items: stretch; }
+.vk-author-search__follow > .vk-ui-action > .vk-ui-button,
+.vk-author-search__follow > a.vk-ui-button { inline-size: 100%; }
+/* Visible notes wrap inside the column instead of widening it. */
+.vk-author-search__follow :is(.vk-ui-action__note, .vk-author-search__follow-status) { contain: inline-size; }
+.vk-author-search__follow[data-phase="pending"] .vk-ui-action__note {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.vk-author-search__follow-status[data-error] {
+  margin-block-start: var(--vk-space-1);
+  color: var(--vk-error);
+  font-size: var(--vk-type-caption-size);
+  line-height: var(--vk-type-caption-line-height);
 }
 .vk-author-search__results .vk-ui-link {
   display: inline-flex;
