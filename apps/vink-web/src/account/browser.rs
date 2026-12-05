@@ -244,6 +244,7 @@ pub(super) fn dispatch(
 
 pub(super) fn verified_email(
     session: Session,
+    scope: String,
     epoch: u64,
     live: impl Fn() -> bool + 'static,
     complete: impl FnOnce(Result<crate::contract::VerifiedEmail, AuthError>) + 'static,
@@ -252,11 +253,12 @@ pub(super) fn verified_email(
         session
             .auth
             .with_untracked(|gate| gate.epoch() == epoch && !gate.needs_check())
+            && session.profile_scope.try_get_untracked().flatten().as_ref() == Some(&scope)
     };
     let Some(principal) = session.principal.get_untracked().filter(|_| owns()) else {
         return;
     };
-    spawn_local(async move {
+    leptos::task::spawn_local_scoped_with_cancellation(async move {
         let outcome = api::verified_email().await.and_then(|status| {
             if status.principal_id == principal {
                 Ok(status)

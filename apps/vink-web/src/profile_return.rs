@@ -4,6 +4,19 @@ mod browser;
 #[cfg(feature = "browser")]
 pub(crate) use browser::*;
 
+/// Account settings are screen changes even when the management mode shares a pathname.
+#[cfg(any(feature = "browser", test))]
+fn settings_heading(href: &str) -> Option<&'static str> {
+    use crate::{account, pages::profile};
+    match href {
+        profile::EDIT_PATH => Some("edit-profile-heading"),
+        profile::PRIVACY_PATH => Some("privacy-heading"),
+        account::ACCOUNT_MANAGEMENT_HREF => Some("account-management-title"),
+        account::ACCOUNT_DELETION_HREF => Some("account-deletion-title"),
+        _ => None,
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 struct Locator {
     id: String,
@@ -32,6 +45,29 @@ impl Locator {
 mod tests {
     use super::*;
     use serde_json::json;
+    #[test]
+    fn account_settings_headings_apply_to_screens_and_not_fragments_or_filters() {
+        use crate::{account, pages::profile};
+        for (href, heading) in [
+            (profile::EDIT_PATH, "edit-profile-heading"),
+            (profile::PRIVACY_PATH, "privacy-heading"),
+            (account::ACCOUNT_MANAGEMENT_HREF, "account-management-title"),
+            (account::ACCOUNT_DELETION_HREF, "account-deletion-title"),
+        ] {
+            assert_eq!(settings_heading(href), Some(heading));
+        }
+        for href in [
+            profile::LEGACY_PRIVACY_HREF,
+            "/toi",
+            "/toi#profile-privacy-link",
+            "/toi?quan-ly=tai-khoan#account-deletion-link",
+            "/?mode=ranking",
+            "/?q=tho",
+        ] {
+            assert_eq!(settings_heading(href), None);
+        }
+    }
+
     #[test]
     fn history_fields_and_scoped_cursor_are_checked_before_use() {
         for (prefix, limit) in [("rel-person-", 1024), ("search-author-", 80)] {

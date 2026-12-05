@@ -115,6 +115,13 @@ guard editor. Link/điều hướng bằng code đóng lớp phủ (`navigate`) 
 không nghe `popstate`. **CMP:** adapter của host gọi `back()` trước khi pop back stack; Android
 predictive back/iOS gesture chưa được kiểm (mục verification riêng, không giả bằng phím JVM).
 
+**Cuộn và focus của cài đặt Tài khoản trên Web (#858).** Router xử lý cuộn đầu tài liệu cho
+liên kết mở màn không có fragment, kể cả chế độ Quản lý tài khoản đổi query trên `/toi`.
+[Profile return](../../../apps/vink-web/src/profile_return/browser.rs) đặt focus vào H1 mà không
+cuộn lặp, khôi phục hàng khi đi theo BackLink và tôn trọng vị trí do lịch sử trình duyệt phục hồi.
+Fragment Quyền riêng tư của Chỉnh hồ sơ có thể chờ nhóm được tải sau hydration.
+Bộ lọc, phân trang và overlay tiếp tục dùng hành vi cuộn của caller. Xem [LayoutSpec A2–A4](../../../docs/domains/accounts/account-profile-design.md#điều-hướng-a2a4-858).
+
 ## Bảo toàn
 
 - Đổi theme/rail/thanh, mở/đóng lớp phủ, resize không lưu, không gọi guard, không remount `#main`.

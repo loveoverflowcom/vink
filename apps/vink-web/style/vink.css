@@ -309,6 +309,20 @@ a {
 .vk-account-setting-action > .vk-ui-button[data-state="disabled"] { color: var(--vk-disabled-content); }
 .vk-account-setting-action > .vk-ui-button[data-state="disabled"] .vk-ui-icon { color: inherit; }
 .vk-account-setting .vk-account-form { margin-block-start: var(--vk-space-2); }
+.vk-account-email-value { min-block-size: 1lh; }
+.vk-account-email-value .vk-pending-read {
+  display: flex;
+  align-items: center;
+  font: var(--vk-type-caption-weight) var(--vk-type-caption-size)/var(--vk-type-caption-line-height) var(--vk-type-caption-font);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .vk-account-settings-enter {
+    animation: vk-account-settings-enter var(--vk-duration-short) var(--vk-ease-emphasized);
+  }
+  @keyframes vk-account-settings-enter {
+    from { opacity: .85; }
+  }
+}
 .vk-account-settings :is(h2, h3) { margin: 0; }
 /* Centre the 32px avatar on the shared icon axis, including in the expanded rail. */
 .vk-nav-account-avatar { display: inline-flex; align-items: center; justify-content: center; }
@@ -1849,8 +1863,8 @@ html:has(.vk-explore__top[data-ranking-stuck="true"]) {
 .vk-discovery-tools { display: inline-flex; }
 .vk-search-launcher,
 .vk-search-close { display: none; }
-/* #851: the dock replaces the browse header (#717), so it inherits its 16px top inset;
- * min() keeps it compact at enlarged root text instead of doubling with rem. */
+/* The dock inherits the browse header inset (#717, #851).
+ * min() keeps the inset compact at enlarged root text. */
 #discovery-search-dock { padding-block-start: min(var(--vk-space-4), 16px); margin-block-end: var(--vk-space-4); }
 #discovery-search-dock .vk-public-search { inline-size: 100%; }
 .vk-discovery-search-navigation { display: flex; flex-wrap: wrap; align-items: center; gap: var(--vk-space-2); margin-block: var(--vk-space-3); }

@@ -1,5 +1,6 @@
 //! Restore only an entry-owned target; new input cancels the pending browser work.
-use super::{Locator, address, locator, profile_return_work};
+use super::{Locator, address, locator, profile_return_work, settings_heading};
+use crate::pages::profile::LEGACY_PRIVACY_HREF;
 use leptos::prelude::*;
 use std::cell::{Cell, RefCell};
 use wasm_bindgen::{JsCast, closure::Closure};
@@ -55,6 +56,13 @@ fn verified_anchor(entry: &Locator) -> Option<Element> {
             && node.get_attribute("href").as_ref() == Some(&entry.href)
     })
 }
+#[derive(Clone, Copy)]
+pub(super) enum FocusScroll {
+    Nearest,
+    Preserve,
+    Anchor,
+}
+
 #[derive(Clone)]
 pub(super) struct FocusRequest {
     pub(super) expected: String,
@@ -62,6 +70,7 @@ pub(super) struct FocusRequest {
     pub(super) entry: Option<Locator>,
     pub(super) fallback: String,
     pub(super) source: Option<Element>,
+    pub(super) scroll: FocusScroll,
 }
 // An owned closure can be dropped even when a frame/timeout is cancelled before firing.
 struct Task {
@@ -83,6 +92,18 @@ pub(super) fn clear_tasks() {
 pub(super) fn cancel() {
     clear_tasks();
     ACCEPT_FOCUS.set(false);
+}
+pub(super) fn cancel_settings_focus() {
+    if REQUEST.with_borrow(|request| {
+        request.as_ref().is_some_and(|r| {
+            r.expected == LEGACY_PRIVACY_HREF
+                || settings_heading(&r.expected).is_some()
+                || r.expected.starts_with("/toi#")
+                || r.expected.starts_with("/toi?quan-ly=")
+        })
+    }) {
+        cancel();
+    }
 }
 pub(super) fn queue_frame(f: impl FnOnce() + 'static) {
     if !ACCEPT_FOCUS.get() {
@@ -125,10 +146,19 @@ fn try_focus(last: bool) {
         return;
     };
     if document().active_element().as_ref() == Some(&node) {
+        clear_tasks();
         return;
     }
     if eligible(&["noi-dung"], r.source.as_ref()) {
-        nearest(&node);
+        clear_tasks();
+        match r.scroll {
+            FocusScroll::Nearest => nearest(&node),
+            // Avoid a second scroll if the router/browser already aligned a loaded anchor.
+            FocusScroll::Anchor if node.get_bounding_client_rect().top().abs() > 1.0 => {
+                node.scroll_into_view()
+            }
+            FocusScroll::Anchor | FocusScroll::Preserve => {}
+        }
         focus(&node);
     } else {
         cancel();
@@ -142,12 +172,18 @@ pub(super) fn schedule() {
 pub(super) fn start(r: FocusRequest) {
     clear_tasks();
     ACCEPT_FOCUS.set(true);
+    let waits_for_anchor = matches!(r.scroll, FocusScroll::Anchor);
     REQUEST.with_borrow_mut(|p| *p = Some(r));
-    let cb = Closure::once(|| try_focus(true));
-    if let Ok(id) = window()
-        .set_timeout_with_callback_and_timeout_and_arguments_0(cb.as_ref().unchecked_ref(), 4_000)
-    {
-        TIMER.set(Some(Task { id, _callback: cb }));
+    // A direct legacy fragment can arrive before the private read, including on a slow
+    // connection or after retry. Wait for its DOM target until the next navigation or input.
+    if !waits_for_anchor {
+        let cb = Closure::once(|| try_focus(true));
+        if let Ok(id) = window().set_timeout_with_callback_and_timeout_and_arguments_0(
+            cb.as_ref().unchecked_ref(),
+            4_000,
+        ) {
+            TIMER.set(Some(Task { id, _callback: cb }));
+        }
     }
     schedule();
 }
@@ -188,10 +224,25 @@ fn fallback(id: &str) -> &'static str {
         "noi-dung"
     }
 }
-pub(super) fn restore() {
+pub(super) fn restore(history: bool) {
     clear_tasks();
     ACCEPT_FOCUS.set(true);
     let Some(e) = locator() else {
+        let current = address();
+        if history {
+            let heading = settings_heading(&current)
+                .or_else(|| (current == LEGACY_PRIVACY_HREF).then_some("quyen-rieng-tu"));
+            if let Some(id) = heading {
+                start(FocusRequest {
+                    id: id.into(),
+                    expected: current,
+                    entry: None,
+                    fallback: String::new(),
+                    source: None,
+                    scroll: FocusScroll::Preserve,
+                });
+            }
+        }
         return;
     };
     if e.cursor("rel-person-", 1024).is_some() {
@@ -210,5 +261,6 @@ pub(super) fn restore() {
         fallback: fallback(&e.id).into(),
         entry: Some(e),
         source: None,
+        scroll: FocusScroll::Nearest,
     });
 }

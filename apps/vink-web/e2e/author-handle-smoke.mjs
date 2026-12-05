@@ -68,8 +68,8 @@ export async function authorHandles(page, { base, openPage, check, holdAnswer, t
   check(await page.eval("!document.querySelector('#view-profile-link') && document.querySelectorAll('#edit-profile-link').length === 1 && !document.querySelector('.vk-account-profile-note')"),
     '#521/#718 before setup: one edit entry, no dead View profile link and no redundant address reminder');
   await page.click('#profile-privacy-link');
-  await page.waitFor("location.pathname + location.hash === '/toi/chinh-ho-so#quyen-rieng-tu' && document.activeElement?.id === 'quyen-rieng-tu'",
-    '#521 the privacy row focuses the existing policy region');
+  await page.waitFor("location.pathname === '/toi/quyen-rieng-tu' && !location.hash && document.activeElement?.id === 'privacy-heading'",
+    '#858 the privacy row focuses its screen heading');
   await page.eval('history.back()');
   await page.waitFor("location.pathname === '/toi' && document.activeElement?.id === 'profile-privacy-link'",
     '#521 Back restores focus to the settings row');

@@ -156,7 +156,7 @@ async function accountR5Layouts(page, check) {
               fits:r.left>=0 && r.right<=innerWidth && r.height>=44};
           })()`);
           check(privacy.glyph === 'verified-user-outline' && privacy.hidden === 'true' &&
-            privacy.label === 'Quyền riêng tư' && privacy.href === EDIT + '#quyen-rieng-tu' && privacy.fits,
+            privacy.label === 'Quyền riêng tư' && privacy.href === '/toi/quyen-rieng-tu' && privacy.fits,
             `Account privacy link and outlined shield at ${width}/${theme}`);
           await page.capture(`r7-account-privacy-${width}-${theme}`, {
             scenario:'Author Profile R7', role:'signed-in owner', textScale:100, requiredTargets:[link],
@@ -402,9 +402,9 @@ export async function authorProfiles(page, other, {base, openPage, check, holdAn
   await accountR5Layouts(page, check);
   await page.eval(`${q('#profile-privacy-link')}.focus()`);
   await page.key('Enter');
-  await page.waitFor("location.hash === '#quyen-rieng-tu' && document.querySelector('#quyen-rieng-tu')",
-    'keyboard opens the same privacy section from Account');
-  await page.click(BACK);
+  await page.waitFor("location.pathname === '/toi/quyen-rieng-tu' && !location.hash && document.activeElement?.id === 'privacy-heading'",
+    'keyboard opens the top-level privacy settings from Account');
+  await page.click('#privacy-back');
   await page.waitFor(q('#profile-privacy-link'), 'Account restores the settings entry');
   await page.eval(`${q('#edit-profile-link')}.focus()`);
   await page.key('Enter');

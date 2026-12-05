@@ -304,6 +304,16 @@ impl Editor {
                 .values()
                 .any(|e| e.raw.is_some() || e.intent.is_some())
     }
+    #[cfg(feature = "browser")]
+    pub fn privacy_unsaved(&self) -> bool {
+        self.flight
+            .as_ref()
+            .is_some_and(|f| matches!(f.field, Field::Policy(_)))
+            || self
+                .edits
+                .iter()
+                .any(|(field, edit)| matches!(field, Field::Policy(_)) && edit.intent.is_some())
+    }
     pub fn start(&mut self) -> Option<Flight> {
         if self.flight.is_some() || self.avatar_writing {
             return None;

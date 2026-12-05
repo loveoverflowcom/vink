@@ -9,13 +9,16 @@ use vink_ui::{Clock, EdgeProgress, IndicatorSize, LoadingIndicator, use_loading_
 
 /// A request-owned placeholder. Unmounting it immediately yields to the answer and cancels the gate.
 #[component]
-pub(crate) fn PendingRead(label: &'static str) -> impl IntoView {
+pub(crate) fn PendingRead(
+    label: &'static str,
+    #[prop(default = IndicatorSize::Medium)] size: IndicatorSize,
+) -> impl IntoView {
     let gate = use_loading_gate(Signal::stored(true), Clock::Browser);
     view! {
         <span class="vk-pending-read" role="status">
             <span class="vk-ui-visually-hidden">{label}</span>
             <Show when=move || gate.visible.get()>
-                <LoadingIndicator size=IndicatorSize::Medium />
+                <LoadingIndicator size />
             </Show>
             <Show when=move || gate.slow.get()>
                 <span>"Vẫn đang tải…"</span>
