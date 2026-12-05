@@ -632,7 +632,7 @@ pub fn FeedbackComposer(
     /// Reader-only tonal recipe; other feedback consumers retain their current form.
     #[prop(optional)]
     tonal: bool,
-    /// Inline send layout for the Reader's compact discussion composer.
+    /// Group the field and actions on one surface for the Reader.
     #[prop(optional)]
     compact: bool,
     #[prop(optional, into)] field_label: Option<String>,
@@ -671,28 +671,41 @@ pub fn FeedbackComposer(
         }
         .into()
     });
+    let field = field.map(|field| field.run()).unwrap_or_else(|| {
+        view! {
+            <TextArea id label described_by=field_description value on_input mode=field_mode
+                variant=if tonal { FieldVariant::FloatingTonal } else { FieldVariant::ExternalLabel }
+                rows=if tonal { 2 } else { 4 }
+                help=if tonal { "" } else { "Tối đa 4.000 ký tự, 200 dòng. Enter xuống dòng; chỉ gửi khi bấm nút." } />
+        }.into_any()
+    });
+    let footer = view! {
+        <div class=if compact { "vk-feedback-composer__footer" } else {
+            "vk-feedback-composer__footer flex flex-wrap items-center justify-end gap-vk-2 [padding-inline:4px] min-w-0"
+        }>
+            <Show when=move || show_alternative.get() fallback=move || {
+                if tonal {
+                    let id = submit_id.clone();
+                    view! { {move || view! {
+                        <Button id=id.clone() variant=send_variant state=submit_state on_press=on_submit leading=send_icon.get()>"Gửi"</Button>
+                    }} }.into_any()
+                } else {
+                    view! { <Button id=submit_id.clone() variant=send_variant state=submit_state on_press=on_submit>"Gửi nhận xét"</Button> }.into_any()
+                }
+            }>
+                {alternative.as_ref().map(ViewFn::run)}
+            </Show>
+        </div>
+    };
     view! {
-        <section class="vk-feedback-composer grid" class:vk-feedback-composer--tonal=tonal class:vk-feedback-composer--compact=compact>
+        <section class="vk-feedback-composer grid" class:vk-feedback-composer--tonal=tonal>
             {children.map(|header| header())}
             {intent.label().map(|label| view! { <Text role=TypeRole::Label>{label}</Text> })}
-            {field.map(|field| field.run()).unwrap_or_else(|| view! { <TextArea id label described_by=field_description
-                value on_input mode=field_mode variant=if tonal { FieldVariant::FloatingTonal } else { FieldVariant::ExternalLabel }
-                rows=if tonal { 2 } else { 4 }
-                help=if tonal { "" } else { "Tối đa 4.000 ký tự, 200 dòng. Enter xuống dòng; chỉ gửi khi bấm nút." } /> }.into_any())}
-            <div class="vk-feedback-composer__footer flex flex-wrap items-center justify-end gap-vk-2 [padding-inline:4px] min-w-0">
-                <Show when=move || show_alternative.get() fallback=move || {
-                    if tonal {
-                        let id = submit_id.clone();
-                        view! { {move || view! {
-                            <Button id=id.clone() variant=send_variant state=submit_state on_press=on_submit leading=send_icon.get()>"Gửi"</Button>
-                        }} }.into_any()
-                    } else {
-                        view! { <Button id=submit_id.clone() variant=send_variant state=submit_state on_press=on_submit>"Gửi nhận xét"</Button> }.into_any()
-                    }
-                }>
-                    {alternative.as_ref().map(ViewFn::run)}
-                </Show>
-            </div>
+            {if compact {
+                view! { <div class="vk-feedback-composer__compact">{field}{footer}</div> }.into_any()
+            } else {
+                (field, footer).into_any()
+            }}
         </section>
     }
 }

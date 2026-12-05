@@ -62,7 +62,7 @@ cập nhật riêng hai biên và nền nhóm. Controller, API, authority và re
       #branch-endorsement-reason — chỉ gộp khi facts đồng nhất
       #reply-composer — cùng hai biên, surface-container-high, bo 28px
         #context / #collapse — giữ chữ, focus về đúng trigger
-        #native-field / #send — nhãn nổi, một chủ focus, Gửi + mũi tên ngang
+        #native-field / #send — nhãn truy cập, một chủ focus, Gửi + mũi tên ngang
       #delivery — ngoài chữ đang gõ, tonal bo 20px
         Chưa rõ kết quả gửi → Dùng lại nội dung lần trước, giữ nháp.
         Kiểm tra lần gửi — filled; Gửi bị chặn có mô tả lý do
@@ -152,7 +152,7 @@ và `VDR-DISCUSSION-R4@r1` (`PRODUCT_CONFIRMED`, signoff 20/11/2026).
 | Thu ô giữ chữ: `collapsed_with_work` + `reopen` | `discussion_state` | “Bản trả lời được giữ lại · Mở lại” |
 | “Bạn đã gửi” + `OwnChip` (chữ + icon + tone) | `discussion_reads` | Heading đổi tên, chip `data-tone` |
 | Gỡ có xác nhận tại chỗ: `ask_remove`/`confirming`/`take_confirmed`; một mục mỗi lúc; tải lại, lỗi đọc, mất `can_remove`, đổi phiên đều hủy; DELETE chỉ sau “Gỡ” | `discussion_reads`, `OwnRemoveAction`, `RemoveConfirmation` | “Giữ lại” nhận focus, “Gỡ” `Danger` |
-| Đọc: rỗng khi có kết quả không lỗi. Phân trang theo cursor | `pages/discussion.rs` (`shows_empty`, `has_more_roots`) | “Chưa có nhận xét nào được hiển thị.” và `#root-list[data-has-more]` |
+| Đọc: rỗng khi có kết quả không lỗi. Phân trang theo cursor | `pages/discussion.rs` (`shows_empty`, `has_more_roots`) | “Chưa có nhận xét công khai” và `#root-list[data-has-more]` |
 | Bình luận đã tắt: “Bạn đã tắt…” chỉ khi API `viewer_is_work_author` | `closed_comments_message`, `DiscussionController.viewer_is_author` | Dòng trạng thái và lý do khóa ô soạn |
 
 Chưa làm trong lát này: “Sao chép nháp” (clipboard, cần browser thật), skeleton trễ 300 ms, góc
@@ -174,7 +174,7 @@ Delta [#328](https://github.com/loveoverflowcom/vink/issues/328) ngày 26/11/202
   - **`.vk-discussion-head`**: `<h2 id="feedback-heading">` `"Nhận xét"`. Thứ tự cũ đến mới có trong DOM của danh sách.
   - **`.vk-discussion-readonly-notice`** (chỉ hiện khi `ReplacementView` ẩn / gỡ sau kiểm duyệt): hộp tonal `"Trang này chỉ đọc"`, nêu rõ không gửi mới/bấm `Ưng`, vẫn xem bình luận và gỡ mục của chính mình nếu còn quyền.
   - **`#comments-mode.vk-discussion-mode`** giữ mode đọc được trong DOM và nút Mở/Tắt bình luận theo quyền tác giả. Khi mở, khách và người đọc không có quyền đổi thiết lập sẽ đi thẳng vào ô soạn. Hàng trạng thái chỉ chiếm chỗ khi có thao tác, thông báo quan trọng hoặc nhãn fixture. Lỗi đọc nền có một “Thử lại”. Xung đột hoặc lần đổi chưa xác nhận dùng “Kiểm tra trạng thái bình luận” để đọc lại trạng thái. Cả hai nằm cạnh thông báo của vùng nhận xét.
-  - **`.vk-discussion-composer` (`Root` / `Reply`)**: thẻ `--vk-surface-container-low` (radius `28px`), khay `FloatingTonal` `--vk-surface-container-high` ở trạng thái nghỉ và `--vk-surface` + viền trong `2px solid var(--vk-primary)` khi focus. Khi tác giả đóng nhận xét, không mount ô soạn; controller giữ nháp và trạng thái gửi theo phiên/đích để phục hồi khi mở lại. Với nháp có chữ, chỉ hiện “Sao chép nháp”; nếu clipboard thất bại, hiện chữ có thể chọn để sao chép. Khi `Sending`, textarea vẫn nhận chữ mới. Lần gửi dùng snapshot cố định, nút Gửi khóa đến khi có kết quả.
+  - **`.vk-discussion-composer` (`Root` / `Reply`)**: một mặt filled tonal bo `--vk-radius-xl`, theo [delta #849](#849-ô-soạn-filled-tonal-và-danh-sách-công-khai-rỗng). Khi tác giả đóng nhận xét, không mount ô soạn; controller giữ nháp và trạng thái gửi theo phiên/đích để phục hồi khi mở lại. Với nháp có chữ, chỉ hiện “Sao chép nháp”; nếu clipboard thất bại, hiện chữ có thể chọn để sao chép. Khi `Sending`, textarea vẫn nhận chữ mới. Lần gửi dùng snapshot cố định, nút Gửi khóa đến khi có kết quả.
     - Hàng đích (chỉ ô trả lời): chip `"Trả lời bình luận gốc"` hoặc chip tonal `--vk-primary-container` `"Đang trả lời X"` + nút `×` (`>=44px` vùng chạm) + nút `"Thu ô · Giữ chữ"`; khi thu ô hiện pill `.vk-discussion-reply-kept` `"Bản trả lời được giữ lại"` + `"Mở lại"`. Ô nhập đã mở vẫn giữ cùng node và vùng chọn khi thu. Mở lại đưa focus về đúng ô đó.
     - Đích không còn hiển thị: khối cảnh báo `--vk-warning-container` (`"Bình luận được trả lời không còn hiển thị"`, `"Sao chép nháp"` dùng `navigator.clipboard.writeText`, `"Chọn bình luận khác"` Filled), không suy `"đã xóa"`.
     - Vùng biên nhận / từ chối: `CommittedPending` (hổ phách `--vk-warning-container`), `Uncertain` (xanh `--vk-info-container` + `"Kiểm tra lần gửi"` Filled + lý do khóa `Gửi` qua `aria-describedby`), `Refused` (đỏ `--vk-error-container`), `SignInAvailable` và `SignInClosed` (cùng nút Gửi, kể cả khi nháp trống. Auth chỉ mở sau khi kích hoạt, rồi hiển thị form hoặc lý do gate đóng), `Closed` (notice khóa ngắn theo `viewer_is_author`; ẩn ô soạn và hành động Trả lời; biên nhận hoặc lần gửi chưa rõ vẫn độc lập, nháp thật có thể sao chép).
@@ -183,7 +183,7 @@ Delta [#328](https://github.com/loveoverflowcom/vink/issues/328) ngày 26/11/202
   - **`.vk-discussion-remove` (`OwnRemoveAction`)**: khi mở xác nhận, chuyển thành khung cảnh báo viền `2px solid var(--vk-error)` tại chỗ với `"Gỡ nhận xét này? Sau khi gỡ, bạn không thể khôi phục."`, `"Giữ lại"` (nhận focus) và `"Gỡ"` (`ButtonVariant::Danger`), không thêm modal hay toast hoàn tác.
   - **Đọc / Skeleton / Lỗi / Phân trang**:
     - Skeleton tĩnh (`use_loading_gate`: trễ `300 ms`, hiện tối thiểu `500 ms`; không dùng pulse/shimmer, không mang class `.vk-discussion-comment`) + `role="status"` cho screen reader.
-    - Lỗi đọc lần đầu hiện “Không tải được nhận xét.” và “Thử lại” sau hydration. Rỗng hiện “Chưa có nhận xét nào được hiển thị.” Nhận xét không còn được cấp hiện trạng thái không khả dụng.
+    - Lỗi đọc lần đầu hiện “Không tải được nhận xét.” và “Thử lại” sau hydration. Rỗng hiện “Chưa có nhận xét công khai”. Khi nhận xét không còn được cấp, trang hiện trạng thái không khả dụng.
     - Ô soạn giữ giới hạn nhập, Unicode, Enter xuống dòng và nháp khi trạng thái gửi thay đổi.
     - Lỗi tải thêm nằm ngay trên nút `"Xem thêm nhận xét"`, giữ nguyên các nhận xét đã tải và cursor cũ; lỗi nhánh nằm trong `.vk-discussion-reply-group` kèm `"Thử lại"`.
   - **`#root-list` (`.vk-discussion-root` + `.vk-discussion-thread`)**:
@@ -295,7 +295,7 @@ vùng riêng, xác nhận gỡ, biên nhận chờ duyệt và thông báo đón
 
 ## Composer Markdown compact (#618)
 
-Nhận xét gốc và phản hồi dùng ô tonal gọn tự nở, Aa ở cuối ô và Gửi cạnh bên. Chọn chữ hoặc bấm Aa mở một hàng định dạng trong composer, dành chỗ cho nội dung và không phủ heading hoặc hành động; B/I/liên kết ở hàng chính, trích dẫn và danh sách trong mục thêm. Đậm và Nghiêng báo trạng thái đang áp dụng trên vùng chọn hoặc caret bằng pressed; trạng thái pha trộn không giả là toàn bộ đang bật. Lệnh Comment chia hoặc bỏ dấu Markdown khi có thể bảo toàn cấu trúc; vùng chọn cắt qua cấu trúc lồng phức tạp được giữ nguyên và báo lỗi thay vì sửa sai nháp. Escape, bỏ chọn hoặc rời vùng đóng thanh. Trường HTML hoạt động ngay khi Reader xuất hiện. Tải runtime khi người viết yêu cầu định dạng; nếu đã gõ, tiếp tục dùng textarea hiện hữu và lệnh Markdown chung thay vì thay editor. Với nháp trống chưa chỉnh, có thể nâng cấp sang Comment preset sau khi kiểm lại owner/focus/IME.
+Nhận xét gốc và phản hồi dùng chung mặt filled tonal theo delta #849. Chọn chữ hoặc bấm Aa mở một hàng định dạng trong composer, dành chỗ cho nội dung và không phủ heading hoặc hành động; B/I/liên kết ở hàng chính, trích dẫn và danh sách trong mục thêm. Đậm và Nghiêng báo trạng thái đang áp dụng trên vùng chọn hoặc caret bằng pressed; trạng thái pha trộn không giả là toàn bộ đang bật. Lệnh Comment chia hoặc bỏ dấu Markdown khi có thể bảo toàn cấu trúc; vùng chọn cắt qua cấu trúc lồng phức tạp được giữ nguyên và báo lỗi thay vì sửa sai nháp. Escape, bỏ chọn hoặc rời vùng đóng thanh. Trường HTML hoạt động ngay khi Reader xuất hiện. Tải runtime khi người viết yêu cầu định dạng; nếu đã gõ, tiếp tục dùng textarea hiện hữu và lệnh Markdown chung thay vì thay editor. Với nháp trống chưa chỉnh, có thể nâng cấp sang Comment preset sau khi kiểm lại owner/focus/IME.
 
 Enter xuống dòng; xác thực trả về nháp. Khi đóng nhận xét, controller giữ nội dung và chỉ hiện phục hồi sao chép nếu có nháp; không mount editor cho đến khi mở lại. Khi đổi chủ sở hữu, giải phóng view và đọc lại nháp của controller. Nội dung đã gửi dùng renderer của Reader, heading hiển thị cỡ chữ nhận xét và ảnh chỉ hiện nhãn. Giữ inset tác giả, đường nối và vị trí phản hồi theo #616.
 
@@ -356,8 +356,7 @@ premoderation, CAS, đối soát mất ACK, xác nhận gỡ, cursor, thứ tự
 | Phản hồi ngoài trang | Thẻ “Bản trả lời được giữ lại” chứa composer bị chặn hoặc biên nhận |
 
 Khác r02, có chủ đích: giữ nguyên chữ biên nhận “Chờ duyệt · Chưa công khai” và biên nhận khi
-đóng (VDR-DISCUSSION-R4@r1 §3), câu đóng của #722, chip R4, câu xác nhận gỡ, “Chưa có nhận xét nào
-được hiển thị.”, disclosure kiểm duyệt dưới ô soạn và chữ “Chỉ bạn thấy…” (không thu về icon). Nhãn
+đóng (VDR-DISCUSSION-R4@r1 §3), câu đóng của #722, chip R4, câu xác nhận gỡ, disclosure kiểm duyệt dưới ô soạn và chữ “Chỉ bạn thấy…” (không thu về icon). Nhãn
 fixture giữ chữ cũ, chỉ chuyển xuống chân vùng. EmptyState compact giữ căn giữa theo #558.
 
 Bằng chứng hiện hành (03/12/2026, base `develop@4a0ecd08`): `cargo xtask verify web` cho
@@ -366,3 +365,34 @@ Chrome; `verify unit web --filter discussion` PASS (41). Ảnh runtime before/af
 viewport, theme và cỡ chữ ở [run Drive](https://drive.google.com/drive/folders/1lwaNJpDK4Bz85dBQPfWypPxbm3Kx8Gus)
 (38 ảnh, metadata đã đọc lại). Ảnh r02 là concept, không phải runtime. Chưa kiểm: IME hệ điều
 hành thật, trình đọc màn hình thật, Safari/Firefox.
+
+## 849. Ô soạn filled tonal và danh sách công khai rỗng
+
+[Issue #849](https://github.com/loveoverflowcom/vink/issues/849) ghi hướng đã chọn ngày
+05/12/2026 và hai quan sát từ ảnh crop. Bố cục dưới đây là bảng trạng thái của revision
+này. Kích thước, theme và SHA của ảnh crop chưa được xác định.
+
+```text
+#feedback-region — Nhận xét
+  Ô soạn gốc → mặt tonal [ô nhập · Aa · Gửi] khi nghỉ
+    Khi mở: [ô nhập 3–8 dòng] → [định dạng khi cần] → [Aa · Gửi]
+    Lý do chặn gửi, lỗi định dạng và biên nhận ở luồng đọc
+  Bạn đã gửi (khi có tier riêng)
+  Công khai (khi có tier riêng)
+    Danh sách hoặc EmptyState → hai bóng thoại → tiêu đề → lời mời tùy quyền đọc/viết
+  Luồng trả lời → đích trả lời → cùng mặt tonal
+```
+
+| Cảnh | Bề mặt, nội dung và thao tác |
+| --- | --- |
+| Nghỉ | Một nền `--vk-surface-container`. Gợi ý “Chia sẻ cảm nhận của bạn…” hoặc “Viết phản hồi…”, nhãn HTML còn trong cây trợ năng. Aa và Gửi dạng icon nằm cùng hàng, nút rộng và cao ít nhất 48 CSS px. |
+| Focus bằng chuột/chạm | Nền `--vk-surface-container-high`, caret do trình duyệt/editor vẽ. Nội dung mở ít nhất ba dòng khi đủ chiều cao, hai dòng khi viewport thấp. Viền focus dành cho bàn phím và forced-colors. |
+| Có chữ / định dạng | Nội dung giữ bề rộng cột, cuộn trong ô khi dài. Aa và một nút Gửi có chữ cùng icon nằm sau ô nhập. Thanh định dạng xuống hàng theo bề rộng. Focus, selection và draft owner tiếp tục do adapter hiện có quản lý. |
+| Công khai rỗng | Hai bóng thoại trang trí ẩn khỏi cây trợ năng, căn giữa cùng tiêu đề “Chưa có nhận xét công khai”. Khi mở và trang cho phép viết, thêm “Chia sẻ cảm nhận của bạn.” vào cùng status. Trang chỉ đọc hoặc tác giả đã đóng dùng tiêu đề trung tính. |
+| Đang tải / lỗi / chưa rõ lần gửi | Dùng skeleton, lý do lỗi và hành động khôi phục hiện có. Một trang công khai có cursor tiếp theo vẫn có phần dữ liệu cần tải. |
+
+`CompactField` và CSS Web sở hữu bố cục root/reply. `FeedbackComposer` nhóm ô nhập và
+nút gửi khi caller chọn compact. `EmptyState` nhận mark trang trí bằng hai icon có sẵn,
+cùng chữ và trạng thái từ Discussion. Kiểm lại hai theme, 320/390/834/1440 CSS px,
+chữ 100%/200%, pointer, Tab và forced-colors. Đối chiếu public empty với tải, lỗi,
+phân trang và tier riêng trước khi báo đạt.

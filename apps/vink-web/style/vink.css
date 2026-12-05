@@ -2566,6 +2566,33 @@ html:has(.vk-discovery:not(.vk-discovery--tag), .vk-desk--index, .vk-me) { scrol
   line-height: var(--vk-type-label-line-height);
   font-weight: var(--vk-type-label-weight);
 }
+.vk-discussion-empty__mark {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+  inline-size: 56px;
+  block-size: 44px;
+}
+.vk-discussion-empty__mark > .vk-ui-icon {
+  box-sizing: border-box;
+  inline-size: 34px;
+  block-size: 30px;
+  padding: 6px;
+  border-radius: var(--vk-radius-lg);
+  background: var(--vk-secondary-container);
+  color: var(--vk-on-secondary-container);
+  grid-area: 1 / 1 / 3 / 3;
+  justify-self: start;
+}
+.vk-discussion-empty__mark > .vk-ui-icon + .vk-ui-icon {
+  grid-area: 2 / 2 / 4 / 4;
+  justify-self: end;
+  align-self: end;
+  background: var(--vk-primary-container);
+  color: var(--vk-on-primary-container);
+  transform: scaleX(-1);
+}
+.vk-discussion-empty .vk-empty-state__message:empty { display: none; }
 .vk-discovery .vk-empty-state { gap: var(--vk-space-2); }
 .vk-discovery .vk-empty-state__message { color: var(--vk-on-surface); font-weight: var(--vk-type-title-weight); }
 .vk-discovery .vk-empty-state__actions { --vk-ui-control-radius: var(--vk-radius-control-56); }
@@ -3279,37 +3306,120 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
 .vk-comment-markdown ol { list-style-type: decimal; }
 .vk-comment-markdown pre { white-space: pre-wrap; }
 
-.vk-comment-editor { border-radius: var(--vk-radius-md); background: var(--vk-surface-container-highest); }
-.vk-comment-editor .cm-scroller { max-block-size: 12lh; }
-/* Discussion compact composer: keep the native field owner while exposing one Aa menu. */
-.vk-feedback-composer--compact { grid-template-columns: minmax(0, 1fr) 48px; grid-auto-flow: row dense; align-items: end; }
-.vk-feedback-composer--compact > :is(.vk-discussion-composer-heading, .vk-discussion-target-lost) { grid-column: 1 / -1; }
-.vk-feedback-composer--compact > .vk-compact-field { grid-column: 1; }
-.vk-feedback-composer--compact > .vk-feedback-composer__footer { display: contents !important; }
-.vk-feedback-composer--compact > .vk-feedback-composer__footer > .vk-ui-action { display: contents; }
-.vk-feedback-composer--compact .vk-feedback-composer__footer .vk-ui-action__note { grid-column: 1 / -1; order: 0; }
-.vk-feedback-composer--compact .vk-feedback-composer__footer .vk-ui-button { grid-column: 2; inline-size: 48px; min-inline-size: 48px; block-size: 48px; padding: 0; border-radius: var(--vk-radius-full); }
-.vk-feedback-composer--compact .vk-feedback-composer__footer .vk-ui-button__label { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.vk-compact-field { display: grid; gap: var(--vk-space-1); min-inline-size: 0; }
-.vk-compact-entry { position: relative; min-inline-size: 0; }
-.vk-feedback-composer--compact .vk-compact-entry .vk-ui-field__label { margin-inline-end: 64px; min-inline-size: 0; }
-.vk-compact-entry textarea:placeholder-shown:not(:focus) + .vk-ui-field__label {
-  grid-row: 1 / 3;
-  align-self: center;
-  margin-block: var(--vk-space-2);
-  font-size: var(--vk-type-body-size);
-  line-height: var(--vk-type-body-line-height);
+/* #849: one in-flow surface. The field and its actions share a grid without remounting
+   the native or rich editing owner. Only the editor area grows while typing. */
+.vk-feedback-composer__compact {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  column-gap: var(--vk-space-1);
+  padding: var(--vk-space-1);
+  border-radius: var(--vk-radius-xl);
+  background-color: var(--vk-surface-container);
+  min-inline-size: 0;
 }
-.vk-compact-field .vk-ui-input--area { min-block-size: 1lh; max-block-size: 8lh; padding-block: 0; padding-inline-end: 56px; resize: none; }
-.vk-comment-editor .cm-content { min-block-size: 48px; padding-inline-end: 56px; }
-.vk-comment-format { position: absolute; inset-block-start: 2px; inset-inline-end: 2px; z-index: 2; }
-.vk-comment-toolbar:not([hidden]) { display: flex; flex-wrap: wrap; justify-self: end; max-inline-size: 100%; box-sizing: border-box; padding: var(--vk-space-1); border: 1px solid var(--vk-outline-variant); border-radius: var(--vk-radius-md); background: var(--vk-surface-container-high); }
-.vk-compact-field [hidden] { display: none; }
-.vk-compact-field, .vk-comment-editor, .vk-comment-format { min-inline-size: 0; max-inline-size: 100%; }
-.vk-comment-format { display: flex; align-items: center; }
-.vk-comment-format .vk-ui-button { inline-size: 48px; min-inline-size: 48px; block-size: 48px; padding: 0; }
+.vk-feedback-composer__compact:focus-within { background-color: var(--vk-surface-container-high); }
+.vk-compact-field,
+.vk-feedback-composer__compact .vk-feedback-composer__footer,
+.vk-feedback-composer__compact .vk-feedback-composer__footer > .vk-ui-action { display: contents; }
 
-.vk-comment-toolbar button { min-inline-size: 44px; min-block-size: 48px; block-size: 48px; padding: 0 .25em; white-space: nowrap; }
+.vk-comment-native, .vk-comment-editor { grid-column: 1; min-inline-size: 0; }
+.vk-comment-native .vk-ui-field__label {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.vk-comment-native .vk-ui-input--area {
+  /* Include padding in the shared grow utility's line-height bounds. */
+  min-block-size: calc(1lh + 2 * var(--vk-space-2)) !important;
+  max-block-size: calc(8lh + 2 * var(--vk-space-2)) !important;
+  padding: var(--vk-space-2) var(--vk-space-3);
+  background: transparent;
+  caret-color: var(--vk-primary);
+  resize: none;
+}
+.vk-compact-field[data-pointer-focus] .vk-comment-native .vk-ui-input:focus:not([aria-invalid="true"]) {
+  outline: none;
+}
+.vk-comment-editor .cm-scroller { max-block-size: calc(8lh + 2 * var(--vk-space-2)); }
+
+.vk-comment-format { grid-column: 2; }
+.vk-feedback-composer__compact .vk-feedback-composer__footer .vk-ui-button { grid-column: 3; }
+.vk-comment-format .vk-ui-button,
+.vk-feedback-composer__compact .vk-feedback-composer__footer .vk-ui-button {
+  min-inline-size: 48px;
+  min-block-size: 48px;
+  block-size: auto;
+  padding-block: var(--vk-space-1);
+  border-radius: var(--vk-radius-full);
+}
+.vk-comment-format .vk-ui-button { inline-size: 48px; padding: 0; }
+.vk-feedback-composer__compact .vk-feedback-composer__footer .vk-ui-button { padding-inline: var(--vk-space-2); }
+.vk-feedback-composer__compact .vk-feedback-composer__footer .vk-ui-button__label {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.vk-feedback-composer__compact:has(
+  textarea:focus, textarea:not(:placeholder-shown), .vk-compact-field[data-editor-engaged],
+  .vk-comment-editor:not([hidden]),
+  .vk-comment-toolbar:not([hidden]), button:focus-visible
+) {
+  row-gap: var(--vk-space-1);
+
+  .vk-comment-native, .vk-comment-editor { grid-column: 1 / -1; }
+  .vk-comment-native .vk-ui-input--area { min-block-size: calc(3lh + 2 * var(--vk-space-2)) !important; }
+  @media (max-height: 500px) {
+    .vk-comment-native .vk-ui-input--area { min-block-size: calc(2lh + 2 * var(--vk-space-2)) !important; }
+  }
+  .vk-feedback-composer__footer .vk-ui-button__label {
+    position: static;
+    inline-size: auto;
+    block-size: auto;
+    overflow: visible;
+    clip-path: none;
+  }
+}
+.vk-comment-toolbar:not([hidden]) {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  justify-self: end;
+  max-inline-size: 100%;
+  min-inline-size: 0;
+  padding-inline: var(--vk-space-1);
+}
+.vk-compact-field [hidden] { display: none; }
+.vk-feedback-composer__compact .vk-feedback-composer__footer .vk-ui-action__note,
+.vk-compact-field > p {
+  grid-column: 1 / -1;
+  order: 1;
+  margin: 0;
+  padding-inline: var(--vk-space-3);
+  overflow-wrap: anywhere;
+}
+.vk-comment-toolbar button {
+  min-inline-size: 48px;
+  min-block-size: 48px;
+  block-size: auto;
+  padding: var(--vk-space-1);
+  overflow-wrap: anywhere;
+}
+@media (forced-colors: active) {
+  .vk-feedback-composer__compact { border: 1px solid ButtonText; }
+  .vk-compact-field .vk-comment-native .vk-ui-field .vk-ui-input:focus:not([aria-invalid="true"]) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
 .vk-comment-toolbar [data-format-action=bold] button { font-weight: bold; }
 .vk-comment-toolbar [data-format-action=italic] button { font-style: italic; }
 .vk-comment-toolbar button[aria-pressed=true] { background: var(--vk-secondary-container); color: var(--vk-on-secondary-container); }

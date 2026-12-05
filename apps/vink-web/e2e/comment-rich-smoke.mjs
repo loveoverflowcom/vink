@@ -187,6 +187,36 @@ export async function commentFormatState(page, {args, check}) {
   await page.viewport(390, 844);
   await page.goto(args.base + '/tac-pham/33333333-3333-4333-8333-333333333333');
   await page.waitFor("document.documentElement.dataset.hydrated === 'true' && document.querySelector('#root-composer')", 'format state Reader');
+  const nativeLayout = () => page.eval(`(() => {
+    const field = document.querySelector('${root}'), aa = document.querySelector('${root}-format'),
+      send = document.querySelector('${root}-send'), surface = field.closest('.vk-feedback-composer__compact');
+    const f = field.getBoundingClientRect(), a = aa.getBoundingClientRect(), b = send.getBoundingClientRect();
+    const style = getComputedStyle(field), label = send.querySelector('.vk-ui-button__label');
+    return { height:f.height, pointerRing:style.outlineStyle, bg:getComputedStyle(surface).backgroundColor,
+      row:f.right <= a.left + 1 && a.right <= b.left + 1, separated:f.bottom <= a.top + 1 && f.bottom <= b.top + 1,
+      name:field.labels[0]?.textContent.trim(), sendWidth:b.width, sendHeight:b.height,
+      textVisible:getComputedStyle(label).position !== 'absolute',
+      nativeOnly:!surface.querySelector('.cm-content'), focused:document.activeElement === field };
+  })()`);
+  const idle = await nativeLayout();
+  check(idle.row && idle.name === 'Viết nhận xét' && idle.sendWidth >= 48 && idle.sendHeight >= 48 &&
+    !idle.textVisible && idle.nativeOnly, 'idle compact surface has a named native field and icon Send');
+  await page.eval(`document.querySelector('${root}').scrollIntoView({block:'center'})`);
+  await page.capture('849-idle-native-390', {target:root, boundary:'real-reader'});
+  await page.click(root);
+  const pointer = await nativeLayout();
+  check(pointer.focused && pointer.separated && pointer.height > idle.height && pointer.textVisible && pointer.nativeOnly &&
+    pointer.bg !== idle.bg && pointer.pointerRing === 'none',
+    'pointer expands the same native surface without a perimeter outline ' + JSON.stringify({idle, pointer}));
+  await page.capture('849-pointer-native-390', {target:root, boundary:'real-reader'});
+  await page.key('Tab', 0);
+  await page.key('Tab', 8);
+  const keyboard = await nativeLayout();
+  check(keyboard.focused && keyboard.pointerRing === 'solid', 'Tab back to the editor shows an outline');
+  await page.send('Emulation.setEmulatedMedia', {features:[{name:'forced-colors',value:'active'}]});
+  await page.click(root);
+  check((await nativeLayout()).pointerRing === 'solid', 'forced colors retains the focus outline under pointer input');
+  await page.send('Emulation.setEmulatedMedia', {features:[]});
   await page.typeAtEnd(root, 'mưa');
   await page.eval(`(() => { const e = document.querySelector('${root}'); window.vkFormatNative = e;
     e.setSelectionRange(0, 3); e.dispatchEvent(new MouseEvent('mouseup', {bubbles:true})); })()`);
@@ -198,7 +228,7 @@ export async function commentFormatState(page, {args, check}) {
       return {width:field.width, separate:field.right <= button.left + 1 || field.bottom <= button.top + 1,
         buttonWidth:button.width, note:!!document.querySelector('${root}-send-note'), overflow:document.documentElement.scrollWidth > innerWidth + 1};
     })()`);
-    check(geometry.width >= minFieldWidth && geometry.buttonWidth >= 40 && geometry.separate && !geometry.note && !geometry.overflow,
+    check(geometry.width >= minFieldWidth && geometry.buttonWidth >= 48 && geometry.separate && !geometry.note && !geometry.overflow,
       'guest Send and field remain usable without a gate reminder ' + JSON.stringify(geometry));
   }
   await checkSendLayout(160);
@@ -213,7 +243,8 @@ export async function commentFormatState(page, {args, check}) {
       const rect = s => document.querySelector(s).getBoundingClientRect();
       const h=rect('#feedback-heading'), t=rect('${group} [role=group]'), f=rect('${root}'), send=rect('${root}-send'), label=rect('${root}-label'), aa=rect('${root}-format');
       const overlap=(a,b)=>a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
-      return {labelBox:label.toJSON(), aaBox:aa.toJSON(), labelCss:getComputedStyle(document.querySelector('${root}-label')).marginInlineEnd, heading:overlap(h,t), field:overlap(f,t), send:overlap(send,t), label:overlap(label,aa),
+      return {labelBox:label.toJSON(), aaBox:aa.toJSON(), heading:overlap(h,t), field:overlap(f,t),
+        send:overlap(send,t), label:label.width > 1 || label.height > 1 || overlap(label,aa),
         overflow:document.documentElement.scrollWidth > innerWidth + 1, toolbarTop:t.top, headingBottom:h.bottom};
     })()`);
     check(!layout.heading && !layout.field && !layout.send && !layout.label && !layout.overflow,
@@ -363,7 +394,7 @@ export async function commentKeyboardViewport(page, {args, check}) {
   })()`);
   console.log('320/text200 reduced-viewport:',JSON.stringify(measure));
   await page.capture('722-reduced-viewport-text200', {target:'#root-composer-rich .cm-content',boundary:'emulated-reduced-viewport-not-os-keyboard'});
-  check(!measure.toolbarSend && !measure.toolbarSelection && !measure.toolbarEditor && !measure.overflow && measure.selection?.top >= 0 && measure.selection?.bottom <= measure.usableBottom && measure.send?.top >= 0 && measure.send?.bottom <= measure.usableBottom, 'toolbar, selection and send remain usable above navigation in reduced viewport');
+  check(!measure.toolbarSend && !measure.toolbarSelection && !measure.toolbarEditor && !measure.overflow && measure.selection?.top >= 0 && measure.selection?.bottom <= measure.usableBottom && measure.send?.top >= 0 && measure.send?.bottom <= measure.usableBottom + 1, 'toolbar, selection and send remain usable above navigation in reduced viewport');
   await page.eval("window.vkSendClicks=0; document.querySelector('#root-composer-send').addEventListener('click',()=>window.vkSendClicks++)");
   await page.click('#root-composer-send');
   check(await page.eval("window.vkSendClicks === 1 && document.activeElement === document.querySelector('#root-composer-rich .cm-content')"), 'send pointer click reaches action without moving editor focus');

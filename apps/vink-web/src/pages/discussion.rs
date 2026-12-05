@@ -348,7 +348,11 @@ fn closed_comments_message(viewer_is_author: bool) -> &'static str {
 
 /// “Chưa có nhận xét…” only for a list the server returned empty, never for a failed read.
 fn shows_empty(state: &ViewState) -> bool {
-    !state.unavailable && state.error.is_none() && state.page.roots.is_empty()
+    !state.loading
+        && !state.unavailable
+        && state.error.is_none()
+        && state.page.roots.is_empty()
+        && !has_more_roots(state)
 }
 
 /// Both pagination and its DOM metadata read the server's continuation.
@@ -973,9 +977,22 @@ fn DiscussionLoaded(
                     <Heading level=HeadingLevel::H3 role=TypeRole::Label id="public-comments-heading">"Công khai"</Heading>
                 </div>
             </Show>
-            <Show when=move || !state.read().loading && shows_empty(&state.read())>
-                <EmptyState compact=true hook="vk-discussion-empty" icon=IconName::ChatBubbleOutline announce=true
-                    title="Chưa có nhận xét nào được hiển thị." />
+            <Show when=move || shows_empty(&state.read())>
+                <EmptyState compact=true hook="vk-discussion-empty" announce=true
+                    mark=Box::new(|| view! {
+                        <span class="vk-discussion-empty__mark" aria-hidden="true">
+                            <Icon name=IconName::ChatBubbleOutline />
+                            <Icon name=IconName::ChatBubbleOutline />
+                        </span>
+                    }.into_any())
+                    title="Chưa có nhận xét công khai"
+                    message=Signal::derive(move || {
+                        if !read_only && controller.read().settings.comments_open {
+                            "Chia sẻ cảm nhận của bạn."
+                        } else {
+                            ""
+                        }
+                    }) />
             </Show>
             <Show when=move || state.read().restarted_tail>
                 <p role="status" class="vk-muted" data-testid="discussion-chain-restarted">"Đã làm mới nhận xét. Các trang sau cần được tải lại."</p>
@@ -1568,7 +1585,9 @@ fn DiscussionComposer(
         let description = description.clone();
         view! {
             <For each=move || [draft_owner.get()] key=|owner| *owner children=move |_| view! {
-                <compact::CompactField id=editor_id.get_value() label=field_label description=description.clone()
+                <compact::CompactField id=editor_id.get_value() label=field_label
+                    placeholder=if is_reply { "Viết phản hồi…" } else { "Chia sẻ cảm nhận của bạn…" }
+                    description=description.clone()
                     controller composer=key value on_input=edit mode=field_mode />
             } />
         }
@@ -1581,18 +1600,17 @@ fn DiscussionComposer(
                 #[cfg(feature = "browser")]
                 {
                     use wasm_bindgen::JsCast;
-                    // Keep an open in-flow toolbar from moving Close/Send between mouse-down
-                    // and mouse-up. Keyboard focus and the action's click remain unchanged.
+                    // Leaving an empty editor or closing an in-flow toolbar on mouse-down
+                    // would move these actions before mouse-up. Tab still moves focus normally.
                     let target = event.target().and_then(|node| node.dyn_into::<web_sys::Element>().ok())
                         .and_then(|node| node.closest("button").ok().flatten());
                     let id = editor_id.get_value();
                     let is_action = target.as_ref().is_some_and(|button|
-                        button.id() == format!("{id}-close") || button.id() == format!("{id}-send"));
-                    let editor_owns_focus = document().active_element().is_some_and(|active| {
-                        active.closest(".vk-compact-field").ok().flatten().is_some_and(|field|
-                            field.query_selector(".vk-comment-toolbar:not([hidden])").ok().flatten().is_some())
-                    });
-                    if is_action && editor_owns_focus { event.prevent_default(); }
+                        ["close", "send"].iter().any(|suffix| button.id() == format!("{id}-{suffix}")));
+                    let owns_editor_focus = document().active_element().is_some_and(|active|
+                        active.id() == id || active.closest(".vk-comment-editor").ok().flatten()
+                            .is_some_and(|host| host.id() == format!("{id}-rich")));
+                    if is_action && owns_editor_focus { event.prevent_default(); }
                 }
                 #[cfg(not(feature = "browser"))]
                 let _ = event;
@@ -2686,6 +2704,15 @@ mod separated_read_regressions {
         s.page.next_cursor = None;
         assert!(!has_more_roots(&s) && !shows_empty(&s));
         s.page.roots.clear();
+        s.loading = true;
+        assert!(!shows_empty(&s), "loading can still return comments");
+        s.loading = false;
+        s.page.next_cursor = Some("next".into());
+        assert!(
+            !shows_empty(&s),
+            "an empty page with a continuation is not the entire list"
+        );
+        s.page.next_cursor = None;
         assert!(
             shows_empty(&s) && !has_more_roots(&s),
             "empty is not an end marker"
