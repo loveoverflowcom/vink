@@ -159,11 +159,21 @@ mặc định `Rating` khi thiếu `board`, và REP-05.
   `PageChain` (giới hạn tối đa 4 trang trong phiên hydrate rồi rơi về link GET native giữ `q`/`tag`/`cursor`
   và ngữ cảnh từng hàng tới Reader). Lỗi tạm thời giữ kết quả đã tải và thử lại tại nút tiếp nối;
   “Về trang đầu” chỉ hiện khi phục hồi trang rỗng sau `cursor` hoặc lỗi `RestartCursor` (422/stale).
-- **Ngữ cảnh Xếp hạng khi cuộn (CHOICE-02 A):** Giữ nguyên phân cấp đầu trang và tab “Tất cả” (`href="/"`).
-  Khi `.vk-ranking-controls` cuộn khỏi vùng nhìn, `.vk-explore__top` (desktop ≥ 760 px và mobile ≥ 480 px cao
-  ở cỡ chữ thường) hiển thị ngữ cảnh gọn (“Xếp hạng · Đánh giá cao” hoặc “Xếp hạng · Đang lên · Tuần này|Tháng này”)
-  kèm link native “Tất cả” (`/`). Ở cỡ chữ 150%/200% hoặc viewport thấp (< 480 px), giữ header không dính
-  và đặt dải định hướng `.vk-ranking-end-nav` ở cuối bảng.
+- **Ngữ cảnh Xếp hạng khi cuộn (CHOICE-02 A):**
+  - Đầu trang dùng H1 “Khám phá”, hàng chế độ có “Tất cả” (`/`) và “Xếp hạng”, rồi metric và kỳ.
+    Khi nhóm metric/kỳ rời vùng nhìn, cùng header hiển thị “Xếp hạng · Đánh giá cao” hoặc
+    “Xếp hạng · Đang lên · Tuần này/Tháng này”, bên cạnh link native “Tất cả” (`/`).
+  - 320 × 320 CSS px và chữ 200% vẫn nhận biết được bảng ở giữa và cuối danh sách. Nhãn ngữ cảnh
+    xuống dòng, link giữ target tối thiểu 48 CSS px. Khi cuộn, header chỉ giữ nội dung định hướng
+    và giữ nút Tìm ở kích thước thường khi viewport đủ cao. Khối ngữ cảnh không đẩy hàng trong flow
+    khi xuất hiện. Khi cuộn trở lại đầu lúc link có focus, giữ link đến khi focus rời đi.
+  - Kiểm cùng dữ liệu ở đầu, giữa và hạng cuối, đo vùng header và hit test trên link lẫn hàng bên dưới.
+    Ở 320 × 320/200%, phần nhìn thấy của header tối đa một phần ba chiều cao viewport. So với dải
+    cuối bảng của #812, lựa chọn này cho phép đổi mode tại vị trí đang xem, với một vùng dính
+    có giới hạn diện tích. Các ô metric và bộ chọn kỳ giữ vị trí trong flow.
+  - Trên Xếp hạng ở màn dưới 760 CSS px, cao tối đa 360 CSS px và chữ 150%/200%, thanh điều hướng
+    mobile đi theo flow sau nội dung. Nhãn và link gốc vẫn đầy đủ. Vùng đọc chỉ có ngữ cảnh Xếp hạng
+    dính khi cuộn, để thao tác với hàng tác giả mà không bị hai thanh che.
 - **Hướng trực quan R2 Xếp hạng (CHOICE-03 B, CHOICE-04, CHOICE-05 A):**
   - Đặt **Đang lên trước Đánh giá cao** trong DOM, thứ tự Tab và hiển thị ở cả Product Web lẫn Preview
     (không đổi mặc định URL `/?mode=ranking` -> Rating).

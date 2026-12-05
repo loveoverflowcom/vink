@@ -432,33 +432,47 @@ async function assertGrowthHelpInteractions(page, check) {
   await page.eval("delete document.documentElement.dataset.text; window.scrollTo(0, 0)");
 }
 
+const rankingContextVisible = "(document.querySelector('#ranking-scroll-context')?.getClientRects().length ?? 0) > 0";
+
 async function assertRankingScrolledContext(page, check, expectedSummary, board) {
-  const height = 820;
-  const scenes = [[1440, 'light'], [1440, 'dark']];
-  if (board === 'growth-month') scenes.push([390, 'light']);
-  for (const [width, theme] of scenes) {
+  const scenes = [[1440, 820, 'light', 100], [1440, 820, 'dark', 100], [320, 320, 'dark', 200]];
+  if (board === 'growth-month') scenes.push([390, 820, 'light', 100], [834, 600, 'light', 200]);
+  for (const [width, height, theme, scale] of scenes) {
     await page.viewport(width, height);
-    await page.eval(`document.documentElement.dataset.theme=${JSON.stringify(theme)}; window.scrollTo(0, 0); document.fonts.ready`);
+    await page.eval(`document.documentElement.dataset.theme=${JSON.stringify(theme)};
+      document.documentElement.dataset.text=${JSON.stringify(String(scale))};
+      window.scrollTo(0, 0); document.fonts.ready`);
     await page.eval('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))');
-    const label = `ranking-${board}-${width}-${height}-${theme}-100`;
+    const label = `ranking-${board}-${width}-${height}-${theme}-${scale}`;
     const captureEvidence = {
       scenario: 'ranking-scroll-context',
       boundary: 'real App + scratch PostgreSQL',
-      requestedScene: { width, height, theme, scale: 100 },
+      requestedScene: { width, height, theme, scale },
       url: await page.eval('location.pathname + location.search'),
     };
-    check(await page.eval("!document.querySelector('#ranking-scroll-context') && scrollY === 0"),
+    check(await page.eval(`!(${rankingContextVisible}) && scrollY === 0`),
       `${label} top hides redundant scroll context`);
     await page.capture(label + '-top', {
       ...captureEvidence, state: 'top', requiredTargets: ['#explore-mode-works', '.vk-ranking-metrics'],
     });
-    await page.eval("document.querySelector('.vk-rep-board li:nth-child(4)').scrollIntoView({block:'start'}); document.fonts.ready");
-    await page.waitFor("!!document.querySelector('#ranking-scroll-context')", `${label} scrolled shows contextual header`);
+    await page.eval(`(() => {
+      const row = document.querySelector('.vk-rep-board li:nth-child(4)');
+      if (innerHeight > 320) {
+        row.scrollIntoView({block:'start'});
+      } else {
+        const link = row.querySelector('a').getBoundingClientRect();
+        const bar = document.querySelector('.vk-ui-bottom-nav').getBoundingClientRect();
+        const readingCenter = (innerHeight / 3 + Math.min(innerHeight, bar.top)) / 2;
+        window.scrollBy(0, link.top + link.height / 2 - readingCenter);
+      }
+      return document.fonts.ready;
+    })()`);
+    await page.waitFor(rankingContextVisible, `${label} scrolled shows contextual header`);
     const info = await page.eval(`(() => {
       const top = document.querySelector('.vk-explore__top');
       const ctx = document.querySelector('#ranking-scroll-context');
       const allLink = document.querySelector('#ranking-context-all');
-      const rTop = top.getBoundingClientRect();
+      const rTop = ctx.getBoundingClientRect();
       const rLink = allLink.getBoundingClientRect();
       const hit = document.elementFromPoint(rLink.x + rLink.width / 2, rLink.y + rLink.height / 2);
       return {
@@ -467,6 +481,13 @@ async function assertRankingScrolledContext(page, check, expectedSummary, board)
         summary: ctx.querySelector('.vk-ranking-context__summary')?.textContent,
         stickyPos: getComputedStyle(top).position,
         topY: rTop.top,
+        contextHeight: rTop.height,
+        viewportHeight: innerHeight,
+        rowHittable: [...document.querySelectorAll('.vk-rep-board__row a')].some(link => {
+          const rect = link.getBoundingClientRect();
+          const x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
+          return y >= rTop.bottom && link.contains(document.elementFromPoint(x, y));
+        }),
         allHref: allLink.getAttribute('href'),
         allHeight: rLink.height,
         allHittable: hit === allLink || allLink.contains(hit),
@@ -475,13 +496,14 @@ async function assertRankingScrolledContext(page, check, expectedSummary, board)
     })()`);
     check(info.url === captureEvidence.url && info.scrollY > 0 &&
       info.summary === expectedSummary && info.stickyPos === 'sticky' && Math.abs(info.topY) <= 1 &&
-      info.allHref === '/' && info.allHeight >= 44 && info.allHittable && info.noOverflow,
+      info.allHref === '/' && info.allHeight >= 48 && info.allHittable && info.noOverflow &&
+      info.contextHeight <= info.viewportHeight / 3 && info.rowHittable,
       `${label} sticky contextual header stays aligned and actionable`);
     await page.capture(label + '-scrolled', {
       ...captureEvidence, state: 'scrolled', rankingContext: info, requiredTargets: ['#ranking-context-all'],
     });
   }
-  await page.eval("delete document.documentElement.dataset.theme; window.scrollTo(0, 0)");
+  await page.eval("delete document.documentElement.dataset.theme; delete document.documentElement.dataset.text; window.scrollTo(0, 0)");
 }
 
 export async function reputation(page, { args, check }) {
@@ -624,7 +646,7 @@ export async function reputation(page, { args, check }) {
     await assertRankingScrolledContext(page, check, 'Xếp hạng · Đang lên · Tháng này', 'growth-month');
     await page.viewport(1440, 820);
     await page.eval("document.documentElement.dataset.theme='light'; document.querySelector('.vk-rep-board__list > li:last-child').scrollIntoView({block:'center'}); document.fonts.ready");
-    await page.waitFor("!!document.querySelector('#ranking-scroll-context')", 'end-of-board contextual header active');
+    await page.waitFor(rankingContextVisible, 'end-of-board contextual header active');
     await page.capture('ranking-growth-month-1440-820-light-100-end', {
       scenario: 'ranking-scroll-context', state: 'end',
       boundary: 'real App + scratch PostgreSQL',
@@ -633,9 +655,17 @@ export async function reputation(page, { args, check }) {
       requiredTargets: ['#ranking-context-all', '.vk-rep-board__list > li:last-child'],
     });
     await page.viewport(320, 320);
-    await page.eval("document.documentElement.dataset.text='200'; document.querySelector('.vk-ranking-end-nav').scrollIntoView({block:'center'})");
-    check(await page.eval("getComputedStyle(document.querySelector('.vk-explore__top')).position === 'static' && getComputedStyle(document.querySelector('.vk-ranking-end-nav')).display === 'flex'"),
-      'short 200% viewport disables sticky header and shows end-of-board navigation');
+    await page.eval("document.documentElement.dataset.text='200'; document.querySelector('.vk-rep-board__list > li:last-child').scrollIntoView({block:'center'})");
+    await page.waitFor(rankingContextVisible, 'short 200% viewport keeps orientation through rank 100');
+    check(await page.eval("getComputedStyle(document.querySelector('#bottom-navigation')).position === 'static'"),
+      'short enlarged Ranking keeps the labeled mobile navigation in document flow');
+    await page.eval("document.querySelector('#ranking-context-all').focus({preventScroll:true}); window.scrollTo(0, 0)");
+    await page.waitFor("scrollY === 0 && !document.querySelector('.vk-explore__top').hasAttribute('data-ranking-stuck')",
+      'settled board top while the link is focused');
+    check(await page.eval(`(${rankingContextVisible}) && document.activeElement.id === 'ranking-context-all'`),
+      'scrolling to the top does not remove a focused context link');
+    await page.eval('document.activeElement.blur()');
+    await page.waitFor(`!(${rankingContextVisible})`, 'top context hides after focus leaves');
     await page.viewport(1440, 820);
     await page.eval("delete document.documentElement.dataset.text; delete document.documentElement.dataset.theme; window.scrollTo(0, 0)");
     await assertRankingHelpKeyboard(page, check, args);
@@ -649,9 +679,11 @@ export async function reputation(page, { args, check }) {
 
     phase = 'history';
     await page.eval("document.activeElement.blur(); window.scrollTo(0, 0)");
-    await page.waitFor("scrollY === 0 && !document.querySelector('#ranking-context-all')", 'top context settled after responsive captures');
+    await page.waitFor(`scrollY === 0 && !(${rankingContextVisible})`, 'top context settled after responsive captures');
+    await page.viewport(320, 320);
+    await page.eval("document.documentElement.dataset.text='200'");
     await page.eval("document.querySelector('.vk-rep-board li:nth-child(10)').scrollIntoView({block:'start'})");
-    await page.waitFor("!!document.querySelector('#ranking-context-all')", 'scrolled context link ready');
+    await page.waitFor(rankingContextVisible, 'scrolled context link ready on short 200% viewport');
     // Click the sticky link where the reader sees it. Scrolling the link into view would
     // instead bring the header's original position into view and dismiss the link.
     const contextPoint = await page.eval(`(() => {
@@ -666,7 +698,8 @@ export async function reputation(page, { args, check }) {
     }
     await page.waitFor("location.pathname === '/' && !location.search.includes('mode=ranking') && document.querySelector('#explore-mode-works[aria-current=page]')",
       'scrolled contextual Tất cả switches directly back to Khám phá Works');
-    await page.eval('history.back()');
+    await page.viewport(1440, 820);
+    await page.eval("delete document.documentElement.dataset.text; history.back()");
     await page.waitFor(`document.querySelector('.vk-ranking-period a:last-child[aria-current="page"]') && ${rows} >= 20`,
       'Back from Tất cả restores Growth/month');
     await page.eval('window.scrollTo(0, 0)');

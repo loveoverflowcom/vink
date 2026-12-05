@@ -530,13 +530,13 @@ fn DiscoverShell(context: Memo<ExploreContext>, access: Memo<FollowingAccess>) -
                     data-ranking-stuck=move || (mode.get() == ExploreMode::Ranking && ranking_stuck.get()).then_some("true")>
                     <div id="explore-heading" class=EXPLORE_HEADING_CLASS>
                         <h1 class="vk-ui-heading vk-ui-type-page-title">"Khám phá"</h1>
-                        <Show when=move || mode.get() == ExploreMode::Ranking && ranking_stuck.get()>
-                            <div id="ranking-scroll-context" class="vk-ranking-context">
-                                <span class="vk-ranking-context__summary">{move || ranking_summary.get()}</span>
-                                <a id="ranking-context-all" class="vk-ranking-context__all" href="/">"Tất cả"</a>
-                            </div>
-                        </Show>
                     </div>
+                    <Show when=move || mode.get() == ExploreMode::Ranking>
+                        <nav id="ranking-scroll-context" class="vk-ranking-context" aria-label="Ngữ cảnh xếp hạng">
+                            <span class="vk-ranking-context__summary">{move || ranking_summary.get()}</span>
+                            <a id="ranking-context-all" class="vk-ranking-context__all" href="/">"Tất cả"</a>
+                        </nav>
+                    </Show>
                     <div class=DISCOVERY_TOOLBAR_CLASS>
                         <a id="open-public-search" class="vk-ui-icon-button" data-state="enabled"
                             aria-label="Tìm tác phẩm hoặc tác giả" aria-expanded="false"
@@ -693,13 +693,7 @@ fn RankingNavigation(ranking_stuck: RwSignal<bool>) -> impl IntoView {
                     };
                     let stuck =
                         !entry.is_intersecting() && entry.bounding_client_rect().bottom() <= 72.0;
-                    let context_focused = document()
-                        .active_element()
-                        .and_then(|active| active.closest("#ranking-scroll-context").ok().flatten())
-                        .is_some();
-                    if stuck || !context_focused {
-                        let _ = ranking_stuck.try_set(stuck);
-                    }
+                    let _ = ranking_stuck.try_set(stuck);
                 });
             let options = web_sys::IntersectionObserverInit::new();
             options.set_root_margin("-72px 0px 0px 0px");

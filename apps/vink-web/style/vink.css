@@ -1732,23 +1732,32 @@ html:has(.vk-discovery:not(.vk-discovery--tag), .vk-desk--index, .vk-me) { scrol
   align-items: center;
   gap: var(--vk-space-1) var(--vk-space-3);
 }
+/* The compact Ranking header sits over the normal header box. Its wrapping does
+ * not move the observed controls or toggle the scroll state around the threshold. */
 .vk-ranking-context {
-  display: inline-flex;
-  flex-wrap: wrap;
+  display: none;
+  position: absolute;
+  inset: 0 0 auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: var(--vk-space-2);
+  gap: min(var(--vk-space-2), 8px);
+  padding-block: min(var(--vk-space-1), 4px);
+  padding-inline-end: var(--vk-ranking-search-room, 0px);
+  background: var(--vk-bg-page);
+  border-block-end: 1px solid var(--vk-outline-variant);
 }
 .vk-ranking-context__summary {
   color: var(--vk-on-surface-variant);
-  font-size: var(--vk-type-label-size);
+  font-size: var(--vk-type-caption-size);
   font-weight: var(--vk-type-label-weight);
-  line-height: var(--vk-type-label-line-height);
+  line-height: 1.25;
 }
 .vk-ranking-context__all {
   display: inline-flex;
   align-items: center;
-  min-block-size: var(--vk-size-hit-target);
-  padding-inline: var(--vk-space-3);
+  min-block-size: max(48px, var(--vk-size-hit-target));
+  min-inline-size: max(48px, var(--vk-size-hit-target));
+  padding-inline: min(var(--vk-space-3), 12px);
   border-radius: var(--vk-radius-full);
   background: color-mix(in srgb, var(--vk-bg-content) 75%, var(--vk-bg-page));
   color: var(--vk-primary);
@@ -1763,25 +1772,57 @@ html:has(.vk-discovery:not(.vk-discovery--tag), .vk-desk--index, .vk-me) { scrol
 }
 @media (forced-colors: active) {
   .vk-ranking-context__all { outline: 1px solid LinkText; }
+  .vk-ranking-context__all:focus-visible { outline: var(--vk-size-focus-ring) solid Highlight; }
 }
-.vk-explore__top[data-ranking-stuck="true"] {
-  border-block-end: 1px solid var(--vk-outline-variant);
+.vk-explore__top:is([data-ranking-stuck="true"], :has(.vk-ranking-context:focus-within)) {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 4;
+  background: transparent;
+  pointer-events: none;
 }
-.vk-ranking-end-nav {
-  display: none;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--vk-space-2);
-  margin-block: var(--vk-space-4) var(--vk-space-2);
-  padding-block-start: var(--vk-space-3);
-  border-block-start: 1px solid var(--vk-outline-variant);
+.vk-explore__top:is([data-ranking-stuck="true"], :has(.vk-ranking-context:focus-within)) > .vk-ranking-context {
+  display: grid;
+  z-index: 1;
+  pointer-events: auto;
 }
-:root:is([data-text="150"], [data-text="200"]) .vk-ranking-end-nav {
-  display: flex;
+.vk-explore__top:is([data-ranking-stuck="true"], :has(.vk-ranking-context:focus-within)) > .vk-explore__heading {
+  opacity: 0;
 }
-@media (max-height: 479px) {
-  .vk-ranking-end-nav { display: flex; }
+.vk-explore__top:is([data-ranking-stuck="true"], :has(.vk-ranking-context:focus-within)) > .vk-discovery-toolbar {
+  visibility: hidden;
+}
+.vk-explore__top:is([data-ranking-stuck="true"], :has(.vk-ranking-context:focus-within)) #open-public-search {
+  position: absolute;
+  z-index: 2;
+  inset-block-start: var(--vk-space-1);
+  inset-inline-end: 0;
+  visibility: var(--vk-ranking-search-visibility, hidden);
+  pointer-events: auto;
+}
+.vk-explore__top:is([data-ranking-stuck="true"], :has(.vk-ranking-context:focus-within)) .vk-discovery-toolbar a:focus {
+  visibility: visible;
+  z-index: 2;
+  pointer-events: auto;
+}
+@media (min-height: 480px) {
+  :root:not([data-text="150"]):not([data-text="200"]) .vk-explore__top {
+    --vk-ranking-search-visibility: visible;
+    --vk-ranking-search-room: calc(var(--vk-size-hit-target) + var(--vk-space-3));
+  }
+}
+html:has(.vk-explore__top[data-ranking-stuck="true"]) {
+  scroll-padding-block-start: min(34dvh, 110px);
+}
+/* On a short enlarged-text Ranking viewport, the labeled mobile links follow
+ * the content so the reading area does not sit between two persistent bars. */
+@media (width < 760px) and (max-height: 360px) {
+  :root:is([data-text="150"], [data-text="200"]) #shell[data-layout="auto"]:has(.vk-ranking-context) > .vk-ui-bottom-nav {
+    position: static;
+  }
+  :root:is([data-text="150"], [data-text="200"]) #shell[data-layout="auto"]:has(.vk-ranking-context) > .vk-ui-scaffold__content {
+    --vk-ui-bar-height: 0px;
+  }
 }
 .vk-discovery-toolbar {
   justify-content: flex-end;
@@ -1791,18 +1832,6 @@ html:has(.vk-discovery:not(.vk-discovery--tag), .vk-desk--index, .vk-me) { scrol
 /* Desktop keeps the header in reach while reading; never on short viewports or at enlarged text. */
 @media (min-width: 760px) and (min-height: 480px) {
   :root:not([data-text="150"]):not([data-text="200"]) .vk-discovery:not(.vk-discovery--tag) > .vk-explore__top { position: sticky; top: 0; z-index: 4; }
-}
-/* Compact mobile keeps scrolled Ranking orientation sticky without brand chrome. */
-@media (max-width: 759.98px) and (min-height: 480px) {
-  :root:not([data-text="150"]):not([data-text="200"]) .vk-discovery:not(.vk-discovery--tag) > .vk-explore__top[data-ranking-stuck="true"] {
-    position: sticky;
-    top: 0;
-    z-index: 4;
-    padding-block: var(--vk-space-2);
-  }
-  :root:not([data-text="150"]):not([data-text="200"]) .vk-discovery:not(.vk-discovery--tag) > .vk-explore__top[data-ranking-stuck="true"] .vk-brand {
-    display: none;
-  }
 }
 .vk-discovery .vk-public-search { flex: 0 1 328px; }
 .vk-discovery .vk-public-search > .vk-ui-field { margin: 0; }
