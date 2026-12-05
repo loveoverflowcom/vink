@@ -1783,6 +1783,15 @@ pub mod text {
         line_height: 1.45,
         tracking_em: 0.0,
     };
+    pub const MODERATOR_BADGE: TextRole = TextRole {
+        token: "type.moderator-badge",
+        css_prefix: "--vk-type-moderator-badge",
+        family: font::UI,
+        size: TextSize::Fixed(12.0),
+        weight: 600,
+        line_height: 1.2,
+        tracking_em: 0.0,
+    };
     pub const PAGE_TITLE: TextRole = TextRole {
         token: "type.page-title",
         css_prefix: "--vk-type-page-title",
@@ -1823,7 +1832,7 @@ pub mod text {
         tracking_em: 0.0,
     };
 
-    pub const ALL: [TextRole; 11] = [
+    pub const ALL: [TextRole; 12] = [
         BODY,
         CAPTION,
         CODE,
@@ -1831,6 +1840,7 @@ pub mod text {
         EXCERPT,
         HEADLINE,
         LABEL,
+        MODERATOR_BADGE,
         PAGE_TITLE,
         READING,
         SECTION,

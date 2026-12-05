@@ -452,6 +452,8 @@ mod discussion_tests {
                 avatar: None,
                 is_moderator: None,
             }));
+        let mut linked: crate::contract::CommentDto =
+            serde_json::from_value(serde_json::to_value(&linked).unwrap()).unwrap();
         assert!(
             discussion_comment(&linked, &[])
                 .unwrap()

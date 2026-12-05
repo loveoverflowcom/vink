@@ -1291,10 +1291,10 @@
   border-radius: var(--vk-radius-full);
   background: var(--vk-secondary-container);
   color: var(--vk-on-secondary-container);
-  font-family: var(--vk-type-label-font);
-  font-size: 0.75rem;
-  font-weight: 600;
-  line-height: 1.2;
+  font-family: var(--vk-type-moderator-badge-font);
+  font-size: var(--vk-type-moderator-badge-size);
+  font-weight: var(--vk-type-moderator-badge-weight);
+  line-height: var(--vk-type-moderator-badge-line-height);
   overflow-wrap: anywhere;
 }
 
@@ -1307,7 +1307,7 @@
   --vk-moderator-icon-size: 1rem;
   min-block-size: 1.625rem;
   padding-inline: 0.5rem;
-  font-size: 0.8125rem;
+  font-size: var(--vk-type-caption-size);
 }
 
 .vk-ui-byline__identity {

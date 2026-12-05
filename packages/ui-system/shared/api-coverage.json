@@ -239,6 +239,12 @@
     {
       "renderer": "leptos",
       "source": "packages/ui-system/leptos/src/media.rs",
+      "symbol": "ModeratorBadge",
+      "entry": "screen.reader"
+    },
+    {
+      "renderer": "leptos",
+      "source": "packages/ui-system/leptos/src/media.rs",
       "symbol": "ImageFrame",
       "entry": "identity.image-frame"
     },

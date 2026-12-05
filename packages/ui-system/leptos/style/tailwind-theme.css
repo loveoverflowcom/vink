@@ -140,6 +140,10 @@
   --text-vk-label--line-height: var(--vk-type-label-line-height);
   --text-vk-label--letter-spacing: var(--vk-type-label-tracking);
   --text-vk-label--font-weight: var(--vk-type-label-weight);
+  --text-vk-moderator-badge: var(--vk-type-moderator-badge-size);
+  --text-vk-moderator-badge--line-height: var(--vk-type-moderator-badge-line-height);
+  --text-vk-moderator-badge--letter-spacing: var(--vk-type-moderator-badge-tracking);
+  --text-vk-moderator-badge--font-weight: var(--vk-type-moderator-badge-weight);
   --text-vk-page-title: var(--vk-type-page-title-size);
   --text-vk-page-title--line-height: var(--vk-type-page-title-line-height);
   --text-vk-page-title--letter-spacing: var(--vk-type-page-title-tracking);
@@ -166,6 +170,7 @@
   --font-weight-vk-role-excerpt: var(--vk-type-excerpt-weight);
   --font-weight-vk-role-headline: var(--vk-type-headline-weight);
   --font-weight-vk-role-label: var(--vk-type-label-weight);
+  --font-weight-vk-role-moderator-badge: var(--vk-type-moderator-badge-weight);
   --font-weight-vk-role-page-title: var(--vk-type-page-title-weight);
   --font-weight-vk-role-reading: var(--vk-type-reading-weight);
   --font-weight-vk-role-section: var(--vk-type-section-weight);

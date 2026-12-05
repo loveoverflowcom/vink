@@ -354,12 +354,13 @@ object VinkTextRoles {
     val Excerpt = VinkTextRole("type.excerpt", FontRole.Reading, size = 17.sp, maxSize = null, weight = 400, lineHeight = 27.2.sp, trackingEm = 0.0f)
     val Headline = VinkTextRole("type.headline", FontRole.Reading, size = 30.sp, maxSize = null, weight = 500, lineHeight = 37.5.sp, trackingEm = 0.0f)
     val Label = VinkTextRole("type.label", FontRole.Ui, size = 14.sp, maxSize = null, weight = 500, lineHeight = 20.3.sp, trackingEm = 0.0f)
+    val ModeratorBadge = VinkTextRole("type.moderator-badge", FontRole.Ui, size = 12.sp, maxSize = null, weight = 600, lineHeight = 14.4.sp, trackingEm = 0.0f)
     val PageTitle = VinkTextRole("type.page-title", FontRole.Ui, size = 24.sp, maxSize = null, weight = 600, lineHeight = 31.2.sp, trackingEm = 0.0f)
     val Reading = VinkTextRole("type.reading", FontRole.Reading, size = 17.sp, maxSize = 20.sp, weight = 400, lineHeight = 31.45.sp, trackingEm = 0.0f)
     val Section = VinkTextRole("type.section", FontRole.Ui, size = 18.sp, maxSize = null, weight = 600, lineHeight = 25.2.sp, trackingEm = 0.0f)
     val Title = VinkTextRole("type.title", FontRole.Reading, size = 22.sp, maxSize = null, weight = 500, lineHeight = 28.6.sp, trackingEm = 0.0f)
 
-    val all: List<VinkTextRole> = listOf(Body, Caption, Code, Display, Excerpt, Headline, Label, PageTitle, Reading, Section, Title)
+    val all: List<VinkTextRole> = listOf(Body, Caption, Code, Display, Excerpt, Headline, Label, ModeratorBadge, PageTitle, Reading, Section, Title)
 }
 
 /** Motion tokens. Reduced finite transitions become instant; loops stop, never spin at 0 ms. */
