@@ -1,0 +1,4 @@
+interface:
+  display_name: "Vink Debug"
+  short_description: "Tái hiện lỗi và kiểm chứng nguyên nhân trong Vink"
+  default_prompt: "Dùng $vink-debug để tái hiện lỗi, tìm nguyên nhân và kiểm lại bản sửa tại nơi người dùng gặp lỗi."

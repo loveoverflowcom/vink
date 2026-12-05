@@ -7,14 +7,15 @@ Do not run a full discovery ceremony for a small, clear change.
 ## Runtime discovery
 
 The skill source of truth lives in `.agents/skills/<name>/SKILL.md` (with `agents/openai.yaml`
-metadata for Codex and `.claude/skills/<name>` symlinks for Claude Code). All three agent runtimes
+metadata for Codex and `.claude/skills/<name>` symlinks for Claude Code). The agent runtimes
 supported by this repository read the same canonical instructions:
 
 | Runtime | Project rules | Skill discovery | Explicit invocation |
 | --- | --- | --- | --- |
 | **Codex** | `AGENTS.md` | `.agents/skills/<name>/SKILL.md` + `agents/openai.yaml` | `$vink-<name>` (e.g. `$vink-shape`, `$vink-work-item`) |
 | **Claude Code** | `CLAUDE.md` (`@AGENTS.md`) | `.claude/skills/<name>` symlink → `../../.agents/skills/<name>` | `/vink-<name>` (e.g. `/vink-shape`, `/vink-work-item`) |
-| **Antigravity** | `AGENTS.md` (must stay `< 24,000` bytes so `<user_rules>` never truncates) | `.agents/skills/<name>/SKILL.md` (single-line YAML-safe `description:`) | Mention the skill name or read `.agents/skills/<name>/SKILL.md` |
+| **Gemini CLI** | `GEMINI.md` (`@AGENTS.md`) | Workspace alias `.agents/skills/<name>/SKILL.md` in a trusted workspace | Mention the skill by name. Check discovery with `gemini skills list`. [Gemini CLI skills](https://geminicli.com/docs/cli/skills/) |
+| **Antigravity** | `AGENTS.md` (must stay `< 24,000` bytes so `<user_rules>` never truncates) | `.agents/skills/<name>/SKILL.md` (single-line YAML-safe `description:`) | Mention the skill name or use `/vink-<name>` in the app or CLI. [Antigravity skills](https://antigravity.google/docs/skills/) |
 
 In `SKILL.md`, link another skill by its portable name and relative path, e.g.
 [vink-work-item](vink-work-item/SKILL.md). Quote a single-line YAML description containing
@@ -30,7 +31,9 @@ For work crossing UI, parsing/formatting and feature policy, use the [owner map]
 | --- | --- |
 | Clarify feature scope, detect open product rules in `O-01..O-19`, classify product vs technical choices and ask the owner | [vink-shape](vink-shape/SKILL.md) |
 | Turn confirmed decisions into domain/UX/data specs, update owning docs (`docs/product/`, `docs/domains/`, `docs/architecture/`, `docs/engineering/`) and reconcile doc/code drift | [vink-specify](vink-specify/SKILL.md) |
-| Implement a feature, issue, bug fix or continuation | [vink-work-item](vink-work-item/SKILL.md) |
+| Deliver a bounded feature, issue or continuation | [vink-work-item](vink-work-item/SKILL.md) |
+| Investigate a recurring, intermittent or unexplained defect across owners | [vink-debug](vink-debug/SKILL.md) |
+| Repair a localized rule, API, persistence or worker defect and verify the caller | [vink-logic-fix](vink-logic-fix/SKILL.md) |
 | Write or execute a self-contained Vink prompt for another coding chat | [vink-prompt](vink-prompt/SKILL.md) |
 | Explain how an existing Vink flow works in code | [vink-how](vink-how/SKILL.md) |
 | Investigate why a design or behavior was chosen | [vink-why](vink-why/SKILL.md) |
@@ -54,6 +57,6 @@ For work crossing UI, parsing/formatting and feature policy, use the [owner map]
 
 ## Khi công việc đi qua nhiều owner
 
-Một lỗi đã rõ đi thẳng tới skill triển khai hoặc sửa UI. Khi thay đổi quyền, trạng thái hay ý nghĩa dữ liệu mà quy tắc còn mở, dùng `vink-shape`. Khi có quyết định của chủ sản phẩm, dùng `vink-specify` để cập nhật [đúng nguồn](../../docs/references/specification-ownership.md). Ghi current, head và bằng chứng theo SHA khi bàn giao.
+Với lỗi chưa rõ nguyên nhân, bắt đầu ở `vink-debug`. Khi đã có ca tái hiện và biết nơi sửa, đi thẳng tới `vink-ui-fix` hoặc `vink-logic-fix` và kiểm lại cùng ca đó. Khi thay đổi quyền, trạng thái hay ý nghĩa dữ liệu mà quy tắc còn mở, dùng `vink-shape`. Khi có quyết định của chủ sản phẩm, dùng `vink-specify` để cập nhật [đúng nguồn](../../docs/references/specification-ownership.md). Ghi current, head và bằng chứng theo SHA khi bàn giao.
 
 Với tương tác mới, dùng [hướng dẫn interaction](vink-ui-design/references/interaction-ux.md) và [LayoutSpec](vink-layout-spec/SKILL.md) trước khi sang renderer. [Quy trình chất lượng UX](vink-ui-design/references/ux-quality.md) sở hữu phân vai, mốc tham chiếu, ngân sách vòng sửa và bảng năm chiều. [Quy trình đánh giá thư viện CMP](vink-cmp-mobile/references/dependency-evaluation.md) áp dụng khi đổi dependency.
