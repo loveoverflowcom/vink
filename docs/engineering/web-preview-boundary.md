@@ -16,7 +16,7 @@ còn `PENDING`; việc di chuyển không đổi trạng thái đó.
 | PRODUCT | `/ban-viet/bo-suu-tap`, `/bo-suu-tap/:id` | Quản lý bộ của phiên đã xác nhận và trang đọc bộ sưu tập dùng projection Collections. |
 | PRODUCT | `/ban-viet`, `/ban-viet/:id`, `/ban-viet/:id/kiem-duyet` | Desk tác giả, DraftSession/CodeMirror, trạng thái kiểm duyệt và redirect tương thích. Giữ Markdown Live Preview, chuyển định dạng và guard sản phẩm. |
 | RETIRED | `/kiem-duyet`, `/kiem-duyet/ca/:id`, `/kiem-duyet/phan-doi/:id` | [#555](https://github.com/loveoverflowcom/vink/issues/555) gỡ các màn, link, probe quyền trên trang Tôi và CSS chỉ dùng cho staff. URL cũ về 404. Nhân sự dùng [API được phân quyền](../domains/moderation/implementation.md#7-web-kiểm-duyệt). Vink Admin đích dùng bề mặt Staff riêng. |
-| PRODUCT | `/toi`, `/toi/chinh-ho-so`, `/toi/dia-chi` | Account/Profile/Handle và compatibility thuộc owner Profile. Giữ cho #488. |
+| PRODUCT | `/toi`, `/toi/quyen-rieng-tu`, `/toi/chinh-ho-so`, `/toi/dia-chi` | Account/Profile sở hữu màn cài đặt, hồ sơ và link tương thích Handle/Quyền riêng tư (#488, #858). |
 | PRODUCT | `/:author` và hai danh sách `nguoi-theo-doi`, `dang-theo-doi` | Public author/follow resolver kiểm tên, quyền danh sách, alias và tombstone. Giữ. |
 | PRODUCT | `/:author/da-luu` | [Đã lưu](../domains/saved-works/implementation.md#hồ-sơ-web-389) có caller Reader và chủ hồ sơ sau khi xác minh phiên. SSR dùng trang 404 chung. |
 | PRODUCT | `vink-app → vink-web/ssr`, `vink-web/hydrate`, shared UI/patterns/Markdown, npm editor, điều hướng Rust, cache và `vink.css` | App và UX thật. Giữ edge và font, empty/brand, snippet có caller trong Web build, OCI và Pages. |

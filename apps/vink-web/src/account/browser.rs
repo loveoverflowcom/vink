@@ -256,7 +256,7 @@ pub(super) fn verified_email(
     let Some(principal) = session.principal.get_untracked().filter(|_| owns()) else {
         return;
     };
-    spawn_local(async move {
+    leptos::task::spawn_local_scoped_with_cancellation(async move {
         let outcome = api::verified_email().await.and_then(|status| {
             if status.principal_id == principal {
                 Ok(status)

@@ -196,6 +196,7 @@ fn Chrome() -> impl IntoView {
                     <Route path=path!("/thong-bao/nhan-xet/:id/:version") view=notifications::CommentDecisionPage />
                     <Route path=path!("/tac-pham/:id/tham/:revision") view=notifications::EndorsersPage />
                     <Route path=path!("/toi") view=Me />
+                    <Route path=path!("/toi/quyen-rieng-tu") view=pages::profile::ProfilePrivacy />
                     <Route path=path!("/toi/chinh-ho-so") view=pages::profile::EditProfile />
                     <Route path=path!("/toi/dia-chi") view=pages::profile::LegacyHandle />
                     <Route path=path!("/:author") view=pages::handle::Author ssr=SsrMode::Async />

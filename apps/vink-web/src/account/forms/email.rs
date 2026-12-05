@@ -89,32 +89,31 @@ pub(super) fn RegistrationForm(
 pub(in crate::account) fn EmailSettings(epoch: u64) -> impl IntoView {
     let session = Session::current();
     let value = RwSignal::new(None::<Result<String, AuthError>>);
-    let read = move || {
-        value.set(None);
-        session.verified_email(
-            epoch,
-            move || value.try_get_untracked().is_some(),
-            move |answer| value.set(Some(answer.map(|status| status.verified_email))),
-        );
-    };
+    let retry = RwSignal::new(0u64);
     let checking = Memo::new(move |_| session.auth.with(|gate| gate.needs_check()));
     Effect::new(move |_| {
-        if checking.get() {
-            value.set(None);
-        } else {
-            read();
+        retry.track();
+        value.set(None);
+        if !checking.get() {
+            session.verified_email(
+                epoch,
+                move || value.try_get_untracked().is_some(),
+                move |answer| value.set(Some(answer.map(|status| status.verified_email))),
+            );
         }
     });
     view! {
         <div id="account-email" class="vk-account-setting-row">
             <Icon name=IconName::Mail size=vink_ui::IconSize::Small />
             <span class="vk-account-setting-label min-w-0">"Email đăng nhập"
+                <span class="vk-account-email-value block">
                 {move || match value.get() {
-                    None => view! { <crate::ui::PendingRead label="Đang tải…" /> }.into_any(),
+                    None => view! { <crate::ui::PendingRead label="Đang tải email đăng nhập…" size=vink_ui::IndicatorSize::Small /> }.into_any(),
                     Some(Ok(email)) => view! { <span class="vk-account-setting-value block wrap-anywhere">{email}</span><span class="vk-ui-visually-hidden">"Đã xác minh"</span> }.into_any(),
                     Some(Err(_)) => view! { <span role="status">"Chưa tải được email."</span>
-                        <Button leading=vink_ui::IconName::Refresh variant=ButtonVariant::Text on_press=move |_| read()>"Thử lại"</Button> }.into_any(),
+                        <Button leading=vink_ui::IconName::Refresh variant=ButtonVariant::Text on_press=move |_| retry.update(|value| *value += 1)>"Thử lại"</Button> }.into_any(),
                 }}
+                </span>
             </span>
             {move || matches!(value.get(), Some(Ok(_))).then(|| view! { <Icon name=IconName::VerifiedUser size=vink_ui::IconSize::Small /> })}
         </div>

@@ -309,6 +309,20 @@ a {
 .vk-account-setting-action > .vk-ui-button[data-state="disabled"] { color: var(--vk-disabled-content); }
 .vk-account-setting-action > .vk-ui-button[data-state="disabled"] .vk-ui-icon { color: inherit; }
 .vk-account-setting .vk-account-form { margin-block-start: var(--vk-space-2); }
+.vk-account-email-value { min-block-size: 1lh; }
+.vk-account-email-value .vk-pending-read {
+  display: flex;
+  align-items: center;
+  font: var(--vk-type-caption-weight) var(--vk-type-caption-size)/var(--vk-type-caption-line-height) var(--vk-type-caption-font);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .vk-account-settings-enter {
+    animation: vk-account-settings-enter var(--vk-duration-short) var(--vk-ease-emphasized);
+  }
+  @keyframes vk-account-settings-enter {
+    from { opacity: .85; }
+  }
+}
 .vk-account-settings :is(h2, h3) { margin: 0; }
 /* Centre the 32px avatar on the shared icon axis, including in the expanded rail. */
 .vk-nav-account-avatar { display: inline-flex; align-items: center; justify-content: center; }

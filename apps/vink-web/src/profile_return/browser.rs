@@ -1,4 +1,5 @@
-use super::Locator;
+use super::{Locator, settings_heading};
+use crate::pages::profile::{EDIT_PATH, LEGACY_PRIVACY_HREF, PRIVACY_PATH};
 use js_sys::{Object, Reflect};
 use leptos::prelude::*;
 use serde::{Serialize, de::DeserializeOwned};
@@ -11,7 +12,10 @@ const FEED: &str = "vinkFeedReturn";
 mod focus;
 mod saved;
 pub(crate) use focus::focus_relationship_return;
-use focus::{FocusRequest, SETTING_FOCUS, cancel, clear_tasks, restore, schedule, start};
+use focus::{
+    FocusRequest, FocusScroll, SETTING_FOCUS, cancel, cancel_settings_focus, clear_tasks, restore,
+    schedule, start,
+};
 pub(crate) use saved::{fence_saved_returns, focus_return, remember_return, return_pages};
 const ALIAS: &str = "vinkProfileAliasFocus";
 const RECHECK: &str = "vinkProfileRecheck";
@@ -229,27 +233,32 @@ fn click(event: Event) {
     clear_tasks();
     let href = format!("{}{}{}", link.pathname(), link.search(), link.hash());
     let preserve = link.has_attribute("data-profile-return") && !link.id().is_empty();
-    let heading = if !preserve {
-        ""
+    let (heading, scroll) = if href == LEGACY_PRIVACY_HREF {
+        ("quyen-rieng-tu", FocusScroll::Anchor)
+    } else if !preserve {
+        ("", FocusScroll::Nearest)
+    } else if let Some(heading) = settings_heading(&href) {
+        // The router has already reset the document scroll when an anchorless push commits.
+        (heading, FocusScroll::Preserve)
     } else if link.pathname().starts_with("/@") {
-        if matches!(
+        let heading = if matches!(
             link.pathname().split('/').nth(2),
             Some("nguoi-theo-doi" | "dang-theo-doi")
         ) {
             "relationship-title"
         } else {
             "author-profile-heading"
-        }
+        };
+        (heading, FocusScroll::Nearest)
     } else {
-        match href.as_str() {
-            "/toi/chinh-ho-so" => "edit-profile-heading",
-            "/toi/chinh-ho-so#quyen-rieng-tu" => "quyen-rieng-tu",
+        let heading = match href.as_str() {
             "/toi#edit-profile-link" => "edit-profile-link",
-            "/toi?quan-ly=tai-khoan" => "me-title",
+            "/toi#profile-privacy-link" => "profile-privacy-link",
             "/toi#account-management-link" => "account-management-link",
             "/toi?quan-ly=tai-khoan#account-deletion-link" => "account-deletion-link",
             _ => "",
-        }
+        };
+        (heading, FocusScroll::Nearest)
     };
     let source = address();
     DESTINATION.with_borrow_mut(|p| {
@@ -260,28 +269,27 @@ fn click(event: Event) {
             cursor: None,
         })
     });
-    if !preserve {
-        return;
+    if preserve {
+        let id = link.id();
+        let cursor = link.closest("li").ok().flatten().and_then(|li| {
+            if id.starts_with("rel-person-") {
+                li.get_attribute("data-rel-cursor")
+            } else if id.starts_with("search-author-") {
+                li.get_attribute("data-author-cursor")
+            } else {
+                None
+            }
+        });
+        let _ = put(
+            PROFILE,
+            &Locator {
+                id,
+                source,
+                href: href.clone(),
+                cursor,
+            },
+        );
     }
-    let id = link.id();
-    let cursor = link.closest("li").ok().flatten().and_then(|li| {
-        if id.starts_with("rel-person-") {
-            li.get_attribute("data-rel-cursor")
-        } else if id.starts_with("search-author-") {
-            li.get_attribute("data-author-cursor")
-        } else {
-            None
-        }
-    });
-    let _ = put(
-        PROFILE,
-        &Locator {
-            id,
-            source,
-            href: href.clone(),
-            cursor,
-        },
-    );
     if !heading.is_empty() {
         start(FocusRequest {
             expected: href,
@@ -289,6 +297,7 @@ fn click(event: Event) {
             entry: None,
             fallback: String::new(),
             source: Some(link.into()),
+            scroll,
         });
     }
 }
@@ -345,6 +354,14 @@ pub(crate) fn mount_profile_navigation() {
         })
         .filter(|a| a.address == address() && a.expires >= js_sys::Date::now());
     let alias_entry = alias.is_some();
+    let legacy_entry = address() == LEGACY_PRIVACY_HREF;
+    let history_entry = window().performance().is_some_and(|p| {
+        Reflect::get(&p.get_entries_by_type("navigation").get(0), &"type".into())
+            .ok()
+            .and_then(|t| t.as_string())
+            .as_deref()
+            == Some("back_forward")
+    });
     let resume = {
         let parked = parked.clone();
         move |ev: Event| {
@@ -355,7 +372,7 @@ pub(crate) fn mount_profile_navigation() {
                 && !ev
                     .dyn_ref::<web_sys::PageTransitionEvent>()
                     .is_some_and(|e| e.persisted())
-                && alias_entry
+                && (alias_entry || legacy_entry)
             {
                 return;
             }
@@ -364,7 +381,7 @@ pub(crate) fn mount_profile_navigation() {
                     reload();
                 }
             } else {
-                restore();
+                restore(ev.type_() == "popstate" || history_entry);
             }
         }
     };
@@ -374,6 +391,8 @@ pub(crate) fn mount_profile_navigation() {
         Listener::new(&doc, "click", false, click),
         Listener::new(&doc, "pointerdown", true, |_| cancel()),
         Listener::new(&doc, "keydown", true, |_| cancel()),
+        Listener::new(&doc, "wheel", true, |_| cancel_settings_focus()),
+        Listener::new(&doc, "touchmove", true, |_| cancel_settings_focus()),
         Listener::new(&doc, "focusin", true, |ev| {
             if !SETTING_FOCUS.get()
                 && ev
@@ -389,7 +408,7 @@ pub(crate) fn mount_profile_navigation() {
             if ev
                 .dyn_ref::<web_sys::PageTransitionEvent>()
                 .is_some_and(|e| e.persisted())
-                && (matches!(path.as_str(), "/" | "/toi" | "/toi/chinh-ho-so")
+                && (matches!(path.as_str(), "/" | "/toi" | EDIT_PATH | PRIVACY_PATH)
                     || ["/the/", "/tac-pham/", "/@"]
                         .iter()
                         .any(|p| path.starts_with(p)))
@@ -430,18 +449,22 @@ pub(crate) fn mount_profile_navigation() {
             entry: None,
             fallback: String::new(),
             source: None,
+            scroll: FocusScroll::Nearest,
         });
     }
     if field(RECHECK).and_then(|v| v.as_string()).as_deref() == Some(&address()) {
         let _ = replace(RECHECK, None);
-        restore();
-    } else if window().performance().is_some_and(|p| {
-        Reflect::get(&p.get_entries_by_type("navigation").get(0), &"type".into())
-            .ok()
-            .and_then(|t| t.as_string())
-            .as_deref()
-            == Some("back_forward")
-    }) {
-        restore();
+        restore(true);
+    } else if history_entry {
+        restore(true);
+    } else if legacy_entry {
+        start(FocusRequest {
+            expected: LEGACY_PRIVACY_HREF.into(),
+            id: "quyen-rieng-tu".into(),
+            entry: None,
+            fallback: String::new(),
+            source: None,
+            scroll: FocusScroll::Anchor,
+        });
     }
 }

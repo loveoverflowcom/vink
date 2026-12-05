@@ -87,7 +87,11 @@ pub fn Me() -> impl IntoView {
             Mode::Hub => "Tài khoản — Vink",
         } />
         <Meta name="robots" content="noindex" />
-        <section id="me" class="vk-me grid gap-vk-6" aria-labelledby="me-title">
+        <section id="me" class="vk-me grid gap-vk-6" aria-labelledby=move || match mode.get() {
+            Mode::Hub => "me-title",
+            Mode::Management => "account-management-title",
+            Mode::Deletion => "account-deletion-title",
+        }>
             <Show when=move || managing.get() fallback=move || view! {
                 <AccountHub>
                     {move || return_href.with(|target| {

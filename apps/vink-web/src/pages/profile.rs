@@ -5,8 +5,10 @@ use vink_ui::{BackLink, Heading, HeadingLevel, Link, TypeRole};
 
 use crate::account::Session;
 
-pub(super) const EDIT_PATH: &str = "/toi/chinh-ho-so";
-pub(crate) const PRIVACY_PATH: &str = "/toi/chinh-ho-so#quyen-rieng-tu";
+pub(crate) const EDIT_PATH: &str = "/toi/chinh-ho-so";
+pub(crate) const PRIVACY_PATH: &str = "/toi/quyen-rieng-tu";
+#[cfg(any(feature = "browser", test))]
+pub(crate) const LEGACY_PRIVACY_HREF: &str = "/toi/chinh-ho-so#quyen-rieng-tu";
 const HANDLE_PATH: &str = "/toi/chinh-ho-so#dia-chi-tac-gia";
 
 /// The old private address only redirects. No profile or Handle request is made here.
@@ -128,47 +130,85 @@ fn OwnProfileLink() -> impl IntoView {
     ()
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ProfilePage {
+    Edit,
+    Privacy,
+}
+
 #[component]
 pub(crate) fn EditProfile() -> impl IntoView {
+    view! { <PrivateProfilePage page=ProfilePage::Edit /> }
+}
+
+#[component]
+pub(crate) fn ProfilePrivacy() -> impl IntoView {
+    view! { <PrivateProfilePage page=ProfilePage::Privacy /> }
+}
+
+#[component]
+fn PrivateProfilePage(page: ProfilePage) -> impl IntoView {
     let session = Session::current();
     super::ResponseStatus::capture().set_no_store();
+    let (title, document_title, heading, back, back_id) = match page {
+        ProfilePage::Edit => (
+            "Chỉnh hồ sơ",
+            "Chỉnh hồ sơ · Vink",
+            "edit-profile-heading",
+            "/toi#edit-profile-link",
+            "profile-back",
+        ),
+        ProfilePage::Privacy => (
+            "Quyền riêng tư",
+            "Quyền riêng tư · Vink",
+            "privacy-heading",
+            "/toi#profile-privacy-link",
+            "privacy-back",
+        ),
+    };
 
     view! {
-        <Title text="Chỉnh hồ sơ · Vink" />
+        <Title text=document_title />
         <Meta name="robots" content="noindex" />
-        // Layout A (#778): the --vk-measure column of Tài khoản, header Back above its own H1.
-        <section class="vk-me vk-profile-edit grid w-full [max-inline-size:var(--vk-measure)] min-w-0 gap-vk-6" aria-labelledby="edit-profile-heading">
+        <section class="vk-me vk-profile-edit grid w-full [max-inline-size:var(--vk-measure)] min-w-0 gap-vk-6" aria-labelledby=heading>
             <header class="grid min-w-0 justify-items-start gap-vk-3">
-                <BackLink href="/toi#edit-profile-link" label="Tài khoản"
-                    attr:id="profile-back" attr:data-profile-return="true" />
-                // `class:` keeps the role class; `attr:class` would replace it.
-                <Heading id="edit-profile-heading" level=HeadingLevel::H1 role=TypeRole::Title
+                <BackLink href=back label="Tài khoản" attr:id=back_id attr:data-profile-return="true" />
+                <Heading id=heading level=HeadingLevel::H1 role=TypeRole::Title
                     class:wrap-anywhere=true attr:tabindex="-1">
-                    "Chỉnh hồ sơ"
+                    {title}
                 </Heading>
             </header>
-            <For each={move || session.profile_scope.get().into_iter().collect::<Vec<_>>()}
-                key=Clone::clone
-                children=move |scope| view! { <OwnProfileHost scope /> }
-            />
-            <Show when=move || session.profile_scope.get().is_none()>
-                {move || if session.checking() || matches!(session.standing.get(), crate::session::Standing::Unknown) {
-                    view! { <crate::ui::PendingRead label="Đang kiểm tra phiên…" /> }.into_any()
-                } else {
-                    view! { <p><Link href="/toi">"Mở Tài khoản"</Link></p> }.into_any()
-                }}
-            </Show>
+            <div class="grid min-w-0 gap-vk-3">
+                <For each={move || session.profile_scope.get()}
+                    key=Clone::clone
+                    children=move |scope| view! { <OwnProfileHost scope page /> }
+                />
+                <Show when=move || session.profile_scope.get().is_none()>
+                    {move || if session.checking() || matches!(session.standing.get(), crate::session::Standing::Unknown) {
+                        view! { <crate::ui::PendingRead label="Đang kiểm tra phiên…" /> }.into_any()
+                    } else if session.standing.get() == crate::session::Standing::Unavailable {
+                        view! {
+                            <p role="status">"Chưa kiểm tra được phiên."</p>
+                            <vink_ui::Button variant=vink_ui::ButtonVariant::Tonal on_press=move |_| session.refresh()>
+                                "Kiểm tra lại"
+                            </vink_ui::Button>
+                        }.into_any()
+                    } else {
+                        view! { <p><Link href="/toi">"Mở Tài khoản"</Link></p> }.into_any()
+                    }}
+                </Show>
+            </div>
         </section>
     }
 }
 
 #[component]
-fn OwnProfileHost(scope: String) -> impl IntoView {
+fn OwnProfileHost(scope: String, page: ProfilePage) -> impl IntoView {
     #[cfg(feature = "browser")]
-    return view! { <browser::OwnProfileHost scope /> };
+    return view! { <browser::OwnProfileHost scope page /> };
     // SSR renders nothing here: the own overlay is fetched no-store after hydration.
     #[cfg(not(feature = "browser"))]
-    let _ = scope;
+    let _ = (scope, page);
 }
 
 #[cfg(feature = "browser")]

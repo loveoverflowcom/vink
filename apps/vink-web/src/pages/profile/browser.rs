@@ -3,7 +3,8 @@ mod driver;
 mod handle;
 
 use super::{
-    inline::{Editor, Field, Policy, Status},
+    ProfilePage,
+    inline::{Field, Policy, Status},
     privacy::{PrivacySelect, choice_id},
 };
 use crate::{
@@ -13,7 +14,7 @@ use crate::{
 };
 pub(crate) use driver::provide_draft;
 use driver::{Driver, Form};
-use leptos::prelude::*;
+use leptos::{prelude::*, task::spawn_local_scoped_with_cancellation};
 use vink_ui::{
     Button, ButtonVariant, Dialog, DismissPolicy, FieldVariant, Heading, HeadingLevel, Icon,
     IconName, IconSize, TextArea, TextField, TextInput, TypeRole,
@@ -21,26 +22,35 @@ use vink_ui::{
 use wasm_bindgen::JsCast;
 
 #[component]
-pub(super) fn OwnProfileHost(scope: String) -> impl IntoView {
+pub(super) fn OwnProfileHost(scope: String, page: ProfilePage) -> impl IntoView {
     let session = Session::current();
     let attempt = RwSignal::new(0u64);
     let key = StoredValue::new(scope);
-    let loaded = LocalResource::new(move || {
+    let loaded = RwSignal::new(None);
+    let loading = match page {
+        ProfilePage::Edit => "Đang tải hồ sơ của bạn…",
+        ProfilePage::Privacy => "Đang tải quyền riêng tư…",
+    };
+    Effect::new(move |_| {
         attempt.track();
-        async move { api::load_own_profile().await }
+        loaded.set(None);
+        spawn_local_scoped_with_cancellation(async move {
+            loaded.set(Some(api::load_own_profile().await));
+        });
     });
-    view! {
-        <Suspense fallback=|| view! { <crate::ui::PendingRead label="Đang tải hồ sơ của bạn…" /> }>
-            {move || loaded.get().map(|result| match result {
-                Ok(profile) if same_owner(session, key, &profile) =>
-                    view! { <ProfileForm scope=key initial=profile /> }.into_any(),
-                _ => view! {
-                    <p role="alert">"Chưa tải được hồ sơ của bạn."</p>
-                    <Button leading=vink_ui::IconName::Refresh variant=ButtonVariant::Tonal
-                        on_press=Callback::new(move |()| attempt.update(|value| *value += 1))>"Thử lại"</Button>
-                }.into_any(),
-            })}
-        </Suspense>
+    move || match loaded.get() {
+        None => view! { <crate::ui::PendingRead label=loading /> }.into_any(),
+        Some(Ok(profile)) if same_owner(session, key, &profile) => {
+            view! { <ProfileForm scope=key initial=profile page /> }.into_any()
+        }
+        Some(_) => view! {
+            <div class="grid justify-items-start gap-vk-2">
+                <p role="alert">"Chưa tải được hồ sơ của bạn."</p>
+                <Button leading=IconName::Refresh variant=ButtonVariant::Tonal
+                    on_press=move |_| attempt.update(|value| *value += 1)>"Thử lại"</Button>
+            </div>
+        }
+        .into_any(),
     }
 }
 
@@ -60,32 +70,35 @@ fn announce_change() {
 }
 
 #[component]
-fn ProfileForm(scope: StoredValue<String>, initial: OwnProfile) -> impl IntoView {
+fn ProfileForm(
+    scope: StoredValue<String>,
+    initial: OwnProfile,
+    page: ProfilePage,
+) -> impl IntoView {
     let session = Session::current();
-    let handle = handle::Controller::new(session, scope, initial.principal_id.clone());
+    let editing = page == ProfilePage::Edit;
+    let handle =
+        editing.then(|| handle::Controller::new(session, scope, initial.principal_id.clone()));
     let d = Driver::mount(session, scope.get_value(), initial);
     let form = Form(StoredValue::new(d.clone()));
-    handle.refresh();
-    super::observe_changes(move || {
+    if let Some(handle) = handle {
         handle.refresh();
+    }
+    super::observe_changes(move || {
+        if let Some(handle) = handle {
+            handle.refresh();
+        }
         d.refresh();
     });
-    let privacy = NodeRef::<leptos::html::Div>::new();
-    Effect::new(move |_| {
-        if let Some(region) = privacy.get()
-            && window()
-                .location()
-                .hash()
-                .is_ok_and(|h| h == "#quyen-rieng-tu")
-            && document().active_element().is_none_or(|a| {
-                a.tag_name() == "BODY"
-                    || matches!(a.id().as_str(), "noi-dung" | "edit-profile-heading")
-            })
-        {
-            region.scroll_into_view();
-            let _ = region.focus();
-        }
-    });
+    let unsaved = move || {
+        form.read(|e| {
+            if editing {
+                e.unsaved()
+            } else {
+                e.privacy_unsaved()
+            }
+        })
+    };
     let navigating = StoredValue::new(false);
     let down = window_event_listener(leptos::ev::mousedown, move |ev| {
         navigating.set_value(
@@ -97,7 +110,7 @@ fn ProfileForm(scope: StoredValue<String>, initial: OwnProfile) -> impl IntoView
     });
     let up = window_event_listener(leptos::ev::mouseup, move |_| navigating.set_value(false));
     let unload = window_event_listener(leptos::ev::beforeunload, move |ev| {
-        if form.read(Editor::unsaved) {
+        if unsaved() {
             ev.prevent_default();
         }
     });
@@ -113,7 +126,7 @@ fn ProfileForm(scope: StoredValue<String>, initial: OwnProfile) -> impl IntoView
     let source_link = StoredValue::new_local(None::<web_sys::HtmlAnchorElement>);
     let released = StoredValue::new(false);
     let registration = guard.register(move |to| {
-        if released.get_value() || !form.read(Editor::unsaved) {
+        if released.get_value() || !unsaved() {
             return false;
         }
         let link = document()
@@ -151,6 +164,7 @@ fn ProfileForm(scope: StoredValue<String>, initial: OwnProfile) -> impl IntoView
         form.read(|e| {
             [Field::Name, Field::Bio]
                 .into_iter()
+                .filter(|_| editing)
                 .chain(Policy::ALL.map(Field::Policy))
                 .filter_map(|field| {
                     let msg = feedback(e.status(field), field);
@@ -160,34 +174,30 @@ fn ProfileForm(scope: StoredValue<String>, initial: OwnProfile) -> impl IntoView
                 .join(" ")
         })
     });
+    let leave_title = if editing {
+        "Rời Chỉnh hồ sơ?"
+    } else {
+        "Rời Quyền riêng tư?"
+    };
     view! {
-        <div class="vk-profile-form grid min-w-0 gap-vk-6">
-            <avatar::ProfileAvatar form />
-            <div id="profile-fields" class="vk-profile-identity grid min-w-0 gap-vk-4">
-                <InlineText form field=Field::Name skip_blur />
-                <handle::HandleRow controller=handle />
-            </div>
-            <div class="grid min-w-0 gap-vk-3 border-t border-vk-outline-variant pt-vk-6">
-                <InlineText form field=Field::Bio skip_blur />
-                <PolicyField form policy=Policy::Bio />
-            </div>
-            <div id="quyen-rieng-tu" node_ref=privacy tabindex="-1" role="group"
-                aria-labelledby="profile-privacy-heading"
-                class="grid min-w-0 gap-vk-4 border-t border-vk-outline-variant pt-vk-6 focus-visible:outline-2 focus-visible:[outline-color:var(--vk-focus-ring)]">
-                <Heading id="profile-privacy-heading" level=HeadingLevel::H2 role=TypeRole::Title>"Quyền riêng tư"</Heading>
-                <Show when=move || form.read(|e| e.acked.avatar_picker.is_some())>
-                    <p class="vk-profile-avatar-disclosure">"Ảnh đại diện · Luôn công khai"</p>
-                </Show>
-                <PolicyList form id="profile-privacy-followers" label="Người theo dõi bạn"
-                    policies=&[Policy::FollowersList, Policy::FollowersCount] />
-                <PolicyList form id="profile-privacy-following" label="Bạn đang theo dõi"
-                    policies=&[Policy::Following] />
-            </div>
+        <div class="vk-profile-form grid min-w-0 gap-vk-6" class:vk-account-settings-enter=!editing>
+            {handle.map(|handle| view! {
+                <avatar::ProfileAvatar form />
+                <div id="profile-fields" class="vk-profile-identity grid min-w-0 gap-vk-4">
+                    <InlineText form field=Field::Name skip_blur />
+                    <handle::HandleRow controller=handle />
+                </div>
+                <div class="grid min-w-0 gap-vk-3 border-t border-vk-outline-variant pt-vk-6">
+                    <InlineText form field=Field::Bio skip_blur />
+                    <PolicyField form policy=Policy::Bio />
+                </div>
+                <handle::HandleDialog controller=handle />
+            })}
+            <ProfilePrivacyFields form editing />
             <p id="profile-message" role="status" aria-atomic="true" class="sr-only">{announcement}</p>
         </div>
-        <handle::HandleDialog controller=handle />
         <Dialog id="profile-leave" open=Signal::derive(move ||destination.with(Option::is_some))
-            title=String::from("Rời Chỉnh hồ sơ?") dismiss=DismissPolicy::EscapeOnly
+            title=String::from(leave_title) dismiss=DismissPolicy::EscapeOnly
             on_dismiss=move |_|destination.set(None)
             actions=move ||view!{
                 <Button id="profile-stay" variant=ButtonVariant::Text on_press=move |_|destination.set(None)>"Ở lại"</Button>
@@ -195,6 +205,34 @@ fn ProfileForm(scope: StoredValue<String>, initial: OwnProfile) -> impl IntoView
             }>
             <p>"Bạn có thay đổi chưa được xác nhận. Bản nháp được giữ trong phiên này."</p>
         </Dialog>
+    }
+}
+
+#[component]
+fn ProfilePrivacyFields(form: Form, editing: bool) -> impl IntoView {
+    view! {
+        <div id="quyen-rieng-tu" tabindex="-1" role="group"
+            aria-labelledby=if editing { "profile-privacy-heading" } else { "privacy-heading" }
+            class="grid min-w-0 gap-vk-4 focus-visible:outline-2 focus-visible:[outline-color:var(--vk-focus-ring)]"
+            class:border-t=editing class:border-vk-outline-variant=editing class:pt-vk-6=editing>
+            {if editing {
+                view! {
+                    <Heading id="profile-privacy-heading" level=HeadingLevel::H2 role=TypeRole::Title>"Quyền riêng tư"</Heading>
+                }.into_any()
+            } else {
+                view! {
+                    <Heading id="profile-privacy-bio-heading" level=HeadingLevel::H2 role=TypeRole::Title>"Giới thiệu"</Heading>
+                    <PolicyField form policy=Policy::Bio />
+                }.into_any()
+            }}
+            <Show when=move || form.read(|e| e.acked.avatar_picker.is_some())>
+                <p class="vk-profile-avatar-disclosure">"Ảnh đại diện · Luôn công khai"</p>
+            </Show>
+            <PolicyList form id="profile-privacy-followers" label="Người theo dõi bạn"
+                policies=&[Policy::FollowersList, Policy::FollowersCount] />
+            <PolicyList form id="profile-privacy-following" label="Bạn đang theo dõi"
+                policies=&[Policy::Following] />
+        </div>
     }
 }
 

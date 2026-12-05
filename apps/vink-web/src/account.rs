@@ -331,15 +331,6 @@ pub(crate) fn account_deletion_available() -> bool {
 #[component]
 pub(crate) fn AccountDeletionPage() -> impl IntoView {
     let session = Session::current();
-    let heading = NodeRef::<leptos::html::H1>::new();
-    Effect::new(move |_| {
-        if let Some(heading) = heading.get() {
-            #[cfg(feature = "browser")]
-            let _ = heading.focus();
-            #[cfg(not(feature = "browser"))]
-            let _ = heading;
-        }
-    });
     // An active member came from Quản lý tài khoản; a guest or suspended account from Tài khoản.
     let managed = Memo::new(move |_| matches!(session.standing.get(), Standing::Active(_)));
     view! {
@@ -350,7 +341,7 @@ pub(crate) fn AccountDeletionPage() -> impl IntoView {
             } else {
                 view! { <BackLink href="/toi" label="Tài khoản" /> }.into_any()
             }}</div>
-            <h1 id="me-title" class="vk-ui-type-title" tabindex="-1" node_ref=heading>"Quản lý xóa tài khoản"</h1>
+            <h1 id="account-deletion-title" class="vk-ui-type-title" tabindex="-1">"Quản lý xóa tài khoản"</h1>
             <p>"Bạn có thể yêu cầu xóa tài khoản bằng mật khẩu hoặc mã gửi đến email đã xác minh."</p>
             <div id="account-session" class="vk-account-session" data-standing=move || session.standing.with(standing_id)>
                 <forms::AccountDeletion />
@@ -386,14 +377,15 @@ pub(crate) fn AccountManagementPage() -> impl IntoView {
         <div id="page-account-management" class="vk-account grid min-w-0 gap-vk-4">
             <div><BackLink href="/toi#account-management-link" label="Tài khoản"
                 attr:id="account-management-back" attr:data-profile-return="true" /></div>
-            <h1 id="me-title" class="vk-ui-type-title m-0 wrap-anywhere" tabindex="-1">"Quản lý tài khoản"</h1>
-            <div id="account-session" class="vk-account-session" data-standing=move || standing.with(standing_id)>
+            <h1 id="account-management-title" class="vk-ui-type-title m-0 wrap-anywhere" tabindex="-1">"Quản lý tài khoản"</h1>
+            <div id="account-session" class="vk-account-session vk-account-settings-enter" data-standing=move || standing.with(standing_id)>
                 {move || {
                     // Rebuild the private email read on every auth change, like the settings.
                     let epoch = lifetime.get();
                     match standing.get() {
-                        Standing::Unknown => ().into_any(),
+                        Standing::Unknown => view! { <crate::ui::PendingRead label="Đang kiểm tra phiên…" /> }.into_any(),
                         Standing::Unavailable => view! {
+                            <p role="status">"Chưa kiểm tra được phiên."</p>
                             <Button variant=ButtonVariant::Tonal on_press=move |_| session.refresh()>"Kiểm tra lại"</Button>
                         }.into_any(),
                         Standing::Active(_) => view! {
@@ -417,7 +409,7 @@ pub(crate) fn AccountManagementPage() -> impl IntoView {
                         }.into_any(),
                         Standing::Anonymous | Standing::Suspended => view! {
                             <p class="vk-muted">"Hãy đăng nhập để quản lý tài khoản."</p>
-                            <Link attr:id="account-management-help" variant=LinkVariant::Standalone href=ACCOUNT_DELETION_HREF>
+                            <Link attr:id="account-management-help" variant=LinkVariant::Standalone href=ACCOUNT_DELETION_HREF attr:data-profile-return="true">
                                 "Hỗ trợ quản lý tài khoản"
                             </Link>
                         }.into_any(),
@@ -501,7 +493,7 @@ pub(crate) fn AccountHub(children: Children) -> impl IntoView {
                     }
                 }}
                 <Show when=move || !fixture && matches!(standing.get(), Standing::Anonymous | Standing::Suspended)>
-                    <Link attr:id="account-management-help" variant=LinkVariant::Standalone href=ACCOUNT_DELETION_HREF>
+                    <Link attr:id="account-management-help" variant=LinkVariant::Standalone href=ACCOUNT_DELETION_HREF attr:data-profile-return="true">
                         "Hỗ trợ quản lý tài khoản"
                     </Link>
                 </Show>

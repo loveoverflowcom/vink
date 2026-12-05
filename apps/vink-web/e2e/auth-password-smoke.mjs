@@ -496,6 +496,146 @@ async function memberAppearance(page, { base, check, openPage, other, userA, pri
   }
 }
 
+const PRIVACY_PATH = '/toi/quyen-rieng-tu';
+const LEGACY_PRIVACY = '/toi/chinh-ho-so#quyen-rieng-tu';
+
+function settingsTop(heading, back) {
+  return `document.scrollingElement.scrollTop <= 1 &&
+    [${q(heading)}, ${q(back)}].every(node => {
+      const rect = node?.getBoundingClientRect();
+      return rect && rect.top >= 0 && rect.bottom <= innerHeight;
+    })`;
+}
+
+// Measure DOM frames and network dispositions using only route/control metadata.
+async function navigationFrames(page, from, path, heading, ready) {
+  await page.eval(`(() => {
+    const source = ${q(from)};
+    const shell = document.querySelector('#noi-dung');
+    source.addEventListener('click', () => {
+      const start = performance.now();
+      const frames = window.settingsFrames = {
+        sourceScroll: Math.round(document.scrollingElement.scrollTop),
+        firstFrameMs: null, readyFrameMs: null,
+      };
+      const observe = (now) => {
+        if (location.pathname + location.search === ${JSON.stringify(path)} && ${q(heading)}) {
+          if (frames.firstFrameMs === null) {
+            frames.firstFrameMs = Math.round(now - start);
+            frames.firstScroll = Math.round(document.scrollingElement.scrollTop);
+            frames.sameShell = shell === document.querySelector('#noi-dung');
+            frames.indicator = !!document.querySelector('.vk-pending-read .vk-ui-arc');
+          }
+          if (${q(ready)}) {
+            frames.readyFrameMs = Math.round(now - start);
+            return;
+          }
+        }
+        if (now - start < 5000) requestAnimationFrame(observe);
+      };
+      requestAnimationFrame(observe);
+    }, {once:true});
+  })()`);
+}
+
+async function privacyNavigation(page, { base, check, mode }) {
+  const row = '#profile-privacy-link', heading = '#privacy-heading', back = '#privacy-back';
+  const controls = '#profile-following-visibility-self';
+  const account = () => page.waitFor(q(row), 'privacy entry belongs to the active account');
+  const expectTop = () => page.waitFor(`location.pathname === '${PRIVACY_PATH}' && !location.hash &&
+    ${settingsTop(heading, back)} && document.activeElement?.id === 'privacy-heading'`,
+    '#858 Privacy commits at the top and focuses its heading');
+  const original = await page.eval('({ width: innerWidth, height: innerHeight })');
+  const profileReads = captureRequest(page, 'GET', '/api/v1/me/profile');
+  const handleReads = captureRequest(page, 'GET', '/api/v1/me/handle');
+  try {
+    await page.viewport(390, 420);
+    await page.waitFor("!document.querySelector('.vk-account-hero .vk-pending-read')", 'account summary is settled before measuring privacy');
+    await navigationFrames(page, row, PRIVACY_PATH, heading, controls);
+    await page.eval(`${q(row)}.scrollIntoView({block:'center'}); ${q(row)}.focus({preventScroll:true})`);
+    await page.key('Enter');
+    await expectTop();
+    await page.waitFor(`Number.isFinite(window.settingsFrames?.readyFrameMs) && ${q(controls)}`, 'record the ready frame');
+    const frames = await page.eval('window.settingsFrames');
+    check(frames.sourceScroll > 1 && frames.firstScroll <= 1 && frames.sameShell && !frames.indicator &&
+      profileReads.count() === 1 && handleReads.count() === 0,
+      `#858 ${mode} Privacy from a scrolled entry, one profile read and no Handle read (${JSON.stringify(frames)})`);
+
+    await page.eval('history.back()');
+    await page.waitFor("location.pathname === '/toi' && document.activeElement?.id === 'profile-privacy-link'",
+      '#858 Browser Back restores the privacy row');
+    await page.eval('history.forward()');
+    await expectTop();
+    await page.waitFor(q(controls), 'Forward remounts the private settings');
+    await page.click(back);
+    await page.waitFor("location.hash === '#profile-privacy-link' && document.activeElement?.id === 'profile-privacy-link'",
+      '#858 Privacy BackLink restores the privacy row');
+
+    if (mode === 'ssr') {
+      const failed = await holdAnswer(page, 'GET', '/api/v1/me/profile');
+      await page.click(row);
+      await expectTop();
+      check(await failed.held() === 200, '#858 waits on a real authorized profile response');
+      check(await page.eval(`${q('.vk-profile-edit .vk-pending-read')} && !${q('#quyen-rieng-tu')}`),
+        '#858 pending frame reserves the private region without guessed controls');
+      await page.waitFor(q('.vk-profile-edit .vk-pending-read .vk-ui-arc'), '#858 slow read shows the gated indicator');
+      check(await page.eval(settingsTop(heading, back)), '#858 slow response does not move the title or Back');
+      await failed.finish(true);
+      await page.waitFor(q('.vk-profile-edit [role=alert]'), '#858 dropped profile response shows an error');
+      await page.click('.vk-profile-edit button');
+      await page.waitFor(q(controls), '#858 retry loads authorized radio values');
+      await page.click(back);
+      await account();
+      await page.waitFor("!document.querySelector('.vk-account-hero .vk-pending-read')", 'settle Account before holding the next private read');
+
+      const late = await holdAnswer(page, 'GET', '/api/v1/me/profile');
+      await page.click(row);
+      await expectTop();
+      check(await late.held() === 200, '#858 a second real response is held before Back');
+      await page.eval('history.back()');
+      await account();
+      check(await late.finish(false, true) === 'Network.loadingFailed', '#858 leaving cancels the owned fetch');
+      check(await page.eval(`!${q(heading)} && document.activeElement?.id === 'profile-privacy-link'`),
+        '#858 the late response cannot remount privacy or take focus');
+      await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+      await page.click(row);
+      await page.waitFor(q(controls), '#858 privacy ready with reduced motion');
+      check(await page.eval("getComputedStyle(document.querySelector('.vk-account-settings-enter')).animationName === 'none'"),
+        '#858 reduced motion disables the content fade');
+      await page.send('Emulation.setEmulatedMedia', { features: [] });
+
+      for (const [width, scale] of [[320, 200], [390, 150], [834, 100], [1440, 100]]) {
+        await page.viewport(width, 900);
+        await page.eval(`document.documentElement.style.fontSize = '${scale === 100 ? '' : scale + '%'}'`);
+        check(await page.eval(`document.documentElement.scrollWidth <= innerWidth + 1 &&
+          ${q('#quyen-rieng-tu')}.scrollWidth <= ${q('#quyen-rieng-tu')}.clientWidth + 1`),
+          `#858 Privacy has no horizontal overflow at ${width}px/${scale}%`);
+        for (const theme of ['light', 'dark']) {
+          await page.eval(`document.documentElement.dataset.theme = '${theme}'; scrollTo(0, 0)`);
+          await page.capture(`account-privacy-${width}-${theme}-${scale}`, {
+            textScale: scale, textScaleLane: scale === 100 ? 'default-100' : 'dom-override-geometry-only',
+            requiredTargets: [heading, back],
+          });
+        }
+      }
+    }
+    await page.goto(base + PRIVACY_PATH);
+    await page.waitFor(q(controls), '#858 canonical privacy route works after direct load');
+    await page.goto(base + LEGACY_PRIVACY);
+    await page.waitFor("location.hash === '#quyen-rieng-tu' && document.activeElement?.id === 'quyen-rieng-tu'",
+      '#778 legacy direct link still reveals and focuses the Edit Profile privacy group');
+    check(await page.eval(`Boolean(${q('#edit-profile-heading')} && ${q('#profile-bio')}) && !${q(heading)}`),
+      '#778 the legacy group still belongs to the edit form');
+    await page.goto(base + '/toi');
+    await account();
+  } finally {
+    profileReads.close();
+    handleReads.close();
+    await page.eval("document.documentElement.style.fontSize = ''; delete window.settingsFrames");
+    await page.viewport(original.width, original.height);
+  }
+}
+
 async function openManagement(page) {
   await page.click('#account-management-link');
   await page.waitFor(`${q('#page-account-management')} && location.search === '?quan-ly=tai-khoan' &&
@@ -511,9 +651,32 @@ async function leaveManagement(page) {
 // #718: real read-only email, four honest placeholders and one real deletion link.
 async function accountManagement(page, check, email) {
   const before = await page.eval("performance.getEntriesByType('resource').length");
-  await openManagement(page);
+  const heading = '#account-management-title', back = '#account-management-back';
+  const row = '#account-management-link', path = '/toi?quan-ly=tai-khoan';
+  const ui = '#account-email .vk-account-setting-value';
+  const emailRead = captureRequest(page, 'GET', '/api/v1/auth/email');
+  await page.viewport(390, 420);
+  await navigationFrames(page, row, path, heading, ui);
+  await page.eval(`${q(row)}.scrollIntoView({block:'center'}); ${q(row)}.focus({preventScroll:true})`);
+  const delayed = await holdAnswer(page, 'GET', '/api/v1/auth/email');
+  await page.key('Enter');
+  await page.waitFor(`location.pathname + location.search === '${path}' && ${settingsTop(heading, back)} &&
+    document.activeElement?.id === 'account-management-title'`, '#858 management query mode commits at the top');
+  check(await delayed.held() === 200, '#858 management waits for a real email response');
+  await page.waitFor(q('#account-email .vk-ui-arc'), '#858 only the pending email row shows feedback');
+  check(await page.eval(`!${q(ui)} && ${q('#account-deletion-link')} && ${settingsTop(heading, back)}`),
+    '#858 management shows known groups immediately and withholds private email');
+  await delayed.finish(true);
+  await page.waitFor(q('#account-email button'), '#858 failed email read exposes retry');
+  await page.click('#account-email button');
   await page.waitFor(`${q('#account-email')}?.textContent.includes(${JSON.stringify(email)})`,
     '#718 Quản lý tài khoản shows the verified sign-in email read-only');
+  await page.waitFor("Number.isFinite(window.settingsFrames?.readyFrameMs)", '#858 measure management retry ready frame');
+  const frames = await page.eval('window.settingsFrames');
+  check(frames.sourceScroll > 1 && frames.firstScroll <= 1 && frames.sameShell && emailRead.count() === 2,
+    `#858 management resets the scrolled query transition and retries one request (${JSON.stringify(frames)})`);
+  emailRead.close();
+  await page.viewport(1440, 900);
   const shape = await page.eval(`(() => {
     const root = document.querySelector('#page-account-management');
     const rows = ['#account-email', '#account-sign-in-methods', '#account-devices', '#account-two-step',
@@ -543,7 +706,7 @@ async function accountManagement(page, check, email) {
     };
   })()`);
   check(Object.values(shape).every(Boolean), `#718 management groups, honest placeholders and one real deletion link (${JSON.stringify(shape)})`);
-  for (const [width, scale] of [[320, 200], [390, 150], [1440, 100]]) {
+  for (const [width, scale] of [[320, 200], [390, 150], [834, 100], [1440, 100]]) {
     await page.viewport(width, width === 390 ? 844 : 900);
     await page.eval(`document.documentElement.style.fontSize = '${scale === 100 ? '' : scale + '%'}'`);
     const fit = await page.eval(`(() => {
@@ -571,7 +734,7 @@ async function accountManagement(page, check, email) {
   await page.eval("document.querySelector('#account-two-step').click(); document.querySelector('#account-export').click()");
   check(await page.eval("location.search === '?quan-ly=tai-khoan'"), '#718 clicking a placeholder does not navigate');
   await page.click('#account-deletion-link');
-  await page.waitFor(`${q('#page-account-deletion')} && document.activeElement?.id === 'me-title' &&
+  await page.waitFor(`${q('#page-account-deletion')} && document.activeElement?.id === 'account-deletion-title' &&
     document.querySelector('#account-deletion-back')?.getAttribute('href') === '/toi?quan-ly=tai-khoan#account-deletion-link'`,
     '#718 Xóa tài khoản opens the existing deletion page with Back to Quản lý tài khoản');
   check(await page.eval(`!${q('#delete-account-form')}`), '#718 the warning form waits for an explicit open');
@@ -1017,6 +1180,7 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   console.log('Auth password: read-only verified email and OTP continuity:');
   await openAccount(page, base, 'active');
   await accountManagement(page, check, registrationEmail);
+  await privacyNavigation(page, { base, check, mode: 'ssr' });
   const binding = await read(page, '/api/v1/auth/email');
   check(binding.status === 200 && binding.cache === 'no-store' && binding.data.verified_email === registrationEmail &&
     binding.data.principal_id === A.principal_id, 'private email is bound to the signed-in principal');
@@ -1465,11 +1629,9 @@ export async function standalone(page, {args, check, openPage}) {
     document.documentElement.dataset.text === '150'`, 'CSR applies saved choices after mount and confirmation');
   const author = await read(page, '/api/v1/me/profile');
   check(author.status === 200 && Boolean(author.data?.handle), 'new author has a public handle');
+  await privacyNavigation(page, { base, check, mode: 'csr' });
   await page.click('#profile-privacy-link');
-  await page.waitFor("document.activeElement?.id === 'quyen-rieng-tu'", 'CSR opens and focuses the privacy deep link');
-  check(await page.eval("document.querySelector('#profile-back')?.getAttribute('href') === '/toi#edit-profile-link' && " +
-    "Boolean(document.querySelector('.vk-profile-form fieldset.vk-ui-group--segmented #profile-bio-policy-everyone[type=radio]'))"),
-    'CSR mounts the profile and its segmented privacy radios');
+  await page.waitFor(q('#profile-bio-policy-everyone[type=radio]'), 'CSR Privacy mounts the shared segmented radios');
   await page.eval("document.querySelector('#profile-bio-policy-everyone').focus()");
   await page.key('ArrowDown');
   await page.waitFor("document.activeElement?.id==='profile-bio-policy-cancel'", 'CSR Cancel receives focus');
@@ -1479,6 +1641,10 @@ export async function standalone(page, {args, check, openPage}) {
   await page.key('Escape');
   check((await read(page,'/api/v1/me/profile')).data.profile_version===author.data.profile_version,
     '#609 Escape sends no privacy change in CSR');
+  await page.click('#privacy-back');
+  await page.waitFor(q('#edit-profile-link'), 'CSR Back returns to Account');
+  await page.click('#edit-profile-link');
+  await page.waitFor(q('#profile-bio'), 'CSR edit page still owns the inline bio');
   await fill(page, '#profile-bio', 'Giới thiệu viết trên CSR');
   check((await read(page,'/api/v1/me/profile')).data.bio===author.data.bio &&
     !await page.eval("Boolean(document.querySelector('#profile-save'))"),
