@@ -37,6 +37,7 @@ fn author(name: &str, handle: &str) -> Author {
         key: Some(handle.into()),
         published_at: "2026-11-27T08:00:00Z".into(),
         neutral: false,
+        is_moderator: false,
     }
 }
 

@@ -60,7 +60,7 @@ pub use layout::{
 };
 pub use media::{
     AspectRatio, AuthorByline, Avatar, AvatarGroup, AvatarKind, AvatarSize, Icon, IconSize,
-    ImageFrame, ImageState, Person,
+    ImageFrame, ImageState, ModeratorBadge, Person,
 };
 pub use navigation::{
     AdaptiveScaffold, BottomNavigation, CloseReason, Closed, FocusReturn, NavContext,

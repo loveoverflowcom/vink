@@ -57,24 +57,25 @@ Moderator không thấy PII nhạy cảm và không quản lý tài khoản hay 
 
 Mobile giữ Khám phá · Bàn viết · Thông báo · Tài khoản. Mục Kiểm duyệt ở Tài khoản. Desktop/tablet
 dùng rail hoặc drawer. Moderator vào hàng chờ hoặc mở menu ba chấm tại Reader/Nhận xét, với thao tác
-đúng quyền và target. Huy hiệu ở hồ sơ, tên trong nhận xét và phản hồi thể hiện vai trò hiện tại. Khi thu hồi vai trò, huy hiệu biến mất. Huy hiệu không tiết lộ người đã xử lý một ca.
+đúng quyền và target. Huy hiệu ở hồ sơ, nhận xét, phản hồi và byline tác phẩm công khai thể hiện vai trò hiện tại của người viết. Huy hiệu biến mất ở lần đọc kế tiếp sau khi bổ nhiệm hết hạn hoặc bị thu hồi.
 
-### Huy hiệu Moderator — hướng A (#796, 04/12/2026)
+### Huy hiệu Moderator — hướng A ([#826](https://github.com/loveoverflowcom/vink/issues/826), 04/12/2026)
 
-Mạnh chọn hướng A trong ba phương án concept; đây là hướng thiết kế, không phải signoff VDR.
-Concept ở Claude Design chưa là bằng chứng triển khai.
+Mạnh chọn hướng A trong [concept r1](https://drive.google.com/drive/folders/1_H6CkwPb-clp6XGPN4vUVnJsA6WOc2jm). Q01 giữ chữ “Moderator”. Q02 đặt huy hiệu cạnh tên tác giả trên tác phẩm đã công khai. Concept minh họa thiết kế, còn tình trạng VDR theo kho quyết định.
 
 | Mục | Đặc tả |
 | --- | --- |
-| Vùng | Hồ sơ, tên trong nhận xét gốc và phản hồi. Không đặt ở byline tác phẩm hay thẻ feed khi chưa có quyết định riêng. |
+| Vùng | Hồ sơ công khai, nhận xét gốc, phản hồi, Reader và thẻ tác phẩm/feed công khai có tên tác giả. Huy hiệu đi cùng vùng bút danh, ngoài liên kết hồ sơ và tách khỏi tiêu đề tác phẩm. |
 | Hình thức | Viên không tương tác, ngay sau bút danh: icon khiên-dấu-tích 14px (16px ở hồ sơ), chữ “Moderator” 12px (13px ở hồ sơ) đậm 600, cao 22px (26px ở hồ sơ), bo `radius.full`. |
 | Màu | `secondary-container` / `on-secondary-container`, viền trong 1px `outline-variant`. Không dùng `error`, `tertiary` hay `primary-container`. |
 | Tương phản | Chữ trên nền viên: 11,14:1 (sáng), 7,87:1 (tối), tính từ giá trị `tokens.css` ngày 04/12/2026. Ranh giới viên so với thẻ chỉ 1,09–1,67:1; chữ mang nhận diện nên chấp nhận, không dựa vào màu. |
 | Truy cập | Chữ thật, không `title`, không tooltip, không liên kết. Tên truy cập đọc “Bút danh, Moderator”. Icon `aria-hidden`. |
 | Cột hẹp | Khi byline hẹp (container ≤ 14rem), viên xuống dòng dưới bút danh theo container query hiện có. |
-| Không hiện | Hạn, người cấp, nguồn cấp, reviewer, ca đã xử lý; tác giả đã xóa hoặc nhãn trung tính. Sau hết hạn hoặc thu hồi, lần đọc kế tiếp không còn viên. |
+| Không hiện | Hạn, người cấp, nguồn cấp, reviewer và ca đã xử lý. Ẩn viên nếu cờ thiếu hoặc false, tác giả đã xóa, nhãn trung tính hay danh tính chưa xác minh. Viên chỉ nhận diện vai trò của tác giả. |
 
-Chạy preview và browser thật để kiểm sáng/tối, 320px, chữ 200% và bút danh dài có dấu thuộc lát triển khai.
+Thứ tự đọc của vùng danh tính là bút danh rồi huy hiệu. Khi cột hẹp, viên xuống dòng bên dưới vùng tên. Kiểm trên trình duyệt thật với desktop, tablet, 320px và 390px, chữ 100% và 200%, sáng/tối và bút danh dài có dấu. Đo tương phản và kiểm cây truy cập ở cả hai theme.
+
+App lấy cờ tác giả theo bổ nhiệm Moderator toàn Vink còn hiệu lực và standing hiện hành trong lần đọc. Reader và danh sách tác phẩm tính cờ cùng projection công khai. Khi cờ đổi, ETag của payload công khai đổi theo. Feed Đang theo dõi kiểm lại cờ của thẻ giữ lại cùng quyền đọc.
 
 [#555](https://github.com/loveoverflowcom/vink/issues/555) giữ màn hình Staff ở ngoài Product, giữ
 luồng tác giả và URL cũ đã retire. Lát Moderator bổ sung trải nghiệm cộng đồng theo quyền. Kiểm

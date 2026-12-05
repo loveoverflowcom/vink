@@ -137,6 +137,10 @@ Số câu lệnh mỗi request bị chặn trên, không phụ thuộc số tác
 slug, kế nhiệm, khóa truy vấn, tìm, slot, catalog của card; câu nào không cần thì bỏ) cộng `SET TRANSACTION`
 và `SET LOCAL`; không N+1, không tải bản thảo. Không bước nào gọi Identity.
 
+`DISCOVERY_SEARCH_SQL` lấy cờ `author.is_moderator` trong cùng câu đọc tác phẩm từ
+`public_moderator_badge`. Cờ tùy chọn chỉ có trên byline đã liên kết, khi vai trò toàn Vink còn hiệu lực.
+Thay đổi cờ làm thay đổi byte payload và ETag trong cùng lượt đọc tác phẩm.
+
 ## 4. WHY
 
 - **Hiển thị là phép join.** Tác phẩm chỉ công khai qua `publications`. `working_drafts`,

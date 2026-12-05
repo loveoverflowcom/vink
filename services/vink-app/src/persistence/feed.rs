@@ -78,6 +78,7 @@ const CARDS_SQL: &str = concat!(
     ),
     ")
     SELECT p.work_id, p.revision_id, r.title, r.document, a.display_name, a.handle, a.retired, a.avatar_id,
+           public_moderator_badge(a.id) AS is_moderator,
            p.first_published_at AS published_at, p.metadata_snapshot_id, s.digest,
            p.first_published_at
       FROM eligible p

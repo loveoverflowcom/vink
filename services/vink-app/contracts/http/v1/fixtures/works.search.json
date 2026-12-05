@@ -6,8 +6,11 @@
       "excerpt": "Trời ngả chiều qua mái ngói cũ.",
       "author_display_name": "Lê Thu",
       "author": {
-        "kind": "unavailable",
-        "label": "Lê Thu"
+        "kind": "linked",
+        "pen_name": "Lê Thu",
+        "handle": "le-thu",
+        "href": "/@le-thu",
+        "is_moderator": true
       },
       "published_at": "2026-10-30T08:00:00Z",
       "tags": [

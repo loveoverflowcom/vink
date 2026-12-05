@@ -4,8 +4,11 @@
   "title": "[Mẫu] Mưa trên phố cũ",
   "author_display_name": "Tác giả mẫu (dữ liệu phát triển)",
   "author": {
-    "kind": "unavailable",
-    "label": "Tác giả mẫu (dữ liệu phát triển)"
+    "kind": "linked",
+    "pen_name": "Tác giả mẫu (dữ liệu phát triển)",
+    "handle": "tac-gia-mau",
+    "href": "/@tac-gia-mau",
+    "is_moderator": true
   },
   "published_at": "2026-10-30T08:00:00Z",
   "document": {

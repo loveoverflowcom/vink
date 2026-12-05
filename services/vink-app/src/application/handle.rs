@@ -42,6 +42,9 @@ pub struct AuthorRef {
     pub href: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub avatar: Option<Box<AvatarRef>>,
+    /// Current public fact on a work byline. Unset on other author references.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub is_moderator: Option<bool>,
 }
 
 impl AuthorRef {
@@ -51,6 +54,7 @@ impl AuthorRef {
             pen_name,
             handle,
             avatar: None,
+            is_moderator: None,
         }
     }
 

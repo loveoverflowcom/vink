@@ -112,6 +112,122 @@ fn ids(body: &Value, field: &str) -> Vec<Uuid> {
 }
 
 #[sqlx::test(migrations = "./migrations")]
+async fn moderator_badge_updates_public_validators_and_retained_feed(pool: PgPool) {
+    use vink_app::domain::discussion::moderation::GrantNote;
+    use vink_app::persistence::{GrantOutcome, appoint_moderator, revoke_moderator};
+
+    let router = app(&pool).await;
+    let store = PgStore::new(pool.clone());
+    let viewer = seed_author(&pool, Uuid::new_v4(), "Người đọc", "badge-viewer").await;
+    let writer = seed_author(
+        &pool,
+        Uuid::new_v4(),
+        "Nguyễn Thị Phương Thảo",
+        "badge-writer",
+    )
+    .await;
+    let work = works(&pool, writer, 1, "Đọc vai trò hiện hành").await[0];
+    set_follow(&store, viewer, "badge-writer", 0, true).await;
+
+    let profile = "/api/v1/authors/badge-writer";
+    let reader = format!("/api/v1/works/{work}/reader");
+    let publication = format!("/api/v1/works/{work}/publication");
+    let listing = "/api/v1/works?q=vai%20tr%C3%B2";
+    let retained_path = format!("{PATH}?seen={work}");
+    let paths = [profile, &reader, &publication, listing];
+    let public_reads = async |old_tags: Option<&[String]>, expected: bool| {
+        let mut tags = Vec::new();
+        for (index, path) in paths.iter().enumerate() {
+            let header = old_tags.map(|tags| [("if-none-match", tags[index].as_str())]);
+            let (status, cache, etag, body) =
+                get_with_headers(&router, path, None, header.as_ref().map_or(&[], |h| &h[..]))
+                    .await;
+            assert_eq!(status, StatusCode::OK, "{path}: {body}");
+            assert_eq!(cache.as_deref(), Some("private, no-cache"));
+            let tag = etag.unwrap();
+            if let Some(old) = old_tags {
+                assert_ne!(tag, old[index], "{path}");
+            }
+            let value = json(&body);
+            if *path == profile {
+                assert_eq!(value["is_moderator"], expected);
+            } else {
+                let work_id = work.to_string();
+                let author = if *path == listing {
+                    &value["works"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .find(|card| card["work_id"] == work_id)
+                        .expect("published work in search")["author"]
+                } else {
+                    &value["author"]
+                };
+                assert_eq!(author["kind"], "linked");
+                assert_eq!(
+                    author.get("is_moderator"),
+                    expected.then_some(&Value::Bool(true))
+                );
+                assert_eq!(author.as_object().unwrap().len(), 4 + usize::from(expected));
+            }
+            tags.push(tag);
+        }
+        tags
+    };
+    let feeds = async |expected: bool| {
+        for (url, field) in [(PATH, "works"), (retained_path.as_str(), "retained")] {
+            let body = get(&router, url, Some(viewer), SESSION, 200).await;
+            let work_id = work.to_string();
+            let card = body[field]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|card| card["work_id"] == work_id)
+                .expect("the work stays in the feed");
+            assert_eq!(card["author"]["kind"], "linked");
+            assert_eq!(
+                card["author"].get("is_moderator"),
+                expected.then_some(&Value::Bool(true))
+            );
+        }
+    };
+
+    sqlx::query("INSERT INTO moderation_admin_seats(principal_id) VALUES ($1)")
+        .bind(writer.as_uuid())
+        .execute(&pool)
+        .await
+        .unwrap();
+    let ordinary = public_reads(None, false).await;
+    feeds(false).await;
+
+    let note = GrantNote::parse("Bổ nhiệm V1").unwrap();
+    let expiry = OffsetDateTime::now_utc() + time::Duration::seconds(6);
+    assert!(matches!(
+        appoint_moderator(&pool, writer, &note, Some(expiry))
+            .await
+            .unwrap(),
+        GrantOutcome::Granted(_)
+    ));
+    let active = public_reads(Some(&ordinary), true).await;
+    feeds(true).await;
+    sqlx::query("SELECT pg_sleep(GREATEST(EXTRACT(EPOCH FROM ($1::timestamptz-clock_timestamp())),0)::float8 + 0.02)")
+        .bind(expiry).execute(&pool).await.unwrap();
+    assert_eq!(public_reads(Some(&active), false).await, ordinary);
+    feeds(false).await;
+    revoke_moderator(&pool, writer).await.unwrap();
+
+    assert!(matches!(
+        appoint_moderator(&pool, writer, &note, None).await.unwrap(),
+        GrantOutcome::Granted(_)
+    ));
+    assert_eq!(public_reads(Some(&ordinary), true).await, active);
+    feeds(true).await;
+    revoke_moderator(&pool, writer).await.unwrap();
+    assert_eq!(public_reads(Some(&active), false).await, ordinary);
+    feeds(false).await;
+}
+
+#[sqlx::test(migrations = "./migrations")]
 async fn first_public_keyset_live_revocation_cursor_and_no_store(pool: PgPool) {
     let router = app(&pool).await;
     let store = PgStore::new(pool.clone());

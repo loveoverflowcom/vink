@@ -74,6 +74,13 @@
   margin-inline-end: calc(-1 * var(--vk-discussion-author-inset));
   max-inline-size: 100%;
 }
+.vk-discussion-byline > .vk-ui-byline[data-moderator] { margin-inline-end: 0; }
+@container vk-author-byline (max-width: 14rem) {
+  .vk-discussion-byline .vk-ui-byline__person > .vk-ui-moderator-badge {
+    /* Give the badge's icon and label priority over alignment in a narrow reply. */
+    margin-inline-start: clamp(0px, calc(100% - 8.5em), var(--vk-discussion-author-inset));
+  }
+}
 .vk-discussion-byline .vk-ui-byline__name:not([data-blank], [data-neutral]) { font-weight: var(--vk-type-section-weight); }
 .vk-discussion-byline > .vk-time-disclosure {
   margin-inline-start: var(--vk-discussion-author-inset);

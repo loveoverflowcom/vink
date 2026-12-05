@@ -28,6 +28,7 @@ pub struct Author {
     /// `name` is a terminal or placeholder label from the adapter ("Tài khoản đã xóa", a cache
     /// not yet verified), not a pen name: it gets the neutral mark, never initials or a handle.
     pub neutral: bool,
+    pub is_moderator: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -81,7 +82,7 @@ pub fn AuthorIdentity(
     };
     view! {
         <AuthorByline name=author.name identity_key=author.key.unwrap_or_default() size
-            neutral=author.neutral image=Signal::stored(author.image) href handle link_id=id link_label=label name_view highlight_handle />
+            neutral=author.neutral is_moderator=author.is_moderator image=Signal::stored(author.image) href handle link_id=id link_label=label name_view highlight_handle />
     }
 }
 
@@ -1624,6 +1625,7 @@ mod tests {
                 handle: h.into(),
             }),
             neutral,
+            is_moderator: false,
         }
     }
 
@@ -1717,7 +1719,7 @@ mod tests {
     fn public_composition_escapes_user_text_and_never_invents_a_profile() {
         let html = Owner::new().with(|| view! {
             <WorkCard title="<script>private()</script>".into()
-                author=Author { image: Default::default(), name: "<b>Tác giả</b>".into(), key: None, profile: None, published_at: "2026-11-02T02:00:00Z".into(), neutral: false }
+                author=Author { image: Default::default(), name: "<b>Tác giả</b>".into(), key: None, profile: None, published_at: "2026-11-02T02:00:00Z".into(), neutral: false, is_moderator: false }
                 href="/tac-pham/public?q=tho" />
         }.to_html());
         assert!(
@@ -1985,6 +1987,7 @@ mod tests {
                 profile: None,
                 published_at: "2026-11-20T02:00:00Z".into(),
                 neutral: false,
+                is_moderator: false,
             },
             body: format!("Bình luận {id}"),
             status: None,
@@ -2070,6 +2073,7 @@ mod tests {
                 profile: None,
                 published_at: "2026-11-06T02:00:00Z".into(),
                 neutral: false,
+                is_moderator: false,
             },
             body: format!("Bình luận {id}"),
             status: None,

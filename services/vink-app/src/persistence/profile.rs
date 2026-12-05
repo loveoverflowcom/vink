@@ -335,9 +335,11 @@ async fn avatar_receipt(
 /// snapshot and an `exact` first-publication fact. Ownership, pointer and keyset are applied
 /// before `LIMIT`; only the returned page is projected (excerpts, then two batched tag reads).
 /// `$1` owner, `$2`/`$3` the position to start after (or NULL), `$4` the rows to read.
+/// The profile header reads the badge once and its work list has no bylines.
 /// Public only so that the PostgreSQL test can `EXPLAIN` exactly this statement.
 pub const PROFILE_WORKS_SQL: &str = "
     SELECT p.work_id, p.revision_id, r.title, r.document, a.display_name, a.handle, a.retired, a.avatar_id,
+           false AS is_moderator,
            p.published_at, p.metadata_snapshot_id, s.digest, f.first_published_at
       FROM works w
       JOIN readable_work_publications p ON p.work_id = w.id

@@ -206,6 +206,7 @@ fn reader_actions_render_only_the_supplied_reply_and_removal_capabilities() {
                     profile: None,
                     published_at: "2026-11-16T00:00:00Z".into(),
                     neutral: false,
+                    is_moderator: false,
                 },
                 body: "Giữ nguyên chữ Việt và thứ tự nhà cung cấp.".into(),
                 status: None,
@@ -262,6 +263,7 @@ fn r4_orders_endorsement_before_reply_and_keeps_read_only_static() {
         profile: None,
         published_at: "2026-11-20T00:00:00Z".into(),
         neutral: false,
+        is_moderator: false,
     };
     let comment = |id: &str| DiscussionComment {
         markdown: false,

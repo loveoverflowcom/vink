@@ -162,6 +162,11 @@
   --vk-type-label-weight: 500;
   --vk-type-label-line-height: 1.45;
   --vk-type-label-tracking: 0;
+  --vk-type-moderator-badge-font: var(--vk-font-ui);
+  --vk-type-moderator-badge-size: 0.75rem;
+  --vk-type-moderator-badge-weight: 600;
+  --vk-type-moderator-badge-line-height: 1.2;
+  --vk-type-moderator-badge-tracking: 0;
   --vk-type-page-title-font: var(--vk-font-ui);
   --vk-type-page-title-size: 1.5rem;
   --vk-type-page-title-weight: 600;

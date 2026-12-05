@@ -309,6 +309,17 @@ pub fn handle_text(handle: &str) -> Option<String> {
     (!handle.is_empty()).then(|| format!("@{handle}"))
 }
 
+/// The public author's current role, from a verified public read.
+#[component]
+pub fn ModeratorBadge(#[prop(optional)] profile: bool) -> impl IntoView {
+    view! {
+        <span class="vk-ui-moderator-badge" data-profile=profile.then_some("true")>
+            <Icon name=IconName::VerifiedUserOutline />
+            <span>"Moderator"</span>
+        </span>
+    }
+}
+
 /// Avatar → name → `@handle` (#352). With a verified `href` the three form one link target and
 /// the decorative avatar keeps the name read once; metadata such as time stays outside the link.
 /// A neutral byline shows the server label as plain text beside a generic avatar.
@@ -328,6 +339,7 @@ pub fn AuthorByline(
     /// The name is a placeholder/terminal label: neutral avatar mark and muted text.
     #[prop(optional)]
     neutral: bool,
+    #[prop(optional)] is_moderator: bool,
     #[prop(optional)] meta: Vec<String>,
     #[prop(default = AvatarSize::Feed)] size: AvatarSize,
     /// Optional rendering of `name` (e.g. a search highlight); its text must equal `name`.
@@ -377,12 +389,19 @@ pub fn AuthorByline(
             })}
         </span>
     };
+    let identity = match href {
+        Some(href) => view! { <a class="vk-ui-byline__identity" id=link_id aria-label=link_label
+        data-profile-return="true" href=href>{identity}</a> }
+        .into_any(),
+        None => view! { <span class="vk-ui-byline__identity">{identity}</span> }.into_any(),
+    };
+    let show_badge = is_moderator && !neutral && !blank;
     view! {
-        <div class=format!("vk-ui-byline vk-ui-byline--{}", size.id())>
-            {match href {
-                Some(href) => view! { <a class="vk-ui-byline__identity" id=link_id aria-label=link_label
-                    data-profile-return="true" href=href>{identity}</a> }.into_any(),
-                None => view! { <span class="vk-ui-byline__identity">{identity}</span> }.into_any(),
+        <div class=format!("vk-ui-byline vk-ui-byline--{}", size.id()) data-moderator=show_badge.then_some("true")>
+            {if show_badge {
+                view! { <span class="vk-ui-byline__person">{identity}<ModeratorBadge /></span> }.into_any()
+            } else {
+                identity
             }}
             {(!meta.is_empty()).then(|| view! { <span class="vk-ui-byline__meta">{meta.join(" · ")}</span> })}
         </div>
@@ -458,6 +477,28 @@ fn image_frame_img(src: String, alt: String, failed: RwSignal<Option<String>>) -
 mod tests {
     use super::*;
     use crate::tests::render;
+
+    #[test]
+    fn moderator_label_is_text_outside_the_profile_link() {
+        let html = render(|| {
+            view! {
+            <AuthorByline name="Nguyễn Thị Phương Thảo" href="/@phuong-thao" is_moderator=true />
+        }.into_any()
+        });
+        let end_of_link = html.find("</a>").expect("linked author");
+        let badge = &html[html.find("vk-ui-moderator-badge").expect("moderator badge")..];
+        assert!(end_of_link < html.len() - badge.len());
+        assert!(badge.contains("Moderator") && badge.contains("aria-hidden=\"true\""));
+        assert!(!badge.contains("title=") && !badge.contains("tabindex="));
+
+        let neutral = render(|| {
+            view! {
+                <AuthorByline name="Tài khoản đã xóa" neutral=true is_moderator=true />
+            }
+            .into_any()
+        });
+        assert!(!neutral.contains("vk-ui-moderator-badge"));
+    }
 
     #[test]
     fn image_sources_are_allow_listed() {
