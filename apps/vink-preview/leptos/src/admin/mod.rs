@@ -5,6 +5,11 @@
 //! screen's draft code, fixtures and tests; shared shell/list/history helpers stay until unused.
 
 pub mod backend;
+pub mod fb_backend;
+mod fb_fixture;
+mod fb_host;
+pub mod fb_model;
+mod feedback;
 pub mod fixture;
 pub mod flow;
 mod groups;
@@ -31,7 +36,8 @@ use vink_ui::{
     RailPreference, RecoveryIntent, StatePanel, TopBar, WindowClass,
 };
 
-use groups::{FeedbackGroupPage, FixtureControls, ReauthDialog, SystemGroupPage};
+use feedback::{FeedbackDetailPage, FeedbackGroupPage};
+use groups::{FixtureControls, ReauthDialog, SystemGroupPage};
 use history::{Group, Route};
 use host::{AdminHost, Gate};
 use last_seat::LastSeatPage;
@@ -105,7 +111,27 @@ pub const ENTRY: CatalogEntry = CatalogEntry {
         },
         Scenario {
             id: "feedback",
-            label: "Nhóm Phản hồi (PR 3)",
+            label: "Phản hồi · Hộp tiếp nhận (PR 3)",
+        },
+        Scenario {
+            id: "feedback-detail",
+            label: "Phản hồi · Chi tiết báo cáo chuyển lên Admin",
+        },
+        Scenario {
+            id: "feedback-empty",
+            label: "Phản hồi · Hộp trống",
+        },
+        Scenario {
+            id: "feedback-error",
+            label: "Phản hồi · Lỗi đọc đầu tiên",
+        },
+        Scenario {
+            id: "feedback-session-expired",
+            label: "Phản hồi · Hết phiên Staff (401)",
+        },
+        Scenario {
+            id: "feedback-permission-lost",
+            label: "Phản hồi · Mất quyền Admin (403)",
         },
         Scenario {
             id: "system",
@@ -348,6 +374,7 @@ fn AdminDraft(scenario: &'static str) -> impl IntoView {
                                 Route::ModerationAppeal(id) => view! { <AppealDetailPage appeal_id=id /> }.into_any(),
                                 Route::ModerationComment(id) => view! { <CommentDetailPage comment_id=id /> }.into_any(),
                                 Route::Feedback => view! { <FeedbackGroupPage /> }.into_any(),
+                                Route::FeedbackDetail(id) => view! { <FeedbackDetailPage report_id=id /> }.into_any(),
                                 Route::System => view! { <SystemGroupPage /> }.into_any(),
                             },
                         }}

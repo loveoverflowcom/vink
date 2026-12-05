@@ -4,6 +4,8 @@
 //! here is a UX the real API can answer. It holds no authority: nothing outside the Preview
 //! reads it, and it never reaches the network.
 
+use super::fb_backend::FbBackend;
+use super::fb_model::{FbOp, FbReply};
 use super::fixture::{self, CODE, NOW, PAGE_SIZE, RECENT_WINDOW, VIEWER_ID};
 use super::mod_backend::ModBackend;
 use super::mod_model::{ModOp, ModReply};
@@ -110,6 +112,8 @@ pub enum Op {
     ReauthComplete { code: String },
     /// Moderation & AI draft operations (#834).
     Mod(ModOp),
+    /// Feedback group draft operations (#835).
+    Fb(FbOp),
 }
 
 impl Op {
@@ -117,6 +121,7 @@ impl Op {
         match self {
             Self::Search { .. } | Self::Lookup { .. } | Self::Seats => true,
             Self::Mod(op) => op.is_read(),
+            Self::Fb(op) => op.is_read(),
             _ => false,
         }
     }
@@ -140,6 +145,7 @@ pub enum Reply {
         recent_until: i64,
     },
     Mod(Box<ModReply>),
+    Fb(Box<FbReply>),
 }
 
 /// What the App answers instead of success. Names follow the API's codes where one exists.
@@ -195,6 +201,7 @@ pub struct Backend {
     reauth: Option<i64>,
     next_grant: u32,
     moderation: ModBackend,
+    feedback: FbBackend,
 }
 
 fn simple(id: &str) -> String {
@@ -225,7 +232,14 @@ impl Backend {
             reauth: None,
             next_grant: 100,
             moderation: ModBackend::new(mod_paused),
+            feedback: FbBackend::new(false),
         }
+    }
+
+    /// Fixture preset: the Feedback inbox starts with no reports at all.
+    pub fn with_empty_feedback(mut self) -> Self {
+        self.feedback = FbBackend::new(true);
+        self
     }
 
     pub fn now(&self) -> i64 {
@@ -347,6 +361,10 @@ impl Backend {
                 let now = self.now;
                 self.moderation.compete(mod_op, now);
             }
+            Op::Fb(fb_op) => {
+                let now = self.now;
+                self.feedback.compete(fb_op, now);
+            }
             Op::Appoint { principal_id, .. } => {
                 if let Ok(m) = self.live_mut(principal_id) {
                     appoint(m, grant, None);
@@ -404,6 +422,12 @@ impl Backend {
                 self.moderation
                     .apply(mod_op, now, recent, plan)
                     .map(|r| Reply::Mod(Box::new(r)))
+            }
+            Op::Fb(fb_op) => {
+                let now = self.now;
+                self.feedback
+                    .apply(fb_op, now, plan)
+                    .map(|r| Reply::Fb(Box::new(r)))
             }
             Op::Search { q, cursor } => self.search(q, cursor.as_deref()),
             Op::Lookup { principal_id } => self

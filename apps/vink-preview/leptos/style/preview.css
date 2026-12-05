@@ -1384,3 +1384,17 @@ body:has(.vk-expression-fixture) { background: var(--vk-bg-page); color: var(--v
   flex-direction: column;
   gap: var(--vk-space-3);
 }
+
+.vkp-adm-filter-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--vk-space-2);
+  min-inline-size: 0;
+}
+
+.vkp-adm-filter-group__label {
+  margin: 0;
+  color: var(--vk-on-surface-variant);
+  font-size: var(--vk-type-caption-size);
+  line-height: var(--vk-type-caption-line-height);
+}

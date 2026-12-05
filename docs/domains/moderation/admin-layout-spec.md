@@ -1,13 +1,13 @@
-# LayoutSpec · Vink Admin — bốn nhóm, Thành viên và Kiểm duyệt & AI (bản nháp Preview)
+# LayoutSpec · Vink Admin — bốn nhóm, Thành viên, Kiểm duyệt & AI và Phản hồi (bản nháp Preview)
 
-Trạng thái thiết kế `DESIGN_PROPOSED`, `NO_APPROVED_REFERENCE`. Phạm vi [#833](https://github.com/loveoverflowcom/vink/issues/833) (PR 1/4) và [#834](https://github.com/loveoverflowcom/vink/issues/834) (PR 2/4) của [#832](https://github.com/loveoverflowcom/vink/issues/832) dưới [#747](https://github.com/loveoverflowcom/vink/issues/747).
+Trạng thái thiết kế `DESIGN_PROPOSED`, `NO_APPROVED_REFERENCE`. Phạm vi [#833](https://github.com/loveoverflowcom/vink/issues/833) (PR 1/4) , [#834](https://github.com/loveoverflowcom/vink/issues/834) (PR 2/4) và [#835](https://github.com/loveoverflowcom/vink/issues/835) (PR 3/4) của [#832](https://github.com/loveoverflowcom/vink/issues/832) dưới [#747](https://github.com/loveoverflowcom/vink/issues/747).
 Đây là bản nháp UX để chủ sản phẩm dùng thử và thiết kế lại; không là mốc nghiệm thu thị giác và không đổi
 quyết định sản phẩm. Quyết định áp dụng: `ADM-01@r3` (`PRODUCT_CONFIRMED`), `VDR-MODERATION-COMMENT-RESTORE@r1` (`PRODUCT_CONFIRMED`: OP-03 A — Admin được khôi phục nhận xét ẩn do hậu kiểm, không khôi phục nhận xét tác giả tự gỡ), `USER-05@r1` (`PRODUCT_CONFIRMED`; `USER-05@r2` đang `PENDING`), `ADM-04@r1` (`r3` đang `PENDING`), `O-15@r2` (`r3` đang `PENDING`), `MOD-06..15` và Q06–Q14 của #747. Trường hoặc phản hồi suy từ mô tả mà chưa có nguồn
 trong hợp đồng được liệt kê ở [Giả định và khoảng trống](#giả-định-và-khoảng-trống).
 
 Nguồn đã đối chiếu ở `develop@1efef0b`: [Admin shell](../../../apps/vink-admin/src/lib.rs), [các nhóm hiện có và AutomationPanel](../../../apps/vink-admin/src/pages.rs),
 [xác thực lại](../../../apps/vink-admin/src/reauth.rs), [API client Staff](../../../apps/vink-admin/src/api.rs), [Staff HTTP](../../api/staff.md),
-[xử lý thành viên và ghế](../../../services/vink-app/src/http/staff_members.rs), [kiểm duyệt & tự động](../../../services/vink-app/src/http/moderation.rs), [lịch sử & sửa sai](../../../services/vink-app/src/http/moderation_history.rs), [phản đối](../../../services/vink-app/src/http/appeals.rs), [đặc tả cộng đồng V1](community-moderation-v1.md), fixture HTTP trong [`services/vink-app/contracts/http/v1/fixtures/`](../../../services/vink-app/contracts/http/v1/fixtures/),
+[xử lý thành viên và ghế](../../../services/vink-app/src/http/staff_members.rs), [kiểm duyệt & tự động](../../../services/vink-app/src/http/moderation.rs), [lịch sử & sửa sai](../../../services/vink-app/src/http/moderation_history.rs), [phản đối](../../../services/vink-app/src/http/appeals.rs), [báo cáo & phản hồi](../../../services/vink-app/src/http/reports.rs) (đối chiếu thêm ở `develop@5c5c22f`), [đặc tả cộng đồng V1](community-moderation-v1.md), fixture HTTP trong [`services/vink-app/contracts/http/v1/fixtures/`](../../../services/vink-app/contracts/http/v1/fixtures/),
 [ranh giới Web/Preview](../../engineering/web-preview-boundary.md), [UI System](../../../packages/ui-system/README.md).
 
 ## Chạy bản nháp
@@ -34,7 +34,11 @@ Nguồn đã đối chiếu ở `develop@1efef0b`: [Admin shell](../../../apps/v
 | `moderation-appeal` | Chi tiết phản đối của tác giả kèm bản gửi duyệt và kết luận giữ nguyên / đảo của Admin |
 | `moderation-comment` | Chi tiết nhận xét: duyệt hàng chờ, ẩn hậu kiểm, khôi phục theo OP-03 A (`VDR-MODERATION-COMMENT-RESTORE@r1`), chặn tự gỡ |
 | `moderation-paused` | Trạng thái dừng khẩn cấp MOD-14 hoặc AI chưa đủ điều kiện / lỗi đẩy ca về hàng chờ người |
-| `feedback`, `system` | Hai nhóm còn lại: vị trí điều hướng và mô tả UX (Hệ thống có phiên Staff và mô tả Nhật ký PR 4) |
+| `feedback` | Nhóm **Phản hồi**: hộp tiếp nhận gộp phản hồi tài khoản/quyền riêng tư/kỹ thuật và báo cáo nội dung chuyển lên Admin, 9 mục, mỗi trang 5 |
+| `feedback-detail` | Chi tiết báo cáo tác phẩm đã chuyển lên Admin, có lý do chuyển lên và nút thử “Admin khác vừa xử lý” |
+| `feedback-empty`, `feedback-error` | Hộp phản hồi trống; lần đọc đầu lỗi mất kết nối, *Thử lại* thành công |
+| `feedback-session-expired`, `feedback-permission-lost` | Lần đọc đầu của nhóm Phản hồi trả hết phiên / mất quyền |
+| `system` | Nhóm Hệ thống: phiên Staff và mô tả Nhật ký PR 4 |
 
 ## Quyết định bố cục: trang riêng hay hai cột
 
@@ -114,10 +118,10 @@ Invariants: tại 320 px và 200% chữ không cuộn ngang trong `#adm-main`; m
 Compare: 1440 và 390 px; sáng/tối; chữ 100% và 200%; các trạng thái ở bảng dưới. Ghi riêng 100% và 200%.
 ```
 
-### Hai nhóm còn lại: vị trí và mô tả UX
+### Nhóm còn lại: vị trí và mô tả UX
 
-Thứ tự cố định **Thành viên · Kiểm duyệt & AI · Phản hồi · Hệ thống** ở rail và thanh dưới. PR 1 và PR 2 cung cấp
-màn chạy được cho **Thành viên** và **Kiểm duyệt & AI**; hai nhóm còn lại hiện đúng vị trí điều hướng và trang mô tả UX (“Bản nháp tiếp theo — PR n/4”), không phải màn chạy được.
+Thứ tự cố định **Thành viên · Kiểm duyệt & AI · Phản hồi · Hệ thống** ở rail và thanh dưới. PR 1–3 cung cấp
+màn chạy được cho **Thành viên**, **Kiểm duyệt & AI** và **Phản hồi** ([LayoutSpec · Phản hồi](#layoutspec--phản-hồi-pr-34--835)); **Hệ thống** hiện đúng vị trí điều hướng và trang mô tả UX (“Bản nháp tiếp theo — PR 4/4”), chưa phải màn chạy được.
 
 | Nhóm | PR | Luồng cần phác | Điểm quyết định để thử |
 | --- | --- | --- | --- |
@@ -251,6 +255,103 @@ Compare: 1440 px, 390 px, 320 px; sáng/tối; chữ 100% và 200%; đủ các t
   2. Dialog đóng ngay; màn chi tiết hiện `#work-stale-notice` / `#appeal-stale-notice` / `#comment-stale-notice` (hoặc `#mod-automation-notice`) và khóa các nút quyết định.
   3. Admin bấm **"Đọc lại"** → tải lại trạng thái, `version` và lịch sử mới nhất → xem lại rồi mới thực hiện quyết định mới (hoặc quay về hàng chờ nếu ca đã đóng).
 
+## LayoutSpec · Phản hồi (PR 3/4 · #835)
+
+Hai luồng Staff khác nhau cùng đổ về một hộp: phản hồi tài khoản/quyền riêng tư/kỹ thuật đi thẳng tới Admin
+(`GET /staff/feedback`), còn báo cáo tác phẩm/nhận xét chỉ tới Admin khi Moderator chuyển lên
+(`GET /staff/moderation/reports`). Màn gửi báo cáo ở Product Web và hàng chờ Product Moderator thuộc phạm vi riêng.
+Bản nháp giữ phương án **B** (danh sách mở trang chi tiết riêng) như PR 1–2.
+
+```text
+LayoutSpec: Vink Admin · Phản hồi r1 — bộ lọc loại/trạng thái → hộp tiếp nhận → trang chi tiết riêng → xử lý (selected theo #832/#835; chủ sản phẩm chưa duyệt)
+Context: Admin đã qua Staff session; tác vụ phân biệt hai nguồn việc, mở đúng phản hồi, đọc lý do chuyển lên, ghi cách xử lý
+  (đã xử lý / bỏ qua) và thấy danh sách cập nhật; surface Preview Leptos `admin` (`#admin/feedback`, `#admin/feedback-detail`,
+  `#admin/feedback-empty`, `#admin/feedback-error`, `#admin/feedback-session-expired`, `#admin/feedback-permission-lost`), dữ liệu [Mẫu].
+Intent: một hộp, hai nguồn phân biệt bằng nhãn loại; lời người gửi chỉ có ở trang chi tiết; lý do chuyển lên đứng trước lời người gửi;
+  quyết định nằm sau khi đọc; xung đột 409 khóa quyết định tới khi “Đọc lại”.
+Sources: develop@5c5c22f; services/vink-app/src/http/reports.rs, services/vink-app/src/persistence/reports.rs, docs/api/staff.md,
+  fixture `reports.staff.{feedback,escalated}.{page,detail,resolve.*}.json`, community-moderation-v1.md, #800.
+References: không có mốc được duyệt. Giống: shell bốn nhóm, Lavender sáng/tối, Be Vietnam Pro, mẫu danh sách–chi tiết, fixture bar
+  và dialog lý do của PR 1–2. Được đổi: nhãn loại, bố cục khối lý do chuyển lên, cách hiển thị kết quả.
+
+Screen #admin — trong vùng cuộn #adm-main
+  Column #feedback-page — hộp tiếp nhận
+    Region #feedback-heading — H1 “Phản hồi” + mô tả hai nguồn; nút “Đọc lại hộp” (#fb-reload)
+    Column #fb-queue-section — H2 “Hộp tiếp nhận”
+      Region #fb-kind-filters (role=group, nhãn “Loại”) — FilterChip: Tất cả loại · Phản hồi tài khoản · Báo cáo tác phẩm · Báo cáo nhận xét
+      Region #fb-status-filters (role=group, nhãn “Trạng thái”) — FilterChip: Mọi trạng thái · Cần xử lý · Đã xử lý · Đã bỏ qua
+      Region #fb-summary (role=status, aria-live=polite) — số mục đã tải, còn trang hay hết
+      Region #fb-results — ContentRegion: danh sách | đang tải | hộp trống | không khớp bộ lọc (“Xóa bộ lọc”) | lỗi có “Thử lại”
+        List #fb-list → ListItem [data-fb-item=id, data-fb-kind, data-fb-status] → liên kết #fb-item-{id}:
+          loại · lý do người gửi chọn, đối tượng rút gọn + phiên bản, nhãn trạng thái, thời điểm gửi (không có lời người gửi)
+        Region #fb-more — “Tải thêm” | ListEnd
+
+  Column #feedback-detail-page — chi tiết một phản hồi
+    Region .vkp-adm-backbar — “← Hộp phản hồi” (#fb-back) + “Đọc lại phản hồi” (#fb-reload-detail)
+    Region #feedback-detail-heading — H1 “<loại> · <lý do>”
+    InlineNotice #fb-stale-notice — sau 409: khóa quyết định, nút “Đọc lại”
+    InlineNotice #fb-read-error — đọc chi tiết lỗi, nút “Thử lại”
+    Region #fb-status — StatusBadge trạng thái + phiên bản CAS
+    DescriptionList #fb-facts — loại, lý do, thời điểm, người gửi (mã rút gọn), đối tượng, phiên bản tác phẩm, phiên bản đã thấy, mã báo cáo
+    Surface #fb-escalation (chỉ báo cáo nội dung) — H2 “Lý do chuyển lên Admin”: lý do của Moderator, hoặc “Người chuyển lên không ghi lý do”;
+      người chuyển + thời điểm
+    Surface #fb-details — H2 “Lời người gửi”: chi tiết người gửi viết, hoặc “Người gửi không viết thêm chi tiết”
+    Surface #fb-actions — H2 “Cách xử lý”
+      Region #fb-outcome (tabindex -1) → #fb-notice — kết quả, chưa rõ, xung đột (nút “Đọc lại”)
+      - Khi còn chờ: “Ghi đã xử lý” (Filled) | “Bỏ qua” (Outlined) mở #fb-resolve-dialog; khu thử [Mẫu] “Giả lập Admin khác vừa xử lý (409)”
+      - Khi đã đóng: InlineNotice Info + DescriptionList #fb-resolution (kết quả, người xử lý, lúc, lý do, phiên bản quyết định liên quan)
+    Section #fb-history — H2 “Lịch sử xử lý”: #fb-history-list (chuyển lên, đã xử lý, bỏ qua; người thực hiện, lý do, phiên bản) | #fb-history-empty
+
+  Overlay #fb-resolve-dialog — AlertDialog “Ghi đã xử lý” / “Bỏ qua”
+    - Ngữ cảnh: mã phản hồi + phiên bản kỳ vọng; giải thích 409 không ghi gì
+    - #fb-resolve-error — lỗi máy chủ sửa được trong dialog (422 `disposition`, 409 `report_decision_mismatch`)
+    - TextField #fb-resolve-reason (bắt buộc, một dòng ≤ 240 ký tự) + bộ đếm #fb-resolve-rule
+    - TextField #fb-resolve-related (chỉ “Ghi đã xử lý” báo cáo nội dung): phiên bản quyết định đã ghi ở Kiểm duyệt & AI
+    - Hủy (Text) + Xác nhận (Filled); khi Preview giữ phản hồi có nút “Phát phản hồi” ngay trong dialog
+
+Hierarchy: trang chi tiết đọc theo thứ tự trạng thái → sự kiện → lý do chuyển lên → lời người gửi → cách xử lý → lịch sử;
+  Admin đọc đủ trước khi tới nút quyết định. Kết quả (#fb-notice) nằm ngay trên nút trong khu “Cách xử lý”.
+Sizing: nội dung tối đa 64 rem; mã dùng `.vkp-adm-code` (`overflow-wrap: anywhere`); lời người gửi là `pre` xuống dòng tự nhiên.
+Responsive: rộng/vừa/hẹp đổi rail ↔ thanh dưới như PR 1; hai nhóm chip xếp dọc, chip tự xuống dòng; nút hành động `flex-wrap`.
+Scroll: cuộn chính ở `#adm-main`; mở chi tiết lưu `scroll_top` và mục focus vào `fb_queue` để Back trả đúng chỗ.
+Overlays: Escape đóng khi không đang gửi và trả focus về nút đã mở; gửi thành công hoặc lỗi cần giải thích ở trang thì đóng dialog
+  và đưa focus về #fb-outcome (nút mở dialog không còn khi phản hồi đã đóng).
+Themes: sáng/tối dùng token role; trạng thái phân biệt bằng chữ trong nhãn, không chỉ màu.
+States & Interaction:
+  - Ghi thành công: chi tiết thay bằng bản máy chủ trả; hàng trong danh sách được vá tại chỗ (giữ vị trí kể cả khi không còn khớp bộ lọc).
+  - Người khác vừa xử lý (409 `report_version_stale` / `report_closed`): đóng dialog, bật cờ stale, khóa nút, hiện #fb-stale-notice;
+    “Đọc lại” tải bản mới và cho thấy ai đã xử lý.
+  - Mất kết nối khi ghi: chưa rõ kết quả, không có “Gửi lại”; “Đọc lại” cho biết thay đổi đã ghi hay chưa.
+  - Hết phiên / mất quyền: dừng toàn màn, xóa dữ liệu phản hồi khỏi màn (cổng chung của PR 1).
+Accessibility: mỗi trang đúng một H1 (`#feedback-heading`, `#feedback-detail-heading`, `tabindex="-1"`); nhóm chip có nhãn;
+  danh sách là `ul`; kết quả và tóm tắt qua vùng polite; không chuyển focus vì đọc xong hay phản hồi muộn.
+Invariants: tại 320 px và 200% chữ không cuộn ngang trong `#adm-main`; 0 request mạng ngoài Preview; danh sách không chứa
+  lời người gửi hay mã người gửi; một lần ghi cho mỗi lần xác nhận.
+Compare: 1440, 390, 320 px; sáng/tối; chữ 100% và 200%; giảm chuyển động; các trạng thái ở bảng dưới.
+```
+
+### Vị trí lý do, kết quả và thông báo khi hồ sơ vừa đổi
+
+- **Lý do chuyển lên:** khối `#fb-escalation`, ngay sau dữ kiện và trước lời người gửi, chỉ với báo cáo tác phẩm/nhận xét. Lấy từ mục
+  `escalated` trong `staff.history`; mục không có lý do hiện câu “Người chuyển lên không ghi lý do” thay vì để trống.
+- **Lý do của Admin:** ô `#fb-resolve-reason` trong dialog, lưu vào lịch sử. Phiên bản quyết định liên quan (`#fb-resolve-related`) chỉ hiện
+  khi ghi đã xử lý một báo cáo nội dung, theo `Disposition::validate` của App.
+- **Kết quả:** `#fb-notice` ngay trên nút quyết định; khi đã đóng, `#fb-resolution` thay chỗ các nút. Hàng trong hộp hiện cùng nhãn trạng thái.
+- **Hồ sơ vừa đổi:** `#fb-stale-notice` ngay dưới H1, trên mọi dữ kiện; nút quyết định khóa tới khi “Đọc lại” thành công.
+
+| Trạng thái | Hiển thị | Phục hồi |
+| --- | --- | --- |
+| Hộp đang tải lần đầu | Skeleton; `#fb-summary` “Đang tải hộp phản hồi…” | Tự hoàn tất |
+| Hộp trống | Empty `FirstUse` “Hộp phản hồi đang trống” | — |
+| Không khớp bộ lọc | Empty `NoResults` nêu hai bộ lọc + “Xóa bộ lọc” | Về Tất cả loại · Mọi trạng thái |
+| Lỗi đọc hộp | Panel lỗi có “Thử lại”; nếu đã có trang trước thì giữ hàng đã tải | Thử lại đúng cursor |
+| Phản hồi muộn | Bị bỏ khi bộ lọc đã đổi hoặc đã mở báo cáo khác (kể cả mở lại cùng báo cáo — ABA) | — |
+| Đang gửi quyết định | Nút Xác nhận Pending; lần bấm thứ hai không tạo yêu cầu; Escape bị chặn | Chờ phản hồi |
+| Lỗi sửa được (422 `disposition`, 409 `report_decision_mismatch`, lý do sai) | Lỗi trong dialog, dialog giữ nguyên | Sửa rồi xác nhận lại |
+| Người khác vừa xử lý (409) | `#fb-stale-notice`, nút khóa | “Đọc lại” |
+| Chưa rõ kết quả | `#fb-notice` cảnh báo, không có “Gửi lại” | “Đọc lại” |
+| Hết phiên / mất quyền | Cổng `#adm-gate-expired` / `#adm-gate-lost`; dữ liệu phản hồi bị xóa | Đăng nhập lại |
+
 ## Trạng thái theo màn (Thành viên + Kiểm duyệt & AI)
 
 Mỗi khu phân biệt **dữ liệu đã đọc** (Content × Phase theo [states.md](../../../packages/ui-system/shared/states.md))
@@ -293,6 +394,14 @@ Rail "Thành viên"  →  #members-search  →  liên kết hàng 1…n  →  �
 liên kết hàng k (nếu còn; không thì #members-heading)        #last-seat-heading → bước 1 → 2 → 3
                                                                       │ Hủy → #profile nút ghế
 
+Rail "Phản hồi" → #fb-reload → #fb-kind-filters → #fb-status-filters → liên kết #fb-item-{id} hàng k → “Tải thêm”
+         │ mở hàng k
+         ▼
+#feedback-detail-heading (tabindex -1) → “← Hộp phản hồi” / “Đọc lại phản hồi” → “Ghi đã xử lý” | “Bỏ qua”
+         │ Back / nút “← Hộp phản hồi”                                 │ xác nhận xong → #fb-outcome
+         ▼
+liên kết #fb-item-{id} vừa mở (nếu còn; không thì #feedback-heading)
+
 Rail "Kiểm duyệt & AI" → #mod-automation (MOD-14 / Works policy) → #mod-filters / #mod-q → #mod-list hàng k
          │ mở ca tác phẩm / phản đối / nhận xét
          ▼
@@ -301,7 +410,7 @@ Rail "Kiểm duyệt & AI" → #mod-automation (MOD-14 / Works policy) → #mod-
          ▼
 liên kết #mod-item-{id} vừa mở (nếu còn trong danh sách; không thì #moderation-heading)
 
-Dialog hành động (#member-action-dialog / #mod-action-dialog): mở → ô lý do (hoặc Select hạn) → Hủy/Xác nhận; đóng → nút đã mở dialog
+Dialog hành động (#member-action-dialog / #mod-action-dialog / #fb-resolve-dialog): mở → ô lý do (hoặc Select hạn) → Hủy/Xác nhận; đóng → nút đã mở dialog
 ```
 
 Không bao giờ chuyển focus vì dữ liệu tải xong hoặc vì phản hồi muộn.
@@ -325,6 +434,8 @@ Mọi thay đổi Thành viên (và các thao tác nhạy cảm Kiểm duyệt g
 | Kết luận phản đối (`POST …/appeals/{id}/conclude`) | Hồ sơ mở, `expected_decision_version`, xác thực 5 phút, không tự né, `reason` | Đóng hồ sơ (`upheld`/`reversed`), tăng `resulting_decision_version`, thêm event lịch sử | `stale_decision`, `appeal_closed`, `reauthentication_required`, `recused` | Đọc lại phản đối |
 | Sửa sai chủ động (`POST …/revisions/{rev}/corrections`) | Quyết định đã chốt, không có phản đối mở, `expected_decision_version`, xác thực 5 phút, `reason` | Tạo decision mới nối lịch sử (`correction`) | `appeal_open`, `stale_decision`, `reauthentication_required`, `recused` | Chuyển sang phản đối hoặc đọc lại |
 | Nhận xét (`decisions` / `hide` / `restore`) | `expected_version`, không tự né, `reason` bắt buộc với `reject`/`remove`/`hide`/`restore`; `restore` chỉ nhận xét ẩn do hậu kiểm (OP-03 A) | Tăng `version` nhận xét, thêm event append-only vào lịch sử | `version_conflict` (`409`), `comment_removed` (tác giả gỡ — không khôi phục), `moderator_recused` | Đọc lại nhận xét |
+| Ghi phản hồi tài khoản (`POST /staff/feedback/{id}/resolve`) | Ghế Admin, `expected_version`, `reason` 1–240 ký tự một dòng; `actioned` không kèm `related_decision_version` | `status` `actioned`/`dismissed`, `version` +1, thêm mục lịch sử | `report_version_stale`, `report_closed` (`409`); `disposition` (`422`) | Đọc lại phản hồi |
+| Ghi báo cáo chuyển lên (`POST /staff/moderation/reports/{id}/resolve`) | Như trên, thêm tự né; `actioned` cần `related_decision_version` đã ghi trên đối tượng | Như trên, lịch sử giữ lý do chuyển lên | `report_decision_mismatch` (`409`, sửa trong dialog), `report_version_stale`, `report_closed`, `disposition` | Kiểm tra ở Kiểm duyệt & AI rồi nhập lại; hoặc đọc lại |
 | Mọi thao tác ghi | Phiên | — | Hết phiên: dừng toàn màn; mất quyền (`staff_ineligible`): dừng toàn màn; mất kết nối: chưa rõ kết quả | Đăng nhập lại hoặc đọc lại |
 
 ## Bảng dùng lại
@@ -332,12 +443,12 @@ Mọi thay đổi Thành viên (và các thao tác nhạy cảm Kiểm duyệt g
 | Nhu cầu | Thành phần có sẵn | Phần ghép riêng cho Admin |
 | --- | --- | --- |
 | Ô tìm | `SearchField` (có IME) | Quy tắc đổi `q` bỏ cursor; không tìm giữa lúc soạn |
-| Lọc loại / hạn | `FilterChip`, `Select` | Chip lọc loại mục hàng chờ; lựa chọn hạn Moderator |
+| Lọc loại / hạn | `FilterChip`, `Select` | Chip lọc loại mục hàng chờ; hai nhóm chip loại/trạng thái có nhãn (`.vkp-adm-filter-group`) của Phản hồi; lựa chọn hạn Moderator |
 | Chọn chế độ Works | `RadioGroup` (`Segmented`) | Chọn `AI · Thủ công · Kết hợp` độc lập công tắc MOD-14 |
 | Trạng thái thao tác & nguồn | `StatusBadge` + `ActionState::Pending` | Nối với phiếu chống gửi lặp; nhãn nguồn `AI thật` / `Mock #536` / `Người` / `Hệ thống` / `Thiếu bằng chứng cũ` |
 | Xác nhận | `Dialog` (`AlertDialog`) | Cấu trúc lý do + hậu quả + version kỳ vọng; chặn đóng khi đang gửi |
 | Thông báo cạnh thao tác | `InlineNotice`, `Banner` | Chiếu `Failure` → `Problem` an toàn; cảnh báo phiên bản đã đổi + nút Đọc lại |
-| Dữ liệu trạng thái | `ContentRegion`, `StatePanel`, `Skeleton`, `ListEnd` | Chiếu `ListState` và `ModQueueState` sang `RegionState` |
+| Dữ liệu trạng thái | `ContentRegion`, `StatePanel`, `Skeleton`, `ListEnd` | Chiếu `ListState`, `ModQueueState` và `FbQueueState` sang `RegionState` |
 | Thời điểm | `Timestamp` (Absolute) | Hạn bổ nhiệm, thời điểm cấp ghế, hạn mã, thời điểm sự kiện lịch sử |
 | Điều hướng | `AdaptiveScaffold`, `NavigationRail`, `BottomNavigation`, `TopBar` | Bốn nhóm và đo bề rộng khung |
 | Nhập | `TextArea` (lý do, ghi chú), `TextField` (mật khẩu, mã), `Button`, `Link`, `Heading`, `Surface`, `Stack` | Danh sách hàng, chi tiết ca/phản đối/nhận xét, dòng lịch sử |
@@ -347,7 +458,7 @@ hiện là mẫu riêng của Admin.
 
 ## Mô hình danh sách–chi tiết và vòng đời bản nháp (PR 1–4)
 
-- **Chủ trạng thái:** host màn giữ `ListState` (Thành viên) và `ModQueueState` (hàng chờ Kiểm duyệt & AI: lọc loại, truy vấn, các trang đã tải, cursor, `authority_key`, cuộn, mục được chọn) cùng `History`; trang danh sách
+- **Chủ trạng thái:** host màn giữ `ListState` (Thành viên), `ModQueueState` (hàng chờ Kiểm duyệt & AI: lọc loại, truy vấn, các trang đã tải, cursor, `authority_key`, cuộn, mục được chọn) và `FbQueueState` (hộp Phản hồi: lọc loại và trạng thái, các trang đã tải, cursor, cuộn, mục được chọn) cùng `History`; trang danh sách
   và trang chi tiết chỉ là phép chiếu. Do đó Back khôi phục mà không đọc lại.
 - **Đọc:** mọi lần đọc có `ReadTicket` (kỷ nguyên, bộ lọc/truy vấn, cursor). Đổi truy vấn/bộ lọc hoặc `authority_key` tăng kỷ nguyên và bỏ cursor; phản hồi mang ticket cũ bị bỏ.
 - **Ghi:** một phiếu đang bay mỗi khu; lần bấm thứ hai khi đang gửi không tạo yêu cầu. Phản hồi gắn phiếu; thao tác ghi mất kết nối thành
@@ -360,6 +471,7 @@ hiện là mẫu riêng của Admin.
   - *Dùng chung (giữ đến khi hết PR 1–4 sử dụng):* `admin/host.rs`, `admin/history.rs`, `admin/list.rs`, `admin/groups.rs` (shell, `FixtureControls`, `ReauthDialog`), `admin/mod.rs`, `.vkp-adm*` trong `style/preview.css`, mục `DRAFTS` ở `lib.rs`.
   - *Thành viên (PR 1):* `admin/{members,profile,last_seat,flow}.rs`, dữ liệu/nhánh thành viên & ghế trong `admin/{fixture,backend}.rs`, các kịch bản Thành viên trong `admin::ENTRY`, `apps/vink-preview/leptos/e2e/admin-draft.mjs` (phần Thành viên).
   - *Kiểm duyệt & AI (PR 2):* `admin/{moderation,mod_queue,mod_work,mod_appeal,mod_comment,mod_fixture,mod_backend}.rs` (hoặc module con riêng của Kiểm duyệt & AI), các kịch bản `moderation*` trong `admin::ENTRY`, và phép kiểm riêng của Kiểm duyệt & AI trong `apps/vink-preview/leptos/e2e/`. Khi UI thật thay màn Kiểm duyệt & AI trong `apps/vink-admin`, PR thay thế phải gỡ đồng thời các file/fixture/test này.
+  - *Phản hồi (PR 3):* lối vào là kịch bản `feedback*` trong `admin::ENTRY` và `Route::{Feedback, FeedbackDetail}`. Phần riêng cần gỡ: `admin/{feedback,fb_host,fb_model,fb_backend,fb_fixture}.rs`, nhánh `Op::Fb`/`Reply::Fb` và trường `feedback` trong `admin/backend.rs`, các trường `fb_*` và nhánh `Feedback*` trong `admin/host.rs`, `.vkp-adm-filter-group*` trong `style/preview.css` (nếu không màn nào khác dùng), `apps/vink-preview/leptos/e2e/admin-feedback.mjs` và lời gọi trong `preview-smoke.mjs`. Khi gỡ, `FeedbackGroupPage` trở lại trang mô tả trong `admin/groups.rs` hoặc rời Preview cùng shell.
 
 ## Giả định và khoảng trống
 
@@ -373,12 +485,17 @@ hiện là mẫu riêng của Admin.
 | A-06 | Trước bước gửi cuối của ghế cuối, UI đọc lại ghế để phát hiện dữ liệu vừa đổi; API không có phiên bản kỳ vọng | Đề xuất UI, cần rà khi ghép |
 | A-07 | Ghi mất kết nối coi là chưa rõ kết quả; các thao tác chưa có khóa idempotency | Giữ cho tới khi API có khóa |
 | A-08 | Mật khẩu bất kỳ không rỗng và mã email `042 917` là thông tin giả của fixture | Chỉ Preview |
-| A-09 | Hai nhóm Phản hồi, Hệ thống (Nhật ký) là mô tả UX, chưa phải màn | Làm ở PR 3–4 |
+| A-09 | Nhóm Hệ thống (Nhật ký) là mô tả UX, chưa phải màn; Phản hồi đã thành màn ở PR 3 | Làm ở PR 4 |
 | A-10 | Chỉ người giữ ghế duy nhất (chính người đang xem) có thể thu hồi ghế cuối: máy chủ trả `not_last_seat` nếu đích khác người đang xem | Theo `start_last_seat` |
 | A-11 | Hợp đồng hàng chờ `/staff/moderation/works/queue/page` và `/appeals/page` hiện có `limit`/`cursor` và chưa có tham số tìm kiếm `q` hay hàng chờ gộp Works + Comments + Appeals từ một endpoint; bản nháp gộp lọc loại và tìm kiếm trên client để chủ sản phẩm thử hành trình trước khi redesign | Cần xác nhận khi ghép API hoặc giữ nhiều tab riêng |
 | A-12 | API nhận xét Staff hiện có `GET /staff/moderation/comments` (pending), `POST …/decisions`, `GET …/post-review`, `POST …/hide`, `POST …/restore`, `GET …/history/comments/{id}`; chưa có endpoint đọc riêng một nhận xét đã ẩn/đã duyệt theo `comment_id` như `works/cases/{id}` hay `appeals/{id}` | Cần rà hoặc bổ sung khi ghép `apps/vink-admin` |
 | A-13 | `USER-05@r2` (Works AI/Human/Hybrid), `ADM-04@r3` và `O-15@r3` vẫn ở trạng thái `PENDING` chờ signoff dù code API #798/#799/#840/#843 đã có trên `develop`; riêng `VDR-MODERATION-COMMENT-RESTORE@r1` (OP-03 A) đã `PRODUCT_CONFIRMED` | Theo kho quyết định `develop@1efef0b` |
 | A-14 | Nút mô phỏng `Mô phỏng bài mới vào luồng`, `Mô phỏng AI lỗi` và chuyển `evaluator_readiness` trong `#mod-automation` là công cụ thử nghiệm của Preview để kiểm chứng `AC-03` khi tắt Worker/PostgreSQL, không thuộc UI thật `apps/vink-admin` | Chỉ Preview |
 | A-15 | Bộ đếm/lỗi lý do trong Preview dùng đúng ngưỡng 1–240 ký tự một dòng cho các lệnh Staff Works/Automation/Appeal/Correction (`DecisionReason`) và 1–500 ký tự (cho phép xuống dòng) cho quyết định/ẩn/khôi phục nhận xét (`ModerationReason`) của App | Theo `services/vink-app` |
+| A-16 | Hộp Phản hồi gộp hai luồng `GET /staff/feedback` và `GET /staff/moderation/reports` thành một danh sách và lọc loại/trạng thái trên client. Máy chủ hiện chỉ nhận `cursor`/`limit` (1–50, mặc định 20), trả mọi trạng thái theo `report_id` giảm dần và không có tham số loại hay trạng thái. Preview dùng 5 mục mỗi trang và cursor riêng theo bộ lọc | Cần chọn khi ghép API: hai tab theo luồng, hoặc thêm tham số lọc ở máy chủ (#800) |
+| A-17 | `reason` trong một mục `staff.history[]` được coi là có thể vắng (mục cũ); UI hiện “người thực hiện không ghi lý do” thay vì lỗi. Fixture hợp đồng luôn có `reason` | Rà lại khi ghép API |
+| A-18 | Hợp đồng chỉ trả `actor_id` và `reporter_id`; tên “Moderator mẫu”, “Admin khác (mẫu)” trong lịch sử là nhãn của fixture. UI thật cần nguồn tên hiển thị Staff hoặc giữ mã rút gọn như người gửi | Cần quyết định khi ghép |
+| A-19 | Chi tiết không trả các phiên bản quyết định đã ghi trên đối tượng; Admin tự nhập `related_decision_version` lấy từ Kiểm duyệt & AI, fixture đối chiếu với danh sách giả `recorded_decisions`. Fixture không mô phỏng tự né (`reporter_id`/chủ tác phẩm/tác giả nhận xét là chính Admin) của luồng chuyển lên | Đề xuất UI; cần liên kết sang lịch sử đối tượng khi ghép |
+| A-20 | Nút “[Mẫu] Giả lập Admin khác vừa xử lý (409)” và các kịch bản `feedback-empty`, `feedback-error`, `feedback-session-expired`, `feedback-permission-lost` là công cụ thử của Preview để kiểm `AC-03` khi tắt App/Identity/PostgreSQL, không thuộc UI thật `apps/vink-admin` | Chỉ Preview |
 
 `REAL_API=NOT_RUN`, `REAL_BROWSER_IME=NOT_RUN` (xem kết quả kiểm trong PR).
