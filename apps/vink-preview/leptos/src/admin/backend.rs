@@ -76,6 +76,10 @@ pub struct LastSeatProof {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Op {
+    Audit {
+        filters: super::audit_fixture::AuditFilters,
+        cursor: Option<super::audit_fixture::Cursor>,
+    },
     /// `GET /staff/members?q&cursor`
     Search { q: String, cursor: Option<String> },
     /// A re-read of one row (assumption A-03: there is no detail endpoint; it reads by handle).
@@ -119,7 +123,7 @@ pub enum Op {
 impl Op {
     fn is_read(&self) -> bool {
         match self {
-            Self::Search { .. } | Self::Lookup { .. } | Self::Seats => true,
+            Self::Audit { .. } | Self::Search { .. } | Self::Lookup { .. } | Self::Seats => true,
             Self::Mod(op) => op.is_read(),
             Self::Fb(op) => op.is_read(),
             _ => false,
@@ -129,6 +133,7 @@ impl Op {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Reply {
+    Audit(super::audit_fixture::AuditPage),
     Page(Page),
     Member(Member),
     Seats(Vec<Seat>),
@@ -428,6 +433,9 @@ impl Backend {
                 self.feedback
                     .apply(fb_op, now, plan)
                     .map(|r| Reply::Fb(Box::new(r)))
+            }
+            Op::Audit { filters, cursor } => {
+                super::audit_fixture::page(filters, *cursor).map(Reply::Audit)
             }
             Op::Search { q, cursor } => self.search(q, cursor.as_deref()),
             Op::Lookup { principal_id } => self

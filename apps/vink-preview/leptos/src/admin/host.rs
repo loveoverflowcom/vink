@@ -7,6 +7,7 @@ use std::sync::Arc;
 use leptos::prelude::*;
 use vink_ui::Tone;
 
+use super::audit_host::AuditState;
 use super::backend::{Backend, Failure, Id, Member, Op, Plan, Reply};
 use super::fb_fixture;
 use super::fb_model::{FbDetailState, FbInFlight, FbQueueState};
@@ -77,6 +78,7 @@ pub enum StartView {
     Feedback,
     FeedbackDetail(&'static str),
     System,
+    Audit,
 }
 
 impl ScenarioInit {
@@ -244,6 +246,10 @@ impl ScenarioInit {
                 initial_query: "",
                 start: StartView::Feedback,
             },
+            "audit" => Self {
+                start: StartView::Audit,
+                ..Self::for_scenario("system")
+            },
             "system" => Self {
                 sole_seat: false,
                 recent: true,
@@ -277,6 +283,7 @@ fn initial_route_for(init: &ScenarioInit) -> Route {
         StartView::Feedback => Route::Feedback,
         StartView::FeedbackDetail(id) => Route::FeedbackDetail(id.into()),
         StartView::System => Route::System,
+        StartView::Audit => Route::Audit,
     }
 }
 
@@ -328,6 +335,8 @@ pub struct AdminHost {
     next_held: RwSignal<u64>,
     pub reauth_open: RwSignal<bool>,
     pub reauth_retry: StoredValue<Option<Callback<()>>>,
+    pub audit: RwSignal<AuditState>,
+    pub audit_entry_scroll: RwSignal<i32>,
     pub system_notice: RwSignal<Option<(Tone, String)>>,
     /// Bumped whenever the fixture backend clock, epoch or seats change.
     pub tick: RwSignal<u64>,
@@ -381,6 +390,8 @@ impl AdminHost {
             next_held: RwSignal::new(0),
             reauth_open: RwSignal::new(false),
             reauth_retry: StoredValue::new(None),
+            audit: RwSignal::new(AuditState::default()),
+            audit_entry_scroll: RwSignal::new(0),
             system_notice: RwSignal::new(None),
             tick: RwSignal::new(0),
         };
@@ -399,6 +410,7 @@ impl AdminHost {
             StartView::ModComment(id) => self.reload_comment(id),
             StartView::Feedback => self.load_feedback(),
             StartView::FeedbackDetail(id) => self.reload_feedback(id),
+            StartView::Audit => self.ensure_audit_loaded(),
             StartView::ViewerProfile | StartView::System => {}
         }
     }
@@ -521,6 +533,10 @@ impl AdminHost {
         self.mod_action_notice.set(None);
         self.mod_stale.set(false);
         self.mod_in_flight.set(ModInFlight::default());
+        self.audit.update(AuditState::clear);
+        self.audit_entry_scroll.set(0);
+        self.held
+            .update(|queue| queue.retain(|reply| !matches!(reply.request, Op::Audit { .. })));
         self.fb_queue.update(FbQueueState::clear);
         self.fb_detail.update(FbDetailState::clear);
         self.fb_notice.set(None);
@@ -559,6 +575,10 @@ impl AdminHost {
             Route::Moderation => {
                 let top = read_scroll_top("adm-main");
                 self.mod_queue.update(|q| q.scroll_top = top);
+            }
+            Route::Audit => {
+                let top = read_scroll_top("adm-main");
+                self.audit.update(|state| state.scroll_top = top);
             }
             Route::Feedback => {
                 let top = read_scroll_top("adm-main");
@@ -762,7 +782,7 @@ impl AdminHost {
         };
         if matches!(
             previous,
-            Route::Members | Route::Moderation | Route::Feedback
+            Route::Members | Route::Moderation | Route::Feedback | Route::Audit
         ) {
             self.record_list_scroll();
         }
@@ -866,7 +886,13 @@ impl AdminHost {
                 }
                 schedule_focus(FocusTarget::Element("feedback-detail-heading"));
             }
+            Route::System if previous == Route::Audit => self.focus_audit_entry(),
             Route::System => schedule_focus(FocusTarget::Element("system-heading")),
+            Route::Audit => self.restore_audit_context(),
+            Route::AuditEvent(_) => {
+                scroll_to_top("adm-main");
+                schedule_focus(FocusTarget::Element("audit-event-heading"));
+            }
         }
     }
 
@@ -1444,6 +1470,8 @@ impl AdminHost {
             Route::Feedback => self.load_feedback(),
             Route::FeedbackDetail(id) => self.reload_feedback(&id),
             Route::System => {}
+            Route::Audit => self.ensure_audit_loaded(),
+            Route::AuditEvent(_) => self.back_to_audit(),
         }
         log("admin fixture · đã đăng nhập lại phiên Staff mới");
     }
@@ -1491,6 +1519,8 @@ impl AdminHost {
         self.held.set(Vec::new());
         self.reauth_open.set(false);
         self.reauth_retry.set_value(None);
+        self.audit.update(AuditState::clear);
+        self.audit_entry_scroll.set(0);
         self.system_notice.set(None);
         self.bump();
         replace_browser_history(0);

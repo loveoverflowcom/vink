@@ -86,6 +86,8 @@ pub enum Route {
     Feedback,
     FeedbackDetail(Id),
     System,
+    Audit,
+    AuditEvent(&'static str),
 }
 
 impl Route {
@@ -99,7 +101,7 @@ impl Route {
             | Self::ModerationAppeal(_)
             | Self::ModerationComment(_) => Group::Moderation,
             Self::Feedback | Self::FeedbackDetail(_) => Group::Feedback,
-            Self::System => Group::System,
+            Self::System | Self::Audit | Self::AuditEvent(_) => Group::System,
         }
     }
 }
@@ -152,6 +154,10 @@ impl History {
     }
 
     /// The entry Back would reach.
+    pub fn previous_route(&self) -> Option<&Route> {
+        self.previous().map(|index| &self.entries[index])
+    }
+
     pub fn previous(&self) -> Option<usize> {
         self.index.checked_sub(1)
     }
