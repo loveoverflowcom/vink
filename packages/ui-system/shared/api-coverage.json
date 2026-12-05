@@ -766,6 +766,12 @@
     },
     {
       "renderer": "leptos",
+      "source": "packages/ui-system/patterns/leptos/src/lib.rs",
+      "symbol": "ActionPairPlaceholder",
+      "entry": "composition.save-pair"
+    },
+    {
+      "renderer": "leptos",
       "source": "packages/ui-system/patterns/leptos/src/tags.rs",
       "symbol": "TagChip",
       "entry": "composition.tag-selector"

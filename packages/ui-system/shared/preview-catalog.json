@@ -1475,6 +1475,10 @@
           "label": "Đang đọc trạng thái riêng"
         },
         {
+          "id": "summary-loading",
+          "label": "Đang tải số Thấm"
+        },
+        {
           "id": "refused",
           "label": "Danh sách Đã lưu đã đầy"
         }

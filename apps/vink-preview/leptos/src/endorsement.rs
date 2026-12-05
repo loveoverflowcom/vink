@@ -5,8 +5,8 @@
 
 use leptos::prelude::*;
 use vink_patterns::{
-    ActionPair, EndorsementAction, EndorsementBlock, EndorsementFacts, EndorsementKind, SaveAction,
-    SaveFacts, SaveOutcome, SaveRefusal,
+    ActionPair, ActionPairPlaceholder, EndorsementAction, EndorsementBlock, EndorsementFacts,
+    EndorsementKind, SaveAction, SaveFacts, SaveOutcome, SaveRefusal,
 };
 use vink_ui::{
     ActionSurface, Align, Button, ButtonVariant, CountFact, Direction, RecoveryIntent, Space,
@@ -494,6 +494,15 @@ fn endorsement(scenario: &str) -> AnyView {
 /// The Reader pair with sample facts: the adapter's request, generation fence and session are
 /// absent, so a press only logs the desired membership.
 fn save_pair(scenario: &str) -> AnyView {
+    if scenario == "summary-loading" {
+        return view! {
+            <Stack gap=Space::S3 align=Align::Start>
+                <Text role=TypeRole::Caption tone=TextTone::Muted>"Mẫu · Đang tải số Thấm"</Text>
+                <ActionPairPlaceholder />
+            </Stack>
+        }
+        .into_any();
+    }
     let save = match scenario {
         "saved" => SaveFacts {
             value: ToggleValue::On,

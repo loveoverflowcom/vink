@@ -1331,6 +1331,10 @@ pub const ENTRIES: &[CatalogEntry] = &[
                 label: "Đang đọc trạng thái riêng",
             },
             Scenario {
+                id: "summary-loading",
+                label: "Đang tải số Thấm",
+            },
+            Scenario {
                 id: "refused",
                 label: "Danh sách Đã lưu đã đầy",
             },
