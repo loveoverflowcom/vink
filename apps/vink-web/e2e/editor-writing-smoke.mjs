@@ -1,4 +1,6 @@
-// #709: one native wrapping title control. Real App/PostgreSQL, synthetic input via CDP.
+import { focusMarkerRect } from './editor-paper-first-smoke.mjs';
+
+// #709/#842: one native wrapping title control. Real App/PostgreSQL, synthetic input via CDP.
 export async function editorWriting(page, { args, check, setEditorScene, captureEditorScene, editorTarget, fitsEditorAction }) {
   const titleSelector = '#draft-title';
   const ready = `document.querySelector('.cm-content[contenteditable=true]')`;
@@ -140,13 +142,50 @@ export async function editorWriting(page, { args, check, setEditorScene, capture
       await page.send('Emulation.setEmulatedMedia',{features:[{name:'forced-colors',value:forced?'active':'none'}]});
       await page.eval(`(() => {const e=__writingTitle,r=e.getBoundingClientRect(); e.focus({preventScroll:true}); const n=Math.round(e.value.length*${fraction}); e.setSelectionRange(n,n); window.scrollTo(0,scrollY+r.top+(r.height-innerHeight)*${fraction});})()`);
       await page.eval('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');
-      const sample=await page.eval(`(() => {const e=__writingTitle,h=e.closest('.vk-ui-field__control'),r=h.getBoundingClientRect(),s=getComputedStyle(h,'::before'),field=getComputedStyle(e), markerTop=Math.max(r.top,parseFloat(s.top)); return {forced:${forced},focused:document.activeElement===e,host:r.toJSON(),markerTop,markerHeight:parseFloat(s.height),content:s.content,position:s.position,outline:field.outlineStyle,outlineWidth:parseFloat(field.outlineWidth),viewport:innerHeight};})()`);
+      const sample=await page.eval(`(() => {
+        const field = getComputedStyle(__writingTitle);
+        const host = __writingTitle.closest('.vk-ui-field__control').getBoundingClientRect();
+        return {forced:${forced}, focused:document.activeElement===__writingTitle, host:host.toJSON(),
+          lineHeight:parseFloat(field.lineHeight), lineTop:host.top+parseFloat(field.paddingTop),
+          inset:parseFloat(field.paddingTop), outline:field.outlineStyle,
+          outlineWidth:parseFloat(field.outlineWidth), viewport:innerHeight};
+      })()`);
+      sample.marker = await focusMarkerRect(page, '.vk-editor-title .vk-ui-field__control');
       focusSamples.push(sample);
       await page.capture('writing-long-title-focus-'+(forced?'forced-':'normal-')+fraction,{scenario:'long title focus 320x420 text 200',allowIncomplete:true,geometry:sample});
     }
     await page.send('Emulation.setEmulatedMedia',{features:[]});
-    const focusVisible=focusSamples.every(s=>s.focused && (s.forced ? s.outline==='solid' && s.outlineWidth>=2 && s.host.left>=0 && s.host.left<320 && s.host.top<s.viewport && s.host.bottom>0 : s.content!=='none' && s.position==='sticky' && s.markerTop>=0 && s.markerTop+s.markerHeight<=s.viewport && s.markerTop+s.markerHeight<=s.host.bottom+1));
+    const focusVisible = focusSamples.every(s => s.focused && (s.forced
+      ? !s.marker && s.outline === 'solid' && s.outlineWidth >= 2 &&
+        s.host.left >= 0 && s.host.left < 320 && s.host.top < s.viewport && s.host.bottom > 0
+      : s.marker && s.marker.left >= 0 && s.marker.right < s.host.left &&
+        Math.abs(s.marker.bottom - s.marker.top - s.lineHeight) <= 1 &&
+        Math.abs(s.marker.top - Math.max(s.lineTop, s.inset)) <= 1 &&
+        s.marker.top >= 0 && s.marker.bottom <= Math.min(s.viewport, s.host.bottom) + 1));
     check(fontFits && focusVisible, 'changed font metrics and long title focus '+JSON.stringify({font:{...fontGeometry,raw:undefined},focusSamples}));
+    await page.eval(`document.querySelector('.cm-content').focus({preventScroll:true})`);
+    await page.eval('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');
+    const bodyBefore = await page.eval(`${view}.state.selection.toJSON()`);
+    const bodyAtScroll = await page.eval(`(async () => {
+      const field = document.querySelector('.cm-content');
+      const host = field.closest('.vk-editor-body');
+      window.scrollBy(0, host.getBoundingClientRect().top + 64);
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      const style = getComputedStyle(field);
+      return {focused: document.activeElement === field, host: host.getBoundingClientRect().toJSON(),
+        inset: parseFloat(style.paddingTop), lineHeight: parseFloat(style.lineHeight), viewport: innerHeight};
+    })()`);
+    const bodyMarker = await focusMarkerRect(page, '.vk-editor-paper .vk-editor-body');
+    check(bodyAtScroll.focused && bodyAtScroll.host.top < 0 && bodyMarker &&
+      Math.abs(bodyMarker.top - bodyAtScroll.inset) <= 1 &&
+      Math.abs(bodyMarker.bottom - bodyMarker.top - bodyAtScroll.lineHeight) <= 1 &&
+      bodyMarker.bottom <= Math.min(bodyAtScroll.viewport, bodyAtScroll.host.bottom) + 1 &&
+      await page.eval(`${same} && JSON.stringify(${view}.state.selection.toJSON()) === ${JSON.stringify(JSON.stringify(bodyBefore))}`),
+      '#842 short viewport keeps the body focus cue visible while scrolling with the same selection ' +
+        JSON.stringify({bodyAtScroll, bodyMarker}));
+    await page.capture('writing-long-body-focus-320-200-dark', {
+      scenario: 'long body focus 320x420 text 200', geometry: {...bodyAtScroll, marker: bodyMarker},
+    });
     // The long-focus fixture edits the title; acknowledge it before navigating away.
     await page.key('s',page.mod); await page.waitStatus('saved');
     const {nodes}=await page.send('Accessibility.getFullAXTree');

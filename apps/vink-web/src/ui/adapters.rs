@@ -489,26 +489,12 @@ pub fn author_work_summary(
                 IconName::VisibilityOff,
                 AuthorWorkLabelTone::Bad,
             ),
-            Lifecycle::Active if p.audience == Audience::Private => {
-                if work.draft_version.is_some()
-                    && p.generation == 1
-                    && p.latest_revision_id.is_none()
-                {
-                    label(
-                        "Nháp",
-                        "Bản nháp",
-                        IconName::Edit,
-                        AuthorWorkLabelTone::Quiet,
-                    )
-                } else {
-                    label(
-                        "Chỉ mình tôi",
-                        "Chỉ mình tôi",
-                        IconName::Lock,
-                        AuthorWorkLabelTone::Quiet,
-                    )
-                }
-            }
+            Lifecycle::Active if p.audience == Audience::Private => label(
+                "Chỉ mình tôi",
+                "Chỉ mình tôi",
+                IconName::Lock,
+                AuthorWorkLabelTone::Quiet,
+            ),
             Lifecycle::Active => label(
                 "Chưa có bản công khai",
                 "Chưa có bản công khai",

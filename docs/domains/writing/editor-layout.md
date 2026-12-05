@@ -44,14 +44,15 @@ Trong `/ban-viet/{id}`, mặt giấy có hai vùng tương tác ở định dạ
 
 | Vùng | Khi đặt con trỏ bằng chuột hoặc bàn phím |
 | --- | --- |
-| Mặc định · Tiêu đề | Ô trống hiện “Chưa đặt tên” bằng Literata và nhãn native “Tiêu đề” nằm trong cây trợ năng. Caret gốc dùng màu primary theo theme và theo line box của tiêu đề. Khi có focus, gạch ngắn dưới đầu dòng dùng token focus. |
-| Mặc định / Markdown · Nội dung | Cùng một EditorView giữ selection và caret. Một vạch ngắn ở lề đầu vùng viết còn thấy khi cuộn văn bản dài. Markdown lấy tiêu đề từ H1 đầu tiên. |
+| Mặc định · Tiêu đề | Ô trống hiện “Chưa đặt tên” bằng Literata và nhãn native “Tiêu đề” nằm trong cây trợ năng. Vạch lề bắt đầu tại line box đầu tiên của textarea và cao một dòng theo leading tiêu đề. Tiêu đề dài vẫn tự xuống dòng. |
+| Mặc định / Markdown · Nội dung | Một EditorView giữ selection và caret. Vạch lề bắt đầu tại điểm đặt dòng chữ của vùng nội dung và cao một dòng văn xuôi theo leading chữ đọc. Markdown vẫn lấy tiêu đề từ H1 đầu tiên. |
 
-[#613](https://github.com/loveoverflowcom/vink/issues/613) giữ một cue focus trên mỗi vùng
-viết. Gạch chân tiêu đề dài 2rem, nằm trong input để nền và line box giữ nguyên lúc Tab hoặc
-click. Lỗi tiêu đề dùng thông báo liên kết và viền lỗi của TextField. Forced-colors dùng viền
-focus hệ thống. Vùng soạn trống giữ nhãn “Nội dung” để chỉ điểm bắt đầu. Vạch lề của CodeMirror
-và các control trong thanh lưu và Tùy chọn bài viết giữ hợp đồng focus hiện có.
+Vạch dùng token focus và chỉ báo vùng đang có focus. Khoảng đệm đầu vùng xác định điểm neo và
+khoảng cách đến đỉnh viewport khi vạch bám theo vùng đang cuộn. Vạch nằm chồng cùng ô lưới với
+vùng viết nên kích thước text giữ nguyên lúc Tab, chạm hoặc click. Caret gốc theo điểm gõ và
+dùng màu primary của theme. Tiêu đề lỗi giữ viền lỗi cùng thông báo liên kết của textarea. Nội dung
+thiếu vẫn có vạch lề và liên kết đến thông báo lỗi. Forced-colors dùng viền focus hệ thống.
+Delta [#842](https://github.com/loveoverflowcom/vink/issues/842) chỉnh vạch lề giữ khi cuộn từ [#709](https://github.com/loveoverflowcom/vink/issues/709), thay gạch chân được ghi trong [#613](https://github.com/loveoverflowcom/vink/issues/613).
 
 Ảnh dưới đây ghi lại delta lịch sử của [#526](https://github.com/loveoverflowcom/vink/issues/526).
 [VDR-EDITOR-R4@r2](../../decisions/proposals/editor/VDR-EDITOR-R4.r2.toml) là đề xuất `PENDING`.

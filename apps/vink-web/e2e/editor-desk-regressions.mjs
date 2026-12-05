@@ -65,11 +65,57 @@ export async function firstDraftFormat(page, { args, check }) {
     (document.querySelector('#draft-title') !== null) === ${format === 'default'} &&
     (document.querySelector('#editor-markdown-toolbar') !== null) === ${format === 'markdown'} &&
     document.querySelectorAll('.cm-editor').length === 1`), `#262 reload opens the stored ${format} editor and controls`);
-  await page.goto(args.base + '/ban-viet');
   const row = '#draft-row-' + id;
-  await page.waitFor(`document.querySelector('${row} a[href^="/ban-viet/"]')`, 'real new draft on Desk');
-  check(await page.eval(`!document.querySelector('${row} .vk-desk-review-action')`),
-    '#614 a real never-submitted draft opens in Editor and has no review action on Desk');
+  const link = row + ' .vk-draft-row__link';
+  const status = row + ' .vk-author-work__label';
+  const title = 'Bài viết đầu tiên';
+  const body = 'Bài viết của tôi — tiếng Việt.';
+  const expectPrivate = async (label, version, stage) => {
+    await page.waitFor(`document.querySelector('${row} .vk-draft-row__title')?.textContent === ${JSON.stringify(label)}`,
+      'real private work renders on Desk ' + stage);
+    const wire = await page.eval(`fetch('/api/v1/author/works').then(async response => ({
+      cache: response.headers.get('cache-control'),
+      work: (await response.json()).works.find(work => work.work_id === '${id}'),
+    }))`);
+    check(wire.cache === 'no-store' && wire.work?.draft_version === version &&
+      wire.work.publication?.audience === 'private' && wire.work.publication.lifecycle === 'active' &&
+      !wire.work.publication.current_public, '#842 real provider reports an active private draft ' + stage);
+    const { nodes } = await page.send('Accessibility.getFullAXTree');
+    check(nodes.some(node => node.role?.value === 'link' &&
+      node.name?.value?.includes(label) && node.name.value.includes('Chỉ mình tôi')),
+      '#842 the Vietnamese visibility status reaches the Editor link accessible name ' + stage);
+    check(await page.eval(`(() => {
+      const status = document.querySelector('${status}');
+      return status.querySelector('svg[data-icon=lock][aria-hidden=true]') &&
+        status.querySelector('[aria-hidden=true]:not(svg)')?.textContent === 'Chỉ mình tôi' &&
+        document.querySelector('${link}')?.getAttribute('href') === '/ban-viet/${id}' &&
+        !document.querySelector('${row} button, ${row} [tabindex]');
+    })()`), '#842 Desk shows a passive lock, keeps the Editor target and offers no review for a never-submitted draft ' + stage);
+    await page.capture(`private-draft-${format}-${stage}`, {
+      scenario: 'first-draft-private', requiredTargets: [link],
+      boundary: 'Chrome CDP, real owner row via scratch PostgreSQL',
+    });
+  };
+
+  await page.click('.vk-editor-heading__back');
+  await expectPrivate('Chưa đặt tên', 1, 'created');
+  await page.click(link);
+  await page.waitFor(CM, 'opens the private work from its Desk row');
+  if (format === 'default') await page.typeAtEnd('#draft-title', title);
+  await page.typeInBody(format === 'markdown' ? `# ${title}\n\n${body}` : body);
+  await page.click(SAVE);
+  await page.waitStatus('saved');
+  check((await page.draft(id)).title === title, '#842 first explicit save persists the title');
+  await page.eval('history.back()');
+  await expectPrivate(title, 2, 'saved-back');
+  await page.reload();
+  await expectPrivate(title, 2, 'reloaded');
+  check(await page.eval(`(async () => {
+    const reader = await fetch('/api/v1/works/${id}/reader');
+    const deskHtml = await fetch('/ban-viet').then(response => response.text());
+    return reader.status === 404 && !deskHtml.includes('${id}') &&
+      !deskHtml.includes(${JSON.stringify(body)});
+  })()`), '#842 public Reader refuses the private work and Desk SSR does not embed private rows or text');
 }
 
 async function write(page, path, method, body) {

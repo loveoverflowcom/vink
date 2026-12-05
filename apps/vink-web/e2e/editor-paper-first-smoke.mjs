@@ -160,12 +160,24 @@ export async function editorPaperFirst(page, { args, check, editorTarget, fitsEd
   check((await page.draft(workId)).title===title,'subsequent explicit save still persists the same draft');
 }
 
-// #526/#613: measure focus and geometry on the same mounted editor.
+// Read Chrome's rendered pseudo-element box. Computed height alone misses alignment and clipping.
+export async function focusMarkerRect(page, selector) {
+  const { root } = await page.send('DOM.getDocument');
+  const { nodeId } = await page.send('DOM.querySelector', { nodeId: root.nodeId, selector });
+  const { node } = await page.send('DOM.describeNode', { nodeId, depth: 1 });
+  const mark = node.pseudoElements?.find(item => item.pseudoType === 'before');
+  if (!mark) return null;
+  const { model } = await page.send('DOM.getBoxModel', { backendNodeId: mark.backendNodeId });
+  const [left, top, right, , , bottom] = model.border;
+  return { left, top, right, bottom };
+}
+
+// #526/#613/#842: measure focus and geometry on the same mounted editor.
 export async function writingFocus(page, { check, setEditorScene, shift, format, filled = false }) {
   const fields = format === 'markdown' ? ['.cm-content'] : ['#draft-title', '.cm-content'];
-  const tablet = format === 'default' ? [[834, 100, 'light'], [834, 100, 'dark']] : [];
+  const tablet = [[834, 100, 'light'], [834, 100, 'dark']];
   const scenes = filled
-    ? [[390, 150, 'light'], [320, 200, 'dark'], ...tablet]
+    ? [[390, 150, 'light'], [390, 200, 'light'], [320, 200, 'dark'], ...tablet]
     : [[1440, 100, 'dark'], [1440, 100, 'light'], ...tablet];
   const previous = await page.eval("({theme: document.documentElement.dataset.theme, size: document.documentElement.style.fontSize})");
   const { nodes } = await page.send('Accessibility.getFullAXTree');
@@ -177,7 +189,7 @@ export async function writingFocus(page, { check, setEditorScene, shift, format,
       await setEditorScene(page, { width, height: width === 834 ? 1112 : 900, scale, theme });
       for (const selector of fields) {
         const title = selector === '#draft-title';
-        const host = title ? '.vk-ui-field__control' : '.vk-editor-body';
+        const host = title ? '.vk-editor-title .vk-ui-field__control' : '.vk-editor-paper .vk-editor-body';
         const measure = () => page.eval(`(() => {
           const field = document.querySelector('${selector}'), host = field.closest('${host}');
           const rect = el => {
@@ -196,9 +208,15 @@ export async function writingFocus(page, { check, setEditorScene, shift, format,
               s.borderTopWidth === '0px'),
             fills: styles.map(s => s.backgroundColor),
             mark: mark.content !== 'none',
-            markSize: [parseFloat(mark.width), parseFloat(mark.height)],
+            line: {
+              left: field.getBoundingClientRect().left + parseFloat(style.paddingLeft),
+              top: field.getBoundingClientRect().top + parseFloat(style.borderTopWidth) + parseFloat(style.paddingTop),
+              height: parseFloat(style.lineHeight),
+              inset: parseFloat(style.paddingTop),
+            },
+            hostBottom: host.getBoundingClientRect().bottom,
+            viewport: { width: innerWidth, height: innerHeight },
             underline: style.backgroundImage.startsWith('linear-gradient'),
-            underlineSize: style.backgroundSize.split(' ').map(parseFloat),
             ink: mark.backgroundColor,
             paper: getComputedStyle(host.closest('.vk-editor-paper')).backgroundColor,
             caret: style.caretColor,
@@ -217,11 +235,20 @@ export async function writingFocus(page, { check, setEditorScene, shift, format,
         await page.click(selector);
         const active = await measure();
         const name = `writing-${format}-${title ? 'title' : 'body'}-${filled ? 'filled' : 'empty'}-${width}-${scale}-${theme}`;
-        const hasCue = sight => sight.mark && sight.markSize[0] >= 2 && sight.markSize[1] >= 12 && !sight.underline;
-        check(active.focused && !idle.mark && !idle.underline && hasCue(active) && active.borderless &&
+        const alignFieldStart = async sight => {
+          const mark = await focusMarkerRect(page, host);
+          const { line, hostBottom, viewport } = sight;
+          return { mark, aligned: Boolean(mark && !sight.underline &&
+            mark.right - mark.left >= 2 && mark.left >= 0 && mark.right < line.left &&
+            Math.abs(mark.top - Math.max(line.top, line.inset)) <= 1 &&
+            Math.abs(mark.bottom - mark.top - line.height) <= 1 &&
+            mark.top >= 0 && mark.bottom <= Math.min(viewport.height, hostBottom) + 1) };
+        };
+        const pointer = await alignFieldStart(active);
+        check(active.focused && !idle.mark && !idle.underline && pointer.aligned && active.borderless &&
           JSON.stringify(active.fills) === JSON.stringify(idle.fills) &&
           active.geometry.flat().every((n, i) => Math.abs(n - idle.geometry.flat()[i]) <= 1),
-        name + ': pointer reveals one focus cue with stable text bounds and surface ' + JSON.stringify({idle, active}));
+        name + ': pointer cue matches the writing line box without moving the text ' + JSON.stringify({idle, active, pointer}));
         if (title) {
           const { metrics } = active;
           check(metrics.nativeLabel && metrics.font.includes('Literata') && metrics.size === 28 * scale / 100 &&
@@ -237,17 +264,20 @@ export async function writingFocus(page, { check, setEditorScene, shift, format,
           check((high + 0.05) / (low + 0.05) >= 3, name + ': mark/caret contrast with paper');
         }
         await page.key('Tab');
-        check(!(await measure()).focused, name + ': Tab leaves writing surface');
+        const blurred = await measure();
+        check(!blurred.focused && !blurred.mark, name + ': Tab leaves writing surface and removes its cue');
         await page.key('Tab', shift);
         const keyboard = await measure();
-        check(keyboard.focused && hasCue(keyboard) && keyboard.borderless, name + ': Shift+Tab returns to a visible focus cue');
+        const keyboardCue = await alignFieldStart(keyboard);
+        check(keyboard.focused && keyboardCue.aligned && keyboard.borderless,
+          name + ': Shift+Tab returns to an aligned focus cue ' + JSON.stringify(keyboardCue));
         if (title && filled) {
           await page.key('ArrowLeft');
           check(await page.eval("document.activeElement.id === 'draft-title' && document.activeElement.selectionStart === document.activeElement.selectionEnd"),
             name + ': ArrowLeft leaves a collapsed native caret');
         }
         await page.capture(name, {scenario: 'Writing canvas keyboard focus', target: selector,
-          textScaleLane:'dom-override-geometry-only', geometry: keyboard});
+          textScaleLane:'dom-override-geometry-only', geometry: {...keyboard, markerRect: keyboardCue.mark}});
       }
     }
   } finally {

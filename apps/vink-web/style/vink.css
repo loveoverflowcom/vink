@@ -1159,6 +1159,7 @@ a {
 }
 
 .vk-editor-paper {
+  --vk-writing-inset: var(--vk-space-2);
   display: flex;
   flex-direction: column;
   gap: var(--vk-space-4);
@@ -1167,11 +1168,15 @@ a {
 }
 
 .vk-editor-paper > .vk-editor-title, .vk-editor-title > .vk-ui-field { min-inline-size: 0; margin: 0; }
+.vk-editor-title .vk-ui-field__control {
+  font-size: var(--vk-text-draft-title);
+  line-height: var(--vk-type-page-title-line-height);
+}
 .vk-editor-paper #draft-title {
   font-family: var(--vk-font-reading);
-  font-size: var(--vk-text-draft-title);
+  font-size: inherit;
   font-weight: var(--vk-type-page-title-weight);
-  line-height: var(--vk-type-page-title-line-height);
+  line-height: inherit;
 }
 .vk-editor-paper .vk-field__label {
   color: var(--vk-on-surface-variant);
@@ -1181,7 +1186,7 @@ a {
 
 .vk-editor-paper #draft-title {
   background: transparent;
-  padding-block: var(--vk-space-2) calc(var(--vk-space-2) + var(--vk-title-overflow, 0px));
+  padding-block: var(--vk-writing-inset) calc(var(--vk-writing-inset) + var(--vk-title-overflow, 0px));
   padding-inline: 0;
   caret-color: var(--vk-primary);
   max-block-size: none;
@@ -1190,61 +1195,46 @@ a {
 }
 
 @media (forced-colors: none) {
-  /* The sticky side marker remains in view along a long title while its native
-     textarea owns focus. Forced colors retains the shared outline. */
   .vk-editor-paper #draft-title:focus:not([aria-invalid="true"]) { outline: none; }
-  .vk-editor-title .vk-ui-field__control:has(> #draft-title:focus:not([aria-invalid="true"]))::before {
-    content: "";
-    pointer-events: none;
-    inline-size: var(--vk-size-focus-ring);
-    block-size: var(--vk-space-4);
-    border-radius: var(--vk-radius-full);
-    background: var(--vk-focus-ring);
-    display: block;
-    position: sticky;
-    inset-block-start: var(--vk-space-2);
-    align-self: flex-start;
-    flex: none;
-    margin-inline-start: calc(-1 * var(--vk-space-2));
-    margin-inline-end: calc(var(--vk-space-2) - var(--vk-size-focus-ring));
+
+  /* Share the field's grid area so the cue never adds width or height to the text. */
+  .vk-editor-title .vk-ui-field__control,
+  .vk-editor-paper .vk-editor-body[data-state="ready"] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .vk-editor-paper #draft-title,
+  .vk-editor-paper .vk-editor-body > .cm-editor {
+    grid-area: 1 / 1;
   }
 
-  /* A zero-net-height sticky marker stays beside long text as the document scrolls. */
-  .vk-editor-body:focus-within::before {
+  /* Start beside the padded writing line, then stay in the gutter while scrolling. */
+  :is(.vk-editor-title .vk-ui-field__control:has(> #draft-title:focus:not([aria-invalid="true"])),
+      .vk-editor-paper .vk-editor-body:focus-within)::before {
     content: "";
-    pointer-events: none;
+    grid-area: 1 / 1;
+    place-self: start;
+    position: sticky;
+    inset-block-start: var(--vk-writing-inset);
+    margin-block-start: var(--vk-writing-inset);
+    margin-inline-start: calc(-1 * var(--vk-writing-inset));
     inline-size: var(--vk-size-focus-ring);
-    block-size: var(--vk-space-4);
+    block-size: 1lh;
     border-radius: var(--vk-radius-full);
     background: var(--vk-focus-ring);
-    display: block;
-    position: sticky;
-    inset-block-start: var(--vk-space-2);
-    margin-inline-start: calc(-1 * var(--vk-space-2));
-    margin-block-end: calc(-1 * var(--vk-space-4));
-    transform: translateY(var(--vk-space-2));
+    pointer-events: none;
+  }
+
+  /* Markdown decoration varies by line. This cue uses the body's prose line box. */
+  .vk-editor-paper .vk-editor-body::before {
+    font-size: var(--vk-text-reading);
+    line-height: var(--vk-leading-reading);
   }
 }
 .vk-editor-paper > .vk-field { min-inline-size: 0; }
 #submission-body-errors { flex-direction: column; }
 #submission-body-errors p { margin: 0; }
 #submission-body-errors[hidden], #submission-summary[hidden] { display: none; }
-@media (forced-colors: none) {
-  #editor-paper[data-submission-body] .vk-editor-body:focus-within {
-    position: relative;
-    outline: none;
-  }
-  #editor-paper[data-submission-body] .vk-editor-body:focus-within::before {
-    content: "";
-    position: absolute;
-    inset-inline-start: calc(-1 * var(--vk-space-2));
-    inset-block-start: var(--vk-space-1);
-    block-size: 1.25em;
-    inline-size: 3px;
-    border-radius: 2px;
-    background: var(--vk-focus-ring);
-  }
-}
 /* Bound decoration on phones independently of the user's text size. The page and paper
    each retain a token gutter for focus; desktop writing measure and all targets stay intact. */
 @media (max-width: 759px) {

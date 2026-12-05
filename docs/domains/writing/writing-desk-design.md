@@ -27,7 +27,10 @@ họ vẫn xem được kết quả trước đó trong cùng phiên và có cá
    no-store với dữ kiện riêng. Cursor là vị trí đọc chứ không cấp quyền. Đổi account hoặc scope
    làm kết quả muộn mất hiệu lực. Tìm/sắp xếp và phân trang vẫn do provider thực hiện.
 4. [DraftListView](../../../apps/vink-web/src/pages/desk.rs#L627) render danh sách đã đọc và
-   `AuthorWorkRow` key bằng Work ID. Trang 24 mục, tối đa 240 mục mỗi phần. Hàng mở bản thảo;
+   `AuthorWorkRow` key bằng Work ID. Trang 24 mục, tối đa 240 mục mỗi phần.
+   Khi tác phẩm còn hoạt động và server xác nhận audience riêng tư, hàng hiện ổ khóa cùng
+   “Chỉ mình tôi” kể cả ngay lúc vừa tạo. Phiên bản nháp xác định đích mở Editor. Bản đang đăng,
+   bản sửa, kiểm duyệt và các trạng thái ẩn, gỡ, xóa dùng dữ kiện riêng của chúng.
    Thẻ kết thúc sau nội dung và nút “Xem kiểm duyệt” khi có ngữ cảnh, dùng khiên dấu kiểm nét
    viền (#810). Tác giả mở Editor để xóa. Hai trạng thái lượt xem chưa có số dùng mắt và dấu “—”,
    với lý do phân biệt cho trình đọc màn hình. Giữ mốc ngày cho số đã thống kê khi có.
