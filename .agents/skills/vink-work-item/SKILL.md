@@ -15,8 +15,11 @@ Check status, branch and starting SHA in the assigned worktree. [Repository work
 ## Change the owning module
 
 Follow the entrypoint in the [feature map](../../../docs/engineering/feature-map.md) through its
-caller, module and existing assertions. Confirm the behavior in source. For a bug, reproduce it
-at the affected boundary, then fix the owner. Use the [skill index](../README.md) for guidance
+caller, module and existing assertions. Confirm the behavior in source. For a bug, keep the
+failing input and observed outcome with the work item. Use [vink-debug](../vink-debug/SKILL.md)
+when the cause is unclear or a previous fix failed. A localized defect can go straight to
+[vink-ui-fix](../vink-ui-fix/SKILL.md) or [vink-logic-fix](../vink-logic-fix/SKILL.md)
+with that same reproducer. Use the [skill index](../README.md) for guidance
 specific to that module. When the change adds an authority boundary (a credential, surface or
 privileged caller), start from the refused case as in the
 [caller-first contract example](../vink-architect/references/caller-first-contract.md).

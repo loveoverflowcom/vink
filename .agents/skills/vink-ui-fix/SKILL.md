@@ -1,6 +1,6 @@
 ---
 name: vink-ui-fix
-description: Sửa một lỗi UI Vink có phạm vi rõ hoặc soạn bàn giao triển khai từ ảnh, finding, issue, source hoặc phương án đã chọn. Dùng cho layout, overflow, typography, copy, icon, focus và trình bày trạng thái; tìm owner hiện có, giữ semantics sản phẩm, kiểm lại cùng kịch bản. Khi không có quyền/công cụ sửa code, cung cấp đặc tả hoặc prompt Vink có nguồn; không gọi bàn giao là bản sửa đã chạy.
+description: Sửa lỗi UI Vink đã khoanh vùng trên Web hoặc CMP, gồm bố cục, focus, nhập liệu và trình bày trạng thái. Dùng cả khi cần bàn giao bản sửa từ ảnh, finding hoặc thiết kế đã chọn.
 ---
 
 # Vink UI Fix
@@ -10,12 +10,11 @@ nhân. Với redesign toàn màn chưa có hướng chọn, dùng
 [Vink UI Design](../vink-ui-design/SKILL.md). Với report-only, dùng
 [Vink UI Inspector](../vink-ui-inspector/SKILL.md).
 
-Đọc [repair và bàn giao](references/repair-and-handoff.md),
-[ngữ cảnh Vink](../vink-ui-design/references/product-context.md),
-[tiêu chí UI](../vink-ui-design/references/design-system.md),
-[tiêu chuẩn interaction UX](../vink-ui-design/references/interaction-ux.md) và
-[quy trình Chat](../vink-ui-design/references/chat-workflow.md) theo phần liên quan.
-Đọc các reference tương ứng trong checkout hiện hành.
+Với lỗi cục bộ đã tái hiện, dùng ngay vùng, mốc trước sửa và thao tác đã có.
+Tra [hệ thiết kế](../vink-ui-design/references/design-system.md) khi cần xác nhận
+token hoặc kiểu chữ, [hợp đồng tương tác](../vink-ui-design/references/interaction-ux.md)
+khi sửa focus, gesture hoặc IME. Khi soạn bàn giao, dùng
+[repair và bàn giao](references/repair-and-handoff.md).
 
 Khi sửa Compose/Kotlin hoặc diagnostic host Android/iOS, dùng thêm
 [Vink CMP mobile](../vink-cmp-mobile/SKILL.md) để tìm owner và chọn bằng chứng từng
@@ -26,7 +25,9 @@ target; web dùng [Vink Leptos web](../vink-leptos-web/SKILL.md).
 Ghi actual/expected, screen/region/state, ảnh hoặc finding ID, source/build nếu
 biết, ảnh hưởng người dùng, phạm vi đã giao và cách tái hiện. Suy ra đường dẫn từ
 repo; không đòi user biết filename. Phân biệt symptom quan sát với root cause chưa
-xác minh. Thiếu runtime không ngăn việc đọc nguồn hoặc soạn repair spec có ích.
+xác minh. Nếu lỗi chỉ xuất hiện sau điều hướng hoặc có thể đến từ API, giữ cùng
+actor và revision, đối chiếu response, state và DOM sau thao tác. Khi chưa xác
+định được điểm sai đầu tiên, theo [vink-debug](../vink-debug/SKILL.md).
 
 Chọn kết quả đúng yêu cầu:
 
@@ -43,8 +44,9 @@ caller/component, CSS/token, copy, presentation mapping, save state/API. Giữ
 `--vk-*` ở owner CSS và `EditorSession`/state authority hiện có khi liên quan.
 Ảnh không chứng minh component code; owner map đóng gói là điểm bắt đầu tìm.
 
-Nếu dữ liệu/domain decision sai, đừng che bằng CSS hoặc điều kiện UI. Nêu phần
-nghiệp vụ cần sửa và tiếp tục phần độc lập trong phạm vi user đã giao. Những thay
+Nếu dữ liệu đã sai ở nguồn, chuyển ca tái hiện sang
+[vink-logic-fix](../vink-logic-fix/SKILL.md) khi phạm vi cho phép sửa nguồn đó.
+Với yêu cầu chỉ sửa UI, nêu điểm sai đã thấy và tiếp tục phần UI độc lập. Những thay
 đổi quyền, privacy, publication, durability hoặc schema cần đúng owner và bằng
 chứng; một task UI không tự chốt chúng (nếu gặp quy tắc sản phẩm chưa rõ, dùng
 [vink-shape](../vink-shape/SKILL.md); nếu cần đối soát đặc tả, dùng
@@ -52,13 +54,11 @@ chứng; một task UI không tự chốt chúng (nếu gặp quy tắc sản ph
 
 ## 3. Sửa ở ranh giới nhỏ nhất
 
-Trước patch UI/script sinh UI/preview, xuất
-[LayoutSpec rút gọn](../vink-layout-spec/references/layout-spec.md): cây vùng bị
-tác động, trước/sau, màn hẹp/theme/state liên quan và cách kiểm. Dùng
-[quy trình LayoutSpec](../vink-layout-spec/SKILL.md) cho thời điểm trình bày;
-sửa padding/copy không cần ba phương án toàn màn. Nếu đã có spec được chọn, kế
-thừa và chỉ bổ sung phần thiếu hoặc thay đổi có lý do trước patch. Được giao sửa
-thì tiếp tục, không thêm bước chờ duyệt mô tả.
+Trước patch UI/script sinh UI/preview, trình bày [LayoutSpec rút gọn](../vink-layout-spec/SKILL.md).
+Với một lỗi cục bộ, một câu có thể mô tả đủ vùng, trước/sau, điều kiện và phép kiểm.
+Ví dụ, ở thẻ tác phẩm, nhan đề đang đẩy trang rộng ra ở 320 px. Cho chữ xuống
+dòng, rồi đo lại chiều rộng và mở cùng liên kết bằng bàn phím. Nếu đã có spec
+được chọn, kế thừa spec đó và tiếp tục sửa trong phạm vi được giao.
 
 Giữ component hiện có, semantic tokens, chữ tiếng Việt, states và accessibility.
 Không thêm renderer/native stack, dependency hoặc rewrite toàn màn để sửa một
@@ -76,6 +76,12 @@ không tự chuyển concept thành tính năng backend đã tồn tại. Với 
 xác định consumer bị ảnh hưởng và các theme cần xem lại.
 
 ## 4. Kiểm tra theo rủi ro thực
+
+Chọn dấu hiệu có thể quan sát trước và sau sửa. Với overflow, đo cạnh phần tử
+bị cắt và khung chứa ở cùng viewport. Với lỗi hydration, so HTML ban đầu với
+DOM và thao tác đầu tiên sau hydrate. Với IME, ghi giá trị, selection và thời
+điểm commit chuỗi tổ hợp. Chạy lại đúng chuỗi thao tác trên target có lỗi.
+Ghi riêng kết quả sự kiện composition mô phỏng và lần thử bằng bộ gõ hệ điều hành.
 
 Chọn check rẻ nhất có ý nghĩa. Layout/copy thuần cần source/render review tương
 ứng; không thêm unit test chỉ để lặp một CSS literal. State mapping, keyboard,
@@ -104,7 +110,8 @@ FAIL của runner, ghi blocker bằng lời thay vì đổi test đã fail thàn
 Nêu lỗi, điều sửa, chủ nguồn, lý do và bằng chứng đã có; tách phần còn thiếu như
 mobile IME, screen reader hoặc runtime. Kết quả ghi theo
 [năm chiều](../vink-ui-design/references/ux-quality.md#4-bảng-kết-quả-theo-chiều), mỗi chiều
-có scenario/target; tự kiểm bản sửa của mình là `self-review`.
+có scenario/target. Với lỗi cục bộ, ghi target một lần, gộp các chiều dùng chung
+bằng chứng vào một dòng và nêu phần chưa kiểm. Tự kiểm bản sửa của mình là `self-review`.
 Handoff phải tự đủ ngữ cảnh, có acceptance
 và cách xử lý blocker. Khi user muốn SudoLang, dùng
 [mẫu Vink](../vink-prompt/references/prompt-template.md). Không tự post issue/comment, push, merge, deploy hay publish

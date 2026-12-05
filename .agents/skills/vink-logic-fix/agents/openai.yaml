@@ -1,0 +1,4 @@
+interface:
+  display_name: "Vink Logic Fix"
+  short_description: "Sửa lỗi nghiệp vụ, API và giao dịch tại đúng owner"
+  default_prompt: "Dùng $vink-logic-fix để sửa lỗi logic đã khoanh vùng và kiểm lại cả ca sai lẫn ca đúng lân cận."
