@@ -107,15 +107,24 @@ pub(super) fn Members(
                     message="Bộ sưu tập chưa có tác phẩm." />
             </Show>
             <div class="vk-collections__members-add" class:vk-collections__members-add--empty=move || size.get() == 0>
-                <Button id="collection-open-picker" variant=ButtonVariant::Filled leading=IconName::Add
-                    expanded=picker_open state=move || action_state(locked.get())
-                    on_press=move |()| {
-                        let open = !picker_open.get_untracked();
-                        picker_open.set(open);
-                        super::super::super::super::focus_recovery(
-                            if open { "collection-picker-title" } else { "collection-open-picker" },
-                        );
-                    }>{move || if picker_open.get() { "Đóng danh sách tác phẩm" } else { "Thêm tác phẩm" }}</Button>
+                {move || {
+                    // The open picker turns the main action into a quieter Close: an Add glyph
+                    // on a filled button would still read as "add" while it closes the list.
+                    let open = picker_open.get();
+                    view! {
+                        <Button id="collection-open-picker"
+                            variant=if open { ButtonVariant::Outlined } else { ButtonVariant::Filled }
+                            leading=if open { IconName::Close } else { IconName::Add }
+                            expanded=picker_open state=move || action_state(locked.get())
+                            on_press=move |()| {
+                                let open = !picker_open.get_untracked();
+                                picker_open.set(open);
+                                super::super::super::super::focus_recovery(
+                                    if open { "collection-picker-title" } else { "collection-open-picker" },
+                                );
+                            }>{if open { "Đóng danh sách tác phẩm" } else { "Thêm tác phẩm" }}</Button>
+                    }
+                }}
             </div>
             <Show when=move || picker_open.get()>
                 <WorkPicker editor id detail locked />

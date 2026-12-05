@@ -3601,8 +3601,7 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   min-inline-size: 0;
   overflow-wrap: anywhere;
 }
-
-
+.vk-collections [data-testid="collection-write-status"] [role="alert"] { color: var(--vk-error); }
 .vk-collections__context .vk-collections__actions { justify-content: space-between; }
 .vk-collections__context .vk-collections__actions a:only-child[rel="next"] { margin-inline-start: auto; }
 .vk-collections__form { display: grid; gap: var(--vk-space-3); justify-items: start; margin-block: var(--vk-space-4); }

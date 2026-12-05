@@ -526,6 +526,13 @@ export async function collections(author, { args, check, openPage }) {
   await choose(author, 'Thêm tác phẩm');
   await author.waitFor(buttonExpression('Thêm · ' + FIRST), 'picker has the owner work');
   await captureCollectionRegion(author, 'picker', '#collection-picker-title');
+  const toggleIcon = "document.querySelector('#collection-open-picker svg')?.dataset.icon";
+  check(await author.eval(`${toggleIcon} === 'close'`), 'the open picker toggle shows Close, not Add');
+  await choose(author, 'Đóng danh sách tác phẩm');
+  await author.waitFor(`document.activeElement?.id === 'collection-open-picker' && ${toggleIcon} === 'add'
+    && !document.querySelector('#collection-picker-title')`, 'closing the picker restores focus to an Add toggle');
+  await choose(author, 'Thêm tác phẩm');
+  await author.waitFor(buttonExpression('Thêm · ' + FIRST), 'picker reopens with the owner work');
   for (const title of [FIRST, HIDDEN, LAST]) {
     await choose(author, 'Thêm · ' + title);
     await author.waitFor(`[...document.querySelectorAll('${MEMBER}')].some(row => row.innerText === ${JSON.stringify(title)})`, 'member confirmed from the owner APIs');
