@@ -402,7 +402,7 @@ impl ApiLiveScenario {
                 "real vink-identity Unix socket contract, peer-UID refusal and deadline"
             }
             Self::StaffSession => {
-                "real vink-app serve-api + vink-identity: Staff closed/locked, 2FA, 8h TTL, 5m reauth, isolation, seat/revoke/disable"
+                "real vink-app serve-api + vink-identity: Staff closed/locked, 2FA, 8h TTL, 5m reauth, isolation, seat/revoke/disable; Guest, Member, Author, editorial mock and in-flight Moderator revocation"
             }
             Self::PasswordCutover => {
                 "real vink-app serve-api + vink-identity: retired enrollment routes (404), protected registration and no-store"
@@ -422,6 +422,10 @@ impl ApiLiveScenario {
             self,
             Self::All | Self::IdentityRpc | Self::StaffSession | Self::PasswordCutover
         )
+    }
+
+    pub fn needs_worker(self) -> bool {
+        self.needs_notifications() || matches!(self, Self::StaffSession)
     }
 
     pub fn needs_notifications(self) -> bool {
@@ -483,8 +487,10 @@ impl ApiVerifyScope {
         if scenarios.iter().any(|s| s.needs_identity()) {
             artifacts.push(Artifact::Identity);
         }
-        if scenarios.iter().any(|s| s.needs_notifications()) {
+        if scenarios.iter().any(|s| s.needs_worker()) {
             artifacts.push(Artifact::Worker);
+        }
+        if scenarios.iter().any(|s| s.needs_notifications()) {
             artifacts.push(Artifact::Notifications);
         }
         artifacts
@@ -503,8 +509,10 @@ impl ApiVerifyScope {
         if scenarios.iter().any(|s| s.needs_app()) {
             services.push(Service::App);
         }
-        if scenarios.iter().any(|s| s.needs_notifications()) {
+        if scenarios.iter().any(|s| s.needs_worker()) {
             services.push(Service::Worker);
+        }
+        if scenarios.iter().any(|s| s.needs_notifications()) {
             services.push(Service::Notifications);
         }
         services
@@ -667,7 +675,8 @@ fn planned_checks(scope: ApiVerifyScope, filter: Option<&str>) -> Vec<PlannedChe
                 kind: "live",
                 owner: match concrete {
                     ApiLiveScenario::IdentityRpc => "vink-identity".into(),
-                    ApiLiveScenario::StaffSession | ApiLiveScenario::PasswordCutover => {
+                    ApiLiveScenario::StaffSession => "vink-app (serve-api) + vink-identity + vink-worker".into(),
+                    ApiLiveScenario::PasswordCutover => {
                         "vink-app (serve-api) + vink-identity".into()
                     }
                     ApiLiveScenario::NotificationsGateway => {
@@ -1360,6 +1369,7 @@ fn execute_live(scenario: ApiLiveScenario, env: &Env, outcomes: &mut Vec<StepOut
     let needs_app = concrete.iter().any(|s| s.needs_app());
     let needs_identity = concrete.iter().any(|s| s.needs_identity());
     let needs_notifications = concrete.iter().any(|s| s.needs_notifications());
+    let needs_worker = concrete.iter().any(|s| s.needs_worker());
     let build_result = (|| -> Result<(), String> {
         if needs_app {
             build::api(false)?;
@@ -1367,8 +1377,10 @@ fn execute_live(scenario: ApiLiveScenario, env: &Env, outcomes: &mut Vec<StepOut
         if needs_identity {
             build::binary(Artifact::Identity, false)?;
         }
-        if needs_notifications {
+        if needs_worker {
             build::binary(Artifact::Worker, false)?;
+        }
+        if needs_notifications {
             build::binary(Artifact::Notifications, false)?;
         }
         Ok(())
@@ -2099,7 +2111,7 @@ mod tests {
         assert_eq!(value["prerequisites"]["tools"], json!(["rust", "psql"]));
         assert_eq!(
             value["prerequisites"]["artifacts"],
-            json!(["app", "identity"])
+            json!(["app", "identity", "worker"])
         );
         assert_eq!(
             value["prerequisites"]["databases"],

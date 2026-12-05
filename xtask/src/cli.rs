@@ -620,7 +620,10 @@ mod tests {
             live.request.target,
             Target::ApiVerify(ApiVerifyScope::Live(ApiLiveScenario::StaffSession))
         );
-        assert_eq!(live.artifacts, [Artifact::App, Artifact::Identity]);
+        assert_eq!(
+            live.artifacts,
+            [Artifact::App, Artifact::Identity, Artifact::Worker]
+        );
         assert_eq!(live.tools, [Tool::Rust, Tool::Psql]);
 
         let staff_dev = parse(&["dev", "api", "--auth", "identity", "--staff", "--plan"])
