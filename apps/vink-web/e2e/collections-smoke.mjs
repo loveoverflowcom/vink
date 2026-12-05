@@ -94,6 +94,22 @@ async function choose(page, label) {
   await page.click(await targetButton(page, label));
 }
 
+async function openCollection(page, name) {
+  await page.waitFor(`[...document.querySelectorAll('.vk-collections__choice strong')].some(el =>
+    el.checkVisibility() && el.innerText === ${JSON.stringify(name)})`, 'owner list link');
+  const id = await page.eval(`[...document.querySelectorAll('.vk-collections__choice strong')].find(el =>
+    el.checkVisibility() && el.innerText === ${JSON.stringify(name)}).closest('a').id`);
+  await page.click('#' + id);
+  await page.waitFor(`document.querySelector('#edit-collection-heading')?.innerText === ${JSON.stringify(name)}`, 'owner detail');
+}
+
+async function openCollectionOptions(page) {
+  const id = '#collection-options-button';
+  if (!(await page.eval(`document.querySelector('${id}')?.getAttribute('aria-expanded') === 'true'`))) {
+    await choose(page, 'Tùy chọn bộ sưu tập');
+  }
+}
+
 async function openMemberActions(page, title) {
   const label = 'Tùy chọn · ' + title;
   const trigger = await targetButton(page, label);
@@ -177,6 +193,60 @@ async function verifyCreateHeader(page, check) {
   }
 }
 
+async function verifyEmptyDetail(page, check) {
+  const original = await page.eval('({width:innerWidth, height:innerHeight, size:document.documentElement.style.fontSize})');
+  await page.eval("document.getElementById('collection-index-back').focus()");
+  await page.key('Tab');
+  await page.waitFor("document.activeElement?.id === 'collection-edit-button' && document.activeElement.matches(':focus-visible')",
+    'Tab reaches the detail edit control with visible focus');
+  try {
+    for (const width of [320, 390, 834, 1280]) {
+      await page.viewport(width, 900);
+      for (const theme of ['light', 'dark']) {
+        await page.send('Emulation.setEmulatedMedia', {features:[
+          {name:'prefers-color-scheme', value:theme}, {name:'prefers-reduced-motion', value:'reduce'},
+        ]});
+        for (const scale of [100, 150, 200]) {
+          await page.eval(`document.documentElement.style.fontSize = '${scale}%'`);
+          await page.waitFor(`innerWidth === ${width} && parseFloat(getComputedStyle(document.documentElement).fontSize) === ${scale * .16}`,
+            'detail viewport and root text scale');
+          const measurement = await page.eval(`(() => {
+            const controls = [...document.querySelectorAll('.vk-collections__detail button')].filter(el => el.checkVisibility());
+            const heading = document.querySelector('#edit-collection-heading').getBoundingClientRect();
+            const tools = document.querySelector('.vk-collections__detail-tools').getBoundingClientRect();
+            const lum = color => color.match(/[0-9.]+/g).slice(0,3).map(Number).map(n => n/255)
+              .map(n => n <= .04045 ? n/12.92 : ((n+.055)/1.055)**2.4)
+              .reduce((sum, v, i) => sum + v*[.2126,.7152,.0722][i], 0);
+            const ratio = (ink, surface) => {
+              const [dark, light] = [lum(ink), lum(surface)].sort((a,b) => a-b);
+              return (light+.05)/(dark+.05);
+            };
+            const status = document.querySelector('.vk-collections__detail-status');
+            const surface = getComputedStyle(document.body).backgroundColor;
+            const edit = getComputedStyle(document.querySelector('#collection-edit-button'));
+            const add = getComputedStyle(document.querySelector('#collection-open-picker'));
+            return {fits:document.documentElement.scrollWidth <= innerWidth+1 && heading.right <= tools.left+1,
+              targets:controls.every(el => { const {x,right,width,height} = el.getBoundingClientRect();
+                return width >= 44 && height >= 44 && x >= -1 && right <= innerWidth+1; }),
+              textContrast:ratio(getComputedStyle(status).color, surface),
+              iconContrast:ratio(edit.color, surface), focusContrast:ratio(edit.outlineColor, surface),
+              actionContrast:ratio(add.color,add.backgroundColor)};
+          })()`);
+          if (!measurement.fits || !measurement.targets || !(measurement.textContrast >= 4.5) ||
+              !(measurement.actionContrast >= 4.5) || !(measurement.iconContrast >= 3) || !(measurement.focusContrast >= 3)) {
+            throw Error('collection empty detail ' + JSON.stringify({width, theme, scale, measurement}));
+          }
+        }
+      }
+    }
+    check(true, 'empty detail fits all 24 width/theme/text combinations with 44px controls, AA text contrast and 3:1 icon and focus contrast');
+  } finally {
+    await page.eval(`document.documentElement.style.fontSize = ${JSON.stringify(original.size)}`);
+    await page.send('Emulation.setEmulatedMedia', {features:[]});
+    await page.viewport(original.width, original.height);
+  }
+}
+
 async function captureCollectionRegion(page, name, anchor) {
   const original = await page.eval('({ width: innerWidth, height: innerHeight })');
   for (const width of [390, 1280]) {
@@ -197,7 +267,7 @@ async function captureCollectionRegion(page, name, anchor) {
             .reduce((sum, v, i) => sum + v*[.2126,.7152,.0722][i], 0);
           const values = [lum(style.color),lum(style.backgroundColor)].sort((a,b) => a-b);
           return {ratio:(values[1]+.05)/(values[0]+.05), glyph:target.querySelector('svg')?.dataset.icon,
-            count:document.querySelectorAll('main h1').length,
+            count:[...document.querySelectorAll('main h1')].filter(el => el.checkVisibility()).length,
             back:document.querySelector('main .vk-ui-back-link svg')?.dataset.icon,
             add:document.querySelector('#new-collection svg')?.dataset.icon};
         })()`);
@@ -254,7 +324,7 @@ async function checkOwnerTitleBatch(author, { base, owner, work, check }) {
   const open = async (expected) => {
     await author.goto(base + DESK);
     reads.length = 0;
-    await choose(author, name);
+    await openCollection(author, name);
     await author.waitFor(`[...document.querySelectorAll('${MEMBER}')].map(row => row.innerText).join() ===
       ${JSON.stringify(expected.join())}`, 'the authorized detail renders all visible titles');
     check(reads.length === 1 && reads[0] === path,
@@ -397,7 +467,7 @@ export async function collections(author, { args, check, openPage }) {
     author.cdp.listeners = author.cdp.listeners.filter(item => item !== countRetry);
   }
   check(await author.eval("document.querySelector('#new-collection-name')?.value === 'Tên đang nhập'"), 'read retry retains the expanded form and its value');
-  await choose(author, 'Tạo bộ sưu tập');
+  await choose(author, 'Hủy');
   await captureCollectionRegion(author, 'empty', '#desk-collections-title');
   await verifyCreateHeader(author, check);
   await author.key('Enter');
@@ -424,7 +494,36 @@ export async function collections(author, { args, check, openPage }) {
   }))`);
   check(ownerHtml.cache === 'no-store' && !ownerHtml.html.includes(NAME) && !ownerHtml.html.includes(id), 'private workbench HTML carries no owner data');
 
-  await choose(author, 'Chọn tác phẩm của tôi');
+  const ownerHref = DESK + '?bo=' + id;
+  const ownerRow = '#collection-row-' + id;
+  await author.waitFor("document.querySelector('#collection-open-picker')?.getAttribute('aria-disabled') !== 'true'", 'detail is ready for actions');
+  check(await author.eval(`location.pathname + location.search === ${JSON.stringify(ownerHref)}
+    && [...document.querySelectorAll('main h1')].filter(el => el.checkVisibility()).length === 1
+    && !document.querySelector('#new-collection').checkVisibility()
+    && !document.querySelector('#edit-collection-name') && !document.querySelector('#delete-collection')
+    && !!(${buttonExpression('Thêm tác phẩm')})`), 'empty detail has one heading and one main action; management is closed');
+  await verifyEmptyDetail(author, check);
+  await author.waitFor("!document.querySelector('.vk-ui-snackbar')", 'the acknowledged create message expires');
+  await captureCollectionRegion(author, 'owner-empty-detail', '#edit-collection-heading');
+  await choose(author, 'Về Bộ sưu tập');
+  await author.waitFor(`!location.search && document.activeElement?.matches('${ownerRow}')`, 'in-app Back restores the same list row');
+  await author.eval('history.forward()');
+  await author.waitFor(`location.search === '?bo=${id}' && document.activeElement?.id === 'edit-collection-heading'`,
+    'Forward restores the detail and heading');
+  await author.eval('history.back()');
+  await author.waitFor(`!location.search && document.activeElement?.matches('${ownerRow}')`, 'browser Back restores the same list row');
+  await author.goto(base + ownerHref);
+  await author.waitFor("document.querySelector('[data-testid=collection-audience]')?.innerText === 'Chỉ mình tôi'", 'direct owner detail resolves after hydration');
+  const deepLinkHtml = await documentAt(base, ownerHref);
+  check(deepLinkHtml.cache === 'no-store' && !deepLinkHtml.html.includes(NAME), 'owner deep-link SSR carries no private title');
+  await openCollectionOptions(author);
+  await captureCollectionRegion(author, 'owner-options-r4', '#edit-collection-heading');
+  await author.eval("document.querySelector('#delete-collection').focus()");
+  await author.key('Escape');
+  await author.waitFor("document.activeElement?.id === 'collection-options-button' && !document.querySelector('#delete-collection')",
+    'Escape closes collection options and restores focus');
+
+  await choose(author, 'Thêm tác phẩm');
   await author.waitFor(buttonExpression('Thêm · ' + FIRST), 'picker has the owner work');
   await captureCollectionRegion(author, 'picker', '#collection-picker-title');
   for (const title of [FIRST, HIDDEN, LAST]) {
@@ -541,7 +640,8 @@ export async function collections(author, { args, check, openPage }) {
   await author.waitFor("document.documentElement.dataset.theme === 'dark' && document.documentElement.dataset.text === '150'", 'dark theme and large text set through Tài khoản');
   await author.viewport(320, 850);
   await author.goto(base + DESK);
-  await choose(author, NAME);
+  await openCollection(author, NAME);
+  await choose(author, 'Sửa tên và mô tả');
   await author.waitFor("document.querySelector('#edit-collection-name') && document.documentElement.dataset.text === '150'", 'large text persists on the owner route');
   check(await author.eval('document.documentElement.scrollWidth <= innerWidth + 1'), 'owner form and controls reflow at the real 150% setting');
   await author.eval("document.querySelector('#edit-collection-heading').scrollIntoView()");
@@ -562,9 +662,14 @@ export async function collections(author, { args, check, openPage }) {
   });
   await author.eval("document.documentElement.style.removeProperty('font-size')");
   await author.viewport(1280, 1000);
+  await choose(author, 'Hủy');
 
+  await openCollectionOptions(author);
   await choose(author, 'Gửi duyệt để công khai');
   await author.waitFor("document.querySelector('[data-testid=collection-audience]')?.innerText.startsWith('Chờ kiểm duyệt')", 'pending owner message');
+  await author.capture('collections-review-pending-r4-dark', {
+    scenario:'collections-review-pending', boundary:'Product Web, App, Identity, PostgreSQL; real appearance controls',
+  });
   check((await request(author, QUEUE)).status === 401, 'the author’s Product cookie cannot read the Staff collection queue');
   check((await request(adminProduct, QUEUE)).status === 401, 'the same seated account needs its Staff cookie for the queue');
   check((await request(adminProduct, '/api/v1/moderation/collection-metadata')).status === 404, 'the old queue path is retired');
@@ -639,7 +744,17 @@ export async function collections(author, { args, check, openPage }) {
     && document.activeElement === window.__collectionFocus && getSelection().toString() === ${JSON.stringify(readingSelection)}`),
     'refreshing the filtered context preserves the Reader node, active element and text selection');
 
-  await author.waitFor("document.querySelector('#edit-collection-name')", 'owner edit field');
+  await choose(author, 'Sửa tên và mô tả');
+  await author.waitFor("document.activeElement?.id === 'edit-collection-name'", 'owner edit field receives focus');
+  await fill(author, '#edit-collection-name', 'Chữ chưa lưu — ỹ ỷ ữ ợ');
+  await choose(author, 'Về Bộ sưu tập');
+  await author.waitFor("location.search.startsWith('?bo=') && document.querySelector('#edit-collection-name')?.value === 'Chữ chưa lưu — ỹ ỷ ữ ợ'",
+    'Back keeps an unacknowledged metadata edit');
+  await choose(author, 'Hủy');
+  await author.waitFor("document.activeElement?.id === 'collection-edit-button' && !document.querySelector('#edit-collection-name')",
+    'Cancel closes the edit and restores focus');
+  check((await accepted(author, OWN + '/' + id)).name === NAME, 'Cancel leaves the real App metadata untouched');
+  await choose(author, 'Sửa tên và mô tả');
   await author.eval(`(() => {
     const field = document.getElementById('edit-collection-name');
     field.focus();
@@ -651,14 +766,22 @@ export async function collections(author, { args, check, openPage }) {
   check((await accepted(author, OWN + '/' + id)).name === NAME, 'submitting during Vietnamese IME composition leaves persisted metadata unchanged');
   await author.eval("document.getElementById('edit-collection-name').dispatchEvent(new CompositionEvent('compositionend',{bubbles:true}))");
   await fill(author, '#edit-collection-name', CANDIDATE);
+  const lostEdit = await holdAnswer(author, 'POST', OWN + '/' + id + '/commands');
   await choose(author, 'Lưu tên và mô tả');
-  await author.waitFor("document.querySelector('[data-testid=collection-audience]')?.innerText.startsWith('Đang ẩn')", 'owner sees the withdrawn baseline after metadata edit');
+  check(await lostEdit.held() === 200, 'the App commits metadata before the simulated lost response');
+  check(await author.eval(`document.querySelector('#edit-collection-name')?.value === ${JSON.stringify(CANDIDATE)}
+    && !document.querySelector('.vk-ui-snackbar')`), 'unacknowledged edit keeps the form and gives no success feedback');
+  await lostEdit.finish(true);
+  await choose(author, 'Thử lại thao tác');
+  await author.waitFor("document.querySelector('[data-testid=collection-audience]')?.innerText.startsWith('Đang ẩn') && !document.querySelector('#edit-collection-name')",
+    'authoritative ACK closes editing and the refreshed detail shows withdrawal');
   const withdrawn = await documentAt(base, detailHref(id));
   check(withdrawn.status === 404 && !withdrawn.html.includes(NAME) && !withdrawn.html.includes(CANDIDATE), 'edited metadata withdraws the whole public projection');
   check((await request(admin, QUEUE + '/decisions', { method:'POST', principal:reviewer, body:{ binding:originalBinding, verdict:'approve' } })).status === 409, 'stale approval cannot restore the collection');
   await assertReader(guest, base + contextHref(first.id,id), "document.querySelector('#reader-paper')", NAME);
   check(await guest.eval(`!document.querySelector('${UI_CONTEXT}')`), 'closed context falls back to independent Reader');
 
+  await openCollectionOptions(author);
   await choose(author, 'Gửi duyệt để công khai');
   await author.waitFor("document.querySelector('[data-testid=collection-audience]')?.innerText.startsWith('Chờ kiểm duyệt')", 'edited metadata is pending before the reviewer concludes');
   await decide(admin, reviewer, id, 'reject', check);
@@ -669,9 +792,11 @@ export async function collections(author, { args, check, openPage }) {
   await openMemberActions(author, HIDDEN);
   await choose(author, 'Bỏ khỏi bộ · ' + HIDDEN);
   await author.waitFor(`![...document.querySelectorAll('${MEMBER}')].some(row => row.innerText === ${JSON.stringify(HIDDEN)})`, 'member removal');
+  await openCollectionOptions(author);
   await choose(author, 'Xóa bộ sưu tập');
+  await author.waitFor("document.activeElement?.id === 'collection-cancel-delete'", 'delete confirmation focuses Cancel');
   await choose(author, 'Xác nhận xóa bộ');
-  await author.waitFor("document.querySelector('main').innerText.includes('Bạn chưa có bộ sưu tập.')", 'owner list reload after delete');
+  await author.waitFor("!location.search && document.activeElement?.id === 'desk-collections-title' && document.querySelector('main').innerText.includes('Bạn chưa có bộ sưu tập.')", 'delete returns to the refreshed index and focuses its title');
   check((await request(author, OWN + '/' + id)).status === 404 && (await request(author, '/api/v1/drafts/' + hidden.id)).status === 200
     && (await request(guest, '/api/v1/works/' + first.id + '/publication')).status === 200, 'deleting a collection preserves its WorkIds and publication independently');
   await checkOwnerTitleBatch(author, { base, owner, work:hidden, check });

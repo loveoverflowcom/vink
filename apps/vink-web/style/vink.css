@@ -3535,31 +3535,74 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   min-block-size: var(--vk-size-hit-target);
   max-inline-size: 100%;
 }
-.vk-collections__choice, .vk-collections__listing, .vk-collections__work-link,
+.vk-collections__listing, .vk-collections__work-link,
 .vk-collections__member, .vk-collections__picker-row {
   border-radius: var(--vk-radius-control-48);
   background: var(--vk-surface-container-low);
   padding: var(--vk-space-2) var(--vk-space-3);
 }
-.vk-collections__choice:has([aria-pressed="true"]) { background: var(--vk-secondary-container); }
-.vk-collections__choice .vk-ui-action, .vk-collections__choice button, .vk-collections__work-link {
-  inline-size: 100%;
-  max-inline-size: 100%;
-  justify-content: start;
-  text-align: start;
+.vk-collections__choice {
+  display: grid;
+  gap: var(--vk-space-1);
+  min-block-size: var(--vk-size-hit-target);
+  align-content: center;
+  padding: var(--vk-space-2) var(--vk-space-3);
+  border-radius: var(--vk-radius-lg);
+  background: var(--vk-surface-container-low);
+  color: var(--vk-on-surface);
+  text-decoration: none;
 }
-.vk-collections__choice button { white-space: normal; }
+.vk-collections__choice:hover { background: var(--vk-surface-container); }
+.vk-collections__choice:focus-visible { outline: 2px solid var(--vk-primary); outline-offset: 2px; }
+.vk-collections__work-link { inline-size: 100%; justify-content: start; text-align: start; }
 .vk-collections__listing > a, .vk-collections__work-link { display: flex; align-items: center; font-weight: var(--vk-type-section-weight); }
 .vk-collections__listing .vk-muted { margin-block-start: var(--vk-space-1); }
-.vk-collections__detail, .vk-collections__context {
+.vk-collections__context {
   padding: var(--vk-space-4);
   border-radius: var(--vk-radius-xl);
   background: var(--vk-surface-container-low);
 }
-.vk-collections__detail .vk-collections__member, .vk-collections__detail .vk-collections__picker-row {
-  background: var(--vk-surface);
+.vk-collections__context > :first-child { margin-block-start: 0; }
+.vk-collections__detail-heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--vk-space-1);
+  margin-block: var(--vk-space-4) var(--vk-space-2);
 }
-.vk-collections__detail > :first-child, .vk-collections__context > :first-child { margin-block-start: 0; }
+.vk-collections__detail-heading h1 { margin: 0; }
+.vk-collections__detail-tools { display: flex; }
+.vk-collections__detail-tools button {
+  color: var(--vk-primary);
+  min-inline-size: var(--vk-size-hit-target);
+  min-block-size: var(--vk-size-hit-target);
+}
+.vk-collections__detail-description, .vk-collections__detail-status { margin-block: var(--vk-space-2) 0; }
+.vk-collections__detail-status {
+  color: var(--vk-on-surface-variant);
+  font-size: var(--vk-type-label-size);
+  line-height: var(--vk-type-label-line-height);
+}
+.vk-collections__settings:not([hidden]) {
+  margin-block: var(--vk-space-3);
+  padding: var(--vk-space-2);
+  border-radius: var(--vk-radius-md);
+  background: var(--vk-surface-container-low);
+}
+.vk-collections__settings button, .vk-collections__form button,
+.vk-collections__members-add button { white-space: normal; }
+.vk-collections__members-add { margin-block: var(--vk-space-3); }
+.vk-collections__members-add--empty { text-align: center; }
+.vk-collections__detail .vk-collections__items:empty { display: none; }
+.vk-collections__detail .vk-ui-button { max-inline-size: 100%; }
+.vk-collections--desk > .vk-ui-snackbar-host .vk-ui-snackbar { flex-wrap: nowrap; }
+.vk-collections--desk > .vk-ui-snackbar-host .vk-ui-snackbar__text {
+  flex-basis: auto;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+
 .vk-collections__context .vk-collections__actions { justify-content: space-between; }
 .vk-collections__context .vk-collections__actions a:only-child[rel="next"] { margin-inline-start: auto; }
 .vk-collections__form { display: grid; gap: var(--vk-space-3); justify-items: start; margin-block: var(--vk-space-4); }

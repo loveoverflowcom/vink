@@ -101,9 +101,24 @@ pub(super) fn Members(
 
     view! {
         <section class="vk-collections__section" aria-labelledby="collection-members-title">
-            <h3 id="collection-members-title" tabindex="-1" class="vk-ui-heading">"Tác phẩm trong bộ"</h3>
+            <h2 id="collection-members-title" tabindex="-1" class="vk-ui-heading">"Tác phẩm trong bộ"</h2>
             <Show when=move || size.get() == 0>
-                <p>"Bộ sưu tập chưa có tác phẩm."</p>
+                <crate::ui::empty_state::EmptyState compact=true icon=IconName::BookmarkBorder
+                    message="Bộ sưu tập chưa có tác phẩm." />
+            </Show>
+            <div class="vk-collections__members-add" class:vk-collections__members-add--empty=move || size.get() == 0>
+                <Button id="collection-open-picker" variant=ButtonVariant::Filled leading=IconName::Add
+                    expanded=picker_open state=move || action_state(locked.get())
+                    on_press=move |()| {
+                        let open = !picker_open.get_untracked();
+                        picker_open.set(open);
+                        super::super::super::super::focus_recovery(
+                            if open { "collection-picker-title" } else { "collection-open-picker" },
+                        );
+                    }>{move || if picker_open.get() { "Đóng danh sách tác phẩm" } else { "Thêm tác phẩm" }}</Button>
+            </div>
+            <Show when=move || picker_open.get()>
+                <WorkPicker editor id detail locked />
             </Show>
             <ol class="vk-collections__items" start=move || offset.get() + 1>
                 <For each=move || detail.with(|value| value.as_ref().map(|value| {
@@ -125,12 +140,7 @@ pub(super) fn Members(
                         "Trang tác phẩm sau"
                     </Button>
                 </Show>
-                <Button variant=ButtonVariant::Outlined leading=IconName::Add expanded=picker_open state=move || action_state(locked.get())
-                    on_press=move |()| picker_open.update(|open| *open = !*open)>"Chọn tác phẩm của tôi"</Button>
             </div>
-            <Show when=move || picker_open.get()>
-                <WorkPicker editor id detail locked />
-            </Show>
         </section>
     }.into_any()
 }
@@ -284,7 +294,7 @@ fn WorkPicker(
     });
     view! {
         <section class="vk-collections__section" aria-labelledby="collection-picker-title">
-            <h4 id="collection-picker-title" class="vk-ui-heading">"Tác phẩm của tôi"</h4>
+            <h3 id="collection-picker-title" tabindex="-1" class="vk-ui-heading">"Tác phẩm của tôi"</h3>
             <Suspense fallback=|| view! { <crate::ui::PendingRead label="Đang tải tác phẩm…" /> }>
                 {move || match data.get() {
                     Some(Ok(page)) => {
