@@ -12,6 +12,11 @@ use super::fixture::{RECENT_WINDOW, VIEWER_ID};
 use super::flow::{Action, FlowOwner, InFlight};
 use super::history::{Group, History, Route};
 use super::list::{ListState, Outcome, ReadTicket};
+use super::mod_model::{
+    AppealDetailView, AutomationState, CommentDetailView, ModInFlight, ModOp, ModQueueFilter,
+    ModQueueItem, ModQueueState, ModQueueTarget, ModReadOutcome, ModReadTicket, ModReply,
+    ModWriteArea, ModWriteTicket, WorkDetailView,
+};
 use crate::components::log;
 
 /// Whether the Staff session still admits the viewer to Vink Admin.
@@ -53,6 +58,7 @@ pub struct ScenarioInit {
     pub sole_seat: bool,
     pub recent: bool,
     pub hold: bool,
+    pub mod_paused: bool,
     pub initial_plan: Plan,
     pub initial_query: &'static str,
     pub start: StartView,
@@ -63,6 +69,9 @@ pub enum StartView {
     Members,
     ViewerProfile,
     Moderation,
+    ModWork(&'static str),
+    ModAppeal(&'static str),
+    ModComment(&'static str),
     Feedback,
     System,
 }
@@ -74,6 +83,7 @@ impl ScenarioInit {
                 sole_seat: false,
                 recent: true,
                 hold: true,
+                mod_paused: false,
                 initial_plan: Plan::Normal,
                 initial_query: "",
                 start: StartView::Members,
@@ -82,6 +92,7 @@ impl ScenarioInit {
                 sole_seat: false,
                 recent: true,
                 hold: false,
+                mod_paused: false,
                 initial_plan: Plan::Normal,
                 initial_query: "không có thành viên nào",
                 start: StartView::Members,
@@ -90,6 +101,7 @@ impl ScenarioInit {
                 sole_seat: false,
                 recent: true,
                 hold: false,
+                mod_paused: false,
                 initial_plan: Plan::Disconnect,
                 initial_query: "",
                 start: StartView::Members,
@@ -98,6 +110,7 @@ impl ScenarioInit {
                 sole_seat: false,
                 recent: false,
                 hold: false,
+                mod_paused: false,
                 initial_plan: Plan::Normal,
                 initial_query: "",
                 start: StartView::Members,
@@ -106,6 +119,7 @@ impl ScenarioInit {
                 sole_seat: true,
                 recent: true,
                 hold: false,
+                mod_paused: false,
                 initial_plan: Plan::Normal,
                 initial_query: "",
                 start: StartView::ViewerProfile,
@@ -114,6 +128,7 @@ impl ScenarioInit {
                 sole_seat: false,
                 recent: true,
                 hold: false,
+                mod_paused: false,
                 initial_plan: Plan::SessionExpired,
                 initial_query: "",
                 start: StartView::Members,
@@ -122,6 +137,7 @@ impl ScenarioInit {
                 sole_seat: false,
                 recent: true,
                 hold: false,
+                mod_paused: false,
                 initial_plan: Plan::PermissionLost,
                 initial_query: "",
                 start: StartView::Members,
@@ -130,14 +146,52 @@ impl ScenarioInit {
                 sole_seat: false,
                 recent: true,
                 hold: false,
+                mod_paused: false,
                 initial_plan: Plan::Normal,
                 initial_query: "",
                 start: StartView::Moderation,
+            },
+            "moderation-paused" => Self {
+                sole_seat: false,
+                recent: false,
+                hold: false,
+                mod_paused: true,
+                initial_plan: Plan::Normal,
+                initial_query: "",
+                start: StartView::Moderation,
+            },
+            "moderation-work" => Self {
+                sole_seat: false,
+                recent: true,
+                hold: false,
+                mod_paused: false,
+                initial_plan: Plan::Normal,
+                initial_query: "",
+                start: StartView::ModWork("0192f400-0000-7000-8000-000000000010"),
+            },
+            "moderation-appeal" => Self {
+                sole_seat: false,
+                recent: true,
+                hold: false,
+                mod_paused: false,
+                initial_plan: Plan::Normal,
+                initial_query: "",
+                start: StartView::ModAppeal("0192f400-0000-7000-8000-000000000099"),
+            },
+            "moderation-comment" => Self {
+                sole_seat: false,
+                recent: true,
+                hold: false,
+                mod_paused: false,
+                initial_plan: Plan::Normal,
+                initial_query: "",
+                start: StartView::ModComment("0192f3a1-0000-7000-8000-000000000011"),
             },
             "feedback" => Self {
                 sole_seat: false,
                 recent: true,
                 hold: false,
+                mod_paused: false,
                 initial_plan: Plan::Normal,
                 initial_query: "",
                 start: StartView::Feedback,
@@ -146,6 +200,7 @@ impl ScenarioInit {
                 sole_seat: false,
                 recent: true,
                 hold: false,
+                mod_paused: false,
                 initial_plan: Plan::Normal,
                 initial_query: "",
                 start: StartView::System,
@@ -154,11 +209,25 @@ impl ScenarioInit {
                 sole_seat: false,
                 recent: true,
                 hold: false,
+                mod_paused: false,
                 initial_plan: Plan::Normal,
                 initial_query: "",
                 start: StartView::Members,
             },
         }
+    }
+}
+
+fn initial_route_for(init: &ScenarioInit) -> Route {
+    match init.start {
+        StartView::Members => Route::Members,
+        StartView::ViewerProfile => Route::Profile(VIEWER_ID.into()),
+        StartView::Moderation => Route::Moderation,
+        StartView::ModWork(id) => Route::ModerationWork(id.into()),
+        StartView::ModAppeal(id) => Route::ModerationAppeal(id.into()),
+        StartView::ModComment(id) => Route::ModerationComment(id.into()),
+        StartView::Feedback => Route::Feedback,
+        StartView::System => Route::System,
     }
 }
 
@@ -178,6 +247,18 @@ pub struct AdminHost {
     pub seat_notice: RwSignal<Option<CardNotice>>,
     pub flow: RwSignal<FlowOwner>,
     pub last_seat_notice: RwSignal<Option<(Tone, String)>>,
+    pub automation: RwSignal<Option<AutomationState>>,
+    pub automation_loading: RwSignal<bool>,
+    pub automation_notice: RwSignal<Option<CardNotice>>,
+    pub mod_queue: RwSignal<ModQueueState>,
+    pub work_detail: RwSignal<Option<WorkDetailView>>,
+    pub appeal_detail: RwSignal<Option<AppealDetailView>>,
+    pub comment_detail: RwSignal<Option<CommentDetailView>>,
+    pub mod_loading: RwSignal<bool>,
+    pub mod_error: RwSignal<Option<String>>,
+    pub mod_action_notice: RwSignal<Option<CardNotice>>,
+    pub mod_stale: RwSignal<bool>,
+    pub mod_in_flight: RwSignal<ModInFlight>,
     pub plan: RwSignal<Plan>,
     pub hold: RwSignal<bool>,
     pub held: RwSignal<Vec<HeldReply>>,
@@ -192,19 +273,13 @@ pub struct AdminHost {
 impl AdminHost {
     pub fn provide(scenario: &'static str) -> Self {
         let init = ScenarioInit::for_scenario(scenario);
-        let backend = Backend::new(init.sole_seat, init.recent);
+        let backend = Backend::new_with_moderation(init.sole_seat, init.recent, init.mod_paused);
         let seats = backend.seats().len();
         let initial_profile = match init.start {
             StartView::ViewerProfile => backend.member(VIEWER_ID).cloned(),
             _ => None,
         };
-        let start_route = match init.start {
-            StartView::Members => Route::Members,
-            StartView::ViewerProfile => Route::Profile(VIEWER_ID.into()),
-            StartView::Moderation => Route::Moderation,
-            StartView::Feedback => Route::Feedback,
-            StartView::System => Route::System,
-        };
+        let start_route = initial_route_for(&init);
 
         let host = Self {
             scenario,
@@ -221,6 +296,18 @@ impl AdminHost {
             seat_notice: RwSignal::new(None),
             flow: RwSignal::new(FlowOwner::default()),
             last_seat_notice: RwSignal::new(None),
+            automation: RwSignal::new(None),
+            automation_loading: RwSignal::new(false),
+            automation_notice: RwSignal::new(None),
+            mod_queue: RwSignal::new(ModQueueState::default()),
+            work_detail: RwSignal::new(None),
+            appeal_detail: RwSignal::new(None),
+            comment_detail: RwSignal::new(None),
+            mod_loading: RwSignal::new(false),
+            mod_error: RwSignal::new(None),
+            mod_action_notice: RwSignal::new(None),
+            mod_stale: RwSignal::new(false),
+            mod_in_flight: RwSignal::new(ModInFlight::default()),
             plan: RwSignal::new(init.initial_plan),
             hold: RwSignal::new(init.hold),
             held: RwSignal::new(Vec::new()),
@@ -232,11 +319,19 @@ impl AdminHost {
         };
         provide_context(host);
         replace_browser_history(0);
-        // Kick off initial list read when starting on Members.
-        if init.start == StartView::Members {
-            host.search(init.initial_query);
-        }
+        host.kick_off_start_reads(&init);
         host
+    }
+
+    fn kick_off_start_reads(self, init: &ScenarioInit) {
+        match init.start {
+            StartView::Members => self.search(init.initial_query),
+            StartView::Moderation => self.load_moderation_hub(),
+            StartView::ModWork(id) => self.reload_work(id),
+            StartView::ModAppeal(id) => self.reload_appeal(id),
+            StartView::ModComment(id) => self.reload_comment(id),
+            StartView::ViewerProfile | StartView::Feedback | StartView::System => {}
+        }
     }
 
     pub fn get() -> Self {
@@ -341,25 +436,37 @@ impl AdminHost {
         self.bump();
     }
 
-    /// Handle session/permission termination cleanly, clearing any member data from screen.
+    fn clear_sensitive_state(self) {
+        self.list.update(ListState::clear);
+        self.profile.set(None);
+        self.flow.update(FlowOwner::close);
+        self.automation.set(None);
+        self.automation_loading.set(false);
+        self.automation_notice.set(None);
+        self.mod_queue.update(ModQueueState::clear);
+        self.work_detail.set(None);
+        self.appeal_detail.set(None);
+        self.comment_detail.set(None);
+        self.mod_loading.set(false);
+        self.mod_error.set(None);
+        self.mod_action_notice.set(None);
+        self.mod_stale.set(false);
+        self.mod_in_flight.set(ModInFlight::default());
+        self.reauth_open.set(false);
+        self.reauth_retry.set_value(None);
+    }
+
+    /// Handle session/permission termination cleanly, clearing any member or moderation data from screen.
     pub fn handle_gate_failure(self, failure: &Failure) -> bool {
         match failure {
             Failure::SessionExpired => {
-                self.list.update(ListState::clear);
-                self.profile.set(None);
-                self.flow.update(FlowOwner::close);
-                self.reauth_open.set(false);
-                self.reauth_retry.set_value(None);
+                self.clear_sensitive_state();
                 self.gate.set(Gate::SessionExpired);
                 log("admin · phiên Staff hết hạn (401)");
                 true
             }
             Failure::StaffIneligible => {
-                self.list.update(ListState::clear);
-                self.profile.set(None);
-                self.flow.update(FlowOwner::close);
-                self.reauth_open.set(false);
-                self.reauth_retry.set_value(None);
+                self.clear_sensitive_state();
                 self.gate.set(Gate::PermissionLost);
                 log("admin · mất quyền Staff (403 staff_ineligible)");
                 true
@@ -371,12 +478,16 @@ impl AdminHost {
     // ---- Navigation & History ----
 
     fn record_list_scroll(self) {
-        if matches!(
-            self.history.with_untracked(|h| h.current().clone()),
-            Route::Members
-        ) {
-            let top = read_scroll_top("adm-main");
-            self.list.update(|l| l.scroll_top = top);
+        match self.history.with_untracked(|h| h.current().clone()) {
+            Route::Members => {
+                let top = read_scroll_top("adm-main");
+                self.list.update(|l| l.scroll_top = top);
+            }
+            Route::Moderation => {
+                let top = read_scroll_top("adm-main");
+                self.mod_queue.update(|q| q.scroll_top = top);
+            }
+            _ => {}
         }
     }
 
@@ -431,6 +542,12 @@ impl AdminHost {
         if target == Route::Members && !self.list.with_untracked(|l| l.loaded() || l.reading()) {
             let q = self.list.with_untracked(|l| l.q().to_string());
             self.search(&q);
+        }
+        if target == Route::Moderation {
+            self.mod_error.set(None);
+            self.mod_action_notice.set(None);
+            self.mod_stale.set(false);
+            self.ensure_moderation_loaded();
         }
         scroll_to_top("adm-main");
         schedule_focus(FocusTarget::Element(match group {
@@ -562,7 +679,7 @@ impl AdminHost {
         let Some(previous) = self.history.try_with_untracked(|h| h.current().clone()) else {
             return;
         };
-        if matches!(previous, Route::Members) {
+        if matches!(previous, Route::Members | Route::Moderation) {
             self.record_list_scroll();
         }
         let mut landed = None;
@@ -575,6 +692,17 @@ impl AdminHost {
         if matches!(previous, Route::LastSeat(_)) && !matches!(route, Route::LastSeat(_)) {
             self.flow.update(FlowOwner::close);
             self.last_seat_notice.set(None);
+        }
+        if matches!(
+            route,
+            Route::Moderation
+                | Route::ModerationWork(_)
+                | Route::ModerationAppeal(_)
+                | Route::ModerationComment(_)
+        ) {
+            self.mod_action_notice.set(None);
+            self.mod_error.set(None);
+            self.mod_stale.set(false);
         }
         match route {
             Route::Members => {
@@ -608,7 +736,37 @@ impl AdminHost {
                 }
                 schedule_focus(FocusTarget::Element("last-seat-heading"));
             }
-            Route::Moderation => schedule_focus(FocusTarget::Element("moderation-heading")),
+            Route::Moderation => {
+                self.ensure_moderation_loaded();
+                self.restore_moderation_context();
+            }
+            Route::ModerationWork(ref id) => {
+                let matches_current = self
+                    .work_detail
+                    .with_untracked(|w| w.as_ref().is_some_and(|v| v.work.work_id == *id));
+                if !matches_current {
+                    self.reload_work(id);
+                }
+                schedule_focus(FocusTarget::Element("work-heading"));
+            }
+            Route::ModerationAppeal(ref id) => {
+                let matches_current = self
+                    .appeal_detail
+                    .with_untracked(|a| a.as_ref().is_some_and(|v| v.appeal.id == *id));
+                if !matches_current {
+                    self.reload_appeal(id);
+                }
+                schedule_focus(FocusTarget::Element("appeal-heading"));
+            }
+            Route::ModerationComment(ref id) => {
+                let matches_current = self
+                    .comment_detail
+                    .with_untracked(|c| c.as_ref().is_some_and(|v| v.comment.comment_id == *id));
+                if !matches_current {
+                    self.reload_comment(id);
+                }
+                schedule_focus(FocusTarget::Element("comment-heading"));
+            }
             Route::Feedback => schedule_focus(FocusTarget::Element("feedback-heading")),
             Route::System => schedule_focus(FocusTarget::Element("system-heading")),
         }
@@ -618,7 +776,24 @@ impl AdminHost {
         let (scroll_top, focus_id) = self
             .list
             .with_untracked(|l| (l.scroll_top, l.focus.clone()));
-        restore_scroll_and_focus("adm-main", scroll_top, focus_id);
+        restore_scroll_and_focus_id(
+            "adm-main",
+            scroll_top,
+            focus_id.map(|pid| format!("member-link-{pid}")),
+            "members-heading",
+        );
+    }
+
+    fn restore_moderation_context(self) {
+        let (scroll_top, focus_key) = self
+            .mod_queue
+            .with_untracked(|q| (q.scroll_top, q.focus.clone()));
+        restore_scroll_and_focus_id(
+            "adm-main",
+            scroll_top,
+            focus_key.map(|key| format!("mod-item-{key}")),
+            "moderation-heading",
+        );
     }
 
     // ---- List reads ----
@@ -723,6 +898,399 @@ impl AdminHost {
         self.reauth_open.set(true);
     }
 
+    // ---- Moderation & AI navigation, reads and mutations ----
+
+    pub fn ensure_moderation_loaded(self) {
+        if self.automation.with_untracked(Option::is_none)
+            && !self.automation_loading.get_untracked()
+        {
+            self.load_automation();
+        }
+        if !self.mod_queue.with_untracked(|q| q.loaded() || q.reading()) {
+            let (filter, q_text) = self
+                .mod_queue
+                .with_untracked(|q| (q.filter, q.q().to_string()));
+            self.query_moderation(filter, &q_text);
+        }
+    }
+
+    pub fn load_moderation_hub(self) {
+        self.load_automation();
+        let (filter, q_text) = self
+            .mod_queue
+            .with_untracked(|q| (q.filter, q.q().to_string()));
+        self.query_moderation(filter, &q_text);
+    }
+
+    pub fn load_automation(self) {
+        self.automation_loading.set(true);
+        self.automation_notice.set(None);
+        self.send(
+            "đọc cấu hình Kiểm duyệt & AI",
+            Op::Mod(ModOp::GetAutomation),
+            move |reply| {
+                self.automation_loading.set(false);
+                match reply {
+                    Ok(Reply::Mod(boxed)) => {
+                        if let ModReply::Automation(state) = *boxed {
+                            self.automation.set(Some(state));
+                        }
+                    }
+                    Err(err) if !self.handle_gate_failure(&err) => {
+                        self.automation_notice.set(Some(CardNotice {
+                            tone: Tone::Warning,
+                            message: failure_message(&err),
+                            reconcile: true,
+                        }));
+                    }
+                    _ => {}
+                }
+            },
+        );
+    }
+
+    pub fn query_moderation(self, filter: ModQueueFilter, query: &str) {
+        let mut ticket = None;
+        self.mod_queue.update(|q| {
+            q.input = query.to_string();
+            ticket = Some(q.begin_query(filter, query));
+        });
+        if let Some(ticket) = ticket {
+            self.dispatch_mod_queue_read(ticket);
+        }
+    }
+
+    pub fn search_moderation(self, query: &str) {
+        let filter = self.mod_queue.with_untracked(|q| q.filter);
+        self.query_moderation(filter, query);
+    }
+
+    pub fn set_mod_filter(self, filter: ModQueueFilter) {
+        self.mod_queue.update(|q| q.scroll_top = 0);
+        let input = self.mod_queue.with_untracked(|q| q.input.clone());
+        self.query_moderation(filter, &input);
+    }
+
+    pub fn more_moderation(self) {
+        let mut ticket = None;
+        self.mod_queue.update(|q| {
+            ticket = q.begin_more();
+        });
+        if let Some(ticket) = ticket {
+            self.dispatch_mod_queue_read(ticket);
+        }
+    }
+
+    pub fn retry_moderation(self) {
+        let mut ticket = None;
+        self.mod_queue.update(|q| {
+            ticket = q.retry();
+        });
+        if let Some(ticket) = ticket {
+            self.dispatch_mod_queue_read(ticket);
+        }
+    }
+
+    fn dispatch_mod_queue_read(self, ticket: ModReadTicket) {
+        let label = match (ticket.filter, &ticket.q[..], &ticket.cursor) {
+            (f, "", None) => format!("đọc hàng chờ {} (trang đầu)", f.label()),
+            (f, q, None) => format!("tìm hàng chờ {} q=\"{q}\"", f.label()),
+            (f, q, Some(_)) => format!("tải thêm hàng chờ {} q=\"{q}\"", f.label()),
+        };
+        let req = Op::Mod(ModOp::SearchQueue {
+            filter: ticket.filter,
+            q: ticket.q.clone(),
+            cursor: ticket.cursor.clone(),
+        });
+        self.send(label, req, move |reply| {
+            if let Err(ref err) = reply
+                && self.handle_gate_failure(err)
+            {
+                return;
+            }
+            let page_result = match reply {
+                Ok(Reply::Mod(boxed)) => match *boxed {
+                    ModReply::QueuePage(page) => Ok(page),
+                    _ => Err(Failure::Network),
+                },
+                Ok(_) => Err(Failure::Network),
+                Err(err) => Err(err),
+            };
+            let mut outcome = ModReadOutcome::Stale;
+            self.mod_queue.update(|q| {
+                outcome = q.complete(&ticket, page_result);
+            });
+            if outcome == ModReadOutcome::Stale {
+                log(format!(
+                    "admin · bỏ qua phản hồi hàng chờ muộn cho q=\"{}\"",
+                    ticket.q
+                ));
+            }
+        });
+    }
+
+    fn push_mod_route(self, route: Route, focus_heading: &'static str, msg: String) {
+        self.leave_last_seat_if_needed(&route);
+        self.mod_action_notice.set(None);
+        self.mod_error.set(None);
+        self.mod_stale.set(false);
+        let mut pushed = None;
+        self.history.update(|h| {
+            if h.push(route) {
+                pushed = Some(h.index());
+            }
+        });
+        if let Some(idx) = pushed {
+            push_browser_history(idx);
+        }
+        log(msg);
+        scroll_to_top("adm-main");
+        schedule_focus(FocusTarget::Element(focus_heading));
+    }
+
+    pub fn open_mod_target(self, target: &ModQueueTarget) {
+        self.record_list_scroll();
+        self.mod_queue.update(|q| q.focus = Some(target.item_key()));
+        match target {
+            ModQueueTarget::Work(id) => {
+                self.work_detail.set(None);
+                self.push_mod_route(
+                    Route::ModerationWork(id.clone()),
+                    "work-heading",
+                    format!("admin · mở hồ sơ tác phẩm {id}"),
+                );
+                self.reload_work(id);
+            }
+            ModQueueTarget::Appeal(id) => {
+                self.appeal_detail.set(None);
+                self.push_mod_route(
+                    Route::ModerationAppeal(id.clone()),
+                    "appeal-heading",
+                    format!("admin · mở phản đối {id}"),
+                );
+                self.reload_appeal(id);
+            }
+            ModQueueTarget::Comment(id) => {
+                self.comment_detail.set(None);
+                self.push_mod_route(
+                    Route::ModerationComment(id.clone()),
+                    "comment-heading",
+                    format!("admin · mở nhận xét {id}"),
+                );
+                self.reload_comment(id);
+            }
+        }
+    }
+
+    pub fn open_appeal(self, appeal_id: &str) {
+        self.record_list_scroll();
+        self.appeal_detail.set(None);
+        self.push_mod_route(
+            Route::ModerationAppeal(appeal_id.into()),
+            "appeal-heading",
+            format!("admin · chuyển sang phản đối {appeal_id}"),
+        );
+        self.reload_appeal(appeal_id);
+    }
+
+    pub fn back_to_moderation(self) {
+        let prev_is_mod = self.history.with_untracked(|h| {
+            h.previous().is_some_and(|idx| {
+                let mut probe = h.clone();
+                matches!(probe.go(idx), Some(Route::Moderation))
+            })
+        });
+        if prev_is_mod && browser_back() {
+            return;
+        }
+        self.leave_last_seat_if_needed(&Route::Moderation);
+        self.mod_action_notice.set(None);
+        self.mod_error.set(None);
+        self.mod_stale.set(false);
+        let mut pushed = None;
+        self.history.update(|h| {
+            if h.push(Route::Moderation) {
+                pushed = Some(h.index());
+            }
+        });
+        if let Some(idx) = pushed {
+            push_browser_history(idx);
+        }
+        self.ensure_moderation_loaded();
+        self.restore_moderation_context();
+    }
+
+    pub fn reload_work(self, work_id: &str) {
+        let id = work_id.to_string();
+        self.mod_loading.set(true);
+        self.mod_error.set(None);
+        self.send(
+            format!("đọc lại tác phẩm {id}"),
+            Op::Mod(ModOp::GetWorkDetail {
+                work_id: id.clone(),
+            }),
+            move |reply| {
+                self.mod_loading.set(false);
+                match reply {
+                    Ok(Reply::Mod(boxed)) => {
+                        if let ModReply::WorkDetail(view) = *boxed {
+                            let view = *view;
+                            self.mod_queue
+                                .update(|q| q.patch(ModQueueItem::from_work(&view.work)));
+                            self.mod_stale.set(false);
+                            let viewing = self.history.with_untracked(
+                                |h| matches!(h.current(), Route::ModerationWork(cur) if *cur == id),
+                            );
+                            if viewing {
+                                self.work_detail.set(Some(view));
+                            }
+                        }
+                    }
+                    Err(err) if !self.handle_gate_failure(&err) => {
+                        self.mod_error.set(Some(failure_message(&err)));
+                    }
+                    _ => {}
+                }
+            },
+        );
+    }
+
+    pub fn reload_appeal(self, appeal_id: &str) {
+        let id = appeal_id.to_string();
+        self.mod_loading.set(true);
+        self.mod_error.set(None);
+        self.send(
+            format!("đọc lại phản đối {id}"),
+            Op::Mod(ModOp::GetAppealDetail {
+                appeal_id: id.clone(),
+            }),
+            move |reply| {
+                self.mod_loading.set(false);
+                match reply {
+                    Ok(Reply::Mod(boxed)) => {
+                        if let ModReply::AppealDetail(view) = *boxed {
+                            self.mod_queue
+                                .update(|q| q.patch(ModQueueItem::from_appeal(&view.appeal)));
+                            self.mod_stale.set(false);
+                            let viewing = self.history.with_untracked(|h| {
+                                matches!(h.current(), Route::ModerationAppeal(cur) if *cur == id)
+                            });
+                            if viewing {
+                                self.appeal_detail.set(Some(view));
+                            }
+                        }
+                    }
+                    Err(err) if !self.handle_gate_failure(&err) => {
+                        self.mod_error.set(Some(failure_message(&err)));
+                    }
+                    _ => {}
+                }
+            },
+        );
+    }
+
+    pub fn reload_comment(self, comment_id: &str) {
+        let id = comment_id.to_string();
+        self.mod_loading.set(true);
+        self.mod_error.set(None);
+        self.send(
+            format!("đọc lại nhận xét {id}"),
+            Op::Mod(ModOp::GetCommentDetail {
+                comment_id: id.clone(),
+            }),
+            move |reply| {
+                self.mod_loading.set(false);
+                match reply {
+                    Ok(Reply::Mod(boxed)) => {
+                        if let ModReply::CommentDetail(view) = *boxed {
+                            self.mod_queue
+                                .update(|q| q.patch(ModQueueItem::from_comment(&view.comment)));
+                            self.mod_stale.set(false);
+                            let viewing = self.history.with_untracked(|h| {
+                                matches!(h.current(), Route::ModerationComment(cur) if *cur == id)
+                            });
+                            if viewing {
+                                self.comment_detail.set(Some(view));
+                            }
+                        }
+                    }
+                    Err(err) if !self.handle_gate_failure(&err) => {
+                        self.mod_error.set(Some(failure_message(&err)));
+                    }
+                    _ => {}
+                }
+            },
+        );
+    }
+
+    pub fn reload_current_mod_target(self) {
+        self.mod_action_notice.set(None);
+        self.mod_stale.set(false);
+        match self.history.with_untracked(|h| h.current().clone()) {
+            Route::Moderation => self.load_moderation_hub(),
+            Route::ModerationWork(id) => self.reload_work(&id),
+            Route::ModerationAppeal(id) => self.reload_appeal(&id),
+            Route::ModerationComment(id) => self.reload_comment(&id),
+            _ => {}
+        }
+    }
+
+    pub fn apply_mod_reply(self, reply: &ModReply) {
+        match reply {
+            ModReply::Automation(state) => self.automation.set(Some(*state)),
+            ModReply::SimulatedSubmission { automation, .. } => {
+                self.automation.set(Some(*automation));
+                let (filter, q_text) = self
+                    .mod_queue
+                    .with_untracked(|q| (q.filter, q.q().to_string()));
+                self.query_moderation(filter, &q_text);
+            }
+            ModReply::TargetBumped(target) => {
+                self.mod_action_notice.set(Some(CardNotice {
+                    tone: Tone::Info,
+                    message: format!(
+                        "[Mẫu] Đối tượng ({}) vừa đổi phiên bản ở hậu trường. Thử gửi quyết định để xem chặn xung đột 409, hoặc bấm “Đọc lại” để đồng bộ.",
+                        target.item_key()
+                    ),
+                    reconcile: true,
+                }));
+            }
+            ModReply::QueuePage(_) => {}
+            ModReply::WorkDetail(view) => {
+                self.mod_queue
+                    .update(|q| q.patch(ModQueueItem::from_work(&view.work)));
+                self.mod_stale.set(false);
+                self.work_detail.set(Some(view.as_ref().clone()));
+            }
+            ModReply::AppealDetail(view) => {
+                self.mod_queue
+                    .update(|q| q.patch(ModQueueItem::from_appeal(&view.appeal)));
+                self.mod_stale.set(false);
+                self.appeal_detail.set(Some(view.clone()));
+            }
+            ModReply::CommentDetail(view) => {
+                self.mod_queue
+                    .update(|q| q.patch(ModQueueItem::from_comment(&view.comment)));
+                self.mod_stale.set(false);
+                self.comment_detail.set(Some(view.clone()));
+            }
+        }
+    }
+
+    pub fn begin_mod_write(self, area: ModWriteArea, subject: &str) -> Option<ModWriteTicket> {
+        let mut ticket = None;
+        self.mod_in_flight.update(|g| {
+            ticket = g.begin(area, subject);
+        });
+        ticket
+    }
+
+    pub fn finish_mod_write(self, ticket: &ModWriteTicket) {
+        self.mod_in_flight.update(|g| {
+            g.finish(ticket);
+        });
+    }
+
     pub fn close_reauth(self) {
         self.reauth_retry.set_value(None);
         self.reauth_open.set(false);
@@ -771,26 +1339,24 @@ impl AdminHost {
                     h.push(Route::Profile(id));
                 });
             }
-            _ => {}
+            Route::Moderation => self.load_moderation_hub(),
+            Route::ModerationWork(id) => self.reload_work(&id),
+            Route::ModerationAppeal(id) => self.reload_appeal(&id),
+            Route::ModerationComment(id) => self.reload_comment(&id),
+            Route::Feedback | Route::System => {}
         }
         log("admin fixture · đã đăng nhập lại phiên Staff mới");
     }
 
     pub fn reset_fixture(self) {
         let init = ScenarioInit::for_scenario(self.scenario);
-        let fresh = Backend::new(init.sole_seat, init.recent);
+        let fresh = Backend::new_with_moderation(init.sole_seat, init.recent, init.mod_paused);
         let seats = fresh.seats().len();
         let initial_profile = match init.start {
             StartView::ViewerProfile => fresh.member(VIEWER_ID).cloned(),
             _ => None,
         };
-        let start_route = match init.start {
-            StartView::Members => Route::Members,
-            StartView::ViewerProfile => Route::Profile(VIEWER_ID.into()),
-            StartView::Moderation => Route::Moderation,
-            StartView::Feedback => Route::Feedback,
-            StartView::System => Route::System,
-        };
+        let start_route = initial_route_for(&init);
         self.backend.set_value(fresh);
         self.gate.set(Gate::Active);
         self.history.set(History::new(start_route));
@@ -804,6 +1370,18 @@ impl AdminHost {
         self.seat_notice.set(None);
         self.flow.set(FlowOwner::default());
         self.last_seat_notice.set(None);
+        self.automation.set(None);
+        self.automation_loading.set(false);
+        self.automation_notice.set(None);
+        self.mod_queue.set(ModQueueState::default());
+        self.work_detail.set(None);
+        self.appeal_detail.set(None);
+        self.comment_detail.set(None);
+        self.mod_loading.set(false);
+        self.mod_error.set(None);
+        self.mod_action_notice.set(None);
+        self.mod_stale.set(false);
+        self.mod_in_flight.set(ModInFlight::default());
         self.plan.set(init.initial_plan);
         self.hold.set(init.hold);
         self.held.set(Vec::new());
@@ -812,14 +1390,35 @@ impl AdminHost {
         self.system_notice.set(None);
         self.bump();
         replace_browser_history(0);
-        if init.start == StartView::Members {
-            self.search(init.initial_query);
-        }
+        self.kick_off_start_reads(&init);
         log(format!(
             "admin fixture · đặt lại kịch bản {}",
             self.scenario
         ));
     }
+}
+
+pub fn is_mod_stale_conflict(failure: &Failure) -> bool {
+    matches!(
+        failure,
+        Failure::Conflict(
+            "automation_version_stale"
+                | "unchanged"
+                | "case_closed"
+                | "case_version_stale"
+                | "escalated_to_admin"
+                | "already_claimed"
+                | "not_claimant"
+                | "stale_decision"
+                | "publication_changed_or_case_open"
+                | "decision_not_settled"
+                | "appeal_closed"
+                | "comment_removed"
+                | "version_conflict"
+                | "comment_not_approved"
+                | "comment_not_hidden"
+        )
+    )
 }
 
 pub fn failure_message(failure: &Failure) -> String {
@@ -828,7 +1427,7 @@ pub fn failure_message(failure: &Failure) -> String {
             "Chưa kết nối được tới máy chủ. Kiểm tra kết nối rồi thử lại.".into()
         }
         Failure::Uncertain => {
-            "Mất kết nối trong lúc ghi — chưa rõ thay đổi đã lưu hay chưa. Đọc lại hồ sơ trước khi quyết định tiếp."
+            "Mất kết nối trong lúc ghi — chưa rõ thay đổi đã lưu hay chưa. Đọc lại trước khi quyết định tiếp."
                 .into()
         }
         Failure::SessionExpired => "Phiên quản trị đã hết hạn. Đăng nhập lại để tiếp tục.".into(),
@@ -855,11 +1454,77 @@ pub fn failure_message(failure: &Failure) -> String {
             "Danh sách ghế Admin vừa thay đổi; đây không còn là ghế Admin cuối cùng. Challenge cũ đã mất hiệu lực."
                 .into()
         }
+        Failure::Conflict("automation_version_stale") => {
+            "Phiên bản cấu hình tự động đã đổi ở chỗ khác. Đọc lại cấu hình trước khi thử lại.".into()
+        }
+        Failure::Conflict("unchanged") => {
+            "Cấu hình hiện tại đã ở đúng trạng thái này rồi. Đọc lại để đồng bộ.".into()
+        }
+        Failure::Conflict("case_version_stale") => {
+            "Phiên bản ca kiểm duyệt đã đổi (409). Khóa quyết định cho tới khi đọc lại trạng thái mới."
+                .into()
+        }
+        Failure::Conflict("case_closed") => {
+            "Ca kiểm duyệt đã kết luận hoặc đã đóng. Bấm “Đọc lại” để xem lịch sử cập nhật."
+                .into()
+        }
+        Failure::Conflict("escalated_to_admin") => {
+            "Ca này đã chuyển lên Admin xử lý. Bấm “Đọc lại” để cập nhật trạng thái mới."
+                .into()
+        }
+        Failure::Conflict("already_claimed") => {
+            "Một người duyệt khác đã nhận ca này. Bấm “Đọc lại” để thấy chủ ca mới."
+                .into()
+        }
+        Failure::Conflict("not_claimant") => {
+            "Bạn không còn là người đang giữ ca này. Bấm “Đọc lại” để xem thay đổi."
+                .into()
+        }
+        Failure::Conflict("stale_decision") => {
+            "Phiên bản quyết định (`decision_version`) đã thay đổi (409). Đọc lại trước khi quyết định tiếp."
+                .into()
+        }
+        Failure::Conflict("publication_changed_or_case_open") => {
+            "Con trỏ công khai vừa thay đổi hoặc vừa có ca mở mới (409). Bấm “Đọc lại” để kiểm tra."
+                .into()
+        }
+        Failure::Conflict("decision_not_settled") => {
+            "Phiên bản này chưa ở trạng thái kết luận xong để sửa sai chủ động. Bấm “Đọc lại”."
+                .into()
+        }
+        Failure::Conflict("appeal_open") => {
+            "Đang có phản đối mở cho phiên bản này (`appeal_open`): dùng màn kết luận phản đối thay vì sửa sai chủ động."
+                .into()
+        }
+        Failure::Conflict("appeal_closed") => {
+            "Phản đối này đã được kết luận hoặc tự đóng trước đó. Bấm “Đọc lại” để xem kết quả."
+                .into()
+        }
+        Failure::Conflict("recused" | "moderator_recused") => {
+            "Bạn là tác giả bài viết hoặc nhận xét nên không thể kiểm duyệt ca này (tự né)."
+                .into()
+        }
+        Failure::Conflict("comment_removed") => {
+            "Tác giả đã tự gỡ nhận xét này; theo OP-03 A không khôi phục hoặc chỉnh sửa thêm. Bấm “Đọc lại”."
+                .into()
+        }
+        Failure::Conflict("version_conflict") => {
+            "Phiên bản nhận xét đã đổi (409). Đọc lại trạng thái mới trước khi thao tác tiếp."
+                .into()
+        }
+        Failure::Conflict("comment_not_approved") => {
+            "Nhận xét không còn ở trạng thái Đã duyệt để ẩn hậu kiểm. Bấm “Đọc lại”."
+                .into()
+        }
+        Failure::Conflict("comment_not_hidden") => {
+            "Nhận xét không ở trạng thái Đã ẩn để khôi phục. Bấm “Đọc lại”."
+                .into()
+        }
         Failure::Conflict(code) => {
-            format!("Dữ liệu vừa thay đổi ({code}). Đọc lại hồ sơ trước khi thử tiếp.")
+            format!("Dữ liệu vừa thay đổi ({code}). Đọc lại trước khi thử tiếp.")
         }
         Failure::NotFound => {
-            "Đối tượng hoặc quyền tương ứng không còn tồn tại (có thể vừa bị thu hồi hoặc xóa). Hồ sơ đã được đọc lại."
+            "Đối tượng hoặc quyền tương ứng không còn tồn tại (có thể vừa bị thu hồi hoặc xóa). Đọc lại để đồng bộ."
                 .into()
         }
         Failure::Validation("reason") => {
@@ -974,7 +1639,7 @@ pub fn schedule_focus(target: FocusTarget) {
             let FocusTarget::Element(id) = target;
             let el = document()
                 .get_element_by_id(id)
-                .or_else(|| document().get_element_by_id("members-heading"));
+                .or_else(|| document().get_element_by_id("adm-main"));
             if let Some(html) = el.and_then(|e| e.dyn_into::<web_sys::HtmlElement>().ok()) {
                 let options = web_sys::FocusOptions::new();
                 options.set_prevent_scroll(true);
@@ -986,7 +1651,12 @@ pub fn schedule_focus(target: FocusTarget) {
     let _ = target;
 }
 
-pub fn restore_scroll_and_focus(container_id: &'static str, scroll_top: i32, focus_id: Option<Id>) {
+pub fn restore_scroll_and_focus_id(
+    container_id: &'static str,
+    scroll_top: i32,
+    element_id: Option<String>,
+    fallback_heading_id: &'static str,
+) {
     #[cfg(feature = "csr")]
     {
         use wasm_bindgen::JsCast;
@@ -994,10 +1664,10 @@ pub fn restore_scroll_and_focus(container_id: &'static str, scroll_top: i32, foc
             if let Some(container) = document().get_element_by_id(container_id) {
                 container.set_scroll_top(scroll_top);
             }
-            let target_el = focus_id
+            let target_el = element_id
                 .as_deref()
-                .and_then(|pid| document().get_element_by_id(&format!("member-link-{pid}")))
-                .or_else(|| document().get_element_by_id("members-heading"));
+                .and_then(|id| document().get_element_by_id(id))
+                .or_else(|| document().get_element_by_id(fallback_heading_id));
             if let Some(html) = target_el.and_then(|e| e.dyn_into::<web_sys::HtmlElement>().ok()) {
                 let options = web_sys::FocusOptions::new();
                 options.set_prevent_scroll(true);
@@ -1010,5 +1680,5 @@ pub fn restore_scroll_and_focus(container_id: &'static str, scroll_top: i32, foc
         });
     }
     #[cfg(not(feature = "csr"))]
-    let _ = (container_id, scroll_top, focus_id);
+    let _ = (container_id, scroll_top, element_id, fallback_heading_id);
 }

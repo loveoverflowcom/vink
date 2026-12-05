@@ -80,16 +80,23 @@ pub enum Route {
     Profile(Id),
     LastSeat(Id),
     Moderation,
+    ModerationWork(Id),
+    ModerationAppeal(Id),
+    ModerationComment(Id),
     Feedback,
     System,
 }
 
 impl Route {
-    /// The group a route belongs to: a profile is still "Thành viên".
+    /// The group a route belongs to: a profile is still "Thành viên"; moderation details stay
+    /// under "Kiểm duyệt & AI".
     pub fn group(&self) -> Group {
         match self {
             Self::Members | Self::Profile(_) | Self::LastSeat(_) => Group::Members,
-            Self::Moderation => Group::Moderation,
+            Self::Moderation
+            | Self::ModerationWork(_)
+            | Self::ModerationAppeal(_)
+            | Self::ModerationComment(_) => Group::Moderation,
             Self::Feedback => Group::Feedback,
             Self::System => Group::System,
         }

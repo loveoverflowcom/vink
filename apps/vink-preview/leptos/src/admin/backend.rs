@@ -5,6 +5,8 @@
 //! reads it, and it never reaches the network.
 
 use super::fixture::{self, CODE, NOW, PAGE_SIZE, RECENT_WINDOW, VIEWER_ID};
+use super::mod_backend::ModBackend;
+use super::mod_model::{ModOp, ModReply};
 
 pub type Id = String;
 
@@ -106,14 +108,17 @@ pub enum Op {
     ReauthStart { password: String },
     /// Email-code step of a re-authentication.
     ReauthComplete { code: String },
+    /// Moderation & AI draft operations (#834).
+    Mod(ModOp),
 }
 
 impl Op {
     fn is_read(&self) -> bool {
-        matches!(
-            self,
-            Self::Search { .. } | Self::Lookup { .. } | Self::Seats
-        )
+        match self {
+            Self::Search { .. } | Self::Lookup { .. } | Self::Seats => true,
+            Self::Mod(op) => op.is_read(),
+            _ => false,
+        }
     }
 }
 
@@ -134,6 +139,7 @@ pub enum Reply {
     Reauthed {
         recent_until: i64,
     },
+    Mod(Box<ModReply>),
 }
 
 /// What the App answers instead of success. Names follow the API's codes where one exists.
@@ -188,6 +194,7 @@ pub struct Backend {
     intent: Option<Intent>,
     reauth: Option<i64>,
     next_grant: u32,
+    moderation: ModBackend,
 }
 
 fn simple(id: &str) -> String {
@@ -197,7 +204,12 @@ fn simple(id: &str) -> String {
 impl Backend {
     /// `sole_seat`: the viewer is the only Admin seat holder. `recent`: the Staff session signed
     /// in within the last five minutes.
+    #[cfg(test)]
     pub fn new(sole_seat: bool, recent: bool) -> Self {
+        Self::new_with_moderation(sole_seat, recent, false)
+    }
+
+    pub fn new_with_moderation(sole_seat: bool, recent: bool, mod_paused: bool) -> Self {
         Self {
             members: fixture::members(sole_seat),
             now: NOW,
@@ -212,6 +224,7 @@ impl Backend {
             intent: None,
             reauth: None,
             next_grant: 100,
+            moderation: ModBackend::new(mod_paused),
         }
     }
 
@@ -319,7 +332,7 @@ impl Backend {
             Plan::Concurrent => self.compete(request),
             _ => {}
         }
-        let result = self.apply(request);
+        let result = self.apply(request, plan);
         if plan == Plan::Disconnect {
             return Err(Failure::Uncertain);
         }
@@ -330,6 +343,10 @@ impl Backend {
     fn compete(&mut self, request: &Op) {
         let grant = self.fresh_grant();
         match request {
+            Op::Mod(mod_op) => {
+                let now = self.now;
+                self.moderation.compete(mod_op, now);
+            }
             Op::Appoint { principal_id, .. } => {
                 if let Ok(m) = self.live_mut(principal_id) {
                     appoint(m, grant, None);
@@ -379,8 +396,15 @@ impl Backend {
         )
     }
 
-    fn apply(&mut self, request: &Op) -> Result<Reply, Failure> {
+    fn apply(&mut self, request: &Op, plan: Plan) -> Result<Reply, Failure> {
         match request {
+            Op::Mod(mod_op) => {
+                let now = self.now;
+                let recent = self.is_recent();
+                self.moderation
+                    .apply(mod_op, now, recent, plan)
+                    .map(|r| Reply::Mod(Box::new(r)))
+            }
             Op::Search { q, cursor } => self.search(q, cursor.as_deref()),
             Op::Lookup { principal_id } => self
                 .member(principal_id)
