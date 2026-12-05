@@ -6610,7 +6610,7 @@ async function discussionReadingAndWrites(page) {
       && document.querySelector('${retrySelector}').getAttribute('aria-disabled') !== 'true'`,
       'initial read shows an actionable retry after the skeleton clears');
     await page.eval(`document.querySelector('${retrySelector}').scrollIntoView({block:'center', behavior:'instant'})`);
-    check(await page.eval(`document.querySelector('.vk-discussion-load-error[data-tone="adverse"]')?.textContent.includes('Không tải được nhận xét') && !document.querySelector('#feedback-region').textContent.includes('Chưa có nhận xét nào')`), 'initial error is distinct from empty state');
+    check(await page.eval(`document.querySelector('.vk-discussion-load-error[data-tone="adverse"]')?.textContent.includes('Không tải được nhận xét') && !document.querySelector('.vk-discussion-empty')`), 'initial error is distinct from empty state');
     check(await page.eval("!document.querySelector('#feedback-region #comments-mode, #feedback-region #root-composer-send')"),
       '#560 failed initial read makes no policy or send claim');
     const failedInitialReads = readCursors.length;
@@ -6924,7 +6924,7 @@ async function discussionReadingAndWrites(page) {
     await page.goto(`${args.base}/tac-pham/${SAMPLE_WORK}`);
     await page.waitFor(`document.querySelector('.vk-discussion-empty') && document.querySelector('#comments-mode')?.getAttribute('aria-busy') === 'false'`, 'authoritative empty discussion state');
     await page.waitFor(`document.documentElement.dataset.hydrated === 'true' &&
-      document.querySelector('.vk-discussion-empty')?.textContent.includes('Chưa có nhận xét nào được hiển thị.') &&
+      document.querySelector('.vk-discussion-empty')?.textContent.includes('Chưa có nhận xét công khai') &&
       !document.querySelector('#discussion-load-retry') && document.querySelector('#root-list')?.dataset.hasMore === 'false' &&
       !document.querySelector('#feedback-region .vk-ui-list-end')`, 'R4 hydrated empty state without retry or list end');
     check(await page.eval(`(() => {
@@ -6937,11 +6937,22 @@ async function discussionReadingAndWrites(page) {
       const title = range.getBoundingClientRect(), center = (region.left + region.right) / 2;
       return region.width > 0 && empty.classList.contains('vk-empty-state--compact')
         && getComputedStyle(empty).backgroundColor === 'rgba(0, 0, 0, 0)'
-        && text.getAttribute('role') === 'status' && heading.textContent === 'Chưa có nhận xét nào được hiển thị.'
+        && text.getAttribute('role') === 'status' && heading.textContent === 'Chưa có nhận xét công khai'
+        && text.querySelector('.vk-empty-state__message').textContent === 'Chia sẻ cảm nhận của bạn.'
+        && empty.querySelector('.vk-discussion-empty__mark[aria-hidden="true"]')?.children.length === 2
+        && !empty.querySelector('button, a')
         && Math.abs((box.left + box.right) / 2 - center) <= 1
         && Math.abs((title.left + title.right) / 2 - center) <= 1
         && !getComputedStyle(document.querySelector('.vk-main')).display.includes('flex');
     })()`), '#558 empty discussion is a compact, cardless group centred in its own region without stretching the Reader');
+    await page.eval("document.querySelector('.vk-discussion-empty').scrollIntoView({block:'center'})");
+    await page.capture('849-public-empty-open', {target:'.vk-discussion-empty', boundary:'intercepted-public-discussion'});
+    currentFixture = { ...currentFixture, settings: { ...currentFixture.settings, comments_open: false } };
+    await page.goto(`${args.base}/tac-pham/${SAMPLE_WORK}`);
+    await page.waitFor(`document.documentElement.dataset.hydrated === 'true' &&
+      !document.querySelector('#root-composer') && document.querySelector('.vk-discussion-empty')`, 'closed empty discussion');
+    check(await page.eval(`document.querySelector('.vk-discussion-empty .vk-empty-state__message').textContent === ''
+      && !document.querySelector('.vk-discussion-empty button, .vk-discussion-empty a')`), 'closed empty discussion uses neutral copy');
   } finally {
     await page.send('Fetch.disable');
     page.cdp.listeners = page.cdp.listeners.filter(item => item !== fixtureListener);

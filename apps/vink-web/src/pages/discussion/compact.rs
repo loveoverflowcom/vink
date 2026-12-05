@@ -1,6 +1,6 @@
 //! The Discussion adapter owns the native field, focus and the explicit upgrade gesture.
 use leptos::{html, prelude::*};
-use vink_ui::{Button, ButtonVariant, FieldMode, FieldVariant, TextArea, TextInput};
+use vink_ui::{Button, ButtonVariant, FieldMode, TextArea, TextInput};
 
 use crate::discussion_state::{ComposerKey, DiscussionController};
 
@@ -15,6 +15,7 @@ pub(super) fn focus_target(doc: &web_sys::Document, id: &str) -> Option<web_sys:
 pub(super) fn CompactField(
     id: String,
     label: &'static str,
+    placeholder: &'static str,
     description: Option<String>,
     controller: RwSignal<DiscussionController>,
     composer: StoredValue<ComposerKey>,
@@ -25,6 +26,8 @@ pub(super) fn CompactField(
     let host = NodeRef::<html::Div>::new();
     let wrapper = NodeRef::<html::Div>::new();
     let textarea_ref = NodeRef::<html::Textarea>::new();
+    let pointer_focus = RwSignal::new(false);
+    let editor_engaged = RwSignal::new(false);
     let format_open = RwSignal::new(false);
     let format_more = RwSignal::new(false);
     let format_active = RwSignal::new(0_u8);
@@ -248,7 +251,12 @@ pub(super) fn CompactField(
                     .get_element_by_id(&format!("{}-send", field_id.get_value()))
                     .map(|send| send.get_bounding_client_rect().bottom())
                     .unwrap_or(0.0);
-                let delta = field.get_bounding_client_rect().bottom().max(send_bottom) - limit;
+                let toolbar_bottom = field
+                    .query_selector(".vk-comment-toolbar")
+                    .ok()
+                    .flatten()
+                    .map_or(0.0, |toolbar| toolbar.get_bounding_client_rect().bottom());
+                let delta = toolbar_bottom.max(send_bottom) - limit;
                 if delta > 0.0 {
                     win.scroll_by_with_x_and_y(0.0, delta);
                 }
@@ -342,9 +350,7 @@ pub(super) fn CompactField(
                     || controller.read_untracked().scope != scope
                     || owner.get_untracked() != generation
                     || !button.is_connected()
-                    || !node
-                        .parent_element()
-                        .is_some_and(|el| el.get_bounding_client_rect().width() > 0.0)
+                    || button.get_bounding_client_rect().width() == 0.0
                     || doc.active_element() != focused
                     || doc.active_element().as_ref() == Some(field.as_ref())
                     || edited.get_untracked()
@@ -477,6 +483,22 @@ pub(super) fn CompactField(
     };
     view! {
         <div class="vk-compact-field" node_ref=wrapper
+            data-pointer-focus=move || pointer_focus.get().then_some("true")
+            data-editor-engaged=move || editor_engaged.get().then_some("true")
+            on:pointerdown=move |_| pointer_focus.set(true)
+            on:focusin=move |event| {
+                #[cfg(feature = "browser")]
+                {
+                    use wasm_bindgen::JsCast;
+                    if event.target().and_then(|target| target.dyn_into::<web_sys::Element>().ok())
+                        .is_some_and(|element| element.matches("textarea, .cm-content").unwrap_or(false))
+                    {
+                        editor_engaged.set(true);
+                    }
+                }
+                #[cfg(not(feature = "browser"))] let _ = event;
+            }
+            on:pointercancel=move |_| pointer_focus.set(false)
             on:mouseup=move |event| {
                 #[cfg(feature = "browser")]
                 {
@@ -502,6 +524,9 @@ pub(super) fn CompactField(
             on:touchend=move |_| { if format_open.get_untracked() { request_animation_frame(refresh); } }
             on:compositionend=move |_| { if format_open.get_untracked() { request_animation_frame(refresh); } }
             on:keydown=move |event| {
+                if event.key() == "Tab" {
+                    pointer_focus.set(false);
+                }
                 if event.key() == "Escape"
                     && !event.default_prevented()
                     && !event.is_composing()
@@ -521,46 +546,52 @@ pub(super) fn CompactField(
                     use wasm_bindgen::JsCast;
                     let inside = event.related_target().and_then(|target| target.dyn_into::<web_sys::Node>().ok())
                         .is_some_and(|node| wrapper.get_untracked().is_some_and(|root| root.contains(Some(&node))));
-                    if !inside { format_epoch.update(|epoch| *epoch += 1); loading.set(false); format_open.set(false); }
+                    if !inside {
+                        pointer_focus.set(false);
+                        editor_engaged.set(false);
+                        format_epoch.update(|epoch| *epoch += 1);
+                        loading.set(false);
+                        format_open.set(false);
+                    }
                 }
                 #[cfg(not(feature = "browser"))]
                 let _ = event;
             }>
-                <div class="vk-comment-toolbar" role="group" aria-label="Định dạng nhận xét" hidden=move || !format_open.try_get().unwrap_or(false)
-                    on:mousedown=|event| event.prevent_default()>
-                    {[("bold","Đậm","B",1_u8),("italic","Nghiêng","I",2_u8)].into_iter().map(|(kind,name,text,bit)| view! {
+            <div class="vk-comment-native" hidden=move || active.try_get().unwrap_or(false)>
+                <TextArea id label placeholder described_by=description value=native_value on_input=native_input
+                    mode rows=1 grow=true textarea_ref=textarea_ref />
+            </div>
+            <span id=label_id class="vk-ui-visually-hidden">{label}</span>
+            <div id=rich_id node_ref=host class="vk-comment-editor" hidden=move || !active.try_get().unwrap_or(false)></div>
+            <div class="vk-comment-toolbar" role="group" aria-label="Định dạng nhận xét" hidden=move || !format_open.try_get().unwrap_or(false)
+                on:mousedown=|event| event.prevent_default()>
+                {[("bold","Đậm","B",1_u8),("italic","Nghiêng","I",2_u8)].into_iter().map(|(kind,name,text,bit)| view! {
+                    <span data-format-action=kind title=name>
+                        <Button variant=ButtonVariant::Text accessible_label=name.to_owned()
+                            pressed=Signal::derive(move || format_active.try_get().unwrap_or(0) & bit != 0)
+                            on_press=move |_| command(kind)>{text}</Button>
+                    </span>
+                }).collect_view()}
+                <span data-format-action="link" title="Liên kết">
+                    <Button variant=ButtonVariant::Text accessible_label="Liên kết".to_string()
+                        on_press=move |_| command("link")>"Liên kết"</Button>
+                </span>
+                <Button variant=ButtonVariant::Text accessible_label="Thêm định dạng".to_string()
+                    expanded=Signal::derive(move || format_more.try_get().unwrap_or(false)) on_press=move |_| format_more.update(|more| *more = !*more)>"⋯"</Button>
+                <Show when=move || format_more.try_get().unwrap_or(false)>
+                    {[("quote","Trích dẫn","❝"),("list","Danh sách","•")].into_iter().map(|(kind,name,text)| view! {
                         <span data-format-action=kind title=name>
                             <Button variant=ButtonVariant::Text accessible_label=name.to_owned()
-                                pressed=Signal::derive(move || format_active.try_get().unwrap_or(0) & bit != 0)
                                 on_press=move |_| command(kind)>{text}</Button>
                         </span>
                     }).collect_view()}
-                    <span data-format-action="link" title="Liên kết">
-                        <Button variant=ButtonVariant::Text accessible_label="Liên kết".to_string()
-                            on_press=move |_| command("link")>"Liên kết"</Button>
-                    </span>
-                    <Button variant=ButtonVariant::Text accessible_label="Thêm định dạng".to_string()
-                        expanded=Signal::derive(move || format_more.try_get().unwrap_or(false)) on_press=move |_| format_more.update(|more| *more = !*more)>"⋯"</Button>
-                    <Show when=move || format_more.try_get().unwrap_or(false)>
-                        {[("quote","Trích dẫn","❝"),("list","Danh sách","•")].into_iter().map(|(kind,name,text)| view! {
-                            <span data-format-action=kind title=name>
-                                <Button variant=ButtonVariant::Text accessible_label=name.to_owned()
-                                    on_press=move |_| command(kind)>{text}</Button>
-                            </span>
-                        }).collect_view()}
-                    </Show>
-                </div>
-            <div class="vk-compact-entry">
-            <div hidden=move || active.try_get().unwrap_or(false)><TextArea id label described_by=description value=native_value on_input=native_input
-                mode variant=FieldVariant::FloatingTonal rows=1 grow=true help="" textarea_ref=textarea_ref /></div>
-            <span id=label_id class="vk-ui-visually-hidden">{label}</span>
-            <div id=rich_id node_ref=host class="vk-comment-editor" hidden=move || !active.try_get().unwrap_or(false)></div>
+                </Show>
+            </div>
             <div class="vk-comment-format" hidden=move || mode.try_get().unwrap_or(FieldMode::Disabled) != FieldMode::Editable>
                 <span aria-busy=move || loading.try_get().unwrap_or(false).to_string()>
                     <Button id=activate_id variant=ButtonVariant::Text accessible_label="Định dạng nhận xét".to_string()
                         expanded=Signal::derive(move || format_open.try_get().unwrap_or(false)) on_press=move |_| activate(false)>"Aa"</Button>
                 </span>
-            </div>
             </div>
             <Show when=move || failed.try_get().unwrap_or(false)><p role="status">"Chưa thể định dạng lúc này. Bạn vẫn có thể viết và gửi."</p></Show>
         </div>
