@@ -6482,6 +6482,15 @@ async function discussionReadingAndWrites(page) {
   })()`);
   check(Object.values(closedHierarchy).every(Boolean),
     '#808 closed hierarchy: heading, policy, draft, receipt and private/public sections ' + JSON.stringify(closedHierarchy));
+  check(await page.eval(`(() => {
+    const empty = document.querySelector('.vk-discussion-empty');
+    return empty?.querySelector('h3')?.textContent === 'Chưa có nhận xét công khai'
+      && empty.querySelector('.vk-empty-state__message').textContent === ''
+      && !empty.querySelector('button, a')
+      && !!document.querySelector('#own-comments [data-own-comment="${commentId}"]');
+  })()`), '#849 closed public empty uses neutral copy while the pending item stays in Bạn đã gửi');
+  await page.eval("document.querySelector('.vk-discussion-empty').scrollIntoView({block:'center'})");
+  await page.capture('849-public-empty-closed', {target:'.vk-discussion-empty', boundary:'real-local-postgresql-with-fixture-identity'});
   await page.eval(`[...document.querySelectorAll('.vk-discussion-closed-actions button')].find(b=>b.textContent.includes('Sao chép nháp'))?.click()`);
   await page.waitFor(`document.querySelector('.vk-discussion-closed-actions [data-copied="true"]')?.textContent.includes('Đã sao chép nháp')`, 'closed draft copy confirmation');
   check(await page.eval('navigator.clipboard.readText()') === closingDraft, 'closed draft copy writes exact draft text to real clipboard');
@@ -6947,12 +6956,7 @@ async function discussionReadingAndWrites(page) {
     })()`), '#558 empty discussion is a compact, cardless group centred in its own region without stretching the Reader');
     await page.eval("document.querySelector('.vk-discussion-empty').scrollIntoView({block:'center'})");
     await page.capture('849-public-empty-open', {target:'.vk-discussion-empty', boundary:'intercepted-public-discussion'});
-    currentFixture = { ...currentFixture, settings: { ...currentFixture.settings, comments_open: false } };
-    await page.goto(`${args.base}/tac-pham/${SAMPLE_WORK}`);
-    await page.waitFor(`document.documentElement.dataset.hydrated === 'true' &&
-      !document.querySelector('#root-composer') && document.querySelector('.vk-discussion-empty')`, 'closed empty discussion');
-    check(await page.eval(`document.querySelector('.vk-discussion-empty .vk-empty-state__message').textContent === ''
-      && !document.querySelector('.vk-discussion-empty button, .vk-discussion-empty a')`), 'closed empty discussion uses neutral copy');
+
   } finally {
     await page.send('Fetch.disable');
     page.cdp.listeners = page.cdp.listeners.filter(item => item !== fixtureListener);
