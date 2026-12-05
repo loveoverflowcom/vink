@@ -1,5 +1,5 @@
-//! The other three administrative groups (placeholders with UX notes for PR 2–4), the
-//! re-authentication dialog (`#reauth-dialog`) and the Preview-only fixture bar (`#adm-fixture`).
+//! The remaining placeholder groups (UX notes for PR 3–4), the re-authentication dialog
+//! (`#reauth-dialog`) and the Preview-only fixture bar (`#adm-fixture`).
 
 use leptos::prelude::*;
 use vink_patterns::{TimeMode, Timestamp};
@@ -158,38 +158,6 @@ pub fn FixtureControls() -> impl IntoView {
                     }}
                 </p>
             </Show>
-        </section>
-    }
-}
-
-#[component]
-pub fn ModerationGroupPage() -> impl IntoView {
-    view! {
-        <section id="moderation-page" class="vkp-adm-page" aria-labelledby="moderation-heading">
-            <header class="vkp-adm-page__header">
-                <div id="moderation-heading" class="vkp-adm-focus-anchor" tabindex="-1">
-                    <Heading level=HeadingLevel::H1>"Kiểm duyệt & AI"</Heading>
-                </div>
-                <Text role=TypeRole::Body tone=TextTone::Muted>
-                    "Hàng chờ, chi tiết ca theo phiên bản, phản đối và điều khiển chế độ tự động duyệt tác phẩm."
-                </Text>
-            </header>
-            <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Lg>
-                <Stack gap=Space::S3>
-                    <Heading level=HeadingLevel::H2 role=TypeRole::Title>
-                        "Bản nháp tiếp theo — PR 2/4 (#834)"
-                    </Heading>
-                    <Text role=TypeRole::Body>
-                        "Nhóm này đã được giữ đúng vị trí thứ hai trong shell và dùng chung mô hình danh sách → trang chi tiết riêng của PR 1."
-                    </Text>
-                    <ul class="vkp-adm-notes">
-                        <li>"Hàng chờ → chi tiết ca tác phẩm/nhận xét → quyết định, hậu kiểm, lịch sử theo đúng phiên bản, phản đối và kết luận của Admin."</li>
-                        <li>"Hiển thị nguồn quyết định, trạng thái thiếu bằng chứng cũ và yêu cầu đọc lại nếu phiên bản đổi khi đang mở."</li>
-                        <li>"Chế độ duyệt AI / Human / Hybrid cho tác phẩm kèm nút dừng khẩn cấp riêng (dừng ngay không chờ xác thực; bật lại cần xác thực trong 5 phút). AI lỗi đưa ca chờ người."</li>
-                        <li>"Khôi phục nhận xét hiển thị “Chờ chốt quyền khôi phục” theo OP-03. Lịch sử trong chi tiết chỉ giải thích một ca, tách biệt với Nhật ký trong Hệ thống."</li>
-                    </ul>
-                </Stack>
-            </Surface>
         </section>
     }
 }

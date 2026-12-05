@@ -10,6 +10,7 @@
 // to open; this script asserts structure and computed values, not visual quality.
 
 import { adminDraft } from './admin-draft.mjs';
+import { adminModeration } from './admin-moderation.mjs';
 import { expressionPilot } from './expressions-smoke.mjs';
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -2253,7 +2254,10 @@ try {
   // The debug WASM can be large after the separate hydration fixture. Give bootstrap its own
   // bounded wait; interaction assertions retain the shorter default timeout.
   await page.waitFor(`document.documentElement.dataset.ready === 'true' && document.getElementById('specimen-scope')`, 'preview mounted', 60000);
-  if (adminOnly) await adminDraft(page, { check, capture: true });
+  if (adminOnly) {
+    await adminDraft(page, { check, capture: true });
+    await adminModeration(page, { check, capture: true });
+  }
   else if (reputationOnly) await discoveryReputation(page);
   else if (literaryOnly) await literarySpecimens(page);
   else if (args['selects-only'] === '1') { await selectChevron(page); await formatSelect(page); }
@@ -2261,6 +2265,7 @@ try {
   else await overlayCaptures(page, {out:args.out, version, check});
   if (fullSuite) {
     await adminDraft(page, { check, capture: true });
+    await adminModeration(page, { check, capture: true });
     await discoveryReputation(page);
     await structure(page);
     await meSelection(page);

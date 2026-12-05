@@ -13,6 +13,14 @@ mod host;
 mod last_seat;
 pub mod list;
 mod members;
+mod mod_appeal;
+pub mod mod_backend;
+mod mod_comment;
+pub mod mod_fixture;
+pub mod mod_model;
+mod mod_shared;
+mod mod_work;
+mod moderation;
 mod profile;
 
 use leptos::prelude::*;
@@ -23,13 +31,15 @@ use vink_ui::{
     RailPreference, RecoveryIntent, StatePanel, TopBar, WindowClass,
 };
 
-use groups::{
-    FeedbackGroupPage, FixtureControls, ModerationGroupPage, ReauthDialog, SystemGroupPage,
-};
+use groups::{FeedbackGroupPage, FixtureControls, ReauthDialog, SystemGroupPage};
 use history::{Group, Route};
 use host::{AdminHost, Gate};
 use last_seat::LastSeatPage;
 use members::MembersPage;
+use mod_appeal::AppealDetailPage;
+use mod_comment::CommentDetailPage;
+use mod_work::WorkDetailPage;
+use moderation::ModerationPage;
 use profile::ProfilePage;
 
 /// Gallery registration for the Leptos-only Vink Admin draft (`#admin/<scenario>`).
@@ -75,7 +85,23 @@ pub const ENTRY: CatalogEntry = CatalogEntry {
         },
         Scenario {
             id: "moderation",
-            label: "Nhóm Kiểm duyệt & AI (PR 2)",
+            label: "Kiểm duyệt & AI · Cấu hình & Hàng chờ (PR 2)",
+        },
+        Scenario {
+            id: "moderation-paused",
+            label: "Kiểm duyệt & AI · MOD-14 đang dừng & quá 5 phút",
+        },
+        Scenario {
+            id: "moderation-work",
+            label: "Kiểm duyệt & AI · Chi tiết ca & lịch sử tác phẩm",
+        },
+        Scenario {
+            id: "moderation-appeal",
+            label: "Kiểm duyệt & AI · Kết luận phản đối (Admin)",
+        },
+        Scenario {
+            id: "moderation-comment",
+            label: "Kiểm duyệt & AI · Hậu kiểm nhận xét & OP-03 A",
         },
         Scenario {
             id: "feedback",
@@ -317,7 +343,10 @@ fn AdminDraft(scenario: &'static str) -> impl IntoView {
                                 Route::Members => view! { <MembersPage /> }.into_any(),
                                 Route::Profile(id) => view! { <ProfilePage principal_id=id /> }.into_any(),
                                 Route::LastSeat(id) => view! { <LastSeatPage principal_id=id /> }.into_any(),
-                                Route::Moderation => view! { <ModerationGroupPage /> }.into_any(),
+                                Route::Moderation => view! { <ModerationPage /> }.into_any(),
+                                Route::ModerationWork(id) => view! { <WorkDetailPage work_id=id /> }.into_any(),
+                                Route::ModerationAppeal(id) => view! { <AppealDetailPage appeal_id=id /> }.into_any(),
+                                Route::ModerationComment(id) => view! { <CommentDetailPage comment_id=id /> }.into_any(),
                                 Route::Feedback => view! { <FeedbackGroupPage /> }.into_any(),
                                 Route::System => view! { <SystemGroupPage /> }.into_any(),
                             },
