@@ -1295,7 +1295,7 @@
   font-size: var(--vk-type-moderator-badge-size);
   font-weight: var(--vk-type-moderator-badge-weight);
   line-height: var(--vk-type-moderator-badge-line-height);
-  overflow-wrap: anywhere;
+  white-space: nowrap;
 }
 
 .vk-ui-moderator-badge > .vk-ui-icon {
