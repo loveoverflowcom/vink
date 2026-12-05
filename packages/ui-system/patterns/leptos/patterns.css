@@ -181,18 +181,20 @@
     color: HighlightText;
   }
 }
-/* Saved Works #388 (SAV-04, D1–D5): “Thấm · Lưu” as one connected M3 Expressive pair, 56px high,
- * equal halves, 2px gap, outer corners 28 and inner 8; a confirmed On grows into a full pill.
- * Both ToggleAction wrappers are `display: contents`, so the two buttons share row 1 and each
- * control's feedback spans the pair underneath, in DOM order. The on-surface content and the
- * neutral container exist only inside this group: Ưng and every other ToggleAction keep theirs.
- * The host is the inline-size container, so the pair stacks before “Thấm + số” would be cut. */
+/* Saved Works #388 (SAV-04, D1–D5), sized down by #860 (05/12/2026): “Thấm · Lưu” as one
+ * connected M3 Expressive pair, 48px high (the Reader's hit target), equal halves, 2px gap,
+ * at most max(336px, 21rem) wide, outer corners 28 and inner 8; a confirmed On grows into a full
+ * pill. Icon and visible label stay. Both ToggleAction wrappers are `display: contents`, so the
+ * two buttons share row 1 and each control's feedback spans the pair underneath, in DOM order.
+ * The on-surface content and the neutral container exist only inside this group: Ưng and every
+ * other ToggleAction keep theirs. The host is the inline-size container, so the pair stacks
+ * before “Thấm + số” would be cut. */
 .vk-action-pair-host { container-type: inline-size; inline-size: 100%; min-inline-size: 0; }
 .vk-action-pair {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   column-gap: 2px;
-  inline-size: min(100%, max(400px, 25rem));
+  inline-size: min(100%, max(336px, 21rem));
 }
 /* `!important` in this legacy layer outranks the wrapper's own `inline-flex` utility. */
 .vk-action-pair > :is(.vk-endorsement, .vk-save) { display: contents !important; }
@@ -203,12 +205,32 @@
 .vk-action-pair > :nth-child(1) > .vk-ui-toggle > .vk-ui-toggle__feedback { grid-area: 2 / 1 / auto / -1; }
 .vk-action-pair > :nth-child(2) > .vk-ui-toggle > .vk-ui-toggle__feedback { grid-area: 3 / 1 / auto / -1; }
 .vk-action-pair .vk-ui-toggle__feedback[data-active] { margin-block-start: var(--vk-space-2); }
-/* One reserved line under the pair: a note or outcome never pushes the page when it appears. */
-.vk-action-pair > .vk-save > .vk-ui-toggle > .vk-ui-toggle__feedback {
+/* #860: one feedback line reserved under the pair and shared by both halves. A one-line note,
+ * pending text or outcome of either Thấm or Lưu fits inside it, including “Mở Đã lưu” with its
+ * 44px target (that row drops its top margin: the target's own space separates it), so neither
+ * moves the footer or Nhận xét. Only a second line, a recovery button or both halves speaking at
+ * once grow the group (an intentional reflow). */
+.vk-action-pair::after {
+  content: "";
+  grid-area: 2 / 1 / span 2 / -1;
+  min-block-size: max(calc(1.5rem + var(--vk-space-2)), var(--vk-size-hit-target));
+  pointer-events: none;
+}
+.vk-action-pair .vk-ui-toggle__feedback[data-active]:has(.vk-ui-toggle__outcome-link) { margin-block-start: 0; }
+/* #860: the geometry stand-in shown until the owner mounts the real pair (no names, no focus). */
+.vk-action-pair__placeholder {
   box-sizing: border-box;
-  min-block-size: calc(1.5rem + var(--vk-space-2));
-  padding-block-start: var(--vk-space-2);
-  margin-block-start: 0;
+  min-block-size: 48px;
+  border-radius: var(--vk-radius-xl);
+  background-color: var(--vk-action-neutral-container);
+}
+.vk-action-pair__placeholder:nth-child(1) {
+  border-start-end-radius: var(--vk-radius-sm);
+  border-end-end-radius: var(--vk-radius-sm);
+}
+.vk-action-pair__placeholder:nth-child(2) {
+  border-start-start-radius: var(--vk-radius-sm);
+  border-end-start-radius: var(--vk-radius-sm);
 }
 .vk-action-pair .vk-ui-toggle__control {
   justify-content: center;
@@ -217,7 +239,7 @@
   row-gap: 0;
   inline-size: 100%;
   min-inline-size: 0;
-  min-block-size: 56px;
+  min-block-size: 48px;
   padding: var(--vk-space-2);
   border: 0;
   border-radius: var(--vk-radius-xl);
@@ -270,6 +292,13 @@
   .vk-action-pair > :nth-child(2) > .vk-ui-toggle > .vk-ui-toggle__control { grid-area: 2 / 1; }
   .vk-action-pair > :nth-child(1) > .vk-ui-toggle > .vk-ui-toggle__feedback { grid-area: 3 / 1; }
   .vk-action-pair > :nth-child(2) > .vk-ui-toggle > .vk-ui-toggle__feedback { grid-area: 4 / 1; }
+  .vk-action-pair::after { grid-area: 3 / 1 / span 2 / -1; }
+  .vk-action-pair__placeholder:nth-child(1) {
+    border-radius: var(--vk-radius-xl) var(--vk-radius-xl) var(--vk-radius-sm) var(--vk-radius-sm);
+  }
+  .vk-action-pair__placeholder:nth-child(2) {
+    border-radius: var(--vk-radius-sm) var(--vk-radius-sm) var(--vk-radius-xl) var(--vk-radius-xl);
+  }
   .vk-action-pair > :nth-child(1) .vk-ui-toggle__control:not([data-pressed="true"]) {
     border-radius: var(--vk-radius-xl) var(--vk-radius-xl) var(--vk-radius-sm) var(--vk-radius-sm);
   }
@@ -278,7 +307,7 @@
   }
 }
 @media (forced-colors: active) {
-  .vk-action-pair .vk-ui-toggle__control { border: 2px solid ButtonText; }
+  .vk-action-pair :is(.vk-ui-toggle__control, .vk-action-pair__placeholder) { border: 2px solid ButtonText; }
   .vk-action-pair .vk-ui-toggle__control[data-pressed="true"],
   .vk-action-pair .vk-endorsement .vk-ui-toggle__control[data-pressed="true"]:not([data-state="disabled"]) {
     forced-color-adjust: none;

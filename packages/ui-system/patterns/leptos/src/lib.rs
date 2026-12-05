@@ -1351,6 +1351,22 @@ pub fn ActionPair(
     }
 }
 
+/// The geometry of an [`ActionPair`] before its owner can mount the real actions (#860, UIS-03):
+/// the same host, grid, halves, corners and reserved feedback line, so the controls arrive
+/// without moving the content around them. It names nothing, takes no focus and claims no state;
+/// assistive technology skips it.
+#[component]
+pub fn ActionPairPlaceholder() -> impl IntoView {
+    view! {
+        <div class="vk-action-pair-host" aria-hidden="true">
+            <div class="vk-action-pair" data-placeholder="true">
+                <span class="vk-action-pair__placeholder"></span>
+                <span class="vk-action-pair__placeholder"></span>
+            </div>
+        </div>
+    }
+}
+
 /// No authoritative recent timestamps in today's adapter: use an explicitly labelled sample.
 #[component]
 pub fn RecentFeedback(items: Vec<Feedback>) -> impl IntoView {
@@ -1377,6 +1393,20 @@ mod tests {
             }
             .to_html()
         })
+    }
+
+    #[test]
+    fn action_pair_placeholder_reserves_the_pair_without_a_name_a_control_or_focus() {
+        let html = Owner::new().with(|| view! { <ActionPairPlaceholder /> }.to_html());
+        assert!(
+            html.starts_with("<div aria-hidden=\"true\" class=\"vk-action-pair-host\">")
+                && html.contains("class=\"vk-action-pair\" data-placeholder=\"true\"")
+                && html.matches("vk-action-pair__placeholder").count() == 2,
+            "{html}"
+        );
+        for absent in ["<button", "role=", "aria-label", "tabindex", " id="] {
+            assert!(!html.contains(absent), "{absent} in {html}");
+        }
     }
 
     fn save_button(html: &str) -> &str {

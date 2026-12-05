@@ -374,7 +374,14 @@ fn PublicationContent(
             // header leads straight into the text and Nhận xét starts as a separate surface.
             <footer class=READER_FOOTER_CLASS>
                 <discovery::PublicTags tags=publication.tags child_tags=publication.child_tags />
-                <Suspense fallback=|| ()>
+                // #860: SSR resolves the summary before HTML. A browser-side read (CSR or a
+                // client navigation) keeps the pair's exact geometry meanwhile, so Thấm · Lưu
+                // arrives in place instead of pushing Bộ sưu tập and Nhận xét down.
+                <Suspense fallback=|| view! {
+                    <div class="vk-reader-endorsement flex min-w-0" data-testid="work-endorsement-placeholder">
+                        <crate::ui::patterns::ActionPairPlaceholder />
+                    </div>
+                }>
                     {move || {
                         let revision = revision.clone();
                         Suspend::new(async move {
