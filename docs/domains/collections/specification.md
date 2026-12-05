@@ -70,4 +70,5 @@ Metadata gửi duyệt vào hàng chờ riêng theo binding của Collections. G
 theo baseline kín. Đường provider chờ policy/capability và đề xuất giữ projection cũ vẫn chờ
 quyết định nghiệp vụ. Trạng thái revision trong registry theo đúng bản ghi hiện hành.
 
-Bề mặt Web theo [LayoutSpec R3.2 · Bộ sưu tập trên Web](web-layout-r3.md).
+Bàn viết dùng [LayoutSpec R4](web-layout-r4.md) cho danh sách và chi tiết owner.
+Trang công khai, Hồ sơ và Reader tiếp tục theo [LayoutSpec R3.2](web-layout-r3.md).
