@@ -319,6 +319,126 @@ async fn registration_proof_is_bound_to_mailbox_purpose_and_one_commit(pool: PgP
     assert_eq!(count, 1);
 }
 
+#[sqlx::test(migrator = "vink_identity::persistence::MIGRATOR")]
+async fn registration_proof_recovery_preserves_accounts_and_attempt_limits(pool: PgPool) {
+    let rig = Rig::new(&pool);
+    let prove = async |email: &str| {
+        let address = EmailAddress::parse(email).unwrap();
+        proof(&pool, &rig.store, &address).await
+    };
+    let request = |email: &str, proof: &ChallengeHandle, code: &Code, username: &str| {
+        json!({
+            "email": email, "challenge": proof.encode(), "code": code.expose(),
+            "username": username, "password": PASSWORD
+        })
+    };
+    let writer = "occupied_writer";
+    let (original, answer) = prove(EMAIL).await;
+    assert_eq!(
+        rig.rpc(PREFIX, request(EMAIL, &original, &answer, writer))
+            .await
+            .0,
+        StatusCode::OK,
+    );
+    let (both, answer) = prove(EMAIL).await;
+    let (status, refusal) = rig
+        .rpc(PREFIX, request(EMAIL, &both, &answer, writer))
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(refusal["error"]["code"], "challenge_closed");
+
+    let mail_only = "mail-only@example.test";
+    let (login, answer) = rig.sign_in_proof(mail_only).await;
+    let (status, mail_owner) = rig
+        .rpc(
+            "/identity/v1/sign-in/complete",
+            json!({
+                "challenge": login.encode(), "code": answer.expose()
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (mail_proof, answer) = prove(mail_only).await;
+    let (status, refusal) = rig
+        .rpc(
+            PREFIX,
+            request(mail_only, &mail_proof, &answer, "mail_writer"),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(refusal["error"]["code"], "challenge_closed");
+    let password_rows: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM account_passwords WHERE account_id = $1")
+            .bind(Uuid::parse_str(mail_owner["subject"]["id"].as_str().unwrap()).unwrap())
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(password_rows, 0);
+
+    let new_mailbox = "rename@example.test";
+    let (renamed, answer) = prove(new_mailbox).await;
+    let (status, refusal) = rig
+        .rpc(PREFIX, request(new_mailbox, &renamed, &answer, writer))
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(refusal["reason"], "username_taken");
+    assert_eq!(
+        rig.rpc(
+            PREFIX,
+            request(new_mailbox, &renamed, &answer, "new_writer")
+        )
+        .await
+        .0,
+        StatusCode::OK,
+        "the same proof is still valid after correcting the username",
+    );
+
+    let exhausted_mailbox = "exhausted@example.test";
+    let (exhausted, answer) = prove(exhausted_mailbox).await;
+    let wrong = Code::parse(if answer.expose() == "000000" {
+        "999999"
+    } else {
+        "000000"
+    })
+    .unwrap();
+    let limit = Policy::default().max_attempts;
+    for attempt in 1..=limit {
+        let (status, refusal) = rig
+            .rpc(
+                PREFIX,
+                request(exhausted_mailbox, &exhausted, &wrong, "other_writer"),
+            )
+            .await;
+        if attempt == limit {
+            assert_eq!(status, StatusCode::CONFLICT);
+            assert_eq!(refusal["error"]["code"], "challenge_closed");
+        } else {
+            assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+            assert_eq!(refusal["error"]["code"], "invalid_code");
+        }
+    }
+    let (status, refusal) = rig
+        .rpc(
+            PREFIX,
+            request(exhausted_mailbox, &exhausted, &answer, "other_writer"),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(refusal["error"]["code"], "challenge_closed");
+    let state: (i32, bool) = sqlx::query_as(
+        "SELECT failed_attempts, consumed_at IS NOT NULL FROM email_challenges WHERE id = $1",
+    )
+    .bind(exhausted.id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(state, (limit, false));
+    let counts: (i64, i64, i64) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM accounts), (SELECT count(*) FROM account_passwords), (SELECT count(*) FROM sessions)",
+    ).fetch_one(&pool).await.unwrap();
+    assert_eq!(counts, (3, 2, 3));
+}
+
 #[sqlx::test(migrations = false)]
 async fn upgrade_retires_only_invalid_subjects_and_replays_existing_receipts(pool: PgPool) {
     use vink_identity::{accounts::review_legacy_email_accounts, persistence::MIGRATOR};
