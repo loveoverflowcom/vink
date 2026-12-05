@@ -86,18 +86,26 @@ pub(super) fn RegistrationForm(
 }
 
 #[component]
-pub(in crate::account) fn EmailSettings(epoch: u64) -> impl IntoView {
+pub(in crate::account) fn EmailSettings() -> impl IntoView {
     let session = Session::current();
     let value = RwSignal::new(None::<Result<String, AuthError>>);
     let retry = RwSignal::new(0u64);
-    let checking = Memo::new(move |_| session.auth.with(|gate| gate.needs_check()));
+    // The row stays mounted as the Auth gate and the private profile scope settle.
+    let access = Memo::new(move |_| {
+        let scope = session.profile_scope.get()?;
+        session
+            .auth
+            .with(|gate| (!gate.needs_check()).then_some((scope, gate.epoch())))
+    });
     Effect::new(move |_| {
-        retry.track();
+        let attempt = retry.get();
+        let key = access.get();
         value.set(None);
-        if !checking.get() {
+        if let Some((scope, epoch)) = key {
             session.verified_email(
+                scope,
                 epoch,
-                move || value.try_get_untracked().is_some(),
+                move || retry.try_get_untracked() == Some(attempt),
                 move |answer| value.set(Some(answer.map(|status| status.verified_email))),
             );
         }

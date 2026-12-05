@@ -197,14 +197,15 @@ impl Session {
 
     fn verified_email(
         self,
+        scope: String,
         epoch: u64,
         live: impl Fn() -> bool + 'static,
         complete: impl FnOnce(Result<VerifiedEmail, AuthError>) + 'static,
     ) {
         #[cfg(feature = "browser")]
-        browser::verified_email(self, epoch, live, complete);
+        browser::verified_email(self, scope, epoch, live, complete);
         #[cfg(not(feature = "browser"))]
-        let _ = (epoch, live, complete);
+        let _ = (scope, epoch, live, complete);
     }
 
     fn retry_wait(self, operation: Operation, now: ReadSignal<Millis>) -> Signal<Option<u32>> {
@@ -372,7 +373,6 @@ fn UnsupportedSetting(id: &'static str, icon: IconName, label: &'static str) -> 
 pub(crate) fn AccountManagementPage() -> impl IntoView {
     let session = Session::current();
     let standing = session.standing;
-    let lifetime = session.epoch;
     view! {
         <div id="page-account-management" class="vk-account grid min-w-0 gap-vk-4">
             <div><BackLink href="/toi#account-management-link" label="Tài khoản"
@@ -380,8 +380,6 @@ pub(crate) fn AccountManagementPage() -> impl IntoView {
             <h1 id="account-management-title" class="vk-ui-type-title m-0 wrap-anywhere" tabindex="-1">"Quản lý tài khoản"</h1>
             <div id="account-session" class="vk-account-session vk-account-settings-enter" data-standing=move || standing.with(standing_id)>
                 {move || {
-                    // Rebuild the private email read on every auth change, like the settings.
-                    let epoch = lifetime.get();
                     match standing.get() {
                         Standing::Unknown => view! { <crate::ui::PendingRead label="Đang kiểm tra phiên…" /> }.into_any(),
                         Standing::Unavailable => view! {
@@ -391,7 +389,7 @@ pub(crate) fn AccountManagementPage() -> impl IntoView {
                         Standing::Active(_) => view! {
                             <section class="vk-account-settings grid w-full min-w-0 gap-vk-2" aria-labelledby="account-security-title">
                                 <Heading id="account-security-title" level=HeadingLevel::H2 role=TypeRole::Title>"Đăng nhập và bảo mật"</Heading>
-                                <EmailSettings epoch />
+                                <EmailSettings />
                                 <UnsupportedSetting id="account-sign-in-methods" icon=IconName::Key label="Phương thức đăng nhập" />
                                 <UnsupportedSetting id="account-devices" icon=IconName::Devices label="Thiết bị và phiên đăng nhập" />
                                 <UnsupportedSetting id="account-two-step" icon=IconName::VerifiedUser label="Xác thực hai bước" />

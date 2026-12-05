@@ -665,7 +665,20 @@ async function accountManagement(page, check, email) {
   await page.key('Enter');
   await page.waitFor(`location.pathname + location.search === '${path}' && ${settingsTop(heading, back)} &&
     document.activeElement?.id === 'account-management-title'`, '#858 management query mode commits at the top');
-  check(await delayed.held() === 200, '#858 management waits for a real email response');
+  let status;
+  try {
+    status = await delayed.held();
+  } catch (error) {
+    const state = await page.eval(`({
+      active: ${STANDING} === 'active',
+      pending: !!${q('#account-email .vk-pending-read')},
+      retry: !!${q('#account-email button, #auth-session-retry')},
+      settled: !!${q(ui)},
+    })`);
+    throw new Error(`#858 expected a held email response; requests=${emailRead.count()} state=${JSON.stringify(state)}`,
+      { cause: error });
+  }
+  check(status === 200, '#858 management waits for a real email response');
   await page.waitFor(q('#account-email .vk-ui-arc'), '#858 only the pending email row shows feedback');
   check(await page.eval(`!${q(ui)} && ${q('#account-deletion-link')} && ${settingsTop(heading, back)}`),
     '#858 management shows known groups immediately and withholds private email');
