@@ -3352,6 +3352,7 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   min-inline-size: 48px;
   min-block-size: 48px;
   block-size: auto;
+  padding-block: var(--vk-space-1);
   border-radius: var(--vk-radius-full);
 }
 .vk-comment-format .vk-ui-button { inline-size: 48px; padding: 0; }
@@ -3374,6 +3375,9 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
 
   .vk-comment-native, .vk-comment-editor { grid-column: 1 / -1; }
   .vk-comment-native .vk-ui-input--area { min-block-size: calc(3lh + 2 * var(--vk-space-2)); }
+  @media (max-height: 500px) {
+    .vk-comment-native .vk-ui-input--area { min-block-size: calc(2lh + 2 * var(--vk-space-2)); }
+  }
   .vk-feedback-composer__footer .vk-ui-button__label {
     position: static;
     inline-size: auto;

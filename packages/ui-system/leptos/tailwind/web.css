@@ -59,6 +59,12 @@
   padding: var(--vk-space-2) var(--vk-space-3);
 }
 
+@media (max-height: 500px) {
+  [data-vink-editor="comment"] .cm-editor .cm-content {
+    min-height: calc(2lh + 2 * var(--vk-space-2));
+  }
+}
+
 [data-vink-editor="comment"] .cm-editor.cm-focused { outline: none; }
 
 [data-vink-editor="comment"] .cm-content:focus {

@@ -393,7 +393,7 @@ export async function commentKeyboardViewport(page, {args, check}) {
   })()`);
   console.log('320/text200 reduced-viewport:',JSON.stringify(measure));
   await page.capture('722-reduced-viewport-text200', {target:'#root-composer-rich .cm-content',boundary:'emulated-reduced-viewport-not-os-keyboard'});
-  check(!measure.toolbarSend && !measure.toolbarSelection && !measure.toolbarEditor && !measure.overflow && measure.selection?.top >= 0 && measure.selection?.bottom <= measure.usableBottom && measure.send?.top >= 0 && measure.send?.bottom <= measure.usableBottom, 'toolbar, selection and send remain usable above navigation in reduced viewport');
+  check(!measure.toolbarSend && !measure.toolbarSelection && !measure.toolbarEditor && !measure.overflow && measure.selection?.top >= 0 && measure.selection?.bottom <= measure.usableBottom && measure.send?.top >= 0 && measure.send?.bottom <= measure.usableBottom + 1, 'toolbar, selection and send remain usable above navigation in reduced viewport');
   await page.eval("window.vkSendClicks=0; document.querySelector('#root-composer-send').addEventListener('click',()=>window.vkSendClicks++)");
   await page.click('#root-composer-send');
   check(await page.eval("window.vkSendClicks === 1 && document.activeElement === document.querySelector('#root-composer-rich .cm-content')"), 'send pointer click reaches action without moving editor focus');

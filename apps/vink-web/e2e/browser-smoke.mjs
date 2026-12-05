@@ -6677,11 +6677,11 @@ async function discussionReadingAndWrites(page) {
       '#616 CDP composition commits Vietnamese in the native reply textarea without submitting');
     check(await page.eval(`(() => {
       const field = document.querySelector('${editorSelector}');
-      const rootLabel = document.querySelector('label[for="root-composer"]');
-      return field && rootLabel?.checkVisibility()
+      const root = document.querySelector('#root-composer'), rootLabel = root.labels[0];
+      return field && rootLabel?.textContent.trim() === 'Viết nhận xét' && rootLabel.getBoundingClientRect().width <= 1
         && !field.closest('.vk-feedback-composer').textContent.includes('Rời trang có thể mất nháp')
         && !field.closest('.vk-feedback-composer').textContent.includes('Duyệt trước khi hiện công khai');
-    })()`), '#807 reply drafting stays quiet and the root composer keeps its visible label');
+    })()`), '#849 reply drafting stays quiet and the root composer keeps its accessible label');
     await page.eval(`window.discussionReplyComposerNode = document.querySelector('${editorSelector}');
       window.discussionReplyComposerNode.setSelectionRange(1, 4, 'backward')`);
     check(await page.eval(`document.querySelector('#comment-${replyId}')?.dataset.replyTarget==='true' && document.querySelector('.vk-discussion-reply-target')?.dataset.target==='reply'`), 'targeted reply highlights inside the branch');
@@ -7163,7 +7163,7 @@ async function discussionR5Geometry(page, width, scale, scenario) {
     };
     const time = root.querySelector('time');
     const disclosure = time.closest('button');
-    const rect = e => { const r=e.getBoundingClientRect(); return {left:r.left, right:r.right}; };
+    const rect = e => { const r=e.getBoundingClientRect(); return {left:r.left, right:r.right, top:r.top, bottom:r.bottom}; };
     const controls = [...pattern.querySelectorAll('.vk-ui-toggle__control')];
     const luminance = color => {
       const rgb=color.match(/[0-9.]+/g).slice(0,3).map(Number).map(v=>v/255).map(v=>v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4);
@@ -7181,11 +7181,17 @@ async function discussionR5Geometry(page, width, scale, scenario) {
     };
     const replyBody = group.querySelector('.vk-discussion-body');
     const surface = resolveBackground(replyBody);
-    const fieldBg=getComputedStyle(composer.querySelector('.vk-ui-field__control')).backgroundColor;
+    const native = composer.querySelector('textarea');
+    const entry = composer.querySelector('.vk-feedback-composer__compact');
+    const aa = entry.querySelector('.vk-comment-format button');
+    const send = entry.querySelector('button[id$="-send"]');
+    const field = rect(native), format = rect(aa), action = rect(send);
+    const fieldBg=resolveBackground(native);
     const ratios=[
       ratio(getComputedStyle(group.querySelector('.vk-discussion-body')).color,surface),
       ratio(getComputedStyle(group.querySelector('time')).color,surface),
-      ratio(getComputedStyle(composer.querySelector('label')).color,fieldBg),
+      ratio(getComputedStyle(native).color,fieldBg),
+      ratio(getComputedStyle(native, '::placeholder').color,fieldBg),
       ratio(getComputedStyle(rootEndorse).color, getComputedStyle(rootEndorse).backgroundColor),
       ratio(getComputedStyle(rootReply).color, getComputedStyle(rootReply).backgroundColor),
     ];
@@ -7210,9 +7216,10 @@ async function discussionR5Geometry(page, width, scale, scenario) {
       nameLeft:rect(nameEl).left,
       avatars:[avatarMetric(root), ...[...group.querySelectorAll('.vk-discussion-comment')].map(avatarMetric)],
       readerAvatar:document.querySelector('#reader-header .vk-ui-avatar').getBoundingClientRect().width,
-      fieldPadLeft:rect(composer.querySelector('.vk-ui-field__control')).left - rect(composer).left,
-      fieldPadRight:rect(composer).right - rect(composer.querySelector('button[id$=\"-send\"]')).right,
-      fieldSendGap:rect(composer.querySelector('button[id$=\"-send\"]')).left - rect(composer.querySelector('.vk-ui-field__control')).right,
+      fieldPadLeft:field.left - rect(entry).left,
+      fieldPadRight:rect(entry).right - action.right,
+      separate:field.bottom <= format.top + 1 && field.bottom <= action.top + 1 && format.right <= action.left + 1,
+      hitTargets:[format, action].every(box => box.right - box.left >= 48 && box.bottom - box.top >= 48),
       gap:parseFloat(getComputedStyle(group.querySelector('ul')).rowGap),
       contrast:Math.min(...ratios),
       segmentOrderOk, segmentCornersOk, headingStatic,
@@ -7243,7 +7250,7 @@ async function discussionR5Geometry(page, width, scale, scenario) {
   );
   const rootId = await page.eval("document.querySelector('.vk-discussion-root').id.slice(7)");
   await discussionReplyLane(page, rootId, { replies: 3, pageControl: true, composer: true });
-  check(close(geometry.fieldPadLeft, geometry.fieldPadRight) && geometry.fieldSendGap >= 0 && geometry.gap===16, `${scenario}: symmetrical field-plus-send inset, no overlap and 16px reply spacing`);
+  check(close(geometry.fieldPadLeft, geometry.fieldPadRight) && geometry.separate && geometry.hitTargets && geometry.gap===16, `${scenario}: symmetrical composer insets, separate 48px actions and 16px reply spacing`);
   check(geometry.headingStatic && geometry.segmentOrderOk && geometry.segmentCornersOk, `${scenario}: quiet heading, semantic oldest-first order and R4 root segmented Ưng|Trả lời 6px inner corners`);
   check(geometry.quietBlocks && geometry.visibleReasons === 0, `${scenario}: each target has an accessible reason and no passive warning takes space`);
   check(geometry.field && geometry.surface==='rgba(0, 0, 0, 0)' && geometry.rootSeg48 && geometry.buttons,
@@ -7257,7 +7264,7 @@ async function discussionR5Geometry(page, width, scale, scenario) {
   `${scenario}: Reader header and comment circles, shared gap, timestamp track (${JSON.stringify(geometry.avatars)})`);
   check(geometry.bodyDistinct && geometry.time,
     `${scenario}: distinct name/body typography and relative display with absolute accessible time`);
-  check(geometry.contrast>=4.5, `${scenario}: resolved body/metadata/label/button contrast >=4.5 (${geometry.contrast.toFixed(2)})`);
+  check(geometry.contrast>=4.5, `${scenario}: resolved body/metadata/field/button contrast >=4.5 (${geometry.contrast.toFixed(2)})`);
   if (width === 390 || width === 360 || width === 1440 || (width === 320 && scale === 200)) {
     const scroll = await page.eval('({x:scrollX,y:scrollY})');
     await page.eval(`document.querySelector('.vk-discussion-reply-composer').scrollIntoView({block:'start'})`);
@@ -7276,11 +7283,12 @@ async function discussionR5Geometry(page, width, scale, scenario) {
 
 async function checkDiscussionThemeFrames(page, theme) {
   const minimum = await page.eval(`(async () => {
-    const field = document.querySelector('.vk-discussion-reply-composer .vk-ui-field__control');
+    const field = document.querySelector('.vk-discussion-reply-composer textarea');
+    const surface = field.closest('.vk-feedback-composer__compact');
     const segment = document.querySelector('.vk-discussion-action-segment[data-root="true"]');
     const toggle = segment.querySelector('.vk-ui-toggle__control');
     const reply = segment.querySelector('[id^="reply-to-"]');
-    const targets = [[field.querySelector('label'), field], [toggle, toggle], [reply, reply]];
+    const targets = [[field, surface], [field, surface, '::placeholder'], [toggle, toggle], [reply, reply]];
     const luminance = color => {
       const rgb = color.match(/[0-9.]+/g).slice(0,3).map(Number).map(v => v/255)
         .map(v => v <= 0.04045 ? v/12.92 : ((v+0.055)/1.055)**2.4);
@@ -7291,8 +7299,8 @@ async function checkDiscussionThemeFrames(page, theme) {
     // Cover the first style update and the full 160 ms token in normal motion.
     const begin = performance.now();
     do {
-      targets.forEach(([fg, bg], index) => {
-        const a = luminance(getComputedStyle(fg).color);
+      targets.forEach(([fg, bg, pseudo], index) => {
+        const a = luminance(getComputedStyle(fg, pseudo).color);
         const b = luminance(getComputedStyle(bg).backgroundColor);
         minima[index] = Math.min(minima[index], (Math.max(a,b)+0.05)/(Math.min(a,b)+0.05));
       });
@@ -7301,7 +7309,7 @@ async function checkDiscussionThemeFrames(page, theme) {
     return minima;
   })()`);
   check(minimum.every(ratio => ratio >= 4.5),
-    `discussion ${theme}: field label, Ưng and Trả lời keep 4.5:1 through the theme change (${minimum.map(ratio => ratio.toFixed(2)).join(', ')})`);
+    `discussion ${theme}: field text, placeholder, Ưng and Trả lời keep 4.5:1 through the theme change (${minimum.map(ratio => ratio.toFixed(2)).join(', ')})`);
 }
 
 async function captureDiscussionMatrix(page, name, anchor, boundary) {
