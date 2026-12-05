@@ -172,11 +172,11 @@ pub(super) fn schedule() {
 pub(super) fn start(r: FocusRequest) {
     clear_tasks();
     ACCEPT_FOCUS.set(true);
-    let waits_for_anchor = matches!(r.scroll, FocusScroll::Anchor);
+    let waits_for_legacy_group = r.expected == LEGACY_PRIVACY_HREF && r.id == "quyen-rieng-tu";
     REQUEST.with_borrow_mut(|p| *p = Some(r));
-    // A direct legacy fragment can arrive before the private read, including on a slow
-    // connection or after retry. Wait for its DOM target until the next navigation or input.
-    if !waits_for_anchor {
+    // The legacy fragment also loads privately when returning through history. Its focus
+    // request can wait for the DOM target without overriding the browser's restored scroll.
+    if !waits_for_legacy_group {
         let cb = Closure::once(|| try_focus(true));
         if let Ok(id) = window().set_timeout_with_callback_and_timeout_and_arguments_0(
             cb.as_ref().unchecked_ref(),

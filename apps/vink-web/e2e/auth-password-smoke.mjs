@@ -630,6 +630,35 @@ async function privacyNavigation(page, { base, check, mode }) {
       '#778 legacy direct link still reveals and focuses the Edit Profile privacy group');
     check(await page.eval(`Boolean(${q('#edit-profile-heading')} && ${q('#profile-bio')}) && !${q(heading)}`),
       '#778 the legacy group still belongs to the edit form');
+    await page.viewport(390, 420);
+    const explore = '#bottom-navigation a[href="/"]';
+    const legacyGroup = "document.activeElement?.id === 'quyen-rieng-tu'";
+    for (const wheel of [false, true]) {
+      await page.click(explore);
+      await page.waitFor("location.pathname === '/' && !document.getElementById('edit-profile-heading')",
+        '#858 leave the legacy entry through the shell');
+      // The shell survives navigation. Leave focus in main before testing history restore.
+      await page.eval("document.getElementById('noi-dung').focus({preventScroll:true})");
+      const delayed = await holdAnswer(page, 'GET', '/api/v1/me/profile');
+      await page.eval('history.back()');
+      await page.waitFor(`location.pathname + location.hash === '${LEGACY_PRIVACY}' &&
+        ${q('#edit-profile-heading')} && !${q('#quyen-rieng-tu')}`, '#858 history returns before the legacy group mounts');
+      check(await delayed.held() === 200, '#858 history waits on a real authorized profile response');
+      if (wheel) {
+        await page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 190, y: 220, deltaX: 0, deltaY: 180 });
+      } else {
+        // A real read can outlive the four-second fallback used for ordinary return links.
+        await sleep(4250);
+      }
+      await delayed.finish(false, true);
+      await page.waitFor(q('#quyen-rieng-tu'), '#858 the delayed history target mounts');
+      await page.eval('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+      if (wheel) {
+        check(await page.eval(`!(${legacyGroup})`), '#858 late history target does not move focus after a wheel gesture');
+      } else {
+        await page.waitFor(legacyGroup, '#858 history restores focus to the legacy group after a slow read');
+      }
+    }
     await page.goto(base + '/toi');
     await account();
   } finally {
