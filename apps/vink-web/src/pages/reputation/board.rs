@@ -87,10 +87,6 @@ pub(crate) fn RankingBoard(metric: &'static str, calendar: &'static str) -> impl
                 } else { "Đã hết bảng xếp hạng." }}</p> }.into_any(),
                 _ => ().into_any(),
             }}
-            <nav class="vk-ranking-end-nav" aria-label="Điều hướng cuối bảng">
-                <span class="vk-ranking-context__summary">{ranking_summary(metric, calendar)}</span>
-                <a class="vk-ranking-context__all" href="/">"Tất cả"</a>
-            </nav>
             <div node_ref=sentinel aria-hidden="true" class="vk-rep-sentinel"></div>
         </section>
     }
@@ -286,7 +282,6 @@ mod tests {
             .with(|| view! { <RankingBoard metric="growth" calendar="month" /> }.to_html());
         assert!(!html.contains("Hạng · Tác giả"), "{html}");
         assert!(!html.contains("data-icon=\"trending-up\""), "{html}");
-        assert!(html.contains("vk-ranking-end-nav"), "{html}");
-        assert!(html.contains("Xếp hạng · Đang lên · Tháng này"), "{html}");
+        assert!(html.contains("Xếp hạng tác giả"), "{html}");
     }
 }
