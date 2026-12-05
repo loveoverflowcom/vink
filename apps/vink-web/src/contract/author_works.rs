@@ -123,6 +123,46 @@ mod tests {
         assert!(facts.public.is_none());
     }
     #[test]
+    fn author_work_status_icons_follow_the_server_audience_and_lifecycle() {
+        use crate::ui::adapters::author_work_summary;
+        use vink_ui::IconName;
+
+        let page: AuthorWorkList = serde_json::from_str(include_str!(
+            "../../../../services/vink-app/contracts/http/v1/fixtures/author.works.views.json"
+        ))
+        .unwrap();
+        let mut new_draft = page.works[4].clone();
+        new_draft.draft_version = Some(1);
+        let facts = new_draft.publication.as_ref().unwrap();
+        assert_eq!(
+            (facts.audience, facts.lifecycle, facts.generation),
+            (Audience::Private, Lifecycle::Active, 1)
+        );
+        assert!(facts.latest_revision_id.is_none());
+
+        for (work, label, icon) in [
+            (&new_draft, "Chỉ mình tôi", IconName::Lock),
+            (&page.works[2], "Chỉ mình tôi", IconName::Lock),
+            (&page.works[0], "Đã đăng", IconName::Check),
+            (&page.works[3], "Đã ẩn", IconName::VisibilityOff),
+        ] {
+            let status = author_work_summary(work).status[0];
+            assert_eq!((status.short, status.icon), (label, icon));
+        }
+
+        for (lifecycle, label, icon) in [
+            (Lifecycle::AuthorDeleted, "Đã xóa", IconName::Cancel),
+            (Lifecycle::Removed, "Đã gỡ", IconName::Block),
+            (Lifecycle::Unknown, "Chưa rõ", IconName::Help),
+        ] {
+            let mut work = new_draft.clone();
+            work.publication.as_mut().unwrap().lifecycle = lifecycle;
+            let status = author_work_summary(&work).status[0];
+            assert_eq!((status.short, status.icon), (label, icon));
+        }
+    }
+
+    #[test]
     fn author_work_axes_unavailable_private_and_missing_draft_are_distinct() {
         let mut page: AuthorWorkList = serde_json::from_str(include_str!(
             "../../../../services/vink-app/contracts/http/v1/fixtures/author.works.page.json"
