@@ -157,6 +157,7 @@ export async function endorsementAsReader(page, { args, check, captureMatrix }) 
     check(await heldSummary.held() === 200, '#860 held the successful work summary before client delivery');
     await page.waitFor('document.querySelector("#work-endorsement [data-placeholder]")?.checkVisibility() && !!document.querySelector("#root-composer")',
       'Reader shows an action placeholder while discussion loads independently');
+    await page.eval('document.querySelector("#work-endorsement [data-placeholder]").scrollIntoView({block:"center", behavior:"instant"})');
     await page.eval('document.fonts.ready.then(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))');
     const placeholder = await measureLayout(page, shellAnchors);
     check(await page.eval('!document.querySelector("#endorse-work, #save-work") && !!document.querySelector("#work-endorsement [aria-hidden=true] [data-placeholder]")'),
@@ -169,6 +170,9 @@ export async function endorsementAsReader(page, { args, check, captureMatrix }) 
     const mounted = await measureLayout(page, shellAnchors);
     check(layoutDrift(placeholder, mounted) <= 1,
       '#860 ' + width + '/' + theme + '/' + scale + '% placeholder → controls: pair, footer, heading and composer stay within 1 CSS px ' + JSON.stringify({ placeholder, mounted, shifts: await layoutShifts(page) }));
+    await page.capture('reader-860-summary-settled-' + width + '-' + theme + '-' + scale, {
+      target: '#sv-pair', boundary: 'real-public-summary-after-delivery',
+    });
   }
   const controls = [
     { id: 'endorse-work', region: 'work', action: 'Thấm' },
