@@ -477,7 +477,11 @@ pub(crate) fn AccountHub(children: Children) -> impl IntoView {
                     // the same standing or principal. Quiet focus checks leave the DOM alone.
                     let epoch = lifetime.get();
                     match standing.get() {
-                    Standing::Unknown => view! { <crate::ui::PendingRead label="Đang kiểm tra phiên…" /> }.into_any(),
+                    Standing::Unknown => view! {
+                        <div class="grid w-full justify-items-center">
+                            <crate::ui::PendingRead label="Đang kiểm tra phiên…" />
+                        </div>
+                    }.into_any(),
                     Standing::Unavailable => view! { <UnavailableSession id="session-retry" /> }.into_any(),
                     Standing::Anonymous => ().into_any(),
                     // Signing out abandons onboarding; it is a page utility, not a form action.
