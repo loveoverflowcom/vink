@@ -436,6 +436,12 @@ async fn register(
         .chars()
         .filter(|c| !c.is_whitespace())
         .collect();
+    if code.len() != 6 || !code.bytes().all(|byte| byte.is_ascii_digit()) {
+        return Err(ApiError::Validation {
+            field: "code",
+            message: "code must contain six digits".into(),
+        });
+    }
     let session = match client
         .register_password(
             &request.email,

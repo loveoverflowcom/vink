@@ -588,7 +588,12 @@ async fn register_password(
             .into_response())
         }
         Err(PasswordRegistrationError::InvalidCode) => Err(ContractError::InvalidCode),
-        Err(PasswordRegistrationError::ChallengeClosed) => Err(ContractError::ChallengeClosed),
+        // Keep the public refusal neutral. The owned-mailbox case and an unusable
+        // proof share the wire answer, but only valid proof reaches ownership handling.
+        Err(
+            PasswordRegistrationError::ChallengeClosed
+            | PasswordRegistrationError::EmailAlreadyOwned,
+        ) => Err(ContractError::ChallengeClosed),
         Err(PasswordRegistrationError::UsernameTaken) => {
             Ok(Json(RegisterPasswordResponse::Rejected {
                 reason: RegisterPasswordRejection::UsernameTaken,

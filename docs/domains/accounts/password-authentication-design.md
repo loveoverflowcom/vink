@@ -54,11 +54,12 @@ Gửi, Lưu hoặc Theo dõi giữ vai trò và biểu tượng của ý định
 
 **Màu và trạng thái.** [R5 #605](https://github.com/loveoverflowcom/vink/issues/605) thay góc
 `radius-xl` và viền bao lúc nghỉ của R3.1. Trong follow-up [#699](https://github.com/loveoverflowcom/vink/issues/699),
-`AuthTonal` dùng nền `field.container` qua `color.auth-field-fill` và màu chữ `color.on-surface`
-qua `color.on-auth-field`. Nét đáy 2 px dùng `field.outline` để nhận biết ô nhập khi chưa focus.
-Nét đáy đạt ít nhất 3:1 với nền ô và nền liền kề (`bg-page` ở trang, `surface-container` ở dialog).
+`AuthTonal` giữ hình học và vai trò chữ của R5. Trên Web, [#848](https://github.com/loveoverflowcom/vink/issues/848)
+bỏ nét đáy và vành mặc định. Màu nền nhận biết ô đạt ít nhất 3:1 với nền liền kề
+(`bg-page` ở trang, `surface-container` ở dialog). Áp dụng cho Email ở bước xin mã và
+Mã xác minh, Tên đăng nhập, Mật khẩu ở bước hoàn tất, cũng như các form dùng chung.
 Nhãn, nội dung nhập và placeholder đạt 4,5:1 trên nền ô. Icon dẫn và nút hiện mật khẩu đạt 3:1.
-Vành ngoài thay nét đáy khi focus (2 px) hoặc lỗi (1 px, tăng lên 2 px khi focus) và đạt 3:1
+Vành ngoài hiện khi focus (2 px) hoặc lỗi (1 px, tăng lên 2 px khi focus) và đạt 3:1
 với nền liền kề. Nút hiện/ẩn có focus riêng. Forced colors dùng viền và focus màu hệ thống.
 Filled và Tonal giữ trạng thái của Button.
 Điểm vào xóa thuộc [luồng quản lý tài khoản chuyên biệt](account-deletion-design.md).
@@ -72,7 +73,9 @@ Refresh nền giữ focus và chữ khi phiên không đổi. Nhãn HTML và mô
 và trạng thái nhấn, không submit; click khi đang nhập giữ focus/selection, bàn phím giữ focus ở
 nút. Enter gửi đúng form ngoài composition; paste và giá trị do autofill điền được đọc từ input.
 Không autosubmit mã. Disclosure ở ngay trong trang, không tạo modal hoặc chiếm Escape/Back.
-Rời bước xóa input; request đã đi vẫn cần đối soát với máy chủ.
+Gửi lại mã giữ bước hoàn tất và tên đăng nhập. Khi phản hồi có thể đã đổi proof, xóa mã cũ
+và yêu cầu xác nhận lần xin mã kế tiếp. Rời bước xóa mã và mật khẩu; request đã đi vẫn
+cần đối soát với máy chủ. Thời điểm hiển thị chỉ để tham khảo, Identity quyết định mã còn hợp lệ.
 
 **Invariants và Compare.** Dùng Chrome ở 320/390/834/1440 CSS px, sáng/tối theo hệ thống
 và cỡ chữ 100%/150% theo CSS Product, thêm lượt stress 200% bằng ghi đè cỡ chữ gốc.

@@ -8,7 +8,7 @@ use leptos::{html, prelude::*};
 use vink_ui::{CloseReason, IconButton, IconName};
 
 use crate::{
-    account::{AuthEntry, ReaderPresentation, Session, standing_id},
+    account::{AuthEntry, ReaderPresentation, Session, UnavailableSession, standing_id},
     discussion_state::DiscussionController,
     navigation::use_navigation_guard,
     session::Standing,
@@ -276,11 +276,18 @@ pub(crate) fn ReaderAuthDialog(host: ReaderAuth) -> impl IntoView {
                     Standing::Anonymous | Standing::NeedsPrincipal => None,
                     standing => Some(view! {
                         <h2 id="reader-auth-title" class="vk-auth-title">{title()}</h2>
-                        <p role="status">{if standing == Standing::Suspended {
-                            "Tài khoản đang bị tạm khóa trên Vink."
-                        } else {
-                            "Đang đối chiếu phiên đăng nhập."
-                        }}</p>
+                        {match standing {
+                            Standing::Unavailable => view! { <UnavailableSession id="reader-session-retry" /> }.into_any(),
+                            Standing::Suspended => view! { <p role="status">"Tài khoản đang bị tạm khóa trên Vink."</p> }.into_any(),
+                            Standing::Active(_) => view! {
+                                {move || if !session.checking() && session.profile_scope.with(Option::is_none) {
+                                    view! { <UnavailableSession id="reader-session-retry" /> }.into_any()
+                                } else {
+                                    view! { <crate::ui::PendingRead label="Đang đối chiếu phiên đăng nhập…" /> }.into_any()
+                                }}
+                            }.into_any(),
+                            _ => view! { <crate::ui::PendingRead label="Đang đối chiếu phiên đăng nhập…" /> }.into_any(),
+                        }}
                     }),
                 }}
             </Show>

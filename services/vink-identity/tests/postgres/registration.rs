@@ -271,10 +271,30 @@ async fn registration_proof_is_bound_to_mailbox_purpose_and_one_commit(pool: PgP
     assert_eq!(status, StatusCode::OK);
     assert_eq!(binding["verified_email"], EMAIL);
     let (other, other_code) = proof(&pool, &rig.store, &EmailAddress::parse(EMAIL).unwrap()).await;
+    let mut fresh_username = req(EMAIL, &other, &other_code);
+    fresh_username["username"] = json!("another_writer");
+    let (status, refusal) = rig.rpc(PREFIX, fresh_username).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(refusal["error"]["code"], "challenge_closed");
+    let owner: (Uuid, String) = sqlx::query_as(
+        "SELECT e.account_id, p.username FROM account_emails e
+         JOIN account_passwords p ON p.account_id = e.account_id
+         WHERE e.address = $1",
+    )
+    .bind(EMAIL)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
     assert_eq!(
-        rig.rpc(PREFIX, req(EMAIL, &other, &other_code)).await.0,
-        StatusCode::CONFLICT
+        owner.0.to_string(),
+        verified["subject"]["id"].as_str().unwrap()
     );
+    assert_eq!(owner.1, "writer");
+    let account_count: i64 = sqlx::query_scalar("SELECT count(*) FROM accounts")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(account_count, 1);
     let spent: bool =
         sqlx::query_scalar("SELECT consumed_at IS NOT NULL FROM email_challenges WHERE id=$1")
             .bind(other.id)

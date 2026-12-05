@@ -395,8 +395,8 @@ async function authR3Login(page, check, openPage) {
   })()`), '#559 login renders one R3 form without the guest status card, premature pen-name step, duplicate actions or autofocus');
   await matrix(page, 'login', LOGIN, check);
   await page.eval(`${q(LOGIN + '-username')}.focus()`);
-  check(await page.eval(`${q('#account-management-help')}?.getAttribute('href') === '/toi?quan-ly=xoa'`), 'Guest can find account support outside the login form');
-  for (const id of [LOGIN + '-password', LOGIN + '-password-reveal', LOGIN + '-submit', '#use-email-code', '#use-registration', '#account-management-help']) {
+  check(await page.eval(`!${q('#account-management-help')}`), '#848 guest Auth has no account management support row');
+  for (const id of [LOGIN + '-password', LOGIN + '-password-reveal', LOGIN + '-submit', '#use-email-code', '#use-registration']) {
     await page.key('Tab');
     check(await page.eval(`document.activeElement === ${q(id)} && document.activeElement.matches(':focus-visible')`), `#327 keyboard order and focus-visible: ${id}`);
   }
@@ -970,14 +970,27 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
       alert.textContent.trim() === error.textContent.trim() && alert.classList.contains('vk-ui-visually-hidden');
   })()`), '#559 registration email error is shown at the field once and announced by a live alert');
   const registrationEmail = 'nhap-da-luu@vi-du.vn';
-  await registrationProof(page, args.outbox, registrationEmail, ctx.seen);
+  const registrationCode = await registrationProof(page, args.outbox, registrationEmail, ctx.seen);
   check(await page.eval(`!${q(LOGIN)} && ${q(REGISTER + '-password')}.autocomplete === 'new-password'`), 'proof completion accepts new credentials');
   await page.viewport(834, 1112);
+  // Before any screenshot, remove the actual scratch proof from the visible control.
+  await fill(page, '#registration-code', '');
+  await page.eval(`${q(REGISTER + ' [role=status] strong')}.style.visibility = 'hidden'`);
+  try {
+    for (const theme of ['light', 'dark']) {
+      await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
+      await page.waitFor(APPEARANCE_SETTLED, 'Registration screenshot appearance ready');
+      await checkAuthR31(page, check, `#848 registration completion ${theme}`, 'registration-complete');
+      await page.capture(`auth-r5-register-credentials-834-${theme}-100`, {
+        scenario: 'register-credentials', textScale: 100,
+        requiredTargets: ['#registration-code', REGISTER + '-username', REGISTER + '-password'],
+      });
+    }
+  } finally {
+    await page.eval(`${q(REGISTER + ' [role=status] strong')}.style.visibility = ''`);
+  }
+  await fill(page, '#registration-code', registrationCode);
   await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
-  await page.waitFor(APPEARANCE_SETTLED, 'Registration screenshot appearance ready');
-  await page.capture('auth-r5-register-credentials-834-light-100', {
-    scenario: 'register-credentials', textScale: 100, requiredTargets: [REGISTER, REGISTER + '-username'],
-  });
   await page.viewport(1280);
   // DOM autofill simulation: set the actual values, without input events.
   await page.eval(`(() => {
@@ -1025,9 +1038,14 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   await page.eval('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
   const registerAction = await snapshotAuthAction(page, REGISTER + '-submit');
-  await page.key('Enter');
-  check(await page.eval('window.authComposition.submits === 1'), 'Enter after composition submits the registration form once');
-  check(await heldRegistration.held() === 200, 'registration commits through the App with DOM autofill and Unicode NFD');
+  await page.eval('window.realRegistrationClock = Date.now; Date.now = () => window.realRegistrationClock() + 24 * 60 * 60 * 1000');
+  try {
+    await page.key('Enter');
+    check(await page.eval('window.authComposition.submits === 1'), 'Enter after composition submits the registration form once');
+    check(await heldRegistration.held() === 200, 'registration commits through the App with DOM autofill, Unicode NFD and a skewed browser clock');
+  } finally {
+    await page.eval('Date.now = window.realRegistrationClock; delete window.realRegistrationClock');
+  }
   await page.waitFor(`${q(REGISTER + '-submit')}.getAttribute('aria-busy') === 'true'`, 'registration pending');
   await checkAuthPending(page, check, REGISTER + '-submit', registerAction, 'person-add', 'Tạo tài khoản',
     REGISTER.slice(1) + '-username');
@@ -1323,6 +1341,20 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   loginLoss.close();
   if (actual.state === 'active') await signOut(page, base);
   await page.click('#use-registration');
+  await registrationProof(page, args.outbox, registrationEmail, ctx.seen);
+  await credentials(page, REGISTER, 'other.writer', SECRET_B);
+  const occupied = await holdAnswer(page, 'POST', `${API}/register`);
+  await page.click(REGISTER + '-submit');
+  check(await occupied.held() === 409, '#848 valid proof for an occupied email receives a neutral refusal with a new username');
+  await occupied.finish();
+  await page.waitFor(`${q('#registration-use-email-code')} && ${contains('Không thể dùng mã này')}`,
+    '#848 occupied mailbox has sign-in recovery');
+  check(await page.eval(`${q(REGISTER + '-username')}.value === 'other.writer' &&
+    ${q('#registration-code')}.value === ''`) &&
+    (await read(page, '/api/v1/auth/session')).data.state === 'anonymous',
+    '#848 a refused proof is cleared, keeps the attempted username and grants no session');
+  await page.click('#use-password');
+  await page.click('#use-registration');
   await registrationProof(page, args.outbox, 'collision@example.test', ctx.seen);
   await credentials(page, REGISTER, userA.toUpperCase(), SECRET_A);
   await page.click(REGISTER + '-submit');
@@ -1385,7 +1417,8 @@ export async function accountDeletion(page, { args, check, openPage }) {
   const html = await direct.text();
   check(direct.ok && html.includes('id="page-account-deletion"') && !html.includes('id="password-login"'),
     'signed-out SSR deep link renders the dedicated page');
-  await goToDeletion('#account-management-help');
+  await page.goto(base + deletePath);
+  await page.waitFor(`${q('#page-account-deletion')} && ${q('#open-account-deletion')}`, '#848 signed-out deletion stays available outside Auth');
   await page.click('#open-account-deletion');
   await page.waitFor("document.activeElement?.id === 'account-deletion-title'", 'deletion warning owns focus');
   await page.eval(`${q('#delete-account-form')}.querySelectorAll('button').forEach(button => { if (button.textContent.trim() === 'Hủy') button.focus(); })`);
@@ -1641,6 +1674,38 @@ export async function standalone(page, {args, check, openPage}) {
   await page.eval('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))');
   check(await page.eval("Boolean(document.querySelector('#registration-address')) && !document.querySelector('#registration-code')"),
     'the delayed answer cannot reopen the abandoned mailbox');
+  await page.goto(base + '/toi');
+  await page.waitFor(q('#use-registration'), 'guest after late registration resend');
+  await page.click('#use-registration');
+  const resendAddress = randomUUID() + '@example.test';
+  await registrationProof(page, args.outbox, resendAddress);
+  await credentials(page, REGISTER, 'safe.resend', SECRET_A);
+  await page.eval(`window.fieldBeforeResend = ${q(REGISTER + '-username')};
+    window.resendClock = Date.now; window.resendOffset = 61_000;
+    Date.now = () => window.resendClock() + window.resendOffset`);
+  try {
+    for (const drop of [false, true]) {
+      await page.waitFor(`${q('#registration-resend')}?.dataset.state === 'enabled'`, 'local resend hint elapsed');
+      const response = await holdAnswer(page, 'POST', API + '/register/challenges');
+      await page.click('#registration-resend');
+      check(await response.held() === 202, '#848 Identity queued a real registration resend');
+      await response.finish(drop);
+      await page.waitFor(`${q('#registration-code')}.value === '' &&
+        ${q('#registration-resend')}?.getAttribute('aria-busy') !== 'true'`, '#848 old code cleared after resend settles');
+      check(await page.eval(`window.fieldBeforeResend === ${q(REGISTER + '-username')} &&
+        ${q(REGISTER + '-username')}.value === 'safe.resend'`), '#848 resend retains the mounted username');
+      if (drop) {
+        await page.waitFor(contains('Chưa xác nhận được yêu cầu gửi mã'), '#848 lost resend ACK asks for a new proof');
+        check(await page.eval(`${q(REGISTER + '-submit')}.getAttribute('aria-disabled') === 'true'`),
+          '#848 lost resend ACK blocks completion with an ambiguous proof');
+      } else {
+        await fill(page, '#registration-code', '000000');
+        await page.eval('window.resendOffset += 61_000');
+      }
+    }
+  } finally {
+    await page.eval('Date.now = window.resendClock; delete window.resendClock; delete window.resendOffset; delete window.fieldBeforeResend');
+  }
   await page.goto(base + '/toi');
   await page.waitFor(q('#use-registration'), 'reload leaves the unverified browser a guest');
   await page.click('#use-registration');

@@ -173,11 +173,11 @@ impl AuthGate {
             };
             match (error, slot) {
                 (None, Some(slot)) => self.resend_until[slot] = now + RESEND_COOLDOWN_MS,
-                (Some(AuthError::ChallengeClosed), _)
-                    if ticket.operation() == Operation::EmailCode =>
-                {
-                    self.resend_until[0] = 0;
-                }
+                (Some(AuthError::ChallengeClosed), _) => match ticket.operation() {
+                    Operation::EmailCode => self.resend_until[0] = 0,
+                    Operation::PasswordRegister => self.resend_until[1] = 0,
+                    _ => {}
+                },
                 _ => {}
             }
         }
@@ -252,6 +252,27 @@ mod tests {
         let complete = gate.begin(Operation::EmailCode, 0, 1).unwrap();
         gate.finish(complete, Some(&AuthError::ChallengeClosed), 2);
         assert!(gate.begin(Operation::EmailChallenge, 0, 2).is_some());
+    }
+
+    #[test]
+    fn closed_registration_proof_lifts_the_hint_without_lifting_server_throttle() {
+        let mut gate = AuthGate::default();
+        let issued = gate.begin(Operation::RegistrationChallenge, 0, 0).unwrap();
+        assert!(gate.finish(issued, None, 0));
+        let complete = gate.begin(Operation::PasswordRegister, 0, 1).unwrap();
+        assert!(gate.finish(complete, Some(&AuthError::ChallengeClosed), 2));
+
+        let resend = gate.begin(Operation::RegistrationChallenge, 0, 2).unwrap();
+        assert!(gate.finish(
+            resend,
+            Some(&AuthError::RateLimited {
+                retry_after_seconds: Some(90)
+            }),
+            2,
+        ));
+        let complete = gate.begin(Operation::PasswordRegister, 0, 3).unwrap();
+        assert!(gate.finish(complete, Some(&AuthError::ChallengeClosed), 4));
+        assert_eq!(gate.wait(Operation::RegistrationChallenge, 4), Some(90));
     }
 
     #[test]

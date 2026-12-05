@@ -95,6 +95,8 @@ pub struct SessionEmail {
 pub enum PasswordRegistrationError {
     InvalidCode,
     ChallengeClosed,
+    /// A valid registration proof was spent without changing the mailbox owner.
+    EmailAlreadyOwned,
     UsernameTaken,
 }
 

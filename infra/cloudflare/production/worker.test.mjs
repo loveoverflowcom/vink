@@ -198,6 +198,49 @@ test('canonical host and dynamic request preserve contracts and isolate private 
   assert.equal(calls.length,14);
 });
 
+test('registration proof round trips through the canonical HTTPS route and its alias', async () => {
+  const registration = '/api/v1/auth/password/register';
+  const challenge = '__Host-vink_register=fixture; Secure; HttpOnly; SameSite=Strict; Path=/';
+  const expired = '__Host-vink_register=; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age=0';
+  const session = '__Host-vink_session=fixture; Secure; HttpOnly; SameSite=Lax; Path=/';
+  const origin = 'https://vink.forum';
+  const served = handler({}, (req, options) => {
+    const url = new URL(req.url);
+    assert.equal(url.origin, 'https://origin-prod.vink.forum');
+    assert.equal(req.headers.get('origin'), origin);
+    assert.equal(options.cache, 'no-store');
+    if (url.pathname === registration + '/challenges') {
+      assert.equal(req.headers.get('cookie'), null);
+      return new Response('{}', { status: 202, headers: { 'set-cookie': challenge } });
+    }
+    assert.ok([registration, '/api/v1/auth/register'].includes(url.pathname));
+    if (req.headers.get('cookie') !== '__Host-vink_register=fixture') {
+      return new Response('{"error":{"code":"challenge_closed"}}', { status: 409 });
+    }
+    const headers = new Headers();
+    headers.append('set-cookie', session);
+    headers.append('set-cookie', expired);
+    return new Response('{}', { status: 200, headers });
+  });
+  const post = (path, cookie) => send(served, path, {
+    method: 'POST', body: '{}', headers: cookie ? { origin, cookie } : { origin },
+  });
+  const proof = await post(registration + '/challenges');
+  assert.equal(proof.status, 202);
+  assert.deepEqual(proof.headers.getSetCookie(), [challenge]);
+  assert.equal(proof.headers.get('cache-control'), 'no-store');
+  for (const path of [registration, '/api/v1/auth/register']) {
+    const refusal = await post(path);
+    assert.equal(refusal.status, 409);
+    assert.equal(refusal.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(refusal.headers.getSetCookie(), []);
+    const accepted = await post(path, challenge.split(';')[0]);
+    assert.equal(accepted.status, 200);
+    assert.equal(accepted.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(accepted.headers.getSetCookie(), [session, expired]);
+  }
+});
+
 test('retirement returns 410 for old URLs and sensitive methods without redirect', async () => {
   const {default: retired} = await import('./test-retired.mjs');
   for (const method of ['GET', 'HEAD', 'POST', 'PUT', 'DELETE']) {

@@ -56,7 +56,7 @@ surface = "product"
 method = "POST"
 path = "/api/v1/auth/register"
 admission = "Chưa đăng nhập, cookie xác minh đăng ký và mã email"
-fixtures = ["auth.register.request.json", "auth.session.needs_principal.json", "error.already_signed_in.json", "error.username_taken.json"]
+fixtures = ["auth.register.request.json", "auth.session.needs_principal.json", "error.already_signed_in.json", "error.username_taken.json", "error.code_rejected.json", "error.challenge_closed.json"]
 test_selector = "sign_in_keeps_secrets_in_host_cookies_and_never_grants_by_itself"
 disposition = "DEPRECATE"
 
@@ -68,7 +68,7 @@ surface = "product"
 method = "POST"
 path = "/api/v1/auth/password/register"
 admission = "Chưa đăng nhập, cookie xác minh đăng ký và mã email"
-fixtures = ["auth.register.request.json", "auth.session.needs_principal.json", "error.already_signed_in.json", "error.username_taken.json"]
+fixtures = ["auth.register.request.json", "auth.session.needs_principal.json", "error.already_signed_in.json", "error.username_taken.json", "error.code_rejected.json", "error.challenge_closed.json"]
 test_selector = "sign_in_keeps_secrets_in_host_cookies_and_never_grants_by_itself"
 disposition = "KEEP"
 

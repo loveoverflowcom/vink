@@ -178,14 +178,37 @@ dùng cỡ chữ mặc định 100%, fixture cho CSS 150% của Product và stre
 Nguồn của nhóm hành động là `GuestAuth` và [Button](../../../packages/ui-system/leptos/src/action.rs).
 CSS Auth giới hạn hình học trong `.vk-auth-entry`; Filled, Tonal, Text và focus dùng recipe chung.
 R5 [#605](https://github.com/loveoverflowcom/vink/issues/605) chọn biến thể `AuthTonal` của
-TextField cho Tôi, Reader, email và luồng xóa chuyên biệt. Nền ô dùng màu tonal chung
-của UI System. Nét đáy 2 px xác định ô ở trạng thái nghỉ trên cả nền trang lẫn dialog.
-Chỉnh hồ sơ và các caller ngoài Auth dùng `FloatingTonal` hoặc variant của từng luồng.
-Reader giữ native `dialog` với CSS sheet.
-Điểm vào xóa Active thuộc Quản lý tài khoản (`/toi?quan-ly=tai-khoan`, #718). Hồ sơ đã đăng xuất và bị đình chỉ dùng liên kết hỗ trợ.
+TextField cho Tôi, Reader, email và luồng xóa chuyên biệt. [#848](https://github.com/loveoverflowcom/vink/issues/848)
+dùng tương phản của nền ô ở trạng thái nghỉ, gồm cả hai bước đăng ký. Vành focus/lỗi và
+màu hệ thống khi forced colors vẫn hiện. Chỉnh hồ sơ và các caller ngoài Auth dùng
+`FloatingTonal` hoặc variant của từng luồng. Reader giữ native `dialog` với CSS sheet.
+Điểm vào xóa Active thuộc Quản lý tài khoản (`/toi?quan-ly=tai-khoan`, #718). Hồ sơ bị đình chỉ
+giữ liên kết hỗ trợ. Người đã đăng xuất dùng đường dẫn chuyên biệt hoặc Quản lý tài khoản.
 Chế độ `/toi?quan-ly=xoa` trong `Me` sở hữu mount của `AccountDeletion` qua các thay đổi
 standing để đọc lại biên nhận trên cùng trang. Session/AuthGate vẫn sở hữu kiểm tra epoch và
 ủy quyền. [LayoutSpec xóa tài khoản](account-deletion-design.md).
+
+### Lỗi và khôi phục Auth Product Web
+
+`202` xác nhận đã tiếp nhận yêu cầu gửi mã, cặp địa chỉ và mục đích đi cùng challenge riêng.
+Outbox giao thư độc lập. Giờ hiển thị là gợi ý cho người đọc. Identity dùng đồng hồ PostgreSQL
+và kiểm proof tại giao dịch. Việc đọc lại phiên dưới đây là GET có giới hạn thời gian.
+
+| Bước và tình huống | Identity / App HTTP → Web | Phản hồi và dữ liệu |
+| --- | --- | --- |
+| Xin mã đăng ký, đăng nhập, đặt lại mật khẩu | Outcome đã nhận → `202` + cookie proof; email sai → `422 validation_failed/email` → `InvalidEmail` | Nêu yêu cầu đã được ghi nhận. Báo lỗi tại email, sửa địa chỉ và gửi theo thao tác rõ ràng. |
+| Mã đăng ký sai định dạng, hoặc đúng định dạng nhưng sai mã | Mã sai định dạng do App từ chối `422 validation_failed/code` → `InvalidCode`; Identity trừ lượt cho mã sai còn lượt → `422 code_rejected` → `CodeRejected` | Lỗi ở ô mã; cho sửa. Giữ chữ số 0 đầu, bỏ khoảng trắng khi gửi. |
+| Mã không thể dùng cho đăng ký | Thiếu hoặc trùng cookie ở App, hoặc Identity từ chối proof sai địa chỉ/mục đích, hết hạn, đã dùng hay hết lượt → `409 challenge_closed` → `ChallengeClosed` | Xóa mã cũ, cho xin mã hoặc đổi email; không suy ra nguyên nhân từ mã lỗi. |
+| Mailbox đã thuộc tài khoản, kể cả khi tên cũng trùng | Chỉ proof hợp lệ mới đến bước kiểm email. Identity giữ chủ cũ và tiêu thụ proof, RPC/App dùng cùng `409 challenge_closed` → `ChallengeClosed` | Dùng chung phản hồi trung tính và lựa chọn đăng nhập với mật khẩu/mã email. Không cấp phiên hoặc nối lại tài khoản. |
+| Tên đăng nhập trùng với email mới | `username_taken` từ Identity, giao dịch rollback → `409 username_taken` → `UsernameTaken` | Lỗi ở ô tên, sửa riêng tên và dùng lại proof nếu còn hạn. |
+| Tên/mật khẩu không đúng quy tắc đăng ký | `invalid_username` / `invalid_password` → `422 validation_failed` có field → `InvalidUsername` / `InvalidPassword` | Lỗi ở đúng trường. Lỗi phản hồi cũ không gắn vào giá trị đã sửa. |
+| Đăng nhập mật khẩu sai hoặc tên không tồn tại | Cùng refusal từ Identity → `401 invalid_credentials` → `InvalidCredentials` | Một lỗi chung ở form; người dùng sửa và tự gửi lại. |
+| Mã đăng nhập sai hoặc proof đóng | `invalid_code` / `challenge_closed` → `422 code_rejected` / `409 challenge_closed` | Báo ở ô mã khi còn lượt. Proof đóng quay lại bước xin mã. Mã đúng tiếp tục cơ chế tìm hoặc tạo tài khoản hiện hành. |
+| Đã có phiên hợp lệ, hoặc phiên cần xác minh lại | App trả `409 already_signed_in` ở đăng ký, hoặc `401 unauthenticated` khi thao tác cần phiên → `AlreadySignedIn` / `Unauthenticated` | Kiểm tra cookie thật. Khách có cookie cũ vẫn được xác minh lại theo guard hiện hành. |
+| Tài khoản bị khóa, principal đình chỉ hoặc quy tắc thao tác từ chối | `403 account_disabled`, `principal_suspended` hoặc `forbidden` giữ nghĩa riêng | Giải thích ở form. Đường kiểm tra/xóa trong trạng thái đình chỉ giữ thẩm quyền riêng. |
+| Quá giới hạn hoặc phương thức đóng | `429 rate_limited` → `RateLimited`; `501 authority_not_configured` → `NotOpen` | Đếm theo `Retry-After` hợp lệ khi có, còn lại nhắc thử sau. Hết chờ không tự gửi. Nêu đúng phương thức chưa mở. |
+| Không xác nhận được kết quả ghi | `503`, deadline/offline/abort hoặc phản hồi thành công sai schema → `Unavailable`, `Network`, `Unexpected` | Với đăng nhập/hoàn tất đăng ký, đọc lại phiên rồi cho người dùng chọn kiểm tra hoặc đăng nhập. Phiên khách không chứng minh đăng ký thất bại. Không tự gửi lại. Khi resend chưa rõ, bỏ mã cũ và giữ tên đăng nhập trong cùng bước. |
+| Đọc phiên | `Unknown`, `Anonymous`, `NeedsPrincipal`, `Active`, `Suspended`, `Unavailable` qua `SessionOwner` | Tài khoản và Reader giữ form khi đối soát nền xác nhận cùng phiên. Pending hiện trong khi đọc; lỗi có retry. Reader không phát lại thao tác Gửi hoặc Lưu. |
 
 Baseline R5 là #626 cho đăng ký bắt buộc email xác minh và #604 cho Notifications/Appearance.
 Các sửa bố cục #559, #585, #588–590 giữ thứ tự hành động, câu chữ, quyền và các hướng danh sách.
