@@ -1,4 +1,4 @@
-//! The remaining placeholder groups (UX notes for PR 3–4), the re-authentication dialog
+//! The remaining placeholder group (UX notes for PR 4), the re-authentication dialog
 //! (`#reauth-dialog`) and the Preview-only fixture bar (`#adm-fixture`).
 
 use leptos::prelude::*;
@@ -158,37 +158,6 @@ pub fn FixtureControls() -> impl IntoView {
                     }}
                 </p>
             </Show>
-        </section>
-    }
-}
-
-#[component]
-pub fn FeedbackGroupPage() -> impl IntoView {
-    view! {
-        <section id="feedback-page" class="vkp-adm-page" aria-labelledby="feedback-heading">
-            <header class="vkp-adm-page__header">
-                <div id="feedback-heading" class="vkp-adm-focus-anchor" tabindex="-1">
-                    <Heading level=HeadingLevel::H1>"Phản hồi"</Heading>
-                </div>
-                <Text role=TypeRole::Body tone=TextTone::Muted>
-                    "Hộp tiếp nhận Staff cho phản hồi tài khoản, quyền riêng tư, kỹ thuật và báo cáo nội dung được chuyển lên Admin."
-                </Text>
-            </header>
-            <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Lg>
-                <Stack gap=Space::S3>
-                    <Heading level=HeadingLevel::H2 role=TypeRole::Title>
-                        "Bản nháp tiếp theo — PR 3/4 (#835)"
-                    </Heading>
-                    <Text role=TypeRole::Body>
-                        "Nhóm này giữ vị trí thứ ba trong điều hướng và sẽ dùng lại mẫu danh sách–chi tiết và hàng đợi fixture của PR 1."
-                    </Text>
-                    <ul class="vkp-adm-notes">
-                        <li>"Lọc theo loại đầu vào Staff (phản hồi tài khoản/quyền riêng tư/kỹ thuật vs báo cáo nội dung chuyển lên Admin) và trạng thái."</li>
-                        <li>"Mở chi tiết, đọc lý do chuyển lên, ghi cách xử lý bằng dữ liệu mẫu rồi quay lại thấy danh sách cập nhật khớp trạng thái."</li>
-                        <li>"Ca xung đột khi người khác đã xử lý phản hồi trong lúc đang mở."</li>
-                    </ul>
-                </Stack>
-            </Surface>
         </section>
     }
 }

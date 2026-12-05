@@ -84,12 +84,13 @@ pub enum Route {
     ModerationAppeal(Id),
     ModerationComment(Id),
     Feedback,
+    FeedbackDetail(Id),
     System,
 }
 
 impl Route {
     /// The group a route belongs to: a profile is still "Thành viên"; moderation details stay
-    /// under "Kiểm duyệt & AI".
+    /// under "Kiểm duyệt & AI"; a report's detail stays under "Phản hồi".
     pub fn group(&self) -> Group {
         match self {
             Self::Members | Self::Profile(_) | Self::LastSeat(_) => Group::Members,
@@ -97,7 +98,7 @@ impl Route {
             | Self::ModerationWork(_)
             | Self::ModerationAppeal(_)
             | Self::ModerationComment(_) => Group::Moderation,
-            Self::Feedback => Group::Feedback,
+            Self::Feedback | Self::FeedbackDetail(_) => Group::Feedback,
             Self::System => Group::System,
         }
     }
@@ -173,6 +174,7 @@ mod tests {
         }
         assert_eq!(Route::Profile("x".into()).group(), Group::Members);
         assert_eq!(Route::LastSeat("x".into()).group(), Group::Members);
+        assert_eq!(Route::FeedbackDetail("x".into()).group(), Group::Feedback);
     }
 
     #[test]

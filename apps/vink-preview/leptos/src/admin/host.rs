@@ -8,6 +8,8 @@ use leptos::prelude::*;
 use vink_ui::Tone;
 
 use super::backend::{Backend, Failure, Id, Member, Op, Plan, Reply};
+use super::fb_fixture;
+use super::fb_model::{FbDetailState, FbInFlight, FbQueueState};
 use super::fixture::{RECENT_WINDOW, VIEWER_ID};
 use super::flow::{Action, FlowOwner, InFlight};
 use super::history::{Group, History, Route};
@@ -73,6 +75,7 @@ pub enum StartView {
     ModAppeal(&'static str),
     ModComment(&'static str),
     Feedback,
+    FeedbackDetail(&'static str),
     System,
 }
 
@@ -196,6 +199,51 @@ impl ScenarioInit {
                 initial_query: "",
                 start: StartView::Feedback,
             },
+            "feedback-detail" => Self {
+                sole_seat: false,
+                recent: true,
+                hold: false,
+                mod_paused: false,
+                initial_plan: Plan::Normal,
+                initial_query: "",
+                start: StartView::FeedbackDetail(fb_fixture::ESCALATED_WORK_ID),
+            },
+            "feedback-empty" => Self {
+                sole_seat: false,
+                recent: true,
+                hold: false,
+                mod_paused: false,
+                initial_plan: Plan::Normal,
+                initial_query: "",
+                start: StartView::Feedback,
+            },
+            "feedback-error" => Self {
+                sole_seat: false,
+                recent: true,
+                hold: false,
+                mod_paused: false,
+                initial_plan: Plan::Disconnect,
+                initial_query: "",
+                start: StartView::Feedback,
+            },
+            "feedback-session-expired" => Self {
+                sole_seat: false,
+                recent: true,
+                hold: false,
+                mod_paused: false,
+                initial_plan: Plan::SessionExpired,
+                initial_query: "",
+                start: StartView::Feedback,
+            },
+            "feedback-permission-lost" => Self {
+                sole_seat: false,
+                recent: true,
+                hold: false,
+                mod_paused: false,
+                initial_plan: Plan::PermissionLost,
+                initial_query: "",
+                start: StartView::Feedback,
+            },
             "system" => Self {
                 sole_seat: false,
                 recent: true,
@@ -227,7 +275,18 @@ fn initial_route_for(init: &ScenarioInit) -> Route {
         StartView::ModAppeal(id) => Route::ModerationAppeal(id.into()),
         StartView::ModComment(id) => Route::ModerationComment(id.into()),
         StartView::Feedback => Route::Feedback,
+        StartView::FeedbackDetail(id) => Route::FeedbackDetail(id.into()),
         StartView::System => Route::System,
+    }
+}
+
+/// The fixture App for a scenario: `feedback-empty` starts with an empty Feedback inbox.
+fn build_backend(scenario: &str, init: &ScenarioInit) -> Backend {
+    let backend = Backend::new_with_moderation(init.sole_seat, init.recent, init.mod_paused);
+    if scenario == "feedback-empty" {
+        backend.with_empty_feedback()
+    } else {
+        backend
     }
 }
 
@@ -259,6 +318,10 @@ pub struct AdminHost {
     pub mod_action_notice: RwSignal<Option<CardNotice>>,
     pub mod_stale: RwSignal<bool>,
     pub mod_in_flight: RwSignal<ModInFlight>,
+    pub fb_queue: RwSignal<FbQueueState>,
+    pub fb_detail: RwSignal<FbDetailState>,
+    pub fb_notice: RwSignal<Option<CardNotice>>,
+    pub fb_in_flight: RwSignal<FbInFlight>,
     pub plan: RwSignal<Plan>,
     pub hold: RwSignal<bool>,
     pub held: RwSignal<Vec<HeldReply>>,
@@ -273,7 +336,7 @@ pub struct AdminHost {
 impl AdminHost {
     pub fn provide(scenario: &'static str) -> Self {
         let init = ScenarioInit::for_scenario(scenario);
-        let backend = Backend::new_with_moderation(init.sole_seat, init.recent, init.mod_paused);
+        let backend = build_backend(scenario, &init);
         let seats = backend.seats().len();
         let initial_profile = match init.start {
             StartView::ViewerProfile => backend.member(VIEWER_ID).cloned(),
@@ -308,6 +371,10 @@ impl AdminHost {
             mod_action_notice: RwSignal::new(None),
             mod_stale: RwSignal::new(false),
             mod_in_flight: RwSignal::new(ModInFlight::default()),
+            fb_queue: RwSignal::new(FbQueueState::default()),
+            fb_detail: RwSignal::new(FbDetailState::default()),
+            fb_notice: RwSignal::new(None),
+            fb_in_flight: RwSignal::new(FbInFlight::default()),
             plan: RwSignal::new(init.initial_plan),
             hold: RwSignal::new(init.hold),
             held: RwSignal::new(Vec::new()),
@@ -330,7 +397,9 @@ impl AdminHost {
             StartView::ModWork(id) => self.reload_work(id),
             StartView::ModAppeal(id) => self.reload_appeal(id),
             StartView::ModComment(id) => self.reload_comment(id),
-            StartView::ViewerProfile | StartView::Feedback | StartView::System => {}
+            StartView::Feedback => self.load_feedback(),
+            StartView::FeedbackDetail(id) => self.reload_feedback(id),
+            StartView::ViewerProfile | StartView::System => {}
         }
     }
 
@@ -452,6 +521,10 @@ impl AdminHost {
         self.mod_action_notice.set(None);
         self.mod_stale.set(false);
         self.mod_in_flight.set(ModInFlight::default());
+        self.fb_queue.update(FbQueueState::clear);
+        self.fb_detail.update(FbDetailState::clear);
+        self.fb_notice.set(None);
+        self.fb_in_flight.set(FbInFlight::default());
         self.reauth_open.set(false);
         self.reauth_retry.set_value(None);
     }
@@ -477,7 +550,7 @@ impl AdminHost {
 
     // ---- Navigation & History ----
 
-    fn record_list_scroll(self) {
+    pub(super) fn record_list_scroll(self) {
         match self.history.with_untracked(|h| h.current().clone()) {
             Route::Members => {
                 let top = read_scroll_top("adm-main");
@@ -487,11 +560,15 @@ impl AdminHost {
                 let top = read_scroll_top("adm-main");
                 self.mod_queue.update(|q| q.scroll_top = top);
             }
+            Route::Feedback => {
+                let top = read_scroll_top("adm-main");
+                self.fb_queue.update(|q| q.scroll_top = top);
+            }
             _ => {}
         }
     }
 
-    fn leave_last_seat_if_needed(self, next: &Route) {
+    pub(super) fn leave_last_seat_if_needed(self, next: &Route) {
         let leaving = match (self.history.with_untracked(|h| h.current().clone()), next) {
             (Route::LastSeat(prev), Route::LastSeat(to)) => prev != *to,
             (Route::LastSeat(_), _) => true,
@@ -548,6 +625,10 @@ impl AdminHost {
             self.mod_action_notice.set(None);
             self.mod_stale.set(false);
             self.ensure_moderation_loaded();
+        }
+        if target == Route::Feedback {
+            self.fb_notice.set(None);
+            self.ensure_feedback_loaded();
         }
         scroll_to_top("adm-main");
         schedule_focus(FocusTarget::Element(match group {
@@ -679,7 +760,10 @@ impl AdminHost {
         let Some(previous) = self.history.try_with_untracked(|h| h.current().clone()) else {
             return;
         };
-        if matches!(previous, Route::Members | Route::Moderation) {
+        if matches!(
+            previous,
+            Route::Members | Route::Moderation | Route::Feedback
+        ) {
             self.record_list_scroll();
         }
         let mut landed = None;
@@ -767,7 +851,21 @@ impl AdminHost {
                 }
                 schedule_focus(FocusTarget::Element("comment-heading"));
             }
-            Route::Feedback => schedule_focus(FocusTarget::Element("feedback-heading")),
+            Route::Feedback => {
+                self.fb_notice.set(None);
+                self.ensure_feedback_loaded();
+                self.restore_feedback_context();
+            }
+            Route::FeedbackDetail(ref id) => {
+                self.fb_notice.set(None);
+                let matches_current = self
+                    .fb_detail
+                    .with_untracked(|d| d.current() == Some(id.as_str()) && d.view().is_some());
+                if !matches_current {
+                    self.reload_feedback(id);
+                }
+                schedule_focus(FocusTarget::Element("feedback-detail-heading"));
+            }
             Route::System => schedule_focus(FocusTarget::Element("system-heading")),
         }
     }
@@ -1343,14 +1441,16 @@ impl AdminHost {
             Route::ModerationWork(id) => self.reload_work(&id),
             Route::ModerationAppeal(id) => self.reload_appeal(&id),
             Route::ModerationComment(id) => self.reload_comment(&id),
-            Route::Feedback | Route::System => {}
+            Route::Feedback => self.load_feedback(),
+            Route::FeedbackDetail(id) => self.reload_feedback(&id),
+            Route::System => {}
         }
         log("admin fixture · đã đăng nhập lại phiên Staff mới");
     }
 
     pub fn reset_fixture(self) {
         let init = ScenarioInit::for_scenario(self.scenario);
-        let fresh = Backend::new_with_moderation(init.sole_seat, init.recent, init.mod_paused);
+        let fresh = build_backend(self.scenario, &init);
         let seats = fresh.seats().len();
         let initial_profile = match init.start {
             StartView::ViewerProfile => fresh.member(VIEWER_ID).cloned(),
@@ -1382,6 +1482,10 @@ impl AdminHost {
         self.mod_action_notice.set(None);
         self.mod_stale.set(false);
         self.mod_in_flight.set(ModInFlight::default());
+        self.fb_queue.set(FbQueueState::default());
+        self.fb_detail.set(FbDetailState::default());
+        self.fb_notice.set(None);
+        self.fb_in_flight.set(FbInFlight::default());
         self.plan.set(init.initial_plan);
         self.hold.set(init.hold);
         self.held.set(Vec::new());

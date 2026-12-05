@@ -10,6 +10,7 @@
 // to open; this script asserts structure and computed values, not visual quality.
 
 import { adminDraft } from './admin-draft.mjs';
+import { adminFeedback } from './admin-feedback.mjs';
 import { adminModeration } from './admin-moderation.mjs';
 import { expressionPilot } from './expressions-smoke.mjs';
 import { spawn } from 'node:child_process';
@@ -2257,6 +2258,7 @@ try {
   if (adminOnly) {
     await adminDraft(page, { check, capture: true });
     await adminModeration(page, { check, capture: true });
+    await adminFeedback(page, { check, capture: true });
   }
   else if (reputationOnly) await discoveryReputation(page);
   else if (literaryOnly) await literarySpecimens(page);
@@ -2266,6 +2268,7 @@ try {
   if (fullSuite) {
     await adminDraft(page, { check, capture: true });
     await adminModeration(page, { check, capture: true });
+    await adminFeedback(page, { check, capture: true });
     await discoveryReputation(page);
     await structure(page);
     await meSelection(page);

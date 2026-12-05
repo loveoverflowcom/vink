@@ -79,7 +79,7 @@ export async function adminDraft(page, { check, capture = true }) {
     // Check every admin scenario for duplicate IDs, dangling aria-describedby, nested/unnamed controls.
     const scenarios = [
       'default', 'loading', 'no-results', 'error', 'reauth', 'last-seat',
-      'session-expired', 'permission-lost', 'moderation', 'feedback', 'system',
+      'session-expired', 'permission-lost', 'moderation', 'feedback', 'feedback-detail', 'system',
     ];
     for (const sc of scenarios) {
       await openAdmin(sc);
