@@ -637,6 +637,8 @@ async function privacyNavigation(page, { base, check, mode }) {
       await page.click(explore);
       await page.waitFor("location.pathname === '/' && !document.getElementById('edit-profile-heading')",
         '#858 leave the legacy entry through the shell');
+      // The shell survives navigation. Leave focus in main before testing history restore.
+      await page.eval("document.getElementById('noi-dung').focus({preventScroll:true})");
       const delayed = await holdAnswer(page, 'GET', '/api/v1/me/profile');
       await page.eval('history.back()');
       await page.waitFor(`location.pathname + location.hash === '${LEGACY_PRIVACY}' &&
