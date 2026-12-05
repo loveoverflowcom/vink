@@ -175,14 +175,11 @@ pub fn SystemGroupPage() -> impl IntoView {
     });
 
     view! {
-        <section id="system-page" class="vkp-adm-page" aria-labelledby="system-heading">
+        <section id="system-page" class="vkp-adm-page vkp-adm-page--system" aria-labelledby="system-heading">
             <header class="vkp-adm-page__header">
                 <div id="system-heading" class="vkp-adm-focus-anchor" tabindex="-1">
                     <Heading level=HeadingLevel::H1>"Hệ thống"</Heading>
                 </div>
-                <Text role=TypeRole::Body tone=TextTone::Muted>
-                    "Trạng thái phiên Staff, xác thực lại 5 phút và đường vào Nhật ký tra cứu xuyên ca."
-                </Text>
             </header>
 
             <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Lg>
@@ -194,6 +191,8 @@ pub fn SystemGroupPage() -> impl IntoView {
                         <InlineNotice tone=tone message=msg />
                     })}
                     <dl class="vkp-adm-facts">
+                        <dt>"Trạng thái"</dt>
+                        <dd>"Đang hoạt động"</dd>
                         <dt>"Người quản trị"</dt>
                         <dd>{VIEWER_NAME}</dd>
                         <dt>"Phiên hiện tại"</dt>
@@ -231,16 +230,19 @@ pub fn SystemGroupPage() -> impl IntoView {
             <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Lg>
                 <Stack gap=Space::S3>
                     <Heading level=HeadingLevel::H2 role=TypeRole::Title>
-                        "Nhật ký quản trị — Bản nháp PR 4/4 (#836)"
+                        "Nhật ký"
                     </Heading>
                     <Text role=TypeRole::Body>
-                        "Nhật ký trong Hệ thống phục vụ tra cứu xuyên nhiều ca, đối tượng và người thực hiện (khác với lịch sử một ca trong Kiểm duyệt & AI)."
+                        "Tra cứu sự kiện quản trị qua nhiều ca và người thực hiện."
                     </Text>
-                    <ul class="vkp-adm-notes">
-                        <li>"Lọc theo người thực hiện, hành động, loại đối tượng và khoảng thời gian, có phân trang."</li>
-                        <li>"Mở chi tiết sự kiện xem đối tượng, thời điểm và lý do rồi quay về đúng truy vấn."</li>
-                        <li>"Thử bộ lọc rỗng, phiên hết hạn và bản ghi thiếu dữ liệu cũ; chỉ chứa metadata phù hợp, không lộ bí mật hay nội dung nháp riêng."</li>
-                    </ul>
+                    <Button
+                        id="system-audit-open"
+                        variant=ButtonVariant::Filled
+                        on_press=move |_| {
+                            host.audit_entry_scroll.set(super::host::read_scroll_top("adm-main"));
+                            host.open_audit();
+                        }
+                    >"Mở Nhật ký"</Button>
                 </Stack>
             </Surface>
         </section>

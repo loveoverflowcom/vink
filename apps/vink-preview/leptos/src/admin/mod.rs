@@ -4,6 +4,9 @@
 //! Lifecycle: temporary Preview-only draft. When real Admin UI replaces a screen, remove that
 //! screen's draft code, fixtures and tests; shared shell/list/history helpers stay until unused.
 
+mod audit;
+mod audit_fixture;
+mod audit_host;
 pub mod backend;
 pub mod fb_backend;
 mod fb_fixture;
@@ -36,6 +39,7 @@ use vink_ui::{
     RailPreference, RecoveryIntent, StatePanel, TopBar, WindowClass,
 };
 
+use audit::{AuditEventPage, AuditPage};
 use feedback::{FeedbackDetailPage, FeedbackGroupPage};
 use groups::{FixtureControls, ReauthDialog, SystemGroupPage};
 use history::{Group, Route};
@@ -55,7 +59,7 @@ pub const ENTRY: CatalogEntry = CatalogEntry {
     id: "admin",
     family: "screen",
     label: "Vink Admin — Bản nháp",
-    summary: "Bản nháp UX bốn nhóm (Thành viên · Kiểm duyệt & AI · Phản hồi · Hệ thống), shell thích ứng và luồng Thành viên bằng fixture cục bộ. Không gọi dịch vụ.",
+    summary: "Bản nháp UX bốn nhóm (Thành viên · Kiểm duyệt & AI · Phản hồi · Hệ thống), dùng fixture cục bộ với shell thích ứng.",
     scenarios: &[
         Scenario {
             id: "default",
@@ -135,7 +139,11 @@ pub const ENTRY: CatalogEntry = CatalogEntry {
         },
         Scenario {
             id: "system",
-            label: "Nhóm Hệ thống (PR 4)",
+            label: "Hệ thống · Phiên Staff và Nhật ký",
+        },
+        Scenario {
+            id: "audit",
+            label: "Nhật ký · Tra cứu xuyên ca",
         },
     ],
     leptos: "implemented-unverified",
@@ -324,7 +332,7 @@ fn AdminDraft(scenario: &'static str) -> impl IntoView {
                                 let problem = Problem::new(
                                     ProblemKind::SessionExpired,
                                     "Phiên quản trị đã hết hạn",
-                                    "Phiên Staff đã hết hạn hoặc bị thu hồi. Dữ liệu thành viên đã được gỡ khỏi màn hình; đăng nhập lại để tiếp tục.",
+                                    "Phiên Staff đã hết hạn hoặc bị thu hồi. Dữ liệu Staff đã được gỡ khỏi màn hình. Đăng nhập lại để tiếp tục.",
                                 )
                                 .with_action(RecoveryIntent::Reauthenticate, "Đăng nhập lại (mẫu)")
                                 .unwrap_or_else(|_| Problem::fallback(ProblemKind::SessionExpired));
@@ -347,7 +355,7 @@ fn AdminDraft(scenario: &'static str) -> impl IntoView {
                                 let problem = Problem::new(
                                     ProblemKind::Forbidden,
                                     "Tài khoản không còn quyền quản trị",
-                                    "Tài khoản này không còn giữ ghế Admin hoặc đã bị hạn chế. Dữ liệu thành viên đã được gỡ khỏi màn hình. Nếu hệ thống còn 0 ghế Admin, người vận hành cần chạy lệnh `vink-app admin add` để phục hồi.",
+                                    "Tài khoản này không còn giữ ghế Admin hoặc đã bị hạn chế. Dữ liệu Staff đã được gỡ khỏi màn hình. Nếu hệ thống còn 0 ghế Admin, người vận hành cần chạy lệnh `vink-app admin add` để phục hồi.",
                                 );
                                 view! {
                                     <div id="adm-gate-lost" class="vkp-adm-gate">
@@ -376,6 +384,8 @@ fn AdminDraft(scenario: &'static str) -> impl IntoView {
                                 Route::Feedback => view! { <FeedbackGroupPage /> }.into_any(),
                                 Route::FeedbackDetail(id) => view! { <FeedbackDetailPage report_id=id /> }.into_any(),
                                 Route::System => view! { <SystemGroupPage /> }.into_any(),
+                                Route::Audit => view! { <AuditPage /> }.into_any(),
+                                Route::AuditEvent(id) => view! { <AuditEventPage id=id /> }.into_any(),
                             },
                         }}
                     </div>

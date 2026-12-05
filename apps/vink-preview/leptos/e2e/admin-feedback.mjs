@@ -122,7 +122,7 @@ export async function adminFeedback(page, { check, capture = true }) {
     check(!(await page.eval(`document.getElementById('fb-list').textContent.includes('Thông tin bổ sung')`)), 'AC-01: list rows carry no reporter words');
     await page.click(`#fb-item-${ESCALATED_WORK}`);
     await page.waitFor(`document.getElementById('fb-escalation-reason')?.textContent.includes('Cần Staff xem thêm')`, 'AC-01: escalated work shows the escalation reason');
-    check(await page.eval(`document.activeElement?.id === 'feedback-detail-heading'`), 'AC-01: opening a report focuses its H1');
+    await page.waitFor(`document.activeElement?.id === 'feedback-detail-heading'`, 'AC-01: opening a report focuses its H1');
     await page.click('#fb-back');
     await page.waitFor(`document.getElementById('feedback-page') && document.querySelectorAll('#fb-list > li').length === 5`, 'AC-01: back to inbox');
     await page.settle();

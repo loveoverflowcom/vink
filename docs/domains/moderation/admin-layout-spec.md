@@ -1,6 +1,6 @@
-# LayoutSpec · Vink Admin — bốn nhóm, Thành viên, Kiểm duyệt & AI và Phản hồi (bản nháp Preview)
+# LayoutSpec · Vink Admin — bốn nhóm quản trị (bản nháp Preview)
 
-Trạng thái thiết kế `DESIGN_PROPOSED`, `NO_APPROVED_REFERENCE`. Phạm vi [#833](https://github.com/loveoverflowcom/vink/issues/833) (PR 1/4) , [#834](https://github.com/loveoverflowcom/vink/issues/834) (PR 2/4) và [#835](https://github.com/loveoverflowcom/vink/issues/835) (PR 3/4) của [#832](https://github.com/loveoverflowcom/vink/issues/832) dưới [#747](https://github.com/loveoverflowcom/vink/issues/747).
+Trạng thái thiết kế `DESIGN_PROPOSED`, `NO_APPROVED_REFERENCE`. Phạm vi [#833](https://github.com/loveoverflowcom/vink/issues/833) (PR 1/4), [#834](https://github.com/loveoverflowcom/vink/issues/834) (PR 2/4) [#835](https://github.com/loveoverflowcom/vink/issues/835) (PR 3/4) và [#836](https://github.com/loveoverflowcom/vink/issues/836) (PR 4/4) của [#832](https://github.com/loveoverflowcom/vink/issues/832) dưới [#747](https://github.com/loveoverflowcom/vink/issues/747).
 Đây là bản nháp UX để chủ sản phẩm dùng thử và thiết kế lại; không là mốc nghiệm thu thị giác và không đổi
 quyết định sản phẩm. Quyết định áp dụng: `ADM-01@r3` (`PRODUCT_CONFIRMED`), `VDR-MODERATION-COMMENT-RESTORE@r1` (`PRODUCT_CONFIRMED`: OP-03 A — Admin được khôi phục nhận xét ẩn do hậu kiểm, không khôi phục nhận xét tác giả tự gỡ), `USER-05@r1` (`PRODUCT_CONFIRMED`; `USER-05@r2` đang `PENDING`), `ADM-04@r1` (`r3` đang `PENDING`), `O-15@r2` (`r3` đang `PENDING`), `MOD-06..15` và Q06–Q14 của #747. Trường hoặc phản hồi suy từ mô tả mà chưa có nguồn
 trong hợp đồng được liệt kê ở [Giả định và khoảng trống](#giả-định-và-khoảng-trống).
@@ -18,7 +18,7 @@ Nguồn đã đối chiếu ở `develop@1efef0b`: [Admin shell](../../../apps/v
 | Chạy khi tắt App, Identity, PostgreSQL | Mặc định. Màn không gọi dịch vụ nào; dữ liệu là `[Mẫu]` trong [`admin/fixture.rs`](../../../apps/vink-preview/leptos/src/admin/fixture.rs); “máy chủ” là [`Backend`](../../../apps/vink-preview/leptos/src/admin/backend.rs) thuần Rust |
 | Chọn phản hồi kế tiếp | Vùng `#adm-fixture` phía trên khung: *Phản hồi kế tiếp* (bình thường, mất kết nối khi đọc/ghi, hết phiên, mất quyền, dữ liệu vừa đổi), *Giữ phản hồi* cùng *Phát phản hồi cũ nhất / mới nhất*, *Mô phỏng quá 5 phút*, *Thêm ghế Admin khác*, *Đặt lại fixture* |
 | Màn rộng/hẹp, sáng/tối, chữ 200% | Các điều khiển Preview sẵn có (Khung mẫu 320/390/834/1440, Giao diện, Cỡ chữ). Shell đo bề rộng khung (`ResizeObserver`) chứ không đo cửa sổ |
-| Quay lại | Nút Quay lại của trình duyệt (`popstate`) và nút “Danh sách thành viên” cùng đi về mục trước trong lịch sử của màn |
+| Quay lại | Nút Quay lại của trình duyệt (`popstate`) và nút quay về danh sách cùng dùng lịch sử của màn |
 
 | Kịch bản (`#admin/…`) | Điểm xuất phát |
 | --- | --- |
@@ -38,7 +38,8 @@ Nguồn đã đối chiếu ở `develop@1efef0b`: [Admin shell](../../../apps/v
 | `feedback-detail` | Chi tiết báo cáo tác phẩm đã chuyển lên Admin, có lý do chuyển lên và nút thử “Admin khác vừa xử lý” |
 | `feedback-empty`, `feedback-error` | Hộp phản hồi trống; lần đọc đầu lỗi mất kết nối, *Thử lại* thành công |
 | `feedback-session-expired`, `feedback-permission-lost` | Lần đọc đầu của nhóm Phản hồi trả hết phiên / mất quyền |
-| `system` | Nhóm Hệ thống: phiên Staff và mô tả Nhật ký PR 4 |
+| `system` | Phiên Staff mẫu và lối mở Nhật ký |
+| `audit` | Nhật ký xuyên ca, có phân trang và sự kiện cũ thiếu lý do |
 
 ## Quyết định bố cục: trang riêng hay hai cột
 
@@ -118,18 +119,11 @@ Invariants: tại 320 px và 200% chữ không cuộn ngang trong `#adm-main`; m
 Compare: 1440 và 390 px; sáng/tối; chữ 100% và 200%; các trạng thái ở bảng dưới. Ghi riêng 100% và 200%.
 ```
 
-### Nhóm còn lại: vị trí và mô tả UX
+### Điều hướng chung
 
-Thứ tự cố định **Thành viên · Kiểm duyệt & AI · Phản hồi · Hệ thống** ở rail và thanh dưới. PR 1–3 cung cấp
-màn chạy được cho **Thành viên**, **Kiểm duyệt & AI** và **Phản hồi** ([LayoutSpec · Phản hồi](#layoutspec--phản-hồi-pr-34--835)); **Hệ thống** hiện đúng vị trí điều hướng và trang mô tả UX (“Bản nháp tiếp theo — PR 4/4”), chưa phải màn chạy được.
-
-| Nhóm | PR | Luồng cần phác | Điểm quyết định để thử |
-| --- | --- | --- | --- |
-| Phản hồi | [#835](https://github.com/loveoverflowcom/vink/issues/835) | Hộp tiếp nhận → lọc loại/trạng thái → chi tiết → ghi cách xử lý | Phản hồi đã bị người khác xử lý khi đang mở |
-| Hệ thống | [#836](https://github.com/loveoverflowcom/vink/issues/836) | Phiên Staff, xác thực lại, Nhật ký lọc theo người thực hiện/hành động/đối tượng/thời gian có phân trang | Bộ lọc rỗng, phiên hết hạn, bản ghi thiếu dữ liệu cũ |
-
-Lịch sử trong chi tiết của **Kiểm duyệt & AI** giải thích quyết định của **một ca, đúng phiên bản**; Nhật ký trong **Hệ thống** phục vụ tra cứu **qua nhiều ca,
-đối tượng và người thực hiện**. Hai thứ không gộp.
+Thứ tự cố định **Thành viên · Kiểm duyệt & AI · Phản hồi · Hệ thống** ở rail và thanh dưới.
+Lịch sử trong chi tiết **Kiểm duyệt & AI** giải thích quyết định của một ca theo đúng phiên bản.
+**Nhật ký** trong **Hệ thống** phục vụ tra cứu qua nhiều ca, đối tượng và người thực hiện.
 
 ## LayoutSpec · Kiểm duyệt & AI (PR 2/4 · #834)
 
@@ -352,6 +346,65 @@ Compare: 1440, 390, 320 px; sáng/tối; chữ 100% và 200%; giảm chuyển đ
 | Chưa rõ kết quả | `#fb-notice` cảnh báo, không có “Gửi lại” | “Đọc lại” |
 | Hết phiên / mất quyền | Cổng `#adm-gate-expired` / `#adm-gate-lost`; dữ liệu phản hồi bị xóa | Đăng nhập lại |
 
+## LayoutSpec · Hệ thống và Nhật ký (PR 4/4 · #836)
+
+Bản nháp dùng bố cục trang riêng của #832. Nguồn đối chiếu tại `develop@51c3a3bc` gồm
+[phiên Staff](../accounts/staff-session.md), [Staff System API](../../api/staff.md),
+[mã truy vấn Nhật ký](../../../services/vink-app/src/http/staff_system.rs) và [#799](https://github.com/loveoverflowcom/vink/issues/799).
+
+```text
+Screen #admin — giữ thanh điều hướng và màu Lavender sáng/tối của shell
+  Region #adm-main — cuộn chính
+    Page #system-page — H1 Hệ thống
+      Card Phiên quản trị [Mẫu] — người đang xem, phiên, thời điểm và xác thực lại
+      Card Nhật ký — lối mở danh sách tra cứu xuyên ca
+    Page #audit-page — quay về Hệ thống, H1 Nhật ký
+      Form #audit-filters — người thực hiện, hành động, loại đối tượng, từ ngày và đến ngày (UTC)
+        Apply — áp dụng tổ hợp bộ lọc từ trang đầu
+        Reset — xóa bộ lọc và quay về trang đầu
+      Region #audit-results — thông báo số sự kiện, danh sách hoặc trạng thái rỗng/lỗi/đang tải
+        List #audit-list — mỗi hàng mở một sự kiện, kèm người thực hiện, đối tượng và thời điểm
+        Button #audit-more — tải trang kế khi còn cursor
+    Page #audit-event-page — quay về Nhật ký, H1 Chi tiết sự kiện
+      Facts — thời điểm, người thực hiện, hành động, đối tượng, kết quả và lý do
+      Notice — sự kiện cũ thiếu lý do hiển thị giải thích ngay tại chi tiết
+Responsive: rộng dùng rail; hẹp dùng thanh dưới, bộ lọc và các trường chi tiết xuống dòng.
+  Cả hai giữ một thứ tự đọc và một trang cho mỗi điểm đến. Chừa mép cho vòng focus.
+Interaction: mở trang đưa focus vào H1. Back qua UI hoặc trình duyệt khôi phục bộ lọc,
+  các trang đã tải, vị trí cuộn và focus của hàng vừa mở; từ Nhật ký về Hệ thống trả focus về lối mở.
+  Đổi bộ lọc phải bỏ cursor cũ. Phiên mất hiệu lực gỡ dữ liệu và hiện cổng phiên chung.
+Accessibility: điều khiển có nhãn, focus nhìn thấy, thông báo tải/rỗng, thao tác độc lập với animation.
+Compare: cửa sổ 1440 và 390 px; sáng/tối; chữ 100% và 200%; bàn phím; không cuộn ngang.
+```
+
+Bộ lọc ngày dùng hai đầu mút bao gồm cả ngày theo UTC. Tên người thực hiện, khóa hàng và lý do
+đọc được là dữ liệu minh họa. Hợp đồng hiện trả `actor_id`, `occurred_at`, loại hành động,
+loại/mã đối tượng, `related_id` và `result` cùng cursor. Chi tiết Preview đọc metadata của
+hàng đã tải. Khi ghép API, cần chốt nguồn hiển thị tên người thực hiện, khóa sự kiện và
+lý do được phép xem. Fixture chỉ chứa mã và nhãn giả cùng lý do soạn riêng cho bản nháp.
+
+### Thử bốn nhóm từ gallery
+
+Chạy `cargo xtask dev preview` rồi chọn **Vink Admin — Bản nháp**. Có thể mở trực tiếp
+`#admin/system` hoặc `#admin/audit` để thử riêng Nhật ký. Hành trình dưới đây có regression trong
+[`admin-audit.mjs`](../../../apps/vink-preview/leptos/e2e/admin-audit.mjs). Các ca riêng của ba nhóm
+đầu vẫn có regression riêng trong cùng lệnh `cargo xtask verify preview`.
+
+| AC của #832 | Thao tác để tái hiện |
+| --- | --- |
+| AC-01 | Chọn lần lượt Thành viên, Kiểm duyệt & AI, Phản hồi, Hệ thống trong cùng shell. Từ Hệ thống mở Nhật ký, mở một hàng rồi quay lại. Thử rail ở 1440 px và thanh dưới ở 390 px. |
+| AC-02 | Từ gallery chọn `last-seat` rồi mở thu hồi ghế cuối. Đọc hậu quả còn 0 ghế, hủy để tiếp tục cùng phiên. Dùng ca Thành viên riêng để xác nhận đến bước mã email, hết hạn và mất quyền. |
+| AC-03 | Từ rail vào Kiểm duyệt & AI, mở chi tiết một tác phẩm và xem lịch sử theo revision. Dùng ca Kiểm duyệt & AI riêng để thử phản đối, đổi chế độ, dừng và AI lỗi. |
+| AC-04 | Từ rail vào Phản hồi, mở báo cáo tác phẩm chuyển lên và xem lý do. Dùng ca Phản hồi riêng để thử xử lý, quay lại và gặp xung đột. |
+| AC-05 | Mở Hệ thống rồi vào Nhật ký. Chọn Quản trị viên mẫu và khoảng 30/11–04/12/2026 (UTC), tải thêm để thấy ca phản đối và nhận xét. Mở A-015 rồi quay lại để kiểm bộ lọc, số hàng, cuộn và focus. Xóa lọc, chọn “Thu hồi ghế Admin” và mở bản ghi cũ. Để thử hết phiên, chọn phản hồi kế tiếp là “Hết phiên Staff (401)” rồi áp dụng lọc hoặc tải thêm. |
+| AC-06 | Dùng bàn phím mở và quay về, kiểm focus ở tiêu đề và hàng. Thử trang danh sách/chi tiết ở 1440/390 px, sáng/tối, chữ 200% và giảm chuyển động. Theo dõi mạng trong phiên thử từ gallery. |
+
+Nhật ký đọc snapshot cố định gồm bảy sự kiện, mỗi trang ba mục. Mỗi nhóm dùng fixture riêng để
+thử thao tác trong cùng shell.
+Khi redesign, cần thử với lượng dữ liệu đủ lớn để chốt mặc định khoảng ngày và cách tìm người
+thực hiện. Khi ghép Staff API, đối chiếu cách đổi ngày UTC thành `from` bao gồm đầu ngày và
+`until` loại trừ đầu ngày kế tiếp.
+
 ## Trạng thái theo màn (Thành viên + Kiểm duyệt & AI)
 
 Mỗi khu phân biệt **dữ liệu đã đọc** (Content × Phase theo [states.md](../../../packages/ui-system/shared/states.md))
@@ -472,6 +525,14 @@ hiện là mẫu riêng của Admin.
   - *Thành viên (PR 1):* `admin/{members,profile,last_seat,flow}.rs`, dữ liệu/nhánh thành viên & ghế trong `admin/{fixture,backend}.rs`, các kịch bản Thành viên trong `admin::ENTRY`, `apps/vink-preview/leptos/e2e/admin-draft.mjs` (phần Thành viên).
   - *Kiểm duyệt & AI (PR 2):* `admin/{moderation,mod_queue,mod_work,mod_appeal,mod_comment,mod_fixture,mod_backend}.rs` (hoặc module con riêng của Kiểm duyệt & AI), các kịch bản `moderation*` trong `admin::ENTRY`, và phép kiểm riêng của Kiểm duyệt & AI trong `apps/vink-preview/leptos/e2e/`. Khi UI thật thay màn Kiểm duyệt & AI trong `apps/vink-admin`, PR thay thế phải gỡ đồng thời các file/fixture/test này.
   - *Phản hồi (PR 3):* lối vào là kịch bản `feedback*` trong `admin::ENTRY` và `Route::{Feedback, FeedbackDetail}`. Phần riêng cần gỡ: `admin/{feedback,fb_host,fb_model,fb_backend,fb_fixture}.rs`, nhánh `Op::Fb`/`Reply::Fb` và trường `feedback` trong `admin/backend.rs`, các trường `fb_*` và nhánh `Feedback*` trong `admin/host.rs`, `.vkp-adm-filter-group*` trong `style/preview.css` (nếu không màn nào khác dùng), `apps/vink-preview/leptos/e2e/admin-feedback.mjs` và lời gọi trong `preview-smoke.mjs`. Khi gỡ, `FeedbackGroupPage` trở lại trang mô tả trong `admin/groups.rs` hoặc rời Preview cùng shell.
+  - *Hệ thống và Nhật ký (PR 4):* lối vào là `system`, `audit` trong `admin::ENTRY`.
+    Khi thay màn, gỡ nội dung `SystemGroupPage` trong `admin/groups.rs`, `Route::{Audit, AuditEvent}`,
+    `admin/{audit,audit_fixture,audit_host}.rs`, nhánh `Op::Audit`/`Reply::Audit`,
+    các trường và nhánh Audit của `admin/host.rs`, các lớp `.vkp-adm-audit-*` và
+    `.vkp-adm-page--system` trong `style/preview.css`,
+    `e2e/admin-audit.mjs` và lời gọi kiểm liên nhóm trong `preview-smoke.mjs`. Giữ shell và lịch sử
+    từng ca khi chúng còn được dùng.
+
 
 ## Giả định và khoảng trống
 
@@ -485,7 +546,6 @@ hiện là mẫu riêng của Admin.
 | A-06 | Trước bước gửi cuối của ghế cuối, UI đọc lại ghế để phát hiện dữ liệu vừa đổi; API không có phiên bản kỳ vọng | Đề xuất UI, cần rà khi ghép |
 | A-07 | Ghi mất kết nối coi là chưa rõ kết quả; các thao tác chưa có khóa idempotency | Giữ cho tới khi API có khóa |
 | A-08 | Mật khẩu bất kỳ không rỗng và mã email `042 917` là thông tin giả của fixture | Chỉ Preview |
-| A-09 | Nhóm Hệ thống (Nhật ký) là mô tả UX, chưa phải màn; Phản hồi đã thành màn ở PR 3 | Làm ở PR 4 |
 | A-10 | Chỉ người giữ ghế duy nhất (chính người đang xem) có thể thu hồi ghế cuối: máy chủ trả `not_last_seat` nếu đích khác người đang xem | Theo `start_last_seat` |
 | A-11 | Hợp đồng hàng chờ `/staff/moderation/works/queue/page` và `/appeals/page` hiện có `limit`/`cursor` và chưa có tham số tìm kiếm `q` hay hàng chờ gộp Works + Comments + Appeals từ một endpoint; bản nháp gộp lọc loại và tìm kiếm trên client để chủ sản phẩm thử hành trình trước khi redesign | Cần xác nhận khi ghép API hoặc giữ nhiều tab riêng |
 | A-12 | API nhận xét Staff hiện có `GET /staff/moderation/comments` (pending), `POST …/decisions`, `GET …/post-review`, `POST …/hide`, `POST …/restore`, `GET …/history/comments/{id}`; chưa có endpoint đọc riêng một nhận xét đã ẩn/đã duyệt theo `comment_id` như `works/cases/{id}` hay `appeals/{id}` | Cần rà hoặc bổ sung khi ghép `apps/vink-admin` |

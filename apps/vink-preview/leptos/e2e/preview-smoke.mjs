@@ -9,6 +9,7 @@
 // Root font size 200% stands in for a user text-size setting. Captures are written for a person
 // to open; this script asserts structure and computed values, not visual quality.
 
+import { adminAudit } from './admin-audit.mjs';
 import { adminDraft } from './admin-draft.mjs';
 import { adminFeedback } from './admin-feedback.mjs';
 import { adminModeration } from './admin-moderation.mjs';
@@ -2259,6 +2260,7 @@ try {
     await adminDraft(page, { check, capture: true });
     await adminModeration(page, { check, capture: true });
     await adminFeedback(page, { check, capture: true });
+    await adminAudit(page, { check, capture: true });
   }
   else if (reputationOnly) await discoveryReputation(page);
   else if (literaryOnly) await literarySpecimens(page);
@@ -2269,6 +2271,7 @@ try {
     await adminDraft(page, { check, capture: true });
     await adminModeration(page, { check, capture: true });
     await adminFeedback(page, { check, capture: true });
+    await adminAudit(page, { check, capture: true });
     await discoveryReputation(page);
     await structure(page);
     await meSelection(page);
