@@ -206,7 +206,8 @@ export async function commentFormatState(page, {args, check}) {
   await page.click(root);
   const pointer = await nativeLayout();
   check(pointer.focused && pointer.separated && pointer.height > idle.height && pointer.textVisible && pointer.nativeOnly &&
-    pointer.bg !== idle.bg && pointer.pointerRing === 'none', 'pointer expands the same native surface without a perimeter outline');
+    pointer.bg !== idle.bg && pointer.pointerRing === 'none',
+    'pointer expands the same native surface without a perimeter outline ' + JSON.stringify({idle, pointer}));
   await page.capture('849-pointer-native-390', {target:root, boundary:'real-reader'});
   await page.key('Tab', 0);
   await page.key('Tab', 8);

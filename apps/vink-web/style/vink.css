@@ -3333,8 +3333,9 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   white-space: nowrap;
 }
 .vk-comment-native .vk-ui-input--area {
-  min-block-size: calc(1lh + 2 * var(--vk-space-2));
-  max-block-size: calc(8lh + 2 * var(--vk-space-2));
+  /* Include padding in the shared grow utility's line-height bounds. */
+  min-block-size: calc(1lh + 2 * var(--vk-space-2)) !important;
+  max-block-size: calc(8lh + 2 * var(--vk-space-2)) !important;
   padding: var(--vk-space-2) var(--vk-space-3);
   background: transparent;
   caret-color: var(--vk-primary);
@@ -3374,9 +3375,9 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   row-gap: var(--vk-space-1);
 
   .vk-comment-native, .vk-comment-editor { grid-column: 1 / -1; }
-  .vk-comment-native .vk-ui-input--area { min-block-size: calc(3lh + 2 * var(--vk-space-2)); }
+  .vk-comment-native .vk-ui-input--area { min-block-size: calc(3lh + 2 * var(--vk-space-2)) !important; }
   @media (max-height: 500px) {
-    .vk-comment-native .vk-ui-input--area { min-block-size: calc(2lh + 2 * var(--vk-space-2)); }
+    .vk-comment-native .vk-ui-input--area { min-block-size: calc(2lh + 2 * var(--vk-space-2)) !important; }
   }
   .vk-feedback-composer__footer .vk-ui-button__label {
     position: static;
