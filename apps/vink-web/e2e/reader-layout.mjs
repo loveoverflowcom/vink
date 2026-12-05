@@ -10,9 +10,9 @@ export function measureLayout(page, selectors) {
   }) + ')(' + JSON.stringify(selectors) + ')');
 }
 
-export function layoutDrift(before, after) {
-  return Math.max(...Object.entries(before.rects).flatMap(([name, rect]) => {
-    const next = after.rects[name];
+export function layoutDrift(before, after, anchors = Object.keys(before.rects)) {
+  return Math.max(...anchors.flatMap(name => {
+    const rect = before.rects[name], next = after.rects[name];
     return rect && next ? rect.map((value, i) => Math.abs(value - next[i])) : [Infinity];
   }));
 }

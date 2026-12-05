@@ -191,6 +191,10 @@
  * before “Thấm + số” would be cut. */
 .vk-action-pair-host { container-type: inline-size; inline-size: 100%; min-inline-size: 0; }
 .vk-action-pair {
+  --vk-action-pair-border: 0px;
+  --vk-action-pair-control-height: max(48px,
+    calc(var(--vk-type-label-size) * var(--vk-type-label-line-height)
+      + 2 * (var(--vk-space-2) + var(--vk-action-pair-border))));
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   column-gap: 2px;
@@ -220,7 +224,7 @@
 /* #860: the geometry stand-in shown until the owner mounts the real pair (no names, no focus). */
 .vk-action-pair__placeholder {
   box-sizing: border-box;
-  min-block-size: 48px;
+  min-block-size: var(--vk-action-pair-control-height);
   border-radius: var(--vk-radius-xl);
   background-color: var(--vk-action-neutral-container);
 }
@@ -239,7 +243,7 @@
   row-gap: 0;
   inline-size: 100%;
   min-inline-size: 0;
-  min-block-size: 48px;
+  min-block-size: var(--vk-action-pair-control-height);
   padding: var(--vk-space-2);
   border: 0;
   border-radius: var(--vk-radius-xl);
@@ -307,7 +311,8 @@
   }
 }
 @media (forced-colors: active) {
-  .vk-action-pair :is(.vk-ui-toggle__control, .vk-action-pair__placeholder) { border: 2px solid ButtonText; }
+  .vk-action-pair { --vk-action-pair-border: 2px; }
+  .vk-action-pair :is(.vk-ui-toggle__control, .vk-action-pair__placeholder) { border: var(--vk-action-pair-border) solid ButtonText; }
   .vk-action-pair .vk-ui-toggle__control[data-pressed="true"],
   .vk-action-pair .vk-endorsement .vk-ui-toggle__control[data-pressed="true"]:not([data-state="disabled"]) {
     forced-color-adjust: none;

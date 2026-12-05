@@ -259,11 +259,15 @@ export async function readerSave(page, { args, check, openPage, reader, other })
 
     // Lost ACK: a real committed PUT whose answer never reaches the page.
     const lost = await holdAnswer(page, 'PUT', STATE);
+    await observeLayoutShifts(page);
+    const beforeLostSave = await measureLayout(page, readerActionAnchors);
     await page.click(SAVE);
     check(await lost.held() === 200, '#388 the lost-ACK PUT was committed by the server');
+    const pendingLostSave = await measureLayout(page, readerActionAnchors);
     await lost.finish(true, true);
     await page.waitFor(`${says('Chưa xác nhận được lượt lưu.')} && ${pressed('false')} && ${q(SAVE)}.getAttribute('aria-disabled') === 'true'`,
       'lost ACK keeps the known state and blocks presses');
+    const uncertainSave = await measureLayout(page, readerActionAnchors);
     const reconcile = `[...${feedback}.querySelectorAll('button')].find(b => b.textContent.trim() === 'Kiểm tra lại')`;
     const beforeRecover = sent.seen.length;
     await page.click(SAVE); // ignored while uncertain
@@ -272,6 +276,12 @@ export async function readerSave(page, { args, check, openPage, reader, other })
     await page.waitFor(`${pressed('true')} && ${says('Đã lưu vào hồ sơ của bạn.')} && ${active('save-work')}`,
       '“Kiểm tra lại” reads the committed state and returns focus to Lưu');
     check(sent.seen.length === beforeRecover, '#388 reconcile is a read, not a second PUT');
+    const recoveredSave = await measureLayout(page, readerActionAnchors);
+    check(layoutDrift(beforeLostSave, pendingLostSave) <= 1 &&
+      layoutDrift(beforeLostSave, uncertainSave, ['save', 'endorse']) <= 1 &&
+      layoutDrift(beforeLostSave, recoveredSave) <= 1,
+      '#860 lost Lưu ACK: controls stay put while recovery reflows, then normal geometry returns ' +
+      JSON.stringify({ beforeLostSave, pendingLostSave, uncertainSave, recoveredSave, shifts: await layoutShifts(page) }));
 
     // Two tabs of one account: a stale tab cannot undo a newer state. A fresh mount keeps
     // tab 1 inside its 15 s wake window, so only the press can learn the newer state.
@@ -286,9 +296,13 @@ export async function readerSave(page, { args, check, openPage, reader, other })
       await second.waitFor(`${pressed('true')} && ${says('Đã lưu vào hồ sơ của bạn.')}`, 'tab 2 saves again');
       const newest = (await readState(second)).body;
       const staleFrom = sent.seen.length;
+      const beforeStaleSave = await measureLayout(page, readerActionAnchors);
       // Tab 1 still shows the older Saved; it never got the focus that would refresh it.
       await page.eval(`${q(SAVE)}.click()`);
       await page.waitFor(`${settled} && ${pressed('true')} && ${says('Chưa bỏ lưu được. Bạn có thể thử lại.')}`, 'stale tab refused, shows the newer state');
+      const failedSave = await measureLayout(page, readerActionAnchors);
+      check(layoutDrift(beforeStaleSave, failedSave) <= 1,
+        '#860 failed Lưu remains in the reserved feedback line ' + JSON.stringify({ beforeStaleSave, failedSave }));
       const stale = sent.seen[staleFrom];
       const after = (await readState(page)).body;
       check(stale?.method === 'DELETE' && stale.generation < newest.generation && after.saved === true && after.generation === newest.generation,
