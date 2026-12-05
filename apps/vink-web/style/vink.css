@@ -1863,8 +1863,8 @@ html:has(.vk-explore__top[data-ranking-stuck="true"]) {
 .vk-discovery-tools { display: inline-flex; }
 .vk-search-launcher,
 .vk-search-close { display: none; }
-/* #851: the dock replaces the browse header (#717), so it inherits its 16px top inset;
- * min() keeps it compact at enlarged root text instead of doubling with rem. */
+/* The dock inherits the browse header inset (#717, #851).
+ * min() keeps the inset compact at enlarged root text. */
 #discovery-search-dock { padding-block-start: min(var(--vk-space-4), 16px); margin-block-end: var(--vk-space-4); }
 #discovery-search-dock .vk-public-search { inline-size: 100%; }
 .vk-discovery-search-navigation { display: flex; flex-wrap: wrap; align-items: center; gap: var(--vk-space-2); margin-block: var(--vk-space-3); }
