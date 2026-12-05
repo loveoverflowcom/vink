@@ -561,6 +561,9 @@ async function privacyNavigation(page, { base, check, mode }) {
       profileReads.count() === 1 && handleReads.count() === 0,
       `#858 ${mode} Privacy from a scrolled entry, one profile read and no Handle read (${JSON.stringify(frames)})`);
 
+    check(await page.eval(`Boolean(document.querySelector('#bottom-navigation a[href="/toi"][aria-current=page]'))`),
+      '#858 the mobile navigation still selects Tài khoản on the dedicated privacy screen');
+
     await page.eval('history.back()');
     await page.waitFor("location.pathname === '/toi' && document.activeElement?.id === 'profile-privacy-link'",
       '#858 Browser Back restores the privacy row');

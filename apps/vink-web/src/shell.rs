@@ -35,7 +35,7 @@ impl Destination {
             [] | ["tac-pham", _] | ["tac-pham", _, "tham", _] | ["the", _] => Some(Self::Explore),
             ["ban-viet"] | ["ban-viet", _] | ["ban-viet", _, "kiem-duyet"] => Some(Self::Desk),
             ["thong-bao"] => Some(Self::Notifications),
-            ["toi"] | ["toi", "dia-chi" | "chinh-ho-so"] => Some(Self::Me),
+            ["toi"] | ["toi", "dia-chi" | "chinh-ho-so" | "quyen-rieng-tu"] => Some(Self::Me),
             [name] if name.starts_with('@') => Some(Self::Explore),
             [name, "nguoi-theo-doi" | "dang-theo-doi"] if name.starts_with('@') => {
                 Some(Self::Explore)
@@ -625,6 +625,7 @@ mod tests {
             ("/ban-viet/abc", Some(Destination::Desk)),
             ("/ban-viet/abc/kiem-duyet", Some(Destination::Desk)),
             ("/toi", Some(Destination::Me)),
+            ("/toi/quyen-rieng-tu", Some(Destination::Me)),
             ("/thong-bao/", Some(Destination::Notifications)),
             ("/thong-bao/khac", None),
             // Prefixes and deeper paths are NotFound, not a lit tab.
