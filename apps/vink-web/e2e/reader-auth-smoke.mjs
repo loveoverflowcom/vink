@@ -230,7 +230,15 @@ async function collections(page, base, check) {
   const state = (body) => body.includes('Bài 1 / 2');
   const ssr = await fetch(url);
   const html = await ssr.text();
-  check(ssr.status === 200 && state(html) && html.includes('collection-reader-context'), 'SSR establishes authorized Collection context');
+  const serverContext = await fetch(base + CONTEXT);
+  const data = await serverContext.json();
+  const ssrContext = html.includes('collection-reader-context');
+  console.log('#860 coverage collections-seed ' + JSON.stringify({ ssrStatus:ssr.status, ssrContext,
+    expectedText:state(html), contextStatus:serverContext.status, position:data?.position ?? null,
+    readableCount:data?.readable_count ?? null,
+    byDatabase:scratchSql(`SELECT work_id || ':' || count(*) OVER () FROM readable_collection_works
+      WHERE work_id IN ('${SAMPLE}', '3ac70000-0000-4000-8000-000000000003') ORDER BY work_id;`) }));
+  check(ssr.status === 200 && ssrContext && data?.readable_count === 2, 'SSR establishes authorized Collection context');
   const contextReady = READY + " && document.querySelector('" + CONTEXT_NODE + "')?.innerText.includes('Bài 1 / 2')";
   await page.goto(url);
   await page.waitFor(contextReady, 'real SSR Reader hydrates the populated Collection');
@@ -318,8 +326,7 @@ async function qualifyPagedAndCollections(page, { args, check }) {
   return failures;
 }
 
-async function qualifyReaderCoverage(page, { args, check }) {
-  const wait = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+async function qualifyLinkedRetry(page, { args, check }) {
   const linkedTarget = 'comment-' + ROOT;
   const linkedPath = DISCUSSION + '/public/comments/' + ROOT;
   const linkedUrl = args.base + HERE + '?nhan-xet=' + ROOT + '#' + linkedTarget;
@@ -360,11 +367,16 @@ async function qualifyReaderCoverage(page, { args, check }) {
     const after = await read();
     console.log('#860 coverage linked ' + JSON.stringify({ initialStatus, retryStatus, gets:wire.count(), before, pending, after }));
     check(initialStatus === 200 && retryStatus === 200 && wire.count() === 2 &&
-      before.region && pending.region && pending.heading && after.region, 'linked retry uses one additional real read and recovers the public target');
+      before.region && pending.region && pending.heading && pending.button &&
+      pending.focus === 'discussion-load-retry' && pending.scroll === before.scroll &&
+      pending.headingRect.join(',') === before.headingRect.join(',') && after.region,
+      'linked retry retains Reader, heading, focus and button while pending and then focuses the public target');
   } finally {
     wire.close();
   }
+}
 
+async function qualifyGuestHistory(page, { args, check }) {
   await page.goto(args.base + HERE);
   await page.waitFor(`${HYDRATED} && ${standing('anonymous')} && ${q(ROOT_EDITOR)}`, 'guest Reader ready for natural history');
   await page.typeAtEnd(ROOT_EDITOR, ROOT_TEXT);
@@ -439,11 +451,13 @@ export async function contextualReaderAuth(owner, { args, check, openPage, seen 
       }
     }
     if (process.env.E2E_860_READER_COVERAGE === '1') {
-      try {
-        await qualifyReaderCoverage(page, { args, check });
-      } catch (error) {
-        coverageFailures.push(error.message);
-        console.log('#860 coverage probe-fail ' + JSON.stringify({name:'linked-history-idle', message:error.message}));
+      for (const [name, probe] of [['linked-retry', qualifyLinkedRetry], ['history-idle', qualifyGuestHistory]]) {
+        try {
+          await probe(page, { args, check });
+        } catch (error) {
+          coverageFailures.push(error.message);
+          console.log('#860 coverage probe-fail ' + JSON.stringify({name, message:error.message}));
+        }
       }
     }
     check(coverageFailures.length === 0, 'all enabled scoped probes executed: ' + coverageFailures.join('; '));

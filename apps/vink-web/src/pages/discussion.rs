@@ -579,10 +579,38 @@ fn LinkedComment(work_id: String, comment: String) -> impl IntoView {
     #[cfg(feature = "browser")]
     let anchor = format!("comment-{comment}");
     #[cfg(feature = "browser")]
-    let data = LocalResource::new(move || {
-        let (work, comment) = (work_id.clone(), comment.clone());
-        async move { api::linked_public_comment(&work, &comment).await }
-    });
+    let (data, retry_result, retry_busy, on_retry) = {
+        let data = LocalResource::new({
+            let (work, comment) = (work_id.clone(), comment.clone());
+            move || {
+                let (work, comment) = (work.clone(), comment.clone());
+                async move { api::linked_public_comment(&work, &comment).await }
+            }
+        });
+        let (retry_result, retry_busy) = (RwSignal::new(None), RwSignal::new(false));
+        let owner = Owner::current().map(|owner| owner.downgrade());
+        let on_retry = Callback::new(move |()| {
+            if retry_busy.get_untracked() {
+                return;
+            }
+            let Some(owner) = owner.as_ref().and_then(|owner| owner.upgrade()) else {
+                return;
+            };
+            retry_busy.set(true);
+            let (work, comment) = (work_id.clone(), comment.clone());
+            owner.with(|| {
+                leptos::task::spawn_local_scoped_with_cancellation(async move {
+                    let result = api::linked_public_comment(&work, &comment).await;
+                    // A transient failure leaves the same error and retry control in place.
+                    if !matches!(&result, Err(error) if can_retry_discussion_read(error)) {
+                        retry_result.try_set(Some(result));
+                    }
+                    retry_busy.try_set(false);
+                });
+            });
+        });
+        (data, retry_result, retry_busy, on_retry)
+    };
     #[cfg(not(feature = "browser"))]
     let _ = comment;
 
@@ -593,7 +621,7 @@ fn LinkedComment(work_id: String, comment: String) -> impl IntoView {
                 // A direct SSR entry and hydration both start with this loading view.
                 // Only the browser reads the linked projection, so it needs no SSR Suspense marker.
                 #[cfg(feature = "browser")]
-                if let Some(result) = data.map(Clone::clone) {
+                if let Some(result) = retry_result.get().or_else(|| data.map(Clone::clone)) {
                     return match result {
                         Ok(root) => {
                             let root = crate::contract::RootThread::from(root);
@@ -610,10 +638,7 @@ fn LinkedComment(work_id: String, comment: String) -> impl IntoView {
                         }
                         Err(_) => view! {
                             <p role="alert">"Chưa mở được nhận xét."</p>
-                            <DiscussionLoadRetry on_retry=Callback::new(move |()| {
-                                data.set(None);
-                                data.refetch();
-                            }) />
+                            <DiscussionLoadRetry busy=retry_busy on_retry />
                         }.into_any(),
                     };
                 }
