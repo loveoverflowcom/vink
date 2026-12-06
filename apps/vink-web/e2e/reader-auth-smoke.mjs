@@ -246,11 +246,14 @@ export async function contextualReaderAuth(owner, { args, check, openPage, seen 
             return {controlHeight: control.getBoundingClientRect().height, fieldHeight: field.getBoundingClientRect().height,
               minHeight: style.minHeight, height: style.height, lineHeight: style.lineHeight,
               padding: [style.paddingTop, style.paddingBottom], shellRows: shell.gridTemplateRows,
-              fieldSizing: style.fieldSizing, boxSizing: style.boxSizing};
+              fieldSizing: style.fieldSizing, boxSizing: style.boxSizing,
+              fieldWidth: field.clientWidth, scrollWidth: field.scrollWidth, overflowX: style.overflowX};
           })()`);
           console.log('#722 compact box model ' + JSON.stringify(box));
           check(box.controlHeight >= 48 && box.controlHeight <= 56,
             `#722 empty compact composer is 48–56 CSS px at 390/text100 (${JSON.stringify(box)})`);
+          check(box.scrollWidth <= box.fieldWidth + 1 || box.overflowX === 'hidden',
+            '#860 collapsed placeholder never produces a horizontal scrollbar');
           await fill(page, ROOT_EDITOR, 'Dòng một\nDòng hai\nDòng ba');
           const grown = await page.eval(`${q(ROOT_EDITOR)}.closest('.vk-ui-field__control').getBoundingClientRect().height`);
           await fill(page, ROOT_EDITOR, Array.from({length: 20}, (_, i) => 'Dòng ' + (i + 1)).join('\n'));
@@ -265,6 +268,12 @@ export async function contextualReaderAuth(owner, { args, check, openPage, seen 
         }
         check(await page.eval("!document.querySelector('meta[name=vink-local-discussion-fixture], #discussion-refresh, #own-comments') && document.documentElement.scrollWidth <= innerWidth + 1"),
           `#328 guest discussion fits ${width} × ${height} in ${theme} at ${scale}%`);
+        if (scale === 200) {
+          check(await page.eval(`(() => {
+            const field = ${q(ROOT_EDITOR)};
+            return getComputedStyle(field).overflowX !== 'hidden' && field.scrollWidth <= field.clientWidth + 1;
+          })()`), '#860 enlarged placeholder wraps at the narrow measure');
+        }
         await page.capture(`328-discussion-guest-${width}-${theme}-${scale}`, {
           boundary: 'real-app-postgres-guest-no-local-principal',
           requestedScene: { width, height, theme, scale }, skipSceneValidation: true,

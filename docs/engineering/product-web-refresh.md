@@ -30,7 +30,8 @@ cuối là vị trí regression tương ứng trong [Web E2E](../../apps/vink-we
 
 Mọi surface trên cũng theo [hình học ổn định UIS-03](../../packages/ui-system/shared/states.md#hình-học-ổn-định-khi-tải-làm-mới-và-ghi)
 (#860): retry, refresh giữ nội dung và hành động cục bộ không làm vùng xung quanh dịch chuyển.
-Reader giữ cặp Thấm · Lưu và ô ngang cho liên kết danh sách người đã Thấm trong khi đọc summary.
+Reader giữ cặp Thấm · Lưu và chỗ cho liên kết danh sách người đã Thấm trong khi đọc summary.
+Khi vùng hẹp, liên kết dùng mép vùng phản hồi dưới cặp để số đếm và nhãn có đủ chiều ngang.
 Nhận xét chỉ dùng skeleton ở lần đọc đầu. Một lượt đọc lại cùng phạm vi giữ nội dung công khai đã
 xác nhận, kể cả trạng thái rỗng. Trong lúc chờ, thao tác gửi và đổi chế độ vẫn bị chặn. Lỗi giữ
 đường Thử lại, còn thay đổi quyền vẫn loại nội dung không còn hợp lệ.
