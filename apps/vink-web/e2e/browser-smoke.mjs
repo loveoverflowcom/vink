@@ -7536,6 +7536,12 @@ try {
   activePage = page;
   if (args.phase === 'cross-document-only') await searchTagHistoryAcrossDocuments(page, {args, check});
   else if (args.phase === 'discussion-only') await discussionReadingAndWrites(page);
+  else if (args.phase === 'host-readiness') {
+    const { product } = await cdp.send('Browser.getVersion');
+    check(/^(?:Chrome|HeadlessChrome)\/[0-9]+(?:\.[0-9]+){3}$/.test(product), 'Chrome DevTools responds');
+    await page.goto('data:text/html,<main>Chrome ready</main>');
+    check(await page.eval("document.querySelector('main')?.getBoundingClientRect().height > 0"), 'Chrome renders a document');
+  }
   else if (args.phase === 'production-edge') {
     const { productionEdge } = await import('../../../infra/cloudflare/production/browser.mjs');
     await productionEdge(page, { args, check });
@@ -7693,7 +7699,7 @@ try {
   check(page.errors.length === 0, `no console errors or exceptions${page.errors.length ? `: ${page.errors.join(' | ')}` : ''}`);
   console.log(`browser-smoke: PASS (${args.phase})`);
 } catch (error) {
-  if (activePage) {
+  if (activePage && !['production-edge', 'host-readiness'].includes(args.phase)) {
     try {
       await activePage.capture('failure', { allowIncomplete: true, skipSceneValidation: true, state: 'failure-capture' });
       console.error('browser context:', await activePage.eval(`({ path: location.pathname, readyState: document.readyState, preferences: { ...document.documentElement.dataset }, active: { tag: document.activeElement?.tagName, id: document.activeElement?.id }, selectionLength: getSelection().toString().length, view: document.querySelector('.cm-editor')?.__vinkView, status: document.querySelector('[data-testid=save-status]')?.dataset.status, wasmPerf: performance.getEntriesByType('resource').filter(e => e.name.includes('/pkg/')).map(e => ({ name: e.name.split('/').pop(), dur: Math.round(e.duration), status: e.responseStatus, size: e.transferSize })), errors: ${JSON.stringify(activePage.errors)} })`));

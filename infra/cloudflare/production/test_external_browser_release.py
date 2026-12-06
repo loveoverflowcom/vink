@@ -65,6 +65,7 @@ class ExternalBrowserRelease(unittest.TestCase):
 
                 origin.operate.side_effect = operate
             available = False
+            ready_after_promotion = True
             accept_smoke = False
             change_edge = False
             published = None
@@ -72,8 +73,12 @@ class ExternalBrowserRelease(unittest.TestCase):
             def remote_check(phase, revision, **kwargs):
                 self.assertEqual(revision, B)
                 calls.append(("browser " + phase, kwargs))
-                if phase == "preflight" and not available:
+                if phase in ("host-readiness", "apex-preflight") and not available:
                     raise OSError("runner offline")
+                if phase == "host-readiness" and not ready_after_promotion:
+                    raise ValueError("Chrome launch failed")
+                if phase == "apex-preflight":
+                    self.assertEqual(kwargs, dict(reader=None, serving_revision=A, edge=PREVIOUS))
                 if phase == "smoke":
                     self.assertEqual(kwargs, dict(reader=None, preview=PREVIEW, edge=EDGE))
                     self.assertEqual(json.loads(journal.read_bytes())["phase"], "http_verified")
@@ -131,6 +136,7 @@ class ExternalBrowserRelease(unittest.TestCase):
             with self.assertRaisesRegex(OSError, "runner offline"):
                 execute("apply", "--preview-only")
             self.assertFalse(journal.exists())
+            self.assertFalse(any(name in ("publish", "origin plan") for name, *_ in calls))
             available = True
             self.assertEqual(execute("plan")["browser_runner"], binding)
             self.assertEqual(execute("apply", "--preview-only")["phase"], "preview_verified")
@@ -148,6 +154,14 @@ class ExternalBrowserRelease(unittest.TestCase):
             self.assertNotIn(("publish", "main"), calls)
 
             available = True
+            if not maintenance:
+                ready_after_promotion = False
+                with self.assertRaisesRegex(ValueError, "Chrome launch failed"):
+                    execute("resume")
+                self.assertEqual(json.loads(journal.read_bytes())["phase"], "edge_promoted")
+                self.assertNotIn(("origin apply",), calls)
+                self.assertEqual(json.loads(active.read_bytes()), prior)
+                ready_after_promotion = True
             if maintenance:
                 prepared = execute("resume")
                 self.assertEqual(prepared["phase"], "origin_prepared")

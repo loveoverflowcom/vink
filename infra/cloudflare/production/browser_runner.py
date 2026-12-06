@@ -30,15 +30,21 @@ def matches(value, pattern):
 
 
 def checked_request(request):
-    require(isinstance(request, dict) and set(request) == FIELDS and type(request["protocol"]) is int
+    phase = request.get("phase") if isinstance(request, dict) else None
+    fields = FIELDS | {"serving_revision"} if phase == "apex-preflight" else FIELDS
+    require(isinstance(request, dict) and set(request) == fields and type(request["protocol"]) is int
             and request["protocol"] == 1, "invalid browser request fields")
     require(matches(request["revision"], r"[0-9a-f]{40}") and matches(request["nonce"], r"[0-9a-f]{64}"),
             "invalid browser revision or nonce")
-    if request["phase"] == "preflight":
+    if phase in ("preflight", "host-readiness"):
         require(all(request[field] is None for field in ("reader", "preview", "edge")),
                 "preflight cannot identify a deployment or Reader")
+    elif phase == "apex-preflight":
+        require(matches(request["serving_revision"], r"[0-9a-f]{40}") and request["preview"] is None
+                and matches(request["edge"], UUID)
+                and (request["reader"] is None or matches(request["reader"], UUID)), "invalid apex preflight target")
     else:
-        require(request["phase"] == "smoke" and matches(request["preview"], UUID) and matches(request["edge"], UUID)
+        require(phase == "smoke" and matches(request["preview"], UUID) and matches(request["edge"], UUID)
                 and (request["reader"] is None or matches(request["reader"], UUID)), "invalid browser smoke target")
     return request
 
@@ -97,13 +103,21 @@ class RemoteBrowser:
             result[name + "_sha256"] = hashlib.sha256(contents).hexdigest()
         return result
 
-    def check(self, phase, revision, *, reader=None, preview=None, edge=None):
+    def check(self, phase, revision, *, reader=None, preview=None, edge=None, serving_revision=None):
         require(all(self.binding[key] == value for key, value in self.fingerprints().items()),
                 "browser SSH trust changed")
-        request = checked_request(dict(protocol=1, phase=phase, revision=revision, nonce=secrets.token_hex(32),
-                                       reader=reader, preview=preview, edge=edge))
-        reply = subprocess.run(self.command, input=json.dumps(request).encode(), stdout=subprocess.PIPE, check=True,
-                               timeout=180, env={"PATH": os.defpath})
+        request = dict(protocol=1, phase=phase, revision=revision, nonce=secrets.token_hex(32),
+                       reader=reader, preview=preview, edge=edge)
+        if serving_revision is not None:
+            request["serving_revision"] = serving_revision
+        checked_request(request)
+        try:
+            reply = subprocess.run(self.command, input=json.dumps(request).encode(), stdout=subprocess.PIPE, check=True,
+                                   timeout=180, env={"PATH": os.defpath})
+        except subprocess.TimeoutExpired:
+            raise ValueError(f"browser runner {phase} timed out") from None
+        except (OSError, subprocess.CalledProcessError):
+            raise ValueError(f"browser runner {phase} failed; check the pinned SSH endpoint and Chrome launcher") from None
         receipt = message(reply.stdout)
         require(isinstance(receipt, dict) and receipt.pop("result", None) == "passed"
                 and checked_request(receipt) == request, "browser runner reply differs from the current request")
@@ -120,6 +134,23 @@ def browser_executable(chrome, temp):
     return launcher
 
 
+def browser_smoke(repo, chrome, node, state, options, *, revision=None, reader=None):
+    script = repo / "apps/vink-web/e2e/browser-smoke.mjs"
+    phase = "host-readiness"
+    case = []
+    if revision is not None:
+        phase = "production-edge"
+        catalog = ["--reader", reader] if reader else ["--empty-catalog", "true"]
+        case = ["--revision", revision, *catalog]
+    try:
+        subprocess.run([node, script, "--phase", phase, "--base", PUBLIC_ORIGIN, "--chrome", chrome,
+                        "--state", state, *case], **options)
+    except subprocess.TimeoutExpired:
+        raise ValueError(f"Chrome {phase} timed out") from None
+    except (OSError, subprocess.CalledProcessError):
+        raise ValueError(f"Chrome {phase} failed; check the launcher and browser smoke output") from None
+
+
 def run_request(request, repo, chrome, node):
     checked_request(request)
     require(os.geteuid() != 0, "browser runner must be unprivileged")
@@ -131,7 +162,7 @@ def run_request(request, repo, chrome, node):
             "browser runner checkout must be read-only")
     # Only public traffic and a disposable Chrome profile are needed on the runner.
     with tempfile.TemporaryDirectory(prefix="vink-browser-") as temp:
-        env = {"PATH": os.defpath + ":/usr/local/bin", "HOME": temp, "GIT_OPTIONAL_LOCKS": "0",
+        env = {"PATH": os.defpath + ":/usr/local/bin", "HOME": temp, "TMPDIR": temp, "GIT_OPTIONAL_LOCKS": "0",
                "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_COUNT": "1",
                "GIT_CONFIG_KEY_0": "safe.directory", "GIT_CONFIG_VALUE_0": str(repo)}
         options = {"cwd": repo, "env": env, "check": True, "timeout": 150}
@@ -139,22 +170,25 @@ def run_request(request, repo, chrome, node):
                                    (["status", "--porcelain", "--untracked-files=all"], "")):
             result = subprocess.run(["git", *git_args], stdout=subprocess.PIPE, text=True, **options)
             require(result.stdout.strip() == expected, "browser checkout differs from release or is dirty")
-        if request["phase"] == "preflight":
-            chrome_version = subprocess.run([chrome, "--version"], stdout=subprocess.PIPE,
-                                            text=True, **options).stdout.strip()
-            node_version = subprocess.run([node, "--version"], stdout=subprocess.PIPE,
-                                          text=True, **options).stdout.strip()
+        phase = request["phase"]
+        if phase in ("preflight", "host-readiness", "apex-preflight"):
+            probe = dict(options, stdout=subprocess.PIPE, text=True, timeout=10)
+            try:
+                chrome_version = subprocess.run([chrome, "--version"], **probe).stdout.strip()
+                node_version = subprocess.run([node, "--version"], **probe).stdout.strip()
+            except subprocess.TimeoutExpired:
+                raise ValueError("external runner Chrome or Node version probe timed out") from None
+            except (OSError, subprocess.CalledProcessError):
+                raise ValueError("external runner Chrome or Node version probe failed") from None
             require(re.fullmatch(r"(?:Google Chrome(?: for Testing)?|Chromium|HeadlessChrome) [0-9]+(?:\.[0-9]+){3}.*",
                                  chrome_version), "external runner requires Chrome")
             version = re.fullmatch(r"v([0-9]+)\.[0-9]+\.[0-9]+", node_version)
             require(version and int(version[1]) >= 22, "external runner requires Node 22 or newer")
-        else:
-            reader = request["reader"]
-            args = ["--reader", reader] if reader else ["--empty-catalog", "true"]
-            subprocess.run([node, script, "--phase", "production-edge",
-                            "--base", PUBLIC_ORIGIN, "--chrome", browser_executable(chrome, temp),
-                            "--state", Path(temp) / "browser.json",
-                            "--revision", request["revision"], *args], stdout=sys.stderr, **options)
+        serving_revision = request.get("serving_revision")
+        if phase == "smoke":
+            serving_revision = request["revision"]
+        browser_smoke(repo, browser_executable(chrome, temp), node, Path(temp) / "browser.json",
+                      dict(options, stdout=sys.stderr), revision=serving_revision, reader=request["reader"])
     return {**request, "result": "passed"}
 
 

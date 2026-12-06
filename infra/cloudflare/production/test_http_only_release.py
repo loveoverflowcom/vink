@@ -220,7 +220,7 @@ class HttpOnlyRelease(unittest.TestCase):
         self.preflight.assert_not_called()
 
     def test_default_requires_browser_and_http_only_rejects_unsupported_schema_or_commands(self):
-        with self.assertRaisesRegex(KeyError, "VINK_RELEASE_CHROME"):
+        with self.assertRaisesRegex(ValueError, "read-only guest browser required"):
             self.execute("apply", "--preview-only", reason=None)
         for mode, extra, edge in (
             ("apply", ("--maintenance",), OLD_EDGE),
