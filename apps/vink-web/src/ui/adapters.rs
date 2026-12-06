@@ -374,7 +374,7 @@ mod tag_tests {
     }
 
     #[test]
-    fn catalog_and_suggestions_become_choices_with_alias_and_exact_match() {
+    fn catalog_and_suggestions_become_choices_with_aliases() {
         let list: TagList = fixture("tags.list.json");
         match tag_catalog(&list) {
             super::super::patterns::CatalogFacts::Ready {

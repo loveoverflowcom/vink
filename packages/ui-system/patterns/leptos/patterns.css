@@ -452,7 +452,6 @@
 .vk-tag-chip[data-status="problem"] .vk-tag-chip__note { color: var(--vk-error); }
 .vk-tag-chip__note .vk-ui-icon { flex: none; margin-block-start: 0.1em; }
 .vk-tag-query { display: grid; }
-.vk-tag-query[hidden] { display: none; }
 .vk-tag-query__status { color: var(--vk-on-surface-variant); font-size: var(--vk-type-caption-size); line-height: var(--vk-type-caption-line-height); }
 .vk-tag-query__status:empty { display: none; }
 /* Browsing adds a logical start margin to the same options list. */
@@ -504,6 +503,7 @@
     .vk-tag-picker {
       inset: auto;
       margin: var(--vk-space-1) 0;
+      max-block-size: min(30rem, 40dvh);
       position-area: block-end span-inline-start;
       position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
     }

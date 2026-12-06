@@ -6027,16 +6027,21 @@ async function checkTopicPickerLayout(page) {
         await page.eval("document.querySelector('#work-tags-query-toggle').scrollIntoView({block:'center'})");
         const paper = await page.eval("document.querySelector('.vk-editor-paper').getBoundingClientRect().toJSON()");
         await openTopicPicker(page);
-        check(await page.eval(`(() => {
+        const geometry = await page.eval(`(() => {
           const panel = document.querySelector('#work-tags-picker');
           const bounds = panel.getBoundingClientRect();
           const paper = document.querySelector('.vk-editor-paper').getBoundingClientRect();
           const before = ${JSON.stringify(paper)};
-          return document.documentElement.scrollWidth <= innerWidth + 1 &&
-            panel.scrollWidth <= panel.clientWidth + 1 &&
-            bounds.top >= -1 && bounds.left >= -1 && bounds.right <= innerWidth + 1 && bounds.bottom <= innerHeight + 1 &&
-            Math.abs(paper.width - before.width) <= 1 && Math.abs(paper.height - before.height) <= 1;
-        })()`), `topic picker fits without reflowing the paper at ${width}px, ${theme}, ${scale}% text`);
+          return {
+            pageFits: document.documentElement.scrollWidth <= innerWidth + 1,
+            contentsFit: panel.scrollWidth <= panel.clientWidth + 1,
+            panelFits: bounds.top >= -1 && bounds.left >= -1 && bounds.right <= innerWidth + 1 && bounds.bottom <= innerHeight + 1,
+            paperStable: Math.abs(paper.width - before.width) <= 1 && Math.abs(paper.height - before.height) <= 1,
+            bounds: bounds.toJSON(),
+          };
+        })()`);
+        check(geometry.pageFits && geometry.contentsFit && geometry.panelFits && geometry.paperStable,
+          `topic picker fits without reflowing the paper at ${width}px, ${theme}, ${scale}% text ${JSON.stringify(geometry)}`);
         if ((theme === 'dark' && scale === 200) || (theme === 'light' && scale === 100)) {
           await page.capture(`869-editor-catalog-${width}-${theme}-${scale}`, {
             requestedScene: scene, textScaleLane: 'dom-override-geometry-only',
@@ -6076,7 +6081,7 @@ async function checkTopicSearchRecovery(page) {
     await page.send('Input.insertText', { text: 'ky uc' });
     for (let tries = 0; !delayed && tries < 100; tries++) await sleep(50);
     check(Boolean(delayed), 'the unaccented search response was held');
-    await page.key('a', page.mod);
+    await page.eval("document.querySelector('#work-tags-query').select()");
     await page.send('Input.insertText', { text: 'zzzzkhongkhop869' });
     const error = "document.querySelector('#work-tags-status').textContent.includes('Chưa tìm được chủ đề')";
     await page.waitFor(error, 'network error is shown for the current query');
@@ -6210,7 +6215,7 @@ async function draftTags(page, workId) {
   await page.waitFor(`document.getElementById('work-tags-query').value === '' && ${TOPIC_QUERY_FOCUSED} && ${TOPIC_PICKER_OPEN}`, 'the field clears and keeps focus after choosing');
   await page.capture('869-editor-one-of-three');
   await checkTopicSearchRecovery(page);
-  await page.key('a', page.mod);
+  await page.eval("document.querySelector('#work-tags-query').select()");
   await chooseTopicByKeyboard(page, 'Đô thị');
   await page.waitFor(`document.querySelectorAll('#work-tags-themes .vk-tag-chip').length === 2`, 'Enter chose the focused match');
   check(puts === 0, 'choosing tags does not save by itself');
