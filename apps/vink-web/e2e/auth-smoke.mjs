@@ -422,9 +422,56 @@ export async function authWeb(page, { args, check, openPage }) {
   await openAccount(other, base, 'anonymous');
   await useEmail(other);
   await fill(other, '#sign-in-address', mailB);
-  await other.click('#sign-in-send');
-  await other.waitFor(`${PANEL_TEXT}.includes('Có quá nhiều yêu cầu')`, '429 recovery copy');
-  check(await other.eval(`/thử lại sau \\d+ (giây|phút)/.test(${PANEL_TEXT}) && ${q('#sign-in-address')}.value === ${JSON.stringify(mailB)} && ${q('#sign-in-send')}.getAttribute('aria-disabled') === 'true' && /Có thể gửi lại sau \\d+ (giây|phút)/.test(${fieldError('sign-in-send')})`), '429 (real): the wait from Retry-After is shown, the address stays and the request waits');
+  const challengePath = '/api/v1/auth/sign-in/challenges';
+  const rateRequests = captureRequest(other, 'POST', challengePath);
+  try {
+    const response = await holdAnswer(other, 'POST', challengePath);
+    await other.click('#sign-in-send');
+    const status = await response.held();
+    const retryAfter = Number(response.responseHeader('retry-after'));
+    const releasedAt = await other.eval('Date.now()');
+    await response.finish();
+    check(status === 429 && Number.isSafeInteger(retryAfter) && retryAfter > 0,
+      '429 (real): the UI request returns a positive Retry-After in seconds');
+    await other.waitFor(`${PANEL_TEXT}.includes('Có quá nhiều yêu cầu')`, '429 recovery copy');
+    const rateLimit = await other.eval(`({
+      alert: ${q('#sign-in-email .vk-ui-visually-hidden[role=alert]')}?.textContent.trim(),
+      addressKept: ${q('#sign-in-address')}.value === ${JSON.stringify(mailB)},
+      disabled: ${q('#sign-in-send')}.getAttribute('aria-disabled') === 'true',
+      note: ${fieldError('sign-in-send')},
+      observedAt: Date.now(),
+    })`);
+    const elapsed = rateLimit.observedAt - releasedAt;
+    const waitText = (seconds) => seconds < 60 ? `${seconds} giây` : `${Math.ceil(seconds / 60)} phút`;
+    const countdowns = [];
+    for (let seconds = retryAfter; seconds >= Math.max(1, retryAfter - 2); seconds--) {
+      countdowns.push(`Có thể gửi lại sau ${waitText(seconds)}`);
+    }
+    check(rateLimit.alert === 'Có quá nhiều yêu cầu.' && rateLimit.addressKept && rateLimit.disabled &&
+      elapsed >= 0 && elapsed <= 2_000 && countdowns.includes(rateLimit.note.trim().replace(/\.$/, '')),
+      `429 (real): Retry-After ${retryAfter}s matches the displayed countdown after ${elapsed}ms (${JSON.stringify(rateLimit)})`);
+
+    // Move only the browser clock, leaving the server's throttle unchanged. Check
+    // the final seconds too, where minute rounding cannot hide an early or late deadline.
+    await other.eval(`window.authRateClock = Date.now;
+      window.authRateTime = ${rateLimit.observedAt + Math.max(0, retryAfter - 5) * 1000};
+      Date.now = () => window.authRateTime`);
+    try {
+      await other.waitFor(`${q('#sign-in-send')}?.getAttribute('aria-disabled') === 'true' &&
+        /Có thể gửi lại sau [3-5] giây\\./.test(${fieldError('sign-in-send')})`,
+        'countdown shows the last seconds before the real Retry-After deadline');
+      await other.eval(`window.authRateTime = ${rateLimit.observedAt + (retryAfter + 1) * 1000}`);
+      await other.waitFor(`${q('#sign-in-send')}?.dataset.state === 'enabled' &&
+        !${PANEL_TEXT}.includes('Có quá nhiều yêu cầu') &&
+        !${fieldError('sign-in-send')}.includes('Có thể gửi lại sau')`, 'cooldown settles at the Retry-After deadline');
+      check(rateRequests.count() === 1 && await other.eval(`${q('#sign-in-address')}.value === ${JSON.stringify(mailB)}`),
+        'Retry-After expiry reenables the action, keeps the address and never resends automatically');
+    } finally {
+      await other.eval('Date.now = window.authRateClock; delete window.authRateClock; delete window.authRateTime');
+    }
+  } finally {
+    rateRequests.close();
+  }
 
   for (const [name, tab] of [['account', other], ['desk', desk]]) {
     check(tab.errors.length === 0, `no console errors in the ${name} tab${tab.errors.length ? `: ${tab.errors.join(' | ')}` : ''}`);

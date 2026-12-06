@@ -17,7 +17,23 @@ const modes = {
     primary: ['#sign-in-send', 'Gửi mã đăng nhập', 'mail'], method: ['#use-password', 'Dùng mật khẩu', 'key'] },
 };
 
-function inspectAuth(mode) {
+export function createContrastMeasure() {
+  const palette = document.createElement('canvas').getContext('2d');
+  const luminance = (color) => {
+    palette.clearRect(0, 0, 1, 1);
+    palette.fillStyle = color;
+    palette.fillRect(0, 0, 1, 1);
+    const rgb = [...palette.getImageData(0, 0, 1, 1).data.slice(0, 3)].map(value => value / 255);
+    return rgb.map(c => c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4)
+      .reduce((sum, c, i) => sum + c * [.2126, .7152, .0722][i], 0);
+  };
+  return (a, b) => {
+    const [low, high] = [luminance(a), luminance(b)].sort((x, y) => x - y);
+    return (high + .05) / (low + .05);
+  };
+}
+
+function inspectAuth(mode, contrast) {
   const form = document.querySelector(mode.form);
   const entry = form.closest('.vk-auth-entry');
   const dialog = entry.closest('dialog');
@@ -32,19 +48,6 @@ function inspectAuth(mode) {
   const heading = (dialog ?? entry).querySelector('h2');
   const lead = dialog?.querySelector('#reader-auth-lead');
   const bounds = entry.getBoundingClientRect();
-  const palette = document.createElement('canvas').getContext('2d');
-  const luminance = (color) => {
-    palette.clearRect(0, 0, 1, 1);
-    palette.fillStyle = color;
-    palette.fillRect(0, 0, 1, 1);
-    const rgb = [...palette.getImageData(0, 0, 1, 1).data.slice(0, 3)].map(value => value / 255);
-    return rgb.map(c => c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4)
-      .reduce((sum, c, i) => sum + c * [.2126, .7152, .0722][i], 0);
-  };
-  const contrast = (a, b) => {
-    const [low, high] = [luminance(a), luminance(b)].sort((x, y) => x - y);
-    return (high + .05) / (low + .05);
-  };
   const background = (element) => {
     for (let node = element; node; node = node.parentElement) {
       const fill = getComputedStyle(node).backgroundColor;
@@ -146,7 +149,7 @@ function inspectAuth(mode) {
 export async function checkAuthR31(page, check, scene, mode = 'login') {
   const spec = modes[mode];
   const result = await page.eval(
-    '(' + inspectAuth.toString() + ')(' + JSON.stringify(spec) + ')',
+    `(${inspectAuth})(${JSON.stringify(spec)}, (${createContrastMeasure})())`,
   );
   const { account, buttons } = result;
   check(result.order && result.noBackOrDivider && result.noRegistrationEmailShortcut && result.noDeletion &&

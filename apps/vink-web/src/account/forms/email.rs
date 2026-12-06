@@ -13,7 +13,7 @@ pub(super) fn RegistrationForm(
     let error = RwSignal::new(None);
     let step = RegistrationStep {
         address: RwSignal::new(String::new()),
-        expires: RwSignal::new(None),
+        proof: RwSignal::new(RegistrationProof::default()),
     };
     let verifying = RwSignal::new(false);
     let generation = StoredValue::new(0u64);
@@ -40,8 +40,14 @@ pub(super) fn RegistrationForm(
                     Ok(Reply::Challenge(expires)) => {
                         error.set(None);
                         step.address.set(address);
-                        step.expires.set(Some(expires));
-                        verifying.set(true);
+                        step.proof.update(|proof| {
+                            proof.revision += 1;
+                            proof.expires = Some(expires);
+                        });
+                        // A resend replaces the proof within the same verification form.
+                        if !verifying.get_untracked() {
+                            verifying.set(true);
+                        }
                     }
                     Err(e) => {
                         if e == AuthError::InvalidEmail && !email.show_error(email_revision) {
@@ -50,7 +56,7 @@ pub(super) fn RegistrationForm(
                         if e.uncertain() {
                             // The browser may already have replaced the proof cookie. Keep
                             // the verification form mounted and require another explicit request.
-                            step.expires.set(None);
+                            step.proof.update(|proof| proof.expires = None);
                         }
                         error.set(Some(e));
                     }
@@ -84,7 +90,7 @@ pub(super) fn RegistrationForm(
                     <Button id="registration-back" variant=ButtonVariant::Text
                         on_press=move |_| {
                             generation.update_value(|value| *value += 1);
-                            step.expires.set(None);
+                            step.proof.update(|proof| proof.expires = None);
                             error.set(None);
                             email.focus_on_mount(true);
                             verifying.set(false);
