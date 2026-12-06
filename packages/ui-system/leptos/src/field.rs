@@ -192,6 +192,7 @@ fn text_control(control: TextControl, p: TextProps, node: NodeRef<leptos::html::
                 node_ref=area_ref
                 id=p.id
                 class="vk-ui-input vk-ui-input--area"
+                class=("vk-ui-input--grow", grow)
                 class=("[field-sizing:content]", grow)
                 class=("min-h-[3lh]", grow && rows > 1)
                 class=("min-h-[1lh]", grow && rows == 1)
@@ -455,6 +456,9 @@ pub fn TextField(
     /// Decorative icon inside the control. The native label still names the field.
     #[prop(optional)]
     leading: Option<IconName>,
+    /// An existing context element, read before inline help and errors.
+    #[prop(optional_no_strip)]
+    described_by: Option<String>,
 ) -> impl IntoView {
     text_field(
         TextControl::Field(kind),
@@ -476,7 +480,7 @@ pub fn TextField(
         variant,
         reveal_password,
         leading,
-        None,
+        described_by,
         None,
     )
 }
@@ -1506,6 +1510,23 @@ mod tests {
             "{disabled}"
         );
         assert!(disabled.contains("Tính năng chưa khả dụng."), "{disabled}");
+    }
+
+    #[test]
+    fn text_field_reads_host_context_before_its_own_messages() {
+        let html = render(|| {
+            view! {
+                <TextField id="pen" label="Bút danh" variant=FieldVariant::FloatingTonal
+                    described_by="pen-note".to_owned() value=Signal::stored(String::new())
+                    on_input=|_| {} error=Signal::stored(Some("Lỗi nhập".to_string())) />
+            }
+            .into_any()
+        });
+        assert!(
+            html.contains("aria-describedby=\"pen-note pen-error\""),
+            "{html}"
+        );
+        assert!(!html.contains("vk-ui-field__help"), "{html}");
     }
 
     #[test]

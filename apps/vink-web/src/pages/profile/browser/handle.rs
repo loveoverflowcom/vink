@@ -482,7 +482,7 @@ pub(super) fn HandleRow(controller: Controller) -> impl IntoView {
                         <p class="m-0 font-vk-role-label" id="handle-saved"
                             data-setup=own.setup_complete.to_string()>{format!("@{}", own.handle)}</p>
                         <p class="m-0 text-vk-caption text-vk-on-surface-variant">{if !own.setup_complete {
-                            "Địa chỉ gợi ý · chưa thiết lập".to_string()
+                            "Chưa thiết lập".to_string()
                         } else if own.remaining_changes == 0 {
                             "Đã hết lượt đổi.".to_string()
                         } else {

@@ -481,13 +481,45 @@ export async function authorProfiles(page, other, {base, openPage, check, holdAn
   await page.waitFor(`${q(BIO)}?.value === ${JSON.stringify(bio)}`, 'Bio survives reload');
   check(await page.eval(`!!document.querySelector('a[aria-current="page"][href="/toi"]')`),
     'Tôi is active in the profile editor');
+  const r5 = await page.eval(`(() => {
+    const name = document.querySelector('#profile-pen-name'), bio = document.querySelector('#profile-bio');
+    const describes = (el, id) => (el.getAttribute('aria-describedby') || '').split(' ').includes(id);
+    const row = document.querySelector('#profile-followers-list-row');
+    const legend = row.querySelector('legend').getBoundingClientRect();
+    const tiles = row.querySelector('.vk-ui-segmented').getBoundingClientRect();
+    const labels = [...document.querySelectorAll('#quyen-rieng-tu .vk-ui-segmented__target .vk-ui-choice__label')];
+    return {
+      described: describes(name, 'profile-pen-name-note') && describes(bio, 'profile-bio-note') &&
+        document.getElementById('profile-pen-name-note').hidden && document.getElementById('profile-bio-note').hidden,
+      noVisibleHelp: ![...document.querySelectorAll('.vk-profile-form :is(.vk-ui-field__help, .vk-ui-field__required)')]
+        .some(el => el.checkVisibility()),
+      required: name.required, label: document.querySelector('label[for=profile-bio]').textContent.trim() === 'Giới thiệu',
+      noHandle: getComputedStyle(bio).resize === 'none',
+      rowDescribed: describes(row.querySelector('fieldset'), 'profile-followers-list-help'),
+      sameLine: tiles.left >= legend.right && Math.abs((tiles.top + tiles.bottom) - (legend.top + legend.bottom)) < 32,
+      oneLineTiles: labels.length >= 8 && labels.every(l =>
+        l.getBoundingClientRect().height < 1.5 * parseFloat(getComputedStyle(l).lineHeight)),
+      grouped: ['profile', 'followers', 'following'].every(id =>
+        document.querySelector('#profile-privacy-' + id + ' > .vk-profile-settings-list')),
+    };
+  })()`);
+  check(Object.values(r5).every(Boolean),
+    `#478 R5 keeps hints in semantics and each privacy row on one line at 1280px ${JSON.stringify(r5)}`);
+  await page.eval("document.querySelector('#profile-pen-name').focus()");
+  const focusRing = await page.eval(`(() => {
+    const s = getComputedStyle(document.querySelector('#profile-pen-name').closest('.vk-ui-field__control'));
+    return {outline: s.outlineStyle, shadow: s.boxShadow, label: getComputedStyle(document.querySelector('label[for=profile-pen-name]')).color};
+  })()`);
+  await page.eval('document.activeElement.blur()');
+  check(focusRing.outline === 'none' && /inset/.test(focusRing.shadow),
+    `#478 a focused filled field shows the fill and active indicator, not a surrounding outline ${JSON.stringify(focusRing)}`);
   await captureLayouts(page, check, 'edit', '#profile-pen-name, #profile-bio, .vk-profile-form .vk-ui-segmented');
   for (const theme of ['light', 'dark']) {
     await page.eval(`document.documentElement.dataset.theme='${theme}'`);
     await page.waitFor(`!document.getAnimations().some(a => a.playState==='running' &&
       a.effect.target?.checkVisibility() && Number.isFinite(a.effect.getComputedTiming().endTime))`,
       'profile colors settled');
-    await textContrast(page, theme, 'profile', ['#profile-pen-name', '#profile-bio', '#profile-pen-name-help']);
+    await textContrast(page, theme, 'profile', ['#profile-pen-name', '#profile-bio', '#profile-privacy-followers-label']);
   }
   await page.eval("delete document.documentElement.dataset.theme");
   await page.viewport(320, 580);

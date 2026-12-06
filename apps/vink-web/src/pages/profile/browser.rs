@@ -225,11 +225,8 @@ fn ProfileForm(scope: StoredValue<String>, driver: Driver, page: ProfilePage) ->
                 <avatar::ProfileAvatar form />
                 <div id="profile-fields" class="vk-profile-identity grid min-w-0 gap-vk-4">
                     <InlineText form field=Field::Name skip_blur />
-                    <handle::HandleRow controller=handle />
-                </div>
-                <div class="grid min-w-0 gap-vk-3 border-t border-vk-outline-variant pt-vk-6">
                     <InlineText form field=Field::Bio skip_blur />
-                    <PolicyField form policy=Policy::Bio />
+                    <handle::HandleRow controller=handle />
                 </div>
                 <handle::HandleDialog controller=handle />
             })}
@@ -248,30 +245,45 @@ fn ProfileForm(scope: StoredValue<String>, driver: Driver, page: ProfilePage) ->
     }
 }
 
+/// Grouped settings list: each group is a short label over tonal rows. Rows show the stored
+/// value; a fixed fact (the avatar) is a static row without a control.
 #[component]
 fn ProfilePrivacyFields(form: Form, editing: bool) -> impl IntoView {
     view! {
         <div id="quyen-rieng-tu" tabindex="-1" role="group"
             aria-labelledby=if editing { "profile-privacy-heading" } else { "privacy-heading" }
-            class="grid min-w-0 gap-vk-4 focus-visible:outline-2 focus-visible:[outline-color:var(--vk-focus-ring)]"
-            class:border-t=editing class:border-vk-outline-variant=editing class:pt-vk-6=editing>
-            {if editing {
-                view! {
-                    <Heading id="profile-privacy-heading" level=HeadingLevel::H2 role=TypeRole::Title>"Quyền riêng tư"</Heading>
-                }.into_any()
-            } else {
-                view! {
-                    <Heading id="profile-privacy-bio-heading" level=HeadingLevel::H2 role=TypeRole::Title>"Giới thiệu"</Heading>
-                    <PolicyField form policy=Policy::Bio />
-                }.into_any()
-            }}
-            <Show when=move || form.read(|e| e.acked.avatar_picker.is_some())>
-                <p class="vk-profile-avatar-disclosure">"Ảnh đại diện · Luôn công khai"</p>
-            </Show>
-            <PolicyList form id="profile-privacy-followers" label="Người theo dõi bạn"
-                policies=&[Policy::FollowersList, Policy::FollowersCount] />
-            <PolicyList form id="profile-privacy-following" label="Bạn đang theo dõi"
-                policies=&[Policy::Following] />
+            class="vk-profile-privacy grid min-w-0 gap-vk-6 focus-visible:outline-2 focus-visible:[outline-color:var(--vk-focus-ring)]"
+            class:pt-vk-4=editing>
+            {editing.then(|| view! {
+                <Heading id="profile-privacy-heading" level=HeadingLevel::H2 role=TypeRole::Title>"Quyền riêng tư"</Heading>
+            })}
+            <PolicyList id="profile-privacy-profile" label="Hồ sơ">
+                <Show when=move || form.read(|e| e.acked.avatar_picker.is_some())>
+                    <AvatarVisibilityRow />
+                </Show>
+                <PolicyField form policy=Policy::Bio />
+            </PolicyList>
+            <PolicyList id="profile-privacy-followers" label="Người theo dõi bạn">
+                <PolicyField form policy=Policy::FollowersList />
+                <PolicyField form policy=Policy::FollowersCount />
+            </PolicyList>
+            <PolicyList id="profile-privacy-following" label="Bạn đang theo dõi">
+                <PolicyField form policy=Policy::Following />
+            </PolicyList>
+        </div>
+    }
+}
+
+/// The avatar has no visibility choice: a static row states the fact, without focus or chevron.
+#[component]
+fn AvatarVisibilityRow() -> impl IntoView {
+    view! {
+        <div id="profile-avatar-visibility" class="vk-profile-setting-row vk-profile-setting-row--static">
+            <span class="text-vk-label font-vk-role-label text-vk-on-surface wrap-anywhere">"Ảnh đại diện"</span>
+            <span class="vk-profile-setting-row__value">
+                <Icon name=IconName::Public size=IconSize::Small />
+                <span>"Luôn công khai"</span>
+            </span>
         </div>
     }
 }
@@ -346,25 +358,27 @@ fn InlineText(form: Form, field: Field, skip_blur: Signal<bool>) -> impl IntoVie
             _ => {}
         }
     };
+    let note_id = format!("{}-note", field.id());
+    let note = if field == Field::Name {
+        "Luôn công khai, có thể trùng tên."
+    } else {
+        "Lưu khi rời ô hoặc nhấn Ctrl + Enter."
+    };
     view! {
         <div class="grid min-w-0 gap-vk-1"
             on:compositionstart=move |_| composing.set_value(true)
             on:focusin=move |_| pending_blur.set_value(false) on:focusout=blur on:keydown=keydown>
+            // Scope and commit hints are descriptions, not visible help; errors and save status stay visible.
             {if field==Field::Name {
                 view!{<TextField id=field.id() label=field.label() value on_input=typed error required=true
-                    variant=FieldVariant::FloatingTonal help="Luôn công khai, có thể trùng tên." />
-                    <Feedback form field />}.into_any()
+                    variant=FieldVariant::FloatingTonal described_by=Some(note_id.clone()) />}.into_any()
             } else {
-                // Giới thiệu is its own group: the save status sits beside its heading.
-                view!{
-                    <div class="flex min-w-0 flex-wrap items-center justify-between gap-x-vk-3 gap-y-vk-1">
-                        <Heading id="profile-bio-heading" level=HeadingLevel::H2 role=TypeRole::Title>{field.label()}</Heading>
-                        <Feedback form field />
-                    </div>
-                    <TextArea id=field.id() label="Nội dung giới thiệu" value on_input=typed error rows=3 grow=true
-                        variant=FieldVariant::FloatingTonal help="Lưu khi rời ô hoặc nhấn Ctrl + Enter." />
-                }.into_any()
+                view!{<TextArea id=field.id() label=field.label() value on_input=typed error rows=3 grow=true
+                    placeholder="Viết đôi lời về bạn…"
+                    variant=FieldVariant::FloatingTonal described_by=Some(note_id.clone()) />}.into_any()
             }}
+            <p id=note_id hidden>{note}</p>
+            <Feedback form field />
         </div>
     }
 }
@@ -414,34 +428,36 @@ fn Feedback(form: Form, field: Field) -> impl IntoView {
     }
 }
 
-/// Privacy rows under a short group label, laid out like the Giao diện rows.
+/// One settings group: a short label over tonal rows that read as one block.
 #[component]
-fn PolicyList(
-    form: Form,
-    id: &'static str,
-    label: &'static str,
-    policies: &'static [Policy],
-) -> impl IntoView {
+fn PolicyList(id: &'static str, label: &'static str, children: Children) -> impl IntoView {
     let label_id = format!("{id}-label");
     let labelled_by = label_id.clone();
     view! {
-        <div id=id role="group" aria-labelledby=labelled_by class="grid min-w-0 gap-vk-3">
+        <div id=id role="group" aria-labelledby=labelled_by class="grid min-w-0 gap-vk-2">
             <p id=label_id class="m-0 text-vk-label font-vk-role-label text-vk-on-surface-variant">{label}</p>
-            {policies.iter().map(|&policy| view! { <PolicyField form policy /> }).collect_view()}
+            <div class="vk-profile-settings-list">{children()}</div>
         </div>
     }
 }
 
-/// Row copy for the segmented choice; Field::label stays the full name for announcements.
+/// Row name and its description. The description is announced with the choice, not shown;
+/// Field::label stays the full name for save announcements.
 fn row_copy(policy: Policy) -> (&'static str, &'static str) {
     match policy {
         Policy::Bio => (
-            "Ai xem được giới thiệu",
-            "Áp dụng cho trang tác giả của bạn",
+            "Giới thiệu",
+            "Ai xem được phần giới thiệu trên trang tác giả của bạn.",
         ),
-        Policy::FollowersList => ("Danh sách", "Ai đang theo dõi bạn"),
-        Policy::FollowersCount => ("Số lượng", "Hiện trên trang tác giả"),
-        Policy::Following => ("Số lượng và danh sách", "Đổi chiều nào cũng cần xác nhận"),
+        Policy::FollowersList => (
+            "Danh sách",
+            "Ai xem được danh sách những người đang theo dõi bạn.",
+        ),
+        Policy::FollowersCount => ("Số lượng", "Số người theo dõi hiện trên trang tác giả."),
+        Policy::Following => (
+            "Số lượng và danh sách",
+            "Người bạn đang theo dõi. Đổi chiều nào cũng cần xác nhận.",
+        ),
     }
 }
 
@@ -519,7 +535,7 @@ fn PolicyField(form: Form, policy: Policy) -> impl IntoView {
         }
     });
     view! {
-        <div class="grid min-w-0 gap-vk-2 rounded-vk-lg focus-visible:outline-2 focus-visible:[outline-color:var(--vk-focus-ring)]"
+        <div class="vk-profile-setting-row focus-visible:outline-2 focus-visible:[outline-color:var(--vk-focus-ring)]"
             id=row_id.clone() tabindex="-1"
             role="group" aria-label=format!("Quyền riêng tư: {}",field.label())
             on:keydown=move |ev|{
@@ -540,7 +556,7 @@ fn PolicyField(form: Form, policy: Policy) -> impl IntoView {
                 let (title, consequence, confirm_label) = confirmation(policy, visibility);
                 let refocus = focus_row_id.clone();
                 view! {
-                    <div class="grid min-w-0 gap-vk-2 rounded-vk-lg bg-vk-surface p-vk-4 text-vk-on-surface shadow-[inset_0_0_0_1px_var(--vk-outline-variant)]">
+                    <div class="grid min-w-0 gap-vk-2 rounded-vk-lg bg-vk-surface-container-high p-vk-4 text-vk-on-surface">
                         <p id=consequence_id.clone() class="m-0 wrap-anywhere">
                             <strong class="font-vk-role-label">{title}</strong>" "{consequence}
                         </p>

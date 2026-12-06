@@ -14,19 +14,20 @@ dùng dữ liệu minh họa. Product dùng token Vink và dữ liệu của phi
 | A3 Quản lý tài khoản (#718) | `/toi?quan-ly=tai-khoan`. BackLink về Tài khoản trả focus về hàng Quản lý tài khoản. Back và H1 hiện từ đầu vùng nội dung, kể cả lúc kiểm tra phiên. Có một H1, cùng cột `--vk-measure` và hàng cài đặt của A2, không card, viền trang trí hay vùng nguy hiểm riêng. Nhóm **Đăng nhập và bảo mật** gồm Email đăng nhập, Phương thức đăng nhập, Thiết bị và phiên đăng nhập và Xác thực hai bước. Email là địa chỉ đã xác minh của phiên, chỉ đọc. Dành một dòng cho giá trị. Khi tải chậm, chỉ hàng Email có chỉ báo UIS-03, và khi lỗi có Thử lại ngay trong hàng. Nhóm **Dữ liệu tài khoản** gồm Tải dữ liệu của bạn và [Xóa tài khoản](account-deletion-design.md). Bốn chức năng chưa có là hàng tĩnh “Chưa hỗ trợ”: không focus, không chevron, không request và không giả trạng thái. Xóa tài khoản là link thật duy nhất, dùng màu lỗi cho chữ và icon. Khách và tài khoản bị đình chỉ chỉ thấy lời nhắc đăng nhập và Hỗ trợ quản lý tài khoản. |
 | A4 Quyền riêng tư (#858) | `/toi/quyen-rieng-tu`. Cùng cột với Chỉnh hồ sơ, từ trên xuống gồm BackLink Tài khoản, H1 Quyền riêng tư và vùng thiết lập. BackLink trả focus về hàng Quyền riêng tư. Vùng thiết lập dùng cùng radio, xác nhận, phiên bản và quy tắc khóa của R3 cho Giới thiệu, Người theo dõi bạn và Bạn đang theo dõi, kèm ghi chú ảnh đại diện khi có. Trên màn hẹp, các ô xuống dưới nhãn theo R3. Header hiện trong lúc đọc, chỉ vùng thiết lập chờ dữ liệu của phiên. Lỗi đọc có Thử lại tại chỗ. |
 | R1 Đầu trang (#778) | Back về Tài khoản ở dòng trên, H1 Chỉnh hồ sơ ở dòng riêng, cùng kiểu chữ Title với Tài khoản. Pill có chữ trên desktop, tròn 48 CSS px trên mobile. Link về entry của Tài khoản có sẵn khi mở trang trực tiếp. Trang dùng cùng cột với Tài khoản: căn trái theo vùng nội dung, rộng tối đa `--vk-measure`. |
-| R2 Nội dung (#778) | Ba nhóm theo thứ tự **Danh tính → Giới thiệu → Quyền riêng tư**, thống nhất với Tài khoản: vùng ảnh đại diện preset ([#762](https://github.com/loveoverflowcom/vink/issues/762)) là điểm nhấn, Giới thiệu và Quyền riêng tư tách bằng đường kẻ `outline-variant` như giữa Cài đặt và Giao diện. Danh tính: Bút danh FloatingTonal với trợ giúp “Luôn công khai, có thể trùng tên.”, rồi hàng Địa chỉ tác giả nền tonal gồm @handle, dòng phụ và nút tonal **Thiết lập địa chỉ** (chưa chốt) hoặc **Đổi địa chỉ** (đã chốt, còn lượt), không có nút khi hết lượt. Giới thiệu là H2 có trạng thái lưu ở cùng hàng, ô nhiều dòng 3–8 dòng và hàng “Ai xem được giới thiệu”. |
-| R3 Quyền riêng tư (#778) | Mỗi quyền là một nhóm segmented hai lựa chọn trên radio native, cùng kiểu ô với Giao diện: ô `surface-container-low` cách nhau 4 px, góc ngoài `lg`, ô đang chọn `primary-container` có dấu check sau nhãn. **Công khai** có icon quả địa cầu và **Chỉ mình tôi** có icon khóa đứng đầu ở mọi trạng thái. Quyền Giới thiệu nằm trong nhóm Giới thiệu. Nhóm Quyền riêng tư (`#quyen-rieng-tu`) mở đầu bằng dòng “Ảnh đại diện · Luôn công khai” khi có bộ chọn preset ([#762](https://github.com/loveoverflowcom/vink/issues/762)), rồi chia nhãn con **Người theo dõi bạn** (Danh sách, Số lượng) và **Bạn đang theo dõi** (một quyền Số lượng và danh sách, [#714](https://github.com/loveoverflowcom/vink/issues/714)), không nền danh sách. Hàng gồm nhãn và mô tả ngắn ở cột 1/3, các ô ở cột 2/3 như hàng Giao diện; khi nhóm hẹp hơn 35rem (gồm chữ 200%) các ô xuống dòng dưới nhãn. Đang theo dõi mặc định Chỉ mình tôi, yêu cầu xác nhận khi chuyển cả hai chiều và giữ giá trị đã lưu trong lúc chờ. Khi chọn thu hẹp quyền, panel ngay dưới hàng nêu câu hỏi, hệ quả, Hủy và nút filled có hành động cụ thể (ví dụ “Ẩn danh sách”). Chỉ xác nhận mới bắt đầu lưu. Hàng đã khóa giữ segmented disabled và dòng “Đã đặt Chỉ mình tôi · chưa thể công khai lại.” tại hàng, gắn qua `aria-describedby`. |
+| R2 Nội dung (#778, delta #478) | Hai phần **Hồ sơ → Quyền riêng tư**, tách bằng khoảng trống thay cho đường kẻ. Vùng ảnh đại diện preset ([#762](https://github.com/loveoverflowcom/vink/issues/762)) là điểm nhấn, rồi Bút danh, Giới thiệu và hàng Địa chỉ tác giả. Bút danh và Giới thiệu dùng cùng TextField FloatingTonal: nhãn chỉ là “Bút danh”, “Giới thiệu”, không hiện “(bắt buộc)” hay dòng trợ giúp. “Luôn công khai, có thể trùng tên.” và “Lưu khi rời ô hoặc nhấn Ctrl + Enter.” là mô tả gắn qua `aria-describedby`; `required` native mang trạng thái bắt buộc. Giới thiệu có placeholder “Viết đôi lời về bạn…”, tăng 3–8 dòng, không có tay kéo. Trạng thái lưu và lỗi của từng ô hiện ngay dưới ô. Hàng Địa chỉ tác giả nền tonal gồm @handle, dòng phụ (“Chưa thiết lập”, “Còn n lượt đổi.” hoặc “Đã hết lượt đổi.”) và nút tonal **Thiết lập địa chỉ** hoặc **Đổi địa chỉ**, không có nút khi hết lượt. |
+| R3 Quyền riêng tư (#778, delta #478) | Danh sách cài đặt theo nhóm, không viền. Nhóm Quyền riêng tư (`#quyen-rieng-tu`) gồm ba nhóm có nhãn ngắn: **Hồ sơ** (hàng tĩnh Ảnh đại diện · “Luôn công khai” khi có bộ chọn preset [#762](https://github.com/loveoverflowcom/vink/issues/762), rồi Giới thiệu), **Người theo dõi bạn** (Danh sách, Số lượng) và **Bạn đang theo dõi** (Số lượng và danh sách, [#714](https://github.com/loveoverflowcom/vink/issues/714)). Các hàng của một nhóm là khối nền `surface-container-low` cách nhau 2 px, góc ngoài `lg`. Hàng chỉ hiện tên quyền; mô tả phạm vi là mô tả của radiogroup qua `aria-describedby`. Mỗi quyền là segmented hai lựa chọn trên radio native: ô `surface-container-high`, ô đang chọn `primary-container` có dấu check sau nhãn, **Công khai** có icon quả địa cầu và **Chỉ mình tôi** có icon khóa. Khi hàng rộng từ 28rem, tên ở trái và các ô theo bề rộng nội dung ở phải, mỗi nhãn một dòng; hẹp hơn (gồm chữ 200%) các ô xuống dưới tên. Hàng tĩnh không focus, không chevron. Đang theo dõi mặc định Chỉ mình tôi, yêu cầu xác nhận khi chuyển cả hai chiều và giữ giá trị đã lưu trong lúc chờ. Khi chọn thu hẹp quyền, panel nền tonal ngay dưới hàng nêu câu hỏi, hệ quả, Hủy và nút filled có hành động cụ thể (ví dụ “Ẩn danh sách”). Chỉ xác nhận mới bắt đầu lưu. Hàng đã khóa giữ segmented disabled và dòng “Chưa thể công khai lại.” có icon khóa tại hàng, gắn qua `aria-describedby`. |
 | R4 Chốt từng trường (#609, delta #724) | Bút danh chốt khi rời ô hoặc Enter. Giới thiệu chốt khi rời ô hoặc Ctrl/Cmd+Enter. Escape khôi phục phần chưa chốt. Trường đang lưu hoặc gặp lỗi hiện lời nhắc ngắn cạnh ô, kèm Thử lại khi có thể. |
 
 Bố cục R1–R3 theo phương án A của [#778](https://github.com/loveoverflowcom/vink/issues/778),
 chủ sản phẩm chọn ngày 02/12/2026; thiết kế tương tác ở
 [Claude design](https://claude.ai/artifact/9fVTqNqcqU6JLvMzcYTWaS) (riêng tư, chủ sở hữu chia sẻ khi cần).
-Thiết kế ghi cột 600 px căn giữa; Product dùng `--vk-measure` (42rem) căn trái như Tài khoản. Đường
-kẻ giữa nhóm và ô segmented theo Tài khoản thay cho nền danh sách và thanh pill
-của artifact, theo yêu cầu chủ sản phẩm ngày 02/12/2026 thống nhất với màn trước. Bút danh
-dùng nhãn nổi trong ô nên trạng thái lưu của trường này nằm ngay dưới ô; trạng thái của Giới thiệu
-nằm cạnh H2. Concept có thanh “Hủy / Lưu thay đổi” và bốn hàng quyền Kết nối; A không dùng hai
-điểm này vì mâu thuẫn R4 và #714.
+Thiết kế ghi cột 600 px căn giữa; Product dùng `--vk-measure` (42rem) căn trái như Tài khoản.
+Ngày 06/12/2026 chủ sản phẩm yêu cầu giảm chữ, đồng nhất TextField và gom nhóm cài đặt
+([#478](https://github.com/loveoverflowcom/vink/issues/478)): khối hàng nền tonal thay đường kẻ
+và nhóm không nền của bản 02/12. Segmented vẫn hiện cả hai lựa chọn ngay tại hàng, không thêm bước
+mở hàng, để giữ hợp đồng bàn phím và xác nhận của R3. Trạng thái lưu của cả hai ô nằm ngay dưới ô.
+Concept có thanh “Hủy / Lưu thay đổi” và bốn hàng quyền Kết nối; A không dùng hai điểm này vì
+mâu thuẫn R4 và #714.
 
 R2–R3 mô tả Web trước Avatar System. Khi triển khai [#762](https://github.com/loveoverflowcom/vink/issues/762),
 dùng [delta preset](../social-graph/social-profile-design.md#edit-profile) cho vùng ảnh,
@@ -37,7 +38,11 @@ Dialog Handle giữ focus, quota và cảnh báo tại quyết định. Segmente
 lựa chọn đang lưu, phím mũi tên đổi lựa chọn và mở xác nhận, Hủy hoặc Escape trả focus về lựa
 chọn đang lưu. Mỗi ô giữ icon quả địa cầu hoặc khóa ở đầu; ô đang chọn thêm dấu check sau nhãn.
 Vùng chạm tối thiểu 48 CSS px. TextField/TextArea giữ native control,
-label, lỗi và IME. Giới thiệu tăng chiều cao khoảng 3–8 dòng khi hỗ trợ `field-sizing`.
+label, lỗi và IME. FloatingTonal không có viền bao: focus nâng nền lên `surface-container-highest`,
+vẽ vạch chỉ báo 2 px màu `primary` ở cạnh dưới và đổi màu nhãn, con trỏ; lỗi dùng vạch màu lỗi cùng
+dòng lỗi có icon. Forced colors trả về outline `Highlight`. AuthTonal giữ công thức riêng. Nhãn của ô
+nhiều dòng còn trống nằm ở dòng chữ đầu, như ô một dòng. Giới thiệu tăng chiều cao khoảng 3–8 dòng
+và bỏ tay kéo khi hỗ trợ `field-sizing`.
 Desktop/mobile dùng 100% và 150% từ Giao diện. 200% dùng root-font stress riêng.
 
 [#602](https://github.com/loveoverflowcom/vink/issues/602) cập nhật cách trình bày của A2 theo
@@ -83,9 +88,10 @@ thuộc màn bị hủy và trạng thái của màn cũ được bỏ.
   trị đã lưu. API kiểm tra quyền ở commit.
 - CHOICE-03 dùng `vink_ui::BackLink` trên `Link`. Caller truyền `href` nội bộ, `label` của đích,
   và thuộc tính `id` hoặc `data-profile-return` khi cần. Guard/router thuộc host.
-- `TextField variant=FloatingTonal leading=… mode=…` và
-  `TextArea variant=FloatingTonal grow=true mode=…` dùng cùng recipe và input native.
-  Trạng thái disabled/read-only và giá trị theo phiên đến từ form.
+- `TextField variant=FloatingTonal leading=… mode=… described_by=…` và
+  `TextArea variant=FloatingTonal grow=true mode=… described_by=…` dùng cùng recipe và input native.
+  `described_by` nối mô tả của host trước trợ giúp và lỗi. Trạng thái disabled/read-only và giá
+  trị theo phiên đến từ form.
 
 ## Caller Web
 
