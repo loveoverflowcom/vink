@@ -14,7 +14,7 @@ Title authority: [editor-title-authority.md](title-authority.md).
 | Migration cutover + backout chính xác | `migrations/20261122000000_canonical_document.sql`, `migrations-rollback/…down.sql` | `persistence-api` | Fail-closed khi còn revision cũ (lịch sử bất biến). |
 | HTTP API v1 | `http/contract.rs`, `contracts/http/v1/` | `persistence-api` | `POST /api/v1/drafts` nhận body JSON tùy chọn `{format}` (`default` \| `markdown`, vắng/rỗng = `default`); `title` bắt buộc cho `default`; Markdown bỏ trường hoặc gửi `null`, từ chối chuỗi client. |
 | Web Bàn viết/Reader/kiểm duyệt/IDB | `apps/vink-web/src/{contract,document}.rs`, `pages/{desk,mod,moderation}.rs`, `public_persistence.rs`, `public-cache/indexeddb.js` | `web` | Cùng pipeline đọc Mặc định/Markdown trên Reader và snapshot kiểm duyệt. [#475](editor-layout.md) bỏ hộp thoại xem trước bản nháp, giữ xem trước khi đổi định dạng. Bàn viết gửi buffer nguyên văn và từ chối mở nháp chứa CR vì CodeMirror đổi line ending. Validator envelope nhận cả hai format, gate IndexedDB tắt. |
-| Markdown Live Preview / Outline / Picker | #256/#257/#262 (`apps/vink-web/editor/src/{editor,markdown}.ts`, `apps/vink-web/src/{editor,pages/desk}.rs`) | `web` | CommonMark 0.31.2 lõi (`@codemirror/lang-markdown`), chạy đủ 30 ca `markdown.json`. CMP: `NOT_IMPLEMENTED`. |
+| Markdown Live Preview / Outline / Picker | #256/#257/#262 (`apps/vink-web/editor/src/{editor,markdown}.ts`, `apps/vink-web/src/{editor,pages/desk}.rs`) | `web` | Live Preview dùng Lezer cho CommonMark lõi, đối chiếu 30 ca `markdown.json` với parser Rust. [Phạm vi kiểm chứng Editor](#4-kiểm-chứng-editor-markdown). CMP: `NOT_IMPLEMENTED`. |
 
 Đã xóa: `domain/source.rs` (`DocumentSource`, `StoredDocument`, `EffectiveFormat::LegacyDefault`,
 `LineEnding`, `LegacyLossSummary`, `FormatCapability`), `ContentHash::of_source_v2`,
@@ -51,8 +51,27 @@ văn bản hiện nguyên dạng và vẫn đặt title ở vị trí H1 đầu.
 
 ## 3. Bằng chứng #255 và #263
 
-Lệnh, số test và kết quả của lần thay đổi này nằm trong mô tả PR và
-Không suy PASS từ
-merge, fixture hay ảnh cũ.
+[PR #285](https://github.com/loveoverflowcom/vink/pull/285) ghi kết quả corpus, migration và
+lưu theo version. [PR #301](https://github.com/loveoverflowcom/vink/pull/301) nối hợp đồng này
+với Editor và đổi định dạng. [PR #316](https://github.com/loveoverflowcom/vink/pull/316)
+kiểm đường đọc theo revision. Sau [#287](https://github.com/loveoverflowcom/vink/pull/287),
+bằng chứng kết hợp gồm fixture legacy, ba mốc migration và vòng đời của document canonical.
+Việc chuyển môi trường có revision cũ còn thuộc
+[#255](https://github.com/loveoverflowcom/vink/issues/255).
 
-Sau #287, chứng cứ kết hợp ghim fixture legacy, ba mốc migration và lifecycle qua runtime canonical.
+## 4. Kiểm chứng Editor Markdown
+
+Trên Web tại `38a6a1ba`, Chrome 158 và App/PostgreSQL 17 scratch, mở nháp Markdown
+đã lưu ở version 2. Nguồn hiện đúng khi đổi caret, nhưng hai thao tác trên toolbar
+cho kết quả khác với ý định của tác giả.
+
+| Thao tác | Kết quả quan sát |
+| --- | --- |
+| Di chuyển caret qua H1–H6 ở 320/390/834/1024/1440 px, sáng/tối, chữ 100%/200% | 0 PUT và không tràn ngang trang trong 20 tổ hợp. Ở 100%, dấu mở H1 là 13 px, chữ là 30 px. Ở 200%, hai cỡ là 26 và 60 px. |
+| Chọn lại H1 cho dòng H1 đã lưu | Một PUT gửi cùng nguồn, version tăng từ 2 lên 3. Lệnh thay prefix bằng chính nó và đánh thức autosave. |
+| Chọn chữ abc bên trong mã nội dòng chứa hai dấu sao ở mỗi bên rồi nhấn B | Cả bốn dấu sao literal bị xóa. Lệnh suy ra vùng đậm từ ký tự sát hai đầu vùng chọn. |
+
+[Issue #256](https://github.com/loveoverflowcom/vink/issues/256) giữ cách lặp, phạm vi
+của từng phép kiểm và các tiêu chí cho lần sửa. [Runtime Editor](../../../apps/vink-web/editor/README.md)
+chỉ tới corpus dùng chung và lane Chrome. Kết quả IME qua CDP cần được bổ sung bằng
+phiên gõ Telex/VNI với bàn phím hệ điều hành và thiết bị thật.
