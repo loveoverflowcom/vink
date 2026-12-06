@@ -46,6 +46,63 @@ impl Arm {
 #[path = "write_timing.rs"]
 mod write_timing;
 
+/// Measured requests per stream. The default keeps the historical 200; longer windows let a
+/// separately launched worker reach its production cadence (batch 200, 0.5–10 s idle backoff).
+fn requests() -> usize {
+    let n = std::env::var("VINK_BENCH_REQUESTS").map_or(200, |s| s.parse().unwrap());
+    assert!(
+        (1..=20_000).contains(&n),
+        "VINK_BENCH_REQUESTS out of range"
+    );
+    n
+}
+
+/// `process` runs the real `vink-worker` binary in its own OS process with its default
+/// settings; `inline` (default) keeps the historical in-test 64-event / 20 ms consumer.
+fn process_worker() -> bool {
+    match std::env::var("VINK_BENCH_WORKER").as_deref() {
+        Err(_) | Ok("inline") => false,
+        Ok("process") => true,
+        _ => panic!("VINK_BENCH_WORKER: expected inline or process"),
+    }
+}
+
+/// The launched worker is terminated even when an assertion fails.
+struct WorkerProcess(std::process::Child);
+
+impl WorkerProcess {
+    fn spawn(database_url: &str) -> Self {
+        let child = std::process::Command::new(env!("CARGO_BIN_EXE_vink-worker"))
+            .env_clear()
+            .env("DATABASE_URL", database_url)
+            .env("VINK_PROFILE", "local")
+            .env("VINK_PUBLIC_ORIGIN", "https://vink.example")
+            .env("RUST_LOG", "info")
+            .env("VINK_LOG_FORMAT", "json")
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        Self(child)
+    }
+
+    /// User + system CPU seconds from `/proc`; `None` where procfs is absent (macOS).
+    fn cpu_s(&self) -> Option<f64> {
+        let stat = std::fs::read_to_string(format!("/proc/{}/stat", self.0.id())).ok()?;
+        let fields: Vec<&str> = stat.rsplit_once(')')?.1.split_whitespace().collect();
+        let ticks: f64 =
+            fields.get(11)?.parse::<f64>().ok()? + fields.get(12)?.parse::<f64>().ok()?;
+        Some(ticks / 100.0)
+    }
+}
+
+impl Drop for WorkerProcess {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
 async fn streams(
     addr: SocketAddr,
     arm: Arm,
@@ -215,6 +272,30 @@ async fn window(pool: PgPool, size: i32, arm: Arm) {
     refresh(&pool, true).await.unwrap();
     sqlx::query("SELECT pg_stat_statements_reset(0,(SELECT oid FROM pg_database WHERE datname=current_database()),0)")
         .execute(&pool).await.unwrap();
+    // A separate worker starts after the warm drain, like a deployed consumer that is already
+    // idle in its backoff when traffic arrives. Its pool names itself `vink-app`.
+    let launched = (arm.worker && process_worker()).then(|| WorkerProcess::spawn(url.as_str()));
+    if launched.is_some() {
+        let deadline = Instant::now() + Duration::from_secs(30);
+        loop {
+            let up: bool = sqlx::query_scalar(
+                "SELECT EXISTS(SELECT FROM pg_stat_activity WHERE datname=current_database() AND application_name='vink-app')",
+            )
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            if up {
+                break;
+            }
+            assert!(Instant::now() < deadline, "worker did not connect");
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        // Let the startup statistics refresh and first empty pass finish.
+        tokio::time::sleep(Duration::from_millis(1500)).await;
+    }
+    let worker_cpu = launched.as_ref().and_then(WorkerProcess::cpu_s);
+    let n = requests();
+    let produced = if arm.producer { 2 * n as i64 } else { 0 };
     let schedule: Vec<Vec<u64>> = std::env::var("VINK_BENCH_ARRIVALS")
         .ok()
         .map(|s| serde_json::from_str(&s).unwrap())
@@ -227,9 +308,30 @@ async fn window(pool: PgPool, size: i32, arm: Arm) {
     let done = Arc::new(AtomicBool::new(false));
     let finished = done.clone();
     let consumer = worker_db.clone();
+    let observer = pool.clone();
+    let separate = launched.is_some();
     let background = tokio::spawn(async move {
         let mut applied = 0;
-        if arm.worker {
+        if separate {
+            // The launched worker owns consumption; observe the outbox until it is empty.
+            let mut deadline = None;
+            loop {
+                let left: i64 = sqlx::query_scalar("SELECT count(*) FROM reputation_events")
+                    .fetch_one(&observer)
+                    .await
+                    .unwrap();
+                if finished.load(Ordering::Acquire) {
+                    if left == 0 {
+                        applied = produced as usize;
+                        break;
+                    }
+                    let until =
+                        *deadline.get_or_insert_with(|| Instant::now() + Duration::from_secs(120));
+                    assert!(Instant::now() < until, "worker did not drain within 120 s");
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        } else if arm.worker {
             loop {
                 let n = reputation_projection::consume_batch(&consumer, 64)
                     .await
@@ -245,10 +347,10 @@ async fn window(pool: PgPool, size: i32, arm: Arm) {
         applied
     });
     let start = Instant::now();
-    let requests = streams(addr, arm, 21, 200, &schedule).await;
+    let requests = streams(addr, arm, 21, n, &schedule).await;
     let foreground = start.elapsed();
     done.store(true, Ordering::Release);
-    let n = background.await.unwrap();
+    let applied = background.await.unwrap();
     let drain = start.elapsed() - foreground;
     stop.store(true, Ordering::Release);
     let (age, waits, samples) = monitor.await.unwrap();
@@ -258,7 +360,7 @@ async fn window(pool: PgPool, size: i32, arm: Arm) {
         .fetch_one(&pool)
         .await
         .unwrap();
-    assert_eq!(n as i64 + remaining, if arm.producer { 400 } else { 0 });
+    assert_eq!(applied as i64 + remaining, produced);
     if arm.worker {
         assert_eq!(remaining, 0);
     }
@@ -273,7 +375,10 @@ async fn window(pool: PgPool, size: i32, arm: Arm) {
         "WINDOW {}",
         json!({"foreground_us":foreground.as_micros() as u64,"drain_us":drain.as_micros() as u64,
         "wal_bytes":wal,"before":before,"after":after,"cpu_s":cpu,"max_sampled_age_ms":age,
-        "sampled_states":waits,"samples":samples,"applied":n,"remaining":remaining,"streams":requests})
+        "sampled_states":waits,"samples":samples,"applied":applied,"remaining":remaining,
+        "worker":if separate {"process"} else if arm.worker {"inline"} else {"none"},
+        "worker_cpu_s":launched.as_ref().and_then(WorkerProcess::cpu_s).zip(worker_cpu).map(|(a,b)|a-b),
+        "streams":requests})
     );
     if let Some(probe) = probe {
         probe.report();
@@ -290,7 +395,7 @@ async fn mixed_factorial(pool: PgPool) {
         .unwrap_or_else(|_| "10000".into())
         .parse()
         .unwrap();
-    assert!(matches!(size, 10_000 | 100_000));
+    assert!(matches!(size, 10_000 | 100_000 | 1_000_000));
     let arm = Arm::named(&std::env::var("VINK_BENCH_ARM").unwrap_or_else(|_| "all".into()));
     match std::env::var("VINK_BENCH_RUNTIME").as_deref() {
         Ok("multi") => {
