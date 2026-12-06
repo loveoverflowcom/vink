@@ -301,6 +301,24 @@ async function collections(page, base, check) {
       Object.keys(before.rects).every(name => value.rects[name]?.every(
         (coordinate, index) => Math.abs(coordinate - before.rects[name][index]) <= 1)));
 
+    const unavailable = await holdAnswer(page, 'GET', CONTEXT);
+    await page.eval("window.dispatchEvent(new Event('focus'))");
+    const droppedStatus = await unavailable.held();
+    await unavailable.finish(true);
+    await page.waitFor("document.querySelector('#reader-collections-refresh-error button')", 'transient Collection failure offers a retry');
+    const transient = await snapshot();
+    await page.click('#reader-collections-refresh-error button');
+    await page.waitFor("!document.querySelector('#reader-collections-refresh-error') && document.activeElement?.id === 'feedback-heading'",
+      'Collection retry restores focus to the adjacent heading');
+    const recovered = await snapshot();
+    const beforeRevocationReads = reads.count();
+    await page.eval(`(() => {
+      const editor = document.querySelector('#root-composer');
+      editor.focus({preventScroll:true});
+      editor.setSelectionRange(3, 11, 'backward');
+      window.scrollTo(...${JSON.stringify(before.scroll)});
+    })()`);
+
     const changed = scratchSql(`UPDATE personal_collections
       SET audience='private', review_status='idle', evaluation_id=NULL, metadata_digest=NULL, policy_version=NULL
       WHERE id='${COLLECTION}' AND name='[Mẫu #860] Hai tác phẩm' AND audience='public'
@@ -317,11 +335,16 @@ async function collections(page, base, check) {
     const detail = await fetch(base + '/api/v1/collections/' + COLLECTION);
     const removedSSR = await fetch(url);
     const afterHtml = await removedSSR.text();
-    console.log('#860 coverage collections ' + JSON.stringify({ sameStatus, revokedStatus, freshReads, revokedReads:reads.count()-freshReads,
+    console.log('#860 coverage collections ' + JSON.stringify({ sameStatus, revokedStatus, freshReads, recoveryReads:beforeRevocationReads-freshReads, revokedReads:reads.count()-beforeRevocationReads, droppedStatus, transient, recovered,
       detailStatus:detail.status, clientRender, revokedSSR:!afterHtml.includes('collection-reader-context'), stableContext,
       before, pending, settled, pendingRevocation, afterRevocation,
       shifts:await layoutShifts(page) }));
     check(stableContext && freshReads === 1, 'unchanged Collection refresh retains its section, editor, scroll and geometry');
+    check(droppedStatus === 200 && beforeRevocationReads - freshReads === 2 &&
+      transient.nodes.collections && transient.context === before.context && transient.nodes.editor &&
+      transient.draft === before.draft && recovered.nodes.collections && recovered.nodes.editor &&
+      recovered.context === before.context,
+      'Collection transport failure keeps the valid context, with one deliberate recovery read');
     check(pendingRevocation.nodes.collections && detail.status === 404 && !afterHtml.includes('collection-reader-context') && !afterRevocation.context
       && afterRevocation.nodes.paper && afterRevocation.nodes.editor && afterRevocation.draft === DRAFT
       && afterRevocation.focus === 'root-composer' && afterRevocation.selection.join(',') === '3,11,backward',
