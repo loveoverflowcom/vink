@@ -650,7 +650,7 @@ pub fn TagSelector(
                                 if open { focus_query_now(); }
                             }
                             on:keydown=on_keydown>
-                            <SearchField id=query_id label="Tìm chủ đề" placeholder="Tìm chủ đề…" value=query
+                            <SearchField id=query_id label="Tìm chủ đề" placeholder="Tìm…" value=query
                                 on_input=on_query on_submit=|_: String| {} input_ref=input />
                             <p class="vk-tag-query__status m-0 wrap-anywhere" id=status_id role="status" aria-atomic="true">
                                 {compact_status}

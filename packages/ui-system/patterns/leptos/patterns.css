@@ -511,6 +511,7 @@
 }
 @media (max-width: 759px) {
   .vk-tag-picker {
+    padding: min(var(--vk-space-3), 12px);
     inset-block-start: calc(var(--vk-tag-picker-top, 0px) + var(--vk-space-3));
     inset-block-end: auto;
     margin-block: 0;
