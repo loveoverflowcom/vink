@@ -119,9 +119,11 @@ trình duyệt; không có nguồn ngẫu nhiên thì nút khóa kèm lý do.
 
 ### Xóa tác phẩm (#692, #810)
 
-Từ Bàn viết, mở tác phẩm rồi chọn **Tùy chọn bài viết → Xóa tác phẩm** trong Editor.
-Hộp thoại xác nhận giữ chữ đang viết khi hủy. Khi xác nhận xóa thành công, Editor quay
-về Bàn viết, tải lại danh sách và đưa focus về tiêu đề trang.
+Từ Bàn viết, mở tác phẩm rồi chọn **Quản lý → Xóa tác phẩm** cạnh tiêu đề
+Editor. Vị trí này thay cho hành động từng nằm trong Tùy chọn bài viết (#869).
+Bàn viết giữ đường dẫn đến màn chi tiết theo #810. Hộp thoại xác nhận giữ chữ đang
+viết khi hủy và trả focus về Quản lý tác phẩm. Khi xác nhận xóa thành công, Editor
+quay về Bàn viết, tải lại danh sách và đưa focus về tiêu đề trang.
 
 Base `3538d9c1496192bb73c6191070da2baa908eef2d`. Chrome
 `cargo xtask verify web --scenario publication --scenario review` đạt ở

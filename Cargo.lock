@@ -3559,10 +3559,12 @@ name = "vink-patterns"
 version = "0.1.0"
 dependencies = [
  "leptos",
+ "send_wrapper",
  "time",
  "vink-intl",
  "vink-ui",
  "wasm-bindgen",
+ "web-sys",
 ]
 
 [[package]]

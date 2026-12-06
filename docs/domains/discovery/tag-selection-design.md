@@ -102,6 +102,24 @@ Screen #editor-page — viết và lưu một bản nháp
 - **Compare:** cùng vùng/state ở 320/390/834/1024/1440, sáng/tối, chữ 100/200 %: chip không cắt, không
   cuộn ngang, CodeMirror giữ caret/undo khi thẻ đổi; keyboard/IME kiểm riêng với ảnh.
 
+## Bộ chọn compact trong Editor (#869)
+
+- “Chọn chủ đề” mở một popover và đưa focus vào ô “Tìm…” có tên “Tìm chủ đề”. Danh sách dùng
+  các chủ đề gốc có sẵn trong catalog khi ô trống và dùng kết quả từ máy chủ khi
+  gõ. Tên thay thế đã khớp xuất hiện ngay trong hàng kết quả. Catalog là danh
+  sách giới hạn và có thể tìm thêm bằng ô tìm.
+- ↑/↓ di chuyển qua hàng còn chọn được, Enter và Space chọn hàng đang focus.
+  Enter trong ô tìm không ghi thay đổi. Sau khi chọn, ô tìm trống và giữ focus
+  để chọn tiếp. Hàng đã chọn có dấu kiểm và tên trạng thái cho trình đọc màn hình.
+  Khi đủ ba chủ đề, việc bỏ một chip mở lại khả năng chọn. Escape, Back hoặc bấm
+  ra ngoài đóng popover. Khi gập Tùy chọn bài viết, focus về nút mở bảng.
+- Dạng bài rỗng hợp lệ được lược đi. Dạng bài đã gắn, kể cả thẻ ngừng dùng,
+  vẫn đọc được và có đường sửa. Catalog hoặc tìm kiếm lỗi có nút thử lại.
+  Lượt tải chậm và ký tự đang ghép dấu đi qua cùng owner truy vấn của Editor.
+- Gallery Leptos và CMP vẫn có mẫu TAG-PR-05 theo hợp đồng lịch sử ở trên.
+  [Bố cục Editor](../writing/editor-layout.md#bộ-chọn-chủ-đề-và-quản-lý-tác-phẩm-869)
+  mô tả vị trí và vùng nhìn cho chế độ compact ở Web.
+
 ## Bàn giao cho #100
 
 `TagChip` (chip có nút bỏ, trạng thái ngừng dùng/lỗi bằng chữ) và `TagSelector` (facts + callback,

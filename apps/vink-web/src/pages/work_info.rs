@@ -20,6 +20,8 @@ pub(crate) const RECOVERY_CLASS: &str = "vk-editor-recovery [&>.vk-ui-notice]:p-
 /// The theme query field; “Ở lại” returns focus here when the author was choosing tags.
 #[cfg_attr(not(feature = "browser"), allow(dead_code))]
 pub const QUERY_ID: &str = "work-tags-query";
+#[cfg(feature = "browser")]
+pub const PICKER_ID: &str = "work-tags-picker";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(not(feature = "browser"), allow(dead_code))]
@@ -40,6 +42,12 @@ pub fn WorkInfo(
     let work_id = StoredValue::new(work_id);
     let catalog = RwSignal::new(CatalogFacts::Loading);
     let query = RwSignal::new(QueryState::<TagSuggestion>::default());
+    #[cfg(feature = "browser")]
+    if let Some(navigation) = use_context::<crate::navigation::NavigationGuard>() {
+        let registration =
+            navigation.set_overlay(move |_| super::desk::close_editor_popover(PICKER_ID));
+        on_cleanup(move || navigation.clear_overlay(registration));
+    }
 
     // Never replaces a loaded session: retrying is offered only while no tags are loaded.
     let load_tags = move || {
@@ -139,7 +147,6 @@ pub fn WorkInfo(
             .collect::<Vec<_>>()
     });
     let options = Signal::derive(move || query.with(|q| adapters::tag_options(q.phase())));
-    let exact = Signal::derive(move || query.with(|q| adapters::exact_option(q.phase())));
     let raw = Signal::derive(move || query.with(|q| q.raw().to_string()));
     let status = Memo::new(move |_| session.with(DraftSession::tag_status));
     let loaded = move || session.with(|s| s.tags.is_some());
@@ -226,7 +233,8 @@ pub fn WorkInfo(
                 .into_any(),
                 _ => view! { <crate::ui::PendingRead label="Đang tải thẻ…" /> }.into_any(),
             }>
-                <TagSelector id="work-tags" compact=true form themes catalog query=raw options exact
+                <TagSelector id="work-tags" compact=true form themes catalog query=raw options
+                    on_retry_catalog=move |_| load_catalog()
                     on_form=Callback::new(move |id: Option<String>| edit(&|t| t.choose_form(id.clone())))
                     on_add_theme=Callback::new(move |id: String| {
                         edit(&|t| { let _ = t.add_theme(&id); });

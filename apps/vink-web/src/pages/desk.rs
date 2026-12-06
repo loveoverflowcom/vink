@@ -3,6 +3,7 @@
 
 use leptos::html;
 use leptos::prelude::*;
+use leptos::tachys::html::attribute::custom::custom_attribute;
 use leptos_meta::{Meta, Title};
 use leptos_router::hooks::use_params_map;
 
@@ -1087,6 +1088,50 @@ fn EditorHeading(#[prop(into)] label: Signal<&'static str>) -> impl IntoView {
     }
 }
 
+const WORK_ACTIONS_TRIGGER: &str = "editor-work-actions-toggle";
+const WORK_ACTIONS_PANEL: &str = "editor-work-actions";
+
+#[component]
+fn WorkActions(#[prop(into)] on_delete: Callback<()>) -> impl IntoView {
+    #[cfg(feature = "browser")]
+    if let Some(navigation) = use_context::<NavigationGuard>() {
+        let registration =
+            navigation.set_overlay(move |_| close_editor_popover(WORK_ACTIONS_PANEL));
+        on_cleanup(move || navigation.clear_overlay(registration));
+    }
+
+    view! {
+        <Button id=WORK_ACTIONS_TRIGGER variant=ButtonVariant::Text leading=IconName::MoreVert
+            popover_target=WORK_ACTIONS_PANEL accessible_label=Signal::stored("Quản lý tác phẩm".to_owned())>
+            "Quản lý"
+        </Button>
+        <div id=WORK_ACTIONS_PANEL class="vk-editor-work-actions" {..custom_attribute("popover", "auto")}
+            role="group" aria-label="Quản lý tác phẩm">
+            <Button variant=ButtonVariant::DangerText id="editor-delete-work" has_popup="dialog" autofocus=true
+                on_press=move |_| {
+                    #[cfg(feature = "browser")]
+                    {
+                        close_editor_popover(WORK_ACTIONS_PANEL);
+                        focus_element_by_id(WORK_ACTIONS_TRIGGER);
+                    }
+                    on_delete.run(());
+                }>
+                "Xóa tác phẩm"
+            </Button>
+        </div>
+    }
+}
+
+#[cfg(feature = "browser")]
+pub(super) fn close_editor_popover(id: &str) -> bool {
+    use wasm_bindgen::JsCast;
+    document()
+        .get_element_by_id(id)
+        .and_then(|element| element.dyn_into::<web_sys::HtmlElement>().ok())
+        .filter(|panel| panel.matches(":popover-open").unwrap_or(false))
+        .is_some_and(|panel| panel.hide_popover().is_ok())
+}
+
 /// The field that last held focus, so "Ở lại" returns the author to where they were writing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Field {
@@ -1106,7 +1151,8 @@ fn Editor(draft: Draft) -> impl IntoView {
     let leave = RwSignal::new(LeaveGuard::<DraftTicket>::default());
     let labels = RwSignal::new(crate::ui::adapters::TagLabels::default());
     let navigation = use_context::<NavigationGuard>();
-    let deletion = WorkDeletion::new(crate::account::Session::current(), "work-options-toggle");
+    let author_session = crate::account::Session::current();
+    let deletion = WorkDeletion::new(author_session, WORK_ACTIONS_TRIGGER);
     let on_deleted = Callback::new(move |_: String| {
         // The author already confirmed deletion, including any unsaved editor text.
         if let Some(navigation) = navigation {
@@ -1975,7 +2021,14 @@ fn Editor(draft: Draft) -> impl IntoView {
             }
         >
             <header class="vk-editor-topbar flex flex-wrap items-center justify-between gap-vk-3">
-                <EditorHeading label=Signal::derive(move || heading.get()) />
+                <div class="vk-editor-topbar__heading flex flex-wrap items-center gap-vk-2 min-w-0">
+                    <EditorHeading label=Signal::derive(move || heading.get()) />
+                    <Show when=move || !work_id.with_value(String::is_empty) && author_session.profile_scope.get().is_some()>
+                        <WorkActions on_delete=move |_| {
+                            deletion.show(work_id.get_value(), untitled(&title.get_untracked()), WORK_ACTIONS_TRIGGER.into());
+                        } />
+                    </Show>
+                </div>
                 <crate::ui::patterns::EditorToolbar attr:id="editor-toolbar" attr:data-testid="editor-toolbar"
                     status=Signal::derive(move || status_label.get())
                     status_token=Signal::derive(move || status_token.get())
@@ -2330,7 +2383,15 @@ fn Editor(draft: Draft) -> impl IntoView {
                             }}
                         </dialog>
                     </Show>
-                    <details id="work-options" node_ref=options_panel class="vk-work-options rounded-vk-card bg-vk-bg-content min-w-0">
+                    <details id="work-options" node_ref=options_panel class="vk-work-options rounded-vk-card bg-vk-bg-content min-w-0"
+                        on:toggle=move |_| {
+                            #[cfg(feature = "browser")]
+                            if options_panel.get_untracked().is_some_and(|panel| !panel.has_attribute("open"))
+                                && close_editor_popover(super::work_info::PICKER_ID)
+                            {
+                                focus_element_by_id("work-options-toggle");
+                            }
+                        }>
                         <summary id="work-options-toggle" class="vk-work-options__toggle">
                             <vink_ui::Icon name=IconName::FilterList size=vink_ui::IconSize::Small />
                             <span>"Tùy chọn bài viết"</span>
@@ -2370,12 +2431,6 @@ fn Editor(draft: Draft) -> impl IntoView {
                                     on_save=Callback::new(move |()| save())
                                     is_composing=Callback::new(move |()| title_composing.get_value() || body.is_composing()) />
                             }.into_any()}
-                            <div>
-                                <Button variant=ButtonVariant::DangerText id="editor-delete-work" has_popup="dialog"
-                                    on_press=move |_| deletion.show(work_id.get_value(), untitled(&title.get_untracked()), "editor-delete-work".into())>
-                                    "Xóa tác phẩm"
-                                </Button>
-                            </div>
                         </div>
                     </details>
                 </div>

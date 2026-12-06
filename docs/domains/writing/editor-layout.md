@@ -10,7 +10,7 @@ và [bàn giao 13 ảnh, ZIP](https://github.com/loveoverflowcom/vink/issues/428
 ## Bố cục và nguồn dữ liệu
 
 - Route `/ban-viet/{id}` dùng một EditorView và DraftSession. Thanh đầu trang giữ nút Bàn viết,
-  tên màn, trạng thái lưu, một ô thao tác lưu và menu Chi tiết lưu. “Gửi” ở bản mới vẫn là lưu nháp
+  tên màn, lối Quản lý tác phẩm, trạng thái lưu, một ô thao tác lưu và menu Chi tiết lưu. “Gửi” ở bản mới vẫn là lưu nháp
   theo projection hiện có. Gửi kiểm duyệt và chuyển riêng tư là thao tác xác nhận trong phần Công khai.
 - Mặt giấy dùng `bg-content`, cột bên rộng 17rem (nới tới 19rem chỉ bằng phần giấy 48rem không dùng,
   #593) và giấy tối đa 48rem. Khi nội dung còn dưới 50rem
@@ -19,11 +19,10 @@ và [bàn giao 13 ảnh, ZIP](https://github.com/loveoverflowcom/vink/issues/428
   Mục lục Markdown ở cùng cột phụ khi đủ chỗ và dùng sheet native khi hẹp.
 - Bảng Tùy chọn bài viết (#593): tiêu đề theo type role `section`, các nhóm cách bằng khoảng
   trống thay vì divider; select, chip và nút dùng `radius-full` của shared primitive. Chủ đề trống
-  chỉ còn count 0/3 và nút “Thêm chủ đề”. Thẻ đã lưu không có nhãn; “Chưa lưu thẻ”, đang lưu, lỗi,
+  chỉ còn số lượng 0/3 và nút “Chọn chủ đề”. Thẻ đã lưu không có nhãn; “Chưa lưu thẻ”, đang lưu, lỗi,
   từ chối và xung đột vẫn hiện. Nút chính của Công khai rộng hết bảng.
 - Lưu yên lặng (#593 AC-12–14, [VDR-EDITOR-SAVE-PROJECTION@r2](../../decisions/proposals/editor/VDR-EDITOR-SAVE-PROJECTION.r2.toml)
-  `PENDING`): khi chữ và thẻ cùng được xác nhận, thanh đầu trang chỉ còn nút Bàn viết, tên màn và
-  “Chi tiết lưu”, không có “✓ Đã lưu”, icon thay thế hay snackbar. Readout và ô hành động giữ kích thước
+  `PENDING`): khi chữ và thẻ cùng được xác nhận, thanh lưu vẫn yên lặng và giữ “Chi tiết lưu”. Readout và ô hành động giữ kích thước
   dành sẵn nên thanh và giấy không nhảy khi nút Lưu xuất hiện; ở màn hẹp, hàng thanh lưu lúc clean
   chỉ còn “…” (đánh đổi có chủ đích: tránh xô chữ khi đang gõ). Autosave chữ sau lần gửi đầu: 5 giây sau lần
   gõ cuối readout yên lặng nhưng nút Lưu vẫn còn; lượt gửi của timer chỉ hiện “Đang lưu” khi quá
@@ -37,6 +36,34 @@ và [bàn giao 13 ảnh, ZIP](https://github.com/loveoverflowcom/vink/issues/428
 - Tác giả thử lưu lại tại thanh lưu. Xử lý xung đột chữ mở dialog có “Ở lại viết” và “Lưu đè bản
   của tôi”. Guard rời hai bước và các lựa chọn xử lý xung đột thẻ tiếp tục dùng các owner hiện có.
   Màu và cỡ chữ (100%/150%) chỉnh tại `/toi`; 200% dùng cho kiểm stress.
+
+## Bộ chọn chủ đề và quản lý tác phẩm (#869)
+
+```text
+Screen /ban-viet/{id} — tác giả viết và quản lý tác phẩm
+  Region #editor-heading — Bàn viết, tên màn, nút Quản lý tác phẩm
+    Overlay #editor-work-actions — Xóa tác phẩm
+  Region #editor-toolbar — trạng thái và hành động lưu
+  Region #editor-paper — bản thảo
+  Region #work-options — Tùy chọn bài viết
+    Region #work-tags — Dạng bài nếu có dữ liệu hoặc cần phục hồi, Chủ đề n/3 và chip
+      Overlay #work-tags-picker — Tìm chủ đề, trạng thái, một danh sách cuộn
+    Region #editor-format-region — Định dạng
+    Region Công khai — công tắc và hành động theo phiên bản
+  Dialog #delete-work-dialog — xác nhận xóa
+```
+
+- Dùng popover native trên nền tonal. Màn rộng neo bộ chọn vào nút; màn hẹp đặt
+  ở đầu vùng nhìn và giới hạn chiều cao theo vùng còn lại khi bàn phím xuất hiện.
+  Mở bộ chọn giữ nguyên vị trí mặt viết. Gập bảng đóng popover nhưng giữ lựa chọn
+  và câu tìm kiếm. Xem [quy tắc tương tác của bộ chọn](../discovery/tag-selection-design.md#bộ-chọn-compact-trong-editor-869).
+- Nút “Quản lý” có tên truy cập “Quản lý tác phẩm”. Nút nằm cùng nhóm tiêu đề
+  màn chi tiết, bên ngoài thanh lưu và Tùy chọn bài viết. Tác giả có bản nháp đã
+  tải và phiên xác nhận mới thấy nút.
+  Sau khi hủy xác nhận, focus về nút quản lý đang hiện. [Luồng xóa của tác giả](../publication/author-web.md#xóa-tác-phẩm-692-810).
+- Đối chiếu khi bảng đóng, picker mở với catalog, kết quả, đủ ba chủ đề, lỗi và
+  khi mở quản lý/xác nhận. Kiểm cả giao diện sáng/tối với chữ 100%/200%.
+  Kiểm riêng trạng thái bàn phím, bảo toàn EditorView và nội dung bản thảo.
 
 ## Focus trên mặt viết (#526)
 
