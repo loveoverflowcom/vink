@@ -41,7 +41,10 @@ pub(super) fn RegistrationForm(
                         error.set(None);
                         step.address.set(address);
                         step.expires.set(Some(expires));
-                        verifying.set(true);
+                        // A resend replaces the proof within the same verification form.
+                        if !verifying.get_untracked() {
+                            verifying.set(true);
+                        }
                     }
                     Err(e) => {
                         if e == AuthError::InvalidEmail && !email.show_error(email_revision) {

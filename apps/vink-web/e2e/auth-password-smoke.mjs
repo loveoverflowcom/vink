@@ -2,7 +2,7 @@
 // The mail carrier is a local outbox. Faults delay/drop a real response or explicitly inject
 // a refusal; no synthetic success is used. Don't log request bodies, credentials or cookies.
 
-import { checkAuthR31, checkModeSwitches, snapshotAuthAction, checkAuthPending } from './auth-r3-smoke.mjs';
+import { checkAuthR31, checkModeSwitches, createContrastMeasure, snapshotAuthAction, checkAuthPending } from './auth-r3-smoke.mjs';
 import { accountDeletionFixtureSql, authorFixtureSql, standaloneFixtureSql } from './author-fixtures.mjs';
 import { randomUUID } from 'node:crypto';
 import { wakeDesk } from './desk-lifecycle.mjs';
@@ -222,19 +222,15 @@ async function matrix(page, scenario, anchor, check) {
             el.scrollWidth > el.clientWidth + 1 && el.tagName !== 'INPUT');
         });
       const font = [...document.fonts].some(f => f.family.includes('Be Vietnam Pro') && f.status === 'loaded');
-      const toRgb = (value) => value.match(/[0-9.]+/g)?.slice(0, 3).map(Number);
-      const luminance = (rgb) => rgb.map(c => (c /= 255) <= .04045 ? c/12.92 : ((c+.055)/1.055)**2.4)
-        .reduce((sum, c, i) => sum + c * [.2126, .7152, .0722][i], 0);
+      const compare = (${createContrastMeasure})();
       const contrast = el => {
-        const text = toRgb(getComputedStyle(el).color);
-        let background;
-        for (let p = el; p && !background; p = p.parentElement) {
-          const value = getComputedStyle(p).backgroundColor;
-          if (value !== 'rgba(0, 0, 0, 0)' && value !== 'transparent') background = toRgb(value);
+        for (let p = el; p; p = p.parentElement) {
+          const fill = getComputedStyle(p).backgroundColor;
+          if (fill !== 'rgba(0, 0, 0, 0)' && fill !== 'transparent') {
+            return compare(getComputedStyle(el).color, fill);
+          }
         }
-        if (!background) return null;
-        const [a,b] = [luminance(text), luminance(background)].sort((x,y)=>y-x);
-        return (a+.05)/(b+.05);
+        return null;
       };
       const contrasts = [...section.querySelectorAll('label,.vk-account-error,.vk-ui-field__help,.vk-ui-field__error')]
         .filter(el => !el.classList.contains('vk-ui-visually-hidden')).map(contrast).filter(r => r !== null);
