@@ -6183,6 +6183,10 @@ async function draftTags(page, workId) {
   await page.key('Escape');
   await page.waitFor(`!(${TOPIC_PICKER_OPEN}) && document.activeElement.id === 'work-tags-query-toggle'`, 'Escape closes and restores focus');
   await openTopicPicker(page);
+  await page.eval(`[...document.querySelectorAll(${JSON.stringify(TOPIC_ROWS)})].at(-1).focus()`);
+  await page.key('Tab');
+  await page.waitFor(`!(${TOPIC_PICKER_OPEN}) && document.activeElement?.tagName !== 'BODY'`, 'Tab leaves the picker and keeps focus on the next control');
+  await openTopicPicker(page);
   await page.click('#editor-heading');
   await page.waitFor(`!(${TOPIC_PICKER_OPEN})`, 'outside click dismisses the picker');
   await page.eval("location.hash = '869-topic-picker'");

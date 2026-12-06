@@ -542,6 +542,10 @@ pub fn TagSelector(
             if ev.is_composing() || ev.key_code() == 229 {
                 return;
             }
+            let key = ev.key();
+            if !matches!(key.as_str(), "ArrowDown" | "ArrowUp") && (compact || key != "Escape") {
+                return;
+            }
             let target = event_target::<leptos::web_sys::Element>(&ev).id();
             let stops = current_options.with(|items| {
                 items
@@ -552,7 +556,7 @@ pub fn TagSelector(
                     .collect::<Vec<_>>()
             });
             let current = stops.iter().position(|id| *id == target);
-            let next = match (ev.key().as_str(), current) {
+            let next = match (key.as_str(), current) {
                 ("ArrowDown", None) if target == query_id => stops.first(),
                 ("ArrowDown", Some(i)) => stops.get(i + 1),
                 ("ArrowUp", Some(0)) => Some(&query_id),
@@ -648,6 +652,24 @@ pub fn TagSelector(
                                 let open = picker.get_untracked().is_some_and(|panel| panel.matches(":popover-open").unwrap_or(false));
                                 search_open.set(open);
                                 if open { focus_query_now(); }
+                            }
+                            on:focusout=move |event: leptos::ev::FocusEvent| {
+                                // Tab can leave the nonmodal picker. Keep the new focus visible.
+                                #[cfg(target_arch = "wasm32")]
+                                if event.related_target().is_some() {
+                                    request_animation_frame(move || {
+                                        if let Some(panel) = picker.try_get_untracked().flatten()
+                                            && panel.matches(":popover-open").unwrap_or(false)
+                                            && document().active_element().is_some_and(|active| {
+                                                active.tag_name() != "BODY" && !panel.contains(Some(&active))
+                                            })
+                                        {
+                                            let _ = panel.hide_popover();
+                                        }
+                                    });
+                                }
+                                #[cfg(not(target_arch = "wasm32"))]
+                                let _ = event;
                             }
                             on:keydown=on_keydown>
                             <SearchField id=query_id label="Tìm chủ đề" placeholder="Tìm…" value=query
