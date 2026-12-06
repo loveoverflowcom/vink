@@ -15,38 +15,46 @@ pub(super) struct Driver {
 }
 
 #[derive(Clone, Copy)]
-struct DraftSlot(RwSignal<Option<Driver>>);
+pub(super) struct DraftSlot(RwSignal<Option<Driver>>);
 
-pub(crate) fn provide_draft(session: Session) {
-    let slot = RwSignal::new(None::<Driver>);
-    provide_context(DraftSlot(slot));
-    Effect::new(move |_| {
-        let scope = session.profile_scope.get();
-        if slot.with_untracked(|saved| {
-            saved
-                .as_ref()
-                .is_some_and(|d| Some(&d.scope) != scope.as_ref())
-        }) {
-            slot.set(None);
-        }
-    });
-}
+impl DraftSlot {
+    pub fn provide(session: Session) -> Self {
+        let slot = RwSignal::new(None::<Driver>);
+        let draft = Self(slot);
+        provide_context(draft);
+        Effect::new(move |_| {
+            let scope = session.profile_scope.get();
+            if slot.with_untracked(|saved| {
+                saved
+                    .as_ref()
+                    .is_some_and(|d| Some(&d.scope) != scope.as_ref())
+            }) {
+                slot.set(None);
+            }
+        });
+        draft
+    }
 
-impl Driver {
-    pub fn mount(session: Session, scope: String, initial: OwnProfile) -> Self {
-        let DraftSlot(slot) = expect_context();
-        if let Some(d) = slot.get_untracked().filter(|d| d.scope == scope) {
+    pub fn current() -> Self {
+        expect_context()
+    }
+
+    pub fn mount(self, session: Session, scope: String, initial: OwnProfile) -> Driver {
+        if let Some(d) = self.0.get_untracked().filter(|d| d.scope == scope) {
             d.state.update(|e| e.observe(initial));
             return d;
         }
-        let d = Self {
+        let d = Driver {
             session,
             scope,
             state: ArcRwSignal::new(Editor::new(initial)),
         };
-        slot.set(Some(d.clone()));
+        self.0.set(Some(d.clone()));
         d
     }
+}
+
+impl Driver {
     pub(super) fn live(&self) -> bool {
         self.session
             .profile_scope
