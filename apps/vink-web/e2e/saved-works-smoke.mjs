@@ -211,7 +211,8 @@ export async function readerSave(page, { args, check, openPage, reader, other })
       return { icon: b.querySelector('.vk-ui-toggle__glyph [data-icon]')?.dataset.icon, check: !!b.querySelector('.vk-ui-toggle__mark [data-icon=check]'),
         name: b.getAttribute('aria-label'), radius: [s.borderTopLeftRadius, s.borderTopRightRadius, s.borderBottomRightRadius, s.borderBottomLeftRadius],
         link: link && [link.textContent.trim(), link.getAttribute('href'), Math.round(link.getBoundingClientRect().height)],
-        live: ${feedback}.getAttribute('aria-live'), focus: document.activeElement === b };
+        live: ${feedback}.getAttribute('aria-live'), focus: document.activeElement === b,
+        confirmedNoteClip: getComputedStyle(${feedback}.querySelector('[data-note=confirmed]')).clipPath };
     })()`);
     const ackAnchors = await measureLayout(page, readerActionAnchors);
     const actionDrift = [layoutDrift(idleAnchors, pendingAnchors), layoutDrift(idleAnchors, ackAnchors)];
@@ -222,7 +223,8 @@ export async function readerSave(page, { args, check, openPage, reader, other })
       /^[0-9a-f-]{36}$/.test(sent.seen[0].principal ?? ''),
       `#388 one PUT with the confirmed generation and the acting principal, even after a second Enter while pending (${JSON.stringify(sent.seen)})`);
     check(confirmed.icon === 'bookmark' && confirmed.check && confirmed.name === 'Lưu' && confirmed.radius.every(r => r === '28px') &&
-      confirmed.live === 'polite' && confirmed.focus && confirmed.link?.[0] === 'Mở Đã lưu' &&
+      confirmed.live === 'polite' && confirmed.confirmedNoteClip === 'inset(50%)' &&
+      confirmed.focus && confirmed.link?.[0] === 'Mở Đã lưu' &&
       /^\/@[^/]+\/da-luu$/.test(confirmed.link?.[1] ?? '') && confirmed.link?.[2] >= 44,
       `#388 D3: filled bookmark, check, full pill, stable name “Lưu”, polite note with “Mở Đã lưu” ≥44px (${JSON.stringify(confirmed)})`);
 

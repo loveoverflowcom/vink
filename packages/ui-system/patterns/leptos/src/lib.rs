@@ -1282,6 +1282,7 @@ pub fn save_copy() -> ToggleCopy {
 pub fn SaveAction(
     #[prop(into)] id: String,
     #[prop(into)] facts: Signal<SaveFacts>,
+    #[prop(optional)] quiet_saved_confirmation: bool,
     #[prop(into)] on_set: Callback<bool>,
     #[prop(into)] on_recover: Callback<RecoveryIntent>,
 ) -> impl IntoView {
@@ -1312,7 +1313,10 @@ pub fn SaveAction(
             })
     });
     view! {
-        <span class="vk-save" data-kind="save">
+        <span class="vk-save" data-kind="save"
+            data-quiet-saved=move || (quiet_saved_confirmation
+                && facts.with(|f| matches!(&f.outcome, Some(SaveOutcome::Saved { .. })))).then_some("true")
+        >
             <ToggleAction
                 id
                 copy=save_copy()

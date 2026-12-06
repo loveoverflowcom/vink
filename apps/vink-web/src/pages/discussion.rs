@@ -1634,7 +1634,7 @@ fn DiscussionComposer(
         view! {
             <For each=move || [draft_owner.get()] key=|owner| *owner children=move |_| view! {
                 <compact::CompactField id=editor_id.get_value() label=field_label
-                    placeholder=if is_reply { "Viết phản hồi…" } else { "Chia sẻ cảm nhận của bạn…" }
+                    placeholder=if is_reply { "Viết phản hồi…" } else { "Chia sẻ cảm nhận…" }
                     description=description.clone()
                     controller composer=key value on_input=edit mode=field_mode />
             } />

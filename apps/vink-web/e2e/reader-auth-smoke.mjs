@@ -6,6 +6,7 @@ import { account, fill, HYDRATED, mailedCode, q } from './auth-smoke.mjs';
 import { captureRequest, holdAnswer } from './auth-browser-network.mjs';
 import { checkAuthR31, checkModeSwitches, snapshotAuthAction } from './auth-r3-smoke.mjs';
 import { matchesAXButton } from './visual-evidence.mjs';
+import { recordTransport } from './web-request-ledger.mjs';
 
 const WORK = '33333333-3333-4333-8333-333333333333';
 const ROOT = '3ac70000-0000-4000-8000-000000000002';
@@ -141,12 +142,119 @@ async function endorsementAuthSuccess(owner, { args, check, openPage, seen }) {
   }
 }
 
+
+async function qualifyReaderCoverage(page, { args, check }) {
+  const wait = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+  const linkedTarget = 'comment-' + ROOT;
+  const linkedPath = DISCUSSION + '/public/comments/' + ROOT;
+  const linkedUrl = args.base + HERE + '?nhan-xet=' + ROOT + '#' + linkedTarget;
+  const wire = captureRequest(page, 'GET', linkedPath);
+  try {
+    const initial = await holdAnswer(page, 'GET', linkedPath);
+    await page.goto(linkedUrl);
+    const initialStatus = await initial.held();
+    await initial.finish(true);
+    await page.waitFor(q('#discussion-load-retry') + '?.dataset.state === "enabled"', 'linked retry control after dropped read');
+    await page.eval(`(() => {
+      const region = document.querySelector('#feedback-region');
+      const heading = document.querySelector('#feedback-heading');
+      const button = document.querySelector('#discussion-load-retry');
+      button.focus();
+      window.vinkLinkedRetry = {region, heading, button};
+    })()`);
+    const read = () => page.eval(`(() => {
+      const old = window.vinkLinkedRetry;
+      const rect = (node) => {
+        const r = node?.getBoundingClientRect();
+        return r ? [r.x + scrollX, r.y + scrollY, r.width, r.height] : null;
+      };
+      return { region: old.region === document.querySelector('#feedback-region'),
+        heading: old.heading === document.querySelector('#feedback-heading'),
+        button: old.button === document.querySelector('#discussion-load-retry'),
+        focus: document.activeElement?.id, scroll: scrollY,
+        headingRect: rect(old.heading), regionRect: rect(old.region), retryRect: old.button.isConnected ? rect(old.button) : null,
+        pending: document.body.innerText.includes('Đang mở nhận xét…') };
+    })()`);
+    const before = await read();
+    const retry = await holdAnswer(page, 'GET', linkedPath);
+    await page.key('Enter');
+    const retryStatus = await retry.held();
+    const pending = await read();
+    await retry.finish(false, true);
+    await page.waitFor(active(linkedTarget), 'linked retry success focuses public target');
+    const after = await read();
+    console.log('#860 coverage linked ' + JSON.stringify({ initialStatus, retryStatus, gets:wire.count(), before, pending, after }));
+    check(initialStatus === 200 && retryStatus === 200 && wire.count() === 2 &&
+      before.region && pending.region && pending.heading && after.region, 'linked retry uses one additional real read and recovers the public target');
+  } finally {
+    wire.close();
+  }
+
+  await page.goto(args.base + HERE);
+  await page.waitFor(`${HYDRATED} && ${standing('anonymous')} && ${q(ROOT_EDITOR)}`, 'guest Reader ready for natural history');
+  await page.typeAtEnd(ROOT_EDITOR, ROOT_TEXT);
+  const first = await page.eval(`(() => {
+    const editor = document.querySelector('#root-composer');
+    editor.setSelectionRange(3, 12, 'backward');
+    const heading = document.querySelector('#feedback-heading');
+    window.vinkNaturalHistory = {editor, heading, y:scrollY, visits:[]};
+    window.addEventListener('pageshow', event => window.vinkNaturalHistory.visits.push({isTrusted:event.isTrusted, persisted:event.persisted}));
+    return performance.timeOrigin;
+  })()`);
+  const refused = [];
+  const listener = (event) => {
+    if (event.sessionId === page.sessionId && event.method === 'Page.backForwardCacheNotUsed') {
+      refused.push(event.params.notRestoredExplanations?.map(({reason,type}) => ({reason,type})) ?? []);
+    }
+  };
+  page.cdp.listeners.push(listener);
+  const historyWire = captureRequest(page, 'GET', DISCUSSION + '/public');
+  await page.goto('about:blank');
+  await page.eval('history.back()');
+  await page.waitFor(`location.pathname === ${JSON.stringify(HERE)} && ${HYDRATED} && ${q(ROOT_EDITOR)}`, 'natural Reader return');
+  await wait(450);
+  const back = await page.eval(`(() => {
+    const old = window.vinkNaturalHistory;
+    const input = document.querySelector('#root-composer');
+    return { timeOrigin:performance.timeOrigin, hits:old?.visits ?? [], sameEditor:old?.editor === input,
+      sameHeading:old?.heading === document.querySelector('#feedback-heading'), focus:document.activeElement?.id,
+      selected:[input.selectionStart,input.selectionEnd,input.selectionDirection], value:input.value === ${JSON.stringify(ROOT_TEXT)},
+      scroll:scrollY, originalScroll:old?.y };
+  })()`);
+  historyWire.close();
+  page.cdp.listeners = page.cdp.listeners.filter(item => item !== listener);
+  const persisted = back.timeOrigin === first && back.hits.some(event => event.isTrusted && event.persisted);
+  console.log('#860 coverage bfcache ' + JSON.stringify({ persisted, publicHeads:historyWire.count(), refused, ...back }));
+
+  if (process.env.VINK_860_GUEST_IDLE !== '1') return;
+  const ledger = recordTransport(page, args.base, () => 'guest-idle');
+  const at = await page.eval(`(() => {
+    window.vinkGuestWentHidden = document.hidden;
+    document.addEventListener('visibilitychange', () => { window.vinkGuestWentHidden ||= document.hidden; });
+    return performance.now();
+  })()`);
+  try {
+    await wait(300_000);
+    const idle = await page.eval(`({ elapsedMs: Math.round(performance.now() - ${at}),
+      stayedVisible: !document.hidden && !window.vinkGuestWentHidden,
+      anonymous: document.querySelector('#reader-auth')?.dataset.standing === 'anonymous' })`);
+    const reads = ledger.rows.filter(row => row.method === 'GET' &&
+      ['public-discussion','own-discussion','actor-discussion'].includes(row.kind));
+    console.log('#860 coverage guest-idle ' + JSON.stringify({ ...idle, reads:reads.length }));
+    check(idle.stayedVisible && idle.anonymous && reads.length === 0 && idle.elapsedMs >= 300_000,
+      'five visible minutes as anonymous guest make zero Discussion reads');
+  } finally {
+    ledger.stop();
+  }
+}
+
 export async function contextualReaderAuth(owner, { args, check, openPage, seen }) {
   await endorsementAuthSuccess(owner, { args, check, openPage, seen });
   console.log('Reader Auth R3: local sheet/dialog with owned draft, real Identity and explicit send.');
   const { browserContextId } = await owner.cdp.send('Target.createBrowserContext');
   try {
     const page = await openPage(browserContextId);
+    if (process.env.VINK_860_READER_COVERAGE === '1') await qualifyReaderCoverage(page, { args, check });
     const comments = captureRequest(page, 'POST', DISCUSSION + '/comments');
     const confirmations = captureRequest(page, 'POST', '/api/v1/auth/sign-in/complete');
     // A cold SSR entry must hydrate the linked discussion and land on the real public target.

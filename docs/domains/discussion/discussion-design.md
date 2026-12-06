@@ -385,7 +385,7 @@ này. Kích thước, theme và SHA của ảnh crop chưa được xác định
 
 | Cảnh | Bề mặt, nội dung và thao tác |
 | --- | --- |
-| Nghỉ | Một nền `--vk-surface-container`. Gợi ý “Chia sẻ cảm nhận của bạn…” hoặc “Viết phản hồi…”, nhãn HTML còn trong cây trợ năng. Aa và Gửi dạng icon nằm cùng hàng, nút rộng và cao ít nhất 48 CSS px. |
+| Nghỉ | Một nền `--vk-surface-container`. Gợi ý “Chia sẻ cảm nhận…” hoặc “Viết phản hồi…”, nhãn HTML còn trong cây trợ năng. Aa và Gửi dạng icon nằm cùng hàng, nút rộng và cao ít nhất 48 CSS px. |
 | Focus bằng chuột/chạm | Nền `--vk-surface-container-high`, caret do trình duyệt/editor vẽ. Nội dung mở ít nhất ba dòng khi đủ chiều cao, hai dòng khi viewport thấp. Viền focus dành cho bàn phím và forced-colors. |
 | Có chữ / định dạng | Nội dung giữ bề rộng cột, cuộn trong ô khi dài. Aa và một nút Gửi có chữ cùng icon nằm sau ô nhập. Thanh định dạng xuống hàng theo bề rộng. Focus, selection và draft owner tiếp tục do adapter hiện có quản lý. |
 | Công khai rỗng | Hai bóng thoại trang trí ẩn khỏi cây trợ năng, căn giữa cùng tiêu đề “Chưa có nhận xét công khai”. Khi mở và trang cho phép viết, thêm “Chia sẻ cảm nhận của bạn.” vào cùng status. Trang chỉ đọc hoặc tác giả đã đóng dùng tiêu đề trung tính. |

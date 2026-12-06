@@ -3406,6 +3406,15 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
 }
 .vk-reader-endorsement > .vk-action-pair-host { grid-column: 1; grid-row: 1; }
 .vk-reader-endorsement > .vk-notif-note { grid-column: 1 / -1; grid-row: 2; }
+/* The pressed control and the link are visible. Keep the announced result in the live region. */
+.vk-reader-endorsement [data-quiet-saved] .vk-ui-action__note[data-note="confirmed"] {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 .vk-reader-endorsement #endorse-work .vk-ui-toggle__count {
   order: -1;
   margin-inline-start: 0;
