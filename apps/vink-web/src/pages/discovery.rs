@@ -1446,13 +1446,9 @@ fn DiscoveryHeader(
                 }
             })
     };
-    let title = ArcRwSignal::new(label());
-    Effect::new({
-        let title = title.clone();
-        move |_| title.set(label())
-    });
+    let title = Memo::new(move |_| label());
     view! {
-        <Title text={ let title = title.clone(); move || format!("{} — Vink", title.get()) } />
+        <Title text=move || format!("{} — Vink", title.get()) />
         <Meta name="description" content="Tìm tác phẩm công khai theo tên, tác giả và thẻ trên Vink." />
         <Link rel="canonical" href=crate::canonical_url(&canonical.href(None)) />
         {is_tag.then(|| view! {

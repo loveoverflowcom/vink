@@ -58,20 +58,34 @@ impl Preferences {
 #[derive(Default)]
 struct MemberPreferences {
     principal: Option<String>,
+    #[cfg(feature = "browser")]
+    digest: String,
     values: Preferences,
 }
 
 /// Device-local keys are derived from an already verified opaque principal. The hash keeps
 /// the raw principal out of storage; a key, even when present, never establishes authority.
 #[cfg(any(test, feature = "browser"))]
-fn member_key(principal: &str, preference: &str) -> String {
+fn principal_digest(principal: &str) -> String {
     use sha2::{Digest, Sha256};
+    use std::fmt::Write;
 
-    let digest: String = Sha256::digest(principal.as_bytes())
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect();
+    let bytes = Sha256::digest(principal.as_bytes());
+    let mut digest = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        let _ = write!(&mut digest, "{byte:02x}");
+    }
+    digest
+}
+
+#[cfg(any(test, feature = "browser"))]
+fn member_key_from_digest(digest: &str, preference: &str) -> String {
     format!("vink.ui.member.{digest}.{preference}")
+}
+
+#[cfg(test)]
+fn member_key(principal: &str, preference: &str) -> String {
+    member_key_from_digest(&principal_digest(principal), preference)
 }
 
 #[derive(Clone, Copy)]
@@ -104,21 +118,38 @@ impl Appearance {
         {
             Effect::new(move |_| {
                 let principal = session.appearance_principal.get();
+                if stored.with_untracked(|current| current.principal == principal) {
+                    return;
+                }
                 // Never read the old device-wide keys: they cannot be attributed to a member.
-                let values = principal
+                let (digest, values) = principal
                     .as_deref()
-                    .and_then(|principal| {
-                        let storage = window().local_storage().ok().flatten()?;
-                        Some(Preferences::read(|name| {
-                            storage
-                                .get_item(&member_key(principal, name))
-                                .ok()
-                                .flatten()
-                        }))
+                    .map(|principal| {
+                        let digest = principal_digest(principal);
+                        let values = window()
+                            .local_storage()
+                            .ok()
+                            .flatten()
+                            .map(|storage| {
+                                Preferences::read(|name| {
+                                    storage
+                                        .get_item(&member_key_from_digest(&digest, name))
+                                        .ok()
+                                        .flatten()
+                                })
+                            })
+                            .unwrap_or_default();
+                        (digest, values)
                     })
                     .unwrap_or_default();
-                navigation_rail.set(None);
-                stored.set(MemberPreferences { principal, values });
+                if navigation_rail.get_untracked().is_some() {
+                    navigation_rail.set(None);
+                }
+                stored.set(MemberPreferences {
+                    principal,
+                    digest,
+                    values,
+                });
             });
             Effect::new(move |_| {
                 let values = preferences.get();
@@ -130,6 +161,9 @@ impl Appearance {
                         ("data-rail", rail.map(Rail::value)),
                         ("data-text", values.large_text.then_some(LARGE_TEXT)),
                     ] {
+                        if root.get_attribute(attribute).as_deref() == value {
+                            continue;
+                        }
                         if let Some(value) = value {
                             let _ = root.set_attribute(attribute, value);
                         } else {
@@ -182,6 +216,13 @@ impl Appearance {
         let Some(principal) = self.session.appearance_principal.get_untracked() else {
             return false;
         };
+        #[cfg(feature = "browser")]
+        let Some(digest) = self.stored.with_untracked(|stored| {
+            (stored.principal.as_deref() == Some(&principal)).then(|| stored.digest.clone())
+        }) else {
+            return false;
+        };
+        #[cfg(not(feature = "browser"))]
         if !self
             .stored
             .with_untracked(|stored| stored.principal.as_deref() == Some(&principal))
@@ -192,7 +233,7 @@ impl Appearance {
         self.stored.update(|stored| change(&mut stored.values));
         #[cfg(feature = "browser")]
         if let Ok(Some(storage)) = window().local_storage() {
-            let key = member_key(&principal, name);
+            let key = member_key_from_digest(&digest, name);
             let _ = match value {
                 Some(value) => storage.set_item(&key, value),
                 None => storage.remove_item(&key),
