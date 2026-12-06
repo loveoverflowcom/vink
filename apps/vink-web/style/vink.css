@@ -3454,6 +3454,7 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
 
 /* #849: one in-flow surface. The field and its actions share a grid without remounting
    the native or rich editing owner. Only the editor area grows while typing. */
+.vk-discussion-composer { container: discussion-composer / inline-size; }
 .vk-feedback-composer__compact {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
@@ -3505,6 +3506,11 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   outline: none;
 }
 .vk-comment-editor .cm-scroller { max-block-size: calc(8lh + 2 * var(--vk-space-2)); }
+
+@container discussion-composer (max-width: 12rem) {
+  .vk-feedback-composer__compact { row-gap: var(--vk-space-1); }
+  .vk-feedback-composer__compact :is(.vk-comment-native, .vk-comment-editor) { grid-column: 1 / -1; }
+}
 
 .vk-comment-format { grid-column: 2; }
 .vk-feedback-composer__compact .vk-feedback-composer__footer .vk-ui-button { grid-column: 3; }

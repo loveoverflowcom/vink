@@ -271,8 +271,10 @@ export async function contextualReaderAuth(owner, { args, check, openPage, seen 
         if (scale === 200) {
           check(await page.eval(`(() => {
             const field = ${q(ROOT_EDITOR)};
-            return getComputedStyle(field).overflowX !== 'hidden' && field.scrollWidth <= field.clientWidth + 1;
-          })()`), '#860 enlarged placeholder wraps at the narrow measure');
+            const send = document.querySelector(${JSON.stringify(ROOT_SEND)});
+            return getComputedStyle(field).overflowX !== 'hidden' && field.scrollWidth <= field.clientWidth + 1 &&
+              field.getBoundingClientRect().bottom <= send.getBoundingClientRect().top + 1;
+          })()`), '#860 enlarged placeholder wraps above the actions at the narrow measure');
         }
         await page.capture(`328-discussion-guest-${width}-${theme}-${scale}`, {
           boundary: 'real-app-postgres-guest-no-local-principal',

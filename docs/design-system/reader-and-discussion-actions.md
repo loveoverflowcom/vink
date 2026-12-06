@@ -86,6 +86,7 @@ xác nhận mới đổi selected/count. Unknown không là Off; unavailable kh�
 count. Self-content/guest/forbidden/unavailable có lý do truy cập được. Không đổi style thành
 `aria-pressed=true`. Giữ DOM node/focus khi phase đổi, dùng recovery riêng cho uncertain;
 không tự cướp focus từ nút recovery. ACK/read cũ và session khác do controller hiện hữu fence.
+Khi vùng soạn hẹp so với cỡ chữ, ô nhập chiếm cả dòng và các nút Aa, Gửi chuyển xuống dưới.
 Trả lời focus composer đúng root; thu ô giữ chữ và trả focus target hợp lệ. Giữ controlled
 text/IME khi chờ/đóng bình luận; không dùng việc tác giả sở hữu bài để cấp quyền gỡ người khác.
 
