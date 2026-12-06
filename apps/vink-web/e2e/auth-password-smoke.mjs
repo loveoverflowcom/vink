@@ -543,11 +543,12 @@ async function privacyNavigation(page, { base, check, mode }) {
     ${settingsTop(heading, back)} && document.activeElement?.id === 'privacy-heading'`,
     '#858 Privacy commits at the top and focuses its heading');
   const original = await page.eval('({ width: innerWidth, height: innerHeight })');
+  const accountReadSettled = "document.querySelector('#account-profile-address')?.getAttribute('aria-busy') === 'false'";
+  await page.waitFor(accountReadSettled, 'account summary is settled before measuring privacy');
   const profileReads = captureRequest(page, 'GET', '/api/v1/me/profile');
   const handleReads = captureRequest(page, 'GET', '/api/v1/me/handle');
   try {
     await page.viewport(390, 420);
-    await page.waitFor("!document.querySelector('.vk-account-hero .vk-pending-read')", 'account summary is settled before measuring privacy');
     await navigationFrames(page, row, PRIVACY_PATH, heading, controls);
     await page.eval(`${q(row)}.scrollIntoView({block:'center'}); ${q(row)}.focus({preventScroll:true})`);
     await page.key('Enter');
@@ -572,6 +573,7 @@ async function privacyNavigation(page, { base, check, mode }) {
       '#858 Privacy BackLink restores the privacy row');
 
     if (mode === 'ssr') {
+      await page.waitFor(accountReadSettled, 'settle Account before the Privacy fault');
       const failed = await holdAnswer(page, 'GET', '/api/v1/me/profile');
       await page.click(row);
       await expectTop();
@@ -586,7 +588,7 @@ async function privacyNavigation(page, { base, check, mode }) {
       await page.waitFor(q(controls), '#858 retry loads authorized radio values');
       await page.click(back);
       await account();
-      await page.waitFor("!document.querySelector('.vk-account-hero .vk-pending-read')", 'settle Account before holding the next private read');
+      await page.waitFor(accountReadSettled, 'settle Account before holding the next private read');
 
       const late = await holdAnswer(page, 'GET', '/api/v1/me/profile');
       await page.click(row);

@@ -89,7 +89,7 @@ pub(crate) fn AdaptiveShell(children: Children) -> impl IntoView {
                 session.refresh();
             }
         });
-        crate::pages::profile::browser::provide_draft(session);
+        crate::pages::profile::browser::provide_profile(session);
     }
     // SSR and the first browser render use the same anonymous-safe account link.
     // The guest label follows sign-in capability until the session standing is known.

@@ -14,6 +14,11 @@ enum Mode {
     Deletion,
 }
 
+#[cfg(feature = "browser")]
+pub(super) fn profile_hub(value: Option<&str>) -> bool {
+    Mode::parse(value, account_deletion_available()) == Mode::Hub
+}
+
 impl Mode {
     fn parse(value: Option<&str>, real_account: bool) -> Self {
         match value {

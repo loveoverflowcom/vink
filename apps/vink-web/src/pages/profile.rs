@@ -37,12 +37,12 @@ pub(crate) fn LegacyHandle() -> impl IntoView {
 pub(crate) fn ProfileActions() -> impl IntoView {
     view! {
         <div class="flex flex-wrap items-center gap-vk-2 min-w-0">
-            <OwnProfileLink />
             <Link attr:id="edit-profile-link" attr:data-profile-return="true"
                 attr:class="vk-account-link" variant=vink_ui::LinkVariant::Standalone href=EDIT_PATH>
                 <vink_ui::Icon name=vink_ui::IconName::EditOutline />
                 "Chỉnh hồ sơ"
             </Link>
+            <OwnProfileLink />
         </div>
     }
 }
@@ -50,82 +50,7 @@ pub(crate) fn ProfileActions() -> impl IntoView {
 #[component]
 fn OwnProfileLink() -> impl IntoView {
     #[cfg(feature = "browser")]
-    {
-        use crate::contract::{ApiError, follow::valid_canonical_handle};
-        use vink_ui::{Button, ButtonVariant, Icon, IconName, LinkVariant};
-
-        let session = Session::current();
-        let revision = RwSignal::new(0u64);
-        let renew = move || {
-            revision.try_update(|value| *value += 1);
-        };
-        observe_changes(renew);
-        crate::read_events::observe_lifecycle(move |hint| {
-            if hint == crate::read_events::Hint::HistoryRestored {
-                renew();
-            }
-        });
-        let loaded = LocalResource::new(move || {
-            let stamp = revision.try_get();
-            let scope = session.profile_scope.get();
-            async move {
-                let stamp = stamp?;
-                let scope = scope?;
-                let result = crate::api::load_own_profile().await.map(|profile| {
-                    let href = (profile.handle_setup_complete
-                        && valid_canonical_handle(&profile.handle))
-                    .then(|| format!("/@{}", profile.handle));
-                    (profile.principal_id, href)
-                });
-                Some((scope, stamp, result))
-            }
-        });
-        let loading = || {
-            view! {
-                <crate::ui::PendingRead label="Đang tải địa chỉ tác giả…" />
-            }
-        };
-        return view! {
-            <Suspense fallback=loading>
-                {move || {
-                    // Suspense may get one last wake as the private Account branch is removed.
-                    let Some(latest) = revision.try_get() else {
-                        return ().into_any();
-                    };
-                    let scope = session.profile_scope.get();
-                    let Some((_, _, result)) = loaded.try_get().flatten().flatten()
-                        .filter(|(key, stamp, _)| Some(key) == scope.as_ref() && *stamp == latest)
-                    else {
-                        return loading().into_any();
-                    };
-                    match result {
-                        Ok((principal, href)) if session.principal.get().as_ref() == Some(&principal) => match href {
-                            Some(href) => view! {
-                                <Link attr:id="view-profile-link" attr:data-profile-return="true"
-                                    attr:class="vk-account-link vk-account-link--primary"
-                                    variant=LinkVariant::Standalone href=href>
-                                    <Icon name=IconName::PersonOutline />
-                                    "Xem hồ sơ"
-                                </Link>
-                            }.into_any(),
-                            // Address setup stays in Chỉnh hồ sơ (#718); no redundant hero reminder.
-                            None => ().into_any(),
-                        },
-                        Err(ApiError::NotFound) => view! {
-                            <p role="status" class="vk-account-profile-note">"Chưa có địa chỉ tác giả. Kiểm tra trong Chỉnh hồ sơ."</p>
-                        }.into_any(),
-                        _ => view! {
-                            <div class="vk-account-profile-note flex flex-wrap items-center gap-vk-2">
-                                <p role="status" class="m-0">"Chưa tải được địa chỉ tác giả."</p>
-                                <Button id="own-profile-link-retry" leading=vink_ui::IconName::Refresh variant=ButtonVariant::Text
-                                    on_press=move |_| renew()>"Thử lại"</Button>
-                            </div>
-                        }.into_any(),
-                    }
-                }}
-            </Suspense>
-        };
-    }
+    return view! { <browser::OwnProfileLink /> };
     #[cfg(not(feature = "browser"))]
     ()
 }

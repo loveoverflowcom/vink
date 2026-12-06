@@ -3,6 +3,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { authorFixtureSql } from './author-fixtures.mjs';
 import { fill, q } from './auth-smoke.mjs';
+import { captureRequest } from './auth-browser-network.mjs';
 import { avatarPicker, holdAvatarAccountSwitch } from './avatar-picker-smoke.mjs';
 
 const API = '/api/v1/me/profile';
@@ -393,6 +394,39 @@ async function lateProfileWrites(page, staleTab, readTab, {base, check, holdAnsw
   await page.send('Page.bringToFront');
 }
 
+async function accountProfileRead(page, { base, check, holdAnswer }) {
+  const editLink = '#edit-profile-link';
+  const read = captureRequest(page, 'GET', API);
+  try {
+    const pending = await holdAnswer(page, 'GET', API);
+    await page.goto(base + EDIT);
+    check(await pending.held() === 200, 'Account journey starts with a real profile read');
+    await page.click(BACK);
+    await page.waitFor(`location.pathname === '/toi' && document.activeElement?.id === 'edit-profile-link'`,
+      'return during the first read restores Edit focus');
+    check(await page.eval(`!${q('.vk-account-hero .vk-pending-read')} && ${q(editLink)}.querySelector('svg').dataset.icon === 'edit-outline'`),
+      'return during the read exposes the Edit link without an address spinner');
+    await page.click(editLink);
+    await page.waitFor(q('.vk-profile-edit .vk-pending-read'), 'second visit awaits the same initial read');
+    check(read.count() === 1, 'navigating within Account and Edit does not restart the pending read');
+    await pending.finish(false, true);
+    await page.waitFor(q(NAME), 'the shared response makes the form interactive');
+
+    for (let turn = 0; turn < 10; turn++) {
+      await page.click(BACK);
+      await page.waitFor(`document.activeElement?.id === 'edit-profile-link' &&
+        !${q('.vk-account-hero .vk-pending-read')}`, 'warm return keeps the account ready');
+      await page.key('Enter');
+      await page.waitFor(q(NAME), 'keyboard reopens the warm form');
+    }
+    check(read.count() === 1, 'ten warm round trips send no additional own-profile GET');
+    await page.click(BACK);
+    await page.waitFor(q(editLink), 'return to Account for the settings checks');
+  } finally {
+    read.close();
+  }
+}
+
 export async function authorProfiles(page, other, {base, openPage, check, holdAnswer, switchActor, textContrast}) {
   console.log('Author Profile and bylines (#292/#293):');
   // The preceding multi-account scenario last opened a different tab.
@@ -400,6 +434,7 @@ export async function authorProfiles(page, other, {base, openPage, check, holdAn
   await page.goto(base + '/toi');
   await page.waitFor(q('#edit-profile-link'), 'Me shows the profile entry');
   await accountR5Layouts(page, check);
+  await accountProfileRead(page, { base, check, holdAnswer });
   await page.eval(`${q('#profile-privacy-link')}.focus()`);
   await page.key('Enter');
   await page.waitFor("location.pathname === '/toi/quyen-rieng-tu' && !location.hash && document.activeElement?.id === 'privacy-heading'",

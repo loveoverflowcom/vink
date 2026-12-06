@@ -1,6 +1,7 @@
 mod avatar;
 mod driver;
 mod handle;
+mod read;
 
 use super::{
     ProfilePage,
@@ -12,9 +13,11 @@ use crate::{
     api,
     contract::profile::{OwnProfile, Visibility},
 };
-pub(crate) use driver::provide_draft;
-use driver::{Driver, Form};
+use driver::{DraftSlot, Driver, Form};
 use leptos::{prelude::*, task::spawn_local_scoped_with_cancellation};
+pub(super) use read::OwnProfileLink;
+use read::RetryProfileRead;
+pub(crate) use read::provide_profile;
 use vink_ui::{
     Button, ButtonVariant, Dialog, DismissPolicy, FieldVariant, Heading, HeadingLevel, Icon,
     IconName, IconSize, TextArea, TextField, TextInput, TypeRole,
@@ -23,14 +26,54 @@ use wasm_bindgen::JsCast;
 
 #[component]
 pub(super) fn OwnProfileHost(scope: String, page: ProfilePage) -> impl IntoView {
+    match page {
+        ProfilePage::Edit => view! { <EditProfileHost scope /> }.into_any(),
+        ProfilePage::Privacy => view! { <PrivacyProfileHost scope /> }.into_any(),
+    }
+}
+
+#[component]
+fn EditProfileHost(scope: String) -> impl IntoView {
+    let read = read::ProfileRead::current();
+    let scope = StoredValue::new(scope);
+    let ready = move || scope.with_value(|scope| read.ready(scope));
+    view! {
+        <Show when=ready fallback=move || {
+            (!read.failed()).then(|| view! { <crate::ui::PendingRead label="Đang tải hồ sơ của bạn…" /> })
+        }>
+            {read.driver().map(|driver| view! { <ProfileForm scope driver page=ProfilePage::Edit /> })}
+        </Show>
+        <Show when=move || read.failed()>
+            <div class="grid justify-items-start gap-vk-2">
+                <p role="status">{move || if ready() {
+                    "Chưa cập nhật được hồ sơ của bạn."
+                } else {
+                    "Chưa tải được hồ sơ của bạn."
+                }}</p>
+                <RetryProfileRead read />
+            </div>
+        </Show>
+    }
+}
+
+#[component]
+fn ProfileReadError(retry: impl Fn() + Send + Sync + 'static) -> impl IntoView {
+    view! {
+        <div class="grid justify-items-start gap-vk-2">
+            <p role="alert">"Chưa tải được hồ sơ của bạn."</p>
+            <Button leading=IconName::Refresh variant=ButtonVariant::Tonal
+                on_press=move |_| retry()>"Thử lại"</Button>
+        </div>
+    }
+}
+
+#[component]
+fn PrivacyProfileHost(scope: String) -> impl IntoView {
     let session = Session::current();
     let attempt = RwSignal::new(0u64);
     let key = StoredValue::new(scope);
     let loaded = RwSignal::new(None);
-    let loading = match page {
-        ProfilePage::Edit => "Đang tải hồ sơ của bạn…",
-        ProfilePage::Privacy => "Đang tải quyền riêng tư…",
-    };
+    let draft = DraftSlot::current();
     Effect::new(move |_| {
         attempt.track();
         loaded.set(None);
@@ -39,16 +82,13 @@ pub(super) fn OwnProfileHost(scope: String, page: ProfilePage) -> impl IntoView 
         });
     });
     move || match loaded.get() {
-        None => view! { <crate::ui::PendingRead label=loading /> }.into_any(),
+        None => view! { <crate::ui::PendingRead label="Đang tải quyền riêng tư…" /> }.into_any(),
         Some(Ok(profile)) if same_owner(session, key, &profile) => {
-            view! { <ProfileForm scope=key initial=profile page /> }.into_any()
+            let driver = draft.mount(session, key.get_value(), profile);
+            view! { <ProfileForm scope=key driver page=ProfilePage::Privacy /> }.into_any()
         }
         Some(_) => view! {
-            <div class="grid justify-items-start gap-vk-2">
-                <p role="alert">"Chưa tải được hồ sơ của bạn."</p>
-                <Button leading=IconName::Refresh variant=ButtonVariant::Tonal
-                    on_press=move |_| attempt.update(|value| *value += 1)>"Thử lại"</Button>
-            </div>
+            <ProfileReadError retry=move || attempt.update(|value| *value += 1) />
         }
         .into_any(),
     }
@@ -70,25 +110,25 @@ fn announce_change() {
 }
 
 #[component]
-fn ProfileForm(
-    scope: StoredValue<String>,
-    initial: OwnProfile,
-    page: ProfilePage,
-) -> impl IntoView {
+fn ProfileForm(scope: StoredValue<String>, driver: Driver, page: ProfilePage) -> impl IntoView {
     let session = Session::current();
     let editing = page == ProfilePage::Edit;
-    let handle =
-        editing.then(|| handle::Controller::new(session, scope, initial.principal_id.clone()));
-    let d = Driver::mount(session, scope.get_value(), initial);
-    let form = Form(StoredValue::new(d.clone()));
+    let handle = editing.then(|| {
+        let principal = driver
+            .state
+            .with_untracked(|editor| editor.acked.principal_id.clone());
+        handle::Controller::new(session, scope, principal)
+    });
+    let form = Form(StoredValue::new(driver.clone()));
     if let Some(handle) = handle {
         handle.refresh();
     }
     super::observe_changes(move || {
         if let Some(handle) = handle {
             handle.refresh();
+        } else {
+            driver.refresh();
         }
-        d.refresh();
     });
     let unsaved = move || {
         form.read(|e| {

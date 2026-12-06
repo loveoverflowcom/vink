@@ -9,7 +9,7 @@ dùng dữ liệu minh họa. Product dùng token Vink và dữ liệu của phi
 | Vùng | Bố cục và điểm cố định |
 | --- | --- |
 | A1 Nhận diện | Avatar và bút danh. Đích Thông báo thuộc [thanh điều hướng](../notifications/design.md#2-shell-rail-chuông-thanh-dưới). Dùng [tóm tắt danh tính hai dòng](../../design-system/application-layout.md#tóm-tắt-danh-tính-r5-605) cho bút danh. Giữ các đích xem và chỉnh hồ sơ. |
-| A1 Nhận diện (#718) | Khi chưa thiết lập địa chỉ, hero chỉ giữ Chỉnh hồ sơ, không có dòng nhắc thiết lập. Chưa tải được hoặc chưa có địa chỉ vẫn báo tại chỗ. |
+| A1 Nhận diện (#718) | Chỉnh hồ sơ với icon bút chì đứng ở vị trí cố định. Nếu đã xác nhận địa chỉ, Xem hồ sơ nằm cạnh Chỉnh hồ sơ và vẫn hiện trong lúc đối soát. Khe Xem hồ sơ giữ chỗ khi đọc lần đầu, không có chỉ báo chờ. Khi chưa thiết lập địa chỉ, chỉ hiện Chỉnh hồ sơ. Lỗi đọc địa chỉ có Thử lại dưới hàng liên kết. |
 | A2 Cài đặt | Cột thành viên dùng giới hạn chiều rộng `--vk-measure`. Tiêu đề Cài đặt, icon 24 px của các hàng và icon Giao diện dùng chung một trục. Thứ tự: Quyền riêng tư, **Quản lý tài khoản**, [Giao diện](../../design-system/appearance-preferences.md#giao-diện-thành-viên-413-576), Đăng xuất. Quyền riêng tư dùng khiên dấu tích nét viền ([#805](https://github.com/loveoverflowcom/vink/issues/805)) và mở màn A4 Quyền riêng tư từ đầu trang. Quản lý tài khoản (#718) là link toàn hàng có icon người và chevron. Giao diện và nhóm thao tác phiên có đường phân cách hết cột. Đăng xuất là nút chữ toàn hàng ở cuối. Trang Tài khoản không có hàng Email hay Xóa tài khoản. |
 | A3 Quản lý tài khoản (#718) | `/toi?quan-ly=tai-khoan`. BackLink về Tài khoản trả focus về hàng Quản lý tài khoản. Back và H1 hiện từ đầu vùng nội dung, kể cả lúc kiểm tra phiên. Có một H1, cùng cột `--vk-measure` và hàng cài đặt của A2, không card, viền trang trí hay vùng nguy hiểm riêng. Nhóm **Đăng nhập và bảo mật** gồm Email đăng nhập, Phương thức đăng nhập, Thiết bị và phiên đăng nhập và Xác thực hai bước. Email là địa chỉ đã xác minh của phiên, chỉ đọc. Dành một dòng cho giá trị. Khi tải chậm, chỉ hàng Email có chỉ báo UIS-03, và khi lỗi có Thử lại ngay trong hàng. Nhóm **Dữ liệu tài khoản** gồm Tải dữ liệu của bạn và [Xóa tài khoản](account-deletion-design.md). Bốn chức năng chưa có là hàng tĩnh “Chưa hỗ trợ”: không focus, không chevron, không request và không giả trạng thái. Xóa tài khoản là link thật duy nhất, dùng màu lỗi cho chữ và icon. Khách và tài khoản bị đình chỉ chỉ thấy lời nhắc đăng nhập và Hỗ trợ quản lý tài khoản. |
 | A4 Quyền riêng tư (#858) | `/toi/quyen-rieng-tu`. Cùng cột với Chỉnh hồ sơ, từ trên xuống gồm BackLink Tài khoản, H1 Quyền riêng tư và vùng thiết lập. BackLink trả focus về hàng Quyền riêng tư. Vùng thiết lập dùng cùng radio, xác nhận, phiên bản và quy tắc khóa của R3 cho Giới thiệu, Người theo dõi bạn và Bạn đang theo dõi, kèm ghi chú ảnh đại diện khi có. Trên màn hẹp, các ô xuống dưới nhãn theo R3. Header hiện trong lúc đọc, chỉ vùng thiết lập chờ dữ liệu của phiên. Lỗi đọc có Thử lại tại chỗ. |
@@ -54,7 +54,13 @@ tiêu đề tương ứng khi người dùng chưa đổi focus hoặc bắt đ�
 `/toi/chinh-ho-so#quyen-rieng-tu` vẫn mở Chỉnh hồ sơ và đưa cuộn lẫn focus đến đúng nhóm R3 khi
 nhóm xuất hiện. Khi đi theo lịch sử, focus đợi nhóm xuất hiện và giữ vị trí cuộn do trình duyệt
 khôi phục. Điều hướng hoặc thao tác mới hủy lần chờ đó. Màn A4 dùng cùng bộ
-điều khiển hồ sơ theo phiên với R3 và chỉ đọc hồ sơ khi vào màn.
+điều khiển hồ sơ theo phiên với R3 và thực hiện phép đọc riêng khi vào màn.
+
+Tài khoản và Chỉnh hồ sơ dùng chung lượt đọc và dữ liệu đã xác nhận trong lần điều hướng giữa
+hai màn của cùng phiên. Khi quay về Tài khoản, Chỉnh hồ sơ sẵn sàng ngay khi phiên cho phép.
+Khi rời cả hai màn hoặc thay phạm vi phiên, lượt đọc chung đang chờ bị hủy. Việc đồng bộ lại
+khi nhận tín hiệu thay đổi hồ sơ, khôi phục tài liệu từ lịch sử hoặc đến hạn đọc lại giữ biểu mẫu
+và địa chỉ đã xác nhận. Chủ sở hữu Handle tiếp tục đọc riêng phiên bản và lượt đổi cần cho lệnh.
 
 Hàng A2 phản hồi bằng trạng thái pressed của link. Nội dung A3 và nhóm quyền A4 xuất hiện với
 hiệu ứng opacity nhẹ dùng token thời lượng ngắn. Shell và header giữ nguyên vị trí trong lúc

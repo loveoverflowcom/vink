@@ -408,10 +408,12 @@ pub(crate) fn mount_profile_navigation() {
             if ev
                 .dyn_ref::<web_sys::PageTransitionEvent>()
                 .is_some_and(|e| e.persisted())
-                && (matches!(path.as_str(), "/" | "/toi" | EDIT_PATH | PRIVACY_PATH)
-                    || ["/the/", "/tac-pham/", "/@"]
-                        .iter()
-                        .any(|p| path.starts_with(p)))
+                && (matches!(
+                    path.strip_suffix('/').unwrap_or(&path),
+                    "" | "/toi" | EDIT_PATH | PRIVACY_PATH
+                ) || ["/the/", "/tac-pham/", "/@"]
+                    .iter()
+                    .any(|p| path.starts_with(p)))
             {
                 cancel();
                 parked.set(true);
