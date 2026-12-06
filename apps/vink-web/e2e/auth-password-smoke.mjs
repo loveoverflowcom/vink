@@ -1356,16 +1356,12 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   await page.click(REGISTER + '-submit');
   await page.waitFor(`${q(REGISTER + '-username')}.getAttribute('aria-invalid') === 'true' && ${contains('Tên đăng nhập này đã được dùng')}`, 'registration collision is a field error');
   check(await page.eval(`${q(REGISTER + '-password')}.value.length > 0`), 'a correctable registration collision keeps the typed password');
-  await credentials(page, REGISTER, 'banviet.lost', '𐐷'.repeat(1025));
-  await page.click(REGISTER + '-submit');
-  await page.waitFor(`${q(REGISTER + '-password')}.getAttribute('aria-invalid') === 'true'`, 'server raw limit on registration');
-  check(await page.eval(`[...${q(REGISTER + '-password')}.value].length === 1025`),
-    'browser preserves the oversized raw value for the server to refuse, with no truncation');
   await credentials(page, REGISTER, 'banviet.lost', SECRET_A);
   const loss = captureRequest(page, 'POST', `${API}/register`);
   const lostRegister = await holdAnswer(page, 'POST', `${API}/register`);
   await page.click(REGISTER + '-submit');
-  check(await lostRegister.held() === 200, 'registration reached a real successful commit');
+  const status = await lostRegister.held();
+  check(status === 200, `registration reached a real successful commit (HTTP ${status})`);
   // On some Chrome versions Set-Cookie is already installed at the CDP response stage.
   // Explicitly remove just the test cookie to model "commit succeeded, browser got no cookie".
   await lostRegister.finish(true);
@@ -1707,6 +1703,13 @@ export async function standalone(page, {args, check, openPage}) {
   await page.click('#use-registration');
   const username = 'spa' + Date.now().toString(36);
   await registrationProof(page, args.outbox, randomUUID() + '@example.test');
+  // This App scratch has its own registration budget. Keep the Password lost-ACK
+  // journey below the same real per-network limit it exercises.
+  await credentials(page, REGISTER, username, '𐐷'.repeat(1025));
+  await page.click(REGISTER + '-submit');
+  await page.waitFor(`${q(REGISTER + '-password')}.getAttribute('aria-invalid') === 'true'`, 'server raw limit on registration');
+  check(await page.eval(`[...${q(REGISTER + '-password')}.value].length === 1025`),
+    'browser preserves the oversized raw value for the server to refuse, with no truncation');
   await credentials(page, REGISTER, username, SECRET_A);
   await page.click(REGISTER + '-submit');
   await setPenName(page, 'Người viết SPA');

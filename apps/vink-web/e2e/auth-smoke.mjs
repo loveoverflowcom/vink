@@ -424,7 +424,15 @@ export async function authWeb(page, { args, check, openPage }) {
   await fill(other, '#sign-in-address', mailB);
   await other.click('#sign-in-send');
   await other.waitFor(`${PANEL_TEXT}.includes('Có quá nhiều yêu cầu')`, '429 recovery copy');
-  check(await other.eval(`/thử lại sau \\d+ (giây|phút)/.test(${PANEL_TEXT}) && ${q('#sign-in-address')}.value === ${JSON.stringify(mailB)} && ${q('#sign-in-send')}.getAttribute('aria-disabled') === 'true' && /Có thể gửi lại sau \\d+ (giây|phút)/.test(${fieldError('sign-in-send')})`), '429 (real): the wait from Retry-After is shown, the address stays and the request waits');
+  const rateLimit = await other.eval(`({
+    alert: ${q('#sign-in-email .vk-ui-visually-hidden[role=alert]')}?.textContent.trim(),
+    addressKept: ${q('#sign-in-address')}.value === ${JSON.stringify(mailB)},
+    disabled: ${q('#sign-in-send')}.getAttribute('aria-disabled') === 'true',
+    note: ${fieldError('sign-in-send')},
+  })`);
+  check(rateLimit.alert === 'Có quá nhiều yêu cầu.' && rateLimit.addressKept && rateLimit.disabled &&
+    /Có thể gửi lại sau \d+ (giây|phút)/.test(rateLimit.note),
+    `429 (real): the alert and Retry-After guidance, preserved address and disabled action agree (${JSON.stringify(rateLimit)})`);
 
   for (const [name, tab] of [['account', other], ['desk', desk]]) {
     check(tab.errors.length === 0, `no console errors in the ${name} tab${tab.errors.length ? `: ${tab.errors.join(' | ')}` : ''}`);
