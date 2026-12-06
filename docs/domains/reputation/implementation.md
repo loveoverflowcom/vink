@@ -306,7 +306,43 @@ Worker giữ tối đa một profile đang thay đổi. Mỗi delta vẫn đư�
 | 10k | 1930 → 2265 (+17,36%) | 2921 → 3211 (+9,93%) | 998 → 999 | 58098 → 202399 |
 | 100k | 2029 → 2793 (+37,65%) | 1500 → 3019 (+101,27%) | 998 → 999 | 3146 → 68191 |
 
-Sau khi bỏ UPDATE khi dữ kiện tác phẩm đã khớp, WAL của riêng câu UPSERT work facts giảm từ 48.800 byte xuống 432–594 byte trong các cell ON đã đo. Worker vẫn áp đủ 400 event đo ở mỗi cell ON và hàng đợi về 0. Tốc độ từ lượt phát đầu đến cuối có thể che thời gian dồn lịch giữa cửa sổ, nên vẫn đối chiếu độ trễ từ lịch tới hoàn tất và từng cặp. P95 ghi vượt ngưỡng nghiên cứu +5% ở cả hai corpus. AC-07 còn mở và rollout OFF. Quyết định mở public cần người có thẩm quyền chốt ngân sách trên workload đại diện. Tải hỗn hợp dùng App router với worker cùng tiến trình test, pool độc lập. Phép đo tải hỗn hợp khi tách tiến trình App và worker, 1M và production vẫn chờ kiểm chứng.
+Sau khi bỏ UPDATE khi dữ kiện tác phẩm đã khớp, WAL của riêng câu UPSERT work facts giảm từ 48.800 byte xuống 432–594 byte trong các cell ON đã đo. Worker vẫn áp đủ 400 event đo ở mỗi cell ON và hàng đợi về 0. Tốc độ từ lượt phát đầu đến cuối có thể che thời gian dồn lịch giữa cửa sổ, nên vẫn đối chiếu độ trễ từ lịch tới hoàn tất và từng cặp. P95 ghi vượt ngưỡng nghiên cứu +5% ở cả hai corpus. AC-07 còn mở và rollout OFF. Quyết định mở public cần người có thẩm quyền chốt ngân sách trên workload đại diện. Tải hỗn hợp dùng App router với worker cùng tiến trình test, pool độc lập. Đo tách tiến trình ở mục dưới; production vẫn chưa đo.
+
+### Đo App và `vink-worker` tách tiến trình (R1)
+
+Runtime `38a6a1ba`, binary debug, PostgreSQL 17.11 trong container (`shared_buffers` 128 MB, fsync bật)
+trên máy Linux 22 CPU có fsync WAL khoảng 5,7 ms. `VINK_BENCH_WORKER=process` khởi động binary
+`vink-worker` thật với cấu hình mặc định production (batch 200, poll 500 ms–10 s). Ba cấu hình xoay
+qua năm vòng: OFF, producer + worker (đọc tắt) và đầy đủ (producer + worker + đọc). Hai luồng ghi
+Thấm và ba luồng đọc qua TCP. Lịch cố định là 50 lượt ghi/s cho mỗi luồng, 500 request mỗi luồng;
+máy này không giữ được lịch 1.000 lượt ghi/s vì mỗi commit chờ fsync. Lịch đóng chạy 300 request
+mỗi luồng. Trên Linux, `tools/local-budget` không hỗ trợ; chạy runner trong một systemd scope giới hạn
+RAM (`systemd-run --user --scope -p MemoryMax=9G`, `CARGO_BUILD_JOBS=4`) với `--launcher direct`:
+
+```bash
+python3 services/vink-app/bench/reputation-http/matrix.py --authors 10000 --runtime multi --schedule fixed --interval-us 40000 --requests 500 --worker process --arms off,worker,all --launcher direct --output ../evidence/fixed50-10000
+python3 services/vink-app/bench/reputation-http/matrix.py --authors 10000 --runtime multi --schedule closed --requests 300 --worker process --arms off,worker,all --launcher direct --output ../evidence/closed-10000
+```
+
+| Corpus · lịch | p95 ghi OFF / worker / đầy đủ (µs) | Chênh p95 từng vòng, đầy đủ | WAL/cell OFF → đầy đủ | CPU worker | Tuổi event lớn nhất / drain (ms) |
+| --- | ---: | --- | ---: | ---: | ---: |
+| 10k · cố định | 24.847 / 21.318 / 21.705 | −9,7; −13,9; −9,0; −9,6; −29,3% | 1,30 → 3,02 MB | 2,8 s / 1.000 event | 1.120 / 517 |
+| 10k · đóng | 19.102 / 17.719 / 18.553 | −3,2; −0,6; −4,1; +5,6; −6,2% | 0,72 → 1,73 MB | 1,2 s / 600 event | 476 / 33 |
+| 100k · cố định | 21.611 / 19.636 / 23.085 | +32,6; −10,0; +73,7; −37,0; −1,8% | 1,14 → 2,85 MB | 2,8 s / 1.000 event | 979 / 388 |
+| 100k · đóng | 14.394 / 12.507 / 13.622 | −1,2; +13,5; +16,2; −30,8; −16,3% | 0,72 → 1,73 MB | 1,1 s / 600 event | 753 / 177 |
+
+Mọi cell áp đủ event, hàng đợi về 0, không deadlock. Trên máy fsync chậm này, độ trễ ghi do fsync
+quyết định và nhiễu giữa các vòng lớn hơn chi phí producer, nên không phát hiện overhead p95 ổn định;
+kết quả này không chứng minh ngưỡng +5% trên máy fsync nhanh, nơi Mac mini đo +10–30% ở các mục trên.
+Chi phí chắc chắn là khoảng 1,7 KB WAL thêm cho mỗi Thấm (WAL tăng khoảng 2,4 lần trong tải chỉ có
+Thấm) và khoảng 2–3 ms CPU worker cho mỗi event. Mức 1M chưa đo: runner đã cho phép, nhưng lượt này
+dừng ở 100k vì ngân sách RAM và thời gian của máy dùng chung.
+
+Độ tươi khi worker rảnh: sau 25 giây yên tĩnh, một Thấm làm API điểm của tác giả trả `503` trong
+561, 3.936, 1.254 và 10.456 ms ở bốn lượt đo, theo nhịp giãn poll tối đa 10 s. Event `work`,
+`comment` hoặc `principal` đang chờ làm mọi API điểm và bảng trả `503` trong cùng khoảng. Worker rảnh
+ghi khoảng 768 byte WAL/phút nên rút nhịp poll tối đa là rẻ. Chưa đổi vì chưa có mục tiêu độ tươi
+được duyệt. Runbook kích hoạt và diễn tập: [activation.md](activation.md).
 
 ## 5. Acceptance của epic theo lát
 
