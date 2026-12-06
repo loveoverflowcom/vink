@@ -1054,6 +1054,28 @@ a {
   --vk-ui-control-radius: var(--vk-radius-control-48);
 }
 
+.vk-editor-work-actions {
+  display: none;
+  position: fixed;
+  inset: 0;
+  max-inline-size: calc(100% - 2 * var(--vk-space-3));
+  box-sizing: border-box;
+  padding: var(--vk-space-2);
+  border: 0;
+  border-radius: var(--vk-radius-lg);
+  background: var(--vk-surface-container-high);
+  color: var(--vk-on-surface);
+  box-shadow: var(--vk-shadow);
+}
+.vk-editor-work-actions:popover-open { display: block; }
+@supports (position-area: block-end span-inline-end) {
+  .vk-editor-work-actions {
+    inset: auto;
+    margin: var(--vk-space-1) 0;
+    position-area: block-end span-inline-end;
+    position-try-fallbacks: flip-inline, flip-block, flip-block flip-inline;
+  }
+}
 .vk-editor-topbar .vk-save-slot__readout {
   box-sizing: border-box;
   inline-size: 10rem;

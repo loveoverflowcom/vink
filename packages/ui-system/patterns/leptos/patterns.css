@@ -464,6 +464,59 @@
 .vk-tag-option__description { padding: 0 var(--vk-space-4) var(--vk-space-3) calc(var(--vk-space-3) + var(--vk-size-icon-sm) + var(--vk-space-2)); color: var(--vk-on-surface-variant); font-size: var(--vk-type-caption-size); line-height: var(--vk-type-caption-line-height); }
 .vk-tag-browse .vk-tag-options { margin-block-start: var(--vk-space-2); }
 
+/* Compact Editor topics share one bounded list for the catalog and search results. */
+.vk-tag-selector[data-compact] > fieldset[hidden] { display: none; }
+.vk-tag-picker {
+  display: none;
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  inline-size: min(336px, calc(100% - 2 * var(--vk-space-3)));
+  max-inline-size: none;
+  max-block-size: min(30rem, calc(var(--vk-tag-picker-height, 100dvh) - 2 * var(--vk-space-3)));
+  padding: var(--vk-space-3);
+  border: 0;
+  border-radius: var(--vk-radius-lg);
+  background: var(--vk-surface-container-high);
+  color: var(--vk-on-surface);
+  box-shadow: var(--vk-shadow);
+  overflow: auto;
+}
+.vk-tag-picker:popover-open { display: flex; flex-direction: column; gap: var(--vk-space-2); }
+.vk-tag-picker > :not(.vk-tag-picker__scroll) { flex: none; }
+.vk-tag-picker__scroll { min-block-size: 0; overflow: auto; overscroll-behavior: contain; padding: 2px; }
+.vk-tag-picker__scroll:has(.vk-tag-options) { min-block-size: min(3rem, 35dvh); }
+.vk-tag-picker .vk-ui-field__label {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.vk-tag-picker__item > button { inline-size: 100%; justify-content: flex-start; text-align: start; }
+.vk-tag-picker__item > button[data-selected] { background: var(--vk-secondary-container); color: var(--vk-on-secondary-container); }
+.vk-tag-picker__label { display: grid; min-inline-size: 0; overflow-wrap: anywhere; }
+.vk-tag-picker__label > small { color: var(--vk-on-surface-variant); }
+
+@media (min-width: 760px) {
+  @supports (position-area: block-end span-inline-start) {
+    .vk-tag-picker {
+      inset: auto;
+      margin: var(--vk-space-1) 0;
+      position-area: block-end span-inline-start;
+      position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+    }
+  }
+}
+@media (max-width: 759px) {
+  .vk-tag-picker {
+    inset-block-start: calc(var(--vk-tag-picker-top, 0px) + var(--vk-space-3));
+    inset-block-end: auto;
+    margin-block: 0;
+  }
+}
+
 /* Reader composition: one tonal surface and one native field focus owner. */
 .vk-feedback-composer--tonal { min-width: 0; gap: var(--vk-space-2); }
 .vk-feedback-composer--tonal .vk-ui-field--floating .vk-ui-field__control {

@@ -394,22 +394,28 @@ async function deleteAndCheck(page, other, base, work, {
   }
   await page.send('Page.bringToFront');
   const entry = '#editor-delete-work';
-  const options = '#work-options-toggle';
+  const management = '#editor-work-actions-toggle';
   await page.goto(`${base}/ban-viet`);
   const editorLink = `#draft-row-${work} .vk-draft-row__link`;
   await page.waitFor(`document.querySelector('${editorLink}')`, 'author work in Desk');
   assert.equal(await page.eval("Boolean(document.querySelector('#draft-results details, #delete-work-dialog'))"), false);
   await page.click(editorLink);
-  await page.waitFor(`location.pathname === '/ban-viet/${work}' && document.querySelector('${options}')`, 'Desk link opens work detail');
-  const openOptions = async () => {
-    // The Editor already opens its options on a docked sidebar.
-    if (!await page.eval("document.querySelector('#work-options')?.open")) await page.click(options);
-    await page.waitFor("document.querySelector('#work-options')?.open", 'Editor work options open');
+  await page.waitFor(`location.pathname === '/ban-viet/${work}' && document.querySelector('${management}')`, 'Desk link opens work detail');
+  const openManagement = async () => {
+    assert.equal(await page.eval(`document.querySelector('${entry}').checkVisibility()`), false);
+    await page.click(management);
+    await page.waitFor(`document.querySelector('${entry}')?.checkVisibility() && document.activeElement?.matches('${entry}')`,
+      'work management reveals and focuses the only delete action');
   };
-  await openOptions();
+  await openManagement();
+  await page.capture('869-editor-work-management');
+  await page.key('Escape');
+  await page.waitFor(`!document.querySelector('${entry}').checkVisibility() && document.activeElement?.matches('${management}')`,
+    'Escape closes work management only');
   const pendingText = 'Chữ đang viết, giữ nguyên khi hủy.';
   const cancelledDelete = captureRequest(page, 'POST', path);
   await fill(page, '#draft-title', pendingText);
+  await openManagement();
   await page.click(entry);
   await page.waitFor("document.querySelector('#delete-work-dialog')?.open", 'destructive confirmation');
   assert.notEqual((await get(page, `/api/v1/drafts/${work}`)).body.title, pendingText,
@@ -439,20 +445,9 @@ async function deleteAndCheck(page, other, base, work, {
   } else {
     await page.click('#cancel-work-deletion');
   }
-  try {
-    await page.waitFor(`!document.querySelector('#delete-work-dialog')?.open && document.activeElement?.matches(
-      document.querySelector(${JSON.stringify(options)})?.parentElement.open ? ${JSON.stringify(entry)} : ${JSON.stringify(options)})`,
-      'cancel returns focus to the author action or its visible disclosure');
-  } catch (error) {
-    console.error(await page.eval(`(() => {
-      const trigger = document.querySelector(${JSON.stringify(entry)});
-      const disclosure = document.querySelector(${JSON.stringify(options)});
-      return {focused:document.hasFocus(), active:document.activeElement?.id,
-        modal:document.querySelector('#delete-work-dialog')?.open, optionsOpen:disclosure?.parentElement.open,
-        triggerHeight:trigger?.getBoundingClientRect().height, disclosureHeight:disclosure?.getBoundingClientRect().height};
-    })()`));
-    throw error;
-  }
+  await page.waitFor(`!document.querySelector('#delete-work-dialog')?.open
+    && document.activeElement?.matches('${management}') && !document.querySelector('${entry}').checkVisibility()`,
+    'cancel returns focus to the visible work management trigger');
   assert.equal(await page.eval("document.querySelector('#draft-title').value"), pendingText);
   assert.equal(cancelledDelete.count(), 0, 'cancelling sends no delete request');
   cancelledDelete.close();
@@ -461,7 +456,7 @@ async function deleteAndCheck(page, other, base, work, {
     await page.eval("delete document.documentElement.dataset.theme; document.documentElement.style.fontSize=''");
   }
   assert.equal((await get(page, `/api/v1/drafts/${work}`)).status, 200);
-  await openOptions();
+  await openManagement();
   await page.click(entry);
   await page.waitFor("document.querySelector('#delete-work-dialog')?.open && document.querySelector('#confirm-work-deletion')?.getAttribute('aria-disabled') !== 'true'", 'confirm after reading generation');
   const wire = captureRequest(page, 'POST', path);

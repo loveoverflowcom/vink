@@ -3,6 +3,7 @@
 //! versions, saving and every limit the server decides; nothing here fetches, stores or saves.
 
 use leptos::prelude::*;
+use leptos::tachys::html::attribute::custom::custom_attribute;
 use vink_ui::*;
 
 /// The most themes a work carries in the current contract; the host still enforces it.
@@ -201,15 +202,16 @@ const TAG_OPTIONS_CLASS: &str =
 ///
 /// Anatomy (LayoutSpec `#tag-selector`): a “Dạng bài” group of single-choice chips, then a
 /// “Chủ đề” group with removable chips, a search field, a polite status line, the candidates and
-/// a native disclosure listing the themes the host loaded. Enter while composing never chooses
-/// (the field blocks it); outside composition Enter adds only an exact match of the current
-/// query. ↓ moves from the field to the candidates, ↑/↓ between them, Escape back to the field.
+/// a native disclosure listing the themes the host loaded. The compact layout shows catalog
+/// and search results in one popover. Enter while composing never chooses. In the compact
+/// layout it activates a focused row; the inline layout also accepts an exact match from the
+/// search field. ↓ moves from the field to candidates and ↑/↓ moves between them.
 #[component]
 pub fn TagSelector(
     /// Prefix of every element id inside.
     #[prop(into)]
     id: String,
-    /// Compact editor options use a native form select and a persistent, toggled search.
+    /// Compact editor options use a native form select and a single topic popover.
     #[prop(optional)]
     compact: bool,
     #[prop(into)] form: Signal<Option<TagFacts>>,
@@ -227,11 +229,19 @@ pub fn TagSelector(
     #[prop(into)] on_remove_theme: Callback<String>,
     #[prop(into)] on_replace_theme: Callback<(String, String)>,
     #[prop(into)] on_query: Callback<TextInput>,
+    #[prop(optional, into)] on_retry_catalog: Option<Callback<()>>,
 ) -> impl IntoView {
     let input = NodeRef::<leptos::html::Input>::new();
     let query_id = format!("{id}-query");
     let query_toggle_id = format!("{id}-query-toggle");
     let search_open = RwSignal::new(!compact);
+    let has_form = move || {
+        !compact
+            || form.with(Option::is_some)
+            || catalog.with(
+                |state| !matches!(state, CatalogFacts::Ready { forms, .. } if forms.is_empty()),
+            )
+    };
     let status_id = format!("{id}-status");
     let options_id = format!("{id}-options");
     let option_id = {
@@ -273,10 +283,24 @@ pub fn TagSelector(
     };
     let form_choices = {
         let id = id.clone();
+        let query_toggle_id = query_toggle_id.clone();
         move || {
             match catalog.get() {
             CatalogFacts::Loading => view! {
                 <Text role=TypeRole::Caption tone=TextTone::Muted>"Đang tải danh mục…"</Text>
+            }
+            .into_any(),
+            CatalogFacts::Unavailable if compact => view! {
+                <p class=TAG_HELP_CLASS role="status">"Chưa tải được danh mục thẻ."</p>
+                {on_retry_catalog.map(|retry| {
+                    let toggle = query_toggle_id.clone();
+                    view! {
+                        <Button variant=ButtonVariant::Text on_press=move |_| {
+                            focus_id(&toggle);
+                            retry.run(());
+                        }>"Tải lại danh mục"</Button>
+                    }
+                })}
             }
             .into_any(),
             CatalogFacts::Unavailable => view! {
@@ -285,6 +309,7 @@ pub fn TagSelector(
                 </Text>
             }
             .into_any(),
+            CatalogFacts::Ready { forms, .. } if forms.is_empty() && compact => ().into_any(),
             CatalogFacts::Ready { forms, .. } if forms.is_empty() => view! {
                 <Text role=TypeRole::Caption tone=TextTone::Muted>"Danh mục chưa có dạng bài nào."</Text>
             }
@@ -393,6 +418,23 @@ pub fn TagSelector(
     let option_view = move |button: String, option: TagOption| {
         let tag = option.tag;
         let chosen = selected(&tag.id);
+        if compact {
+            return view! {
+                <li class="vk-tag-picker__item">
+                    <button type="button" id=button class=ButtonVariant::Text.classes()
+                        disabled=chosen || full() data-selected=chosen.then_some("true")
+                        on:click=move |_| add(tag.id.clone())>
+                        <Icon name=if chosen { IconName::Check } else { IconName::Add } size=IconSize::Small />
+                        <span class="vk-tag-picker__label">
+                            {tag.label}
+                            {option.via_alias.map(|alias| view! { <small>{format!("qua tên “{alias}”")}</small> })}
+                            {chosen.then(|| view! { <span class="vk-ui-visually-hidden">" · Đã chọn"</span> })}
+                        </span>
+                    </button>
+                </li>
+            }
+            .into_any();
+        }
         let state = if chosen || full() {
             ActionState::Disabled { reason: None }
         } else {
@@ -427,22 +469,39 @@ pub fn TagSelector(
                 {action}
                 {tag.description.map(|d| view! { <p class="vk-tag-option__description m-0 wrap-anywhere" id=description_id>{d}</p> })}
             </li>
-        }
+        }.into_any()
     };
+    let current_options = Memo::new(move |_| match options.get() {
+        TagOptions::Ready(found) => found,
+        TagOptions::Idle if compact => match catalog.get() {
+            CatalogFacts::Ready { themes, .. } => themes
+                .into_iter()
+                .map(|tag| TagOption {
+                    tag,
+                    via_alias: None,
+                })
+                .collect(),
+            _ => Vec::new(),
+        },
+        _ => Vec::new(),
+    });
     let candidates = {
         let option_id = option_id.clone();
         let options_id = options_id.clone();
-        move || match options.get() {
-            TagOptions::Ready(found) if !found.is_empty() => Some(view! {
-                <ul class=TAG_OPTIONS_CLASS id=options_id.clone() aria-label="Gợi ý chủ đề">
-                    {found
-                        .into_iter()
-                        .enumerate()
-                        .map(|(index, option)| option_view(option_id(index), option))
-                        .collect_view()}
-                </ul>
-            }),
-            _ => None,
+        move || {
+            let found = current_options.get();
+            (!found.is_empty()).then(|| {
+                view! {
+                    <ul class=TAG_OPTIONS_CLASS id=options_id.clone()
+                        aria-label=if compact { "Chủ đề khả dụng" } else { "Gợi ý chủ đề" }>
+                        {found
+                            .into_iter()
+                            .enumerate()
+                            .map(|(index, option)| option_view(option_id(index), option))
+                            .collect_view()}
+                    </ul>
+                }
+            })
         }
     };
     let browse = {
@@ -479,34 +538,31 @@ pub fn TagSelector(
     let on_keydown = {
         let option_id = option_id.clone();
         let query_id = query_id.clone();
-        let query_toggle_id = query_toggle_id.clone();
         move |ev: leptos::ev::KeyboardEvent| {
             if ev.is_composing() || ev.key_code() == 229 {
                 return;
             }
-            let count = options.with(|o| match o {
-                TagOptions::Ready(found) => found.len(),
-                _ => 0,
-            });
             let target = event_target::<leptos::web_sys::Element>(&ev).id();
-            if compact && ev.key() == "Escape" && target == query_id {
-                ev.prevent_default();
-                search_open.set(false);
-                focus_id(&query_toggle_id);
-                return;
-            }
-            let current = (0..count).find(|i| option_id(*i) == target);
+            let stops = current_options.with(|items| {
+                items
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, item)| !compact || (!full() && !selected(&item.tag.id)))
+                    .map(|(i, _)| option_id(i))
+                    .collect::<Vec<_>>()
+            });
+            let current = stops.iter().position(|id| *id == target);
             let next = match (ev.key().as_str(), current) {
-                ("ArrowDown", None) if target == query_id && count > 0 => Some(option_id(0)),
-                ("ArrowDown", Some(i)) if i + 1 < count => Some(option_id(i + 1)),
-                ("ArrowUp", Some(0)) => Some(query_id.clone()),
-                ("ArrowUp", Some(i)) => Some(option_id(i - 1)),
-                ("Escape", Some(_)) => Some(query_id.clone()),
+                ("ArrowDown", None) if target == query_id => stops.first(),
+                ("ArrowDown", Some(i)) => stops.get(i + 1),
+                ("ArrowUp", Some(0)) => Some(&query_id),
+                ("ArrowUp", Some(i)) => stops.get(i - 1),
+                ("Escape", Some(_)) if !compact => Some(&query_id),
                 _ => None,
             };
             if let Some(next) = next {
                 ev.prevent_default();
-                focus_id(&next);
+                focus_id(next);
             }
         }
     };
@@ -520,6 +576,38 @@ pub fn TagSelector(
         }
     };
 
+    let picker_id = format!("{id}-picker");
+    let compact_status = move || match options.get() {
+        TagOptions::Idle => match catalog.get() {
+            CatalogFacts::Loading => "Đang tải chủ đề…".into(),
+            CatalogFacts::Unavailable => "Chưa tải được danh mục chủ đề.".into(),
+            CatalogFacts::Ready { themes, .. } if themes.is_empty() => "Chưa có chủ đề.".into(),
+            CatalogFacts::Ready { .. } => String::new(),
+        },
+        TagOptions::Ready(found) if found.is_empty() => "Không tìm thấy chủ đề.".into(),
+        TagOptions::Ready(found) => format!("{} kết quả.", found.len()),
+        TagOptions::Unavailable => "Chưa tìm được chủ đề.".into(),
+        state => options_status(&state, "", 0),
+    };
+    let focus_query_now = move || {
+        #[cfg(target_arch = "wasm32")]
+        if let Some(input) = input.get_untracked() {
+            let options = leptos::web_sys::FocusOptions::new();
+            options.set_prevent_scroll(true);
+            let _ = input.focus_with_options(&options);
+        }
+    };
+    let picker = NodeRef::<leptos::html::Div>::new();
+    #[cfg(target_arch = "wasm32")]
+    if compact {
+        sync_picker_viewport(picker, search_open);
+        Effect::new(move |_| {
+            if let Some(input) = input.get() {
+                let _ = input.set_attribute("autofocus", "");
+            }
+        });
+    }
+
     view! {
         <div
             class=if compact {
@@ -531,7 +619,7 @@ pub fn TagSelector(
             id=id.clone()
             tabindex=compact.then_some("-1")
         >
-            <fieldset class=TAG_GROUP_CLASS id=format!("{id}-form")>
+            <fieldset class=TAG_GROUP_CLASS id=format!("{id}-form") hidden=move || !has_form()>
                 <legend class=TAG_LEGEND_CLASS class:sr-only=compact>
                     "Dạng bài" {(!compact).then(|| view! { <span class="vk-tag-group__count">" · chọn 1"</span> })}
                 </legend>
@@ -547,29 +635,106 @@ pub fn TagSelector(
                     {theme_chips}
                     {compact.then(|| view! {
                         <Button id=query_toggle_id variant=ButtonVariant::Tonal leading=IconName::Add
-                            expanded=Signal::derive(move || search_open.get())
-                            on_press=move |_| {
-                                search_open.update(|open| *open = !*open);
-                                if search_open.get_untracked() {
-                                    focus_query();
-                                }
-                            }>"Thêm chủ đề"</Button>
+                            popover_target=picker_id.clone() expanded=Signal::derive(move || search_open.get())>
+                            "Chọn chủ đề"
+                        </Button>
                     })}
                 </div>
-                <div class="vk-tag-query gap-vk-2 [min-inline-size:0]"
-                    hidden=move || !search_open.get() on:keydown=on_keydown>
-                    <SearchField id=query_id.clone() label="Tìm chủ đề" value=query on_input=on_query
-                        on_submit=submit input_ref=input
-                        help="Gõ tên chủ đề hoặc tên gọi khác, rồi chọn trong gợi ý. Enter chỉ chọn khi gõ đúng tên." />
-                    <p class="vk-tag-query__status m-0 wrap-anywhere" id=status_id role="status" aria-live="polite">
-                        {move || options_status(&options.get(), &query.get(), themes.with(Vec::len))}
-                    </p>
-                    {candidates}
-                    {browse}
-                </div>
+                {if compact {
+                    view! {
+                        <div id=picker_id node_ref=picker class="vk-tag-picker" {..custom_attribute("popover", "auto")}
+                            role="group" aria-label="Chọn chủ đề"
+                            on:toggle=move |_| {
+                                let open = picker.get_untracked().is_some_and(|panel| panel.matches(":popover-open").unwrap_or(false));
+                                search_open.set(open);
+                                if open { focus_query_now(); }
+                            }
+                            on:keydown=on_keydown>
+                            <SearchField id=query_id label="Tìm chủ đề" placeholder="Tìm chủ đề…" value=query
+                                on_input=on_query on_submit=|_: String| {} input_ref=input />
+                            <p class="vk-tag-query__status m-0 wrap-anywhere" id=status_id role="status" aria-atomic="true">
+                                {compact_status}
+                                {move || full().then_some(" Đã đủ 3 chủ đề.")}
+                            </p>
+                            <div class="vk-tag-picker__scroll">{candidates}</div>
+                            {move || match options.get() {
+                                TagOptions::Unavailable => Some(view! {
+                                    <Button variant=ButtonVariant::Text on_press=move |_| {
+                                        focus_query_now();
+                                        on_query.run(TextInput { value: query.get_untracked(), composing: false });
+                                    }>"Thử lại tìm kiếm"</Button>
+                                }.into_any()),
+                                TagOptions::Idle if catalog.with(|state| matches!(state, CatalogFacts::Unavailable)) => {
+                                    on_retry_catalog.map(|retry| view! {
+                                        <Button variant=ButtonVariant::Text on_press=move |_| {
+                                            focus_query_now();
+                                            retry.run(());
+                                        }>"Tải lại danh mục"</Button>
+                                    }.into_any())
+                                }
+                                _ => None,
+                            }}
+                        </div>
+                    }.into_any()
+                } else {
+                    view! {
+                        <div class="vk-tag-query gap-vk-2 [min-inline-size:0]" on:keydown=on_keydown>
+                            <SearchField id=query_id label="Tìm chủ đề" value=query on_input=on_query
+                                on_submit=submit input_ref=input
+                                help="Gõ tên chủ đề hoặc tên gọi khác, rồi chọn trong gợi ý. Enter chỉ chọn khi gõ đúng tên." />
+                            <p class="vk-tag-query__status m-0 wrap-anywhere" id=status_id role="status" aria-live="polite">
+                                {move || options_status(&options.get(), &query.get(), themes.with(Vec::len))}
+                            </p>
+                            {candidates}
+                            {browse}
+                        </div>
+                    }.into_any()
+                }}
             </fieldset>
         </div>
     }
+}
+
+// Use the visible area when a mobile keyboard resizes the visual viewport only.
+#[cfg(target_arch = "wasm32")]
+fn sync_picker_viewport(picker: NodeRef<leptos::html::Div>, open: RwSignal<bool>) {
+    use wasm_bindgen::{JsCast, closure::Closure};
+    Effect::new(move |_| {
+        if !open.get() {
+            return;
+        }
+        let (Some(panel), Some(viewport)) = (picker.get(), window().visual_viewport()) else {
+            return;
+        };
+        let sync = {
+            let viewport = viewport.clone();
+            move || {
+                let style = leptos::web_sys::HtmlElement::style(&panel);
+                let _ = style.set_property(
+                    "--vk-tag-picker-height",
+                    &format!("{}px", viewport.height()),
+                );
+                let _ = style.set_property(
+                    "--vk-tag-picker-top",
+                    &format!("{}px", viewport.offset_top()),
+                );
+            }
+        };
+        sync();
+        let listener = Closure::<dyn FnMut()>::new(sync);
+        for event in ["resize", "scroll"] {
+            let _ =
+                viewport.add_event_listener_with_callback(event, listener.as_ref().unchecked_ref());
+        }
+        let listener = send_wrapper::SendWrapper::new((viewport, listener));
+        on_cleanup(move || {
+            let (viewport, listener) = listener.take();
+            for event in ["resize", "scroll"] {
+                let _ = viewport
+                    .remove_event_listener_with_callback(event, listener.as_ref().unchecked_ref());
+            }
+        });
+    });
 }
 
 #[cfg(test)]
@@ -665,7 +830,7 @@ mod tests {
     }
 
     #[test]
-    fn compact_selector_uses_form_select_and_starts_with_hidden_theme_search() {
+    fn compact_selector_uses_form_select_and_a_closed_popover() {
         let html = render(|| {
             view! {
                 <TagSelector id="work-tags"
@@ -688,15 +853,17 @@ mod tests {
         assert!(html.contains("id=\"work-tags-query-toggle\""), "{html}");
         assert!(html.contains("aria-expanded=\"false\""), "{html}");
         assert!(html.contains("gap-vk-3"), "{html}");
+        assert!(html.contains("popover=\"auto\""), "{html}");
         assert!(
-            html.contains("class=\"vk-tag-query gap-vk-2 [min-inline-size:0]\"")
-                && html.contains(" hidden"),
-            "compact search must start hidden without grid utility override: {html}"
+            html.contains("popovertarget=\"work-tags-picker\""),
+            "{html}"
         );
+        assert!(!html.contains("Xem các chủ đề có sẵn"), "{html}");
+        assert!(!html.contains("Enter chỉ chọn"), "{html}");
     }
 
     #[test]
-    fn compact_selector_without_themes_offers_a_labelled_add_instead_of_empty_copy() {
+    fn compact_selector_without_forms_keeps_the_topic_catalog() {
         let html = render(|| {
             view! {
                 <TagSelector id="work-tags"
@@ -704,7 +871,7 @@ mod tests {
                     form=Signal::stored(None)
                     themes=Signal::stored(Vec::new())
                     catalog=Signal::stored(CatalogFacts::Ready {
-                        forms: vec![TagFacts::active("tho", "Thơ")],
+                        forms: Vec::new(),
                         themes: vec![TagFacts::active("ky-uc", "Ký ức")],
                         truncated: false,
                     })
@@ -717,7 +884,10 @@ mod tests {
         });
         assert!(!html.contains("Chưa chọn chủ đề nào."), "{html}");
         assert!(html.contains("0/3"), "the legend keeps the count: {html}");
-        assert!(html.contains("Thêm chủ đề"), "{html}");
+        assert!(html.contains("Chọn chủ đề"), "{html}");
+        assert!(html.contains("Ký ức"), "{html}");
+        assert!(!html.contains("work-tags-form-select"), "{html}");
+        assert!(!html.contains("Danh mục chưa có dạng bài nào."), "{html}");
         assert!(html.contains("id=\"work-tags-query-toggle\""), "{html}");
         assert!(html.contains("aria-expanded=\"false\""), "{html}");
     }

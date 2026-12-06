@@ -1,6 +1,10 @@
 # Phân loại tác phẩm — bộ chọn thẻ và Thông tin tác phẩm TAG-PR-05
 
-> [#475](../writing/editor-layout.md) tích hợp WorkInfo trong Tùy chọn bài viết, dùng select và tìm chủ đề có disclosure mà vẫn giữ owner lưu thẻ. Bằng chứng runtime R4 đang `NOT_RUN`; các lượt kiểm TAG-PR-05 bên dưới thuộc SHA gốc.
+> [#869](https://github.com/loveoverflowcom/vink/issues/869) cập nhật chế độ compact
+> trong Editor Web. Một popover lấy chủ đề sẵn có từ catalog và thay cùng danh sách
+> bằng kết quả tìm. WorkInfo nhận ý định tải lại catalog và QueryState giữ generation.
+> [Quy tắc tương tác hiện hành](tag-selection-design.md#bộ-chọn-compact-trong-editor-869).
+> Bằng chứng TAG-PR-05 bên dưới thuộc SHA gốc.
 
 **Ngày:** 09/11/2026. **Nguồn:** [#99](https://github.com/loveoverflowcom/vink/issues/99) (TAG-PR-05, một
 phần của epic [#94](https://github.com/loveoverflowcom/vink/issues/94)), baseline `develop@f23df33` (sau
@@ -17,7 +21,7 @@ thật chưa dùng được. Bố cục và lựa chọn thiết kế: [LayoutSp
 | Đường dẫn và gọi HTTP (chỉ trình duyệt) | [`api.rs`](../../../apps/vink-web/src/api.rs) (`draft_tags_path`, `tag_suggestions_path`, `load_tag_catalog`, `suggest_tags`, `load_draft_tags`, `save_draft_tags`) |
 | Trạng thái thuần: lựa chọn, ticket, query | [`tag_state.rs`](../../../apps/vink-web/src/tag_state.rs) (`Selection`, `TagSession`, `QueryState`) |
 | Chữ + thẻ, guard rời trang | [`desk_state.rs`](../../../apps/vink-web/src/desk_state.rs) (`DraftSession`, `DraftTicket`, `Guarded`, `LeaveGuard<T>`) |
-| Adapter DTO → facts | [`ui/adapters.rs`](../../../apps/vink-web/src/ui/adapters.rs) (`TagLabels`, `tag_selection`, `tag_catalog`, `tag_options`, `exact_option`, `tag_refusal_text`) |
+| Adapter DTO → facts | [`ui/adapters.rs`](../../../apps/vink-web/src/ui/adapters.rs) (`TagLabels`, `tag_selection`, `tag_catalog`, `tag_options`, `tag_refusal_text`) |
 | App controller trong editor | [`pages/work_info.rs`](../../../apps/vink-web/src/pages/work_info.rs) (`WorkInfo`), gửi/settle trong `Editor` của [`pages/desk.rs`](../../../apps/vink-web/src/pages/desk.rs) |
 | Composition dùng chung | [`tags.rs`](../../../packages/ui-system/patterns/leptos/src/tags.rs), [`Tags.kt`](../../../packages/ui-system/cmp/patterns/src/commonMain/kotlin/vink/patterns/Tags.kt); CSS ở [`patterns.css`](../../../packages/ui-system/patterns/leptos/patterns.css) |
 | Gallery | Leptos [`preview/src/tags.rs`](../../../apps/vink-preview/leptos/src/tags.rs), CMP [`TagSpecimens.kt`](../../../packages/ui-system/cmp/diagnostics/src/commonMain/kotlin/vink/ui/preview/TagSpecimens.kt); entry `composition.tag-selector` |

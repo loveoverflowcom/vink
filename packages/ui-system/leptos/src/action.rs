@@ -3,6 +3,7 @@
 //! caller; a pending Button shows the UIS-03 `LoadingIndicator` in a reserved slot.
 
 use leptos::prelude::*;
+use leptos::tachys::html::attribute::custom::custom_attribute;
 
 use crate::feedback::LoadingIndicator;
 use crate::icons::IconName;
@@ -185,6 +186,9 @@ pub fn Button(
     /// Disclosure state belongs on the focusable button, not its action-note wrapper.
     #[prop(optional, into)]
     expanded: Option<Signal<bool>>,
+    /// Opens a native popover by ID, preserving its browser focus and dismissal behavior.
+    #[prop(optional, into)]
+    popover_target: Option<String>,
     /// Confirmed state for a toggle action.
     #[prop(optional, into)]
     pressed: Option<Signal<bool>>,
@@ -218,6 +222,8 @@ pub fn Button(
                 aria-disabled=move || (!state.with(ActionState::is_enabled)).then_some("true")
                 aria-busy=move || state.with(|s| matches!(s, ActionState::Pending { .. })).then_some("true")
                 aria-expanded=move || expanded.and_then(|value| value.try_get()).map(|value| value.to_string())
+                {..custom_attribute("popovertarget", popover_target.clone())}
+                aria-controls=popover_target
                 aria-pressed=move || pressed.and_then(|value| value.try_get()).map(|value| value.to_string())
                 autofocus=autofocus
                 aria-haspopup=has_popup

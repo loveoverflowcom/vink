@@ -306,19 +306,6 @@ pub fn tag_options(
     }
 }
 
-/// The exact match of the current answer, offered to Enter (`match: exact`, same slug).
-pub fn exact_option(
-    phase: &crate::tag_state::QueryPhase<crate::contract::TagSuggestion>,
-) -> Option<String> {
-    match phase {
-        crate::tag_state::QueryPhase::Ready(found) => found
-            .iter()
-            .find(|s| s.match_kind == "exact")
-            .map(|s| s.tag.tag_id.clone()),
-        _ => None,
-    }
-}
-
 /// A refusal in words: what happened, that nothing was written, what to do.
 pub fn tag_refusal_text(refusal: &crate::contract::TagRefusal) -> String {
     use crate::contract::TagRefusalCode;
@@ -414,11 +401,6 @@ mod tag_tests {
             }
             other => panic!("{other:?}"),
         }
-        assert_eq!(
-            exact_option(query.phase()),
-            None,
-            "prefix matches are not chosen by Enter"
-        );
     }
 }
 
