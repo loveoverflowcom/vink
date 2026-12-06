@@ -10,16 +10,18 @@ import re
 import subprocess
 import tempfile
 import time
-from urllib.request import Request, urlopen
+from urllib.error import HTTPError, URLError
+from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
 
 from artifacts import (MAX_FILE, PRECOMPRESS, PRECOMPRESS_MIN, PROJECT, content_paths, encode, record,
                        require, sha, stage, validate)
-from browser_runner import RemoteBrowser
+from browser_runner import RemoteBrowser, UUID, browser_smoke, matches
 import maintenance
 
 HERE = Path(__file__).resolve().parent
 STATE = Path("/var/lib/vink-production-release")
 WRANGLER = HERE.parent / "node_modules/.bin/wrangler"
+PRODUCTION_ACCOUNT = "8339afe44b4e8cd2b633a38a77f1db41"
 SPEC_FIELDS = ("environment", "public_origin", "source_sha", "platform", "images")
 READER_UUID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 EMPTY_CATALOG = "NOT_RUN: verified empty catalog"
@@ -41,26 +43,52 @@ def store(path, value):
     maintenance.sync_dir(path.parent)
 
 
+class PagesNoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
 def pages_read(account, suffix=""):
+    require(account == PRODUCTION_ACCOUNT, "Pages account differs from Vink production")
+    token = os.environ.get("CLOUDFLARE_API_TOKEN", "")
+    require(matches(token, r"[A-Za-z0-9_.=-]+"), "Pages credential missing or malformed: CLOUDFLARE_API_TOKEN")
     endpoint = f"https://api.cloudflare.com/client/v4/accounts/{account}/pages/projects/{PROJECT}{suffix}"
-    req = Request(endpoint, headers={"Authorization": "Bearer " + os.environ["CLOUDFLARE_API_TOKEN"]})
-    with urlopen(req, timeout=30) as response:
-        payload = json.load(response)
-    require(payload["success"], "Pages read failed")
+    request = Request(endpoint, headers={"Authorization": "Bearer " + token}, method="GET")
+    try:
+        with build_opener(PagesNoRedirect()).open(request, timeout=30) as response:
+            payload = json.load(response)
+    except HTTPError as exc:
+        if exc.code in (401, 403):
+            raise ValueError(f"Pages rejected the credential or its account scope (HTTP {exc.code})") from None
+        if exc.code == 404:
+            raise ValueError("Vink production Pages project unavailable to this credential (HTTP 404)") from None
+        raise ValueError(f"Pages read failed (HTTP {exc.code})") from None
+    except (URLError, TimeoutError):
+        raise ValueError("Pages read failed to connect or timed out") from None
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        raise ValueError("Pages read returned invalid JSON") from None
+    require(isinstance(payload, dict) and payload.get("success") is True and "result" in payload, "Pages read failed")
     return payload["result"]
 
 
 def project(account):
     p = pages_read(account)
-    require(p["name"] == PROJECT and p["production_branch"] == "main" and not p.get("source")
-            and p["subdomain"] == PROJECT + ".pages.dev",
-            "expected existing main-branch Direct Upload project")
+    require(isinstance(p, dict) and p.get("name") == PROJECT and p.get("production_branch") == "main"
+            and not p.get("source") and p.get("subdomain") == PROJECT + ".pages.dev",
+            "wrong Pages project: expected existing Vink production main-branch Direct Upload project")
     for scope in ("production", "preview"):
         config = p["deployment_configs"][scope]
         require(config.get("fail_open") is not True and config.get("compatibility_date", "") >= "2026-10-01",
                 "verify Pages fail-closed settings and compatibility date")
     bindings = p["deployment_configs"]["production"]["env_vars"]
     require(bindings.get("ORIGIN_KEY", {}).get("type") == "secret_text", "missing protected origin binding")
+    active = p.get("canonical_deployment")
+    if active is not None:
+        require(isinstance(active, dict) and matches(active.get("id"), UUID)
+                and active.get("environment") == "production"
+                and active.get("url") == f"https://{active['id'][:8]}.{PROJECT}.pages.dev"
+                and (active.get("latest_stage") or {}).get("status") == "success",
+                "invalid canonical production Pages deployment")
     return p
 
 
@@ -343,7 +371,7 @@ def preserve_rollback_journal(journal, raw, binding):
 
 
 def browser_env(repo, home):
-    return {"PATH": os.defpath + ":/usr/local/bin", "HOME": home, "GIT_OPTIONAL_LOCKS": "0",
+    return {"PATH": os.defpath + ":/usr/local/bin", "HOME": home, "TMPDIR": home, "GIT_OPTIONAL_LOCKS": "0",
             "GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "safe.directory",
             "GIT_CONFIG_VALUE_0": str(repo)}
 
@@ -354,11 +382,10 @@ def browser_preflight(chrome):
     repo = HERE.parents[2]
     with tempfile.TemporaryDirectory(prefix="vink-browser-") as tmp:
         os.chown(tmp, user.pw_uid, user.pw_gid)
-        args = {"user": user.pw_uid, "group": user.pw_gid, "extra_groups": [],
-                "env": browser_env(repo, tmp), "cwd": repo, "stdout": subprocess.DEVNULL}
-        subprocess.run(["git", "status", "--porcelain"], check=True, **args)
-        subprocess.run([chrome, "--version"], check=True, **args)
-        subprocess.run([os.environ.get("VINK_RELEASE_NODE", "node"), "--version"], check=True, **args)
+        args = {"user": user.pw_uid, "group": user.pw_gid, "extra_groups": [], "check": True, "timeout": 150,
+                "env": browser_env(repo, tmp), "cwd": repo}
+        subprocess.run(["git", "status", "--porcelain"], stdout=subprocess.DEVNULL, **args)
+        browser_smoke(repo, chrome, os.environ.get("VINK_RELEASE_NODE", "node"), Path(tmp) / "browser.json", args)
 
 
 def browser_check(chrome, reader, rev, *, empty_catalog=False):
@@ -368,12 +395,23 @@ def browser_check(chrome, reader, rev, *, empty_catalog=False):
     repo = HERE.parents[2]
     with tempfile.TemporaryDirectory(prefix="vink-browser-") as tmp:
         os.chown(tmp, user.pw_uid, user.pw_gid)
-        case = ["--empty-catalog", "true"] if empty_catalog else ["--reader", reader]
-        subprocess.run([os.environ.get("VINK_RELEASE_NODE", "node"), repo / "apps/vink-web/e2e/browser-smoke.mjs",
-                        "--phase", "production-edge", "--chrome", chrome, "--state", Path(tmp) / "browser.json",
-                        "--revision", rev, *case, "--base", "https://vink.forum"], check=True, cwd=repo,
-                       user=user.pw_uid, group=user.pw_gid, extra_groups=[],
-                       env=browser_env(repo, tmp))
+        require(empty_catalog == (reader is None), "select a published Reader or empty catalog for browser smoke")
+        args = {"user": user.pw_uid, "group": user.pw_gid, "extra_groups": [], "check": True, "timeout": 150,
+                "env": browser_env(repo, tmp), "cwd": repo}
+        browser_smoke(repo, chrome, os.environ.get("VINK_RELEASE_NODE", "node"), Path(tmp) / "browser.json", args,
+                      revision=rev, reader=reader)
+
+
+def browser_gate(external, chrome, revision, *, edge=None, serving_revision=None, reader=None):
+    if external:
+        if edge:
+            external.check("apex-preflight", revision, edge=edge, serving_revision=serving_revision, reader=reader)
+        else:
+            external.check("host-readiness", revision)
+    elif edge:
+        browser_check(chrome, reader, serving_revision, empty_catalog=reader is None)
+    else:
+        browser_preflight(chrome)
 
 
 def matching(active, rev, marker):
@@ -540,8 +578,8 @@ def advance_origin(origin, journal, result, mode, evidence):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("mode", choices=["plan", "apply", "resume", "open", "rollback-origin", "bridge", "status"])
-    p.add_argument("release", type=Path, help="public JSON copied from qualified GHCR publish receipt")
+    p.add_argument("mode", choices=["preflight-pages", "plan", "apply", "resume", "open", "rollback-origin", "bridge", "status"])
+    p.add_argument("release", type=Path, nargs="?", help="public JSON copied from qualified GHCR publish receipt")
     p.add_argument("--maintenance", action="store_true", help="prepare origin offline and require an explicit open")
     p.add_argument("--bootstrap-receipt", type=Path, help="reconcile a manually verified Pages predecessor")
     p.add_argument("--preview-only", action="store_true", help="stage candidate assets and stop before production promotion")
@@ -556,9 +594,21 @@ def main():
     p.add_argument("--http-only", metavar="REASON", help="use HTTP smoke for a rolling release with an observed predecessor")
     p.add_argument("--rollback-predecessor", action="store_true",
                    help="with --http-only, use the current release controller to restore its recorded predecessor")
-    p.add_argument("--previous-origin", required=True)
-    p.add_argument("--previous-edge", required=True, help="observed Pages deployment id or 'none' on bootstrap")
+    p.add_argument("--previous-origin")
+    p.add_argument("--previous-edge", help="observed Pages deployment id or 'none' on bootstrap")
     a = p.parse_args()
+    require(a.account == PRODUCTION_ACCOUNT and a.account == os.environ.get("CLOUDFLARE_ACCOUNT_ID"),
+            "account differs from Vink production or operator target")
+    if a.mode == "preflight-pages":
+        require(a.release is None and a.previous_origin is None, "preflight-pages only reads the Pages project")
+        active = project(a.account).get("canonical_deployment")
+        require(active, "no canonical production Pages deployment")
+        require(a.previous_edge is None or a.previous_edge == active["id"], "Pages predecessor changed")
+        print(json.dumps({"project": PROJECT, "account": a.account, "canonical_deployment": active["id"],
+                          "pages_read": "verified", "pages_edit": "requires provisioning record"}))
+        return
+    if a.release is None or a.previous_origin is None or a.previous_edge is None:
+        p.error("release, --previous-origin and --previous-edge are required in this mode")
     browser_coverage = None
     if a.http_only is not None:
         require(a.mode in {"plan", "apply", "resume"} and not a.maintenance
@@ -582,8 +632,6 @@ def main():
     validate(spec)
     rev = spec["source_sha"]
     require(re.fullmatch("[0-9a-f]{40}", a.previous_origin), "invalid predecessor SHA")
-    require(re.fullmatch("[0-9a-f]{32}", a.account) and a.account == os.environ.get("CLOUDFLARE_ACCOUNT_ID"),
-            "account differs from operator target")
     os.umask(0o077)
     require(STATE.is_dir(), f"prepare root-owned {STATE} before release")
     journal = STATE / "pending.json"
@@ -608,8 +656,10 @@ def main():
         external = None
         chrome = None
         if a.browser_host is not None:
-            external = RemoteBrowser(a.browser_host, Path(os.environ["VINK_RELEASE_BROWSER_SSH_CONFIG"]),
-                                     Path(os.environ["VINK_RELEASE_BROWSER_KNOWN_HOSTS"]))
+            config = os.environ.get("VINK_RELEASE_BROWSER_SSH_CONFIG")
+            known_hosts = os.environ.get("VINK_RELEASE_BROWSER_KNOWN_HOSTS")
+            require(config and known_hosts, "browser runner needs pinned SSH config and known_hosts")
+            external = RemoteBrowser(a.browser_host, Path(config), Path(known_hosts))
         resume = a.mode in {"resume", "open", "rollback-origin"}
         require(not (a.bootstrap_receipt or a.mode in {"open", "rollback-origin"}) or a.maintenance,
                 "manual origin commands require maintenance opt-in")
@@ -636,7 +686,7 @@ def main():
         else:
             require(current == predecessor, "Pages predecessor changed")
         if not external and not browser_coverage:
-            chrome = Path(os.environ["VINK_RELEASE_CHROME"])
+            chrome = Path(os.environ.get("VINK_RELEASE_CHROME", ""))
             require(chrome.is_absolute() and os.access(chrome, os.X_OK), "read-only guest browser required")
             require(pwd.getpwnam("vink-release-check").pw_uid > 0, "dedicated browser user required")
         controller = a.previous_origin if a.rollback_predecessor else rev
@@ -644,10 +694,9 @@ def main():
         require(run("git", "-C", HERE, "status", "--porcelain") == "", "release checkout is dirty")
         require(WRANGLER.is_file(), "install the locked Wrangler in infra/cloudflare")
         if not resume:
-            if external:
-                external.check("preflight", rev)
-            elif not browser_coverage:
-                browser_preflight(chrome)
+            if not browser_coverage:
+                browser_gate(external, chrome, rev, edge=predecessor,
+                             serving_revision=a.previous_origin, reader=a.reader)
             if a.empty_catalog:
                 assert_empty_catalog()
             elif browser_coverage:
@@ -778,9 +827,10 @@ def main():
                 if a.preview_only:
                     print(json.dumps(result))
                     return
-                if external:
-                    external.check("preflight", rev)
-                elif browser_coverage and resume:
+                if not browser_coverage:
+                    browser_gate(external, chrome, rev, edge=predecessor,
+                                 serving_revision=a.previous_origin, reader=a.resume_with_reader or a.reader)
+                elif resume:
                     verify_assets(result["preview_url"], rev, manifest)
                     run(HERE / "origin.sh", "plan", *origin_args)
                 if predecessor:
@@ -818,14 +868,16 @@ def main():
                 run(HERE / "origin.sh", "plan", *origin_args)
                 if a.empty_catalog or browser_coverage:
                     verify_catalog_smoke(a.resume_with_reader or a.reader)
+                if not browser_coverage:
+                    browser_gate(external, chrome, rev)
                 require(deployment(project(a.account)) == result["edge"], "Pages changed before origin switch")
                 result["phase"] = "origin_switch_started"
                 store(journal, result)
                 if not origin:
                     run(HERE / "origin.sh", "apply", *origin_args)
             elif a.mode != "rollback-origin" and result["phase"] in {"origin_switch_started", "origin_prepared"}:
-                if external and a.mode == "open" and result["phase"] == "origin_prepared":
-                    external.check("preflight", rev)
+                if a.mode == "open" and result["phase"] == "origin_prepared":
+                    browser_gate(external, chrome, rev)
                 # Asset access may have changed while maintenance was paused. Keep rollback available.
                 verify_assets(result["preview_alias"], rev, manifest)
                 if predecessor:

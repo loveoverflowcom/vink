@@ -1,11 +1,27 @@
 import { readFileSync } from 'node:fs';
 
+async function readOnlyApex(page, origin) {
+  await page.send('Network.setBypassServiceWorker', { bypass: true });
+  await page.send('Network.setBlockedURLs', { urls: ['ws://*', 'wss://*'] });
+  page.cdp.listeners.push(message => {
+    if (message.sessionId !== page.sessionId || message.method !== 'Fetch.requestPaused') return;
+    const { requestId, request } = message.params;
+    const allowed = ['GET', 'HEAD'].includes(request.method) && new URL(request.url).origin === origin;
+    const action = allowed
+      ? page.send('Fetch.continueRequest', { requestId })
+      : page.send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' });
+    action.catch(error => page.errors.push(error.message));
+  });
+  await page.send('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
+}
+
 // A read-only journey for the release controller and its isolated qualification host.
 export async function productionEdge(page, { args, check }) {
   const reader = args.reader;
   const emptyCatalog = args['empty-catalog'] === 'true';
   check(/^[0-9a-f]{40}$/.test(args.revision) &&
     (emptyCatalog ? reader === undefined : /^[0-9a-f-]{36}$/.test(reader)), 'explicit guest smoke case and release provided');
+  if (args.base === 'https://vink.forum') await readOnlyApex(page, args.base);
   if (args['cached-html']) {
     check(new URL(args.base).hostname === '127.0.0.1' && /^[0-9a-f]{40}$/.test(args['cached-revision']),
       'stale document replay is local only');
@@ -47,7 +63,16 @@ export async function productionEdge(page, { args, check }) {
       })()`), 'guest catalog is empty; Reader with a published work NOT_RUN');
     }
     if (route.startsWith('/tac-pham/')) {
-      check(await page.eval(`(async () => (await fetch('/api/v1/works/${reader}/reader')).ok)()`), 'reader has public API data');
+      check(await page.eval(`(async () => {
+        const result = await fetch('/api/v1/works/${reader}/reader');
+        if (!result.ok) return false;
+        const work = await result.json();
+        return work.status === 'published' && work.work_id === ${JSON.stringify(reader)};
+      })()`), 'reader has published public API data');
+      check(await page.eval(`(() => {
+        const text = document.querySelector('#reader-paper[data-revision] .vk-document');
+        return Boolean(text?.textContent.trim() && text.getBoundingClientRect().height > 0);
+      })()`), 'published Reader text renders for the guest');
       await page.reload();
     }
   }

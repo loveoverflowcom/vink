@@ -112,19 +112,33 @@ class BrowserService(unittest.TestCase):
                     ("fixture", "v22.23.5", "requires Chrome"),
                     ("Google Chrome 158.0.8127.89", "v20.0.0", "requires Node 22"),
                 ):
-                    call.side_effect = [SimpleNamespace(stdout=s) for s in
-                                        (REVISION + "\n", "", chrome_version, node_version)]
-                    preflight = request("preflight")
+                    versions = [SimpleNamespace(stdout=s) for s in (REVISION + "\n", "", chrome_version, node_version)]
+                    call.side_effect = [*versions, None]
+                    preflight = request("host-readiness")
                     if expected:
                         with self.assertRaisesRegex(ValueError, expected):
                             runner.run_request(preflight, repo, chrome, node)
                     else:
                         self.assertEqual(runner.run_request(preflight, repo, chrome, node),
                                          {**preflight, "result": "passed"})
+                        self.assertIn("host-readiness", call.call_args.args[0])
+                        for error, message in (
+                            (FileNotFoundError(), "Chrome host-readiness failed"),
+                            (subprocess.CalledProcessError(1, ["/chrome"]), "Chrome host-readiness failed"),
+                            (subprocess.TimeoutExpired(["/chrome"], 150), "Chrome host-readiness timed out"),
+                        ):
+                            call.side_effect = [*versions, error]
+                            with self.assertRaisesRegex(ValueError, message):
+                                runner.run_request(preflight, repo, chrome, node)
+                        call.side_effect = [*versions, None]
+                        serving = "c" * 40
+                        runner.run_request({**request("apex-preflight"), "edge": EDGE, "reader": READER,
+                                            "serving_revision": serving}, repo, chrome, node)
+                        self.assertEqual(call.call_args.args[0][-4:], ["--revision", serving, "--reader", READER])
                 call.side_effect = [SimpleNamespace(stdout="bad")]
                 with self.assertRaisesRegex(ValueError, "differs"):
                     runner.run_request(request("preflight"), repo, chrome, node)
                 call.side_effect = [SimpleNamespace(stdout=REVISION + "\n"), SimpleNamespace(stdout=""),
                                     subprocess.CalledProcessError(1, "smoke")]
-                with self.assertRaises(subprocess.CalledProcessError):
+                with self.assertRaisesRegex(ValueError, "Chrome production-edge failed"):
                     runner.run_request(smoke, repo, chrome, node)

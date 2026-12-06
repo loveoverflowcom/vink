@@ -15,7 +15,7 @@ import release
 import retirement
 
 A, B = "a" * 40, "b" * 40
-ACCOUNT = "c" * 32
+ACCOUNT = release.PRODUCTION_ACCOUNT
 
 
 def spec(rev):
@@ -517,7 +517,8 @@ class Recovery(unittest.TestCase):
                                           apex, remote["canonical_deployment"]["url"]})
             self.assertEqual(json.loads(active.read_bytes()), result)
             self.assertFalse(journal.exists())
-            browser.assert_called_once_with(Path("/bin/sh"), None, B, empty_catalog=True)
+            self.assertEqual(browser.call_args_list[0].args, (Path("/bin/sh"), None, A))
+            browser.assert_called_with(Path("/bin/sh"), None, B, empty_catalog=True)
             smoke.assert_called_once_with([release.HERE.parent.parent / "production/smoke-edge.sh", "edge",
                                           "--release", B], check=True)
 
@@ -782,7 +783,7 @@ class Recovery(unittest.TestCase):
 
             for name, value in {
                 "STATE": root, "WRANGLER": receipt, "project": lambda _: {"canonical_deployment": prior},
-                "export": lambda *_: manifest, "read_asset": fetch, "run": local, "browser_preflight": lambda _: None,
+                "export": lambda *_: manifest, "read_asset": fetch, "run": local, "browser_check": lambda *_, **__: None,
                 "preview_receipt": lambda *_: {"preview_deployment": "preview",
                                                 "preview_url": immutable, "preview_alias": alias},
             }.items():

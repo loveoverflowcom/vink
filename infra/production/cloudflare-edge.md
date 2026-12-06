@@ -56,8 +56,35 @@ Pages và Workers Static Assets giới hạn 25 MiB/file. Đường build tối 
 1. Kiểm registrar, zone/account, toàn bộ provider export, NS và DNSSEC/DS tại parent, SSL, cache/transform rules, Pages custom domains/routes và các caller VPS. Lưu export, TTL và giá trị rollback ở kho vận hành riêng. HEAD/DNS công khai ngày 20/11 từ Mac cho NS `launch1/2.spaceship.net`, DS 25485/13/2, apex 200, www 301 về apex, test 200 có CF-Ray/noindex và origin-test 200/noindex. Readback này chưa xác nhận quyền quản trị hay image digest đang chạy. [Checkpoint #338 và cách kiểm DS/TTL](cloudflare-dns-20261119.md).
 2. Chuẩn bị Pages **Direct Upload** project `vink-production`, nhánh production `main`, subdomain `vink-production.pages.dev` trong đúng account. Compatibility date ít nhất `2026-10-01`, fail closed ở cả hai môi trường. Preview branch `r-<sha>` cần truy cập được các byte công khai qua HTTPS. URL provider trả 404/noindex cho HTML/API. Đặt secret `ORIGIN_KEY` **chỉ** ở deployment config production. Chọn một giá trị ngẫu nhiên từ ít nhất 32 byte, đặt cùng giá trị vào environment `VINK_ORIGIN_KEY` của Caddy qua secret store. Không ghi token/giá trị binding vào manifest hoặc lệnh shell lưu history.
 3. Origin DNS-only có chứng chỉ tin cậy cho chính `origin-prod.vink.forum`, renew bằng HTTP-01/DNS-01 phù hợp. Import [vhost dành cho Worker](origin-prod.caddy.example) vào bản candidate của Caddy dùng chung. Validate toàn bộ, reload theo lịch, kiểm yêu cầu thiếu secret trả 403 và TLS hostname hợp lệ. Worker lấy IP từ `CF-Connecting-IP` do Cloudflare cấp, thay các header forwarding từ client. Caddy chỉ chuyển IP qua hop đã xác thực, App chỉ tin peer `10.89.4.2/32`. Tắt Pseudo IPv4 overwrite, kiểm Managed Transforms và IPv6 ở zone thật. Sau cutover bỏ ingress trực tiếp đến App ở vhost apex/www cũ (deny, giữ challenge/renewal cần thiết). Giữ đường khôi phục Caddy private đã kiểm.
-4. Cố định repo sạch ở `/opt/vink-prod/releases/<sha>` cho current và candidate. Trên **một** VPS/controller chạy rootful Linux Podman, cài Python 3.11+, Podman Compose 1.3, GNU coreutils, curl, OpenSSL, Node 22+, npm, Chrome và tài khoản không đặc quyền `vink-release-check` có quyền đọc source. Cài `npm ci --prefix infra/cloudflare --ignore-scripts --no-audit --no-fund` từ lock của release. Chuẩn bị `/var/lib/vink-production-release` root:root, mode 0700, đủ chỗ cho archive giữ lại và một bộ staging. Sao lưu các manifest, byte asset và receipt. Token Pages Edit giới hạn account Vink và auth GHCR read thuộc quy trình vận hành. Chỉ controller có quyền cập nhật project/runtime trong cửa sổ phát hành.
+4. Cố định repo sạch ở `/opt/vink-prod/releases/<sha>` cho current và candidate. Trên **một** VPS/controller chạy rootful Linux Podman, cài Python 3.11+, Podman Compose 1.3, GNU coreutils, curl, OpenSSL, Node 22+ và npm. Cài `npm ci --prefix infra/cloudflare --ignore-scripts --no-audit --no-fund` từ lock của release. Chuẩn bị `/var/lib/vink-production-release` root:root, mode 0700, đủ chỗ cho archive giữ lại và một bộ staging. Sao lưu các manifest, byte asset và receipt. Đường thủ công có thể dùng [Chrome trên máy kiểm qua SSH](#browser-trên-máy-kiểm-riêng). Đường receiver dùng Chrome cục bộ trên controller với tài khoản không đặc quyền `vink-release-check` có quyền đọc source. Chỉ controller có quyền cập nhật project/runtime trong cửa sổ phát hành.
 5. Chọn chính sách backup theo [chế độ phát hành](early-production.md). Với MAINTENANCE, đặt `VINK_VERIFIED_BACKUP` trỏ tới bộ dump đã kiểm trong 24 giờ. Khi đổi schema, dùng `--schema-review /secure/rehearsal.json` với cùng nội dung cho plan/apply/resume. File có `from`, `to` là hai SHA, `action` là `expand` (chạy migrator), `keep` (quay image, giữ schema) hoặc `maintenance`. Mỗi owner liên quan (`vink-app`, `vink-identity`, thêm `vink-notifications` khi hiện diện) có kết quả `old_on_result`, `new_on_result` và `rehearsal` trỏ đến phép kiểm. Với rolling cả hai kết quả phải đạt. Khi review xác nhận expand thuần bổ sung, đặt `changes_existing_data: false` ở cấp cao nhất để dùng backup timer theo SCHEMA. Báo cáo expand cũ vẫn dùng cổng backup trước đây.
+
+## Preflight Pages chỉ đọc
+
+Cloudflare giữ deployment canonical của project Direct Upload `vink-production`, nhánh `main`,
+trong account Vink `8339afe44b4e8cd2b633a38a77f1db41`. Người vận hành được cấp quyền nạp
+`VINK_PAGES_API_TOKEN` từ project Secret Manager `vink-d0846` bằng
+[hook credential hiện có](production-handoff.md#kiểm-pages-trước-mỗi-release). Chạy trên host
+đã có quyền đọc credential. Sau khi nạp `CLOUDFLARE_API_TOKEN` cho tiến trình, chạy từ checkout Vink:
+
+\`\`\`sh
+python3 -B infra/cloudflare/production/release.py preflight-pages \
+  --account "$CLOUDFLARE_ACCOUNT_ID"
+\`\`\`
+
+Thêm `--previous-edge "$OLD_EDGE"` khi đã có canonical ID cần đối chiếu. Lệnh chỉ làm HTTPS
+GET, kiểm account, project và deployment đang phục vụ. Nó không cần receipt image, journal,
+Podman hay Wrangler. Ghi project, deployment ID và kết quả đọc. `plan` tạo archive cục bộ và
+`--preview-only` ghi Pages Preview, nên dùng đúng lệnh trên khi chỉ cần đọc.
+
+Trước khi cutover, chủ credential đối chiếu bản ghi cấp quyền **Pages Edit** cho đúng account
+và số phiên bản Secret Manager đã nạp. GET thành công xác nhận quyền đọc. OAuth Wrangler
+cá nhân có thể dùng để đối chiếu chỉ đọc trên chính máy có phiên đã cấp. Release dùng token
+dịch vụ do người có quyền cấp. Khi xoay token, chủ credential ghi phạm vi và hạn dùng ở kho
+vận hành, thêm phiên bản mới, kiểm trạng thái phiên bản và chạy lại GET. Thu hồi phiên bản cũ
+sau khi đã đối chiếu phiên bản thay thế và lượt đang chạy. Giữ giá trị token ngoài argv, log,
+receipt và Git. Thiếu secret, quyền Secret Manager, xác nhận Pages Edit hoặc GET thất bại đều
+chặn cutover.
 
 ## Từ build đến receipt
 
@@ -65,7 +92,7 @@ Chạy [Publish OCI images manually](../../.github/workflows/publish-images.yml)
 
 Chuẩn bị receiver một lần. Khi chưa có tree, receiver clone riêng develop từ URL Vink cố định, kiểm HEAD đúng SHA đã qualify rồi cài Wrangler từ lock và rename vào releases. Nếu develop đã chạy trước, dừng và qualify lại. Các tree đã giữ dùng cho rollback. Host cần GitHub read nếu repo private. Cài [receive.py](../cloudflare/production/receive.py) và artifacts.py cùng thư mục root-owned. User SSH riêng `vink-release` có key với `restrict,command="sudo -n /usr/local/sbin/vink-release-receive"`; sudoers chỉ cho wrapper cố định không có argv. Wrapper root-owned tải env từ file mode 0600 ngoài repo và exec Python receiver ở đường dẫn tuyệt đối. Chỉ root được ghi tree, phụ thuộc và schema-reviews. Environment cần var `VINK_RELEASE_SSH_HOST` và secrets `VINK_RELEASE_KNOWN_HOSTS`, `VINK_RELEASE_SSH_KEY`; token Pages, GHCR read và secret origin nằm trên host/binding. Nếu khác migration, đặt báo cáo đã duyệt trong `/opt/vink-prod/schema-reviews/<old>-<new>.json`. Cấu hình protection của Environment theo quyền vận hành. Mất SSH không dispatch lại; đọc journal và dùng resume ở controller.
 
-Trong checkout candidate trên controller, dùng `CLOUDFLARE_ACCOUNT_ID` và nạp `CLOUDFLARE_API_TOKEN` từ `VINK_PAGES_API_TOKEN` theo [preflight Secret Manager](production-handoff.md#kiểm-pages-trước-mỗi-release). Nạp `VINK_VERIFIED_BACKUP` khi đường đã chọn yêu cầu backup bắt buộc và `VINK_RELEASE_CHROME` khi dùng browser cục bộ. `OLD_SHA` là revision của current tree và các container ứng dụng, `OLD_EDGE` là ID deployment canonical quan sát ở Pages (`none` nếu project mới), `READER` là UUID của một tác phẩm công khai thật.
+Trong checkout candidate trên controller, hoàn tất [preflight Pages](#preflight-pages-chỉ-đọc). Nạp `VINK_VERIFIED_BACKUP` khi đường đã chọn yêu cầu backup bắt buộc và `VINK_RELEASE_CHROME` khi dùng browser cục bộ. `OLD_SHA` là revision của current tree và các container ứng dụng, `OLD_EDGE` là ID deployment canonical quan sát ở Pages (`none` nếu project mới), `READER` là UUID của một tác phẩm công khai thật.
 
 ```sh
 r=infra/cloudflare/production/release.py
@@ -218,17 +245,23 @@ gồm `cf_ray`, `status`, `route`, `sha256`, `mime`, `revision`; chỉ nhận HT
 `fallback/r26`, hash của body và revision khớp. Truyền `--fallback-proof` vào `resume` trong 15 phút.
 Receipt không thay bước controller tự tải đủ asset từ alias và apex. Khi catalog thật rỗng,
 `--empty-catalog` giữ smoke Chrome khách cho /, /ban-viet và /toi, ghi Reader tác phẩm công khai
-`NOT_RUN`. Controller kiểm Git index và binary bằng chính tài khoản smoke trước stage.
+`NOT_RUN`. Controller dùng chính tài khoản smoke để kiểm browser trước stage.
 
 ## Browser trên máy kiểm riêng
 
 Sau khi người vận hành chuẩn bị endpoint SSH cho máy kiểm, truyền cùng
 `--browser-host <ssh-alias>` vào `plan`, `apply --preview-only` và `resume`.
-Đường này dùng cho rolling cùng schema và maintenance tường minh. Controller giữ khóa và các
-bước kiểm Pages preview, alias, apex, digest origin và journal. Browser trên máy
-kiểm chạy smoke khách qua chính apex sau khi origin và HTTP đạt. Preview vẫn kiểm
-byte public trước khi promote. Preview ở trạng thái phục vụ asset và không có HTML
-SSR của candidate để chạy smoke khách ở đó.
+Đường thủ công dùng Chrome trên Mac mini cho rolling cùng schema và maintenance tường minh.
+VPS giữ controller, khóa, journal, kiểm digest origin và đối chiếu Cloudflare. Mac kiểm
+guest apex của revision origin đang phục vụ trước stage và ngay trước khi promote Pages.
+Sau khi promote, controller kiểm lại Chrome có mở DevTools và render được trang cục bộ trước
+khi đổi origin. Trước khi mở ghi trong maintenance cũng dùng phép kiểm cục bộ này khi origin
+còn đóng. Lần bootstrap chưa có canonical chỉ kiểm khả năng launch trước cutover.
+
+Guest smoke dùng profile tạm, chỉ cho GET/HEAD tới apex. Nó kiểm SSR, hydration, JS, WASM,
+CSS theo SHA đã quan sát và Reader khi có tác phẩm công khai. Sau khi origin mới và HTTP đạt,
+Mac chạy lại smoke trên revision mới. Preview chỉ phục vụ asset, nên bước xác minh Preview
+đọc byte công khai từ deployment và alias.
 
 Trên controller, đặt `VINK_RELEASE_BROWSER_SSH_CONFIG` và
 `VINK_RELEASE_BROWSER_KNOWN_HOSTS` trỏ đến hai file root-owned ngoài repo, dưới các
@@ -253,11 +286,13 @@ python3 -I -B /secure/browser_runner.py \
   --repo /secure/qualified-checkout --chrome /secure/chrome --node /secure/node
 ```
 
-Controller từ chối reply sai nonce, revision, preview, deployment hoặc Reader.
+Controller từ chối reply sai nonce, revision checkout, revision đang phục vụ, preview,
+deployment hoặc Reader. Chuẩn bị cùng phiên bản controller và runner cho dạng request mới.
 Nếu runner mất kết nối trước promote, bản cũ tiếp tục phục vụ. Nếu runner chưa
 xác nhận sau khi origin/HTTP đạt, journal giữ `http_verified`. Đọc `status` rồi dùng
 `resume` với cùng runner và input để kiểm tiếp. Controller kiểm lại Pages và origin
-sau smoke, sau đó lưu digest reply trong receipt. SSH receiver tự động tiếp tục dùng browser cục bộ.
+sau smoke, sau đó lưu digest reply trong receipt. Nếu mất ACK từ Pages hoặc VPS, giữ nguyên
+journal và đối chiếu provider/origin trước khi gửi lại lệnh.
 
 Trong maintenance, truyền cùng `--browser-host` và bộ input cho `open` và `rollback-origin`.
 Controller kiểm lại runner ngay trước khi ghi `origin_opening`. Nếu runner mất kết nối tại
