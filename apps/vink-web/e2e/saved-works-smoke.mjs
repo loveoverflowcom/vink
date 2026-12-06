@@ -108,7 +108,7 @@ async function geometryMatrix(page, check, base) {
   check(fail.length === 0, `#388/#860 pair: equal halves, 48px/≤336px/2px gap at 100%, stacks exactly when its host is below 20rem, no horizontal overflow, Thấm + count on one line across ${rows.length} viewport/theme/text rows${fail.length ? ' — ' + fail.join(' | ') : ''}`);
   // Long counts: only the count text changes, to measure the reflow of the real component.
   const longFail = [];
-  for (const digits of ['12.480', '1.234.567']) {
+  for (const digits of ['9', '10', '99', '100', '12.480', '1.234.567']) {
     for (const [width, scale] of [[320, '100'], [390, '100'], [1024, '100'], [320, '200'], [390, '200']]) {
       await page.viewport(width, 844);
       await page.eval(`document.documentElement.dataset.theme = 'light';
@@ -124,7 +124,7 @@ async function geometryMatrix(page, check, base) {
       if (f.overflow || (!f.oneLine && !allowedWrap)) longFail.push(`${digits}@${width}/${scale}: ${JSON.stringify(f)}`);
     }
   }
-  check(longFail.length === 0, `#388 counts of 4 and 7 digits fit without overflow; one line except 7 digits at 200% (dom-override-geometry-only)${longFail.length ? ' — ' + longFail.join(' | ') : ''}`);
+  check(longFail.length === 0, `#388 count boundaries 9→10 and 99→100 and long counts fit; one line except 7 digits at 200% (dom-override-geometry-only)${longFail.length ? ' — ' + longFail.join(' | ') : ''}`);
   await page.eval(`document.documentElement.style.fontSize = ''; document.documentElement.dataset.theme = 'light';`);
   await page.viewport(1280, 900);
   // Reload restores the real count after the DOM override.

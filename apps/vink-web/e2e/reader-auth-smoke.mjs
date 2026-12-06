@@ -434,6 +434,41 @@ async function qualifyLinkedRetry(page, { args, check }) {
   }
 }
 
+async function qualifyHistoryEventSeam(page, check) {
+  const row = '#comment-' + ROOT;
+  const byline = row + ' .vk-discussion-byline .vk-ui-byline__name';
+  await page.waitFor(q(byline), 'existing public attribution for the event seam');
+  const prior = await page.eval(`(() => {
+    const name = ${q(byline)};
+    window.vinkEventSeamRow = ${q(row)};
+    return {name:name.textContent, href:name.closest('a')?.getAttribute('href') ?? null};
+  })()`);
+  const wire = captureRequest(page, 'GET', DISCUSSION + '/public');
+  const refresh = await holdAnswer(page, 'GET', DISCUSSION + '/public');
+  try {
+    await page.eval("window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}))");
+    const code = await refresh.held();
+    const pending = await page.eval(`(() => {
+      const name = ${q(byline)};
+      return {name:name?.textContent ?? '', href:name?.closest('a')?.getAttribute('href') ?? null,
+        sameRow:window.vinkEventSeamRow === ${q(row)}};
+    })()`);
+    await refresh.finish(false, true);
+    await page.waitFor(q(byline) + '?.textContent === ' + JSON.stringify(prior.name), 'attribution is restored by the real response');
+    const after = await page.eval(`(() => {
+      const name = ${q(byline)};
+      return {name:name.textContent, href:name.closest('a')?.getAttribute('href') ?? null,
+        sameRow:window.vinkEventSeamRow === ${q(row)}};
+    })()`);
+    console.log('#860 coverage simulated-history-event ' + JSON.stringify({code, reads:wire.count(), prior,pending,after}));
+    check(code === 200 && wire.count() === 1 && pending.sameRow && pending.href === null &&
+      pending.name !== prior.name && after.sameRow && after.href === prior.href,
+      'synthetic history hint drops old public attribution, then one real GET restores it');
+  } finally {
+    wire.close();
+  }
+}
+
 async function qualifyGuestHistory(page, { args, check }) {
   await page.goto(args.base + HERE);
   await page.waitFor(`${HYDRATED} && ${standing('anonymous')} && ${q(ROOT_EDITOR)}`, 'guest Reader ready for natural history');
@@ -473,6 +508,7 @@ async function qualifyGuestHistory(page, { args, check }) {
   const persisted = back.timeOrigin === first && back.hits.some(event => event.isTrusted && event.persisted);
   console.log('#860 coverage bfcache ' + JSON.stringify({ persisted, publicHeads:historyWire.count(), refused, ...back }));
 
+  if (process.env.E2E_860_AUTH_BACK === '1') await qualifyHistoryEventSeam(page, check);
   if (process.env.E2E_860_GUEST_IDLE !== '1') return;
   const ledger = recordTransport(page, args.base, () => 'guest-idle');
   const at = await page.eval(`(() => {
