@@ -6296,6 +6296,7 @@ async function discussionReadingAndWrites(page) {
   check(await page.eval("!document.querySelector('#discussion-refresh, #own-comments-refresh, #discussion-read-retry, #own-comments-retry')"), 'authenticated healthy discussion has no manual reload control');
   await page.waitFor("!document.getElementById('own-comments')", '#561 a loaded empty own projection leaves no private section');
   await page.eval("document.querySelector('#root-composer').focus({preventScroll:true})");
+  await traceDiscussionRefresh(page, args.base, SAMPLE_WORK, 'wake', { empty: '.vk-discussion-empty' });
   if (process.env.E2E_DISCUSSION_IDLE_CHECK === '1') {
     await sleep(180);
     const ledger = recordTransport(page, args.base, () => 'discussion-idle');
@@ -6319,7 +6320,6 @@ async function discussionReadingAndWrites(page) {
       await page.eval('window.vinkIdleVisibility?.abort()');
     }
   }
-  await traceDiscussionRefresh(page, args.base, SAMPLE_WORK, 'wake', { empty: '.vk-discussion-empty' });
   check(await page.eval("!document.getElementById('root-composer-help') && !document.querySelector('#feedback-region .vk-feedback-policy')"),
     '#561 the empty field has its own label with no persistent instruction or policy note');
   // #560 mapping: docs/engineering/web-semantics.md. Local author and real settings CAS.
