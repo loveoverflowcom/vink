@@ -64,9 +64,10 @@ fn PublicRegion(read: PublicRead) -> AnyView {
 
     #[cfg(feature = "browser")]
     let (reader_snapshot, reader_replacement, reader_error, reader_wake) = {
-        let reader_snapshot = StoredValue::new(None);
-        let reader_replacement = RwSignal::new(None);
-        let reader_error = RwSignal::new(None);
+        type ReaderSnapshot = Option<(collections::PageStamp, collections::CollectionResult)>;
+        let reader_snapshot = StoredValue::<ReaderSnapshot>::new(None);
+        let reader_replacement = RwSignal::<ReaderSnapshot>::new(None);
+        let reader_error = RwSignal::<Option<collections::PageStamp>>::new(None);
         let busy = StoredValue::new(false);
         let owner = Owner::current().map(|owner| owner.downgrade());
         let reader_wake = Callback::new(move |()| {

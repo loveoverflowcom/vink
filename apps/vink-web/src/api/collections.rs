@@ -5,7 +5,7 @@ use crate::contract::collections::{PublicProjection, PublicRead};
 
 pub(crate) type CollectionResult = Result<PublicProjection, LoadError>;
 pub(crate) type PageKey = (u64, Option<String>);
-type PageStamp = (u64, Option<[u8; 32]>);
+pub(crate) type PageStamp = (u64, Option<[u8; 32]>);
 
 /// The response can enter public hydration state. Keep the requested cursor out of it.
 pub(crate) fn page_stamp((generation, cursor): &PageKey) -> PageStamp {
