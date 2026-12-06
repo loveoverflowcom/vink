@@ -119,7 +119,7 @@ trình duyệt; không có nguồn ngẫu nhiên thì nút khóa kèm lý do.
 
 ### Xóa tác phẩm (#692, #810)
 
-Từ Bàn viết, mở tác phẩm rồi chọn **Quản lý tác phẩm → Xóa tác phẩm** cạnh tiêu đề
+Từ Bàn viết, mở tác phẩm rồi chọn **Quản lý → Xóa tác phẩm** cạnh tiêu đề
 Editor. Vị trí này thay cho hành động từng nằm trong Tùy chọn bài viết (#869).
 Bàn viết giữ đường dẫn đến màn chi tiết theo #810. Hộp thoại xác nhận giữ chữ đang
 viết khi hủy và trả focus về Quản lý tác phẩm. Khi xác nhận xóa thành công, Editor

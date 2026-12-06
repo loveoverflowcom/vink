@@ -1102,7 +1102,9 @@ fn WorkActions(#[prop(into)] on_delete: Callback<()>) -> impl IntoView {
 
     view! {
         <Button id=WORK_ACTIONS_TRIGGER variant=ButtonVariant::Text leading=IconName::MoreVert
-            popover_target=WORK_ACTIONS_PANEL>"Quản lý tác phẩm"</Button>
+            popover_target=WORK_ACTIONS_PANEL accessible_label=Signal::stored("Quản lý tác phẩm".to_owned())>
+            "Quản lý"
+        </Button>
         <div id=WORK_ACTIONS_PANEL class="vk-editor-work-actions" {..custom_attribute("popover", "auto")}
             role="group" aria-label="Quản lý tác phẩm">
             <Button variant=ButtonVariant::DangerText id="editor-delete-work" has_popup="dialog" autofocus=true

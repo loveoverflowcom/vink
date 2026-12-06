@@ -6160,6 +6160,11 @@ async function draftTags(page, workId) {
     if (message.sessionId === page.sessionId && message.method === 'Network.requestWillBeSent' && message.params.request.method === 'PUT') puts++;
   };
   page.cdp.listeners.push(countPuts);
+  check(await page.eval(`(() => {
+    const management = document.querySelector('#editor-work-actions-toggle').getBoundingClientRect();
+    const toolbar = document.querySelector('#editor-toolbar').getBoundingClientRect();
+    return management.top < toolbar.bottom && toolbar.top < management.bottom;
+  })()`), 'work management and save fit the same header row in the docked editor');
   await page.capture('869-editor-closed');
   await openTopicPicker(page);
   await page.waitFor(`document.querySelectorAll('#work-tags-options button').length >= 4`, 'blank query offers the real catalog');

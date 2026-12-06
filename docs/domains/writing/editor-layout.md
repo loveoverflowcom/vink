@@ -57,8 +57,9 @@ Screen /ban-viet/{id} — tác giả viết và quản lý tác phẩm
   ở đầu vùng nhìn và giới hạn chiều cao theo vùng còn lại khi bàn phím xuất hiện.
   Mở bộ chọn giữ nguyên vị trí mặt viết. Gập bảng đóng popover nhưng giữ lựa chọn
   và câu tìm kiếm. Xem [quy tắc tương tác của bộ chọn](../discovery/tag-selection-design.md#bộ-chọn-compact-trong-editor-869).
-- Quản lý tác phẩm nằm cùng nhóm tiêu đề màn chi tiết, bên ngoài thanh lưu và Tùy
-  chọn bài viết. Tác giả có bản nháp đã tải và phiên xác nhận mới thấy nút.
+- Nút “Quản lý” có tên truy cập “Quản lý tác phẩm”. Nút nằm cùng nhóm tiêu đề
+  màn chi tiết, bên ngoài thanh lưu và Tùy chọn bài viết. Tác giả có bản nháp đã
+  tải và phiên xác nhận mới thấy nút.
   Sau khi hủy xác nhận, focus về nút quản lý đang hiện. [Luồng xóa của tác giả](../publication/author-web.md#xóa-tác-phẩm-692-810).
 - Đối chiếu khi bảng đóng, picker mở với catalog, kết quả, đủ ba chủ đề, lỗi và
   khi mở quản lý/xác nhận. Kiểm cả giao diện sáng/tối với chữ 100%/200%.
