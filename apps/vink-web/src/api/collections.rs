@@ -42,14 +42,19 @@ pub(crate) fn resource(
     Resource::new(source, move |key| {
         let read = read.clone();
         super::browser(async move {
-            let result = load(read, key.1.as_deref()).await;
+            let result = load(read, key.1.as_deref(), false).await;
             (page_stamp(&key), result)
         })
     })
 }
 
+#[cfg(feature = "browser")]
+pub(crate) async fn refresh_reader(read: PublicRead, cursor: Option<&str>) -> CollectionResult {
+    load(read, cursor, true).await
+}
+
 #[cfg(not(feature = "ssr"))]
-async fn load(read: PublicRead, cursor: Option<&str>) -> CollectionResult {
+async fn load(read: PublicRead, cursor: Option<&str>, retaining_reader: bool) -> CollectionResult {
     use crate::discovery::encode;
     match read {
         PublicRead::Author(handle) => public_get(&page_path(
@@ -68,8 +73,12 @@ async fn load(read: PublicRead, cursor: Option<&str>) -> CollectionResult {
             let path = format!("/api/v1/works/{}/collections", encode(&work));
             if let Some(id) = selected {
                 let context = format!("{path}/{}/context", encode(&id));
-                if let Ok(Some(context)) = public_get(&context).await {
-                    return Ok(PublicProjection::Context(context));
+                match public_get(&context).await {
+                    Ok(Some(context)) => return Ok(PublicProjection::Context(context)),
+                    Err(LoadError::Unavailable) if retaining_reader => {
+                        return Err(LoadError::Unavailable);
+                    }
+                    Ok(None) | Err(_) => {}
                 }
             }
             public_get(&page_path(path, cursor))

@@ -294,6 +294,12 @@ async function collections(page, base, check) {
     await page.waitFor("document.querySelector('" + CONTEXT_NODE + "')?.innerText.includes('Bài 1 / 2')", 'same authorized Collection settles');
     const settled = await snapshot();
     const freshReads = reads.count();
+    const stableContext = [pending, settled].every(value =>
+      Object.values(value.nodes).every(Boolean) && value.context === before.context &&
+      value.focus === before.focus && value.draft === before.draft &&
+      value.selection.join(',') === before.selection.join(',') && value.scroll.join(',') === before.scroll.join(',') &&
+      Object.keys(before.rects).every(name => value.rects[name]?.every(
+        (coordinate, index) => Math.abs(coordinate - before.rects[name][index]) <= 1)));
 
     const changed = scratchSql(`UPDATE personal_collections
       SET audience='private', review_status='idle', evaluation_id=NULL, metadata_digest=NULL, policy_version=NULL
@@ -303,6 +309,7 @@ async function collections(page, base, check) {
     const revoked = await holdAnswer(page, 'GET', CONTEXT);
     await page.eval("window.dispatchEvent(new Event('focus'))");
     const revokedStatus = await revoked.held();
+    const pendingRevocation = await snapshot();
     await revoked.finish(false, true);
     await page.waitFor("!document.querySelector('" + CONTEXT_NODE + "')", 'revoked context leaves active Reader');
     await page.eval(twoFrames);
@@ -311,9 +318,11 @@ async function collections(page, base, check) {
     const removedSSR = await fetch(url);
     const afterHtml = await removedSSR.text();
     console.log('#860 coverage collections ' + JSON.stringify({ sameStatus, revokedStatus, freshReads, revokedReads:reads.count()-freshReads,
-      detailStatus:detail.status, clientRender, revokedSSR:!afterHtml.includes('collection-reader-context'), before, pending, settled, afterRevocation,
+      detailStatus:detail.status, clientRender, revokedSSR:!afterHtml.includes('collection-reader-context'), stableContext,
+      before, pending, settled, pendingRevocation, afterRevocation,
       shifts:await layoutShifts(page) }));
-    check(detail.status === 404 && !afterHtml.includes('collection-reader-context') && !afterRevocation.context
+    check(stableContext && freshReads === 1, 'unchanged Collection refresh retains its section, editor, scroll and geometry');
+    check(pendingRevocation.nodes.collections && detail.status === 404 && !afterHtml.includes('collection-reader-context') && !afterRevocation.context
       && afterRevocation.nodes.paper && afterRevocation.nodes.editor && afterRevocation.draft === DRAFT
       && afterRevocation.focus === 'root-composer' && afterRevocation.selection.join(',') === '3,11,backward',
       'revocation removes public context and retains Reader, draft, focus and selection');

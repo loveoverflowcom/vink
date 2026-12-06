@@ -54,3 +54,5 @@ Tám ảnh Drive c077–080 và c255–258 đã được mở. Nhóm khách có 
 nhập có thêm nút trong “Bạn đã gửi”. Cả hai nút chiếm hàng riêng ở 390 × 844. Bộ ảnh gồm
 390 × 844 và 1440 × 900, sáng/tối, chữ 100%. Build SHA chưa được xác định.
 [Reader và Nhận xét trên Drive](https://drive.google.com/drive/folders/1htBuLMfcEjxx7S4vY0q-3kzyWIvjPgXJ).
+
+Reader Collections giữ vùng và ngữ cảnh đã xác nhận trong lúc đọc nền. Một phản hồi như cũ giữ nguyên node; lỗi mạng giữ nội dung cùng nút Thử lại. Khi App xác nhận ngữ cảnh đã bị thu hồi, Reader bỏ vùng công khai đó và tiếp tục theo quyền đọc của tác phẩm.
