@@ -6166,6 +6166,14 @@ async function draftTags(page, workId) {
     return management.top < toolbar.bottom && toolbar.top < management.bottom;
   })()`), 'work management and save fit the same header row in the docked editor');
   await page.capture('869-editor-closed');
+  await page.click('#editor-work-actions-toggle');
+  await page.waitFor("document.querySelector('#editor-work-actions').matches(':popover-open')", 'work management is open');
+  await page.capture('869-editor-work-management', { requiredTargets: ['#editor-work-actions-toggle', '#editor-delete-work'] });
+  await page.click('#editor-delete-work');
+  await page.waitFor("document.querySelector('#delete-work-dialog').open", 'author deletion confirmation is open');
+  await page.capture('869-editor-cancel-delete', { requiredTargets: ['#delete-work-dialog-title', '#cancel-work-deletion'] });
+  await page.click('#cancel-work-deletion');
+  await page.waitFor("!document.querySelector('#delete-work-dialog').open && document.activeElement.id === 'editor-work-actions-toggle'", 'cancel keeps the draft and restores work management focus');
   await openTopicPicker(page);
   await page.waitFor(`document.querySelectorAll('#work-tags-options button').length >= 4`, 'blank query offers the real catalog');
   check(await page.eval(`document.querySelector('#work-tags-query-toggle').getAttribute('aria-expanded') === 'true'
