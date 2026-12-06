@@ -263,7 +263,22 @@ async function collections(page, base, check) {
   await page.waitFor(contextReady, 'real client navigation renders the same Collection context');
   const clientRender = await page.eval('performance.timeOrigin') === documentStart;
   check(clientRender, 'Reader → Collection → Reader stays in the same browser document');
-  await page.capture('860-collections-hydrated-context', {target:CONTEXT_NODE, boundary:'Chrome native SSR / CSR routes, authorized seeded collection'});
+  const viewport = await page.eval('({width:innerWidth,height:innerHeight,theme:document.documentElement.dataset.theme ?? ""})');
+  for (const [width, height, theme, scale] of [[1440,900,'light',100],[834,920,'dark',100],[320,800,'dark',200]]) {
+    await page.viewport(width, height);
+    await page.eval(`(() => {
+      document.documentElement.dataset.theme = ${JSON.stringify(theme)};
+      document.documentElement.style.fontSize = ${JSON.stringify(scale + '%')};
+      document.querySelector(${JSON.stringify(CONTEXT_NODE)}).scrollIntoView({block:'center', behavior:'instant'});
+    })()`);
+    await page.eval(twoFrames);
+    check(await page.eval('document.documentElement.scrollWidth <= innerWidth + 1'), 'populated Collection fits its Reader viewport');
+    await page.capture('860-collections-' + width + '-' + theme + '-' + scale,
+      {target:CONTEXT_NODE, boundary:'native App and Chrome client navigation with authorized seeded collection',
+        requestedScene:{width,height,theme,scale}});
+  }
+  await page.viewport(viewport.width, viewport.height);
+  await page.eval(`document.documentElement.dataset.theme = ${JSON.stringify(viewport.theme)}; document.documentElement.style.removeProperty('font-size');`);
   await page.typeAtEnd('#root-composer', DRAFT);
   const anchors = { paper:'#reader-paper', heading:'#feedback-heading', editor:'#root-composer', collections:CONTEXT_NODE };
   const snapshot = async () => ({
