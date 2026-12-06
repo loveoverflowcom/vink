@@ -402,10 +402,17 @@ enum GuestResult {
     Uncertain,
 }
 
+#[derive(Clone, Copy, Default)]
+struct RegistrationProof {
+    // Each accepted issuance replaces the code, even if its advisory expiry is unchanged.
+    revision: u64,
+    expires: Option<Millis>,
+}
+
 #[derive(Clone, Copy)]
 struct RegistrationStep {
     address: RwSignal<String>,
-    expires: RwSignal<Option<Millis>>,
+    proof: RwSignal<RegistrationProof>,
 }
 
 #[component]
@@ -453,19 +460,21 @@ fn GuestPassword(
     let state = session.action(operation, now);
     let can_submit = move || {
         result.get() == GuestResult::Ready
-            && registration.is_none_or(|step| step.expires.with(Option::is_some))
+            && registration.is_none_or(|step| step.proof.with(|proof| proof.expires.is_some()))
     };
     if let Some(step) = registration {
-        Effect::new(move |previous: Option<Option<Millis>>| {
-            let expires = step.expires.get();
-            if previous.is_some_and(|before| before != expires) {
+        Effect::new(move |previous: Option<Option<u64>>| {
+            let issued = step
+                .proof
+                .with(|proof| proof.expires.map(|_| proof.revision));
+            if previous.is_some_and(|before| before != issued) {
                 digits.clear();
-                if expires.is_some() {
+                if issued.is_some() {
                     error.set(None);
                     result.set(GuestResult::Ready);
                 }
             }
-            expires
+            issued
         });
     }
     view! {
@@ -491,7 +500,7 @@ fn GuestPassword(
                 }
                 let input = PasswordCredentials { username: user, password: secret };
                 let command = if let Some(step) = registration {
-                    if !step.expires.with_untracked(Option::is_some) { return; }
+                    if !step.proof.with_untracked(|proof| proof.expires.is_some()) { return; }
                     // The time shown to the guest is advisory. Only Identity can close a proof.
                     let Some(code) = code_value(digits, error) else {
                         if !digits.composing.get_untracked() { digits.focus(); }
@@ -514,7 +523,7 @@ fn GuestPassword(
                         }
                         Err(error_value) if error_value.uncertain() => {
                             if let Some(step) = registration {
-                                step.expires.set(None);
+                                step.proof.update(|proof| proof.expires = None);
                                 digits.clear();
                                 password.clear();
                             }
@@ -522,7 +531,7 @@ fn GuestPassword(
                         }
                         Err(error_value) => {
                             if error_value == AuthError::ChallengeClosed && let Some(step) = registration {
-                                step.expires.set(None);
+                                step.proof.update(|proof| proof.expires = None);
                                 digits.clear();
                             }
                             let current = if username_error(&error_value) {
@@ -546,7 +555,7 @@ fn GuestPassword(
                 });
             }>
             {registration.map(|step| view! {
-                {move || step.expires.get().map(|expires| view! {
+                {move || step.proof.get().expires.map(|expires| view! {
                     <p role="status">"Đã ghi nhận yêu cầu gửi mã xác minh tới " <strong class="wrap-anywhere">{step.address}</strong> "." {instant(expires)}</p>
                 })}
                 <TextField id="registration-code" label="Mã xác minh" name="code" autocomplete="one-time-code"

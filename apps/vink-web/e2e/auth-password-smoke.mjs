@@ -1,6 +1,6 @@
 // AUTH-PASSWORD-WEB-01: real Chrome, App, native Identity, separate scratch PostgreSQL.
-// The mail carrier is a local outbox. Faults delay/drop a real response or explicitly inject
-// a refusal; no synthetic success is used. Don't log request bodies, credentials or cookies.
+// The mail carrier is a local outbox. Faults delay/drop a real response or inject a refusal.
+// The equal-expiry fixture covers form state only. Don't log bodies, credentials or cookies.
 
 import { checkAuthR31, checkModeSwitches, createContrastMeasure, snapshotAuthAction, checkAuthPending } from './auth-r3-smoke.mjs';
 import { accountDeletionFixtureSql, authorFixtureSql, standaloneFixtureSql } from './author-fixtures.mjs';
@@ -1372,8 +1372,9 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   check(readback.data.state === 'anonymous', 'lost ACK without cookie: readback still says guest');
   await page.click('#password-check-session');
   await page.waitFor(`${q('#password-check-session')}.getAttribute('aria-busy') !== 'true'`, 'explicit readback settled');
-  check(loss.count() === 1 && await page.eval(`${q(REGISTER + '-submit')}.getAttribute('aria-disabled') === 'true'`),
-    'no automatic or accidental registration replay after the uncertain commit');
+  check(loss.count() === 1 && await page.eval(`${q(REGISTER + '-submit')}.getAttribute('aria-disabled') === 'true' &&
+    ${q('#registration-code')}.value === '' && ${q(REGISTER + '-password')}.value === ''`),
+    'uncertain registration clears proof and password and never replays the commit');
   loss.close();
   await page.click('#use-password');
   await page.waitFor(q(LOGIN), 'back to login');
@@ -1691,12 +1692,55 @@ export async function standalone(page, {args, check, openPage}) {
         check(await page.eval(`${q(REGISTER + '-submit')}.getAttribute('aria-disabled') === 'true'`),
           '#848 lost resend ACK blocks completion with an ambiguous proof');
       } else {
+        check(await page.eval(`${q(REGISTER + '-password')}.value === ${JSON.stringify(SECRET_A)}`),
+          '#848 a successful resend preserves the password in the same mounted form');
         await fill(page, '#registration-code', '000000');
         await page.eval('window.resendOffset += 61_000');
       }
     }
   } finally {
     await page.eval('Date.now = window.resendClock; delete window.resendClock; delete window.resendOffset; delete window.fieldBeforeResend');
+  }
+  await page.goto(base + '/toi');
+  await page.waitFor(q('#use-registration'), 'guest before the equal-expiry client regression');
+  await page.click('#use-registration');
+  // The timestamp is display data. This client fixture deliberately replies with the
+  // same expiry twice and never submits a registration or fabricates server authority.
+  const challengePath = API + '/register/challenges';
+  const sameExpiry = { expires_at: new Date(Date.now() + 600_000).toISOString() };
+  const requestCode = async (button) => {
+    const answered = await fabricate(page, 'POST', challengePath, 202, sameExpiry);
+    await page.click(button);
+    await answered();
+  };
+  await fill(page, '#registration-address', randomUUID() + '@example.test');
+  await requestCode('#registration-send');
+  await page.waitFor(q('#registration-code'), 'first client proof with fixed expiry');
+  await fill(page, '#registration-code', '000000');
+  await credentials(page, REGISTER, 'same.expiry', SECRET_A);
+  await page.eval(`window.sameExpiryUsername = ${q(REGISTER + '-username')};
+    window.sameExpiryClock = Date.now; Date.now = () => window.sameExpiryClock() + 61_000`);
+  try {
+    await page.waitFor(`${q('#registration-resend')}?.dataset.state === 'enabled'`, 'fixed-expiry resend enabled');
+    await requestCode('#registration-resend');
+    await page.waitFor(`${q('#registration-resend')}?.getAttribute('aria-busy') !== 'true' &&
+      ${q('#registration-code')}?.value === ''`, '#848 distinct local proof clears the code even when expiry is identical');
+    check(await page.eval(`window.sameExpiryUsername === ${q(REGISTER + '-username')} &&
+      ${q(REGISTER + '-username')}.value === 'same.expiry' &&
+      ${q(REGISTER + '-password')}.value === ${JSON.stringify(SECRET_A)}`),
+      '#848 equal-expiry resend keeps the mounted username and password');
+    await page.click('#registration-back');
+    await page.waitFor(q('#registration-address'), 'back abandons the fixed-expiry proof');
+    await page.eval('Date.now = () => window.sameExpiryClock() + 122_000');
+    await page.waitFor(`${q('#registration-send')}?.dataset.state === 'enabled'`, 'new address can request a proof');
+    await fill(page, '#registration-address', randomUUID() + '@example.test');
+    await requestCode('#registration-send');
+    await page.waitFor(q('#registration-code'), 'client proof for the new address');
+    check(await page.eval(`${q('#registration-code')}.value === '' &&
+      ${q(REGISTER + '-username')}.value === '' && ${q(REGISTER + '-password')}.value === ''`),
+      '#848 changing the mailbox starts with empty credentials and code');
+  } finally {
+    await page.eval('Date.now = window.sameExpiryClock; delete window.sameExpiryClock; delete window.sameExpiryUsername');
   }
   await page.goto(base + '/toi');
   await page.waitFor(q('#use-registration'), 'reload leaves the unverified browser a guest');

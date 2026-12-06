@@ -25,10 +25,10 @@ export async function holdAnswer(page, method, path, matchesUrl = () => true) {
       networkDone = event.method;
     }
     if (event.method !== 'Fetch.requestPaused') return;
-    const { request, requestId, networkId, responseStatusCode } = event.params;
+    const { request, requestId, networkId, responseStatusCode, responseHeaders } = event.params;
     const url = new URL(request.url);
     if (!held && request.method === method && url.pathname === path && matchesUrl(url)) {
-      held = { requestId, networkId, status: responseStatusCode };
+      held = { requestId, networkId, status: responseStatusCode, responseHeaders };
     } else {
       page.send('Fetch.continueRequest', { requestId }).catch(() => {});
     }
@@ -49,6 +49,9 @@ export async function holdAnswer(page, method, path, matchesUrl = () => true) {
       for (let i = 0; !held && i < 160; i++) await sleep(50);
       if (!held) throw new Error(`timed out holding ${method} ${path}`);
       return held.status;
+    },
+    responseHeader(name) {
+      return held?.responseHeaders?.find((header) => header.name.toLowerCase() === name)?.value;
     },
     async finish(drop = false, waitForDelivery = false) {
       try {
