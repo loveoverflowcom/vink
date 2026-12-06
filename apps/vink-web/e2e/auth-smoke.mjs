@@ -20,6 +20,7 @@ import { contextualReaderAuth } from './reader-auth-smoke.mjs';
 import { readerSaveSsr } from './saved-works-smoke.mjs';
 import { checkAuthPending, snapshotAuthAction } from './auth-r3-smoke.mjs';
 import { captureRequest, holdAnswer } from './auth-browser-network.mjs';
+import { recordTransport } from './web-request-ledger.mjs';
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 export const HYDRATED = `document.documentElement.dataset.hydrated === 'true'`;
@@ -407,11 +408,14 @@ export async function authWeb(page, { args, check, openPage }) {
 
   const discussionReader = await discussionSessionRaces(other, ctx, mailA, mailB, openPage, check);
 
+  const logoutHistory = process.env.E2E_860_AUTH_BACK === '1'
+    ? await beginReaderLogoutHistory(await openPage(), base, check) : null;
   console.log('Auth Web: the real limiter answers 429 with Retry-After:');
   check((await signOut(other, base)).includes(204), 'B signs out (204)');
   await discussionReader.waitFor(`!document.querySelector('#own-comments')`, 'real revoked logout clears Reader private region');
   check(await discussionReader.eval(`document.querySelector('#root-composer').value === 'B đang viết sau đổi phiên' && !document.body.textContent.includes('Bình luận nêu danh tính đời thực') && !document.body.textContent.includes('Một góc nhìn khác về khổ hai.') && !document.querySelector('[data-testid=discussion-receipt]')?.textContent?.trim()`), 'Reader/Auth real 204 logout removes own fixture body/reason/receipt and keeps only B typed text');
   check(await discussionReader.eval(`fetch('/api/v1/works/33333333-3333-4333-8333-333333333333/discussion/me').then(r=>r.status)`) === 401, 'Reader/Auth expired authority answers 401; the existing Session owner handles refresh');
+  await logoutHistory?.checkBack();
   let burned = 0;
   for (; burned < 14; burned++) {
     const status = await other.eval(`fetch('/api/v1/auth/sign-in/challenges', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'gioi-han-${stamp}-${burned}@vi-du.vn' }) }).then((r) => r.status)`);
@@ -481,6 +485,95 @@ export async function authWeb(page, { args, check, openPage }) {
 /** Reader privacy/races through real App + Identity. Cookies below are server-issued; CDP
  * switches between two still-valid test sessions to exercise direct A→B as well as logout.
  * No identity response is fabricated. A gate holds real responses, never their payloads. */
+
+async function beginReaderLogoutHistory(page, base, check) {
+  const work = '33333333-3333-4333-8333-333333333333';
+  const reader = '/tac-pham/' + work;
+  const endpoint = '/api/v1/works/' + work + '/discussion/me';
+  const privateText = 'Riêng B — nhận xét được đọc qua phiên thật';
+  const ready = HYDRATED + " && !!document.querySelector('#reader-paper')";
+  const responses = [];
+  const misses = [];
+  const listener = event => {
+    if (event.sessionId !== page.sessionId) return;
+    if (event.method === 'Page.backForwardCacheNotUsed') {
+      const explain = tree => tree ? {
+        reasons: tree.explanations?.map(({reason,type})=>({reason,type})) ?? [],
+        children: (tree.children ?? []).map(explain),
+      } : null;
+      misses.push({reasons:event.params.notRestoredExplanations?.map(({reason,type})=>({reason,type})) ?? [],
+        tree:explain(event.params.notRestoredExplanationsTree)});
+    }
+    if (event.method === 'Network.responseReceived' && event.params.type === 'Document' &&
+        event.params.response.url === base + reader) {
+      const {response} = event.params;
+      const header = Object.entries(response.headers).find(([name])=>name.toLowerCase()==='cache-control');
+      responses.push({status:response.status, cache:header?.[1] ?? null, diskCache:response.fromDiskCache ?? false});
+    }
+  };
+  page.cdp.listeners.push(listener);
+  const ledger = recordTransport(page, base, ()=>'native-reader-logout-back');
+  let watch;
+  try {
+    await page.goto(base + reader);
+    await page.waitFor(`${ready} && document.querySelector('#own-comments')?.textContent.includes(${JSON.stringify(privateText)})`,
+      'BFCache qualification starts with B’s real private comment');
+    check(responses[0]?.cache?.includes('no-store'), 'native Reader document retains its cache contract for a signed-in viewer');
+    const before = await page.eval(`(() => {
+      window.vinkLogoutHistory = {visits:[]};
+      window.addEventListener('pageshow', event=>window.vinkLogoutHistory.visits.push({trusted:event.isTrusted,persisted:event.persisted}));
+      return performance.timeOrigin;
+    })()`);
+    watch = await page.send('Page.addScriptToEvaluateOnNewDocument', {source:`(() => {
+      const privateText = ${JSON.stringify(privateText)};
+      window.vinkHistoryLeak = false;
+      const inspect = () => { window.vinkHistoryLeak ||= document.body?.textContent.includes(privateText) ?? false; };
+      new MutationObserver(inspect).observe(document,{subtree:true,childList:true,characterData:true});
+      window.addEventListener('pageshow',inspect);
+    })()`});
+    const away = new URL(base);
+    away.hostname = 'localhost';
+    await page.goto(away.href);
+    return {
+      async checkBack() {
+        try {
+          const from = ledger.rows.length;
+          await page.eval('history.back()');
+          await page.waitFor(`location.pathname === ${JSON.stringify(reader)} && ${ready} &&
+            document.querySelector('#reader-auth')?.dataset.standing === 'anonymous'`, 'native Reader Back resolves to guest');
+          const returned = await page.eval(`(() => {
+            const navigation = performance.getEntriesByType('navigation')[0];
+            const reduce = tree=>tree ? { reasons:tree.reasons?.map(({reason})=>reason) ?? [], children:(tree.children ?? []).map(reduce) } : null;
+            return {timeOrigin: performance.timeOrigin, navigation: navigation?.type ?? null,
+              persisted: window.vinkLogoutHistory?.visits.some(event=>event.trusted&&event.persisted) ?? false,
+              noStalePrivate: window.vinkHistoryLeak === false && !document.body.textContent.includes(${JSON.stringify(privateText)}) &&
+                !document.querySelector('#own-comments') && !document.querySelector('[data-testid=discussion-receipt]')?.textContent?.trim(),
+              notRestoredReasons:reduce(navigation?.notRestoredReasons)};
+          })()`);
+          const reads = Object.fromEntries(['document','public-discussion','own-discussion','actor-discussion','session'].map(kind=>
+            [kind, ledger.rows.slice(from).filter(row=>row.kind===kind&&row.method==='GET').length]));
+          const privateStatus = await page.eval(`fetch(${JSON.stringify(endpoint)}).then(response=>response.status)`);
+          const evidence = {before, ...returned, misses, responses, reads, privateStatus};
+          console.log('#860 coverage authenticated-cold-back ' + JSON.stringify(evidence));
+          check(returned.navigation === 'back_forward' && returned.timeOrigin !== before && !returned.persisted &&
+            returned.noStalePrivate && misses.length > 0 && responses.at(-1)?.cache?.includes('no-store') &&
+            reads['own-discussion'] === 0 && privateStatus === 401,
+            'native no-store Back fails closed after a real logout and shows no previous private comment');
+        } finally {
+          ledger.stop();
+          page.cdp.listeners = page.cdp.listeners.filter(item=>item!==listener);
+          await page.send('Page.removeScriptToEvaluateOnNewDocument',{identifier:watch.identifier});
+        }
+      }
+    };
+  } catch(error) {
+    ledger.stop();
+    page.cdp.listeners = page.cdp.listeners.filter(item=>item!==listener);
+    if (watch) await page.send('Page.removeScriptToEvaluateOnNewDocument',{identifier:watch.identifier});
+    throw error;
+  }
+}
+
 async function discussionSessionRaces(other, ctx, mailA, mailB, openPage, check) {
   const base = ctx.args.base;
   const work = '33333333-3333-4333-8333-333333333333';

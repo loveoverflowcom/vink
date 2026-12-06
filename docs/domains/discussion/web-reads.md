@@ -120,13 +120,23 @@ Giữ layout thường cho danh sách nhận xét. Containment trên `#root-list
 
 ## Nút khôi phục trong Nhận xét (#557)
 
+Khi một trang công khai đã được xác nhận, đọc lại cùng phạm vi giữ danh sách hoặc trạng thái rỗng
+trong lúc chờ và khi lỗi tạm. Skeleton chỉ dùng ở lần tải đầu. Vùng riêng chỉ hiện khi có nội dung,
+cursor hoặc lỗi cần xử lý. Đánh thức thụ động chờ lượt đọc đang chạy và tránh cắt chuỗi phân trang.
+Lượt đổi chế độ hoặc gỡ nhận xét đi qua cùng đầu đọc công khai để đối soát dữ liệu riêng. Các lần
+đọc capability và lookup vẫn tuân theo phiên và ticket của chúng.
+
 Áp dụng [quy tắc retry Product Web](../../engineering/product-web-refresh.md). Vùng chế độ và “Bạn đã gửi”
 chỉ hiển thị hành động dựa trên lỗi hoặc quyền hiện tại. Biên nhận đã duyệt ngoài trang
 vẫn dựa vào own lookup và ID thực sự có trong trang công khai. Wake theo ngưỡng hiện có
 hoãn đọc lại head khi đã mở trang tiếp theo của luồng công khai. Lần vào Reader tiếp theo
-đọc head mới. Đổi phiên, invalidation theo hồ sơ, biên nhận thao tác và phục hồi cursor
-vẫn đi qua các owner hiện tại.
+đọc head mới. Khi đổi thông tin hồ sơ, Nhận xét vô hiệu hóa danh tính hiển thị cũ và
+đọc lại phần trang gốc/phản hồi đã mở bằng cursor mới. Chỉ thay projection sau khi xác minh
+đúng tác phẩm, scope và chuỗi trang. Nếu nội dung đã đổi quyền hiển thị, projection mới bỏ
+dòng đã bị thu hồi. Đổi phiên, biên nhận thao tác và phục hồi cursor giữ luồng hiện có.
 
 ### Đọc và soạn Markdown
 
 API vẫn chia public và own theo scope. Nhận xét plain hiển thị nguyên văn. Markdown dùng AST của Reader với heading thu gọn, alt ảnh, URL allowlist và fallback literal cho lồng quá sâu. Chuỗi HTML là text node. Ô soạn gốc và phản hồi có native fallback; Aa hoặc vùng chọn mở công cụ định dạng. Nháp mới chưa chỉnh có thể nâng cấp sang Comment preset, còn phiên native đã chỉnh giữ node và dùng cùng lệnh Markdown. DiscussionController giữ snapshot, key và format qua retry. Đổi người dùng hủy view cùng lịch sử undo.
+
+LinkedComment giữ vùng Reader và cùng nút Thử lại khi bản đọc đích đang chờ. Lỗi mạng giữ điểm phục hồi; phản hồi thành công đưa focus tới nhận xét công khai.

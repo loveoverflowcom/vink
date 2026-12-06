@@ -108,7 +108,7 @@ async function geometryMatrix(page, check, base) {
   check(fail.length === 0, `#388/#860 pair: equal halves, 48px/≤336px/2px gap at 100%, stacks exactly when its host is below 20rem, no horizontal overflow, Thấm + count on one line across ${rows.length} viewport/theme/text rows${fail.length ? ' — ' + fail.join(' | ') : ''}`);
   // Long counts: only the count text changes, to measure the reflow of the real component.
   const longFail = [];
-  for (const digits of ['12.480', '1.234.567']) {
+  for (const digits of ['9', '10', '99', '100', '12.480', '1.234.567']) {
     for (const [width, scale] of [[320, '100'], [390, '100'], [1024, '100'], [320, '200'], [390, '200']]) {
       await page.viewport(width, 844);
       await page.eval(`document.documentElement.dataset.theme = 'light';
@@ -124,7 +124,7 @@ async function geometryMatrix(page, check, base) {
       if (f.overflow || (!f.oneLine && !allowedWrap)) longFail.push(`${digits}@${width}/${scale}: ${JSON.stringify(f)}`);
     }
   }
-  check(longFail.length === 0, `#388 counts of 4 and 7 digits fit without overflow; one line except 7 digits at 200% (dom-override-geometry-only)${longFail.length ? ' — ' + longFail.join(' | ') : ''}`);
+  check(longFail.length === 0, `#388 count boundaries 9→10 and 99→100 and long counts fit; one line except 7 digits at 200% (dom-override-geometry-only)${longFail.length ? ' — ' + longFail.join(' | ') : ''}`);
   await page.eval(`document.documentElement.style.fontSize = ''; document.documentElement.dataset.theme = 'light';`);
   await page.viewport(1280, 900);
   // Reload restores the real count after the DOM override.
@@ -211,7 +211,8 @@ export async function readerSave(page, { args, check, openPage, reader, other })
       return { icon: b.querySelector('.vk-ui-toggle__glyph [data-icon]')?.dataset.icon, check: !!b.querySelector('.vk-ui-toggle__mark [data-icon=check]'),
         name: b.getAttribute('aria-label'), radius: [s.borderTopLeftRadius, s.borderTopRightRadius, s.borderBottomRightRadius, s.borderBottomLeftRadius],
         link: link && [link.textContent.trim(), link.getAttribute('href'), Math.round(link.getBoundingClientRect().height)],
-        live: ${feedback}.getAttribute('aria-live'), focus: document.activeElement === b };
+        live: ${feedback}.getAttribute('aria-live'), focus: document.activeElement === b,
+        confirmedNoteClip: getComputedStyle(${feedback}.querySelector('[data-note=confirmed]')).clipPath };
     })()`);
     const ackAnchors = await measureLayout(page, readerActionAnchors);
     const actionDrift = [layoutDrift(idleAnchors, pendingAnchors), layoutDrift(idleAnchors, ackAnchors)];
@@ -222,7 +223,8 @@ export async function readerSave(page, { args, check, openPage, reader, other })
       /^[0-9a-f-]{36}$/.test(sent.seen[0].principal ?? ''),
       `#388 one PUT with the confirmed generation and the acting principal, even after a second Enter while pending (${JSON.stringify(sent.seen)})`);
     check(confirmed.icon === 'bookmark' && confirmed.check && confirmed.name === 'Lưu' && confirmed.radius.every(r => r === '28px') &&
-      confirmed.live === 'polite' && confirmed.focus && confirmed.link?.[0] === 'Mở Đã lưu' &&
+      confirmed.live === 'polite' && confirmed.confirmedNoteClip === 'inset(50%)' &&
+      confirmed.focus && confirmed.link?.[0] === 'Mở Đã lưu' &&
       /^\/@[^/]+\/da-luu$/.test(confirmed.link?.[1] ?? '') && confirmed.link?.[2] >= 44,
       `#388 D3: filled bookmark, check, full pill, stable name “Lưu”, polite note with “Mở Đã lưu” ≥44px (${JSON.stringify(confirmed)})`);
 
@@ -379,7 +381,14 @@ export async function readerSaveSsr(page, { args, check }) {
   await page.waitFor(`${HYDRATED} && ${settled} && ${q(SAVE)}?.hasAttribute('aria-pressed')`, 'hydrated Reader with the private pair read');
   if (await page.eval(pressed('false'))) {
     await page.click(SAVE);
-    await page.waitFor(`${pressed('true')} && ${says('Đã lưu vào hồ sơ của bạn.')}`, 'SSR Reader saves after hydration');
+    await page.waitFor(`${pressed('true')} && ${says('Đã lưu vào hồ sơ của bạn.')} && ${q('#save-work-list a')}`,
+      'SSR Reader saves after hydration and offers the owner link');
+    const destination = await page.eval(`(async () => {
+      const profile = await (await fetch('/api/v1/me/profile')).json();
+      return {complete: profile.handle_setup_complete, matches: ${q('#save-work-list a')}.getAttribute('href') === '/@' + profile.handle + '/da-luu'};
+    })()`);
+    check(destination.complete === false && destination.matches,
+      '#860 a real account with incomplete handle setup keeps its canonical Đã lưu link');
   }
   const own = await page.eval(`fetch('${HERE}', { headers: { accept: 'text/html' } }).then(r => r.text())`);
   const guest = await fetch(base + HERE, { headers: { accept: 'text/html' } }).then(r => r.text());

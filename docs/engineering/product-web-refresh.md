@@ -30,9 +30,14 @@ cuối là vị trí regression tương ứng trong [Web E2E](../../apps/vink-we
 
 Mọi surface trên cũng theo [hình học ổn định UIS-03](../../packages/ui-system/shared/states.md#hình-học-ổn-định-khi-tải-làm-mới-và-ghi)
 (#860): retry, refresh giữ nội dung và hành động cục bộ không làm vùng xung quanh dịch chuyển.
-Reader dành chỗ cho cặp Thấm · Lưu và liên kết người đã Thấm trong khi trình duyệt đọc summary.
-Thử lại Nhận xét giữ thẻ lỗi và nút pending đến khi có kết quả. Các scenario `discussion`,
-`endorsement` và `standalone` đo mốc trước, trong và sau các chuyển tiếp này. Khám phá gắn hàng bộ lọc
+Reader giữ cặp Thấm · Lưu và chỗ cho liên kết danh sách người đã Thấm trong khi đọc summary.
+Khi vùng hẹp, liên kết dùng mép vùng phản hồi dưới cặp để số đếm và nhãn có đủ chiều ngang.
+Nhận xét chỉ dùng skeleton ở lần đọc đầu. Một lượt đọc lại cùng phạm vi giữ nội dung công khai đã
+xác nhận, kể cả trạng thái rỗng. Trong lúc chờ, thao tác gửi và đổi chế độ vẫn bị chặn. Lỗi giữ
+đường Thử lại, còn thay đổi quyền vẫn loại nội dung không còn hợp lệ.
+Kịch bản `discussion` đo lần đánh thức luồng rỗng và thử lại sau lỗi ban đầu. `endorsement` đo
+lần đánh thức và BroadcastChannel hồ sơ khi ô trả lời mở, cùng hình học summary/Thấm. `standalone`
+đo phản hồi Lưu. Khám phá gắn hàng bộ lọc
 đã áp dụng cùng dữ liệu hiện tại bên trong vùng kết quả. Scenario `discovery` giữ một lần đọc
 có bộ lọc và đo vị trí vùng khi nhãn thẻ được phân giải.
 
@@ -49,3 +54,5 @@ Tám ảnh Drive c077–080 và c255–258 đã được mở. Nhóm khách có 
 nhập có thêm nút trong “Bạn đã gửi”. Cả hai nút chiếm hàng riêng ở 390 × 844. Bộ ảnh gồm
 390 × 844 và 1440 × 900, sáng/tối, chữ 100%. Build SHA chưa được xác định.
 [Reader và Nhận xét trên Drive](https://drive.google.com/drive/folders/1htBuLMfcEjxx7S4vY0q-3kzyWIvjPgXJ).
+
+Reader Collections giữ vùng và ngữ cảnh đã xác nhận trong lúc đọc nền. Một phản hồi như cũ giữ nguyên node; lỗi mạng giữ nội dung cùng nút Thử lại. Khi App xác nhận ngữ cảnh đã bị thu hồi, Reader bỏ vùng công khai đó và tiếp tục theo quyền đọc của tác phẩm.

@@ -5,7 +5,7 @@ use crate::contract::collections::{PublicProjection, PublicRead};
 
 pub(crate) type CollectionResult = Result<PublicProjection, LoadError>;
 pub(crate) type PageKey = (u64, Option<String>);
-type PageStamp = (u64, Option<[u8; 32]>);
+pub(crate) type PageStamp = (u64, Option<[u8; 32]>);
 
 /// The response can enter public hydration state. Keep the requested cursor out of it.
 pub(crate) fn page_stamp((generation, cursor): &PageKey) -> PageStamp {
@@ -42,37 +42,49 @@ pub(crate) fn resource(
     Resource::new(source, move |key| {
         let read = read.clone();
         super::browser(async move {
-            let result = load(read, key.1.as_deref()).await;
+            let result = load(read, key.1.as_deref(), false).await;
             (page_stamp(&key), result)
         })
     })
 }
 
+#[cfg(feature = "browser")]
+pub(crate) async fn refresh_reader(read: PublicRead, cursor: Option<&str>) -> CollectionResult {
+    load(read, cursor, true).await
+}
+
 #[cfg(not(feature = "ssr"))]
-async fn load(read: PublicRead, cursor: Option<&str>) -> CollectionResult {
+async fn load(read: PublicRead, cursor: Option<&str>, retaining_reader: bool) -> CollectionResult {
     use crate::discovery::encode;
     match read {
-        PublicRead::Author(handle) => public_get(&page_path(
-            format!("/api/v1/authors/{}/collections", encode(&handle)),
-            cursor,
-        ))
+        PublicRead::Author(handle) => public_get(
+            &page_path(
+                format!("/api/v1/authors/{}/collections", encode(&handle)),
+                cursor,
+            ),
+            false,
+        )
         .await
         .map(PublicProjection::List),
-        PublicRead::Detail(id) => public_get(&page_path(
-            format!("/api/v1/collections/{}", encode(&id)),
-            cursor,
-        ))
+        PublicRead::Detail(id) => public_get(
+            &page_path(format!("/api/v1/collections/{}", encode(&id)), cursor),
+            false,
+        )
         .await
         .map(PublicProjection::Detail),
         PublicRead::Reader { work, selected } => {
             let path = format!("/api/v1/works/{}/collections", encode(&work));
             if let Some(id) = selected {
                 let context = format!("{path}/{}/context", encode(&id));
-                if let Ok(Some(context)) = public_get(&context).await {
-                    return Ok(PublicProjection::Context(context));
+                match public_get(&context, retaining_reader).await {
+                    Ok(Some(context)) => return Ok(PublicProjection::Context(context)),
+                    Err(LoadError::Unavailable) if retaining_reader => {
+                        return Err(LoadError::Unavailable);
+                    }
+                    Ok(None) | Err(_) => {}
                 }
             }
-            public_get(&page_path(path, cursor))
+            public_get(&page_path(path, cursor), retaining_reader)
                 .await
                 .map(PublicProjection::List)
         }
@@ -80,7 +92,10 @@ async fn load(read: PublicRead, cursor: Option<&str>) -> CollectionResult {
 }
 
 #[cfg(not(feature = "ssr"))]
-async fn public_get<T: serde::de::DeserializeOwned>(path: &str) -> Result<T, LoadError> {
+async fn public_get<T: serde::de::DeserializeOwned>(
+    path: &str,
+    retaining_reader: bool,
+) -> Result<T, LoadError> {
     #[cfg(feature = "browser")]
     {
         use crate::contract::ApiError;
@@ -88,6 +103,9 @@ async fn public_get<T: serde::de::DeserializeOwned>(path: &str) -> Result<T, Loa
             .await
             .map_err(|error| match error {
                 ApiError::NotFound => LoadError::NotFound,
+                ApiError::Unauthenticated | ApiError::Forbidden if retaining_reader => {
+                    LoadError::NotFound
+                }
                 ApiError::Invalid { field } if field.as_deref() == Some("cursor") => {
                     LoadError::Invalid(super::InvalidRead::RestartCursor)
                 }
@@ -96,7 +114,7 @@ async fn public_get<T: serde::de::DeserializeOwned>(path: &str) -> Result<T, Loa
     }
     #[cfg(not(feature = "browser"))]
     {
-        let _ = path;
+        let _ = (path, retaining_reader);
         Err(LoadError::Unavailable)
     }
 }

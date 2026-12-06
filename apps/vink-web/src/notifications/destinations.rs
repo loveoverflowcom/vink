@@ -1,7 +1,7 @@
 use leptos::prelude::*;
 use leptos_meta::{Meta, Title};
 use leptos_router::hooks::use_params_map;
-use vink_ui::{Avatar, AvatarSize, Button, ButtonVariant, Dialog, IconButton, IconName};
+use vink_ui::{Avatar, AvatarSize, Button, ButtonVariant, Dialog, Icon, IconButton, IconName};
 
 use super::contract::{CommentDecision, Endorsers, segment};
 use super::inbox::{BackButton, Loading};
@@ -163,7 +163,8 @@ pub(crate) fn EndorsersTrigger(
     }
     view! {
         <Show when=move || { total.get() > 0 }>
-            <a class=ButtonVariant::Text.classes() href=href.clone()
+            <a id="work-endorsers-link" class=ButtonVariant::Text.classes() href=href.clone()
+                aria-label="Xem danh sách người đã Thấm" title="Xem danh sách người đã Thấm"
                 on:click=move |event: leptos::ev::MouseEvent| {
                     #[cfg(feature = "browser")]
                     if desktop() && event.button() == 0 && !event.default_prevented()
@@ -174,7 +175,7 @@ pub(crate) fn EndorsersTrigger(
                     }
                     #[cfg(not(feature = "browser"))]
                     let _ = event;
-                }>{move || format!("{} người đã Thấm", total.get())}</a>
+                }><Icon name=IconName::PersonOutline /></a>
         </Show>
         <Dialog id="work-endorsers" title="Người đã Thấm" open focus_title=true
             on_dismiss=move |_| open.set(false)

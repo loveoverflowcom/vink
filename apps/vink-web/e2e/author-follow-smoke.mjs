@@ -173,7 +173,7 @@ async function checkLayoutAndA11y(page, check, textContrast, url, contrastSelect
           let header = null;
           if (heading) {
             const css = getComputedStyle(heading), rootPx = parseFloat(getComputedStyle(root).fontSize);
-            const handle = heading.parentElement.querySelector('p');
+            const handle = heading.closest('.vk-author-identity__name')?.querySelector('.vk-ui-identity-handle');
             const count = document.querySelector('.vk-author-social :is(#profile-followers-link, #profile-followers-count)');
             const action = document.querySelector('.vk-author-social :is(#follow-action, #follow-sign-in)');
             const box = (el) => el?.getBoundingClientRect().toJSON();

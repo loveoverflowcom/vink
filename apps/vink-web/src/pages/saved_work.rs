@@ -21,6 +21,7 @@ pub(crate) fn ReaderSave(work_id: String) -> impl IntoView {
         <SaveAction
             id="save-work"
             facts
+            quiet_saved_confirmation=true
             on_set=move |desired: bool| {
                 #[cfg(feature = "browser")]
                 adapter.press(desired);

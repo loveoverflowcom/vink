@@ -1,3 +1,6 @@
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { layoutShifts, measureLayout, observeLayoutShifts } from './reader-layout.mjs';
 // #328: real Chrome, App, email-code Identity and scratch PostgreSQL. The runner seeds a
 // public root and a closed publication; the session failure is a Chrome transport fault.
 import { richDiscussion, delayedCommentImport, commentFormatState } from './comment-rich-smoke.mjs';
@@ -6,6 +9,7 @@ import { account, fill, HYDRATED, mailedCode, q } from './auth-smoke.mjs';
 import { captureRequest, holdAnswer } from './auth-browser-network.mjs';
 import { checkAuthR31, checkModeSwitches, snapshotAuthAction } from './auth-r3-smoke.mjs';
 import { matchesAXButton } from './visual-evidence.mjs';
+import { recordTransport } from './web-request-ledger.mjs';
 
 const WORK = '33333333-3333-4333-8333-333333333333';
 const ROOT = '3ac70000-0000-4000-8000-000000000002';
@@ -141,12 +145,418 @@ async function endorsementAuthSuccess(owner, { args, check, openPage, seen }) {
   }
 }
 
+
+const SAMPLE = '33333333-3333-4333-8333-333333333333';
+const URL = '/tac-pham/' + SAMPLE;
+const HEAD = '/api/v1/works/' + SAMPLE + '/discussion/public';
+const PAGED_ROOT = '86000000-0000-4000-8000-000000000001';
+const TAIL = '86000000-0000-4000-8000-000000000104';
+const COLLECTION = '86000000-0000-4000-8000-000000000010';
+const CONTEXT = '/api/v1/works/' + SAMPLE + '/collections/' + COLLECTION + '/context';
+const EDITOR = '#reply-composer-' + PAGED_ROOT;
+const DRAFT = 'Nháp trên trang phản hồi tiếp theo 👩‍💻';
+const CONTEXT_NODE = '[data-testid=collection-reader-context]';
+const READY = "document.documentElement.dataset.hydrated === 'true'";
+const twoFrames = 'new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))';
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+function scratchSql(sql) {
+  const { E2E_860_PSQL: psql, E2E_860_PGPORT: port, E2E_860_PGPASSWORD: password } = process.env;
+  if (psql !== '/opt/homebrew/opt/postgresql@17/bin/psql' || !/^\d{2,5}$/.test(port ?? '') || !password) {
+    throw new Error('#860 fixture requires its disposable loopback cluster');
+  }
+  return execFileSync(psql,
+    ['-X', '-w', '-qAt', '-v', 'ON_ERROR_STOP=1', '-h', '127.0.0.1', '-p', port, '-U', 'vink_860_scratch', '-d', 'vink_verify_web'],
+    { input: sql, encoding: 'utf8', env: { ...process.env, PGPASSWORD: password } }).trim();
+}
+
+async function pagedReply(page, base, check) {
+  await page.goto(base + URL);
+  const thread = '#thread-' + PAGED_ROOT;
+  const row = '#comment-' + TAIL;
+  const anchors = { heading:'#feedback-heading', list:'#root-list', thread, row, editor:EDITOR };
+  const path = HEAD + '/roots/' + PAGED_ROOT + '/replies';
+  const append = captureRequest(page, 'GET', path);
+  await page.waitFor(READY + " && document.querySelector('" + thread + "')", 'paged Discussion fixture ready');
+  await page.eval(`[...document.querySelectorAll(${JSON.stringify(thread + ' button')})].find(button => button.innerText === 'Xem thêm phản hồi').click()`);
+  await page.waitFor(`document.querySelector(${JSON.stringify(row)})`, 'real continuation shows a row after the preview');
+  check(append.count() === 1, 'one real reply continuation');
+  append.close();
+  await page.click('#reply-to-' + TAIL);
+  await page.typeAtEnd(EDITOR, DRAFT);
+  await page.eval(`(() => {
+    const nodes = Object.fromEntries(Object.entries(${JSON.stringify(anchors)}).map(([id, selector]) => [id, document.querySelector(selector)]));
+    nodes.editor.setSelectionRange(3, 11, 'backward');
+    window.vink860Paged = nodes;
+  })()`);
+  const snapshot = async () => ({
+    ...(await measureLayout(page, anchors)),
+    ...await page.eval(`(() => {
+      const old = window.vink860Paged;
+      const editor = document.querySelector(${JSON.stringify(EDITOR)});
+      return { nodes: Object.fromEntries(Object.entries(old).map(([key,node]) => [key,node.isConnected])),
+        tailPresent: !!document.querySelector(${JSON.stringify(row)}), focus:document.activeElement?.id,
+        selection:editor && [editor.selectionStart,editor.selectionEnd,editor.selectionDirection],
+        draft:editor?.value ?? null, recovery:document.body.innerText.includes('Bản trả lời được giữ lại') };
+    })()`),
+  });
+  await observeLayoutShifts(page);
+  const head = captureRequest(page, 'GET', HEAD);
+  const continuations = captureRequest(page, 'GET', path);
+  try {
+    const before = await snapshot();
+    await page.eval("(() => { const now=performance.now.bind(performance); performance.now=()=>now()+121000; window.dispatchEvent(new Event('focus')); })()");
+    await wait(500);
+    const passive = await snapshot();
+    const passiveHeadReads = head.count();
+    const held = await holdAnswer(page, 'GET', HEAD, url => !url.search);
+    await page.eval("(() => { const channel=new BroadcastChannel('vink-profile-changes'); channel.postMessage(null); channel.close(); })()");
+    const status = await held.held();
+    const pending = await snapshot();
+    await held.finish(false, true);
+    await page.waitFor("document.querySelector('#comments-mode')?.getAttribute('aria-busy') === 'false'", 'profile refresh completes');
+    await page.eval(twoFrames);
+    const after = await snapshot();
+    const profileHeadReads = head.count() - passiveHeadReads;
+    console.log('#860 coverage paged-profile ' + JSON.stringify({status, passiveHeadReads, profileHeadReads,
+      profileContinuationReads:continuations.count(), before, passive, pending, after, shifts:await layoutShifts(page)}));
+    check(passiveHeadReads === 0 && passive.tailPresent && passive.nodes.editor && status === 200, 'paged reply survives a stale passive wake');
+    check(profileHeadReads === 1 && continuations.count() === 1 &&
+      [passive, pending, after].every(value => value.tailPresent && Object.values(value.nodes).every(Boolean) &&
+        value.draft === DRAFT && value.focus === EDITOR.slice(1) && value.selection.join(',') === '3,11,backward' &&
+        value.scroll.join(',') === before.scroll.join(',') &&
+        Object.keys(before.rects).every(name => value.rects[name]?.every(
+          (coordinate, index) => Math.abs(coordinate - before.rects[name][index]) <= 1))),
+      'profile invalidation revalidates the loaded head and reply page once, preserving the active draft and geometry');
+  } finally {
+    head.close();
+    continuations.close();
+    await page.eval('delete performance.now');
+  }
+}
+
+async function collections(page, base, check) {
+  const url = base + URL + '?bo-suu-tap=' + COLLECTION;
+  const state = (body) => body.includes('Bài 1 / 2');
+  const ssr = await fetch(url);
+  const html = await ssr.text();
+  const serverContext = await fetch(base + CONTEXT);
+  const data = await serverContext.json();
+  const ssrContext = html.includes('collection-reader-context');
+  console.log('#860 coverage collections-seed ' + JSON.stringify({ ssrStatus:ssr.status, ssrContext,
+    expectedText:state(html), contextStatus:serverContext.status, position:data?.position ?? null,
+    readableCount:data?.readable_count ?? null,
+    byDatabase:scratchSql(`SELECT work_id || ':' || count(*) OVER () FROM readable_collection_works
+      WHERE work_id IN ('${SAMPLE}', '3ac70000-0000-4000-8000-000000000003') ORDER BY work_id;`) }));
+  check(ssr.status === 200 && ssrContext && data?.readable_count === 2, 'SSR establishes authorized Collection context');
+  const contextReady = READY + " && document.querySelector('" + CONTEXT_NODE + "')?.innerText.includes('Bài 1 / 2')";
+  await page.goto(url);
+  await page.waitFor(contextReady, 'real SSR Reader hydrates the populated Collection');
+  await page.goto(base + URL);
+  const detailLink = 'a[href="/bo-suu-tap/' + COLLECTION + '"]';
+  await page.waitFor(READY + ' && document.querySelector(' + JSON.stringify(detailLink) + ')', 'Reader links to its eligible Collection');
+  const documentStart = await page.eval('performance.timeOrigin');
+  await page.click(detailLink);
+  const memberLink = 'a[href="' + URL + '?bo-suu-tap=' + COLLECTION + '"]';
+  await page.waitFor('document.querySelector(' + JSON.stringify(memberLink) + ')', 'Collection links to the contextual Reader');
+  await page.click(memberLink);
+  await page.waitFor(contextReady, 'real client navigation renders the same Collection context');
+  const clientRender = await page.eval('performance.timeOrigin') === documentStart;
+  check(clientRender, 'Reader → Collection → Reader stays in the same browser document');
+  const viewport = await page.eval('({width:innerWidth,height:innerHeight,theme:document.documentElement.dataset.theme ?? ""})');
+  for (const [width, height, theme, scale] of [[1440,900,'light',100],[834,920,'dark',100],[320,800,'dark',200]]) {
+    await page.viewport(width, height);
+    await page.eval(`(() => {
+      document.documentElement.dataset.theme = ${JSON.stringify(theme)};
+      document.documentElement.style.fontSize = ${JSON.stringify(scale + '%')};
+      document.querySelector(${JSON.stringify(CONTEXT_NODE)}).scrollIntoView({block:'center', behavior:'instant'});
+    })()`);
+    await page.eval(twoFrames);
+    check(await page.eval('document.documentElement.scrollWidth <= innerWidth + 1'), 'populated Collection fits its Reader viewport');
+    await page.capture('860-collections-' + width + '-' + theme + '-' + scale,
+      {target:CONTEXT_NODE, boundary:'native App and Chrome client navigation with authorized seeded collection',
+        requestedScene:{width,height,theme,scale}});
+  }
+  await page.viewport(viewport.width, viewport.height);
+  await page.eval(`document.documentElement.dataset.theme = ${JSON.stringify(viewport.theme)}; document.documentElement.style.removeProperty('font-size');`);
+  await page.typeAtEnd('#root-composer', DRAFT);
+  const anchors = { paper:'#reader-paper', heading:'#feedback-heading', editor:'#root-composer', collections:CONTEXT_NODE };
+  const snapshot = async () => ({
+    ...(await measureLayout(page, anchors)),
+    ...await page.eval(`(() => {
+      const old = window.vink860Collections;
+      const editor = document.querySelector('#root-composer');
+      const context = document.querySelector(${JSON.stringify(CONTEXT_NODE)});
+      return { nodes:Object.fromEntries(Object.entries(old).map(([key,node]) => [key,node.isConnected])),
+        context:context?.innerText ?? null, focus:document.activeElement?.id,
+        selection:editor && [editor.selectionStart,editor.selectionEnd,editor.selectionDirection], draft:editor?.value ?? null };
+    })()`),
+  });
+  await page.eval(`(() => {
+    const nodes = Object.fromEntries(Object.entries(${JSON.stringify(anchors)}).map(([name,selector]) => [name,document.querySelector(selector)]));
+    nodes.editor.setSelectionRange(3, 11, 'backward');
+    window.vink860Collections = nodes;
+  })()`);
+  const before = await snapshot();
+  await observeLayoutShifts(page);
+  const reads = captureRequest(page, 'GET', CONTEXT);
+  try {
+    const sameContext = await holdAnswer(page, 'GET', CONTEXT);
+    await page.eval("window.dispatchEvent(new Event('focus'))");
+    const sameStatus = await sameContext.held();
+    const pending = await snapshot();
+    await sameContext.finish(false, true);
+    await page.waitFor("document.querySelector('" + CONTEXT_NODE + "')?.innerText.includes('Bài 1 / 2')", 'same authorized Collection settles');
+    const settled = await snapshot();
+    const freshReads = reads.count();
+    const stableContext = [pending, settled].every(value =>
+      Object.values(value.nodes).every(Boolean) && value.context === before.context &&
+      value.focus === before.focus && value.draft === before.draft &&
+      value.selection.join(',') === before.selection.join(',') && value.scroll.join(',') === before.scroll.join(',') &&
+      Object.keys(before.rects).every(name => value.rects[name]?.every(
+        (coordinate, index) => Math.abs(coordinate - before.rects[name][index]) <= 1)));
+
+    const unavailable = await holdAnswer(page, 'GET', CONTEXT);
+    await page.eval("window.dispatchEvent(new Event('focus'))");
+    const droppedStatus = await unavailable.held();
+    await unavailable.finish(true);
+    await page.waitFor("document.querySelector('#reader-collections-refresh-error button')", 'transient Collection failure offers a retry');
+    const transient = await snapshot();
+    await page.click('#reader-collections-refresh-error button');
+    await page.waitFor("!document.querySelector('#reader-collections-refresh-error') && document.activeElement?.id === 'feedback-heading'",
+      'Collection retry restores focus to the adjacent heading');
+    const recovered = await snapshot();
+    const beforeRevocationReads = reads.count();
+    await page.eval(`(() => {
+      const editor = document.querySelector('#root-composer');
+      editor.focus({preventScroll:true});
+      editor.setSelectionRange(3, 11, 'backward');
+      window.scrollTo(...${JSON.stringify(before.scroll)});
+    })()`);
+
+    const changed = scratchSql(`UPDATE personal_collections
+      SET audience='private', review_status='idle', evaluation_id=NULL, metadata_digest=NULL, policy_version=NULL
+      WHERE id='${COLLECTION}' AND name='[Mẫu #860] Hai tác phẩm' AND audience='public'
+      RETURNING 1;`);
+    check(changed === '1', 'only the synthetic Collection was revoked in scratch PostgreSQL');
+    const revoked = await holdAnswer(page, 'GET', CONTEXT);
+    await page.eval("window.dispatchEvent(new Event('focus'))");
+    const revokedStatus = await revoked.held();
+    const pendingRevocation = await snapshot();
+    await revoked.finish(false, true);
+    await page.waitFor("!document.querySelector('" + CONTEXT_NODE + "')", 'revoked context leaves active Reader');
+    await page.eval(twoFrames);
+    const afterRevocation = await snapshot();
+    const detail = await fetch(base + '/api/v1/collections/' + COLLECTION);
+    const removedSSR = await fetch(url);
+    const afterHtml = await removedSSR.text();
+    console.log('#860 coverage collections ' + JSON.stringify({ sameStatus, revokedStatus, freshReads, recoveryReads:beforeRevocationReads-freshReads, revokedReads:reads.count()-beforeRevocationReads, droppedStatus, transient, recovered,
+      detailStatus:detail.status, clientRender, revokedSSR:!afterHtml.includes('collection-reader-context'), stableContext,
+      before, pending, settled, pendingRevocation, afterRevocation,
+      shifts:await layoutShifts(page) }));
+    check(stableContext && freshReads === 1, 'unchanged Collection refresh retains its section, editor, scroll and geometry');
+    check(droppedStatus === 200 && beforeRevocationReads - freshReads === 2 &&
+      transient.nodes.collections && transient.context === before.context && transient.nodes.editor &&
+      transient.draft === before.draft && recovered.nodes.collections && recovered.nodes.editor &&
+      recovered.context === before.context,
+      'Collection transport failure keeps the valid context, with one deliberate recovery read');
+    check(pendingRevocation.nodes.collections && detail.status === 404 && !afterHtml.includes('collection-reader-context') && !afterRevocation.context
+      && afterRevocation.nodes.paper && afterRevocation.nodes.editor && afterRevocation.draft === DRAFT
+      && afterRevocation.focus === 'root-composer' && afterRevocation.selection.join(',') === '3,11,backward',
+      'revocation removes public context and retains Reader, draft, focus and selection');
+  } finally {
+    reads.close();
+  }
+}
+
+async function qualifyPagedAndCollections(page, { args, check }) {
+  scratchSql(readFileSync(process.env.E2E_860_PROBE_SQL, 'utf8'));
+  const failures = [];
+  for (const [name, probe] of [['paged-profile', pagedReply], ['collections', collections]]) {
+    try {
+      await probe(page, args.base, check);
+    } catch (error) {
+      failures.push(name + ': ' + error.message);
+      console.log('#860 coverage probe-fail ' + JSON.stringify({name, message:error.message}));
+    }
+  }
+  return failures;
+}
+
+async function qualifyLinkedRetry(page, { args, check }) {
+  const linkedTarget = 'comment-' + ROOT;
+  const linkedPath = DISCUSSION + '/public/comments/' + ROOT;
+  const linkedUrl = args.base + HERE + '?nhan-xet=' + ROOT + '#' + linkedTarget;
+  const wire = captureRequest(page, 'GET', linkedPath);
+  try {
+    const initial = await holdAnswer(page, 'GET', linkedPath);
+    await page.goto(linkedUrl);
+    const initialStatus = await initial.held();
+    await initial.finish(true);
+    await page.waitFor(q('#discussion-load-retry') + '?.dataset.state === "enabled"', 'linked retry control after dropped read');
+    await page.eval(`(() => {
+      const region = document.querySelector('#feedback-region');
+      const heading = document.querySelector('#feedback-heading');
+      const button = document.querySelector('#discussion-load-retry');
+      button.focus();
+      window.vinkLinkedRetry = {region, heading, button};
+    })()`);
+    const read = () => page.eval(`(() => {
+      const old = window.vinkLinkedRetry;
+      const rect = (node) => {
+        const r = node?.getBoundingClientRect();
+        return r ? [r.x + scrollX, r.y + scrollY, r.width, r.height] : null;
+      };
+      return { region: old.region === document.querySelector('#feedback-region'),
+        heading: old.heading === document.querySelector('#feedback-heading'),
+        button: old.button === document.querySelector('#discussion-load-retry'),
+        focus: document.activeElement?.id, scroll: scrollY,
+        headingRect: rect(old.heading), regionRect: rect(old.region), retryRect: old.button.isConnected ? rect(old.button) : null,
+        pending: document.body.innerText.includes('Đang mở nhận xét…') };
+    })()`);
+    const before = await read();
+    const retry = await holdAnswer(page, 'GET', linkedPath);
+    await page.key('Enter');
+    const retryStatus = await retry.held();
+    const pending = await read();
+    await retry.finish(false, true);
+    await page.waitFor(active(linkedTarget), 'linked retry success focuses public target');
+    const after = await read();
+    console.log('#860 coverage linked ' + JSON.stringify({ initialStatus, retryStatus, gets:wire.count(), before, pending, after }));
+    check(initialStatus === 200 && retryStatus === 200 && wire.count() === 2 &&
+      before.region && pending.region && pending.heading && pending.button &&
+      pending.focus === 'discussion-load-retry' && pending.scroll === before.scroll &&
+      pending.headingRect.join(',') === before.headingRect.join(',') &&
+      pending.regionRect.join(',') === before.regionRect.join(',') && after.region,
+      'linked retry retains Reader, heading, focus and button while pending and then focuses the public target');
+  } finally {
+    wire.close();
+  }
+}
+
+async function qualifyHistoryEventSeam(page, check) {
+  const row = '#comment-' + ROOT;
+  const byline = row + ' .vk-discussion-byline .vk-ui-byline__name';
+  await page.waitFor(q(byline), 'existing public attribution for the event seam');
+  const prior = await page.eval(`(() => {
+    const name = ${q(byline)};
+    window.vinkEventSeamRow = ${q(row)};
+    return {name:name.textContent, href:name.closest('a')?.getAttribute('href') ?? null};
+  })()`);
+  const wire = captureRequest(page, 'GET', DISCUSSION + '/public');
+  const refresh = await holdAnswer(page, 'GET', DISCUSSION + '/public');
+  try {
+    await page.eval("window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}))");
+    const code = await refresh.held();
+    const pending = await page.eval(`(() => {
+      const name = ${q(byline)};
+      return {name:name?.textContent ?? '', href:name?.closest('a')?.getAttribute('href') ?? null,
+        sameRow:window.vinkEventSeamRow === ${q(row)}};
+    })()`);
+    await refresh.finish(false, true);
+    await page.waitFor(q(byline) + '?.textContent === ' + JSON.stringify(prior.name), 'attribution is restored by the real response');
+    const after = await page.eval(`(() => {
+      const name = ${q(byline)};
+      return {name:name.textContent, href:name.closest('a')?.getAttribute('href') ?? null,
+        sameRow:window.vinkEventSeamRow === ${q(row)}};
+    })()`);
+    console.log('#860 coverage simulated-history-event ' + JSON.stringify({code, reads:wire.count(), prior,pending,after}));
+    check(code === 200 && wire.count() === 1 && pending.sameRow && pending.href === null &&
+      pending.name !== prior.name && after.sameRow && after.href === prior.href,
+      'synthetic history hint drops old public attribution, then one real GET restores it');
+  } finally {
+    wire.close();
+  }
+}
+
+async function qualifyGuestHistory(page, { args, check }) {
+  await page.goto(args.base + HERE);
+  await page.waitFor(`${HYDRATED} && ${standing('anonymous')} && ${q(ROOT_EDITOR)}`, 'guest Reader ready for natural history');
+  await page.typeAtEnd(ROOT_EDITOR, ROOT_TEXT);
+  const first = await page.eval(`(() => {
+    const editor = document.querySelector('#root-composer');
+    editor.setSelectionRange(3, 12, 'backward');
+    const heading = document.querySelector('#feedback-heading');
+    window.vinkNaturalHistory = {editor, heading, y:scrollY, visits:[]};
+    window.addEventListener('pageshow', event => window.vinkNaturalHistory.visits.push({isTrusted:event.isTrusted, persisted:event.persisted}));
+    return performance.timeOrigin;
+  })()`);
+  const refused = [];
+  const listener = (event) => {
+    if (event.sessionId === page.sessionId && event.method === 'Page.backForwardCacheNotUsed') {
+      refused.push(event.params.notRestoredExplanations?.map(({reason,type}) => ({reason,type})) ?? []);
+    }
+  };
+  page.cdp.listeners.push(listener);
+  const historyWire = captureRequest(page, 'GET', DISCUSSION + '/public');
+  const away = new globalThis.URL(args.base);
+  away.hostname = 'localhost';
+  await page.goto(away.href);
+  await page.eval('history.back()');
+  await page.waitFor(`location.pathname === ${JSON.stringify(HERE)} && ${HYDRATED} && ${q(ROOT_EDITOR)}`, 'natural Reader return');
+  await wait(450);
+  const back = await page.eval(`(() => {
+    const old = window.vinkNaturalHistory;
+    const input = document.querySelector('#root-composer');
+    return { timeOrigin:performance.timeOrigin, hits:old?.visits ?? [], sameEditor:old?.editor === input,
+      sameHeading:old?.heading === document.querySelector('#feedback-heading'), focus:document.activeElement?.id,
+      selected:[input.selectionStart,input.selectionEnd,input.selectionDirection], value:input.value === ${JSON.stringify(ROOT_TEXT)},
+      scroll:scrollY, originalScroll:old?.y };
+  })()`);
+  historyWire.close();
+  page.cdp.listeners = page.cdp.listeners.filter(item => item !== listener);
+  const persisted = back.timeOrigin === first && back.hits.some(event => event.isTrusted && event.persisted);
+  console.log('#860 coverage bfcache ' + JSON.stringify({ persisted, publicHeads:historyWire.count(), refused, ...back }));
+
+  if (process.env.E2E_860_AUTH_BACK === '1') await qualifyHistoryEventSeam(page, check);
+  if (process.env.E2E_860_GUEST_IDLE !== '1') return;
+  const ledger = recordTransport(page, args.base, () => 'guest-idle');
+  const at = await page.eval(`(() => {
+    window.vinkGuestWentHidden = document.hidden;
+    document.addEventListener('visibilitychange', () => { window.vinkGuestWentHidden ||= document.hidden; });
+    return performance.now();
+  })()`);
+  try {
+    await wait(300_000);
+    const idle = await page.eval(`({ elapsedMs: Math.round(performance.now() - ${at}),
+      stayedVisible: !document.hidden && !window.vinkGuestWentHidden,
+      anonymous: document.querySelector('#reader-auth')?.dataset.standing === 'anonymous' })`);
+    const reads = ledger.rows.filter(row => row.method === 'GET' &&
+      ['public-discussion','own-discussion','actor-discussion'].includes(row.kind));
+    console.log('#860 coverage guest-idle ' + JSON.stringify({ ...idle, reads:reads.length }));
+    check(idle.stayedVisible && idle.anonymous && reads.length === 0 && idle.elapsedMs >= 300_000,
+      'five visible minutes as anonymous guest make zero Discussion reads');
+  } finally {
+    ledger.stop();
+  }
+}
+
 export async function contextualReaderAuth(owner, { args, check, openPage, seen }) {
   await endorsementAuthSuccess(owner, { args, check, openPage, seen });
   console.log('Reader Auth R3: local sheet/dialog with owned draft, real Identity and explicit send.');
   const { browserContextId } = await owner.cdp.send('Target.createBrowserContext');
   try {
     const page = await openPage(browserContextId);
+    const coverageFailures = [];
+    if (process.env.E2E_860_PAGED_COLLECTIONS === '1') {
+      try {
+        coverageFailures.push(...await qualifyPagedAndCollections(page, { args, check }));
+      } catch (error) {
+        coverageFailures.push(error.message);
+        console.log('#860 coverage seed-fail ' + JSON.stringify({message:error.message}));
+      }
+    }
+    if (process.env.E2E_860_READER_COVERAGE === '1') {
+      for (const [name, probe] of [['linked-retry', qualifyLinkedRetry], ['history-idle', qualifyGuestHistory]]) {
+        try {
+          await probe(page, { args, check });
+        } catch (error) {
+          coverageFailures.push(error.message);
+          console.log('#860 coverage probe-fail ' + JSON.stringify({name, message:error.message}));
+        }
+      }
+    }
+    check(coverageFailures.length === 0, 'all enabled scoped probes executed: ' + coverageFailures.join('; '));
     const comments = captureRequest(page, 'POST', DISCUSSION + '/comments');
     const confirmations = captureRequest(page, 'POST', '/api/v1/auth/sign-in/complete');
     // A cold SSR entry must hydrate the linked discussion and land on the real public target.
@@ -246,11 +656,14 @@ export async function contextualReaderAuth(owner, { args, check, openPage, seen 
             return {controlHeight: control.getBoundingClientRect().height, fieldHeight: field.getBoundingClientRect().height,
               minHeight: style.minHeight, height: style.height, lineHeight: style.lineHeight,
               padding: [style.paddingTop, style.paddingBottom], shellRows: shell.gridTemplateRows,
-              fieldSizing: style.fieldSizing, boxSizing: style.boxSizing};
+              fieldSizing: style.fieldSizing, boxSizing: style.boxSizing,
+              fieldWidth: field.clientWidth, scrollWidth: field.scrollWidth, overflowX: style.overflowX};
           })()`);
           console.log('#722 compact box model ' + JSON.stringify(box));
           check(box.controlHeight >= 48 && box.controlHeight <= 56,
             `#722 empty compact composer is 48–56 CSS px at 390/text100 (${JSON.stringify(box)})`);
+          check(box.scrollWidth <= box.fieldWidth + 1 || box.overflowX === 'hidden',
+            '#860 collapsed placeholder never produces a horizontal scrollbar');
           await fill(page, ROOT_EDITOR, 'Dòng một\nDòng hai\nDòng ba');
           const grown = await page.eval(`${q(ROOT_EDITOR)}.closest('.vk-ui-field__control').getBoundingClientRect().height`);
           await fill(page, ROOT_EDITOR, Array.from({length: 20}, (_, i) => 'Dòng ' + (i + 1)).join('\n'));
@@ -265,6 +678,14 @@ export async function contextualReaderAuth(owner, { args, check, openPage, seen 
         }
         check(await page.eval("!document.querySelector('meta[name=vink-local-discussion-fixture], #discussion-refresh, #own-comments') && document.documentElement.scrollWidth <= innerWidth + 1"),
           `#328 guest discussion fits ${width} × ${height} in ${theme} at ${scale}%`);
+        if (scale === 200) {
+          check(await page.eval(`(() => {
+            const field = ${q(ROOT_EDITOR)};
+            const send = document.querySelector(${JSON.stringify(ROOT_SEND)});
+            return getComputedStyle(field).overflowX !== 'hidden' && field.scrollWidth <= field.clientWidth + 1 &&
+              field.getBoundingClientRect().bottom <= send.getBoundingClientRect().top + 1;
+          })()`), '#860 enlarged placeholder wraps above the actions at the narrow measure');
+        }
         await page.capture(`328-discussion-guest-${width}-${theme}-${scale}`, {
           boundary: 'real-app-postgres-guest-no-local-principal',
           requestedScene: { width, height, theme, scale }, skipSceneValidation: true,

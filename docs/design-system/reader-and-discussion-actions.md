@@ -77,13 +77,16 @@ Actions và reason dài wrap theo nghĩa, nhãn nguyên dấu, không ellipsis/s
 hiện có, CMP ≥48dp; một focus perimeter; không nested interactive; không thêm tầng replies.
 Contrast/forced-colors đo trên render, không suy từ tên token. Glyph nhỏ của Ưng là 20px.
 Khi Thấm nằm trong [cặp Thấm · Lưu #388](../domains/saved-works/design.md#cặp-thấm--lưu), Pen Flight dùng
-24px ở vùng rộng và 20px ở vùng hẹp. Đo glyph và vùng chạm riêng tại mỗi caller.
+24px ở vùng rộng và 20px ở vùng hẹp. Reader đặt số đã xác nhận trước Pen Flight và nhãn.
+Icon mở danh sách người đã Thấm nằm ngoài cặp, có tên truy cập và vùng chạm tối thiểu 48 CSS px.
+Đo glyph và vùng chạm riêng tại mỗi caller.
 
 `Interaction`: pointer/Enter/Space một dispatch; pending/uncertain chặn lệnh mới. Chỉ ACK/readback
 xác nhận mới đổi selected/count. Unknown không là Off; unavailable không là 0; hidden không có
 count. Self-content/guest/forbidden/unavailable có lý do truy cập được. Không đổi style thành
 `aria-pressed=true`. Giữ DOM node/focus khi phase đổi, dùng recovery riêng cho uncertain;
 không tự cướp focus từ nút recovery. ACK/read cũ và session khác do controller hiện hữu fence.
+Khi vùng soạn hẹp so với cỡ chữ, ô nhập chiếm cả dòng và các nút Aa, Gửi chuyển xuống dưới.
 Trả lời focus composer đúng root; thu ô giữ chữ và trả focus target hợp lệ. Giữ controlled
 text/IME khi chờ/đóng bình luận; không dùng việc tác giả sở hữu bài để cấp quyền gỡ người khác.
 
