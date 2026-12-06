@@ -126,14 +126,60 @@ pub async fn request<B: Serialize, T: DeserializeOwned>(
     ))
 }
 
+/// Takes or discards the single-use `GET /api/v1/auth/session` preflight started in `<head>`
+/// while WASM downloaded and hydrated. Returns `None` if no preflight exists or if it was
+/// already consumed/cancelled (e.g. by a cross-tab `BroadcastChannel` signal).
+fn call_preflight(consume: bool) -> Option<js_sys::Promise> {
+    let window = web_sys::window()?;
+    let key = JsValue::from_str("__vinkSessionPreflight");
+    let func = js_sys::Reflect::get(&window, &key)
+        .ok()?
+        .dyn_into::<js_sys::Function>()
+        .ok()?;
+    let value = func.call1(&window, &JsValue::from_bool(consume)).ok()?;
+    if !consume {
+        return None;
+    }
+    value.dyn_into::<js_sys::Promise>().ok()
+}
+
+/// Discards any unconsumed startup session preflight (e.g. on a cross-tab signal or refusal).
+pub fn discard_preflight() {
+    let _ = call_preflight(false);
+}
+
+async fn consume_preflight<P: DeserializeOwned>() -> Option<Result<SessionAnswer<P>, AuthError>> {
+    let promise = call_preflight(true)?;
+    let value = wasm_bindgen_futures::JsFuture::from(promise).await.ok()?;
+    let response = value.dyn_into::<web_sys::Response>().ok()?;
+    let status = response.status();
+    if status == 200 {
+        let text_promise = response.text().ok()?;
+        let text = wasm_bindgen_futures::JsFuture::from(text_promise)
+            .await
+            .ok()?
+            .as_string()?;
+        return Some(decode_success(&text).ok_or(AuthError::Unexpected { status }));
+    }
+    Some(Err(AuthError::from_response(status, None, None, None)))
+}
+
 /// Reads the presented session. One `GET /auth/session` normally settles it, because the
 /// answer carries the consumer's projection (#492). Without it, the projection is a second
 /// read and the cookie can change in between: a projection of another principal is never
 /// combined with the first answer, and the read is retried at most once.
 pub async fn observe<P: Projection + DeserializeOwned>() -> Observation<P> {
-    for _ in 0..2 {
-        let Ok(answer) = request::<(), SessionAnswer<P>>("GET", SESSION, &[200], None, &[]).await
-        else {
+    for attempt in 0..2 {
+        let answer = if attempt == 0 {
+            if let Some(preflight) = consume_preflight::<P>().await {
+                preflight
+            } else {
+                request::<(), SessionAnswer<P>>("GET", SESSION, &[200], None, &[]).await
+            }
+        } else {
+            request::<(), SessionAnswer<P>>("GET", SESSION, &[200], None, &[]).await
+        };
+        let Ok(answer) = answer else {
             return Observation::Unavailable;
         };
         let id = match SessionRead::from_answer(answer) {

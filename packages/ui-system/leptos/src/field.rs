@@ -918,8 +918,8 @@ pub fn RadioGroup(
             let picked = option.value.clone();
             let off = option.disabled;
             let input_id = format!("{id}-{}", option.value);
+            let initially = value.with_untracked(|v| v.as_deref() == Some(current.as_str()));
             let selected = move || value.with(|v| v.as_deref() == Some(current.as_str()));
-            let initially = selected();
             let icon = option.icon;
             // Segmented tiles keep the option icon first and show a check after the label when
             // chosen, like Giao diện; the check is reserved so the label never shifts.
