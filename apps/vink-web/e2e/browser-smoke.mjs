@@ -6161,6 +6161,11 @@ async function draftTags(page, workId) {
   check(await page.eval(`document.querySelector('#work-tags-query-toggle').getAttribute('aria-expanded') === 'true'
     && document.querySelectorAll('#work-tags-picker ul').length === 1
     && !document.querySelector('#work-tags-picker details')`), 'blank picker has one accessible list and no browse disclosure');
+  const { nodes: topicAX } = await page.send('Accessibility.getFullAXTree');
+  check(topicAX.some(node => node.role?.value === 'searchbox' && node.name?.value === 'Tìm chủ đề')
+    && topicAX.some(node => node.role?.value === 'button' && node.name?.value === 'Chọn chủ đề'
+      && node.properties?.some(prop => prop.name === 'expanded' && prop.value.value === true)),
+  'Chrome accessibility tree names topic search and reports its trigger expanded');
   await page.capture('869-editor-catalog');
   await page.key('Escape');
   await page.waitFor(`!(${TOPIC_PICKER_OPEN})`, 'closed before the responsive check');

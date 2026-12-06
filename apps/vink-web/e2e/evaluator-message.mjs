@@ -385,6 +385,12 @@ async function deleteAndCheck(page, other, base, work, {
   const state = (await get(page, `/api/v1/works/${work}/publication/state`)).body;
   assert.equal((await post(other, path, {expected_generation:state.generation, command_key:'other-cannot-delete'})).status, 404);
   const stale = (await get(page, `/api/v1/drafts/${work}`)).body;
+  if (matrix) {
+    await other.goto(`${base}/ban-viet/${work}`);
+    await other.waitFor("document.querySelector('.vk-desk--editor') && !document.querySelector('[aria-busy=true]')", 'non-owner draft refusal settles');
+    assert.equal(await other.eval("Boolean(document.querySelector('#editor-work-actions-toggle, #editor-delete-work'))"), false,
+      'the non-owner Editor route has no work management action');
+  }
   if (wasPublic) {
     await other.goto(readerUrl);
     await other.waitFor("document.querySelector('#save-work')?.getAttribute('aria-pressed') === 'false'", 'other reader can save the public work');
@@ -408,7 +414,7 @@ async function deleteAndCheck(page, other, base, work, {
       'work management reveals and focuses the only delete action');
   };
   await openManagement();
-  await page.capture('869-editor-work-management');
+  if (matrix) await page.capture('869-editor-work-management');
   await page.key('Escape');
   await page.waitFor(`!document.querySelector('${entry}').checkVisibility() && document.activeElement?.matches('${management}')`,
     'Escape closes work management only');
