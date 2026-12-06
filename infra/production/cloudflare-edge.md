@@ -67,10 +67,10 @@ trong account Vink `8339afe44b4e8cd2b633a38a77f1db41`. Người vận hành đư
 [hook credential hiện có](production-handoff.md#kiểm-pages-trước-mỗi-release). Chạy trên host
 đã có quyền đọc credential. Sau khi nạp `CLOUDFLARE_API_TOKEN` cho tiến trình, chạy từ checkout Vink:
 
-\`\`\`sh
+```sh
 python3 -B infra/cloudflare/production/release.py preflight-pages \
   --account "$CLOUDFLARE_ACCOUNT_ID"
-\`\`\`
+```
 
 Thêm `--previous-edge "$OLD_EDGE"` khi đã có canonical ID cần đối chiếu. Lệnh chỉ làm HTTPS
 GET, kiểm account, project và deployment đang phục vụ. Nó không cần receipt image, journal,
