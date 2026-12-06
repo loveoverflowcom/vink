@@ -120,6 +120,12 @@ Giữ layout thường cho danh sách nhận xét. Containment trên `#root-list
 
 ## Nút khôi phục trong Nhận xét (#557)
 
+Khi một trang công khai đã được xác nhận, đọc lại cùng phạm vi giữ danh sách hoặc trạng thái rỗng
+trong lúc chờ và khi lỗi tạm. Skeleton chỉ dùng ở lần tải đầu. Vùng riêng chỉ hiện khi có nội dung,
+cursor hoặc lỗi cần xử lý. Đánh thức thụ động chờ lượt đọc đang chạy và tránh cắt chuỗi phân trang.
+Lượt đổi chế độ hoặc gỡ nhận xét đi qua cùng đầu đọc công khai để đối soát dữ liệu riêng. Các lần
+đọc capability và lookup vẫn tuân theo phiên và ticket của chúng.
+
 Áp dụng [quy tắc retry Product Web](../../engineering/product-web-refresh.md). Vùng chế độ và “Bạn đã gửi”
 chỉ hiển thị hành động dựa trên lỗi hoặc quyền hiện tại. Biên nhận đã duyệt ngoài trang
 vẫn dựa vào own lookup và ID thực sự có trong trang công khai. Wake theo ngưỡng hiện có

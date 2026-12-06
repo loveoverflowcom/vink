@@ -348,11 +348,7 @@ fn closed_comments_message(viewer_is_author: bool) -> &'static str {
 
 /// “Chưa có nhận xét…” only for a list the server returned empty, never for a failed read.
 fn shows_empty(state: &ViewState) -> bool {
-    !state.loading
-        && !state.unavailable
-        && state.error.is_none()
-        && state.page.roots.is_empty()
-        && !has_more_roots(state)
+    !state.unavailable && state.page.roots.is_empty() && !has_more_roots(state)
 }
 
 /// Both pagination and its DOM metadata read the server's continuation.
@@ -364,8 +360,7 @@ fn has_more_roots(state: &ViewState) -> bool {
 fn shows_own(state: &ViewState, controller: &DiscussionController) -> bool {
     !state.unavailable
         && controller.scope.session.is_some()
-        && (state.own.loading
-            || state.own.error.is_some()
+        && (state.own.error.is_some()
             || state.own.capability_error.is_some()
             || state.own.next_cursor.is_some()
             || !state.own.visible_items(&state.public_ids()).is_empty())
@@ -854,9 +849,8 @@ fn DiscussionLoaded(
                     // not throw away a continuation the reader is still using.
                     && !s.has_paged_tail()
                     && s.mutation.is_none()
-                    && (!s.loading
-                        || s.roots_read.in_flight_intent()
-                            == Some(crate::read_lifecycle::Intent::Append))
+                    && !s.loading
+                    && !s.reply_loading.values().any(|loading| *loading)
             }) == Some(true)
         {
             read_roots(state, controller, lve, false);
@@ -919,8 +913,10 @@ fn DiscussionLoaded(
     let write_state = Signal::derive(move || {
         if state.read().mutation.is_some() {
             ActionState::pending("Đang cập nhật…")
-        } else if state.read().loading || state.read().unavailable {
+        } else if state.read().unavailable {
             ActionState::disabled("Chờ nhận xét khả dụng trước khi thao tác.")
+        } else if state.read().loading {
+            ActionState::Disabled { reason: None }
         } else if state.read().mutation_needs_refresh {
             ActionState::disabled("Kiểm tra trạng thái bình luận trước khi thao tác tiếp.")
         } else if !controller.read().write_ready() {
@@ -943,15 +939,18 @@ fn DiscussionLoaded(
         let s = state.read();
         !read_only && !s.unavailable && s.own.author
     };
-    let retry_skeleton = discussion_skeleton_visibility(Signal::derive(move || {
-        let state = state.read();
-        state.loading && state.page.roots.is_empty()
-    }));
+    let mode_action_state = Signal::derive(move || {
+        if state.read().own.capability_loading {
+            ActionState::Disabled { reason: None }
+        } else {
+            write_state.get()
+        }
+    });
     view! {
         // Shares the heading row through the region's wrapping flex order (`vink.css`).
         <Show when=show_mode_action>
             <div class="vk-discussion-mode-action">
-                <Button id="discussion-mode-toggle" variant=ButtonVariant::Tonal state=write_state on_press=move |_| change_mode(state, controller, lve)>
+                <Button id="discussion-mode-toggle" variant=ButtonVariant::Tonal state=mode_action_state on_press=move |_| change_mode(state, controller, lve)>
                     {move || if controller.read().settings.comments_open { "Tắt bình luận" } else { "Mở bình luận" }}
                 </Button>
             </div>
@@ -1002,7 +1001,7 @@ fn DiscussionLoaded(
             <DiscussionComposer key=ComposerKey::Root controller state refresh />
         </Show>
         <OwnComments state controller lve client_ready />
-        <Show when=move || state.read().unavailable && !retry_skeleton.get()>
+        <Show when=move || state.read().unavailable>
             <div class="vk-discussion-state-card" data-tone="adverse" role="region" aria-label="Lỗi tải nhận xét">
                 <Icon name=IconName::Error size=IconSize::Small />
                 <div class="vk-discussion-state-card__body">
@@ -1011,10 +1010,7 @@ fn DiscussionLoaded(
                 </div>
             </div>
         </Show>
-        <Show when=move || retry_skeleton.get()>
-            <DiscussionSkeleton />
-        </Show>
-        <Show when=move || !state.read().unavailable && !retry_skeleton.get()>
+        <Show when=move || !state.read().unavailable>
             // #808 A: once a private tier is on screen, the public list gets its own heading at
             // the same level as “Bạn đã gửi”; alone, it simply follows “Nhận xét”.
             <Show when=move || shows_private_tier(&state.read(), &controller.read(), read_only)>
@@ -1043,6 +1039,7 @@ fn DiscussionLoaded(
                 <p role="status" class="vk-muted" data-testid="discussion-chain-restarted">"Đã làm mới nhận xét. Các trang sau cần được tải lại."</p>
             </Show>
             <div id="root-list" data-order="oldest-first"
+                aria-busy=move || state.read().loading.then_some("true")
                 data-has-more=move || has_more_roots(&state.read()).to_string()>
                 <For each=move || { state.read().page.roots.iter().map(|root| adapters::root_id(root).to_owned()).collect::<Vec<_>>() } key=|id| id.clone()
                     children=move |root| view! { <RootThreadView root controller state refresh write_state lve read_only /> } />
@@ -1223,7 +1220,6 @@ fn read_private(
             return;
         }
         state.update(|s| {
-            s.own.author = false;
             s.own.capability_loading = true;
         });
         spawn_private(true, async move {
@@ -1258,10 +1254,12 @@ fn read_private(
                         }
                     }
                     Ok(c) if c.work_id != scope.work_id => {
+                        s.own.author = false;
                         s.own.capability_error = Some(ApiError::Unexpected { status: 200 });
                     }
-                    Ok(_) => {}
+                    Ok(_) => s.own.author = false,
                     Err(error) => {
+                        s.own.author = false;
                         s.own.capability_error = Some(error);
                     }
                 }
@@ -1592,6 +1590,11 @@ fn DiscussionComposer(
     let action = Signal::derive(move || match send_intent() {
         SendIntent::Pending => ActionState::pending("Đang gửi…"),
         SendIntent::Empty => ActionState::Disabled { reason: None },
+        SendIntent::Blocked(_)
+            if state.with(|s| s.loading && !s.unavailable && !s.mutation_needs_refresh) =>
+        {
+            ActionState::Disabled { reason: None }
+        }
         SendIntent::Blocked(reason) => ActionState::disabled(reason),
         SendIntent::Authenticate | SendIntent::Submit => ActionState::Enabled,
     });
@@ -2199,6 +2202,7 @@ fn change_mode(
         let s = state.get_untracked();
         if !c.write_ready()
             || !s.own.author
+            || s.own.capability_loading
             || s.mutation.is_some()
             || s.mutation_needs_refresh
             || s.loading
@@ -2237,7 +2241,6 @@ fn change_mode(
                 }
             });
             read_roots(state, controller, lve, false);
-            read_private(state, controller, false);
         });
     }
     #[cfg(not(feature = "browser"))]
@@ -2315,7 +2318,6 @@ fn remove_own(
                 });
             });
             read_roots(state, controller, lve, false);
-            read_private(state, controller, false);
         });
     }
     #[cfg(not(feature = "browser"))]
@@ -2635,8 +2637,8 @@ mod separated_read_regressions {
         controller.settings.comments_open = true;
         controller.drafts.clear();
         loading.own.loading = true;
-        assert!(shows_own(&loading, &controller));
-        assert!(shows_private_tier(&loading, &controller, false));
+        assert!(!shows_own(&loading, &controller));
+        assert!(!shows_private_tier(&loading, &controller, false));
     }
     #[test]
     fn mode_only_reports_the_confirmed_policy_or_operation() {
@@ -2756,7 +2758,7 @@ mod separated_read_regressions {
         );
     }
     #[test]
-    fn r4_a_failed_read_is_never_shown_as_empty_and_pagination_follows_the_cursor() {
+    fn confirmed_empty_survives_refresh_and_transient_error_until_authority_changes() {
         use crate::contract::ApiError;
         let mut s = state();
         assert!(!s.page.roots.is_empty());
@@ -2766,7 +2768,10 @@ mod separated_read_regressions {
         assert!(!has_more_roots(&s) && !shows_empty(&s));
         s.page.roots.clear();
         s.loading = true;
-        assert!(!shows_empty(&s), "loading can still return comments");
+        assert!(
+            shows_empty(&s),
+            "loading does not discard a confirmed empty page"
+        );
         s.loading = false;
         s.page.next_cursor = Some("next".into());
         assert!(
@@ -2779,7 +2784,14 @@ mod separated_read_regressions {
             "empty is not an end marker"
         );
         s.fail_roots_read(false, &ApiError::Network);
-        assert!(!shows_empty(&s), "a failed refresh is not “no comments”");
+        assert!(
+            shows_empty(&s),
+            "a refresh error keeps the confirmed empty page"
+        );
+        assert!(
+            s.error.is_some(),
+            "the refresh error still has its recovery"
+        );
         s.error = None;
         s.fail_roots_read(true, &ApiError::NotFound);
         assert!(s.unavailable && !shows_empty(&s) && !has_more_roots(&s));

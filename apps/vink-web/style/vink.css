@@ -3395,12 +3395,32 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
 .vk-notif-endorsers li:first-child > :is(a, div) { border-start-start-radius: var(--vk-radius-xl); border-start-end-radius: var(--vk-radius-xl); }
 .vk-notif-endorsers li:last-child > :is(a, div) { border-end-start-radius: var(--vk-radius-xl); border-end-end-radius: var(--vk-radius-xl); }
 .vk-notif-endorsers small { display: block; color: var(--vk-on-surface-variant); }
-.vk-reader-endorsement { flex-wrap: wrap; gap: var(--vk-space-2); }
-/* The public link may appear after a summary or the first confirmed endorsement. */
+.vk-reader-endorsement {
+  --vk-reader-endorser-target: max(48px, var(--vk-size-hit-target));
+  --vk-reader-action-gap: var(--vk-space-2);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--vk-reader-endorser-target);
+  align-items: start;
+  gap: var(--vk-reader-action-gap);
+}
+.vk-reader-endorsement > .vk-action-pair-host { grid-column: 1; grid-row: 1; }
+.vk-reader-endorsement > .vk-notif-note { grid-column: 1 / -1; grid-row: 2; }
+.vk-reader-endorsement #endorse-work .vk-ui-toggle__count { order: -1; margin-inline-start: 0; }
+/* The link sits beside the capped pair. Its reserved column keeps the pair's
+   full responsive container while preventing overlap when space is narrow. */
 .vk-reader-endorsers {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  justify-self: start;
+  inline-size: var(--vk-reader-endorser-target);
+  margin-inline-start: min(calc(100% - var(--vk-reader-endorser-target)),
+    calc(max(336px, 21rem) + var(--vk-reader-action-gap)));
+}
+.vk-reader-endorsers > a {
   inline-size: 100%;
-  min-block-size: max(var(--vk-density-control-height),
-    calc(var(--vk-type-label-size) * var(--vk-type-label-line-height) + 2 * var(--vk-density-control-padding) + 2px));
+  min-inline-size: 0;
+  min-block-size: 48px;
+  padding-inline: 0;
 }
 
 .vk-comment-markdown { white-space: normal; overflow-wrap: anywhere; }
@@ -3437,6 +3457,15 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+/* Intrinsic sizing follows the placeholder too. Collapse only the empty, unfocused field;
+   focus and any text restore the growing editor without replacing the textarea. */
+.vk-comment-native .vk-ui-input--area:placeholder-shown:not(:focus) {
+  block-size: max(48px, calc(1lh + 2 * var(--vk-space-2)));
+}
+.vk-comment-native .vk-ui-input--area:placeholder-shown:not(:focus)::placeholder {
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .vk-comment-native .vk-ui-input--area {
   /* Include padding in the shared grow utility's line-height bounds. */

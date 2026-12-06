@@ -375,11 +375,10 @@ fn PublicationContent(
             <footer class=READER_FOOTER_CLASS>
                 <discovery::PublicTags tags=publication.tags child_tags=publication.child_tags />
                 // SSR resolves the summary before HTML. On a client read, the fallback
-                // reserves the pair and public endorsers link inside the same footer group.
-                <div id="work-endorsement" tabindex="-1" class="vk-reader-endorsement flex min-w-0">
+                // reserves the pair and the inline affordance inside the same footer group.
+                <div id="work-endorsement" tabindex="-1" class="vk-reader-endorsement min-w-0">
                     <Suspense fallback=|| view! {
                         <crate::ui::patterns::ActionPairPlaceholder />
-                        <div class="vk-reader-endorsers" aria-hidden="true"></div>
                     }>
                         {move || {
                             let revision = revision.clone();

@@ -15,7 +15,7 @@ Reader /tac-pham/{work_id}
   article#reader-body → byline → thân bài → thẻ
     #work-endorsement
       #sv-pair (group “Thấm và lưu tác phẩm”) → [Thấm + số] [Lưu]
-      #sv-note (aria-live polite) → liên kết “N người đã Thấm” khi khả dụng
+      phản hồi aria-live bên dưới cặp, liên kết icon #work-endorsers-link cùng hàng khi có lượt Thấm
   #discussion
   dialog đăng nhập Reader (khi khách chọn Thấm hoặc Lưu)
 
@@ -34,21 +34,21 @@ Hồ sơ /@handle
 
 ## Cặp Thấm · Lưu
 
-- **D1, D3, D5.** Một nhóm ngay sau thân bài và trước nhận xét. Mỗi nút chiếm nửa chiều rộng khi nằm ngang, cao 48 px ở 100% (đúng vùng chạm của cặp), khe 2 px, nhóm tối đa `max(336px, 21rem)`. Delta 05/12/2026 ([#860](https://github.com/loveoverflowcom/vink/issues/860)) thu nhỏ từ 56 px/`max(400px, 25rem)` theo yêu cầu chủ sản phẩm: giữ kiểu nút nối, icon và chữ, không đổi sang compact hay icon-only. Góc ngoài 28 px, góc ở khe 8 px. Icon và chữ căn giữa khi chưa chọn, số ở ngay cạnh chữ “Thấm” trong một cụm. Hai thao tác có quyền, số liệu và trạng thái chờ độc lập. Bài không đọc được không có nút Lưu.
+- **D1, D3, D5.** Một nhóm ngay sau thân bài và trước nhận xét. Mỗi nút chiếm nửa chiều rộng khi nằm ngang, cao 48 px ở 100% (đúng vùng chạm của cặp), khe 2 px, nhóm tối đa `max(336px, 21rem)`. Delta 05/12/2026 ([#860](https://github.com/loveoverflowcom/vink/issues/860)) thu nhỏ từ 56 px/`max(400px, 25rem)` theo yêu cầu chủ sản phẩm: giữ kiểu nút nối, icon và chữ, không đổi sang compact hay icon-only. Góc ngoài 28 px, góc ở khe 8 px. Nhóm Thấm đi theo thứ tự số công khai, icon Pen Flight, chữ “Thấm”. Hiện số 0 khi đã xác nhận tổng bằng 0. Hai thao tác có quyền, số liệu và trạng thái chờ độc lập. Bài không đọc được không có nút Lưu.
 - **D4.** Dùng token R4 qua Tailwind v4, scope chữ `on-surface` trong nhóm. Pen Flight và bookmark cỡ 24 px (20 px ở vùng hẹp theo DESIGN_SPEC). Bookmark viền khi tắt, đặc + nền tonal + viên thuốc + ✓ khi bật. Giữ chữ nhìn thấy “Lưu”. Tên truy cập luôn là “Lưu”; trạng thái đọc bằng `aria-pressed` theo dữ liệu đã xác nhận (chốt 26/11/2026, xem ghi chú #388 bên dưới). Dùng cả hình và ký hiệu để phân biệt trên nền sáng/tối và forced colors. Đích tương phản chữ ≥ 4,5:1; icon và focus ≥ 3:1. Hai icon `bookmark` và `bookmark-border` trong catalog và provenance ở DESIGN_SPEC §3 giao lát Reader #388.
 - **D2.** Khách bấm Lưu mở sheet “Đăng nhập để lưu bài”, lead “Bài sẽ nằm trong danh sách Đã lưu riêng trên hồ sơ của bạn.” Nút Filled “Đăng nhập”, nút Tonal “Dùng mã email” và hàng “Chưa có tài khoản? Tạo tài khoản” theo [Auth R3.1 #559](../accounts/reader-authentication-design.md). #388 từng dùng viền 2 px cho hai nút phụ trước R3. Focus vào Đóng, giữ Tab trong dialog, nền inert; Escape/Đóng trả focus. Đăng nhập xong quay đúng bài và focus Lưu, đọc lại trạng thái của phiên mới. Nếu chưa lưu: “Bạn đã đăng nhập. Bấm Lưu để lưu bài này.” Không phát lệnh lưu khi quay về.
 - **D11.** Bấm/chạm/Enter/Space gửi desired state từ trạng thái đã biết. Khi đang đọc overlay lần đầu, chưa được coi bài là chưa lưu. Pending giữ focus, icon và pressed cũ, khóa bấm lặp, spinner tại nút kèm “Đang lưu…”/“Đang bỏ lưu…”. Chỉ ACK hợp lệ mới đổi hình (`duration.medium`, 320 ms); reduced motion đổi ngay, tiến trình tĩnh có chữ. Sau lưu: “Đã lưu vào hồ sơ của bạn.” và link “Mở Đã lưu”; sau bỏ: “Đã bỏ lưu.”
 - Lỗi cạnh nút: “Chưa lưu được. Bạn có thể thử lại.” hoặc “Chưa bỏ lưu được. Bạn có thể thử lại.” Đủ hạn mức D6: “Danh sách Đã lưu đã đầy. Bỏ lưu một bài để lưu thêm.” Mất ACK: “Chưa xác nhận được lượt lưu.” + “Kiểm tra lại”. Đọc lại trạng thái trước thao tác mới; không phát lại tự động. Vùng phản hồi chừa tối thiểu một dòng dưới nhóm, dùng chung cho Thấm và Lưu (#860), cao tối thiểu bằng vùng chạm 44 px của “Mở Đã lưu”: một dòng phản hồi của nửa nào cũng không đẩy chân bài hay Nhận xét; dòng thứ hai hoặc nút đối soát mới làm nhóm cao thêm.
-- **Ổn định khi tải (#860).** SSR có số Thấm trước HTML. Khi trình duyệt tự đọc summary (CSR, điều hướng trong app), chân bài giữ `ActionPairPlaceholder` cùng hình học rồi thay bằng cặp thật tại chỗ; placeholder ẩn với trợ năng, không có tên, không nhận focus. Liên kết “N người đã Thấm” là nội dung mới đến, được phép đẩy phần dưới. Tiêu chí đo ở [UIS-03](../../../packages/ui-system/shared/states.md#hình-học-ổn-định-khi-tải-làm-mới-và-ghi).
+- **Ổn định khi tải (#860).** SSR có số Thấm trước HTML. Khi trình duyệt tự đọc summary (CSR, điều hướng trong app), chân bài giữ `ActionPairPlaceholder` cùng hình học rồi thay bằng cặp thật tại chỗ; placeholder ẩn với trợ năng, không có tên, không nhận focus. Liên kết “Xem danh sách người đã Thấm” dùng icon ở ô ngang 48 px bên cạnh cặp, nằm ngoài hai nút nối. Cột chừa sẵn giữ chiều cao và chiều ngang của phần khác khi tổng 0 → 1. Bàn phím mở dialog trên desktop hoặc đi tới trang danh sách ở màn nhỏ. Tiêu chí đo ở [UIS-03](../../../packages/ui-system/shared/states.md#hình-học-ổn-định-khi-tải-làm-mới-và-ghi).
 - **Triển khai #388 · chủ sản phẩm chốt ngày 26/11/2026** (trả lời trên [PR #546](https://github.com/loveoverflowcom/vink/pull/546): “Tên truy cập của nút Lưu => Như bạn đề xuất”, hai điểm còn lại “OK”). Đây là quyết định thiết kế trong chat, chưa phải signoff TOML theo `VDR-DECISION-SIGNOFF@r1`.
   - *Tên truy cập:* nút Lưu giữ tên “Lưu” ở mọi trạng thái và báo trạng thái bằng `aria-pressed`; không đổi thành “Bỏ lưu” để tránh cách đọc “Bỏ lưu, đã nhấn” mà [hợp đồng ToggleAction](../../../packages/ui-system/shared/components.md) đã loại. Thấm giữ tên theo hành động (“Thấm”/“Bỏ Thấm”), không có `aria-pressed`.
   - *“Mở Đã lưu”:* trỏ tới `/@handle/da-luu` theo handle hiện hành của principal, kể cả khi địa chỉ chưa hoàn tất thiết lập. Trang này thuộc #389; trước khi #389 merge, địa chỉ trả NotFound như mọi URL chưa có.
   - *Thấm của khách:* quyết định #722 ngày 30/11 thay quy ước guest của #388: khi đăng nhập mở, bấm Thấm mở host Reader, giữ count công khai và không giả trạng thái riêng. Sau đăng nhập chờ phiên được xác nhận rồi người đọc tự bấm lại; không tự phát lệnh. Lý do quyền thực vẫn hiện, không mở host khi đăng nhập đóng.
   - Nhóm có id `#sv-pair`; mỗi nút có vùng phản hồi riêng (`save-work-note` cho Lưu) thay cho một `#sv-note` chung.
   - [#860](https://github.com/loveoverflowcom/vink/issues/860), 05/12/2026. Chân Reader giữ
-    `#work-endorsement` khi chuyển từ placeholder sang cặp thật. Hàng “N người đã Thấm” bên
-    dưới giữ tối thiểu chiều cao của liên kết một dòng, kể cả khi chưa có lượt Thấm. Số đếm và
-    liên kết chỉ hiện theo dữ liệu công khai đã xác nhận.
+    `#work-endorsement` khi chuyển từ placeholder sang cặp thật. Liên kết icon hiện khi
+    tổng công khai đã xác nhận lớn hơn 0. Cùng một đích danh sách được dùng khi mở dialog,
+    khi điều hướng ở màn nhỏ và khi mở liên kết trong tab mới.
 
 ## Danh sách và quay lại bài
 

@@ -9,7 +9,7 @@
 // Input.dispatchKeyEvent, which is programmatic input, not a real OS IME or keyboard layout. One
 // headless Chrome is used at desktop/tablet/mobile CSS viewport sizes. Save responses are held or failed with the Fetch domain.
 
-import { layoutDrift, layoutShifts, measureLayout, observeLayoutShifts } from './reader-layout.mjs';
+import { layoutDrift, layoutShifts, measureLayout, observeLayoutShifts, traceDiscussionRefresh } from './reader-layout.mjs';
 import { wakeDesk } from './desk-lifecycle.mjs';
 import { defaultDocument, paragraphs } from './document.mjs';
 import { execFileSync, spawn } from 'node:child_process';
@@ -6295,6 +6295,8 @@ async function discussionReadingAndWrites(page) {
   check(await page.eval(`!!document.querySelector('meta[name="vink-local-discussion-fixture"]') && document.querySelector('#feedback-region > .vk-discussion-load > .vk-discussion-fixture-note:last-child')?.textContent.includes('Định danh thử trên thiết bị này')`), 'fixture readiness is labelled at the foot of the region and supplied by the trusted host');
   check(await page.eval("!document.querySelector('#discussion-refresh, #own-comments-refresh, #discussion-read-retry, #own-comments-retry')"), 'authenticated healthy discussion has no manual reload control');
   await page.waitFor("!document.getElementById('own-comments')", '#561 a loaded empty own projection leaves no private section');
+  await page.eval("document.querySelector('#root-composer').focus({preventScroll:true})");
+  await traceDiscussionRefresh(page, args.base, SAMPLE_WORK, 'wake', { empty: '.vk-discussion-empty' });
   check(await page.eval("!document.getElementById('root-composer-help') && !document.querySelector('#feedback-region .vk-feedback-policy')"),
     '#561 the empty field has its own label with no persistent instruction or policy note');
   // #560 mapping: docs/engineering/web-semantics.md. Local author and real settings CAS.

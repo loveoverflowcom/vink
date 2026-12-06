@@ -10,7 +10,7 @@
 // principal holding a moderator grant, who approves both and then endorses in the browser.
 
 import { holdAnswer } from './auth-browser-network.mjs';
-import { layoutDrift, layoutShifts, measureLayout, observeLayoutShifts, readerActionAnchors } from './reader-layout.mjs';
+import { layoutDrift, layoutShifts, measureLayout, observeLayoutShifts, readerActionAnchors, traceDiscussionRefresh } from './reader-layout.mjs';
 import { matchesAXButton } from './visual-evidence.mjs';
 
 const SAMPLE_WORK = '33333333-3333-4333-8333-333333333333';
@@ -141,6 +141,18 @@ export async function endorsementAsReader(page, { args, check, captureMatrix }) 
         && document.documentElement.scrollWidth <= innerWidth + 1;
     })()`), `#558 empty Thấm list is one centred state without a zero count at ${width}px`);
   }
+  // Direct Reader is a control independent of the Explore → Reader journey below.
+  await page.goto(reader);
+  await page.waitFor(`document.documentElement.dataset.hydrated === 'true' &&
+    document.querySelector('#reply-to-${reply}') &&
+    document.querySelector('#comments-mode')?.getAttribute('aria-busy') === 'false'`, 'real populated Discussion ready');
+  const traceEditor = '#reply-composer-' + root;
+  await page.click('#reply-to-' + reply);
+  await page.typeAtEnd(traceEditor, 'Bản nháp đang viết 👩‍💻');
+  await page.eval(`document.querySelector(${JSON.stringify(traceEditor)}).setSelectionRange(2,8,'backward')`);
+  const traceAnchors = { branch: '#thread-' + root, reply: '#comment-' + reply, editor: traceEditor };
+  await traceDiscussionRefresh(page, args.base, SAMPLE_WORK, 'wake', traceAnchors);
+  await traceDiscussionRefresh(page, args.base, SAMPLE_WORK, 'profile', traceAnchors);
   for (const [width, theme, scale] of [[320, 'light', 100], [390, 'dark', 200], [834, 'light', 150], [1440, 'light', 100]]) {
     // Hold only the work summary; discussion can independently load its own public facts.
     await page.viewport(width);
@@ -224,6 +236,15 @@ export async function endorsementAsReader(page, { args, check, captureMatrix }) 
     }
   }
   await checkControls('ready at 1440px');
+  check(await page.eval(`(() => {
+    const button = document.getElementById('endorse-work');
+    const count = button.querySelector('.vk-ui-toggle__count');
+    const glyph = button.querySelector('.vk-ui-toggle__glyph');
+    const label = button.querySelector('.vk-ui-toggle__label');
+    return count.textContent.trim().startsWith('0')
+      && count.getBoundingClientRect().right <= glyph.getBoundingClientRect().left
+      && glyph.getBoundingClientRect().right <= label.getBoundingClientRect().left;
+  })()`), '#860 the confirmed zero precedes the Pen Flight icon and visible label');
   await page.viewport(390);
   await checkControls('ready at 390px', true);
   await page.viewport(1440);
@@ -271,7 +292,14 @@ export async function endorsementAsReader(page, { args, check, captureMatrix }) 
     await gate.release(first);
     await page.waitFor(`${button('endorse-work')}.dataset.pressed==='true' && ${count('endorse-work')}.startsWith('1')`, 'confirmed selection');
     await sameTarget('endorse-work', 'confirmed On');
-    await page.waitFor('!!document.querySelector(".vk-reader-endorsers a")', 'public endorsers link appears on the confirmed count');
+    await page.waitFor('!!document.querySelector("#work-endorsers-link")', 'public endorsers link appears on the confirmed count');
+    check(await page.eval(`(() => {
+      const link = document.getElementById('work-endorsers-link');
+      const pair = document.getElementById('sv-pair').getBoundingClientRect();
+      const rect = link.getBoundingClientRect();
+      return link.getAttribute('aria-label') === 'Xem danh sách người đã Thấm'
+        && link.textContent.trim() === '' && rect.width >= 48 && rect.height >= 48 && rect.left >= pair.right;
+    })()`), '#860 separate named icon is next to the pair, with its own 48px target');
     const confirmedWork = await measureLayout(page, workAnchors);
     check(layoutDrift(idleWork, pendingWork) <= 1 && layoutDrift(idleWork, confirmedWork) <= 1,
       '#860 Thấm 0 → 1: pending and ACK (including the new public link) keep layout within 1 CSS px ' +
