@@ -202,6 +202,7 @@ async function pagedReply(page, base, check) {
   });
   await observeLayoutShifts(page);
   const head = captureRequest(page, 'GET', HEAD);
+  const continuations = captureRequest(page, 'GET', path);
   try {
     const before = await snapshot();
     await page.eval("(() => { const now=performance.now.bind(performance); performance.now=()=>now()+121000; window.dispatchEvent(new Event('focus')); })()");
@@ -216,11 +217,20 @@ async function pagedReply(page, base, check) {
     await page.waitFor("document.querySelector('#comments-mode')?.getAttribute('aria-busy') === 'false'", 'profile refresh completes');
     await page.eval(twoFrames);
     const after = await snapshot();
-    console.log('#860 coverage paged-profile ' + JSON.stringify({status, passiveHeadReads, profileHeadReads:head.count()-passiveHeadReads,
-      before, passive, pending, after, shifts:await layoutShifts(page)}));
+    const profileHeadReads = head.count() - passiveHeadReads;
+    console.log('#860 coverage paged-profile ' + JSON.stringify({status, passiveHeadReads, profileHeadReads,
+      profileContinuationReads:continuations.count(), before, passive, pending, after, shifts:await layoutShifts(page)}));
     check(passiveHeadReads === 0 && passive.tailPresent && passive.nodes.editor && status === 200, 'paged reply survives a stale passive wake');
+    check(profileHeadReads === 1 && continuations.count() === 1 &&
+      [passive, pending, after].every(value => value.tailPresent && Object.values(value.nodes).every(Boolean) &&
+        value.draft === DRAFT && value.focus === EDITOR.slice(1) && value.selection.join(',') === '3,11,backward' &&
+        value.scroll.join(',') === before.scroll.join(',') &&
+        Object.keys(before.rects).every(name => value.rects[name]?.every(
+          (coordinate, index) => Math.abs(coordinate - before.rects[name][index]) <= 1))),
+      'profile invalidation revalidates the loaded head and reply page once, preserving the active draft and geometry');
   } finally {
     head.close();
+    continuations.close();
     await page.eval('delete performance.now');
   }
 }
@@ -369,7 +379,8 @@ async function qualifyLinkedRetry(page, { args, check }) {
     check(initialStatus === 200 && retryStatus === 200 && wire.count() === 2 &&
       before.region && pending.region && pending.heading && pending.button &&
       pending.focus === 'discussion-load-retry' && pending.scroll === before.scroll &&
-      pending.headingRect.join(',') === before.headingRect.join(',') && after.region,
+      pending.headingRect.join(',') === before.headingRect.join(',') &&
+      pending.regionRect.join(',') === before.regionRect.join(',') && after.region,
       'linked retry retains Reader, heading, focus and button while pending and then focuses the public target');
   } finally {
     wire.close();
@@ -396,7 +407,9 @@ async function qualifyGuestHistory(page, { args, check }) {
   };
   page.cdp.listeners.push(listener);
   const historyWire = captureRequest(page, 'GET', DISCUSSION + '/public');
-  await page.goto('about:blank');
+  const away = new globalThis.URL(args.base);
+  away.hostname = 'localhost';
+  await page.goto(away.href);
   await page.eval('history.back()');
   await page.waitFor(`location.pathname === ${JSON.stringify(HERE)} && ${HYDRATED} && ${q(ROOT_EDITOR)}`, 'natural Reader return');
   await wait(450);

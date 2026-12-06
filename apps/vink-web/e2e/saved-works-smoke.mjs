@@ -381,7 +381,14 @@ export async function readerSaveSsr(page, { args, check }) {
   await page.waitFor(`${HYDRATED} && ${settled} && ${q(SAVE)}?.hasAttribute('aria-pressed')`, 'hydrated Reader with the private pair read');
   if (await page.eval(pressed('false'))) {
     await page.click(SAVE);
-    await page.waitFor(`${pressed('true')} && ${says('Đã lưu vào hồ sơ của bạn.')}`, 'SSR Reader saves after hydration');
+    await page.waitFor(`${pressed('true')} && ${says('Đã lưu vào hồ sơ của bạn.')} && ${q('#save-work-list a')}`,
+      'SSR Reader saves after hydration and offers the owner link');
+    const destination = await page.eval(`(async () => {
+      const profile = await (await fetch('/api/v1/me/profile')).json();
+      return {complete: profile.handle_setup_complete, matches: ${q('#save-work-list a')}.getAttribute('href') === '/@' + profile.handle + '/da-luu'};
+    })()`);
+    check(destination.complete === false && destination.matches,
+      '#860 a real account with incomplete handle setup keeps its canonical Đã lưu link');
   }
   const own = await page.eval(`fetch('${HERE}', { headers: { accept: 'text/html' } }).then(r => r.text())`);
   const guest = await fetch(base + HERE, { headers: { accept: 'text/html' } }).then(r => r.text());

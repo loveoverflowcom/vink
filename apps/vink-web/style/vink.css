@@ -3461,6 +3461,16 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
 .vk-comment-markdown ol { list-style-type: decimal; }
 .vk-comment-markdown pre { white-space: pre-wrap; }
 
+/* The linked retry's pending announcement belongs to the button without opening an extra row. */
+[data-linked-comment] #discussion-load-retry-note {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 /* #849: one in-flow surface. The field and its actions share a grid without remounting
    the native or rich editing owner. Only the editor area grows while typing. */
 .vk-discussion-composer { container: discussion-composer / inline-size; }

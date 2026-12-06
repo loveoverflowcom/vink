@@ -615,7 +615,7 @@ fn LinkedComment(work_id: String, comment: String) -> impl IntoView {
     let _ = comment;
 
     view! {
-        <section id="feedback-region" class=DISCUSSION_REGION_CLASS aria-labelledby="feedback-heading">
+        <section id="feedback-region" class=DISCUSSION_REGION_CLASS aria-labelledby="feedback-heading" data-linked-comment="true">
             <Heading level=HeadingLevel::H2 role=TypeRole::Title id="feedback-heading" attr:tabindex="-1">"Nhận xét"</Heading>
             {move || {
                 // A direct SSR entry and hydration both start with this loading view.
@@ -855,7 +855,7 @@ fn DiscussionLoaded(
         mutation_needs_refresh: false,
     });
     let refresh = Callback::new(move |()| {
-        read_roots(state, controller, lve, false);
+        read_roots(state, controller, lve, RootsRead::Refresh);
     });
     #[cfg(feature = "browser")]
     let fence_attribution = move || {
@@ -878,13 +878,13 @@ fn DiscussionLoaded(
                     && !s.reply_loading.values().any(|loading| *loading)
             }) == Some(true)
         {
-            read_roots(state, controller, lve, false);
+            read_roots(state, controller, lve, RootsRead::Refresh);
         }
     });
     #[cfg(feature = "browser")]
     super::profile::observe_changes(move || {
         fence_attribution();
-        refresh.run(());
+        read_roots(state, controller, lve, RootsRead::Profile);
     });
     // Viewer-private projections only arrive after hydration through the no-store API.
     #[cfg(feature = "browser")]
@@ -1084,7 +1084,10 @@ fn DiscussionLoaded(
                         else { ActionState::Enabled }
                     }) on_press=move |_| {
                         let append = !state.with_untracked(|s| s.page_error.as_ref().is_some_and(|e| e.restart));
-                        read_roots(state, controller, lve, append);
+                        read_roots(
+                            state, controller, lve,
+                            if append { RootsRead::Append } else { RootsRead::Refresh },
+                        );
                     }>{move || state.read().page_error.as_ref().map_or("Xem thêm nhận xét", PageReadFailure::action)}</Button>
                 </div>
             </Show>
@@ -1905,14 +1908,147 @@ fn revalidate_targets(state: &ViewState, controller: RwSignal<DiscussionControll
     controller.update(|c| c.revalidate_targets(&visible));
 }
 
+#[cfg(feature = "browser")]
+struct ProfilePages {
+    roots: crate::read_lifecycle::PageChain,
+    replies: BTreeMap<String, ReplyList>,
+    reply_chains: BTreeMap<String, crate::read_lifecycle::PageChain>,
+}
+
+/// Refresh the prefix the reader has already loaded. The current view stays mounted while
+/// the new cursors and rows are validated; a changed, withdrawn or missing row may disappear.
+#[cfg(feature = "browser")]
+async fn reload_profile_pages(
+    work: &str,
+    page: &mut DiscussionPage,
+    root_pages: usize,
+    reply_pages: BTreeMap<String, usize>,
+    current: impl Fn() -> bool,
+) -> Result<ProfilePages, ApiError> {
+    use crate::read_lifecycle::{Intent, PageChain, ReadOwner};
+
+    fn accept(
+        chain: &mut PageChain,
+        cursor: Option<String>,
+        ids: impl IntoIterator<Item = String>,
+        next: Option<String>,
+    ) -> bool {
+        let mut read = ReadOwner::new(());
+        let intent = if cursor.is_some() {
+            Intent::Append
+        } else {
+            Intent::Initial
+        };
+        let Some(ticket) = read.begin(intent, cursor) else {
+            return false;
+        };
+        chain.accept(&ticket, ids, next)
+    }
+
+    let invalid_page = || ApiError::Unexpected { status: 200 };
+    let mut roots = PageChain::default();
+    if !accept(
+        &mut roots,
+        None,
+        page.roots.iter().map(|r| adapters::root_id(r).to_owned()),
+        page.next_cursor.clone(),
+    ) {
+        return Err(invalid_page());
+    }
+    for _ in 1..root_pages {
+        let Some(cursor) = page.next_cursor.clone() else {
+            break;
+        };
+        if !current() {
+            return Err(ApiError::Network);
+        }
+        let next = api::load_discussion(work, Some(&cursor)).await?;
+        if next.work_id != work
+            || !accept(
+                &mut roots,
+                Some(cursor),
+                next.roots.iter().map(|r| adapters::root_id(r).to_owned()),
+                next.next_cursor.clone(),
+            )
+        {
+            return Err(invalid_page());
+        }
+        page.roots.extend(next.roots);
+        page.next_cursor = next.next_cursor;
+    }
+    let mut replies = BTreeMap::new();
+    let mut reply_chains = BTreeMap::new();
+    'threads: for root in &page.roots {
+        let id = adapters::root_id(root);
+        let Some(&count) = reply_pages.get(id) else {
+            continue;
+        };
+        if root.preview_next_cursor.is_none() {
+            continue;
+        }
+        let mut chain = PageChain::default();
+        let mut list = ReplyList {
+            replies: root.preview.clone(),
+            next_cursor: root.preview_next_cursor.clone(),
+        };
+        if !accept(
+            &mut chain,
+            None,
+            list.replies.iter().map(|row| row.comment_id.clone()),
+            list.next_cursor.clone(),
+        ) {
+            return Err(invalid_page());
+        }
+        for _ in 1..count {
+            let Some(cursor) = list.next_cursor.clone() else {
+                break;
+            };
+            if !current() {
+                return Err(ApiError::Network);
+            }
+            let next = match api::load_replies(work, id, Some(&cursor)).await {
+                Ok(next) => next,
+                Err(ApiError::NotFound) => continue 'threads,
+                Err(error) => return Err(error),
+            };
+            if !accept(
+                &mut chain,
+                Some(cursor),
+                next.replies.iter().map(|row| row.comment_id.clone()),
+                next.next_cursor.clone(),
+            ) {
+                return Err(invalid_page());
+            }
+            list.replies.extend(next.replies);
+            list.next_cursor = next.next_cursor;
+        }
+        replies.insert(id.to_owned(), list);
+        reply_chains.insert(id.to_owned(), chain);
+    }
+    Ok(ProfilePages {
+        roots,
+        replies,
+        reply_chains,
+    })
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RootsRead {
+    Refresh,
+    Append,
+    #[cfg(feature = "browser")]
+    Profile,
+}
+
 fn read_roots(
     state: RwSignal<ViewState>,
     controller: RwSignal<DiscussionController>,
     lve: Option<Endorsements>,
-    append: bool,
+    intent: RootsRead,
 ) {
     #[cfg(feature = "browser")]
     {
+        let append = intent == RootsRead::Append;
         if state.read_untracked().mutation.is_some() {
             return;
         }
@@ -1937,6 +2073,17 @@ fn read_roots(
         }) else {
             return;
         };
+        let profile_pages = state.with_untracked(|s| {
+            (intent == RootsRead::Profile && s.has_paged_tail()).then(|| {
+                let reply_pages = s
+                    .reply_chains
+                    .iter()
+                    .filter(|(_, chain)| chain.pages > 1)
+                    .map(|(root, chain)| (root.clone(), chain.pages))
+                    .collect();
+                (s.roots_chain.pages, reply_pages)
+            })
+        });
         let mut epoch = 0;
         state.update(|s| {
             if !append {
@@ -1950,7 +2097,28 @@ fn read_roots(
             epoch = s.epoch;
         });
         spawn_transport(async move {
-            let result = api::load_discussion(&scope.work_id, cursor.as_deref()).await;
+            let result = match api::load_discussion(&scope.work_id, cursor.as_deref()).await {
+                Ok(mut page) if page.work_id == scope.work_id => {
+                    if let Some((roots, replies)) = profile_pages {
+                        let current = || {
+                            controller.try_with_untracked(|c| c.scope == scope) == Some(true)
+                                && state.try_with_untracked(|s| {
+                                    s.accepts_read(epoch) && s.roots_read.accepts(&ticket)
+                                }) == Some(true)
+                        };
+                        if !current() {
+                            return;
+                        }
+                        reload_profile_pages(&scope.work_id, &mut page, roots, replies, current)
+                            .await
+                            .map(|paging| (page, Some(paging)))
+                    } else {
+                        Ok((page, None))
+                    }
+                }
+                Ok(page) => Ok((page, None)),
+                Err(error) => Err(error),
+            };
             if controller
                 .try_get_untracked()
                 .is_none_or(|c| c.scope != scope)
@@ -1968,16 +2136,27 @@ fn read_roots(
                 s.refresh_queued = false;
                 let had_tail = s.has_paged_tail();
                 match result {
-                    Ok(page)
+                    Ok((page, paging))
                         if page.work_id == scope.work_id
-                            && s.roots_chain.accept(
-                                &ticket,
-                                page.roots.iter().map(|r| adapters::root_id(r).to_owned()),
-                                page.next_cursor.clone(),
-                            ) =>
+                            && (paging.is_some()
+                                || s.roots_chain.accept(
+                                    &ticket,
+                                    page.roots.iter().map(|r| adapters::root_id(r).to_owned()),
+                                    page.next_cursor.clone(),
+                                )) =>
                     {
-                        s.restarted_tail = !append && had_tail;
-                        endorsable = Some(page_targets(&page));
+                        s.restarted_tail = !append && had_tail && paging.is_none();
+                        let mut targets = page_targets(&page);
+                        if let Some(paging) = &paging {
+                            for thread in &page.roots {
+                                if let Some(reply) = paging.replies.get(adapters::root_id(thread)) {
+                                    targets.extend(public_targets(
+                                        &reply.replies[thread.preview.len()..],
+                                    ));
+                                }
+                            }
+                        }
+                        endorsable = Some(targets);
                         controller.update(|c| c.settings = page.settings.clone());
                         s.unavailable = false;
                         if !append {
@@ -1993,8 +2172,14 @@ fn read_roots(
                             s.page.settings = page.settings;
                         } else {
                             s.page = page;
-                            s.replies.clear();
-                            s.reply_chains.clear();
+                            if let Some(paging) = paging {
+                                s.roots_chain = paging.roots;
+                                s.replies = paging.replies;
+                                s.reply_chains = paging.reply_chains;
+                            } else {
+                                s.replies.clear();
+                                s.reply_chains.clear();
+                            }
                             s.reply_errors.clear();
                         }
                         s.redact();
@@ -2028,13 +2213,13 @@ fn read_roots(
                 read_private(state, controller, false);
             }
             if refresh_again {
-                read_roots(state, controller, lve, false);
+                read_roots(state, controller, lve, RootsRead::Refresh);
             }
         });
     }
     #[cfg(not(feature = "browser"))]
     {
-        let _ = (state, controller, lve, append);
+        let _ = (state, controller, lve, intent);
     }
 }
 
@@ -2265,7 +2450,7 @@ fn change_mode(
                     }
                 }
             });
-            read_roots(state, controller, lve, false);
+            read_roots(state, controller, lve, RootsRead::Refresh);
         });
     }
     #[cfg(not(feature = "browser"))]
@@ -2342,7 +2527,7 @@ fn remove_own(
                     }
                 });
             });
-            read_roots(state, controller, lve, false);
+            read_roots(state, controller, lve, RootsRead::Refresh);
         });
     }
     #[cfg(not(feature = "browser"))]

@@ -130,8 +130,10 @@ Lượt đổi chế độ hoặc gỡ nhận xét đi qua cùng đầu đọc c
 chỉ hiển thị hành động dựa trên lỗi hoặc quyền hiện tại. Biên nhận đã duyệt ngoài trang
 vẫn dựa vào own lookup và ID thực sự có trong trang công khai. Wake theo ngưỡng hiện có
 hoãn đọc lại head khi đã mở trang tiếp theo của luồng công khai. Lần vào Reader tiếp theo
-đọc head mới. Đổi phiên, invalidation theo hồ sơ, biên nhận thao tác và phục hồi cursor
-vẫn đi qua các owner hiện tại.
+đọc head mới. Khi đổi thông tin hồ sơ, Nhận xét vô hiệu hóa danh tính hiển thị cũ và
+đọc lại phần trang gốc/phản hồi đã mở bằng cursor mới. Chỉ thay projection sau khi xác minh
+đúng tác phẩm, scope và chuỗi trang. Nếu nội dung đã đổi quyền hiển thị, projection mới bỏ
+dòng đã bị thu hồi. Đổi phiên, biên nhận thao tác và phục hồi cursor giữ luồng hiện có.
 
 ### Đọc và soạn Markdown
 
