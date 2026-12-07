@@ -70,6 +70,8 @@ export const SCHEMAS = {
     4: ['bio', 'string'], 5: ['bio', () => null], 6: ['following_visibility', 'visibility'],
     7: ['policies', POLICIES],
   },
+  // vink.product.publication.v1.FileAppealRequest
+  fileAppeal: { 1: ['expected_decision_version', 'int'], 2: ['author_reason', 'string'] },
   // vink.product.notifications.v1.SnapshotCommandRequest
   snapshotCommand: { 1: ['command_key', 'string'], 2: ['up_to_snapshot', 'string'] },
   // vink.product.notifications.v1.ReadCommandRequest

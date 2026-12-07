@@ -59,7 +59,10 @@ async function fixture(page) {
     updated_at: new Date(Date.now() - (index < 3 ? index * 300_000 : 86_400_000 * 2)).toISOString(),
   }));
   const snapshot = (scope, value = state.snapshot) => `s1.${value}.${scope}`;
-  const requestBody = (request, path) => wireBody(request, path === read ? SCHEMAS.readCommand : SCHEMAS.snapshotCommand);
+  const commandSchemas = new Map([
+    [read, SCHEMAS.readCommand], [markAll, SCHEMAS.snapshotCommand],
+    [`${inbox}/seen`, SCHEMAS.snapshotCommand], [appealPath, SCHEMAS.fileAppeal],
+  ]);
   const headers = (request, target) => Object.entries(request.headers).find(([name]) => name.toLowerCase() === target)?.[1];
   const reply = (requestId, status, body) => page.send('Fetch.fulfillRequest', {
     requestId, responseCode: status,
@@ -72,7 +75,8 @@ async function fixture(page) {
     const { pathname: path, searchParams } = new URL(request.url);
     const scope = state.session;
     const expectScope = headers(request, 'x-vink-notification-scope');
-    const body = requestBody(request, path);
+    const schema = commandSchemas.get(path);
+    const body = schema ? wireBody(request, schema) : null;
     calls.push({ path, body, query: searchParams.toString(), scope: expectScope, method: request.method,
       protobuf: isProtobuf(request) });
     let response;
