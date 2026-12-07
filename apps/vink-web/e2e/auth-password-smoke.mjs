@@ -1567,6 +1567,17 @@ export async function standalone(page, {args, check, openPage}) {
     'CSR ordinary Auth contains no deletion UI');
   const work = '33333333-3333-4333-8333-333333333333';
   const reader = base + '/tac-pham/' + work;
+  // A fresh document provides its own Resource Timing buffer, including cache hits.
+  const publicCore = async label => {
+    const code = await page.eval(`performance.getEntriesByType('resource')
+      .map(e=>new URL(e.name).pathname.split('/').pop())
+      .filter(name=>name.endsWith('.wasm') || name==='vink-editor.js')`);
+    check(code.length === 1 && code[0] === 'vink_bg.wasm',
+      label + ' loads only the core WASM (' + code.join(', ') + ')');
+  };
+  await page.goto(base + '/');
+  await page.waitFor(q('.vk-public-row__link'), 'guest Explore first work');
+  await publicCore('guest Explore');
   const line = 'Phố cũ mưa giăng sợi mỏng,';
   const documentResponse = await fetch(reader, {headers: {accept:'text/html'}});
   const html = await documentResponse.text();
@@ -1586,6 +1597,7 @@ export async function standalone(page, {args, check, openPage}) {
     'Reader text from the scratch publication API');
   check(await page.eval(`performance.getEntriesByType('resource').some(e => new URL(e.name).pathname === '/api/v1/works/${work}/reader')`),
     'Reader loaded the authorized HTTP projection');
+  await publicCore('guest Reader deep link');
   await page.goto(base + '/?q=' + encodeURIComponent('mưa'));
   await page.waitFor(q('.vk-public-row__link'), 'search results');
   await page.click('.vk-public-row__link');

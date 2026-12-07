@@ -418,6 +418,17 @@ struct AppealActions {
 
 #[component]
 fn ReviewDetails(target: ReviewTarget, session: Session, scope: String) -> impl IntoView {
+    #[cfg(all(feature = "wasm-split", feature = "csr", target_family = "wasm"))]
+    return crate::split_routes::review(target, session, scope);
+    #[cfg(not(all(feature = "wasm-split", feature = "csr", target_family = "wasm")))]
+    review_content_view(target, session, scope)
+}
+
+pub(crate) fn review_content_view(
+    target: ReviewTarget,
+    session: Session,
+    scope: String,
+) -> impl IntoView {
     let target = StoredValue::new(target);
     let scope = StoredValue::new(scope);
     let feedback = RwSignal::new("");

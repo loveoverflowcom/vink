@@ -17,7 +17,13 @@ pub(crate) mod saved_profile;
 mod saved_work;
 pub(crate) mod work_info;
 
+#[cfg(all(feature = "wasm-split", feature = "csr", target_family = "wasm"))]
+pub(crate) use author_discovery::{AuthorSearchRead, author_search_content};
 pub use desk::{DeskIndex, DraftEditor};
+#[cfg(all(feature = "wasm-split", feature = "csr", target_family = "wasm"))]
+pub(crate) use desk::{DraftResource, draft_editor_content};
+#[cfg(all(feature = "wasm-split", feature = "csr", target_family = "wasm"))]
+pub(crate) use discovery::ranking_content;
 
 use leptos::prelude::*;
 use leptos_meta::{Link, Meta, Title};

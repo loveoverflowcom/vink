@@ -671,6 +671,13 @@ fn SearchScopes(
 
 #[component]
 fn RankingNavigation(ranking_stuck: RwSignal<bool>) -> impl IntoView {
+    #[cfg(all(feature = "wasm-split", feature = "csr", target_family = "wasm"))]
+    return crate::split_routes::ranking(ranking_stuck);
+    #[cfg(not(all(feature = "wasm-split", feature = "csr", target_family = "wasm")))]
+    ranking_content(ranking_stuck)
+}
+
+pub(crate) fn ranking_content(ranking_stuck: RwSignal<bool>) -> impl IntoView {
     let params = use_query_map();
     let growth = Memo::new(move |_| params.read().get("board").as_deref() == Some("growth"));
     let month = Memo::new(move |_| params.read().get("calendar").as_deref() == Some("month"));

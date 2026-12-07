@@ -47,15 +47,29 @@ use leptos_meta::provide_meta_context;
 use leptos_router::components::{Route, Router, Routes};
 use leptos_router::{SsrMode, path};
 
-use pages::me::Me;
+use pages::{DraftEditor, Home, NotFound, Reader, TagDetail};
+use shell::AdaptiveShell;
+
 #[cfg(all(feature = "wasm-split", feature = "csr", target_family = "wasm"))]
 mod split_routes;
-#[cfg(not(all(feature = "wasm-split", feature = "csr", target_family = "wasm")))]
-use pages::DraftEditor;
-use pages::{DeskIndex, Home, NotFound, Reader, TagDetail};
-use shell::AdaptiveShell;
 #[cfg(all(feature = "wasm-split", feature = "csr", target_family = "wasm"))]
-use split_routes::editor as DraftEditor;
+use split_routes as route_views;
+#[cfg(not(all(feature = "wasm-split", feature = "csr", target_family = "wasm")))]
+mod route_views {
+    pub(super) use crate::notifications::CommentDecisionPage as decision;
+    pub(super) use crate::notifications::EndorsersPage as endorsers;
+    pub(super) use crate::notifications::InboxPage as inbox;
+    pub(super) use crate::pages::DeskIndex as desk;
+    pub(super) use crate::pages::collections::CollectionPage as collection;
+    pub(super) use crate::pages::collections::owner::DeskCollections as collections;
+    pub(super) use crate::pages::follow::FollowersList as followers;
+    pub(super) use crate::pages::follow::FollowingList as following;
+    pub(super) use crate::pages::handle::Author as author;
+    pub(super) use crate::pages::me::Me as account;
+    pub(super) use crate::pages::profile::EditProfile as edit_profile;
+    pub(super) use crate::pages::profile::ProfilePrivacy as privacy;
+    pub(super) use crate::pages::saved_profile::SavedProfile as saved;
+}
 
 // The OCI build pins SSR and hydrated views to the same public asset namespace.
 // Static groups (`/pkg/<group>/…`) use their content-addressed namespace instead (#491).
@@ -193,22 +207,22 @@ fn Chrome() -> impl IntoView {
                     <Route path=path!("/") view=Home ssr=SsrMode::Async />
                     <Route path=path!("/the/:slug") view=TagDetail ssr=SsrMode::Async />
                     <Route path=path!("/tac-pham/:id") view=Reader ssr=SsrMode::Async />
-                    <Route path=path!("/bo-suu-tap/:id") view=pages::collections::CollectionPage ssr=SsrMode::Async />
-                    <Route path=path!("/ban-viet/bo-suu-tap") view=pages::collections::owner::DeskCollections />
-                    <Route path=path!("/ban-viet") view=DeskIndex />
+                    <Route path=path!("/bo-suu-tap/:id") view=route_views::collection ssr=SsrMode::Async />
+                    <Route path=path!("/ban-viet/bo-suu-tap") view=route_views::collections />
+                    <Route path=path!("/ban-viet") view=route_views::desk />
                     <Route path=path!("/ban-viet/:id") view=DraftEditor />
                     <Route path=path!("/ban-viet/:id/kiem-duyet") view=pages::desk_review::LegacyDeskReview />
-                    <Route path=path!("/thong-bao") view=notifications::InboxPage />
-                    <Route path=path!("/thong-bao/nhan-xet/:id/:version") view=notifications::CommentDecisionPage />
-                    <Route path=path!("/tac-pham/:id/tham/:revision") view=notifications::EndorsersPage />
-                    <Route path=path!("/toi") view=Me />
-                    <Route path=path!("/toi/quyen-rieng-tu") view=pages::profile::ProfilePrivacy />
-                    <Route path=path!("/toi/chinh-ho-so") view=pages::profile::EditProfile />
+                    <Route path=path!("/thong-bao") view=route_views::inbox />
+                    <Route path=path!("/thong-bao/nhan-xet/:id/:version") view=route_views::decision />
+                    <Route path=path!("/tac-pham/:id/tham/:revision") view=route_views::endorsers />
+                    <Route path=path!("/toi") view=route_views::account />
+                    <Route path=path!("/toi/quyen-rieng-tu") view=route_views::privacy />
+                    <Route path=path!("/toi/chinh-ho-so") view=route_views::edit_profile />
                     <Route path=path!("/toi/dia-chi") view=pages::profile::LegacyHandle />
-                    <Route path=path!("/:author") view=pages::handle::Author ssr=SsrMode::Async />
-                    <Route path=path!("/:author/nguoi-theo-doi") view=pages::follow::FollowersList ssr=SsrMode::Async />
-                    <Route path=path!("/:author/dang-theo-doi") view=pages::follow::FollowingList ssr=SsrMode::Async />
-                    <Route path=path!("/:author/da-luu") view=pages::saved_profile::SavedProfile ssr=SsrMode::Async />
+                    <Route path=path!("/:author") view=route_views::author ssr=SsrMode::Async />
+                    <Route path=path!("/:author/nguoi-theo-doi") view=route_views::followers ssr=SsrMode::Async />
+                    <Route path=path!("/:author/dang-theo-doi") view=route_views::following ssr=SsrMode::Async />
+                    <Route path=path!("/:author/da-luu") view=route_views::saved ssr=SsrMode::Async />
                 </Routes>
             </main>
         </AdaptiveShell>

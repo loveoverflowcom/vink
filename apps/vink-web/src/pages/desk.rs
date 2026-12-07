@@ -996,13 +996,15 @@ fn FormatNotEditable(reason: NotEditable) -> impl IntoView {
     }
 }
 
+pub(crate) type DraftResource = LocalResource<Result<Draft, ApiError>>;
+
 #[component]
 pub fn DraftEditor() -> impl IntoView {
     let params = use_params_map();
     let work_id = move || params.read().get("id").unwrap_or_default();
     let reload = RwSignal::new(0_u32);
     let load_failed = StoredValue::new(false);
-    let draft: LocalResource<Result<Draft, ApiError>> = LocalResource::new(move || {
+    let draft: DraftResource = LocalResource::new(move || {
         let id = work_id();
         reload.track();
         async move {
@@ -1038,6 +1040,13 @@ pub fn DraftEditor() -> impl IntoView {
         }
         (scope, principal.or(typed_as))
     });
+    #[cfg(all(feature = "wasm-split", feature = "csr", target_family = "wasm"))]
+    return crate::split_routes::editor(draft);
+    #[cfg(not(all(feature = "wasm-split", feature = "csr", target_family = "wasm")))]
+    draft_editor_content(draft)
+}
+
+pub(crate) fn draft_editor_content(draft: DraftResource) -> impl IntoView {
     view! {
         <Meta name="robots" content="noindex" />
         <Suspense fallback=|| view! {
