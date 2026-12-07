@@ -1,0 +1,197 @@
+syntax = "proto3";
+
+package vink.product.discussion.v1;
+
+import "vink/product/common/v1/common.proto";
+
+// Vink-owned two-tier discussion reads and commands (Epic #884 PR 05).
+
+// Work-level discussion toggle and generation.
+message CommentsSettings {
+  bool comments_open = 1;
+  int64 generation = 2;
+}
+
+// Author projection of one comment with optional moderator badge.
+message CommentAuthor {
+  vink.product.common.v1.AuthorProjection attribution = 1;
+  optional bool is_moderator = 2;
+}
+
+// Reply target identifying another reply.
+message ReplyToReply {
+  string comment_id = 1;
+  string author_display_name = 2;
+  vink.product.common.v1.AuthorProjection author = 3;
+}
+
+// Empty marker for `reply_to.kind = "root"`.
+message ReplyToRoot {}
+
+// Empty marker for `reply_to.kind = "unavailable"`.
+message ReplyToUnavailable {}
+
+// Reply context of a tier-2 comment (`kind` in JSON).
+message ReplyTo {
+  oneof kind {
+    ReplyToRoot root = 1;
+    ReplyToReply reply = 2;
+    ReplyToUnavailable unavailable = 3;
+  }
+}
+
+// One comment as seen in the viewer-composed discussion endpoints.
+message Comment {
+  string comment_id = 1;
+  string visibility = 2;
+  string author_display_name = 3;
+  CommentAuthor author = 4;
+  string body_format = 5;
+  string body = 6;
+  string created_at_rfc3339 = 7;
+  optional ReplyTo reply_to = 8;
+  bool can_remove = 9;
+  optional string rejection_reason = 10;
+}
+
+// Hidden root kept for its public replies: no text, author or reason.
+message RootAnchor {
+  string comment_id = 1;
+  string created_at_rfc3339 = 2;
+}
+
+// Root slot in a viewer-composed discussion page (`kind` in JSON).
+message RootView {
+  oneof kind {
+    Comment comment = 1;
+    RootAnchor anchor = 2;
+  }
+}
+
+// One root thread in a viewer-composed discussion page.
+message RootThread {
+  RootView root = 1;
+  int64 public_replies = 2;
+  repeated Comment preview = 3;
+  optional string preview_next_cursor = 4;
+}
+
+// Answer of `GET /api/v1/works/{work_id}/discussion`.
+message DiscussionPage {
+  string work_id = 1;
+  CommentsSettings settings = 2;
+  bool viewer_is_work_author = 3;
+  repeated RootThread roots = 4;
+  optional string next_cursor = 5;
+}
+
+// Answer of `GET /api/v1/works/{work_id}/discussion/roots/{root_id}/replies`.
+message ReplyList {
+  repeated Comment replies = 1;
+  optional string next_cursor = 2;
+}
+
+// One approved public comment (actor-free projection).
+message PublicComment {
+  string comment_id = 1;
+  string author_display_name = 2;
+  CommentAuthor author = 3;
+  string body_format = 4;
+  string body = 5;
+  string created_at_rfc3339 = 6;
+  optional ReplyTo reply_to = 7;
+}
+
+// Root slot in a public discussion page (`kind` in JSON).
+message PublicRootView {
+  oneof kind {
+    PublicComment comment = 1;
+    RootAnchor anchor = 2;
+  }
+}
+
+// One public root thread; also the answer of `GET …/discussion/public/comments/{comment_id}`.
+message PublicRootThread {
+  PublicRootView root = 1;
+  int64 public_replies = 2;
+  repeated PublicComment preview = 3;
+  optional string preview_next_cursor = 4;
+}
+
+// Answer of `GET /api/v1/works/{work_id}/discussion/public`.
+message PublicDiscussionPage {
+  string work_id = 1;
+  CommentsSettings settings = 2;
+  repeated PublicRootThread roots = 3;
+  optional string next_cursor = 4;
+}
+
+// Answer of `GET /api/v1/works/{work_id}/discussion/public/roots/{root_id}/replies`.
+message PublicReplyList {
+  repeated PublicComment replies = 1;
+  optional string next_cursor = 2;
+}
+
+// Empty marker for `placement.kind = "root"`.
+message OwnRootPlacement {}
+
+// Placement of a viewer's own reply.
+message OwnReplyPlacement {
+  string root_id = 1;
+  bool root_listed = 2;
+  ReplyTo reply_to = 3;
+}
+
+// Placement of one own comment (`kind` in JSON).
+message OwnPlacement {
+  oneof kind {
+    OwnRootPlacement root = 1;
+    OwnReplyPlacement reply = 2;
+  }
+}
+
+// One comment in the viewer's private overlay.
+message OwnComment {
+  string comment_id = 1;
+  string status = 2;
+  string body_format = 3;
+  optional string body = 4;
+  string created_at_rfc3339 = 5;
+  OwnPlacement placement = 6;
+  optional string rejection_reason = 7;
+  bool can_remove = 8;
+}
+
+// Answer of `GET /api/v1/works/{work_id}/discussion/me`.
+message OwnCommentList {
+  string work_id = 1;
+  repeated OwnComment comments = 2;
+  optional string next_cursor = 3;
+}
+
+// Request of `POST /api/v1/works/{work_id}/discussion/comments`.
+message SubmitCommentRequest {
+  optional string target_id = 1;
+  optional string body_format = 2;
+  optional string body = 3;
+  optional string command_key = 4;
+}
+
+// Answer of `POST /api/v1/works/{work_id}/discussion/comments`.
+message SubmittedComment {
+  string comment_id = 1;
+  string status = 2;
+  bool replayed = 3;
+}
+
+// Answer of `DELETE /api/v1/works/{work_id}/discussion/comments/{comment_id}`.
+message RemovedComment {
+  string comment_id = 1;
+  string status = 2;
+}
+
+// Request of `PUT /api/v1/works/{work_id}/discussion/settings`.
+message CommentsSettingsRequest {
+  optional int64 expected_generation = 1;
+  optional bool comments_open = 2;
+}

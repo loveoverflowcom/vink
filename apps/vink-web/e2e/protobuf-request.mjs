@@ -29,6 +29,9 @@ function varint(buffer, cursor) {
 // a nested schema, or a function of the raw value for a oneof arm sharing a JSON name.
 function decode(buffer, schema) {
   const out = {};
+  for (const [name, type] of Object.values(schema)) {
+    if (type === 'bool_default') out[name] = false;
+  }
   const cursor = { at: 0 };
   while (cursor.at < buffer.length) {
     const key = Number(varint(buffer, cursor));
@@ -45,7 +48,7 @@ function decode(buffer, schema) {
     const [name, type] = field;
     if (type === 'string') out[name] = raw.toString('utf8');
     else if (type === 'int') out[name] = Number(BigInt.asIntN(64, raw));
-    else if (type === 'bool') out[name] = raw !== 0n;
+    else if (type === 'bool' || type === 'bool_default') out[name] = raw !== 0n;
     else if (type === 'visibility') out[name] = VISIBILITY[Number(raw)] ?? `unknown:${raw}`;
     else if (typeof type === 'function') out[name] = type(raw);
     else out[name] = decode(raw, type);
@@ -78,6 +81,30 @@ export const SCHEMAS = {
     1: ['expected_version', 'int'], 2: ['title', 'string'],
     3: ['document', { 1: ['format', 'string'], 2: ['source', 'string'] }],
   },
+  // vink.product.discovery.v1.RecordWorkViewRequest (#890)
+  recordWorkView: { 1: ['event_id', 'string'] },
+  // vink.product.discussion.v1.SubmitCommentRequest (#890)
+  submitComment: {
+    1: ['target_id', 'string'], 2: ['body_format', 'string'],
+    3: ['body', 'string'], 4: ['command_key', 'string'],
+  },
+  // vink.product.endorsement.v1.WorkEndorsementRequest (#890)
+  workEndorsement: {
+    1: ['command_key', 'string'], 2: ['expected_order', 'int'],
+    3: ['endorsed', 'bool'], 4: ['revision_id', 'string'],
+  },
+  // vink.product.endorsement.v1.CommentEndorsementRequest (#890)
+  commentEndorsement: {
+    1: ['command_key', 'string'], 2: ['expected_order', 'int'], 3: ['endorsed', 'bool'],
+  },
+  // vink.product.endorsement.v1.EndorsementWrite (#890)
+  endorsementWrite: {
+    1: ['work_id', 'string'], 2: ['revision_id', 'string'], 3: ['comment_id', 'string'],
+    4: ['outcome', 'string'],
+    5: ['endorsement', { 1: ['selected', 'bool_default'], 2: ['version', 'int'], 3: ['order', 'int'] }],
+    6: ['committed', { 1: ['selected', 'bool_default'], 2: ['version', 'int'], 3: ['order', 'int'] }],
+    7: ['summary', { 1: ['status', 'string'], 2: ['count', 'int'] }],
+  },
 };
 
 // The raw body bytes, whichever carrier the request used.
@@ -88,4 +115,14 @@ export function requestBody(request, schema) {
   const raw = bytes(request);
   if (raw === null || raw.length === 0) return isProtobuf(request) ? {} : null;
   return isProtobuf(request) ? decode(raw, schema) : JSON.parse(raw.toString('utf8'));
+}
+
+// Decodes a CDP Fetch.getResponseBody payload according to response Content-Type headers.
+export function responseBody(responseHeaders, body, base64Encoded, schema) {
+  const ct = (responseHeaders ?? [])
+    .find(h => String(h.name ?? '').toLowerCase() === 'content-type')?.value ?? '';
+  const raw = base64Encoded ? Buffer.from(body, 'base64') : Buffer.from(body, 'utf8');
+  return String(ct).toLowerCase().startsWith('application/protobuf')
+    ? decode(raw, schema)
+    : JSON.parse(raw.toString('utf8'));
 }

@@ -18,12 +18,12 @@ pub struct SubmitReport {
     pub command_key: String,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, PartialEq, Eq, Deserialize)]
 pub struct ReportReceipt {
     pub report_id: String,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ReportSummary {
     pub report_id: String,
@@ -38,7 +38,7 @@ pub struct ReportSummary {
     pub created_at: String,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, PartialEq, Eq, Deserialize)]
 pub struct ReportQueue {
     pub items: Vec<ReportSummary>,
     pub next_cursor: Option<String>,
@@ -61,7 +61,7 @@ pub enum Disposition {
     Escalated,
 }
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub struct ResolveReport {
     pub expected_version: i64,
     pub disposition: Disposition,
@@ -69,7 +69,7 @@ pub struct ResolveReport {
     pub related_decision_version: Option<i64>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, PartialEq, Eq, Deserialize)]
 pub struct ReportResolution {
     pub report_id: String,
     pub status: ReportStatus,

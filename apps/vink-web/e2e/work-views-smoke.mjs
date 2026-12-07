@@ -3,6 +3,7 @@
 
 import { fabricate } from './auth-smoke.mjs';
 import { holdAnswer } from './auth-browser-network.mjs';
+import { SCHEMAS, requestBody } from './protobuf-request.mjs';
 import { navigationChecks, observeVisit } from './work-view-navigation.mjs';
 
 const SAMPLE_WORK = '33333333-3333-4333-8333-333333333333';
@@ -40,6 +41,7 @@ export function attachViewLedger(page, origin) {
       const entry = {
         requestId: params.requestId,
         url: params.request.url,
+        request: params.request,
         postData: params.request.postData ?? null,
         status: null,
         extraInfoReceived: false,
@@ -290,7 +292,7 @@ export async function workViewsE2E(_rootPage, { cdp, openPage, args, check }) {
       await ack.finish(true, true);
       await guest.eval("for (const name of ['online','focus']) window.dispatchEvent(new Event(name)); document.dispatchEvent(new Event('visibilitychange'))");
       await waitForCount(() => ledger.rows[1]?.status === 204, 4000, 'retry after lost ACK');
-      const ids = ledger.rows.map(row => JSON.parse(row.postData).event_id);
+      const ids = ledger.rows.map(row => requestBody(row.request, SCHEMAS.recordWorkView).event_id);
       check(ids.length === 2 && ids[0] && ids[0] === ids[1] && (await readViews()).count === startCount + 3,
         'the exact event_id replays a post-commit loss with one durable increment');
 
@@ -319,7 +321,7 @@ export async function workViewsE2E(_rootPage, { cdp, openPage, args, check }) {
         await lost.finish(true, true);
       }
       await sleep(9500);
-      const exhausted = selfLedger.rows.slice(1).map(row => JSON.parse(row.postData).event_id);
+      const exhausted = selfLedger.rows.slice(1).map(row => requestBody(row.request, SCHEMAS.recordWorkView).event_id);
       check(exhausted.length === 4 && new Set(exhausted).size === 1, 'persistent ACK loss stops after four same-ID attempts');
       selfLedger.stop();
       check(guest.errors.length === 0, 'post-commit recovery has no application exception');

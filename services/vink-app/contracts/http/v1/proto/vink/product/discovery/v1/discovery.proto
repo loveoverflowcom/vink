@@ -1,0 +1,80 @@
+syntax = "proto3";
+
+package vink.product.discovery.v1;
+
+import "vink/product/common/v1/common.proto";
+import "vink/product/tags/v1/tags.proto";
+
+// Public discovery, author search, following feed and work-view intake (Epic #884 PR 05).
+
+// Public summary card of one published work.
+message WorkCard {
+  string work_id = 1;
+  string title = 2;
+  optional string excerpt = 3;
+  string author_display_name = 4;
+  vink.product.common.v1.AuthorProjection author = 5;
+  string published_at_rfc3339 = 6;
+  optional string first_published_at_rfc3339 = 7;
+  repeated vink.product.common.v1.PublicTag tags = 8;
+  repeated vink.product.common.v1.PublicTag child_tags = 9;
+}
+
+// Resolution of one requested tag filter slug. `resolution` is `canonical`, `redirect`,
+// `retired` or `not_found`.
+message TagFilter {
+  string requested = 1;
+  string resolution = 2;
+  optional vink.product.tags.v1.Tag tag = 3;
+}
+
+// Normalized filter echo of `GET /api/v1/works`.
+message WorkFilters {
+  optional string q = 1;
+  repeated TagFilter tags = 2;
+}
+
+// Answer of `GET /api/v1/works`.
+message WorkList {
+  repeated WorkCard works = 1;
+  WorkFilters filters = 2;
+  optional string next_cursor = 3;
+}
+
+// Answer of `GET /api/v1/authors`.
+message AuthorPage {
+  repeated vink.product.common.v1.PublicAuthorRef authors = 1;
+  optional string next_cursor = 2;
+}
+
+// `state = "page"` branch of `GET /api/v1/me/following-feed`.
+message FollowingFeedPage {
+  string viewer = 1;
+  bool has_following = 2;
+  repeated WorkCard works = 3;
+  repeated WorkCard retained = 4;
+  optional string next_cursor = 5;
+}
+
+// `state = "checked"` branch of `GET /api/v1/me/following-feed`.
+message FollowingFeedChecked {
+  string viewer = 1;
+  repeated WorkCard retained = 2;
+}
+
+// `state = "restart"` branch of `GET /api/v1/me/following-feed`.
+message FollowingFeedRestart {}
+
+// Answer of `GET /api/v1/me/following-feed` (`state` in JSON).
+message FollowingFeedResponse {
+  oneof state {
+    FollowingFeedPage page = 1;
+    FollowingFeedChecked checked = 2;
+    FollowingFeedRestart restart = 3;
+  }
+}
+
+// Request of `POST /api/v1/works/{work_id}/views`.
+message RecordWorkViewRequest {
+  optional string event_id = 1;
+}

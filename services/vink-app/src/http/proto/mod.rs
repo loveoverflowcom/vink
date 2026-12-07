@@ -65,6 +65,36 @@ pub mod vink {
                 include!("generated/vink.product.collections.v1.rs");
             }
         }
+        pub mod discovery {
+            pub mod v1 {
+                include!("generated/vink.product.discovery.v1.rs");
+            }
+        }
+        pub mod reputation {
+            pub mod v1 {
+                include!("generated/vink.product.reputation.v1.rs");
+            }
+        }
+        pub mod discussion {
+            pub mod v1 {
+                include!("generated/vink.product.discussion.v1.rs");
+            }
+        }
+        pub mod endorsement {
+            pub mod v1 {
+                include!("generated/vink.product.endorsement.v1.rs");
+            }
+        }
+        pub mod moderation {
+            pub mod v1 {
+                include!("generated/vink.product.moderation.v1.rs");
+            }
+        }
+        pub mod reports {
+            pub mod v1 {
+                include!("generated/vink.product.reports.v1.rs");
+            }
+        }
     }
 }
 
@@ -76,16 +106,24 @@ pub mod operations {
 pub use vink::product::auth::v1 as auth_pb;
 pub use vink::product::collections::v1 as collections_pb;
 pub use vink::product::common::v1 as common_pb;
+pub use vink::product::discovery::v1 as discovery_pb;
+pub use vink::product::discussion::v1 as discussion_pb;
+pub use vink::product::endorsement::v1 as endorsement_pb;
 pub use vink::product::follow::v1 as follow_pb;
+pub use vink::product::moderation::v1 as moderation_pb;
 pub use vink::product::notifications::v1 as notifications_pb;
 pub use vink::product::profile::v1 as profile_pb;
 pub use vink::product::publication::v1 as publication_pb;
+pub use vink::product::reports::v1 as reports_pb;
+pub use vink::product::reputation::v1 as reputation_pb;
 pub use vink::product::saved_works::v1 as saved_works_pb;
 pub use vink::product::tags::v1 as tags_pb;
 pub use vink::product::writing::v1 as writing_pb;
 
+mod community;
 mod product;
 mod writing;
+pub(in crate::http) use community::WorkModerationQueue;
 pub use product::AvatarCatalogue;
 pub(crate) use product::rfc3339;
 pub(in crate::http) use writing::OwnAppeals;
@@ -251,6 +289,11 @@ impl From<&ErrorEnvelope> for common_pb::ErrorEnvelope {
                 tags: b.tags.as_ref().map(|tags| common_pb::StoredTags {
                     form: tags.form.clone(),
                     themes: tags.themes.clone(),
+                }),
+                endorsement: b.endorsement.map(|e| common_pb::EndorsementObserved {
+                    selected: e.selected,
+                    version: e.version,
+                    order: e.order,
                 }),
             }),
         }

@@ -10,6 +10,7 @@
 // principal holding a moderator grant, who approves both and then endorses in the browser.
 
 import { holdAnswer } from './auth-browser-network.mjs';
+import { SCHEMAS, requestBody, requestBytes, responseBody } from './protobuf-request.mjs';
 import { layoutDrift, layoutShifts, measureLayout, observeLayoutShifts, readerActionAnchors, traceDiscussionRefresh } from './reader-layout.mjs';
 import { matchesAXButton } from './visual-evidence.mjs';
 
@@ -89,7 +90,7 @@ function writeGate(page, args) {
     },
     async body(params) {
       const { body, base64Encoded } = await page.send('Fetch.getResponseBody', { requestId: params.requestId });
-      return JSON.parse(base64Encoded ? Buffer.from(body, 'base64').toString('utf8') : body);
+      return responseBody(params.responseHeaders, body, base64Encoded, SCHEMAS.endorsementWrite);
     },
     release(params) { return page.send('Fetch.continueRequest', { requestId: params.requestId }); },
     drop(params) { return page.send('Fetch.failRequest', { requestId: params.requestId, errorReason: 'ConnectionClosed' }); },
@@ -287,7 +288,7 @@ export async function endorsementAsReader(page, { args, check, captureMatrix }) 
     await sameTarget('endorse-work', 'pending On');
     const pendingWork = await measureLayout(page, workAnchors);
     await checkControls('pending');
-    const firstBody = JSON.parse(first.request.postData);
+    const firstBody = requestBody(first.request, SCHEMAS.workEndorsement);
     check(first.responseStatusCode === 200 && firstBody.expected_order === 1 && firstBody.endorsed === true && firstBody.revision_id === SAMPLE_REVISION && /^[0-9a-f]{8}-[0-9a-f]{4}-4/.test(firstBody.command_key), 'the command names the shown revision, the shown order and a UUID key');
     await gate.release(first);
     await page.waitFor(`${button('endorse-work')}.dataset.pressed==='true' && ${count('endorse-work')}.startsWith('1')`, 'confirmed selection');
@@ -354,7 +355,7 @@ export async function endorsementAsReader(page, { args, check, captureMatrix }) 
     check(gate.held.length === 2, 'no blind command while uncertain');
     await page.eval(`[...document.querySelectorAll('#work-endorsement button')].find(b => b.textContent==='Kiểm tra lại').click()`);
     const replay = await gate.next(3);
-    check(replay.request.postData === lost.request.postData, 'reconcile resends exactly the same key, order, desired state and revision');
+    check(Buffer.compare(requestBytes(replay.request), requestBytes(lost.request)) === 0, 'reconcile resends exactly the same key, order, desired state and revision');
     const replayed = await gate.body(replay);
     check(replayed.outcome === 'replayed' && replayed.endorsement.selected === false, 'the server answers `replayed` with the current state');
     await gate.release(replay);
@@ -382,7 +383,7 @@ export async function endorsementAsReader(page, { args, check, captureMatrix }) 
     await page.click('#endorse-work');
     const stale = await gate.next(4);
     const pendingStaleWork = await measureLayout(page, workAnchors);
-    check(stale.responseStatusCode === 409 && JSON.parse(stale.request.postData).expected_order === order3 - 2, 'the page sends the order it showed and the server answers 409');
+    check(stale.responseStatusCode === 409 && requestBody(stale.request, SCHEMAS.workEndorsement).expected_order === order3 - 2, 'the page sends the order it showed and the server answers 409');
     await gate.release(stale);
     await page.waitFor(`${button('endorse-work')}.dataset.pressed==='false' && ${note('endorse-work')}.includes('Không thể Thấm') && ${button('endorse-work')}.dataset.state==='enabled'`, 'conflict reconciled to the observed state');
     await sameTarget('endorse-work', 'failed intent with observed Off', false);
@@ -394,7 +395,7 @@ export async function endorsementAsReader(page, { args, check, captureMatrix }) 
     check(gate.held.length === 4, 'the old intent is not resent with the new order');
     await page.click('#endorse-work');
     const fresh = await gate.next(5);
-    check(JSON.parse(fresh.request.postData).expected_order === order3 && fresh.responseStatusCode === 200, 'a new press is a new intent at the observed order');
+    check(requestBody(fresh.request, SCHEMAS.workEndorsement).expected_order === order3 && fresh.responseStatusCode === 200, 'a new press is a new intent at the observed order');
     await gate.release(fresh);
     await page.waitFor(`${button('endorse-work')}.dataset.pressed==='true'`, 'new intent confirmed');
 
@@ -402,7 +403,7 @@ export async function endorsementAsReader(page, { args, check, captureMatrix }) 
     await rememberTarget(`endorse-comment-${reply}`);
     await page.key('Enter');
     const useful = await gate.next(6);
-    check(new URL(useful.request.url).pathname.endsWith(`/discussion/comments/${reply}/endorsement/me`) && JSON.parse(useful.request.postData).endorsed === true, 'Enter on the focused reply action sends its own command');
+    check(new URL(useful.request.url).pathname.endsWith(`/discussion/comments/${reply}/endorsement/me`) && requestBody(useful.request, SCHEMAS.commentEndorsement).endorsed === true, 'Enter on the focused reply action sends its own command');
     check(await page.eval(`${button(`endorse-comment-${reply}`)}.dataset.pressed==='false' && ${exactCount(`endorse-comment-${reply}`, 0)}`), '#226 pending Ưng keeps its own confirmed Off and count 0');
     await sameTarget(`endorse-comment-${reply}`, 'pending Ưng');
     check(await page.eval(`${button(`endorse-comment-${reply}`)}.querySelector('[data-icon]')?.dataset.icon==='heart-outline'`), '#359 pending Ưng keeps the outline heart (no optimistic glyph)');
@@ -414,7 +415,7 @@ export async function endorsementAsReader(page, { args, check, captureMatrix }) 
     check(await page.eval(`${count(`endorse-comment-${root}`)}.startsWith('0') && ${count('endorse-work')}.startsWith('1')`), 'the root and the work keep their own counts (no cascade)');
     await page.key('Space');
     const off = await gate.next(7);
-    check(JSON.parse(off.request.postData).endorsed === false, 'Space toggles the desired state off');
+    check(requestBody(off.request, SCHEMAS.commentEndorsement).endorsed === false, 'Space toggles the desired state off');
     await gate.release(off);
     await page.waitFor(`${button(`endorse-comment-${reply}`)}.dataset.pressed==='false'`, 'reply endorsement removed');
     await sameTarget(`endorse-comment-${reply}`, 'removed Ưng');

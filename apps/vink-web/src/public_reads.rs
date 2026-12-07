@@ -1265,7 +1265,7 @@ mod browser {
             let mut lease = crate::public_persistence::browser::capture().await;
             let started_wall = js_sys::Date::now() as u64;
             let outcome = match &key {
-                PublicKey::Works(_) => crate::api::fetch_public::<WorkList>(&key.path())
+                PublicKey::Works(_) => crate::api::fetch_public_typed::<WorkList>(&key.path())
                     .await
                     .map(Snapshot::Works),
                 PublicKey::Reader(_) => {

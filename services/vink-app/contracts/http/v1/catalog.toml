@@ -1518,7 +1518,12 @@ disposition = "DOCUMENT"
 provider = "vink-app"
 callers = ["vink-web"]
 migration_pr = "PR-05"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/product/discovery/v1/discovery.proto"
+proto_response = "vink.product.discovery.v1.AuthorPage"
+proto_error = "vink.product.common.v1.ErrorEnvelope"
+proto_fixtures = ["authors.search.pb", "error.dependency_unavailable.pb"]
+cacheable = false
 
 [[operation]]
 operation_id = "product.follow.public_followers"
@@ -1704,7 +1709,12 @@ disposition = "DOCUMENT"
 provider = "vink-app"
 callers = ["vink-web"]
 migration_pr = "PR-05"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/product/discovery/v1/discovery.proto"
+proto_response = "vink.product.discovery.v1.FollowingFeedResponse"
+proto_error = "vink.product.common.v1.ErrorEnvelope"
+proto_fixtures = ["following-feed.page.pb", "following-feed.checked.pb", "following-feed.restart.pb", "error.unauthenticated.pb"]
+cacheable = false
 
 [[operation]]
 operation_id = "product.saved_works.list"
@@ -2152,7 +2162,12 @@ disposition = "DOCUMENT"
 provider = "vink-app"
 callers = ["vink-web"]
 migration_pr = "PR-05"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/product/reputation/v1/reputation.proto"
+proto_response = "vink.product.reputation.v1.CurrentScore"
+proto_error = "vink.product.reputation.v1.Withheld"
+proto_fixtures = ["reputation-score.pb", "reputation.withheld.disabled.pb", "reputation.withheld.not_found.pb"]
+cacheable = false
 
 [[operation]]
 operation_id = "product.reputation.board_page"
@@ -2168,7 +2183,12 @@ disposition = "DOCUMENT"
 provider = "vink-app"
 callers = ["vink-web"]
 migration_pr = "PR-05"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/product/reputation/v1/reputation.proto"
+proto_response = "vink.product.reputation.v1.BoardPage"
+proto_error = "vink.product.reputation.v1.Withheld"
+proto_fixtures = ["reputation-rating.pb", "reputation-growth.pb", "reputation.withheld.disabled.pb", "reputation.withheld.stale_cursor.pb"]
+cacheable = false
 
 [[operation]]
 operation_id = "product.health.live"
@@ -2443,7 +2463,12 @@ disposition = "EXTEND"
 provider = "vink-app"
 callers = ["vink-web"]
 migration_pr = "PR-05"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/product/discussion/v1/discussion.proto"
+proto_response = "vink.product.discussion.v1.DiscussionPage"
+proto_error = "vink.product.common.v1.ErrorEnvelope"
+proto_fixtures = ["discussion.get.pb", "error.not_found.pb"]
+cacheable = false
 
 [[operation]]
 operation_id = "product.discussion.get_public_discussion"
@@ -2459,7 +2484,12 @@ disposition = "EXTEND"
 provider = "vink-app"
 callers = ["vink-web"]
 migration_pr = "PR-05"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/product/discussion/v1/discussion.proto"
+proto_response = "vink.product.discussion.v1.PublicDiscussionPage"
+proto_error = "vink.product.common.v1.ErrorEnvelope"
+proto_fixtures = ["discussion.public.get.pb", "error.not_found.pb", "error.dependency_unavailable.pb"]
+cacheable = false
 
 [[operation]]
 operation_id = "product.discussion.get_linked_public_comment"
@@ -2475,7 +2505,12 @@ disposition = "EXTEND"
 provider = "vink-app"
 callers = ["vink-web"]
 migration_pr = "PR-05"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/product/discussion/v1/discussion.proto"
+proto_response = "vink.product.discussion.v1.PublicRootThread"
+proto_error = "vink.product.common.v1.ErrorEnvelope"
+proto_fixtures = ["discussion.public.linked.pb", "error.not_found.pb"]
+cacheable = false
 
 [[operation]]
 operation_id = "product.discussion.get_public_replies"
@@ -2491,7 +2526,12 @@ disposition = "EXTEND"
 provider = "vink-app"
 callers = ["vink-web"]
 migration_pr = "PR-05"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/product/discussion/v1/discussion.proto"
+proto_response = "vink.product.discussion.v1.PublicReplyList"
+proto_error = "vink.product.common.v1.ErrorEnvelope"
+proto_fixtures = ["discussion.public.replies.pb", "error.not_found.pb"]
+cacheable = false
 
 [[operation]]
 operation_id = "product.discussion.get_own_comments"
@@ -2507,7 +2547,12 @@ disposition = "DOCUMENT"
 provider = "vink-app"
 callers = ["vink-web"]
 migration_pr = "PR-05"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/product/discussion/v1/discussion.proto"
+proto_response = "vink.product.discussion.v1.OwnCommentList"
+proto_error = "vink.product.common.v1.ErrorEnvelope"
+proto_fixtures = ["discussion.me.get.pb", "discussion.me.ids.pb", "error.unauthenticated.pb"]
+cacheable = false
 
 [[operation]]
 operation_id = "product.discussion.get_replies"
@@ -2523,7 +2568,12 @@ disposition = "EXTEND"
 provider = "vink-app"
 callers = ["vink-web"]
 migration_pr = "PR-05"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/product/discussion/v1/discussion.proto"
+proto_response = "vink.product.discussion.v1.ReplyList"
+proto_error = "vink.product.common.v1.ErrorEnvelope"
+proto_fixtures = ["discussion.replies.pb", "error.not_found.pb"]
+cacheable = false
 
 [[operation]]
 operation_id = "product.discussion.submit_comment"
@@ -2539,7 +2589,14 @@ disposition = "DOCUMENT"
 provider = "vink-app"
 callers = ["vink-web"]
 migration_pr = "PR-05"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/product/discussion/v1/discussion.proto"
+proto_request = "vink.product.discussion.v1.SubmitCommentRequest"
+proto_response = "vink.product.discussion.v1.SubmittedComment"
+proto_error = "vink.product.common.v1.ErrorEnvelope"
+proto_fixtures = ["discussion.comment.submit.request.pb", "discussion.comment.submit.response.pb", "error.comments_closed.pb", "error.target_unavailable.pb", "error.idempotency_key_reused.pb"]
+max_request_bytes = 65536
+cacheable = false
 
 [[operation]]
 operation_id = "product.discussion.remove_comment"
@@ -2555,7 +2612,12 @@ disposition = "DOCUMENT"
 provider = "vink-app"
 callers = ["vink-web"]
 migration_pr = "PR-05"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/product/discussion/v1/discussion.proto"
+proto_response = "vink.product.discussion.v1.RemovedComment"
+proto_error = "vink.product.common.v1.ErrorEnvelope"
+proto_fixtures = ["discussion.comment.remove.response.pb", "error.not_comment_writer.pb", "error.unauthenticated.pb"]
+cacheable = false
 
 [[operation]]
 operation_id = "product.discussion.set_settings"
@@ -2571,7 +2633,14 @@ disposition = "DOCUMENT"
 provider = "vink-app"
 callers = ["vink-web"]
 migration_pr = "PR-05"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/product/discussion/v1/discussion.proto"
+proto_request = "vink.product.discussion.v1.CommentsSettingsRequest"
+proto_response = "vink.product.discussion.v1.CommentsSettings"
+proto_error = "vink.product.common.v1.ErrorEnvelope"
+proto_fixtures = ["discussion.settings.request.pb", "discussion.settings.response.pb", "error.discussion_conflict.pb", "error.forbidden.pb"]
+max_request_bytes = 4096
+cacheable = false
 
 [[operation]]
 operation_id = "product.endorsement.get_endorsement_summaries"
@@ -2587,7 +2656,12 @@ disposition = "DOCUMENT"
 provider = "vink-app"
 callers = ["vink-web"]
 migration_pr = "PR-05"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/product/endorsement/v1/endorsement.proto"
+proto_response = "vink.product.endorsement.v1.EndorsementSummaryList"
+proto_error = "vink.product.common.v1.ErrorEnvelope"
+proto_fixtures = ["endorsements.get.pb", "error.not_found.pb", "error.dependency_unavailable.pb"]
+cacheable = false
 
 [[operation]]
 operation_id = "product.endorsement.get_own_endorsements"
@@ -2603,7 +2677,12 @@ disposition = "DOCUMENT"
 provider = "vink-app"
 callers = ["vink-web"]
 migration_pr = "PR-05"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/product/endorsement/v1/endorsement.proto"
+proto_response = "vink.product.endorsement.v1.OwnEndorsementList"
+proto_error = "vink.product.common.v1.ErrorEnvelope"
+proto_fixtures = ["endorsements.me.get.pb", "error.unauthenticated.pb"]
+cacheable = false
 
 [[operation]]
 operation_id = "product.endorsement.set_work_endorsement"
@@ -2619,7 +2698,14 @@ disposition = "DOCUMENT"
 provider = "vink-app"
 callers = ["vink-web"]
 migration_pr = "PR-05"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/product/endorsement/v1/endorsement.proto"
+proto_request = "vink.product.endorsement.v1.WorkEndorsementRequest"
+proto_response = "vink.product.endorsement.v1.EndorsementWrite"
+proto_error = "vink.product.common.v1.ErrorEnvelope"
+proto_fixtures = ["endorsement.work.put.request.pb", "endorsement.work.put.response.pb", "error.endorsement_conflict.pb", "error.revision_changed.pb", "error.self_endorsement.pb", "error.endorsement_not_permitted.pb", "error.endorsement_key_reused.pb"]
+max_request_bytes = 4096
+cacheable = false
 
 [[operation]]
 operation_id = "product.endorsement.set_comment_endorsement"
@@ -2635,7 +2721,14 @@ disposition = "DOCUMENT"
 provider = "vink-app"
 callers = ["vink-web"]
 migration_pr = "PR-05"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/product/endorsement/v1/endorsement.proto"
+proto_request = "vink.product.endorsement.v1.CommentEndorsementRequest"
+proto_response = "vink.product.endorsement.v1.EndorsementWrite"
+proto_error = "vink.product.common.v1.ErrorEnvelope"
+proto_fixtures = ["endorsement.comment.put.request.pb", "endorsement.comment.put.response.pb", "error.endorsement_conflict.pb", "error.self_endorsement.pb", "error.endorsement_key_reused.pb"]
+max_request_bytes = 4096
+cacheable = false
 
 [[operation]]
 operation_id = "product.tags.list_tags"
@@ -2714,7 +2807,12 @@ disposition = "DOCUMENT"
 provider = "vink-app"
 callers = ["vink-web"]
 migration_pr = "PR-05"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/product/discovery/v1/discovery.proto"
+proto_response = "vink.product.discovery.v1.WorkList"
+proto_error = "vink.product.common.v1.ErrorEnvelope"
+proto_fixtures = ["works.list.pb", "works.search.pb", "works.search.children.pb", "works.search.unmatched.pb", "error.validation_failed.pb", "error.dependency_unavailable.pb"]
+cacheable = true
 
 [[operation]]
 operation_id = "product.work_views.record_work_view"
@@ -2730,7 +2828,14 @@ disposition = "DOCUMENT"
 provider = "vink-app"
 callers = ["vink-web"]
 migration_pr = "PR-05"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/product/discovery/v1/discovery.proto"
+proto_request = "vink.product.discovery.v1.RecordWorkViewRequest"
+proto_response = "vink.product.common.v1.Empty"
+proto_error = "vink.product.common.v1.ErrorEnvelope"
+proto_fixtures = ["work_views.record.request.pb", "error.validation_failed.pb", "error.not_found.pb", "error.dependency_unavailable.pb"]
+max_request_bytes = 1024
+cacheable = false
 
 [[operation]]
 operation_id = "product.moderation.work_post_review"
@@ -2746,7 +2851,12 @@ disposition = "NEW"
 provider = "vink-app"
 callers = ["vink-web"]
 migration_pr = "PR-05"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/product/moderation/v1/moderation.proto"
+proto_response = "vink.product.moderation.v1.WorkPostReview"
+proto_error = "vink.product.common.v1.ErrorEnvelope"
+proto_fixtures = ["moderation.work.post_review.pb", "error.not_moderator.pb", "error.moderator_recused.pb"]
+cacheable = false
 
 [[operation]]
 operation_id = "product.moderation.unpublish"
@@ -2762,7 +2872,14 @@ disposition = "NEW"
 provider = "vink-app"
 callers = ["vink-web"]
 migration_pr = "PR-05"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/product/moderation/v1/moderation.proto"
+proto_request = "vink.product.moderation.v1.UnpublishWorkRequest"
+proto_response = "vink.product.moderation.v1.UnpublishedWork"
+proto_error = "vink.product.common.v1.ErrorEnvelope"
+proto_fixtures = ["moderation.unpublish.request.pb", "moderation.unpublish.response.pb", "error.moderation_conflict.pb", "error.moderator_recused.pb"]
+max_request_bytes = 16384
+cacheable = false
 
 [[operation]]
 operation_id = "product.moderation.comment_post_review"
@@ -2778,7 +2895,12 @@ disposition = "NEW"
 provider = "vink-app"
 callers = ["vink-web"]
 migration_pr = "PR-05"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/product/moderation/v1/moderation.proto"
+proto_response = "vink.product.moderation.v1.CommentPostReview"
+proto_error = "vink.product.common.v1.ErrorEnvelope"
+proto_fixtures = ["moderation.comment.post_review.pb", "error.not_moderator.pb"]
+cacheable = false
 
 [[operation]]
 operation_id = "product.moderation.hide"
@@ -2794,7 +2916,14 @@ disposition = "NEW"
 provider = "vink-app"
 callers = ["vink-web"]
 migration_pr = "PR-05"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/product/moderation/v1/moderation.proto"
+proto_request = "vink.product.moderation.v1.PostCommentReviewRequest"
+proto_response = "vink.product.moderation.v1.ModerationDecision"
+proto_error = "vink.product.common.v1.ErrorEnvelope"
+proto_fixtures = ["moderation.hide.request.pb", "moderation.hide.response.pb", "error.moderation_conflict.pb", "error.comment_removed.pb"]
+max_request_bytes = 16384
+cacheable = false
 
 [[operation]]
 operation_id = "product.moderation.restore"
@@ -2810,7 +2939,14 @@ disposition = "NEW"
 provider = "vink-app"
 callers = ["vink-web"]
 migration_pr = "PR-05"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/product/moderation/v1/moderation.proto"
+proto_request = "vink.product.moderation.v1.PostCommentReviewRequest"
+proto_response = "vink.product.moderation.v1.ModerationDecision"
+proto_error = "vink.product.common.v1.ErrorEnvelope"
+proto_fixtures = ["moderation.restore.request.pb", "moderation.restore.response.pb", "error.moderation_conflict.pb", "error.not_moderator.pb"]
+max_request_bytes = 16384
+cacheable = false
 
 [[operation]]
 operation_id = "product.moderation.list_work_moderation_queue"
@@ -2826,7 +2962,12 @@ disposition = "DOCUMENT"
 provider = "vink-app"
 callers = ["vink-web"]
 migration_pr = "PR-05"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/product/moderation/v1/moderation.proto"
+proto_response = "vink.product.moderation.v1.WorkModerationQueue"
+proto_error = "vink.product.common.v1.ErrorEnvelope"
+proto_fixtures = ["moderation.works.queue.pb", "error.not_moderator.pb"]
+cacheable = false
 
 [[operation]]
 operation_id = "product.moderation.list_work_moderation_page"
@@ -2842,7 +2983,12 @@ disposition = "DOCUMENT"
 provider = "vink-app"
 callers = ["vink-web"]
 migration_pr = "PR-05"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/product/moderation/v1/moderation.proto"
+proto_response = "vink.product.moderation.v1.WorkModerationPage"
+proto_error = "vink.product.common.v1.ErrorEnvelope"
+proto_fixtures = ["moderation.works.page.pb", "moderation.works.end.pb", "moderation.queue.empty.pb", "error.not_moderator.pb"]
+cacheable = false
 
 [[operation]]
 operation_id = "product.moderation.open_work_moderation_case"
@@ -2858,7 +3004,14 @@ disposition = "DOCUMENT"
 provider = "vink-app"
 callers = ["vink-web"]
 migration_pr = "PR-05"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/product/moderation/v1/moderation.proto"
+proto_request = "vink.product.common.v1.Empty"
+proto_response = "vink.product.moderation.v1.CaseOpened"
+proto_error = "vink.product.common.v1.ErrorEnvelope"
+proto_fixtures = ["moderation.work_case.opened.pb", "error.not_moderator.pb", "error.moderator_recused.pb"]
+max_request_bytes = 1024
+cacheable = false
 
 [[operation]]
 operation_id = "product.moderation.get_work_moderation_case"
@@ -2874,7 +3027,12 @@ disposition = "DOCUMENT"
 provider = "vink-app"
 callers = ["vink-web"]
 migration_pr = "PR-05"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/product/moderation/v1/moderation.proto"
+proto_response = "vink.product.moderation.v1.CaseDetail"
+proto_error = "vink.product.common.v1.ErrorEnvelope"
+proto_fixtures = ["moderation.work_case.detail.pb", "error.not_found.pb", "error.moderator_recused.pb"]
+cacheable = false
 
 [[operation]]
 operation_id = "product.moderation.claim_work_moderation_case"
@@ -2890,7 +3048,14 @@ disposition = "DOCUMENT"
 provider = "vink-app"
 callers = ["vink-web"]
 migration_pr = "PR-05"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/product/moderation/v1/moderation.proto"
+proto_request = "vink.product.moderation.v1.CaseExpectedVersionRequest"
+proto_response = "vink.product.moderation.v1.CaseStatus"
+proto_error = "vink.product.common.v1.ErrorEnvelope"
+proto_fixtures = ["moderation.work_case.expected_version.request.pb", "moderation.work_case.status.pb", "error.moderation_conflict.pb"]
+max_request_bytes = 4096
+cacheable = false
 
 [[operation]]
 operation_id = "product.moderation.release_work_moderation_case"
@@ -2906,7 +3071,14 @@ disposition = "DOCUMENT"
 provider = "vink-app"
 callers = ["vink-web"]
 migration_pr = "PR-05"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/product/moderation/v1/moderation.proto"
+proto_request = "vink.product.moderation.v1.CaseExpectedVersionRequest"
+proto_response = "vink.product.moderation.v1.CaseStatus"
+proto_error = "vink.product.common.v1.ErrorEnvelope"
+proto_fixtures = ["moderation.work_case.expected_version.request.pb", "moderation.work_case.status.pb", "error.moderation_conflict.pb"]
+max_request_bytes = 4096
+cacheable = false
 
 [[operation]]
 operation_id = "product.moderation.add_work_moderation_case_note"
@@ -2922,7 +3094,14 @@ disposition = "DOCUMENT"
 provider = "vink-app"
 callers = ["vink-web"]
 migration_pr = "PR-05"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/product/moderation/v1/moderation.proto"
+proto_request = "vink.product.moderation.v1.AddCaseNoteRequest"
+proto_response = "vink.product.moderation.v1.CaseStatus"
+proto_error = "vink.product.common.v1.ErrorEnvelope"
+proto_fixtures = ["moderation.work_case.note.request.pb", "moderation.work_case.status.pb", "error.moderation_conflict.pb"]
+max_request_bytes = 16384
+cacheable = false
 
 [[operation]]
 operation_id = "product.moderation.escalate_work_moderation_case"
@@ -2938,7 +3117,14 @@ disposition = "DOCUMENT"
 provider = "vink-app"
 callers = ["vink-web"]
 migration_pr = "PR-05"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/product/moderation/v1/moderation.proto"
+proto_request = "vink.product.moderation.v1.CaseExpectedVersionRequest"
+proto_response = "vink.product.moderation.v1.CaseStatus"
+proto_error = "vink.product.common.v1.ErrorEnvelope"
+proto_fixtures = ["moderation.work_case.expected_version.request.pb", "moderation.work_case.status.pb", "error.moderation_conflict.pb"]
+max_request_bytes = 4096
+cacheable = false
 
 [[operation]]
 operation_id = "product.moderation.conclude_work_moderation_case"
@@ -2954,7 +3140,14 @@ disposition = "DOCUMENT"
 provider = "vink-app"
 callers = ["vink-web"]
 migration_pr = "PR-05"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/product/moderation/v1/moderation.proto"
+proto_request = "vink.product.moderation.v1.ConcludeCaseRequest"
+proto_response = "vink.product.moderation.v1.ConcludeCaseOutcome"
+proto_error = "vink.product.common.v1.ErrorEnvelope"
+proto_fixtures = ["moderation.work_case.conclude.request.pb", "moderation.work_case.conclude.response.pb", "error.moderation_conflict.pb", "error.moderator_recused.pb"]
+max_request_bytes = 16384
+cacheable = false
 
 [[operation]]
 operation_id = "product.moderation.get_moderation_queue"
@@ -2970,7 +3163,12 @@ disposition = "DOCUMENT"
 provider = "vink-app"
 callers = ["vink-web"]
 migration_pr = "PR-05"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/product/moderation/v1/moderation.proto"
+proto_response = "vink.product.moderation.v1.CommentModerationQueue"
+proto_error = "vink.product.common.v1.ErrorEnvelope"
+proto_fixtures = ["moderation.queue.pb", "error.not_moderator.pb"]
+cacheable = false
 
 [[operation]]
 operation_id = "product.moderation.decide_comment"
@@ -2986,7 +3184,14 @@ disposition = "DOCUMENT"
 provider = "vink-app"
 callers = ["vink-web"]
 migration_pr = "PR-05"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/product/moderation/v1/moderation.proto"
+proto_request = "vink.product.moderation.v1.ModerationDecisionRequest"
+proto_response = "vink.product.moderation.v1.ModerationDecision"
+proto_error = "vink.product.common.v1.ErrorEnvelope"
+proto_fixtures = ["moderation.decision.request.pb", "moderation.decision.response.pb", "error.moderation_conflict.pb", "error.moderator_recused.pb", "error.comment_removed.pb"]
+max_request_bytes = 16384
+cacheable = false
 
 [[operation]]
 operation_id = "identity-rpc.identity.capabilities"
@@ -3838,7 +4043,14 @@ disposition = "NEW"
 provider = "vink-app"
 callers = ["vink-web"]
 migration_pr = "PR-05"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/product/reports/v1/reports.proto"
+proto_request = "vink.product.reports.v1.SubmitReportRequest"
+proto_response = "vink.product.reports.v1.ReportReceipt"
+proto_error = "vink.product.common.v1.ErrorEnvelope"
+proto_fixtures = ["reports.submit.work.pb", "reports.submit.comment.pb", "reports.submit.feedback.pb", "reports.receipt.pb", "error.unauthenticated.pb", "error.not_found.pb", "error.reports_rate_limited.pb", "error.report_key_reused.pb"]
+max_request_bytes = 32768
+cacheable = false
 
 [[operation]]
 operation_id = "product.reports.queue"
@@ -3854,7 +4066,12 @@ disposition = "NEW"
 provider = "vink-app"
 callers = ["vink-web"]
 migration_pr = "PR-05"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/product/reports/v1/reports.proto"
+proto_response = "vink.product.reports.v1.ReportQueue"
+proto_error = "vink.product.common.v1.ErrorEnvelope"
+proto_fixtures = ["reports.product.page.pb", "error.unauthenticated.pb"]
+cacheable = false
 
 [[operation]]
 operation_id = "product.reports.detail"
@@ -3870,7 +4087,12 @@ disposition = "NEW"
 provider = "vink-app"
 callers = ["vink-web"]
 migration_pr = "PR-05"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/product/reports/v1/reports.proto"
+proto_response = "vink.product.reports.v1.ReportSummary"
+proto_error = "vink.product.common.v1.ErrorEnvelope"
+proto_fixtures = ["reports.product.detail.pb", "error.not_found.pb"]
+cacheable = false
 
 [[operation]]
 operation_id = "product.reports.resolve"
@@ -3886,7 +4108,14 @@ disposition = "NEW"
 provider = "vink-app"
 callers = ["vink-web"]
 migration_pr = "PR-05"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/product/reports/v1/reports.proto"
+proto_request = "vink.product.reports.v1.ResolveReportRequest"
+proto_response = "vink.product.reports.v1.ReportResolution"
+proto_error = "vink.product.common.v1.ErrorEnvelope"
+proto_fixtures = ["reports.resolve.request.pb", "reports.resolve.response.pb", "error.report_version_stale.pb", "error.report_decision_mismatch.pb", "error.not_found.pb"]
+max_request_bytes = 32768
+cacheable = false
 
 [[operation]]
 operation_id = "staff.reports.feedback.queue"

@@ -23,8 +23,8 @@ Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef
 | Trạng thái `compat_alias_pending_retire` | 3 |
 | Trạng thái `non_business_probe` | 6 |
 | Trạng thái `non_business_scratch` | 4 |
-| Trạng thái `pending_migration` | 95 |
-| Trạng thái `protobuf_dual` | 99 |
+| Trạng thái `pending_migration` | 56 |
+| Trạng thái `protobuf_dual` | 138 |
 
 ## Ngoại biên ngoài phạm vi API nghiệp vụ
 
@@ -142,51 +142,51 @@ Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef
 | `product.tags.resolve_tag` | `product` | `vink-app` | `vink-web` | `PR-04` | `protobuf_dual` | vink/product/tags/v1/tags.proto |
 | `product.tags.save_draft_tags` | `product` | `vink-app` | `vink-web` | `PR-04` | `protobuf_dual` | vink/product/tags/v1/tags.proto |
 | `product.tags.suggest_tags` | `product` | `vink-app` | `vink-web` | `PR-04` | `protobuf_dual` | vink/product/tags/v1/tags.proto |
-| `product.author_discovery.search` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
-| `product.discovery.list_works` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
-| `product.discussion.get_discussion` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
-| `product.discussion.get_linked_public_comment` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
-| `product.discussion.get_own_comments` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
-| `product.discussion.get_public_discussion` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
-| `product.discussion.get_public_replies` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
-| `product.discussion.get_replies` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
-| `product.discussion.remove_comment` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
-| `product.discussion.set_settings` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
-| `product.discussion.submit_comment` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
-| `product.endorsement.get_endorsement_summaries` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
-| `product.endorsement.get_own_endorsements` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
-| `product.endorsement.set_comment_endorsement` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
-| `product.endorsement.set_work_endorsement` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
-| `product.feed.following_feed` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
+| `product.author_discovery.search` | `product` | `vink-app` | `vink-web` | `PR-05` | `protobuf_dual` | vink/product/discovery/v1/discovery.proto |
+| `product.discovery.list_works` | `product` | `vink-app` | `vink-web` | `PR-05` | `protobuf_dual` | vink/product/discovery/v1/discovery.proto |
+| `product.discussion.get_discussion` | `product` | `vink-app` | `vink-web` | `PR-05` | `protobuf_dual` | vink/product/discussion/v1/discussion.proto |
+| `product.discussion.get_linked_public_comment` | `product` | `vink-app` | `vink-web` | `PR-05` | `protobuf_dual` | vink/product/discussion/v1/discussion.proto |
+| `product.discussion.get_own_comments` | `product` | `vink-app` | `vink-web` | `PR-05` | `protobuf_dual` | vink/product/discussion/v1/discussion.proto |
+| `product.discussion.get_public_discussion` | `product` | `vink-app` | `vink-web` | `PR-05` | `protobuf_dual` | vink/product/discussion/v1/discussion.proto |
+| `product.discussion.get_public_replies` | `product` | `vink-app` | `vink-web` | `PR-05` | `protobuf_dual` | vink/product/discussion/v1/discussion.proto |
+| `product.discussion.get_replies` | `product` | `vink-app` | `vink-web` | `PR-05` | `protobuf_dual` | vink/product/discussion/v1/discussion.proto |
+| `product.discussion.remove_comment` | `product` | `vink-app` | `vink-web` | `PR-05` | `protobuf_dual` | vink/product/discussion/v1/discussion.proto |
+| `product.discussion.set_settings` | `product` | `vink-app` | `vink-web` | `PR-05` | `protobuf_dual` | vink/product/discussion/v1/discussion.proto |
+| `product.discussion.submit_comment` | `product` | `vink-app` | `vink-web` | `PR-05` | `protobuf_dual` | vink/product/discussion/v1/discussion.proto |
+| `product.endorsement.get_endorsement_summaries` | `product` | `vink-app` | `vink-web` | `PR-05` | `protobuf_dual` | vink/product/endorsement/v1/endorsement.proto |
+| `product.endorsement.get_own_endorsements` | `product` | `vink-app` | `vink-web` | `PR-05` | `protobuf_dual` | vink/product/endorsement/v1/endorsement.proto |
+| `product.endorsement.set_comment_endorsement` | `product` | `vink-app` | `vink-web` | `PR-05` | `protobuf_dual` | vink/product/endorsement/v1/endorsement.proto |
+| `product.endorsement.set_work_endorsement` | `product` | `vink-app` | `vink-web` | `PR-05` | `protobuf_dual` | vink/product/endorsement/v1/endorsement.proto |
+| `product.feed.following_feed` | `product` | `vink-app` | `vink-web` | `PR-05` | `protobuf_dual` | vink/product/discovery/v1/discovery.proto |
 | `product.health.live` | `product` | `vink-app` | `ops-probe` | `PR-05` | `non_business_probe` | Probe sức khỏe/sẵn sàng phi nghiệp vụ cho ingress và supervisor; giữ HTTP text/JSON tối giản (kiểm: `http::catalog_tests::`) |
 | `product.health.ready` | `product` | `vink-app` | `ops-probe` | `PR-05` | `non_business_probe` | Probe sức khỏe/sẵn sàng phi nghiệp vụ cho ingress và supervisor; giữ HTTP text/JSON tối giản (kiểm: `http::catalog_tests::`) |
-| `product.moderation.add_work_moderation_case_note` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
-| `product.moderation.claim_work_moderation_case` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
-| `product.moderation.comment_post_review` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
-| `product.moderation.conclude_work_moderation_case` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
-| `product.moderation.decide_comment` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
-| `product.moderation.escalate_work_moderation_case` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
-| `product.moderation.get_moderation_queue` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
-| `product.moderation.get_work_moderation_case` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
-| `product.moderation.hide` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
-| `product.moderation.list_work_moderation_page` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
-| `product.moderation.list_work_moderation_queue` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
-| `product.moderation.open_work_moderation_case` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
-| `product.moderation.release_work_moderation_case` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
-| `product.moderation.restore` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
-| `product.moderation.unpublish` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
-| `product.moderation.work_post_review` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
-| `product.reports.detail` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
-| `product.reports.queue` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
-| `product.reports.resolve` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
-| `product.reports.submit` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
-| `product.reputation.board_page` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
-| `product.reputation.score` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
+| `product.moderation.add_work_moderation_case_note` | `product` | `vink-app` | `vink-web` | `PR-05` | `protobuf_dual` | vink/product/moderation/v1/moderation.proto |
+| `product.moderation.claim_work_moderation_case` | `product` | `vink-app` | `vink-web` | `PR-05` | `protobuf_dual` | vink/product/moderation/v1/moderation.proto |
+| `product.moderation.comment_post_review` | `product` | `vink-app` | `vink-web` | `PR-05` | `protobuf_dual` | vink/product/moderation/v1/moderation.proto |
+| `product.moderation.conclude_work_moderation_case` | `product` | `vink-app` | `vink-web` | `PR-05` | `protobuf_dual` | vink/product/moderation/v1/moderation.proto |
+| `product.moderation.decide_comment` | `product` | `vink-app` | `vink-web` | `PR-05` | `protobuf_dual` | vink/product/moderation/v1/moderation.proto |
+| `product.moderation.escalate_work_moderation_case` | `product` | `vink-app` | `vink-web` | `PR-05` | `protobuf_dual` | vink/product/moderation/v1/moderation.proto |
+| `product.moderation.get_moderation_queue` | `product` | `vink-app` | `vink-web` | `PR-05` | `protobuf_dual` | vink/product/moderation/v1/moderation.proto |
+| `product.moderation.get_work_moderation_case` | `product` | `vink-app` | `vink-web` | `PR-05` | `protobuf_dual` | vink/product/moderation/v1/moderation.proto |
+| `product.moderation.hide` | `product` | `vink-app` | `vink-web` | `PR-05` | `protobuf_dual` | vink/product/moderation/v1/moderation.proto |
+| `product.moderation.list_work_moderation_page` | `product` | `vink-app` | `vink-web` | `PR-05` | `protobuf_dual` | vink/product/moderation/v1/moderation.proto |
+| `product.moderation.list_work_moderation_queue` | `product` | `vink-app` | `vink-web` | `PR-05` | `protobuf_dual` | vink/product/moderation/v1/moderation.proto |
+| `product.moderation.open_work_moderation_case` | `product` | `vink-app` | `vink-web` | `PR-05` | `protobuf_dual` | vink/product/moderation/v1/moderation.proto |
+| `product.moderation.release_work_moderation_case` | `product` | `vink-app` | `vink-web` | `PR-05` | `protobuf_dual` | vink/product/moderation/v1/moderation.proto |
+| `product.moderation.restore` | `product` | `vink-app` | `vink-web` | `PR-05` | `protobuf_dual` | vink/product/moderation/v1/moderation.proto |
+| `product.moderation.unpublish` | `product` | `vink-app` | `vink-web` | `PR-05` | `protobuf_dual` | vink/product/moderation/v1/moderation.proto |
+| `product.moderation.work_post_review` | `product` | `vink-app` | `vink-web` | `PR-05` | `protobuf_dual` | vink/product/moderation/v1/moderation.proto |
+| `product.reports.detail` | `product` | `vink-app` | `vink-web` | `PR-05` | `protobuf_dual` | vink/product/reports/v1/reports.proto |
+| `product.reports.queue` | `product` | `vink-app` | `vink-web` | `PR-05` | `protobuf_dual` | vink/product/reports/v1/reports.proto |
+| `product.reports.resolve` | `product` | `vink-app` | `vink-web` | `PR-05` | `protobuf_dual` | vink/product/reports/v1/reports.proto |
+| `product.reports.submit` | `product` | `vink-app` | `vink-web` | `PR-05` | `protobuf_dual` | vink/product/reports/v1/reports.proto |
+| `product.reputation.board_page` | `product` | `vink-app` | `vink-web` | `PR-05` | `protobuf_dual` | vink/product/reputation/v1/reputation.proto |
+| `product.reputation.score` | `product` | `vink-app` | `vink-web` | `PR-05` | `protobuf_dual` | vink/product/reputation/v1/reputation.proto |
 | `product.taxonomy_playground.change` | `product` | `vink-app` | `dev-scratch` | `PR-05` | `non_business_scratch` | Route thử nghiệm taxonomy chỉ mount ở cấu hình scratch (taxonomy_playground); không phát hành production |
 | `product.taxonomy_playground.fixtures` | `product` | `vink-app` | `dev-scratch` | `PR-05` | `non_business_scratch` | Route thử nghiệm taxonomy chỉ mount ở cấu hình scratch (taxonomy_playground); không phát hành production |
 | `product.taxonomy_playground.run` | `product` | `vink-app` | `dev-scratch` | `PR-05` | `non_business_scratch` | Route thử nghiệm taxonomy chỉ mount ở cấu hình scratch (taxonomy_playground); không phát hành production |
 | `product.taxonomy_playground.snapshot` | `product` | `vink-app` | `dev-scratch` | `PR-05` | `non_business_scratch` | Route thử nghiệm taxonomy chỉ mount ở cấu hình scratch (taxonomy_playground); không phát hành production |
-| `product.work_views.record_work_view` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
+| `product.work_views.record_work_view` | `product` | `vink-app` | `vink-web` | `PR-05` | `protobuf_dual` | vink/product/discovery/v1/discovery.proto |
 | `staff.auth.complete` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
 | `staff.auth.login` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
 | `staff.auth.logout` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |

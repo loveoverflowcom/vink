@@ -11,6 +11,7 @@ import { enter, enterAdmin, newDraft, pickFormTag } from './publication-author-s
 import { captureRequest, holdAnswer } from './auth-browser-network.mjs';
 import { fill, openAccount, signIn, signOut, STANDING } from './auth-smoke.mjs';
 import { attachViewLedger } from './work-views-smoke.mjs';
+import { SCHEMAS, requestBody } from './protobuf-request.mjs';
 
 async function get(page, path) {
   if (page.fetch) {
@@ -596,7 +597,7 @@ async function retireAndCheckMetrics(page, reader, base, db, people, work, {kind
       new URL(row.url).pathname === viewPath && row.status === 204 && row.extraInfoReceived),
     'real Reader reaches the five-second view threshold and App acknowledges it');
     assert.equal(counted.cacheControl, 'no-store');
-    event = uuid(JSON.parse(counted.postData).event_id);
+    event = uuid(requestBody(counted.request, SCHEMAS.recordWorkView).event_id);
     assert.equal(sql(db, `SELECT views FROM work_view_totals WHERE work_id='${work}'`), '1');
   } finally {
     ledger.stop();

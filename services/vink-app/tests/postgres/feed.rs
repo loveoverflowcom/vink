@@ -566,3 +566,82 @@ fn router_with_feed_off(pool: &PgPool) -> Router {
         .with_following_feed_enabled(false),
     )
 }
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn protobuf_following_feed_preserves_order_restart_and_private_cache(pool: PgPool) {
+    use prost::Message;
+    use vink_app::http::proto::{common_pb, discovery_pb};
+
+    let app = app(&pool).await;
+    let store = PgStore::new(pool.clone());
+    let viewer = Uuid::now_v7();
+    let author = Uuid::now_v7();
+    let viewer_id = seed_author(&pool, viewer, "Người đọc feed", "reader-pb").await;
+    let author_id = seed_author(&pool, author, "Tác giả feed", "author-pb").await;
+    set_follow(&store, viewer_id, "author-pb", 0, true).await;
+    let published = works(&pool, author_id, 2, "Bài feed Protobuf").await;
+
+    // Anonymous caller receives 401 Protobuf ErrorEnvelope with no-store.
+    let (s_anon, h_anon, b_anon) = send_raw_request(
+        &app,
+        "GET",
+        PATH,
+        None,
+        &[("accept", "application/protobuf")],
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(s_anon, StatusCode::UNAUTHORIZED);
+    assert_eq!(h_anon[header::CONTENT_TYPE], "application/protobuf");
+    assert_eq!(h_anon[header::CACHE_CONTROL], "private, no-store");
+    assert_eq!(
+        common_pb::ErrorEnvelope::decode(b_anon.as_slice())
+            .unwrap()
+            .error
+            .unwrap()
+            .code,
+        "unauthenticated"
+    );
+
+    // Authenticated viewer gets Protobuf page with private, no-store and return scope header.
+    let (status, headers, body) = send_raw_request(
+        &app,
+        "GET",
+        PATH,
+        Some(viewer),
+        &[SESSION, ("accept", "application/protobuf")],
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(headers[header::CONTENT_TYPE], "application/protobuf");
+    assert_eq!(headers[header::CACHE_CONTROL], "private, no-store");
+    assert!(headers.get("x-vink-feed-return-scope").is_some());
+    let decoded = discovery_pb::FollowingFeedResponse::decode(body.as_slice()).unwrap();
+    match decoded.state.unwrap() {
+        discovery_pb::following_feed_response::State::Page(page) => {
+            assert_eq!(page.viewer, viewer.to_string());
+            assert!(page.has_following);
+            assert_eq!(page.works.len(), published.len());
+        }
+        other => panic!("expected page state, got {other:?}"),
+    }
+
+    // Invalid cursor returns Restart branch in Protobuf.
+    let (s_restart, h_restart, b_restart) = send_raw_request(
+        &app,
+        "GET",
+        &format!("{PATH}?cursor=invalid-cursor"),
+        Some(viewer),
+        &[SESSION, ("accept", "application/protobuf")],
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(s_restart, StatusCode::OK);
+    assert_eq!(h_restart[header::CONTENT_TYPE], "application/protobuf");
+    let restart = discovery_pb::FollowingFeedResponse::decode(b_restart.as_slice()).unwrap();
+    assert!(matches!(
+        restart.state,
+        Some(discovery_pb::following_feed_response::State::Restart(_))
+    ));
+}

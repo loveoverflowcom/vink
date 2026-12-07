@@ -1,0 +1,88 @@
+syntax = "proto3";
+
+package vink.product.endorsement.v1;
+
+// Literary endorsement reads and commands (Epic #884 PR 05).
+
+// One committed endorsement state of the actor.
+message EndorsementState {
+  bool selected = 1;
+  int64 version = 2;
+  int64 order = 3;
+}
+
+// The actor's own endorsement state on one target.
+message OwnEndorsementState {
+  string state = 1;
+  optional int64 version = 2;
+  optional int64 order = 3;
+  bool can_endorse = 4;
+  optional string blocked_reason = 5;
+}
+
+// Public aggregate endorsement count of one target.
+message EndorsementSummary {
+  string status = 1;
+  optional int64 count = 2;
+}
+
+// Public aggregate of the work's current revision.
+message WorkEndorsementSummary {
+  string status = 1;
+  optional int64 count = 2;
+  string revision_id = 3;
+}
+
+// Public aggregate of one comment.
+message CommentEndorsementSummary {
+  string comment_id = 1;
+  string status = 2;
+  optional int64 count = 3;
+}
+
+// Answer of `GET /api/v1/works/{work_id}/endorsements`.
+message EndorsementSummaryList {
+  string work_id = 1;
+  WorkEndorsementSummary work = 2;
+  repeated CommentEndorsementSummary comments = 3;
+}
+
+// Own endorsement state of one comment.
+message CommentOwnEndorsement {
+  string comment_id = 1;
+  OwnEndorsementState own = 2;
+}
+
+// Answer of `GET /api/v1/works/{work_id}/endorsements/me`.
+message OwnEndorsementList {
+  string work_id = 1;
+  string revision_id = 2;
+  OwnEndorsementState work = 3;
+  repeated CommentOwnEndorsement comments = 4;
+}
+
+// Request of `PUT /api/v1/works/{work_id}/endorsement/me`.
+message WorkEndorsementRequest {
+  optional string command_key = 1;
+  optional int64 expected_order = 2;
+  optional bool endorsed = 3;
+  optional string revision_id = 4;
+}
+
+// Request of `PUT /api/v1/works/{work_id}/discussion/comments/{comment_id}/endorsement/me`.
+message CommentEndorsementRequest {
+  optional string command_key = 1;
+  optional int64 expected_order = 2;
+  optional bool endorsed = 3;
+}
+
+// Answer of both endorsement write routes.
+message EndorsementWrite {
+  string work_id = 1;
+  optional string revision_id = 2;
+  optional string comment_id = 3;
+  string outcome = 4;
+  EndorsementState endorsement = 5;
+  optional EndorsementState committed = 6;
+  EndorsementSummary summary = 7;
+}

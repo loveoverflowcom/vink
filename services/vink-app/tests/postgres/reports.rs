@@ -732,3 +732,236 @@ async fn reports_staff_seat_and_submitter_standing_are_fenced(pool: PgPool) {
     .unwrap();
     assert_eq!(count, (1, 0));
 }
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn protobuf_product_reports_submit_queue_resolve_recusal_and_conflict(pool: PgPool) {
+    use prost::Message;
+    use vink_app::http::proto::{common_pb, reports_pb};
+
+    let app = app(&pool).await;
+    let moderator = member(&pool).await;
+    let admin = member(&pool).await;
+    appoint(&pool, moderator).await;
+    appoint(&pool, OWNER).await;
+    seat(&pool, admin).await;
+
+    // 1. Submit report over Protobuf + identical replay returns same report_id (1 DB row).
+    let submit_pb = reports_pb::SubmitReportRequest {
+        kind: reports_pb::ReportKind::ContentWork as i32,
+        target_id: Some(dev_seed::SAMPLE_WORK.to_string()),
+        reason: Some("spam".into()),
+        details: Some("Chi tiết báo cáo qua Protobuf".into()),
+        command_key: Some("pb-report-work-1".into()),
+    }
+    .encode_to_vec();
+    let send_submit = |payload: Vec<u8>| {
+        let app = app.clone();
+        async move {
+            let req = Request::post(SUBMIT)
+                .header(header::ORIGIN, ORIGIN)
+                .header(header::CONTENT_TYPE, "application/protobuf")
+                .header(header::ACCEPT, "application/protobuf")
+                .header("x-test-principal", REPORTER.to_string())
+                .extension(ConnectInfo(SocketAddr::from(([192, 0, 2, 11], 30000))))
+                .header("x-forwarded-for", "203.0.113.91")
+                .body(Body::from(payload))
+                .unwrap();
+            let resp = app.oneshot(req).await.unwrap();
+            let status = resp.status();
+            let headers = resp.headers().clone();
+            let bytes = resp
+                .into_body()
+                .collect()
+                .await
+                .unwrap()
+                .to_bytes()
+                .to_vec();
+            (status, headers, bytes)
+        }
+    };
+    let (s1, h1, b1) = send_submit(submit_pb.clone()).await;
+    assert_eq!(s1, StatusCode::OK);
+    assert_eq!(h1[header::CONTENT_TYPE], "application/protobuf");
+    assert_eq!(h1[header::CACHE_CONTROL], "no-store");
+    let receipt1 = reports_pb::ReportReceipt::decode(b1.as_slice()).unwrap();
+
+    let (s2, _, b2) = send_submit(submit_pb).await;
+    assert_eq!(s2, StatusCode::OK);
+    let receipt2 = reports_pb::ReportReceipt::decode(b2.as_slice()).unwrap();
+    assert_eq!(receipt1.report_id, receipt2.report_id);
+    let report_rows: i64 = sqlx::query_scalar("SELECT count(*) FROM user_reports")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(report_rows, 1);
+
+    // 2. Unknown target returns 404 Protobuf ErrorEnvelope.
+    let missing_pb = reports_pb::SubmitReportRequest {
+        kind: reports_pb::ReportKind::ContentWork as i32,
+        target_id: Some(Uuid::now_v7().to_string()),
+        reason: Some("spam".into()),
+        details: Some("Không tồn tại".into()),
+        command_key: Some("pb-report-missing-1".into()),
+    }
+    .encode_to_vec();
+    let (s_miss, h_miss, b_miss) = send_submit(missing_pb).await;
+    assert_eq!(s_miss, StatusCode::NOT_FOUND);
+    assert_eq!(h_miss[header::CONTENT_TYPE], "application/protobuf");
+    assert_eq!(
+        common_pb::ErrorEnvelope::decode(b_miss.as_slice())
+            .unwrap()
+            .error
+            .unwrap()
+            .code,
+        "not_found"
+    );
+
+    // 3. Product moderator lists queue and reads detail over Protobuf.
+    let (s_q, h_q, b_q) = send_raw_request(
+        &app,
+        "GET",
+        PRODUCT,
+        Some(moderator),
+        &[("accept", "application/protobuf")],
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(s_q, StatusCode::OK);
+    assert_eq!(h_q[header::CONTENT_TYPE], "application/protobuf");
+    assert_eq!(h_q[header::CACHE_CONTROL], "no-store");
+    let queue = reports_pb::ReportQueue::decode(b_q.as_slice()).unwrap();
+    assert_eq!(queue.items.len(), 1);
+    assert_eq!(queue.items[0].report_id, receipt1.report_id);
+
+    let detail_url = format!("{PRODUCT}/{}", receipt1.report_id);
+    let (s_d, h_d, b_d) = send_raw_request(
+        &app,
+        "GET",
+        &detail_url,
+        Some(moderator),
+        &[("accept", "application/protobuf")],
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(s_d, StatusCode::OK);
+    assert_eq!(h_d[header::CONTENT_TYPE], "application/protobuf");
+    let detail = reports_pb::ReportSummary::decode(b_d.as_slice()).unwrap();
+    assert_eq!(detail.report_id, receipt1.report_id);
+    assert_eq!(detail.version, 1);
+
+    // 4. Recusal: work owner with moderator appointment sees an empty queue and gets 404 on resolve.
+    let (s_owner_q, h_owner_q, b_owner_q) = send_raw_request(
+        &app,
+        "GET",
+        PRODUCT,
+        Some(OWNER),
+        &[("accept", "application/protobuf")],
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(s_owner_q, StatusCode::OK);
+    assert_eq!(h_owner_q[header::CONTENT_TYPE], "application/protobuf");
+    assert!(
+        reports_pb::ReportQueue::decode(b_owner_q.as_slice())
+            .unwrap()
+            .items
+            .is_empty()
+    );
+
+    let resolve_url = format!("{detail_url}/resolve");
+    let resolve_v1 = reports_pb::ResolveReportRequest {
+        expected_version: Some(1),
+        disposition: reports_pb::ReportDisposition::Dismissed as i32,
+        reason: Some("Lý do xử lý qua Protobuf".into()),
+        related_decision_version: None,
+    }
+    .encode_to_vec();
+    let (s_recuse, h_recuse, b_recuse) = send_raw_request(
+        &app,
+        "POST",
+        &resolve_url,
+        Some(OWNER),
+        &[
+            ("origin", ORIGIN),
+            ("content-type", "application/protobuf"),
+            ("accept", "application/protobuf"),
+        ],
+        resolve_v1.clone(),
+    )
+    .await;
+    assert_eq!(s_recuse, StatusCode::NOT_FOUND);
+    assert_eq!(h_recuse[header::CONTENT_TYPE], "application/protobuf");
+    assert_eq!(
+        common_pb::ErrorEnvelope::decode(b_recuse.as_slice())
+            .unwrap()
+            .error
+            .unwrap()
+            .code,
+        "not_found"
+    );
+
+    // 5. Stale expected_version returns 409 version_conflict; valid version resolves to 200.
+    let stale_pb = reports_pb::ResolveReportRequest {
+        expected_version: Some(9),
+        disposition: reports_pb::ReportDisposition::Dismissed as i32,
+        reason: Some("Phiên bản cũ".into()),
+        related_decision_version: None,
+    }
+    .encode_to_vec();
+    let (s_stale, h_stale, b_stale) = send_raw_request(
+        &app,
+        "POST",
+        &resolve_url,
+        Some(moderator),
+        &[
+            ("origin", ORIGIN),
+            ("content-type", "application/protobuf"),
+            ("accept", "application/protobuf"),
+        ],
+        stale_pb,
+    )
+    .await;
+    assert_eq!(s_stale, StatusCode::CONFLICT);
+    assert_eq!(h_stale[header::CONTENT_TYPE], "application/protobuf");
+    assert_eq!(
+        common_pb::ErrorEnvelope::decode(b_stale.as_slice())
+            .unwrap()
+            .error
+            .unwrap()
+            .code,
+        "report_version_stale"
+    );
+
+    let (s_ok, h_ok, b_ok) = send_raw_request(
+        &app,
+        "POST",
+        &resolve_url,
+        Some(moderator),
+        &[
+            ("origin", ORIGIN),
+            ("content-type", "application/protobuf"),
+            ("accept", "application/protobuf"),
+        ],
+        resolve_v1,
+    )
+    .await;
+    assert_eq!(s_ok, StatusCode::OK);
+    assert_eq!(h_ok[header::CONTENT_TYPE], "application/protobuf");
+    let resolved = reports_pb::ReportResolution::decode(b_ok.as_slice()).unwrap();
+    assert_eq!(resolved.report_id, receipt1.report_id);
+    assert_eq!(resolved.status, "dismissed");
+    assert_eq!(resolved.version, 2);
+
+    // 6. Staff report queue remains JSON even when Accept: application/protobuf is sent.
+    let (s_staff, h_staff, _) = send_raw_request(
+        &app,
+        "GET",
+        ESCALATED,
+        Some(admin),
+        &[("accept", "application/protobuf")],
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(s_staff, StatusCode::OK);
+    assert_eq!(h_staff[header::CONTENT_TYPE], "application/json");
+}

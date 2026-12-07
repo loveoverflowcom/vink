@@ -1,0 +1,70 @@
+syntax = "proto3";
+
+package vink.product.reports.v1;
+
+// Product-surface user report intake and community moderator report queue (Epic #884 PR 05).
+
+// Target kind of a user report.
+enum ReportKind {
+  REPORT_KIND_UNSPECIFIED = 0;
+  REPORT_KIND_CONTENT_WORK = 1;
+  REPORT_KIND_CONTENT_COMMENT = 2;
+  REPORT_KIND_ACCOUNT_PRIVACY_TECH = 3;
+}
+
+// Request of `POST /api/v1/reports`.
+message SubmitReportRequest {
+  ReportKind kind = 1;
+  optional string target_id = 2;
+  optional string reason = 3;
+  optional string details = 4;
+  optional string command_key = 5;
+}
+
+// Answer of `POST /api/v1/reports`.
+message ReportReceipt {
+  string report_id = 1;
+}
+
+// Product projection of one report (never carries Staff-only reporter or history fields).
+message ReportSummary {
+  string report_id = 1;
+  string kind = 2;
+  optional string work_id = 3;
+  optional string revision_id = 4;
+  optional string comment_id = 5;
+  optional int64 observed_version = 6;
+  string reason = 7;
+  string status = 8;
+  int64 version = 9;
+  string created_at_rfc3339 = 10;
+}
+
+// Answer of `GET /api/v1/moderation/reports`.
+message ReportQueue {
+  repeated ReportSummary items = 1;
+  optional string next_cursor = 2;
+}
+
+// Resolution disposition chosen by a reviewer.
+enum ReportDisposition {
+  REPORT_DISPOSITION_UNSPECIFIED = 0;
+  REPORT_DISPOSITION_DISMISSED = 1;
+  REPORT_DISPOSITION_ACTIONED = 2;
+  REPORT_DISPOSITION_ESCALATED = 3;
+}
+
+// Request of `POST /api/v1/moderation/reports/{report_id}/resolve`.
+message ResolveReportRequest {
+  optional int64 expected_version = 1;
+  ReportDisposition disposition = 2;
+  optional string reason = 3;
+  optional int64 related_decision_version = 4;
+}
+
+// Answer of `POST /api/v1/moderation/reports/{report_id}/resolve`.
+message ReportResolution {
+  string report_id = 1;
+  string status = 2;
+  int64 version = 3;
+}

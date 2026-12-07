@@ -2,10 +2,11 @@
 use std::net::SocketAddr;
 
 use axum::{
-    Extension, Json, Router,
-    extract::rejection::{JsonRejection, QueryRejection},
+    Extension, Router,
+    extract::rejection::QueryRejection,
     extract::{ConnectInfo, DefaultBodyLimit, FromRequestParts, Path, Query, State},
     http::{HeaderMap, HeaderValue, header, request::Parts},
+    middleware,
     routing::{get, post},
 };
 use serde::{Deserialize, Serialize};
@@ -13,7 +14,8 @@ use time::OffsetDateTime;
 use tower_http::set_header::SetResponseHeaderLayer;
 use uuid::Uuid;
 
-use super::{Actor, ApiError, AppState, StaffAdmin, api::json_body, client_network};
+use super::wire::{WireBody, WireBodyRejection, Wired};
+use super::{Actor, ApiError, AppState, StaffAdmin, api::wire_body, client_network};
 use crate::application::{
     moderation::ModerationActionError,
     reports::{ReportDetail, ReportEvent, ReportSummary},
@@ -37,6 +39,7 @@ pub(super) fn product_routes() -> Router<AppState> {
             "/moderation/reports/{report_id}/resolve",
             post(resolve::<COMMUNITY>),
         )
+        .route_layer(middleware::from_fn(super::wire::negotiate))
         .layer(DefaultBodyLimit::max(32 * 1024))
         .layer(SetResponseHeaderLayer::overriding(
             header::CACHE_CONTROL,
@@ -83,7 +86,7 @@ impl<const LANE: u8> FromRequestParts<AppState> for Reviewer<LANE> {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "snake_case")]
-enum Kind {
+pub(super) enum Kind {
     ContentWork,
     ContentComment,
     AccountPrivacyTech,
@@ -91,16 +94,16 @@ enum Kind {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct SubmitRequest {
-    kind: Kind,
-    target_id: Option<Uuid>,
-    reason: String,
-    details: Option<String>,
-    command_key: String,
+pub(super) struct SubmitRequest {
+    pub kind: Kind,
+    pub target_id: Option<Uuid>,
+    pub reason: String,
+    pub details: Option<String>,
+    pub command_key: String,
 }
 
 impl SubmitRequest {
-    fn submission(self) -> Result<Submission, ApiError> {
+    pub(super) fn submission(self) -> Result<Submission, ApiError> {
         let subject = match (self.kind, self.target_id) {
             (Kind::ContentWork, Some(id)) => ReportSubject::Work(WorkId::from_uuid(id)),
             (Kind::ContentComment, Some(id)) => ReportSubject::Comment(CommentId::from_uuid(id)),
@@ -119,8 +122,8 @@ fn invalid(field: &'static str) -> ApiError {
 }
 
 #[derive(Serialize)]
-struct ReportReceipt {
-    report_id: Uuid,
+pub(super) struct ReportReceipt {
+    pub report_id: Uuid,
 }
 
 async fn submit(
@@ -128,10 +131,10 @@ async fn submit(
     Actor(actor): Actor,
     headers: HeaderMap,
     peer: Option<Extension<ConnectInfo<SocketAddr>>>,
-    body: Result<Json<SubmitRequest>, JsonRejection>,
-) -> Result<Json<ReportReceipt>, ApiError> {
+    body: Result<WireBody<SubmitRequest>, WireBodyRejection>,
+) -> Result<Wired<ReportReceipt>, ApiError> {
     let actor = actor.ok_or(ApiError::Unauthenticated)?;
-    let command = json_body(body)?.submission()?;
+    let command = wire_body(body)?.submission()?;
     let network = client_network(
         &state,
         &headers,
@@ -146,7 +149,7 @@ async fn submit(
             ModerationActionError::RateLimited(seconds) => ApiError::ReportRateLimited(seconds),
             other => other.into(),
         })?;
-    Ok(Json(ReportReceipt { report_id }))
+    Ok(Wired(ReportReceipt { report_id }))
 }
 
 #[derive(Deserialize)]
@@ -157,18 +160,18 @@ struct QueueParams {
 }
 
 #[derive(Serialize)]
-struct SummaryDto {
-    report_id: Uuid,
-    kind: String,
-    work_id: Option<Uuid>,
-    revision_id: Option<Uuid>,
-    comment_id: Option<Uuid>,
-    observed_version: Option<i64>,
-    reason: String,
-    status: String,
-    version: i64,
+pub(super) struct SummaryDto {
+    pub report_id: Uuid,
+    pub kind: String,
+    pub work_id: Option<Uuid>,
+    pub revision_id: Option<Uuid>,
+    pub comment_id: Option<Uuid>,
+    pub observed_version: Option<i64>,
+    pub reason: String,
+    pub status: String,
+    pub version: i64,
     #[serde(with = "time::serde::rfc3339")]
-    created_at: OffsetDateTime,
+    pub created_at: OffsetDateTime,
 }
 
 impl From<ReportSummary> for SummaryDto {
@@ -189,16 +192,16 @@ impl From<ReportSummary> for SummaryDto {
 }
 
 #[derive(Serialize)]
-struct QueueDto {
-    items: Vec<SummaryDto>,
-    next_cursor: Option<Uuid>,
+pub(super) struct QueueDto {
+    pub items: Vec<SummaryDto>,
+    pub next_cursor: Option<Uuid>,
 }
 
 async fn queue<const LANE: u8>(
     State(state): State<AppState>,
     Reviewer(reviewer): Reviewer<LANE>,
     params: Result<Query<QueueParams>, QueryRejection>,
-) -> Result<Json<QueueDto>, ApiError> {
+) -> Result<Wired<QueueDto>, ApiError> {
     let Query(params) = params.map_err(|_| invalid("query"))?;
     let limit = params.limit.unwrap_or(20);
     if !(1..=50).contains(&limit) {
@@ -211,7 +214,7 @@ async fn queue<const LANE: u8>(
     let has_next = rows.len() > limit as usize;
     rows.truncate(limit as usize);
     let next_cursor = rows.last().filter(|_| has_next).map(|entry| entry.id);
-    Ok(Json(QueueDto {
+    Ok(Wired(QueueDto {
         items: rows.into_iter().map(SummaryDto::from).collect(),
         next_cursor,
     }))
@@ -244,18 +247,18 @@ impl From<ReportEvent> for EventDto {
 }
 
 #[derive(Serialize)]
-struct StaffDetailDto {
+pub(super) struct StaffDetailDto {
     reporter_id: Uuid,
     details: Option<String>,
     history: Vec<EventDto>,
 }
 
 #[derive(Serialize)]
-struct DetailDto {
+pub(super) struct DetailDto {
     #[serde(flatten)]
-    report: SummaryDto,
+    pub report: SummaryDto,
     #[serde(skip_serializing_if = "Option::is_none")]
-    staff: Option<StaffDetailDto>,
+    pub staff: Option<StaffDetailDto>,
 }
 
 impl From<ReportDetail> for DetailDto {
@@ -279,14 +282,14 @@ async fn detail<const LANE: u8>(
     State(state): State<AppState>,
     Reviewer(reviewer): Reviewer<LANE>,
     Path(raw): Path<String>,
-) -> Result<Json<DetailDto>, ApiError> {
+) -> Result<Wired<DetailDto>, ApiError> {
     let row = state.vink.report_detail(reviewer, report_id(&raw)?).await?;
-    Ok(Json(row.into()))
+    Ok(Wired(row.into()))
 }
 
 #[derive(Deserialize)]
 #[serde(rename_all = "snake_case")]
-enum Outcome {
+pub(super) enum Outcome {
     Dismissed,
     Actioned,
     Escalated,
@@ -294,15 +297,15 @@ enum Outcome {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct ResolveRequest {
-    expected_version: i64,
-    disposition: Outcome,
-    reason: String,
-    related_decision_version: Option<i64>,
+pub(super) struct ResolveRequest {
+    pub expected_version: i64,
+    pub disposition: Outcome,
+    pub reason: String,
+    pub related_decision_version: Option<i64>,
 }
 
 impl ResolveRequest {
-    fn resolution(self) -> Result<Resolution, ApiError> {
+    pub(super) fn resolution(self) -> Result<Resolution, ApiError> {
         let disposition = match (self.disposition, self.related_decision_version) {
             (Outcome::Dismissed, None) => Disposition::Dismissed,
             (Outcome::Actioned, version) => Disposition::Actioned(version),
@@ -318,26 +321,26 @@ impl ResolveRequest {
 }
 
 #[derive(Serialize)]
-struct ResolutionDto {
-    report_id: Uuid,
-    status: &'static str,
-    version: i64,
+pub(super) struct ResolutionDto {
+    pub report_id: Uuid,
+    pub status: &'static str,
+    pub version: i64,
 }
 
 async fn resolve<const LANE: u8>(
     State(state): State<AppState>,
     Reviewer(reviewer): Reviewer<LANE>,
     Path(raw): Path<String>,
-    body: Result<Json<ResolveRequest>, JsonRejection>,
-) -> Result<Json<ResolutionDto>, ApiError> {
+    body: Result<WireBody<ResolveRequest>, WireBodyRejection>,
+) -> Result<Wired<ResolutionDto>, ApiError> {
     let report_id = report_id(&raw)?;
-    let resolution = json_body(body)?.resolution()?;
+    let resolution = wire_body(body)?.resolution()?;
     let status = resolution.disposition.status();
     let version = state
         .vink
         .resolve_report(reviewer, report_id, resolution)
         .await?;
-    Ok(Json(ResolutionDto {
+    Ok(Wired(ResolutionDto {
         report_id,
         status,
         version,

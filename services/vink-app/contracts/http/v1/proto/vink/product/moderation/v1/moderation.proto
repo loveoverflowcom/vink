@@ -1,0 +1,175 @@
+syntax = "proto3";
+
+package vink.product.moderation.v1;
+
+import "vink/product/writing/v1/writing.proto";
+
+// Product-surface community moderator queue, case and post-review operations (Epic #884 PR 05).
+
+// Answer of `GET /api/v1/moderation/works/{work_id}/post-review`.
+message WorkPostReview {
+  string expected_revision_id = 1;
+  int64 expected_decision_version = 2;
+}
+
+// Answer of `GET /api/v1/moderation/comments/{comment_id}/post-review`.
+message CommentPostReview {
+  int64 expected_version = 1;
+}
+
+// Request of `POST /api/v1/moderation/works/{work_id}/unpublish`.
+message UnpublishWorkRequest {
+  optional string expected_revision_id = 1;
+  optional int64 expected_decision_version = 2;
+  optional string reason = 3;
+}
+
+// Answer of `POST /api/v1/moderation/works/{work_id}/unpublish`.
+message UnpublishedWork {
+  string work_id = 1;
+  string revision_id = 2;
+  int64 decision_version = 3;
+}
+
+// Request of `POST /api/v1/moderation/comments/{comment_id}/{hide,restore}`.
+message PostCommentReviewRequest {
+  optional int64 expected_version = 1;
+  optional string reason = 2;
+}
+
+// Action on a pending comment moderation decision.
+enum ModerationAction {
+  MODERATION_ACTION_UNSPECIFIED = 0;
+  MODERATION_ACTION_APPROVE = 1;
+  MODERATION_ACTION_REJECT = 2;
+  MODERATION_ACTION_REMOVE = 3;
+}
+
+// Request of `POST /api/v1/moderation/comments/{comment_id}/decisions`.
+message ModerationDecisionRequest {
+  optional int64 expected_version = 1;
+  ModerationAction action = 2;
+  optional string reason = 3;
+}
+
+// Answer of comment decide, hide and restore routes.
+message ModerationDecision {
+  string comment_id = 1;
+  string review = 2;
+  bool removed = 3;
+  int64 version = 4;
+}
+
+// One pending comment entry in `GET /api/v1/moderation/comments`.
+message CommentQueueEntry {
+  string comment_id = 1;
+  string work_id = 2;
+  optional string work_title = 3;
+  string kind = 4;
+  string author_display_name = 5;
+  string body_format = 6;
+  string body_text = 7;
+  string body = 8;
+  string created_at_rfc3339 = 9;
+  int64 version = 10;
+  bool can_decide = 11;
+}
+
+// Answer of `GET /api/v1/moderation/comments`.
+message CommentModerationQueue {
+  int64 pending_total = 1;
+  repeated CommentQueueEntry items = 2;
+  optional string next_cursor = 3;
+}
+
+// One open work moderation case summary.
+message CaseSummary {
+  optional string title = 1;
+  string id = 2;
+  string subject_kind = 3;
+  string work_id = 4;
+  optional string revision_id = 5;
+  int64 decision_version = 6;
+  string origin = 7;
+  int64 version = 8;
+  string state = 9;
+  optional string claimed_by = 10;
+  string created_at_rfc3339 = 11;
+}
+
+// Answer of `GET /api/v1/moderation/works/queue` (array in JSON; `Link` header carries next page).
+message WorkModerationQueue {
+  repeated CaseSummary items = 1;
+}
+
+// Answer of `GET /api/v1/moderation/works/queue/page`.
+message WorkModerationPage {
+  string authority_key = 1;
+  repeated CaseSummary items = 2;
+  optional string next_cursor = 3;
+}
+
+// Answer of `POST /api/v1/moderation/works/{work_id}/revisions/{revision_id}/cases`.
+message CaseOpened {
+  string case_id = 1;
+  int64 version = 2;
+}
+
+// One internal note on a moderation case.
+message NoteRecord {
+  string id = 1;
+  string author_id = 2;
+  string note = 3;
+  string created_at_rfc3339 = 4;
+}
+
+// Answer of `GET /api/v1/moderation/works/cases/{case_id}`.
+message CaseDetail {
+  bool viewer_is_admin = 1;
+  string id = 2;
+  string subject_kind = 3;
+  string work_id = 4;
+  optional string revision_id = 5;
+  optional string content_digest = 6;
+  optional string title = 7;
+  optional vink.product.writing.v1.Document document = 8;
+  string author_id = 9;
+  string author_name = 10;
+  int64 decision_version = 11;
+  string origin = 12;
+  int64 version = 13;
+  string state = 14;
+  optional string claimed_by = 15;
+  repeated NoteRecord notes = 16;
+  string created_at_rfc3339 = 17;
+}
+
+// Request of `POST …/cases/{case_id}/{claim,release,escalate}`.
+message CaseExpectedVersionRequest {
+  optional int64 expected_version = 1;
+}
+
+// Request of `POST …/cases/{case_id}/note`.
+message AddCaseNoteRequest {
+  optional int64 expected_version = 1;
+  optional string note = 2;
+}
+
+// Request of `POST …/cases/{case_id}/conclude`.
+message ConcludeCaseRequest {
+  optional int64 expected_version = 1;
+  optional string verdict = 2;
+  optional string reason = 3;
+}
+
+// Answer of `claim`, `release`, `note` and `escalate`.
+message CaseStatus {
+  string status = 1;
+  int64 version = 2;
+}
+
+// Answer of `POST …/cases/{case_id}/conclude`.
+message ConcludeCaseOutcome {
+  string status = 1;
+  string verdict = 2;
+}

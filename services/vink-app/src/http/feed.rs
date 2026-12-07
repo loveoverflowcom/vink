@@ -1,8 +1,9 @@
 //! Following Feed has one fixed sort/query and an authenticated, cache-free HTTP boundary.
 use axum::{
-    Json, Router,
+    Router,
     extract::{RawQuery, State},
     http::{HeaderMap, HeaderValue, header},
+    middleware,
     response::IntoResponse,
     routing::get,
 };
@@ -12,6 +13,7 @@ use sha2::Sha256;
 use tower_http::set_header::SetResponseHeaderLayer;
 use uuid::Uuid;
 
+use super::wire::Wired;
 use super::{ApiError, AppState, PrivateSession, contract::WorkCard};
 use crate::persistence::feed::{FEED_CHECK_LIMIT, FeedRead, FeedReadout};
 
@@ -37,6 +39,7 @@ pub(super) fn routes(enabled: bool) -> Router<AppState> {
     };
     Router::new()
         .route("/me/following-feed", read)
+        .route_layer(middleware::from_fn(super::wire::negotiate))
         .layer(SetResponseHeaderLayer::overriding(
             header::CACHE_CONTROL,
             HeaderValue::from_static("private, no-store"),
@@ -109,7 +112,7 @@ fn parse_query(RawQuery(raw): RawQuery) -> Result<Query, ApiError> {
 
 #[derive(Serialize)]
 #[serde(tag = "state", rename_all = "snake_case")]
-enum FeedResponse {
+pub(super) enum FeedResponse {
     Page {
         viewer: Uuid,
         has_following: bool,
@@ -166,7 +169,7 @@ async fn feed(
         },
         FeedReadout::Restart => FeedResponse::Restart,
     };
-    Ok(([(RETURN_SCOPE, scope)], Json(body)))
+    Ok(([(RETURN_SCOPE, scope)], Wired(body)))
 }
 
 #[cfg(test)]
