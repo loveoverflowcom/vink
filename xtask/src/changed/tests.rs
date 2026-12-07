@@ -38,6 +38,37 @@ fn fixture_entry_selects_its_own_build_and_session_integration() {
     assert!(!commands.contains(&"verify preview".to_string()));
 }
 
+#[test]
+fn app_proto_baseline_is_a_manual_benchmark() {
+    for path in [
+        "services/vink-app/tests/proto_baseline.rs",
+        "services/vink-app/src/http/proto/mod.rs",
+    ] {
+        let (selection, commands) = select(&[path]);
+        assert!(
+            !commands
+                .iter()
+                .any(|command| command == "verify unit app --test proto_baseline"),
+            "{path} selected the ignored-only benchmark as a normal test: {commands:?}"
+        );
+        assert!(
+            commands
+                .iter()
+                .any(|command| command == "verify check app --target all-targets")
+        );
+        assert!(selection.manual.contains_key(
+            "cargo test --locked --release -p vink-app --test proto_baseline -- --ignored --nocapture"
+        ));
+    }
+
+    let (_, commands) = select(&["services/vink-app/tests/document_budget.rs"]);
+    assert!(
+        commands
+            .iter()
+            .any(|command| command == "verify unit app --test document_budget")
+    );
+}
+
 /// Required checks absent from `selected`: the planner regression oracle.
 fn missing<'a>(required: &[&'a str], selected: &[String]) -> Vec<&'a str> {
     required
@@ -445,7 +476,7 @@ fn matrix() -> Vec<Case> {
             &["apps/vink-web/e2e/web-request-ledger.mjs"],
             &[
                 "verify static perf",
-                "verify web --scenario reader",
+                "verify web --scenario reader --scenario discussion --scenario endorsement --scenario review --scenario auth --scenario password --scenario author-search --scenario publication",
                 "verify web --scenario perf-baseline --release",
             ],
             &["verify web", PERF],

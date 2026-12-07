@@ -18,14 +18,15 @@ thành `PRODUCT_CONFIRMED`.
   bước M3, 105/105 bước M4 quản trị (`governance.qnt`, thay `appeal.qnt`) và 24 bước
   `evaluator-vectors.json` ([ADMIN-CORE-01](../domains/moderation/core.md#admin-moderation-core--admin-core-01),
   [PUB-HIDDEN-01](../domains/publication/core.md#trang-ẩn-và-gửi-duyệt-theo-phiên-bản--pub-hidden-01)).
-  [Runtime](../domains/moderation/implementation.md) đã có worker local/test, grant/ca tác phẩm, phản đối, chế độ tự
-  động và Web duyệt tác phẩm/reader thay thế; điều tra và ca bình luận vẫn chỉ ở core.
+  [Runtime](../domains/moderation/implementation.md) có worker local/test, phản đối, chế độ duyệt
+  và các cửa Product/Staff. Hướng điều tra riêng đã được bỏ theo #690. Phạm vi hiện hành của
+  từng bề mặt nằm ở [kiểm kê route](../domains/moderation/staff-router.md).
 - **Persistence + API tác giả (`#158`):** hiện thực migration `20261116000000_work_publication_persistence`,
   `persistence::publication` và HTTP API v1 cho chụp snapshot, `request-public` (ghi job `open`),
   `set-private` và đọc trạng thái của tác giả ([publication-runtime](../domains/publication/implementation.md)).
-- **Auth backend (`persistence-api`):** đăng ký/đăng nhập username và mật khẩu từ PR #156 (#152).
-  Tài khoản mã email có thể thêm credential qua proof mới và đọc lại trạng thái trên chính tài
-  khoản. [ADR D-05 §12](../domains/accounts/authentication-authority.md#12-đổi-hướng-10112026-username--mật-khẩu-là-chính)
+- **Auth backend (`persistence-api`).** Đăng ký và đăng nhập bằng username/mật khẩu có từ PR #156
+  (#152). [#710](https://github.com/loveoverflowcom/vink/pull/710) bỏ luồng thêm mật khẩu sau đăng
+  nhập. Hiện trạng và các mốc trước đó ở [ADR D-05](../domains/accounts/authentication-authority.md).
 
 Bằng chứng “model” nghĩa là typecheck + simulation có biên + scenario + negative
 control của Quint, không phải code, PostgreSQL, API hay trình duyệt. Registry của code đang chạy vẫn ở
@@ -40,21 +41,21 @@ Scenario viết dạng `model/scenario`; số trong ngoặc là bước trong `*
 
 | Yêu cầu | Invariant (`publication.qnt`) | Scenario / negative control | Implementation và gap |
 | --- | --- | --- | --- |
-| AUD-01, AUD-02, PUB-01, INV-01 | `publicNeedsEverything`, `pointerMovesLawfully`, `audienceFence` | `audience_moderation_override` (4–12 công khai sau kết quả hợp lệ; 33–35 được duyệt nhưng không công khai; 18, 28 tab cũ `stale`). NC `mutatedIntentStep` | **Pure core #150 + #151 + #157** (replay 64/64 bước M1); **PostgreSQL + HTTP API tác giả #158** (`work_publications`, `/snapshots`, `/publication/request-public`, `/publication/set-private`, `/publication/state`, backfill `legacy_bootstrap`). Worker và Web trạng thái/ca duyệt đã có ([runtime](../domains/moderation/implementation.md)); chưa có UI chọn audience/gửi duyệt hoặc CMP |
+| AUD-01, AUD-02, PUB-01, INV-01 | `publicNeedsEverything`, `pointerMovesLawfully`, `audienceFence` | `audience_moderation_override` (4–12 công khai sau kết quả hợp lệ; 33–35 được duyệt nhưng không công khai; 18, 28 tab cũ `stale`). NC `mutatedIntentStep` | **Pure core #150 + #151 + #157** (replay 64/64 bước M1); **PostgreSQL + HTTP API tác giả #158** (`work_publications`, `/snapshots`, `/publication/request-public`, `/publication/set-private`, `/publication/state`, backfill `legacy_bootstrap`). Worker và đọc ca theo [runtime](../domains/moderation/implementation.md); [Product Web](../domains/publication/author-web.md) có vùng Công khai, gửi duyệt và chuyển riêng tư. CMP còn thiếu |
 | PUB-02, INV-02 | `failureNeverPublishes`, `decisionsAreVersionBound` | (13–16) r1 công khai khi r2 bị từ chối | **Pure core #150 + #151** (`readable_revision` không đòi current intent = pointer; r1/r2 unit + replay) + **persistence/API #158** (r1 giữ công khai khi chụp/gửi r2, `set-private` xóa con trỏ và trả `404` cả với `If-None-Match` cũ). Worker/người duyệt đã ghi quyết định mới; `/publication` vẫn `404` khi rút, còn `/reader` trả trang thay thế khi hợp lệ |
 | MOD-05, INV-08 | `privateSaveNeverEvaluated` | (1–2) lưu riêng không tạo evaluation | **Pure core #150 + #151** (`SaveSnapshot` trả `ticket = None`; `RawEvaluatorOutput` từ chối trường lạ và phân loại output sai thành `InvalidOutput` → `NeedsAdmin`) + **persistence/API #158** (`POST /snapshots` không tạo dòng `work_evaluation_jobs`). Có evaluator kịch bản trong worker local/test; chưa có provider ngoài |
 | MOD-02, MOD-07, INV-03 | `refusalWritesNothing`, `evaluatorOnlyDecidesPending`, `decisionsAreVersionBound` | (6–12, 21) timeout, trùng, sai revision, job lạ, sai policy; `evaluator-vectors.json` đủ chín loại | **Pure core + mock #151:** `EvaluationTarget`, `EvaluationTicket`, `EvaluatorResult`, `validate_evaluation_result`, `ScriptedEvaluator` (đủ 9 lớp `ScriptKind`); replay 15 bước publication consumer + 9 bước comment contract. Runtime có `work_evaluation_jobs`, lịch sử quyết định và worker consumer với fence claim/version/chế độ tự động |
 | MOD-03, MOD-08 | `failureNeverPublishes` | (6, 23) `retryable`, `needs_admin`; `moderation_removal` (3–5) | **Pure core #151:** `Timeout` / `ProviderError` đóng job sang `Failed` (`retryable`), giữ nguyên `Pending` và pointer; `reevaluate` đòi `EvaluationId` mới. Runtime retry tối đa 3 lượt, cấp EvaluationId mới, hết lượt vào ca người duyệt; Web có hàng ca |
 | MOD-09, INV-03 | `adminOverrideWins`, `evaluatorOnlyDecidesPending` | (24–26) admin duyệt, kết quả AI muộn `overridden`; (2) `not_submitted`. NC `mutatedOverrideStep` | **Pure core #151:** `AdminAuthority` hẹp gắn `(actor, work)`, `DecisionVersion`, `DecisionReason`, `apply_admin_decision` + replay NC `mutatedOverrideStep`. **`ADMIN-MODERATION-20261111`:** moderator trong grant (`apply_human_decision`, `DecisionBy::Moderator`), M4 replay. Runtime có bảng grant/người/nhóm, CLI ghế admin và HTTP cấp quyền bền vững |
-| PUB-03, INV-07 | `noResurrection` | (37–40) sau khi xóa: lệnh tác giả, admin và kết quả AI đều không hồi sinh; `moderation_removal` (8–11) | **Pure core #157:** `decide_author(Delete)` và `apply_admin_remove` là transition sản xuất thật, replay đủ 64/64 bước của M1. Chưa có persistence/CLI/route cho delete/remove hay tombstone query (ngoài scope #158) |
+| PUB-03, INV-07 | `noResurrection` | (37–40) sau khi xóa: lệnh tác giả, admin và kết quả AI đều không hồi sinh; `moderation_removal` (8–11) | **Pure core #157:** `decide_author(Delete)` và `apply_admin_remove` là transition sản xuất thật, replay đủ 64/64 bước của M1. [#707](https://github.com/loveoverflowcom/vink/pull/707) nối xóa của tác giả vào PostgreSQL và HTTP, giới hạn người duyệt ở quyền xuất bản; xem [runtime](../domains/publication/implementation.md#tác-giả-xóa-tác-phẩm-691) |
 
 ### 1.2. Xóa bài và tombstone (M3)
 
 | Yêu cầu | Invariant (`tombstone.qnt`) | Scenario / negative control | Implementation và gap |
 | --- | --- | --- | --- |
-| PUB-04 | `bodyOnlyWhilePublic`, `tombstoneOnlyAfterAuthorDeletesPublicWork`, `tombstoneKeepsApprovedComments`, `othersSeeOnlyApproved` | `author_deleted_public_work` (8: khách thấy trang thay thế + bình luận 1; người viết thấy thêm bình luận của mình) | **Pure core #157:** `Lifecycle::AuthorDeleted(DeletionProvenance::PublicTombstone(pointer))`, `WorkAccessPlan::AuthorTombstone { last_pointer }` cho phép đọc thread cũ; `plan_comment_view` và `check_comment_submission` kiểm barrier. Chưa có persistence/API/UI cho lệnh xóa tác giả và trang tombstone |
-| PUB-05, PUB-07, COM-11 | `noExceptionForUnavailableWork`, `noNoticeFromHiddenPeriod`, `deletionIsTerminal` | `hidden_then_public_then_deleted`, `never_public`, `moderation_removed`. NC `mutatedRemovedStep`, `mutatedNoticeStep` | **Pure core #157 + `ADMIN-MODERATION-20261111`:** bài đang công khai chuyển riêng tư → `WorkAccessPlan::AuthorHidden` (“Nội dung đã được ẩn” + bình luận, `HiddenReadOnly`); chưa từng công khai hoặc admin gỡ → `Unavailable`; xóa từ trang ẩn để lại tombstone (đóng O-05); `should_notify_author`. Replay 53/53 bước + 3 NC (thêm `ReviewWithdrawn`). **#159:** loader đọc và lưu `hidden`, `review_withdrawn`, `ever_public`, `public_epoch`; trang sau kiểm duyệt (`O-17@r2`) có ở API/SSR/Web ([moderation-runtime](../domains/moderation/implementation.md)). **Sau #170:** reader hidden API/SSR/Web `200` + `noindex` + `no-store`, chặn ghi mới nhưng giữ đọc/tự gỡ; tombstone vẫn chưa có runtime |
-| PUB-05 (không xóa bình luận theo bài; `O-03@r2` `PRODUCT_CONFIRMED`) | `workChangesKeepComments`, `noNewTextOffPublic` | (9) `tombstone_read_only`; (12) người viết gỡ bình luận của mình | **Pure core #157 + #165 (`O-03@r2` đã `PRODUCT_CONFIRMED` ở mức sản phẩm):** `check_comment_submission` từ chối `TombstoneReadOnly`, `check_own_comment_removal` cho phép người viết tự gỡ trên `AuthorTombstone`. Hàng bình luận không bị xóa. Runtime route/HTTP cho tombstone chưa có |
+| PUB-04 | `bodyOnlyWhilePublic`, `tombstoneOnlyAfterAuthorDeletesPublicWork`, `tombstoneKeepsApprovedComments`, `othersSeeOnlyApproved` | `author_deleted_public_work` (8: khách thấy trang thay thế + bình luận 1; người viết thấy thêm bình luận của mình) | **Pure core #157:** `Lifecycle::AuthorDeleted(DeletionProvenance::PublicTombstone(pointer))`, `WorkAccessPlan::AuthorTombstone { last_pointer }` cho phép đọc thread cũ; `plan_comment_view` và `check_comment_submission` kiểm barrier. [#707](https://github.com/loveoverflowcom/vink/pull/707) và [#757](https://github.com/loveoverflowcom/vink/pull/757) nối lệnh xóa, projection tombstone và Reader API/SSR/Web |
+| PUB-05, PUB-07, COM-11 | `noExceptionForUnavailableWork`, `noNoticeFromHiddenPeriod`, `deletionIsTerminal` | `hidden_then_public_then_deleted`, `never_public`, `moderation_removed`. NC `mutatedRemovedStep`, `mutatedNoticeStep` | **Pure core #157 + `ADMIN-MODERATION-20261111`:** bài đang công khai chuyển riêng tư → `WorkAccessPlan::AuthorHidden` (“Nội dung đã được ẩn” + bình luận, `HiddenReadOnly`); chưa từng công khai hoặc admin gỡ → `Unavailable`; xóa từ trang ẩn để lại tombstone (đóng O-05); `should_notify_author`. Replay 53/53 bước + 3 NC (thêm `ReviewWithdrawn`). **#159:** loader đọc và lưu `hidden`, `review_withdrawn`, `ever_public`, `public_epoch`; trang sau kiểm duyệt (`O-17@r2`) có ở API/SSR/Web ([moderation-runtime](../domains/moderation/implementation.md)). **Sau #170:** reader hidden API/SSR/Web `200` + `noindex` + `no-store`, chặn ghi mới nhưng giữ đọc/tự gỡ; tombstone của tác giả có từ [#707](https://github.com/loveoverflowcom/vink/pull/707) và [#757](https://github.com/loveoverflowcom/vink/pull/757) |
+| PUB-05 (không xóa bình luận theo bài; `O-03@r2` `PRODUCT_CONFIRMED`) | `workChangesKeepComments`, `noNewTextOffPublic` | (9) `tombstone_read_only`; (12) người viết gỡ bình luận của mình | **Pure core #157 + #165 (`O-03@r2` đã `PRODUCT_CONFIRMED` ở mức sản phẩm):** `check_comment_submission` từ chối `TombstoneReadOnly`, `check_own_comment_removal` cho phép người viết tự gỡ trên `AuthorTombstone`. Hàng bình luận không bị xóa. [Browser `review`](../../apps/vink-web/e2e/review-withdrawn-smoke.mjs) kiểm Reader tombstone giữ bình luận đủ quyền, chặn thêm nhận xét và cho chính người viết tự gỡ |
 
 ### 1.3. Bộ sưu tập (M2)
 
@@ -68,7 +69,7 @@ lõi Collections và contract đọc của App ở lát [#694](https://github.co
 | COL-05 | `contextUsesOnlyFilteredOrder`, `reorderIsPermutation`, `staleReorderWritesNothing` | Một bài thuộc hai bộ; bỏ qua bài không đọc được, stale reorder |
 | COL-06 | `collectionChangesKeepWorks`, `externalWorkChangesKeepMembership`, `servedIsReadableNow` | Xóa bộ giữ work, đọc lại projection hiện hành và cursor cũ |
 
-PostgreSQL, HTTP, moderation authority và Web nằm ở các lát sau.
+Nguồn triển khai [#695](https://github.com/loveoverflowcom/vink/issues/695) và [#696](https://github.com/loveoverflowcom/vink/issues/696) ghi PostgreSQL, HTTP, ghế Admin xét metadata và Product Web. Phạm vi provider và câu hỏi giữ bản đang hiển thị trong khi xét metadata mới nằm ở [đặc tả Bộ sưu tập](../domains/collections/specification.md).
 
 ### 1.4. Sửa bình luận và kiểm duyệt bình luận (M4)
 
@@ -108,7 +109,7 @@ PostgreSQL, HTTP, moderation authority và Web nằm ở các lát sau.
 | Yêu cầu | Vì sao không model | Đặc tả | Implementation và gap |
 | --- | --- | --- | --- |
 | HTG-01..06 (lịch sử từ 01/12/2026) | Quyền của hashtag là hệ quả của “chỉ index bài đủ điều kiện” (đã có trong M1/M5); phần còn lại là hàm thuần trên chuỗi, hợp unit test hơn. Hướng được thay bằng [phân loại V2](../domains/discovery/taxonomy-v2.md): luật cây và nguồn theo revision là tập hữu hạn nhỏ, kiểm bằng unit vét cạn | [hashtag (lịch sử)](../domains/discovery/hashtags.md) | Không triển khai hashtag. V2: `core` ở #735 ([registry](../domains/discovery/taxonomy-core.md#v2-735)); schema, HTTP, Web, worker ở #736–#740 |
-| ACC-03 | Auth được kiểm qua PostgreSQL và hai binary thật | [ADR D-05 §12](../domains/accounts/authentication-authority.md#12-đổi-hướng-10112026-username--mật-khẩu-là-chính) | `persistence-api` + [`web`](../domains/accounts/web-authentication.md) cho đăng ký, đăng nhập và thêm mật khẩu. `O-12@r2` đã áp dụng; [recovery #181](../domains/accounts/password-recovery.md) có spec + O-11@r2 `PENDING`, registry hiện hành vẫn `O-11@r1 OPEN`, runtime chưa có. CMP và production còn thiếu |
+| ACC-03 | Auth được kiểm qua PostgreSQL và hai binary thật | [ADR D-05 §12](../domains/accounts/authentication-authority.md#12-đổi-hướng-10112026-username--mật-khẩu-là-chính) | `persistence-api` và [`web`](../domains/accounts/web-authentication.md) cho đăng ký và đăng nhập. `O-12@r2` đã áp dụng. Bỏ thêm mật khẩu sau đăng nhập theo [#703](https://github.com/loveoverflowcom/vink/issues/703). [Khôi phục](../domains/accounts/password-recovery.md) có runtime qua fixture, mặc định đóng ở App và Identity. `O-11@r1` vẫn `OPEN`, head `O-11@r3` còn `PENDING` |
 | WR-04, ED-02, D-11 | `DEFERRED` | — | Không triển khai |
 
 ## 2. Acceptance của lượt tài liệu/model
@@ -181,17 +182,13 @@ negative control. Không invariant nào dựa vào antecedent không đạt tớ
   [publication-core](../domains/publication/core.md) và [moderation-core](../domains/moderation/core.md)).
   Collections M2 có replay lõi và hợp đồng đọc; hai model còn lại trong `behavior/target`
   (`comment_edit.qnt`, `discovery.qnt`) có bằng chứng model.
-- **Persistence & HTTP API:** `#158` ([publication-runtime](../domains/publication/implementation.md)) đã có PostgreSQL
-  và HTTP API v1 cho lệnh tác giả (`snapshots`, `request-public`, `set-private`, `state`) kèm 9 test
-  PostgreSQL thật cho khóa/race tác giả; `#152` đã có backend native username/mật khẩu trong Identity +
-  App, gồm thêm mật khẩu trên cùng tài khoản email-code. [Moderation runtime](../domains/moderation/implementation.md)
-  có worker, quyết định/lịch sử, grant/nhóm, ca tác phẩm, phản đối và trang ẩn. **Chưa có** runtime
-  xóa bài/tombstone (`PUB-04/05`), sửa bình luận (`COM-10`), bộ sưu tập (`COL`), phân loại V2
-  ngoài core (`TAG-FR-11..15`, thay `HTG` từ 01/12/2026), xếp hạng (`RANK/TOP`), điều tra riêng và ca bình luận theo governance mới.
-- **UI & trình duyệt:** Web đã có ca tác phẩm, phản đối, chế độ tự động và trạng thái bản gửi.
-  Chưa có Web/CMP UI cho chọn audience/xuất bản, trang tombstone, sửa bình luận,
-  bộ sưu tập, chủ đề gốc/con, Đề xuất/Top 100. [Auth Web](../domains/accounts/web-authentication.md) đã có form đăng ký, đăng nhập và
-  thêm mật khẩu theo `O-12@r2`; CMP chưa có auth.
+- **Persistence và HTTP API.** [Publication](../domains/publication/implementation.md) có snapshot,
+  intent công khai, chuyển riêng tư, xóa tác phẩm và projection Reader. [Kiểm duyệt](../domains/moderation/implementation.md)
+  có worker, quyết định/lịch sử, phạm vi ca và phản đối. [Bộ sưu tập](../domains/collections/specification.md)
+  có PostgreSQL và HTTP. [Phân loại V2](../domains/discovery/taxonomy-v2.md) có catalog, public reads
+  và Playground. Phần sửa nhận xét (`COM-10`) và policy Đề xuất/Top 100 theo M5 vẫn cần triển khai.
+- **UI và trình duyệt.** [Feature Map](../engineering/feature-map.md) ghi điểm vào và lane cho
+  Công khai, xóa/tombstone, Bộ sưu tập, chủ đề gốc/con và Auth Web. CMP chưa có auth sản phẩm.
 - **AI evaluator & vận hành:** Chưa có bộ đánh giá tiếng Việt (MOD-06), chưa có provider AI thật hay
   kênh thông báo quản trị viên. Đã có đặc tả kiến trúc và hợp đồng dữ liệu cho pilot đối chiếu song song
   trên môi trường cô lập tại [đặc tả pilot AI kiểm duyệt tác phẩm](../domains/moderation/evaluator-pilot.md)

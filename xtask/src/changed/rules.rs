@@ -1192,8 +1192,8 @@ fn direct_compile(sel: &mut Selection, package: &Package, path: &str, why: &str)
     );
 }
 
-/// Compile all targets and feature variants, run lib/bins unit tests and every integration
-/// target except `postgres`, which needs its database selector.
+/// Compile all targets and feature variants, run lib/bins unit tests and classify integration
+/// targets. PostgreSQL gets a dedicated selector from the rules for each affected area.
 fn direct(sel: &mut Selection, package: Option<&Package>, path: &str, why: &str) {
     let Some(package) = package else {
         sel.fallback("xtask package missing from cargo metadata", path);
@@ -1242,18 +1242,22 @@ fn test_target(sel: &mut Selection, package: &Package, name: &str, path: &str) {
     let Some(owner) = package.owner else {
         return;
     };
-    if name == "postgres" {
-        sel.add(
+    match (owner, name) {
+        (_, "postgres") => sel.add(
             &format!("verify postgres {}", owner.name()),
             "integration target `postgres` on a real cluster",
             path,
-        );
-    } else {
-        sel.add(
+        ),
+        (UnitOwner::App, "proto_baseline") => sel.manual(
+            "cargo test --locked --release -p vink-app --test proto_baseline -- --ignored --nocapture",
+            "opt-in release benchmark; all cases are ignored in the default test lane",
+            path,
+        ),
+        _ => sel.add(
             &format!("verify unit {} --test {name}", owner.name()),
             &format!("integration target `{name}` of {}", package.name),
             path,
-        );
+        ),
     }
 }
 
