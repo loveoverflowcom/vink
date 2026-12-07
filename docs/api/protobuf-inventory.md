@@ -76,7 +76,7 @@ Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef
 | `product.auth.email` | `product` | `vink-app` | `vink-web` | `PR-03` | `protobuf_dual` | vink/product/auth/v1/auth.proto |
 | `product.auth.login` | `product` | `vink-app` | `vink-web` | `PR-03` | `protobuf_dual` | vink/product/auth/v1/auth.proto |
 | `product.auth.logout` | `product` | `vink-app` | `vink-web` | `PR-03` | `protobuf_dual` | vink/product/auth/v1/auth.proto |
-| `product.auth.password_login_compat` | `product` | `vink-app` | `compat-web-legacy` | `PR-03` | `compat_alias_pending_retire` | Giữ JSON cho bundle Web cũ trong cửa sổ rollback (#824); bundle hiện tại dùng /publication/request-public |
+| `product.auth.password_login_compat` | `product` | `vink-app` | `compat-web-legacy` | `PR-03` | `compat_alias_pending_retire` | Đường dẫn tương thích cho bundle Web cũ trong cửa sổ rollback (#824); đối soát gỡ bỏ ở PR 03/04 |
 | `product.auth.password_register` | `product` | `vink-app` | `vink-web` | `PR-03` | `protobuf_dual` | vink/product/auth/v1/auth.proto |
 | `product.auth.principal` | `product` | `vink-app` | `vink-web` | `PR-03` | `protobuf_dual` | vink/product/auth/v1/auth.proto |
 | `product.auth.register` | `product` | `vink-app` | `compat-web-legacy` | `PR-03` | `compat_alias_pending_retire` | Đường dẫn tương thích cho bundle Web cũ trong cửa sổ rollback (#824); đối soát gỡ bỏ ở PR 03/04 |
@@ -132,7 +132,7 @@ Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef
 | `product.publication.review` | `product` | `vink-app` | `vink-web` | `PR-04` | `protobuf_dual` | vink/product/publication/v1/publication.proto |
 | `product.publication.set_private` | `product` | `vink-app` | `vink-web` | `PR-04` | `protobuf_dual` | vink/product/publication/v1/publication.proto |
 | `product.publication.state` | `product` | `vink-app` | `vink-web` | `PR-04` | `protobuf_dual` | vink/product/publication/v1/publication.proto |
-| `product.publication.submit` | `product` | `vink-app` | `compat-web-legacy` | `PR-04` | `compat_alias_pending_retire` | Đường dẫn tương thích cho bundle Web cũ trong cửa sổ rollback (#824); đối soát gỡ bỏ ở PR 03/04 |
+| `product.publication.submit` | `product` | `vink-app` | `compat-web-legacy` | `PR-04` | `compat_alias_pending_retire` | Giữ JSON cho bundle Web cũ trong cửa sổ rollback (#824); bundle hiện tại dùng /publication/request-public |
 | `product.saved_works.list` | `product` | `vink-app` | `vink-web` | `PR-04` | `protobuf_dual` | vink/product/saved_works/v1/saved_works.proto |
 | `product.saved_works.set_delete` | `product` | `vink-app` | `vink-web` | `PR-04` | `protobuf_dual` | vink/product/saved_works/v1/saved_works.proto |
 | `product.saved_works.set_put` | `product` | `vink-app` | `vink-web` | `PR-04` | `protobuf_dual` | vink/product/saved_works/v1/saved_works.proto |

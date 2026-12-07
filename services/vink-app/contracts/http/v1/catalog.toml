@@ -84,7 +84,7 @@ provider = "vink-app"
 callers = ["compat-web-legacy"]
 migration_pr = "PR-03"
 wire_status = "compat_alias_pending_retire"
-wire_status_reason = "Giữ JSON cho bundle Web cũ trong cửa sổ rollback (#824); bundle hiện tại dùng /publication/request-public"
+wire_status_reason = "Đường dẫn tương thích cho bundle Web cũ trong cửa sổ rollback (#824); đối soát gỡ bỏ ở PR 03/04"
 
 [[operation]]
 operation_id = "product.auth.register"
@@ -472,7 +472,7 @@ provider = "vink-app"
 callers = ["compat-web-legacy"]
 migration_pr = "PR-04"
 wire_status = "compat_alias_pending_retire"
-wire_status_reason = "Đường dẫn tương thích cho bundle Web cũ trong cửa sổ rollback (#824); đối soát gỡ bỏ ở PR 03/04"
+wire_status_reason = "Giữ JSON cho bundle Web cũ trong cửa sổ rollback (#824); bundle hiện tại dùng /publication/request-public"
 
 [[operation]]
 operation_id = "product.publication.request_public"
