@@ -2,6 +2,7 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { holdAnswer } from './auth-browser-network.mjs';
+import { requestBytes } from './protobuf-request.mjs';
 import { EDITOR_READY, fill, HYDRATED } from './auth-smoke.mjs';
 import { defaultDocument } from './document.mjs';
 import { openStaffSession } from './staff-session.mjs';
@@ -584,7 +585,7 @@ export async function collections(author, { args, check, openPage }) {
     const { request } = event.params;
     if (new URL(request.url).pathname !== commands || request.method !== 'POST') return;
     const key = Object.entries(request.headers).find(([name]) => name.toLowerCase() === 'idempotency-key')?.[1];
-    intents.push({ key, payload:request.postData });
+    intents.push({ key, payload:requestBytes(request)?.toString('base64') });
   };
   author.cdp.listeners.push(recordIntent);
   try {

@@ -17,6 +17,15 @@ pub struct Appeal {
     pub resulting_decision_version: Option<i64>,
     pub created_at: String,
 }
+/// `POST /works/{work}/revisions/{revision}/appeals`. An absent reason files without one; the
+/// JSON form omits it, as before typed requests.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct FileAppealRequest {
+    pub expected_decision_version: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub author_reason: Option<String>,
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Filed {
     pub appeal: Appeal,

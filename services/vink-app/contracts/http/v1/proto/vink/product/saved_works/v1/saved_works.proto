@@ -1,0 +1,46 @@
+syntax = "proto3";
+
+package vink.product.saved_works.v1;
+
+import "vink/product/common/v1/common.proto";
+
+// The viewer's private saved works (#387, Epic #884 PR 04). `PUT` and `DELETE` carry their
+// generation in the query and no body; a Protobuf `PUT` may send an empty
+// `vink.product.common.v1.Empty`.
+
+// Answer of `GET|PUT|DELETE /api/v1/me/saved-works/{work_id}`.
+message SavedWorkState {
+  bool saved = 1;
+  int64 generation = 2;
+}
+
+// A saved work the viewer can still read.
+message ReadableSavedWork {
+  string work_id = 1;
+  int64 generation = 2;
+  string saved_at_rfc3339 = 3;
+  string title = 4;
+  optional string form = 5;
+  vink.product.common.v1.AuthorProjection author = 6;
+}
+
+// A saved work that is no longer readable, without metadata.
+message UnreadableSavedWork {
+  string work_id = 1;
+  int64 generation = 2;
+}
+
+// One row of the owner's projection (`kind` in JSON).
+message SavedWorkRow {
+  oneof kind {
+    ReadableSavedWork readable = 1;
+    UnreadableSavedWork hidden = 2;
+    UnreadableSavedWork author_deleted = 3;
+  }
+}
+
+// Answer of `GET /api/v1/me/saved-works`.
+message SavedWorksPage {
+  repeated SavedWorkRow items = 1;
+  optional string next_cursor = 2;
+}

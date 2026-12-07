@@ -36,6 +36,31 @@ pub mod vink {
                 include!("generated/vink.product.notifications.v1.rs");
             }
         }
+        pub mod writing {
+            pub mod v1 {
+                include!("generated/vink.product.writing.v1.rs");
+            }
+        }
+        pub mod tags {
+            pub mod v1 {
+                include!("generated/vink.product.tags.v1.rs");
+            }
+        }
+        pub mod publication {
+            pub mod v1 {
+                include!("generated/vink.product.publication.v1.rs");
+            }
+        }
+        pub mod saved_works {
+            pub mod v1 {
+                include!("generated/vink.product.saved_works.v1.rs");
+            }
+        }
+        pub mod collections {
+            pub mod v1 {
+                include!("generated/vink.product.collections.v1.rs");
+            }
+        }
     }
 }
 
@@ -45,16 +70,24 @@ pub mod operations {
 }
 
 pub use vink::product::auth::v1 as auth_pb;
+pub use vink::product::collections::v1 as collections_pb;
 pub use vink::product::common::v1 as common_pb;
 pub use vink::product::follow::v1 as follow_pb;
 pub use vink::product::notifications::v1 as notifications_pb;
 pub use vink::product::profile::v1 as profile_pb;
+pub use vink::product::publication::v1 as publication_pb;
+pub use vink::product::saved_works::v1 as saved_works_pb;
+pub use vink::product::tags::v1 as tags_pb;
+pub use vink::product::writing::v1 as writing_pb;
 
 #[cfg(test)]
 mod auth;
+mod desk;
 mod product;
 #[cfg(any(test, feature = "browser"))]
 pub(crate) use product::AvatarCatalogue;
+#[cfg(test)]
+mod desk_tests;
 #[cfg(test)]
 mod tests;
 
@@ -188,7 +221,10 @@ impl TryFrom<common_pb::ErrorEnvelope> for ErrorEnvelope {
                 field: body.field,
                 current_revision_id: body.current_revision_id,
                 endorsement: None,
-                tags: None,
+                tags: body.tags.map(|tags| super::StoredTags {
+                    form: tags.form,
+                    themes: tags.themes,
+                }),
                 tag_id: body.tag_id,
                 successor_id: body.successor_id,
                 follow: body.follow.map(|f| FollowObserved {

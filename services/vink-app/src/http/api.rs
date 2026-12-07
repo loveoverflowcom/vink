@@ -6,6 +6,7 @@ use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
+use prost::Message as _;
 use tower_http::set_header::SetResponseHeaderLayer;
 
 use super::conditional::{self, PUBLIC_ERROR_CACHE_CONTROL};
@@ -22,6 +23,7 @@ use super::contract::{
     SubmitCommentRequest, SubmittedCommentResponse, TagList, TagListQuery, TagResolutionView,
     TagSuggestionList, TagSuggestionQuery, WorkEndorsementRequest, WorkList,
 };
+use super::wire::{WireBody, WireBodyRejection, Wired};
 use super::{Actor, ApiError, AppState};
 use crate::application::catalog::{ListTags, SearchTags};
 use crate::application::discovery::DiscoverWorks;
@@ -33,7 +35,7 @@ use crate::application::{InvalidInput, SaveDraft};
 use crate::domain::discovery::MAX_FILTER_REFS;
 use crate::domain::discussion::settings::CommentsMode;
 use crate::domain::document::DocumentFormat;
-use crate::domain::ids::{CommentId, RevisionId, WorkId};
+use crate::domain::ids::{CommentId, PrincipalId, RevisionId, WorkId};
 
 pub fn routes(state: AppState) -> Router<AppState> {
     let drafts = Router::new()
@@ -54,6 +56,8 @@ pub fn routes(state: AppState) -> Router<AppState> {
             "/drafts/{work_id}/tags",
             get(get_draft_tags).put(save_draft_tags),
         )
+        // Epic #884 PR 04: drafts, author works and draft tags answer the `Accept` codec.
+        .route_layer(middleware::from_fn(super::wire::negotiate))
         // Account-scoped responses must never enter a shared cache.
         .layer(SetResponseHeaderLayer::overriding(
             header::CACHE_CONTROL,
@@ -120,16 +124,20 @@ pub fn routes(state: AppState) -> Router<AppState> {
         .route("/tags", get(list_tags))
         .route("/tags/suggestions", get(suggest_tags))
         .route("/tags/slugs/{slug}", get(resolve_tag))
+        .route_layer(middleware::from_fn(super::wire::negotiate))
         .layer(SetResponseHeaderLayer::overriding(
             header::CACHE_CONTROL,
             HeaderValue::from_static("no-store"),
         ));
     // Public reads (READ-01): a success sets its own validator and `private, no-cache`; errors
     // carry `no-store` so a 404/503 never outlives recovery in a cache.
+    // Publication and Reader negotiate their codec (Epic #884 PR 04); the work list (PR 05) does
+    // not yet.
     let public = Router::new()
-        .route("/works", get(list_works))
         .route("/works/{work_id}/publication", get(get_publication))
         .route("/works/{work_id}/reader", get(get_reader))
+        .route_layer(middleware::from_fn(super::wire::negotiate))
+        .route("/works", get(list_works))
         .layer(SetResponseHeaderLayer::if_not_present(
             header::CACHE_CONTROL,
             HeaderValue::from_static(PUBLIC_ERROR_CACHE_CONTROL),
@@ -138,7 +146,6 @@ pub fn routes(state: AppState) -> Router<AppState> {
     // Private/author responses must never enter a shared cache.
     let publication_author = Router::new()
         .route("/works/{work_id}/snapshots", post(capture_snapshot))
-        .route("/works/{work_id}/publication/submit", post(request_public))
         .route(
             "/works/{work_id}/publication/request-public",
             post(request_public),
@@ -156,6 +163,10 @@ pub fn routes(state: AppState) -> Router<AppState> {
             "/works/{work_id}/publication/review",
             get(get_author_work_review),
         )
+        .route_layer(middleware::from_fn(super::wire::negotiate))
+        // Compatibility alias of a Web bundle within the rollback window (#824): it keeps its
+        // JSON-only contract and is never negotiated.
+        .route("/works/{work_id}/publication/submit", post(submit_legacy))
         .layer(SetResponseHeaderLayer::overriding(
             header::CACHE_CONTROL,
             HeaderValue::from_static("no-store"),
@@ -283,6 +294,12 @@ fn query_params<T>(query: Result<Query<T>, QueryRejection>) -> Result<T, ApiErro
         })
 }
 
+/// The negotiated twin of [`json_body`]: the JSON refusal keeps its historical message.
+fn wire_body<T>(body: Result<WireBody<T>, WireBodyRejection>) -> Result<T, ApiError> {
+    body.map(|WireBody(body)| body)
+        .map_err(WireBodyRejection::into_api)
+}
+
 pub(super) fn json_body<T>(body: Result<Json<T>, JsonRejection>) -> Result<T, ApiError> {
     body.map(|Json(body)| body)
         .map_err(|rejection| ApiError::Validation {
@@ -347,7 +364,7 @@ async fn get_publication(
     headers: HeaderMap,
 ) -> Result<Response, ApiError> {
     let work = state.vink.publication(work_id(&raw)?).await?;
-    conditional::respond(&headers, &Publication::from(&work))
+    conditional::respond_wired(&headers, &Publication::from(&work))
 }
 
 async fn get_reader(
@@ -358,11 +375,11 @@ async fn get_reader(
     let work = state.vink.reader_work(work_id(&raw)?).await?;
     let resp = ReaderResponse::from(work);
     match &resp {
-        ReaderResponse::Published(_) => conditional::respond(&headers, &resp),
+        ReaderResponse::Published(_) => conditional::respond_wired(&headers, &resp),
         ReaderResponse::ReviewWithdrawn { .. }
         | ReaderResponse::Hidden { .. }
         | ReaderResponse::AuthorDeleted { .. } => {
-            let mut response = Json(resp).into_response();
+            let mut response = Wired(resp).into_response();
             response
                 .headers_mut()
                 .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
@@ -376,27 +393,27 @@ async fn list_author_works(
     Actor(actor): Actor,
     headers: HeaderMap,
     RawQuery(raw): RawQuery,
-) -> Result<Json<super::author_works::AuthorWorkList>, ApiError> {
+) -> Result<Wired<super::author_works::AuthorWorkList>, ApiError> {
     let owner = actor.ok_or(ApiError::Unauthenticated)?;
     super::collections::check_read_principal(&headers, owner)?;
     let page = state
         .vink
         .search_author_works(Some(owner), super::drafts::query(raw.as_deref())?)
         .await?;
-    Ok(Json(page.into()))
+    Ok(Wired(page.into()))
 }
 
 async fn list_drafts(
     State(state): State<AppState>,
     Actor(actor): Actor,
     RawQuery(raw): RawQuery,
-) -> Result<Json<DraftList>, ApiError> {
+) -> Result<Wired<DraftList>, ApiError> {
     let owner = actor.ok_or(ApiError::Unauthenticated)?;
     let page = state
         .vink
         .search_drafts(Some(owner), super::drafts::query(raw.as_deref())?)
         .await?;
-    Ok(Json(DraftList {
+    Ok(Wired(DraftList {
         drafts: page.drafts.iter().map(DraftCard::from).collect(),
         next_cursor: page.next_cursor,
     }))
@@ -406,15 +423,33 @@ async fn create_draft(
     State(state): State<AppState>,
     Actor(actor): Actor,
     request: Request,
-) -> Result<(StatusCode, Json<Draft>), ApiError> {
+) -> Result<(StatusCode, Wired<Draft>), ApiError> {
     let owner = actor.ok_or(ApiError::Unauthenticated)?;
+    let protobuf = super::wire::is_protobuf_request(request.headers());
+    if protobuf {
+        super::wire::parse_content_type(request.headers())?;
+    }
     let bytes = Bytes::from_request(request, &state)
         .await
         .map_err(|rejection| ApiError::Validation {
             field: "body",
             message: rejection.body_text(),
         })?;
-    let format = if bytes.iter().all(|b| b.is_ascii_whitespace()) {
+    let format = if protobuf {
+        // An empty Protobuf body is the message with no `format`: `default`, like an empty
+        // JSON body.
+        let req = super::proto::writing_pb::CreateDraftRequest::decode(bytes).map_err(|_| {
+            ApiError::Validation {
+                field: "body",
+                message: "invalid protobuf body".into(),
+            }
+        })?;
+        match req.format.as_deref() {
+            None => DocumentFormat::Default,
+            Some(raw) => DocumentFormat::parse(raw)
+                .map_err(|err| crate::application::DraftError::from(InvalidInput::from(err)))?,
+        }
+    } else if bytes.iter().all(|b| b.is_ascii_whitespace()) {
         DocumentFormat::Default
     } else {
         let req: CreateDraftRequest =
@@ -432,26 +467,26 @@ async fn create_draft(
         .vink
         .create_draft_with_format(Some(owner), format)
         .await?;
-    Ok((StatusCode::CREATED, Json(Draft::from(&draft))))
+    Ok((StatusCode::CREATED, Wired(Draft::from(&draft))))
 }
 
 async fn get_draft(
     State(state): State<AppState>,
     Actor(actor): Actor,
     Path(raw): Path<String>,
-) -> Result<Json<Draft>, ApiError> {
+) -> Result<Wired<Draft>, ApiError> {
     let draft = state.vink.load_draft(actor, work_id(&raw)?).await?;
-    Ok(Json(Draft::from(&draft)))
+    Ok(Wired(Draft::from(&draft)))
 }
 
 async fn capture_snapshot(
     State(state): State<AppState>,
     Actor(actor): Actor,
     Path(raw): Path<String>,
-    body: Result<Json<CaptureSnapshotRequest>, JsonRejection>,
-) -> Result<(StatusCode, Json<CapturedSnapshotResponse>), ApiError> {
+    body: Result<WireBody<CaptureSnapshotRequest>, WireBodyRejection>,
+) -> Result<(StatusCode, Wired<CapturedSnapshotResponse>), ApiError> {
     let work = work_id(&raw)?;
-    let request = json_body(body)?;
+    let request = wire_body(body)?;
     let capture = state
         .vink
         .capture_snapshot(
@@ -469,7 +504,7 @@ async fn capture_snapshot(
     };
     Ok((
         status,
-        Json(CapturedSnapshotResponse {
+        Wired(CapturedSnapshotResponse {
             outcome: "saved",
             revision_id: capture.revision_id.to_string(),
             content_hash: capture.content_hash.to_string(),
@@ -485,10 +520,34 @@ async fn request_public(
     State(state): State<AppState>,
     Actor(actor): Actor,
     Path(raw): Path<String>,
+    body: Result<WireBody<RequestPublicRequest>, WireBodyRejection>,
+) -> Result<Wired<RequestPublicResponse>, ApiError> {
+    let work = work_id(&raw)?;
+    let request = wire_body(body)?;
+    request_public_for(&state, actor, work, request)
+        .await
+        .map(Wired)
+}
+
+async fn submit_legacy(
+    State(state): State<AppState>,
+    Actor(actor): Actor,
+    Path(raw): Path<String>,
     body: Result<Json<RequestPublicRequest>, JsonRejection>,
 ) -> Result<Json<RequestPublicResponse>, ApiError> {
     let work = work_id(&raw)?;
     let request = json_body(body)?;
+    request_public_for(&state, actor, work, request)
+        .await
+        .map(Json)
+}
+
+async fn request_public_for(
+    state: &AppState,
+    actor: Option<PrincipalId>,
+    work: WorkId,
+    request: RequestPublicRequest,
+) -> Result<RequestPublicResponse, ApiError> {
     let rev = RevisionId::parse(&request.revision_id).ok_or(ApiError::Validation {
         field: "revision_id",
         message: "revision_id must be a valid UUID".into(),
@@ -503,23 +562,23 @@ async fn request_public(
             request.expected_generation,
         )
         .await?;
-    Ok(Json(RequestPublicResponse {
+    Ok(RequestPublicResponse {
         outcome: outcome.outcome.as_str(),
         revision_id: request.revision_id,
         generation: outcome.generation.get(),
         ticket_id: outcome.ticket.map(|t| t.id.to_string()),
         replayed: outcome.replayed,
-    }))
+    })
 }
 
 async fn set_private(
     State(state): State<AppState>,
     Actor(actor): Actor,
     Path(raw): Path<String>,
-    body: Result<Json<SetPrivateRequest>, JsonRejection>,
-) -> Result<Json<SetPrivateResponse>, ApiError> {
+    body: Result<WireBody<SetPrivateRequest>, WireBodyRejection>,
+) -> Result<Wired<SetPrivateResponse>, ApiError> {
     let work = work_id(&raw)?;
-    let request = json_body(body)?;
+    let request = wire_body(body)?;
     let outcome = state
         .vink
         .set_private(
@@ -529,7 +588,7 @@ async fn set_private(
             request.expected_generation,
         )
         .await?;
-    Ok(Json(SetPrivateResponse {
+    Ok(Wired(SetPrivateResponse {
         outcome: outcome.outcome.as_str(),
         generation: outcome.generation.get(),
         replayed: outcome.replayed,
@@ -540,11 +599,11 @@ async fn delete_work(
     State(state): State<AppState>,
     Actor(actor): Actor,
     Path(raw): Path<String>,
-    body: Result<Json<SetPrivateRequest>, JsonRejection>,
-) -> Result<Json<SetPrivateResponse>, ApiError> {
+    body: Result<WireBody<SetPrivateRequest>, WireBodyRejection>,
+) -> Result<Wired<SetPrivateResponse>, ApiError> {
     let actor = actor.ok_or(ApiError::Unauthenticated)?;
     let work = work_id(&raw)?;
-    let request = json_body(body)?;
+    let request = wire_body(body)?;
     let outcome = state
         .vink
         .delete_work(
@@ -554,7 +613,7 @@ async fn delete_work(
             request.expected_generation,
         )
         .await?;
-    Ok(Json(SetPrivateResponse {
+    Ok(Wired(SetPrivateResponse {
         outcome: outcome.outcome.as_str(),
         generation: outcome.generation.get(),
         replayed: outcome.replayed,
@@ -565,7 +624,7 @@ async fn get_author_work_review(
     State(state): State<AppState>,
     Actor(actor): Actor,
     Path(raw): Path<String>,
-) -> Result<Json<AuthorWorkReviewView>, ApiError> {
+) -> Result<Wired<AuthorWorkReviewView>, ApiError> {
     let actor = actor.ok_or(ApiError::Unauthenticated)?;
     let work = work_id(&raw)?;
     let review = state
@@ -574,7 +633,7 @@ async fn get_author_work_review(
         .author_work_review(actor, work)
         .await?
         .ok_or(ApiError::NotFound)?;
-    Ok(Json(AuthorWorkReviewView {
+    Ok(Wired(AuthorWorkReviewView {
         state: author_publication_state_view(work, review.state)?,
         decisions: review
             .decisions
@@ -603,13 +662,13 @@ async fn get_author_publication_state(
     State(state): State<AppState>,
     Actor(actor): Actor,
     Path(raw): Path<String>,
-) -> Result<Json<AuthorPublicationState>, ApiError> {
+) -> Result<Wired<AuthorPublicationState>, ApiError> {
     let work = work_id(&raw)?;
     let facts = state
         .vink
         .load_author_publication_state(actor, work)
         .await?;
-    author_publication_state_view(work, facts).map(Json)
+    author_publication_state_view(work, facts).map(Wired)
 }
 
 fn author_publication_state_view(
@@ -741,12 +800,12 @@ async fn save_draft(
     Actor(actor): Actor,
     Path(raw): Path<String>,
     request: Request,
-) -> Result<Json<SavedDraftResponse>, ApiError> {
+) -> Result<Wired<SavedDraftResponse>, ApiError> {
     if actor.is_none() {
         return Err(ApiError::Unauthenticated);
     }
     // Read the bounded document only after the principal is known.
-    let body = json_body(Json::<SaveDraftRequest>::from_request(request, &state).await)?;
+    let body = wire_body(WireBody::<SaveDraftRequest>::from_request(request, &state).await)?;
     let saved = state
         .vink
         .save_draft(
@@ -759,7 +818,7 @@ async fn save_draft(
             },
         )
         .await?;
-    Ok(Json(SavedDraftResponse::from(&saved)))
+    Ok(Wired(SavedDraftResponse::from(&saved)))
 }
 
 async fn get_discussion(
@@ -1044,7 +1103,7 @@ async fn set_comment_endorsement(
 async fn list_tags(
     State(state): State<AppState>,
     query: Result<Query<TagListQuery>, QueryRejection>,
-) -> Result<Json<TagList>, ApiError> {
+) -> Result<Wired<TagList>, ApiError> {
     let query = query_params(query)?;
     let page = state
         .vink
@@ -1054,13 +1113,13 @@ async fn list_tags(
             cursor: query.cursor,
         })
         .await?;
-    Ok(Json(TagList::from(&page)))
+    Ok(Wired(TagList::from(&page)))
 }
 
 async fn suggest_tags(
     State(state): State<AppState>,
     query: Result<Query<TagSuggestionQuery>, QueryRejection>,
-) -> Result<Json<TagSuggestionList>, ApiError> {
+) -> Result<Wired<TagSuggestionList>, ApiError> {
     let query = query_params(query)?;
     let echoed = query.q.clone().unwrap_or_default();
     let suggestions = state
@@ -1072,41 +1131,41 @@ async fn suggest_tags(
             parent: query.parent,
         })
         .await?;
-    Ok(Json(TagSuggestionList::new(echoed, &suggestions)))
+    Ok(Wired(TagSuggestionList::new(echoed, &suggestions)))
 }
 
 async fn resolve_tag(
     State(state): State<AppState>,
     Path(raw): Path<String>,
-) -> Result<Json<TagResolutionView>, ApiError> {
+) -> Result<Wired<TagResolutionView>, ApiError> {
     let resolution = state.vink.resolve_tag(&raw).await?;
-    Ok(Json(TagResolutionView::from(&resolution)))
+    Ok(Wired(TagResolutionView::from(&resolution)))
 }
 
 async fn get_draft_tags(
     State(state): State<AppState>,
     Actor(actor): Actor,
     Path(raw): Path<String>,
-) -> Result<Json<DraftTags>, ApiError> {
+) -> Result<Wired<DraftTags>, ApiError> {
     if actor.is_none() {
         return Err(ApiError::Unauthenticated);
     }
     let tags = state.vink.work_tags(actor, work_id(&raw)?).await?;
-    Ok(Json(DraftTags::from(&tags)))
+    Ok(Wired(DraftTags::from(&tags)))
 }
 
 async fn save_draft_tags(
     State(state): State<AppState>,
     Actor(actor): Actor,
     Path(raw): Path<String>,
-    body: Result<Json<SaveDraftTagsRequest>, JsonRejection>,
-) -> Result<Json<SavedDraftTagsResponse>, ApiError> {
+    body: Result<WireBody<SaveDraftTagsRequest>, WireBodyRejection>,
+) -> Result<Wired<SavedDraftTagsResponse>, ApiError> {
     // Authentication is decided before the body is inspected.
     if actor.is_none() {
         return Err(ApiError::Unauthenticated);
     }
     let work_id = work_id(&raw)?;
-    let body = json_body(body)?;
+    let body = wire_body(body)?;
     let saved = state
         .vink
         .save_work_tags(
@@ -1119,5 +1178,5 @@ async fn save_draft_tags(
             },
         )
         .await?;
-    Ok(Json(SavedDraftTagsResponse::from(&saved)))
+    Ok(Wired(SavedDraftTagsResponse::from(&saved)))
 }

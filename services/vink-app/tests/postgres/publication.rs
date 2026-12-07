@@ -5,6 +5,7 @@
 //! ordering, and schema upgrade compatibility.
 
 use axum::http::StatusCode;
+use prost::Message as _;
 use serde_json::json;
 use sqlx::Acquire;
 use std::sync::Arc;
@@ -12,6 +13,8 @@ use uuid::Uuid;
 
 use vink_app::domain::ids::{PrincipalId, WorkId};
 use vink_app::domain::principal::SuspensionReason;
+use vink_app::http::proto::publication_pb;
+use vink_app::http::wire::{MEDIA_TYPE_JSON, MEDIA_TYPE_PROTOBUF};
 use vink_app::persistence::{reinstate_principal, suspend_principal};
 
 use super::*;
@@ -251,29 +254,46 @@ async fn test_request_public_and_ticket_creation(pool: PgPool) {
     let r2_str = json(&body)["revision_id"].as_str().unwrap().to_string();
     let r2_uuid = Uuid::parse_str(&r2_str).unwrap();
 
-    // 1. Submit request-public for r2
-    let (status, cache, body) = call(
-        &app,
-        "POST",
-        &request_public_path(work_id),
-        Some(author_id),
-        Some(ORIGIN),
-        Some(json!({
-            "command_key": "pub-0000000r2",
-            "revision_id": r2_str,
-            "expected_generation": 2
-        })),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(cache.as_deref(), Some("no-store"));
-    let pub_res = json(&body);
-    assert_eq!(pub_res["outcome"], "submitted");
-    assert_eq!(pub_res["generation"], 3);
-    assert_eq!(pub_res["replayed"], false);
-    assert!(pub_res["ticket_id"].is_string());
+    let alias = format!("/api/v1/works/{work_id}/publication/submit");
+    let submit = |path: &str| {
+        Request::post(path)
+            .header("x-test-principal", author_id.to_string())
+            .header(header::ORIGIN, ORIGIN)
+            .header(header::ACCEPT, MEDIA_TYPE_PROTOBUF)
+            .header(header::CONTENT_TYPE, MEDIA_TYPE_PROTOBUF)
+            .body(Body::from(
+                publication_pb::RequestPublicRequest {
+                    command_key: Some("pub-0000000r2".into()),
+                    revision_id: Some(r2_str.clone()),
+                    expected_generation: Some(2),
+                }
+                .encode_to_vec(),
+            ))
+            .unwrap()
+    };
+    let refused = app.clone().oneshot(submit(&alias)).await.unwrap();
+    assert_eq!(refused.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(refused.headers()[header::CONTENT_TYPE], MEDIA_TYPE_JSON);
 
-    let ticket_uuid = Uuid::parse_str(pub_res["ticket_id"].as_str().unwrap()).unwrap();
+    // 1. Submit request-public for r2 over the negotiated route.
+    let response = app
+        .clone()
+        .oneshot(submit(&request_public_path(work_id)))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+    assert_eq!(
+        response.headers()[header::CONTENT_TYPE],
+        MEDIA_TYPE_PROTOBUF
+    );
+    assert_eq!(response.headers()[header::VARY], "Accept");
+    let bytes = response.into_body().collect().await.unwrap().to_bytes();
+    let submitted = publication_pb::RequestPublicReceipt::decode(bytes).unwrap();
+    assert_eq!(submitted.outcome, "submitted");
+    assert_eq!(submitted.generation, 3);
+    assert!(!submitted.replayed);
+    let ticket_uuid = Uuid::parse_str(submitted.ticket_id.as_deref().unwrap()).unwrap();
 
     // Verify ticket in work_evaluation_jobs
     let job_state: String = sqlx::query_scalar(
@@ -310,11 +330,11 @@ async fn test_request_public_and_ticket_creation(pool: PgPool) {
     .unwrap();
     assert_eq!(receipt_count, 1);
 
-    // 2. Replay request-public with same command key
+    // 2. The old JSON alias replays the same receipt.
     let (status, cache, body) = call(
         &app,
         "POST",
-        &request_public_path(work_id),
+        &alias,
         Some(author_id),
         Some(ORIGIN),
         Some(json!({
@@ -330,6 +350,7 @@ async fn test_request_public_and_ticket_creation(pool: PgPool) {
     assert_eq!(replay_res["outcome"], "submitted");
     assert_eq!(replay_res["generation"], 3);
     assert_eq!(replay_res["replayed"], true);
+    assert!(replay_res["ticket_id"].is_null());
 
     // 3. Command key reuse with different revision
     let (status, _, body) = call(

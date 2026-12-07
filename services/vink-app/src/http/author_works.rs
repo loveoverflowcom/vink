@@ -146,7 +146,9 @@ mod tests {
                 }),
             }],
         };
-        let actual = serde_json::to_value(AuthorWorkList::from(page)).unwrap();
+        let list = AuthorWorkList::from(page);
+        crate::http::proto_fixtures::assert_pb("author.works.page.pb", &list);
+        let actual = serde_json::to_value(list).unwrap();
         let expected: serde_json::Value = serde_json::from_str(include_str!(
             "../../contracts/http/v1/fixtures/author.works.page.json"
         ))
@@ -277,19 +279,23 @@ mod tests {
                 ),
             ],
         };
-        for (page, fixture) in [
+        for (page, fixture, pb) in [
             (
                 started,
                 include_str!("../../contracts/http/v1/fixtures/author.works.views.json"),
+                "author.works.views.pb",
             ),
             (
                 not_started,
                 include_str!(
                     "../../contracts/http/v1/fixtures/author.works.views-not-started.json"
                 ),
+                "author.works.views-not-started.pb",
             ),
         ] {
-            let actual = serde_json::to_value(AuthorWorkList::from(page)).unwrap();
+            let list = AuthorWorkList::from(page);
+            crate::http::proto_fixtures::assert_pb(pb, &list);
+            let actual = serde_json::to_value(list).unwrap();
             let expected: serde_json::Value = serde_json::from_str(fixture).unwrap();
             assert_eq!(actual, expected);
             for work in actual["works"].as_array().unwrap() {

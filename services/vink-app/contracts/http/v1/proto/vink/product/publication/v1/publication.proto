@@ -1,0 +1,192 @@
+syntax = "proto3";
+
+package vink.product.publication.v1;
+
+import "vink/product/common/v1/common.proto";
+import "vink/product/writing/v1/writing.proto";
+
+// Publication reads, the author's publication commands and review (Epic #884 PR 04).
+// Timestamps are RFC 3339 strings with the JSON text. Textual states (`audience`, `lifecycle`,
+// `moderation`, `outcome`, appeal `state`) keep the JSON token, so a value this build does not
+// know is read as unknown, never as private, approved or empty.
+
+// A published revision as the public sees it (`GET …/publication`, Reader `published`).
+message Publication {
+  string work_id = 1;
+  string revision_id = 2;
+  string title = 3;
+  string author_display_name = 4;
+  vink.product.common.v1.AuthorProjection author = 5;
+  string published_at_rfc3339 = 6;
+  vink.product.writing.v1.Document document = 7;
+  repeated vink.product.common.v1.PublicTag tags = 8;
+  repeated vink.product.common.v1.PublicTag child_tags = 9;
+}
+
+// Reader control facts without a body.
+message ReaderWork {
+  string work_id = 1;
+}
+
+// Reader control fact of a work withdrawn from review.
+message ReaderReviewWithdrawn {
+  string work_id = 1;
+  string author_name = 2;
+}
+
+// Answer of `GET /api/v1/works/{work_id}/reader` (`status` in JSON).
+message ReaderResponse {
+  oneof status {
+    Publication published = 1;
+    ReaderWork hidden = 2;
+    ReaderWork author_deleted = 3;
+    ReaderReviewWithdrawn review_withdrawn = 4;
+  }
+}
+
+// Request of `POST /api/v1/works/{work_id}/snapshots`. Presence is explicit: an omitted field
+// is a validation failure, never zero.
+message CaptureSnapshotRequest {
+  optional string command_key = 1;
+  optional int64 expected_draft_version = 2;
+  optional int64 expected_metadata_version = 3;
+}
+
+// Answer of `POST /api/v1/works/{work_id}/snapshots` (`201` first, `200` on a replay).
+message CapturedSnapshot {
+  string outcome = 1;
+  string revision_id = 2;
+  string content_hash = 3;
+  optional string metadata_snapshot_id = 4;
+  int64 draft_version = 5;
+  int64 metadata_version = 6;
+  bool replayed = 7;
+}
+
+// Request of `POST …/publication/request-public`.
+message RequestPublicRequest {
+  optional string command_key = 1;
+  optional string revision_id = 2;
+  optional int64 expected_generation = 3;
+}
+
+// Answer of `POST …/publication/request-public`. A replay carries no ticket.
+message RequestPublicReceipt {
+  string outcome = 1;
+  string revision_id = 2;
+  int64 generation = 3;
+  optional string ticket_id = 4;
+  bool replayed = 5;
+}
+
+// Request of `POST …/publication/set-private` and `POST /api/v1/works/{work_id}/delete`.
+message AudienceCommandRequest {
+  optional string command_key = 1;
+  optional int64 expected_generation = 2;
+}
+
+// Answer of `POST …/publication/set-private` and `POST …/delete`.
+message AudienceCommandReceipt {
+  string outcome = 1;
+  int64 generation = 2;
+  bool replayed = 3;
+}
+
+// The author's current publish intent.
+message PublishIntent {
+  string revision_id = 1;
+  int64 generation = 2;
+}
+
+// The revision the public reads now.
+message PublicPointer {
+  string revision_id = 1;
+  int64 intent_generation = 2;
+}
+
+// One frozen revision of the author's work and its moderation.
+message AuthorRevision {
+  bool can_appeal = 1;
+  optional string decision_reason = 2;
+  optional string reason_message = 3;
+  optional string reason_code = 4;
+  string revision_id = 5;
+  string title = 6;
+  string content_hash = 7;
+  string moderation = 8;
+  optional int64 decision_version = 9;
+  optional string metadata_snapshot_id = 10;
+  string created_at_rfc3339 = 11;
+}
+
+// An evaluation still open for one revision.
+message OpenTicket {
+  string evaluation_id = 1;
+  string revision_id = 2;
+  int64 policy_version = 3;
+}
+
+// Answer of `GET …/publication/state`.
+message AuthorPublicationState {
+  string work_id = 1;
+  string audience = 2;
+  string lifecycle = 3;
+  int64 generation = 4;
+  optional PublishIntent intent = 5;
+  optional PublicPointer pointer = 6;
+  repeated AuthorRevision revisions = 7;
+  optional OpenTicket open_ticket = 8;
+}
+
+// One concluded decision as its author may see it.
+message AuthorWorkDecision {
+  string revision_id = 1;
+  int64 decision_version = 2;
+  string outcome = 3;
+  bool is_current = 4;
+  bool action_required = 5;
+  bool can_appeal = 6;
+  optional string reason = 7;
+  optional string reason_message = 8;
+  optional string reason_code = 9;
+  string decided_at_rfc3339 = 10;
+}
+
+// One appeal of the author.
+message Appeal {
+  string id = 1;
+  string work_id = 2;
+  string revision_id = 3;
+  int64 decision_version = 4;
+  string state = 5;
+  string notice = 6;
+  optional string resolution_reason = 7;
+  optional string author_reason = 8;
+  optional int64 resulting_decision_version = 9;
+  string created_at_rfc3339 = 10;
+}
+
+// Answer of `GET …/publication/review`: state, decisions and appeals from one snapshot.
+message AuthorWorkReview {
+  AuthorPublicationState state = 1;
+  repeated AuthorWorkDecision decisions = 2;
+  repeated Appeal appeals = 3;
+}
+
+// Request of `POST /api/v1/works/{work}/revisions/{revision}/appeals`. An absent
+// `author_reason` files without a reason (JSON omitted or `null`).
+message FileAppealRequest {
+  optional int64 expected_decision_version = 1;
+  optional string author_reason = 2;
+}
+
+// Answer of `POST …/appeals`.
+message FiledAppeal {
+  Appeal appeal = 1;
+  bool replayed = 2;
+}
+
+// Answer of `GET /api/v1/works/{work}/appeals`: a JSON array, a repeated field here.
+message OwnAppeals {
+  repeated Appeal appeals = 1;
+}

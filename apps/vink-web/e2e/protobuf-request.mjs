@@ -71,7 +71,17 @@ export const SCHEMAS = {
   snapshotCommand: { 1: ['command_key', 'string'], 2: ['up_to_snapshot', 'string'] },
   // vink.product.notifications.v1.ReadCommandRequest
   readCommand: { 1: ['command_key', 'string'], 2: ['group_id', 'string'], 3: ['observed_group_version', 'int'] },
+  // vink.product.writing.v1.CreateDraftRequest (#889)
+  createDraft: { 1: ['format', 'string'] },
+  // vink.product.writing.v1.SaveDraftRequest (#889)
+  saveDraft: {
+    1: ['expected_version', 'int'], 2: ['title', 'string'],
+    3: ['document', { 1: ['format', 'string'], 2: ['source', 'string'] }],
+  },
 };
+
+// The raw body bytes, whichever carrier the request used.
+export const requestBytes = request => bytes(request);
 
 // The JSON-shaped body of a request, decoded with `schema` when it travelled as Protobuf.
 export function requestBody(request, schema) {

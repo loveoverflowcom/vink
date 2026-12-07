@@ -1,0 +1,82 @@
+syntax = "proto3";
+
+package vink.product.tags.v1;
+
+// The curated tag catalog and a draft's own tags (Epic #884 PR 04). Textual states (`facet`,
+// `status`, `resolution`, `match`) keep the JSON token, so a new value is not a crash.
+
+// A short reference to another tag: a retired tag's successor or a child theme's root.
+message TagRef {
+  string tag_id = 1;
+  string label = 2;
+  string slug = 3;
+}
+
+// One catalog tag. `status` is `active` or `retired`.
+message Tag {
+  string tag_id = 1;
+  string facet = 2;
+  string label = 3;
+  string slug = 4;
+  optional string description = 5;
+  string status = 6;
+  optional TagRef successor = 7;
+  optional TagRef parent = 8;
+}
+
+// Answer of `GET /api/v1/tags`.
+message TagList {
+  repeated Tag tags = 1;
+  bool truncated = 2;
+  optional string next_cursor = 3;
+  optional TagRef parent = 4;
+}
+
+// One suggestion of `GET /api/v1/tags/suggestions`. `match` is `exact`, `folded` or `prefix`.
+message TagSuggestion {
+  Tag tag = 1;
+  string match = 2;
+  optional string via_alias = 3;
+}
+
+// Answer of `GET /api/v1/tags/suggestions`; `query` echoes `q`.
+message TagSuggestionList {
+  string query = 1;
+  repeated TagSuggestion suggestions = 2;
+}
+
+// Answer of `GET /api/v1/tags/slugs/{slug}`: `canonical`, `redirect` or `retired`.
+message TagResolution {
+  string resolution = 1;
+  Tag tag = 2;
+}
+
+// Answer of `GET /api/v1/drafts/{work_id}/tags`.
+message DraftTags {
+  string work_id = 1;
+  int64 version = 2;
+  optional Tag form = 3;
+  repeated Tag themes = 4;
+}
+
+// Request of `PUT /api/v1/drafts/{work_id}/tags`: the whole desired state. Every field is
+// required, as in JSON: `form` is one of `form_id` or `form_clear = true` (JSON `null`); an
+// omitted choice is a validation failure, never a clear. `themes` (possibly empty) clears by
+// being empty, because a JSON client sends `[]` explicitly too.
+message SaveDraftTagsRequest {
+  optional int64 expected_version = 1;
+  oneof form_choice {
+    string form_id = 2;
+    bool form_clear = 3;
+  }
+  repeated string themes = 4;
+}
+
+// Answer of `PUT /api/v1/drafts/{work_id}/tags`.
+message SavedDraftTags {
+  string work_id = 1;
+  int64 version = 2;
+  bool changed = 3;
+  optional string form = 4;
+  repeated string themes = 5;
+}

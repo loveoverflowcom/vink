@@ -780,7 +780,13 @@ pub fn tag_sheet_resource(
                 #[cfg(not(feature = "ssr"))]
                 let read = match cached.as_ref().and_then(|read| read.catalog.as_ref().ok()) {
                     Some(list) if !list.tags.is_empty() => Ok(list.clone()),
-                    _ => public_get("/api/v1/tags".into()).await,
+                    _ => {
+                        public_typed_get(
+                            &crate::contract::proto::operations::PRODUCT_TAGS_LIST_TAGS,
+                            "/api/v1/tags".into(),
+                        )
+                        .await
+                    }
                 };
                 // Without a usable catalog the sheet shows its own error or empty state; no
                 // lookups run for a sheet that cannot offer a choice.
@@ -814,7 +820,11 @@ pub fn tag_sheet_resource(
                         LoadError,
                     > = {
                         looked_up_slug = true;
-                        public_get(tag_slug_path(&slug)).await
+                        public_typed_get(
+                            &crate::contract::proto::operations::PRODUCT_TAGS_RESOLVE_TAG,
+                            tag_slug_path(&slug),
+                        )
+                        .await
                     };
                     if let Ok(resolution) = resolved {
                         facts.push((slug, resolution.tag));
@@ -838,7 +848,13 @@ pub fn tag_sheet_resource(
                             {
                                 Ok(page.clone())
                             }
-                            _ => public_get(tag_branch_path(&root.slug)).await,
+                            _ => {
+                                public_typed_get(
+                                    &crate::contract::proto::operations::PRODUCT_TAGS_LIST_TAGS,
+                                    tag_branch_path(&root.slug),
+                                )
+                                .await
+                            }
                         };
                         Some((root, page))
                     }
@@ -985,6 +1001,23 @@ async fn public_get<T: serde::de::DeserializeOwned>(path: String) -> Result<T, L
     }
 }
 
+/// A public `no-store` read of a negotiated operation, with [`public_get`]'s refusal mapping.
+#[cfg(not(feature = "ssr"))]
+async fn public_typed_get<T: wire::WireDecode>(
+    meta: &'static crate::contract::proto::operations::OperationMeta,
+    path: String,
+) -> Result<T, LoadError> {
+    #[cfg(feature = "browser")]
+    {
+        product_get(meta, &path).await.map_err(public_load_error)
+    }
+    #[cfg(not(feature = "browser"))]
+    {
+        let _ = (meta, path);
+        Err(LoadError::Unavailable)
+    }
+}
+
 /// Browser public reads go through the tab's READ-02 owner (cache-first, single-flight).
 #[cfg(not(feature = "ssr"))]
 async fn public(
@@ -1009,9 +1042,22 @@ pub(crate) async fn fetch_public<T: serde::de::DeserializeOwned>(
     http::public(path).await
 }
 
+/// [`fetch_public`] of a negotiated operation (the Reader, Epic #884 PR 04), in the codec chosen
+/// before sending.
+#[cfg(feature = "browser")]
+pub(crate) async fn fetch_public_typed<T: wire::WireDecode>(
+    path: &str,
+) -> crate::freshness::Outcome<T> {
+    http::typed_public(path, api_codec()).await
+}
+
 #[cfg(feature = "browser")]
 pub async fn list_drafts() -> Result<DraftList, ApiError> {
-    http::get("/api/v1/drafts").await
+    product_get(
+        &crate::contract::proto::operations::PRODUCT_DRAFTS_LIST_DRAFTS,
+        "/api/v1/drafts",
+    )
+    .await
 }
 
 /// Private summary search. Each value is encoded separately; it cannot add query parameters.
@@ -1046,7 +1092,11 @@ pub async fn search_author_works(
 ) -> Result<crate::contract::author_works::AuthorWorkList, ApiError> {
     let path =
         drafts_path(q, sort, limit, cursor).replacen("/api/v1/drafts?", "/api/v1/author/works?", 1);
-    http::get(&path).await
+    product_get(
+        &crate::contract::proto::operations::PRODUCT_DRAFTS_LIST_AUTHOR_WORKS,
+        &path,
+    )
+    .await
 }
 
 #[cfg(feature = "browser")]
@@ -1056,7 +1106,11 @@ pub async fn search_drafts(
     limit: usize,
     cursor: Option<&str>,
 ) -> Result<DraftList, ApiError> {
-    http::get(&drafts_path(q, sort, limit, cursor)).await
+    product_get(
+        &crate::contract::proto::operations::PRODUCT_DRAFTS_LIST_DRAFTS,
+        &drafts_path(q, sort, limit, cursor),
+    )
+    .await
 }
 
 #[cfg(test)]
@@ -1084,22 +1138,25 @@ pub async fn create_draft() -> Result<Draft, ApiError> {
 pub async fn create_draft_with_format(
     format: crate::contract::DocumentFormatDto,
 ) -> Result<Draft, ApiError> {
-    match format {
-        crate::contract::DocumentFormatDto::Default => {
-            http::send::<(), Draft>("POST", "/api/v1/drafts", None).await
-        }
-        crate::contract::DocumentFormatDto::Markdown => {
-            let body = crate::contract::CreateDraftRequest {
-                format: Some(format),
-            };
-            http::send("POST", "/api/v1/drafts", Some(&body)).await
-        }
-    }
+    // `default` is the empty message (an empty Protobuf body, `{}` in JSON).
+    let body = crate::contract::CreateDraftRequest {
+        format: (format != crate::contract::DocumentFormatDto::Default).then_some(format),
+    };
+    product_send(
+        &crate::contract::proto::operations::PRODUCT_DRAFTS_CREATE_DRAFT,
+        "/api/v1/drafts",
+        &body,
+    )
+    .await
 }
 
 #[cfg(feature = "browser")]
 pub async fn load_draft(work_id: String) -> Result<Draft, ApiError> {
-    http::get(&format!("/api/v1/drafts/{work_id}")).await
+    product_get(
+        &crate::contract::proto::operations::PRODUCT_DRAFTS_GET_DRAFT,
+        &format!("/api/v1/drafts/{work_id}"),
+    )
+    .await
 }
 
 #[cfg(feature = "browser")]
@@ -1107,7 +1164,12 @@ pub async fn save_draft(
     work_id: String,
     request: SaveDraftRequest,
 ) -> Result<SavedDraft, ApiError> {
-    http::send("PUT", &format!("/api/v1/drafts/{work_id}"), Some(&request)).await
+    product_send(
+        &crate::contract::proto::operations::PRODUCT_DRAFTS_SAVE_DRAFT,
+        &format!("/api/v1/drafts/{work_id}"),
+        &request,
+    )
+    .await
 }
 
 /// `GET /api/v1/drafts/{id}/tags` (and its `PUT`), with the work ID encoded as one segment.
@@ -1133,7 +1195,11 @@ pub fn tag_suggestions_path(q: &str, facet: &str) -> String {
 /// The active catalog (forms first, at most 200, `truncated` beyond). Public, no actor.
 #[cfg(feature = "browser")]
 pub async fn load_tag_catalog() -> Result<crate::contract::TagList, ApiError> {
-    http::get("/api/v1/tags").await
+    product_get(
+        &crate::contract::proto::operations::PRODUCT_TAGS_LIST_TAGS,
+        "/api/v1/tags",
+    )
+    .await
 }
 
 #[cfg(feature = "browser")]
@@ -1141,12 +1207,20 @@ pub async fn suggest_tags(
     q: &str,
     facet: &str,
 ) -> Result<crate::contract::TagSuggestions, ApiError> {
-    http::get(&tag_suggestions_path(q, facet)).await
+    product_get(
+        &crate::contract::proto::operations::PRODUCT_TAGS_SUGGEST_TAGS,
+        &tag_suggestions_path(q, facet),
+    )
+    .await
 }
 
 #[cfg(feature = "browser")]
 pub async fn load_draft_tags(work_id: &str) -> Result<crate::contract::DraftTags, ApiError> {
-    http::get(&draft_tags_path(work_id)).await
+    product_get(
+        &crate::contract::proto::operations::PRODUCT_TAGS_GET_DRAFT_TAGS,
+        &draft_tags_path(work_id),
+    )
+    .await
 }
 
 #[cfg(feature = "browser")]
@@ -1154,7 +1228,12 @@ pub async fn save_draft_tags(
     work_id: &str,
     request: &crate::contract::SaveDraftTagsRequest,
 ) -> Result<crate::contract::SavedDraftTags, ApiError> {
-    http::send("PUT", &draft_tags_path(work_id), Some(request)).await
+    product_send(
+        &crate::contract::proto::operations::PRODUCT_TAGS_SAVE_DRAFT_TAGS,
+        &draft_tags_path(work_id),
+        request,
+    )
+    .await
 }
 
 /// `GET /api/v1/works/{id}/publication/state` (and the author's three commands below): the work
@@ -1171,10 +1250,12 @@ pub fn publication_state_path(work_id: &str) -> String {
     author_work_path(work_id, "publication/state")
 }
 
+#[cfg(any(feature = "browser", test))]
 pub(crate) fn author_work_review_path(work_id: &str) -> String {
     author_work_path(work_id, "publication/review")
 }
 
+#[cfg(any(feature = "browser", test))]
 pub(crate) fn file_appeal_path(work_id: &str, revision_id: &str) -> String {
     use percent_encoding::utf8_percent_encode;
     author_work_path(
@@ -1207,7 +1288,38 @@ pub fn delete_work_path(work_id: &str) -> String {
 pub async fn load_publication_state(
     work_id: &str,
 ) -> Result<crate::contract::publication::AuthorPublicationState, ApiError> {
-    http::get(&publication_state_path(work_id)).await
+    product_get(
+        &crate::contract::proto::operations::PRODUCT_PUBLICATION_STATE,
+        &publication_state_path(work_id),
+    )
+    .await
+}
+
+/// The author's review of one work: state, decisions and appeals from one snapshot.
+#[cfg(feature = "browser")]
+pub(crate) async fn load_author_work_review(
+    work_id: &str,
+) -> Result<crate::contract::moderation::AuthorWorkReview, ApiError> {
+    product_get(
+        &crate::contract::proto::operations::PRODUCT_PUBLICATION_REVIEW,
+        &author_work_review_path(work_id),
+    )
+    .await
+}
+
+/// Files one appeal; a replay with the same decision version answers the first receipt.
+#[cfg(feature = "browser")]
+pub(crate) async fn file_appeal(
+    work_id: &str,
+    revision_id: &str,
+    request: &crate::contract::moderation::FileAppealRequest,
+) -> Result<crate::contract::moderation::Filed, ApiError> {
+    product_send(
+        &crate::contract::proto::operations::PRODUCT_PUBLICATION_FILE_APPEAL,
+        &file_appeal_path(work_id, revision_id),
+        request,
+    )
+    .await
 }
 
 /// Freezes the saved draft and tags. Every call carries a `command_key`; a replay with the same
@@ -1217,7 +1329,12 @@ pub async fn capture_snapshot(
     work_id: &str,
     request: &crate::contract::publication::CaptureSnapshotRequest,
 ) -> Result<crate::contract::publication::CapturedSnapshot, ApiError> {
-    http::send("POST", &snapshots_path(work_id), Some(request)).await
+    product_send(
+        &crate::contract::proto::operations::PRODUCT_PUBLICATION_CAPTURE,
+        &snapshots_path(work_id),
+        request,
+    )
+    .await
 }
 
 #[cfg(feature = "browser")]
@@ -1225,7 +1342,12 @@ pub async fn request_public(
     work_id: &str,
     request: &crate::contract::publication::RequestPublicRequest,
 ) -> Result<crate::contract::publication::RequestPublicReceipt, ApiError> {
-    http::send("POST", &request_public_path(work_id), Some(request)).await
+    product_send(
+        &crate::contract::proto::operations::PRODUCT_PUBLICATION_REQUEST_PUBLIC,
+        &request_public_path(work_id),
+        request,
+    )
+    .await
 }
 
 #[cfg(feature = "browser")]
@@ -1233,7 +1355,12 @@ pub async fn set_private(
     work_id: &str,
     request: &crate::contract::publication::SetPrivateRequest,
 ) -> Result<crate::contract::publication::SetPrivateReceipt, ApiError> {
-    http::send("POST", &set_private_path(work_id), Some(request)).await
+    product_send(
+        &crate::contract::proto::operations::PRODUCT_PUBLICATION_SET_PRIVATE,
+        &set_private_path(work_id),
+        request,
+    )
+    .await
 }
 
 #[cfg(feature = "browser")]
@@ -1241,7 +1368,12 @@ pub async fn delete_work(
     work_id: &str,
     request: &crate::contract::publication::SetPrivateRequest,
 ) -> Result<crate::contract::publication::SetPrivateReceipt, ApiError> {
-    http::send("POST", &delete_work_path(work_id), Some(request)).await
+    product_send(
+        &crate::contract::proto::operations::PRODUCT_PUBLICATION_DELETE,
+        &delete_work_path(work_id),
+        request,
+    )
+    .await
 }
 
 /// Calls that end after 30 s: a lost answer to a write is then uncertain, never a rejection.
@@ -1314,7 +1446,32 @@ fn saved_work_path(work_id: &str) -> String {
 pub(crate) async fn load_saved_work(
     work_id: &str,
 ) -> Result<crate::contract::SavedWorkState, ApiError> {
-    http::saved_work("GET", &saved_work_path(work_id), None).await
+    saved_work_call(
+        &crate::contract::proto::operations::PRODUCT_SAVED_WORKS_STATE,
+        &saved_work_path(work_id),
+        None,
+    )
+    .await
+}
+
+/// A bounded, no-store saved-work call in the negotiated codec, optionally bound to the
+/// principal that started the intent (the server still authenticates the actor).
+#[cfg(feature = "browser")]
+async fn saved_work_call<T: wire::WireDecode>(
+    meta: &'static crate::contract::proto::operations::OperationMeta,
+    path: &str,
+    principal: Option<&str>,
+) -> Result<T, ApiError> {
+    let header = principal.map(|principal| ("x-vink-expected-principal", principal));
+    // `PUT` carries the empty message; `GET` and `DELETE` carry no body.
+    let body = (meta.method == "PUT").then_some(&());
+    http::typed_no_store(
+        wire::TypedCall::new(meta, api_codec()),
+        path,
+        body,
+        header.as_slice(),
+    )
+    .await
 }
 
 #[cfg(feature = "browser")]
@@ -1327,7 +1484,12 @@ pub(crate) async fn load_saved_works(
         Some(cursor) => format!("{path}?cursor={}", encode_segment(cursor)),
         None => path.to_owned(),
     };
-    http::saved_work("GET", &path, Some(principal)).await
+    saved_work_call(
+        &crate::contract::proto::operations::PRODUCT_SAVED_WORKS_LIST,
+        &path,
+        Some(principal),
+    )
+    .await
 }
 
 #[cfg(feature = "browser")]
@@ -1335,7 +1497,12 @@ pub(crate) async fn reconcile_saved_work(
     work_id: &str,
     principal: &str,
 ) -> Result<crate::contract::SavedWorkState, ApiError> {
-    http::saved_work("GET", &saved_work_path(work_id), Some(principal)).await
+    saved_work_call(
+        &crate::contract::proto::operations::PRODUCT_SAVED_WORKS_STATE,
+        &saved_work_path(work_id),
+        Some(principal),
+    )
+    .await
 }
 
 /// A notification may name a removed row only after a fresh, public Reader projection.
@@ -1343,7 +1510,16 @@ pub(crate) async fn reconcile_saved_work(
 pub(crate) async fn readable_saved_title(work_id: &str) -> Option<String> {
     use crate::contract::ReaderResponse;
     let path = format!("/api/v1/works/{}/reader", encode_segment(work_id));
-    match http::saved_work("GET", &path, None).await.ok()? {
+    let reader = http::typed_no_store::<(), ReaderResponse>(
+        wire::TypedCall::new(
+            &crate::contract::proto::operations::PRODUCT_PUBLICATION_READER,
+            api_codec(),
+        ),
+        &path,
+        None,
+        &[],
+    );
+    match reader.await.ok()? {
         ReaderResponse::Published(work) if work.work_id == work_id => Some(work.title),
         _ => None,
     }
@@ -1362,8 +1538,12 @@ pub(crate) async fn set_saved_work(
         "{}?expected_generation={expected_generation}",
         saved_work_path(work_id)
     );
-    let method = if saved { "PUT" } else { "DELETE" };
-    http::saved_work(method, &path, Some(principal)).await
+    let meta = if saved {
+        &crate::contract::proto::operations::PRODUCT_SAVED_WORKS_SET_PUT
+    } else {
+        &crate::contract::proto::operations::PRODUCT_SAVED_WORKS_SET_DELETE
+    };
+    saved_work_call(meta, &path, Some(principal)).await
 }
 
 #[cfg(feature = "browser")]
@@ -1492,39 +1672,6 @@ mod http {
             Ok(resp) => super::classify_view_status(resp.status()),
             Err(_) => super::ViewSendOutcome::Retry,
         }
-    }
-
-    pub(super) async fn no_store<B: Serialize, T: DeserializeOwned>(
-        method: &str,
-        path: &str,
-        body: Option<&B>,
-        headers: &[(&str, &str)],
-    ) -> Result<T, ApiError> {
-        let deadline = Deadline::new()?;
-        let signal = deadline.0.signal();
-        let builder = request(method, path, Some(&signal))
-            .ok_or(ApiError::Unexpected { status: 0 })?
-            .cache(web_sys::RequestCache::NoStore);
-        let builder = headers.iter().fold(builder, |builder, (name, value)| {
-            builder.header(name, value)
-        });
-        let request = match body {
-            Some(body) => builder.json(body),
-            None => builder.build(),
-        }
-        .map_err(|_| ApiError::Unexpected { status: 0 })?;
-        let response = request.send().await.map_err(|_| ApiError::Network)?;
-        decode(path, response).await
-    }
-
-    /// A bounded, no-store private request. The caller can bind it to a confirmed principal.
-    pub(super) async fn saved_work<T: DeserializeOwned>(
-        method: &str,
-        path: &str,
-        principal: Option<&str>,
-    ) -> Result<T, ApiError> {
-        let header = principal.map(|principal| ("x-vink-expected-principal", principal));
-        no_store::<(), T>(method, path, None, header.as_slice()).await
     }
 
     pub(crate) async fn reputation_get<T: DeserializeOwned>(
@@ -1694,6 +1841,106 @@ mod http {
             .await
             .map_err(|_| ApiError::Network)?;
         decode_typed::<T, P>(call.codec, path, response).await
+    }
+
+    /// A bounded, `no-store` typed request with extra headers (expected principal, idempotency
+    /// key) in the codec of `call`, for any method of the catalog. `body` is encoded only when
+    /// present; a read sends none.
+    pub(super) async fn typed_no_store<B, T>(
+        call: super::wire::TypedCall,
+        path: &str,
+        body: Option<&B>,
+        headers: &[(&str, &str)],
+    ) -> Result<T, ApiError>
+    where
+        B: super::wire::WireEncode,
+        T: super::wire::WireDecode,
+    {
+        let deadline = Deadline::new()?;
+        let signal = deadline.0.signal();
+        let builder = request(call.meta.method, path, Some(&signal))
+            .ok_or(ApiError::Unexpected { status: 0 })?
+            .cache(web_sys::RequestCache::NoStore)
+            .header("accept", call.codec.accept_header());
+        let builder = headers.iter().fold(builder, |builder, (name, value)| {
+            builder.header(name, value)
+        });
+        let request = match body {
+            Some(body) => {
+                let (content_type, payload) =
+                    super::wire::encode_request(call, body, |body| body.to_proto())?;
+                builder
+                    .header("content-type", content_type)
+                    .body(js_sys::Uint8Array::from(payload.as_slice()))
+            }
+            None => builder.build(),
+        }
+        .map_err(|_| ApiError::Unexpected { status: 0 })?;
+        let response = request.send().await.map_err(|_| ApiError::Network)?;
+        decode_typed::<T, T::Proto>(call.codec, path, response).await
+    }
+
+    /// [`public`] in the negotiated codec: the browser cache keeps one representation per
+    /// `Accept` (`Vary: Accept`), and the answer decodes by its actual `Content-Type`.
+    pub async fn typed_public<T: super::wire::WireDecode>(
+        path: &str,
+        codec: super::wire::WireCodec,
+    ) -> crate::freshness::Outcome<T> {
+        use crate::freshness::{Outcome, PublicStatus, public_status};
+        use web_sys::RequestCache;
+
+        let temporary = Outcome::Temporary { retry_after: None };
+        for cache in [RequestCache::NoCache, RequestCache::Reload] {
+            let Ok(deadline) = Deadline::new() else {
+                return temporary;
+            };
+            let signal = deadline.0.signal();
+            let Ok(response) = Request::get(path)
+                .cache(cache)
+                .abort_signal(Some(&signal))
+                .header("accept", codec.accept_header())
+                .send()
+                .await
+            else {
+                return temporary;
+            };
+            let status = response.status();
+            match public_status(status) {
+                PublicStatus::Body => {
+                    let content_type = response.headers().get("content-type");
+                    let Ok(bytes) = response.binary().await else {
+                        return temporary;
+                    };
+                    return super::wire::decode_response::<T, T::Proto>(
+                        codec,
+                        status,
+                        content_type.as_deref(),
+                        &bytes,
+                    )
+                    .map_or(temporary, Outcome::Fresh);
+                }
+                PublicStatus::Unconditional => continue,
+                PublicStatus::Removed => return Outcome::Removed,
+                PublicStatus::Rejected => {
+                    let content_type = response.headers().get("content-type");
+                    let body = response.binary().await.ok();
+                    let rejection = crate::contract::classify_public_read_wire(
+                        status,
+                        content_type.as_deref(),
+                        body.as_deref(),
+                    );
+                    return Outcome::Rejected(rejection);
+                }
+                PublicStatus::Temporary => {
+                    let retry_after = response
+                        .headers()
+                        .get("retry-after")
+                        .and_then(|value| crate::freshness::retry_after_ms(&value));
+                    return Outcome::Temporary { retry_after };
+                }
+            }
+        }
+        temporary
     }
 
     pub(super) async fn typed_send<B, BP, T, TP>(
@@ -1921,33 +2168,6 @@ mod separated_discussion_paths {
             super::own_comments_path("w", None, Some(&["a,b".into(), "c&cursor=x".into()])),
             "/api/v1/works/w/discussion/me?ids=a%2Cb,c%26cursor%3Dx"
         );
-    }
-}
-
-/// Private moderation transports. Called only by LocalResource or explicit intents; no SSR data.
-pub(crate) async fn moderation_get<T: serde::de::DeserializeOwned>(
-    _path: &str,
-) -> Result<T, crate::contract::ApiError> {
-    #[cfg(feature = "browser")]
-    {
-        http::get(_path).await
-    }
-    #[cfg(not(feature = "browser"))]
-    {
-        Err(crate::contract::ApiError::Unavailable)
-    }
-}
-pub(crate) async fn moderation_post(
-    _path: &str,
-    _body: &serde_json::Value,
-) -> Result<serde_json::Value, crate::contract::ApiError> {
-    #[cfg(feature = "browser")]
-    {
-        http::send("POST", _path, Some(_body)).await
-    }
-    #[cfg(not(feature = "browser"))]
-    {
-        Err(crate::contract::ApiError::Unavailable)
     }
 }
 

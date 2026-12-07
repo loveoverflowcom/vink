@@ -2,6 +2,8 @@ use leptos::prelude::*;
 
 use super::LoadError;
 use crate::contract::collections::{PublicProjection, PublicRead};
+#[cfg(not(feature = "ssr"))]
+use crate::contract::proto::operations;
 
 pub(crate) type CollectionResult = Result<PublicProjection, LoadError>;
 pub(crate) type PageKey = (u64, Option<String>);
@@ -58,6 +60,7 @@ async fn load(read: PublicRead, cursor: Option<&str>, retaining_reader: bool) ->
     use crate::discovery::encode;
     match read {
         PublicRead::Author(handle) => public_get(
+            &operations::PRODUCT_COLLECTIONS_AUTHOR_LIST,
             &page_path(
                 format!("/api/v1/authors/{}/collections", encode(&handle)),
                 cursor,
@@ -67,6 +70,7 @@ async fn load(read: PublicRead, cursor: Option<&str>, retaining_reader: bool) ->
         .await
         .map(PublicProjection::List),
         PublicRead::Detail(id) => public_get(
+            &operations::PRODUCT_COLLECTIONS_PUBLIC_DETAIL,
             &page_path(format!("/api/v1/collections/{}", encode(&id)), cursor),
             false,
         )
@@ -76,7 +80,13 @@ async fn load(read: PublicRead, cursor: Option<&str>, retaining_reader: bool) ->
             let path = format!("/api/v1/works/{}/collections", encode(&work));
             if let Some(id) = selected {
                 let context = format!("{path}/{}/context", encode(&id));
-                match public_get(&context, retaining_reader).await {
+                match public_get(
+                    &operations::PRODUCT_COLLECTIONS_CONTEXT,
+                    &context,
+                    retaining_reader,
+                )
+                .await
+                {
                     Ok(Some(context)) => return Ok(PublicProjection::Context(context)),
                     Err(LoadError::Unavailable) if retaining_reader => {
                         return Err(LoadError::Unavailable);
@@ -84,37 +94,47 @@ async fn load(read: PublicRead, cursor: Option<&str>, retaining_reader: bool) ->
                     Ok(None) | Err(_) => {}
                 }
             }
-            public_get(&page_path(path, cursor), retaining_reader)
-                .await
-                .map(PublicProjection::List)
+            public_get(
+                &operations::PRODUCT_COLLECTIONS_RELATED,
+                &page_path(path, cursor),
+                retaining_reader,
+            )
+            .await
+            .map(PublicProjection::List)
         }
     }
 }
 
 #[cfg(not(feature = "ssr"))]
-async fn public_get<T: serde::de::DeserializeOwned>(
+async fn public_get<T: super::wire::WireDecode>(
+    meta: &'static operations::OperationMeta,
     path: &str,
     retaining_reader: bool,
 ) -> Result<T, LoadError> {
     #[cfg(feature = "browser")]
     {
         use crate::contract::ApiError;
-        super::http::no_store::<(), T>("GET", path, None, &[])
-            .await
-            .map_err(|error| match error {
-                ApiError::NotFound => LoadError::NotFound,
-                ApiError::Unauthenticated | ApiError::Forbidden if retaining_reader => {
-                    LoadError::NotFound
-                }
-                ApiError::Invalid { field } if field.as_deref() == Some("cursor") => {
-                    LoadError::Invalid(super::InvalidRead::RestartCursor)
-                }
-                _ => LoadError::Unavailable,
-            })
+        super::http::typed_no_store::<(), T>(
+            super::wire::TypedCall::new(meta, super::api_codec()),
+            path,
+            None,
+            &[],
+        )
+        .await
+        .map_err(|error| match error {
+            ApiError::NotFound => LoadError::NotFound,
+            ApiError::Unauthenticated | ApiError::Forbidden if retaining_reader => {
+                LoadError::NotFound
+            }
+            ApiError::Invalid { field } if field.as_deref() == Some("cursor") => {
+                LoadError::Invalid(super::InvalidRead::RestartCursor)
+            }
+            _ => LoadError::Unavailable,
+        })
     }
     #[cfg(not(feature = "browser"))]
     {
-        let _ = (path, retaining_reader);
+        let _ = (meta, path, retaining_reader);
         Err(LoadError::Unavailable)
     }
 }
@@ -134,6 +154,8 @@ pub(crate) use owner::*;
 #[cfg(feature = "browser")]
 mod owner {
     use super::page_path;
+    use crate::api::wire::{TypedCall, WireDecode, WireEncode};
+    use crate::contract::proto::operations::{self, OperationMeta};
     use crate::contract::{ApiError, author_works::AuthorWorkList, collections::*};
     use crate::discovery::encode;
 
@@ -143,11 +165,21 @@ mod owner {
         principal: &str,
         cursor: Option<&str>,
     ) -> Result<Page<Summary>, ApiError> {
-        get(&page_path(OWNER.into(), cursor), principal).await
+        get(
+            &operations::PRODUCT_COLLECTIONS_OWNER_LIST,
+            &page_path(OWNER.into(), cursor),
+            principal,
+        )
+        .await
     }
 
     pub(crate) async fn detail(principal: &str, id: &str) -> Result<OwnerCollection, ApiError> {
-        get(&format!("{OWNER}/{}", encode(id)), principal).await
+        get(
+            &operations::PRODUCT_COLLECTIONS_OWNER_DETAIL,
+            &format!("{OWNER}/{}", encode(id)),
+            principal,
+        )
+        .await
     }
 
     pub(crate) async fn works(
@@ -156,18 +188,39 @@ mod owner {
     ) -> Result<AuthorWorkList, ApiError> {
         let path = super::super::drafts_path("", crate::draft_list::DraftSort::Title, 24, cursor)
             .replacen("/api/v1/drafts?", "/api/v1/author/works?", 1);
-        get(&path, principal).await
+        get(
+            &operations::PRODUCT_DRAFTS_LIST_AUTHOR_WORKS,
+            &path,
+            principal,
+        )
+        .await
     }
 
-    async fn get<T: serde::de::DeserializeOwned>(
+    async fn get<T: WireDecode>(
+        meta: &'static OperationMeta,
         path: &str,
         principal: &str,
     ) -> Result<T, ApiError> {
-        super::super::http::no_store::<(), T>(
-            "GET",
+        call::<(), T>(
+            meta,
             path,
             None,
             &[("x-vink-expected-principal", principal)],
+        )
+        .await
+    }
+
+    async fn call<B: WireEncode, T: WireDecode>(
+        meta: &'static OperationMeta,
+        path: &str,
+        body: Option<&B>,
+        headers: &[(&str, &str)],
+    ) -> Result<T, ApiError> {
+        super::super::http::typed_no_store(
+            TypedCall::new(meta, super::super::api_codec()),
+            path,
+            body,
+            headers,
         )
         .await
     }
@@ -189,11 +242,17 @@ mod owner {
         ];
         match change {
             Change::Create(metadata) => {
-                super::super::http::no_store("POST", OWNER, Some(metadata), &headers).await
+                call(
+                    &operations::PRODUCT_COLLECTIONS_CREATE,
+                    OWNER,
+                    Some(metadata),
+                    &headers,
+                )
+                .await
             }
             Change::Collection(id, command) => {
-                super::super::http::no_store(
-                    "POST",
+                call(
+                    &operations::PRODUCT_COLLECTIONS_CHANGE,
                     &format!("{OWNER}/{}/commands", encode(id)),
                     Some(command),
                     &headers,

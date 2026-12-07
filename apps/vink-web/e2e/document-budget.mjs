@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { cpus, totalmem } from 'node:os';
 import { paragraphs } from './document.mjs';
+import { requestBody, requestBytes, SCHEMAS } from './protobuf-request.mjs';
 import { distribution, measureBundleArtifacts, measureCompressedBytes } from './web-perf-baseline.mjs';
 
 export async function documentBudget(page, { args, check }) {
@@ -23,7 +24,7 @@ export async function documentBudget(page, { args, check }) {
   await page.send('Performance.enable');
   await page.send('Network.enable', { maxPostDataSize: 8 * 1024 * 1024 });
   const requests = new Map(), transfer = [], writes = [];
-  let lastPutRequestId;
+  let lastPutRequestId, lastPutHeaders;
   const listener = event => {
     if (event.sessionId !== page.sessionId) return;
     if (event.method === 'Page.javascriptDialogOpening' && event.params.type === 'beforeunload') {
@@ -32,7 +33,8 @@ export async function documentBudget(page, { args, check }) {
     if (event.method === 'Network.requestWillBeSent' && event.params.request.method === 'PUT') {
       const r = event.params.request;
       lastPutRequestId = event.params.requestId;
-      writes.push({path:new URL(r.url).pathname,post_data_bytes:r.postData === undefined ? null : Buffer.byteLength(r.postData)});
+      lastPutHeaders = r.headers;
+      writes.push({path:new URL(r.url).pathname,post_data_bytes:requestBytes(r)?.length ?? null});
     }
     if (event.method === 'Network.responseReceived') requests.set(event.params.requestId, {
       type: event.params.type, url: new URL(event.params.response.url).pathname,
@@ -176,8 +178,9 @@ export async function documentBudget(page, { args, check }) {
       check(await page.eval(`__budgetView===${view} && __budgetView.state.doc.toString()===__budgetBeforeSave`), `${fixture.case}: exact live buffer survives save outcome`);
       check(row.manual_save_requests.length === 1 && row.manual_save_requests[0].path === `/api/v1/drafts/${fixture.work_id}`,
         `${fixture.case}: manual save sends one draft-content PUT`);
-      const { postData } = await page.send('Network.getRequestPostData', { requestId: lastPutRequestId });
-      const sent = JSON.parse(postData);
+      const { postData, base64Encoded } = await page.send('Network.getRequestPostData', { requestId: lastPutRequestId });
+      const sent = requestBody({ headers: lastPutHeaders,
+        postDataEntries: [{ bytes: base64Encoded ? postData : Buffer.from(postData, 'utf8').toString('base64') }] }, SCHEMAS.saveDraft);
       check(sent.document.source === liveSource && sent.document.format === 'default',
         `${fixture.case}: request carries the exact editor source`);
       check(sent.title === before.title && after.title === before.title

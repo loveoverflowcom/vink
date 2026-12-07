@@ -10,6 +10,8 @@ use serde::{Deserialize, Serialize};
 use tower_http::set_header::SetResponseHeaderLayer;
 
 use super::auth::staff::{SensitiveOperation, StaffAdmin};
+use super::proto::{OwnAppeals, publication_pb};
+use super::wire::{FromProto, ToProto, WireBody, WireBodyRejection, Wired, required};
 use super::{Actor, ApiError, AppState};
 use crate::domain::document::DocumentData;
 use crate::domain::ids::{AppealId, RevisionId, WorkId};
@@ -51,6 +53,29 @@ struct FiledDto {
     appeal: AppealDto,
     replayed: bool,
 }
+
+impl FromProto for FileRequest {
+    type Proto = publication_pb::FileAppealRequest;
+    fn from_proto(pb: Self::Proto) -> Result<Self, ApiError> {
+        Ok(Self {
+            expected_decision_version: required(
+                pb.expected_decision_version,
+                "expected_decision_version",
+            )?,
+            author_reason: pb.author_reason,
+        })
+    }
+}
+
+impl ToProto for FiledDto {
+    type Proto = publication_pb::FiledAppeal;
+    fn to_proto(&self) -> Self::Proto {
+        publication_pb::FiledAppeal {
+            appeal: Some((&self.appeal).into()),
+            replayed: self.replayed,
+        }
+    }
+}
 #[derive(Serialize)]
 struct DetailDto {
     appeal: AppealDto,
@@ -64,17 +89,20 @@ fn version(n: i64) -> Result<DecisionVersion, ApiError> {
         message: "must be positive".into(),
     })
 }
+fn invalid_json() -> ApiError {
+    ApiError::Validation {
+        field: "body",
+        message: "invalid JSON request".into(),
+    }
+}
 fn body<T>(body: Result<Json<T>, JsonRejection>) -> Result<T, ApiError> {
-    body.map(|Json(body)| body)
-        .map_err(|_| ApiError::Validation {
-            field: "body",
-            message: "invalid JSON request".into(),
-        })
+    body.map(|Json(body)| body).map_err(|_| invalid_json())
 }
 pub(super) fn product_routes() -> Router<AppState> {
     Router::new()
         .route("/works/{work}/revisions/{revision}/appeals", post(file))
         .route("/works/{work}/appeals", get(own))
+        .route_layer(axum::middleware::from_fn(super::wire::negotiate))
         .layer(SetResponseHeaderLayer::overriding(
             header::CACHE_CONTROL,
             HeaderValue::from_static("no-store"),
@@ -92,10 +120,15 @@ async fn file(
     State(state): State<AppState>,
     Actor(actor): Actor,
     Path((work, revision)): Path<(String, String)>,
-    request: Result<Json<FileRequest>, JsonRejection>,
-) -> Result<Json<FiledDto>, ApiError> {
+    request: Result<WireBody<FileRequest>, WireBodyRejection>,
+) -> Result<Wired<FiledDto>, ApiError> {
     let actor = actor.ok_or(ApiError::Unauthenticated)?;
-    let request = body(request)?;
+    let request = match request {
+        Ok(WireBody(request)) => request,
+        // The historical JSON refusal; a Protobuf refusal names its own field.
+        Err(WireBodyRejection::Json(_)) => return Err(invalid_json()),
+        Err(WireBodyRejection::Api(error)) => return Err(error),
+    };
     let (appeal, replayed) = appeals::file(
         state.vink.store().pool(),
         actor,
@@ -105,7 +138,7 @@ async fn file(
         request.author_reason.as_deref(),
     )
     .await?;
-    Ok(Json(FiledDto {
+    Ok(Wired(FiledDto {
         appeal: appeal.into(),
         replayed,
     }))
@@ -114,14 +147,16 @@ async fn own(
     State(state): State<AppState>,
     Actor(actor): Actor,
     Path(work): Path<String>,
-) -> Result<Json<Vec<AppealDto>>, ApiError> {
+) -> Result<Wired<OwnAppeals>, ApiError> {
     let records = appeals::list_own(
         state.vink.store().pool(),
         actor.ok_or(ApiError::Unauthenticated)?,
         WorkId::parse(&work).ok_or(ApiError::NotFound)?,
     )
     .await?;
-    Ok(Json(records.into_iter().map(Into::into).collect()))
+    Ok(Wired(OwnAppeals(
+        records.into_iter().map(Into::into).collect(),
+    )))
 }
 async fn queue(
     State(state): State<AppState>,
@@ -310,5 +345,46 @@ mod tests {
         ))
         .unwrap();
         assert_eq!(to_value(concluded).unwrap(), expected);
+    }
+}
+
+#[cfg(test)]
+mod proto_tests {
+    use super::*;
+
+    /// Epic #884 PR 04: the filing receipt in Protobuf carries the appeal the JSON fixture names.
+    #[test]
+    fn filed_appeal_has_a_protobuf_fixture() {
+        let json = crate::http::proto_fixtures::json_fixture("appeal.open.json");
+        let appeal = AppealDto {
+            id: "0192f400-0000-7000-8000-000000000099".into(),
+            work_id: "0192f400-0000-7000-8000-000000000010".into(),
+            revision_id: "0192f400-0000-7000-8000-000000000011".into(),
+            decision_version: 2,
+            state: "open".into(),
+            notice: "not_sent",
+            resolution_reason: None,
+            author_reason: None,
+            resulting_decision_version: None,
+            created_at: time::macros::datetime!(2026-11-12 00:00 UTC),
+        };
+        assert_eq!(serde_json::to_value(&appeal).unwrap(), json);
+        crate::http::proto_fixtures::assert_pb(
+            "appeal.filed.pb",
+            &FiledDto {
+                appeal,
+                replayed: false,
+            },
+        );
+        let request = crate::http::wire::decode_proto::<FileRequest>(
+            &std::fs::read(crate::http::proto_fixtures::dir().join("appeal.file.request.pb"))
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(request.expected_decision_version, 2);
+        assert_eq!(
+            request.author_reason.as_deref(),
+            Some("Xin xem lại đoạn đã gửi.")
+        );
     }
 }

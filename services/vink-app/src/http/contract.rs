@@ -1916,6 +1916,18 @@ mod tests {
         );
     }
 
+    /// Both codecs of one response value (Epic #884 PR 04): the JSON fixture `name` and the
+    /// Protobuf fixture of the same stem (`VINK_BLESS_PROTO=1` rewrites the `.pb`).
+    fn assert_twin<T: Serialize + crate::http::wire::ToProto>(name: &str, value: &T) {
+        assert_matches(name, value);
+        crate::http::proto_fixtures::assert_pb(&name.replace(".json", ".pb"), value);
+    }
+
+    /// A typed refusal in both codecs.
+    fn assert_error_twin(name: &str, error: crate::http::ApiError) {
+        crate::http::proto_fixtures::assert_error(&name.replace(".json", ".pb"), error);
+    }
+
     fn parse<T: DeserializeOwned>(name: &str) -> T {
         serde_json::from_value(fixture(name)).unwrap()
     }
@@ -2073,7 +2085,7 @@ mod tests {
         let hidden = crate::application::ReaderWork::Hidden {
             work_id: WorkId::parse("0192f400-0000-7000-8000-000000000010").unwrap(),
         };
-        assert_matches("reader.hidden.json", &ReaderResponse::from(hidden));
+        assert_twin("reader.hidden.json", &ReaderResponse::from(hidden));
     }
 
     #[test]
@@ -2084,7 +2096,7 @@ mod tests {
             content: content(),
             updated_at: AT,
         };
-        assert_matches("draft.get.json", &Draft::from(&draft));
+        assert_twin("draft.get.json", &Draft::from(&draft));
         let card = DraftSummary {
             work_id: WorkId::parse("01a18d55-f7bc-7158-96c1-a0f27ecc82b1").unwrap(),
             version: DraftVersion::FIRST,
@@ -2107,7 +2119,7 @@ mod tests {
         )
         .unwrap();
         let page = search.page(vec![card.clone(), card.clone()]);
-        assert_matches(
+        assert_twin(
             "drafts.page.json",
             &DraftList {
                 drafts: page.drafts.iter().map(DraftCard::from).collect(),
@@ -2119,7 +2131,7 @@ mod tests {
             version: DraftVersion::new(4).unwrap(),
             updated_at: AT,
         };
-        assert_matches(
+        assert_twin(
             "draft.save.response.json",
             &SavedDraftResponse::from(&saved),
         );
@@ -2193,6 +2205,10 @@ mod tests {
         for (name, error, status) in cases {
             assert_eq!(error.status().as_u16(), status, "{name}");
             assert_matches(name, &error.envelope());
+            // Refusals the negotiated draft and publication reads name in the catalog.
+            if matches!(name, "error.not_found.json" | "error.version_conflict.json") {
+                assert_error_twin(name, error);
+            }
         }
     }
 
@@ -3227,7 +3243,7 @@ mod tests {
                 tags: vec![tan_van(), ky_uc()],
                 children: vec![],
             };
-            assert_matches("publication.get.json", &Publication::from(&public));
+            assert_twin("publication.get.json", &Publication::from(&public));
 
             // Taxonomy V2 (#737): the author's tags keep their field and order; child chips are
             // an added field (at most three, catalog order) that V1 clients ignore.
@@ -3261,7 +3277,7 @@ mod tests {
                 children: vec![tinh_me, tuoi_tho],
                 ..public
             };
-            assert_matches("publication.children.json", &Publication::from(&public));
+            assert_twin("publication.children.json", &Publication::from(&public));
         }
 
         #[test]
@@ -3272,7 +3288,7 @@ mod tests {
                 next_cursor: None,
                 parent: None,
             };
-            assert_matches("tags.list.json", &TagList::from(&page));
+            assert_twin("tags.list.json", &TagList::from(&page));
             // Taxonomy V2 (#736): one page of a branch, continued by an opaque cursor.
             let gia_dinh = tag(12, TagFacet::Theme, "Gia đình", None);
             let branch = CatalogPage {
@@ -3285,7 +3301,7 @@ mod tests {
                 next_cursor: Some("01010000000000000000000000000000000000".into()),
                 parent: Some(gia_dinh.clone()),
             };
-            assert_matches("tags.list.children.json", &TagList::from(&branch));
+            assert_twin("tags.list.children.json", &TagList::from(&branch));
             let suggestions = [
                 TagSuggestion {
                     tag: tag(15, TagFacet::Theme, "Hội họa", None),
@@ -3300,15 +3316,15 @@ mod tests {
                     parent: None,
                 },
             ];
-            assert_matches(
+            assert_twin(
                 "tags.suggestions.json",
                 &TagSuggestionList::new("hồi".into(), &suggestions),
             );
-            assert_matches(
+            assert_twin(
                 "tag.resolve.redirect.json",
                 &TagResolutionView::from(&TagResolution::Redirect(ky_uc())),
             );
-            assert_matches(
+            assert_twin(
                 "tag.resolve.retired.json",
                 &TagResolutionView::from(&TagResolution::Retired {
                     tag: do_thi(),
@@ -3319,7 +3335,7 @@ mod tests {
             let tinh_me = tag(22, TagFacet::Theme, "Tình mẹ", None)
                 .under(tid(12))
                 .unwrap();
-            assert_matches(
+            assert_twin(
                 "tag.resolve.child.json",
                 &TagResolutionView::from(&ResolvedTag {
                     resolution: TagResolution::Canonical(tinh_me),
@@ -3338,7 +3354,7 @@ mod tests {
                 shown: vec![tan_van(), ky_uc(), do_thi()],
                 successors: vec![mua()],
             };
-            assert_matches("draft.tags.get.json", &DraftTags::from(&draft));
+            assert_twin("draft.tags.get.json", &DraftTags::from(&draft));
             let request: SaveDraftTagsRequest = parse("draft.tags.put.request.json");
             assert_eq!(request.expected_version, 4);
             assert_eq!(request.form, Some(tid(1).to_string()));
@@ -3349,7 +3365,7 @@ mod tests {
                 tags: WorkTags::restore(Some(tid(1)), vec![tid(11), tid(14)]).unwrap(),
                 changed: true,
             };
-            assert_matches(
+            assert_twin(
                 "draft.tags.put.response.json",
                 &SavedDraftTagsResponse::from(&saved),
             );
@@ -3430,7 +3446,7 @@ mod tests {
             ];
             for (name, error, status) in cases {
                 assert_eq!(error.status().as_u16(), status, "{name}");
-                assert_matches(name, &error.envelope());
+                assert_error_twin(name, error);
             }
             // Existing codes are reused where the meaning is the same.
             for (error, status, code) in [
@@ -3536,7 +3552,7 @@ mod tests {
                     reason_code: None,
                     decided_at,
                 };
-            assert_matches(
+            assert_twin(
                 "publication.review.json",
                 &AuthorWorkReviewView {
                     state: AuthorPublicationState {
@@ -3628,7 +3644,7 @@ mod tests {
                     policy_version: 1,
                 }),
             };
-            assert_matches(
+            assert_twin(
                 "publication.state.public_r1_pending_r2.json",
                 &public_r1_pending_r2,
             );
@@ -3644,7 +3660,7 @@ mod tests {
             rejected.can_appeal = true;
             rejected.reason_message = Some("Nội dung chưa phù hợp chính sách cộng đồng.".into());
             rejected.decision_reason = Some("Nội dung chưa phù hợp chính sách cộng đồng.".into());
-            assert_matches(
+            assert_twin(
                 "publication.state.public_rejected.json",
                 &AuthorPublicationState {
                     work_id: WORK.into(),
@@ -3660,7 +3676,7 @@ mod tests {
                     open_ticket: None,
                 },
             );
-            assert_matches(
+            assert_twin(
                 "publication.state.private.json",
                 &AuthorPublicationState {
                     work_id: WORK.into(),
@@ -3686,7 +3702,7 @@ mod tests {
                 (7, 5)
             );
             let hash: String = "b2".repeat(32);
-            assert_matches(
+            assert_twin(
                 "snapshot.capture.response.json",
                 &CapturedSnapshotResponse {
                     outcome: "saved",
@@ -3703,7 +3719,7 @@ mod tests {
                 (request.revision_id.as_str(), request.expected_generation),
                 (R2, 3)
             );
-            assert_matches(
+            assert_twin(
                 "publication.request_public.response.json",
                 &RequestPublicResponse {
                     outcome: "submitted",
@@ -3714,7 +3730,7 @@ mod tests {
                 },
             );
             // A replay does not carry the ticket: the client reads the state instead.
-            assert_matches(
+            assert_twin(
                 "publication.request_public.response.replayed.json",
                 &RequestPublicResponse {
                     outcome: "submitted",
@@ -3730,7 +3746,7 @@ mod tests {
                 ("publication.delete.response.json", false),
                 ("publication.delete.response.replayed.json", true),
             ] {
-                assert_matches(
+                assert_twin(
                     fixture,
                     &SetPrivateResponse {
                         outcome: "deleted",
@@ -3742,7 +3758,7 @@ mod tests {
 
             let private: SetPrivateRequest = parse("publication.set_private.request.json");
             assert_eq!(private.expected_generation, 4);
-            assert_matches(
+            assert_twin(
                 "publication.set_private.response.json",
                 &SetPrivateResponse {
                     outcome: "made_private",
@@ -3810,7 +3826,7 @@ mod tests {
             ];
             for (name, error, status) in cases {
                 assert_eq!(error.status().as_u16(), status, "{name}");
-                assert_matches(name, &error.envelope());
+                assert_error_twin(name, error);
             }
         }
 

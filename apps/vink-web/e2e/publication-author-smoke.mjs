@@ -27,7 +27,7 @@ import { literaryFirstUse, literaryPopulated, seedLiteraryDrafts } from './liter
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const TITLE_1 = '[Mẫu] Mưa tháng Mười — bản một';
-const LINE_1A = 'Dòng đầu của bản một, ỹ ỷ ữ ợ Đ đ.';
+const LINE_1A = 'Dòng đầu của bản một, ỹ ỷ ữ ợ Đ đ, chu\u031b\u0303.';
 const LINE_1B = 'Khổ thứ hai của bản một.';
 const BODY_1 = `${LINE_1A}\n\n${LINE_1B}`;
 const TITLE_2 = '[Mẫu] Mưa tháng Mười — bản hai';
@@ -97,7 +97,10 @@ class Wire {
       if (message.method === 'Network.requestWillBeSent') {
         const { request } = message.params;
         const path = new URL(request.url).pathname;
-        if (path.startsWith('/api/v1/')) this.requests.push({ method: request.method, path });
+        if (path.startsWith('/api/v1/')) {
+          const contentType = Object.entries(request.headers).find(([name]) => name.toLowerCase() === 'content-type')?.[1];
+          this.requests.push({ method: request.method, path, contentType });
+        }
       }
       if (message.method === 'Fetch.requestPaused') this.paused(message.params).catch(() => {});
     };
@@ -590,6 +593,10 @@ export async function publicationAuthor(page, { args, check, openPage }) {
   const draft = await author.draft(work);
   const tagsNow = (await call(author, `/api/v1/drafts/${work}/tags`)).body;
   check(wire.count('PUT', `/drafts/${work}`) === 1 && wire.count('PUT', `/drafts/${work}/tags`) === 1 && wire.count('POST', '/snapshots') === 1 && wire.count('POST', '/publication/request-public') === 1, 'one press: one text save, one tag save, one snapshot, one request-public');
+  for (const suffix of [`/drafts/${work}`, `/drafts/${work}/tags`, '/snapshots', '/publication/request-public']) {
+    check(wire.requests.some((request) => request.path.endsWith(suffix) && request.contentType === 'application/protobuf'),
+      `browser sends Protobuf for ${suffix}`);
+  }
   check(submitted.revisions.length === 1 && submitted.revisions[0].title === TITLE_1 && submitted.revisions[0].moderation === 'pending' && submitted.intent?.revision_id === submitted.revisions[0].revision_id && !submitted.pointer, 'the server holds exactly one revision with the typed title, pending, and it is the intent; nothing is public yet');
   check(draft.title === TITLE_1 && storedText(draft) === BODY_1 && Boolean(submitted.revisions[0].metadata_snapshot_id) && tagsNow.form, 'the revision froze the saved text and is bound to the saved tags');
   const r1 = submitted.revisions[0].revision_id;
@@ -622,6 +629,7 @@ export async function publicationAuthor(page, { args, check, openPage }) {
   await literaryPopulated(author, { base, call, check, fixtures, published: work, pending, principal: principalA });
   await author.goto(`${base}/ban-viet/${work}`);
   await author.waitFor(EDITOR_READY, 'the approved work reopens after the literary review');
+  check(await author.body() === BODY_1, 'reopening restores the exact Vietnamese combining marks and blank line');
   check(await author.eval(`document.querySelector('#editor-heading')?.textContent === 'Chỉnh sửa tác phẩm'
     && document.title === 'Chỉnh sửa tác phẩm — Bàn viết — Vink'`),
     '#894 reopening a public work shows the functional editor heading');

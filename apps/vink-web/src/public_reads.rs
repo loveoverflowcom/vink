@@ -1270,8 +1270,10 @@ mod browser {
                     .map(Snapshot::Works),
                 PublicKey::Reader(_) => {
                     let outcome =
-                        crate::api::fetch_public::<crate::contract::ReaderResponse>(&key.path())
-                            .await;
+                        crate::api::fetch_public_typed::<crate::contract::ReaderResponse>(
+                            &key.path(),
+                        )
+                        .await;
                     outcome.map(super::reader_snapshot)
                 }
             };

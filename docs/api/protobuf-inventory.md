@@ -23,8 +23,8 @@ Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef
 | Trạng thái `compat_alias_pending_retire` | 3 |
 | Trạng thái `non_business_probe` | 6 |
 | Trạng thái `non_business_scratch` | 4 |
-| Trạng thái `pending_migration` | 127 |
-| Trạng thái `protobuf_dual` | 67 |
+| Trạng thái `pending_migration` | 95 |
+| Trạng thái `protobuf_dual` | 99 |
 
 ## Ngoại biên ngoài phạm vi API nghiệp vụ
 
@@ -109,39 +109,39 @@ Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef
 | `product.profile.resolve` | `product` | `vink-app` | `vink-web` | `PR-03` | `protobuf_dual` | vink/product/profile/v1/profile.proto |
 | `product.profile.save` | `product` | `vink-app` | `vink-web` | `PR-03` | `protobuf_dual` | vink/product/profile/v1/profile.proto |
 | `product.profile.write_avatar` | `product` | `vink-app` | `vink-web` | `PR-03` | `protobuf_dual` | vink/product/profile/v1/profile.proto |
-| `product.collections.author_list` | `product` | `vink-app` | `vink-web` | `PR-04` | `pending_migration` | Chờ chuyển theo PR |
-| `product.collections.change` | `product` | `vink-app` | `vink-web` | `PR-04` | `pending_migration` | Chờ chuyển theo PR |
-| `product.collections.context` | `product` | `vink-app` | `vink-web` | `PR-04` | `pending_migration` | Chờ chuyển theo PR |
-| `product.collections.create` | `product` | `vink-app` | `vink-web` | `PR-04` | `pending_migration` | Chờ chuyển theo PR |
-| `product.collections.owner_detail` | `product` | `vink-app` | `vink-web` | `PR-04` | `pending_migration` | Chờ chuyển theo PR |
-| `product.collections.owner_list` | `product` | `vink-app` | `vink-web` | `PR-04` | `pending_migration` | Chờ chuyển theo PR |
-| `product.collections.public_detail` | `product` | `vink-app` | `vink-web` | `PR-04` | `pending_migration` | Chờ chuyển theo PR |
-| `product.collections.related` | `product` | `vink-app` | `vink-web` | `PR-04` | `pending_migration` | Chờ chuyển theo PR |
-| `product.drafts.create_draft` | `product` | `vink-app` | `vink-web` | `PR-04` | `pending_migration` | Chờ chuyển theo PR |
-| `product.drafts.get_draft` | `product` | `vink-app` | `vink-web` | `PR-04` | `pending_migration` | Chờ chuyển theo PR |
-| `product.drafts.list_author_works` | `product` | `vink-app` | `vink-web` | `PR-04` | `pending_migration` | Chờ chuyển theo PR |
-| `product.drafts.list_drafts` | `product` | `vink-app` | `vink-web` | `PR-04` | `pending_migration` | Chờ chuyển theo PR |
-| `product.drafts.save_draft` | `product` | `vink-app` | `vink-web` | `PR-04` | `pending_migration` | Chờ chuyển theo PR |
-| `product.publication.capture` | `product` | `vink-app` | `vink-web` | `PR-04` | `pending_migration` | Chờ chuyển theo PR |
-| `product.publication.delete` | `product` | `vink-app` | `vink-web` | `PR-04` | `pending_migration` | Chờ chuyển theo PR |
-| `product.publication.file_appeal` | `product` | `vink-app` | `vink-web` | `PR-04` | `pending_migration` | Chờ chuyển theo PR |
-| `product.publication.own_appeals` | `product` | `vink-app` | `vink-web` | `PR-04` | `pending_migration` | Chờ chuyển theo PR |
-| `product.publication.public` | `product` | `vink-app` | `vink-web` | `PR-04` | `pending_migration` | Chờ chuyển theo PR |
-| `product.publication.reader` | `product` | `vink-app` | `vink-web` | `PR-04` | `pending_migration` | Chờ chuyển theo PR |
-| `product.publication.request_public` | `product` | `vink-app` | `vink-web` | `PR-04` | `pending_migration` | Chờ chuyển theo PR |
-| `product.publication.review` | `product` | `vink-app` | `vink-web` | `PR-04` | `pending_migration` | Chờ chuyển theo PR |
-| `product.publication.set_private` | `product` | `vink-app` | `vink-web` | `PR-04` | `pending_migration` | Chờ chuyển theo PR |
-| `product.publication.state` | `product` | `vink-app` | `vink-web` | `PR-04` | `pending_migration` | Chờ chuyển theo PR |
-| `product.publication.submit` | `product` | `vink-app` | `compat-web-legacy` | `PR-04` | `compat_alias_pending_retire` | Đường dẫn tương thích cho bundle Web cũ trong cửa sổ rollback (#824); đối soát gỡ bỏ ở PR 03/04 |
-| `product.saved_works.list` | `product` | `vink-app` | `vink-web` | `PR-04` | `pending_migration` | Chờ chuyển theo PR |
-| `product.saved_works.set_delete` | `product` | `vink-app` | `vink-web` | `PR-04` | `pending_migration` | Chờ chuyển theo PR |
-| `product.saved_works.set_put` | `product` | `vink-app` | `vink-web` | `PR-04` | `pending_migration` | Chờ chuyển theo PR |
-| `product.saved_works.state` | `product` | `vink-app` | `vink-web` | `PR-04` | `pending_migration` | Chờ chuyển theo PR |
-| `product.tags.get_draft_tags` | `product` | `vink-app` | `vink-web` | `PR-04` | `pending_migration` | Chờ chuyển theo PR |
-| `product.tags.list_tags` | `product` | `vink-app` | `vink-web` | `PR-04` | `pending_migration` | Chờ chuyển theo PR |
-| `product.tags.resolve_tag` | `product` | `vink-app` | `vink-web` | `PR-04` | `pending_migration` | Chờ chuyển theo PR |
-| `product.tags.save_draft_tags` | `product` | `vink-app` | `vink-web` | `PR-04` | `pending_migration` | Chờ chuyển theo PR |
-| `product.tags.suggest_tags` | `product` | `vink-app` | `vink-web` | `PR-04` | `pending_migration` | Chờ chuyển theo PR |
+| `product.collections.author_list` | `product` | `vink-app` | `vink-web` | `PR-04` | `protobuf_dual` | vink/product/collections/v1/collections.proto |
+| `product.collections.change` | `product` | `vink-app` | `vink-web` | `PR-04` | `protobuf_dual` | vink/product/collections/v1/collections.proto |
+| `product.collections.context` | `product` | `vink-app` | `vink-web` | `PR-04` | `protobuf_dual` | vink/product/collections/v1/collections.proto |
+| `product.collections.create` | `product` | `vink-app` | `vink-web` | `PR-04` | `protobuf_dual` | vink/product/collections/v1/collections.proto |
+| `product.collections.owner_detail` | `product` | `vink-app` | `vink-web` | `PR-04` | `protobuf_dual` | vink/product/collections/v1/collections.proto |
+| `product.collections.owner_list` | `product` | `vink-app` | `vink-web` | `PR-04` | `protobuf_dual` | vink/product/collections/v1/collections.proto |
+| `product.collections.public_detail` | `product` | `vink-app` | `vink-web` | `PR-04` | `protobuf_dual` | vink/product/collections/v1/collections.proto |
+| `product.collections.related` | `product` | `vink-app` | `vink-web` | `PR-04` | `protobuf_dual` | vink/product/collections/v1/collections.proto |
+| `product.drafts.create_draft` | `product` | `vink-app` | `vink-web` | `PR-04` | `protobuf_dual` | vink/product/writing/v1/writing.proto |
+| `product.drafts.get_draft` | `product` | `vink-app` | `vink-web` | `PR-04` | `protobuf_dual` | vink/product/writing/v1/writing.proto |
+| `product.drafts.list_author_works` | `product` | `vink-app` | `vink-web` | `PR-04` | `protobuf_dual` | vink/product/writing/v1/writing.proto |
+| `product.drafts.list_drafts` | `product` | `vink-app` | `vink-web` | `PR-04` | `protobuf_dual` | vink/product/writing/v1/writing.proto |
+| `product.drafts.save_draft` | `product` | `vink-app` | `vink-web` | `PR-04` | `protobuf_dual` | vink/product/writing/v1/writing.proto |
+| `product.publication.capture` | `product` | `vink-app` | `vink-web` | `PR-04` | `protobuf_dual` | vink/product/publication/v1/publication.proto |
+| `product.publication.delete` | `product` | `vink-app` | `vink-web` | `PR-04` | `protobuf_dual` | vink/product/publication/v1/publication.proto |
+| `product.publication.file_appeal` | `product` | `vink-app` | `vink-web` | `PR-04` | `protobuf_dual` | vink/product/publication/v1/publication.proto |
+| `product.publication.own_appeals` | `product` | `vink-app` | `vink-web` | `PR-04` | `protobuf_dual` | vink/product/publication/v1/publication.proto |
+| `product.publication.public` | `product` | `vink-app` | `vink-web` | `PR-04` | `protobuf_dual` | vink/product/publication/v1/publication.proto |
+| `product.publication.reader` | `product` | `vink-app` | `vink-web` | `PR-04` | `protobuf_dual` | vink/product/publication/v1/publication.proto |
+| `product.publication.request_public` | `product` | `vink-app` | `vink-web` | `PR-04` | `protobuf_dual` | vink/product/publication/v1/publication.proto |
+| `product.publication.review` | `product` | `vink-app` | `vink-web` | `PR-04` | `protobuf_dual` | vink/product/publication/v1/publication.proto |
+| `product.publication.set_private` | `product` | `vink-app` | `vink-web` | `PR-04` | `protobuf_dual` | vink/product/publication/v1/publication.proto |
+| `product.publication.state` | `product` | `vink-app` | `vink-web` | `PR-04` | `protobuf_dual` | vink/product/publication/v1/publication.proto |
+| `product.publication.submit` | `product` | `vink-app` | `compat-web-legacy` | `PR-04` | `compat_alias_pending_retire` | Giữ JSON cho bundle Web cũ trong cửa sổ rollback (#824); bundle hiện tại dùng /publication/request-public |
+| `product.saved_works.list` | `product` | `vink-app` | `vink-web` | `PR-04` | `protobuf_dual` | vink/product/saved_works/v1/saved_works.proto |
+| `product.saved_works.set_delete` | `product` | `vink-app` | `vink-web` | `PR-04` | `protobuf_dual` | vink/product/saved_works/v1/saved_works.proto |
+| `product.saved_works.set_put` | `product` | `vink-app` | `vink-web` | `PR-04` | `protobuf_dual` | vink/product/saved_works/v1/saved_works.proto |
+| `product.saved_works.state` | `product` | `vink-app` | `vink-web` | `PR-04` | `protobuf_dual` | vink/product/saved_works/v1/saved_works.proto |
+| `product.tags.get_draft_tags` | `product` | `vink-app` | `vink-web` | `PR-04` | `protobuf_dual` | vink/product/tags/v1/tags.proto |
+| `product.tags.list_tags` | `product` | `vink-app` | `vink-web` | `PR-04` | `protobuf_dual` | vink/product/tags/v1/tags.proto |
+| `product.tags.resolve_tag` | `product` | `vink-app` | `vink-web` | `PR-04` | `protobuf_dual` | vink/product/tags/v1/tags.proto |
+| `product.tags.save_draft_tags` | `product` | `vink-app` | `vink-web` | `PR-04` | `protobuf_dual` | vink/product/tags/v1/tags.proto |
+| `product.tags.suggest_tags` | `product` | `vink-app` | `vink-web` | `PR-04` | `protobuf_dual` | vink/product/tags/v1/tags.proto |
 | `product.author_discovery.search` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
 | `product.discovery.list_works` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
 | `product.discussion.get_discussion` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |

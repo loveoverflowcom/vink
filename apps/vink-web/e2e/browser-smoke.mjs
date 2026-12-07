@@ -10,7 +10,7 @@
 // headless Chrome is used at desktop/tablet/mobile CSS viewport sizes. Save responses are held or failed with the Fetch domain.
 
 import { layoutDrift, layoutShifts, measureLayout, observeLayoutShifts, traceDiscussionRefresh } from './reader-layout.mjs';
-import { wakeDesk } from './desk-lifecycle.mjs';
+import { draftCreateFormat, wakeDesk } from './desk-lifecycle.mjs';
 import { defaultDocument, paragraphs } from './document.mjs';
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -1146,7 +1146,7 @@ class DraftGate {
     this.getURLs = new Map();
     this.requests = [];
     this.posts = [];
-    this.lastPostBody = null;
+    this.lastPostFormat = null;
     this.postCount = 0;
     this.dropAck = false;
     this.droppedStatus = null;
@@ -1175,7 +1175,7 @@ class DraftGate {
     } else if (request.method === 'POST') {
       this.postCount++;
       this.posts.push(requestId);
-      this.lastPostBody = request.postData;
+      this.lastPostFormat = draftCreateFormat(request);
     } else {
       this.getURLs.set(requestId, request.url);
       this.requests.push(request.url);
@@ -1329,9 +1329,28 @@ async function conditionalPublicReads(page) {
   const first = await fetch(`${args.base}${path}`);
   const body = await first.text();
   const etag = first.headers.get('etag');
-  check(first.status === 200 && /^"[0-9a-f]{32}"$/.test(etag ?? '') && first.headers.get('cache-control') === 'private, no-cache' && !first.headers.has('vary'), 'public read carries a strong validator, private, no-cache and no Vary');
+  check(first.status === 200 && /^"[0-9a-f]{32}"$/.test(etag ?? '') &&
+    first.headers.get('cache-control') === 'private, no-cache' &&
+    first.headers.get('vary')?.toLowerCase() === 'accept',
+    'public read carries a strong validator, private, no-cache and Vary: Accept');
   const revalidated = await fetch(`${args.base}${path}`, { headers: { 'If-None-Match': `"other", W/${etag}` } });
-  check(revalidated.status === 304 && (await revalidated.text()) === '' && revalidated.headers.get('etag') === etag && revalidated.headers.get('cache-control') === 'private, no-cache', 'raw revalidation (weak comparison, tag list) is a 304 without content');
+  check(revalidated.status === 304 && (await revalidated.text()) === '' &&
+    revalidated.headers.get('etag') === etag &&
+    revalidated.headers.get('cache-control') === 'private, no-cache' &&
+    revalidated.headers.get('vary')?.toLowerCase() === 'accept',
+    'raw revalidation (weak comparison, tag list) is a 304 without content and varies by Accept');
+  const protobuf = await fetch(`${args.base}${path}`, {
+    headers: { Accept: 'application/protobuf', 'If-None-Match': etag },
+  });
+  const protobufEtag = protobuf.headers.get('etag');
+  check(protobuf.status === 200 && protobuf.headers.get('content-type') === 'application/protobuf' &&
+    /^"[0-9a-f]{32}"$/.test(protobufEtag ?? '') && protobufEtag !== etag &&
+    protobuf.headers.get('vary')?.toLowerCase() === 'accept',
+    'a JSON validator cannot confirm the Protobuf representation');
+  await protobuf.arrayBuffer();
+  const jsonAgain = await fetch(`${args.base}${path}`, { headers: { 'If-None-Match': protobufEtag } });
+  check(jsonAgain.status === 200 && jsonAgain.headers.get('etag') === etag && (await jsonAgain.text()) === body,
+    'a Protobuf validator cannot confirm the JSON representation');
   const malformed = await fetch(`${args.base}${path}`, { headers: { 'If-None-Match': etag.slice(1) } });
   check(malformed.status === 200 && (await malformed.text()) === body, 'a malformed If-None-Match gets the full 200');
   for (const missing of ['00000000-0000-4000-8000-000000000000', 'not-a-uuid']) {
@@ -4007,7 +4026,7 @@ async function draftDashboard(page) {
   await page.click('#create-draft');
   const lateCreate = await gate.next('posts');
   const latePosts = gate.postCount;
-  check(JSON.parse(gate.lastPostBody).format === 'markdown',
+  check(gate.lastPostFormat === 'markdown',
     '#531 create submits the selected Markdown format while search is open');
   await gate.fulfill(expiredRefresh, 401, { error: { code: 'unauthenticated' } });
   await page.waitFor(`document.querySelector('[data-testid=desk-access]') && !document.querySelector('#draft-list-title, #draft-results, #create-draft')`, 'F-17 session loss during refresh immediately clears the private list and create');
