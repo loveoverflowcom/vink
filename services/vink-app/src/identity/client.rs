@@ -11,17 +11,21 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use axum::body::Bytes;
-use axum::http::{Method, Request, StatusCode, header};
+use axum::http::{HeaderMap, Method, Request, StatusCode, header};
 use http_body_util::{BodyExt, Full, Limited};
 use hyper_util::rt::TokioIo;
+use prost::Message;
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use tokio::net::UnixStream;
 use uuid::Uuid;
 
+use super::proto::rpc_pb;
+pub use crate::config::RpcCodec;
+
 mod deletion;
 mod recovery;
-pub use deletion::{AccountDeletion, DeletionError};
+pub use deletion::{AccountDeletion, AccountDeletionProof, DeletionError};
 pub use recovery::RecoveryError;
 
 /// Below the server's 2 s deadline, so the client gives up first.
@@ -70,6 +74,18 @@ impl SessionPurpose {
             value["purpose"] = serde_json::Value::from(self.as_str());
         }
         value
+    }
+
+    fn proto_opt(self) -> Option<i32> {
+        (self == Self::Staff).then_some(rpc_pb::SessionPurpose::Staff as i32)
+    }
+}
+
+fn decode_proto_purpose(raw: i32) -> Option<&'static str> {
+    match rpc_pb::SessionPurpose::try_from(raw) {
+        Ok(rpc_pb::SessionPurpose::Product) => Some("product"),
+        Ok(rpc_pb::SessionPurpose::Staff) => Some("staff"),
+        Ok(rpc_pb::SessionPurpose::Unspecified) | Err(_) => None,
     }
 }
 
@@ -406,6 +422,7 @@ pub struct IdentityClient {
     server_uid: u32,
     timeout: Duration,
     write_timeout: Duration,
+    codec: RpcCodec,
 }
 
 impl IdentityClient {
@@ -423,6 +440,28 @@ impl IdentityClient {
             server_uid,
             timeout,
             write_timeout: timeout,
+            codec: RpcCodec::Protobuf,
+        }
+    }
+
+    pub fn with_codec(mut self, codec: RpcCodec) -> Self {
+        self.codec = codec;
+        self
+    }
+
+    pub fn codec(&self) -> RpcCodec {
+        self.codec
+    }
+
+    fn encode_body<P: Message>(
+        &self,
+        json_val: serde_json::Value,
+        proto: P,
+    ) -> Result<Vec<u8>, CallError> {
+        match self.codec {
+            RpcCodec::Protobuf => Ok(proto.encode_to_vec()),
+            RpcCodec::Json => serde_json::to_vec(&json_val)
+                .map_err(|_| CallError::Unavailable(Failure::Transport)),
         }
     }
 
@@ -439,37 +478,19 @@ impl IdentityClient {
         credential: &str,
         purpose: SessionPurpose,
     ) -> Result<Verification, CallError> {
-        let body =
-            serde_json::to_vec(&purpose.body(serde_json::json!({ "credential": credential })))
-                .map_err(|_| CallError::Unavailable(Failure::Transport))?;
-        let (status, bytes) = self
+        let body = self.encode_body(
+            purpose.body(serde_json::json!({ "credential": credential })),
+            rpc_pb::VerifyCredentialRequest {
+                credential: Some(credential.to_owned()),
+                purpose: purpose.proto_opt(),
+            },
+        )?;
+        let (status, media, bytes) = self
             .call(Method::POST, "/identity/v1/verify-credential", body)
             .await?;
         match status {
-            StatusCode::OK => match serde_json::from_slice::<WireVerification>(&bytes) {
-                Ok(WireVerification::Authenticated {
-                    subject,
-                    authenticated_at,
-                    session,
-                }) => {
-                    let echoed = session.as_ref().and_then(|facts| facts.purpose.as_deref());
-                    if !purpose.confirmed_by(echoed) {
-                        return Err(CallError::Unavailable(Failure::PurposeUnconfirmed));
-                    }
-                    Ok(Verification::Authenticated {
-                        authority: subject.authority,
-                        subject: subject.id,
-                        authenticated_at: rfc3339(&authenticated_at),
-                        expires_at: session
-                            .as_ref()
-                            .and_then(|facts| facts.expires_at.as_deref())
-                            .and_then(rfc3339),
-                    })
-                }
-                Ok(WireVerification::Rejected) => Ok(Verification::Rejected),
-                Err(_) => Err(CallError::Unavailable(Failure::MalformedResponse)),
-            },
-            status => Err(error_for(status, &bytes)),
+            StatusCode::OK => decode_verification(purpose, media, &bytes),
+            status => Err(error_for(status, media, &bytes)),
         }
     }
 
@@ -490,22 +511,23 @@ impl IdentityClient {
         path: &str,
         email: &str,
     ) -> Result<IssuedChallenge, StartError> {
-        let body = serde_json::to_vec(&serde_json::json!({ "email": email }))
-            .map_err(|_| StartError::Call(CallError::Unavailable(Failure::Transport)))?;
-        let (status, bytes) = self
+        let body = self
+            .encode_body(
+                serde_json::json!({ "email": email }),
+                rpc_pb::SignInChallengeRequest {
+                    email: Some(email.to_owned()),
+                },
+            )
+            .map_err(StartError::Call)?;
+        let (status, media, bytes) = self
             .call_within(self.write_timeout, Method::POST, path, body)
             .await
             .map_err(StartError::Call)?;
-        match (status.as_u16(), error_code(&bytes).as_str()) {
-            (202, _) => serde_json::from_slice::<WireChallenge>(&bytes)
-                .map(|wire| IssuedChallenge {
-                    handle: wire.challenge,
-                    expires_at: wire.expires_at,
-                })
-                .map_err(|_| StartError::Call(CallError::Unavailable(Failure::MalformedResponse))),
+        match (status.as_u16(), error_code(media, &bytes).as_str()) {
+            (202, _) => decode_challenge(media, &bytes).map_err(StartError::Call),
             (422, "invalid_email") => Err(StartError::InvalidEmail),
             (429, "rate_limited") => Err(StartError::RateLimited),
-            _ => Err(StartError::Call(error_for(status, &bytes))),
+            _ => Err(StartError::Call(error_for(status, media, &bytes))),
         }
     }
 
@@ -534,11 +556,15 @@ impl IdentityClient {
         code: &str,
         purpose: SessionPurpose,
     ) -> Result<SignIn, CallError> {
-        let body = serde_json::to_vec(
-            &purpose.body(serde_json::json!({ "challenge": handle, "code": code })),
-        )
-        .map_err(|_| CallError::Unavailable(Failure::Transport))?;
-        let (status, bytes) = self
+        let body = self.encode_body(
+            purpose.body(serde_json::json!({ "challenge": handle, "code": code })),
+            rpc_pb::SignInCompleteRequest {
+                challenge: Some(handle.to_owned()),
+                code: Some(code.to_owned()),
+                purpose: purpose.proto_opt(),
+            },
+        )?;
+        let (status, media, bytes) = self
             .call_within(
                 self.write_timeout,
                 Method::POST,
@@ -547,10 +573,20 @@ impl IdentityClient {
             )
             .await?;
         if status != StatusCode::OK {
-            return Err(error_for(status, &bytes));
+            return Err(error_for(status, media, &bytes));
         }
         let malformed = CallError::Unavailable(Failure::MalformedResponse);
-        match serde_json::from_slice::<WireSignIn>(&bytes).map_err(|_| malformed)? {
+        let parsed = match media {
+            Some(RpcCodec::Json) => {
+                serde_json::from_slice::<WireSignIn>(&bytes).map_err(|_| malformed)?
+            }
+            Some(RpcCodec::Protobuf) => {
+                let pb = rpc_pb::SignInResponse::decode(bytes).map_err(|_| malformed)?;
+                wire_sign_in_from_proto(pb).ok_or(malformed)?
+            }
+            None => return Err(malformed),
+        };
+        match parsed {
             WireSignIn::Authenticated {
                 subject,
                 session,
@@ -603,13 +639,23 @@ impl IdentityClient {
         if !fits_wire_field(password, MAX_PASSWORD_FIELD_BYTES) {
             return Err(PasswordRegisterError::InvalidPassword);
         }
-        let body = serde_json::to_vec(&serde_json::json!({
-            "email": email, "challenge": challenge, "code": code,
-            "username": username,
-            "password": password,
-        }))
-        .map_err(|_| PasswordRegisterError::Call(CallError::Unavailable(Failure::Transport)))?;
-        let (status, bytes) = self
+        let body = self
+            .encode_body(
+                serde_json::json!({
+                    "email": email, "challenge": challenge, "code": code,
+                    "username": username,
+                    "password": password,
+                }),
+                rpc_pb::RegisterPasswordRequest {
+                    email: Some(email.to_owned()),
+                    challenge: Some(challenge.to_owned()),
+                    code: Some(code.to_owned()),
+                    username: Some(username.to_owned()),
+                    password: Some(password.to_owned()),
+                },
+            )
+            .map_err(PasswordRegisterError::Call)?;
+        let (status, media, bytes) = self
             .call_within(
                 self.write_timeout,
                 Method::POST,
@@ -618,13 +664,21 @@ impl IdentityClient {
             )
             .await
             .map_err(PasswordRegisterError::Call)?;
-        match (status.as_u16(), error_code(&bytes).as_str()) {
+        match (status.as_u16(), error_code(media, &bytes).as_str()) {
             (200, _) => {
                 let malformed =
                     PasswordRegisterError::Call(CallError::Unavailable(Failure::MalformedResponse));
-                match serde_json::from_slice::<WirePasswordRegister>(&bytes)
-                    .map_err(|_| malformed)?
-                {
+                let parsed = match media {
+                    Some(RpcCodec::Json) => serde_json::from_slice::<WirePasswordRegister>(&bytes)
+                        .map_err(|_| malformed)?,
+                    Some(RpcCodec::Protobuf) => {
+                        let pb = rpc_pb::RegisterPasswordResponse::decode(bytes)
+                            .map_err(|_| malformed)?;
+                        wire_password_register_from_proto(pb).ok_or(malformed)?
+                    }
+                    None => return Err(malformed),
+                };
+                match parsed {
                     WirePasswordRegister::Authenticated { subject, session } => {
                         Ok(PasswordRegisterOutcome::Authenticated(IssuedSession {
                             authority: subject.authority,
@@ -646,7 +700,9 @@ impl IdentityClient {
             (422, "invalid_password") => Err(PasswordRegisterError::InvalidPassword),
             (409, "username_taken") => Ok(PasswordRegisterOutcome::UsernameTaken),
             (429, "rate_limited") => Err(PasswordRegisterError::RateLimited),
-            _ => Err(PasswordRegisterError::Call(error_for(status, &bytes))),
+            _ => Err(PasswordRegisterError::Call(error_for(
+                status, media, &bytes,
+            ))),
         }
     }
 
@@ -656,12 +712,12 @@ impl IdentityClient {
         username: &str,
         password: &str,
     ) -> Result<PasswordLoginOutcome, PasswordLoginError> {
-        let bytes = self
+        let (media, bytes) = self
             .password_sign_in(username, password, SessionPurpose::Product)
             .await?;
         let malformed =
             PasswordLoginError::Call(CallError::Unavailable(Failure::MalformedResponse));
-        match serde_json::from_slice::<WirePasswordSignIn>(&bytes).map_err(|_| malformed)? {
+        match decode_password_sign_in(media, bytes).ok_or(malformed)? {
             WirePasswordSignIn::Authenticated { subject, session } => {
                 Ok(PasswordLoginOutcome::Authenticated(
                     self.accept_issued(SessionPurpose::Product, subject, session)
@@ -686,12 +742,12 @@ impl IdentityClient {
         username: &str,
         password: &str,
     ) -> Result<StaffFirstFactor, PasswordLoginError> {
-        let bytes = self
+        let (media, bytes) = self
             .password_sign_in(username, password, SessionPurpose::Staff)
             .await?;
         let malformed =
             PasswordLoginError::Call(CallError::Unavailable(Failure::MalformedResponse));
-        match serde_json::from_slice::<WirePasswordSignIn>(&bytes).map_err(|_| malformed)? {
+        match decode_password_sign_in(media, bytes).ok_or(malformed)? {
             WirePasswordSignIn::SecondFactorRequired {
                 challenge,
                 expires_at,
@@ -719,19 +775,27 @@ impl IdentityClient {
         username: &str,
         password: &str,
         purpose: SessionPurpose,
-    ) -> Result<Bytes, PasswordLoginError> {
+    ) -> Result<(Option<RpcCodec>, Bytes), PasswordLoginError> {
         if !fits_wire_field(username, MAX_USERNAME_FIELD_BYTES) {
             return Err(PasswordLoginError::InvalidUsername);
         }
         if !fits_wire_field(password, MAX_PASSWORD_FIELD_BYTES) {
             return Err(PasswordLoginError::InvalidPassword);
         }
-        let body = serde_json::to_vec(&purpose.body(serde_json::json!({
-            "username": username,
-            "password": password,
-        })))
-        .map_err(|_| PasswordLoginError::Call(CallError::Unavailable(Failure::Transport)))?;
-        let (status, bytes) = self
+        let body = self
+            .encode_body(
+                purpose.body(serde_json::json!({
+                    "username": username,
+                    "password": password,
+                })),
+                rpc_pb::SignInPasswordRequest {
+                    username: Some(username.to_owned()),
+                    password: Some(password.to_owned()),
+                    purpose: purpose.proto_opt(),
+                },
+            )
+            .map_err(PasswordLoginError::Call)?;
+        let (status, media, bytes) = self
             .call_within(
                 self.write_timeout,
                 Method::POST,
@@ -740,12 +804,12 @@ impl IdentityClient {
             )
             .await
             .map_err(PasswordLoginError::Call)?;
-        match (status.as_u16(), error_code(&bytes).as_str()) {
-            (200, _) => Ok(bytes),
+        match (status.as_u16(), error_code(media, &bytes).as_str()) {
+            (200, _) => Ok((media, bytes)),
             (422, "invalid_username") => Err(PasswordLoginError::InvalidUsername),
             (422, "invalid_password") => Err(PasswordLoginError::InvalidPassword),
             (429, "rate_limited") => Err(PasswordLoginError::RateLimited),
-            _ => Err(PasswordLoginError::Call(error_for(status, &bytes))),
+            _ => Err(PasswordLoginError::Call(error_for(status, media, &bytes))),
         }
     }
 
@@ -754,25 +818,39 @@ impl IdentityClient {
         credential: &str,
         email: &str,
     ) -> Result<Option<crate::domain::principal::SubjectKey>, VerifiedEmailError> {
-        let body =
-            serde_json::to_vec(&serde_json::json!({ "credential": credential, "email": email }))
-                .map_err(|_| {
-                    VerifiedEmailError::Call(CallError::Unavailable(Failure::Transport))
-                })?;
-        let (status, bytes) = self
+        let body = self
+            .encode_body(
+                serde_json::json!({ "credential": credential, "email": email }),
+                rpc_pb::StaffMemberByEmailRequest {
+                    credential: Some(credential.to_owned()),
+                    email: Some(email.to_owned()),
+                },
+            )
+            .map_err(VerifiedEmailError::Call)?;
+        let (status, media, bytes) = self
             .call(Method::POST, "/identity/v1/staff/members/by-email", body)
             .await
             .map_err(VerifiedEmailError::Call)?;
-        match (status.as_u16(), error_code(&bytes).as_str()) {
+        match (status.as_u16(), error_code(media, &bytes).as_str()) {
             (200, _) => {}
             (403, "credential_rejected") => return Err(VerifiedEmailError::CredentialRejected),
             (403, "account_disabled") => return Err(VerifiedEmailError::AccountDisabled),
-            _ => return Err(VerifiedEmailError::Call(error_for(status, &bytes))),
+            _ => return Err(VerifiedEmailError::Call(error_for(status, media, &bytes))),
         }
         let malformed =
             || VerifiedEmailError::Call(CallError::Unavailable(Failure::MalformedResponse));
-        let subject: Option<WireSubject> =
-            serde_json::from_slice(&bytes).map_err(|_| malformed())?;
+        let subject: Option<WireSubject> = match media {
+            Some(RpcCodec::Json) => serde_json::from_slice(&bytes).map_err(|_| malformed())?,
+            Some(RpcCodec::Protobuf) => {
+                let pb =
+                    rpc_pb::StaffMemberByEmailResponse::decode(bytes).map_err(|_| malformed())?;
+                pb.subject.map(|s| WireSubject {
+                    authority: s.authority,
+                    id: s.id,
+                })
+            }
+            None => return Err(malformed()),
+        };
         subject
             .map(|s| {
                 crate::domain::principal::SubjectKey::new(&s.authority, &s.id).ok_or_else(malformed)
@@ -784,19 +862,41 @@ impl IdentityClient {
         &self,
         credential: &str,
     ) -> Result<VerifiedEmail, VerifiedEmailError> {
-        let body = serde_json::to_vec(&serde_json::json!({ "credential": credential }))
-            .map_err(|_| VerifiedEmailError::Call(CallError::Unavailable(Failure::Transport)))?;
-        let (status, bytes) = self
+        let body = self
+            .encode_body(
+                serde_json::json!({ "credential": credential }),
+                rpc_pb::VerifyCredentialRequest {
+                    credential: Some(credential.to_owned()),
+                    purpose: None,
+                },
+            )
+            .map_err(VerifiedEmailError::Call)?;
+        let (status, media, bytes) = self
             .call(Method::POST, "/identity/v1/email/verified", body)
             .await
             .map_err(VerifiedEmailError::Call)?;
-        match (status.as_u16(), error_code(&bytes).as_str()) {
-            (200, _) => serde_json::from_slice(&bytes).map_err(|_| {
-                VerifiedEmailError::Call(CallError::Unavailable(Failure::MalformedResponse))
-            }),
+        match (status.as_u16(), error_code(media, &bytes).as_str()) {
+            (200, _) => {
+                let malformed =
+                    || VerifiedEmailError::Call(CallError::Unavailable(Failure::MalformedResponse));
+                match media {
+                    Some(RpcCodec::Json) => serde_json::from_slice(&bytes).map_err(|_| malformed()),
+                    Some(RpcCodec::Protobuf) => {
+                        let pb = rpc_pb::VerifiedEmailResponse::decode(bytes)
+                            .map_err(|_| malformed())?;
+                        let session_id =
+                            Uuid::try_parse(&pb.session_id).map_err(|_| malformed())?;
+                        Ok(VerifiedEmail {
+                            session_id,
+                            verified_email: pb.verified_email,
+                        })
+                    }
+                    None => Err(malformed()),
+                }
+            }
             (403, "credential_rejected") => Err(VerifiedEmailError::CredentialRejected),
             (403, "account_disabled") => Err(VerifiedEmailError::AccountDisabled),
-            _ => Err(VerifiedEmailError::Call(error_for(status, &bytes))),
+            _ => Err(VerifiedEmailError::Call(error_for(status, media, &bytes))),
         }
     }
 
@@ -809,7 +909,11 @@ impl IdentityClient {
         subject: WireSubject,
         session: WireIssuedSession,
     ) -> Result<IssuedSession, CallError> {
-        if !purpose.confirmed_by(session.purpose.as_deref()) {
+        let confirmed = match (self.codec, purpose, session.purpose.as_deref()) {
+            (RpcCodec::Protobuf, SessionPurpose::Product, None) => false,
+            _ => purpose.confirmed_by(session.purpose.as_deref()),
+        };
+        if !confirmed {
             // This credential came directly from issuance, so try both purposes for cleanup.
             // Start with the legacy wire in case this Identity cannot distinguish purposes.
             if !matches!(self.revoke(&session.credential).await, Ok(true))
@@ -841,10 +945,14 @@ impl IdentityClient {
         credential: &str,
         purpose: SessionPurpose,
     ) -> Result<bool, CallError> {
-        let body =
-            serde_json::to_vec(&purpose.body(serde_json::json!({ "credential": credential })))
-                .map_err(|_| CallError::Unavailable(Failure::Transport))?;
-        let (status, bytes) = self
+        let body = self.encode_body(
+            purpose.body(serde_json::json!({ "credential": credential })),
+            rpc_pb::RevokeSessionRequest {
+                credential: Some(credential.to_owned()),
+                purpose: purpose.proto_opt(),
+            },
+        )?;
+        let (status, media, bytes) = self
             .call_within(
                 self.write_timeout,
                 Method::POST,
@@ -853,28 +961,29 @@ impl IdentityClient {
             )
             .await?;
         if status != StatusCode::OK {
-            return Err(error_for(status, &bytes));
+            return Err(error_for(status, media, &bytes));
         }
-        serde_json::from_slice::<WireRevoked>(&bytes)
-            .map(|wire| wire.revoked)
-            .map_err(|_| CallError::Unavailable(Failure::MalformedResponse))
+        let malformed = CallError::Unavailable(Failure::MalformedResponse);
+        match media {
+            Some(RpcCodec::Json) => serde_json::from_slice::<WireRevoked>(&bytes)
+                .map(|wire| wire.revoked)
+                .map_err(|_| malformed),
+            Some(RpcCodec::Protobuf) => rpc_pb::RevokeSessionResponse::decode(bytes)
+                .map(|pb| pb.revoked)
+                .map_err(|_| malformed),
+            None => Err(malformed),
+        }
     }
 
     /// `GET /identity/v1/capabilities`, for readiness reporting.
     pub async fn authority(&self) -> Result<Authority, CallError> {
-        let (status, bytes) = self
+        let (status, media, bytes) = self
             .call(Method::GET, "/identity/v1/capabilities", Vec::new())
             .await?;
         if status != StatusCode::OK {
-            return Err(error_for(status, &bytes));
+            return Err(error_for(status, media, &bytes));
         }
-        match serde_json::from_slice::<WireCapabilities>(&bytes) {
-            Ok(caps) if caps.contract == "vink.identity.v1" => Ok(match caps.authority {
-                WireAvailability::Available => Authority::Available,
-                WireAvailability::NotConfigured => Authority::NotConfigured,
-            }),
-            _ => Err(CallError::Unavailable(Failure::MalformedResponse)),
-        }
+        decode_capabilities(media, &bytes)
     }
 
     async fn call(
@@ -882,7 +991,7 @@ impl IdentityClient {
         method: Method,
         path: &str,
         body: Vec<u8>,
-    ) -> Result<(StatusCode, Bytes), CallError> {
+    ) -> Result<(StatusCode, Option<RpcCodec>, Bytes), CallError> {
         self.call_within(self.timeout, method, path, body).await
     }
 
@@ -892,7 +1001,7 @@ impl IdentityClient {
         method: Method,
         path: &str,
         body: Vec<u8>,
-    ) -> Result<(StatusCode, Bytes), CallError> {
+    ) -> Result<(StatusCode, Option<RpcCodec>, Bytes), CallError> {
         tokio::time::timeout(limit, self.exchange(method, path, body))
             .await
             .unwrap_or(Err(CallError::Unavailable(Failure::Timeout)))
@@ -903,7 +1012,7 @@ impl IdentityClient {
         method: Method,
         path: &str,
         body: Vec<u8>,
-    ) -> Result<(StatusCode, Bytes), CallError> {
+    ) -> Result<(StatusCode, Option<RpcCodec>, Bytes), CallError> {
         let unavailable = CallError::Unavailable;
         let stream = UnixStream::connect(&self.socket)
             .await
@@ -916,11 +1025,23 @@ impl IdentityClient {
             .await
             .map_err(|_| unavailable(Failure::Transport))?;
         let driver = tokio::spawn(connection);
-        let request = Request::builder()
-            .method(method)
+        let accept = match self.codec {
+            RpcCodec::Protobuf => "application/protobuf, application/json;q=0.5",
+            RpcCodec::Json => "application/json",
+        };
+        let mut builder = Request::builder()
+            .method(method.clone())
             .uri(path)
             .header(header::HOST, "identity")
-            .header(header::CONTENT_TYPE, "application/json")
+            .header(header::ACCEPT, accept);
+        if method != Method::GET {
+            let content_type = match self.codec {
+                RpcCodec::Protobuf => "application/protobuf",
+                RpcCodec::Json => "application/json",
+            };
+            builder = builder.header(header::CONTENT_TYPE, content_type);
+        }
+        let request = builder
             .body(Full::new(Bytes::from(body)))
             .map_err(|_| unavailable(Failure::Transport))?;
         let result = async {
@@ -929,12 +1050,13 @@ impl IdentityClient {
                 .await
                 .map_err(|_| unavailable(Failure::Transport))?;
             let status = response.status();
+            let media = response_media_type(response.headers());
             let bytes = Limited::new(response.into_body(), MAX_RESPONSE_BYTES)
                 .collect()
                 .await
                 .map_err(|_| unavailable(Failure::MalformedResponse))?
                 .to_bytes();
-            Ok((status, bytes))
+            Ok((status, media, bytes))
         }
         .await;
         drop(sender);
@@ -943,20 +1065,282 @@ impl IdentityClient {
     }
 }
 
+fn response_media_type(headers: &HeaderMap) -> Option<RpcCodec> {
+    let mut values = headers.get_all(header::CONTENT_TYPE).iter();
+    let Some(first) = values.next() else {
+        return Some(RpcCodec::Json);
+    };
+    if values.next().is_some() {
+        return None;
+    }
+    let raw = first.to_str().ok()?;
+    let essence = raw.split(';').next().unwrap_or("").trim();
+    if essence.eq_ignore_ascii_case("application/protobuf") {
+        Some(RpcCodec::Protobuf)
+    } else if essence.eq_ignore_ascii_case("application/json") {
+        Some(RpcCodec::Json)
+    } else {
+        None
+    }
+}
+
+fn decode_verification(
+    purpose: SessionPurpose,
+    media: Option<RpcCodec>,
+    bytes: &[u8],
+) -> Result<Verification, CallError> {
+    let malformed = || CallError::Unavailable(Failure::MalformedResponse);
+    match media.ok_or_else(malformed)? {
+        RpcCodec::Json => match serde_json::from_slice::<WireVerification>(bytes) {
+            Ok(WireVerification::Authenticated {
+                subject,
+                authenticated_at,
+                session,
+            }) => {
+                let echoed = session.as_ref().and_then(|facts| facts.purpose.as_deref());
+                if !purpose.confirmed_by(echoed) {
+                    return Err(CallError::Unavailable(Failure::PurposeUnconfirmed));
+                }
+                Ok(Verification::Authenticated {
+                    authority: subject.authority,
+                    subject: subject.id,
+                    authenticated_at: rfc3339(&authenticated_at),
+                    expires_at: session
+                        .as_ref()
+                        .and_then(|facts| facts.expires_at.as_deref())
+                        .and_then(rfc3339),
+                })
+            }
+            Ok(WireVerification::Rejected) => Ok(Verification::Rejected),
+            Err(_) => Err(malformed()),
+        },
+        RpcCodec::Protobuf => {
+            let pb = rpc_pb::VerifyCredentialResponse::decode(bytes).map_err(|_| malformed())?;
+            use rpc_pb::verify_credential_response::Outcome;
+            match pb.outcome.ok_or_else(malformed)? {
+                Outcome::Authenticated(auth) => {
+                    let subject = auth.subject.ok_or_else(malformed)?;
+                    let echoed = match auth.session.as_ref().and_then(|s| s.purpose) {
+                        Some(raw) => Some(decode_proto_purpose(raw).ok_or_else(malformed)?),
+                        None => None,
+                    };
+                    if !purpose.confirmed_by(echoed) {
+                        return Err(CallError::Unavailable(Failure::PurposeUnconfirmed));
+                    }
+                    Ok(Verification::Authenticated {
+                        authority: subject.authority,
+                        subject: subject.id,
+                        authenticated_at: rfc3339(&auth.authenticated_at_rfc3339),
+                        expires_at: auth
+                            .session
+                            .as_ref()
+                            .and_then(|s| rfc3339(&s.expires_at_rfc3339)),
+                    })
+                }
+                Outcome::Rejected(rej) => {
+                    if let Some(raw) = rej.reason
+                        && matches!(
+                            rpc_pb::CredentialRejection::try_from(raw),
+                            Ok(rpc_pb::CredentialRejection::Unspecified) | Err(_)
+                        )
+                    {
+                        return Err(malformed());
+                    }
+                    Ok(Verification::Rejected)
+                }
+            }
+        }
+    }
+}
+
+fn decode_challenge(media: Option<RpcCodec>, bytes: &[u8]) -> Result<IssuedChallenge, CallError> {
+    let malformed = || CallError::Unavailable(Failure::MalformedResponse);
+    match media.ok_or_else(malformed)? {
+        RpcCodec::Json => serde_json::from_slice::<WireChallenge>(bytes)
+            .map(|wire| IssuedChallenge {
+                handle: wire.challenge,
+                expires_at: wire.expires_at,
+            })
+            .map_err(|_| malformed()),
+        RpcCodec::Protobuf => {
+            let pb = rpc_pb::ChallengeIssuedResponse::decode(bytes).map_err(|_| malformed())?;
+            let expires_at = rfc3339(&pb.expires_at_rfc3339).ok_or_else(malformed)?;
+            Ok(IssuedChallenge {
+                handle: pb.challenge,
+                expires_at,
+            })
+        }
+    }
+}
+
+fn decode_capabilities(media: Option<RpcCodec>, bytes: &[u8]) -> Result<Authority, CallError> {
+    let malformed = || CallError::Unavailable(Failure::MalformedResponse);
+    match media.ok_or_else(malformed)? {
+        RpcCodec::Json => match serde_json::from_slice::<WireCapabilities>(bytes) {
+            Ok(caps) if caps.contract == "vink.identity.v1" => Ok(match caps.authority {
+                WireAvailability::Available => Authority::Available,
+                WireAvailability::NotConfigured => Authority::NotConfigured,
+            }),
+            _ => Err(malformed()),
+        },
+        RpcCodec::Protobuf => {
+            let pb = rpc_pb::CapabilitiesResponse::decode(bytes).map_err(|_| malformed())?;
+            if pb.contract != "vink.identity.v1" {
+                return Err(malformed());
+            }
+            match rpc_pb::Availability::try_from(pb.authority) {
+                Ok(rpc_pb::Availability::Available) => Ok(Authority::Available),
+                Ok(rpc_pb::Availability::NotConfigured) => Ok(Authority::NotConfigured),
+                Ok(rpc_pb::Availability::Unspecified) | Err(_) => Err(malformed()),
+            }
+        }
+    }
+}
+
+fn wire_issued_session_from_proto(pb: rpc_pb::IssuedSession) -> Option<WireIssuedSession> {
+    let expires_at = rfc3339(&pb.expires_at_rfc3339)?;
+    let purpose = match rpc_pb::SessionPurpose::try_from(pb.purpose) {
+        Ok(rpc_pb::SessionPurpose::Product) => Some("product".to_owned()),
+        Ok(rpc_pb::SessionPurpose::Staff) => Some("staff".to_owned()),
+        Ok(rpc_pb::SessionPurpose::Unspecified) => None,
+        Err(_) => return None,
+    };
+    Some(WireIssuedSession {
+        credential: pb.credential,
+        expires_at,
+        purpose,
+    })
+}
+
+fn wire_sign_in_from_proto(pb: rpc_pb::SignInResponse) -> Option<WireSignIn> {
+    use rpc_pb::sign_in_response::Outcome;
+    match pb.outcome? {
+        Outcome::Authenticated(auth) => {
+            let subject = auth.subject?;
+            let session = wire_issued_session_from_proto(auth.session?)?;
+            let mut factors = Vec::with_capacity(auth.factors.len());
+            for raw in auth.factors {
+                let name = match rpc_pb::AuthenticationFactor::try_from(raw) {
+                    Ok(rpc_pb::AuthenticationFactor::Password) => "password",
+                    Ok(rpc_pb::AuthenticationFactor::EmailCode) => "email_code",
+                    Ok(rpc_pb::AuthenticationFactor::Unspecified) | Err(_) => return None,
+                };
+                factors.push(name.to_owned());
+            }
+            Some(WireSignIn::Authenticated {
+                subject: WireSubject {
+                    authority: subject.authority,
+                    id: subject.id,
+                },
+                session,
+                factors,
+            })
+        }
+        Outcome::Rejected(rej) => {
+            let reason = match rpc_pb::ChallengeRejection::try_from(rej.reason) {
+                Ok(rpc_pb::ChallengeRejection::InvalidCode) => "invalid_code",
+                Ok(rpc_pb::ChallengeRejection::ChallengeClosed) => "challenge_closed",
+                Ok(rpc_pb::ChallengeRejection::AccountDisabled) => "account_disabled",
+                _ => return None,
+            };
+            Some(WireSignIn::Rejected {
+                reason: reason.to_owned(),
+            })
+        }
+    }
+}
+
+fn wire_password_register_from_proto(
+    pb: rpc_pb::RegisterPasswordResponse,
+) -> Option<WirePasswordRegister> {
+    use rpc_pb::register_password_response::Outcome;
+    match pb.outcome? {
+        Outcome::Authenticated(auth) => {
+            let subject = auth.subject?;
+            let session = wire_issued_session_from_proto(auth.session?)?;
+            Some(WirePasswordRegister::Authenticated {
+                subject: WireSubject {
+                    authority: subject.authority,
+                    id: subject.id,
+                },
+                session,
+            })
+        }
+        Outcome::Rejected(rej) => {
+            let reason = match rpc_pb::RegisterPasswordRejection::try_from(rej.reason) {
+                Ok(rpc_pb::RegisterPasswordRejection::UsernameTaken) => "username_taken",
+                _ => return None,
+            };
+            Some(WirePasswordRegister::Rejected {
+                reason: reason.to_owned(),
+            })
+        }
+    }
+}
+
+fn decode_password_sign_in(media: Option<RpcCodec>, bytes: Bytes) -> Option<WirePasswordSignIn> {
+    match media? {
+        RpcCodec::Json => serde_json::from_slice::<WirePasswordSignIn>(&bytes).ok(),
+        RpcCodec::Protobuf => {
+            let pb = rpc_pb::SignInPasswordResponse::decode(bytes).ok()?;
+            use rpc_pb::sign_in_password_response::Outcome;
+            match pb.outcome? {
+                Outcome::Authenticated(auth) => {
+                    let subject = auth.subject?;
+                    let session = wire_issued_session_from_proto(auth.session?)?;
+                    Some(WirePasswordSignIn::Authenticated {
+                        subject: WireSubject {
+                            authority: subject.authority,
+                            id: subject.id,
+                        },
+                        session,
+                    })
+                }
+                Outcome::SecondFactorRequired(sf) => {
+                    let expires_at = rfc3339(&sf.expires_at_rfc3339)?;
+                    Some(WirePasswordSignIn::SecondFactorRequired {
+                        challenge: sf.challenge,
+                        expires_at,
+                    })
+                }
+                Outcome::Rejected(rej) => {
+                    let reason = match rpc_pb::SignInPasswordRejection::try_from(rej.reason) {
+                        Ok(rpc_pb::SignInPasswordRejection::InvalidCredentials) => {
+                            "invalid_credentials"
+                        }
+                        Ok(rpc_pb::SignInPasswordRejection::AccountDisabled) => "account_disabled",
+                        _ => return None,
+                    };
+                    Some(WirePasswordSignIn::Rejected {
+                        reason: reason.to_owned(),
+                    })
+                }
+            }
+        }
+    }
+}
+
 /// Matches Identity's non-empty, byte-bounded wire fields. Identity applies the credential policy.
 fn fits_wire_field(value: &str, max_bytes: usize) -> bool {
     (1..=max_bytes).contains(&value.len())
 }
 
-fn error_code(bytes: &[u8]) -> String {
-    serde_json::from_slice::<WireError>(bytes)
-        .map(|error| error.error.code)
-        .unwrap_or_default()
+fn error_code(media: Option<RpcCodec>, bytes: &[u8]) -> String {
+    match media {
+        Some(RpcCodec::Json) => serde_json::from_slice::<WireError>(bytes)
+            .map(|error| error.error.code)
+            .unwrap_or_default(),
+        Some(RpcCodec::Protobuf) => rpc_pb::ErrorEnvelope::decode(bytes)
+            .ok()
+            .and_then(|env| env.error.map(|e| e.code))
+            .unwrap_or_default(),
+        None => String::new(),
+    }
 }
 
 /// Error answers by status and `code`; anything outside the contract is malformed.
-fn error_for(status: StatusCode, bytes: &[u8]) -> CallError {
-    let code = error_code(bytes);
+fn error_for(status: StatusCode, media: Option<RpcCodec>, bytes: &[u8]) -> CallError {
+    let code = error_code(media, bytes);
     match (status.as_u16(), code.as_str()) {
         (501, "authority_not_configured") => CallError::NoAuthority,
         (503, "dependency_unavailable" | "deadline_exceeded") => {
@@ -1052,7 +1436,7 @@ mod tests {
             ("error.invalid_email.json", "invalid_email"),
             ("error.rate_limited.json", "rate_limited"),
         ] {
-            assert_eq!(error_code(&fixture(name)), code);
+            assert_eq!(error_code(Some(RpcCodec::Json), &fixture(name)), code);
         }
     }
 
@@ -1101,7 +1485,7 @@ mod tests {
             ("error.invalid_password.json", "invalid_password"),
             ("error.username_taken.json", "username_taken"),
         ] {
-            assert_eq!(error_code(&fixture(name)), code);
+            assert_eq!(error_code(Some(RpcCodec::Json), &fixture(name)), code);
         }
     }
 
@@ -1164,7 +1548,7 @@ mod tests {
             ("error.credential_rejected.json", "credential_rejected"),
             ("error.address_unavailable.json", "address_unavailable"),
         ] {
-            assert_eq!(error_code(&fixture(name)), code);
+            assert_eq!(error_code(Some(RpcCodec::Json), &fixture(name)), code);
         }
     }
 
@@ -1204,12 +1588,339 @@ mod tests {
         ];
         for (status, name, expected) in cases {
             let status = StatusCode::from_u16(status).unwrap();
-            assert_eq!(error_for(status, &fixture(name)), expected, "{name}");
+            assert_eq!(
+                error_for(status, Some(RpcCodec::Json), &fixture(name)),
+                expected,
+                "{name}"
+            );
         }
         // A 501 that is not the contract's code is not mistaken for "no authority".
         assert_eq!(
-            error_for(StatusCode::NOT_IMPLEMENTED, b"<html>proxy</html>"),
+            error_for(
+                StatusCode::NOT_IMPLEMENTED,
+                Some(RpcCodec::Json),
+                b"<html>proxy</html>"
+            ),
             CallError::Unavailable(Failure::MalformedResponse)
+        );
+        // Unknown media type never falls back to JSON.
+        assert_eq!(
+            error_for(StatusCode::NOT_IMPLEMENTED, None, b"{}"),
+            CallError::Unavailable(Failure::MalformedResponse)
+        );
+    }
+
+    #[test]
+    fn pb_provider_fixtures_decode_into_the_app_representation() {
+        let caps =
+            rpc_pb::CapabilitiesResponse::decode(fixture("capabilities.native.pb").as_slice())
+                .unwrap();
+        assert_eq!(caps.contract, "vink.identity.v1");
+        assert_eq!(caps.authority, rpc_pb::Availability::Available as i32);
+
+        let verify = decode_verification(
+            SessionPurpose::Staff,
+            Some(RpcCodec::Protobuf),
+            &fixture("verify.authenticated.staff.pb"),
+        )
+        .unwrap();
+        assert!(matches!(
+            verify,
+            Verification::Authenticated {
+                authenticated_at: Some(_),
+                expires_at: Some(_),
+                ..
+            }
+        ));
+
+        let rej = decode_verification(
+            SessionPurpose::Staff,
+            Some(RpcCodec::Protobuf),
+            &fixture("verify.rejected.wrong_purpose.pb"),
+        )
+        .unwrap();
+        assert_eq!(rej, Verification::Rejected);
+
+        let sign_in_pb =
+            rpc_pb::SignInResponse::decode(fixture("sign_in.authenticated.staff.pb").as_slice())
+                .unwrap();
+        match wire_sign_in_from_proto(sign_in_pb).unwrap() {
+            WireSignIn::Authenticated {
+                session, factors, ..
+            } => {
+                assert_eq!(session.purpose.as_deref(), Some("staff"));
+                assert_eq!(factors, ["password", "email_code"]);
+            }
+            other => panic!("{other:?}"),
+        }
+
+        let reg_pb = rpc_pb::RegisterPasswordResponse::decode(
+            fixture("password.register.authenticated.pb").as_slice(),
+        )
+        .unwrap();
+        assert!(matches!(
+            wire_password_register_from_proto(reg_pb).unwrap(),
+            WirePasswordRegister::Authenticated { .. }
+        ));
+
+        assert!(matches!(
+            decode_password_sign_in(
+                Some(RpcCodec::Protobuf),
+                Bytes::from(fixture("password.sign_in.second_factor.staff.pb")),
+            )
+            .unwrap(),
+            WirePasswordSignIn::SecondFactorRequired { .. }
+        ));
+
+        assert_eq!(
+            error_for(
+                StatusCode::UNAUTHORIZED,
+                Some(RpcCodec::Protobuf),
+                &fixture("error.caller_unauthenticated.pb"),
+            ),
+            CallError::Unavailable(Failure::CallerRefused)
+        );
+        assert_eq!(
+            error_for(
+                StatusCode::NOT_IMPLEMENTED,
+                Some(RpcCodec::Protobuf),
+                &fixture("error.authority_not_configured.pb"),
+            ),
+            CallError::NoAuthority
+        );
+        assert_eq!(
+            error_for(
+                StatusCode::SERVICE_UNAVAILABLE,
+                Some(RpcCodec::Protobuf),
+                &fixture("error.deadline_exceeded.pb"),
+            ),
+            CallError::Unavailable(Failure::DependencyUnavailable)
+        );
+        // Corrupt protobuf error payload never falls back to JSON
+        assert_eq!(
+            error_for(StatusCode::NOT_IMPLEMENTED, Some(RpcCodec::Protobuf), b"{}"),
+            CallError::Unavailable(Failure::MalformedResponse)
+        );
+    }
+
+    #[tokio::test]
+    async fn real_unix_socket_exercises_protobuf_default_json_rollback_wrong_uid_timeout_and_mfa() {
+        use axum::{body::Bytes, extract::Request, http::header, response::IntoResponse, routing};
+        use std::os::unix::fs::MetadataExt;
+        use std::sync::{
+            Arc,
+            atomic::{AtomicBool, AtomicUsize, Ordering},
+        };
+
+        let dir = std::env::temp_dir().join(format!("vink-id-cli-{}", Uuid::now_v7().simple()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let sock = dir.join("id.sock");
+        let listener = tokio::net::UnixListener::bind(&sock).unwrap();
+        let owner = std::fs::metadata(&sock).unwrap().uid();
+
+        let requests_seen = Arc::new(AtomicUsize::new(0));
+        let stall = Arc::new(AtomicBool::new(false));
+        let corrupt = Arc::new(AtomicBool::new(false));
+        let missing_staff_purpose = Arc::new(AtomicBool::new(false));
+        let revoked_calls = Arc::new(AtomicUsize::new(0));
+
+        let seen_cap = requests_seen.clone();
+        let seen_ver = requests_seen.clone();
+        let stall_c = stall.clone();
+        let corrupt_c = corrupt.clone();
+        let purpose_c = missing_staff_purpose.clone();
+        let revoke_c = revoked_calls.clone();
+
+        let app =
+            axum::Router::new()
+                .route(
+                    "/identity/v1/capabilities",
+                    routing::get(move |req: Request| {
+                        let seen_c = seen_cap.clone();
+                        async move {
+                            seen_c.fetch_add(1, Ordering::SeqCst);
+                            let accept = req
+                                .headers()
+                                .get(header::ACCEPT)
+                                .and_then(|v| v.to_str().ok())
+                                .unwrap_or("");
+                            if accept == "application/protobuf" {
+                                (
+                                    [(header::CONTENT_TYPE, "application/protobuf")],
+                                    Bytes::from(fixture("capabilities.native.pb")),
+                                )
+                                    .into_response()
+                            } else {
+                                (
+                                    [(header::CONTENT_TYPE, "application/json")],
+                                    Bytes::from(fixture("capabilities.native.json")),
+                                )
+                                    .into_response()
+                            }
+                        }
+                    }),
+                )
+                .route(
+                    "/identity/v1/verify-credential",
+                    routing::post(move |req: Request| {
+                        let seen_c = seen_ver.clone();
+                        let stall_c = stall_c.clone();
+                        let corrupt_c = corrupt_c.clone();
+                        async move {
+                            seen_c.fetch_add(1, Ordering::SeqCst);
+                            if stall_c.load(Ordering::SeqCst) {
+                                tokio::time::sleep(Duration::from_millis(300)).await;
+                            }
+                            if corrupt_c.load(Ordering::SeqCst) {
+                                return (
+                                    [(header::CONTENT_TYPE, "application/protobuf")],
+                                    Bytes::from_static(b"\xff\xff\xff"),
+                                )
+                                    .into_response();
+                            }
+                            let ct = req
+                                .headers()
+                                .get(header::CONTENT_TYPE)
+                                .and_then(|v| v.to_str().ok())
+                                .unwrap_or("")
+                                .to_owned();
+                            let body = axum::body::to_bytes(req.into_body(), 8192).await.unwrap();
+                            if ct == "application/protobuf" {
+                                let pb = rpc_pb::VerifyCredentialRequest::decode(body).unwrap();
+                                assert!(pb.credential.is_some());
+                                (
+                                    [(header::CONTENT_TYPE, "application/protobuf")],
+                                    Bytes::from(fixture("verify.authenticated.staff.pb")),
+                                )
+                                    .into_response()
+                            } else {
+                                let _: serde_json::Value = serde_json::from_slice(&body).unwrap();
+                                (
+                                    [(header::CONTENT_TYPE, "application/json")],
+                                    Bytes::from(fixture("verify.authenticated.staff.json")),
+                                )
+                                    .into_response()
+                            }
+                        }
+                    }),
+                )
+                .route(
+                    "/identity/v1/sign-in/complete",
+                    routing::post(move |_req: Request| {
+                        let purpose_c = purpose_c.clone();
+                        async move {
+                            let mut pb = rpc_pb::SignInResponse::decode(
+                                fixture("sign_in.authenticated.staff.pb").as_slice(),
+                            )
+                            .unwrap();
+                            if purpose_c.load(Ordering::SeqCst)
+                                && let Some(rpc_pb::sign_in_response::Outcome::Authenticated(
+                                    ref mut a,
+                                )) = pb.outcome
+                                && let Some(ref mut s) = a.session
+                            {
+                                s.purpose = rpc_pb::SessionPurpose::Product as i32;
+                            }
+                            (
+                                [(header::CONTENT_TYPE, "application/protobuf")],
+                                pb.encode_to_vec(),
+                            )
+                                .into_response()
+                        }
+                    }),
+                )
+                .route(
+                    "/identity/v1/sessions/revoke",
+                    routing::post(move |req: Request| {
+                        let revoke_c = revoke_c.clone();
+                        async move {
+                            revoke_c.fetch_add(1, Ordering::SeqCst);
+                            assert_eq!(
+                                req.headers().get(header::CONTENT_TYPE).unwrap(),
+                                "application/protobuf"
+                            );
+                            (
+                                [(header::CONTENT_TYPE, "application/protobuf")],
+                                rpc_pb::RevokeSessionResponse { revoked: true }.encode_to_vec(),
+                            )
+                                .into_response()
+                        }
+                    }),
+                );
+        let server = tokio::spawn(async move { axum::serve(listener, app).await });
+
+        // 1. Default client uses Protobuf
+        let pb_client =
+            IdentityClient::with_timeout(sock.clone(), owner, Duration::from_millis(120));
+        assert_eq!(pb_client.codec(), RpcCodec::Protobuf);
+        assert_eq!(pb_client.authority().await.unwrap(), Authority::Available);
+        assert!(matches!(
+            pb_client
+                .verify_for("vink_t1_staff_fixture", SessionPurpose::Staff)
+                .await
+                .unwrap(),
+            Verification::Authenticated { .. }
+        ));
+
+        // 2. Rollback client uses JSON
+        let json_client = pb_client.clone().with_codec(RpcCodec::Json);
+        assert_eq!(json_client.authority().await.unwrap(), Authority::Available);
+        assert!(matches!(
+            json_client
+                .verify_for("vink_t1_staff_fixture", SessionPurpose::Staff)
+                .await
+                .unwrap(),
+            Verification::Authenticated { .. }
+        ));
+
+        // 3. Wrong server UID checks SO_PEERCRED BEFORE sending any request/credential
+        let before_wrong_uid = requests_seen.load(Ordering::SeqCst);
+        let wrong_uid = IdentityClient::with_timeout(
+            sock.clone(),
+            owner.wrapping_add(1),
+            Duration::from_millis(120),
+        );
+        assert_eq!(
+            wrong_uid.verify("vink_t1_secret_never_sent").await,
+            Err(CallError::Unavailable(Failure::ServerIdentity))
+        );
+        assert_eq!(requests_seen.load(Ordering::SeqCst), before_wrong_uid);
+
+        // 4. Corrupt protobuf response fails closed
+        corrupt.store(true, Ordering::SeqCst);
+        assert_eq!(
+            pb_client
+                .verify_for("vink_t1_staff_fixture", SessionPurpose::Staff)
+                .await,
+            Err(CallError::Unavailable(Failure::MalformedResponse))
+        );
+        corrupt.store(false, Ordering::SeqCst);
+
+        // 5. Purpose mismatch on Staff sign-in triggers automatic revoke and PurposeUnconfirmed
+        missing_staff_purpose.store(true, Ordering::SeqCst);
+        assert_eq!(
+            pb_client.complete_staff_sign_in("handle", "123456").await,
+            Err(CallError::Unavailable(Failure::PurposeUnconfirmed))
+        );
+        assert_eq!(revoked_calls.load(Ordering::SeqCst), 1);
+        missing_staff_purpose.store(false, Ordering::SeqCst);
+
+        // 6. Stalled server triggers Timeout
+        stall.store(true, Ordering::SeqCst);
+        assert_eq!(
+            pb_client
+                .verify_for("vink_t1_staff_fixture", SessionPurpose::Staff)
+                .await,
+            Err(CallError::Unavailable(Failure::Timeout))
+        );
+        stall.store(false, Ordering::SeqCst);
+
+        // 7. Closed server -> Connect failure
+        server.abort();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(
+            pb_client.authority().await,
+            Err(CallError::Unavailable(Failure::Connect))
         );
     }
 }

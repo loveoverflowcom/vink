@@ -1,7 +1,9 @@
 # ADR: Hợp đồng API Protobuf, thương lượng nội dung HTTP và vận chuyển RPC nội bộ
 
-- **Chiều trạng thái kiến trúc:** `DESIGN_PROPOSED` (lựa chọn `CHOICE-01` về vận chuyển Private RPC ở trạng thái `PROVISIONAL`; chưa là `Accepted` khi chưa có xác nhận chính thức của chủ sở hữu kiến trúc — xem [Bốn chiều trạng thái](../README.md#bốn-chiều-trạng-thái)).
-- **Chiều triển khai (PR 01 · [#886](https://github.com/loveoverflowcom/vink/issues/886), Epic [#884](https://github.com/loveoverflowcom/vink/issues/884)):** Công cụ sinh mã, kiểm tra tương thích dây dẫn (`xtask proto`), danh mục 207 thao tác, lớp điều hợp HTTP server/client và cặp thao tác thí điểm Theo dõi (`product.follow.public_followers`, `product.follow.set_follow`). Công tắc mặc định toàn cục thuộc PR 07 (#892).
+- **Chiều kiến trúc:** `DESIGN_PROPOSED` (`CHOICE-01` về Private RPC giữ nguyên `PROVISIONAL`; chưa `Accepted` — xem [Bốn chiều trạng thái](../README.md#bốn-chiều-trạng-thái)).
+- **Chiều triển khai (PR 01 · [#886](https://github.com/loveoverflowcom/vink/issues/886), PR 02 · [#887](https://github.com/loveoverflowcom/vink/issues/887), Epic [#884](https://github.com/loveoverflowcom/vink/issues/884)):**
+  - PR 01: Công cụ sinh mã, kiểm tra tương thích dây dẫn (`xtask proto`), danh mục 207 thao tác, lớp điều hợp HTTP server/client và cặp thao tác thí điểm Theo dõi (`product.follow.public_followers`, `product.follow.set_follow`).
+  - PR 02: Schema `.proto`, mã sinh scoped, server dual-codec (`application/protobuf` + `application/json`) và client mặc định Protobuf (rollback qua `VINK_IDENTITY_RPC_CODEC=json`, `VINK_NOTIFICATIONS_RPC_CODEC=json`) cho toàn bộ 20 RPC nghiệp vụ Identity ([hợp đồng Identity](../../services/vink-identity/contracts/rpc/v1/README.md)) và 6 RPC nghiệp vụ Notifications ([hợp đồng Notifications](../../services/vink-notifications/contracts/rpc/v1/README.md)); 4 probe `/health/*` giữ HTTP JSON tối giản. Công tắc mặc định toàn cục HTTP Product/Staff thuộc PR 07 (#892).
 - **Mốc nền trước thay đổi:** nhánh `develop` tại SHA `4e73bb193cc97848b4359ab6644cadcd26d1ef42`.
 
 ---

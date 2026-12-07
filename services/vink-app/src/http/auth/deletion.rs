@@ -1,6 +1,6 @@
 //! The browser-facing deletion ceremony. A proof never yields an ordinary session.
 use super::*;
-use crate::identity::client::{AccountDeletion, DeletionError};
+use crate::identity::client::{AccountDeletion, AccountDeletionProof, DeletionError};
 
 const DELETE_COOKIE: &str = "__Host-vink_delete_account";
 const ISSUE_LIMIT: RateLimit = RateLimit {
@@ -149,8 +149,12 @@ pub(super) async fn confirm(
         {
             (
                 &PASSWORD_LIMIT,
-                serde_json::json!({ "method": "password", "operation_id": operation_id,
-                "expected": expected, "username": username, "password": password }),
+                AccountDeletionProof::Password {
+                    operation_id,
+                    expected,
+                    username,
+                    password,
+                },
             )
         }
         Confirm::Password { .. } => return Err(ApiError::InvalidCredentials),
@@ -164,8 +168,12 @@ pub(super) async fn confirm(
                 .ok_or(ApiError::ChallengeClosed)?;
             (
                 &CODE_LIMIT,
-                serde_json::json!({ "method": "email_code", "operation_id": operation_id,
-                "expected": expected, "challenge": handle, "code": code }),
+                AccountDeletionProof::EmailCode {
+                    operation_id,
+                    expected,
+                    challenge: handle,
+                    code,
+                },
             )
         }
         Confirm::EmailCode { .. } => return Err(ApiError::ChallengeClosed),

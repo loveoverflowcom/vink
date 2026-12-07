@@ -726,3 +726,271 @@ async fn the_stored_preview_matches_the_pure_rule(pool: PgPool) {
         );
     }
 }
+
+/// PR 02 / AC-03: real Unix socket + PostgreSQL end-to-end replay over Protobuf and rollback JSON,
+/// keeping the exact original JSON outbox envelope for SHA-256 digest reconciliation.
+#[sqlx::test(migrator = "vink_notifications::persistence::MIGRATOR")]
+async fn protobuf_ingest_and_inbox_replay_across_unix_socket_and_rollback(pool: PgPool) {
+    use hyper::server::conn::http1;
+    use hyper_util::rt::TokioIo;
+    use prost::Message as _;
+    use vink_notifications::proto::{inbox_pb, ingest_pb};
+
+    async fn serve_socket(
+        socket_path: &std::path::Path,
+        router: Router,
+    ) -> tokio::task::JoinHandle<()> {
+        let listener = tokio::net::UnixListener::bind(socket_path).unwrap();
+        tokio::spawn(async move {
+            while let Ok((stream, _)) = listener.accept().await {
+                let peer_uid = stream.peer_cred().ok().map(|c| c.uid());
+                let router = router.clone();
+                tokio::spawn(async move {
+                    let svc = hyper::service::service_fn(
+                        move |mut req: Request<hyper::body::Incoming>| {
+                            let router = router.clone();
+                            async move {
+                                req.extensions_mut()
+                                    .insert(ConnectInfo(Peer { uid: peer_uid }));
+                                let (parts, body) = req.into_parts();
+                                let bytes = body.collect().await.unwrap().to_bytes();
+                                let req = Request::from_parts(parts, Body::from(bytes));
+                                Ok::<_, std::convert::Infallible>(
+                                    router.oneshot(req).await.unwrap(),
+                                )
+                            }
+                        },
+                    );
+                    let _ = http1::Builder::new()
+                        .serve_connection(TokioIo::new(stream), svc)
+                        .await;
+                });
+            }
+        })
+    }
+
+    async fn unix_post(
+        socket: &std::path::Path,
+        path: &str,
+        content_type: &str,
+        accept: &str,
+        body: Vec<u8>,
+    ) -> (u16, Vec<u8>) {
+        let stream = tokio::net::UnixStream::connect(socket).await.unwrap();
+        let (mut sender, conn) = hyper::client::conn::http1::handshake(TokioIo::new(stream))
+            .await
+            .unwrap();
+        tokio::spawn(conn);
+        let req = Request::builder()
+            .method("POST")
+            .uri(path)
+            .header("host", "notifications")
+            .header("content-type", content_type)
+            .header("accept", accept)
+            .body(http_body_util::Full::new(axum::body::Bytes::from(body)))
+            .unwrap();
+        let resp = sender.send_request(req).await.unwrap();
+        let status = resp.status().as_u16();
+        let bytes = resp
+            .into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes()
+            .to_vec();
+        (status, bytes)
+    }
+
+    async fn unix_get(socket: &std::path::Path, path: &str, accept: &str) -> (u16, Vec<u8>) {
+        let stream = tokio::net::UnixStream::connect(socket).await.unwrap();
+        let (mut sender, conn) = hyper::client::conn::http1::handshake(TokioIo::new(stream))
+            .await
+            .unwrap();
+        tokio::spawn(conn);
+        let req = Request::builder()
+            .method("GET")
+            .uri(path)
+            .header("host", "notifications")
+            .header("accept", accept)
+            .body(http_body_util::Full::new(axum::body::Bytes::new()))
+            .unwrap();
+        let resp = sender.send_request(req).await.unwrap();
+        let status = resp.status().as_u16();
+        let bytes = resp
+            .into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes()
+            .to_vec();
+        (status, bytes)
+    }
+
+    use std::os::unix::fs::MetadataExt;
+
+    let dir = std::env::temp_dir().join(format!(
+        "vn-pg-{}",
+        &Uuid::now_v7().simple().to_string()[..8]
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    let uid = std::fs::metadata(&dir).unwrap().uid();
+    let ingest_sock = dir.join("in.sock");
+    let inbox_sock = dir.join("ib.sock");
+
+    let ingest_srv = serve_socket(
+        &ingest_sock,
+        router(NotificationState::new(
+            pool.clone(),
+            Scope::Ingest,
+            Some(uid),
+        )),
+    )
+    .await;
+    let inbox_srv = serve_socket(
+        &inbox_sock,
+        router(NotificationState::new(
+            pool.clone(),
+            Scope::Inbox,
+            Some(uid),
+        )),
+    )
+    .await;
+
+    let ev = event_id();
+    let owner = id(OWNER);
+    let wire = root(ev, id(1), owner, id(WORK), id(0x91), 2, T0);
+    let req_pb = ingest_pb::IngestRequest {
+        events: vec![ingest_pb::IngestItem {
+            event_id: Some(ev.to_string()),
+            envelope: Some(wire.clone()),
+        }],
+    }
+    .encode_to_vec();
+
+    // 1. Apply over Protobuf
+    let (status, body) = unix_post(
+        &ingest_sock,
+        "/v1/ingest",
+        "application/protobuf",
+        "application/protobuf",
+        req_pb.clone(),
+    )
+    .await;
+    assert_eq!(status, 200);
+    let resp = ingest_pb::IngestResponse::decode(body.as_slice()).unwrap();
+    assert_eq!(resp.results.len(), 1);
+    assert_eq!(
+        resp.results[0].status,
+        ingest_pb::IngestStatus::Applied as i32
+    );
+
+    // 2. Replay same (event_id, payload_digest) over Protobuf AND after rollback to JSON -> AlreadyApplied, 1 group
+    let (status, body) = unix_post(
+        &ingest_sock,
+        "/v1/ingest",
+        "application/protobuf",
+        "application/protobuf",
+        req_pb,
+    )
+    .await;
+    assert_eq!(status, 200);
+    let resp = ingest_pb::IngestResponse::decode(body.as_slice()).unwrap();
+    assert_eq!(
+        resp.results[0].status,
+        ingest_pb::IngestStatus::AlreadyApplied as i32
+    );
+
+    let json_replay = serde_json::to_vec(&json!({
+        "events": [{"event_id": ev, "envelope": wire}]
+    }))
+    .unwrap();
+    let (status, body) = unix_post(
+        &ingest_sock,
+        "/v1/ingest",
+        "application/json",
+        "application/json",
+        json_replay,
+    )
+    .await;
+    assert_eq!(status, 200);
+    let v: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(v["results"][0]["status"], "already_applied");
+
+    // 3. Same event_id with different digest -> PayloadMismatch
+    let altered = root(ev, id(2), owner, id(WORK), id(0x92), 2, T0);
+    let mismatch_pb = ingest_pb::IngestRequest {
+        events: vec![ingest_pb::IngestItem {
+            event_id: Some(ev.to_string()),
+            envelope: Some(altered),
+        }],
+    }
+    .encode_to_vec();
+    let (status, body) = unix_post(
+        &ingest_sock,
+        "/v1/ingest",
+        "application/protobuf",
+        "application/protobuf",
+        mismatch_pb,
+    )
+    .await;
+    assert_eq!(status, 200);
+    let resp = ingest_pb::IngestResponse::decode(body.as_slice()).unwrap();
+    assert_eq!(
+        resp.results[0].status,
+        ingest_pb::IngestStatus::PayloadMismatch as i32
+    );
+
+    // 4. Read inbox over Protobuf & fence Seen command idempotently
+    let (status, count_bytes) = unix_get(
+        &inbox_sock,
+        &format!("/v1/inboxes/{owner}/count"),
+        "application/protobuf",
+    )
+    .await;
+    assert_eq!(status, 200);
+    let count = inbox_pb::CountResponse::decode(count_bytes.as_slice()).unwrap();
+    assert_eq!(count.unseen_group_count, 1);
+
+    let seen_req = inbox_pb::SeenRequest {
+        command_key: Some("pg-seen-1".into()),
+        up_to_snapshot: Some(count.as_of_snapshot.clone()),
+    }
+    .encode_to_vec();
+    let (status, seen_bytes) = unix_post(
+        &inbox_sock,
+        &format!("/v1/inboxes/{owner}/seen"),
+        "application/protobuf",
+        "application/protobuf",
+        seen_req,
+    )
+    .await;
+    assert_eq!(status, 200);
+    let seen = inbox_pb::SeenResponse::decode(seen_bytes.as_slice()).unwrap();
+    assert_eq!(seen.seen_snapshot, count.as_of_snapshot);
+
+    // 5. Wrong caller UID refused with 401
+    ingest_srv.abort();
+    let wrong_sock = dir.join("w.sock");
+    let wrong_srv = serve_socket(
+        &wrong_sock,
+        router(NotificationState::new(
+            pool.clone(),
+            Scope::Ingest,
+            Some(uid.wrapping_add(1)),
+        )),
+    )
+    .await;
+    let (status, _) = unix_post(
+        &wrong_sock,
+        "/v1/ingest",
+        "application/protobuf",
+        "application/protobuf",
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(status, 401);
+
+    wrong_srv.abort();
+    inbox_srv.abort();
+    let _ = std::fs::remove_dir_all(&dir);
+}

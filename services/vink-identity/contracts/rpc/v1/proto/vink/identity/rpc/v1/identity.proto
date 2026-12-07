@@ -1,0 +1,357 @@
+syntax = "proto3";
+
+package vink.identity.rpc.v1;
+
+// Purpose for which an Identity session is issued or verified (#744).
+enum SessionPurpose {
+  SESSION_PURPOSE_UNSPECIFIED = 0;
+  SESSION_PURPOSE_PRODUCT = 1;
+  SESSION_PURPOSE_STAFF = 2;
+}
+
+// Availability of an Identity authority capability.
+enum Availability {
+  AVAILABILITY_UNSPECIFIED = 0;
+  AVAILABILITY_AVAILABLE = 1;
+  AVAILABILITY_NOT_CONFIGURED = 2;
+}
+
+// Informational reason why verify-credential rejected a credential.
+enum CredentialRejection {
+  CREDENTIAL_REJECTION_UNSPECIFIED = 0;
+  CREDENTIAL_REJECTION_UNKNOWN = 1;
+  CREDENTIAL_REJECTION_EXPIRED = 2;
+  CREDENTIAL_REJECTION_REVOKED = 3;
+  CREDENTIAL_REJECTION_ACCOUNT_DISABLED = 4;
+  CREDENTIAL_REJECTION_WRONG_PURPOSE = 5;
+}
+
+// Authentication factor proven by a sign-in (#747 Q14).
+enum AuthenticationFactor {
+  AUTHENTICATION_FACTOR_UNSPECIFIED = 0;
+  AUTHENTICATION_FACTOR_PASSWORD = 1;
+  AUTHENTICATION_FACTOR_EMAIL_CODE = 2;
+}
+
+// Refusal reason for email-code challenge completion and email change.
+enum ChallengeRejection {
+  CHALLENGE_REJECTION_UNSPECIFIED = 0;
+  CHALLENGE_REJECTION_INVALID_CODE = 1;
+  CHALLENGE_REJECTION_CHALLENGE_CLOSED = 2;
+  CHALLENGE_REJECTION_ACCOUNT_DISABLED = 3;
+  CHALLENGE_REJECTION_ADDRESS_UNAVAILABLE = 4;
+}
+
+// Rejection reason in a 200 OK password registration response.
+enum RegisterPasswordRejection {
+  REGISTER_PASSWORD_REJECTION_UNSPECIFIED = 0;
+  REGISTER_PASSWORD_REJECTION_USERNAME_TAKEN = 1;
+}
+
+// Rejection reason in a 200 OK password sign-in response.
+enum SignInPasswordRejection {
+  SIGN_IN_PASSWORD_REJECTION_UNSPECIFIED = 0;
+  SIGN_IN_PASSWORD_REJECTION_INVALID_CREDENTIALS = 1;
+  SIGN_IN_PASSWORD_REJECTION_ACCOUNT_DISABLED = 2;
+}
+
+// Canonical Identity private contract error body.
+message ErrorBody {
+  string code = 1;
+  string message = 2;
+}
+
+// Canonical Identity private contract error envelope.
+message ErrorEnvelope {
+  ErrorBody error = 1;
+}
+
+// Empty 204-equivalent response placeholder for catalog completeness.
+message EmptyResponse {}
+
+// Stable subject identifier within an authentication authority.
+message Subject {
+  string authority = 1;
+  string id = 2;
+}
+
+// Facts about a verified session (never repeats the credential).
+message SessionFacts {
+  string id = 1;
+  string expires_at_rfc3339 = 2;
+  optional SessionPurpose purpose = 3;
+}
+
+// Newly issued session; the credential appears only at issuance.
+message IssuedSession {
+  string id = 1;
+  string credential = 2;
+  string expires_at_rfc3339 = 3;
+  SessionPurpose purpose = 4;
+}
+
+// Per-operation availability reported by GET /identity/v1/capabilities.
+message Operations {
+  Availability verify_credential = 1;
+  Availability sign_in = 2;
+  Availability revoke_session = 3;
+  Availability email_change = 4;
+  Availability register_password = 5;
+  Availability sign_in_password = 6;
+}
+
+// Response payload for GET /identity/v1/capabilities.
+message CapabilitiesResponse {
+  string contract = 1;
+  Availability authority = 2;
+  Operations operations = 3;
+}
+
+// Request payload for POST /identity/v1/verify-credential.
+message VerifyCredentialRequest {
+  optional string credential = 1;
+  optional SessionPurpose purpose = 2;
+}
+
+message VerifyCredentialAuthenticated {
+  Subject subject = 1;
+  string authenticated_at_rfc3339 = 2;
+  optional SessionFacts session = 3;
+}
+
+message VerifyCredentialRejected {
+  optional CredentialRejection reason = 1;
+}
+
+// Response payload for POST /identity/v1/verify-credential.
+message VerifyCredentialResponse {
+  oneof outcome {
+    VerifyCredentialAuthenticated authenticated = 1;
+    VerifyCredentialRejected rejected = 2;
+  }
+}
+
+// Request payload for POST /identity/v1/sign-in/challenges and password/register/challenges.
+message SignInChallengeRequest {
+  optional string email = 1;
+}
+
+// Response payload (202) for challenge issuance.
+message ChallengeIssuedResponse {
+  string challenge = 1;
+  string expires_at_rfc3339 = 2;
+}
+
+// Request payload for POST /identity/v1/sign-in/complete.
+message SignInCompleteRequest {
+  optional string challenge = 1;
+  optional string code = 2;
+  optional SessionPurpose purpose = 3;
+}
+
+message SignInAuthenticated {
+  Subject subject = 1;
+  string authenticated_at_rfc3339 = 2;
+  IssuedSession session = 3;
+  repeated AuthenticationFactor factors = 4;
+}
+
+message SignInRejected {
+  ChallengeRejection reason = 1;
+}
+
+// Response payload for POST /identity/v1/sign-in/complete.
+message SignInResponse {
+  oneof outcome {
+    SignInAuthenticated authenticated = 1;
+    SignInRejected rejected = 2;
+  }
+}
+
+// Request payload for POST /identity/v1/sessions/revoke.
+message RevokeSessionRequest {
+  optional string credential = 1;
+  optional SessionPurpose purpose = 2;
+}
+
+// Response payload for POST /identity/v1/sessions/revoke.
+message RevokeSessionResponse {
+  bool revoked = 1;
+}
+
+// Request payload for POST /identity/v1/email-change/challenges.
+message EmailChangeChallengeRequest {
+  optional string credential = 1;
+  optional string email = 2;
+}
+
+// Request payload for POST /identity/v1/email-change/complete.
+message EmailChangeCompleteRequest {
+  optional string credential = 1;
+  optional string challenge = 2;
+  optional string code = 3;
+}
+
+message EmailChangeChanged {}
+
+message EmailChangeRejected {
+  ChallengeRejection reason = 1;
+}
+
+// Response payload for POST /identity/v1/email-change/complete.
+message EmailChangeResponse {
+  oneof outcome {
+    EmailChangeChanged changed = 1;
+    EmailChangeRejected rejected = 2;
+  }
+}
+
+// Response payload for POST /identity/v1/email/verified.
+message VerifiedEmailResponse {
+  string session_id = 1;
+  string verified_email = 2;
+}
+
+// Request payload for POST /identity/v1/staff/members/by-email.
+message StaffMemberByEmailRequest {
+  optional string credential = 1;
+  optional string email = 2;
+}
+
+// Response payload for POST /identity/v1/staff/members/by-email.
+message StaffMemberByEmailResponse {
+  optional Subject subject = 1;
+}
+
+// Request payload for POST /identity/v1/password/register.
+message RegisterPasswordRequest {
+  optional string email = 1;
+  optional string challenge = 2;
+  optional string code = 3;
+  optional string username = 4;
+  optional string password = 5;
+}
+
+message RegisterPasswordAuthenticated {
+  Subject subject = 1;
+  string authenticated_at_rfc3339 = 2;
+  IssuedSession session = 3;
+}
+
+message RegisterPasswordRejected {
+  RegisterPasswordRejection reason = 1;
+}
+
+// Response payload for POST /identity/v1/password/register.
+message RegisterPasswordResponse {
+  oneof outcome {
+    RegisterPasswordAuthenticated authenticated = 1;
+    RegisterPasswordRejected rejected = 2;
+  }
+}
+
+// Request payload for POST /identity/v1/password/sign-in.
+message SignInPasswordRequest {
+  optional string username = 1;
+  optional string password = 2;
+  optional SessionPurpose purpose = 3;
+}
+
+message SignInPasswordAuthenticated {
+  Subject subject = 1;
+  string authenticated_at_rfc3339 = 2;
+  IssuedSession session = 3;
+}
+
+message SignInPasswordSecondFactorRequired {
+  string challenge = 1;
+  string expires_at_rfc3339 = 2;
+}
+
+message SignInPasswordRejected {
+  SignInPasswordRejection reason = 1;
+}
+
+// Response payload for POST /identity/v1/password/sign-in.
+message SignInPasswordResponse {
+  oneof outcome {
+    SignInPasswordAuthenticated authenticated = 1;
+    SignInPasswordSecondFactorRequired second_factor_required = 2;
+    SignInPasswordRejected rejected = 3;
+  }
+}
+
+// Request payload for POST /identity/v1/password/reset/challenges.
+message PasswordResetChallengeRequest {
+  optional string email = 1;
+  optional string previous = 2;
+}
+
+// Request payload for POST /identity/v1/password/reset/complete.
+message PasswordResetCompleteRequest {
+  optional string challenge = 1;
+  optional string code = 2;
+  optional string password = 3;
+  optional string operation_id = 4;
+}
+
+// Request payload for POST /identity/v1/password/reset/status.
+message PasswordResetStatusRequest {
+  optional string challenge = 1;
+  optional string operation_id = 2;
+}
+
+// Response payload for POST /identity/v1/password/reset/status.
+message PasswordResetStatusResponse {
+  bool completed = 1;
+}
+
+// Request payload for POST /identity/v1/account-deletion/challenges.
+message AccountDeletionChallengeRequest {
+  optional string email = 1;
+  optional string expected = 2;
+}
+
+message AccountDeletionPasswordProof {
+  optional string username = 1;
+  optional string password = 2;
+  optional string expected = 3;
+  optional string operation_id = 4;
+}
+
+message AccountDeletionEmailCodeProof {
+  optional string challenge = 1;
+  optional string code = 2;
+  optional string expected = 3;
+  optional string operation_id = 4;
+}
+
+// Request payload for POST /identity/v1/account-deletion/confirm.
+message AccountDeletionConfirmRequest {
+  oneof method {
+    AccountDeletionPasswordProof password = 1;
+    AccountDeletionEmailCodeProof email_code = 2;
+  }
+}
+
+// Replayable account deletion receipt.
+message AccountDeletionReceipt {
+  string account_id = 1;
+  string operation_id = 2;
+  string accepted_at_rfc3339 = 3;
+}
+
+// Request payload for POST /identity/v1/account-deletion/status and finish.
+message AccountDeletionOperationRequest {
+  optional string operation_id = 1;
+}
+
+// Response payload for POST /identity/v1/account-deletion/status.
+message AccountDeletionStatusResponse {
+  optional AccountDeletionReceipt receipt = 1;
+}
+
+// Response payload for GET /identity/v1/account-deletion/pending.
+message AccountDeletionPendingResponse {
+  repeated AccountDeletionReceipt receipts = 1;
+}

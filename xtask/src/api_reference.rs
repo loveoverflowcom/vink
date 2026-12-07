@@ -7,7 +7,6 @@ use std::path::Path;
 
 const CONTRACT: &str = "services/vink-app/contracts/http/v1";
 const ALLOWLIST_FILE: &str = "services/vink-app/contracts/http/v1/protobuf-baseline-allowlist.toml";
-const PROTO_DIR: &str = "services/vink-app/contracts/http/v1/proto";
 const GUIDE: &str = "docs/engineering/api-engineering.md";
 const RPC_OWNERS: [&str; 2] = [
     "services/vink-identity/contracts/rpc/v1/README.md",
@@ -74,6 +73,14 @@ fn contract_dir(surface: &str) -> &str {
         "identity-rpc" => "services/vink-identity/contracts/rpc/v1",
         "notifications-rpc" => "services/vink-notifications/contracts/rpc/v1",
         _ => CONTRACT,
+    }
+}
+
+fn proto_dir(surface: &str) -> &str {
+    match surface {
+        "identity-rpc" => "services/vink-identity/contracts/rpc/v1/proto",
+        "notifications-rpc" => "services/vink-notifications/contracts/rpc/v1/proto",
+        _ => "services/vink-app/contracts/http/v1/proto",
     }
 }
 
@@ -208,7 +215,9 @@ fn validate(root: &Path, catalog: &Catalog) -> Result<(), String> {
                     .as_deref()
                     .filter(|s| !s.trim().is_empty())
                     .ok_or_else(|| format!("{id}: missing proto_schema"))?;
-                if schema.contains("..") || !root.join(PROTO_DIR).join(schema).is_file() {
+                if schema.contains("..")
+                    || !root.join(proto_dir(&op.surface)).join(schema).is_file()
+                {
                     return Err(format!("{id}: missing proto schema `{schema}`"));
                 }
                 if op
@@ -340,12 +349,23 @@ fn validate(root: &Path, catalog: &Catalog) -> Result<(), String> {
             return Err(format!("unlisted Protobuf fixture: {name}"));
         }
     }
-    let rpc = contract_dir("notifications-rpc");
-    for entry in fs::read_dir(root.join(rpc).join("fixtures")).map_err(|e| e.to_string())? {
-        let name = entry.map_err(|e| e.to_string())?.file_name();
-        let name = name.to_string_lossy();
-        if name.ends_with(".json") && !fixtures.contains(&(rpc, name.as_ref())) {
-            return Err(format!("unlisted Notifications RPC fixture: {name}"));
+    for (label, surface) in [
+        ("Notifications RPC", "notifications-rpc"),
+        ("Identity RPC", "identity-rpc"),
+    ] {
+        let rpc = contract_dir(surface);
+        for entry in fs::read_dir(root.join(rpc).join("fixtures")).map_err(|e| e.to_string())? {
+            let name = entry.map_err(|e| e.to_string())?.file_name();
+            let name = name.to_string_lossy();
+            if surface == "notifications-rpc"
+                && name.ends_with(".json")
+                && !fixtures.contains(&(rpc, name.as_ref()))
+            {
+                return Err(format!("unlisted {label} fixture: {name}"));
+            }
+            if name.ends_with(".pb") && !proto_fixtures.contains(&(rpc, name.as_ref())) {
+                return Err(format!("unlisted {label} Protobuf fixture: {name}"));
+            }
         }
     }
     // The contract's endpoint tables also associate shared fixtures (login requests, errors)
@@ -480,11 +500,19 @@ fn protobuf_inventory_page(catalog: &Catalog, allowlist: &BaselineAllowlist) -> 
     ops.sort_by_key(|op| (&op.migration_pr, &op.surface, &op.operation_id));
     for op in ops {
         let callers = op.callers.join(", ");
-        let detail = op
-            .proto_schema
-            .as_deref()
-            .or(op.wire_status_reason.as_deref())
-            .unwrap_or("Chờ chuyển theo PR");
+        let detail = if op.wire_status == "non_business_probe" {
+            let reason = op
+                .wire_status_reason
+                .as_deref()
+                .unwrap_or("Probe phi nghiệp vụ");
+            format!("{reason} (kiểm: `{}`)", op.test_selector)
+        } else {
+            op.proto_schema
+                .as_deref()
+                .or(op.wire_status_reason.as_deref())
+                .unwrap_or("Chờ chuyển theo PR")
+                .to_owned()
+        };
         writeln!(
             out,
             "| `{}` | `{}` | `{}` | `{}` | `{}` | `{}` | {} |",

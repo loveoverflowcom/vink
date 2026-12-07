@@ -15,6 +15,7 @@ pub mod config;
 pub mod envelope;
 pub mod http;
 pub mod persistence;
+pub mod proto;
 pub mod rollup;
 pub mod runtime;
 pub mod server;

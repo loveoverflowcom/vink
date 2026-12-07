@@ -185,6 +185,9 @@ pub enum ContractError {
     InvalidCode,
     ChallengeClosed,
     AccountDisabled,
+    /// Added for dual JSON/Protobuf RPC content negotiation (Epic #884).
+    UnsupportedMediaType,
+    NotAcceptable,
 }
 
 impl ContractError {
@@ -210,6 +213,8 @@ impl ContractError {
             Self::InvalidCode => "invalid_code",
             Self::ChallengeClosed => "challenge_closed",
             Self::AccountDisabled => "account_disabled",
+            Self::UnsupportedMediaType => "unsupported_media_type",
+            Self::NotAcceptable => "not_acceptable",
         }
     }
 
@@ -241,6 +246,8 @@ impl ContractError {
             Self::InvalidCode => "the code did not verify",
             Self::ChallengeClosed => "the challenge is no longer usable",
             Self::AccountDisabled => "the account is disabled; nothing was changed",
+            Self::UnsupportedMediaType => "the request content type is not supported",
+            Self::NotAcceptable => "the requested response media type is not supported",
         }
     }
 
@@ -477,6 +484,13 @@ pub enum SignInPasswordRejection {
 pub struct VerifiedEmail {
     pub session_id: Uuid,
     pub verified_email: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StaffMemberByEmailRequest {
+    pub credential: Credential,
+    pub email: String,
 }
 
 /// A non-empty string of at most `N` bytes whose content is never printed (addresses, handles

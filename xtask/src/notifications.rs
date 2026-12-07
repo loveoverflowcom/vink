@@ -443,6 +443,76 @@ impl Run<'_> {
         if status != 200 || !body.contains("\"results\":[]") {
             return Err(format!("empty ingest from the relay user: {status} {body}"));
         }
+        // Protobuf dual-codec checks on real Unix sockets without mutating PG state before relay_end_to_end.
+        let (status, head, pb_body) = crate::identity::request_bytes(
+            &self.ingest,
+            "POST",
+            "/v1/ingest",
+            &[
+                ("Content-Type", "application/protobuf"),
+                ("Accept", "application/protobuf"),
+            ],
+            b"",
+        )?;
+        if status != 200
+            || !head
+                .to_ascii_lowercase()
+                .contains("content-type: application/protobuf")
+            || !pb_body.is_empty()
+        {
+            return Err(format!(
+                "empty protobuf ingest mismatch: status={status} head={head:?}"
+            ));
+        }
+        let (status, _, pb_err) = crate::identity::request_bytes(
+            &self.ingest,
+            "POST",
+            "/v1/ingest",
+            &[
+                ("Content-Type", "application/protobuf"),
+                ("Accept", "application/protobuf"),
+            ],
+            b"\xff\xff",
+        )?;
+        if status != 400 || !String::from_utf8_lossy(&pb_err).contains("invalid_request") {
+            return Err(format!("corrupt protobuf ingest: {status}"));
+        }
+        let (status, _, _) = crate::identity::request_bytes(
+            &self.ingest,
+            "POST",
+            "/v1/ingest",
+            &[("Accept", "text/plain")],
+            b"{\"events\":[]}",
+        )?;
+        if status != 406 {
+            return Err(format!("unsupported Accept ingest: {status}"));
+        }
+        let (status, _, _) = crate::identity::request_bytes(
+            &self.ingest,
+            "POST",
+            "/v1/ingest",
+            &[
+                ("Content-Type", "text/plain"),
+                ("Accept", "application/protobuf"),
+            ],
+            b"text",
+        )?;
+        if status != 415 {
+            return Err(format!("unsupported Content-Type ingest: {status}"));
+        }
+        let (status, _, pb_unauth) = crate::identity::request_bytes(
+            &self.inbox,
+            "GET",
+            &count,
+            &[("Accept", "application/protobuf")],
+            b"",
+        )?;
+        let expected_unauth = include_bytes!(
+            "../../services/vink-notifications/contracts/rpc/v1/fixtures/error.caller_unauthenticated.pb"
+        );
+        if status != 401 || pb_unauth.as_slice() != expected_unauth {
+            return Err(format!("protobuf unauthorized inbox: {status}"));
+        }
         self.stop(guard)?;
         // No Gateway user at all: that socket is not ready and refuses everything.
         let guard = self.start("serve-no-gateway", Some(uid), None)?;

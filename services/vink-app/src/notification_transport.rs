@@ -14,13 +14,19 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use axum::body::Bytes;
-use axum::http::{Method, Request, StatusCode, header};
+use axum::http::{HeaderMap, Method, Request, StatusCode, header};
 use http_body_util::{BodyExt, Full, Limited};
 use hyper_util::rt::TokioIo;
+use prost::Message;
 use serde::{Deserialize, Serialize};
 use tokio::net::UnixStream;
 use uuid::Uuid;
 
+mod proto;
+use proto::ingest_pb;
+
+pub use crate::config::RpcCodec;
+use crate::config::parse_rpc_codec;
 use crate::domain::notification::IngestStatus;
 use crate::notification_relay::{
     BoxFuture, IngestReceipt, NotificationSink, Outgoing, RelaySettings, SinkFailure,
@@ -36,12 +42,17 @@ const MAX_RESPONSE_BYTES: usize = 64 * 1024;
 pub struct RelayTransport {
     pub socket: PathBuf,
     pub server_uid: u32,
+    pub codec: RpcCodec,
 }
 
 impl RelayTransport {
     /// `Ok(None)` when neither variable is set: the relay stays off (`no_transport`).
     pub fn from_lookup(get: impl Fn(&str) -> Option<String>) -> Result<Option<Self>, String> {
         let value = |key: &str| get(key).filter(|v| !v.trim().is_empty());
+        let codec = parse_rpc_codec(
+            "VINK_NOTIFICATIONS_RPC_CODEC",
+            value("VINK_NOTIFICATIONS_RPC_CODEC").as_deref(),
+        )?;
         match (
             value("VINK_NOTIFICATIONS_INGEST_SOCKET"),
             value("VINK_NOTIFICATIONS_SERVER_UID"),
@@ -61,6 +72,7 @@ impl RelayTransport {
                 Ok(server_uid) => Ok(Some(Self {
                     socket: PathBuf::from(socket),
                     server_uid,
+                    codec,
                 })),
                 Err(_) => Err("VINK_NOTIFICATIONS_SERVER_UID: expected a numeric user id".into()),
             },
@@ -96,6 +108,7 @@ pub struct SocketSink {
     socket: PathBuf,
     server_uid: u32,
     timeout: Duration,
+    codec: RpcCodec,
 }
 
 impl SocketSink {
@@ -110,10 +123,19 @@ impl SocketSink {
             socket: transport.socket,
             server_uid: transport.server_uid,
             timeout,
+            codec: transport.codec,
         }
     }
 
-    async fn exchange(&self, body: Vec<u8>) -> Result<(StatusCode, Bytes), SinkFailure> {
+    pub fn with_codec(mut self, codec: RpcCodec) -> Self {
+        self.codec = codec;
+        self
+    }
+
+    async fn exchange(
+        &self,
+        body: Vec<u8>,
+    ) -> Result<(StatusCode, Option<RpcCodec>, Bytes), SinkFailure> {
         let stream = UnixStream::connect(&self.socket)
             .await
             .map_err(|_| SinkFailure::Unavailable)?;
@@ -128,11 +150,19 @@ impl SocketSink {
             .await
             .map_err(|_| SinkFailure::Unavailable)?;
         let driver = tokio::spawn(connection);
+        let (accept, content_type) = match self.codec {
+            RpcCodec::Protobuf => (
+                "application/protobuf, application/json;q=0.5",
+                "application/protobuf",
+            ),
+            RpcCodec::Json => ("application/json", "application/json"),
+        };
         let request = Request::builder()
             .method(Method::POST)
             .uri("/v1/ingest")
             .header(header::HOST, "notifications")
-            .header(header::CONTENT_TYPE, "application/json")
+            .header(header::ACCEPT, accept)
+            .header(header::CONTENT_TYPE, content_type)
             .body(Full::new(Bytes::from(body)))
             .map_err(|_| SinkFailure::Unavailable)?;
         let result = async {
@@ -141,12 +171,13 @@ impl SocketSink {
                 .await
                 .map_err(|_| SinkFailure::Unavailable)?;
             let status = response.status();
+            let media = response_media_type(response.headers());
             let bytes = Limited::new(response.into_body(), MAX_RESPONSE_BYTES)
                 .collect()
                 .await
                 .map_err(|_| SinkFailure::Unavailable)?
                 .to_bytes();
-            Ok((status, bytes))
+            Ok((status, media, bytes))
         }
         .await;
         drop(sender);
@@ -155,8 +186,35 @@ impl SocketSink {
     }
 }
 
+fn response_media_type(headers: &HeaderMap) -> Option<RpcCodec> {
+    let mut values = headers.get_all(header::CONTENT_TYPE).iter();
+    let Some(first) = values.next() else {
+        return Some(RpcCodec::Json);
+    };
+    if values.next().is_some() {
+        return None;
+    }
+    let raw = first.to_str().ok()?;
+    let essence = raw.split(';').next().unwrap_or("").trim();
+    if essence.eq_ignore_ascii_case("application/protobuf") {
+        Some(RpcCodec::Protobuf)
+    } else if essence.eq_ignore_ascii_case("application/json") {
+        Some(RpcCodec::Json)
+    } else {
+        None
+    }
+}
+
 /// Maps the service's answer to receipts; an unknown status or a non-200 fails the whole call.
 pub fn receipts(status: StatusCode, body: &[u8]) -> Result<Vec<IngestReceipt>, SinkFailure> {
+    receipts_with_media(status, Some(RpcCodec::Json), body)
+}
+
+pub fn receipts_with_media(
+    status: StatusCode,
+    media: Option<RpcCodec>,
+    body: &[u8],
+) -> Result<Vec<IngestReceipt>, SinkFailure> {
     if status != StatusCode::OK {
         tracing::info!(
             status = status.as_u16(),
@@ -164,20 +222,53 @@ pub fn receipts(status: StatusCode, body: &[u8]) -> Result<Vec<IngestReceipt>, S
         );
         return Err(SinkFailure::Unavailable);
     }
-    let response: WireResponse =
-        serde_json::from_slice(body).map_err(|_| SinkFailure::Unavailable)?;
-    response
-        .results
-        .into_iter()
-        .map(|result| {
-            IngestStatus::from_code(&result.status)
-                .map(|status| IngestReceipt {
-                    event_id: result.event_id,
-                    status,
+    match media.ok_or(SinkFailure::Unavailable)? {
+        RpcCodec::Json => {
+            let response: WireResponse =
+                serde_json::from_slice(body).map_err(|_| SinkFailure::Unavailable)?;
+            response
+                .results
+                .into_iter()
+                .map(|result| {
+                    IngestStatus::from_code(&result.status)
+                        .map(|status| IngestReceipt {
+                            event_id: result.event_id,
+                            status,
+                        })
+                        .ok_or(SinkFailure::Unavailable)
                 })
-                .ok_or(SinkFailure::Unavailable)
-        })
-        .collect()
+                .collect()
+        }
+        RpcCodec::Protobuf => {
+            let response =
+                ingest_pb::IngestResponse::decode(body).map_err(|_| SinkFailure::Unavailable)?;
+            response
+                .results
+                .into_iter()
+                .map(|result| {
+                    let event_id =
+                        Uuid::try_parse(&result.event_id).map_err(|_| SinkFailure::Unavailable)?;
+                    let status = match ingest_pb::IngestStatus::try_from(result.status) {
+                        Ok(ingest_pb::IngestStatus::Applied) => IngestStatus::Applied,
+                        Ok(ingest_pb::IngestStatus::AlreadyApplied) => IngestStatus::AlreadyApplied,
+                        Ok(ingest_pb::IngestStatus::PayloadMismatch) => {
+                            IngestStatus::PayloadMismatch
+                        }
+                        Ok(ingest_pb::IngestStatus::RejectedInvalid) => {
+                            IngestStatus::RejectedInvalid
+                        }
+                        Ok(ingest_pb::IngestStatus::TransientUnavailable) => {
+                            IngestStatus::TransientUnavailable
+                        }
+                        Ok(ingest_pb::IngestStatus::Unspecified) | Err(_) => {
+                            return Err(SinkFailure::Unavailable);
+                        }
+                    };
+                    Ok(IngestReceipt { event_id, status })
+                })
+                .collect()
+        }
+    }
 }
 
 impl NotificationSink for SocketSink {
@@ -186,20 +277,36 @@ impl NotificationSink for SocketSink {
         events: &'a [Outgoing],
     ) -> BoxFuture<'a, Result<Vec<IngestReceipt>, SinkFailure>> {
         Box::pin(async move {
-            let request = WireRequest {
-                events: events
-                    .iter()
-                    .map(|event| WireEvent {
-                        event_id: event.event_id,
-                        envelope: &event.wire,
-                    })
-                    .collect(),
+            let body = match self.codec {
+                RpcCodec::Protobuf => {
+                    let request = ingest_pb::IngestRequest {
+                        events: events
+                            .iter()
+                            .map(|event| ingest_pb::IngestItem {
+                                event_id: Some(event.event_id.to_string()),
+                                envelope: Some(event.wire.clone()),
+                            })
+                            .collect(),
+                    };
+                    request.encode_to_vec()
+                }
+                RpcCodec::Json => {
+                    let request = WireRequest {
+                        events: events
+                            .iter()
+                            .map(|event| WireEvent {
+                                event_id: event.event_id,
+                                envelope: &event.wire,
+                            })
+                            .collect(),
+                    };
+                    serde_json::to_vec(&request).map_err(|_| SinkFailure::Unavailable)?
+                }
             };
-            let body = serde_json::to_vec(&request).map_err(|_| SinkFailure::Unavailable)?;
-            let (status, bytes) = tokio::time::timeout(self.timeout, self.exchange(body))
+            let (status, media, bytes) = tokio::time::timeout(self.timeout, self.exchange(body))
                 .await
                 .map_err(|_| SinkFailure::Unavailable)??;
-            receipts(status, &bytes)
+            receipts_with_media(status, media, &bytes)
         })
     }
 }
@@ -245,9 +352,23 @@ mod tests {
             ]),
             Ok(Some(RelayTransport {
                 socket: PathBuf::from("/run/n/ingest.sock"),
-                server_uid: 1000
+                server_uid: 1000,
+                codec: RpcCodec::Protobuf,
             }))
         );
+        assert_eq!(
+            lookup(&[
+                ("VINK_NOTIFICATIONS_INGEST_SOCKET", "/run/n/ingest.sock"),
+                ("VINK_NOTIFICATIONS_SERVER_UID", "1000"),
+                ("VINK_NOTIFICATIONS_RPC_CODEC", "json"),
+            ]),
+            Ok(Some(RelayTransport {
+                socket: PathBuf::from("/run/n/ingest.sock"),
+                server_uid: 1000,
+                codec: RpcCodec::Json,
+            }))
+        );
+        assert!(lookup(&[("VINK_NOTIFICATIONS_RPC_CODEC", "xml")]).is_err());
     }
 
     #[test]
@@ -340,6 +461,7 @@ mod tests {
             RelayTransport {
                 socket: path.clone(),
                 server_uid: owner,
+                codec: RpcCodec::Json,
             },
             RelaySettings::default(),
         );
@@ -361,6 +483,7 @@ mod tests {
             RelayTransport {
                 socket: path.clone(),
                 server_uid: owner.wrapping_add(1),
+                codec: RpcCodec::Protobuf,
             },
             RelaySettings::default(),
         );
@@ -380,6 +503,7 @@ mod tests {
                 socket: std::env::temp_dir()
                     .join(format!("vink-no-{}.sock", Uuid::now_v7().simple())),
                 server_uid: 0,
+                codec: RpcCodec::Protobuf,
             },
             RelaySettings::default(),
         );
@@ -389,5 +513,144 @@ mod tests {
             wire: "{}".into(),
         }];
         assert_eq!(sink.deliver(&outgoing).await, Err(SinkFailure::Unavailable));
+    }
+
+    #[test]
+    fn pb_ingest_fixtures_decode_via_consumer_bindings() {
+        let req = ingest_pb::IngestRequest::decode(
+            include_bytes!("../../vink-notifications/contracts/rpc/v1/fixtures/ingest.request.pb")
+                .as_slice(),
+        )
+        .unwrap();
+        assert_eq!(req.events.len(), 1);
+        let receipts = receipts_with_media(
+            StatusCode::OK,
+            Some(RpcCodec::Protobuf),
+            include_bytes!("../../vink-notifications/contracts/rpc/v1/fixtures/ingest.response.pb"),
+        )
+        .unwrap();
+        assert_eq!(receipts.len(), 1);
+        assert_eq!(receipts[0].status, IngestStatus::Applied);
+        assert_eq!(
+            receipts_with_media(
+                StatusCode::SERVICE_UNAVAILABLE,
+                Some(RpcCodec::Protobuf),
+                include_bytes!(
+                    "../../vink-notifications/contracts/rpc/v1/fixtures/error.dependency_unavailable.pb"
+                ),
+            ),
+            Err(SinkFailure::Unavailable)
+        );
+    }
+
+    #[tokio::test]
+    async fn protobuf_ingest_crosses_a_real_socket_preserving_exact_wire_and_refusing_wrong_uid_timeout()
+     {
+        use std::os::unix::fs::MetadataExt;
+        use std::sync::{Arc, Mutex};
+
+        let dir =
+            std::env::temp_dir().join(format!("vnt-{}", &Uuid::now_v7().simple().to_string()[..8]));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("i.sock");
+        let listener = tokio::net::UnixListener::bind(&path).unwrap();
+        let owner = std::fs::metadata(&path).unwrap().uid();
+
+        let seen: Arc<Mutex<Vec<String>>> = Arc::default();
+        let stall = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let recorded = seen.clone();
+        let stall_flag = stall.clone();
+
+        let router = axum::Router::new().route(
+            "/v1/ingest",
+            axum::routing::post(move |headers: axum::http::HeaderMap, body: Bytes| {
+                let recorded = recorded.clone();
+                let stall_flag = stall_flag.clone();
+                async move {
+                    if stall_flag.load(std::sync::atomic::Ordering::SeqCst) {
+                        tokio::time::sleep(Duration::from_millis(750)).await;
+                    }
+                    assert_eq!(
+                        headers.get(header::CONTENT_TYPE).unwrap(),
+                        "application/protobuf"
+                    );
+                    assert_eq!(
+                        headers.get(header::ACCEPT).unwrap(),
+                        "application/protobuf, application/json;q=0.5"
+                    );
+                    let req = ingest_pb::IngestRequest::decode(body).unwrap();
+                    let mut results = Vec::new();
+                    for item in req.events {
+                        let envelope = item.envelope.unwrap();
+                        recorded.lock().unwrap().push(envelope);
+                        results.push(ingest_pb::IngestItemResult {
+                            event_id: item.event_id.unwrap(),
+                            status: ingest_pb::IngestStatus::AlreadyApplied as i32,
+                        });
+                    }
+                    (
+                        [(header::CONTENT_TYPE, "application/protobuf")],
+                        ingest_pb::IngestResponse { results }.encode_to_vec(),
+                    )
+                }
+            }),
+        );
+        let server = tokio::spawn(async move { axum::serve(listener, router).await });
+
+        let fixture: serde_json::Value = serde_json::from_str(include_str!(
+            "../../vink-notifications/contracts/rpc/v1/fixtures/ingest.request.json"
+        ))
+        .unwrap();
+        let wire = fixture["events"][0]["envelope"].as_str().unwrap();
+        let envelope: serde_json::Value = serde_json::from_str(wire).unwrap();
+        let outgoing = [Outgoing {
+            event_id: fixture["events"][0]["event_id"]
+                .as_str()
+                .unwrap()
+                .parse()
+                .unwrap(),
+            payload_digest: envelope["payload_digest"].as_str().unwrap().into(),
+            wire: wire.into(),
+        }];
+
+        let fast = RelaySettings {
+            send_timeout: Duration::from_millis(80),
+            ..RelaySettings::default()
+        };
+        let sink = SocketSink::new(
+            RelayTransport {
+                socket: path.clone(),
+                server_uid: owner,
+                codec: RpcCodec::Protobuf,
+            },
+            fast,
+        );
+        let answered = sink.deliver(&outgoing).await.unwrap();
+        assert_eq!(answered[0].status, IngestStatus::AlreadyApplied);
+        assert_eq!(seen.lock().unwrap().as_slice(), [wire.to_string()]);
+
+        // Timeout fails closed
+        stall.store(true, std::sync::atomic::Ordering::SeqCst);
+        assert_eq!(sink.deliver(&outgoing).await, Err(SinkFailure::Unavailable));
+        stall.store(false, std::sync::atomic::Ordering::SeqCst);
+
+        // Wrong server UID never sends a byte
+        let before = seen.lock().unwrap().len();
+        let impostor = SocketSink::new(
+            RelayTransport {
+                socket: path.clone(),
+                server_uid: owner.wrapping_add(1),
+                codec: RpcCodec::Protobuf,
+            },
+            fast,
+        );
+        assert_eq!(
+            impostor.deliver(&outgoing).await,
+            Err(SinkFailure::Unavailable)
+        );
+        assert_eq!(seen.lock().unwrap().len(), before);
+
+        server.abort();
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

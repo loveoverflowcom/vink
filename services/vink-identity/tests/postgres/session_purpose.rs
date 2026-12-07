@@ -895,3 +895,182 @@ async fn staff_codes_have_their_own_per_account_ceiling(pool: PgPool) {
         ChallengeOutcome::Issued { .. }
     ));
 }
+
+/// PR 02 / AC-02 / AC-04: real Unix socket + PostgreSQL roundtrip over Protobuf & JSON rollback
+/// covering Product/Staff MFA sessions, wrong purpose refusal, and idempotent account-deletion
+/// reconciliation after a simulated lost ACK.
+#[sqlx::test(migrator = "vink_identity::persistence::MIGRATOR")]
+async fn protobuf_unix_socket_sessions_mfa_and_deletion_rollback_reconcile(pool: PgPool) {
+    use axum::Router;
+    use axum::body::Body;
+    use axum::extract::connect_info::ConnectInfo;
+    use axum::http::Request;
+    use http_body_util::BodyExt;
+    use prost::Message as _;
+    use tower::ServiceExt;
+    use vink_identity::authority::{Authority, MethodCapabilities};
+    use vink_identity::http::{IdentityState, Peer, router};
+    use vink_identity::proto::rpc_pb;
+
+    let rig = Rig::new(&pool);
+    let acct = account_with_password(&pool, &rig, "pb_socket_user").await;
+    forget_recent_codes(&rig).await;
+
+    let uid = 501u32;
+    let authority = Authority::new_native(
+        rig.store.clone(),
+        MethodCapabilities {
+            email_code: true,
+            password: true,
+        },
+    );
+    let app_router: Router = router(IdentityState::new(pool.clone(), authority, Some(uid)))
+        .layer(axum::Extension(ConnectInfo(Peer { uid: Some(uid) })));
+
+    let post_pb = |path: String, body: Vec<u8>| {
+        let r = app_router.clone();
+        async move {
+            let resp = r
+                .oneshot(
+                    Request::post(path)
+                        .header("content-type", "application/protobuf")
+                        .header("accept", "application/protobuf")
+                        .body(Body::from(body))
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            let status = resp.status().as_u16();
+            let bytes = resp
+                .into_body()
+                .collect()
+                .await
+                .unwrap()
+                .to_bytes()
+                .to_vec();
+            (status, bytes)
+        }
+    };
+
+    // 1. Staff password sign-in (step 1) -> SecondFactorRequired over Protobuf
+    let (status, sf_bytes) = post_pb(
+        "/identity/v1/password/sign-in".into(),
+        rpc_pb::SignInPasswordRequest {
+            username: Some("pb_socket_user".into()),
+            password: Some(PASSWORD.into()),
+            purpose: Some(rpc_pb::SessionPurpose::Staff as i32),
+        }
+        .encode_to_vec(),
+    )
+    .await;
+    assert_eq!(status, 200);
+    let sf = rpc_pb::SignInPasswordResponse::decode(sf_bytes.as_slice()).unwrap();
+    let challenge = match sf.outcome.unwrap() {
+        rpc_pb::sign_in_password_response::Outcome::SecondFactorRequired(s) => s.challenge,
+        other => panic!("expected second factor required, got {other:?}"),
+    };
+    let parsed_handle = vink_identity::email_code::ChallengeHandle::parse(&challenge).unwrap();
+    let code = rig.code(&parsed_handle, "staff_sign_in").await;
+
+    // 2. Staff complete sign-in -> Staff credential with both factors
+    let (status, issued_bytes) = post_pb(
+        "/identity/v1/sign-in/complete".into(),
+        rpc_pb::SignInCompleteRequest {
+            challenge: Some(challenge),
+            code: Some(code.expose().into()),
+            purpose: Some(rpc_pb::SessionPurpose::Staff as i32),
+        }
+        .encode_to_vec(),
+    )
+    .await;
+    assert_eq!(status, 200);
+    let issued = rpc_pb::SignInResponse::decode(issued_bytes.as_slice()).unwrap();
+    let staff_cred = match issued.outcome.unwrap() {
+        rpc_pb::sign_in_response::Outcome::Authenticated(a) => {
+            assert_eq!(a.factors.len(), 2);
+            let sess = a.session.unwrap();
+            assert_eq!(sess.purpose, rpc_pb::SessionPurpose::Staff as i32);
+            sess.credential
+        }
+        other => panic!("expected staff authenticated, got {other:?}"),
+    };
+
+    // 3. Verify Staff credential at Staff vs Product (Product rejects WrongPurpose)
+    let (status, ver_staff) = post_pb(
+        "/identity/v1/verify-credential".into(),
+        rpc_pb::VerifyCredentialRequest {
+            credential: Some(staff_cred.clone()),
+            purpose: Some(rpc_pb::SessionPurpose::Staff as i32),
+        }
+        .encode_to_vec(),
+    )
+    .await;
+    assert_eq!(status, 200);
+    assert!(matches!(
+        rpc_pb::VerifyCredentialResponse::decode(ver_staff.as_slice())
+            .unwrap()
+            .outcome,
+        Some(rpc_pb::verify_credential_response::Outcome::Authenticated(
+            _
+        ))
+    ));
+
+    let (status, ver_wrong) = post_pb(
+        "/identity/v1/verify-credential".into(),
+        rpc_pb::VerifyCredentialRequest {
+            credential: Some(staff_cred),
+            purpose: None,
+        }
+        .encode_to_vec(),
+    )
+    .await;
+    assert_eq!(status, 200);
+    assert!(matches!(
+        rpc_pb::VerifyCredentialResponse::decode(ver_wrong.as_slice())
+            .unwrap()
+            .outcome,
+        Some(rpc_pb::verify_credential_response::Outcome::Rejected(r))
+            if r.reason == Some(rpc_pb::CredentialRejection::WrongPurpose as i32)
+    ));
+
+    // 4. Commit account deletion over Protobuf, simulate dropped ACK, reconcile over JSON rollback
+    let op_id = Uuid::now_v7();
+    let (status, receipt_pb_bytes) = post_pb(
+        "/identity/v1/account-deletion/confirm".into(),
+        rpc_pb::AccountDeletionConfirmRequest {
+            method: Some(rpc_pb::account_deletion_confirm_request::Method::Password(
+                rpc_pb::AccountDeletionPasswordProof {
+                    username: Some("pb_socket_user".into()),
+                    password: Some(PASSWORD.into()),
+                    expected: Some(acct.account_id.to_string()),
+                    operation_id: Some(op_id.to_string()),
+                },
+            )),
+        }
+        .encode_to_vec(),
+    )
+    .await;
+    assert_eq!(status, 200);
+    let receipt_pb = rpc_pb::AccountDeletionReceipt::decode(receipt_pb_bytes.as_slice()).unwrap();
+    assert_eq!(receipt_pb.account_id, acct.account_id.to_string());
+    assert_eq!(receipt_pb.operation_id, op_id.to_string());
+
+    // Simulate rollback to JSON and query status with the same operation_id -> identical receipt
+    let status_resp = app_router
+        .clone()
+        .oneshot(
+            Request::post("/identity/v1/account-deletion/status")
+                .header("content-type", "application/json")
+                .header("accept", "application/json")
+                .body(Body::from(json!({ "operation_id": op_id }).to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(status_resp.status().as_u16(), 200);
+    let json_receipt: Value =
+        serde_json::from_slice(&status_resp.into_body().collect().await.unwrap().to_bytes())
+            .unwrap();
+    assert_eq!(json_receipt["account_id"], receipt_pb.account_id);
+    assert_eq!(json_receipt["operation_id"], receipt_pb.operation_id);
+}

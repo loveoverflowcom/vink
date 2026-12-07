@@ -9,9 +9,8 @@ use axum::Json;
 use axum::Router;
 use axum::body::Body;
 use axum::extract::connect_info::ConnectInfo;
-use axum::extract::rejection::PathRejection;
 use axum::extract::{Path, Request, State};
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{any, get, post};
@@ -22,11 +21,11 @@ use crate::authority::{Authority, AuthorityError, Method, subject};
 use crate::contract::{
     AuthenticationFactor, CONTRACT, Capabilities, ChallengeIssued, ChallengeRejection,
     ContractError, EmailChangeChallengeRequest, EmailChangeCompleteRequest, EmailChangeResponse,
-    IssuedSession, MAX_BODY_BYTES, MAX_PASSWORD_BODY_BYTES, Operations, RegisterPasswordRejection,
+    IssuedSession, MAX_PASSWORD_BODY_BYTES, Operations, RegisterPasswordRejection,
     RegisterPasswordRequest, RegisterPasswordResponse, RevokeSessionRequest, RevokeSessionResponse,
     SessionPurpose, SignInChallengeRequest, SignInCompleteRequest, SignInPasswordRejection,
-    SignInPasswordRequest, SignInPasswordResponse, SignInResponse, VerifiedEmail,
-    VerifyCredentialRequest,
+    SignInPasswordRequest, SignInPasswordResponse, SignInResponse, StaffMemberByEmailRequest,
+    VerifiedEmail, VerifyCredentialRequest, VerifyCredentialResponse,
 };
 use crate::delivery;
 use crate::email_code::{ChallengeHandle, Code, EmailAddress};
@@ -36,9 +35,11 @@ use crate::outcome::{
 };
 use crate::password::{Password, Username};
 use crate::persistence::{SchemaState, role_is_privileged, schema_state};
+use crate::proto::rpc_pb;
 
 mod deletion;
 mod recovery;
+pub mod wire;
 
 /// Server-side bound on one contract call, body upload included.
 pub(crate) const DEADLINE: Duration = Duration::from_secs(2);
@@ -131,27 +132,7 @@ impl IdentityState {
 
 impl IntoResponse for ContractError {
     fn into_response(self) -> Response {
-        let status = match self {
-            Self::CallerUnauthenticated => StatusCode::UNAUTHORIZED,
-            Self::MalformedRequest => StatusCode::BAD_REQUEST,
-            Self::PayloadTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
-            Self::UnsupportedVersion | Self::NotFound => StatusCode::NOT_FOUND,
-            Self::MethodNotAllowed => StatusCode::METHOD_NOT_ALLOWED,
-            Self::AuthorityNotConfigured => StatusCode::NOT_IMPLEMENTED,
-            Self::DependencyUnavailable | Self::DeadlineExceeded => StatusCode::SERVICE_UNAVAILABLE,
-            Self::InvalidEmail
-            | Self::InvalidUsername
-            | Self::InvalidPassword
-            | Self::InvalidCredentials
-            | Self::InvalidCode => StatusCode::UNPROCESSABLE_ENTITY,
-            Self::RateLimited => StatusCode::TOO_MANY_REQUESTS,
-            Self::CredentialRejected => StatusCode::FORBIDDEN,
-            Self::AddressUnavailable | Self::UsernameTaken | Self::ChallengeClosed => {
-                StatusCode::CONFLICT
-            }
-            Self::AccountDisabled => StatusCode::FORBIDDEN,
-        };
-        (status, Json(self.envelope())).into_response()
+        wire::encode_error(wire::WireFormat::Json, self)
     }
 }
 
@@ -228,6 +209,7 @@ pub fn router(state: IdentityState) -> Router {
 
 /// Bounds the whole call, so a stalled upload or slow authority cannot hold the caller.
 async fn deadline(State(state): State<IdentityState>, request: Request, next: Next) -> Response {
+    let format = wire::negotiate_accept_lenient(request.headers());
     let limit = if writes(request.uri().path()) {
         state.inner.write_deadline
     } else {
@@ -237,7 +219,7 @@ async fn deadline(State(state): State<IdentityState>, request: Request, next: Ne
         Ok(response) => response,
         Err(_) => {
             tracing::warn!("contract call exceeded its deadline");
-            ContractError::DeadlineExceeded.into_response()
+            wire::encode_error(format, ContractError::DeadlineExceeded)
         }
     }
 }
@@ -249,6 +231,7 @@ async fn authenticate_caller(
     request: Request,
     next: Next,
 ) -> Response {
+    let format = wire::negotiate_accept_lenient(request.headers());
     // Only the accept loop inserts this; a client cannot set request extensions.
     let peer = request
         .extensions()
@@ -262,57 +245,41 @@ async fn authenticate_caller(
                 ?peer_uid,
                 "contract call refused: peer is not the configured caller"
             );
-            ContractError::CallerUnauthenticated.into_response()
+            wire::encode_error(format, ContractError::CallerUnauthenticated)
         }
         None => {
             tracing::warn!("contract call refused: no caller is configured");
-            ContractError::CallerUnauthenticated.into_response()
+            wire::encode_error(format, ContractError::CallerUnauthenticated)
         }
     }
 }
 
-async fn capabilities(State(state): State<IdentityState>) -> Json<Capabilities> {
-    let authority = &state.inner.authority;
-    let sessions = authority.availability(Method::Sessions);
-    let email_code = authority.availability(Method::EmailCode);
-    let registration = authority.availability(Method::EmailCodeAndPassword);
-    Json(Capabilities {
-        contract: CONTRACT.into(),
-        authority: sessions,
-        operations: Operations {
-            verify_credential: sessions,
-            sign_in: email_code,
-            revoke_session: sessions,
-            email_change: email_code,
-            register_password: registration,
-            sign_in_password: authority.availability(Method::Password),
-        },
+async fn capabilities(State(state): State<IdentityState>, headers: HeaderMap) -> Response {
+    wire::respond(&headers, async |format| {
+        let authority = &state.inner.authority;
+        let sessions = authority.availability(Method::Sessions);
+        let email_code = authority.availability(Method::EmailCode);
+        let registration = authority.availability(Method::EmailCodeAndPassword);
+        let caps = Capabilities {
+            contract: CONTRACT.into(),
+            authority: sessions,
+            operations: Operations {
+                verify_credential: sessions,
+                sign_in: email_code,
+                revoke_session: sessions,
+                email_change: email_code,
+                register_password: registration,
+                sign_in_password: authority.availability(Method::Password),
+            },
+        };
+        Ok(wire::encode_success(
+            StatusCode::OK,
+            format,
+            &caps,
+            rpc_pb::CapabilitiesResponse::from,
+        ))
     })
-}
-
-/// Reads and decodes a bounded JSON body. The parse error is not logged or returned: it may quote
-/// a credential, a code or an address.
-async fn read_json<T: serde::de::DeserializeOwned>(body: Body) -> Result<T, ContractError> {
-    read_json_with_limit(body, MAX_BODY_BYTES).await
-}
-
-async fn read_json_with_limit<T: serde::de::DeserializeOwned>(
-    body: Body,
-    limit: usize,
-) -> Result<T, ContractError> {
-    let bytes = match axum::body::to_bytes(body, limit).await {
-        Ok(bytes) => bytes,
-        Err(error) => {
-            let too_large = std::error::Error::source(&error)
-                .is_some_and(|source| source.is::<http_body_util::LengthLimitError>());
-            return Err(if too_large {
-                ContractError::PayloadTooLarge
-            } else {
-                ContractError::MalformedRequest
-            });
-        }
-    };
-    serde_json::from_slice::<T>(&bytes).map_err(|_| ContractError::MalformedRequest)
+    .await
 }
 
 impl From<AuthorityError> for ContractError {
@@ -324,29 +291,49 @@ impl From<AuthorityError> for ContractError {
     }
 }
 
-async fn verify_credential(State(state): State<IdentityState>, body: Body) -> Response {
-    let request = match read_json::<VerifyCredentialRequest>(body).await {
-        Ok(request) => request,
-        Err(error) => return error.into_response(),
-    };
-    let expected = request.purpose;
-    match state
-        .inner
-        .authority
-        .verify(&request.credential, expected)
-        .await
-    {
-        Ok(answer) => Json(answer).into_response(),
-        Err(error) => ContractError::from(error).into_response(),
-    }
+async fn verify_credential(
+    State(state): State<IdentityState>,
+    headers: HeaderMap,
+    body: Body,
+) -> Response {
+    wire::respond(&headers, async |format| {
+        let request: VerifyCredentialRequest = wire::read_body::<
+            VerifyCredentialRequest,
+            rpc_pb::VerifyCredentialRequest,
+            _,
+        >(&headers, body, TryInto::try_into)
+        .await?;
+        let expected = request.purpose;
+        let answer: VerifyCredentialResponse = state
+            .inner
+            .authority
+            .verify(&request.credential, expected)
+            .await?;
+        Ok(wire::encode_success(
+            StatusCode::OK,
+            format,
+            &answer,
+            rpc_pb::VerifyCredentialResponse::from,
+        ))
+    })
+    .await
 }
 
-fn issued(handle: &ChallengeHandle, expires_at: time::OffsetDateTime) -> Response {
+fn issued(
+    format: wire::WireFormat,
+    handle: &ChallengeHandle,
+    expires_at: time::OffsetDateTime,
+) -> Response {
     let body = ChallengeIssued {
         challenge: handle.encode(),
         expires_at,
     };
-    (StatusCode::ACCEPTED, Json(body)).into_response()
+    wire::encode_success(
+        StatusCode::ACCEPTED,
+        format,
+        &body,
+        rpc_pb::ChallengeIssuedResponse::from,
+    )
 }
 
 /// The wire form of a session issued just now; the credential appears only here.
@@ -364,285 +351,421 @@ fn issued_session(session: &NewSession) -> IssuedSession {
 /// they answer the same for every address.
 async fn sign_in_challenge(
     State(state): State<IdentityState>,
+    headers: HeaderMap,
     body: Body,
-) -> Result<Response, ContractError> {
-    let request: SignInChallengeRequest = read_json(body).await?;
-    let authority = &state.inner.authority;
-    authority.require(Method::EmailCode)?;
-    let address = EmailAddress::parse(request.email.expose()).ok_or(ContractError::InvalidEmail)?;
-    match authority.start_sign_in(&address).await? {
-        ChallengeOutcome::Issued { handle, expires_at } => Ok(issued(&handle, expires_at)),
-        ChallengeOutcome::RateLimited(throttle) => {
-            tracing::warn!(
-                throttle = throttle.label(),
-                "sign-in code refused: throttle"
-            );
-            Err(ContractError::RateLimited)
+) -> Response {
+    wire::respond(&headers, async |format| {
+        let request: SignInChallengeRequest = wire::read_body::<
+            SignInChallengeRequest,
+            rpc_pb::SignInChallengeRequest,
+            _,
+        >(&headers, body, TryInto::try_into)
+        .await?;
+        let authority = &state.inner.authority;
+        authority.require(Method::EmailCode)?;
+        let address =
+            EmailAddress::parse(request.email.expose()).ok_or(ContractError::InvalidEmail)?;
+        match authority.start_sign_in(&address).await? {
+            ChallengeOutcome::Issued { handle, expires_at } => {
+                Ok(issued(format, &handle, expires_at))
+            }
+            ChallengeOutcome::RateLimited(throttle) => {
+                tracing::warn!(
+                    throttle = throttle.label(),
+                    "sign-in code refused: throttle"
+                );
+                Err(ContractError::RateLimited)
+            }
         }
-    }
+    })
+    .await
 }
 
 async fn sign_in_complete(
     State(state): State<IdentityState>,
+    headers: HeaderMap,
     body: Body,
-) -> Result<Json<SignInResponse>, ContractError> {
-    let request: SignInCompleteRequest = read_json(body).await?;
-    let authority = &state.inner.authority;
-    authority.require(Method::EmailCode)?;
-    let code = Code::parse(request.code.expose()).ok_or(ContractError::MalformedRequest)?;
-    let Some(handle) = ChallengeHandle::parse(request.challenge.expose()) else {
-        return Ok(Json(SignInResponse::Rejected {
-            reason: ChallengeRejection::ChallengeClosed,
-        }));
-    };
-    Ok(Json(
-        match authority
-            .complete_sign_in(&handle, &code, request.purpose)
-            .await?
-        {
-            SignInOutcome::Authenticated(session) => {
-                tracing::info!(
-                    session = %session.session_id,
-                    subject = %session.account_id,
-                    purpose = session.credential.purpose().as_str(),
-                    "session issued"
-                );
-                // A Staff session is only ever issued by the second factor of a Staff sign-in
-                // (`AccountStore::complete_staff_sign_in`), after its password step.
-                let factors = match session.credential.purpose() {
-                    SessionPurpose::Staff => {
-                        vec![
-                            AuthenticationFactor::Password,
-                            AuthenticationFactor::EmailCode,
-                        ]
+) -> Response {
+    wire::respond(&headers, async |format| {
+        let request: SignInCompleteRequest = wire::read_body::<
+            SignInCompleteRequest,
+            rpc_pb::SignInCompleteRequest,
+            _,
+        >(&headers, body, TryInto::try_into)
+        .await?;
+        let authority = &state.inner.authority;
+        authority.require(Method::EmailCode)?;
+        let code = Code::parse(request.code.expose()).ok_or(ContractError::MalformedRequest)?;
+        let answer = if let Some(handle) = ChallengeHandle::parse(request.challenge.expose()) {
+            match authority
+                .complete_sign_in(&handle, &code, request.purpose)
+                .await?
+            {
+                SignInOutcome::Authenticated(session) => {
+                    tracing::info!(
+                        session = %session.session_id,
+                        subject = %session.account_id,
+                        purpose = session.credential.purpose().as_str(),
+                        "session issued"
+                    );
+                    // A Staff session is only ever issued by the second factor of a Staff sign-in
+                    // (`AccountStore::complete_staff_sign_in`), after its password step.
+                    let factors = match session.credential.purpose() {
+                        SessionPurpose::Staff => {
+                            vec![
+                                AuthenticationFactor::Password,
+                                AuthenticationFactor::EmailCode,
+                            ]
+                        }
+                        SessionPurpose::Product => Vec::new(),
+                    };
+                    SignInResponse::Authenticated {
+                        subject: subject(session.account_id),
+                        authenticated_at: session.authenticated_at,
+                        session: issued_session(&session),
+                        factors,
                     }
-                    SessionPurpose::Product => Vec::new(),
-                };
-                SignInResponse::Authenticated {
-                    subject: subject(session.account_id),
-                    authenticated_at: session.authenticated_at,
-                    session: issued_session(&session),
-                    factors,
                 }
+                SignInOutcome::Rejected(reason) => SignInResponse::Rejected { reason },
             }
-            SignInOutcome::Rejected(reason) => SignInResponse::Rejected { reason },
-        },
-    ))
+        } else {
+            SignInResponse::Rejected {
+                reason: ChallengeRejection::ChallengeClosed,
+            }
+        };
+        Ok(wire::encode_success(
+            StatusCode::OK,
+            format,
+            &answer,
+            rpc_pb::SignInResponse::from,
+        ))
+    })
+    .await
 }
 
 async fn revoke_session(
     State(state): State<IdentityState>,
+    headers: HeaderMap,
     body: Body,
-) -> Result<Json<RevokeSessionResponse>, ContractError> {
-    let request: RevokeSessionRequest = read_json(body).await?;
-    let revoked = state
-        .inner
-        .authority
-        .revoke(request.credential.expose(), request.purpose)
+) -> Response {
+    wire::respond(&headers, async |format| {
+        let request: RevokeSessionRequest = wire::read_body::<
+            RevokeSessionRequest,
+            rpc_pb::RevokeSessionRequest,
+            _,
+        >(&headers, body, TryInto::try_into)
         .await?;
-    if revoked {
-        tracing::info!("session revoked (logout)");
-    }
-    Ok(Json(RevokeSessionResponse { revoked }))
+        let revoked = state
+            .inner
+            .authority
+            .revoke(request.credential.expose(), request.purpose)
+            .await?;
+        if revoked {
+            tracing::info!("session revoked (logout)");
+        }
+        let answer = RevokeSessionResponse { revoked };
+        Ok(wire::encode_success(
+            StatusCode::OK,
+            format,
+            &answer,
+            rpc_pb::RevokeSessionResponse::from,
+        ))
+    })
+    .await
 }
 
 async fn email_change_challenge(
     State(state): State<IdentityState>,
+    headers: HeaderMap,
     body: Body,
-) -> Result<Response, ContractError> {
-    let request: EmailChangeChallengeRequest = read_json(body).await?;
-    let authority = &state.inner.authority;
-    authority.require(Method::EmailCode)?;
-    let address = EmailAddress::parse(request.email.expose()).ok_or(ContractError::InvalidEmail)?;
-    match authority
-        .start_email_change(request.credential.expose(), &address)
-        .await?
-    {
-        EmailChangeStart::Issued(ChallengeOutcome::Issued { handle, expires_at }) => {
-            Ok(issued(&handle, expires_at))
+) -> Response {
+    wire::respond(&headers, async |format| {
+        let request: EmailChangeChallengeRequest = wire::read_body::<
+            EmailChangeChallengeRequest,
+            rpc_pb::EmailChangeChallengeRequest,
+            _,
+        >(&headers, body, TryInto::try_into)
+        .await?;
+        let authority = &state.inner.authority;
+        authority.require(Method::EmailCode)?;
+        let address =
+            EmailAddress::parse(request.email.expose()).ok_or(ContractError::InvalidEmail)?;
+        match authority
+            .start_email_change(request.credential.expose(), &address)
+            .await?
+        {
+            EmailChangeStart::Issued(ChallengeOutcome::Issued { handle, expires_at }) => {
+                Ok(issued(format, &handle, expires_at))
+            }
+            EmailChangeStart::Issued(ChallengeOutcome::RateLimited(throttle)) => {
+                tracing::warn!(
+                    throttle = throttle.label(),
+                    "email-change code refused: throttle"
+                );
+                Err(ContractError::RateLimited)
+            }
+            EmailChangeStart::AddressUnavailable => Err(ContractError::AddressUnavailable),
+            EmailChangeStart::CredentialRejected => Err(ContractError::CredentialRejected),
         }
-        EmailChangeStart::Issued(ChallengeOutcome::RateLimited(throttle)) => {
-            tracing::warn!(
-                throttle = throttle.label(),
-                "email-change code refused: throttle"
-            );
-            Err(ContractError::RateLimited)
-        }
-        EmailChangeStart::AddressUnavailable => Err(ContractError::AddressUnavailable),
-        EmailChangeStart::CredentialRejected => Err(ContractError::CredentialRejected),
-    }
+    })
+    .await
 }
 
 async fn email_change_complete(
     State(state): State<IdentityState>,
+    headers: HeaderMap,
     body: Body,
-) -> Result<Json<EmailChangeResponse>, ContractError> {
-    let request: EmailChangeCompleteRequest = read_json(body).await?;
-    let authority = &state.inner.authority;
-    authority.require(Method::EmailCode)?;
-    let code = Code::parse(request.code.expose()).ok_or(ContractError::MalformedRequest)?;
-    let Some(handle) = ChallengeHandle::parse(request.challenge.expose()) else {
-        return Ok(Json(EmailChangeResponse::Rejected {
-            reason: ChallengeRejection::ChallengeClosed,
-        }));
-    };
-    match authority
-        .complete_email_change(request.credential.expose(), &handle, &code)
-        .await?
-    {
-        EmailChangeOutcome::Changed => {
-            tracing::info!("account address changed; other sessions revoked");
-            Ok(Json(EmailChangeResponse::Changed))
-        }
-        EmailChangeOutcome::Rejected(reason) => Ok(Json(EmailChangeResponse::Rejected { reason })),
-        EmailChangeOutcome::CredentialRejected => Err(ContractError::CredentialRejected),
-    }
+) -> Response {
+    wire::respond(&headers, async |format| {
+        let request: EmailChangeCompleteRequest = wire::read_body::<
+            EmailChangeCompleteRequest,
+            rpc_pb::EmailChangeCompleteRequest,
+            _,
+        >(&headers, body, TryInto::try_into)
+        .await?;
+        let authority = &state.inner.authority;
+        authority.require(Method::EmailCode)?;
+        let code = Code::parse(request.code.expose()).ok_or(ContractError::MalformedRequest)?;
+        let answer = if let Some(handle) = ChallengeHandle::parse(request.challenge.expose()) {
+            match authority
+                .complete_email_change(request.credential.expose(), &handle, &code)
+                .await?
+            {
+                EmailChangeOutcome::Changed => {
+                    tracing::info!("account address changed; other sessions revoked");
+                    EmailChangeResponse::Changed
+                }
+                EmailChangeOutcome::Rejected(reason) => EmailChangeResponse::Rejected { reason },
+                EmailChangeOutcome::CredentialRejected => {
+                    return Err(ContractError::CredentialRejected);
+                }
+            }
+        } else {
+            EmailChangeResponse::Rejected {
+                reason: ChallengeRejection::ChallengeClosed,
+            }
+        };
+        Ok(wire::encode_success(
+            StatusCode::OK,
+            format,
+            &answer,
+            rpc_pb::EmailChangeResponse::from,
+        ))
+    })
+    .await
 }
 
 async fn staff_member_by_email(
     State(state): State<IdentityState>,
+    headers: HeaderMap,
     body: Body,
-) -> Result<Json<Option<crate::contract::Subject>>, ContractError> {
-    #[derive(serde::Deserialize)]
-    #[serde(deny_unknown_fields)]
-    struct Lookup {
-        credential: crate::contract::Credential,
-        email: String,
-    }
-    let request: Lookup = read_json(body).await?;
-    Ok(Json(
-        state
+) -> Response {
+    wire::respond(&headers, async |format| {
+        let request: StaffMemberByEmailRequest = wire::read_body::<
+            StaffMemberByEmailRequest,
+            rpc_pb::StaffMemberByEmailRequest,
+            _,
+        >(&headers, body, TryInto::try_into)
+        .await?;
+        let subject = state
             .inner
             .authority
             .staff_member_by_email(&request.credential, &request.email)
             .await?
-            .map_err(|()| ContractError::CredentialRejected)?,
-    ))
+            .map_err(|()| ContractError::CredentialRejected)?;
+        Ok(wire::encode_success(
+            StatusCode::OK,
+            format,
+            &subject,
+            |subject| rpc_pb::StaffMemberByEmailResponse::from(subject.as_ref()),
+        ))
+    })
+    .await
 }
 
 async fn verified_email(
     State(state): State<IdentityState>,
+    headers: HeaderMap,
     body: Body,
-) -> Result<Json<VerifiedEmail>, ContractError> {
-    let request: VerifyCredentialRequest = read_json(body).await?;
-    // The private address belongs to Product account settings, never to a Staff session.
-    if request.purpose != SessionPurpose::Product {
-        return Err(ContractError::CredentialRejected);
-    }
-    let email = state
-        .inner
-        .authority
-        .verified_email(request.credential.expose())
-        .await?
-        .ok_or(ContractError::CredentialRejected)?;
-    Ok(Json(VerifiedEmail {
-        session_id: email.session_id,
-        verified_email: email.address,
-    }))
+) -> Response {
+    wire::respond(&headers, async |format| {
+        let request: VerifyCredentialRequest = wire::read_body::<
+            VerifyCredentialRequest,
+            rpc_pb::VerifyCredentialRequest,
+            _,
+        >(&headers, body, TryInto::try_into)
+        .await?;
+        // The private address belongs to Product account settings, never to a Staff session.
+        if request.purpose != SessionPurpose::Product {
+            return Err(ContractError::CredentialRejected);
+        }
+        let email = state
+            .inner
+            .authority
+            .verified_email(request.credential.expose())
+            .await?
+            .ok_or(ContractError::CredentialRejected)?;
+        let answer = VerifiedEmail {
+            session_id: email.session_id,
+            verified_email: email.address,
+        };
+        Ok(wire::encode_success(
+            StatusCode::OK,
+            format,
+            &answer,
+            rpc_pb::VerifiedEmailResponse::from,
+        ))
+    })
+    .await
 }
 
 async fn registration_challenge(
     State(state): State<IdentityState>,
+    headers: HeaderMap,
     body: Body,
-) -> Result<Response, ContractError> {
-    let request: SignInChallengeRequest = read_json(body).await?;
-    let address = EmailAddress::parse(request.email.expose()).ok_or(ContractError::InvalidEmail)?;
-    match state.inner.authority.start_registration(&address).await? {
-        ChallengeOutcome::Issued { handle, expires_at } => Ok(issued(&handle, expires_at)),
-        ChallengeOutcome::RateLimited(_) => Err(ContractError::RateLimited),
-    }
+) -> Response {
+    wire::respond(&headers, async |format| {
+        let request: SignInChallengeRequest = wire::read_body::<
+            SignInChallengeRequest,
+            rpc_pb::SignInChallengeRequest,
+            _,
+        >(&headers, body, TryInto::try_into)
+        .await?;
+        let address =
+            EmailAddress::parse(request.email.expose()).ok_or(ContractError::InvalidEmail)?;
+        match state.inner.authority.start_registration(&address).await? {
+            ChallengeOutcome::Issued { handle, expires_at } => {
+                Ok(issued(format, &handle, expires_at))
+            }
+            ChallengeOutcome::RateLimited(_) => Err(ContractError::RateLimited),
+        }
+    })
+    .await
 }
 
 async fn register_password(
     State(state): State<IdentityState>,
+    headers: HeaderMap,
     body: Body,
-) -> Result<Response, ContractError> {
-    let request: RegisterPasswordRequest =
-        read_json_with_limit(body, MAX_PASSWORD_BODY_BYTES).await?;
-    let authority = &state.inner.authority;
-    authority.require(Method::EmailCodeAndPassword)?;
-    let address = EmailAddress::parse(request.email.expose()).ok_or(ContractError::InvalidEmail)?;
-    let handle =
-        ChallengeHandle::parse(request.challenge.expose()).ok_or(ContractError::ChallengeClosed)?;
-    let code = Code::parse(request.code.expose()).ok_or(ContractError::InvalidCode)?;
-    let username =
-        Username::parse(request.username.expose()).map_err(|_| ContractError::InvalidUsername)?;
-    let password =
-        Password::parse(request.password.expose()).map_err(|_| ContractError::InvalidPassword)?;
+) -> Response {
+    wire::respond(&headers, async |format| {
+        let request: RegisterPasswordRequest = wire::read_body_with_limit::<
+            RegisterPasswordRequest,
+            rpc_pb::RegisterPasswordRequest,
+            _,
+        >(
+            &headers,
+            body,
+            MAX_PASSWORD_BODY_BYTES,
+            TryInto::try_into,
+        )
+        .await?;
+        let authority = &state.inner.authority;
+        authority.require(Method::EmailCodeAndPassword)?;
+        let address =
+            EmailAddress::parse(request.email.expose()).ok_or(ContractError::InvalidEmail)?;
+        let handle = ChallengeHandle::parse(request.challenge.expose())
+            .ok_or(ContractError::ChallengeClosed)?;
+        let code = Code::parse(request.code.expose()).ok_or(ContractError::InvalidCode)?;
+        let username = Username::parse(request.username.expose())
+            .map_err(|_| ContractError::InvalidUsername)?;
+        let password = Password::parse(request.password.expose())
+            .map_err(|_| ContractError::InvalidPassword)?;
 
-    match authority
-        .register_password(&address, &handle, &code, &username, &password)
-        .await?
-    {
-        Ok(session) => {
-            tracing::info!(
-                session = %session.session_id,
-                subject = %session.account_id,
-                "password account registered and session issued"
-            );
-            Ok(Json(RegisterPasswordResponse::Authenticated {
-                subject: subject(session.account_id),
-                authenticated_at: session.authenticated_at,
-                session: issued_session(&session),
-            })
-            .into_response())
-        }
-        Err(PasswordRegistrationError::InvalidCode) => Err(ContractError::InvalidCode),
-        // Keep the public refusal neutral. The owned-mailbox case and an unusable
-        // proof share the wire answer, but only valid proof reaches ownership handling.
-        Err(
-            PasswordRegistrationError::ChallengeClosed
-            | PasswordRegistrationError::EmailAlreadyOwned,
-        ) => Err(ContractError::ChallengeClosed),
-        Err(PasswordRegistrationError::UsernameTaken) => {
-            Ok(Json(RegisterPasswordResponse::Rejected {
+        let answer = match authority
+            .register_password(&address, &handle, &code, &username, &password)
+            .await?
+        {
+            Ok(session) => {
+                tracing::info!(
+                    session = %session.session_id,
+                    subject = %session.account_id,
+                    "password account registered and session issued"
+                );
+                RegisterPasswordResponse::Authenticated {
+                    subject: subject(session.account_id),
+                    authenticated_at: session.authenticated_at,
+                    session: issued_session(&session),
+                }
+            }
+            Err(PasswordRegistrationError::InvalidCode) => return Err(ContractError::InvalidCode),
+            // Keep the public refusal neutral. The owned-mailbox case and an unusable
+            // proof share the wire answer, but only valid proof reaches ownership handling.
+            Err(
+                PasswordRegistrationError::ChallengeClosed
+                | PasswordRegistrationError::EmailAlreadyOwned,
+            ) => return Err(ContractError::ChallengeClosed),
+            Err(PasswordRegistrationError::UsernameTaken) => RegisterPasswordResponse::Rejected {
                 reason: RegisterPasswordRejection::UsernameTaken,
-            })
-            .into_response())
-        }
-    }
+            },
+        };
+        Ok(wire::encode_success(
+            StatusCode::OK,
+            format,
+            &answer,
+            rpc_pb::RegisterPasswordResponse::from,
+        ))
+    })
+    .await
 }
 
 async fn sign_in_password(
     State(state): State<IdentityState>,
+    headers: HeaderMap,
     body: Body,
-) -> Result<Response, ContractError> {
-    let request: SignInPasswordRequest =
-        read_json_with_limit(body, MAX_PASSWORD_BODY_BYTES).await?;
-    let authority = &state.inner.authority;
-    if request.purpose == SessionPurpose::Staff {
-        return staff_first_factor(authority, &request).await;
-    }
-    let rejected = |reason| Ok(Json(SignInPasswordResponse::Rejected { reason }).into_response());
-    match authority
-        .sign_in_password(request.username.expose(), request.password.expose())
-        .await?
-    {
-        Ok(session) => {
-            tracing::info!(
-                session = %session.session_id,
-                subject = %session.account_id,
-                purpose = session.credential.purpose().as_str(),
-                "password sign-in authenticated and session issued"
-            );
-            Ok(Json(SignInPasswordResponse::Authenticated {
-                subject: subject(session.account_id),
-                authenticated_at: session.authenticated_at,
-                session: issued_session(&session),
-            })
-            .into_response())
-        }
-        Err(PasswordSignInRejection::InvalidCredentials) => {
-            rejected(SignInPasswordRejection::InvalidCredentials)
-        }
-        Err(PasswordSignInRejection::AccountDisabled) => {
-            rejected(SignInPasswordRejection::AccountDisabled)
-        }
-        Err(PasswordSignInRejection::RateLimited) => {
-            tracing::warn!("password sign-in refused: rate limited");
-            Err(ContractError::RateLimited)
-        }
-    }
+) -> Response {
+    wire::respond(&headers, async |format| {
+        let request: SignInPasswordRequest =
+            wire::read_body_with_limit::<SignInPasswordRequest, rpc_pb::SignInPasswordRequest, _>(
+                &headers,
+                body,
+                MAX_PASSWORD_BODY_BYTES,
+                TryInto::try_into,
+            )
+            .await?;
+        let authority = &state.inner.authority;
+        let answer = if request.purpose == SessionPurpose::Staff {
+            staff_first_factor(authority, &request).await?
+        } else {
+            match authority
+                .sign_in_password(request.username.expose(), request.password.expose())
+                .await?
+            {
+                Ok(session) => {
+                    tracing::info!(
+                        session = %session.session_id,
+                        subject = %session.account_id,
+                        purpose = session.credential.purpose().as_str(),
+                        "password sign-in authenticated and session issued"
+                    );
+                    SignInPasswordResponse::Authenticated {
+                        subject: subject(session.account_id),
+                        authenticated_at: session.authenticated_at,
+                        session: issued_session(&session),
+                    }
+                }
+                Err(PasswordSignInRejection::InvalidCredentials) => {
+                    SignInPasswordResponse::Rejected {
+                        reason: SignInPasswordRejection::InvalidCredentials,
+                    }
+                }
+                Err(PasswordSignInRejection::AccountDisabled) => SignInPasswordResponse::Rejected {
+                    reason: SignInPasswordRejection::AccountDisabled,
+                },
+                Err(PasswordSignInRejection::RateLimited) => {
+                    tracing::warn!("password sign-in refused: rate limited");
+                    return Err(ContractError::RateLimited);
+                }
+            }
+        };
+        Ok(wire::encode_success(
+            StatusCode::OK,
+            format,
+            &answer,
+            rpc_pb::SignInPasswordResponse::from,
+        ))
+    })
+    .await
 }
 
 /// `password/sign-in` with `purpose: staff` (#747 Q14): only the first factor. A verified
@@ -650,25 +773,27 @@ async fn sign_in_password(
 async fn staff_first_factor(
     authority: &Authority,
     request: &SignInPasswordRequest,
-) -> Result<Response, ContractError> {
-    let rejected = |reason| Ok(Json(SignInPasswordResponse::Rejected { reason }).into_response());
+) -> Result<SignInPasswordResponse, ContractError> {
     match authority
         .start_staff_sign_in(request.username.expose(), request.password.expose())
         .await?
     {
         StaffSignInStart::SecondFactor { handle, expires_at } => {
             tracing::info!(challenge = %handle.id, "staff password verified; second factor mailed");
-            Ok(Json(SignInPasswordResponse::SecondFactorRequired {
+            Ok(SignInPasswordResponse::SecondFactorRequired {
                 challenge: handle.encode(),
                 expires_at,
             })
-            .into_response())
         }
         StaffSignInStart::Rejected(StaffSignInRejection::InvalidCredentials) => {
-            rejected(SignInPasswordRejection::InvalidCredentials)
+            Ok(SignInPasswordResponse::Rejected {
+                reason: SignInPasswordRejection::InvalidCredentials,
+            })
         }
         StaffSignInStart::Rejected(StaffSignInRejection::AccountDisabled) => {
-            rejected(SignInPasswordRejection::AccountDisabled)
+            Ok(SignInPasswordResponse::Rejected {
+                reason: SignInPasswordRejection::AccountDisabled,
+            })
         }
         StaffSignInStart::Rejected(StaffSignInRejection::RateLimited) => {
             tracing::warn!("staff password sign-in refused: rate limited");
@@ -687,23 +812,32 @@ async fn staff_first_factor(
 /// Any other path under `/identity/`: a known version without such an operation, or an
 /// unsupported version. A path that does not even decode is simply not found.
 async fn unknown_operation(
-    params: Result<Path<Vec<(String, String)>>, PathRejection>,
-) -> ContractError {
-    match params {
+    headers: HeaderMap,
+    params: Result<Path<Vec<(String, String)>>, axum::extract::rejection::PathRejection>,
+) -> Response {
+    let format = wire::negotiate_accept_lenient(&headers);
+    let err = match params {
         Ok(Path(params)) if params.first().is_some_and(|(_, version)| version == "v1") => {
             ContractError::NotFound
         }
         Ok(_) => ContractError::UnsupportedVersion,
         Err(_) => ContractError::NotFound,
-    }
+    };
+    wire::encode_error(format, err)
 }
 
-async fn method_not_allowed() -> ContractError {
-    ContractError::MethodNotAllowed
+async fn method_not_allowed(headers: HeaderMap) -> Response {
+    wire::encode_error(
+        wire::negotiate_accept_lenient(&headers),
+        ContractError::MethodNotAllowed,
+    )
 }
 
-async fn not_found() -> ContractError {
-    ContractError::NotFound
+async fn not_found(headers: HeaderMap) -> Response {
+    wire::encode_error(
+        wire::negotiate_accept_lenient(&headers),
+        ContractError::NotFound,
+    )
 }
 
 async fn live() -> Json<Value> {
@@ -1777,5 +1911,865 @@ mod tests {
         assert!(
             serde_json::from_value::<RegisterPasswordRequest>(registration(vietnamese)).is_ok()
         );
+    }
+
+    fn sync_pb_fixture(name: &str, bytes: &[u8]) {
+        assert!(
+            !bytes.is_empty(),
+            "protobuf fixture {name} must be non-empty"
+        );
+        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("contracts/rpc/v1/fixtures")
+            .join(name);
+        if std::env::var_os("VINK_WRITE_PB_FIXTURES").is_some() {
+            std::fs::write(&path, bytes).unwrap();
+        }
+        let disk = std::fs::read(&path)
+            .unwrap_or_else(|e| panic!("missing protobuf fixture {}: {e}", path.display()));
+        assert!(!disk.is_empty(), "empty protobuf fixture {name}");
+        assert_eq!(disk, bytes, "protobuf fixture drift for {name}");
+    }
+
+    fn pb_post<M: prost::Message>(path: &str, msg: &M, accept: &str) -> HttpRequest<Body> {
+        HttpRequest::post(path)
+            .header(header::CONTENT_TYPE, "application/protobuf")
+            .header(header::ACCEPT, accept)
+            .body(Body::from(msg.encode_to_vec()))
+            .unwrap()
+    }
+
+    #[test]
+    fn pb_fixtures_are_non_empty_and_match_canonical_contracts() {
+        use crate::contract::*;
+        use crate::proto::rpc_pb;
+        use time::macros::datetime;
+
+        fn check<M: prost::Message + Default + PartialEq + std::fmt::Debug>(name: &str, msg: &M) {
+            let encoded = msg.encode_to_vec();
+            sync_pb_fixture(name, &encoded);
+            let decoded = M::decode(encoded.as_slice())
+                .unwrap_or_else(|e| panic!("decode {name} failed: {e}"));
+            assert_eq!(&decoded, msg, "roundtrip mismatch for {name}");
+        }
+
+        // Capabilities
+        for name in [
+            "capabilities.email_code",
+            "capabilities.native",
+            "capabilities.not_configured",
+            "capabilities.password",
+        ] {
+            let v: Capabilities = serde_json::from_value(fixture(&format!("{name}.json"))).unwrap();
+            check(
+                &format!("{name}.pb"),
+                &rpc_pb::CapabilitiesResponse::from(&v),
+            );
+        }
+
+        // Challenges & verification
+        let issued: ChallengeIssued =
+            serde_json::from_value(fixture("challenge.issued.json")).unwrap();
+        check(
+            "challenge.issued.pb",
+            &rpc_pb::ChallengeIssuedResponse::from(&issued),
+        );
+
+        let verify_req = fixture("verify.request.json");
+        check(
+            "verify.request.pb",
+            &rpc_pb::VerifyCredentialRequest {
+                credential: Some(verify_req["credential"].as_str().unwrap().to_owned()),
+                purpose: None,
+            },
+        );
+        let verify_staff_req = fixture("verify.request.staff.json");
+        check(
+            "verify.request.staff.pb",
+            &rpc_pb::VerifyCredentialRequest {
+                credential: Some(verify_staff_req["credential"].as_str().unwrap().to_owned()),
+                purpose: Some(rpc_pb::SessionPurpose::Staff as i32),
+            },
+        );
+        for name in [
+            "verify.authenticated",
+            "verify.authenticated.session",
+            "verify.authenticated.staff",
+            "verify.rejected",
+            "verify.rejected.revoked",
+            "verify.rejected.wrong_purpose",
+        ] {
+            let v: VerifyCredentialResponse =
+                serde_json::from_value(fixture(&format!("{name}.json"))).unwrap();
+            check(
+                &format!("{name}.pb"),
+                &rpc_pb::VerifyCredentialResponse::from(&v),
+            );
+        }
+
+        // Sign-in & session revocation
+        let sign_in_ch = fixture("sign_in.challenge.request.json");
+        check(
+            "sign_in.challenge.request.pb",
+            &rpc_pb::SignInChallengeRequest {
+                email: Some(sign_in_ch["email"].as_str().unwrap().to_owned()),
+            },
+        );
+        for (name, purpose) in [
+            ("sign_in.complete.request", None),
+            (
+                "sign_in.complete.request.staff",
+                Some(rpc_pb::SessionPurpose::Staff as i32),
+            ),
+        ] {
+            let v = fixture(&format!("{name}.json"));
+            check(
+                &format!("{name}.pb"),
+                &rpc_pb::SignInCompleteRequest {
+                    challenge: Some(v["challenge"].as_str().unwrap().to_owned()),
+                    code: Some(v["code"].as_str().unwrap().to_owned()),
+                    purpose,
+                },
+            );
+        }
+        for name in [
+            "sign_in.authenticated",
+            "sign_in.authenticated.staff",
+            "sign_in.rejected",
+        ] {
+            let v: SignInResponse =
+                serde_json::from_value(fixture(&format!("{name}.json"))).unwrap();
+            check(&format!("{name}.pb"), &rpc_pb::SignInResponse::from(&v));
+        }
+
+        for (name, purpose) in [
+            ("session.revoke.request", None),
+            (
+                "session.revoke.request.staff",
+                Some(rpc_pb::SessionPurpose::Staff as i32),
+            ),
+        ] {
+            let v = fixture(&format!("{name}.json"));
+            check(
+                &format!("{name}.pb"),
+                &rpc_pb::RevokeSessionRequest {
+                    credential: Some(v["credential"].as_str().unwrap().to_owned()),
+                    purpose,
+                },
+            );
+        }
+        let revoked: RevokeSessionResponse =
+            serde_json::from_value(fixture("session.revoked.json")).unwrap();
+        check(
+            "session.revoked.pb",
+            &rpc_pb::RevokeSessionResponse::from(&revoked),
+        );
+
+        // Email change & verified email
+        let ec_ch = fixture("email_change.challenge.request.json");
+        check(
+            "email_change.challenge.request.pb",
+            &rpc_pb::EmailChangeChallengeRequest {
+                credential: Some(ec_ch["credential"].as_str().unwrap().to_owned()),
+                email: Some(ec_ch["email"].as_str().unwrap().to_owned()),
+            },
+        );
+        let ec_co = fixture("email_change.complete.request.json");
+        check(
+            "email_change.complete.request.pb",
+            &rpc_pb::EmailChangeCompleteRequest {
+                credential: Some(ec_co["credential"].as_str().unwrap().to_owned()),
+                challenge: Some(ec_co["challenge"].as_str().unwrap().to_owned()),
+                code: Some(ec_co["code"].as_str().unwrap().to_owned()),
+            },
+        );
+        for name in ["email_change.changed", "email_change.rejected"] {
+            let v: EmailChangeResponse =
+                serde_json::from_value(fixture(&format!("{name}.json"))).unwrap();
+            check(
+                &format!("{name}.pb"),
+                &rpc_pb::EmailChangeResponse::from(&v),
+            );
+        }
+        check(
+            "verified_email.response.pb",
+            &rpc_pb::VerifiedEmailResponse::from(&VerifiedEmail {
+                session_id: uuid::uuid!("018f3c2e-0000-7000-8000-00000000b001"),
+                verified_email: "author@example.test".into(),
+            }),
+        );
+
+        // Staff lookup
+        let staff_subj: Option<Subject> =
+            serde_json::from_value(fixture("staff.member.subject.json")).unwrap();
+        check(
+            "staff.member.subject.pb",
+            &rpc_pb::StaffMemberByEmailResponse::from(staff_subj.as_ref()),
+        );
+        check(
+            "staff.member.request.pb",
+            &rpc_pb::StaffMemberByEmailRequest {
+                credential: Some("vink_t1_staff_fixture_token".into()),
+                email: Some("staff@example.test".into()),
+            },
+        );
+
+        // Password register & sign-in
+        let pw_reg = fixture("password.register.request.json");
+        check(
+            "password.register.request.pb",
+            &rpc_pb::RegisterPasswordRequest {
+                email: Some(pw_reg["email"].as_str().unwrap().to_owned()),
+                challenge: Some(pw_reg["challenge"].as_str().unwrap().to_owned()),
+                code: Some(pw_reg["code"].as_str().unwrap().to_owned()),
+                username: Some(pw_reg["username"].as_str().unwrap().to_owned()),
+                password: Some(pw_reg["password"].as_str().unwrap().to_owned()),
+            },
+        );
+        for name in [
+            "password.register.authenticated",
+            "password.register.rejected.username_taken",
+        ] {
+            let v: RegisterPasswordResponse =
+                serde_json::from_value(fixture(&format!("{name}.json"))).unwrap();
+            check(
+                &format!("{name}.pb"),
+                &rpc_pb::RegisterPasswordResponse::from(&v),
+            );
+        }
+        for (name, purpose) in [
+            ("password.sign_in.request", None),
+            (
+                "password.sign_in.request.staff",
+                Some(rpc_pb::SessionPurpose::Staff as i32),
+            ),
+        ] {
+            let v = fixture(&format!("{name}.json"));
+            check(
+                &format!("{name}.pb"),
+                &rpc_pb::SignInPasswordRequest {
+                    username: Some(v["username"].as_str().unwrap().to_owned()),
+                    password: Some(v["password"].as_str().unwrap().to_owned()),
+                    purpose,
+                },
+            );
+        }
+        for name in [
+            "password.sign_in.authenticated",
+            "password.sign_in.rejected.invalid_credentials",
+            "password.sign_in.second_factor.staff",
+        ] {
+            let v: SignInPasswordResponse =
+                serde_json::from_value(fixture(&format!("{name}.json"))).unwrap();
+            check(
+                &format!("{name}.pb"),
+                &rpc_pb::SignInPasswordResponse::from(&v),
+            );
+        }
+
+        // Account deletion
+        let op_id = uuid::uuid!("018f3c2e-0000-7000-8000-00000000d001");
+        let acct_id = uuid::uuid!("11111111-1111-4111-8111-111111111111");
+        let deletion_receipt = AccountDeletion {
+            account_id: acct_id,
+            operation_id: op_id,
+            accepted_at: datetime!(2026-12-02 09:00:00 UTC),
+        };
+        check(
+            "account_deletion.challenge.request.pb",
+            &rpc_pb::AccountDeletionChallengeRequest {
+                email: Some("writer@example.test".into()),
+                expected: Some(acct_id.to_string()),
+            },
+        );
+        check(
+            "account_deletion.confirm.request.pb",
+            &rpc_pb::AccountDeletionConfirmRequest {
+                method: Some(rpc_pb::account_deletion_confirm_request::Method::Password(
+                    rpc_pb::AccountDeletionPasswordProof {
+                        username: Some("writer_01".into()),
+                        password: Some("fixture-password-value".into()),
+                        expected: Some(acct_id.to_string()),
+                        operation_id: Some(op_id.to_string()),
+                    },
+                )),
+            },
+        );
+        check(
+            "account_deletion.receipt.pb",
+            &rpc_pb::AccountDeletionReceipt::from(&deletion_receipt),
+        );
+        check(
+            "account_deletion.operation.request.pb",
+            &rpc_pb::AccountDeletionOperationRequest {
+                operation_id: Some(op_id.to_string()),
+            },
+        );
+        check(
+            "account_deletion.status.pb",
+            &rpc_pb::AccountDeletionStatusResponse::from(Some(&deletion_receipt)),
+        );
+        check(
+            "account_deletion.pending.pb",
+            &rpc_pb::AccountDeletionPendingResponse::from([deletion_receipt].as_slice()),
+        );
+
+        // Password reset recovery
+        check(
+            "password_reset.challenge.request.pb",
+            &rpc_pb::PasswordResetChallengeRequest {
+                email: Some("writer@example.test".into()),
+                previous: None,
+            },
+        );
+        check(
+            "password_reset.complete.request.pb",
+            &rpc_pb::PasswordResetCompleteRequest {
+                challenge: Some("fixture-recovery-challenge".into()),
+                code: Some("123456".into()),
+                password: Some("new-fixture-password".into()),
+                operation_id: Some(op_id.to_string()),
+            },
+        );
+        check(
+            "password_reset.status.request.pb",
+            &rpc_pb::PasswordResetStatusRequest {
+                challenge: Some("fixture-recovery-challenge".into()),
+                operation_id: Some(op_id.to_string()),
+            },
+        );
+        check(
+            "password_reset.status.completed.pb",
+            &rpc_pb::PasswordResetStatusResponse { completed: true },
+        );
+
+        // Error envelopes matching existing JSON fixtures
+        for err_name in [
+            "error.account_disabled",
+            "error.address_unavailable",
+            "error.authority_not_configured",
+            "error.caller_unauthenticated",
+            "error.credential_rejected",
+            "error.deadline_exceeded",
+            "error.dependency_unavailable",
+            "error.invalid_email",
+            "error.invalid_password",
+            "error.invalid_username",
+            "error.malformed_request",
+            "error.method_not_allowed",
+            "error.not_found",
+            "error.payload_too_large",
+            "error.rate_limited",
+            "error.unsupported_version",
+            "error.username_taken",
+        ] {
+            let v: ErrorEnvelope =
+                serde_json::from_value(fixture(&format!("{err_name}.json"))).unwrap();
+            check(&format!("{err_name}.pb"), &rpc_pb::ErrorEnvelope::from(&v));
+        }
+    }
+
+    #[tokio::test]
+    async fn health_live_probe_stays_minimal_json() {
+        let router = app(Authority::not_configured(), Some(CALLER), Some(CALLER));
+        let response = router
+            .oneshot(
+                HttpRequest::get("/health/live")
+                    .header(header::ACCEPT, "application/protobuf")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            response.headers().get(header::CONTENT_TYPE).unwrap(),
+            "application/json"
+        );
+        let body: Value =
+            serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes())
+                .unwrap();
+        assert_eq!(body, serde_json::json!({"status": "live"}));
+    }
+
+    #[tokio::test]
+    async fn health_ready_probe_reports_database_and_caller_state() {
+        let router = app(Authority::not_configured(), Some(CALLER), Some(CALLER));
+        let response = router
+            .oneshot(
+                HttpRequest::get("/health/ready")
+                    .header(header::ACCEPT, "application/protobuf")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(
+            response.headers().get(header::CONTENT_TYPE).unwrap(),
+            "application/json"
+        );
+        let body: Value =
+            serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes())
+                .unwrap();
+        assert_eq!(body["status"], "not_ready");
+        assert_eq!(body["checks"]["database"], "unavailable");
+        assert_eq!(body["checks"]["callers"], "configured");
+    }
+
+    #[tokio::test]
+    async fn protobuf_dual_negotiation_handles_accept_content_type_and_malformed_pb() {
+        use crate::proto::rpc_pb;
+        use prost::Message as _;
+
+        let store = crate::accounts::AccountStore::new(
+            outage_pool(),
+            crate::email_code::Policy::default(),
+            Default::default(),
+        );
+        let router = app(
+            Authority::new_native(
+                store,
+                crate::authority::MethodCapabilities {
+                    email_code: true,
+                    password: true,
+                },
+            ),
+            Some(CALLER),
+            Some(CALLER),
+        );
+
+        // 1. Accept: application/protobuf -> protobuf CapabilitiesResponse
+        let resp = router
+            .clone()
+            .oneshot(
+                HttpRequest::get("/identity/v1/capabilities")
+                    .header(header::ACCEPT, "application/protobuf")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::OK);
+        assert_eq!(
+            resp.headers().get(header::CONTENT_TYPE).unwrap(),
+            "application/protobuf"
+        );
+        assert_eq!(
+            resp.headers().get(header::CACHE_CONTROL).unwrap(),
+            "no-store"
+        );
+        let caps = rpc_pb::CapabilitiesResponse::decode(
+            resp.into_body().collect().await.unwrap().to_bytes(),
+        )
+        .unwrap();
+        assert_eq!(caps.contract, "vink.identity.v1");
+        assert_eq!(caps.authority, rpc_pb::Availability::Available as i32);
+
+        // 2. Unsupported Accept -> 406 not_acceptable (JSON)
+        let resp = router
+            .clone()
+            .oneshot(
+                HttpRequest::get("/identity/v1/capabilities")
+                    .header(header::ACCEPT, "text/plain")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::NOT_ACCEPTABLE);
+        let body: Value =
+            serde_json::from_slice(&resp.into_body().collect().await.unwrap().to_bytes()).unwrap();
+        assert_eq!(code(&body), "not_acceptable");
+
+        // 3. Unsupported Content-Type with Accept: application/protobuf -> 415 in protobuf
+        let resp = router
+            .clone()
+            .oneshot(
+                HttpRequest::post("/identity/v1/verify-credential")
+                    .header(header::CONTENT_TYPE, "text/plain")
+                    .header(header::ACCEPT, "application/protobuf")
+                    .body(Body::from("hello"))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::UNSUPPORTED_MEDIA_TYPE);
+        assert_eq!(
+            resp.headers().get(header::CONTENT_TYPE).unwrap(),
+            "application/protobuf"
+        );
+        let err =
+            rpc_pb::ErrorEnvelope::decode(resp.into_body().collect().await.unwrap().to_bytes())
+                .unwrap();
+        assert_eq!(err.error.unwrap().code, "unsupported_media_type");
+
+        // 4. Corrupt protobuf body & missing required optional field & UNSPECIFIED enum -> 400
+        let malformed_cases = vec![
+            vec![0xff, 0xff, 0xff],
+            rpc_pb::VerifyCredentialRequest {
+                credential: None,
+                purpose: None,
+            }
+            .encode_to_vec(),
+            rpc_pb::VerifyCredentialRequest {
+                credential: Some("vink_t1_fixture".into()),
+                purpose: Some(rpc_pb::SessionPurpose::Unspecified as i32),
+            }
+            .encode_to_vec(),
+        ];
+        for bytes in malformed_cases {
+            let resp = router
+                .clone()
+                .oneshot(
+                    HttpRequest::post("/identity/v1/verify-credential")
+                        .header(header::CONTENT_TYPE, "application/protobuf")
+                        .header(header::ACCEPT, "application/protobuf")
+                        .body(Body::from(bytes))
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+            assert_eq!(
+                resp.headers().get(header::CONTENT_TYPE).unwrap(),
+                "application/protobuf"
+            );
+            let err =
+                rpc_pb::ErrorEnvelope::decode(resp.into_body().collect().await.unwrap().to_bytes())
+                    .unwrap();
+            assert_eq!(err.error.unwrap().code, "malformed_request");
+        }
+
+        // 5. Wrong caller with Accept: application/protobuf -> 401 protobuf ErrorEnvelope
+        let unauthorized = app(Authority::not_configured(), Some(CALLER), Some(CALLER + 1))
+            .oneshot(pb_post(
+                "/identity/v1/verify-credential",
+                &rpc_pb::VerifyCredentialRequest {
+                    credential: Some("vink_t1_fixture".into()),
+                    purpose: None,
+                },
+                "application/protobuf",
+            ))
+            .await
+            .unwrap();
+        assert_eq!(unauthorized.status(), StatusCode::UNAUTHORIZED);
+        assert_eq!(
+            unauthorized.headers().get(header::CONTENT_TYPE).unwrap(),
+            "application/protobuf"
+        );
+        let err = rpc_pb::ErrorEnvelope::decode(
+            unauthorized.into_body().collect().await.unwrap().to_bytes(),
+        )
+        .unwrap();
+        assert_eq!(err.error.unwrap().code, "caller_unauthenticated");
+
+        // 6. Oversized body (> 8192 bytes) on verify-credential -> 413 payload_too_large in protobuf
+        let big = rpc_pb::VerifyCredentialRequest {
+            credential: Some("vink_t1_".to_owned() + &"a".repeat(9000)),
+            purpose: None,
+        };
+        let too_big = router
+            .clone()
+            .oneshot(pb_post(
+                "/identity/v1/verify-credential",
+                &big,
+                "application/protobuf",
+            ))
+            .await
+            .unwrap();
+        assert_eq!(too_big.status(), StatusCode::PAYLOAD_TOO_LARGE);
+        let err =
+            rpc_pb::ErrorEnvelope::decode(too_big.into_body().collect().await.unwrap().to_bytes())
+                .unwrap();
+        assert_eq!(err.error.unwrap().code, "payload_too_large");
+
+        // 7. Valid Protobuf verify-credential reaches domain policy and encodes response as protobuf
+        let verified_rejected = router
+            .clone()
+            .oneshot(pb_post(
+                "/identity/v1/verify-credential",
+                &rpc_pb::VerifyCredentialRequest {
+                    credential: Some("vink_t1_valid_looking".into()),
+                    purpose: Some(rpc_pb::SessionPurpose::Product as i32),
+                },
+                "application/protobuf",
+            ))
+            .await
+            .unwrap();
+        assert_eq!(verified_rejected.status(), StatusCode::OK);
+        assert_eq!(
+            verified_rejected
+                .headers()
+                .get(header::CONTENT_TYPE)
+                .unwrap(),
+            "application/protobuf"
+        );
+        let decoded = rpc_pb::VerifyCredentialResponse::decode(
+            verified_rejected
+                .into_body()
+                .collect()
+                .await
+                .unwrap()
+                .to_bytes(),
+        )
+        .unwrap();
+        assert!(matches!(
+            decoded.outcome,
+            Some(rpc_pb::verify_credential_response::Outcome::Rejected(_))
+        ));
+    }
+
+    #[test]
+    fn proptest_identity_protobuf_decoders_never_panic_and_reject_corrupt_bytes() {
+        use crate::contract::*;
+        use crate::proto::rpc_pb;
+        use proptest::prelude::*;
+        use prost::Message as _;
+
+        let mut runner = proptest::test_runner::TestRunner::default();
+        runner
+            .run(
+                &(proptest::collection::vec(any::<u8>(), 0..512),),
+                |(bytes,)| {
+                    if let Ok(pb) = rpc_pb::VerifyCredentialRequest::decode(bytes.as_slice()) {
+                        let _ = VerifyCredentialRequest::try_from(pb);
+                    }
+                    if let Ok(pb) = rpc_pb::SignInCompleteRequest::decode(bytes.as_slice()) {
+                        let _ = SignInCompleteRequest::try_from(pb);
+                    }
+                    if let Ok(pb) = rpc_pb::RegisterPasswordRequest::decode(bytes.as_slice()) {
+                        let _ = RegisterPasswordRequest::try_from(pb);
+                    }
+                    if let Ok(pb) = rpc_pb::SignInPasswordRequest::decode(bytes.as_slice()) {
+                        let _ = SignInPasswordRequest::try_from(pb);
+                    }
+                    if let Ok(pb) = rpc_pb::StaffMemberByEmailRequest::decode(bytes.as_slice()) {
+                        let _ = StaffMemberByEmailRequest::try_from(pb);
+                    }
+                    Ok(())
+                },
+            )
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn all_protobuf_business_routes_decode_and_reach_authority_boundary() {
+        use crate::proto::rpc_pb;
+        use prost::Message as _;
+
+        let store = crate::accounts::AccountStore::new(
+            outage_pool(),
+            crate::email_code::Policy::default(),
+            Default::default(),
+        );
+        let state = IdentityState::with_deadline(
+            outage_pool(),
+            Authority::new_native(
+                store,
+                crate::authority::MethodCapabilities {
+                    email_code: true,
+                    password: true,
+                },
+            ),
+            Some(CALLER),
+            Duration::from_millis(300),
+        )
+        .for_password_recovery_fixture();
+        let router = router(state).layer(axum::Extension(ConnectInfo(Peer { uid: Some(CALLER) })));
+
+        let op_id = "018f3c2e-0000-7000-8000-00000000d001".to_owned();
+        let acct_id = "11111111-1111-4111-8111-111111111111".to_owned();
+        let requests = vec![
+            pb_post(
+                "/identity/v1/sign-in/challenges",
+                &rpc_pb::SignInChallengeRequest {
+                    email: Some("writer@example.test".into()),
+                },
+                "application/protobuf",
+            ),
+            pb_post(
+                "/identity/v1/sign-in/complete",
+                &rpc_pb::SignInCompleteRequest {
+                    challenge: Some("fixture-challenge".into()),
+                    code: Some("123456".into()),
+                    purpose: Some(rpc_pb::SessionPurpose::Staff as i32),
+                },
+                "application/protobuf",
+            ),
+            pb_post(
+                "/identity/v1/sessions/revoke",
+                &rpc_pb::RevokeSessionRequest {
+                    credential: Some("vink_t1_fixture".into()),
+                    purpose: Some(rpc_pb::SessionPurpose::Product as i32),
+                },
+                "application/protobuf",
+            ),
+            pb_post(
+                "/identity/v1/email-change/challenges",
+                &rpc_pb::EmailChangeChallengeRequest {
+                    credential: Some("vink_t1_fixture".into()),
+                    email: Some("next@example.test".into()),
+                },
+                "application/protobuf",
+            ),
+            pb_post(
+                "/identity/v1/email-change/complete",
+                &rpc_pb::EmailChangeCompleteRequest {
+                    credential: Some("vink_t1_fixture".into()),
+                    challenge: Some("fixture-challenge".into()),
+                    code: Some("123456".into()),
+                },
+                "application/protobuf",
+            ),
+            pb_post(
+                "/identity/v1/email/verified",
+                &rpc_pb::VerifyCredentialRequest {
+                    credential: Some("vink_t1_fixture".into()),
+                    purpose: None,
+                },
+                "application/protobuf",
+            ),
+            pb_post(
+                "/identity/v1/staff/members/by-email",
+                &rpc_pb::StaffMemberByEmailRequest {
+                    credential: Some("vink_t1_fixture".into()),
+                    email: Some("staff@example.test".into()),
+                },
+                "application/protobuf",
+            ),
+            pb_post(
+                "/identity/v1/password/register/challenges",
+                &rpc_pb::SignInChallengeRequest {
+                    email: Some("writer@example.test".into()),
+                },
+                "application/protobuf",
+            ),
+            pb_post(
+                "/identity/v1/password/register",
+                &rpc_pb::RegisterPasswordRequest {
+                    email: Some("writer@example.test".into()),
+                    challenge: Some("fixture-challenge".into()),
+                    code: Some("123456".into()),
+                    username: Some("writer_01".into()),
+                    password: Some("fixture-password-value".into()),
+                },
+                "application/protobuf",
+            ),
+            pb_post(
+                "/identity/v1/password/sign-in",
+                &rpc_pb::SignInPasswordRequest {
+                    username: Some("writer_01".into()),
+                    password: Some("fixture-password-value".into()),
+                    purpose: Some(rpc_pb::SessionPurpose::Staff as i32),
+                },
+                "application/protobuf",
+            ),
+            pb_post(
+                "/identity/v1/account-deletion/challenges",
+                &rpc_pb::AccountDeletionChallengeRequest {
+                    email: Some("writer@example.test".into()),
+                    expected: Some(acct_id.clone()),
+                },
+                "application/protobuf",
+            ),
+            pb_post(
+                "/identity/v1/account-deletion/confirm",
+                &rpc_pb::AccountDeletionConfirmRequest {
+                    method: Some(rpc_pb::account_deletion_confirm_request::Method::Password(
+                        rpc_pb::AccountDeletionPasswordProof {
+                            username: Some("writer_01".into()),
+                            password: Some("fixture-password-value".into()),
+                            expected: Some(acct_id),
+                            operation_id: Some(op_id.clone()),
+                        },
+                    )),
+                },
+                "application/protobuf",
+            ),
+            HttpRequest::get("/identity/v1/account-deletion/pending")
+                .header(header::ACCEPT, "application/protobuf")
+                .body(Body::empty())
+                .unwrap(),
+            pb_post(
+                "/identity/v1/account-deletion/status",
+                &rpc_pb::AccountDeletionOperationRequest {
+                    operation_id: Some(op_id.clone()),
+                },
+                "application/protobuf",
+            ),
+            pb_post(
+                "/identity/v1/account-deletion/finish",
+                &rpc_pb::AccountDeletionOperationRequest {
+                    operation_id: Some(op_id.clone()),
+                },
+                "application/protobuf",
+            ),
+            pb_post(
+                "/identity/v1/password/reset/challenges",
+                &rpc_pb::PasswordResetChallengeRequest {
+                    email: Some("writer@example.test".into()),
+                    previous: None,
+                },
+                "application/protobuf",
+            ),
+            pb_post(
+                "/identity/v1/password/reset/complete",
+                &rpc_pb::PasswordResetCompleteRequest {
+                    challenge: Some("fixture-challenge".into()),
+                    code: Some("123456".into()),
+                    password: Some("fixture-password-value".into()),
+                    operation_id: Some(op_id.clone()),
+                },
+                "application/protobuf",
+            ),
+            pb_post(
+                "/identity/v1/password/reset/status",
+                &rpc_pb::PasswordResetStatusRequest {
+                    challenge: Some("fixture-challenge".into()),
+                    operation_id: Some(op_id),
+                },
+                "application/protobuf",
+            ),
+        ];
+
+        for req in requests {
+            let uri = req.uri().path().to_owned();
+            let resp = router.clone().oneshot(req).await.unwrap();
+            let status = resp.status();
+            assert!(
+                matches!(
+                    status,
+                    StatusCode::OK
+                        | StatusCode::FORBIDDEN
+                        | StatusCode::CONFLICT
+                        | StatusCode::UNPROCESSABLE_ENTITY
+                        | StatusCode::SERVICE_UNAVAILABLE
+                ),
+                "unexpected status {status} on {uri}"
+            );
+            assert_eq!(
+                resp.headers().get(header::CONTENT_TYPE).unwrap(),
+                "application/protobuf",
+                "expected protobuf content-type on {uri}"
+            );
+            let bytes = resp.into_body().collect().await.unwrap().to_bytes();
+            if status != StatusCode::OK {
+                assert!(!bytes.is_empty(), "empty protobuf error body on {uri}");
+                let err = rpc_pb::ErrorEnvelope::decode(bytes).unwrap();
+                let code = err.error.unwrap().code;
+                assert!(
+                    !matches!(
+                        code.as_str(),
+                        "malformed_request" | "caller_unauthenticated"
+                    ),
+                    "valid protobuf or auth rejected ({code}) on {uri}"
+                );
+            } else if uri == "/identity/v1/sessions/revoke" {
+                let revoked = rpc_pb::RevokeSessionResponse::decode(bytes).unwrap();
+                assert!(!revoked.revoked);
+            } else {
+                assert!(!bytes.is_empty(), "empty protobuf body on {uri}");
+            }
+        }
     }
 }

@@ -1443,6 +1443,7 @@ async fn serve(config: Config, api_only: bool) -> Result<(), Failure> {
     }
     let probe = config.identity.as_ref().map(|identity| {
         identity::IdentityClient::new(identity.socket.clone(), identity.server_uid)
+            .with_codec(identity.codec)
     });
     // #348: the Gateway's inbox socket. Unset leaves inbox routes at `503 dependency_unavailable`.
     let inbox =

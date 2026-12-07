@@ -136,14 +136,14 @@ struct Run<'a> {
     serve_api: bool,
 }
 
-/// Minimal HTTP/1.1 over the Unix socket: status code and body.
-pub fn request(
+/// Minimal HTTP/1.1 over the Unix socket: status code, raw response head, and raw body bytes.
+pub fn request_bytes(
     socket: &Path,
     method: &str,
     path: &str,
     headers: &[(&str, &str)],
     body: &[u8],
-) -> Result<(u16, String), String> {
+) -> Result<(u16, String, Vec<u8>), String> {
     let mut stream =
         UnixStream::connect(socket).map_err(|e| format!("connect {}: {e}", socket.display()))?;
     stream
@@ -161,7 +161,32 @@ pub fn request(
         .write_all(head.as_bytes())
         .and_then(|()| stream.write_all(body))
         .map_err(|e| format!("write: {e}"))?;
-    read_response(&mut stream)
+    let mut raw = Vec::new();
+    stream
+        .read_to_end(&mut raw)
+        .map_err(|e| format!("read: {e}"))?;
+    let split = raw
+        .windows(4)
+        .position(|w| w == b"\r\n\r\n")
+        .ok_or_else(|| format!("not an HTTP response: {:?}", String::from_utf8_lossy(&raw)))?;
+    let head = String::from_utf8_lossy(&raw[..split]).into_owned();
+    let status = head
+        .get(9..12)
+        .and_then(|code| code.parse().ok())
+        .ok_or_else(|| format!("not an HTTP response head: {head:?}"))?;
+    Ok((status, head, raw[split + 4..].to_vec()))
+}
+
+/// Minimal HTTP/1.1 over the Unix socket: status code and body.
+pub fn request(
+    socket: &Path,
+    method: &str,
+    path: &str,
+    headers: &[(&str, &str)],
+    body: &[u8],
+) -> Result<(u16, String), String> {
+    let (status, _, bytes) = request_bytes(socket, method, path, headers, body)?;
+    Ok((status, String::from_utf8_lossy(&bytes).into_owned()))
 }
 
 fn read_response(stream: &mut UnixStream) -> Result<(u16, String), String> {
@@ -669,7 +694,101 @@ impl Run<'_> {
         if started.elapsed() > Duration::from_secs(4) {
             return Err(format!("deadline answered after {:?}", started.elapsed()));
         }
-        println!("==> identity contract over the socket: 200/501/400/413/404/503 as specified");
+
+        // Protobuf dual-codec checks over the real Unix socket (#887).
+        let (status, head, caps_pb) = request_bytes(
+            s,
+            "GET",
+            "/identity/v1/capabilities",
+            &[("Accept", "application/protobuf")],
+            b"",
+        )?;
+        let expected_caps = include_bytes!(
+            "../../services/vink-identity/contracts/rpc/v1/fixtures/capabilities.not_configured.pb"
+        );
+        if status != 200
+            || !head
+                .to_ascii_lowercase()
+                .contains("content-type: application/protobuf")
+            || caps_pb.as_slice() != expected_caps
+        {
+            return Err(format!(
+                "protobuf capabilities mismatch: status={status} head={head:?}"
+            ));
+        }
+
+        let verify_pb_req = include_bytes!(
+            "../../services/vink-identity/contracts/rpc/v1/fixtures/verify.request.pb"
+        );
+        let expected_err_pb = include_bytes!(
+            "../../services/vink-identity/contracts/rpc/v1/fixtures/error.authority_not_configured.pb"
+        );
+        let (status, head, verify_pb_err) = request_bytes(
+            s,
+            "POST",
+            "/identity/v1/verify-credential",
+            &[
+                ("Content-Type", "application/protobuf"),
+                ("Accept", "application/protobuf"),
+            ],
+            verify_pb_req,
+        )?;
+        if status != 501
+            || !head
+                .to_ascii_lowercase()
+                .contains("content-type: application/protobuf")
+            || verify_pb_err.as_slice() != expected_err_pb
+        {
+            return Err(format!(
+                "protobuf verify 501 mismatch: status={status} head={head:?}"
+            ));
+        }
+
+        expect(
+            "unsupported accept -> 406",
+            request(
+                s,
+                "GET",
+                "/identity/v1/capabilities",
+                &[("Accept", "text/plain")],
+                b"",
+            ),
+            406,
+            "not_acceptable",
+        )?;
+        expect(
+            "unsupported content-type -> 415",
+            request(
+                s,
+                "POST",
+                "/identity/v1/verify-credential",
+                &[
+                    ("Content-Type", "text/plain"),
+                    ("Accept", "application/protobuf"),
+                ],
+                b"plain",
+            ),
+            415,
+            "unsupported_media_type",
+        )?;
+        expect(
+            "corrupt protobuf -> 400",
+            request(
+                s,
+                "POST",
+                "/identity/v1/verify-credential",
+                &[
+                    ("Content-Type", "application/protobuf"),
+                    ("Accept", "application/protobuf"),
+                ],
+                b"\xff\xff\xff",
+            ),
+            400,
+            "malformed_request",
+        )?;
+        println!(
+            "==> identity contract over the socket (JSON & Protobuf): 200/501/400/406/415/413/404/503 as specified"
+        );
         Ok(())
     }
 
