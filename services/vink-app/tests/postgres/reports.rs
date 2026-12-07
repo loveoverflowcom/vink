@@ -736,7 +736,10 @@ async fn reports_staff_seat_and_submitter_standing_are_fenced(pool: PgPool) {
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
 async fn protobuf_product_reports_submit_queue_resolve_recusal_and_conflict(pool: PgPool) {
     use prost::Message;
-    use vink_app::http::proto::{common_pb, reports_pb};
+    use vink_app::http::proto::{
+        common_pb, reports_pb,
+        vink::staff::{common::v1 as staff_common, reports::v1 as staff_reports},
+    };
 
     let app = app(&pool).await;
     let moderator = member(&pool).await;
@@ -952,16 +955,101 @@ async fn protobuf_product_reports_submit_queue_resolve_recusal_and_conflict(pool
     assert_eq!(resolved.status, "dismissed");
     assert_eq!(resolved.version, 2);
 
-    // 6. Staff report queue remains JSON even when Accept: application/protobuf is sent.
-    let (s_staff, h_staff, _) = send_raw_request(
+    // Staff uses a separate binary detail projection, with JSON compatibility for old Admin.
+    let feedback_id = report(&app, REPORTER, feedback("staff-feedback-key", "privacy")).await;
+    let staff_headers = [("accept", "application/protobuf")];
+    let (status, headers, bytes) = send_raw_request(
         &app,
         "GET",
-        ESCALATED,
+        FEEDBACK,
         Some(admin),
-        &[("accept", "application/protobuf")],
+        &staff_headers,
         Vec::new(),
     )
     .await;
-    assert_eq!(s_staff, StatusCode::OK);
-    assert_eq!(h_staff[header::CONTENT_TYPE], "application/json");
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(headers[header::CONTENT_TYPE], "application/protobuf");
+    assert_eq!(headers[header::CACHE_CONTROL], "no-store");
+    assert_eq!(headers[header::VARY], "Accept");
+    let queue = staff_reports::ReportQueue::decode(bytes.as_slice()).unwrap();
+    assert_eq!(queue.items[0].report_id, feedback_id.to_string());
+
+    let detail_url = format!("{FEEDBACK}/{feedback_id}");
+    let (status, _, bytes) = send_raw_request(
+        &app,
+        "GET",
+        &detail_url,
+        Some(admin),
+        &staff_headers,
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let detail = staff_reports::ReportDetail::decode(bytes.as_slice()).unwrap();
+    assert_eq!(detail.report.unwrap().report_id, feedback_id.to_string());
+    let data = detail.staff.unwrap();
+    assert_eq!(data.reporter_id, REPORTER.to_string());
+    assert_eq!(data.details.as_deref(), Some(SECRET));
+    let (status, json) = report_call(&app, "GET", &detail_url, admin, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(json["staff"]["details"], SECRET);
+
+    // Ignore the successful reply and reconcile from the stored report and its history.
+    let resolution_url = format!("{detail_url}/resolve");
+    let write_headers = [
+        ("origin", STAFF_ORIGIN),
+        ("content-type", "application/protobuf"),
+        ("accept", "application/protobuf"),
+    ];
+    let command = staff_reports::ResolveReportRequest {
+        expected_version: Some(1),
+        disposition: staff_reports::ReportDisposition::Dismissed as i32,
+        reason: Some("Phản hồi đã được xử lý".into()),
+        related_decision_version: None,
+    }
+    .encode_to_vec();
+    let (status, _, bytes) = send_raw_request(
+        &app,
+        "POST",
+        &resolution_url,
+        Some(admin),
+        &write_headers,
+        command.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let committed = staff_reports::ReportResolution::decode(bytes.as_slice()).unwrap();
+    assert_eq!(
+        (committed.report_id, committed.version),
+        (feedback_id.to_string(), 2)
+    );
+    let (status, body) = report_call(&app, "GET", &detail_url, admin, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["status"], "dismissed");
+    assert_eq!(body["version"], 2);
+    assert_eq!(body["staff"]["history"].as_array().unwrap().len(), 1);
+
+    let (status, headers, bytes) = send_raw_request(
+        &app,
+        "POST",
+        &resolution_url,
+        Some(admin),
+        &write_headers,
+        command,
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(headers[header::CACHE_CONTROL], "no-store");
+    let error = staff_common::ErrorEnvelope::decode(bytes.as_slice())
+        .unwrap()
+        .error
+        .unwrap();
+    assert_eq!(error.code, "report_version_stale");
+    let events: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM user_report_events WHERE report_id=$1")
+            .bind(feedback_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(events, 1);
 }
