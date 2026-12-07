@@ -312,6 +312,189 @@ pub fn encode_error(format: WireFormat, error: ApiError, vary_accept: bool) -> R
     response
 }
 
+// ---------------------------------------------------------------------------------------------
+// Negotiated routers (Epic #884 PR 03).
+//
+// A router whose operations are `protobuf_dual` adds [`negotiate`] as a route layer. The layer
+// settles the response representation from `Accept` once, before any extractor or handler runs,
+// and scopes it to that request's future. [`Wired`] answers, [`ApiError`] envelopes and
+// [`conditional::respond_wired`](super::conditional::respond_wired) read the scoped format, so a
+// handler keeps its status codes, cookies and authority order and only changes how the body is
+// encoded. Outside a negotiated router the format is always JSON.
+
+tokio::task_local! {
+    static NEGOTIATED: WireFormat;
+}
+
+/// The response representation negotiated for the current request (`Json` outside [`negotiate`]).
+pub fn negotiated() -> WireFormat {
+    NEGOTIATED
+        .try_with(|format| *format)
+        .unwrap_or(WireFormat::Json)
+}
+
+/// Whether the current request runs inside a negotiated router.
+pub fn negotiating() -> bool {
+    NEGOTIATED.try_with(|_| ()).is_ok()
+}
+
+/// Route layer of a negotiated router: `406` for an unacceptable `Accept`, then `Vary: Accept` on
+/// every answer of the route, including refusals of its extractors.
+pub async fn negotiate(request: axum::extract::Request, next: axum::middleware::Next) -> Response {
+    let format = match negotiate_accept(request.headers(), WireFormat::Json) {
+        Ok(format) => format,
+        Err(err) => return encode_error(WireFormat::Json, err, true),
+    };
+    let mut response = NEGOTIATED.scope(format, next.run(request)).await;
+    let headers = response.headers_mut();
+    let varies = headers.get_all(header::VARY).iter().any(|value| {
+        value.to_str().is_ok_and(|v| {
+            v.split(',')
+                .any(|t| t.trim().eq_ignore_ascii_case("accept"))
+        })
+    });
+    if !varies {
+        headers.append(header::VARY, HeaderValue::from_static("Accept"));
+    }
+    response
+}
+
+/// Provider-owned mapping from an HTTP contract value to its Protobuf message.
+pub trait ToProto {
+    type Proto: Message;
+    fn to_proto(&self) -> Self::Proto;
+}
+
+/// Provider-owned, fail-closed mapping from a decoded Protobuf request to the handler's input.
+/// A missing required field or an `UNSPECIFIED` discriminator is `422 validation_failed`.
+pub trait FromProto: Sized {
+    type Proto: Message + Default;
+    fn from_proto(proto: Self::Proto) -> Result<Self, ApiError>;
+}
+
+/// A success body in the negotiated representation.
+pub struct Wired<T>(pub T);
+
+impl<T: Serialize + ToProto> IntoResponse for Wired<T> {
+    fn into_response(self) -> Response {
+        match negotiated() {
+            WireFormat::Json => axum::Json(self.0).into_response(),
+            WireFormat::Protobuf => (
+                [(
+                    header::CONTENT_TYPE,
+                    HeaderValue::from_static(MEDIA_TYPE_PROTOBUF),
+                )],
+                self.0.to_proto().encode_to_vec(),
+            )
+                .into_response(),
+        }
+    }
+}
+
+fn is_protobuf_request(headers: &HeaderMap) -> bool {
+    headers.get_all(header::CONTENT_TYPE).iter().any(|value| {
+        value.to_str().is_ok_and(|raw| {
+            raw.split(';')
+                .next()
+                .is_some_and(|essence| essence.trim().eq_ignore_ascii_case(MEDIA_TYPE_PROTOBUF))
+        })
+    })
+}
+
+/// Decodes a Protobuf request body already bounded by the route's body limit.
+pub fn decode_proto<T: FromProto>(bytes: &[u8]) -> Result<T, ApiError> {
+    let proto = T::Proto::decode(bytes).map_err(|_| ApiError::Validation {
+        field: "body",
+        message: "invalid protobuf body".into(),
+    })?;
+    T::from_proto(proto)
+}
+
+/// Refusal of [`WireBody`]: the legacy JSON extractor's own rejection, or a Protobuf refusal.
+#[derive(Debug)]
+pub enum WireBodyRejection {
+    Json(axum::extract::rejection::JsonRejection),
+    Api(ApiError),
+}
+
+impl WireBodyRejection {
+    /// The route's historical JSON mapping (`422 validation_failed`, field `body`).
+    pub fn into_api(self) -> ApiError {
+        match self {
+            Self::Json(rejection) => ApiError::Validation {
+                field: "body",
+                message: rejection.body_text(),
+            },
+            Self::Api(error) => error,
+        }
+    }
+}
+
+impl IntoResponse for WireBodyRejection {
+    fn into_response(self) -> Response {
+        match self {
+            Self::Json(rejection) => rejection.into_response(),
+            Self::Api(error) => error.into_response(),
+        }
+    }
+}
+
+/// The request body of a negotiated command. `Content-Type: application/protobuf` (exactly one
+/// header, no parameters) decodes the Protobuf message; any other request keeps the route's
+/// legacy JSON extractor, so existing JSON callers see the same refusals as before.
+pub struct WireBody<T>(pub T);
+
+impl<S, T> axum::extract::FromRequest<S> for WireBody<T>
+where
+    S: Send + Sync,
+    T: DeserializeOwned + FromProto,
+{
+    type Rejection = WireBodyRejection;
+
+    async fn from_request(
+        request: axum::extract::Request,
+        state: &S,
+    ) -> Result<Self, Self::Rejection> {
+        if !is_protobuf_request(request.headers()) {
+            return axum::Json::<T>::from_request(request, state)
+                .await
+                .map(|axum::Json(value)| Self(value))
+                .map_err(WireBodyRejection::Json);
+        }
+        parse_content_type(request.headers()).map_err(WireBodyRejection::Api)?;
+        let bytes = axum::body::Bytes::from_request(request, state)
+            .await
+            .map_err(|rejection| {
+                WireBodyRejection::Api(match rejection {
+                    BytesRejection::FailedToBufferBody(_) => ApiError::PayloadTooLarge,
+                    _ => ApiError::Validation {
+                        field: "body",
+                        message: "invalid request body".into(),
+                    },
+                })
+            })?;
+        decode_proto::<T>(&bytes)
+            .map(Self)
+            .map_err(WireBodyRejection::Api)
+    }
+}
+
+/// Required presence of a Protobuf request field.
+pub fn required<T>(value: Option<T>, field: &'static str) -> Result<T, ApiError> {
+    value.ok_or_else(|| ApiError::Validation {
+        field,
+        message: format!("missing {field}"),
+    })
+}
+
+/// A required UUID string field of a Protobuf request.
+pub fn required_uuid(value: Option<String>, field: &'static str) -> Result<uuid::Uuid, ApiError> {
+    uuid::Uuid::parse_str(&required(value, field)?).map_err(|_| ApiError::Validation {
+        field,
+        message: format!("invalid {field} UUID"),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -643,6 +643,13 @@ impl ApiError {
 
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
+        // Inside a negotiated router the envelope follows the representation the caller chose;
+        // `406` always answers in JSON so the refusal stays readable.
+        if super::wire::negotiated() == super::wire::WireFormat::Protobuf
+            && self.status() != axum::http::StatusCode::NOT_ACCEPTABLE
+        {
+            return super::wire::encode_error(super::wire::WireFormat::Protobuf, self, false);
+        }
         let mut response = (self.status(), Json(self.envelope())).into_response();
         if let Self::RateLimited {
             retry_after_seconds: Some(seconds),

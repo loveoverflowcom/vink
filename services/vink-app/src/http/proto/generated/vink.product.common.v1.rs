@@ -74,3 +74,72 @@ pub struct ErrorEnvelope {
     #[prost(message, optional, tag = "1")]
     pub error: ::core::option::Option<ErrorBody>,
 }
+/// Empty success body (`204 No Content`) of a negotiated operation.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct Empty {}
+/// Active public tag of a published work: form first, then themes.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct PublicTag {
+    #[prost(string, tag = "1")]
+    pub tag_id: ::prost::alloc::string::String,
+    #[prost(string, tag = "2")]
+    pub facet: ::prost::alloc::string::String,
+    #[prost(string, tag = "3")]
+    pub label: ::prost::alloc::string::String,
+    #[prost(string, tag = "4")]
+    pub slug: ::prost::alloc::string::String,
+}
+/// Author attribution label of a deleted or unavailable account.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct AuthorLabel {
+    #[prost(string, tag = "1")]
+    pub label: ::prost::alloc::string::String,
+}
+/// Additive author attribution (`kind` in JSON).
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct AuthorProjection {
+    #[prost(oneof = "author_projection::Kind", tags = "1, 2, 3")]
+    pub kind: ::core::option::Option<author_projection::Kind>,
+}
+/// Nested message and enum types in `AuthorProjection`.
+pub mod author_projection {
+    #[derive(Clone, PartialEq, Eq, Hash, ::prost::Oneof)]
+    pub enum Kind {
+        #[prost(message, tag = "1")]
+        Linked(super::PublicAuthorRef),
+        #[prost(message, tag = "2")]
+        Deleted(super::AuthorLabel),
+        #[prost(message, tag = "3")]
+        Unavailable(super::AuthorLabel),
+    }
+}
+/// Audience of one profile fact. `VISIBILITY_SELF` is the owner-only value (`"self"` in JSON).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
+#[repr(i32)]
+pub enum Visibility {
+    Unspecified = 0,
+    Everyone = 1,
+    Self_ = 2,
+}
+impl Visibility {
+    /// String value of the enum field names used in the ProtoBuf definition.
+    ///
+    /// The values are not transformed in any way and thus are considered stable
+    /// (if the ProtoBuf definition does not change) and safe for programmatic use.
+    pub fn as_str_name(&self) -> &'static str {
+        match self {
+            Self::Unspecified => "VISIBILITY_UNSPECIFIED",
+            Self::Everyone => "VISIBILITY_EVERYONE",
+            Self::Self_ => "VISIBILITY_SELF",
+        }
+    }
+    /// Creates an enum from field names used in the ProtoBuf definition.
+    pub fn from_str_name(value: &str) -> ::core::option::Option<Self> {
+        match value {
+            "VISIBILITY_UNSPECIFIED" => Some(Self::Unspecified),
+            "VISIBILITY_EVERYONE" => Some(Self::Everyone),
+            "VISIBILITY_SELF" => Some(Self::Self_),
+            _ => None,
+        }
+    }
+}

@@ -1,9 +1,558 @@
 {
   "version": 1,
   "files": {
+    "vink/product/auth/v1/auth.proto": {
+      "package": "vink.product.auth.v1",
+      "messages": {
+        "AccountDeletionChallenge": {
+          "fields": {
+            "1": {
+              "name": "challenge_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "expires_at_rfc3339",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "AccountDeletionConfirmRequest": {
+          "fields": {
+            "1": {
+              "name": "password",
+              "wire_type": ".vink.product.auth.v1.AccountDeletionPasswordProof",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": "method"
+            },
+            "2": {
+              "name": "email_code",
+              "wire_type": ".vink.product.auth.v1.AccountDeletionEmailCodeProof",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": "method"
+            }
+          },
+          "oneofs": {
+            "method": [
+              1,
+              2
+            ]
+          },
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "AccountDeletionEmailCodeProof": {
+          "fields": {
+            "1": {
+              "name": "operation_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "2": {
+              "name": "challenge_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "3": {
+              "name": "code",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "AccountDeletionPasswordProof": {
+          "fields": {
+            "1": {
+              "name": "operation_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "2": {
+              "name": "username",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "3": {
+              "name": "password",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "AccountDeletionReceipt": {
+          "fields": {
+            "1": {
+              "name": "state",
+              "wire_type": ".vink.product.auth.v1.AccountDeletionStage",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "AccountDeletionStatusRequest": {
+          "fields": {
+            "1": {
+              "name": "operation_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "ChallengeSent": {
+          "fields": {
+            "1": {
+              "name": "expires_at_rfc3339",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "CompleteSignInRequest": {
+          "fields": {
+            "1": {
+              "name": "code",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "CurrentAccount": {
+          "fields": {
+            "1": {
+              "name": "moderation",
+              "wire_type": ".vink.product.auth.v1.ModeratorCapabilities",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "2": {
+              "name": "principal_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "display_name",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "4": {
+              "name": "avatar",
+              "wire_type": ".vink.product.common.v1.AvatarRef",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "5": {
+              "name": "notification_scope",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "EmailChallengeRequest": {
+          "fields": {
+            "1": {
+              "name": "email",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "LoginRequest": {
+          "fields": {
+            "1": {
+              "name": "username",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "2": {
+              "name": "password",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "ModeratorCapabilities": {
+          "fields": {
+            "1": {
+              "name": "works",
+              "wire_type": "Bool",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "comments",
+              "wire_type": "Bool",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "PasswordResetCompleteRequest": {
+          "fields": {
+            "1": {
+              "name": "request_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "2": {
+              "name": "operation_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "3": {
+              "name": "code",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "4": {
+              "name": "password",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "PasswordResetPending": {
+          "fields": {
+            "1": {
+              "name": "request_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "expires_at_rfc3339",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "PasswordResetStartRequest": {
+          "fields": {
+            "1": {
+              "name": "email",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "2": {
+              "name": "previous_request_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "PasswordResetStatus": {
+          "fields": {
+            "1": {
+              "name": "completed",
+              "wire_type": "Bool",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "ProvisionPrincipalRequest": {
+          "fields": {
+            "1": {
+              "name": "pen_name",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "ProvisionedPrincipal": {
+          "fields": {
+            "1": {
+              "name": "principal_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "created",
+              "wire_type": "Bool",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "RegisterRequest": {
+          "fields": {
+            "1": {
+              "name": "email",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "2": {
+              "name": "code",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "3": {
+              "name": "username",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "4": {
+              "name": "password",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "SessionState": {
+          "fields": {
+            "1": {
+              "name": "state",
+              "wire_type": ".vink.product.auth.v1.SessionStateKind",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "principal_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "3": {
+              "name": "account",
+              "wire_type": ".vink.product.auth.v1.CurrentAccount",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "VerifiedEmail": {
+          "fields": {
+            "1": {
+              "name": "principal_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "session_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "verified_email",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        }
+      },
+      "enums": {
+        "AccountDeletionStage": {
+          "values": {
+            "0": "ACCOUNT_DELETION_STAGE_UNSPECIFIED",
+            "1": "ACCOUNT_DELETION_STAGE_ACCEPTED",
+            "2": "ACCOUNT_DELETION_STAGE_DELETED"
+          },
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "SessionStateKind": {
+          "values": {
+            "0": "SESSION_STATE_KIND_UNSPECIFIED",
+            "1": "SESSION_STATE_KIND_ANONYMOUS",
+            "2": "SESSION_STATE_KIND_NEEDS_PRINCIPAL",
+            "3": "SESSION_STATE_KIND_SUSPENDED",
+            "4": "SESSION_STATE_KIND_ACTIVE"
+          },
+          "reserved_numbers": [],
+          "reserved_names": []
+        }
+      }
+    },
     "vink/product/common/v1/common.proto": {
       "package": "vink.product.common.v1",
       "messages": {
+        "AuthorLabel": {
+          "fields": {
+            "1": {
+              "name": "label",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "AuthorProjection": {
+          "fields": {
+            "1": {
+              "name": "linked",
+              "wire_type": ".vink.product.common.v1.PublicAuthorRef",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": "kind"
+            },
+            "2": {
+              "name": "deleted",
+              "wire_type": ".vink.product.common.v1.AuthorLabel",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": "kind"
+            },
+            "3": {
+              "name": "unavailable",
+              "wire_type": ".vink.product.common.v1.AuthorLabel",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": "kind"
+            }
+          },
+          "oneofs": {
+            "kind": [
+              1,
+              2,
+              3
+            ]
+          },
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
         "AvatarRef": {
           "fields": {
             "1": {
@@ -28,6 +577,12 @@
               "oneof": null
             }
           },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "Empty": {
+          "fields": {},
           "oneofs": {},
           "reserved_numbers": [],
           "reserved_names": []
@@ -200,6 +755,41 @@
           "reserved_numbers": [],
           "reserved_names": []
         },
+        "PublicTag": {
+          "fields": {
+            "1": {
+              "name": "tag_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "facet",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "label",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "4": {
+              "name": "slug",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
         "SubmissionIssue": {
           "fields": {
             "1": {
@@ -222,11 +812,70 @@
           "reserved_names": []
         }
       },
-      "enums": {}
+      "enums": {
+        "Visibility": {
+          "values": {
+            "0": "VISIBILITY_UNSPECIFIED",
+            "1": "VISIBILITY_EVERYONE",
+            "2": "VISIBILITY_SELF"
+          },
+          "reserved_numbers": [],
+          "reserved_names": []
+        }
+      }
     },
     "vink/product/follow/v1/follow.proto": {
       "package": "vink.product.follow.v1",
       "messages": {
+        "FollowReceipt": {
+          "fields": {
+            "1": {
+              "name": "command_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "target_handle",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "expected_order",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "4": {
+              "name": "desired_following",
+              "wire_type": "Bool",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "5": {
+              "name": "committed",
+              "wire_type": ".vink.product.follow.v1.FollowToken",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "6": {
+              "name": "observed",
+              "wire_type": ".vink.product.common.v1.FollowObserved",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
         "FollowToken": {
           "fields": {
             "1": {
@@ -246,6 +895,263 @@
             "3": {
               "name": "accepted_order",
               "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "MembershipBatch": {
+          "fields": {
+            "1": {
+              "name": "items",
+              "wire_type": ".vink.product.follow.v1.MembershipItem",
+              "label": "repeated",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "MembershipItem": {
+          "fields": {
+            "1": {
+              "name": "handle",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "following",
+              "wire_type": "Bool",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "mutual",
+              "wire_type": "Bool",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "4": {
+              "name": "pair_version",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "5": {
+              "name": "accepted_order",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "OtherRelationship": {
+          "fields": {
+            "1": {
+              "name": "target_handle",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "can_follow",
+              "wire_type": "Bool",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "following",
+              "wire_type": "Bool",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "4": {
+              "name": "mutual",
+              "wire_type": "Bool",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "5": {
+              "name": "pair_version",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "6": {
+              "name": "accepted_order",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "OwnRelationshipListResponse": {
+          "fields": {
+            "1": {
+              "name": "page",
+              "wire_type": ".vink.product.follow.v1.OwnRelationshipPage",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": "state"
+            },
+            "2": {
+              "name": "restart",
+              "wire_type": ".vink.product.follow.v1.OwnRelationshipRestart",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": "state"
+            }
+          },
+          "oneofs": {
+            "state": [
+              1,
+              2
+            ]
+          },
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "OwnRelationshipPage": {
+          "fields": {
+            "1": {
+              "name": "author",
+              "wire_type": ".vink.product.common.v1.PublicAuthorRef",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "direction",
+              "wire_type": ".vink.product.follow.v1.FollowDirection",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "count",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "4": {
+              "name": "people",
+              "wire_type": ".vink.product.follow.v1.OwnRelationshipPerson",
+              "label": "repeated",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "5": {
+              "name": "next_cursor",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "OwnRelationshipPerson": {
+          "fields": {
+            "1": {
+              "name": "author",
+              "wire_type": ".vink.product.common.v1.PublicAuthorRef",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "mutual",
+              "wire_type": "Bool",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "OwnRelationshipRestart": {
+          "fields": {
+            "1": {
+              "name": "author",
+              "wire_type": ".vink.product.common.v1.PublicAuthorRef",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "direction",
+              "wire_type": ".vink.product.follow.v1.FollowDirection",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "OwnRelationshipsSummary": {
+          "fields": {
+            "1": {
+              "name": "followers_count",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "following_count",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "following_visibility",
+              "wire_type": ".vink.product.common.v1.Visibility",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "4": {
+              "name": "followers_href",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "5": {
+              "name": "following_href",
+              "wire_type": "String",
               "label": "optional",
               "proto3_optional": false,
               "oneof": null
@@ -401,6 +1307,34 @@
           "reserved_numbers": [],
           "reserved_names": []
         },
+        "SelfRelationship": {
+          "fields": {
+            "1": {
+              "name": "target_handle",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "can_follow",
+              "wire_type": "Bool",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "own_relationships",
+              "wire_type": ".vink.product.follow.v1.OwnRelationshipsSummary",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
         "SetFollowRequest": {
           "fields": {
             "1": {
@@ -491,6 +1425,32 @@
           "oneofs": {},
           "reserved_numbers": [],
           "reserved_names": []
+        },
+        "ViewerRelationshipResponse": {
+          "fields": {
+            "1": {
+              "name": "self_profile",
+              "wire_type": ".vink.product.follow.v1.SelfRelationship",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": "kind"
+            },
+            "2": {
+              "name": "other",
+              "wire_type": ".vink.product.follow.v1.OtherRelationship",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": "kind"
+            }
+          },
+          "oneofs": {
+            "kind": [
+              1,
+              2
+            ]
+          },
+          "reserved_numbers": [],
+          "reserved_names": []
         }
       },
       "enums": {
@@ -508,6 +1468,1699 @@
             "0": "SET_FOLLOW_OUTCOME_UNSPECIFIED",
             "1": "SET_FOLLOW_OUTCOME_ACCEPTED",
             "2": "SET_FOLLOW_OUTCOME_REPLAYED"
+          },
+          "reserved_numbers": [],
+          "reserved_names": []
+        }
+      }
+    },
+    "vink/product/notifications/v1/notifications.proto": {
+      "package": "vink.product.notifications.v1",
+      "messages": {
+        "CommentDecisionDetail": {
+          "fields": {
+            "1": {
+              "name": "work_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "work_title",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "3": {
+              "name": "comment_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "4": {
+              "name": "moderation_version",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "5": {
+              "name": "outcome",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "6": {
+              "name": "action_required",
+              "wire_type": "Bool",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "7": {
+              "name": "comment_body",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "8": {
+              "name": "body_format",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "9": {
+              "name": "reason",
+              "wire_type": ".vink.product.notifications.v1.DecisionReason",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "10": {
+              "name": "is_current",
+              "wire_type": "Bool",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "11": {
+              "name": "decided_at_rfc3339",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "CommentDecisionTarget": {
+          "fields": {
+            "1": {
+              "name": "work_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "comment_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "moderation_version",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "4": {
+              "name": "work_title",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "CommentEndorsementTarget": {
+          "fields": {
+            "1": {
+              "name": "work_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "comment_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "work_title",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "CommentReplyTarget": {
+          "fields": {
+            "1": {
+              "name": "work_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "root_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "reply_context_kind",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "4": {
+              "name": "reply_target_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "5": {
+              "name": "comment_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "6": {
+              "name": "moderation_version",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "7": {
+              "name": "work_title",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "CommentThreadTarget": {
+          "fields": {
+            "1": {
+              "name": "work_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "comment_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "moderation_version",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "4": {
+              "name": "work_title",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "DecisionAppeal": {
+          "fields": {
+            "1": {
+              "name": "id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "original_decision_version",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "DecisionReason": {
+          "fields": {
+            "1": {
+              "name": "code",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "2": {
+              "name": "message",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "Endorser": {
+          "fields": {
+            "1": {
+              "name": "author",
+              "wire_type": ".vink.product.common.v1.AuthorProjection",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "EndorserList": {
+          "fields": {
+            "1": {
+              "name": "work_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "revision_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "total_count",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "4": {
+              "name": "items",
+              "wire_type": ".vink.product.notifications.v1.Endorser",
+              "label": "repeated",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "5": {
+              "name": "next_cursor",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "FreshCount": {
+          "fields": {
+            "1": {
+              "name": "unseen_group_count",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "count_is_lower_bound",
+              "wire_type": "Bool",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "as_of_snapshot",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "4": {
+              "name": "max_staleness_seconds",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "InboxExcerpt": {
+          "fields": {
+            "1": {
+              "name": "text",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "truncated",
+              "wire_type": "Bool",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "InboxItem": {
+          "fields": {
+            "1": {
+              "name": "group_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "group_version",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "type",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "4": {
+              "name": "is_read",
+              "wire_type": "Bool",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "5": {
+              "name": "is_unseen",
+              "wire_type": "Bool",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "6": {
+              "name": "actor_count",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "7": {
+              "name": "item_count",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "8": {
+              "name": "actors_preview",
+              "wire_type": ".vink.product.common.v1.AuthorProjection",
+              "label": "repeated",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "9": {
+              "name": "target",
+              "wire_type": ".vink.product.notifications.v1.InboxTarget",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "10": {
+              "name": "summary",
+              "wire_type": ".vink.product.notifications.v1.InboxSummary",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "11": {
+              "name": "excerpt",
+              "wire_type": ".vink.product.notifications.v1.InboxExcerpt",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "12": {
+              "name": "created_at_rfc3339",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "13": {
+              "name": "updated_at_rfc3339",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "14": {
+              "name": "expires_at_rfc3339",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "InboxPage": {
+          "fields": {
+            "1": {
+              "name": "inbox_snapshot",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "items",
+              "wire_type": ".vink.product.notifications.v1.InboxItem",
+              "label": "repeated",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "next_cursor",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "4": {
+              "name": "continuation_reason",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "InboxSummary": {
+          "fields": {
+            "1": {
+              "name": "kind",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "action_required",
+              "wire_type": "Bool",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "reply_to_viewer",
+              "wire_type": "Bool",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "InboxTarget": {
+          "fields": {
+            "1": {
+              "name": "work_comment_thread",
+              "wire_type": ".vink.product.notifications.v1.CommentThreadTarget",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": "kind"
+            },
+            "2": {
+              "name": "work_comment_reply",
+              "wire_type": ".vink.product.notifications.v1.CommentReplyTarget",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": "kind"
+            },
+            "3": {
+              "name": "work_endorsement",
+              "wire_type": ".vink.product.notifications.v1.WorkEndorsementTarget",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": "kind"
+            },
+            "4": {
+              "name": "work_comment_endorsement",
+              "wire_type": ".vink.product.notifications.v1.CommentEndorsementTarget",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": "kind"
+            },
+            "5": {
+              "name": "work_moderation_decision",
+              "wire_type": ".vink.product.notifications.v1.WorkDecisionTarget",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": "kind"
+            },
+            "6": {
+              "name": "comment_moderation_decision",
+              "wire_type": ".vink.product.notifications.v1.CommentDecisionTarget",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": "kind"
+            }
+          },
+          "oneofs": {
+            "kind": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ]
+          },
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "MarkAllReadResponse": {
+          "fields": {
+            "1": {
+              "name": "up_to_snapshot",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "groups_marked",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "NotificationCount": {
+          "fields": {
+            "1": {
+              "name": "fresh",
+              "wire_type": ".vink.product.notifications.v1.FreshCount",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": "freshness"
+            },
+            "2": {
+              "name": "stale",
+              "wire_type": ".vink.product.notifications.v1.StaleCount",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": "freshness"
+            }
+          },
+          "oneofs": {
+            "freshness": [
+              1,
+              2
+            ]
+          },
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "ReadCommandRequest": {
+          "fields": {
+            "1": {
+              "name": "command_key",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "2": {
+              "name": "group_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "3": {
+              "name": "observed_group_version",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "ReadResponse": {
+          "fields": {
+            "1": {
+              "name": "group_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "group_version",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "is_read",
+              "wire_type": "Bool",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "SeenResponse": {
+          "fields": {
+            "1": {
+              "name": "seen_snapshot",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "SnapshotCommandRequest": {
+          "fields": {
+            "1": {
+              "name": "command_key",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "2": {
+              "name": "up_to_snapshot",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "StaleCount": {
+          "fields": {
+            "1": {
+              "name": "last_known_count",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "count_is_lower_bound",
+              "wire_type": "Bool",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "as_of_snapshot",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "4": {
+              "name": "max_staleness_seconds",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "5": {
+              "name": "age_seconds",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "6": {
+              "name": "reason",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "WorkDecisionDetail": {
+          "fields": {
+            "1": {
+              "name": "work_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "work_title",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "revision_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "4": {
+              "name": "decision_version",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "5": {
+              "name": "outcome",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "6": {
+              "name": "action_required",
+              "wire_type": "Bool",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "7": {
+              "name": "reason",
+              "wire_type": ".vink.product.notifications.v1.DecisionReason",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "8": {
+              "name": "can_appeal",
+              "wire_type": "Bool",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "9": {
+              "name": "is_current",
+              "wire_type": "Bool",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "10": {
+              "name": "decided_at_rfc3339",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "11": {
+              "name": "appeal",
+              "wire_type": ".vink.product.notifications.v1.DecisionAppeal",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "WorkDecisionTarget": {
+          "fields": {
+            "1": {
+              "name": "work_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "revision_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "decision_version",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "4": {
+              "name": "work_title",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "5": {
+              "name": "revision_created_at_rfc3339",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "WorkEndorsementTarget": {
+          "fields": {
+            "1": {
+              "name": "work_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "revision_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "work_title",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        }
+      },
+      "enums": {}
+    },
+    "vink/product/profile/v1/profile.proto": {
+      "package": "vink.product.profile.v1",
+      "messages": {
+        "AuthorAlias": {
+          "fields": {
+            "1": {
+              "name": "href",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "AuthorGone": {
+          "fields": {},
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "AuthorMissing": {
+          "fields": {},
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "AuthorProfile": {
+          "fields": {
+            "1": {
+              "name": "is_moderator",
+              "wire_type": "Bool",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "author",
+              "wire_type": ".vink.product.common.v1.PublicAuthorRef",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "bio",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "4": {
+              "name": "publications",
+              "wire_type": ".vink.product.profile.v1.ProfileWorks",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "5": {
+              "name": "has_public_works",
+              "wire_type": "Bool",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "6": {
+              "name": "relationships",
+              "wire_type": ".vink.product.follow.v1.PublicRelationships",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "AuthorResolution": {
+          "fields": {
+            "1": {
+              "name": "current",
+              "wire_type": ".vink.product.profile.v1.AuthorProfile",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": "state"
+            },
+            "2": {
+              "name": "alias",
+              "wire_type": ".vink.product.profile.v1.AuthorAlias",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": "state"
+            },
+            "3": {
+              "name": "gone",
+              "wire_type": ".vink.product.profile.v1.AuthorGone",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": "state"
+            },
+            "4": {
+              "name": "missing",
+              "wire_type": ".vink.product.profile.v1.AuthorMissing",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": "state"
+            }
+          },
+          "oneofs": {
+            "state": [
+              1,
+              2,
+              3,
+              4
+            ]
+          },
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "AvatarCatalogue": {
+          "fields": {
+            "1": {
+              "name": "choices",
+              "wire_type": ".vink.product.profile.v1.AvatarChoice",
+              "label": "repeated",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "AvatarChoice": {
+          "fields": {
+            "1": {
+              "name": "image",
+              "wire_type": ".vink.product.common.v1.AvatarRef",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "name",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "accessible_name",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "4": {
+              "name": "collection",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "5": {
+              "name": "retired",
+              "wire_type": "Bool",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "AvatarPicker": {
+          "fields": {
+            "1": {
+              "name": "current",
+              "wire_type": ".vink.product.profile.v1.AvatarChoice",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "2": {
+              "name": "has_selection",
+              "wire_type": "Bool",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "legacy_notice",
+              "wire_type": "Bool",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "AvatarReceipt": {
+          "fields": {
+            "1": {
+              "name": "command_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "accepted_version",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "profile",
+              "wire_type": ".vink.product.profile.v1.OwnProfile",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "HandleCommand": {
+          "fields": {
+            "1": {
+              "name": "principal_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "2": {
+              "name": "command_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "3": {
+              "name": "expected_version",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "4": {
+              "name": "intent",
+              "wire_type": ".vink.product.profile.v1.HandleIntent",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "5": {
+              "name": "handle",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "HandleReceipt": {
+          "fields": {
+            "1": {
+              "name": "command_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "accepted_version",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "handle",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "4": {
+              "name": "remaining_changes",
+              "wire_type": "Int32",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "OwnHandle": {
+          "fields": {
+            "1": {
+              "name": "principal_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "pen_name",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "handle",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "4": {
+              "name": "setup_complete",
+              "wire_type": "Bool",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "5": {
+              "name": "remaining_changes",
+              "wire_type": "Int32",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "6": {
+              "name": "version",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "7": {
+              "name": "aliases",
+              "wire_type": "String",
+              "label": "repeated",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "8": {
+              "name": "has_public_works",
+              "wire_type": "Bool",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "OwnProfile": {
+          "fields": {
+            "1": {
+              "name": "is_moderator",
+              "wire_type": "Bool",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "principal_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "pen_name",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "4": {
+              "name": "handle",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "5": {
+              "name": "handle_setup_complete",
+              "wire_type": "Bool",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "6": {
+              "name": "remaining_handle_changes",
+              "wire_type": "Int32",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "7": {
+              "name": "profile_version",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "8": {
+              "name": "bio",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "9": {
+              "name": "policies",
+              "wire_type": ".vink.product.profile.v1.ProfilePolicies",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "10": {
+              "name": "avatar_picker",
+              "wire_type": ".vink.product.profile.v1.AvatarPicker",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "ProfilePolicies": {
+          "fields": {
+            "1": {
+              "name": "pen_name",
+              "wire_type": ".vink.product.common.v1.Visibility",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "avatar",
+              "wire_type": ".vink.product.common.v1.Visibility",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "bio",
+              "wire_type": ".vink.product.common.v1.Visibility",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "4": {
+              "name": "date_of_birth",
+              "wire_type": ".vink.product.common.v1.Visibility",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "5": {
+              "name": "followers_list",
+              "wire_type": ".vink.product.common.v1.Visibility",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "6": {
+              "name": "followers_count",
+              "wire_type": ".vink.product.common.v1.Visibility",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "7": {
+              "name": "following_list",
+              "wire_type": ".vink.product.common.v1.Visibility",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "8": {
+              "name": "following_count",
+              "wire_type": ".vink.product.common.v1.Visibility",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "ProfileWork": {
+          "fields": {
+            "1": {
+              "name": "work_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "title",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "excerpt",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "4": {
+              "name": "first_published_at_rfc3339",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "5": {
+              "name": "tags",
+              "wire_type": ".vink.product.common.v1.PublicTag",
+              "label": "repeated",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "ProfileWorks": {
+          "fields": {
+            "1": {
+              "name": "page",
+              "wire_type": ".vink.product.profile.v1.ProfileWorksPage",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": "state"
+            },
+            "2": {
+              "name": "restart",
+              "wire_type": ".vink.product.profile.v1.ProfileWorksRestart",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": "state"
+            }
+          },
+          "oneofs": {
+            "state": [
+              1,
+              2
+            ]
+          },
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "ProfileWorksPage": {
+          "fields": {
+            "1": {
+              "name": "works",
+              "wire_type": ".vink.product.profile.v1.ProfileWork",
+              "label": "repeated",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "next_cursor",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "ProfileWorksRestart": {
+          "fields": {},
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "SaveAvatarRequest": {
+          "fields": {
+            "1": {
+              "name": "principal_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "2": {
+              "name": "expected_version",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "3": {
+              "name": "command_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "4": {
+              "name": "avatar_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": "avatar_change"
+            },
+            "5": {
+              "name": "avatar_clear",
+              "wire_type": "Bool",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": "avatar_change"
+            }
+          },
+          "oneofs": {
+            "avatar_change": [
+              4,
+              5
+            ]
+          },
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "SaveProfileRequest": {
+          "fields": {
+            "1": {
+              "name": "principal_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "2": {
+              "name": "expected_version",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "3": {
+              "name": "pen_name",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "4": {
+              "name": "bio_text",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": "bio_change"
+            },
+            "5": {
+              "name": "bio_clear",
+              "wire_type": "Bool",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": "bio_change"
+            },
+            "6": {
+              "name": "following_visibility",
+              "wire_type": ".vink.product.common.v1.Visibility",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "7": {
+              "name": "policies",
+              "wire_type": ".vink.product.profile.v1.ProfilePolicies",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {
+            "bio_change": [
+              4,
+              5
+            ]
+          },
+          "reserved_numbers": [],
+          "reserved_names": []
+        }
+      },
+      "enums": {
+        "HandleIntent": {
+          "values": {
+            "0": "HANDLE_INTENT_UNSPECIFIED",
+            "1": "HANDLE_INTENT_SETUP",
+            "2": "HANDLE_INTENT_RENAME"
           },
           "reserved_numbers": [],
           "reserved_names": []

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { collectElementAccessibility } from './visual-evidence.mjs';
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { isProtobuf, requestBody as wireBody, SCHEMAS } from './protobuf-request.mjs';
 
 const json = path => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
 const examples = json('../../../services/vink-app/contracts/http/v1/fixtures/notifications-examples.json');
@@ -58,7 +59,7 @@ async function fixture(page) {
     updated_at: new Date(Date.now() - (index < 3 ? index * 300_000 : 86_400_000 * 2)).toISOString(),
   }));
   const snapshot = (scope, value = state.snapshot) => `s1.${value}.${scope}`;
-  const requestBody = request => request.postData ? JSON.parse(request.postData) : null;
+  const requestBody = (request, path) => wireBody(request, path === read ? SCHEMAS.readCommand : SCHEMAS.snapshotCommand);
   const headers = (request, target) => Object.entries(request.headers).find(([name]) => name.toLowerCase() === target)?.[1];
   const reply = (requestId, status, body) => page.send('Fetch.fulfillRequest', {
     requestId, responseCode: status,
@@ -71,8 +72,9 @@ async function fixture(page) {
     const { pathname: path, searchParams } = new URL(request.url);
     const scope = state.session;
     const expectScope = headers(request, 'x-vink-notification-scope');
-    const body = requestBody(request);
-    calls.push({ path, body, query: searchParams.toString(), scope: expectScope, method: request.method });
+    const body = requestBody(request, path);
+    calls.push({ path, body, query: searchParams.toString(), scope: expectScope, method: request.method,
+      protobuf: isProtobuf(request) });
     let response;
     if (path === '/api/v1/auth/session') {
       response = state.checkFailure ? [503, unavailable]
@@ -1143,6 +1145,9 @@ export async function notifications(page, { args, check, checkBottomNavigation, 
   await page.waitFor(`!document.querySelector('${bell}') && !document.body.textContent.includes('Lý do riêng của nhận xét')
     && document.querySelector('main h1')?.textContent === 'Nội dung không còn khả dụng'`, 'logout keeps decision masking and discards decision and bell');
   check(await page.eval(`!document.querySelector('${mobile}')`), 'AC-01 guest has neither bell');
+  const commands = calls.filter(call => call.method === 'POST' && call.path.startsWith(inbox));
+  check(commands.length > 0 && commands.every(call => call.protobuf && call.body?.command_key),
+    '#888 Seen/Read/MarkAllRead commands travel as Protobuf with their command key');
   await controlled.change('A');
   await captureInboxCases(page, args, controlled);
 }

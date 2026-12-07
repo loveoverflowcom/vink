@@ -66,7 +66,7 @@ pub(in crate::http) fn serialized() -> Value {
         last_signal_at: datetime!(2026-11-20 02:15 UTC),
         expires_at: datetime!(2027-05-17 10:00 UTC),
     };
-    let first = item_json(&group, GroupKind::Tham, &endorsement, &identities);
+    let first = item_view(&group, GroupKind::Tham, &endorsement, &identities);
     let group = WireGroup {
         group_id: Uuid::parse_str("019a9b20-1111-7000-8000-000000000002").unwrap(),
         event_type: GroupKind::WorkDecision.code().into(),
@@ -82,13 +82,13 @@ pub(in crate::http) fn serialized() -> Value {
         expires_at: datetime!(2027-05-19 02:05 UTC),
         ..group
     };
-    let second = item_json(&group, GroupKind::WorkDecision, &rejected, &identities);
+    let second = item_view(&group, GroupKind::WorkDecision, &rejected, &identities);
     let work_detail = |version, outcome, action_required, code: &str, message: &str, decided_at| {
         work_decision_json(
             reviewed,
             reviewed_revision,
             version,
-            WorkDecisionDetail {
+            &WorkDecisionDetail {
                 title: "Mùa gió chướng".into(),
                 outcome,
                 action_required,
@@ -104,7 +104,7 @@ pub(in crate::http) fn serialized() -> Value {
     let comment_detail = comment_decision_json(
         CommentId::parse("77777777-7777-4777-8777-777777777777").unwrap(),
         4,
-        CommentDecisionDetail {
+        &CommentDecisionDetail {
             work,
             work_title: None,
             outcome: "removed",
@@ -127,7 +127,7 @@ pub(in crate::http) fn serialized() -> Value {
     };
     json!({
         "counts": [fresh_count(3, false, snapshot.clone()), stale_count(known, snapshot, Duration::from_secs(35)), ApiError::DependencyUnavailable.envelope()],
-        "inbox": inbox_page(&session, 45, vec![first, second], Some((40,group.group_id)), Some("more_items")),
+        "inbox": inbox_page(&session, 45, vec![first, second], Some((40,group.group_id)), Some("more_items")).json(),
         "decisions": [
             work_detail(3, "rejected", true, "safety_policy", "Nội dung vi phạm chính sách an toàn cộng đồng ở khổ thứ ba.", datetime!(2026-11-20 02:05 UTC)),
             work_detail(4, "approved", false, "appeal_reversed", "Phản đối được chấp nhận; phiên bản đã được duyệt lại.", datetime!(2026-11-20 02:20 UTC)),

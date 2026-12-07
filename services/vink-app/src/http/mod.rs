@@ -22,6 +22,8 @@ mod moderation_queue;
 pub mod notifications;
 mod profile;
 pub mod proto;
+#[cfg(test)]
+mod proto_fixtures;
 mod reports;
 mod reputation;
 mod saved_works;
@@ -1715,6 +1717,139 @@ mod identity_tests {
             .iter()
             .map(|v| v.to_str().unwrap().to_string())
             .collect()
+    }
+
+    async fn call_wire(
+        router: &Router,
+        method: &str,
+        path: &str,
+        headers: &[(&str, &str)],
+        body: Option<Vec<u8>>,
+    ) -> (StatusCode, axum::http::HeaderMap, Vec<u8>) {
+        let mut request = Request::builder().method(method).uri(path);
+        for (name, value) in headers {
+            request = request.header(*name, *value);
+        }
+        let request = request
+            .body(body.map_or_else(Body::empty, Body::from))
+            .unwrap();
+        let response = router.clone().oneshot(request).await.unwrap();
+        let status = response.status();
+        let headers = response.headers().clone();
+        let body = response.into_body().collect().await.unwrap().to_bytes();
+        (status, headers, body.to_vec())
+    }
+
+    /// Epic #884 PR 03: a negotiated Product route answers the representation `Accept` chose,
+    /// with `Vary: Accept`, keeps its status/cookie/cache policy and refuses in the same codec;
+    /// the JSON-only aliases of the rollback window stay JSON.
+    #[tokio::test]
+    async fn negotiated_auth_routes_answer_in_the_chosen_codec() {
+        use crate::http::proto::{auth_pb, common_pb};
+        let router = app(Path::new("/unused-negotiation.sock"), 1);
+        const PROTO: (&str, &str) = ("accept", "application/protobuf, application/json;q=0.5");
+
+        let (got, headers, body) =
+            call_wire(&router, "GET", "/api/v1/auth/session", &[PROTO], None).await;
+        assert_eq!(got, StatusCode::OK);
+        assert_eq!(headers[header::CONTENT_TYPE], "application/protobuf");
+        assert_eq!(headers[header::VARY], "Accept");
+        assert_eq!(headers[header::CACHE_CONTROL], "no-store");
+        let session = auth_pb::SessionState::decode(body.as_slice()).unwrap();
+        assert_eq!(session.state, auth_pb::SessionStateKind::Anonymous as i32);
+
+        // An older caller without Accept, or asking for JSON, reads the same JSON as before.
+        for accept in [None, Some(("accept", "application/json"))] {
+            let headers: Vec<_> = accept.into_iter().collect();
+            let (got, answer, body) =
+                call_wire(&router, "GET", "/api/v1/auth/session", &headers, None).await;
+            assert_eq!(got, StatusCode::OK);
+            assert_eq!(answer[header::CONTENT_TYPE], "application/json");
+            assert_eq!(answer[header::VARY], "Accept");
+            assert_eq!(
+                serde_json::from_slice::<Value>(&body).unwrap(),
+                json!({"state": "anonymous"})
+            );
+        }
+
+        let (got, headers, body) = call_wire(
+            &router,
+            "GET",
+            "/api/v1/auth/session",
+            &[("accept", "text/html")],
+            None,
+        )
+        .await;
+        assert_eq!(got, StatusCode::NOT_ACCEPTABLE);
+        assert_eq!(headers[header::CONTENT_TYPE], "application/json");
+        assert!(String::from_utf8_lossy(&body).contains("not_acceptable"));
+
+        // An extractor's refusal (no session) is an ErrorEnvelope in Protobuf.
+        let (got, headers, body) = call_wire(
+            &router,
+            "GET",
+            "/api/v1/auth/session/account",
+            &[PROTO],
+            None,
+        )
+        .await;
+        assert_eq!(got, StatusCode::UNAUTHORIZED);
+        assert_eq!(headers[header::CONTENT_TYPE], "application/protobuf");
+        let envelope = common_pb::ErrorEnvelope::decode(body.as_slice()).unwrap();
+        assert_eq!(envelope.error.unwrap().code, "unauthenticated");
+
+        // A Protobuf command without its credential fields is refused before Identity is called.
+        let login = auth_pb::LoginRequest {
+            username: None,
+            password: Some("correct-horse-battery-staple".into()),
+        }
+        .encode_to_vec();
+        let (got, headers, body) = call_wire(
+            &router,
+            "POST",
+            "/api/v1/auth/login",
+            &[ORIGIN, PROTO, ("content-type", "application/protobuf")],
+            Some(login.clone()),
+        )
+        .await;
+        assert_eq!(got, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(headers[header::CONTENT_TYPE], "application/protobuf");
+        let error = common_pb::ErrorEnvelope::decode(body.as_slice())
+            .unwrap()
+            .error
+            .unwrap();
+        assert_eq!(
+            (error.code.as_str(), error.field.as_deref()),
+            ("validation_failed", Some("username"))
+        );
+
+        // Unsafe methods keep the Product Origin check ahead of any decoding.
+        let (got, _, _) = call_wire(
+            &router,
+            "POST",
+            "/api/v1/auth/login",
+            &[
+                ("origin", "https://other.example"),
+                PROTO,
+                ("content-type", "application/protobuf"),
+            ],
+            Some(login),
+        )
+        .await;
+        assert_eq!(got, StatusCode::FORBIDDEN);
+
+        // The rollback alias stays JSON whatever the caller prefers.
+        let (got, headers, _) = call_wire(
+            &router,
+            "POST",
+            "/api/v1/auth/password/login",
+            &[ORIGIN, PROTO, ("content-type", "application/json")],
+            Some(br#"{"username":"","password":""}"#.to_vec()),
+        )
+        .await;
+        assert_ne!(got, StatusCode::OK);
+        assert_eq!(headers[header::CONTENT_TYPE], "application/json");
+        assert!(!headers.contains_key(header::VARY));
     }
 
     #[tokio::test]

@@ -18,12 +18,12 @@ use std::collections::{BTreeSet, HashMap};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use axum::extract::rejection::{JsonRejection, QueryRejection};
-use axum::extract::{FromRequestParts, Path, Query, State};
+use axum::Router;
+use axum::extract::rejection::QueryRejection;
+use axum::extract::{DefaultBodyLimit, FromRequestParts, Path, Query, State};
 use axum::http::{HeaderMap, HeaderValue, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
-use axum::{Json, Router};
 use hmac::{Hmac, KeyInit, Mac};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -32,9 +32,10 @@ use time::OffsetDateTime;
 use tower_http::set_header::SetResponseHeaderLayer;
 use uuid::Uuid;
 
-use super::api::json_body;
 use super::conditional::{self, PUBLIC_ERROR_CACHE_CONTROL};
 use super::contract::AuthorProjection;
+use super::proto::{common_pb, notifications_pb as pb};
+use super::wire::{self, FromProto, ToProto, WireBody, WireBodyRejection, Wired, required};
 use super::{ApiError, AppState, PrivateSession};
 use crate::application::profile::AuthorAttribution;
 use crate::domain::ids::{CommentId, PrincipalId, RevisionId, WorkId};
@@ -59,6 +60,8 @@ pub const MAX_STALENESS: Duration = Duration::from_secs(60);
 const BADGE_CACHE_CAP: usize = 10_000;
 const DEFAULT_PAGE: u8 = 20;
 const MAX_COMMAND_KEY: usize = 128;
+/// Body limit of the ACK commands, also their `max_request_bytes` in the catalog.
+pub(super) const COMMAND_BODY_LIMIT: usize = 4096;
 
 pub(super) fn routes() -> Router<AppState> {
     let private = Router::new()
@@ -75,6 +78,8 @@ pub(super) fn routes() -> Router<AppState> {
             "/me/notifications/decisions/comments/{comment_id}/{moderation_version}",
             get(comment_decision),
         )
+        .route_layer(axum::middleware::from_fn(wire::negotiate))
+        .layer(DefaultBodyLimit::max(COMMAND_BODY_LIMIT))
         .layer(SetResponseHeaderLayer::overriding(
             header::CACHE_CONTROL,
             HeaderValue::from_static("no-store"),
@@ -84,6 +89,7 @@ pub(super) fn routes() -> Router<AppState> {
             "/works/{work_id}/revisions/{revision_id}/endorsers",
             get(endorsers),
         )
+        .route_layer(axum::middleware::from_fn(wire::negotiate))
         .layer(SetResponseHeaderLayer::if_not_present(
             header::CACHE_CONTROL,
             HeaderValue::from_static(PUBLIC_ERROR_CACHE_CONTROL),
@@ -335,10 +341,50 @@ fn summary_kind(kind: GroupKind, shown: &Shown) -> &'static str {
     }
 }
 
-fn item_json(group: &WireGroup, kind: GroupKind, shown: &Shown, identities: &Identities) -> Value {
-    let mut target = shown.target.json();
-    target["work_title"] = json!(shown.work_title);
-    let actors: Vec<AuthorProjection> = shown
+/// The JSON form of a view is its contract shape; the Protobuf form carries the same facts.
+macro_rules! serialize_as_json {
+    ($($view:ty),+) => {$(
+        impl serde::Serialize for $view {
+            fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+                self.json().serialize(serializer)
+            }
+        }
+    )+};
+}
+
+fn id(raw: Uuid) -> String {
+    raw.hyphenated().to_string()
+}
+
+/// One shown group: every fact of its inbox item, before choosing a representation.
+struct ItemView {
+    group_id: Uuid,
+    group_version: i64,
+    kind: GroupKind,
+    is_read: bool,
+    is_unseen: bool,
+    actor_count: i32,
+    item_count: i32,
+    actors: Vec<AuthorProjection>,
+    target: InboxTarget,
+    work_title: Option<String>,
+    revision_created_at: Option<OffsetDateTime>,
+    excerpt: Option<crate::domain::notification_inbox::Excerpt>,
+    summary_kind: &'static str,
+    action_required: bool,
+    reply_to_viewer: Option<bool>,
+    created_at: OffsetDateTime,
+    updated_at: OffsetDateTime,
+    expires_at: OffsetDateTime,
+}
+
+fn item_view(
+    group: &WireGroup,
+    kind: GroupKind,
+    shown: &Shown,
+    identities: &Identities,
+) -> ItemView {
+    let actors = shown
         .actors_preview
         .iter()
         .map(|actor| {
@@ -350,31 +396,181 @@ fn item_json(group: &WireGroup, kind: GroupKind, shown: &Shown, identities: &Ide
             )
         })
         .collect();
-    let mut item = json!({
-        "group_id": group.group_id,
-        "group_version": group.group_version,
-        "type": kind.code(),
-        "is_read": !group.unread,
-        "is_unseen": group.unseen,
-        "actor_count": shown.actor_count,
-        "item_count": shown.item_count,
-        "actors_preview": actors,
-        "target": target,
-        "summary": {
-            "kind": summary_kind(kind, shown),
-            "action_required": group.action_required,
-        },
-        "created_at": rfc3339(group.created_at),
-        "updated_at": rfc3339(group.last_signal_at),
-        "expires_at": rfc3339(group.expires_at),
-    });
-    if matches!(kind, GroupKind::RootApproved | GroupKind::ReplyApproved) {
-        item["excerpt"] = shown.excerpt.as_ref().map_or(
-            Value::Null,
-            |excerpt| json!({ "text": excerpt.text, "truncated": excerpt.truncated }),
-        );
+    ItemView {
+        group_id: group.group_id,
+        group_version: group.group_version,
+        kind,
+        is_read: !group.unread,
+        is_unseen: group.unseen,
+        actor_count: shown.actor_count,
+        item_count: shown.item_count,
+        actors,
+        target: shown.target,
+        work_title: shown.work_title.clone(),
+        revision_created_at: None,
+        excerpt: shown.excerpt.clone(),
+        summary_kind: summary_kind(kind, shown),
+        action_required: group.action_required,
+        reply_to_viewer: None,
+        created_at: group.created_at,
+        updated_at: group.last_signal_at,
+        expires_at: group.expires_at,
     }
-    item
+}
+
+impl ItemView {
+    fn has_excerpt(&self) -> bool {
+        matches!(
+            self.kind,
+            GroupKind::RootApproved | GroupKind::ReplyApproved
+        )
+    }
+
+    fn json(&self) -> Value {
+        let mut target = self.target.json();
+        target["work_title"] = json!(self.work_title);
+        if let Some(date) = self.revision_created_at {
+            target["revision_created_at"] = json!(rfc3339(date));
+        }
+        let mut summary = json!({
+            "kind": self.summary_kind,
+            "action_required": self.action_required,
+        });
+        if let Some(direct) = self.reply_to_viewer {
+            summary["reply_to_viewer"] = json!(direct);
+        }
+        let mut item = json!({
+            "group_id": self.group_id,
+            "group_version": self.group_version,
+            "type": self.kind.code(),
+            "is_read": self.is_read,
+            "is_unseen": self.is_unseen,
+            "actor_count": self.actor_count,
+            "item_count": self.item_count,
+            "actors_preview": self.actors,
+            "target": target,
+            "summary": summary,
+            "created_at": rfc3339(self.created_at),
+            "updated_at": rfc3339(self.updated_at),
+            "expires_at": rfc3339(self.expires_at),
+        });
+        if self.has_excerpt() {
+            item["excerpt"] = self.excerpt.as_ref().map_or(
+                Value::Null,
+                |excerpt| json!({ "text": excerpt.text, "truncated": excerpt.truncated }),
+            );
+        }
+        item
+    }
+
+    fn target_proto(&self) -> pb::InboxTarget {
+        use pb::inbox_target::Kind;
+        let work_title = self.work_title.clone();
+        let kind = match self.target {
+            InboxTarget::CommentThread {
+                work,
+                comment,
+                moderation_version,
+            } => Kind::WorkCommentThread(pb::CommentThreadTarget {
+                work_id: id(work.as_uuid()),
+                comment_id: id(comment.as_uuid()),
+                moderation_version,
+                work_title,
+            }),
+            InboxTarget::CommentReply {
+                work,
+                root,
+                context,
+                comment,
+                moderation_version,
+            } => {
+                let (kind, target) = match context {
+                    ReplyContext::Root => ("root", Some(id(root.as_uuid()))),
+                    ReplyContext::Reply(reply) => ("reply", Some(id(reply.as_uuid()))),
+                    ReplyContext::Purged => ("reply", None),
+                };
+                Kind::WorkCommentReply(pb::CommentReplyTarget {
+                    work_id: id(work.as_uuid()),
+                    root_id: id(root.as_uuid()),
+                    reply_context_kind: kind.to_owned(),
+                    reply_target_id: target,
+                    comment_id: id(comment.as_uuid()),
+                    moderation_version,
+                    work_title,
+                })
+            }
+            InboxTarget::Endorsement { work, revision } => {
+                Kind::WorkEndorsement(pb::WorkEndorsementTarget {
+                    work_id: id(work.as_uuid()),
+                    revision_id: id(revision.as_uuid()),
+                    work_title,
+                })
+            }
+            InboxTarget::CommentEndorsement { work, comment } => {
+                Kind::WorkCommentEndorsement(pb::CommentEndorsementTarget {
+                    work_id: id(work.as_uuid()),
+                    comment_id: id(comment.as_uuid()),
+                    work_title,
+                })
+            }
+            InboxTarget::WorkDecision {
+                work,
+                revision,
+                decision_version,
+            } => Kind::WorkModerationDecision(pb::WorkDecisionTarget {
+                work_id: id(work.as_uuid()),
+                revision_id: id(revision.as_uuid()),
+                decision_version,
+                work_title,
+                revision_created_at_rfc3339: self.revision_created_at.map(rfc3339),
+            }),
+            InboxTarget::CommentDecision {
+                work,
+                comment,
+                moderation_version,
+            } => Kind::CommentModerationDecision(pb::CommentDecisionTarget {
+                work_id: id(work.as_uuid()),
+                comment_id: id(comment.as_uuid()),
+                moderation_version,
+                work_title,
+            }),
+        };
+        pb::InboxTarget { kind: Some(kind) }
+    }
+
+    fn proto(&self) -> pb::InboxItem {
+        pb::InboxItem {
+            group_id: id(self.group_id),
+            group_version: self.group_version,
+            r#type: self.kind.code().to_owned(),
+            is_read: self.is_read,
+            is_unseen: self.is_unseen,
+            actor_count: i64::from(self.actor_count),
+            item_count: i64::from(self.item_count),
+            actors_preview: self
+                .actors
+                .iter()
+                .map(common_pb::AuthorProjection::from)
+                .collect(),
+            target: Some(self.target_proto()),
+            summary: Some(pb::InboxSummary {
+                kind: self.summary_kind.to_owned(),
+                action_required: self.action_required,
+                reply_to_viewer: self.reply_to_viewer,
+            }),
+            excerpt: self
+                .excerpt
+                .as_ref()
+                .filter(|_| self.has_excerpt())
+                .map(|excerpt| pb::InboxExcerpt {
+                    text: excerpt.text.clone(),
+                    truncated: excerpt.truncated,
+                }),
+            created_at_rfc3339: rfc3339(self.created_at),
+            updated_at_rfc3339: rfc3339(self.updated_at),
+            expires_at_rfc3339: rfc3339(self.expires_at),
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -470,30 +666,91 @@ async fn verified_count(
     Ok((visible, false, snapshot.unwrap_or(raw_snapshot)))
 }
 
-fn fresh_count(count: i64, lower_bound: bool, snapshot: String) -> Value {
-    json!({
-        "freshness": {
-            "status": "fresh",
-            "unseen_group_count": count,
-            "count_is_lower_bound": lower_bound,
-            "as_of_snapshot": snapshot,
-            "max_staleness_seconds": MAX_STALENESS.as_secs(),
-        }
-    })
+/// `GET /me/notifications/count`: a verified count or, within [`MAX_STALENESS`], the last one.
+enum CountView {
+    Fresh {
+        count: i64,
+        lower_bound: bool,
+        snapshot: String,
+    },
+    Stale {
+        known: Known,
+        snapshot: String,
+        age: Duration,
+    },
 }
 
-fn stale_count(known: Known, snapshot: String, age: Duration) -> Value {
-    json!({
-        "freshness": {
-            "status": "stale",
-            "last_known_count": known.count,
-            "count_is_lower_bound": known.lower_bound,
-            "as_of_snapshot": snapshot,
-            "max_staleness_seconds": MAX_STALENESS.as_secs(),
-            "age_seconds": age.as_secs(),
-            "reason": "dependency_unavailable",
+impl CountView {
+    fn json(&self) -> Value {
+        match self {
+            Self::Fresh {
+                count,
+                lower_bound,
+                snapshot,
+            } => json!({
+                "freshness": {
+                    "status": "fresh",
+                    "unseen_group_count": count,
+                    "count_is_lower_bound": lower_bound,
+                    "as_of_snapshot": snapshot,
+                    "max_staleness_seconds": MAX_STALENESS.as_secs(),
+                }
+            }),
+            Self::Stale {
+                known,
+                snapshot,
+                age,
+            } => json!({
+                "freshness": {
+                    "status": "stale",
+                    "last_known_count": known.count,
+                    "count_is_lower_bound": known.lower_bound,
+                    "as_of_snapshot": snapshot,
+                    "max_staleness_seconds": MAX_STALENESS.as_secs(),
+                    "age_seconds": age.as_secs(),
+                    "reason": "dependency_unavailable",
+                }
+            }),
         }
-    })
+    }
+}
+
+fn seconds(duration: Duration) -> i64 {
+    i64::try_from(duration.as_secs()).unwrap_or(i64::MAX)
+}
+
+impl ToProto for CountView {
+    type Proto = pb::NotificationCount;
+    fn to_proto(&self) -> Self::Proto {
+        use pb::notification_count::Freshness;
+        let freshness = match self {
+            Self::Fresh {
+                count,
+                lower_bound,
+                snapshot,
+            } => Freshness::Fresh(pb::FreshCount {
+                unseen_group_count: *count,
+                count_is_lower_bound: *lower_bound,
+                as_of_snapshot: snapshot.clone(),
+                max_staleness_seconds: seconds(MAX_STALENESS),
+            }),
+            Self::Stale {
+                known,
+                snapshot,
+                age,
+            } => Freshness::Stale(pb::StaleCount {
+                last_known_count: known.count,
+                count_is_lower_bound: known.lower_bound,
+                as_of_snapshot: snapshot.clone(),
+                max_staleness_seconds: seconds(MAX_STALENESS),
+                age_seconds: seconds(*age),
+                reason: "dependency_unavailable".into(),
+            }),
+        };
+        pb::NotificationCount {
+            freshness: Some(freshness),
+        }
+    }
 }
 
 async fn count(
@@ -512,19 +769,19 @@ async fn count(
                     at: Instant::now(),
                 },
             );
-            Ok(Json(fresh_count(
+            Ok(Wired(CountView::Fresh {
                 count,
                 lower_bound,
-                snapshot_token(&session, snapshot),
-            ))
+                snapshot: snapshot_token(&session, snapshot),
+            })
             .into_response())
         }
         Err(ApiError::DependencyUnavailable) => match state.badges.recall(viewer) {
-            Some(known) => Ok(Json(stale_count(
+            Some(known) => Ok(Wired(CountView::Stale {
                 known,
-                snapshot_token(&session, known.snapshot),
-                known.at.elapsed(),
-            ))
+                snapshot: snapshot_token(&session, known.snapshot),
+                age: known.at.elapsed(),
+            })
             .into_response()),
             None => Err(ApiError::DependencyUnavailable),
         },
@@ -593,7 +850,7 @@ async fn list(
             if let Some(candidate) = candidate
                 && let Some(shown) = decide(viewer, candidate, &facts)
             {
-                let mut item = item_json(group, candidate.kind, &shown, &identities);
+                let mut item = item_view(group, candidate.kind, &shown, &identities);
                 match shown.target {
                     InboxTarget::WorkDecision {
                         revision,
@@ -604,15 +861,13 @@ async fn list(
                         if let Some(verdict) =
                             facts.appeal_resolutions.get(&(revision, decision_version))
                         {
-                            item["summary"]["kind"] = json!(match verdict {
+                            item.summary_kind = match verdict {
                                 AppealVerdict::Uphold => "work_appeal_upheld",
                                 AppealVerdict::Reverse => "work_appeal_reversed",
-                            });
-                            item["summary"]["action_required"] = json!(false);
+                            };
+                            item.action_required = false;
                         }
-                        if let Some(date) = facts.revision_dates.get(&revision) {
-                            item["target"]["revision_created_at"] = json!(rfc3339(*date));
-                        }
+                        item.revision_created_at = facts.revision_dates.get(&revision).copied();
                     }
                     InboxTarget::CommentReply { context, work, .. } => {
                         let direct = match context {
@@ -624,9 +879,7 @@ async fn list(
                                 .map(|comment| comment.author == viewer),
                             ReplyContext::Purged => None,
                         };
-                        if let Some(direct) = direct {
-                            item["summary"]["reply_to_viewer"] = json!(direct);
-                        }
+                        item.reply_to_viewer = direct;
                     }
                     _ => {}
                 }
@@ -666,22 +919,52 @@ async fn list(
         "inbox page"
     );
     let snapshot = snapshot.ok_or(ApiError::DependencyUnavailable)?;
-    Ok(Json(inbox_page(&session, snapshot, items, next, reason)).into_response())
+    Ok(Wired(inbox_page(&session, snapshot, items, next, reason)).into_response())
+}
+
+struct InboxPageView {
+    inbox_snapshot: String,
+    items: Vec<ItemView>,
+    next_cursor: Option<String>,
+    continuation_reason: Option<&'static str>,
+}
+
+impl InboxPageView {
+    fn json(&self) -> Value {
+        json!({
+            "inbox_snapshot": self.inbox_snapshot,
+            "items": self.items.iter().map(ItemView::json).collect::<Vec<_>>(),
+            "next_cursor": self.next_cursor,
+            "continuation_reason": self.continuation_reason,
+        })
+    }
+}
+
+impl ToProto for InboxPageView {
+    type Proto = pb::InboxPage;
+    fn to_proto(&self) -> Self::Proto {
+        pb::InboxPage {
+            inbox_snapshot: self.inbox_snapshot.clone(),
+            items: self.items.iter().map(ItemView::proto).collect(),
+            next_cursor: self.next_cursor.clone(),
+            continuation_reason: self.continuation_reason.map(str::to_owned),
+        }
+    }
 }
 
 fn inbox_page(
     session: &PrivateSession,
     snapshot: i64,
-    items: Vec<Value>,
+    items: Vec<ItemView>,
     next: Option<(i64, Uuid)>,
-    reason: Option<&str>,
-) -> Value {
-    json!({
-        "inbox_snapshot": snapshot_token(session, snapshot),
-        "items": items,
-        "next_cursor": next.map(|(seq, group)| cursor_token(session, seq, group)),
-        "continuation_reason": reason,
-    })
+    reason: Option<&'static str>,
+) -> InboxPageView {
+    InboxPageView {
+        inbox_snapshot: snapshot_token(session, snapshot),
+        items,
+        next_cursor: next.map(|(seq, group)| cursor_token(session, seq, group)),
+        continuation_reason: reason,
+    }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -700,6 +983,75 @@ struct ReadRequest {
     command_key: String,
     group_id: Uuid,
     observed_group_version: i64,
+}
+
+impl FromProto for SnapshotRequest {
+    type Proto = pb::SnapshotCommandRequest;
+    fn from_proto(pb: Self::Proto) -> Result<Self, ApiError> {
+        Ok(Self {
+            command_key: required(pb.command_key, "command_key")?,
+            up_to_snapshot: required(pb.up_to_snapshot, "up_to_snapshot")?,
+        })
+    }
+}
+
+impl FromProto for ReadRequest {
+    type Proto = pb::ReadCommandRequest;
+    fn from_proto(pb: Self::Proto) -> Result<Self, ApiError> {
+        Ok(Self {
+            command_key: required(pb.command_key, "command_key")?,
+            group_id: wire::required_uuid(pb.group_id, "group_id")?,
+            observed_group_version: required(pb.observed_group_version, "observed_group_version")?,
+        })
+    }
+}
+
+#[derive(serde::Serialize)]
+struct SeenAnswer {
+    seen_snapshot: String,
+}
+
+impl ToProto for SeenAnswer {
+    type Proto = pb::SeenResponse;
+    fn to_proto(&self) -> Self::Proto {
+        pb::SeenResponse {
+            seen_snapshot: self.seen_snapshot.clone(),
+        }
+    }
+}
+
+#[derive(serde::Serialize)]
+struct ReadAnswer {
+    group_id: Uuid,
+    group_version: i64,
+    is_read: bool,
+}
+
+impl ToProto for ReadAnswer {
+    type Proto = pb::ReadResponse;
+    fn to_proto(&self) -> Self::Proto {
+        pb::ReadResponse {
+            group_id: id(self.group_id),
+            group_version: self.group_version,
+            is_read: self.is_read,
+        }
+    }
+}
+
+#[derive(serde::Serialize)]
+struct MarkAllReadAnswer {
+    up_to_snapshot: String,
+    groups_marked: i64,
+}
+
+impl ToProto for MarkAllReadAnswer {
+    type Proto = pb::MarkAllReadResponse;
+    fn to_proto(&self) -> Self::Proto {
+        pb::MarkAllReadResponse {
+            up_to_snapshot: self.up_to_snapshot.clone(),
+            groups_marked: self.groups_marked,
+        }
+    }
 }
 
 fn command_key(raw: &str) -> Result<&str, ApiError> {
@@ -741,25 +1093,25 @@ fn answered_snapshot(
 async fn seen(
     State(state): State<AppState>,
     NotificationSession(session): NotificationSession,
-    body: Result<Json<SnapshotRequest>, JsonRejection>,
+    body: Result<WireBody<SnapshotRequest>, WireBodyRejection>,
 ) -> Result<Response, ApiError> {
-    let request = json_body(body)?;
+    let WireBody(request) = body.map_err(WireBodyRejection::into_api)?;
     let key = command_key(&request.command_key)?;
     let up_to = open_snapshot(&session, &request.up_to_snapshot)
         .ok_or_else(|| token_refused("up_to_snapshot"))?;
     let answer = run(&state, session.actor, key, InboxCommand::Seen { up_to }).await?;
-    Ok(Json(json!({
-        "seen_snapshot": answered_snapshot(&session, &answer, "seen_snapshot")?,
-    }))
+    Ok(Wired(SeenAnswer {
+        seen_snapshot: answered_snapshot(&session, &answer, "seen_snapshot")?,
+    })
     .into_response())
 }
 
 async fn read(
     State(state): State<AppState>,
     NotificationSession(session): NotificationSession,
-    body: Result<Json<ReadRequest>, JsonRejection>,
+    body: Result<WireBody<ReadRequest>, WireBodyRejection>,
 ) -> Result<Response, ApiError> {
-    let request = json_body(body)?;
+    let WireBody(request) = body.map_err(WireBodyRejection::into_api)?;
     let key = command_key(&request.command_key)?;
     if request.observed_group_version < 1 {
         return Err(InboxFailure::InvalidVersion.into());
@@ -774,20 +1126,20 @@ async fn read(
     else {
         return Err(ApiError::DependencyUnavailable);
     };
-    Ok(Json(json!({
-        "group_id": request.group_id,
-        "group_version": group_version,
-        "is_read": !unread,
-    }))
+    Ok(Wired(ReadAnswer {
+        group_id: request.group_id,
+        group_version,
+        is_read: !unread,
+    })
     .into_response())
 }
 
 async fn mark_all_read(
     State(state): State<AppState>,
     NotificationSession(session): NotificationSession,
-    body: Result<Json<SnapshotRequest>, JsonRejection>,
+    body: Result<WireBody<SnapshotRequest>, WireBodyRejection>,
 ) -> Result<Response, ApiError> {
-    let request = json_body(body)?;
+    let WireBody(request) = body.map_err(WireBodyRejection::into_api)?;
     let key = command_key(&request.command_key)?;
     let up_to = open_snapshot(&session, &request.up_to_snapshot)
         .ok_or_else(|| token_refused("up_to_snapshot"))?;
@@ -798,10 +1150,12 @@ async fn mark_all_read(
         InboxCommand::MarkAllRead { up_to },
     )
     .await?;
-    Ok(Json(json!({
-        "up_to_snapshot": answered_snapshot(&session, &answer, "up_to_snapshot")?,
-        "groups_marked": answer["groups_marked"].as_i64().ok_or(ApiError::DependencyUnavailable)?,
-    }))
+    Ok(Wired(MarkAllReadAnswer {
+        up_to_snapshot: answered_snapshot(&session, &answer, "up_to_snapshot")?,
+        groups_marked: answer["groups_marked"]
+            .as_i64()
+            .ok_or(ApiError::DependencyUnavailable)?,
+    })
     .into_response())
 }
 
@@ -829,14 +1183,66 @@ async fn work_decision(
         .work_decision_detail(session.actor, work, revision, decision_version)
         .await?
         .ok_or(ApiError::NotFound)?;
-    Ok(Json(work_decision_json(work, revision, decision_version, detail)).into_response())
+    Ok(Wired(WorkDecisionView {
+        work,
+        revision,
+        decision_version,
+        detail,
+    })
+    .into_response())
+}
+
+struct WorkDecisionView {
+    work: WorkId,
+    revision: RevisionId,
+    decision_version: i64,
+    detail: WorkDecisionDetail,
+}
+
+impl WorkDecisionView {
+    fn json(&self) -> Value {
+        work_decision_json(
+            self.work,
+            self.revision,
+            self.decision_version,
+            &self.detail,
+        )
+    }
+}
+
+impl ToProto for WorkDecisionView {
+    type Proto = pb::WorkDecisionDetail;
+    fn to_proto(&self) -> Self::Proto {
+        let detail = &self.detail;
+        pb::WorkDecisionDetail {
+            work_id: id(self.work.as_uuid()),
+            work_title: detail.title.clone(),
+            revision_id: id(self.revision.as_uuid()),
+            decision_version: self.decision_version,
+            outcome: detail.outcome.to_owned(),
+            action_required: detail.action_required,
+            reason: Some(pb::DecisionReason {
+                code: detail.reason_code.clone(),
+                message: detail.reason_message.clone(),
+            }),
+            can_appeal: detail.can_appeal,
+            is_current: detail.is_current,
+            decided_at_rfc3339: rfc3339(detail.decided_at),
+            appeal: detail
+                .appeal
+                .map(|(appeal_id, original)| pb::DecisionAppeal {
+                    id: id(appeal_id),
+                    original_decision_version: original,
+                }),
+        }
+    }
 }
 
 fn work_decision_json(
     work: WorkId,
     revision: RevisionId,
     decision_version: i64,
-    detail: WorkDecisionDetail,
+    detail: &WorkDecisionDetail,
 ) -> Value {
     let mut body = json!({
         "kind": "work_moderation_decision",
@@ -870,13 +1276,86 @@ async fn comment_decision(
         .comment_decision_detail(session.actor, comment, moderation_version)
         .await?
         .ok_or(ApiError::NotFound)?;
-    Ok(Json(comment_decision_json(comment, moderation_version, detail)).into_response())
+    Ok(Wired(CommentDecisionView {
+        comment,
+        moderation_version,
+        detail,
+    })
+    .into_response())
 }
+
+struct CommentDecisionView {
+    comment: CommentId,
+    moderation_version: i64,
+    detail: CommentDecisionDetail,
+}
+
+impl CommentDecisionView {
+    fn json(&self) -> Value {
+        comment_decision_json(self.comment, self.moderation_version, &self.detail)
+    }
+}
+
+impl ToProto for CommentDecisionView {
+    type Proto = pb::CommentDecisionDetail;
+    fn to_proto(&self) -> Self::Proto {
+        let detail = &self.detail;
+        let body_format = detail.body_format.map(|format| {
+            serde_json::to_value(format)
+                .ok()
+                .and_then(|value| value.as_str().map(str::to_owned))
+                .unwrap_or_default()
+        });
+        pb::CommentDecisionDetail {
+            work_id: id(detail.work.as_uuid()),
+            work_title: detail.work_title.clone(),
+            comment_id: id(self.comment.as_uuid()),
+            moderation_version: self.moderation_version,
+            outcome: detail.outcome.to_owned(),
+            action_required: false,
+            comment_body: detail.comment_body.clone(),
+            body_format,
+            reason: Some(pb::DecisionReason {
+                code: None,
+                message: detail.reason_message.clone(),
+            }),
+            is_current: detail.is_current,
+            decided_at_rfc3339: rfc3339(detail.decided_at),
+        }
+    }
+}
+
+#[cfg(test)]
+fn fresh_count(count: i64, lower_bound: bool, snapshot: String) -> Value {
+    CountView::Fresh {
+        count,
+        lower_bound,
+        snapshot,
+    }
+    .json()
+}
+
+#[cfg(test)]
+fn stale_count(known: Known, snapshot: String, age: Duration) -> Value {
+    CountView::Stale {
+        known,
+        snapshot,
+        age,
+    }
+    .json()
+}
+
+serialize_as_json!(
+    InboxPageView,
+    CountView,
+    WorkDecisionView,
+    CommentDecisionView
+);
 
 fn comment_decision_json(
     comment: CommentId,
     moderation_version: i64,
-    detail: CommentDecisionDetail,
+    detail: &CommentDecisionDetail,
 ) -> Value {
     json!({
         "kind": "comment_moderation_decision",
@@ -916,6 +1395,25 @@ struct EndorserList {
     total_count: i64,
     items: Vec<EndorserItem>,
     next_cursor: Option<String>,
+}
+
+impl ToProto for EndorserList {
+    type Proto = pb::EndorserList;
+    fn to_proto(&self) -> Self::Proto {
+        pb::EndorserList {
+            work_id: id(self.work_id),
+            revision_id: id(self.revision_id),
+            total_count: self.total_count,
+            items: self
+                .items
+                .iter()
+                .map(|item| pb::Endorser {
+                    author: Some((&item.author).into()),
+                })
+                .collect(),
+            next_cursor: self.next_cursor.clone(),
+        }
+    }
 }
 
 /// `e1.<revision>.<position>`: public and not secret, but bound to its revision so a cursor of
@@ -973,7 +1471,7 @@ async fn endorsers(
     {
         EndorserRead::NotFound => Err(ApiError::NotFound),
         EndorserRead::RevisionChanged(published) => Err(ApiError::RevisionChanged { published }),
-        EndorserRead::Page(page) => conditional::respond(
+        EndorserRead::Page(page) => conditional::respond_wired(
             &headers,
             &EndorserList {
                 work_id: work.as_uuid(),
@@ -1005,18 +1503,11 @@ mod tests {
         }
     }
 
-    /// #348 AC-06: the Web-independent fixture is exactly what the Gateway serializes and accepts:
-    /// an inbox item field by field, the Seen/Read request bodies, and the token shapes.
-    #[test]
-    fn the_gateway_fixture_is_what_the_runtime_serializes() {
+    fn fixture_item(fixture: &Value) -> ItemView {
         use crate::application::handle::AuthorRef;
         use crate::domain::notification_inbox::Excerpt;
         use time::format_description::well_known::Rfc3339;
 
-        let fixture: Value = serde_json::from_str(include_str!(
-            "../../contracts/http/v1/fixtures/notifications-gateway.json"
-        ))
-        .unwrap();
         let expected = &fixture["response"]["items"][0];
         let uuid = |key: &str| Uuid::parse_str(expected["target"][key].as_str().unwrap()).unwrap();
         let at =
@@ -1065,10 +1556,178 @@ mod tests {
             linked,
             AuthorAttribution::Linked(AuthorRef::new("Minh Khôi".into(), "minh-khoi-08".into())),
         )]);
-        assert_eq!(
-            item_json(&group, GroupKind::RootApproved, &shown, &identities),
-            *expected
+        item_view(&group, GroupKind::RootApproved, &shown, &identities)
+    }
+
+    fn gateway_fixture() -> Value {
+        serde_json::from_str(include_str!(
+            "../../contracts/http/v1/fixtures/notifications-gateway.json"
+        ))
+        .unwrap()
+    }
+
+    /// Epic #884 PR 03: the Protobuf fixtures carry the same item, page, ACK and decision values.
+    #[test]
+    fn gateway_protobuf_fixtures_carry_the_json_values() {
+        use crate::domain::ids::RevisionId;
+        use crate::http::proto_fixtures::{assert_pb, request};
+        use time::macros::datetime;
+
+        let fixture = gateway_fixture();
+        let response = &fixture["response"];
+        let page = InboxPageView {
+            inbox_snapshot: response["inbox_snapshot"].as_str().unwrap().into(),
+            items: vec![fixture_item(&fixture)],
+            next_cursor: response["next_cursor"].as_str().map(str::to_owned),
+            continuation_reason: Some("more_items"),
+        };
+        assert_eq!(page.json(), *response);
+        assert_pb("notifications.inbox.page.pb", &page);
+
+        let snapshot = response["inbox_snapshot"].as_str().unwrap().to_owned();
+        let fresh = CountView::Fresh {
+            count: 3,
+            lower_bound: false,
+            snapshot: snapshot.clone(),
+        };
+        assert_eq!(fresh.json()["freshness"]["status"], "fresh");
+        assert_pb("notifications.count.fresh.pb", &fresh);
+        assert_pb(
+            "notifications.count.stale.pb",
+            &CountView::Stale {
+                known: Known {
+                    count: 3,
+                    lower_bound: true,
+                    snapshot: 45,
+                    at: Instant::now(),
+                },
+                snapshot: snapshot.clone(),
+                age: Duration::from_secs(35),
+            },
         );
+
+        let requests = &fixture["requests"];
+        let seen: SnapshotRequest = request(
+            "notifications.seen.request.pb",
+            pb::SnapshotCommandRequest {
+                command_key: requests["seen"]["command_key"].as_str().map(str::to_owned),
+                up_to_snapshot: requests["seen"]["up_to_snapshot"]
+                    .as_str()
+                    .map(str::to_owned),
+            },
+        );
+        let json: SnapshotRequest = serde_json::from_value(requests["seen"].clone()).unwrap();
+        assert_eq!(
+            (seen.command_key, seen.up_to_snapshot),
+            (json.command_key, json.up_to_snapshot)
+        );
+        let read: ReadRequest = request(
+            "notifications.read.request.pb",
+            pb::ReadCommandRequest {
+                command_key: requests["read"]["command_key"].as_str().map(str::to_owned),
+                group_id: requests["read"]["group_id"].as_str().map(str::to_owned),
+                observed_group_version: requests["read"]["observed_group_version"].as_i64(),
+            },
+        );
+        let json: ReadRequest = serde_json::from_value(requests["read"].clone()).unwrap();
+        assert_eq!(
+            (read.command_key, read.group_id, read.observed_group_version),
+            (json.command_key, json.group_id, json.observed_group_version)
+        );
+        assert!(
+            ReadRequest::from_proto(pb::ReadCommandRequest {
+                observed_group_version: None,
+                ..pb::ReadCommandRequest::default()
+            })
+            .is_err()
+        );
+
+        assert_pb(
+            "notifications.seen.response.pb",
+            &SeenAnswer {
+                seen_snapshot: snapshot.clone(),
+            },
+        );
+        let read_answer = ReadAnswer {
+            group_id: read.group_id,
+            group_version: 13,
+            is_read: true,
+        };
+        assert_eq!(
+            serde_json::to_value(&read_answer).unwrap(),
+            json!({ "group_id": read.group_id, "group_version": 13, "is_read": true })
+        );
+        assert_pb("notifications.read.response.pb", &read_answer);
+        assert_pb(
+            "notifications.mark_all_read.response.pb",
+            &MarkAllReadAnswer {
+                up_to_snapshot: snapshot,
+                groups_marked: 4,
+            },
+        );
+
+        let work = WorkId::parse("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa").unwrap();
+        let revision = RevisionId::parse("cccccccc-cccc-4ccc-8ccc-cccccccccccc").unwrap();
+        let decision = WorkDecisionView {
+            work,
+            revision,
+            decision_version: 3,
+            detail: WorkDecisionDetail {
+                title: "Mùa gió chướng".into(),
+                outcome: "rejected",
+                action_required: true,
+                reason_code: Some("safety_policy".into()),
+                reason_message: Some("Nội dung vi phạm chính sách.".into()),
+                can_appeal: true,
+                appeal: None,
+                is_current: true,
+                decided_at: datetime!(2026-11-20 02:05 UTC),
+            },
+        };
+        assert_eq!(decision.json()["kind"], "work_moderation_decision");
+        assert_pb("notifications.work_decision.pb", &decision);
+        let comment = CommentDecisionView {
+            comment: CommentId::parse("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb").unwrap(),
+            moderation_version: 2,
+            detail: CommentDecisionDetail {
+                work,
+                work_title: None,
+                outcome: "removed",
+                reason_message: Some("Bình luận công kích cá nhân.".into()),
+                comment_body: None,
+                body_format: None,
+                is_current: true,
+                decided_at: datetime!(2026-11-20 02:12 UTC),
+            },
+        };
+        assert_eq!(comment.json()["reason"]["code"], Value::Null);
+        assert_pb("notifications.comment_decision.pb", &comment);
+        assert_pb(
+            "notifications.endorsers.pb",
+            &EndorserList {
+                work_id: work.as_uuid(),
+                revision_id: revision.as_uuid(),
+                total_count: 2,
+                items: vec![EndorserItem {
+                    author: AuthorProjection::Linked(crate::application::handle::AuthorRef::new(
+                        "Minh Khôi".into(),
+                        "minh-khoi-08".into(),
+                    )),
+                }],
+                next_cursor: Some(endorser_cursor(revision, Uuid::from_u128(9))),
+            },
+        );
+    }
+
+    /// #348 AC-06: the Web-independent fixture is exactly what the Gateway serializes and accepts:
+    /// an inbox item field by field, the Seen/Read request bodies, and the token shapes.
+    #[test]
+    fn the_gateway_fixture_is_what_the_runtime_serializes() {
+        let fixture = gateway_fixture();
+        let expected = &fixture["response"]["items"][0];
+        let item = fixture_item(&fixture);
+        assert_eq!(item.json(), *expected);
+        let group = &item;
 
         // Request bodies deserialize with the runtime's strict types.
         let seen: SnapshotRequest =

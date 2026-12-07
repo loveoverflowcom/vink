@@ -1,4 +1,5 @@
 use super::*;
+use crate::http::wire::required_uuid;
 use crate::identity::client::RecoveryError;
 
 const COOKIE: &str = "__Host-vink_reset";
@@ -48,6 +49,62 @@ struct Start {
     previous_request_id: Option<Uuid>,
 }
 
+#[derive(Serialize)]
+struct Pending {
+    request_id: Uuid,
+    #[serde(with = "time::serde::rfc3339")]
+    expires_at: OffsetDateTime,
+}
+
+impl ToProto for Pending {
+    type Proto = auth_pb::PasswordResetPending;
+    fn to_proto(&self) -> Self::Proto {
+        auth_pb::PasswordResetPending {
+            request_id: self.request_id.to_string(),
+            expires_at_rfc3339: rfc3339(self.expires_at),
+        }
+    }
+}
+
+#[derive(Serialize)]
+pub(super) struct ResetStatus {
+    completed: bool,
+}
+
+impl ToProto for ResetStatus {
+    type Proto = auth_pb::PasswordResetStatus;
+    fn to_proto(&self) -> Self::Proto {
+        auth_pb::PasswordResetStatus {
+            completed: self.completed,
+        }
+    }
+}
+
+impl FromProto for Start {
+    type Proto = auth_pb::PasswordResetStartRequest;
+    fn from_proto(pb: Self::Proto) -> Result<Self, ApiError> {
+        Ok(Self {
+            email: required(pb.email, "email")?,
+            previous_request_id: pb
+                .previous_request_id
+                .map(|raw| required_uuid(Some(raw), "previous_request_id"))
+                .transpose()?,
+        })
+    }
+}
+
+impl FromProto for Complete {
+    type Proto = auth_pb::PasswordResetCompleteRequest;
+    fn from_proto(pb: Self::Proto) -> Result<Self, ApiError> {
+        Ok(Self {
+            request_id: required_uuid(pb.request_id, "request_id")?,
+            operation_id: required_uuid(pb.operation_id, "operation_id")?,
+            code: required(pb.code, "code")?,
+            password: required(pb.password, "password")?,
+        })
+    }
+}
+
 pub(super) async fn start(
     State(state): State<AppState>,
     request: axum::extract::Request,
@@ -57,7 +114,7 @@ pub(super) async fn start(
     admit(&state, &parts, &ISSUE).await?;
     require_registration_guest(client, &parts).await?;
     let previous = single_cookie(&parts.headers, COOKIE).map(str::to_owned);
-    let start: Start = json(parts, body).await?;
+    let start: Start = wire_json(parts, body).await?;
     let previous = start
         .previous_request_id
         .map(|id| {
@@ -79,16 +136,10 @@ pub(super) async fn start(
         seconds_until(issued.expires_at),
     )
     .ok_or(ApiError::DependencyUnavailable)?;
-    #[derive(Serialize)]
-    struct Pending {
-        request_id: Uuid,
-        #[serde(with = "time::serde::rfc3339")]
-        expires_at: OffsetDateTime,
-    }
     Ok((
         StatusCode::ACCEPTED,
         [(header::SET_COOKIE, set)],
-        Json(Pending {
+        Wired(Pending {
             request_id,
             expires_at: issued.expires_at,
         }),
@@ -120,7 +171,7 @@ pub(super) async fn complete(
     admit(&state, &parts, &COMPLETE).await?;
     require_registration_guest(client, &parts).await?;
     let handle = single_cookie(&parts.headers, COOKIE).map(str::to_owned);
-    let req: Complete = json(parts, body).await?;
+    let req: Complete = wire_json(parts, body).await?;
     let handle = context(handle.as_deref(), req.request_id, req.operation_id)?;
     client
         .complete_recovery(handle, &req.code, &req.password, req.operation_id)
@@ -132,7 +183,7 @@ pub(super) async fn complete(
 pub(super) async fn status(
     State(state): State<AppState>,
     request: axum::extract::Request,
-) -> Result<Json<serde_json::Value>, ApiError> {
+) -> Result<Wired<ResetStatus>, ApiError> {
     let client = client(&state)?;
     let (parts, _) = request.into_parts();
     admit(&state, &parts, &STATUS).await?;
@@ -156,5 +207,60 @@ pub(super) async fn status(
         .recovery_status(handle, operation)
         .await
         .map_err(refused)?;
-    Ok(Json(serde_json::json!({"completed":completed})))
+    Ok(Wired(ResetStatus { completed }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::http::proto_fixtures::{assert_pb, request};
+    use time::macros::datetime;
+
+    const REQUEST: &str = "018f3c2e-0000-7000-8000-00000000a001";
+    const OPERATION: &str = "018f3c2e-0000-7000-8000-00000000a002";
+
+    #[test]
+    fn recovery_protobuf_fixtures_decode_like_json() {
+        assert_pb(
+            "auth.reset.pending.pb",
+            &Pending {
+                request_id: Uuid::parse_str(REQUEST).unwrap(),
+                expires_at: datetime!(2026-11-07 10:10:00 UTC),
+            },
+        );
+        assert_pb("auth.reset.status.pb", &ResetStatus { completed: true });
+        let start: Start = request(
+            "auth.reset.start.request.pb",
+            auth_pb::PasswordResetStartRequest {
+                email: Some("author@example.test".into()),
+                previous_request_id: Some(REQUEST.into()),
+            },
+        );
+        let json: Start = serde_json::from_value(serde_json::json!({
+            "email": "author@example.test",
+            "previous_request_id": REQUEST,
+        }))
+        .unwrap();
+        assert_eq!(
+            (start.email, start.previous_request_id),
+            (json.email, json.previous_request_id)
+        );
+        let complete: Complete = request(
+            "auth.reset.complete.request.pb",
+            auth_pb::PasswordResetCompleteRequest {
+                request_id: Some(REQUEST.into()),
+                operation_id: Some(OPERATION.into()),
+                code: Some("123456".into()),
+                password: Some("correct-horse-battery-staple".into()),
+            },
+        );
+        assert_eq!(complete.operation_id.to_string(), OPERATION);
+        assert!(
+            Complete::from_proto(auth_pb::PasswordResetCompleteRequest {
+                operation_id: None,
+                ..auth_pb::PasswordResetCompleteRequest::default()
+            })
+            .is_err()
+        );
+    }
 }

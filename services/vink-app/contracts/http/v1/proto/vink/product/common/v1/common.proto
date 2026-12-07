@@ -50,3 +50,35 @@ message ErrorBody {
 message ErrorEnvelope {
   ErrorBody error = 1;
 }
+
+// Empty success body (`204 No Content`) of a negotiated operation.
+message Empty {}
+
+// Audience of one profile fact. `VISIBILITY_SELF` is the owner-only value (`"self"` in JSON).
+enum Visibility {
+  VISIBILITY_UNSPECIFIED = 0;
+  VISIBILITY_EVERYONE = 1;
+  VISIBILITY_SELF = 2;
+}
+
+// Active public tag of a published work: form first, then themes.
+message PublicTag {
+  string tag_id = 1;
+  string facet = 2;
+  string label = 3;
+  string slug = 4;
+}
+
+// Author attribution label of a deleted or unavailable account.
+message AuthorLabel {
+  string label = 1;
+}
+
+// Additive author attribution (`kind` in JSON).
+message AuthorProjection {
+  oneof kind {
+    PublicAuthorRef linked = 1;
+    AuthorLabel deleted = 2;
+    AuthorLabel unavailable = 3;
+  }
+}

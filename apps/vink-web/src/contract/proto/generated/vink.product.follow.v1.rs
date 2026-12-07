@@ -99,6 +99,144 @@ pub struct SetFollowResponse {
     #[prost(message, optional, tag = "8")]
     pub relationships: ::core::option::Option<PublicRelationships>,
 }
+/// Owner's own relationship summary on their profile.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct OwnRelationshipsSummary {
+    #[prost(int64, tag = "1")]
+    pub followers_count: i64,
+    #[prost(int64, tag = "2")]
+    pub following_count: i64,
+    #[prost(enumeration = "super::super::common::v1::Visibility", tag = "3")]
+    pub following_visibility: i32,
+    #[prost(string, tag = "4")]
+    pub followers_href: ::prost::alloc::string::String,
+    #[prost(string, tag = "5")]
+    pub following_href: ::prost::alloc::string::String,
+}
+/// Viewer is the profile owner.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct SelfRelationship {
+    #[prost(string, tag = "1")]
+    pub target_handle: ::prost::alloc::string::String,
+    #[prost(bool, tag = "2")]
+    pub can_follow: bool,
+    #[prost(message, optional, tag = "3")]
+    pub own_relationships: ::core::option::Option<OwnRelationshipsSummary>,
+}
+/// Viewer's relationship with another author.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct OtherRelationship {
+    #[prost(string, tag = "1")]
+    pub target_handle: ::prost::alloc::string::String,
+    #[prost(bool, tag = "2")]
+    pub can_follow: bool,
+    #[prost(bool, tag = "3")]
+    pub following: bool,
+    #[prost(bool, tag = "4")]
+    pub mutual: bool,
+    #[prost(int64, tag = "5")]
+    pub pair_version: i64,
+    #[prost(int64, tag = "6")]
+    pub accepted_order: i64,
+}
+/// Answer of GET /authors/{name}/relationship/me (`kind` in JSON).
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct ViewerRelationshipResponse {
+    #[prost(oneof = "viewer_relationship_response::Kind", tags = "1, 2")]
+    pub kind: ::core::option::Option<viewer_relationship_response::Kind>,
+}
+/// Nested message and enum types in `ViewerRelationshipResponse`.
+pub mod viewer_relationship_response {
+    #[derive(Clone, PartialEq, Eq, Hash, ::prost::Oneof)]
+    pub enum Kind {
+        #[prost(message, tag = "1")]
+        SelfProfile(super::SelfRelationship),
+        #[prost(message, tag = "2")]
+        Other(super::OtherRelationship),
+    }
+}
+/// Receipt of a follow command, read back by command ID.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct FollowReceipt {
+    #[prost(string, tag = "1")]
+    pub command_id: ::prost::alloc::string::String,
+    #[prost(string, tag = "2")]
+    pub target_handle: ::prost::alloc::string::String,
+    #[prost(int64, tag = "3")]
+    pub expected_order: i64,
+    #[prost(bool, tag = "4")]
+    pub desired_following: bool,
+    #[prost(message, optional, tag = "5")]
+    pub committed: ::core::option::Option<FollowToken>,
+    #[prost(message, optional, tag = "6")]
+    pub observed: ::core::option::Option<super::super::common::v1::FollowObserved>,
+}
+/// Viewer's membership for one author of a batch.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct MembershipItem {
+    #[prost(string, tag = "1")]
+    pub handle: ::prost::alloc::string::String,
+    #[prost(bool, tag = "2")]
+    pub following: bool,
+    #[prost(bool, tag = "3")]
+    pub mutual: bool,
+    #[prost(int64, tag = "4")]
+    pub pair_version: i64,
+    #[prost(int64, tag = "5")]
+    pub accepted_order: i64,
+}
+/// Answer of GET /me/follows/membership.
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct MembershipBatch {
+    #[prost(message, repeated, tag = "1")]
+    pub items: ::prost::alloc::vec::Vec<MembershipItem>,
+}
+/// One person of the owner's own list.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct OwnRelationshipPerson {
+    #[prost(message, optional, tag = "1")]
+    pub author: ::core::option::Option<super::super::common::v1::PublicAuthorRef>,
+    #[prost(bool, tag = "2")]
+    pub mutual: bool,
+}
+/// One page of the owner's own followers or following.
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct OwnRelationshipPage {
+    #[prost(message, optional, tag = "1")]
+    pub author: ::core::option::Option<super::super::common::v1::PublicAuthorRef>,
+    #[prost(enumeration = "FollowDirection", tag = "2")]
+    pub direction: i32,
+    #[prost(int64, tag = "3")]
+    pub count: i64,
+    #[prost(message, repeated, tag = "4")]
+    pub people: ::prost::alloc::vec::Vec<OwnRelationshipPerson>,
+    #[prost(string, optional, tag = "5")]
+    pub next_cursor: ::core::option::Option<::prost::alloc::string::String>,
+}
+/// Cursor invalidation of the owner's own list.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct OwnRelationshipRestart {
+    #[prost(message, optional, tag = "1")]
+    pub author: ::core::option::Option<super::super::common::v1::PublicAuthorRef>,
+    #[prost(enumeration = "FollowDirection", tag = "2")]
+    pub direction: i32,
+}
+/// Answer of GET /me/relationships/{followers,following} (`state` in JSON).
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct OwnRelationshipListResponse {
+    #[prost(oneof = "own_relationship_list_response::State", tags = "1, 2")]
+    pub state: ::core::option::Option<own_relationship_list_response::State>,
+}
+/// Nested message and enum types in `OwnRelationshipListResponse`.
+pub mod own_relationship_list_response {
+    #[derive(Clone, PartialEq, ::prost::Oneof)]
+    pub enum State {
+        #[prost(message, tag = "1")]
+        Page(super::OwnRelationshipPage),
+        #[prost(message, tag = "2")]
+        Restart(super::OwnRelationshipRestart),
+    }
+}
 /// Direction of a relationship list query.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
 #[repr(i32)]

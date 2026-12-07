@@ -30,6 +30,8 @@ use time::OffsetDateTime;
 use tower_http::set_header::SetResponseHeaderLayer;
 use uuid::Uuid;
 
+use super::proto::{auth_pb, rfc3339};
+use super::wire::{FromProto, ToProto, WireBody, WireBodyRejection, Wired, required};
 use super::{Actor, ApiError, AppState, client_network, cookie, cookie_values, single_cookie};
 use crate::application::Vink;
 use crate::application::account::AccountError;
@@ -58,18 +60,16 @@ pub const CHALLENGE_COOKIE: &str = "__Host-vink_sign_in";
 
 /// Registration proof is scoped independently of login and deletion.
 pub const REGISTER_COOKIE: &str = "__Host-vink_register";
-// Allows a 4096-byte password even when JSON uses six bytes per byte of input.
-const AUTH_BODY_LIMIT: usize = 32 * 1024;
+// Allows a 4096-byte password even when JSON uses six bytes per byte of input. Also the
+// `max_request_bytes` of every negotiated auth command.
+pub(super) const AUTH_BODY_LIMIT: usize = 32 * 1024;
 
 pub fn routes() -> Router<AppState> {
-    Router::new()
+    let negotiated = Router::new()
         .route("/auth/sign-in/challenges", post(start_sign_in))
         .route("/auth/sign-in/complete", post(complete_sign_in))
-        .route("/auth/register", post(register))
         .route("/auth/password/register", post(register))
         .route("/auth/login", post(login))
-        // Kept for cached and rollback Web revisions. Retirement criteria: #824.
-        .route("/auth/password/login", post(login))
         .route("/auth/email", get(verified_email))
         .route(
             "/auth/password/register/challenges",
@@ -84,6 +84,14 @@ pub fn routes() -> Router<AppState> {
         .route("/auth/session", get(session_state).delete(sign_out))
         .route("/auth/session/account", get(current_account))
         .route("/auth/principal", post(provision_principal))
+        .route_layer(axum::middleware::from_fn(super::wire::negotiate));
+    // JSON-only aliases kept for cached and rollback Web revisions (`compat_alias_pending_retire`).
+    // Retirement criteria: #824.
+    let aliases = Router::new()
+        .route("/auth/register", post(register))
+        .route("/auth/password/login", post(login));
+    negotiated
+        .merge(aliases)
         .layer(DefaultBodyLimit::max(AUTH_BODY_LIMIT))
         .layer(SetResponseHeaderLayer::overriding(
             header::CACHE_CONTROL,
@@ -272,6 +280,23 @@ pub(super) async fn json<T: serde::de::DeserializeOwned>(
     json_body(<Json<T> as FromRequest<()>>::from_request(request, &()).await)
 }
 
+/// The body of a negotiated auth command: Protobuf by `Content-Type` inside a negotiated route,
+/// otherwise the historical JSON reading of [`json`].
+pub(super) async fn wire_json<T: serde::de::DeserializeOwned + FromProto>(
+    parts: Parts,
+    body: axum::body::Body,
+) -> Result<T, ApiError> {
+    if !super::wire::negotiating() {
+        return json(parts, body).await;
+    }
+    let request = axum::extract::Request::from_parts(parts, body);
+    match <WireBody<T> as FromRequest<()>>::from_request(request, &()).await {
+        Ok(WireBody(value)) => Ok(value),
+        Err(WireBodyRejection::Json(rejection)) => json_body(Err(rejection)),
+        Err(WireBodyRejection::Api(error)) => Err(error),
+    }
+}
+
 fn clear(name: &str) -> HeaderValue {
     cookie(name, "", "Lax", 0).expect("static cookie")
 }
@@ -337,7 +362,7 @@ async fn start_guest_challenge(
     if registration {
         require_registration_guest(client, &parts).await?;
     }
-    let request: StartSignInRequest = json(parts, body).await?;
+    let request: StartSignInRequest = wire_json(parts, body).await?;
     let challenge = match if registration {
         client.start_registration(request.email.trim()).await
     } else {
@@ -371,7 +396,7 @@ async fn start_guest_challenge(
     Ok((
         StatusCode::ACCEPTED,
         [(header::SET_COOKIE, set)],
-        Json(ChallengeSent {
+        Wired(ChallengeSent {
             expires_at: challenge.expires_at,
         }),
     )
@@ -392,7 +417,7 @@ async fn complete_sign_in(
     admit(&state, &parts, &SIGN_IN_COMPLETE).await?;
     let previous = single_cookie(&parts.headers, SESSION_COOKIE).map(str::to_string);
     let headers = parts.headers.clone();
-    let request: CompleteSignInRequest = json(parts, body).await?;
+    let request: CompleteSignInRequest = wire_json(parts, body).await?;
     let code: String = request
         .code
         .chars()
@@ -429,7 +454,7 @@ async fn register(
     admit(&state, &parts, &PASSWORD_REGISTER).await?;
     require_registration_guest(client, &parts).await?;
     let handle = single_cookie(&parts.headers, REGISTER_COOKIE).map(str::to_owned);
-    let request: RegisterRequest = json(parts, body).await?;
+    let request: RegisterRequest = wire_json(parts, body).await?;
     let handle = handle.ok_or(ApiError::ChallengeClosed)?;
     let code: String = request
         .code
@@ -527,7 +552,7 @@ async fn login(
     let (parts, body) = request.into_parts();
     admit(&state, &parts, &PASSWORD_LOGIN).await?;
     let previous = single_cookie(&parts.headers, SESSION_COOKIE).map(str::to_string);
-    let request: LoginRequest = json(parts, body).await?;
+    let request: LoginRequest = wire_json(parts, body).await?;
     let session = match client
         .login_password(request.username.trim(), &request.password)
         .await
@@ -576,7 +601,7 @@ async fn email_read_credential<'a>(
 async fn verified_email(
     State(state): State<AppState>,
     request: axum::extract::Request,
-) -> Result<Json<EmailStatus>, ApiError> {
+) -> Result<Wired<EmailStatus>, ApiError> {
     let client = sign_in_client(&state)?;
     let (parts, _) = request.into_parts();
     let (credential, principal_id) = email_read_credential(&state, &parts).await?;
@@ -588,7 +613,7 @@ async fn verified_email(
             VerifiedEmailError::AccountDisabled => ApiError::AccountDisabled,
             VerifiedEmailError::Call(error) => unavailable(error),
         })?;
-    Ok(Json(EmailStatus {
+    Ok(Wired(EmailStatus {
         principal_id: principal_id.to_string(),
         binding,
     }))
@@ -638,7 +663,7 @@ async fn establish_session(
         revoke().await;
         return Err(ApiError::DependencyUnavailable);
     };
-    let mut response = Json(SessionState {
+    let mut response = Wired(SessionState {
         state: kind,
         principal_id: principal,
         account: None,
@@ -681,7 +706,7 @@ async fn resolve(state: &AppState, parts: &Parts) -> Resolution {
 async fn session_state(
     State(state): State<AppState>,
     request: axum::extract::Request,
-) -> Result<Json<SessionState>, ApiError> {
+) -> Result<Wired<SessionState>, ApiError> {
     let (parts, _) = request.into_parts();
     let (kind, principal, account) = match resolve(&state, &parts).await {
         // A partial outage after the standing was decided leaves the account out; the client
@@ -696,7 +721,7 @@ async fn session_state(
         Resolution::Suspended(id) => (SessionStateKind::Suspended, Some(id), None),
         Resolution::Unavailable => return Err(ApiError::DependencyUnavailable),
     };
-    Ok(Json(SessionState {
+    Ok(Wired(SessionState {
         state: kind,
         principal_id: principal.map(|id| id.to_string()),
         account,
@@ -707,10 +732,10 @@ async fn current_account(
     State(state): State<AppState>,
     Actor(actor): Actor,
     request: axum::extract::Request,
-) -> Result<Json<CurrentAccount>, ApiError> {
+) -> Result<Wired<CurrentAccount>, ApiError> {
     let principal = actor.ok_or(ApiError::Unauthenticated)?;
     let (parts, _) = request.into_parts();
-    Ok(Json(account(&state, &parts, principal).await?))
+    Ok(Wired(account(&state, &parts, principal).await?))
 }
 
 /// The account of the principal this request acts as, with the notification scope of the
@@ -772,7 +797,7 @@ async fn provision_principal(
     let subject = match resolve(&state, &parts).await {
         Resolution::Unbound(subject) => subject,
         Resolution::Principal(id) => {
-            return Ok(Json(ProvisionedPrincipal {
+            return Ok(Wired(ProvisionedPrincipal {
                 principal_id: id.to_string(),
                 created: false,
             })
@@ -783,13 +808,9 @@ async fn provision_principal(
         Resolution::Unavailable => return Err(ApiError::DependencyUnavailable),
     };
     // Authentication is decided before the body is inspected.
-    let request = axum::extract::Request::from_parts(parts, body);
-    let body = <Json<ProvisionPrincipalRequest> as axum::extract::FromRequest<()>>::from_request(
-        request,
-        &(),
-    )
-    .await;
-    let pen_name = json_body(body)?.pen_name;
+    let pen_name = wire_json::<ProvisionPrincipalRequest>(parts, body)
+        .await?
+        .pen_name;
     let provisioned = state
         .vink
         .provision_principal(&subject, &pen_name)
@@ -814,12 +835,132 @@ async fn provision_principal(
     }
     Ok((
         status,
-        Json(ProvisionedPrincipal {
+        Wired(ProvisionedPrincipal {
             principal_id: provisioned.bound.principal.to_string(),
             created: provisioned.created,
         }),
     )
         .into_response())
+}
+
+// ---------------------------------------------------------------------------------------------
+// Protobuf mappings (Epic #884 PR 03). The JSON shape stays each type's serde form.
+
+impl FromProto for StartSignInRequest {
+    type Proto = auth_pb::EmailChallengeRequest;
+    fn from_proto(pb: Self::Proto) -> Result<Self, ApiError> {
+        Ok(Self {
+            email: required(pb.email, "email")?,
+        })
+    }
+}
+
+impl FromProto for CompleteSignInRequest {
+    type Proto = auth_pb::CompleteSignInRequest;
+    fn from_proto(pb: Self::Proto) -> Result<Self, ApiError> {
+        Ok(Self {
+            code: required(pb.code, "code")?,
+        })
+    }
+}
+
+impl FromProto for RegisterRequest {
+    type Proto = auth_pb::RegisterRequest;
+    fn from_proto(pb: Self::Proto) -> Result<Self, ApiError> {
+        Ok(Self {
+            email: required(pb.email, "email")?,
+            code: required(pb.code, "code")?,
+            username: required(pb.username, "username")?,
+            password: required(pb.password, "password")?,
+        })
+    }
+}
+
+impl FromProto for LoginRequest {
+    type Proto = auth_pb::LoginRequest;
+    fn from_proto(pb: Self::Proto) -> Result<Self, ApiError> {
+        Ok(Self {
+            username: required(pb.username, "username")?,
+            password: required(pb.password, "password")?,
+        })
+    }
+}
+
+impl FromProto for ProvisionPrincipalRequest {
+    type Proto = auth_pb::ProvisionPrincipalRequest;
+    fn from_proto(pb: Self::Proto) -> Result<Self, ApiError> {
+        Ok(Self {
+            pen_name: required(pb.pen_name, "pen_name")?,
+        })
+    }
+}
+
+impl ToProto for ChallengeSent {
+    type Proto = auth_pb::ChallengeSent;
+    fn to_proto(&self) -> Self::Proto {
+        auth_pb::ChallengeSent {
+            expires_at_rfc3339: rfc3339(self.expires_at),
+        }
+    }
+}
+
+impl From<SessionStateKind> for auth_pb::SessionStateKind {
+    fn from(kind: SessionStateKind) -> Self {
+        match kind {
+            SessionStateKind::Anonymous => Self::Anonymous,
+            SessionStateKind::NeedsPrincipal => Self::NeedsPrincipal,
+            SessionStateKind::Suspended => Self::Suspended,
+            SessionStateKind::Active => Self::Active,
+        }
+    }
+}
+
+impl ToProto for CurrentAccount {
+    type Proto = auth_pb::CurrentAccount;
+    fn to_proto(&self) -> Self::Proto {
+        auth_pb::CurrentAccount {
+            moderation: self.moderation.map(|m| auth_pb::ModeratorCapabilities {
+                works: m.works,
+                comments: m.comments,
+            }),
+            principal_id: self.principal_id.clone(),
+            display_name: self.display_name.clone(),
+            avatar: self.avatar.as_ref().map(Into::into),
+            notification_scope: self.notification_scope.clone(),
+        }
+    }
+}
+
+impl ToProto for SessionState {
+    type Proto = auth_pb::SessionState;
+    fn to_proto(&self) -> Self::Proto {
+        auth_pb::SessionState {
+            state: auth_pb::SessionStateKind::from(self.state) as i32,
+            principal_id: self.principal_id.clone(),
+            account: self.account.as_ref().map(ToProto::to_proto),
+        }
+    }
+}
+
+impl ToProto for EmailStatus {
+    type Proto = auth_pb::VerifiedEmail;
+    fn to_proto(&self) -> Self::Proto {
+        auth_pb::VerifiedEmail {
+            principal_id: self.principal_id.clone(),
+            session_id: self.binding.session_id.to_string(),
+            verified_email: self.binding.verified_email.clone(),
+        }
+    }
+}
+
+impl ToProto for ProvisionedPrincipal {
+    type Proto = auth_pb::ProvisionedPrincipal;
+    fn to_proto(&self) -> Self::Proto {
+        auth_pb::ProvisionedPrincipal {
+            principal_id: self.principal_id.clone(),
+            created: self.created,
+        }
+    }
 }
 
 #[cfg(test)]
@@ -1028,5 +1169,183 @@ mod tests {
             HeaderValue::from_static("__Host-vink_sign_in=h2"),
         );
         assert_eq!(single_cookie(&headers, CHALLENGE_COOKIE), None);
+    }
+
+    /// Epic #884 PR 03: both codecs of every auth success carry the same value, and the Protobuf
+    /// requests decode into the inputs the JSON fixtures yield.
+    #[test]
+    fn auth_protobuf_fixtures_share_their_json_values() {
+        use crate::http::proto::auth_pb;
+        use crate::http::proto_fixtures::{assert_pair, assert_pb, request};
+        use time::macros::datetime;
+
+        let active = "018f3c2e-0000-7000-8000-00000000c001";
+        let principal = "11111111-1111-4111-8111-111111111111";
+        let account = |moderation, scope: Option<&str>| CurrentAccount {
+            moderation,
+            avatar: None,
+            notification_scope: scope.map(str::to_owned),
+            principal_id: principal.into(),
+            display_name: "An Nhiên".into(),
+        };
+        assert_pair(
+            "auth.challenge.response.json",
+            "auth.challenge.response.pb",
+            &ChallengeSent {
+                expires_at: datetime!(2026-11-07 10:10:00 UTC),
+            },
+        );
+        assert_pair(
+            "auth.session.needs_principal.json",
+            "auth.session.needs_principal.pb",
+            &SessionState {
+                state: SessionStateKind::NeedsPrincipal,
+                principal_id: None,
+                account: None,
+            },
+        );
+        assert_pair(
+            "auth.session.active.json",
+            "auth.session.active.pb",
+            &SessionState {
+                state: SessionStateKind::Active,
+                principal_id: Some(active.into()),
+                account: None,
+            },
+        );
+        assert_pair(
+            "auth.session.active_account.json",
+            "auth.session.active_account.pb",
+            &SessionState {
+                state: SessionStateKind::Active,
+                principal_id: Some(principal.into()),
+                account: Some(account(None, None)),
+            },
+        );
+        assert_pair(
+            "auth.session.active_account_notifications.json",
+            "auth.session.active_account_notifications.pb",
+            &SessionState {
+                state: SessionStateKind::Active,
+                principal_id: Some(principal.into()),
+                account: Some(account(
+                    Some(ModeratorCapabilities {
+                        works: true,
+                        comments: true,
+                    }),
+                    Some("Sk0yXVvhXl4tW0kQ2c8n1g"),
+                )),
+            },
+        );
+        assert_pair(
+            "auth.session.account.json",
+            "auth.session.account.pb",
+            &account(None, None),
+        );
+        assert_pair(
+            "auth.principal.response.json",
+            "auth.principal.response.pb",
+            &ProvisionedPrincipal {
+                principal_id: active.into(),
+                created: true,
+            },
+        );
+        assert_pb(
+            "auth.email.response.pb",
+            &EmailStatus {
+                principal_id: principal.into(),
+                binding: VerifiedEmail {
+                    session_id: Uuid::parse_str("018f3c2e-0000-7000-8000-00000000e001").unwrap(),
+                    verified_email: "author@example.test".into(),
+                },
+            },
+        );
+
+        let start: StartSignInRequest = request(
+            "auth.email_challenge.request.pb",
+            auth_pb::EmailChallengeRequest {
+                email: Some("tac.gia@vi-du.vn".into()),
+            },
+        );
+        let json: StartSignInRequest =
+            serde_json::from_value(fixture("auth.challenge.request.json")).unwrap();
+        assert_eq!(start.email, json.email);
+        let complete: CompleteSignInRequest = request(
+            "auth.complete.request.pb",
+            auth_pb::CompleteSignInRequest {
+                code: Some(
+                    serde_json::from_value::<CompleteSignInRequest>(fixture(
+                        "auth.complete.request.json",
+                    ))
+                    .unwrap()
+                    .code,
+                ),
+            },
+        );
+        assert_eq!(
+            complete.code,
+            fixture("auth.complete.request.json")["code"]
+                .as_str()
+                .unwrap()
+        );
+        let login: LoginRequest = request(
+            "auth.login.request.pb",
+            auth_pb::LoginRequest {
+                username: Some("trieu_nguyen".into()),
+                password: Some("correct-horse-battery-staple".into()),
+            },
+        );
+        let json: LoginRequest =
+            serde_json::from_value(fixture("auth.login.request.json")).unwrap();
+        assert_eq!(
+            (login.username, login.password),
+            (json.username, json.password)
+        );
+        let register: RegisterRequest = request(
+            "auth.register.request.pb",
+            auth_pb::RegisterRequest {
+                email: Some("author@example.test".into()),
+                code: Some("123456".into()),
+                username: Some("trieu_nguyen".into()),
+                password: Some("correct-horse-battery-staple".into()),
+            },
+        );
+        let json: RegisterRequest =
+            serde_json::from_value(fixture("auth.register.request.json")).unwrap();
+        assert_eq!(
+            (
+                register.email,
+                register.code,
+                register.username,
+                register.password
+            ),
+            (json.email, json.code, json.username, json.password)
+        );
+        let principal_request: ProvisionPrincipalRequest = request(
+            "auth.principal.request.pb",
+            auth_pb::ProvisionPrincipalRequest {
+                pen_name: Some("Nguyễn Thị Thơ".into()),
+            },
+        );
+        let json: ProvisionPrincipalRequest =
+            serde_json::from_value(fixture("auth.principal.request.json")).unwrap();
+        assert_eq!(principal_request.pen_name, json.pen_name);
+
+        // Proto3 defaults never stand in for a missing credential field.
+        for missing in [
+            auth_pb::LoginRequest {
+                username: None,
+                password: Some("x".repeat(12)),
+            },
+            auth_pb::LoginRequest {
+                username: Some("trieu_nguyen".into()),
+                password: None,
+            },
+        ] {
+            assert!(matches!(
+                LoginRequest::from_proto(missing),
+                Err(ApiError::Validation { .. })
+            ));
+        }
     }
 }
