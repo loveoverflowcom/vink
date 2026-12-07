@@ -899,7 +899,7 @@ mod governance {
     impl TryFrom<reports_pb::ReportResolution> for ReportResolution {
         type Error = Refusal;
         fn try_from(pb: reports_pb::ReportResolution) -> Result<Self, Refusal> {
-            let _ = required(
+            required(
                 (!pb.report_id.is_empty()).then_some(()),
                 "missing report_id",
             )?;

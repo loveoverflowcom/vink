@@ -13,6 +13,8 @@ node apps/vink-web/dev-server.mjs target/spa 8080 3000
 
 Mở `http://127.0.0.1:8080`, kể cả khi backend dừng. Frontend phát hành gồm `target/spa/index.html` và `_v/<git-sha>/pkg/`. Build cũng chép các nhóm tĩnh sang `_h/<digest>/` để host loopback phục vụ đúng URL của bản phát hành. Source archive thiếu thư mục Git cần truyền `VINK_SPA_REVISION` đủ 40 chữ số hex thường. Hai cờ `VINK_SPA_*` bật điều khiển tương ứng khi deployment đã bật backend, mặc định tắt. Backend quyết định quyền cho mỗi request.
 
+`build spa --release` mặc định tạo gói WASM theo route và kiểm ngân sách trước khi công bố index. Đặt `VINK_WASM_SPLIT=0` để dựng monolith cho khảo sát hoặc cho một revision phát hành mới. Hai biến thể khác byte nên phải ở hai site kiểm riêng. Khi quay lại revision từng phát hành, giữ gói đã lưu cùng SHA và không dựng lại biến thể khác dưới namespace đó. [Ngân sách và cách đo](web-performance-baseline.md#ngân-sách-wasm-cho-standalone-905)
+
 Trong terminal khác, với App/Identity scratch đã chuẩn bị và credential runtime phù hợp:
 
 ```sh

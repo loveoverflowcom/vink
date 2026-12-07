@@ -19,6 +19,7 @@ import { nativeAuthorMetrics } from './work-view-author.mjs';
 import { standaloneWorkViewCheck } from './work-views-smoke.mjs';
 import { readerSave } from './saved-works-smoke.mjs';
 import { taxonomyRequestLedger } from './discovery-taxonomy-ledger.mjs';
+import { splitJourney } from './web-split-performance.mjs';
 
 const API = '/api/v1/auth/password';
 const LOGIN_URL = '/api/v1/auth/login';
@@ -1598,6 +1599,17 @@ export async function standalone(page, {args, check, openPage}) {
   check(await page.eval(`performance.getEntriesByType('resource').some(e => new URL(e.name).pathname === '/api/v1/works/${work}/reader')`),
     'Reader loaded the authorized HTTP projection');
   await publicCore('guest Reader deep link');
+  const authorSplit = await splitJourney(page);
+  const sampleAuthor = '.vk-work-byline a[href^="/@"]';
+  await page.waitFor(q(sampleAuthor), 'sample Reader byline opens its author');
+  await page.click(sampleAuthor);
+  await page.waitFor(q('#author-profile-heading'), 'public author from Reader');
+  await authorSplit.expect('Reader to author', 'author');
+  await page.eval('history.back()');
+  await page.waitFor(q('.vk-document'), 'Reader after returning from author');
+  await page.eval('history.forward()');
+  await page.waitFor(q('#author-profile-heading'), 'author reopened from history');
+  await authorSplit.expect('Reader to author repeated', 'author');
   await page.goto(base + '/?q=' + encodeURIComponent('mưa'));
   await page.waitFor(q('.vk-public-row__link'), 'search results');
   await page.click('.vk-public-row__link');
@@ -1634,6 +1646,7 @@ export async function standalone(page, {args, check, openPage}) {
   check(await page.eval(`location.pathname === '/thong-bao' && document.querySelectorAll('main h1').length === 1
     && !document.querySelector('main a[href="/toi"], #notification-page-title')`),
     'CSR Inbox keeps its URL and has no guest-only account prompt');
+  await (await splitJourney(page)).expect('guest Inbox', 'notifications');
 
   await page.goto(base + '/ban-viet');
   await page.waitFor(q('.vk-desk-access--guest'), '#612 standalone resolves the guest Desk');
@@ -1642,6 +1655,7 @@ export async function standalone(page, {args, check, openPage}) {
     !performance.getEntriesByType('resource').some(e =>
       ['/api/v1/author/works', '/api/v1/drafts'].includes(new URL(e.name).pathname))`),
     '#612 standalone guest actions render without any private list request');
+  await (await splitJourney(page)).expect('guest Desk', 'desk');
   await page.click('#desk-sign-in');
   await page.waitFor(`location.pathname === '/toi' && new URLSearchParams(location.search).get('next') === '/ban-viet' && ${q(LOGIN)}`,
     '#612 standalone guest sign-in preserves the Desk return target');
@@ -1893,6 +1907,7 @@ export async function standalone(page, {args, check, openPage}) {
   await page.waitFor(`location.search === '?mode=following' && ${discoveryLink}`, 'CSR Back returns to the no-follows state');
   const id = await createDraft(page, 'Bản thảo trên Vink');
   check(await page.body() === DRAFT_TEXT, 'saved Vietnamese draft reopens after a full document reload');
+  await (await splitJourney(page)).expect('author Editor direct reload', 'editor');
   await page.typeInBody(' Chưa lưu.');
   await page.click('.vk-editor-heading__back');
   await page.waitFor(`document.querySelector('[data-testid=leave-editor]')?.open`, 'unsaved exit guard');

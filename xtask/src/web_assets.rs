@@ -24,7 +24,14 @@ const EDITOR_RUNTIME_DIR: &str = "apps/vink-web/editor";
 const MARKDOWN_FIXTURE: &str = "services/vink-app/tests/fixtures/title-authority/markdown.json";
 const RENDER_FIXTURE: &str = "services/vink-app/tests/fixtures/title-authority/render.json";
 const BINDGEN_FLAGS: &[&str] = &["--target", "web", "--no-typescript", "--out-name", "vink"];
-const PRODUCT_ASSETS: &[&str] = &["vink-editor.js", "vink.css", "fonts", "brand", "empty"];
+const PRODUCT_ASSETS: &[&str] = &[
+    "vink-editor.js",
+    "vink.css",
+    "fonts",
+    "brand",
+    "empty",
+    "avatars",
+];
 // The reviewed CLI reads npm manifests by path if the input contains package_json metadata.
 // Guard reuse to this CLI version and to modules without such references.
 const REVIEWED_BINDGEN: &str = "wasm-bindgen 0.2.130";
@@ -1578,6 +1585,9 @@ mod tests {
             parts.insert("wasm".into(), key.into());
             p.bindgen_step(Some(key), parts, bindgen_fixture).unwrap();
             stage_product_outputs(&p);
+            let avatars = p.stage().join("avatars");
+            fs::create_dir(&avatars).unwrap();
+            fs::write(avatars.join("sample.webp"), b"avatar fixture").unwrap();
             p.publish().unwrap();
         };
         build(SSR, "dev-hydrate");

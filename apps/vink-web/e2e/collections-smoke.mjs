@@ -1,3 +1,4 @@
+import { splitJourney } from './web-split-performance.mjs';
 // Product Web and v1 Collections across separate native sessions; local outbox and test verdicts.
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -712,6 +713,11 @@ export async function collections(author, { args, check, openPage }) {
   check(await guest.eval(`document.querySelector('${UI_CONTEXT} a[rel=prev]')?.getAttribute('href') === ${JSON.stringify(contextHref(first.id,id))}`), 'previous remains in that same context');
   await assertReader(guest, base + '/tac-pham/' + first.id, `document.querySelector('#collections-title')?.innerText === 'Bộ sưu tập liên quan'`);
   check(await guest.eval(`!document.querySelector('${UI_CONTEXT}')`), 'standalone Reader does not choose a collection');
+
+  await standalone.goto(csr + detailHref(id));
+  await standalone.waitFor(`document.querySelector('#collection-title')?.innerText === ${JSON.stringify(NAME)}`,
+    'approved collection deep link in CSR');
+  await (await splitJourney(standalone)).expect('approved public collection', 'collection');
 
   await standalone.send('Emulation.setEmulatedMedia', { features:[{ name:'prefers-color-scheme', value:'dark' }, { name:'prefers-reduced-motion', value:'reduce' }] });
   await standalone.viewport(320, 850);

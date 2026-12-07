@@ -44,6 +44,7 @@ import { deskBudget, markdownBudget } from './editor-markdown-budget.mjs';
 import { documentBudget, readerLongDocumentBudget } from './document-budget.mjs';
 import { readerIntentCost } from './reader-intent-cost.mjs';
 import { webPerfBaseline } from './web-perf-baseline.mjs';
+import { measureStandalonePair } from './web-split-performance.mjs';
 import { readerContainment } from './reader-containment.mjs';
 import { discoveryReturnPosition } from './discovery-return-position.mjs';
 import { recordTransport } from './web-request-ledger.mjs';
@@ -7843,6 +7844,12 @@ try {
     await standaloneDiscussionReply(cdp);
     await page.send('Page.bringToFront');
     await standalone(page, { args, check, openPage: (isolated) => openPage(cdp, isolated) });
+    if (args['split-reference']) {
+      const results = await measureStandalonePair(page, {
+        args, openPage: isolated => openPage(cdp, isolated), reference: args['split-reference'],
+      });
+      console.log('WASM_SPLIT_PAIR ' + JSON.stringify(results));
+    }
   }
   else if (args.phase === 'auth-password') await passwordAuth(page, { args, check, textContrast, openPage: (isolated) => openPage(cdp, isolated) });
   else if (args.phase === 'account-deletion') await accountDeletion(page, { args, check, openPage: (isolated) => openPage(cdp, isolated) });

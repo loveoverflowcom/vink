@@ -52,6 +52,7 @@ pub fn bundle(release: bool, perf_probe: bool, operation: Operation) -> Result<(
         &pkg,
         None,
         release || operation == Operation::Verify,
+        false,
     )?;
     link_avatar_namespaces(&site, &pkg)
 }
@@ -63,9 +64,35 @@ pub fn api(release: bool) -> Result<(), String> {
 }
 
 pub const SPA_SCRATCH_SITE: &str = "target/verify-spa";
+pub const SPA_REFERENCE_SITE: &str = "target/verify-spa-monolith";
+
+pub(crate) fn wasm_split(release: bool) -> Result<bool, String> {
+    if !release {
+        return Ok(false);
+    }
+    match std::env::var("VINK_WASM_SPLIT").as_deref() {
+        Ok("1") | Err(std::env::VarError::NotPresent) => Ok(true),
+        Ok("0") => Ok(false),
+        _ => Err("VINK_WASM_SPLIT must be 0 or 1".into()),
+    }
+}
 
 pub fn spa(release: bool, scratch: bool) -> Result<(), String> {
+    let site = if scratch {
+        SPA_SCRATCH_SITE
+    } else {
+        "target/spa"
+    };
+    spa_at(site, release, scratch, wasm_split(release)?)
+}
+
+pub(crate) fn spa_reference() -> Result<(), String> {
+    spa_at(SPA_REFERENCE_SITE, true, true, false)
+}
+
+fn spa_at(site: &str, release: bool, scratch: bool, split: bool) -> Result<(), String> {
     let root = root();
+    let site = root.join(site);
     let revision = match std::env::var("VINK_SPA_REVISION") {
         Ok(revision) => revision,
         Err(_) => {
@@ -84,11 +111,6 @@ pub fn spa(release: bool, scratch: bool) -> Result<(), String> {
     {
         return Err("VINK_SPA_REVISION requires a full lowercase Git SHA".into());
     }
-    let site = root.join(if scratch {
-        SPA_SCRATCH_SITE
-    } else {
-        "target/spa"
-    });
     let prefix = format!("/_v/{revision}");
     let pkg = site.join("_v").join(&revision).join("pkg");
     // These public presentation hints never grant access. The API enforces its own flags.
@@ -133,7 +155,14 @@ pub fn spa(release: bool, scratch: bool) -> Result<(), String> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
         Err(e) => return Err(format!("clear {}: {e}", entry.display())),
     }
-    bundle_at(release, "csr", &pkg, Some(&prefix), release || scratch)?;
+    bundle_at(
+        release,
+        "csr",
+        &pkg,
+        Some(&prefix),
+        release || scratch,
+        split,
+    )?;
     link_static_namespaces(&site, &pkg, &digests)?;
     link_avatar_namespaces(&site, &pkg)?;
     let index_started = Instant::now();
@@ -189,6 +218,7 @@ fn bundle_at(
     pkg: &Path,
     prefix: Option<&str>,
     strip_names: bool,
+    split: bool,
 ) -> Result<(), String> {
     let root = root();
     let rustc_version = doctor::toolchain(&root)?;
@@ -199,13 +229,6 @@ fn bundle_at(
     let effective_prefix = prefix
         .map(str::to_owned)
         .or_else(|| std::env::var("VINK_ASSET_PREFIX").ok());
-    let split = release
-        && feature == "csr"
-        && match std::env::var("VINK_WASM_SPLIT").as_deref() {
-            Ok("1") => true,
-            Ok("0") | Err(std::env::VarError::NotPresent) => false,
-            _ => return Err("VINK_WASM_SPLIT must be 0 or 1".into()),
-        };
     let feature = if split { "csr,wasm-split" } else { feature };
     let mut package = Package::new(
         &root,
@@ -269,6 +292,17 @@ fn bundle_at(
         .join("vink_web.wasm");
     let raw = package.record_rust_wasm(&root, &wasm_file, freshness, compile)?;
     package.bindgen(&wasm_file, raw, strip_names)?;
+    if split {
+        let started = Instant::now();
+        crate::web_split_budget::verify(&root, &package.stage())?;
+        package.record_step(
+            WebArtifactId::WasmSplitBudget,
+            "VERIFIED",
+            started.elapsed().as_millis() as u64,
+            String::new(),
+            "manifest graph and Brotli q11 limits".into(),
+        );
+    }
     package.editor_js(&root, &node_version)?;
     package.tailwind_css(&root, release, &node_version, static_digests.as_deref())?;
 

@@ -16,6 +16,12 @@ Thiết kế phát hành ở trạng thái `DESIGN_PROPOSED`. [VDR-EDGE-FRONTEND
 
 Index tĩnh có tiêu đề chung và hướng dẫn bật JavaScript. Người đọc cần tải WASM và nhận câu trả lời của API trước khi thấy văn bản. Trình thu thập chỉ đọc HTML ban đầu sẽ thấy preview chung. HTTP status của document mô tả việc tải shell. API trả trạng thái của tác phẩm, kể cả khi quyền đọc thay đổi hoặc backend ngừng phục vụ. Mốc cần đo là **văn bản đầu tiên thật sự hiển thị** bên cạnh TTFB, FCP, LCP và thời điểm tương tác. [PRD §9](../product/requirements.md)
 
+## Phân phối mã theo hành trình
+
+CSR release giữ router và các đường đọc Khám phá, Reader, Thẻ trong lõi. Route riêng tư và các thao tác nặng tải closure của mình từ cùng revision khi cần. API sở hữu quyền đọc hoặc ghi dù người dùng đã có chunk. Tổng byte của một phiên dùng mọi tính năng có thể tăng do chi phí chia module. Ngân sách áp dụng cho bundle ban đầu và tổng WASM của bản phát hành. [Nguồn đo và ngưỡng](../engineering/web-performance-baseline.md#ngân-sách-wasm-cho-standalone-905)
+
+Giữ `DefaultDocumentHtml` và `content-visibility` cho Reader. Trong legacy SSR, trình duyệt có toàn văn từ HTML và vẫn hydrate giao diện quanh thân bài. Trong CSR, client dựng thân bài từ hình chiếu API đã được cấp phép. Leptos Islands cần một bước sinh HTML theo route để đạt lợi ích no-JS và metadata theo tác phẩm. Hoãn Islands Product để giữ mô hình Pages + API độc lập theo #504. [Đối chứng nhiều đoạn](../engineering/web-performance-baseline.md#reader-nhiều-đoạn-274)
+
 ## Phát hành
 
 Giữ Pages hiện hữu và cùng origin để dùng lại hợp đồng private của API. Worker kiểm inventory cả khi phục vụ asset, nên cần đo số invocation, CPU, giới hạn dung lượng và lưu lượng trên account trước cutover. Static hosting khác có thể phục vụ cùng artifact bằng fallback cho document và proxy cùng origin cho API. Gói trả phí và việc đổi production cần quyết định riêng. [Quy trình và trạng thái](../engineering/edge-frontend-implementation.md)

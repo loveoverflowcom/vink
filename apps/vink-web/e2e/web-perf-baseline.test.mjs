@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { COMPRESSION_PARAMETERS, distribution, measureCompressedBytes } from './web-perf-baseline.mjs';
+import { assertWasmClosure, readinessGate } from './web-split-performance.mjs';
 import { assertNoHydrationRead, classifyTransport, countTransport, createTransportLedger } from './web-request-ledger.mjs';
 
 test('lab summary reports the raw sample size, true median, nearest-rank p95 and spread', () => {
@@ -78,4 +79,28 @@ test('artifact compression helper reports exact raw, gzip-6, brotli-6, brotli-11
   assert.equal(COMPRESSION_PARAMETERS.gzip.level, 6);
   assert.equal(COMPRESSION_PARAMETERS.brotli_dynamic.quality, 6);
   assert.equal(COMPRESSION_PARAMETERS.brotli_static.quality, 11);
+});
+
+test('split qualification rejects an eager module, duplicate fetch or readiness regression', () => {
+  const core = ['vink_bg.wasm'];
+  assert.doesNotThrow(() => assertWasmClosure(core, core, 'guest Explore'));
+  assert.throws(() => assertWasmClosure([...core, 'split_editor.wasm'], core, 'guest Explore'), /guest Explore/);
+  assert.throws(() => assertWasmClosure([...core, ...core], core, 'guest Reader'), /guest Reader/);
+
+  const rows = [];
+  for (const cpu of [1, 4]) {
+    for (const state of ['cold', 'warm', 'reopen']) {
+      for (const variant of ['monolith', 'split']) {
+        for (let pair = 0; pair < (cpu === 1 ? 5 : 20); pair++) {
+          rows.push({ cpu, state, variant, heading: 700, ready: 800, longMs: 0, codeTransfer: 500 });
+        }
+      }
+    }
+  }
+  assert.equal(readinessGate(rows).length, 6);
+  const affected = rows.filter(({ cpu, state, variant }) => cpu === 4 && state === 'cold' && variant === 'split');
+  affected[0].ready = affected[1].ready = 1100;
+  assert.throws(() => readinessGate(rows), /Regression in ready, CPU 4, cold/);
+  rows.pop();
+  assert.throws(() => readinessGate(rows.slice(0, 8)), /Expected 5 pairs/);
 });

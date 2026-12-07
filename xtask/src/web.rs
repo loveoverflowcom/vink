@@ -350,6 +350,51 @@ fn smoke_with_env(
     )
 }
 
+fn standalone_perf_pair() -> bool {
+    std::env::var("VINK_STANDALONE_PERF_PAIR").as_deref() == Ok("1")
+}
+
+fn standalone_host(
+    root: &Path,
+    dir: &Path,
+    site: &str,
+    port: u16,
+    api_port: u16,
+) -> Result<Guard, String> {
+    let mut command = Command::new("node");
+    crate::env::clear_capabilities(&mut command);
+    command.current_dir(root);
+    if std::env::var("VINK_STANDALONE_WORKERD").as_deref() == Ok("1") {
+        let staged = dir.join(format!("pages-{port}"));
+        let mut pack = Command::new("python3");
+        pack.current_dir(root)
+            .args([
+                "-B",
+                "infra/cloudflare/production/artifacts.py",
+                "--spa",
+                site,
+                "--out",
+            ])
+            .arg(&staged);
+        crate::process::run(&mut pack, "stage standalone Pages deployment")?;
+        command
+            .arg("infra/cloudflare/production/local-edge.mjs")
+            .arg(staged)
+            .arg(format!("http://127.0.0.1:{api_port}"))
+            .arg(port.to_string());
+    } else {
+        command
+            .args(["apps/vink-web/dev-server.mjs", site])
+            .arg(port.to_string())
+            .arg(api_port.to_string());
+    }
+    let mut host = Guard(Some(command.spawn().map_err(|e| e.to_string())?));
+    crate::workflow::ready(&mut host, || {
+        std::net::TcpStream::connect(("127.0.0.1", port)).is_ok()
+    })?;
+    Ok(host)
+}
+
 /// Browser phases that run against the real Identity process (no fixture principal).
 #[derive(Clone, Copy)]
 enum IdentityPhase {
@@ -554,41 +599,13 @@ fn auth_web(
                 value.clone_from(&origin);
             }
         }
-        let mut command = Command::new("node");
-        crate::env::clear_capabilities(&mut command);
-        command.current_dir(root);
-        if std::env::var("VINK_STANDALONE_WORKERD").as_deref() == Ok("1") {
-            let staged = dir.join("pages");
-            let mut pack = Command::new("python3");
-            pack.current_dir(root)
-                .args([
-                    "-B",
-                    "infra/cloudflare/production/artifacts.py",
-                    "--spa",
-                    crate::build::SPA_SCRATCH_SITE,
-                    "--out",
-                ])
-                .arg(&staged);
-            crate::process::run(&mut pack, "stage standalone Pages deployment")?;
-            command
-                .arg("infra/cloudflare/production/local-edge.mjs")
-                .arg(staged)
-                .arg(format!("http://127.0.0.1:{}", app.port))
-                .arg(port.to_string());
-        } else {
-            command
-                .args([
-                    "apps/vink-web/dev-server.mjs",
-                    crate::build::SPA_SCRATCH_SITE,
-                ])
-                .arg(port.to_string())
-                .arg(app.port.to_string());
-        }
-        let mut host = Guard(Some(command.spawn().map_err(|e| e.to_string())?));
-        crate::workflow::ready(&mut host, || {
-            std::net::TcpStream::connect(("127.0.0.1", port)).is_ok()
-        })?;
-        frontend = Some(host);
+        frontend = Some(standalone_host(
+            root,
+            dir,
+            crate::build::SPA_SCRATCH_SITE,
+            port,
+            app.port,
+        )?);
         origin
     } else {
         format!("http://127.0.0.1:{}", app.port)
@@ -624,9 +641,25 @@ fn auth_web(
                 .iter()
                 .find(|(key, _)| key == "VINK_MIGRATE_DATABASE_URL")
                 .ok_or("missing standalone scratch database URL")?;
+            let mut args = vec!["--phase", "standalone", "--outbox", &outbox];
+            let reference;
+            let _reference_host = if standalone_perf_pair() {
+                let port = free_port()?;
+                reference = format!("http://127.0.0.1:{port}");
+                args.extend(["--split-reference", &reference]);
+                Some(standalone_host(
+                    root,
+                    dir,
+                    crate::build::SPA_REFERENCE_SITE,
+                    port,
+                    app.port,
+                )?)
+            } else {
+                None
+            };
             smoke_with_env(
                 root,
-                &["--phase", "standalone", "--outbox", &outbox],
+                &args,
                 chrome,
                 &origin,
                 state,
@@ -893,9 +926,14 @@ fn native_auth_scratch(
         if matches!(phase, IdentityPhase::Standalone) {
             // The standalone writer checks a pending human review. Pin its isolated
             // fixture independently of the default evaluator and deployment settings.
+            // The public sample author must also qualify for Handle backfill and the byline.
             crate::identity::sql(
                 &with_database(admin_url, PASSWORD_AUTH_DATABASE)?,
-                "UPDATE moderation_automation_state SET mode = 'paused' WHERE id = 1",
+                &format!(
+                    "UPDATE moderation_automation_state SET mode = 'paused' WHERE id = 1;
+                     INSERT INTO principal_bindings (principal_id, authority, subject_id)
+                     VALUES ('{SAMPLE_AUTHOR}', 'fixture', '{SAMPLE_AUTHOR}');"
+                ),
             )?;
             seed_tag_catalog(root, &app)?;
             crate::process::run(
@@ -990,12 +1028,33 @@ pub fn verify_selected(report: &mut Report, env: &Env, plan: &Plan) -> bool {
             return false;
         }
     };
+    if standalone_perf_pair()
+        && (!plan.scenarios.contains(&Scenario::Standalone)
+            || crate::build::wasm_split(plan.request.release) != Ok(true))
+    {
+        report.fail(
+            "WASM performance pair",
+            "requires split CSR and --scenario standalone --release",
+        );
+        return false;
+    }
     if !report.step("selected artifacts", || crate::workflow::artifacts(plan)) {
+        return false;
+    }
+    if standalone_perf_pair()
+        && !report.step(
+            "same-source standalone monolith reference",
+            crate::build::spa_reference,
+        )
+    {
         return false;
     }
     if !report.step("browser bundle contains no credentials", || {
         if plan.artifacts.contains(&crate::plan::Artifact::Spa) {
             bundle_secrets(&root.join(crate::build::SPA_SCRATCH_SITE))?;
+        }
+        if standalone_perf_pair() {
+            bundle_secrets(&root.join(crate::build::SPA_REFERENCE_SITE))?;
         }
         if plan.artifacts.contains(&crate::plan::Artifact::Bundle) {
             bundle_secrets(&root.join("target/site/pkg"))?;

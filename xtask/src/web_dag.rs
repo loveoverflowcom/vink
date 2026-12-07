@@ -16,6 +16,7 @@ pub enum WebArtifactId {
     WebBoundary,
     RustWasm,
     WasmBindgen,
+    WasmSplitBudget,
     TailwindCss,
     EditorJs,
     StaticFonts,
@@ -32,6 +33,7 @@ impl WebArtifactId {
             Self::WebBoundary => "web-boundary",
             Self::RustWasm => "rust-wasm",
             Self::WasmBindgen => "wasm-bindgen",
+            Self::WasmSplitBudget => "wasm-split-budget",
             Self::TailwindCss => "tailwind-css",
             Self::EditorJs => "editor-js",
             Self::StaticFonts => "static-fonts",
@@ -349,10 +351,28 @@ const STATIC_AVATARS_SPEC: WebArtifactSpec = WebArtifactSpec {
     reuse_strategy: "direct-source-digest + manifest-check",
 };
 
+const WASM_SPLIT_BUDGET_SPEC: WebArtifactSpec = WebArtifactSpec {
+    id: WebArtifactId::WasmSplitBudget,
+    depends_on: &[WebArtifactId::WasmBindgen],
+    input_files: &[
+        "xtask/src/web_split_budget.rs",
+        "infra/cloudflare/production/precompress.mjs",
+    ],
+    input_dirs: &[],
+    relevant_env: &["VINK_WASM_SPLIT"],
+    tools: &["node"],
+    profile_sensitive: true,
+    feature_sensitive: true,
+    prefix_sensitive: false,
+    outputs: &[],
+    reuse_strategy: "validated-every-split-build",
+};
+
 const SPA_INDEX_SPEC: WebArtifactSpec = WebArtifactSpec {
     id: WebArtifactId::SpaIndex,
     depends_on: &[
         WebArtifactId::WasmBindgen,
+        WebArtifactId::WasmSplitBudget,
         WebArtifactId::TailwindCss,
         WebArtifactId::EditorJs,
         WebArtifactId::StaticFonts,
@@ -393,6 +413,7 @@ const SPA_DAG: &[WebArtifactSpec] = &[
     WEB_BOUNDARY_SPEC,
     RUST_WASM_SPEC,
     WASM_BINDGEN_SPEC,
+    WASM_SPLIT_BUDGET_SPEC,
     TAILWIND_CSS_SPEC,
     EDITOR_JS_SPEC,
     STATIC_FONTS_SPEC,

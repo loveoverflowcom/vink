@@ -796,10 +796,7 @@ impl Plan {
         };
         for artifact in &self.artifacts {
             let feature = match artifact {
-                Artifact::Spa
-                    if self.request.release
-                        && std::env::var("VINK_WASM_SPLIT").as_deref() == Ok("1") =>
-                {
+                Artifact::Spa if crate::build::wasm_split(self.request.release) == Ok(true) => {
                     "csr,wasm-split"
                 }
                 Artifact::Spa => "csr",
