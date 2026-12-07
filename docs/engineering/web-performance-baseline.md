@@ -109,6 +109,42 @@ chọn khác trong CHOICE-01, cần quyết định về chi phí khởi tạo r
 Xem [spike #902](https://github.com/loveoverflowcom/vink/issues/902) và
 [điều kiện triển khai #903](https://github.com/loveoverflowcom/vink/issues/903).
 
+Trong bản CSR scratch, route `/ban-viet/:id` dùng `Lazy<EditorRoute>` với view
+`DraftEditor`. CLI `wasm_split_cli_support` 0.2.5 nhận bản liên kết với
+`-C link-arg=--emit-relocs` trước bindgen 0.2.130 (`--keep-lld-exports --no-demangle`).
+Bỏ name section trên core và chunk. Core còn **1.500.036 byte** Brotli q11, chunk Editor
+**181.884 byte**, glue chính **13.027 byte** và glue tải chunk **699 byte**.
+Riêng WASM mở Khám phá giảm 101.460 byte (6,34%) so với CSR phát hành. Sau lượt đầu
+vào editor, tổng WASM tăng 80.424 byte (5,02%). Các mốc 1,50/1,00/0,50 MiB ở Epic
+vẫn là giả thuyết ngân sách. Dùng baseline riêng cho từng entry và tính cả tổng theo hành trình.
+
+Deep link nháp của khách tải chunk rồi hiển thị yêu cầu đăng nhập. Trong đối chứng cùng URL,
+Chrome trả 404 đúng request chunk. WASM báo `unreachable`, còn lại shell và thiếu nút thử lại
+của route. Với pin hiện hành, kết quả spike dừng ở scratch. Ràng buộc mã sinh và ca phục hồi
+cùng phải được giải quyết trước khi dùng loader này trong Product.
+
+Với App và PostgreSQL 17.11 local, seed `[Mẫu] Mưa trên phố cũ` và principal tác giả
+fixture, Khám phá → Bàn viết chỉ yêu cầu core. Click mở đúng tác phẩm tải chunk Editor
+và `vink-editor.js`. Vùng nhập CodeMirror xuất hiện; quay lại Bàn viết rồi mở lại editor trong
+cùng document không phát thêm request cho hai tệp đó.
+
+| Khám phá trên Chrome | Cache | Tiêu đề (ms) | Hàng tác phẩm sẵn sàng p50 / p95 (ms) | Tổng long task (ms) | JS + WASM transfer (byte) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| CSR monolith | Cold | 3.932 | 4.021 / 4.051 | 139 | 8.813.634 |
+| CSR split Editor | Cold | 3.629 | 3.718 / 3.721 | 138 | 8.068.417 |
+| SSR + hydrate monolith | Cold | 503 | 5.466 / 5.467 | 199 | 12.209.984 |
+| CSR monolith | Reload | 3.640 | 3.694 / 3.697 | 0 | 8.692.870 |
+| CSR split Editor | Reload | 3.337 | 3.389 / 3.393 | 0 | 7.945.379 |
+| SSR + hydrate monolith | Reload | 73 | 5.015 / 5.020 | 0 | 12.088.219 |
+
+Chrome 158.0.8127.108, 390 × 844, DPR 3, CPU 4×, latency 40 ms, download 20 Mbit/s,
+upload 4 Mbit/s, HTTP identity. Mỗi ô có 5 lượt. Thứ tự ba biến thể xoay vòng, cold
+dùng browser context mới, reload dùng lại context. Tiêu đề và liên kết đầu tiên được đánh
+dấu lúc xuất hiện trong DOM; SSR chờ thêm `data-hydrated` cho mốc sẵn sàng. Long task
+là tổng thời gian trước mốc đó. Các cột đơn dùng median. p95 với 5 mẫu chỉ là mẫu lớn nhất.
+Resource Timing ghi nhận reload vẫn truyền WASM trên cấu hình này. Brotli ở bảng kích thước
+được đo offline. Chưa đo Android thật hoặc mạng production.
+
 Trong đối chứng Binaryen 133, bindgen giữ tên Rust mangled để chọn 2.342 symbol chứa
 `5pages4desk`. `wasm-split --no-placeholders --split-funcs=@desk-closure` tạo core
 1.572.219 byte và chunk 70.311 byte Brotli q11, so với 1.601.965 byte của monolith
@@ -116,6 +152,13 @@ cùng cờ đặt tên. Trên Chrome, khách mở `/` gặp `null function` trư
 Cùng core và JS đó, nạp chunk với imports `{primary}` trước `mount()` thì xuất hiện
 tiêu đề và liên kết tác phẩm. Phép chọn theo tên đã chuyển ít nhất một hàm cần lúc khởi động
 sang chunk. Nạp sớm cả hai làm tăng 40.565 byte WASM nén.
+
+Thu hẹp danh sách về 135 hàm có đường dẫn **bắt đầu** bằng `vink_web::pages::desk::`
+cho core 1.595.495 byte và chunk 11.674 byte Brotli q11. Chrome mở Khám phá và đọc
+bài mẫu mà chỉ tải core. Khi mở trực tiếp URL nháp, Chrome tải thêm chunk trước khi hiện
+yêu cầu đăng nhập. Phần giảm ở lượt đầu là 6.470 byte (0,40%), còn tổng khi vào Bàn viết
+tăng 5.204 byte. Đây là phép thử điều hướng trực tiếp. Tên symbol có thể đổi khi sửa Rust
+hoặc tối ưu liên kết. Phương án này chưa đủ cơ sở để đưa danh sách tên hàm vào build Product.
 
 ## Khởi tạo WASM khi mở lại (#490)
 
