@@ -18,7 +18,7 @@ const RESULTS_HEADING: &str = "author-search-results-heading";
 const RESULTS_SECTION: &str = "author-search-results";
 
 #[derive(Clone, Copy)]
-pub(super) struct AuthorSearchRead {
+pub(crate) struct AuthorSearchRead {
     q: StoredValue<String>,
     active_cursor: RwSignal<Option<String>>,
     generation: RwSignal<u64>,
@@ -50,6 +50,17 @@ impl AuthorSearchRead {
 
 #[component]
 pub(super) fn AuthorSearch(
+    context: ExploreContext,
+    read: AuthorSearchRead,
+    refresh: RwSignal<u64>,
+) -> impl IntoView {
+    #[cfg(all(feature = "wasm-split", feature = "csr", target_family = "wasm"))]
+    return crate::split_routes::author_search(context, read, refresh);
+    #[cfg(not(all(feature = "wasm-split", feature = "csr", target_family = "wasm")))]
+    author_search_content(context, read, refresh)
+}
+
+pub(crate) fn author_search_content(
     context: ExploreContext,
     read: AuthorSearchRead,
     refresh: RwSignal<u64>,
