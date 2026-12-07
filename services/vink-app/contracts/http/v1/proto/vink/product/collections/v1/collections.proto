@@ -1,0 +1,136 @@
+syntax = "proto3";
+
+package vink.product.collections.v1;
+
+// Personal Collections, owner and public reads (Epic #884 PR 04). Owner and public messages are
+// distinct. The command key and expected principal stay in headers, as in JSON.
+
+// Name and optional description of a collection. Request of `POST /api/v1/me/collections`;
+// an absent description is none (JSON omitted or `null`).
+message Metadata {
+  optional string name = 1;
+  optional string description = 2;
+}
+
+// `edit`: new metadata against the version the owner last read.
+message EditCommand {
+  optional int64 expected_metadata_version = 1;
+  optional string name = 2;
+  optional string description = 3;
+}
+
+// `add` / `remove`: one work.
+message WorkCommand {
+  optional string work_id = 1;
+}
+
+// `reorder`: the whole new order against the version the owner last read.
+message ReorderCommand {
+  optional int64 expected_order_version = 1;
+  repeated string work_ids = 2;
+}
+
+// `request_public`: against the metadata version the owner last read.
+message RequestPublicCommand {
+  optional int64 expected_metadata_version = 1;
+}
+
+// A command without data (`delete`, `make_private`).
+message BareCommand {}
+
+// Request of `POST /api/v1/me/collections/{collection_id}/commands` (`command` in JSON). An
+// empty `command` is a validation failure.
+message CommandRequest {
+  oneof command {
+    EditCommand edit = 1;
+    BareCommand delete = 2;
+    WorkCommand add = 3;
+    WorkCommand remove = 4;
+    ReorderCommand reorder = 5;
+    RequestPublicCommand request_public = 6;
+    BareCommand make_private = 7;
+  }
+}
+
+// Answer of both collection commands.
+message CommandReceipt {
+  string collection_id = 1;
+  bool applied = 2;
+}
+
+// One collection of the owner's list.
+message Summary {
+  string collection_id = 1;
+  string name = 2;
+  optional string description = 3;
+}
+
+// Answer of `GET /api/v1/me/collections`.
+message SummaryPage {
+  repeated Summary items = 1;
+  optional string next_cursor = 2;
+}
+
+// One member of the owner's view; `title` only while it is available.
+message OwnerMember {
+  string work_id = 1;
+  bool available = 2;
+  optional string title = 3;
+}
+
+// Answer of `GET /api/v1/me/collections/{collection_id}`. `requested_audience` is `private` or
+// `public`; `review` is `idle`, `pending`, `approved`, `rejected` or `retryable`.
+message OwnerCollection {
+  Summary summary = 1;
+  string requested_audience = 2;
+  string review = 3;
+  int64 metadata_version = 4;
+  int64 order_version = 5;
+  repeated OwnerMember members = 6;
+}
+
+// A public collection with the number of works the public can read.
+message PublicListing {
+  Summary summary = 1;
+  uint64 readable_count = 2;
+}
+
+// Answer of `GET /api/v1/authors/{handle}/collections` and `GET /api/v1/works/{work_id}/collections`.
+message PublicListingPage {
+  repeated PublicListing items = 1;
+  optional string next_cursor = 2;
+}
+
+// One readable member of a public collection.
+message PublicMember {
+  string work_id = 1;
+  string revision_id = 2;
+  string title = 3;
+}
+
+// One page of a public collection's members.
+message PublicMemberPage {
+  repeated PublicMember items = 1;
+  optional string next_cursor = 2;
+}
+
+// Answer of `GET /api/v1/collections/{collection_id}`.
+message PublicCollection {
+  PublicListing listing = 1;
+  PublicMemberPage members = 2;
+}
+
+// The reader's place in one public collection.
+message ReadingContext {
+  Summary summary = 1;
+  uint64 position = 2;
+  uint64 readable_count = 3;
+  optional string previous_work_id = 4;
+  optional string next_work_id = 5;
+}
+
+// Answer of `GET /api/v1/works/{work_id}/collections/{collection_id}/context`: JSON `null` is an
+// absent `context`.
+message ReadingContextResponse {
+  optional ReadingContext context = 1;
+}

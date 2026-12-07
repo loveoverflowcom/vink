@@ -639,3 +639,426 @@ mod product {
         }
     }
 }
+
+/// Epic #884 PR 04: the desk, tag, publication and collection requests and the responses without
+/// a typed fixture test of their own. Responses with one pin both codecs there
+/// (`contract::tests`, `author_works`, `saved_works`, `appeals`).
+mod desk {
+    use time::macros::datetime;
+    use uuid::Uuid;
+
+    use super::*;
+    use crate::domain::document::DocumentData;
+    use crate::http::contract::collections as wire;
+    use crate::http::contract::{
+        AppealDto, AuthorProjection, CaptureSnapshotRequest, PublicTag, Publication,
+        ReaderResponse, RequestPublicRequest, SaveDraftRequest, SaveDraftTagsRequest,
+        SetPrivateRequest,
+    };
+    use crate::http::proto::{
+        OwnAppeals, ReadingContextAnswer, collections_pb, publication_pb, tags_pb, writing_pb,
+    };
+
+    const WORK: &str = "33333333-3333-4333-8333-333333333333";
+    const COLLECTION: &str = "11111111-1111-4111-8111-111111111111";
+
+    fn id(raw: &str) -> Uuid {
+        Uuid::parse_str(raw).unwrap()
+    }
+
+    /// The request fixture decodes into the value its JSON twin yields.
+    fn request_twin<T>(pb_name: &str, message: T::Proto)
+    where
+        T: FromProto + serde::de::DeserializeOwned + PartialEq + std::fmt::Debug,
+    {
+        let from_pb: T = request(pb_name, message);
+        let json: T = serde_json::from_value(json_fixture(&pb_name.replace(".pb", ".json")))
+            .unwrap_or_else(|e| panic!("{pb_name}: {e}"));
+        assert_eq!(from_pb, json, "{pb_name}");
+    }
+
+    #[test]
+    fn draft_and_tag_requests_decode_like_their_json_twins() {
+        let json: SaveDraftRequest =
+            serde_json::from_value(json_fixture("draft.save.request.json"))
+                .expect("JSON request fixture");
+        request_twin::<SaveDraftRequest>(
+            "draft.save.request.pb",
+            writing_pb::SaveDraftRequest {
+                expected_version: Some(json.expected_version),
+                title: json.title.clone(),
+                document: Some(writing_pb::Document::from(&json.document)),
+            },
+        );
+        // Vietnamese marks, combining sequences, blank lines and stanza indentation survive as
+        // the exact source bytes, in NFC and NFD alike (AC-02).
+        let source = "Phố cũ mưa giăng,\n\n\n    Mưa\u{0300} rơi \u{1EF9} — e\u{0301}m.\n";
+        let poem: SaveDraftRequest = request(
+            "draft.save.unicode.request.pb",
+            writing_pb::SaveDraftRequest {
+                expected_version: Some(7),
+                title: Some("Khổ thơ — Mưa".into()),
+                document: Some(writing_pb::Document {
+                    format: "default".into(),
+                    source: source.into(),
+                }),
+            },
+        );
+        assert_eq!(
+            poem.document,
+            DocumentData {
+                format: "default".into(),
+                source: source.into(),
+            }
+        );
+
+        let json: SaveDraftTagsRequest =
+            serde_json::from_value(json_fixture("draft.tags.put.request.json")).unwrap();
+        request_twin::<SaveDraftTagsRequest>(
+            "draft.tags.put.request.pb",
+            tags_pb::SaveDraftTagsRequest {
+                expected_version: Some(json.expected_version),
+                form_choice: json
+                    .form
+                    .clone()
+                    .map(tags_pb::save_draft_tags_request::FormChoice::FormId),
+                themes: json.themes.clone(),
+            },
+        );
+
+        // `POST /drafts`: an empty body is `default`; `markdown` is explicit.
+        let created = writing_pb::CreateDraftRequest {
+            format: Some("markdown".into()),
+        };
+        assert_bytes("draft.create.request.pb", &created.encode_to_vec());
+        assert_eq!(
+            writing_pb::CreateDraftRequest::decode(&[][..]).unwrap(),
+            writing_pb::CreateDraftRequest { format: None }
+        );
+    }
+
+    #[test]
+    fn omitted_fields_are_refusals_and_clears_are_explicit() {
+        use tags_pb::save_draft_tags_request::FormChoice;
+        let tags = tags_pb::SaveDraftTagsRequest {
+            expected_version: Some(4),
+            form_choice: Some(FormChoice::FormClear(true)),
+            themes: vec![],
+        };
+        let cleared = SaveDraftTagsRequest::from_proto(tags.clone()).unwrap();
+        assert_eq!((cleared.form, cleared.themes.len()), (None, 0));
+        for (bad, field) in [
+            (
+                tags_pb::SaveDraftTagsRequest {
+                    form_choice: None,
+                    ..tags.clone()
+                },
+                "form",
+            ),
+            (
+                tags_pb::SaveDraftTagsRequest {
+                    form_choice: Some(FormChoice::FormClear(false)),
+                    ..tags.clone()
+                },
+                "form",
+            ),
+            (
+                tags_pb::SaveDraftTagsRequest {
+                    expected_version: None,
+                    ..tags.clone()
+                },
+                "expected_version",
+            ),
+        ] {
+            assert!(
+                matches!(SaveDraftTagsRequest::from_proto(bad), Err(ApiError::Validation { field: f, .. }) if f == field),
+                "{field}"
+            );
+        }
+        let draft = writing_pb::SaveDraftRequest {
+            expected_version: Some(3),
+            title: None,
+            document: Some(writing_pb::Document {
+                format: "markdown".into(),
+                source: "# Mưa".into(),
+            }),
+        };
+        // A markdown save omits the title; the version and document are never implied.
+        assert_eq!(
+            SaveDraftRequest::from_proto(draft.clone()).unwrap().title,
+            None
+        );
+        for (bad, field) in [
+            (
+                writing_pb::SaveDraftRequest {
+                    expected_version: None,
+                    ..draft.clone()
+                },
+                "expected_version",
+            ),
+            (
+                writing_pb::SaveDraftRequest {
+                    document: None,
+                    ..draft.clone()
+                },
+                "document",
+            ),
+        ] {
+            assert!(
+                matches!(SaveDraftRequest::from_proto(bad), Err(ApiError::Validation { field: f, .. }) if f == field),
+                "{field}"
+            );
+        }
+        let capture = publication_pb::CaptureSnapshotRequest {
+            command_key: Some("k".into()),
+            expected_draft_version: Some(0),
+            expected_metadata_version: None,
+        };
+        assert!(matches!(
+            CaptureSnapshotRequest::from_proto(capture),
+            Err(ApiError::Validation {
+                field: "expected_metadata_version",
+                ..
+            })
+        ));
+        for command in [
+            collections_pb::CommandRequest { command: None },
+            collections_pb::CommandRequest {
+                command: Some(collections_pb::command_request::Command::Add(
+                    collections_pb::WorkCommand {
+                        work_id: Some("not-a-uuid".into()),
+                    },
+                )),
+            },
+        ] {
+            assert!(matches!(
+                wire::CommandRequest::from_proto(command),
+                Err(ApiError::Validation { .. })
+            ));
+        }
+    }
+
+    #[test]
+    fn publication_commands_decode_like_their_json_twins() {
+        let json: CaptureSnapshotRequest =
+            serde_json::from_value(json_fixture("snapshot.capture.request.json")).unwrap();
+        request_twin::<CaptureSnapshotRequest>(
+            "snapshot.capture.request.pb",
+            publication_pb::CaptureSnapshotRequest {
+                command_key: Some(json.command_key.clone()),
+                expected_draft_version: Some(json.expected_draft_version),
+                expected_metadata_version: Some(json.expected_metadata_version),
+            },
+        );
+        let json: RequestPublicRequest =
+            serde_json::from_value(json_fixture("publication.request_public.request.json"))
+                .unwrap();
+        request_twin::<RequestPublicRequest>(
+            "publication.request_public.request.pb",
+            publication_pb::RequestPublicRequest {
+                command_key: Some(json.command_key.clone()),
+                revision_id: Some(json.revision_id.clone()),
+                expected_generation: Some(json.expected_generation),
+            },
+        );
+        for name in [
+            "publication.set_private.request.pb",
+            "publication.delete.request.pb",
+        ] {
+            let json: SetPrivateRequest =
+                serde_json::from_value(json_fixture(&name.replace(".pb", ".json"))).unwrap();
+            request_twin::<SetPrivateRequest>(
+                name,
+                publication_pb::AudienceCommandRequest {
+                    command_key: Some(json.command_key.clone()),
+                    expected_generation: Some(json.expected_generation),
+                },
+            );
+        }
+        assert_bytes(
+            "appeal.file.request.pb",
+            &publication_pb::FileAppealRequest {
+                expected_decision_version: Some(2),
+                author_reason: Some("Xin xem lại đoạn đã gửi.".into()),
+            }
+            .encode_to_vec(),
+        );
+    }
+
+    fn appeal() -> AppealDto {
+        AppealDto {
+            id: "0192f400-0000-7000-8000-000000000099".into(),
+            work_id: "0192f400-0000-7000-8000-000000000010".into(),
+            revision_id: "0192f400-0000-7000-8000-000000000011".into(),
+            decision_version: 2,
+            state: "open".into(),
+            notice: "not_sent",
+            resolution_reason: None,
+            author_reason: None,
+            resulting_decision_version: None,
+            created_at: datetime!(2026-11-12 00:00 UTC),
+        }
+    }
+
+    #[test]
+    fn reader_controls_and_appeals_have_protobuf_fixtures() {
+        let tag = |n: u8, facet: &'static str, label: &str, slug: &str| PublicTag {
+            tag_id: format!("a0000000-0000-4000-8000-0000000000{n:02}"),
+            facet,
+            label: label.into(),
+            slug: slug.into(),
+        };
+        assert_pb(
+            "reader.published.pb",
+            &ReaderResponse::Published(Publication {
+                work_id: WORK.into(),
+                revision_id: "44444444-4444-4444-8444-444444444444".into(),
+                title: "Mưa trên phố cũ".into(),
+                author_display_name: "Nhật Ánh".into(),
+                author: AuthorProjection::Linked(crate::application::handle::AuthorRef::new(
+                    "Nhật Ánh".into(),
+                    "ngay-nang".into(),
+                )),
+                published_at: datetime!(2026-10-30 08:00 UTC),
+                document: DocumentData {
+                    format: "default".into(),
+                    source: "Phố cũ mưa giăng sợi mỏng,\n\n    mái ngói rêu xanh.\n".into(),
+                },
+                tags: vec![tag(1, "form", "Thơ", "thơ")],
+                child_tags: vec![],
+            }),
+        );
+        assert_pb(
+            "reader.review_withdrawn.pb",
+            &ReaderResponse::ReviewWithdrawn {
+                work_id: WORK.into(),
+                author_name: "Nhật Ánh".into(),
+            },
+        );
+        assert_pb(
+            "reader.author_deleted.pb",
+            &ReaderResponse::AuthorDeleted {
+                work_id: WORK.into(),
+            },
+        );
+        let json = json_fixture("appeal.open.json");
+        assert_eq!(serde_json::to_value(appeal()).unwrap(), json);
+        assert_pb("appeal.own.pb", &OwnAppeals(vec![appeal()]));
+    }
+
+    fn summary(name: &str) -> wire::Summary {
+        wire::Summary {
+            collection_id: id(COLLECTION),
+            name: name.into(),
+            description: None,
+        }
+    }
+
+    #[test]
+    fn collection_messages_have_protobuf_fixtures() {
+        let json: wire::MetadataInput = serde_json::from_value(serde_json::json!({
+            "name": "Vệt mưa",
+            "description": "Những bài viết về mưa."
+        }))
+        .unwrap();
+        let from_pb: wire::MetadataInput = request(
+            "collections.create.request.pb",
+            collections_pb::Metadata {
+                name: Some(json.name.clone()),
+                description: json.description.clone(),
+            },
+        );
+        assert_eq!(
+            (from_pb.name, from_pb.description),
+            (json.name, json.description)
+        );
+        let reorder: wire::CommandRequest = request(
+            "collections.command.reorder.pb",
+            collections_pb::CommandRequest {
+                command: Some(collections_pb::command_request::Command::Reorder(
+                    collections_pb::ReorderCommand {
+                        expected_order_version: Some(3),
+                        work_ids: vec![WORK.into(), "44444444-4444-4444-8444-444444444444".into()],
+                    },
+                )),
+            },
+        );
+        assert!(matches!(
+            reorder,
+            wire::CommandRequest::Reorder {
+                expected_order_version: 3,
+                ref work_ids,
+            } if work_ids.len() == 2
+        ));
+        assert_pb(
+            "collections.receipt.pb",
+            &wire::CommandReceipt {
+                collection_id: id(COLLECTION),
+                applied: true,
+            },
+        );
+        assert_pb(
+            "collections.owner-list.pb",
+            &wire::Page {
+                items: vec![summary("Vệt mưa")],
+                next_cursor: Some("c1".into()),
+            },
+        );
+        assert_pb(
+            "collections.owner-detail.pb",
+            &wire::OwnerCollection {
+                summary: summary("Vệt mưa"),
+                requested_audience: wire::RequestedAudience::Public,
+                review: wire::ReviewState::Pending,
+                metadata_version: 2,
+                order_version: 3,
+                members: vec![
+                    wire::OwnerMember {
+                        work_id: id(WORK),
+                        available: true,
+                        title: Some("Mưa cuối ngày".into()),
+                    },
+                    wire::OwnerMember {
+                        work_id: id("44444444-4444-4444-8444-444444444444"),
+                        available: false,
+                        title: None,
+                    },
+                ],
+            },
+        );
+        let page: wire::PublicCollection =
+            serde_json::from_value(json_fixture("collections.public-page.json")).unwrap();
+        assert_pair(
+            "collections.public-page.json",
+            "collections.public-page.pb",
+            &page,
+        );
+        assert_pb(
+            "collections.listing-page.pb",
+            &wire::Page {
+                items: vec![wire::PublicListing {
+                    summary: summary("Vệt mưa"),
+                    readable_count: 1,
+                }],
+                next_cursor: None,
+            },
+        );
+        assert_pb(
+            "collections.context.pb",
+            &ReadingContextAnswer(Some(wire::ReadingContext {
+                summary: summary("Vệt mưa"),
+                position: 2,
+                readable_count: 3,
+                previous_work_id: Some(id(WORK)),
+                next_work_id: None,
+            })),
+        );
+        // JSON `null` is the empty message: no `context`, and no bytes on the wire.
+        assert!(
+            ReadingContextAnswer(None)
+                .to_proto()
+                .encode_to_vec()
+                .is_empty()
+        );
+    }
+}

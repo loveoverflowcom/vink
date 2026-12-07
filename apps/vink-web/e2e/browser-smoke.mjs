@@ -28,6 +28,7 @@ import { accountDeletion, closedAccountAppearance, passwordAuth, standalone } fr
 import { taxonomyPlayground } from '../../vink-preview/leptos/e2e/taxonomy-playground.mjs';
 import { evaluatorMessage } from './evaluator-message.mjs';
 import { collections } from './collections-smoke.mjs';
+import { requestBody, SCHEMAS } from './protobuf-request.mjs';
 import { enter, enterAdmin, publicationAuthor } from './publication-author-smoke.mjs';
 import { openStaffSession } from './staff-session.mjs';
 import { reviewWithdrawnPage } from './review-withdrawn-smoke.mjs';
@@ -1175,7 +1176,7 @@ class DraftGate {
     } else if (request.method === 'POST') {
       this.postCount++;
       this.posts.push(requestId);
-      this.lastPostBody = request.postData;
+      this.lastPostBody = requestBody(request, SCHEMAS.createDraft);
     } else {
       this.getURLs.set(requestId, request.url);
       this.requests.push(request.url);
@@ -4007,7 +4008,7 @@ async function draftDashboard(page) {
   await page.click('#create-draft');
   const lateCreate = await gate.next('posts');
   const latePosts = gate.postCount;
-  check(JSON.parse(gate.lastPostBody).format === 'markdown',
+  check(gate.lastPostBody?.format === 'markdown',
     '#531 create submits the selected Markdown format while search is open');
   await gate.fulfill(expiredRefresh, 401, { error: { code: 'unauthenticated' } });
   await page.waitFor(`document.querySelector('[data-testid=desk-access]') && !document.querySelector('#draft-list-title, #draft-results, #create-draft')`, 'F-17 session loss during refresh immediately clears the private list and create');

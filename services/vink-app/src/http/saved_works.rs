@@ -1,6 +1,6 @@
 //! Private v1 saved memberships. No public representation depends on these DTOs.
 use axum::{
-    Json, Router,
+    Router,
     extract::{Path, RawQuery, State, rejection::PathRejection},
     http::{HeaderMap, Method},
     routing::get,
@@ -9,6 +9,8 @@ use serde::Serialize;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use super::proto::{common_pb, saved_works_pb};
+use super::wire::{ToProto, Wired};
 use super::{Actor, ApiError, AppState, contract::AuthorProjection, drafts::decode};
 use crate::{
     application::saved_works::{ListItem, SavedWorksError},
@@ -22,6 +24,7 @@ pub(super) fn routes() -> Router<AppState> {
     Router::new()
         .route("/me/saved-works", get(list))
         .route("/me/saved-works/{work_id}", get(state).put(set).delete(set))
+        .route_layer(axum::middleware::from_fn(super::wire::negotiate))
 }
 
 #[derive(Serialize)]
@@ -99,6 +102,61 @@ impl From<ListItem> for Item {
                 work_id,
                 generation,
             },
+        }
+    }
+}
+
+impl ToProto for Membership {
+    type Proto = saved_works_pb::SavedWorkState;
+    fn to_proto(&self) -> Self::Proto {
+        saved_works_pb::SavedWorkState {
+            saved: self.saved,
+            generation: self.generation,
+        }
+    }
+}
+
+impl ToProto for Page {
+    type Proto = saved_works_pb::SavedWorksPage;
+    fn to_proto(&self) -> Self::Proto {
+        use saved_works_pb::saved_work_row::Kind;
+        let unreadable = |work_id: &Uuid, generation: &i64| saved_works_pb::UnreadableSavedWork {
+            work_id: work_id.to_string(),
+            generation: *generation,
+        };
+        saved_works_pb::SavedWorksPage {
+            items: self
+                .items
+                .iter()
+                .map(|item| saved_works_pb::SavedWorkRow {
+                    kind: Some(match item {
+                        Item::Readable {
+                            work_id,
+                            generation,
+                            saved_at,
+                            title,
+                            form,
+                            author,
+                        } => Kind::Readable(saved_works_pb::ReadableSavedWork {
+                            work_id: work_id.to_string(),
+                            generation: *generation,
+                            saved_at_rfc3339: super::proto::rfc3339(*saved_at),
+                            title: title.clone(),
+                            form: form.clone(),
+                            author: Some(common_pb::AuthorProjection::from(author)),
+                        }),
+                        Item::Hidden {
+                            work_id,
+                            generation,
+                        } => Kind::Hidden(unreadable(work_id, generation)),
+                        Item::AuthorDeleted {
+                            work_id,
+                            generation,
+                        } => Kind::AuthorDeleted(unreadable(work_id, generation)),
+                    }),
+                })
+                .collect(),
+            next_cursor: self.next_cursor.clone(),
         }
     }
 }
@@ -183,11 +241,11 @@ async fn state(
     path: Result<Path<String>, PathRejection>,
     headers: HeaderMap,
     raw: RawQuery,
-) -> Result<Json<Membership>, ApiError> {
+) -> Result<Wired<Membership>, ApiError> {
     let actor = actor.ok_or(ApiError::Unauthenticated)?;
     check_read_principal(&headers, actor)?;
     parameter(raw, "")?;
-    Ok(Json(
+    Ok(Wired(
         app.vink.saved_work(actor, work_id(path)?).await?.into(),
     ))
 }
@@ -199,7 +257,7 @@ async fn set(
     headers: HeaderMap,
     method: Method,
     raw: RawQuery,
-) -> Result<Json<Membership>, ApiError> {
+) -> Result<Wired<Membership>, ApiError> {
     let actor = actor.ok_or(ApiError::Unauthenticated)?;
     let expected = expected_principal(&headers)?.ok_or_else(|| invalid("expected_principal"))?;
     let generation = parameter(raw, "expected_generation")?
@@ -211,7 +269,7 @@ async fn set(
     } else {
         SaveIntent::NotSaved
     };
-    Ok(Json(
+    Ok(Wired(
         app.vink
             .set_saved_work(actor, expected, work_id(path)?, intent, generation)
             .await?
@@ -224,12 +282,12 @@ async fn list(
     Actor(actor): Actor,
     headers: HeaderMap,
     raw: RawQuery,
-) -> Result<Json<Page>, ApiError> {
+) -> Result<Wired<Page>, ApiError> {
     let actor = actor.ok_or(ApiError::Unauthenticated)?;
     check_read_principal(&headers, actor)?;
     let cursor = parameter(raw, "cursor")?;
     let page = app.vink.saved_works(actor, cursor.as_deref()).await?;
-    Ok(Json(Page {
+    Ok(Wired(Page {
         items: page.items.into_iter().map(Item::from).collect(),
         next_cursor: page.next_cursor,
     }))
@@ -273,6 +331,22 @@ mod tests {
             .collect(),
             next_cursor: None,
         };
+        crate::http::proto_fixtures::assert_pb("saved-works.page.pb", &page);
+        crate::http::proto_fixtures::assert_pb(
+            "saved-work.state.pb",
+            &Membership {
+                saved: true,
+                generation: 2,
+            },
+        );
+        for name in ["error.saved-work-conflict.pb", "error.saved-works-limit.pb"] {
+            let error = if name.contains("conflict") {
+                ApiError::SavedWorkConflict(3)
+            } else {
+                ApiError::SavedWorksLimitReached
+            };
+            crate::http::proto_fixtures::assert_error(name, error);
+        }
         for (file, actual) in [
             (
                 "saved-work.state.json",

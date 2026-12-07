@@ -67,6 +67,17 @@ pub struct ErrorBody {
     pub tag_id: ::core::option::Option<::prost::alloc::string::String>,
     #[prost(string, optional, tag = "9")]
     pub successor_id: ::core::option::Option<::prost::alloc::string::String>,
+    /// Draft tags `version_conflict` only: the stored tags, to reconcile from.
+    #[prost(message, optional, tag = "10")]
+    pub tags: ::core::option::Option<StoredTags>,
+}
+/// Tag identities stored on a draft, form then themes in the author's order.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct StoredTags {
+    #[prost(string, optional, tag = "1")]
+    pub form: ::core::option::Option<::prost::alloc::string::String>,
+    #[prost(string, repeated, tag = "2")]
+    pub themes: ::prost::alloc::vec::Vec<::prost::alloc::string::String>,
 }
 /// Canonical HTTP v1 error envelope.
 #[derive(Clone, PartialEq, ::prost::Message)]

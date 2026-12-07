@@ -1178,6 +1178,29 @@ pub fn classify_public_read_envelope(
 
 /// Decodes bounded error response bytes cleanly as [`ErrorEnvelope`] (falling back to `None`
 /// on malformed, non-JSON, empty, or oversized bodies) and classifies the public-read rejection.
+/// [`classify_public_read_bytes`] for a negotiated read: the refusal decodes by its actual
+/// `Content-Type` (Protobuf `ErrorEnvelope` or JSON), with the same size bound.
+#[cfg_attr(not(any(test, feature = "browser")), allow(dead_code))]
+pub fn classify_public_read_wire(
+    status: u16,
+    content_type: Option<&str>,
+    body: Option<&[u8]>,
+) -> crate::freshness::Rejection {
+    use prost::Message;
+    const MAX_ERROR_BYTES: usize = 64 * 1024;
+    let protobuf = content_type
+        .and_then(crate::api::wire::WireCodec::from_content_type)
+        .is_some_and(|codec| codec == crate::api::wire::WireCodec::Protobuf);
+    if !protobuf {
+        return classify_public_read_bytes(status, body);
+    }
+    let envelope = body
+        .filter(|bytes| bytes.len() <= MAX_ERROR_BYTES)
+        .and_then(|bytes| proto::common_pb::ErrorEnvelope::decode(bytes).ok())
+        .and_then(|pb| ErrorEnvelope::try_from(pb).ok());
+    classify_public_read_envelope(status, envelope.as_ref())
+}
+
 pub fn classify_public_read_bytes(status: u16, body: Option<&[u8]>) -> crate::freshness::Rejection {
     const MAX_ERROR_BYTES: usize = 64 * 1024;
     let envelope = body

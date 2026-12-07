@@ -391,7 +391,7 @@ impl<T: Serialize + ToProto> IntoResponse for Wired<T> {
     }
 }
 
-fn is_protobuf_request(headers: &HeaderMap) -> bool {
+pub(crate) fn is_protobuf_request(headers: &HeaderMap) -> bool {
     headers.get_all(header::CONTENT_TYPE).iter().any(|value| {
         value.to_str().is_ok_and(|raw| {
             raw.split(';')

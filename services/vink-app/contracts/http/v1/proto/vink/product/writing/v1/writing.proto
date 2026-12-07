@@ -1,0 +1,105 @@
+syntax = "proto3";
+
+package vink.product.writing.v1;
+
+// The author's private desk: drafts and the author-work summaries (Epic #884 PR 04).
+// Timestamps are RFC 3339 strings (`*_rfc3339`) with the same text as JSON. Textual states keep
+// the JSON token, so a value this build does not know stays unknown instead of being guessed.
+
+// The one document shape (VDR-DOCUMENT-SOURCE-FORMAT@r2): explicit format and the author's exact
+// source. `format` is `default` or `markdown`; an unknown format is refused like in JSON.
+message Document {
+  string format = 1;
+  string source = 2;
+}
+
+// One row of `GET /api/v1/drafts`.
+message DraftCard {
+  string work_id = 1;
+  string title = 2;
+  int64 version = 3;
+  string updated_at_rfc3339 = 4;
+}
+
+// Answer of `GET /api/v1/drafts`.
+message DraftList {
+  repeated DraftCard drafts = 1;
+  optional string next_cursor = 2;
+}
+
+// Answer of `GET /api/v1/drafts/{work_id}` and `POST /api/v1/drafts`.
+message Draft {
+  string work_id = 1;
+  // Effective title; empty means untitled.
+  string title = 2;
+  int64 version = 3;
+  string updated_at_rfc3339 = 4;
+  Document document = 5;
+}
+
+// Request of `POST /api/v1/drafts`. Absent `format` means `default`, like an empty JSON body.
+message CreateDraftRequest {
+  optional string format = 1;
+}
+
+// Request of `PUT /api/v1/drafts/{work_id}`. `title` is required for a `default` document and
+// absent for a `markdown` one, exactly as in JSON; presence is explicit.
+message SaveDraftRequest {
+  optional int64 expected_version = 1;
+  optional string title = 2;
+  Document document = 3;
+}
+
+// Answer of `PUT /api/v1/drafts/{work_id}`.
+message SavedDraft {
+  string work_id = 1;
+  int64 version = 2;
+  string updated_at_rfc3339 = 3;
+}
+
+// Work views of one author work (#342). `count` and `counted_since_rfc3339` are present only in
+// state `counted`; an unknown state must be treated as `unavailable`.
+message WorkViews {
+  string state = 1;
+  optional uint64 count = 2;
+  optional string counted_since_rfc3339 = 3;
+}
+
+// The current public revision of an author work, with its counters.
+message CurrentPublicSummary {
+  string revision_id = 1;
+  string title = 2;
+  optional int64 tham = 3;
+  optional int64 comments = 4;
+}
+
+// The publication facts an author-work card shows.
+message PublicationSummary {
+  string audience = 1;
+  string lifecycle = 2;
+  int64 generation = 3;
+  optional string intent_revision_id = 4;
+  optional string intent_moderation = 5;
+  optional string latest_revision_id = 6;
+  optional string latest_moderation = 7;
+  bool review_withdrawn = 8;
+  bool has_review_context = 9;
+  optional bool has_draft_changes = 10;
+  optional CurrentPublicSummary current_public = 11;
+}
+
+// One row of `GET /api/v1/author/works`.
+message AuthorWorkCard {
+  string work_id = 1;
+  string title = 2;
+  optional int64 draft_version = 3;
+  string updated_at_rfc3339 = 4;
+  optional PublicationSummary publication = 5;
+  WorkViews views = 6;
+}
+
+// Answer of `GET /api/v1/author/works`.
+message AuthorWorkList {
+  repeated AuthorWorkCard works = 1;
+  optional string next_cursor = 2;
+}

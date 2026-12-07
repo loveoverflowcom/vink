@@ -1,8 +1,85 @@
 use super::*;
+use prost::Message as _;
 use std::collections::HashSet;
 use unicode_normalization::UnicodeNormalization;
 use vink_app::application::drafts::SearchDrafts;
 use vink_app::domain::draft_query::{DraftQueryError, search_key, title_key};
+use vink_app::http::proto::{common_pb, writing_pb};
+use vink_app::http::wire::MEDIA_TYPE_PROTOBUF;
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn protobuf_draft_saves_once_and_reloads_exact_source(pool: PgPool) {
+    let app = app(&pool).await;
+    let path = format!("/api/v1/drafts/{}", dev_seed::SAMPLE_WORK);
+    let owner = dev_seed::SAMPLE_AUTHOR.to_string();
+    let first = "Mưa đến bên hiên\nChư\u{0303} còn trên lá\n\nGió qua vườn";
+    let second = "Đêm qua bến vắng\nNươ\u{0301}c trôi\n\nTrăng về";
+    let save = |source: &str| {
+        app.clone().oneshot(
+            Request::put(path.as_str())
+                .header("x-test-principal", owner.as_str())
+                .header(header::ORIGIN, ORIGIN)
+                .header(header::ACCEPT, MEDIA_TYPE_PROTOBUF)
+                .header(header::CONTENT_TYPE, MEDIA_TYPE_PROTOBUF)
+                .body(Body::from(
+                    writing_pb::SaveDraftRequest {
+                        expected_version: Some(1),
+                        title: Some("Một khổ thơ".into()),
+                        document: Some(writing_pb::Document {
+                            format: "default".into(),
+                            source: source.into(),
+                        }),
+                    }
+                    .encode_to_vec(),
+                ))
+                .unwrap(),
+        )
+    };
+    let (left, right) = tokio::try_join!(save(first), save(second)).unwrap();
+    let (winner, accepted, refused) = if left.status() == StatusCode::OK {
+        (first, left, right)
+    } else {
+        (second, right, left)
+    };
+    assert_eq!(accepted.status(), StatusCode::OK);
+    assert_eq!(refused.status(), StatusCode::CONFLICT);
+    for response in [&accepted, &refused] {
+        assert_eq!(
+            response.headers()[header::CONTENT_TYPE],
+            MEDIA_TYPE_PROTOBUF
+        );
+        assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+    }
+    let bytes = accepted.into_body().collect().await.unwrap().to_bytes();
+    assert_eq!(writing_pb::SavedDraft::decode(bytes).unwrap().version, 2);
+    let bytes = refused.into_body().collect().await.unwrap().to_bytes();
+    let error = common_pb::ErrorEnvelope::decode(bytes)
+        .unwrap()
+        .error
+        .unwrap();
+    assert_eq!(error.code, "version_conflict");
+    assert_eq!(error.current_version, Some(2));
+
+    let reloaded = app
+        .oneshot(
+            Request::get(path.as_str())
+                .header("x-test-principal", owner.as_str())
+                .header(header::ACCEPT, MEDIA_TYPE_PROTOBUF)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(reloaded.status(), StatusCode::OK);
+    assert_eq!(
+        reloaded.headers()[header::CONTENT_TYPE],
+        MEDIA_TYPE_PROTOBUF
+    );
+    let bytes = reloaded.into_body().collect().await.unwrap().to_bytes();
+    let draft = writing_pb::Draft::decode(bytes).unwrap();
+    assert_eq!(draft.version, 2);
+    assert_eq!(draft.document.unwrap().source, winner);
+}
 
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
 async fn draft_unicode18_migration_rekeys_existing_drafts_without_changing_content(pool: PgPool) {

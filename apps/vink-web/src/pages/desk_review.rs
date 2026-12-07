@@ -13,10 +13,10 @@ use super::publication::decision_label;
 use crate::account::Session;
 use crate::contract::{
     ApiError,
-    moderation::{Appeal, AuthorWorkDecision, AuthorWorkReview, Filed},
+    moderation::{Appeal, AuthorWorkDecision, AuthorWorkReview, FileAppealRequest, Filed},
     publication::{Audience, AuthorPublicationState, AuthorRevision, Decision, Lifecycle},
 };
-use crate::{api, draft_list};
+use crate::draft_list;
 
 const CONTENT_CLASS: &str = "grid gap-vk-3 [min-inline-size:0] wrap-anywhere";
 #[cfg(feature = "browser")]
@@ -359,6 +359,31 @@ pub(super) fn recover_desk_focus(
     });
 }
 
+/// The author's review in the negotiated codec (Epic #884 PR 04); browser-only.
+async fn load_review(work: &str) -> Result<AuthorWorkReview, ApiError> {
+    #[cfg(feature = "browser")]
+    {
+        crate::api::load_author_work_review(work).await
+    }
+    #[cfg(not(feature = "browser"))]
+    {
+        let _ = work;
+        Err(ApiError::Unavailable)
+    }
+}
+
+async fn file(work: &str, revision: &str, request: &FileAppealRequest) -> Result<Filed, ApiError> {
+    #[cfg(feature = "browser")]
+    {
+        crate::api::file_appeal(work, revision, request).await
+    }
+    #[cfg(not(feature = "browser"))]
+    {
+        let _ = (work, revision, request);
+        Err(ApiError::Unavailable)
+    }
+}
+
 async fn fetch_review(
     work: &str,
     still_current: impl Fn() -> bool,
@@ -366,7 +391,7 @@ async fn fetch_review(
     if !still_current() {
         return Err(ApiError::Unauthenticated);
     }
-    let review: AuthorWorkReview = api::moderation_get(&api::author_work_review_path(work)).await?;
+    let review: AuthorWorkReview = load_review(work).await?;
     if !still_current() {
         return Err(ApiError::Unauthenticated);
     }
@@ -449,21 +474,15 @@ fn ReviewDetails(target: ReviewTarget, session: Session, scope: String) -> impl 
         let work = target.with_value(|target| target.work_id.clone());
         let expected_scope = scope.get_value();
         let generation_at_start = generation.get_untracked();
-        let path = api::file_appeal_path(&work, &revision);
         let key = (revision.clone(), version);
-        let mut request = serde_json::json!({"expected_decision_version": version});
-        if let Some(reason) = reasons.with_untracked(|values| values.get(&key).cloned()) {
-            request["author_reason"] = reason.into();
-        }
+        let request = FileAppealRequest {
+            expected_decision_version: version,
+            author_reason: reasons.with_untracked(|values| values.get(&key).cloned()),
+        };
         busy.set(true);
         feedback.set("");
         leptos::task::spawn_local(async move {
-            let result = api::moderation_post(&path, &request)
-                .await
-                .and_then(|body| {
-                    serde_json::from_value::<Filed>(body)
-                        .map_err(|_| ApiError::Unexpected { status: 200 })
-                });
+            let result = file(&work, &revision, &request).await;
             if session.profile_scope.try_get_untracked().flatten() != Some(expected_scope)
                 || generation.try_get_untracked() != Some(generation_at_start)
             {

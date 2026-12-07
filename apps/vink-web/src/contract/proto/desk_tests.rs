@@ -1,0 +1,413 @@
+//! Caller side of the Epic #884 PR 04 fixtures: the Web decodes each provider `.pb` into the same
+//! value as its JSON twin, encodes its requests into the provider's bytes, and reads every typed
+//! refusal (including the tag conflict's stored tags) identically in both codecs.
+
+use std::fmt::Debug;
+use std::path::PathBuf;
+
+use prost::Message;
+use serde::de::DeserializeOwned;
+
+use super::*;
+use crate::api::wire::{MEDIA_TYPE_PROTOBUF, WireCodec, WireDecode, WireEncode, decode_response};
+use crate::contract::ApiError;
+
+fn dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../services/vink-app/contracts/http/v1/fixtures")
+}
+
+fn bytes(name: &str) -> Vec<u8> {
+    std::fs::read(dir().join(name)).unwrap_or_else(|e| panic!("{name}: {e}"))
+}
+
+fn json<T: DeserializeOwned>(name: &str) -> T {
+    serde_json::from_slice(&bytes(name)).unwrap_or_else(|e| panic!("{name}: {e}"))
+}
+
+fn pb<T: WireDecode>(name: &str) -> T {
+    decode_response::<T, T::Proto>(
+        WireCodec::Protobuf,
+        200,
+        Some(MEDIA_TYPE_PROTOBUF),
+        &bytes(name),
+    )
+    .unwrap_or_else(|e| panic!("{name}: {e:?}"))
+}
+
+/// The `.pb` and `.json` fixtures of one stem decode into one value.
+fn twin<T: WireDecode + PartialEq + Debug>(stem: &str) -> T {
+    let from_pb = pb::<T>(&format!("{stem}.pb"));
+    assert_eq!(from_pb, json::<T>(&format!("{stem}.json")), "{stem}");
+    from_pb
+}
+
+fn encodes<B: WireEncode>(name: &str, body: &B) {
+    assert_eq!(
+        body.to_proto().encode_to_vec(),
+        bytes(name),
+        "{name}: the Web encodes what the provider decodes"
+    );
+}
+
+fn refusal(name: &str, status: u16) -> ApiError {
+    decode_response::<crate::contract::Draft, writing_pb::Draft>(
+        WireCodec::Protobuf,
+        status,
+        Some(MEDIA_TYPE_PROTOBUF),
+        &bytes(name),
+    )
+    .unwrap_err()
+}
+
+fn json_refusal(name: &str, status: u16) -> ApiError {
+    ApiError::from_response(status, Some(json(name)))
+}
+
+#[test]
+fn draft_reads_and_writes_match_the_provider() {
+    use crate::contract::{
+        CreateDraftRequest, DocumentFormatDto, Draft, DraftList, SaveDraftRequest, SavedDraft,
+    };
+    let draft: Draft = twin("draft.get");
+    // Blank lines and stanza indentation are the exact source text (AC-02).
+    assert!(draft.document.source.contains("\n\n\n    "));
+    let _: DraftList = twin("drafts.page");
+    let _: SavedDraft = twin("draft.save.response");
+    let request: SaveDraftRequest = json("draft.save.request.json");
+    encodes("draft.save.request.pb", &request);
+    encodes(
+        "draft.create.request.pb",
+        &CreateDraftRequest {
+            format: Some(DocumentFormatDto::Markdown),
+        },
+    );
+    // The default format is the empty message, which an empty JSON body also means.
+    assert!(
+        CreateDraftRequest { format: None }
+            .to_proto()
+            .encode_to_vec()
+            .is_empty()
+    );
+    // NFC and NFD Vietnamese, blank lines and indentation survive byte for byte.
+    let source = "Phố cũ mưa giăng,\n\n\n    Mưa\u{0300} rơi \u{1EF9} — e\u{0301}m.\n";
+    encodes(
+        "draft.save.unicode.request.pb",
+        &SaveDraftRequest {
+            expected_version: 7,
+            title: Some("Khổ thơ — Mưa".into()),
+            document: crate::contract::DocumentDto {
+                format: DocumentFormatDto::Default,
+                source: source.into(),
+            },
+        },
+    );
+    // An unknown format fails closed, like JSON: never guessed as `default`.
+    let unknown = writing_pb::Draft {
+        document: Some(writing_pb::Document {
+            format: "asciidoc".into(),
+            source: String::new(),
+        }),
+        ..writing_pb::Draft::decode(bytes("draft.get.pb").as_slice()).unwrap()
+    };
+    assert_eq!(
+        decode_response::<Draft, writing_pb::Draft>(
+            WireCodec::Protobuf,
+            200,
+            Some(MEDIA_TYPE_PROTOBUF),
+            &unknown.encode_to_vec(),
+        ),
+        Err(ApiError::Network)
+    );
+}
+
+#[test]
+fn author_works_keep_every_summary_field() {
+    use crate::contract::author_works::AuthorWorkList;
+    for stem in [
+        "author.works.page",
+        "author.works.views",
+        "author.works.views-not-started",
+    ] {
+        let _: AuthorWorkList = twin(stem);
+    }
+}
+
+#[test]
+fn tag_reads_writes_and_refusals_match_the_provider() {
+    use crate::contract::{
+        DraftTags, SaveDraftTagsRequest, SavedDraftTags, StoredTags, TagList, TagResolution,
+        TagSuggestions,
+    };
+    let _: TagList = twin("tags.list");
+    let branch: TagList = twin("tags.list.children");
+    assert!(branch.parent.is_some() && branch.next_cursor.is_some());
+    let _: TagSuggestions = twin("tags.suggestions");
+    for stem in [
+        "tag.resolve.child",
+        "tag.resolve.redirect",
+        "tag.resolve.retired",
+    ] {
+        let _: TagResolution = twin(stem);
+    }
+    let draft: DraftTags = twin("draft.tags.get");
+    assert_eq!(draft.themes[1].status, "retired");
+    let _: SavedDraftTags = twin("draft.tags.put.response");
+    let request: SaveDraftTagsRequest = json("draft.tags.put.request.json");
+    encodes("draft.tags.put.request.pb", &request);
+    // A cleared form is explicit; an empty theme list is the same clear JSON sends.
+    let cleared = SaveDraftTagsRequest {
+        expected_version: 4,
+        form: None,
+        themes: vec![],
+    }
+    .to_proto();
+    assert_eq!(
+        cleared.form_choice,
+        Some(tags_pb::save_draft_tags_request::FormChoice::FormClear(
+            true
+        ))
+    );
+
+    // The conflict carries the stored tags in both codecs, so a lost acknowledgement reconciles.
+    let conflict = refusal("error.tag_version_conflict.pb", 409);
+    assert_eq!(
+        conflict,
+        json_refusal("error.tag_version_conflict.json", 409)
+    );
+    assert!(matches!(
+        conflict,
+        ApiError::TagConflict {
+            current_version: 5,
+            stored: StoredTags { ref themes, .. },
+        } if themes.len() == 2
+    ));
+    for (stem, status) in [
+        ("error.unknown_tag", 422),
+        ("error.tag_retired", 409),
+        ("error.wrong_facet", 422),
+        ("error.too_many_themes", 422),
+    ] {
+        assert_eq!(
+            refusal(&format!("{stem}.pb"), status),
+            json_refusal(&format!("{stem}.json"), status),
+            "{stem}"
+        );
+    }
+}
+
+#[test]
+fn publication_reads_match_the_provider() {
+    use crate::contract::{Publication, ReaderResponse};
+    let _: Publication = twin("publication.get");
+    let children: Publication = twin("publication.children");
+    assert!(!children.child_tags.is_empty());
+    let hidden: ReaderResponse = twin("reader.hidden");
+    assert!(matches!(hidden, ReaderResponse::Hidden { .. }));
+    let ReaderResponse::Published(work) = pb::<ReaderResponse>("reader.published.pb") else {
+        panic!("published");
+    };
+    assert_eq!(
+        work.document.source,
+        "Phố cũ mưa giăng sợi mỏng,\n\n    mái ngói rêu xanh.\n"
+    );
+    assert!(work.author.as_ref().is_some_and(|a| a.is_linked()));
+    assert!(matches!(
+        pb::<ReaderResponse>("reader.review_withdrawn.pb"),
+        ReaderResponse::ReviewWithdrawn { ref author_name, .. } if author_name == "Nhật Ánh"
+    ));
+    assert!(matches!(
+        pb::<ReaderResponse>("reader.author_deleted.pb"),
+        ReaderResponse::AuthorDeleted { .. }
+    ));
+    // A reader answer without a status is unreadable, never an empty publication.
+    assert_eq!(
+        decode_response::<ReaderResponse, publication_pb::ReaderResponse>(
+            WireCodec::Protobuf,
+            200,
+            Some(MEDIA_TYPE_PROTOBUF),
+            &[],
+        ),
+        Err(ApiError::Network)
+    );
+    assert_eq!(
+        refusal("error.not_found.pb", 404),
+        json_refusal("error.not_found.json", 404)
+    );
+}
+
+#[test]
+fn publication_commands_state_and_review_match_the_provider() {
+    use crate::contract::moderation::{AuthorWorkReview, FileAppealRequest, Filed};
+    use crate::contract::publication::{
+        AuthorPublicationState, CaptureSnapshotRequest, CapturedSnapshot, RequestPublicReceipt,
+        RequestPublicRequest, SetPrivateReceipt, SetPrivateRequest,
+    };
+    for stem in [
+        "publication.state.private",
+        "publication.state.public_r1_pending_r2",
+        "publication.state.public_rejected",
+    ] {
+        let _: AuthorPublicationState = twin(stem);
+    }
+    let review: AuthorWorkReview = pb("publication.review.pb");
+    let json_review: AuthorWorkReview = json("publication.review.json");
+    assert_eq!(review.state, json_review.state);
+    assert_eq!(review.appeals, json_review.appeals);
+    assert_eq!(review.decisions.len(), json_review.decisions.len());
+    for (a, b) in review.decisions.iter().zip(&json_review.decisions) {
+        assert_eq!(
+            (
+                &a.revision_id,
+                a.decision_version,
+                a.outcome,
+                a.is_current,
+                a.action_required,
+                a.can_appeal,
+                &a.reason,
+                &a.reason_message,
+                &a.reason_code,
+                &a.decided_at
+            ),
+            (
+                &b.revision_id,
+                b.decision_version,
+                b.outcome,
+                b.is_current,
+                b.action_required,
+                b.can_appeal,
+                &b.reason,
+                &b.reason_message,
+                &b.reason_code,
+                &b.decided_at
+            )
+        );
+    }
+
+    encodes(
+        "snapshot.capture.request.pb",
+        &json::<CaptureSnapshotRequest>("snapshot.capture.request.json"),
+    );
+    let _: CapturedSnapshot = twin("snapshot.capture.response");
+    encodes(
+        "publication.request_public.request.pb",
+        &json::<RequestPublicRequest>("publication.request_public.request.json"),
+    );
+    let first: RequestPublicReceipt = twin("publication.request_public.response");
+    let replay: RequestPublicReceipt = twin("publication.request_public.response.replayed");
+    assert!(first.ticket_id.is_some() && replay.replayed && replay.ticket_id.is_none());
+    for stem in ["publication.set_private", "publication.delete"] {
+        encodes(
+            &format!("{stem}.request.pb"),
+            &json::<SetPrivateRequest>(&format!("{stem}.request.json")),
+        );
+        let _: SetPrivateReceipt = twin(&format!("{stem}.response"));
+    }
+    let _: SetPrivateReceipt = twin("publication.delete.response.replayed");
+
+    encodes(
+        "appeal.file.request.pb",
+        &FileAppealRequest {
+            expected_decision_version: 2,
+            author_reason: Some("Xin xem lại đoạn đã gửi.".into()),
+        },
+    );
+    let filed: Filed = pb("appeal.filed.pb");
+    assert_eq!(
+        filed.appeal,
+        json::<crate::contract::moderation::Appeal>("appeal.open.json")
+    );
+    assert!(!filed.replayed);
+    let own = publication_pb::OwnAppeals::decode(bytes("appeal.own.pb").as_slice()).unwrap();
+    assert_eq!(
+        crate::contract::moderation::Appeal::from(own.appeals[0].clone()),
+        filed.appeal
+    );
+
+    for (stem, status) in [
+        ("error.snapshot_draft_conflict", 409),
+        ("error.snapshot_metadata_conflict", 409),
+        ("error.generation_conflict", 409),
+        ("error.revision_rejected", 409),
+        ("error.unknown_revision", 404),
+        ("error.work_unavailable", 409),
+        ("error.submission_validation_failed", 422),
+        ("error.publication_key_reused", 422),
+        ("error.version_conflict", 409),
+    ] {
+        assert_eq!(
+            refusal(&format!("{stem}.pb"), status),
+            json_refusal(&format!("{stem}.json"), status),
+            "{stem}"
+        );
+    }
+}
+
+#[test]
+fn saved_works_match_the_provider() {
+    use crate::contract::{SavedWorkRow, SavedWorkState, SavedWorksPage};
+    let state: SavedWorkState = twin("saved-work.state");
+    assert!(state.saved);
+    let page: SavedWorksPage = twin("saved-works.page");
+    assert!(matches!(page.items[0], SavedWorkRow::Readable { .. }));
+    for (stem, status) in [
+        ("error.saved-work-conflict", 409),
+        ("error.saved-works-limit", 409),
+    ] {
+        let json_error = json_refusal(&format!("{stem}.json"), status);
+        assert_eq!(refusal(&format!("{stem}.pb"), status), json_error, "{stem}");
+    }
+}
+
+#[test]
+fn collections_match_the_provider() {
+    use crate::contract::collections::{
+        Audience, Command, Listing, Metadata, OwnerCollection, Page, PublicCollection,
+        ReadingContext, Receipt, Review, Summary,
+    };
+    let _: PublicCollection = twin("collections.public-page");
+    let owner: Page<Summary> = pb("collections.owner-list.pb");
+    assert_eq!(owner.next_cursor.as_deref(), Some("c1"));
+    let detail: OwnerCollection = pb("collections.owner-detail.pb");
+    assert_eq!(
+        (detail.requested_audience, detail.review),
+        (Audience::Public, Review::Pending)
+    );
+    assert_eq!(detail.members[1].title, None);
+    let listing: Page<Listing> = pb("collections.listing-page.pb");
+    assert_eq!(listing.items[0].readable_count, 1);
+    let context: Option<ReadingContext> = pb("collections.context.pb");
+    assert_eq!(
+        context.map(|c| (c.position, c.readable_count)),
+        Some((2, 3))
+    );
+    // JSON `null` is the empty message.
+    assert_eq!(
+        decode_response::<Option<ReadingContext>, collections_pb::ReadingContextResponse>(
+            WireCodec::Protobuf,
+            200,
+            Some(MEDIA_TYPE_PROTOBUF),
+            &[],
+        ),
+        Ok(None)
+    );
+    let receipt: Receipt = pb("collections.receipt.pb");
+    assert!(receipt.applied);
+    encodes(
+        "collections.create.request.pb",
+        &Metadata {
+            name: "Vệt mưa".into(),
+            description: Some("Những bài viết về mưa.".into()),
+        },
+    );
+    encodes(
+        "collections.command.reorder.pb",
+        &Command::Reorder {
+            expected_order_version: 3,
+            work_ids: vec![
+                "33333333-3333-4333-8333-333333333333".into(),
+                "44444444-4444-4444-8444-444444444444".into(),
+            ],
+        },
+    );
+}

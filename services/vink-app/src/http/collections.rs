@@ -13,6 +13,8 @@ use tower_http::set_header::SetResponseHeaderLayer;
 use uuid::Uuid;
 
 use super::auth::staff::StaffAdmin;
+use super::proto::ReadingContextAnswer;
+use super::wire::{WireBody, WireBodyRejection, Wired};
 use super::{
     Actor, ApiError, AppState, PrivateSession, contract::collections as wire, drafts::decode,
 };
@@ -43,6 +45,7 @@ pub(super) fn routes() -> Router<AppState> {
             "/works/{work_id}/collections/{collection_id}/context",
             get(context),
         )
+        .route_layer(axum::middleware::from_fn(super::wire::negotiate))
         .layer(DefaultBodyLimit::max(104 * 1024))
         .layer(SetResponseHeaderLayer::overriding(
             header::CACHE_CONTROL,
@@ -252,18 +255,28 @@ fn json<T>(payload: Result<Json<T>, JsonRejection>) -> Result<T, ApiError> {
         .map_err(|_| invalid("body"))
 }
 
+/// A negotiated command body: malformed JSON keeps its historical `body` refusal; a Protobuf
+/// refusal names the missing field.
+fn wire_body<T>(payload: Result<WireBody<T>, WireBodyRejection>) -> Result<T, ApiError> {
+    match payload {
+        Ok(WireBody(value)) => Ok(value),
+        Err(WireBodyRejection::Json(_)) => Err(invalid("body")),
+        Err(WireBodyRejection::Api(error)) => Err(error),
+    }
+}
+
 async fn create(
     State(app): State<AppState>,
     session: CollectionSession,
     headers: HeaderMap,
-    payload: Result<Json<wire::MetadataInput>, JsonRejection>,
-) -> Result<(StatusCode, Json<wire::CommandReceipt>), ApiError> {
-    let command = Command::Create(json(payload)?.validate()?);
+    payload: Result<WireBody<wire::MetadataInput>, WireBodyRejection>,
+) -> Result<(StatusCode, Wired<wire::CommandReceipt>), ApiError> {
+    let command = Command::Create(wire_body(payload)?.validate()?);
     let receipt = app
         .vink
         .change_collection(&session, command_key(&headers)?, command)
         .await?;
-    Ok((StatusCode::CREATED, Json(receipt.into())))
+    Ok((StatusCode::CREATED, Wired(receipt.into())))
 }
 
 async fn change(
@@ -271,11 +284,11 @@ async fn change(
     session: CollectionSession,
     Path(raw): Path<String>,
     headers: HeaderMap,
-    payload: Result<Json<wire::CommandRequest>, JsonRejection>,
-) -> Result<Json<wire::CommandReceipt>, ApiError> {
+    payload: Result<WireBody<wire::CommandRequest>, WireBodyRejection>,
+) -> Result<Wired<wire::CommandReceipt>, ApiError> {
     use wire::CommandRequest as Input;
     let id = collection_id(&raw)?;
-    let command = match json(payload)? {
+    let command = match wire_body(payload)? {
         Input::Edit {
             expected_metadata_version,
             name,
@@ -297,7 +310,7 @@ async fn change(
         } => Command::RequestPublic(id, expected_metadata_version),
         Input::MakePrivate => Command::MakePrivate(id),
     };
-    Ok(Json(
+    Ok(Wired(
         app.vink
             .change_collection(&session, command_key(&headers)?, command)
             .await?
@@ -323,9 +336,9 @@ async fn owner_list(
     session: PrivateSession,
     headers: HeaderMap,
     raw: RawQuery,
-) -> Result<Json<wire::Page<wire::Summary>>, ApiError> {
+) -> Result<Wired<wire::Page<wire::Summary>>, ApiError> {
     check_read_principal(&headers, session.actor)?;
-    Ok(Json(
+    Ok(Wired(
         app.vink
             .store()
             .owner_collections(session.actor, session.digest, cursor(raw)?.as_deref())
@@ -339,10 +352,10 @@ async fn owner_detail(
     Actor(actor): Actor,
     headers: HeaderMap,
     Path(raw): Path<String>,
-) -> Result<Json<wire::OwnerCollection>, ApiError> {
+) -> Result<Wired<wire::OwnerCollection>, ApiError> {
     let actor = actor.ok_or(ApiError::Unauthenticated)?;
     check_read_principal(&headers, actor)?;
-    Ok(Json(
+    Ok(Wired(
         app.vink
             .store()
             .owner_collection(actor, collection_id(&raw)?)
@@ -355,8 +368,8 @@ async fn public_detail(
     State(app): State<AppState>,
     Path(id): Path<String>,
     raw: RawQuery,
-) -> Result<Json<wire::PublicCollection>, ApiError> {
-    Ok(Json(
+) -> Result<Wired<wire::PublicCollection>, ApiError> {
+    Ok(Wired(
         app.vink
             .store()
             .public_collection(collection_id(&id)?, cursor(raw)?.as_deref())
@@ -369,8 +382,8 @@ async fn author_list(
     State(app): State<AppState>,
     Path(handle): Path<String>,
     raw: RawQuery,
-) -> Result<Json<wire::Page<wire::PublicListing>>, ApiError> {
-    Ok(Json(
+) -> Result<Wired<wire::Page<wire::PublicListing>>, ApiError> {
+    Ok(Wired(
         app.vink
             .store()
             .public_collections(PublicScope::Author(&handle), cursor(raw)?.as_deref())
@@ -383,8 +396,8 @@ async fn related(
     State(app): State<AppState>,
     Path(work): Path<String>,
     raw: RawQuery,
-) -> Result<Json<wire::Page<wire::PublicListing>>, ApiError> {
-    Ok(Json(
+) -> Result<Wired<wire::Page<wire::PublicListing>>, ApiError> {
+    Ok(Wired(
         app.vink
             .store()
             .public_collections(PublicScope::Work(work_id(&work)?), cursor(raw)?.as_deref())
@@ -396,17 +409,17 @@ async fn related(
 async fn context(
     State(app): State<AppState>,
     Path((work, collection)): Path<(String, String)>,
-) -> Result<Json<Option<wire::ReadingContext>>, ApiError> {
+) -> Result<Wired<ReadingContextAnswer>, ApiError> {
     let Ok(collection) = collection_id(&collection) else {
-        return Ok(Json(None));
+        return Ok(Wired(ReadingContextAnswer(None)));
     };
-    Ok(Json(
+    Ok(Wired(ReadingContextAnswer(
         app.vink
             .store()
             .collection_context(collection, work_id(&work)?)
             .await?
             .map(Into::into),
-    ))
+    )))
 }
 
 async fn pending(
