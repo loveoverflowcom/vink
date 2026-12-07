@@ -7,6 +7,7 @@
 
 ## Đặc tả chi tiết, thiết kế và triển khai
 
+- [Ấn — runbook kích hoạt production](activation.md)
 - [Ấn (Reputation V1) — registry triển khai và bàn giao](implementation.md)
 - [SR-01 — Điểm Vink V1: review khoa học và qualification tổng hợp](scoring-research.md)
 - [Ấn (Reputation V1) — đặc tả miền backend](specification.md)

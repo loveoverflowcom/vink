@@ -76,6 +76,12 @@ Các bước DNS/Caddy trực tiếp bên dưới mô tả nền #304. Khi chuy�
 4. Kiểm `/health/ready` qua socket inbox **từ App** và socket ingest **từ worker**. Cả hai phải trả `ready`, `schema=current`, `role=least_privileged`, `recovery=serving`. Kiểm count và inbox bằng phiên test qua HTTPS. Chỉ sau đó bật thu sự kiện bằng `vink-app notifications activate <ghi chú>`. Cutoff lấy tại giao dịch kích hoạt.
 5. Khi backout, dùng `vink-app notifications deactivate <ghi chú>`, kiểm nghĩa vụ relay và giữ DB cùng receipts. Khi restore, đóng cổng recovery trước khi cho đọc và chỉ mở sau đối soát/replay theo [runbook Notifications](../../docs/domains/notifications/implementation.md#73-retention-sự-kiện-muộn-và-phục-hồi). Khi quay về topology ba image, dừng relay và Notifications trước khi đổi manifest, đồng bộ lại unit/drop-in với release cũ.
 
+## Kích hoạt Ấn
+
+Ấn có trong release nhưng producer, consumer và cửa đọc mặc định tắt. Bật theo
+[runbook kích hoạt Ấn](../../docs/domains/reputation/activation.md): cờ đọc và consumer nằm trong
+`app-runtime.env`/`worker-runtime.env`, không sửa `compose.yaml`. Mỗi bước bật cần phê duyệt riêng ghi trong runbook.
+
 ## Kiểm chứng và phục hồi
 
 - Ghi App/Identity `ready` với `database=ok`, `schema=current`, `role=restricted` (App thêm `recovery=open`), UID peer,
