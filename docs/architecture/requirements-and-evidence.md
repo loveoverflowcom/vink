@@ -10,6 +10,7 @@ Các bất biến đặt ra điều phải đúng và lớp bằng chứng cần
 - [Các quyết định và lộ trình kiến trúc Vink](decision-log.md)
 - [Frontend Web độc lập trên Cloudflare](edge-frontend.md)
 - [Ranh giới PostgreSQL và Identity](identity-database-boundaries.md)
+- [ADR: Hợp đồng API Protobuf, thương lượng nội dung HTTP và vận chuyển RPC nội bộ](protobuf-api-contracts.md)
 - [Tech stack và kiến trúc Vink](technology-stack.md)
 
 ## Quyết định theo revision

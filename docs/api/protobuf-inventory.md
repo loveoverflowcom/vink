@@ -1,0 +1,245 @@
+# Inventory chuyển đổi Protobuf (Epic #884)
+
+<!-- Sinh bằng cargo xtask api-reference. -->
+
+[Danh mục API](README.md) · [ADR Protobuf](../architecture/protobuf-api-contracts.md)
+
+Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef42` gồm **207 operation** (`baseline_total = 207`).
+
+## Tổng hợp theo bề mặt và lát PR
+
+| Phân nhóm | Số lượng |
+| --- | ---: |
+| Surface `identity-rpc` | 22 |
+| Surface `notifications-rpc` | 8 |
+| Surface `product` | 121 |
+| Surface `staff` | 56 |
+| Nhóm `PR-01` | 2 |
+| Nhóm `PR-02` | 30 |
+| Nhóm `PR-03` | 41 |
+| Nhóm `PR-04` | 33 |
+| Nhóm `PR-05` | 45 |
+| Nhóm `PR-06` | 56 |
+| Trạng thái `compat_alias_pending_retire` | 3 |
+| Trạng thái `non_business_probe` | 6 |
+| Trạng thái `non_business_scratch` | 4 |
+| Trạng thái `pending_migration` | 192 |
+| Trạng thái `protobuf_dual` | 2 |
+
+## Ngoại biên ngoài phạm vi API nghiệp vụ
+
+- **HTML SSR:** các trang Leptos SSR (`GET /`, `/@handle`, `/tac-pham/:id`, …) thuộc bề mặt trình duyệt HTML, không nằm trong hợp đồng Protobuf.
+- **Tài nguyên tĩnh:** `/pkg/*`, `/assets/*`, font WOFF2, WebP avatar, biểu tượng thương hiệu giữ nguyên HTTP tĩnh bất biến.
+- **Giao thức bên ngoài:** TLS/HTTP edge (Cloudflare), PostgreSQL wire protocol, và email outbox giữ nguyên theo chủ sở hữu tương ứng.
+
+## Danh mục chi tiết
+
+| `operation_id` | Surface | Provider | Callers | PR | Trạng thái wire | Schema / Lý do |
+| --- | --- | --- | --- | --- | --- | --- |
+| `product.follow.public_followers` | `product` | `vink-app` | `vink-web` | `PR-01` | `protobuf_dual` | vink/product/follow/v1/follow.proto |
+| `product.follow.set_follow` | `product` | `vink-app` | `vink-web` | `PR-01` | `protobuf_dual` | vink/product/follow/v1/follow.proto |
+| `identity-rpc.health.live` | `identity-rpc` | `vink-identity` | `ops-probe` | `PR-02` | `non_business_probe` | Probe sức khỏe/sẵn sàng phi nghiệp vụ cho ingress và supervisor; giữ HTTP text/JSON tối giản |
+| `identity-rpc.health.ready` | `identity-rpc` | `vink-identity` | `ops-probe` | `PR-02` | `non_business_probe` | Probe sức khỏe/sẵn sàng phi nghiệp vụ cho ingress và supervisor; giữ HTTP text/JSON tối giản |
+| `identity-rpc.identity.account_deletion_challenges` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `pending_migration` | Chờ chuyển theo PR |
+| `identity-rpc.identity.account_deletion_confirm` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `pending_migration` | Chờ chuyển theo PR |
+| `identity-rpc.identity.account_deletion_finish` | `identity-rpc` | `vink-identity` | `vink-worker` | `PR-02` | `pending_migration` | Chờ chuyển theo PR |
+| `identity-rpc.identity.account_deletion_pending` | `identity-rpc` | `vink-identity` | `vink-worker` | `PR-02` | `pending_migration` | Chờ chuyển theo PR |
+| `identity-rpc.identity.account_deletion_status` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `pending_migration` | Chờ chuyển theo PR |
+| `identity-rpc.identity.capabilities` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `pending_migration` | Chờ chuyển theo PR |
+| `identity-rpc.identity.email_change_challenges` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `pending_migration` | Chờ chuyển theo PR |
+| `identity-rpc.identity.email_change_complete` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `pending_migration` | Chờ chuyển theo PR |
+| `identity-rpc.identity.email_verified` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `pending_migration` | Chờ chuyển theo PR |
+| `identity-rpc.identity.password_register` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `pending_migration` | Chờ chuyển theo PR |
+| `identity-rpc.identity.password_register_challenges` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `pending_migration` | Chờ chuyển theo PR |
+| `identity-rpc.identity.password_reset_challenges` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `pending_migration` | Chờ chuyển theo PR |
+| `identity-rpc.identity.password_reset_complete` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `pending_migration` | Chờ chuyển theo PR |
+| `identity-rpc.identity.password_reset_status` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `pending_migration` | Chờ chuyển theo PR |
+| `identity-rpc.identity.password_sign_in` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `pending_migration` | Chờ chuyển theo PR |
+| `identity-rpc.identity.sessions_revoke` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `pending_migration` | Chờ chuyển theo PR |
+| `identity-rpc.identity.sign_in_challenges` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `pending_migration` | Chờ chuyển theo PR |
+| `identity-rpc.identity.sign_in_complete` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `pending_migration` | Chờ chuyển theo PR |
+| `identity-rpc.identity.staff_member_by_email` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `pending_migration` | Chờ chuyển theo PR |
+| `identity-rpc.identity.verify_credential` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `pending_migration` | Chờ chuyển theo PR |
+| `notifications-rpc.health.live` | `notifications-rpc` | `vink-notifications` | `ops-probe` | `PR-02` | `non_business_probe` | Probe sức khỏe/sẵn sàng phi nghiệp vụ cho ingress và supervisor; giữ HTTP text/JSON tối giản |
+| `notifications-rpc.health.ready` | `notifications-rpc` | `vink-notifications` | `ops-probe` | `PR-02` | `non_business_probe` | Probe sức khỏe/sẵn sàng phi nghiệp vụ cho ingress và supervisor; giữ HTTP text/JSON tối giản |
+| `notifications-rpc.notifications.count` | `notifications-rpc` | `vink-notifications` | `vink-app` | `PR-02` | `pending_migration` | Chờ chuyển theo PR |
+| `notifications-rpc.notifications.groups` | `notifications-rpc` | `vink-notifications` | `vink-app` | `PR-02` | `pending_migration` | Chờ chuyển theo PR |
+| `notifications-rpc.notifications.ingest` | `notifications-rpc` | `vink-notifications` | `vink-worker` | `PR-02` | `pending_migration` | Chờ chuyển theo PR |
+| `notifications-rpc.notifications.mark_all_read` | `notifications-rpc` | `vink-notifications` | `vink-app` | `PR-02` | `pending_migration` | Chờ chuyển theo PR |
+| `notifications-rpc.notifications.read` | `notifications-rpc` | `vink-notifications` | `vink-app` | `PR-02` | `pending_migration` | Chờ chuyển theo PR |
+| `notifications-rpc.notifications.seen` | `notifications-rpc` | `vink-notifications` | `vink-app` | `PR-02` | `pending_migration` | Chờ chuyển theo PR |
+| `product.auth.account` | `product` | `vink-app` | `vink-web` | `PR-03` | `pending_migration` | Chờ chuyển theo PR |
+| `product.auth.complete` | `product` | `vink-app` | `vink-web` | `PR-03` | `pending_migration` | Chờ chuyển theo PR |
+| `product.auth.deletion_challenges` | `product` | `vink-app` | `vink-web` | `PR-03` | `pending_migration` | Chờ chuyển theo PR |
+| `product.auth.deletion_confirm` | `product` | `vink-app` | `vink-web` | `PR-03` | `pending_migration` | Chờ chuyển theo PR |
+| `product.auth.deletion_status` | `product` | `vink-app` | `vink-web` | `PR-03` | `pending_migration` | Chờ chuyển theo PR |
+| `product.auth.email` | `product` | `vink-app` | `vink-web` | `PR-03` | `pending_migration` | Chờ chuyển theo PR |
+| `product.auth.login` | `product` | `vink-app` | `vink-web` | `PR-03` | `pending_migration` | Chờ chuyển theo PR |
+| `product.auth.logout` | `product` | `vink-app` | `vink-web` | `PR-03` | `pending_migration` | Chờ chuyển theo PR |
+| `product.auth.password_login_compat` | `product` | `vink-app` | `compat-web-legacy` | `PR-03` | `compat_alias_pending_retire` | Đường dẫn tương thích cho bundle Web cũ trong cửa sổ rollback (#824); đối soát gỡ bỏ ở PR 03/04 |
+| `product.auth.password_register` | `product` | `vink-app` | `vink-web` | `PR-03` | `pending_migration` | Chờ chuyển theo PR |
+| `product.auth.principal` | `product` | `vink-app` | `vink-web` | `PR-03` | `pending_migration` | Chờ chuyển theo PR |
+| `product.auth.register` | `product` | `vink-app` | `compat-web-legacy` | `PR-03` | `compat_alias_pending_retire` | Đường dẫn tương thích cho bundle Web cũ trong cửa sổ rollback (#824); đối soát gỡ bỏ ở PR 03/04 |
+| `product.auth.registration_challenge` | `product` | `vink-app` | `vink-web` | `PR-03` | `pending_migration` | Chờ chuyển theo PR |
+| `product.auth.reset_challenges` | `product` | `vink-app` | `vink-web` | `PR-03` | `pending_migration` | Chờ chuyển theo PR |
+| `product.auth.reset_complete` | `product` | `vink-app` | `vink-web` | `PR-03` | `pending_migration` | Chờ chuyển theo PR |
+| `product.auth.reset_status` | `product` | `vink-app` | `vink-web` | `PR-03` | `pending_migration` | Chờ chuyển theo PR |
+| `product.auth.session` | `product` | `vink-app` | `vink-web` | `PR-03` | `pending_migration` | Chờ chuyển theo PR |
+| `product.auth.start` | `product` | `vink-app` | `vink-web` | `PR-03` | `pending_migration` | Chờ chuyển theo PR |
+| `product.follow.membership` | `product` | `vink-app` | `vink-web` | `PR-03` | `pending_migration` | Chờ chuyển theo PR |
+| `product.follow.own_followers` | `product` | `vink-app` | `vink-web` | `PR-03` | `pending_migration` | Chờ chuyển theo PR |
+| `product.follow.own_following` | `product` | `vink-app` | `vink-web` | `PR-03` | `pending_migration` | Chờ chuyển theo PR |
+| `product.follow.public_following` | `product` | `vink-app` | `vink-web` | `PR-03` | `pending_migration` | Chờ chuyển theo PR |
+| `product.follow.receipt` | `product` | `vink-app` | `vink-web` | `PR-03` | `pending_migration` | Chờ chuyển theo PR |
+| `product.follow.viewer_relationship` | `product` | `vink-app` | `vink-web` | `PR-03` | `pending_migration` | Chờ chuyển theo PR |
+| `product.handle.own` | `product` | `vink-app` | `vink-web` | `PR-03` | `pending_migration` | Chờ chuyển theo PR |
+| `product.handle.receipt` | `product` | `vink-app` | `vink-web` | `PR-03` | `pending_migration` | Chờ chuyển theo PR |
+| `product.handle.write` | `product` | `vink-app` | `vink-web` | `PR-03` | `pending_migration` | Chờ chuyển theo PR |
+| `product.notifications.comment_decision` | `product` | `vink-app` | `vink-web` | `PR-03` | `pending_migration` | Chờ chuyển theo PR |
+| `product.notifications.count` | `product` | `vink-app` | `vink-web` | `PR-03` | `pending_migration` | Chờ chuyển theo PR |
+| `product.notifications.endorsers` | `product` | `vink-app` | `vink-web` | `PR-03` | `pending_migration` | Chờ chuyển theo PR |
+| `product.notifications.list` | `product` | `vink-app` | `vink-web` | `PR-03` | `pending_migration` | Chờ chuyển theo PR |
+| `product.notifications.mark_all_read` | `product` | `vink-app` | `vink-web` | `PR-03` | `pending_migration` | Chờ chuyển theo PR |
+| `product.notifications.read` | `product` | `vink-app` | `vink-web` | `PR-03` | `pending_migration` | Chờ chuyển theo PR |
+| `product.notifications.seen` | `product` | `vink-app` | `vink-web` | `PR-03` | `pending_migration` | Chờ chuyển theo PR |
+| `product.notifications.work_decision` | `product` | `vink-app` | `vink-web` | `PR-03` | `pending_migration` | Chờ chuyển theo PR |
+| `product.profile.catalogue` | `product` | `vink-app` | `vink-web` | `PR-03` | `pending_migration` | Chờ chuyển theo PR |
+| `product.profile.own` | `product` | `vink-app` | `vink-web` | `PR-03` | `pending_migration` | Chờ chuyển theo PR |
+| `product.profile.receipt` | `product` | `vink-app` | `vink-web` | `PR-03` | `pending_migration` | Chờ chuyển theo PR |
+| `product.profile.resolve` | `product` | `vink-app` | `vink-web` | `PR-03` | `pending_migration` | Chờ chuyển theo PR |
+| `product.profile.save` | `product` | `vink-app` | `vink-web` | `PR-03` | `pending_migration` | Chờ chuyển theo PR |
+| `product.profile.write_avatar` | `product` | `vink-app` | `vink-web` | `PR-03` | `pending_migration` | Chờ chuyển theo PR |
+| `product.collections.author_list` | `product` | `vink-app` | `vink-web` | `PR-04` | `pending_migration` | Chờ chuyển theo PR |
+| `product.collections.change` | `product` | `vink-app` | `vink-web` | `PR-04` | `pending_migration` | Chờ chuyển theo PR |
+| `product.collections.context` | `product` | `vink-app` | `vink-web` | `PR-04` | `pending_migration` | Chờ chuyển theo PR |
+| `product.collections.create` | `product` | `vink-app` | `vink-web` | `PR-04` | `pending_migration` | Chờ chuyển theo PR |
+| `product.collections.owner_detail` | `product` | `vink-app` | `vink-web` | `PR-04` | `pending_migration` | Chờ chuyển theo PR |
+| `product.collections.owner_list` | `product` | `vink-app` | `vink-web` | `PR-04` | `pending_migration` | Chờ chuyển theo PR |
+| `product.collections.public_detail` | `product` | `vink-app` | `vink-web` | `PR-04` | `pending_migration` | Chờ chuyển theo PR |
+| `product.collections.related` | `product` | `vink-app` | `vink-web` | `PR-04` | `pending_migration` | Chờ chuyển theo PR |
+| `product.drafts.create_draft` | `product` | `vink-app` | `vink-web` | `PR-04` | `pending_migration` | Chờ chuyển theo PR |
+| `product.drafts.get_draft` | `product` | `vink-app` | `vink-web` | `PR-04` | `pending_migration` | Chờ chuyển theo PR |
+| `product.drafts.list_author_works` | `product` | `vink-app` | `vink-web` | `PR-04` | `pending_migration` | Chờ chuyển theo PR |
+| `product.drafts.list_drafts` | `product` | `vink-app` | `vink-web` | `PR-04` | `pending_migration` | Chờ chuyển theo PR |
+| `product.drafts.save_draft` | `product` | `vink-app` | `vink-web` | `PR-04` | `pending_migration` | Chờ chuyển theo PR |
+| `product.publication.capture` | `product` | `vink-app` | `vink-web` | `PR-04` | `pending_migration` | Chờ chuyển theo PR |
+| `product.publication.delete` | `product` | `vink-app` | `vink-web` | `PR-04` | `pending_migration` | Chờ chuyển theo PR |
+| `product.publication.file_appeal` | `product` | `vink-app` | `vink-web` | `PR-04` | `pending_migration` | Chờ chuyển theo PR |
+| `product.publication.own_appeals` | `product` | `vink-app` | `vink-web` | `PR-04` | `pending_migration` | Chờ chuyển theo PR |
+| `product.publication.public` | `product` | `vink-app` | `vink-web` | `PR-04` | `pending_migration` | Chờ chuyển theo PR |
+| `product.publication.reader` | `product` | `vink-app` | `vink-web` | `PR-04` | `pending_migration` | Chờ chuyển theo PR |
+| `product.publication.request_public` | `product` | `vink-app` | `vink-web` | `PR-04` | `pending_migration` | Chờ chuyển theo PR |
+| `product.publication.review` | `product` | `vink-app` | `vink-web` | `PR-04` | `pending_migration` | Chờ chuyển theo PR |
+| `product.publication.set_private` | `product` | `vink-app` | `vink-web` | `PR-04` | `pending_migration` | Chờ chuyển theo PR |
+| `product.publication.state` | `product` | `vink-app` | `vink-web` | `PR-04` | `pending_migration` | Chờ chuyển theo PR |
+| `product.publication.submit` | `product` | `vink-app` | `compat-web-legacy` | `PR-04` | `compat_alias_pending_retire` | Đường dẫn tương thích cho bundle Web cũ trong cửa sổ rollback (#824); đối soát gỡ bỏ ở PR 03/04 |
+| `product.saved_works.list` | `product` | `vink-app` | `vink-web` | `PR-04` | `pending_migration` | Chờ chuyển theo PR |
+| `product.saved_works.set_delete` | `product` | `vink-app` | `vink-web` | `PR-04` | `pending_migration` | Chờ chuyển theo PR |
+| `product.saved_works.set_put` | `product` | `vink-app` | `vink-web` | `PR-04` | `pending_migration` | Chờ chuyển theo PR |
+| `product.saved_works.state` | `product` | `vink-app` | `vink-web` | `PR-04` | `pending_migration` | Chờ chuyển theo PR |
+| `product.tags.get_draft_tags` | `product` | `vink-app` | `vink-web` | `PR-04` | `pending_migration` | Chờ chuyển theo PR |
+| `product.tags.list_tags` | `product` | `vink-app` | `vink-web` | `PR-04` | `pending_migration` | Chờ chuyển theo PR |
+| `product.tags.resolve_tag` | `product` | `vink-app` | `vink-web` | `PR-04` | `pending_migration` | Chờ chuyển theo PR |
+| `product.tags.save_draft_tags` | `product` | `vink-app` | `vink-web` | `PR-04` | `pending_migration` | Chờ chuyển theo PR |
+| `product.tags.suggest_tags` | `product` | `vink-app` | `vink-web` | `PR-04` | `pending_migration` | Chờ chuyển theo PR |
+| `product.author_discovery.search` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
+| `product.discovery.list_works` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
+| `product.discussion.get_discussion` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
+| `product.discussion.get_linked_public_comment` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
+| `product.discussion.get_own_comments` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
+| `product.discussion.get_public_discussion` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
+| `product.discussion.get_public_replies` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
+| `product.discussion.get_replies` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
+| `product.discussion.remove_comment` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
+| `product.discussion.set_settings` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
+| `product.discussion.submit_comment` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
+| `product.endorsement.get_endorsement_summaries` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
+| `product.endorsement.get_own_endorsements` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
+| `product.endorsement.set_comment_endorsement` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
+| `product.endorsement.set_work_endorsement` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
+| `product.feed.following_feed` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
+| `product.health.live` | `product` | `vink-app` | `ops-probe` | `PR-05` | `non_business_probe` | Probe sức khỏe/sẵn sàng phi nghiệp vụ cho ingress và supervisor; giữ HTTP text/JSON tối giản |
+| `product.health.ready` | `product` | `vink-app` | `ops-probe` | `PR-05` | `non_business_probe` | Probe sức khỏe/sẵn sàng phi nghiệp vụ cho ingress và supervisor; giữ HTTP text/JSON tối giản |
+| `product.moderation.add_work_moderation_case_note` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
+| `product.moderation.claim_work_moderation_case` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
+| `product.moderation.comment_post_review` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
+| `product.moderation.conclude_work_moderation_case` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
+| `product.moderation.decide_comment` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
+| `product.moderation.escalate_work_moderation_case` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
+| `product.moderation.get_moderation_queue` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
+| `product.moderation.get_work_moderation_case` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
+| `product.moderation.hide` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
+| `product.moderation.list_work_moderation_page` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
+| `product.moderation.list_work_moderation_queue` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
+| `product.moderation.open_work_moderation_case` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
+| `product.moderation.release_work_moderation_case` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
+| `product.moderation.restore` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
+| `product.moderation.unpublish` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
+| `product.moderation.work_post_review` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
+| `product.reports.detail` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
+| `product.reports.queue` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
+| `product.reports.resolve` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
+| `product.reports.submit` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
+| `product.reputation.board_page` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
+| `product.reputation.score` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
+| `product.taxonomy_playground.change` | `product` | `vink-app` | `dev-scratch` | `PR-05` | `non_business_scratch` | Route thử nghiệm taxonomy chỉ mount ở cấu hình scratch (taxonomy_playground); không phát hành production |
+| `product.taxonomy_playground.fixtures` | `product` | `vink-app` | `dev-scratch` | `PR-05` | `non_business_scratch` | Route thử nghiệm taxonomy chỉ mount ở cấu hình scratch (taxonomy_playground); không phát hành production |
+| `product.taxonomy_playground.run` | `product` | `vink-app` | `dev-scratch` | `PR-05` | `non_business_scratch` | Route thử nghiệm taxonomy chỉ mount ở cấu hình scratch (taxonomy_playground); không phát hành production |
+| `product.taxonomy_playground.snapshot` | `product` | `vink-app` | `dev-scratch` | `PR-05` | `non_business_scratch` | Route thử nghiệm taxonomy chỉ mount ở cấu hình scratch (taxonomy_playground); không phát hành production |
+| `product.work_views.record_work_view` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
+| `staff.auth.complete` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
+| `staff.auth.login` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
+| `staff.auth.logout` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
+| `staff.auth.session` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
+| `staff.moderation.add_member` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
+| `staff.moderation.appeal` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
+| `staff.moderation.appeal_page` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
+| `staff.moderation.appeals` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
+| `staff.moderation.appoint` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
+| `staff.moderation.automation` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
+| `staff.moderation.automation_mode` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
+| `staff.moderation.claim_case` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
+| `staff.moderation.collection_decision` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
+| `staff.moderation.collection_metadata` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
+| `staff.moderation.comment_decision` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
+| `staff.moderation.comment_history` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
+| `staff.moderation.comment_post_review` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
+| `staff.moderation.comments` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
+| `staff.moderation.conclude_appeal` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
+| `staff.moderation.conclude_case` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
+| `staff.moderation.correct_work` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
+| `staff.moderation.create_grant` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
+| `staff.moderation.create_group` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
+| `staff.moderation.escalate_case` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
+| `staff.moderation.grants` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
+| `staff.moderation.group` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
+| `staff.moderation.groups` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
+| `staff.moderation.hide` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
+| `staff.moderation.members` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
+| `staff.moderation.note_case` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
+| `staff.moderation.open_case` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
+| `staff.moderation.release_case` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
+| `staff.moderation.remove_member` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
+| `staff.moderation.renew` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
+| `staff.moderation.restore` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
+| `staff.moderation.revoke_appointment` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
+| `staff.moderation.revoke_grant` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
+| `staff.moderation.seat_add` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
+| `staff.moderation.seat_reauth` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
+| `staff.moderation.seat_remove` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
+| `staff.moderation.seats` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
+| `staff.moderation.system_audit` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
+| `staff.moderation.system_status` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
+| `staff.moderation.takeover_case` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
+| `staff.moderation.unpublish` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
+| `staff.moderation.work_case` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
+| `staff.moderation.work_history` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
+| `staff.moderation.work_page` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
+| `staff.moderation.work_post_review` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
+| `staff.moderation.work_queue` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
+| `staff.reports.detail` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
+| `staff.reports.feedback.detail` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
+| `staff.reports.feedback.queue` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
+| `staff.reports.feedback.resolve` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
+| `staff.reports.queue` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
+| `staff.reports.resolve` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
