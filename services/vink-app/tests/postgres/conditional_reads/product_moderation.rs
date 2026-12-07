@@ -110,7 +110,7 @@ async fn auth_moderation_profile_and_discussion_follow_live_grants(pool: PgPool)
     session(None).await;
     badges(false).await;
     let absent = get(&app, &path, &[]).await;
-    absent.assert_full();
+    absent.assert_full(Some("Accept"));
     assert_eq!(absent.json()["is_moderator"], false);
 
     let group = Uuid::new_v4();
@@ -163,7 +163,7 @@ async fn auth_moderation_profile_and_discussion_follow_live_grants(pool: PgPool)
     session(Some((true, true))).await;
     badges(true).await;
     let present = get(&app, &path, &[absent.etag()]).await;
-    present.assert_full();
+    present.assert_full(Some("Accept"));
     assert_eq!(present.json()["is_moderator"], true);
     assert_ne!(present.etag(), absent.etag());
     // The independent moderator approved both the root and its reply with another appointment.
@@ -210,7 +210,7 @@ async fn auth_moderation_profile_and_discussion_follow_live_grants(pool: PgPool)
     session(None).await;
     badges(false).await;
     let expired = get(&app, &path, &[present.etag()]).await;
-    expired.assert_full();
+    expired.assert_full(Some("Accept"));
     assert_eq!(expired.etag(), absent.etag());
     assert_eq!(
         vink_app::persistence::renew_moderator(&pool, writer, &note, None)
@@ -224,7 +224,7 @@ async fn auth_moderation_profile_and_discussion_follow_live_grants(pool: PgPool)
         .bind(id).execute(&pool).await.unwrap();
     session(None).await;
     let suspended = get(&app, &path, &[present.etag()]).await;
-    suspended.assert_full();
+    suspended.assert_full(Some("Accept"));
     assert_eq!(suspended.json()["is_moderator"], false);
     sqlx::query("UPDATE principal_suspensions SET lifted_at=now() WHERE principal_id=$1")
         .bind(id)
@@ -239,7 +239,9 @@ async fn auth_moderation_profile_and_discussion_follow_live_grants(pool: PgPool)
     );
     session(None).await;
     badges(false).await;
-    get(&app, &path, &[present.etag()]).await.assert_full();
+    get(&app, &path, &[present.etag()])
+        .await
+        .assert_full(Some("Accept"));
     assert_eq!(
         vink_app::persistence::renew_moderator(&pool, writer, &note, None)
             .await

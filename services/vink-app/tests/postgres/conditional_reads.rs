@@ -41,7 +41,7 @@ impl Reply {
     }
 
     /// A full `200` whose validator is the digest of exactly these bytes.
-    fn assert_full(&self) {
+    fn assert_full(&self, vary: Option<&str>) {
         assert_eq!(self.status, StatusCode::OK, "{self:?}");
         assert_eq!(self.etag(), oracle(&self.body), "validator of these bytes");
         assert_eq!(
@@ -49,10 +49,7 @@ impl Reply {
             Some("private, no-cache")
         );
         assert_eq!(self.header(header::CONTENT_TYPE), Some("application/json"));
-        assert!(
-            self.header(header::VARY).is_none(),
-            "no header selects a variant"
-        );
+        assert_eq!(self.header(header::VARY), vary);
     }
 
     fn assert_not_modified(&self, etag: &str) {
@@ -318,15 +315,18 @@ fn listed_ids(reply: &Reply) -> Vec<String> {
 async fn unchanged_public_reads_revalidate_with_not_modified(pool: PgPool) {
     let app = app(&pool).await;
     for path in [LIST.to_string(), publication_path(dev_seed::SAMPLE_WORK)] {
+        let vary = (path != LIST).then_some("Accept");
         let full = get(&app, &path, &[]).await;
-        full.assert_full();
+        full.assert_full(vary);
         let etag = full.etag().to_string();
         assert_eq!(get(&app, &path, &[]).await.etag(), etag, "{path}: stable");
 
         let weak = format!("W/{etag}");
         let listed = format!(r#""stale", {etag}"#);
         for field in [etag.as_str(), weak.as_str(), listed.as_str(), "*"] {
-            get(&app, &path, &[field]).await.assert_not_modified(&etag);
+            let reply = get(&app, &path, &[field]).await;
+            reply.assert_not_modified(&etag);
+            assert_eq!(reply.header(header::VARY), vary);
         }
         // Separate field lines combine into one list.
         get(&app, &path, &[r#""stale""#, &etag])
@@ -341,7 +341,7 @@ async fn unchanged_public_reads_revalidate_with_not_modified(pool: PgPool) {
         let oversized = vec![etag.as_str(); 200].join(", ");
         for field in [&near, &unquoted, &star_list, &oversized] {
             let reply = get(&app, &path, &[field]).await;
-            reply.assert_full();
+            reply.assert_full(vary);
             assert_eq!(reply.body, full.body, "{path}");
         }
 
@@ -422,7 +422,7 @@ async fn markdown_visibility_precedes_validation_for_json_and_html(pool: PgPool)
     )
     .await;
     let default = get(&app, &reader, &[]).await;
-    default.assert_full();
+    default.assert_full(Some("Accept"));
     let markdown = TitledDocument::author(
         Document::new(DocumentFormat::Markdown, &source).unwrap(),
         None,
@@ -430,7 +430,7 @@ async fn markdown_visibility_precedes_validation_for_json_and_html(pool: PgPool)
     .unwrap();
     let revision = publish_revision(&pool, work, owner, markdown, at).await;
     let published = get(&app, &reader, &[default.etag()]).await;
-    published.assert_full();
+    published.assert_full(Some("Accept"));
     assert_eq!(published.json()["revision_id"], revision.to_string());
     assert_eq!(
         published.json()["document"],
@@ -440,7 +440,7 @@ async fn markdown_visibility_precedes_validation_for_json_and_html(pool: PgPool)
         .await
         .assert_not_modified(published.etag());
     let direct = get(&app, &publication, &[published.etag()]).await;
-    direct.assert_full();
+    direct.assert_full(Some("Accept"));
     assert_ne!(
         direct.etag(),
         published.etag(),
@@ -549,7 +549,7 @@ async fn step(
     for (path, before, changes) in [(LIST, list, list_changes), (sample, detail, detail_changes)] {
         let reply = get(app, path, &[before.etag()]).await;
         if changes {
-            reply.assert_full();
+            reply.assert_full((path != LIST).then_some("Accept"));
             assert_ne!(reply.etag(), before.etag(), "{path}");
             assert_ne!(reply.body, before.body, "{path}");
             *before = reply;
@@ -645,7 +645,7 @@ async fn every_displayed_change_produces_a_new_validator(pool: PgPool) {
     // Withdrawal fixture: the list shrinks, and an old tag for the work is 404, never 304.
     let tied_path = publication_path(tied);
     let tied_reply = get(&app, &tied_path, &[]).await;
-    tied_reply.assert_full();
+    tied_reply.assert_full(Some("Accept"));
     sqlx::query("DELETE FROM publications WHERE work_id = $1")
         .bind(tied)
         .execute(&pool)
@@ -676,7 +676,7 @@ async fn every_displayed_change_produces_a_new_validator(pool: PgPool) {
         .await
         .unwrap();
     let empty = get(&app, LIST, &[list.etag()]).await;
-    empty.assert_full();
+    empty.assert_full(None);
     assert_eq!(
         empty.json(),
         json!({ "works": [], "filters": { "q": null, "tags": [] }, "next_cursor": null })
@@ -698,7 +698,7 @@ async fn concurrent_renames_never_pair_a_validator_with_another_body(pool: PgPoo
     for name in NAMES {
         rename(&pool, dev_seed::SAMPLE_AUTHOR, name).await;
         let reply = get(&app, &path, &[]).await;
-        reply.assert_full();
+        reply.assert_full(Some("Accept"));
         tags.push(reply.etag().to_string());
     }
     assert_ne!(tags[0], tags[1]);
@@ -730,7 +730,7 @@ async fn concurrent_renames_never_pair_a_validator_with_another_body(pool: PgPoo
                             not_modified += 1;
                         }
                         _ => {
-                            reply.assert_full();
+                            reply.assert_full(Some("Accept"));
                             let name = reply.json()["author_display_name"].clone();
                             let index = NAMES.iter().position(|n| name == *n).unwrap();
                             assert_eq!(reply.etag(), tags[index], "tag of the body's own state");
@@ -748,7 +748,7 @@ async fn concurrent_renames_never_pair_a_validator_with_another_body(pool: PgPoo
     }
     // After the writer stops, the settled state answers its own tag with 304.
     let settled = get(&app, &path, &[]).await;
-    settled.assert_full();
+    settled.assert_full(Some("Accept"));
     get(&app, &path, &[settled.etag()])
         .await
         .assert_not_modified(settled.etag());
@@ -800,7 +800,7 @@ async fn profile_two_writers_retry_only_the_intended_field_at_the_current_versio
     }
     let path = format!("/api/v1/authors/{}", current["handle"].as_str().unwrap());
     let public = get(&app, &path, &[]).await;
-    public.assert_full();
+    public.assert_full(Some("Accept"));
     assert_eq!(public.json()["author"]["pen_name"], current["pen_name"]);
     assert_eq!(public.json()["bio"], current["bio"]);
 
@@ -814,7 +814,7 @@ async fn profile_two_writers_retry_only_the_intended_field_at_the_current_versio
     assert_eq!(save(newer.clone(), Some(ORIGIN)).await.0, 200);
     assert_eq!(save(newer, Some(ORIGIN)).await.0, 409);
     let public = get(&app, &path, &[public.etag()]).await;
-    public.assert_full();
+    public.assert_full(Some("Accept"));
     assert_eq!(public.json()["bio"], "Đoạn mới nhất");
 
     // A request with otherwise valid authority and version still stops at the lifecycle fence.
@@ -881,7 +881,7 @@ async fn profile_owner_cas_revoke_and_public_page_share_the_current_projection(p
         (status, cache.as_deref()),
         (StatusCode::OK, Some("no-store"))
     );
-    absent.assert_full();
+    absent.assert_full(Some("Accept"));
     assert_eq!(absent.json()["publications"]["works"], json!([]));
     assert!(absent.json().get("bio").is_none());
     let command = |version, bio: Option<&str>, policies: &Value| {
@@ -928,7 +928,7 @@ async fn profile_owner_cas_revoke_and_public_page_share_the_current_projection(p
     assert_eq!(winner["profile_version"], 1);
     let bio = winner["bio"].as_str().unwrap();
     let public = get(&app, &path, &[absent.etag()]).await;
-    public.assert_full();
+    public.assert_full(Some("Accept"));
     assert_eq!(public.json()["bio"], bio);
     assert!(
         call(&app, "GET", &web, None, None, None)
@@ -950,7 +950,7 @@ async fn profile_owner_cas_revoke_and_public_page_share_the_current_projection(p
     assert_eq!(json(&saved)["policies"]["followers_count"], "everyone");
     assert_eq!(json(&saved)["bio"], bio);
     let revoked = get(&app, &path, &[public.etag()]).await;
-    revoked.assert_full();
+    revoked.assert_full(Some("Accept"));
     assert_eq!(
         revoked.body, absent.body,
         "private equals absent byte-for-byte"
@@ -996,7 +996,7 @@ async fn profile_owner_cas_revoke_and_public_page_share_the_current_projection(p
     assert_eq!(json(&saved_list)["policies"]["followers_list"], "self");
     assert_eq!(json(&saved_list)["policies"]["followers_count"], "everyone");
     let revoked_list = get(&app, &path, &[absent.etag()]).await;
-    revoked_list.assert_full();
+    revoked_list.assert_full(Some("Accept"));
     assert_ne!(revoked_list.etag(), absent.etag());
     let revoked_list_json = revoked_list.json();
     assert_eq!(revoked_list_json["relationships"]["followers_count"], 0);
@@ -1019,7 +1019,7 @@ async fn profile_owner_cas_revoke_and_public_page_share_the_current_projection(p
     .await;
     assert_eq!(status, 200);
     let revoked_all = get(&app, &path, &[revoked_list.etag()]).await;
-    revoked_all.assert_full();
+    revoked_all.assert_full(Some("Accept"));
     assert!(revoked_all.json().get("relationships").is_none());
     let (_, _, body) = call(&app, "GET", own, Some(b), None, None).await;
     assert_eq!(json(&body)["bio"], Value::Null);
@@ -1074,7 +1074,7 @@ async fn profile_owner_cas_revoke_and_public_page_share_the_current_projection(p
     // A new server context over the persisted schema still rejects the old public validator.
     let reopened = super::app(&pool).await;
     let verified = get(&reopened, &path, &[public.etag()]).await;
-    verified.assert_full();
+    verified.assert_full(Some("Accept"));
     assert_eq!(verified.body, revoked_all.body);
 
     let recent = datetime!(2026-11-19 01:00 UTC);
