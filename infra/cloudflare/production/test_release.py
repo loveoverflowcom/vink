@@ -287,8 +287,9 @@ class ContentAddressed(unittest.TestCase):
             (pkg / "vink.js").write_bytes(b'import "./__wasm_split.js"')
             (pkg / "__wasm_split.js").write_bytes(b"loader")
             (pkg / "split_editor.wasm").write_bytes(rev.encode() * 128)
-            names = ["vink.js", "vink_bg.wasm", "__wasm_split.js", "split_editor.wasm"]
-            graph = {"schema": 1, "routes": {"editor": ["split_editor"]},
+            (pkg / "split_author.wasm").write_bytes(b"author" * 256)
+            names = ["vink.js", "vink_bg.wasm", "__wasm_split.js", "split_editor.wasm", "split_author.wasm"]
+            graph = {"schema": 1, "routes": {"editor": ["split_editor"], "author": ["split_author"]},
                      "files": {n: art.sha((pkg / n).read_bytes()) for n in names}}
             (pkg / "vink-split.json").write_bytes(art.encode(graph))
         for active, previous in [(0, 1), (1, 0)]:
@@ -300,11 +301,17 @@ class ContentAddressed(unittest.TestCase):
                 self.assertEqual(chunk["type"], "application/wasm")
                 self.assertIn("br", chunk)
                 self.assertEqual(chunk["sha256"], art.sha(rev.encode() * 128))
+        graph["routes"]["author"].append("split_editor")
+        (pkg / "vink-split.json").write_bytes(art.encode(graph))
+        with self.assertRaisesRegex(ValueError, "invalid split closure for author"):
+            art.inventory(pkg)
+        graph["routes"]["author"].pop()
+        (pkg / "vink-split.json").write_bytes(art.encode(graph))
         (pkg / "split_editor.wasm").write_bytes(b"wrong version")
         with self.assertRaisesRegex(ValueError, "digest mismatch"):
             art.inventory(pkg)
         (pkg / "split_editor.wasm").unlink()
-        with self.assertRaisesRegex(ValueError, "incomplete split package"):
+        with self.assertRaisesRegex(ValueError, "split closure differs from public modules"):
             art.inventory(pkg)
 
     def test_group_digest_matches_the_xtask_vector(self):

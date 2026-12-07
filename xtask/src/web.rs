@@ -926,9 +926,14 @@ fn native_auth_scratch(
         if matches!(phase, IdentityPhase::Standalone) {
             // The standalone writer checks a pending human review. Pin its isolated
             // fixture independently of the default evaluator and deployment settings.
+            // The public sample author must also qualify for Handle backfill and the byline.
             crate::identity::sql(
                 &with_database(admin_url, PASSWORD_AUTH_DATABASE)?,
-                "UPDATE moderation_automation_state SET mode = 'paused' WHERE id = 1",
+                &format!(
+                    "UPDATE moderation_automation_state SET mode = 'paused' WHERE id = 1;
+                     INSERT INTO principal_bindings (principal_id, authority, subject_id)
+                     VALUES ('{SAMPLE_AUTHOR}', 'fixture', '{SAMPLE_AUTHOR}');"
+                ),
             )?;
             seed_tag_catalog(root, &app)?;
             crate::process::run(

@@ -286,6 +286,7 @@ pub const BROWSER_MODULES: &[(&str, &[Scenario], &[&str])] = {
         ("apps/vink-web/e2e/auth-r3-smoke.mjs", &[S::Auth, S::Password, S::Standalone], &[]),
         ("apps/vink-web/e2e/comment-rich-smoke.mjs", &[S::Auth], &[]),
         ("apps/vink-web/e2e/comment-budget.mjs", &[S::Auth], &[]),
+        ("apps/vink-web/e2e/protobuf-request.mjs", &[S::Discussion], &[]),
         ("apps/vink-web/e2e/reader-auth-smoke.mjs", &[S::Auth], &[]),
         // The discussion retry measures layout directly in the dispatcher. Other calls map via imports.
         ("apps/vink-web/e2e/reader-layout.mjs", &[S::Discussion], &[]),
@@ -434,6 +435,7 @@ pub const XTASK_MODULES: &[(&str, &[Role])] = {
         ("web_boundary", &[R::Web]),
         ("web_dag", &[R::Web]),
         ("web_split", &[R::Web, R::Infra]),
+        ("web_split_budget", &[R::Web, R::Infra]),
         ("workflow", &[R::Shared]),
     ]
 };
