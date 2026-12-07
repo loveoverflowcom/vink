@@ -840,7 +840,7 @@ pub struct ProvisionedPrincipal {
 }
 
 #[derive(Serialize)]
-#[cfg(any(test, feature = "browser"))]
+#[cfg(feature = "browser")]
 pub(crate) struct RecoveryStart {
     pub email: String,
     pub previous_request_id: Option<String>,
@@ -868,32 +868,32 @@ pub(crate) enum DeletionMethod {
     EmailCode { challenge_id: String, code: String },
 }
 
-#[cfg(any(test, feature = "browser"))]
+#[cfg(feature = "browser")]
 #[derive(Serialize)]
 pub(crate) struct DeletionStatus {
     pub operation_id: String,
 }
 
-#[cfg(any(test, feature = "browser"))]
+#[cfg(feature = "browser")]
 #[derive(Deserialize)]
 pub(crate) struct RecoveryChallenge {
     pub request_id: String,
     pub expires_at: String,
 }
 
-#[cfg(any(test, feature = "browser"))]
+#[cfg(feature = "browser")]
 #[derive(Deserialize)]
 pub(crate) struct RecoveryReceipt {
     pub completed: bool,
 }
 
-#[cfg(any(test, feature = "browser"))]
+#[cfg(feature = "browser")]
 #[derive(Deserialize)]
 pub(crate) struct DeletionChallenge {
     pub challenge_id: String,
 }
 
-#[cfg(any(test, feature = "browser"))]
+#[cfg(feature = "browser")]
 #[derive(Deserialize)]
 pub(crate) struct DeletionReceipt {
     pub state: crate::account::DeletionStage,

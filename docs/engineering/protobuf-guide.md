@@ -67,7 +67,11 @@ Trên macOS phát triển, mọi lệnh `cargo` / `xtask` nặng cần đi qua l
 
 ## 4. Ma trận tương thích & công tắc rollback trước khi gửi
 
-Trong thời gian rollout hai codec song song:
+Trong thời gian rollout hai codec song song, caller chọn codec trước khi gửi. Product Auth
+và preflight `GET /api/v1/auth/session` dùng JSON mặc định trong lúc nghiệm thu #892. Đặt
+`<meta name="vink-api-codec" content="protobuf">` trước script bootstrap trong tài liệu để chọn
+Protobuf cho cả hai. Đặt `content="json"` trước khi quay lại provider JSON-only.
+`vink-web-auth` quản lý deadline, cookie cùng origin và phiên. Binding Product do `vink-web` sử dụng.
 
 | Client | Server | Hành vi kỳ vọng |
 | --- | --- | --- |

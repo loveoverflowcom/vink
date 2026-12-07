@@ -18,7 +18,7 @@ use crate::contract::{
 use crate::session::{AuthError, Millis, SessionOwner, Standing};
 
 use flow::{AuthGate, Operation};
-#[cfg(any(test, feature = "browser"))]
+#[cfg(feature = "browser")]
 pub(crate) use forms::DeletionStage;
 use forms::{AuthHeading, EmailSettings, GuestAuth, PenName, SignOut, SignedInSettings};
 

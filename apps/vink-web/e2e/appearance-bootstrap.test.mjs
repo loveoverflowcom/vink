@@ -108,7 +108,7 @@ test('appearance bootstrap starts a single-use no-store session preflight withou
   assert.equal(calls[0].url, '/api/v1/auth/session');
   assert.equal(calls[0].init.credentials, 'same-origin');
   assert.equal(calls[0].init.cache, 'no-store');
-  assert.equal(calls[0].init.headers.accept, 'application/protobuf, application/json;q=0.5');
+  assert.equal(calls[0].init.headers.accept, 'application/json');
   assert.deepEqual(root.dataset, {});
   assert.equal(typeof win.__vinkSessionPreflight, 'function');
 
@@ -161,13 +161,13 @@ test('discarding an unconsumed preflight aborts the request and clears the slot'
   assert.equal(win.__vinkSessionPreflight, undefined);
 });
 
-test('session preflight uses the same explicit JSON rollback as Product Web', async () => {
+test('session preflight uses the same explicit Protobuf opt-in as Product Auth', async () => {
   const calls = [];
   const {sandbox, win} = createBootstrapSandbox({
-    authCodec: ' JSON ',
+    authCodec: ' Protobuf ',
     fetch(url, init) { calls.push(init.headers.accept); return Promise.resolve({status: 200}); },
   });
   runInNewContext(bootstrap, sandbox);
-  assert.deepEqual(calls, ['application/json']);
+  assert.deepEqual(calls, ['application/protobuf, application/json;q=0.5']);
   await win.__vinkSessionPreflight(true);
 });

@@ -124,6 +124,11 @@ pub(crate) fn reputation_reads_enabled() -> bool {
 /// The codec of every migrated Product call, chosen before sending: Protobuf unless the page
 /// carries `<meta name="vink-api-codec" content="json">` (rollback switch, Epic #884).
 pub(crate) fn api_codec() -> wire::WireCodec {
+    codec_from_document(wire::WireCodec::Protobuf)
+}
+
+#[cfg(feature = "browser")]
+fn codec_from_document(default: wire::WireCodec) -> wire::WireCodec {
     let raw = web_sys::window()
         .and_then(|window| window.document())
         .and_then(|document| {
@@ -133,7 +138,7 @@ pub(crate) fn api_codec() -> wire::WireCodec {
                 .flatten()
         })
         .and_then(|el| el.get_attribute("content"));
-    wire::parse_codec_override(raw.as_deref(), wire::WireCodec::Protobuf)
+    wire::parse_codec_override(raw.as_deref(), default)
 }
 
 /// A migrated Product read in the codec chosen before sending (Epic #884 PR 03).

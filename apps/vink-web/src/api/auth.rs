@@ -64,7 +64,7 @@ mod browser {
 
     use super::{AuthError, WireCodec, WireDecode, decode_auth};
     use crate::api::{
-        api_codec,
+        codec_from_document,
         wire::{WireEncode, encode_body},
     };
     use crate::contract::{
@@ -73,6 +73,11 @@ mod browser {
         ProvisionedPrincipal, RecoveryChallenge, RecoveryProof, RecoveryReceipt, RecoveryStart,
         Registration, SessionState, StartSignInRequest, VerifiedEmail, proto::operations::*,
     };
+
+    // #892: keep the prior Auth default until the cross-version and performance gates pass.
+    fn auth_codec() -> WireCodec {
+        codec_from_document(WireCodec::Json)
+    }
 
     async fn read<T: WireDecode>(
         response: Response,
@@ -103,7 +108,7 @@ mod browser {
         body: Option<&B>,
         headers: &[(&str, &str)],
     ) -> Result<T, AuthError> {
-        let codec = api_codec();
+        let codec = auth_codec();
         let body = body
             .map(|body| encode_body(codec, body).map(|bytes| (codec.content_type(), bytes)))
             .transpose()
@@ -123,7 +128,7 @@ mod browser {
         transport::observe(
             async |use_preflight| {
                 if use_preflight && let Some(response) = transport::take_preflight().await {
-                    let answer = read(response, api_codec(), &[200]).await;
+                    let answer = read(response, auth_codec(), &[200]).await;
                     if !matches!(answer, Err(AuthError::Network)) {
                         return answer;
                     }
