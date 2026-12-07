@@ -331,7 +331,9 @@ python3 services/vink-app/bench/reputation-http/matrix.py --authors 10000 --runt
 | 100k · cố định | 21.611 / 19.636 / 23.085 | +32,6; −10,0; +73,7; −37,0; −1,8% | 1,14 → 2,85 MB | 2,8 s / 1.000 event | 979 / 388 |
 | 100k · đóng | 14.394 / 12.507 / 13.622 | −1,2; +13,5; +16,2; −30,8; −16,3% | 0,72 → 1,73 MB | 1,1 s / 600 event | 753 / 177 |
 
-Mọi cell áp đủ event, hàng đợi về 0, không deadlock. Trên máy fsync chậm này, độ trễ ghi do fsync
+Ở các cell có worker, hàng đợi về 0 và không ghi nhận deadlock. Harness của lượt đo này suy số
+event đã áp từ số ghi dự kiến khi hàng đợi về 0. Bản sửa sau review xác nhận số event từ log batch
+đã commit của worker. Trên máy fsync chậm này, độ trễ ghi do fsync
 quyết định và nhiễu giữa các vòng lớn hơn chi phí producer, nên không phát hiện overhead p95 ổn định;
 kết quả này không chứng minh ngưỡng +5% trên máy fsync nhanh, nơi Mac mini đo +10–30% ở các mục trên.
 Chi phí chắc chắn là khoảng 1,7 KB WAL thêm cho mỗi Thấm (WAL tăng khoảng 2,4 lần trong tải chỉ có
@@ -340,8 +342,8 @@ dừng ở 100k vì ngân sách RAM và thời gian của máy dùng chung.
 
 Độ tươi khi worker rảnh: sau 25 giây yên tĩnh, một Thấm làm API điểm của tác giả trả `503` trong
 561, 3.936, 1.254 và 10.456 ms ở bốn lượt đo, theo nhịp giãn poll tối đa 10 s. Event `work`,
-`comment` hoặc `principal` đang chờ làm lượt đọc hồ sơ đủ quyền và bảng có độ phủ trả `503` trong cùng khoảng. Worker rảnh
-ghi khoảng 768 byte WAL/phút nên rút nhịp poll tối đa là rẻ. Chưa đổi vì chưa có mục tiêu độ tươi
+`comment` hoặc `principal` đang chờ làm lượt đọc hồ sơ đủ quyền và bảng có độ phủ trả `503` trong cùng khoảng.
+Worker rảnh ghi khoảng 768 byte WAL/phút nên rút nhịp poll tối đa là rẻ. Chưa đổi vì chưa có mục tiêu độ tươi
 được duyệt. Runbook kích hoạt và diễn tập: [activation.md](activation.md).
 
 ## 5. Acceptance của epic theo lát
