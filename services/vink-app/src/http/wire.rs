@@ -58,9 +58,6 @@ pub fn negotiate_accept(headers: &HeaderMap, default: WireFormat) -> Result<Wire
             let Some((media_range, q)) = parse_media_range(item) else {
                 return Err(ApiError::NotAcceptable);
             };
-            if q == 0 {
-                continue;
-            }
             match media_range.as_str() {
                 "application/protobuf" => update_score(&mut proto_score, (3, q)),
                 "application/json" => update_score(&mut json_score, (3, q)),
@@ -81,6 +78,9 @@ pub fn negotiate_accept(headers: &HeaderMap, default: WireFormat) -> Result<Wire
         return Ok(default);
     }
 
+    // A specific q=0 excludes that representation even when a wildcard allows it.
+    let proto_score = proto_score.filter(|&(_, quality)| quality > 0);
+    let json_score = json_score.filter(|&(_, quality)| quality > 0);
     match (proto_score, json_score) {
         (Some(p), Some(j)) => {
             // Higher q wins; on equal q, higher specificity wins; on full tie (e.g. `*/*`), `default` wins.
@@ -410,14 +410,20 @@ impl<T: Serialize + ToProto> IntoResponse for Wired<T> {
     }
 }
 
-pub(crate) fn is_protobuf_request(headers: &HeaderMap) -> bool {
-    headers.get_all(header::CONTENT_TYPE).iter().any(|value| {
-        value.to_str().is_ok_and(|raw| {
-            raw.split(';')
-                .next()
-                .is_some_and(|essence| essence.trim().eq_ignore_ascii_case(MEDIA_TYPE_PROTOBUF))
-        })
-    })
+/// Detects Protobuf before delegating other requests to their legacy JSON readers.
+pub(crate) fn is_protobuf_request(headers: &HeaderMap) -> Result<bool, ApiError> {
+    let mut values = headers.get_all(header::CONTENT_TYPE).iter();
+    let Some(value) = values.next() else {
+        return Ok(false);
+    };
+    if values.next().is_some() {
+        return Err(ApiError::UnsupportedMediaType);
+    }
+    Ok(value.to_str().is_ok_and(|raw| {
+        raw.split(';')
+            .next()
+            .is_some_and(|essence| essence.trim().eq_ignore_ascii_case(MEDIA_TYPE_PROTOBUF))
+    }))
 }
 
 /// Decodes a Protobuf request body already bounded by the route's body limit.
@@ -474,7 +480,7 @@ where
         request: axum::extract::Request,
         state: &S,
     ) -> Result<Self, Self::Rejection> {
-        if !is_protobuf_request(request.headers()) {
+        if !is_protobuf_request(request.headers()).map_err(WireBodyRejection::Api)? {
             return axum::Json::<T>::from_request(request, state)
                 .await
                 .map(|axum::Json(value)| Self(value))
@@ -579,6 +585,21 @@ mod tests {
                 &headers(&[("accept", "application/protobuf;q=0")]),
                 WireFormat::Json
             ),
+            Err(ApiError::NotAcceptable)
+        ));
+    }
+
+    #[test]
+    fn explicit_accept_exclusions_override_wildcards() {
+        let accepted = headers(&[("accept", "*/*"), ("accept", "application/json;q=0")]);
+        assert_eq!(
+            negotiate_accept(&accepted, WireFormat::Json).unwrap(),
+            WireFormat::Protobuf
+        );
+
+        let rejected = headers(&[("accept", "*/*, application/*;q=0")]);
+        assert!(matches!(
+            negotiate_accept(&rejected, WireFormat::Json),
             Err(ApiError::NotAcceptable)
         ));
     }

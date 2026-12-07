@@ -55,9 +55,6 @@ pub fn negotiate_accept(headers: &HeaderMap) -> Result<WireFormat, (&'static str
             let Some((media_range, q)) = parse_media_range(item) else {
                 return Err(("not_acceptable", StatusCode::NOT_ACCEPTABLE));
             };
-            if q == 0 {
-                continue;
-            }
             match media_range.as_str() {
                 "application/protobuf" => update_score(&mut proto_score, (3, q)),
                 "application/json" => update_score(&mut json_score, (3, q)),
@@ -78,6 +75,9 @@ pub fn negotiate_accept(headers: &HeaderMap) -> Result<WireFormat, (&'static str
         return Ok(WireFormat::Json);
     }
 
+    // A specific q=0 excludes that representation even when a wildcard allows it.
+    let proto_score = proto_score.filter(|&(_, quality)| quality > 0);
+    let json_score = json_score.filter(|&(_, quality)| quality > 0);
     match (proto_score, json_score) {
         (Some(p), Some(j)) => match p.1.cmp(&j.1).then_with(|| p.0.cmp(&j.0)) {
             std::cmp::Ordering::Greater => Ok(WireFormat::Protobuf),
@@ -257,4 +257,29 @@ pub fn encode_error(
     );
     headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     response
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn explicit_accept_exclusions_override_wildcards() {
+        let mut headers = HeaderMap::new();
+        headers.append(header::ACCEPT, HeaderValue::from_static("*/*"));
+        headers.append(
+            header::ACCEPT,
+            HeaderValue::from_static("application/json;q=0"),
+        );
+        assert_eq!(negotiate_accept(&headers).unwrap(), WireFormat::Protobuf);
+
+        headers.insert(
+            header::ACCEPT,
+            HeaderValue::from_static("*/*, application/*;q=0"),
+        );
+        assert!(matches!(
+            negotiate_accept(&headers),
+            Err(("not_acceptable", StatusCode::NOT_ACCEPTABLE))
+        ));
+    }
 }

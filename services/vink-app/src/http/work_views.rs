@@ -127,7 +127,7 @@ pub(super) async fn record_work_view(
 ) -> Result<Response, ApiError> {
     let work_id = WorkId::parse(&raw).ok_or(ApiError::NotFound)?;
     let (parts, body) = request.into_parts();
-    let body: RecordWorkViewRequest = if super::wire::is_protobuf_request(&parts.headers) {
+    let body: RecordWorkViewRequest = if super::wire::is_protobuf_request(&parts.headers)? {
         super::wire::parse_content_type(&parts.headers)?;
         let bytes = to_bytes(body, MAX_VIEW_BODY_BYTES)
             .await
