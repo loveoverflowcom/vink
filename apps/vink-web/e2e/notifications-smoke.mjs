@@ -1084,6 +1084,9 @@ export async function notifications(page, { args, check, checkBottomNavigation, 
     'AC-04 work decision uses the exact revision and eligible appeal action');
   check(await page.eval(`(() => { const actions=[...document.querySelectorAll('main .vk-review-actions > *')].map(el => el.textContent.trim()); return actions[0] === 'Sửa bài' && actions[1]?.includes('Xem xét lại'); })()`),
     '#477 R1 exact decision stacks Sửa bài before Xem xét lại');
+  check(await page.eval(`document.querySelector('.vk-review__meta [data-review-revision]')?.textContent === ${JSON.stringify(selectedWork.revision_id)}
+    && document.querySelector('.vk-review__meta')?.innerText.includes('Thời điểm quyết định')`),
+    '#894 exact decision metadata uses the notified revision ID and an explicit decision time label');
   const workTimes = await page.eval(`Array.from(document.querySelectorAll('.vk-review__meta time'), t=>[t.dateTime,t.textContent])`);
   check(workTimes.length === 1 && workTimes.some(([s,l])=>s===review.decisions[0].decided_at && l==='02:15, 24/11/2026'),
     'the R1 meta line shows the exact decision instant with DST');

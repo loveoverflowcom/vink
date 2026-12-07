@@ -19,7 +19,8 @@ Làm rõ khi nào độc giả mở bài được tính và ai được xem số
 | --- | --- | --- | --- |
 | [Lượt xem tác phẩm: cách tính một lượt và số tác giả được thấy](../../../docs/decisions/proposals/work-views/VDR-WORK-VIEWS.r1.toml) · `VDR-WORK-VIEWS@r1` | Sản phẩm | [PRODUCT_CONFIRMED](../../../docs/decisions/signoffs/work-views/VDR-WORK-VIEWS.r1.toml) | Hiệu lực |
 | [Lượt xem tác phẩm: ngưỡng hiển thị 5 giây, OQ-1..4, UX-01..10 và D-01/D-02 Bàn viết](../../../docs/decisions/proposals/work-views/VDR-WORK-VIEWS.r2.toml) · `VDR-WORK-VIEWS@r2` | Sản phẩm | PENDING | Lịch sử |
-| [Lượt xem tác phẩm: mô tả ngữ nghĩa thay màn giải thích riêng](../../../docs/decisions/proposals/work-views/VDR-WORK-VIEWS.r3.toml) · `VDR-WORK-VIEWS@r3` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
+| [Lượt xem tác phẩm: mô tả ngữ nghĩa thay màn giải thích riêng](../../../docs/decisions/proposals/work-views/VDR-WORK-VIEWS.r3.toml) · `VDR-WORK-VIEWS@r3` | Sản phẩm | PENDING | Lịch sử |
+| [Lượt xem tác phẩm: hiển thị số 0 khi chưa bắt đầu thống kê](../../../docs/decisions/proposals/work-views/VDR-WORK-VIEWS.r4.toml) · `VDR-WORK-VIEWS@r4` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
 
 ## 17. Lượt xem tác phẩm (Work views)
 
@@ -98,7 +99,9 @@ Khi bài bị ẩn hoặc chuyển “Chỉ mình tôi” (trang ẩn, PUB-07), 
 
 ### VIEW-09 · Mốc bắt đầu thống kê
 
-Đếm bắt đầu từ ngày bật tính năng. Bài đã công khai trước mốc (`counted_since != null`) mang nhãn “Tính từ dd/mm/yyyy” theo `Asia/Ho_Chi_Minh`. Không backfill vì chưa từng có nguồn dữ liệu (#214 loại tracking khỏi phạm vi). Không suy lượt xem từ Thấm hay Nhận xét.
+**VDR-WORK-VIEWS@r4 · PENDING** — Delta #894 giữ ý nghĩa mốc thống kê. Trước mốc, Web trình bày trạng thái chưa bắt đầu theo VIEW-12.
+
+Đếm bắt đầu từ ngày bật tính năng. Bài đã công khai trước mốc (`counted_since != null`) mang nhãn “Tính từ dd/mm/yyyy” theo `Asia/Ho_Chi_Minh`. Không backfill vì chưa từng có nguồn dữ liệu (#214 loại tracking khỏi phạm vi). Không suy lượt xem từ Thấm hay Nhận xét. Trước mốc, Web trình bày trạng thái `not_started` theo VIEW-12, không gán mốc thời gian.
 
 - **Mốc truy vết trong nguồn** — P-09 A
 
@@ -124,9 +127,11 @@ Chỉ lưu tổng theo tác phẩm, tổng theo ngày theo tác phẩm (không t
 
 **VDR-WORK-VIEWS@r3 · PENDING** — Delta #706 chuyển giải thích sang mô tả ngữ nghĩa một lần và bỏ màn riêng; proposal PENDING, không thay signoff r1.
 
-Chưa bắt đầu thống kê hoặc đọc số lỗi hiển thị icon mắt và “—”, với lý do riêng cho trình đọc màn hình. Hai trạng thái này khác với “0” thật (theo mẫu của `VDR-AUTHOR-WORK-FEEDBACK`). Số định dạng đầy đủ kiểu Việt (`1.234`), icon mắt Material Symbols (`visibility`), đặt cuối trong **Thấm → Nhận xét → Lượt xem**, giao diện trung tính R4/Tailwind. Mô tả ngữ nghĩa không hiển thị gắn một lần với vùng danh sách nêu ý nghĩa mà không nêu công thức hay thông số đếm; không có màn, tooltip hay tab stop riêng; nhãn “Tính từ dd/mm/yyyy” theo `Asia/Ho_Chi_Minh`. Cập nhật khi tải lại/làm mới (không realtime, không polling, không biểu đồ/dashboard, không thông báo).
+**VDR-WORK-VIEWS@r4 · PENDING** — Delta #894 dùng 0 cho chưa bắt đầu thống kê với ngữ nghĩa trợ năng riêng, dùng dấu — khi chưa xác định số và giữ ẩn tác phẩm chưa từng công khai. Proposal PENDING.
 
-- **Mốc truy vết trong nguồn** — UX-01..10 + D-01/D-02
+Icon mắt và “0” hiện cho `not_started` và `counted = 0`. DOM và trình đọc màn hình vẫn phân biệt chưa bắt đầu thống kê và số 0 đã xác nhận. `unavailable`, trạng thái lạ, thiếu hoặc sai dữ liệu số lượt xem hiện “—” với lý do trợ năng. `never_public` giữ ẩn metric theo D-03. Trong khi tải, chỉ giữ số cũ trong phạm vi phiên tác giả và WorkId còn hợp lệ. Số định dạng đầy đủ kiểu Việt (`1.234`), icon mắt Material Symbols (`visibility`), đặt cuối trong **Thấm → Nhận xét → Lượt xem**, giao diện trung tính R4/Tailwind. Mô tả ngữ nghĩa không hiển thị gắn một lần với vùng danh sách nêu ý nghĩa mà không nêu công thức hay thông số đếm; không có màn, tooltip hay tab stop riêng; nhãn “Tính từ dd/mm/yyyy” theo `Asia/Ho_Chi_Minh`. Cập nhật khi tải lại/làm mới (không realtime, không polling, không biểu đồ/dashboard, không thông báo).
+
+- **Mốc truy vết trong nguồn** — UX-01..10 + D-01/D-02 + delta 07/12/2026 (#894)
 
 <a name="trien-khai"></a>
 
@@ -145,4 +150,4 @@ Chưa bắt đầu thống kê hoặc đọc số lỗi hiển thị icon mắt 
 | [VIEW-09](#view-09) | Mốc lưu ở `work_view_counting` (#341). Dữ liệu nhãn: `persistence-api` (`counted_since`, #342). Nhãn hiển thị: `web` (#514) | #342, #514 | Không backfill; mốc là lần quyết định sự kiện đầu tiên; hiển thị “Tính từ dd/mm/yyyy” theo `Asia/Ho_Chi_Minh`. |
 | [VIEW-10](#view-10) | Idempotency: `core` + PostgreSQL (#341). Retry hữu hạn: `web` (#343) | #343 (retry), #341 (idempotency) | Kỳ vọng khoảng 1 phút, không SLA. Retry cùng UUIDv7 trong tab; lỗi thống kê không cản đọc. |
 | [VIEW-11](#view-11) | `core` + PostgreSQL + `vink-worker` (#341); xóa theo tài khoản tác giả: `persistence-api` (#550) | #341, #550 (xóa tài khoản), PR có route xóa tác phẩm (`OQ-2`) | Ba loại dữ liệu; cửa sổ và receipt xóa sau 24 giờ (chu kỳ dọn mỗi giờ). `erase_work` chạy trong giao dịch fence xóa tài khoản (§13). Route xóa tác phẩm: `CONDITIONAL_DEFERRED`. |
-| [VIEW-12](#view-12) | Trạng thái dữ liệu: `persistence-api` (`views.state`, #342). UI + copy: `web` (#514); mô tả ngữ nghĩa vùng danh sách #706 và trạng thái gọn #810 | #342 (dữ liệu), #514 (hiển thị & UX-01..10), #810 (trạng thái gọn) | Mô tả ngữ nghĩa `UX-07` không nêu công thức hay thông số đếm; không có màn giải thích riêng. |
+| [VIEW-12](#view-12) | Trạng thái dữ liệu: `persistence-api` (`views.state`, #342). UI + copy: `web` (#514); mô tả ngữ nghĩa vùng danh sách #706 và trạng thái gọn #810, tinh chỉnh hai trạng thái số 0 trong #894 | #342 (dữ liệu), #514 (hiển thị & UX-01..10), #810 (trạng thái gọn), #894 (số 0 và lỗi đọc) | Mô tả ngữ nghĩa `UX-07` không nêu công thức hay thông số đếm; không có màn giải thích riêng. |

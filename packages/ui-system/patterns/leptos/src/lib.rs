@@ -370,20 +370,22 @@ fn AuthorWorkViewsMetric(views: AuthorWorkViews, historical: bool) -> impl IntoV
             .into_any()
         }
         state @ (AuthorWorkViews::NotStarted | AuthorWorkViews::Unavailable) => {
-            let (state, reason) = if state == AuthorWorkViews::NotStarted {
-                ("not_started", "Lượt xem: chưa bắt đầu thống kê")
+            let (state, value, description) = if state == AuthorWorkViews::NotStarted {
+                ("not_started", "0", "0 lượt xem, chưa bắt đầu thống kê")
             } else {
-                ("unavailable", "Lượt xem: chưa tải được")
+                ("unavailable", "—", "Lượt xem: chưa tải được")
             };
             view! {
                 <span
-                    class="vk-author-work__count vk-author-work__views vk-author-work__views--off inline-flex items-center [gap:6px] [max-inline-size:100%]"
+                    class="vk-author-work__count vk-author-work__views inline-flex items-center [gap:6px] [max-inline-size:100%]"
+                    class:vk-author-work__views--historical=historical
+                    class:vk-author-work__views--off=state == "unavailable"
                     data-testid="author-work-views"
                     data-views-state=state
                 >
                     <Icon name=IconName::VisibilityOutline />
-                    <span aria-hidden="true">"—"</span>
-                    <span class="vk-ui-visually-hidden">{reason}</span>
+                    <span aria-hidden="true">{value}</span>
+                    <span class="vk-ui-visually-hidden">{description}</span>
                 </span>
             }
             .into_any()
@@ -2240,15 +2242,28 @@ mod tests {
             "OQ-1=A keeps historical views without Thấm/Nhận xét: {private_historical}"
         );
 
-        for (views, state, reason) in [
+        let counted_zero = render(base(
+            None,
+            AuthorWorkViews::Counted {
+                count: 0,
+                counted_since: None,
+            },
+        ));
+        assert!(counted_zero.contains("data-views-state=\"counted\""));
+        assert!(counted_zero.contains("title=\"0 lượt xem\""));
+        assert!(!counted_zero.contains("chưa bắt đầu thống kê"));
+
+        for (views, state, value, reason) in [
             (
                 AuthorWorkViews::NotStarted,
                 "not_started",
-                "Lượt xem: chưa bắt đầu thống kê",
+                "0",
+                "0 lượt xem, chưa bắt đầu thống kê",
             ),
             (
                 AuthorWorkViews::Unavailable,
                 "unavailable",
+                "—",
                 "Lượt xem: chưa tải được",
             ),
         ] {
@@ -2258,7 +2273,10 @@ mod tests {
                 "{off}"
             );
             assert!(off.contains("data-icon=\"visibility-outline\""), "{off}");
-            assert!(off.contains("aria-hidden=\"true\">—</span>"), "{off}");
+            assert!(
+                off.contains(&format!("aria-hidden=\"true\">{value}</span>")),
+                "{off}"
+            );
             assert!(
                 off.contains(&format!("class=\"vk-ui-visually-hidden\">{reason}</span>"))
                     && !off.contains(&format!("title=\"{reason}\"")),

@@ -7812,7 +7812,7 @@ try {
   else if (args.phase === 'auth-password') await passwordAuth(page, { args, check, textContrast, openPage: (isolated) => openPage(cdp, isolated) });
   else if (args.phase === 'account-deletion') await accountDeletion(page, { args, check, openPage: (isolated) => openPage(cdp, isolated) });
   else if (args.phase === 'taxonomy-playground') await taxonomyPlayground(page,args);
-  else if (args.phase === 'evaluator-message') await evaluatorMessage(page, args, isolated => openPage(cdp, isolated));
+  else if (args.phase === 'evaluator-message') await evaluatorMessage(page, args, isolated => openPage(cdp, isolated), textContrast);
   else if (args.phase === 'collections') await collections(page, { args, check, openPage: (isolated) => openPage(cdp, isolated) });
   else if (args.phase === 'publication-author') await publicationAuthor(page, { args, check, openPage: (isolated) => openPage(cdp, isolated), capture: (target, name, evidence) => target.capture(name, evidence) });
   else if (args.phase === 'author-search') await authorSearch(page, {

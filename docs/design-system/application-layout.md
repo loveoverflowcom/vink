@@ -177,14 +177,14 @@ Màn chờ hiện skeleton UIS-03 sau 300 ms. Lỗi ở vùng kết quả, có T
 
 ### 5.3. Thẻ tác phẩm
 
-Thẻ rời (`bg-content`, bo 20 px, khe 12 px), nhan đề Literata, nhan đề trống dùng chữ nghiêng. Status
-hiển thị số tác phẩm trong kết quả cùng nút chữ “Cách tính lượt xem” mở sheet giải thích (`#514`).
+Thẻ rời (`bg-content`, bo 20 px, khe 12 px), nhan đề Literata, nhan đề trống dùng chữ nghiêng.
+Ý nghĩa lượt xem được mô tả một lần cho trình đọc màn hình ở vùng danh sách theo delta #706.
 Mỗi sự thật có một nhãn ngắn kèm icon (tối đa ba; r3 bổ sung tone tonal chọn lọc cho “Đã đăng”,
 nhóm chờ duyệt bằng `secondary-container` và nhóm không được duyệt/ẩn/gỡ bằng `error-container`),
 giữ nghĩa của “Chỉ mình tôi”, “Chưa có bản công khai”, bản mới và tên bản công khai nếu khác. Không
 tách chuỗi đã render để lấy state. Cụm số liệu giữ thứ tự cố định **Thấm → Nhận xét → Lượt xem**
-(delta 25/11 `D-01`, #323/#514): dùng `0` chỉ cho số 0 đo được, dấu “—” kèm lý do/tên chỉ số khi
-chưa bắt đầu hoặc chưa tải được; bài riêng tư/ẩn giữ số Lượt xem lịch sử (`OQ-1 = A`) trong khi
+(delta 25/11 `D-01`, #323/#514) và dùng quy tắc hiển thị Lượt xem R7 ở §5.4. Bài riêng tư/ẩn
+giữ số Lượt xem lịch sử (`OQ-1 = A`) trong khi
 Thấm/Nhận xét chỉ hiển thị khi có bản công khai. Theo delta `D-02` (#323/#514), **bỏ hẳn** liên kết
 “Đọc” / “Đọc bản công khai” khỏi thẻ tác phẩm Bàn viết (không có nút, vùng giữ chỗ hay tab stop
 thay thế); giữ liên kết mở bản thảo của hàng. DQ-05 (giờ) và DQ-10 (dùng tertiary cho “Chờ duyệt”)
@@ -202,8 +202,7 @@ danh sách, dùng nền nhẹ và góc 20 px cho mỗi tác phẩm. Vùng tác p
 hỗ trợ đọc. Lần đầu dùng cùng cặp control, canh giữa cùng minh họa.
 
 Thẻ kết thúc ở nội dung và nút “Xem kiểm duyệt” khi có ngữ cảnh (#810). Nút đứng riêng khỏi
-liên kết sửa bản thảo và dùng khiên dấu kiểm nét viền. Lượt xem chưa bắt đầu thống kê hoặc chưa
-tải được chỉ hiện mắt và “—”, với lý do khác nhau cho trình đọc màn hình. Tác giả mở bản thảo
+liên kết sửa bản thảo và dùng khiên dấu kiểm nét viền. Từ 07/12/2026 ([R7](../domains/publication/publication-ux-r7.md)), chưa bắt đầu thống kê hiện mắt và “0”, chưa tải được hiện mắt và “—”. Trình đọc màn hình phân biệt cả hai với số đếm đã xác nhận. Tác giả mở bản thảo
 để xóa trong Tùy chọn bài viết. [Hợp đồng ngữ cảnh](../domains/writing/author-feedback-implementation.md#ngữ-cảnh-kiểm-duyệt-614)
 chỉ ẩn trigger khi đã xác nhận không có ngữ cảnh. Liên kết trực tiếp và sheet theo §5.3.
 Kiểm ở 320/390/834/1440 px, Light/Dark, 100%/150% và stress 200%. Kiểm Tab, focus, bàn phím native,

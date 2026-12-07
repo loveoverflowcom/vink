@@ -210,8 +210,15 @@ fn ScreenRecipe(id: String, scenario: String) -> impl IntoView {
                 <Text role=TypeRole::Caption>"Mẫu hàng bản thảo · Không nối tìm kiếm/phân trang. Bàn viết Web tìm toàn bộ nháp, 24 mục/trang và tối đa 240 mục/phần."</Text>
                 <Surface tone=SurfaceTone::Low padding=Space::None>
                     <DraftRow draft=draft(long) />
-                    <AuthorWorkRow work=AuthorWorkSummary {
-                        title: "[Dữ liệu mẫu] Bản đã đăng có bản sửa".into(),
+                    {[
+                        ("[Dữ liệu mẫu] Bản đã đăng có bản sửa", AuthorWorkViews::Counted {
+                            count: 1234,
+                            counted_since: Some("01/12/2026".into()),
+                        }),
+                        ("[Dữ liệu mẫu] Chưa bắt đầu thống kê", AuthorWorkViews::NotStarted),
+                        ("[Dữ liệu mẫu] Chưa đọc được lượt xem", AuthorWorkViews::Unavailable),
+                    ].into_iter().map(|(title, views)| view! { <AuthorWorkRow work=AuthorWorkSummary {
+                        title: title.into(),
                         untitled: false,
                         updated_at: "2026-11-15T12:00:00Z".into(),
                         editor_href: Some("#sample-editor".into()),
@@ -225,11 +232,8 @@ fn ScreenRecipe(id: String, scenario: String) -> impl IntoView {
                             tham: Some(0),
                             comments: Some(12),
                         }),
-                        views: AuthorWorkViews::Counted {
-                            count: 1234,
-                            counted_since: Some("01/12/2026".into()),
-                        },
-                    } />
+                        views,
+                    } /> }).collect_view()}
                 </Surface>
             }.into_any(),
             "screen.editor" => {
@@ -302,7 +306,7 @@ fn ScreenRecipe(id: String, scenario: String) -> impl IntoView {
                     .into_any(),
                 };
                 view! {
-                    <Heading level=HeadingLevel::H1 role=TypeRole::Title>"Bản nháp — mẫu chrome"</Heading>
+                    <Heading level=HeadingLevel::H1 role=TypeRole::Title>"Chỉnh sửa tác phẩm — mẫu chrome"</Heading>
                     {toolbar}
                     <TextField id="sample-title" label="Tiêu đề" value=title max_length=200 on_input=move |e: TextInput| title.set(e.value) />
                     <TextArea id="sample-body" label="Nội dung — controlled specimen" value=input on_input=move |e: TextInput| input.set(e.value) />

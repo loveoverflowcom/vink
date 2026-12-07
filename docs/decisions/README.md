@@ -146,6 +146,8 @@ bản công khai”, giữ link mở bản thảo/editor). Yêu cầu ở
 [đặc tả](../domains/work-views/specification.md), mức triển khai và lựa chọn kỹ thuật ở
 [registry](../domains/work-views/implementation.md).
 
+[r3](proposals/work-views/VDR-WORK-VIEWS.r3.toml) ghi delta mô tả ngữ nghĩa #706. [r4](proposals/work-views/VDR-WORK-VIEWS.r4.toml) ghi delta hiển thị VIEW-09/12 ngày 07/12/2026 từ [#894](https://github.com/loveoverflowcom/vink/issues/894). Cả hai proposal đang `PENDING`.
+
 ## Nền tảng Tailwind CSS v4 cho Web
 
 [VDR-WEB-TAILWIND-FOUNDATION@r1](proposals/ui-system/VDR-WEB-TAILWIND-FOUNDATION.r1.toml) ghi bốn lựa chọn

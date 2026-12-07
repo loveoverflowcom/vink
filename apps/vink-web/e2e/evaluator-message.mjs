@@ -55,11 +55,17 @@ async function reviewHeadings(page, exact) {
   // screen-reader prefix instead of a visible label.
   const outline = await page.eval(`(() => ({title:document.querySelector('#desk-review-content .vk-review__title')?.tagName,
     messageHeading:Boolean(document.querySelector('.vk-review-message .vk-ui-heading, .vk-review-message > h2, .vk-review-message > h4')),
-    prefix:document.querySelector('.vk-review-message .sr-only')?.textContent}))()`);
+    prefix:document.querySelector('.vk-review-message .sr-only')?.textContent,
+    verdictLarger: parseFloat(getComputedStyle(document.querySelector('.vk-review-status')).fontSize) >
+      parseFloat(getComputedStyle(document.querySelector('.vk-review__title')).fontSize),
+    hierarchy: ['.vk-review__verdict', '.vk-review__note', '.vk-review-message', '.vk-review__meta'].every((selector, index, order) => {
+      const node = document.querySelector(selector);
+      return node && (index === 0 || Boolean(document.querySelector(order[index - 1]).compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING));
+    })}))()`);
   const {nodes} = await page.send('Accessibility.getFullAXTree');
   const region = nodes.find(node => !node.ignored && node.name?.value === 'Kết quả kiểm duyệt' && ['region', 'section'].includes(node.role?.value));
   console.log(`  verdict outline ${exact ? 'exact' : 'Desk'}: ${JSON.stringify({...outline, region:region?.role?.value})}`);
-  assert.deepEqual(outline, {title:exact ? 'H1' : 'H3', messageHeading:false, prefix:'Lời nhắn kiểm duyệt: '});
+  assert.deepEqual(outline, {title:exact ? 'H1' : 'H3', messageHeading:false, prefix:'Lời nhắn kiểm duyệt: ', verdictLarger:true, hierarchy:true});
   assert.ok(region, 'verdict region reaches Chrome accessibility tree');
 }
 
@@ -79,8 +85,8 @@ async function reviewRecovery(page, base, path, reviewPath, message, label) {
   console.log(`  #706 ${label}: loading and error are not empty history; retry restores the decision`);
 }
 
-async function reflow(page, message, title, surface) {
-  for (const theme of ['light','dark']) for (const width of [320,390,834,1440]) for (const scale of [100,150,200]) {
+async function reflow(page, message, title, surface, outcome, textContrast) {
+  for (const theme of ['light','dark']) for (const width of [320,390,834,1280,1440]) for (const scale of [100,150,200]) {
     await page.viewport(width, 900);
     await page.send('Emulation.setEmulatedMedia', {features:[{name:'prefers-color-scheme', value:theme}]});
     await page.eval(`document.documentElement.dataset.theme='${theme}'; document.documentElement.style.fontSize='${scale}%'`);
@@ -104,6 +110,19 @@ async function reflow(page, message, title, surface) {
     }
     assert.deepEqual({...geometry, lines:undefined}, {painted:true, message, clipped:false, overflow:false, title, titleClipped:false, lines:undefined}, `${surface} ${width}/${theme}/${scale}`);
     if (width === 1440 && scale === 100) assert.ok(geometry.lines <= 2, `${surface} standard title wraps to at most two lines`);
+    if (width === 1280 && scale === 100) {
+      await textContrast(page, theme, `r7-review-${outcome}-${surface}`, [
+        '.vk-review__title', '.vk-review-status strong', '.vk-review__note span',
+        '.vk-review-message__text', '.vk-review__meta',
+      ]);
+    }
+    if (scale !== 150) {
+      await page.capture(`evaluator-${outcome}-${surface}-${width}-${theme}-${scale}`, {
+        boundary: 'real-app-identity-postgresql-with-provider-fixture',
+        scenario: 'publication-r7-review-reflow',
+        requiredTargets: ['.vk-review__title', '.vk-review-status', '.vk-review-message'],
+      });
+    }
   }
   await page.send('Emulation.setEmulatedMedia', {features:[]});
   await page.send('Emulation.clearDeviceMetricsOverride');
@@ -386,10 +405,12 @@ async function deleteAndCheck(page, other, base, work, {
   assert.equal((await post(other, path, {expected_generation:state.generation, command_key:'other-cannot-delete'})).status, 404);
   const stale = (await get(page, `/api/v1/drafts/${work}`)).body;
   if (matrix) {
+    const nonOwnerDraft = await get(other, `/api/v1/drafts/${work}`);
+    assert.equal(nonOwnerDraft.status, 404, 'a non-owner cannot read the draft');
     await other.goto(`${base}/ban-viet/${work}`);
-    await other.waitFor("document.querySelector('.vk-desk--editor') && !document.querySelector('[aria-busy=true]')", 'non-owner draft refusal settles');
-    assert.equal(await other.eval("Boolean(document.querySelector('#editor-work-actions-toggle, #editor-delete-work'))"), false,
-      'the non-owner Editor route has no work management action');
+    await other.waitFor(`document.querySelector('main [data-panel="error:not-found"]') && document.title === 'Không tìm thấy — Vink'`, 'non-owner receives the shared NotFound');
+    assert.equal(await other.eval("Boolean(document.querySelector('.cm-editor, #editor-work-actions-toggle, #editor-delete-work'))"), false,
+      'the non-owner Editor route exposes neither the editor nor work management');
   }
   if (wasPublic) {
     await other.goto(readerUrl);
@@ -639,7 +660,7 @@ async function retireAndCheckMetrics(page, reader, base, db, people, work, {kind
   console.log(`  #692 ${kind}: View 1 → four empty tables; Ấn ${before} → ${after}; author list and public DTO agree`);
 }
 
-export async function evaluatorMessage(page, args, openPage) {
+export async function evaluatorMessage(page, args, openPage, textContrast) {
   const {base, state} = args;
   const matrix = args.capture === 'full';
   const ctx = {args, base, seen:new Set()};
@@ -741,6 +762,13 @@ export async function evaluatorMessage(page, args, openPage) {
     await page.goto(`${base}/ban-viet?review=${emptyWork}`);
     await page.waitFor(`document.querySelector('#desk-review-content article')`, '#706 Desk with only an unsubmitted snapshot');
     await assertEmptyHistory('unsubmitted only');
+    const captured = unsentReview.body.state.revisions[0];
+    assert.ok(await page.eval(`(() => {
+      const meta = document.querySelector('.vk-review__meta');
+      return meta.querySelector('[data-review-revision]')?.textContent === ${JSON.stringify(captured.revision_id)}
+        && meta.querySelector('time')?.dateTime === ${JSON.stringify(captured.created_at)}
+        && meta.innerText.includes('Mã bản chụp chưa gửi') && meta.innerText.includes('Thời điểm chụp bản');
+    })()`), '#894 unsubmitted revision keeps its actual ID and capture timestamp');
     // A real uncertain worker result hands this revision to a human; it is not a verdict.
     const humanWork = uuid(await newDraft(page, base, '[Mẫu] Chờ người duyệt', 'Nội dung riêng chờ người duyệt.'));
     await pickFormTag(page);
@@ -863,6 +891,14 @@ export async function evaluatorMessage(page, args, openPage) {
       await page.goto(`${base}/ban-viet`);
       const trigger = `#desk-review-trigger-${work}`;
       await page.waitFor(`document.querySelector('${trigger}')`, 'work card in Desk');
+      if (!rejected) {
+        const list = (await get(page, '/api/v1/author/works?limit=24')).body;
+        const views = list.works.find(item => item.work_id === work)?.views;
+        assert.equal(views?.state, 'not_started', 'the first approved work precedes any eligible Reader view');
+        assert.equal(views.count, null);
+        await page.waitFor(`document.querySelector('#draft-row-${work} [data-views-state=not_started] span[aria-hidden=true]')?.textContent === '0'`,
+          '#894 actual App not_started renders zero before the counting epoch');
+      }
       assert.ok(!(await page.eval('document.querySelector("main").innerText')).includes(message));
       await page.eval(`document.querySelector('${trigger}').focus()`);
       await page.key('Enter');
@@ -878,9 +914,15 @@ export async function evaluatorMessage(page, args, openPage) {
       assert.equal(await page.eval(`Boolean(document.querySelector('#desk-review-content .vk-review-history, #desk-review-history-toggle'))`), false, 'one decision has no empty history disclosure');
       let historyAX = await page.send('Accessibility.getFullAXTree');
       assert.ok(!historyAX.nodes.some(n => !n.ignored && n.name?.value?.includes('Lịch sử kiểm duyệt')), 'Desk exposes no empty history node to AX');
-      assert.ok(await page.eval(`(() => { const meta=document.querySelector('#desk-review-content .vk-review__meta'); return meta?.textContent.trim().startsWith('Bản ') && Boolean(meta.querySelector('time')); })()`), 'the meta line names the revision and its decision time');
+      const recorded = reviewAfterCapture.body.decisions.find(item => item.revision_id === revision && item.decision_version === version);
+      assert.ok(await page.eval(`(() => {
+        const meta = document.querySelector('.vk-review__meta');
+        return meta.querySelector('[data-review-revision]')?.textContent === ${JSON.stringify(revision)}
+          && meta.querySelector('time')?.dateTime === ${JSON.stringify(recorded.decided_at)}
+          && meta.innerText.includes('Mã bản gửi duyệt') && meta.innerText.includes('Thời điểm quyết định');
+      })()`), '#894 Desk metadata refers to the recorded revision and actual decision instant');
       await page.capture(`evaluator-${outcome}-desk`);
-      if (matrix) await reflow(page,message,title,'Desk');
+      if (matrix) await reflow(page,message,title,'desk',outcome,textContrast);
       await page.key('Escape');
       await page.waitFor(`location.search === '' && document.activeElement?.matches('${trigger}')`, 'Escape restores work card focus');
       await page.click(trigger);
@@ -954,7 +996,7 @@ export async function evaluatorMessage(page, args, openPage) {
       await page.capture(`evaluator-${outcome}-detail`);
       const {nodes} = await page.send('Accessibility.getFullAXTree');
       assert.ok(nodes.some(n => !n.ignored && n.name?.value === message), 'message in Chrome accessibility tree');
-      if (matrix) await reflow(page,message,title,'exact');
+      if (matrix) await reflow(page,message,title,'exact',outcome,textContrast);
       if (rejected) {
         const reviewPath = `/api/v1/works/${work}/publication/review`;
         await reviewRecovery(page, base, `/ban-viet?review=${work}`, reviewPath, message, 'Desk');
@@ -974,7 +1016,7 @@ export async function evaluatorMessage(page, args, openPage) {
       assert.equal((await get(page, detailPath)).body.reason.message,message);
       assert.equal(receipt(),'1');
       assert.equal(sql(receiverDb,`SELECT count(*) FROM notification_groups WHERE work_id='${work}'`),'1');
-      console.log(JSON.stringify({work, revision, version, outcome, event, message, receiptCount:1, groups:1, matrix:matrix ? 24 : 0}));
+      console.log(JSON.stringify({work, revision, version, outcome, event, message, receiptCount:1, groups:1, reflowMatrix:matrix}));
       if (rejected) {
         worker = startWorker('reject');
         const reason = 'Tôi đề nghị xem lại căn cứ. <b>Chữ thuần</b>';
@@ -1007,11 +1049,15 @@ export async function evaluatorMessage(page, args, openPage) {
         await page.waitFor(`document.querySelector('#desk-review-history-toggle')`, 'R1 review with newer decision in history');
         const deskText = await page.eval("document.querySelector('#desk-review-content').innerText");
         assert.ok(deskText.includes(newerRow.reason_message), 'Desk shows the persisted R2 rejection message');
-        assert.ok(deskText.includes('Bản 1 đang công khai'), 'Desk distinguishes R1 public from R2 rejected');
+        assert.ok(deskText.includes('Một bản khác đang công khai'), 'Desk distinguishes R1 public from R2 rejected');
         assert.equal(await page.eval("document.querySelector('#desk-review-content .vk-review-status')?.dataset.tone"), 'error');
         assert.ok(await page.eval("Boolean(document.querySelector('#desk-review-content [id^=start-appeal]'))"));
         await page.click('#desk-review-history-toggle');
-        assert.ok((await page.eval("document.querySelector('#desk-review-history').innerText")).includes('Công khai'), 'history identifies R1 as public');
+        assert.ok(await page.eval(`(() => {
+          const entry = [...document.querySelectorAll('#desk-review-history .vk-review-history__entry')].find(
+            item => item.querySelector('[data-review-revision]')?.textContent === ${JSON.stringify(revision)});
+          return entry?.querySelector('.vk-review-tag')?.textContent === 'Công khai';
+        })()`), '#894 history identifies the exact revision behind the public pointer');
         const newerDetail = `/api/v1/me/notifications/decisions/works/${work}/revisions/${unsent}/${newerRow.decision_version}`;
         await eventually(async () => (await get(page, newerDetail)).status === 200, 'exact rejected decision is available');
         await eventually(async () => (await get(page, '/api/v1/me/notifications?limit=20')).body.items?.some(i => i.target?.revision_id === unsent), 'newer rejected notification delivered');
@@ -1020,7 +1066,7 @@ export async function evaluatorMessage(page, args, openPage) {
         await page.waitFor(`document.querySelector(${JSON.stringify(newerLink)})`, 'newer rejected notification row');
         await page.click(newerLink);
         await page.waitFor(`document.querySelector('#desk-review-content')?.innerText.includes(${JSON.stringify(newerRow.reason_message)})`, 'exact newer rejected revision');
-        assert.ok((await page.eval("document.querySelector('#desk-review-content').innerText")).includes('Bản 1 đang công khai'));
+        assert.ok((await page.eval("document.querySelector('#desk-review-content').innerText")).includes('Một bản khác đang công khai'));
         assert.equal(await page.eval("document.querySelector('#desk-review-content .vk-review-status')?.dataset.tone"), 'error');
         assert.ok(await page.eval("Boolean(document.querySelector('#desk-review-content [id^=start-appeal]'))"));
         await page.capture('evaluator-r1-public-r2-rejected-exact');

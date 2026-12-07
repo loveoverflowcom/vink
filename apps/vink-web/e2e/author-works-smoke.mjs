@@ -82,12 +82,12 @@ export async function authorWorks(page, {args,check,DraftGate,sleep}) {
       const neverRow=document.querySelector('#draft-row-${works[1].work_id}');
       const histPriv=document.querySelector('#draft-row-${works[5].work_id}');
       const histWithdrawn=document.querySelector('#draft-row-${works[6].work_id}');
-      const compact = (index, state, reason) => {
+      const compact = (index, state, value, reason) => {
         const metric = document.querySelector('#draft-row-' + index + ' [data-testid=author-work-views]');
         const hidden = metric.querySelector('.vk-ui-visually-hidden');
         return metric.dataset.viewsState === state && !metric.title &&
           metric.querySelector('svg[data-icon=visibility-outline][aria-hidden=true]') &&
-          [...metric.children].filter(child => child !== hidden).map(child => child.textContent).join('') === '—' &&
+          [...metric.children].filter(child => child !== hidden).map(child => child.textContent).join('') === value &&
           hidden?.textContent === reason && getComputedStyle(hidden).clipPath === 'inset(50%)';
       };
       return rows===7 && metrics===6 &&
@@ -97,8 +97,8 @@ export async function authorWorks(page, {args,check,DraftGate,sleep}) {
         histPriv.querySelector('[data-testid=author-work-views]')?.classList.contains('vk-author-work__views--historical') &&
         !histPriv.querySelector('[data-icon=pen-flight], [data-icon=chat-bubble-outline]') &&
         histWithdrawn.querySelector('[data-testid=author-work-views]')?.textContent.includes('Tính từ 21/11/2026') &&
-        compact('${works[3].work_id}', 'not_started', 'Lượt xem: chưa bắt đầu thống kê') &&
-        compact('${works[4].work_id}', 'unavailable', 'Lượt xem: chưa tải được');
+        compact('${works[3].work_id}', 'not_started', '0', '0 lượt xem, chưa bắt đầu thống kê') &&
+        compact('${works[4].work_id}', 'unavailable', '—', 'Lượt xem: chưa tải được');
     })()`), '#514 all 4 view states (counted + since, zero, not_started, never_public, unavailable) and OQ-1=A historical views render distinctly');
     check(await page.eval(`(() => {
       const row=document.querySelector('#draft-row-${works[1].work_id}');
@@ -197,7 +197,7 @@ export async function authorWorks(page, {args,check,DraftGate,sleep}) {
       '#706 views semantics reaches the region accessibility description');
     const axById = new Map(ax.nodes.map(node => [node.nodeId, node]));
     const {root: domRoot} = await page.send('DOM.getDocument');
-    for (const [index, expected] of [[0, ['1.234', 'lượt xem']], [2, ['0', 'lượt xem']], [3, ['Lượt xem: chưa bắt đầu thống kê']], [4, ['Lượt xem: chưa tải được']]]) {
+    for (const [index, expected] of [[0, ['1.234', 'lượt xem']], [2, ['0', 'lượt xem']], [3, ['0 lượt xem', 'chưa bắt đầu thống kê']], [4, ['Lượt xem: chưa tải được']]]) {
       const selector = `#draft-row-${works[index].work_id} [data-testid=author-work-views]`;
       const {nodeId} = await page.send('DOM.querySelector', {nodeId:domRoot.nodeId, selector});
       const {node} = await page.send('DOM.describeNode', {nodeId});
@@ -219,7 +219,7 @@ export async function authorWorks(page, {args,check,DraftGate,sleep}) {
     await page.click('#close-draft-search');
     await page.waitFor(`document.querySelector('#desk-search-form')?.inert && document.activeElement?.id==='open-draft-search'`, 'search closes and restores focus');
 
-    for (const width of [320,390,834,1024,1440]) for (const theme of ['light','dark']) for (const scale of [100,150,200]) {
+    for (const width of [320,390,834,1024,1280,1440]) for (const theme of ['light','dark']) for (const scale of [100,150,200]) {
       await page.viewport(width, width === 834 ? 1112 : 900);
       await page.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:0,y:0});
       await page.eval(`document.documentElement.dataset.theme='${theme}';document.documentElement.style.fontSize='${scale}%';document.querySelector('#drafts').scrollIntoView({block:'start'})`);
@@ -248,6 +248,14 @@ export async function authorWorks(page, {args,check,DraftGate,sleep}) {
     check(await page.eval(`[...document.querySelectorAll('[data-testid=author-work-metrics] .vk-author-work__count')].map(c=>c.title).join('|')==='8 Thấm|2 nhận xét|1.235 lượt xem, tính từ 01/12/2026' && !document.querySelector('#draft-results').textContent.includes('Có bản sửa') && document.querySelector('#draft-search')===window.__authorInput && document.activeElement===window.__authorInput && document.querySelector('.vk-draft-row__link')===window.__authorEditor`), 'refresh replaces pointer+counts+views together without remounting input or stealing focus');
     gate.holdGets=true;await wakeDesk(page);const held=await gate.next('gets');await gate.fulfill(held,503,{error:{code:'dependency_unavailable'}});await settled();
     check(await page.eval(`!!document.querySelector('[data-testid=author-work-stale]') && !!document.querySelector('.vk-draft-row__link')`),'read outage retains same-account snapshot with an explicit stale label');
+    await wakeDesk(page);
+    const malformed = await gate.next('gets');
+    await gate.fulfill(malformed, 200, {works:[{...works[0], views:{state:'counted', count:'0'}}], next_cursor:null});
+    await settled();
+    check(await page.eval(`document.querySelector('#draft-row-${works[0].work_id} [data-views-state=unavailable] span[aria-hidden=true]')?.textContent === '—'
+      && document.querySelector('#draft-row-${works[0].work_id} .vk-draft-row__link')
+      && !document.querySelector('[data-testid=author-work-stale]')`),
+      '#894 malformed view facts clear the prior count and keep the same work usable');
     await wakeDesk(page);const denied=await gate.next('gets');await gate.fulfill(denied,403,{error:{code:'forbidden'}});
     await page.waitFor(`document.querySelector('[data-testid=desk-access]')`,'#308 scoped access refusal');
     check(await page.eval(`!document.querySelector('#draft-search, #retry-drafts, [data-testid=draft-row]')`),'authority refusal clears summaries, metrics and private controls immediately');

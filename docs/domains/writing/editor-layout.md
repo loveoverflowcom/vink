@@ -7,6 +7,8 @@ và [bàn giao 13 ảnh, ZIP](https://github.com/loveoverflowcom/vink/issues/428
 (`DESIGN_PROPOSED`, `NO_APPROVED_REFERENCE`). Báo cáo preview mô tả fixture riêng của thiết kế.
 [VDR-EDITOR-R4@r1](../../decisions/proposals/editor/VDR-EDITOR-R4.r1.toml) còn `PENDING` trong kho quyết định.
 
+Từ 07/12/2026, [LayoutSpec R7](../publication/publication-ux-r7.md) đặt tên màn “Chỉnh sửa tác phẩm” cho route có WorkId. Trạng thái xuất bản nằm trong Công khai, trạng thái lưu nằm ở thanh lưu.
+
 ## Bố cục và nguồn dữ liệu
 
 - Route `/ban-viet/{id}` dùng một EditorView và DraftSession. Thanh đầu trang giữ nút Bàn viết,

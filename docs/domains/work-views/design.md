@@ -55,8 +55,10 @@ Không thêm token màu mới vào `tokens.json`; chỉ thêm một icon chuẩn
 | `counted` (`count ≥ 0`) | có | `visibility-outline` + số Việt (`0` thật khi `count = 0`); kèm `Tính từ dd/mm/yyyy` (`Asia/Ho_Chi_Minh`) khi `counted_since != null` | `{n} lượt xem` (thêm ngày khi có `counted_since`) |
 | `counted` (`count ≥ 0`) | không (`Chỉ mình tôi`, `Đã ẩn`, `Đã gỡ`) | Số cũ màu `on-surface-variant`; không hiện Thấm/Nhận xét (`OQ-1 = A`, `D-06`) | `{n} lượt xem` (số cũ không tăng) |
 | `never_public` | — | Ẩn ô khỏi hàng số liệu (`D-03`), không hiện `0` | Chữ ẩn thị giác trong hàng: “Lượt xem: chưa có số vì tác phẩm chưa từng công khai” |
-| `not_started` | — | `visibility-outline` + `—` | “Lượt xem: chưa bắt đầu thống kê” |
-| `unavailable` / trạng thái lạ / thiếu field | — | `visibility-outline` + `—` | “Lượt xem: chưa tải được” |
+| `not_started` | — | `visibility-outline` + `0` (delta 07/12/2026 #894) | “0 lượt xem, chưa bắt đầu thống kê”; `data-views-state="not_started"` |
+| `unavailable` / trạng thái lạ / dữ liệu sai hoặc thiếu | — | `visibility-outline` + `—` | “Lượt xem: chưa tải được” |
+
+Delta [Publication UX R7](../publication/publication-ux-r7.md) giữ số đã xác nhận trong lượt tải lại của đúng phiên và WorkId. Khi phiên đổi, không mang theo kết quả của phiên trước.
 
 ## 5. Quyết định còn `OPEN` (không tự chốt trong PR này)
 

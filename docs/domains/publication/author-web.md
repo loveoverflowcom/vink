@@ -14,6 +14,10 @@ sang [chi tiết kiểm duyệt trong Bàn viết](../moderation/desk-moderation
 Liên kết đi qua cùng leave guard của Editor. Bảng bằng chứng bên dưới ghi đích trước #477 theo
 đúng SHA đã chạy.
 
+[Publication UX R7](publication-ux-r7.md) đặt heading theo chức năng trên WorkId.
+PublicationPanel tiếp tục đọc trạng thái công khai và đích gửi duyệt. Nhãn Có bản sửa
+trên Desk lấy từ phép chiếu tác giả; số lần lưu nháp không xác định trạng thái công khai.
+
 ## Bốn chiều trạng thái
 
 1. **Product decision:** không mở lại luật nào. Đọc từ registry tại checkout thực thi

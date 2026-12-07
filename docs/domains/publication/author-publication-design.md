@@ -2,6 +2,8 @@
 
 > [Editor R4](../writing/editor-layout.md) đặt vùng này trong Tùy chọn bài viết và dùng công tắc thay cho RadioGroup. Công tắc đổi ý định; nút xác nhận vẫn gửi lệnh riêng. Các trạng thái và quy tắc snapshot bên dưới tiếp tục áp dụng; nút Xem trước đã bỏ theo delta 24/11 (#475).
 
+[Publication UX R7](publication-ux-r7.md) ghi delta 07/12/2026 cho heading Editor, trạng thái công khai và liên kết mở chi tiết kiểm duyệt.
+
 Phạm vi: **PUB-AUTHOR-WEB-01**. Vùng nối Bàn viết với API publication có sẵn
 ([publication-runtime](implementation.md)) và [chi tiết kiểm duyệt trong Bàn viết](../moderation/desk-moderation-design.md)
 ([moderation-runtime](../moderation/implementation.md#7-web-kiểm-duyệt)). Không đổi quyết định
