@@ -370,7 +370,7 @@ fn InlineText(form: Form, field: Field, skip_blur: Signal<bool>) -> impl IntoVie
             on:focusin=move |_| pending_blur.set_value(false) on:focusout=blur on:keydown=keydown>
             // Scope and commit hints are descriptions, not visible help; errors and save status stay visible.
             {if field==Field::Name {
-                view!{<TextField id=field.id() label=field.label() value on_input=typed error required=true
+                view!{<TextField id=field.id() label=field.label() value on_input=typed error required=true native_required=true
                     variant=FieldVariant::FloatingTonal described_by=Some(note_id.clone()) />}.into_any()
             } else {
                 view!{<TextArea id=field.id() label=field.label() value on_input=typed error rows=3 grow=true
