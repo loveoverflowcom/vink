@@ -1517,7 +1517,7 @@ mod tests {
         let html = render(|| {
             view! {
                 <TextField id="pen" label="Bút danh" variant=FieldVariant::FloatingTonal
-                    described_by="pen-note".to_owned() value=Signal::stored(String::new())
+                    described_by=Some("pen-note".to_owned()) value=Signal::stored(String::new())
                     on_input=|_| {} error=Signal::stored(Some("Lỗi nhập".to_string())) />
             }
             .into_any()

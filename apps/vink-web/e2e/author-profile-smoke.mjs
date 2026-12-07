@@ -116,6 +116,53 @@ async function captureLayouts(page, check, name, target) {
 }
 
 // Preserve the caller's real appearance settings across each trip to the profile.
+async function profileSettingsLayouts(page, check, route, heading) {
+  const previous = await page.eval("document.documentElement.getAttribute('data-theme')");
+  const applyTheme = theme => page.eval(`(async () => {
+    document.documentElement.dataset.theme = ${JSON.stringify(theme)};
+    await document.fonts.ready;
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  })()`);
+  try {
+    await page.viewport(1280, 900);
+    for (const theme of ['light', 'dark']) {
+      await applyTheme(theme);
+      await page.eval('window.scrollTo(0, 0)');
+      await page.capture(`478-settings-${route}-1280-${theme}`, {
+        scenario: '478 Profile Settings', role: 'signed-in owner', textScale: 100,
+        requiredTargets: [heading, '#quyen-rieng-tu'],
+      });
+    }
+    await page.viewport(320, 800);
+    await page.eval("document.documentElement.style.fontSize='200%'");
+    await applyTheme('dark');
+    const facts = await page.eval(`(() => {
+      const root = document.documentElement;
+      const rows = [...document.querySelectorAll('#quyen-rieng-tu fieldset')];
+      return {
+        viewportFits: root.scrollWidth <= root.clientWidth + 1,
+        rootFont: getComputedStyle(root).fontSize,
+        rows: rows.length,
+        stackFits: rows.every(row => {
+          const legend = row.querySelector('legend').getBoundingClientRect();
+          const tiles = row.querySelector('.vk-ui-segmented').getBoundingClientRect();
+          return tiles.top >= legend.bottom - 1 && tiles.left >= 0 && tiles.right <= root.clientWidth + 1;
+        }),
+      };
+    })()`);
+    check(facts.viewportFits && facts.rootFont === '32px' && facts.rows === 4 && facts.stackFits,
+      `#478 ${route} at 320px and 200% stacks privacy controls without overflow ${JSON.stringify(facts)}`);
+  } finally {
+    await page.eval(`((theme) => {
+      const root = document.documentElement;
+      if (theme === null) delete root.dataset.theme;
+      else root.dataset.theme = theme;
+      root.style.fontSize = '';
+    })(${JSON.stringify(previous)})`);
+    await page.viewport(1280, 900);
+  }
+}
+
 async function accountR5Layouts(page, check) {
   const choose = async (group, value) => {
     const selected = `${q('#page-' + group + ' input:checked')}?.value === ${JSON.stringify(value)}`;
@@ -220,6 +267,64 @@ async function restoredAttribution(page, check, holdAnswer, { url, endpoint, lin
   await page.waitFor(linked, 'the current projection restores the correct links');
 }
 
+async function filledFieldFocus(page, check, theme) {
+  const fields = await page.eval(`(async () => {
+    const luminance = color => color.match(/[\\d.]+/g).slice(0, 3)
+      .map(v => v / 255)
+      .map(v => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+      .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+    const facts = [];
+    for (const selector of ${JSON.stringify([NAME, BIO])}) {
+      const input = document.querySelector(selector);
+      const control = input.closest('.vk-ui-field__control');
+      const idleFill = getComputedStyle(control).backgroundColor;
+      input.focus();
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      await Promise.all(control.getAnimations().map(animation => animation.finished));
+      const style = getComputedStyle(control);
+      const stroke = style.boxShadow.match(/rgba?\\([^)]+\\)/)?.[0];
+      const fill = style.backgroundColor;
+      const colors = stroke && [luminance(stroke), luminance(fill)].sort((a, b) => b - a);
+      facts.push({
+        selector, focused: document.activeElement === input, fill, idleFill, stroke,
+        inset: style.boxShadow.includes('inset'),
+        controlOutline: style.outlineStyle, inputOutline: getComputedStyle(input).outlineStyle,
+        contrast: colors ? (colors[0] + 0.05) / (colors[1] + 0.05) : 0,
+      });
+      input.blur();
+    }
+    return facts;
+  })()`);
+  check(fields.every(field => field.focused && field.fill !== field.idleFill &&
+    field.inset && field.controlOutline === 'none' && field.inputOutline === 'none' && field.contrast >= 3),
+    `#478 ${theme} active fields have one visible indicator (WCAG 1.4.11) ${JSON.stringify(fields)}`);
+}
+
+async function invalidFieldForcedColors(page, check) {
+  await page.send('Emulation.setEmulatedMedia', {features:[{name:'forced-colors', value:'active'}]});
+  try {
+    const outlines = await page.eval(`(() => {
+      const input = ${q(NAME)};
+      const control = input.closest('.vk-ui-field__control');
+      const outline = () => {
+        const style = getComputedStyle(control);
+        return {width: style.outlineWidth, style: style.outlineStyle, color: style.outlineColor};
+      };
+      const focused = outline();
+      input.blur();
+      const idle = outline();
+      input.focus();
+      return {forced: matchMedia('(forced-colors: active)').matches,
+        invalid: input.getAttribute('aria-invalid') === 'true', focused, idle};
+    })()`);
+    check(outlines.forced && outlines.invalid && outlines.focused.style === 'solid' &&
+      outlines.focused.width === '2px' && outlines.idle.width === '1px',
+      `#478 forced colors distinguishes focus from the idle error edge ${JSON.stringify(outlines)}`);
+  } finally {
+    await page.send('Emulation.setEmulatedMedia', {features:[]});
+  }
+}
+
 async function inlineCommits(page, {check, holdAnswer, a, bio}) {
   const writes = [];
   const watch = event => {
@@ -232,6 +337,7 @@ async function inlineCommits(page, {check, holdAnswer, a, bio}) {
   await page.key('Enter');
   await page.waitFor(`${q(NAME)}.getAttribute('aria-invalid')==='true' && document.activeElement===${q(NAME)}`, 'invalid name retains focus');
   check(await page.eval(`${q(NAME)}.value==='   '`) && writes.length===0, 'invalid name stays local');
+  await invalidFieldForcedColors(page, check);
   await page.key('Escape');
   await page.waitFor(`${q(NAME)}.value===${JSON.stringify(a.pen_name)}`, 'Escape restores the acknowledged name');
   await fill(page, NAME, '  ' + a.pen_name + '  ');
@@ -439,11 +545,14 @@ export async function authorProfiles(page, other, {base, openPage, check, holdAn
   await page.key('Enter');
   await page.waitFor("location.pathname === '/toi/quyen-rieng-tu' && !location.hash && document.activeElement?.id === 'privacy-heading'",
     'keyboard opens the top-level privacy settings from Account');
+  await page.waitFor(q('#profile-followers-list'), 'owner privacy controls loaded');
+  await profileSettingsLayouts(page, check, 'privacy', '#privacy-heading');
   await page.click('#privacy-back');
   await page.waitFor(q('#profile-privacy-link'), 'Account restores the settings entry');
   await page.eval(`${q('#edit-profile-link')}.focus()`);
   await page.key('Enter');
   await page.waitFor(q(NAME), 'keyboard opens edit from Me');
+  await profileSettingsLayouts(page, check, 'edit', '#edit-profile-heading');
   const a = await own(page);
   const bio = 'Viết bằng mực tím.\n\nMột đoạn nữa.';
   await inlineCommits(page, {check, holdAnswer, a, bio});
@@ -484,42 +593,49 @@ export async function authorProfiles(page, other, {base, openPage, check, holdAn
   const r5 = await page.eval(`(() => {
     const name = document.querySelector('#profile-pen-name'), bio = document.querySelector('#profile-bio');
     const describes = (el, id) => (el.getAttribute('aria-describedby') || '').split(' ').includes(id);
-    const row = document.querySelector('#profile-followers-list-row');
-    const legend = row.querySelector('legend').getBoundingClientRect();
-    const tiles = row.querySelector('.vk-ui-segmented').getBoundingClientRect();
-    const labels = [...document.querySelectorAll('#quyen-rieng-tu .vk-ui-segmented__target .vk-ui-choice__label')];
+    const oneLine = el => el.getBoundingClientRect().height < 1.5 * parseFloat(getComputedStyle(el).lineHeight);
+    const rowIds = ['profile-bio-policy', 'profile-followers-list', 'profile-followers-count', 'profile-following-visibility'];
+    const rows = rowIds.map(id => {
+      const fieldset = document.getElementById(id);
+      const heading = fieldset.querySelector('legend');
+      const legend = heading.getBoundingClientRect();
+      const tiles = fieldset.querySelector('.vk-ui-segmented').getBoundingClientRect();
+      const labels = [...fieldset.querySelectorAll('.vk-ui-segmented__target .vk-ui-choice__label')];
+      const help = document.getElementById(id + '-help');
+      const style = help && getComputedStyle(help);
+      return {
+        description: describes(fieldset, id + '-help') && Boolean(help?.textContent.trim()) &&
+          style.position === 'absolute' && style.clipPath === 'inset(50%)',
+        sameLine: tiles.left >= legend.right - 1 &&
+          Math.abs((tiles.top + tiles.bottom) - (legend.top + legend.bottom)) < 32 &&
+          oneLine(heading) && labels.length === 2 && labels.every(oneLine),
+      };
+    });
     return {
       described: describes(name, 'profile-pen-name-note') && describes(bio, 'profile-bio-note') &&
         document.getElementById('profile-pen-name-note').hidden && document.getElementById('profile-bio-note').hidden,
-      noVisibleHelp: ![...document.querySelectorAll('.vk-profile-form :is(.vk-ui-field__help, .vk-ui-field__required)')]
-        .some(el => el.checkVisibility()),
+      noVisibleHelp: [name, bio].every(input => {
+        const help = input.closest('.vk-ui-field').querySelectorAll('.vk-ui-field__help, .vk-ui-field__required');
+        return ![...help].some(el => el.checkVisibility());
+      }),
       required: name.required, label: document.querySelector('label[for=profile-bio]').textContent.trim() === 'Giới thiệu',
       noHandle: getComputedStyle(bio).resize === 'none',
-      rowDescribed: describes(row.querySelector('fieldset'), 'profile-followers-list-help'),
-      sameLine: tiles.left >= legend.right && Math.abs((tiles.top + tiles.bottom) - (legend.top + legend.bottom)) < 32,
-      oneLineTiles: labels.length >= 8 && labels.every(l =>
-        l.getBoundingClientRect().height < 1.5 * parseFloat(getComputedStyle(l).lineHeight)),
+      privacyDescriptions: rows.every(row => row.description),
+      privacyRowsInline: rows.every(row => row.sameLine),
       grouped: ['profile', 'followers', 'following'].every(id =>
         document.querySelector('#profile-privacy-' + id + ' > .vk-profile-settings-list')),
     };
   })()`);
   check(Object.values(r5).every(Boolean),
     `#478 R5 keeps hints in semantics and each privacy row on one line at 1280px ${JSON.stringify(r5)}`);
-  await page.eval("document.querySelector('#profile-pen-name').focus()");
-  const focusRing = await page.eval(`(() => {
-    const s = getComputedStyle(document.querySelector('#profile-pen-name').closest('.vk-ui-field__control'));
-    return {outline: s.outlineStyle, shadow: s.boxShadow, label: getComputedStyle(document.querySelector('label[for=profile-pen-name]')).color};
-  })()`);
-  await page.eval('document.activeElement.blur()');
-  check(focusRing.outline === 'none' && /inset/.test(focusRing.shadow),
-    `#478 a focused filled field shows the fill and active indicator, not a surrounding outline ${JSON.stringify(focusRing)}`);
   await captureLayouts(page, check, 'edit', '#profile-pen-name, #profile-bio, .vk-profile-form .vk-ui-segmented');
   for (const theme of ['light', 'dark']) {
     await page.eval(`document.documentElement.dataset.theme='${theme}'`);
     await page.waitFor(`!document.getAnimations().some(a => a.playState==='running' &&
       a.effect.target?.checkVisibility() && Number.isFinite(a.effect.getComputedTiming().endTime))`,
       'profile colors settled');
-    await textContrast(page, theme, 'profile', ['#profile-pen-name', '#profile-bio', '#profile-privacy-followers-label']);
+    await textContrast(page, theme, 'profile', [NAME, BIO, '#profile-privacy-followers-label']);
+    await filledFieldFocus(page, check, theme);
   }
   await page.eval("delete document.documentElement.dataset.theme");
   await page.viewport(320, 580);

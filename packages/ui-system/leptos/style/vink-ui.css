@@ -870,13 +870,13 @@
 }
 .vk-ui-field--floating .vk-ui-input:not(:focus)::placeholder { opacity: 0; }
 /* An empty area rests its label on the first text line, as the short field rests it centred. */
-.vk-ui-field--floating textarea.vk-ui-input:placeholder-shown:not(:focus) + .vk-ui-field__label {
+.vk-ui-field--floating:where(:not(.vk-ui-field--auth)) textarea.vk-ui-input:placeholder-shown:not(:focus) + .vk-ui-field__label {
   grid-row: 1 / 3;
   margin-block-start: calc(2 * var(--vk-space-2) + 1.5 * var(--vk-type-caption-size));
   font-size: var(--vk-type-body-size);
   line-height: var(--vk-type-body-line-height);
 }
-.vk-ui-field--floating .vk-ui-input { caret-color: var(--vk-primary); }
+.vk-ui-field--floating:where(:not(.vk-ui-field--auth)) .vk-ui-input { caret-color: var(--vk-primary); }
 /* Borderless filled field: focus raises the fill and draws the bottom active indicator; the
  * label takes the same colour. Errors use the indicator plus their text. Low specificity lets a
  * host recipe, such as the Reader composer, replace these states. */
@@ -978,12 +978,18 @@
   .vk-ui-input:not(:focus):not([aria-invalid="true"]),
   .vk-ui-button, .vk-ui-icon-button, .vk-ui-chip, .vk-ui-toggle__control { border: 1px solid ButtonText; }
   .vk-ui-field--floating .vk-ui-field__control { border: 1px solid ButtonText; }
-  /* Forced colours drop the fill and indicator, so focus and error return to an outline. */
-  .vk-ui-field--floating .vk-ui-field__control:has(> .vk-ui-input:focus) { outline: 2px solid Highlight; outline-offset: -2px; }
-  .vk-ui-field--floating[data-invalid] .vk-ui-field__control { outline: 2px solid Highlight; outline-offset: -2px; }
-  .vk-ui-field--floating .vk-ui-field__control:has(> .vk-ui-input:focus),
-  .vk-ui-field--floating[data-invalid] .vk-ui-field__control,
-  .vk-ui-field--floating[data-invalid] .vk-ui-field__control:has(> .vk-ui-input:focus),
+  /* Forced colours drop the fill and shadow. Keep the error edge distinct from focus. */
+  .vk-ui-field--floating:where(:not(.vk-ui-field--auth))[data-invalid] .vk-ui-field__control {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+  }
+  .vk-ui-field--floating:where(:not(.vk-ui-field--auth)) .vk-ui-field__control:has(> .vk-ui-input:focus) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  .vk-ui-field--auth .vk-ui-field__control:has(> .vk-ui-input:focus),
+  .vk-ui-field--auth[data-invalid] .vk-ui-field__control,
+  .vk-ui-field--auth[data-invalid] .vk-ui-field__control:has(> .vk-ui-input:focus),
   .vk-ui-field .vk-ui-input:focus,
   .vk-ui-field .vk-ui-input[aria-invalid="true"] { outline-color: Highlight; }
 }
