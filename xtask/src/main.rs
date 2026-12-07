@@ -41,6 +41,7 @@ mod web_assets;
 mod web_boundary;
 mod web_dag;
 mod web_split;
+mod web_split_budget;
 mod workflow;
 
 use std::path::{Path, PathBuf};
