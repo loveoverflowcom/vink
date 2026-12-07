@@ -9,7 +9,7 @@
 | Ai có quyền và tác phẩm có thể chuyển sang trạng thái nào? | [Đặc tả miền](../domains/README.md), [quyết định có hiệu lực](../decisions/README.md) và domain của service sở hữu |
 | Method, đường dẫn và điều kiện mount thực tế? | [Composition root](../../services/vink-app/src/http/mod.rs) và router được gắn vào từng bề mặt |
 | Client gửi hoặc nhận gì? | [Hợp đồng HTTP và fixture](../../services/vink-app/contracts/http/v1/README.md), serializer của provider và decoder của caller. Hợp đồng RPC ở service cung cấp. |
-| Tìm thao tác, owner, fixture và test ở đâu? | [Catalog](../../services/vink-app/contracts/http/v1/catalog.toml). Bốn trang trong `docs/api` do xtask sinh. |
+| Tìm thao tác, owner, fixture và test ở đâu? | [Catalog](../../services/vink-app/contracts/http/v1/catalog.toml). Năm trang trong `docs/api` do xtask sinh, gồm [bảng kiểm kê Protobuf](../api/protobuf-inventory.md). Quy ước schema/wire nằm ở [ADR Protobuf](../architecture/protobuf-api-contracts.md) và [hướng dẫn Protobuf](protobuf-guide.md). |
 | Khóa, kiểm lại quyền và thứ tự commit có tác dụng khi chạy đồng thời? | Test transaction trên PostgreSQL và kiểm chứng qua các tiến trình thật cho ranh giới liên dịch vụ. |
 
 ## Ba bề mặt

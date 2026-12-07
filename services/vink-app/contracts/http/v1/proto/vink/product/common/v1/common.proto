@@ -1,0 +1,52 @@
+syntax = "proto3";
+
+package vink.product.common.v1;
+
+// Public preset avatar metadata resolved by App.
+message AvatarRef {
+  string id = 1;
+  string url_128 = 2;
+  string url_256 = 3;
+}
+
+// Public author reference shared across profile, relationship lists, cards and comments.
+message PublicAuthorRef {
+  string pen_name = 1;
+  string handle = 2;
+  string href = 3;
+  optional AvatarRef avatar = 4;
+  optional bool is_moderator = 5;
+}
+
+// Field-level submission issue returned on structured validation failures.
+message SubmissionIssue {
+  string field = 1;
+  string code = 2;
+}
+
+// Observed follow relationship state returned on conflict and receipt lookups.
+message FollowObserved {
+  string target_handle = 1;
+  bool following = 2;
+  bool mutual = 3;
+  int64 pair_version = 4;
+  int64 accepted_order = 5;
+}
+
+// Canonical error body matching HTTP v1 JSON ErrorBody.
+message ErrorBody {
+  string code = 1;
+  string message = 2;
+  optional int64 current_version = 3;
+  optional string field = 4;
+  repeated SubmissionIssue issues = 5;
+  optional string current_revision_id = 6;
+  optional FollowObserved follow = 7;
+  optional string tag_id = 8;
+  optional string successor_id = 9;
+}
+
+// Canonical HTTP v1 error envelope.
+message ErrorEnvelope {
+  ErrorBody error = 1;
+}

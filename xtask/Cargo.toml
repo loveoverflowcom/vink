@@ -24,6 +24,9 @@ sha2 = "0.11.3"
 sqlx.workspace = true
 tokio = { workspace = true, features = ["rt", "macros", "signal"] }
 toml = "1.2.3"
+protox = "0.10.0"
+prost-build = "0.14.6"
+prost-types = "0.14.6"
 
 vink-store-postgres = { path = "../packages/store-postgres" }
 

@@ -1,7 +1,7 @@
 use super::{ORIGIN, app, backend_pid, call, json, wait_blocked_by};
 use axum::Router;
 use axum::body::Body;
-use axum::http::{Method, Request, StatusCode, header};
+use axum::http::{HeaderMap, Method, Request, StatusCode, header};
 use http_body_util::BodyExt;
 use serde_json::Value;
 use sqlx::PgPool;
@@ -1309,4 +1309,443 @@ async fn follow_visibility_versioned_pair_and_revocation(pool: PgPool) {
     .await;
     assert_eq!(status, 200);
     assert_eq!(json(&own_list)["count"], 0);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn pilot_follow_protobuf_negotiation_cache_errors_and_compatibility_matrix(pool: PgPool) {
+    use prost::Message;
+    use vink_app::http::proto::{common_pb, follow_pb};
+
+    let alice_id = Uuid::now_v7();
+    let bob_id = Uuid::now_v7();
+    let alice = seed_author(&pool, alice_id, "An Nhiên", "an-nhien").await;
+    let bob = seed_author(&pool, bob_id, "Bình Minh", "binh-minh").await;
+    let app = app(&pool).await;
+
+    async fn send_raw(
+        router: &Router,
+        method: Method,
+        path: &str,
+        actor: Option<Uuid>,
+        headers: &[(&str, &str)],
+        body: Vec<u8>,
+    ) -> (StatusCode, HeaderMap, Vec<u8>) {
+        let mut req = Request::builder().method(method).uri(path);
+        if let Some(id) = actor {
+            req = req.header("x-test-principal", id.to_string());
+        }
+        for (k, v) in headers {
+            req = req.header(*k, *v);
+        }
+        let resp = router
+            .clone()
+            .oneshot(req.body(Body::from(body)).unwrap())
+            .await
+            .unwrap();
+        let status = resp.status();
+        let resp_headers = resp.headers().clone();
+        let bytes = resp
+            .into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes()
+            .to_vec();
+        (status, resp_headers, bytes)
+    }
+
+    let put_path = "/api/v1/authors/an-nhien/relationship/me";
+    let followers_path = "/api/v1/authors/an-nhien/followers";
+
+    // 1. Origin guard and session-before-body checks still fail closed.
+    let valid_cmd = Uuid::now_v7();
+    let req_pb = follow_pb::SetFollowRequest {
+        command_id: Some(valid_cmd.to_string()),
+        expected_order: Some(0),
+        following: Some(true),
+    }
+    .encode_to_vec();
+    let (status, _, _) = send_raw(
+        &app,
+        Method::PUT,
+        put_path,
+        Some(bob_id),
+        &[
+            ("content-type", "application/protobuf"),
+            ("accept", "application/protobuf"),
+        ],
+        req_pb.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    // Anonymous caller with malformed/wrong Content-Type gets 401 before payload validation.
+    let (status, headers, body) = send_raw(
+        &app,
+        Method::PUT,
+        put_path,
+        None,
+        &[
+            ("origin", ORIGIN),
+            ("content-type", "text/plain"),
+            ("accept", "application/protobuf"),
+        ],
+        b"not protobuf".to_vec(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(headers[header::CACHE_CONTROL], "no-store");
+    let err_env = common_pb::ErrorEnvelope::decode(body.as_slice()).unwrap();
+    assert_eq!(err_env.error.unwrap().code, "unauthenticated");
+
+    // 2. 415 Unsupported Media Type, 413 Payload Too Large, 406 Not Acceptable, 422 missing optional fields.
+    let (status, headers, body) = send_raw(
+        &app,
+        Method::PUT,
+        put_path,
+        Some(bob_id),
+        &[
+            ("origin", ORIGIN),
+            ("content-type", "text/plain"),
+            ("accept", "application/protobuf"),
+        ],
+        req_pb.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNSUPPORTED_MEDIA_TYPE);
+    assert_eq!(headers[header::CONTENT_TYPE], "application/protobuf");
+    assert_eq!(headers[header::CACHE_CONTROL], "no-store");
+    assert_eq!(
+        common_pb::ErrorEnvelope::decode(body.as_slice())
+            .unwrap()
+            .error
+            .unwrap()
+            .code,
+        "unsupported_media_type"
+    );
+
+    let (status, headers, _) = send_raw(
+        &app,
+        Method::PUT,
+        put_path,
+        Some(bob_id),
+        &[
+            ("origin", ORIGIN),
+            ("content-type", "application/protobuf"),
+            ("accept", "application/protobuf"),
+        ],
+        vec![0u8; 4097],
+    )
+    .await;
+    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
+    assert_eq!(headers[header::CACHE_CONTROL], "no-store");
+
+    let (status, headers, _) = send_raw(
+        &app,
+        Method::GET,
+        followers_path,
+        None,
+        &[("accept", "text/html")],
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_ACCEPTABLE);
+    assert_eq!(headers[header::VARY], "Accept");
+
+    let missing_following = follow_pb::SetFollowRequest {
+        command_id: Some(Uuid::now_v7().to_string()),
+        expected_order: Some(0),
+        following: None,
+    }
+    .encode_to_vec();
+    let (status, _, body) = send_raw(
+        &app,
+        Method::PUT,
+        put_path,
+        Some(bob_id),
+        &[
+            ("origin", ORIGIN),
+            ("content-type", "application/protobuf"),
+            ("accept", "application/protobuf"),
+        ],
+        missing_following,
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    let err = common_pb::ErrorEnvelope::decode(body.as_slice())
+        .unwrap()
+        .error
+        .unwrap();
+    assert_eq!(err.code, "validation_failed");
+    assert_eq!(err.field.as_deref(), Some("following"));
+
+    // 3. Successful PUT via application/protobuf (simulates timeout-after-commit: caller drops response,
+    // reconciles via receipt, and never writes a second time).
+    let (status, headers, body) = send_raw(
+        &app,
+        Method::PUT,
+        put_path,
+        Some(bob_id),
+        &[
+            ("origin", ORIGIN),
+            ("content-type", "application/protobuf"),
+            ("accept", "application/protobuf"),
+        ],
+        req_pb.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(headers[header::CONTENT_TYPE], "application/protobuf");
+    assert_eq!(headers[header::CACHE_CONTROL], "no-store");
+    assert_eq!(headers[header::VARY], "Accept");
+    let set_resp = follow_pb::SetFollowResponse::decode(body.as_slice()).unwrap();
+    assert_eq!(set_resp.target_handle, "an-nhien");
+    assert_eq!(
+        set_resp.outcome,
+        follow_pb::SetFollowOutcome::Accepted as i32
+    );
+    assert!(set_resp.following);
+    assert_eq!(set_resp.accepted_order, 1);
+
+    // Caller reconciles after simulated ACK drop via receipt endpoint -> DB still has exactly 1 write.
+    let (receipt_status, _, _, receipt_body) = get_with_headers(
+        &app,
+        &format!("/api/v1/me/follows/receipts/{valid_cmd}"),
+        Some(bob_id),
+        &[],
+    )
+    .await;
+    assert_eq!(receipt_status, StatusCode::OK);
+    let receipt_json = json(&receipt_body);
+    assert_eq!(receipt_json["committed"]["accepted_order"], 1);
+    assert_eq!(receipt_json["observed"]["accepted_order"], 1);
+
+    // Replaying exact same command_id + payload returns `replayed` without advancing accepted_order.
+    let (status, _, body) = send_raw(
+        &app,
+        Method::PUT,
+        put_path,
+        Some(bob_id),
+        &[
+            ("origin", ORIGIN),
+            ("content-type", "application/protobuf"),
+            ("accept", "application/protobuf"),
+        ],
+        req_pb,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let replay_resp = follow_pb::SetFollowResponse::decode(body.as_slice()).unwrap();
+    assert_eq!(
+        replay_resp.outcome,
+        follow_pb::SetFollowOutcome::Replayed as i32
+    );
+    assert_eq!(replay_resp.accepted_order, 1);
+
+    // Typed 409 version_conflict carries FollowObserved in Protobuf.
+    let stale_req = follow_pb::SetFollowRequest {
+        command_id: Some(Uuid::now_v7().to_string()),
+        expected_order: Some(0),
+        following: Some(false),
+    }
+    .encode_to_vec();
+    let (status, _, body) = send_raw(
+        &app,
+        Method::PUT,
+        put_path,
+        Some(bob_id),
+        &[
+            ("origin", ORIGIN),
+            ("content-type", "application/protobuf"),
+            ("accept", "application/protobuf"),
+        ],
+        stale_req,
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    let conflict_env = common_pb::ErrorEnvelope::decode(body.as_slice())
+        .unwrap()
+        .error
+        .unwrap();
+    assert_eq!(conflict_env.code, "version_conflict");
+    assert_eq!(conflict_env.follow.unwrap().accepted_order, 1);
+
+    // Self-follow returns 403 self_follow in Protobuf.
+    let self_req = follow_pb::SetFollowRequest {
+        command_id: Some(Uuid::now_v7().to_string()),
+        expected_order: Some(0),
+        following: Some(true),
+    }
+    .encode_to_vec();
+    let (status, _, body) = send_raw(
+        &app,
+        Method::PUT,
+        put_path,
+        Some(alice_id),
+        &[
+            ("origin", ORIGIN),
+            ("content-type", "application/protobuf"),
+            ("accept", "application/protobuf"),
+        ],
+        self_req,
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(
+        common_pb::ErrorEnvelope::decode(body.as_slice())
+            .unwrap()
+            .error
+            .unwrap()
+            .code,
+        "self_follow"
+    );
+
+    // 4. GET public_followers representation negotiation, Vary: Accept, representation-specific ETag/304.
+    let (status_json, hdr_json, body_json) = send_raw(
+        &app,
+        Method::GET,
+        followers_path,
+        None,
+        &[("accept", "application/json")],
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(status_json, StatusCode::OK);
+    assert_eq!(hdr_json[header::CONTENT_TYPE], "application/json");
+    assert_eq!(hdr_json[header::VARY], "Accept");
+    let etag_json = hdr_json[header::ETAG].to_str().unwrap().to_owned();
+    assert_eq!(json(&String::from_utf8(body_json).unwrap())["count"], 1);
+
+    let (status_pb, hdr_pb, body_pb) = send_raw(
+        &app,
+        Method::GET,
+        followers_path,
+        None,
+        &[("accept", "application/protobuf, application/json;q=0.5")],
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(status_pb, StatusCode::OK);
+    assert_eq!(hdr_pb[header::CONTENT_TYPE], "application/protobuf");
+    assert_eq!(hdr_pb[header::VARY], "Accept");
+    let etag_pb = hdr_pb[header::ETAG].to_str().unwrap().to_owned();
+    assert_ne!(etag_json, etag_pb);
+    let pb_list = follow_pb::PublicRelationshipListResponse::decode(body_pb.as_slice()).unwrap();
+    match pb_list.state.unwrap() {
+        follow_pb::public_relationship_list_response::State::Page(page) => {
+            assert_eq!(page.count, Some(1));
+            assert_eq!(page.people.len(), 1);
+            assert_eq!(page.people[0].handle, "binh-minh");
+        }
+        other => panic!("expected page, got {other:?}"),
+    }
+
+    // Matching Protobuf ETag returns 304; cross-representation JSON ETag returns 200 Protobuf!
+    let (status_304, hdr_304, body_304) = send_raw(
+        &app,
+        Method::GET,
+        followers_path,
+        None,
+        &[
+            ("accept", "application/protobuf"),
+            ("if-none-match", &etag_pb),
+        ],
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(status_304, StatusCode::NOT_MODIFIED);
+    assert!(body_304.is_empty());
+    assert_eq!(hdr_304[header::VARY], "Accept");
+    assert_eq!(hdr_304[header::ETAG], etag_pb.as_str());
+
+    let (status_cross, hdr_cross, _) = send_raw(
+        &app,
+        Method::GET,
+        followers_path,
+        None,
+        &[
+            ("accept", "application/protobuf"),
+            ("if-none-match", &etag_json),
+        ],
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(status_cross, StatusCode::OK);
+    assert_eq!(hdr_cross[header::CONTENT_TYPE], "application/protobuf");
+
+    // 5. Compatibility matrix: old JSON client against new dual-codec server.
+    let old_json_put = serde_json::to_vec(&serde_json::json!({
+        "command_id": Uuid::now_v7(),
+        "expected_order": 1,
+        "following": false
+    }))
+    .unwrap();
+    let (status_old, hdr_old, body_old) = send_raw(
+        &app,
+        Method::PUT,
+        put_path,
+        Some(bob_id),
+        &[
+            ("origin", ORIGIN),
+            ("content-type", "application/json"),
+            ("accept", "application/json"),
+        ],
+        old_json_put,
+    )
+    .await;
+    assert_eq!(status_old, StatusCode::OK);
+    assert_eq!(hdr_old[header::CONTENT_TYPE], "application/json");
+    assert_eq!(
+        json(&String::from_utf8(body_old).unwrap())["following"],
+        false
+    );
+
+    // 6. Read permission check runs BEFORE If-None-Match: making followers private turns matching ETag into 403!
+    let _ = bob;
+    let (prof_status, _, _, prof_body) =
+        get_with_headers(&app, "/api/v1/me/profile", Some(alice_id), &[OWN_SESSION]).await;
+    assert_eq!(prof_status, StatusCode::OK);
+    let own_prof = json(&prof_body);
+    let mut hide = serde_json::json!({
+        "principal_id": alice.to_string(),
+        "expected_version": own_prof["profile_version"],
+        "pen_name": own_prof["pen_name"],
+        "bio": own_prof["bio"],
+        "policies": own_prof["policies"],
+    });
+    hide["policies"]["followers_list"] = "self".into();
+    let (edit_status, _, _) = call(
+        &app,
+        "PUT",
+        "/api/v1/me/profile",
+        Some(alice_id),
+        Some(ORIGIN),
+        Some(hide),
+    )
+    .await;
+    assert_eq!(edit_status, StatusCode::OK);
+
+    let (status_priv, hdr_priv, body_priv) = send_raw(
+        &app,
+        Method::GET,
+        followers_path,
+        None,
+        &[
+            ("accept", "application/protobuf"),
+            ("if-none-match", &etag_pb),
+        ],
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(status_priv, StatusCode::FORBIDDEN);
+    assert_eq!(hdr_priv[header::CACHE_CONTROL], "no-store");
+    assert_eq!(hdr_priv[header::CONTENT_TYPE], "application/protobuf");
+    assert_eq!(
+        common_pb::ErrorEnvelope::decode(body_priv.as_slice())
+            .unwrap()
+            .error
+            .unwrap()
+            .code,
+        "relationship_list_private"
+    );
 }

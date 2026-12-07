@@ -26,6 +26,7 @@ mod notifications;
 mod pgurl;
 mod plan;
 mod process;
+mod protobuf;
 mod provision;
 mod tailwind;
 mod ui_navigation;
@@ -82,6 +83,7 @@ usage: cargo xtask <command>
   specification --help   browse typed requirements, decision scope and evidence
   decision --help        inspect, compare and propose versioned decisions
   api-reference          regenerate docs/api from the HTTP pilot catalog
+  proto <cmd>            Protobuf schema codegen/lint/breaking checks (generate|check|lint|breaking|snapshot-baseline)
   ui-tokens [--check]    regenerate UI token CSS/Rust/Kotlin from packages/ui-system/shared
                          (--check: write nothing, fail on missing or drifted output)
   ui-preview leptos|cmp|android|ios build|verify|run
@@ -195,6 +197,7 @@ fn main() -> ExitCode {
             | ["db", "migrate" | "seed"]
             | ["dev"]
             | ["api-reference"]
+            | ["proto", ..]
             | ["ui-tokens"]
             | ["ui-tokens", "--check"]
             | [
@@ -241,6 +244,7 @@ fn main() -> ExitCode {
         ["db", "seed"] => finish(legacy::app_command(&env, "dev-seed")),
         ["dev"] => finish(legacy::dev(&env)),
         ["api-reference"] => finish(api_reference::run(&root(), false)),
+        ["proto", commands @ ..] => finish(protobuf::run(&root(), commands)),
         ["ui-tokens"] => finish(ui_tokens::run(&root(), false)),
         ["ui-tokens", "--check"] => finish(ui_tokens::run(&root(), true)),
         [

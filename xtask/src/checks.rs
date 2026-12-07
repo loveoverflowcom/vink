@@ -565,6 +565,7 @@ fn boundaries(root: &Path, problems: &mut Vec<String>) {
                 "tower",
                 "tokio",
                 "vink_web",
+                "prost",
                 "crate::http",
                 "crate::persistence",
                 "crate::application",
@@ -578,6 +579,7 @@ fn boundaries(root: &Path, problems: &mut Vec<String>) {
                 "leptos",
                 "tower",
                 "vink_web",
+                "prost",
                 "crate::http",
                 "crate::persistence",
             ],
@@ -685,15 +687,32 @@ fn boundaries(root: &Path, problems: &mut Vec<String>) {
             }
         }
     }
-    let manifest = read(&root.join("apps/vink-web/Cargo.toml")).unwrap_or_default();
-    for forbidden in ["vink-app", "sqlx", "tokio-postgres"] {
-        if manifest
-            .lines()
-            .any(|l| l.trim_start().starts_with(forbidden))
-        {
-            problems.push(format!(
-                "apps/vink-web/Cargo.toml: the browser-facing crate must not depend on `{forbidden}`"
-            ));
+    check_frontend_manifests(root, problems);
+}
+
+fn check_frontend_manifests(root: &Path, problems: &mut Vec<String>) {
+    for manifest_rel in ["apps/vink-web/Cargo.toml", "apps/vink-admin/Cargo.toml"] {
+        let manifest = read(&root.join(manifest_rel)).unwrap_or_default();
+        for forbidden in [
+            "vink-app",
+            "vink-identity",
+            "vink-notifications",
+            "sqlx",
+            "tokio-postgres",
+            "prost-build",
+            "protox",
+            "tonic",
+        ] {
+            if manifest.lines().any(|l| {
+                let t = l.trim_start();
+                t.starts_with(forbidden)
+                    || t.contains(&format!("/{forbidden}\""))
+                    || t.contains(&format!("/{forbidden}'"))
+            }) {
+                problems.push(format!(
+                    "{manifest_rel}: the browser-facing crate must not depend on `{forbidden}`"
+                ));
+            }
         }
     }
 }
@@ -1476,5 +1495,30 @@ mod tests {
         assert_eq!(problems.len(), 2, "{problems:?}");
         assert!(problems[0].contains("b must pin an exact version, not `^2.0.0`"));
         assert!(problems[1].contains("devDependencies differ from package.json"));
+    }
+
+    #[test]
+    fn frontend_manifests_reject_service_and_proto_tooling_dependencies() {
+        let root = std::env::temp_dir().join(format!("vink-frontend-deps-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("apps/vink-web")).unwrap();
+        std::fs::create_dir_all(root.join("apps/vink-admin")).unwrap();
+        std::fs::write(
+            root.join("apps/vink-web/Cargo.toml"),
+            "[dependencies]\nvink-app = { path = \"../../services/vink-app\" }\nprotox = \"0.10.0\"\n",
+        )
+        .unwrap();
+        std::fs::write(
+            root.join("apps/vink-admin/Cargo.toml"),
+            "[dependencies]\nvink-identity = { path = \"../../services/vink-identity\" }\ntonic = \"0.14\"\n",
+        )
+        .unwrap();
+        let mut problems = Vec::new();
+        check_frontend_manifests(&root, &mut problems);
+        let _ = std::fs::remove_dir_all(&root);
+        assert!(problems.iter().any(|p| p.contains("vink-app")));
+        assert!(problems.iter().any(|p| p.contains("protox")));
+        assert!(problems.iter().any(|p| p.contains("vink-identity")));
+        assert!(problems.iter().any(|p| p.contains("tonic")));
     }
 }

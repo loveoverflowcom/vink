@@ -1,0 +1,518 @@
+{
+  "version": 1,
+  "files": {
+    "vink/product/common/v1/common.proto": {
+      "package": "vink.product.common.v1",
+      "messages": {
+        "AvatarRef": {
+          "fields": {
+            "1": {
+              "name": "id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "url_128",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "url_256",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "ErrorBody": {
+          "fields": {
+            "1": {
+              "name": "code",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "message",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "current_version",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "4": {
+              "name": "field",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "5": {
+              "name": "issues",
+              "wire_type": ".vink.product.common.v1.SubmissionIssue",
+              "label": "repeated",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "6": {
+              "name": "current_revision_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "7": {
+              "name": "follow",
+              "wire_type": ".vink.product.common.v1.FollowObserved",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "8": {
+              "name": "tag_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "9": {
+              "name": "successor_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "ErrorEnvelope": {
+          "fields": {
+            "1": {
+              "name": "error",
+              "wire_type": ".vink.product.common.v1.ErrorBody",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "FollowObserved": {
+          "fields": {
+            "1": {
+              "name": "target_handle",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "following",
+              "wire_type": "Bool",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "mutual",
+              "wire_type": "Bool",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "4": {
+              "name": "pair_version",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "5": {
+              "name": "accepted_order",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "PublicAuthorRef": {
+          "fields": {
+            "1": {
+              "name": "pen_name",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "handle",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "href",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "4": {
+              "name": "avatar",
+              "wire_type": ".vink.product.common.v1.AvatarRef",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "5": {
+              "name": "is_moderator",
+              "wire_type": "Bool",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "SubmissionIssue": {
+          "fields": {
+            "1": {
+              "name": "field",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "code",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        }
+      },
+      "enums": {}
+    },
+    "vink/product/follow/v1/follow.proto": {
+      "package": "vink.product.follow.v1",
+      "messages": {
+        "FollowToken": {
+          "fields": {
+            "1": {
+              "name": "following",
+              "wire_type": "Bool",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "pair_version",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "accepted_order",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "PublicRelationshipAlias": {
+          "fields": {
+            "1": {
+              "name": "href",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "PublicRelationshipListResponse": {
+          "fields": {
+            "1": {
+              "name": "page",
+              "wire_type": ".vink.product.follow.v1.PublicRelationshipPage",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": "state"
+            },
+            "2": {
+              "name": "restart",
+              "wire_type": ".vink.product.follow.v1.PublicRelationshipRestart",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": "state"
+            },
+            "3": {
+              "name": "alias",
+              "wire_type": ".vink.product.follow.v1.PublicRelationshipAlias",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": "state"
+            }
+          },
+          "oneofs": {
+            "state": [
+              1,
+              2,
+              3
+            ]
+          },
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "PublicRelationshipPage": {
+          "fields": {
+            "1": {
+              "name": "author",
+              "wire_type": ".vink.product.common.v1.PublicAuthorRef",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "direction",
+              "wire_type": ".vink.product.follow.v1.FollowDirection",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "count",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "4": {
+              "name": "people",
+              "wire_type": ".vink.product.common.v1.PublicAuthorRef",
+              "label": "repeated",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "5": {
+              "name": "next_cursor",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "PublicRelationshipRestart": {
+          "fields": {
+            "1": {
+              "name": "author",
+              "wire_type": ".vink.product.common.v1.PublicAuthorRef",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "direction",
+              "wire_type": ".vink.product.follow.v1.FollowDirection",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "PublicRelationships": {
+          "fields": {
+            "1": {
+              "name": "followers_count",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "2": {
+              "name": "following_count",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "3": {
+              "name": "followers_href",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "4": {
+              "name": "following_href",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "SetFollowRequest": {
+          "fields": {
+            "1": {
+              "name": "command_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "2": {
+              "name": "expected_order",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "3": {
+              "name": "following",
+              "wire_type": "Bool",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "SetFollowResponse": {
+          "fields": {
+            "1": {
+              "name": "target_handle",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "outcome",
+              "wire_type": ".vink.product.follow.v1.SetFollowOutcome",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "following",
+              "wire_type": "Bool",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "4": {
+              "name": "mutual",
+              "wire_type": "Bool",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "5": {
+              "name": "pair_version",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "6": {
+              "name": "accepted_order",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "7": {
+              "name": "committed",
+              "wire_type": ".vink.product.follow.v1.FollowToken",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "8": {
+              "name": "relationships",
+              "wire_type": ".vink.product.follow.v1.PublicRelationships",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        }
+      },
+      "enums": {
+        "FollowDirection": {
+          "values": {
+            "0": "FOLLOW_DIRECTION_UNSPECIFIED",
+            "1": "FOLLOW_DIRECTION_FOLLOWERS",
+            "2": "FOLLOW_DIRECTION_FOLLOWING"
+          },
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "SetFollowOutcome": {
+          "values": {
+            "0": "SET_FOLLOW_OUTCOME_UNSPECIFIED",
+            "1": "SET_FOLLOW_OUTCOME_ACCEPTED",
+            "2": "SET_FOLLOW_OUTCOME_REPLAYED"
+          },
+          "reserved_numbers": [],
+          "reserved_names": []
+        }
+      }
+    }
+  }
+}

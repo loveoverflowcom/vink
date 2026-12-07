@@ -3,6 +3,8 @@
 //! contract types. Desk calls exist only in the browser.
 
 pub(crate) mod collections;
+#[cfg_attr(not(any(test, feature = "browser")), allow(dead_code))]
+pub(crate) mod wire;
 
 use leptos::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -114,6 +116,20 @@ pub(crate) fn reputation_reads_enabled() -> bool {
     {
         false
     }
+}
+
+#[cfg(feature = "browser")]
+pub(crate) fn pilot_follow_codec() -> wire::WireCodec {
+    let raw = web_sys::window()
+        .and_then(|window| window.document())
+        .and_then(|document| {
+            document
+                .query_selector("meta[name='vink-api-codec']")
+                .ok()
+                .flatten()
+        })
+        .and_then(|el| el.get_attribute("content"));
+    wire::parse_codec_override(raw.as_deref(), wire::WireCodec::Protobuf)
 }
 
 #[cfg(feature = "browser")]
@@ -1618,6 +1634,87 @@ mod http {
         }
         Err(ApiError::from_response(status, envelope))
     }
+
+    pub(super) async fn typed_get<T, P>(
+        call: super::wire::TypedCall,
+        path: &str,
+    ) -> Result<T, ApiError>
+    where
+        T: DeserializeOwned,
+        P: prost::Message + Default + TryInto<T>,
+    {
+        let deadline = bounded(path).then(Deadline::new).transpose()?;
+        let signal = deadline.as_ref().map(|deadline| deadline.0.signal());
+        let response = Request::get(path)
+            .abort_signal(signal.as_ref())
+            .header("accept", call.codec.accept_header())
+            .send()
+            .await
+            .map_err(|_| ApiError::Network)?;
+        decode_typed::<T, P>(call.codec, path, response).await
+    }
+
+    pub(super) async fn typed_send<B, BP, T, TP>(
+        call: super::wire::TypedCall,
+        path: &str,
+        body: &B,
+        to_proto: impl FnOnce(&B) -> BP,
+    ) -> Result<T, ApiError>
+    where
+        B: Serialize,
+        BP: prost::Message,
+        T: DeserializeOwned,
+        TP: prost::Message + Default + TryInto<T>,
+    {
+        let (content_type, payload) = super::wire::encode_request(call, body, to_proto)?;
+        let deadline = bounded(path).then(Deadline::new).transpose()?;
+        let signal = deadline.as_ref().map(|deadline| deadline.0.signal());
+        let builder = match call.meta.method {
+            "POST" => Request::post(path),
+            "PUT" => Request::put(path),
+            "PATCH" => Request::patch(path),
+            _ => return Err(ApiError::Unexpected { status: 0 }),
+        }
+        .abort_signal(signal.as_ref())
+        .header("accept", call.codec.accept_header())
+        .header("content-type", content_type);
+        let built = builder
+            .body(js_sys::Uint8Array::from(payload.as_slice()))
+            .map_err(|_| ApiError::Unexpected { status: 0 })?;
+        let response = built.send().await.map_err(|_| ApiError::Network)?;
+        decode_typed::<T, TP>(call.codec, path, response).await
+    }
+
+    async fn decode_typed<T, P>(
+        requested: super::wire::WireCodec,
+        path: &str,
+        response: Response,
+    ) -> Result<T, ApiError>
+    where
+        T: DeserializeOwned,
+        P: prost::Message + Default + TryInto<T>,
+    {
+        let status = response.status();
+        let content_type = response.headers().get("content-type");
+        let bytes = response.binary().await.map_err(|_| ApiError::Network)?;
+        match super::wire::decode_response_with_error_code::<T, P>(
+            requested,
+            status,
+            content_type.as_deref(),
+            &bytes,
+        ) {
+            Ok(value) => Ok(value),
+            Err((err, code)) => {
+                if !(200..300).contains(&status)
+                    && !is_auth(path)
+                    && !path.starts_with("/api/v1/me/notifications")
+                {
+                    vink_web_auth::browser::report_refusal(status, code.as_deref());
+                }
+                Err(err)
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -1996,7 +2093,19 @@ pub(crate) fn author_relationships_resource(
     }
     #[cfg(not(feature = "ssr"))]
     {
-        let path = author_relationships_path(&name, direction, cursor.as_deref());
+        let path = if direction == crate::contract::follow::FollowDirection::Followers {
+            let encoded_handle = encode_segment(&name);
+            let query = cursor
+                .as_deref()
+                .map(|c| format!("cursor={}", encode_segment(c)));
+            wire::TypedCall::new(
+                &crate::contract::proto::operations::PRODUCT_FOLLOW_PUBLIC_FOLLOWERS,
+                wire::WireCodec::Protobuf,
+            )
+            .build_path(&[("name", &encoded_handle)], query.as_deref())
+        } else {
+            author_relationships_path(&name, direction, cursor.as_deref())
+        };
         Resource::new(
             move || version.get(),
             move |generation| {
@@ -2004,11 +2113,22 @@ pub(crate) fn author_relationships_resource(
                 browser(async move {
                     #[cfg(feature = "browser")]
                     {
-                        let result = match http::get::<
-                            crate::contract::follow::PublicRelationshipList,
-                        >(&path)
-                        .await
+                        let result = match if direction
+                            == crate::contract::follow::FollowDirection::Followers
                         {
+                            let call = wire::TypedCall::new(
+                                &crate::contract::proto::operations::PRODUCT_FOLLOW_PUBLIC_FOLLOWERS,
+                                pilot_follow_codec(),
+                            );
+                            http::typed_get::<
+                                crate::contract::follow::PublicRelationshipList,
+                                crate::contract::proto::follow_pb::PublicRelationshipListResponse,
+                            >(call, &path)
+                            .await
+                        } else {
+                            http::get::<crate::contract::follow::PublicRelationshipList>(&path)
+                                .await
+                        } {
                             Ok(list) => Ok(list.into()),
                             Err(ApiError::RelationshipListPrivate) => {
                                 Ok(crate::contract::follow::AuthorRelationshipsLoad::Private)
@@ -2053,7 +2173,21 @@ pub(crate) async fn set_follow(
     handle: &str,
     request: &crate::contract::follow::SetFollowRequest,
 ) -> Result<crate::contract::follow::SetFollowResponse, ApiError> {
-    http::send("PUT", &viewer_relationship_path(handle), Some(request)).await
+    let call = wire::TypedCall::new(
+        &crate::contract::proto::operations::PRODUCT_FOLLOW_SET_FOLLOW,
+        pilot_follow_codec(),
+    );
+    let encoded_handle = encode_segment(handle);
+    let path = call.build_path(&[("name", &encoded_handle)], None);
+    http::typed_send::<
+        crate::contract::follow::SetFollowRequest,
+        crate::contract::proto::follow_pb::SetFollowRequest,
+        crate::contract::follow::SetFollowResponse,
+        crate::contract::proto::follow_pb::SetFollowResponse,
+    >(call, &path, request, |r| {
+        crate::contract::proto::follow_pb::SetFollowRequest::from(r)
+    })
+    .await
 }
 
 #[cfg(feature = "browser")]
@@ -2069,7 +2203,22 @@ pub(crate) async fn load_public_relationships(
     direction: crate::contract::follow::FollowDirection,
     cursor: Option<&str>,
 ) -> Result<crate::contract::follow::PublicRelationshipList, ApiError> {
-    http::get(&author_relationships_path(handle, direction, cursor)).await
+    if direction == crate::contract::follow::FollowDirection::Followers {
+        let call = wire::TypedCall::new(
+            &crate::contract::proto::operations::PRODUCT_FOLLOW_PUBLIC_FOLLOWERS,
+            pilot_follow_codec(),
+        );
+        let encoded_handle = encode_segment(handle);
+        let query = cursor.map(|c| format!("cursor={}", encode_segment(c)));
+        let path = call.build_path(&[("name", &encoded_handle)], query.as_deref());
+        http::typed_get::<
+            crate::contract::follow::PublicRelationshipList,
+            crate::contract::proto::follow_pb::PublicRelationshipListResponse,
+        >(call, &path)
+        .await
+    } else {
+        http::get(&author_relationships_path(handle, direction, cursor)).await
+    }
 }
 
 #[cfg(feature = "browser")]

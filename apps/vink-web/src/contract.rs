@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 pub mod author_works;
 pub mod collections;
 pub mod moderation;
+pub mod proto;
 pub mod publication;
 pub mod reports;
 

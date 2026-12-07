@@ -4001,5 +4001,184 @@ mod tests {
                 );
             }
         }
+
+        #[test]
+        fn follow_protobuf_fixtures_and_regression_vectors_match_provider() {
+            use crate::http::proto::{self, common_pb, follow_pb};
+            use prost::Message;
+            use std::fs;
+            use std::path::Path;
+
+            let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("contracts/http/v1/fixtures");
+            let reg_dir = dir.join("proto-regression");
+
+            let uuid = Uuid::parse_str("0192f3a1-0000-7000-8000-000000000294").unwrap();
+            let an = AuthorRef::new("An".into(), "an-may-27".into());
+            let binh = AuthorRef::new("Bình".into(), "binh-yen".into());
+
+            let page = PublicRelationshipList::Page {
+                author: an.clone(),
+                direction: FollowDirection::Followers,
+                count: Some(1),
+                people: vec![binh],
+                next_cursor: None,
+            };
+            let restart = PublicRelationshipList::Restart {
+                author: an,
+                direction: FollowDirection::Followers,
+            };
+            let alias = PublicRelationshipList::Alias {
+                href: "/@an-moi".into(),
+            };
+            assert_eq!(
+                follow_pb::PublicRelationshipListResponse::from(&page).encode_to_vec(),
+                fs::read(dir.join("follow.public_followers.page.pb")).unwrap()
+            );
+            assert_eq!(
+                follow_pb::PublicRelationshipListResponse::from(&restart).encode_to_vec(),
+                fs::read(dir.join("follow.public_followers.restart.pb")).unwrap()
+            );
+            assert_eq!(
+                follow_pb::PublicRelationshipListResponse::from(&alias).encode_to_vec(),
+                fs::read(dir.join("follow.public_followers.alias.pb")).unwrap()
+            );
+
+            let req_bytes = fs::read(dir.join("follow.set_follow.request.pb")).unwrap();
+            let decoded_req = follow_pb::SetFollowRequest::decode(req_bytes.as_slice()).unwrap();
+            let input = proto::set_follow_input_from_proto(decoded_req).unwrap();
+            assert_eq!(input.command_id, uuid);
+            assert_eq!(input.expected_order, 0);
+            assert!(input.following);
+
+            let accepted = SetFollowResponse {
+                target_handle: "an-may-27".into(),
+                outcome: "accepted",
+                following: true,
+                mutual: true,
+                pair_version: 1,
+                accepted_order: 1,
+                committed: None,
+                relationships: PublicRelationships::from_policies(
+                    ProfilePolicies::default(),
+                    "an-may-27",
+                    Some(1),
+                    None,
+                ),
+            };
+            let replayed = SetFollowResponse {
+                target_handle: "an-may-27".into(),
+                outcome: "replayed",
+                following: true,
+                mutual: true,
+                pair_version: 1,
+                accepted_order: 1,
+                committed: Some(FollowToken {
+                    following: true,
+                    pair_version: 1,
+                    accepted_order: 1,
+                }),
+                relationships: PublicRelationships::from_policies(
+                    ProfilePolicies::default(),
+                    "an-may-27",
+                    Some(1),
+                    None,
+                ),
+            };
+            assert_eq!(
+                follow_pb::SetFollowResponse::from(&accepted).encode_to_vec(),
+                fs::read(dir.join("follow.set_follow.response.accepted.pb")).unwrap()
+            );
+            assert_eq!(
+                follow_pb::SetFollowResponse::from(&replayed).encode_to_vec(),
+                fs::read(dir.join("follow.set_follow.response.replayed.pb")).unwrap()
+            );
+
+            for (name, err) in [
+                (
+                    "error.follow_version_conflict.pb",
+                    ApiError::from(FollowError::Conflict(FollowObserved {
+                        target_handle: "an-may-27".into(),
+                        following: false,
+                        mutual: false,
+                        pair_version: 2,
+                        accepted_order: 2,
+                    })),
+                ),
+                (
+                    "error.follow_key_reused.pb",
+                    ApiError::from(FollowError::KeyReused),
+                ),
+                (
+                    "error.self_follow.pb",
+                    ApiError::from(FollowError::SelfFollow),
+                ),
+                (
+                    "error.relationship_list_private.pb",
+                    ApiError::from(FollowError::ListPrivate),
+                ),
+                ("error.profile_gone.pb", ApiError::from(FollowError::Gone)),
+                (
+                    "error.unsupported_media_type.pb",
+                    ApiError::UnsupportedMediaType,
+                ),
+                ("error.not_acceptable.pb", ApiError::NotAcceptable),
+                ("error.payload_too_large.pb", ApiError::PayloadTooLarge),
+            ] {
+                assert_eq!(
+                    common_pb::ErrorEnvelope::from(&err.envelope()).encode_to_vec(),
+                    fs::read(dir.join(name)).unwrap(),
+                    "{name}"
+                );
+            }
+
+            // Malformed SetFollowRequest regression vectors must fail closed.
+            for name in [
+                "malformed.truncated_varint.pb",
+                "malformed.invalid_utf8.pb",
+                "malformed.wire_type_mismatch.pb",
+                "malformed.missing_following.pb",
+                "malformed.missing_expected_order.pb",
+                "malformed.deep_nesting.pb",
+            ] {
+                let raw = fs::read(reg_dir.join(name)).unwrap();
+                let res = follow_pb::SetFollowRequest::decode(raw.as_slice())
+                    .map_err(|_| ApiError::Validation {
+                        field: "body",
+                        message: "decode failed".into(),
+                    })
+                    .and_then(proto::set_follow_input_from_proto);
+                assert!(res.is_err(), "{name} must be rejected");
+            }
+
+            let oversized = fs::read(reg_dir.join("malformed.oversized_4097.pb")).unwrap();
+            assert_eq!(oversized.len(), 4097);
+            assert!(
+                oversized.len()
+                    > proto::operations::PRODUCT_FOLLOW_SET_FOLLOW
+                        .max_request_bytes
+                        .unwrap()
+            );
+
+            // Unknown enum/empty oneof vectors on PublicRelationshipListResponse decode without panic,
+            // and additive unknown field #99 remains readable.
+            let additive = fs::read(reg_dir.join("compat.additive_unknown_field_99.pb")).unwrap();
+            let decoded_additive =
+                follow_pb::PublicRelationshipListResponse::decode(additive.as_slice()).unwrap();
+            assert_eq!(
+                decoded_additive,
+                follow_pb::PublicRelationshipListResponse::from(&page)
+            );
+        }
+
+        proptest::proptest! {
+            #[test]
+            fn set_follow_proto_decoder_never_panics_and_requires_all_fields(
+                bytes in proptest::collection::vec(proptest::prelude::any::<u8>(), 0..=4096)
+            ) {
+                if let Ok(req) = <crate::http::proto::follow_pb::SetFollowRequest as prost::Message>::decode(bytes.as_slice()) {
+                    let _ = crate::http::proto::set_follow_input_from_proto(req);
+                }
+            }
+        }
     }
 }

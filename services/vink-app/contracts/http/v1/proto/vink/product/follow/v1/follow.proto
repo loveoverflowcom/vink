@@ -1,0 +1,83 @@
+syntax = "proto3";
+
+package vink.product.follow.v1;
+
+import "vink/product/common/v1/common.proto";
+
+// Direction of a relationship list query.
+enum FollowDirection {
+  FOLLOW_DIRECTION_UNSPECIFIED = 0;
+  FOLLOW_DIRECTION_FOLLOWERS = 1;
+  FOLLOW_DIRECTION_FOLLOWING = 2;
+}
+
+// Commit outcome for a follow command.
+enum SetFollowOutcome {
+  SET_FOLLOW_OUTCOME_UNSPECIFIED = 0;
+  SET_FOLLOW_OUTCOME_ACCEPTED = 1;
+  SET_FOLLOW_OUTCOME_REPLAYED = 2;
+}
+
+// Permission-filtered public relationship summary on an author profile or follow response.
+message PublicRelationships {
+  optional int64 followers_count = 1;
+  optional int64 following_count = 2;
+  optional string followers_href = 3;
+  optional string following_href = 4;
+}
+
+// Committed follow state token at command execution time.
+message FollowToken {
+  bool following = 1;
+  int64 pair_version = 2;
+  int64 accepted_order = 3;
+}
+
+// One page of public followers or following accounts.
+message PublicRelationshipPage {
+  vink.product.common.v1.PublicAuthorRef author = 1;
+  FollowDirection direction = 2;
+  optional int64 count = 3;
+  repeated vink.product.common.v1.PublicAuthorRef people = 4;
+  optional string next_cursor = 5;
+}
+
+// Cursor invalidation response requiring the caller to restart from page 1.
+message PublicRelationshipRestart {
+  vink.product.common.v1.PublicAuthorRef author = 1;
+  FollowDirection direction = 2;
+}
+
+// Handle alias redirect target on public relationship queries.
+message PublicRelationshipAlias {
+  string href = 1;
+}
+
+// Union response for GET /api/v1/authors/{name}/followers (and future public_following).
+message PublicRelationshipListResponse {
+  oneof state {
+    PublicRelationshipPage page = 1;
+    PublicRelationshipRestart restart = 2;
+    PublicRelationshipAlias alias = 3;
+  }
+}
+
+// Request payload for PUT /api/v1/authors/{name}/relationship/me.
+// Explicit `optional` presence distinguishes an omitted field (422) from false/0.
+message SetFollowRequest {
+  optional string command_id = 1;
+  optional int64 expected_order = 2;
+  optional bool following = 3;
+}
+
+// Response payload for PUT /api/v1/authors/{name}/relationship/me.
+message SetFollowResponse {
+  string target_handle = 1;
+  SetFollowOutcome outcome = 2;
+  bool following = 3;
+  bool mutual = 4;
+  int64 pair_version = 5;
+  int64 accepted_order = 6;
+  optional FollowToken committed = 7;
+  optional PublicRelationships relationships = 8;
+}

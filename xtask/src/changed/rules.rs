@@ -416,6 +416,7 @@ pub const XTASK_MODULES: &[(&str, &[Role])] = {
         ("pgurl", &[R::Postgres, R::Web]),
         ("plan", &[R::Unit]),
         ("process", &[R::Shared]),
+        ("protobuf", &[R::Api]),
         ("provision", &[R::Postgres]),
         ("admin", &[R::Admin]),
         ("tailwind", &[R::Web, R::Preview, R::Admin]),

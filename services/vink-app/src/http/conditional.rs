@@ -17,6 +17,7 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 
 use super::ApiError;
+use super::wire::WireFormat;
 
 /// Successful public reads: a cache (the browser's) may store the response but must revalidate
 /// with the server before each reuse; shared caches are not part of the pilot.
@@ -177,6 +178,44 @@ pub(super) fn respond<T: Serialize>(request: &HeaderMap, value: &T) -> Result<Re
         header::CACHE_CONTROL,
         HeaderValue::from_static(PUBLIC_READ_CACHE_CONTROL),
     );
+    Ok(response)
+}
+
+/// Representation-aware conditional response for negotiated JSON/Protobuf public reads.
+///
+/// The strong entity tag hashes both the canonical media type and the exact serialized bytes,
+/// and `Vary: Accept` is included on both `200` and `304` responses.
+pub(super) fn respond_negotiated(
+    request: &HeaderMap,
+    format: WireFormat,
+    body: Vec<u8>,
+) -> Result<Response, ApiError> {
+    let mut digest = Sha256::new();
+    digest.update(format.media_type().as_bytes());
+    digest.update(b"\0");
+    digest.update(&body);
+    let opaque: String = digest.finalize()[..TAG_BYTES]
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    let etag = HeaderValue::try_from(format!("\"{opaque}\"")).map_err(|_| ApiError::Internal)?;
+    let mut response = if IfNoneMatch::from_headers(request).matches(opaque.as_bytes()) {
+        StatusCode::NOT_MODIFIED.into_response()
+    } else {
+        let mut response = Body::from(body).into_response();
+        response.headers_mut().insert(
+            header::CONTENT_TYPE,
+            HeaderValue::from_static(format.media_type()),
+        );
+        response
+    };
+    let headers = response.headers_mut();
+    headers.insert(header::ETAG, etag);
+    headers.insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static(PUBLIC_READ_CACHE_CONTROL),
+    );
+    headers.insert(header::VARY, HeaderValue::from_static("Accept"));
     Ok(response)
 }
 

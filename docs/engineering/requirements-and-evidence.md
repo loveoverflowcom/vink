@@ -13,6 +13,7 @@ Các yêu cầu vận hành mô tả khả năng phục hồi, sao lưu và quan
 - [Bản đồ tính năng và đường kiểm chứng Vink](feature-map.md)
 - [Ngân sách build/test local trên macOS](local-resource-budget.md)
 - [Làm mới và phục hồi trên Product Web](product-web-refresh.md)
+- [Hướng dẫn kỹ thuật Protobuf (dịch vụ & Web)](protobuf-guide.md)
 - [Chạy và kiểm đúng phạm vi (#184)](scoped-workflows.md)
 - [Nền tảng Tailwind CSS v4 cho Web và Leptos preview (#417 / #418)](tailwind-web-foundation.md)
 - [Web Performance #234 — baseline Khám phá → Reader → Back](web-performance-baseline.md)

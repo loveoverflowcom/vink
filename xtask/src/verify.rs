@@ -105,6 +105,7 @@ impl StaticScope {
         let root = root();
         report.step(self.label(), || match self {
             Self::Api => crate::api_reference::run(&root, true)
+                .and_then(|()| crate::protobuf::check(&root))
                 .and_then(|()| unit(UnitOwner::App, None, Some("http::catalog_tests::")))
                 .and_then(|()| {
                     unit(

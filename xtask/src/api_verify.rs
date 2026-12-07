@@ -115,6 +115,7 @@ impl ApiDomain {
                 (U::Identity, Some("http::tests::")),
                 (U::Notifications, None),
                 (U::Web, Some("contract::")),
+                (U::Web, Some("api::wire::")),
                 (U::Web, Some("notifications::")),
                 (U::Admin, None),
             ],
@@ -251,6 +252,7 @@ impl ApiDomain {
                 (U::Web, Some("contract::tests::saved_work_contract_")),
                 (U::Web, Some("contract::tests::handle_resolver_")),
                 (U::Web, Some("contract::tests::author_contract_")),
+                (U::Web, Some("api::wire::tests::")),
             ],
         }
     }
