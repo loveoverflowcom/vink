@@ -524,9 +524,9 @@ một lượt giữ khóa lâu hơn làm lần xóa đó trả `Unavailable` và
 
 | Trạng thái | Khi nào | Bảo đảm |
 | --- | --- | --- |
-| `counted` 0 | Mốc đếm đã có, bài từng công khai, chưa có tổng | Chỉ trạng thái này hiện “0” |
+| `counted` 0 | Mốc đếm đã có, bài từng công khai, chưa có tổng | “0 lượt xem” đã xác nhận |
 | `counted` > 0 khi bài riêng tư/rút | Số lịch sử (`OQ-1 = A`) | Không tăng khi không có pointer |
-| `not_started` | Chưa có sự kiện nào được quyết định trên hệ thống | Không phải 0 |
+| `not_started` | Chưa có sự kiện nào được quyết định trên hệ thống | Web hiện “0 lượt xem, chưa bắt đầu thống kê” theo [R7](../publication/publication-ux-r7.md) |
 | `never_public` | Bài chưa từng công khai | Không phải 0 |
 | `unavailable` | Lỗi nguồn số liệu hoặc dữ liệu không nhất quán | Tên, trạng thái, Thấm/Nhận xét còn |
 

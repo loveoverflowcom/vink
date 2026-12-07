@@ -591,19 +591,28 @@ pub fn author_work_summary(
     }
     let views = match work.views.as_ref() {
         Some(v) => match v.state {
-            WorkViewsState::Counted => match v.count.filter(|n| *n >= 0) {
-                Some(count) => AuthorWorkViews::Counted {
-                    count,
-                    counted_since: v
-                        .counted_since
-                        .as_deref()
-                        .and_then(crate::work_view::work_view_date_hcm),
-                },
-                None => AuthorWorkViews::Unavailable,
-            },
-            WorkViewsState::NotStarted => AuthorWorkViews::NotStarted,
+            WorkViewsState::Counted => {
+                let since = v
+                    .counted_since
+                    .as_deref()
+                    .map(crate::work_view::work_view_date_hcm);
+                match (v.count.filter(|n| *n >= 0), since) {
+                    (Some(count), counted_since @ (None | Some(Some(_)))) => {
+                        AuthorWorkViews::Counted {
+                            count,
+                            counted_since: counted_since.flatten(),
+                        }
+                    }
+                    _ => AuthorWorkViews::Unavailable,
+                }
+            }
+            WorkViewsState::NotStarted if v.count.is_none() && v.counted_since.is_none() => {
+                AuthorWorkViews::NotStarted
+            }
             WorkViewsState::NeverPublic => AuthorWorkViews::NeverPublic,
-            WorkViewsState::Unavailable | WorkViewsState::Unknown => AuthorWorkViews::Unavailable,
+            WorkViewsState::NotStarted | WorkViewsState::Unavailable | WorkViewsState::Unknown => {
+                AuthorWorkViews::Unavailable
+            }
         },
         None => AuthorWorkViews::Unavailable,
     };

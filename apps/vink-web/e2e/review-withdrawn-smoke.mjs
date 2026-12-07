@@ -293,7 +293,7 @@ export async function reviewWithdrawnPage(page, { args, staff, check, openPage, 
   const expandedAX = await historyAX(page, historyToggle);
   check(expandedAX.name?.includes('Lịch sử') && expandedAX.expanded === true,
     '#706 exact history exposes expanded state in Chrome AX');
-  check(await page.eval(`document.querySelector('${historySelector}').innerText.includes('Đã duyệt') && document.querySelector('${historySelector}').innerText.includes('Bản 1') && !document.querySelector('${historySelector} :is([id^="file-appeal"],[id^="start-appeal"])')`),
+  check(await page.eval(`document.querySelector('${historySelector}').innerText.includes('Đã duyệt') && document.querySelector('${historySelector}').querySelector('[data-review-revision]')?.textContent === '${revision}' && !document.querySelector('${historySelector} :is([id^="file-appeal"],[id^="start-appeal"])')`),
     '#706 current newer decision remains visible without an unauthorized action');
   await page.capture('review-history-expanded');
   for (const width of [320, 390, 834, 1280, 1440]) for (const theme of ['light', 'dark']) for (const scale of [100, 200]) {

@@ -14,7 +14,7 @@ use crate::account::Session;
 use crate::contract::{
     ApiError,
     moderation::{Appeal, AuthorWorkDecision, AuthorWorkReview, Filed},
-    publication::AuthorRevision,
+    publication::{Audience, AuthorPublicationState, AuthorRevision, Decision, Lifecycle},
 };
 use crate::{api, draft_list};
 
@@ -792,7 +792,6 @@ fn history_entry(
     main_appeal_id: Option<&str>,
 ) -> AnyView {
     let revision = &data.state.revisions[index];
-    let ordinal = format!("Bản {}", index + 1);
     let decision = match entry {
         HistoryEntry::Decision(i) => Some(&data.decisions[i]),
         HistoryEntry::State => None,
@@ -801,8 +800,9 @@ fn history_entry(
             let date = appeal.created_at.clone();
             return view! { <li class="vk-review-history__entry">
                 <span class="vk-review-tile" data-tone="attention" aria-hidden="true"><vink_ui::Icon name=IconName::ChatBubbleOutline /></span>
-                <p class="vk-review-history__top"><strong>{ordinal}" · Xem xét lại"</strong>
-                    <span class="vk-review-history__time"><vink_patterns::Timestamp instant=date mode=vink_patterns::TimeMode::Absolute disclosure=true /></span></p>
+                <p class="vk-review-history__top"><strong>"Xem xét lại"</strong></p>
+                <p class="vk-review-history__sub">{review_revision(revision, true)}</p>
+                <p class="vk-review-history__time"><ReviewTime label="Thời điểm phản đối" instant=date disclosure=true /></p>
                 {appeal_summary(appeal)}
             </li> }.into_any();
         }
@@ -813,9 +813,6 @@ fn history_entry(
         .or(revision.decision_version);
     let historical = decision
         .is_some_and(|d| !d.is_current || Some(d.decision_version) != revision.decision_version);
-    let date = decision
-        .map_or(&revision.created_at, |d| &d.decided_at)
-        .clone();
     let (message, code, alias) = decision.map_or(
         (
             &revision.reason_message,
@@ -855,18 +852,20 @@ fn history_entry(
         })
     });
     let public = !historical
-        && data
-            .state
-            .pointer
-            .as_ref()
-            .is_some_and(|p| p.revision_id == revision.revision_id);
+        && review_publication(&data.state, &revision.revision_id) == ReviewPublication::Current;
     view! { <li class="vk-review-history__entry">
         <span class="vk-review-tile" data-tone=review_tone(status) aria-hidden="true"><vink_ui::Icon name=status_icon(status) /></span>
-        <p class="vk-review-history__top"><strong>{ordinal}" · "{label}</strong>
-            <span class="vk-review-history__time"><vink_patterns::Timestamp instant=date mode=vink_patterns::TimeMode::Absolute disclosure=true /></span></p>
-        {historical.then(|| view! { <p class="vk-review-history__sub">"Quyết định cũ"</p> })}
-        {reason.map(|text| view! { <p class="vk-review-history__reason wrap-anywhere whitespace-pre-wrap">{text}</p> })}
+        <p class="vk-review-history__top"><strong>{label}</strong>
+            {historical.then(|| view! { <span class="vk-review-history__sub">"Quyết định cũ"</span> })}
+        </p>
         {public.then(|| view! { <p class="vk-review-history__reason"><span class="vk-review-tag">"Công khai"</span></p> })}
+        {reason.map(|text| view! { <p class="vk-review-history__reason wrap-anywhere whitespace-pre-wrap">{text}</p> })}
+        <p class="vk-review-history__sub">{review_revision(revision, decision.is_some())}</p>
+        <ReviewRevisionTimes
+            captured_at=revision.created_at.clone()
+            decided_at=decision.map(|record| record.decided_at.clone())
+            class="vk-review-history__time"
+        />
         {move || current_appeal.get().map(appeal_summary)}
         <Show when=move || can_submit && current_appeal.with(Option::is_none)>
             {target.get_value().map(|target| view! {
@@ -980,6 +979,84 @@ fn verdict_label(
     }
 }
 
+#[component]
+fn ReviewRevisionTimes(
+    captured_at: String,
+    decided_at: Option<String>,
+    #[prop(optional)] class: &'static str,
+) -> impl IntoView {
+    let disclose_capture = decided_at.is_none();
+    view! {
+        <p class=class data-review-time="capture">
+            <ReviewTime label="Thời điểm chụp bản" instant=captured_at disclosure=disclose_capture />
+        </p>
+        {decided_at.map(|instant| view! {
+            <p class=class data-review-time="decision">
+                <ReviewTime label="Thời điểm quyết định" instant disclosure=true />
+            </p>
+        })}
+    }
+}
+
+#[component]
+fn ReviewTime(label: &'static str, instant: String, disclosure: bool) -> impl IntoView {
+    view! {
+        {label}": "
+        <vink_patterns::Timestamp instant mode=vink_patterns::TimeMode::Absolute disclosure context=label />
+    }
+}
+
+fn review_revision(revision: &AuthorRevision, decided: bool) -> AnyView {
+    let label = match (decided, revision.moderation) {
+        (false, Decision::Unsubmitted) => "Mã bản chụp chưa gửi",
+        (false, Decision::Unknown) => "Mã bản chụp",
+        _ => "Mã bản gửi duyệt",
+    };
+    view! { {label}": " <span data-review-revision="true">{revision.revision_id.clone()}</span> }
+        .into_any()
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ReviewPublication {
+    Current,
+    Other,
+    NoPointer,
+    Private,
+    Removed,
+    Deleted,
+    Unknown,
+}
+
+fn review_publication(state: &AuthorPublicationState, revision_id: &str) -> ReviewPublication {
+    match (state.lifecycle, state.audience, state.pointer.as_ref()) {
+        (Lifecycle::Removed, _, _) => ReviewPublication::Removed,
+        (Lifecycle::AuthorDeleted, _, _) => ReviewPublication::Deleted,
+        (Lifecycle::Active, Audience::Public, Some(pointer))
+            if pointer.revision_id == revision_id =>
+        {
+            ReviewPublication::Current
+        }
+        (Lifecycle::Active, Audience::Public, Some(_)) => ReviewPublication::Other,
+        (Lifecycle::Active, Audience::Public, None) => ReviewPublication::NoPointer,
+        (Lifecycle::Active, Audience::Private, None) => ReviewPublication::Private,
+        _ => ReviewPublication::Unknown,
+    }
+}
+
+impl ReviewPublication {
+    fn presentation(self) -> (&'static str, IconName) {
+        match self {
+            Self::Current => ("Đang công khai", IconName::PublicOutline),
+            Self::Other => ("Một bản khác đang công khai", IconName::PublicOutline),
+            Self::NoPointer => ("Chưa có bản công khai", IconName::VisibilityOff),
+            Self::Private => ("Chỉ mình tôi", IconName::Lock),
+            Self::Removed => ("Đã gỡ tác phẩm", IconName::VisibilityOff),
+            Self::Deleted => ("Đã xóa tác phẩm", IconName::VisibilityOff),
+            Self::Unknown => ("Chưa rõ trạng thái công khai", IconName::Help),
+        }
+    }
+}
+
 fn revision_review(
     data: &AuthorWorkReview,
     index: usize,
@@ -995,9 +1072,6 @@ fn revision_review(
     let historical = decision.is_some_and(|decision| !decision.is_current)
         || version != revision.decision_version;
     let status = decision.map_or(revision.moderation, |decision| decision.outcome);
-    let date = decision
-        .map_or(&revision.created_at, |decision| &decision.decided_at)
-        .clone();
     let (message, code, alias) = match decision {
         Some(d) => (&d.reason_message, &d.reason_code, &d.reason),
         None => (
@@ -1014,23 +1088,8 @@ fn revision_review(
     )
     .map(str::to_owned);
     let title = draft_list::display_title(&revision.title);
-    let public_note = data
-        .state
-        .pointer
-        .as_ref()
-        .map_or("Chưa công khai".to_owned(), |pointer| {
-            if pointer.revision_id == revision.revision_id {
-                "Đang công khai".to_owned()
-            } else {
-                data.state
-                    .revisions
-                    .iter()
-                    .position(|item| item.revision_id == pointer.revision_id)
-                    .map_or("Một bản khác đang công khai".to_owned(), |other| {
-                        format!("Bản {} đang công khai", other + 1)
-                    })
-            }
-        });
+    let (public_note, public_icon) =
+        review_publication(&data.state, &revision.revision_id).presentation();
     let appeal = appeal_for_decision(data, &revision.revision_id, version, true);
     let resolution = is_appeal_resolution(appeal, version);
     let label = verdict_label(status, appeal, version);
@@ -1073,10 +1132,14 @@ fn revision_review(
     let has_history = history.is_some();
     let edit_href = format!("/ban-viet/{}", data.state.work_id);
     let meta = view! {
-        <p class="vk-review__meta">{format!("Bản {} · ", index + 1)}
-            <vink_patterns::Timestamp instant=date mode=vink_patterns::TimeMode::Absolute disclosure=true />
-            {historical.then(|| view! { " · " <span class="vk-review__old">"Quyết định cũ"</span> })}
-        </p>
+        <div class="vk-review__meta">
+            <p>{review_revision(revision, decision.is_some())}</p>
+            <ReviewRevisionTimes
+                captured_at=revision.created_at.clone()
+                decided_at=decision.map(|record| record.decided_at.clone())
+            />
+            {historical.then(|| view! { <p class="vk-review__old">"Quyết định cũ"</p> })}
+        </div>
     };
     let history_button = move || {
         has_history.then(|| view! {
@@ -1100,29 +1163,27 @@ fn revision_review(
         <article class="vk-review" data-exact=exact.then_some("true")>
             <header class="vk-review__work">
                 {if exact {
-                    view! { <h1 class="vk-ui-heading vk-notif-title vk-review__title">{title}</h1> }.into_any()
+                    view! { <h1 class="vk-ui-heading vk-review__title">{title}</h1> }.into_any()
                 } else {
                     view! { <h3 class="vk-ui-heading vk-review__title">{title}</h3> }.into_any()
                 }}
-                {meta}
             </header>
             <section class="vk-review__verdict" aria-label="Kết quả kiểm duyệt">
                 <div class="vk-review-status" data-tone=review_tone(status)>
                     <span class="vk-review-tile" data-tone=review_tone(status) aria-hidden="true"><vink_ui::Icon name=status_icon(status) /></span>
                     <strong>{label}</strong>
                 </div>
-                {message.map(|text| view! {
-                    <p class="vk-review-message wrap-anywhere whitespace-pre-wrap" data-muted=muted.then_some("true")>
-                        <span class="sr-only">{message_prefix}</span><span class="vk-review-message__text">{text}</span>
-                    </p>
-                })}
-                {(!historical).then(|| view! {
-                    <p class="vk-review__note"><vink_ui::Icon name=IconName::PublicOutline />{public_note}</p>
-                })}
-                {move || display_appeal.get().filter(|_| !resolution).map(|appeal| view! {
-                    <div class="vk-review__appeal">{appeal_summary(appeal)}</div>
-                })}
             </section>
+            <p class="vk-review__note"><vink_ui::Icon name=public_icon /><span>{public_note}</span></p>
+            {message.map(|text| view! {
+                <p class="vk-review-message wrap-anywhere whitespace-pre-wrap" data-muted=muted.then_some("true")>
+                    <span class="sr-only">{message_prefix}</span><span class="vk-review-message__text">{text}</span>
+                </p>
+            })}
+            {meta}
+            {move || display_appeal.get().filter(|_| !resolution).map(|appeal| view! {
+                <div class="vk-review__appeal">{appeal_summary(appeal)}</div>
+            })}
             {appeal_target.get_value().map(|target| view! { <AppealField target actions /> })}
             {history.map(|rows| view! {
                 <section id="desk-review-history" class="vk-review-history" aria-label="Lịch sử kiểm duyệt"
@@ -1297,6 +1358,60 @@ mod tests {
             "../../../../services/vink-app/contracts/http/v1/fixtures/publication.review.json"
         ))
         .unwrap()
+    }
+
+    #[test]
+    fn review_metadata_keeps_capture_and_exact_decision_times() {
+        let data = fixture();
+        let html = Owner::new().with(|| {
+            view! {
+                <ReviewRevisionTimes
+                    captured_at=data.state.revisions[0].created_at.clone()
+                    decided_at=Some(data.decisions[1].decided_at.clone())
+                />
+            }
+            .to_html()
+        });
+        assert!(html.contains("Thời điểm chụp bản"));
+        assert!(html.contains("datetime=\"2026-10-30T08:00:00Z\""));
+        assert!(html.contains("Thời điểm quyết định"));
+        assert!(html.contains("datetime=\"2026-11-24T09:00:00Z\""));
+        assert_eq!(html.matches("class=\"vk-time-disclosure\"").count(), 1);
+    }
+
+    #[test]
+    fn review_publication_is_independent_of_the_verdict_and_revision_order() {
+        let mut data = fixture();
+        let first = data.state.revisions[0].clone();
+        let historical = &data.decisions[1];
+        assert!(!historical.is_current);
+        assert_eq!(
+            review_publication(&data.state, &historical.revision_id),
+            ReviewPublication::Current
+        );
+        let mut unsent = first;
+        unsent.revision_id = "unsent".into();
+        unsent.moderation = Decision::Unsubmitted;
+        data.state.revisions.insert(0, unsent);
+        assert_eq!(
+            review_publication(&data.state, "unsent"),
+            ReviewPublication::Other
+        );
+        data.state.pointer = None;
+        assert_eq!(
+            review_publication(&data.state, "unsent"),
+            ReviewPublication::NoPointer
+        );
+        data.state.audience = Audience::Private;
+        assert_eq!(
+            review_publication(&data.state, "unsent"),
+            ReviewPublication::Private
+        );
+        data.state.audience = Audience::Unknown;
+        assert_eq!(
+            review_publication(&data.state, "unsent"),
+            ReviewPublication::Unknown
+        );
     }
 
     #[test]

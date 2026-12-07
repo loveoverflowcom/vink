@@ -622,6 +622,9 @@ export async function publicationAuthor(page, { args, check, openPage }) {
   await literaryPopulated(author, { base, call, check, fixtures, published: work, pending, principal: principalA });
   await author.goto(`${base}/ban-viet/${work}`);
   await author.waitFor(EDITOR_READY, 'the approved work reopens after the literary review');
+  check(await author.eval(`document.querySelector('#editor-heading')?.textContent === 'Chỉnh sửa tác phẩm'
+    && document.title === 'Chỉnh sửa tác phẩm — Bàn viết — Vink'`),
+    '#894 reopening a public work shows the functional editor heading');
   await waitPhase(author, 'ready');
   await author.eval("document.querySelector('#work-options').open = true");
   await rest({ author, mod, work, r1, base, ctx, check, openPage });
@@ -695,7 +698,7 @@ async function rest(env) {
   await author.click('#editor-review-status');
   await author.waitFor(`location.pathname + location.search === '${deskReview}' && document.querySelector('#desk-review').open && document.querySelector('[id^="start-appeal-"]') && !document.querySelector('[id^="appeal-reason-"]')`, 'the Desk dialog offers the appeal without an open reason field');
   const reviewText = await author.eval(`document.querySelector('#desk-review-content').innerText`);
-  check(reviewText.includes('Bản 1 đang công khai') && reviewText.includes('Từ chối') && reviewText.includes('Nội dung cần chỉnh theo chính sách'), 'Desk distinguishes public r1 from rejected r2 and shows its reason');
+  check(reviewText.includes('Một bản khác đang công khai') && reviewText.includes('Từ chối') && reviewText.includes('Nội dung cần chỉnh theo chính sách'), 'Desk distinguishes public r1 from rejected r2 and shows its reason');
   check(await author.eval("document.querySelector('#desk-review-history')?.hidden === true"), 'history starts collapsed');
   await author.click('#desk-review-history-toggle');
   check(await author.eval(`document.querySelector('#desk-review-history-toggle').getAttribute('aria-expanded') === 'true' && !document.querySelector('#desk-review-history').hidden && document.querySelector('#desk-review-history').innerText.includes('Công khai')`), 'history identifies the public revision');

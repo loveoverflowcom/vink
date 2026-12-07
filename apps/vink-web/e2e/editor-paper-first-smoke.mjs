@@ -11,7 +11,8 @@ export async function editorPaperFirst(page, { args, check, editorTarget, fitsEd
   await page.waitFor(`document.querySelector('#create-draft')`, 'Paper First desk');
   await page.click('#create-draft'); await page.waitFor(ready, 'Paper First editor');
   const workId = await page.eval(`location.pathname.split('/').pop()`);
-  const context = `document.querySelectorAll('.vk-desk--editor h1').length===1 && document.querySelector('#editor-heading').textContent==='Bản nháp' && document.querySelector('.vk-editor-heading__back').getAttribute('href')==='/ban-viet'`;
+  const context = `document.querySelectorAll('.vk-desk--editor h1').length===1 && document.querySelector('#editor-heading').textContent==='Chỉnh sửa tác phẩm' && document.title==='Chỉnh sửa tác phẩm — Bàn viết — Vink' && document.querySelector('.vk-editor-heading__back').getAttribute('href')==='/ban-viet'`;
+  check(await page.eval(context), '#894 WorkId has its functional heading immediately after creation');
   let heldRead;
   const hold = event => {
     if (event.sessionId===page.sessionId && event.method==='Fetch.requestPaused') heldRead=event.params.requestId;
@@ -21,7 +22,7 @@ export async function editorPaperFirst(page, { args, check, editorTarget, fitsEd
   await page.reload();
   const deadline=Date.now()+10000;
   while (!heldRead && Date.now()<deadline) await new Promise(r=>setTimeout(r,20));
-  check(heldRead && await page.eval(`${context} && !document.querySelector('.cm-editor') && document.body.textContent.includes('Đang mở bản nháp…')`),'loading retains a real back link and one document heading');
+  check(heldRead && await page.eval(`${context} && !document.querySelector('.cm-editor') && document.body.textContent.includes('Đang mở tác phẩm…')`),'loading retains a real back link and one document heading');
   await page.capture('paper-loading',{scenario:'held draft GET'});
   await page.send('Fetch.fulfillRequest',{requestId:heldRead,responseCode:503,responseHeaders:[{name:'content-type',value:'application/json'}],body:Buffer.from(JSON.stringify({error:{code:'dependency_unavailable',message:'fixture'}})).toString('base64')});
   await page.waitFor(`document.querySelector('[data-testid=desk-error]')`,'draft read error');
@@ -49,6 +50,7 @@ export async function editorPaperFirst(page, { args, check, editorTarget, fitsEd
   await writingFocus(page, { check, setEditorScene, shift, format: 'default' });
   await page.typeAtEnd('#draft-title', title); await page.typeInBody(poem);
   await page.click('#save'); await page.waitStatus('saved');
+  check(await page.eval(context), '#894 save acknowledgment keeps the WorkId heading and browser title');
   await page.eval(`window.__paperView=${view}; window.__paperTitle=document.querySelector('#draft-title')`);
   await writingFocus(page, { check, setEditorScene, shift, format: 'default', filled: true });
   const same = `__paperView===${view} && __paperTitle===document.querySelector('#draft-title') && document.querySelectorAll('.cm-editor').length===1`;
@@ -65,13 +67,13 @@ export async function editorPaperFirst(page, { args, check, editorTarget, fitsEd
       }
       const raw = await page.eval(`${view}.state.doc.toString()`);
       const selection = await page.eval(`${view}.state.selection.toJSON()`);
-      for (const scale of [100,150]) for (const theme of ['light','dark']) {
+      for (const scale of [100,150,200]) for (const theme of ['light','dark']) {
         // The live editor cannot reach Giao diện without leaving. Override the DOM for geometry
         // only; accountAppearance exercises the real radio and persistence on /toi.
         await page.viewport(1440);
         await page.eval('document.documentElement.style.fontSize="' + scale + '%"; document.documentElement.dataset.theme="' + theme + '"');
         await page.waitFor('getComputedStyle(document.documentElement).fontSize==="' + (16 * scale / 100) + 'px"', 'editor root font-size fixture');
-        for (const width of [320,390,1024,1440]) {
+        for (const width of [320,390,834,1024,1280,1440]) {
           await page.viewport(width,900);
           await page.eval(`document.activeElement?.blur(); scrollTo(0,0); document.fonts.ready.then(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))))`);
           const stem=`paper-${state}-${width}-${scale}-${theme}`;

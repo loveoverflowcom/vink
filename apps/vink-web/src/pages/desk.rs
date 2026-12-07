@@ -1041,7 +1041,7 @@ pub fn DraftEditor() -> impl IntoView {
     view! {
         <Meta name="robots" content="noindex" />
         <Suspense fallback=|| view! {
-            <DraftEditorFrame><EditorHeading label=Signal::stored("Bản nháp") /><crate::ui::PendingRead label="Đang mở bản nháp…" /></DraftEditorFrame>
+            <DraftEditorFrame><EditorHeading /><crate::ui::PendingRead label="Đang mở tác phẩm…" /></DraftEditorFrame>
         }>
             {move || Suspend::new(async move {
                 match draft.await {
@@ -1051,12 +1051,12 @@ pub fn DraftEditor() -> impl IntoView {
                     Ok(draft) => match crate::document::desk_editable(&draft.document) {
                         Ok(()) => view! { <DraftEditorFrame><Editor draft /></DraftEditorFrame> }.into_any(),
                         Err(reason) => view! {
-                            <DraftEditorFrame><EditorHeading label=Signal::stored("Bản nháp") /><FormatNotEditable reason /></DraftEditorFrame>
+                            <DraftEditorFrame><EditorHeading /><FormatNotEditable reason /></DraftEditorFrame>
                         }.into_any(),
                     },
                     Err(ApiError::NotFound) => view! { <crate::ui::empty_state::NotFoundContent /> }.into_any(),
                     Err(error) => view! {
-                        <DraftEditorFrame><EditorHeading label=Signal::stored("Bản nháp") /><DeskError error /></DraftEditorFrame>
+                        <DraftEditorFrame><EditorHeading /><DeskError error /></DraftEditorFrame>
                     }.into_any(),
                 }
             })}
@@ -1067,7 +1067,7 @@ pub fn DraftEditor() -> impl IntoView {
 #[component]
 fn DraftEditorFrame(children: Children) -> impl IntoView {
     view! {
-        <Title text="Bản nháp — Bàn viết — Vink" />
+        <Title text=format!("{EDITOR_HEADING} — Bàn viết — Vink") />
         <section class="vk-desk vk-desk--editor" aria-labelledby="editor-heading">
             <noscript><p class="vk-desk-noscript">{DESK_UNAVAILABLE_SSR}</p></noscript>
             {children()}
@@ -1075,15 +1075,17 @@ fn DraftEditorFrame(children: Children) -> impl IntoView {
     }
 }
 
+const EDITOR_HEADING: &str = "Chỉnh sửa tác phẩm";
+
 #[component]
-fn EditorHeading(#[prop(into)] label: Signal<&'static str>) -> impl IntoView {
+fn EditorHeading() -> impl IntoView {
     view! {
-        <div class="vk-editor-heading flex flex-wrap items-center gap-x-vk-3 gap-y-vk-2 m-0 [&>.vk-ui-heading]:[font-family:var(--vk-font-ui)] [&>.vk-ui-heading]:m-0 [&>.vk-ui-heading]:text-vk-on-surface-variant [&>.vk-ui-heading]:text-[length:var(--vk-type-body-size)] [&>.vk-ui-heading]:[font-weight:var(--vk-type-label-weight)]">
+        <div class="vk-editor-heading flex items-center gap-x-vk-3 gap-y-vk-2 m-0 [&>.vk-ui-heading]:[font-family:var(--vk-font-ui)] [&>.vk-ui-heading]:m-0 [&>.vk-ui-heading]:text-vk-on-surface-variant [&>.vk-ui-heading]:text-[length:var(--vk-type-body-size)] [&>.vk-ui-heading]:[font-weight:var(--vk-type-label-weight)]">
             <a id="back-to-desk" class="vk-editor-heading__back" href="/ban-viet">
                 <vink_ui::Icon name=IconName::ArrowBack size=vink_ui::IconSize::Small />
                 <span>"Bàn viết"</span>
             </a>
-            <Heading level=HeadingLevel::H1 role=TypeRole::Title id="editor-heading">{move || label.get()}</Heading>
+            <Heading level=HeadingLevel::H1 role=TypeRole::Title id="editor-heading">{EDITOR_HEADING}</Heading>
         </div>
     }
 }
@@ -1185,13 +1187,6 @@ fn Editor(draft: Draft) -> impl IntoView {
     let last_field = StoredValue::new(Field::Body);
     let page_scroll = StoredValue::new(0.0_f64);
     let conflict_open = RwSignal::new(false);
-    let heading = Memo::new(move |_| {
-        if session.with(|s| s.text.acknowledged_version()) == 1 {
-            "Bài viết mới"
-        } else {
-            "Bản nháp"
-        }
-    });
     let options_panel = NodeRef::<html::Details>::new();
     let review_pending = RwSignal::new(false);
     let issues = RwSignal::new(SubmissionIssues::default());
@@ -2021,8 +2016,8 @@ fn Editor(draft: Draft) -> impl IntoView {
             }
         >
             <header class="vk-editor-topbar flex flex-wrap items-center justify-between gap-vk-3">
-                <div class="vk-editor-topbar__heading flex flex-wrap items-center gap-vk-2 min-w-0">
-                    <EditorHeading label=Signal::derive(move || heading.get()) />
+                <div class="vk-editor-topbar__heading flex items-center gap-vk-2 min-w-0">
+                    <EditorHeading />
                     <Show when=move || !work_id.with_value(String::is_empty) && author_session.profile_scope.get().is_some()>
                         <WorkActions on_delete=move |_| {
                             deletion.show(work_id.get_value(), untitled(&title.get_untracked()), WORK_ACTIONS_TRIGGER.into());

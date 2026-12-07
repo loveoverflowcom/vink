@@ -61,7 +61,7 @@ statement = "Khi bài bị ẩn hoặc chuyển “Chỉ mình tôi” (trang �
 id = "VIEW-09"
 title = "Mốc bắt đầu thống kê"
 source_note = "P-09 A"
-statement = "Đếm bắt đầu từ ngày bật tính năng. Bài đã công khai trước mốc (`counted_since != null`) mang nhãn “Tính từ dd/mm/yyyy” theo `Asia/Ho_Chi_Minh`. Không backfill vì chưa từng có nguồn dữ liệu (#214 loại tracking khỏi phạm vi). Không suy lượt xem từ Thấm hay Nhận xét."
+statement = "Đếm bắt đầu từ ngày bật tính năng. Bài đã công khai trước mốc (`counted_since != null`) mang nhãn “Tính từ dd/mm/yyyy” theo `Asia/Ho_Chi_Minh`. Không backfill vì chưa từng có nguồn dữ liệu (#214 loại tracking khỏi phạm vi). Không suy lượt xem từ Thấm hay Nhận xét. Trước mốc, Web trình bày trạng thái `not_started` theo VIEW-12, không gán mốc thời gian."
 
 [[section.requirement]]
 id = "VIEW-10"
@@ -78,8 +78,8 @@ statement = "Chỉ lưu tổng theo tác phẩm, tổng theo ngày theo tác ph�
 [[section.requirement]]
 id = "VIEW-12"
 title = "Hiển thị và giải thích số lượt"
-source_note = "UX-01..10 + D-01/D-02"
-statement = "Chưa bắt đầu thống kê hoặc đọc số lỗi hiển thị icon mắt và “—”, với lý do riêng cho trình đọc màn hình. Hai trạng thái này khác với “0” thật (theo mẫu của `VDR-AUTHOR-WORK-FEEDBACK`). Số định dạng đầy đủ kiểu Việt (`1.234`), icon mắt Material Symbols (`visibility`), đặt cuối trong **Thấm → Nhận xét → Lượt xem**, giao diện trung tính R4/Tailwind. Mô tả ngữ nghĩa không hiển thị gắn một lần với vùng danh sách nêu ý nghĩa mà không nêu công thức hay thông số đếm; không có màn, tooltip hay tab stop riêng; nhãn “Tính từ dd/mm/yyyy” theo `Asia/Ho_Chi_Minh`. Cập nhật khi tải lại/làm mới (không realtime, không polling, không biểu đồ/dashboard, không thông báo)."
+source_note = "UX-01..10 + D-01/D-02 + delta 07/12/2026 (#894)"
+statement = "Icon mắt và “0” hiện cho `not_started` và `counted = 0`. DOM và trình đọc màn hình vẫn phân biệt chưa bắt đầu thống kê và số 0 đã xác nhận. `unavailable`, trạng thái lạ, thiếu hoặc sai dữ liệu số lượt xem hiện “—” với lý do trợ năng. `never_public` giữ ẩn metric theo D-03. Trong khi tải, chỉ giữ số cũ trong phạm vi phiên tác giả và WorkId còn hợp lệ. Số định dạng đầy đủ kiểu Việt (`1.234`), icon mắt Material Symbols (`visibility`), đặt cuối trong **Thấm → Nhận xét → Lượt xem**, giao diện trung tính R4/Tailwind. Mô tả ngữ nghĩa không hiển thị gắn một lần với vùng danh sách nêu ý nghĩa mà không nêu công thức hay thông số đếm; không có màn, tooltip hay tab stop riêng; nhãn “Tính từ dd/mm/yyyy” theo `Asia/Ho_Chi_Minh`. Cập nhật khi tải lại/làm mới (không realtime, không polling, không biểu đồ/dashboard, không thông báo)."
 
 [[implementation]]
 requirement_id = "VIEW-01"
@@ -149,8 +149,8 @@ limitations = "Ba loại dữ liệu; cửa sổ và receipt xóa sau 24 giờ (
 
 [[implementation]]
 requirement_id = "VIEW-12"
-implemented_scope = "Trạng thái dữ liệu: `persistence-api` (`views.state`, #342). UI + copy: `web` (#514); mô tả ngữ nghĩa vùng danh sách #706 và trạng thái gọn #810"
-issue_ownership = "#342 (dữ liệu), #514 (hiển thị & UX-01..10), #810 (trạng thái gọn)"
+implemented_scope = "Trạng thái dữ liệu: `persistence-api` (`views.state`, #342). UI + copy: `web` (#514); mô tả ngữ nghĩa vùng danh sách #706 và trạng thái gọn #810, tinh chỉnh hai trạng thái số 0 trong #894"
+issue_ownership = "#342 (dữ liệu), #514 (hiển thị & UX-01..10), #810 (trạng thái gọn), #894 (số 0 và lỗi đọc)"
 limitations = "Mô tả ngữ nghĩa `UX-07` không nêu công thức hay thông số đếm; không có màn giải thích riêng."
 
 [[decision_reading]]
@@ -170,3 +170,15 @@ revision = "VDR-WORK-VIEWS@r3"
 payload_sha256 = "58904edf68111612fc133b15623761971b54c3e3e8249ed094fa9d1c573ad9b9"
 requirement_id = "VIEW-12"
 explanation = "Delta #706 chuyển giải thích sang mô tả ngữ nghĩa một lần và bỏ màn riêng; proposal PENDING, không thay signoff r1."
+
+[[decision_reading]]
+revision = "VDR-WORK-VIEWS@r4"
+payload_sha256 = "b24d90121a964c96251d161f3dd1e5165c428c796ab23c3c71411e10733f1140"
+requirement_id = "VIEW-09"
+explanation = "Delta #894 giữ ý nghĩa mốc thống kê. Trước mốc, Web trình bày trạng thái chưa bắt đầu theo VIEW-12."
+
+[[decision_reading]]
+revision = "VDR-WORK-VIEWS@r4"
+payload_sha256 = "b24d90121a964c96251d161f3dd1e5165c428c796ab23c3c71411e10733f1140"
+requirement_id = "VIEW-12"
+explanation = "Delta #894 dùng 0 cho chưa bắt đầu thống kê với ngữ nghĩa trợ năng riêng, dùng dấu — khi chưa xác định số và giữ ẩn tác phẩm chưa từng công khai. Proposal PENDING."

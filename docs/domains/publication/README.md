@@ -12,6 +12,7 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Xu
 - [Vùng công khai của Bàn viết — PUB-AUTHOR-WEB-01](author-web.md)
 - [Publication intent core — PUB-CORE-01 (#150)](core.md)
 - [Publication persistence and API runtime — PUB-RUNTIME-01 (#158)](implementation.md)
+- [LayoutSpec R7 · Vòng đời tác phẩm trên Web](publication-ux-r7.md)
 - [Đọc trạng thái xuất bản từ metadata — #230](state-read.md)
 
 ## Quyết định theo revision

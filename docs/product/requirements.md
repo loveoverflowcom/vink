@@ -328,6 +328,8 @@ lịch sử đã signoff. Định nghĩa, bảng ví dụ và vòng đời theo 
 [đặc tả nghiệp vụ](../domains/work-views/specification.md). Mức triển khai và bản đồ sang
 `#341`–`#343` và `#514` nằm ở [registry phát triển](../domains/work-views/implementation.md).
 
+Delta 07/12/2026 ([#894](https://github.com/loveoverflowcom/vink/issues/894)) áp dụng cho hiển thị VIEW-09/12. Bàn viết hiện 0 khi chưa bắt đầu thống kê hoặc tổng đã xác nhận bằng 0, giữ hai nghĩa riêng cho trình đọc màn hình. Dữ liệu lỗi/thiếu hiện “—”; metric của tác phẩm chưa từng công khai vẫn ẩn. [VDR-WORK-VIEWS@r4](../decisions/proposals/work-views/VDR-WORK-VIEWS.r4.toml) đang chờ signoff.
+
 Các ID dưới đây giữ nguyên WR-01, UX-01, AUD-01/02, PUB-04/05/07, MOD-05, INV-08 và `O-17@r2`
 (trang rút trả HTTP 200; mã HTTP không phải bằng chứng đã xem).
 

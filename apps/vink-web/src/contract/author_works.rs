@@ -14,7 +14,7 @@ pub struct AuthorWorkCard {
     pub updated_at: String,
     #[serde(default)]
     pub publication: Option<PublicationSummary>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "read_views")]
     pub views: Option<WorkViewsSummary>,
 }
 impl AuthorWorkCard {
@@ -31,6 +31,25 @@ pub struct WorkViewsSummary {
     #[serde(default)]
     pub counted_since: Option<String>,
 }
+// A malformed metric must not invalidate the rest of this private author-work card.
+fn read_views<'de, D: serde::Deserializer<'de>>(
+    input: D,
+) -> Result<Option<WorkViewsSummary>, D::Error> {
+    let value = Option::<serde_json::Value>::deserialize(input)?;
+    Ok(value.and_then(|value| {
+        // Preserve the visibility rule as soon as the provider identifies a never-public work.
+        if value.get("state").and_then(serde_json::Value::as_str) == Some("never_public") {
+            Some(WorkViewsSummary {
+                state: WorkViewsState::NeverPublic,
+                count: None,
+                counted_since: None,
+            })
+        } else {
+            serde_json::from_value(value).ok()
+        }
+    }))
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum WorkViewsState {
@@ -70,6 +89,42 @@ mod tests {
     use super::*;
     fn labels(summary: &crate::ui::patterns::AuthorWorkSummary) -> Vec<&'static str> {
         summary.status.iter().map(|label| label.short).collect()
+    }
+
+    #[test]
+    fn malformed_view_facts_do_not_hide_the_author_card_or_invent_a_number() {
+        use crate::ui::patterns::AuthorWorkViews;
+        use serde_json::{Value, json};
+
+        let fixture: Value = serde_json::from_str(include_str!(
+            "../../../../services/vink-app/contracts/http/v1/fixtures/author.works.views.json"
+        ))
+        .unwrap();
+        for invalid in [
+            json!({"state": "counted"}),
+            json!({"state": "counted", "count": "0"}),
+            json!({"state": "counted", "count": 0, "counted_since": "yesterday"}),
+            json!({"state": "not_started", "count": 17}),
+            json!({"state": "pending_rollout", "count": 0}),
+            json!({"count": 0}),
+            json!("counted"),
+        ] {
+            let mut wire = fixture["works"][0].clone();
+            wire["views"] = invalid;
+            let card: AuthorWorkCard = serde_json::from_value(wire).unwrap();
+            let summary = crate::ui::adapters::author_work_summary(&card);
+            assert_eq!(summary.views, AuthorWorkViews::Unavailable);
+            assert!(summary.editor_href.is_some());
+            assert!(summary.public.is_some());
+        }
+
+        let mut wire = fixture["works"][0].clone();
+        wire["views"] = json!({"state": "never_public", "count": "sai kiểu"});
+        let card: AuthorWorkCard = serde_json::from_value(wire).unwrap();
+        assert_eq!(
+            crate::ui::adapters::author_work_summary(&card).views,
+            AuthorWorkViews::NeverPublic
+        );
     }
 
     #[test]

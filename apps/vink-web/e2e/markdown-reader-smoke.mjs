@@ -286,7 +286,7 @@ export async function markdownReader(page, { args, staff, check, textContrast })
     const reviewTrigger = `#desk-review-trigger-${work}`;
     await page.waitFor(`document.querySelector('${reviewTrigger}')`, '#706 Desk row for r2 pending');
     await page.click(reviewTrigger);
-    await page.waitFor(`document.querySelector('#desk-review-content')?.innerText.includes('Bản 1 đang công khai')`, '#706 r2 pending preserves r1 public pointer');
+    await page.waitFor(`document.querySelector('#desk-review-content')?.innerText.includes('Một bản khác đang công khai')`, '#706 r2 pending preserves r1 public pointer');
     const deskHistory = '#desk-review-history';
     const historyToggle = '#desk-review-history-toggle';
     const historyOpen = `(document.querySelector('${deskHistory}') && !document.querySelector('${deskHistory}').hidden)`;
@@ -380,9 +380,9 @@ export async function markdownReader(page, { args, staff, check, textContrast })
     check(groups.length === 2 && groups[0].includes(longReason) && groups[1].includes('Duyệt đúng bản đã chụp.'),
       `#706 same-day revision groups preserve messages and newest-first order ${JSON.stringify(groups)}`);
     check(groups[0].includes('Công khai') && !groups[1].includes('Công khai') &&
-      groups[0].includes('Bản 2 · Đã duyệt') && groups[1].includes('Bản 1 · Đã duyệt') &&
-      groups.every(text => !text.includes(work) && !text.includes(privateTitle) && !text.includes(poem.title) && !/Quyết định\s+\d/.test(text)),
-      '#706 history shows only the real public pointer without repeated titles, IDs or technical versions');
+      groups[0].includes(r2.data.revision_id) && groups[1].includes(r1.data.revision_id) &&
+      groups.every(text => text.includes('Đã duyệt') && !text.includes(work) && !text.includes(privateTitle) && !text.includes(poem.title) && !/Quyết định\s+\d/.test(text)),
+      '#894 history marks the actual public revision and uses stable snapshot IDs');
     for (const width of [320, 390, 834, 1280, 1440]) for (const theme of ['light', 'dark']) for (const scale of [100, 150, 200]) {
       await page.viewport(width, 900);
       await page.eval(`document.documentElement.dataset.theme='${theme}'; document.documentElement.style.fontSize='${scale}%'`);

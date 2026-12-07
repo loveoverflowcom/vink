@@ -2049,6 +2049,11 @@ async function literarySpecimens(page) {
       return sample.innerText.includes('Bản mới chờ duyệt') &&
         sample.innerText.includes('Không nối tìm kiếm/phân trang');
     })()`), 'screen.desk/long shows sample rows and labels their boundary');
+    check(await page.eval(`(() => {
+      const sample = document.querySelector('#specimen-scope');
+      const value = state => sample.querySelector('[data-views-state=' + state + '] span[aria-hidden=true]')?.textContent;
+      return value('not_started') === '0' && value('unavailable') === '—';
+    })()`), '#894 shared Desk preview distinguishes not started and unavailable');
     await page.eval("document.getElementById('specimen-scope').scrollIntoView()");
     await page.capture('screen.desk--long--light--1440x900', { fullPage: false });
     check(await page.eval(`(() => {

@@ -8,8 +8,8 @@ Quy ước trình bày của [#619](https://github.com/loveoverflowcom/vink/issu
 | Bàn viết | `updated_at` của tác phẩm/nháp | Cập nhật + nhãn tương đối |
 | Khám phá, Đang theo dõi, tác phẩm trên hồ sơ | `first_published_at` từ projection, kể cả legacy có mốc | Ngày/tháng/năm để so các lần công khai đầu qua nhiều năm |
 | Đã lưu | `saved_at` của membership | Đã lưu + nhãn tương đối |
-| Chuông, Inbox | `updated_at` của rollup, `revision_created_at` của bản gửi nếu có | Tương đối cho sự kiện, ngày lịch cho bản gửi |
-| Chi tiết/lịch sử kiểm duyệt | `decided_at` khi có quyết định, `revision.created_at` khi ghi giờ gửi | Giờ:phút, ngày/tháng/năm |
+| Chuông, Inbox | `updated_at` của rollup và `revision_created_at` nếu có | Tương đối cho sự kiện, ngày lịch tạo bản chụp |
+| Chi tiết/lịch sử kiểm duyệt | `revision.created_at` cho thời điểm chụp bản. `decided_at` cho thời điểm quyết định khi có. | Giờ:phút, ngày/tháng/năm, mỗi mốc có nhãn riêng |
 | Lượt xem | `counted_since` | Ngày báo cáo dd/mm/yyyy tại Asia/Ho_Chi_Minh theo VIEW-09/12 |
 | Auth | `expires_at` của challenge | Hạn giờ:phút địa phương. Timer giây điều khiển resend/hết hạn thuộc form |
 | Cache, Retry-After, retention, timeouts | Instant kỹ thuật hoặc duration | Chủ sở hữu hiện hành. Dữ kiện ngày thuần giữ nguyên ngày |

@@ -1084,10 +1084,23 @@ export async function notifications(page, { args, check, checkBottomNavigation, 
     'AC-04 work decision uses the exact revision and eligible appeal action');
   check(await page.eval(`(() => { const actions=[...document.querySelectorAll('main .vk-review-actions > *')].map(el => el.textContent.trim()); return actions[0] === 'Sửa bài' && actions[1]?.includes('Xem xét lại'); })()`),
     '#477 R1 exact decision stacks Sửa bài before Xem xét lại');
-  const workTimes = await page.eval(`Array.from(document.querySelectorAll('.vk-review__meta time'), t=>[t.dateTime,t.textContent])`);
-  check(workTimes.length === 1 && workTimes.some(([s,l])=>s===review.decisions[0].decided_at && l==='02:15, 24/11/2026'),
-    'the R1 meta line shows the exact decision instant with DST');
-  const decisionTime = '.vk-review__meta .vk-time-disclosure';
+  check(await page.eval(`document.querySelector('.vk-review__meta [data-review-revision]')?.textContent === ${JSON.stringify(selectedWork.revision_id)}
+    && document.querySelector('.vk-review__meta')?.innerText.includes('Thời điểm quyết định')`),
+    '#894 exact decision metadata uses the notified revision ID and an explicit decision time label');
+  const workTimes = await page.eval(`Array.from(document.querySelectorAll('.vk-review__meta [data-review-time]'), row => ({
+    kind: row.dataset.reviewTime, instant: row.querySelector('time')?.dateTime,
+    label: row.textContent.trim(), interactive: Boolean(row.querySelector('button'))
+  }))`);
+  const [capturedAt, decidedAt] = workTimes;
+  const submittedSnapshot = review.state.revisions.find(row => row.revision_id === selectedWork.revision_id);
+  check(workTimes.length === 2 && submittedSnapshot.created_at !== review.decisions[0].decided_at
+    && capturedAt.kind === 'capture' && capturedAt.instant === submittedSnapshot.created_at
+    && capturedAt.label.includes('Thời điểm chụp bản') && !capturedAt.interactive
+    && decidedAt.kind === 'decision' && decidedAt.instant === review.decisions[0].decided_at
+    && decidedAt.label.includes('Thời điểm quyết định') && decidedAt.label.includes('02:15, 24/11/2026')
+    && decidedAt.interactive,
+    '#894 exact decision names the distinct captured and decided instants, with decision DST and disclosure');
+  const decisionTime = '.vk-review__meta [data-review-time=decision] .vk-time-disclosure';
   await page.eval(`document.querySelector('${decisionTime}').focus()`);
   await page.key('Enter');
   check(await page.eval(`(() => {
