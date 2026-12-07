@@ -1,3 +1,9 @@
+import { requestBody, SCHEMAS } from './protobuf-request.mjs';
+
+export function draftCreateFormat(request) {
+  return requestBody(request, SCHEMAS.createDraft)?.format;
+}
+
 // Advance only this document's monotonic clock past the Desk freshness deadline.
 // The real visibility listener still decides whether this scope can issue a GET.
 export async function wakeDesk(page) {

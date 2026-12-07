@@ -10,7 +10,7 @@
 // headless Chrome is used at desktop/tablet/mobile CSS viewport sizes. Save responses are held or failed with the Fetch domain.
 
 import { layoutDrift, layoutShifts, measureLayout, observeLayoutShifts, traceDiscussionRefresh } from './reader-layout.mjs';
-import { wakeDesk } from './desk-lifecycle.mjs';
+import { draftCreateFormat, wakeDesk } from './desk-lifecycle.mjs';
 import { defaultDocument, paragraphs } from './document.mjs';
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -28,7 +28,6 @@ import { accountDeletion, closedAccountAppearance, passwordAuth, standalone } fr
 import { taxonomyPlayground } from '../../vink-preview/leptos/e2e/taxonomy-playground.mjs';
 import { evaluatorMessage } from './evaluator-message.mjs';
 import { collections } from './collections-smoke.mjs';
-import { requestBody, SCHEMAS } from './protobuf-request.mjs';
 import { enter, enterAdmin, publicationAuthor } from './publication-author-smoke.mjs';
 import { openStaffSession } from './staff-session.mjs';
 import { reviewWithdrawnPage } from './review-withdrawn-smoke.mjs';
@@ -1147,7 +1146,7 @@ class DraftGate {
     this.getURLs = new Map();
     this.requests = [];
     this.posts = [];
-    this.lastPostBody = null;
+    this.lastPostFormat = null;
     this.postCount = 0;
     this.dropAck = false;
     this.droppedStatus = null;
@@ -1176,7 +1175,7 @@ class DraftGate {
     } else if (request.method === 'POST') {
       this.postCount++;
       this.posts.push(requestId);
-      this.lastPostBody = requestBody(request, SCHEMAS.createDraft);
+      this.lastPostFormat = draftCreateFormat(request);
     } else {
       this.getURLs.set(requestId, request.url);
       this.requests.push(request.url);
@@ -4008,7 +4007,7 @@ async function draftDashboard(page) {
   await page.click('#create-draft');
   const lateCreate = await gate.next('posts');
   const latePosts = gate.postCount;
-  check(gate.lastPostBody?.format === 'markdown',
+  check(gate.lastPostFormat === 'markdown',
     '#531 create submits the selected Markdown format while search is open');
   await gate.fulfill(expiredRefresh, 401, { error: { code: 'unauthenticated' } });
   await page.waitFor(`document.querySelector('[data-testid=desk-access]') && !document.querySelector('#draft-list-title, #draft-results, #create-draft')`, 'F-17 session loss during refresh immediately clears the private list and create');
