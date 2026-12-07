@@ -1,0 +1,61 @@
+syntax = "proto3";
+
+package vink.product.reputation.v1;
+
+import "vink/product/common/v1/common.proto";
+
+// Public, no-store reputation score and open board reads (Epic #884 PR 05).
+
+// Non-200 withheld/unavailable state of reputation reads (`{"state": ...}` in JSON).
+message Withheld {
+  string state = 1;
+}
+
+// Answer of `GET /api/v1/reputation/authors/{handle}`.
+message CurrentScore {
+  string state = 1;
+  int64 score = 2;
+  int32 formula_version = 3;
+  string as_of_rfc3339 = 4;
+}
+
+// Rating board metric value.
+message RatingValue {
+  int64 score = 1;
+}
+
+// Growth board metric value.
+message GrowthValue {
+  int64 growth_tenths = 1;
+  optional int64 score = 2;
+}
+
+// One ranked author entry on a board page.
+message BoardEntry {
+  string handle = 1;
+  string pen_name = 2;
+  optional vink.product.common.v1.AvatarRef avatar = 3;
+  oneof value {
+    RatingValue rating = 4;
+    GrowthValue growth = 5;
+  }
+}
+
+// Answer of `GET /api/v1/reputation/boards/{board}/{calendar}`.
+message BoardPage {
+  string snapshot = 1;
+  string board = 2;
+  string calendar = 3;
+  int64 period = 4;
+  int64 generation = 5;
+  int32 version = 6;
+  int32 formula_version = 7;
+  int32 eligibility_policy_version = 8;
+  int32 metric_version = 9;
+  int64 correction_revision = 10;
+  string as_of_rfc3339 = 11;
+  string period_ends_at_rfc3339 = 12;
+  string coverage = 13;
+  repeated BoardEntry entries = 14;
+  optional string next_cursor = 15;
+}

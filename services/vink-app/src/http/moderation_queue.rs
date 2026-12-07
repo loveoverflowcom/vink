@@ -53,8 +53,13 @@ pub fn query(
     })
 }
 pub fn legacy<T>(page: QueuePage<T>, endpoint: &str, size: usize) -> (HeaderMap, Json<Vec<T>>) {
+    let headers = legacy_link_headers(page.next_cursor.as_deref(), endpoint, size);
+    (headers, Json(page.items))
+}
+
+pub fn legacy_link_headers(next_cursor: Option<&str>, endpoint: &str, size: usize) -> HeaderMap {
     let mut headers = HeaderMap::new();
-    if let Some(cursor) = page.next_cursor {
+    if let Some(cursor) = next_cursor {
         // Cursor is canonical lowercase hex, and endpoint is a server constant.
         if let Ok(link) = HeaderValue::from_str(&format!(
             "<{endpoint}?limit={size}&cursor={cursor}>; rel=\"next\""
@@ -62,7 +67,7 @@ pub fn legacy<T>(page: QueuePage<T>, endpoint: &str, size: usize) -> (HeaderMap,
             headers.insert(header::LINK, link);
         }
     }
-    (headers, Json(page.items))
+    headers
 }
 #[cfg(test)]
 mod tests {

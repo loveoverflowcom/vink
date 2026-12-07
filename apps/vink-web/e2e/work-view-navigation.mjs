@@ -1,5 +1,6 @@
 // Chrome probes live only in the disposable test document. Measure the sample's first text
 // frame and the timer handles in the duration/backoff bands without shipping instrumentation.
+import { SCHEMAS, requestBody } from './protobuf-request.mjs';
 const sample = '33333333-3333-4333-8333-333333333333';
 const path = '/tac-pham/' + sample;
 const body = "document.querySelector('.vk-document')?.textContent.includes('Phố cũ mưa giăng sợi mỏng,')";
@@ -117,7 +118,7 @@ export async function navigationChecks(page, {base, search, ledger, check, readC
   await page.eval('history.forward()');
   await page.waitFor(body, 'Forward to Reader');
   await settled(5, 'Forward after short mouse visit');
-  const ids = ledger.rows.map(row=>JSON.parse(row.postData).event_id);
+  const ids = ledger.rows.map(row=>requestBody(row.request, SCHEMAS.recordWorkView).event_id);
   check(new Set(ids).size === 5 && (await readCount()) === expected,
     'independent navigation candidates keep the original 24h total');
   console.log('WORK_VIEW_NAV ' + JSON.stringify({timing, idle, cycles, posts:ids.length}));

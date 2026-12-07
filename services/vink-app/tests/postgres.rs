@@ -1197,3 +1197,45 @@ async fn appoint(pool: &PgPool, actor: Uuid) -> Uuid {
         GrantOutcome::Granted(id) | GrantOutcome::Existing(id) => id,
     }
 }
+
+/// Sends a raw HTTP request with explicit headers and binary payload, returning status, response
+/// headers and raw response bytes (used by Protobuf negotiation and refusal tests).
+async fn send_raw_request(
+    app: &Router,
+    method: &str,
+    path: &str,
+    actor: Option<Uuid>,
+    extra_headers: &[(&str, &str)],
+    body: Vec<u8>,
+) -> (StatusCode, axum::http::HeaderMap, Vec<u8>) {
+    let mut request = Request::builder().method(method).uri(path);
+    let staff = path.starts_with("/api/v1/staff/");
+    if let Some(actor) = actor {
+        request = if staff {
+            request.header(
+                header::COOKIE,
+                format!("{STAFF_SESSION_COOKIE}=staff-{actor}"),
+            )
+        } else {
+            request.header("x-test-principal", actor.to_string())
+        };
+    }
+    for (name, value) in extra_headers {
+        request = request.header(*name, *value);
+    }
+    let response = app
+        .clone()
+        .oneshot(request.body(Body::from(body)).unwrap())
+        .await
+        .unwrap();
+    let status = response.status();
+    let headers = response.headers().clone();
+    let bytes = response
+        .into_body()
+        .collect()
+        .await
+        .unwrap()
+        .to_bytes()
+        .to_vec();
+    (status, headers, bytes)
+}

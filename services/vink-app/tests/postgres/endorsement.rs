@@ -1825,3 +1825,133 @@ async fn a_suspended_reader_cannot_endorse_and_a_pending_suspension_is_waited_fo
         (state(true, 2, 2), count(1))
     );
 }
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn protobuf_endorsement_submit_replay_and_conflict_observed(pool: PgPool) {
+    use prost::Message;
+    use vink_app::http::proto::{common_pb, endorsement_pb};
+
+    let _vink = setup(&pool).await;
+    let app = app(&pool).await;
+    let work = dev_seed::SAMPLE_WORK;
+    let put_url = format!("/api/v1/works/{work}/endorsement/me");
+    let cmd_key = key();
+
+    let put_pb = endorsement_pb::WorkEndorsementRequest {
+        command_key: Some(cmd_key.clone()),
+        expected_order: Some(1),
+        endorsed: Some(true),
+        revision_id: Some(R1.to_string()),
+    }
+    .encode_to_vec();
+
+    // 1. Accept endorsement over Protobuf and match PostgreSQL row.
+    let (s1, h1, b1) = send_raw_request(
+        &app,
+        "PUT",
+        &put_url,
+        Some(reader_id(1)),
+        &[
+            ("origin", ORIGIN),
+            ("content-type", "application/protobuf"),
+            ("accept", "application/protobuf"),
+        ],
+        put_pb.clone(),
+    )
+    .await;
+    assert_eq!(s1, StatusCode::OK);
+    assert_eq!(h1[header::CONTENT_TYPE], "application/protobuf");
+    assert_eq!(h1[header::CACHE_CONTROL], "no-store");
+    let w1 = endorsement_pb::EndorsementWrite::decode(b1.as_slice()).unwrap();
+    assert_eq!(w1.outcome, "accepted");
+    let e1 = w1.endorsement.unwrap();
+    assert!(e1.selected);
+    assert_eq!((e1.version, e1.order), (2, 2));
+    assert_eq!(rows(&pool, "work_endorsements").await, 1);
+
+    // 2. Identical replay returns `replayed` without creating another row or advancing order.
+    let (s2, h2, b2) = send_raw_request(
+        &app,
+        "PUT",
+        &put_url,
+        Some(reader_id(1)),
+        &[
+            ("origin", ORIGIN),
+            ("content-type", "application/protobuf"),
+            ("accept", "application/protobuf"),
+        ],
+        put_pb,
+    )
+    .await;
+    assert_eq!(s2, StatusCode::OK);
+    assert_eq!(h2[header::CONTENT_TYPE], "application/protobuf");
+    let w2 = endorsement_pb::EndorsementWrite::decode(b2.as_slice()).unwrap();
+    assert_eq!(w2.outcome, "replayed");
+    assert_eq!(w2.endorsement.unwrap().order, 2);
+    assert_eq!(rows(&pool, "work_endorsements").await, 1);
+
+    // 3. Stale expected_order returns 409 version_conflict with typed EndorsementObserved in Protobuf.
+    let stale_pb = endorsement_pb::WorkEndorsementRequest {
+        command_key: Some(key()),
+        expected_order: Some(1),
+        endorsed: Some(false),
+        revision_id: Some(R1.to_string()),
+    }
+    .encode_to_vec();
+    let (s_conf, h_conf, b_conf) = send_raw_request(
+        &app,
+        "PUT",
+        &put_url,
+        Some(reader_id(1)),
+        &[
+            ("origin", ORIGIN),
+            ("content-type", "application/protobuf"),
+            ("accept", "application/protobuf"),
+        ],
+        stale_pb,
+    )
+    .await;
+    assert_eq!(s_conf, StatusCode::CONFLICT);
+    assert_eq!(h_conf[header::CONTENT_TYPE], "application/protobuf");
+    let err = common_pb::ErrorEnvelope::decode(b_conf.as_slice())
+        .unwrap()
+        .error
+        .unwrap();
+    assert_eq!(err.code, "version_conflict");
+    let observed = err
+        .endorsement
+        .expect("409 carries typed EndorsementObserved");
+    assert!(observed.selected);
+    assert_eq!((observed.version, observed.order), (2, 2));
+
+    // 4. Public summary (Vary: Accept) and private /me overlay (no-store) decode in Protobuf.
+    let (s_sum, h_sum, b_sum) = send_raw_request(
+        &app,
+        "GET",
+        &format!("/api/v1/works/{work}/endorsements"),
+        None,
+        &[("accept", "application/protobuf")],
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(s_sum, StatusCode::OK);
+    assert_eq!(h_sum[header::CONTENT_TYPE], "application/protobuf");
+    assert_eq!(h_sum[header::VARY], "Accept");
+    let sum = endorsement_pb::EndorsementSummaryList::decode(b_sum.as_slice()).unwrap();
+    assert_eq!(sum.work.unwrap().count, Some(1));
+
+    let (s_own, h_own, b_own) = send_raw_request(
+        &app,
+        "GET",
+        &format!("/api/v1/works/{work}/endorsements/me"),
+        Some(reader_id(1)),
+        &[("accept", "application/protobuf")],
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(s_own, StatusCode::OK);
+    assert_eq!(h_own[header::CONTENT_TYPE], "application/protobuf");
+    assert_eq!(h_own[header::CACHE_CONTROL], "no-store");
+    let own = endorsement_pb::OwnEndorsementList::decode(b_own.as_slice()).unwrap();
+    assert_eq!(own.work.unwrap().state, "selected");
+}

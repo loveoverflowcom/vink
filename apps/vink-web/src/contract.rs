@@ -122,7 +122,7 @@ pub struct WorkCard {
 }
 
 #[cfg(any(test, feature = "browser"))]
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "state", rename_all = "snake_case")]
 pub(crate) enum FeedResponse {
     Page {
@@ -1322,19 +1322,19 @@ pub mod follow;
 pub mod profile;
 pub(crate) mod reputation;
 
-#[derive(Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct WorkPostReview {
     pub expected_revision_id: String,
     pub expected_decision_version: i64,
 }
 
-#[derive(Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct CommentPostReview {
     pub expected_version: i64,
 }
 
 /// Result of withdrawing the exact public revision at the observed decision version.
-#[derive(Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct UnpublishedWork {
     pub work_id: String,
     pub revision_id: String,

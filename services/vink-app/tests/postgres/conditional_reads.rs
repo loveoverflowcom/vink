@@ -315,7 +315,7 @@ fn listed_ids(reply: &Reply) -> Vec<String> {
 async fn unchanged_public_reads_revalidate_with_not_modified(pool: PgPool) {
     let app = app(&pool).await;
     for path in [LIST.to_string(), publication_path(dev_seed::SAMPLE_WORK)] {
-        let vary = (path != LIST).then_some("Accept");
+        let vary = Some("Accept");
         let full = get(&app, &path, &[]).await;
         full.assert_full(vary);
         let etag = full.etag().to_string();
@@ -549,7 +549,7 @@ async fn step(
     for (path, before, changes) in [(LIST, list, list_changes), (sample, detail, detail_changes)] {
         let reply = get(app, path, &[before.etag()]).await;
         if changes {
-            reply.assert_full((path != LIST).then_some("Accept"));
+            reply.assert_full(Some("Accept"));
             assert_ne!(reply.etag(), before.etag(), "{path}");
             assert_ne!(reply.body, before.body, "{path}");
             *before = reply;
@@ -676,7 +676,7 @@ async fn every_displayed_change_produces_a_new_validator(pool: PgPool) {
         .await
         .unwrap();
     let empty = get(&app, LIST, &[list.etag()]).await;
-    empty.assert_full(None);
+    empty.assert_full(Some("Accept"));
     assert_eq!(
         empty.json(),
         json!({ "works": [], "filters": { "q": null, "tags": [] }, "next_cursor": null })

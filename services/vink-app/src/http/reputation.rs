@@ -1,14 +1,16 @@
 //! Actor-free public reads. The exposure switch is independent of producer activation.
 use super::AppState;
+use super::wire::Wired;
 use crate::{
     application::reputation::{BoardPage, CurrentScore, ReadError},
     domain::reputation::board::Board,
     domain::reputation::{board::PAGE_DEFAULT, calendar::Calendar},
 };
 use axum::{
-    Json, Router,
+    Router,
     extract::{OriginalUri, Path, Query, RawQuery, State},
     http::{HeaderValue, StatusCode, header},
+    middleware,
     response::{IntoResponse, Response},
     routing::get,
 };
@@ -19,14 +21,15 @@ pub(super) fn routes() -> Router<AppState> {
     Router::new()
         .route("/reputation/authors/{handle}", get(score))
         .route("/reputation/boards/{board}/{calendar}", get(board_page))
+        .route_layer(middleware::from_fn(super::wire::negotiate))
         .layer(SetResponseHeaderLayer::overriding(
             header::CACHE_CONTROL,
             HeaderValue::from_static("no-store"),
         ))
 }
 #[derive(Serialize)]
-struct Withheld {
-    state: &'static str,
+pub(super) struct Withheld {
+    pub state: &'static str,
 }
 impl IntoResponse for ReadError {
     fn into_response(self) -> Response {
@@ -41,14 +44,14 @@ impl IntoResponse for ReadError {
             Self::Invalid => (StatusCode::BAD_REQUEST, "invalid_query"),
             Self::StaleCursor => (StatusCode::CONFLICT, "stale_cursor"),
         };
-        (code, Json(Withheld { state })).into_response()
+        (code, Wired(Withheld { state })).into_response()
     }
 }
 async fn score(
     State(s): State<AppState>,
     Path(handle): Path<String>,
     RawQuery(query): RawQuery,
-) -> Result<Json<CurrentScore>, ReadError> {
+) -> Result<Wired<CurrentScore>, ReadError> {
     if !s.reputation_reads {
         return Err(ReadError::Disabled);
     }
@@ -58,7 +61,7 @@ async fn score(
     if !crate::domain::handle::valid(&handle) {
         return Err(ReadError::Missing);
     }
-    Ok(Json(s.vink.store().reputation_score(&handle).await?))
+    Ok(Wired(s.vink.store().reputation_score(&handle).await?))
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -71,7 +74,7 @@ async fn board_page(
     State(s): State<AppState>,
     Path((board, cal)): Path<(String, String)>,
     OriginalUri(uri): OriginalUri,
-) -> Result<Json<BoardPage>, ReadError> {
+) -> Result<Wired<BoardPage>, ReadError> {
     if !s.reputation_reads {
         return Err(ReadError::Disabled);
     }
@@ -84,7 +87,7 @@ async fn board_page(
     }
     let board = Board::parse(&board).ok_or(ReadError::Invalid)?;
     let calendar = Calendar::parse(&cal).ok_or(ReadError::Invalid)?;
-    Ok(Json(
+    Ok(Wired(
         s.vink
             .store()
             .reputation_board(

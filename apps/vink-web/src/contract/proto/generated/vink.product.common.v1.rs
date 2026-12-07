@@ -46,6 +46,16 @@ pub struct FollowObserved {
     #[prost(int64, tag = "5")]
     pub accepted_order: i64,
 }
+/// Observed endorsement state returned on endorsement `version_conflict`.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct EndorsementObserved {
+    #[prost(bool, tag = "1")]
+    pub selected: bool,
+    #[prost(int64, tag = "2")]
+    pub version: i64,
+    #[prost(int64, tag = "3")]
+    pub order: i64,
+}
 /// Canonical error body matching HTTP v1 JSON ErrorBody.
 #[derive(Clone, PartialEq, ::prost::Message)]
 pub struct ErrorBody {
@@ -70,6 +80,9 @@ pub struct ErrorBody {
     /// Draft tags `version_conflict` only: the stored tags, to reconcile from.
     #[prost(message, optional, tag = "10")]
     pub tags: ::core::option::Option<StoredTags>,
+    /// Endorsement `version_conflict` only: the actor's current state, to reconcile from.
+    #[prost(message, optional, tag = "11")]
+    pub endorsement: ::core::option::Option<EndorsementObserved>,
 }
 /// Tag identities stored on a draft, form then themes in the author's order.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]

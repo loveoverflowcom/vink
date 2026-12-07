@@ -240,6 +240,20 @@ pub const PRODUCT_AUTH_START: OperationMeta = OperationMeta {
     cacheable: false,
 };
 
+pub const PRODUCT_AUTHOR_DISCOVERY_SEARCH: OperationMeta = OperationMeta {
+    operation_id: "product.author_discovery.search",
+    domain: "author_discovery",
+    surface: "product",
+    method: "GET",
+    path_template: "/api/v1/authors",
+    proto_schema: "vink/product/discovery/v1/discovery.proto",
+    proto_request: None,
+    proto_response: "vink.product.discovery.v1.AuthorPage",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
 pub const PRODUCT_COLLECTIONS_AUTHOR_LIST: OperationMeta = OperationMeta {
     operation_id: "product.collections.author_list",
     domain: "collections",
@@ -352,6 +366,146 @@ pub const PRODUCT_COLLECTIONS_RELATED: OperationMeta = OperationMeta {
     cacheable: false,
 };
 
+pub const PRODUCT_DISCOVERY_LIST_WORKS: OperationMeta = OperationMeta {
+    operation_id: "product.discovery.list_works",
+    domain: "discovery",
+    surface: "product",
+    method: "GET",
+    path_template: "/api/v1/works",
+    proto_schema: "vink/product/discovery/v1/discovery.proto",
+    proto_request: None,
+    proto_response: "vink.product.discovery.v1.WorkList",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: true,
+};
+
+pub const PRODUCT_DISCUSSION_GET_DISCUSSION: OperationMeta = OperationMeta {
+    operation_id: "product.discussion.get_discussion",
+    domain: "discussion",
+    surface: "product",
+    method: "GET",
+    path_template: "/api/v1/works/{work_id}/discussion",
+    proto_schema: "vink/product/discussion/v1/discussion.proto",
+    proto_request: None,
+    proto_response: "vink.product.discussion.v1.DiscussionPage",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const PRODUCT_DISCUSSION_GET_LINKED_PUBLIC_COMMENT: OperationMeta = OperationMeta {
+    operation_id: "product.discussion.get_linked_public_comment",
+    domain: "discussion",
+    surface: "product",
+    method: "GET",
+    path_template: "/api/v1/works/{work_id}/discussion/public/comments/{comment_id}",
+    proto_schema: "vink/product/discussion/v1/discussion.proto",
+    proto_request: None,
+    proto_response: "vink.product.discussion.v1.PublicRootThread",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const PRODUCT_DISCUSSION_GET_OWN_COMMENTS: OperationMeta = OperationMeta {
+    operation_id: "product.discussion.get_own_comments",
+    domain: "discussion",
+    surface: "product",
+    method: "GET",
+    path_template: "/api/v1/works/{work_id}/discussion/me",
+    proto_schema: "vink/product/discussion/v1/discussion.proto",
+    proto_request: None,
+    proto_response: "vink.product.discussion.v1.OwnCommentList",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const PRODUCT_DISCUSSION_GET_PUBLIC_DISCUSSION: OperationMeta = OperationMeta {
+    operation_id: "product.discussion.get_public_discussion",
+    domain: "discussion",
+    surface: "product",
+    method: "GET",
+    path_template: "/api/v1/works/{work_id}/discussion/public",
+    proto_schema: "vink/product/discussion/v1/discussion.proto",
+    proto_request: None,
+    proto_response: "vink.product.discussion.v1.PublicDiscussionPage",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const PRODUCT_DISCUSSION_GET_PUBLIC_REPLIES: OperationMeta = OperationMeta {
+    operation_id: "product.discussion.get_public_replies",
+    domain: "discussion",
+    surface: "product",
+    method: "GET",
+    path_template: "/api/v1/works/{work_id}/discussion/public/roots/{root_id}/replies",
+    proto_schema: "vink/product/discussion/v1/discussion.proto",
+    proto_request: None,
+    proto_response: "vink.product.discussion.v1.PublicReplyList",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const PRODUCT_DISCUSSION_GET_REPLIES: OperationMeta = OperationMeta {
+    operation_id: "product.discussion.get_replies",
+    domain: "discussion",
+    surface: "product",
+    method: "GET",
+    path_template: "/api/v1/works/{work_id}/discussion/roots/{root_id}/replies",
+    proto_schema: "vink/product/discussion/v1/discussion.proto",
+    proto_request: None,
+    proto_response: "vink.product.discussion.v1.ReplyList",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const PRODUCT_DISCUSSION_REMOVE_COMMENT: OperationMeta = OperationMeta {
+    operation_id: "product.discussion.remove_comment",
+    domain: "discussion",
+    surface: "product",
+    method: "DELETE",
+    path_template: "/api/v1/works/{work_id}/discussion/comments/{comment_id}",
+    proto_schema: "vink/product/discussion/v1/discussion.proto",
+    proto_request: None,
+    proto_response: "vink.product.discussion.v1.RemovedComment",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const PRODUCT_DISCUSSION_SET_SETTINGS: OperationMeta = OperationMeta {
+    operation_id: "product.discussion.set_settings",
+    domain: "discussion",
+    surface: "product",
+    method: "PUT",
+    path_template: "/api/v1/works/{work_id}/discussion/settings",
+    proto_schema: "vink/product/discussion/v1/discussion.proto",
+    proto_request: Some("vink.product.discussion.v1.CommentsSettingsRequest"),
+    proto_response: "vink.product.discussion.v1.CommentsSettings",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: Some(4096),
+    cacheable: false,
+};
+
+pub const PRODUCT_DISCUSSION_SUBMIT_COMMENT: OperationMeta = OperationMeta {
+    operation_id: "product.discussion.submit_comment",
+    domain: "discussion",
+    surface: "product",
+    method: "POST",
+    path_template: "/api/v1/works/{work_id}/discussion/comments",
+    proto_schema: "vink/product/discussion/v1/discussion.proto",
+    proto_request: Some("vink.product.discussion.v1.SubmitCommentRequest"),
+    proto_response: "vink.product.discussion.v1.SubmittedComment",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: Some(65536),
+    cacheable: false,
+};
+
 pub const PRODUCT_DRAFTS_CREATE_DRAFT: OperationMeta = OperationMeta {
     operation_id: "product.drafts.create_draft",
     domain: "drafts",
@@ -419,6 +573,76 @@ pub const PRODUCT_DRAFTS_SAVE_DRAFT: OperationMeta = OperationMeta {
     proto_response: "vink.product.writing.v1.SavedDraft",
     proto_error: "vink.product.common.v1.ErrorEnvelope",
     max_request_bytes: Some(8388608),
+    cacheable: false,
+};
+
+pub const PRODUCT_ENDORSEMENT_GET_ENDORSEMENT_SUMMARIES: OperationMeta = OperationMeta {
+    operation_id: "product.endorsement.get_endorsement_summaries",
+    domain: "endorsement",
+    surface: "product",
+    method: "GET",
+    path_template: "/api/v1/works/{work_id}/endorsements",
+    proto_schema: "vink/product/endorsement/v1/endorsement.proto",
+    proto_request: None,
+    proto_response: "vink.product.endorsement.v1.EndorsementSummaryList",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const PRODUCT_ENDORSEMENT_GET_OWN_ENDORSEMENTS: OperationMeta = OperationMeta {
+    operation_id: "product.endorsement.get_own_endorsements",
+    domain: "endorsement",
+    surface: "product",
+    method: "GET",
+    path_template: "/api/v1/works/{work_id}/endorsements/me",
+    proto_schema: "vink/product/endorsement/v1/endorsement.proto",
+    proto_request: None,
+    proto_response: "vink.product.endorsement.v1.OwnEndorsementList",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const PRODUCT_ENDORSEMENT_SET_COMMENT_ENDORSEMENT: OperationMeta = OperationMeta {
+    operation_id: "product.endorsement.set_comment_endorsement",
+    domain: "endorsement",
+    surface: "product",
+    method: "PUT",
+    path_template: "/api/v1/works/{work_id}/discussion/comments/{comment_id}/endorsement/me",
+    proto_schema: "vink/product/endorsement/v1/endorsement.proto",
+    proto_request: Some("vink.product.endorsement.v1.CommentEndorsementRequest"),
+    proto_response: "vink.product.endorsement.v1.EndorsementWrite",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: Some(4096),
+    cacheable: false,
+};
+
+pub const PRODUCT_ENDORSEMENT_SET_WORK_ENDORSEMENT: OperationMeta = OperationMeta {
+    operation_id: "product.endorsement.set_work_endorsement",
+    domain: "endorsement",
+    surface: "product",
+    method: "PUT",
+    path_template: "/api/v1/works/{work_id}/endorsement/me",
+    proto_schema: "vink/product/endorsement/v1/endorsement.proto",
+    proto_request: Some("vink.product.endorsement.v1.WorkEndorsementRequest"),
+    proto_response: "vink.product.endorsement.v1.EndorsementWrite",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: Some(4096),
+    cacheable: false,
+};
+
+pub const PRODUCT_FEED_FOLLOWING_FEED: OperationMeta = OperationMeta {
+    operation_id: "product.feed.following_feed",
+    domain: "feed",
+    surface: "product",
+    method: "GET",
+    path_template: "/api/v1/me/following-feed",
+    proto_schema: "vink/product/discovery/v1/discovery.proto",
+    proto_request: None,
+    proto_response: "vink.product.discovery.v1.FollowingFeedResponse",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
     cacheable: false,
 };
 
@@ -573,6 +797,230 @@ pub const PRODUCT_HANDLE_WRITE: OperationMeta = OperationMeta {
     proto_response: "vink.product.profile.v1.HandleReceipt",
     proto_error: "vink.product.common.v1.ErrorEnvelope",
     max_request_bytes: Some(2048),
+    cacheable: false,
+};
+
+pub const PRODUCT_MODERATION_ADD_WORK_MODERATION_CASE_NOTE: OperationMeta = OperationMeta {
+    operation_id: "product.moderation.add_work_moderation_case_note",
+    domain: "moderation",
+    surface: "product",
+    method: "POST",
+    path_template: "/api/v1/moderation/works/cases/{case_id}/note",
+    proto_schema: "vink/product/moderation/v1/moderation.proto",
+    proto_request: Some("vink.product.moderation.v1.AddCaseNoteRequest"),
+    proto_response: "vink.product.moderation.v1.CaseStatus",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: Some(16384),
+    cacheable: false,
+};
+
+pub const PRODUCT_MODERATION_CLAIM_WORK_MODERATION_CASE: OperationMeta = OperationMeta {
+    operation_id: "product.moderation.claim_work_moderation_case",
+    domain: "moderation",
+    surface: "product",
+    method: "POST",
+    path_template: "/api/v1/moderation/works/cases/{case_id}/claim",
+    proto_schema: "vink/product/moderation/v1/moderation.proto",
+    proto_request: Some("vink.product.moderation.v1.CaseExpectedVersionRequest"),
+    proto_response: "vink.product.moderation.v1.CaseStatus",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: Some(4096),
+    cacheable: false,
+};
+
+pub const PRODUCT_MODERATION_COMMENT_POST_REVIEW: OperationMeta = OperationMeta {
+    operation_id: "product.moderation.comment_post_review",
+    domain: "moderation",
+    surface: "product",
+    method: "GET",
+    path_template: "/api/v1/moderation/comments/{comment_id}/post-review",
+    proto_schema: "vink/product/moderation/v1/moderation.proto",
+    proto_request: None,
+    proto_response: "vink.product.moderation.v1.CommentPostReview",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const PRODUCT_MODERATION_CONCLUDE_WORK_MODERATION_CASE: OperationMeta = OperationMeta {
+    operation_id: "product.moderation.conclude_work_moderation_case",
+    domain: "moderation",
+    surface: "product",
+    method: "POST",
+    path_template: "/api/v1/moderation/works/cases/{case_id}/conclude",
+    proto_schema: "vink/product/moderation/v1/moderation.proto",
+    proto_request: Some("vink.product.moderation.v1.ConcludeCaseRequest"),
+    proto_response: "vink.product.moderation.v1.ConcludeCaseOutcome",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: Some(16384),
+    cacheable: false,
+};
+
+pub const PRODUCT_MODERATION_DECIDE_COMMENT: OperationMeta = OperationMeta {
+    operation_id: "product.moderation.decide_comment",
+    domain: "moderation",
+    surface: "product",
+    method: "POST",
+    path_template: "/api/v1/moderation/comments/{comment_id}/decisions",
+    proto_schema: "vink/product/moderation/v1/moderation.proto",
+    proto_request: Some("vink.product.moderation.v1.ModerationDecisionRequest"),
+    proto_response: "vink.product.moderation.v1.ModerationDecision",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: Some(16384),
+    cacheable: false,
+};
+
+pub const PRODUCT_MODERATION_ESCALATE_WORK_MODERATION_CASE: OperationMeta = OperationMeta {
+    operation_id: "product.moderation.escalate_work_moderation_case",
+    domain: "moderation",
+    surface: "product",
+    method: "POST",
+    path_template: "/api/v1/moderation/works/cases/{case_id}/escalate",
+    proto_schema: "vink/product/moderation/v1/moderation.proto",
+    proto_request: Some("vink.product.moderation.v1.CaseExpectedVersionRequest"),
+    proto_response: "vink.product.moderation.v1.CaseStatus",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: Some(4096),
+    cacheable: false,
+};
+
+pub const PRODUCT_MODERATION_GET_MODERATION_QUEUE: OperationMeta = OperationMeta {
+    operation_id: "product.moderation.get_moderation_queue",
+    domain: "moderation",
+    surface: "product",
+    method: "GET",
+    path_template: "/api/v1/moderation/comments",
+    proto_schema: "vink/product/moderation/v1/moderation.proto",
+    proto_request: None,
+    proto_response: "vink.product.moderation.v1.CommentModerationQueue",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const PRODUCT_MODERATION_GET_WORK_MODERATION_CASE: OperationMeta = OperationMeta {
+    operation_id: "product.moderation.get_work_moderation_case",
+    domain: "moderation",
+    surface: "product",
+    method: "GET",
+    path_template: "/api/v1/moderation/works/cases/{case_id}",
+    proto_schema: "vink/product/moderation/v1/moderation.proto",
+    proto_request: None,
+    proto_response: "vink.product.moderation.v1.CaseDetail",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const PRODUCT_MODERATION_HIDE: OperationMeta = OperationMeta {
+    operation_id: "product.moderation.hide",
+    domain: "moderation",
+    surface: "product",
+    method: "POST",
+    path_template: "/api/v1/moderation/comments/{comment_id}/hide",
+    proto_schema: "vink/product/moderation/v1/moderation.proto",
+    proto_request: Some("vink.product.moderation.v1.PostCommentReviewRequest"),
+    proto_response: "vink.product.moderation.v1.ModerationDecision",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: Some(16384),
+    cacheable: false,
+};
+
+pub const PRODUCT_MODERATION_LIST_WORK_MODERATION_PAGE: OperationMeta = OperationMeta {
+    operation_id: "product.moderation.list_work_moderation_page",
+    domain: "moderation",
+    surface: "product",
+    method: "GET",
+    path_template: "/api/v1/moderation/works/queue/page",
+    proto_schema: "vink/product/moderation/v1/moderation.proto",
+    proto_request: None,
+    proto_response: "vink.product.moderation.v1.WorkModerationPage",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const PRODUCT_MODERATION_LIST_WORK_MODERATION_QUEUE: OperationMeta = OperationMeta {
+    operation_id: "product.moderation.list_work_moderation_queue",
+    domain: "moderation",
+    surface: "product",
+    method: "GET",
+    path_template: "/api/v1/moderation/works/queue",
+    proto_schema: "vink/product/moderation/v1/moderation.proto",
+    proto_request: None,
+    proto_response: "vink.product.moderation.v1.WorkModerationQueue",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const PRODUCT_MODERATION_OPEN_WORK_MODERATION_CASE: OperationMeta = OperationMeta {
+    operation_id: "product.moderation.open_work_moderation_case",
+    domain: "moderation",
+    surface: "product",
+    method: "POST",
+    path_template: "/api/v1/moderation/works/{work_id}/revisions/{revision_id}/cases",
+    proto_schema: "vink/product/moderation/v1/moderation.proto",
+    proto_request: Some("vink.product.common.v1.Empty"),
+    proto_response: "vink.product.moderation.v1.CaseOpened",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: Some(1024),
+    cacheable: false,
+};
+
+pub const PRODUCT_MODERATION_RELEASE_WORK_MODERATION_CASE: OperationMeta = OperationMeta {
+    operation_id: "product.moderation.release_work_moderation_case",
+    domain: "moderation",
+    surface: "product",
+    method: "POST",
+    path_template: "/api/v1/moderation/works/cases/{case_id}/release",
+    proto_schema: "vink/product/moderation/v1/moderation.proto",
+    proto_request: Some("vink.product.moderation.v1.CaseExpectedVersionRequest"),
+    proto_response: "vink.product.moderation.v1.CaseStatus",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: Some(4096),
+    cacheable: false,
+};
+
+pub const PRODUCT_MODERATION_RESTORE: OperationMeta = OperationMeta {
+    operation_id: "product.moderation.restore",
+    domain: "moderation",
+    surface: "product",
+    method: "POST",
+    path_template: "/api/v1/moderation/comments/{comment_id}/restore",
+    proto_schema: "vink/product/moderation/v1/moderation.proto",
+    proto_request: Some("vink.product.moderation.v1.PostCommentReviewRequest"),
+    proto_response: "vink.product.moderation.v1.ModerationDecision",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: Some(16384),
+    cacheable: false,
+};
+
+pub const PRODUCT_MODERATION_UNPUBLISH: OperationMeta = OperationMeta {
+    operation_id: "product.moderation.unpublish",
+    domain: "moderation",
+    surface: "product",
+    method: "POST",
+    path_template: "/api/v1/moderation/works/{work_id}/unpublish",
+    proto_schema: "vink/product/moderation/v1/moderation.proto",
+    proto_request: Some("vink.product.moderation.v1.UnpublishWorkRequest"),
+    proto_response: "vink.product.moderation.v1.UnpublishedWork",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: Some(16384),
+    cacheable: false,
+};
+
+pub const PRODUCT_MODERATION_WORK_POST_REVIEW: OperationMeta = OperationMeta {
+    operation_id: "product.moderation.work_post_review",
+    domain: "moderation",
+    surface: "product",
+    method: "GET",
+    path_template: "/api/v1/moderation/works/{work_id}/post-review",
+    proto_schema: "vink/product/moderation/v1/moderation.proto",
+    proto_request: None,
+    proto_response: "vink.product.moderation.v1.WorkPostReview",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
     cacheable: false,
 };
 
@@ -912,6 +1360,90 @@ pub const PRODUCT_PUBLICATION_STATE: OperationMeta = OperationMeta {
     cacheable: false,
 };
 
+pub const PRODUCT_REPORTS_DETAIL: OperationMeta = OperationMeta {
+    operation_id: "product.reports.detail",
+    domain: "reports",
+    surface: "product",
+    method: "GET",
+    path_template: "/api/v1/moderation/reports/{report_id}",
+    proto_schema: "vink/product/reports/v1/reports.proto",
+    proto_request: None,
+    proto_response: "vink.product.reports.v1.ReportSummary",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const PRODUCT_REPORTS_QUEUE: OperationMeta = OperationMeta {
+    operation_id: "product.reports.queue",
+    domain: "reports",
+    surface: "product",
+    method: "GET",
+    path_template: "/api/v1/moderation/reports",
+    proto_schema: "vink/product/reports/v1/reports.proto",
+    proto_request: None,
+    proto_response: "vink.product.reports.v1.ReportQueue",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const PRODUCT_REPORTS_RESOLVE: OperationMeta = OperationMeta {
+    operation_id: "product.reports.resolve",
+    domain: "reports",
+    surface: "product",
+    method: "POST",
+    path_template: "/api/v1/moderation/reports/{report_id}/resolve",
+    proto_schema: "vink/product/reports/v1/reports.proto",
+    proto_request: Some("vink.product.reports.v1.ResolveReportRequest"),
+    proto_response: "vink.product.reports.v1.ReportResolution",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: Some(32768),
+    cacheable: false,
+};
+
+pub const PRODUCT_REPORTS_SUBMIT: OperationMeta = OperationMeta {
+    operation_id: "product.reports.submit",
+    domain: "reports",
+    surface: "product",
+    method: "POST",
+    path_template: "/api/v1/reports",
+    proto_schema: "vink/product/reports/v1/reports.proto",
+    proto_request: Some("vink.product.reports.v1.SubmitReportRequest"),
+    proto_response: "vink.product.reports.v1.ReportReceipt",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: Some(32768),
+    cacheable: false,
+};
+
+pub const PRODUCT_REPUTATION_BOARD_PAGE: OperationMeta = OperationMeta {
+    operation_id: "product.reputation.board_page",
+    domain: "reputation",
+    surface: "product",
+    method: "GET",
+    path_template: "/api/v1/reputation/boards/{board}/{calendar}",
+    proto_schema: "vink/product/reputation/v1/reputation.proto",
+    proto_request: None,
+    proto_response: "vink.product.reputation.v1.BoardPage",
+    proto_error: "vink.product.reputation.v1.Withheld",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const PRODUCT_REPUTATION_SCORE: OperationMeta = OperationMeta {
+    operation_id: "product.reputation.score",
+    domain: "reputation",
+    surface: "product",
+    method: "GET",
+    path_template: "/api/v1/reputation/authors/{handle}",
+    proto_schema: "vink/product/reputation/v1/reputation.proto",
+    proto_request: None,
+    proto_response: "vink.product.reputation.v1.CurrentScore",
+    proto_error: "vink.product.reputation.v1.Withheld",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
 pub const PRODUCT_SAVED_WORKS_LIST: OperationMeta = OperationMeta {
     operation_id: "product.saved_works.list",
     domain: "saved_works",
@@ -1035,5 +1567,19 @@ pub const PRODUCT_TAGS_SUGGEST_TAGS: OperationMeta = OperationMeta {
     proto_response: "vink.product.tags.v1.TagSuggestionList",
     proto_error: "vink.product.common.v1.ErrorEnvelope",
     max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const PRODUCT_WORK_VIEWS_RECORD_WORK_VIEW: OperationMeta = OperationMeta {
+    operation_id: "product.work_views.record_work_view",
+    domain: "work_views",
+    surface: "product",
+    method: "POST",
+    path_template: "/api/v1/works/{work_id}/views",
+    proto_schema: "vink/product/discovery/v1/discovery.proto",
+    proto_request: Some("vink.product.discovery.v1.RecordWorkViewRequest"),
+    proto_response: "vink.product.common.v1.Empty",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: Some(1024),
     cacheable: false,
 };

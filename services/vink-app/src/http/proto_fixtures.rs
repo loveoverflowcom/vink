@@ -1062,3 +1062,1344 @@ mod desk {
         );
     }
 }
+
+mod community {
+    use time::macros::datetime;
+    use uuid::Uuid;
+
+    use super::*;
+    use crate::application::author_discovery::AuthorPage;
+    use crate::application::handle::AuthorRef;
+    use crate::application::reputation::{BoardPage, BoardValue, CurrentScore, Entry};
+    use crate::domain::discussion::body::CommentFormat;
+    use crate::domain::document::DocumentData;
+    use crate::domain::endorsement::EndorsementState;
+    use crate::http::contract::{
+        AddNoteReq, AuthorProjection, CaseDetailDto, CaseExpectedVersionReq, CaseOpenedDto,
+        CaseStatusDto, CaseSummaryDto, CommentAuthor, CommentEndorsementRequest,
+        CommentEndorsementSummary, CommentOwnEndorsement, CommentView1, CommentsSettings,
+        CommentsSettingsRequest, ConcludeOutcomeDto, ConcludeReq, DiscussionPage,
+        EndorsementStateView, EndorsementSummaryList, EndorsementSummaryView,
+        EndorsementWriteResponse, ModerationActionDto, ModerationDecisionRequest,
+        ModerationDecisionResponse, ModerationQueueResponse, NoteRecordDto, OwnCommentList,
+        OwnCommentView, OwnEndorsementList, OwnEndorsementState, OwnPlacementView, PublicComment,
+        PublicDiscussionPage, PublicReplyList, PublicRootThread, PublicRootView, PublicTag,
+        QueueEntry, RemovedCommentResponse, ReplyList, ReplyTo, RootThread, RootView,
+        SubmitCommentRequest, SubmittedCommentResponse, TagFilterView, TagRef, TagView, WorkCard,
+        WorkEndorsementRequest, WorkEndorsementSummary, WorkFilters, WorkList,
+    };
+    use crate::http::feed::FeedResponse;
+    use crate::http::moderation::{
+        CommentPostReviewDto, PostCommentRequest, UnpublishRequest, UnpublishedWork,
+        WorkPostReviewDto,
+    };
+    use crate::http::moderation_queue::QueuePage;
+    use crate::http::proto::{
+        WorkModerationQueue, discovery_pb, discussion_pb, endorsement_pb, moderation_pb, reports_pb,
+    };
+    use crate::http::reports::{
+        DetailDto, Kind as ReportKind, Outcome as ReportOutcome, QueueDto, ReportReceipt,
+        ResolutionDto, ResolveRequest, SubmitRequest, SummaryDto,
+    };
+    use crate::http::reputation::Withheld as ReputationWithheld;
+    use crate::http::work_views::RecordWorkViewRequest;
+
+    const WORK: &str = "33333333-3333-4333-8333-333333333333";
+    const REVISION: &str = "44444444-4444-4444-8444-444444444444";
+    const VIEWER: &str = "11111111-1111-4111-8111-111111111111";
+
+    fn unavailable(label: &str) -> AuthorProjection {
+        AuthorProjection::Unavailable {
+            label: label.into(),
+        }
+    }
+
+    fn comment_author(label: &str, is_moderator: bool) -> CommentAuthor {
+        CommentAuthor {
+            attribution: unavailable(label),
+            is_moderator: Some(is_moderator),
+        }
+    }
+
+    fn pub_tag(n: u8, facet: &'static str, label: &str, slug: &str) -> PublicTag {
+        PublicTag {
+            tag_id: format!("a0000000-0000-4000-8000-0000000000{n:02}"),
+            facet,
+            label: label.into(),
+            slug: slug.into(),
+        }
+    }
+
+    fn sample_work_card(is_moderator: bool) -> WorkCard {
+        let author = if is_moderator {
+            let mut a = AuthorRef::new(
+                "Tác giả mẫu (dữ liệu phát triển)".into(),
+                "tac-gia-mau".into(),
+            );
+            a.is_moderator = Some(true);
+            AuthorProjection::Linked(a)
+        } else {
+            unavailable("Tác giả mẫu (dữ liệu phát triển)")
+        };
+        WorkCard {
+            work_id: WORK.into(),
+            title: "[Mẫu] Mưa trên phố cũ".into(),
+            excerpt: Some("Mưa rơi nhẹ qua phố cũ.".into()),
+            author_display_name: "Tác giả mẫu (dữ liệu phát triển)".into(),
+            author,
+            published_at: datetime!(2026-10-30 08:00 UTC),
+            first_published_at: Some(datetime!(2026-10-29 08:00 UTC)),
+            tags: vec![],
+            child_tags: vec![],
+        }
+    }
+
+    #[test]
+    fn discovery_feed_work_views_and_reputation_have_protobuf_fixtures() {
+        assert_pair(
+            "authors.search.json",
+            "authors.search.pb",
+            &AuthorPage {
+                authors: vec![AuthorRef::new("Nhật Ánh".into(), "ngay-nang".into())],
+                next_cursor: Some("authors-v1.0123456789abcdef.ngay-nang".into()),
+            },
+        );
+        assert_pair(
+            "works.list.json",
+            "works.list.pb",
+            &WorkList {
+                works: vec![sample_work_card(false)],
+                filters: WorkFilters {
+                    q: None,
+                    tags: vec![],
+                },
+                next_cursor: None,
+            },
+        );
+        let mut le_thu = AuthorRef::new("Lê Thu".into(), "le-thu".into());
+        le_thu.is_moderator = Some(true);
+        assert_pair(
+            "works.search.json",
+            "works.search.pb",
+            &WorkList {
+                works: vec![
+                    WorkCard {
+                        work_id: "33333333-3333-4333-8333-000000000001".into(),
+                        title: "Mưa tháng Bảy".into(),
+                        excerpt: Some("Trời ngả chiều qua mái ngói cũ.".into()),
+                        author_display_name: "Lê Thu".into(),
+                        author: AuthorProjection::Linked(le_thu),
+                        published_at: datetime!(2026-10-30 08:00 UTC),
+                        first_published_at: None,
+                        tags: vec![
+                            pub_tag(1, "form", "Tản văn", "tản-văn"),
+                            pub_tag(11, "theme", "Ký ức", "ký-ức"),
+                        ],
+                        child_tags: vec![],
+                    },
+                    WorkCard {
+                        work_id: "33333333-3333-4333-8333-000000000002".into(),
+                        title: "Mùa mưa ở phố cũ".into(),
+                        excerpt: None,
+                        author_display_name: "Lê Thu".into(),
+                        author: unavailable("Lê Thu"),
+                        published_at: datetime!(2026-10-30 06:30 UTC),
+                        first_published_at: None,
+                        tags: vec![pub_tag(11, "theme", "Ký ức", "ký-ức")],
+                        child_tags: vec![],
+                    },
+                ],
+                filters: WorkFilters {
+                    q: Some("mưa".into()),
+                    tags: vec![TagFilterView {
+                        requested: "hồi-ức".into(),
+                        resolution: "redirect",
+                        tag: Some(TagView {
+                            tag_id: "a0000000-0000-4000-8000-000000000011".into(),
+                            facet: "theme",
+                            label: "Ký ức".into(),
+                            slug: "ký-ức".into(),
+                            description: Some(
+                                "Những điều đã qua còn ở lại trong người viết.".into(),
+                            ),
+                            status: "active",
+                            successor: None,
+                            parent: None,
+                        }),
+                    }],
+                },
+                next_cursor: Some(
+                    "0200065f08ecf32a00333333333333433383330000000000022474fcd91a280fda".into(),
+                ),
+            },
+        );
+        assert_pair(
+            "works.search.children.json",
+            "works.search.children.pb",
+            &WorkList {
+                works: vec![WorkCard {
+                    work_id: "33333333-3333-4333-8333-000000000003".into(),
+                    title: "Bếp lửa".into(),
+                    excerpt: None,
+                    author_display_name: "Lê Thu".into(),
+                    author: unavailable("Lê Thu"),
+                    published_at: datetime!(2026-10-30 08:00 UTC),
+                    first_published_at: None,
+                    tags: vec![
+                        pub_tag(1, "form", "Tản văn", "tản-văn"),
+                        pub_tag(11, "theme", "Ký ức", "ký-ức"),
+                    ],
+                    child_tags: vec![
+                        pub_tag(21, "theme", "Tình mẹ", "tình-mẹ"),
+                        pub_tag(31, "theme", "Tuổi thơ", "tuổi-thơ"),
+                    ],
+                }],
+                filters: WorkFilters {
+                    q: None,
+                    tags: vec![TagFilterView {
+                        requested: "tình-mẹ".into(),
+                        resolution: "canonical",
+                        tag: Some(TagView {
+                            tag_id: "a0000000-0000-4000-8000-000000000021".into(),
+                            facet: "theme",
+                            label: "Tình mẹ".into(),
+                            slug: "tình-mẹ".into(),
+                            description: None,
+                            status: "active",
+                            successor: None,
+                            parent: Some(TagRef {
+                                tag_id: "a0000000-0000-4000-8000-000000000012".into(),
+                                label: "Gia đình".into(),
+                                slug: "gia-đình".into(),
+                            }),
+                        }),
+                    }],
+                },
+                next_cursor: None,
+            },
+        );
+        assert_pair(
+            "works.search.unmatched.json",
+            "works.search.unmatched.pb",
+            &WorkList {
+                works: vec![],
+                filters: WorkFilters {
+                    q: None,
+                    tags: vec![
+                        TagFilterView {
+                            requested: "đô-thị".into(),
+                            resolution: "retired",
+                            tag: Some(TagView {
+                                tag_id: "a0000000-0000-4000-8000-000000000013".into(),
+                                facet: "theme",
+                                label: "Đô thị".into(),
+                                slug: "đô-thị".into(),
+                                description: None,
+                                status: "retired",
+                                successor: Some(TagRef {
+                                    tag_id: "a0000000-0000-4000-8000-000000000014".into(),
+                                    label: "Mùa".into(),
+                                    slug: "mùa".into(),
+                                }),
+                                parent: None,
+                            }),
+                        },
+                        TagFilterView {
+                            requested: "không-có".into(),
+                            resolution: "not_found",
+                            tag: None,
+                        },
+                    ],
+                },
+                next_cursor: None,
+            },
+        );
+        let viewer: Uuid = VIEWER.parse().unwrap();
+        assert_pair(
+            "following-feed.page.json",
+            "following-feed.page.pb",
+            &FeedResponse::Page {
+                viewer,
+                has_following: true,
+                works: vec![sample_work_card(false)],
+                retained: vec![],
+                next_cursor: None,
+            },
+        );
+        assert_pair(
+            "following-feed.checked.json",
+            "following-feed.checked.pb",
+            &FeedResponse::Checked {
+                viewer,
+                retained: vec![sample_work_card(true)],
+            },
+        );
+        assert_pair(
+            "following-feed.restart.json",
+            "following-feed.restart.pb",
+            &FeedResponse::Restart,
+        );
+        let view_req: RecordWorkViewRequest = request(
+            "work_views.record.request.pb",
+            discovery_pb::RecordWorkViewRequest {
+                event_id: Some("0193a000-0000-7000-8000-000000000001".into()),
+            },
+        );
+        assert_eq!(view_req.event_id, "0193a000-0000-7000-8000-000000000001");
+        assert!(
+            super::super::wire::decode_proto::<RecordWorkViewRequest>(
+                &discovery_pb::RecordWorkViewRequest { event_id: None }.encode_to_vec()
+            )
+            .is_err()
+        );
+
+        assert_pair(
+            "reputation-score.json",
+            "reputation-score.pb",
+            &CurrentScore {
+                state: "ready",
+                score: 1000,
+                formula_version: 1,
+                as_of: datetime!(2026-11-29 00:00 UTC),
+            },
+        );
+        assert_pair(
+            "reputation-rating.json",
+            "reputation-rating.pb",
+            &BoardPage {
+                snapshot: "6489f2d58ac36d47dd0957777cba2f621c71d7375143bcb2749dfe34180538d8".into(),
+                board: "rating",
+                calendar: "week",
+                period: 2968,
+                generation: 1,
+                version: 0,
+                formula_version: 1,
+                eligibility_policy_version: 1,
+                metric_version: 1,
+                correction_revision: 0,
+                as_of: datetime!(2026-11-29 00:00 UTC),
+                period_ends_at: datetime!(2026-11-29 17:00 UTC),
+                coverage: "complete",
+                entries: vec![Entry {
+                    handle: "test-00000000000000000000000000000001".into(),
+                    pen_name: "Tác giả 1".into(),
+                    avatar: None,
+                    value: BoardValue::Rating { score: 1010 },
+                }],
+                next_cursor: Some(
+                    "6489f2d58ac36d47dd0957777cba2f621c71d7375143bcb2749dfe34180538d8~1".into(),
+                ),
+            },
+        );
+        assert_pair(
+            "reputation-growth.json",
+            "reputation-growth.pb",
+            &BoardPage {
+                snapshot: "7c72371642a859c661b4582942123951c0a9963eb77829f705ef851b66985bd3".into(),
+                board: "growth",
+                calendar: "week",
+                period: 2968,
+                generation: 1,
+                version: 0,
+                formula_version: 1,
+                eligibility_policy_version: 1,
+                metric_version: 1,
+                correction_revision: 0,
+                as_of: datetime!(2026-11-29 00:00 UTC),
+                period_ends_at: datetime!(2026-11-29 17:00 UTC),
+                coverage: "complete",
+                entries: vec![Entry {
+                    handle: "test-00000000000000000000000000000005".into(),
+                    pen_name: "Tác giả 5".into(),
+                    avatar: None,
+                    value: BoardValue::Growth {
+                        growth_tenths: 72,
+                        score: Some(1000),
+                    },
+                }],
+                next_cursor: None,
+            },
+        );
+        assert_pb(
+            "reputation.withheld.disabled.pb",
+            &ReputationWithheld { state: "disabled" },
+        );
+        assert_pb(
+            "reputation.withheld.not_found.pb",
+            &ReputationWithheld { state: "not_found" },
+        );
+        assert_pb(
+            "reputation.withheld.stale_cursor.pb",
+            &ReputationWithheld {
+                state: "stale_cursor",
+            },
+        );
+    }
+
+    #[test]
+    fn discussion_messages_and_refusals_have_protobuf_fixtures() {
+        let t = datetime!(2026-11-03 08:00 UTC);
+        let c_id = |n: u8| format!("0192f3a1-0000-7000-8000-0000000000{n:02}");
+        let minh_reply = ReplyTo::Reply {
+            comment_id: c_id(2),
+            author_display_name: "Minh".into(),
+            author: unavailable("Minh"),
+        };
+        assert_pair(
+            "discussion.get.json",
+            "discussion.get.pb",
+            &DiscussionPage {
+                work_id: WORK.into(),
+                settings: CommentsSettings {
+                    comments_open: true,
+                    generation: 1,
+                },
+                viewer_is_work_author: false,
+                roots: vec![
+                    RootThread {
+                        root: RootView::Comment {
+                            comment: CommentView1 {
+                                comment_id: c_id(1),
+                                visibility: "public",
+                                author_display_name: "Lan Anh".into(),
+                                author: comment_author("Lan Anh", true),
+                                body_format: CommentFormat::Plain,
+                                body: "Khổ cuối đọc mà nghe mưa thật 🌧️".into(),
+                                created_at: t,
+                                reply_to: None,
+                                can_remove: false,
+                                rejection_reason: None,
+                            },
+                        },
+                        public_replies: 4,
+                        preview: vec![
+                            CommentView1 {
+                                comment_id: c_id(2),
+                                visibility: "public",
+                                author_display_name: "Minh".into(),
+                                author: comment_author("Minh", false),
+                                body_format: CommentFormat::Plain,
+                                body: "Mình thích nhịp lục bát ở đây.".into(),
+                                created_at: t,
+                                reply_to: Some(ReplyTo::Root),
+                                can_remove: false,
+                                rejection_reason: None,
+                            },
+                            CommentView1 {
+                                comment_id: c_id(3),
+                                visibility: "public",
+                                author_display_name: "Hà".into(),
+                                author: comment_author("Hà", false),
+                                body_format: CommentFormat::Plain,
+                                body: "Đồng ý,\nnhất là câu “mái ngói rêu xanh”.".into(),
+                                created_at: t,
+                                reply_to: Some(minh_reply.clone()),
+                                can_remove: false,
+                                rejection_reason: None,
+                            },
+                            CommentView1 {
+                                comment_id: c_id(4),
+                                visibility: "own_pending",
+                                author_display_name: "Bạn đọc".into(),
+                                author: comment_author("Bạn đọc", false),
+                                body_format: CommentFormat::Plain,
+                                body: "Cảm ơn hai bạn 👩‍💻".into(),
+                                created_at: t,
+                                reply_to: Some(ReplyTo::Unavailable),
+                                can_remove: true,
+                                rejection_reason: None,
+                            },
+                        ],
+                        preview_next_cursor: Some(
+                            "c1.1793692800000000.0192f3a1000070008000000000000004".into(),
+                        ),
+                    },
+                    RootThread {
+                        root: RootView::Anchor {
+                            comment_id: c_id(6),
+                            created_at: t,
+                        },
+                        public_replies: 1,
+                        preview: vec![CommentView1 {
+                            comment_id: c_id(7),
+                            visibility: "public",
+                            author_display_name: "Minh".into(),
+                            author: comment_author("Minh", false),
+                            body_format: CommentFormat::Plain,
+                            body: "Vẫn muốn giữ đoạn này.".into(),
+                            created_at: t,
+                            reply_to: Some(ReplyTo::Root),
+                            can_remove: false,
+                            rejection_reason: None,
+                        }],
+                        preview_next_cursor: None,
+                    },
+                ],
+                next_cursor: Some("c1.1793692800000000.0192f3a1000070008000000000000006".into()),
+            },
+        );
+        let public_root_1 = PublicRootThread {
+            root: PublicRootView::Comment {
+                comment: PublicComment {
+                    comment_id: c_id(1),
+                    author_display_name: "Lan Anh".into(),
+                    author: comment_author("Lan Anh", true),
+                    body_format: CommentFormat::Plain,
+                    body: "Khổ cuối đọc mà nghe mưa thật 🌧️".into(),
+                    created_at: t,
+                    reply_to: None,
+                },
+            },
+            public_replies: 4,
+            preview: vec![
+                PublicComment {
+                    comment_id: c_id(2),
+                    author_display_name: "Minh".into(),
+                    author: comment_author("Minh", false),
+                    body_format: CommentFormat::Plain,
+                    body: "Mình thích nhịp lục bát ở đây.".into(),
+                    created_at: t,
+                    reply_to: Some(ReplyTo::Root),
+                },
+                PublicComment {
+                    comment_id: c_id(3),
+                    author_display_name: "Hà".into(),
+                    author: comment_author("Hà", false),
+                    body_format: CommentFormat::Plain,
+                    body: "Đồng ý,\nnhất là câu “mái ngói rêu xanh”.".into(),
+                    created_at: t,
+                    reply_to: Some(minh_reply.clone()),
+                },
+                PublicComment {
+                    comment_id: c_id(5),
+                    author_display_name: "Lan Anh".into(),
+                    author: comment_author("Lan Anh", true),
+                    body_format: CommentFormat::Plain,
+                    body: "Đọc lại vẫn thấy hay.".into(),
+                    created_at: t,
+                    reply_to: Some(ReplyTo::Unavailable),
+                },
+            ],
+            preview_next_cursor: Some(
+                "c1.1793692800000000.0192f3a1000070008000000000000005".into(),
+            ),
+        };
+        assert_pb("discussion.public.linked.pb", &public_root_1);
+        assert_pair(
+            "discussion.public.get.json",
+            "discussion.public.get.pb",
+            &PublicDiscussionPage {
+                work_id: WORK.into(),
+                settings: CommentsSettings {
+                    comments_open: true,
+                    generation: 1,
+                },
+                roots: vec![
+                    public_root_1,
+                    PublicRootThread {
+                        root: PublicRootView::Anchor {
+                            comment_id: c_id(6),
+                            created_at: t,
+                        },
+                        public_replies: 1,
+                        preview: vec![PublicComment {
+                            comment_id: c_id(7),
+                            author_display_name: "Minh".into(),
+                            author: comment_author("Minh", false),
+                            body_format: CommentFormat::Plain,
+                            body: "Vẫn muốn giữ đoạn này.".into(),
+                            created_at: t,
+                            reply_to: Some(ReplyTo::Root),
+                        }],
+                        preview_next_cursor: None,
+                    },
+                ],
+                next_cursor: Some("c1.1793692800000000.0192f3a1000070008000000000000006".into()),
+            },
+        );
+        assert_pair(
+            "discussion.public.replies.json",
+            "discussion.public.replies.pb",
+            &PublicReplyList {
+                replies: vec![PublicComment {
+                    comment_id: c_id(8),
+                    author_display_name: "Minh".into(),
+                    author: comment_author("Minh", false),
+                    body_format: CommentFormat::Plain,
+                    body: "Câu này gợi nhớ phố cũ.".into(),
+                    created_at: t,
+                    reply_to: Some(ReplyTo::Reply {
+                        comment_id: c_id(5),
+                        author_display_name: "Lan Anh".into(),
+                        author: unavailable("Lan Anh"),
+                    }),
+                }],
+                next_cursor: Some("c1.1793692800000000.0192f3a1000070008000000000000008".into()),
+            },
+        );
+        assert_pair(
+            "discussion.replies.json",
+            "discussion.replies.pb",
+            &ReplyList {
+                replies: vec![
+                    CommentView1 {
+                        comment_id: c_id(5),
+                        visibility: "public",
+                        author_display_name: "Lan Anh".into(),
+                        author: comment_author("Lan Anh", true),
+                        body_format: CommentFormat::Plain,
+                        body: "Đọc lại vẫn thấy hay.".into(),
+                        created_at: t,
+                        reply_to: Some(ReplyTo::Root),
+                        can_remove: false,
+                        rejection_reason: None,
+                    },
+                    CommentView1 {
+                        comment_id: c_id(9),
+                        visibility: "own_rejected",
+                        author_display_name: "Bạn đọc".into(),
+                        author: comment_author("Bạn đọc", false),
+                        body_format: CommentFormat::Plain,
+                        body: "Tác giả thật là anh X ở phố Y.".into(),
+                        created_at: t,
+                        reply_to: Some(ReplyTo::Root),
+                        can_remove: true,
+                        rejection_reason: Some(
+                            "Bình luận nêu danh tính đời thực của người khác. Hãy viết lại mà không kèm tên hoặc địa chỉ.".into(),
+                        ),
+                    },
+                ],
+                next_cursor: None,
+            },
+        );
+        assert_pair(
+            "discussion.me.get.json",
+            "discussion.me.get.pb",
+            &OwnCommentList {
+                work_id: WORK.into(),
+                comments: vec![
+                    OwnCommentView {
+                        comment_id: c_id(10),
+                        status: "pending",
+                        body_format: CommentFormat::Plain,
+                        body: Some("Một góc nhìn khác về khổ hai.".into()),
+                        created_at: t,
+                        placement: OwnPlacementView::Root,
+                        rejection_reason: None,
+                        can_remove: true,
+                    },
+                    OwnCommentView {
+                        comment_id: c_id(11),
+                        status: "pending",
+                        body_format: CommentFormat::Plain,
+                        body: Some("Mình vẫn nhớ đoạn này.".into()),
+                        created_at: t,
+                        placement: OwnPlacementView::Reply {
+                            root_id: c_id(6),
+                            root_listed: false,
+                            reply_to: ReplyTo::Root,
+                        },
+                        rejection_reason: None,
+                        can_remove: true,
+                    },
+                    OwnCommentView {
+                        comment_id: c_id(12),
+                        status: "rejected",
+                        body_format: CommentFormat::Plain,
+                        body: Some("Tác giả thật là anh X ở phố Y.".into()),
+                        created_at: t,
+                        placement: OwnPlacementView::Reply {
+                            root_id: c_id(1),
+                            root_listed: true,
+                            reply_to: minh_reply,
+                        },
+                        rejection_reason: Some(
+                            "Bình luận nêu danh tính đời thực của người khác. Hãy viết lại mà không kèm tên hoặc địa chỉ.".into(),
+                        ),
+                        can_remove: true,
+                    },
+                ],
+                next_cursor: Some("o1.1793692800000000.0192f3a1000070008000000000000012".into()),
+            },
+        );
+        assert_pair(
+            "discussion.me.ids.json",
+            "discussion.me.ids.pb",
+            &OwnCommentList {
+                work_id: WORK.into(),
+                comments: vec![
+                    OwnCommentView {
+                        comment_id: c_id(4),
+                        status: "approved",
+                        body_format: CommentFormat::Plain,
+                        body: Some("Cảm ơn hai bạn".into()),
+                        created_at: t,
+                        placement: OwnPlacementView::Root,
+                        rejection_reason: None,
+                        can_remove: true,
+                    },
+                    OwnCommentView {
+                        comment_id: c_id(9),
+                        status: "removed",
+                        body_format: CommentFormat::Plain,
+                        body: None,
+                        created_at: t,
+                        placement: OwnPlacementView::Root,
+                        rejection_reason: None,
+                        can_remove: false,
+                    },
+                ],
+                next_cursor: None,
+            },
+        );
+        let submit_json: SubmitCommentRequest =
+            serde_json::from_value(json_fixture("discussion.comment.submit.request.json")).unwrap();
+        let submit_pb: SubmitCommentRequest = request(
+            "discussion.comment.submit.request.pb",
+            discussion_pb::SubmitCommentRequest {
+                target_id: submit_json.target_id.clone(),
+                body_format: Some(submit_json.body_format.as_str().into()),
+                body: Some(submit_json.body.clone()),
+                command_key: Some(submit_json.command_key.clone()),
+            },
+        );
+        assert_eq!(submit_pb, submit_json);
+        assert_pair(
+            "discussion.comment.submit.response.json",
+            "discussion.comment.submit.response.pb",
+            &SubmittedCommentResponse {
+                comment_id: c_id(8),
+                status: "pending",
+                replayed: false,
+            },
+        );
+        assert_pair(
+            "discussion.comment.remove.response.json",
+            "discussion.comment.remove.response.pb",
+            &RemovedCommentResponse {
+                comment_id: c_id(8),
+                status: "removed",
+            },
+        );
+        let settings_json: CommentsSettingsRequest =
+            serde_json::from_value(json_fixture("discussion.settings.request.json")).unwrap();
+        let settings_pb: CommentsSettingsRequest = request(
+            "discussion.settings.request.pb",
+            discussion_pb::CommentsSettingsRequest {
+                expected_generation: Some(settings_json.expected_generation),
+                comments_open: Some(settings_json.comments_open),
+            },
+        );
+        assert_eq!(settings_pb, settings_json);
+        assert_pair(
+            "discussion.settings.response.json",
+            "discussion.settings.response.pb",
+            &CommentsSettings {
+                comments_open: false,
+                generation: 2,
+            },
+        );
+        for (name, error) in [
+            (
+                "error.validation_failed.pb",
+                ApiError::Validation {
+                    field: "document",
+                    message: "document: line 2 contains a control or Unicode line/paragraph separator character".into(),
+                },
+            ),
+            ("error.forbidden.pb", ApiError::Forbidden),
+            ("error.comments_closed.pb", ApiError::CommentsClosed),
+            ("error.target_unavailable.pb", ApiError::TargetUnavailable),
+            ("error.idempotency_key_reused.pb", ApiError::KeyReused),
+            ("error.not_comment_writer.pb", ApiError::NotCommentWriter),
+            (
+                "error.discussion_conflict.pb",
+                ApiError::DiscussionConflict { current_version: 3 },
+            ),
+        ] {
+            assert_error(name, error);
+        }
+    }
+
+    #[test]
+    fn endorsement_messages_and_refusals_have_protobuf_fixtures() {
+        let c_id = |n: u8| format!("0192f3a1-0000-7000-8000-0000000000{n:02}");
+        assert_pair(
+            "endorsements.get.json",
+            "endorsements.get.pb",
+            &EndorsementSummaryList {
+                work_id: WORK.into(),
+                work: WorkEndorsementSummary {
+                    status: "available",
+                    count: Some(12),
+                    revision_id: REVISION.into(),
+                },
+                comments: vec![
+                    CommentEndorsementSummary {
+                        comment_id: c_id(1),
+                        status: "available",
+                        count: Some(3),
+                    },
+                    CommentEndorsementSummary {
+                        comment_id: c_id(2),
+                        status: "available",
+                        count: Some(0),
+                    },
+                    CommentEndorsementSummary {
+                        comment_id: c_id(9),
+                        status: "unavailable",
+                        count: None,
+                    },
+                ],
+            },
+        );
+        assert_pair(
+            "endorsements.me.get.json",
+            "endorsements.me.get.pb",
+            &OwnEndorsementList {
+                work_id: WORK.into(),
+                revision_id: REVISION.into(),
+                work: OwnEndorsementState {
+                    state: "selected",
+                    version: Some(2),
+                    order: Some(3),
+                    can_endorse: true,
+                    blocked_reason: None,
+                },
+                comments: vec![
+                    CommentOwnEndorsement {
+                        comment_id: c_id(1),
+                        own: OwnEndorsementState {
+                            state: "not_selected",
+                            version: Some(1),
+                            order: Some(1),
+                            can_endorse: true,
+                            blocked_reason: None,
+                        },
+                    },
+                    CommentOwnEndorsement {
+                        comment_id: c_id(5),
+                        own: OwnEndorsementState {
+                            state: "not_selected",
+                            version: Some(1),
+                            order: Some(1),
+                            can_endorse: false,
+                            blocked_reason: Some("own_content"),
+                        },
+                    },
+                    CommentOwnEndorsement {
+                        comment_id: c_id(9),
+                        own: OwnEndorsementState {
+                            state: "unavailable",
+                            version: None,
+                            order: None,
+                            can_endorse: false,
+                            blocked_reason: None,
+                        },
+                    },
+                ],
+            },
+        );
+        let work_req_json: WorkEndorsementRequest =
+            serde_json::from_value(json_fixture("endorsement.work.put.request.json")).unwrap();
+        let work_req_pb: WorkEndorsementRequest = request(
+            "endorsement.work.put.request.pb",
+            endorsement_pb::WorkEndorsementRequest {
+                command_key: Some(work_req_json.command_key.clone()),
+                expected_order: Some(work_req_json.expected_order),
+                endorsed: Some(work_req_json.endorsed),
+                revision_id: Some(work_req_json.revision_id.clone()),
+            },
+        );
+        assert_eq!(work_req_pb, work_req_json);
+        assert_pair(
+            "endorsement.work.put.response.json",
+            "endorsement.work.put.response.pb",
+            &EndorsementWriteResponse {
+                work_id: WORK.into(),
+                revision_id: Some(REVISION.into()),
+                comment_id: None,
+                outcome: "accepted",
+                endorsement: EndorsementStateView {
+                    selected: true,
+                    version: 2,
+                    order: 2,
+                },
+                committed: None,
+                summary: EndorsementSummaryView {
+                    status: "available",
+                    count: Some(12),
+                },
+            },
+        );
+        let comment_req_json: CommentEndorsementRequest =
+            serde_json::from_value(json_fixture("endorsement.comment.put.request.json")).unwrap();
+        let comment_req_pb: CommentEndorsementRequest = request(
+            "endorsement.comment.put.request.pb",
+            endorsement_pb::CommentEndorsementRequest {
+                command_key: Some(comment_req_json.command_key.clone()),
+                expected_order: Some(comment_req_json.expected_order),
+                endorsed: Some(comment_req_json.endorsed),
+            },
+        );
+        assert_eq!(comment_req_pb, comment_req_json);
+        assert_pair(
+            "endorsement.comment.put.response.json",
+            "endorsement.comment.put.response.pb",
+            &EndorsementWriteResponse {
+                work_id: WORK.into(),
+                revision_id: None,
+                comment_id: Some(c_id(2)),
+                outcome: "replayed",
+                endorsement: EndorsementStateView {
+                    selected: true,
+                    version: 4,
+                    order: 5,
+                },
+                committed: Some(EndorsementStateView {
+                    selected: false,
+                    version: 3,
+                    order: 4,
+                }),
+                summary: EndorsementSummaryView {
+                    status: "available",
+                    count: Some(7),
+                },
+            },
+        );
+        for (name, error) in [
+            (
+                "error.endorsement_conflict.pb",
+                ApiError::EndorsementConflict {
+                    observed: EndorsementState::restore(false, 3, 4).unwrap(),
+                },
+            ),
+            (
+                "error.endorsement_key_reused.pb",
+                ApiError::EndorsementKeyReused,
+            ),
+            (
+                "error.endorsement_not_permitted.pb",
+                ApiError::EndorsementNotPermitted,
+            ),
+            ("error.self_endorsement.pb", ApiError::SelfEndorsement),
+        ] {
+            assert_error(name, error);
+        }
+    }
+
+    #[test]
+    fn product_moderation_and_reports_have_protobuf_fixtures() {
+        assert_pair(
+            "moderation.work.post_review.json",
+            "moderation.work.post_review.pb",
+            &WorkPostReviewDto {
+                expected_revision_id: "0192f3a1-0000-7000-8000-0000000000b1".into(),
+                expected_decision_version: 2,
+            },
+        );
+        let unpublish_json: UnpublishRequest =
+            serde_json::from_value(json_fixture("moderation.unpublish.request.json")).unwrap();
+        let unpublish_pb: UnpublishRequest = request(
+            "moderation.unpublish.request.pb",
+            moderation_pb::UnpublishWorkRequest {
+                expected_revision_id: Some(unpublish_json.expected_revision_id.clone()),
+                expected_decision_version: Some(unpublish_json.expected_decision_version),
+                reason: unpublish_json.reason.clone(),
+            },
+        );
+        assert_eq!(
+            (
+                unpublish_pb.expected_revision_id,
+                unpublish_pb.expected_decision_version,
+                unpublish_pb.reason
+            ),
+            (
+                unpublish_json.expected_revision_id,
+                unpublish_json.expected_decision_version,
+                unpublish_json.reason
+            )
+        );
+        assert_pair(
+            "moderation.unpublish.response.json",
+            "moderation.unpublish.response.pb",
+            &UnpublishedWork {
+                work_id: "0192f3a1-0000-7000-8000-000000000001".into(),
+                revision_id: "0192f3a1-0000-7000-8000-0000000000b1".into(),
+                decision_version: 3,
+            },
+        );
+        assert_pair(
+            "moderation.comment.post_review.json",
+            "moderation.comment.post_review.pb",
+            &CommentPostReviewDto {
+                expected_version: 2,
+            },
+        );
+        for (req_json, req_pb, resp_json, resp_pb, review, version) in [
+            (
+                "moderation.hide.request.json",
+                "moderation.hide.request.pb",
+                "moderation.hide.response.json",
+                "moderation.hide.response.pb",
+                "rejected",
+                3,
+            ),
+            (
+                "moderation.restore.request.json",
+                "moderation.restore.request.pb",
+                "moderation.restore.response.json",
+                "moderation.restore.response.pb",
+                "approved",
+                4,
+            ),
+        ] {
+            let j: PostCommentRequest = serde_json::from_value(json_fixture(req_json)).unwrap();
+            let p: PostCommentRequest = request(
+                req_pb,
+                moderation_pb::PostCommentReviewRequest {
+                    expected_version: Some(j.expected_version),
+                    reason: j.reason.clone(),
+                },
+            );
+            assert_eq!(
+                (p.expected_version, p.reason),
+                (j.expected_version, j.reason)
+            );
+            assert_pair(
+                resp_json,
+                resp_pb,
+                &ModerationDecisionResponse {
+                    comment_id: "0192f3a1-0000-7000-8000-000000000010".into(),
+                    review,
+                    removed: false,
+                    version,
+                },
+            );
+        }
+
+        let case_summary = CaseSummaryDto {
+            title: Some("[Mẫu] Hàng chờ ỹ ỷ".into()),
+            id: "00000000-0000-4000-8000-000000000001".into(),
+            subject_kind: "work_revision".into(),
+            work_id: WORK.into(),
+            revision_id: Some(REVISION.into()),
+            decision_version: 1,
+            origin: "automation_paused".into(),
+            version: 1,
+            state: "queued".into(),
+            claimed_by: None,
+            created_at: datetime!(2026-11-16 00:00 UTC),
+        };
+        assert_pb(
+            "moderation.works.queue.pb",
+            &WorkModerationQueue(vec![case_summary.clone()]),
+        );
+        let authority_key =
+            "a6c44c5cdbf908e42a9fb66ac4ccd51bdda9044d84ff33d8d9df1c679b8fb3fd".to_owned();
+        assert_pair(
+            "moderation.works.page.json",
+            "moderation.works.page.pb",
+            &QueuePage {
+                authority_key: authority_key.clone(),
+                items: vec![case_summary.clone()],
+                next_cursor: Some("015169954d9374e69ad2529bcdf44fdf9408bcb80d06e2260700ae75655247e1c5000660597580e00000000000000040008000000000000001".into()),
+            },
+        );
+        assert_pair(
+            "moderation.works.end.json",
+            "moderation.works.end.pb",
+            &QueuePage {
+                authority_key: authority_key.clone(),
+                items: vec![case_summary],
+                next_cursor: None,
+            },
+        );
+        assert_pair(
+            "moderation.queue.empty.json",
+            "moderation.queue.empty.pb",
+            &QueuePage::<CaseSummaryDto> {
+                authority_key,
+                items: vec![],
+                next_cursor: None,
+            },
+        );
+        assert_pb(
+            "moderation.work_case.opened.pb",
+            &CaseOpenedDto {
+                case_id: "00000000-0000-4000-8000-000000000001".into(),
+                version: 1,
+            },
+        );
+        assert_pb(
+            "moderation.work_case.detail.pb",
+            &CaseDetailDto {
+                viewer_is_admin: false,
+                id: "00000000-0000-4000-8000-000000000001".into(),
+                subject_kind: "work_revision".into(),
+                work_id: WORK.into(),
+                revision_id: Some(REVISION.into()),
+                content_digest: Some("sha256:abcd".into()),
+                title: Some("Mưa trên phố cũ".into()),
+                document: Some(DocumentData {
+                    format: "default".into(),
+                    source: "Phố cũ mưa giăng sợi mỏng.".into(),
+                }),
+                author_id: VIEWER.into(),
+                author_name: "Nhật Ánh".into(),
+                decision_version: 1,
+                origin: "automation_paused".into(),
+                version: 2,
+                state: "claimed".into(),
+                claimed_by: Some("22222222-2222-4222-8222-222222222222".into()),
+                notes: vec![NoteRecordDto {
+                    id: "00000000-0000-4000-8000-000000000099".into(),
+                    author_id: "22222222-2222-4222-8222-222222222222".into(),
+                    note: "Đã đọc qua bản nộp.".into(),
+                    created_at: datetime!(2026-11-16 00:05 UTC),
+                }],
+                created_at: datetime!(2026-11-16 00:00 UTC),
+            },
+        );
+        let expected_v: CaseExpectedVersionReq = request(
+            "moderation.work_case.expected_version.request.pb",
+            moderation_pb::CaseExpectedVersionRequest {
+                expected_version: Some(1),
+            },
+        );
+        assert_eq!(expected_v.expected_version, 1);
+        let note_req: AddNoteReq = request(
+            "moderation.work_case.note.request.pb",
+            moderation_pb::AddCaseNoteRequest {
+                expected_version: Some(2),
+                note: Some("Cần đối chiếu nguồn trích dẫn.".into()),
+            },
+        );
+        assert_eq!(note_req.expected_version, 2);
+        assert_pb(
+            "moderation.work_case.status.pb",
+            &CaseStatusDto {
+                status: "ok",
+                version: 2,
+            },
+        );
+        let conclude_req: ConcludeReq = request(
+            "moderation.work_case.conclude.request.pb",
+            moderation_pb::ConcludeCaseRequest {
+                expected_version: Some(2),
+                verdict: Some("rejected".into()),
+                reason: Some("Cần xem lại chính sách".into()),
+            },
+        );
+        assert_eq!(conclude_req.verdict, "rejected");
+        assert_pb(
+            "moderation.work_case.conclude.response.pb",
+            &ConcludeOutcomeDto {
+                status: "ok",
+                verdict: "rejected".into(),
+            },
+        );
+        assert_pair(
+            "moderation.queue.json",
+            "moderation.queue.pb",
+            &ModerationQueueResponse {
+                pending_total: 7,
+                items: vec![
+                    QueueEntry {
+                        comment_id: "0192f3a1-0000-7000-8000-000000000010".into(),
+                        work_id: WORK.into(),
+                        work_title: Some("[Mẫu] Mưa trên phố cũ".into()),
+                        kind: "root",
+                        author_display_name: "Minh".into(),
+                        body_format: CommentFormat::Plain,
+                        body_text: "Đoạn hai hơi dài, nhưng khổ cuối rất đẹp.".into(),
+                        body: "Đoạn hai hơi dài, nhưng khổ cuối rất đẹp.".into(),
+                        created_at: datetime!(2026-11-03 08:00 UTC),
+                        version: 1,
+                        can_decide: true,
+                    },
+                    QueueEntry {
+                        comment_id: "0192f3a1-0000-7000-8000-000000000011".into(),
+                        work_id: WORK.into(),
+                        work_title: Some("[Mẫu] Mưa trên phố cũ".into()),
+                        kind: "reply",
+                        author_display_name: "Lan".into(),
+                        body_format: CommentFormat::Plain,
+                        body_text: "Mình cũng thấy vậy.".into(),
+                        body: "Mình cũng thấy vậy.".into(),
+                        created_at: datetime!(2026-11-03 08:00 UTC),
+                        version: 1,
+                        can_decide: true,
+                    },
+                ],
+                next_cursor: Some("c1.1793692800000000.0192f3a1000070008000000000000011".into()),
+            },
+        );
+        let decision_json: ModerationDecisionRequest =
+            serde_json::from_value(json_fixture("moderation.decision.request.json")).unwrap();
+        let decision_pb: ModerationDecisionRequest = request(
+            "moderation.decision.request.pb",
+            moderation_pb::ModerationDecisionRequest {
+                expected_version: Some(decision_json.expected_version),
+                action: moderation_pb::ModerationAction::Reject as i32,
+                reason: decision_json.reason.clone(),
+            },
+        );
+        assert_eq!(decision_pb, decision_json);
+        assert_eq!(decision_pb.action, ModerationActionDto::Reject);
+        assert_pair(
+            "moderation.decision.response.json",
+            "moderation.decision.response.pb",
+            &ModerationDecisionResponse {
+                comment_id: "0192f3a1-0000-7000-8000-000000000010".into(),
+                review: "rejected",
+                removed: false,
+                version: 2,
+            },
+        );
+
+        // Reports.
+        let report_id: Uuid = "a0000000-0000-7000-8000-000000000001".parse().unwrap();
+        let comment_report_id: Uuid = "a0000000-0000-7000-8000-000000000003".parse().unwrap();
+        for (json_name, pb_name, pb_kind) in [
+            (
+                "reports.submit.work.json",
+                "reports.submit.work.pb",
+                reports_pb::ReportKind::ContentWork,
+            ),
+            (
+                "reports.submit.comment.json",
+                "reports.submit.comment.pb",
+                reports_pb::ReportKind::ContentComment,
+            ),
+            (
+                "reports.submit.feedback.json",
+                "reports.submit.feedback.pb",
+                reports_pb::ReportKind::AccountPrivacyTech,
+            ),
+        ] {
+            let j: SubmitRequest = serde_json::from_value(json_fixture(json_name)).unwrap();
+            let p: SubmitRequest = request(
+                pb_name,
+                reports_pb::SubmitReportRequest {
+                    kind: pb_kind as i32,
+                    target_id: j.target_id.map(|id| id.to_string()),
+                    reason: Some(j.reason.clone()),
+                    details: j.details.clone(),
+                    command_key: Some(j.command_key.clone()),
+                },
+            );
+            assert!(matches!(
+                (pb_kind, &p.kind),
+                (reports_pb::ReportKind::ContentWork, ReportKind::ContentWork)
+                    | (
+                        reports_pb::ReportKind::ContentComment,
+                        ReportKind::ContentComment
+                    )
+                    | (
+                        reports_pb::ReportKind::AccountPrivacyTech,
+                        ReportKind::AccountPrivacyTech
+                    )
+            ));
+            assert_eq!(p.target_id, j.target_id);
+            assert_eq!(p.reason, j.reason);
+            assert_eq!(p.details, j.details);
+            assert_eq!(p.command_key, j.command_key);
+        }
+        assert_pair(
+            "reports.receipt.json",
+            "reports.receipt.pb",
+            &ReportReceipt { report_id },
+        );
+        let work_summary = SummaryDto {
+            report_id,
+            kind: "content_work".into(),
+            work_id: Some(WORK.parse().unwrap()),
+            revision_id: Some(REVISION.parse().unwrap()),
+            comment_id: None,
+            observed_version: Some(2),
+            reason: "spam".into(),
+            status: "open".into(),
+            version: 1,
+            created_at: datetime!(2026-12-04 12:00 UTC),
+        };
+        assert_pair(
+            "reports.product.detail.json",
+            "reports.product.detail.pb",
+            &DetailDto {
+                report: work_summary,
+                staff: None,
+            },
+        );
+        assert_pair(
+            "reports.product.page.json",
+            "reports.product.page.pb",
+            &QueueDto {
+                items: vec![SummaryDto {
+                    report_id: comment_report_id,
+                    kind: "content_comment".into(),
+                    work_id: Some(WORK.parse().unwrap()),
+                    revision_id: None,
+                    comment_id: Some("55555555-5555-4555-8555-555555555555".parse().unwrap()),
+                    observed_version: Some(2),
+                    reason: "harassment".into(),
+                    status: "open".into(),
+                    version: 1,
+                    created_at: datetime!(2026-12-04 12:00 UTC),
+                }],
+                next_cursor: Some(comment_report_id),
+            },
+        );
+        let resolve_json: ResolveRequest =
+            serde_json::from_value(json_fixture("reports.resolve.request.json")).unwrap();
+        let resolve_pb: ResolveRequest = request(
+            "reports.resolve.request.pb",
+            reports_pb::ResolveReportRequest {
+                expected_version: Some(resolve_json.expected_version),
+                disposition: reports_pb::ReportDisposition::Escalated as i32,
+                reason: Some(resolve_json.reason.clone()),
+                related_decision_version: resolve_json.related_decision_version,
+            },
+        );
+        assert!(matches!(resolve_pb.disposition, ReportOutcome::Escalated));
+        assert_eq!(resolve_pb.expected_version, resolve_json.expected_version);
+        assert_eq!(resolve_pb.reason, resolve_json.reason);
+        assert_pair(
+            "reports.resolve.response.json",
+            "reports.resolve.response.pb",
+            &ResolutionDto {
+                report_id,
+                status: "escalated",
+                version: 2,
+            },
+        );
+
+        for (name, error) in [
+            ("error.not_moderator.pb", ApiError::NotModerator),
+            ("error.moderator_recused.pb", ApiError::ModeratorRecused),
+            (
+                "error.moderation_conflict.pb",
+                ApiError::ModerationConflict { current_version: 2 },
+            ),
+            ("error.comment_removed.pb", ApiError::CommentRemoved),
+            (
+                "error.reports_rate_limited.pb",
+                ApiError::ReportRateLimited(5),
+            ),
+            (
+                "error.report_key_reused.pb",
+                ApiError::CaseConflict("idempotency_key_reused"),
+            ),
+            (
+                "error.report_version_stale.pb",
+                ApiError::CaseConflict("report_version_stale"),
+            ),
+            (
+                "error.report_decision_mismatch.pb",
+                ApiError::CaseConflict("report_decision_mismatch"),
+            ),
+        ] {
+            assert_error(name, error);
+        }
+    }
+}

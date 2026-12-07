@@ -243,3 +243,85 @@ async fn retired_aliases_return_not_found() {
         assert_eq!(json["error"]["code"], "not_found", "{alias}");
     }
 }
+
+#[tokio::test]
+async fn non_business_probes_stay_json_and_taxonomy_scratch_stays_unmounted_in_production() {
+    let prod = router_for(false, false, false);
+    for probe in ["/health/live", "/health/ready"] {
+        let response = prod
+            .clone()
+            .oneshot(
+                Request::get(probe)
+                    .header(header::ACCEPT, "application/protobuf")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            response.headers()[header::CONTENT_TYPE],
+            "application/json",
+            "{probe} stays minimal JSON probe"
+        );
+    }
+
+    let scratch_routes = [
+        ("GET", "/api/v1/internal/taxonomy"),
+        ("GET", "/api/v1/internal/taxonomy/r1"),
+        ("POST", "/api/v1/internal/taxonomy/r1"),
+        ("POST", "/api/v1/internal/taxonomy/r1/override"),
+    ];
+    for (method, path) in scratch_routes {
+        let response = prod
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(method)
+                    .uri(path)
+                    .header(header::ORIGIN, "https://product.example")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            response.status(),
+            StatusCode::NOT_FOUND,
+            "{method} {path} must not mount when taxonomy_playground=false"
+        );
+    }
+
+    let scratch = router_for(false, true, false);
+    let paths: BTreeSet<String> = scratch_routes
+        .iter()
+        .map(|(_, p)| (*p).to_owned())
+        .collect();
+    let actual = mounted(&scratch, paths).await;
+    assert_eq!(
+        actual.get("/api/v1/internal/taxonomy"),
+        Some(&BTreeSet::from(["GET".to_owned()]))
+    );
+    assert_eq!(
+        actual.get("/api/v1/internal/taxonomy/{revision}"),
+        None,
+        "example segment matches template"
+    );
+    let templates = BTreeSet::from([
+        "/api/v1/internal/taxonomy".to_owned(),
+        "/api/v1/internal/taxonomy/{revision}".to_owned(),
+        "/api/v1/internal/taxonomy/{revision}/override".to_owned(),
+    ]);
+    let actual_templates = mounted(&scratch, templates).await;
+    assert_eq!(
+        actual_templates.get("/api/v1/internal/taxonomy"),
+        Some(&BTreeSet::from(["GET".to_owned()]))
+    );
+    assert_eq!(
+        actual_templates.get("/api/v1/internal/taxonomy/{revision}"),
+        Some(&BTreeSet::from(["GET".to_owned(), "POST".to_owned()]))
+    );
+    assert_eq!(
+        actual_templates.get("/api/v1/internal/taxonomy/{revision}/override"),
+        Some(&BTreeSet::from(["POST".to_owned()]))
+    );
+}

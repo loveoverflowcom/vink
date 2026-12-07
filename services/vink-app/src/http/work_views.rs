@@ -37,8 +37,8 @@ const PURPOSE_HEADERS: [&str; 3] = ["sec-purpose", "purpose", "x-purpose"];
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct RecordWorkViewRequest {
-    event_id: String,
+pub(super) struct RecordWorkViewRequest {
+    pub event_id: String,
 }
 
 #[derive(Default)]
@@ -127,17 +127,25 @@ pub(super) async fn record_work_view(
 ) -> Result<Response, ApiError> {
     let work_id = WorkId::parse(&raw).ok_or(ApiError::NotFound)?;
     let (parts, body) = request.into_parts();
-    let bytes = to_bytes(body, MAX_VIEW_BODY_BYTES)
-        .await
-        .map_err(|_| ApiError::Validation {
-            field: "body",
-            message: "invalid or oversized JSON request body".into(),
-        })?;
-    let body: RecordWorkViewRequest =
+    let body: RecordWorkViewRequest = if super::wire::is_protobuf_request(&parts.headers) {
+        super::wire::parse_content_type(&parts.headers)?;
+        let bytes = to_bytes(body, MAX_VIEW_BODY_BYTES)
+            .await
+            .map_err(|_| ApiError::PayloadTooLarge)?;
+        super::wire::decode_proto::<RecordWorkViewRequest>(&bytes)?
+    } else {
+        let bytes =
+            to_bytes(body, MAX_VIEW_BODY_BYTES)
+                .await
+                .map_err(|_| ApiError::Validation {
+                    field: "body",
+                    message: "invalid or oversized JSON request body".into(),
+                })?;
         serde_json::from_slice(&bytes).map_err(|_| ApiError::Validation {
             field: "body",
             message: "invalid or oversized JSON request body".into(),
-        })?;
+        })?
+    };
     if ViewEventId::parse(&body.event_id).is_none() {
         return Err(ApiError::Validation {
             field: "event_id",

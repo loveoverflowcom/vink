@@ -9,7 +9,7 @@ use axum::{Json, Router};
 use time::OffsetDateTime;
 use tower_http::set_header::SetResponseHeaderLayer;
 
-use super::api::{comment_id, json_body, page_query, work_id};
+use super::api::{comment_id, json_body, page_query, wire_body, work_id};
 use super::auth::staff::{SensitiveOperation, StaffAdmin};
 use super::contract::{
     AddNoteReq, AutomationStateDto, CaseDetailDto, CaseExpectedVersionReq, CaseOpenedDto,
@@ -18,6 +18,8 @@ use super::contract::{
     ModerationDecisionResponse, ModerationQueueResponse, NoteRecordDto, PageQuery,
     SetAutomationModeReq, TakeoverReq,
 };
+use super::proto::WorkModerationQueue;
+use super::wire::{WireBody, WireBodyRejection, Wired};
 use super::{Actor, ApiError, AppState};
 use crate::application::discussion::ModerateComment;
 use crate::domain::ids::{CaseId, GrantId, GroupId, PrincipalId, RevisionId, WorkId};
@@ -32,10 +34,12 @@ use crate::domain::moderation::case::{CaseVerdict, CaseVersion, InternalNote};
 use crate::persistence::moderation as moderation_store;
 
 pub(super) fn community_routes() -> Router<AppState> {
-    review_routes::<false>().layer(SetResponseHeaderLayer::overriding(
-        header::CACHE_CONTROL,
-        HeaderValue::from_static("no-store"),
-    ))
+    review_routes::<false>()
+        .route_layer(axum::middleware::from_fn(super::wire::negotiate))
+        .layer(SetResponseHeaderLayer::overriding(
+            header::CACHE_CONTROL,
+            HeaderValue::from_static("no-store"),
+        ))
 }
 
 pub(super) fn staff_routes() -> Router<AppState> {
@@ -152,15 +156,16 @@ async fn get_moderation_queue<const STAFF: bool>(
     State(state): State<AppState>,
     Reviewer(actor): Reviewer<STAFF>,
     query: Result<Query<PageQuery>, QueryRejection>,
-) -> Result<Json<ModerationQueueResponse>, ApiError> {
+) -> Result<Wired<ModerationQueueResponse>, ApiError> {
     let query = page_query(query)?;
     let queue = state
         .vink
         .moderation_queue(Some(actor), query.cursor.as_deref(), query.limit)
         .await?;
-    Ok(Json(ModerationQueueResponse::from(&queue)))
+    Ok(Wired(ModerationQueueResponse::from(&queue)))
 }
 
+#[cfg(test)]
 #[derive(serde::Serialize)]
 #[serde(untagged)]
 pub(super) enum PostReviewContext {
@@ -173,48 +178,52 @@ pub(super) enum PostReviewContext {
     },
 }
 
-async fn post_review_context(
-    state: AppState,
-    actor: ReviewActor,
-    target: crate::application::moderation::PostReviewTarget,
-) -> Result<Json<PostReviewContext>, ApiError> {
-    use crate::application::moderation::PostReviewVersion;
-    let token = match state.vink.post_review_version(actor, target).await? {
-        PostReviewVersion::Work(revision, version) => PostReviewContext::Work {
-            expected_revision_id: revision.to_string(),
-            expected_decision_version: version,
-        },
-        PostReviewVersion::Comment(version) => PostReviewContext::Comment {
-            expected_version: version,
-        },
-    };
-    Ok(Json(token))
+#[derive(serde::Serialize)]
+pub(super) struct WorkPostReviewDto {
+    pub expected_revision_id: String,
+    pub expected_decision_version: i64,
+}
+
+#[derive(serde::Serialize)]
+pub(super) struct CommentPostReviewDto {
+    pub expected_version: i64,
 }
 
 async fn work_post_review<const STAFF: bool>(
     State(state): State<AppState>,
     Reviewer(actor): Reviewer<STAFF>,
     Path(raw): Path<String>,
-) -> Result<Json<PostReviewContext>, ApiError> {
-    post_review_context(
-        state,
-        actor,
-        crate::application::moderation::PostReviewTarget::Work(work_id(&raw)?),
-    )
-    .await
+) -> Result<Wired<WorkPostReviewDto>, ApiError> {
+    use crate::application::moderation::{PostReviewTarget, PostReviewVersion};
+    match state
+        .vink
+        .post_review_version(actor, PostReviewTarget::Work(work_id(&raw)?))
+        .await?
+    {
+        PostReviewVersion::Work(revision, version) => Ok(Wired(WorkPostReviewDto {
+            expected_revision_id: revision.to_string(),
+            expected_decision_version: version,
+        })),
+        PostReviewVersion::Comment(_) => Err(ApiError::Internal),
+    }
 }
 
 async fn comment_post_review<const STAFF: bool>(
     State(state): State<AppState>,
     Reviewer(actor): Reviewer<STAFF>,
     Path(raw): Path<String>,
-) -> Result<Json<PostReviewContext>, ApiError> {
-    post_review_context(
-        state,
-        actor,
-        crate::application::moderation::PostReviewTarget::Comment(comment_id(&raw)?),
-    )
-    .await
+) -> Result<Wired<CommentPostReviewDto>, ApiError> {
+    use crate::application::moderation::{PostReviewTarget, PostReviewVersion};
+    match state
+        .vink
+        .post_review_version(actor, PostReviewTarget::Comment(comment_id(&raw)?))
+        .await?
+    {
+        PostReviewVersion::Comment(version) => Ok(Wired(CommentPostReviewDto {
+            expected_version: version,
+        })),
+        PostReviewVersion::Work(_, _) => Err(ApiError::Internal),
+    }
 }
 
 #[derive(serde::Deserialize)]
@@ -250,10 +259,10 @@ async fn unpublish_work<const STAFF: bool>(
     State(state): State<AppState>,
     Reviewer(actor): Reviewer<STAFF>,
     Path(raw): Path<String>,
-    body: Result<Json<UnpublishRequest>, JsonRejection>,
-) -> Result<Json<UnpublishedWork>, ApiError> {
+    body: Result<WireBody<UnpublishRequest>, WireBodyRejection>,
+) -> Result<Wired<UnpublishedWork>, ApiError> {
     let work = work_id(&raw)?;
-    let body = json_body(body)?;
+    let body = wire_body(body)?;
     let revision = RevisionId::parse(&body.expected_revision_id)
         .ok_or_else(|| invalid("expected_revision_id"))?;
     let decision = crate::domain::moderation::DecisionVersion::new(body.expected_decision_version)
@@ -272,7 +281,7 @@ async fn unpublish_work<const STAFF: bool>(
             },
         )
         .await?;
-    Ok(Json(UnpublishedWork {
+    Ok(Wired(UnpublishedWork {
         work_id: work.to_string(),
         revision_id: revision.to_string(),
         decision_version: version,
@@ -283,13 +292,13 @@ async fn hide_comment<const STAFF: bool>(
     State(state): State<AppState>,
     Reviewer(actor): Reviewer<STAFF>,
     Path(raw): Path<String>,
-    body: Result<Json<PostCommentRequest>, JsonRejection>,
-) -> Result<Json<ModerationDecisionResponse>, ApiError> {
+    body: Result<WireBody<PostCommentRequest>, WireBodyRejection>,
+) -> Result<Wired<ModerationDecisionResponse>, ApiError> {
     post_comment(
         &state,
         actor,
         &raw,
-        json_body(body)?,
+        wire_body(body)?,
         crate::application::discussion::CommentReview::Hide,
     )
     .await
@@ -299,13 +308,13 @@ async fn restore_comment<const STAFF: bool>(
     State(state): State<AppState>,
     Reviewer(actor): Reviewer<STAFF>,
     Path(raw): Path<String>,
-    body: Result<Json<PostCommentRequest>, JsonRejection>,
-) -> Result<Json<ModerationDecisionResponse>, ApiError> {
+    body: Result<WireBody<PostCommentRequest>, WireBodyRejection>,
+) -> Result<Wired<ModerationDecisionResponse>, ApiError> {
     post_comment(
         &state,
         actor,
         &raw,
-        json_body(body)?,
+        wire_body(body)?,
         crate::application::discussion::CommentReview::Restore,
     )
     .await
@@ -317,7 +326,7 @@ async fn post_comment(
     raw: &str,
     body: PostCommentRequest,
     action: crate::application::discussion::CommentReview,
-) -> Result<Json<ModerationDecisionResponse>, ApiError> {
+) -> Result<Wired<ModerationDecisionResponse>, ApiError> {
     let comment = comment_id(raw)?;
     let expected =
         crate::domain::discussion::lifecycle::ModerationVersion::new(body.expected_version)
@@ -330,17 +339,17 @@ async fn post_comment(
         .vink
         .review_comment(actor, comment, expected, action, Some(&reason))
         .await?;
-    Ok(Json(ModerationDecisionResponse::new(comment, next)))
+    Ok(Wired(ModerationDecisionResponse::new(comment, next)))
 }
 
 async fn decide_comment<const STAFF: bool>(
     State(state): State<AppState>,
     Reviewer(actor): Reviewer<STAFF>,
     Path(raw): Path<String>,
-    body: Result<Json<ModerationDecisionRequest>, JsonRejection>,
-) -> Result<Json<ModerationDecisionResponse>, ApiError> {
+    body: Result<WireBody<ModerationDecisionRequest>, WireBodyRejection>,
+) -> Result<Wired<ModerationDecisionResponse>, ApiError> {
     let comment_id = comment_id(&raw)?;
-    let body = json_body(body)?;
+    let body = wire_body(body)?;
     let decided = state
         .vink
         .moderate_comment(
@@ -353,7 +362,7 @@ async fn decide_comment<const STAFF: bool>(
             },
         )
         .await?;
-    Ok(Json(ModerationDecisionResponse::new(comment_id, decided)))
+    Ok(Wired(ModerationDecisionResponse::new(comment_id, decided)))
 }
 
 fn expected_case_version(raw: i64) -> Result<CaseVersion, ApiError> {
@@ -376,19 +385,21 @@ async fn list_work_moderation_queue<const STAFF: bool>(
     )?;
     let size = query.size();
     let page = work_queue_page(&state, actor, &query).await?;
-    Ok(super::moderation_queue::legacy(page, uri.path(), size))
+    let headers =
+        super::moderation_queue::legacy_link_headers(page.next_cursor.as_deref(), uri.path(), size);
+    Ok((headers, Wired(WorkModerationQueue(page.items))))
 }
 async fn list_work_moderation_page<const STAFF: bool>(
     State(state): State<AppState>,
     Reviewer(actor): Reviewer<STAFF>,
     raw: RawQuery,
-) -> Result<Json<super::moderation_queue::QueuePage<CaseSummaryDto>>, ApiError> {
+) -> Result<Wired<super::moderation_queue::QueuePage<CaseSummaryDto>>, ApiError> {
     let query = super::moderation_queue::query(
         actor.principal(),
         crate::domain::moderation_queue::QueueKind::Works,
         raw,
     )?;
-    Ok(Json(work_queue_page(&state, actor, &query).await?))
+    Ok(Wired(work_queue_page(&state, actor, &query).await?))
 }
 async fn work_queue_page(
     state: &AppState,
@@ -435,11 +446,11 @@ async fn get_work_moderation_case<const STAFF: bool>(
     State(state): State<AppState>,
     Reviewer(actor): Reviewer<STAFF>,
     Path(raw): Path<String>,
-) -> Result<Json<CaseDetailDto>, ApiError> {
+) -> Result<Wired<CaseDetailDto>, ApiError> {
     let case_id = CaseId::parse(&raw).ok_or(ApiError::NotFound)?;
     let (detail, viewer_is_admin) =
         moderation_store::get_case_detail(state.vink.store().pool(), actor, case_id).await?;
-    Ok(Json(CaseDetailDto {
+    Ok(Wired(CaseDetailDto {
         viewer_is_admin,
         id: detail.id.to_string(),
         subject_kind: detail.subject_kind,
@@ -477,7 +488,7 @@ async fn open_work_moderation_case<const STAFF: bool>(
     State(state): State<AppState>,
     Reviewer(actor): Reviewer<STAFF>,
     Path((raw_work, raw_revision)): Path<(String, String)>,
-) -> Result<(StatusCode, Json<CaseOpenedDto>), ApiError> {
+) -> Result<(StatusCode, Wired<CaseOpenedDto>), ApiError> {
     let work = work_id(&raw_work)?;
     let revision = RevisionId::parse(&raw_revision).ok_or(ApiError::NotFound)?;
     let case = moderation_store::open_intervention_case(
@@ -490,7 +501,7 @@ async fn open_work_moderation_case<const STAFF: bool>(
     .await?;
     Ok((
         StatusCode::CREATED,
-        Json(CaseOpenedDto {
+        Wired(CaseOpenedDto {
             case_id: case.to_string(),
             version: 1,
         }),
@@ -503,7 +514,7 @@ async fn run_case_command(
     raw: &str,
     expected_version: i64,
     command: moderation_store::CaseCommand,
-) -> Result<Json<CaseStatusDto>, ApiError> {
+) -> Result<Wired<CaseStatusDto>, ApiError> {
     let case_id = CaseId::parse(raw).ok_or(ApiError::NotFound)?;
     let expected = expected_case_version(expected_version)?;
     let next = moderation_store::case_command(
@@ -515,7 +526,7 @@ async fn run_case_command(
         OffsetDateTime::now_utc(),
     )
     .await?;
-    Ok(Json(CaseStatusDto {
+    Ok(Wired(CaseStatusDto {
         status: "ok",
         version: next.facts().version.get(),
     }))
@@ -525,9 +536,9 @@ async fn claim_work_moderation_case<const STAFF: bool>(
     State(state): State<AppState>,
     Reviewer(actor): Reviewer<STAFF>,
     Path(raw): Path<String>,
-    body: Result<Json<CaseExpectedVersionReq>, JsonRejection>,
-) -> Result<Json<CaseStatusDto>, ApiError> {
-    let body = json_body(body)?;
+    body: Result<WireBody<CaseExpectedVersionReq>, WireBodyRejection>,
+) -> Result<Wired<CaseStatusDto>, ApiError> {
+    let body = wire_body(body)?;
     run_case_command(
         &state,
         actor,
@@ -542,9 +553,9 @@ async fn release_work_moderation_case<const STAFF: bool>(
     State(state): State<AppState>,
     Reviewer(actor): Reviewer<STAFF>,
     Path(raw): Path<String>,
-    body: Result<Json<CaseExpectedVersionReq>, JsonRejection>,
-) -> Result<Json<CaseStatusDto>, ApiError> {
-    let body = json_body(body)?;
+    body: Result<WireBody<CaseExpectedVersionReq>, WireBodyRejection>,
+) -> Result<Wired<CaseStatusDto>, ApiError> {
+    let body = wire_body(body)?;
     run_case_command(
         &state,
         actor,
@@ -559,9 +570,9 @@ async fn add_work_moderation_case_note<const STAFF: bool>(
     State(state): State<AppState>,
     Reviewer(actor): Reviewer<STAFF>,
     Path(raw): Path<String>,
-    body: Result<Json<AddNoteReq>, JsonRejection>,
-) -> Result<Json<CaseStatusDto>, ApiError> {
-    let body = json_body(body)?;
+    body: Result<WireBody<AddNoteReq>, WireBodyRejection>,
+) -> Result<Wired<CaseStatusDto>, ApiError> {
+    let body = wire_body(body)?;
     let note = InternalNote::parse(&body.note).map_err(|_| ApiError::Validation {
         field: "note",
         message: "invalid internal note".into(),
@@ -580,9 +591,9 @@ async fn escalate_work_moderation_case<const STAFF: bool>(
     State(state): State<AppState>,
     Reviewer(actor): Reviewer<STAFF>,
     Path(raw): Path<String>,
-    body: Result<Json<CaseExpectedVersionReq>, JsonRejection>,
-) -> Result<Json<CaseStatusDto>, ApiError> {
-    let body = json_body(body)?;
+    body: Result<WireBody<CaseExpectedVersionReq>, WireBodyRejection>,
+) -> Result<Wired<CaseStatusDto>, ApiError> {
+    let body = wire_body(body)?;
     run_case_command(
         &state,
         actor,
@@ -598,7 +609,7 @@ async fn takeover_work_moderation_case(
     StaffAdmin { principal, .. }: StaffAdmin,
     Path(raw): Path<String>,
     body: Result<Json<TakeoverReq>, JsonRejection>,
-) -> Result<Json<CaseStatusDto>, ApiError> {
+) -> Result<Wired<CaseStatusDto>, ApiError> {
     let body = json_body(body)?;
     let reason = DecisionReason::parse(&body.reason).map_err(|e| ApiError::Validation {
         field: "reason",
@@ -618,10 +629,10 @@ async fn conclude_work_moderation_case<const STAFF: bool>(
     State(state): State<AppState>,
     Reviewer(actor): Reviewer<STAFF>,
     Path(raw): Path<String>,
-    body: Result<Json<ConcludeReq>, JsonRejection>,
-) -> Result<Json<ConcludeOutcomeDto>, ApiError> {
+    body: Result<WireBody<ConcludeReq>, WireBodyRejection>,
+) -> Result<Wired<ConcludeOutcomeDto>, ApiError> {
     let case_id = CaseId::parse(&raw).ok_or(ApiError::NotFound)?;
-    let body = json_body(body)?;
+    let body = wire_body(body)?;
     let expected = expected_case_version(body.expected_version)?;
     let verdict = match body.verdict.as_str() {
         "approved" => CaseVerdict::Approve,
@@ -652,7 +663,7 @@ async fn conclude_work_moderation_case<const STAFF: bool>(
         OffsetDateTime::now_utc(),
     )
     .await?;
-    Ok(Json(ConcludeOutcomeDto {
+    Ok(Wired(ConcludeOutcomeDto {
         status: "ok",
         verdict: body.verdict,
     }))

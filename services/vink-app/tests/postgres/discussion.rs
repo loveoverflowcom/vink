@@ -2542,3 +2542,193 @@ async fn author_attribution_tracks_principal_and_retirement_in_all_public_reads(
         }
     }
 }
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn protobuf_comment_submit_replay_closed_and_owner_remove(pool: PgPool) {
+    use prost::Message;
+    use vink_app::http::proto::{common_pb, discussion_pb};
+
+    let _vink = discussion(&pool).await;
+    let app = app(&pool).await;
+    let work = dev_seed::SAMPLE_WORK;
+    let comments_url = format!("/api/v1/works/{work}/discussion/comments");
+    let settings_url = format!("/api/v1/works/{work}/discussion/settings");
+    let cmd_key = Uuid::now_v7().to_string();
+
+    // 1. Submit comment over Protobuf -> 201 Created, replayed = false, 1 DB row.
+    let submit_pb = discussion_pb::SubmitCommentRequest {
+        target_id: None,
+        body_format: Some("plain".into()),
+        body: Some("Bình luận qua Protobuf có dấu tiếng Việt.".into()),
+        command_key: Some(cmd_key.clone()),
+    }
+    .encode_to_vec();
+    let (s1, h1, b1) = send_raw_request(
+        &app,
+        "POST",
+        &comments_url,
+        Some(dev_seed::OTHER_PRINCIPAL),
+        &[
+            ("origin", ORIGIN),
+            ("content-type", "application/protobuf"),
+            ("accept", "application/protobuf"),
+        ],
+        submit_pb.clone(),
+    )
+    .await;
+    assert_eq!(s1, StatusCode::CREATED);
+    assert_eq!(h1[header::CONTENT_TYPE], "application/protobuf");
+    assert_eq!(h1[header::CACHE_CONTROL], "no-store");
+    let submitted = discussion_pb::SubmittedComment::decode(b1.as_slice()).unwrap();
+    assert!(!submitted.replayed);
+    assert_eq!(submitted.status, "pending");
+    let comment_id = submitted.comment_id.clone();
+
+    // 2. Identical replay -> replayed = true, same comment_id, still 1 DB row.
+    let (s2, h2, b2) = send_raw_request(
+        &app,
+        "POST",
+        &comments_url,
+        Some(dev_seed::OTHER_PRINCIPAL),
+        &[
+            ("origin", ORIGIN),
+            ("content-type", "application/protobuf"),
+            ("accept", "application/protobuf"),
+        ],
+        submit_pb,
+    )
+    .await;
+    assert_eq!(s2, StatusCode::OK);
+    assert_eq!(h2[header::CONTENT_TYPE], "application/protobuf");
+    let replayed = discussion_pb::SubmittedComment::decode(b2.as_slice()).unwrap();
+    assert!(replayed.replayed);
+    assert_eq!(replayed.comment_id, comment_id);
+    assert_eq!(written(&pool).await.0, 1);
+
+    // 3. Public read is actor-free (pending comment absent) while /me overlay shows it (no-store).
+    let (s_pub, h_pub, b_pub) = send_raw_request(
+        &app,
+        "GET",
+        &format!("/api/v1/works/{work}/discussion/public"),
+        None,
+        &[("accept", "application/protobuf")],
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(s_pub, StatusCode::OK);
+    assert_eq!(h_pub[header::CONTENT_TYPE], "application/protobuf");
+    assert_eq!(h_pub[header::VARY], "Accept");
+    let pub_page = discussion_pb::PublicDiscussionPage::decode(b_pub.as_slice()).unwrap();
+    assert!(pub_page.roots.is_empty());
+
+    let (s_me, h_me, b_me) = send_raw_request(
+        &app,
+        "GET",
+        &format!("/api/v1/works/{work}/discussion/me"),
+        Some(dev_seed::OTHER_PRINCIPAL),
+        &[("accept", "application/protobuf")],
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(s_me, StatusCode::OK);
+    assert_eq!(h_me[header::CONTENT_TYPE], "application/protobuf");
+    assert_eq!(h_me[header::CACHE_CONTROL], "no-store");
+    let own = discussion_pb::OwnCommentList::decode(b_me.as_slice()).unwrap();
+    assert_eq!(own.comments.len(), 1);
+    assert_eq!(own.comments[0].comment_id, comment_id);
+
+    // 4. Work author CANNOT remove another reader's comment (404 hides pending comment);
+    //    comment owner CAN remove (200).
+    let delete_url = format!("{comments_url}/{comment_id}");
+    let (s_forbid, h_forbid, b_forbid) = send_raw_request(
+        &app,
+        "DELETE",
+        &delete_url,
+        Some(dev_seed::SAMPLE_AUTHOR),
+        &[("origin", ORIGIN), ("accept", "application/protobuf")],
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(s_forbid, StatusCode::NOT_FOUND);
+    assert_eq!(h_forbid[header::CONTENT_TYPE], "application/protobuf");
+    assert_eq!(
+        common_pb::ErrorEnvelope::decode(b_forbid.as_slice())
+            .unwrap()
+            .error
+            .unwrap()
+            .code,
+        "not_found"
+    );
+
+    let (s_del, h_del, b_del) = send_raw_request(
+        &app,
+        "DELETE",
+        &delete_url,
+        Some(dev_seed::OTHER_PRINCIPAL),
+        &[("origin", ORIGIN), ("accept", "application/protobuf")],
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(s_del, StatusCode::OK);
+    assert_eq!(h_del[header::CONTENT_TYPE], "application/protobuf");
+    let removed = discussion_pb::RemovedComment::decode(b_del.as_slice()).unwrap();
+    assert_eq!(removed.comment_id, comment_id);
+    assert_eq!(removed.status, "removed");
+
+    // 5. Work author closes comments over Protobuf; subsequent submit returns 403 comments_closed.
+    let close_pb = discussion_pb::CommentsSettingsRequest {
+        expected_generation: Some(1),
+        comments_open: Some(false),
+    }
+    .encode_to_vec();
+    let (s_close, h_close, b_close) = send_raw_request(
+        &app,
+        "PUT",
+        &settings_url,
+        Some(dev_seed::SAMPLE_AUTHOR),
+        &[
+            ("origin", ORIGIN),
+            ("content-type", "application/protobuf"),
+            ("accept", "application/protobuf"),
+        ],
+        close_pb,
+    )
+    .await;
+    assert_eq!(s_close, StatusCode::OK);
+    assert_eq!(h_close[header::CONTENT_TYPE], "application/protobuf");
+    let settings = discussion_pb::CommentsSettings::decode(b_close.as_slice()).unwrap();
+    assert!(!settings.comments_open);
+    assert_eq!(settings.generation, 2);
+
+    let closed_submit = discussion_pb::SubmitCommentRequest {
+        target_id: None,
+        body_format: Some("plain".into()),
+        body: Some("Bị chặn vì đã khóa thảo luận.".into()),
+        command_key: Some(Uuid::now_v7().to_string()),
+    }
+    .encode_to_vec();
+    let (s_closed, h_closed, b_closed) = send_raw_request(
+        &app,
+        "POST",
+        &comments_url,
+        Some(dev_seed::OTHER_PRINCIPAL),
+        &[
+            ("origin", ORIGIN),
+            ("content-type", "application/protobuf"),
+            ("accept", "application/protobuf"),
+        ],
+        closed_submit,
+    )
+    .await;
+    assert_eq!(s_closed, StatusCode::CONFLICT);
+    assert_eq!(h_closed[header::CONTENT_TYPE], "application/protobuf");
+    assert_eq!(
+        common_pb::ErrorEnvelope::decode(b_closed.as_slice())
+            .unwrap()
+            .error
+            .unwrap()
+            .code,
+        "comments_closed"
+    );
+    assert_eq!(written(&pool).await.0, 1);
+}

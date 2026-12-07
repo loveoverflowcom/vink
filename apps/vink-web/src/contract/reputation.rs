@@ -1,12 +1,12 @@
 //! Public, no-store representations used by the three open board views.
 use serde::Deserialize;
 
-#[derive(Clone, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub(crate) struct Score {
     pub score: i64,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub(crate) struct Row {
     pub handle: String,
     pub pen_name: String,
@@ -17,7 +17,7 @@ pub(crate) struct Row {
 }
 
 #[cfg(any(feature = "browser", test))]
-#[derive(Deserialize)]
+#[derive(Debug, PartialEq, Eq, Deserialize)]
 pub(crate) struct Page {
     pub snapshot: String,
     pub board: String,

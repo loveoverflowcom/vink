@@ -363,9 +363,16 @@ pub fn discussion_resource(work_id: String) -> Resource<Result<DiscussionLoad, L
 
 #[cfg(any(feature = "browser", not(feature = "ssr")))]
 pub(crate) async fn browser_discussion_load(work: &str) -> Result<DiscussionLoad, LoadError> {
-    let page: crate::contract::PublicDiscussionPage =
-        public_get(public_discussion_path(work, None, None)).await?;
-    let endorsements = public_get(endorsements_path(work, false, &first_batch(&page))).await;
+    let page: crate::contract::PublicDiscussionPage = public_typed_get(
+        &crate::contract::proto::operations::PRODUCT_DISCUSSION_GET_PUBLIC_DISCUSSION,
+        public_discussion_path(work, None, None),
+    )
+    .await?;
+    let endorsements = public_typed_get(
+        &crate::contract::proto::operations::PRODUCT_ENDORSEMENT_GET_ENDORSEMENT_SUMMARIES,
+        endorsements_path(work, false, &first_batch(&page)),
+    )
+    .await;
     Ok(DiscussionLoad { page, endorsements })
 }
 
@@ -393,7 +400,12 @@ pub fn work_endorsement_resource(
     {
         Resource::new(
             move || work_id.clone(),
-            |id| browser(public_get(endorsements_path(&id, false, &[]))),
+            |id| {
+                browser(public_typed_get(
+                    &crate::contract::proto::operations::PRODUCT_ENDORSEMENT_GET_ENDORSEMENT_SUMMARIES,
+                    endorsements_path(&id, false, &[]),
+                ))
+            },
         )
     }
 }
@@ -438,7 +450,11 @@ pub async fn load_endorsement_summaries(
     work: &str,
     comment_ids: &[String],
 ) -> Result<EndorsementSummaries, ApiError> {
-    http::get(&endorsements_path(work, false, comment_ids)).await
+    product_get(
+        &crate::contract::proto::operations::PRODUCT_ENDORSEMENT_GET_ENDORSEMENT_SUMMARIES,
+        &endorsements_path(work, false, comment_ids),
+    )
+    .await
 }
 
 #[cfg(feature = "browser")]
@@ -446,7 +462,11 @@ pub async fn load_own_endorsements(
     work: &str,
     comment_ids: &[String],
 ) -> Result<crate::contract::OwnEndorsements, ApiError> {
-    http::get(&endorsements_path(work, true, comment_ids)).await
+    product_get(
+        &crate::contract::proto::operations::PRODUCT_ENDORSEMENT_GET_OWN_ENDORSEMENTS,
+        &endorsements_path(work, true, comment_ids),
+    )
+    .await
 }
 
 #[cfg(feature = "browser")]
@@ -456,9 +476,21 @@ pub async fn set_endorsement(
 ) -> Result<crate::contract::EndorsementWrite, ApiError> {
     use crate::endorsement_state::Request;
     match request {
-        Request::Work(body) => http::send("PUT", &endorsement_path(work, None), Some(body)).await,
+        Request::Work(body) => {
+            product_send(
+                &crate::contract::proto::operations::PRODUCT_ENDORSEMENT_SET_WORK_ENDORSEMENT,
+                &endorsement_path(work, None),
+                body,
+            )
+            .await
+        }
         Request::Comment { comment_id, body } => {
-            http::send("PUT", &endorsement_path(work, Some(comment_id)), Some(body)).await
+            product_send(
+                &crate::contract::proto::operations::PRODUCT_ENDORSEMENT_SET_COMMENT_ENDORSEMENT,
+                &endorsement_path(work, Some(comment_id)),
+                body,
+            )
+            .await
         }
     }
 }
@@ -512,13 +544,21 @@ pub async fn load_own_comments(
     cursor: Option<&str>,
     ids: Option<&[String]>,
 ) -> Result<crate::contract::OwnCommentList, ApiError> {
-    http::get(&own_comments_path(work, cursor, ids)).await
+    product_get(
+        &crate::contract::proto::operations::PRODUCT_DISCUSSION_GET_OWN_COMMENTS,
+        &own_comments_path(work, cursor, ids),
+    )
+    .await
 }
 #[cfg(feature = "browser")]
 pub async fn load_discussion_capability(
     work: &str,
 ) -> Result<crate::contract::DiscussionCapability, ApiError> {
-    http::get(&format!("{}?limit=1", discussion_path(work, None, None))).await
+    product_get(
+        &crate::contract::proto::operations::PRODUCT_DISCUSSION_GET_DISCUSSION,
+        &format!("{}?limit=1", discussion_path(work, None, None)),
+    )
+    .await
 }
 
 #[cfg(feature = "browser")]
@@ -526,9 +566,12 @@ pub async fn load_discussion(
     work: &str,
     cursor: Option<&str>,
 ) -> Result<crate::contract::DiscussionPage, ApiError> {
-    http::get::<crate::contract::PublicDiscussionPage>(&public_discussion_path(work, None, cursor))
-        .await
-        .map(Into::into)
+    product_get::<crate::contract::PublicDiscussionPage>(
+        &crate::contract::proto::operations::PRODUCT_DISCUSSION_GET_PUBLIC_DISCUSSION,
+        &public_discussion_path(work, None, cursor),
+    )
+    .await
+    .map(Into::into)
 }
 
 #[cfg(feature = "browser")]
@@ -537,9 +580,12 @@ pub async fn load_replies(
     root: &str,
     cursor: Option<&str>,
 ) -> Result<crate::contract::ReplyList, ApiError> {
-    http::get::<crate::contract::PublicReplyList>(&public_discussion_path(work, Some(root), cursor))
-        .await
-        .map(Into::into)
+    product_get::<crate::contract::PublicReplyList>(
+        &crate::contract::proto::operations::PRODUCT_DISCUSSION_GET_PUBLIC_REPLIES,
+        &public_discussion_path(work, Some(root), cursor),
+    )
+    .await
+    .map(Into::into)
 }
 
 #[cfg(feature = "browser")]
@@ -547,10 +593,10 @@ pub async fn submit_comment(
     work: &str,
     request: &crate::contract::SubmitCommentRequest,
 ) -> Result<crate::contract::SubmittedComment, ApiError> {
-    http::send(
-        "POST",
+    product_send(
+        &crate::contract::proto::operations::PRODUCT_DISCUSSION_SUBMIT_COMMENT,
         &format!("{}/comments", discussion_path(work, None, None)),
-        Some(request),
+        request,
     )
     .await
 }
@@ -561,14 +607,19 @@ pub async fn remove_comment(
     comment: &str,
 ) -> Result<crate::contract::RemovedComment, ApiError> {
     use percent_encoding::utf8_percent_encode;
-    http::send::<(), _>(
-        "DELETE",
-        &format!(
-            "{}/comments/{}",
-            discussion_path(work, None, None),
-            utf8_percent_encode(comment, &DISCUSSION_ID)
+    let path = format!(
+        "{}/comments/{}",
+        discussion_path(work, None, None),
+        utf8_percent_encode(comment, &DISCUSSION_ID)
+    );
+    http::typed_no_store::<(), crate::contract::RemovedComment>(
+        wire::TypedCall::new(
+            &crate::contract::proto::operations::PRODUCT_DISCUSSION_REMOVE_COMMENT,
+            api_codec(),
         ),
+        &path,
         None,
+        &[],
     )
     .await
 }
@@ -578,10 +629,10 @@ pub async fn set_comments_mode(
     work: &str,
     request: &crate::contract::CommentsSettingsRequest,
 ) -> Result<crate::contract::CommentsSettings, ApiError> {
-    http::send(
-        "PUT",
+    product_send(
+        &crate::contract::proto::operations::PRODUCT_DISCUSSION_SET_SETTINGS,
         &format!("{}/settings", discussion_path(work, None, None)),
-        Some(request),
+        request,
     )
     .await
 }
@@ -642,7 +693,11 @@ pub(crate) async fn load_author_search(
         path.push_str("&cursor=");
         path.push_str(&crate::discovery::encode(cursor));
     }
-    public_get(path).await
+    public_typed_get(
+        &crate::contract::proto::operations::PRODUCT_AUTHOR_DISCOVERY_SEARCH,
+        path,
+    )
+    .await
 }
 
 #[cfg(feature = "browser")]
@@ -987,21 +1042,7 @@ fn public_load_error(error: ApiError) -> LoadError {
     }
 }
 
-/// Discussion stays `no-store` and outside the READ-02 store.
-#[cfg(not(feature = "ssr"))]
-async fn public_get<T: serde::de::DeserializeOwned>(path: String) -> Result<T, LoadError> {
-    #[cfg(feature = "browser")]
-    {
-        http::get(&path).await.map_err(public_load_error)
-    }
-    #[cfg(not(feature = "browser"))]
-    {
-        let _ = path;
-        Err(LoadError::Unavailable)
-    }
-}
-
-/// A public `no-store` read of a negotiated operation, with [`public_get`]'s refusal mapping.
+/// A public `no-store` read of a negotiated operation, with [`public_load_error`] refusal mapping.
 #[cfg(not(feature = "ssr"))]
 async fn public_typed_get<T: wire::WireDecode>(
     meta: &'static crate::contract::proto::operations::OperationMeta,
@@ -1034,16 +1075,8 @@ async fn public(
     }
 }
 
-/// One public read for the READ-02 owner, revalidated through the browser HTTP cache.
-#[cfg(feature = "browser")]
-pub(crate) async fn fetch_public<T: serde::de::DeserializeOwned>(
-    path: &str,
-) -> crate::freshness::Outcome<T> {
-    http::public(path).await
-}
-
-/// [`fetch_public`] of a negotiated operation (the Reader, Epic #884 PR 04), in the codec chosen
-/// before sending.
+/// One public read for the READ-02 owner, revalidated through the browser HTTP cache in the
+/// codec chosen before sending.
 #[cfg(feature = "browser")]
 pub(crate) async fn fetch_public_typed<T: wire::WireDecode>(
     path: &str,
@@ -1419,11 +1452,14 @@ pub(crate) async fn linked_public_comment(
     work: &str,
     comment: &str,
 ) -> Result<crate::contract::PublicRootThread, ApiError> {
-    http::get(&format!(
-        "/api/v1/works/{}/discussion/public/comments/{}",
-        encode_segment(work),
-        encode_segment(comment)
-    ))
+    product_get(
+        &crate::contract::proto::operations::PRODUCT_DISCUSSION_GET_LINKED_PUBLIC_COMMENT,
+        &format!(
+            "/api/v1/works/{}/discussion/public/comments/{}",
+            encode_segment(work),
+            encode_segment(comment)
+        ),
+    )
     .await
 }
 
@@ -1552,10 +1588,11 @@ pub(crate) use http::reputation_get;
 #[cfg(feature = "browser")]
 mod http {
     use gloo_net::http::{Request, Response};
+    use prost::Message;
     use serde::Serialize;
     use serde::de::DeserializeOwned;
 
-    use crate::contract::{ApiError, ErrorEnvelope};
+    use crate::contract::ApiError;
     use crate::session::AuthError;
     use wasm_bindgen::JsCast;
 
@@ -1654,18 +1691,25 @@ mod http {
         }
     }
 
-    pub(super) async fn post_no_content<B: Serialize>(
+    pub(super) async fn post_no_content<B: super::wire::WireEncode>(
         path: &str,
         body: &B,
     ) -> super::ViewSendOutcome {
+        let codec = super::api_codec();
+        let Ok(payload) = super::wire::encode_body(codec, body) else {
+            return super::ViewSendOutcome::Stop;
+        };
         let Ok(deadline) = Deadline::new() else {
             return super::ViewSendOutcome::Retry;
         };
         let signal = deadline.0.signal();
-        let Some(builder) = request("POST", path, Some(&signal)) else {
-            return super::ViewSendOutcome::Stop;
-        };
-        let Ok(built) = builder.cache(web_sys::RequestCache::NoStore).json(body) else {
+        let Ok(built) = Request::post(path)
+            .abort_signal(Some(&signal))
+            .cache(web_sys::RequestCache::NoStore)
+            .header("accept", codec.accept_header())
+            .header("content-type", codec.content_type())
+            .body(js_sys::Uint8Array::from(payload.as_slice()))
+        else {
             return super::ViewSendOutcome::Stop;
         };
         match built.send().await {
@@ -1674,7 +1718,7 @@ mod http {
         }
     }
 
-    pub(crate) async fn reputation_get<T: DeserializeOwned>(
+    pub(crate) async fn reputation_get<T: super::wire::WireDecode>(
         path: &str,
     ) -> Result<T, crate::contract::reputation::Fault> {
         use crate::contract::reputation::Fault;
@@ -1683,35 +1727,41 @@ mod http {
             state: String,
         }
 
+        let codec = super::api_codec();
         let deadline = Deadline::new().map_err(|_| Fault::Network)?;
         let response = Request::get(path)
             .abort_signal(Some(&deadline.0.signal()))
             .cache(web_sys::RequestCache::NoStore)
-            .header("accept", "application/json")
+            .header("accept", codec.accept_header())
             .send()
             .await
             .map_err(|_| Fault::Network)?;
-        if response.status() == 200 {
-            return response.json().await.map_err(|_| Fault::Unavailable);
-        }
         let status = response.status();
-        let body = response.json::<Withheld>().await.ok();
-        Err(Fault::from_response(
-            status,
-            body.as_ref().map_or("", |body| &body.state),
-        ))
-    }
-
-    pub async fn get<T: DeserializeOwned>(path: &str) -> Result<T, ApiError> {
-        let deadline = bounded(path).then(Deadline::new).transpose()?;
-        let signal = deadline.as_ref().map(|deadline| deadline.0.signal());
-        let response = Request::get(path)
-            .abort_signal(signal.as_ref())
-            .header("accept", "application/json")
-            .send()
-            .await
-            .map_err(|_| ApiError::Network)?;
-        decode(path, response).await
+        let content_type = response.headers().get("content-type");
+        let bytes = response.binary().await.map_err(|_| Fault::Network)?;
+        if status == 200 {
+            return super::wire::decode_response::<T, T::Proto>(
+                codec,
+                status,
+                content_type.as_deref(),
+                &bytes,
+            )
+            .map_err(|_| Fault::Unavailable);
+        }
+        let format = content_type
+            .as_deref()
+            .and_then(super::wire::WireCodec::from_content_type);
+        let state = match format {
+            Some(super::wire::WireCodec::Protobuf) => {
+                crate::contract::proto::reputation_pb::Withheld::decode(bytes.as_slice())
+                    .ok()
+                    .map(|pb| pb.state)
+            }
+            _ => serde_json::from_slice::<Withheld>(&bytes)
+                .ok()
+                .map(|w| w.state),
+        };
+        Err(Fault::from_response(status, state.as_deref().unwrap_or("")))
     }
 
     pub(super) async fn following_feed(
@@ -1719,109 +1769,24 @@ mod http {
         return_scope: Option<&str>,
     ) -> Result<(crate::contract::FeedResponse, Option<String>), ApiError> {
         const RETURN_SCOPE: &str = "x-vink-feed-return-scope";
+        let codec = super::api_codec();
         let deadline = Deadline::new()?;
         let signal = deadline.0.signal();
         let mut request = Request::get(path)
             .cache(web_sys::RequestCache::NoStore)
             .abort_signal(Some(&signal))
-            .header("accept", "application/json");
+            .header("accept", codec.accept_header());
         if let Some(scope) = return_scope {
             request = request.header(RETURN_SCOPE, scope);
         }
         let response = request.send().await.map_err(|_| ApiError::Network)?;
         let scope = response.headers().get(RETURN_SCOPE);
-        Ok((decode(path, response).await?, scope))
-    }
-
-    pub async fn send<B: Serialize, T: DeserializeOwned>(
-        method: &str,
-        path: &str,
-        body: Option<&B>,
-    ) -> Result<T, ApiError> {
-        let deadline = bounded(path).then(Deadline::new).transpose()?;
-        let signal = deadline.as_ref().map(|deadline| deadline.0.signal());
-        let builder = request(method, path, signal.as_ref())
-            .filter(|_| method != "GET")
-            .ok_or(ApiError::Unexpected { status: 0 })?;
-        let request = match body {
-            Some(body) => builder
-                .json(body)
-                .map_err(|_| ApiError::Unexpected { status: 0 })?,
-            None => builder
-                .build()
-                .map_err(|_| ApiError::Unexpected { status: 0 })?,
-        };
-        let response = request.send().await.map_err(|_| ApiError::Network)?;
-        decode(path, response).await
-    }
-
-    /// A public read. `no-cache` makes the browser revalidate any stored representation with
-    /// its validator (READ-01 ETag) before use, so a merged 304 is a real origin confirmation and
-    /// never a fresh-cache hit dated "now". The app sends no validator itself; should a raw 304
-    /// still arrive, one unconditional `reload` request replaces it (never an empty JSON parse).
-    pub async fn public<T: DeserializeOwned>(path: &str) -> crate::freshness::Outcome<T> {
-        use crate::freshness::{Outcome, PublicStatus, public_status};
-        use web_sys::RequestCache;
-
-        let temporary = Outcome::Temporary { retry_after: None };
-        for cache in [RequestCache::NoCache, RequestCache::Reload] {
-            let Ok(deadline) = Deadline::new() else {
-                return temporary;
-            };
-            let signal = deadline.0.signal();
-            let Ok(response) = Request::get(path)
-                .cache(cache)
-                .abort_signal(Some(&signal))
-                .header("accept", "application/json")
-                .send()
-                .await
-            else {
-                return temporary;
-            };
-            let status = response.status();
-            match public_status(status) {
-                PublicStatus::Body => {
-                    return response.json::<T>().await.map_or(temporary, Outcome::Fresh);
-                }
-                PublicStatus::Unconditional => continue,
-                PublicStatus::Removed => return Outcome::Removed,
-                PublicStatus::Rejected => {
-                    let body = response.text().await.ok();
-                    let rejection = crate::contract::classify_public_read_bytes(
-                        status,
-                        body.as_deref().map(str::as_bytes),
-                    );
-                    return Outcome::Rejected(rejection);
-                }
-                PublicStatus::Temporary => {
-                    let retry_after = response
-                        .headers()
-                        .get("retry-after")
-                        .and_then(|value| crate::freshness::retry_after_ms(&value));
-                    return Outcome::Temporary { retry_after };
-                }
-            }
-        }
-        temporary
-    }
-
-    /// An empty success body (`204`) decodes as a unit answer instead of failing the JSON parse.
-    async fn decode<T: DeserializeOwned>(path: &str, response: Response) -> Result<T, ApiError> {
-        let status = response.status();
-        if (200..300).contains(&status) {
-            let text = response.text().await.map_err(|_| ApiError::Network)?;
-            return crate::contract::decode_success(&text).ok_or(ApiError::Unexpected { status });
-        }
-        let envelope = response.json::<ErrorEnvelope>().await.ok();
-        // Refresh only authority refusals, not an ordinary forbidden operation (e.g. self
-        // endorsement). The existing tab owner remains the sole session reader.
-        if !is_auth(path) && !path.starts_with("/api/v1/me/notifications") {
-            vink_web_auth::browser::report_refusal(
-                status,
-                envelope.as_ref().map(|e| e.error.code.as_str()),
-            );
-        }
-        Err(ApiError::from_response(status, envelope))
+        let body = decode_typed::<
+            crate::contract::FeedResponse,
+            crate::contract::proto::discovery_pb::FollowingFeedResponse,
+        >(codec, path, response)
+        .await?;
+        Ok((body, scope))
     }
 
     pub(super) async fn typed_get<T, P>(
@@ -2607,6 +2572,16 @@ pub fn work_view_path(work_id: &str) -> String {
 #[derive(Serialize)]
 struct RecordWorkViewBody<'a> {
     event_id: &'a str,
+}
+
+#[cfg(feature = "browser")]
+impl wire::WireEncode for RecordWorkViewBody<'_> {
+    type Proto = crate::contract::proto::discovery_pb::RecordWorkViewRequest;
+    fn to_proto(&self) -> Self::Proto {
+        crate::contract::proto::discovery_pb::RecordWorkViewRequest {
+            event_id: Some(self.event_id.to_owned()),
+        }
+    }
 }
 
 #[cfg(feature = "browser")]

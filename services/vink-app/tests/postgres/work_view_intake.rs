@@ -638,3 +638,71 @@ async fn http_ingest_limit_drops_over_ceiling_silently_without_touching_database
             .unwrap();
     assert_eq!(db_total_after, i64::from(INGEST_LIMIT.requests) + 1);
 }
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn protobuf_work_view_records_204_and_rejects_malformed(pool: PgPool) {
+    use prost::Message;
+    use vink_app::http::proto::{common_pb, discovery_pb};
+
+    seed(&pool).await;
+    let app = guest_app(&pool);
+    let path = format!("/api/v1/works/{}/views", dev_seed::SAMPLE_WORK);
+    let event_id = event_at(OffsetDateTime::now_utc());
+    let req_pb = discovery_pb::RecordWorkViewRequest {
+        event_id: Some(event_id),
+    }
+    .encode_to_vec();
+
+    // Valid Protobuf intake returns 204 No Content and writes 1 view in PostgreSQL.
+    let (status, headers, body) = send_raw_request(
+        &app,
+        "POST",
+        &path,
+        None,
+        &[
+            ("origin", ORIGIN),
+            ("content-type", "application/protobuf"),
+            ("accept", "application/protobuf"),
+        ],
+        req_pb,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert!(body.is_empty());
+    assert_eq!(headers[header::CACHE_CONTROL], "no-store");
+    let total: i64 = sqlx::query_scalar("SELECT views FROM work_view_totals WHERE work_id = $1")
+        .bind(dev_seed::SAMPLE_WORK)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(total, 1);
+
+    // Corrupt Protobuf body is refused with 422 Protobuf ErrorEnvelope and writes nothing.
+    let (s_bad, h_bad, b_bad) = send_raw_request(
+        &app,
+        "POST",
+        &path,
+        None,
+        &[
+            ("origin", ORIGIN),
+            ("content-type", "application/protobuf"),
+            ("accept", "application/protobuf"),
+        ],
+        vec![0xff, 0xff, 0xff],
+    )
+    .await;
+    assert_eq!(s_bad, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(h_bad[header::CONTENT_TYPE], "application/protobuf");
+    let err = common_pb::ErrorEnvelope::decode(b_bad.as_slice())
+        .unwrap()
+        .error
+        .unwrap();
+    assert_eq!(err.code, "validation_failed");
+    let total_after: i64 =
+        sqlx::query_scalar("SELECT views FROM work_view_totals WHERE work_id = $1")
+            .bind(dev_seed::SAMPLE_WORK)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(total_after, 1);
+}

@@ -49,6 +49,7 @@ import { discoveryReturnPosition } from './discovery-return-position.mjs';
 import { recordTransport } from './web-request-ledger.mjs';
 import { readerBeforeHydration, readerGuestHistory } from './reader-ssr-boundary.mjs';
 import { workViewsE2E } from './work-views-smoke.mjs';
+import { SCHEMAS, requestBody } from './protobuf-request.mjs';
 import { deskEmptyState, deskGuest } from './desk-empty-smoke.mjs';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -1357,8 +1358,13 @@ async function conditionalPublicReads(page) {
     const response = await fetch(`${args.base}/api/v1/works/${missing}/publication`, { headers: { 'If-None-Match': '*' } });
     check(response.status === 404 && response.headers.get('cache-control') === 'no-store' && !response.headers.has('etag'), `${missing}: still 404 (no-store) with If-None-Match: *`);
   }
-  const list = await fetch(`${args.base}/api/v1/works`);
+  const list = await fetch(`${args.base}/api/v1/works`, {
+    headers: { Accept: 'application/protobuf, application/json;q=0.5' },
+  });
   const listEtag = list.headers.get('etag');
+  check(list.status === 200 && list.headers.get('content-type') === 'application/protobuf' &&
+    list.headers.get('vary')?.toLowerCase() === 'accept',
+    '/api/v1/works negotiates Protobuf with Vary: Accept');
   await list.arrayBuffer();
 
   const requests = new Map();
@@ -6592,7 +6598,7 @@ async function discussionReadingAndWrites(page) {
     await page.eval(`document.documentElement.style.fontSize=''; delete document.documentElement.dataset.theme`);
     await page.viewport(1280);
     await page.send('Emulation.setEmulatedMedia', {features:[LIGHT_SYSTEM]});
-    const first = JSON.parse(held[0].request.postData), replay = JSON.parse(held[1].request.postData);
+    const first = requestBody(held[0].request, SCHEMAS.submitComment), replay = requestBody(held[1].request, SCHEMAS.submitComment);
     check(JSON.stringify(first) === JSON.stringify(replay) && held[1].responseStatusCode === 200, 'reconciliation replays exactly the same key/body/target; server returns the original receipt');
     await page.send('Fetch.continueRequest', { requestId: held[1].requestId });
     await page.waitFor(`document.querySelector('[data-testid=discussion-receipt]')?.textContent.includes('Chờ duyệt') && document.querySelector('#comments-mode')?.getAttribute('aria-busy') === 'false'`, 'accepted-for-review receipt');
@@ -7080,7 +7086,7 @@ async function discussionReadingAndWrites(page) {
       await sleep(50);
     }
     const [replyRequest] = replyRequests;
-    const request = JSON.parse(replyRequest.request.postData);
+    const request = requestBody(replyRequest.request, SCHEMAS.submitComment);
     check(request.target_id === replyId && request.body === draft && !!request.command_key,
       '#616 reply-to-reply posts the exact target and composed draft through the existing request');
     const compactPending = await page.eval(`(() => {

@@ -633,3 +633,154 @@ async fn moderation_queue_custom_plans_are_scoped_to_each_read_transaction(pool:
     );
     pinned.close().await;
 }
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn protobuf_product_moderation_authority_recusal_conflict_and_staff_isolation(pool: PgPool) {
+    use prost::Message;
+    use vink_app::http::proto::{common_pb, moderation_pb};
+
+    let app = app(&pool).await;
+    corpus(&pool, 3).await;
+    let moderator = dev_seed::OTHER_PRINCIPAL;
+    let owner = dev_seed::SAMPLE_AUTHOR;
+    appoint(&pool, moderator).await;
+    appoint(&pool, owner).await;
+    grant(&pool, moderator, None, false, false).await;
+    grant(&pool, owner, None, false, false).await;
+
+    // 1. Product moderator reads queue page in Protobuf (`no-store`).
+    let (s_q, h_q, b_q) = send_raw_request(
+        &app,
+        "GET",
+        WORKS,
+        Some(moderator),
+        &[("accept", "application/protobuf")],
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(s_q, StatusCode::OK);
+    assert_eq!(h_q[header::CONTENT_TYPE], "application/protobuf");
+    assert_eq!(h_q[header::CACHE_CONTROL], "no-store");
+    let page = moderation_pb::WorkModerationPage::decode(b_q.as_slice()).unwrap();
+    assert_eq!(page.items.len(), 3);
+
+    // 2. Claim succeeds in Protobuf; stale expected_version returns 409 version_conflict.
+    let claim_path = format!("/api/v1/moderation/works/cases/{}/claim", id(1));
+    let claim_v1 = moderation_pb::CaseExpectedVersionRequest {
+        expected_version: Some(1),
+    }
+    .encode_to_vec();
+    let (s_claim, h_claim, b_claim) = send_raw_request(
+        &app,
+        "POST",
+        &claim_path,
+        Some(moderator),
+        &[
+            ("origin", ORIGIN),
+            ("content-type", "application/protobuf"),
+            ("accept", "application/protobuf"),
+        ],
+        claim_v1.clone(),
+    )
+    .await;
+    assert_eq!(s_claim, StatusCode::OK);
+    assert_eq!(h_claim[header::CONTENT_TYPE], "application/protobuf");
+    let claimed = moderation_pb::CaseStatus::decode(b_claim.as_slice()).unwrap();
+    assert_eq!(claimed.version, 2);
+
+    let (s_stale, h_stale, b_stale) = send_raw_request(
+        &app,
+        "POST",
+        &claim_path,
+        Some(moderator),
+        &[
+            ("origin", ORIGIN),
+            ("content-type", "application/protobuf"),
+            ("accept", "application/protobuf"),
+        ],
+        claim_v1.clone(),
+    )
+    .await;
+    assert_eq!(s_stale, StatusCode::CONFLICT);
+    assert_eq!(h_stale[header::CONTENT_TYPE], "application/protobuf");
+    assert_eq!(
+        common_pb::ErrorEnvelope::decode(b_stale.as_slice())
+            .unwrap()
+            .error
+            .unwrap()
+            .code,
+        "case_version_stale"
+    );
+
+    // 3. Recusal: work owner with moderator grant cannot act on their own work (403 in Protobuf).
+    let own_claim_path = format!("/api/v1/moderation/works/cases/{}/claim", id(2));
+    let (s_recuse, h_recuse, b_recuse) = send_raw_request(
+        &app,
+        "POST",
+        &own_claim_path,
+        Some(owner),
+        &[
+            ("origin", ORIGIN),
+            ("content-type", "application/protobuf"),
+            ("accept", "application/protobuf"),
+        ],
+        claim_v1,
+    )
+    .await;
+    assert_eq!(s_recuse, StatusCode::FORBIDDEN);
+    assert_eq!(h_recuse[header::CONTENT_TYPE], "application/protobuf");
+    assert_eq!(
+        common_pb::ErrorEnvelope::decode(b_recuse.as_slice())
+            .unwrap()
+            .error
+            .unwrap()
+            .code,
+        "recused"
+    );
+
+    // 4. Wrong session purpose: Staff cookie alone on Product route is refused (401 Protobuf).
+    let staff_cookie = format!("{STAFF_SESSION_COOKIE}=staff-{moderator}");
+    let (s_wrong, h_wrong, b_wrong) = send_raw_request(
+        &app,
+        "GET",
+        WORKS,
+        None,
+        &[
+            ("cookie", &staff_cookie),
+            ("accept", "application/protobuf"),
+        ],
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(s_wrong, StatusCode::UNAUTHORIZED);
+    assert_eq!(h_wrong[header::CONTENT_TYPE], "application/protobuf");
+    assert_eq!(
+        common_pb::ErrorEnvelope::decode(b_wrong.as_slice())
+            .unwrap()
+            .error
+            .unwrap()
+            .code,
+        "unauthenticated"
+    );
+
+    // 5. Staff route stays JSON until PR 06 even when caller sends Accept: application/protobuf.
+    moderation::add_admin_seat(
+        &mut pool.acquire().await.unwrap(),
+        "fixture",
+        PrincipalId::from_uuid(moderator),
+        None,
+    )
+    .await
+    .unwrap();
+    let (s_staff, h_staff, _) = send_raw_request(
+        &app,
+        "GET",
+        APPEALS,
+        Some(moderator),
+        &[("accept", "application/protobuf")],
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(s_staff, StatusCode::OK);
+    assert_eq!(h_staff[header::CONTENT_TYPE], "application/json");
+}

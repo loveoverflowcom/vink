@@ -1078,6 +1078,34 @@
           "reserved_numbers": [],
           "reserved_names": []
         },
+        "EndorsementObserved": {
+          "fields": {
+            "1": {
+              "name": "selected",
+              "wire_type": "Bool",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "version",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "order",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
         "ErrorBody": {
           "fields": {
             "1": {
@@ -1146,6 +1174,13 @@
             "10": {
               "name": "tags",
               "wire_type": ".vink.product.common.v1.StoredTags",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "11": {
+              "name": "endorsement",
+              "wire_type": ".vink.product.common.v1.EndorsementObserved",
               "label": "optional",
               "proto3_optional": true,
               "oneof": null
@@ -1342,6 +1377,1426 @@
           "reserved_names": []
         }
       }
+    },
+    "vink/product/discovery/v1/discovery.proto": {
+      "package": "vink.product.discovery.v1",
+      "messages": {
+        "AuthorPage": {
+          "fields": {
+            "1": {
+              "name": "authors",
+              "wire_type": ".vink.product.common.v1.PublicAuthorRef",
+              "label": "repeated",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "next_cursor",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "FollowingFeedChecked": {
+          "fields": {
+            "1": {
+              "name": "viewer",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "retained",
+              "wire_type": ".vink.product.discovery.v1.WorkCard",
+              "label": "repeated",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "FollowingFeedPage": {
+          "fields": {
+            "1": {
+              "name": "viewer",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "has_following",
+              "wire_type": "Bool",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "works",
+              "wire_type": ".vink.product.discovery.v1.WorkCard",
+              "label": "repeated",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "4": {
+              "name": "retained",
+              "wire_type": ".vink.product.discovery.v1.WorkCard",
+              "label": "repeated",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "5": {
+              "name": "next_cursor",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "FollowingFeedResponse": {
+          "fields": {
+            "1": {
+              "name": "page",
+              "wire_type": ".vink.product.discovery.v1.FollowingFeedPage",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": "state"
+            },
+            "2": {
+              "name": "checked",
+              "wire_type": ".vink.product.discovery.v1.FollowingFeedChecked",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": "state"
+            },
+            "3": {
+              "name": "restart",
+              "wire_type": ".vink.product.discovery.v1.FollowingFeedRestart",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": "state"
+            }
+          },
+          "oneofs": {
+            "state": [
+              1,
+              2,
+              3
+            ]
+          },
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "FollowingFeedRestart": {
+          "fields": {},
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "RecordWorkViewRequest": {
+          "fields": {
+            "1": {
+              "name": "event_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "TagFilter": {
+          "fields": {
+            "1": {
+              "name": "requested",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "resolution",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "tag",
+              "wire_type": ".vink.product.tags.v1.Tag",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "WorkCard": {
+          "fields": {
+            "1": {
+              "name": "work_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "title",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "excerpt",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "4": {
+              "name": "author_display_name",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "5": {
+              "name": "author",
+              "wire_type": ".vink.product.common.v1.AuthorProjection",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "6": {
+              "name": "published_at_rfc3339",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "7": {
+              "name": "first_published_at_rfc3339",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "8": {
+              "name": "tags",
+              "wire_type": ".vink.product.common.v1.PublicTag",
+              "label": "repeated",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "9": {
+              "name": "child_tags",
+              "wire_type": ".vink.product.common.v1.PublicTag",
+              "label": "repeated",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "WorkFilters": {
+          "fields": {
+            "1": {
+              "name": "q",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "2": {
+              "name": "tags",
+              "wire_type": ".vink.product.discovery.v1.TagFilter",
+              "label": "repeated",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "WorkList": {
+          "fields": {
+            "1": {
+              "name": "works",
+              "wire_type": ".vink.product.discovery.v1.WorkCard",
+              "label": "repeated",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "filters",
+              "wire_type": ".vink.product.discovery.v1.WorkFilters",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "next_cursor",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        }
+      },
+      "enums": {}
+    },
+    "vink/product/discussion/v1/discussion.proto": {
+      "package": "vink.product.discussion.v1",
+      "messages": {
+        "Comment": {
+          "fields": {
+            "1": {
+              "name": "comment_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "visibility",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "author_display_name",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "4": {
+              "name": "author",
+              "wire_type": ".vink.product.discussion.v1.CommentAuthor",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "5": {
+              "name": "body_format",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "6": {
+              "name": "body",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "7": {
+              "name": "created_at_rfc3339",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "8": {
+              "name": "reply_to",
+              "wire_type": ".vink.product.discussion.v1.ReplyTo",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "9": {
+              "name": "can_remove",
+              "wire_type": "Bool",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "10": {
+              "name": "rejection_reason",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "CommentAuthor": {
+          "fields": {
+            "1": {
+              "name": "attribution",
+              "wire_type": ".vink.product.common.v1.AuthorProjection",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "is_moderator",
+              "wire_type": "Bool",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "CommentsSettings": {
+          "fields": {
+            "1": {
+              "name": "comments_open",
+              "wire_type": "Bool",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "generation",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "CommentsSettingsRequest": {
+          "fields": {
+            "1": {
+              "name": "expected_generation",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "2": {
+              "name": "comments_open",
+              "wire_type": "Bool",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "DiscussionPage": {
+          "fields": {
+            "1": {
+              "name": "work_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "settings",
+              "wire_type": ".vink.product.discussion.v1.CommentsSettings",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "viewer_is_work_author",
+              "wire_type": "Bool",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "4": {
+              "name": "roots",
+              "wire_type": ".vink.product.discussion.v1.RootThread",
+              "label": "repeated",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "5": {
+              "name": "next_cursor",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "OwnComment": {
+          "fields": {
+            "1": {
+              "name": "comment_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "status",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "body_format",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "4": {
+              "name": "body",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "5": {
+              "name": "created_at_rfc3339",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "6": {
+              "name": "placement",
+              "wire_type": ".vink.product.discussion.v1.OwnPlacement",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "7": {
+              "name": "rejection_reason",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "8": {
+              "name": "can_remove",
+              "wire_type": "Bool",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "OwnCommentList": {
+          "fields": {
+            "1": {
+              "name": "work_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "comments",
+              "wire_type": ".vink.product.discussion.v1.OwnComment",
+              "label": "repeated",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "next_cursor",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "OwnPlacement": {
+          "fields": {
+            "1": {
+              "name": "root",
+              "wire_type": ".vink.product.discussion.v1.OwnRootPlacement",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": "kind"
+            },
+            "2": {
+              "name": "reply",
+              "wire_type": ".vink.product.discussion.v1.OwnReplyPlacement",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": "kind"
+            }
+          },
+          "oneofs": {
+            "kind": [
+              1,
+              2
+            ]
+          },
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "OwnReplyPlacement": {
+          "fields": {
+            "1": {
+              "name": "root_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "root_listed",
+              "wire_type": "Bool",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "reply_to",
+              "wire_type": ".vink.product.discussion.v1.ReplyTo",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "OwnRootPlacement": {
+          "fields": {},
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "PublicComment": {
+          "fields": {
+            "1": {
+              "name": "comment_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "author_display_name",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "author",
+              "wire_type": ".vink.product.discussion.v1.CommentAuthor",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "4": {
+              "name": "body_format",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "5": {
+              "name": "body",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "6": {
+              "name": "created_at_rfc3339",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "7": {
+              "name": "reply_to",
+              "wire_type": ".vink.product.discussion.v1.ReplyTo",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "PublicDiscussionPage": {
+          "fields": {
+            "1": {
+              "name": "work_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "settings",
+              "wire_type": ".vink.product.discussion.v1.CommentsSettings",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "roots",
+              "wire_type": ".vink.product.discussion.v1.PublicRootThread",
+              "label": "repeated",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "4": {
+              "name": "next_cursor",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "PublicReplyList": {
+          "fields": {
+            "1": {
+              "name": "replies",
+              "wire_type": ".vink.product.discussion.v1.PublicComment",
+              "label": "repeated",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "next_cursor",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "PublicRootThread": {
+          "fields": {
+            "1": {
+              "name": "root",
+              "wire_type": ".vink.product.discussion.v1.PublicRootView",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "public_replies",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "preview",
+              "wire_type": ".vink.product.discussion.v1.PublicComment",
+              "label": "repeated",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "4": {
+              "name": "preview_next_cursor",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "PublicRootView": {
+          "fields": {
+            "1": {
+              "name": "comment",
+              "wire_type": ".vink.product.discussion.v1.PublicComment",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": "kind"
+            },
+            "2": {
+              "name": "anchor",
+              "wire_type": ".vink.product.discussion.v1.RootAnchor",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": "kind"
+            }
+          },
+          "oneofs": {
+            "kind": [
+              1,
+              2
+            ]
+          },
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "RemovedComment": {
+          "fields": {
+            "1": {
+              "name": "comment_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "status",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "ReplyList": {
+          "fields": {
+            "1": {
+              "name": "replies",
+              "wire_type": ".vink.product.discussion.v1.Comment",
+              "label": "repeated",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "next_cursor",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "ReplyTo": {
+          "fields": {
+            "1": {
+              "name": "root",
+              "wire_type": ".vink.product.discussion.v1.ReplyToRoot",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": "kind"
+            },
+            "2": {
+              "name": "reply",
+              "wire_type": ".vink.product.discussion.v1.ReplyToReply",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": "kind"
+            },
+            "3": {
+              "name": "unavailable",
+              "wire_type": ".vink.product.discussion.v1.ReplyToUnavailable",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": "kind"
+            }
+          },
+          "oneofs": {
+            "kind": [
+              1,
+              2,
+              3
+            ]
+          },
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "ReplyToReply": {
+          "fields": {
+            "1": {
+              "name": "comment_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "author_display_name",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "author",
+              "wire_type": ".vink.product.common.v1.AuthorProjection",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "ReplyToRoot": {
+          "fields": {},
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "ReplyToUnavailable": {
+          "fields": {},
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "RootAnchor": {
+          "fields": {
+            "1": {
+              "name": "comment_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "created_at_rfc3339",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "RootThread": {
+          "fields": {
+            "1": {
+              "name": "root",
+              "wire_type": ".vink.product.discussion.v1.RootView",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "public_replies",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "preview",
+              "wire_type": ".vink.product.discussion.v1.Comment",
+              "label": "repeated",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "4": {
+              "name": "preview_next_cursor",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "RootView": {
+          "fields": {
+            "1": {
+              "name": "comment",
+              "wire_type": ".vink.product.discussion.v1.Comment",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": "kind"
+            },
+            "2": {
+              "name": "anchor",
+              "wire_type": ".vink.product.discussion.v1.RootAnchor",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": "kind"
+            }
+          },
+          "oneofs": {
+            "kind": [
+              1,
+              2
+            ]
+          },
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "SubmitCommentRequest": {
+          "fields": {
+            "1": {
+              "name": "target_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "2": {
+              "name": "body_format",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "3": {
+              "name": "body",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "4": {
+              "name": "command_key",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "SubmittedComment": {
+          "fields": {
+            "1": {
+              "name": "comment_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "status",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "replayed",
+              "wire_type": "Bool",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        }
+      },
+      "enums": {}
+    },
+    "vink/product/endorsement/v1/endorsement.proto": {
+      "package": "vink.product.endorsement.v1",
+      "messages": {
+        "CommentEndorsementRequest": {
+          "fields": {
+            "1": {
+              "name": "command_key",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "2": {
+              "name": "expected_order",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "3": {
+              "name": "endorsed",
+              "wire_type": "Bool",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "CommentEndorsementSummary": {
+          "fields": {
+            "1": {
+              "name": "comment_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "status",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "count",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "CommentOwnEndorsement": {
+          "fields": {
+            "1": {
+              "name": "comment_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "own",
+              "wire_type": ".vink.product.endorsement.v1.OwnEndorsementState",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "EndorsementState": {
+          "fields": {
+            "1": {
+              "name": "selected",
+              "wire_type": "Bool",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "version",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "order",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "EndorsementSummary": {
+          "fields": {
+            "1": {
+              "name": "status",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "count",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "EndorsementSummaryList": {
+          "fields": {
+            "1": {
+              "name": "work_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "work",
+              "wire_type": ".vink.product.endorsement.v1.WorkEndorsementSummary",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "comments",
+              "wire_type": ".vink.product.endorsement.v1.CommentEndorsementSummary",
+              "label": "repeated",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "EndorsementWrite": {
+          "fields": {
+            "1": {
+              "name": "work_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "revision_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "3": {
+              "name": "comment_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "4": {
+              "name": "outcome",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "5": {
+              "name": "endorsement",
+              "wire_type": ".vink.product.endorsement.v1.EndorsementState",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "6": {
+              "name": "committed",
+              "wire_type": ".vink.product.endorsement.v1.EndorsementState",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "7": {
+              "name": "summary",
+              "wire_type": ".vink.product.endorsement.v1.EndorsementSummary",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "OwnEndorsementList": {
+          "fields": {
+            "1": {
+              "name": "work_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "revision_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "work",
+              "wire_type": ".vink.product.endorsement.v1.OwnEndorsementState",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "4": {
+              "name": "comments",
+              "wire_type": ".vink.product.endorsement.v1.CommentOwnEndorsement",
+              "label": "repeated",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "OwnEndorsementState": {
+          "fields": {
+            "1": {
+              "name": "state",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "version",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "3": {
+              "name": "order",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "4": {
+              "name": "can_endorse",
+              "wire_type": "Bool",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "5": {
+              "name": "blocked_reason",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "WorkEndorsementRequest": {
+          "fields": {
+            "1": {
+              "name": "command_key",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "2": {
+              "name": "expected_order",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "3": {
+              "name": "endorsed",
+              "wire_type": "Bool",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "4": {
+              "name": "revision_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "WorkEndorsementSummary": {
+          "fields": {
+            "1": {
+              "name": "status",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "count",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "3": {
+              "name": "revision_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        }
+      },
+      "enums": {}
     },
     "vink/product/follow/v1/follow.proto": {
       "package": "vink.product.follow.v1",
@@ -1987,6 +3442,723 @@
             "0": "SET_FOLLOW_OUTCOME_UNSPECIFIED",
             "1": "SET_FOLLOW_OUTCOME_ACCEPTED",
             "2": "SET_FOLLOW_OUTCOME_REPLAYED"
+          },
+          "reserved_numbers": [],
+          "reserved_names": []
+        }
+      }
+    },
+    "vink/product/moderation/v1/moderation.proto": {
+      "package": "vink.product.moderation.v1",
+      "messages": {
+        "AddCaseNoteRequest": {
+          "fields": {
+            "1": {
+              "name": "expected_version",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "2": {
+              "name": "note",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "CaseDetail": {
+          "fields": {
+            "1": {
+              "name": "viewer_is_admin",
+              "wire_type": "Bool",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "subject_kind",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "4": {
+              "name": "work_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "5": {
+              "name": "revision_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "6": {
+              "name": "content_digest",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "7": {
+              "name": "title",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "8": {
+              "name": "document",
+              "wire_type": ".vink.product.writing.v1.Document",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "9": {
+              "name": "author_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "10": {
+              "name": "author_name",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "11": {
+              "name": "decision_version",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "12": {
+              "name": "origin",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "13": {
+              "name": "version",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "14": {
+              "name": "state",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "15": {
+              "name": "claimed_by",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "16": {
+              "name": "notes",
+              "wire_type": ".vink.product.moderation.v1.NoteRecord",
+              "label": "repeated",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "17": {
+              "name": "created_at_rfc3339",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "CaseExpectedVersionRequest": {
+          "fields": {
+            "1": {
+              "name": "expected_version",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "CaseOpened": {
+          "fields": {
+            "1": {
+              "name": "case_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "version",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "CaseStatus": {
+          "fields": {
+            "1": {
+              "name": "status",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "version",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "CaseSummary": {
+          "fields": {
+            "1": {
+              "name": "title",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "2": {
+              "name": "id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "subject_kind",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "4": {
+              "name": "work_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "5": {
+              "name": "revision_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "6": {
+              "name": "decision_version",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "7": {
+              "name": "origin",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "8": {
+              "name": "version",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "9": {
+              "name": "state",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "10": {
+              "name": "claimed_by",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "11": {
+              "name": "created_at_rfc3339",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "CommentModerationQueue": {
+          "fields": {
+            "1": {
+              "name": "pending_total",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "items",
+              "wire_type": ".vink.product.moderation.v1.CommentQueueEntry",
+              "label": "repeated",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "next_cursor",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "CommentPostReview": {
+          "fields": {
+            "1": {
+              "name": "expected_version",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "CommentQueueEntry": {
+          "fields": {
+            "1": {
+              "name": "comment_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "work_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "work_title",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "4": {
+              "name": "kind",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "5": {
+              "name": "author_display_name",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "6": {
+              "name": "body_format",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "7": {
+              "name": "body_text",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "8": {
+              "name": "body",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "9": {
+              "name": "created_at_rfc3339",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "10": {
+              "name": "version",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "11": {
+              "name": "can_decide",
+              "wire_type": "Bool",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "ConcludeCaseOutcome": {
+          "fields": {
+            "1": {
+              "name": "status",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "verdict",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "ConcludeCaseRequest": {
+          "fields": {
+            "1": {
+              "name": "expected_version",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "2": {
+              "name": "verdict",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "3": {
+              "name": "reason",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "ModerationDecision": {
+          "fields": {
+            "1": {
+              "name": "comment_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "review",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "removed",
+              "wire_type": "Bool",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "4": {
+              "name": "version",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "ModerationDecisionRequest": {
+          "fields": {
+            "1": {
+              "name": "expected_version",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "2": {
+              "name": "action",
+              "wire_type": ".vink.product.moderation.v1.ModerationAction",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "reason",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "NoteRecord": {
+          "fields": {
+            "1": {
+              "name": "id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "author_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "note",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "4": {
+              "name": "created_at_rfc3339",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "PostCommentReviewRequest": {
+          "fields": {
+            "1": {
+              "name": "expected_version",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "2": {
+              "name": "reason",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "UnpublishWorkRequest": {
+          "fields": {
+            "1": {
+              "name": "expected_revision_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "2": {
+              "name": "expected_decision_version",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "3": {
+              "name": "reason",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "UnpublishedWork": {
+          "fields": {
+            "1": {
+              "name": "work_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "revision_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "decision_version",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "WorkModerationPage": {
+          "fields": {
+            "1": {
+              "name": "authority_key",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "items",
+              "wire_type": ".vink.product.moderation.v1.CaseSummary",
+              "label": "repeated",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "next_cursor",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "WorkModerationQueue": {
+          "fields": {
+            "1": {
+              "name": "items",
+              "wire_type": ".vink.product.moderation.v1.CaseSummary",
+              "label": "repeated",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "WorkPostReview": {
+          "fields": {
+            "1": {
+              "name": "expected_revision_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "expected_decision_version",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        }
+      },
+      "enums": {
+        "ModerationAction": {
+          "values": {
+            "0": "MODERATION_ACTION_UNSPECIFIED",
+            "1": "MODERATION_ACTION_APPROVE",
+            "2": "MODERATION_ACTION_REJECT",
+            "3": "MODERATION_ACTION_REMOVE"
           },
           "reserved_numbers": [],
           "reserved_names": []
@@ -4487,6 +6659,499 @@
               "wire_type": "Int64",
               "label": "optional",
               "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        }
+      },
+      "enums": {}
+    },
+    "vink/product/reports/v1/reports.proto": {
+      "package": "vink.product.reports.v1",
+      "messages": {
+        "ReportQueue": {
+          "fields": {
+            "1": {
+              "name": "items",
+              "wire_type": ".vink.product.reports.v1.ReportSummary",
+              "label": "repeated",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "next_cursor",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "ReportReceipt": {
+          "fields": {
+            "1": {
+              "name": "report_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "ReportResolution": {
+          "fields": {
+            "1": {
+              "name": "report_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "status",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "version",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "ReportSummary": {
+          "fields": {
+            "1": {
+              "name": "report_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "kind",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "work_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "4": {
+              "name": "revision_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "5": {
+              "name": "comment_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "6": {
+              "name": "observed_version",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "7": {
+              "name": "reason",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "8": {
+              "name": "status",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "9": {
+              "name": "version",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "10": {
+              "name": "created_at_rfc3339",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "ResolveReportRequest": {
+          "fields": {
+            "1": {
+              "name": "expected_version",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "2": {
+              "name": "disposition",
+              "wire_type": ".vink.product.reports.v1.ReportDisposition",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "reason",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "4": {
+              "name": "related_decision_version",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "SubmitReportRequest": {
+          "fields": {
+            "1": {
+              "name": "kind",
+              "wire_type": ".vink.product.reports.v1.ReportKind",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "target_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "3": {
+              "name": "reason",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "4": {
+              "name": "details",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "5": {
+              "name": "command_key",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        }
+      },
+      "enums": {
+        "ReportDisposition": {
+          "values": {
+            "0": "REPORT_DISPOSITION_UNSPECIFIED",
+            "1": "REPORT_DISPOSITION_DISMISSED",
+            "2": "REPORT_DISPOSITION_ACTIONED",
+            "3": "REPORT_DISPOSITION_ESCALATED"
+          },
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "ReportKind": {
+          "values": {
+            "0": "REPORT_KIND_UNSPECIFIED",
+            "1": "REPORT_KIND_CONTENT_WORK",
+            "2": "REPORT_KIND_CONTENT_COMMENT",
+            "3": "REPORT_KIND_ACCOUNT_PRIVACY_TECH"
+          },
+          "reserved_numbers": [],
+          "reserved_names": []
+        }
+      }
+    },
+    "vink/product/reputation/v1/reputation.proto": {
+      "package": "vink.product.reputation.v1",
+      "messages": {
+        "BoardEntry": {
+          "fields": {
+            "1": {
+              "name": "handle",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "pen_name",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "avatar",
+              "wire_type": ".vink.product.common.v1.AvatarRef",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "4": {
+              "name": "rating",
+              "wire_type": ".vink.product.reputation.v1.RatingValue",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": "value"
+            },
+            "5": {
+              "name": "growth",
+              "wire_type": ".vink.product.reputation.v1.GrowthValue",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": "value"
+            }
+          },
+          "oneofs": {
+            "value": [
+              4,
+              5
+            ]
+          },
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "BoardPage": {
+          "fields": {
+            "1": {
+              "name": "snapshot",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "board",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "calendar",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "4": {
+              "name": "period",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "5": {
+              "name": "generation",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "6": {
+              "name": "version",
+              "wire_type": "Int32",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "7": {
+              "name": "formula_version",
+              "wire_type": "Int32",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "8": {
+              "name": "eligibility_policy_version",
+              "wire_type": "Int32",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "9": {
+              "name": "metric_version",
+              "wire_type": "Int32",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "10": {
+              "name": "correction_revision",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "11": {
+              "name": "as_of_rfc3339",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "12": {
+              "name": "period_ends_at_rfc3339",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "13": {
+              "name": "coverage",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "14": {
+              "name": "entries",
+              "wire_type": ".vink.product.reputation.v1.BoardEntry",
+              "label": "repeated",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "15": {
+              "name": "next_cursor",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "CurrentScore": {
+          "fields": {
+            "1": {
+              "name": "state",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "score",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "formula_version",
+              "wire_type": "Int32",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "4": {
+              "name": "as_of_rfc3339",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "GrowthValue": {
+          "fields": {
+            "1": {
+              "name": "growth_tenths",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "score",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "RatingValue": {
+          "fields": {
+            "1": {
+              "name": "score",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "Withheld": {
+          "fields": {
+            "1": {
+              "name": "state",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
               "oneof": null
             }
           },

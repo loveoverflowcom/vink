@@ -92,6 +92,7 @@ pub fn routes(state: AppState) -> Router<AppState> {
             delete(remove_comment),
         )
         .route("/works/{work_id}/discussion/settings", put(set_settings))
+        .route_layer(middleware::from_fn(super::wire::negotiate))
         .layer(SetResponseHeaderLayer::overriding(
             header::CACHE_CONTROL,
             HeaderValue::from_static("no-store"),
@@ -113,6 +114,7 @@ pub fn routes(state: AppState) -> Router<AppState> {
             "/works/{work_id}/discussion/comments/{comment_id}/endorsement/me",
             put(set_comment_endorsement),
         )
+        .route_layer(middleware::from_fn(super::wire::negotiate))
         .layer(SetResponseHeaderLayer::overriding(
             header::CACHE_CONTROL,
             HeaderValue::from_static("no-store"),
@@ -130,14 +132,13 @@ pub fn routes(state: AppState) -> Router<AppState> {
             HeaderValue::from_static("no-store"),
         ));
     // Public reads (READ-01): a success sets its own validator and `private, no-cache`; errors
-    // carry `no-store` so a 404/503 never outlives recovery in a cache.
-    // Publication and Reader negotiate their codec (Epic #884 PR 04); the work list (PR 05) does
-    // not yet.
+    // carry `no-store` so a 404/503 never outlives recovery in a cache. All three public reads
+    // negotiate Protobuf/JSON with per-representation validators and `Vary: Accept`.
     let public = Router::new()
+        .route("/works", get(list_works))
         .route("/works/{work_id}/publication", get(get_publication))
         .route("/works/{work_id}/reader", get(get_reader))
         .route_layer(middleware::from_fn(super::wire::negotiate))
-        .route("/works", get(list_works))
         .layer(SetResponseHeaderLayer::if_not_present(
             header::CACHE_CONTROL,
             HeaderValue::from_static(PUBLIC_ERROR_CACHE_CONTROL),
@@ -200,6 +201,7 @@ pub fn routes(state: AppState) -> Router<AppState> {
                     "/works/{work_id}/views",
                     post(super::work_views::record_work_view),
                 )
+                .route_layer(middleware::from_fn(super::wire::negotiate))
                 .layer(SetResponseHeaderLayer::overriding(
                     header::CACHE_CONTROL,
                     HeaderValue::from_static("no-store"),
@@ -295,7 +297,7 @@ fn query_params<T>(query: Result<Query<T>, QueryRejection>) -> Result<T, ApiErro
 }
 
 /// The negotiated twin of [`json_body`]: the JSON refusal keeps its historical message.
-fn wire_body<T>(body: Result<WireBody<T>, WireBodyRejection>) -> Result<T, ApiError> {
+pub(super) fn wire_body<T>(body: Result<WireBody<T>, WireBodyRejection>) -> Result<T, ApiError> {
     body.map(|WireBody(body)| body)
         .map_err(WireBodyRejection::into_api)
 }
@@ -355,7 +357,7 @@ async fn list_works(
 ) -> Result<Response, ApiError> {
     let search = works_query(raw.as_deref())?;
     let page = state.vink.discover_works(search).await?;
-    conditional::respond(&headers, &WorkList::from(&page))
+    conditional::respond_wired(&headers, &WorkList::from(&page))
 }
 
 async fn get_publication(
@@ -826,14 +828,14 @@ async fn get_discussion(
     Actor(viewer): Actor,
     Path(raw): Path<String>,
     query: Result<Query<PageQuery>, QueryRejection>,
-) -> Result<Json<DiscussionPage>, ApiError> {
+) -> Result<Wired<DiscussionPage>, ApiError> {
     let work_id = work_id(&raw)?;
     let query = page_query(query)?;
     let page = state
         .vink
         .discussion(viewer, work_id, query.cursor.as_deref(), query.limit)
         .await?;
-    Ok(Json(DiscussionPage::new(work_id, &page, viewer)))
+    Ok(Wired(DiscussionPage::new(work_id, &page, viewer)))
 }
 
 /// No `Actor`: an Identity outage or a stale session cookie never hides the public discussion.
@@ -841,34 +843,34 @@ async fn get_public_discussion(
     State(state): State<AppState>,
     Path(raw): Path<String>,
     query: Result<Query<PageQuery>, QueryRejection>,
-) -> Result<Json<PublicDiscussionPage>, ApiError> {
+) -> Result<Wired<PublicDiscussionPage>, ApiError> {
     let work_id = work_id(&raw)?;
     let query = page_query(query)?;
     let page = state
         .vink
         .public_discussion(work_id, query.cursor.as_deref(), query.limit)
         .await?;
-    Ok(Json(PublicDiscussionPage::new(work_id, &page)))
+    Ok(Wired(PublicDiscussionPage::new(work_id, &page)))
 }
 
 async fn get_linked_public_comment(
     State(state): State<AppState>,
     Path((raw_work, raw_comment)): Path<(String, String)>,
-) -> Result<Json<super::contract::PublicRootThread>, ApiError> {
+) -> Result<Wired<super::contract::PublicRootThread>, ApiError> {
     let root = state
         .vink
         .store()
         .linked_public_comment(work_id(&raw_work)?, comment_id(&raw_comment)?)
         .await?
         .ok_or(ApiError::NotFound)?;
-    Ok(Json((&root).into()))
+    Ok(Wired((&root).into()))
 }
 
 async fn get_public_replies(
     State(state): State<AppState>,
     Path((raw_work, raw_root)): Path<(String, String)>,
     query: Result<Query<PageQuery>, QueryRejection>,
-) -> Result<Json<PublicReplyList>, ApiError> {
+) -> Result<Wired<PublicReplyList>, ApiError> {
     let work_id = work_id(&raw_work)?;
     let root_id = comment_id(&raw_root)?;
     let query = page_query(query)?;
@@ -876,7 +878,7 @@ async fn get_public_replies(
         .vink
         .public_replies(work_id, root_id, query.cursor.as_deref(), query.limit)
         .await?;
-    Ok(Json(PublicReplyList::from(&page)))
+    Ok(Wired(PublicReplyList::from(&page)))
 }
 
 /// The viewer's private overlay: `401` for guests, `503` while Identity cannot answer, never an
@@ -886,7 +888,7 @@ async fn get_own_comments(
     Actor(viewer): Actor,
     Path(raw): Path<String>,
     query: Result<Query<OwnCommentsParams>, QueryRejection>,
-) -> Result<Json<OwnCommentList>, ApiError> {
+) -> Result<Wired<OwnCommentList>, ApiError> {
     // Authentication first: a guest learns nothing about the work or the query's validity.
     if viewer.is_none() {
         return Err(ApiError::Unauthenticated);
@@ -897,7 +899,7 @@ async fn get_own_comments(
         .vink
         .own_comments(viewer, work_id, &params.into())
         .await?;
-    Ok(Json(OwnCommentList::new(work_id, &page)))
+    Ok(Wired(OwnCommentList::new(work_id, &page)))
 }
 
 async fn get_replies(
@@ -905,7 +907,7 @@ async fn get_replies(
     Actor(viewer): Actor,
     Path((raw_work, raw_root)): Path<(String, String)>,
     query: Result<Query<PageQuery>, QueryRejection>,
-) -> Result<Json<ReplyList>, ApiError> {
+) -> Result<Wired<ReplyList>, ApiError> {
     let work_id = work_id(&raw_work)?;
     let root_id = comment_id(&raw_root)?;
     let query = page_query(query)?;
@@ -919,21 +921,21 @@ async fn get_replies(
             query.limit,
         )
         .await?;
-    Ok(Json(ReplyList::new(&page, viewer)))
+    Ok(Wired(ReplyList::new(&page, viewer)))
 }
 
 async fn submit_comment(
     State(state): State<AppState>,
     Actor(actor): Actor,
     Path(raw): Path<String>,
-    body: Result<Json<SubmitCommentRequest>, JsonRejection>,
-) -> Result<(StatusCode, Json<SubmittedCommentResponse>), ApiError> {
+    body: Result<WireBody<SubmitCommentRequest>, WireBodyRejection>,
+) -> Result<(StatusCode, Wired<SubmittedCommentResponse>), ApiError> {
     // Authentication is decided before the body is inspected.
     if actor.is_none() {
         return Err(ApiError::Unauthenticated);
     }
     let work_id = work_id(&raw)?;
-    let body = json_body(body)?;
+    let body = wire_body(body)?;
     let target = body
         .target_id
         .as_deref()
@@ -963,14 +965,14 @@ async fn submit_comment(
     } else {
         StatusCode::CREATED
     };
-    Ok((status, Json(SubmittedCommentResponse::from(&submitted))))
+    Ok((status, Wired(SubmittedCommentResponse::from(&submitted))))
 }
 
 async fn remove_comment(
     State(state): State<AppState>,
     Actor(actor): Actor,
     Path((raw_work, raw_comment)): Path<(String, String)>,
-) -> Result<Json<RemovedCommentResponse>, ApiError> {
+) -> Result<Wired<RemovedCommentResponse>, ApiError> {
     if actor.is_none() {
         return Err(ApiError::Unauthenticated);
     }
@@ -979,20 +981,20 @@ async fn remove_comment(
         .vink
         .remove_own_comment(actor, work_id(&raw_work)?, comment_id)
         .await?;
-    Ok(Json(RemovedCommentResponse::new(comment_id, status)))
+    Ok(Wired(RemovedCommentResponse::new(comment_id, status)))
 }
 
 async fn set_settings(
     State(state): State<AppState>,
     Actor(actor): Actor,
     Path(raw): Path<String>,
-    body: Result<Json<CommentsSettingsRequest>, JsonRejection>,
-) -> Result<Json<CommentsSettings>, ApiError> {
+    body: Result<WireBody<CommentsSettingsRequest>, WireBodyRejection>,
+) -> Result<Wired<CommentsSettings>, ApiError> {
     if actor.is_none() {
         return Err(ApiError::Unauthenticated);
     }
     let work_id = work_id(&raw)?;
-    let body = json_body(body)?;
+    let body = wire_body(body)?;
     let settings = state
         .vink
         .set_comments_mode(
@@ -1008,21 +1010,21 @@ async fn set_settings(
             },
         )
         .await?;
-    Ok(Json(CommentsSettings::from(settings)))
+    Ok(Wired(CommentsSettings::from(settings)))
 }
 
 async fn get_endorsement_summaries(
     State(state): State<AppState>,
     Path(raw): Path<String>,
     query: Result<Query<EndorsementQuery>, QueryRejection>,
-) -> Result<Json<EndorsementSummaryList>, ApiError> {
+) -> Result<Wired<EndorsementSummaryList>, ApiError> {
     let work_id = work_id(&raw)?;
     let query = endorsement_query(query)?;
     let summaries = state
         .vink
         .endorsement_summaries(work_id, query.comment_ids.as_deref())
         .await?;
-    Ok(Json(EndorsementSummaryList::from(&summaries)))
+    Ok(Wired(EndorsementSummaryList::from(&summaries)))
 }
 
 async fn get_own_endorsements(
@@ -1030,7 +1032,7 @@ async fn get_own_endorsements(
     Actor(actor): Actor,
     Path(raw): Path<String>,
     query: Result<Query<EndorsementQuery>, QueryRejection>,
-) -> Result<Json<OwnEndorsementList>, ApiError> {
+) -> Result<Wired<OwnEndorsementList>, ApiError> {
     // A guest is unauthenticated, never an actor who has not endorsed.
     if actor.is_none() {
         return Err(ApiError::Unauthenticated);
@@ -1041,21 +1043,21 @@ async fn get_own_endorsements(
         .vink
         .own_endorsements(actor, work_id, query.comment_ids.as_deref())
         .await?;
-    Ok(Json(OwnEndorsementList::from(&own)))
+    Ok(Wired(OwnEndorsementList::from(&own)))
 }
 
 async fn set_work_endorsement(
     State(state): State<AppState>,
     Actor(actor): Actor,
     Path(raw): Path<String>,
-    body: Result<Json<WorkEndorsementRequest>, JsonRejection>,
-) -> Result<Json<EndorsementWriteResponse>, ApiError> {
+    body: Result<WireBody<WorkEndorsementRequest>, WireBodyRejection>,
+) -> Result<Wired<EndorsementWriteResponse>, ApiError> {
     // Authentication is decided before the body is inspected.
     if actor.is_none() {
         return Err(ApiError::Unauthenticated);
     }
     let work_id = work_id(&raw)?;
-    let body = json_body(body)?;
+    let body = wire_body(body)?;
     let outcome = state
         .vink
         .set_work_endorsement(
@@ -1069,21 +1071,21 @@ async fn set_work_endorsement(
             },
         )
         .await?;
-    Ok(Json(EndorsementWriteResponse::from(&outcome)))
+    Ok(Wired(EndorsementWriteResponse::from(&outcome)))
 }
 
 async fn set_comment_endorsement(
     State(state): State<AppState>,
     Actor(actor): Actor,
     Path((raw_work, raw_comment)): Path<(String, String)>,
-    body: Result<Json<CommentEndorsementRequest>, JsonRejection>,
-) -> Result<Json<EndorsementWriteResponse>, ApiError> {
+    body: Result<WireBody<CommentEndorsementRequest>, WireBodyRejection>,
+) -> Result<Wired<EndorsementWriteResponse>, ApiError> {
     if actor.is_none() {
         return Err(ApiError::Unauthenticated);
     }
     let work_id = work_id(&raw_work)?;
     let comment_id = comment_id(&raw_comment)?;
-    let body = json_body(body)?;
+    let body = wire_body(body)?;
     let outcome = state
         .vink
         .set_comment_endorsement(
@@ -1097,7 +1099,7 @@ async fn set_comment_endorsement(
             },
         )
         .await?;
-    Ok(Json(EndorsementWriteResponse::from(&outcome)))
+    Ok(Wired(EndorsementWriteResponse::from(&outcome)))
 }
 
 async fn list_tags(

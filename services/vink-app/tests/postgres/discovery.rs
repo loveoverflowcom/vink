@@ -1311,3 +1311,135 @@ async fn discovery_excerpts_stay_bound_to_published_revisions_and_ignore_body_se
     // Body/excerpt tokens are excluded from `q` search (title + author display name only).
     assert!(found(&app, Some("bietcach"), &[]).await.is_empty());
 }
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn protobuf_discovery_preserves_order_etag_vary_and_withdraw_visibility(pool: PgPool) {
+    use prost::Message;
+    use vink_app::http::proto::discovery_pb;
+
+    let app = setup(&pool).await;
+    for (n, title) in [(1u128, "Một"), (2, "Hai"), (3, "Ba"), (4, "Bốn")] {
+        publish(
+            &pool,
+            work(n),
+            dev_seed::SAMPLE_AUTHOR,
+            title,
+            BASE + Duration::hours(n as i64),
+            Meta::Untagged,
+        )
+        .await;
+    }
+
+    // Page 1 JSON vs Protobuf: distinct ETag, Vary: Accept, identical ordering & cursor.
+    let page1 = "/api/v1/works?limit=2";
+    let (s_json, h_json, b_json) = send_raw_request(
+        &app,
+        "GET",
+        page1,
+        None,
+        &[("accept", "application/json")],
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(s_json, StatusCode::OK);
+    assert_eq!(h_json[header::CONTENT_TYPE], "application/json");
+    assert_eq!(h_json[header::VARY], "Accept");
+    let etag_json = h_json[header::ETAG].to_str().unwrap().to_owned();
+    let json_val = json(&String::from_utf8(b_json).unwrap());
+
+    let (s_pb, h_pb, b_pb) = send_raw_request(
+        &app,
+        "GET",
+        page1,
+        None,
+        &[("accept", "application/protobuf, application/json;q=0.5")],
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(s_pb, StatusCode::OK);
+    assert_eq!(h_pb[header::CONTENT_TYPE], "application/protobuf");
+    assert_eq!(h_pb[header::VARY], "Accept");
+    let etag_pb = h_pb[header::ETAG].to_str().unwrap().to_owned();
+    assert_ne!(etag_json, etag_pb);
+    let pb_list = discovery_pb::WorkList::decode(b_pb.as_slice()).unwrap();
+    let pb_ids: Vec<&str> = pb_list.works.iter().map(|w| w.work_id.as_str()).collect();
+    let json_ids: Vec<&str> = json_val["works"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|w| w["work_id"].as_str().unwrap())
+        .collect();
+    assert_eq!(pb_ids, json_ids);
+    assert_eq!(pb_ids, vec![work(4).to_string(), work(3).to_string()]);
+    assert_eq!(
+        pb_list.next_cursor.as_deref(),
+        json_val["next_cursor"].as_str()
+    );
+    let cursor = pb_list.next_cursor.unwrap();
+
+    // Matching Protobuf ETag returns 304; cross-codec JSON ETag returns 200 Protobuf.
+    let (s_304, h_304, b_304) = send_raw_request(
+        &app,
+        "GET",
+        page1,
+        None,
+        &[
+            ("accept", "application/protobuf"),
+            ("if-none-match", &etag_pb),
+        ],
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(s_304, StatusCode::NOT_MODIFIED);
+    assert!(b_304.is_empty());
+    assert_eq!(h_304[header::VARY], "Accept");
+
+    let (s_cross, h_cross, _) = send_raw_request(
+        &app,
+        "GET",
+        page1,
+        None,
+        &[
+            ("accept", "application/protobuf"),
+            ("if-none-match", &etag_json),
+        ],
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(s_cross, StatusCode::OK);
+    assert_eq!(h_cross[header::CONTENT_TYPE], "application/protobuf");
+
+    // Withdraw work(2) before reading page 2 via next_cursor: withdrawn work never leaks.
+    withdraw(&pool, work(2)).await;
+    let page2 = search(None, &[], Some(2), Some(&cursor));
+    let (s_p2, h_p2, b_p2) = send_raw_request(
+        &app,
+        "GET",
+        &page2,
+        None,
+        &[("accept", "application/protobuf")],
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(s_p2, StatusCode::OK);
+    assert_eq!(h_p2[header::CONTENT_TYPE], "application/protobuf");
+    let pb_p2 = discovery_pb::WorkList::decode(b_p2.as_slice()).unwrap();
+    let p2_ids: Vec<&str> = pb_p2.works.iter().map(|w| w.work_id.as_str()).collect();
+    assert_eq!(p2_ids, vec![work(1).to_string()]);
+    assert!(pb_p2.next_cursor.is_none());
+
+    // Author discovery search negotiates Protobuf too.
+    let (s_auth, h_auth, b_auth) = send_raw_request(
+        &app,
+        "GET",
+        "/api/v1/authors?q=a",
+        None,
+        &[("accept", "application/protobuf")],
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(s_auth, StatusCode::OK);
+    assert_eq!(h_auth[header::CONTENT_TYPE], "application/protobuf");
+    assert_eq!(h_auth[header::VARY], "Accept");
+    let _authors = discovery_pb::AuthorPage::decode(b_auth.as_slice()).unwrap();
+}

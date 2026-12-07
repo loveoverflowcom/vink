@@ -494,3 +494,85 @@ async fn growth_score_follows_its_generation_outside_rating_reserve(pool: PgPool
     assert_eq!(closed["entries"][1]["growth_tenths"], 72);
     assert!(closed["entries"][1].get("score").is_none());
 }
+
+#[sqlx::test(migrations = "./migrations")]
+async fn protobuf_reputation_score_board_and_withheld(pool: PgPool) {
+    use prost::Message;
+    use vink_app::http::proto::reputation_pb;
+
+    authors(&pool, 4).await;
+    project(&pool, 3).await;
+    let off = public_router(&pool, false);
+
+    // Withheld/unavailable non-200 returns Protobuf Withheld (`no-store`).
+    let (s_off, h_off, b_off) = send_raw_request(
+        &off,
+        "GET",
+        WEEK,
+        None,
+        &[("accept", "application/protobuf")],
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(s_off, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(h_off[header::CONTENT_TYPE], "application/protobuf");
+    assert_eq!(h_off[header::CACHE_CONTROL], "no-store");
+    let withheld = reputation_pb::Withheld::decode(b_off.as_slice()).unwrap();
+    assert!(!withheld.state.is_empty());
+
+    // Activate & refresh snapshot, then read score and paginated board in Protobuf.
+    reputation::set_activation(&pool, true, "pb-start")
+        .await
+        .unwrap();
+    historical(&pool).await;
+    refresh(&pool, true).await.unwrap();
+    let app = public_router(&pool, true);
+
+    let score_path = format!("/api/v1/reputation/authors/{}", fixture_handle(1));
+    let (s_score, h_score, b_score) = send_raw_request(
+        &app,
+        "GET",
+        &score_path,
+        None,
+        &[("accept", "application/protobuf")],
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(s_score, StatusCode::OK);
+    assert_eq!(h_score[header::CONTENT_TYPE], "application/protobuf");
+    assert_eq!(h_score[header::CACHE_CONTROL], "no-store");
+    let score = reputation_pb::CurrentScore::decode(b_score.as_slice()).unwrap();
+    assert_eq!(score.state, "ready");
+    assert_eq!(score.score, 1010);
+
+    let (s_p1, h_p1, b_p1) = send_raw_request(
+        &app,
+        "GET",
+        &format!("{WEEK}?limit=1"),
+        None,
+        &[("accept", "application/protobuf")],
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(s_p1, StatusCode::OK);
+    assert_eq!(h_p1[header::CONTENT_TYPE], "application/protobuf");
+    assert_eq!(h_p1[header::CACHE_CONTROL], "no-store");
+    let p1 = reputation_pb::BoardPage::decode(b_p1.as_slice()).unwrap();
+    assert_eq!(p1.entries.len(), 1);
+    let cursor = p1.next_cursor.expect("board page 1 has next_cursor");
+
+    let (s_p2, _, b_p2) = send_raw_request(
+        &app,
+        "GET",
+        &format!("{WEEK}?limit=1&cursor={cursor}"),
+        None,
+        &[("accept", "application/protobuf")],
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(s_p2, StatusCode::OK);
+    let p2 = reputation_pb::BoardPage::decode(b_p2.as_slice()).unwrap();
+    assert_eq!(p2.snapshot, p1.snapshot);
+    assert_eq!(p2.entries.len(), 1);
+    assert_ne!(p2.entries[0].handle, p1.entries[0].handle);
+}

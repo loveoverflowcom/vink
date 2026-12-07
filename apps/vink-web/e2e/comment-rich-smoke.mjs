@@ -1,5 +1,6 @@
 // The caller has completed the real email-code and profile flow on the scratch Reader.
 import { holdAnswer } from './auth-browser-network.mjs';
+import { SCHEMAS, requestBody } from './protobuf-request.mjs';
 import { writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 
@@ -14,7 +15,7 @@ export async function richDiscussion(page,{args,check,rootId,workId,browserConte
   const listener = event => {
     if(event.sessionId!==page.sessionId || event.method!=='Network.requestWillBeSent')return;
     const req=event.params.request;
-    if(req.method==='POST' && new URL(req.url).pathname===endpoint+'/comments') requests.push(JSON.parse(req.postData));
+    if(req.method==='POST' && new URL(req.url).pathname===endpoint+'/comments') requests.push(requestBody(req, SCHEMAS.submitComment));
   };
   page.cdp.listeners.push(listener);
   try {
