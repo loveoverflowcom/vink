@@ -40,6 +40,7 @@ pub mod mail;
 pub mod outcome;
 pub mod password;
 pub mod persistence;
+pub mod proto;
 pub mod runtime;
 pub mod server;
 
@@ -53,6 +54,7 @@ mod levels {
         ("password", &[]),
         ("persistence", &[]),
         ("contract", &["email_code", "password"]),
+        ("proto", &["contract"]),
         ("mail", &["email_code"]),
         ("outcome", &["contract", "email_code"]),
         ("delivery", &["email_code", "mail"]),
@@ -82,6 +84,7 @@ mod levels {
                 "outcome",
                 "password",
                 "persistence",
+                "proto",
             ],
         ),
         ("server", &["http"]),
@@ -98,11 +101,14 @@ mod levels {
         ("email_code", include_str!("email_code.rs")),
         ("http", include_str!("http.rs")),
         ("http", include_str!("http/deletion.rs")),
+        ("http", include_str!("http/recovery.rs")),
+        ("http", include_str!("http/wire.rs")),
         ("mail", include_str!("mail.rs")),
         ("mail", include_str!("mail/resend.rs")),
         ("outcome", include_str!("outcome.rs")),
         ("password", include_str!("password.rs")),
         ("persistence", include_str!("persistence.rs")),
+        ("proto", include_str!("proto/mod.rs")),
         ("runtime", include_str!("runtime.rs")),
         ("server", include_str!("server.rs")),
     ];

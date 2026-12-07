@@ -1,0 +1,36 @@
+syntax = "proto3";
+
+package vink.notifications.ingest.v1;
+
+// Outcome for one ingested event on the private ingest socket.
+enum IngestStatus {
+  INGEST_STATUS_UNSPECIFIED = 0;
+  INGEST_STATUS_APPLIED = 1;
+  INGEST_STATUS_ALREADY_APPLIED = 2;
+  INGEST_STATUS_PAYLOAD_MISMATCH = 3;
+  INGEST_STATUS_REJECTED_INVALID = 4;
+  INGEST_STATUS_TRANSIENT_UNAVAILABLE = 5;
+}
+
+// One outbox event delivered by the relay; `envelope` stays exact canonical JSON bytes
+// so pre-upgrade outbox events reconcile by their original SHA-256 `payload_digest`.
+message IngestItem {
+  optional string event_id = 1;
+  optional string envelope = 2;
+}
+
+// Request payload for POST /v1/ingest.
+message IngestRequest {
+  repeated IngestItem events = 1;
+}
+
+// Per-event receipt returned by POST /v1/ingest.
+message IngestItemResult {
+  string event_id = 1;
+  IngestStatus status = 2;
+}
+
+// Response payload for POST /v1/ingest.
+message IngestResponse {
+  repeated IngestItemResult results = 1;
+}

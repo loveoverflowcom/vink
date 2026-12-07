@@ -16,6 +16,7 @@
 //! loopback bind and a loopback peer; it proves nothing about ACC-01, ACC-02 or S-03.
 
 pub mod client;
+pub mod proto;
 
 use std::future::Future;
 use std::net::SocketAddr;
@@ -418,7 +419,8 @@ pub fn from_config(
             Box::new(LocalFixture { principal })
         }
         (_, _, Some(identity)) => Box::new(IdentityService::new(
-            IdentityClient::new(identity.socket.clone(), identity.server_uid),
+            IdentityClient::new(identity.socket.clone(), identity.server_uid)
+                .with_codec(identity.codec),
             directory,
         )),
         _ => Box::new(NoAuthority),
@@ -430,10 +432,10 @@ pub fn from_config(
 pub fn sign_in_client(config: &Config) -> Option<IdentityClient> {
     match (config.profile, config.dev_principal, &config.identity) {
         (Profile::Local, Some(_), _) if config.bind.ip().is_loopback() => None,
-        (_, _, Some(identity)) => Some(IdentityClient::new(
-            identity.socket.clone(),
-            identity.server_uid,
-        )),
+        (_, _, Some(identity)) => Some(
+            IdentityClient::new(identity.socket.clone(), identity.server_uid)
+                .with_codec(identity.codec),
+        ),
         _ => None,
     }
 }

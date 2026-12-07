@@ -1,0 +1,501 @@
+//! Provider-side Protobuf bindings (`cargo xtask proto generate`) and explicit mapping to the
+//! canonical Identity contract types (`crate::contract`).
+
+use time::OffsetDateTime;
+use time::format_description::well_known::Rfc3339;
+use uuid::Uuid;
+
+use crate::contract::{
+    AccountDeletion, AuthenticationFactor, Availability, Bounded, Capabilities, ChallengeIssued,
+    ChallengeRejection, ContractError, Credential, CredentialRejection,
+    EmailChangeChallengeRequest, EmailChangeCompleteRequest, EmailChangeResponse, ErrorEnvelope,
+    IssuedSession, Operations, RegisterPasswordRejection, RegisterPasswordRequest,
+    RegisterPasswordResponse, RevokeSessionRequest, RevokeSessionResponse, SessionFacts,
+    SessionPurpose, SignInChallengeRequest, SignInCompleteRequest, SignInPasswordRejection,
+    SignInPasswordRequest, SignInPasswordResponse, SignInResponse, StaffMemberByEmailRequest,
+    Subject, VerifiedEmail, VerifyCredentialRequest, VerifyCredentialResponse,
+};
+
+#[allow(clippy::all, dead_code)]
+pub mod vink {
+    pub mod identity {
+        pub mod rpc {
+            pub mod v1 {
+                include!("generated/vink.identity.rpc.v1.rs");
+            }
+        }
+    }
+}
+
+#[allow(dead_code)]
+pub mod operations {
+    include!("generated/operations.rs");
+}
+
+pub use vink::identity::rpc::v1 as rpc_pb;
+
+pub(crate) fn format_rfc3339(ts: OffsetDateTime) -> String {
+    ts.format(&Rfc3339).expect("valid RFC 3339 timestamp")
+}
+
+pub(crate) fn req_str(opt: Option<String>) -> Result<String, ContractError> {
+    opt.ok_or(ContractError::MalformedRequest)
+}
+
+pub(crate) fn req_uuid(opt: Option<String>) -> Result<Uuid, ContractError> {
+    let raw = req_str(opt)?;
+    Uuid::try_parse(&raw).map_err(|_| ContractError::MalformedRequest)
+}
+
+pub(crate) fn opt_uuid(opt: Option<String>) -> Result<Option<Uuid>, ContractError> {
+    opt.map(|raw| Uuid::try_parse(&raw).map_err(|_| ContractError::MalformedRequest))
+        .transpose()
+}
+
+pub(crate) fn parse_purpose(opt: Option<i32>) -> Result<SessionPurpose, ContractError> {
+    match opt {
+        None => Ok(SessionPurpose::Product),
+        Some(raw) => match rpc_pb::SessionPurpose::try_from(raw) {
+            Ok(rpc_pb::SessionPurpose::Product) => Ok(SessionPurpose::Product),
+            Ok(rpc_pb::SessionPurpose::Staff) => Ok(SessionPurpose::Staff),
+            Ok(rpc_pb::SessionPurpose::Unspecified) | Err(_) => {
+                Err(ContractError::MalformedRequest)
+            }
+        },
+    }
+}
+
+pub(crate) fn req_bounded<const N: usize>(
+    opt: Option<String>,
+) -> Result<Bounded<N>, ContractError> {
+    Bounded::try_from(req_str(opt)?).map_err(|_| ContractError::MalformedRequest)
+}
+
+pub(crate) fn req_credential(opt: Option<String>) -> Result<Credential, ContractError> {
+    Credential::try_from(req_str(opt)?).map_err(|_| ContractError::MalformedRequest)
+}
+
+impl From<SessionPurpose> for rpc_pb::SessionPurpose {
+    fn from(purpose: SessionPurpose) -> Self {
+        match purpose {
+            SessionPurpose::Product => Self::Product,
+            SessionPurpose::Staff => Self::Staff,
+        }
+    }
+}
+
+impl From<Availability> for rpc_pb::Availability {
+    fn from(avail: Availability) -> Self {
+        match avail {
+            Availability::Available => Self::Available,
+            Availability::NotConfigured => Self::NotConfigured,
+        }
+    }
+}
+
+impl From<CredentialRejection> for rpc_pb::CredentialRejection {
+    fn from(reason: CredentialRejection) -> Self {
+        match reason {
+            CredentialRejection::Unknown => Self::Unknown,
+            CredentialRejection::Expired => Self::Expired,
+            CredentialRejection::Revoked => Self::Revoked,
+            CredentialRejection::AccountDisabled => Self::AccountDisabled,
+            CredentialRejection::WrongPurpose => Self::WrongPurpose,
+        }
+    }
+}
+
+impl From<AuthenticationFactor> for rpc_pb::AuthenticationFactor {
+    fn from(factor: AuthenticationFactor) -> Self {
+        match factor {
+            AuthenticationFactor::Password => Self::Password,
+            AuthenticationFactor::EmailCode => Self::EmailCode,
+        }
+    }
+}
+
+impl From<ChallengeRejection> for rpc_pb::ChallengeRejection {
+    fn from(reason: ChallengeRejection) -> Self {
+        match reason {
+            ChallengeRejection::InvalidCode => Self::InvalidCode,
+            ChallengeRejection::ChallengeClosed => Self::ChallengeClosed,
+            ChallengeRejection::AccountDisabled => Self::AccountDisabled,
+            ChallengeRejection::AddressUnavailable => Self::AddressUnavailable,
+        }
+    }
+}
+
+impl From<RegisterPasswordRejection> for rpc_pb::RegisterPasswordRejection {
+    fn from(reason: RegisterPasswordRejection) -> Self {
+        match reason {
+            RegisterPasswordRejection::UsernameTaken => Self::UsernameTaken,
+        }
+    }
+}
+
+impl From<SignInPasswordRejection> for rpc_pb::SignInPasswordRejection {
+    fn from(reason: SignInPasswordRejection) -> Self {
+        match reason {
+            SignInPasswordRejection::InvalidCredentials => Self::InvalidCredentials,
+            SignInPasswordRejection::AccountDisabled => Self::AccountDisabled,
+        }
+    }
+}
+
+impl From<&ErrorEnvelope> for rpc_pb::ErrorEnvelope {
+    fn from(env: &ErrorEnvelope) -> Self {
+        Self {
+            error: Some(rpc_pb::ErrorBody {
+                code: env.error.code.clone(),
+                message: env.error.message.clone(),
+            }),
+        }
+    }
+}
+
+impl From<&Subject> for rpc_pb::Subject {
+    fn from(subject: &Subject) -> Self {
+        Self {
+            authority: subject.authority.clone(),
+            id: subject.id.clone(),
+        }
+    }
+}
+
+impl From<&SessionFacts> for rpc_pb::SessionFacts {
+    fn from(facts: &SessionFacts) -> Self {
+        Self {
+            id: facts.id.clone(),
+            expires_at_rfc3339: format_rfc3339(facts.expires_at),
+            purpose: facts
+                .purpose
+                .map(|p| rpc_pb::SessionPurpose::from(p) as i32),
+        }
+    }
+}
+
+impl From<&IssuedSession> for rpc_pb::IssuedSession {
+    fn from(session: &IssuedSession) -> Self {
+        Self {
+            id: session.id.clone(),
+            credential: session.credential.clone(),
+            expires_at_rfc3339: format_rfc3339(session.expires_at),
+            purpose: rpc_pb::SessionPurpose::from(session.purpose) as i32,
+        }
+    }
+}
+
+impl From<&Operations> for rpc_pb::Operations {
+    fn from(ops: &Operations) -> Self {
+        Self {
+            verify_credential: rpc_pb::Availability::from(ops.verify_credential) as i32,
+            sign_in: rpc_pb::Availability::from(ops.sign_in) as i32,
+            revoke_session: rpc_pb::Availability::from(ops.revoke_session) as i32,
+            email_change: rpc_pb::Availability::from(ops.email_change) as i32,
+            register_password: rpc_pb::Availability::from(ops.register_password) as i32,
+            sign_in_password: rpc_pb::Availability::from(ops.sign_in_password) as i32,
+        }
+    }
+}
+
+impl From<&Capabilities> for rpc_pb::CapabilitiesResponse {
+    fn from(caps: &Capabilities) -> Self {
+        Self {
+            contract: caps.contract.clone(),
+            authority: rpc_pb::Availability::from(caps.authority) as i32,
+            operations: Some((&caps.operations).into()),
+        }
+    }
+}
+
+impl TryFrom<rpc_pb::VerifyCredentialRequest> for VerifyCredentialRequest {
+    type Error = ContractError;
+
+    fn try_from(req: rpc_pb::VerifyCredentialRequest) -> Result<Self, Self::Error> {
+        Ok(Self {
+            credential: req_credential(req.credential)?,
+            purpose: parse_purpose(req.purpose)?,
+        })
+    }
+}
+
+impl From<&VerifyCredentialResponse> for rpc_pb::VerifyCredentialResponse {
+    fn from(res: &VerifyCredentialResponse) -> Self {
+        use rpc_pb::verify_credential_response::Outcome;
+        let outcome = match res {
+            VerifyCredentialResponse::Authenticated {
+                subject,
+                authenticated_at,
+                session,
+            } => Outcome::Authenticated(rpc_pb::VerifyCredentialAuthenticated {
+                subject: Some(subject.into()),
+                authenticated_at_rfc3339: format_rfc3339(*authenticated_at),
+                session: session.as_ref().map(Into::into),
+            }),
+            VerifyCredentialResponse::Rejected { reason } => {
+                Outcome::Rejected(rpc_pb::VerifyCredentialRejected {
+                    reason: reason.map(|r| rpc_pb::CredentialRejection::from(r) as i32),
+                })
+            }
+        };
+        Self {
+            outcome: Some(outcome),
+        }
+    }
+}
+
+impl TryFrom<rpc_pb::SignInChallengeRequest> for SignInChallengeRequest {
+    type Error = ContractError;
+
+    fn try_from(req: rpc_pb::SignInChallengeRequest) -> Result<Self, Self::Error> {
+        Ok(Self {
+            email: req_bounded(req.email)?,
+        })
+    }
+}
+
+impl From<&ChallengeIssued> for rpc_pb::ChallengeIssuedResponse {
+    fn from(issued: &ChallengeIssued) -> Self {
+        Self {
+            challenge: issued.challenge.clone(),
+            expires_at_rfc3339: format_rfc3339(issued.expires_at),
+        }
+    }
+}
+
+impl TryFrom<rpc_pb::SignInCompleteRequest> for SignInCompleteRequest {
+    type Error = ContractError;
+
+    fn try_from(req: rpc_pb::SignInCompleteRequest) -> Result<Self, Self::Error> {
+        Ok(Self {
+            challenge: req_bounded(req.challenge)?,
+            code: req_bounded(req.code)?,
+            purpose: parse_purpose(req.purpose)?,
+        })
+    }
+}
+
+impl From<&SignInResponse> for rpc_pb::SignInResponse {
+    fn from(res: &SignInResponse) -> Self {
+        use rpc_pb::sign_in_response::Outcome;
+        let outcome = match res {
+            SignInResponse::Authenticated {
+                subject,
+                authenticated_at,
+                session,
+                factors,
+            } => Outcome::Authenticated(rpc_pb::SignInAuthenticated {
+                subject: Some(subject.into()),
+                authenticated_at_rfc3339: format_rfc3339(*authenticated_at),
+                session: Some(session.into()),
+                factors: factors
+                    .iter()
+                    .copied()
+                    .map(|f| rpc_pb::AuthenticationFactor::from(f) as i32)
+                    .collect(),
+            }),
+            SignInResponse::Rejected { reason } => Outcome::Rejected(rpc_pb::SignInRejected {
+                reason: rpc_pb::ChallengeRejection::from(*reason) as i32,
+            }),
+        };
+        Self {
+            outcome: Some(outcome),
+        }
+    }
+}
+
+impl TryFrom<rpc_pb::RevokeSessionRequest> for RevokeSessionRequest {
+    type Error = ContractError;
+
+    fn try_from(req: rpc_pb::RevokeSessionRequest) -> Result<Self, Self::Error> {
+        Ok(Self {
+            credential: req_credential(req.credential)?,
+            purpose: parse_purpose(req.purpose)?,
+        })
+    }
+}
+
+impl From<&RevokeSessionResponse> for rpc_pb::RevokeSessionResponse {
+    fn from(res: &RevokeSessionResponse) -> Self {
+        Self {
+            revoked: res.revoked,
+        }
+    }
+}
+
+impl TryFrom<rpc_pb::EmailChangeChallengeRequest> for EmailChangeChallengeRequest {
+    type Error = ContractError;
+
+    fn try_from(req: rpc_pb::EmailChangeChallengeRequest) -> Result<Self, Self::Error> {
+        Ok(Self {
+            credential: req_credential(req.credential)?,
+            email: req_bounded(req.email)?,
+        })
+    }
+}
+
+impl TryFrom<rpc_pb::EmailChangeCompleteRequest> for EmailChangeCompleteRequest {
+    type Error = ContractError;
+
+    fn try_from(req: rpc_pb::EmailChangeCompleteRequest) -> Result<Self, Self::Error> {
+        Ok(Self {
+            credential: req_credential(req.credential)?,
+            challenge: req_bounded(req.challenge)?,
+            code: req_bounded(req.code)?,
+        })
+    }
+}
+
+impl From<&EmailChangeResponse> for rpc_pb::EmailChangeResponse {
+    fn from(res: &EmailChangeResponse) -> Self {
+        use rpc_pb::email_change_response::Outcome;
+        let outcome = match res {
+            EmailChangeResponse::Changed => Outcome::Changed(rpc_pb::EmailChangeChanged {}),
+            EmailChangeResponse::Rejected { reason } => {
+                Outcome::Rejected(rpc_pb::EmailChangeRejected {
+                    reason: rpc_pb::ChallengeRejection::from(*reason) as i32,
+                })
+            }
+        };
+        Self {
+            outcome: Some(outcome),
+        }
+    }
+}
+
+impl From<&VerifiedEmail> for rpc_pb::VerifiedEmailResponse {
+    fn from(email: &VerifiedEmail) -> Self {
+        Self {
+            session_id: email.session_id.to_string(),
+            verified_email: email.verified_email.clone(),
+        }
+    }
+}
+
+impl TryFrom<rpc_pb::StaffMemberByEmailRequest> for StaffMemberByEmailRequest {
+    type Error = ContractError;
+
+    fn try_from(req: rpc_pb::StaffMemberByEmailRequest) -> Result<Self, Self::Error> {
+        Ok(Self {
+            credential: req_credential(req.credential)?,
+            email: req_str(req.email)?,
+        })
+    }
+}
+
+impl From<Option<&Subject>> for rpc_pb::StaffMemberByEmailResponse {
+    fn from(subject: Option<&Subject>) -> Self {
+        Self {
+            subject: subject.map(Into::into),
+        }
+    }
+}
+
+impl TryFrom<rpc_pb::RegisterPasswordRequest> for RegisterPasswordRequest {
+    type Error = ContractError;
+
+    fn try_from(req: rpc_pb::RegisterPasswordRequest) -> Result<Self, Self::Error> {
+        Ok(Self {
+            email: req_bounded(req.email)?,
+            challenge: req_bounded(req.challenge)?,
+            code: req_bounded(req.code)?,
+            username: req_bounded(req.username)?,
+            password: req_bounded(req.password)?,
+        })
+    }
+}
+
+impl From<&RegisterPasswordResponse> for rpc_pb::RegisterPasswordResponse {
+    fn from(res: &RegisterPasswordResponse) -> Self {
+        use rpc_pb::register_password_response::Outcome;
+        let outcome = match res {
+            RegisterPasswordResponse::Authenticated {
+                subject,
+                authenticated_at,
+                session,
+            } => Outcome::Authenticated(rpc_pb::RegisterPasswordAuthenticated {
+                subject: Some(subject.into()),
+                authenticated_at_rfc3339: format_rfc3339(*authenticated_at),
+                session: Some(session.into()),
+            }),
+            RegisterPasswordResponse::Rejected { reason } => {
+                Outcome::Rejected(rpc_pb::RegisterPasswordRejected {
+                    reason: rpc_pb::RegisterPasswordRejection::from(*reason) as i32,
+                })
+            }
+        };
+        Self {
+            outcome: Some(outcome),
+        }
+    }
+}
+
+impl TryFrom<rpc_pb::SignInPasswordRequest> for SignInPasswordRequest {
+    type Error = ContractError;
+
+    fn try_from(req: rpc_pb::SignInPasswordRequest) -> Result<Self, Self::Error> {
+        Ok(Self {
+            username: req_bounded(req.username)?,
+            password: req_bounded(req.password)?,
+            purpose: parse_purpose(req.purpose)?,
+        })
+    }
+}
+
+impl From<&SignInPasswordResponse> for rpc_pb::SignInPasswordResponse {
+    fn from(res: &SignInPasswordResponse) -> Self {
+        use rpc_pb::sign_in_password_response::Outcome;
+        let outcome = match res {
+            SignInPasswordResponse::Authenticated {
+                subject,
+                authenticated_at,
+                session,
+            } => Outcome::Authenticated(rpc_pb::SignInPasswordAuthenticated {
+                subject: Some(subject.into()),
+                authenticated_at_rfc3339: format_rfc3339(*authenticated_at),
+                session: Some(session.into()),
+            }),
+            SignInPasswordResponse::SecondFactorRequired {
+                challenge,
+                expires_at,
+            } => Outcome::SecondFactorRequired(rpc_pb::SignInPasswordSecondFactorRequired {
+                challenge: challenge.clone(),
+                expires_at_rfc3339: format_rfc3339(*expires_at),
+            }),
+            SignInPasswordResponse::Rejected { reason } => {
+                Outcome::Rejected(rpc_pb::SignInPasswordRejected {
+                    reason: rpc_pb::SignInPasswordRejection::from(*reason) as i32,
+                })
+            }
+        };
+        Self {
+            outcome: Some(outcome),
+        }
+    }
+}
+
+impl From<&AccountDeletion> for rpc_pb::AccountDeletionReceipt {
+    fn from(receipt: &AccountDeletion) -> Self {
+        Self {
+            account_id: receipt.account_id.to_string(),
+            operation_id: receipt.operation_id.to_string(),
+            accepted_at_rfc3339: format_rfc3339(receipt.accepted_at),
+        }
+    }
+}
+
+impl From<Option<&AccountDeletion>> for rpc_pb::AccountDeletionStatusResponse {
+    fn from(receipt: Option<&AccountDeletion>) -> Self {
+        Self {
+            receipt: receipt.map(Into::into),
+        }
+    }
+}
+
+impl From<&[AccountDeletion]> for rpc_pb::AccountDeletionPendingResponse {
+    fn from(receipts: &[AccountDeletion]) -> Self {
+        Self {
+            receipts: receipts.iter().map(Into::into).collect(),
+        }
+    }
+}

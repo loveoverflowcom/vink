@@ -7,15 +7,18 @@ sở hữu; tài liệu này chỉ định khung truyền, route, lỗi và các
 `DESIGN_PROPOSED` (lựa chọn kỹ thuật của `#347`, không làm `VDR-NOTIFICATIONS-CONTRACT@r1` thành
 `ACCEPTED`).
 
-## 1. Truyền tải (`T-07 / CHOICE-21 = A`)
+## 1. Truyền tải (`T-07 / CHOICE-21 = A` & Protobuf dual-codec `#887`)
 
-- HTTP/1.1 trên Unix socket; không có TCP. Hai socket: **ingest** (relay) và **inbox** (Gateway).
+- HTTP/1.1 trên Unix socket (hỗ trợ song song `application/protobuf` và `application/json`); không có TCP. Hai socket: **ingest** (relay) và **inbox** (Gateway).
+- Schema `.proto` do dịch vụ sở hữu tại [common.proto](proto/vink/notifications/common/v1/common.proto), [ingest.proto](proto/vink/notifications/ingest/v1/ingest.proto) và [inbox.proto](proto/vink/notifications/inbox/v1/inbox.proto); golden fixture JSON + `.pb` nằm trong [fixtures](fixtures/).
+- Thương lượng `Accept` / `Content-Type`: thiếu `Accept` hoặc `Content-Type` mặc định `application/json`; đòi `Accept` lạ trả `406 not_acceptable`, `Content-Type` lạ hoặc lặp trả `415 unsupported_media_type`.
+- Phía consumer (`vink-app` / `vink-worker`): mặc định gửi Protobuf (`VINK_NOTIFICATIONS_RPC_CODEC=protobuf`, rollback về `json` bằng biến môi trường), chỉ nhận biên định danh scoped (`app-relay` chỉ thấy `common+ingest`, `app-inbox` chỉ thấy `common+inbox`), và luôn giữ nguyên chuỗi JSON `envelope` chuẩn hóa khi ingest để đối soát lại theo `payload_digest` SHA-256 gốc.
 - Service chỉ trả lời kết nối có OS peer user bằng caller cấu hình cho socket đó; sai hoặc thiếu
   caller → `401 caller_unauthenticated` trước khi đọc body. Route của socket kia → `404 unknown_route`.
 - Client kiểm UID tiến trình phục vụ socket trước khi gửi; sai UID thì không gửi gì.
 - Deadline mỗi lời gọi ở service: 5 s (relay bao lời gọi trong `send_timeout` 10 s, ngắn hơn lease
   30 s). Body tối đa 1 MiB. Mọi phản hồi có `Cache-Control: no-store`.
-- Lỗi luôn có dạng `{"error":{"code":"…","message":"…"}}`, message cố định, không lặp lại input.
+- Lỗi luôn có dạng `{"error":{"code":"…","message":"…"}}` (hoặc `ErrorEnvelope` Protobuf tương đương), message cố định, không lặp lại input.
 
 ## 2. Ingest (socket ingest)
 

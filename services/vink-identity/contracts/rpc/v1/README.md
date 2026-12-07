@@ -18,11 +18,22 @@ produced by the real types with fixed values.
 
 ## Transport and caller
 
-HTTP/1.1 with JSON bodies on the Unix socket `VINK_IDENTITY_SOCKET`; there is no TCP listener.
+HTTP/1.1 with dual JSON / Protobuf (`application/protobuf`, `application/json`) bodies on the
+Unix socket `VINK_IDENTITY_SOCKET`; there is no TCP listener.
+- **Content negotiation (`#887` / PR 02):** Both codecs carry identical canonical contracts defined in
+  [identity.proto](proto/vink/identity/rpc/v1/identity.proto). Callers set `Content-Type` and
+  `Accept`; missing `Accept` or `Content-Type` defaults to JSON for backward compatibility with older
+  callers, while `application/protobuf` yields `application/protobuf` responses and `ErrorEnvelope`
+  errors (`Vary: Accept`). Unsupported `Accept` returns `406 not_acceptable` and unsupported or
+  duplicate `Content-Type` returns `415 unsupported_media_type`.
+- **Consumer default & rollback:** `vink-app` checks `VINK_IDENTITY_SERVER_UID` before sending any
+  credential (`SO_PEERCRED`) and defaults to `application/protobuf`; setting
+  `VINK_IDENTITY_RPC_CODEC=json` switches requests back to `application/json`.
 The caller is the OS user of the connecting process (`SO_PEERCRED`/`getpeereid`), which must equal
 `VINK_IDENTITY_CALLER_UID`. Without that setting every contract call is refused. Headers such as
 `x-user-id`, `x-vink-principal`, `x-forwarded-for` or `authorization` are never read; a browser
 never reaches this socket and nothing it sends can name a caller or a subject.
+Golden JSON and `.pb` fixtures live together in [fixtures](fixtures/).
 
 ## Xóa tài khoản
 

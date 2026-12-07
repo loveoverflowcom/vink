@@ -99,11 +99,39 @@ impl Config {
 /// Loopback/local development key only. Never used in [`Profile::Production`].
 const LOCAL_WORK_VIEW_DIGEST_KEY: ViewDigestKey = ViewDigestKey::from_bytes([0x56; 32]);
 
+/// Wire codec selected for private Unix-socket RPC calls (`protobuf` default, `json` rollback).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum RpcCodec {
+    #[default]
+    Protobuf,
+    Json,
+}
+
+impl RpcCodec {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Protobuf => "protobuf",
+            Self::Json => "json",
+        }
+    }
+}
+
+pub fn parse_rpc_codec(var: &str, raw: Option<&str>) -> Result<RpcCodec, String> {
+    match raw.map(str::trim).filter(|v| !v.is_empty()) {
+        None | Some("protobuf") => Ok(RpcCodec::Protobuf),
+        Some("json") => Ok(RpcCodec::Json),
+        Some(other) => Err(format!(
+            "{var}: expected `protobuf` or `json`, got `{other}`"
+        )),
+    }
+}
+
 /// Where the Identity process listens and which OS user must be serving that socket.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IdentitySettings {
     pub socket: PathBuf,
     pub server_uid: u32,
+    pub codec: RpcCodec,
 }
 
 /// `sun_path` is 104 bytes on macOS and 108 on Linux, including the terminator.
@@ -232,6 +260,17 @@ impl Config {
             }
         };
 
+        let identity_codec = match parse_rpc_codec(
+            "VINK_IDENTITY_RPC_CODEC",
+            value("VINK_IDENTITY_RPC_CODEC").as_deref(),
+        ) {
+            Ok(codec) => codec,
+            Err(problem) => {
+                problems.push(problem);
+                RpcCodec::Protobuf
+            }
+        };
+
         let identity = match (
             value("VINK_IDENTITY_SOCKET"),
             value("VINK_IDENTITY_SERVER_UID"),
@@ -258,6 +297,7 @@ impl Config {
                     Ok(server_uid) => Some(IdentitySettings {
                         socket: PathBuf::from(socket),
                         server_uid,
+                        codec: identity_codec,
                     }),
                     Err(_) => {
                         problems
@@ -635,7 +675,21 @@ mod tests {
             Some(IdentitySettings {
                 socket: PathBuf::from("/run/vink/identity.sock"),
                 server_uid: 1000,
+                codec: RpcCodec::Protobuf,
             })
+        );
+        let rollback = with(&[
+            ("VINK_IDENTITY_SOCKET", "/run/vink/identity.sock"),
+            ("VINK_IDENTITY_SERVER_UID", "1000"),
+            ("VINK_IDENTITY_RPC_CODEC", "json"),
+        ])
+        .unwrap();
+        assert_eq!(rollback.identity.unwrap().codec, RpcCodec::Json);
+        assert!(
+            with(&[("VINK_IDENTITY_RPC_CODEC", "xml")])
+                .unwrap_err()
+                .to_string()
+                .contains("VINK_IDENTITY_RPC_CODEC")
         );
     }
 

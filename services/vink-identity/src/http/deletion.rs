@@ -1,7 +1,9 @@
 use super::*;
 use crate::contract::{AccountDeletion, Bounded};
 use crate::outcome::{DeletionReceipt, DeletionRejection};
+use crate::proto::{opt_uuid, req_bounded, req_uuid, rpc_pb};
 use axum::extract::Query;
+use axum::http::HeaderMap;
 use uuid::Uuid;
 
 fn wire(receipt: DeletionReceipt) -> AccountDeletion {
@@ -56,52 +58,100 @@ pub(super) struct Operation {
 
 pub(super) async fn start(
     State(state): State<IdentityState>,
+    headers: HeaderMap,
     body: Body,
-) -> Result<Response, ContractError> {
-    let request: Start = read_json(body).await?;
-    let authority = &state.inner.authority;
-    authority.require(Method::EmailCode)?;
-    let address = EmailAddress::parse(request.email.expose()).ok_or(ContractError::InvalidEmail)?;
-    match authority.start_deletion(&address, request.expected).await? {
-        ChallengeOutcome::Issued { handle, expires_at } => Ok(issued(&handle, expires_at)),
-        ChallengeOutcome::RateLimited(_) => Err(ContractError::RateLimited),
-    }
+) -> Response {
+    wire::respond(&headers, async |format| {
+        let request: Start = wire::read_body::<Start, rpc_pb::AccountDeletionChallengeRequest, _>(
+            &headers,
+            body,
+            |pb| {
+                Ok(Start {
+                    email: req_bounded(pb.email)?,
+                    expected: opt_uuid(pb.expected)?,
+                })
+            },
+        )
+        .await?;
+        let authority = &state.inner.authority;
+        authority.require(Method::EmailCode)?;
+        let address =
+            EmailAddress::parse(request.email.expose()).ok_or(ContractError::InvalidEmail)?;
+        match authority.start_deletion(&address, request.expected).await? {
+            ChallengeOutcome::Issued { handle, expires_at } => {
+                Ok(issued(format, &handle, expires_at))
+            }
+            ChallengeOutcome::RateLimited(_) => Err(ContractError::RateLimited),
+        }
+    })
+    .await
 }
 
 pub(super) async fn confirm(
     State(state): State<IdentityState>,
+    headers: HeaderMap,
     body: Body,
-) -> Result<Json<AccountDeletion>, ContractError> {
-    let request: Confirm = read_json_with_limit(body, MAX_PASSWORD_BODY_BYTES).await?;
-    let authority = &state.inner.authority;
-    let receipt = match request {
-        Confirm::Password {
-            username,
-            password,
-            expected,
-            operation_id,
-        } => {
-            let username = Username::parse(username.expose())
-                .map_err(|_| ContractError::InvalidCredentials)?;
-            authority
-                .confirm_deletion_password(&username, password.expose(), expected, operation_id)
-                .await?
-        }
-        Confirm::EmailCode {
-            challenge,
-            code,
-            expected,
-            operation_id,
-        } => {
-            let handle =
-                ChallengeHandle::parse(challenge.expose()).ok_or(ContractError::ChallengeClosed)?;
-            let code = Code::parse(code.expose()).ok_or(ContractError::InvalidCode)?;
-            authority
-                .confirm_deletion_code(&handle, &code, expected, operation_id)
-                .await?
-        }
-    };
-    Ok(Json(wire(receipt?)))
+) -> Response {
+    wire::respond(&headers, async |format| {
+        let request: Confirm = wire::read_body_with_limit::<
+            Confirm,
+            rpc_pb::AccountDeletionConfirmRequest,
+            _,
+        >(&headers, body, MAX_PASSWORD_BODY_BYTES, |pb| {
+            use rpc_pb::account_deletion_confirm_request::Method as PbMethod;
+            match pb.method.ok_or(ContractError::MalformedRequest)? {
+                PbMethod::Password(p) => Ok(Confirm::Password {
+                    username: req_bounded(p.username)?,
+                    password: req_bounded(p.password)?,
+                    expected: opt_uuid(p.expected)?,
+                    operation_id: req_uuid(p.operation_id)?,
+                }),
+                PbMethod::EmailCode(c) => Ok(Confirm::EmailCode {
+                    challenge: req_bounded(c.challenge)?,
+                    code: req_bounded(c.code)?,
+                    expected: opt_uuid(c.expected)?,
+                    operation_id: req_uuid(c.operation_id)?,
+                }),
+            }
+        })
+        .await?;
+        let authority = &state.inner.authority;
+        let receipt = match request {
+            Confirm::Password {
+                username,
+                password,
+                expected,
+                operation_id,
+            } => {
+                let username = Username::parse(username.expose())
+                    .map_err(|_| ContractError::InvalidCredentials)?;
+                authority
+                    .confirm_deletion_password(&username, password.expose(), expected, operation_id)
+                    .await?
+            }
+            Confirm::EmailCode {
+                challenge,
+                code,
+                expected,
+                operation_id,
+            } => {
+                let handle = ChallengeHandle::parse(challenge.expose())
+                    .ok_or(ContractError::ChallengeClosed)?;
+                let code = Code::parse(code.expose()).ok_or(ContractError::InvalidCode)?;
+                authority
+                    .confirm_deletion_code(&handle, &code, expected, operation_id)
+                    .await?
+            }
+        };
+        let receipt = wire(receipt?);
+        Ok(wire::encode_success(
+            StatusCode::OK,
+            format,
+            &receipt,
+            rpc_pb::AccountDeletionReceipt::from,
+        ))
+    })
+    .await
 }
 
 #[derive(serde::Deserialize)]
@@ -112,31 +162,83 @@ pub(super) struct Pending {
 
 pub(super) async fn pending(
     State(state): State<IdentityState>,
+    headers: HeaderMap,
     query: Result<Query<Pending>, axum::extract::rejection::QueryRejection>,
-) -> Result<Json<Vec<AccountDeletion>>, ContractError> {
-    let Query(query) = query.map_err(|_| ContractError::MalformedRequest)?;
-    let receipts = state.inner.authority.pending_deletions(query.after).await?;
-    Ok(Json(receipts.into_iter().map(wire).collect()))
+) -> Response {
+    wire::respond(&headers, async |format| {
+        let Query(query) = query.map_err(|_| ContractError::MalformedRequest)?;
+        let receipts: Vec<AccountDeletion> = state
+            .inner
+            .authority
+            .pending_deletions(query.after)
+            .await?
+            .into_iter()
+            .map(wire)
+            .collect();
+        Ok(wire::encode_success(
+            StatusCode::OK,
+            format,
+            &receipts,
+            |items| rpc_pb::AccountDeletionPendingResponse::from(items.as_slice()),
+        ))
+    })
+    .await
 }
 
 pub(super) async fn status(
     State(state): State<IdentityState>,
+    headers: HeaderMap,
     body: Body,
-) -> Result<Json<Option<AccountDeletion>>, ContractError> {
-    let request: Operation = read_json(body).await?;
-    let receipt = state.inner.authority.deletion(request.operation_id).await?;
-    Ok(Json(receipt.map(wire)))
+) -> Response {
+    wire::respond(&headers, async |format| {
+        let request: Operation = wire::read_body::<
+            Operation,
+            rpc_pb::AccountDeletionOperationRequest,
+            _,
+        >(&headers, body, |pb| {
+            Ok(Operation {
+                operation_id: req_uuid(pb.operation_id)?,
+            })
+        })
+        .await?;
+        let receipt = state
+            .inner
+            .authority
+            .deletion(request.operation_id)
+            .await?
+            .map(wire);
+        Ok(wire::encode_success(
+            StatusCode::OK,
+            format,
+            &receipt,
+            |item| rpc_pb::AccountDeletionStatusResponse::from(item.as_ref()),
+        ))
+    })
+    .await
 }
 
 pub(super) async fn finish(
     State(state): State<IdentityState>,
+    headers: HeaderMap,
     body: Body,
-) -> Result<StatusCode, ContractError> {
-    let request: Operation = read_json(body).await?;
-    state
-        .inner
-        .authority
-        .finish_deletion(request.operation_id)
+) -> Response {
+    wire::respond(&headers, async |_format| {
+        let request: Operation = wire::read_body::<
+            Operation,
+            rpc_pb::AccountDeletionOperationRequest,
+            _,
+        >(&headers, body, |pb| {
+            Ok(Operation {
+                operation_id: req_uuid(pb.operation_id)?,
+            })
+        })
         .await?;
-    Ok(StatusCode::NO_CONTENT)
+        state
+            .inner
+            .authority
+            .finish_deletion(request.operation_id)
+            .await?;
+        Ok(StatusCode::NO_CONTENT.into_response())
+    })
+    .await
 }

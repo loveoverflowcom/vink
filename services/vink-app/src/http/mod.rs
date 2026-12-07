@@ -864,19 +864,71 @@ mod identity_tests {
     use std::time::Duration;
 
     use axum::body::Body;
-    use axum::http::{Request, StatusCode, header};
+    use axum::http::{HeaderMap, HeaderValue, Request, StatusCode, header};
+    use axum::response::IntoResponse;
     use axum::routing::{get, post};
     use http_body_util::BodyExt;
+    use prost::Message;
     use serde_json::{Value, json};
     use tower::ServiceExt;
 
     use super::*;
     use crate::application::ports::BoundPrincipal;
     use crate::domain::principal::{Standing, SubjectKey};
+    use crate::identity::proto::rpc_pb;
     use crate::identity::{
         DirectoryFuture, DirectoryUnavailable, IdentityClient, IdentityService, PrincipalDirectory,
     };
     use crate::persistence::lazy_pool;
+
+    fn fake_wants_pb(headers: &HeaderMap) -> bool {
+        headers
+            .get(header::ACCEPT)
+            .and_then(|v| v.to_str().ok())
+            .is_some_and(|v| v.contains("application/protobuf"))
+    }
+
+    fn fake_is_pb(headers: &HeaderMap) -> bool {
+        headers
+            .get(header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .is_some_and(|v| v.starts_with("application/protobuf"))
+    }
+
+    fn fake_reply<P: Message>(
+        pb_out: bool,
+        status: StatusCode,
+        json_val: Value,
+        proto: P,
+    ) -> axum::response::Response {
+        let (ct, bytes) = if pb_out {
+            ("application/protobuf", proto.encode_to_vec())
+        } else {
+            (
+                "application/json",
+                serde_json::to_vec(&json_val).unwrap_or_default(),
+            )
+        };
+        let mut response = (status, Body::from(bytes)).into_response();
+        response
+            .headers_mut()
+            .insert(header::CONTENT_TYPE, HeaderValue::from_static(ct));
+        response
+    }
+
+    fn fake_err(pb_out: bool, status: StatusCode, code: &str) -> axum::response::Response {
+        fake_reply(
+            pb_out,
+            status,
+            json!({ "error": { "code": code, "message": "x" } }),
+            rpc_pb::ErrorEnvelope {
+                error: Some(rpc_pb::ErrorBody {
+                    code: code.to_owned(),
+                    message: "x".to_owned(),
+                }),
+            },
+        )
+    }
 
     const BOUND: &str = "22222222-2222-4222-8222-222222222222";
     const SUSPENDED: &str = "33333333-3333-4333-8333-333333333333";
@@ -918,39 +970,83 @@ mod identity_tests {
     /// Staff revocations (#744), apart from the Product assertions.
     static STAFF_REVOKED: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
 
-    async fn fake_challenge(axum::Json(body): axum::Json<Value>) -> axum::response::Response {
-        use axum::response::IntoResponse;
-        match body["email"].as_str().unwrap_or_default() {
-            "invalid" => (
-                StatusCode::UNPROCESSABLE_ENTITY,
-                axum::Json(json!({ "error": { "code": "invalid_email", "message": "x" } })),
-            )
-                .into_response(),
-            "limited@vi-du.vn" => (
-                StatusCode::TOO_MANY_REQUESTS,
-                axum::Json(json!({ "error": { "code": "rate_limited", "message": "x" } })),
-            )
-                .into_response(),
+    async fn fake_challenge(
+        headers: HeaderMap,
+        bytes: axum::body::Bytes,
+    ) -> axum::response::Response {
+        let pb_out = fake_wants_pb(&headers);
+        let email = if fake_is_pb(&headers) {
+            rpc_pb::SignInChallengeRequest::decode(bytes)
+                .ok()
+                .and_then(|r| r.email)
+                .unwrap_or_default()
+        } else {
+            serde_json::from_slice::<Value>(&bytes)
+                .ok()
+                .and_then(|v| v["email"].as_str().map(str::to_owned))
+                .unwrap_or_default()
+        };
+        match email.as_str() {
+            "invalid" => fake_err(pb_out, StatusCode::UNPROCESSABLE_ENTITY, "invalid_email"),
+            "limited@vi-du.vn" => fake_err(pb_out, StatusCode::TOO_MANY_REQUESTS, "rate_limited"),
             "down@vi-du.vn" => (StatusCode::BAD_GATEWAY, "proxy").into_response(),
-            _ => (
+            _ => fake_reply(
+                pb_out,
                 StatusCode::ACCEPTED,
-                axum::Json(json!({
+                json!({
                     "challenge": "vink_c1.handle-for-tests",
                     "expires_at": "2099-01-01T00:00:00Z"
-                })),
-            )
-                .into_response(),
+                }),
+                rpc_pb::ChallengeIssuedResponse {
+                    challenge: "vink_c1.handle-for-tests".into(),
+                    expires_at_rfc3339: "2099-01-01T00:00:00Z".into(),
+                },
+            ),
         }
     }
 
     /// The challenge cookie names the subject the fake authenticates; the code decides refusals.
-    async fn fake_complete(axum::Json(body): axum::Json<Value>) -> axum::response::Response {
-        use axum::response::IntoResponse;
-        let subject = body["challenge"].as_str().unwrap_or_default().to_string();
-        let rejected = |reason: &str| {
-            axum::Json(json!({ "outcome": "rejected", "reason": reason })).into_response()
+    async fn fake_complete(
+        headers: HeaderMap,
+        bytes: axum::body::Bytes,
+    ) -> axum::response::Response {
+        let pb_out = fake_wants_pb(&headers);
+        let (subject, code, purpose) = if fake_is_pb(&headers) {
+            let pb = rpc_pb::SignInCompleteRequest::decode(bytes).unwrap_or_default();
+            (
+                pb.challenge.unwrap_or_default(),
+                pb.code.unwrap_or_default(),
+                pb.purpose.map(|p| {
+                    if p == rpc_pb::SessionPurpose::Staff as i32 {
+                        "staff".to_owned()
+                    } else {
+                        "product".to_owned()
+                    }
+                }),
+            )
+        } else {
+            let body: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+            (
+                body["challenge"].as_str().unwrap_or_default().to_string(),
+                body["code"].as_str().unwrap_or_default().to_string(),
+                body.get("purpose")
+                    .and_then(|p| p.as_str())
+                    .map(str::to_owned),
+            )
         };
-        if let Some(purpose) = body.get("purpose") {
+        let rejected = |reason: &str, pb_reason: i32| {
+            fake_reply(
+                pb_out,
+                StatusCode::OK,
+                json!({ "outcome": "rejected", "reason": reason }),
+                rpc_pb::SignInResponse {
+                    outcome: Some(rpc_pb::sign_in_response::Outcome::Rejected(
+                        rpc_pb::SignInRejected { reason: pb_reason },
+                    )),
+                },
+            )
+        };
+        if let Some(purpose) = purpose {
             assert_eq!(purpose, "staff", "only Staff sends a purpose");
             let echo = (subject != "no-echo").then_some("staff");
             // #747 Q14: a current Identity names both factors; `no-factors` is an older one.
@@ -958,6 +1054,14 @@ mod identity_tests {
                 json!(null)
             } else {
                 json!(["password", "email_code"])
+            };
+            let pb_factors = if subject == "no-factors" {
+                vec![]
+            } else {
+                vec![
+                    rpc_pb::AuthenticationFactor::Password as i32,
+                    rpc_pb::AuthenticationFactor::EmailCode as i32,
+                ]
             };
             let mut answer = json!({
                 "outcome": "authenticated",
@@ -973,94 +1077,231 @@ mod identity_tests {
             if !factors.is_null() {
                 answer["factors"] = factors;
             }
-            return axum::Json(answer).into_response();
+            let pb_purpose = if echo.is_some() {
+                rpc_pb::SessionPurpose::Staff as i32
+            } else {
+                rpc_pb::SessionPurpose::Unspecified as i32
+            };
+            return fake_reply(
+                pb_out,
+                StatusCode::OK,
+                answer,
+                rpc_pb::SignInResponse {
+                    outcome: Some(rpc_pb::sign_in_response::Outcome::Authenticated(
+                        rpc_pb::SignInAuthenticated {
+                            subject: Some(rpc_pb::Subject {
+                                authority: "vink-identity".into(),
+                                id: subject.clone(),
+                            }),
+                            authenticated_at_rfc3339: "2026-11-07T10:01:00Z".into(),
+                            session: Some(rpc_pb::IssuedSession {
+                                id: "s".into(),
+                                credential: format!("vink_t1_for-{subject}"),
+                                expires_at_rfc3339: "2099-01-01T00:00:00Z".into(),
+                                purpose: pb_purpose,
+                            }),
+                            factors: pb_factors,
+                        },
+                    )),
+                },
+            );
         }
-        match body["code"].as_str().unwrap_or_default() {
-            "000000" => rejected("invalid_code"),
-            "111111" => rejected("challenge_closed"),
-            "222222" => rejected("account_disabled"),
-            "333333" => rejected("promoted_to_admin"),
-            _ => axum::Json(json!({
-                "outcome": "authenticated",
-                "subject": { "authority": "vink-identity", "id": subject },
-                "authenticated_at": "2026-11-07T10:01:00Z",
-                "session": {
-                    "id": "s",
-                    "credential": format!("vink_s1_for-{subject}"),
-                    "expires_at": "2099-01-01T00:00:00Z"
-                }
-            }))
-            .into_response(),
+        match code.as_str() {
+            "000000" => rejected(
+                "invalid_code",
+                rpc_pb::ChallengeRejection::InvalidCode as i32,
+            ),
+            "111111" => rejected(
+                "challenge_closed",
+                rpc_pb::ChallengeRejection::ChallengeClosed as i32,
+            ),
+            "222222" => rejected(
+                "account_disabled",
+                rpc_pb::ChallengeRejection::AccountDisabled as i32,
+            ),
+            "333333" => rejected("promoted_to_admin", 99),
+            _ => fake_reply(
+                pb_out,
+                StatusCode::OK,
+                json!({
+                    "outcome": "authenticated",
+                    "subject": { "authority": "vink-identity", "id": subject },
+                    "authenticated_at": "2026-11-07T10:01:00Z",
+                    "session": {
+                        "id": "s",
+                        "credential": format!("vink_s1_for-{subject}"),
+                        "expires_at": "2099-01-01T00:00:00Z"
+                    }
+                }),
+                rpc_pb::SignInResponse {
+                    outcome: Some(rpc_pb::sign_in_response::Outcome::Authenticated(
+                        rpc_pb::SignInAuthenticated {
+                            subject: Some(rpc_pb::Subject {
+                                authority: "vink-identity".into(),
+                                id: subject.clone(),
+                            }),
+                            authenticated_at_rfc3339: "2026-11-07T10:01:00Z".into(),
+                            session: Some(rpc_pb::IssuedSession {
+                                id: "s".into(),
+                                credential: format!("vink_s1_for-{subject}"),
+                                expires_at_rfc3339: "2099-01-01T00:00:00Z".into(),
+                                purpose: rpc_pb::SessionPurpose::Product as i32,
+                            }),
+                            factors: vec![],
+                        },
+                    )),
+                },
+            ),
         }
     }
 
     /// `password/sign-in`: Product answers a session; Staff (#747 Q14) answers the second-factor
     /// handle, except `old-identity`, which plays an Identity that predates Staff MFA.
-    async fn fake_password(axum::Json(body): axum::Json<Value>) -> axum::response::Response {
-        use axum::response::IntoResponse;
-        let username = body["username"].as_str().unwrap_or_default().to_string();
-        let rejected = |reason: &str| {
-            axum::Json(json!({ "outcome": "rejected", "reason": reason })).into_response()
+    async fn fake_password(
+        headers: HeaderMap,
+        bytes: axum::body::Bytes,
+    ) -> axum::response::Response {
+        let pb_out = fake_wants_pb(&headers);
+        let (username, staff) = if fake_is_pb(&headers) {
+            let pb = rpc_pb::SignInPasswordRequest::decode(bytes).unwrap_or_default();
+            (
+                pb.username.unwrap_or_default(),
+                pb.purpose == Some(rpc_pb::SessionPurpose::Staff as i32),
+            )
+        } else {
+            let body: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+            (
+                body["username"].as_str().unwrap_or_default().to_string(),
+                body.get("purpose")
+                    .is_some_and(|purpose| purpose == "staff"),
+            )
         };
-        let staff = body
-            .get("purpose")
-            .is_some_and(|purpose| purpose == "staff");
+        let rejected = |reason: &str, pb_reason: i32| {
+            fake_reply(
+                pb_out,
+                StatusCode::OK,
+                json!({ "outcome": "rejected", "reason": reason }),
+                rpc_pb::SignInPasswordResponse {
+                    outcome: Some(rpc_pb::sign_in_password_response::Outcome::Rejected(
+                        rpc_pb::SignInPasswordRejected { reason: pb_reason },
+                    )),
+                },
+            )
+        };
         match username.as_str() {
-            "wrong" => return rejected("invalid_credentials"),
-            "disabled" => return rejected("account_disabled"),
-            "limited" => {
-                return (
-                    StatusCode::TOO_MANY_REQUESTS,
-                    axum::Json(json!({ "error": { "code": "rate_limited", "message": "x" } })),
-                )
-                    .into_response();
+            "wrong" => {
+                return rejected(
+                    "invalid_credentials",
+                    rpc_pb::SignInPasswordRejection::InvalidCredentials as i32,
+                );
             }
+            "disabled" => {
+                return rejected(
+                    "account_disabled",
+                    rpc_pb::SignInPasswordRejection::AccountDisabled as i32,
+                );
+            }
+            "limited" => return fake_err(pb_out, StatusCode::TOO_MANY_REQUESTS, "rate_limited"),
             _ => {}
         }
         if staff && username != "old-identity" {
-            return axum::Json(json!({
-                "outcome": "second_factor_required",
-                "challenge": format!("vink_c1.second-factor-for-{username}"),
-                "expires_at": "2099-01-01T00:00:00Z"
-            }))
-            .into_response();
+            return fake_reply(
+                pb_out,
+                StatusCode::OK,
+                json!({
+                    "outcome": "second_factor_required",
+                    "challenge": format!("vink_c1.second-factor-for-{username}"),
+                    "expires_at": "2099-01-01T00:00:00Z"
+                }),
+                rpc_pb::SignInPasswordResponse {
+                    outcome: Some(
+                        rpc_pb::sign_in_password_response::Outcome::SecondFactorRequired(
+                            rpc_pb::SignInPasswordSecondFactorRequired {
+                                challenge: format!("vink_c1.second-factor-for-{username}"),
+                                expires_at_rfc3339: "2099-01-01T00:00:00Z".into(),
+                            },
+                        ),
+                    ),
+                },
+            );
         }
-        let (prefix, purpose) = if staff {
-            ("vink_t1_for-", json!("staff"))
+        let (prefix, purpose, pb_purpose) = if staff {
+            (
+                "vink_t1_for-",
+                json!("staff"),
+                rpc_pb::SessionPurpose::Staff as i32,
+            )
         } else {
-            ("vink_s1_for-", json!(null))
+            (
+                "vink_s1_for-",
+                json!(null),
+                rpc_pb::SessionPurpose::Product as i32,
+            )
         };
-        axum::Json(json!({
-            "outcome": "authenticated",
-            "subject": { "authority": "vink-identity", "id": username },
-            "authenticated_at": "2026-11-07T10:01:00Z",
-            "session": {
-                "id": "s",
-                "credential": format!("{prefix}{username}"),
-                "expires_at": "2099-01-01T00:00:00Z",
-                "purpose": purpose
-            }
-        }))
-        .into_response()
+        fake_reply(
+            pb_out,
+            StatusCode::OK,
+            json!({
+                "outcome": "authenticated",
+                "subject": { "authority": "vink-identity", "id": username },
+                "authenticated_at": "2026-11-07T10:01:00Z",
+                "session": {
+                    "id": "s",
+                    "credential": format!("{prefix}{username}"),
+                    "expires_at": "2099-01-01T00:00:00Z",
+                    "purpose": purpose
+                }
+            }),
+            rpc_pb::SignInPasswordResponse {
+                outcome: Some(rpc_pb::sign_in_password_response::Outcome::Authenticated(
+                    rpc_pb::SignInPasswordAuthenticated {
+                        subject: Some(rpc_pb::Subject {
+                            authority: "vink-identity".into(),
+                            id: username.clone(),
+                        }),
+                        authenticated_at_rfc3339: "2026-11-07T10:01:00Z".into(),
+                        session: Some(rpc_pb::IssuedSession {
+                            id: "s".into(),
+                            credential: format!("{prefix}{username}"),
+                            expires_at_rfc3339: "2099-01-01T00:00:00Z".into(),
+                            purpose: pb_purpose,
+                        }),
+                    },
+                )),
+            },
+        )
     }
 
-    async fn fake_revoke(axum::Json(body): axum::Json<Value>) -> axum::response::Response {
-        use axum::response::IntoResponse;
-        let credential = body["credential"].as_str().unwrap_or_default().to_string();
-        if credential == "unavailable" {
-            return (
-                StatusCode::SERVICE_UNAVAILABLE,
-                axum::Json(
-                    json!({ "error": { "code": "dependency_unavailable", "message": "x" } }),
-                ),
+    async fn fake_revoke(headers: HeaderMap, bytes: axum::body::Bytes) -> axum::response::Response {
+        let pb_out = fake_wants_pb(&headers);
+        let (credential, staff) = if fake_is_pb(&headers) {
+            let pb = rpc_pb::RevokeSessionRequest::decode(bytes).unwrap_or_default();
+            (
+                pb.credential.unwrap_or_default(),
+                pb.purpose == Some(rpc_pb::SessionPurpose::Staff as i32),
             )
-                .into_response();
+        } else {
+            let body: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+            (
+                body["credential"].as_str().unwrap_or_default().to_string(),
+                body.get("purpose")
+                    .is_some_and(|purpose| purpose == "staff"),
+            )
+        };
+        if credential == "unavailable" {
+            return fake_err(
+                pb_out,
+                StatusCode::SERVICE_UNAVAILABLE,
+                "dependency_unavailable",
+            );
         }
-        let staff = body
-            .get("purpose")
-            .is_some_and(|purpose| purpose == "staff");
         if credential.starts_with("vink_t1_") != staff {
-            return axum::Json(json!({ "revoked": false })).into_response();
+            return fake_reply(
+                pb_out,
+                StatusCode::OK,
+                json!({ "revoked": false }),
+                rpc_pb::RevokeSessionResponse { revoked: false },
+            );
         }
         if credential.starts_with("vink_s1_isolated-") {
             REPLACED.lock().unwrap().push(credential);
@@ -1069,26 +1310,70 @@ mod identity_tests {
         } else {
             REVOKED.lock().unwrap().push(credential);
         }
-        axum::Json(json!({ "revoked": true })).into_response()
+        fake_reply(
+            pb_out,
+            StatusCode::OK,
+            json!({ "revoked": true }),
+            rpc_pb::RevokeSessionResponse { revoked: true },
+        )
     }
 
     /// Answers by the presented credential, in the provider's wire format.
-    async fn fake_verify(axum::Json(body): axum::Json<Value>) -> axum::response::Response {
-        use axum::response::IntoResponse;
-        let error = |status: u16, code: &str| {
+    async fn fake_verify(headers: HeaderMap, bytes: axum::body::Bytes) -> axum::response::Response {
+        let pb_out = fake_wants_pb(&headers);
+        let (credential, purpose) = if fake_is_pb(&headers) {
+            let pb = rpc_pb::VerifyCredentialRequest::decode(bytes).unwrap_or_default();
             (
-                StatusCode::from_u16(status).unwrap(),
-                axum::Json(json!({ "error": { "code": code, "message": "fixed" } })),
+                pb.credential.unwrap_or_default(),
+                pb.purpose.map(|p| {
+                    if p == rpc_pb::SessionPurpose::Staff as i32 {
+                        "staff".to_owned()
+                    } else {
+                        "product".to_owned()
+                    }
+                }),
             )
-                .into_response()
+        } else {
+            let body: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+            (
+                body["credential"].as_str().unwrap_or_default().to_string(),
+                body.get("purpose")
+                    .and_then(|p| p.as_str())
+                    .map(str::to_owned),
+            )
         };
-        let credential = body["credential"].as_str().unwrap_or_default();
-        match body.get("purpose") {
+        let pb_auth = |authority: &str,
+                       subject: &str,
+                       auth_at: &str,
+                       session: Option<rpc_pb::SessionFacts>| {
+            rpc_pb::VerifyCredentialResponse {
+                outcome: Some(rpc_pb::verify_credential_response::Outcome::Authenticated(
+                    rpc_pb::VerifyCredentialAuthenticated {
+                        subject: Some(rpc_pb::Subject {
+                            authority: authority.to_owned(),
+                            id: subject.to_owned(),
+                        }),
+                        authenticated_at_rfc3339: auth_at.to_owned(),
+                        session,
+                    },
+                )),
+            }
+        };
+        let pb_rej = |reason: Option<i32>| rpc_pb::VerifyCredentialResponse {
+            outcome: Some(rpc_pb::verify_credential_response::Outcome::Rejected(
+                rpc_pb::VerifyCredentialRejected { reason },
+            )),
+        };
+        match purpose.as_deref() {
             // Product keeps the pre-#744 wire: no purpose field (AC-10).
             None => {
                 if credential.starts_with("vink_t1_") {
-                    return axum::Json(json!({ "outcome": "rejected", "reason": "wrong_purpose" }))
-                        .into_response();
+                    return fake_reply(
+                        pb_out,
+                        StatusCode::OK,
+                        json!({ "outcome": "rejected", "reason": "wrong_purpose" }),
+                        pb_rej(Some(rpc_pb::CredentialRejection::WrongPurpose as i32)),
+                    );
                 }
             }
             Some(purpose) => {
@@ -1096,9 +1381,30 @@ mod identity_tests {
                 let staff = |subject: &str, echo: Option<&str>| {
                     let mut answer = authenticated(subject);
                     answer["session"]["purpose"] = json!(echo);
-                    axum::Json(answer).into_response()
+                    let pb_echo = echo.map(|e| {
+                        if e == "staff" {
+                            rpc_pb::SessionPurpose::Staff as i32
+                        } else {
+                            rpc_pb::SessionPurpose::Product as i32
+                        }
+                    });
+                    fake_reply(
+                        pb_out,
+                        StatusCode::OK,
+                        answer,
+                        pb_auth(
+                            "vink-identity",
+                            subject,
+                            "2026-11-07T10:01:00Z",
+                            Some(rpc_pb::SessionFacts {
+                                id: "s".into(),
+                                expires_at_rfc3339: "2026-12-07T10:01:00Z".into(),
+                                purpose: pb_echo,
+                            }),
+                        ),
+                    )
                 };
-                return match credential {
+                return match credential.as_str() {
                     "staff-bound" => staff("bound-subject", Some("staff")),
                     "staff-suspended" => staff("suspended-subject", Some("staff")),
                     "staff-unbound" => staff("someone-new", Some("staff")),
@@ -1106,38 +1412,127 @@ mod identity_tests {
                     "staff-no-echo" => staff("bound-subject", None),
                     "staff-product-echo" => staff("bound-subject", Some("product")),
                     // A pre-#744 provider rejects the unknown request field.
-                    "staff-old-identity" => error(400, "malformed_request"),
-                    "unavailable" => error(503, "dependency_unavailable"),
-                    _ => axum::Json(json!({ "outcome": "rejected", "reason": "wrong_purpose" }))
-                        .into_response(),
+                    "staff-old-identity" => {
+                        fake_err(pb_out, StatusCode::BAD_REQUEST, "malformed_request")
+                    }
+                    "unavailable" => fake_err(
+                        pb_out,
+                        StatusCode::SERVICE_UNAVAILABLE,
+                        "dependency_unavailable",
+                    ),
+                    _ => fake_reply(
+                        pb_out,
+                        StatusCode::OK,
+                        json!({ "outcome": "rejected", "reason": "wrong_purpose" }),
+                        pb_rej(Some(rpc_pb::CredentialRejection::WrongPurpose as i32)),
+                    ),
                 };
             }
         }
-        match credential {
-            "rejected" => axum::Json(json!({ "outcome": "rejected" })).into_response(),
-            "revoked" => {
-                axum::Json(json!({ "outcome": "rejected", "reason": "revoked" })).into_response()
+        let pb_bound = |subject: &str| {
+            pb_auth(
+                "vink-identity",
+                subject,
+                "2026-11-07T10:01:00Z",
+                Some(rpc_pb::SessionFacts {
+                    id: "s".into(),
+                    expires_at_rfc3339: "2026-12-07T10:01:00Z".into(),
+                    purpose: None,
+                }),
+            )
+        };
+        match credential.as_str() {
+            "rejected" => fake_reply(
+                pb_out,
+                StatusCode::OK,
+                json!({ "outcome": "rejected" }),
+                pb_rej(None),
+            ),
+            "revoked" => fake_reply(
+                pb_out,
+                StatusCode::OK,
+                json!({ "outcome": "rejected", "reason": "revoked" }),
+                pb_rej(Some(rpc_pb::CredentialRejection::Revoked as i32)),
+            ),
+            "authenticated" => fake_reply(
+                pb_out,
+                StatusCode::OK,
+                json!({
+                    "outcome": "authenticated",
+                    "subject": { "authority": "test-fixture", "id": "fixture-subject-0001" },
+                    "authenticated_at": "2026-11-02T00:00:00Z"
+                }),
+                pb_auth(
+                    "test-fixture",
+                    "fixture-subject-0001",
+                    "2026-11-02T00:00:00Z",
+                    None,
+                ),
+            ),
+            "bound" => fake_reply(
+                pb_out,
+                StatusCode::OK,
+                authenticated("bound-subject"),
+                pb_bound("bound-subject"),
+            ),
+            "suspended" => fake_reply(
+                pb_out,
+                StatusCode::OK,
+                authenticated("suspended-subject"),
+                pb_bound("suspended-subject"),
+            ),
+            "directory-down" => fake_reply(
+                pb_out,
+                StatusCode::OK,
+                authenticated("directory-down"),
+                pb_bound("directory-down"),
+            ),
+            "bad-subject" => fake_reply(
+                pb_out,
+                StatusCode::OK,
+                authenticated("has space"),
+                pb_bound("has space"),
+            ),
+            "no-authority" => fake_err(
+                pb_out,
+                StatusCode::NOT_IMPLEMENTED,
+                "authority_not_configured",
+            ),
+            "unavailable" => fake_err(
+                pb_out,
+                StatusCode::SERVICE_UNAVAILABLE,
+                "dependency_unavailable",
+            ),
+            "caller" => fake_err(pb_out, StatusCode::UNAUTHORIZED, "caller_unauthenticated"),
+            "malformed" => {
+                if pb_out {
+                    let mut resp =
+                        (StatusCode::OK, Body::from(b"\xff\xff\xff".as_slice())).into_response();
+                    resp.headers_mut().insert(
+                        header::CONTENT_TYPE,
+                        HeaderValue::from_static("application/protobuf"),
+                    );
+                    resp
+                } else {
+                    (StatusCode::OK, "{\"outcome\":").into_response()
+                }
             }
-            "authenticated" => axum::Json(json!({
-                "outcome": "authenticated",
-                "subject": { "authority": "test-fixture", "id": "fixture-subject-0001" },
-                "authenticated_at": "2026-11-02T00:00:00Z"
-            }))
-            .into_response(),
-            "bound" => axum::Json(authenticated("bound-subject")).into_response(),
-            "suspended" => axum::Json(authenticated("suspended-subject")).into_response(),
-            "directory-down" => axum::Json(authenticated("directory-down")).into_response(),
-            "bad-subject" => axum::Json(authenticated("has space")).into_response(),
-            "no-authority" => error(501, "authority_not_configured"),
-            "unavailable" => error(503, "dependency_unavailable"),
-            "caller" => error(401, "caller_unauthenticated"),
-            "malformed" => (StatusCode::OK, "{\"outcome\":").into_response(),
-            "unknown-outcome" => axum::Json(json!({ "outcome": "admin" })).into_response(),
+            "unknown-outcome" => fake_reply(
+                pb_out,
+                StatusCode::OK,
+                json!({ "outcome": "admin" }),
+                rpc_pb::VerifyCredentialResponse { outcome: None },
+            ),
             "slow" => {
                 tokio::time::sleep(Duration::from_secs(3)).await;
-                axum::Json(json!({ "outcome": "rejected" })).into_response()
+                fake_reply(
+                    pb_out,
+                    StatusCode::OK,
+                    json!({ "outcome": "rejected" }),
+                    pb_rej(None),
+                )
             }
-            _ => error(400, "malformed_request"),
+            _ => fake_err(pb_out, StatusCode::BAD_REQUEST, "malformed_request"),
         }
     }
 
@@ -1169,25 +1564,50 @@ mod identity_tests {
             .route("/identity/v1/sessions/revoke", post(fake_revoke))
             .route(
                 "/identity/v1/email/verified",
-                post(
-                    |axum::Json(body): axum::Json<serde_json::Value>| async move {
-                        assert_eq!(body, json!({"credential": "bound"}));
-                        axum::Json(json!({
+                post(|headers: HeaderMap, bytes: axum::body::Bytes| async move {
+                    let pb_out = fake_wants_pb(&headers);
+                    let credential = if fake_is_pb(&headers) {
+                        rpc_pb::VerifyCredentialRequest::decode(bytes)
+                            .unwrap()
+                            .credential
+                            .unwrap()
+                    } else {
+                        let body: Value = serde_json::from_slice(&bytes).unwrap();
+                        body["credential"].as_str().unwrap().to_owned()
+                    };
+                    assert_eq!(credential, "bound");
+                    fake_reply(
+                        pb_out,
+                        StatusCode::OK,
+                        json!({
                             "session_id": EMAIL_SESSION,
-
                             "verified_email": "writer@example.test",
-                        }))
-                    },
-                ),
+                        }),
+                        rpc_pb::VerifiedEmailResponse {
+                            session_id: EMAIL_SESSION.into(),
+                            verified_email: "writer@example.test".into(),
+                        },
+                    )
+                }),
             )
             .route(
                 "/identity/v1/capabilities",
-                get(|| async {
-                    axum::Json(json!({
-                        "contract": "vink.identity.v1",
-                        "authority": "not_configured",
-                        "operations": { "verify_credential": "not_configured" }
-                    }))
+                get(|headers: HeaderMap| async move {
+                    let pb_out = fake_wants_pb(&headers);
+                    fake_reply(
+                        pb_out,
+                        StatusCode::OK,
+                        json!({
+                            "contract": "vink.identity.v1",
+                            "authority": "not_configured",
+                            "operations": { "verify_credential": "not_configured" }
+                        }),
+                        rpc_pb::CapabilitiesResponse {
+                            contract: "vink.identity.v1".into(),
+                            authority: rpc_pb::Availability::NotConfigured as i32,
+                            operations: None,
+                        },
+                    )
                 }),
             );
         tokio::spawn(async move { axum::serve(listener, app).await });

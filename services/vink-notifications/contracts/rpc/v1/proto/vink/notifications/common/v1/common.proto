@@ -1,0 +1,14 @@
+syntax = "proto3";
+
+package vink.notifications.common.v1;
+
+// Canonical Notifications private RPC error body.
+message ErrorBody {
+  string code = 1;
+  string message = 2;
+}
+
+// Canonical Notifications private RPC error envelope.
+message ErrorEnvelope {
+  ErrorBody error = 1;
+}

@@ -1,0 +1,1207 @@
+{
+  "version": 1,
+  "files": {
+    "vink/identity/rpc/v1/identity.proto": {
+      "package": "vink.identity.rpc.v1",
+      "messages": {
+        "AccountDeletionChallengeRequest": {
+          "fields": {
+            "1": {
+              "name": "email",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "2": {
+              "name": "expected",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "AccountDeletionConfirmRequest": {
+          "fields": {
+            "1": {
+              "name": "password",
+              "wire_type": ".vink.identity.rpc.v1.AccountDeletionPasswordProof",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": "method"
+            },
+            "2": {
+              "name": "email_code",
+              "wire_type": ".vink.identity.rpc.v1.AccountDeletionEmailCodeProof",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": "method"
+            }
+          },
+          "oneofs": {
+            "method": [
+              1,
+              2
+            ]
+          },
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "AccountDeletionEmailCodeProof": {
+          "fields": {
+            "1": {
+              "name": "challenge",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "2": {
+              "name": "code",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "3": {
+              "name": "expected",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "4": {
+              "name": "operation_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "AccountDeletionOperationRequest": {
+          "fields": {
+            "1": {
+              "name": "operation_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "AccountDeletionPasswordProof": {
+          "fields": {
+            "1": {
+              "name": "username",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "2": {
+              "name": "password",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "3": {
+              "name": "expected",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "4": {
+              "name": "operation_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "AccountDeletionPendingResponse": {
+          "fields": {
+            "1": {
+              "name": "receipts",
+              "wire_type": ".vink.identity.rpc.v1.AccountDeletionReceipt",
+              "label": "repeated",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "AccountDeletionReceipt": {
+          "fields": {
+            "1": {
+              "name": "account_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "operation_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "accepted_at_rfc3339",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "AccountDeletionStatusResponse": {
+          "fields": {
+            "1": {
+              "name": "receipt",
+              "wire_type": ".vink.identity.rpc.v1.AccountDeletionReceipt",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "CapabilitiesResponse": {
+          "fields": {
+            "1": {
+              "name": "contract",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "authority",
+              "wire_type": ".vink.identity.rpc.v1.Availability",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "operations",
+              "wire_type": ".vink.identity.rpc.v1.Operations",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "ChallengeIssuedResponse": {
+          "fields": {
+            "1": {
+              "name": "challenge",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "expires_at_rfc3339",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "EmailChangeChallengeRequest": {
+          "fields": {
+            "1": {
+              "name": "credential",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "2": {
+              "name": "email",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "EmailChangeChanged": {
+          "fields": {},
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "EmailChangeCompleteRequest": {
+          "fields": {
+            "1": {
+              "name": "credential",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "2": {
+              "name": "challenge",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "3": {
+              "name": "code",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "EmailChangeRejected": {
+          "fields": {
+            "1": {
+              "name": "reason",
+              "wire_type": ".vink.identity.rpc.v1.ChallengeRejection",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "EmailChangeResponse": {
+          "fields": {
+            "1": {
+              "name": "changed",
+              "wire_type": ".vink.identity.rpc.v1.EmailChangeChanged",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": "outcome"
+            },
+            "2": {
+              "name": "rejected",
+              "wire_type": ".vink.identity.rpc.v1.EmailChangeRejected",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": "outcome"
+            }
+          },
+          "oneofs": {
+            "outcome": [
+              1,
+              2
+            ]
+          },
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "EmptyResponse": {
+          "fields": {},
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "ErrorBody": {
+          "fields": {
+            "1": {
+              "name": "code",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "message",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "ErrorEnvelope": {
+          "fields": {
+            "1": {
+              "name": "error",
+              "wire_type": ".vink.identity.rpc.v1.ErrorBody",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "IssuedSession": {
+          "fields": {
+            "1": {
+              "name": "id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "credential",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "expires_at_rfc3339",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "4": {
+              "name": "purpose",
+              "wire_type": ".vink.identity.rpc.v1.SessionPurpose",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "Operations": {
+          "fields": {
+            "1": {
+              "name": "verify_credential",
+              "wire_type": ".vink.identity.rpc.v1.Availability",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "sign_in",
+              "wire_type": ".vink.identity.rpc.v1.Availability",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "revoke_session",
+              "wire_type": ".vink.identity.rpc.v1.Availability",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "4": {
+              "name": "email_change",
+              "wire_type": ".vink.identity.rpc.v1.Availability",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "5": {
+              "name": "register_password",
+              "wire_type": ".vink.identity.rpc.v1.Availability",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "6": {
+              "name": "sign_in_password",
+              "wire_type": ".vink.identity.rpc.v1.Availability",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "PasswordResetChallengeRequest": {
+          "fields": {
+            "1": {
+              "name": "email",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "2": {
+              "name": "previous",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "PasswordResetCompleteRequest": {
+          "fields": {
+            "1": {
+              "name": "challenge",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "2": {
+              "name": "code",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "3": {
+              "name": "password",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "4": {
+              "name": "operation_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "PasswordResetStatusRequest": {
+          "fields": {
+            "1": {
+              "name": "challenge",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "2": {
+              "name": "operation_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "PasswordResetStatusResponse": {
+          "fields": {
+            "1": {
+              "name": "completed",
+              "wire_type": "Bool",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "RegisterPasswordAuthenticated": {
+          "fields": {
+            "1": {
+              "name": "subject",
+              "wire_type": ".vink.identity.rpc.v1.Subject",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "authenticated_at_rfc3339",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "session",
+              "wire_type": ".vink.identity.rpc.v1.IssuedSession",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "RegisterPasswordRejected": {
+          "fields": {
+            "1": {
+              "name": "reason",
+              "wire_type": ".vink.identity.rpc.v1.RegisterPasswordRejection",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "RegisterPasswordRequest": {
+          "fields": {
+            "1": {
+              "name": "email",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "2": {
+              "name": "challenge",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "3": {
+              "name": "code",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "4": {
+              "name": "username",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "5": {
+              "name": "password",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "RegisterPasswordResponse": {
+          "fields": {
+            "1": {
+              "name": "authenticated",
+              "wire_type": ".vink.identity.rpc.v1.RegisterPasswordAuthenticated",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": "outcome"
+            },
+            "2": {
+              "name": "rejected",
+              "wire_type": ".vink.identity.rpc.v1.RegisterPasswordRejected",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": "outcome"
+            }
+          },
+          "oneofs": {
+            "outcome": [
+              1,
+              2
+            ]
+          },
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "RevokeSessionRequest": {
+          "fields": {
+            "1": {
+              "name": "credential",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "2": {
+              "name": "purpose",
+              "wire_type": ".vink.identity.rpc.v1.SessionPurpose",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "RevokeSessionResponse": {
+          "fields": {
+            "1": {
+              "name": "revoked",
+              "wire_type": "Bool",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "SessionFacts": {
+          "fields": {
+            "1": {
+              "name": "id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "expires_at_rfc3339",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "purpose",
+              "wire_type": ".vink.identity.rpc.v1.SessionPurpose",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "SignInAuthenticated": {
+          "fields": {
+            "1": {
+              "name": "subject",
+              "wire_type": ".vink.identity.rpc.v1.Subject",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "authenticated_at_rfc3339",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "session",
+              "wire_type": ".vink.identity.rpc.v1.IssuedSession",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "4": {
+              "name": "factors",
+              "wire_type": ".vink.identity.rpc.v1.AuthenticationFactor",
+              "label": "repeated",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "SignInChallengeRequest": {
+          "fields": {
+            "1": {
+              "name": "email",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "SignInCompleteRequest": {
+          "fields": {
+            "1": {
+              "name": "challenge",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "2": {
+              "name": "code",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "3": {
+              "name": "purpose",
+              "wire_type": ".vink.identity.rpc.v1.SessionPurpose",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "SignInPasswordAuthenticated": {
+          "fields": {
+            "1": {
+              "name": "subject",
+              "wire_type": ".vink.identity.rpc.v1.Subject",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "authenticated_at_rfc3339",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "session",
+              "wire_type": ".vink.identity.rpc.v1.IssuedSession",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "SignInPasswordRejected": {
+          "fields": {
+            "1": {
+              "name": "reason",
+              "wire_type": ".vink.identity.rpc.v1.SignInPasswordRejection",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "SignInPasswordRequest": {
+          "fields": {
+            "1": {
+              "name": "username",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "2": {
+              "name": "password",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "3": {
+              "name": "purpose",
+              "wire_type": ".vink.identity.rpc.v1.SessionPurpose",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "SignInPasswordResponse": {
+          "fields": {
+            "1": {
+              "name": "authenticated",
+              "wire_type": ".vink.identity.rpc.v1.SignInPasswordAuthenticated",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": "outcome"
+            },
+            "2": {
+              "name": "second_factor_required",
+              "wire_type": ".vink.identity.rpc.v1.SignInPasswordSecondFactorRequired",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": "outcome"
+            },
+            "3": {
+              "name": "rejected",
+              "wire_type": ".vink.identity.rpc.v1.SignInPasswordRejected",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": "outcome"
+            }
+          },
+          "oneofs": {
+            "outcome": [
+              1,
+              2,
+              3
+            ]
+          },
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "SignInPasswordSecondFactorRequired": {
+          "fields": {
+            "1": {
+              "name": "challenge",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "expires_at_rfc3339",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "SignInRejected": {
+          "fields": {
+            "1": {
+              "name": "reason",
+              "wire_type": ".vink.identity.rpc.v1.ChallengeRejection",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "SignInResponse": {
+          "fields": {
+            "1": {
+              "name": "authenticated",
+              "wire_type": ".vink.identity.rpc.v1.SignInAuthenticated",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": "outcome"
+            },
+            "2": {
+              "name": "rejected",
+              "wire_type": ".vink.identity.rpc.v1.SignInRejected",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": "outcome"
+            }
+          },
+          "oneofs": {
+            "outcome": [
+              1,
+              2
+            ]
+          },
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "StaffMemberByEmailRequest": {
+          "fields": {
+            "1": {
+              "name": "credential",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "2": {
+              "name": "email",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "StaffMemberByEmailResponse": {
+          "fields": {
+            "1": {
+              "name": "subject",
+              "wire_type": ".vink.identity.rpc.v1.Subject",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "Subject": {
+          "fields": {
+            "1": {
+              "name": "authority",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "VerifiedEmailResponse": {
+          "fields": {
+            "1": {
+              "name": "session_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "verified_email",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "VerifyCredentialAuthenticated": {
+          "fields": {
+            "1": {
+              "name": "subject",
+              "wire_type": ".vink.identity.rpc.v1.Subject",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "authenticated_at_rfc3339",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "session",
+              "wire_type": ".vink.identity.rpc.v1.SessionFacts",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "VerifyCredentialRejected": {
+          "fields": {
+            "1": {
+              "name": "reason",
+              "wire_type": ".vink.identity.rpc.v1.CredentialRejection",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "VerifyCredentialRequest": {
+          "fields": {
+            "1": {
+              "name": "credential",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "2": {
+              "name": "purpose",
+              "wire_type": ".vink.identity.rpc.v1.SessionPurpose",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "VerifyCredentialResponse": {
+          "fields": {
+            "1": {
+              "name": "authenticated",
+              "wire_type": ".vink.identity.rpc.v1.VerifyCredentialAuthenticated",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": "outcome"
+            },
+            "2": {
+              "name": "rejected",
+              "wire_type": ".vink.identity.rpc.v1.VerifyCredentialRejected",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": "outcome"
+            }
+          },
+          "oneofs": {
+            "outcome": [
+              1,
+              2
+            ]
+          },
+          "reserved_numbers": [],
+          "reserved_names": []
+        }
+      },
+      "enums": {
+        "AuthenticationFactor": {
+          "values": {
+            "0": "AUTHENTICATION_FACTOR_UNSPECIFIED",
+            "1": "AUTHENTICATION_FACTOR_PASSWORD",
+            "2": "AUTHENTICATION_FACTOR_EMAIL_CODE"
+          },
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "Availability": {
+          "values": {
+            "0": "AVAILABILITY_UNSPECIFIED",
+            "1": "AVAILABILITY_AVAILABLE",
+            "2": "AVAILABILITY_NOT_CONFIGURED"
+          },
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "ChallengeRejection": {
+          "values": {
+            "0": "CHALLENGE_REJECTION_UNSPECIFIED",
+            "1": "CHALLENGE_REJECTION_INVALID_CODE",
+            "2": "CHALLENGE_REJECTION_CHALLENGE_CLOSED",
+            "3": "CHALLENGE_REJECTION_ACCOUNT_DISABLED",
+            "4": "CHALLENGE_REJECTION_ADDRESS_UNAVAILABLE"
+          },
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "CredentialRejection": {
+          "values": {
+            "0": "CREDENTIAL_REJECTION_UNSPECIFIED",
+            "1": "CREDENTIAL_REJECTION_UNKNOWN",
+            "2": "CREDENTIAL_REJECTION_EXPIRED",
+            "3": "CREDENTIAL_REJECTION_REVOKED",
+            "4": "CREDENTIAL_REJECTION_ACCOUNT_DISABLED",
+            "5": "CREDENTIAL_REJECTION_WRONG_PURPOSE"
+          },
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "RegisterPasswordRejection": {
+          "values": {
+            "0": "REGISTER_PASSWORD_REJECTION_UNSPECIFIED",
+            "1": "REGISTER_PASSWORD_REJECTION_USERNAME_TAKEN"
+          },
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "SessionPurpose": {
+          "values": {
+            "0": "SESSION_PURPOSE_UNSPECIFIED",
+            "1": "SESSION_PURPOSE_PRODUCT",
+            "2": "SESSION_PURPOSE_STAFF"
+          },
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "SignInPasswordRejection": {
+          "values": {
+            "0": "SIGN_IN_PASSWORD_REJECTION_UNSPECIFIED",
+            "1": "SIGN_IN_PASSWORD_REJECTION_INVALID_CREDENTIALS",
+            "2": "SIGN_IN_PASSWORD_REJECTION_ACCOUNT_DISABLED"
+          },
+          "reserved_numbers": [],
+          "reserved_names": []
+        }
+      }
+    }
+  }
+}

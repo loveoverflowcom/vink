@@ -17,15 +17,22 @@ use std::pin::Pin;
 use std::time::Duration;
 
 use axum::body::Bytes;
-use axum::http::{Method, Request, StatusCode, header};
+use axum::http::{HeaderMap, Method, Request, StatusCode, header};
 use http_body_util::{BodyExt, Full, Limited};
 use hyper_util::rt::TokioIo;
+use prost::Message;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use time::OffsetDateTime;
+use time::format_description::well_known::Rfc3339;
 use tokio::net::UnixStream;
 use uuid::Uuid;
 
+mod proto;
+use proto::{common_pb, inbox_pb};
+
+pub use crate::config::RpcCodec;
+use crate::config::parse_rpc_codec;
 use crate::domain::ids::PrincipalId;
 use crate::notification_transport::MAX_SOCKET_PATH;
 
@@ -41,12 +48,17 @@ pub type InboxFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, InboxFailure
 pub struct InboxTransport {
     pub socket: PathBuf,
     pub server_uid: u32,
+    pub codec: RpcCodec,
 }
 
 impl InboxTransport {
     /// `Ok(None)` when neither variable is set: inbox routes answer `503 dependency_unavailable`.
     pub fn from_lookup(get: impl Fn(&str) -> Option<String>) -> Result<Option<Self>, String> {
         let value = |key: &str| get(key).filter(|v| !v.trim().is_empty());
+        let codec = parse_rpc_codec(
+            "VINK_NOTIFICATIONS_RPC_CODEC",
+            value("VINK_NOTIFICATIONS_RPC_CODEC").as_deref(),
+        )?;
         match (
             value("VINK_NOTIFICATIONS_INBOX_SOCKET"),
             value("VINK_NOTIFICATIONS_SERVER_UID"),
@@ -63,6 +75,7 @@ impl InboxTransport {
                 Ok(server_uid) => Ok(Some(Self {
                     socket: PathBuf::from(socket),
                     server_uid,
+                    codec,
                 })),
                 Err(_) => Err("VINK_NOTIFICATIONS_SERVER_UID: expected a numeric user id".into()),
             },
@@ -190,6 +203,7 @@ pub struct SocketInbox {
     socket: PathBuf,
     server_uid: u32,
     timeout: Duration,
+    codec: RpcCodec,
 }
 
 impl SocketInbox {
@@ -198,6 +212,7 @@ impl SocketInbox {
             socket: transport.socket,
             server_uid: transport.server_uid,
             timeout: CALL_TIMEOUT,
+            codec: transport.codec,
         }
     }
 
@@ -206,12 +221,17 @@ impl SocketInbox {
         self
     }
 
+    pub fn with_codec(mut self, codec: RpcCodec) -> Self {
+        self.codec = codec;
+        self
+    }
+
     async fn exchange(
         &self,
         method: Method,
         path: String,
         body: Option<Vec<u8>>,
-    ) -> Result<(StatusCode, Bytes), InboxFailure> {
+    ) -> Result<(StatusCode, Option<RpcCodec>, Bytes), InboxFailure> {
         let stream = UnixStream::connect(&self.socket)
             .await
             .map_err(|_| InboxFailure::Unavailable)?;
@@ -226,12 +246,20 @@ impl SocketInbox {
             .await
             .map_err(|_| InboxFailure::Unavailable)?;
         let driver = tokio::spawn(connection);
+        let (accept, content_type) = match self.codec {
+            RpcCodec::Protobuf => (
+                "application/protobuf, application/json;q=0.5",
+                "application/protobuf",
+            ),
+            RpcCodec::Json => ("application/json", "application/json"),
+        };
         let mut request = Request::builder()
             .method(method)
             .uri(path)
-            .header(header::HOST, "notifications");
+            .header(header::HOST, "notifications")
+            .header(header::ACCEPT, accept);
         if body.is_some() {
-            request = request.header(header::CONTENT_TYPE, "application/json");
+            request = request.header(header::CONTENT_TYPE, content_type);
         }
         let request = request
             .body(Full::new(Bytes::from(body.unwrap_or_default())))
@@ -242,12 +270,13 @@ impl SocketInbox {
                 .await
                 .map_err(|_| InboxFailure::Unavailable)?;
             let status = response.status();
+            let media = response_media_type(response.headers());
             let bytes = Limited::new(response.into_body(), MAX_RESPONSE_BYTES)
                 .collect()
                 .await
                 .map_err(|_| InboxFailure::Unavailable)?
                 .to_bytes();
-            Ok((status, bytes))
+            Ok((status, media, bytes))
         }
         .await;
         drop(sender);
@@ -260,11 +289,32 @@ impl SocketInbox {
         method: Method,
         path: String,
         body: Option<Vec<u8>>,
+        decode_pb: impl FnOnce(&[u8]) -> Option<T>,
     ) -> Result<T, InboxFailure> {
-        let (status, bytes) = tokio::time::timeout(self.timeout, self.exchange(method, path, body))
-            .await
-            .map_err(|_| InboxFailure::Unavailable)??;
-        answer(status, &bytes)
+        let (status, media, bytes) =
+            tokio::time::timeout(self.timeout, self.exchange(method, path, body))
+                .await
+                .map_err(|_| InboxFailure::Unavailable)??;
+        answer_with_media(status, media, &bytes, decode_pb)
+    }
+}
+
+fn response_media_type(headers: &HeaderMap) -> Option<RpcCodec> {
+    let mut values = headers.get_all(header::CONTENT_TYPE).iter();
+    let Some(first) = values.next() else {
+        return Some(RpcCodec::Json);
+    };
+    if values.next().is_some() {
+        return None;
+    }
+    let raw = first.to_str().ok()?;
+    let essence = raw.split(';').next().unwrap_or("").trim();
+    if essence.eq_ignore_ascii_case("application/protobuf") {
+        Some(RpcCodec::Protobuf)
+    } else if essence.eq_ignore_ascii_case("application/json") {
+        Some(RpcCodec::Json)
+    } else {
+        None
     }
 }
 
@@ -273,12 +323,30 @@ pub fn answer<T: serde::de::DeserializeOwned>(
     status: StatusCode,
     body: &[u8],
 ) -> Result<T, InboxFailure> {
+    answer_with_media(status, Some(RpcCodec::Json), body, |_| None)
+}
+
+pub fn answer_with_media<T: serde::de::DeserializeOwned>(
+    status: StatusCode,
+    media: Option<RpcCodec>,
+    body: &[u8],
+    decode_pb: impl FnOnce(&[u8]) -> Option<T>,
+) -> Result<T, InboxFailure> {
+    let media = media.ok_or(InboxFailure::Unavailable)?;
     if status == StatusCode::OK {
-        return serde_json::from_slice(body).map_err(|_| InboxFailure::Unavailable);
+        return match media {
+            RpcCodec::Json => serde_json::from_slice(body).map_err(|_| InboxFailure::Unavailable),
+            RpcCodec::Protobuf => decode_pb(body).ok_or(InboxFailure::Unavailable),
+        };
     }
-    let code = serde_json::from_slice::<Value>(body)
-        .ok()
-        .and_then(|value| value["error"]["code"].as_str().map(str::to_owned));
+    let code = match media {
+        RpcCodec::Json => serde_json::from_slice::<Value>(body)
+            .ok()
+            .and_then(|value| value["error"]["code"].as_str().map(str::to_owned)),
+        RpcCodec::Protobuf => common_pb::ErrorEnvelope::decode(body)
+            .ok()
+            .and_then(|env| env.error.map(|e| e.code)),
+    };
     let failure = match (status, code.as_deref()) {
         (StatusCode::UNPROCESSABLE_ENTITY, Some("invalid_snapshot")) => {
             InboxFailure::InvalidSnapshot
@@ -302,13 +370,140 @@ pub fn answer<T: serde::de::DeserializeOwned>(
     Err(failure)
 }
 
+fn parse_rfc3339(raw: &str) -> Option<OffsetDateTime> {
+    OffsetDateTime::parse(raw, &Rfc3339).ok()
+}
+
+fn target_from_proto(target: inbox_pb::NotificationTarget) -> Option<Value> {
+    use inbox_pb::notification_target::Kind;
+    Some(match target.kind? {
+        Kind::WorkCommentThread(t) => json!({
+            "kind": "work_comment_thread",
+            "work_id": t.work_id,
+            "comment_id": t.comment_id,
+            "moderation_version": t.moderation_version,
+        }),
+        Kind::WorkCommentReply(t) => {
+            let reply_context_kind =
+                match inbox_pb::ReplyContextKind::try_from(t.reply_context_kind) {
+                    Ok(inbox_pb::ReplyContextKind::Root) => "root",
+                    Ok(inbox_pb::ReplyContextKind::Reply) => "reply",
+                    Ok(inbox_pb::ReplyContextKind::Unspecified) | Err(_) => return None,
+                };
+            let reply_target_id = match t.reply_target_id {
+                Some(id) => Value::String(id),
+                None => Value::Null,
+            };
+            json!({
+                "kind": "work_comment_reply",
+                "work_id": t.work_id,
+                "root_id": t.root_id,
+                "reply_context_kind": reply_context_kind,
+                "reply_target_id": reply_target_id,
+                "comment_id": t.comment_id,
+                "moderation_version": t.moderation_version,
+            })
+        }
+        Kind::WorkEndorsement(t) => json!({
+            "kind": "work_endorsement",
+            "work_id": t.work_id,
+            "revision_id": t.revision_id,
+        }),
+        Kind::WorkCommentEndorsement(t) => json!({
+            "kind": "work_comment_endorsement",
+            "work_id": t.work_id,
+            "comment_id": t.comment_id,
+        }),
+        Kind::WorkModerationDecision(t) => json!({
+            "kind": "work_moderation_decision",
+            "work_id": t.work_id,
+            "revision_id": t.revision_id,
+            "decision_version": t.decision_version,
+        }),
+        Kind::CommentModerationDecision(t) => json!({
+            "kind": "comment_moderation_decision",
+            "work_id": t.work_id,
+            "comment_id": t.comment_id,
+            "moderation_version": t.moderation_version,
+        }),
+    })
+}
+
+fn count_from_proto(bytes: &[u8]) -> Option<WireCount> {
+    let pb = inbox_pb::CountResponse::decode(bytes).ok()?;
+    Some(WireCount {
+        status: pb.status,
+        unseen_group_count: pb.unseen_group_count,
+        as_of_snapshot: pb.as_of_snapshot,
+        max_staleness_seconds: pb.max_staleness_seconds,
+    })
+}
+
+fn page_from_proto(bytes: &[u8]) -> Option<WirePage> {
+    let pb = inbox_pb::GroupsResponse::decode(bytes).ok()?;
+    let mut groups = Vec::with_capacity(pb.groups.len());
+    for g in pb.groups {
+        let group_id = Uuid::try_parse(&g.group_id).ok()?;
+        let target = target_from_proto(g.target?)?;
+        let mut actors_preview = Vec::with_capacity(g.actors_preview.len());
+        for a in g.actors_preview {
+            actors_preview.push(Uuid::try_parse(&a).ok()?);
+        }
+        let contributions = match g.contributions {
+            Some(c) => {
+                let mut newest = Vec::with_capacity(c.newest.len());
+                for item in c.newest {
+                    newest.push(WireContribution {
+                        comment_id: Uuid::try_parse(&item.comment_id).ok()?,
+                        actor_id: Uuid::try_parse(&item.actor_id).ok()?,
+                    });
+                }
+                Some(WireContributions {
+                    newest,
+                    total: c.total,
+                })
+            }
+            None => None,
+        };
+        groups.push(WireGroup {
+            group_id,
+            event_type: g.event_type,
+            target,
+            group_version: g.group_version,
+            signal_version: g.signal_version,
+            unread: g.unread,
+            unseen: g.unseen,
+            actor_count: g.actor_count,
+            item_count: g.item_count,
+            actors_preview,
+            contributions,
+            action_required: g.action_required,
+            publication_epoch: g.publication_epoch,
+            created_at: parse_rfc3339(&g.created_at_rfc3339)?,
+            last_signal_at: parse_rfc3339(&g.last_signal_at_rfc3339)?,
+            expires_at: parse_rfc3339(&g.expires_at_rfc3339)?,
+        });
+    }
+    Some(WirePage {
+        inbox_snapshot: pb.inbox_snapshot,
+        seen_snapshot: pb.seen_snapshot,
+        groups,
+        next_cursor: pb.next_cursor,
+    })
+}
+
 fn inbox_path(recipient: PrincipalId, tail: &str) -> String {
     format!("/v1/inboxes/{}/{tail}", recipient.as_uuid().hyphenated())
 }
 
 impl NotificationInbox for SocketInbox {
     fn count(&self, recipient: PrincipalId) -> InboxFuture<'_, WireCount> {
-        Box::pin(self.call(Method::GET, inbox_path(recipient, "count"), None))
+        Box::pin(self.call(
+            Method::GET,
+            inbox_path(recipient, "count"),
+            None,
+            count_from_proto,
+        ))
     }
 
     fn page<'a>(
@@ -322,7 +517,7 @@ impl NotificationInbox for SocketInbox {
             path.push_str("&cursor=");
             path.extend(form_urlencoded::byte_serialize(cursor.as_bytes()));
         }
-        Box::pin(self.call(Method::GET, path, None))
+        Box::pin(self.call(Method::GET, path, None, page_from_proto))
     }
 
     fn command<'a>(
@@ -331,7 +526,7 @@ impl NotificationInbox for SocketInbox {
         command_key: &'a str,
         command: &'a InboxCommand,
     ) -> InboxFuture<'a, Value> {
-        let (tail, body) = match command {
+        let (tail, json_body) = match command {
             InboxCommand::Seen { up_to } => (
                 "seen",
                 json!({ "command_key": command_key, "up_to_snapshot": format!("s{up_to}") }),
@@ -354,8 +549,55 @@ impl NotificationInbox for SocketInbox {
         };
         let path = inbox_path(recipient, tail);
         Box::pin(async move {
-            let body = serde_json::to_vec(&body).map_err(|_| InboxFailure::Unavailable)?;
-            self.call(Method::POST, path, Some(body)).await
+            let body = match self.codec {
+                RpcCodec::Protobuf => match command {
+                    InboxCommand::Seen { up_to } => inbox_pb::SeenRequest {
+                        command_key: Some(command_key.to_owned()),
+                        up_to_snapshot: Some(format!("s{up_to}")),
+                    }
+                    .encode_to_vec(),
+                    InboxCommand::Read {
+                        group_id,
+                        observed_version,
+                    } => inbox_pb::ReadRequest {
+                        command_key: Some(command_key.to_owned()),
+                        group_id: Some(group_id.to_string()),
+                        observed_group_version: Some(*observed_version),
+                    }
+                    .encode_to_vec(),
+                    InboxCommand::MarkAllRead { up_to } => inbox_pb::MarkAllReadRequest {
+                        command_key: Some(command_key.to_owned()),
+                        up_to_snapshot: Some(format!("s{up_to}")),
+                    }
+                    .encode_to_vec(),
+                },
+                RpcCodec::Json => {
+                    serde_json::to_vec(&json_body).map_err(|_| InboxFailure::Unavailable)?
+                }
+            };
+            self.call(Method::POST, path, Some(body), |pb_bytes| match command {
+                InboxCommand::Seen { .. } => {
+                    let pb = inbox_pb::SeenResponse::decode(pb_bytes).ok()?;
+                    Some(json!({ "seen_snapshot": pb.seen_snapshot }))
+                }
+                InboxCommand::Read { .. } => {
+                    let pb = inbox_pb::ReadResponse::decode(pb_bytes).ok()?;
+                    let group_id = Uuid::try_parse(&pb.group_id).ok()?;
+                    Some(json!({
+                        "group_id": group_id,
+                        "group_version": pb.group_version,
+                        "unread": pb.unread,
+                    }))
+                }
+                InboxCommand::MarkAllRead { .. } => {
+                    let pb = inbox_pb::MarkAllReadResponse::decode(pb_bytes).ok()?;
+                    Some(json!({
+                        "up_to_snapshot": pb.up_to_snapshot,
+                        "groups_marked": pb.groups_marked,
+                    }))
+                }
+            })
+            .await
         })
     }
 }
@@ -396,9 +638,23 @@ mod tests {
             ]),
             Ok(Some(InboxTransport {
                 socket: PathBuf::from("/run/n/inbox.sock"),
-                server_uid: 501
+                server_uid: 501,
+                codec: RpcCodec::Protobuf,
             }))
         );
+        assert_eq!(
+            lookup(&[
+                ("VINK_NOTIFICATIONS_INBOX_SOCKET", "/run/n/inbox.sock"),
+                ("VINK_NOTIFICATIONS_SERVER_UID", "501"),
+                ("VINK_NOTIFICATIONS_RPC_CODEC", "json"),
+            ]),
+            Ok(Some(InboxTransport {
+                socket: PathBuf::from("/run/n/inbox.sock"),
+                server_uid: 501,
+                codec: RpcCodec::Json,
+            }))
+        );
+        assert!(lookup(&[("VINK_NOTIFICATIONS_RPC_CODEC", "xml")]).is_err());
     }
 
     #[test]
@@ -618,6 +874,7 @@ mod tests {
         let inbox = SocketInbox::new(InboxTransport {
             socket: path.clone(),
             server_uid: owner,
+            codec: RpcCodec::Json,
         });
         let recipient = PrincipalId::parse("22222222-2222-4222-8222-22222222222b").unwrap();
         let count = inbox.count(recipient).await.unwrap();
@@ -653,6 +910,7 @@ mod tests {
         let impostor = SocketInbox::new(InboxTransport {
             socket: path.clone(),
             server_uid: owner.wrapping_add(1),
+            codec: RpcCodec::Protobuf,
         });
         assert_eq!(
             impostor.count(recipient).await.unwrap_err(),
@@ -663,10 +921,205 @@ mod tests {
         let gone = SocketInbox::new(InboxTransport {
             socket: path,
             server_uid: owner,
+            codec: RpcCodec::Protobuf,
         });
         assert_eq!(
             gone.count(recipient).await.unwrap_err(),
             InboxFailure::Unavailable
         );
+    }
+
+    #[test]
+    fn pb_inbox_fixtures_decode_including_nullable_reply_target_id() {
+        macro_rules! pb_fixture {
+            ($name:literal) => {
+                include_bytes!(concat!(
+                    "../../vink-notifications/contracts/rpc/v1/fixtures/",
+                    $name,
+                    ".pb"
+                ))
+            };
+        }
+
+        let count: WireCount = answer_with_media(
+            StatusCode::OK,
+            Some(RpcCodec::Protobuf),
+            pb_fixture!("count.response"),
+            count_from_proto,
+        )
+        .unwrap();
+        assert_eq!(count.status, "fresh");
+
+        let groups: WirePage = answer_with_media(
+            StatusCode::OK,
+            Some(RpcCodec::Protobuf),
+            pb_fixture!("groups.populated.response"),
+            page_from_proto,
+        )
+        .unwrap();
+        assert_eq!(groups.groups.len(), 1);
+        assert_eq!(groups.groups[0].event_type, "comment.root.approved");
+
+        let seen = inbox_pb::SeenResponse::decode(pb_fixture!("seen.response").as_slice()).unwrap();
+        assert_eq!(seen.seen_snapshot, "s1");
+
+        let read = inbox_pb::ReadResponse::decode(pb_fixture!("read.response").as_slice()).unwrap();
+        assert!(!read.unread);
+
+        let mar =
+            inbox_pb::MarkAllReadResponse::decode(pb_fixture!("mark_all_read.response").as_slice())
+                .unwrap();
+        assert_eq!(mar.groups_marked, 0);
+
+        // WorkCommentReply with reply_target_id: None preserves explicit JSON null for InboxTarget::parse
+        let page_pb = inbox_pb::GroupsResponse {
+            inbox_snapshot: "s2".into(),
+            seen_snapshot: "s1".into(),
+            groups: vec![inbox_pb::GroupView {
+                group_id: "55555555-5555-4555-8555-555555555555".into(),
+                event_type: "comment.reply.approved".into(),
+                target: Some(inbox_pb::NotificationTarget {
+                    kind: Some(inbox_pb::notification_target::Kind::WorkCommentReply(
+                        inbox_pb::WorkCommentReplyTarget {
+                            work_id: "33333333-3333-4333-8333-333333333333".into(),
+                            root_id: "44444444-4444-4444-8444-444444444444".into(),
+                            reply_context_kind: inbox_pb::ReplyContextKind::Root as i32,
+                            reply_target_id: None,
+                            comment_id: "66666666-6666-4666-8666-666666666666".into(),
+                            moderation_version: 2,
+                        },
+                    )),
+                }),
+                group_version: 1,
+                signal_version: 1,
+                unread: true,
+                unseen: true,
+                actor_count: 1,
+                item_count: 1,
+                actors_preview: vec!["11111111-1111-4111-8111-111111111111".into()],
+                contributions: None,
+                action_required: false,
+                publication_epoch: Some(1),
+                created_at_rfc3339: "2026-11-21T00:00:00Z".into(),
+                last_signal_at_rfc3339: "2026-11-21T00:00:00Z".into(),
+                expires_at_rfc3339: "2027-05-20T00:00:00Z".into(),
+            }],
+            next_cursor: None,
+        };
+        let page = page_from_proto(&page_pb.encode_to_vec()).unwrap();
+        assert_eq!(page.groups[0].target["reply_target_id"], Value::Null);
+    }
+
+    #[tokio::test]
+    async fn protobuf_inbox_calls_cross_a_real_socket_and_map_pb_errors() {
+        use axum::response::IntoResponse;
+        use std::os::unix::fs::MetadataExt;
+
+        let dir =
+            std::env::temp_dir().join(format!("vni-{}", &Uuid::now_v7().simple().to_string()[..8]));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("b.sock");
+        let listener = tokio::net::UnixListener::bind(&path).unwrap();
+        let owner = std::fs::metadata(&path).unwrap().uid();
+
+        let router = axum::Router::new()
+            .route(
+                "/v1/inboxes/{recipient}/count",
+                axum::routing::get(|headers: HeaderMap| async move {
+                    assert_eq!(
+                        headers.get(header::ACCEPT).unwrap(),
+                        "application/protobuf, application/json;q=0.5"
+                    );
+                    (
+                        [(header::CONTENT_TYPE, "application/protobuf")],
+                        include_bytes!(
+                            "../../vink-notifications/contracts/rpc/v1/fixtures/count.response.pb"
+                        )
+                        .to_vec(),
+                    )
+                }),
+            )
+            .route(
+                "/v1/inboxes/{recipient}/groups",
+                axum::routing::get(|headers: HeaderMap| async move {
+                    assert_eq!(
+                        headers.get(header::ACCEPT).unwrap(),
+                        "application/protobuf, application/json;q=0.5"
+                    );
+                    (
+                        [(header::CONTENT_TYPE, "application/protobuf")],
+                        include_bytes!(
+                            "../../vink-notifications/contracts/rpc/v1/fixtures/groups.populated.response.pb"
+                        )
+                        .to_vec(),
+                    )
+                }),
+            )
+            .route(
+                "/v1/inboxes/{recipient}/seen",
+                axum::routing::post(|headers: HeaderMap, body: Bytes| async move {
+                    assert_eq!(headers.get(header::CONTENT_TYPE).unwrap(), "application/protobuf");
+                    assert_eq!(
+                        headers.get(header::ACCEPT).unwrap(),
+                        "application/protobuf, application/json;q=0.5"
+                    );
+                    let req = inbox_pb::SeenRequest::decode(body).unwrap();
+                    assert_eq!(req.up_to_snapshot.as_deref(), Some("s1"));
+                    (
+                        [(header::CONTENT_TYPE, "application/protobuf")],
+                        include_bytes!(
+                            "../../vink-notifications/contracts/rpc/v1/fixtures/seen.response.pb"
+                        )
+                        .to_vec(),
+                    )
+                }),
+            )
+            .route(
+                "/v1/inboxes/{recipient}/read",
+                axum::routing::post(|_body: Bytes| async move {
+                    (
+                        StatusCode::UNPROCESSABLE_ENTITY,
+                        [(header::CONTENT_TYPE, "application/protobuf")],
+                        include_bytes!(
+                            "../../vink-notifications/contracts/rpc/v1/fixtures/error.invalid_group_version.pb"
+                        )
+                        .to_vec(),
+                    )
+                        .into_response()
+                }),
+            );
+        let server = tokio::spawn(async move { axum::serve(listener, router).await });
+
+        let inbox = SocketInbox::new(InboxTransport {
+            socket: path.clone(),
+            server_uid: owner,
+            codec: RpcCodec::Protobuf,
+        });
+        let recipient = PrincipalId::parse("22222222-2222-4222-8222-22222222222b").unwrap();
+        let count = inbox.count(recipient).await.unwrap();
+        assert_eq!(count.status, "fresh");
+        let page = inbox.page(recipient, 20, None).await.unwrap();
+        assert_eq!(page.groups.len(), 1);
+        let seen = inbox
+            .command(recipient, "cmd-1", &InboxCommand::Seen { up_to: 1 })
+            .await
+            .unwrap();
+        assert_eq!(seen["seen_snapshot"], "s1");
+
+        let err = inbox
+            .command(
+                recipient,
+                "cmd-2",
+                &InboxCommand::Read {
+                    group_id: "55555555-5555-4555-8555-555555555555".parse().unwrap(),
+                    observed_version: 99,
+                },
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(err, InboxFailure::InvalidVersion);
+
+        server.abort();
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

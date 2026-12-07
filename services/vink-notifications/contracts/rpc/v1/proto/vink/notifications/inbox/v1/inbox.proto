@@ -1,0 +1,142 @@
+syntax = "proto3";
+
+package vink.notifications.inbox.v1;
+
+// Reply context kind in a comment reply notification target.
+enum ReplyContextKind {
+  REPLY_CONTEXT_KIND_UNSPECIFIED = 0;
+  REPLY_CONTEXT_KIND_ROOT = 1;
+  REPLY_CONTEXT_KIND_REPLY = 2;
+}
+
+message WorkCommentThreadTarget {
+  string work_id = 1;
+  string comment_id = 2;
+  int64 moderation_version = 3;
+}
+
+message WorkCommentReplyTarget {
+  string work_id = 1;
+  string root_id = 2;
+  ReplyContextKind reply_context_kind = 3;
+  optional string reply_target_id = 4;
+  string comment_id = 5;
+  int64 moderation_version = 6;
+}
+
+message WorkEndorsementTarget {
+  string work_id = 1;
+  string revision_id = 2;
+}
+
+message WorkCommentEndorsementTarget {
+  string work_id = 1;
+  string comment_id = 2;
+}
+
+message WorkModerationDecisionTarget {
+  string work_id = 1;
+  string revision_id = 2;
+  int64 decision_version = 3;
+}
+
+message CommentModerationDecisionTarget {
+  string work_id = 1;
+  string comment_id = 2;
+  int64 moderation_version = 3;
+}
+
+// Typed notification group target owned by vink-notifications.
+message NotificationTarget {
+  oneof kind {
+    WorkCommentThreadTarget work_comment_thread = 1;
+    WorkCommentReplyTarget work_comment_reply = 2;
+    WorkEndorsementTarget work_endorsement = 3;
+    WorkCommentEndorsementTarget work_comment_endorsement = 4;
+    WorkModerationDecisionTarget work_moderation_decision = 5;
+    CommentModerationDecisionTarget comment_moderation_decision = 6;
+  }
+}
+
+message Contribution {
+  string comment_id = 1;
+  string actor_id = 2;
+}
+
+message Contributions {
+  repeated Contribution newest = 1;
+  int64 total = 2;
+}
+
+// One inbox notification group (Thin Pointer).
+message GroupView {
+  string group_id = 1;
+  string event_type = 2;
+  NotificationTarget target = 3;
+  int64 group_version = 4;
+  int64 signal_version = 5;
+  bool unread = 6;
+  bool unseen = 7;
+  int32 actor_count = 8;
+  int32 item_count = 9;
+  repeated string actors_preview = 10;
+  optional Contributions contributions = 11;
+  bool action_required = 12;
+  optional int64 publication_epoch = 13;
+  string created_at_rfc3339 = 14;
+  string last_signal_at_rfc3339 = 15;
+  string expires_at_rfc3339 = 16;
+}
+
+// Response payload for GET /v1/inboxes/{recipient}/count.
+message CountResponse {
+  string status = 1;
+  int64 unseen_group_count = 2;
+  string as_of_snapshot = 3;
+  uint32 max_staleness_seconds = 4;
+}
+
+// Response payload for GET /v1/inboxes/{recipient}/groups.
+message GroupsResponse {
+  string inbox_snapshot = 1;
+  string seen_snapshot = 2;
+  repeated GroupView groups = 3;
+  optional string next_cursor = 4;
+}
+
+// Request payload for POST /v1/inboxes/{recipient}/seen.
+message SeenRequest {
+  optional string command_key = 1;
+  optional string up_to_snapshot = 2;
+}
+
+// Response payload for POST /v1/inboxes/{recipient}/seen.
+message SeenResponse {
+  string seen_snapshot = 1;
+}
+
+// Request payload for POST /v1/inboxes/{recipient}/read.
+message ReadRequest {
+  optional string command_key = 1;
+  optional string group_id = 2;
+  optional int64 observed_group_version = 3;
+}
+
+// Response payload for POST /v1/inboxes/{recipient}/read.
+message ReadResponse {
+  string group_id = 1;
+  int64 group_version = 2;
+  bool unread = 3;
+}
+
+// Request payload for POST /v1/inboxes/{recipient}/mark-all-read.
+message MarkAllReadRequest {
+  optional string command_key = 1;
+  optional string up_to_snapshot = 2;
+}
+
+// Response payload for POST /v1/inboxes/{recipient}/mark-all-read.
+message MarkAllReadResponse {
+  string up_to_snapshot = 1;
+  uint64 groups_marked = 2;
+}

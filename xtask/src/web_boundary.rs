@@ -117,6 +117,8 @@ fn check_graphs(root: &Path, include_test_consumers: bool) -> Result<(), String>
         ),
         ("API only", &["-p", "vink-app", "--no-default-features"]),
         ("App default", &["-p", "vink-app"]),
+        ("Identity", &["-p", "vink-identity"]),
+        ("Notifications", &["-p", "vink-notifications"]),
     ] {
         if !include_test_consumers && label == "Preview CSR" {
             continue;
@@ -154,6 +156,12 @@ fn check_graphs(root: &Path, include_test_consumers: bool) -> Result<(), String>
         {
             return Err("API-only normal graph contains a frontend dependency".into());
         }
+        if matches!(
+            label,
+            "API only" | "App default" | "Identity" | "Notifications"
+        ) {
+            service_graph(label, &tree)?;
+        }
         if label == "Intl" {
             intl_graph(&String::from_utf8_lossy(&output.stdout))?;
         }
@@ -172,6 +180,39 @@ fn check_graphs(root: &Path, include_test_consumers: bool) -> Result<(), String>
             .map_err(|error| format!("{label}: {error}"))?;
     }
     scripts::check(root, &web_owners)
+}
+
+fn service_graph(label: &str, tree: &str) -> Result<(), String> {
+    let self_pkg = match label {
+        "Identity" => "vink-identity",
+        "Notifications" => "vink-notifications",
+        _ => "vink-app",
+    };
+    for line in tree.lines() {
+        let Some(package) = line.split_whitespace().next() else {
+            continue;
+        };
+        let forbidden_tooling = matches!(
+            package,
+            "prost-build"
+                | "protox"
+                | "protox-parse"
+                | "protoc-bin-vendored"
+                | "tonic"
+                | "tonic-build"
+                | "tonic-prost"
+                | "tonic-reflection"
+                | "prost-reflect"
+        );
+        let cross_service = package != self_pkg
+            && matches!(package, "vink-app" | "vink-identity" | "vink-notifications");
+        if forbidden_tooling || cross_service {
+            return Err(format!(
+                "{label} normal graph contains forbidden dependency {line}"
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// Inspect resolved package names so aliases and transitive edges cannot hide a platform dependency.

@@ -18,7 +18,7 @@ use axum::Router;
 use axum::body::Bytes;
 use axum::extract::connect_info::ConnectInfo;
 use axum::extract::{DefaultBodyLimit, Path, Query, Request, State};
-use axum::http::{HeaderValue, StatusCode, header};
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
@@ -29,9 +29,15 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::persistence::{self, SchemaState};
+use crate::proto::{
+    inbox_pb, ingest_pb, mark_all_read_answer_to_proto, page_to_proto, read_answer_to_proto,
+    seen_answer_to_proto,
+};
 use crate::rollup::MAX_STALENESS_SECONDS;
 use crate::server::Peer;
 use crate::store::{self, Command, InboxError};
+
+pub mod wire;
 
 /// Bound on one call, below the relay's send timeout (10 s) and the Gateway's call budget.
 pub const DEADLINE: Duration = Duration::from_secs(5);
@@ -95,9 +101,8 @@ impl NotificationState {
     }
 }
 
-/// A contract error: fixed code and message, never echoing input.
-fn error(status: StatusCode, code: &'static str) -> Response {
-    let message = match code {
+fn error_message(code: &'static str) -> &'static str {
+    match code {
         "caller_unauthenticated" => "this socket answers only its configured caller",
         "invalid_request" => "the request does not match the contract",
         "batch_too_large" => "too many events in one call",
@@ -109,17 +114,20 @@ fn error(status: StatusCode, code: &'static str) -> Response {
         "deadline_exceeded" => "the call did not finish in time",
         "unknown_route" => "this socket has no such route",
         "recovering" => "the inbox is being reconciled after a restore",
+        "unsupported_media_type" => "the request content type is not supported",
+        "not_acceptable" => "the requested response media type is not supported",
         _ => "the notification store is unavailable",
-    };
-    let mut response = (
-        status,
-        axum::Json(json!({ "error": { "code": code, "message": message } })),
-    )
-        .into_response();
-    response
-        .headers_mut()
-        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    response
+    }
+}
+
+/// A contract error: fixed code and message, never echoing input.
+#[cfg(test)]
+fn error(status: StatusCode, code: &'static str) -> Response {
+    error_in(wire::WireFormat::Json, status, code)
+}
+
+fn error_in(format: wire::WireFormat, status: StatusCode, code: &'static str) -> Response {
+    wire::encode_error(format, status, code, error_message(code))
 }
 
 fn ok(body: Value) -> Response {
@@ -128,6 +136,14 @@ fn ok(body: Value) -> Response {
         .headers_mut()
         .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     response
+}
+
+fn fallback_unknown_route(headers: HeaderMap) -> Response {
+    error_in(
+        wire::negotiate_accept_lenient(&headers),
+        StatusCode::NOT_FOUND,
+        "unknown_route",
+    )
 }
 
 /// The router for one socket.
@@ -154,7 +170,7 @@ pub fn router(state: NotificationState) -> Router {
         )
         .route("/health/ready", get(ready))
         .merge(contract)
-        .fallback(|| async { error(StatusCode::NOT_FOUND, "unknown_route") })
+        .fallback(|headers: HeaderMap| async move { fallback_unknown_route(headers) })
         .with_state(state)
 }
 
@@ -165,6 +181,7 @@ async fn authenticate_caller(
     request: Request,
     next: Next,
 ) -> Response {
+    let format = wire::negotiate_accept_lenient(request.headers());
     let peer = request
         .extensions()
         .get::<ConnectInfo<Peer>>()
@@ -178,14 +195,14 @@ async fn authenticate_caller(
                 ?peer_uid,
                 "call refused: peer is not the configured caller"
             );
-            error(StatusCode::UNAUTHORIZED, "caller_unauthenticated")
+            error_in(format, StatusCode::UNAUTHORIZED, "caller_unauthenticated")
         }
         None => {
             tracing::warn!(
                 scope = state.scope.label(),
                 "call refused: no caller is configured"
             );
-            error(StatusCode::UNAUTHORIZED, "caller_unauthenticated")
+            error_in(format, StatusCode::UNAUTHORIZED, "caller_unauthenticated")
         }
     }
 }
@@ -197,9 +214,10 @@ async fn deadline(
     request: Request,
     next: Next,
 ) -> Response {
+    let format = wire::negotiate_accept_lenient(request.headers());
     match tokio::time::timeout(state.deadline, next.run(request)).await {
         Ok(response) => response,
-        Err(_) => error(StatusCode::SERVICE_UNAVAILABLE, "deadline_exceeded"),
+        Err(_) => error_in(format, StatusCode::SERVICE_UNAVAILABLE, "deadline_exceeded"),
     }
 }
 
@@ -208,16 +226,21 @@ async fn deadline(
 /// current (contract §1.3 step 5). Ingest is not gated, so the App relay's replay can run.
 /// Called by each inbox handler after its own request checks, so a malformed request is still
 /// `400` before any database call.
-async fn recovery_gate(state: &NotificationState) -> Option<Response> {
+async fn recovery_gate(format: wire::WireFormat, state: &NotificationState) -> Option<Response> {
     match store::recovery(&state.pool).await {
         Ok(recovery) if !recovery.recovering => None,
-        Ok(_) => Some(error(StatusCode::SERVICE_UNAVAILABLE, "recovering")),
+        Ok(_) => Some(error_in(
+            format,
+            StatusCode::SERVICE_UNAVAILABLE,
+            "recovering",
+        )),
         Err(failure) => {
             tracing::warn!(
                 error = store::error_class(&failure),
                 "recovery gate unreadable"
             );
-            Some(error(
+            Some(error_in(
+                format,
                 StatusCode::SERVICE_UNAVAILABLE,
                 "dependency_unavailable",
             ))
@@ -239,14 +262,42 @@ struct IngestItem {
 }
 
 /// Applies each event in its own transaction, in order, and answers one result per event.
-async fn ingest(State(state): State<NotificationState>, body: Bytes) -> Response {
-    let Ok(request) = serde_json::from_slice::<IngestRequest>(&body) else {
-        return error(StatusCode::BAD_REQUEST, "invalid_request");
+async fn ingest(
+    State(state): State<NotificationState>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    let format = match wire::negotiate_accept(&headers) {
+        Ok(format) => format,
+        Err((code, status)) => return error_in(wire::WireFormat::Json, status, code),
+    };
+    let request = match wire::decode_body::<IngestRequest, ingest_pb::IngestRequest, _>(
+        &headers,
+        &body,
+        |pb| {
+            let mut events = Vec::with_capacity(pb.events.len());
+            for item in pb.events {
+                let raw_id = item
+                    .event_id
+                    .ok_or(("invalid_request", StatusCode::BAD_REQUEST))?;
+                let event_id = Uuid::try_parse(&raw_id)
+                    .map_err(|_| ("invalid_request", StatusCode::BAD_REQUEST))?;
+                let envelope = item
+                    .envelope
+                    .ok_or(("invalid_request", StatusCode::BAD_REQUEST))?;
+                events.push(IngestItem { event_id, envelope });
+            }
+            Ok(IngestRequest { events })
+        },
+    ) {
+        Ok(request) => request,
+        Err((code, status)) => return error_in(format, status, code),
     };
     if request.events.len() > MAX_BATCH {
-        return error(StatusCode::PAYLOAD_TOO_LARGE, "batch_too_large");
+        return error_in(format, StatusCode::PAYLOAD_TOO_LARGE, "batch_too_large");
     }
     let mut results = Vec::with_capacity(request.events.len());
+    let mut pb_results = Vec::with_capacity(request.events.len());
     let mut applied = 0usize;
     let mut signals = 0usize;
     for item in &request.events {
@@ -258,6 +309,10 @@ async fn ingest(State(state): State<NotificationState>, body: Bytes) -> Response
             signals += 1;
         }
         results.push(json!({ "event_id": item.event_id, "status": ingested.status.code() }));
+        pb_results.push(ingest_pb::IngestItemResult {
+            event_id: item.event_id.to_string(),
+            status: ingest_pb::IngestStatus::from(ingested.status) as i32,
+        });
     }
     tracing::debug!(
         events = results.len(),
@@ -265,7 +320,13 @@ async fn ingest(State(state): State<NotificationState>, body: Bytes) -> Response
         signals,
         "ingest call answered"
     );
-    ok(json!({ "results": results }))
+    wire::encode_ok(
+        format,
+        &json!({ "results": results }),
+        ingest_pb::IngestResponse {
+            results: pb_results,
+        },
+    )
 }
 
 fn recipient(raw: &str) -> Option<Uuid> {
@@ -273,36 +334,60 @@ fn recipient(raw: &str) -> Option<Uuid> {
     (id.hyphenated().to_string() == raw).then_some(id)
 }
 
-fn inbox_error(error_kind: InboxError) -> Response {
+fn inbox_error(format: wire::WireFormat, error_kind: InboxError) -> Response {
     match error_kind {
-        InboxError::InvalidSnapshot => error(StatusCode::UNPROCESSABLE_ENTITY, "invalid_snapshot"),
-        InboxError::InvalidCursor => error(StatusCode::UNPROCESSABLE_ENTITY, "invalid_cursor"),
-        InboxError::InvalidVersion => {
-            error(StatusCode::UNPROCESSABLE_ENTITY, "invalid_group_version")
+        InboxError::InvalidSnapshot => {
+            error_in(format, StatusCode::UNPROCESSABLE_ENTITY, "invalid_snapshot")
         }
-        InboxError::IdempotencyKeyReused => {
-            error(StatusCode::UNPROCESSABLE_ENTITY, "idempotency_key_reused")
+        InboxError::InvalidCursor => {
+            error_in(format, StatusCode::UNPROCESSABLE_ENTITY, "invalid_cursor")
         }
-        InboxError::NotFound => error(StatusCode::NOT_FOUND, "not_found"),
-        InboxError::Unavailable => error(StatusCode::SERVICE_UNAVAILABLE, "dependency_unavailable"),
+        InboxError::InvalidVersion => error_in(
+            format,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "invalid_group_version",
+        ),
+        InboxError::IdempotencyKeyReused => error_in(
+            format,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "idempotency_key_reused",
+        ),
+        InboxError::NotFound => error_in(format, StatusCode::NOT_FOUND, "not_found"),
+        InboxError::Unavailable => error_in(
+            format,
+            StatusCode::SERVICE_UNAVAILABLE,
+            "dependency_unavailable",
+        ),
     }
 }
 
-async fn count(State(state): State<NotificationState>, Path(raw): Path<String>) -> Response {
-    let Some(recipient) = recipient(&raw) else {
-        return error(StatusCode::BAD_REQUEST, "invalid_request");
+async fn count(
+    State(state): State<NotificationState>,
+    headers: HeaderMap,
+    Path(raw): Path<String>,
+) -> Response {
+    let format = match wire::negotiate_accept(&headers) {
+        Ok(format) => format,
+        Err((code, status)) => return error_in(wire::WireFormat::Json, status, code),
     };
-    if let Some(refused) = recovery_gate(&state).await {
+    let Some(recipient) = recipient(&raw) else {
+        return error_in(format, StatusCode::BAD_REQUEST, "invalid_request");
+    };
+    if let Some(refused) = recovery_gate(format, &state).await {
         return refused;
     }
     match store::count(&state.pool, recipient, state.now()).await {
-        Ok(count) => ok(json!({
-            "status": "fresh",
-            "unseen_group_count": count.unseen_group_count,
-            "as_of_snapshot": count.as_of.token(),
-            "max_staleness_seconds": MAX_STALENESS_SECONDS,
-        })),
-        Err(kind) => inbox_error(kind),
+        Ok(count) => wire::encode_ok(
+            format,
+            &json!({
+                "status": "fresh",
+                "unseen_group_count": count.unseen_group_count,
+                "as_of_snapshot": count.as_of.token(),
+                "max_staleness_seconds": MAX_STALENESS_SECONDS,
+            }),
+            inbox_pb::CountResponse::from(&count),
+        ),
+        Err(kind) => inbox_error(format, kind),
     }
 }
 
@@ -315,17 +400,22 @@ struct PageQuery {
 
 async fn groups(
     State(state): State<NotificationState>,
+    headers: HeaderMap,
     Path(raw): Path<String>,
     query: Result<Query<PageQuery>, axum::extract::rejection::QueryRejection>,
 ) -> Response {
+    let format = match wire::negotiate_accept(&headers) {
+        Ok(format) => format,
+        Err((code, status)) => return error_in(wire::WireFormat::Json, status, code),
+    };
     let (Some(recipient), Ok(Query(query))) = (recipient(&raw), query) else {
-        return error(StatusCode::BAD_REQUEST, "invalid_request");
+        return error_in(format, StatusCode::BAD_REQUEST, "invalid_request");
     };
     let limit = query.limit.unwrap_or(20);
     if !(1..=store::MAX_PAGE).contains(&limit) {
-        return error(StatusCode::BAD_REQUEST, "invalid_request");
+        return error_in(format, StatusCode::BAD_REQUEST, "invalid_request");
     }
-    if let Some(refused) = recovery_gate(&state).await {
+    if let Some(refused) = recovery_gate(format, &state).await {
         return refused;
     }
     match store::page(
@@ -337,13 +427,30 @@ async fn groups(
     )
     .await
     {
-        Ok(page) => ok(json!({
-            "inbox_snapshot": page.snapshot.token(),
-            "seen_snapshot": page.seen.token(),
-            "groups": page.groups.iter().map(store::GroupView::json).collect::<Vec<_>>(),
-            "next_cursor": page.next_cursor,
-        })),
-        Err(kind) => inbox_error(kind),
+        Ok(page) => {
+            if format == wire::WireFormat::Protobuf {
+                let Some(proto) = page_to_proto(&page) else {
+                    return error_in(
+                        format,
+                        StatusCode::SERVICE_UNAVAILABLE,
+                        "dependency_unavailable",
+                    );
+                };
+                wire::encode_ok(format, &Value::Null, proto)
+            } else {
+                wire::encode_ok(
+                    format,
+                    &json!({
+                        "inbox_snapshot": page.snapshot.token(),
+                        "seen_snapshot": page.seen.token(),
+                        "groups": page.groups.iter().map(store::GroupView::json).collect::<Vec<_>>(),
+                        "next_cursor": page.next_cursor,
+                    }),
+                    inbox_pb::GroupsResponse::default(),
+                )
+            }
+        }
+        Err(kind) => inbox_error(format, kind),
     }
 }
 
@@ -366,63 +473,167 @@ struct ReadCommand {
     observed_group_version: i64,
 }
 
-async fn run(state: &NotificationState, raw: &str, key: &str, command: Command) -> Response {
+async fn run<P: prost::Message>(
+    format: wire::WireFormat,
+    state: &NotificationState,
+    raw: &str,
+    key: &str,
+    command: Command,
+    to_proto: impl FnOnce(&Value) -> Option<P>,
+) -> Response {
     let Some(recipient) = recipient(raw) else {
-        return error(StatusCode::BAD_REQUEST, "invalid_request");
+        return error_in(format, StatusCode::BAD_REQUEST, "invalid_request");
     };
     if !command_key(key) {
-        return error(StatusCode::BAD_REQUEST, "invalid_request");
+        return error_in(format, StatusCode::BAD_REQUEST, "invalid_request");
     }
-    if let Some(refused) = recovery_gate(state).await {
+    if let Some(refused) = recovery_gate(format, state).await {
         return refused;
     }
     match store::command(&state.pool, recipient, key, &command, state.now()).await {
-        Ok(answer) => ok(answer),
-        Err(kind) => inbox_error(kind),
+        Ok(answer) => {
+            if format == wire::WireFormat::Protobuf {
+                let Some(proto) = to_proto(&answer) else {
+                    return error_in(
+                        format,
+                        StatusCode::SERVICE_UNAVAILABLE,
+                        "dependency_unavailable",
+                    );
+                };
+                wire::encode_ok(format, &Value::Null, proto)
+            } else {
+                wire::encode_ok(format, &answer, inbox_pb::SeenResponse::default())
+            }
+        }
+        Err(kind) => inbox_error(format, kind),
     }
 }
 
 async fn seen(
     State(state): State<NotificationState>,
+    headers: HeaderMap,
     Path(raw): Path<String>,
     body: Bytes,
 ) -> Response {
-    let Ok(request) = serde_json::from_slice::<SnapshotCommand>(&body) else {
-        return error(StatusCode::BAD_REQUEST, "invalid_request");
+    let format = match wire::negotiate_accept(&headers) {
+        Ok(format) => format,
+        Err((code, status)) => return error_in(wire::WireFormat::Json, status, code),
+    };
+    let request = match wire::decode_body::<SnapshotCommand, inbox_pb::SeenRequest, _>(
+        &headers,
+        &body,
+        |pb| {
+            Ok(SnapshotCommand {
+                command_key: pb
+                    .command_key
+                    .ok_or(("invalid_request", StatusCode::BAD_REQUEST))?,
+                up_to_snapshot: pb
+                    .up_to_snapshot
+                    .ok_or(("invalid_request", StatusCode::BAD_REQUEST))?,
+            })
+        },
+    ) {
+        Ok(request) => request,
+        Err((code, status)) => return error_in(format, status, code),
     };
     let command = Command::Seen {
         up_to: request.up_to_snapshot,
     };
-    run(&state, &raw, &request.command_key, command).await
+    run(
+        format,
+        &state,
+        &raw,
+        &request.command_key,
+        command,
+        seen_answer_to_proto,
+    )
+    .await
 }
 
 async fn read(
     State(state): State<NotificationState>,
+    headers: HeaderMap,
     Path(raw): Path<String>,
     body: Bytes,
 ) -> Response {
-    let Ok(request) = serde_json::from_slice::<ReadCommand>(&body) else {
-        return error(StatusCode::BAD_REQUEST, "invalid_request");
+    let format = match wire::negotiate_accept(&headers) {
+        Ok(format) => format,
+        Err((code, status)) => return error_in(wire::WireFormat::Json, status, code),
     };
+    let request =
+        match wire::decode_body::<ReadCommand, inbox_pb::ReadRequest, _>(&headers, &body, |pb| {
+            let group_raw = pb
+                .group_id
+                .ok_or(("invalid_request", StatusCode::BAD_REQUEST))?;
+            let group_id = Uuid::try_parse(&group_raw)
+                .map_err(|_| ("invalid_request", StatusCode::BAD_REQUEST))?;
+            Ok(ReadCommand {
+                command_key: pb
+                    .command_key
+                    .ok_or(("invalid_request", StatusCode::BAD_REQUEST))?,
+                group_id,
+                observed_group_version: pb
+                    .observed_group_version
+                    .ok_or(("invalid_request", StatusCode::BAD_REQUEST))?,
+            })
+        }) {
+            Ok(request) => request,
+            Err((code, status)) => return error_in(format, status, code),
+        };
     let command = Command::Read {
         group_id: request.group_id,
         observed_version: request.observed_group_version,
     };
-    run(&state, &raw, &request.command_key, command).await
+    run(
+        format,
+        &state,
+        &raw,
+        &request.command_key,
+        command,
+        read_answer_to_proto,
+    )
+    .await
 }
 
 async fn mark_all_read(
     State(state): State<NotificationState>,
+    headers: HeaderMap,
     Path(raw): Path<String>,
     body: Bytes,
 ) -> Response {
-    let Ok(request) = serde_json::from_slice::<SnapshotCommand>(&body) else {
-        return error(StatusCode::BAD_REQUEST, "invalid_request");
+    let format = match wire::negotiate_accept(&headers) {
+        Ok(format) => format,
+        Err((code, status)) => return error_in(wire::WireFormat::Json, status, code),
+    };
+    let request = match wire::decode_body::<SnapshotCommand, inbox_pb::MarkAllReadRequest, _>(
+        &headers,
+        &body,
+        |pb| {
+            Ok(SnapshotCommand {
+                command_key: pb
+                    .command_key
+                    .ok_or(("invalid_request", StatusCode::BAD_REQUEST))?,
+                up_to_snapshot: pb
+                    .up_to_snapshot
+                    .ok_or(("invalid_request", StatusCode::BAD_REQUEST))?,
+            })
+        },
+    ) {
+        Ok(request) => request,
+        Err((code, status)) => return error_in(format, status, code),
     };
     let command = Command::MarkAllRead {
         up_to: request.up_to_snapshot,
     };
-    run(&state, &raw, &request.command_key, command).await
+    run(
+        format,
+        &state,
+        &raw,
+        &request.command_key,
+        command,
+        mark_all_read_answer_to_proto,
+    )
+    .await
 }
 
 /// Ready only when the database answers with the current schema, the role cannot change schema
@@ -766,5 +977,462 @@ mod tests {
         assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
         assert_eq!(body["checks"]["database"], "unavailable");
         assert_eq!(body["scope"], "inbox");
+    }
+
+    fn sync_pb_fixture(name: &str, bytes: &[u8]) {
+        assert!(
+            !bytes.is_empty(),
+            "protobuf fixture {name} must be non-empty"
+        );
+        let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("contracts/rpc/v1/fixtures")
+            .join(name);
+        if std::env::var_os("VINK_WRITE_PB_FIXTURES").is_some() {
+            std::fs::write(&path, bytes).unwrap();
+        }
+        let disk = std::fs::read(&path)
+            .unwrap_or_else(|e| panic!("missing protobuf fixture {}: {e}", path.display()));
+        assert!(!disk.is_empty(), "empty protobuf fixture {name}");
+        assert_eq!(disk, bytes, "protobuf fixture drift for {name}");
+    }
+
+    fn json_fixture(name: &str) -> Value {
+        let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("contracts/rpc/v1/fixtures")
+            .join(name);
+        serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn pb_fixtures_are_non_empty_and_match_canonical_contracts() {
+        use crate::proto::{
+            common_pb, error_envelope, inbox_pb, ingest_pb, mark_all_read_answer_to_proto,
+            read_answer_to_proto, seen_answer_to_proto, target_to_proto,
+        };
+
+        fn check<M: prost::Message + Default + PartialEq + std::fmt::Debug>(name: &str, msg: &M) {
+            let encoded = msg.encode_to_vec();
+            sync_pb_fixture(name, &encoded);
+            let decoded = M::decode(encoded.as_slice())
+                .unwrap_or_else(|e| panic!("decode {name} failed: {e}"));
+            assert_eq!(&decoded, msg, "roundtrip mismatch for {name}");
+        }
+
+        // Ingest request & response
+        let ingest_req = json_fixture("ingest.request.json");
+        check(
+            "ingest.request.pb",
+            &ingest_pb::IngestRequest {
+                events: ingest_req["events"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|item| ingest_pb::IngestItem {
+                        event_id: Some(item["event_id"].as_str().unwrap().to_owned()),
+                        envelope: Some(item["envelope"].as_str().unwrap().to_owned()),
+                    })
+                    .collect(),
+            },
+        );
+        let ingest_resp = json_fixture("ingest.response.json");
+        check(
+            "ingest.response.pb",
+            &ingest_pb::IngestResponse {
+                results: ingest_resp["results"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|item| ingest_pb::IngestItemResult {
+                        event_id: item["event_id"].as_str().unwrap().to_owned(),
+                        status: match item["status"].as_str().unwrap() {
+                            "applied" => ingest_pb::IngestStatus::Applied as i32,
+                            "already_applied" => ingest_pb::IngestStatus::AlreadyApplied as i32,
+                            "payload_mismatch" => ingest_pb::IngestStatus::PayloadMismatch as i32,
+                            "rejected_invalid" => ingest_pb::IngestStatus::RejectedInvalid as i32,
+                            other => panic!("unexpected status {other}"),
+                        },
+                    })
+                    .collect(),
+            },
+        );
+
+        // Count
+        let count = json_fixture("count.response.json");
+        check(
+            "count.response.pb",
+            &inbox_pb::CountResponse {
+                status: count["status"].as_str().unwrap().to_owned(),
+                unseen_group_count: count["unseen_group_count"].as_i64().unwrap(),
+                as_of_snapshot: count["as_of_snapshot"].as_str().unwrap().to_owned(),
+                max_staleness_seconds: u32::try_from(
+                    count["max_staleness_seconds"].as_u64().unwrap(),
+                )
+                .unwrap(),
+            },
+        );
+
+        // Groups populated (non-empty) & empty-inbox page with snapshot tokens
+        let empty_groups = json_fixture("groups.response.json");
+        check(
+            "groups.response.pb",
+            &inbox_pb::GroupsResponse {
+                inbox_snapshot: empty_groups["inbox_snapshot"].as_str().unwrap().to_owned(),
+                seen_snapshot: empty_groups["seen_snapshot"].as_str().unwrap().to_owned(),
+                groups: Vec::new(),
+                next_cursor: empty_groups["next_cursor"].as_str().map(str::to_owned),
+            },
+        );
+        let populated = json_fixture("groups.populated.response.json");
+        let groups: Vec<inbox_pb::GroupView> = populated["groups"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|g| inbox_pb::GroupView {
+                group_id: g["group_id"].as_str().unwrap().to_owned(),
+                event_type: g["event_type"].as_str().unwrap().to_owned(),
+                target: Some(target_to_proto(&g["target"]).unwrap()),
+                group_version: g["group_version"].as_i64().unwrap(),
+                signal_version: g["signal_version"].as_i64().unwrap(),
+                unread: g["unread"].as_bool().unwrap(),
+                unseen: g["unseen"].as_bool().unwrap(),
+                actor_count: i32::try_from(g["actor_count"].as_i64().unwrap()).unwrap(),
+                item_count: i32::try_from(g["item_count"].as_i64().unwrap()).unwrap(),
+                actors_preview: g["actors_preview"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|v| v.as_str().unwrap().to_owned())
+                    .collect(),
+                contributions: g.get("contributions").and_then(|c| {
+                    if c.is_null() {
+                        None
+                    } else {
+                        Some(inbox_pb::Contributions {
+                            newest: c["newest"]
+                                .as_array()
+                                .unwrap()
+                                .iter()
+                                .map(|pair| inbox_pb::Contribution {
+                                    comment_id: pair["comment_id"].as_str().unwrap().to_owned(),
+                                    actor_id: pair["actor_id"].as_str().unwrap().to_owned(),
+                                })
+                                .collect(),
+                            total: c["total"].as_i64().unwrap(),
+                        })
+                    }
+                }),
+                action_required: g["action_required"].as_bool().unwrap(),
+                publication_epoch: g.get("publication_epoch").and_then(|v| v.as_i64()),
+                created_at_rfc3339: g["created_at"].as_str().unwrap().to_owned(),
+                last_signal_at_rfc3339: g["last_signal_at"].as_str().unwrap().to_owned(),
+                expires_at_rfc3339: g["expires_at"].as_str().unwrap().to_owned(),
+            })
+            .collect();
+        check(
+            "groups.populated.response.pb",
+            &inbox_pb::GroupsResponse {
+                inbox_snapshot: populated["inbox_snapshot"].as_str().unwrap().to_owned(),
+                seen_snapshot: populated["seen_snapshot"].as_str().unwrap().to_owned(),
+                groups,
+                next_cursor: populated["next_cursor"].as_str().map(str::to_owned),
+            },
+        );
+
+        // Seen / Read / MarkAllRead
+        let seen_req = json_fixture("seen.request.json");
+        check(
+            "seen.request.pb",
+            &inbox_pb::SeenRequest {
+                command_key: Some(seen_req["command_key"].as_str().unwrap().to_owned()),
+                up_to_snapshot: Some(seen_req["up_to_snapshot"].as_str().unwrap().to_owned()),
+            },
+        );
+        let seen_resp = json_fixture("seen.response.json");
+        check(
+            "seen.response.pb",
+            &seen_answer_to_proto(&seen_resp).unwrap(),
+        );
+
+        let read_req = json_fixture("read.request.json");
+        check(
+            "read.request.pb",
+            &inbox_pb::ReadRequest {
+                command_key: Some(read_req["command_key"].as_str().unwrap().to_owned()),
+                group_id: Some(read_req["group_id"].as_str().unwrap().to_owned()),
+                observed_group_version: Some(read_req["observed_group_version"].as_i64().unwrap()),
+            },
+        );
+        let read_resp = json_fixture("read.response.json");
+        check(
+            "read.response.pb",
+            &read_answer_to_proto(&read_resp).unwrap(),
+        );
+
+        let mar_req = json_fixture("mark_all_read.request.json");
+        check(
+            "mark_all_read.request.pb",
+            &inbox_pb::MarkAllReadRequest {
+                command_key: Some(mar_req["command_key"].as_str().unwrap().to_owned()),
+                up_to_snapshot: Some(mar_req["up_to_snapshot"].as_str().unwrap().to_owned()),
+            },
+        );
+        let mar_resp = json_fixture("mark_all_read.response.json");
+        check(
+            "mark_all_read.response.pb",
+            &mark_all_read_answer_to_proto(&mar_resp).unwrap(),
+        );
+
+        // Error envelopes matching existing JSON fixtures
+        for err_name in [
+            "error.batch_too_large",
+            "error.caller_unauthenticated",
+            "error.deadline_exceeded",
+            "error.dependency_unavailable",
+            "error.idempotency_key_reused",
+            "error.invalid_cursor",
+            "error.invalid_group_version",
+            "error.invalid_request",
+            "error.invalid_snapshot",
+            "error.not_found",
+            "error.recovering",
+            "error.unknown_route",
+        ] {
+            let v = json_fixture(&format!("{err_name}.json"));
+            let msg: common_pb::ErrorEnvelope = error_envelope(
+                v["error"]["code"].as_str().unwrap(),
+                v["error"]["message"].as_str().unwrap(),
+            );
+            check(&format!("{err_name}.pb"), &msg);
+        }
+    }
+
+    #[tokio::test]
+    async fn health_live_probe_stays_minimal_json() {
+        for scope in [Scope::Ingest, Scope::Inbox] {
+            let resp = app(scope, Some(501), Some(501))
+                .oneshot(
+                    axum::http::Request::builder()
+                        .method("GET")
+                        .uri("/health/live")
+                        .header(header::ACCEPT, "application/protobuf")
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(resp.status(), StatusCode::OK);
+            assert_eq!(
+                resp.headers().get(header::CONTENT_TYPE).unwrap(),
+                "application/json"
+            );
+            assert_eq!(
+                resp.headers().get(header::CACHE_CONTROL).unwrap(),
+                "no-store"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn health_ready_probe_reports_scope_database_and_caller_state() {
+        for (scope, expected_scope) in [(Scope::Ingest, "ingest"), (Scope::Inbox, "inbox")] {
+            let resp = app(scope, Some(501), Some(501))
+                .oneshot(
+                    axum::http::Request::builder()
+                        .method("GET")
+                        .uri("/health/ready")
+                        .header(header::ACCEPT, "application/protobuf")
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(resp.status(), StatusCode::SERVICE_UNAVAILABLE);
+            assert_eq!(
+                resp.headers().get(header::CONTENT_TYPE).unwrap(),
+                "application/json"
+            );
+            let body: Value =
+                serde_json::from_slice(&resp.into_body().collect().await.unwrap().to_bytes())
+                    .unwrap();
+            assert_eq!(body["scope"], expected_scope);
+            assert_eq!(body["checks"]["database"], "unavailable");
+        }
+    }
+
+    #[tokio::test]
+    async fn protobuf_dual_negotiation_and_routes_fail_closed() {
+        use crate::proto::{common_pb, inbox_pb, ingest_pb};
+        use prost::Message as _;
+
+        // Unsupported Accept -> 406 not_acceptable
+        let resp = app(Scope::Inbox, Some(501), Some(501))
+            .oneshot(
+                axum::http::Request::builder()
+                    .method("GET")
+                    .uri(INBOX)
+                    .header(header::ACCEPT, "text/plain")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::NOT_ACCEPTABLE);
+        let body: Value =
+            serde_json::from_slice(&resp.into_body().collect().await.unwrap().to_bytes()).unwrap();
+        assert_eq!(body["error"]["code"], "not_acceptable");
+
+        // Unsupported Content-Type -> 415 with Accept: application/protobuf
+        let resp = app(Scope::Ingest, Some(501), Some(501))
+            .oneshot(
+                axum::http::Request::builder()
+                    .method("POST")
+                    .uri("/v1/ingest")
+                    .header(header::CONTENT_TYPE, "text/plain")
+                    .header(header::ACCEPT, "application/protobuf")
+                    .body(Body::from("x"))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::UNSUPPORTED_MEDIA_TYPE);
+        assert_eq!(
+            resp.headers().get(header::CONTENT_TYPE).unwrap(),
+            "application/protobuf"
+        );
+        let err =
+            common_pb::ErrorEnvelope::decode(resp.into_body().collect().await.unwrap().to_bytes())
+                .unwrap();
+        assert_eq!(err.error.unwrap().code, "unsupported_media_type");
+
+        // Corrupt protobuf -> 400 invalid_request in protobuf
+        let resp = app(Scope::Ingest, Some(501), Some(501))
+            .oneshot(
+                axum::http::Request::builder()
+                    .method("POST")
+                    .uri("/v1/ingest")
+                    .header(header::CONTENT_TYPE, "application/protobuf")
+                    .header(header::ACCEPT, "application/protobuf")
+                    .body(Body::from(vec![0xff, 0xff]))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+        let err =
+            common_pb::ErrorEnvelope::decode(resp.into_body().collect().await.unwrap().to_bytes())
+                .unwrap();
+        assert_eq!(err.error.unwrap().code, "invalid_request");
+
+        // Batch too large over Protobuf -> 413 batch_too_large before DB
+        let oversized = ingest_pb::IngestRequest {
+            events: vec![
+                ingest_pb::IngestItem {
+                    event_id: Some("019a9b10-0001-7000-8000-000000000101".into()),
+                    envelope: Some("{}".into()),
+                };
+                MAX_BATCH + 1
+            ],
+        };
+        let resp = app(Scope::Ingest, Some(501), Some(501))
+            .oneshot(
+                axum::http::Request::builder()
+                    .method("POST")
+                    .uri("/v1/ingest")
+                    .header(header::CONTENT_TYPE, "application/protobuf")
+                    .header(header::ACCEPT, "application/protobuf")
+                    .body(Body::from(oversized.encode_to_vec()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::PAYLOAD_TOO_LARGE);
+        let err =
+            common_pb::ErrorEnvelope::decode(resp.into_body().collect().await.unwrap().to_bytes())
+                .unwrap();
+        assert_eq!(err.error.unwrap().code, "batch_too_large");
+
+        // All valid inbox protobuf requests reach DB outage boundary cleanly (503 in protobuf)
+        let inbox_reqs = [
+            ("GET", INBOX.to_owned(), Vec::new()),
+            (
+                "GET",
+                "/v1/inboxes/22222222-2222-4222-8222-22222222222b/groups".to_owned(),
+                Vec::new(),
+            ),
+            (
+                "POST",
+                "/v1/inboxes/22222222-2222-4222-8222-22222222222b/seen".to_owned(),
+                inbox_pb::SeenRequest {
+                    command_key: Some("cmd-1".into()),
+                    up_to_snapshot: Some("s1".into()),
+                }
+                .encode_to_vec(),
+            ),
+            (
+                "POST",
+                "/v1/inboxes/22222222-2222-4222-8222-22222222222b/read".to_owned(),
+                inbox_pb::ReadRequest {
+                    command_key: Some("cmd-2".into()),
+                    group_id: Some("55555555-5555-4555-8555-555555555555".into()),
+                    observed_group_version: Some(1),
+                }
+                .encode_to_vec(),
+            ),
+            (
+                "POST",
+                "/v1/inboxes/22222222-2222-4222-8222-22222222222b/mark-all-read".to_owned(),
+                inbox_pb::MarkAllReadRequest {
+                    command_key: Some("cmd-3".into()),
+                    up_to_snapshot: Some("s1".into()),
+                }
+                .encode_to_vec(),
+            ),
+        ];
+        for (method, uri, bytes) in inbox_reqs {
+            let mut builder = axum::http::Request::builder()
+                .method(method)
+                .uri(&uri)
+                .header(header::ACCEPT, "application/protobuf");
+            if !bytes.is_empty() {
+                builder = builder.header(header::CONTENT_TYPE, "application/protobuf");
+            }
+            let resp = app(Scope::Inbox, Some(501), Some(501))
+                .oneshot(builder.body(Body::from(bytes)).unwrap())
+                .await
+                .unwrap();
+            assert_eq!(resp.status(), StatusCode::SERVICE_UNAVAILABLE, "{uri}");
+            assert_eq!(
+                resp.headers().get(header::CONTENT_TYPE).unwrap(),
+                "application/protobuf",
+                "{uri}"
+            );
+            let err = common_pb::ErrorEnvelope::decode(
+                resp.into_body().collect().await.unwrap().to_bytes(),
+            )
+            .unwrap();
+            assert_eq!(err.error.unwrap().code, "dependency_unavailable", "{uri}");
+        }
+    }
+
+    #[test]
+    fn proptest_notifications_protobuf_decoders_never_panic_on_arbitrary_bytes() {
+        use crate::proto::{inbox_pb, ingest_pb};
+        use proptest::prelude::*;
+        use prost::Message as _;
+
+        let mut runner = proptest::test_runner::TestRunner::default();
+        runner
+            .run(
+                &(proptest::collection::vec(any::<u8>(), 0..512),),
+                |(bytes,)| {
+                    let _ = ingest_pb::IngestRequest::decode(bytes.as_slice());
+                    let _ = inbox_pb::SeenRequest::decode(bytes.as_slice());
+                    let _ = inbox_pb::ReadRequest::decode(bytes.as_slice());
+                    let _ = inbox_pb::MarkAllReadRequest::decode(bytes.as_slice());
+                    let _ = inbox_pb::GroupsResponse::decode(bytes.as_slice());
+                    Ok(())
+                },
+            )
+            .unwrap();
     }
 }

@@ -23,8 +23,8 @@ Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef
 | Trạng thái `compat_alias_pending_retire` | 3 |
 | Trạng thái `non_business_probe` | 6 |
 | Trạng thái `non_business_scratch` | 4 |
-| Trạng thái `pending_migration` | 192 |
-| Trạng thái `protobuf_dual` | 2 |
+| Trạng thái `pending_migration` | 166 |
+| Trạng thái `protobuf_dual` | 28 |
 
 ## Ngoại biên ngoài phạm vi API nghiệp vụ
 
@@ -38,36 +38,36 @@ Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef
 | --- | --- | --- | --- | --- | --- | --- |
 | `product.follow.public_followers` | `product` | `vink-app` | `vink-web` | `PR-01` | `protobuf_dual` | vink/product/follow/v1/follow.proto |
 | `product.follow.set_follow` | `product` | `vink-app` | `vink-web` | `PR-01` | `protobuf_dual` | vink/product/follow/v1/follow.proto |
-| `identity-rpc.health.live` | `identity-rpc` | `vink-identity` | `ops-probe` | `PR-02` | `non_business_probe` | Probe sức khỏe/sẵn sàng phi nghiệp vụ cho ingress và supervisor; giữ HTTP text/JSON tối giản |
-| `identity-rpc.health.ready` | `identity-rpc` | `vink-identity` | `ops-probe` | `PR-02` | `non_business_probe` | Probe sức khỏe/sẵn sàng phi nghiệp vụ cho ingress và supervisor; giữ HTTP text/JSON tối giản |
-| `identity-rpc.identity.account_deletion_challenges` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `pending_migration` | Chờ chuyển theo PR |
-| `identity-rpc.identity.account_deletion_confirm` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `pending_migration` | Chờ chuyển theo PR |
-| `identity-rpc.identity.account_deletion_finish` | `identity-rpc` | `vink-identity` | `vink-worker` | `PR-02` | `pending_migration` | Chờ chuyển theo PR |
-| `identity-rpc.identity.account_deletion_pending` | `identity-rpc` | `vink-identity` | `vink-worker` | `PR-02` | `pending_migration` | Chờ chuyển theo PR |
-| `identity-rpc.identity.account_deletion_status` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `pending_migration` | Chờ chuyển theo PR |
-| `identity-rpc.identity.capabilities` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `pending_migration` | Chờ chuyển theo PR |
-| `identity-rpc.identity.email_change_challenges` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `pending_migration` | Chờ chuyển theo PR |
-| `identity-rpc.identity.email_change_complete` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `pending_migration` | Chờ chuyển theo PR |
-| `identity-rpc.identity.email_verified` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `pending_migration` | Chờ chuyển theo PR |
-| `identity-rpc.identity.password_register` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `pending_migration` | Chờ chuyển theo PR |
-| `identity-rpc.identity.password_register_challenges` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `pending_migration` | Chờ chuyển theo PR |
-| `identity-rpc.identity.password_reset_challenges` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `pending_migration` | Chờ chuyển theo PR |
-| `identity-rpc.identity.password_reset_complete` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `pending_migration` | Chờ chuyển theo PR |
-| `identity-rpc.identity.password_reset_status` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `pending_migration` | Chờ chuyển theo PR |
-| `identity-rpc.identity.password_sign_in` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `pending_migration` | Chờ chuyển theo PR |
-| `identity-rpc.identity.sessions_revoke` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `pending_migration` | Chờ chuyển theo PR |
-| `identity-rpc.identity.sign_in_challenges` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `pending_migration` | Chờ chuyển theo PR |
-| `identity-rpc.identity.sign_in_complete` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `pending_migration` | Chờ chuyển theo PR |
-| `identity-rpc.identity.staff_member_by_email` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `pending_migration` | Chờ chuyển theo PR |
-| `identity-rpc.identity.verify_credential` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `pending_migration` | Chờ chuyển theo PR |
-| `notifications-rpc.health.live` | `notifications-rpc` | `vink-notifications` | `ops-probe` | `PR-02` | `non_business_probe` | Probe sức khỏe/sẵn sàng phi nghiệp vụ cho ingress và supervisor; giữ HTTP text/JSON tối giản |
-| `notifications-rpc.health.ready` | `notifications-rpc` | `vink-notifications` | `ops-probe` | `PR-02` | `non_business_probe` | Probe sức khỏe/sẵn sàng phi nghiệp vụ cho ingress và supervisor; giữ HTTP text/JSON tối giản |
-| `notifications-rpc.notifications.count` | `notifications-rpc` | `vink-notifications` | `vink-app` | `PR-02` | `pending_migration` | Chờ chuyển theo PR |
-| `notifications-rpc.notifications.groups` | `notifications-rpc` | `vink-notifications` | `vink-app` | `PR-02` | `pending_migration` | Chờ chuyển theo PR |
-| `notifications-rpc.notifications.ingest` | `notifications-rpc` | `vink-notifications` | `vink-worker` | `PR-02` | `pending_migration` | Chờ chuyển theo PR |
-| `notifications-rpc.notifications.mark_all_read` | `notifications-rpc` | `vink-notifications` | `vink-app` | `PR-02` | `pending_migration` | Chờ chuyển theo PR |
-| `notifications-rpc.notifications.read` | `notifications-rpc` | `vink-notifications` | `vink-app` | `PR-02` | `pending_migration` | Chờ chuyển theo PR |
-| `notifications-rpc.notifications.seen` | `notifications-rpc` | `vink-notifications` | `vink-app` | `PR-02` | `pending_migration` | Chờ chuyển theo PR |
+| `identity-rpc.health.live` | `identity-rpc` | `vink-identity` | `ops-probe` | `PR-02` | `non_business_probe` | Probe sức khỏe/sẵn sàng phi nghiệp vụ cho ingress và supervisor; giữ HTTP text/JSON tối giản (kiểm: `http::tests::health_live_probe_stays_minimal_json`) |
+| `identity-rpc.health.ready` | `identity-rpc` | `vink-identity` | `ops-probe` | `PR-02` | `non_business_probe` | Probe sức khỏe/sẵn sàng phi nghiệp vụ cho ingress và supervisor; giữ HTTP text/JSON tối giản (kiểm: `http::tests::health_ready_probe_reports_database_and_caller_state`) |
+| `identity-rpc.identity.account_deletion_challenges` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `protobuf_dual` | vink/identity/rpc/v1/identity.proto |
+| `identity-rpc.identity.account_deletion_confirm` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `protobuf_dual` | vink/identity/rpc/v1/identity.proto |
+| `identity-rpc.identity.account_deletion_finish` | `identity-rpc` | `vink-identity` | `vink-worker` | `PR-02` | `protobuf_dual` | vink/identity/rpc/v1/identity.proto |
+| `identity-rpc.identity.account_deletion_pending` | `identity-rpc` | `vink-identity` | `vink-worker` | `PR-02` | `protobuf_dual` | vink/identity/rpc/v1/identity.proto |
+| `identity-rpc.identity.account_deletion_status` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `protobuf_dual` | vink/identity/rpc/v1/identity.proto |
+| `identity-rpc.identity.capabilities` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `protobuf_dual` | vink/identity/rpc/v1/identity.proto |
+| `identity-rpc.identity.email_change_challenges` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `protobuf_dual` | vink/identity/rpc/v1/identity.proto |
+| `identity-rpc.identity.email_change_complete` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `protobuf_dual` | vink/identity/rpc/v1/identity.proto |
+| `identity-rpc.identity.email_verified` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `protobuf_dual` | vink/identity/rpc/v1/identity.proto |
+| `identity-rpc.identity.password_register` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `protobuf_dual` | vink/identity/rpc/v1/identity.proto |
+| `identity-rpc.identity.password_register_challenges` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `protobuf_dual` | vink/identity/rpc/v1/identity.proto |
+| `identity-rpc.identity.password_reset_challenges` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `protobuf_dual` | vink/identity/rpc/v1/identity.proto |
+| `identity-rpc.identity.password_reset_complete` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `protobuf_dual` | vink/identity/rpc/v1/identity.proto |
+| `identity-rpc.identity.password_reset_status` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `protobuf_dual` | vink/identity/rpc/v1/identity.proto |
+| `identity-rpc.identity.password_sign_in` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `protobuf_dual` | vink/identity/rpc/v1/identity.proto |
+| `identity-rpc.identity.sessions_revoke` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `protobuf_dual` | vink/identity/rpc/v1/identity.proto |
+| `identity-rpc.identity.sign_in_challenges` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `protobuf_dual` | vink/identity/rpc/v1/identity.proto |
+| `identity-rpc.identity.sign_in_complete` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `protobuf_dual` | vink/identity/rpc/v1/identity.proto |
+| `identity-rpc.identity.staff_member_by_email` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `protobuf_dual` | vink/identity/rpc/v1/identity.proto |
+| `identity-rpc.identity.verify_credential` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `protobuf_dual` | vink/identity/rpc/v1/identity.proto |
+| `notifications-rpc.health.live` | `notifications-rpc` | `vink-notifications` | `ops-probe` | `PR-02` | `non_business_probe` | Probe sức khỏe/sẵn sàng phi nghiệp vụ cho ingress và supervisor; giữ HTTP text/JSON tối giản (kiểm: `http::tests::health_live_probe_stays_minimal_json`) |
+| `notifications-rpc.health.ready` | `notifications-rpc` | `vink-notifications` | `ops-probe` | `PR-02` | `non_business_probe` | Probe sức khỏe/sẵn sàng phi nghiệp vụ cho ingress và supervisor; giữ HTTP text/JSON tối giản (kiểm: `http::tests::health_ready_probe_reports_scope_database_and_caller_state`) |
+| `notifications-rpc.notifications.count` | `notifications-rpc` | `vink-notifications` | `vink-app` | `PR-02` | `protobuf_dual` | vink/notifications/inbox/v1/inbox.proto |
+| `notifications-rpc.notifications.groups` | `notifications-rpc` | `vink-notifications` | `vink-app` | `PR-02` | `protobuf_dual` | vink/notifications/inbox/v1/inbox.proto |
+| `notifications-rpc.notifications.ingest` | `notifications-rpc` | `vink-notifications` | `vink-worker` | `PR-02` | `protobuf_dual` | vink/notifications/ingest/v1/ingest.proto |
+| `notifications-rpc.notifications.mark_all_read` | `notifications-rpc` | `vink-notifications` | `vink-app` | `PR-02` | `protobuf_dual` | vink/notifications/inbox/v1/inbox.proto |
+| `notifications-rpc.notifications.read` | `notifications-rpc` | `vink-notifications` | `vink-app` | `PR-02` | `protobuf_dual` | vink/notifications/inbox/v1/inbox.proto |
+| `notifications-rpc.notifications.seen` | `notifications-rpc` | `vink-notifications` | `vink-app` | `PR-02` | `protobuf_dual` | vink/notifications/inbox/v1/inbox.proto |
 | `product.auth.account` | `product` | `vink-app` | `vink-web` | `PR-03` | `pending_migration` | Chờ chuyển theo PR |
 | `product.auth.complete` | `product` | `vink-app` | `vink-web` | `PR-03` | `pending_migration` | Chờ chuyển theo PR |
 | `product.auth.deletion_challenges` | `product` | `vink-app` | `vink-web` | `PR-03` | `pending_migration` | Chờ chuyển theo PR |
@@ -158,8 +158,8 @@ Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef
 | `product.endorsement.set_comment_endorsement` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
 | `product.endorsement.set_work_endorsement` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
 | `product.feed.following_feed` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
-| `product.health.live` | `product` | `vink-app` | `ops-probe` | `PR-05` | `non_business_probe` | Probe sức khỏe/sẵn sàng phi nghiệp vụ cho ingress và supervisor; giữ HTTP text/JSON tối giản |
-| `product.health.ready` | `product` | `vink-app` | `ops-probe` | `PR-05` | `non_business_probe` | Probe sức khỏe/sẵn sàng phi nghiệp vụ cho ingress và supervisor; giữ HTTP text/JSON tối giản |
+| `product.health.live` | `product` | `vink-app` | `ops-probe` | `PR-05` | `non_business_probe` | Probe sức khỏe/sẵn sàng phi nghiệp vụ cho ingress và supervisor; giữ HTTP text/JSON tối giản (kiểm: `http::catalog_tests::`) |
+| `product.health.ready` | `product` | `vink-app` | `ops-probe` | `PR-05` | `non_business_probe` | Probe sức khỏe/sẵn sàng phi nghiệp vụ cho ingress và supervisor; giữ HTTP text/JSON tối giản (kiểm: `http::catalog_tests::`) |
 | `product.moderation.add_work_moderation_case_note` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
 | `product.moderation.claim_work_moderation_case` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
 | `product.moderation.comment_post_review` | `product` | `vink-app` | `vink-web` | `PR-05` | `pending_migration` | Chờ chuyển theo PR |
