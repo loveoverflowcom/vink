@@ -134,7 +134,7 @@ vink() { podman exec vink-prod_app_1 vink-app "$@"; }
 
 Không có dữ liệu tăng trưởng nào trước activation; kỳ chưa đủ không được hiển thị như kỳ có điểm 0.
 Khi còn event của chính tác giả đang chờ worker, API điểm của tác giả đó trả `503 unavailable`. Khi
-còn bất kỳ event `work`, `comment` hoặc `principal` nào đang chờ, mọi API điểm và bảng đều trả
+còn bất kỳ event `work`, `comment` hoặc `principal` nào đang chờ, các hồ sơ đủ quyền và bảng có độ phủ trả
 `503 unavailable`. Web hiện trạng thái thử lại thay vì điểm cũ. Worker rảnh giãn nhịp poll tới 10 giây,
 nên một Thấm/Ưng hoặc thay đổi vòng đời sau lúc yên tĩnh có thể làm đọc trả `503` tới khoảng 10 giây.
 Sau một lô có event, worker lặp ngay và đặt lại thời gian chờ khi rảnh về 500 ms. Độ trễ đọc

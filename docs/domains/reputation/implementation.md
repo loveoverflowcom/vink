@@ -340,7 +340,7 @@ dừng ở 100k vì ngân sách RAM và thời gian của máy dùng chung.
 
 Độ tươi khi worker rảnh: sau 25 giây yên tĩnh, một Thấm làm API điểm của tác giả trả `503` trong
 561, 3.936, 1.254 và 10.456 ms ở bốn lượt đo, theo nhịp giãn poll tối đa 10 s. Event `work`,
-`comment` hoặc `principal` đang chờ làm mọi API điểm và bảng trả `503` trong cùng khoảng. Worker rảnh
+`comment` hoặc `principal` đang chờ làm lượt đọc hồ sơ đủ quyền và bảng có độ phủ trả `503` trong cùng khoảng. Worker rảnh
 ghi khoảng 768 byte WAL/phút nên rút nhịp poll tối đa là rẻ. Chưa đổi vì chưa có mục tiêu độ tươi
 được duyệt. Runbook kích hoạt và diễn tập: [activation.md](activation.md).
 
