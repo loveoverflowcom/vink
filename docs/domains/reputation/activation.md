@@ -1,8 +1,8 @@
 # Ấn — runbook kích hoạt production
 
 Runbook này mô tả cách bật Ấn trên production từ trạng thái hiện tại: code đã có trong release,
-producer chưa từng bật, cửa đọc tắt. Mọi bước đã được diễn tập trên PostgreSQL scratch với
-binary App và Worker thật. Kết quả diễn tập và các điều kiện chưa đạt ghi ở [mục 9](#9-bằng-chứng-diễn-tập).
+producer chưa từng bật, cửa đọc tắt. [Mục 9](#9-bằng-chứng-diễn-tập) ghi phạm vi đã diễn tập
+trên PostgreSQL scratch với binary App và Worker thật cùng các ca còn thiếu.
 Không chạy runbook trên production khi chưa có đủ phê duyệt ở [mục 2](#2-phê-duyệt-bắt-buộc).
 
 [Registry triển khai](implementation.md) · [Hợp đồng API](../../../services/vink-app/contracts/http/v1/reputation.md) ·
@@ -30,7 +30,8 @@ file đó là thay đổi topology chưa phân loại. Hai file `*-runtime.env` 
 
 | Phê duyệt | Người có thẩm quyền | Trạng thái |
 | --- | --- | --- |
-| Ngân sách hiệu năng thay cho mục tiêu nghiên cứu p95 ghi ≤ +5% (#648 AC-07, #600 AC-09) | Chủ sản phẩm/rollout | Chưa có |
+| Xác nhận ngân sách hiệu năng theo mục tiêu nghiên cứu p95 ghi ≤ +5%, hoặc phê duyệt đánh đổi nếu số đo vượt mục tiêu (#648 AC-07, #600 AC-09) | Chủ sản phẩm/rollout | Chưa có |
+| Mục tiêu độ tươi khi worker rảnh và tác động khi event vòng đời làm gián đoạn đọc Ấn | Chủ sản phẩm/rollout | Chưa có |
 | Bật producer và chạy backfill trên DB production | Chủ vận hành production | Chưa có |
 | Mở cửa đọc công khai | Chủ sản phẩm sau khi xem kết quả backfill, coverage và smoke | Chưa có |
 | Release chứa SHA của runbook này hoặc mới hơn | Người phát hành theo [Early Production](../../../infra/production/early-production.md) | Chưa có |
@@ -60,8 +61,9 @@ Trên VPS, dùng biến dưới đây cho mọi lệnh. App container có sẵn 
 vink() { podman exec vink-prod_app_1 vink-app "$@"; }
 ```
 
-1. Release đang chạy chứa SHA của runbook này. `/health/ready` của App và Worker trả `schema=current`,
-   `role=restricted`, `recovery=open`.
+1. Release đang chạy chứa SHA của runbook này. `/health/ready` của App trả `schema=current`,
+   `role=restricted`, `recovery=open`. Với Worker, đọc log khởi động để xác nhận `database=current`,
+   `recovery_open=true` và `reputation=enabled`.
 2. Bộ backup hằng ngày gần nhất đọc được, có `SHA256SUMS`. Ghi timestamp và checksum. Nếu backup quá
    26 giờ, chạy `vink-prod-backup.service` và đợi hoàn tất.
 3. `vink reputation status` trả `active false`, không có `owed_*`. `VINK_REPUTATION_READS` không có
@@ -77,8 +79,8 @@ vink() { podman exec vink-prod_app_1 vink-app "$@"; }
    số entitlement, số hiệu lực, số hồ sơ và số event đã phản ánh. Lệnh rollback toàn bộ.
 3. **Backfill thật** (cần duyệt): `vink reputation backfill apply`. Lệnh chỉ chạy một lần; lần sau trả
    `already ready`.
-4. **Worker đuổi kịp**: lặp `vink reputation status` tới khi không còn dòng `owed_*` và `oldest` là `-`
-   hoặc dưới vài giây. Worker đang chạy tự áp event, không cần restart.
+4. **Worker đuổi kịp**: lặp `vink reputation status` tới khi không còn dòng `owed_*` và `oldest` là `-`.
+   Worker đang chạy tự áp event, không cần restart.
 5. **Đối soát**: `vink reputation reconcile check` phải báo không lệch. `vink reputation coverage` liệt kê
    kỳ hiện hành `incomplete` cho tới ranh giới đầy đủ đầu tiên.
 6. **Kiểm khi cửa đọc còn tắt**: `curl -s https://vink.forum/api/v1/reputation/authors/<handle>` trả
@@ -135,7 +137,8 @@ Khi còn event của chính tác giả đang chờ worker, API điểm của tá
 còn bất kỳ event `work`, `comment` hoặc `principal` nào đang chờ, mọi API điểm và bảng đều trả
 `503 unavailable`. Web hiện trạng thái thử lại thay vì điểm cũ. Worker rảnh giãn nhịp poll tới 10 giây,
 nên một Thấm/Ưng hoặc thay đổi vòng đời sau lúc yên tĩnh có thể làm đọc trả `503` tới khoảng 10 giây.
-Khi có tải liên tục, worker poll mỗi 500 ms và khoảng này ngắn hơn nhiều.
+Sau một lô có event, worker lặp ngay và đặt lại thời gian chờ khi rảnh về 500 ms. Độ trễ đọc
+còn phụ thuộc số event tồn và thời gian áp từng lô.
 
 ## 8. Rollback
 
@@ -146,11 +149,17 @@ Khi có tải liên tục, worker poll mỗi 500 ms và khoảng này ngắn hơ
 | 3. Dừng producer | Ghi Thấm/Ưng bị ảnh hưởng | `vink reputation deactivate "ops: <lý do>"` | Coverage dừng tại lúc tắt; bật lại phải theo [phục hồi §4e](implementation.md#4e-phục-hồi-sau-gián-đoạn-producer-665) (`recover dry-run`, `recover apply`). Tuần và tháng chứa khoảng tắt bị ghi gap và vĩnh viễn `incomplete` |
 | 4. Schema | Chỉ khi buộc quay về binary trước Ấn | Restore vào DB riêng, theo [registry §4e–4f](implementation.md#4f-api-đọc-và-vận-hành-s06-648) | Không rollback schema theo image trên DB đang phục vụ |
 
-Restore DB App từ backup: bản restore có hàng rào khôi phục đóng (`logical restore or expired issuance
-witness`), App từ chối `serve`. Thủ tục hiện hành là `vink-app recovery export <file>` trên DB đang phục
-vụ (nếu còn), `recovery reapply <file> <ghi chú>` và `recovery open reapplied <ghi chú>` trên bản restore.
-Projection Ấn và outbox đi cùng dump trong cùng snapshot nên nhất quán với nhau; chạy
-`reputation status`, `coverage` và `reconcile check` trước khi mở lại đọc.
+Restore DB App từ backup theo [hàng rào khôi phục của App](../publication/implementation.md#hàng-rào-khôi-phục).
+Giữ cửa đọc Ấn tắt trong suốt phục hồi. Với bản dump logic, giữ bản restore sau hàng rào và dừng
+toàn bộ writer của nguồn có thẩm quyền trước khi chạy `vink-app recovery export <file>` trên nguồn
+đang mở. Chạy `recovery reapply <file> <ghi chú>` rồi `recovery open reapplied <ghi chú>` trên bản
+restore. Nếu nguồn đã mất, giữ hàng rào đóng tới khi có bằng chứng đủ theo runbook khôi phục,
+ví dụ PITR đã replay tới mốc bắt buộc lưu ngoài bản sao.
+
+Projection và outbox đi cùng dump, nhất quán tại thời điểm snapshot. Đối chiếu các thay đổi nguồn
+sau snapshot và độ phủ Ấn với hồ sơ recovery. Trước khi mở lại cửa đọc, kiểm `reputation status`,
+`coverage` và `reconcile check`. Giữ cửa đọc tắt nếu còn khoảng thiếu dữ liệu hoặc chưa xác minh
+được các thay đổi quyền hiển thị.
 
 ## 9. Bằng chứng diễn tập
 
