@@ -1080,7 +1080,7 @@ const EDITOR_HEADING: &str = "Chỉnh sửa tác phẩm";
 #[component]
 fn EditorHeading() -> impl IntoView {
     view! {
-        <div class="vk-editor-heading flex flex-wrap items-center gap-x-vk-3 gap-y-vk-2 m-0 [&>.vk-ui-heading]:[font-family:var(--vk-font-ui)] [&>.vk-ui-heading]:m-0 [&>.vk-ui-heading]:text-vk-on-surface-variant [&>.vk-ui-heading]:text-[length:var(--vk-type-body-size)] [&>.vk-ui-heading]:[font-weight:var(--vk-type-label-weight)]">
+        <div class="vk-editor-heading flex items-center gap-x-vk-3 gap-y-vk-2 m-0 [&>.vk-ui-heading]:[font-family:var(--vk-font-ui)] [&>.vk-ui-heading]:m-0 [&>.vk-ui-heading]:text-vk-on-surface-variant [&>.vk-ui-heading]:text-[length:var(--vk-type-body-size)] [&>.vk-ui-heading]:[font-weight:var(--vk-type-label-weight)]">
             <a id="back-to-desk" class="vk-editor-heading__back" href="/ban-viet">
                 <vink_ui::Icon name=IconName::ArrowBack size=vink_ui::IconSize::Small />
                 <span>"Bàn viết"</span>
@@ -2016,7 +2016,7 @@ fn Editor(draft: Draft) -> impl IntoView {
             }
         >
             <header class="vk-editor-topbar flex flex-wrap items-center justify-between gap-vk-3">
-                <div class="vk-editor-topbar__heading flex flex-wrap items-center gap-vk-2 min-w-0">
+                <div class="vk-editor-topbar__heading flex items-center gap-vk-2 min-w-0">
                     <EditorHeading />
                     <Show when=move || !work_id.with_value(String::is_empty) && author_session.profile_scope.get().is_some()>
                         <WorkActions on_delete=move |_| {

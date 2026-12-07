@@ -51,7 +51,7 @@ Screen #editor
 | Lượt xem | `NeverPublic` | Ẩn metric, giữ ngữ nghĩa hiện hành của hàng. |
 | Kiểm duyệt | Duyệt, chờ, chuyển người duyệt, từ chối, chưa gửi hoặc chưa nhận diện | Dùng nhãn kết quả hiện hành. Lời nhắn và khả năng phản đối theo đúng revision/decision và quyền đã đọc. |
 | Kiểm duyệt | Pointer trỏ bản này, trỏ bản khác, không có pointer, hoặc dữ liệu chưa rõ | Tách trạng thái công khai khỏi verdict. Chỉ gắn “Đang công khai” cho bản đã đọc có pointer trỏ đúng. Quyết định cũ có nhãn riêng và ngữ cảnh công khai hiện tại. |
-| Kiểm duyệt | Nhận dạng và thời gian | Dùng mã `RevisionId` và phân biệt bản chụp chưa gửi với bản đã gửi theo fact. Lấy giờ tạo bản chụp từ `created_at`, giờ quyết định từ `decided_at`. Hợp đồng hiện có không cấp ordinal gửi duyệt hoặc giờ gửi; thứ tự danh sách và phiên bản quyết định không dùng làm ordinal. |
+| Kiểm duyệt | Nhận dạng và thời gian | Dùng mã `RevisionId` và phân biệt bản chụp chưa gửi với bản đã gửi theo fact. Hiện “Thời điểm chụp bản” từ `created_at` và thêm “Thời điểm quyết định” từ `decided_at` khi có quyết định. Hai dòng giữ nhãn riêng trong sheet, đích exact và lịch sử. Giờ quyết định giữ thao tác mở giờ đầy đủ. Khi có cả hai, giờ chụp chỉ là dòng đọc. Hợp đồng hiện có không cấp ordinal gửi duyệt hoặc giờ gửi. |
 | Kiểm duyệt | Lỗi, thiếu quyền, lịch sử rỗng | Lỗi tạm thời giữ nút Thử lại, lỗi quyền/đích giữ thông báo hiện hành. Không có nút Lịch sử khi không có mục. |
 | Editor | WorkId đã có, đang tải hoặc lỗi có thể hiện trong khung Editor | “Chỉnh sửa tác phẩm” nhất quán trong heading và title. Chỉ hành động tạo bản thảo ở Bàn viết mang ngữ nghĩa tạo mới. Trạng thái công khai và lưu tiếp tục có owner riêng. |
 
@@ -70,6 +70,9 @@ neo đáy dưới 760 px, cuộn riêng theo primitive; nút xuống hàng ở m
 overlay, quyền và hành vi Đóng/Escape/Back, vị trí focus ban đầu/trả về, hành động
 đích exact và biên nhận phản đối. Không thêm tab stop cho metric. Editor giữ
 paper mounted qua việc lưu, IME, selection, route guard và quản lý tác phẩm #869.
+Khi bảng tùy chọn docked, nhóm Bàn viết/tên màn/Quản lý co giãn theo chỗ còn lại
+cạnh thanh lưu. Tên màn được xuống dòng trong nhóm để giữ Quản lý cùng hàng
+với thanh lưu ở bề rộng đủ cho các nút. Ở vùng hẹp, hai nhóm có thể xuống hàng.
 
 So sánh ảnh scratch Before/After cùng fixture, viewport và theme theo #894. Ảnh
 người dùng trong issue là mốc quan sát dark theme, chưa rõ build, không dùng làm

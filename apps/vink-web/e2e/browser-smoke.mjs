@@ -6160,11 +6160,21 @@ async function draftTags(page, workId) {
     if (message.sessionId === page.sessionId && message.method === 'Network.requestWillBeSent' && message.params.request.method === 'PUT') puts++;
   };
   page.cdp.listeners.push(countPuts);
-  check(await page.eval(`(() => {
+  const header = await page.eval(`(() => {
+    const heading = document.querySelector('#editor-heading').getBoundingClientRect();
     const management = document.querySelector('#editor-work-actions-toggle').getBoundingClientRect();
     const toolbar = document.querySelector('#editor-toolbar').getBoundingClientRect();
-    return management.top < toolbar.bottom && toolbar.top < management.bottom;
-  })()`), 'work management and save fit the same header row in the docked editor');
+    return {
+      width: innerWidth,
+      headingRight: Math.round(heading.right),
+      managementLeft: Math.round(management.left),
+      managementRight: Math.round(management.right),
+      toolbarLeft: Math.round(toolbar.left),
+      sameRow: management.top < toolbar.bottom && toolbar.top < management.bottom,
+      room: heading.right <= management.left + 1 && management.right <= toolbar.left + 1,
+    };
+  })()`);
+  check(header.sameRow && header.room, `#894 heading, work management and save fit in the docked editor ${JSON.stringify(header)}`);
   await page.capture('869-editor-closed');
   await page.click('#editor-work-actions-toggle');
   await page.waitFor("document.querySelector('#editor-work-actions').matches(':popover-open')", 'work management is open');

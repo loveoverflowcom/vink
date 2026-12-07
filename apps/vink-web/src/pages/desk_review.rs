@@ -802,7 +802,7 @@ fn history_entry(
                 <span class="vk-review-tile" data-tone="attention" aria-hidden="true"><vink_ui::Icon name=IconName::ChatBubbleOutline /></span>
                 <p class="vk-review-history__top"><strong>"Xem xét lại"</strong></p>
                 <p class="vk-review-history__sub">{review_revision(revision, true)}</p>
-                <p class="vk-review-history__time"><ReviewTime label="Thời điểm phản đối" instant=date /></p>
+                <p class="vk-review-history__time"><ReviewTime label="Thời điểm phản đối" instant=date disclosure=true /></p>
                 {appeal_summary(appeal)}
             </li> }.into_any();
         }
@@ -813,7 +813,6 @@ fn history_entry(
         .or(revision.decision_version);
     let historical = decision
         .is_some_and(|d| !d.is_current || Some(d.decision_version) != revision.decision_version);
-    let (time_label, instant) = review_time(revision, decision);
     let (message, code, alias) = decision.map_or(
         (
             &revision.reason_message,
@@ -862,7 +861,11 @@ fn history_entry(
         {public.then(|| view! { <p class="vk-review-history__reason"><span class="vk-review-tag">"Công khai"</span></p> })}
         {reason.map(|text| view! { <p class="vk-review-history__reason wrap-anywhere whitespace-pre-wrap">{text}</p> })}
         <p class="vk-review-history__sub">{review_revision(revision, decision.is_some())}</p>
-        <p class="vk-review-history__time"><ReviewTime label=time_label instant /></p>
+        <ReviewRevisionTimes
+            captured_at=revision.created_at.clone()
+            decided_at=decision.map(|record| record.decided_at.clone())
+            class="vk-review-history__time"
+        />
         {move || current_appeal.get().map(appeal_summary)}
         <Show when=move || can_submit && current_appeal.with(Option::is_none)>
             {target.get_value().map(|target| view! {
@@ -976,21 +979,30 @@ fn verdict_label(
     }
 }
 
-fn review_time<'a>(
-    revision: &'a AuthorRevision,
-    decision: Option<&'a AuthorWorkDecision>,
-) -> (&'static str, &'a str) {
-    match decision {
-        Some(decision) => ("Thời điểm quyết định", &decision.decided_at),
-        None => ("Thời điểm chụp bản", &revision.created_at),
+#[component]
+fn ReviewRevisionTimes(
+    captured_at: String,
+    decided_at: Option<String>,
+    #[prop(optional)] class: &'static str,
+) -> impl IntoView {
+    let disclose_capture = decided_at.is_none();
+    view! {
+        <p class=class data-review-time="capture">
+            <ReviewTime label="Thời điểm chụp bản" instant=captured_at disclosure=disclose_capture />
+        </p>
+        {decided_at.map(|instant| view! {
+            <p class=class data-review-time="decision">
+                <ReviewTime label="Thời điểm quyết định" instant disclosure=true />
+            </p>
+        })}
     }
 }
 
 #[component]
-fn ReviewTime(label: &'static str, #[prop(into)] instant: String) -> impl IntoView {
+fn ReviewTime(label: &'static str, instant: String, disclosure: bool) -> impl IntoView {
     view! {
         {label}": "
-        <vink_patterns::Timestamp instant mode=vink_patterns::TimeMode::Absolute disclosure=true context=label />
+        <vink_patterns::Timestamp instant mode=vink_patterns::TimeMode::Absolute disclosure context=label />
     }
 }
 
@@ -1060,7 +1072,6 @@ fn revision_review(
     let historical = decision.is_some_and(|decision| !decision.is_current)
         || version != revision.decision_version;
     let status = decision.map_or(revision.moderation, |decision| decision.outcome);
-    let (time_label, instant) = review_time(revision, decision);
     let (message, code, alias) = match decision {
         Some(d) => (&d.reason_message, &d.reason_code, &d.reason),
         None => (
@@ -1123,7 +1134,10 @@ fn revision_review(
     let meta = view! {
         <div class="vk-review__meta">
             <p>{review_revision(revision, decision.is_some())}</p>
-            <p><ReviewTime label=time_label instant /></p>
+            <ReviewRevisionTimes
+                captured_at=revision.created_at.clone()
+                decided_at=decision.map(|record| record.decided_at.clone())
+            />
             {historical.then(|| view! { <p class="vk-review__old">"Quyết định cũ"</p> })}
         </div>
     };
@@ -1347,7 +1361,26 @@ mod tests {
     }
 
     #[test]
-    fn review_publication_and_time_are_independent_of_the_verdict_and_revision_order() {
+    fn review_metadata_keeps_capture_and_exact_decision_times() {
+        let data = fixture();
+        let html = Owner::new().with(|| {
+            view! {
+                <ReviewRevisionTimes
+                    captured_at=data.state.revisions[0].created_at.clone()
+                    decided_at=Some(data.decisions[1].decided_at.clone())
+                />
+            }
+            .to_html()
+        });
+        assert!(html.contains("Thời điểm chụp bản"));
+        assert!(html.contains("datetime=\"2026-10-30T08:00:00Z\""));
+        assert!(html.contains("Thời điểm quyết định"));
+        assert!(html.contains("datetime=\"2026-11-24T09:00:00Z\""));
+        assert_eq!(html.matches("class=\"vk-time-disclosure\"").count(), 1);
+    }
+
+    #[test]
+    fn review_publication_is_independent_of_the_verdict_and_revision_order() {
         let mut data = fixture();
         let first = data.state.revisions[0].clone();
         let historical = &data.decisions[1];
@@ -1355,14 +1388,6 @@ mod tests {
         assert_eq!(
             review_publication(&data.state, &historical.revision_id),
             ReviewPublication::Current
-        );
-        assert_eq!(
-            review_time(&first, Some(historical)),
-            ("Thời điểm quyết định", "2026-11-24T09:00:00Z")
-        );
-        assert_eq!(
-            review_time(&first, None),
-            ("Thời điểm chụp bản", "2026-10-30T08:00:00Z")
         );
         let mut unsent = first;
         unsent.revision_id = "unsent".into();

@@ -1054,6 +1054,9 @@ a {
   --vk-ui-control-radius: var(--vk-radius-control-48);
 }
 
+.vk-editor-topbar__heading,
+.vk-editor-heading { flex-wrap: wrap; }
+
 .vk-editor-work-actions {
   display: none;
   position: fixed;
@@ -1691,6 +1694,12 @@ a {
     inline-size: calc(100% - var(--vk-editor-side) - var(--vk-editor-column-gap));
     margin-inline-start: 0;
   }
+
+  .vk-editor-topbar__heading { flex: 1 1 16rem; flex-wrap: nowrap; }
+  .vk-editor-topbar__heading .vk-editor-heading { flex: 0 1 auto; flex-wrap: nowrap; min-inline-size: 0; }
+  .vk-editor-topbar__heading .vk-editor-heading__back,
+  .vk-editor-topbar__heading > .vk-ui-action { flex: none; }
+  .vk-editor-topbar__heading #editor-heading { min-inline-size: 0; overflow-wrap: anywhere; }
 
   .vk-work-options { --vk-editor-options-docked: 1; }
 

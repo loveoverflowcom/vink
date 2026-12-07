@@ -767,7 +767,8 @@ export async function evaluatorMessage(page, args, openPage, textContrast) {
       const meta = document.querySelector('.vk-review__meta');
       return meta.querySelector('[data-review-revision]')?.textContent === ${JSON.stringify(captured.revision_id)}
         && meta.querySelector('time')?.dateTime === ${JSON.stringify(captured.created_at)}
-        && meta.innerText.includes('Mã bản chụp chưa gửi') && meta.innerText.includes('Thời điểm chụp bản');
+        && meta.innerText.includes('Mã bản chụp chưa gửi') && meta.innerText.includes('Thời điểm chụp bản')
+        && !meta.querySelector('[data-review-time=decision]');
     })()`), '#894 unsubmitted revision keeps its actual ID and capture timestamp');
     // A real uncertain worker result hands this revision to a human; it is not a verdict.
     const humanWork = uuid(await newDraft(page, base, '[Mẫu] Chờ người duyệt', 'Nội dung riêng chờ người duyệt.'));
@@ -918,8 +919,10 @@ export async function evaluatorMessage(page, args, openPage, textContrast) {
       assert.ok(await page.eval(`(() => {
         const meta = document.querySelector('.vk-review__meta');
         return meta.querySelector('[data-review-revision]')?.textContent === ${JSON.stringify(revision)}
-          && meta.querySelector('time')?.dateTime === ${JSON.stringify(recorded.decided_at)}
-          && meta.innerText.includes('Mã bản gửi duyệt') && meta.innerText.includes('Thời điểm quyết định');
+          && meta.querySelector('[data-review-time=capture] time')?.dateTime === ${JSON.stringify(row.created_at)}
+          && meta.querySelector('[data-review-time=decision] time')?.dateTime === ${JSON.stringify(recorded.decided_at)}
+          && meta.innerText.includes('Mã bản gửi duyệt')
+          && meta.innerText.includes('Thời điểm chụp bản') && meta.innerText.includes('Thời điểm quyết định');
       })()`), '#894 Desk metadata refers to the recorded revision and actual decision instant');
       await page.capture(`evaluator-${outcome}-desk`);
       if (matrix) await reflow(page,message,title,'desk',outcome,textContrast);
