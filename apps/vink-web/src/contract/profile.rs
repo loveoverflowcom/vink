@@ -156,8 +156,9 @@ impl SaveProfile {
 }
 
 /// Private Handle projection. Its version and quota belong to a different command from SaveProfile.
-#[cfg(feature = "browser")]
+#[cfg(any(test, feature = "browser"))]
 #[derive(Debug, Clone, Deserialize)]
+#[cfg_attr(not(feature = "browser"), allow(dead_code))]
 pub(crate) struct OwnHandle {
     pub principal_id: String,
     pub handle: String,
@@ -167,7 +168,7 @@ pub(crate) struct OwnHandle {
     pub aliases: Vec<String>,
 }
 
-#[cfg(feature = "browser")]
+#[cfg(any(test, feature = "browser"))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum HandleIntent {
@@ -176,7 +177,7 @@ pub(crate) enum HandleIntent {
 }
 
 /// This wire shape also reads commands left in sessionStorage by the former Handle page.
-#[cfg(feature = "browser")]
+#[cfg(any(test, feature = "browser"))]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) struct HandleCommand {
     pub principal_id: String,
@@ -186,8 +187,9 @@ pub(crate) struct HandleCommand {
     pub handle: String,
 }
 
-#[cfg(feature = "browser")]
+#[cfg(any(test, feature = "browser"))]
 #[derive(Debug, Deserialize)]
+#[cfg_attr(not(feature = "browser"), allow(dead_code))]
 pub(crate) struct HandleReceipt {
     pub command_id: String,
     pub accepted_version: i64,

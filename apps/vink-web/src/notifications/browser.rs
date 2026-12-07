@@ -299,7 +299,7 @@ impl Notifications {
             return;
         };
         spawn_local(async move {
-            let result = post("seen", &scope.1, &command).await;
+            let result = post::<_, SeenAck>("seen", &scope.1, &command).await;
             if self.scope().as_ref() != Some(&scope) {
                 return;
             }
@@ -339,13 +339,17 @@ impl Notifications {
         };
         // Fetch starts before navigation. The receipt outlives the inbox surface and can
         // only apply to the displayed version under this credential.
-        let attempt = api::notification_request(&format!("{INBOX}/read"), &scope.1, Some(&command));
+        let attempt = api::notification_request::<_, ReadAck>(
+            &format!("{INBOX}/read"),
+            &scope.1,
+            Some(&command),
+        );
         spawn_local(async move {
             let mut result = attempt.await;
             if matches!(result, Err(ApiError::Network | ApiError::Unavailable))
                 && self.scope().as_ref() == Some(&scope)
             {
-                result = post("read", &scope.1, &command).await;
+                result = post::<_, ReadAck>("read", &scope.1, &command).await;
             }
             if let Err(error) = result
                 && self.scope().as_ref() == Some(&scope)
@@ -380,7 +384,7 @@ impl Notifications {
         let generation = self.view_generation.get_untracked();
         spawn_local(async move {
             let result = async {
-                post("mark-all-read", &scope.1, &command).await?;
+                post::<_, MarkAllAck>("mark-all-read", &scope.1, &command).await?;
                 let mut current = Vec::new();
                 for cursor in cursors {
                     if !self.live(&scope, generation) {
@@ -501,18 +505,18 @@ fn snapshot_command(snapshot: String) -> Option<SnapshotCommand> {
     })
 }
 
-pub(super) async fn get<T: serde::de::DeserializeOwned>(
+pub(super) async fn get<T: crate::api::wire::WireDecode>(
     suffix: &str,
     scope: &str,
 ) -> Result<T, ApiError> {
     api::notification_request::<(), T>(&format!("{INBOX}/{suffix}"), scope, None).await
 }
 
-async fn post(
+async fn post<B: crate::api::wire::WireEncode, T: crate::api::wire::WireDecode>(
     suffix: &str,
     scope: &str,
-    command: &impl serde::Serialize,
-) -> Result<serde_json::Value, ApiError> {
+    command: &B,
+) -> Result<T, ApiError> {
     api::notification_request(&format!("{INBOX}/{suffix}"), scope, Some(command)).await
 }
 

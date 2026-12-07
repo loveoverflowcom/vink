@@ -1,0 +1,219 @@
+syntax = "proto3";
+
+package vink.product.notifications.v1;
+
+import "vink/product/common/v1/common.proto";
+
+// Verified badge count.
+message FreshCount {
+  int64 unseen_group_count = 1;
+  bool count_is_lower_bound = 2;
+  string as_of_snapshot = 3;
+  int64 max_staleness_seconds = 4;
+}
+
+// Last verified count while the service is unavailable.
+message StaleCount {
+  int64 last_known_count = 1;
+  bool count_is_lower_bound = 2;
+  string as_of_snapshot = 3;
+  int64 max_staleness_seconds = 4;
+  int64 age_seconds = 5;
+  string reason = 6;
+}
+
+// Answer of GET /me/notifications/count (`freshness.status` in JSON).
+message NotificationCount {
+  oneof freshness {
+    FreshCount fresh = 1;
+    StaleCount stale = 2;
+  }
+}
+
+// Root comment thread of a work.
+message CommentThreadTarget {
+  string work_id = 1;
+  string comment_id = 2;
+  int64 moderation_version = 3;
+  optional string work_title = 4;
+}
+
+// Reply in a work comment thread. `reply_target_id` is absent once the parent is purged.
+message CommentReplyTarget {
+  string work_id = 1;
+  string root_id = 2;
+  string reply_context_kind = 3;
+  optional string reply_target_id = 4;
+  string comment_id = 5;
+  int64 moderation_version = 6;
+  optional string work_title = 7;
+}
+
+// Thấm on a work revision.
+message WorkEndorsementTarget {
+  string work_id = 1;
+  string revision_id = 2;
+  optional string work_title = 3;
+}
+
+// Ủng on a work comment.
+message CommentEndorsementTarget {
+  string work_id = 1;
+  string comment_id = 2;
+  optional string work_title = 3;
+}
+
+// Moderation decision on a work revision.
+message WorkDecisionTarget {
+  string work_id = 1;
+  string revision_id = 2;
+  int64 decision_version = 3;
+  optional string work_title = 4;
+  optional string revision_created_at_rfc3339 = 5;
+}
+
+// Adverse moderation decision on a comment.
+message CommentDecisionTarget {
+  string work_id = 1;
+  string comment_id = 2;
+  int64 moderation_version = 3;
+  optional string work_title = 4;
+}
+
+// Client-facing target of one inbox group (`kind` in JSON).
+message InboxTarget {
+  oneof kind {
+    CommentThreadTarget work_comment_thread = 1;
+    CommentReplyTarget work_comment_reply = 2;
+    WorkEndorsementTarget work_endorsement = 3;
+    CommentEndorsementTarget work_comment_endorsement = 4;
+    WorkDecisionTarget work_moderation_decision = 5;
+    CommentDecisionTarget comment_moderation_decision = 6;
+  }
+}
+
+// Summary of one inbox group.
+message InboxSummary {
+  string kind = 1;
+  bool action_required = 2;
+  optional bool reply_to_viewer = 3;
+}
+
+// Comment excerpt of an interaction group.
+message InboxExcerpt {
+  string text = 1;
+  bool truncated = 2;
+}
+
+// One inbox group the viewer may see now.
+message InboxItem {
+  string group_id = 1;
+  int64 group_version = 2;
+  string type = 3;
+  bool is_read = 4;
+  bool is_unseen = 5;
+  int64 actor_count = 6;
+  int64 item_count = 7;
+  repeated vink.product.common.v1.AuthorProjection actors_preview = 8;
+  InboxTarget target = 9;
+  InboxSummary summary = 10;
+  optional InboxExcerpt excerpt = 11;
+  string created_at_rfc3339 = 12;
+  string updated_at_rfc3339 = 13;
+  string expires_at_rfc3339 = 14;
+}
+
+// Answer of GET /me/notifications.
+message InboxPage {
+  string inbox_snapshot = 1;
+  repeated InboxItem items = 2;
+  optional string next_cursor = 3;
+  optional string continuation_reason = 4;
+}
+
+// Request of POST /me/notifications/seen and /me/notifications/mark-all-read.
+message SnapshotCommandRequest {
+  optional string command_key = 1;
+  optional string up_to_snapshot = 2;
+}
+
+// Request of POST /me/notifications/read.
+message ReadCommandRequest {
+  optional string command_key = 1;
+  optional string group_id = 2;
+  optional int64 observed_group_version = 3;
+}
+
+// Answer of POST /me/notifications/seen.
+message SeenResponse {
+  string seen_snapshot = 1;
+}
+
+// Answer of POST /me/notifications/read.
+message ReadResponse {
+  string group_id = 1;
+  int64 group_version = 2;
+  bool is_read = 3;
+}
+
+// Answer of POST /me/notifications/mark-all-read.
+message MarkAllReadResponse {
+  string up_to_snapshot = 1;
+  int64 groups_marked = 2;
+}
+
+// Reason of a moderation decision.
+message DecisionReason {
+  optional string code = 1;
+  optional string message = 2;
+}
+
+// Appeal filed against a work decision.
+message DecisionAppeal {
+  string id = 1;
+  int64 original_decision_version = 2;
+}
+
+// Private detail of a work moderation decision.
+message WorkDecisionDetail {
+  string work_id = 1;
+  string work_title = 2;
+  string revision_id = 3;
+  int64 decision_version = 4;
+  string outcome = 5;
+  bool action_required = 6;
+  DecisionReason reason = 7;
+  bool can_appeal = 8;
+  bool is_current = 9;
+  string decided_at_rfc3339 = 10;
+  optional DecisionAppeal appeal = 11;
+}
+
+// Private detail of an adverse comment moderation decision.
+message CommentDecisionDetail {
+  string work_id = 1;
+  optional string work_title = 2;
+  string comment_id = 3;
+  int64 moderation_version = 4;
+  string outcome = 5;
+  bool action_required = 6;
+  optional string comment_body = 7;
+  optional string body_format = 8;
+  DecisionReason reason = 9;
+  bool is_current = 10;
+  string decided_at_rfc3339 = 11;
+}
+
+// One person currently Thấm-ing a public revision.
+message Endorser {
+  vink.product.common.v1.AuthorProjection author = 1;
+}
+
+// Answer of GET /works/{work_id}/revisions/{revision_id}/endorsers.
+message EndorserList {
+  string work_id = 1;
+  string revision_id = 2;
+  int64 total_count = 3;
+  repeated Endorser items = 4;
+  optional string next_cursor = 5;
+}

@@ -1,7 +1,7 @@
 //! HTTP v1 adapter for the Social Follow Graph (#294).
 
 use axum::{
-    Json, Router,
+    Router,
     body::Bytes,
     extract::{DefaultBodyLimit, Path, RawQuery, State, rejection::BytesRejection},
     http::{HeaderMap, HeaderValue, header},
@@ -16,7 +16,7 @@ use super::proto::{
     self, follow_pb,
     operations::{PRODUCT_FOLLOW_PUBLIC_FOLLOWERS, PRODUCT_FOLLOW_SET_FOLLOW},
 };
-use super::wire::{self, WireFormat};
+use super::wire::{self, WireFormat, Wired};
 use super::{Actor, ApiError, AppState, PrivateSession};
 use crate::application::follow::{FollowError, PublicRelationshipList, SetFollowInput};
 use crate::domain::follow::{FollowDirection, MAX_MEMBERSHIP_BATCH};
@@ -30,6 +30,7 @@ pub(super) fn routes() -> Router<AppState> {
     let public = Router::new()
         .route("/authors/{name}/followers", get(public_followers))
         .route("/authors/{name}/following", get(public_following))
+        .route_layer(axum::middleware::from_fn(wire::negotiate))
         .layer(SetResponseHeaderLayer::if_not_present(
             header::CACHE_CONTROL,
             HeaderValue::from_static(PUBLIC_ERROR_CACHE_CONTROL),
@@ -44,6 +45,7 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/me/follows/membership", get(membership))
         .route("/me/relationships/followers", get(own_followers))
         .route("/me/relationships/following", get(own_following))
+        .route_layer(axum::middleware::from_fn(wire::negotiate))
         .layer(DefaultBodyLimit::max(FOLLOW_BODY_LIMIT))
         .layer(SetResponseHeaderLayer::overriding(
             header::CACHE_CONTROL,
@@ -188,9 +190,9 @@ async fn public_list(
         .public_relationships(&name, direction, cursor)
         .await?;
     match list {
-        PublicRelationshipList::Page { .. } => conditional::respond(&headers, &list),
+        PublicRelationshipList::Page { .. } => conditional::respond_wired(&headers, &list),
         PublicRelationshipList::Alias { .. } | PublicRelationshipList::Restart { .. } => {
-            Ok(Json(list).into_response())
+            Ok(Wired(list).into_response())
         }
     }
 }
@@ -199,9 +201,9 @@ async fn viewer_relationship(
     State(state): State<AppState>,
     Actor(actor): Actor,
     Path(name): Path<String>,
-) -> Result<Json<crate::application::follow::ViewerRelationship>, ApiError> {
+) -> Result<Wired<crate::application::follow::ViewerRelationship>, ApiError> {
     let actor = actor.ok_or(ApiError::Unauthenticated)?;
-    Ok(Json(
+    Ok(Wired(
         state.vink.store().viewer_relationship(actor, &name).await?,
     ))
 }
@@ -250,13 +252,13 @@ async fn receipt(
     State(state): State<AppState>,
     Actor(actor): Actor,
     Path(raw_command_id): Path<String>,
-) -> Result<Json<crate::application::follow::FollowReceiptView>, ApiError> {
+) -> Result<Wired<crate::application::follow::FollowReceiptView>, ApiError> {
     let actor = actor.ok_or(ApiError::Unauthenticated)?;
     let command_id = Uuid::parse_str(&raw_command_id).map_err(|_| ApiError::Validation {
         field: "command_id",
         message: "invalid command_id UUID".into(),
     })?;
-    Ok(Json(
+    Ok(Wired(
         state.vink.store().follow_receipt(actor, command_id).await?,
     ))
 }
@@ -265,10 +267,10 @@ async fn membership(
     State(state): State<AppState>,
     Actor(actor): Actor,
     raw: RawQuery,
-) -> Result<Json<crate::application::follow::MembershipBatch>, ApiError> {
+) -> Result<Wired<crate::application::follow::MembershipBatch>, ApiError> {
     let actor = actor.ok_or(ApiError::Unauthenticated)?;
     let handles = parse_membership_query(raw)?;
-    Ok(Json(
+    Ok(Wired(
         state
             .vink
             .store()
@@ -281,7 +283,7 @@ async fn own_followers(
     State(state): State<AppState>,
     session: PrivateSession,
     raw: RawQuery,
-) -> Result<Json<crate::application::follow::OwnRelationshipList>, ApiError> {
+) -> Result<Wired<crate::application::follow::OwnRelationshipList>, ApiError> {
     own_list(state, session, FollowDirection::Followers, raw).await
 }
 
@@ -289,7 +291,7 @@ async fn own_following(
     State(state): State<AppState>,
     session: PrivateSession,
     raw: RawQuery,
-) -> Result<Json<crate::application::follow::OwnRelationshipList>, ApiError> {
+) -> Result<Wired<crate::application::follow::OwnRelationshipList>, ApiError> {
     own_list(state, session, FollowDirection::Following, raw).await
 }
 
@@ -298,9 +300,9 @@ async fn own_list(
     session: PrivateSession,
     direction: FollowDirection,
     raw: RawQuery,
-) -> Result<Json<crate::application::follow::OwnRelationshipList>, ApiError> {
+) -> Result<Wired<crate::application::follow::OwnRelationshipList>, ApiError> {
     let cursor = parse_cursor_query(raw)?;
-    Ok(Json(
+    Ok(Wired(
         state
             .vink
             .store()

@@ -1,0 +1,81 @@
+// Reads the request bodies that browser smokes inspect, in either carrier (#888). The Web sends
+// Product commands as Protobuf by default; the smokes keep asserting the same JSON-shaped values.
+// Only the wire types these requests use occur here: varint (0) and length-delimited (2).
+
+const VISIBILITY = { 1: 'everyone', 2: 'self' };
+
+export const isProtobuf = request => Object.entries(request.headers ?? {})
+  .some(([name, value]) => name.toLowerCase() === 'content-type' && String(value).toLowerCase().startsWith('application/protobuf'));
+
+function bytes(request) {
+  if (request.postDataEntries?.length) {
+    return Buffer.concat(request.postDataEntries.map(entry => Buffer.from(entry.bytes ?? '', 'base64')));
+  }
+  return request.postData === undefined ? null : Buffer.from(request.postData, 'utf8');
+}
+
+function varint(buffer, cursor) {
+  let value = 0n;
+  for (let shift = 0n; shift < 64n; shift += 7n) {
+    const byte = buffer[cursor.at++];
+    if (byte === undefined) throw new Error('truncated protobuf varint');
+    value |= BigInt(byte & 0x7f) << shift;
+    if ((byte & 0x80) === 0) return value;
+  }
+  throw new Error('protobuf varint too long');
+}
+
+// `schema` maps a field number to [name, type]; type is 'string', 'int', 'bool', 'visibility',
+// a nested schema, or a function of the raw value for a oneof arm sharing a JSON name.
+function decode(buffer, schema) {
+  const out = {};
+  const cursor = { at: 0 };
+  while (cursor.at < buffer.length) {
+    const key = Number(varint(buffer, cursor));
+    const wire = key & 7;
+    let raw;
+    if (wire === 0) raw = varint(buffer, cursor);
+    else if (wire === 2) {
+      const length = Number(varint(buffer, cursor));
+      raw = buffer.subarray(cursor.at, cursor.at + length);
+      cursor.at += length;
+    } else throw new Error(`unexpected protobuf wire type ${wire}`);
+    const field = schema[key >> 3];
+    if (!field) continue;
+    const [name, type] = field;
+    if (type === 'string') out[name] = raw.toString('utf8');
+    else if (type === 'int') out[name] = Number(BigInt.asIntN(64, raw));
+    else if (type === 'bool') out[name] = raw !== 0n;
+    else if (type === 'visibility') out[name] = VISIBILITY[Number(raw)] ?? `unknown:${raw}`;
+    else if (typeof type === 'function') out[name] = type(raw);
+    else out[name] = decode(raw, type);
+  }
+  return out;
+}
+
+const POLICIES = {
+  1: ['pen_name', 'visibility'], 2: ['avatar', 'visibility'], 3: ['bio', 'visibility'],
+  4: ['date_of_birth', 'visibility'], 5: ['followers_list', 'visibility'],
+  6: ['followers_count', 'visibility'], 7: ['following_list', 'visibility'],
+  8: ['following_count', 'visibility'],
+};
+
+export const SCHEMAS = {
+  // vink.product.profile.v1.SaveProfileRequest; `bio_clear` is JSON `bio: null`.
+  saveProfile: {
+    1: ['principal_id', 'string'], 2: ['expected_version', 'int'], 3: ['pen_name', 'string'],
+    4: ['bio', 'string'], 5: ['bio', () => null], 6: ['following_visibility', 'visibility'],
+    7: ['policies', POLICIES],
+  },
+  // vink.product.notifications.v1.SnapshotCommandRequest
+  snapshotCommand: { 1: ['command_key', 'string'], 2: ['up_to_snapshot', 'string'] },
+  // vink.product.notifications.v1.ReadCommandRequest
+  readCommand: { 1: ['command_key', 'string'], 2: ['group_id', 'string'], 3: ['observed_group_version', 'int'] },
+};
+
+// The JSON-shaped body of a request, decoded with `schema` when it travelled as Protobuf.
+export function requestBody(request, schema) {
+  const raw = bytes(request);
+  if (raw === null || raw.length === 0) return isProtobuf(request) ? {} : null;
+  return isProtobuf(request) ? decode(raw, schema) : JSON.parse(raw.toString('utf8'));
+}

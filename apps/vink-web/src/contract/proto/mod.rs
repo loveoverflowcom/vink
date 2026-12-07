@@ -21,6 +21,21 @@ pub mod vink {
                 include!("generated/vink.product.follow.v1.rs");
             }
         }
+        pub mod auth {
+            pub mod v1 {
+                include!("generated/vink.product.auth.v1.rs");
+            }
+        }
+        pub mod profile {
+            pub mod v1 {
+                include!("generated/vink.product.profile.v1.rs");
+            }
+        }
+        pub mod notifications {
+            pub mod v1 {
+                include!("generated/vink.product.notifications.v1.rs");
+            }
+        }
     }
 }
 
@@ -29,8 +44,19 @@ pub mod operations {
     include!("generated/operations.rs");
 }
 
+pub use vink::product::auth::v1 as auth_pb;
 pub use vink::product::common::v1 as common_pb;
 pub use vink::product::follow::v1 as follow_pb;
+pub use vink::product::notifications::v1 as notifications_pb;
+pub use vink::product::profile::v1 as profile_pb;
+
+#[cfg(test)]
+mod auth;
+mod product;
+#[cfg(any(test, feature = "browser"))]
+pub(crate) use product::AvatarCatalogue;
+#[cfg(test)]
+mod tests;
 
 impl From<common_pb::AvatarRef> for AvatarRef {
     fn from(pb: common_pb::AvatarRef) -> Self {

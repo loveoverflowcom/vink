@@ -1,0 +1,154 @@
+syntax = "proto3";
+
+package vink.product.auth.v1;
+
+import "vink/product/common/v1/common.proto";
+
+// What the server decided about the presented or newly issued session.
+enum SessionStateKind {
+  SESSION_STATE_KIND_UNSPECIFIED = 0;
+  SESSION_STATE_KIND_ANONYMOUS = 1;
+  SESSION_STATE_KIND_NEEDS_PRINCIPAL = 2;
+  SESSION_STATE_KIND_SUSPENDED = 3;
+  SESSION_STATE_KIND_ACTIVE = 4;
+}
+
+// Account deletion receipt stage.
+enum AccountDeletionStage {
+  ACCOUNT_DELETION_STAGE_UNSPECIFIED = 0;
+  ACCOUNT_DELETION_STAGE_ACCEPTED = 1;
+  ACCOUNT_DELETION_STAGE_DELETED = 2;
+}
+
+// Moderator capabilities of the active account.
+message ModeratorCapabilities {
+  bool works = 1;
+  bool comments = 2;
+}
+
+// Projection of the active account. Never contains a credential.
+message CurrentAccount {
+  optional ModeratorCapabilities moderation = 1;
+  string principal_id = 2;
+  string display_name = 3;
+  optional vink.product.common.v1.AvatarRef avatar = 4;
+  optional string notification_scope = 5;
+}
+
+// Session decision returned by session reads and every sign-in or registration success.
+message SessionState {
+  SessionStateKind state = 1;
+  optional string principal_id = 2;
+  optional CurrentAccount account = 3;
+}
+
+// Request of POST /auth/sign-in/challenges, /auth/password/register/challenges and
+// /auth/account-deletion/challenges.
+message EmailChallengeRequest {
+  optional string email = 1;
+}
+
+// `202` of a code request. The challenge handle stays in an HttpOnly cookie.
+message ChallengeSent {
+  string expires_at_rfc3339 = 1;
+}
+
+// Request of POST /auth/sign-in/complete.
+message CompleteSignInRequest {
+  optional string code = 1;
+}
+
+// Request of POST /auth/login (and the /auth/password/login alias).
+message LoginRequest {
+  optional string username = 1;
+  optional string password = 2;
+}
+
+// Request of POST /auth/password/register (and the /auth/register alias).
+message RegisterRequest {
+  optional string email = 1;
+  optional string code = 2;
+  optional string username = 3;
+  optional string password = 4;
+}
+
+// Private verified email of the presenting browser session.
+message VerifiedEmail {
+  string principal_id = 1;
+  string session_id = 2;
+  string verified_email = 3;
+}
+
+// Request of POST /auth/principal.
+message ProvisionPrincipalRequest {
+  optional string pen_name = 1;
+}
+
+// Principal bound to the authenticated subject; `created = false` on a retry.
+message ProvisionedPrincipal {
+  string principal_id = 1;
+  bool created = 2;
+}
+
+// Request of POST /auth/password/reset/challenges.
+message PasswordResetStartRequest {
+  optional string email = 1;
+  optional string previous_request_id = 2;
+}
+
+// `202` of a password reset code request.
+message PasswordResetPending {
+  string request_id = 1;
+  string expires_at_rfc3339 = 2;
+}
+
+// Request of POST /auth/password/reset/complete.
+message PasswordResetCompleteRequest {
+  optional string request_id = 1;
+  optional string operation_id = 2;
+  optional string code = 3;
+  optional string password = 4;
+}
+
+// Answer of GET /auth/password/reset/status.
+message PasswordResetStatus {
+  bool completed = 1;
+}
+
+// `202` of an account deletion code request.
+message AccountDeletionChallenge {
+  string challenge_id = 1;
+  string expires_at_rfc3339 = 2;
+}
+
+// Password proof of an account deletion.
+message AccountDeletionPasswordProof {
+  optional string operation_id = 1;
+  optional string username = 2;
+  optional string password = 3;
+}
+
+// Email code proof of an account deletion.
+message AccountDeletionEmailCodeProof {
+  optional string operation_id = 1;
+  optional string challenge_id = 2;
+  optional string code = 3;
+}
+
+// Request of POST /auth/account-deletion/confirm (`method` in JSON).
+message AccountDeletionConfirmRequest {
+  oneof method {
+    AccountDeletionPasswordProof password = 1;
+    AccountDeletionEmailCodeProof email_code = 2;
+  }
+}
+
+// Request of POST /auth/account-deletion/status.
+message AccountDeletionStatusRequest {
+  optional string operation_id = 1;
+}
+
+// Receipt of an account deletion: `202 accepted` or `200 deleted`.
+message AccountDeletionReceipt {
+  AccountDeletionStage state = 1;
+}

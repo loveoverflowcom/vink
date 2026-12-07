@@ -52,6 +52,17 @@ impl App {
         exchange(self.port, "GET", path, &[], None)
     }
 
+    /// The same read negotiated as Protobuf (#888): status, response headers and raw body.
+    fn get_proto(&self, path: &str) -> Result<(u16, String, Vec<u8>), String> {
+        exchange_raw(
+            self.port,
+            "GET",
+            path,
+            &[("Cookie", &self.cookie), ("Accept", "application/protobuf")],
+            None,
+        )
+    }
+
     fn send(&self, method: &str, path: &str, body: &Value) -> Result<(u16, Value), String> {
         let origin = self.origin();
         exchange(
@@ -72,6 +83,18 @@ fn exchange(
     headers: &[(&str, &str)],
     body: Option<&str>,
 ) -> Result<(u16, Value), String> {
+    let (status, _, body) = exchange_raw(port, method, path, headers, body)?;
+    Ok((status, serde_json::from_slice(&body).unwrap_or(Value::Null)))
+}
+
+/// Status, lower-cased response head and raw body bytes.
+fn exchange_raw(
+    port: u16,
+    method: &str,
+    path: &str,
+    headers: &[(&str, &str)],
+    body: Option<&str>,
+) -> Result<(u16, String, Vec<u8>), String> {
     let mut stream =
         std::net::TcpStream::connect(("127.0.0.1", port)).map_err(|e| e.to_string())?;
     stream
@@ -95,13 +118,119 @@ fn exchange(
         .map_err(|e| e.to_string())?;
     let mut raw = Vec::new();
     stream.read_to_end(&mut raw).map_err(|e| e.to_string())?;
-    let raw = String::from_utf8_lossy(&raw).into_owned();
-    let (head, body) = raw.split_once("\r\n\r\n").unwrap_or((&raw, ""));
+    let split = raw
+        .windows(4)
+        .position(|w| w == b"\r\n\r\n")
+        .unwrap_or(raw.len());
+    let head = String::from_utf8_lossy(&raw[..split]).to_ascii_lowercase();
+    let body = raw.get(split + 4..).unwrap_or_default().to_vec();
     let status = head
         .get(9..12)
         .and_then(|code| code.parse().ok())
-        .ok_or_else(|| format!("not an HTTP response: {raw:?}"))?;
-    Ok((status, serde_json::from_str(body).unwrap_or(Value::Null)))
+        .ok_or_else(|| format!("not an HTTP response: {head:?}"))?;
+    Ok((status, head, body))
+}
+
+/// One field of a Protobuf message as the wire carries it (#888 live probe; no generated
+/// bindings in xtask): varint value or length-delimited bytes.
+enum Field<'b> {
+    Varint(u64),
+    Bytes(&'b [u8]),
+}
+
+fn varint(bytes: &[u8], at: &mut usize) -> Result<u64, String> {
+    let mut value = 0u64;
+    for shift in (0..64).step_by(7) {
+        let byte = *bytes.get(*at).ok_or("truncated varint")?;
+        *at += 1;
+        value |= u64::from(byte & 0x7f) << shift;
+        if byte & 0x80 == 0 {
+            return Ok(value);
+        }
+    }
+    Err("varint too long".into())
+}
+
+/// Top-level fields of a message; only varint and length-delimited wire types occur here.
+fn fields(bytes: &[u8]) -> Result<Vec<(u64, Field<'_>)>, String> {
+    let mut at = 0;
+    let mut out = Vec::new();
+    while at < bytes.len() {
+        let key = varint(bytes, &mut at)?;
+        let field = match key & 7 {
+            0 => Field::Varint(varint(bytes, &mut at)?),
+            2 => {
+                let len = usize::try_from(varint(bytes, &mut at)?).map_err(|e| e.to_string())?;
+                let end = at.checked_add(len).filter(|end| *end <= bytes.len());
+                let end = end.ok_or("truncated length-delimited field")?;
+                let slice = &bytes[at..end];
+                at = end;
+                Field::Bytes(slice)
+            }
+            other => return Err(format!("unexpected wire type {other}")),
+        };
+        out.push((key >> 3, field));
+    }
+    Ok(out)
+}
+
+fn message(bytes: &[u8], number: u64) -> Result<&[u8], String> {
+    fields(bytes)?
+        .into_iter()
+        .find_map(|(n, f)| match f {
+            Field::Bytes(b) if n == number => Some(b),
+            _ => None,
+        })
+        .ok_or_else(|| format!("field {number} missing in {bytes:?}"))
+}
+
+fn int(bytes: &[u8], number: u64) -> Result<i64, String> {
+    Ok(fields(bytes)?
+        .into_iter()
+        .find_map(|(n, f)| match f {
+            Field::Varint(v) if n == number => Some(v as i64),
+            _ => None,
+        })
+        .unwrap_or(0))
+}
+
+/// `NotificationCount` as `(status, count)`, the same shape as [`badge`].
+fn proto_badge(bytes: &[u8]) -> Result<(String, i64), String> {
+    let (number, inner) = fields(bytes)?
+        .into_iter()
+        .find_map(|(n, f)| match f {
+            Field::Bytes(b) if n == 1 || n == 2 => Some((n, b)),
+            _ => None,
+        })
+        .ok_or_else(|| format!("NotificationCount without freshness: {bytes:?}"))?;
+    let status = if number == 1 { "fresh" } else { "stale" };
+    Ok((status.into(), int(inner, 1)?))
+}
+
+/// `ErrorEnvelope.error.code`.
+fn proto_error_code(bytes: &[u8]) -> Result<String, String> {
+    let body = message(message(bytes, 1)?, 1)?;
+    String::from_utf8(body.to_vec()).map_err(|e| e.to_string())
+}
+
+/// The Protobuf carrier of one Gateway answer: content type, `Vary: Accept`, status.
+fn expect_proto(
+    what: &str,
+    answer: (u16, String, Vec<u8>),
+    status: u16,
+) -> Result<Vec<u8>, String> {
+    let (got, head, body) = answer;
+    if got != status
+        || !head.contains("content-type: application/protobuf")
+        || !head
+            .lines()
+            .any(|l| l.starts_with("vary:") && l.contains("accept"))
+    {
+        return Err(format!(
+            "{what} (Protobuf): expected {status} application/protobuf with Vary: Accept, got {got} {head:?}"
+        ));
+    }
+    Ok(body)
 }
 
 fn expect(what: &str, answer: (u16, Value), status: u16) -> Result<Value, String> {
@@ -502,6 +631,25 @@ impl Run<'_> {
                 unknown.0, unknown.1
             ));
         }
+        // #888 AC-04: the same answers negotiated as Protobuf keep the stale badge and the
+        // typed `dependency_unavailable` refusal; never a fresh 0 or an empty page.
+        let stale_pb = expect_proto(
+            "badge while recovering",
+            author.get_proto("/api/v1/me/notifications/count")?,
+            200,
+        )?;
+        if proto_badge(&stale_pb)? != ("stale".into(), 1) {
+            return Err(format!("Protobuf badge while recovering: {stale_pb:?}"));
+        }
+        for (app, path) in [
+            (author, "/api/v1/me/notifications"),
+            (reader_a, "/api/v1/me/notifications/count"),
+        ] {
+            let refused = expect_proto(path, app.get_proto(path)?, 503)?;
+            if proto_error_code(&refused)? != "dependency_unavailable" {
+                return Err(format!("Protobuf {path} while recovering: {refused:?}"));
+            }
+        }
         let ack = author.send(
             "POST",
             "/api/v1/me/notifications/mark-all-read",
@@ -513,6 +661,29 @@ impl Run<'_> {
         self.recovery("end", "gateway drill: reconciled")?;
         if drill.count(author)? != ("fresh".into(), 1) {
             return Err(format!("badge after recovery: {:?}", drill.count(author)?));
+        }
+        let fresh_pb = expect_proto(
+            "badge after recovery",
+            author.get_proto("/api/v1/me/notifications/count")?,
+            200,
+        )?;
+        if proto_badge(&fresh_pb)? != ("fresh".into(), 1) {
+            return Err(format!("Protobuf badge after recovery: {fresh_pb:?}"));
+        }
+        let page_pb = expect_proto(
+            "inbox page",
+            author.get_proto("/api/v1/me/notifications")?,
+            200,
+        )?;
+        let listed_items = fields(&page_pb)?
+            .into_iter()
+            .filter(|(n, _)| *n == 2)
+            .count();
+        let json_items = items(&drill.list(author)?).len();
+        if listed_items != json_items || listed_items == 0 {
+            return Err(format!(
+                "Protobuf inbox page lists {listed_items} items, JSON lists {json_items}"
+            ));
         }
 
         // AC-05: the public Thấm list needs no session and reads the Endorsement owner.
@@ -674,7 +845,7 @@ impl Run<'_> {
         })
         .map_err(|e| format!("{e} (last {backlog})"))?;
         println!(
-            "==> Gateway over real processes: badge/list/Seen/Read/MarkAllRead; Ưng to the writer; recovering → 503 and stale 1 (never 0); removed comments and private or deleted works filtered; suspended Seen → 403; deliveries {backlog} succeeded"
+            "==> Gateway over real processes: badge/list/Seen/Read/MarkAllRead; Ưng to the writer; recovering → 503 and stale 1 (never 0) in JSON and Protobuf; removed comments and private or deleted works filtered; suspended Seen → 403; deliveries {backlog} succeeded"
         );
         Ok(())
     }

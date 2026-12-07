@@ -16,6 +16,272 @@ pub struct OperationMeta {
     pub cacheable: bool,
 }
 
+pub const PRODUCT_AUTH_ACCOUNT: OperationMeta = OperationMeta {
+    operation_id: "product.auth.account",
+    domain: "auth",
+    surface: "product",
+    method: "GET",
+    path_template: "/api/v1/auth/session/account",
+    proto_schema: "vink/product/auth/v1/auth.proto",
+    proto_request: None,
+    proto_response: "vink.product.auth.v1.CurrentAccount",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const PRODUCT_AUTH_COMPLETE: OperationMeta = OperationMeta {
+    operation_id: "product.auth.complete",
+    domain: "auth",
+    surface: "product",
+    method: "POST",
+    path_template: "/api/v1/auth/sign-in/complete",
+    proto_schema: "vink/product/auth/v1/auth.proto",
+    proto_request: Some("vink.product.auth.v1.CompleteSignInRequest"),
+    proto_response: "vink.product.auth.v1.SessionState",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: Some(32768),
+    cacheable: false,
+};
+
+pub const PRODUCT_AUTH_DELETION_CHALLENGES: OperationMeta = OperationMeta {
+    operation_id: "product.auth.deletion_challenges",
+    domain: "auth",
+    surface: "product",
+    method: "POST",
+    path_template: "/api/v1/auth/account-deletion/challenges",
+    proto_schema: "vink/product/auth/v1/auth.proto",
+    proto_request: Some("vink.product.auth.v1.EmailChallengeRequest"),
+    proto_response: "vink.product.auth.v1.AccountDeletionChallenge",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: Some(32768),
+    cacheable: false,
+};
+
+pub const PRODUCT_AUTH_DELETION_CONFIRM: OperationMeta = OperationMeta {
+    operation_id: "product.auth.deletion_confirm",
+    domain: "auth",
+    surface: "product",
+    method: "POST",
+    path_template: "/api/v1/auth/account-deletion/confirm",
+    proto_schema: "vink/product/auth/v1/auth.proto",
+    proto_request: Some("vink.product.auth.v1.AccountDeletionConfirmRequest"),
+    proto_response: "vink.product.auth.v1.AccountDeletionReceipt",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: Some(32768),
+    cacheable: false,
+};
+
+pub const PRODUCT_AUTH_DELETION_STATUS: OperationMeta = OperationMeta {
+    operation_id: "product.auth.deletion_status",
+    domain: "auth",
+    surface: "product",
+    method: "POST",
+    path_template: "/api/v1/auth/account-deletion/status",
+    proto_schema: "vink/product/auth/v1/auth.proto",
+    proto_request: Some("vink.product.auth.v1.AccountDeletionStatusRequest"),
+    proto_response: "vink.product.auth.v1.AccountDeletionReceipt",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: Some(32768),
+    cacheable: false,
+};
+
+pub const PRODUCT_AUTH_EMAIL: OperationMeta = OperationMeta {
+    operation_id: "product.auth.email",
+    domain: "auth",
+    surface: "product",
+    method: "GET",
+    path_template: "/api/v1/auth/email",
+    proto_schema: "vink/product/auth/v1/auth.proto",
+    proto_request: None,
+    proto_response: "vink.product.auth.v1.VerifiedEmail",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const PRODUCT_AUTH_LOGIN: OperationMeta = OperationMeta {
+    operation_id: "product.auth.login",
+    domain: "auth",
+    surface: "product",
+    method: "POST",
+    path_template: "/api/v1/auth/login",
+    proto_schema: "vink/product/auth/v1/auth.proto",
+    proto_request: Some("vink.product.auth.v1.LoginRequest"),
+    proto_response: "vink.product.auth.v1.SessionState",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: Some(32768),
+    cacheable: false,
+};
+
+pub const PRODUCT_AUTH_LOGOUT: OperationMeta = OperationMeta {
+    operation_id: "product.auth.logout",
+    domain: "auth",
+    surface: "product",
+    method: "DELETE",
+    path_template: "/api/v1/auth/session",
+    proto_schema: "vink/product/auth/v1/auth.proto",
+    proto_request: None,
+    proto_response: "vink.product.common.v1.Empty",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const PRODUCT_AUTH_PASSWORD_REGISTER: OperationMeta = OperationMeta {
+    operation_id: "product.auth.password_register",
+    domain: "auth",
+    surface: "product",
+    method: "POST",
+    path_template: "/api/v1/auth/password/register",
+    proto_schema: "vink/product/auth/v1/auth.proto",
+    proto_request: Some("vink.product.auth.v1.RegisterRequest"),
+    proto_response: "vink.product.auth.v1.SessionState",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: Some(32768),
+    cacheable: false,
+};
+
+pub const PRODUCT_AUTH_PRINCIPAL: OperationMeta = OperationMeta {
+    operation_id: "product.auth.principal",
+    domain: "auth",
+    surface: "product",
+    method: "POST",
+    path_template: "/api/v1/auth/principal",
+    proto_schema: "vink/product/auth/v1/auth.proto",
+    proto_request: Some("vink.product.auth.v1.ProvisionPrincipalRequest"),
+    proto_response: "vink.product.auth.v1.ProvisionedPrincipal",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: Some(32768),
+    cacheable: false,
+};
+
+pub const PRODUCT_AUTH_REGISTRATION_CHALLENGE: OperationMeta = OperationMeta {
+    operation_id: "product.auth.registration_challenge",
+    domain: "auth",
+    surface: "product",
+    method: "POST",
+    path_template: "/api/v1/auth/password/register/challenges",
+    proto_schema: "vink/product/auth/v1/auth.proto",
+    proto_request: Some("vink.product.auth.v1.EmailChallengeRequest"),
+    proto_response: "vink.product.auth.v1.ChallengeSent",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: Some(32768),
+    cacheable: false,
+};
+
+pub const PRODUCT_AUTH_RESET_CHALLENGES: OperationMeta = OperationMeta {
+    operation_id: "product.auth.reset_challenges",
+    domain: "auth",
+    surface: "product",
+    method: "POST",
+    path_template: "/api/v1/auth/password/reset/challenges",
+    proto_schema: "vink/product/auth/v1/auth.proto",
+    proto_request: Some("vink.product.auth.v1.PasswordResetStartRequest"),
+    proto_response: "vink.product.auth.v1.PasswordResetPending",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: Some(32768),
+    cacheable: false,
+};
+
+pub const PRODUCT_AUTH_RESET_COMPLETE: OperationMeta = OperationMeta {
+    operation_id: "product.auth.reset_complete",
+    domain: "auth",
+    surface: "product",
+    method: "POST",
+    path_template: "/api/v1/auth/password/reset/complete",
+    proto_schema: "vink/product/auth/v1/auth.proto",
+    proto_request: Some("vink.product.auth.v1.PasswordResetCompleteRequest"),
+    proto_response: "vink.product.common.v1.Empty",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: Some(32768),
+    cacheable: false,
+};
+
+pub const PRODUCT_AUTH_RESET_STATUS: OperationMeta = OperationMeta {
+    operation_id: "product.auth.reset_status",
+    domain: "auth",
+    surface: "product",
+    method: "GET",
+    path_template: "/api/v1/auth/password/reset/status",
+    proto_schema: "vink/product/auth/v1/auth.proto",
+    proto_request: None,
+    proto_response: "vink.product.auth.v1.PasswordResetStatus",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const PRODUCT_AUTH_SESSION: OperationMeta = OperationMeta {
+    operation_id: "product.auth.session",
+    domain: "auth",
+    surface: "product",
+    method: "GET",
+    path_template: "/api/v1/auth/session",
+    proto_schema: "vink/product/auth/v1/auth.proto",
+    proto_request: None,
+    proto_response: "vink.product.auth.v1.SessionState",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const PRODUCT_AUTH_START: OperationMeta = OperationMeta {
+    operation_id: "product.auth.start",
+    domain: "auth",
+    surface: "product",
+    method: "POST",
+    path_template: "/api/v1/auth/sign-in/challenges",
+    proto_schema: "vink/product/auth/v1/auth.proto",
+    proto_request: Some("vink.product.auth.v1.EmailChallengeRequest"),
+    proto_response: "vink.product.auth.v1.ChallengeSent",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: Some(32768),
+    cacheable: false,
+};
+
+pub const PRODUCT_FOLLOW_MEMBERSHIP: OperationMeta = OperationMeta {
+    operation_id: "product.follow.membership",
+    domain: "follow",
+    surface: "product",
+    method: "GET",
+    path_template: "/api/v1/me/follows/membership",
+    proto_schema: "vink/product/follow/v1/follow.proto",
+    proto_request: None,
+    proto_response: "vink.product.follow.v1.MembershipBatch",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const PRODUCT_FOLLOW_OWN_FOLLOWERS: OperationMeta = OperationMeta {
+    operation_id: "product.follow.own_followers",
+    domain: "follow",
+    surface: "product",
+    method: "GET",
+    path_template: "/api/v1/me/relationships/followers",
+    proto_schema: "vink/product/follow/v1/follow.proto",
+    proto_request: None,
+    proto_response: "vink.product.follow.v1.OwnRelationshipListResponse",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const PRODUCT_FOLLOW_OWN_FOLLOWING: OperationMeta = OperationMeta {
+    operation_id: "product.follow.own_following",
+    domain: "follow",
+    surface: "product",
+    method: "GET",
+    path_template: "/api/v1/me/relationships/following",
+    proto_schema: "vink/product/follow/v1/follow.proto",
+    proto_request: None,
+    proto_response: "vink.product.follow.v1.OwnRelationshipListResponse",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
 pub const PRODUCT_FOLLOW_PUBLIC_FOLLOWERS: OperationMeta = OperationMeta {
     operation_id: "product.follow.public_followers",
     domain: "follow",
@@ -30,6 +296,34 @@ pub const PRODUCT_FOLLOW_PUBLIC_FOLLOWERS: OperationMeta = OperationMeta {
     cacheable: true,
 };
 
+pub const PRODUCT_FOLLOW_PUBLIC_FOLLOWING: OperationMeta = OperationMeta {
+    operation_id: "product.follow.public_following",
+    domain: "follow",
+    surface: "product",
+    method: "GET",
+    path_template: "/api/v1/authors/{name}/following",
+    proto_schema: "vink/product/follow/v1/follow.proto",
+    proto_request: None,
+    proto_response: "vink.product.follow.v1.PublicRelationshipListResponse",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: true,
+};
+
+pub const PRODUCT_FOLLOW_RECEIPT: OperationMeta = OperationMeta {
+    operation_id: "product.follow.receipt",
+    domain: "follow",
+    surface: "product",
+    method: "GET",
+    path_template: "/api/v1/me/follows/receipts/{command_id}",
+    proto_schema: "vink/product/follow/v1/follow.proto",
+    proto_request: None,
+    proto_response: "vink.product.follow.v1.FollowReceipt",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
 pub const PRODUCT_FOLLOW_SET_FOLLOW: OperationMeta = OperationMeta {
     operation_id: "product.follow.set_follow",
     domain: "follow",
@@ -41,5 +335,257 @@ pub const PRODUCT_FOLLOW_SET_FOLLOW: OperationMeta = OperationMeta {
     proto_response: "vink.product.follow.v1.SetFollowResponse",
     proto_error: "vink.product.common.v1.ErrorEnvelope",
     max_request_bytes: Some(4096),
+    cacheable: false,
+};
+
+pub const PRODUCT_FOLLOW_VIEWER_RELATIONSHIP: OperationMeta = OperationMeta {
+    operation_id: "product.follow.viewer_relationship",
+    domain: "follow",
+    surface: "product",
+    method: "GET",
+    path_template: "/api/v1/authors/{name}/relationship/me",
+    proto_schema: "vink/product/follow/v1/follow.proto",
+    proto_request: None,
+    proto_response: "vink.product.follow.v1.ViewerRelationshipResponse",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const PRODUCT_HANDLE_OWN: OperationMeta = OperationMeta {
+    operation_id: "product.handle.own",
+    domain: "handle",
+    surface: "product",
+    method: "GET",
+    path_template: "/api/v1/me/handle",
+    proto_schema: "vink/product/profile/v1/profile.proto",
+    proto_request: None,
+    proto_response: "vink.product.profile.v1.OwnHandle",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const PRODUCT_HANDLE_RECEIPT: OperationMeta = OperationMeta {
+    operation_id: "product.handle.receipt",
+    domain: "handle",
+    surface: "product",
+    method: "GET",
+    path_template: "/api/v1/me/handle/receipts/{id}",
+    proto_schema: "vink/product/profile/v1/profile.proto",
+    proto_request: None,
+    proto_response: "vink.product.profile.v1.HandleReceipt",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const PRODUCT_HANDLE_WRITE: OperationMeta = OperationMeta {
+    operation_id: "product.handle.write",
+    domain: "handle",
+    surface: "product",
+    method: "POST",
+    path_template: "/api/v1/me/handle",
+    proto_schema: "vink/product/profile/v1/profile.proto",
+    proto_request: Some("vink.product.profile.v1.HandleCommand"),
+    proto_response: "vink.product.profile.v1.HandleReceipt",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: Some(2048),
+    cacheable: false,
+};
+
+pub const PRODUCT_NOTIFICATIONS_COMMENT_DECISION: OperationMeta = OperationMeta {
+    operation_id: "product.notifications.comment_decision",
+    domain: "notifications",
+    surface: "product",
+    method: "GET",
+    path_template: "/api/v1/me/notifications/decisions/comments/{comment_id}/{moderation_version}",
+    proto_schema: "vink/product/notifications/v1/notifications.proto",
+    proto_request: None,
+    proto_response: "vink.product.notifications.v1.CommentDecisionDetail",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const PRODUCT_NOTIFICATIONS_COUNT: OperationMeta = OperationMeta {
+    operation_id: "product.notifications.count",
+    domain: "notifications",
+    surface: "product",
+    method: "GET",
+    path_template: "/api/v1/me/notifications/count",
+    proto_schema: "vink/product/notifications/v1/notifications.proto",
+    proto_request: None,
+    proto_response: "vink.product.notifications.v1.NotificationCount",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const PRODUCT_NOTIFICATIONS_ENDORSERS: OperationMeta = OperationMeta {
+    operation_id: "product.notifications.endorsers",
+    domain: "notifications",
+    surface: "product",
+    method: "GET",
+    path_template: "/api/v1/works/{work_id}/revisions/{revision_id}/endorsers",
+    proto_schema: "vink/product/notifications/v1/notifications.proto",
+    proto_request: None,
+    proto_response: "vink.product.notifications.v1.EndorserList",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: true,
+};
+
+pub const PRODUCT_NOTIFICATIONS_LIST: OperationMeta = OperationMeta {
+    operation_id: "product.notifications.list",
+    domain: "notifications",
+    surface: "product",
+    method: "GET",
+    path_template: "/api/v1/me/notifications",
+    proto_schema: "vink/product/notifications/v1/notifications.proto",
+    proto_request: None,
+    proto_response: "vink.product.notifications.v1.InboxPage",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const PRODUCT_NOTIFICATIONS_MARK_ALL_READ: OperationMeta = OperationMeta {
+    operation_id: "product.notifications.mark_all_read",
+    domain: "notifications",
+    surface: "product",
+    method: "POST",
+    path_template: "/api/v1/me/notifications/mark-all-read",
+    proto_schema: "vink/product/notifications/v1/notifications.proto",
+    proto_request: Some("vink.product.notifications.v1.SnapshotCommandRequest"),
+    proto_response: "vink.product.notifications.v1.MarkAllReadResponse",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: Some(4096),
+    cacheable: false,
+};
+
+pub const PRODUCT_NOTIFICATIONS_READ: OperationMeta = OperationMeta {
+    operation_id: "product.notifications.read",
+    domain: "notifications",
+    surface: "product",
+    method: "POST",
+    path_template: "/api/v1/me/notifications/read",
+    proto_schema: "vink/product/notifications/v1/notifications.proto",
+    proto_request: Some("vink.product.notifications.v1.ReadCommandRequest"),
+    proto_response: "vink.product.notifications.v1.ReadResponse",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: Some(4096),
+    cacheable: false,
+};
+
+pub const PRODUCT_NOTIFICATIONS_SEEN: OperationMeta = OperationMeta {
+    operation_id: "product.notifications.seen",
+    domain: "notifications",
+    surface: "product",
+    method: "POST",
+    path_template: "/api/v1/me/notifications/seen",
+    proto_schema: "vink/product/notifications/v1/notifications.proto",
+    proto_request: Some("vink.product.notifications.v1.SnapshotCommandRequest"),
+    proto_response: "vink.product.notifications.v1.SeenResponse",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: Some(4096),
+    cacheable: false,
+};
+
+pub const PRODUCT_NOTIFICATIONS_WORK_DECISION: OperationMeta = OperationMeta {
+    operation_id: "product.notifications.work_decision",
+    domain: "notifications",
+    surface: "product",
+    method: "GET",
+    path_template: "/api/v1/me/notifications/decisions/works/{work_id}/revisions/{revision_id}/{decision_version}",
+    proto_schema: "vink/product/notifications/v1/notifications.proto",
+    proto_request: None,
+    proto_response: "vink.product.notifications.v1.WorkDecisionDetail",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const PRODUCT_PROFILE_CATALOGUE: OperationMeta = OperationMeta {
+    operation_id: "product.profile.catalogue",
+    domain: "profile",
+    surface: "product",
+    method: "GET",
+    path_template: "/api/v1/me/profile/avatar/catalogue",
+    proto_schema: "vink/product/profile/v1/profile.proto",
+    proto_request: None,
+    proto_response: "vink.product.profile.v1.AvatarCatalogue",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const PRODUCT_PROFILE_OWN: OperationMeta = OperationMeta {
+    operation_id: "product.profile.own",
+    domain: "profile",
+    surface: "product",
+    method: "GET",
+    path_template: "/api/v1/me/profile",
+    proto_schema: "vink/product/profile/v1/profile.proto",
+    proto_request: None,
+    proto_response: "vink.product.profile.v1.OwnProfile",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const PRODUCT_PROFILE_RECEIPT: OperationMeta = OperationMeta {
+    operation_id: "product.profile.receipt",
+    domain: "profile",
+    surface: "product",
+    method: "GET",
+    path_template: "/api/v1/me/profile/avatar/receipts/{command_id}",
+    proto_schema: "vink/product/profile/v1/profile.proto",
+    proto_request: None,
+    proto_response: "vink.product.profile.v1.AvatarReceipt",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const PRODUCT_PROFILE_RESOLVE: OperationMeta = OperationMeta {
+    operation_id: "product.profile.resolve",
+    domain: "profile",
+    surface: "product",
+    method: "GET",
+    path_template: "/api/v1/authors/{name}",
+    proto_schema: "vink/product/profile/v1/profile.proto",
+    proto_request: None,
+    proto_response: "vink.product.profile.v1.AuthorResolution",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: true,
+};
+
+pub const PRODUCT_PROFILE_SAVE: OperationMeta = OperationMeta {
+    operation_id: "product.profile.save",
+    domain: "profile",
+    surface: "product",
+    method: "PUT",
+    path_template: "/api/v1/me/profile",
+    proto_schema: "vink/product/profile/v1/profile.proto",
+    proto_request: Some("vink.product.profile.v1.SaveProfileRequest"),
+    proto_response: "vink.product.profile.v1.OwnProfile",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: Some(8192),
+    cacheable: false,
+};
+
+pub const PRODUCT_PROFILE_WRITE_AVATAR: OperationMeta = OperationMeta {
+    operation_id: "product.profile.write_avatar",
+    domain: "profile",
+    surface: "product",
+    method: "PUT",
+    path_template: "/api/v1/me/profile/avatar",
+    proto_schema: "vink/product/profile/v1/profile.proto",
+    proto_request: Some("vink.product.profile.v1.SaveAvatarRequest"),
+    proto_response: "vink.product.profile.v1.AvatarReceipt",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: Some(8192),
     cacheable: false,
 };

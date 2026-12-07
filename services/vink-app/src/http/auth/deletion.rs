@@ -1,5 +1,6 @@
 //! The browser-facing deletion ceremony. A proof never yields an ordinary session.
 use super::*;
+use crate::http::wire::required_uuid;
 use crate::identity::client::{AccountDeletion, AccountDeletionProof, DeletionError};
 
 const DELETE_COOKIE: &str = "__Host-vink_delete_account";
@@ -54,6 +55,78 @@ pub(super) struct Operation {
     operation_id: Uuid,
 }
 
+#[derive(Debug, Clone, Copy, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum Stage {
+    Accepted,
+    Deleted,
+}
+
+#[derive(Serialize)]
+struct DeletionReceipt {
+    state: Stage,
+}
+
+impl ToProto for DeletionReceipt {
+    type Proto = auth_pb::AccountDeletionReceipt;
+    fn to_proto(&self) -> Self::Proto {
+        let state = match self.state {
+            Stage::Accepted => auth_pb::AccountDeletionStage::Accepted,
+            Stage::Deleted => auth_pb::AccountDeletionStage::Deleted,
+        };
+        auth_pb::AccountDeletionReceipt {
+            state: state as i32,
+        }
+    }
+}
+
+impl ToProto for Sent {
+    type Proto = auth_pb::AccountDeletionChallenge;
+    fn to_proto(&self) -> Self::Proto {
+        auth_pb::AccountDeletionChallenge {
+            challenge_id: self.challenge_id.to_string(),
+            expires_at_rfc3339: rfc3339(self.expires_at),
+        }
+    }
+}
+
+impl FromProto for Start {
+    type Proto = auth_pb::EmailChallengeRequest;
+    fn from_proto(pb: Self::Proto) -> Result<Self, ApiError> {
+        Ok(Self {
+            email: required(pb.email, "email")?,
+        })
+    }
+}
+
+impl FromProto for Confirm {
+    type Proto = auth_pb::AccountDeletionConfirmRequest;
+    fn from_proto(pb: Self::Proto) -> Result<Self, ApiError> {
+        use auth_pb::account_deletion_confirm_request::Method;
+        Ok(match required(pb.method, "method")? {
+            Method::Password(proof) => Self::Password {
+                operation_id: required_uuid(proof.operation_id, "operation_id")?,
+                username: required(proof.username, "username")?,
+                password: required(proof.password, "password")?,
+            },
+            Method::EmailCode(proof) => Self::EmailCode {
+                operation_id: required_uuid(proof.operation_id, "operation_id")?,
+                challenge_id: required_uuid(proof.challenge_id, "challenge_id")?,
+                code: required(proof.code, "code")?,
+            },
+        })
+    }
+}
+
+impl FromProto for Operation {
+    type Proto = auth_pb::AccountDeletionStatusRequest;
+    fn from_proto(pb: Self::Proto) -> Result<Self, ApiError> {
+        Ok(Self {
+            operation_id: required_uuid(pb.operation_id, "operation_id")?,
+        })
+    }
+}
+
 fn refusal(error: DeletionError) -> ApiError {
     match error {
         DeletionError::InvalidEmail => ApiError::Validation {
@@ -98,7 +171,7 @@ pub(super) async fn start(
     let (parts, body) = request.into_parts();
     admit(&state, &parts, &ISSUE_LIMIT).await?;
     let expected = expected_account(client, &parts).await?;
-    let request: Start = json(parts, body).await?;
+    let request: Start = wire_json(parts, body).await?;
     if request.email.len() > 254 {
         return Err(refusal(DeletionError::InvalidEmail));
     }
@@ -118,7 +191,7 @@ pub(super) async fn start(
     Ok((
         StatusCode::ACCEPTED,
         [(header::SET_COOKIE, cookie)],
-        Json(Sent {
+        Wired(Sent {
             challenge_id,
             expires_at: issued.expires_at,
         }),
@@ -137,7 +210,7 @@ pub(super) async fn confirm(
         .filter(|handle| handle.len() <= 256)
         .map(str::to_owned);
     let net = network(&state, &parts).ok_or(ApiError::DependencyUnavailable)?;
-    let request: Confirm = json(parts, body).await?;
+    let request: Confirm = wire_json(parts, body).await?;
     let (limit, proof) = match request {
         Confirm::Password {
             operation_id,
@@ -206,7 +279,7 @@ pub(super) async fn status(
     let (parts, body) = request.into_parts();
     let expected = expected_account(client, &parts).await?;
     admit(&state, &parts, &STATUS_LIMIT).await?;
-    let request: Operation = json(parts, body).await?;
+    let request: Operation = wire_json(parts, body).await?;
     let operation: AccountDeletion = client
         .account_deletion_status(request.operation_id)
         .await
@@ -223,12 +296,12 @@ pub(super) async fn status(
 }
 
 fn receipt(applied: bool) -> Response {
-    let (status, stage) = if applied {
-        (StatusCode::OK, "deleted")
+    let (status, state) = if applied {
+        (StatusCode::OK, Stage::Deleted)
     } else {
-        (StatusCode::ACCEPTED, "accepted")
+        (StatusCode::ACCEPTED, Stage::Accepted)
     };
-    let mut response = (status, Json(serde_json::json!({ "state": stage }))).into_response();
+    let mut response = (status, Wired(DeletionReceipt { state })).into_response();
     for name in [
         SESSION_COOKIE,
         DELETE_COOKIE,
@@ -240,4 +313,101 @@ fn receipt(applied: bool) -> Response {
             .append(header::SET_COOKIE, clear(name));
     }
     response
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::http::proto_fixtures::{assert_pb, request};
+    use time::macros::datetime;
+
+    const OPERATION: &str = "018f3c2e-0000-7000-8000-00000000d001";
+    const CHALLENGE: &str = "018f3c2e-0000-7000-8000-00000000d002";
+
+    #[test]
+    fn deletion_protobuf_fixtures_decode_like_json() {
+        assert_pb(
+            "auth.deletion.challenge.pb",
+            &Sent {
+                challenge_id: Uuid::parse_str(CHALLENGE).unwrap(),
+                expires_at: datetime!(2026-11-07 10:10:00 UTC),
+            },
+        );
+        assert_pb(
+            "auth.deletion.receipt.accepted.pb",
+            &DeletionReceipt {
+                state: Stage::Accepted,
+            },
+        );
+        assert_pb(
+            "auth.deletion.receipt.deleted.pb",
+            &DeletionReceipt {
+                state: Stage::Deleted,
+            },
+        );
+        assert_eq!(
+            serde_json::to_value(DeletionReceipt {
+                state: Stage::Accepted
+            })
+            .unwrap(),
+            serde_json::json!({ "state": "accepted" })
+        );
+        use auth_pb::account_deletion_confirm_request::Method;
+        let password: Confirm = request(
+            "auth.deletion.confirm.password.request.pb",
+            auth_pb::AccountDeletionConfirmRequest {
+                method: Some(Method::Password(auth_pb::AccountDeletionPasswordProof {
+                    operation_id: Some(OPERATION.into()),
+                    username: Some("trieu_nguyen".into()),
+                    password: Some("correct-horse-battery-staple".into()),
+                })),
+            },
+        );
+        assert!(matches!(
+            password,
+            Confirm::Password { operation_id, .. } if operation_id.to_string() == OPERATION
+        ));
+        let code: Confirm = request(
+            "auth.deletion.confirm.email_code.request.pb",
+            auth_pb::AccountDeletionConfirmRequest {
+                method: Some(Method::EmailCode(auth_pb::AccountDeletionEmailCodeProof {
+                    operation_id: Some(OPERATION.into()),
+                    challenge_id: Some(CHALLENGE.into()),
+                    code: Some("123456".into()),
+                })),
+            },
+        );
+        let json: Confirm = serde_json::from_value(serde_json::json!({
+            "method": "email_code",
+            "operation_id": OPERATION,
+            "challenge_id": CHALLENGE,
+            "code": "123456",
+        }))
+        .unwrap();
+        match (code, json) {
+            (
+                Confirm::EmailCode {
+                    operation_id: a,
+                    challenge_id: b,
+                    code: c,
+                },
+                Confirm::EmailCode {
+                    operation_id: x,
+                    challenge_id: y,
+                    code: z,
+                },
+            ) => assert_eq!((a, b, c), (x, y, z)),
+            _ => panic!("email code proof"),
+        }
+        let status: Operation = request(
+            "auth.deletion.status.request.pb",
+            auth_pb::AccountDeletionStatusRequest {
+                operation_id: Some(OPERATION.into()),
+            },
+        );
+        assert_eq!(status.operation_id.to_string(), OPERATION);
+        assert!(
+            Confirm::from_proto(auth_pb::AccountDeletionConfirmRequest { method: None }).is_err()
+        );
+    }
 }

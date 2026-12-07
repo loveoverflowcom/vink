@@ -181,6 +181,26 @@ pub(super) fn respond<T: Serialize>(request: &HeaderMap, value: &T) -> Result<Re
     Ok(response)
 }
 
+/// Conditional response of a negotiated router. JSON keeps the historical validator of
+/// [`respond`]; Protobuf hashes media type and bytes ([`respond_negotiated`]), so a JSON tag never
+/// confirms a Protobuf representation (or the reverse). The negotiate layer adds `Vary: Accept`.
+pub(super) fn respond_wired<T: Serialize + super::wire::ToProto>(
+    request: &HeaderMap,
+    value: &T,
+) -> Result<Response, ApiError> {
+    match super::wire::negotiated() {
+        WireFormat::Json => respond(request, value),
+        WireFormat::Protobuf => {
+            use prost::Message;
+            respond_negotiated(
+                request,
+                WireFormat::Protobuf,
+                value.to_proto().encode_to_vec(),
+            )
+        }
+    }
+}
+
 /// Representation-aware conditional response for negotiated JSON/Protobuf public reads.
 ///
 /// The strong entity tag hashes both the canonical media type and the exact serialized bytes,

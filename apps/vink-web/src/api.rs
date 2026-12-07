@@ -119,7 +119,9 @@ pub(crate) fn reputation_reads_enabled() -> bool {
 }
 
 #[cfg(feature = "browser")]
-pub(crate) fn pilot_follow_codec() -> wire::WireCodec {
+/// The codec of every migrated Product call, chosen before sending: Protobuf unless the page
+/// carries `<meta name="vink-api-codec" content="json">` (rollback switch, Epic #884).
+pub(crate) fn api_codec() -> wire::WireCodec {
     let raw = web_sys::window()
         .and_then(|window| window.document())
         .and_then(|document| {
@@ -130,6 +132,31 @@ pub(crate) fn pilot_follow_codec() -> wire::WireCodec {
         })
         .and_then(|el| el.get_attribute("content"));
     wire::parse_codec_override(raw.as_deref(), wire::WireCodec::Protobuf)
+}
+
+/// A migrated Product read in the codec chosen before sending (Epic #884 PR 03).
+#[cfg(feature = "browser")]
+async fn product_get<T: wire::WireDecode>(
+    meta: &'static crate::contract::proto::operations::OperationMeta,
+    path: &str,
+) -> Result<T, ApiError> {
+    http::typed_get::<T, T::Proto>(wire::TypedCall::new(meta, api_codec()), path).await
+}
+
+/// A migrated Product command. An unreadable success is `Network` (reconcile, never resend).
+#[cfg(feature = "browser")]
+async fn product_send<B: wire::WireEncode, T: wire::WireDecode>(
+    meta: &'static crate::contract::proto::operations::OperationMeta,
+    path: &str,
+    body: &B,
+) -> Result<T, ApiError> {
+    http::typed_send::<B, B::Proto, T, T::Proto>(
+        wire::TypedCall::new(meta, api_codec()),
+        path,
+        body,
+        |body| body.to_proto(),
+    )
+    .await
 }
 
 #[cfg(feature = "browser")]
@@ -622,7 +649,11 @@ pub(crate) async fn load_author_search(
 pub(crate) async fn load_follow_membership(
     handles: &[String],
 ) -> Result<crate::contract::follow::MembershipBatch, ApiError> {
-    http::get(&follow_membership_path(handles)).await
+    product_get(
+        &crate::contract::proto::operations::PRODUCT_FOLLOW_MEMBERSHIP,
+        &follow_membership_path(handles),
+    )
+    .await
 }
 
 pub fn works_resource(
@@ -924,25 +955,28 @@ fn either_side<F: std::future::Future + 'static>(
     browser(future)
 }
 
+#[cfg(feature = "browser")]
+fn public_load_error(error: ApiError) -> LoadError {
+    match error {
+        ApiError::NotFound => LoadError::NotFound,
+        ApiError::Invalid { field } => LoadError::Invalid(crate::freshness::classify_rejection(
+            422,
+            Some("validation_failed"),
+            field.as_deref(),
+        )),
+        ApiError::Unexpected {
+            status: 400 | 414 | 422,
+        } => LoadError::Invalid(InvalidRead::Fallback),
+        _ => LoadError::Unavailable,
+    }
+}
+
 /// Discussion stays `no-store` and outside the READ-02 store.
 #[cfg(not(feature = "ssr"))]
 async fn public_get<T: serde::de::DeserializeOwned>(path: String) -> Result<T, LoadError> {
     #[cfg(feature = "browser")]
     {
-        http::get(&path).await.map_err(|error| match error {
-            ApiError::NotFound => LoadError::NotFound,
-            ApiError::Invalid { field } => {
-                LoadError::Invalid(crate::freshness::classify_rejection(
-                    422,
-                    Some("validation_failed"),
-                    field.as_deref(),
-                ))
-            }
-            ApiError::Unexpected {
-                status: 400 | 414 | 422,
-            } => LoadError::Invalid(InvalidRead::Fallback),
-            _ => LoadError::Unavailable,
-        })
+        http::get(&path).await.map_err(public_load_error)
     }
     #[cfg(not(feature = "browser"))]
     {
@@ -1240,12 +1274,12 @@ fn bounded(path: &str) -> bool {
 }
 
 #[cfg(feature = "browser")]
-pub(crate) fn notification_request<B: Serialize, T: serde::de::DeserializeOwned>(
+pub(crate) fn notification_request<B: wire::WireEncode, T: wire::WireDecode>(
     path: &str,
     scope: &str,
     body: Option<&B>,
 ) -> impl std::future::Future<Output = Result<T, ApiError>> + use<B, T> {
-    http::notification(path, scope, body)
+    http::notification(path, scope, body, api_codec())
 }
 
 #[cfg(feature = "browser")]
@@ -1262,10 +1296,12 @@ pub(crate) async fn linked_public_comment(
 }
 
 #[cfg(feature = "browser")]
-pub(crate) async fn endorser_request<T: serde::de::DeserializeOwned>(
-    path: &str,
-) -> Result<T, ApiError> {
-    http::get(path).await
+pub(crate) async fn endorser_request<T: wire::WireDecode>(path: &str) -> Result<T, ApiError> {
+    product_get(
+        &crate::contract::proto::operations::PRODUCT_NOTIFICATIONS_ENDORSERS,
+        path,
+    )
+    .await
 }
 
 /// The viewer's own membership for one work (#387). Never a public read.
@@ -1393,10 +1429,11 @@ mod http {
     /// `/auth` requests with headers go straight to the auth package's client.
     pub(super) use vink_web_auth::browser::request as auth_with_headers;
 
-    pub(super) fn notification<B: Serialize, T: DeserializeOwned>(
+    pub(super) fn notification<B: super::wire::WireEncode, T: super::wire::WireDecode>(
         path: &str,
         scope: &str,
         body: Option<&B>,
+        codec: super::wire::WireCodec,
     ) -> impl std::future::Future<Output = Result<T, ApiError>> + use<B, T> {
         // Read starts fetch in the click handler. The future owns only the response and
         // deadline, so navigation can take place immediately after the request starts.
@@ -1410,10 +1447,15 @@ mod http {
             }
             .abort_signal(Some(&signal))
             .cache(web_sys::RequestCache::NoStore)
-            .header("accept", "application/json")
+            .header("accept", codec.accept_header())
             .header("x-vink-notification-scope", scope);
             let request = match body {
-                Some(body) => builder.json(body),
+                Some(body) => {
+                    let bytes = super::wire::encode_body(codec, body)?;
+                    builder
+                        .header("content-type", codec.content_type())
+                        .body(js_sys::Uint8Array::from(bytes.as_slice()))
+                }
                 None => builder.build(),
             }
             .map_err(|_| ApiError::Network)?;
@@ -1428,7 +1470,7 @@ mod http {
                 .map_err(|_| ApiError::Network)?
                 .dyn_into::<web_sys::Response>()
                 .map_err(|_| ApiError::Network)?;
-            decode(&path, Response::from(response)).await
+            decode_typed::<T, T::Proto>(codec, &path, Response::from(response)).await
         }
     }
 
@@ -1949,68 +1991,118 @@ pub(crate) fn author_resource(
             move || version.get(),
             move |generation| {
                 let path = path.clone();
-                browser(async move { (generation, public_get(path).await) })
+                browser(async move { (generation, author_get(path).await) })
             },
         )
     }
 }
 
+/// `GET /authors/{name}` in the negotiated codec, with [`public_get`]'s refusal mapping.
+#[cfg(not(feature = "ssr"))]
+async fn author_get(path: String) -> Result<crate::contract::AuthorResolution, LoadError> {
+    #[cfg(feature = "browser")]
+    {
+        product_get(
+            &crate::contract::proto::operations::PRODUCT_PROFILE_RESOLVE,
+            &path,
+        )
+        .await
+        .map_err(public_load_error)
+    }
+    #[cfg(not(feature = "browser"))]
+    {
+        let _ = path;
+        Err(LoadError::Unavailable)
+    }
+}
+
 #[cfg(feature = "browser")]
 pub(crate) async fn load_own_profile() -> Result<crate::contract::profile::OwnProfile, ApiError> {
-    http::get("/api/v1/me/profile").await
+    product_get(
+        &crate::contract::proto::operations::PRODUCT_PROFILE_OWN,
+        "/api/v1/me/profile",
+    )
+    .await
 }
 
 #[cfg(feature = "browser")]
 pub(crate) async fn save_profile(
     request: &crate::contract::profile::SaveProfile,
 ) -> Result<crate::contract::profile::OwnProfile, ApiError> {
-    http::send("PUT", "/api/v1/me/profile", Some(request)).await
+    product_send(
+        &crate::contract::proto::operations::PRODUCT_PROFILE_SAVE,
+        "/api/v1/me/profile",
+        request,
+    )
+    .await
 }
 
 #[cfg(feature = "browser")]
 pub(crate) async fn load_avatar_catalogue()
 -> Result<Vec<crate::contract::profile::AvatarChoice>, ApiError> {
-    http::get("/api/v1/me/profile/avatar/catalogue").await
+    product_get::<crate::contract::proto::AvatarCatalogue>(
+        &crate::contract::proto::operations::PRODUCT_PROFILE_CATALOGUE,
+        "/api/v1/me/profile/avatar/catalogue",
+    )
+    .await
+    .map(|catalogue| catalogue.0)
 }
 
 #[cfg(feature = "browser")]
 pub(crate) async fn save_avatar(
     command: &crate::contract::profile::SaveAvatar,
 ) -> Result<crate::contract::profile::AvatarReceipt, ApiError> {
-    http::send("PUT", "/api/v1/me/profile/avatar", Some(command)).await
+    product_send(
+        &crate::contract::proto::operations::PRODUCT_PROFILE_WRITE_AVATAR,
+        "/api/v1/me/profile/avatar",
+        command,
+    )
+    .await
 }
 
 #[cfg(feature = "browser")]
 pub(crate) async fn load_avatar_receipt(
     command_id: &str,
 ) -> Result<crate::contract::profile::AvatarReceipt, ApiError> {
-    http::get(&format!(
-        "/api/v1/me/profile/avatar/receipts/{}",
-        encode_segment(command_id)
-    ))
+    product_get(
+        &crate::contract::proto::operations::PRODUCT_PROFILE_RECEIPT,
+        &format!(
+            "/api/v1/me/profile/avatar/receipts/{}",
+            encode_segment(command_id)
+        ),
+    )
     .await
 }
 
 #[cfg(feature = "browser")]
 pub(crate) async fn load_own_handle() -> Result<crate::contract::profile::OwnHandle, ApiError> {
-    http::get("/api/v1/me/handle").await
+    product_get(
+        &crate::contract::proto::operations::PRODUCT_HANDLE_OWN,
+        "/api/v1/me/handle",
+    )
+    .await
 }
 
 #[cfg(feature = "browser")]
 pub(crate) async fn save_handle(
     command: &crate::contract::profile::HandleCommand,
 ) -> Result<crate::contract::profile::HandleReceipt, ApiError> {
-    http::send("POST", "/api/v1/me/handle", Some(command)).await
+    product_send(
+        &crate::contract::proto::operations::PRODUCT_HANDLE_WRITE,
+        "/api/v1/me/handle",
+        command,
+    )
+    .await
 }
 
 #[cfg(feature = "browser")]
 pub(crate) async fn load_handle_receipt(
     command_id: &str,
 ) -> Result<crate::contract::profile::HandleReceipt, ApiError> {
-    http::get(&format!(
-        "/api/v1/me/handle/receipts/{}",
-        encode_segment(command_id)
-    ))
+    product_get(
+        &crate::contract::proto::operations::PRODUCT_HANDLE_RECEIPT,
+        &format!("/api/v1/me/handle/receipts/{}", encode_segment(command_id)),
+    )
     .await
 }
 
@@ -2118,7 +2210,7 @@ pub(crate) fn author_relationships_resource(
                         {
                             let call = wire::TypedCall::new(
                                 &crate::contract::proto::operations::PRODUCT_FOLLOW_PUBLIC_FOLLOWERS,
-                                pilot_follow_codec(),
+                                api_codec(),
                             );
                             http::typed_get::<
                                 crate::contract::follow::PublicRelationshipList,
@@ -2126,8 +2218,11 @@ pub(crate) fn author_relationships_resource(
                             >(call, &path)
                             .await
                         } else {
-                            http::get::<crate::contract::follow::PublicRelationshipList>(&path)
-                                .await
+                            product_get::<crate::contract::follow::PublicRelationshipList>(
+                                &crate::contract::proto::operations::PRODUCT_FOLLOW_PUBLIC_FOLLOWING,
+                                &path,
+                            )
+                            .await
                         } {
                             Ok(list) => Ok(list.into()),
                             Err(ApiError::RelationshipListPrivate) => {
@@ -2165,7 +2260,11 @@ pub(crate) fn author_relationships_resource(
 pub(crate) async fn load_viewer_relationship(
     handle: &str,
 ) -> Result<crate::contract::follow::ViewerRelationship, ApiError> {
-    http::get(&viewer_relationship_path(handle)).await
+    product_get(
+        &crate::contract::proto::operations::PRODUCT_FOLLOW_VIEWER_RELATIONSHIP,
+        &viewer_relationship_path(handle),
+    )
+    .await
 }
 
 #[cfg(feature = "browser")]
@@ -2175,7 +2274,7 @@ pub(crate) async fn set_follow(
 ) -> Result<crate::contract::follow::SetFollowResponse, ApiError> {
     let call = wire::TypedCall::new(
         &crate::contract::proto::operations::PRODUCT_FOLLOW_SET_FOLLOW,
-        pilot_follow_codec(),
+        api_codec(),
     );
     let encoded_handle = encode_segment(handle);
     let path = call.build_path(&[("name", &encoded_handle)], None);
@@ -2194,7 +2293,11 @@ pub(crate) async fn set_follow(
 pub(crate) async fn load_follow_receipt(
     command_id: &str,
 ) -> Result<crate::contract::follow::FollowReceipt, ApiError> {
-    http::get(&follow_receipt_path(command_id)).await
+    product_get(
+        &crate::contract::proto::operations::PRODUCT_FOLLOW_RECEIPT,
+        &follow_receipt_path(command_id),
+    )
+    .await
 }
 
 #[cfg(feature = "browser")]
@@ -2206,7 +2309,7 @@ pub(crate) async fn load_public_relationships(
     if direction == crate::contract::follow::FollowDirection::Followers {
         let call = wire::TypedCall::new(
             &crate::contract::proto::operations::PRODUCT_FOLLOW_PUBLIC_FOLLOWERS,
-            pilot_follow_codec(),
+            api_codec(),
         );
         let encoded_handle = encode_segment(handle);
         let query = cursor.map(|c| format!("cursor={}", encode_segment(c)));
@@ -2217,7 +2320,11 @@ pub(crate) async fn load_public_relationships(
         >(call, &path)
         .await
     } else {
-        http::get(&author_relationships_path(handle, direction, cursor)).await
+        product_get(
+            &crate::contract::proto::operations::PRODUCT_FOLLOW_PUBLIC_FOLLOWING,
+            &author_relationships_path(handle, direction, cursor),
+        )
+        .await
     }
 }
 
@@ -2226,7 +2333,12 @@ pub(crate) async fn load_own_relationships(
     direction: crate::contract::follow::FollowDirection,
     cursor: Option<&str>,
 ) -> Result<crate::contract::follow::OwnRelationshipList, ApiError> {
-    http::get(&own_relationships_path(direction, cursor)).await
+    let meta = if direction == crate::contract::follow::FollowDirection::Followers {
+        &crate::contract::proto::operations::PRODUCT_FOLLOW_OWN_FOLLOWERS
+    } else {
+        &crate::contract::proto::operations::PRODUCT_FOLLOW_OWN_FOLLOWING
+    };
+    product_get(meta, &own_relationships_path(direction, cursor)).await
 }
 
 #[cfg(feature = "browser")]
@@ -2234,7 +2346,12 @@ pub(crate) async fn load_author_relationships_summary(
     handle: &str,
 ) -> Result<crate::contract::follow::PublicRelationships, ApiError> {
     let path = format!("/api/v1/authors/{}", encode_segment(handle));
-    match http::get::<crate::contract::AuthorResolution>(&path).await? {
+    match product_get::<crate::contract::AuthorResolution>(
+        &crate::contract::proto::operations::PRODUCT_PROFILE_RESOLVE,
+        &path,
+    )
+    .await?
+    {
         crate::contract::AuthorResolution::Current {
             author,
             relationships,

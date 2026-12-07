@@ -1,6 +1,7 @@
 // #292/#293. Real Chrome, password sessions, App and scratch PostgreSQL.
 // The works/comments and retirement are controlled fixtures, not account deletion.
 import { createHash, randomUUID } from 'node:crypto';
+import { requestBody, SCHEMAS } from './protobuf-request.mjs';
 import { authorFixtureSql } from './author-fixtures.mjs';
 import { fill, q } from './auth-smoke.mjs';
 import { captureRequest } from './auth-browser-network.mjs';
@@ -335,7 +336,7 @@ async function inlineCommits(page, {check, holdAnswer, a, bio}) {
   const watch = event => {
     if (event.sessionId !== page.sessionId || event.method !== 'Network.requestWillBeSent') return;
     const {request} = event.params;
-    if (request.method === 'PUT' && new URL(request.url).pathname === API) writes.push(JSON.parse(request.postData));
+    if (request.method === 'PUT' && new URL(request.url).pathname === API) writes.push(requestBody(request, SCHEMAS.saveProfile));
   };
   page.cdp.listeners.push(watch);
   await fill(page, NAME, '   ');
@@ -774,7 +775,7 @@ export async function authorProfiles(page, other, {base, openPage, check, holdAn
   const watchPut=event=>{
     if (event.sessionId===staleTab.sessionId && event.method==='Network.requestWillBeSent' &&
         event.params.request.method==='PUT' && new URL(event.params.request.url).pathname===API) {
-      staleWrites.push(JSON.parse(event.params.request.postData));
+      staleWrites.push(requestBody(event.params.request, SCHEMAS.saveProfile));
     }
   };
   staleTab.cdp.listeners.push(watchPut);

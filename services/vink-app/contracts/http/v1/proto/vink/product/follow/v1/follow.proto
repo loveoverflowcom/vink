@@ -81,3 +81,90 @@ message SetFollowResponse {
   optional FollowToken committed = 7;
   optional PublicRelationships relationships = 8;
 }
+
+// Owner's own relationship summary on their profile.
+message OwnRelationshipsSummary {
+  int64 followers_count = 1;
+  int64 following_count = 2;
+  vink.product.common.v1.Visibility following_visibility = 3;
+  string followers_href = 4;
+  string following_href = 5;
+}
+
+// Viewer is the profile owner.
+message SelfRelationship {
+  string target_handle = 1;
+  bool can_follow = 2;
+  OwnRelationshipsSummary own_relationships = 3;
+}
+
+// Viewer's relationship with another author.
+message OtherRelationship {
+  string target_handle = 1;
+  bool can_follow = 2;
+  bool following = 3;
+  bool mutual = 4;
+  int64 pair_version = 5;
+  int64 accepted_order = 6;
+}
+
+// Answer of GET /authors/{name}/relationship/me (`kind` in JSON).
+message ViewerRelationshipResponse {
+  oneof kind {
+    SelfRelationship self_profile = 1;
+    OtherRelationship other = 2;
+  }
+}
+
+// Receipt of a follow command, read back by command ID.
+message FollowReceipt {
+  string command_id = 1;
+  string target_handle = 2;
+  int64 expected_order = 3;
+  bool desired_following = 4;
+  FollowToken committed = 5;
+  vink.product.common.v1.FollowObserved observed = 6;
+}
+
+// Viewer's membership for one author of a batch.
+message MembershipItem {
+  string handle = 1;
+  bool following = 2;
+  bool mutual = 3;
+  int64 pair_version = 4;
+  int64 accepted_order = 5;
+}
+
+// Answer of GET /me/follows/membership.
+message MembershipBatch {
+  repeated MembershipItem items = 1;
+}
+
+// One person of the owner's own list.
+message OwnRelationshipPerson {
+  vink.product.common.v1.PublicAuthorRef author = 1;
+  bool mutual = 2;
+}
+
+// One page of the owner's own followers or following.
+message OwnRelationshipPage {
+  vink.product.common.v1.PublicAuthorRef author = 1;
+  FollowDirection direction = 2;
+  int64 count = 3;
+  repeated OwnRelationshipPerson people = 4;
+  optional string next_cursor = 5;
+}
+
+// Cursor invalidation of the owner's own list.
+message OwnRelationshipRestart {
+  vink.product.common.v1.PublicAuthorRef author = 1;
+  FollowDirection direction = 2;
+}
+
+// Answer of GET /me/relationships/{followers,following} (`state` in JSON).
+message OwnRelationshipListResponse {
+  oneof state {
+    OwnRelationshipPage page = 1;
+    OwnRelationshipRestart restart = 2;
+  }
+}

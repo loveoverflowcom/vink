@@ -1,0 +1,178 @@
+syntax = "proto3";
+
+package vink.product.profile.v1;
+
+import "vink/product/common/v1/common.proto";
+import "vink/product/follow/v1/follow.proto";
+
+// Handle command intent.
+enum HandleIntent {
+  HANDLE_INTENT_UNSPECIFIED = 0;
+  HANDLE_INTENT_SETUP = 1;
+  HANDLE_INTENT_RENAME = 2;
+}
+
+// Audience of each profile fact. Response always sets every field.
+message ProfilePolicies {
+  vink.product.common.v1.Visibility pen_name = 1;
+  vink.product.common.v1.Visibility avatar = 2;
+  vink.product.common.v1.Visibility bio = 3;
+  vink.product.common.v1.Visibility date_of_birth = 4;
+  vink.product.common.v1.Visibility followers_list = 5;
+  vink.product.common.v1.Visibility followers_count = 6;
+  // Absent on a request means owner-only, as in JSON.
+  optional vink.product.common.v1.Visibility following_list = 7;
+  optional vink.product.common.v1.Visibility following_count = 8;
+}
+
+// One preset avatar of the catalogue.
+message AvatarChoice {
+  vink.product.common.v1.AvatarRef image = 1;
+  string name = 2;
+  string accessible_name = 3;
+  string collection = 4;
+  bool retired = 5;
+}
+
+// Avatar picker state of the own profile.
+message AvatarPicker {
+  optional AvatarChoice current = 1;
+  bool has_selection = 2;
+  bool legacy_notice = 3;
+}
+
+// Session-only own profile.
+message OwnProfile {
+  bool is_moderator = 1;
+  string principal_id = 2;
+  string pen_name = 3;
+  string handle = 4;
+  bool handle_setup_complete = 5;
+  int32 remaining_handle_changes = 6;
+  int64 profile_version = 7;
+  optional string bio = 8;
+  ProfilePolicies policies = 9;
+  AvatarPicker avatar_picker = 10;
+}
+
+// Request of PUT /me/profile. `bio` is required: text sets it, `bio_clear = true` clears it.
+message SaveProfileRequest {
+  optional string principal_id = 1;
+  optional int64 expected_version = 2;
+  optional string pen_name = 3;
+  oneof bio_change {
+    string bio_text = 4;
+    bool bio_clear = 5;
+  }
+  optional vink.product.common.v1.Visibility following_visibility = 6;
+  optional ProfilePolicies policies = 7;
+}
+
+// Answer of GET /me/profile/avatar/catalogue.
+message AvatarCatalogue {
+  repeated AvatarChoice choices = 1;
+}
+
+// Request of PUT /me/profile/avatar. `avatar_id` sets the preset, `avatar_clear = true` removes it.
+message SaveAvatarRequest {
+  optional string principal_id = 1;
+  optional int64 expected_version = 2;
+  optional string command_id = 3;
+  oneof avatar_change {
+    string avatar_id = 4;
+    bool avatar_clear = 5;
+  }
+}
+
+// Receipt of an avatar command, also read back by command ID.
+message AvatarReceipt {
+  string command_id = 1;
+  int64 accepted_version = 2;
+  OwnProfile profile = 3;
+}
+
+// One currently public work on an author's profile.
+message ProfileWork {
+  string work_id = 1;
+  string title = 2;
+  optional string excerpt = 3;
+  optional string first_published_at_rfc3339 = 4;
+  repeated vink.product.common.v1.PublicTag tags = 5;
+}
+
+// One page of an author's public works.
+message ProfileWorksPage {
+  repeated ProfileWork works = 1;
+  optional string next_cursor = 2;
+}
+
+// Cursor invalidation: the caller restarts from page 1.
+message ProfileWorksRestart {}
+
+// Public works of an author profile (`state` in JSON).
+message ProfileWorks {
+  oneof state {
+    ProfileWorksPage page = 1;
+    ProfileWorksRestart restart = 2;
+  }
+}
+
+// Current public author profile.
+message AuthorProfile {
+  bool is_moderator = 1;
+  vink.product.common.v1.PublicAuthorRef author = 2;
+  optional string bio = 3;
+  ProfileWorks publications = 4;
+  bool has_public_works = 5;
+  optional vink.product.follow.v1.PublicRelationships relationships = 6;
+}
+
+// Retired handle redirect target.
+message AuthorAlias {
+  string href = 1;
+}
+
+// Deleted author profile.
+message AuthorGone {}
+
+// Unknown handle.
+message AuthorMissing {}
+
+// Answer of GET /authors/{name} (`state` in JSON).
+message AuthorResolution {
+  oneof state {
+    AuthorProfile current = 1;
+    AuthorAlias alias = 2;
+    AuthorGone gone = 3;
+    AuthorMissing missing = 4;
+  }
+}
+
+// Session-only own handle.
+message OwnHandle {
+  string principal_id = 1;
+  string pen_name = 2;
+  string handle = 3;
+  bool setup_complete = 4;
+  int32 remaining_changes = 5;
+  int64 version = 6;
+  repeated string aliases = 7;
+  bool has_public_works = 8;
+}
+
+// Request of POST /me/handle.
+message HandleCommand {
+  optional string principal_id = 1;
+  optional string command_id = 2;
+  optional int64 expected_version = 3;
+  HandleIntent intent = 4;
+  optional string handle = 5;
+}
+
+// Receipt of a handle command, also read back by command ID.
+message HandleReceipt {
+  string command_id = 1;
+  int64 accepted_version = 2;
+  string handle = 3;
+  int32 remaining_changes = 4;
+}

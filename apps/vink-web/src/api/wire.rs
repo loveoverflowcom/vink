@@ -61,6 +61,33 @@ pub fn parse_codec_override(value: Option<&str>, default: WireCodec) -> WireCode
     }
 }
 
+/// A response type with a generated Protobuf binding (Epic #884). JSON stays its serde form.
+pub trait WireDecode: DeserializeOwned + Sized {
+    type Proto: Message + Default + TryInto<Self>;
+}
+
+/// A request type with a generated Protobuf binding. `()` is the empty body of a read.
+pub trait WireEncode: Serialize {
+    type Proto: Message;
+    fn to_proto(&self) -> Self::Proto;
+}
+
+impl WireEncode for () {
+    type Proto = common_pb::Empty;
+    fn to_proto(&self) -> Self::Proto {
+        common_pb::Empty {}
+    }
+}
+
+/// Encodes a request body in `codec`, without catalog limits (callers bound their own bodies).
+#[cfg_attr(not(feature = "browser"), allow(dead_code))]
+pub fn encode_body<B: WireEncode>(codec: WireCodec, body: &B) -> Result<Vec<u8>, ApiError> {
+    match codec {
+        WireCodec::Json => serde_json::to_vec(body).map_err(|_| ApiError::Unexpected { status: 0 }),
+        WireCodec::Protobuf => Ok(body.to_proto().encode_to_vec()),
+    }
+}
+
 /// Binds a typed client call to its generated catalog metadata (`OperationMeta`).
 #[derive(Debug, Clone, Copy)]
 pub struct TypedCall {

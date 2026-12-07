@@ -1,8 +1,9 @@
 //! Session-scoped commands and public, actor-free resolution.
+use super::wire::{self, WireBody, Wired};
 use super::{Actor, ApiError, AppState};
 use crate::application::handle::*;
 use axum::{
-    Json, Router,
+    Router,
     extract::{DefaultBodyLimit, Path, State},
     http::{HeaderValue, header},
     routing::get,
@@ -14,6 +15,7 @@ pub(super) fn routes() -> Router<AppState> {
     Router::new()
         .route("/me/handle", get(own).post(write))
         .route("/me/handle/receipts/{id}", get(receipt))
+        .route_layer(axum::middleware::from_fn(wire::negotiate))
         .layer(DefaultBodyLimit::max(2048))
         .layer(SetResponseHeaderLayer::overriding(
             header::CACHE_CONTROL,
@@ -40,8 +42,8 @@ impl From<HandleError> for ApiError {
     }
 }
 
-async fn own(State(s): State<AppState>, Actor(actor): Actor) -> Result<Json<OwnHandle>, ApiError> {
-    Ok(Json(
+async fn own(State(s): State<AppState>, Actor(actor): Actor) -> Result<Wired<OwnHandle>, ApiError> {
+    Ok(Wired(
         s.vink
             .store()
             .own_handle(actor.ok_or(ApiError::Unauthenticated)?)
@@ -51,9 +53,9 @@ async fn own(State(s): State<AppState>, Actor(actor): Actor) -> Result<Json<OwnH
 async fn write(
     State(s): State<AppState>,
     Actor(actor): Actor,
-    Json(cmd): Json<HandleCommand>,
-) -> Result<Json<HandleReceipt>, ApiError> {
-    Ok(Json(
+    WireBody(cmd): WireBody<HandleCommand>,
+) -> Result<Wired<HandleReceipt>, ApiError> {
+    Ok(Wired(
         s.vink
             .store()
             .set_handle(actor.ok_or(ApiError::Unauthenticated)?, &cmd)
@@ -64,8 +66,8 @@ async fn receipt(
     State(s): State<AppState>,
     Actor(actor): Actor,
     Path(id): Path<Uuid>,
-) -> Result<Json<HandleReceipt>, ApiError> {
-    Ok(Json(
+) -> Result<Wired<HandleReceipt>, ApiError> {
+    Ok(Wired(
         s.vink
             .store()
             .handle_receipt(actor.ok_or(ApiError::Unauthenticated)?, id)
